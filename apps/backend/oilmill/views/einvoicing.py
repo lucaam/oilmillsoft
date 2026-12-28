@@ -80,6 +80,7 @@ from ..services.common import text, username
 from ..services.einvoicing import amounts, courtesy, drafts, issue, rt, tables
 from ..services.einvoicing.common import EInvoiceError, iso, price_text, quantity_text
 from .archive import ProtectedFileView, no_store
+from .common import int_param, request_body
 from .credits import document_brief
 from .policy_sections import section_view
 
@@ -97,20 +98,6 @@ def _error(exc):
     return Response(exc.as_dict(), status=exc.status)
 
 
-def _body(request):
-    return request.data if isinstance(request.data, dict) else {}
-
-
-def _int_param(request, name):
-    value = request.query_params.get(name)
-    if value in (None, ""):
-        return None
-    try:
-        return int(value)
-    except (TypeError, ValueError):
-        raise EInvoiceError(400, "invalid_parameter", f"Parametro non valido: {name}.", field=name) from None
-
-
 def _date_param(request, name):
     value = request.query_params.get(name)
     if value in (None, ""):
@@ -122,8 +109,8 @@ def _date_param(request, name):
 
 
 def _page(request, queryset, serialize):
-    page = max(1, _int_param(request, "page") or 1)
-    size = min(MAX_PAGE_SIZE, max(1, _int_param(request, "page_size") or DEFAULT_PAGE_SIZE))
+    page = max(1, int_param(request, "page") or 1)
+    size = min(MAX_PAGE_SIZE, max(1, int_param(request, "page_size") or DEFAULT_PAGE_SIZE))
     start = (page - 1) * size
     return {"count": queryset.count(), "page": page, "page_size": size,
             "results": [serialize(row) for row in queryset[start:start + size]]}
@@ -343,13 +330,13 @@ class EInvoicesView(APIView):
                 queryset = queryset.filter(**{field: value})
         if request.query_params.get("series"):
             queryset = queryset.filter(series__code=request.query_params["series"])
-        customer_id = _int_param(request, "customer_id")
+        customer_id = int_param(request, "customer_id")
         if customer_id is not None:
             queryset = queryset.filter(customer_id=customer_id)
-        ticket_id = _int_param(request, "ticket_id")
+        ticket_id = int_param(request, "ticket_id")
         if ticket_id is not None:
             queryset = queryset.filter(lines__ticket_id=ticket_id).distinct()
-        fiscal_document_id = _int_param(request, "fiscal_document_id")
+        fiscal_document_id = int_param(request, "fiscal_document_id")
         if fiscal_document_id is not None:
             queryset = queryset.filter(fiscal_document_id=fiscal_document_id)
         term = (request.query_params.get("q") or "").strip()[:SEARCH_MAX_LENGTH]
@@ -373,7 +360,7 @@ class EInvoicesView(APIView):
 
     @idempotent(projection=EINVOICE_PROJECTION)
     def post(self, request):
-        einvoice, warnings = drafts.create(_body(request), actor=request.user)
+        einvoice, warnings = drafts.create(request_body(request), actor=request.user)
         return _detail(einvoice.id, warnings=warnings, status_code=status.HTTP_201_CREATED)
 
 
@@ -387,7 +374,7 @@ class EInvoiceDetailView(APIView):
 
     @idempotent(projection=EINVOICE_PROJECTION)
     def patch(self, request, pk):
-        einvoice, warnings = drafts.update(pk, _body(request), actor=request.user)
+        einvoice, warnings = drafts.update(pk, request_body(request), actor=request.user)
         return _detail(einvoice.id, warnings=warnings)
 
     def delete(self, request, pk):
@@ -414,7 +401,7 @@ def _action_view(name, call, permission, *, doc):
 
         @idempotent(projection=EINVOICE_PROJECTION)
         def post(self, request, pk):
-            result = call(pk, _body(request), request.user)
+            result = call(pk, request_body(request), request.user)
             einvoice, warnings, extra = result
             return _detail(einvoice.id, warnings=warnings, **extra)
 
@@ -474,7 +461,7 @@ class CreditNoteView(APIView):
 
     @idempotent(projection=EINVOICE_PROJECTION)
     def post(self, request, pk):
-        einvoice, warnings = drafts.credit_note(pk, _body(request), actor=request.user)
+        einvoice, warnings = drafts.credit_note(pk, request_body(request), actor=request.user)
         return _detail(einvoice.id, warnings=warnings, status_code=status.HTTP_201_CREATED)
 
 
@@ -570,7 +557,7 @@ class ExportZipView(APIView):
 
     def post(self, request):
         try:
-            name, content = issue.export_zip(_body(request).get("ids"), actor=request.user)
+            name, content = issue.export_zip(request_body(request).get("ids"), actor=request.user)
         except EInvoiceError as exc:
             return no_store(_error(exc))
         response = HttpResponse(content, content_type="application/zip")
@@ -632,7 +619,7 @@ class CandidatesView(APIView):
     permission_classes = [roles_required(*STAFF)]
 
     def get(self, request):
-        customer_id = _int_param(request, "customer_id")
+        customer_id = int_param(request, "customer_id")
         if customer_id is None:
             raise EInvoiceError(400, "invalid_parameter", "Indica il cliente.", field="customer_id")
         customer = Customer.objects.filter(pk=customer_id).first()
@@ -710,7 +697,7 @@ class RtDocumentsView(APIView):
 
     @idempotent(projection=RT_PROJECTION)
     def post(self, request):
-        document, warnings = rt.record(_body(request), actor=request.user)
+        document, warnings = rt.record(request_body(request), actor=request.user)
         return Response(rt_document_payload(document, warnings), status=status.HTTP_201_CREATED)
 
 

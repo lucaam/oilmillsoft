@@ -29,11 +29,8 @@ from ..permissions import ADMINS, QUEUE_OPERATORS, STAFF, policy_roles, roles_re
 from ..services import stock
 from ..services.audit import record as audit
 from ..services.common import as_id, text
+from .common import acknowledged, error_response
 from .tanks import MOVEMENT_RELATED, movement_data, movements_of, without_free_texts
-
-
-def _bad(detail, code, **extra):
-    return Response({"detail": detail, "code": code, **extra}, status=status.HTTP_400_BAD_REQUEST)
 
 
 def _owner(data, *, required):
@@ -66,11 +63,6 @@ def _quantities(data, *, liters_allowed=True):
     if liters_allowed and data.get("liters") not in (None, ""):
         liters = stock.parse_quantity(data["liters"], "liters")
     return kg, liters
-
-
-def _acknowledge(data):
-    value = data.get("acknowledge") or []
-    return [str(code) for code in value] if isinstance(value, list) else []
 
 
 def _text_field(data, field, limit):
@@ -153,7 +145,7 @@ class TransferView(APIView):
         owner = _owner(data, required=False)
         kg, liters = _quantities(data)
         movements, warnings = stock.transfer(from_tank=source, to_tank=target, owner=owner, kg=kg, liters=liters,
-                                             reason=data.get("reason"), actor=request.user, acknowledge=_acknowledge(data),
+                                             reason=data.get("reason"), actor=request.user, acknowledge=acknowledged(data),
                                              occurred_on=_occurred(data))
         return Response({"movements": _movement_rows(movements), "warnings": warnings}, status=status.HTTP_201_CREATED)
 
@@ -214,7 +206,7 @@ class StockStatementView(APIView):
         if raw:
             campaign = (Campaign.objects.filter(pk=int(raw)).first() if raw.isdigit() else None) or Campaign.objects.filter(label=raw).first()
             if campaign is None:
-                return _bad("Campagna non trovata.", "invalid_campaign")
+                return error_response("Campagna non trovata.", "invalid_campaign")
         tank = None
         if request.query_params.get("tank", "").isdigit():
             tank = int(request.query_params["tank"])
@@ -255,9 +247,9 @@ class MillingDestinationView(APIView):
         if raw_tank not in (None, ""):
             tank_id = as_id(raw_tank)
             if tank_id is None:
-                return _bad("tank_id: l'id di una botte.", "invalid_tank")
+                return error_response("tank_id: l'id di una botte.", "invalid_tank")
         batch, movements, warnings = stock.change_destination(pk, sian_mode=sian_mode, tank_id=tank_id, actor=request.user,
-                                                              acknowledge=_acknowledge(data))
+                                                              acknowledge=acknowledged(data))
         batch = MillingBatch.objects.select_related("storage_tank", "ticket").get(pk=batch.pk)
         return Response({**stock.destination_info(batch, ticket=batch.ticket), "movements": _movement_rows(movements),
                          "warnings": warnings})

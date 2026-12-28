@@ -56,11 +56,11 @@ from ..models import (
     DeliveryNoteLine,
     PackagingFormat,
 )
-from ..pagination import StandardPagination
 from ..permissions import ADMINS, STAFF, policy_roles, roles_required
 from ..services import bottling, delivery_notes, stock
 from ..services.bottling import DENSITY_PLACES, BottlingError
-from ..services.common import MILLI, as_id, iso, text, username
+from ..services.common import MILLI, iso, text, username
+from .common import acknowledged, flag, id_param, paginate, request_body
 
 # --- shared ---------------------------------------------------------------------------------------
 
@@ -90,39 +90,6 @@ class NoStoreMixin:
         response = super().finalize_response(request, response, *args, **kwargs)
         response["Cache-Control"] = "no-store"
         return response
-
-
-def _acknowledge(data):
-    value = data.get("acknowledge") or []
-    return [str(code) for code in value] if isinstance(value, list) else []
-
-
-def _bad(detail, code, **extra):
-    return Response({"detail": detail, "code": code, **extra}, status=status.HTTP_400_BAD_REQUEST)
-
-
-def _body(request):
-    return request.data if isinstance(request.data, dict) else {}
-
-
-def _paginate(view, request, queryset, serialize):
-    paginator = StandardPagination()
-    page = paginator.paginate_queryset(queryset, request, view=view)
-    return paginator.get_paginated_response(serialize(page))
-
-
-def _int_param(request, name):
-    raw = request.query_params.get(name)
-    if raw in (None, ""):
-        return None
-    value = as_id(raw)
-    if value is None:
-        raise BottlingError(400, "invalid_parameter", f"{name}: un id.", field=name)
-    return value
-
-
-def _flag(request, name):
-    return (request.query_params.get(name) or "").strip().lower() in {"1", "true", "yes"}
 
 
 def parse_moment(value, field="performed_at"):
@@ -187,12 +154,12 @@ class PackagingFormatsView(APIView):
 
     def get(self, request):
         queryset = PackagingFormat.objects.order_by("position", "id")
-        if _flag(request, "active"):
+        if flag(request, "active"):
             queryset = queryset.filter(is_active=True)
-        return _paginate(self, request, queryset, _formats)
+        return paginate(self, request, queryset, _formats)
 
     def post(self, request):
-        fmt = bottling.create_format(_body(request), actor=request.user)
+        fmt = bottling.create_format(request_body(request), actor=request.user)
         return Response(_formats([fmt])[0], status=status.HTTP_201_CREATED)
 
 
@@ -203,7 +170,7 @@ class PackagingFormatDetailView(APIView):
         return Response(_formats([get_object_or_404(PackagingFormat, pk=pk)])[0])
 
     def patch(self, request, pk):
-        fmt = bottling.update_format(pk, _body(request), actor=request.user)
+        fmt = bottling.update_format(pk, request_body(request), actor=request.user)
         return Response(_formats([fmt])[0])
 
     def delete(self, request, pk):
@@ -342,7 +309,7 @@ class BottlingOrdersView(APIView):
 
     def get(self, request):
         queryset = _order_queryset().order_by("-requested_at", "-id")
-        customer_id = _int_param(request, "customer_id")
+        customer_id = id_param(request, "customer_id")
         if customer_id is not None:
             queryset = queryset.filter(customer_id=customer_id)
         wanted = request.query_params.get("status")
@@ -350,11 +317,11 @@ class BottlingOrdersView(APIView):
             if wanted not in ORDER_STATUSES:
                 raise BottlingError(400, "invalid_parameter", f"status: {', '.join(ORDER_STATUSES)}.", field="status")
             queryset = queryset.filter(status=wanted)
-        return _paginate(self, request, queryset, orders_payload)
+        return paginate(self, request, queryset, orders_payload)
 
     @idempotent(projection=without_personal)
     def post(self, request):
-        data = _body(request)
+        data = request_body(request)
         order, warnings = bottling.create_order(customer=data.get("customer_id"), lines=data.get("lines"),
                                                 preferred_tank_id=data.get("preferred_tank_id"), notes=data.get("notes"),
                                                 actor=request.user)
@@ -372,7 +339,7 @@ class BottlingOrderDetailView(APIView):
         return Response(order_payload(pk))
 
     def patch(self, request, pk):
-        order, warnings = bottling.update_order(pk, _body(request), actor=request.user)
+        order, warnings = bottling.update_order(pk, request_body(request), actor=request.user)
         return Response({**order_payload(order.id), "warnings": warnings})
 
 
@@ -381,7 +348,7 @@ class BottlingOrderCancelView(APIView):
 
     @idempotent(projection=without_personal)
     def post(self, request, pk):
-        order = bottling.cancel_order(pk, reason=_body(request).get("reason"), actor=request.user)
+        order = bottling.cancel_order(pk, reason=request_body(request).get("reason"), actor=request.user)
         return Response(order_payload(order.id))
 
 
@@ -401,13 +368,13 @@ class BottlingOrderRunsView(APIView):
 
     @idempotent(projection=without_personal)
     def post(self, request, pk):
-        data = _body(request)
+        data = request_body(request)
         run, warnings = bottling.record_run(
             pk, tank_id=data.get("tank_id"), bulk_kg=data.get("bulk_kg"), lines=data.get("lines"),
             performed_at=parse_moment(data.get("performed_at")), category=data.get("category"), labelled=data.get("labelled"),
             best_before=data.get("best_before"), harvest_campaign=data.get("harvest_campaign"),
             origin_code=data.get("origin_code"), notes=data.get("notes"), reason=data.get("reason"),
-            acknowledge=_acknowledge(data), actor=request.user,
+            acknowledge=acknowledged(data), actor=request.user,
         )
         run = BottlingRun.objects.select_related(*RUN_RELATED).prefetch_related(*RUN_PREFETCH).get(pk=run.pk)
         return Response({"run": runs_payload([run])[0], "lot_code": run.lot_code, "warnings": warnings,
@@ -421,7 +388,7 @@ class BottlingRunReverseView(APIView):
 
     @idempotent(projection=without_personal)
     def post(self, request, pk):
-        run = bottling.reverse_run(pk, reason=_body(request).get("reason"), actor=request.user)
+        run = bottling.reverse_run(pk, reason=request_body(request).get("reason"), actor=request.user)
         run = BottlingRun.objects.select_related(*RUN_RELATED).prefetch_related(*RUN_PREFETCH).get(pk=run.pk)
         return Response({"run": runs_payload([run])[0], "order": order_payload(run.order_id)})
 
@@ -434,7 +401,7 @@ class BottlingRunLabelledView(APIView):
 
     @idempotent(projection=without_personal)
     def post(self, request, pk):
-        data = _body(request)
+        data = request_body(request)
         run, warnings = bottling.record_labelling(pk, labelled_on=parse_moment(data.get("labelled_on"), "labelled_on"),
                                                   reason=data.get("reason"), actor=request.user)
         run = BottlingRun.objects.select_related(*RUN_RELATED).prefetch_related(*RUN_PREFETCH).get(pk=run.pk)
@@ -473,12 +440,12 @@ class BottlingLotsView(APIView):
     def get(self, request):
         queryset = _lot_queryset().order_by("-performed_at", "-id")
         for name, field in (("customer_id", "owner_id"), ("order_id", "order_id")):
-            value = _int_param(request, name)
+            value = id_param(request, name)
             if value is not None:
                 queryset = queryset.filter(**{field: value})
-        if _flag(request, "open"):
+        if flag(request, "open"):
             queryset = queryset.filter(reversed_at__isnull=True, produced_units__gt=F("delivered_units"))
-        return _paginate(self, request, queryset, runs_payload)
+        return paginate(self, request, queryset, runs_payload)
 
 
 # --- delivery notes -------------------------------------------------------------------------------
@@ -564,10 +531,10 @@ class DeliveryNotesView(NoStoreMixin, APIView):
 
     def get(self, request):
         queryset = _note_queryset().order_by("-year", "-number")
-        customer_id = _int_param(request, "customer_id")
+        customer_id = id_param(request, "customer_id")
         if customer_id is not None:
             queryset = queryset.filter(customer_id=customer_id)
-        year = _int_param(request, "year")
+        year = id_param(request, "year")
         if year is not None:
             queryset = queryset.filter(year=year)
         wanted = request.query_params.get("status")
@@ -575,11 +542,11 @@ class DeliveryNotesView(NoStoreMixin, APIView):
             if wanted not in NOTE_STATUSES:
                 raise BottlingError(400, "invalid_parameter", f"status: {', '.join(NOTE_STATUSES)}.", field="status")
             queryset = queryset.filter(status=wanted)
-        return _paginate(self, request, queryset, notes_payload)
+        return paginate(self, request, queryset, notes_payload)
 
     @idempotent(projection=without_personal)
     def post(self, request):
-        data = _body(request)
+        data = request_body(request)
         note, warnings, closed = delivery_notes.issue(
             customer=data.get("customer_id"), lines=data.get("lines"), issued_on=data.get("issued_on"),
             backdate_reason=data.get("backdate_reason"), reason=data.get("reason"), transport_by=data.get("transport_by"),
@@ -622,7 +589,7 @@ class DeliveryNoteVoidView(NoStoreMixin, APIView):
 
     @idempotent(projection=without_personal)
     def post(self, request, pk):
-        note, reopened = delivery_notes.void(pk, reason=_body(request).get("reason"), actor=request.user)
+        note, reopened = delivery_notes.void(pk, reason=request_body(request).get("reason"), actor=request.user)
         return Response({"note": note_payload(_note_queryset().get(pk=note.pk), detail=True), "reopened_order_ids": reopened})
 
 
@@ -633,7 +600,7 @@ class BulkCandidatesView(APIView):
     permission_classes = [roles_required(*STAFF)]
 
     def get(self, request):
-        customer_id = _int_param(request, "customer_id")
+        customer_id = id_param(request, "customer_id")
         if customer_id is None:
             raise BottlingError(400, "invalid_customer", "Indica il cliente.", field="customer_id")
         movements = delivery_notes.bulk_candidates(customer_id)

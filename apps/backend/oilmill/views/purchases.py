@@ -59,12 +59,12 @@ from ..models import (
     SupplierPayment,
     Weighing,
 )
-from ..pagination import StandardPagination
 from ..permissions import STAFF, capability, has_capability, policy_roles
 from ..services import bulk_oil, cooperative, credits, purchases
 from ..services.common import day_iso, iso, local_day, start_of, text
 from ..services.purchases import PurchaseError, kg_text, price_text
 from .archive import ProtectedFileView
+from .common import file_ref, flag, int_param, paginate_rows
 from .policy_sections import section_view
 
 WRITE = capability("purchases.write")
@@ -96,23 +96,6 @@ def _upload(request):
     return files.get("file") if files else None
 
 
-def _flag(request, name, default=False):
-    value = request.query_params.get(name)
-    if value in (None, ""):
-        return default
-    return value.strip().lower() in {"1", "true", "yes", "on"}
-
-
-def _int_param(request, name):
-    value = request.query_params.get(name)
-    if value in (None, ""):
-        return None
-    try:
-        return int(value)
-    except (TypeError, ValueError):
-        raise PurchaseError(400, "invalid_parameter", f"Parametro non valido: {name}.", field=name) from None
-
-
 def _date_param(request, name):
     value = request.query_params.get(name)
     if value in (None, ""):
@@ -121,12 +104,6 @@ def _date_param(request, name):
         return date.fromisoformat(value)
     except ValueError:
         raise PurchaseError(400, "invalid_date", f"Data non valida (AAAA-MM-GG): {name}.", field=name) from None
-
-
-def _paginate(view, request, queryset, serialize):
-    paginator = StandardPagination()
-    page = paginator.paginate_queryset(queryset, request, view=view)
-    return paginator.get_paginated_response([serialize(row) for row in page])
 
 
 def _party(customer):
@@ -150,13 +127,6 @@ def _with_suppliers(rows):
     return rows
 
 
-def _file(protected):
-    if protected is None:
-        return None
-    return {"id": protected.id, "filename": protected.filename, "content_type": protected.content_type,
-            "size_bytes": protected.size_bytes}
-
-
 # --- payloads ------------------------------------------------------------------------------------
 
 
@@ -173,7 +143,7 @@ def contract_payload(contract, *, warnings=None):
         "price_criterion": contract.price_criterion, "price_fixing_date": day_iso(contract.price_fixing_date),
         "yield_basis": contract.yield_basis, "conventional_yield_percent": text(contract.conventional_yield_percent),
         "payment_terms_days": contract.payment_terms_days, "payment_terms": contract.payment_terms,
-        "delivery_terms": contract.delivery_terms, "signed_on": day_iso(contract.signed_on), "signed_file": _file(contract.signed_file),
+        "delivery_terms": contract.delivery_terms, "signed_on": day_iso(contract.signed_on), "signed_file": file_ref(contract.signed_file),
         "derogation_reason": contract.derogation_reason, "notes": contract.notes,
         "duration_warning": (purchases.duration_warning(contract.start_date, contract.end_date, contract.derogation_reason)
                              if contract.start_date else None),
@@ -294,7 +264,7 @@ def document_payload(document, *, warnings=None):
         "id": document.id, "supplier": _party(document.supplier), "document_type": document.document_type,
         "number": document.number, "issued_on": day_iso(document.issued_on), "received_on": day_iso(document.received_on),
         "taxable_amount": text(document.taxable_amount), "vat_amount": text(document.vat_amount),
-        "total_amount": text(document.total_amount), "file": _file(document.file), "notes": document.notes,
+        "total_amount": text(document.total_amount), "file": file_ref(document.file), "notes": document.notes,
         "intake_ids": sorted(link.intake_id for link in document.links.all() if link.intake_id),
         "oil_purchase_ids": sorted(link.oil_purchase_id for link in document.links.all() if link.oil_purchase_id),
         "voided_at": iso(document.voided_at), "void_reason": document.void_reason,
@@ -351,7 +321,7 @@ class ContractsView(APIView):
 
     def get(self, request):
         queryset = _contracts()
-        counterparty = _int_param(request, "counterparty_id")
+        counterparty = int_param(request, "counterparty_id")
         if counterparty:
             queryset = queryset.filter(counterparty_id=counterparty)
         subject = request.query_params.get("subject")
@@ -360,9 +330,9 @@ class ContractsView(APIView):
         active_on = _date_param(request, "active_on")
         if active_on:
             queryset = queryset.filter(start_date__lte=active_on, end_date__gte=active_on)
-        if not _flag(request, "include_voided"):
+        if not flag(request, "include_voided"):
             queryset = queryset.filter(voided_at__isnull=True)
-        return _paginate(self, request, queryset.order_by("-start_date", "-id"), contract_payload)
+        return paginate_rows(self, request, queryset.order_by("-start_date", "-id"), contract_payload)
 
     @idempotent(projection=("id", "number", "year"))
     def post(self, request):
@@ -457,26 +427,26 @@ class IntakesView(APIView):
 
     def get(self, request):
         queryset = _intakes()
-        supplier = _int_param(request, "supplier_id")
+        supplier = int_param(request, "supplier_id")
         if supplier:
             queryset = queryset.filter(supplier_id=supplier)
         price_status = request.query_params.get("price_status")
         if price_status:
             queryset = queryset.filter(price_status=price_status)
-        ticket = _int_param(request, "ticket_id")
+        ticket = int_param(request, "ticket_id")
         if ticket:
             queryset = queryset.filter(weighing__queue_ticket_id=ticket)
-        if _flag(request, "free"):
+        if flag(request, "free"):
             queryset = queryset.filter(weighing__queue_ticket__isnull=True)
         date_from, date_to = _date_param(request, "date_from"), _date_param(request, "date_to")
         if date_from:
             queryset = queryset.filter(received_at__gte=start_of(date_from))
         if date_to:
             queryset = queryset.filter(received_at__lt=start_of(date_to + timedelta(days=1)))
-        if not _flag(request, "include_voided"):
+        if not flag(request, "include_voided"):
             queryset = queryset.filter(voided_at__isnull=True)
         today = timezone.localdate()
-        return _paginate(self, request, queryset.order_by("-received_at", "-id"),
+        return paginate_rows(self, request, queryset.order_by("-received_at", "-id"),
                          lambda row: intake_payload(row, today=today))
 
     @idempotent(projection=("id", "price_status"))
@@ -572,15 +542,15 @@ class OilPurchasesView(APIView):
     def get(self, request):
         queryset = _oil_purchases()
         for param, field in (("supplier_id", "supplier_id"), ("tank_id", "tank_id")):
-            value = _int_param(request, param)
+            value = int_param(request, param)
             if value:
                 queryset = queryset.filter(**{field: value})
         source = request.query_params.get("source")
         if source:
             queryset = queryset.filter(source=source)
-        if not _flag(request, "include_voided"):
+        if not flag(request, "include_voided"):
             queryset = queryset.filter(voided_at__isnull=True)
-        return _paginate(self, request, queryset.order_by("-purchased_at", "-id"), oil_purchase_payload)
+        return paginate_rows(self, request, queryset.order_by("-purchased_at", "-id"), oil_purchase_payload)
 
     @idempotent(projection=("id", "load_movement_id", "unload_movement_id"))
     def post(self, request):
@@ -612,14 +582,14 @@ class BulkSalesView(APIView):
 
     def get(self, request):
         queryset = _sales()
-        buyer = _int_param(request, "buyer_id")
+        buyer = int_param(request, "buyer_id")
         if buyer:
             queryset = queryset.filter(buyer_id=buyer)
-        if _flag(request, "without_note"):
+        if flag(request, "without_note"):
             queryset = queryset.filter(Q(delivery_note__isnull=True) | ~Q(delivery_note__status="issued"))
-        if not _flag(request, "include_voided"):
+        if not flag(request, "include_voided"):
             queryset = queryset.filter(voided_at__isnull=True)
-        return _paginate(self, request, queryset.order_by("-delivered_at", "-id"), sale_payload)
+        return paginate_rows(self, request, queryset.order_by("-delivered_at", "-id"), sale_payload)
 
     @idempotent(projection=("id",))
     def post(self, request):
@@ -666,12 +636,12 @@ class DocumentsView(APIView):
 
     def get(self, request):
         queryset = _documents()
-        supplier = _int_param(request, "supplier_id")
+        supplier = int_param(request, "supplier_id")
         if supplier:
             queryset = queryset.filter(supplier_id=supplier)
-        if not _flag(request, "include_voided"):
+        if not flag(request, "include_voided"):
             queryset = queryset.filter(voided_at__isnull=True)
-        return _paginate(self, request, queryset.order_by("-issued_on", "-id"), document_payload)
+        return paginate_rows(self, request, queryset.order_by("-issued_on", "-id"), document_payload)
 
     @idempotent(projection=("id",))
     def post(self, request):
@@ -710,7 +680,7 @@ class MissingDocumentsView(APIView):
     permission_classes = [WRITE]
 
     def get(self, request):
-        items = purchases.missing_documents(supplier_id=_int_param(request, "supplier_id"))
+        items = purchases.missing_documents(supplier_id=int_param(request, "supplier_id"))
         return Response({"count": len(items), "results": _with_suppliers(items)})
 
 
@@ -725,12 +695,12 @@ class SupplierPaymentsView(APIView):
 
     def get(self, request):
         queryset = _payments(request.user)
-        supplier = _int_param(request, "supplier_id")
+        supplier = int_param(request, "supplier_id")
         if supplier:
             queryset = queryset.filter(supplier_id=supplier)
-        if not _flag(request, "include_voided"):
+        if not flag(request, "include_voided"):
             queryset = queryset.filter(voided_at__isnull=True)
-        return _paginate(self, request, queryset.order_by("-paid_on", "-id"), payment_payload)
+        return paginate_rows(self, request, queryset.order_by("-paid_on", "-id"), payment_payload)
 
     @idempotent(projection=("id", "amount", "method"))
     def post(self, request):
@@ -763,8 +733,8 @@ class PayablesView(APIView):
     permission_classes = [PAYMENTS]
 
     def get(self, request):
-        rows = purchases.payables(supplier_id=_int_param(request, "supplier_id"),
-                                  include_settled=_flag(request, "include_settled"),
+        rows = purchases.payables(supplier_id=int_param(request, "supplier_id"),
+                                  include_settled=flag(request, "include_settled"),
                                   include_members=has_capability(request.user, "cooperative.settlement"))
         return Response({"count": len(rows), "results": _with_suppliers(rows)})
 

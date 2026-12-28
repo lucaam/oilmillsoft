@@ -47,6 +47,7 @@ from rest_framework import status
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from ..errors import DomainError
 from ..idempotency import idempotent
 from ..models import (
     AdminPolicy,
@@ -60,12 +61,12 @@ from ..models import (
     SettlementLine,
     SettlementPlan,
 )
-from ..pagination import StandardPagination
 from ..permissions import STAFF, capability, has_capability, roles_required
 from ..services import cooperative, cooperative_settlement, purchases
 from ..services.common import day_iso, iso, text
 from ..services.purchases import PurchaseError, kg_text, price_text
 from .archive import ProtectedFileView, no_store
+from .common import file_ref, flag, int_param, paginate_rows
 from .policy_sections import section_view
 
 MEMBERS = capability("cooperative.members")
@@ -97,35 +98,8 @@ def _body(request):
     return data if isinstance(data, dict) else {}
 
 
-def _int_param(request, name):
-    value = request.query_params.get(name)
-    if value in (None, ""):
-        return None
-    try:
-        return int(value)
-    except (TypeError, ValueError):
-        raise PurchaseError(400, "invalid_parameter", f"Parametro non valido: {name}.", field=name) from None
-
-
-def _flag(request, name):
-    return (request.query_params.get(name) or "").strip().lower() in {"1", "true", "yes", "on"}
-
-
 def _campaign(request):
-    return cooperative.campaign_of(_int_param(request, "campaign_id"))
-
-
-def _paginate(view, request, queryset, serialize):
-    paginator = StandardPagination()
-    page = paginator.paginate_queryset(queryset, request, view=view)
-    return paginator.get_paginated_response([serialize(row) for row in page])
-
-
-def _file(protected):
-    if protected is None:
-        return None
-    return {"id": protected.id, "filename": protected.filename, "content_type": protected.content_type,
-            "size_bytes": protected.size_bytes}
+    return cooperative.campaign_of(int_param(request, "campaign_id"))
 
 
 def _campaign_payload(campaign):
@@ -163,7 +137,7 @@ def member_payload(member, *, detail=False, warnings=None):
         "admission_resolution_date": day_iso(member.admission_resolution_date), "exit_date": day_iso(member.exit_date),
         "exit_cause": member.exit_cause, "exit_resolution": member.exit_resolution,
         "exit_resolution_date": day_iso(member.exit_resolution_date), "notes": member.notes,
-        "files": {slot: _file(cooperative.member_document(member, slot)) for slot in cooperative.DOCUMENT_SLOTS},
+        "files": {slot: file_ref(cooperative.member_document(member, slot)) for slot in cooperative.DOCUMENT_SLOTS},
         "shares": cooperative.totals_text(cooperative.share_totals(movements)),
         "is_active_today": member.active_on(timezone.localdate()), "created_at": iso(member.created_at),
         # the 12.50 % on the ristorni to capital: confirmed by the user (null until then), the data's proposal
@@ -358,7 +332,7 @@ class MembersView(APIView):
         if state:
             queryset = queryset.filter(status=state)
         queryset = cooperative.search_members(queryset, request.query_params.get("search"))
-        return _paginate(self, request, queryset.order_by("number"), member_payload)
+        return paginate_rows(self, request, queryset.order_by("number"), member_payload)
 
     @idempotent(projection=("id", "number", "status"))
     def post(self, request):
@@ -435,7 +409,7 @@ class MemberStatementView(APIView):
         try:
             member = _one(Member.objects.select_related("customer"), pk, "Socio")
             campaign = _campaign(request)
-        except PurchaseError as exc:
+        except DomainError as exc:  # PurchaseError, and int_param's 400
             return no_store(_error(exc))
         if (request.query_params.get("output") or "").lower() == "pdf":
             response = HttpResponse(cooperative_settlement.statement_pdf(member, campaign), content_type="application/pdf")
@@ -451,7 +425,7 @@ class CommitmentsView(APIView):
 
     def get(self, request):
         campaign = _campaign(request)
-        member_id = _int_param(request, "member_id")
+        member_id = int_param(request, "member_id")
         queryset = MemberCommitment.objects.filter(campaign=campaign).select_related("member__customer", "campaign")
         if member_id:
             queryset = queryset.filter(member_id=member_id)
@@ -497,14 +471,14 @@ class ContributionsView(APIView):
 
     def get(self, request):
         campaign = _campaign(request)
-        member_id = _int_param(request, "member_id")
+        member_id = int_param(request, "member_id")
         queryset = cooperative.contributions(campaign=campaign, member_id=member_id)
-        if not _flag(request, "include_voided"):
+        if not flag(request, "include_voided"):
             queryset = queryset.filter(voided_at__isnull=True)
         show = has_capability(request.user, "cooperative.settlement")
         values = dict(SettlementLine.objects.filter(plan__campaign=campaign, plan__status=SettlementPlan.STATUS_APPROVED)
                       .values("intake_id").annotate(total=Sum("value")).values_list("intake_id", "total")) if show else {}
-        return _paginate(self, request, queryset, lambda row: contribution_payload(row, values=values, show_value=show))
+        return paginate_rows(self, request, queryset, lambda row: contribution_payload(row, values=values, show_value=show))
 
     @idempotent(projection=("id", "kind"))
     def post(self, request):
@@ -520,7 +494,7 @@ class PrevalenceView(APIView):
     permission_classes = [SETTLEMENT]
 
     def get(self, request):
-        year = _int_param(request, "year")
+        year = int_param(request, "year")
         if year is not None and not 2000 <= year <= 2100:
             raise PurchaseError(400, "invalid_parameter", "Anno non valido.", field="year")
         if year is not None:
@@ -611,17 +585,17 @@ class SettlementsView(APIView):
 
     def get(self, request):
         campaign = _campaign(request)
-        member_id = _int_param(request, "member_id")
+        member_id = int_param(request, "member_id")
         queryset = _settlements().filter(campaign=campaign)
         if member_id:
             queryset = queryset.filter(member_id=member_id)
         kind = request.query_params.get("kind")
         if kind:
             queryset = queryset.filter(kind=kind)
-        if not _flag(request, "include_voided"):
+        if not flag(request, "include_voided"):
             queryset = queryset.filter(voided_at__isnull=True)
         today = timezone.localdate()
-        return _paginate(self, request, queryset.order_by("due_on", "id"), lambda row: settlement_payload(row, today=today))
+        return paginate_rows(self, request, queryset.order_by("due_on", "id"), lambda row: settlement_payload(row, today=today))
 
 
 class SettlementDetailView(APIView):

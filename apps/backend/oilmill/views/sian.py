@@ -40,20 +40,13 @@ from ..pagination import StandardPagination
 from ..permissions import ADMINS, STAFF, SUPERUSER, policy_roles, roles_required
 from ..services.sian import SianError, bodies, certifications, classifications, register, review, submissions
 from ..services.sian.review import LINE_RELATED, parse_day
+from .common import error_response, request_body
 
 CONFIRM_ROLES = "sian_confirm_roles"
 ORDERING_FIELDS = ("due_date", "operation_date", "id", "registration_seq", "created_at")
 DEFAULT_ORDERING = ("due_date", "operation_date", "id")
 STATUSES = tuple(value for value, _label in SianOperation.STATUS_CHOICES)
 OUTCOME_FILE_MAX_BYTES = 2 * 1024 * 1024
-
-
-def _bad(detail, code, **extra):
-    return Response({"detail": detail, "code": code, **extra}, status=status.HTTP_400_BAD_REQUEST)
-
-
-def _body(request):
-    return request.data if isinstance(request.data, dict) else {}
 
 
 def _context():
@@ -162,7 +155,7 @@ class SianOperationDetailView(APIView):
         return Response(body)
 
     def patch(self, request, pk):
-        review.patch(pk, _body(request), actor=request.user)
+        review.patch(pk, request_body(request), actor=request.user)
         return Response(_line(pk, request))
 
 
@@ -172,7 +165,7 @@ class SianCheckView(APIView):
     permission_classes = [roles_required(*STAFF)]
 
     def post(self, request):
-        rows = review.check(_body(request).get("ids"), actor=request.user)
+        rows = review.check(request_body(request).get("ids"), actor=request.user)
         return Response({"results": rows})
 
 
@@ -183,7 +176,7 @@ class SianConfirmView(APIView):
 
     @idempotent(projection=_confirm_projection)
     def post(self, request):
-        body = _body(request)
+        body = request_body(request)
         rows, code = review.confirm(body.get("ids"), actor=request.user, acknowledge=body.get("acknowledge"),
                                     deadline_reason=body.get("deadline_reason"))
         counts = {outcome: sum(1 for row in rows if row["outcome"] == outcome)
@@ -204,7 +197,7 @@ class _LineActionView(APIView):
 
     @idempotent(projection=_ids_status)
     def post(self, request, pk):
-        line = self.run(request, pk, _body(request))
+        line = self.run(request, pk, request_body(request))
         return Response(_line(line.id, request), status=status.HTTP_201_CREATED if self.action == "rettifica" else status.HTTP_200_OK)
 
 
@@ -247,7 +240,7 @@ class SianManualView(APIView):
 
     @idempotent(projection=_ids_status)
     def post(self, request):
-        line = review.record_manual(_body(request), actor=request.user)
+        line = review.record_manual(request_body(request), actor=request.user)
         return Response(_line(line.id, request), status=status.HTTP_201_CREATED)
 
 
@@ -257,7 +250,7 @@ class SianRebuildView(APIView):
     permission_classes = [roles_required(*ADMINS)]
 
     def post(self, request):
-        body = _body(request)
+        body = request_body(request)
         since = parse_day(body.get("since"), "since", required=False, not_future=False)
         ticket_id = body.get("ticket_id")
         if ticket_id is not None and (isinstance(ticket_id, bool) or not isinstance(ticket_id, int) or ticket_id <= 0):
@@ -292,7 +285,7 @@ class SianSubmissionListView(APIView):
         state = (request.query_params.get("status") or "").strip()
         if state:
             if state not in dict(SianSubmission.STATUS_CHOICES):
-                return _bad("Stato non valido.", "invalid_filters", field="status")
+                return error_response("Stato non valido.", "invalid_filters", field="status")
             queryset = queryset.filter(status=state)
         paginator = StandardPagination()
         page = paginator.paginate_queryset(queryset, request, view=self)
@@ -300,7 +293,7 @@ class SianSubmissionListView(APIView):
 
     @idempotent(projection=_submission_projection)
     def post(self, request):
-        submission = submissions.export(_body(request).get("ids"), actor=request.user)
+        submission = submissions.export(request_body(request).get("ids"), actor=request.user)
         return Response(_submission(submission.id), status=status.HTTP_201_CREATED)
 
 
@@ -356,7 +349,7 @@ class SianSubmissionOutcomeView(APIView):
             submission, counts, revisions = submissions.import_outcome(
                 pk, actor=request.user, data=upload.read(), file_status=request.data.get("file_status") or None)
         else:
-            body = _body(request)
+            body = request_body(request)
             submission, counts, revisions = submissions.import_outcome(pk, actor=request.user, lines=body.get("lines"),
                                                                        file_status=body.get("file_status"))
         return Response({"submission": _submission(submission.id), "counts": counts, "revision_ids": revisions})
@@ -381,7 +374,7 @@ class SianCodeDetailView(APIView):
     permission_classes = [roles_required(SUPERUSER)]
 
     def patch(self, request, pk):
-        code = review.patch_code(pk, _body(request), actor=request.user)
+        code = review.patch_code(pk, request_body(request), actor=request.user)
         return Response(bodies.code_body(code))
 
 
@@ -402,7 +395,7 @@ class CustomerSianSubjectView(APIView):
     permission_classes = [roles_required(*STAFF)]
 
     def put(self, request, pk):
-        customer = review.set_subject_code(pk, _body(request).get("sian_subject_code"), actor=request.user)
+        customer = review.set_subject_code(pk, request_body(request).get("sian_subject_code"), actor=request.user)
         return Response({"customer_id": customer.id, "customer_number": customer.customer_number,
                          "sian_subject_code": customer.sian_subject_code})
 
@@ -442,7 +435,7 @@ class SianClassificationListView(APIView):
 
     @idempotent(projection=_classification_projection)
     def post(self, request):
-        item = classifications.record(_body(request), actor=request.user)
+        item = classifications.record(request_body(request), actor=request.user)
         return Response(classifications.body(item), status=status.HTTP_201_CREATED)
 
 
@@ -466,7 +459,7 @@ class SianClassificationReverseView(APIView):
 
     @idempotent(projection=_classification_projection)
     def post(self, request, pk):
-        item = classifications.reverse(pk, reason=_body(request).get("reason"), actor=request.user)
+        item = classifications.reverse(pk, reason=request_body(request).get("reason"), actor=request.user)
         return Response(classifications.body(item))
 
 
@@ -491,7 +484,7 @@ class SianCertificationListView(APIView):
 
     @idempotent(projection=_certification_projection)
     def post(self, request):
-        item = certifications.record(_body(request), actor=request.user)
+        item = certifications.record(request_body(request), actor=request.user)
         return Response(certifications.body(item), status=status.HTTP_201_CREATED)
 
 
@@ -515,7 +508,7 @@ class SianCertificationVoidView(APIView):
 
     @idempotent(projection=_certification_projection)
     def post(self, request, pk):
-        item = certifications.void(pk, reason=_body(request).get("reason"), actor=request.user)
+        item = certifications.void(pk, reason=request_body(request).get("reason"), actor=request.user)
         return Response(certifications.body(item))
 
 

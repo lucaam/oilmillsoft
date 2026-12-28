@@ -80,6 +80,7 @@ from ..services.common import iso, start_of, text, username
 from ..services.pomace import PomaceError, m3_text
 from .archive import ProtectedFileView
 from .bottling import _note_queryset, note_payload
+from .common import int_param
 from .spreading import urlpatterns as spreading_urlpatterns
 
 PM = PomaceMovement
@@ -99,16 +100,6 @@ def body(request) -> dict:
     if hasattr(data, "getlist"):
         return {key: data.get(key) for key in data.keys()}
     return {}
-
-
-def int_param(request, name):
-    value = request.query_params.get(name)
-    if value in (None, ""):
-        return None
-    try:
-        return int(value)
-    except (TypeError, ValueError):
-        raise PomaceError(400, "invalid_parameter", f"Parametro non valido: {name}.", field=name) from None
 
 
 def date_param(request, name):

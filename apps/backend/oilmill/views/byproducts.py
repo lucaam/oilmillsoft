@@ -51,6 +51,7 @@ from ..permissions import ADMINS, STAFF, policy_roles, roles_required
 from ..services import byproducts, pricing
 from ..services.byproducts import ByProductError, weight_text
 from ..services.common import iso, quantize, text, username
+from .common import flag, int_param, request_body
 from .credits import document_brief
 from .policy_sections import section_view
 
@@ -60,23 +61,6 @@ MAX_PAGE_SIZE = 200
 # what @idempotent keeps of a successful body: ids, kinds, units, kg, amounts and codes
 MOVEMENT_PROJECTION = ("id", "product_id", "kind", "direction", "units", "kg", "reverses_id", "sale_id")
 SALE_PROJECTION = ("id", "customer_id", "amount", "method", "sold_on", "fiscal_document_id", "voided_at", "warnings")
-
-
-def _int_param(request, name):
-    value = request.query_params.get(name)
-    if value in (None, ""):
-        return None
-    try:
-        return int(value)
-    except (TypeError, ValueError):
-        raise ByProductError(400, "invalid_parameter", f"Parametro non valido: {name}.", field=name) from None
-
-
-def _bool_param(request, name, default=False):
-    value = request.query_params.get(name)
-    if value in (None, ""):
-        return default
-    return value.strip().lower() in {"1", "true", "yes", "on"}
 
 
 def _date_param(request, name):
@@ -90,8 +74,8 @@ def _date_param(request, name):
 
 
 def _paging(request):
-    page = max(1, _int_param(request, "page") or 1)
-    size = min(MAX_PAGE_SIZE, max(1, _int_param(request, "page_size") or DEFAULT_PAGE_SIZE))
+    page = max(1, int_param(request, "page") or 1)
+    size = min(MAX_PAGE_SIZE, max(1, int_param(request, "page_size") or DEFAULT_PAGE_SIZE))
     return page, size
 
 
@@ -100,10 +84,6 @@ def _page(request, queryset, serialize):
     start = (page - 1) * size
     return {"count": queryset.count(), "page": page, "page_size": size,
             "results": [serialize(row) for row in queryset[start:start + size]]}
-
-
-def _body(request):
-    return request.data if isinstance(request.data, dict) else {}
 
 
 # --- payloads -----------------------------------------------------------------------------------
@@ -239,12 +219,12 @@ class ByProductsView(APIView):
 
     def get(self, request):
         queryset = byproducts.products_queryset()
-        if not _bool_param(request, "include_inactive", default=True):
+        if not flag(request, "include_inactive", default=True):
             queryset = queryset.filter(is_active=True)
         return Response([product_payload(product) for product in queryset])
 
     def post(self, request):
-        product = byproducts.create_product(_body(request), actor=request.user)
+        product = byproducts.create_product(request_body(request), actor=request.user)
         return Response(product_payload(_product_or_404(product.pk)), status=status.HTTP_201_CREATED)
 
 
@@ -257,7 +237,7 @@ class ByProductDetailView(APIView):
         return Response(product_payload(_product_or_404(pk)))
 
     def patch(self, request, pk):
-        byproducts.update_product(pk, _body(request), actor=request.user)
+        byproducts.update_product(pk, request_body(request), actor=request.user)
         return Response(product_payload(_product_or_404(pk)))
 
 
@@ -283,7 +263,7 @@ class ProductMovementsView(APIView):
 
     @idempotent(projection=MOVEMENT_PROJECTION)
     def post(self, request, pk):
-        movement = byproducts.record_movement(pk, _body(request), actor=request.user)
+        movement = byproducts.record_movement(pk, request_body(request), actor=request.user)
         return Response(movement_payload(_movements_queryset().get(pk=movement.pk)), status=status.HTTP_201_CREATED)
 
 
@@ -292,7 +272,7 @@ class MovementReverseView(APIView):
 
     @idempotent(projection=MOVEMENT_PROJECTION)
     def post(self, request, pk):
-        reversal = byproducts.reverse_movement(pk, _body(request), actor=request.user)
+        reversal = byproducts.reverse_movement(pk, request_body(request), actor=request.user)
         return Response(movement_payload(_movements_queryset().get(pk=reversal.pk)), status=status.HTTP_201_CREATED)
 
 
@@ -305,11 +285,11 @@ class PriceView(APIView):
     permission_classes = [roles_required(*STAFF)]
 
     def get(self, request):
-        product_id = _int_param(request, "product_id")
+        product_id = int_param(request, "product_id")
         product = ByProduct.objects.filter(pk=product_id).first() if product_id else None
         if product is None:
             raise ByProductError(400, "invalid_product", "Articolo non trovato.", field="product_id")
-        customer_id = _int_param(request, "customer_id")
+        customer_id = int_param(request, "customer_id")
         customer = None
         if customer_id is not None:
             customer = Customer.objects.filter(pk=customer_id).first()
@@ -349,19 +329,19 @@ class SalesView(APIView):
             queryset = queryset.filter(sold_on__gte=date_from)
         if date_to:
             queryset = queryset.filter(sold_on__lte=date_to)
-        customer_id = _int_param(request, "customer_id")
+        customer_id = int_param(request, "customer_id")
         if customer_id is not None:
             queryset = queryset.filter(customer_id=customer_id)
-        if not _bool_param(request, "include_voided", default=True):
+        if not flag(request, "include_voided", default=True):
             queryset = queryset.filter(voided_at__isnull=True)
-        if _bool_param(request, "without_document"):
+        if flag(request, "without_document"):
             queryset = queryset.filter(voided_at__isnull=True).filter(
                 Q(fiscal_document__isnull=True) | ~FiscalDocument.certifying_q("fiscal_document__"))
         return Response(_page(request, queryset.order_by("-sold_on", "-id"), sale_payload))
 
     @idempotent(projection=SALE_PROJECTION)
     def post(self, request):
-        sale, warnings = byproducts.record_sale(_body(request), actor=request.user)
+        sale, warnings = byproducts.record_sale(request_body(request), actor=request.user)
         return Response(_sale_body(sale.pk, warnings=warnings), status=status.HTTP_201_CREATED)
 
 
@@ -385,7 +365,7 @@ class SaleDocumentView(APIView):
 
     @idempotent(projection=SALE_PROJECTION)
     def post(self, request, pk):
-        byproducts.link_document(pk, _body(request), actor=request.user)
+        byproducts.link_document(pk, request_body(request), actor=request.user)
         return Response(_sale_body(pk))
 
 
@@ -394,7 +374,7 @@ class SaleVoidView(APIView):
 
     @idempotent(projection=SALE_PROJECTION)
     def post(self, request, pk):
-        byproducts.void_sale(pk, _body(request), actor=request.user)
+        byproducts.void_sale(pk, request_body(request), actor=request.user)
         return Response(_sale_body(pk))
 
 

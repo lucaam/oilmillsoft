@@ -60,6 +60,7 @@ from ..services.audit import record as audit
 from ..services.common import iso, quantize, text
 from ..services.credits import CreditError
 from ..spreadsheet import number_cell, text_cell
+from .common import flag, int_param
 
 DEFAULT_PAGE_SIZE = 25
 MAX_PAGE_SIZE = 200
@@ -73,27 +74,9 @@ CREDIT_PROJECTION = ("id", "ticket_id", "customer_id", "amount_due", "residual",
 TERMS_PROJECTION = ("payment_terms_days", "vat_regime", "b2b", "kind")
 
 
-def _bad_request(detail, code, **extra):
-    return Response({"detail": detail, "code": code, **extra}, status=status.HTTP_400_BAD_REQUEST)
-
-
-def _int_param(request, name):
-    value = request.query_params.get(name)
-    if value in (None, ""):
-        return None
-    try:
-        return int(value)
-    except (TypeError, ValueError):
-        raise CreditError(400, "invalid_parameter", f"Parametro non valido: {name}.", field=name) from None
-
-
-def _bool_param(request, name):
-    return (request.query_params.get(name) or "").strip().lower() in {"1", "true", "yes", "on"}
-
-
 def _paging(request):
-    page = max(1, _int_param(request, "page") or 1)
-    size = min(MAX_PAGE_SIZE, max(1, _int_param(request, "page_size") or DEFAULT_PAGE_SIZE))
+    page = max(1, int_param(request, "page") or 1)
+    size = min(MAX_PAGE_SIZE, max(1, int_param(request, "page_size") or DEFAULT_PAGE_SIZE))
     return page, size
 
 
@@ -312,7 +295,7 @@ def credit_rows(request):
     list_status = request.query_params.get("status") or "with_residual"
     if list_status not in LIST_STATUSES:
         raise CreditError(400, "invalid_parameter", "Stato non valido.", field="status")
-    min_days = _int_param(request, "min_days")
+    min_days = int_param(request, "min_days")
     min_residual = request.query_params.get("min_residual")
     min_residual = credits.parse_amount(min_residual, "min_residual") if min_residual not in (None, "") else None
 
@@ -370,7 +353,7 @@ def credit_rows(request):
             continue
         if min_residual is not None and residual < min_residual:
             continue
-        if _bool_param(request, "no_document") and not undocumented.get(customer_id):
+        if flag(request, "no_document") and not undocumented.get(customer_id):
             continue
         warnings = []
         if undocumented.get(customer_id):
@@ -535,12 +518,12 @@ class PaymentsView(APIView):
 
     def get(self, request):
         queryset = _payments_queryset()
-        customer_id = _int_param(request, "customer_id")
+        customer_id = int_param(request, "customer_id")
         if customer_id is not None:
             queryset = queryset.filter(customer_id=customer_id)
         if request.query_params.get("date"):
             queryset = queryset.filter(received_on=credits.parse_day(request.query_params["date"], "date", allow_future=True))
-        if _bool_param(request, "without_document"):
+        if flag(request, "without_document"):
             queryset = _undocumented(queryset)
         return Response(_page_queryset(request, queryset.order_by("-received_on", "-id"), payment_payload))
 
@@ -722,10 +705,10 @@ class FiscalDocumentsView(APIView):
 
     def get(self, request):
         queryset = _documents_queryset()
-        customer_id = _int_param(request, "customer_id")
+        customer_id = int_param(request, "customer_id")
         if customer_id is not None:
             queryset = queryset.filter(customer_id=customer_id)
-        for_customer = _int_param(request, "for_customer")
+        for_customer = int_param(request, "for_customer")
         if for_customer is not None:  # the documents a payment of this customer may use
             queryset = queryset.filter(Q(customer_id=for_customer) | Q(customer__isnull=True))
         kind = request.query_params.get("kind")
@@ -739,11 +722,11 @@ class FiscalDocumentsView(APIView):
         if request.query_params.get("date_to"):
             queryset = queryset.filter(issued_on__lte=credits.parse_day(request.query_params["date_to"], "date_to",
                                                                         allow_future=True))
-        if _bool_param(request, "unlinked"):  # nothing pays it (payments, by-product sales) nor links it
+        if flag(request, "unlinked"):  # nothing pays it (payments, by-product sales) nor links it
             queryset = queryset.filter(voided_at__isnull=True, payments_count=0, sales_count=0, links_count=0)
         if (request.query_params.get("include_voided") or "").strip().lower() in {"0", "false", "no"}:
             queryset = queryset.filter(voided_at__isnull=True)
-        if _bool_param(request, "to_confirm"):  # C3: the "other" documents an administrator confirms
+        if flag(request, "to_confirm"):  # C3: the "other" documents an administrator confirms
             queryset = queryset.filter(voided_at__isnull=True, confirmed_at__isnull=True, kind=FiscalDocument.KIND_OTHER).exclude(
                 other_kind__in=FiscalDocument.OTHER_KINDS_CERTIFYING)
         term = (request.query_params.get("q") or "").strip()

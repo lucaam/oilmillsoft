@@ -41,6 +41,7 @@ from .common import (
     _has_any_role,
     _record_audit_event,
     _role_forbidden,
+    error_response,
 )
 
 # wave E (docs/specs/amministrazione-sian-pacchetti.md §1.5): refusals raised by the seams of the
@@ -185,9 +186,9 @@ class QueueTicketViewSet(StaffSummariesViewMixin, viewsets.ModelViewSet):
             if exc.status != status.HTTP_400_BAD_REQUEST:  # a conflict (charges_closed)
                 return None, Response({"detail": str(exc), "code": exc.code, "queue_ticket_id": exc.queue_ticket_id},
                                       status=exc.status)
-            return None, _bad_request(str(exc), "invalid_partita")
+            return None, error_response(str(exc), "invalid_partita")
         except oil_service.OilError as exc:
-            return None, _bad_request(str(exc), "invalid_oil")
+            return None, error_response(str(exc), "invalid_oil")
 
     def _transition_response(self, request, pk, next_status, **kwargs):
         """``{status, ticket_id, event_id, already_applied}``, plus ``warnings`` when there are
@@ -233,7 +234,7 @@ class QueueTicketViewSet(StaffSummariesViewMixin, viewsets.ModelViewSet):
         try:
             olives_kg = _optional_non_negative_decimal(request.data.get("olives_kg"), "olives_kg", "0.01", "99999999.99") or Decimal("0")
         except ValueError as exc:
-            return _bad_request(str(exc), "invalid_kg")
+            return error_response(str(exc), "invalid_kg")
         result, error = self._queue_call(queue_service.enqueue_manual, customer, olives_kg, actor=request.user)
         if error:
             return error
@@ -265,9 +266,9 @@ class QueueTicketViewSet(StaffSummariesViewMixin, viewsets.ModelViewSet):
             weighing_ids = _weighing_ids_from(request.data)
             group = None if weighing_ids is not None else _group_from(request.data)
         except _BadRequest as exc:
-            return _bad_request(str(exc), exc.code)
+            return error_response(str(exc), exc.code)
         except ValueError as exc:
-            return _bad_request(str(exc), "invalid_group")
+            return error_response(str(exc), "invalid_group")
         result, error = self._queue_call(queue_service.enqueue_request, customer, actor=request.user,
                                          weighing_ids=weighing_ids, group=group)
         if error:
@@ -277,11 +278,11 @@ class QueueTicketViewSet(StaffSummariesViewMixin, viewsets.ModelViewSet):
     def _customer_from(self, request):
         customer_id = request.data.get("customer_id")
         if not customer_id:
-            return None, _bad_request("customer_id obbligatorio", "customer_required")
+            return None, error_response("customer_id obbligatorio", "customer_required")
         try:
             customer = Customer.objects.filter(pk=int(customer_id)).first()
         except (TypeError, ValueError):
-            return None, _bad_request("customer_id non valido", "customer_required")
+            return None, error_response("customer_id non valido", "customer_required")
         if customer is None:
             return None, Response({"detail": "Cliente non trovato", "code": "not_found"}, status=status.HTTP_404_NOT_FOUND)
         return customer, None
@@ -333,11 +334,11 @@ class QueueTicketViewSet(StaffSummariesViewMixin, viewsets.ModelViewSet):
         if not event_id:
             ticket_id = request.data.get("ticket_id")
             if ticket_id is None:
-                return _bad_request("event_id o ticket_id obbligatorio.", "invalid_request")
+                return error_response("event_id o ticket_id obbligatorio.", "invalid_request")
             try:
                 ticket_id = int(ticket_id)
             except (TypeError, ValueError):
-                return _bad_request("ticket_id non valido.", "invalid_request")
+                return error_response("ticket_id non valido.", "invalid_request")
             event = queue_service.latest_undoable_event(ticket_id)
             if event is None:
                 return Response({"detail": "Nessun evento coda annullabile trovato per questo ticket.", "code": "not_found"}, status=status.HTTP_404_NOT_FOUND)
@@ -443,20 +444,20 @@ class QueueTicketViewSet(StaffSummariesViewMixin, viewsets.ModelViewSet):
         statuses = {value for value, _label in QueueTicket.STATUS_CHOICES}
         next_status = (request.data.get("status") or "").strip()
         if next_status not in statuses:
-            return _bad_request("Stato non valido", "invalid_status")
+            return error_response("Stato non valido", "invalid_status")
         expect_status = request.data.get("expect_status")
         if expect_status in (None, ""):
             expect_status = None
         elif expect_status not in statuses:
-            return _bad_request("expect_status non valido: indica uno stato della coda.", "invalid_expect_status")
+            return error_response("expect_status non valido: indica uno stato della coda.", "invalid_expect_status")
         try:
             occurred_at = _occurred_at(request.data.get("occurred_at"))
             oil = _oil_inputs(request)
             seams = {"override_reason": _override_reason(request.data), **_destination_from(request.data)}
         except _BadRequest as exc:
-            return _bad_request(str(exc), exc.code)
+            return error_response(str(exc), exc.code)
         except ValueError as exc:
-            return _bad_request(str(exc), "invalid_oil")
+            return error_response(str(exc), "invalid_oil")
         return self._transition_response(request, pk, next_status, expect_status=expect_status, occurred_at=occurred_at,
                                          allow_already_applied=True, **oil, **seams)
 
@@ -497,9 +498,9 @@ class QueueTicketViewSet(StaffSummariesViewMixin, viewsets.ModelViewSet):
             oil = _oil_inputs(request)
             destination = _destination_from(request.data)
         except _BadRequest as exc:
-            return _bad_request(str(exc), exc.code)
+            return error_response(str(exc), exc.code)
         except ValueError as exc:
-            return _bad_request(str(exc), "invalid_oil")
+            return error_response(str(exc), "invalid_oil")
         # absent key: no check (older clients); null: nothing should complete; an id: that one
         expected = request.data.get("expected_completed_id", queue_service.ADVANCE_UNCHECKED)
         if expected not in (None, queue_service.ADVANCE_UNCHECKED):
@@ -508,7 +509,7 @@ class QueueTicketViewSet(StaffSummariesViewMixin, viewsets.ModelViewSet):
                     raise TypeError
                 expected = int(expected)
             except (TypeError, ValueError):
-                return _bad_request("expected_completed_id non valido: indica l'id di una partita o null.", "invalid_expected_completed_id")
+                return error_response("expected_completed_id non valido: indica l'id di una partita o null.", "invalid_expected_completed_id")
         result, error = self._queue_call(queue_service.advance, actor=request.user, **oil, **destination,
                                          expected_completed_id=expected)
         if error:
@@ -521,10 +522,6 @@ def _oil_inputs(request):
     """The oil of a request (F1): ``oil_kg`` or ``oil_liters`` (both: ValueError, a 400), or the
     legacy ``oil_yield_l_per_kg``; quantized and bounded like the columns (services.oil)."""
     return oil_service.parse_inputs(request.data)
-
-
-def _bad_request(detail, code):
-    return Response({"detail": detail, "code": code}, status=status.HTTP_400_BAD_REQUEST)
 
 
 class _BadRequest(ValueError):
@@ -691,15 +688,15 @@ class MillingBatchViewSet(viewsets.ModelViewSet):
         try:
             oil = _oil_inputs(request)
         except ValueError as exc:
-            return _bad_request(str(exc), "invalid_oil")
+            return error_response(str(exc), "invalid_oil")
         notes = request.data.get("notes")
         if notes is not None and not isinstance(notes, str):
-            return _bad_request("notes deve essere un testo.", "invalid_notes")
+            return error_response("notes deve essere un testo.", "invalid_notes")
         try:
             # the tank of a T0B milling follows the oil (services.stock: 409 stock_negative...)
             batch = queue_service.record_oil(batch.id, actor=request.user, notes=notes, expected_version=version, **oil)
         except oil_service.OilError as exc:
-            return _bad_request(str(exc), "invalid_oil")
+            return error_response(str(exc), "invalid_oil")
         return with_etag(Response(self.get_serializer(batch).data), batch)
 
     def update(self, request, *args, **kwargs):

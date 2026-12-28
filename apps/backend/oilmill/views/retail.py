@@ -74,6 +74,7 @@ from ..services.common import iso, text
 from ..services.einvoicing import rt
 from ..services.retail import RetailError
 from .bottling import format_ref, without_personal
+from .common import request_body
 from .credits import document_brief
 from .policy_sections import section_view
 
@@ -81,10 +82,6 @@ SELL = capability("retail.sell")
 VOID = policy_roles("retail_void_roles")
 # what @idempotent keeps of an answer: ids, states, amounts and codes (never the customer's name)
 PROJECTION = without_personal
-
-
-def _body(request):
-    return request.data if isinstance(request.data, dict) else {}
 
 
 def _date_param(request, name):
@@ -339,7 +336,7 @@ class SalesView(APIView):
 
     @idempotent(projection=PROJECTION)
     def post(self, request):
-        sale, warnings = retail.create_sale(_body(request), actor=request.user)
+        sale, warnings = retail.create_sale(request_body(request), actor=request.user)
         return Response({"sale": sale_payload(_sales().get(pk=sale.pk)), "warnings": warnings}, status=status.HTTP_201_CREATED)
 
 
@@ -364,7 +361,7 @@ class _SaleAction(APIView):
 
     @idempotent(projection=PROJECTION)
     def post(self, request, pk):
-        sale, warnings = self.call(pk, _body(request), request.user)
+        sale, warnings = self.call(pk, request_body(request), request.user)
         return Response({"sale": sale_payload(_sales().get(pk=sale.pk)), "warnings": warnings},
                         status=status.HTTP_201_CREATED if self.created else status.HTTP_200_OK)
 
@@ -396,7 +393,7 @@ class ReturnView(APIView):
 
     @idempotent(projection=PROJECTION)
     def post(self, request, pk):
-        row, warnings = retail.return_sale(pk, _body(request), actor=request.user)
+        row, warnings = retail.return_sale(pk, request_body(request), actor=request.user)
         row = RetailReturn.objects.select_related("fiscal_document", "created_by").prefetch_related("lines").get(pk=row.pk)
         return Response({"sale": sale_payload(_sales().get(pk=pk)), "return": return_payload(row), "warnings": warnings},
                         status=status.HTTP_201_CREATED)
@@ -409,7 +406,7 @@ class InvoiceView(APIView):
 
     @idempotent(projection=PROJECTION)
     def post(self, request, pk):
-        einvoice, warnings = retail.request_invoice(pk, _body(request), actor=request.user)
+        einvoice, warnings = retail.request_invoice(pk, request_body(request), actor=request.user)
         return Response({"einvoice_id": einvoice.id, "status": einvoice.status, "warnings": warnings}, status=status.HTTP_201_CREATED)
 
 
@@ -427,7 +424,7 @@ class RestockView(APIView):
 
     @idempotent(projection=PROJECTION)
     def post(self, request):
-        movements = retail.restock(_body(request), actor=request.user)
+        movements = retail.restock(request_body(request), actor=request.user)
         return Response({"movement_ids": [movement.id for movement in movements], "units": movements[-1].units},
                         status=status.HTTP_201_CREATED)
 
@@ -448,7 +445,7 @@ class ClosesView(APIView):
 
     @idempotent(projection=PROJECTION)
     def post(self, request):
-        close, warnings = retail.record_close(_body(request), actor=request.user)
+        close, warnings = retail.record_close(request_body(request), actor=request.user)
         return Response({"close": close_payload(close), "warnings": warnings}, status=status.HTTP_201_CREATED)
 
 
@@ -457,7 +454,7 @@ class CloseVoidView(APIView):
 
     @idempotent(projection=PROJECTION)
     def post(self, request, pk):
-        close = retail.void_close(pk, _body(request), actor=request.user)
+        close = retail.void_close(pk, request_body(request), actor=request.user)
         return Response({"close": close_payload(close)})
 
 
