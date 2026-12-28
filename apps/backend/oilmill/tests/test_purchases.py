@@ -2,6 +2,7 @@
 valuation, the own partite and their milling (B3, or B0 + B2), the suppliers' documents, the payments
 to the suppliers and their due dates, the self-invoice, the permissions and the privacy."""
 
+import importlib
 import json
 from datetime import date, datetime, timedelta
 from decimal import Decimal
@@ -957,6 +958,21 @@ def test_the_office_values_the_admins_approve_and_set_the_prices(client):
     assert approved.json()["payable"]["state"] == "open"
     listing = client.get("/api/v1/purchases/intakes/", {"supplier_id": seller.id}).json()
     assert [row["id"] for row in listing["results"]] == [intake.id]
+
+
+def test_the_deferred_self_invoice_cannot_be_turned_on_while_nothing_implements_it(client):
+    _login(client, "admin")
+    url = "/api/v1/admin-policy/own_account/"
+    refused = _json(client, "patch", url, {"self_invoice_deferred": "on"})
+    assert (refused.status_code, refused.json()["code"], list(refused.json()["errors"])) == (
+        400, "invalid_policy", ["self_invoice_deferred"])
+    assert _json(client, "patch", url, {"self_invoice_deferred": "off"}).status_code == 200
+    assert client.get(url).json()["self_invoice_deferred"] == "off"
+    # a policy that had it on before: back to off
+    migration = importlib.import_module("oilmill.migrations.0145_self_invoice_deferred_off")
+    AdminPolicy.objects.filter(pk=AdminPolicy.get_current().pk).update(self_invoice_deferred="on")
+    migration.to_off(django_apps, None)
+    assert AdminPolicy.objects.get(pk=AdminPolicy.get_current().pk).self_invoice_deferred == "off"
 
 
 def test_api_validation_errors(client):
