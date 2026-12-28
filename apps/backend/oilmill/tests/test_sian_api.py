@@ -173,6 +173,16 @@ def test_the_list_with_corrected_lines_costs_the_same_queries_for_1_and_6_lines(
     assert len(rows) == 6 and all(row["measured"]["oil_kg"] == "37.79" for row in rows)
 
 
+def test_an_exported_line_not_uploaded_yet_is_due_soon_in_the_filter_and_the_count_as_its_badge_says(client):
+    from oilmill.tests.factories import SianSubmissionFactory
+
+    exported = SianOperationFactory(due_date=TODAY + timedelta(days=1), status="exported", submission=SianSubmissionFactory())
+    office = login(client, "office")
+    rows = office.get(f"{BASE}operations/", {"due_state": "soon"}).json()["results"]
+    assert [(row["id"], row["due_state"]) for row in rows] == [(exported.id, "soon")]
+    assert office.get(f"{BASE}deadlines/").json()["due_soon"] == 1
+
+
 def test_the_heads_filter_and_the_detail_with_revisions_and_history(client):
     admin = login(client, "admin")
     _ticket, batch = complete()

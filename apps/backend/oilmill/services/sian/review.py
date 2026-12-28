@@ -1106,14 +1106,14 @@ DUE_STATES = ("overdue", "soon")
 
 
 def due_filter(state, day, policy=None) -> Q:
-    """The lines of a deadline state, the same rule as ``due_counts`` (the list's
-    ``?due_state=`` and the dashboard count the same lines): ``soon`` the open lines due from
-    ``day`` to ``day`` + ``sian_due_warning_days``; ``overdue`` those due before ``day`` that are
-    still open, or exported in a file not yet uploaded."""
+    """The lines of a deadline state (the list's ``?due_state=`` and the dashboard count the same
+    lines): ``soon`` due within ``sian_due_warning_days``, ``overdue`` before ``day``; open, or in a
+    file not uploaded yet, as their badge says (``bodies.due_state``)."""
     policy = policy or AdminPolicy.objects.filter(pk=1).first() or AdminPolicy()
     if state == "soon":
         horizon = day + timedelta(days=policy.sian_due_warning_days or 0)
-        return Q(status__in=OPEN_STATUSES, due_date__gte=day, due_date__lte=horizon)
+        return Q(due_date__gte=day, due_date__lte=horizon) & (
+            Q(status__in=OPEN_STATUSES) | Q(status=EXPORTED, submission__uploaded_at__isnull=True))
     if state == "overdue":
         return Q(due_date__lt=day) & (Q(status__in=OPEN_STATUSES) | Q(status=EXPORTED, submission__uploaded_at__isnull=True))
     raise SianError(400, "invalid_filters", f"Valori ammessi: {', '.join(DUE_STATES)}.", field="due_state")
