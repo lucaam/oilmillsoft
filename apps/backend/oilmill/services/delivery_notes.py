@@ -434,6 +434,7 @@ def issue_product_sale(*, customer, lines, issued_on=None, backdate_reason="", r
                 raise BottlingError(400, "invalid_run", "Lotto non trovato.", index=index, run_id=run_id)
             try:
                 finished_goods.require_mill_lot(run)
+                finished_goods.require_classified(run)
             except finished_goods.FinishedGoodsError as exc:
                 raise BottlingError(exc.status, exc.code, str(exc), index=index, **exc.extra) from None
             if day < run.performed_on:

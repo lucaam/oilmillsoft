@@ -65,6 +65,8 @@ MAX_UNITS = 1_000_000
 OUT_KINDS = (FGM.KIND_WHOLESALE, FGM.KIND_GIFT, FGM.KIND_SHOP_TRANSFER, FGM.KIND_RETAIL_SALE, FGM.KIND_EMPTYING, FGM.KIND_BREAKAGE)
 # the exits a return may bring back: what left the mill to someone (not an emptying nor a breakage)
 RETURNABLE_KINDS = (FGM.KIND_WHOLESALE, FGM.KIND_GIFT, FGM.KIND_SHOP_TRANSFER, FGM.KIND_RETAIL_SALE)
+# the exits that put the oil on sale (S1-S3, S6, the counter's S0)
+SALE_KINDS = (FGM.KIND_WHOLESALE, FGM.KIND_GIFT, FGM.KIND_RETAIL_SALE)
 # the kinds the office records through ``record`` (the wholesale has its DDT, the counter sale WH-R)
 OFFICE_KINDS = (FGM.KIND_GIFT, FGM.KIND_SHOP_TRANSFER, FGM.KIND_EMPTYING, FGM.KIND_BREAKAGE, FGM.KIND_RETURN)
 # the kinds that need a reason (the SIAN notes of an X and of a breakage, the C8 of a return)
@@ -224,6 +226,15 @@ def require_mill_lot(run):
                                  lot_code=run.lot_code)
 
 
+def require_classified(run):
+    # guida SIAN v6 §7.7 p. 56: the oil "in attesa di classificazione" is the oil not yet put on sale
+    category = oc.normalize(run.category) or oc.PENDING
+    if category == oc.PENDING:
+        raise FinishedGoodsError(409, "category_unclassified_sale",
+                                 f"Il lotto {run.lot_code} è in attesa di classificazione: non si vende.",
+                                 run_id=run.id, lot_code=run.lot_code, category=category)
+
+
 def _snapshot(movement, run, fmt) -> dict:
     tank_movement = movement.tank_movement
     return {
@@ -317,6 +328,8 @@ def record_movement(run, format, *, kind, units, occurred_at, actor, delivery_no
             raise FinishedGoodsError(404, "not_found", "Lotto non trovato.")
         run = BottlingRun.objects.prefetch_related("lines").get(pk=run_id)
         require_mill_lot(run)
+        if kind in SALE_KINDS:
+            require_classified(run)
         _run_line(run, fmt)
         if moment < run.performed_at:
             raise FinishedGoodsError(400, "invalid_date", f"Il movimento non può precedere il confezionamento del lotto {run.lot_code}.",
