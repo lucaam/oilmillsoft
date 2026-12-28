@@ -256,7 +256,17 @@
       "deleted": "Formato {{code}} eliminato.",
       "empty": "Nessun formato.",
       "failed": "Impossibile salvare il formato.",
-      "load_failed": "Impossibile caricare i formati."
+      "load_failed": "Impossibile caricare i formati.",
+      "anti_refill": "Chiusura antirabbocco",
+      "no_anti_refill": "Senza antirabbocco",
+      "environmental": "Etichetta ambientale",
+      "environmental_help": "I componenti della confezione con il codice del materiale e la raccolta: si stampano in etichetta.",
+      "env_component": "Componente",
+      "env_material": "Codice del materiale",
+      "env_disposal": "Raccolta",
+      "env_add": "Aggiungi un componente",
+      "env_remove": "Togli il componente",
+      "env_invalid": "Ogni componente ha il nome e il codice del materiale."
     },
     "policy": {
       "title": "Confezionamento",

@@ -256,7 +256,17 @@
       "deleted": "Format {{code}} deleted.",
       "empty": "No formats.",
       "failed": "Could not save the format.",
-      "load_failed": "Could not load the formats."
+      "load_failed": "Could not load the formats.",
+      "anti_refill": "Anti-refill closure",
+      "no_anti_refill": "No anti-refill closure",
+      "environmental": "Environmental label",
+      "environmental_help": "The components of the package with the material code and the collection: printed on the label.",
+      "env_component": "Component",
+      "env_material": "Material code",
+      "env_disposal": "Collection",
+      "env_add": "Add a component",
+      "env_remove": "Remove the component",
+      "env_invalid": "Each component has its name and material code."
     },
     "policy": {
       "title": "Bottling",

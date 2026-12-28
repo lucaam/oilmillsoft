@@ -142,6 +142,39 @@ describe('BottlingPage', { timeout: 30_000 }, () => {
     })
   })
 
+  it('records the anti-refill closure and the environmental label of a format', async () => {
+    const CATERING = { ...BOT025, id: 9, code: 'LAT10R', name: 'Latta 10 L ristorazione', kind: 'can', capacity_liters: '10.000', for_catering: true,
+      in_use: true, anti_refill_closure: false, environmental_label: [], warnings: [{ code: 'catering_closure_missing', severity: 'warning' }] }
+    stub({
+      'GET /bottling/orders/': page([]),
+      'GET /packaging-formats/': page([LAT5, CATERING]),
+      'PATCH /packaging-formats/9/': (body) => [200, { ...CATERING, ...body, warnings: [] }],
+    })
+    show('admin')
+    fireEvent.click(screen.getByTestId('bottling-tab-formats'))
+    const row = await screen.findByTestId('format-row-LAT10R')
+    expect(row).toHaveTextContent('Senza antirabbocco')
+    expect(screen.getByTestId('format-row-LAT5')).not.toHaveTextContent('Senza antirabbocco')
+    fireEvent.click(within(screen.getByTestId('format-row-LAT5')).getByTestId('format-edit'))
+    expect(within(await screen.findByTestId('format-flyout')).queryByTestId('format-anti-refill')).toBeNull() // not a catering format
+    fireEvent.click(screen.getByTestId('format-cancel'))
+    await waitFor(() => expect(screen.queryByTestId('format-flyout')).toBeNull())
+    fireEvent.click(within(row).getByTestId('format-edit'))
+    const flyout = await screen.findByTestId('format-flyout')
+    fireEvent.click(within(flyout).getByTestId('format-anti-refill'))
+    fireEvent.click(within(flyout).getByTestId('format-env-add'))
+    fireEvent.change(within(flyout).getByTestId('format-env-component-0'), { target: { value: 'Tappo' } })
+    expect(within(flyout).getByTestId('format-save')).toBeDisabled() // a component needs its material
+    fireEvent.change(within(flyout).getByTestId('format-env-material-0'), { target: { value: ' PP 5 ' } })
+    fireEvent.change(within(flyout).getByTestId('format-env-disposal-0'), { target: { value: 'Plastica' } })
+    fireEvent.click(within(flyout).getByTestId('format-save'))
+    await waitFor(() => expect(requests.some((request) => request.method === 'PATCH')).toBe(true))
+    expect(requests.find((request) => request.method === 'PATCH').body).toEqual({
+      name: 'Latta 10 L ristorazione', is_active: true, price_list_item_code: '', position: 6, anti_refill_closure: true,
+      environmental_label: [{ component: 'Tappo', material_code: 'PP 5', disposal: 'Plastica' }],
+    })
+  })
+
   it('opens the tab of the address', async () => {
     stub({ 'GET /delivery-notes/': page([NOTE]) })
     renderUi(<BottlingPage user={{ role: 'office', policy_roles: {} }} />, { route: '/bottling?tab=ddt' })
