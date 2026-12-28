@@ -7,7 +7,7 @@ import { renderUi } from '../../test/renderUi'
 import RevenueTodayPage from '../RevenueTodayPage'
 
 // The revenue's CSV: one line per customer, ";" and the decimal comma for an Italian spreadsheet,
-// the file named for the period.
+// the amounts as the API's decimal strings, the file named for the period.
 const MARIO = {
   customer_id: 1, customer_number: 'C0001', customer_name: 'Mario Rossi', total_kg: '499.750', price_per_kg: '0.15', amount_due: '74.97',
   mixed_prices: false,
@@ -57,9 +57,10 @@ describe('the revenue CSV', () => {
     const text = await files[0].text()
     const lines = text.replace(/^\uFEFF/, '').split('\r\n')
     expect(lines[0]).toBe('codice cliente;cliente;kg;prezzo €/kg;importo €')
+    // the API's decimal strings with the decimal comma, never JavaScript numbers
     expect(lines.slice(1).sort()).toEqual([
-      'C0001;Mario Rossi;499,75;0,15;74,97',
-      'C0002;Anna De Luca;1200;;1234,5',
+      'C0001;Mario Rossi;499,750;0,15;74,97',
+      'C0002;Anna De Luca;1200,000;;1234,50',
     ])
   })
 })

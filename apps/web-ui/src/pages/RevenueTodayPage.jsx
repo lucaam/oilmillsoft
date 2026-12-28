@@ -34,6 +34,8 @@ export function shiftDay(iso, days) {
   date.setUTCDate(date.getUTCDate() + days)
   return date.toISOString().slice(0, 10)
 }
+// an API decimal string for an Italian spreadsheet: the decimal comma, the places as they are (never a float)
+const decimalCell = (value) => (value === null || value === undefined ? '' : String(value).replace('.', ','))
 const dayCount = (from, to) => Math.round((Date.parse(`${to}T12:00:00Z`) - Date.parse(`${from}T12:00:00Z`)) / 86_400_000) + 1
 const formatDay = (iso) => formatDateTime(`${iso}T12:00:00Z`, { day: '2-digit', month: '2-digit', year: 'numeric' })
 
@@ -202,8 +204,7 @@ export default function RevenueTodayPage({ user }) {
 
   const exportCsv = (list) => {
     const header = [t('revenue_today.csv.customer_number'), t('revenue_today.csv.customer'), t('revenue_today.csv.total_kg'), t('revenue_today.csv.price_per_kg'), t('revenue_today.csv.amount')]
-    // numbers for the spreadsheet: toCsv writes them with the decimal comma
-    const lines = list.map((row) => [row.customer_number || '', row.customer_name || '', row.total_kg_value, row.price_value ?? '', row.amount_value])
+    const lines = list.map((row) => [row.customer_number || '', row.customer_name || '', decimalCell(row.total_kg), decimalCell(row.price_text), decimalCell(row.amount_due)])
     // ";" and decimal comma with a UTF-8 BOM: Italian Excel opens it in columns
     const blob = new Blob([toCsv([header, ...lines])], { type: 'text/csv;charset=utf-8;' })
     const url = URL.createObjectURL(blob)
