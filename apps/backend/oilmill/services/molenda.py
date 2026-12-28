@@ -53,16 +53,17 @@ def parse_kg(value, field):
     if value is None or value == "":
         return None
     code = "invalid_molenda" if field == "molenda_kg" else "invalid_withdrawal"
+    invalid = "Quantità non valida."
     if isinstance(value, bool):
-        raise DeliveryError(400, code, f"{field}: quantità non valida.", field=field)
+        raise DeliveryError(400, code, invalid, field=field)
     try:
         number = Decimal(str(value).strip().replace(",", "."))
     except (ArithmeticError, TypeError, ValueError):
-        raise DeliveryError(400, code, f"{field}: quantità non valida.", field=field) from None
+        raise DeliveryError(400, code, invalid, field=field) from None
     if not number.is_finite() or number < 0 or number > Decimal("99999999.99"):
-        raise DeliveryError(400, code, f"{field}: quantità non valida.", field=field)
+        raise DeliveryError(400, code, invalid, field=field)
     if number != number.quantize(CENT):
-        raise DeliveryError(400, "invalid_decimal", f"{field}: al massimo due decimali.", field=field)
+        raise DeliveryError(400, "invalid_decimal", "Al massimo due decimali.", field=field)
     return number.quantize(CENT)
 
 
@@ -93,7 +94,7 @@ def _keys_from(covered):
     if isinstance(covered, str):
         covered = [part for part in covered.split(",") if part.strip()]
     if not isinstance(covered, (list, tuple)):
-        raise DeliveryError(400, "invalid_covered", "covered_line_ids: un elenco di righe.")
+        raise DeliveryError(400, "invalid_covered", "Le righe pagate in olio vanno indicate in un elenco.")
     return [str(item).strip() for item in covered]
 
 
@@ -120,7 +121,7 @@ def plan(ticket, batch, *, payment_mode, covered=None, molenda_kg=None, override
     """What a delivery would record, without writing; ``occurred_at`` (a delivery registered later)
     is the moment whose T0B stock counts."""
     if payment_mode not in PAYMENT_MODES:
-        raise DeliveryError(400, "invalid_payment", "payment_mode: 'cash' (denaro) o 'oil' (molenda).")
+        raise DeliveryError(400, "invalid_payment", "Il pagamento è in denaro (cash) o in olio (oil).")
     policy = policy or AdminPolicy.get_current()
     summary = summary or pricing.summary(ticket)
     lines = summary["lines"]
@@ -300,14 +301,14 @@ def parse_confirmations(acknowledge=(), confirmations=None):
     if confirmations in (None, ""):
         return codes, reasons, items
     if not isinstance(confirmations, (list, tuple)):
-        raise DeliveryError(400, "invalid_confirmations", "confirmations: un elenco di {code, reason}.")
+        raise DeliveryError(400, "invalid_confirmations", "Le conferme vanno indicate in un elenco di codici con il motivo.")
     for item in confirmations:
         code = item.get("code") if isinstance(item, dict) else None
         reason = item.get("reason", "") if isinstance(item, dict) else None
         extra = [item.get(name) for name in ("reason_code", "reason_date")] if isinstance(item, dict) else [None]
         if (not isinstance(code, str) or not code.strip() or not isinstance(reason, (str, type(None)))
                 or not all(isinstance(value, (str, type(None))) for value in extra)):
-            raise DeliveryError(400, "invalid_confirmations", "confirmations: un elenco di {code, reason}.")
+            raise DeliveryError(400, "invalid_confirmations", "Le conferme vanno indicate in un elenco di codici con il motivo.")
         reason = (reason or "").strip()
         if len(reason) > MAX_OVERRIDE_REASON:
             raise DeliveryError(400, "invalid_confirmations", f"Il motivo è al massimo di {MAX_OVERRIDE_REASON} caratteri.",
@@ -367,8 +368,7 @@ def _check_deliverable(ticket):
     if pending is not None:
         # the oil may still change: a delivery now would split it on a value that the second
         # approval could make impossible to apply (stock_negative), and stay on the old one
-        raise DeliveryError(409, "correction_pending", "L'olio della partita ha una correzione in attesa di conferma: "
-                            "confermala o annullala prima della consegna.", correction_id=pending)
+        raise DeliveryError(409, "correction_pending", "Una correzione dell'olio attende la conferma: confermala o annullala prima della consegna.", correction_id=pending)
 
 
 def delivery_moment(batch, occurred_on, late_reason, *, check_reason=True):

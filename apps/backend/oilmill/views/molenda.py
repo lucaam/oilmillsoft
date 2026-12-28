@@ -32,7 +32,7 @@ def _options(data, *, query=False):
     if tank_id in (None, ""):
         tank_id = None
     elif isinstance(tank_id, bool) or not str(tank_id).strip().isdigit():
-        raise DeliveryError(400, "invalid_tank", "tank_id: l'id di una botte.")
+        raise DeliveryError(400, "invalid_tank", "La botte indicata non è valida.")
     else:
         tank_id = int(str(tank_id).strip())
     reason = data.get("override_reason")

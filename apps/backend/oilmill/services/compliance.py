@@ -872,7 +872,7 @@ def guard_milling_start(ticket, *, actor, reason=None) -> list:
                               given=given, data=data)
     raise ComplianceError(
         409, "fascicolo_required",
-        "Fascicolo richiesto prima della molitura: la molitura è bloccata finché il profilo del cliente non è aggiornato.",
+        "Serve il fascicolo del cliente: la molitura resta bloccata finché il profilo non è aggiornato.",
         reason_required=False, overridable=False, reason_invalid=False, **data,
     )
 
@@ -939,8 +939,7 @@ def advisories_for_oil_transfer(customer, *, kind, campaign=None) -> list:
         advisory["policy"] = policy
         if policy == AdminPolicy.SELF_USE_BLOCK:
             raise ComplianceError(409, "fascicolo_no_sale",
-                                  "Molenda non consentita: il produttore non ha il fascicolo aziendale. Registra la consegna "
-                                  "con il pagamento in denaro o aggiorna il profilo del cliente.",
+                                  "Il produttore non ha il fascicolo: registra la consegna in denaro o aggiorna il profilo.",
                                   kind=kind, policy=policy, overridable=False, campaign_id=campaign.id)
         if policy == AdminPolicy.SELF_USE_CONFIRM:
             advisory.update(reason_required=True, reason_codes=list(OVERRIDE_REASON_CODES))

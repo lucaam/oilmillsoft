@@ -1578,8 +1578,8 @@ def _check_links_mutable(document):
     only with a credit note (TD04) and a new invoice."""
     if document.source == FiscalDocument.SOURCE_SDI:
         raise CreditError(409, "einvoice_links_immutable",
-                          "Le partite di una fattura elettronica sono quelle che fattura: si cambiano con una nota di "
-                          "credito e una nuova fattura.", document_id=document.id)
+                          "Le partite di una fattura elettronica si cambiano solo con nota di credito e nuova fattura.",
+                          document_id=document.id)
 
 
 def link_credit(document_id, data, *, actor):

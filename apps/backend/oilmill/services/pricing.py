@@ -756,9 +756,9 @@ def reopen(ticket, actor):
         # under the ticket's lock: the drafts and generations of its invoices take it too
         invoiced = einvoice_drafts.invoiced_line(ticket.id)
         if invoiced is not None:
-            raise ChargesError("Gli addebiti sono in una fattura elettronica: elimina la bozza, o storna la fattura con una "
-                               "nota di credito, prima di riaprirli.", code="charges_invoiced",
-                               einvoice_id=invoiced.einvoice_id, einvoice_status=invoiced.einvoice.status)
+            raise ChargesError("Gli addebiti sono in una fattura elettronica: elimina la bozza o stornala con una nota di credito.",
+                               code="charges_invoiced", einvoice_id=invoiced.einvoice_id,
+                               einvoice_status=invoiced.einvoice.status)
         if OilSettlement.objects.filter(ticket=ticket).exists():
             raise ChargesError("La partita ha una consegna registrata: annulla la consegna prima.", code="has_delivery")
         before = summary(ticket)
