@@ -347,6 +347,27 @@ def test_with_the_policy_warn_the_item_is_a_warning():
     assert warnings[0]["severity"] == "warning" and _items("RETAIL_WITHOUT_RT_DOCUMENT").get().severity == "warning"
 
 
+def test_the_amount_not_collected_of_a_sale_stays_an_open_item_until_closed_by_hand(office, admin):
+    run, _fmt, article, _item = h.counter(units=20)
+    customer = CustomerFactory()
+    sale = h.sold(run, article, 2, customer_id=customer.id, amount_cash="19.00", amount_not_collected="5.00")
+    item = _items("RETAIL_NOT_COLLECTED").get()
+    assert (item.retail_sale_id, item.customer_id, item.severity, item.details) == (
+        sale.id, customer.id, "warning", {"retail_sale_id": sale.id, "amount": "5.00", "sold_on": timezone.localdate().isoformat()})
+    listed = office.get("/api/v1/reconciliation/items/", {"code": "RETAIL_NOT_COLLECTED"}).json()["results"]
+    assert [row["id"] for row in listed] == [item.id] and "open_retail_sale" in listed[0]["actions"]
+    assert not _items("RETAIL_NOT_COLLECTED", retail_sale_id=h.sold(run, article, 1).id).exists()  # all collected
+    # collected later: closed with a reason, never opened again by the scan
+    reconciliation.close_item(item.id, "Incassato il giorno dopo in contanti", actor=admin.user)
+    reconciliation.refresh(retail_sale=sale)
+    assert ReconciliationItem.objects.get(pk=item.pk).status == "closed" and not _items("RETAIL_NOT_COLLECTED").exists()
+    # the void of a sale takes its item away
+    other = h.sold(run, article, 1, amount_cash="7.00", amount_not_collected="5.00")
+    other_item = _items("RETAIL_NOT_COLLECTED", retail_sale_id=other.id).get()
+    retail.void(other.id, {**h.document(), "reason": "Scontrino annullato al banco"}, actor=office_user())
+    assert ReconciliationItem.objects.get(pk=other_item.pk).status == "resolved"
+
+
 # --- R-08: two cashiers, the last unit ------------------------------------------------------------
 
 

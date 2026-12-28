@@ -135,6 +135,7 @@ PERIOD_SALE_PREFIX = "sale-"
 # the codes of §5.4
 RETAIL_WITHOUT_RT_DOCUMENT = "RETAIL_WITHOUT_RT_DOCUMENT"
 RT_DAILY_TOTAL_MISMATCH = "RT_DAILY_TOTAL_MISMATCH"
+RETAIL_NOT_COLLECTED = "RETAIL_NOT_COLLECTED"
 CATEGORY_PENDING = "sale_category_pending"
 CASH_SPLIT = "cash_split_suspect"
 INVOICE_AFTER_SALE = "invoice_requested_after_sale"
@@ -1322,21 +1323,29 @@ def s0_lines(*, date_from=None, date_to=None):
 
 def detect_sale_items(sale_ids=None) -> list:
     """``RETAIL_WITHOUT_RT_DOCUMENT``: a confirmed sale without its commercial document (to be issued),
-    or whose document was voided while the sale stands (not by its returns)."""
-    sales = RetailSale.objects.filter(status=RetailSale.STATUS_CONFIRMED)
+    or whose document was voided while the sale stands (not by its returns); ``RETAIL_NOT_COLLECTED``: a
+    confirmed sale with an amount not collected, open until it is collected and the item closed."""
+    confirmed = RetailSale.objects.filter(status=RetailSale.STATUS_CONFIRMED)
     if sale_ids is not None:
-        sales = sales.filter(pk__in=list(sale_ids))
-    sales = sales.filter(Q(fiscal_document__isnull=True) | Q(fiscal_document__voided_at__isnull=False, returns__isnull=True)).distinct()
+        confirmed = confirmed.filter(pk__in=list(sale_ids))
+    without = confirmed.filter(Q(fiscal_document__isnull=True) | Q(fiscal_document__voided_at__isnull=False,
+                                                                   returns__isnull=True)).distinct()
     findings = []
     campaigns = {}
-    for pk, customer_id, sold_on, amount, document_id in sales.values_list("id", "customer_id", "sold_on", "total_amount",
-                                                                          "fiscal_document_id"):
+
+    def finding(code, pk, customer_id, sold_on, **details):
         if sold_on not in campaigns:
             campaigns[sold_on] = Campaign.for_date(sold_on).id
-        findings.append({"code": RETAIL_WITHOUT_RT_DOCUMENT, "subject": ("retail_sale", pk), "customer_id": customer_id,
-                         "campaign_id": campaigns[sold_on],
-                         "details": {"retail_sale_id": pk, "amount": text(amount), "sold_on": sold_on.isoformat(),
-                                     "cause": "no_document" if document_id is None else "document_voided"}})
+        return {"code": code, "subject": ("retail_sale", pk), "customer_id": customer_id, "campaign_id": campaigns[sold_on],
+                "details": {"retail_sale_id": pk, **details, "sold_on": sold_on.isoformat()}}
+
+    for pk, customer_id, sold_on, amount, document_id in without.values_list("id", "customer_id", "sold_on", "total_amount",
+                                                                            "fiscal_document_id"):
+        findings.append(finding(RETAIL_WITHOUT_RT_DOCUMENT, pk, customer_id, sold_on, amount=text(amount),
+                                cause="no_document" if document_id is None else "document_voided"))
+    for pk, customer_id, sold_on, amount in (confirmed.filter(amount_not_collected__gt=0)
+                                             .values_list("id", "customer_id", "sold_on", "amount_not_collected")):
+        findings.append(finding(RETAIL_NOT_COLLECTED, pk, customer_id, sold_on, amount=text(amount)))
     return findings
 
 
