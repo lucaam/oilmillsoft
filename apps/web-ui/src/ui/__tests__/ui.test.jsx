@@ -124,9 +124,11 @@ describe('Page', () => {
 })
 
 describe('helpLinks', () => {
-  it('has no link for a page the manual does not cover', () => {
-    expect(helpUrlFor('weighings')).toBeNull()
-    expect(manualUrl('funzioni/pesate/')).toBe('/manuale/funzioni/pesate/')
+  it('links the page of a tab, else of its route, and nothing for a page the manual does not cover', () => {
+    expect(helpUrlFor('quality', 'samples')).toBe('/manuale/funzioni/molitura/qualita/#registrare-un-campione')
+    expect(helpUrlFor('quality', 'unknown_tab')).toBe('/manuale/funzioni/molitura/qualita/')
+    expect(helpUrlFor('no_such_page')).toBeNull()
+    expect(manualUrl('/funzioni/pesate/')).toBe('/manuale/funzioni/pesate/')
   })
 })
 

@@ -21,6 +21,9 @@ vi.mock('@elastic/eui', async (importOriginal) => {
   return { ...eui, EuiProvider }
 })
 
+// Whole pages render in jsdom while the suite runs in parallel: 5 s per test timed out at random
+vi.setConfig({ testTimeout: 15_000 })
+
 // getByTestId reads the project's test attribute (EUI's data-test-subj); findBy/waitFor wait up
 // to 5 s: the default 1 s fails at random on a machine busy with builds and E2E stacks
 configure({ testIdAttribute: 'data-test-subj', asyncUtilTimeout: 5000 })
