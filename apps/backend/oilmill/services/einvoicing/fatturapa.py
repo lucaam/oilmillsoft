@@ -21,7 +21,7 @@ schema declares them. Decimals: amounts with 2 decimals, unit prices and quantit
 import xml.etree.ElementTree as ET
 from decimal import Decimal
 
-from .common import money
+from ..common import quantize
 
 NAMESPACE = "http://ivaservizi.agenziaentrate.gov.it/docs/xsd/fatture/v1.2"
 FORMAT = "FPR12"
@@ -30,7 +30,7 @@ ET.register_namespace("p", NAMESPACE)
 
 
 def amount2(value) -> str:
-    return f"{money(value):.2f}"
+    return f"{quantize(value):.2f}"
 
 
 def amount8(value) -> str:

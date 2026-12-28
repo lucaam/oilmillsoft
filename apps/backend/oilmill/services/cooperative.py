@@ -78,6 +78,7 @@ from ..models import (
 )
 from . import credits, numbering, staff_alerts
 from .audit import record as audit
+from .common import local_day, quantize, text, user_or_none
 from .purchases import (
     GRAM,
     MAX_AMOUNT,
@@ -86,16 +87,12 @@ from .purchases import (
     PurchaseError,
     acknowledged,
     kg_text,
-    local_day,
-    money,
     parse_choice,
     parse_day,
     parse_decimal,
     parse_id,
     parse_text,
     reason_text,
-    text,
-    user_or_none,
 )
 
 logger = logging.getLogger(__name__)
@@ -461,8 +458,8 @@ def share_totals(movements) -> dict:
             subscribed -= amount
             paid -= amount
             shares -= row.shares or 0
-    return {"shares": max(shares, 0), "subscribed": money(subscribed), "paid": money(paid),
-            "outstanding": money(subscribed - paid)}
+    return {"shares": max(shares, 0), "subscribed": quantize(subscribed), "paid": quantize(paid),
+            "outstanding": quantize(subscribed - paid)}
 
 
 def totals_text(totals) -> dict:
@@ -524,7 +521,7 @@ def record_share_movement(member_id, data, *, actor):
                                                f"L'importo è un multiplo del valore nominale ({text(nominal)} €).",
                                                field="amount", share_nominal_value=text(nominal))
                     shares = int(count)
-                expected = money(nominal * shares)
+                expected = quantize(nominal * shares)
                 if amount is not None and amount != expected:
                     raise CooperativeError(400, "share_amount_mismatch", "L'importo è quote × valore nominale.", field="amount",
                                            expected=text(expected), share_nominal_value=text(nominal))
@@ -937,7 +934,7 @@ def _services_exchange(start, end, member_customers):
         total += amount
         if ticket.customer_id in member_customers:
             members += amount
-    return money(members), money(total)
+    return quantize(members), quantize(total)
 
 
 def prevalence(campaign=None, *, year=None, current=None) -> dict:
@@ -969,10 +966,10 @@ def prevalence(campaign=None, *, year=None, current=None) -> dict:
 
     members_kg, purchases_kg, own_kg = (kg_of(OliveIntake.KIND_CONTRIBUTION), kg_of(OliveIntake.KIND_PURCHASE),
                                         kg_of(OliveIntake.KIND_OWN_HARVEST))
-    members_value = money(SettlementLine.objects.filter(
+    members_value = quantize(SettlementLine.objects.filter(
         plan__status=SettlementPlan.STATUS_APPROVED, intake__in=intakes.filter(kind=OliveIntake.KIND_CONTRIBUTION))
         .aggregate(total=Sum("value"))["total"] or ZERO)
-    purchases_value = money((intakes.filter(kind=OliveIntake.KIND_PURCHASE, amount__isnull=False)
+    purchases_value = quantize((intakes.filter(kind=OliveIntake.KIND_PURCHASE, amount__isnull=False)
                              .aggregate(total=Sum("amount"))["total"] or ZERO)
                             + (OilPurchase.objects.filter(voided_at__isnull=True, amount__isnull=False,
                                                           purchased_at__gte=day_start(start), purchased_at__lt=after)

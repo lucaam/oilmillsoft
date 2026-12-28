@@ -61,7 +61,7 @@ Audit ``delivery.recorded`` / ``delivery.undone`` with ids, customer number, kg,
 codes (the override reason included, never the notes).
 """
 
-from decimal import ROUND_HALF_UP, Decimal
+from decimal import Decimal
 
 from django.db import transaction
 from django.utils import timezone
@@ -82,10 +82,10 @@ from ..models import (
 from . import compliance, credits, pricing, reconciliation, sian_hooks, stock
 from . import queue as queue_service
 from .audit import record as audit
+from .common import CENT, quantize, text
 from .oil import yield_percent as oil_yield_percent
 from .partita import require_third_party
 
-CENT = Decimal("0.01")
 ZERO = Decimal("0.00")
 HUNDRED = Decimal("100")
 TM = TankMovement
@@ -102,14 +102,6 @@ class DeliveryError(DomainError):
     amounts and codes only)."""
 
     default_detail = "Consegna non consentita."
-
-
-def kg(value) -> Decimal:
-    return Decimal(value).quantize(CENT, rounding=ROUND_HALF_UP)
-
-
-def _text(value):
-    return None if value is None else str(kg(value))
 
 
 def parse_kg(value, field):
@@ -227,20 +219,20 @@ def plan(ticket, batch, *, payment_mode, covered=None, molenda_kg=None, override
     computed = ZERO
     if payment_mode == OilSettlement.PAYMENT_OIL:
         if mode == PriceList.MOLENDA_PERCENT:
-            computed = kg(oil_kg * rate / HUNDRED)
+            computed = quantize(oil_kg * rate / HUNDRED)
         elif mode == PriceList.MOLENDA_QUINTAL:
             # B7: kg of oil per quintal (100 kg) of the olives milled
-            computed = kg(Decimal(ticket.olives_kg or 0) * rate / HUNDRED)
+            computed = quantize(Decimal(ticket.olives_kg or 0) * rate / HUNDRED)
         else:
-            computed = kg(covered_amount / rate)
+            computed = quantize(covered_amount / rate)
         if molenda_kg is None and computed > oil_kg:
             raise DeliveryError(400, "molenda_exceeds_oil", "La molenda calcolata supera l'olio prodotto: indica la molenda "
-                                "trattenuta con il motivo.", molenda_kg_computed=_text(computed), oil_kg=_text(oil_kg))
+                                "trattenuta con il motivo.", molenda_kg_computed=text(computed), oil_kg=text(oil_kg))
     molenda = computed
     reason = override_reason.strip() if isinstance(override_reason, str) else ""
     if payment_mode == OilSettlement.PAYMENT_OIL and molenda_kg is not None:
         if molenda_kg < 0 or molenda_kg > oil_kg:
-            raise DeliveryError(400, "invalid_molenda", "La molenda va da 0 all'olio prodotto.", oil_kg=_text(oil_kg))
+            raise DeliveryError(400, "invalid_molenda", "La molenda va da 0 all'olio prodotto.", oil_kg=text(oil_kg))
         if molenda_kg != computed:
             if not reason:
                 raise DeliveryError(400, "override_reason_required", "Indica il motivo della molenda modificata.")
@@ -255,11 +247,11 @@ def plan(ticket, batch, *, payment_mode, covered=None, molenda_kg=None, override
     kept = ZERO
     if t0b:
         oil = oil_kg or ZERO
-        withdraw = kg(oil - molenda) if withdraw_kg is None else withdraw_kg
-        kept = kg(oil - molenda - withdraw)
+        withdraw = quantize(oil - molenda) if withdraw_kg is None else withdraw_kg
+        kept = quantize(oil - molenda - withdraw)
         if withdraw < 0 or kept < 0:
             raise DeliveryError(400, "invalid_withdrawal", "Il ritiro supera l'olio della partita al netto della molenda.",
-                                max_kg=_text(max(oil - molenda, ZERO)))
+                                max_kg=text(max(oil - molenda, ZERO)))
         # the molenda and the withdrawal leave the customer's stock in the batch's tank now: the
         # check of the record's movements (stock.move), so the preview predicts its 409
         available = stock.available(batch.storage_tank_id, ticket.customer_id, occurred_at)
@@ -268,7 +260,7 @@ def plan(ticket, batch, *, payment_mode, covered=None, molenda_kg=None, override
         returned = withdraw
         molenda_tank = tank or batch.storage_tank
     else:
-        returned = kg(oil_kg - molenda) if oil_kg is not None else None
+        returned = quantize(oil_kg - molenda) if oil_kg is not None else None
         molenda_tank = tank
 
     warnings = []
@@ -485,16 +477,16 @@ def settlement_snapshot(settlement):
         "settlement_id": settlement.id,
         "ticket_id": settlement.ticket_id,
         "payment_mode": settlement.payment_mode,
-        "oil_produced_kg": _text(settlement.oil_produced_kg),
+        "oil_produced_kg": text(settlement.oil_produced_kg),
         "molenda_mode": settlement.molenda_mode,
         "molenda_rate": str(settlement.molenda_rate) if settlement.molenda_rate is not None else None,
-        "molenda_kg_computed": _text(settlement.molenda_kg_computed),
-        "molenda_kg": _text(settlement.molenda_kg),
-        "oil_returned_kg": _text(settlement.oil_returned_kg),
-        "oil_kept_in_stock_kg": _text(settlement.oil_kept_in_stock_kg),
-        "amount_total": _text(settlement.amount_total),
-        "amount_settled_in_oil": _text(settlement.amount_settled_in_oil),
-        "amount_due_cash": _text(settlement.amount_due_cash),
+        "molenda_kg_computed": text(settlement.molenda_kg_computed),
+        "molenda_kg": text(settlement.molenda_kg),
+        "oil_returned_kg": text(settlement.oil_returned_kg),
+        "oil_kept_in_stock_kg": text(settlement.oil_kept_in_stock_kg),
+        "amount_total": text(settlement.amount_total),
+        "amount_settled_in_oil": text(settlement.amount_settled_in_oil),
+        "amount_due_cash": text(settlement.amount_due_cash),
         "tank_movement_id": settlement.tank_movement_id,
         "delivered_on": timezone.localtime(settlement.delivered_at).date().isoformat() if settlement.delivered_at else None,
     }
@@ -602,7 +594,7 @@ def record(ticket_id, *, actor, payment_mode, covered=None, molenda_kg=None, ove
                 # A1: the molenda of a producer without a fascicolo, confirmed with its reason
                 compliance.record_transfer_override(
                     ticket, structured[warning["code"]], kind="molenda", actor=actor, policy=warning.get("policy"),
-                    settlement_id=settlement.id, molenda_kg=_text(settlement.molenda_kg), campaign_id=warning.get("campaign_id"),
+                    settlement_id=settlement.id, molenda_kg=text(settlement.molenda_kg), campaign_id=warning.get("campaign_id"),
                 )
         warnings = late + result["warnings"] + [warning for warning in move_warnings
                                                 if warning["code"] not in {item["code"] for item in result["warnings"]}]

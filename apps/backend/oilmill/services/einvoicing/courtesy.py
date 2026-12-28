@@ -13,8 +13,9 @@ from itertools import zip_longest
 
 from ...models import AppConfiguration, EInvoice
 from .. import pdf
+from ..common import text
 from . import amounts, drafts
-from .common import price_text, quantity_text, rate_text, text
+from .common import price_text, quantity_text
 
 NOTICE = ("Copia di cortesia, priva di valore fiscale. La fattura elettronica è il file XML trasmesso al Sistema di "
           "Interscambio ed è disponibile nell'area riservata «Fatture e Corrispettivi» dell'Agenzia delle Entrate.")
@@ -67,7 +68,7 @@ def courtesy_copy(einvoice):
     for line in lines:
         rows.append([str(line.line_number), line.description, quantity_text(line.quantity) or "", line.unit_of_measure,
                      price_text(line.unit_price), text(line.total_price),
-                     line.vat_nature or f"{rate_text(line.vat_rate)} %"])
+                     line.vat_nature or f"{text(line.vat_rate)} %"])
     chunks = [rows[1:][index:index + LINES_PER_PAGE] for index in range(0, max(len(rows) - 1, 1), LINES_PER_PAGE)]
     widths = [8 * mm, usable - 8 * mm - 20 * mm - 12 * mm - 26 * mm - 24 * mm - 16 * mm, 20 * mm, 12 * mm, 26 * mm, 24 * mm,
               16 * mm]
@@ -86,7 +87,7 @@ def courtesy_copy(einvoice):
         if page == len(chunks) - 1:
             summary = [["Aliquota / natura", "Imponibile", "Imposta"]]
             for row in amounts.summary(lines):
-                summary.append([row["nature"] or f"{rate_text(row['vat_rate'])} %", text(row["taxable"]), text(row["vat"])])
+                summary.append([row["nature"] or f"{text(row['vat_rate'])} %", text(row["taxable"]), text(row["vat"])])
             y = pdf.draw_table(canvas, summary, x=margin, y=y, widths=[usable / 2, usable / 4, usable / 4], header=True) - 3 * mm
             totals = [["Totale documento", f"{text(einvoice.total_amount)} EUR"]]
             if einvoice.stamp_duty_virtual:

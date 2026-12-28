@@ -71,7 +71,7 @@ import logging
 import math
 from dataclasses import dataclass, field
 from datetime import date, datetime, time, timedelta
-from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
+from decimal import Decimal, InvalidOperation
 
 from django.db import IntegrityError, transaction
 from django.db.models import F, Value
@@ -99,12 +99,12 @@ from ..preconditions import check_version
 from . import oil as oil_service
 from . import reconciliation, sian_hooks, staff_alerts, stock, thresholds
 from .audit import record as audit
+from .common import CENT, quantize
 from .partita import customer_number_of, is_third_party
 
 logger = logging.getLogger(__name__)
 
 TRANSFER_KINDS = ("molenda", "oil_payment")
-CENT = Decimal("0.01")
 ZERO = Decimal("0.00")
 HUNDRED = Decimal("100")
 MAX_KG = Decimal("99999999.99")  # Decimal(10, 2)
@@ -230,16 +230,12 @@ def read_density():
 # --- numbers and dates ------------------------------------------------------------------------
 
 
-def q2(value) -> Decimal:
-    return Decimal(value).quantize(CENT, rounding=ROUND_HALF_UP)
-
-
 def text(value):
     return None if value is None else str(value)
 
 
 def _kg_text(value):
-    return None if value is None else str(q2(value))
+    return None if value is None else str(quantize(value))
 
 
 class FieldErrors(dict):
@@ -314,17 +310,17 @@ def _batch_kg(oil_kg, oil_liters, density, configured):
     """The kg of a batch: its kg, else its litres × its density (the configured one for the
     batches without one); None without oil."""
     if oil_kg is not None and Decimal(oil_kg) > 0:
-        return q2(oil_kg)
+        return quantize(oil_kg)
     liters = Decimal(oil_liters or 0)
     if liters <= 0:
         return None
-    return q2(liters * Decimal(density if density is not None else configured))
+    return quantize(liters * Decimal(density if density is not None else configured))
 
 
 def _yield(kg, olives_kg):
     if kg is None or not olives_kg or Decimal(olives_kg) <= 0:
         return None
-    return q2(kg / Decimal(olives_kg) * HUNDRED)
+    return quantize(kg / Decimal(olives_kg) * HUNDRED)
 
 
 def percentile(values, rank_percent=HISTORY_PERCENTILE):
@@ -392,16 +388,16 @@ class Context:
         self.previous = previous_campaign(self.campaign)
         self.on = min(self.today, self.campaign.end_date)
         self.legal_row = thresholds.in_force(thresholds.FASCICOLO_SELF_USE_MAX, on=self.on)
-        self.legal_kg = q2(self.legal_row.value)
+        self.legal_kg = quantize(self.legal_row.value)
         cap = self.policy.self_use_cap_kg
         # a policy may be stricter than the law, never looser (also when the law changes later)
-        self.threshold_kg = min(q2(cap), self.legal_kg) if cap is not None else self.legal_kg
-        self.threshold_source = "policy" if cap is not None and q2(cap) < self.legal_kg else "law"
+        self.threshold_kg = min(quantize(cap), self.legal_kg) if cap is not None else self.legal_kg
+        self.threshold_source = "policy" if cap is not None and quantize(cap) < self.legal_kg else "law"
         self.ratio = Decimal(self.policy.self_use_prewarning_ratio)
-        self.prewarning_kg = q2(self.threshold_kg * self.ratio)
+        self.prewarning_kg = quantize(self.threshold_kg * self.ratio)
         try:
             self.monthly_row = thresholds.in_force(thresholds.MONTHLY_REG_MAX, on=self.on)
-            self.monthly_kg = q2(self.monthly_row.value)
+            self.monthly_kg = quantize(self.monthly_row.value)
         except thresholds.ThresholdMissing:  # R3 is an information: its absence never stops anything
             self.monthly_row, self.monthly_kg = None, None
         self._mill_history = None
@@ -480,15 +476,15 @@ def _resolve_yield(ctx, profile, group_history):
             if mill is not None:
                 history, history_source = mill, YIELD_MILL_HISTORY
     if profile is not None and profile.forecast_yield_percent is not None:
-        resolved = q2(profile.forecast_yield_percent), YIELD_CUSTOMER
+        resolved = quantize(profile.forecast_yield_percent), YIELD_CUSTOMER
     elif ctx.campaign.forecast_yield_percent is not None:
-        resolved = q2(ctx.campaign.forecast_yield_percent), YIELD_CAMPAIGN
+        resolved = quantize(ctx.campaign.forecast_yield_percent), YIELD_CAMPAIGN
     elif history is not None:
         return history, history_source, history
     elif ctx.policy.forecast_yield_percent is not None:
-        resolved = q2(ctx.policy.forecast_yield_percent), YIELD_POLICY
+        resolved = quantize(ctx.policy.forecast_yield_percent), YIELD_POLICY
     else:
-        return q2(ctx.policy.forecast_yield_fallback_percent), YIELD_FALLBACK, history
+        return quantize(ctx.policy.forecast_yield_fallback_percent), YIELD_FALLBACK, history
     if ctx.guard and history is not None and history > resolved[0]:
         # the guard never trusts a manual yield below the history (A7): the view keeps the manual
         # one with its warning, the SIAN never sees either
@@ -545,7 +541,7 @@ def member_profiles(member_ids, campaign, previous=None) -> dict:
     for member_id, profile in stored.items():
         result[member_id] = MemberProfile(
             oil_destination=profile.oil_destination, fascicolo_status=profile.fascicolo_status,
-            fascicolo_checked_on=profile.fascicolo_checked_on, external_oil_kg=q2(profile.external_oil_kg),
+            fascicolo_checked_on=profile.fascicolo_checked_on, external_oil_kg=quantize(profile.external_oil_kg),
             forecast_yield_percent=profile.forecast_yield_percent, stored=True,
             carried=profile.fascicolo_status == P.FASCICOLO_TO_RECONFIRM,
         )
@@ -666,15 +662,15 @@ def evaluate_many(customer_ids, *, campaign=None, ctx=None) -> dict:
             resolved = _resolve_yield(ctx, profiles[member], group_history[group])
             member_yield[member] = resolved
             olives = open_olives.get(member, ZERO)
-            member_forecast[member] = q2(olives * resolved[0] / HUNDRED) if olives > 0 else ZERO
+            member_forecast[member] = quantize(olives * resolved[0] / HUNDRED) if olives > 0 else ZERO
 
     positions = {}
     for customer_id, customer in customers.items():
         group = groups[customer_id]
         profile = profiles[customer_id]
-        loaded_kg = q2(sum((loaded.get(member, ZERO) for member in group), ZERO))
-        external_kg = q2(sum((profiles[member].external_oil_kg for member in group), ZERO))
-        forecast_kg = q2(sum((member_forecast[member] for member in group), ZERO)) if ctx.is_current else ZERO
+        loaded_kg = quantize(sum((loaded.get(member, ZERO) for member in group), ZERO))
+        external_kg = quantize(sum((profiles[member].external_oil_kg for member in group), ZERO))
+        forecast_kg = quantize(sum((member_forecast[member] for member in group), ZERO)) if ctx.is_current else ZERO
         total_kg = loaded_kg + external_kg + forecast_kg
         fascicolo_ok, destination, conflicts = group_state(group, profiles)
         kg = {"total_kg": str(total_kg), "threshold_kg": str(ctx.threshold_kg)}
@@ -744,7 +740,7 @@ def evaluate_many(customer_ids, *, campaign=None, ctx=None) -> dict:
                  "oil_destination": profiles[member].oil_destination, "fascicolo_status": profiles[member].fascicolo_status,
                  "fascicolo_ok": profiles[member].fascicolo_status in FASCICOLO_OK,
                  "fascicolo_carried_over": profiles[member].carried,
-                 "loaded_kg": str(q2(loaded.get(member, ZERO))), "external_kg": str(profiles[member].external_oil_kg),
+                 "loaded_kg": str(quantize(loaded.get(member, ZERO))), "external_kg": str(profiles[member].external_oil_kg),
                  "forecast_kg": str(member_forecast[member] if ctx.is_current else ZERO)}
                 for member in group
             ],
@@ -1449,7 +1445,7 @@ def update_policy(data, *, actor):
         policy = AdminPolicy.objects.select_for_update().get(pk=1)
         cap = values.get("self_use_cap_kg", policy.self_use_cap_kg)
         if "self_use_cap_kg" in values and cap is not None:
-            legal = q2(thresholds.value(thresholds.FASCICOLO_SELF_USE_MAX))
+            legal = quantize(thresholds.value(thresholds.FASCICOLO_SELF_USE_MAX))
             if cap > legal:
                 raise ComplianceError(400, "cap_above_legal",
                                       f"Il tetto non può superare la soglia di legge ({legal} kg).", legal_threshold_kg=str(legal))
@@ -1803,7 +1799,7 @@ def _baseline_kg(batch, before_kg):
              .values_list("baseline_kg", "before_kg").first())
     if first is None:
         return before_kg
-    return q2(first[0] if first[0] is not None else first[1])
+    return quantize(first[0] if first[0] is not None else first[1])
 
 
 def _threshold_crossing(ticket, batch, before_kg, after_kg):
@@ -1824,7 +1820,7 @@ def _threshold_crossing(ticket, batch, before_kg, after_kg):
     if position is None or position.fascicolo_ok or position.group_destination in SALE_DESTINATIONS:
         return {"crosses": False, "data": {}}
     total_before = position.total_kg
-    total_after = total_before - q2(before_kg) + q2(after_kg)
+    total_after = total_before - quantize(before_kg) + quantize(after_kg)
     crosses = (total_before > ctx.threshold_kg) != (total_after > ctx.threshold_kg)
     data = {"total_before_kg": str(total_before), "total_after_kg": str(total_after), "threshold_kg": str(ctx.threshold_kg)}
     return {"crosses": crosses, "data": data if crosses else {}}
@@ -1890,15 +1886,15 @@ def request_correction(batch_id, data, *, actor):
         except oil_service.OilError as exc:
             raise ComplianceError(400, "invalid_oil", str(exc)) from None
         before_kg = _batch_kg_now(batch)
-        before_liters = q2(batch.oil_liters or 0)
+        before_liters = quantize(batch.oil_liters or 0)
         if after.oil_kg == before_kg and after.oil_liters == before_liters:
             raise ComplianceError(400, "same_value", "L'olio indicato è uguale a quello registrato.")
-        deviation = q2(abs(after.oil_kg - before_kg) / before_kg * HUNDRED)
+        deviation = quantize(abs(after.oil_kg - before_kg) / before_kg * HUNDRED)
         # A2: the deviation from the oil measured at the completion, whatever the corrections in
         # between (several small ones never add up to a large one with no second user); a single
         # step above the threshold needs it too (back to the measure after an approved correction)
         baseline = _baseline_kg(batch, before_kg)
-        cumulative = q2(abs(after.oil_kg - baseline) / baseline * HUNDRED) if baseline > 0 else deviation
+        cumulative = quantize(abs(after.oil_kg - baseline) / baseline * HUNDRED) if baseline > 0 else deviation
         policy = current_policy()
         threshold = policy.oil_correction_four_eyes_percent
         crossing = _threshold_crossing(ticket, batch, before_kg, after.oil_kg)
@@ -1949,7 +1945,7 @@ def approve_correction(correction_id, *, actor):
                                   correction_id=correction.id)
         # the batch's kg through the density the request used (never the configuration of now)
         now_kg = _batch_kg(batch.oil_kg, batch.oil_liters, batch.oil_density_kg_per_l or correction.density, correction.density) or ZERO
-        if now_kg != correction.before_kg or q2(batch.oil_liters or 0) != correction.before_liters:
+        if now_kg != correction.before_kg or quantize(batch.oil_liters or 0) != correction.before_liters:
             raise ComplianceError(409, "correction_stale",
                                   "L'olio della molitura è cambiato dopo la richiesta: annullala e chiedine una nuova.",
                                   correction_id=correction.id, batch_id=batch.id)

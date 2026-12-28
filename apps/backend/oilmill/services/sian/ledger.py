@@ -26,6 +26,7 @@ from decimal import Decimal
 from django.db.models import Q, Sum
 
 from ...models import SianOperation, TankMovement
+from ..common import start_of
 from . import CANCEL, CHANGE_CODES, LOAD_CODES, TRANSFER_CODES, UNLOAD_CODES, ZERO, quantize
 
 TM = TankMovement
@@ -82,7 +83,7 @@ def base_stock(tank_ids, policy) -> dict:
     ids = sorted({tank_id for tank_id in tank_ids if tank_id is not None})
     if not ids:
         return {}
-    from ..stock import SIGNED_KG, start_of  # services.stock imports the hooks, which import this package
+    from ..stock import SIGNED_KG
 
     condition = Q(kind__in=BASE_KINDS) | Q(kind=TM.KIND_REVERSAL, reverses__kind__in=BASE_KINDS)
     start = policy.sian_registry_start_date

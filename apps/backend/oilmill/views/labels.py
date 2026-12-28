@@ -71,7 +71,7 @@ from ..models import (
 from ..pagination import StandardPagination
 from ..permissions import ADMINS, STAFF, capability, fields_require, policy_roles, roles_required
 from ..services import bottling, delivery_notes, finished_goods, labels
-from ..services.bottling import text
+from ..services.common import as_id, iso, text, username
 from ..services.labels import LabelError
 from . import bottling as bottling_views
 from .archive import ProtectedFileView
@@ -84,14 +84,6 @@ def _body(request):
     return request.data if isinstance(request.data, dict) else {}
 
 
-def _datetime(value):
-    return timezone.localtime(value).isoformat() if value else None
-
-
-def _username(user):
-    return user.username if user else None
-
-
 def _flag(request, name):
     return (request.query_params.get(name) or "").strip().lower() in {"1", "true", "yes"}
 
@@ -100,7 +92,7 @@ def _id_param(request, name):
     raw = request.query_params.get(name)
     if raw in (None, ""):
         return None
-    value = bottling.as_id(raw)
+    value = as_id(raw)
     if value is None:
         raise LabelError(400, "invalid_parameter", f"{name}: un id.", field=name)
     return value
@@ -178,8 +170,8 @@ def article_payload(article, prices):
         "nutrition": article.nutrition or {},
         "nutrition_exempt_reason": article.nutrition_exempt_reason,
         "template": template_ref(article.template),
-        "created_at": _datetime(article.created_at),
-        "updated_at": _datetime(article.updated_at),
+        "created_at": iso(article.created_at),
+        "updated_at": iso(article.updated_at),
         "warnings": labels.article_warnings(article),
         # the finished_product items of the price lists in force (WH-R sells at these prices)
         "prices": prices.get(article.id, []),
@@ -281,11 +273,11 @@ def text_payload(kind, row):
         "text": row.text,
         "source": row.source,
         "verified": row.verified,
-        "verified_at": _datetime(row.verified_at),
-        "verified_by": _username(row.verified_by),
+        "verified_at": iso(row.verified_at),
+        "verified_by": username(row.verified_by),
         "is_active": row.is_active,
-        "created_at": _datetime(row.created_at),
-        "updated_at": _datetime(row.updated_at),
+        "created_at": iso(row.created_at),
+        "updated_at": iso(row.updated_at),
     }
     if kind == "category":
         data["category_label"] = bottling.CATEGORIES.get(row.category, "")
@@ -345,7 +337,7 @@ def template_payload(template):
         "columns": columns,
         "rows": rows,
         "printed": template.prints.exists(),
-        "created_at": _datetime(template.created_at),
+        "created_at": iso(template.created_at),
     }
 
 
@@ -417,9 +409,9 @@ def print_payload(label_print, *, content=True):
         "labels": label_print.units + label_print.spare,
         "warnings": label_print.warnings,
         "print_count": label_print.print_count,
-        "printed_by": _username(label_print.printed_by),
-        "printed_at": _datetime(label_print.printed_at),
-        "last_printed_at": _datetime(label_print.last_printed_at),
+        "printed_by": username(label_print.printed_by),
+        "printed_at": iso(label_print.printed_at),
+        "last_printed_at": iso(label_print.last_printed_at),
     }
     if content:
         data["content"] = label_print.snapshot
@@ -593,7 +585,7 @@ def movement_payload(movement):
         "direction": movement.direction,
         "units": movement.units,
         "liters": text(movement.liters),
-        "occurred_at": _datetime(movement.occurred_at),
+        "occurred_at": iso(movement.occurred_at),
         "quarantine": movement.quarantine,
         "delivery_note": {"id": movement.delivery_note_id, "label": f"{movement.delivery_note.number}/{movement.delivery_note.year}"}
         if movement.delivery_note_id else None,
@@ -603,7 +595,7 @@ def movement_payload(movement):
         "kg": text(load.kg) if load is not None else None,
         "category_end": movement.category_end,
         "reason": movement.reason,
-        "created_by": _username(movement.created_by),
+        "created_by": username(movement.created_by),
         # wave H (WH-R): a return at the counter is reversed by its sale, never from here
         "retail_sale_id": movement.retail_sale_id,
         # domain fix M-2: the wholesale customer of a return (number only) and its transport document

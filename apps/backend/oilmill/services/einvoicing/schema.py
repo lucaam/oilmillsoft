@@ -31,8 +31,9 @@ import re
 from datetime import date
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 
+from ..common import CENT
 from . import xmlsafe
-from .common import CENT, HUNDRED
+from .common import HUNDRED
 from .fatturapa import FORMAT, NAMESPACE
 
 REGIMES_123 = ("RF01", "RF02", *(f"RF{n:02d}" for n in range(4, 21)))

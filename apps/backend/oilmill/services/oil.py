@@ -19,7 +19,8 @@ views only parse the request with ``parse_inputs``.
 from dataclasses import dataclass
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 
-CENT = Decimal("0.01")
+from .common import CENT
+
 L_PER_KG = Decimal("0.001")
 DENSITY_STEP = Decimal("0.0001")
 DEFAULT_DENSITY = Decimal("0.9160")  # kg/L at 15-20 °C, guida SIAN v6 §8.17

@@ -73,6 +73,7 @@ from ..models import (
 )
 from . import byproducts, reconciliation_sian, staff_alerts
 from .audit import record as audit
+from .common import CENT, text
 
 logger = logging.getLogger(__name__)
 
@@ -135,17 +136,12 @@ CLOSE_REASON_MIN_LENGTH = 10
 CLOSE_REASON_MAX_LENGTH = 200
 MONEY = {"max_digits": 12, "decimal_places": 2}
 ZERO = Decimal("0.00")
-CENT = Decimal("0.01")
 
 
 class ReconciliationError(DomainError):
     """A refused reconciliation operation: HTTP ``status`` and a stable ``code``."""
 
     default_detail = "Operazione di riconciliazione non consentita."
-
-
-def _text(value):
-    return None if value is None else str(Decimal(value).quantize(CENT, rounding=ROUND_HALF_UP))
 
 
 def subject_key(kind, pk) -> str:
@@ -190,7 +186,7 @@ def detect_payments(payments):
     ).values_list("id", "customer_id", "campaign_id", "amount", "method", "fiscal_document_id", "fiscal_document__voided_at")
     return [
         _finding(PAYMENT_WITHOUT_DOCUMENT, "payment", pk, customer_id=customer_id, campaign_id=campaign_id,
-                 payment_id=pk, amount=_text(amount), method=method, cause=_payment_cause(document_id, voided_at))
+                 payment_id=pk, amount=text(amount), method=method, cause=_payment_cause(document_id, voided_at))
         for pk, customer_id, campaign_id, amount, method, document_id, voided_at in rows
     ]
 
@@ -262,26 +258,26 @@ def detect_documents(documents, *, today=None, policy=None):
         paid_total += sold
         if paid_total > amount:
             findings.append(_finding(DOCUMENT_AMOUNT_MISMATCH, "document", pk, customer_id=customer_id,
-                                     campaign_id=campaign_id, document_id=pk, amount=_text(amount),
-                                     paid=_text(paid_total), difference=_text(paid_total - amount)))
+                                     campaign_id=campaign_id, document_id=pk, amount=text(amount),
+                                     paid=text(paid_total), difference=text(paid_total - amount)))
         if rt_kind == FiscalDocument.RT_SALE and electronic is not None and has_payment and pos_total != electronic:
             findings.append(_finding(RT_POS_MISMATCH, "document", pk, customer_id=customer_id, campaign_id=campaign_id,
-                                     document_id=pk, amount_electronic=_text(electronic), pos_payments=_text(pos_total),
-                                     difference=_text(electronic - pos_total)))
+                                     document_id=pk, amount_electronic=text(electronic), pos_payments=text(pos_total),
+                                     difference=text(electronic - pos_total)))
         if is_correction or rt_kind in (FiscalDocument.RT_VOID, FiscalDocument.RT_RETURN):
             continue
         if not has_payment:
             if has_link and not has_live_link:
                 findings.append(_finding(DOCUMENT_UNMATCHED, "document", pk, customer_id=customer_id,
-                                         campaign_id=campaign_id, document_id=pk, amount=_text(amount),
+                                         campaign_id=campaign_id, document_id=pk, amount=text(amount),
                                          cause="cancelled_credits"))
             elif has_voided_sale and not has_link:
                 findings.append(_finding(DOCUMENT_UNMATCHED, "document", pk, customer_id=customer_id,
-                                         campaign_id=campaign_id, document_id=pk, amount=_text(amount),
+                                         campaign_id=campaign_id, document_id=pk, amount=text(amount),
                                          cause="voided_sales"))
             elif not has_link and (today - issued_on).days > grace:
                 findings.append(_finding(DOCUMENT_UNMATCHED, "document", pk, customer_id=customer_id,
-                                         campaign_id=campaign_id, document_id=pk, amount=_text(amount),
+                                         campaign_id=campaign_id, document_id=pk, amount=text(amount),
                                          cause="no_match"))
     return findings
 
@@ -310,8 +306,8 @@ def detect_milling(ticket_ids, *, today=None, policy=None):
         findings.append(_finding(
             MILLING_NOT_CERTIFIED, "ticket", ticket_id, customer_id=customers.get(ticket_id),
             campaign_id=campaigns.get(ticket_id), ticket_id=ticket_id,
-            amount_to_certify=_text(state["amount_to_certify"]), oil_value=_text(state["oil_value"]),
-            certified=_text(state["certified"]), missing=_text(state["missing"]),
+            amount_to_certify=text(state["amount_to_certify"]), oil_value=text(state["oil_value"]),
+            certified=text(state["certified"]), missing=text(state["missing"]),
         ))
     return findings
 
@@ -872,19 +868,19 @@ def partite_rows(queryset, *, offset=0, limit=None):
             "status": ticket.status,
             "completed_at": completed.isoformat(),
             "milling_date": completed.date().isoformat(),
-            "olives_kg": _text(ticket.olives_kg),
-            "oil_kg": _text(_oil_kg(batch, density)),
+            "olives_kg": text(ticket.olives_kg),
+            "oil_kg": text(_oil_kg(batch, density)),
             "oil_corrected": ticket.id in corrected,
             "sian": sian.get(ticket.id, {"available": True}) if reconciliation_sian.AVAILABLE else {"available": False},
             "credit_id": credit.id if live_credit else None,
             "credit_status": credit.status if credit is not None else None,
-            "amount_due": _text(amount_due),
+            "amount_due": text(amount_due),
             "amount_estimated": estimate,
-            "paid": _text(credit.allocated if live_credit else ZERO),
-            "certified": _text(certified.get(ticket.id) or ZERO),
-            "amount_to_certify": _text(state["amount_to_certify"] if state else amount_due),
-            "oil_value": _text(state["oil_value"] if state else ZERO),
-            "certification_missing": _text(state["missing"] if state else ZERO),
+            "paid": text(credit.allocated if live_credit else ZERO),
+            "certified": text(certified.get(ticket.id) or ZERO),
+            "amount_to_certify": text(state["amount_to_certify"] if state else amount_due),
+            "oil_value": text(state["oil_value"] if state else ZERO),
+            "certification_missing": text(state["missing"] if state else ZERO),
             "certification_delay_days": state["delay_days"] if state else None,
             "prices_include_vat": vat.included,
             "vat_included": True,  # every amount of the row is gross (review C2)

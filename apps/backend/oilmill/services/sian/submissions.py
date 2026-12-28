@@ -25,9 +25,10 @@ from django.utils import timezone
 
 from ...models import SianOperation, SianSubmission
 from ..audit import record as audit
+from ..common import user_or_none
 from . import ACCEPTED, ACCEPTED_WITH_ERRORS, CONFIRMED, EXPORTED, REJECTED, SianError, adapters, checks, register
 from .adapters import OutcomeFileInvalid, OutcomeLine
-from .review import _reconcile, _user, lines_for_update, parse_ids
+from .review import _reconcile, lines_for_update, parse_ids
 
 FILE_OUTCOMES = tuple(value for value, _label in SianSubmission.OUTCOME_CHOICES if value)
 LINE_OUTCOMES = ("accepted", "accepted_with_errors", "rejected", "processing")
@@ -82,7 +83,7 @@ def export(ids, *, actor):
                        key=lambda tank: tank.code)
         submission = SianSubmission.objects.create(
             adapter=adapter.code, adapter_version=adapter.version, content=b"", filename="", sha256="", line_count=len(ordered),
-            created_by=_user(actor),
+            created_by=user_or_none(actor),
         )
         filename, data, _content_type = adapter.render(submission, ordered, subjects, tanks, policy=policy)
         submission.content = data
@@ -132,7 +133,7 @@ def mark_uploaded(pk, *, actor):
                             current_status=submission.status)
         submission.status = SianSubmission.STATUS_UPLOADED
         submission.uploaded_at = timezone.now()
-        submission.uploaded_by = _user(actor)
+        submission.uploaded_by = user_or_none(actor)
         submission.save(update_fields=["status", "uploaded_at", "uploaded_by"])
         operation_ids = list(submission.operations.values_list("id", flat=True))
         audit("sian.uploaded", {"submission_id": submission.id, "line_count": submission.line_count}, actor=actor, target=submission)
@@ -242,7 +243,7 @@ def import_outcome(pk, *, actor, lines=None, data=None, file_status=None):
                 revisions.extend(line.id for line in register.sync(operation.source_key, actor=actor, reason=reason[:300]))
         submission.status = SianSubmission.STATUS_OUTCOME_IMPORTED
         submission.outcome_imported_at = now
-        submission.outcome_imported_by = _user(actor)
+        submission.outcome_imported_by = user_or_none(actor)
         submission.outcome_sha256 = outcome_sha
         submission.outcome_status = file_status or _file_status(operations)
         submission.save(update_fields=["status", "outcome_imported_at", "outcome_imported_by", "outcome_sha256", "outcome_status"])

@@ -90,6 +90,7 @@ from ..models import (
 )
 from . import oil
 from .audit import record as audit
+from .common import CENT
 from .partita import require_third_party
 
 logger = logging.getLogger(__name__)
@@ -158,7 +159,6 @@ SEND_TIMEOUT_SECONDS = 10
 SEND_ATTEMPTS = 3
 BACKOFF_SECONDS = 1  # 1 s, then 2 s between the attempts
 
-CENT = Decimal("0.01")
 EN_MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
 
 # Sample values of a preview without a partita (no real customer).

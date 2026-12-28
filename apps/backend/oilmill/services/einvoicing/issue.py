@@ -93,8 +93,9 @@ from ...models import (
 )
 from .. import archive, credits, numbering, reconciliation, staff_alerts, thresholds
 from ..audit import record as audit
+from ..common import quantize, text, user_or_none
 from . import amounts, drafts, parties, receipts, tables
-from .common import ZERO, EInvoiceError, money, reason_text, text, user_or_none
+from .common import ZERO, EInvoiceError, reason_text
 from .fatturapa import file_name as make_file_name
 from .fatturapa import progressive_text
 
@@ -435,9 +436,9 @@ def effettuazione_text(einvoice, *, day):
 def _payment(einvoice, config):
     if not einvoice.payment_method:
         return None
-    in_oil = sum((money(line.amount_gross) for line in einvoice.lines.all()
+    in_oil = sum((quantize(line.amount_gross) for line in einvoice.lines.all()
                   if line.kind == EInvoiceLine.KIND_CHARGE and line.charge_id and line.charge.settled_in_oil), ZERO)
-    amount = money(einvoice.total_amount) - in_oil
+    amount = quantize(einvoice.total_amount) - in_oil
     if amount <= 0:
         return None
     payment = {"terms": "TP02", "method": einvoice.payment_method, "amount": amount, "due_date": einvoice.payment_due_date}
@@ -551,14 +552,14 @@ def _gross_by_ticket(einvoice):
     shares = {}
     for line in einvoice.lines.all():
         if line.ticket_id and line.kind == EInvoiceLine.KIND_CHARGE:
-            shares[line.ticket_id] = shares.get(line.ticket_id, ZERO) + money(line.amount_gross)
+            shares[line.ticket_id] = shares.get(line.ticket_id, ZERO) + quantize(line.amount_gross)
     return shares
 
 
 def _create_fiscal_document(einvoice, *, actor):
     fields = {"kind": FiscalDocument.KIND_OTHER if einvoice.self_invoice else FiscalDocument.KIND_INVOICE,
               "number": drafts.number_text(einvoice), "rt_serial": "", "issued_on": einvoice.issued_on,
-              "amount": money(einvoice.total_amount),
+              "amount": quantize(einvoice.total_amount),
               "notes": f"Fattura elettronica {einvoice.document_type} {drafts.number_text(einvoice)}",
               "other_kind": FiscalDocument.OTHER_SELF_INVOICE if einvoice.self_invoice else ""}
     try:

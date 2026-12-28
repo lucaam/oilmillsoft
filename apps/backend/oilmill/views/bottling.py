@@ -59,7 +59,8 @@ from ..models import (
 from ..pagination import StandardPagination
 from ..permissions import ADMINS, STAFF, policy_roles, roles_required
 from ..services import bottling, delivery_notes, stock
-from ..services.bottling import DENSITY_PLACES, MILLI, BottlingError, as_id, text
+from ..services.bottling import DENSITY_PLACES, BottlingError
+from ..services.common import MILLI, as_id, iso, text, username
 
 # --- shared ---------------------------------------------------------------------------------------
 
@@ -102,10 +103,6 @@ def _bad(detail, code, **extra):
 
 def _body(request):
     return request.data if isinstance(request.data, dict) else {}
-
-
-def _datetime(value):
-    return timezone.localtime(value).isoformat() if value else None
 
 
 def _paginate(view, request, queryset, serialize):
@@ -155,10 +152,6 @@ def format_ref(fmt):
         return None
     return {"id": fmt.id, "code": fmt.code, "name": fmt.name, "kind": fmt.kind, "capacity_liters": text(fmt.capacity_liters, MILLI),
             "for_catering": fmt.for_catering, "is_active": fmt.is_active}
-
-
-def _username(user):
-    return user.username if user else None
 
 
 # --- formats --------------------------------------------------------------------------------------
@@ -248,8 +241,8 @@ def run_payload(run, balance):
         "first_cold_pressing": run.first_cold_pressing,
         "labelled": run.labelled,
         "performed_on": run.performed_on.isoformat(),
-        "performed_at": _datetime(run.performed_at),
-        "performed_by": _username(run.performed_by),
+        "performed_at": iso(run.performed_at),
+        "performed_by": username(run.performed_by),
         "bulk_kg": text(run.bulk_kg),
         "liters_obtained": text(run.liters_obtained),
         "density_implied": text(run.density_implied, DENSITY_PLACES),
@@ -262,12 +255,12 @@ def run_payload(run, balance):
         "harvest_campaign": run.harvest_campaign,
         "origin_code": run.origin_code,
         "origin_label": bottling.origin_label(run.origin_code, bottling.origin_specific(run)),
-        "labelled_at": _datetime(run.labelled_at),
-        "labelled_by": _username(run.labelled_by),
+        "labelled_at": iso(run.labelled_at),
+        "labelled_by": username(run.labelled_by),
         "movement_id": run.tank_movement_id,
         "notes": run.notes,
-        "reversed_at": _datetime(run.reversed_at),
-        "reversed_by": _username(run.reversed_by),
+        "reversed_at": iso(run.reversed_at),
+        "reversed_by": username(run.reversed_by),
         "reverse_reason": run.reverse_reason,
         "lines": lines,
         "delivered_liters": text(balance["delivered_liters"]),
@@ -317,10 +310,10 @@ def orders_payload(orders):
                          "full_name": order.customer.full_name},
             "campaign": {"id": order.campaign_id, "label": order.campaign.label},
             "preferred_tank": tank_ref(order.preferred_tank),
-            "requested_at": _datetime(order.requested_at),
-            "requested_by": _username(order.requested_by),
-            "closed_at": _datetime(order.closed_at),
-            "closed_by": _username(order.closed_by),
+            "requested_at": iso(order.requested_at),
+            "requested_by": username(order.requested_by),
+            "closed_at": iso(order.closed_at),
+            "closed_by": username(order.closed_by),
             "cancel_reason": order.cancel_reason,
             "notes": order.notes,
             "lines": [{"id": line.id, "format": format_ref(line.format), "quantity": line.quantity,
@@ -531,10 +524,10 @@ def note_payload(note, *, detail=False):
         "packages_count": note.packages_count,
         "notes": note.notes,
         "status": note.status,
-        "issued_by": _username(note.issued_by),
-        "created_at": _datetime(note.created_at),
-        "voided_at": _datetime(note.voided_at),
-        "voided_by": _username(note.voided_by),
+        "issued_by": username(note.issued_by),
+        "created_at": iso(note.created_at),
+        "voided_at": iso(note.voided_at),
+        "voided_by": username(note.voided_by),
         "void_reason": note.void_reason,
         "print_count": note.print_count,
         "copies": snapshot.get("copies", list(delivery_notes.COPIES)),
@@ -646,7 +639,7 @@ class BulkCandidatesView(APIView):
         movements = delivery_notes.bulk_candidates(customer_id)
         return Response({"results": [
             {"movement_id": movement.id, "tank": tank_ref(movement.storage_tank), "kg": text(movement.kg),
-             "liters": text(movement.liters), "moved_at": _datetime(movement.moved_at), "document_ref": movement.document_ref}
+             "liters": text(movement.liters), "moved_at": iso(movement.moved_at), "document_ref": movement.document_ref}
             for movement in movements
         ]})
 
@@ -656,8 +649,8 @@ class BulkCandidatesView(APIView):
 
 def policy_payload(policy):
     data = bottling.policy_snapshot(policy)
-    data["updated_at"] = _datetime(policy.updated_at)
-    data["updated_by"] = _username(policy.updated_by) if policy.updated_by_id else None
+    data["updated_at"] = iso(policy.updated_at)
+    data["updated_by"] = username(policy.updated_by) if policy.updated_by_id else None
     data["next_lot"] = bottling.peek_lot(policy)
     data["categories"] = list(bottling.CATEGORIES)
     data["not_packageable_categories"] = sorted(bottling.NOT_PACKAGEABLE)

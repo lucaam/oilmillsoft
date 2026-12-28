@@ -75,6 +75,7 @@ from ..models import (
 )
 from . import countries, credits, numbering, stock, thresholds
 from .audit import record as audit
+from .common import local_day, quantize, text, user_or_none
 from .einvoicing.drafts import live_invoices
 from .partita import is_third_party, partita_group_key
 from .purchases import (
@@ -83,8 +84,6 @@ from .purchases import (
     PurchaseError,
     acknowledged,
     live_self_invoice_lines,
-    local_day,
-    money,
     parse_bool,
     parse_choice,
     parse_decimal,
@@ -96,8 +95,6 @@ from .purchases import (
     publish,
     reason_text,
     sync_sian,
-    text,
-    user_or_none,
 )
 
 TM = TankMovement
@@ -238,7 +235,7 @@ def record_oil_purchase(data, *, actor):
 def _finish_purchase(purchase, movements, *, unit_price, warnings, actor):
     day = local_day(purchase.purchased_at)
     if unit_price is not None:
-        purchase.unit_price, purchase.amount, purchase.amount_fixed_on = unit_price, money(purchase.kg * unit_price), day
+        purchase.unit_price, purchase.amount, purchase.amount_fixed_on = unit_price, quantize(purchase.kg * unit_price), day
     purchase.save()
     audit("purchase.oil_recorded", {**purchase_snapshot(purchase), "warnings": [warning["code"] for warning in warnings]},
           actor=actor, target=purchase, after=purchase_snapshot(purchase))
@@ -566,10 +563,10 @@ def record_bulk_sale(data, *, actor):
                                                        actor=actor, reason="Vendita di olio sfuso", occurred_at=moment)
             except stock.StockError as exc:
                 raise _err(exc) from None
-            amount = money(line["kg"] * line["unit_price"]) if line["unit_price"] is not None else None
+            amount = quantize(line["kg"] * line["unit_price"]) if line["unit_price"] is not None else None
             if amount is not None:
                 taxable += amount
-                vat += money(amount * (line["vat_rate"] or ZERO) / 100)
+                vat += quantize(amount * (line["vat_rate"] or ZERO) / 100)
             BulkOilSaleLine.objects.create(
                 sale=sale, tank_id=line["tank_id"], kg=line["kg"], category=line["category"], origin_code=origin[0],
                 origin_specific=(origin[1] or "")[:60], is_organic=group[0], certification=group[1], certification_name=group[2],
@@ -577,7 +574,7 @@ def record_bulk_sale(data, *, actor):
                 vat_nature=line["vat_nature"], tank_movement=movement,
             )
         if any(line["unit_price"] is not None for line in lines):
-            sale.taxable_amount, sale.vat_amount, sale.total_amount = money(taxable), money(vat), money(taxable + vat)
+            sale.taxable_amount, sale.vat_amount, sale.total_amount = quantize(taxable), quantize(vat), quantize(taxable + vat)
             sale.save(update_fields=["taxable_amount", "vat_amount", "total_amount"])
         audit("sale.recorded", {**sale_snapshot(sale), "warnings": [warning["code"] for warning in warnings]},
               actor=actor, target=sale)

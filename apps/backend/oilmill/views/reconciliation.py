@@ -25,7 +25,8 @@ from ..models import Campaign, ReconciliationItem
 from ..permissions import ADMINS, STAFF, policy_role_set, policy_roles, roles_required, user_role
 from ..services import reconciliation, reconciliation_sian
 from ..services.audit import record as audit
-from ..services.credits import CreditError, parse_day, text
+from ..services.common import iso, text
+from ..services.credits import CreditError, parse_day
 from ..spreadsheet import number_cell, text_cell
 from .credits import document_link_fields
 
@@ -50,10 +51,6 @@ def _paging(request):
     page = max(1, _int(request, "page", default=1))
     size = min(MAX_PAGE_SIZE, max(1, _int(request, "page_size", default=DEFAULT_PAGE_SIZE)))
     return page, size
-
-
-def _iso(value):
-    return timezone.localtime(value).isoformat() if value else None
 
 
 def _filters(request):
@@ -202,10 +199,10 @@ def _item_payload(item, *, can_close, admin, sian_confirm=False):
         "rt_daily_close": {"id": close.id, "rt_serial": close.rt_serial, "closed_on": close.closed_on.isoformat(),
                            "z_number": close.z_number, "total_amount": text(close.total_amount)} if close else None,
         "details": item.details,
-        "detected_at": _iso(item.detected_at),
+        "detected_at": iso(item.detected_at),
         "age_days": max(0, (timezone.localdate() - timezone.localtime(item.detected_at).date()).days),
-        "resolved_at": _iso(item.resolved_at),
-        "closed_at": _iso(item.closed_at),
+        "resolved_at": iso(item.resolved_at),
+        "closed_at": iso(item.closed_at),
         "closed_by": item.closed_by.get_username() if item.closed_by else None,
         "close_reason": item.close_reason,
         "actions": reconciliation.actions_for(item, can_close=can_close, admin=admin, sian_confirm=sian_confirm),

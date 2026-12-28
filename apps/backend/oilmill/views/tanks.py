@@ -29,6 +29,7 @@ from ..models import StorageTank, TankMovement
 from ..permissions import ADMINS, STAFF, TABLET, fields_require, has_role, policy_roles, roles_required
 from ..services import stock
 from ..services import tanks as tank_service
+from ..services.common import quantize, start_of, text
 
 urlpatterns = []
 
@@ -36,10 +37,6 @@ TANK_SUMMARIES = "tank_summaries"
 TANK_ORIGINS = "tank_origins"
 TANK_MIXES = "tank_mixes"
 PERCENT = Decimal("0.1")
-
-
-def _text(value):
-    return stock.text(value)
 
 
 def _datetime(value):
@@ -70,10 +67,10 @@ def movement_data(movement):
         "kind": movement.kind,
         "direction": movement.direction,
         "movement_type": movement.movement_type,
-        "kg": _text(movement.kg),
-        "liters": _text(movement.liters),
-        "signed_kg": _text((movement.kg or 0) * movement.direction),
-        "signed_liters": _text(movement.signed_liters),
+        "kg": text(movement.kg),
+        "liters": text(movement.liters),
+        "signed_kg": text((movement.kg or 0) * movement.direction),
+        "signed_liters": text(movement.signed_liters),
         "density_kg_per_l": str(movement.density_kg_per_l) if movement.density_kg_per_l is not None else None,
         "owner": {"customer_id": owner.id, "customer_number": owner.customer_number} if owner else None,
         "ticket_id": movement.ticket_id,
@@ -99,7 +96,7 @@ def movement_data(movement):
         "source_action": action_code,
     }
     if hasattr(movement, "running_kg"):
-        data["running_kg"] = _text(movement.running_kg)
+        data["running_kg"] = text(movement.running_kg)
     return data
 
 
@@ -124,7 +121,7 @@ def movements_of(movements):
 def _owners(summary):
     return [
         {"customer_id": owner["customer_id"], "customer_number": owner["customer_number"],
-         "kg": _text(owner["kg"]), "liters": _text(owner["liters"])}
+         "kg": text(owner["kg"]), "liters": text(owner["liters"])}
         for owner in summary["owners"]
     ]
 
@@ -137,10 +134,10 @@ class _TankSummaryMixin:
         return summaries[obj.id]
 
     def _free(self, obj):
-        return max(stock.quantize(obj.capacity_liters) - self._summary(obj)["current_liters"], stock.ZERO)
+        return max(quantize(obj.capacity_liters) - self._summary(obj)["current_liters"], stock.ZERO)
 
     def get_free_liters(self, obj):
-        return _text(self._free(obj))
+        return text(self._free(obj))
 
     def _provenance(self, obj):
         origins, mixes = self.context.get(TANK_ORIGINS), self.context.get(TANK_MIXES)
@@ -179,10 +176,10 @@ class StorageTankSerializer(_TankSummaryMixin, serializers.ModelSerializer):
         extra_kwargs = {"capacity_kg": {"min_value": Decimal("0.01"), "required": False, "allow_null": True}}
 
     def get_current_liters(self, obj):
-        return _text(self._summary(obj)["current_liters"])
+        return text(self._summary(obj)["current_liters"])
 
     def get_current_kg(self, obj):
-        return _text(self._summary(obj)["current_kg"])
+        return text(self._summary(obj)["current_kg"])
 
     def get_fill_percent(self, obj):
         if not obj.capacity_liters:
@@ -315,7 +312,7 @@ def _day_param(params, field):
 
 def _local_day_start(params, field):
     day = _day_param(params, field)
-    return stock.start_of(day) if day is not None else None
+    return start_of(day) if day is not None else None
 
 
 class TankMovementViewSet(viewsets.ModelViewSet):
@@ -350,7 +347,7 @@ class TankMovementViewSet(viewsets.ModelViewSet):
             queryset = queryset.filter(moved_at__gte=start)
         end = _day_param(params, "date_to")
         if end is not None:
-            queryset = queryset.filter(moved_at__lt=stock.start_of(end + timedelta(days=1)))
+            queryset = queryset.filter(moved_at__lt=start_of(end + timedelta(days=1)))
         return queryset
 
     def create(self, request, *args, **kwargs):

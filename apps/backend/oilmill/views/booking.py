@@ -80,15 +80,12 @@ from ..public_payloads import (
     public_absolute_url,
 )
 from ..services import booking as service
+from ..services.common import iso
 from ..throttling import PublicBookingRateThrottle, PublicBookingReadRateThrottle, PublicUnlockRateThrottle
 from .policy_sections import section_view
 
 MANAGE = capability("booking.manage")
 CHECKIN = capability("booking.checkin")
-
-
-def _iso(moment):
-    return timezone.localtime(moment).isoformat() if moment else None
 
 
 def _kg(value):
@@ -146,18 +143,18 @@ def calendar_data(calendar, policy=None) -> dict:
         "valid_from": calendar.valid_from.isoformat() if calendar.valid_from else None,
         "valid_to": calendar.valid_to.isoformat() if calendar.valid_to else None,
         "slot_capacity_kg": _kg(capacity),
-        "updated_at": _iso(calendar.updated_at),
+        "updated_at": iso(calendar.updated_at),
     }
 
 
 def closure_data(closure) -> dict:
-    return {"id": closure.id, "calendar_id": closure.calendar_id, "starts_at": _iso(closure.starts_at),
-            "ends_at": _iso(closure.ends_at), "reason": closure.reason, "created_at": _iso(closure.created_at)}
+    return {"id": closure.id, "calendar_id": closure.calendar_id, "starts_at": iso(closure.starts_at),
+            "ends_at": iso(closure.ends_at), "reason": closure.reason, "created_at": iso(closure.created_at)}
 
 
 def notice_data(notice) -> dict:
     return {"id": notice.id, "purpose": notice.purpose, "version": notice.version, "title": notice.title,
-            "body_it": notice.body_it, "body_en": notice.body_en, "published_at": _iso(notice.published_at),
+            "body_it": notice.body_it, "body_en": notice.body_en, "published_at": iso(notice.published_at),
             "published_by_username": notice.published_by.get_username() if notice.published_by_id else None}
 
 
@@ -174,7 +171,7 @@ def booking_data(booking, *, staff, history=None) -> dict:
         "source": booking.source,
         "confirmation_mode": booking.confirmation_mode,
         "slot": {"id": slot.id, "line_id": slot.line_id, "line_code": slot.line.code, "line_name": slot.line.name,
-                 "starts_at": _iso(slot.starts_at), "ends_at": _iso(slot.ends_at)},
+                 "starts_at": iso(slot.starts_at), "ends_at": iso(slot.ends_at)},
         "estimated_kg": _kg(booking.estimated_kg),
         "is_organic": booking.is_organic,
         "certification": booking.certification,
@@ -185,15 +182,15 @@ def booking_data(booking, *, staff, history=None) -> dict:
         if customer is not None else None,
         "queue_ticket": {"id": ticket.id, "queue_number": ticket.queue_number, "status": ticket.status} if ticket else None,
         "privacy_notice_version": booking.privacy_notice.version if booking.privacy_notice_id else None,
-        "confirmed_at": _iso(booking.confirmed_at),
+        "confirmed_at": iso(booking.confirmed_at),
         "overbooked_reason": booking.overbooked_reason,
-        "cancelled_at": _iso(booking.cancelled_at),
+        "cancelled_at": iso(booking.cancelled_at),
         "cancel_reason": booking.cancel_reason,
-        "checked_in_at": _iso(booking.checked_in_at),
-        "converted_at": _iso(booking.converted_at),
-        "no_show_at": _iso(booking.no_show_at),
-        "anonymized_at": _iso(booking.anonymized_at),
-        "created_at": _iso(booking.created_at),
+        "checked_in_at": iso(booking.checked_in_at),
+        "converted_at": iso(booking.converted_at),
+        "no_show_at": iso(booking.no_show_at),
+        "anonymized_at": iso(booking.anonymized_at),
+        "created_at": iso(booking.created_at),
         "warnings": service.booking_warnings(booking, history=history),
         "allowed_actions": actions if staff else [action for action in actions if action == "check_in"],
     }
@@ -230,7 +227,7 @@ class OverviewView(APIView):
             "queue_priority": policy.booking_queue_priority,
             "channels": channels,
             "privacy_notice": {"id": notice.id, "version": notice.version, "title": notice.title,
-                               "published_at": _iso(notice.published_at)} if notice else None,
+                               "published_at": iso(notice.published_at)} if notice else None,
             "lines": [
                 {"id": line.id, "code": line.code, "name": line.name,
                  "capacity_t_per_8h": str(line.capacity_t_per_8h) if line.capacity_t_per_8h is not None else None,
@@ -324,8 +321,8 @@ class SlotListView(APIView):
                     "line_id": calendar.line_id,
                     "calendar_id": calendar.id,
                     "slot_id": row["slot"].id if row["slot"] else None,
-                    "starts_at": _iso(row["starts_at"]),
-                    "ends_at": _iso(row["ends_at"]),
+                    "starts_at": iso(row["starts_at"]),
+                    "ends_at": iso(row["ends_at"]),
                     "capacity_kg": _kg(row["capacity_kg"]),
                     "limit_kg": _kg(limit),
                     "confirmed_kg": _kg(row["confirmed_kg"]),
@@ -399,7 +396,7 @@ class BookingDetailView(APIView):
         data = booking_data(booking, staff=_is_staff(request))
         data["notifications"] = [
             {"id": item.id, "event": item.event, "channel": item.channel, "status": item.status, "error_code": item.error_code,
-             "created_at": _iso(item.created_at), "sent_at": _iso(item.sent_at)}
+             "created_at": iso(item.created_at), "sent_at": iso(item.sent_at)}
             for item in booking.notifications.order_by("-created_at", "-id")[:50]
         ]
         data["no_show_count"] = service.no_show_count(booking)

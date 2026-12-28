@@ -40,15 +40,12 @@ from ... import oil_categories
 from ...models import Customer, OilClassification, SianOperation
 from .. import quality
 from ..audit import record as audit
-from . import SianError, clean_reason, ledger, normalize_category, quantize, register, sources, text
+from ..common import iso, text, user_or_none
+from . import SianError, clean_reason, ledger, normalize_category, quantize, register, sources
 
 RELATED = ("tank", "owner", "created_by", "reversed_by", "analysis")
 TARGETS = tuple(code for code in oil_categories.CODES if code != oil_categories.PENDING)
 ANALYSIS_MAX = 60
-
-
-def _user(actor):
-    return actor if getattr(actor, "pk", None) else None
 
 
 def _id(value, field, *, required):
@@ -145,7 +142,7 @@ def record(data, *, actor):
             raise SianError(exc.status, exc.code, str(exc), **exc.extra) from None
         item = OilClassification.objects.create(
             tank=tank, owner=owner, classified_on=day, category_from=category_from, category_to=category_to, kg=kg,
-            analysis_ref=check.analysis_ref or analysis.strip(), analysis=check.analysis, reason=reason, created_by=_user(actor),
+            analysis_ref=check.analysis_ref or analysis.strip(), analysis=check.analysis, reason=reason, created_by=user_or_none(actor),
         )
         audit("sian.classification_recorded", {**audit_data(item), "reason": reason}, actor=actor, target=item,
               after=audit_data(item))
@@ -170,7 +167,7 @@ def reverse(pk, *, reason, actor):
             raise SianError(409, "already_reversed", "La classificazione è già stornata.", classification_id=item.id)
         before = audit_data(item)
         item.reversed_at = timezone.now()
-        item.reversed_by = _user(actor)
+        item.reversed_by = user_or_none(actor)
         item.reverse_reason = reason
         item.save(update_fields=["reversed_at", "reversed_by", "reverse_reason"])
         audit("sian.classification_reversed", {**audit_data(item), "reason": reason}, actor=actor, target=item, before=before,
@@ -201,10 +198,6 @@ def queryset(params):
     return items
 
 
-def _iso(moment):
-    return timezone.localtime(moment).isoformat() if moment else None
-
-
 def body(item, *, lines=None) -> dict:
     """The classification as the API gives it (STAFF): ids, codes, dates, kg; the owner by number
     and name for the office, never a tax code."""
@@ -228,9 +221,9 @@ def body(item, *, lines=None) -> dict:
         "warnings": list(getattr(item, "quality_warnings", [])),
         "reason": item.reason,
         "created_by": item.created_by.get_username() if item.created_by_id else None,
-        "created_at": _iso(item.created_at),
+        "created_at": iso(item.created_at),
         "reversed": item.reversed_at is not None,
-        "reversed_at": _iso(item.reversed_at),
+        "reversed_at": iso(item.reversed_at),
         "reversed_by": item.reversed_by.get_username() if item.reversed_by_id else None,
         "reverse_reason": item.reverse_reason,
         "source_key": key,

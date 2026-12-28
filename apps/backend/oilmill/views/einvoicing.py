@@ -76,8 +76,9 @@ from ..models import (
 from ..permissions import ADMINS, STAFF, capability, fields_require, roles_required
 from ..services import archive
 from ..services.audit import record as audit
+from ..services.common import text, username
 from ..services.einvoicing import amounts, courtesy, drafts, issue, rt, tables
-from ..services.einvoicing.common import EInvoiceError, iso, price_text, quantity_text, rate_text, text
+from ..services.einvoicing.common import EInvoiceError, iso, price_text, quantity_text
 from .archive import ProtectedFileView, no_store
 from .credits import document_brief
 from .policy_sections import section_view
@@ -98,10 +99,6 @@ def _error(exc):
 
 def _body(request):
     return request.data if isinstance(request.data, dict) else {}
-
-
-def _username(user):
-    return user.get_username() if user is not None else None
 
 
 def _int_param(request, name):
@@ -153,7 +150,7 @@ def line_payload(line):
         "unit_price": price_text(line.unit_price),
         "total_price": text(line.total_price),
         "amount_gross": text(line.amount_gross),
-        "vat_rate": rate_text(line.vat_rate),
+        "vat_rate": text(line.vat_rate),
         "vat_nature": line.vat_nature,
         "ticket_id": line.ticket_id,
         "queue_number": line.ticket.queue_number if line.ticket_id else None,
@@ -171,7 +168,7 @@ def line_payload(line):
 def receipt_payload(receipt):
     return {
         "id": receipt.id, "kind": receipt.kind, "sdi_id": receipt.sdi_id, "received_at": iso(receipt.received_at),
-        "imported_at": iso(receipt.imported_at), "imported_by": _username(receipt.imported_by),
+        "imported_at": iso(receipt.imported_at), "imported_by": username(receipt.imported_by),
         "errors": receipt.errors, "transmission_id": receipt.transmission_id, "file_id": receipt.file_id,
     }
 
@@ -181,7 +178,7 @@ def transmission_payload(transmission, current_name):
         "id": transmission.id, "file_name": transmission.file_name, "progressive": transmission.progressive,
         "schema_version": transmission.schema_version, "spec_version": transmission.spec_version,
         "sha256": transmission.sha256, "generated_at": iso(transmission.generated_at),
-        "generated_by": _username(transmission.generated_by), "sent_at": iso(transmission.sent_at),
+        "generated_by": username(transmission.generated_by), "sent_at": iso(transmission.sent_at),
         "sdi_id": transmission.sdi_id, "current": transmission.file_name == current_name,
     }
 
@@ -264,7 +261,7 @@ def einvoice_payload(einvoice, *, warnings=None, policy=None, with_checks=True):
         "spec_version": einvoice.spec_version,
         "transmission_progressive": einvoice.transmission_progressive,
         "stamp_duty": {"virtual": einvoice.stamp_duty_virtual, "amount": text(einvoice.stamp_duty_amount)},
-        "summary": [{"vat_rate": rate_text(row["vat_rate"]), "nature": row["nature"], "taxable": text(row["taxable"]),
+        "summary": [{"vat_rate": text(row["vat_rate"]), "nature": row["nature"], "taxable": text(row["taxable"]),
                      "vat": text(row["vat"]), "gross": text(row["gross"])} for row in amounts.summary(lines)],
         "lines": [line_payload(line) for line in lines],
         "ticket_ids": sorted({line.ticket_id for line in lines if line.ticket_id}),
@@ -280,14 +277,14 @@ def einvoice_payload(einvoice, *, warnings=None, policy=None, with_checks=True):
         "replaces": _brief_ref(einvoice.replaces),
         "replaced_by": [_brief_ref(row) for row in einvoice.replaced_by.order_by("id")],
         "recipient_snapshot": einvoice.recipient_snapshot or None,
-        "created_by": _username(einvoice.created_by),
-        "generated_by": _username(einvoice.generated_by),
-        "sent_by": _username(einvoice.sent_by),
+        "created_by": username(einvoice.created_by),
+        "generated_by": username(einvoice.generated_by),
+        "sent_by": username(einvoice.sent_by),
         "rejected_at": iso(einvoice.rejected_at),
         "discarded_at": iso(einvoice.discarded_at),
-        "discarded_by": _username(einvoice.discarded_by),
+        "discarded_by": username(einvoice.discarded_by),
         "discard_reason": einvoice.discard_reason,
-        "courtesy_copy_done_by": _username(einvoice.courtesy_copy_done_by),
+        "courtesy_copy_done_by": username(einvoice.courtesy_copy_done_by),
         "transmissions": [transmission_payload(row, einvoice.file_name)
                           for row in einvoice.transmissions.select_related("generated_by").order_by("generated_at", "id")],
         "receipts": [receipt_payload(row) for row in einvoice.receipts.select_related("imported_by").order_by("id")],

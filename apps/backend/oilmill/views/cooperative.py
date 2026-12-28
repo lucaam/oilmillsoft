@@ -63,7 +63,8 @@ from ..models import (
 from ..pagination import StandardPagination
 from ..permissions import STAFF, capability, has_capability, roles_required
 from ..services import cooperative, cooperative_settlement, purchases
-from ..services.purchases import PurchaseError, kg_text, price_text, text
+from ..services.common import day_iso, iso, text
+from ..services.purchases import PurchaseError, kg_text, price_text
 from .archive import ProtectedFileView, no_store
 from .policy_sections import section_view
 
@@ -76,14 +77,6 @@ JSON_FIELDS = frozenset({"pools", "allocations", "acknowledge"})
 
 def _error(exc):
     return Response(exc.as_dict(), status=exc.status)
-
-
-def _iso(value):
-    return timezone.localtime(value).isoformat() if value else None
-
-
-def _day(value):
-    return value.isoformat() if value else None
 
 
 def _body(request):
@@ -136,8 +129,8 @@ def _file(protected):
 
 
 def _campaign_payload(campaign):
-    return {"id": campaign.id, "label": campaign.label, "start_date": _day(campaign.start_date),
-            "end_date": _day(campaign.end_date)}
+    return {"id": campaign.id, "label": campaign.label, "start_date": day_iso(campaign.start_date),
+            "end_date": day_iso(campaign.end_date)}
 
 
 def _member_ref(member):
@@ -153,26 +146,26 @@ def _member_ref(member):
 
 def movement_payload(movement):
     allocation = getattr(movement, "ristorno_allocation", None)
-    return {"id": movement.id, "kind": movement.kind, "occurred_on": _day(movement.occurred_on), "shares": movement.shares,
+    return {"id": movement.id, "kind": movement.kind, "occurred_on": day_iso(movement.occurred_on), "shares": movement.shares,
             "amount": text(movement.amount), "reference": movement.reference, "notes": movement.notes,
             "warnings": movement.warnings, "acknowledged": movement.acknowledged,
             "confirmation_reason": movement.confirmation_reason,
             "ristorno_id": allocation.ristorno_id if allocation is not None else None,
-            "voided_at": _iso(movement.voided_at), "void_reason": movement.void_reason, "created_at": _iso(movement.created_at)}
+            "voided_at": iso(movement.voided_at), "void_reason": movement.void_reason, "created_at": iso(movement.created_at)}
 
 
 def member_payload(member, *, detail=False, warnings=None):
     movements = list(member.share_movements.all())
     data = {
         "id": member.id, "number": member.number, "category": member.category, "status": member.status,
-        "customer": cooperative.customer_label(member.customer), "application_date": _day(member.application_date),
-        "admission_date": _day(member.admission_date), "admission_resolution": member.admission_resolution,
-        "admission_resolution_date": _day(member.admission_resolution_date), "exit_date": _day(member.exit_date),
+        "customer": cooperative.customer_label(member.customer), "application_date": day_iso(member.application_date),
+        "admission_date": day_iso(member.admission_date), "admission_resolution": member.admission_resolution,
+        "admission_resolution_date": day_iso(member.admission_resolution_date), "exit_date": day_iso(member.exit_date),
         "exit_cause": member.exit_cause, "exit_resolution": member.exit_resolution,
-        "exit_resolution_date": _day(member.exit_resolution_date), "notes": member.notes,
+        "exit_resolution_date": day_iso(member.exit_resolution_date), "notes": member.notes,
         "files": {slot: _file(cooperative.member_document(member, slot)) for slot in cooperative.DOCUMENT_SLOTS},
         "shares": cooperative.totals_text(cooperative.share_totals(movements)),
-        "is_active_today": member.active_on(timezone.localdate()), "created_at": _iso(member.created_at),
+        "is_active_today": member.active_on(timezone.localdate()), "created_at": iso(member.created_at),
         # the 12.50 % on the ristorni to capital: confirmed by the user (null until then), the data's proposal
         "withholding_eligible": member.withholding_eligible,
         "withholding_proposal": cooperative.withholding_proposal(member),
@@ -207,11 +200,11 @@ def contribution_payload(intake, *, values=None, show_value=True):
     receipt = getattr(weighing, "receipt", None)
     member = getattr(intake.supplier, "member", None) if intake.supplier_id else None
     return {"id": intake.id, "weighing_id": intake.weighing_id, "member": _member_ref(member),
-            "campaign": intake.campaign.label, "kg": kg_text(intake.kg), "received_at": _iso(intake.received_at),
+            "campaign": intake.campaign.label, "kg": kg_text(intake.kg), "received_at": iso(intake.received_at),
             "receipt_number": receipt.number if receipt else None, "queue_ticket_id": weighing.queue_ticket_id,
             "is_organic": weighing.is_organic, "certification": weighing.certification, "warnings": intake.warnings,
             "acknowledged": intake.acknowledged, "pending_confirmations": purchases.pending_confirmations(intake),
-            "sian_key": intake.sian_key, "voided_at": _iso(intake.voided_at), "void_reason": intake.void_reason,
+            "sian_key": intake.sian_key, "voided_at": iso(intake.voided_at), "void_reason": intake.void_reason,
             # code review M4: what a contribution was settled at is the settlement's (the ADMINS')
             **({"settled_value": text((values or {}).get(intake.id))} if show_value else {})}
 
@@ -224,7 +217,7 @@ def pool_payload(pool):
 
 def line_payload(line):
     return {"id": line.id, "pool_id": line.pool_id, "member": _member_ref(line.member), "intake_id": line.intake_id,
-            "received_at": _iso(line.intake.received_at), "kg": kg_text(line.kg), "oil_kg": text(line.oil_kg),
+            "received_at": iso(line.intake.received_at), "kg": kg_text(line.kg), "oil_kg": text(line.oil_kg),
             "yield_percent": text(line.yield_percent), "category": line.category or None, "analysis_id": line.analysis_id,
             "coefficient": str(line.coefficient) if line.coefficient is not None else None,
             "unit_price": price_text(line.unit_price), "gross_value": text(line.gross_value),
@@ -248,14 +241,14 @@ def plan_payload(plan, *, result=None):
         entry["kg"], entry["value"] = kg_text(entry["kg"]), text(entry["value"])
     data = {
         "id": plan.id, "campaign": _campaign_payload(plan.campaign), "kind": plan.kind, "adjusts_id": plan.adjusts_id,
-        "name": plan.name, "status": plan.status, "notes": plan.notes, "computed_at": _iso(plan.computed_at),
-        "approved_at": _iso(plan.approved_at), "warnings": plan.warnings, "acknowledged": plan.acknowledged,
+        "name": plan.name, "status": plan.status, "notes": plan.notes, "computed_at": iso(plan.computed_at),
+        "approved_at": iso(plan.approved_at), "warnings": plan.warnings, "acknowledged": plan.acknowledged,
         "confirmation_reason": plan.confirmation_reason, "pools": [pool_payload(pool) for pool in plan.pools.order_by("id")],
         "lines": [line_payload(line) for line in lines], "members": [members[key] for key in sorted(
             members, key=lambda key: members[key]["member"]["number"])],
         "total_kg": kg_text(sum((line.kg for line in lines), 0)), "total_value": text(sum((line.value for line in lines), 0)),
         "adjustment_ids": list(plan.adjustments.order_by("id").values_list("id", flat=True)),
-        "created_at": _iso(plan.created_at),
+        "created_at": iso(plan.created_at),
     }
     if result is not None:
         data["result"] = result
@@ -275,7 +268,7 @@ def settlement_payload(settlement, *, warnings=None, today=None):
         "campaign": settlement.campaign.label, "plan_id": settlement.plan_id,
         "ristorno_id": settlement.ristorno_allocation.ristorno_id if settlement.ristorno_allocation_id else None,
         "basis": settlement.basis or None, "rate_per_kg": price_text(settlement.rate_per_kg), "kg": kg_text(settlement.kg),
-        "amount": text(settlement.amount), "estimate_value": text(settlement.estimate_value), "due_on": _day(settlement.due_on),
+        "amount": text(settlement.amount), "estimate_value": text(settlement.estimate_value), "due_on": day_iso(settlement.due_on),
         "warnings": settlement.warnings, "acknowledged": settlement.acknowledged,
         "confirmation_reason": settlement.confirmation_reason, "member_document_id": settlement.member_document_id,
         # the VAT of the price (member_price_vat_mode, to be verified): frozen at the first payment that resolves it
@@ -283,7 +276,7 @@ def settlement_payload(settlement, *, warnings=None, today=None):
         "taxable_amount": text(settlement.taxable_amount), "payable_amount": text(settlement.payable_amount),
         "nature": cooperative_settlement.nature_of(settlement),
         "payable": cooperative_settlement.member_payable(settlement, today=today),
-        "payments": [{"supplier_payment_id": row.payment_id, "paid_on": _day(row.payment.paid_on), "amount": text(row.amount),
+        "payments": [{"supplier_payment_id": row.payment_id, "paid_on": day_iso(row.payment.paid_on), "amount": text(row.amount),
                       "method": row.payment.method, "voided": row.payment.voided_at is not None,
                       "member_document_id": row.member_document_id,
                       "einvoice_id": invoices[row.id].id if row.id in invoices else None,
@@ -291,7 +284,7 @@ def settlement_payload(settlement, *, warnings=None, today=None):
                       "einvoice_number": (f"{invoices[row.id].series.code}/{invoices[row.id].number}"
                                           if row.id in invoices and invoices[row.id].number else None)}
                      for row in allocations],
-        "voided_at": _iso(settlement.voided_at), "void_reason": settlement.void_reason, "created_at": _iso(settlement.created_at),
+        "voided_at": iso(settlement.voided_at), "void_reason": settlement.void_reason, "created_at": iso(settlement.created_at),
     }
     if warnings is not None:
         data["result_warnings"] = warnings
@@ -305,10 +298,10 @@ def _settlements():
 def ristorno_payload(ristorno, *, warnings=None):
     allocations = list(ristorno.allocations.select_related("member__customer", "settlement").order_by("member__number"))
     return {
-        "id": ristorno.id, "campaign": _campaign_payload(ristorno.campaign), "resolution_date": _day(ristorno.resolution_date),
+        "id": ristorno.id, "campaign": _campaign_payload(ristorno.campaign), "resolution_date": day_iso(ristorno.resolution_date),
         "resolution_ref": ristorno.resolution_ref, "total_amount": text(ristorno.total_amount), "basis": ristorno.basis,
         "capital_percent": text(ristorno.capital_percent), "status": ristorno.status, "withholding": ristorno.withholding,
-        "approved_at": _iso(ristorno.approved_at), "notes": ristorno.notes,
+        "approved_at": iso(ristorno.approved_at), "notes": ristorno.notes,
         # domain review B-1: the financial year's, not the resolution's
         "legal_note": cooperative_settlement.ristorno_legal_note(ristorno),
         "allocated": text(sum((row.amount for row in allocations), 0)),

@@ -53,11 +53,10 @@ from django.utils import timezone
 from ..models import AdminPolicy, MillingBatch, MillingTemperatureReading, ProcessingLine, QueueTicket, TankMovement
 from . import thresholds
 from .audit import record as audit
+from .common import day_iso, iso, start_of, user_or_none
 from .quality_common import (
     TENTH,
     QualityError,
-    day_iso,
-    iso,
     local_day,
     parse_bool,
     parse_choice,
@@ -68,7 +67,6 @@ from .quality_common import (
     parse_text,
     publish,
     quantize,
-    user_of,
 )
 
 logger = logging.getLogger(__name__)
@@ -454,7 +452,6 @@ def millings(params):
         if not value.isdigit():
             raise QualityError(400, "invalid_filters", "ticket_id: un id.", field="ticket_id")
         queryset = queryset.filter(ticket_id=int(value))
-    from .stock import start_of
 
     start = parse_day(params.get("from"), "from", required=False, not_future=False)
     end = parse_day(params.get("to"), "to", required=False, not_future=False)
@@ -560,7 +557,7 @@ def record_reading(data, *, actor):
             raise QualityError(409, "duplicate_reading", "Lettura già registrata con questo riferimento.", field="source_ref")
         try:
             with transaction.atomic():
-                reading = R.objects.create(recorded_by=user_of(actor), **fields)
+                reading = R.objects.create(recorded_by=user_or_none(actor), **fields)
         except IntegrityError:
             raise QualityError(409, "duplicate_reading", "Lettura già registrata con questo riferimento.", field="source_ref") from None
         audit("quality.reading_recorded", _reading_audit(reading), actor=actor, target=reading)
@@ -603,7 +600,7 @@ def ingest(records, *, actor):
                 continue
             try:
                 with transaction.atomic():
-                    reading = R.objects.create(recorded_by=user_of(actor), **fields)
+                    reading = R.objects.create(recorded_by=user_or_none(actor), **fields)
             except IntegrityError:  # the same reference written meanwhile by another request
                 existing = R.objects.filter(source=R.SOURCE_DEVICE, source_ref=fields["source_ref"]).first()
                 status = "duplicate" if existing is not None and _same(existing, fields) else "conflict"
@@ -636,7 +633,7 @@ def void_reading(pk, *, reason, actor):
         if reading.voided_at is not None:
             raise QualityError(409, "already_voided", "La lettura è già stornata.", reading_id=reading.id)
         reading.voided_at = timezone.now()
-        reading.voided_by = user_of(actor)
+        reading.voided_by = user_or_none(actor)
         reading.void_reason = reason
         reading.save(update_fields=["voided_at", "voided_by", "void_reason"])
         audit("quality.reading_voided", {**_reading_audit(reading), "reason": reason}, actor=actor, target=reading)

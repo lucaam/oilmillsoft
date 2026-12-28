@@ -70,8 +70,9 @@ from ..models import (
 from ..pagination import StandardPagination
 from ..permissions import capability, policy_roles
 from ..services import finished_goods, pricing, retail
+from ..services.common import iso, text
 from ..services.einvoicing import rt
-from ..services.retail import RetailError, text
+from ..services.retail import RetailError
 from .bottling import format_ref, without_personal
 from .credits import document_brief
 from .policy_sections import section_view
@@ -84,10 +85,6 @@ PROJECTION = without_personal
 
 def _body(request):
     return request.data if isinstance(request.data, dict) else {}
-
-
-def _iso(value):
-    return timezone.localtime(value).isoformat() if value else None
 
 
 def _date_param(request, name):
@@ -154,7 +151,7 @@ def return_payload(row):
         "reason": row.reason, "document": document_brief(row.fiscal_document),
         "lines": [{"line_id": line.sale_line_id, "units": line.units, "amount_gross": text(line.amount_gross),
                    "movement_id": line.movement_id} for line in row.lines.all()],
-        "created_by": row.created_by.get_username() if row.created_by else None, "created_at": _iso(row.created_at),
+        "created_by": row.created_by.get_username() if row.created_by else None, "created_at": iso(row.created_at),
     }
 
 
@@ -175,9 +172,9 @@ def sale_payload(sale):
         "id": sale.id,
         "status": sale.status,
         "sold_on": sale.sold_on.isoformat() if sale.sold_on else None,
-        "created_at": _iso(sale.created_at),
-        "expires_at": _iso(sale.expires_at),
-        "confirmed_at": _iso(sale.confirmed_at),
+        "created_at": iso(sale.created_at),
+        "expires_at": iso(sale.expires_at),
+        "confirmed_at": iso(sale.confirmed_at),
         "customer": {"id": customer.id, "customer_number": customer.customer_number, "full_name": customer.full_name}
         if customer else None,
         "invoice_requested": sale.invoice_requested,
@@ -188,7 +185,7 @@ def sale_payload(sale):
         "fiscal_document": _rt_document(sale.fiscal_document),
         "rt_document_pending": sale.rt_document_pending,
         "void_document": _rt_document(sale.void_document),
-        "voided_at": _iso(sale.voided_at),
+        "voided_at": iso(sale.voided_at),
         "void_reason": sale.void_reason,
         "acknowledged": list(sale.acknowledged or []),
         "notes": sale.notes,
@@ -218,7 +215,7 @@ def close_payload(close, difference=None):
         "total_amount": text(close.total_amount), "amount_cash": text(close.amount_cash),
         "amount_electronic": text(close.amount_electronic), "amount_not_collected": text(close.amount_not_collected),
         "notes": close.notes, "voided": close.voided_at is not None, "void_reason": close.void_reason,
-        "created_by": close.created_by.get_username() if close.created_by else None, "created_at": _iso(close.created_at),
+        "created_by": close.created_by.get_username() if close.created_by else None, "created_at": iso(close.created_at),
         "comparison": difference,
     }
 

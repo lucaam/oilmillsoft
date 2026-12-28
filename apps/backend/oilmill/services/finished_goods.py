@@ -57,8 +57,8 @@ from ..errors import DomainError
 from ..models import BottlingRun, FinishedGoodsMovement, PackagingFormat, StorageTank, TankMovement
 from . import sian_hooks, staff_alerts, stock
 from .audit import record as audit
+from .common import CENT, as_id, text, user_or_none
 
-CENT = Decimal("0.01")
 FGM = FinishedGoodsMovement
 EVENT = "finished_goods.updated"
 MAX_UNITS = 1_000_000
@@ -78,14 +78,6 @@ class FinishedGoodsError(DomainError):
     """A movement of the finished product refused: HTTP ``status``, a stable ``code``, ``extra``."""
 
     default_detail = "Movimento del prodotto finito non consentito."
-
-
-def text(value, places=CENT):
-    return None if value is None else str(Decimal(value).quantize(places, rounding=ROUND_HALF_UP))
-
-
-def _user(actor):
-    return actor if getattr(actor, "pk", None) else None
 
 
 # --- reading the stock ----------------------------------------------------------------------------
@@ -173,16 +165,6 @@ def _units(value):
     if isinstance(value, bool) or not isinstance(value, int) or not 0 < value <= MAX_UNITS:
         raise FinishedGoodsError(400, "invalid_quantity", "Confezioni: un intero maggiore di zero.", field="units")
     return value
-
-
-def _as_id(value):
-    if isinstance(value, bool):
-        return None
-    if isinstance(value, int):
-        return value if value > 0 else None
-    if isinstance(value, str) and value.strip().isdigit():
-        return int(value.strip()) or None
-    return None
 
 
 def _day_moment(day, now):
@@ -286,7 +268,7 @@ def record_production(run, *, actor):
     for line in run.lines.select_related("format").order_by("id"):
         movement = FGM.objects.create(run=run, format=line.format, units=line.units, liters=line.liters,
                                       kind=FGM.KIND_PRODUCTION, direction=FGM.DIRECTION_IN, occurred_at=run.performed_at,
-                                      created_by=_user(actor))
+                                      created_by=user_or_none(actor))
         movements.append(movement)
         _after_write(movement, run, line.format, actor=actor, event="finished_goods.movement_recorded")
     return movements
@@ -315,7 +297,7 @@ def record_movement(run, format, *, kind, units, occurred_at, actor, delivery_no
     units = _units(units)
     moment = _moment(occurred_at)
     run_id = getattr(run, "pk", run)
-    fmt = format if isinstance(format, PackagingFormat) else PackagingFormat.objects.filter(pk=_as_id(format)).first()
+    fmt = format if isinstance(format, PackagingFormat) else PackagingFormat.objects.filter(pk=as_id(format)).first()
     if fmt is None:
         raise FinishedGoodsError(400, "invalid_format", "Formato non trovato.", field="format_id")
     if kind == FGM.KIND_RETURN:
@@ -326,7 +308,7 @@ def record_movement(run, format, *, kind, units, occurred_at, actor, delivery_no
     with transaction.atomic():
         storage = None
         if kind == FGM.KIND_EMPTYING:
-            tank_id = _as_id(getattr(tank, "pk", tank))
+            tank_id = as_id(getattr(tank, "pk", tank))
             if tank_id is None or not StorageTank.objects.filter(pk=tank_id).exists():
                 raise FinishedGoodsError(400, "tank_required", "Indica la botte in cui va l'olio svuotato.", field="tank_id")
             storage = stock.lock_tanks(tank_id)[tank_id]  # 7
@@ -376,7 +358,7 @@ def record_movement(run, format, *, kind, units, occurred_at, actor, delivery_no
             category_end = ""
         movement = FGM.objects.create(
             run=run, format=fmt, units=units, liters=liters, kind=kind, direction=FGM.DIRECTIONS[kind], occurred_at=moment,
-            quarantine=quarantine, delivery_note=delivery_note, reason=(reason or "")[:200], created_by=_user(actor),
+            quarantine=quarantine, delivery_note=delivery_note, reason=(reason or "")[:200], created_by=user_or_none(actor),
             tank_movement=tank_movement, category_end=category_end, retail_sale=retail_sale, counterparty=counterparty,
             document_number=(document_number or "")[:40], document_date=document_date,
         )
@@ -393,7 +375,7 @@ def record(data, *, actor):
     kind = data.get("kind")
     if kind not in OFFICE_KINDS:
         raise FinishedGoodsError(400, "invalid_kind", f"Tipo: {', '.join(OFFICE_KINDS)} (la vendita con il DDT).", field="kind")
-    run_id = _as_id(data.get("run_id"))
+    run_id = as_id(data.get("run_id"))
     if run_id is None or not BottlingRun.objects.filter(pk=run_id).exists():
         raise FinishedGoodsError(400, "invalid_run", "Lotto non trovato.", field="run_id")
     reason = _reason(data.get("reason"), required=kind in REASON_KINDS)
@@ -413,7 +395,7 @@ def _return_party(data):
     document; all optional (a return without them is "vedi note" in its C8)."""
     from ..models import Customer
 
-    customer_id = _as_id(data.get("customer_id"))
+    customer_id = as_id(data.get("customer_id"))
     if data.get("customer_id") not in (None, "") and customer_id is None:
         raise FinishedGoodsError(400, "invalid_customer", "customer_id: un id.", field="customer_id")
     customer = None
@@ -457,7 +439,7 @@ def _reverse_one(original, *, reason, actor, event="finished_goods.movement_reve
     reversal = FGM.objects.create(
         run=run, format=fmt, units=original.units, liters=original.liters, kind=FGM.KIND_REVERSAL, direction=-original.direction,
         occurred_at=timezone.now(), quarantine=original.quarantine, reverses=original, reason=reason[:200],
-        created_by=_user(actor), tank_movement=tank_reversal,
+        created_by=user_or_none(actor), tank_movement=tank_reversal,
     )
     _after_write(reversal, run, fmt, actor=actor, event=event)
     return reversal

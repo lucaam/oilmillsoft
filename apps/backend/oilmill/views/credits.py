@@ -57,7 +57,8 @@ from ..models import (
 from ..permissions import ADMINS, STAFF, roles_required
 from ..services import credits, pricing, reconciliation, thresholds
 from ..services.audit import record as audit
-from ..services.credits import CreditError, money, text
+from ..services.common import iso, quantize, text
+from ..services.credits import CreditError
 from ..spreadsheet import number_cell, text_cell
 
 DEFAULT_PAGE_SIZE = 25
@@ -125,10 +126,6 @@ def _campaign_param(request, *, default_current=False):
     return campaign
 
 
-def _iso(value):
-    return timezone.localtime(value).isoformat() if value else None
-
-
 # --- payloads ---------------------------------------------------------------------------------
 
 
@@ -140,7 +137,7 @@ def document_brief(document):
         "rt_serial": document.rt_serial, "issued_on": document.issued_on.isoformat(), "amount": text(document.amount),
         "voided": document.voided_at is not None,
         "needs_confirmation": document.needs_confirmation,
-        "confirmed_at": _iso(document.confirmed_at),
+        "confirmed_at": iso(document.confirmed_at),
         "certifies": document.certifies,
     }
 
@@ -166,7 +163,7 @@ def allocation_payload(allocation):
 
 def payment_payload(payment, *, warnings=None):
     allocations = list(payment.allocations.all())
-    allocated = money(sum((allocation.amount for allocation in allocations), money(0)))
+    allocated = quantize(sum((allocation.amount for allocation in allocations), quantize(0)))
     document = payment.fiscal_document
     data = {
         "id": payment.id,
@@ -188,8 +185,8 @@ def payment_payload(payment, *, warnings=None):
         if document is not None and document.voided_at is None else None,
         "document_pending_reason": payment.document_pending_reason,
         "recorded_by_username": payment.recorded_by_username,
-        "recorded_at": _iso(payment.recorded_at),
-        "voided_at": _iso(payment.voided_at),
+        "recorded_at": iso(payment.recorded_at),
+        "voided_at": iso(payment.voided_at),
         "void_reason": payment.void_reason,
         **_void_payload(payment),
         "allocated": text(allocated),
@@ -212,7 +209,7 @@ def credit_payload(credit, today=None, certification=None):
     ``certification``: ``credits.certification`` of its partita (computed once per page)."""
     today = today or timezone.localdate()
     is_open = credit.status == PartitaCredit.STATUS_OPEN
-    residual = credit.residual if is_open else money(0)
+    residual = credit.residual if is_open else quantize(0)
     return {
         "id": credit.id,
         "ticket_id": credit.ticket_id,
@@ -229,8 +226,8 @@ def credit_payload(credit, today=None, certification=None):
         "terms_basis": credit.terms_basis,
         "agreement_note": credit.agreement_note,
         "overdue_days": credits.overdue_days(credit.due_date, today) if is_open and residual > 0 else 0,
-        "created_at": _iso(credit.created_at),
-        "settled_at": _iso(credit.settled_at),
+        "created_at": iso(credit.created_at),
+        "settled_at": iso(credit.settled_at),
         "documents": [
             {"link_id": link.id, "amount": text(link.amount), **document_brief(link.document)}
             for link in credit.document_links.all()
@@ -301,8 +298,8 @@ class CreditsView(APIView):
         body = _page(request, rows)
         body["vat_included"] = True  # every amount is gross (review C2)
         body["totals"] = {
-            "residual": text(sum((money(row["residual"]) for row in rows), money(0))),
-            "overdue": text(sum((money(row["overdue_residual"]) for row in rows), money(0))),
+            "residual": text(sum((quantize(row["residual"]) for row in rows), quantize(0))),
+            "overdue": text(sum((quantize(row["overdue_residual"]) for row in rows), quantize(0))),
             "customers_overdue": sum(1 for row in rows if row["overdue_days"] > 0),
         }
         return body
@@ -328,7 +325,7 @@ def credit_rows(request):
                              "residual", "due_date", "status")
     ):
         entry = totals.setdefault(customer_id, {
-            "charged": money(0), "paid": money(0), "residual": money(0), "overdue_residual": money(0),
+            "charged": quantize(0), "paid": quantize(0), "residual": quantize(0), "overdue_residual": quantize(0),
             "open_partite": 0, "oldest_due": None, "open_credits": [],
         })
         entry["charged"] += amount_due
@@ -388,7 +385,7 @@ def credit_rows(request):
             "paid": text(entry["paid"]),
             "residual": text(residual),
             "overdue_residual": text(entry["overdue_residual"]),
-            "advances": text(advances.get(customer_id, money(0))),
+            "advances": text(advances.get(customer_id, quantize(0))),
             "oldest_due_date": entry["oldest_due"].isoformat() if entry["oldest_due"] else None,
             "overdue_days": days,
             "last_payment_on": last_payment[customer_id].isoformat() if last_payment.get(customer_id) else None,
@@ -396,7 +393,7 @@ def credit_rows(request):
             "open_credits": sorted(entry["open_credits"], key=lambda credit: (credit["due_date"] or "", credit["id"])),
             "warnings": warnings,
         })
-    rows.sort(key=lambda row: (-row["overdue_days"], -money(row["residual"]), row["customer"]["customer_number"]))
+    rows.sort(key=lambda row: (-row["overdue_days"], -quantize(row["residual"]), row["customer"]["customer_number"]))
     return rows
 
 
@@ -503,11 +500,11 @@ class CustomerAccountView(APIView):
             "campaign": {"id": campaign.id, "label": campaign.label} if campaign else None,
             "campaigns": [{"id": item.id, "label": item.label} for item in campaigns],
             "totals": {
-                "charged": text(sum((money(row["amount_due"]) for row in live), money(0))),
-                "paid": text(sum((money(row["allocated"]) for row in live), money(0))),
-                "residual": text(sum((money(row["residual"]) for row in live), money(0))),
-                "overdue": text(sum((money(row["residual"]) for row in live if row["overdue_days"] > 0), money(0))),
-                "advances": text(sum((money(row["unallocated"]) for row in payment_list if row["voided_at"] is None), money(0))),
+                "charged": text(sum((quantize(row["amount_due"]) for row in live), quantize(0))),
+                "paid": text(sum((quantize(row["allocated"]) for row in live), quantize(0))),
+                "residual": text(sum((quantize(row["residual"]) for row in live), quantize(0))),
+                "overdue": text(sum((quantize(row["residual"]) for row in live if row["overdue_days"] > 0), quantize(0))),
+                "advances": text(sum((quantize(row["unallocated"]) for row in payment_list if row["voided_at"] is None), quantize(0))),
             },
             "credits": credit_list,
             "payments": payment_list,
@@ -637,9 +634,9 @@ def _documents_queryset():
     # wave G (WG-F): the e-invoice the document is (reverse one-to-one), for ``linkable`` and
     # ``einvoice_id`` without a query per row
     return FiscalDocument.objects.select_related("customer", "confirmed_by", "einvoice").annotate(
-        payments_amount=Coalesce(Subquery(paid, output_field=money_field), money(0), output_field=money_field),
-        sales_amount=Coalesce(Subquery(sold, output_field=money_field), money(0), output_field=money_field),
-        linked_amount=Coalesce(Subquery(linked, output_field=money_field), money(0), output_field=money_field),
+        payments_amount=Coalesce(Subquery(paid, output_field=money_field), quantize(0), output_field=money_field),
+        sales_amount=Coalesce(Subquery(sold, output_field=money_field), quantize(0), output_field=money_field),
+        linked_amount=Coalesce(Subquery(linked, output_field=money_field), quantize(0), output_field=money_field),
         payments_count=Coalesce(Subquery(
             Payment.objects.filter(fiscal_document=OuterRef("pk"), voided_at__isnull=True)
             .order_by().values("fiscal_document").annotate(n=Count("id")).values("n")
@@ -676,8 +673,8 @@ def document_payload(document, *, detail=False):
         if customer else None,
         "external_id": document.external_id,
         "notes": document.notes,
-        "created_at": _iso(document.created_at),
-        "voided_at": _iso(document.voided_at),
+        "created_at": iso(document.created_at),
+        "voided_at": iso(document.voided_at),
         "void_reason": document.void_reason,
         **_void_payload(document),
         "confirmed_by": document.confirmed_by.get_username() if document.confirmed_by_id else None,
@@ -854,7 +851,7 @@ def policy_payload(policy):
     }
     data["item_codes"] = list(reconciliation.CODES)
     data["default_vat_rate"] = _default_vat_rate()
-    data["updated_at"] = _iso(policy.updated_at)
+    data["updated_at"] = iso(policy.updated_at)
     return data
 
 

@@ -59,7 +59,8 @@ from django.utils import timezone
 from ..models import AppConfiguration, BottlingRun, DeliveryNote, DeliveryNoteLine, TankMovement
 from . import bottling, numbering, pdf, sian_hooks, staff_alerts, stock
 from .audit import record as audit
-from .bottling import BottlingError, as_id, text
+from .bottling import BottlingError
+from .common import MILLI, as_id, text
 
 logger = logging.getLogger(__name__)
 
@@ -231,7 +232,7 @@ def _snapshot(note, config, customer, packaged, bulk, *, backdate):
     lines = []
     for run, fmt, units, line_l in packaged:
         lines.append({"kind": "packaged", "run_id": run.id, "lot_code": run.lot_code, "format_code": fmt.code,
-                      "format_name": fmt.name, "capacity_liters": text(fmt.capacity_liters, bottling.MILLI), "units": units,
+                      "format_name": fmt.name, "capacity_liters": text(fmt.capacity_liters, MILLI), "units": units,
                       "liters": text(line_l), "category": run.category, "is_organic": run.is_organic,
                       "certification": run.certification, "certification_name": run.certification_name,
                       "for_catering": fmt.for_catering, "description": describe_run(run, fmt)})

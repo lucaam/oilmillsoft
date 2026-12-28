@@ -28,22 +28,12 @@ from ..models import AdminPolicy, Campaign, Customer, MillingBatch, StorageTank,
 from ..permissions import ADMINS, QUEUE_OPERATORS, STAFF, policy_roles, roles_required, user_role
 from ..services import stock
 from ..services.audit import record as audit
+from ..services.common import as_id, text
 from .tanks import MOVEMENT_RELATED, movement_data, movements_of, without_free_texts
 
 
 def _bad(detail, code, **extra):
     return Response({"detail": detail, "code": code, **extra}, status=status.HTTP_400_BAD_REQUEST)
-
-
-def _id(value):
-    """A positive integer id from the body, else None."""
-    if isinstance(value, bool):
-        return None
-    if isinstance(value, int):
-        return value if value > 0 else None
-    if isinstance(value, str) and value.strip().isdigit():
-        return int(value.strip()) or None
-    return None
 
 
 def _owner(data, *, required):
@@ -54,7 +44,7 @@ def _owner(data, *, required):
         if required:
             raise stock.StockError(400, "invalid_customer", "Indica il cliente.")
         return None
-    customer_id = _id(raw)
+    customer_id = as_id(raw)
     customer = Customer.objects.filter(pk=customer_id).first() if customer_id else None
     if customer is None:
         raise stock.StockError(400, "invalid_customer", "Cliente non trovato.")
@@ -62,7 +52,7 @@ def _owner(data, *, required):
 
 
 def _tank(data, field="tank_id"):
-    tank_id = _id(data.get(field))
+    tank_id = as_id(data.get(field))
     tank = StorageTank.objects.filter(pk=tank_id).first() if tank_id else None
     if tank is None:
         raise stock.StockError(400, "invalid_tank", "Botte non trovata.", field=field)
@@ -145,7 +135,7 @@ class WithdrawalView(APIView):
             reason=data.get("reason"),
         )
         (row,) = _movement_rows([movement])
-        return Response({"movement": row, "balance_kg": stock.text(stock.balance(tank, owner=customer)), "warnings": warnings},
+        return Response({"movement": row, "balance_kg": text(stock.balance(tank, owner=customer)), "warnings": warnings},
                         status=status.HTTP_201_CREATED)
 
 
@@ -234,12 +224,12 @@ class StockStatementView(APIView):
             "customer_number": customer.customer_number,
             "campaign": _campaign_ref(result["campaign"]),
             "tanks": [
-                {**row, "opening_kg": stock.text(row["opening_kg"]), "balance_kg": stock.text(row["balance_kg"]),
-                 "balance_liters": stock.text(row["balance_liters"])}
+                {**row, "opening_kg": text(row["opening_kg"]), "balance_kg": text(row["balance_kg"]),
+                 "balance_liters": text(row["balance_liters"])}
                 for row in result["tanks"]
             ],
-            "balance_kg": stock.text(result["balance_kg"]),
-            "totals": {key: stock.text(value) for key, value in result["totals"].items()},
+            "balance_kg": text(result["balance_kg"]),
+            "totals": {key: text(value) for key, value in result["totals"].items()},
             "movements": movements_of(result["movements"]),
         })
 
@@ -263,7 +253,7 @@ class MillingDestinationView(APIView):
         raw_tank = data.get("tank_id")
         tank_id = None
         if raw_tank not in (None, ""):
-            tank_id = _id(raw_tank)
+            tank_id = as_id(raw_tank)
             if tank_id is None:
                 return _bad("tank_id: l'id di una botte.", "invalid_tank")
         batch, movements, warnings = stock.change_destination(pk, sian_mode=sian_mode, tank_id=tank_id, actor=request.user,

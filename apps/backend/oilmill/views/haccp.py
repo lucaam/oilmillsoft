@@ -38,8 +38,7 @@ validation, 404, 409 rules. Decimals are strings, instants ISO in Europe/Rome.
 """
 
 import json
-from datetime import date, datetime, time, timedelta
-from decimal import Decimal
+from datetime import date, timedelta
 
 from django.db.models import Prefetch
 from django.urls import path
@@ -60,6 +59,7 @@ from ..models import (
 from ..pagination import StandardPagination
 from ..permissions import STAFF, capability, roles_required
 from ..services import haccp
+from ..services.common import CENT, iso, start_of, username
 from ..services.haccp import HaccpError
 from .archive import ProtectedFileView
 from .policy_sections import section_view
@@ -70,15 +70,6 @@ JSON_FIELDS = frozenset({
     "open_non_conformity", "acknowledge",
 })
 FILE_FIELDS = frozenset({"attachment", "file"})
-CENT = Decimal("0.01")
-
-
-def _iso(value):
-    return timezone.localtime(value).isoformat() if value else None
-
-
-def _username(user):
-    return user.get_username() if user is not None else None
 
 
 def _body(request):
@@ -135,10 +126,6 @@ def _date_param(request, name):
         raise HaccpError(400, "invalid_date", f"Data non valida (AAAA-MM-GG): {name}.", field=name) from None
 
 
-def _day_start(day):
-    return timezone.make_aware(datetime.combine(day, time.min))
-
-
 def _paginate(view, request, queryset, serialize):
     paginator = StandardPagination()
     page = paginator.paginate_queryset(queryset, request, view=view)
@@ -183,11 +170,11 @@ def register_payload(register, activity):
         "outcome_required": spec["outcome_required"],
         "area_required": spec["area_required"],
         "entries_count": activity["entries_count"],
-        "last_entry_at": _iso(activity["last_entry_at"]),
+        "last_entry_at": iso(activity["last_entry_at"]),
         "ko_without_nc": activity["ko_without_nc"],
         "documents_count": activity["documents_count"],
         "non_conformities_open": activity["non_conformities_open"],
-        "last_activity_at": _iso(activity["last_activity_at"]),
+        "last_activity_at": iso(activity["last_activity_at"]),
         "warnings": warnings,
     }
 
@@ -237,20 +224,20 @@ def entry_payload(entry, *, warnings=None, proposal=None):
         "register_id": register.id,
         "register_code": register.code,
         "register_name": register.name,
-        "occurred_at": _iso(entry.occurred_at),
+        "occurred_at": iso(entry.occurred_at),
         "area": entry.area,
         "tank": _tank(entry.tank),
         "values": entry.values or {},
         "outcome": entry.outcome,
-        "operator_username": _username(entry.operator),
+        "operator_username": username(entry.operator),
         "operator_text": entry.operator_text,
         "notes": entry.notes,
         "attachment": _file(entry.attachment),
         "non_conformity": _nc_brief(entry.non_conformity),
-        "created_by": _username(entry.created_by),
-        "created_at": _iso(entry.created_at),
-        "voided_at": _iso(entry.voided_at),
-        "voided_by": _username(entry.voided_by),
+        "created_by": username(entry.created_by),
+        "created_at": iso(entry.created_at),
+        "voided_at": iso(entry.voided_at),
+        "voided_by": username(entry.voided_by),
         "void_reason": entry.void_reason,
         "ko_without_nc": entry.outcome == HaccpEntry.OUTCOME_KO and entry.non_conformity_id is None
         and entry.voided_at is None,
@@ -286,9 +273,9 @@ class EntriesView(APIView):
             queryset = queryset.filter(register_type__code=code)
         date_from, date_to = _date_param(request, "date_from"), _date_param(request, "date_to")
         if date_from:
-            queryset = queryset.filter(occurred_at__gte=_day_start(date_from))
+            queryset = queryset.filter(occurred_at__gte=start_of(date_from))
         if date_to:
-            queryset = queryset.filter(occurred_at__lt=_day_start(date_to + timedelta(days=1)))
+            queryset = queryset.filter(occurred_at__lt=start_of(date_to + timedelta(days=1)))
         outcome = request.query_params.get("outcome")
         if outcome:
             queryset = queryset.filter(outcome=outcome)
@@ -349,18 +336,18 @@ def nc_payload(nc, *, detail=False):
         "id": nc.id,
         "year": nc.year,
         "number": nc.number,
-        "opened_at": _iso(nc.opened_at),
-        "opened_by": _username(nc.opened_by),
+        "opened_at": iso(nc.opened_at),
+        "opened_by": username(nc.opened_by),
         "description": nc.description,
         "immediate_action": nc.immediate_action,
         "cause": nc.cause,
         "corrective_action": nc.corrective_action,
         "status": nc.status,
-        "closed_at": _iso(nc.closed_at),
-        "closed_by": _username(nc.closed_by),
+        "closed_at": iso(nc.closed_at),
+        "closed_by": username(nc.closed_by),
         "verification": nc.verification,
-        "verified_at": _iso(nc.verified_at),
-        "verified_by": _username(nc.verified_by),
+        "verified_at": iso(nc.verified_at),
+        "verified_by": username(nc.verified_by),
         "tanks": [_tank(tank) for tank in nc.tanks.all()],
         "lots": [_lot(run) for run in nc.bottling_runs.all()],
         "tickets": [_ticket(ticket) for ticket in nc.tickets.all()],
@@ -368,10 +355,10 @@ def nc_payload(nc, *, detail=False):
     }
     if detail:
         data["entries"] = [{"id": entry.id, "register_code": entry.register_type.code, "register_name": entry.register_type.name,
-                            "occurred_at": _iso(entry.occurred_at), "area": entry.area, "outcome": entry.outcome,
+                            "occurred_at": iso(entry.occurred_at), "area": entry.area, "outcome": entry.outcome,
                             "voided": entry.voided_at is not None} for entry in nc.entries.all()]
         # H-2: the versions of its texts, oldest first (never who: the actor is in the audit)
-        data["history"] = [{"version": version.version, "event": version.event, "recorded_at": _iso(version.recorded_at),
+        data["history"] = [{"version": version.version, "event": version.event, "recorded_at": iso(version.recorded_at),
                             "changed_fields": list(version.changed_fields or []),
                             **{name: getattr(version, name) for name in haccp.NC_VERSION_TEXTS}}
                            for version in nc.versions.all()]
@@ -481,19 +468,19 @@ def document_payload(document, *, day, days):
         "material": document.material,
         "notes": document.notes,
         "file": _file(document.file),
-        "created_by": _username(document.created_by),
-        "created_at": _iso(document.created_at),
-        "voided_at": _iso(document.voided_at),
-        "voided_by": _username(document.voided_by),
+        "created_by": username(document.created_by),
+        "created_at": iso(document.created_at),
+        "voided_at": iso(document.voided_at),
+        "voided_by": username(document.voided_by),
         "void_reason": document.void_reason,
         # H-1: replaced by a newer document (not voided), and the ones this one replaced
-        "superseded_at": _iso(document.superseded_at),
+        "superseded_at": iso(document.superseded_at),
         "superseded_by_id": document.superseded_by_id,
         "supersedes_ids": sorted(older.id for older in document.superseded_documents.all()),
     }
     if document.kind in ComplianceDocument.PERSONAL_KINDS:
         data.update({"person_name": document.person_name, "person_id": document.person_id,
-                     "person_username": _username(document.person), "course": document.course,
+                     "person_username": username(document.person), "course": document.course,
                      "hours": str(document.hours) if document.hours is not None else None})
     return data
 
@@ -603,11 +590,11 @@ def reading_payload(reading, limit):
         "queue_number": ticket.queue_number if ticket is not None else None,
         "campaign": ticket.campaign.label if ticket is not None and ticket.campaign_id else None,
         "point": reading.point,
-        "measured_at": _iso(reading.measured_at),
+        "measured_at": iso(reading.measured_at),
         "celsius": str(reading.celsius),
         "source": reading.source,
         "probe_ref": reading.probe_ref,
-        "voided_at": _iso(reading.voided_at),
+        "voided_at": iso(reading.voided_at),
         "void_reason": reading.void_reason,
         # the "a freddo" limit is strict (Reg. UE 2022/2104 art. 10): at the limit it is not cold
         "at_or_above_cold_limit": limit is not None and reading.celsius >= limit,

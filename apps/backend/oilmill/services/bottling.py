@@ -82,11 +82,10 @@ from ..models import (
 )
 from . import numbering, sian_hooks, staff_alerts, stock
 from .audit import record as audit
+from .common import CENT, MILLI, as_id, quantize, text
 
 logger = logging.getLogger(__name__)
 
-CENT = Decimal("0.01")
-MILLI = Decimal("0.001")
 DENSITY_PLACES = Decimal("0.0001")
 ZERO = Decimal("0.00")
 MAX_UNITS = 1_000_000
@@ -148,15 +147,6 @@ class BottlingError(DomainError):
     codes, kg and litres as strings, never a name)."""
 
     default_detail = "Operazione di confezionamento non consentita."
-
-
-def liters(value) -> Decimal:
-    return Decimal(value).quantize(CENT, rounding=ROUND_HALF_UP)
-
-
-def text(value, places=CENT):
-    """A quantity as the API gives it: a string with its decimals (None stays None)."""
-    return None if value is None else str(Decimal(value).quantize(places, rounding=ROUND_HALF_UP))
 
 
 def _pk(value):
@@ -567,7 +557,7 @@ def _format_lines(raw, *, quantity_field, policy):
 
 def line_liters(fmt, units) -> Decimal:
     """The litres of ``units`` of ``fmt``: units × capacity, 2 decimals (never kg / density)."""
-    return liters(Decimal(units) * fmt.capacity_liters)
+    return quantize(Decimal(units) * fmt.capacity_liters)
 
 
 def delivery_liters(item, units) -> Decimal:
@@ -591,17 +581,6 @@ def customer_of(customer):
     return found
 
 
-def as_id(value):
-    """A positive integer id (an int or a string of digits), else None."""
-    if isinstance(value, bool):
-        return None
-    if isinstance(value, int):
-        return value if value > 0 else None
-    if isinstance(value, str) and value.strip().isdigit():
-        return int(value.strip()) or None
-    return None
-
-
 def _tank(tank_id, field="tank_id"):
     tank_id = as_id(tank_id)
     tank = StorageTank.objects.filter(pk=tank_id).first() if tank_id else None
@@ -620,7 +599,7 @@ def stock_warnings(customer, tank=None) -> list:
     available = stock.balance(tank, owner=customer) if tank is not None else stock.balance(owner=customer)
     if available > 0:
         return []
-    warning = {"code": "no_stock", "severity": "info", "available_kg": stock.text(max(available, ZERO))}
+    warning = {"code": "no_stock", "severity": "info", "available_kg": text(max(available, ZERO))}
     if tank is not None:
         warning["tank_id"] = tank.id
     return [warning]
@@ -736,7 +715,7 @@ def delivered(run_ids) -> dict:
     )
     result = {}
     for row in rows:
-        result.setdefault(row["run_id"], {})[row["format_id"]] = (row["units"] or 0, liters(row["liters"] or 0))
+        result.setdefault(row["run_id"], {})[row["format_id"]] = (row["units"] or 0, quantize(row["liters"] or 0))
     return result
 
 
@@ -762,9 +741,9 @@ def lot_balance(run, delivered_lines=None, warehouse=None) -> dict:
         residual_mill += line_liters(line.format, free) if mill else ZERO
         lines.append({"line": line, "format": line.format, "units": line.units, "liters": line.liters,
                       "delivered_units": units, "delivered_liters": line_l, "available_units": free})
-    residual = liters(residual_mill) if mill else liters(run.liters_obtained - delivered_total)
+    residual = quantize(residual_mill) if mill else quantize(run.liters_obtained - delivered_total)
     zero = all(item["available_units"] == 0 for item in lines) and residual <= 0
-    return {"lines": lines, "delivered_liters": liters(delivered_total), "residual_liters": residual, "zero": zero}
+    return {"lines": lines, "delivered_liters": quantize(delivered_total), "residual_liters": residual, "zero": zero}
 
 
 def balances(runs) -> dict:

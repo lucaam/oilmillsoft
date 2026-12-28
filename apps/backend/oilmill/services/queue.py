@@ -86,6 +86,7 @@ from . import booking as booking_service
 from . import compliance, credits, milling_hooks, sian_hooks, stock
 from . import oil as oil_service
 from .audit import record as audit
+from .common import iso
 from .numbering import next_position
 from .partita import (
     GROUP_FIELDS,
@@ -223,14 +224,10 @@ def _record_on(batch, ticket, *, oil_kg=None, oil_liters=None, oil_yield=None):
     return oil_service.record(batch, olives_kg=ticket.olives_kg, oil_kg=oil_kg, oil_liters=oil_liters, oil_yield=oil_yield)
 
 
-def _local_iso(moment):
-    return timezone.localtime(moment).isoformat() if moment else None
-
-
 def _stale(ticket, message, code="stale_status", batch=None):
     """409 for a ticket that is no longer as the client saw it: its state now, and the batch to
     correct the oil through (PATCH /milling-batches/{id}/ with If-Match)."""
-    extra = {"current_status": ticket.status, "updated_at": _local_iso(ticket.updated_at)}
+    extra = {"current_status": ticket.status, "updated_at": iso(ticket.updated_at)}
     if batch is not None:
         extra.update(batch_id=batch.id, batch_version=batch.version)
     return QueueError(message, code=code, **extra)
@@ -365,7 +362,7 @@ def transition(ticket_id, next_status, *, actor, oil_liters=None, oil_yield=None
             if batch.started_at is not None and when < batch.started_at:
                 if occurred_at is not None:
                     raise QueueError("La fine della molitura non può precedere il suo inizio.", 400, code="occurred_at_before_start",
-                                     started_at=_local_iso(batch.started_at))
+                                     started_at=iso(batch.started_at))
                 when = batch.started_at  # a start sent a little ahead (clock skew of the tablet)
             batch.completed_at = when
             _record_on(batch, ticket, oil_kg=oil_kg, oil_liters=oil_liters, oil_yield=oil_yield)
@@ -402,7 +399,7 @@ def transition(ticket_id, next_status, *, actor, oil_liters=None, oil_yield=None
                 "current_status": next_status,
                 "previous_position": before["position"],
                 **_oil_payload(oil_kg, oil_liters),
-                "occurred_at": _local_iso(occurred_at),  # the time of the fact sent by the client (offline)
+                "occurred_at": iso(occurred_at),  # the time of the fact sent by the client (offline)
             },
             actor=actor,
             target=ticket,
@@ -425,7 +422,7 @@ def publish_ticket_updated(ticket, *, actor, **ids):
     pages listening to ``queue.*`` refetch. Ids and states only."""
     realtime.publish_after_commit("operations", {
         "event": "queue.updated", "id": ticket.id, "queue_number": ticket.queue_number, "status": ticket.status,
-        "updated_at": _local_iso(ticket.updated_at), "actor_id": _actor_id(actor), **ids,
+        "updated_at": iso(ticket.updated_at), "actor_id": _actor_id(actor), **ids,
     })
 
 

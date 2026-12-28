@@ -13,7 +13,6 @@ from django.utils.dateparse import parse_date
 
 from ...errors import DomainError
 
-CENT = Decimal("0.01")
 GRAM = Decimal("0.001")
 PRICE_STEP = Decimal("0.00000001")  # PrezzoUnitario: Amount8DecimalType
 ZERO = Decimal("0.00")
@@ -33,19 +32,6 @@ class EInvoiceError(DomainError):
     default_detail = "Operazione sulla fattura elettronica non consentita."
 
 
-def money(value) -> Decimal:
-    return Decimal(value).quantize(CENT, rounding=ROUND_HALF_UP)
-
-
-def text(value):
-    """An amount as the API string (2 decimals), None as None."""
-    return None if value is None else str(money(value))
-
-
-def rate_text(value):
-    return None if value is None else str(Decimal(value).quantize(CENT, rounding=ROUND_HALF_UP))
-
-
 def price_text(value):
     return None if value is None else str(Decimal(value).quantize(PRICE_STEP, rounding=ROUND_HALF_UP))
 
@@ -60,10 +46,6 @@ def iso(value):
     if isinstance(value, date) and not hasattr(value, "hour"):
         return value.isoformat()
     return timezone.localtime(value).isoformat()
-
-
-def user_or_none(actor):
-    return actor if getattr(actor, "pk", None) else None
 
 
 def parse_decimal(value, field, *, places, minimum=None, maximum=None, required=True, code="invalid_decimal"):

@@ -55,6 +55,7 @@ from django.utils import timezone
 
 from ... import oil_categories
 from ...models import Campaign, MillingBatch, OilCorrection, SianOperation
+from ..common import text
 from . import (
     AWAITING_SECOND,
     CANCEL,
@@ -87,7 +88,6 @@ from . import (
     is_pomace,
     ledger,
     quantize,
-    text,
 )
 
 BLOCK, WARN = "block", "warn"

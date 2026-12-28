@@ -49,7 +49,8 @@ from ..models import (
 )
 from ..permissions import ADMINS, STAFF, policy_roles, roles_required
 from ..services import byproducts, pricing
-from ..services.byproducts import ByProductError, text, weight_text
+from ..services.byproducts import ByProductError, weight_text
+from ..services.common import iso, quantize, text, username
 from .credits import document_brief
 from .policy_sections import section_view
 
@@ -59,14 +60,6 @@ MAX_PAGE_SIZE = 200
 # what @idempotent keeps of a successful body: ids, kinds, units, kg, amounts and codes
 MOVEMENT_PROJECTION = ("id", "product_id", "kind", "direction", "units", "kg", "reverses_id", "sale_id")
 SALE_PROJECTION = ("id", "customer_id", "amount", "method", "sold_on", "fiscal_document_id", "voided_at", "warnings")
-
-
-def _iso(value):
-    return timezone.localtime(value).isoformat() if value else None
-
-
-def _username(user):
-    return user.get_username() if user is not None else None
 
 
 def _int_param(request, name):
@@ -127,8 +120,8 @@ def product_payload(product):
         "is_active": product.is_active,
         "classification": product.classification,
         "classification_note": product.classification_note,
-        "classified_by": _username(product.classified_by),
-        "classified_at": _iso(product.classified_at),
+        "classified_by": username(product.classified_by),
+        "classified_at": iso(product.classified_at),
         "stock_units": int(getattr(product, "stock_units", 0) or 0),
         "stock_kg": text(getattr(product, "stock_kg", 0) or 0),
         "in_use": bool(getattr(product, "movements_count", 0)),
@@ -153,15 +146,15 @@ def movement_payload(movement):
         "units": movement.units,
         "signed_units": movement.units * movement.direction,
         "kg": text(movement.kg),
-        "occurred_at": _iso(movement.occurred_at),
+        "occurred_at": iso(movement.occurred_at),
         "reason": movement.reason,
         "sale_id": movement.sale_id,
         "reverses_id": movement.reverses_id,
         "reversed_by_id": reversed_by_id,
         # a movement recorded by hand, not reversed yet (a sale's: void the sale)
         "reversible": movement.kind in byproducts.MANUAL_KINDS and reversed_by_id is None,
-        "created_by": _username(movement.created_by),
-        "created_at": _iso(movement.created_at),
+        "created_by": username(movement.created_by),
+        "created_at": iso(movement.created_at),
     }
 
 
@@ -204,7 +197,7 @@ def sale_payload(sale, *, warnings=None):
         "amount": text(sale.amount),
         "vat_included": True,  # the amount is gross (review of wave E, C2)
         "prices_include_vat": all(line["vat_included"] for line in lines) if lines else None,
-        "vat_total": text(sum((byproducts.money(line["vat_amount"]) for line in lines), byproducts.ZERO)),
+        "vat_total": text(sum((quantize(line["vat_amount"]) for line in lines), byproducts.ZERO)),
         "reference": sale.reference,
         "notes": sale.notes,
         "fiscal_document_id": sale.fiscal_document_id,
@@ -212,14 +205,14 @@ def sale_payload(sale, *, warnings=None):
         "has_document": document is not None and document.voided_at is None,
         "document_certifies": document is not None and document.certifies,
         "document_pending_reason": sale.document_pending_reason,
-        "voided_at": _iso(sale.voided_at),
-        "voided_by": _username(sale.voided_by),
+        "voided_at": iso(sale.voided_at),
+        "voided_by": username(sale.voided_by),
         "void_reason": sale.void_reason,
-        "created_by": _username(sale.created_by),
-        "created_at": _iso(sale.created_at),
+        "created_by": username(sale.created_by),
+        "created_at": iso(sale.created_at),
         "lines": lines,
         "units": sum(line["units"] for line in lines),
-        "kg": text(sum((byproducts.money(line["kg"]) for line in lines), byproducts.ZERO)),
+        "kg": text(sum((quantize(line["kg"]) for line in lines), byproducts.ZERO)),
     }
     if warnings is not None:
         data["warnings"] = warnings

@@ -76,8 +76,8 @@ from ..models import (
 )
 from ..permissions import capability, policy_roles
 from ..services import pomace, vegetation_water
-from ..services.pomace import PomaceError, m3_text, text
-from ..services.stock import start_of
+from ..services.common import iso, start_of, text, username
+from ..services.pomace import PomaceError, m3_text
 from .archive import ProtectedFileView
 from .bottling import _note_queryset, note_payload
 from .spreading import urlpatterns as spreading_urlpatterns
@@ -89,14 +89,6 @@ MAX_PAGE_SIZE = 200
 POMACE = capability("byproducts.pomace")
 ADJUST = policy_roles("stock_adjustment_roles")
 MOVEMENT_PROJECTION = ("id", "kind", "direction", "kg", "m3", "destination", "reverses_id", "container_id", "warnings")
-
-
-def iso(value):
-    return timezone.localtime(value).isoformat() if value else None
-
-
-def username(user):
-    return user.get_username() if user is not None else None
 
 
 def body(request) -> dict:

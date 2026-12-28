@@ -123,6 +123,7 @@ from ..models import (
 )
 from . import credits, thresholds
 from .audit import record as audit
+from .common import CENT, local_day, quantize, text, user_or_none
 from .cooperative import (
     CooperativeError,
     _confirm,
@@ -133,14 +134,11 @@ from .cooperative import (
     require_mode,
 )
 from .purchases import (
-    CENT,
     GRAM,
     MAX_PRICE,
     ZERO,
     PurchaseError,
     kg_text,
-    local_day,
-    money,
     parse_bool,
     parse_choice,
     parse_day,
@@ -149,8 +147,6 @@ from .purchases import (
     parse_text,
     price_text,
     reason_text,
-    text,
-    user_or_none,
 )
 
 logger = logging.getLogger(__name__)
@@ -324,7 +320,7 @@ def _line(intake, pool, facts, warnings):
                           "supplier_count": len(facts["suppliers"])}
     if yield_value is not None and len(facts["suppliers"]) == 1:
         fields["yield_percent"] = yield_value
-        fields["oil_kg"] = money(kg * yield_value / 100)
+        fields["oil_kg"] = quantize(kg * yield_value / 100)
     needs_grid = pool.method == POOL.METHOD_PER_QUALITY or (pool.method == POOL.METHOD_POINTS and pool.quality_grid)
     coefficient = Decimal("1.0000") if pool.method == POOL.METHOD_POINTS else None
     if needs_grid:
@@ -337,13 +333,13 @@ def _line(intake, pool, facts, warnings):
     fields["coefficient"] = coefficient
     price = Decimal(pool.unit_price)
     if pool.method == POOL.METHOD_PER_KG_OLIVES:
-        value = money(kg * price)
+        value = quantize(kg * price)
     elif pool.method == POOL.METHOD_PER_YIELD:
-        value = money(fields["oil_kg"] * price)
+        value = quantize(fields["oil_kg"] * price)
     elif pool.method == POOL.METHOD_PER_QUALITY:
-        value = money(fields["oil_kg"] * price * coefficient)
+        value = quantize(fields["oil_kg"] * price * coefficient)
     else:
-        value = money(kg * coefficient * price)
+        value = quantize(kg * coefficient * price)
     fields["gross_value"] = value
     fields["warnings"] = warnings
     return fields, None
@@ -368,7 +364,7 @@ def compute(plan, *, member_ids=None):
     if plan.kind == P.KIND_ADJUSTMENT:
         for row in (SettlementLine.objects.filter(plan_id__in=_chain(plan)).values("intake_id")
                     .annotate(total=Sum("value"))):
-            base[row["intake_id"]] = money(row["total"])
+            base[row["intake_id"]] = quantize(row["total"])
     cache, lines, warnings, errors = {}, [], [], []
     if base:
         lines.extend(_taken_back(plan, pools, base, exclude=live.values_list("id", flat=True), member_ids=member_ids))
@@ -389,7 +385,7 @@ def compute(plan, *, member_ids=None):
         warnings.extend(pool_warnings)
         if plan.kind == P.KIND_ADJUSTMENT:
             fields["base_value"] = base.get(intake.id, ZERO)
-            fields["value"] = money(fields["gross_value"] - fields["base_value"])
+            fields["value"] = quantize(fields["gross_value"] - fields["base_value"])
             if fields["value"] == 0:
                 continue
         else:
@@ -413,7 +409,7 @@ def _taken_back(plan, pools, base, *, exclude, member_ids=None):
         pool = _pool_for(pools, intake, "")[0] or pools[0]
         lines.append(SettlementLine(
             plan=plan, pool=pool, member=member, intake=intake, kg=ZERO.quantize(GRAM), unit_price=pool.unit_price,
-            gross_value=ZERO, base_value=base[intake.id], value=money(-base[intake.id]),
+            gross_value=ZERO, base_value=base[intake.id], value=quantize(-base[intake.id]),
             warnings=[{"code": "contribution_voided", "severity": "info", "intake_id": intake.id,
                        "voided": intake.voided_at is not None}],
         ))
@@ -429,7 +425,7 @@ def approved_values(campaign) -> dict:
     """``{member id: value}`` of the approved plans of ``campaign`` (regular and adjustments)."""
     rows = (SettlementLine.objects.filter(plan__campaign=campaign, plan__status=P.STATUS_APPROVED)
             .values("member_id").annotate(total=Sum("value")))
-    return {row["member_id"]: money(row["total"]) for row in rows}
+    return {row["member_id"]: quantize(row["total"]) for row in rows}
 
 
 def plan_snapshot(plan) -> dict:
@@ -556,7 +552,7 @@ def live_advances(member, campaign, *, exclude=None):
     queryset = MemberSettlement.objects.filter(member=member, campaign=campaign, kind=MS.KIND_ADVANCE, voided_at__isnull=True)
     if exclude is not None:
         queryset = queryset.exclude(pk=exclude)
-    return money(queryset.aggregate(total=Sum("amount"))["total"] or ZERO)
+    return quantize(queryset.aggregate(total=Sum("amount"))["total"] or ZERO)
 
 
 def check_vat_mode(member, campaign, mode):
@@ -608,7 +604,7 @@ def approve_plan(plan_id, data, *, actor):
         for member_id in sorted(totals):
             member, value = totals[member_id]
             advances = live_advances(member, plan.campaign) if plan.kind == P.KIND_REGULAR else ZERO
-            amount = money(value - advances)
+            amount = quantize(value - advances)
             if amount == 0:
                 continue
             check_vat_mode(member, plan.campaign, mode)
@@ -693,7 +689,7 @@ def member_estimate(plan, member):
     lines, _warnings, errors = compute(plan, member_ids=[member.id])
     if not lines:
         return None, errors
-    return money(sum((line.gross_value for line in lines), ZERO)), errors
+    return quantize(sum((line.gross_value for line in lines), ZERO)), errors
 
 
 def settlement_snapshot(settlement) -> dict:
@@ -742,7 +738,7 @@ def create_advance(data, *, actor):
             raise CooperativeError(409, "no_contributions", "Il socio non ha conferimenti nella campagna.",
                                    member_number=member.number)
         if basis == MS.BASIS_PER_KG:
-            amount = money(kg * rate)
+            amount = quantize(kg * rate)
             if amount <= 0:
                 raise CooperativeError(400, "invalid_value", "L'acconto è maggiore di zero.", field="rate_per_kg")
         mode = current.member_price_vat_mode
@@ -759,7 +755,7 @@ def create_advance(data, *, actor):
                              "plan_id": plan.id if plan is not None else None, "amount": text(amount), "advances": text(before),
                              "errors": sorted({error["code"] for error in errors})})
         else:
-            limit = money(estimate * Decimal(current.advance_max_ratio))
+            limit = quantize(estimate * Decimal(current.advance_max_ratio))
             if before + amount > limit:
                 warnings.append({"code": "advance_exceeds_estimate", "severity": "warning", "confirm": True,
                                  "estimate": text(estimate), "ratio": str(current.advance_max_ratio), "limit": text(limit),
@@ -840,10 +836,10 @@ def vat_terms(settlement, *, day=None, given=None, current=None) -> dict:
     without a rate (``pending``) the amount itself, no VAT added."""
     from .einvoicing.amounts import scorporo, vat_on
 
-    amount = money(settlement.amount)
+    amount = quantize(settlement.amount)
     if settlement.vat_rate is not None:
-        return {"rate": Decimal(settlement.vat_rate), "taxable": money(settlement.taxable_amount),
-                "payable": money(settlement.payable_amount), "frozen": True, "pending": False, "warnings": [], "error": None}
+        return {"rate": Decimal(settlement.vat_rate), "taxable": quantize(settlement.taxable_amount),
+                "payable": quantize(settlement.payable_amount), "frozen": True, "pending": False, "warnings": [], "error": None}
     result = {"frozen": False, "pending": False, "warnings": [], "error": None}
     if amount <= 0 or nature_of(settlement) == SERVICE:
         # a member's debt, or a reduction of the price of the services: no VAT on the member's behalf
@@ -870,7 +866,7 @@ def freeze_vat(settlement, terms):
 
 def paid_of(settlement) -> Decimal:
     total = settlement.allocations.filter(payment__voided_at__isnull=True).aggregate(total=Sum("amount"))["total"]
-    return money(total or ZERO)
+    return quantize(total or ZERO)
 
 
 def _first_delivery(settlement):
@@ -942,7 +938,7 @@ def member_payable(settlement, *, current=None, today=None, given=None, day=None
     terms = vat_terms(settlement, day=day or today, given=given, current=current)
     paid = paid_of(settlement)
     amount = terms["payable"]
-    residual = money(amount - paid)
+    residual = quantize(amount - paid)
     warnings = list(settlement.warnings or [])
     if terms["pending"]:
         warnings.append({"code": "member_vat_rate_pending", "severity": "warning", "reason": (terms["error"] or {}).get("code")})
@@ -1277,7 +1273,7 @@ def member_invoice_lines(einvoice, data):
                                    customer_id=customer.id)
         description = (f"Conferimento di olive, campagna {settlement.campaign.label}: {KIND_TEXT[settlement.kind]} "
                        f"(socio n. {member.number}, versamento del {day.strftime('%d/%m/%Y')})")
-        amount = money(allocation.amount)
+        amount = quantize(allocation.amount)
         lines.append(EInvoiceLine(
             kind=EInvoiceLine.KIND_MEMBER_SETTLEMENT, description=latin(description, 1000), quantity=None, unit_of_measure="",
             unit_price=None, total_price=ZERO, amount_gross=amount, vat_rate=terms["rate"], vat_nature="",
@@ -1453,7 +1449,7 @@ def split(total, weights) -> dict:
 
 
 def _capital_part(amount, percent):
-    return money(Decimal(amount) * Decimal(percent) / 100)
+    return quantize(Decimal(amount) * Decimal(percent) / 100)
 
 
 def allocate_ristorno(ristorno_id, data, *, actor):
@@ -1491,7 +1487,7 @@ def allocate_ristorno(ristorno_id, data, *, actor):
             if not amounts:
                 raise CooperativeError(409, "ristorno_empty", "Nessun socio con una base di riparto nella campagna.",
                                        basis=ristorno.basis)
-        allocated = money(sum(amounts.values(), ZERO))
+        allocated = quantize(sum(amounts.values(), ZERO))
         if allocated > ristorno.total_amount:
             raise CooperativeError(409, "ristorno_exceeds_resolution", "L'assegnato supera il ristorno deliberato.",
                                    total_amount=text(ristorno.total_amount), allocated=text(allocated))
@@ -1501,7 +1497,7 @@ def allocate_ristorno(ristorno_id, data, *, actor):
             capital = _capital_part(amount, ristorno.capital_percent)
             RistornoAllocation.objects.create(ristorno=ristorno, member=members[member_id],
                                               basis_amount=Decimal(weights.get(member_id, ZERO)).quantize(GRAM), amount=amount,
-                                              capital_amount=capital, cash_amount=money(amount - capital))
+                                              capital_amount=capital, cash_amount=quantize(amount - capital))
         audit("cooperative.ristorno_allocated", {"ristorno_id": ristorno.id, "members": len(amounts), "allocated": text(allocated),
                                                  "total_amount": text(ristorno.total_amount), "given": raw not in (None, "")},
               actor=actor, target=ristorno)
@@ -1537,7 +1533,7 @@ def approve_ristorno(ristorno_id, data, *, actor):
         allocations = list(ristorno.allocations.select_related("member__customer").order_by("member_id"))
         if not allocations:
             raise CooperativeError(409, "ristorno_empty", "Ripartisci prima il ristorno.", ristorno_id=ristorno.id)
-        allocated = money(sum((row.amount for row in allocations), ZERO))
+        allocated = quantize(sum((row.amount for row in allocations), ZERO))
         if allocated > ristorno.total_amount:
             raise CooperativeError(409, "ristorno_exceeds_resolution", "L'assegnato supera il ristorno deliberato.",
                                    total_amount=text(ristorno.total_amount), allocated=text(allocated))
@@ -1579,7 +1575,7 @@ def approve_ristorno(ristorno_id, data, *, actor):
                 # A-3: only the members whose eligibility was confirmed (natural persons, not entrepreneurs of art. 65
                 # c. 1 TUIR), never by the VAT regime
                 if withholding and member.withholding_eligible is True:
-                    allocation.withholding_amount = money(allocation.capital_amount * rate / 100)
+                    allocation.withholding_amount = quantize(allocation.capital_amount * rate / 100)
             allocation.save(update_fields=["share_movement", "withholding_amount"])
             settlement = None
             if allocation.cash_amount > 0:
@@ -1634,12 +1630,12 @@ def statement(member, campaign) -> dict:
             einvoice__status=EInvoice.STATUS_DISCARDED).select_related("einvoice__series"):
         invoices[line.member_allocation_id] = line.einvoice
         invoice_lines[line.member_allocation_id] = line
-    value = money(sum((line.value for line in lines), ZERO))
-    advances = money(sum((row.amount for row in settlements if row.kind == MS.KIND_ADVANCE), ZERO))
-    ristorni = money(sum((row.amount for row in settlements if row.kind == MS.KIND_RISTORNO), ZERO))
-    paid = money(sum((row.amount for row in payments), ZERO))
+    value = quantize(sum((line.value for line in lines), ZERO))
+    advances = quantize(sum((row.amount for row in settlements if row.kind == MS.KIND_ADVANCE), ZERO))
+    ristorni = quantize(sum((row.amount for row in settlements if row.kind == MS.KIND_RISTORNO), ZERO))
+    paid = quantize(sum((row.amount for row in payments), ZERO))
     terms = {row.id: vat_terms(row) for row in settlements}
-    payable = money(sum((terms[row.id]["payable"] for row in settlements), ZERO))
+    payable = quantize(sum((terms[row.id]["payable"] for row in settlements), ZERO))
     invoiced = [invoices[row.id] for row in payments if row.id in invoices]
     unique = {einvoice.id: einvoice for einvoice in invoiced}
     return {
@@ -1669,11 +1665,11 @@ def statement(member, campaign) -> dict:
                       "einvoice_vat": text(invoices[row.id].vat_amount) if row.id in invoices else None,
                       # the payment's own line of the invoice: its taxable and VAT (the payment, VAT included)
                       "taxable_amount": text(invoice_lines[row.id].total_price) if row.id in invoice_lines else None,
-                      "vat_amount": (text(money(invoice_lines[row.id].amount_gross - invoice_lines[row.id].total_price))
+                      "vat_amount": (text(quantize(invoice_lines[row.id].amount_gross - invoice_lines[row.id].total_price))
                                      if row.id in invoice_lines else None),
                       "member_document_id": row.member_document_id}
                      for row in payments],
-        "paid": text(paid), "payable": text(payable), "to_pay": text(money(payable - paid)),
+        "paid": text(paid), "payable": text(payable), "to_pay": text(quantize(payable - paid)),
     }
 
 
