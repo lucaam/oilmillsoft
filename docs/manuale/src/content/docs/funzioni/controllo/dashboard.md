@@ -63,7 +63,7 @@ collegati. Per ognuno dice quando ha parlato l'ultima volta:
 |---|---|
 | "visto N min fa", entro 12 minuti | il dispositivo risponde |
 | "visto N min fa" oltre i 12 minuti, o "mai visto" | fermo: nessun contatto da più di 12 minuti (i dispositivi si fanno sentire ogni 5 minuti) |
-| "disattivato" | il dispositivo è spento nelle impostazioni |
+| "disattivato" | il token del dispositivo è revocato: il tecnico ha svuotato la sua variabile, o il superuser lo ha disattivato (vedi [Dispositivi](/manuale/amministrazione/dispositivi/)) |
 
 Un dispositivo fermo non sta mandando pesate: controlla la bilancia o il muletto prima di
 proseguire con le pesate a mano. Come si attivano e disattivano i dispositivi è in
