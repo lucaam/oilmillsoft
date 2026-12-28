@@ -1,0 +1,68 @@
+import { fireEvent, screen, waitFor } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+
+vi.mock('../../../notifications/NotificationProvider', () => ({ useNotificationContext: () => ({ addToast: () => {} }) }))
+
+import { renderUi } from '../../../test/renderUi'
+import EInvoicesList from '../EInvoicesList'
+
+// The filters of the e-invoices' list: each one reads the list again from its first page with its
+// parameter; the open action opens the row.
+const office = { id: 3, role: 'office' }
+const ROW = {
+  id: 5, document_type: 'TD01', source: 'partita', status: 'generated', self_invoice: false, series: 'A', number_text: 'A/12',
+  issued_on: '2026-11-25', customer_id: 7, customer_number: 'C0007', customer_name: 'Oleificio Cliente S.r.l.', taxable_amount: '100.00',
+  vat_amount: '4.00', total_amount: '104.00', stamp_duty_amount: null, file_name: 'IT01234567897_00001.xml', sdi_id: '',
+  courtesy_copy_required: true, courtesy_copy_done_at: null, credited: false,
+}
+
+function server() {
+  const fetchMock = vi.fn(async (url) => {
+    const path = String(url).replace(/^.*\/api\/v1/, '')
+    if (path === '/einvoices/series/') return { ok: true, status: 200, headers: new Headers(), json: async () => [] }
+    if (path.startsWith('/einvoices/?')) return { ok: true, status: 200, headers: new Headers(), json: async () => ({ count: 1, page: 1, page_size: 25, results: [ROW] }) }
+    throw new Error(`request not expected: ${path}`)
+  })
+  vi.stubGlobal('fetch', fetchMock)
+  const lists = () => fetchMock.mock.calls.map(([url]) => String(url)).filter((url) => url.includes('/einvoices/?'))
+    .map((url) => Object.fromEntries(new URL(url, 'http://test').searchParams))
+  return { lists }
+}
+
+afterEach(() => vi.unstubAllGlobals())
+
+describe('the e-invoices list', () => {
+  it('reads a tab with its states, its first page of 25', async () => {
+    const { lists } = server()
+    renderUi(<EInvoicesList user={office} tab="issued" onOpen={vi.fn()} />)
+    expect(await screen.findByTestId('einvoice-row-5')).toHaveTextContent('A/12')
+    expect(lists()[0]).toEqual({ page: '1', page_size: '25', status: 'generated,sent,delivered,issued_not_delivered' })
+  })
+
+  it('filters by type, source, dates and the courtesy copies still to give', async () => {
+    const { lists } = server()
+    renderUi(<EInvoicesList user={office} tab="all" onOpen={vi.fn()} />)
+    await screen.findByTestId('einvoice-row-5')
+    fireEvent.change(screen.getByTestId('einvoice-filter-type'), { target: { value: 'TD24' } })
+    await waitFor(() => expect(lists().at(-1)).toMatchObject({ document_type: 'TD24', page: '1' }))
+    fireEvent.change(screen.getByTestId('einvoice-filter-source'), { target: { value: 'free' } })
+    await waitFor(() => expect(lists().at(-1)).toMatchObject({ document_type: 'TD24', source: 'free' }))
+    fireEvent.change(screen.getByTestId('einvoice-filter-from'), { target: { value: '2026-11-01' } })
+    await waitFor(() => expect(lists().at(-1)).toMatchObject({ date_from: '2026-11-01' }))
+    fireEvent.change(screen.getByTestId('einvoice-filter-to'), { target: { value: '2026-11-30' } })
+    await waitFor(() => expect(lists().at(-1)).toMatchObject({ date_to: '2026-11-30' }))
+    fireEvent.click(screen.getByTestId('einvoice-filter-courtesy'))
+    await waitFor(() => expect(lists().at(-1)).toMatchObject({ courtesy_copy: 'pending' }))
+  })
+
+  it('has no courtesy filter on the drafts, and opens a row', async () => {
+    server()
+    const onOpen = vi.fn()
+    renderUi(<EInvoicesList user={office} tab="drafts" onOpen={onOpen} />)
+    await screen.findByTestId('einvoice-row-5')
+    expect(screen.queryByTestId('einvoice-filter-courtesy')).toBeNull()
+    expect(screen.queryByTestId('einvoice-export-zip')).toBeNull()
+    fireEvent.click(screen.getByTestId('einvoice-open'))
+    expect(onOpen).toHaveBeenCalledWith(5)
+  })
+})
