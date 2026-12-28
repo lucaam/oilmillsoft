@@ -65,6 +65,8 @@ export default function CustomerForm({ user, mode, original, liveCustomer, initi
   const [communeLoading, setCommuneLoading] = useState(false)
   const [addressQuery, setAddressQuery] = useState('')
   const [addressSuggestions, setAddressSuggestions] = useState([])
+  // the installer may turn the address lookup off: the search field goes, the fields stay
+  const [addressLookupOff, setAddressLookupOff] = useState(false)
   const [addressSearching, setAddressSearching] = useState(false)
   const [lookupError, setLookupError] = useState({})
   const communeTimer = useRef(null)
@@ -121,7 +123,7 @@ export default function CustomerForm({ user, mode, original, liveCustomer, initi
 
   useEffect(() => {
     const query = addressQuery.trim()
-    if (!italian || query.length < 5) {
+    if (!italian || addressLookupOff || query.length < 5) {
       setAddressSuggestions([])
       return undefined
     }
@@ -135,7 +137,8 @@ export default function CustomerForm({ user, mode, original, liveCustomer, initi
       } catch (error) {
         if (error?.name === 'AbortError') return
         setAddressSuggestions([])
-        setLookupError((previous) => ({ ...previous, address: describeError(error, t('customers.form.lookup_failed')) }))
+        if (error instanceof ApiError && error.code === 'address_lookup_disabled') setAddressLookupOff(true)
+        else setLookupError((previous) => ({ ...previous, address: describeError(error, t('customers.form.lookup_failed')) }))
       } finally {
         setAddressSearching(false)
       }
@@ -144,7 +147,7 @@ export default function CustomerForm({ user, mode, original, liveCustomer, initi
       clearTimeout(handle)
       controller.abort()
     }
-  }, [addressQuery, italian, t])
+  }, [addressQuery, italian, addressLookupOff, t])
 
   const loadCommuneOptions = (search) => {
     clearTimeout(communeTimer.current)
@@ -388,7 +391,7 @@ export default function CustomerForm({ user, mode, original, liveCustomer, initi
             <Stack gap="sm">
               <NativeSelect label={t('customers.form.country_label')} data={countryOptions} value={form.country_code}
                 onChange={(event) => handleCountryChange(event.currentTarget.value)} data-test-subj={subj('country_code')} />
-              {italian && online && (
+              {italian && online && !addressLookupOff && (
                 <Select
                   label={t('customers.form.address_search_label')}
                   description={lookupError.address || t('customers.form.address_search_hint')}
