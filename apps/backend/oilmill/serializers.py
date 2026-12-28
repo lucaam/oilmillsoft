@@ -252,7 +252,7 @@ class CustomerSerializer(serializers.ModelSerializer):
 
     # wave H (WH-P): whether the customer is an olive trader (the six hours of DM 18/9/2024, written by
     # the office) and its VAT regime (read-only here: written by ``PUT /customers/{id}/payment-terms/``)
-    STAFF_ONLY = ("sian_subject_code", *EINVOICE_FIELDS, "is_olive_trader", "vat_regime")
+    STAFF_ONLY = ("sian_subject_code", *EINVOICE_FIELDS, "is_olive_trader", "is_oil_operator", "vat_regime")
 
     def get_fields(self):
         """The SIAN subject code, the FatturaPA fields (wave G), the olive trader and the VAT regime
@@ -309,6 +309,7 @@ class CustomerSerializer(serializers.ModelSerializer):
             "sian_subject_code",
             *EINVOICE_FIELDS,
             "is_olive_trader",
+            "is_oil_operator",
             "vat_regime",
             "created_at",
             "version",

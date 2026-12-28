@@ -210,6 +210,9 @@ class Customer(VersionedModel):
     # are checked against the six hours from its own purchase (``Weighing.trader_acquired_at``), a
     # warning only (the duty is the trader's). Written by WH-P's services
     is_olive_trader = models.BooleanField(default=False, db_default=False)
+    # an operator of the oil trade without a SIAN code (a packer, a wholesaler): its purchase of bulk oil
+    # needs no confirmation
+    is_oil_operator = models.BooleanField(default=False, db_default=False)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

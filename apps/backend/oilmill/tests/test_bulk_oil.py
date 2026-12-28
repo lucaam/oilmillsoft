@@ -8,7 +8,7 @@ from decimal import Decimal
 
 import pytest
 
-from oilmill.models import AdminPolicy, BulkOilSale, DeliveryNote, OilPurchase, SianOperation, TankMovement
+from oilmill.models import AdminPolicy, BulkOilSale, Customer, DeliveryNote, OilPurchase, SianOperation, TankMovement
 from oilmill.services import bulk_oil, delivery_notes, purchases, stock
 from oilmill.services.einvoicing import drafts
 from oilmill.services.einvoicing.common import EInvoiceError
@@ -17,6 +17,7 @@ from oilmill.services.sian import checks, sources
 from oilmill.tests import sian_helpers
 from oilmill.tests.factories import OilAnalysisFactory, OilSampleFactory, UserFactory
 from oilmill.tests.whp_helpers import REASON, TODAY, compensation, office, policy, setup, supplier, tank
+from oilmill.tests.whp_helpers import buyer as purchase_buyer
 
 D = Decimal
 pytestmark = pytest.mark.django_db
@@ -207,7 +208,7 @@ def _sale(buyer, storage, kg="5000.00", **fields):
 def test_p09_a_bulk_sale_registers_s1_its_ddt_and_its_deferred_invoice():
     p1 = tank("P1")
     _buy(supplier("IT"), p1, "6000.00")
-    buyer = supplier("IT", regime="ordinary", sdi_recipient_code="ABC1234")
+    buyer = purchase_buyer("IT", sdi_recipient_code="ABC1234")
     sale, warnings = _sale(buyer, p1)
     assert [w["code"] for w in warnings] == ["invoice_suggestion"] and warnings[0]["document_type"] is None
     assert warnings[0]["td01_due"] == (TODAY + timedelta(days=12)).isoformat() and warnings[0]["td24_due"] == "2026-12-15"
@@ -247,11 +248,11 @@ def test_p09_a_bulk_sale_registers_s1_its_ddt_and_its_deferred_invoice():
 def test_p09_a_french_buyer_is_s2_and_oil_in_attesa_is_not_sold():
     p1 = tank("P1")
     _buy(supplier("IT"), p1, "1000.00")
-    sale, _warnings = _sale(supplier("FR", regime="ordinary"), p1, "100.00")
+    sale, _warnings = _sale(purchase_buyer("FR"), p1, "100.00")
     assert sian_helpers.line(sources.sale_key(sale.lines.get().id)).code.code == "S2"
     p2 = tank("P2")
     _buy(supplier("IT"), p2, "1000.00", category="pending")
-    buyer = supplier("IT", regime="ordinary")
+    buyer = purchase_buyer("IT")
     with pytest.raises(PurchaseError) as refused:
         _sale(buyer, p2, "100.00")
     assert (refused.value.status, refused.value.code, refused.value.extra["tank_id"]) == (409, "category_unclassified_sale", p2.id)
@@ -265,10 +266,44 @@ def test_p09_a_french_buyer_is_s2_and_oil_in_attesa_is_not_sold():
     assert refused.value.code == "stock_negative"
 
 
+def test_bulk_oil_is_never_sold_to_a_consumer_and_a_buyer_outside_the_oil_trade_confirms():
+    p1 = tank("P1")
+    _buy(supplier("IT"), p1, "1000.00")
+    private = supplier("IT", regime="private", vat_number="01234567897")
+    without_vat = supplier("IT", regime="ordinary")
+    for consumer in (private, without_vat):
+        with pytest.raises(PurchaseError) as refused:
+            _sale(consumer, p1, "100.00")
+        assert (refused.value.status, refused.value.code, refused.value.extra) == (
+            409, "bulk_to_consumer_forbidden", {"customer_id": consumer.id, "field": "buyer_id"})
+    trader = supplier("DE", regime="ordinary", vat_number="DE123456789")
+    with pytest.raises(PurchaseError) as refused:
+        _sale(trader, p1, "100.00", recipient_id=private.id)  # a triangulation towards a consumer
+    assert (refused.value.code, refused.value.extra) == ("bulk_to_consumer_forbidden", {"customer_id": private.id,
+                                                                                      "field": "recipient_id"})
+    assert not BulkOilSale.objects.exists() and not TankMovement.objects.filter(kind="sale_unload").exists()
+    assert not SianOperation.objects.filter(source_key__startswith="sale:").exists()
+    # a VAT number without a SIAN code nor the flag of an oil operator (a restaurant): a confirmation
+    restaurant = supplier("IT", regime="ordinary", vat_number="01234567897", sian_subject_code="")
+    with pytest.raises(PurchaseError) as refused:
+        _sale(restaurant, p1, "100.00")
+    assert (refused.value.code, refused.value.extra["warnings"]) == ("confirmation_required", [
+        {"code": "bulk_buyer_not_oil_operator", "severity": "warning", "confirm": True, "customer_id": restaurant.id}])
+    with pytest.raises(PurchaseError) as refused:
+        _sale(restaurant, p1, "100.00", acknowledge=["bulk_buyer_not_oil_operator"])
+    assert refused.value.code == "reason_required"
+    sale, _warnings = _sale(restaurant, p1, "100.00", acknowledge=["bulk_buyer_not_oil_operator"], reason=REASON)
+    assert (sale.acknowledged, sale.confirmation_reason) == (["bulk_buyer_not_oil_operator"], REASON)
+    Customer.objects.filter(pk=restaurant.pk).update(is_oil_operator=True)
+    sale, _warnings = _sale(restaurant, p1, "100.00")
+    assert (sale.acknowledged, sale.confirmation_reason) == ([], "")
+    assert sale.buyer_id == restaurant.id and stock.balance(p1, owner=None) == D("800.00")
+
+
 def test_a_triangulation_a_deposit_and_a_transfer_between_sites():
     p1 = tank("P1")
     _buy(supplier("IT"), p1, "1000.00")
-    buyer, recipient = supplier("DE", regime="ordinary"), supplier("IT", regime="ordinary")
+    buyer, recipient = purchase_buyer("DE"), purchase_buyer("IT")
     sale, _warnings = _sale(buyer, p1, "100.00", recipient_id=recipient.id)
     line = sian_helpers.line(sources.sale_key(sale.lines.get().id))
     assert (line.code.code, line.customer_id, line.principal_customer_id) == ("S2", recipient.id, buyer.id)
@@ -290,7 +325,7 @@ def test_a_triangulation_a_deposit_and_a_transfer_between_sites():
 def test_a_sale_voided_after_its_ddt_and_the_alicomp_line():
     p1 = tank("P1")
     _buy(supplier("IT"), p1, "1000.00")
-    buyer = supplier("IT", regime="ordinary")
+    buyer = purchase_buyer("IT")
     sale, _warnings = _sale(buyer, p1, "100.00")
     note, _warnings = bulk_oil.issue_sale_note(sale.id, {}, actor=office())
     key = sources.sale_key(sale.lines.get().id)
@@ -323,7 +358,7 @@ def test_a_sale_voided_after_its_ddt_and_the_alicomp_line():
 def test_sale_validation():
     p1 = tank("P1")
     _buy(supplier("IT"), p1, "100.00")
-    buyer = supplier("IT", regime="ordinary")
+    buyer = purchase_buyer("IT")
     for body, code in (({"lines": []}, "lines_required"),
                        ({"lines": [{"tank_id": p1.id, "kg": "10.00", "unit_price": "8.0000"}]}, "vat_rate_required"),
                        ({"lines": [{"tank_id": p1.id, "kg": "10.00", "unit_price": "8.0000", "vat_rate": "0"}]},
@@ -349,7 +384,7 @@ def test_the_bulk_oil_api(client):
     data = response.json()
     assert (data["kg"], data["amount"], data["tank_code"], data["supplier"]["id"]) == ("800.00", "4800.00", "P1", seller.id)
     assert data["payable"]["terms_days"] == 60
-    buyer = supplier("IT", regime="ordinary")
+    buyer = purchase_buyer("IT")
     sale = _json(client, "post", "/api/v1/purchases/bulk-sales/",
                  {"buyer_id": buyer.id, "lines": [{"tank_id": p1.id, "kg": "300.00", "unit_price": "8.0000", "vat_rate": "4.00"}]})
     assert sale.status_code == 201, sale.content
@@ -372,7 +407,7 @@ def test_the_rebuild_creates_the_own_accounts_drafts():
 
     p1 = tank("P1")
     purchase, _warnings = _buy(supplier("IT"), p1, "100.00")
-    sale, _warnings = _sale(supplier("IT", regime="ordinary"), p1, "10.00")
+    sale, _warnings = _sale(purchase_buyer("IT"), p1, "10.00")
     SianOperation.objects.all().delete()
     result = register.rebuild(actor=UserFactory(role="admin"))
     keys = set(SianOperation.objects.values_list("source_key", flat=True))

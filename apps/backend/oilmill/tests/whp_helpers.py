@@ -53,6 +53,12 @@ def supplier(country="IT", *, fascicolo=True, regime="agri_exempt", **fields):
     return CustomerFactory(tax_code=cuaa, **fields)
 
 
+def buyer(country="IT", **fields):
+    """A company buying bulk oil: ordinary VAT regime, a VAT number and its SIAN subject code."""
+    fields.setdefault("vat_number", f"0{_counter['n'] + 1:010d}")
+    return supplier(country, regime="ordinary", **fields)
+
+
 def office():
     return UserFactory(role="office")
 

@@ -37,6 +37,7 @@ from oilmill.tests.factories import (
     UserFactory,
 )
 from oilmill.tests.lock_helpers import interleave
+from oilmill.tests.whp_helpers import buyer as whp_buyer
 from oilmill.tests.whp_helpers import (
     NOW,
     TODAY,
@@ -142,7 +143,7 @@ def test_a_bulk_sale_while_an_own_milling_loads_its_tank_never_deadlocks(monkeyp
                                  actor=office())
     ticket = own_partita([own_weighing(supplier(), "2000.000")])
     queue_service.transition(ticket.id, QueueTicket.STATUS_MILLING, actor=office())
-    buyer = supplier(regime="ordinary")
+    buyer = whp_buyer()
     user = office()
     milling = ("milling", lambda: queue_service.transition(ticket.id, QueueTicket.STATUS_COMPLETED, actor=user, destination="own",
                                                            tank_id=p1.id, oil_kg=D("300.00")),

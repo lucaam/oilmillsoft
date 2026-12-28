@@ -61,6 +61,7 @@ from ..models import (
     BulkOilSale,
     BulkOilSaleLine,
     Campaign,
+    Customer,
     DeliveryNote,
     DeliveryNoteLine,
     EInvoice,
@@ -467,6 +468,16 @@ def _sale_lines(raw, *, priced_sale):
     return lines
 
 
+def _trade_warnings(party, field) -> list:
+    # Reg. (UE) 2022/2104 art. 4 par. 1: the oil for the final consumer only in packages of at most 5 litres
+    if party.vat_regime == Customer.VAT_REGIME_PRIVATE or not party.vat_number.strip():
+        raise PurchaseError(409, "bulk_to_consumer_forbidden", "L'olio sfuso non si vende a un consumatore finale.",
+                            customer_id=party.id, field=field)
+    if party.sian_subject_code.strip() or party.is_oil_operator:
+        return []
+    return [{"code": "bulk_buyer_not_oil_operator", "severity": "warning", "confirm": True, "customer_id": party.id}]
+
+
 def invoice_suggestion(sale, policy) -> dict | None:
     """The invoice a sale suggests (§1.2 point 9): ``{code: invoice_suggestion, document_type (None to
     choose), td01_due, td24_due}``; None for a transfer without a buyer."""
@@ -528,6 +539,11 @@ def record_bulk_sale(data, *, actor):
             if parties[customer_id] is None:
                 raise PurchaseError(400, "invalid_customer", "Controparte non trovata.",
                                     field="buyer_id" if customer_id == buyer_id else "recipient_id")
+        warnings = []
+        if destination == BulkOilSale.DEST_SALE:
+            for customer_id, field in ((buyer_id, "buyer_id"), (recipient_id, "recipient_id")):
+                if customer_id is not None:
+                    warnings.extend(_trade_warnings(parties[customer_id], field))
         contract = _contract(data, buyer_id, PurchaseContract.SUBJECT_BULK_OIL_SALE) if buyer_id else None
         tanks = stock.lock_tanks(*(line["tank_id"] for line in lines))
         for line in lines:
@@ -535,7 +551,6 @@ def record_bulk_sale(data, *, actor):
                 raise PurchaseError(400, "invalid_tank", "Botte non trovata.", field="lines.tank_id", tank_id=line["tank_id"])
         policy = AdminPolicy.get_current()
         day = local_day(moment or timezone.now())
-        warnings = []
         for line in lines:
             line["category"] = register_category(line["tank_id"], day)
             if line["category"] == oil_categories.PENDING:
