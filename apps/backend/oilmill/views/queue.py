@@ -2,7 +2,6 @@ from datetime import timedelta
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from types import SimpleNamespace
 
-from django.contrib.auth import get_user_model
 from django.db import transaction
 from django.db.models import Exists, OuterRef, Prefetch, Sum
 from django.utils import timezone
@@ -34,7 +33,6 @@ from ..services import compliance, credits, stock
 from ..services import oil as oil_service
 from ..services import queue as queue_service
 from ..services.partita import GROUP_FIELDS, PartitaError, group_identity, group_of
-User = get_user_model()
 from .common import (
     error_response,
     int_param,

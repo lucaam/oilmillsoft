@@ -1,6 +1,5 @@
 
 import django_filters
-from django.contrib.auth import get_user_model
 from django.db import transaction
 from django.db.models import Prefetch
 from django.utils import timezone
@@ -38,7 +37,6 @@ from ..services import queue as queue_service
 from ..services import weighings as lifecycle
 from ..services.ingest import ingest as ingest_records
 from ..services.partita import PartitaError
-User = get_user_model()
 from .common import (
     _record_audit_event,
     error_response,
