@@ -1,13 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Box, Button, Group, List, NativeSelect, SimpleGrid, Stack, Switch, Text, TextInput, Title } from '@mantine/core'
-import { IconArrowBackUp, IconHistory, IconPackageExport, IconPlus } from '@tabler/icons-react'
+import { IconArrowBackUp, IconFileText, IconHistory, IconPackageExport, IconPlus, IconTag } from '@tabler/icons-react'
 import { can } from '../../capabilities'
-import { ApiError, onDataChanged } from '../../lib/api'
+import { ApiError, apiFetch, onDataChanged } from '../../lib/api'
 import { apiDecimal, formatDateTime, millToday } from '../../lib/format'
-import OnlineOnly from '../../offline/OnlineOnly'
+import OnlineOnly, { useOnlineOnly } from '../../offline/OnlineOnly'
 import { CustomerPicker, DataTable, DateField, DecimalInput, ErrorAlert, FormDrawer, Notice, ReasonModal, StatusBadge, notify } from '../../ui'
-import { capacityText, lineLiters, litersText, parseUnits, sumLiters } from '../bottling/bottlingModel'
+import { bottlingErrorText, capacityText, lineLiters, litersText, parseUnits, sumLiters } from '../bottling/bottlingModel'
+import { printSign } from '../bottling/ddtPrint'
+import LabelledModal from '../bottling/LabelledModal'
 import { attemptKeys, kgText, tankLabel } from '../stock/stockFormat'
 import useStockTanks from '../stock/useStockTanks'
 import { loadFormats, loadMillLots, loadMovements, loadTmcProposal, recordMillLot, recordMovement, recordSale, reverseMovement } from './labelsApi'
@@ -495,10 +497,15 @@ function Movements({ lot, user, version, onChanged }) {
 }
 
 // The lots of the mill's own oil with their stock per format, the returns in quarantine, the TMC;
-// a new lot (can(user, 'labels.write')), a movement or a sale of a lot, its movements.
+// a new lot (can(user, 'labels.write')), a movement or a sale of a lot, its movements. A lot
+// bottled without labels (L1) has its sign and its labelling; a lot without DDT is reversed
+// (can(user, 'stock.adjust')), the server refusing it while other movements of it stand.
 export default function StockTab({ user }) {
   const { t } = useTranslation()
+  const offline = useOnlineOnly()
   const editable = can(user, 'labels.write')
+  const [modal, setModal] = useState(null)
+  const keys = useRef(attemptKeys())
   const [lots, setLots] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
@@ -535,6 +542,28 @@ export default function StockTab({ user }) {
   }, [load])
 
   const live = useMemo(() => lots.filter((lot) => !lot.reversed_at), [lots])
+
+  const sign = async (lot) => {
+    try {
+      await printSign(lot)
+    } catch (failure) {
+      notify.error(bottlingErrorText(t, failure, 'bottling.lots.sign_failed'))
+    }
+  }
+
+  const reverse = async (reason) => {
+    const path = `/bottling/runs/${modal.lot.id}/reverse/`
+    try {
+      await apiFetch(path, { method: 'POST', body: { reason }, idempotencyKey: keys.current.keyFor({ path, reason }) })
+      keys.current.settle()
+    } catch (failure) {
+      keys.current.settle(failure)
+      throw labelsErrorText(t, failure, 'bottling.lots.reverse_failed')
+    }
+    notify.success(t('bottling.lots.reversed_ok', { lot: modal.lot.lot_code }))
+    setModal(null)
+    load()
+  }
   const columns = [
     {
       field: 'lot_code', name: t('labels.stock.lot'), render: (code, lot) => (
@@ -542,6 +571,11 @@ export default function StockTab({ user }) {
           <span>{code}</span>
           <StatusBadge variant="outline">{lot.operation}</StatusBadge>
           {(lot.cold_extraction || lot.first_cold_pressing) && <StatusBadge tone="info">{t('labels.stock.cold')}</StatusBadge>}
+          {lot.labelled_at && (
+            <StatusBadge tone="success" data-test-subj="fg-lot-labelled-on">
+              {t('bottling.lots.labelled_on', { date: formatDateTime(lot.labelled_at, { dateStyle: 'short' }) })}
+            </StatusBadge>
+          )}
         </Group>
       ),
     },
@@ -582,6 +616,30 @@ export default function StockTab({ user }) {
         </Button>
       ),
     },
+    {
+      name: t('bottling.lots.sign'),
+      icon: IconFileText,
+      available: (lot) => lot.sign_available,
+      onClick: sign,
+      'data-test-subj': 'fg-lot-sign',
+    },
+    {
+      name: t('bottling.lots.label'),
+      icon: IconTag,
+      available: (lot) => editable && lot.labellable,
+      enabled: () => !offline.disabled,
+      onClick: (lot) => setModal({ kind: 'labelled', lot }),
+      'data-test-subj': 'fg-lot-labelled',
+    },
+    {
+      name: t('labels.stock.reverse_lot'),
+      icon: IconArrowBackUp,
+      color: 'danger',
+      available: (lot) => lot.reversible && can(user, 'stock.adjust'),
+      enabled: () => !offline.disabled,
+      onClick: (lot) => setModal({ kind: 'reverse', lot }),
+      'data-test-subj': 'fg-lot-reverse',
+    },
   ]
 
   const opened = live.find((lot) => lot.id === open)
@@ -616,6 +674,23 @@ export default function StockTab({ user }) {
           <Title order={3} size="h5">{t('labels.stock.movements_of', { lot: opened.lot_code })}</Title>
           <Movements lot={opened} user={user} version={version} onChanged={load} />
         </Stack>
+      )}
+      {modal?.kind === 'labelled' && (
+        <LabelledModal run={modal.lot} onClose={() => setModal(null)} onDone={() => {
+          notify.success(t('bottling.lots.labelled_ok', { lot: modal.lot.lot_code }))
+          setModal(null)
+          load()
+        }} />
+      )}
+      {modal?.kind === 'reverse' && (
+        <ReasonModal
+          testSubj="fg-lot-reverse"
+          title={t('bottling.lots.reverse_title', { lot: modal.lot.lot_code })}
+          description={t('labels.stock.reverse_lot_text')}
+          confirmLabel={t('labels.stock.reverse_lot')}
+          onClose={() => setModal(null)}
+          onConfirm={reverse}
+        />
       )}
       {creating && <MillLotFlyout onClose={() => setCreating(false)} onSaved={(answer) => {
         notify.success(t('labels.stock.lot_done', { lot: answer.lot_code }))

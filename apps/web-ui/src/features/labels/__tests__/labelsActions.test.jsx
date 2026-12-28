@@ -257,6 +257,52 @@ describe('StockTab: the lots of the mill', { timeout: 30_000 }, () => {
     expect(history).not.toHaveTextContent('restock')
   })
 
+  it('labels, signs and reverses a lot of the mill bottled without labels (L1)', async () => {
+    const L1 = { ...LOT, operation: 'L1', labelled: false, labelled_at: null, labellable: true, sign_available: true, reversible: true }
+    let lot = L1
+    serve({
+      'GET /finished-goods/lots/': () => page([lot]),
+      'GET /admin-policy/bottling/': [200, { sian_reg_days: 6 }],
+      'POST /bottling/runs/11/labelled/': () => {
+        lot = { ...L1, labelled_at: '2026-11-25T10:00:00+01:00', labellable: false, sign_available: false }
+        return [200, { run: lot, warnings: [] }]
+      },
+      'GET /bottling/runs/11/sign/': [200, {}],
+      'POST /bottling/runs/11/reverse/': [409, { detail: 'Il lotto ha movimenti del magazzino: stornali prima.', code: 'lot_has_movements' }],
+    })
+    wrap(<StockTab user={admin} />)
+    const row = await screen.findByTestId('fg-lot-row-L26-0012')
+    fireEvent.click(within(row).getByTestId('data-table-row-menu'))
+    fireEvent.click(screen.getByTestId('fg-lot-sign'))
+    await waitFor(() => expect(printed).toEqual([{ filename: 'cartello-L26-0012.pdf' }]))
+
+    fireEvent.click(within(row).getByTestId('data-table-row-menu'))
+    fireEvent.click(screen.getByTestId('fg-lot-reverse'))
+    const reverse = await screen.findByTestId('fg-lot-reverse-modal')
+    fireEvent.change(within(reverse).getByTestId('fg-lot-reverse-reason'), { target: { value: 'Lotto registrato due volte' } })
+    fireEvent.click(within(reverse).getByTestId('fg-lot-reverse-confirm'))
+    expect(await within(reverse).findByTestId('fg-lot-reverse-error')).toHaveTextContent('Il lotto ha movimenti del magazzino: stornali prima.')
+    expect(writes('POST', '/bottling/runs/11/reverse/')[0].body).toEqual({ reason: 'Lotto registrato due volte' })
+    fireEvent.click(within(reverse).getByTestId('fg-lot-reverse-cancel'))
+    await waitFor(() => expect(screen.queryByTestId('fg-lot-reverse-modal')).toBeNull())
+
+    fireEvent.click(within(row).getByTestId('data-table-row-menu'))
+    fireEvent.click(screen.getByTestId('fg-lot-labelled'))
+    const modal = await screen.findByTestId('bottling-run-labelled-modal')
+    fireEvent.click(within(modal).getByTestId('bottling-run-labelled-confirm'))
+    await waitFor(() => expect(writes('POST', '/bottling/runs/11/labelled/')).toHaveLength(1))
+    expect(writes('POST', '/bottling/runs/11/labelled/')[0].headers['Idempotency-Key']).toMatch(/^[0-9a-f-]{36}$/)
+    await expectToast('Etichettatura del lotto L26-0012 registrata.')
+    expect(await within(await screen.findByTestId('fg-lot-row-L26-0012')).findByTestId('fg-lot-labelled-on')).toHaveTextContent(/25\/11/)
+  })
+
+  it('offers nothing of the kind to the viewer, nor on a labelled lot', async () => {
+    serve({ 'GET /finished-goods/lots/': page([{ ...LOT, labellable: false, sign_available: false, reversible: true }]) })
+    wrap(<StockTab user={office} />)
+    const row = await screen.findByTestId('fg-lot-row-L26-0012')
+    expect(within(row).queryByTestId('data-table-row-menu')).toBeNull() // the office does not reverse (stock_adjustment_roles: admins)
+  })
+
   it('tells the warnings of the DDT of a sale', async () => {
     serve({
       'GET /finished-goods/lots/': page([LOT]), 'GET /storage-tanks/': page([]),
