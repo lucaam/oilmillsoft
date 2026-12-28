@@ -560,7 +560,4 @@ class MillingBatchViewSet(viewsets.ModelViewSet):
             return _oil_error(exc)
         return with_etag(Response({**self.get_serializer(batch).data, "warnings": batch.warnings}), batch)
 
-    def update(self, request, *args, **kwargs):
-        return self.partial_update(request, *args, **kwargs)
-
 
