@@ -13,7 +13,7 @@ stoccaggio, ore). I prezzi vengono dal [listino](/manuale/funzioni/clienti-e-pag
 Alla consegna dell'olio l'ufficio registra come il cliente paga: in denaro, oppure in parte in olio,
 con la molenda.
 
-Si lavora dalla scheda della partita in coda: dal menu apri **Coda**.
+Si lavora dalla scheda della partita in coda: dal menu, in **Lavorazione**, apri **Coda**.
 
 <!-- screenshot: charges-flyout | /queue | office | Addebiti di una partita completata con il totale -->
 

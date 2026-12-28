@@ -28,18 +28,24 @@ alla tara misurata dal muletto (0 = nessuna tara); il netto lo calcola il backen
 
 1. Nel `.env`:
    ```sh
+   COMPOSE_PROFILES=forklift              # scale,forklift se c'è anche la bilancia
    OILMILL_FORKLIFT_DEVICE_TOKEN=<chiave generata>
    OILMILL_FORKLIFT_LOG_DIR=/srv/k54
    ```
    `OILMILL_FORKLIFT_LOG_DIR` è la cartella dell'host che contiene `extrim.log`. Un percorso
-   relativo (il default è `./data/forklift`) parte dalla cartella del compose: usa un percorso
+   relativo (il default è `./data/forklift`) parte dalla radice del repository: usa un percorso
    assoluto.
 2. Avvia il daemon:
    ```sh
-   docker compose -f docker-compose.prod.yml --env-file .env --profile forklift up -d
+   docker compose up -d
    ```
+   Il daemon parte quando il backend è sano.
 
-La cartella è montata in sola lettura in `/data/forklift`: il daemon non modifica mai il log.
+La cartella è montata in sola lettura in `/data/forklift`: il daemon non modifica mai il log. Il
+daemon gira come utente con uid 1000: `extrim.log` deve essere leggibile da quell'utente, e la
+cartella attraversabile (per esempio permessi `644` sul file e `755` sulla cartella).
+
+<!-- DA VERIFICARE: un volume forklift_state creato da una versione in cui il daemon girava come root (prima del commit 31f2f29) contiene forklift_offset.json di root; l'immagine nuova (uid 1000, services/ingestion/Dockerfile) potrebbe non riuscire a riscriverlo. Non provato. -->
 
 ## Formato delle righe
 
@@ -64,7 +70,7 @@ ancora in scrittura viene letta al giro successivo. Esempio, preso dai test:
 
 1. Segui il log:
    ```sh
-   docker compose -f docker-compose.prod.yml --env-file .env --profile forklift logs -f forklift-daemon
+   docker compose logs -f forklift-daemon
    ```
    All'avvio compare `[ingestion-daemon] start log=/data/forklift/extrim.log offset=0`.
 2. Fai una pesata con il muletto: compare `[ingestion-daemon] pushed batch created=1 ignored=0`.
@@ -91,8 +97,8 @@ ancora in scrittura viene letta al giro successivo. Esempio, preso dai test:
 Per controllare:
 
 ```sh
-docker compose -f docker-compose.prod.yml --env-file .env --profile forklift exec forklift-daemon cat /data/state/forklift_offset.json
-docker compose -f docker-compose.prod.yml --env-file .env --profile forklift exec forklift-daemon cat /data/state/forklift_offset.deadletter.jsonl
+docker compose exec forklift-daemon cat /data/state/forklift_offset.json
+docker compose exec forklift-daemon cat /data/state/forklift_offset.deadletter.jsonl
 ```
 
 ## Rileggere il log dall'inizio
@@ -102,17 +108,22 @@ che il backend aveva ricevuto dopo il backup. I doppioni vengono riconosciuti. S
 quello che è ancora nel file `extrim.log` attuale: le righe di un file già ruotato non tornano.
 
 ```sh
-docker compose -f docker-compose.prod.yml --env-file .env --profile forklift stop forklift-daemon
-docker compose -f docker-compose.prod.yml --env-file .env --profile forklift run --rm --no-deps forklift-daemon rm -f /data/state/forklift_offset.json
-docker compose -f docker-compose.prod.yml --env-file .env --profile forklift up -d
+docker compose stop forklift-daemon
+docker compose run --rm --no-deps forklift-daemon rm -f /data/state/forklift_offset.json
+docker compose up -d
 ```
 
 ## Tornare indietro
 
-- **Fermare il daemon:** `docker compose -f docker-compose.prod.yml --env-file .env --profile forklift stop forklift-daemon`.
-  Le righe nuove del log restano lì e vengono inviate al riavvio.
-- **Togliere il muletto:** ferma il daemon, smetti di usare `--profile forklift` e revoca la
-  chiave dall'admin di Django ([Configurazione](/manuale/installazione/configurazione/#cambiare-o-revocare-la-chiave-di-un-dispositivo)).
+- **Fermare il daemon:** `docker compose stop forklift-daemon`. Le righe nuove del log restano lì
+  e vengono inviate al riavvio.
+- **Togliere il muletto:**
+  1. Ferma ed elimina il container, finché il profilo è ancora attivo:
+     `docker compose rm -sf forklift-daemon`.
+  2. Nel `.env` togli `forklift` da `COMPOSE_PROFILES` e svuota `OILMILL_FORKLIFT_DEVICE_TOKEN`.
+  3. Applica con `docker compose up -d`: il backend riparte e revoca la chiave, e nel riquadro
+     **Dispositivi** della **Dashboard** il dispositivo `forklift` risulta **disattivato**
+     ([Configurazione](/manuale/installazione/configurazione/#cambiare-o-revocare-la-chiave-di-un-dispositivo)).
 
 Le pesate con lo stesso evento registrate due volte (per esempio dopo l'import di un backup del
 K54 sopra uno storico vecchio) si trovano con `weighing_duplicates`

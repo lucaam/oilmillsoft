@@ -6,18 +6,26 @@ sidebar:
 ---
 
 I controlli e le operazioni ricorrenti sul server in produzione. I comandi si lanciano dalla
-cartella del repository (`/opt/oilmillsoft`). La sintassi completa dei comandi è in
-[Comandi](/manuale/riferimento/comandi/). Con HTTPS (Caddy) aggiungi
-`-f infra/https/compose.yml` dopo `-f docker-compose.prod.yml`.
+radice del repository (`/opt/oilmillsoft`), dove compose trova il `.env` con i file e i profili
+dello stack. La sintassi completa dei comandi è in [Comandi](/manuale/riferimento/comandi/).
 
 ## Stato dei servizi
 
 ```sh
-docker compose -f docker-compose.prod.yml --env-file .env --profile scale --profile forklift ps
+docker compose ps
 ```
 
-`backend` deve essere `healthy`; `postgres` e `redis` `healthy`; gli altri `Up`. Un servizio che
-riparte in continuazione mostra `Restarting`: leggi il suo log.
+| Servizio | Stato atteso | Cosa controlla il compose |
+|---|---|---|
+| `postgres`, `redis` | `healthy` | `pg_isready`, `redis-cli ping` |
+| `backend` | `healthy` | `/healthz` risponde: migrazioni applicate e server attivo. Risponde anche con Postgres fermo. |
+| `worker` | `healthy` | risponde sul broker (`celery inspect ping`) |
+| `beat` | `healthy` | ha aggiornato il file della pianificazione negli ultimi 15 minuti |
+| `web` | `healthy` | nginx serve la pagina |
+| `caddy`, `socket-reader`, `forklift-daemon` | `Up` | nessun controllo: per i dispositivi vale il "visto N min fa" della **Dashboard** |
+
+Un servizio che riparte in continuazione mostra `Restarting`, uno che non passa il controllo
+`unhealthy`: leggi il suo log.
 
 ## Log
 
@@ -25,20 +33,24 @@ I servizi scrivono su stdout, e Docker conserva i log.
 
 ```sh
 # backend, worker e beat, in diretta
-docker compose -f docker-compose.prod.yml --env-file .env logs -f backend worker beat
-# lettore della bilancia e daemon del muletto
-docker compose -f docker-compose.prod.yml --env-file .env --profile scale --profile forklift logs -f socket-reader forklift-daemon
+docker compose logs -f backend worker beat
+# lettore della bilancia e daemon del muletto (solo i servizi dei profili attivi)
+docker compose logs -f socket-reader forklift-daemon
 # solo le ultime righe
-docker compose -f docker-compose.prod.yml --env-file .env logs --tail 200 backend
+docker compose logs --tail 200 backend
 ```
 
 `OILMILL_LOG_LEVEL` (default `INFO`) regola il livello dei messaggi del programma; Django resta a
-`WARNING`. Dopo un cambio applica con `up -d`.
+`WARNING`. Dopo un cambio applica con `docker compose up -d`.
 
-:::tip
-Il compose non limita la dimensione dei log: con il driver predefinito di Docker crescono senza
-fine. Imposta la rotazione nel demone Docker (`/etc/docker/daemon.json`, opzioni `log-opts`
-`max-size` e `max-file`) e riavvia Docker in un momento senza lavoro.
+Docker ruota i log di ogni container di `docker-compose.prod.yml`: al massimo
+`OILMILL_LOG_MAX_FILES` file (default 5) da `OILMILL_LOG_MAX_SIZE` (default `10m`). I messaggi
+più vecchi si perdono: se ti serve un'indagine, salva il log prima con
+`docker compose logs backend > backend.log`.
+
+:::note
+L'override HTTPS non imposta la rotazione per `caddy`, che usa le impostazioni del demone Docker
+(`/etc/docker/daemon.json`).
 :::
 
 ## Compiti periodici
@@ -78,13 +90,14 @@ la campagna. I backup conservano gli eventi cancellati finché tieni quei backup
 Per lanciare la pulizia a mano, con il valore impostato:
 
 ```sh
-docker compose -f docker-compose.prod.yml --env-file .env exec backend python manage.py purge_audit_events
+docker compose exec backend python manage.py purge_audit_events
 ```
 
 ## Dispositivi
 
 Nella **Dashboard**, riquadro **Dispositivi**, ogni dispositivo mostra quando ha chiamato il server
-l'ultima volta ("visto … min fa"), **mai visto** o **disattivato**.
+l'ultima volta ("visto … min fa"), **mai visto** o **disattivato**. **disattivato** vuol dire che
+la sua variabile nel `.env` è vuota, o che un Superuser lo ha disattivato dall'admin di Django.
 
 - Bilancia e muletto inviano un segnale ogni 5 minuti anche senza pesate. Un dispositivo senza
   segnali da più di 12 minuti, o mai visto, è fermo.
@@ -93,15 +106,15 @@ l'ultima volta ("visto … min fa"), **mai visto** o **disattivato**.
   <!-- DA VERIFICARE: se le sonde vere inviano un segnale periodico; il repository descrive solo l'endpoint delle letture. -->
 - Un dispositivo fermo: segui [Risoluzione dei problemi](/manuale/installazione/risoluzione-problemi/#dispositivo-fermo-nella-dashboard).
 
-<!-- screenshot: dashboard-dispositivi | /dashboard | superuser | Riquadro Dispositivi della dashboard con bilancia e muletto -->
-
-Le chiavi si cambiano e si revocano come in [Configurazione](/manuale/installazione/configurazione/#cambiare-o-revocare-la-chiave-di-un-dispositivo).
+Per spegnere un dispositivo svuota la sua variabile nel `.env` e lancia `docker compose up -d`:
+il backend riparte e revoca la chiave. Le chiavi si cambiano e si revocano come in
+[Configurazione](/manuale/installazione/configurazione/#cambiare-o-revocare-la-chiave-di-un-dispositivo).
 Cosa vede l'amministratore è in [Dispositivi](/manuale/amministrazione/dispositivi/).
 
 ## Pesate doppie
 
 ```sh
-docker compose -f docker-compose.prod.yml --env-file .env exec backend python manage.py weighing_duplicates
+docker compose exec backend python manage.py weighing_duplicates
 ```
 
 Il comando cerca tre tipi di doppioni:
@@ -119,7 +132,7 @@ quelle da decidere a mano. Con `--resolve` cancella solo le copie sicure, cioè 
 in una partita, e scrive per ognuna l'evento di audit `weighing.duplicate_removed`:
 
 ```sh
-docker compose -f docker-compose.prod.yml --env-file .env exec backend python manage.py weighing_duplicates --resolve
+docker compose exec backend python manage.py weighing_duplicates --resolve
 ```
 
 Le copie `MANUAL` passale all'ufficio, che le corregge dalla pagina **Pesate**.
@@ -138,7 +151,7 @@ Il messaggio per l'utente è "Troppi tentativi di accesso: riprova tra qualche m
 sbloccare subito il contatore generale:
 
 ```sh
-docker compose -f docker-compose.prod.yml --env-file .env exec backend python manage.py unlock_login <username>
+docker compose exec backend python manage.py unlock_login <username>
 ```
 
 Il comando non azzera il contatore per IP: da un tablet che ha sbagliato 10 volte bisogna
@@ -154,9 +167,13 @@ docker volume ls          # i volumi oilmill_*
 du -sh /srv/backups       # i backup
 ```
 
-Le immagini vecchie degli aggiornamenti si liberano con `docker image prune`. I backup vecchi non
-si cancellano da soli ([Backup e ripristino](/manuale/installazione/backup-e-ripristino/#backup-notturno)).
+Le immagini vecchie degli aggiornamenti si liberano con `docker image prune`. `scripts/backup.sh`
+cancella i backup più vecchi di 30 giorni, o di `OILMILL_BACKUP_KEEP_DAYS`
+([Backup e ripristino](/manuale/installazione/backup-e-ripristino/#backup-notturno)). Dopo un
+ripristino il database sostituito resta in Postgres come `oilmill_before_restore` fino al
+ripristino successivo, e occupa spazio nel volume `postgres_data`.
 
 ## Il manuale
 
-Questo manuale è servito dal nginx dell'immagine `web` all'indirizzo `http://<server>/manuale/`.
+Questo manuale è servito dal nginx dell'immagine `web` all'indirizzo `https://<server>/manuale/`
+(in HTTP semplice `http://<server>/manuale/`).

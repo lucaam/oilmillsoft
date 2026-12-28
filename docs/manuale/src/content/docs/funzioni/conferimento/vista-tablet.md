@@ -9,8 +9,7 @@ sidebar:
 
 La **Vista tablet** è l'elenco dei clienti pensato per lo scarico e la sala: si cerca un
 cliente in pochi tocchi e, per chi registra le pesate, si apre la sua pesata. È la pagina iniziale
-del **Mulettista**; la usano anche il **Tablet** e il personale d'ufficio. Dal menu apri **Vista
-Tablet**.
+del **Mulettista**; la usano anche il **Tablet** e il personale d'ufficio. Dal menu, in **Lavorazione**, apri **Vista tablet**.
 
 <!-- screenshot: tablet-customers | /tablet_customers | forklift | Vista Tablet Clienti a schermo intero con la ricerca e il pulsante Nuova pesata -->
 

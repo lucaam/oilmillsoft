@@ -5,9 +5,11 @@ sidebar:
   order: 5
 ---
 
-Il titolare ha scelto HTTPS anche sulla rete del frantoio. Lo fa Caddy, un server che si mette
-davanti a nginx (servizio `web`): ottiene e rinnova il certificato e rimanda l'HTTP su HTTPS.
-I file sono in `infra/https/` e si aggiungono al compose di produzione con un override.
+Il titolare ha scelto HTTPS anche sulla rete del frantoio (decisione del 2026-12-28,
+`docs/specs/pwa-notifiche.md`). Lo fa Caddy, un server che si mette davanti a nginx (servizio
+`web`): ottiene e rinnova il certificato e rimanda l'HTTP su HTTPS. I file sono in `infra/https/`;
+l'override `infra/https/compose.yml` entra nello stack da `COMPOSE_FILE` nel `.env`, e
+`.env.example` lo include per default.
 
 Senza HTTPS il programma funziona, ma il browser considera la pagina un contesto non sicuro:
 niente notifiche del desktop né push, e una pagina ricaricata senza rete non si riapre (vedi
@@ -33,13 +35,17 @@ niente da installare. `internal` va bene quando non c'è un dominio e i disposit
 - Il server ha un IP fisso nella LAN, per esempio `192.168.1.10`.
 - Scegli il nome che i dispositivi apriranno, per esempio `frantoio.example.it`. Con `internal`
   può essere anche un nome della LAN o un IP.
-- Le porte 80 e 443 del server sono libere: con l'override le prende Caddy e il servizio `web`
-  non è più pubblicato.
+- Le porte 443 e `OILMILL_HTTP_PORT` (default 80) del server sono libere: con l'override le
+  prende Caddy e il servizio `web` non è più pubblicato.
 - Fai un backup: vedi [Backup e ripristino](/manuale/installazione/backup-e-ripristino/).
 
 ## Configurare il `.env`
 
-1. Compila il blocco "HTTPS e notifiche push" in fondo a `.env.example`, copiato nel tuo `.env`:
+1. Controlla che `COMPOSE_FILE` includa l'override, come in `.env.example`:
+   ```sh
+   COMPOSE_FILE=docker-compose.prod.yml:infra/https/compose.yml
+   ```
+2. Compila il blocco "HTTPS e notifiche push" in fondo a `.env.example`, copiato nel tuo `.env`:
    ```sh
    OILMILL_TLS_MODE=acme_dns            # oppure internal
    OILMILL_DOMAIN=frantoio.example.it
@@ -50,9 +56,9 @@ niente da installare. `internal` va bene quando non c'è un dominio e i disposit
    # solo per un provider diverso da Cloudflare:
    # OILMILL_CADDY_DNS_MODULE=github.com/caddy-dns/ovh
    ```
-2. Aggiorna gli indirizzi con il nome scelto:
+3. Aggiorna gli indirizzi con il nome scelto:
    ```sh
-   OILMILL_ALLOWED_HOSTS=frantoio.example.it,backend,127.0.0.1
+   OILMILL_ALLOWED_HOSTS=frantoio.example.it
    OILMILL_CSRF_TRUSTED_ORIGINS=https://frantoio.example.it
    OILMILL_PUBLIC_BASE_URL=https://frantoio.example.it
    OILMILL_HSTS_SECONDS=0
@@ -61,8 +67,11 @@ niente da installare. `internal` va bene quando non c'è un dominio e i disposit
    e l'indirizzo di ritorno registrato presso il provider (vedi [SSO](/manuale/installazione/sso/)).
 
 Non serve impostare `OILMILL_SECURE_PROXY_SSL_HEADER`, `OILMILL_SECURE_COOKIES` e
-`OILMILL_NUM_PROXIES`: l'override li fissa per il backend (`true`, `true` e `2`, perché davanti
-al backend ci sono Caddy e nginx).
+`OILMILL_NUM_PROXIES`. L'override fissa i primi due a `true` per il backend, e
+`OILMILL_NUM_PROXIES=2` per il backend e per nginx, perché davanti al backend ci sono Caddy e
+nginx. Con `2` nginx inoltra al backend l'`X-Forwarded-Proto: https` di Caddy, e il backend
+riconosce le richieste come HTTPS: cookie sicuri, HSTS e link assoluti in `https://`. Prende
+l'IP del client dal penultimo indirizzo di `X-Forwarded-For`, quello aggiunto da Caddy.
 
 ## Modalità `acme_dns`: dominio e Let's Encrypt
 
@@ -105,23 +114,22 @@ nuova e va reinstallata su ogni dispositivo. Mettilo nel backup insieme al resto
 ## Avviare
 
 ```sh
-docker compose -f docker-compose.prod.yml -f infra/https/compose.yml --env-file .env up -d --build
-# con la bilancia e il muletto:
-docker compose -f docker-compose.prod.yml -f infra/https/compose.yml --env-file .env \
-  --profile scale --profile forklift up -d --build
+docker compose up -d --build
 ```
 
-Da qui in avanti usa sempre entrambi i file (`-f docker-compose.prod.yml -f infra/https/compose.yml`)
-in tutti i comandi, anche negli aggiornamenti. Senza l'override il compose non conosce più Caddy,
-che resta acceso come container "orfano", e ricrea `web` con la porta 80 pubblicata: la porta è
-già occupata da Caddy e `web` non riparte.
+I file vengono da `COMPOSE_FILE` e i dispositivi da `COMPOSE_PROFILES`: lo stesso comando serve
+negli aggiornamenti. Non lanciare comandi con `-f docker-compose.prod.yml` da solo: senza
+l'override il compose non conosce più Caddy, che resta acceso come container "orfano", e ricrea
+`web` con la porta 80 pubblicata; la porta è già occupata da Caddy e `web` non riparte.
 
 ## Verificare
 
 1. Dal server o da un PC della LAN:
    ```sh
-   curl -sI https://frantoio.example.it/ | head -1                 # HTTP/2 200
-   curl -sI http://frantoio.example.it/queue | grep -i location    # https://frantoio.example.it/queue
+   curl -sI https://frantoio.example.it/ | head -1                                 # HTTP/2 200
+   curl -sI http://frantoio.example.it/queue | grep -i location                    # https://frantoio.example.it/queue
+   curl -sI https://frantoio.example.it/index.html | grep -i cache-control         # no-cache
+   curl -sI https://frantoio.example.it/ | grep -i content-security-policy         # default-src 'self'; ...
    ```
    In modalità `internal` aggiungi `--cacert oilmill-ca.crt`, oppure prova da un dispositivo che
    ha già installato la radice.
@@ -132,20 +140,27 @@ già occupata da Caddy e `web` non riparte.
 4. Il QR della **Vista pubblica** e delle ricevute deve aprire un indirizzo `https://`.
 5. Il controllo di Django:
    ```sh
-   docker compose -f docker-compose.prod.yml -f infra/https/compose.yml --env-file .env \
-     exec backend python manage.py check --deploy
+   docker compose exec backend python manage.py check --deploy
    ```
    Finché `OILMILL_HSTS_SECONDS` vale 0 compare l'avviso `security.W004`; con HSTS attivo
    compaiono invece `security.W005` e `security.W021` (sottodomini e preload), ammessi per
    un'installazione in LAN.
-
-<!-- DA VERIFICARE: con i file attuali nginx (apps/web-ui/nginx/default.conf) riscrive X-Forwarded-Proto con il proprio schema, cioè http, anche dietro Caddy: il backend vede richieste HTTP (niente HSTS, link costruiti dalla richiesta in http://). Login e salvataggi funzionano grazie a OILMILL_CSRF_TRUSTED_ORIGINS. La correzione è nel lavoro di produzione dell'integratore (fix/produzione): riallineare questa pagina quando entra. -->
 
 ## HSTS
 
 `OILMILL_HSTS_SECONDS` dice ai browser di usare solo HTTPS per quel nome, per quei secondi.
 Impostalo solo quando HTTPS funziona stabilmente su tutti i dispositivi: finché il valore non
 scade, un browser che lo ha ricevuto rifiuta di tornare in HTTP.
+
+Lo manda il backend, quindi le risposte di `/api/`, `/admin/` e `/healthz`. Dopo averlo impostato
+e applicato con `docker compose up -d`, controlla:
+
+```sh
+curl -sI https://frantoio.example.it/healthz | grep -i strict-transport-security   # max-age=<secondi>
+```
+
+Se la riga manca, il backend non vede la richiesta come HTTPS: controlla che `COMPOSE_FILE`
+includa `infra/https/compose.yml` e che `docker compose ps` elenchi `caddy`.
 
 ## Con un proxy HTTPS che hai già
 
@@ -156,22 +171,38 @@ Il proxy deve:
 - inoltrare a `http://<server>:<OILMILL_HTTP_PORT>`, compresi i websocket su `/ws/` (header
   `Upgrade` e `Connection`);
 - reindirizzare l'HTTP su HTTPS: il backend non lo fa da sé;
-- inviare `X-Forwarded-Proto: https` e `X-Forwarded-For`.
+- inviare `X-Forwarded-Proto: https` e aggiungere l'IP del client a `X-Forwarded-For`.
 
-Nel `.env` imposta gli stessi indirizzi `https://` di sopra, più
-`OILMILL_SECURE_PROXY_SSL_HEADER=true` e `OILMILL_SECURE_COOKIES=true`, e avvia senza
-l'override di Caddy.
+Nel `.env`:
 
-<!-- DA VERIFICARE: oggi docker-compose.prod.yml fissa OILMILL_NUM_PROXIES=1 per il backend: con un proxy esterno in più il backend vede come IP del client quello del proxy, e i limiti del login valgono per tutti i dispositivi insieme. Il lavoro di produzione dell'integratore lo rende configurabile: aggiornare qui. -->
+```sh
+COMPOSE_FILE=docker-compose.prod.yml          # senza l'override di Caddy
+OILMILL_NUM_PROXIES=2                         # il tuo proxy e nginx
+OILMILL_SECURE_PROXY_SSL_HEADER=true
+OILMILL_SECURE_COOKIES=true
+```
+
+più gli stessi indirizzi `https://` di sopra, e applica con `docker compose up -d`. Impostata nel
+`.env`, `OILMILL_NUM_PROXIES` arriva sia al backend sia a nginx. Conta tutti i proxy davanti al
+backend, nginx compreso: con due proxy in fila davanti a nginx vale `3`.
+
+:::caution
+La porta di nginx (`OILMILL_HTTP_PORT`) deve essere raggiungibile solo dal proxy. Con
+`OILMILL_NUM_PROXIES=2` nginx inoltra lo schema e l'IP che riceve: un browser che raggiunge nginx
+direttamente può scegliersi l'IP con cui contano i limiti del login e farsi passare per HTTPS. Se
+il proxy gira sullo stesso server, `OILMILL_HTTP_PORT=127.0.0.1:8080` pubblica nginx solo sul
+loopback.
+:::
 
 ## Tornare a HTTP
 
 1. Su ogni dispositivo controlla che non ci siano operazioni in attesa (stato della connessione).
-2. Nel `.env` rimetti gli indirizzi `http://` in `OILMILL_CSRF_TRUSTED_ORIGINS` e
-   `OILMILL_PUBLIC_BASE_URL` (e nell'SSO), e `OILMILL_HSTS_SECONDS=0`.
-3. Riavvia senza l'override:
+2. Nel `.env` metti `COMPOSE_FILE=docker-compose.prod.yml`, rimetti gli indirizzi `http://` in
+   `OILMILL_CSRF_TRUSTED_ORIGINS` e `OILMILL_PUBLIC_BASE_URL` (e nell'SSO), e
+   `OILMILL_HSTS_SECONDS=0`. Se avevi impostato `OILMILL_NUM_PROXIES`, toglila.
+3. Riavvia senza l'override; `--remove-orphans` elimina il container di Caddy:
    ```sh
-   docker compose -f docker-compose.prod.yml --env-file .env up -d --remove-orphans
+   docker compose up -d --remove-orphans
    ```
 4. Su ogni dispositivo cancella i dati del sito dal browser e rientra. Cancellare i dati del sito
    elimina anche le operazioni in attesa: per questo il passo 1.

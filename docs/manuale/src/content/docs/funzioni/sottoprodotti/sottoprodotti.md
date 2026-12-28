@@ -18,7 +18,7 @@ Dalla molitura restano la sansa, le acque di vegetazione e, se il frantoio lo se
   [Spandimento](/manuale/funzioni/sottoprodotti/spandimento/).
 
 Il nocciolino in sacchi ha i suoi articoli, la sua giacenza e le sue vendite, sempre pagate al
-momento e collegate a un documento fiscale. Non entra nel registro SIAN. Dal menu apri
+momento e collegate a un documento fiscale. Non entra nel registro SIAN. Dal menu, in **Cantina e produzione**, apri
 **Sottoprodotti**.
 
 La pagina serve al personale d'ufficio; articoli, classificazione e annullo delle vendite sono

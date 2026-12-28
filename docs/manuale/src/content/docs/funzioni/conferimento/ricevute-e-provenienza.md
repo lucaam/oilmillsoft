@@ -10,7 +10,7 @@ sidebar:
 Dopo la pesata il cliente riceve una ricevuta di conferimento: un documento non fiscale con il
 QR della lavorazione e il PIN della sua area cliente. Sulla stessa pesata si registrano la
 provenienza delle olive e il documento di trasporto con cui il cliente le ha portate. Tutto si fa
-dalla pagina **Pesate**, dal menu della riga o dalla scheda della pesata. Dal menu apri
+dalla pagina **Pesate**, dal menu della riga o dalla scheda della pesata. Dal menu, in **Lavorazione**, apri
 **Pesate**.
 
 ## Chi può fare cosa

@@ -15,8 +15,7 @@ Il programma manda ai clienti due messaggi, per email o per SMS:
 Partono solo quando l'ufficio li chiede: non c'è nessun invio automatico. Il testo viene dai
 [modelli di notifica](/manuale/amministrazione/modelli-di-notifica/), che un amministratore scrive
 per ogni canale e lingua; l'ufficio sceglie solo a chi e su quale canale. L'avviso «olio pronto»
-parte dalla coda (dal menu apri **Coda**), il riepilogo dai crediti (dal menu apri **Crediti
-aperti**).
+parte dalla coda (dal menu, in **Lavorazione**, apri **Coda**), il riepilogo dai crediti (dal menu, in **Clienti e vendite**, apri **Crediti aperti**).
 
 I messaggi delle prenotazioni (codice, conferma, promemoria, annullamento) partono da soli verso il
 recapito di chi prenota: sono in [Prenotazioni](/manuale/funzioni/conferimento/prenotazioni/).

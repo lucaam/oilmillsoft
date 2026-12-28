@@ -55,7 +55,7 @@ Collegamento del lettore della bilancia (EGT / Extrim). Le modifiche valgono dal
 | Campo | Default | Modalità |
 |---|---|---|
 | **Interfaccia di ascolto** | 0.0.0.0 (tutte le interfacce di rete) | Server TCP |
-| **Porta TCP** | 9001 | Server TCP e Client TCP |
+| **Porta TCP** | 9001 | Client TCP: la porta della bilancia. In Server TCP la bilancia si collega alla porta del server scelta dal tecnico, qualunque valore ci sia qui ([Bilancia](/manuale/installazione/bilancia/)) |
 | **Indirizzo IP della bilancia** | vuoto | Client TCP |
 | **Porta seriale** | vuoto | Seriale |
 | **Baud rate** | 9600 | Seriale |
