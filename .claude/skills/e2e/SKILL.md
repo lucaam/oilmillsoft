@@ -1,24 +1,33 @@
 ---
 name: e2e
-description: Avvia lo stack docker isolato oilmill-e2e (volumi propri), crea il superuser e il seed deterministico, esegue i test Playwright (tutti o uno spec) e riassume l'esito con trace e screenshot dei fallimenti. Usala dopo modifiche ai flussi UI o quando l'utente chiede di lanciare gli E2E.
-argument-hint: "[spec-file-o-grep]"
-allowed-tools: Bash(dev/e2e/run.sh *), Bash(docker compose *), Bash(git status *)
+description: "Esegue i test Playwright di OilMillSoft (tutti, uno spec o un grep) sullo stack E2E isolato e sotto il lock condiviso della macchina, e riassume l'esito con trace e screenshot dei fallimenti. Usala dopo modifiche ai flussi UI o ai contratti API, o quando l'utente chiede di lanciare gli E2E."
+argument-hint: "[spec-file] [--grep testo]"
+allowed-tools: Bash(dev/e2e/run.sh *), Bash(flock *), Bash(docker compose -p *), Bash(docker inspect *), Bash(git status *), Bash(git rev-parse *)
 ---
 
+## Contesto
+- Checkout: !`git rev-parse --show-toplevel`
+- Progetto E2E (`<progetto>` nei comandi): `oilmill-<cartella>-e2e`, dove `<cartella>` è l'ultimo pezzo del percorso del checkout qui sopra, in minuscolo, con i caratteri diversi da lettere, cifre, `-` e `_` sostituiti da `-`. Esempio: `.claude/worktrees/agenti-skill` dà `oilmill-agenti-skill-e2e`.
+
 ## Esecuzione
-Dalla root del repo:
+Dalla root del checkout indicato sopra:
 
 ```bash
-dev/e2e/run.sh $ARGUMENTS
+flock /tmp/oilmill-e2e.lock env E2E_PROJECT=<progetto> dev/e2e/run.sh $ARGUMENTS
 ```
 
+- **Lock**: la macchina regge un solo stack E2E alla volta, e più sessioni e agenti lanciano gli E2E in parallelo. `flock` mette in coda la tua esecuzione finché l'altra non finisce. Non toglierlo e non usare un lock diverso.
+- **Progetto**: usa il nome consigliato sopra, o un altro nome unico che finisca in `-e2e`. Due sessioni con lo stesso nome si cancellano lo stack a vicenda.
+- **Sorgenti**: lo stack monta in bind `apps/backend` e `apps/web-ui/src` del checkout. Finché gira, non modificare quei file, né a mano né con un agente: il test girerebbe su codice a metà.
+- **Durata**: la suite completa richiede decine di minuti. Lanciala in background e aspetta la notifica, senza interrogarla in un ciclo.
+
 Lo script:
-1. avvia lo stack `-p oilmill-e2e` con volumi dedicati e endpoint debug abilitati solo lì;
+1. avvia lo stack `-p <progetto>` con volumi dedicati e gli endpoint di debug abilitati solo lì;
 2. applica le migrazioni ed esegue `ensure_superuser` e `seed_e2e`;
 3. esegue Playwright nel container ufficiale, alla stessa versione di `@playwright/test`, sulla rete dello stack;
-4. smonta lo stack (usa `KEEP_STACK=1` per lasciarlo attivo durante il debug).
+4. smonta lo stack (usa `KEEP_STACK=1` per lasciarlo attivo durante il debug, poi `docker compose -p <progetto> -f docker-compose.yml -f dev/e2e/compose.yml down -v`).
 
-**Non** usare mai lo stack di sviluppo (`docker compose up` senza `-p oilmill-e2e`): il seed cancella i dati.
+**Non** usare mai lo stack di sviluppo (progetto `oilmillsoft`, cioè `docker compose` senza `-p`): il seed cancella i dati del titolare.
 
 ## Variabili di ambiente
 
@@ -41,7 +50,7 @@ Lo script:
 
 ## Tag `@tablet` e `@phone`
 
-I tag nel **titolo del test** sono il contratto tra WP4 (infrastruttura) e i WP delle pagine:
+I tag nel **titolo del test** decidono in quale progetto gira il test:
 
 ```js
 test('@tablet la bacheca ha quattro colonne a 1280×800', async ({ page }) => { ... })
@@ -52,6 +61,18 @@ test('@phone lista sul telefono: le righe diventano card', async ({ page }) => {
 - `@phone`: il test gira nel progetto `phone` (Pixel 7). Verifica che le righe diventino card e i flyout siano a tutto schermo.
 
 Un test può avere il tag nel `test.describe` oppure nel titolo del singolo test. Il `grep` del progetto cerca il pattern nell'intera stringa "describe > test".
+
+## Problemi frequenti
+- **`container ...-backend-1 is unhealthy` al primo avvio**: su un database vuoto il backend applica tutte le migrazioni (oltre 130) prima di rispondere al controllo di salute. Con la macchina carica può superare l'attesa di compose senza essere rotto. Rimedio:
+  1. rilancia con `KEEP_STACK=1`;
+  2. aspetta che il backend diventi healthy:
+     ```bash
+     c=$(docker compose -p <progetto> -f docker-compose.yml -f dev/e2e/compose.yml ps -q backend)
+     until [ "$(docker inspect -f '{{.State.Health.Status}}' "$c")" = healthy ]; do sleep 5; done
+     ```
+  3. rilancia sullo stesso progetto senza `KEEP_STACK`: il database è già migrato e lo stack si smonta alla fine.
+
+  Se l'errore si ripete a macchina scarica, guarda i log del backend: allora è un errore vero, per esempio una migrazione rotta.
 
 ## Riepilogo
 Riporta test passati, falliti e saltati. Per ogni fallimento indica lo spec e il nome del test, il messaggio d'errore, il percorso di trace e screenshot in `test-results/`, e la causa probabile: bug dell'app, dato di seed mancante o test fragile. Se ci sono test saltati, spiega perché: un test che si salta da solo è un test vuoto da correggere.
