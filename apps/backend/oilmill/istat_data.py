@@ -140,8 +140,3 @@ ISTAT_COMMUNES = _load_communes()
 
 def get_province_info(code: str) -> dict:
     return ITALIAN_PROVINCES.get(code.upper())
-
-
-def get_country_name(code: str) -> str:
-    """Get country name by ISO 3166-1 alpha-2 code."""
-    return COUNTRY_CODES.get(code.upper())

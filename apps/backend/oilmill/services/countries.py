@@ -69,4 +69,4 @@ def counterparty_area(customer):
     """None without a counterparty (the mill's own harvest)."""
     if customer is None:
         return None
-    return area_of(getattr(customer, "country_code", ""))
+    return area_of(customer.country_code)

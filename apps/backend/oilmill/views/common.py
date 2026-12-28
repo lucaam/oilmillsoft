@@ -161,10 +161,6 @@ def _role_forbidden(detail):
     return Response({"detail": detail}, status=status.HTTP_403_FORBIDDEN)
 
 
-def _customer_quality_issues(customer):
-    return customer_quality_issues(customer)
-
-
 def _filter_customers_by_quality(queryset, correction_code=None):
     candidates = list(queryset.only(
         "id",
@@ -178,7 +174,7 @@ def _filter_customers_by_quality(queryset, correction_code=None):
     ))
     selected_ids = []
     for customer in candidates:
-        issues = _customer_quality_issues(customer)
+        issues = customer_quality_issues(customer)
         if not issues:
             continue
         if correction_code and correction_code not in issues:

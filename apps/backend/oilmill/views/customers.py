@@ -1,5 +1,3 @@
-
-from django.contrib.auth import get_user_model
 from django.db.models.deletion import ProtectedError
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
@@ -17,8 +15,6 @@ from ..serializers import (
 )
 from ..services import customers as customers_service
 from ..services.numbering import peek_customer_number
-
-User = get_user_model()
 from .common import (
     _filter_customers_by_quality,
     _has_any_role,
