@@ -38,7 +38,6 @@
     "date_from": "Dal",
     "date_to": "Al",
     "load_error": "Impossibile caricare i ricavi",
-    "summary_line": "{{customers}} clienti • {{kg}} complessivi",
     "stats": {
       "total": "Totale stimato",
       "olives": "Olive pesate (validate)",
@@ -64,6 +63,7 @@
     "reprice_blocked_partite": "Partite: {{list}}",
     "reprice_blocked_weighings": "Pesate: {{list}}",
     "reprice_blocked_partita": "n. {{number}}",
-    "reprice_blocked_partita_id": "id {{id}}"
+    "reprice_blocked_partita_id": "id {{id}}",
+    "description": "Ricavi stimati — {{date}} · {{customers}} clienti, {{kg}}"
   }
 }

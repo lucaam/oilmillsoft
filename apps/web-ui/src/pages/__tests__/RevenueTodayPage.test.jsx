@@ -94,6 +94,13 @@ describe('RevenueTodayPage', { timeout: 20_000 }, () => {
     expect(partitaLines.mock.calls.some(([props]) => props.lines === MARIO.partita_lines)).toBe(true)
   })
 
+  it('is titled as its menu entry, the period and its totals in the line under it', async () => {
+    renderPage()
+    await screen.findByTestId('revenue-row-C0001')
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(/^Ricavi di oggi$/)
+    expect(screen.getByTestId('page-description')).toHaveTextContent('Ricavi stimati — 13/11/2026 · 2 clienti, 697,8 kg')
+  })
+
   it('a period preset reloads the revenue of that period', async () => {
     renderPage('admin', '/revenue_today?date_from=2026-11-01&date_to=2026-11-02')
     await screen.findByTestId('revenue-row-C0001')

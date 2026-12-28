@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Anchor, Box, Button, Checkbox, Group, NativeSelect, Radio, SimpleGrid, Skeleton, Stack, Switch, Text, Textarea } from '@mantine/core'
+import { Anchor, Box, Button, Checkbox, Group, NativeSelect, Radio, Skeleton, Stack, Switch, Text, Textarea } from '@mantine/core'
 import { can } from '../../capabilities'
 // ui/CustomerPicker replaces it once purchasesSlots.test.jsx mocks the picker of src/ui
 import CustomerComboBox from '../../components/CustomerComboBox'
@@ -35,6 +35,7 @@ import { loadBulkSales, loadIntakes, loadOilPurchases } from '../purchases/purch
 // Props: { user, onClose, onCreated, onOpen? (id: the e-invoice that already bills a partita) }
 export default function NewEInvoiceFlyout({ user, onClose, onCreated, onOpen }) {
   const { t } = useTranslation()
+  const sourceLabelId = useId()
   const [source, setSource] = useState('partita')
   const [customerId, setCustomerId] = useState('')
   const [documentType, setDocumentType] = useState('TD01')
@@ -320,7 +321,7 @@ export default function NewEInvoiceFlyout({ user, onClose, onCreated, onOpen }) 
           {candidates.map((sale) => (
             <Radio key={sale.id} checked={saleId === String(sale.id)} onChange={() => setSaleId(String(sale.id))}
               label={t('einvoicing.new.sale_label', { date: formatDay(sale.sold_on), amount: formatEuro(sale.amount), kg: formatKg(sale.kg) })}
-              data-test-subj={`einvoice-new-sale-${sale.id}`} />
+              wrapperProps={{ 'data-test-subj': `einvoice-new-sale-${sale.id}` }} />
           ))}
         </Stack>
       )
@@ -347,8 +348,9 @@ export default function NewEInvoiceFlyout({ user, onClose, onCreated, onOpen }) 
           const billedValues = { number: row.einvoice_number_text, id: row.einvoice_id, type: row.einvoice_document_type ?? '', status: statusText(row.einvoice_status) }
           return (
             <Box key={id} data-test-subj={`einvoice-new-candidate-${id}`}>
+              {/* as EUI: a radio's subject on its root, a checkbox's on its input */}
               <Control checked={ticketIds.includes(id)} disabled={blocked} onChange={() => toggleTicket(id)} label={`${label}${molenda}`}
-                data-test-subj={`einvoice-new-ticket-${id}`} />
+                {...(selfInvoice ? { wrapperProps: { 'data-test-subj': `einvoice-new-ticket-${id}` } } : { 'data-test-subj': `einvoice-new-ticket-${id}` })} />
               {(billed || certified) && (
                 <Group gap={6} ml={30} mb={4} wrap="wrap">
                   {billed && (
@@ -390,14 +392,18 @@ export default function NewEInvoiceFlyout({ user, onClose, onCreated, onOpen }) 
 
   return (
     <FormDrawer title={t('einvoicing.new.title')} size="md" onClose={busy ? () => {} : onClose} footer={footer} data-test-subj="einvoice-new">
-      <Radio.Group label={t('einvoicing.new.source')} description={t(`einvoicing.new.source_help.${source}`)} value={source} onChange={setSource}
-        data-test-subj="einvoice-new-source">
-        <SimpleGrid cols={{ base: 1, xs: 2 }} spacing="xs" verticalSpacing="xs" mt="xs">
+      <Stack gap={4}>
+        <Text id={sourceLabelId} size="sm" fw={500}>{t('einvoicing.new.source')}</Text>
+        <Group gap="xs" role="group" aria-labelledby={sourceLabelId} data-test-subj="einvoice-new-source">
           {SOURCES.map((id) => (
-            <Radio key={id} value={id} label={t(`einvoicing.sources.${id}`)} data-test-subj={`einvoice-new-source-${id}`} />
+            <Button key={id} variant={source === id ? 'filled' : 'default'} aria-pressed={source === id} onClick={() => setSource(id)}
+              data-test-subj={`einvoice-new-source-${id}`}>
+              {t(`einvoicing.sources.${id}`)}
+            </Button>
           ))}
-        </SimpleGrid>
-      </Radio.Group>
+        </Group>
+        <Text size="xs" c="dimmed">{t(`einvoicing.new.source_help.${source}`)}</Text>
+      </Stack>
       <Box>
         <Text component="label" size="sm" fw={500}>{t('einvoicing.columns.customer')}</Text>
         <CustomerComboBox value={customerId} onChange={(id) => setCustomerId(id ? String(id) : '')} data-test-subj="einvoice-new-customer" />

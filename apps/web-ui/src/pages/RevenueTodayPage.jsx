@@ -368,8 +368,10 @@ export default function RevenueTodayPage({ user }) {
 
   return (
     <Page
-      title={t('revenue_today.title', { date: title })}
-      description={current ? t('revenue_today.summary_line', { customers: rows.length, kg: formatKg(totalKg, 1) }) : undefined}
+      title={t('nav.revenue_today')}
+      description={current
+        ? t('revenue_today.description', { date: title, customers: rows.length, kg: formatKg(totalKg, 1) })
+        : t('revenue_today.title', { date: title })}
       help="revenue_today"
       actions={(
         <Button leftSection={<IconDownload size={16} />} disabled={rows.length === 0} onClick={() => exportCsv(rows)} data-test-subj="revenue-export">

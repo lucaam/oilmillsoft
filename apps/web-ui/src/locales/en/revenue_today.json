@@ -38,7 +38,6 @@
     "date_from": "From",
     "date_to": "To",
     "load_error": "Could not load the revenue",
-    "summary_line": "{{customers}} customers • {{kg}} in total",
     "stats": {
       "total": "Estimated total",
       "olives": "Olives weighed (validated)",
@@ -64,6 +63,7 @@
     "reprice_blocked_partite": "Partite: {{list}}",
     "reprice_blocked_weighings": "Weighings: {{list}}",
     "reprice_blocked_partita": "no. {{number}}",
-    "reprice_blocked_partita_id": "id {{id}}"
+    "reprice_blocked_partita_id": "id {{id}}",
+    "description": "Estimated revenue — {{date}} · {{customers}} customers, {{kg}}"
   }
 }

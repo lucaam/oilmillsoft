@@ -879,6 +879,30 @@ describe('a new draft', { timeout: 30_000 }, () => {
     expect(within(flyout).queryByTestId('einvoice-new-override')).toBeNull()
   })
 
+  it('picks the source with a button each, and a by-product sale by its radio', async () => {
+    const SALE = { id: 61, sold_on: '2026-11-20', amount: '35.00', kg: '500.00', voided_at: null }
+    const { writes } = server(routes([
+      [/^GET \/byproducts\/sales\/\?customer_id=7&without_document=1&page_size=100$/, { count: 1, page: 1, page_size: 100, results: [SALE] }],
+      [/^POST \/einvoices\/$/, [{ ...detail({ source: 'byproduct_sale' }), warnings: [] }, 201]],
+    ]))
+    wrap(<EInvoicesPage user={office} />)
+    fireEvent.click(screen.getByTestId('einvoice-new-open'))
+    const flyout = await screen.findByTestId('einvoice-new')
+    const source = within(flyout).getByTestId('einvoice-new-source-byproduct_sale')
+    expect(source.tagName).toBe('BUTTON')
+    expect(within(flyout).getByTestId('einvoice-new-source-partita')).toHaveAttribute('aria-pressed', 'true')
+    fireEvent.click(source)
+    expect(source).toHaveAttribute('aria-pressed', 'true')
+    fireEvent.click(within(flyout).getByTestId('einvoice-new-customer'))
+    // the radio's subject on its root, as EUI's: the input and the label inside it
+    const sale = await within(flyout).findByTestId('einvoice-new-sale-61')
+    expect(sale.tagName).toBe('DIV')
+    fireEvent.click(within(sale).getByRole('radio'))
+    fireEvent.click(within(flyout).getByTestId('einvoice-new-save'))
+    await waitFor(() => expect(writes).toHaveLength(1))
+    expect(writes[0].body).toEqual({ source: 'byproduct_sale', document_type: 'TD01', sale_id: 61 })
+  })
+
   it('takes free lines, gross by default, with the nature of a zero rate', async () => {
     const { writes } = server(routes([[/^POST \/einvoices\/$/, [{ ...detail({ source: 'free' }), warnings: [] }, 201]], [/^GET \/delivery-notes\//, page([])]]))
     wrap(<EInvoicesPage user={office} />)
