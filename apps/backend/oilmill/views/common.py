@@ -200,3 +200,11 @@ def home(request):
             "admin": "/admin/",
         }
     )
+
+
+def form_body(request) -> dict:
+    """The request's fields: a JSON object, or the single values of a multipart form; {} for anything else."""
+    data = request.data
+    if hasattr(data, "getlist"):
+        return {key: data.get(key) for key in data.keys()}
+    return data if isinstance(data, dict) else {}
