@@ -12,9 +12,10 @@ import OrderFlyout, { STATUS_TONES } from './OrderFlyout'
 import OrderFormFlyout, { warningsText } from './OrderFormFlyout'
 
 // The requests with the litres given back over the expected ones, the chips per status, a new
-// request (can(user, 'bottling.write')) and the drawer of a request. Reloads on the `bottling.`
-// and `stock.` events.
-export default function OrdersTab({ user, focusOrderId = null }) {
+// request (can(user, 'bottling.write')) and the drawer of a request, open from the start for
+// `focusOrderId` (onFocusClosed() once that one is closed). Reloads on the `bottling.` and
+// `stock.` events.
+export default function OrdersTab({ user, focusOrderId = null, onFocusClosed }) {
   const { t } = useTranslation()
   const [orders, setOrders] = useState([])
   const [loading, setLoading] = useState(true)
@@ -105,7 +106,12 @@ export default function OrdersTab({ user, focusOrderId = null }) {
           rowProps={(order) => ({ 'data-test-subj': `bottling-order-row-${order.id}` })}
         />
       </Box>
-      {openId && <OrderFlyout orderId={openId} user={user} onClose={() => setOpenId(null)} onChanged={load} />}
+      {openId && (
+        <OrderFlyout orderId={openId} user={user} onChanged={load} onClose={() => {
+          if (openId === focusOrderId) onFocusClosed?.()
+          setOpenId(null)
+        }} />
+      )}
       {creating && (
         <OrderFormFlyout onClose={() => setCreating(false)} onSaved={(order, warnings) => {
           notify.success(t('bottling.form.saved', { id: order?.id ?? '' }), warningsText(t, warnings) || undefined)

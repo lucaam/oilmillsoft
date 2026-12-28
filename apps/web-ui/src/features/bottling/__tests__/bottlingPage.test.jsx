@@ -5,6 +5,7 @@ const printed = vi.hoisted(() => [])
 vi.mock('../../../lib/print', () => ({ openPdf: (blob, options) => printed.push(options) }))
 
 import BottlingPage from '../../../pages/BottlingPage'
+import { useLocation } from 'react-router-dom'
 import { renderUi } from '../../../test/renderUi'
 
 // The page of the bottling: the requests, the DDT and the formats, by role.
@@ -41,6 +42,11 @@ function stub(routes) {
   }))
 }
 const show = (role) => renderUi(<BottlingPage user={{ role, policy_roles: {} }} />)
+// the address the page leaves
+function Address() {
+  const location = useLocation()
+  return <span data-test-subj="where">{`${location.pathname}${location.search}`}</span>
+}
 
 beforeEach(() => {
   printed.length = 0
@@ -181,6 +187,16 @@ describe('BottlingPage', { timeout: 30_000 }, () => {
     expect(screen.getByTestId('bottling-tab-ddt')).toHaveAttribute('aria-selected', 'true')
     expect(await screen.findByTestId('ddt-row-2026-12')).toBeInTheDocument()
     expect(requests.some((request) => request.path === '/bottling/orders/')).toBe(false)
+  })
+
+  it('opens the request of the address, and forgets it once closed', async () => {
+    stub({ 'GET /bottling/orders/': page([ORDER]), 'GET /bottling/orders/41/': [200, ORDER] })
+    renderUi(<><BottlingPage user={{ role: 'office', policy_roles: {} }} /><Address /></>, { route: '/bottling?order=41' })
+    expect(await screen.findByTestId('bottling-order-flyout')).toBeInTheDocument()
+    expect(await screen.findByTestId('bottling-expected-liters')).toHaveTextContent('150,00 L')
+    fireEvent.click(screen.getByTestId('drawer-close'))
+    await waitFor(() => expect(screen.queryByTestId('bottling-order-flyout')).toBeNull())
+    await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent(/^\/bottling$/))
   })
 
   it('a failed load is an error with a retry, never an empty list', async () => {
