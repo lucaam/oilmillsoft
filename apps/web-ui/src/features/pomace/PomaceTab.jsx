@@ -10,6 +10,7 @@ import { DataTable, ErrorAlert, Notice, ReasonModal, StatusBadge, notify } from 
 import { printDdt } from '../bottling/ddtPrint'
 import { useSubmissionKeys } from '../credits/creditsApi'
 import PomaceExitFlyout from './PomaceExitFlyout'
+import PomacePartite from './PomacePartite'
 import { DdtModal, InventoryModal, OpeningModal, ReturnModal } from './PomaceForms'
 import { PAGE_SIZE, POMACE, REASON_MIN, downloadFile, errorText, movementPath, warningsText } from './pomaceApi'
 
@@ -345,6 +346,7 @@ export default function PomaceTab({ user }) {
           />
         </Box>
       </Stack>
+      <PomacePartite user={user} defaultOwner={summary.pomace_ownership_default} onChanged={load} />
       {dialog?.name === 'exit' && (
         <PomaceExitFlyout onClose={() => setDialog(null)} onSaved={(movement) => done(t('pomace.exit.saved'), movement.warnings)} />
       )}

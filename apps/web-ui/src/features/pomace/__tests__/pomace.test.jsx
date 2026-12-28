@@ -1013,3 +1013,68 @@ describe('the files uploaded with the pomace, the water and the notices', { time
       .toEqual(['/vegetation-water/movements/12/fir/', '/spreading/notices/8/report/'])
   })
 })
+
+describe('who keeps the pomace of a partita', { timeout: 20_000 }, () => {
+  const partita = (fields = {}) => ({ ticket_id: 11, queue_number: 12, campaign: '2026/27', status: 'completed',
+    customer: { id: 22, customer_number: 'C0012', full_name: 'Mario Bianchi' }, olives_kg: '1000.00', customer_keeps_pomace: null, customer_keeps: false,
+    production_kg: '400.00', returned_kg: '0.00', kinds: {}, warnings: [], ...fields })
+  const base = (extra = {}) => ({ 'GET /pomace/summary/': summary(), 'GET /pomace/movements/': { results: [], count: 0 },
+    'GET /pomace/partite/': { results: [partita(), partita({ ticket_id: 13, queue_number: 14, customer: null })], count: 2 }, ...extra })
+
+  it('lists the partite of the campaign with their owner, and gives one to the customer', async () => {
+    let reads = 0
+    const calls = server(base({
+      'GET /pomace/partite/': () => {
+        reads += 1
+        return { results: reads === 1 ? [partita()] : [partita({ customer_keeps_pomace: true, customer_keeps: true })], count: 1 }
+      },
+      'PATCH /pomace/partite/11/': partita({ customer_keeps_pomace: true, customer_keeps: true }),
+    }))
+    wrap(<PomaceTab user={office} />)
+    const row = await screen.findByTestId('pomace-partita-row-11')
+    expect(row).toHaveTextContent('Partita 12')
+    expect(row).toHaveTextContent('C0012 · Mario Bianchi')
+    expect(row).toHaveTextContent('400 kg')
+    expect(within(row).getByTestId('pomace-partita-owner-11')).toHaveTextContent('Frantoio · come da regola')
+    expect(calls.some((call) => call.url.endsWith('/pomace/partite/?page_size=100'))).toBe(true)
+    fireEvent.click(within(row).getByTestId('pomace-partita-owner-edit-11'))
+    const modal = await screen.findByTestId('pomace-partita-owner-modal')
+    expect(within(screen.getByTestId('pomace-partita-owner-choice-policy')).getByRole('radio')).toBeChecked()
+    expect(modal).toHaveTextContent('Come la regola (Frantoio)')
+    fireEvent.click(within(screen.getByTestId('pomace-partita-owner-choice-customer')).getByRole('radio'))
+    fireEvent.click(within(modal).getByTestId('confirmModalConfirmButton'))
+    await waitFor(() => expect(posts(calls)).toHaveLength(1))
+    expect(posts(calls)[0]).toMatchObject({ method: 'PATCH', path: '/pomace/partite/11/', body: { customer_keeps_pomace: true } })
+    expect(posts(calls)[0].headers['Idempotency-Key']).toMatch(/^[0-9a-f-]{36}$/)
+    expect(await toastWith('Sansa della partita 12 aggiornata')).toHaveAttribute('data-toast-color', 'green')
+    await waitFor(() => expect(within(screen.getByTestId('pomace-partita-row-11')).getByTestId('pomace-partita-owner-11')).toHaveTextContent('Cliente'))
+  })
+
+  it('the rule again is sent as null; a refusal stays in the dialog; an own partita has no choice', async () => {
+    const calls = server(base({
+      'GET /pomace/partite/': { results: [partita({ customer_keeps_pomace: true, customer_keeps: true }), partita({ ticket_id: 13, queue_number: 14, customer: null })], count: 2 },
+      'PATCH /pomace/partite/11/': [{ detail: 'x', code: 'pomace_already_moved', ticket_id: 11 }, 409],
+    }))
+    wrap(<PomaceTab user={office} />)
+    expect(within(await screen.findByTestId('pomace-partita-row-13')).queryByTestId('pomace-partita-owner-edit-13')).toBeNull()
+    fireEvent.click(screen.getByTestId('pomace-partita-owner-edit-11'))
+    const modal = await screen.findByTestId('pomace-partita-owner-modal')
+    fireEvent.click(within(screen.getByTestId('pomace-partita-owner-choice-policy')).getByRole('radio'))
+    fireEvent.click(within(modal).getByTestId('confirmModalConfirmButton'))
+    expect(await within(modal).findByTestId('pomace-partita-owner-modal-error')).toHaveTextContent('Il cliente ha già ritirato la sansa della partita.')
+    expect(posts(calls)[0]).toMatchObject({ path: '/pomace/partite/11/', body: { customer_keeps_pomace: null } })
+  })
+
+  it('a failed read of the partite is an error with a retry, and the register still loads', async () => {
+    let reads = 0
+    server(base({ 'GET /pomace/partite/': () => {
+      reads += 1
+      return reads === 1 ? [{ detail: 'boom' }, 500] : { results: [partita()], count: 1 }
+    } }))
+    wrap(<PomaceTab user={office} />)
+    expect(await screen.findByTestId('pomace-partite-error')).toHaveTextContent('boom')
+    expect(screen.getByTestId('pomace-summary')).toBeInTheDocument() // the register itself loaded
+    fireEvent.click(screen.getByTestId('pomace-partite-retry'))
+    expect(await screen.findByTestId('pomace-partita-row-11')).toBeInTheDocument()
+  })
+})

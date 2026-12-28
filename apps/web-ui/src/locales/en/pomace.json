@@ -252,7 +252,8 @@
       "confirmation_required": "The technical report is missing: confirm to mark the notice as sent.",
       "ordinance_empty": "The ordinance suspends the spreading or reduces at least one limit.",
       "already_revoked": "The ordinance is already revoked.",
-      "invalid_reference": "Enter the number of the ordinance."
+      "invalid_reference": "Enter the number of the ordinance.",
+      "own_partita_not_supported": "The pomace of an own-account partita stays with the mill."
     },
     "water": {
       "load_failed": "Could not load the vegetation water.",
@@ -524,6 +525,28 @@
       "rule_set_notes": "Notes"
     },
     "download_fir": "Download the FIR",
-    "download_failed": "The file could not be downloaded."
+    "download_failed": "The file could not be downloaded.",
+    "partite": {
+      "title": "Who keeps the pomace of the partite",
+      "partita": "Partita",
+      "customer": "Customer",
+      "produced": "Produced",
+      "returned": "Taken",
+      "owner": "Pomace to",
+      "owner_customer": "Customer",
+      "owner_mill": "Mill",
+      "by_policy": "by the rule",
+      "change": "Change",
+      "modal_title": "Pomace of partita {{number}}",
+      "modal_help": "The pomace already produced moves to the new owner.",
+      "choice_customer": "To the customer",
+      "choice_mill": "To the mill",
+      "choice_policy": "As the rule says ({{owner}})",
+      "save": "Save",
+      "saved": "Pomace of partita {{number}} updated",
+      "save_failed": "Who keeps the pomace could not be changed.",
+      "load_failed": "The partite could not be loaded.",
+      "empty": "No partita with pomace produced this campaign."
+    }
   }
 }

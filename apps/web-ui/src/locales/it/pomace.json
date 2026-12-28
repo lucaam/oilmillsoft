@@ -252,7 +252,8 @@
       "confirmation_required": "Manca la relazione tecnica: conferma per segnare la comunicazione come inviata.",
       "ordinance_empty": "L'ordinanza sospende lo spandimento o riduce almeno un limite.",
       "already_revoked": "L'ordinanza è già revocata.",
-      "invalid_reference": "Indica il numero dell'ordinanza."
+      "invalid_reference": "Indica il numero dell'ordinanza.",
+      "own_partita_not_supported": "La sansa di una partita conto proprio resta al frantoio."
     },
     "water": {
       "load_failed": "Impossibile caricare le acque di vegetazione.",
@@ -524,6 +525,28 @@
       "rule_set_notes": "Note"
     },
     "download_fir": "Scarica il FIR",
-    "download_failed": "Impossibile scaricare il file."
+    "download_failed": "Impossibile scaricare il file.",
+    "partite": {
+      "title": "Chi tiene la sansa delle partite",
+      "partita": "Partita",
+      "customer": "Cliente",
+      "produced": "Prodotta",
+      "returned": "Ritirata",
+      "owner": "Sansa a",
+      "owner_customer": "Cliente",
+      "owner_mill": "Frantoio",
+      "by_policy": "come da regola",
+      "change": "Cambia",
+      "modal_title": "Sansa della partita {{number}}",
+      "modal_help": "La sansa già prodotta passa al nuovo proprietario.",
+      "choice_customer": "Al cliente",
+      "choice_mill": "Al frantoio",
+      "choice_policy": "Come la regola ({{owner}})",
+      "save": "Salva",
+      "saved": "Sansa della partita {{number}} aggiornata",
+      "save_failed": "Impossibile cambiare chi tiene la sansa.",
+      "load_failed": "Impossibile caricare le partite.",
+      "empty": "Nessuna partita con la sansa prodotta in questa campagna."
+    }
   }
 }

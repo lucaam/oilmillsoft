@@ -43,9 +43,10 @@ test.describe.serial('Sottoprodotti: sansa, acque di vegetazione e spandimento',
       await expect(page.locator('[data-test-subj="policy-pomace-saved"]')).toBeVisible() // a toast
     })
 
+    let ticket = null
     await test.step('A milling of the day: its pomace in the book, no SIAN line', async () => {
       const before = await helper.summary()
-      const ticket = await helper.milledPartita()
+      ticket = await helper.milledPartita()
       const produced = pomaceKg(ticket.olives_kg, '40.00')
       const after = await helper.summary()
       expect(Number(after.mill_book_kg) - Number(before.mill_book_kg)).toBeCloseTo(Number(produced), 2)
@@ -58,6 +59,26 @@ test.describe.serial('Sottoprodotti: sansa, acque di vegetazione e spandimento',
       const tableRow = page.locator(`[data-test-subj="pomace-movement-row-${row.id}"]`)
       await expect(tableRow).toContainText(/Produzione teorica|Theoretical production/)
       await expect(tableRow).toContainText(/Nessuna riga|No line/)
+    })
+
+    await test.step('Who keeps the pomace of the partita: the customer, then the rule again', async () => {
+      const row = page.locator(`[data-test-subj="pomace-partita-row-${ticket.id}"]`)
+      const owner = row.locator(`[data-test-subj="pomace-partita-owner-${ticket.id}"]`)
+      await expect(owner).toContainText(/Frantoio|Mill/)
+      const choose = async (choice, expected) => {
+        await row.locator(`[data-test-subj="pomace-partita-owner-edit-${ticket.id}"]`).click()
+        const modal = page.locator('[data-test-subj="pomace-partita-owner-modal"]')
+        await modal.locator(`[data-test-subj="pomace-partita-owner-choice-${choice}"] input`).check()
+        const saved = page.waitForResponse((response) => response.request().method() === 'PATCH' && response.url().endsWith(`/pomace/partite/${ticket.id}/`))
+        await modal.locator('[data-test-subj="confirmModalConfirmButton"]').click()
+        expect((await saved).status()).toBe(200)
+        await expect(modal).toHaveCount(0)
+        await expect(owner).toContainText(expected)
+      }
+      await choose('customer', /Cliente|Customer/)
+      expect((await helper.client.getJson(`/pomace/partite/${ticket.id}/`)).customer_keeps).toBe(true)
+      await choose('policy', /Frantoio|Mill/)
+      expect((await helper.client.getJson(`/pomace/partite/${ticket.id}/`)).customer_keeps_pomace).toBeNull()
     })
   })
 
