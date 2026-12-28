@@ -51,3 +51,42 @@ def test_a_credential_is_audited_by_its_name_never_its_value(client):
     (event,) = _events()
     assert event.payload == {"fields": ["notification_smtp_password"]}
     assert "Segreto-SMTP-2026" not in json.dumps([event.payload, event.before, event.after])
+
+
+# --- who reads and who writes ------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(("role", "form"), [
+    (R.ROLE_SUPERUSER, "full"), (R.ROLE_ADMIN, "full"), (R.ROLE_OFFICE, "full"),
+    (R.ROLE_TABLET, "operators"), (R.ROLE_FORKLIFT, "public"), (R.ROLE_VIEWER, "public"), (None, "public"),
+])
+def test_the_settings_each_role_reads(client, role, form):
+    login(client, role)
+    body = client.get(URL).json()
+    public = {"mill_name", "mill_logo_url", "brand_colors", "oidc_enabled", "public_queue_carousel_enabled",
+              "public_queue_max_cards_per_page", "public_queue_carousel_seconds"}
+    if form == "full":
+        assert {"vat_number", "member_price_per_kg", "oidc_client_secret_is_set", "audit_history_days"} <= set(body)
+        assert "oidc_client_secret" not in body and "notification_smtp_password" not in body
+    elif form == "operators":
+        assert set(body) == public | {"oil_density_kg_per_l", "expected_yield_percent"}
+    else:
+        assert set(body) == public
+
+
+@pytest.mark.parametrize("field", ["oidc_default_role", "notification_email_enabled", "notification_smtp_host"])
+def test_the_sso_and_notification_channel_settings_are_for_a_superuser_only(client, field):
+    value = {"oidc_default_role": "tablet", "notification_email_enabled": True, "notification_smtp_host": "smtp.example"}[field]
+    config = AppConfiguration.get_current()
+    before, name = getattr(config, field), config.mill_name
+    login(client, R.ROLE_ADMIN)
+    refused = patch(client, URL, {"mill_name": "Frantoio nuovo", field: value})
+    assert refused.status_code == 403
+    config = AppConfiguration.get_current()
+    assert (getattr(config, field), config.mill_name) == (before, name)
+    assert _events() == []
+
+    login(client, R.ROLE_SUPERUSER)
+    assert patch(client, URL, {field: value}).status_code == 200
+    assert getattr(AppConfiguration.get_current(), field) == value
+    assert [event.payload for event in _events()] == [{"fields": [field]}]
