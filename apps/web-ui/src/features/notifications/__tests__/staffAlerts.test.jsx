@@ -22,6 +22,8 @@ import { resetNetworkForTests } from '../../../offline/network'
 const office = { id: 3, role: 'office' }
 const admin = { id: 1, role: 'admin' }
 const wrap = (node) => render(<EuiProvider colorMode="light">{node}</EuiProvider>)
+// a channel of the reminder modal, by its label (a checkbox of any library)
+const channel = (label) => within(screen.getByTestId('reminder-modal')).getByLabelText(label)
 const json = (data, status = 200) => ({ ok: status < 400, status, headers: new Headers(), json: async () => data })
 const credit = { id: 4, customer_id: 7, residual: '228.52' }
 
@@ -159,10 +161,10 @@ describe('PaymentReminderAction', () => {
     expect(preview).toHaveAttribute('data-code', 'no_template')
     expect(preview).toHaveTextContent('Nessun template attivo')
 
-    fireEvent.click(screen.getByTestId('reminder-channel-email')) // no channel left
+    fireEvent.click(channel('Email')) // no channel left
     expect(screen.getByTestId('reminder-send')).toBeDisabled()
     expect(screen.queryByTestId('reminder-preview')).toBeNull()
-    fireEvent.click(screen.getByTestId('reminder-channel-sms'))
+    fireEvent.click(channel('SMS'))
     await waitFor(() => expect(calls.at(-1).body).toEqual({ credit_id: 4, channel: 'sms' }))
   })
 
@@ -171,7 +173,7 @@ describe('PaymentReminderAction', () => {
     wrap(<PaymentReminderAction credits={[credit, { id: 5, customer_id: 8 }]} user={office} />)
     fireEvent.click(screen.getByTestId('reminder-bulk'))
     await screen.findByTestId('reminder-preview-body')
-    fireEvent.click(screen.getByTestId('reminder-channel-sms'))
+    fireEvent.click(channel('SMS'))
     expect(screen.getByTestId('reminder-preview-channel')).toBeInTheDocument()
     fireEvent.click(screen.getByTestId('reminder-send'))
     const results = await screen.findByTestId('reminder-results')
@@ -217,7 +219,7 @@ describe('StaffAlertsPolicyPanel', () => {
     const interval = await screen.findByTestId('policy-notify-interval')
     expect(screen.getByTestId('policy-notify-save')).toBeDisabled()
     fireEvent.change(interval, { target: { value: '10' } })
-    fireEvent.click(screen.getByTestId('policy-notify-push'))
+    fireEvent.click(screen.getByLabelText("Notifiche push degli eventi dell'ufficio"))
     fireEvent.click(screen.getByTestId('policy-notify-save'))
     await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1))
     expect(calls.find((call) => call.method === 'PATCH').body).toEqual({ reminder_min_interval_days: 10, push_staff_events: true })
@@ -238,7 +240,7 @@ describe('StaffAlertsPolicyPanel', () => {
     expect(screen.getByTestId('policy-notify-save')).toBeDisabled()
     expect(screen.getByText('Un numero intero di giorni tra 1 e 365.')).toBeInTheDocument()
     fireEvent.change(interval, { target: { value: '7' } })
-    fireEvent.click(screen.getByTestId('policy-notify-digest'))
+    fireEvent.click(screen.getByLabelText('Riepilogo del mattino (7:30)'))
     fireEvent.click(screen.getByTestId('policy-notify-save'))
     expect(await screen.findByText('Vero o falso.')).toBeInTheDocument()
     expect(screen.getByTestId('policy-notify-save-error')).toBeInTheDocument()

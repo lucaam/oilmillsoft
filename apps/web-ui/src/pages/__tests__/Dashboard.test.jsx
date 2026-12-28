@@ -1,4 +1,4 @@
-import { act, configure, render, screen, waitFor } from '@testing-library/react'
+import { act, configure, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { EuiProvider } from '@elastic/eui'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DATA_CHANGED_EVENT, RESYNC_EVENT } from '../../lib/api'
@@ -138,6 +138,39 @@ describe('Dashboard', { timeout: 20_000 }, () => {
     emit('weighing.created')
     expect(await screen.findByTestId('dashboard-error', {}, { timeout: REFRESH_DELAY_MS + 4000 })).toHaveTextContent('Impossibile caricare la dashboard. (HTTP 502)')
     expect(screen.getByTestId('dashboard-metric-weighings-value')).toHaveTextContent('8')
+  })
+})
+
+describe('Dashboard period and devices', { timeout: 20_000 }, () => {
+  it('reads the summary of the chosen period', async () => {
+    renderPage()
+    await screen.findByTestId('dashboard-metric-weighings-value')
+    expect(String(fetchMock.mock.calls[0][0])).toBe('/api/v1/dashboard/summary/?period=week')
+    expect(screen.getByText('Pesate della settimana')).toBeInTheDocument()
+    fireEvent.click(screen.getByText('Giorno'))
+    await waitFor(() => expect(String(fetchMock.mock.calls.at(-1)[0])).toBe('/api/v1/dashboard/summary/?period=day'))
+  })
+
+  it('tells a silent, a disabled and a never seen device apart', async () => {
+    responses = [{
+      ...summary(8, '499.750'),
+      devices: [
+        { name: 'Bilancia', is_active: true, stale: false, minutes_since_last_seen: 3 },
+        { name: 'Muletto', is_active: true, stale: true, minutes_since_last_seen: null },
+        { name: 'Vecchia bilancia', is_active: false, stale: true, minutes_since_last_seen: 900 },
+      ],
+    }]
+    renderPage()
+    const devices = await screen.findByTestId('dashboard-devices')
+    expect(devices).toHaveTextContent('Bilancia visto 3 min fa')
+    expect(devices).toHaveTextContent('Muletto mai visto')
+    expect(devices).toHaveTextContent('Vecchia bilancia disattivato')
+  })
+
+  it('shows no devices block without devices', async () => {
+    renderPage()
+    await screen.findByTestId('dashboard-metric-weighings-value')
+    expect(screen.queryByTestId('dashboard-devices')).toBeNull()
   })
 })
 

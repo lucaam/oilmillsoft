@@ -98,4 +98,29 @@ describe('AuditPage', { timeout: 20_000 }, () => {
     await waitFor(() => expect(screen.queryByTestId('audit-row-10')).toBeNull())
     expect(screen.getByTestId('audit-row-11')).toBeInTheDocument()
   })
+
+  it('undoes the selected undoable events after the confirmation, newest first and one at a time', async () => {
+    const older = { id: 9, event_type: 'queue.removed', payload: { ticket_id: 4, queue_number: 6, customer_number: 'C0050' }, created_at: '2026-11-13T07:00:00Z', actor_username: 'e2e.office', undoable: true }
+    fetchMock.mockImplementation(async (url, options = {}) => {
+      if (options.method === 'POST') return { ok: true, status: 200, json: async () => ({ detail: 'ok' }) }
+      return { ok: true, status: 200, json: async () => [...EVENTS, older] }
+    })
+    renderPage()
+    for (const id of [9, 10, 11]) fireEvent.click(within(await screen.findByTestId(`audit-row-${id}`)).getByRole('checkbox'))
+    fireEvent.click(screen.getByTestId('audit-bulk-undo'))
+    expect(await screen.findByText(/Annullare gli eventi selezionati \(2\)/)).toBeInTheDocument()
+    expect(fetchMock.mock.calls.some(([, options]) => options?.method === 'POST')).toBe(false)
+    fireEvent.click(screen.getByTestId('confirmModalConfirmButton'))
+    await waitFor(() => expect(fetchMock.mock.calls.filter(([, options]) => options?.method === 'POST')).toHaveLength(2))
+    expect(fetchMock.mock.calls.filter(([, options]) => options?.method === 'POST').map(([, options]) => JSON.parse(options.body))).toEqual([{ event_id: 11 }, { event_id: 9 }])
+  })
+
+  it('keeps the events on screen when a reload fails, with the error', async () => {
+    renderPage()
+    await screen.findByTestId('audit-row-11')
+    fetchMock.mockImplementation(async () => ({ ok: false, status: 502, json: async () => ({ detail: 'Archivio non raggiungibile.' }) }))
+    fireEvent.click(screen.getByTestId('audit-refresh'))
+    expect(await screen.findByText(/Archivio non raggiungibile/)).toBeInTheDocument()
+    expect(screen.getByTestId('audit-row-11')).toBeInTheDocument()
+  })
 })

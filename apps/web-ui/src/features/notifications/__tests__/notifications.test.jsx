@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { EuiProvider } from '@elastic/eui'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
@@ -205,7 +205,7 @@ describe('QueueNoticeToolbar', () => {
     wrap(<QueueNoticeToolbar user={office} onChanged={onChanged} />)
     fireEvent.click(screen.getByTestId('notice-bulk'))
     expect(await screen.findByTestId('notice-bulk-count')).toHaveTextContent('3 partite completate')
-    fireEvent.click(screen.getByTestId('notice-bulk-channel-email')) // SMS only
+    fireEvent.click(within(screen.getByTestId('notice-bulk-modal')).getByLabelText('Email')) // SMS only
     fireEvent.click(screen.getByTestId('confirmModalConfirmButton'))
     const summary = await screen.findByTestId('notice-bulk-summary')
     expect(summary).toHaveTextContent('3 partite: 2 avvisi in invio, 1 saltati')
@@ -233,7 +233,7 @@ describe('ConsentPanel', () => {
     wrap(<ConsentPanel customer={customer} user={office} onChanged={onChanged} />)
     expect(screen.getByTestId('notice-consent-updated')).toHaveTextContent('Mai registrato')
     expect(screen.getByTestId('notice-consent-save')).toBeDisabled()
-    fireEvent.click(screen.getByTestId('notice-consent-sms'))
+    fireEvent.click(screen.getByLabelText('Avvisi via SMS'))
     fireEvent.change(screen.getByTestId('notice-consent-language'), { target: { value: 'en' } })
     expect(undoStore.getLastAction()).toBeNull()
     fireEvent.click(screen.getByTestId('notice-consent-save'))
@@ -250,7 +250,7 @@ describe('ConsentPanel', () => {
   it('registers no undo when the save is refused', async () => {
     routes({ 'PUT /customers/3/notification-consent/': () => json({ detail: 'Consenso non valido.', code: 'invalid' }, 400) })
     wrap(<ConsentPanel customer={customer} user={office} onChanged={vi.fn()} />)
-    fireEvent.click(screen.getByTestId('notice-consent-email'))
+    fireEvent.click(screen.getByLabelText('Avvisi via email'))
     fireEvent.click(screen.getByTestId('notice-consent-save'))
     await waitFor(() => expect(toasts).toHaveLength(1))
     expect(toasts[0].color).toBe('danger')

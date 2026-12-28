@@ -1,0 +1,94 @@
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { EuiProvider } from '@elastic/eui'
+import { MemoryRouter } from 'react-router-dom'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+vi.mock('../../notifications/NotificationProvider', () => ({
+  useNotificationContext: () => ({ addToast: vi.fn() }),
+}))
+
+import NotificationTemplatesPage from '../NotificationTemplatesPage'
+
+const json = (body, status = 200) => ({ ok: status < 400, status, headers: new Headers({ 'Content-Type': 'application/json' }), json: async () => body })
+
+const SMS = { id: 2, event: 'oil_ready', channel: 'sms', language: 'it', subject: '', body: 'Olio pronto: {oil_kg} kg', is_active: true, updated_at: '2026-11-13T09:30:00Z', updated_by_username: 'e2e.admin', warnings: [] }
+const EMAIL = { id: 3, event: 'oil_ready', channel: 'email', language: 'en', subject: 'Your oil', body: 'Ready: {oil_kg} kg', is_active: false, updated_at: null, updated_by_username: null, warnings: [] }
+
+let calls
+let answers
+beforeEach(() => {
+  calls = []
+  answers = {
+    'GET /notification-templates/': () => json([SMS, EMAIL]),
+    'GET /queue-tickets/?status=completed&page_size=50': () => json({ count: 1, next: null, results: [{ id: 41, queue_number: 7, customer: { customer_number: 'C0007' } }] }),
+  }
+  vi.stubGlobal('fetch', vi.fn(async (url, init = {}) => {
+    const path = String(url).replace(/^.*\/api\/v1/, '')
+    const method = init.method || 'GET'
+    const body = typeof init.body === 'string' ? JSON.parse(init.body) : undefined
+    calls.push({ method, path, body })
+    const answer = answers[`${method} ${path}`]
+    if (!answer) throw new Error(`richiesta non prevista: ${method} ${path}`)
+    return answer(body)
+  }))
+})
+
+const renderPage = () => render(
+  <EuiProvider colorMode="light"><MemoryRouter><NotificationTemplatesPage /></MemoryRouter></EuiProvider>,
+)
+
+describe('NotificationTemplatesPage', { timeout: 20_000 }, () => {
+  it('lists one row per event, channel and language, with its text and state', async () => {
+    renderPage()
+    const sms = await screen.findByTestId('notice-template-row-oil_ready-sms-it')
+    expect(sms).toHaveTextContent('Olio pronto: {oil_kg} kg')
+    expect(sms).toHaveTextContent('Attivo')
+    const email = screen.getByTestId('notice-template-row-oil_ready-email-en')
+    expect(email).toHaveTextContent('Your oil · Ready: {oil_kg} kg')
+    expect(email).toHaveTextContent('Spento')
+  })
+
+  it('saves the subject, the text and the state, then shows the saved text in its row', async () => {
+    answers['PATCH /notification-templates/3/'] = (body) => json({ ...EMAIL, ...body, updated_at: '2026-11-14T10:00:00Z' })
+    renderPage()
+    fireEvent.click(await screen.findByTestId('notice-template-edit-oil_ready-email-en'))
+    const flyout = await screen.findByTestId('notice-template-flyout')
+    fireEvent.change(within(flyout).getByTestId('notice-template-subject'), { target: { value: 'Oil ready' } })
+    fireEvent.change(within(flyout).getByTestId('notice-template-body'), { target: { value: 'Collect {oil_kg} kg' } })
+    fireEvent.click(within(flyout).getByLabelText('Attivo'))
+    fireEvent.click(within(flyout).getByTestId('notice-template-save'))
+    await waitFor(() => expect(screen.queryByTestId('notice-template-flyout')).toBeNull())
+    expect(calls.find((call) => call.method === 'PATCH').body).toEqual({ subject: 'Oil ready', body: 'Collect {oil_kg} kg', is_active: true })
+    expect(screen.getByTestId('notice-template-row-oil_ready-email-en')).toHaveTextContent('Oil ready · Collect {oil_kg} kg')
+  })
+
+  it('keeps the editor open with the refusal of the server', async () => {
+    answers['PATCH /notification-templates/2/'] = () => json({ detail: 'Segnaposto non ammessi: {inventato}.', code: 'invalid_placeholder' }, 400)
+    renderPage()
+    fireEvent.click(await screen.findByTestId('notice-template-edit-oil_ready-sms-it'))
+    const flyout = await screen.findByTestId('notice-template-flyout')
+    fireEvent.change(within(flyout).getByTestId('notice-template-body'), { target: { value: 'Olio {inventato}' } })
+    fireEvent.click(within(flyout).getByTestId('notice-template-save'))
+    expect(await within(flyout).findByTestId('notice-template-error')).toHaveTextContent('{inventato}')
+    expect(screen.getByTestId('notice-template-row-oil_ready-sms-it')).toHaveTextContent('Olio pronto: {oil_kg} kg')
+  })
+
+  it('previews the draft on a completed partita', async () => {
+    answers['POST /notification-templates/2/preview/'] = (body) => json({ subject: '', body: body.body.replace('{oil_kg}', '37,79'), warnings: [] })
+    renderPage()
+    fireEvent.click(await screen.findByTestId('notice-template-edit-oil_ready-sms-it'))
+    const flyout = await screen.findByTestId('notice-template-flyout')
+    const ticket = within(flyout).getByTestId('notice-preview-ticket')
+    await waitFor(() => expect(within(ticket).getAllByRole('option')).toHaveLength(2))
+    fireEvent.change(ticket, { target: { value: '41' } })
+    fireEvent.click(within(flyout).getByTestId('notice-preview-run'))
+    expect(await within(flyout).findByTestId('notice-preview-body')).toHaveTextContent('Olio pronto: 37,79 kg')
+    expect(calls.find((call) => call.method === 'POST').body).toEqual({ subject: '', body: 'Olio pronto: {oil_kg} kg', ticket_id: 41 })
+  })
+
+  it('shows a failed load as an error', async () => {
+    answers['GET /notification-templates/'] = () => json({ detail: 'Servizio non disponibile.' }, 503)
+    renderPage()
+    expect(await screen.findByTestId('notice-templates-error')).toHaveTextContent('Servizio non disponibile.')
+  })
+})

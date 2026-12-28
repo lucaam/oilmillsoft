@@ -15,6 +15,8 @@ import { can } from '../../../capabilities'
 // Review of wave E, D1 (amministrazione-revisione-ondata-e.md): the customer's objection to the
 // payment reminders, in the customer's flyout after the notice consent.
 const wrap = (node) => render(<EuiProvider colorMode="light">{node}</EuiProvider>)
+// the objection, by its label (a switch or a checkbox)
+const optOut = () => screen.getByLabelText('Il cliente si oppone ai riepiloghi di pagamento')
 const json = (data, status = 200) => ({ ok: status < 400, status, headers: new Headers(), json: async () => data })
 const office = { role: 'office' }
 const customer = { id: 3, customer_number: 'C0003', reminders_opt_out: false, reminders_opt_out_at: null }
@@ -55,10 +57,10 @@ describe('RemindersOptOutPanel', () => {
     wrap(<ConsentPanel customer={customer} user={office} onChanged={onChanged} />)
     expect(screen.getByTestId('notice-consent-panel')).toBeInTheDocument()
     expect(screen.getByTestId('reminders-opt-out-updated')).toHaveTextContent('Mai modificata')
-    fireEvent.click(screen.getByTestId('reminders-opt-out-switch'))
+    fireEvent.click(optOut())
     await waitFor(() => expect(onChanged).toHaveBeenCalled())
     expect(calls).toEqual([{ method: 'PUT', path: '/customers/3/reminders-opt-out/', body: { reminders_opt_out: true } }])
-    expect(screen.getByTestId('reminders-opt-out-switch')).toBeChecked()
+    expect(optOut()).toBeChecked()
     expect(screen.getByTestId('reminders-opt-out-updated')).not.toHaveTextContent('Mai modificata')
     expect(toasts.at(-1)).toMatchObject({ color: 'success', title: 'Opposizione ai riepiloghi registrata' })
     expect(undoStore.getLastAction()).toMatchObject({
@@ -70,10 +72,10 @@ describe('RemindersOptOutPanel', () => {
     routes({ 'PUT /customers/3/reminders-opt-out/': () => json({ detail: 'No.', code: 'invalid' }, 400) })
     const before = undoStore.getLastAction()
     wrap(<RemindersOptOutPanel customer={customer} user={office} onChanged={vi.fn()} />)
-    fireEvent.click(screen.getByTestId('reminders-opt-out-switch'))
+    fireEvent.click(optOut())
     await waitFor(() => expect(toasts).toHaveLength(1))
     expect(toasts[0].color).toBe('danger')
-    expect(screen.getByTestId('reminders-opt-out-switch')).not.toBeChecked()
+    expect(optOut()).not.toBeChecked()
     expect(undoStore.getLastAction()).toBe(before)
   })
 })

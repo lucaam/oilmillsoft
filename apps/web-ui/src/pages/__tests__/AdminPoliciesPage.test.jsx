@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { EuiProvider } from '@elastic/eui'
+import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 // The policy panels of the wave E, F, G and H packages (amministrazione-sian-pacchetti.md §1.3, §2
@@ -42,7 +43,7 @@ import AdminPoliciesPage from '../AdminPoliciesPage'
 const ADMIN = { id: 2, role: 'admin', username: 'e2e.admin', policy_roles: { oil_correction_roles: 'admins' } }
 
 function renderPage(refreshUser = vi.fn()) {
-  render(<EuiProvider colorMode="light"><AdminPoliciesPage user={ADMIN} refreshUser={refreshUser} /></EuiProvider>)
+  render(<EuiProvider colorMode="light"><MemoryRouter initialEntries={['/admin_policies']}><AdminPoliciesPage user={ADMIN} refreshUser={refreshUser} /></MemoryRouter></EuiProvider>)
   return refreshUser
 }
 
