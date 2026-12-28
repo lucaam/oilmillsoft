@@ -4,6 +4,9 @@
 services:
   web:
     ports: !reset []
+    environment:
+      # nginx trusts Caddy's X-Forwarded-Proto only when it counts two proxies
+      OILMILL_NUM_PROXIES: "2"
 
   caddy:
     build:

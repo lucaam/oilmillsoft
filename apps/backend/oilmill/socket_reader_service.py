@@ -4,7 +4,8 @@ Scale reader service for EGT weighing devices.
 Supports three connection modes (configured via backend API or env vars):
 
   tcp_listen  — Opens a TCP server. The scale connects to this software.
-                (SCALE_TRANSPORT=tcp_listen, SCALE_PORT=9001)
+                (SCALE_TRANSPORT=tcp_listen, SCALE_PORT=9001; in a container SCALE_LISTEN_PORT,
+                the port published by docker-compose.prod.yml, wins over the settings page)
 
   tcp_connect — Connects to the scale's IP address.
                 (SCALE_TRANSPORT=tcp_connect, SCALE_HOST=<ip>, SCALE_PORT=5000)
@@ -284,6 +285,10 @@ def _build_config(remote: dict) -> dict:
         "transport_mode":           _get("transport_mode",           "SCALE_TRANSPORT",    "tcp_listen"),
         "scale_host":               _get("scale_host",               "SCALE_HOST",         ""),
         "scale_port":               int(_get("scale_port",           "SCALE_PORT",         9001)),
+        # tcp_listen: the port this reader listens on. In a container it is fixed by the port
+        # mapping (docker-compose.prod.yml publishes OILMILL_SCALE_PORT on 9001): SCALE_LISTEN_PORT
+        # wins over the settings page, which a compose file cannot follow.
+        "listen_port":              int(os.getenv("SCALE_LISTEN_PORT") or _get("scale_port", "SCALE_PORT", 9001)),
         "listen_host":              _get("listen_host",              "SCALE_LISTEN_HOST",  "0.0.0.0"),
         "serial_port":              _get("serial_port",              "SCALE_SERIAL_PORT",  ""),
         "baudrate":                 int(_get("baudrate",             "SCALE_BAUDRATE",     9600)),
@@ -303,6 +308,8 @@ def _build_config(remote: dict) -> dict:
 
 # ─── Core reader ──────────────────────────────────────────────────────────────
 
+UNRECOGNIZED_WARNING_SECONDS = 60.0
+
 class ScaleReader:
     def __init__(self, cfg: dict, backend_url: str, spool_path: Optional[str] = None):
         self._cfg = cfg
@@ -314,6 +321,9 @@ class ScaleReader:
         # One capture state per scale number, shared by connection threads.
         self._captures: Dict[str, WeightCapture] = {}
         self._lock = threading.Lock()
+        # frames no profile recognises since the last warning (a wrong indicator output format)
+        self._unrecognized = 0
+        self._unrecognized_warned_at: Optional[float] = None
 
     def _capture_for(self, scale_number: str) -> WeightCapture:
         key = scale_number or "default"
@@ -346,7 +356,12 @@ class ScaleReader:
 
     def _tcp_listen(self) -> None:
         host = self._cfg.get("listen_host", "0.0.0.0")
-        port = self._cfg["scale_port"]
+        port = self._cfg.get("listen_port") or self._cfg["scale_port"]
+        if port != self._cfg["scale_port"]:
+            logger.warning(
+                f"Listening on port {port} (SCALE_LISTEN_PORT), not on the settings page's {self._cfg['scale_port']}: "
+                "the indicator connects to the server's port published for the reader (OILMILL_SCALE_PORT)"
+            )
         srv = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         srv.bind((host, port))
@@ -460,10 +475,27 @@ class ScaleReader:
                 pass
             logger.info("Connection closed")
 
+    def _warn_unrecognized(self, raw: str) -> None:
+        """A warning at most every UNRECOGNIZED_WARNING_SECONDS, with the count since the last one:
+        an indicator sending another format streams frames continuously, and only a debug line
+        hid that no weighing was ever captured."""
+        now = time.monotonic()
+        with self._lock:
+            self._unrecognized += 1
+            if self._unrecognized_warned_at is not None and now - self._unrecognized_warned_at < UNRECOGNIZED_WARNING_SECONDS:
+                logger.debug(f"Unrecognized frame (len={len(raw)}): {raw!r}")
+                return
+            count, self._unrecognized = self._unrecognized, 0
+            self._unrecognized_warned_at = now
+        logger.warning(
+            f"Unrecognized frame (len={len(raw)}, {count} since the last warning): {raw[:100]!r}. "
+            "Set the indicator's output to a RALL, READ or PID frame"
+        )
+
     def _on_frame(self, raw: str) -> None:
         parsed = _parse_frame(raw)
         if parsed is None:
-            logger.debug(f"Unrecognized frame (len={len(raw)}): {raw!r}")
+            self._warn_unrecognized(raw)
             return
 
         cmd = parsed.get("command", "?")
@@ -594,7 +626,7 @@ class ScaleReader:
 # ─── Entry point ──────────────────────────────────────────────────────────────
 
 def main() -> None:
-    backend_url = os.getenv("BACKEND_URL", "http://backend:8000/api/v1")
+    backend_url = os.getenv("BACKEND_URL", "http://backend:8010/api/v1")
     logger.info(f"Booting — backend={backend_url}")
 
     remote = _fetch_remote_config(backend_url)
@@ -602,7 +634,7 @@ def main() -> None:
 
     mode = cfg["transport_mode"]
     if mode == "tcp_listen":
-        logger.info(f"Mode: listen on {cfg['listen_host']}:{cfg['scale_port']}")
+        logger.info(f"Mode: listen on {cfg['listen_host']}:{cfg['listen_port']}")
     elif mode == "tcp_connect":
         logger.info(f"Mode: connect to scale at {cfg['scale_host']}:{cfg['scale_port']}")
     elif mode == "serial":

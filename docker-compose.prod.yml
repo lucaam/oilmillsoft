@@ -1,25 +1,41 @@
-# Production stack (see docs/go-live.md):
-#   cp .env.example .env   # and fill in every secret
-#   docker compose -f docker-compose.prod.yml --env-file .env up -d --build
-#   docker compose -f docker-compose.prod.yml --env-file .env --profile scale --profile forklift up -d
+# Production stack (docs/go-live.md). From the repository root:
+#   cp .env.example .env    # and fill in every REQUIRED value
+#   docker compose up -d --build
+# .env names the compose files (COMPOSE_FILE: this one, plus infra/https/compose.yml for HTTPS) and
+# the device profiles (COMPOSE_PROFILES=scale,forklift), so every `docker compose` command, an
+# upgrade, scripts/backup.sh and scripts/restore.sh use the same set. Without COMPOSE_FILE pass
+# `-f docker-compose.prod.yml`: the repository's docker-compose.yml is the development stack.
 #
-# Only the web front end (nginx) is published. Postgres, Redis and the backend stay on the
-# internal network; nginx is the single trusted proxy (OILMILL_NUM_PROXIES=1). Services run
-# as the images' non-root users, with DEBUG off and no development defaults.
+# Only the web front end (nginx) is published; Postgres, Redis and the backend stay on the internal
+# network. The backend, the worker, beat, the scale reader and the forklift daemon run as non-root
+# users (uid 1000); nginx's master process is root (it binds port 80), its workers are not. DEBUG
+# off, no development defaults. OILMILL_ENV_FILE: the env file of the services when it is not .env
+# (a test copy of the stack, docs/go-live.md §3).
 name: oilmill
+
+# Docker's json-file logs grow without a limit otherwise
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: ${OILMILL_LOG_MAX_SIZE:-10m}
+    max-file: "${OILMILL_LOG_MAX_FILES:-5}"
 
 x-backend: &backend
   build:
     context: ./apps/backend
-  image: oilmill-backend:prod
+  # OILMILL_IMAGE_TAG: another tag keeps the previous images for a rollback, or apart from another stack
+  image: oilmill-backend:${OILMILL_IMAGE_TAG:-prod}
   restart: unless-stopped
-  env_file: .env
+  env_file: ${OILMILL_ENV_FILE:-.env}
+  logging: *logging
   environment: &backend-env
     OILMILL_DEBUG: "false"
     OILMILL_ENABLE_DEBUG_ENDPOINTS: "false"
-    OILMILL_NUM_PROXIES: "1"
+    # the proxies in front of the backend that append the client IP to X-Forwarded-For: 1 = nginx
+    # alone, 2 = Caddy (infra/https) or another TLS proxy in front of nginx
+    OILMILL_NUM_PROXIES: ${OILMILL_NUM_PROXIES:-1}
     OILMILL_USE_X_FORWARDED_HOST: "true"
-    OILMILL_DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
+    OILMILL_DATABASE_URL: postgresql://${POSTGRES_USER:?set POSTGRES_USER in .env}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@postgres:5432/${POSTGRES_DB:?set POSTGRES_DB in .env}
     OILMILL_REDIS_URL: redis://redis:6379/0
   depends_on:
     postgres:
@@ -27,14 +43,22 @@ x-backend: &backend
     redis:
       condition: service_healthy
 
+# After the backend is healthy, that is with the migrations applied: during an upgrade the new code
+# of the worker, beat and the devices never runs on the old schema.
+x-after-backend: &after-backend
+  depends_on:
+    backend:
+      condition: service_healthy
+
 services:
   postgres:
     image: postgres:16
     restart: unless-stopped
+    logging: *logging
     environment:
-      POSTGRES_DB: ${POSTGRES_DB}
-      POSTGRES_USER: ${POSTGRES_USER}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB:?set POSTGRES_DB in .env}
+      POSTGRES_USER: ${POSTGRES_USER:?set POSTGRES_USER in .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
@@ -46,6 +70,7 @@ services:
   redis:
     image: redis:7
     restart: unless-stopped
+    logging: *logging
     # Celery broker: never evict keys
     command: redis-server --maxmemory 256mb --maxmemory-policy noeviction --appendonly yes
     volumes:
@@ -69,32 +94,55 @@ services:
       - media:/app/media
       - static:/app/staticfiles
     healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8010/healthz').read()"]
+      # 127.0.0.1 and "backend" are always allowed hosts (config.settings.INTERNAL_HOSTS)
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8010/healthz', timeout=4).read()"]
       interval: 15s
       timeout: 5s
       retries: 5
-      # an upgrade runs the pending migrations (backfills included) before answering
-      start_period: 300s
+      # A first install or an upgrade runs the pending migrations (backfills included) before
+      # answering: failures do not count for 20 minutes, and the first success is "healthy" at once.
+      # Marked unhealthy before that, the services waiting for it would not start.
+      start_period: 1200s
 
   worker:
-    <<: *backend
+    <<: [*after-backend, *backend]
     command: celery -A config worker -l info --concurrency=2
     volumes:
       - media:/app/media
+    healthcheck:
+      # the worker answers on the broker (a stuck worker or a lost broker connection fail)
+      test: ["CMD-SHELL", "celery -A config inspect ping --destination celery@$$HOSTNAME --timeout 10 >/dev/null"]
+      interval: 60s
+      timeout: 30s
+      retries: 3
+      start_period: 60s
 
-  # Periodic tasks of config.settings.CELERY_BEAT_SCHEDULE only (audit retention, expired
-  # sessions; the SSO group sync only when OILMILL_OIDC_ENABLED is on).
+  # The periodic tasks of config.settings.CELERY_BEAT_SCHEDULE (docs/go-live.md §5): SIAN deadlines,
+  # reconciliation scan, office digest, booking no-shows, reminders and retention, audit retention,
+  # expired sessions and idempotency keys.
   beat:
-    <<: *backend
+    <<: [*after-backend, *backend]
     command: celery -A config beat -l info --schedule /tmp/celerybeat-schedule
+    healthcheck:
+      # beat writes its schedule file every few minutes while it runs
+      test: ["CMD", "python", "-c", "import glob, os, sys, time; f = glob.glob('/tmp/celerybeat-schedule*'); sys.exit(0 if f and time.time() - max(map(os.path.getmtime, f)) < 900 else 1)"]
+      interval: 60s
+      timeout: 10s
+      retries: 3
+      start_period: 120s
 
   web:
     build:
       context: .
       dockerfile: apps/web-ui/Dockerfile
       target: prod
-    image: oilmill-web:prod
+    image: oilmill-web:${OILMILL_IMAGE_TAG:-prod}
     restart: unless-stopped
+    logging: *logging
+    environment:
+      # 2 or more: a TLS proxy in front of nginx sets X-Forwarded-Proto and nginx forwards it;
+      # 1: nginx faces the browsers and never trusts the header (apps/web-ui/nginx/templates)
+      OILMILL_NUM_PROXIES: ${OILMILL_NUM_PROXIES:-1}
     ports:
       - "${OILMILL_HTTP_PORT:-80}:80"
     volumes:
@@ -103,48 +151,58 @@ services:
     depends_on:
       backend:
         condition: service_healthy
+        # nginx resolves the backend's address at start: restarted with a recreated backend
+        restart: true
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1/"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
 
-  # Scale reader (TCP or serial): --profile scale
+  # Scale reader (TCP or serial): profile "scale". Its health is the "seen N minutes ago" of the
+  # dashboard (a heartbeat every 5 minutes), whatever the transport.
   socket-reader:
-    <<: *backend
+    <<: [*after-backend, *backend]
     profiles: ["scale"]
     command: python -c "from oilmill.socket_reader_service import main; main()"
     environment:
       <<: *backend-env
-      SCALE_HOST: 0.0.0.0
-      SCALE_PORT: ${OILMILL_SCALE_PORT:-9001}
-      SCALE_ALLOWED_IPS: ${OILMILL_SCALE_ALLOWED_IPS}
-      SCALE_DEVICE_TOKEN: ${OILMILL_SCALE_DEVICE_TOKEN}
+      # tcp_listen: the reader listens on the container's 9001, published on the server's
+      # OILMILL_SCALE_PORT, where the indicator connects. The TCP port of the settings page is the
+      # scale's own in tcp_connect mode, with its address (scale host) set there too.
+      SCALE_LISTEN_PORT: "9001"
+      SCALE_ALLOWED_IPS: ${OILMILL_SCALE_ALLOWED_IPS:-}
+      SCALE_DEVICE_TOKEN: ${OILMILL_SCALE_DEVICE_TOKEN:-}
+      SCALE_ZERO_BAND_KG: ${OILMILL_SCALE_ZERO_BAND_KG:-2.0}
       BACKEND_URL: http://backend:8010/api/v1
       SCALE_SPOOL_PATH: /var/lib/oilmill/scale-spool.jsonl
     ports:
-      - "${OILMILL_SCALE_PORT:-9001}:${OILMILL_SCALE_PORT:-9001}"
-    # serial scales: devices: ["/dev/ttyUSB0:/dev/ttyUSB0"]
+      - "${OILMILL_SCALE_PORT:-9001}:9001"
+    # Serial scale: map the device and give the reader (uid 1000) the device's group (its number:
+    # `stat -c %g /dev/ttyUSB0` on the server, usually 20, dialout), in a compose.override.yml or here:
+    #   devices: ["/dev/ttyUSB0:/dev/ttyUSB0"]
+    #   group_add: ["20"]
     volumes:
       - scale_spool:/var/lib/oilmill
-    depends_on:
-      backend:
-        condition: service_healthy
 
-  # Extrim K54 forklift log daemon: --profile forklift
+  # Extrim K54 forklift log daemon: profile "forklift" (heartbeat in the dashboard, as the scale)
   forklift-daemon:
+    <<: *after-backend
     profiles: ["forklift"]
     build:
       context: ./services/ingestion
-    image: oilmill-ingestion:prod
+    image: oilmill-ingestion:${OILMILL_IMAGE_TAG:-prod}
     restart: unless-stopped
+    logging: *logging
     environment:
-      INGEST_DEVICE_TOKEN: ${OILMILL_FORKLIFT_DEVICE_TOKEN}
+      INGEST_DEVICE_TOKEN: ${OILMILL_FORKLIFT_DEVICE_TOKEN:-}
       BACKEND_URL: http://backend:8010
       FORKLIFT_LOG_PATH: /data/forklift/extrim.log
       INGEST_STATE_FILE: /data/state/forklift_offset.json
-    command: ["python", "-m", "ingestion.main", "daemon"]
     volumes:
       - ${OILMILL_FORKLIFT_LOG_DIR:-./data/forklift}:/data/forklift:ro
+      # read offset and dead letter (forklift_offset.deadletter.jsonl)
       - forklift_state:/data/state
-    depends_on:
-      backend:
-        condition: service_healthy
 
 volumes:
   postgres_data:

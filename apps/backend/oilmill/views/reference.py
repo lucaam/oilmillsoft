@@ -2,6 +2,7 @@ import re
 import unicodedata
 
 import requests
+from django.conf import settings
 from django.contrib.auth import get_user_model
 from rest_framework import permissions, status
 from rest_framework.decorators import api_view, permission_classes
@@ -41,7 +42,16 @@ def _split_street_type(street_name):
 @api_view(["GET"])
 @permission_classes([permissions.IsAuthenticated])
 def address_suggestions(request):
-    """Nominatim-backed address autocomplete, pre-resolved server-side against ISTAT communes."""
+    """Nominatim-backed address autocomplete, pre-resolved server-side against ISTAT communes.
+
+    What the office types goes to nominatim.openstreetmap.org, a third party. With
+    OILMILL_ADDRESS_LOOKUP_ENABLED off nothing leaves the server: 404 with the code
+    ``address_lookup_disabled``, whatever the query, and the UI hides the suggestions."""
+    if not settings.ADDRESS_LOOKUP_ENABLED:
+        return Response(
+            {"detail": "Suggerimento degli indirizzi disattivato in questa installazione.", "code": "address_lookup_disabled"},
+            status=status.HTTP_404_NOT_FOUND,
+        )
     query = (request.query_params.get("q") or "").strip()
     if len(query) < 5:
         return Response([])

@@ -30,8 +30,15 @@ if not SECRET_KEY or SECRET_KEY in {"unsafe-dev-key", "dev-secret-key"}:
 # Old keys still accepted for sessions/signatures during a key rotation.
 SECRET_KEY_FALLBACKS = env_list("OILMILL_SECRET_KEY_FALLBACKS")
 
-# "backend" is the compose service name used by the scale reader and the ingestion daemon.
-ALLOWED_HOSTS = env_list("OILMILL_ALLOWED_HOSTS", "*" if DEBUG else "localhost,127.0.0.1,backend")
+# Always accepted besides OILMILL_ALLOWED_HOSTS: the loopback names of the container healthcheck
+# (http://127.0.0.1:8010/healthz in docker-compose.prod.yml) and "backend", the compose service name
+# the scale reader and the forklift daemon call. Django refuses an unknown Host with a 400 before any
+# view (CommonMiddleware), so a list with only the public names kept the backend "unhealthy" and
+# nothing that waits for it started. None of them is reachable from the LAN as an address.
+INTERNAL_HOSTS = ["localhost", "127.0.0.1", "[::1]", "backend"]
+ALLOWED_HOSTS = env_list("OILMILL_ALLOWED_HOSTS", "*" if DEBUG else ",".join(INTERNAL_HOSTS))
+if "*" not in ALLOWED_HOSTS:
+    ALLOWED_HOSTS += [host for host in INTERNAL_HOSTS if host not in ALLOWED_HOSTS]
 
 INSTALLED_APPS = [
     "django.contrib.admin",
@@ -199,7 +206,9 @@ CHANNEL_LAYERS = {
                 {
                     "address": REDIS_URL,
                     "socket_timeout": 65,
-                    "socket_connect_timeout": 10,
+                    # the events are published from transaction.on_commit, inside the request: a
+                    # Redis host that does not answer costs about a second per group, not 10
+                    "socket_connect_timeout": 1,
                     "retry_on_timeout": True,
                     "health_check_interval": 30,
                     "socket_keepalive": True,
@@ -214,6 +223,19 @@ CHANNEL_LAYERS = {
 
 CELERY_BROKER_URL = REDIS_URL
 CELERY_RESULT_BACKEND = REDIS_URL
+# No code reads a task's result. Kept, each .delay() also subscribed to its result in Redis and,
+# with Redis down, that subscription retried for about 20 seconds inside the request.
+CELERY_TASK_IGNORE_RESULT = True
+# A broker that does not answer (Redis stopped, its host down or unreachable) must not hold a
+# request: a task queued in transaction.on_commit fails within a few seconds and is logged (a
+# notice becomes failed/broker_unavailable) instead of waiting for the system's TCP timeout and
+# kombu's retries (minutes with an unreachable host). The worker reconnects on its own.
+CELERY_BROKER_CONNECTION_TIMEOUT = 1
+CELERY_BROKER_TRANSPORT_OPTIONS = {
+    "socket_connect_timeout": 1, "socket_timeout": 3,
+    "max_retries": 1, "interval_start": 0, "interval_step": 0.5, "interval_max": 0.5,
+}
+CELERY_TASK_PUBLISH_RETRY_POLICY = {"max_retries": 1, "interval_start": 0, "interval_step": 0.5, "interval_max": 0.5}
 
 CELERY_TIMEZONE = TIME_ZONE
 CELERY_BEAT_SCHEDULE = {
@@ -312,6 +334,21 @@ REST_FRAMEWORK = {
 # (services.booking.verification_cap).
 BOOKING_VERIFICATIONS_PER_DAY = int(os.getenv("OILMILL_BOOKING_VERIFICATIONS_PER_DAY", "300"))
 BOOKING_VERIFICATIONS_PER_CONTACT_PER_DAY = int(os.getenv("OILMILL_BOOKING_VERIFICATIONS_PER_CONTACT_PER_DAY", "6"))
+
+# The address suggestions of the customer form send what the office types to Nominatim
+# (nominatim.openstreetmap.org, a third party). Off: views.reference.address_suggestions answers
+# 404/address_lookup_disabled and nothing leaves the server (docs/go-live.md, data to third parties).
+ADDRESS_LOOKUP_ENABLED = env_bool("OILMILL_ADDRESS_LOOKUP_ENABLED", True)
+
+# Messages that leave the server: the notices' e-mails and SMS (services.notices.deliver, the
+# bookings' too) and the web pushes. Off on a restored copy or a test stack: its database holds the
+# real customers' contacts and the real SMTP and SMS settings (docs/go-live.md §3). A notice is then
+# failed/channel_disabled, nothing is sent.
+OUTBOUND_MESSAGES_ENABLED = env_bool("OILMILL_OUTBOUND_MESSAGES_ENABLED", True)
+if not OUTBOUND_MESSAGES_ENABLED:
+    # without its private key the web push sends nothing (push_notifications._vapid reads it from
+    # the environment at every send, in the backend and in the worker)
+    os.environ.pop("OILMILL_VAPID_PRIVATE_KEY", None)
 
 # Wrong passwords in 15 minutes before the login refuses a username (oilmill.throttling):
 # per (username, client IP), and per username from any IP (``manage.py unlock_login``).

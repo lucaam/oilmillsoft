@@ -500,7 +500,8 @@ def _mark_broker_unavailable(notification_id) -> None:
 def _enqueue_after_commit(notification_id) -> None:
     def _send():
         try:
-            send_notification_task.delay(notification_id)
+            # retry=False: a broker down answers at once (config.settings, CELERY_BROKER_*)
+            send_notification_task.apply_async((notification_id,), retry=False)
         except Exception:
             logger.warning("Notice %s: broker unavailable, not queued", notification_id)
             _mark_broker_unavailable(notification_id)
@@ -1028,6 +1029,8 @@ def _send_sms(config, recipient, body):
 def deliver(channel, config, recipient, subject, body) -> str:
     """Send with up to SEND_ATTEMPTS attempts on network errors: "" when sent, otherwise the
     error code."""
+    if not settings.OUTBOUND_MESSAGES_ENABLED:
+        return CHANNEL_DISABLED  # a restored copy or a test stack: nothing leaves (config.settings)
     for attempt in range(SEND_ATTEMPTS):
         try:
             if channel == EMAIL:

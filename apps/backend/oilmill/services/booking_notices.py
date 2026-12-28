@@ -112,7 +112,8 @@ def publish(notification) -> None:
 def _enqueue_after_commit(notification_id) -> None:
     def _send_later():
         try:
-            send_booking_notification_task.delay(notification_id)
+            # retry=False: a broker down answers at once (config.settings, CELERY_BROKER_*)
+            send_booking_notification_task.apply_async((notification_id,), retry=False)
         except Exception:
             logger.warning("Booking notice %s: broker unavailable, not queued", notification_id)
             _mark(notification_id, CustomerNotification.STATUS_FAILED, notices.BROKER_UNAVAILABLE)
