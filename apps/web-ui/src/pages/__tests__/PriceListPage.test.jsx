@@ -47,7 +47,7 @@ describe('PriceListPage, VAT', { timeout: 20_000 }, () => {
     const callout = await screen.findByTestId('price-vat-callout')
     await waitFor(() => expect(callout).toHaveAttribute('data-prices-include-vat', 'true'))
     expect(callout).toHaveTextContent('Prezzi IVA inclusa')
-    expect(callout).toHaveTextContent('Aliquota di default 4 %')
+    expect(callout).toHaveTextContent('aliquota di default 4 %')
     const rates = screen.getAllByTestId('price-item-vat').map((cell) => cell.textContent)
     expect(rates).toEqual(['default (4 %)', '22 %'])
   })

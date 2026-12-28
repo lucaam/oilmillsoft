@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button, Group, Loader, NativeSelect, Paper, Stack, Switch, Text, Title } from '@mantine/core'
-import { IconCircleCheck, IconLock } from '@tabler/icons-react'
+import { IconLock } from '@tabler/icons-react'
 import { can } from '../../capabilities'
 import { ApiError, describeError } from '../../lib/api'
 import { formatDateTime } from '../../lib/format'
 import OnlineOnly, { useOnlineOnly } from '../../offline/OnlineOnly'
-import { ErrorAlert } from '../../ui'
+import { ErrorAlert, notify } from '../../ui'
 import { loadPolicy, savePolicy } from './retailApi'
 import { POLICY_CHOICES } from './retailModel'
 import RetryButton from '../einvoicing/RetryButton'
@@ -35,7 +35,6 @@ function Policy({ canWrite, onSaved }) {
   const [saveError, setSaveError] = useState('')
   const [fieldErrors, setFieldErrors] = useState({})
   const [saving, setSaving] = useState(false)
-  const [justSaved, setJustSaved] = useState(false)
   const mounted = useRef(true)
 
   const apply = (data) => {
@@ -68,7 +67,6 @@ function Policy({ canWrite, onSaved }) {
   const dirty = Object.keys(changes).length > 0
   const set = (field, value) => {
     setForm((previous) => ({ ...previous, [field]: value }))
-    setJustSaved(false)
   }
 
   const save = async (event) => {
@@ -77,10 +75,9 @@ function Policy({ canWrite, onSaved }) {
     setSaving(true)
     setSaveError('')
     setFieldErrors({})
-    setJustSaved(false)
     try {
       apply(await savePolicy(changes))
-      setJustSaved(true)
+      notify.success(t('retail.policy.saved'), null, { 'data-test-subj': 'policy-retail-saved' })
       onSaved?.()
     } catch (err) {
       if (err instanceof ApiError && err.code === 'invalid_policy') setFieldErrors(err.data?.errors ?? {})
@@ -113,12 +110,6 @@ function Policy({ canWrite, onSaved }) {
           <Switch label={t('retail.policy.retail_return_restock')} description={t('retail.policy.retail_return_restock_help')} checked={Boolean(form.retail_return_restock)}
             disabled={!canWrite} error={fieldErrors.retail_return_restock} onChange={(event) => set('retail_return_restock', event.currentTarget.checked)}
             data-test-subj="policy-retail-retail_return_restock" />
-          {justSaved && (
-            <Group gap={6} c="green.8" data-test-subj="policy-retail-saved">
-              <IconCircleCheck size={18} aria-hidden />
-              <Text size="sm">{t('retail.policy.saved')}</Text>
-            </Group>
-          )}
           <ErrorAlert error={saveError} data-test-subj="policy-retail-save-error" />
           <Group justify="space-between" align="center" wrap="wrap">
             <Text size="xs" c="dimmed">

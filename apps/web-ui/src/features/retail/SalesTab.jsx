@@ -174,8 +174,12 @@ export default function SalesTab({ user }) {
     </Button>
   )
   const columns = [
-    { field: 'id', name: t('retail.sales.number'), render: (id, sale) => <span data-test-subj={`retail-sale-row-${id}`}>{`#${id}`}{sale.customer ? ` · ${sale.customer.customer_number}` : ''}</span> },
-    { field: 'created_at', name: t('retail.sales.time'), render: (value, sale) => formatTime(sale.confirmed_at || value) },
+    { field: 'id', name: t('retail.sales.number'), render: (id, sale) => (
+      <div>
+        <Text size="sm" fw={600} data-test-subj={`retail-sale-row-${id}`}>{`#${id}`}{sale.customer ? ` · ${sale.customer.customer_number}` : ''}</Text>
+        <Text size="xs" c="dimmed">{formatTime(sale.confirmed_at || sale.created_at)}</Text>
+      </div>
+    ) },
     { field: 'lines', name: t('retail.sales.lines'), render: (lines) => lines.map((line) => `${line.units}× ${lineLabel(line)}${line.returned_units ? ` (${t('retail.sales.returned', { units: line.returned_units })})` : ''}`).join('; ') },
     { field: 'total_amount', name: t('retail.sales.total'), align: 'right', render: (value) => formatEuro(value) },
     { field: 'amount_cash', name: t('retail.sales.payment'), render: (_value, sale) => t('retail.sales.split', {

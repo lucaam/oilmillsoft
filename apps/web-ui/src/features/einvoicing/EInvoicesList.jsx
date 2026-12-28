@@ -127,10 +127,10 @@ export default function EInvoicesList({ user, tab, onOpen, reloadKey = 0 }) {
   ], [series, t])
   const empty = loading && !data ? t('einvoicing.list.loading') : filters.q ? t('einvoicing.list.empty_search', { q: filters.q }) : t(`einvoicing.list.empty_${tab}`)
 
+  // taxable, VAT and the SdI id are in the drawer: the list keeps what tells the invoices apart
   const head = [
     t('einvoicing.columns.number'), t('einvoicing.columns.type'), t('einvoicing.columns.date'), t('einvoicing.columns.customer'),
-    [t('einvoicing.columns.taxable'), 'right'], [t('einvoicing.columns.vat'), 'right'], [t('einvoicing.columns.total'), 'right'],
-    t('einvoicing.columns.status'), t('einvoicing.columns.sdi_id'), t('einvoicing.columns.actions'),
+    [t('einvoicing.columns.total'), 'right'], t('einvoicing.columns.status'), t('einvoicing.columns.actions'),
   ].map((column) => (Array.isArray(column) ? column : [column]))
 
   return (
@@ -173,7 +173,7 @@ export default function EInvoicesList({ user, tab, onOpen, reloadKey = 0 }) {
       {(data || !error) && (
         <Box data-test-subj="einvoice-table">
           {loading && data && <Progress size={3} value={100} striped animated aria-label={t('table.refreshing')} />}
-          <Table.ScrollContainer minWidth={960} type="native">
+          <Table.ScrollContainer minWidth={760} type="native">
             <Table verticalSpacing="xs" highlightOnHover tabularNums>
               <Table.Thead>
                 <Table.Tr>
@@ -208,8 +208,6 @@ export default function EInvoicesList({ user, tab, onOpen, reloadKey = 0 }) {
                     <Table.Td><span title={t(`einvoicing.document_types.${row.document_type}`, { defaultValue: row.document_type })}>{row.document_type}</span></Table.Td>
                     <Table.Td>{formatDay(row.issued_on)}</Table.Td>
                     <Table.Td>{`${row.customer_number} · ${row.customer_name}`}</Table.Td>
-                    <Table.Td ta="right">{formatEuro(row.taxable_amount)}</Table.Td>
-                    <Table.Td ta="right">{formatEuro(row.vat_amount)}</Table.Td>
                     <Table.Td ta="right" data-test-subj="einvoice-row-total">
                       {formatEuro(row.total_amount)}
                       {row.stamp_duty_amount && <Text size="xs" c="dimmed">{t('einvoicing.list.stamp_duty', { amount: formatEuro(row.stamp_duty_amount) })}</Text>}
@@ -225,7 +223,6 @@ export default function EInvoicesList({ user, tab, onOpen, reloadKey = 0 }) {
                         )}
                       </Group>
                     </Table.Td>
-                    <Table.Td>{row.sdi_id || '—'}</Table.Td>
                     <Table.Td>
                       <Button variant="subtle" size="compact-sm" leftSection={<IconFolderOpen size={14} />} onClick={() => onOpen(row.id)} data-test-subj="einvoice-open">
                         {t('einvoicing.list.open')}

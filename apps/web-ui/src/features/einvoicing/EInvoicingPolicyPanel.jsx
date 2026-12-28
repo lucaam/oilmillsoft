@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button, Group, Loader, Paper, SimpleGrid, Stack, Switch, Text, TextInput, Title } from '@mantine/core'
-import { IconCircleCheck, IconLock } from '@tabler/icons-react'
+import { IconLock } from '@tabler/icons-react'
 import { can } from '../../capabilities'
 import { ApiError, apiFetch, describeError } from '../../lib/api'
 import { formatDateTime } from '../../lib/format'
 import { useOnlineOnly } from '../../offline/OnlineOnly'
-import { ErrorAlert } from '../../ui'
+import { ErrorAlert, notify } from '../../ui'
 import { POLICY_PATH } from './einvoicingApi'
 import RetryButton from './RetryButton'
 
@@ -38,7 +38,6 @@ export default function EInvoicingPolicyPanel({ user, onSaved }) {
   const [saveError, setSaveError] = useState('')
   const [errors, setErrors] = useState({})
   const [saving, setSaving] = useState(false)
-  const [justSaved, setJustSaved] = useState(false)
   const mounted = useRef(true)
   const busyRef = useRef(false)
 
@@ -87,7 +86,6 @@ export default function EInvoicingPolicyPanel({ user, onSaved }) {
   const set = (field, value) => {
     setForm((previous) => ({ ...previous, [field]: value }))
     setErrors((previous) => ({ ...previous, [field]: undefined }))
-    setJustSaved(false)
   }
 
   const save = async (event) => {
@@ -97,13 +95,12 @@ export default function EInvoicingPolicyPanel({ user, onSaved }) {
     setSaving(true)
     setSaveError('')
     setErrors({})
-    setJustSaved(false)
     try {
       const data = await apiFetch(POLICY_PATH, { method: 'PATCH', body: changes })
       if (!mounted.current) return
       setSaved(data)
       setForm(toForm(data))
-      setJustSaved(true)
+      notify.success(t('einvoicing.policy.saved'), null, { 'data-test-subj': 'policy-einvoicing-saved' })
       onSaved?.()
     } catch (err) {
       if (err instanceof ApiError && err.code === 'invalid_policy') setErrors(err.data?.errors ?? {})
@@ -152,12 +149,6 @@ export default function EInvoicingPolicyPanel({ user, onSaved }) {
           <Switch label={t('einvoicing.policy.bollo_label')} description={t('einvoicing.policy.bollo_help')} checked={form.bollo_charged_to_customer} disabled={!canWrite}
             error={message('bollo_charged_to_customer')} onChange={(event) => set('bollo_charged_to_customer', event.currentTarget.checked)} data-test-subj="policy-einvoicing-bollo" />
           <ErrorAlert error={saveError} data-test-subj="policy-einvoicing-save-error" />
-          {justSaved && (
-            <Group gap={6} c="green.8" data-test-subj="policy-einvoicing-saved">
-              <IconCircleCheck size={18} aria-hidden />
-              <Text size="sm">{t('einvoicing.policy.saved')}</Text>
-            </Group>
-          )}
           <Group justify="space-between" align="center" wrap="wrap">
             {saved.updated_at ? (
               <Text size="xs" c="dimmed" data-test-subj="policy-einvoicing-updated">

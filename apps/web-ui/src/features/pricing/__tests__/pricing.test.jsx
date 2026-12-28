@@ -1,11 +1,6 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const toasts = []
-vi.mock('../../../notifications/NotificationProvider', () => ({
-  useNotificationContext: () => ({ addToast: (toast) => toasts.push(toast) }),
-}))
-
 import undoStore from '../../../lib/undoStore'
 import UiProvider from '../../../ui/UiProvider'
 import ChargesButton from '../ChargesButton'
@@ -44,7 +39,6 @@ const charges = (lines, extra = {}) => ({
 
 beforeEach(() => undoStore.clearLastAction())
 afterEach(() => {
-  toasts.length = 0
   vi.unstubAllGlobals()
 })
 

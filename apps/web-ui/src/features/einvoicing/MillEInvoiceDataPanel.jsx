@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button, Fieldset, Group, NativeSelect, Paper, SimpleGrid, Skeleton, Stack, Text, TextInput, Title } from '@mantine/core'
-import { IconAlertTriangle, IconCircleCheck } from '@tabler/icons-react'
+import { IconAlertTriangle } from '@tabler/icons-react'
 import { can } from '../../capabilities'
 import { apiFetch, describeError } from '../../lib/api'
 import { millToday } from '../../lib/format'
 import { useOnlineOnly } from '../../offline/OnlineOnly'
-import { DecimalInput, ErrorAlert } from '../../ui'
+import { DecimalInput, ErrorAlert, notify } from '../../ui'
 import { FISCAL_REGIME_RE, SDI_CODE_RE, decimalText, isEmail, loadCodeTables } from './einvoicingApi'
 
 // The mill's FatturaPA data (CedentePrestatore) in the settings, next to its legal data: the
@@ -56,7 +56,6 @@ export default function MillEInvoiceDataPanel({ user }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(null)
   const [fieldErrors, setFieldErrors] = useState({})
-  const [done, setDone] = useState(false)
   const busyRef = useRef(false)
 
   const load = useCallback(async (signal) => {
@@ -95,7 +94,6 @@ export default function MillEInvoiceDataPanel({ user }) {
   const set = (field) => (value) => {
     setForm((previous) => ({ ...previous, [field]: value }))
     setFieldErrors((previous) => ({ ...previous, [field]: null }))
-    setDone(false)
     setError(null)
   }
 
@@ -110,7 +108,7 @@ export default function MillEInvoiceDataPanel({ user }) {
       const data = await apiFetch('/app-settings/', { method: 'PATCH', body: changes })
       setSaved(pick(data))
       setForm(pick(data))
-      setDone(true)
+      notify.success(t('einvoicing.mill.saved'), null, { 'data-test-subj': 'settings-einvoice-saved' })
     } catch (failure) {
       const data = failure?.data
       if (data && typeof data === 'object') {
@@ -203,12 +201,6 @@ export default function MillEInvoiceDataPanel({ user }) {
               </>
             ))}
             <ErrorAlert error={error} data-test-subj="settings-einvoice-save-error" />
-            {done && (
-              <Group gap={6} c="green.8" data-test-subj="settings-einvoice-saved">
-                <IconCircleCheck size={18} aria-hidden />
-                <Text size="sm">{t('einvoicing.mill.saved')}</Text>
-              </Group>
-            )}
             <Group justify="flex-end">
               <Button type="submit" loading={busy} disabled={!dirty || invalid || offline.disabled} data-test-subj="settings-einvoice-save">
                 {t('einvoicing.mill.save')}

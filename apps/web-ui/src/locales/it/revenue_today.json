@@ -13,7 +13,7 @@
       "yesterday": "Ieri",
       "week": "Settimana"
     },
-    "range_invalid": "Intervallo non valido: la data iniziale deve precedere quella finale e il periodo può essere al massimo di {{days}} giorni.",
+    "range_invalid": "La data iniziale deve precedere la finale, per al massimo {{days}} giorni.",
     "none_in_period": "Nessun ricavo nel periodo",
     "edit_price_for": "Prezzo al kg di {{customer}}",
     "edit_price_scope": "Vale per le pesate validate del periodo {{period}}: {{count}} pesate, {{kg}}.",
@@ -60,7 +60,7 @@
     "caption": "Ricavi per cliente",
     "search": "Cerca clienti",
     "reprice_blocked_title": "Prezzo non cambiato: alcune partite hanno gli addebiti chiusi",
-    "reprice_blocked_text": "Il nuovo prezzo vale per tutte le pesate del periodo o per nessuna. Un amministratore riapre gli addebiti di queste partite dalla coda, poi riprova.",
+    "reprice_blocked_text": "Il prezzo vale per tutte le pesate del periodo o per nessuna: riapri prima gli addebiti di queste partite dalla coda.",
     "reprice_blocked_partite": "Partite: {{list}}",
     "reprice_blocked_weighings": "Pesate: {{list}}",
     "reprice_blocked_partita": "n. {{number}}",

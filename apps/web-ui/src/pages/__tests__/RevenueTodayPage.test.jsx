@@ -4,14 +4,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 configure({ asyncUtilTimeout: 10_000 })
 
-const toasts = []
-vi.mock('../../notifications/NotificationProvider', () => ({
-  useNotificationContext: () => ({ addToast: (toast) => toasts.push(toast) }),
-}))
 // the F3 slot stays mounted in the customer's details, with the row's partita lines
 const { partitaLines } = vi.hoisted(() => ({ partitaLines: vi.fn(() => null) }))
 vi.mock('../../features/pricing/RevenuePartitaLines', () => ({ default: partitaLines }))
 
+import { notifications } from '@mantine/notifications'
 import RevenueTodayPage, { periodRange, revenueRow, shiftDay } from '../RevenueTodayPage'
 import UiProvider from '../../ui/UiProvider'
 
@@ -41,7 +38,8 @@ const ANNA = {
 
 let fetchMock
 beforeEach(() => {
-  toasts.length = 0
+  // the toasts of the earlier tests: Mantine keeps them in one store
+  notifications.clean()
   partitaLines.mockClear()
   fetchMock = vi.fn(async (url, options = {}) => {
     if (options.method === 'PATCH') return { ok: true, status: 200, json: async () => ({ ...MARIO }) }
@@ -151,7 +149,7 @@ describe('RevenueTodayPage', { timeout: 20_000 }, () => {
     expect(within(blocked).getByTestId('revenue-price-blocked-weighings')).toHaveTextContent('Pesate: 1, 2')
     // the modal stays, nothing was repriced, and no success toast
     expect(screen.getByTestId('revenue-price-modal')).toBeInTheDocument()
-    expect(toasts).toEqual([])
+    expect(screen.queryByTestId('toast')).toBeNull()
     expect(fetchMock.mock.calls.filter(([url]) => String(url).includes('/queue-tickets/'))).toHaveLength(1)
   })
 

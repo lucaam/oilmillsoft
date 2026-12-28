@@ -1,11 +1,11 @@
 import { useCallback, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useSearchParams } from 'react-router-dom'
-import { Alert, Button } from '@mantine/core'
+import { Button, Tooltip } from '@mantine/core'
 import { IconCash, IconFileImport, IconInfoCircle, IconPlus } from '@tabler/icons-react'
 import { can } from '../capabilities'
 import OnlineOnly from '../offline/OnlineOnly'
-import { Page } from '../ui'
+import { Page, StatusBadge } from '../ui'
 import EInvoiceFlyout from '../features/einvoicing/EInvoiceFlyout'
 import EInvoicesList from '../features/einvoicing/EInvoicesList'
 import NewEInvoiceFlyout from '../features/einvoicing/NewEInvoiceFlyout'
@@ -64,6 +64,14 @@ export default function EInvoicesPage({ user }) {
   return (
     <Page
       title={t('nav.einvoices')}
+      badge={(
+        // the adapter is the manual one: nothing leaves the mill by itself
+        <Tooltip label={t('einvoicing.page.manual_notice')}>
+          <StatusBadge tone="info" variant="outline" leftSection={<IconInfoCircle size={12} />} tabIndex={0} data-test-subj="einvoice-manual-notice">
+            {t('einvoicing.page.manual_badge')}
+          </StatusBadge>
+        </Tooltip>
+      )}
       description={t('einvoicing.page.description')}
       help="einvoices"
       actions={actions}
@@ -72,7 +80,6 @@ export default function EInvoicesPage({ user }) {
       onTabChange={(next) => update({ tab: next })}
       data-test-subj="einvoice-page"
     >
-      <Alert color="blue" variant="light" icon={<IconInfoCircle size={18} />} title={t('einvoicing.page.manual_notice')} data-test-subj="einvoice-manual-notice" />
       <EInvoicesList key={tab} user={user} tab={tab} onOpen={open} reloadKey={reloadKey} />
       {openId && (
         <EInvoiceFlyout

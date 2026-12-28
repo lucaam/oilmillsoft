@@ -13,7 +13,7 @@
       "yesterday": "Yesterday",
       "week": "Week"
     },
-    "range_invalid": "Invalid range: the start date must come before the end date and the period can be at most {{days}} days.",
+    "range_invalid": "The start date must come before the end, for at most {{days}} days.",
     "none_in_period": "No revenue in this period",
     "edit_price_for": "Price per kg of {{customer}}",
     "edit_price_scope": "Applies to the validated weighings of {{period}}: {{count}} weighings, {{kg}}.",
@@ -60,7 +60,7 @@
     "caption": "Revenue per customer",
     "search": "Search customers",
     "reprice_blocked_title": "Price not changed: some partite have closed charges",
-    "reprice_blocked_text": "The new price applies to every weighing of the period or to none. An administrator reopens the charges of these partite from the queue, then try again.",
+    "reprice_blocked_text": "The price applies to all the weighings of the period or to none: reopen the charges of these partite from the queue first.",
     "reprice_blocked_partite": "Partite: {{list}}",
     "reprice_blocked_weighings": "Weighings: {{list}}",
     "reprice_blocked_partita": "no. {{number}}",

@@ -2,10 +2,6 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const toasts = []
-vi.mock('../../../notifications/NotificationProvider', () => ({
-  useNotificationContext: () => ({ addToast: (toast) => toasts.push(toast) }),
-}))
 // the pickers search the customers on the server: a button that picks C0007 is enough here
 vi.mock('../../../components/CustomerComboBox', () => ({
   default: ({ onChange, 'data-test-subj': subj }) => <button type="button" data-test-subj={subj} onClick={() => onChange(7)}>pick</button>,
@@ -28,6 +24,7 @@ import { linesFromDraft, validateLines } from '../FreeLinesEditor'
 import {
   codeText, decimalText, divideDecimal, errorDetails, invoicedCharges, isPositiveDecimal, itemText, parsePrice, parseQuantity, parseRate,
 } from '../einvoicingApi'
+import { notifications } from '@mantine/notifications'
 import { ApiError } from '../../../lib/api'
 
 // WG-F (docs/specs/parere-ondata-g.md §3): the e-invoices page with its tabs and lists, the draft
@@ -125,8 +122,9 @@ const TABLES = {
 }
 
 beforeEach(() => {
-  toasts.length = 0
   i18n.changeLanguage('it')
+  // the toasts of the earlier tests: Mantine keeps them in one store
+  notifications.clean()
 })
 afterEach(() => {
   vi.unstubAllGlobals()
@@ -224,7 +222,7 @@ describe('EInvoicesPage', { timeout: 30_000 }, () => {
     expect(within(screen.getByTestId('einvoice-page')).getByRole('heading', { name: 'Fatture elettroniche', level: 1 })).toBeInTheDocument()
     expect(['drafts', 'issued', 'rejected', 'all'].map((id) => screen.getByTestId(`einvoice-tab-${id}`).textContent))
       .toEqual(['Bozze', 'Emesse e inviate', 'Esiti e scarti', 'Tutte'])
-    expect(screen.getByTestId('einvoice-manual-notice')).toHaveTextContent('non invia nulla')
+    expect(screen.getByTestId('einvoice-manual-notice')).toHaveTextContent('Invio manuale allo SdI')
     const row = await screen.findByTestId('einvoice-row-5')
     expect(row).toHaveTextContent('Bozza n. 5')
     expect(row).toHaveTextContent('C0007 · Oleificio Cliente S.r.l.')
@@ -352,7 +350,7 @@ describe('the draft flyout', { timeout: 30_000 }, () => {
     expect(writes[1].headers['Idempotency-Key']).toBeTruthy()
     // the outcome in the flyout: a toast would cover its footer
     expect(await within(flyout).findByTestId('einvoice-action-done')).toHaveTextContent('Fattura A/1 generata, collegata a 1 incasso.')
-    expect(toasts).toEqual([])
+    expect(screen.queryByTestId('toast')).toBeNull()
     expect(within(flyout).getByTestId('einvoice-status')).toHaveTextContent('Generata')
     expect(within(flyout).getByTestId('einvoice-warnings')).toHaveTextContent('Fattura in ritardo: 13 giorni')
     expect(within(flyout).getByTestId('einvoice-file-name')).toHaveTextContent('IT01234567897_00001.xml')
@@ -422,7 +420,7 @@ describe('the draft flyout', { timeout: 30_000 }, () => {
     expect(within(flyout).getByTestId('einvoice-form-series')).toHaveTextContent('Predefinita del tipo (D), scelta al salvataggio')
     // the date is shown as it is: the server moves it only while it is the previous type's default
     expect(within(flyout).getByTestId('einvoice-form-date')).toHaveValue('2026-11-20')
-    expect(flyout).toHaveTextContent('Al salvataggio: se è la data predefinita del tipo precedente diventa quella del nuovo tipo, altrimenti resta questa')
+    expect(flyout).toHaveTextContent('Se non ne scrivi una, al salvataggio prende la data del nuovo tipo.')
     // back to TD01: the draft's own series and date again
     fireEvent.change(within(flyout).getByTestId('einvoice-form-type'), { target: { value: 'TD01' } })
     expect(within(flyout).getByTestId('einvoice-form-series')).toHaveValue('A')
@@ -981,7 +979,7 @@ describe('the SdI receipts from the page', { timeout: 30_000 }, () => {
     const modal = await screen.findByTestId('einvoice-receipts-modal')
     const input = within(modal).getByTestId('einvoice-receipts-file')
     expect(input.getAttribute('accept').split(',')).toEqual(expect.arrayContaining(['.xml', '.p7m']))
-    expect(modal).toHaveTextContent('file XML o firmati .p7m')
+    expect(modal).toHaveTextContent('Ricevute XML o .p7m')
     const files = ['IT01234567897_00001_RC_001.xml.p7m', 'doctype.xml', 'senza-hash.xml', 'busta.xml']
       .map((name) => new File(['x'], name))
     fireEvent.change(input, { target: { files } })

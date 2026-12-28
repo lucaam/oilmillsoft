@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Alert, Box, Button, Group, Loader, Modal, NativeSelect, Paper, Radio, Skeleton, Stack, Switch, Text, TextInput, Title } from '@mantine/core'
+import { ActionIcon, Alert, Box, Button, Group, Loader, Modal, NativeSelect, Paper, Radio, Skeleton, Stack, Switch, Text, TextInput, Title, Tooltip } from '@mantine/core'
 import { IconCopy, IconInfoCircle, IconLock, IconPencil, IconPlus, IconTag, IconTrash } from '@tabler/icons-react'
 import { can } from '../capabilities'
 import { AUTO_UNITS, KINDS, MILLING_UNITS, UNITS, parsePrice, unitPriceText } from '../features/pricing/pricingFormat'
@@ -414,9 +414,14 @@ export default function PriceListPage({ user }) {
   }
   const columns = [
     { field: 'code', name: t('price_list.page.col_code') },
-    { field: 'name', name: t('price_list.page.col_name') },
+    { field: 'name', name: t('price_list.page.col_name'), render: (name, item) => (
+      <Group gap={6} wrap="wrap">
+        <span>{name}</span>
+        {item.auto_apply && <StatusBadge size="sm" variant="outline">{t('price_list.page.col_auto')}</StatusBadge>}
+        {!item.is_active && <StatusBadge size="sm">{t('price_list.page.inactive')}</StatusBadge>}
+      </Group>
+    ) },
     { field: 'kind', name: t('price_list.page.col_kind'), render: (kind) => kindLabel(kind, t) },
-    { field: 'unit', name: t('price_list.page.col_unit'), render: (unit) => t(`price_list.unit_names.${unit}`) },
     { field: 'price_member', name: t('price_list.page.col_member'), align: 'right', render: (value, item) => unitPriceText(value, item.unit, t) },
     { field: 'price_non_member', name: t('price_list.page.col_non_member'), align: 'right', render: (value, item) => unitPriceText(value, item.unit, t) },
     { id: 'minimum', name: t('price_list.page.col_minimum'), render: (item) => (item.kind === 'milling' ? minimumText(item) : '—') },
@@ -426,8 +431,6 @@ export default function PriceListPage({ user }) {
       align: 'right',
       render: (value) => <span data-test-subj="price-item-vat">{vatRateText(value, detail?.default_vat_rate, t)}</span>,
     },
-    { field: 'auto_apply', name: t('price_list.page.col_auto'), render: (value) => (value ? <StatusBadge variant="outline">{t('price_list.page.yes')}</StatusBadge> : '—') },
-    { field: 'is_active', name: t('price_list.page.col_active'), render: (value) => (value ? t('price_list.page.yes') : <StatusBadge>{t('price_list.page.no')}</StatusBadge>) },
   ]
   const rowActions = editable ? [{
     name: t('price_list.page.item_edit'),
@@ -450,18 +453,15 @@ export default function PriceListPage({ user }) {
 
   return (
     <Page title={t('nav.price_list')} description={t('price_list.page.description')} help="price_list" actions={actions}>
-      {/* how the prices read follows the policy (Regole amministrative > Crediti) */}
-      <Alert
-        color="blue"
-        variant="light"
-        icon={<IconInfoCircle size={18} />}
-        title={detail?.prices_include_vat === false ? t('price_list.page.vat_excluded') : t('price_list.page.vat_included')}
-        data-test-subj="price-vat-callout"
-        data-prices-include-vat={detail ? String(detail.prices_include_vat !== false) : undefined}
-      >
-        {detail?.prices_include_vat === false ? t('price_list.page.vat_excluded_text') : t('price_list.page.vat_included_text')}
-        {detail?.default_vat_rate ? ` ${t('price_list.page.vat_default_text', { rate: formatNumber(detail.default_vat_rate, { maximumFractionDigits: 2 }) })}` : ''}
-      </Alert>
+      <Group gap={6} wrap="nowrap" data-test-subj="price-vat-callout" data-prices-include-vat={detail ? String(detail.prices_include_vat !== false) : undefined}>
+        <Text size="sm" fw={600}>
+          {detail?.prices_include_vat === false ? t('price_list.page.vat_excluded') : t('price_list.page.vat_included')}
+          {detail?.default_vat_rate ? ` · ${t('price_list.page.vat_default_text', { rate: formatNumber(detail.default_vat_rate, { maximumFractionDigits: 2 }) })}` : ''}
+        </Text>
+        <Tooltip label={`${detail?.prices_include_vat === false ? t('price_list.page.vat_excluded_text') : t('price_list.page.vat_included_text')} ${t('price_list.page.vat_mode_help')}`}>
+          <ActionIcon variant="subtle" color="gray" size="sm" aria-label={t('price_list.page.vat_mode_help')}><IconInfoCircle size={16} /></ActionIcon>
+        </Tooltip>
+      </Group>
       {!can(user, 'price_list.write') && <Text size="sm" c="dimmed" data-test-subj="price-list-read-only">{t('price_list.page.read_only')}</Text>}
       {offline.reason && <Text size="xs" c="dimmed">{offline.reason}</Text>}
       <ErrorAlert error={error} data-test-subj="price-list-error" />
