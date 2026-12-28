@@ -958,10 +958,6 @@ def pay_settlement(settlement_id, data, *, actor):
 # --- the payment hooks (services.purchases) ------------------------------------------------------------------
 
 
-def allocation_target(entry_kind):
-    return entry_kind == "member_settlement"
-
-
 def check_payable(settlement, supplier):
     """The checks of an allocation to a member's settlement (the settlement locked)."""
     if settlement.member.customer_id != supplier.id:

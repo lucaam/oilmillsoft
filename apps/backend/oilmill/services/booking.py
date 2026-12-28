@@ -883,8 +883,8 @@ def _to_office(booking, scope, *, actor):
     """Above the cap of the codes the office confirms; the audit and the log say the scope, never the contact."""
     booking.confirmation_mode = MODE_MANUAL
     booking.save(update_fields=["confirmation_mode", "updated_at"])
-    audit("booking.verification_capped", {"booking_id": booking.id, "code": booking.code, "status": booking.status,
-                                          "scope": scope}, actor=actor, target=booking)
+    audit(VERIFICATION_CAPPED, {"booking_id": booking.id, "code": booking.code, "status": booking.status, "scope": scope},
+          actor=actor, target=booking)
     logger.warning("Booking %s: verification codes capped (%s), confirmation left to the office", booking.id, scope)
     staff_alerts.publish("booking.requested", actor=actor, booking_id=booking.id, status=booking.status)
 

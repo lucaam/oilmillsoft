@@ -974,10 +974,6 @@ def prevalence(campaign=None, *, year=None, current=None) -> dict:
     }
 
 
-def members_queryset():
-    return Member.objects.select_related("customer").prefetch_related("share_movements")
-
-
 def search_members(queryset, term):
     term = (term or "").strip()
     if not term:
