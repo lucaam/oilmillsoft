@@ -63,7 +63,7 @@ dispositivo ──https──► caddy :443 ──http──► web (nginx :80) 
   - `infra/https/Caddyfile`, con gli snippet `tls-acme_dns.caddy` e `tls-internal.caddy` importati come `tls-{$OILMILL_TLS_MODE}.caddy`;
   - `infra/https/compose.yml`, un override di `docker-compose.prod.yml` che toglie le porte di `web` (`ports: !reset []`), aggiunge `caddy` (porte 80, 443 e 443/udp; volumi `caddy_data` e `caddy_config`) e imposta l'ambiente HTTPS del backend;
   - `infra/https/README.md`.
-- Avvio: `docker compose -f docker-compose.prod.yml -f infra/https/compose.yml up -d`.
+- Avvio: `COMPOSE_FILE=docker-compose.prod.yml:infra/https/compose.yml` in `.env`, il default di `.env.example`; poi `docker compose up -d --build`. L'override imposta anche `OILMILL_NUM_PROXIES=2` per `web`: nginx si fida dell'`X-Forwarded-Proto` di Caddy solo quando conta due proxy.
 - Variabili, in `.env.example`:
   - `OILMILL_TLS_MODE` (`acme_dns` | `internal`);
   - `OILMILL_DOMAIN` (dominio, nome LAN o IP in modalità `internal`);
@@ -114,13 +114,12 @@ dispositivo ──https──► caddy :443 ──http──► web (nginx :80) 
   - `SKIP_WAITING` parte solo su conferma e **con l'outbox ferma** (nessun invio in corso; le operazioni in attesa restano in IndexedDB e ripartono dopo il reload);
   - controllo degli aggiornamenti al `visibilitychange` e ogni 60 minuti, perché i tablet restano aperti tutto il giorno.
 - **Sviluppo**: `devOptions.enabled` per provare manifest e push su `localhost`, ma senza fallback di navigazione (§3, TREK). La vecchia `serviceWorkerRegistration.js`, che cancellava i worker in sviluppo, si toglie.
-- **Ripristino**: se la precache è corrotta (un'entry contiene HTML al posto di un JS), il guard dell'errore radice (`RootErrorBoundary`) offre "Ripara l'app": cancella le cache `workbox-precache-*`, annulla la registrazione e ricarica. Va mostrato solo con il server raggiungibile.
 
 ### 4.4 Installazione (`src/pwa/install.js`, `src/features/pwa/`)
 - `beforeinstallprompt` (Chrome ed Edge, Android e desktop): l'evento si cattura in `main.jsx` prima del montaggio di React e si espone con un piccolo store. L'azione "Installa app" sta nel menu utente.
 - iOS e iPadOS in Safari, fuori dalla Home: la stessa azione apre le istruzioni (Condividi › Aggiungi alla schermata Home). Si riconosce iPadOS anche quando si presenta come Mac (`maxTouchPoints > 1`).
 - L'azione resta nascosta se l'app è già installata (`display-mode: standalone` o `navigator.standalone`) o se il browser non permette di installare. `appinstalled` la nasconde.
-- Nessun banner automatico all'avvio: l'azione sta solo nel menu. Fanno eccezione i ruoli tablet e muletto, a cui la vista tablet mostra un invito una sola volta per dispositivo, ricordato in `localStorage` senza dati personali.
+- Nessun banner automatico all'avvio: l'azione sta solo nel menu utente.
 
 ### 4.5 Push
 
@@ -282,6 +281,9 @@ Percorsi della build: il service worker è `/sw.js`, il manifest `/manifest.webm
 - Background Sync dell'outbox ad app chiusa: solo Chromium, la coda riparte già all'apertura.
 - Manifest dinamico con il nome e i colori del frantoio.
 - Elenco dei dispositivi registrati nel profilo (richiede una migrazione per etichetta e ultimo uso).
+- Invito all'installazione, una volta per dispositivo, nella vista tablet per i ruoli tablet e muletto.
+- "Ripara l'app" nel `RootErrorBoundary`: cancella le cache `workbox-precache-*`, annulla la registrazione e ricarica, quando la precache contiene HTML al posto di un JS (caso visto in TREK). Solo con il server raggiungibile.
+- CSRF nel `pushsubscriptionchange` del service worker: il token si legge con la Cookie Store API. Dove manca (Firefox, Safari) il rinnovo dal worker fallisce, e rimedia `resyncPush` al prossimo avvio dell'app.
 
 ## 11. Fonti
 - TREK: <https://github.com/mauriceboe/TREK>: `client/vite.config.js`, `client/public/sw-push.js`, `client/src/push/webPush.ts`, `client/src/mobile/components/MPushPrompt.tsx`.

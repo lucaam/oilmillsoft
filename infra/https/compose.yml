@@ -1,5 +1,6 @@
 # HTTPS for the production stack: Caddy in front of the web container (README.md here).
-#   docker compose -f docker-compose.prod.yml -f infra/https/compose.yml --env-file .env up -d --build
+# Included by COMPOSE_FILE in .env (docker-compose.prod.yml:infra/https/compose.yml), so the
+# commands need no -f: docker compose up -d --build
 # The web container is no longer published: Caddy takes ports 80 and 443.
 services:
   web:
