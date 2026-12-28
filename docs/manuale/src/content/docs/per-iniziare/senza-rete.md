@@ -79,9 +79,8 @@ Le operazioni restano sul dispositivo al massimo 48 ore. Quelle con dati dei cli
 cliente, modifica di un cliente) 24 ore: dopo, i dati vengono cancellati dal dispositivo.
 
 :::caution[Senza rete non ricaricare la pagina]
-Nell'installazione in HTTP sulla rete del frantoio, una pagina ricaricata senza rete non si
-riapre: il browser mostra la sua pagina d'errore. Con la rete assente non ricaricare la pagina
-e non chiudere la scheda. Le operazioni salvate non si perdono, ma partono solo quando riapri
+Oggi una pagina ricaricata senza rete non si riapre: il browser mostra la sua pagina
+d'errore. Con la rete assente non ricaricare la pagina e non chiudere la scheda. Le operazioni salvate non si perdono, ma partono solo quando riapri
 il programma con la rete.
 :::
 
@@ -139,6 +138,5 @@ in quella sessione.
 
 ## Vedi anche
 
-- [HTTPS](/manuale/installazione/https/): cosa cambia per il lavoro senza rete se il server
-  passa in HTTPS.
+- [HTTPS](/manuale/installazione/https/): come il tecnico attiva HTTPS sul server.
 - [Coda](/manuale/funzioni/conferimento/coda/) e [Pesate](/manuale/funzioni/conferimento/pesate/).

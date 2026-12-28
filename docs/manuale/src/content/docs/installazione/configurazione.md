@@ -63,15 +63,19 @@ accetterebbero solo le origini di `OILMILL_CSRF_TRUSTED_ORIGINS`.
 
 ## HTTPS
 
-Con l'installazione in HTTP sulla LAN lascia i valori del modello:
+Con Caddy (`infra/https/`) compili il blocco "HTTPS e notifiche push" (`OILMILL_TLS_MODE`,
+`OILMILL_DOMAIN`, `OILMILL_ACME_EMAIL`, `OILMILL_DNS_PROVIDER`, `OILMILL_DNS_API_TOKEN`,
+`OILMILL_CADDY_DNS_MODULE`); l'override imposta da solo `OILMILL_SECURE_PROXY_SSL_HEADER`,
+`OILMILL_SECURE_COOKIES` e `OILMILL_NUM_PROXIES`. Tutti i passi sono in
+[HTTPS](/manuale/installazione/https/).
+
+Con l'installazione in HTTP lascia i valori del modello:
 
 ```sh
 OILMILL_SECURE_PROXY_SSL_HEADER=false
 OILMILL_SECURE_COOKIES=false
 OILMILL_HSTS_SECONDS=0
 ```
-
-Quando e come cambiarli è in [HTTPS](/manuale/installazione/https/).
 
 ## Protezione del login
 

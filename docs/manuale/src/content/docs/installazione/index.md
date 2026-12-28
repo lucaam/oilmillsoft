@@ -31,20 +31,24 @@ volumi `oilmill_<volume>`.
 | `web` | `oilmill-web:prod` (nginx 1.27) | L'interfaccia compilata. Inoltra `/api/`, `/ws/`, `/admin/` e `/healthz` al backend e serve `/static/` e `/media/` dai volumi. Parte solo quando il backend risulta sano. | `static`, `media` (sola lettura) |
 | `socket-reader` | `oilmill-backend:prod` | Solo con `--profile scale`. Legge la [bilancia](/manuale/installazione/bilancia/) via TCP o seriale. | `scale_spool` |
 | `forklift-daemon` | `oilmill-ingestion:prod` | Solo con `--profile forklift`. Segue il log del [muletto Extrim K54](/manuale/installazione/muletto/). | `forklift_state`, più la cartella dell'host `OILMILL_FORKLIFT_LOG_DIR` in sola lettura |
+| `caddy` | `oilmill-caddy:prod` (Caddy 2) | Solo con l'override `infra/https/compose.yml`. Termina HTTPS davanti a `web`, ottiene e rinnova il certificato, rimanda l'HTTP su HTTPS. Vedi [HTTPS](/manuale/installazione/https/). | `caddy_data` (certificati e CA locale), `caddy_config` |
 
 `backend`, `worker`, `beat` e `socket-reader` usano la stessa immagine e lo stesso `.env`.
 
 ## Cosa è esposto sulla rete
 
-Il compose pubblica solo due porte:
+Il compose pubblica solo queste porte:
 
 | Porta sull'host | Servizio | Chi deve raggiungerla |
 |---|---|---|
-| `OILMILL_HTTP_PORT` (default 80), TCP | `web` | i browser della LAN: PC dell'ufficio, tablet, TV |
+| 443 TCP e UDP, più `OILMILL_HTTP_PORT` (default 80) per il rimando su HTTPS, con l'override HTTPS | `caddy` | i browser della LAN: PC dell'ufficio, tablet, TV |
+| `OILMILL_HTTP_PORT` (default 80), TCP, senza l'override HTTPS | `web` | i browser della LAN |
 | `OILMILL_SCALE_PORT` (default 9001), TCP, solo con `--profile scale` | `socket-reader` | solo l'indicatore della bilancia |
 
 Postgres, Redis e il backend (porta 8010) restano sulla rete interna di Docker (`oilmill_default`).
-Tutto passa da nginx, che è l'unico proxy di fiducia del backend (`OILMILL_NUM_PROXIES=1`).
+Tutto passa da nginx: senza HTTPS è l'unico proxy di fiducia del backend
+(`OILMILL_NUM_PROXIES=1`), con Caddy davanti i proxy sono due (`OILMILL_NUM_PROXIES=2`, lo
+imposta l'override).
 
 Attraverso nginx sono raggiungibili dalla LAN anche l'admin di Django (`/admin/`, per i
 Superuser) e `/healthz`, che risponde `{"status": "ok", ...}` quando il backend è in piedi.
@@ -60,8 +64,9 @@ server non le blocca da solo. Per la porta della bilancia la protezione vera è
 ```text
                       LAN del frantoio
   ┌──────────────┐                         ┌──────────────────────────────┐
-  │ PC ufficio   │── http://<server>/ ────▶│ server (Docker)              │
-  │ tablet       │── http://<server>/ ────▶│  web :80 ─▶ backend :8010    │
+  │ PC ufficio   │── https://<nome>/ ─────▶│ server (Docker)              │
+  │ tablet       │── https://<nome>/ ─────▶│  caddy :443 ─▶ web :80       │
+  │              │                         │   ─▶ backend :8010           │
   │ TV della coda│── /public_queue ───────▶│        postgres, redis       │
   └──────────────┘                         │        worker, beat          │
   ┌──────────────┐  TCP :9001 (o seriale)  │  socket-reader :9001         │
@@ -94,7 +99,7 @@ indirizzi nella scheda cliente. Durante il build delle immagini servono invece D
 1. [Requisiti](/manuale/installazione/requisiti/): server, rete, dispositivi.
 2. [Prima installazione](/manuale/installazione/prima-installazione/): dal clone al primo superuser.
 3. [Configurazione](/manuale/installazione/configurazione/): il `.env` spiegato per gruppi.
-4. [HTTPS](/manuale/installazione/https/): la configurazione attuale (HTTP sulla LAN), cosa comporta e come passare a HTTPS.
+4. [HTTPS](/manuale/installazione/https/): Caddy davanti a nginx, con un dominio e Let's Encrypt o con una CA locale.
 5. [Bilancia](/manuale/installazione/bilancia/) e [Muletto](/manuale/installazione/muletto/), se ci sono.
 6. [Migrazione dei dati](/manuale/installazione/migrazione-dati/): i clienti dal gestionale Access, prima di aprire la campagna.
 7. [Backup e ripristino](/manuale/installazione/backup-e-ripristino/): prima di mettere dati veri.

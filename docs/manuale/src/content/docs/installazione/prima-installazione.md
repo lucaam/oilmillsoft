@@ -47,8 +47,10 @@ Senza Python sull'host, lo stesso comando gira in un container:
 docker run --rm python:3.12-slim python -c "import secrets; print(secrets.token_urlsafe(50))"
 ```
 
-Per un'installazione in HTTP sulla LAN (la [configurazione attuale](/manuale/installazione/https/)) i
-valori minimi sono questi:
+I valori minimi sono questi. L'installazione consigliata è in HTTPS con Caddy: completa
+anche il blocco "HTTPS e notifiche push" e gli indirizzi `https://` come spiega
+[HTTPS](/manuale/installazione/https/). L'esempio qui sotto è quello in HTTP, che resta possibile
+ma senza notifiche e senza ricaricamento della pagina senza rete:
 
 ```sh
 OILMILL_SECRET_KEY=<chiave generata>
@@ -74,8 +76,9 @@ resta "unhealthy" e nginx non parte. `backend` è il nome con cui lo chiamano il
 bilancia e il daemon del muletto. Il valore di `.env.example` non contiene `127.0.0.1`.
 :::
 
-`.env.example` propone indirizzi `https://`: con l'installazione in HTTP vanno cambiati in
-`http://`, altrimenti i QR e i link dei messaggi puntano a un indirizzo che non risponde.
+`.env.example` propone indirizzi `https://`, quelli dell'installazione con Caddy. Se installi in
+HTTP vanno cambiati in `http://`, altrimenti i QR e i link dei messaggi puntano a un indirizzo
+che non risponde.
 
 ## 3. Costruisci e avvia lo stack
 

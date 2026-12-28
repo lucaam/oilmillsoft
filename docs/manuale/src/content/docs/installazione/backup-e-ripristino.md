@@ -17,12 +17,27 @@ rimette nello stack. Entrambi si lanciano dalla cartella del repository e usano
 | Tutto il database: clienti, pesate, partite, documenti, registro SIAN, audit. Anche l'archivio protetto (certificati, XML delle fatture elettroniche e ricevute SdI, FIR, allegati HACCP), che sta nel database. | Il file `.env`: chiave segreta, password del database, chiavi dei dispositivi. |
 | I caricamenti in `media` (il logo del frantoio). | Redis: code dei lavori e contatori, che si ricostruiscono. |
 | | Gli spool dei dispositivi (`scale_spool`, `forklift_state`). |
+| | Con HTTPS, il volume di Caddy `caddy_data`: certificati e, in modalità `internal`, la CA locale. |
 | | Il codice e le immagini Docker: si ricostruiscono dal repository. |
 
 :::danger
 Senza la passphrase il backup è inutilizzabile, e senza il `.env` serve ricostruire la
 configurazione a mano. Conserva passphrase e copia cifrata del `.env` fuori dal server.
 :::
+
+Con HTTPS in modalità `internal`, salva a parte anche il volume `caddy_data`: se lo perdi,
+Caddy crea una CA nuova e il certificato radice va reinstallato su ogni dispositivo (vedi
+[HTTPS](/manuale/installazione/https/#modalità-internal-ca-locale)). Per esempio, a stack avviato:
+
+```sh
+docker run --rm -v oilmill_caddy_data:/data -v /srv/backups:/out alpine \
+  tar -C /data -czf /out/caddy_data-$(date +%Y%m%d).tar.gz .
+```
+
+Il file contiene la chiave privata della CA: proteggilo come la passphrase.
+
+Il volume si chiama `oilmill_caddy_data` perché il progetto del compose di produzione si chiama
+`oilmill`; `scripts/backup.sh` non lo include.
 
 ## Preparare
 

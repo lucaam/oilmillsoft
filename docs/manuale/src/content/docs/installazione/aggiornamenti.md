@@ -8,6 +8,12 @@ sidebar:
 Un aggiornamento scarica il codice nuovo, ricostruisce le immagini e ricrea i container. Le
 migrazioni del database si applicano da sole all'avvio del backend.
 
+:::note
+Con HTTPS (Caddy) aggiungi `-f infra/https/compose.yml` dopo `-f docker-compose.prod.yml` in
+tutti i comandi di questa pagina: senza l'override Caddy viene fermato. Vedi
+[HTTPS](/manuale/installazione/https/#avviare).
+:::
+
 ## Prima di aggiornare
 
 - Scegli un momento senza lavoro in corso: durante le migrazioni il backend non risponde, e
