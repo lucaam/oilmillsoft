@@ -48,6 +48,7 @@ from oilmill.models import (
     CustomerNotification,
     DeliveryNote,
     DeliveryReceipt,
+    DopCertification,
     EInvoice,
     EInvoiceReceipt,
     EInvoiceTransmission,
@@ -63,6 +64,7 @@ from oilmill.models import (
     MillingBatch,
     MillingTemperatureReading,
     NonConformity,
+    NonConformityVersion,
     OilAnalysis,
     OilClassification,
     OilCorrection,
@@ -187,6 +189,7 @@ def wipe_operational_data():
     PomaceMovement.objects.all().delete()  # PROTECT on weighings, DDT, documents, partite, customers, inventories
     PomaceInventory.objects.all().delete()
     HaccpEntry.objects.all().delete()  # PROTECT on tanks, non-conformities and files
+    NonConformityVersion.objects.all().delete()  # a version PROTECTs its non-conformity
     NonConformity.objects.all().delete()  # its links to tanks, lots and partite with it
     ComplianceDocument.objects.all().delete()
     MillingTemperatureReading.objects.all().delete()
@@ -212,6 +215,7 @@ def wipe_operational_data():
     PurchaseDocumentLink.objects.all().delete()
     PurchaseDocument.objects.all().delete()  # PROTECT on the supplier and the file
     SupplierPaymentAllocation.objects.all().delete()  # PROTECT on the intakes and the oil purchases
+    PaymentAllocation.objects.filter(bulk_sale__isnull=False).delete()  # PROTECT on the bulk sale
     BulkOilSale.objects.all().delete()  # its lines with it (PROTECT on movements, tanks, analyses, DDT)
     OilPurchase.objects.all().delete()  # PROTECT on movements, tanks, files, partite, contracts
     OliveIntake.objects.update(contract=None, analysis=None)  # deleted below with the other wave H rows
@@ -220,6 +224,7 @@ def wipe_operational_data():
     OilClassification.objects.all().delete()  # PROTECT on tanks, owners and analyses
     OilAnalysis.objects.all().delete()  # PROTECT on samples, laboratories, panels, certificates
     OilSample.objects.all().delete()  # PROTECT on tanks, owners, partite and lots
+    ProductArticle.objects.update(organic_logo=None)  # the articles are deleted below, the logo is a file
     ProtectedFile.objects.all().delete()  # after every row that cites one
     # wave H (H0): the payments to the suppliers and their allocations, the olive intakes (PROTECT on
     # weighings, suppliers, campaigns), the movements of the finished product (reversals first; PROTECT
@@ -265,6 +270,7 @@ def wipe_operational_data():
     DeliveryReceipt.objects.all().delete()  # PROTECT on the campaign
     WeighingParcel.objects.all().delete()
     MillingBatch.objects.all().delete()  # PROTECT on its T0B tank
+    DopCertification.objects.all().delete()  # PROTECT on the tank
     StorageTank.objects.all().delete()
     QueueTicket.objects.all().delete()
     Weighing.objects.all().delete()
