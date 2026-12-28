@@ -227,10 +227,10 @@ describe('EInvoicesPage', { timeout: 30_000 }, () => {
     expect(row).toHaveTextContent('C0007 · Oleificio Cliente S.r.l.')
     expect(within(row).getByTestId('einvoice-row-total')).toHaveTextContent('104,00')
     expect(within(row).getByTestId('einvoice-row-status')).toHaveTextContent('Bozza')
-    expect(reads()).toContain('/einvoices/?page=1&page_size=25&status=draft')
+    expect(reads()).toContain('/einvoices/?status=draft&page=1&page_size=25')
 
     fireEvent.click(screen.getByTestId('einvoice-tab-issued'))
-    await waitFor(() => expect(reads()).toContain('/einvoices/?page=1&page_size=25&status=generated%2Csent%2Cdelivered%2Cissued_not_delivered'))
+    await waitFor(() => expect(reads()).toContain('/einvoices/?status=generated%2Csent%2Cdelivered%2Cissued_not_delivered&page=1&page_size=25'))
     expect(screen.getByTestId('location')).toHaveTextContent('/einvoices?tab=issued')
     fireEvent.click(screen.getByTestId('einvoice-filter-courtesy'))
     await waitFor(() => expect(reads().some((path) => path.includes('courtesy_copy=pending'))).toBe(true))
@@ -251,9 +251,9 @@ describe('EInvoicesPage', { timeout: 30_000 }, () => {
     await waitFor(() => expect(reads()).toContain('/einvoices/?page=2&page_size=25'))
     fireEvent.change(screen.getByTestId('einvoice-filter-search'), { target: { value: 'A/' } })
     fireEvent.change(screen.getByTestId('einvoice-filter-search'), { target: { value: ' A/12 ' } })
-    await waitFor(() => expect(reads()).toContain('/einvoices/?page=1&page_size=25&q=A%2F12'))
+    await waitFor(() => expect(reads()).toContain('/einvoices/?q=A%2F12&page=1&page_size=25'))
     // one request for the whole word, never one per keystroke
-    expect(reads().filter((path) => path.includes('q='))).toEqual(['/einvoices/?page=1&page_size=25&q=A%2F12'])
+    expect(reads().filter((path) => path.includes('q='))).toEqual(['/einvoices/?q=A%2F12&page=1&page_size=25'])
     expect(await screen.findByText('Nessuna fattura trovata per «A/12».')).toBeInTheDocument()
     // a new tab clears the search
     fireEvent.click(screen.getByTestId('einvoice-tab-drafts'))

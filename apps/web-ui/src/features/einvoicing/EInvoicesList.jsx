@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { Box, Button, Checkbox, CloseButton, Group, NativeSelect, Pagination, Progress, Stack, Switch, Table, Text, TextInput, Tooltip } from '@mantine/core'
 import { IconDownload, IconFolderOpen, IconSearch } from '@tabler/icons-react'
 import { can } from '../../capabilities'
-import { apiFetch, onDataChanged } from '../../lib/api'
+import { fetchPage, onDataChanged } from '../../lib/api'
 import { formatEuro } from '../../lib/format'
 import OnlineOnly from '../../offline/OnlineOnly'
 import { CustomerPicker, DateField, ErrorAlert, StatusBadge, notify } from '../../ui'
@@ -21,7 +21,7 @@ const SEARCH_MAX = 100
 // The e-invoices of a tab of EInvoicesPage: the states of the tab, the filters of the API (the
 // search `q`: the number as printed "A/12", the customer's number or name; type, source, series,
 // customer, dates, the courtesy copies still to give), paged by the server (the page stays while
-// the list reloads on the `einvoice.` events). The rows with a file can be chosen and downloaded
+// the list reloads on the `einvoice.` events; only `count` and `results` of the answer are read). The rows with a file can be chosen and downloaded
 // in one ZIP named for the SdI. A row reversed by a certified credit note says so.
 // The server pages the list, so it is drawn here: the shared DataTable pages in the browser.
 // Props: { user, tab, onOpen(id), reloadKey (a change reloads the page shown: a write of a drawer) };
@@ -62,7 +62,7 @@ export default function EInvoicesList({ user, tab, onOpen, reloadKey = 0 }) {
   }, [search, filters.q])
 
   const query = useMemo(() => {
-    const params = new URLSearchParams({ page: String(page + 1), page_size: String(PAGE_SIZE) })
+    const params = new URLSearchParams()
     const statuses = TABS[tab] ?? []
     if (statuses.length) params.set('status', statuses.join(','))
     for (const key of ['q', 'document_type', 'source', 'series', 'customer_id', 'date_from', 'date_to']) {
@@ -70,7 +70,7 @@ export default function EInvoicesList({ user, tab, onOpen, reloadKey = 0 }) {
     }
     if (filters.courtesy) params.set('courtesy_copy', 'pending')
     return params.toString()
-  }, [tab, page, filters])
+  }, [tab, filters])
 
   const load = useCallback(async () => {
     controller.current?.abort()
@@ -78,16 +78,21 @@ export default function EInvoicesList({ user, tab, onOpen, reloadKey = 0 }) {
     controller.current = request
     setLoading(true)
     try {
-      const answer = await apiFetch(`${EINVOICES_PATH}?${query}`, { signal: request.signal })
+      const answer = await fetchPage(query ? `${EINVOICES_PATH}?${query}` : EINVOICES_PATH, { page: page + 1, pageSize: PAGE_SIZE, signal: request.signal })
       setData(answer)
       setError('')
+      // the page asked is gone (the list shrank): the first one came instead
+      if (answer.page !== page + 1) {
+        setPage(answer.page - 1)
+        setSelected([])
+      }
     } catch (err) {
       if (err?.name === 'AbortError') return
       setError(errorText(err, 'einvoicing.list.load_failed'))
     } finally {
       if (controller.current === request) setLoading(false)
     }
-  }, [query])
+  }, [query, page])
 
   useEffect(() => {
     load()

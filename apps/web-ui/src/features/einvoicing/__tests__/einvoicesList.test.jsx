@@ -88,4 +88,23 @@ describe('the e-invoices list', () => {
     announce('einvoice.updated')
     await waitFor(() => expect(lists()).toHaveLength(2))
   })
+
+  it('goes back to the first page when the one asked is gone (404), without an error', async () => {
+    const answer = (body, status = 200) => ({ ok: status < 400, status, headers: new Headers(), json: async () => body })
+    // the backend's DRF pagination: no page nor page_size in the answer
+    const firstPage = { count: 30, next: '/api/v1/einvoices/?page=2&page_size=25', previous: null, results: [ROW] }
+    const fetchMock = vi.fn(async (url) => {
+      const path = String(url).replace(/^.*\/api\/v1/, '')
+      if (path === '/einvoices/series/') return answer([])
+      const page = new URL(path, 'http://test').searchParams.get('page')
+      return page === '2' ? answer({ detail: 'Pagina non valida.' }, 404) : answer(firstPage)
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    renderUi(<EInvoicesList user={office} tab="all" onOpen={vi.fn()} />)
+    await screen.findByTestId('einvoice-row-5')
+    fireEvent.click(screen.getByTestId('einvoice-pagination-next'))
+    await waitFor(() => expect(screen.getByTestId('einvoice-pagination-1')).toHaveAttribute('data-active', 'true'))
+    expect(screen.queryByTestId('einvoice-list-error')).toBeNull()
+    expect(screen.getByTestId('einvoice-row-5')).toBeInTheDocument()
+  })
 })
