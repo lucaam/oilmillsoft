@@ -77,3 +77,67 @@ def test_two_rows_with_the_same_name_and_no_fiscal_data_are_told_apart_by_nobody
     payloads, errors, _ = _dry_run(capsys, first, {**first, "CODICE": "1043"})
     assert [payload["customer_number"] for payload in payloads] == ["1042"]
     assert errors[0]["stage"] == "duplicate" and errors[0]["customer_code"] == "1043"
+
+
+# --- the names: "Cognome Nome" split as written (UC-CLI-03 X2) -------------------------------------
+
+
+def _names(capsys, name, **columns):
+    (payload,), errors, warnings = _dry_run(capsys, {**ROSSI, "COGNOME": name, "CODFISCALE": "", **columns})
+    assert errors == []
+    names = (payload["first_name"], payload["middle_name"], payload["last_name"], payload["full_name"])
+    return names, [warning["warning"] for warning in warnings]
+
+
+def test_a_surname_with_a_detached_particle_stays_whole(capsys):
+    assert _names(capsys, "De Luca Mario")[0] == ("Mario", "", "De Luca", "Mario De Luca")
+    assert _names(capsys, "Lo Russo Giuseppe Antonio")[0] == ("Giuseppe", "Antonio", "Lo Russo",
+                                                              "Giuseppe Antonio Lo Russo")
+    assert _names(capsys, "De La Cruz Maria")[0] == ("Maria", "", "De La Cruz", "Maria De La Cruz")
+    assert _names(capsys, "D' Angelo Maria")[0] == ("Maria", "", "D'Angelo", "Maria D'Angelo")
+    assert _names(capsys, "D'Angelo Maria")[0] == ("Maria", "", "D'Angelo", "Maria D'Angelo")
+
+
+def test_the_tax_code_tells_a_second_surname_from_a_second_name(capsys):
+    # RSS NNA: surname Rossi Bianchi, name Anna (Bianchi Anna as names would give BCH)
+    names, warnings = _names(capsys, "Rossi Bianchi Anna", CODFISCALE="RSSNNA80A41A662R")
+    assert (names, warnings) == (("Anna", "", "Rossi Bianchi", "Anna Rossi Bianchi"), [])
+    # BNC NMR: surname Bianchi, names Anna Maria (Bianchi Anna as surname would give MRA)
+    names, warnings = _names(capsys, "Bianchi Anna Maria", CODFISCALE="BNCNMR80A41A662M")
+    assert (names, warnings) == (("Anna", "Maria", "Bianchi", "Anna Maria Bianchi"), [])
+
+
+def test_a_split_the_tax_code_cannot_confirm_is_a_warning_of_the_dry_run(capsys):
+    names, warnings = _names(capsys, "Rossi Bianchi Anna")
+    assert names == ("Bianchi", "Anna", "Rossi", "Bianchi Anna Rossi")
+    assert warnings == ["Nome da verificare: cognome 'Rossi', nome 'Bianchi Anna'"]
+
+
+def test_a_person_written_in_capitals_is_not_taken_for_a_company(capsys):
+    assert _names(capsys, "ROSSI UGO")[0] == ("UGO", "", "ROSSI", "UGO ROSSI")
+
+
+def test_a_sole_trader_keeps_the_name_as_written_and_the_split_names(capsys):
+    names, _ = _names(capsys, "Rossi Mario", CODFISCALE="RSSMRA61C07F376A", PARTITAIVA="12345678903")
+    assert names == ("Mario", "", "Rossi", "Rossi Mario")
+
+
+# --- the e-mail (UC-CLI-03 X4) ----------------------------------------------------------------------
+
+
+def test_the_email_of_the_registry_is_imported_and_masked_in_the_dry_run(capsys):
+    (payload,), errors, _ = _dry_run(capsys, {**ROSSI, "EMAIL": " Mario.Rossi@example.it "})
+    assert errors == [] and payload["email"] == "********************it"
+
+
+def test_the_email_column_may_have_another_name(capsys, monkeypatch):
+    sent = []
+    monkeypatch.setattr(lc, "masked_payload", lambda payload: sent.append(payload) or payload)
+    _dry_run(capsys, {**ROSSI, "E_MAIL": "mario.rossi@example.it"})
+    assert sent[0]["email"] == "mario.rossi@example.it"
+
+
+def test_an_invalid_email_is_dropped_with_a_warning(capsys):
+    (payload,), errors, warnings = _dry_run(capsys, {**ROSSI, "EMAIL": "mario.rossi@"})
+    assert errors == [] and payload["email"] == ""
+    assert [warning["warning"] for warning in warnings] == ["Email non valida omessa: 'mario.rossi@'"]

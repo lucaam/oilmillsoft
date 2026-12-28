@@ -30,6 +30,7 @@ import logging
 import os
 import re
 import sys
+import unicodedata
 from datetime import date, datetime
 
 try:
@@ -64,6 +65,7 @@ MAX_LENGTHS = {
     "street_number": 10,
     "tax_code": 16,
     "vat_number": 11,
+    "email": 254,
 }
 
 PREFIXES = {
@@ -111,6 +113,9 @@ def is_valid_partita_iva(piva):
     check = (10 - (total % 10)) % 10
     return check == int(piva[10])
 
+EMAIL_PATTERN = re.compile(r'^[^@\s]+@[^@\s]+\.[^@\s]+$')
+# the column of the e-mail, whatever the legacy archive calls it
+EMAIL_COLUMNS = ("EMAIL", "E_MAIL", "E-MAIL", "MAIL")
 PHONE_PATTERN = re.compile(r'^0\d{8,10}$')
 MOBILE_PATTERN = re.compile(r'^3\d{9}$')
 
@@ -139,66 +144,80 @@ def norm_text(s):
     s = re.sub(r'\s+', ' ', s).strip()
     return s
 
-def clean_full_name(raw_cognome):
-    """
-    Pulisce e normalizza il nome completo restituendo "Nome Cognome".
-    Inverte "Cognome Nome" e gestisce prefissi (De, Di, D', ...).
-    """
-    if not raw_cognome or not isinstance(raw_cognome, str):
-        return None
-    name = normalize_apostrophes(raw_cognome)
-    name = re.sub(r'\s+', ' ', name).strip()
-    if re.match(r'^[-\d\s]+$', name):
-        return None
-    parts = name.split()
-    if not parts:
-        return None
-    if len(parts) == 1:
-        return name
-    # Azienda? ultimo token tutto maiuscolo e corto
-    if parts[-1].isupper() and len(parts[-1]) <= 4:
-        return name
-    # Inversione Cognome Nome -> Nome Cognome
-    name = ' '.join(parts[1:] + [parts[0]])
-    parts = name.split()
-    # Gestione prefissi rimasti dopo inversione (es. "De Fortuna Giuseppe" -> dopo inversione "Fortuna Giuseppe De")
-    # Cerchiamo di riportare il prefisso all'inizio del cognome
-    if len(parts) >= 3:
-        # Se l'ultimo token è un prefisso (es. "De") spostiamolo prima del primo token
-        if parts[-1].upper() in PREFIXES or re.match(r"^[DL]'$", parts[-1], re.IGNORECASE):
-            surname = parts.pop() + ' ' + parts[0] if not parts[-1].endswith("'") else parts.pop() + parts[0]
-            name = ' '.join([surname] + parts[1:]) if len(parts) > 1 else surname
-    return name
+# A company: a legal form among the words of its name, a P.IVA or a numeric fiscal code (as the backend)
+LEGAL_FORMS = {"SRL", "SRLS", "SNC", "SAS", "SPA", "SAPA", "SS", "SCARL", "SCRL", "SCA", "COOP", "SOC"}
+PERSON_TAX_CODE = re.compile(r"[A-Z]{6}[0-9A-Z]{10}")
+VOWELS = "AEIOU"
 
-def parse_name_parts(full_name):
-    """
-    Da un nome pulito (Nome Cognome) estrae first_name, middle_name, last_name.
-    Es. "Giuseppe De Fortuna" -> first="Giuseppe", last="De Fortuna"
-        "Mario Rossi" -> first="Mario", last="Rossi"
-        "Azienda Bianchi SRL" -> last="Azienda Bianchi SRL"
-    """
-    if not full_name:
-        return "", "", ""
-    parts = full_name.split()
-    if len(parts) == 1:
-        return "", "", parts[0]
-    # Se l'ultimo token è una sigla (SRL, SNC, ...) tratto come nome azienda e lo lascio in last_name
-    if parts[-1].isupper() and len(parts[-1]) <= 4:
-        return "", "", full_name
-    # Cerco di capire se il cognome è composto da prefisso
-    last_name = parts[-1]
-    if len(parts) >= 2:
-        possible_prefix = parts[-2].upper().rstrip("'")
-        if possible_prefix in PREFIXES or re.match(r"^[DL]'$", parts[-2], re.IGNORECASE):
-            last_name = parts[-2] + " " + parts[-1] if not parts[-2].endswith("'") else parts[-2] + parts[-1]
-            first_middle = parts[:-2]
-        else:
-            first_middle = parts[:-1]
-    else:
-        first_middle = parts[:-1]
-    first_name = first_middle[0] if first_middle else ""
-    middle_name = " ".join(first_middle[1:]) if len(first_middle) > 1 else ""
-    return first_name, middle_name, last_name
+
+def _letters(words):
+    text = unicodedata.normalize("NFKD", "".join(words).upper())
+    return [char for char in text if "A" <= char <= "Z"]
+
+
+def _surname_code(words):
+    """The three letters of a surname in the fiscal code (DM 23/12/1976)."""
+    letters = _letters(words)
+    return ("".join([c for c in letters if c not in VOWELS] + [c for c in letters if c in VOWELS]) + "XXX")[:3]
+
+
+def _name_code(words):
+    """The three letters of the names: with four consonants or more, the 1st, 3rd and 4th."""
+    letters = _letters(words)
+    consonants = [c for c in letters if c not in VOWELS]
+    if len(consonants) >= 4:
+        consonants = [consonants[0], consonants[2], consonants[3]]
+    return ("".join(consonants + [c for c in letters if c in VOWELS]) + "XXX")[:3]
+
+
+def _is_particle(word):
+    return word.upper().rstrip("'") in PREFIXES
+
+
+def _join(words):
+    """Words of a surname: a particle ending in an apostrophe sticks to the next one ("D'" "Angelo")."""
+    text = ""
+    for word in words:
+        text += word if not text or text.endswith("'") else " " + word
+    return text
+
+
+def split_person_name(words, tax_code=""):
+    """(first, middle, last, ambiguous) of a name written "Cognome Nome": the surname is the first word
+    with the particles before it ("De Luca", "Lo Russo"); when a second surname and a second name are
+    both possible, the fiscal code chooses, else the split is ambiguous."""
+    if len(words) == 1:
+        return "", "", words[0], False
+    shortest = 1
+    while shortest < len(words) - 1 and _is_particle(words[shortest - 1]):
+        shortest += 1
+    sizes = range(shortest, len(words))  # the surname is words[:size]
+    code = (tax_code or "").strip().upper()
+    confirmed = [size for size in sizes if PERSON_TAX_CODE.fullmatch(code)
+                 and (_surname_code(words[:size]), _name_code(words[size:])) == (code[:3], code[3:6])]
+    size = confirmed[0] if confirmed else shortest
+    names = words[size:]
+    return names[0], " ".join(names[1:]), _join(words[:size]), len(sizes) > 1 and not confirmed
+
+
+def split_legacy_name(raw_name, tax_code="", vat_number=""):
+    """(full_name, first, middle, last, ambiguous) of the legacy name; None when it is empty or only digits.
+    A company keeps its name as written (a sole trader also gets the split names of the person)."""
+    if not raw_name or not isinstance(raw_name, str):
+        return None
+    name = re.sub(r"\s+", " ", normalize_apostrophes(raw_name)).strip()
+    if not name or re.fullmatch(r"[-\d\s]+", name):
+        return None
+    words = name.split()
+    tax_code = (tax_code or "").strip().upper()
+    vat_number = (vat_number or "").strip()
+    legal_form = any(re.sub(r"[^A-Z]", "", word.upper()) in LEGAL_FORMS for word in words)
+    if legal_form or re.fullmatch(r"\d{11}", tax_code) or (vat_number and not PERSON_TAX_CODE.fullmatch(tax_code)):
+        return name, "", "", name, False
+    first, middle, last, ambiguous = split_person_name(words, tax_code)
+    full_name = name if vat_number else " ".join(part for part in (first, middle, last) if part)
+    return full_name, first, middle, last, ambiguous
+
 
 def clean_address(raw_residenza):
     """Pulisce indirizzo: C/DA → Contrada, estrae civico, SNC se manca."""
@@ -456,7 +475,11 @@ def validate_payload(payload, force_phone=False, force_fiscal=False):
     for f in ["badge", "address"]:
         val = payload.get(f, "")
         cleaned[f] = str(val).strip()[:MAX_LENGTHS[f]] if val else ""
-    cleaned["email"] = ""
+    email = (payload.get("email") or "").strip()
+    if email and (len(email) > MAX_LENGTHS["email"] or not EMAIL_PATTERN.match(email)):
+        warnings.append(f"Email non valida omessa: '{email}'")
+        email = ""
+    cleaned["email"] = email
 
     return cleaned, errors, warnings
 
@@ -527,7 +550,7 @@ def make_warning_entry(line, customer_code, warning_msg, stage, raw=None, payloa
 # ----------------------------------------------------------------------
 # Dry-run output: the identifiers masked (the terminal and its scrollback are not a safe place)
 # ----------------------------------------------------------------------
-MASKED_FIELDS = ("tax_code", "vat_number", "phone", "mobile")
+MASKED_FIELDS = ("tax_code", "vat_number", "phone", "mobile", "email")
 
 
 def mask_value(value):
@@ -542,7 +565,7 @@ def mask_value(value):
 
 
 def masked_payload(payload):
-    """A copy of ``payload`` with CF, P.IVA and phones masked (MASKED_FIELDS)."""
+    """A copy of ``payload`` with CF, P.IVA, phones and e-mail masked (MASKED_FIELDS)."""
     return {key: mask_value(value) if key in MASKED_FIELDS else value for key, value in payload.items()}
 
 # ----------------------------------------------------------------------
@@ -679,8 +702,8 @@ def process_single_record(data, customer_code, line_num, seen_names, args, logge
         return 0
 
     # Pulizia nome e scomposizione
-    full_name = clean_full_name(raw.get('COGNOME'))
-    if not full_name:
+    split = split_legacy_name(raw.get('COGNOME'), norm_text(raw.get('CODFISCALE', '')), norm_text(raw.get('PARTITAIVA', '')))
+    if split is None:
         errors.append(make_error_entry(
             line=line_num,
             customer_code=customer_code,
@@ -689,8 +712,15 @@ def process_single_record(data, customer_code, line_num, seen_names, args, logge
             raw=raw
         ))
         return 0
-
-    first_name, middle_name, last_name = parse_name_parts(full_name)
+    full_name, first_name, middle_name, last_name, ambiguous = split
+    if ambiguous:  # in warnings.json, from the dry run on: the office checks these names
+        warnings.append(make_warning_entry(
+            line=line_num,
+            customer_code=customer_code,
+            warning_msg=f"Nome da verificare: cognome '{last_name}', nome '{' '.join(filter(None, (first_name, middle_name)))}'",
+            stage="validation",
+            raw=raw
+        ))
 
     # Pulizia indirizzo e scomposizione
     raw_addr = clean_address(raw.get('RESIDENZA'))
@@ -728,6 +758,7 @@ def process_single_record(data, customer_code, line_num, seen_names, args, logge
         "is_member": raw.get('SOCIO','0') in (1,'1',True,'True'),
         "conferitore": norm_text(raw.get('CONFERITORE','N')).upper(),
         "badge": norm_text(raw.get('BADGE','')),
+        "email": next((norm_text(value) for key, value in raw.items() if key.upper() in EMAIL_COLUMNS and value), ""),
     }
 
     # Validazione
