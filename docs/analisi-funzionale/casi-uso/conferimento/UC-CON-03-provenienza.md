@@ -1,0 +1,116 @@
+---
+id: UC-CON-03
+titolo: Indicare la provenienza delle olive
+area: Conferimento e pesate
+attori: [Pesatore, Mulettista, Ufficio, Amministrazione]
+revisori: [Ufficio, Pesatore]
+stato: da revisionare
+versione: 1
+aggiornato: 2026-12-28
+codice: 3d385a0
+---
+
+# UC-CON-03 · Indicare la provenienza delle olive
+
+## In breve
+Per ogni pesata si può registrare da dove vengono le olive: cultivar, data e metodo di raccolta, biologico, DOP o IGP e particelle catastali. Serve alla tracciabilità, a molire separatamente le olive biologiche e certificate, alle statistiche per cultivar e zona e al registro SIAN.
+
+## Chi lo fa e quando
+- **Mulettista, pesatore e ufficio**: al momento della pesata, finché non è validata.
+- **Ufficio**: dopo la validazione, finché la partita non entra in molitura.
+- **Amministrazione**: dopo l'inizio della molitura, per correggere; gestisce anche l'elenco delle cultivar.
+
+## Prima di iniziare
+- La pesata è registrata ([UC-CON-01](UC-CON-01-registrare-pesata.md)) e il gestionale è raggiungibile (la provenienza si scrive solo con la rete).
+- La cultivar è nell'elenco; altrimenti un amministratore la aggiunge.
+
+## Come si svolge
+1. Dopo una pesata scritta a mano la scheda «Provenienza della pesata» si apre da sola. Per le altre pesate: azione «Provenienza» dalla riga o dai «Dettagli».
+2. Si sceglie la «Cultivar», la «Data di raccolta» e il «Metodo di raccolta» («A mano», «Meccanica», «Da terra», oppure «Non indicato»).
+3. Si accende «Biologico (BIO)» se le olive sono certificate biologiche.
+4. In «DOP / IGP» si sceglie «DOP», «IGP» o «Nessuna» e si scrive la «Denominazione» (per esempio «Terra di Bari»).
+5. In «Particelle catastali» si aggiungono comune, sezione, foglio e particella, oppure si sceglie tra le «Particelle già usate dal cliente».
+6. Si controllano gli eventuali avvisi in «Da controllare» e si preme «Salva provenienza».
+
+## Varianti
+| ID | Situazione | Che cosa cambia |
+|---|---|---|
+| V1 | Pesata validata, letta dal mulettista | La scheda si apre in sola lettura: «Pesata validata: la provenienza la corregge l'ufficio.» |
+| V2 | Partita già in molitura, letta dall'ufficio | Sola lettura: «La partita è già in molitura: la provenienza la corregge un amministratore.» |
+| V3 | Pesata creata senza rete | La scheda non si apre da sola; la riga mostra «Da indicare» finché qualcuno la compila. |
+| V4 | Olive del frantoio (conto proprio) | La provenienza va anche nella registrazione SIAN di carico delle olive ([UC-PRP-01](../conto-proprio/UC-PRP-01-acquistare-olive.md)). |
+
+## Regole
+| ID | Regola | Tipo |
+|---|---|---|
+| R1 | Nessun campo della provenienza è obbligatorio: la pesata si valida e si molisce anche senza. La riga mostra «Da indicare» finché non c'è nulla. | Avviso |
+| R2 | La scheda si apre da sola solo dopo una pesata scritta a mano con la rete; per bilancia, muletto e pesate scritte senza rete si apre dalla riga. | Automatico |
+| R3 | Prima della validazione modificano la provenienza ufficio, amministratori e mulettista. | Permesso |
+| R4 | Dopo la validazione la modifica solo l'ufficio (e gli amministratori), finché la partita non entra in molitura. | Permesso |
+| R5 | Da quando la partita è in molitura (anche completata o ritirata) la modifica solo un amministratore. | Permesso |
+| R6 | La cultivar si sceglie dall'elenco; all'inizio l'elenco ha 22 voci, da «Coratina» a «Miscela / varie». | Blocco |
+| R7 | Solo un amministratore aggiunge una cultivar (la scrive nel campo e preme Invio) o la disattiva; due cultivar non possono avere lo stesso nome. | Permesso |
+| R8 | Una cultivar già usata non si elimina: «Cultivar già usata in alcune pesate: disattivala invece di eliminarla.» | Blocco |
+| R9 | Una cultivar disattivata sparisce dalle scelte, ma resta sulle pesate che l'hanno già, indicata «(disattivata)». | Automatico |
+| R10 | Il calendario della data di raccolta arriva al massimo a domani. | Blocco |
+| R11 | Una data di raccolta successiva alla pesata è solo segnalata: «La data di raccolta è successiva alla pesata.» | Avviso |
+| R12 | Olive raccolte più di 2 giorni prima della pesata: «Olive raccolte più di 2 giorni prima della pesata: verifica i tempi del disciplinare.» | Avviso |
+| R13 | DOP o IGP con raccolta «Da terra»: «Molti disciplinari DOP/IGP escludono le olive raccolte da terra.» | Avviso |
+| R14 | La denominazione (al massimo 120 caratteri) vale solo con DOP o IGP: con «Nessuna» si cancella. | Automatico |
+| R15 | Due pesate con denominazioni scritte in modo diverso, anche solo per una maiuscola («Terra di Bari» e «Terra Di Bari»), non stanno nella stessa partita. | Blocco |
+| R16 | Una partita non mescola olive biologiche e convenzionali, né olive DOP/IGP con altre: «Una partita non mescola olive biologiche e convenzionali, né olive DOP/IGP con altre: accoda separatamente le pesate di provenienza diversa.» | Blocco |
+| R17 | Per una pesata già in una partita in coda, cambiare BIO o DOP/IGP in modo diverso dalle altre pesate è rifiutato: «La pesata è in una partita con olive di provenienza diversa (BIO o DOP/IGP): toglila dalla partita prima di cambiarla.» | Blocco |
+| R18 | Dopo l'inizio della molitura l'amministratore può cambiare BIO o DOP/IGP di una singola pesata anche se la partita diventa mista; la pesata resta nella partita. | Automatico |
+| R19 | Per ogni particella servono il comune (dall'elenco ISTAT, cercando almeno 2 lettere), il foglio (al massimo 8 caratteri) e la particella (al massimo 12); la sezione è facoltativa (al massimo 4). | Blocco |
+| R20 | Al massimo 20 particelle per pesata, nessuna ripetuta («Particella ripetuta»). | Blocco |
+| R21 | Il sistema propone le ultime 50 particelle diverse già usate dallo stesso cliente. | Automatico |
+| R22 | Le particelle non compaiono mai sulla pagina pubblica del QR, nel portale del cliente o sulla TV. La ricevuta stampa cultivar, raccolta, biologico e certificazione, non le particelle. | Automatico |
+| R23 | Per le olive del frantoio con l'assunzione già approvata, pagata o fatturata la provenienza non cambia: «La pesata ha un'assunzione di olive approvata, pagata o fatturata: revoca prima l'approvazione, il pagamento o il documento.» | Blocco |
+| R24 | Se un'altra persona ha cambiato la pesata nel frattempo, il salvataggio è rifiutato: «La pesata è stata modificata nel frattempo: ricarica per vedere i dati attuali.» | Blocco |
+| R25 | Dopo il salvataggio l'annulla in alto («Provenienza della pesata N») rimette la provenienza di prima. | Automatico |
+| R26 | Ogni modifica resta nel registro con i valori prima e dopo, particelle comprese. | Registro |
+
+## Esempio
+Pesata del 12/11 alle 9:30, cliente n. 123. Il mulettista indica Coratina, raccolta «Meccanica» il 9/11, «Biologico» acceso, nessuna DOP, particella Bari, foglio 12, particella 345.
+- Avviso: le olive sono state raccolte 3 giorni prima della pesata (R12). Si salva lo stesso.
+- La riga mostra «BIO» e «Coratina»; la ricevuta stampa cultivar, raccolta, metodo e «Biologico: sì».
+- Una seconda pesata dello stesso cliente, convenzionale, non entra nella stessa partita: si accoda a parte (R16).
+
+## Che cosa resta registrato
+- Sulla pesata: cultivar, data e metodo di raccolta, BIO, DOP/IGP con la denominazione, particelle.
+- Nel registro attività (pagina «Movimenti»): ogni modifica con prima e dopo; creazione, modifica e disattivazione delle cultivar.
+- La provenienza va poi nei badge della coda, nelle registrazioni SIAN, nelle etichette e nelle statistiche per cultivar e zona.
+
+## Casi d'uso collegati
+- [UC-CON-01 · Registrare la pesata](UC-CON-01-registrare-pesata.md) e [UC-CON-02 · Validare](UC-CON-02-validare-correggere-pesata.md): quando si compila e fino a quando.
+- [UC-CON-04 · Ricevuta](UC-CON-04-ricevuta-conferimento.md): la provenienza stampata.
+- [UC-MOL-01 · Formare la partita](../molitura/UC-MOL-01-formare-partita.md): partite separate per BIO e DOP/IGP.
+- [UC-SIA-01 · Registrazioni SIAN](../sian/UC-SIA-01-bozze-dagli-eventi.md), [UC-PRO-03 · Etichette](../prodotto/UC-PRO-03-etichette.md), [UC-CTR-02 · Statistiche](../controllo/UC-CTR-02-statistiche-campagna.md): dove si usa.
+
+## Domande per il frantoio
+| ID | Domanda | Per chi | Perché la chiediamo |
+|---|---|---|---|
+| D1 | Una data di raccolta successiva alla pesata va bloccata, invece che solo segnalata? | Titolare, Ufficio | Oggi è solo un avviso (R11); il sistema non controlla neanche le date future oltre il calendario (R10). |
+| D2 | Dopo la molitura deve essere possibile cambiare BIO o DOP/IGP di una pesata? | Titolare | Oggi l'amministratore può, e la partita diventa mista senza avviso (R18). |
+| D3 | Chi compila la provenienza in pratica, e quando? Per alcune olive (BIO, DOP) deve diventare obbligatoria? | Pesatore, Ufficio | Oggi è tutta facoltativa (R1). |
+| D4 | L'elenco iniziale delle 22 cultivar è giusto per la vostra zona? | Titolare, Pesatore | R6. |
+| D5 | Le denominazioni DOP/IGP che lavorate sono poche? Preferite sceglierle da un elenco invece di scriverle? | Ufficio, Titolare | Una maiuscola diversa divide le partite (R15). |
+
+<!-- tecnico -->
+## Riferimenti tecnici
+- Servizio: `apps/backend/oilmill/services/provenance.py` (`clean`, `_check_role`, `can_edit`, `update`, `customer_parcels`, `save_cultivar`, `delete_cultivar`; `MAX_PARCELS=20`, `CUSTOMER_PARCELS_LIMIT=50`, `PARCEL_LIMITS`, `MILLED_STATUSES`). Codici: `invalid_provenance`, `weighing_validated` (403), `partita_milling` (409), `partita_mixed` (409), `cultivar_in_use`, `duplicate_name`, `weighing_has_intake`.
+- Viste: `views/provenance.py` (`GET/PUT weighings/{id}/provenance/` INTAKE, `cultivars/` ADMINS con lettura CUSTOMER_READERS, `provenance/customer-parcels/`).
+- Gruppo della partita: `services/partita.partita_group_key` (`certification_name` solo `strip()`, senza normalizzare le maiuscole), `_check_group`, `provenance_of`.
+- UI: `apps/web-ui/src/features/provenance/ProvenanceFlyout.jsx` (`maxDate={moment().add(1, 'day')}`), `provenanceModel.js` (`warningsFor`, `HARVEST_WARNING_DAYS=2`, `validateForm`), `useProvenanceActions.jsx`, `QueueProvenanceBadges.jsx`; capability `provenance.edit` (INTAKE), `cultivars.write` (ADMINS).
+- Cultivar iniziali: migrazione `0051_seed_cultivars.py`.
+- Conto proprio: `services/weighings.lock_own_intake`, `check_own_intake`, `own_intake_edited` (WH-P).
+- Test: `apps/backend/oilmill/tests/test_provenance.py`; E2E `tests/e2e/provenance.spec.js` (PROV-1..4).
+- Specifica: `docs/specs/fase-2-funzioni-competitor.md` §4 F2.
+
+## Differenze trovate
+| ID | Dove | Differenza | Proposta |
+|---|---|---|---|
+| X1 | R10, R11 | `provenance.clean` accetta qualsiasi data ISO: futura o successiva alla pesata. Solo la UI limita il calendario a domani e segnala, senza bloccare. | Un controllo lato server (almeno: non futura); bloccare o no la data successiva alla pesata secondo D1. |
+| X2 | R18 | Con una partita resa mista da un amministratore, `partita.provenance_of` (badge della coda) mostra il gruppo della **prima** pesata, mentre il SIAN usa `sian/sources.merged` (BIO solo se tutte lo sono). Nessun avviso all'amministratore. | Avviso o conferma con motivo quando la correzione rende mista una partita molita; D2. |
+| X3 | R15 | `partita_group_key` confronta la denominazione con il solo `strip()`: «Terra di Bari» e «Terra Di Bari» sono gruppi diversi, quindi partite diverse e suggerimenti di coda separati. | Normalizzare (casefold, spazi) o usare un elenco di denominazioni; D5. |
+| X4 | R6, R9 | `provenance.clean` accetta anche una cultivar disattivata (non controlla `is_active`); solo la UI la nasconde. | Rifiutare una cultivar disattivata, salvo quella già sulla pesata. |

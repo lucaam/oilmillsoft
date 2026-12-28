@@ -1,0 +1,141 @@
+---
+id: UC-CON-05
+titolo: Prenotare la molitura
+area: Conferimento e pesate
+attori: [Ufficio, Molitura, Amministrazione, Titolare]
+revisori: [Titolare, Ufficio]
+stato: da revisionare
+versione: 1
+aggiornato: 2026-12-28
+codice: 3d385a0
+---
+
+# UC-CON-05 · Prenotare la molitura
+
+## In breve
+Il frantoio può dare appuntamenti per la molitura: ogni linea ha un calendario con fasce orarie (slot) e una capienza in kg. L'ufficio registra le prenotazioni, per esempio al telefono, le conferma o le annulla. Quando il cliente arriva, l'ufficio o il tablet della molitura registrano l'arrivo e la prenotazione si collega alla partita in coda.
+
+Questo caso d'uso descrive il lavoro dell'ufficio. La prenotazione fatta dal cliente sulla pagina pubblica è in [UC-CON-06](UC-CON-06-prenotazione-online.md).
+
+## Chi lo fa e quando
+- **Titolare e amministrazione**: decidono le regole (Regole amministrative › Prenotazioni), prima della campagna.
+- **Ufficio**: prepara calendari e chiusure, registra, conferma e annulla le prenotazioni, durante la campagna.
+- **Molitura** (tablet): vede le prenotazioni del giorno e registra gli arrivi.
+
+## Prima di iniziare
+- La linea ha la capacità in t/8 h nella sua scheda (pagina «Qualità»).
+- Il calendario della linea è creato e «Attivo» (pagina «Prenotazioni», scheda «Calendari»).
+- Per collegare l'arrivo a un cliente, il cliente è in anagrafica ([UC-CLI-01](../clienti/UC-CLI-01-registrare-cliente.md)).
+
+## Come si svolge
+1. In «Prenotazioni» › «Calendari» l'ufficio crea il calendario di una linea: orari di ogni giorno, «Durata dello slot (minuti)», «Kg minimi», «Kg massimi», «Aperto dal», «Aperto fino al».
+2. In «Chiusure» indica i periodi senza prenotazioni (una linea o «Tutte le linee»), con un motivo per l'ufficio.
+3. Con «Nuova prenotazione» sceglie linea, giorno e slot (vede i kg «liberi»), scrive i kg stimati, BIO o DOP/IGP, la destinazione dell'olio, il cliente oppure nome e recapito di chi prenota.
+4. Con «Conferma subito» acceso la prenotazione nasce «Confermata»; il link di gestione per il cliente si mostra una sola volta.
+5. Nella scheda «Giorno» si vedono gli slot («N confermati su M», «N in attesa», «Chiuso») e le prenotazioni del giorno.
+6. All'arrivo si preme «Registra arrivo», si sceglie il cliente e, se lo dà, il consenso agli avvisi.
+7. La prenotazione si collega alla partita del cliente e diventa «Diventata partita».
+
+## Varianti
+| ID | Situazione | Che cosa cambia |
+|---|---|---|
+| V1 | Prenotazione online spenta (all'inizio) | La pagina dice «La prenotazione online è spenta.»: l'ufficio prenota lo stesso, la pagina pubblica no. |
+| V2 | Slot pieno | L'ufficio conferma oltre la capienza solo scrivendo un motivo. |
+| V3 | Il cliente arriva prima di avere pesate validate | La prenotazione resta «Arrivata»; si collega alla prima partita del cliente creata quel giorno. |
+| V4 | Il cliente non si presenta | Due ore dopo la fine dello slot la prenotazione diventa «Assente». Se arriva più tardi si registra l'arrivo lo stesso. |
+| V5 | La partita viene tolta dalla coda | La prenotazione torna «Arrivata». |
+
+## Regole
+| ID | Regola | Tipo |
+|---|---|---|
+| R1 | Ogni linea ha al massimo un calendario: «La linea ha già un calendario.» | Blocco |
+| R2 | Senza capacità della linea non si crea né si attiva un calendario: «La linea non ha una capacità (t/8 h): indicala nella scheda della linea (Qualità).» | Blocco |
+| R3 | Gli orari di un giorno sono fasce come 08:00-12:00 e 14:00-18:00, che non si sovrappongono e durano almeno uno slot; un giorno vuoto è chiuso. | Blocco |
+| R4 | Lo slot dura da 15 a 480 minuti; all'inizio 60. | Blocco |
+| R5 | Capienza di uno slot = capacità della linea (t/8 h) × 1000 ÷ 8 × ore dello slot × «Quota della capienza offerta alle prenotazioni». | Calcolo · configurabile |
+| R6 | La somma dei kg delle prenotazioni di uno slot non supera la capienza × «Sovraprenotazione ammessa»: «Lo slot non ha più posto per questa quantità.» | Blocco · configurabile |
+| R7 | Contano sulla capienza le prenotazioni confermate, arrivate e diventate partita; quelle «In attesa di conferma» no (tranne quelle trattenute per l'ufficio, [UC-CON-06](UC-CON-06-prenotazione-online.md)): si vedono come «in attesa». | Calcolo |
+| R8 | I kg di una prenotazione stanno tra «Kg minimi» e «Kg massimi» della linea, se indicati: «Quantità di olive fuori dai limiti della linea.» | Blocco |
+| R9 | Il calendario vale solo tra «Aperto dal» e «Aperto fino al»; si spegne, non si elimina. | Automatico |
+| R10 | Una chiusura rende non prenotabili gli slot del suo periodo, per una linea o per tutte. | Blocco |
+| R11 | Una chiusura non annulla le prenotazioni già fatte: «Nel periodo chiuso ci sono N prenotazioni attive: annullale con un motivo se serve.» | Avviso |
+| R12 | L'ufficio registra prenotazioni anche con la prenotazione online spenta. | Automatico |
+| R13 | Una prenotazione dell'ufficio indica un cliente in anagrafica oppure almeno un dato di chi prenota: basta il nome, il telefono o l'email. Senza nessuno dei quattro: «Indica il cliente o almeno il nome di chi prenota.» | Blocco |
+| R14 | L'ufficio prenota qualsiasi slot non ancora finito: finestra e preavviso della pagina pubblica non valgono per lui. | Automatico |
+| R15 | «Conferma subito» è acceso all'inizio; spento, la prenotazione resta «In attesa di conferma» e una prenotazione che non entra nello slot è rifiutata. | Automatico |
+| R16 | Oltre la capienza si va solo confermando subito e scrivendo un motivo (al massimo 200 caratteri); la prenotazione resta segnata «Confermata oltre la capienza dello slot, con un motivo.» | Conferma |
+| R17 | «Conferma» di una prenotazione in attesa è rifiutata se lo slot è già finito; con lo slot pieno chiede il motivo. | Blocco |
+| R18 | Una prenotazione «In attesa di conferma» non scade da sola: resta così finché l'ufficio non la conferma o la annulla. | Automatico |
+| R19 | L'ufficio annulla («Annulla prenotazione») sempre con un motivo una prenotazione in attesa, confermata o arrivata; non quella «Diventata partita»: «La prenotazione è già diventata una partita.» | Blocco |
+| R20 | Il contatto riceve l'avviso di annullamento solo se la prenotazione era stata confermata. | Automatico |
+| R21 | «Nuovo link di gestione» crea un link nuovo per il cliente; il vecchio smette di funzionare. | Automatico |
+| R22 | Calendari, chiusure, prenotazioni, conferme e annullamenti sono dell'ufficio e degli amministratori. Il tablet della molitura vede «Giorno» ed «Elenco» e registra solo gli arrivi. | Permesso |
+| R23 | Le regole della prenotazione le cambiano solo gli amministratori. | Permesso |
+| R24 | «Registra arrivo» vale per una prenotazione confermata, già arrivata o «Assente» (cliente in ritardo); la prenotazione diventa «Arrivata». | Automatico |
+| R25 | All'arrivo si sceglie un cliente in anagrafica; un cliente nuovo si crea prima in «Clienti». Senza cliente l'arrivo si registra con l'avviso «Arrivo senza un cliente associato: collegalo appena possibile.» | Avviso |
+| R26 | Il consenso del cliente agli avvisi SMS o email si registra all'arrivo solo dall'ufficio, non dal tablet. | Permesso |
+| R27 | All'arrivo la prenotazione si collega alla partita del cliente ancora in attesa, creata oggi e senza prenotazione; se non c'è, le pesate validate e libere del cliente entrano in coda come partita nuova. | Automatico |
+| R28 | Se il cliente non ha ancora pesate validate, la prenotazione aspetta: la prende la prima partita del cliente creata **lo stesso giorno** dell'arrivo. Il messaggio è «La partita nascerà con la prima pesata del cliente.» | Automatico |
+| R29 | Collegata alla partita, la prenotazione diventa «Diventata partita» e perde nome, telefono ed email di chi ha prenotato: restano sul cliente. | Automatico |
+| R30 | Con «Priorità in coda» su «Ordine di arrivo» (all'inizio) la partita prenotata entra in fondo, come le altre. | Calcolo · configurabile |
+| R31 | Con «Ordine degli slot» la partita prenotata passa davanti alla prima partita in attesa arrivata dopo l'inizio del suo slot, o prenotata per uno slot più tardi. | Calcolo · configurabile |
+| R32 | Se la partita viene tolta dalla coda la prenotazione torna «Arrivata»; annullando la rimozione si ricollega. | Automatico |
+| R33 | Una prenotazione confermata senza arrivo diventa «Assente» 2 ore dopo la fine dello slot (controllo ogni 30 minuti). | Automatico |
+| R34 | Le assenze si contano per contatto (stesso telefono o stessa email) nella campagna in corso e l'ufficio le vede: «Questo contatto è risultato assente N volte in questa campagna.» | Avviso |
+| R35 | Destinazione «Vendita»: «Olio destinato alla vendita: può servire il fascicolo aziendale prima della molitura.» | Avviso |
+| R36 | Una prenotazione dell'ufficio per un cliente, senza telefono o email scritti nella prenotazione, non riceve messaggi e non conta assenze. | Automatico |
+| R37 | BIO e DOP/IGP della prenotazione sono un'informazione per l'ufficio: non impediscono di collegarla a una partita di olive diverse. | Automatico |
+
+## Esempio
+Linea L1 con capacità 8,00 t/8 h, slot di 60 minuti, quota 0,80: capienza = 8,00 × 1000 ÷ 8 × 1 × 0,80 = **800 kg** per slot.
+Lo slot delle 9:00 ha 500 kg confermati: una prenotazione di 300 kg entra (800 kg); una di 301 kg è rifiutata, salvo che l'ufficio la confermi subito con un motivo.
+
+## Che cosa resta registrato
+- Sulla prenotazione: codice (per esempio «PR-7K3Q»), stato, chi l'ha confermata, annullata o registrata all'arrivo e quando, il motivo di annullamento o di superamento, la partita collegata, i messaggi inviati (tipo, canale, esito).
+- Nel registro attività (pagina «Movimenti»): ogni operazione con codice, stato e kg, mai nome o recapito.
+- Le statistiche per stato con il totale dei kg, anche delle prenotazioni anonimizzate.
+
+## Impostazioni che cambiano il comportamento
+| Impostazione (dove si trova) | Valore iniziale | Effetto |
+|---|---|---|
+| «Quota della capienza offerta alle prenotazioni» (Regole amministrative › Prenotazioni) | 0,80 (da 0,01 a 1,00) | Capienza dello slot (R5) |
+| «Sovraprenotazione ammessa» (Regole amministrative › Prenotazioni) | 1,00 (da 1,00 a 2,00) | Fino a dove si riempie lo slot (R6) |
+| «Priorità in coda» (Regole amministrative › Prenotazioni) | «Ordine di arrivo» | Posizione della partita prenotata (R30, R31) |
+| «Durata dello slot (minuti)» (Prenotazioni › Calendari) | 60 | Slot e capienza (R4, R5) |
+| «Kg minimi», «Kg massimi» (Prenotazioni › Calendari) | vuoti | Limiti di una prenotazione (R8) |
+
+## Casi d'uso collegati
+- [UC-CON-06 · Prenotazione online](UC-CON-06-prenotazione-online.md): la parte pubblica, la conferma col codice, la conservazione.
+- [UC-MOL-01 · Formare la partita](../molitura/UC-MOL-01-formare-partita.md) e [UC-MOL-02 · Gestire la coda](../molitura/UC-MOL-02-gestire-coda.md): la partita che nasce dall'arrivo.
+- [UC-CLI-04 · Consensi](../clienti/UC-CLI-04-consensi-privacy.md): il consenso registrato all'arrivo.
+- [UC-OLI-04 · Fascicolo](../olio/UC-OLI-04-autoconsumo-fascicolo.md): l'avviso per l'olio da vendere.
+
+## Domande per il frantoio
+| ID | Domanda | Per chi | Perché la chiediamo |
+|---|---|---|---|
+| D1 | Volete usare le prenotazioni? Per quali linee, con quali orari, durata dello slot e kg minimi e massimi? | Titolare | Oggi nessun calendario è preparato. |
+| D2 | Il 20 % della capacità lasciato a chi arriva senza prenotare va bene? | Titolare | R5. |
+| D3 | Chi ha prenotato deve passare davanti in coda? | Titolare, Molitura | All'inizio no (R30, R31). |
+| D4 | Se il cliente arriva la sera e le olive vanno in coda il giorno dopo, la prenotazione deve collegarsi lo stesso? | Ufficio, Molitura | Oggi si collega solo nello stesso giorno (R28). |
+| D5 | Due ore dopo lo slot è il momento giusto per segnare un cliente assente? | Titolare | R33. |
+| D6 | Per una prenotazione al telefono di un cliente in anagrafica volete i messaggi (conferma, promemoria) al suo recapito? | Ufficio | Oggi partono solo se il recapito è scritto nella prenotazione (R36). |
+| D7 | Le prenotazioni rimaste in attesa devono scadere da sole a fine slot? | Ufficio | Oggi restano in attesa per sempre (R18). |
+
+<!-- tecnico -->
+## Riferimenti tecnici
+- Servizio: `apps/backend/oilmill/services/booking.py` (`slot_capacity`, `parse_weekly_hours`, `calendar_slots`, `_materialize_and_lock`, `refresh_slot`, `_fits`, `create_calendar`, `update_calendar`, `create_closure`, `create_by_office`, `confirm`, `cancel_by_mill`, `reissue_link`, `check_in`, `_attach_partita`, `_open_partita`, `on_partita_created`, `on_partita_removed`, `on_partita_restored`, `_slot_order_position`, `mark_no_shows` con `NO_SHOW_GRACE = 2 h`, `booking_warnings`, `allowed_actions`, `stats`). Contatto dell'ufficio: `create_by_office` accetta nome, telefono o email (`services/booking.py:1099-1101`), come il pulsante del modulo (`NewBookingFlyout.jsx`, `contactGiven`).
+- Agganci della coda: `services/queue.enqueue_weighings`, `enqueue_manual`, `remove`, `_restore_removed`; `services/weighings._leave_partita`.
+- Viste: `views/booking.py` (`booking.manage` STAFF con lettura del tablet, `booking.checkin` QUEUE_OPERATORS, `fields_require(STAFF, "new_customer", "consent")`). Codici: `calendar_exists`, `line_capacity_missing`, `invalid_calendar`, `slot_full` (con `overbookable`), `slot_closed`, `slot_in_past`, `kg_out_of_range`, `booking_not_cancellable`, `booking_invalid_status`.
+- Politica: sezione `booking` di `AdminPolicy` (`booking_capacity_ratio` 0.80, `booking_overbooking_ratio` 1.00, `booking_queue_priority` `none`); `BookingCalendar.slot_minutes` 60. Beat in `config/settings.py`: `booking-no-shows` ogni 30 min, `booking-reminders` alle 17:00, `booking-retention` alle 3:30.
+- UI: `apps/web-ui/src/pages/BookingsPage.jsx`, `features/booking/` (`BookingDayTab`, `BookingListTab`, `CalendarsTab`, `NewBookingFlyout`, `BookingFlyout`, `CheckInModal`, `BookingPolicyPanel`).
+- Test: `apps/backend/oilmill/tests/test_booking.py`, `test_booking_fix_round.py`; E2E `tests/e2e/bookings.spec.js`.
+- Specifica: `docs/specs/parere-ondata-h.md` §3 (B-01..B-10); decisione 25 in `docs/piano-ripresa.md` §4 e il punto aperto «Ondata H, prenotazione» del §6.
+
+## Differenze trovate
+| ID | Dove | Differenza | Proposta |
+|---|---|---|---|
+| X1 | R28 | Il messaggio «La partita nascerà con la prima pesata del cliente» non è esatto: la partita nasce quando le pesate validate vanno in coda (a mano, oppure in automatico solo con «Accoda automaticamente le pesate validate» acceso), e `on_partita_created` collega solo i `checked_in_at` di oggi; `_open_partita` solo le partite create oggi. La specifica B-07 dice «check-in e prima pesata convalidata». | Collegare anche nei giorni successivi (prenotazione «Arrivata» più vecchia) e correggere il testo; D4. |
+| X2 | R18 | Nessun task chiude le prenotazioni `pending_verification` rimaste in attesa: restano attive per sempre e non diventano mai `no_show` (`mark_no_shows` guarda solo `confirmed`). | Scadenza a fine slot (stato annullato con motivo di sistema) o avviso all'ufficio; D7. |
+| X3 | R36 | `create_by_office` calcola gli HMAC dal recapito scritto nella prenotazione: con il solo `customer_id` HMAC vuoti, quindi niente messaggi (`booking_notices.channel_for`) e niente conteggio delle assenze. | Usare il recapito del cliente (con il suo consenso) oppure dirlo nel modulo; D6. |
+| X4 | R4, R9 | Cambiare `slot_minutes` di un calendario con slot già materializzati: `_materialize_and_lock` riusa la riga `(line, starts_at)` esistente con la vecchia `ends_at`, mentre `refresh_slot` ricalcola la capienza con la nuova durata. | Rifiutare il cambio di durata con prenotazioni future, o ricreare gli slot. |
+| X5 | R37 | `check_in` e `_attach_partita` non confrontano `is_organic`/`certification` della prenotazione con le pesate (la specifica §3.2 punto 2: «l'ufficio ne tiene conto»). | Un avviso quando la partita collegata ha un gruppo di provenienza diverso. |

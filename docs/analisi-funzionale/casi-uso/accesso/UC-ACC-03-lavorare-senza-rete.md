@@ -1,0 +1,135 @@
+---
+id: UC-ACC-03
+titolo: Lavorare senza rete
+area: Accesso, ruoli e funzionamento senza rete
+attori: [Ufficio, Pesatore, Mulettista, Molitura]
+revisori: [Ufficio, Pesatore, Molitura]
+stato: da revisionare
+versione: 1
+aggiornato: 2026-12-28
+codice: 3d385a0
+---
+
+# UC-ACC-03 · Lavorare senza rete
+
+## In breve
+In frantoio la rete può cadere, oppure il computer del gestionale può non rispondere. Alcune operazioni di tutti i giorni (pesate a mano, coda, olio, clienti) si possono fare lo stesso: restano **in attesa su quel dispositivo** e partono da sole quando il gestionale torna a rispondere.
+
+Le operazioni che toccano soldi, prezzi, cancellazioni, impostazioni e avvisi ai clienti invece **non si fanno senza rete**: il pulsante è spento e sotto compare «Non disponibile offline».
+
+## Chi lo fa e quando
+- **Molitura** (tablet della coda) e **Ufficio**: muovono le partite in coda e registrano l'olio.
+- **Pesatore, Mulettista e Ufficio**: scrivono pesate a mano, assegnano il cliente, validano.
+- **Ufficio** (e amministratori): crea o modifica clienti.
+- In qualsiasi momento della campagna in cui la rete o il server sono giù.
+
+## Prima di iniziare
+- La pagina del gestionale deve essere **già aperta** sul dispositivo: senza rete non si può aprirla né ricaricarla.
+- Bisogna aver fatto l'accesso prima che la rete cadesse. Senza rete non si entra e non si esce.
+
+## Come si svolge
+1. Quando la rete cade, in alto compare «Offline» oppure «Server non raggiungibile», e sotto il titolo «Connessione assente» con il testo: «Le operazioni consentite vengono salvate su questo dispositivo e inviate appena torna la rete. Cancellazioni, prezzi, impostazioni e avvisi ai clienti non sono disponibili.»
+2. L'operatore lavora come sempre. Ogni operazione consentita viene salvata sul dispositivo e la riga o la scheda mostra «In attesa di invio».
+3. In alto si vede quante operazioni aspettano («3 in attesa»). «Operazioni in attesa» apre l'elenco.
+4. Quando il gestionale risponde di nuovo, le operazioni partono da sole, una alla volta e nell'ordine in cui sono state fatte. In alto compare «Invio 2/5».
+5. Se nel frattempo qualcun altro ha cambiato gli stessi dati, l'operazione diventa «Da risolvere» e si sceglie che cosa tenere (vedi Varianti).
+6. Le operazioni inviate restano nell'elenco per 10 minuti, poi spariscono.
+
+## Varianti
+| ID | Situazione | Che cosa cambia |
+|---|---|---|
+| V1 | La rete c'è ma il server non risponde | Il comportamento è lo stesso: in alto compare «Server non raggiungibile». Il sistema riprova da solo ogni 10 secondi. |
+| V2 | Due tablet hanno avviato la stessa partita senza rete | Il secondo invio risulta «Già applicata»: nessun conflitto. |
+| V3 | Un altro dispositivo ha cambiato lo stato della partita | L'operazione è «Da risolvere». Si sceglie tra «Tieni la versione del server» (proposta per prima) e «Applica la mia», con la conseguenza scritta, per esempio «porta la partita da Pronta a In molitura». |
+| V4 | Due persone hanno modificato lo stesso cliente | Se hanno cambiato campi diversi, le modifiche si uniscono da sole. Se hanno cambiato lo stesso campo, si sceglie campo per campo tra «Mio» e «Server». |
+| V5 | Il sistema rifiuta l'operazione per una regola (dati non validi, fascicolo mancante, botte piena, olio già bloccato, saldo aperto per il tablet) | L'operazione diventa «Non riuscita». Si può «Modifica» (riapre il modulo già compilato) oppure «Scarta». |
+| V6 | La sessione è scaduta mentre si era senza rete | Le operazioni vanno «In pausa: accedi di nuovo». Dopo il nuovo accesso della stessa persona ripartono. |
+| V7 | Si vuole uscire con operazioni ancora in attesa | Il sistema chiede: «Resta», «Elimina ed esci» oppure «Esci e conserva». Con «Esci e conserva» le operazioni partono al prossimo accesso della stessa persona. |
+| V8 | Un'altra persona entra sullo stesso dispositivo | Vede solo «n operazioni di un altro utente su questo dispositivo», senza dettagli. Non può inviarle. |
+| V9 | Si vuole annullare un'operazione fatta senza rete | «Annulla ultima azione» non funziona senza rete: l'operazione ancora in attesa si «Scarta» dall'elenco. |
+
+## Regole
+| ID | Regola | Tipo |
+|---|---|---|
+| R1 | Senza rete si possono fare solo queste operazioni: cambiare lo stato di una partita in coda (avviare, completare anche con l'olio, segnare ritirata, rimettere in coda, riaprire); registrare o cambiare l'olio di una molitura; mettere in coda le pesate di un cliente o un cliente a mano; scrivere una pesata a mano; assegnare il cliente a una pesata; validare una pesata; creare o modificare un cliente. | Blocco |
+| R2 | Tutte le altre operazioni (cancellazioni, prezzi, incassi, avvisi ai clienti, ristampa del link QR, impostazioni, utenti, «Annulla validazione», avanzamento di più partite) hanno il pulsante spento con «Non disponibile offline». | Blocco |
+| R3 | Senza rete non si può entrare nel gestionale e non si può uscire: chi prova a uscire vede «Uscita non disponibile offline». | Blocco |
+| R4 | Le operazioni in attesa partono solo **con la pagina aperta**: se si chiude la pagina, partono al prossimo caricamento con la rete, da parte della stessa persona. | Automatico |
+| R5 | Le operazioni partono una alla volta, nell'ordine in cui sono state fatte. Un'operazione «Da risolvere» blocca solo quelle successive sullo stesso oggetto (la stessa partita, pesata o cliente). | Automatico |
+| R6 | Ogni operazione si applica una sola volta, anche se il sistema la invia più volte perché la risposta si è persa. | Automatico |
+| R7 | Una pesata creata senza rete si può già validare: la validazione parte dopo la creazione. Non si può invece metterla in coda finché non è arrivata al server. | Blocco |
+| R8 | Una pesata scritta a mano senza rete non ha prezzo: il prezzo lo mette il server quando la riceve, dal listino del giorno della pesata. | Calcolo |
+| R9 | L'ora di una pesata o di un passaggio di stato in coda è quella in cui è stata fatta sul dispositivo, corretta con l'orologio del server, non quella dell'invio. | Calcolo |
+| R10 | Un passaggio di stato in coda con un'ora più vecchia di 48 ore, o più avanti di 2 minuti, viene rifiutato. | Blocco |
+| R11 | Un'operazione in attesa scade dopo 48 ore. Se porta l'ora del fatto (passaggi in coda, pesate a mano), scade 47 ore e 50 minuti dopo l'ora del fatto, anche se è stata scritta più tardi. | Automatico |
+| R12 | Un'operazione scaduta che porta l'ora del fatto, o dati dei clienti, si può solo «Scarta». Le altre si possono «Reinvia» dopo la conferma «È stata creata più di due giorni fa: controlla che sia ancora valida prima di inviarla.» | Blocco |
+| R13 | Se la rete c'è ma il server non risponde, il sistema riprova a intervalli crescenti, da 2 secondi fino a 1 minuto. Dopo 20 tentativi (circa un quarto d'ora) l'operazione diventa «Non riuscita» con «Riprova». | Automatico |
+| R14 | Su un dispositivo possono aspettare al massimo 500 operazioni: oltre, il sistema rifiuta le nuove con «troppe operazioni in attesa su questo dispositivo». | Blocco |
+| R15 | Creare o modificare clienti senza rete è permesso solo all'ufficio e agli amministratori. Il mulettista può, senza rete, creare al volo un cliente (solo nome e cognome) mentre gli assegna una pesata. | Permesso |
+| R16 | I dati dei clienti scritti senza rete restano sul dispositivo al massimo 24 ore, poi vengono cancellati. Restano solo numero e codice dell'operazione. | Automatico |
+| R17 | All'uscita le operazioni con dati dei clienti vengono sempre cancellate, anche scegliendo «Esci e conserva». | Automatico |
+| R18 | Modificando senza rete un cliente si invia solo ciò che è cambiato. Due modifiche dello stesso cliente ancora in attesa diventano una sola. | Calcolo |
+| R19 | Nell'elenco delle operazioni in attesa compaiono solo numeri e codici (partita #12, pesata P-182, cliente C0012), mai nomi. | Automatico |
+| R20 | Senza rete si vedono gli ultimi dati letti dal dispositivo, con l'avviso «Dati del 10:42, non aggiornati.». I dati salvati sul dispositivo valgono al massimo 24 ore. | Automatico |
+| R21 | Senza rete i nomi dei clienti si vedono per intero solo se erano già comparsi nella stessa sessione senza ricaricare la pagina; altrimenti compaiono abbreviati (per esempio «M*** R***») e il cliente si cerca per numero. | Automatico |
+| R22 | Delle pesate, senza rete si vedono solo le ultime 50 lette, senza prezzo. | Automatico |
+| R23 | Le operazioni di una persona le invia solo quella persona: se sullo stesso dispositivo entra un altro utente, l'invio si ferma con «Su questo dispositivo è entrato un altro utente: invio sospeso finché la sessione non è verificata.» | Blocco |
+| R24 | In un conflitto la scelta proposta è sempre «Tieni la versione del server», che scarta l'operazione. | Conferma |
+| R25 | «Applica la mia» su un passaggio di stato è possibile solo se dallo stato attuale della partita quel passaggio è ancora consentito. | Blocco |
+| R26 | «Scarta» elimina l'operazione e quelle che dipendono da lei (per esempio la validazione di una pesata mai creata). | Conferma |
+| R27 | Nell'elenco, «Annulla» compare solo per le operazioni sulla coda, solo dopo che il server le ha accettate e solo per i 10 minuti in cui restano nell'elenco. Le altre operazioni non hanno «Annulla» nell'elenco. | Automatico |
+| R28 | Nel registro attività (pagina «Movimenti») le operazioni arrivate dopo un periodo senza rete hanno l'autore vero e l'ora in cui erano state fatte sul dispositivo. | Registro |
+
+## Esempio
+Il tablet della molitura perde la rete alle 10:00. Alle 10:05 l'operatore completa la partita #11 con 52,4 litri. Alle 10:06 l'ufficio, che ha la rete, completa la stessa partita con 50,0 litri. Alle 10:20 la rete torna:
+- l'operazione del tablet diventa «Da risolvere»: «Ora sul server: Pronta»;
+- «Tieni la versione del server» lascia 50,0 litri;
+- «Applica la mia» propone «52,4 L al posto di 50,0 L», ma con l'impostazione iniziale (olio bloccato al completamento) il server la rifiuta: l'olio si cambia solo con la correzione formale ([UC-MOL-05](../molitura/UC-MOL-05-correggere-olio.md)). Vedi D4.
+
+## Che cosa resta registrato
+- Sul dispositivo: l'elenco «Operazioni in attesa» con stato («In attesa di invio», «In invio», «Bloccata da un'operazione precedente», «In pausa: accedi di nuovo», «Da risolvere», «Non riuscita», «Scaduta», «Inviata», «Già applicata»).
+- Nel registro attività (pagina «Movimenti»): ogni operazione accettata, con l'autore e l'ora in cui era stata fatta sul dispositivo.
+
+## Impostazioni che cambiano il comportamento
+| Impostazione (dove si trova) | Valore iniziale | Effetto |
+|---|---|---|
+| «Blocco della modifica libera» (Regole amministrative › Conformità) | «Al completamento della molitura» | Dopo il completamento con l'olio, l'olio non si cambia più senza correzione formale, anche da un'operazione fatta senza rete (Esempio, D4). |
+| Ora più vecchia accettata per i passaggi in coda (impostazione di installazione, non dalle pagine) | 48 ore | Finestra di R10. La scadenza sul dispositivo (R11) resta comunque 48 ore: non segue questa impostazione. |
+
+## Casi d'uso collegati
+- [UC-CON-01 · Registrare la pesata delle olive](../conferimento/UC-CON-01-registrare-pesata.md): la pesata a mano senza rete (V7).
+- [UC-CON-02 · Validare, correggere o eliminare una pesata](../conferimento/UC-CON-02-validare-correggere-pesata.md): validazione e assegnazione del cliente.
+- [UC-MOL-02 · Gestire la coda di molitura](../molitura/UC-MOL-02-gestire-coda.md): i passaggi di stato.
+- [UC-MOL-04 · Registrare la molitura e l'olio prodotto](../molitura/UC-MOL-04-registrare-molitura.md): l'olio.
+- [UC-CLI-01 · Registrare un cliente](../clienti/UC-CLI-01-registrare-cliente.md): i clienti creati senza rete.
+- [UC-ACC-01 · Accedere al gestionale](UC-ACC-01-accedere.md): accesso e scadenza della sessione.
+
+## Domande per il frantoio
+| ID | Domanda | Per chi | Perché la chiediamo |
+|---|---|---|---|
+| D1 | Vi capita di scrivere a mano, senza rete, pesate di uno o più giorni prima (per esempio da un foglio)? | Ufficio, Pesatore | Una pesata con data più vecchia di circa due giorni, scritta senza rete, scade subito e non parte più (R11, R12), mentre con la rete viene accettata. |
+| D2 | Va bene che i dati dei clienti scritti senza rete restino sul tablet o sul PC al massimo 24 ore? Oppure i clienti si creano solo con la rete? | Titolare | È la scelta fatta in attesa della vostra conferma (R15, R16). |
+| D3 | Quanto dura di solito un guasto della rete o del server? Più di un quarto d'ora? | Ufficio, Molitura | Dopo circa un quarto d'ora di server che non risponde, le operazioni diventano «Non riuscita» e vanno riprovate a mano una per una (R13). |
+| D4 | Quando due dispositivi registrano un olio diverso per la stessa partita, chi deve decidere quale vale? | Titolare, Molitura | Oggi il tablet offre «Applica la mia», ma con l'impostazione iniziale il server la rifiuta (Esempio). |
+| D5 | I tablet restano sempre con la pagina del gestionale aperta? | Molitura | Le operazioni partono solo a pagina aperta (R4); senza rete la pagina non si può ricaricare. |
+
+<!-- tecnico -->
+## Riferimenti tecnici
+- Catalogo delle operazioni offline: `apps/web-ui/src/offline/operations.js` (`OPERATIONS`: `queue.set_status`, `queue.enqueue_weighings`, `queue.enqueue_manual`, `batch.record_oil`, `weighing.create_manual`, `weighing.assign_customer`, `weighing.validate`, `customer.create`, `customer.update`); `persistCapability` `offline.customer_ops` (STAFF) e `weighings.manage` (INTAKE) in `src/capabilities.js`.
+- Outbox: `apps/web-ui/src/offline/outbox.js` (`OUTBOX_LIMIT=500`, `MAX_ATTEMPTS=20`, `backoffMs` 2-60 s, `TTL_MS=48 h`, `PERSONAL_TTL_MS=24 h`, `OCCURRED_AT_MARGIN_MS=10 min`, `DONE_RETENTION_MS=10 min`, `classify`, `REFUSAL_CODES`, `expiryFor`, `retry`, `replace`, `discard`). Il contatore dei tentativi si azzera solo per gli elementi `pending` (`resync`); un `failed` resta tale.
+- Rifiuto locale delle scritture non `offlineCapable`: `refuseOffline` in `apps/web-ui/src/lib/api.js`; pulsanti: `offline/OnlineOnly.jsx`. Connettività e sonda ogni 10 s su `/auth/state/`: `offline/ConnectivityProvider.jsx`, `offline/network.js` (`isBrowserOffline`).
+- Conflitti: `offline/ConflictModal.jsx`, `applyMine`, `mergeFields`, `autoResolve` (412 sui clienti, fusione a tre vie con le impronte di `offline/fingerprint.js`).
+- Uscita: `offline/logoutGuard.js`, `offline/LogoutDialog.jsx` (`clearUser(..., { personalOnly: true })`). Cache: `offline/readCache.js` (`SNAPSHOT_TTL_MS=24 h`), `offline/projections.js`, `offline/sessionCache.js`; avvio con sessione da verificare in `hooks/useCurrentUser.js`.
+- Backend: `apps/backend/oilmill/idempotency.py` (`@idempotent`, `STORED`, `X-Outbox-User` → 409 `outbox_user_mismatch`, 422 `idempotency_key_reused`, 503 `idempotency_in_progress`), `preconditions.py` (412 `version_mismatch`, 400 `invalid_precondition`), finestra `occurred_at` in `views/queue.py:_occurred_at` (`OFFLINE_MAX_AGE_HOURS=48`, `OCCURRED_AT_MAX_AHEAD=2 min`), chiavi conservate `IDEMPOTENCY_TTL_HOURS=72` (`config/settings.py`). Audit `payload.client = {queued_at, op}`: `services/audit.py`.
+- Il service worker (`apps/web-ui/public/service-worker.js`) gestisce solo le notifiche push: nessuna cache dell'applicazione (decisione: niente HTTPS sulla LAN, `docs/specs/fase-2-ux-offline.md`, "Decisioni del titolare").
+- Test: `apps/web-ui/src/offline/__tests__/` (`outbox*.test.js`, `operations.test.js`, `connectivity.test.jsx`, `projections.test.js`), `apps/backend/oilmill/tests/test_idempotency.py`, `test_preconditions.py`; E2E `tests/e2e/offline-core.spec.js`, `offline-queue.spec.js`, `offline-weighings.spec.js`, `offline-customers.spec.js`.
+- Specifica: `docs/specs/fase-2-ux-offline.md` §3.
+
+## Differenze trovate
+| ID | Dove | Differenza | Proposta |
+|---|---|---|---|
+| X1 | R11, R12 | `expiryFor` fa scadere ogni operazione con `occurred_at` 47 h 50 min dopo l'ora del fatto, perché «il server rifiuta un occurred_at più vecchio di 48 h». Ma quella finestra esiste solo per i passaggi di stato in coda: `POST /weighings/manual/` accetta qualsiasi data. Una pesata a mano retrodatata di oltre ~2 giorni, scritta offline, scade al primo controllo e si può solo scartare. | Per `weighing.create_manual` contare la scadenza dalla creazione e permettere «Reinvia»; da decidere con D1. |
+| X2 | R13 | Con server irraggiungibile ma rete presente, dopo 20 tentativi (~15 min) l'elemento in testa passa a `failed`; il ritorno della rete (`resync`) azzera i tentativi solo dei `pending`, quindi i `failed` restano fermi e bloccano le successive sulla stessa risorsa finché qualcuno non preme «Riprova». | Rimettere in `pending` i `failed` per rete (`code: network`) al `resync`; da valutare con D3. |
+| X3 | Esempio, R25 | `applyMine` offre «Applica la mia» per un completamento con olio su una partita già pronta con altro olio (`has_oil`), ma con `oil_edit_lock=completion` (default) la PATCH della molitura risponde 409 `oil_locked`: la scelta proposta non può riuscire. | Con l'olio bloccato, disattivare «Applica la mia» e rimandare alla correzione dell'olio; D4. |
+| X4 | V7, R17 | La specifica (§3.7) dice che all'uscita le operazioni in sospeso «vengono eliminate»; il codice offre anche «Esci e conserva» (le non personali restano per il prossimo accesso). Il testo «entro 48 ore» non tiene conto della scadenza anticipata di R11. | Allineare la specifica al codice; rendere il testo coerente con R11. |
+| X5 | R10 | Il messaggio di rifiuto lato server cita la finestra (`occurred_at_out_of_range`), ma il client fa già scadere le operazioni 10 minuti prima: in pratica il rifiuto non si vede mai, l'elemento è «Scaduta». | Nessuna, salvo decisione su X1. |

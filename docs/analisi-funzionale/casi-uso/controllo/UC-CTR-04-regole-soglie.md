@@ -1,0 +1,151 @@
+---
+id: UC-CTR-04
+titolo: Regole amministrative e soglie di legge
+area: Controllo e regole
+attori: [Titolare, Amministrazione]
+revisori: [Titolare, Amministrazione]
+stato: da revisionare
+versione: 1
+aggiornato: 2026-12-28
+codice: 3d385a0
+---
+
+# UC-CTR-04 · Regole amministrative e soglie di legge
+
+## In breve
+Molti comportamenti del gestionale si scelgono dal frantoio: chi può fare una cosa, quando il sistema avvisa, chiede conferma o blocca, termini e valori di partenza. Sono le **Regole amministrative**, divise in schede; l'elenco completo con i valori iniziali è in [Regole configurabili](../../regole-configurabili.md).
+
+Accanto ci sono le **soglie di legge** (350 kg dell'autoconsumo, 5.000 € dei contanti, 6 giorni del SIAN…): non sono scelte del frantoio, hanno una fonte e una data da cui valgono. Quando la legge cambia si aggiunge una nuova versione datata, così le operazioni passate restano giudicate con il valore del loro giorno. Una regola del frantoio può essere più severa della legge, mai più larga.
+
+## Chi lo fa e quando
+- **Titolare e Amministrazione**: cambiano le regole e aggiungono le versioni delle soglie.
+- **Titolare con l'account principale** (superuser): corregge una versione non ancora in vigore.
+- Prima della campagna e quando cambia una legge o un'abitudine del frantoio.
+
+## Prima di iniziare
+- Per una soglia nuova: il testo della legge, la data da cui vale e, se possibile, l'indirizzo della fonte.
+
+## Come si svolge
+
+**Cambiare una regola**
+1. Dal menu si apre «Regole amministrative». Le schede sono: «Conformità», «Giacenze», «Crediti e incassi», «Notifiche», «Confezionamento», «Registro SIAN», «Sottoprodotti», «Qualità», «Spandimento», «Fatturazione elettronica», «HACCP», «Conto proprio», «Cooperativa», «Prenotazioni», «Etichette», «Banco».
+2. Si cambia il valore e si preme il pulsante di salvataggio della scheda (per esempio «Salva le regole»).
+3. Il sistema controlla i valori e mostra l'errore accanto al campo sbagliato, oppure «Regole salvate.».
+
+**Aggiungere una versione di una soglia**
+1. Nella scheda «Conformità», sotto le regole, la tabella «Soglie di legge» mostra per ogni soglia valore, «Validità», «Stato» («In vigore», «Futura», «Superata») e «Fonte».
+2. «Nuova versione»: si sceglie la «Soglia», si scrivono «Valore», «In vigore dal», «Titolo della fonte», «Indirizzo della fonte», «Note».
+3. Con una data già passata si scrive anche il «Motivo della data passata».
+4. «Salva»: «Nuova versione salvata.».
+
+## Varianti
+| ID | Situazione | Che cosa cambia |
+|---|---|---|
+| V1 | Legge già in vigore registrata in ritardo | Versione con data passata e motivo (R26). |
+| V2 | Legge annunciata per una data futura | Versione «Futura»: vale da quel giorno; fino ad allora il valore si può ancora correggere (R18). |
+| V3 | Una regola «chi può» cambiata | I permessi delle persone cambiano subito, anche per chi è già collegato. |
+
+## Regole
+| ID | Regola | Tipo |
+|---|---|---|
+| R1 | Aprono e cambiano le «Regole amministrative» solo il Titolare e l'Amministrazione. L'ufficio non vede la pagina, anche se alcune regole valgono per lui. | Permesso |
+| R2 | Ogni scheda salva solo le proprie regole: un valore di un'altra scheda è rifiutato con «Campo della sezione «…»: si modifica nella sua scheda.» | Blocco |
+| R3 | Ogni valore è controllato prima di salvare (scelte ammesse, minimi e massimi, numero di decimali); un errore blocca tutto il salvataggio della scheda. | Blocco |
+| R4 | Il «Tetto del frantoio» non può superare la soglia di legge: «Il tetto non può superare la soglia di legge (350.00 kg).» | Blocco |
+| R5 | Ogni salvataggio che cambia qualcosa scrive nel registro attività (pagina «Movimenti») la scheda, le regole cambiate, i valori prima e dopo e chi li ha cambiati. Un salvataggio senza cambiamenti non scrive nulla. | Registro |
+| R6 | Il registro attività (pagina «Movimenti») si svuota ogni notte delle voci più vecchie di «Conservazione dello storico azioni» (30 giorni): anche la storia delle regole e delle soglie cambiate si perde. | Automatico · configurabile |
+| R7 | «Ultima modifica … di …» mostrato in ogni scheda è l'ultimo salvataggio di qualunque scheda (per molte schede anche senza cambiamenti), non di quella che si guarda. | Calcolo |
+| R8 | Sei regole dicono chi può fare un'operazione: «Chi corregge» (olio), «Possono rettificare» (giacenze), «Chi chiude i punti» (riconciliazione), «Chi conferma» (SIAN), «Chi storna un pagamento a un fornitore», «Chi annulla e registra i resi» (banco). Ognuna sceglie solo tra gli amministratori e gli amministratori più l'ufficio. | Permesso · configurabile |
+| R9 | Una regola cambiata vale dal salvataggio per le operazioni nuove. Quello che è già registrato non cambia: addebiti chiusi con la loro IVA, consegne con la loro molenda, pesate con il loro prezzo. | Automatico |
+| R10 | I segnali calcolati al momento, come gli stati dell'autoconsumo, seguono subito la regola nuova, anche per le campagne passate. | Calcolo |
+| R11 | Cambiare «Prezzi del listino» (IVA inclusa o esclusa) non ricalcola i crediti provvisori già aperti: vale dal successivo cambio degli addebiti della partita. | Automatico |
+| R12 | Le registrazioni SIAN già preparate tengono la scadenza calcolata quando sono nate; il nuovo termine vale per quelle che nascono o si aggiornano dopo. | Automatico |
+| R13 | Le regole dell'«Integrazione con gli impianti» esistono ma non hanno una scheda. | Avviso |
+| R14 | Le soglie di legge le vedono solo il Titolare e l'Amministrazione. | Permesso |
+| R15 | Il valore di una soglia in un giorno è quello della versione con la data di inizio più recente non successiva a quel giorno (e non ancora scaduta). | Calcolo |
+| R16 | Una nuova versione di una soglia la aggiungono il Titolare e l'Amministrazione. | Permesso · scelta provvisoria |
+| R17 | Una versione con data passata cambia i controlli da quel giorno in poi: per esempio lo stato dell'autoconsumo della campagna in corso. Le operazioni già registrate non si rifanno. | Calcolo |
+| R18 | Il valore di una versione si corregge solo finché non è in vigore, e solo con l'account principale: «La soglia è già in vigore: per cambiarne il valore crea una nuova versione datata.» Fonte e note si correggono sempre. Nessuna pagina offre questa correzione. | Permesso |
+| R19 | Non esistono due versioni della stessa soglia con la stessa data: «Esiste già una versione di questa soglia con la stessa data.» Una versione non si elimina. | Blocco |
+| R20 | Si aggiungono versioni solo alle soglie che ne hanno già una: unità e periodo si copiano da quella. | Blocco |
+| R21 | Valore da 0 in su, al massimo 4 decimali. | Blocco |
+| R22 | Senza una soglia in vigore il sistema non usa mai uno zero: avvisa e, dove serve, applica la regola del frantoio (per esempio all'avvio della molitura, vedi [UC-OLI-04](../olio/UC-OLI-04-autoconsumo-fascicolo.md) R17). Per il termine SIAN usa 6 giorni. | Automatico |
+| R23 | Solo 7 soglie hanno un nome in italiano; le altre compaiono con il codice (per esempio «SIAN_REG_DAYS_NO_BROADBAND»). | Avviso |
+| R24 | Le aliquote di compensazione dell'olio e delle olive (autofatture dei produttori agricoli) non hanno versioni e non si possono aggiungere né dalla pagina né in altro modo: le autofatture che le usano restano bloccate. | Blocco |
+| R25 | Due soglie non sono usate da nessun controllo: il volume d'affari dei produttori esonerati (7.000 €) e i termini di pagamento tra imprese (30 giorni). | Avviso |
+| R26 | Una versione con la data di inizio già passata chiede il «Motivo della data passata», da 10 a 300 caratteri; il registro la segna come retroattiva. | Conferma |
+
+## Soglie di legge presenti all'installazione
+| Soglia (come appare) | Valore | Dal | Usata per |
+|---|---|---|---|
+| «Limite del contante» | 5.000 € | 1/1/2023 | blocco degli incassi in contanti ([UC-PAG-03](../pagamenti/UC-PAG-03-incassi-crediti.md)) |
+| «Autoconsumo senza fascicolo» | 350 kg per campagna | 25/8/2016 | [UC-OLI-04](../olio/UC-OLI-04-autoconsumo-fascicolo.md) |
+| «Registrazioni mensili» | 700 kg per campagna | 1/1/2014 | avviso «Registrazioni mensili» |
+| «Volume d'affari dei produttori esonerati» | 7.000 € l'anno | 1/1/2014 | nessun controllo (R25) |
+| «Termine di registrazione SIAN» | 6 giorni | 1/1/2014 | scadenze SIAN, registrazioni tardive |
+| SIAN_REG_DAYS_NO_BROADBAND | 7 giorni | 1/1/2014 | come sopra, per le zone senza banda larga |
+| «Termini di pagamento tra imprese» | 30 giorni | 1/1/2013 | nessun controllo (R25) |
+| «Termini di pagamento concordati» | 60 giorni | 1/1/2013 | termini oltre i quali serve l'accordo scritto |
+| DEFAULT_VAT_RATE | 4 % | 1/1/1973 | aliquota delle voci di listino senza aliquota (scelta provvisoria n. 1) |
+| COLD_EXTRACTION_MAX_C | 27,0 °C | 24/11/2022 | «estratto a freddo» ([UC-QUA-02](../qualita/UC-QUA-02-estratto-a-freddo.md)) |
+| SPREADING_AV_TRADITIONAL_M3_HA / SPREADING_AV_CONTINUOUS_M3_HA | 50 / 80 m³ per ettaro l'anno | 27/11/1996 | spandimento delle acque |
+| SPREADING_NOTICE_LEAD_DAYS / AV_STORAGE_MAX_DAYS | 30 / 30 giorni | 27/11/1996 | comunicazione dello spandimento, stoccaggio delle acque |
+| INVOICE_ISSUE_DAYS / DEFERRED_INVOICE_DAY | 12 giorni / giorno 15 | 2019 | emissione delle fatture |
+| BOLLO_THRESHOLD / BOLLO_AMOUNT | 77,47 € / 2,00 € | 1/1/2019 | imposta di bollo |
+| OLIVE_TRADER_DELIVERY_HOURS | 6 ore | 1/7/2025 | commercianti di olive |
+| AGRI_PAYMENT_DAYS_PERISHABLE / NON_PERISHABLE | 30 / 60 giorni | 11/8/2023 | pagamenti ai fornitori di olive |
+| AGRI_LATE_PAYMENT_EXTRA_POINTS / AGRI_CONTRACT_MIN_MONTHS | 4 punti / 12 mesi | 2023, 2024 | interessi di mora, durata dei contratti |
+| LABEL_ORIGIN_MIN_X_HEIGHT_MM | 1,20 mm | 23/7/2016 | etichette |
+| COOP_RISTORNO_WITHHOLDING_PERCENT | 12,50 % | 1/1/2021 e 1/1/2027 | ritenuta sui ristorni |
+
+## Esempio
+La legge porta il termine SIAN da 6 a 3 giorni dal 1/3/2027. Il 10/2/2027 l'amministrazione aggiunge «Termine di registrazione SIAN» = 3, «In vigore dal» 1/3/2027: nessun motivo, la data è futura. Fino al 28/2 la versione è «Futura» e vale 6; un ritiro del 27/2 registrato il 5/3 ha ancora il termine di 6 giorni del suo giorno (R15). Se la versione si scrive il 10/3 con data 1/3, serve il motivo (R26).
+
+## Che cosa resta registrato
+- Nel registro attività (pagina «Movimenti»): «regole cambiate» (scheda, campi, prima e dopo) e «soglia cambiata» (codice, valore, data, retroattiva con il motivo), per 30 giorni (R6).
+- Le versioni delle soglie, tutte, con fonte e validità.
+
+## Impostazioni che cambiano il comportamento
+| Impostazione (dove si trova) | Valore iniziale | Effetto |
+|---|---|---|
+| «Conservazione dello storico azioni» (Impostazioni › Coda, archivio e storico) | 30 giorni | R6 |
+| Tutte le regole (Regole amministrative) | vedi [Regole configurabili](../../regole-configurabili.md) | — |
+
+## Casi d'uso collegati
+- [Regole configurabili](../../regole-configurabili.md): ogni regola con il valore iniziale.
+- [UC-CTR-03 · Il registro attività](UC-CTR-03-registro-attivita.md): dove si leggono le modifiche.
+- [UC-ACC-02 · Gestire utenti e ruoli](../accesso/UC-ACC-02-utenti-ruoli.md): i ruoli a cui si riferiscono le regole «chi può».
+- [UC-OLI-04 · Controllare l'autoconsumo](../olio/UC-OLI-04-autoconsumo-fascicolo.md): la soglia più usata.
+- [UC-SIA-05 · Tenere sotto controllo le scadenze SIAN](../sian/UC-SIA-05-scadenze.md): il termine di registrazione.
+
+## Domande per il frantoio
+| ID | Domanda | Per chi | Perché la chiediamo |
+|---|---|---|---|
+| D1 | Chi deve poter aggiungere una versione di una soglia di legge: l'Amministrazione o solo il Titolare? | Titolare | Oggi anche l'Amministrazione (R16): è una scelta provvisoria. |
+| D2 | L'ufficio deve poter leggere le regole che applica (senza cambiarle)? | Titolare, Ufficio | Oggi non vede la pagina (R1). |
+| D3 | Quanto a lungo volete conservare la storia di chi ha cambiato regole e soglie? | Titolare | Oggi 30 giorni (R6). |
+| D4 | Chi controlla le soglie di legge quando cambia una norma (voi, il commercialista, un consulente)? | Titolare, Amministrazione | Le soglie si aggiornano solo a mano (R16, R26). |
+| D5 | Fate autofatture per olio o olive di produttori agricoli esonerati? | Amministrazione | Senza le aliquote di compensazione restano bloccate (R24). |
+
+<!-- tecnico -->
+## Riferimenti tecnici
+- Regole: `AdminPolicy` in `models.py` (`SECTIONS`, `ROLE_FIELDS`, `RETIRED_FIELDS`; una riga sola, `updated_at` con `auto_now` e `updated_by` condivisi da tutte le sezioni). Sezioni servite da `services/policy_sections.py` + `views/policy_sections.section_view` (GET STAFF, PATCH ADMINS: byproducts, spreading, quality, einvoicing, haccp, own_account, cooperative, booking, labels, retail, plant) e da viste proprie (`views/compliance.py`, `views/stock.py`, `views/credits.py`, `views/reminders.py`, `services/bottling.py`, `services/sian/review.py`); tutte scrivono `policy.changed` solo se `before != after`, ma `policy_sections.update` salva sempre (aggiorna `updated_at`).
+- UI: `pages/AdminPoliciesPage.jsx` (route `admin_policies` con `roles: ADMINS` in `routes.jsx`; la sezione `plant` non è montata), pannelli `features/*/…PolicyPanel.jsx`; permessi configurabili: `permissions.policy_roles`, `capabilities.js` `POLICY_GROUPS`, `POLICY_DEFAULTS`.
+- Soglie: `RegulatoryThreshold` (`models.py`), `services/thresholds.py` (`in_force`, `value`, `ThresholdMissing`, `CODES`; `AGRI_COMPENSATION_OLIVE_OIL` e `AGRI_COMPENSATION_OLIVES` non in `CODES` e non seminate), `services/compliance.create_threshold` (ADMINS; `threshold_exists`, motivo per `valid_from` passato, audit `threshold.changed` con `retroactive`) e `update_threshold` (superuser; `threshold_in_force`); viste `views/compliance.py` `RegulatoryThresholdListView` (GET/POST ADMINS) e `RegulatoryThresholdDetailView` (PATCH `SUPERUSER`, GET `ADMIN`). `RegulatoryThreshold` non è nell'admin Django (`admin.py`). Semina: migrazioni `0061`, `0072`, `0077`, `0089`, `0091`, `0093`, `0112`, `0122`, `0124`.
+- UI soglie: `features/compliance/ThresholdsPanel.jsx` (il modulo offre solo i codici con righe; capability `thresholds.create` ADMINS; `thresholds.write` superuser non usata da nessuna pagina); nomi `compliance.thresholds.codes.*` per 7 codici.
+- Conservazione dell'audit: `audit_retention.py`, task `purge_audit_events` (beat in `config/settings.py`), `AppConfiguration.audit_history_days = 30`.
+- Scadenze SIAN memorizzate: `services/sian/register.due_for` (al sync); `review.deadline_refresh` ricalcola solo il controllo, non `due_date`.
+- Test: `apps/backend/oilmill/tests/test_thresholds.py`, `test_policy_roles.py`, `test_compliance.py`; E2E `tests/e2e/admin-panel.spec.js`, `compliance.spec.js`.
+- Specifiche: `docs/specs/amministrazione-sian-pacchetti.md` §1.3 e §3.4; revisione A12 in `docs/specs/amministrazione-revisione-ondata-e.md`; scelta provvisoria 5 in `docs/piano-ripresa.md` §4. Le aliquote di compensazione sono una domanda al commercialista (§7).
+
+## Differenze trovate
+| ID | Dove | Differenza | Proposta |
+|---|---|---|---|
+| X1 | R16, R26 | La specifica §3.4 riserva le soglie al superuser; il codice dà il POST agli ADMINS (revisione A12, scelta provvisoria 5) e lascia al superuser solo il PATCH. | Confermare con D1 e aggiornare la specifica. |
+| X2 | R1 | Le sezioni si leggono da STAFF lato server, ma la pagina è solo ADMINS: l'ufficio non vede le regole (anche `own_account` e `retail`, che lo riguardano). | Pagina in sola lettura per STAFF (i pannelli hanno già il testo `read_only`), secondo D2. |
+| X3 | R24 | `create_threshold` rifiuta un codice fuori da `CODES` senza righe, e le due aliquote di compensazione non sono in `CODES` né seminate: nessuna via (né UI né admin Django) per inserirle; le autofatture art. 34 c. 6 restano su `compensation_rate_missing`. | Aggiungerle a `CODES` con unità e periodo di default, o seminarle dopo la risposta del commercialista. |
+| X4 | R18 | Il PATCH del superuser non ha una pagina. | Azione «Correggi» per le versioni future nel pannello, visibile solo al superuser. |
+| X5 | R23 | Solo 7 codici su 25 hanno `compliance.thresholds.codes.*`. | Aggiungere i nomi italiani e inglesi mancanti. |
+| X6 | R25 | `AGRI_EXEMPT_TURNOVER` e `B2B_TERMS_DAYS` non sono letti da nessun servizio. | Toglierli dall'elenco o collegarli a un controllo. |
+| X7 | R7 | `updated_at`/`updated_by` sono della riga intera e cambiano anche con un salvataggio senza modifiche: «Ultima modifica» in una scheda non dice chi l'ha cambiata. | Mostrare l'ultimo `policy.changed` della sezione. |
+| X8 | R6 | Con 30 giorni di conservazione la storia delle regole e delle soglie (anche le versioni retroattive con il motivo) si perde dopo un mese. | Escludere `policy.changed` e `threshold.changed` dalla pulizia, o alzare il default; vedi [UC-CTR-03](UC-CTR-03-registro-attivita.md). |

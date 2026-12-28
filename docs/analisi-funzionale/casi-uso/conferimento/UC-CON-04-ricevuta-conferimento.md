@@ -1,0 +1,122 @@
+---
+id: UC-CON-04
+titolo: Stampare la ricevuta di conferimento
+area: Conferimento e pesate
+attori: [Pesatore, Mulettista, Ufficio]
+revisori: [Ufficio, Pesatore]
+stato: da revisionare
+versione: 1
+aggiornato: 2026-12-28
+codice: 3d385a0
+---
+
+# UC-CON-04 · Stampare la ricevuta di conferimento
+
+## In breve
+Per ogni pesata si stampa una ricevuta di conferimento, su carta termica o A4. Non è un documento fiscale. È numerata per campagna e porta un QR, che apre la scheda pubblica della pesata, e un PIN di 6 cifre, che apre il portale del cliente. Si stampano due copie diverse: quella per il cliente, con il PIN, e quella per il frantoio, con la firma del conferente.
+
+## Chi lo fa e quando
+- **Mulettista, pesatore, ufficio** (anche amministratori): subito dopo la pesata, oppure quando il cliente chiede una ristampa.
+- Il **cliente** usa il QR e il PIN dal telefono, durante la lavorazione e fino al ritiro.
+
+## Prima di iniziare
+- La pesata ha un cliente ([UC-CON-02](UC-CON-02-validare-correggere-pesata.md)); non serve che sia validata.
+- Il gestionale è raggiungibile: la ricevuta si stampa solo con la rete.
+- Stampante termica (80 o 58 mm) o normale collegata al computer o al tablet.
+
+## Come si svolge
+1. Dopo una pesata scritta a mano compare «Pesata registrata: vuoi la ricevuta?» con «Stampa ricevuta»; per le altre pesate si usa l'azione «Ricevuta» dalla riga o dai «Dettagli».
+2. Nella finestra «Ricevuta di conferimento» si sceglie il «Formato» e la «Copia».
+3. Si preme «Stampa» (o «Ristampa»): la ricevuta si apre pronta da stampare.
+4. Per la copia cliente la finestra mostra il numero e il PIN, che è anche stampato.
+5. Il cliente inquadra il QR: vede la scheda pubblica della pesata e, con il PIN, il portale della sua partita ([UC-COM-01](../comunicazione/UC-COM-01-portale-cliente.md)).
+
+## Varianti
+| ID | Situazione | Che cosa cambia |
+|---|---|---|
+| V1 | Il cliente ha perso la ricevuta o il PIN | Si ristampa la copia cliente: stesso numero, PIN nuovo; il vecchio PIN non vale più. |
+| V2 | Qualcuno ha bloccato il QR con tentativi sbagliati | Si ristampa la copia cliente, oppure si usa «Rigenera link pubblico» e poi si ristampa ([UC-CON-02](UC-CON-02-validare-correggere-pesata.md)). |
+| V3 | Copia da archiviare | «Copia frantoio (senza PIN)», di solito in A4, firmata dal conferente. |
+| V4 | Olive comprate dal frantoio (conto proprio) | Si stampa solo la copia frantoio; il numero c'è già dalla validazione. |
+| V5 | Senza rete | L'azione «Ricevuta» è disattivata, con il motivo scritto accanto. |
+
+## Regole
+| ID | Regola | Tipo |
+|---|---|---|
+| R1 | Stampano la ricevuta ufficio, amministratori e mulettista; tablet della molitura e sola lettura no. | Permesso |
+| R2 | Serve un cliente: «Assegna un cliente alla pesata prima di stampare la ricevuta.» | Blocco |
+| R3 | Si stampa anche una pesata «Da validare»: lo stato («Validata» o «Da validare») è scritto sulla ricevuta. | Automatico |
+| R4 | Formati: «Termica 80 mm» (proposto all'inizio), «Termica 58 mm», «A4». Il formato scelto si ricorda su quel dispositivo. | Automatico |
+| R5 | La lingua è quella preferita del cliente (italiano o inglese), altrimenti italiano. | Automatico |
+| R6 | Il numero si assegna alla prima stampa, nella campagna del giorno della pesata (1/7-30/6): una pesata del 30 giugno stampata il 1° luglio resta nella campagna precedente. | Calcolo |
+| R7 | Le ristampe tengono lo stesso numero; il sistema conta quante volte è stata stampata. | Calcolo |
+| R8 | I numeri possono avere buchi: eliminando una pesata si elimina la sua ricevuta e il numero non si riusa. | Automatico |
+| R9 | Per le olive comprate dal frantoio il numero si assegna già alla validazione (serve al registro SIAN); la prima stampa riporta quel numero. | Automatico |
+| R10 | «Copia cliente (con PIN)»: ogni stampa crea un PIN nuovo di 6 cifre, mostrato a video e stampato; il PIN precedente smette di funzionare. | Automatico |
+| R11 | «Copia frantoio (senza PIN)»: niente PIN, una riga «Firma del conferente»; il PIN del cliente non cambia. | Automatico |
+| R12 | Per le olive del frantoio (conto proprio) la copia cliente non si stampa: il portale è solo dei clienti conto terzi. | Blocco |
+| R13 | La ricevuta riporta: logo e nome del frantoio, numero e campagna, data e ora, numero e nome completo del cliente, lordo, cassoni, tara, netto, fonte, stato, ID alibi della bilancia (se c'è), numero della partita (se è in coda), provenienza senza particelle, QR, PIN, «Documento non fiscale». | Registro |
+| R14 | Ogni stampa riporta i dati di quel momento: una ristampa dopo una correzione mostra i valori nuovi. | Automatico |
+| R15 | Con «Apri la ricevuta dopo ogni pesata manuale» (spento all'inizio, per dispositivo) la finestra si apre da sola dopo ogni pesata scritta a mano. | Automatico · configurabile |
+| R16 | Il QR apre la «Scheda pubblica della pesata», visibile a chiunque: data e ora, netto, tara, stato, numero in coda, orari previsti, numero del cliente e nome mascherato (per esempio «M*** R***»). | Automatico |
+| R17 | Il QR della prima pesata di una partita è lo stesso che la TV mostra per quella partita. | Automatico |
+| R18 | Con «Mostra il nome del cliente» e la data di nascita completa la scheda mostra il nome completo; serve che la data di nascita sia in anagrafica. | Automatico |
+| R19 | Ogni 5 tentativi sbagliati, di PIN o di data di nascita contati insieme, il QR si blocca per 1 ora: «Troppi tentativi: riprova più tardi.» | Blocco |
+| R20 | Dopo 15 tentativi sbagliati in tutto non si sblocca più da solo: «Accesso al portale bloccato per questa ricevuta: rivolgiti all'ufficio.» (con la data di nascita: «Sblocco non più disponibile per questo ticket: rivolgiti all'ufficio.»). | Blocco |
+| R21 | Un tentativo giusto non azzera quelli sbagliati: li azzerano solo una nuova copia cliente o «Rigenera link pubblico». | Automatico |
+| R22 | A ogni blocco l'ufficio riceve una notifica e il blocco resta nel registro. | Automatico |
+| R23 | Dallo stesso indirizzo di rete (lo stesso telefono, o tutti i telefoni della stessa rete Wi-Fi) si fanno al massimo 10 tentativi al minuto, su qualsiasi ricevuta, contando insieme PIN e data di nascita. | Blocco |
+| R24 | Il QR vale finché la partita non è ritirata e poi per 30 giorni; il QR di una pesata mai entrata in coda vale 60 giorni. Dopo: «Link scaduto o revocato.» | Automatico |
+| R25 | Stampando la ricevuta di un QR scaduto o revocato il sistema crea da solo un QR nuovo. Il QR nuovo cancella anche il PIN: se si stampa la copia frantoio, il cliente ha bisogno di una nuova copia cliente. | Automatico |
+| R26 | Il PIN non resta scritto da nessuna parte nel gestionale: se il cliente lo perde, si ristampa la copia cliente. | Registro |
+| R27 | Ogni stampa resta nel registro con numero, campagna, copia, formato e numero di stampe; mai il PIN. | Registro |
+
+## Esempio
+Campagna 2026/27. La prima ricevuta stampata è la n. 1. Il 12/11 il mulettista stampa la copia cliente della pesata del cliente n. 123: ricevuta n. 57, PIN 482910. Il cliente la perde; il 13/11 l'ufficio ristampa la copia cliente: ancora n. 57, PIN nuovo 105733, il vecchio non entra più. La pesata n. 58 viene eliminata prima della stampa: la ricevuta successiva prende il 59 e il 58 resta un buco.
+
+## Che cosa resta registrato
+- Sulla pesata: numero della ricevuta, quante volte è stata stampata e quando, quando è stato creato l'ultimo PIN.
+- Nel registro attività (pagina «Movimenti»): ogni stampa, ogni QR rigenerato, ogni sblocco del nome con la data di nascita, ogni accesso al portale e ogni blocco per tentativi sbagliati.
+
+## Impostazioni che cambiano il comportamento
+| Impostazione (dove si trova) | Valore iniziale | Effetto |
+|---|---|---|
+| «Apri la ricevuta dopo ogni pesata manuale» (finestra «Ricevuta di conferimento», per dispositivo) | spento | Apertura automatica (R15) |
+| «Formato» (finestra «Ricevuta di conferimento», per dispositivo) | «Termica 80 mm» | Formato proposto (R4) |
+
+## Casi d'uso collegati
+- [UC-CON-01 · Registrare la pesata](UC-CON-01-registrare-pesata.md): la ricevuta segue la pesata.
+- [UC-CON-02 · Validare](UC-CON-02-validare-correggere-pesata.md): «Rigenera link pubblico» e l'eliminazione.
+- [UC-COM-01 · Portale del cliente](../comunicazione/UC-COM-01-portale-cliente.md): che cosa apre il PIN.
+- [UC-MOL-03 · Coda ai clienti](../molitura/UC-MOL-03-coda-pubblica.md): lo stesso QR sulla TV.
+- [UC-MOL-06 · Campagna e numerazione](../molitura/UC-MOL-06-campagna-numerazione.md): la numerazione per campagna.
+
+## Domande per il frantoio
+| ID | Domanda | Per chi | Perché la chiediamo |
+|---|---|---|---|
+| D1 | Serve ancora lo sblocco del nome con la data di nascita, ora che c'è il PIN? | Titolare | Mostra il nome completo a chi conosce la data di nascita (R18) e consuma gli stessi tentativi del PIN (R19). |
+| D2 | Il QR della TV è lo stesso della ricevuta: chiunque davanti alla TV può bloccare il PIN di un cliente con tentativi sbagliati. Volete un QR diverso sulla ricevuta? | Titolare | R17, R19. |
+| D3 | Sulla ricevuta va scritto «cassoni» o «cassette»? Usate contenitori diversi? | Pesatore, Ufficio | Oggi la ricevuta dice «Cassette», la pagina «cassoni» (R13). |
+| D4 | Stampate la ricevuta prima della validazione? | Ufficio, Pesatore | È permesso e la ricevuta lo dice (R3), ma i pesi possono ancora cambiare. |
+| D5 | Quale formato usate di solito, e su quale stampante? | Pesatore, Ufficio | R4. |
+| D6 | 30 giorni dopo il ritiro e 60 giorni per una pesata mai in coda sono durate giuste per il QR? | Titolare | R24. |
+
+<!-- tecnico -->
+## Riferimenti tecnici
+- Servizio: `apps/backend/oilmill/services/receipts.py` (`print_receipt`, `render_pdf`, `campaign_of`, `receipt_key = "receipt:<campagna>"`, `TEXT`, `LAYOUT`, `_rows`, `_provenance_rows`); PIN `services/pins.py` (`issue_pin`, `check_pin`, `PIN_LENGTH=6`, `PORTAL_KEY_MAX_AGE=30 min`); numero del conto proprio `services/purchases.ensure_receipt`.
+- Vista: `views/receipts.py` (`POST/GET weighings/{id}/receipt/`, INTAKE; header `X-Receipt-Number`, `X-Receipt-Pin`, `Cache-Control: no-store`; codici `customer_required` 409, `invalid_format`, `invalid_copy`, `invalid_lang`, `own_partita_not_supported` 409).
+- Modelli: `DeliveryReceipt`, `PublicLink` (`VALID_AFTER_PICKUP_DAYS=30`, `VALID_WITHOUT_TICKET_DAYS=60`, `is_valid` usa `ticket.updated_at`, `reissue`) in `models.py`.
+- Pagina pubblica e sblocco: `views/profile_public.py` (`public_link_detail`, `public_link_unlock`, `UNLOCK_MAX_FAILURES=5`, `UNLOCK_LOCKOUT=1 h`, `UNLOCK_MAX_TOTAL_FAILURES=15`); PIN del portale `services/portal.unlock`, `record_lockout` (evento staff `portal.locked`); throttle `public_unlock` 10/min per IP del client (`PublicUnlockRateThrottle(ClientIPRateThrottle)` in `oilmill/throttling.py:50`, anche per il PIN in `views/portal.py:75`; `config/settings.py:296`). `print_receipt` riemette il link scaduto (`services/receipts.py:122-125`) e `reissue` azzera il PIN (`models.py:2297`).
+- UI: `apps/web-ui/src/features/receipts/useReceiptActions.jsx`, `receiptPrefs.js` (`DEFAULT_RECEIPT_PREFS = {format: 't80', autoOpen: false}`, `receiptLang`), `pages/PublicWeighingPage.jsx`, `pages/PublicUnlockPage.jsx`; capability `receipt.print` (INTAKE).
+- Test: `apps/backend/oilmill/tests/test_receipts.py`, `test_pins.py`, `test_public_links.py`, `test_portal.py`; E2E `tests/e2e/receipts.spec.js` (RIC-1..3), `public-unlock.spec.js`, `portal.spec.js`.
+- Specifica: `docs/specs/fase-2-funzioni-competitor.md` §4 F4 e §7 D4.
+
+## Differenze trovate
+| ID | Dove | Differenza | Proposta |
+|---|---|---|---|
+| X1 | R16 | `PublicWeighingPage.jsx` mostra «Pesata #{weighing.id}» e la «Fonte», ma `public_link_detail` non manda più né `id` né `source` (di proposito: `test_public_links` verifica che `weighing_id` manchi). La scheda pubblica mostra sempre «Pesata #» senza numero e «Fonte -». | Mostrare il numero della ricevuta (o della partita) al posto dell'id, e togliere la fonte o mandarla come etichetta. |
+| X2 | R18 | La specifica F4 dice che il PIN «sostituisce la data di nascita»; il §7 D4 lascia aperta la decisione e il codice tiene entrambi. Lo sblocco restituisce il nome completo su un endpoint anonimo, eccezione all'invariante di `CLAUDE.md` sui dati personali. | Decidere con D1; se resta, documentarlo come eccezione. |
+| X3 | R17, R19 | Ricevuta e TV usano lo stesso token (`PublicLink`): chi legge il QR in TV può consumare i tentativi del PIN del cliente (F4 §7 D4 propone un token separato). | Un token della ricevuta distinto da quello della TV; D2. |
+| X4 | R13 | Terminologia mista: ricevuta «Cassette» (`receipts.TEXT`), `weighings_lifecycle.box_decrement`/`box_increment` («Una cassetta in meno/più»), `weighings_lifecycle.settings_unavailable` («Tara per cassetta…»), contro «Numero di cassoni», «Tara per cassone», «Peso massimo per un cassone». | Un solo termine in tutte le etichette e nel PDF; D3. |
+| X5 | R13 | `receipts.TEXT["sources"]` (`services/receipts.py:191`, usato a riga 310) traduce solo `scale_device`, `forklift.log` e `manual`: una pesata importata stampa il codice interno come fonte (`excel.lavoro`, `csv.pesate`, `accdb.tb1`). Il registro di riserva del muletto usa già `forklift.log` (`services/ingestion/ingestion/sources/forklift.py:120`). | Tradurre per prefisso come `sourceKey` della UI (bilancia, muletto, manuale, importazione). |
+| X6 | R24 | `PublicLink.is_valid` conta i 30 giorni da `ticket.updated_at`, non dal ritiro (`auto_now`): ogni salvataggio successivo della partita ritirata sposta in avanti la scadenza. | Contare dal momento del ritiro. |

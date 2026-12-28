@@ -1,0 +1,141 @@
+---
+id: UC-COO-03
+titolo: Liquidare i soci
+area: Cooperativa
+attori: [Amministrazione, Titolare]
+revisori: [Titolare, Amministrazione]
+stato: da revisionare
+versione: 1
+aggiornato: 2026-12-28
+codice: 3d385a0
+---
+
+# UC-COO-03 · Liquidare i soci
+
+## In breve
+A fine campagna la cooperativa paga ai soci le olive conferite. L'organo della cooperativa delibera i prezzi; il gestionale li applica in un **piano di liquidazione** diviso in **comparti** (categoria dell'olio, biologico, DOP/IGP) e calcola il valore di ogni conferimento. Durante la campagna si possono dare **acconti**; all'approvazione del piano il sistema calcola il **saldo** di ogni socio.
+
+Ogni versamento al socio è un'operazione fiscale: la cooperativa emette la fattura per conto del socio (serie AS), con l'IVA aggiunta al prezzo deliberato. Il regime IVA della cooperativa è ancora da indicare.
+
+## Chi lo fa e quando
+- **Amministrazione, Titolare**: creano e approvano il piano, registrano acconti e pagamenti, creano le fatture per conto del socio.
+- Durante la campagna (acconti) e dopo la delibera dei prezzi (piano e saldi).
+
+## Prima di iniziare
+- La cooperativa è accesa e i conferimenti della campagna sono registrati ([UC-COO-02](UC-COO-02-conferimenti-soci.md)).
+- Per i metodi a resa e a qualità: le partite sono molite e l'olio analizzato ([UC-QUA-01](../qualita/UC-QUA-01-analisi-classificazione.md)).
+- Nella scheda «Contabilità» di ogni socio è indicato il «Regime IVA».
+
+## Come si svolge
+1. In «Soci» › «Liquidazioni» si crea il «Piano di liquidazione della campagna»: uno o più comparti, ciascuno con categoria, biologico, certificazione, metodo e prezzo deliberato; per «Per qualità» la «Griglia dei coefficienti».
+2. «Calcola» mostra in anteprima il valore di ogni conferimento e quelli «non liquidabili». «Modifica i prezzi» cambia i comparti finché il piano è in bozza.
+3. Durante la campagna si registra un acconto: socio, «Base» («Forfettario» o «Per kg conferito»), importo o € per kg, poi «Registra l'acconto».
+4. «Approva» chiude il piano: il sistema registra il saldo di ogni socio (valore meno acconti).
+5. Per ogni acconto o saldo da pagare si preme «Paga»: metodo, «Data del pagamento», riferimento e, per un socio in regime ordinario, l'aliquota del suo prodotto.
+6. Al pagamento nasce la bozza della fattura per conto del socio; se manca un dato si crea dopo con «Crea la fattura del …».
+7. «Prospetto del socio» scarica il PDF con conferimenti, valori, acconti, pagamenti e fatture.
+8. Una correzione dopo l'approvazione si fa con «Rettifica»: un piano che contiene solo le differenze.
+
+## Varianti
+| ID | Situazione | Che cosa cambia |
+|---|---|---|
+| V1 | Prezzo deliberato «IVA compresa» | Il socio riceve il valore; la fattura ne scorpora l'IVA. |
+| V2 | Regola «La emette il socio» | Nessuna bozza per conto del socio: il socio fa la sua fattura. |
+| V3 | Socio privato | Nessuna IVA e nessuna fattura: «Socio privato: nessuna fattura per suo conto.» |
+| V4 | Acconti superiori al valore | Il saldo è negativo, «a debito del socio»: non si paga e non ha fattura. |
+| V5 | Dato fiscale mancante al pagamento | Il pagamento si registra lo stesso; la fattura aspetta («Pagamento registrato senza la fattura per conto del socio …»). |
+
+## Regole
+| ID | Regola | Tipo |
+|---|---|---|
+| R1 | Un solo piano per campagna: «La campagna ha già il suo piano: una correzione è un piano di rettifica.» | Blocco |
+| R2 | Da 1 a 30 comparti; due comparti con la stessa categoria, biologico e certificazione non sono ammessi. | Blocco |
+| R3 | Il prezzo lo delibera la cooperativa: il programma lo applica, non lo calcola. | Calcolo |
+| R4 | «Per kg di olive»: kg × prezzo. «Per resa»: kg × resa della partita del socio × prezzo per kg di olio. | Calcolo |
+| R5 | «Per qualità»: olio come per la resa × prezzo × coefficiente della griglia per l'acidità dell'ultima analisi della partita. | Calcolo |
+| R6 | «A punti»: kg × coefficiente della griglia (1 senza griglia) × € per punto. | Calcolo |
+| R7 | Resa e qualità richiedono la partita molita di un solo socio: altrimenti «Manca la resa…» o «La partita è cumulativa: la resa del socio non esiste.» | Blocco |
+| R8 | Il conferimento va nel comparto del suo biologico e della sua certificazione, con la categoria dell'analisi o un comparto di «Qualsiasi» categoria. | Calcolo |
+| R9 | Un conferimento che finisce in un comparto di biologico o certificazione diversa chiede una conferma all'approvazione. | Conferma |
+| R10 | Un conferimento senza un comparto adatto impedisce l'approvazione dell'intero piano. | Blocco |
+| R11 | All'approvazione il piano non cambia più: «Il piano è approvato: non si modifica, si rettifica.» | Blocco |
+| R12 | Saldo del socio = valore approvato − acconti non stornati; un socio con acconti e nessun conferimento nel piano ha un saldo negativo. | Calcolo |
+| R13 | Un saldo negativo dà l'avviso «Saldo a debito del socio …» e non si paga né si fattura. | Avviso |
+| R14 | Il saldo scade il giorno dell'approvazione: dal giorno dopo, non pagato, è «Scaduto». | Calcolo |
+| R15 | Una rettifica contiene solo le differenze rispetto ai piani approvati; una sola rettifica in bozza alla volta. | Calcolo |
+| R16 | Un acconto richiede conferimenti del socio nella campagna e un piano non ancora approvato. | Blocco |
+| R17 | Gli acconti oltre il «Rapporto massimo degli acconti» del valore stimato dal piano in bozza chiedono una conferma con motivo. | Conferma · configurabile |
+| R18 | Senza piano o senza conferimenti valutabili l'acconto chiede una conferma: «Nessuna stima del valore dei conferimenti…» | Conferma |
+| R19 | Un acconto si storna solo se non pagato e prima dell'approvazione del piano. | Blocco |
+| R20 | Prezzo deliberato «Imponibile, IVA in aggiunta»: al socio spetta valore × (1 + aliquota). | Calcolo · configurabile · scelta provvisoria |
+| R21 | Le liquidazioni di uno stesso socio nella campagna usano lo stesso modo dell'IVA: «Il socio ha liquidazioni con l'altro modo dell'IVA del prezzo…» | Blocco |
+| R22 | Aliquota del socio: esonerato sempre la percentuale di compensazione; regime speciale la stessa, salvo cooperativa in regime ordinario; ordinario l'aliquota del prodotto scritta al pagamento. | Calcolo · configurabile |
+| R23 | Con il «Regime IVA della cooperativa» «Non indicato» si applica la compensazione al socio in regime speciale, con un avviso. | Avviso · configurabile · scelta provvisoria |
+| R24 | Socio forfettario: la fattura per suo conto non si emette. Socio con «Regime IVA» «Non indicato»: la fattura aspetta il dato («Indica il regime IVA del socio (anagrafica cliente).»). | Blocco |
+| R25 | L'aliquota si fissa al primo pagamento che la risolve; prima l'importo dovuto è senza IVA («IVA da determinare»). | Calcolo |
+| R26 | Ogni pagamento a un socio, con «La cooperativa per conto del socio», crea la bozza TD01 serie AS: totale = pagamento, IVA scorporata. | Automatico · configurabile · scelta provvisoria |
+| R27 | Un dato mancante non blocca mai il pagamento: la fattura si crea dopo. Oggi le percentuali di compensazione mancano: per gli esonerati la fattura aspetta sempre; per il regime speciale aspetta finché il «Regime IVA della cooperativa» non è «Regime ordinario». | Avviso |
+| R28 | Dopo 12 giorni dal pagamento senza fattura: «Manca la fattura del socio per il pagamento del …». | Avviso |
+| R29 | Con «La emette il socio» la fattura del socio non si collega dalla pagina: l'avviso di R28 resta aperto. | Avviso |
+| R30 | Un acconto o un saldo che scade oltre 30 giorni dal primo conferimento della campagna dà un avviso informativo (D.Lgs. 198/2021, da verificare). | Avviso |
+| R31 | Valgono le regole dei pagamenti ai fornitori: limite del contante, metodo, imputazione ([UC-PRP-05](../conto-proprio/UC-PRP-05-pagare-fornitori.md)). | Blocco |
+| R32 | Lo storno di un pagamento cancella la bozza; con la fattura già generata è rifiutato: «emetti prima la nota di credito». | Blocco |
+| R33 | Piani, acconti, pagamenti e prospetti sono solo di amministratori e titolare; le scadenze dei soci non compaiono nei pagamenti dell'ufficio. | Permesso |
+| R34 | Le fatture per conto dei soci si vedono in «Fatture elettroniche», dove le vede anche l'ufficio. | Permesso |
+
+## Esempio
+Comparto extra vergine «Per qualità» a 8,0000 €/kg di olio; griglia: acidità fino a 0,50 → 1,00; fino a 0,80 → 0,95. Il socio n. 12 conferisce 2.000 kg, resa della sua partita 17,50 %: 350 kg di olio.
+- Acidità 0,30: 350 × 8,00 × 1,00 = 2.800,00 €. Con acidità 0,60: 2.660,00 €.
+- Limite degli acconti: 2.800,00 × 0,80 = 2.240,00 €. Acconto di 1.500,00 €: passa. Altro acconto di 800,00 €: chiede conferma (2.300,00 > 2.240,00).
+- Saldo all'approvazione: 2.800,00 − 2.300,00 = 500,00 €.
+- Con un'aliquota di esempio del 6,40 % (la vera la indica il commercialista): pagando l'acconto di 1.500,00 il socio riceve 1.596,00 €, fattura AS di 1.596,00 (imponibile 1.500,00, IVA 96,00). Con «IVA compresa» riceve 1.500,00, fattura con imponibile 1.409,77 e IVA 90,23.
+
+## Che cosa resta registrato
+- Piano con comparti, righe per conferimento (kg, resa, olio, categoria, coefficiente, prezzo, valore), conferme e approvazione.
+- Acconti, saldi e ristorni da pagare, con aliquota, imponibile e dovuto fissati al primo pagamento.
+- Pagamenti con le bozze o fatture per conto del socio; il prospetto PDF del socio.
+- Nel registro attività (pagina «Movimenti»): numero di socio e importi, mai il nome.
+
+## Impostazioni che cambiano il comportamento
+| Impostazione (dove si trova) | Valore iniziale | Effetto |
+|---|---|---|
+| «Rapporto massimo degli acconti» (Regole amministrative › Cooperativa) | 0,80 | R17 |
+| «IVA del prezzo deliberato» (Regole amministrative › Cooperativa) | «Imponibile, IVA in aggiunta» | R20, V1 |
+| «Regime IVA della cooperativa» (Regole amministrative › Cooperativa) | «Non indicato» | R22, R23 |
+| «Fattura del conferimento» (Regole amministrative › Cooperativa) | «La cooperativa per conto del socio» | R26, V2 |
+| «Olive deperibili» (Regole amministrative › Conto proprio) | «Sì» (30 giorni) | R30 |
+
+## Casi d'uso collegati
+- [UC-COO-02 · Conferimenti dei soci](UC-COO-02-conferimenti-soci.md): che cosa si liquida.
+- [UC-COO-04 · Ristorni e prevalenza](UC-COO-04-ristorni-prevalenza.md): il ristorno si paga allo stesso modo.
+- [UC-FIS-01 · Emettere una fattura elettronica](../fatture/UC-FIS-01-fattura-elettronica.md): la bozza AS si genera e si invia da lì.
+- [UC-PRP-05 · Pagare i fornitori e le autofatture](../conto-proprio/UC-PRP-05-pagare-fornitori.md): regole comuni dei pagamenti.
+
+## Domande per il frantoio
+| ID | Domanda | Per chi | Perché la chiediamo |
+|---|---|---|---|
+| D1 | Come liquidate i soci: per kg di olive, per resa, per qualità, a punti? Con quali comparti? | Titolare | R4-R8. |
+| D2 | Date acconti durante la campagna? Fino a che parte del valore stimato? | Titolare, Amministrazione | Oggi l'80 % (R17). |
+| D3 | Il prezzo deliberato dall'assemblea è IVA esclusa o compresa? | Titolare | Oggi IVA esclusa (R20), scelta provvisoria. |
+| D4 | Chi emette la fattura del conferimento: la cooperativa per conto del socio o il socio? | Amministrazione | R26, R29. |
+| D5 | Entro quando pagate il saldo dopo l'approvazione? | Amministrazione | Oggi il saldo risulta «Scaduto» dal giorno dopo (R14). |
+| D6 | L'ufficio deve vedere le fatture per conto dei soci? | Titolare | Libro soci e liquidazioni sono riservati, le fatture no (R34). |
+| D7 | Che cosa fate quando gli acconti superano il valore (saldo a debito)? | Titolare, Amministrazione | R13: oggi il sistema lo segnala soltanto. |
+
+<!-- tecnico -->
+## Riferimenti tecnici
+- Servizio: `services/cooperative_settlement.py` `parse_pools` (`MAX_POOLS=30`, `grid_required`, `duplicate_pool`), `_pool_for` (`pool_mismatch`, `pool_category_mismatch`, `pool_missing`), `_line`, `compute`, `create_plan` (409 `plan_exists`), `update_plan`, `compute_plan`, `approve_plan` (409 `plan_empty`, `plan_members_changed`; saldi `due_on=today`), `create_adjustment` (`adjustment_open`, `plan_not_approved`), `delete_plan` (`plan_in_use`), `create_advance` (`advance_exceeds_estimate`, `advance_without_estimate`, `estimate_partial`, `no_contributions`), `void_settlement`, `member_rate`, `vat_terms`, `freeze_vat`, `member_payable` (stati `debit`, `settled`, `overdue`, `open`: mai `due_soon`), `invoices_missing`, `_terms_warning`, `pay_settlement`, `on_member_payment` (`member_invoice_not_created`), `create_payment_invoice`, `member_invoice_lines` (ALI-COMP per `agri_special`), `link_member_invoice`, `on_payment_voided` (409 `payment_invoiced`, 403 senza `cooperative.settlement`), `statement`, `statement_pdf`. Serie `MEMBER_SERIES="AS"` (migrazione `0122`).
+- Viste: `views/cooperative.py` `cooperative/plans/…`, `advances/`, `settlements/…`, `payments/{id}/member-invoice/`, `members/{id}/statement/` (`cooperative.settlement`, `no-store`). Fatture: `views/einvoicing.py` `EInvoicesView` (lettura STAFF, nessun filtro su `source=member_settlement`).
+- Politiche: `advance_max_ratio=0.80`, `member_price_vat_mode=net`, `cooperative_vat_regime=unknown`, `member_invoice_mode=cooperative_issues`.
+- UI: `features/cooperative/SettlementsTab.jsx`; `linkMemberInvoice` di `cooperativeApi.js` mai chiamato; `payable_states.due_soon` tradotto ma mai restituito per i soci.
+- Test: `test_wave_h_cooperative.py` (C-02, C-03, C-04, C-07), `test_wave_h_cooperative_fix.py` (B-1 uguaglianza fatture e versamenti, A-1, M-2, M-3, M-5), `test_wave_h_cooperative_fix_races.py`; E2E `tests/e2e/cooperative.spec.js`.
+- Specifiche: `docs/specs/parere-ondata-h.md` §2.2 punti 4-5, C-02…C-07; `revisione-dominio-ondata-h.md` WH-C B-1, A-1, M-1…M-6, B-2…B-4. Scelta provvisoria 24. Domande al commercialista (piano-ripresa §7): regime IVA della cooperativa, prezzo netto o lordo, serie AS unica o per socio, effettuazione per il socio ordinario, soci forfettari, saldo negativo; consulente D.Lgs. 198/2021 sui termini.
+
+## Differenze trovate
+| ID | Dove | Differenza | Proposta |
+|---|---|---|---|
+| X1 | R14 | `approve_plan` crea i saldi con `due_on=today`: il giorno dopo `member_payable` li mostra `overdue`. | Una scadenza del saldo configurabile; da decidere con D5. |
+| X2 | R29 | Con `member_issues` la fattura del socio si collega solo con `POST settlements/{id}/member-invoice/`, che la pagina non chiama: `MEMBER_INVOICE_MISSING` non si chiude mai dall'interfaccia. | Aggiungere il collegamento al documento del socio nella pagina. |
+| X3 | R27 | Senza percentuali di compensazione (non seminate né inseribili, [UC-PRP-05](../conto-proprio/UC-PRP-05-pagare-fornitori.md) X1) nessuna fattura per conto di soci esonerati si crea, e nemmeno per i soci in regime speciale finché il «Regime IVA della cooperativa» non è «Regime ordinario» (`member_rate`, `services/cooperative_settlement.py:800-834`): con il valore iniziale «Non indicato» restano tutte in attesa. | Risolvere con UC-PRP-05 X1. |
+| X4 | R34 | Libro soci e liquidazioni sono ADMINS, ma le fatture `member_settlement` (nome, importi, aliquota del socio) si leggono da STAFF in «Fatture elettroniche» (`views/einvoicing.py:331-334`, nessun filtro su `source`), e l'ufficio può anche crearle e generarle (`einvoice.issue` STAFF; `member_settlement` è tra le `DRAFT_SOURCES` di `services/einvoicing/drafts.py:118-124`). | Limitare lettura e generazione delle fatture AS a `cooperative.settlement`; da decidere con D6. |
+| X5 | Stati | Lo stato «In scadenza» esiste nelle traduzioni ma `member_payable` non lo restituisce mai, a differenza delle scadenze dei fornitori. | Usare `supplier_payment_due_warning_days` anche per i soci. |
