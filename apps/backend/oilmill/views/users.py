@@ -5,13 +5,14 @@ from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
 from django.db.models import ProtectedError
-from rest_framework import permissions, status, viewsets
+from rest_framework import status, viewsets
 from rest_framework.decorators import action
 from rest_framework.response import Response
 
 from ..consumers import CLOSE_RECONNECT
 from ..models import UserProfile
 from ..notification_prefs import default_preferences_for
+from ..permissions import ManagesAccounts
 from ..realtime import disconnect_user
 from ..serializers import (
     CreateUserSerializer,
@@ -19,9 +20,7 @@ from ..serializers import (
 )
 from .common import (
     _get_request_username,
-    _has_any_role,
     _record_audit_event,
-    _role_forbidden,
 )
 
 User = get_user_model()
@@ -33,42 +32,26 @@ def _manageable_profiles():
 
 
 class UserManagementViewSet(viewsets.ViewSet):
-    permission_classes = [permissions.IsAuthenticated]
+    permission_classes = [ManagesAccounts]
 
-    def _require_user_manager(self, request):
-        if not _has_any_role(request.user, UserProfile.ROLE_SUPERUSER, UserProfile.ROLE_ADMIN):
-            return _role_forbidden("Solo superuser e administrator possono gestire gli utenti.")
-        return None
-
-    def _is_superuser_actor(self, request):
-        return _has_any_role(request.user, UserProfile.ROLE_SUPERUSER)
-
-    def _can_manage_target(self, request, target_profile):
-        if self._is_superuser_actor(request):
-            return True
-        return target_profile.role != UserProfile.ROLE_SUPERUSER
+    def _target(self, pk):
+        """The person ``pk``, after the object permission (an admin never manages a superuser)."""
+        profile = _manageable_profiles().filter(pk=pk).first()
+        if profile is not None:
+            self.check_object_permissions(self.request, profile)
+        return profile
 
     def list(self, request):
-        err = self._require_user_manager(request)
-        if err:
-            return err
         profiles = _manageable_profiles().order_by("user__username")
         serializer = UserProfileSerializer(profiles, many=True)
         return Response(serializer.data)
 
     def create(self, request):
-        err = self._require_user_manager(request)
-        if err:
-            return err
-
         serializer = CreateUserSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
 
         requested_role = data.get("role", UserProfile.ROLE_VIEWER)
-        if (not self._is_superuser_actor(request)) and requested_role == UserProfile.ROLE_SUPERUSER:
-            return _role_forbidden("Gli administrator non possono creare superuser.")
-
         if User.objects.filter(username=data["username"]).exists():
             return Response({"detail": "Username già in uso."}, status=status.HTTP_400_BAD_REQUEST)
 
@@ -91,25 +74,14 @@ class UserManagementViewSet(viewsets.ViewSet):
 
     @action(detail=True, methods=["patch"], url_path="update-role")
     def update_role(self, request, pk=None):
-        err = self._require_user_manager(request)
-        if err:
-            return err
-
-        try:
-            profile = _manageable_profiles().get(pk=pk)
-        except UserProfile.DoesNotExist:
+        profile = self._target(pk)
+        if profile is None:
             return Response({"detail": "Utente non trovato."}, status=status.HTTP_404_NOT_FOUND)
-
-        if not self._can_manage_target(request, profile):
-            return _role_forbidden("Gli administrator non possono modificare account superuser.")
 
         allowed_roles = {choice[0] for choice in UserProfile.ROLE_CHOICES}
         new_role = request.data.get("role", "").strip()
         if new_role and new_role not in allowed_roles:
             return Response({"detail": f"Ruolo non valido. Valori ammessi: {', '.join(sorted(allowed_roles))}"}, status=status.HTTP_400_BAD_REQUEST)
-
-        if (not self._is_superuser_actor(request)) and new_role == UserProfile.ROLE_SUPERUSER:
-            return _role_forbidden("Gli administrator non possono assegnare il ruolo superuser.")
 
         is_active = _parse_bool(request.data.get("is_active"))
         demoting = bool(new_role) and new_role != profile.role and profile.role == UserProfile.ROLE_SUPERUSER
@@ -149,17 +121,9 @@ class UserManagementViewSet(viewsets.ViewSet):
 
     @action(detail=True, methods=["delete"], url_path="delete")
     def delete_user(self, request, pk=None):
-        err = self._require_user_manager(request)
-        if err:
-            return err
-
-        try:
-            profile = _manageable_profiles().get(pk=pk)
-        except UserProfile.DoesNotExist:
+        profile = self._target(pk)
+        if profile is None:
             return Response({"detail": "Utente non trovato."}, status=status.HTTP_404_NOT_FOUND)
-
-        if not self._can_manage_target(request, profile):
-            return _role_forbidden("Gli administrator non possono eliminare account superuser.")
 
         if profile.user == request.user:
             return Response({"detail": "Non puoi eliminare te stesso."}, status=status.HTTP_400_BAD_REQUEST)
@@ -181,17 +145,9 @@ class UserManagementViewSet(viewsets.ViewSet):
 
     @action(detail=True, methods=["post"], url_path="reset-password")
     def reset_password(self, request, pk=None):
-        err = self._require_user_manager(request)
-        if err:
-            return err
-
-        try:
-            profile = _manageable_profiles().get(pk=pk)
-        except UserProfile.DoesNotExist:
+        profile = self._target(pk)
+        if profile is None:
             return Response({"detail": "Utente non trovato."}, status=status.HTTP_404_NOT_FOUND)
-
-        if not self._can_manage_target(request, profile):
-            return _role_forbidden("Gli administrator non possono modificare account superuser.")
 
         new_password = request.data.get("password", "").strip()
         try:

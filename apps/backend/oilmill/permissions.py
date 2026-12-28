@@ -224,12 +224,13 @@ def policy_roles(field, *, read=()):
     return PolicyRoles
 
 
-def fields_require(roles, *fields, message=None):
-    """A write (any method but the safe ones) whose body names one of ``fields`` needs
-    ``roles``; the other writes are left to the view's other permission classes. E.g. the
-    retirement of a tank: ``permission_classes = [roles_required(*STAFF), fields_require(ADMINS,
-    "retired_at")]``."""
+def fields_require(roles, *fields, prefixes=(), message=None):
+    """A write (any method but the safe ones) whose body names one of ``fields``, or a field
+    starting with one of ``prefixes``, needs ``roles``; the other writes are left to the view's
+    other permission classes. E.g. the retirement of a tank: ``permission_classes =
+    [roles_required(*STAFF), fields_require(ADMINS, "retired_at")]``."""
     fields = tuple(fields)
+    prefixes = tuple(prefixes)
     roles = tuple(roles)
 
     class FieldsRequire(BasePermission):
@@ -237,13 +238,56 @@ def fields_require(roles, *fields, message=None):
             if request.method in SAFE_METHODS:
                 return True
             data = request.data if isinstance(request.data, dict) else {}
-            if not any(field in data for field in fields):
+            named = any(field in data for field in fields) or any(str(key).startswith(prefixes) for key in data)
+            if not named:
                 return True
             return user_role(request.user) in roles
 
     FieldsRequire.message = message or RolePermission.message
     FieldsRequire.__name__ = f"FieldsRequire_{'_'.join(fields)}"
     return FieldsRequire
+
+
+SUPERUSER_ONLY = "Solo un superuser gestisce gli account superuser e il loro ruolo."
+
+
+class ManagesAccounts(RolePermission):
+    """The ADMINS manage the accounts of people; a superuser account, or the superuser role, only a
+    superuser. The object is the target's UserProfile."""
+
+    roles = ADMINS
+    message = "Solo gli amministratori gestiscono gli utenti."
+
+    def has_permission(self, request, view):
+        if not super().has_permission(request, view):
+            return False
+        data = request.data if isinstance(request.data, dict) else {}
+        if str(data.get("role") or "").strip() == SUPERUSER and user_role(request.user) != SUPERUSER:
+            self.message, self.code = SUPERUSER_ONLY, "superuser_required"
+            return False
+        return True
+
+    def has_object_permission(self, request, view, obj):
+        if obj.role == SUPERUSER and user_role(request.user) != SUPERUSER:
+            self.message, self.code = SUPERUSER_ONLY, "superuser_required"
+            return False
+        return True
+
+
+def roles_or_device(*roles, message=None):
+    """``roles``, or a device token for the safe methods only (its scope is ``device_scope``'s)."""
+
+    class RolesOrDevice(BasePermission):
+        def has_permission(self, request, view):
+            from .models import DeviceToken
+
+            if isinstance(getattr(request, "auth", None), DeviceToken):
+                return request.method in SAFE_METHODS
+            return user_role(request.user) in roles
+
+    RolesOrDevice.message = message or RolePermission.message
+    RolesOrDevice.roles = tuple(roles)
+    return RolesOrDevice
 
 
 def public_read(*roles):

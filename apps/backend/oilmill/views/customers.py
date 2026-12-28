@@ -4,10 +4,7 @@ from rest_framework.decorators import action
 from rest_framework.response import Response
 
 from ..idempotency import CUSTOMER_PROJECTION, idempotent
-from ..models import (
-    Customer,
-    UserProfile,
-)
+from ..models import Customer
 from ..permissions import FORKLIFT, STAFF, TABLET, roles_required
 from ..preconditions import expected_version, with_etag
 from ..serializers import (
@@ -17,9 +14,7 @@ from ..services import customers as customers_service
 from ..services.numbering import peek_customer_number
 from .common import (
     _filter_customers_by_quality,
-    _has_any_role,
     _parse_bool,
-    _role_forbidden,
 )
 
 
@@ -73,16 +68,6 @@ class CustomerViewSet(viewsets.ModelViewSet):
     ]
     ordering = ["customer_number"]
 
-    def _require_customer_read(self, request):
-        if not _has_any_role(request.user, UserProfile.ROLE_SUPERUSER, UserProfile.ROLE_ADMIN, UserProfile.ROLE_OFFICE, UserProfile.ROLE_TABLET, UserProfile.ROLE_FORKLIFT):
-            return _role_forbidden("Permessi insufficienti per visualizzare i clienti.")
-        return None
-
-    def _require_customer_manage(self, request):
-        if not _has_any_role(request.user, UserProfile.ROLE_SUPERUSER, UserProfile.ROLE_ADMIN, UserProfile.ROLE_OFFICE):
-            return _role_forbidden("Solo superuser, amministratori e ufficio possono modificare i clienti.")
-        return None
-
     def get_queryset(self):
         queryset = Customer.objects.all()
         request = getattr(self, "request", None)
@@ -113,16 +98,7 @@ class CustomerViewSet(viewsets.ModelViewSet):
 
         return queryset
 
-    def list(self, request, *args, **kwargs):
-        err = self._require_customer_read(request)
-        if err:
-            return err
-        return super().list(request, *args, **kwargs)
-
     def retrieve(self, request, *args, **kwargs):
-        err = self._require_customer_read(request)
-        if err:
-            return err
         customer = self.get_object()
         return with_etag(Response(self.get_serializer(customer).data), customer)
 
@@ -132,17 +108,11 @@ class CustomerViewSet(viewsets.ModelViewSet):
 
     @idempotent(projection=CUSTOMER_PROJECTION)
     def create(self, request, *args, **kwargs):
-        err = self._require_customer_manage(request)
-        if err:
-            return err
         customer = customers_service.create(request.data, actor=request.user, context=self.get_serializer_context())
         return with_etag(Response(self.get_serializer(customer).data, status=status.HTTP_201_CREATED), customer)
 
     @idempotent(projection=CUSTOMER_PROJECTION)
     def update(self, request, *args, **kwargs):
-        err = self._require_customer_manage(request)
-        if err:
-            return err
         partial = kwargs.pop("partial", False)
         version = expected_version(request)
         customer = customers_service.update(
@@ -153,16 +123,10 @@ class CustomerViewSet(viewsets.ModelViewSet):
 
     @idempotent(projection=CUSTOMER_PROJECTION)
     def partial_update(self, request, *args, **kwargs):
-        err = self._require_customer_manage(request)
-        if err:
-            return err
         kwargs["partial"] = True
         return self.update(request, *args, **kwargs)
 
     def destroy(self, request, *args, **kwargs):
-        err = self._require_customer_manage(request)
-        if err:
-            return err
         instance = self.get_object()
         try:
             customers_service.delete(instance.pk, actor=request.user)
@@ -190,9 +154,6 @@ class CustomerViewSet(viewsets.ModelViewSet):
 
     @action(detail=False, methods=["get"], url_path="next-number")
     def next_number(self, request):
-        err = self._require_customer_read(request)
-        if err:
-            return err
         return Response({"next_customer_number": peek_customer_number()})
 
 
