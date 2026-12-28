@@ -13,6 +13,7 @@ from oilmill.models import AdminPolicy, AuditEvent, SianOperation, SianSubmissio
 from oilmill.services import stock
 from oilmill.services.sian import adapters
 from oilmill.services.sian.adapters.provisional_csv_v0 import OPERATION_COLUMNS, ProvisionalCsvV0
+from oilmill.tests.factories import OilCorrectionFactory
 from oilmill.tests.sian_helpers import (
     TODAY,
     D,
@@ -133,6 +134,21 @@ def test_a_source_changed_after_the_confirmation_blocks_the_export(client):
     assert [check["code"] for check in failure["checks"]] == ["source_unchanged"]
     confirmed.refresh_from_db()
     assert confirmed.status == "confirmed"
+
+
+def test_a_correction_waiting_for_its_second_approval_blocks_the_export_of_a_confirmed_line(client):
+    admin = login(client, "admin")
+    (confirmed,) = _confirmed(1, admin.user)
+    OilCorrectionFactory(batch=confirmed.milling_batch)
+    response = post(admin, URL, {"ids": [confirmed.id]})
+    assert (response.status_code, response.json()["code"]) == (409, "export_check_failed")
+    (failure,) = response.json()["failures"]
+    assert failure["id"] == confirmed.id
+    (check,) = failure["checks"]
+    assert (check["code"], check["severity"], check["ticket_id"]) == ("pending_correction", "block", confirmed.ticket_id)
+    confirmed.refresh_from_db()
+    assert confirmed.status == "confirmed"
+    assert not SianSubmission.objects.exists()
 
 
 def test_the_export_checks_the_register_of_the_lines_sent_plus_those_of_the_file(client):

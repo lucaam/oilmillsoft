@@ -824,6 +824,8 @@ def export_checks(lines, *, policy, official=False):
         if official:
             results.add(line, "establishment_code", bool(policy.sian_establishment_code),
                         "Manca il codice dello stabilimento nelle regole SIAN.")
+    # a line confirmed before an oil correction would leave with the oil the correction replaces
+    _correction_check(results, lines)
     if severity("stock_non_negative", policy) == BLOCK:
         _stock_checks(results, lines, policy, request_ids, export=True)
         _pomace_stock_checks(results, lines, policy, request_ids, export=True)
