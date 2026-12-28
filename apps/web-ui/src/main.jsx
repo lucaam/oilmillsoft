@@ -29,8 +29,9 @@ import PublicBookingPage from './features/booking/PublicBookingPage'
 import { ROUTES, canAccess, landingPathFor, pathFor, routeForPath } from './routes'
 import { apiFetch } from './lib/api'
 import { NotificationProvider } from './notifications/NotificationProvider'
+import { captureLaunchNotification } from './pwa/launch'
+import { unsubscribePush } from './pwa/push'
 import { registerPwa } from './pwa/register'
-import { unsubscribePush } from './notifications/pushSubscription'
 import { useTranslation } from 'react-i18next'
 import { chooseLanguage } from './i18n'
 
@@ -250,6 +251,8 @@ function AppRoot() {
   )
 }
 
+// before React: the router would drop the query of a window opened by a notification
+captureLaunchNotification()
 createRoot(document.getElementById('root')).render(<AppRoot />)
 
 registerPwa()

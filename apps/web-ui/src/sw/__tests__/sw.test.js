@@ -89,4 +89,8 @@ describe('sw.js', () => {
     listeners.message({ data: { type: 'SKIP_WAITING' } })
     expect(self.skipWaiting).toHaveBeenCalledTimes(1)
   })
+
+  it('handles push, the click and the renewal of the subscription', () => {
+    expect(Object.keys(listeners).sort()).toEqual(['message', 'notificationclick', 'push', 'pushsubscriptionchange'])
+  })
 })

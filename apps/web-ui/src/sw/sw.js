@@ -3,6 +3,7 @@ import { cleanupOutdatedCaches, matchPrecache, precacheAndRoute } from 'workbox-
 import { NavigationRoute, registerRoute } from 'workbox-routing'
 import { NetworkFirst, StaleWhileRevalidate } from 'workbox-strategies'
 import { BRANDING_MAX_ENTRIES, NAVIGATION_DENYLIST, isBrandingRequest } from './navigation'
+import { handleNotificationClick, handlePush, handlePushSubscriptionChange } from './push'
 
 const SHELL = 'index.html'
 
@@ -30,3 +31,7 @@ registerRoute(isBrandingRequest, new StaleWhileRevalidate({
 self.addEventListener('message', (event) => {
   if (event.data?.type === 'SKIP_WAITING') self.skipWaiting()
 })
+
+self.addEventListener('push', (event) => event.waitUntil(handlePush(self, event)))
+self.addEventListener('notificationclick', (event) => event.waitUntil(handleNotificationClick(self, event)))
+self.addEventListener('pushsubscriptionchange', (event) => event.waitUntil(handlePushSubscriptionChange(self, event)))

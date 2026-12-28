@@ -8,8 +8,6 @@
     "clear_all": "Svuota tutto",
     "preferences_title": "Preferenze notifiche",
     "preferences_desc": "Scegli quali eventi ricevere e come gestire le notifiche desktop.",
-    "permission_status": "Permesso notifiche desktop",
-    "enable_desktop": "Abilita notifiche desktop",
     "unread_count": "Non lette: {{count}}",
     "total_count": "Totali: {{count}}",
     "unread_tag": "NON LETTA",

@@ -5,6 +5,7 @@ import useLayoutMode from '../hooks/useLayoutMode'
 import { formatDateTime } from '../lib/format'
 import { can } from '../capabilities'
 import StaffAlertSummary from '../features/notifications/StaffAlertSummary'
+import PushDeviceCard from '../features/pwa/PushDeviceCard'
 import EmptyState from '../ui/EmptyState'
 
 const byUnreadThenNewest = (a, b) => (a.read === b.read ? new Date(b.createdAt) - new Date(a.createdAt) : a.read ? 1 : -1)
@@ -25,8 +26,6 @@ export default function NotificationPanel({
   onToggleRead,
   onActivateNotification,
   onClose,
-  notificationPermission,
-  onRequestPermission,
 }) {
   const { t } = useTranslation()
   const { layout } = useLayoutMode()
@@ -66,10 +65,7 @@ export default function NotificationPanel({
                     data-test-subj={`notifications-pref-${type}`}
                   />
                 ))}
-                <Text size="xs" c="dimmed">{t('notifications_panel.permission_status')}: {notificationPermission}</Text>
-                {notificationPermission !== 'granted' && notificationPermission !== 'unsupported' && (
-                  <Box><Button size="xs" variant="light" onClick={onRequestPermission} data-test-subj="notifications-enable-desktop">{t('notifications_panel.enable_desktop')}</Button></Box>
-                )}
+                {can(user, 'notifications.push') && <PushDeviceCard />}
               </Stack>
             </Accordion.Panel>
           </Accordion.Item>

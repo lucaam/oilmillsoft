@@ -84,6 +84,7 @@ export const CAPABILITIES = Object.freeze({
   // WP-NOT §7.4 (also the `staff` websocket of the NotificationProvider)
   'staff_alerts.read': STAFF,
   'notifications.policy': ADMINS, // PATCH /admin-policy/notifications/
+  'notifications.push': Object.freeze([...STAFF, 'tablet', 'forklift']), // web push on this device: never the viewer
   // review of wave E, D1: PUT /customers/{id}/reminders-opt-out/
   'reminders.opt_out': STAFF,
   // docs/specs/amministrazione-sian-pacchetti.md (F0). Reversing a TL, the by-product adjustments

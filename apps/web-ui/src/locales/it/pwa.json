@@ -1,0 +1,34 @@
+{
+  "pwa": {
+    "push": {
+      "title": "Notifiche su questo dispositivo",
+      "loading": "Verifica in corso…",
+      "status": {
+        "on": "Attive su questo dispositivo.",
+        "off": "Non attive su questo dispositivo.",
+        "insecure": "Servono il collegamento sicuro (HTTPS).",
+        "ios_not_installed": "Aggiungi OilMill alla schermata Home e riaprila da lì.",
+        "unsupported": "Questo browser non riceve notifiche push.",
+        "server_disabled": "Le notifiche push non sono attive sul server.",
+        "denied": "Bloccate nel browser: consentile nelle impostazioni del sito."
+      },
+      "enable": "Attiva",
+      "disable": "Disattiva",
+      "test": "Invia prova",
+      "enabled": "Notifiche attive su questo dispositivo",
+      "disabled": "Notifiche disattivate su questo dispositivo",
+      "permission_not_granted": "Permesso non concesso: le notifiche restano spente.",
+      "test_sent": "Notifica di prova inviata",
+      "test_not_sent": "La notifica di prova non è partita. Disattiva e riattiva le notifiche.",
+      "errors": {
+        "push_endpoint_not_allowed": "Il servizio push di questo browser non è tra quelli ammessi dal server.",
+        "push_subscription_invalid": "Il browser ha dato una sottoscrizione non valida. Riprova.",
+        "push_no_subscription": "Il server non conosce questo dispositivo: disattiva e riattiva le notifiche.",
+        "push_not_configured": "Le notifiche push non sono configurate sul server.",
+        "forbidden": "Il tuo ruolo non riceve notifiche push.",
+        "throttled": "Troppe prove ravvicinate. Riprova tra un minuto.",
+        "failed": "Operazione sulle notifiche non riuscita. Riprova."
+      }
+    }
+  }
+}
