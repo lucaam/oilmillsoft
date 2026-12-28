@@ -1,0 +1,81 @@
+import { useCallback } from 'react'
+import { useSearchParams } from 'react-router-dom'
+import { Anchor, Box, Group, Stack, Tabs, Text, Title } from '@mantine/core'
+import { IconHelpCircle } from '@tabler/icons-react'
+import { useTranslation } from 'react-i18next'
+import { helpUrlFor } from '../helpLinks'
+
+// The tab of a page in the address (?tab=), so a reload or a link opens the same one.
+// Returns [tab, setTab]; an unknown value falls back to the first of `values`.
+export function useTabParam(values, { param = 'tab', fallback = values[0] } = {}) {
+  const [searchParams, setSearchParams] = useSearchParams()
+  const current = searchParams.get(param)
+  const tab = values.includes(current) ? current : fallback
+  const setTab = useCallback((next) => {
+    setSearchParams((previous) => {
+      const params = new URLSearchParams(previous)
+      if (next === fallback) params.delete(param)
+      else params.set(param, next)
+      return params
+    }, { replace: true })
+  }, [setSearchParams, param, fallback])
+  return [tab, setTab]
+}
+
+// Every page of the app: the title, at most one line of description (what the page is for, or
+// its live state: "13 pesate · aggiornato alle 14:15"), the actions with the primary one last,
+// the tabs, the help link to the manual.
+//   tabs: [{ value, label, 'data-test-subj'?, badge? }] with `tab` and `onTabChange`
+//   help: the route id of the manual page; `tab` refines it
+export default function Page({
+  title,
+  description,
+  badge,
+  actions,
+  tabs,
+  tab,
+  onTabChange,
+  help,
+  children,
+  'data-test-subj': testSubj,
+}) {
+  const { t } = useTranslation()
+  const helpUrl = help ? helpUrlFor(help, tab) : null
+  return (
+    <Stack gap="lg" px={{ base: 'md', md: 'xl' }} py={{ base: 'md', md: 'lg' }} data-test-subj={testSubj}>
+      <Box>
+        <Group justify="space-between" align="flex-start" gap="md" wrap="wrap">
+          <Box miw={0} style={{ flex: '1 1 18rem' }}>
+            <Group gap="sm" align="center" wrap="nowrap">
+              <Title order={1} size="h2" lh={1.2}>{title}</Title>
+              {badge}
+            </Group>
+            {description && <Text size="sm" c="dimmed" mt={4} data-test-subj="page-description">{description}</Text>}
+          </Box>
+          {(actions || helpUrl) && (
+            <Group gap="sm" justify="flex-end" wrap="wrap">
+              {helpUrl && (
+                <Anchor href={helpUrl} target="_blank" rel="noopener" size="sm" data-test-subj="page-help">
+                  <Group gap={4} wrap="nowrap"><IconHelpCircle size={16} />{t('ui.help_page')}</Group>
+                </Anchor>
+              )}
+              {actions}
+            </Group>
+          )}
+        </Group>
+        {tabs?.length > 0 && (
+          <Tabs value={tab} onChange={(value) => value && onTabChange?.(value)} mt="md" keepMounted={false}>
+            <Tabs.List>
+              {tabs.map((item) => (
+                <Tabs.Tab key={item.value} value={item.value} rightSection={item.badge} data-test-subj={item['data-test-subj']}>
+                  {item.label}
+                </Tabs.Tab>
+              ))}
+            </Tabs.List>
+          </Tabs>
+        )}
+      </Box>
+      {children}
+    </Stack>
+  )
+}

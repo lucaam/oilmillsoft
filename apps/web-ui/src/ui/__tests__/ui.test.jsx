@@ -1,0 +1,149 @@
+import { useState } from 'react'
+import { fireEvent, screen, waitFor } from '@testing-library/react'
+import { describe, expect, it, vi } from 'vitest'
+import { renderUi } from '../../test/renderUi'
+import { ApiError } from '../../lib/api'
+import { contrastRatio, readableShade, scale } from '../color'
+import { brandColors, buildTheme, DEFAULT_BRAND_COLORS } from '../theme'
+import { helpUrlFor, manualUrl } from '../../helpLinks'
+import DecimalInput from '../DecimalInput'
+import ErrorAlert from '../ErrorAlert'
+import FormDrawer from '../FormDrawer'
+import Page from '../Page'
+import ReasonModal from '../ReasonModal'
+
+describe('theme', () => {
+  it('puts the brand colour at shade 6 and keeps it as primary', () => {
+    const theme = buildTheme()
+    expect(theme.colors.brand[6]).toBe(DEFAULT_BRAND_COLORS.primary)
+    expect(theme.colors.secondary[6]).toBe(DEFAULT_BRAND_COLORS.secondary)
+    expect(theme.primaryColor).toBe('brand')
+    expect(theme.black).toBe(DEFAULT_BRAND_COLORS.text)
+  })
+
+  it('takes valid overrides only', () => {
+    expect(brandColors({ primary: '#123ABC', secondary: 'red', text: '' })).toEqual({
+      ...DEFAULT_BRAND_COLORS,
+      primary: '#123abc',
+    })
+  })
+
+  it('writes the olive in a darker shade, readable on white', () => {
+    const olive = scale(DEFAULT_BRAND_COLORS.secondary)
+    const shade = readableShade(olive, '#ffffff')
+    expect(shade).toBeGreaterThan(6)
+    expect(contrastRatio(olive[shade], '#ffffff')).toBeGreaterThanOrEqual(4.5)
+    expect(contrastRatio(DEFAULT_BRAND_COLORS.primary, '#ffffff')).toBeGreaterThanOrEqual(4.5)
+  })
+
+  it('sizes inputs and buttons for touch', () => {
+    expect(buildTheme({ touch: true }).components.Button.defaultProps.size).toBe('lg')
+    expect(buildTheme({ touch: false }).components.Button.defaultProps.size).toBe('sm')
+  })
+})
+
+describe('ErrorAlert', () => {
+  it('shows the message of an API refusal and offers a retry', () => {
+    const retry = vi.fn()
+    renderUi(<ErrorAlert error={new ApiError('Cliente già presente', 409, { detail: 'Cliente già presente' })} onRetry={retry} data-test-subj="save-error" />)
+    expect(screen.getByTestId('save-error')).toHaveTextContent('Cliente già presente')
+    fireEvent.click(screen.getByTestId('save-error-retry'))
+    expect(retry).toHaveBeenCalledTimes(1)
+  })
+
+  it('renders nothing without an error', () => {
+    renderUi(<ErrorAlert error={null} />)
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+})
+
+describe('ReasonModal', () => {
+  it('refuses a short reason, sends the trimmed one, and keeps a refusal on screen', async () => {
+    const onConfirm = vi.fn()
+      .mockRejectedValueOnce(new ApiError('Documento già annullato', 409, { detail: 'Documento già annullato' }))
+      .mockResolvedValueOnce(undefined)
+    renderUi(<ReasonModal title="Annulla" testSubj="void" onConfirm={onConfirm} onClose={() => {}} />)
+    fireEvent.change(screen.getByTestId('void-reason'), { target: { value: '  corto ' } })
+    fireEvent.click(screen.getByTestId('void-confirm'))
+    expect(onConfirm).not.toHaveBeenCalled()
+    expect(screen.getByTestId('void-modal')).toHaveTextContent('Da 10 a 200 caratteri')
+
+    fireEvent.change(screen.getByTestId('void-reason'), { target: { value: '  errore di battitura  ' } })
+    fireEvent.click(screen.getByTestId('void-confirm'))
+    await waitFor(() => expect(screen.getByTestId('void-error')).toHaveTextContent('Documento già annullato'))
+    expect(onConfirm).toHaveBeenCalledWith('errore di battitura')
+
+    fireEvent.click(screen.getByTestId('void-confirm'))
+    await waitFor(() => expect(onConfirm).toHaveBeenCalledTimes(2))
+    await waitFor(() => expect(screen.queryByTestId('void-error')).not.toBeInTheDocument())
+  })
+})
+
+describe('FormDrawer', () => {
+  it('submits from the footer button, outside the form', () => {
+    const onSubmit = vi.fn()
+    renderUi(
+      <FormDrawer title="Nuovo cliente" onSubmit={onSubmit} onClose={() => {}} data-test-subj="customer-drawer">
+        <input aria-label="name" />
+      </FormDrawer>,
+    )
+    fireEvent.click(screen.getByTestId('customer-drawer-submit'))
+    expect(onSubmit).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not submit while busy', () => {
+    const onSubmit = vi.fn()
+    renderUi(<FormDrawer title="x" onSubmit={onSubmit} busy onClose={() => {}} data-test-subj="d"><span /></FormDrawer>)
+    fireEvent.submit(screen.getByTestId('d-submit').closest('div').ownerDocument.querySelector('form'))
+    expect(onSubmit).not.toHaveBeenCalled()
+  })
+})
+
+describe('Page', () => {
+  it('shows the title, one line of description, the actions and the tabs', () => {
+    const onTabChange = vi.fn()
+    renderUi(
+      <Page
+        title="Pesate"
+        description="13 pesate"
+        actions={<button type="button">Nuova pesata</button>}
+        tabs={[{ value: 'board', label: 'Bacheca' }, { value: 'archive', label: 'Archivio', 'data-test-subj': 'tab-archive' }]}
+        tab="board"
+        onTabChange={onTabChange}
+        data-test-subj="weighings-page"
+      >
+        <p>content</p>
+      </Page>,
+    )
+    expect(screen.getByRole('heading', { level: 1, name: 'Pesate' })).toBeInTheDocument()
+    expect(screen.getByTestId('page-description')).toHaveTextContent('13 pesate')
+    fireEvent.click(screen.getByTestId('tab-archive'))
+    expect(onTabChange).toHaveBeenCalledWith('archive')
+    expect(screen.queryByTestId('page-help')).not.toBeInTheDocument()
+  })
+})
+
+describe('helpLinks', () => {
+  it('has no link for a page the manual does not cover', () => {
+    expect(helpUrlFor('weighings')).toBeNull()
+    expect(manualUrl('funzioni/pesate/')).toBe('/manuale/funzioni/pesate/')
+  })
+})
+
+describe('DecimalInput', () => {
+  function Probe() {
+    const [value, setValue] = useState('')
+    return <DecimalInput label="Netto" unit="kg" value={value} onChange={setValue} data-test-subj="net" />
+  }
+
+  it('keeps the text as typed and ignores what is not a decimal', () => {
+    renderUi(<Probe />)
+    const input = screen.getByTestId('net')
+    fireEvent.change(input, { target: { value: '12,5' } })
+    expect(input).toHaveValue('12,5')
+    fireEvent.change(input, { target: { value: '12,5a' } })
+    expect(input).toHaveValue('12,5')
+    fireEvent.change(input, { target: { value: '-3' } })
+    expect(input).toHaveValue('12,5')
+  })
+})

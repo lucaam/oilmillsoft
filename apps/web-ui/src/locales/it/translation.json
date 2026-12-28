@@ -9697,5 +9697,15 @@
     "primary_action": "Azione principale",
     "columns": "Colonne",
     "choose_columns": "Scegli le colonne da mostrare"
+  },
+  "ui": {
+    "help_page": "Guida a questa pagina",
+    "help": "Guida",
+    "reason": "Motivo",
+    "reason_help": "Da {{min}} a {{max}} caratteri, senza dati personali.",
+    "reason_length": "Da {{min}} a {{max}} caratteri.",
+    "close": "Chiudi",
+    "save": "Salva",
+    "error_generic": "Operazione non riuscita. Riprova."
   }
 }
