@@ -133,7 +133,6 @@
       "retired": "ritirata",
       "notes": "Note",
       "reason": "Motivo",
-      "reason_required": "Il motivo è obbligatorio.",
       "reason_length": "Il motivo va da {{min}} a {{max}} caratteri.",
       "confirm_title": "Conferma gli avvisi per registrare il movimento",
       "save_confirm": "Conferma e registra",

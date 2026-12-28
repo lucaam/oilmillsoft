@@ -133,7 +133,6 @@
       "retired": "retired",
       "notes": "Notes",
       "reason": "Reason",
-      "reason_required": "The reason is required.",
       "reason_length": "The reason is {{min}} to {{max}} characters long.",
       "confirm_title": "Confirm the warnings to record the movement",
       "save_confirm": "Confirm and record",
