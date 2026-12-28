@@ -1,0 +1,12 @@
+# Rendered at every start by the nginx image (envsubst of /etc/nginx/templates, OILMILL_* only) into
+# /etc/nginx/conf.d. OILMILL_NUM_PROXIES (docker-compose.prod.yml, default 1) counts the proxies in
+# front of the backend, nginx included:
+# - 1: nginx faces the browsers. X-Forwarded-Proto is nginx's own scheme, a client's header is never
+#   trusted;
+# - 2 or more: a TLS proxy in front of nginx (Caddy of infra/https, a router) sets the header, and it
+#   is forwarded to Django (OILMILL_SECURE_PROXY_SSL_HEADER). Only when the browsers cannot reach
+#   nginx directly: the web service publishes no port.
+map "${OILMILL_NUM_PROXIES}:$http_x_forwarded_proto" $oilmill_forwarded_proto {
+    default $scheme;
+    "~^([2-9]|[1-9][0-9]+):(?<oilmill_proto>https?)$" $oilmill_proto;
+}

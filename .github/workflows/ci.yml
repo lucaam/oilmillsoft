@@ -97,6 +97,48 @@ jobs:
       - run: npm run -w apps/web-ui test -- --run
       - run: npm run -w apps/web-ui build
 
+  production:
+    # what docker-compose.prod.yml builds and starts (docs/go-live.md)
+    name: Production stack (compose config, images, nginx -t, deploy check, shellcheck)
+    runs-on: ubuntu-latest
+    env:
+      OILMILL_ENV_FILE: /tmp/ci.env
+    steps:
+      - uses: actions/checkout@v7
+      - name: An env file from .env.example
+        run: |
+          cp .env.example "$OILMILL_ENV_FILE"
+          key=$(python3 -c 'import secrets; print(secrets.token_urlsafe(50))')
+          password=$(python3 -c 'import secrets; print(secrets.token_urlsafe(24))')
+          sed -i -e "s|^OILMILL_SECRET_KEY=.*|OILMILL_SECRET_KEY=$key|" \
+                 -e "s|^POSTGRES_PASSWORD=.*|POSTGRES_PASSWORD=$password|" "$OILMILL_ENV_FILE"
+          # the HTTPS override (infra/https) may not be on this branch: the plain stack then
+          [ -f infra/https/compose.yml ] || sed -i 's|^COMPOSE_FILE=.*|COMPOSE_FILE=docker-compose.prod.yml|' "$OILMILL_ENV_FILE"
+          echo "OILMILL_IMAGE_TAG=ci" >> "$OILMILL_ENV_FILE"
+      - name: Compose configuration (COMPOSE_FILE of the env file, with the devices' profiles)
+        run: |
+          docker compose --env-file "$OILMILL_ENV_FILE" config --quiet
+          COMPOSE_PROFILES=scale,forklift docker compose --env-file "$OILMILL_ENV_FILE" config --services | sort | tee /tmp/services
+          grep -qx socket-reader /tmp/services && grep -qx forklift-daemon /tmp/services
+      - name: Build the production images
+        run: |
+          docker build -t oilmill-backend:ci apps/backend
+          docker build -f apps/web-ui/Dockerfile --target prod -t oilmill-web:ci .
+          docker build -t oilmill-ingestion:ci services/ingestion
+      - name: Backend image without the development tools, deploy check
+        run: |
+          docker run --rm oilmill-backend:ci sh -c '! test -e oilmill_dev && ! test -e oilmill/tests && test "$(id -u)" = 1000'
+          docker run --rm --env-file "$OILMILL_ENV_FILE" -e OILMILL_DEBUG=false oilmill-backend:ci python manage.py check --deploy --fail-level ERROR
+      - name: nginx configuration of the web image
+        # "backend" resolves only inside compose: any address will do for the syntax check
+        run: |
+          docker run --rm --add-host backend:127.0.0.1 oilmill-web:ci nginx -t
+          docker run --rm --add-host backend:127.0.0.1 -e OILMILL_NUM_PROXIES=2 oilmill-web:ci nginx -t
+      - name: Forklift image runs as a non-root user
+        run: docker run --rm oilmill-ingestion:ci sh -c 'test "$(id -u)" = 1000 && python -c "import ingestion.main"'
+      - name: shellcheck of the scripts
+        run: shellcheck -x scripts/*.sh
+
   e2e:
     name: E2E (Playwright on the isolated compose stack)
     if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'
