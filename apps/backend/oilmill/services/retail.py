@@ -60,7 +60,7 @@ SERIAL_RE = re.compile(r"^[A-Z0-9]{1,20}$")
 Z_RE = re.compile(r"^[0-9]{4}$")
 PERIOD_SALE_PREFIX = "sale-"
 
-# the codes of §5.4
+# the codes of the reconciliation and the warnings of the counter
 RETAIL_WITHOUT_RT_DOCUMENT = "RETAIL_WITHOUT_RT_DOCUMENT"
 RT_DAILY_TOTAL_MISMATCH = "RT_DAILY_TOTAL_MISMATCH"
 RETAIL_NOT_COLLECTED = "RETAIL_NOT_COLLECTED"
@@ -69,13 +69,11 @@ CASH_SPLIT = "cash_split_suspect"
 INVOICE_AFTER_SALE = "invoice_requested_after_sale"
 RETURN_IN_QUARANTINE = "return_in_quarantine"
 # the invoice of a counter sale next to its commercial document: how not to count the fees twice is
-# to be verified (§5.2 point 5): a warning on every such draft
+# to be verified: a warning on every such draft
 INVOICE_DOUBLE_COUNT = "invoice_double_count_unverified"
 
 
 class RetailError(DomainError):
-    """A refused operation of the counter: HTTP ``status``, a stable ``code`` and ``extra`` (ids, units,
-    amounts as strings). The views answer ``{"detail", "code", **extra}``."""
 
     default_detail = "Operazione del banco non consentita."
 
@@ -203,8 +201,7 @@ def _booking(queryset, now=None):
 
 
 def reserved_units(run_id, format_id, *, now=None) -> int:
-    """The units of (lot, format) booked by the drafts of the counter not expired
-    (``finished_goods.available`` leaves them out)."""
+    """The units of (lot, format) booked by the counter's drafts not expired."""
     total = _booking(RetailSaleLine.objects.filter(run_id=run_id, format_id=format_id), now).aggregate(
         total=Sum("units"))["total"]
     return int(total or 0)
@@ -235,9 +232,7 @@ def _included(policy) -> bool:
 
 
 def article_quote(article, customer, day, *, included):
-    """The price of ``article`` for ``customer`` (None: the non-member price) on ``day``: the active
-    ``finished_product`` item of the article in the price list in force; 400 ``price_missing``
-    without one, ``vat_rate_required`` when it has no rate of its own (never ``DEFAULT_VAT_RATE``)."""
+    """The price of ``article`` for ``customer`` (None: non-member) on ``day``, with the item's own VAT rate."""
     price_list = pricing.applicable_price_list(day)
     item = None
     if price_list is not None:
@@ -279,7 +274,7 @@ def _parse_lines(raw):
             raise RetailError(400, "invalid_lines", "Riga non valida.", field="lines", index=index)
         if entry.get("tank_id") not in (None, ""):
             # never bulk oil to the final consumer: packages of at most 5 L with a closure lost at the
-            # opening (Reg. UE 2022/2104 art. 4 par. 1; the domain review of wave H reversed §5.2 point 9)
+            # opening (Reg. UE 2022/2104 art. 4 par. 1)
             raise RetailError(409, "bulk_to_consumer_forbidden",
                               "Lo sfuso non si vende al consumatore finale (Reg. UE 2022/2104 art. 4).",
                               field="lines.tank_id", index=index)
@@ -301,8 +296,7 @@ def _parse_lines(raw):
 
 
 def _split(data, total):
-    """``(cash, electronic, not_collected)`` of the body, all in cash by default; 400
-    ``payment_split_mismatch {total}`` when they do not add up to the total."""
+    """``(cash, electronic, not_collected)`` of the body, all cash by default, adding up to the total."""
     fields = ("amount_cash", "amount_electronic", "amount_not_collected")
     if all(data.get(field) in (None, "") for field in fields):
         return total, ZERO, ZERO
@@ -331,7 +325,7 @@ def _check_lot(run, article, fmt, to_confirm):
                           run_id=run.id, lot_code=run.lot_code)
     category = _lot_category(run)
     if category == oc.PENDING:
-        # M-5 (guida v6 §7.7 p. 56): the oil "in attesa di classificazione" is the oil not yet put on sale
+        # guida SIAN v6 §7.7 p. 56: the oil "in attesa di classificazione" is the oil not yet put on sale
         raise RetailError(409, "sale_category_not_retail",
                           f"Il lotto {run.lot_code} è in attesa di classificazione: non si vende (guida SIAN v6 p. 56).",
                           run_id=run.id, category=category, problem=CATEGORY_PENDING)
@@ -528,8 +522,7 @@ def s0_period(policy, day, sale):
 
 
 def period_day(period):
-    """The operation date of an S0 period: the Sunday of an ISO week, the day itself, or the day of the
-    sale (``sale-<id>``); None for a period that is none of these."""
+    """The operation date of an S0 period: the Sunday of an ISO week, the day, or the sale's day; else None."""
     if not period:
         return None
     if period.startswith(PERIOD_SALE_PREFIX):
@@ -556,14 +549,12 @@ def s0_keys(sale):
 
 
 def _moment(day):
-    """The moment of the movements of a sale of ``day``: now for today, else the end of that day
-    (finished_goods reads a date so)."""
+    """The moment of the movements of a sale of ``day``: now for today, else the end of that day."""
     return None if day == timezone.localdate() else day
 
 
 def vat_breakdown(sale):
-    """``[{vat_rate, nature, taxable, vat}]`` of the sale's lines per rate (the gross split as VAT
-    included), None when a line has a zero rate (its nature is not known here)."""
+    """``[{vat_rate, nature, taxable, vat}]`` of the sale's lines per rate; None with a zero rate (its nature unknown)."""
     rates = {}
     for line in sale.lines.all():
         if Decimal(line.vat_rate) == 0:
@@ -586,9 +577,7 @@ def _rt_split(data, sale_split):
 
 
 def _document_body(sale, data, *, kind=FiscalDocument.RT_SALE, original=None, amount=None, split=None):
-    """The body of ``rt.record`` for a document of the counter: serial, number, date as given; the
-    amount the sale's (``amount`` for a return), its split the body's or the default; 409
-    ``rt_amount_mismatch`` when the amount printed (``amount``, or the split's sum) is another."""
+    """The body of ``rt.record`` for a document of the counter, its amount the sale's (a return's for a return)."""
     expected = quantize(amount if amount is not None else sale.total_amount)
     if split is None:
         split = _rt_split(data, (sale.amount_cash, sale.amount_electronic, sale.amount_not_collected))
@@ -625,8 +614,6 @@ def _record(body, *, actor, sale=None):
 
 
 def confirm(sale_id, data, *, actor):
-    """The confirmation of a draft (POST /retail/sales/{id}/confirm/): see the module. ``(sale,
-    warnings)``."""
     data = data if isinstance(data, dict) else {}
     if _bool(data.get("rt_document_pending"), "rt_document_pending"):
         return confirm_without_document(sale_id, data, actor=actor)
@@ -656,8 +643,7 @@ def confirm_without_document(sale_id, data, *, actor):
 
 
 def record_document(sale_id, data, *, actor):
-    """The document of a sale confirmed without it (POST /retail/sales/{id}/document/): its
-    ``RETAIL_WITHOUT_RT_DOCUMENT`` resolves. 409 ``sale_has_document``, ``sale_not_confirmed``."""
+    """The document of a sale confirmed without it: its ``RETAIL_WITHOUT_RT_DOCUMENT`` resolves."""
     data = data if isinstance(data, dict) else {}
     with transaction.atomic():
         credits.lock_customer(_customer_of(sale_id))
@@ -673,9 +659,8 @@ def record_document(sale_id, data, *, actor):
 
 
 def attach_document(document, sale_id, *, actor):
-    """``rt.retail_branch``: the commercial document ``document`` (just created by ``rt.record``, in its
-    transaction) certifies the counter sale ``sale_id``: a draft is confirmed with it, a sale confirmed
-    without its document gets it. Returns the warnings."""
+    """The commercial document just created by ``rt.record`` (in its transaction) certifies the counter sale:
+    a draft is confirmed, a sale confirmed without its document gets it. The warnings."""
     sale_id = as_id(sale_id)
     sale = (RetailSale.objects.select_for_update(of=("self",)).select_related("customer", "fiscal_document").filter(pk=sale_id).first()
             if sale_id else None)
@@ -715,9 +700,8 @@ def attach_document(document, sale_id, *, actor):
 
 
 def _confirm(sale, *, document, day, actor):
-    """The writes of a confirmation (the caller holds the customer and the sale): the sale dated and
-    confirmed first (its booking ends: ``available`` counts it no more), the by-products, the lots'
-    ``retail_sale`` movements, the S0 drafts, the invoice asked within the sale."""
+    """The writes of a confirmation (customer and sale locked): the sale first (its booking ends), then the
+    by-products, the lots' movements, the S0 drafts, the invoice asked within the sale."""
     policy = AdminPolicy.get_current()
     lines = list(sale.lines.select_related("run", "format", "article", "byproduct").order_by("id"))
     product_lines = [line for line in lines if line.kind == RetailSaleLine.KIND_FINISHED_PRODUCT]
@@ -780,10 +764,7 @@ def _invoice_draft(sale, *, actor, after_sale):
 
 
 def request_invoice(sale_id, data, *, actor):
-    """The invoice a customer asks for after the sale (POST /retail/sales/{id}/invoice/ ``{customer_id}``):
-    the TD01 draft with the warning ``invoice_requested_after_sale`` (DPR 633/72 art. 22: the invoice
-    is due only when asked by the time of the operation). 409 ``sale_not_confirmed``, ``sale_voided``,
-    ``already_invoiced``; 400 ``customer_required_for_invoice``, ``rt_customer_mismatch``."""
+    """The TD01 draft a customer asks after the sale, with ``invoice_requested_after_sale`` (DPR 633/72 art. 22)."""
     data = data if isinstance(data, dict) else {}
     customer_id = as_id(data.get("customer_id")) if data.get("customer_id") not in (None, "") else None
     current = _customer_of(sale_id)
@@ -817,8 +798,7 @@ def request_invoice(sale_id, data, *, actor):
 
 
 def invoice_lines(sale):
-    """The lines of the TD01 of a counter sale (services.einvoicing.drafts): an article with its lot, a
-    by-product, each with its frozen rate and gross; the description says the commercial document."""
+    """The lines of the TD01 of a counter sale, each with its frozen rate and gross."""
     from .einvoicing.parties import latin
 
     lines = []
@@ -847,8 +827,6 @@ def invoice_note(sale) -> str:
 
 
 def void(sale_id, data, *, actor):
-    """The void of a confirmed sale (POST /retail/sales/{id}/void/, ``retail_void_roles``): see the
-    module. 409 ``sale_not_confirmed``, ``sale_voided``, ``sale_has_returns``."""
     data = data if isinstance(data, dict) else {}
     reason = _reason(data.get("reason"))
     with transaction.atomic():
@@ -954,8 +932,7 @@ def _default_refund_split(original, amount):
 
 
 def return_sale(sale_id, data, *, actor):
-    """A return by the consumer (POST /retail/sales/{id}/return/, ``retail_void_roles``): see the
-    module. ``(retail_return, warnings)``."""
+    """A return by the consumer: ``(retail_return, warnings)``."""
     data = data if isinstance(data, dict) else {}
     reason = _reason(data.get("reason"))
     requested = _parse_return_lines(data.get("lines"))
@@ -1010,7 +987,7 @@ def return_sale(sale_id, data, *, actor):
                 raise _from(exc) from None
             RetailReturnLine.objects.create(retail_return=retail_return, sale_line=line, units=units, amount_gross=refund,
                                             movement=movement)
-            # domain fix of wave H (M-2): the C8 names the return's commercial document, linked now
+            # the C8 names the return's commercial document, linked now
             sian_hooks.on_finished_goods_movement(movement, actor=actor)
             movement_ids.append(movement.id)
             if restock:
@@ -1033,8 +1010,7 @@ def return_sale(sale_id, data, *, actor):
 
 
 def _restock_pair(run, fmt, units, *, reason, actor, retail_sale=None):
-    """The two ``restock`` movements of ``units`` (the caller holds the lot's lock and checked the
-    quarantine): out of the quarantine, into the stock."""
+    """The two ``restock`` movements of ``units`` (lot locked, quarantine checked by the caller)."""
     liters = finished_goods.liters_of(units, fmt.capacity_liters)
     now = timezone.now()
     out = FGM.objects.create(run=run, format=fmt, units=units, liters=liters, kind=FGM.KIND_RESTOCK, direction=FGM.DIRECTION_OUT,
@@ -1049,9 +1025,7 @@ def _restock_pair(run, fmt, units, *, reason, actor, retail_sale=None):
 
 
 def restock(data, *, actor):
-    """Units of a lot out of the quarantine and back on sale (POST /retail/restock/ ``{run_id,
-    format_id, units, reason}``, ``retail_void_roles``): 409 ``quarantine_insufficient
-    {available_units}``. The two movements."""
+    """Units of a lot out of the quarantine and back on sale: the two movements."""
     data = data if isinstance(data, dict) else {}
     run_id = as_id(data.get("run_id"))
     if run_id is None:
@@ -1091,9 +1065,8 @@ def quarantine():
 
 
 def rt_day_totals(rt_serial, day) -> dict:
-    """The net of the RT documents of a register on a day: the sales (also those voided by a later
-    void or return: their correction counts on its own day) less the voids and returns not voided,
-    in total and per payment, as Decimals; ``documents`` how many."""
+    """The net of a register's RT documents on a day, in total and per payment: the sales (also those voided
+    later) less the live voids and returns; ``unsplit`` the documents without a split, ``documents`` how many."""
     documents = FiscalDocument.objects.filter(kind=FiscalDocument.KIND_COMMERCIAL, rt_serial=rt_serial, issued_on=day)
     sales = documents.filter(rt_document_kind__in=["", FiscalDocument.RT_SALE]).filter(
         Q(voided_at__isnull=True) | Q(void_kind="fiscal_cancellation"))
@@ -1139,9 +1112,7 @@ def close_difference(close) -> dict:
 
 
 def record_close(data, *, actor):
-    """The daily close of a register (POST /retail/closes/): ``{closed_on?, rt_serial, z_number,
-    total_amount, amount_cash, amount_electronic, amount_not_collected?, notes?}``; 409
-    ``daily_close_exists``. ``(close, warnings)``: ``RT_DAILY_TOTAL_MISMATCH`` when its day differs."""
+    """The daily close (Z) of a register: ``(close, warnings)``, ``RT_DAILY_TOTAL_MISMATCH`` when its day differs."""
     data = data if isinstance(data, dict) else {}
     closed_on = _day(data.get("closed_on"), "closed_on", default=timezone.localdate())
     serial = data.get("rt_serial").strip().upper() if isinstance(data.get("rt_serial"), str) else ""
@@ -1183,8 +1154,7 @@ def record_close(data, *, actor):
 
 
 def void_close(close_id, data, *, actor):
-    """A daily close entered by mistake voided with a reason (``retail_void_roles``): it can be entered
-    again. 409 ``close_voided``."""
+    """A daily close entered by mistake voided with a reason: it can be entered again."""
     data = data if isinstance(data, dict) else {}
     reason = _reason(data.get("reason"))
     with transaction.atomic():
@@ -1205,8 +1175,7 @@ def void_close(close_id, data, *, actor):
 
 
 def day_summary(day):
-    """The counter's day: its sales by state with their totals per payment, the RT documents of each
-    register (the net of the day), the closes of the day and the sales still without their document."""
+    """The counter's day: its sales by state and payment, the net of each register, its closes."""
     confirmed = RetailSale.objects.filter(status=RetailSale.STATUS_CONFIRMED, sold_on=day)
     rows = confirmed.aggregate(total=Coalesce(Sum("total_amount"), ZERO), cash=Coalesce(Sum("amount_cash"), ZERO),
                                electronic=Coalesce(Sum("amount_electronic"), ZERO),
@@ -1250,9 +1219,8 @@ def s0_lines(*, date_from=None, date_to=None):
 
 
 def detect_sale_items(sale_ids=None) -> list:
-    """``RETAIL_WITHOUT_RT_DOCUMENT``: a confirmed sale without its commercial document (to be issued),
-    or whose document was voided while the sale stands (not by its returns); ``RETAIL_NOT_COLLECTED``: a
-    confirmed sale with an amount not collected, open until it is collected and the item closed."""
+    """``RETAIL_WITHOUT_RT_DOCUMENT`` (a confirmed sale without its live document) and ``RETAIL_NOT_COLLECTED``
+    (a confirmed sale with an amount not collected, open until closed by hand)."""
     confirmed = RetailSale.objects.filter(status=RetailSale.STATUS_CONFIRMED)
     if sale_ids is not None:
         confirmed = confirmed.filter(pk__in=list(sale_ids))
@@ -1304,8 +1272,7 @@ def close_ids_since(since) -> set:
 
 
 def closes_of_documents(document_ids) -> list:
-    """The daily closes the RT documents ``document_ids`` fall in (their register and day): a document
-    recorded or voided after the close changes its comparison."""
+    """The daily closes the RT documents ``document_ids`` fall in (register and day)."""
     rows = set(FiscalDocument.objects.filter(pk__in=list(document_ids)).exclude(rt_serial="").values_list("rt_serial", "issued_on"))
     if not rows:
         return []
