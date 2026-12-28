@@ -456,3 +456,39 @@ def test_the_analyses_api_by_role(client):
     client.force_login(UserFactory(role="office"))
     assert client.put(f"{ANALYSES}{analysis.id}/", "{}", content_type="application/json").status_code == 405
     assert client.delete(f"{SAMPLES}{sample.id}/").status_code == 405
+
+
+def test_the_analysis_of_a_partita_sample_is_offered_for_its_tank_and_customer(client):
+    customer, tank, ticket, _batch = qh.stocked_tank()
+    other_customer, other_tank, _ticket, _batch = qh.stocked_tank()
+    sample = quality.create_sample({"ticket_id": ticket.id, "purpose": "classification",
+                                    "laboratory_id": LaboratoryFactory().id, "sent_to_lab_on": sh.TODAY.isoformat()},
+                                   actor=None)
+    analysis, _warnings = quality.create_analysis({"sample_id": sample.id, "report_number": "RdP-P1",
+                                                   "report_date": sh.TODAY.isoformat(), **qh.EVO_AT_LIMIT}, actor=None)
+    sh.login(client, "office")
+    offered = client.get(ANALYSES, {"tank_id": tank.id, "customer_id": customer.id, "usable": "true"}).json()
+    assert [row["id"] for row in offered["results"]] == [analysis.id]
+    assert client.get(ANALYSES, {"tank_id": other_tank.id, "customer_id": customer.id}).json()["count"] == 0
+    assert client.get(ANALYSES, {"tank_id": tank.id, "customer_id": other_customer.id}).json()["count"] == 0
+
+
+def test_the_retention_report_counts_the_quality_documents_past_their_years(client):
+    from oilmill.models import AdminPolicy
+    from oilmill.tests.factories import OilAnalysisFactory, OilSampleFactory, ProtectedFileFactory
+
+    AdminPolicy.objects.filter(pk=1).update(quality_document_retention_years=5)
+    old = Campaign.objects.create(label="2019/20", start_date=date(2019, 7, 1), end_date=date(2020, 6, 30))
+    recent = Campaign.objects.create(label="2021/22", start_date=date(2021, 7, 1), end_date=date(2022, 6, 30))
+    expired = OilSampleFactory(campaign=old)
+    OilAnalysisFactory(sample=expired, certificate=ProtectedFileFactory(kind=ProtectedFile.KIND_QUALITY_CERTIFICATE))
+    OilAnalysisFactory(sample=expired)
+    OilAnalysisFactory(sample=OilSampleFactory(campaign=recent))
+    OilAnalysisFactory(sample=OilSampleFactory())
+    sh.login(client, "admin")
+    response = client.get("/api/v1/quality/retention/")
+    assert response.status_code == 200
+    assert response.json() == {"retention_years": 5, "cutoff": "2021-11-25", "samples": 1, "analyses": 2,
+                               "certificates": 1, "automatic_purge": False}
+    sh.login(client, "office")
+    assert client.get("/api/v1/quality/retention/").status_code == 403

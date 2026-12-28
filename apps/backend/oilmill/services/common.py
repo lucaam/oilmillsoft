@@ -58,3 +58,11 @@ def local_day(moment):
 def start_of(day):
     """The first moment of a local date."""
     return timezone.make_aware(datetime.combine(day, time.min))
+
+
+def years_before(day, years):
+    """``day`` ``years`` years earlier (29 February → 28 February)."""
+    try:
+        return day.replace(year=day.year - years)
+    except ValueError:
+        return day.replace(year=day.year - years, day=28)

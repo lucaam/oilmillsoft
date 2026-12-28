@@ -23,7 +23,7 @@ from oilmill.models import (
 )
 from oilmill.services import reconciliation, vegetation_water
 from oilmill.tests import wgs_helpers as h
-from oilmill.tests.factories import ProcessingLineFactory, VegetationWaterContainerFactory
+from oilmill.tests.factories import AdminPolicyFactory, ProcessingLineFactory, VegetationWaterContainerFactory
 
 pytestmark = pytest.mark.django_db
 D = Decimal
@@ -33,6 +33,7 @@ CONTAINERS = "/api/v1/vegetation-water/containers/"
 MOVEMENTS = "/api/v1/vegetation-water/movements/"
 TRANSFERS = "/api/v1/vegetation-water/transfers/"
 STAFF = {R.ROLE_SUPERUSER, R.ROLE_ADMIN, R.ROLE_OFFICE}
+ADMINS = {R.ROLE_SUPERUSER, R.ROLE_ADMIN}
 
 
 @pytest.fixture(autouse=True)
@@ -126,7 +127,7 @@ def test_validation_of_the_movements(office):
     assert h.post(office, MOVEMENTS, {"container_id": container.id, "kind": "loss", "m3": "1.0001"}).json()["code"] == (
         "invalid_decimal")
     assert h.post(office, MOVEMENTS, {"container_id": container.id, "kind": "loss", "m3": "1"}).json()["code"] == "reason_required"
-    assert h.post(office, MOVEMENTS, {"container_id": 999, "kind": "opening_balance", "m3": "1", "reason": h.REASON}).json()[
+    assert h.post(office, MOVEMENTS, {"container_id": 999, "kind": "loss", "m3": "1", "reason": h.REASON}).json()[
         "code"] == "invalid_container"
     assert h.post(office, MOVEMENTS, {"container_id": container.id, "kind": "production", "m3": "1"}).json()["code"] == (
         "invalid_milling")
@@ -263,13 +264,13 @@ def test_5_a_reopened_milling_keeps_the_water_already_used_after_it():
     assert vegetation_water.ages()[container.id]["stock_m3"] == stock(container) == "1.000"
 
 
-def test_s6_a_container_without_the_storage_notice_warns_when_it_receives_water(office):
+def test_s6_a_container_without_the_storage_notice_warns_when_it_receives_water(office, admin):
     bare = VegetationWaterContainerFactory()
     noticed = VegetationWaterContainerFactory(storage_notice_ref="Prot. 77", storage_notice_date=date(2026, 9, 1))
     missing = {"code": "storage_notice_missing", "severity": "warning", "container_id": bare.id}
-    response = h.post(office, MOVEMENTS, {"container_id": bare.id, "kind": "opening_balance", "m3": "5.000", "reason": h.REASON})
+    response = h.post(admin, MOVEMENTS, {"container_id": bare.id, "kind": "opening_balance", "m3": "5.000", "reason": h.REASON})
     assert response.status_code == 201 and response.json()["warnings"] == [missing]
-    response = h.post(office, MOVEMENTS, {"container_id": noticed.id, "kind": "opening_balance", "m3": "5.000", "reason": h.REASON})
+    response = h.post(admin, MOVEMENTS, {"container_id": noticed.id, "kind": "opening_balance", "m3": "5.000", "reason": h.REASON})
     assert response.json()["warnings"] == []
     assert h.post(office, TRANSFERS, {"from_container_id": bare.id, "to_container_id": noticed.id, "m3": "1"}).json()["warnings"] == []
     assert h.post(office, TRANSFERS, {"from_container_id": noticed.id, "to_container_id": bare.id, "m3": "1"}).json()["warnings"] == [
@@ -312,8 +313,19 @@ def test_permissions_by_role():
         assert client.get(CONTAINERS).status_code == (200 if allowed else 403)
         response = h.post(client, MOVEMENTS, {"container_id": container.id, "kind": "opening_balance", "m3": "1.000",
                                               "reason": h.REASON})
-        assert response.status_code == (201 if allowed else 403), role
+        assert response.status_code == (201 if role in ADMINS else 403), role
     assert Client().get(CONTAINERS).status_code in (401, 403)
+
+
+def test_the_opening_balance_of_the_water_follows_stock_adjustment_roles_as_the_pomace(office, admin):
+    container = h.default_container()
+    body = {"container_id": container.id, "kind": "opening_balance", "m3": "1.000", "reason": h.REASON}
+    assert h.post(office, MOVEMENTS, body).status_code == 403
+    assert not VWM.objects.filter(kind=VWM.KIND_OPENING_BALANCE).exists()
+    assert h.post(admin, MOVEMENTS, body).status_code == 201
+    AdminPolicyFactory(stock_adjustment_roles="staff")
+    assert h.post(office, MOVEMENTS, body).status_code == 201
+    assert VWM.objects.filter(kind=VWM.KIND_OPENING_BALANCE).count() == 2
 
 
 @pytest.mark.django_db(transaction=True)

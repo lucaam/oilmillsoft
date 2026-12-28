@@ -1,65 +1,13 @@
-"""WG-S, by-products: the pomace (theoretical production, exits with their SIAN drafts, the pomace
-the customer keeps, inventories, the DDT of the pomace) and the vegetation water (containers,
-production, exits, transfers, age), in the by-products page next to the olive pit
-(docs/specs/parere-ondata-g.md §2; the orchestrator's decision of 25/11/2026). The spreading is in
-views/spreading.py, whose paths this module includes (FEATURE_URL_MODULES names this module only).
-
-Paths (under /api/v1/, before the router). Permissions are declarative: every path
-``capability("byproducts.pomace")`` (STAFF); the reversals, the voids and the opening balance also
-``policy_roles("stock_adjustment_roles")`` (as the pit's adjustments). Tablet, forklift, viewer and
-anonymous users get 403.
-
-- ``pomace/summary/`` GET: the percentage (``percent_configured``), the owner by default, the book
-  stock of the mill and of the customers, the last inventory, the destinations with their codes;
-- ``pomace/movements/`` GET (paginated; ``kind``, ``owner`` = ``mill`` | ``customers`` | an id,
-  ``date_from``, ``date_to``); ``pomace/movements/{id}/`` GET;
-- ``pomace/exits/`` POST (JSON, or multipart for a waste with ``fir_file``): ``{destination, kg |
-  weighing_id, counterparty_id?, owner_id?, occurred_at?, delay_reason?, carrier_text?, reason?,
-  eer_code?, fir_number?}`` → 201 ``{movement, warnings}``; 400 ``counterparty_required``,
-  ``fir_required``, ``invalid_destination``; 409 ``pomace_percent_missing``, ``weighing_in_use``;
-- ``pomace/customer-returns/`` POST ``{ticket_id, kg, occurred_at?, reason?}`` → 201; 409
-  ``pomace_not_customer``, ``partita_not_milled``;
-- ``pomace/opening-balance/`` POST ``{kg, occurred_at?, reason}`` (stock_adjustment_roles);
-- ``pomace/movements/{id}/reverse/`` POST ``{reason}`` (stock_adjustment_roles); 409
-  ``not_reversible``, ``use_source_action``, ``already_reversed``, ``delivery_note_issued``,
-  ``movement_in_event`` (a wet pomace exit in a spreading event not voided: ``event_id``; the
-  movement's ``reversible`` is false and ``spreading_event_id`` names it);
-- ``pomace/movements/{id}/ddt/`` POST ``{issued_on?, backdate_reason?, reason?, transport_by?,
-  carrier_name?, packages_count?, notes?}`` → 201 ``{note, warnings}`` (the PDF, the list and the
-  void are the delivery notes' own paths, ``delivery-notes/{id}/pdf/``, ``.../void/``); a G5 or
-  G9 exit without a counterparty goes to the mill's own site (``note.customer`` null,
-  ``note.recipient.own_site`` true);
-- ``pomace/movements/{id}/fir/`` GET: the FIR (protected archive, ``no-store``);
-- ``pomace/inventories/`` GET (paginated), POST (multipart with ``report_file``, or JSON):
-  ``{counted_on?, physical_kg, notes?}`` → 201 ``{inventory, movement}``;
-  ``pomace/inventories/preview/?counted_on=`` GET: the book stock of the count;
-  ``pomace/inventories/{id}/void/`` POST ``{reason}`` (stock_adjustment_roles);
-  ``pomace/inventories/{id}/report/`` GET;
-- ``pomace/partite/`` GET (``customer_keeps=true``: the partite whose customer keeps the pomace,
-  of the current campaign); ``pomace/partite/{ticket_id}/`` GET, PATCH ``{customer_keeps_pomace:
-  true | false | null}``;
-- ``vegetation-water/containers/`` GET (with stock, age and its state, ``storage_notice_missing``), POST;
-  ``vegetation-water/containers/{id}/`` GET, PATCH;
-- ``vegetation-water/movements/`` GET (paginated; ``container_id``), POST (JSON, or multipart for a
-  ``waste_exit`` with ``fir_file``): ``{container_id, kind, m3, occurred_at?, milling_batch_id?,
-  counterparty_id?, carrier_text?, transport_document?, eer_code?, fir_number?, reason?}``; 409
-  ``stock_negative`` (at the moment of the movement or a later one: ``at``, ``day``); the warnings
-  ``container_over_volume`` and ``storage_notice_missing`` of an inflow;
-  ``vegetation-water/transfers/`` POST ``{from_container_id, to_container_id,
-  m3, occurred_at?, reason?}``; ``vegetation-water/movements/{id}/reverse/`` POST ``{reason}``
-  (stock_adjustment_roles); ``vegetation-water/movements/{id}/fir/`` GET;
-- ``admin-policy/spreading/`` (G0) and the spreading's paths: views/spreading.py.
-
-Movements are never edited or deleted (PUT, PATCH, DELETE: 405): they are reversed. Errors
-``{detail, code, ...}``: 400 validation, 404, 409 rules. kg are strings with 2 decimals, m³ with 3.
-The writes accept ``Idempotency-Key``. The counterparties' names are for the STAFF only, never in
-the audit or the events.
+"""The pomace and vegetation water endpoints (summary, movements, exits, returns, opening balance,
+inventories, partite, containers, transfers) and the spreading's paths (views.spreading).
+Movements are reversed, never edited; the reversals and the opening balances follow ``stock_adjustment_roles``.
 """
 
 from django.db.models import Sum
 from django.urls import path
 from django.utils import timezone
 from rest_framework import status
+from rest_framework.permissions import SAFE_METHODS
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -74,32 +22,30 @@ from ..models import (
     VegetationWaterContainer,
     VegetationWaterMovement,
 )
-from ..permissions import capability, policy_roles
+from ..permissions import STAFF, capability, policy_roles
 from ..services import pomace, vegetation_water
 from ..services.common import iso, start_of, text, username
 from ..services.pomace import PomaceError, m3_text
 from .archive import ProtectedFileView
 from .bottling import _note_queryset, note_payload
-from .common import int_param
+from .common import form_body, int_param, paginate, paginate_rows
 from .spreading import urlpatterns as spreading_urlpatterns
 
 PM = PomaceMovement
 VWM = VegetationWaterMovement
-DEFAULT_PAGE_SIZE = 25
-MAX_PAGE_SIZE = 200
 POMACE = capability("byproducts.pomace")
 ADJUST = policy_roles("stock_adjustment_roles")
+ADJUST_WRITES = policy_roles("stock_adjustment_roles", read=STAFF)
+
+
+class WaterOpeningBalance(ADJUST):
+    """``stock_adjustment_roles`` for an opening balance of the water, as for the pomace's."""
+
+    def has_permission(self, request, view):
+        if request.method in SAFE_METHODS or form_body(request).get("kind") != VWM.KIND_OPENING_BALANCE:
+            return True
+        return super().has_permission(request, view)
 MOVEMENT_PROJECTION = ("id", "kind", "direction", "kg", "m3", "destination", "reverses_id", "container_id", "warnings")
-
-
-def body(request) -> dict:
-    """The request's fields: a JSON object, or the single values of a multipart form."""
-    data = request.data
-    if isinstance(data, dict) and not hasattr(data, "getlist"):
-        return data
-    if hasattr(data, "getlist"):
-        return {key: data.get(key) for key in data.keys()}
-    return {}
 
 
 def date_param(request, name):
@@ -107,14 +53,6 @@ def date_param(request, name):
     if value in (None, ""):
         return None
     return pomace.parse_day(value, name, allow_future=True)
-
-
-def page(request, queryset, serialize):
-    number = max(1, int_param(request, "page") or 1)
-    size = min(MAX_PAGE_SIZE, max(1, int_param(request, "page_size") or DEFAULT_PAGE_SIZE))
-    start = (number - 1) * size
-    rows = list(queryset[start:start + size])
-    return {"count": queryset.count(), "page": number, "page_size": size, "results": serialize(rows)}
 
 
 def customer_ref(customer):
@@ -234,7 +172,7 @@ class MovementsView(APIView):
             queryset = queryset.filter(occurred_at__gte=start_of(date_from))
         if date_to:
             queryset = queryset.filter(occurred_at__lte=pomace.end_of(date_to))
-        return Response(page(request, queryset, movement_payloads))
+        return paginate(self, request, queryset, movement_payloads)
 
 
 class MovementDetailView(APIView):
@@ -252,7 +190,7 @@ class ExitsView(APIView):
 
     @idempotent(projection=MOVEMENT_PROJECTION)
     def post(self, request):
-        movement, warnings = pomace.record_exit(body(request), request.FILES, actor=request.user)
+        movement, warnings = pomace.record_exit(form_body(request), request.FILES, actor=request.user)
         return Response(_movement_body(movement.pk, warnings=warnings), status=status.HTTP_201_CREATED)
 
 
@@ -261,7 +199,7 @@ class CustomerReturnsView(APIView):
 
     @idempotent(projection=MOVEMENT_PROJECTION)
     def post(self, request):
-        movement, warnings = pomace.record_customer_return(body(request), actor=request.user)
+        movement, warnings = pomace.record_customer_return(form_body(request), actor=request.user)
         return Response(_movement_body(movement.pk, warnings=warnings), status=status.HTTP_201_CREATED)
 
 
@@ -270,7 +208,7 @@ class OpeningBalanceView(APIView):
 
     @idempotent(projection=MOVEMENT_PROJECTION)
     def post(self, request):
-        movement = pomace.record_opening_balance(body(request), actor=request.user)
+        movement = pomace.record_opening_balance(form_body(request), actor=request.user)
         return Response(_movement_body(movement.pk, warnings=[]), status=status.HTTP_201_CREATED)
 
 
@@ -279,7 +217,7 @@ class MovementReverseView(APIView):
 
     @idempotent(projection=MOVEMENT_PROJECTION)
     def post(self, request, pk):
-        reversal = pomace.reverse_movement(pk, body(request), actor=request.user)
+        reversal = pomace.reverse_movement(pk, form_body(request), actor=request.user)
         return Response(_movement_body(reversal.pk), status=status.HTTP_201_CREATED)
 
 
@@ -290,7 +228,7 @@ class MovementDdtView(APIView):
 
     @idempotent(projection=lambda data: {"note_id": (data.get("note") or {}).get("id"), "warnings": data.get("warnings")})
     def post(self, request, pk):
-        note, warnings = pomace.issue_ddt(pk, body(request), actor=request.user)
+        note, warnings = pomace.issue_ddt(pk, form_body(request), actor=request.user)
         response = Response({"note": note_payload(_note_queryset().get(pk=note.pk), detail=True), "warnings": warnings},
                             status=status.HTTP_201_CREATED)
         response["Cache-Control"] = "no-store"
@@ -346,11 +284,11 @@ class InventoriesView(APIView):
     permission_classes = [POMACE]
 
     def get(self, request):
-        return Response(page(request, _inventories_queryset().order_by("-counted_on", "-id"), inventory_payloads))
+        return paginate(self, request, _inventories_queryset().order_by("-counted_on", "-id"), inventory_payloads)
 
     @idempotent(projection=("id", "counted_on", "theoretical_kg", "physical_kg", "difference_kg", "movement_id", "code"))
     def post(self, request):
-        inventory, _movement = pomace.record_inventory(body(request), request.FILES, actor=request.user)
+        inventory, _movement = pomace.record_inventory(form_body(request), request.FILES, actor=request.user)
         return Response(inventory_payload(_inventories_queryset().get(pk=inventory.pk)), status=status.HTTP_201_CREATED)
 
 
@@ -370,7 +308,7 @@ class InventoryVoidView(APIView):
 
     @idempotent(projection=("id", "voided_at"))
     def post(self, request, pk):
-        inventory = pomace.void_inventory(pk, body(request), actor=request.user)
+        inventory = pomace.void_inventory(pk, form_body(request), actor=request.user)
         return Response(inventory_payload(_inventories_queryset().get(pk=inventory.pk)))
 
 
@@ -385,13 +323,30 @@ class InventoryReportView(ProtectedFileView):
 # --- partite ------------------------------------------------------------------------------------
 
 
-def partita_payload(ticket, policy):
-    rows = PM.objects.filter(ticket_id=ticket.id).order_by().values("kind").annotate(total=Sum("kg"))
-    totals = {row["kind"]: row["total"] for row in rows}
-    produced = (PM.objects.filter(ticket_id=ticket.id, kind=PM.KIND_THEORETICAL_PRODUCTION, reversed_by__isnull=True)
-                .order_by().aggregate(total=Sum("kg"))["total"])
-    returned = (PM.objects.filter(ticket_id=ticket.id, kind=PM.KIND_CUSTOMER_RETURN, reversed_by__isnull=True)
-                .order_by().aggregate(total=Sum("kg"))["total"])
+def _partite_totals(ticket_ids):
+    """``({ticket_id: {kind: kg}}, {ticket_id: {kind: kg}})``: every movement, and the live production and returns."""
+    every, live = {}, {}
+    for row in PM.objects.filter(ticket_id__in=ticket_ids).order_by().values("ticket_id", "kind").annotate(total=Sum("kg")):
+        every.setdefault(row["ticket_id"], {})[row["kind"]] = row["total"]
+    for row in (PM.objects.filter(ticket_id__in=ticket_ids, reversed_by__isnull=True,
+                                  kind__in=(PM.KIND_THEORETICAL_PRODUCTION, PM.KIND_CUSTOMER_RETURN))
+                .order_by().values("ticket_id", "kind").annotate(total=Sum("kg"))):
+        live.setdefault(row["ticket_id"], {})[row["kind"]] = row["total"]
+    return every, live
+
+
+def partita_payloads(tickets, policy):
+    every, live = _partite_totals([ticket.id for ticket in tickets])
+    return [partita_payload(ticket, policy, totals=every.get(ticket.id, {}), live=live.get(ticket.id, {}))
+            for ticket in tickets]
+
+
+def partita_payload(ticket, policy, *, totals=None, live=None):
+    if totals is None:
+        every, alive = _partite_totals([ticket.id])
+        totals, live = every.get(ticket.id, {}), alive.get(ticket.id, {})
+    produced = live.get(PM.KIND_THEORETICAL_PRODUCTION)
+    returned = live.get(PM.KIND_CUSTOMER_RETURN)
     credit = getattr(ticket, "credit", None)
     warning = pomace.value_warning(ticket, cash_amount=getattr(credit, "amount_due", None), policy=policy)
     return {
@@ -422,8 +377,9 @@ class PartiteView(APIView):
         if (request.query_params.get("customer_keeps") or "").lower() in ("1", "true"):
             produced = produced.filter(owner__isnull=False)
         ids = produced.filter(campaign=Campaign.current()).values_list("ticket_id", flat=True)
-        queryset = QueueTicket.objects.filter(pk__in=ids).select_related("customer", "campaign").order_by("-queue_number")
-        return Response(page(request, queryset, lambda rows: [partita_payload(row, policy) for row in rows]))
+        queryset = (QueueTicket.objects.filter(pk__in=ids).select_related("customer", "campaign", "credit")
+                    .order_by("-queue_number"))
+        return paginate(self, request, queryset, lambda rows: partita_payloads(rows, policy))
 
 
 class PartitaView(APIView):
@@ -439,12 +395,32 @@ class PartitaView(APIView):
 
     @idempotent(projection=("ticket_id", "customer_keeps_pomace", "customer_keeps"))
     def patch(self, request, ticket_id):
-        data = body(request)
+        data = form_body(request)
         if "customer_keeps_pomace" not in data:
             raise PomaceError(400, "invalid_value", "Indica customer_keeps_pomace.", field="customer_keeps_pomace")
         ticket = pomace.set_ownership(ticket_id, data.get("customer_keeps_pomace"), actor=request.user)
         ticket = QueueTicket.objects.select_related("customer", "campaign").get(pk=ticket.pk)
         return Response(partita_payload(ticket, AdminPolicy.get_current()))
+
+
+class MissingProductionsView(APIView):
+    """GET: the completed millings of the campaign without their pomace; POST ``{milling_batch_id, reason}``
+    (stock_adjustment_roles): their production recorded now, dated at the completion."""
+
+    permission_classes = [POMACE, ADJUST_WRITES]
+
+    def get(self, request):
+        percent = AdminPolicy.get_current().sian_pomace_percent
+        return paginate_rows(self, request, pomace.missing_productions(), lambda batch: {
+            "milling_batch_id": batch.id, "ticket_id": batch.ticket_id, "queue_number": batch.ticket.queue_number,
+            "completed_at": iso(batch.completed_at), "olives_kg": text(batch.ticket.olives_kg),
+            "theoretical_kg": text(pomace.theoretical_kg(batch.ticket.olives_kg, percent)) if percent is not None else None,
+        })
+
+    @idempotent(projection=MOVEMENT_PROJECTION)
+    def post(self, request):
+        movement = pomace.record_missing_production(form_body(request), actor=request.user)
+        return Response(_movement_body(movement.pk), status=status.HTTP_201_CREATED)
 
 
 # --- vegetation water ---------------------------------------------------------------------------
@@ -472,7 +448,7 @@ def container_payload(container, *, stocks=None, ages=None, limits=None):
         "location": container.location,
         "storage_notice_ref": container.storage_notice_ref,
         "storage_notice_date": container.storage_notice_date.isoformat() if container.storage_notice_date else None,
-        # L. 574/1996 art. 6: the storage is notified to the mayor beforehand (S-6)
+        # L. 574/1996 art. 6: the storage is notified to the mayor beforehand
         "storage_notice_missing": not (container.storage_notice_ref or "").strip(),
         "is_default": container.is_default,
         "is_active": container.is_active,
@@ -497,7 +473,7 @@ class ContainersView(APIView):
 
     @idempotent(projection=("id", "code", "is_default", "is_active"))
     def post(self, request):
-        container = vegetation_water.create_container(body(request), actor=request.user)
+        container = vegetation_water.create_container(form_body(request), actor=request.user)
         return Response(container_payload(container), status=status.HTTP_201_CREATED)
 
 
@@ -512,7 +488,7 @@ class ContainerDetailView(APIView):
 
     @idempotent(projection=("id", "code", "is_default", "is_active"))
     def patch(self, request, pk):
-        container = vegetation_water.update_container(pk, body(request), actor=request.user)
+        container = vegetation_water.update_container(pk, form_body(request), actor=request.user)
         return Response(container_payload(container))
 
 
@@ -559,18 +535,18 @@ def _water_queryset():
 
 
 class WaterMovementsView(APIView):
-    permission_classes = [POMACE]
+    permission_classes = [POMACE, WaterOpeningBalance]
 
     def get(self, request):
         queryset = _water_queryset().order_by("-occurred_at", "-id")
         container_id = int_param(request, "container_id")
         if container_id is not None:
             queryset = queryset.filter(container_id=container_id)
-        return Response(page(request, queryset, water_payloads))
+        return paginate(self, request, queryset, water_payloads)
 
     @idempotent(projection=MOVEMENT_PROJECTION)
     def post(self, request):
-        movement, warnings = vegetation_water.record_movement(body(request), request.FILES, actor=request.user)
+        movement, warnings = vegetation_water.record_movement(form_body(request), request.FILES, actor=request.user)
         return Response({**water_payload(_water_queryset().get(pk=movement.pk)), "warnings": warnings},
                         status=status.HTTP_201_CREATED)
 
@@ -580,7 +556,7 @@ class WaterTransfersView(APIView):
 
     @idempotent(projection=lambda data: {"out_id": (data.get("out") or {}).get("id"), "in_id": (data.get("in") or {}).get("id")})
     def post(self, request):
-        out, into, warnings = vegetation_water.transfer(body(request), actor=request.user)
+        out, into, warnings = vegetation_water.transfer(form_body(request), actor=request.user)
         return Response({"out": water_payload(_water_queryset().get(pk=out.pk)), "in": water_payload(_water_queryset().get(pk=into.pk)),
                          "warnings": warnings}, status=status.HTTP_201_CREATED)
 
@@ -590,7 +566,7 @@ class WaterReverseView(APIView):
 
     @idempotent(projection=MOVEMENT_PROJECTION)
     def post(self, request, pk):
-        reversal = vegetation_water.reverse_movement(pk, body(request), actor=request.user)
+        reversal = vegetation_water.reverse_movement(pk, form_body(request), actor=request.user)
         return Response(water_payload(_water_queryset().get(pk=reversal.pk)), status=status.HTTP_201_CREATED)
 
 
@@ -618,6 +594,7 @@ urlpatterns = [
     path("pomace/inventories/<int:pk>/report/", InventoryReportView.as_view(), name="pomace-inventory-report"),
     path("pomace/partite/", PartiteView.as_view(), name="pomace-partite"),
     path("pomace/partite/<int:ticket_id>/", PartitaView.as_view(), name="pomace-partita"),
+    path("pomace/missing-productions/", MissingProductionsView.as_view(), name="pomace-missing-productions"),
     path("vegetation-water/containers/", ContainersView.as_view(), name="vegetation-water-containers"),
     path("vegetation-water/containers/<int:pk>/", ContainerDetailView.as_view(), name="vegetation-water-container"),
     path("vegetation-water/movements/", WaterMovementsView.as_view(), name="vegetation-water-movements"),

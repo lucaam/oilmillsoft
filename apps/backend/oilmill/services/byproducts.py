@@ -1,54 +1,9 @@
-"""By-products: the olive pit (nocciolino) in bags, its stock and its sales (ADM-6, wave F;
-docs/specs/amministrazione-sian-pacchetti.md §10.3, with the domain opinion of wave F §3,
-amministrazione-parere-ondata-f.md, which prevails).
+"""By-products: the olive pit (nocciolino) in bags, its stock and its sales paid on the spot.
 
-Articles (``ByProduct``, ADMINS): code, name, ``kind`` (only solid by-products that are not
-waste: the pit, or another one; sansa and vegetation water have their own SIAN codes and rules
-and never come here: an ``other`` article whose name declares them is 400
-``kind_not_solid_byproduct``), the weight of a unit (a bag: 3 decimals, fixed once the article has
-movements) and its ``classification``. Until an administrator classifies it ``by_product``,
-with a note that points to the technical sheet or the opinion (D.Lgs. 152/2006 art. 184-bis,
-Allegato X), it is ``unverified``: the sale follows the policy ``byproduct_unverified_sale``
-(``warn``: an informative warning; ``confirm``, the default: 409 ``confirmation_required``
-with ``byproduct_unverified``, then 201 with ``acknowledge``; ``block``: 409
-``product_unverified``). ``waste`` never sells (409 ``product_is_waste``).
-
-Stock: Σ units × direction of the article's movements, never below zero, checked under the
-article's lock (409 ``stock_negative {product_id, available_units}``). Movements are immutable:
-a mistake is reversed (``reversal``, once: 409 ``already_reversed``; a reversal is never
-reversed, 409 ``not_reversible``; the movements of a sale are reversed by voiding the sale, 409
-``use_source_action``). The production is the STAFF's; adjustments and reversals follow the
-policy ``stock_adjustment_roles`` and need a reason (the views' permissions).
-
-Sale (``record_sale``), paid on the spot (never on credit), in one transaction:
-1. the lines, each priced from the ``by_product`` item of the article in the price list in force
-   on ``sold_on`` (member or non-member price; a passer-by without a customer pays the
-   non-member one): 400 ``price_missing`` without one; the item has its own VAT rate (400
-   ``vat_rate_required`` otherwise: ``DEFAULT_VAT_RATE`` is the oil's rate, never the pit's).
-   The line follows ``AdminPolicy.price_list_vat_mode`` and keeps its rate, whether its prices
-   include it and its gross (review of wave E, C2); the sale's amount is the gross total;
-2. the cash limit on the gross (``CASH_LIMIT`` in force on ``sold_on``, 400 ``cash_limit`` at or
-   above it) and, for a known customer, the split suspect: the customer's cash payments and
-   cash sales within ``cash_split_window_days`` reaching the limit ask a confirmation with a
-   note (409 ``confirmation_required`` with ``cash_split_suspect``; D.Lgs. 231/2007 art. 49,
-   "anche frazionato");
-3. the fiscal document as for the payments: a new one, an existing one or the reason it is still
-   to be issued (400 ``fiscal_document_required`` under the policy ``require``); an invoice
-   needs the customer (400 ``customer_required_for_invoice``);
-4. the ``sale`` movements, under the articles' locks;
-5. ``reconciliation.refresh(sale=..., document=...)``: a sale without a document that certifies
-   is the item ``SALE_WITHOUT_DOCUMENT`` (``detect_items``), resolved when the document is
-   linked (``link_document``).
-Voiding (ADMINS, with a reason): ``reversal`` movements for its ``sale`` movements and
-``voided_at``; its document stays, and without anything else opens ``DOCUMENT_UNMATCHED``.
-
-Lock order (§1.4): the customer (``credits.lock_customer``, FOR NO KEY UPDATE), the articles by
-id, the sale, the fiscal document, the reconciliation items. Every write records its audit with
-the actor (ids, the customer number, kg, units, amounts, codes and the reasons: never a name)
-and publishes ``byproducts.updated`` with ids only to the ``staff`` group after the commit. The
-by-products never enter the SIAN register (an open question for the ICQRF: the pit may be a
-movement of sansa). ``sales_report`` gives the kg of pit sold per period, for a manual G*
-registration should the ICQRF ask for one.
+An article sells only once classified ``by_product`` (D.Lgs. 152/2006 art. 184-bis); the cash limit and
+the split suspect follow D.Lgs. 231/2007 art. 49. By-products never enter the SIAN register.
+Lock order (§1.4): the customer (``credits.lock_customer``), the articles by id, the sale, the fiscal
+document, the reconciliation items. Audit and events with ids, numbers and amounts, never a name.
 """
 
 import re
@@ -169,9 +124,7 @@ def clean_reason(value, *, required=True, minimum=REASON_MIN, maximum=REASON_MAX
 
 
 def parse_moment(value, field="occurred_at"):
-    """The moment of a movement: absent → now; a day (``YYYY-MM-DD``: now if it is today, else
-    noon of that day, Europe/Rome) or a local moment (ISO 8601). Never in the future (400
-    ``invalid_date``)."""
+    """Absent: now; a day: now if today, else noon (Europe/Rome); a local moment. Never in the future."""
     now = timezone.now()
     if value in (None, ""):
         return now
@@ -273,15 +226,11 @@ def _kind_value(data):
 
 
 def _check_scope(name, kind):
-    """``other`` is only a solid by-product that is not waste (domain opinion of wave F §3,
-    decision 4): a name that declares sansa or vegetation water is refused (400
-    ``kind_not_solid_byproduct``), because they have their own SIAN codes and rules. The pit may
-    say it comes from the sansa."""
+    """Sansa and vegetation water have their own registers: an ``other`` article named so is refused."""
     if kind == ByProduct.KIND_OTHER and NOT_SOLID_BYPRODUCT.search(name or ""):
         raise ByProductError(
             400, "kind_not_solid_byproduct",
-            "Sansa e acque di vegetazione non sono sottoprodotti solidi di questo registro: hanno i loro codici SIAN "
-            "(G*/TG*) e le loro regole, anche per lo spandimento.",
+            "Sansa e acque di vegetazione hanno i loro codici SIAN (G*/TG*): non sono articoli dei sottoprodotti.",
             field="name",
         )
 
@@ -290,14 +239,12 @@ def _product_text(data, field, maximum, *, required):
     value = data.get(field)
     value = value.strip() if isinstance(value, str) else ""
     if (required and not value) or len(value) > maximum:
-        raise ByProductError(400, "invalid_product", f"{field}: da 1 a {maximum} caratteri.", field=field)
+        raise ByProductError(400, "invalid_product", f"Da 1 a {maximum} caratteri.", field=field)
     return value
 
 
 def _classification_values(data, current):
-    """``(classification, note)`` of a body that classifies, or None when it does not; any change
-    of the classification needs a note of 10 to 300 characters (400
-    ``classification_note_required``)."""
+    """``(classification, note)`` of a body that classifies, else None; a change needs its note."""
     if "classification" not in data:
         if "classification_note" in data:
             raise ByProductError(400, "invalid_product", "La nota accompagna la classificazione.", field="classification_note")
@@ -334,7 +281,7 @@ def create_product(data, *, actor):
     weight = parse_weight(data.get("unit_weight_kg"))
     is_active = data.get("is_active", True)
     if not isinstance(is_active, bool):
-        raise ByProductError(400, "invalid_product", "is_active: vero o falso.", field="is_active")
+        raise ByProductError(400, "invalid_product", "Indica vero o falso.", field="is_active")
     classification = _classification_values(data, ByProduct.CLASSIFICATION_UNVERIFIED)
     with transaction.atomic():
         if ByProduct.objects.filter(code__iexact=code).exists():
@@ -374,7 +321,7 @@ def update_product(product_id, data, *, actor):
             _check_scope(product.name, product.kind)
         if "is_active" in data:
             if not isinstance(data["is_active"], bool):
-                raise ByProductError(400, "invalid_product", "is_active: vero o falso.", field="is_active")
+                raise ByProductError(400, "invalid_product", "Indica vero o falso.", field="is_active")
             product.is_active = data["is_active"]
             fields.append("is_active")
         in_use = BM.objects.filter(product=product).exists() or ByProductSaleLine.objects.filter(product=product).exists()
@@ -434,14 +381,12 @@ def _check_stock(product, units):
 
 
 def record_movement(product_id, data, *, actor):
-    """A production (STAFF) or an adjustment (policy ``stock_adjustment_roles``, with a reason) of
-    an article: ``{kind?, units, reason?, occurred_at?}``. 409 ``stock_negative``,
-    ``product_inactive`` (an inactive article only goes out)."""
+    """A production (STAFF) or an adjustment with a reason (the view checks ``stock_adjustment_roles``)."""
     data = data if isinstance(data, dict) else {}
     kind = data.get("kind")
     if kind in (None, ""):
         kind = BM.KIND_PRODUCTION
-    # a list or an object is a 400, never the TypeError of the dict lookup (security review, BASSO 9)
+    # a list or an object is a 400, never the TypeError of the dict lookup
     if not credits.is_choice(kind, MANUAL_KINDS):
         raise ByProductError(400, "invalid_kind", "Movimento: produzione, rettifica in entrata o in uscita.", field="kind")
     units = parse_units(data.get("units"))
@@ -472,9 +417,7 @@ def _reversal_of(movement, *, reason, actor):
 
 
 def reverse_movement(movement_id, data, *, actor):
-    """Reverse a movement recorded by hand (policy ``stock_adjustment_roles``, with a reason).
-    409 ``not_reversible`` (a reversal), ``use_source_action`` (a sale's: void the sale),
-    ``already_reversed``, ``stock_negative`` (a production whose bags are gone)."""
+    """Reverse a movement recorded by hand, once; a sale's movements are reversed by voiding the sale."""
     data = data if isinstance(data, dict) else {}
     reason = clean_reason(data.get("reason"))
     with transaction.atomic():
@@ -512,11 +455,8 @@ def _vat_included(policy=None) -> bool:
 
 
 def quote(product, customer, day, *, included=None):
-    """The price of ``product`` for ``customer`` (None: a passer-by, the non-member price) on
-    ``day``: ``{"item", "price_list", "unit_price", "vat_rate", "vat_included", "member"}``.
-    400 ``price_missing`` without an active ``by_product`` item of the article in the list in
-    force; 400 ``vat_rate_required`` when the item has no rate of its own (never the oil's
-    ``DEFAULT_VAT_RATE``)."""
+    """The price of ``product`` for ``customer`` (None: a passer-by, the non-member price) on ``day``, with its own VAT
+    rate."""
     price_list = pricing.applicable_price_list(day)
     item = None
     if price_list is not None:
@@ -625,14 +565,12 @@ def _optional_text(data, field, maximum):
     value = data.get(field)
     value = value.strip() if isinstance(value, str) else ""
     if len(value) > maximum:
-        raise ByProductError(400, f"invalid_{field}", f"{field}: al massimo {maximum} caratteri.", field=field)
+        raise ByProductError(400, f"invalid_{field}", f"Al massimo {maximum} caratteri.", field=field)
     return value
 
 
 def record_sale(data, *, actor):
-    """A sale paid on the spot (POST /byproducts/sales/): ``{customer_id?, lines: [{product_id,
-    units}], method, sold_on?, reference?, notes?, fiscal_document? | fiscal_document_id? |
-    document_pending_reason?, acknowledge?}``. Returns ``(sale, warnings)``."""
+    """A sale paid on the spot with its fiscal document: ``(sale, warnings)``."""
     data = data if isinstance(data, dict) else {}
     customer_id = None
     if data.get("customer_id") not in (None, ""):
@@ -678,8 +616,9 @@ def record_sale(data, *, actor):
                                      product_id=product.id)
             if product.classification == ByProduct.CLASSIFICATION_UNVERIFIED:
                 if policy.byproduct_unverified_sale == AdminPolicy.BYPRODUCT_SALE_BLOCK:
+                    # D.Lgs. 152/2006 art. 184-bis: a by-product until classified so
                     raise ByProductError(409, "product_unverified",
-                                         f"{product.code} non è verificato come sottoprodotto (art. 184-bis): vendita bloccata.",
+                                         f"{product.code} non è verificato come sottoprodotto: vendita bloccata.",
                                          product_id=product.id)
                 warning = {"code": UNVERIFIED_WARNING, "severity": "warning", "product_id": product.id}
                 if policy.byproduct_unverified_sale == AdminPolicy.BYPRODUCT_SALE_CONFIRM:
@@ -759,13 +698,7 @@ def record_sale(data, *, actor):
 
 
 def record_counter_sale(retail_sale, lines, *, document, actor):
-    """Wave H (WH-R, docs/specs/parere-ondata-h.md §5.2 point 1): the by-product lines of a counter sale
-    confirmed (services.retail, which holds the customer, the counter sale and these articles' locks):
-    one ``ByProductSale`` linked to it (``retail_sale``), at the prices frozen in the counter's lines,
-    with the counter's commercial document (``document``; None: to be issued, the counter's
-    ``RETAIL_WITHOUT_RT_DOCUMENT`` covers it), its ``sale`` movements under the articles' stock (409
-    ``stock_negative``). The method is the counter's split: cash or the POS when the sale is paid with
-    one of them only, else ``other``. The sale."""
+    """The by-product lines of a confirmed counter sale as a ``ByProductSale``, under the locks the counter holds."""
     products = lock_products([line.byproduct_id for line in lines])
     for line in lines:
         _check_stock(products[line.byproduct_id], line.units)
@@ -874,7 +807,7 @@ def void_sale(sale_id, data, *, actor):
     return sale
 
 
-# --- reconciliation (§1.5) ----------------------------------------------------------------------
+# --- reconciliation -----------------------------------------------------------------------------
 
 
 def _cause(document_id, voided_at):
@@ -884,12 +817,8 @@ def _cause(document_id, voided_at):
 
 
 def detect_items(sale_ids=None) -> list:
-    """The reconciliation provider of the sales (services.reconciliation): ``SALE_WITHOUT_DOCUMENT``
-    for every sale not voided without a document that certifies (none, voided, or an ``other``
-    one still to be confirmed). ``sale_ids``: only those sales (``refresh(sale=...)``, the sale
-    and the other sales of its document); None: all of them (the nightly scan). ``details``: ids,
-    the amount, the method and the cause."""
-    # wave H (WH-R): a sale of the counter has the counter's item (RETAIL_WITHOUT_RT_DOCUMENT)
+    """The reconciliation provider: ``SALE_WITHOUT_DOCUMENT`` for each live sale without a certifying document."""
+    # a sale of the counter has the counter's item (RETAIL_WITHOUT_RT_DOCUMENT)
     sales = ByProductSale.objects.filter(voided_at__isnull=True, retail_sale__isnull=True)
     if sale_ids is not None:
         sales = sales.filter(pk__in=list(sale_ids))

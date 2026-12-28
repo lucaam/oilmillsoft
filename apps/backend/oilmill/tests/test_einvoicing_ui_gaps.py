@@ -83,7 +83,7 @@ def test_the_checks_say_a_date_before_the_last_invoice_of_the_series(monkeypatch
     last = h.generated(h.free_draft(customer, LINES, issued_on="2026-12-10"))
     assert drafts.number_text(last) == "A/1"
     # the office dates a TD01 of partite at its effettuazione, before A/1 (by default it would take
-    # the day of A/1: test_einvoicing_final_review)
+    # the day of A/1: test_einvoicing)
     ticket = h.closed_partita(customer, completed_at=h.aware(2026, 12, 3, 10, 0))
     draft = h.partita_draft([ticket], issued_on="2026-12-03")
     assert (draft.series.code, draft.issued_on) == ("A", date(2026, 12, 3))

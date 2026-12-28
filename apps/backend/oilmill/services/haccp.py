@@ -1,66 +1,9 @@
-"""Light HACCP: the registers of the self-control, their entries, the non-conformities with their
-corrective actions and the compliance documents with their expiries (WG-H, wave G;
-docs/specs/parere-ondata-g.md §4).
+"""Light HACCP: the registers of the self-control and their entries, the non-conformities with their
+corrective actions and versions, the compliance documents with their expiries (Reg. CE 852/2004 art. 5).
 
-Registers (``HaccpRegisterType``, the ten of §4.2 seeded by migration 0095, ``verified=False``): an
-obligation or a good practice, active or not, with the frequency after which an active register
-without activity warns (``register_stale``; null: never). ``REGISTERS`` says how each one is kept:
-- by **entries** (``drinking_water``, ``pest_control``, ``recall_simulation``, ``cleaning``,
-  ``temperature``, ``calibration`` and any register without a spec): the instant (never in the
-  future: 400 ``future_date``), the area or equipment, a tank, the values of the register's
-  ``fields`` (400 ``invalid_values`` with ``errors`` per field), the outcome (required where the
-  opinion lists an "esito": 400 ``outcome_required``), the operator, the notes, an attachment in the
-  protected archive, the non-conformity it belongs to (an open one, or a new one with
-  ``open_non_conformity``). An outcome KO without a non-conformity is a warning (``ko_without_nc``)
-  with a proposal for a pre-filled one (H-01). The storage room (``temperature``) has the mill's
-  own thresholds (AdminPolicy ``haccp_storage_min_celsius``/``max``, no legal value): without an
-  outcome given it is computed from them, outside them with an outcome other than KO it warns
-  (``temperature_out_of_range``). The recall simulation names a lot: the server adds the delivery
-  notes and the number of recipients found from the DDT (forward traceability). Entries are never
-  edited: voided with a reason (``void_entry``);
-- by **documents** (``self_control_plan``, ``training``, ``moca_suppliers``; also the water
-  analyses, the pest control contract and the calibration certificates next to their entries):
-  ``ComplianceDocument`` with its validity. 400 ``register_uses_documents`` for an entry;
-- the ``non_conformity`` register is the non-conformities themselves (400
-  ``register_uses_non_conformities`` for an entry).
-An entry on an inactive register: 409 ``register_inactive``. Activating or deactivating a register
-and its frequency are the ADMINS' (``update_register``); switching an obligation off asks a
-confirmation (409 ``confirmation_required`` with ``obligation_deactivated``).
-
-Non-conformities (``NonConformity``): numbered per year of the opening
-(``numbering.allocate("nonconformity:<year>")`` under the counter's lock, never reused), linked to
-tanks, lots (bottling runs) and partite (queue tickets of the opening's campaign, by number), and to
-the entries that showed them (an entry belongs to one non-conformity: 409 ``entry_already_linked``).
-Edited while open; closed only with a corrective action (400 ``corrective_action_required``, H-02;
-also a database constraint); verified once closed. Every change of its texts (description,
-immediate action, cause, corrective action) at the opening, while open or at the closing is a new
-``NonConformityVersion`` (fix round of wave G, H-2: the texts only, never a person's name; a
-non-conformity opened before the history gets a ``baseline`` first). The forward traceability of
-its lots is the DDT that gave them back (``forward_traceability``, H-04).
-
-Compliance documents: the kind, the title, issuer, number, version, validity, the file in the
-protected archive; a newer document may supersede an older one of the same kind, which becomes
-``superseded`` (``superseded_at``, ``superseded_by``; H-1: never voided, it was valid) in the same
-transaction (409 ``already_superseded``, ``already_voided``); voiding the newer one (a mistake) puts
-the older one back in force. The documents in force (``in_force``) are neither voided nor
-superseded: only they count and expire. A training certificate names a person: personal data, the ADMINS only
-(``personal=True``, the views of ``haccp.training``); the other STAFF see their counts only.
-``document_alerts(day)``: the documents expired (``document_expired``) or expiring within
-``haccp_expiry_warning_days`` (``document_expiring``), ids and dates only: the morning digest and the
-summary of services.staff_alerts.
-
-Retention (``haccp_retention_years``, 5, to be verified with the HACCP consultant or the ASL): Reg. CE
-852/2004 art. 5 par. 4 asks to keep the records "per un periodo adeguato", a minimum: nothing is
-ever deleted automatically. ``retention_report`` counts what is past the period and not held by an
-open non-conformity, for the owner to decide with the consultant.
-
-The temperatures of the paste are the millings' ``MillingTemperatureReading`` (WG-Q's), read here
-only (``temperature_readings``). Every write records its audit with the actor (ids, codes, dates,
-outcomes: never the operator, a person's name, a title, a note or a file name) and publishes
-``haccp.updated`` with ids only to the ``staff`` group after the commit.
-
-Lock order: the register row, then the counter of the year, then the non-conformity, then its
-entries by id; a document, then the one it supersedes.
+Nothing is deleted automatically: ``retention_report`` counts what is past ``haccp_retention_years``.
+A training certificate names a person: the ADMINS only. Lock order: the register, the counter of the
+year, the non-conformity, its entries by id; a document, then the one it supersedes.
 """
 
 import json
@@ -92,6 +35,7 @@ from ..models import (
 )
 from . import archive, numbering, staff_alerts
 from .audit import record as audit
+from .common import years_before
 
 EVENT = "haccp.updated"
 EXPIRED = "document_expired"
@@ -153,7 +97,7 @@ def _spec(mode, *, document_kinds=(), fields=(), outcome_required=False, area_re
             "outcome_required": outcome_required, "area_required": area_required}
 
 
-# How each seeded register is kept (§4.2 "Dati minimi"); a register without a spec takes entries
+# How each seeded register is kept; a register without a spec takes entries
 # with the common fields only.
 REGISTERS = {
     "self_control_plan": _spec(MODE_DOCUMENTS, document_kinds=(K.KIND_SELF_CONTROL_PLAN,)),
@@ -334,12 +278,12 @@ def _text(body, name, max_length, *, required=False, code=None):
     if value is None:
         value = ""
     if not isinstance(value, str):
-        raise HaccpError(400, "invalid_text", f"Testo non valido: {name}.", field=name)
+        raise HaccpError(400, "invalid_text", "Testo non valido.", field=name)
     value = value.strip()
     if len(value) > max_length:
-        raise HaccpError(400, "text_too_long", f"Al massimo {max_length} caratteri: {name}.", field=name, max_length=max_length)
+        raise HaccpError(400, "text_too_long", f"Al massimo {max_length} caratteri.", field=name, max_length=max_length)
     if required and not value:
-        raise HaccpError(400, code or f"{name}_required", f"Obbligatorio: {name}.", field=name)
+        raise HaccpError(400, code or f"{name}_required", "Valore obbligatorio.", field=name)
     return value
 
 
@@ -357,9 +301,9 @@ def _id(value, name):
     try:
         number = int(value)
     except (TypeError, ValueError):
-        raise HaccpError(400, "invalid_parameter", f"Identificativo non valido: {name}.", field=name) from None
+        raise HaccpError(400, "invalid_parameter", "Identificativo non valido.", field=name) from None
     if number <= 0 or isinstance(value, bool):
-        raise HaccpError(400, "invalid_parameter", f"Identificativo non valido: {name}.", field=name)
+        raise HaccpError(400, "invalid_parameter", "Identificativo non valido.", field=name)
     return number
 
 
@@ -372,7 +316,7 @@ def _ids(value, name):
         except ValueError:
             value = [part for part in value.split(",") if part.strip()]
     if not isinstance(value, (list, tuple)) or len(value) > MAX_LINKS:
-        raise HaccpError(400, "invalid_parameter", f"Elenco non valido: {name}.", field=name)
+        raise HaccpError(400, "invalid_parameter", "Elenco non valido.", field=name)
     return sorted({_id(item, name) for item in value})
 
 
@@ -381,7 +325,7 @@ def _instant(value, name):
     if value in (None, ""):
         return None
     if not isinstance(value, str):
-        raise HaccpError(400, "invalid_date", f"Data non valida: {name}.", field=name)
+        raise HaccpError(400, "invalid_date", "Data non valida.", field=name)
     text = value.strip()
     try:
         parsed = parse_datetime(text)
@@ -391,7 +335,7 @@ def _instant(value, name):
     except ValueError:
         parsed = None
     if parsed is None:
-        raise HaccpError(400, "invalid_date", f"Data non valida: {name}.", field=name)
+        raise HaccpError(400, "invalid_date", "Data non valida.", field=name)
     if timezone.is_naive(parsed):
         parsed = timezone.make_aware(parsed)
     return parsed
@@ -407,7 +351,7 @@ def _day(value, name):
         except ValueError:
             parsed = None
     if parsed is None:
-        raise HaccpError(400, "invalid_date", f"Data non valida (AAAA-MM-GG): {name}.", field=name)
+        raise HaccpError(400, "invalid_date", "Data non valida (AAAA-MM-GG).", field=name)
     return parsed
 
 
@@ -440,9 +384,7 @@ def _iso_day(instant):
 
 
 def registers_overview(*, now=None):
-    """Every register with its activity: ``{register_id: {"entries_count", "last_entry_at",
-    "ko_without_nc", "documents_count", "last_document_at", "non_conformities_open",
-    "last_activity_at", "stale"}}``."""
+    """Every register with its counts and last activity (``stale`` when inactive beyond its frequency)."""
     now = now or timezone.now()
     today = timezone.localdate(now)
     entries = {
@@ -591,7 +533,7 @@ def _storage_outcome(values, outcome, warnings):
 
 
 def nc_proposal(entry) -> dict:
-    """A non-conformity pre-filled from a KO entry (H-01): what, where and when, the tank and the
+    """A non-conformity pre-filled from a KO entry: what, where and when, the tank and the
     lot; never the operator nor the notes."""
     register = entry.register_type
     where = f" ({entry.area})" if entry.area else ""
@@ -810,14 +752,14 @@ def _version_texts(nc) -> dict:
 
 def _ensure_baseline(nc):
     """Before the texts of ``nc`` change: version 1 ``baseline`` with the texts in force, when its
-    history is empty (a non-conformity opened before the history, H-2)."""
+    history is empty (a non-conformity opened before the history)."""
     if not nc.versions.exists():
         NonConformityVersion.objects.create(non_conformity=nc, version=1, event=NonConformityVersion.EVENT_BASELINE,
                                             recorded_at=nc.opened_at, changed_fields=[], **_version_texts(nc))
 
 
 def _record_version(nc, event, changed) -> int:
-    """The texts of ``nc`` as saved now, the next version (H-2): in the caller's transaction, under
+    """The texts of ``nc`` as saved now, the next version: in the caller's transaction, under
     the non-conformity's lock (the versions are numbered without gaps). Returns its number."""
     last = nc.versions.aggregate(top=Max("version"))["top"] or 0
     NonConformityVersion.objects.create(non_conformity=nc, version=last + 1, event=event, recorded_at=timezone.now(),
@@ -909,7 +851,7 @@ def update_non_conformity(pk, body, *, actor):
 
 def close_non_conformity(pk, body, *, actor):
     """``{corrective_action?}``: closed with its corrective action (400
-    ``corrective_action_required`` without one, H-02)."""
+    ``corrective_action_required`` without one)."""
     body = body if isinstance(body, dict) else {}
     with transaction.atomic():
         nc = _locked_nc(pk)
@@ -958,7 +900,7 @@ def verify_non_conformity(pk, body, *, actor):
 
 
 def forward_traceability(nc) -> list:
-    """H-04: for each lot of ``nc``, the delivery notes that gave it back and their recipients
+    """For each lot of ``nc``, the delivery notes that gave it back and their recipients
     (``[{"run": BottlingRun, "notes": [{"note": DeliveryNote, "units", "liters"}]}]``)."""
     runs = list(nc.bottling_runs.order_by("lot_code"))
     lines = (DeliveryNoteLine.objects.filter(run__in=runs, kind=DeliveryNoteLine.KIND_PACKAGED)
@@ -985,7 +927,7 @@ def in_force(queryset):
 
 
 def document_status(document, day, days) -> str:
-    """``voided``, ``superseded`` (replaced by a newer document, H-1), ``no_expiry``, ``expired``
+    """``voided``, ``superseded`` (replaced by a newer document), ``no_expiry``, ``expired``
     (``valid_to`` before ``day``), ``expiring`` (within ``days``) or ``valid``."""
     if document.voided_at is not None:
         return "voided"
@@ -1012,7 +954,7 @@ def documents_counts(queryset, day, days) -> dict:
 
 DOCUMENT_TEXTS = (("issuer", 200), ("document_number", 60), ("version", 20), ("responsible", SHORT_MAX),
                   ("supplier", 200), ("material", 200), ("notes", NOTES_MAX))
-# what each kind cannot do without (§4.2 "Dati minimi")
+# what each kind cannot do without
 KIND_REQUIRED = {
     K.KIND_SELF_CONTROL_PLAN: ("version", "valid_from"),
     K.KIND_MOCA_DECLARATION: ("supplier", "material"),
@@ -1057,7 +999,7 @@ def record_document(body, *, actor, file=None, personal=False):
         title = _text(body, "title", 200, required=True, code="title_required")
     for name in KIND_REQUIRED.get(kind, ()):
         if not fields.get(name):
-            raise HaccpError(400, f"{name}_required", f"Obbligatorio per questo documento: {name}.", field=name)
+            raise HaccpError(400, f"{name}_required", "Obbligatorio per questo documento.", field=name)
     register = HaccpRegisterType.objects.filter(code=KIND_REGISTERS.get(kind, "")).first()
     supersedes_id = _id(body.get("supersedes_id"), "supersedes_id")
     with transaction.atomic():
@@ -1083,7 +1025,7 @@ def record_document(body, *, actor, file=None, personal=False):
             if superseded.superseded_at is not None:
                 raise HaccpError(409, "already_superseded", "Il documento da sostituire è già stato sostituito.",
                                  document_id=superseded.id, superseded_by_id=superseded.superseded_by_id)
-            # H-1: replaced, not voided (it was valid until now)
+            # replaced, not voided (it was valid until now)
             superseded.superseded_at = timezone.now()
             superseded.superseded_by = document
             superseded.save(update_fields=["superseded_at", "superseded_by"])
@@ -1116,7 +1058,7 @@ def void_document(pk, body, *, actor, personal=False):
         document.voided_by = actor if getattr(actor, "pk", None) else None
         document.void_reason = reason
         document.save(update_fields=["voided_at", "voided_by", "void_reason"])
-        # a document recorded by mistake: the one it superseded is in force again (H-1)
+        # a document recorded by mistake: the one it superseded is in force again
         reinstated = list(ComplianceDocument.objects.select_for_update().filter(superseded_by=document).order_by("id"))
         for older in reinstated:
             older.superseded_at = None
@@ -1130,9 +1072,7 @@ def void_document(pk, body, *, actor, personal=False):
 
 
 def document_alerts(day=None) -> list:
-    """The documents in force expired (``document_expired``, ``valid_to`` before ``day``) or expiring
-    within ``haccp_expiry_warning_days`` (``document_expiring``) on ``day`` (default today, Europe/Rome):
-    ``[{"code", "document_id", "kind", "valid_to"}]``, ids and dates only, oldest first."""
+    """The documents in force expired or expiring on ``day``: codes, ids and dates only."""
     day = day or timezone.localdate()
     limit = day + timedelta(days=warning_days())
     documents = (in_force(ComplianceDocument.objects.filter(valid_to__isnull=False, valid_to__lte=limit))
@@ -1152,20 +1092,11 @@ def alert_ids(day=None) -> dict:
 # --- retention -----------------------------------------------------------------------------------
 
 
-def _years_before(day, years):
-    try:
-        return day.replace(year=day.year - years)
-    except ValueError:  # 29 February
-        return day.replace(year=day.year - years, day=28)
-
-
 def retention_report(day=None) -> dict:
-    """What is older than ``haccp_retention_years`` on ``day``: entries not held by an open
-    non-conformity, non-conformities closed, documents no longer in force. Counts only: the period
-    is a minimum (Reg. CE 852/2004 art. 5 par. 4) and nothing is deleted automatically."""
+    """What is past ``haccp_retention_years``: counts only, the period is a minimum (Reg. CE 852/2004 art. 5)."""
     day = day or timezone.localdate()
     years = AdminPolicy.get_current().haccp_retention_years
-    cutoff = _years_before(day, years)
+    cutoff = years_before(day, years)
     start = timezone.make_aware(datetime.combine(cutoff, time.min))
     held = Q(non_conformity__status=NonConformity.STATUS_OPEN)
     old_entries = HaccpEntry.objects.filter(occurred_at__lt=start)
@@ -1182,7 +1113,7 @@ def retention_report(day=None) -> dict:
     }
 
 
-# --- the millings' temperatures (read only: WG-Q's) ----------------------------------------------
+# --- the millings' temperatures (read only) ------------------------------------------------------
 
 
 def temperature_readings(*, date_from=None, date_to=None, line_id=None, point=None, include_voided=False):

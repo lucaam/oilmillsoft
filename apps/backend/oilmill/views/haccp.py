@@ -1,40 +1,6 @@
-"""WG-H, light HACCP: the registers and their entries, the non-conformities with their corrective
-actions, the compliance documents and their expiries (docs/specs/parere-ondata-g.md §4; the rules
-are in services.haccp).
-
-Paths (under /api/v1/, before the router; FEATURE_URL_MODULES):
-- ``haccp/registers/`` GET (STAFF): every register with how it is kept (``mode``: ``entries``,
-  ``documents``, ``non_conformities``), its ``fields``, its activity and ``warnings``
-  (``register_stale``, ``ko_without_nc``);
-- ``haccp/registers/{id}/`` PATCH (``haccp.policy``, ADMINS): ``{is_active?,
-  expected_frequency_days?, acknowledge?}``; 409 ``confirmation_required``
-  (``obligation_deactivated``) when an obligation is switched off without ``acknowledge``;
-- ``haccp/entries/`` GET (STAFF, paginated; ``register``, ``date_from``, ``date_to``, ``outcome``,
-  ``non_conformity_id``, ``include_voided`` default true), POST (``haccp.write``, JSON or multipart
-  with the file ``attachment`` and ``values`` as JSON text): 201 the entry with ``warnings`` and,
-  for an outcome KO without a non-conformity, ``nc_proposal``;
-- ``haccp/entries/{id}/`` GET; ``.../void/`` POST (``haccp.write``, ``{reason}``);
-  ``.../attachment/`` GET (STAFF): the file, ``no-store``;
-- ``haccp/non-conformities/`` GET (STAFF, paginated; ``status``, ``year``), POST (``haccp.write``);
-- ``haccp/non-conformities/{id}/`` GET (with the forward ``traceability`` of its lots: the DDT and
-  their recipients, H-04, and the ``history`` of its texts, H-2), PATCH (``haccp.write``, while
-  open); ``.../close/`` POST (400 ``corrective_action_required``, H-02); ``.../verify/`` POST;
-- ``haccp/documents/`` GET (STAFF; ``kind``, ``status``, ``include_voided`` and
-  ``include_superseded`` default false): the documents but the training certificates, with
-  ``training`` (their counts only); POST (``haccp.write``, JSON or multipart with ``file``;
-  ``supersedes_id``: the older one becomes ``superseded``, H-1); ``.../{id}/void/`` POST (the ones
-  it superseded back in force); ``.../{id}/file/`` GET;
-- ``haccp/training/`` GET and POST, ``.../{id}/void/``, ``.../{id}/file/``: the training
-  certificates, which name a person (``haccp.training``, ADMINS);
-- ``haccp/temperatures/`` GET (STAFF, paginated; ``date_from``, ``date_to``, ``line_id``, ``point``,
-  ``include_voided``): the millings' readings (WG-Q's), read only, with the "a freddo" limit;
-- ``haccp/retention/`` GET (``haccp.policy``): what is past ``haccp_retention_years`` (counts only,
-  nothing is deleted);
-- ``admin-policy/haccp/`` GET (STAFF), PATCH (ADMINS): ``haccp_retention_years`` (5),
-  ``haccp_expiry_warning_days`` (30), ``haccp_storage_min_celsius``, ``haccp_storage_max_celsius``.
-Entries and documents are never edited or deleted (PUT, PATCH, DELETE: 405): they are voided.
-Tablet, forklift, viewer and anonymous users get 403. Errors ``{detail, code, ...}``: 400
-validation, 404, 409 rules. Decimals are strings, instants ISO in Europe/Rome.
+"""The HACCP endpoints: registers, entries, non-conformities, compliance documents and training
+certificates (ADMINS: they name a person), the millings' temperatures, the retention report.
+Entries and documents are voided, never edited or deleted.
 """
 
 import json
@@ -61,7 +27,7 @@ from ..services import haccp
 from ..services.common import CENT, iso, start_of, username
 from ..services.haccp import HaccpError
 from .archive import ProtectedFileView
-from .common import file_ref, flag, paginate_rows
+from .common import file_ref, flag, paginate, paginate_rows
 from .policy_sections import section_view
 
 # the fields of a multipart body that carry JSON (lists, objects, booleans)
@@ -116,7 +82,7 @@ def _date_param(request, name):
     try:
         return date.fromisoformat(value)
     except ValueError:
-        raise HaccpError(400, "invalid_date", f"Data non valida (AAAA-MM-GG): {name}.", field=name) from None
+        raise HaccpError(400, "invalid_date", "Data non valida (AAAA-MM-GG).", field=name) from None
 
 
 def _tank(tank):
@@ -337,7 +303,7 @@ def nc_payload(nc, *, detail=False):
         data["entries"] = [{"id": entry.id, "register_code": entry.register_type.code, "register_name": entry.register_type.name,
                             "occurred_at": iso(entry.occurred_at), "area": entry.area, "outcome": entry.outcome,
                             "voided": entry.voided_at is not None} for entry in nc.entries.all()]
-        # H-2: the versions of its texts, oldest first (never who: the actor is in the audit)
+        # the versions of its texts, oldest first (never who: the actor is in the audit)
         data["history"] = [{"version": version.version, "event": version.event, "recorded_at": iso(version.recorded_at),
                             "changed_fields": list(version.changed_fields or []),
                             **{name: getattr(version, name) for name in haccp.NC_VERSION_TEXTS}}
@@ -453,7 +419,7 @@ def document_payload(document, *, day, days):
         "voided_at": iso(document.voided_at),
         "voided_by": username(document.voided_by),
         "void_reason": document.void_reason,
-        # H-1: replaced by a newer document (not voided), and the ones this one replaced
+        # replaced by a newer document (not voided), and the ones this one replaced
         "superseded_at": iso(document.superseded_at),
         "superseded_by_id": document.superseded_by_id,
         "supersedes_ids": sorted(older.id for older in document.superseded_documents.all()),
@@ -469,11 +435,11 @@ STATUSES = ("valid", "expiring", "expired", "no_expiry", "voided", "superseded")
 
 
 def _superseded_prefetch():
-    """The ids of the documents a document superseded (H-1), without their files."""
+    """The ids of the documents a document superseded, without their files."""
     return Prefetch("superseded_documents", queryset=ComplianceDocument.objects.only("id", "superseded_by"))
 
 
-def _documents_response(request, *, personal):
+def _documents_response(view, request, *, personal):
     day = timezone.localdate()
     days = haccp.warning_days()
     queryset = haccp.documents_queryset(personal=personal).defer("file__content")
@@ -493,10 +459,11 @@ def _documents_response(request, *, personal):
         rows = [row for row in rows if row["status"] == wanted]
     # documents without an expiry after the ones that expire
     rows.sort(key=lambda row: (row["valid_to"] is None, row["valid_to"] or "", row["id"]))
-    data = {"count": len(rows), "results": rows, "warning_days": days}
+    response = paginate(view, request, rows, list)
+    response.data["warning_days"] = days
     if not personal:
-        data["training"] = haccp.documents_counts(haccp.documents_queryset(personal=True), day, days)
-    return Response(data)
+        response.data["training"] = haccp.documents_counts(haccp.documents_queryset(personal=True), day, days)
+    return response
 
 
 class DocumentsView(APIView):
@@ -507,7 +474,7 @@ class DocumentsView(APIView):
     personal = False
 
     def get(self, request):
-        return _documents_response(request, personal=self.personal)
+        return _documents_response(self, request, personal=self.personal)
 
     def post(self, request):
         document = haccp.record_document(_body(request), actor=request.user, file=_upload(request, "file"),

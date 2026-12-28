@@ -1,31 +1,5 @@
-"""ADM-6, by-products: the olive pit in bags, its stock and its sales (docs/specs/
-amministrazione-sian-pacchetti.md §10.4, with the domain opinion of wave F §3).
-
-Paths (under /api/v1/, before the router; FEATURE_URL_MODULES):
-- ``byproducts/`` GET (STAFF: the articles with their stock in bags and kg), POST (ADMINS);
-- ``byproducts/{id}/`` GET (STAFF), PATCH (ADMINS: the classification with its note);
-- ``byproducts/{id}/movements/`` GET (STAFF, paginated), POST: a production for the STAFF, an
-  adjustment (``adjustment_in``/``adjustment_out``, with a reason) for the roles of the policy
-  ``stock_adjustment_roles``;
-- ``byproducts/movements/{id}/reverse/`` POST (policy ``stock_adjustment_roles``, ``{reason}``);
-- ``byproducts/price/?product_id=&customer_id=&date=&units=`` GET (STAFF): the price of the sale;
-- ``byproducts/sales/`` GET (STAFF, paginated, filters ``date_from``, ``date_to``,
-  ``customer_id``, ``include_voided``, ``without_document``), POST (STAFF): a sale with its
-  fiscal document;
-- ``byproducts/sales/{id}/`` GET (STAFF); ``.../fiscal-document/`` POST (STAFF): the document
-  issued after the sale; ``.../void/`` POST (ADMINS, ``{reason}``);
-- ``byproducts/report/?date_from=&date_to=&group=month|day&kind=nocciolino|other|all`` GET
-  (STAFF): the kg sold per period;
-- ``admin-policy/byproducts/`` GET (STAFF), PATCH (ADMINS): ``byproduct_unverified_sale`` and,
-  from wave G (G0-3), the pomace fields (``sian_pomace_percent``, ``pomace_ownership_default``,
-  ``pomace_value_per_tonne``, WG-S's), through services.policy_sections, audited ``policy.changed``.
-Movements and sales are never edited or deleted (PUT, PATCH, DELETE: 405): they are reversed or
-voided. Tablet, forklift, viewer and anonymous users get 403. Permissions are declarative
-(oilmill.permissions); the logic is in services.byproducts. Errors ``{detail, code, ...}``: 400
-validation, 404, 409 rules and confirmations (``confirmation_required`` with ``warnings``).
-Amounts and kg are decimal strings (2 decimals; the unit weight 3, the unit price 4); every
-amount of a sale is gross (``vat_included: true``), its lines say their VAT. The writes accept
-``Idempotency-Key``.
+"""The by-products endpoints (the olive pit): articles, movements, prices, sales with their fiscal document,
+the report and the policy section. Movements and sales are reversed or voided, never edited.
 """
 
 from datetime import date
@@ -51,13 +25,11 @@ from ..permissions import ADMINS, STAFF, policy_roles, roles_required
 from ..services import byproducts, pricing
 from ..services.byproducts import ByProductError, weight_text
 from ..services.common import iso, quantize, text, username
-from .common import flag, int_param, request_body
+from .common import flag, int_param, paginate_rows, request_body
 from .credits import document_brief
 from .policy_sections import section_view
 
 BM = ByProductMovement
-DEFAULT_PAGE_SIZE = 25
-MAX_PAGE_SIZE = 200
 # what @idempotent keeps of a successful body: ids, kinds, units, kg, amounts and codes
 MOVEMENT_PROJECTION = ("id", "product_id", "kind", "direction", "units", "kg", "reverses_id", "sale_id")
 SALE_PROJECTION = ("id", "customer_id", "amount", "method", "sold_on", "fiscal_document_id", "voided_at", "warnings")
@@ -70,20 +42,7 @@ def _date_param(request, name):
     try:
         return date.fromisoformat(value)
     except ValueError:
-        raise ByProductError(400, "invalid_date", f"Data non valida (AAAA-MM-GG): {name}.", field=name) from None
-
-
-def _paging(request):
-    page = max(1, int_param(request, "page") or 1)
-    size = min(MAX_PAGE_SIZE, max(1, int_param(request, "page_size") or DEFAULT_PAGE_SIZE))
-    return page, size
-
-
-def _page(request, queryset, serialize):
-    page, size = _paging(request)
-    start = (page - 1) * size
-    return {"count": queryset.count(), "page": page, "page_size": size,
-            "results": [serialize(row) for row in queryset[start:start + size]]}
+        raise ByProductError(400, "invalid_date", "Data non valida (AAAA-MM-GG).", field=name) from None
 
 
 # --- payloads -----------------------------------------------------------------------------------
@@ -175,7 +134,7 @@ def sale_payload(sale, *, warnings=None):
                      "is_member": customer.is_member} if customer else None,
         "method": sale.method,
         "amount": text(sale.amount),
-        "vat_included": True,  # the amount is gross (review of wave E, C2)
+        "vat_included": True,  # the amount is gross
         "prices_include_vat": all(line["vat_included"] for line in lines) if lines else None,
         "vat_total": text(sum((quantize(line["vat_amount"]) for line in lines), byproducts.ZERO)),
         "reference": sale.reference,
@@ -259,7 +218,7 @@ class ProductMovementsView(APIView):
         if not ByProduct.objects.filter(pk=pk).exists():
             raise ByProductError(404, "not_found", "Articolo non trovato.")
         queryset = _movements_queryset().filter(product_id=pk).order_by("-occurred_at", "-id")
-        return Response(_page(request, queryset, movement_payload))
+        return paginate_rows(self, request, queryset, movement_payload)
 
     @idempotent(projection=MOVEMENT_PROJECTION)
     def post(self, request, pk):
@@ -337,7 +296,7 @@ class SalesView(APIView):
         if flag(request, "without_document"):
             queryset = queryset.filter(voided_at__isnull=True).filter(
                 Q(fiscal_document__isnull=True) | ~FiscalDocument.certifying_q("fiscal_document__"))
-        return Response(_page(request, queryset.order_by("-sold_on", "-id"), sale_payload))
+        return paginate_rows(self, request, queryset.order_by("-sold_on", "-id"), sale_payload)
 
     @idempotent(projection=SALE_PROJECTION)
     def post(self, request):
@@ -391,10 +350,10 @@ class ReportView(APIView):
         return Response(data)
 
 
-# --- the "byproducts" section of the administrative policies (§1.3) ----------------------------
+# --- the "byproducts" section of the administrative policies ---------------------------------
 
 SECTION = "byproducts"
-# GET (STAFF) and PATCH (ADMINS) of the section, with the pomace fields of wave G (G0-3): the shared
+# GET (STAFF) and PATCH (ADMINS) of the section, with the pomace fields: the shared
 # service validates every field from its column (decimals as text in the answers and the audit)
 ByProductsPolicyView = section_view(SECTION)
 

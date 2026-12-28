@@ -1,69 +1,9 @@
-"""The issue of an e-invoice and its life at the SdI (WG-F, docs/specs/parere-ondata-g.md §3.4-§3.9).
+"""The issue of an e-invoice and its life at the SdI: checks, number of the series and year (art. 21
+DPR 633/72), the file and its validation, the FiscalDocument that certifies once delivered, the
+sending, the receipts (RC, MC, NS), the new file or the discard after a rejection, the ZIP.
 
-States: ``draft`` → ``generated`` (number, date, file, FiscalDocument) → ``sent`` (the office
-uploaded the file: the manual adapter) → ``delivered`` (RC) | ``issued_not_delivered`` (MC) |
-``rejected`` (NS). A rejected invoice keeps its number: it is corrected and sent again with the
-same number and date (``regenerate``, a new file; after 5 days the warning
-``resend_after_5_days``, circ. 13/E/2018 to be checked), or discarded by an administrator
-(``discard``: its FiscalDocument voided, a new invoice with a new number ``replaces`` it). Only
-``delivered`` and ``issued_not_delivered`` certify (``FiscalDocument.certifies``).
-
-- ``checks(einvoice, *, today) -> {"errors", "warnings"}``: what the generation would refuse and
-  warn now (the refusals of §3.9: ``pa_not_supported``, ``foreign_customer_not_supported``,
-  ``customer_data_incomplete {fields}``, ``invalid_recipient_code``, ``mill_fiscal_data_missing
-  {fields}``, ``fiscal_regime_invalid``, ``vat_nature_invalid``, ``date_in_future``,
-  ``date_before_previous {previous_number, previous_date}`` (the date before the last invoice of
-  the series and year, read without a lock: the generation reads it again under the series'
-  counter; never for a new sending, which keeps the number and date), ``deferred_outside_month``, ``deferred_requires_ddt {line_number}`` (review F-3: a TD24 of goods,
-  a line that is not a partita's, names its DDT: art. 21 c. 4 lett. a), ``credit_note_before_original``,
-  ``self_invoice_not_exempt``, ``compensation_rate_missing``, ``amount_not_positive``; the warnings
-  ``invoice_late {days, term_days, effettuazione, ticket_id?}`` (review F-1: the term runs from
-  the first effettuazione of the partite, ``drafts.effettuazione``, or from the invoice's date
-  when earlier), ``date_after_effettuazione {effettuazione, previous_number, previous_date}`` (info,
-  the final review of wave G: a TD01 of partite dated after its effettuazione to follow the last
-  invoice of its series; the file's Causale states the payments' effettuazione, ``effettuazione_text``,
-  art. 21 c. 2 lett. g-bis), ``deferred_late {deadline}``, ``courtesy_copy_required``, ``vat_number_checksum``,
-  ``tax_code_checksum``, ``bollo_applied``, ``resend_after_5_days {days, notified_on}``: from the
-  date of the NS, ``rejected_at``); ``self_invoice_late {days, term_days, effettuazione}`` (domain fix of
-  wave H, M-6: the self-invoice of a purchase from an exempt producer, 12 days from the earliest of the
-  deliveries and the payments allocated to them, ``purchase_term_start``; a warning, never a block).
-- ``generate(einvoice_id, *, actor, link_payments=True) -> (einvoice, warnings)``: in one
-  transaction and in the lock order of §1.4 (review #4): the draft's row, its customer
-  (``credits.lock_customer``, FOR NO KEY UPDATE: the final review of wave G), the partite by id
-  (still free: ``already_invoiced``, ``already_certified``), the payments ``_link`` may document
-  by id, then their credits by id, the by-product sale, and last the counters: the series'
-  (``numbering.allocate("einvoice:<series>:<year>")``: concurrent generations get consecutive
-  numbers) with the date not before the last invoice of the series and year (409
-  ``date_before_previous``), then the file's progressive. The file built by the adapter and
-  validated (400 ``schema_invalid {errors}``), stored in the protected archive, the transmission,
-  the FiscalDocument (``source sdi``; an invoice, or an ``other`` of subtype ``self_invoice``)
-  linked to its partite (``FiscalDocumentCredit``: each partita's gross in the invoice; only
-  this function writes the links of an SdI document: credits.link_credit refuses them), the
-  payments allocated only to those partite and without a document linked to it
-  (``link_payments``), the by-product sale's document. A refusal rolls everything back: the
-  number is not consumed.
-- ``regenerate``, ``mark_sent``, ``discard``, ``courtesy_copy_done``;
-- ``import_receipt(data, *, filename, actor, einvoice_id=None)``: an SdI receipt (services.
-  einvoicing.receipts) matched to its file by ``NomeFile`` (404 ``receipt_einvoice_not_found``;
-  ``<name>.p7m``, the file the office signed before sending it, is the file ``<name>``), never
-  twice (409 ``receipt_duplicate``), its ``Hash`` required (400 ``receipt_hash_missing``, security
-  review) and checked against the file (400
-  ``receipt_hash_mismatch``; for a signed file the hash is the envelope's, which the software
-  never had: the warning ``receipt_hash_signed_file``, review F-7); RC → delivered, MC →
-  issued_not_delivered (the copy to give the customer), NS → rejected with its errors and
-  ``rejected_at`` the NS's date (its ``DataOraRicezione``, else the import). A receipt of an
-  earlier file of the invoice is kept without changing the state (``receipt_for_previous_file``).
-  The certification of a credit note voids the FiscalDocument of the invoice it corrects
-  (``fiscal_cancellation``, with the TD04's number and date): the invoice is credited, its partite
-  and sale can be invoiced again (drafts.live_invoices). The reconciliation of the document, its
-  payments, partite and sale follows.
-- ``export_zip(ids, *, actor) -> (filename, bytes)``: the current files in a ZIP named as the SdI
-  wants (``IT<IdCodice>_<progressive>.zip``) to upload them together.
-
-Audit ``einvoice.generated``, ``einvoice.regenerated``, ``einvoice.sent``, ``einvoice.discarded``,
-``einvoice.receipt_imported``, ``einvoice.courtesy_copy_delivered``, ``einvoice.exported``: ids,
-numbers, dates, amounts, codes and hashes, never the recipient (``recipient_snapshot``). The event
-``einvoice.updated {id, status}`` reaches the office after the commit.
+Lock order of ``generate`` (§1.4): the draft, the customer (``credits.lock_customer``), the partite, the
+payments, the credits, the sale, then the counters. A refusal rolls back: no number is consumed.
 """
 
 import hashlib
@@ -91,19 +31,21 @@ from ...models import (
     PaymentAllocation,
     ProtectedFile,
 )
-from .. import archive, credits, numbering, reconciliation, staff_alerts, thresholds
+from .. import archive, credits, numbering, reconciliation, thresholds
 from ..audit import record as audit
 from ..common import quantize, text, user_or_none
-from . import amounts, drafts, parties, receipts, tables
+from . import amounts, drafts, parties, receipts, starts, tables
 from .common import ZERO, EInvoiceError, reason_text
 from .fatturapa import file_name as make_file_name
 from .fatturapa import progressive_text
 
-PROGRESSIVE_KEY = "einvoice:progressive"
 RESEND_DAYS = 5
-# the lines of goods: a TD24 names their DDT (review F-3; wave H, WH-P: the bulk oil sold)
+# the lines of goods (the bulk oil sold too): a TD24 names their DDT
 GOODS_KINDS = (EInvoiceLine.KIND_FREE, EInvoiceLine.KIND_BYPRODUCT, EInvoiceLine.KIND_OIL_SALE)
 CAUSALE_LENGTH = 200
+# the invoices to foreign customers (N3.x, VIES, INTRASTAT) are a package of their own
+FOREIGN_CUSTOMER = ("Le fatture a clienti esteri non sono ancora gestite: emettila con il programma del commercialista o "
+                    "dell'intermediario e registrala in Documenti fiscali > Nuovo documento, collegandola alla vendita.")
 
 
 def _error(status, code, detail, /, **extra):
@@ -122,11 +64,6 @@ def _ticket_ids(einvoice):
     return sorted({line.ticket_id for line in einvoice.lines.all() if line.ticket_id and line.kind == EInvoiceLine.KIND_CHARGE})
 
 
-def _transmitter(config):
-    code = (config.tax_code or "").strip().upper() or (config.vat_number or "").replace(" ", "")
-    return {"country": "IT", "code": code}
-
-
 def _parties(einvoice, config):
     """``(seller, buyer, channel, errors, warnings)`` of ``einvoice`` now."""
     errors, warnings = [], []
@@ -138,7 +75,7 @@ def _parties(einvoice, config):
     if parties.is_public_administration(customer):
         errors.append(_error(409, "pa_not_supported", "Le fatture alla pubblica amministrazione non sono gestite."))
     if parties.is_foreign(customer):
-        errors.append(_error(409, "foreign_customer_not_supported", "I clienti esteri non sono ancora gestiti."))
+        errors.append(_error(409, "foreign_customer_not_supported", FOREIGN_CUSTOMER))
     other, missing, checksum = parties.customer_party(customer, seller=einvoice.self_invoice)
     warnings.extend(checksum)
     if missing:
@@ -193,11 +130,7 @@ def _operations(einvoice):
 
 
 def _term_start(einvoice, issued_on):
-    """``(day, ticket_id)`` the 12 days of an immediate invoice run from (review F-1): the first
-    effettuazione of its partite (``drafts.effettuazione``: a payment, the molenda's oil at the
-    delivery, else the operation), or the invoice's date when that is earlier (an invoice issued
-    before the payment effects the operation itself, art. 6 c. 4); ``ticket_id`` None for an
-    invoice without partite (its date)."""
+    """``(day, ticket_id)`` the 12 days run from: the first effettuazione of the partite, or the invoice's earlier date."""
     if einvoice.self_invoice:
         return issued_on, None
     lines = list(einvoice.lines.select_related("ticket").filter(kind=EInvoiceLine.KIND_CHARGE, ticket__isnull=False))
@@ -211,10 +144,7 @@ def _term_start(einvoice, issued_on):
 
 
 def purchase_term_start(einvoice):
-    """The day the 12 days of the self-invoice of a purchase run from (domain fix of wave H, M-6): the
-    earliest among the deliveries of its olives (``OliveIntake.received_at``), its bulk oil bought
-    (``OilPurchase.purchased_at``) and the supplier payments allocated to them (``paid_on``, not voided: a
-    payment before the delivery effects the operation, art. 6 c. 4). None for any other invoice."""
+    """The day the 12 days of a purchase self-invoice run from: the first delivery or payment (art. 6 c. 4)."""
     if not einvoice.self_invoice or einvoice.source != EInvoice.SOURCE_PURCHASE:
         return None
     from ...models import SupplierPaymentAllocation
@@ -236,14 +166,11 @@ DATE_BEFORE_PREVIOUS = "La data precede quella dell'ultima fattura della serie: 
 
 
 def date_before_previous(einvoice, issued_on):
-    """``{previous_number, previous_date}`` of the last numbered e-invoice of ``einvoice``'s series in
-    the year of ``issued_on`` (by date, then number; never itself) when ``issued_on`` precedes it,
-    else None: the dates of a series follow its numbers. ``checks`` reads it without a lock, the
-    generation again under the series' counter."""
-    previous = drafts.last_numbered(einvoice.series_id, issued_on.year, exclude=einvoice.pk)
-    if previous is None or issued_on >= previous.issued_on:
+    """``{previous_number, previous_date}`` when ``issued_on`` precedes the series' last document, else None."""
+    previous = drafts.last_of_series(einvoice, issued_on.year)
+    if previous is None or issued_on >= previous[1]:
         return None
-    return {"previous_number": drafts.number_text(previous), "previous_date": previous.issued_on.isoformat()}
+    return {"previous_number": previous[0], "previous_date": previous[1].isoformat()}
 
 
 def checks(einvoice, *, today=None, regenerate=False):
@@ -260,17 +187,17 @@ def checks(einvoice, *, today=None, regenerate=False):
         previous = date_before_previous(einvoice, issued_on)
         if previous is not None:
             errors.append(_error(409, "date_before_previous", DATE_BEFORE_PREVIOUS, field="issued_on", **previous))
-        # the final review of wave G: a TD01 dated after its effettuazione to follow the series
+        # a TD01 dated after its effettuazione to follow the series
         after = drafts.date_after_effettuazione(einvoice)
         if after is not None:
             warnings.append(after)
     if einvoice.self_invoice and einvoice.source != EInvoice.SOURCE_MEMBER_SETTLEMENT:
-        # WH-C: the invoice on a member's behalf is for a member of any VAT regime, its rate the payment's
+        # the invoice on a member's behalf is for a member of any VAT regime, its rate the payment's
         if einvoice.customer.vat_regime != Customer.VAT_REGIME_AGRI_EXEMPT:
             errors.append(_error(409, "self_invoice_not_exempt", "L'autofattura vale solo per un produttore esonerato.",
                                  vat_regime=einvoice.customer.vat_regime))
         try:
-            # WH-P: the rates of its lines (the olives bought have their own, AGRI_COMPENSATION_OLIVES)
+            # the rates of its lines (the olives bought have their own, AGRI_COMPENSATION_OLIVES)
             drafts.self_invoice_rates(list(einvoice.lines.all()), issued_on)
         except EInvoiceError as exc:
             errors.append(_error(exc.status, exc.code, str(exc), **exc.extra))
@@ -309,7 +236,7 @@ def checks(einvoice, *, today=None, regenerate=False):
             warnings.append(_warning("invoice_late", days=days, term_days=term, effettuazione=start.isoformat(), **extra))
         purchase_start = purchase_term_start(einvoice)
         if purchase_start is not None and (today - purchase_start).days > term:
-            # domain fix of wave H (M-6): the self-invoice of a purchase from an exempt producer (art. 34 c. 6,
+            # the self-invoice of a purchase from an exempt producer (art. 34 c. 6,
             # TU art. 133 c. 5) follows art. 21: 12 days from the effettuazione (art. 6 cc. 1 and 4: the
             # delivery, or a payment before it); a warning, never a block
             warnings.append(_warning("self_invoice_late", days=(today - purchase_start).days, term_days=term,
@@ -319,7 +246,7 @@ def checks(einvoice, *, today=None, regenerate=False):
     if einvoice.stamp_duty_virtual:
         warnings.append({"code": "bollo_applied", "severity": "info", "amount": text(einvoice.stamp_duty_amount)})
     if regenerate and einvoice.rejected_at is not None:
-        # the 5 days run from the notification of the rejection (the NS's date, review F-7)
+        # the 5 days run from the notification of the rejection (the NS's date)
         notified = timezone.localtime(einvoice.rejected_at).date()
         days = (today - notified).days
         if days > RESEND_DAYS:
@@ -350,14 +277,14 @@ def public_checks(result):
 def _causale(einvoice, day):
     texts = []
     if einvoice.source == EInvoice.SOURCE_MEMBER_SETTLEMENT:
-        # WH-C (§2.2 point 5, C-10): the cooperative invoices on the contributing member's behalf, the
+        # the cooperative invoices on the contributing member's behalf, the
         # operation effected at the payment of the price (art. 34 c. 7 DPR 633/72; from 2027 art. 133 c. 6)
         reference = tables.legal_reference(tables.COOP_INVOICE_ON_BEHALF, day)
         texts.append(f"Fattura emessa dalla cooperativa per conto del socio conferente ({reference}): operazione "
                      "effettuata al versamento del prezzo" if reference else
                      "Fattura emessa dalla cooperativa per conto del socio conferente")
         if einvoice.customer.vat_regime == Customer.VAT_REGIME_AGRI_EXEMPT:
-            # WH-C fix round (domain review B-4): the exempt member's invoice cites c. 6 too (from 2027 art. 133 c. 5)
+            # the exempt member's invoice cites c. 6 too (from 2027 art. 133 c. 5)
             exemption = tables.legal_reference(tables.AGRI_EXEMPTION, day)
             texts.append(f"Socio produttore agricolo esonerato ({exemption})" if exemption
                          else "Socio produttore agricolo esonerato")
@@ -404,12 +331,7 @@ def _causale(einvoice, day):
 
 
 def effettuazione_days(einvoice, *, day):
-    """The days the partite of a TD01 (not a self-invoice) were effected before or on its date
-    ``day``, sorted: only their payments (``drafts.payment_days``: the payments allocated to them,
-    and the molenda's oil at the delivery, a payment in kind). A service is effected at its payment
-    (art. 6 c. 3 DPR 633/72); an invoice issued before any payment effects the operation itself, at
-    the invoice's date (art. 6 c. 4): an unpaid partita gives no day (its ``operation_date`` is
-    not its effettuazione), nor does a payment after the invoice's date."""
+    """The payment days of a TD01's partite up to its date (art. 6 c. 3 DPR 633/72): an unpaid partita gives none."""
     if einvoice.document_type != EInvoice.TD01 or einvoice.self_invoice or day is None:
         return []
     lines = einvoice.lines.select_related("ticket").filter(kind=EInvoiceLine.KIND_CHARGE, ticket__isnull=False)
@@ -420,10 +342,7 @@ def effettuazione_days(einvoice, *, day):
 
 
 def effettuazione_text(einvoice, *, day):
-    """Art. 21 c. 2 lett. g-bis DPR 633/72 (the final review of wave G): the date of the
-    effettuazione when it differs from the invoice's, in the Causale ("Data di effettuazione
-    dell'operazione: dd/mm/yyyy", the days of ``effettuazione_days``); None when every one is the
-    invoice's date, or no partita was paid before it (the invoice effects them, at its date)."""
+    """The Causale's date of effettuazione when it differs from the invoice's (art. 21 c. 2 lett. g-bis DPR 633/72)."""
     days = effettuazione_days(einvoice, day=day)
     if not days or days == [day]:
         return None
@@ -475,7 +394,7 @@ def document(einvoice, context, *, progressive, day):
         linked.append({"number": drafts.number_text(einvoice.corrects), "date": einvoice.corrects.issued_on})
     return {
         "schema_version": schema,
-        "transmitter": _transmitter(context["config"]),
+        "transmitter": parties.transmitter(context["config"]),
         "progressive": progressive,
         "recipient_code": context["channel"]["recipient_code"],
         "pec": context["channel"]["pec"],
@@ -519,9 +438,9 @@ def _make_file(einvoice, context, *, actor, day):
     """Build, validate and store the file of ``einvoice``: the new transmission (not saved on the
     e-invoice)."""
     impl = _adapter()
-    number = numbering.allocate(PROGRESSIVE_KEY)
+    number = numbering.allocate(starts.PROGRESSIVE_KEY)
     progressive = progressive_text(number)
-    transmitter = _transmitter(context["config"])
+    transmitter = parties.transmitter(context["config"])
     name = make_file_name(transmitter["country"], transmitter["code"], progressive)
     content = impl.build(einvoice, document=document(einvoice, context, progressive=progressive, day=day))
     schema, spec = tables.schema_for(day)
@@ -572,10 +491,7 @@ def _create_fiscal_document(einvoice, *, actor):
 
 
 def _lock_links(einvoice, *, link_payments):
-    """Lock what ``_link`` writes, in the order of §1.4 (review #4): the payments it may document,
-    by id, then the credits of the partite, by id (as credits.void_payment and link_payment_document
-    do: never the credits before a payment). ``{"shares", "live", "credits", "payments"}``; the
-    partite are locked by the caller (their credits are cancelled only under their lock)."""
+    """Lock what ``_link`` writes in the order of §1.4: the payments by id, then the credits by id."""
     shares = _gross_by_ticket(einvoice)
     plan = {"shares": shares, "live": {}, "credits": {}, "payments": []}
     if not shares:
@@ -638,10 +554,6 @@ def _link_sale(einvoice, document_row, *, actor):
     return sale.id
 
 
-def _publish(einvoice, actor):
-    staff_alerts.publish("einvoice.updated", actor=actor, id=einvoice.id, status=einvoice.status)
-
-
 def _audit(event, einvoice, *, actor, **extra):
     payload = {"einvoice_id": einvoice.id, "document_type": einvoice.document_type, "series": einvoice.series.code,
                "year": einvoice.year, "number": einvoice.number,
@@ -666,7 +578,7 @@ def generate(einvoice_id, *, actor, link_payments=True):
         einvoice = drafts.locked(einvoice_id)
         if einvoice.status != EInvoice.STATUS_DRAFT:
             raise drafts._immutable(einvoice)
-        # the customer first (§1.4, the final review of wave G): its FiscalDocument cites it, and a
+        # the customer first (§1.4): its FiscalDocument cites it, and a
         # payment of the customer locks it before the credits this generation locks below;
         # credits.lock_customer is FOR NO KEY UPDATE (a pickup holding a partita of the invoice and
         # writing its credit takes the customer FOR KEY SHARE at its commit). Read again under the
@@ -676,7 +588,7 @@ def generate(einvoice_id, *, actor, link_payments=True):
             einvoice.issued_on = today
         result = checks(einvoice, today=today)
         _raise_first(result)
-        # the lock order of §1.4 (review #4): the partite, the payments, the credits, the sale, and
+        # the lock order of §1.4: the partite, the payments, the credits, the sale, and
         # the counters last
         ticket_ids = _ticket_ids(einvoice)
         if ticket_ids:
@@ -709,7 +621,7 @@ def generate(einvoice_id, *, actor, link_payments=True):
                ticket_ids=ticket_ids, payment_ids=linked_payments, sale_id=sale_id,
                warnings=[warning["code"] for warning in result["warnings"]])
         reconciliation.refresh(document=document_row, actor=actor)
-        _publish(einvoice, actor)
+        drafts.publish(einvoice, actor)
     warnings = list(result["warnings"])
     return einvoice, warnings, linked_payments
 
@@ -732,7 +644,7 @@ def regenerate(einvoice_id, *, actor):
         _audit("einvoice.regenerated", einvoice, actor=actor, file_id=transmission.file_id, previous_file_id=previous_file,
                sha256=transmission.sha256, progressive=transmission.progressive,
                schema_version=transmission.schema_version, warnings=[warning["code"] for warning in result["warnings"]])
-        _publish(einvoice, actor)
+        drafts.publish(einvoice, actor)
     return einvoice, list(result["warnings"])
 
 
@@ -763,7 +675,7 @@ def mark_sent(einvoice_id, data, *, actor):
         einvoice.save(update_fields=["status", "sent_at", "sent_by", "sdi_id"])
         _audit("einvoice.sent", einvoice, actor=actor, file_name=einvoice.file_name, sdi_id=einvoice.sdi_id or None,
                adapter=AdminPolicy.get_current().einvoice_adapter)
-        _publish(einvoice, actor)
+        drafts.publish(einvoice, actor)
     return einvoice
 
 
@@ -773,8 +685,8 @@ def discard(einvoice_id, data, *, actor):
     with transaction.atomic():
         einvoice = drafts.locked(einvoice_id)
         if einvoice.status != EInvoice.STATUS_REJECTED:
-            raise EInvoiceError(409, "not_rejected", "Si scarta solo una fattura rifiutata dallo SdI (una bozza si "
-                                "elimina, una fattura emessa si annulla con una nota di credito).", status=einvoice.status)
+            raise EInvoiceError(409, "not_rejected", "Si scarta solo una fattura rifiutata dallo SdI.",
+                                status=einvoice.status)
         if einvoice.fiscal_document is not None and einvoice.fiscal_document.voided_at is None:
             credits.void_document(einvoice.fiscal_document_id, {"void_kind": "entry_error", "reason": reason}, actor=actor,
                                   allow_sdi=True)
@@ -782,7 +694,7 @@ def discard(einvoice_id, data, *, actor):
         einvoice.discarded_at, einvoice.discarded_by, einvoice.discard_reason = timezone.now(), user_or_none(actor), reason
         einvoice.save(update_fields=["status", "discarded_at", "discarded_by", "discard_reason"])
         _audit("einvoice.discarded", einvoice, actor=actor, reason=reason)
-        _publish(einvoice, actor)
+        drafts.publish(einvoice, actor)
     return einvoice
 
 
@@ -805,7 +717,7 @@ def courtesy_copy_done(einvoice_id, *, actor):
         einvoice.courtesy_copy_done_at, einvoice.courtesy_copy_done_by = timezone.now(), user_or_none(actor)
         einvoice.save(update_fields=["courtesy_copy_done_at", "courtesy_copy_done_by"])
         _audit("einvoice.courtesy_copy_delivered", einvoice, actor=actor)
-        _publish(einvoice, actor)
+        drafts.publish(einvoice, actor)
     return einvoice
 
 
@@ -843,9 +755,7 @@ def _refresh_after(einvoice, *, actor):
 
 
 def receipt_file_name(filename, invoice_file_name, kind, *, signed):
-    """The name a receipt is archived under: the uploaded one (else ``<invoice>_<kind>.xml``) with
-    the extension of its content, ``.xml`` or, for a signed envelope, ``.xml.p7m``: the archive
-    refuses bytes that are not what the extension says (an envelope uploaded as ``.xml`` too)."""
+    """The archived name of a receipt, with the extension of its content (``.xml`` or ``.xml.p7m``)."""
     name = str(filename or "").strip() or f"{invoice_file_name.rsplit('.', 1)[0]}_{kind}.xml"
     if name.lower().endswith(".p7m"):
         name = name[:-4]
@@ -854,18 +764,21 @@ def receipt_file_name(filename, invoice_file_name, kind, *, signed):
     return f"{name}.p7m" if signed else name
 
 
-def import_receipt(data, *, filename, actor, einvoice_id=None):
-    """See the module: ``(receipt, einvoice, warnings)``."""
+def import_receipt(data, *, filename, actor, einvoice_id=None, visible=None):
+    """See the module: ``(receipt, einvoice, warnings)``; ``visible``: the e-invoices the caller may see."""
     data = bytes(data or b"")
     if len(data) > archive.max_bytes():
         raise EInvoiceError(400, "file_too_large", "File troppo grande.", max_bytes=archive.max_bytes())
     parsed = _adapter().import_receipt(data)
     digest = hashlib.sha256(data).hexdigest()
     warnings = []
-    # a file the office signed before sending it (``<name>.p7m``) is the file ``<name>`` (review F-7)
+    # a file the office signed before sending it (``<name>.p7m``) is the file ``<name>``
     file_name, signed_file = receipts.signed_file_name(parsed["file_name"])
     with transaction.atomic():
-        transmission = EInvoiceTransmission.objects.filter(file_name=file_name).first()
+        transmission = EInvoiceTransmission.objects.filter(file_name=file_name)
+        if visible is not None:
+            transmission = transmission.filter(einvoice__in=visible)
+        transmission = transmission.first()
         if transmission is None:
             raise EInvoiceError(404, "receipt_einvoice_not_found", "Nessuna fattura generata con questo nome di file.",
                                 file_name=parsed["file_name"])
@@ -877,7 +790,7 @@ def import_receipt(data, *, filename, actor, einvoice_id=None):
             raise EInvoiceError(409, "receipt_duplicate", "Ricevuta già importata.", receipt_id=existing.id,
                                 einvoice_id=existing.einvoice_id)
         if not parsed["hash"]:
-            # security review: every RC, MC and NS names the hash of the file it answers; without it a
+            # every RC, MC and NS names the hash of the file it answers; without it a
             # receipt could move an invoice it does not belong to
             raise EInvoiceError(400, "receipt_hash_missing", "La ricevuta non riporta l'impronta (Hash) del file inviato.",
                                 einvoice_id=einvoice.id, kind=parsed["kind"])
@@ -919,7 +832,7 @@ def import_receipt(data, *, filename, actor, einvoice_id=None):
             if einvoice.sent_at is None:
                 einvoice.sent_at = parsed["received_at"] or now
             if target == EInvoice.STATUS_REJECTED and einvoice.rejected_at is None:
-                # the date of the notification (review F-7: the 5 days of the resend run from it), not
+                # the date of the notification (the 5 days of the resend run from it), not
                 # of the import: the NS's DataOraRicezione, never after now
                 notified = parsed["received_at"]
                 einvoice.rejected_at = min(notified, now) if notified is not None else now
@@ -935,14 +848,14 @@ def import_receipt(data, *, filename, actor, einvoice_id=None):
                sdi_id=receipt.sdi_id or None, file_id=stored.id, sha256=digest, status_before=before,
                error_codes=[error["code"] for error in parsed["errors"]], voided_document_id=voided,
                previous_file=not current)
-        _publish(einvoice, actor)
+        drafts.publish(einvoice, actor)
     return receipt, einvoice, warnings
 
 
 # --- the ZIP of the files -----------------------------------------------------------------------
 
 
-def export_zip(ids, *, actor):
+def export_zip(ids, *, actor, visible=None):
     if not isinstance(ids, list) or not ids:
         raise EInvoiceError(400, "ids_required", "Indica le fatture da scaricare.", field="ids")
     if len(ids) > 500:
@@ -954,15 +867,16 @@ def export_zip(ids, *, actor):
         if not isinstance(value, int) or isinstance(value, bool):
             raise EInvoiceError(400, "invalid_id", "Identificativo non valido.", field="ids")
         clean.append(value)
-    rows = list(EInvoice.objects.filter(pk__in=clean, xml_file__isnull=False).select_related("xml_file").order_by("id"))
+    rows = list((visible if visible is not None else EInvoice.objects).filter(pk__in=clean, xml_file__isnull=False)
+                .select_related("xml_file").order_by("id"))
     if len(rows) != len(set(clean)):
         found = {row.id for row in rows}
         raise EInvoiceError(400, "invalid_id", "Fattura non trovata o senza file.",
                             einvoice_id=next(pk for pk in clean if pk not in found))
     config = AppConfiguration.get_current()
-    transmitter = _transmitter(config)
+    transmitter = parties.transmitter(config)
     with transaction.atomic():
-        progressive = progressive_text(numbering.allocate(PROGRESSIVE_KEY))
+        progressive = progressive_text(numbering.allocate(starts.PROGRESSIVE_KEY))
         buffer = io.BytesIO()
         with zipfile.ZipFile(buffer, "w", compression=zipfile.ZIP_DEFLATED) as bundle:
             for row in rows:
@@ -992,9 +906,7 @@ def retention_until(einvoice, policy=None):
 
 
 def customer_check(customer):
-    """What an e-invoice to ``customer`` would miss now: as the buyer, and as the seller of a
-    self-invoice when it is an exempt producer; its channel; when the office last checked them
-    (``einvoice_checked_at``). For the STAFF: it names the fields, never their values."""
+    """What an e-invoice to ``customer`` would miss now: field names, never their values."""
     _party, missing, warnings = parties.customer_party(customer)
     result = {
         "customer_id": customer.id,

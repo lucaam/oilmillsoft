@@ -1,8 +1,8 @@
 """Race-free numbering backed by the Counter table.
 
-``allocate`` locks the counter row (SELECT ... FOR UPDATE) and never returns a value
-below ``floor + 1``: numbers inserted directly (seeds, imports, a manually typed customer
-number) keep the sequence consistent instead of colliding with it.
+``allocate`` locks the counter row (SELECT ... FOR UPDATE) and never returns a value below
+``floor + 1`` nor below the start an administrator declared (``start_number``, the last number of
+the previous program): imported or typed numbers keep the sequence consistent.
 """
 
 import re
@@ -16,17 +16,29 @@ POSITION_KEY = "queue-position"
 CUSTOMER_KEY = "customer"
 
 
+def lock(key: str) -> Counter:
+    """The counter row ``key``, created when missing, FOR UPDATE (the caller's transaction)."""
+    try:
+        with transaction.atomic():
+            counter, _ = Counter.objects.select_for_update().get_or_create(key=key)
+    except IntegrityError:  # created concurrently: lock the existing row
+        counter = Counter.objects.select_for_update().get(key=key)
+    return counter
+
+
 def allocate(key: str, floor: int = 0) -> int:
     with transaction.atomic():
-        try:
-            with transaction.atomic():
-                counter, _ = Counter.objects.select_for_update().get_or_create(key=key)
-        except IntegrityError:  # created concurrently: lock the existing row
-            counter = Counter.objects.select_for_update().get(key=key)
-        value = max(counter.value, floor) + 1
+        counter = lock(key)
+        value = max(counter.value, counter.start_number or 0, floor) + 1
         counter.value = value
         counter.save(update_fields=["value", "updated_at"])
         return value
+
+
+def declared_start(key: str):
+    """``(start_number, start_date)`` an administrator declared for ``key``, or None (read without a lock)."""
+    row = Counter.objects.filter(key=key, start_number__isnull=False).values_list("start_number", "start_date").first()
+    return tuple(row) if row else None
 
 
 def queue_key(campaign) -> str:

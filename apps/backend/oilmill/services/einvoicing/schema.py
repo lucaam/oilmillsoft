@@ -1,30 +1,6 @@
-"""The validation of a FatturaPA file before it is stored (WG-F, docs/specs/parere-ondata-g.md §3.7):
-``validate(xml, schema_version) -> [errors]`` (empty: valid).
-
-**Structural, not the XSD.** The official schemas (Schema_VFPR12_v1.2.3.xsd and
-Schema_VFPR12_v1.2.4.xsd, fatturapa.gov.it, "Formato FatturaPA") are not bundled: the site's
-copyright notice reserves every right on its contents and forbids their redistribution without the
-written consent of the SdI, and the backend has no XSD engine (lxml or xmlschema are not among its
-dependencies). This module encodes, by hand, the part of the FPR12 schema the package writes: the
-sequence, the cardinality and the simple types (patterns, lengths, enumerations, decimals) of every
-element under FatturaElettronica that services.einvoicing.fatturapa can produce, for both versions
-(RF21 only in 1.2.4). An element outside that part is an error (``unsupported_element``), never
-silently accepted. The conformance with the real XSD was checked on the files of the test suite in
-development; ``tests/test_einvoice_xsd.py`` repeats it when ``OILMILL_FATTURAPA_XSD_DIR`` names a
-folder with the official files and ``xmlschema`` is installed (skipped otherwise).
-
-Then the controls of the AdE technical specifications that can be replicated without the SdI's
-registers (Allegato A, controls 00400-00477 where deterministic): 00400/00401 and 00429/00430 (the
-rate and the nature), 00419 (a summary for every rate and nature, and no summary without lines),
-00421 (the VAT within a cent of taxable × rate), 00422 (the taxable equal to the lines' total: this
-check is exact, the SdI's tolerance is wider), 00423 (the line's total within a cent of unit price ×
-quantity), 00418 (a credit note not dated before the invoice it corrects), 00425 (a number with a
-digit), 00426 (a PEC only with the code 0000000), 00427 (7 characters in FPR12), 00417 (the buyer
-has a VAT number or a tax code), 00471 (seller and buyer differ), the total of the document equal
-to the summary's, and the natures N2, N3, N6 refused since 2021.
-
-Errors are ``{"code", "path", "message"}``: the path of the element and the rule, never its value
-(it may be a name or a tax code).
+"""The structural validation of a FatturaPA file before it is stored: the part of the FPR12 schema the
+package writes (the official XSD may not be redistributed) and the deterministic SdI controls
+00400-00477. Errors name the path and the rule, never the value (a name or a tax code).
 """
 
 import re
@@ -355,7 +331,7 @@ def _rules(root, errors):
 
 
 def _parse(xml):
-    """The root of ``xml`` read by services.einvoicing.xmlsafe (security review: the first 4096
+    """The root of ``xml`` read by services.einvoicing.xmlsafe (the first 4096
     bytes are not enough to find a DOCTYPE): UTF-8 only, never a DTD or an entity."""
     if isinstance(xml, str):
         xml = xml.encode("utf-8")

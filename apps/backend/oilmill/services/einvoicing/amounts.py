@@ -1,26 +1,5 @@
-"""The amounts of an e-invoice (WG-F, docs/specs/parere-ondata-g.md §3.3): lines, VAT summary
-(DatiRiepilogo), totals and the stamp duty.
-
-In the file the lines are always net: ``PrezzoUnitario`` up to 8 decimals, ``PrezzoTotale`` at the
-cent. How a line's amount was entered is the draft's ``prices_include_vat``:
-
-- included (the price list's default, the partite and the by-product sales): the line's gross
-  (``amount_gross``) is what the customer pays. The VAT is taken out per rate and nature on the
-  sum of the gross amounts (taxable = gross × 100 / (100 + rate) at the cent, VAT = gross −
-  taxable) and the taxable is spread on the lines in proportion to their gross (largest remainder
-  at the cent): the document's total is the sum of the gross amounts, the lines add up to the
-  taxable (control 00422) and the VAT differs from taxable × rate by less than a cent (00421);
-- excluded (a self-invoice, free lines entered net): ``total_price`` is entered, the VAT of a rate
-  is taxable × rate / 100 at the cent and is spread on the lines for their gross.
-
-``unit_price`` is ``total_price / quantity`` (8 decimals; control 00423 holds within its cent),
-or the net unit price entered (excluded); a line without quantity has the unit price of its total. A rate of zero needs its nature (N1…),
-which never has VAT.
-
-Stamp duty (§3.3): the sum of the lines whose nature counts for it (``VatNatureCode.stamp_duty``:
-N1, N2.x, N4 as seeded, to be verified), the stamp duty's own refund line excluded, above
-``BOLLO_THRESHOLD`` (77.47: strictly above) makes ``BolloVirtuale=SI`` with ``BOLLO_AMOUNT``
-(2.00). A self-invoice carries VAT: never a stamp duty.
+"""The amounts of an e-invoice: net lines (PrezzoUnitario up to 8 decimals), the VAT summary (SdI controls
+00421-00423), the totals and the virtual stamp duty above ``BOLLO_THRESHOLD``.
 """
 
 from decimal import ROUND_FLOOR, ROUND_HALF_UP, Decimal

@@ -1,38 +1,6 @@
-"""WG-Q, quality: laboratories and panels, samples, analyses and their certificates, the temperature
-readings of the millings and the "a freddo", the processing lines, the quality view of the tanks
-with their deadlines and sign (docs/specs/parere-ondata-g.md §1).
-
-Included by config/urls.py under /api/v1/ before the router (FEATURE_URL_MODULES). Permissions are
-declarative (oilmill.permissions): reads ``quality.read`` (STAFF), writes ``quality.write`` (STAFF),
-the processing lines ``quality.policy`` (ADMINS, read STAFF), the probes ``device_required
-("temperature")`` with ``Authorization: Device``. The logic is in services.quality,
-services.quality_cold and services.quality_tanks. Errors ``{detail, code, ...}``: 400 validation,
-404, 409 rules and confirmations. Decimals are strings at the decimals of their column; moments ISO
-in Europe/Rome. Nothing here is edited after the fact but the shipping of a sample, the registries
-and the lines: samples, analyses and readings are voided with a reason (PUT/PATCH/DELETE 405).
-
-- ``admin-policy/quality/`` GET (STAFF), PATCH (ADMINS): the section ``quality`` (G0).
-- ``processing-lines/`` GET, POST; ``processing-lines/{id}/`` GET, PATCH.
-- ``quality/limits/?on=`` GET: the limits of table A in force on a day.
-- ``quality/laboratories/`` GET (``?active=``), POST; ``quality/laboratories/{id}/`` GET, PATCH; the same
-  for ``quality/panels/``.
-- ``quality/samples/`` GET (filters of services.quality.samples, paginated), POST;
-  ``quality/samples/{id}/`` GET, PATCH (shipping); ``quality/samples/{id}/void/`` POST ``{reason}``.
-- ``quality/analyses/`` GET (filters, paginated), POST → ``{analysis, warnings}``;
-  ``quality/analyses/preview/`` POST (the proposal of values not saved); ``quality/analyses/{id}/``
-  GET; ``.../void/`` POST ``{reason}``; ``.../certificate/`` GET (the file: attachment, no-store) and
-  POST (multipart ``file``).
-- ``quality/millings/`` GET (``?cold_status=&ticket_id=&from=&to=``, paginated): the millings with
-  their eligibility; ``quality/millings/{batch_id}/`` GET (with the readings);
-  ``.../evaluate/`` POST: recomputed now.
-- ``quality/temperature-readings/`` GET (filters), POST (by hand) → ``{reading, warnings}``;
-  ``.../{id}/void/`` POST ``{reason}``; ``quality/temperature-readings/ingest/`` POST ``{readings:
-  [...]}`` (the probes: 201 when something was created, else 200).
-- ``quality/tanks/`` GET (``?tank_id=&due_state=overdue|soon&outdated=true``, paginated): the
-  quality view of the tanks; ``quality/tanks/{id}/`` GET; ``quality/tanks/{id}/sign/`` POST: the
-  sign printed now (PDF, ``no-store``), its content recorded.
-
-The writes accept ``Idempotency-Key`` (bodies of ids, codes and values only are stored).
+"""The quality endpoints: processing lines, limits, laboratories, panels, samples, analyses and certificates,
+the millings' "a freddo", the temperature readings (also from the probes), the tanks and their sign,
+the retention report. Samples, analyses and readings are voided, never edited.
 """
 
 from django.http import HttpResponse
@@ -410,8 +378,18 @@ class TankSignView(APIView):
         return no_store(response)
 
 
+class RetentionView(APIView):
+    """GET (ADMINS): the quality documents past ``quality_document_retention_years`` (counts only)."""
+
+    permission_classes = [capability("quality.policy")]
+
+    def get(self, request):
+        return Response(quality.retention_report())
+
+
 urlpatterns = [
     path("admin-policy/quality/", section_view("quality").as_view(), name="admin-policy-quality"),
+    path("quality/retention/", RetentionView.as_view(), name="quality-retention"),
     path("processing-lines/", ProcessingLineListView.as_view(), name="processing-lines"),
     path("processing-lines/<int:pk>/", ProcessingLineDetailView.as_view(), name="processing-line-detail"),
     path("quality/limits/", LimitsView.as_view(), name="quality-limits"),
