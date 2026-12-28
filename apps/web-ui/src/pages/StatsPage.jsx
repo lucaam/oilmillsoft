@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Paper, SimpleGrid, Skeleton, Stack, Title } from '@mantine/core'
+import { Paper, SimpleGrid, Skeleton, Stack, Text, Title } from '@mantine/core'
 import { AreaChart } from '@mantine/charts'
 import { apiFetch, describeError } from '../lib/api'
-import { formatNumber, toNumber } from '../lib/format'
+import { formatKg, formatNumber, toNumber } from '../lib/format'
 import { ErrorAlert, Page, useTabParam } from '../ui'
 import CampaignStatsTab from '../features/campaign-stats/CampaignStatsTab'
 import { Figures, StatTile } from '../features/campaign-stats/figures'
@@ -59,12 +59,22 @@ function OperationsTab() {
   // numbers or decimal strings ("812.50") alike, in the user's language ("812,5")
   const kpiText = (value) => formatNumber(value, { maximumFractionDigits: 1 })
   const snapshot = insights?.queue_snapshot || {}
+  // the expected throughput of the settings: 0 when nobody set it
+  const expectedSet = [kpis.expected_kg_per_hour, kpis.expected_kg_per_day].some((value) => (toNumber(value) ?? 0) > 0)
 
   return (
     <Stack gap="lg">
       <ErrorAlert error={error} data-test-subj="stats-error" />
       <SimpleGrid cols={{ base: 1, sm: 3 }}>
-        <StatTile title={t('stats.kpi_kg_hour_actual')} value={kpiText(kpis.throughput_kg_per_hour_actual)} loading={loading} />
+        <StatTile title={t('stats.kpi_kg_hour_actual')} value={kpiText(kpis.throughput_kg_per_hour_actual)} loading={loading}>
+          {insights && (
+            <Text size="xs" c="dimmed" data-test-subj="stats-expected-throughput">
+              {expectedSet
+                ? t('stats.expected_throughput', { hour: formatKg(kpis.expected_kg_per_hour, 0), day: formatKg(kpis.expected_kg_per_day, 0) })
+                : t('stats.expected_unset')}
+            </Text>
+          )}
+        </StatTile>
         <StatTile title={t('stats.kpi_liters_hour_actual')} value={kpiText(kpis.throughput_liters_per_hour_actual)} loading={loading} />
         <StatTile title={t('stats.kpi_avg_milling_minutes')} value={kpiText(kpis.avg_milling_minutes_actual)} loading={loading} />
       </SimpleGrid>

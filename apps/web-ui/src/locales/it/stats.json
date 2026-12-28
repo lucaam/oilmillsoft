@@ -13,6 +13,8 @@
     "trend_weighed": "Kg pesati",
     "trend_milled": "Kg moliti",
     "trend_oil": "Litri prodotti",
-    "load_failed": "Impossibile caricare le statistiche."
+    "load_failed": "Impossibile caricare le statistiche.",
+    "expected_throughput": "Attesi: {{hour}}/h, {{day}} al giorno",
+    "expected_unset": "Valori attesi non impostati nelle Impostazioni"
   }
 }

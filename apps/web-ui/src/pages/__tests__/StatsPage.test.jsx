@@ -31,6 +31,20 @@ describe('StatsPage', () => {
     expect(screen.getByText('3')).toBeInTheDocument()
   })
 
+  it('shows the expected throughput of the settings next to the actual one', async () => {
+    const expected = { ...insights, kpis: { ...insights.kpis, expected_kg_per_hour: '800.00', expected_kg_per_day: '12500.00' } }
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => expected }))
+    renderPage()
+    expect(await screen.findByTestId('stats-expected-throughput')).toHaveTextContent('Attesi: 800 kg/h, 12.500 kg al giorno')
+  })
+
+  it('says when the expected throughput is not set', async () => {
+    const unset = { ...insights, kpis: { ...insights.kpis, expected_kg_per_hour: '0.00', expected_kg_per_day: '0.00' } }
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => unset }))
+    renderPage()
+    expect(await screen.findByTestId('stats-expected-throughput')).toHaveTextContent('Valori attesi non impostati')
+  })
+
   it('formats the KPIs the same when they come as decimal strings', async () => {
     const strings = { ...insights, kpis: { throughput_kg_per_hour_actual: '812.50', throughput_liters_per_hour_actual: '104.20', avg_milling_minutes_actual: '47.00' } }
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => strings }))
