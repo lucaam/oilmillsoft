@@ -92,6 +92,7 @@ from ..models import (
 )
 from . import archive, numbering, staff_alerts
 from .audit import record as audit
+from .common import years_before
 
 EVENT = "haccp.updated"
 EXPIRED = "document_expired"
@@ -1152,20 +1153,13 @@ def alert_ids(day=None) -> dict:
 # --- retention -----------------------------------------------------------------------------------
 
 
-def _years_before(day, years):
-    try:
-        return day.replace(year=day.year - years)
-    except ValueError:  # 29 February
-        return day.replace(year=day.year - years, day=28)
-
-
 def retention_report(day=None) -> dict:
     """What is older than ``haccp_retention_years`` on ``day``: entries not held by an open
     non-conformity, non-conformities closed, documents no longer in force. Counts only: the period
     is a minimum (Reg. CE 852/2004 art. 5 par. 4) and nothing is deleted automatically."""
     day = day or timezone.localdate()
     years = AdminPolicy.get_current().haccp_retention_years
-    cutoff = _years_before(day, years)
+    cutoff = years_before(day, years)
     start = timezone.make_aware(datetime.combine(cutoff, time.min))
     held = Q(non_conformity__status=NonConformity.STATUS_OPEN)
     old_entries = HaccpEntry.objects.filter(occurred_at__lt=start)
