@@ -441,6 +441,16 @@
       "summary": "Da certificare {{total}}, di cui molenda {{oil}}; certificato {{certified}}",
       "missing": "Manca da certificare {{amount}}",
       "delay": "Certificato con {{days}} giorni di ritardo"
+    },
+    "reminders": {
+      "open": "Riepiloghi inviati",
+      "title": "Riepiloghi della partita {{number}}",
+      "empty": "Nessun riepilogo inviato per questa partita.",
+      "load_failed": "Impossibile leggere i riepiloghi inviati.",
+      "when": "Quando",
+      "channel": "Canale",
+      "outcome": "Esito",
+      "by": "Inviato da"
     }
   }
 }

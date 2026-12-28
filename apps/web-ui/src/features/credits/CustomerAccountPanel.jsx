@@ -11,6 +11,7 @@ import PaymentReminderAction from '../notifications/PaymentReminderAction'
 import LinkDocumentFlyout from './LinkDocumentFlyout'
 import PaymentFlyout from './PaymentFlyout'
 import ReasonModal from './ReasonModal'
+import ReminderHistoryModal from './ReminderHistoryModal'
 import { VAT_REGIMES, VOID_REASON_MIN, documentLabel, errorText, loadAccount, useSubmissionKeys } from './creditsApi'
 import VoidModal from './VoidModal'
 
@@ -90,6 +91,7 @@ export default function CustomerAccountPanel({ customer, user, onChanged, compac
   const [busyId, setBusyId] = useState(null)
   const [unallocating, setUnallocating] = useState(null) // { payment, allocation }
   const [unlinking, setUnlinking] = useState(null) // { credit, document }
+  const [reminders, setReminders] = useState(null) // the credit whose summaries are shown
   const submissions = useSubmissionKeys()
 
   const load = useCallback(async () => {
@@ -227,6 +229,12 @@ export default function CustomerAccountPanel({ customer, user, onChanged, compac
       </span>
     ) : '—') },
     { field: 'status', name: t('credits.columns.status'), render: (value) => t(`credits.statuses.${value}`) },
+    {
+      name: t('credits.reminders.open'),
+      render: (credit) => (
+        <Button variant="subtle" onClick={() => setReminders(credit)} data-test-subj={`credits-account-reminders-${credit.id}`}>{t('credits.reminders.open')}</Button>
+      ),
+    },
     ...(can(user, 'credits.agree_due') ? [{
       name: t('credits.columns.actions'),
       render: (credit) => (credit.status === 'open' ? (
@@ -419,6 +427,7 @@ export default function CustomerAccountPanel({ customer, user, onChanged, compac
           {t('credits.account.unlink_text')}
         </ConfirmModal>
       )}
+      {reminders && <ReminderHistoryModal credit={reminders} onClose={() => setReminders(null)} />}
       {agreeing && (
         <ReasonModal
           title={t('credits.account.agree_due_title', { number: agreeing.queue_number })}

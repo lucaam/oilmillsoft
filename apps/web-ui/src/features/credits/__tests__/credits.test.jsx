@@ -192,6 +192,37 @@ describe('the undo of an allocation and of a document link', () => {
   })
 })
 
+describe('the summaries sent about a credit', () => {
+  it('lists when, how and with which outcome, without text or contact', async () => {
+    server([
+      ['/credits/11/reminders/', { credit_id: 11, results: [
+        { id: 3, ticket_id: 3, channel: 'email', language: 'it', status: 'sent', error_code: '', created_at: '2026-11-20T09:15:00+01:00', sent_at: '2026-11-20T09:15:05+01:00', requested_by_username: 'e2e.office' },
+        { id: 4, ticket_id: 3, channel: 'sms', language: 'it', status: 'failed', error_code: 'no_contact', created_at: '2026-11-22T10:00:00+01:00', sent_at: null, requested_by_username: 'e2e.office' },
+      ] }],
+      ['/customers/7/account/', account()],
+    ])
+    wrap(<CustomerAccountPanel customer={customer} user={office} onChanged={vi.fn()} />)
+    fireEvent.click(await screen.findByTestId('credits-account-reminders-11'))
+    const modal = await screen.findByTestId('credits-reminders-modal')
+    expect(modal).toHaveTextContent('Riepiloghi della partita 41')
+    expect(await screen.findByTestId('credits-reminder-3')).toHaveTextContent('Email')
+    expect(screen.getByTestId('credits-reminder-3')).toHaveTextContent('inviato')
+    expect(screen.getByTestId('credits-reminder-4')).toHaveTextContent('Manca il recapito del cliente per questo canale')
+  })
+
+  it('says when there is none, and when the read fails', async () => {
+    server([['/credits/11/reminders/', { credit_id: 11, results: [] }], ['/customers/7/account/', account()]])
+    const { unmount } = wrap(<CustomerAccountPanel customer={customer} user={office} onChanged={vi.fn()} />)
+    fireEvent.click(await screen.findByTestId('credits-account-reminders-11'))
+    expect(await screen.findByText('Nessun riepilogo inviato per questa partita.')).toBeInTheDocument()
+    unmount()
+    server([['/credits/11/reminders/', [{ detail: 'Errore del server' }, 500]], ['/customers/7/account/', account()]])
+    wrap(<CustomerAccountPanel customer={customer} user={office} onChanged={vi.fn()} />)
+    fireEvent.click(await screen.findByTestId('credits-account-reminders-11'))
+    expect(await screen.findByTestId('credits-reminders-error')).toHaveTextContent('Errore del server')
+  })
+})
+
 describe('usePickupGuard', () => {
   it('asks the office to confirm the open balance, with the amount', async () => {
     server([['/credits/pickup-check/3/', { ticket_id: 3, customer_id: 7, partita_amount: '228.52', partita_estimated: true, other_residual: '0.00', residual: '228.52' }]])

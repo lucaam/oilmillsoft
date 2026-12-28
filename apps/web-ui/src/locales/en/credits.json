@@ -441,6 +441,16 @@
       "summary": "To certify {{total}}, of which molenda {{oil}}; certified {{certified}}",
       "missing": "Still to certify {{amount}}",
       "delay": "Certified {{days}} days late"
+    },
+    "reminders": {
+      "open": "Summaries sent",
+      "title": "Summaries of partita {{number}}",
+      "empty": "No summary was sent for this partita.",
+      "load_failed": "The summaries sent could not be read.",
+      "when": "When",
+      "channel": "Channel",
+      "outcome": "Outcome",
+      "by": "Sent by"
     }
   }
 }
