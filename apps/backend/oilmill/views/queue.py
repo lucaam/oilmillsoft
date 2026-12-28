@@ -745,7 +745,7 @@ class MillingBatchViewSet(viewsets.ModelViewSet):
             batch = queue_service.record_oil(batch.id, actor=request.user, notes=notes, expected_version=version, **oil)
         except oil_service.OilError as exc:
             return error_response(str(exc), "invalid_oil")
-        return with_etag(Response(self.get_serializer(batch).data), batch)
+        return with_etag(Response({**self.get_serializer(batch).data, "warnings": batch.warnings}), batch)
 
     def update(self, request, *args, **kwargs):
         return self.partial_update(request, *args, **kwargs)

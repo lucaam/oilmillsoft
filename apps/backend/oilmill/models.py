@@ -1263,6 +1263,15 @@ class AppConfiguration(models.Model):
         blank=True,
         validators=[MinValueValidator(Decimal("0")), MaxValueValidator(Decimal("100"))],
     )
+    # the yield % (oil kg / olive kg) outside which a recording of the oil warns (a typo, not a refusal); null: no bound
+    yield_warning_min_percent = models.DecimalField(
+        max_digits=5, decimal_places=2, null=True, blank=True, default=Decimal("8.00"), db_default=Decimal("8.00"),
+        validators=[MinValueValidator(Decimal("0")), MaxValueValidator(Decimal("100"))],
+    )
+    yield_warning_max_percent = models.DecimalField(
+        max_digits=5, decimal_places=2, null=True, blank=True, default=Decimal("30.00"), db_default=Decimal("30.00"),
+        validators=[MinValueValidator(Decimal("0")), MaxValueValidator(Decimal("100"))],
+    )
     audit_history_days = models.PositiveSmallIntegerField(default=30)
     ARCHIVE_VIEW_DAYS = "days"
     ARCHIVE_VIEW_COUNT = "count"

@@ -396,6 +396,7 @@ def transition(ticket_id, next_status, *, actor, oil_liters=None, oil_yield=None
         if completed_batch is not None:
             completion = stock.on_milling_completed(completed_batch, destination=destination, tank_id=tank_id, actor=actor)
             ticket.warnings.extend(_completion_warnings(completion))
+            ticket.warnings.extend(oil_service.yield_warnings(completed_batch.oil_kg, ticket.olives_kg))
             milling_hooks.on_milling_completed(completed_batch, actor=actor)
             sian_hooks.on_milling_completed(completed_batch, actor=actor)
         if reopened is not None:
@@ -496,6 +497,7 @@ def record_oil(batch_id, *, actor, oil_liters=None, oil_yield=None, oil_kg=None,
         if oil_given and batch.completed_at is not None:  # completed or collected: its SIAN draft (wave F)
             sian_hooks.on_oil_recorded(batch, actor=actor)
         after = {**oil_service.snapshot(batch), "notes": batch.notes}
+        batch.warnings = oil_service.yield_warnings(batch.oil_kg, ticket.olives_kg) if oil_given else []
         audit(
             "milling.oil_recorded",
             {"batch_id": batch.id, "ticket_id": batch.ticket_id, "unit": batch.oil_measured_unit,
@@ -594,7 +596,9 @@ def advance(*, actor, oil_liters=None, oil_yield=None, oil_kg=None, expected_com
             _record_on(batch, completed, oil_kg=oil_kg, oil_liters=oil_liters, oil_yield=oil_yield)
             batch.save()
             completion = stock.on_milling_completed(batch, destination=destination, tank_id=tank_id, actor=actor)
-            completion_warnings = [{"ticket_id": completed.id, **warning} for warning in _completion_warnings(completion)]
+            completion_warnings = [{"ticket_id": completed.id, **warning}
+                                   for warning in [*_completion_warnings(completion),
+                                                   *oil_service.yield_warnings(batch.oil_kg, completed.olives_kg)]]
             milling_hooks.on_milling_completed(batch, actor=actor)
             sian_hooks.on_milling_completed(batch, actor=actor)
             audit("queue.advanced", {"ticket_id": completed.id, "previous_status": Q.STATUS_MILLING, "current_status": Q.STATUS_COMPLETED,

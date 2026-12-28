@@ -19,7 +19,7 @@ views only parse the request with ``parse_inputs``.
 from dataclasses import dataclass
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 
-from .common import CENT
+from .common import CENT, text
 
 L_PER_KG = Decimal("0.001")
 DENSITY_STEP = Decimal("0.0001")
@@ -144,6 +144,21 @@ def yield_percent(oil_kg, olives_kg):
     if oil_kg <= 0 or olives_kg <= 0:
         return None
     return _quantize(oil_kg / olives_kg * 100, CENT)
+
+
+def yield_warnings(oil_kg, olives_kg, config=None) -> list:
+    """``[yield_out_of_range]`` when the yield % is outside the configured bounds, else []."""
+    percent = yield_percent(oil_kg, olives_kg)
+    if percent is None:
+        return []
+    if config is None:
+        from ..models import AppConfiguration
+
+        config = AppConfiguration.get_current()
+    low, high = config.yield_warning_min_percent, config.yield_warning_max_percent
+    if (low is None or percent >= low) and (high is None or percent <= high):
+        return []
+    return [{"code": "yield_out_of_range", "yield_percent": str(percent), "min_percent": text(low), "max_percent": text(high)}]
 
 
 def liters_per_kg(oil_liters, olives_kg):

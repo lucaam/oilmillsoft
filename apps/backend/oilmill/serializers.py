@@ -821,6 +821,8 @@ class AppConfigurationSerializer(serializers.ModelSerializer):
             "non_member_price_per_kg",
             "oil_density_kg_per_l",
             "expected_yield_percent",
+            "yield_warning_min_percent",
+            "yield_warning_max_percent",
             "audit_history_days",
             "archived_view_mode",
             "archived_view_limit",
