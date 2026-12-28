@@ -235,7 +235,7 @@ def run_payload(run, balance):
         "open": live and not balance["zero"],
         "has_ddt": has_ddt,
         "reversible": live and not has_ddt,
-        "sign_available": live and unlabelled,
+        "sign_available": live and unlabelled and not balance["zero"],
         # the TL2 may be recorded: a live TL1 not labelled yet, with units still at the mill
         "labellable": live and unlabelled and not balance["zero"],
     }

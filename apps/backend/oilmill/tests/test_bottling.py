@@ -917,6 +917,17 @@ def test_m4_only_a_live_tl1_with_units_at_the_mill_is_labelled(admin):
     assert not AuditEvent.objects.filter(event_type="bottling.run_labelled").exists()
 
 
+def test_the_sign_of_a_tl1_given_back_in_full_is_no_longer_available(admin):
+    mill_data()
+    customer, _s, _o, returned, five, one = _tl1()
+    lots = f"/api/v1/bottling/lots/?order_id={returned.order_id}"
+    assert admin.get(lots).json()["results"][0]["sign_available"] is True
+    ddt(customer, [(returned, five, 28), (returned, one, 5)])
+    assert admin.get(lots).json()["results"][0]["sign_available"] is True  # one can still at the mill
+    ddt(customer, [(returned, five, 1)])
+    assert admin.get(lots).json()["results"][0]["sign_available"] is False
+
+
 def test_m4_an_idempotent_labelling_is_recorded_once(office, monkeypatch):
     calls = []
     monkeypatch.setattr(sian_hooks, "on_bottling_labelled", lambda run, *, actor: calls.append(run.id))
