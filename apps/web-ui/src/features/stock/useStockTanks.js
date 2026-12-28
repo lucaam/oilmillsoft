@@ -5,7 +5,7 @@ const NONE = Object.freeze([])
 
 // The tanks for a choice (destination, molenda, stock operations): GET /storage-tanks/, every
 // page. The staff get the whole tank (owners, origins, retired_at), the tablet a reduced one
-// without the retired tanks (§4.4). `active`: the tanks that may still receive oil (a retired
+// without the retired tanks. `active`: the tanks that may still receive oil (a retired
 // tank receives no load; it can still be emptied). `enabled: false` loads nothing.
 export default function useStockTanks({ enabled = true } = {}) {
   const [state, setState] = useState({ tanks: NONE, loading: enabled, error: null })

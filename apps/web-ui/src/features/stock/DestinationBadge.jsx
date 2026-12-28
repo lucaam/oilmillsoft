@@ -1,43 +1,25 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import {
-  EuiBadge,
-  EuiButton,
-  EuiButtonEmpty,
-  EuiCallOut,
-  EuiFlexItem,
-  EuiModal,
-  EuiModalBody,
-  EuiModalFooter,
-  EuiModalHeader,
-  EuiModalHeaderTitle,
-  EuiSkeletonText,
-  EuiSpacer,
-  EuiText,
-} from '@elastic/eui'
+import { Alert, Button, Group, List, Modal, Skeleton, Stack, Text } from '@mantine/core'
+import { IconAlertTriangle, IconLock, IconPencil } from '@tabler/icons-react'
 import { can } from '../../capabilities'
-import useLayoutMode, { TOUCH_TARGET } from '../../hooks/useLayoutMode'
 import { apiFetch } from '../../lib/api'
 import undoStore from '../../lib/undoStore'
-import { useNotificationContext } from '../../notifications/NotificationProvider'
 import { useOnlineOnly } from '../../offline/OnlineOnly'
+import { ErrorAlert, StatusBadge, notify } from '../../ui'
 import DestinationControls from './DestinationControls'
 import { acknowledgeCodes, stockErrorText, tankLabel, warningText } from './stockFormat'
 import useStockTanks from './useStockTanks'
 
-// The destination of a completed milling on its queue card (docs/specs/amministrazione-sian-
-// pacchetti.md §4.5): EuiBadge `stock-destination-badge`, "T0A" or "T0B · S1". For the queue
-// operators (can(user, 'milling.destination')), on a `completed` partita (no delivery yet), a
-// click opens `stock-destination-modal`: PUT /milling-batches/{id}/destination/, with the
-// confirmation of its warnings (409 confirmation_required, sent again with `acknowledge`), and
-// the undo of the opposite change registered after an `ok` answer only. Owner: F6+ADM-2.
-// Contract: { ticket, user, onChanged }
-//   ticket     the partita of a queue card, mounted only on `completed` and `collected` cards
-//              (ticket.batch.sian_mode, ticket.batch.storage_tank)
+// The destination of a completed milling on its queue card: "T0A" or "T0B · S1". For the queue
+// operators (can(user, 'milling.destination')), on a `completed` partita not yet delivered, a
+// click opens the change: PUT /milling-batches/{id}/destination/, with the confirmation of its
+// warnings (409 confirmation_required, sent again with `acknowledge`), and the undo of the
+// opposite change registered after an `ok` answer only.
+//   ticket     the partita of a queue card (ticket.batch.sian_mode, ticket.batch.storage_tank)
 //   onChanged  after a change the server accepted: the board reloads
-// It sits among the card's badges: an EuiFlexItem, or null. The tablet never sees the owners
-// of a tank.
-const modeOf = (sianMode) => (sianMode === 't0b' ? 't0b' : 't0a') // "" (before wave E) reads as T0A
+// The tablet never sees the owners of a tank.
+const modeOf = (sianMode) => (sianMode === 't0b' ? 't0b' : 't0a') // "" (older batches) reads as T0A
 
 export function destinationText(t, sianMode, tank) {
   if (modeOf(sianMode) === 't0a') return t('stock.destination.badge_t0a')
@@ -53,8 +35,6 @@ const bodyOf = (value, acknowledge) => ({
 
 function DestinationModal({ ticket, onClose, onChanged }) {
   const { t } = useTranslation()
-  const { addToast } = useNotificationContext()
-  const { touch } = useLayoutMode()
   const offline = useOnlineOnly()
   const tanks = useStockTanks()
   const path = `/milling-batches/${ticket.batch.id}/destination/`
@@ -66,7 +46,6 @@ function DestinationModal({ ticket, onClose, onChanged }) {
   const [error, setError] = useState(null)
   const [confirmWarnings, setConfirmWarnings] = useState(null)
   const busyRef = useRef(false)
-  const target = touch ? TOUCH_TARGET : undefined
 
   const load = useCallback(async (signal) => {
     setLoadError(null)
@@ -115,11 +94,10 @@ function DestinationModal({ ticket, onClose, onChanged }) {
         description: t('stock.destination.undo', { number, destination: destinationText(t, current.sian_mode, current.storage_tank) }),
         undo: { endpoint: path, method: 'PUT', body: bodyOf(currentValue) },
       })
-      addToast({
-        title: t('stock.destination.saved', { number, destination: destinationText(t, answer?.sian_mode ?? value.destination, answer?.storage_tank) }),
-        text: (answer?.warnings || []).map((warning) => warningText(t, warning)).join(' · ') || undefined,
-        color: 'success',
-      })
+      notify.success(
+        t('stock.destination.saved', { number, destination: destinationText(t, answer?.sian_mode ?? value.destination, answer?.storage_tank) }),
+        (answer?.warnings || []).map((warning) => warningText(t, warning)).join(' · ') || undefined,
+      )
       onChanged?.()
       onClose()
     } catch (failure) {
@@ -135,23 +113,17 @@ function DestinationModal({ ticket, onClose, onChanged }) {
   }
 
   return (
-    <EuiModal onClose={onClose} data-test-subj="stock-destination-modal" css={{ maxWidth: 560 }}>
-      <EuiModalHeader>
-        <EuiModalHeaderTitle>{t('stock.destination.modal_title', { number })}</EuiModalHeaderTitle>
-      </EuiModalHeader>
-      <EuiModalBody>
-        {loadError && <EuiCallOut size="s" color="danger" iconType="error" title={loadError} data-test-subj="stock-destination-load-error" />}
-        {!current && !loadError && <EuiSkeletonText lines={3} />}
+    <Modal opened onClose={busy ? () => {} : onClose} title={t('stock.destination.modal_title', { number })} attributes={{ content: { 'data-test-subj': 'stock-destination-modal' } }}>
+      <Stack gap="md">
+        <ErrorAlert error={loadError} data-test-subj="stock-destination-load-error" />
+        {!current && !loadError && <Skeleton height={72} />}
         {current && (
           <>
-            <EuiText size="s" color="subdued">
-              <p data-test-subj="stock-destination-current">{t('stock.destination.current', { destination: destinationText(t, current.sian_mode, current.storage_tank) })}</p>
-            </EuiText>
+            <Text size="sm" c="dimmed" data-test-subj="stock-destination-current">
+              {t('stock.destination.current', { destination: destinationText(t, current.sian_mode, current.storage_tank) })}
+            </Text>
             {locked && (
-              <>
-                <EuiSpacer size="s" />
-                <EuiCallOut size="s" color="warning" iconType="lock" title={t('stock.errors.destination_locked')} data-test-subj="stock-destination-locked" />
-              </>
+              <Alert color="gray" icon={<IconLock size={18} />} title={t('stock.errors.destination_locked')} data-test-subj="stock-destination-locked" />
             )}
             <DestinationControls
               ticket={ticket}
@@ -167,40 +139,35 @@ function DestinationModal({ ticket, onClose, onChanged }) {
               mixedHint={t('stock.destination.mixed_origin_confirm')}
             />
             {confirmWarnings && (
-              <>
-                <EuiSpacer size="s" />
-                <EuiCallOut size="s" color="warning" iconType="warning" title={t('stock.destination.confirm_title')} data-test-subj="stock-destination-warnings">
-                  <ul>
-                    {confirmWarnings.map((warning, index) => (
-                      <li key={`${warning.code}-${index}`} data-test-subj={`stock-destination-warning-${warning.code}`}>{warningText(t, warning)}</li>
-                    ))}
-                  </ul>
-                </EuiCallOut>
-              </>
+              <Alert color="yellow" icon={<IconAlertTriangle size={18} />} title={t('stock.destination.confirm_title')} data-test-subj="stock-destination-warnings">
+                <List size="sm">
+                  {confirmWarnings.map((warning, index) => (
+                    <List.Item key={`${warning.code}-${index}`} data-test-subj={`stock-destination-warning-${warning.code}`}>{warningText(t, warning)}</List.Item>
+                  ))}
+                </List>
+              </Alert>
             )}
           </>
         )}
-      </EuiModalBody>
-      <EuiModalFooter>
-        <EuiButtonEmpty onClick={onClose} isDisabled={busy} css={target} data-test-subj="stock-destination-cancel">{t('stock.cancel')}</EuiButtonEmpty>
-        <EuiButton
-          fill
-          onClick={save}
-          isLoading={busy}
-          isDisabled={!current || locked || invalid || unchanged || offline.disabled}
-          css={target}
-          data-test-subj="stock-destination-save"
-        >
-          {confirmWarnings ? t('stock.destination.save_confirm') : t('stock.destination.save')}
-        </EuiButton>
-      </EuiModalFooter>
-    </EuiModal>
+        <Group justify="flex-end" gap="sm">
+          <Button variant="default" onClick={onClose} disabled={busy} data-test-subj="stock-destination-cancel">{t('stock.cancel')}</Button>
+          <Button
+            onClick={save}
+            loading={busy}
+            disabled={!current || locked || invalid || unchanged || offline.disabled}
+            data-test-subj="stock-destination-save"
+          >
+            {confirmWarnings ? t('stock.destination.save_confirm') : t('stock.destination.save')}
+          </Button>
+        </Group>
+      </Stack>
+    </Modal>
   )
 }
 
+// Among the badges of a queue card: a badge, or a button that looks like one for whom may change it.
 export default function DestinationBadge({ ticket, user, onChanged }) {
   const { t } = useTranslation()
-  const { touch } = useLayoutMode()
   const [open, setOpen] = useState(false)
   const batch = ticket?.batch
   if (!batch?.id) return null
@@ -208,21 +175,25 @@ export default function DestinationBadge({ ticket, user, onChanged }) {
   const text = destinationText(t, batch.sian_mode, batch.storage_tank)
   const editable = can(user, 'milling.destination') && ticket.status === 'completed' && !ticket.settlement
   const number = ticket.queue_number ?? ticket.id
-  const click = editable ? { onClick: () => setOpen(true), onClickAriaLabel: t('stock.destination.change_aria', { number, destination: text }) } : {}
   return (
-    <EuiFlexItem grow={false}>
-      <EuiBadge
-        color={mode === 't0b' ? 'primary' : 'hollow'}
-        iconType={editable ? 'pencil' : undefined}
-        iconSide="right"
-        data-test-subj="stock-destination-badge"
-        data-destination={mode}
-        css={editable && touch ? TOUCH_TARGET : undefined}
-        {...click}
-      >
-        {text}
-      </EuiBadge>
+    <>
+      {editable ? (
+        <Button
+          variant={mode === 't0b' ? 'light' : 'default'}
+          rightSection={<IconPencil size={14} />}
+          onClick={() => setOpen(true)}
+          aria-label={t('stock.destination.change_aria', { number, destination: text })}
+          data-test-subj="stock-destination-badge"
+          data-destination={mode}
+        >
+          {text}
+        </Button>
+      ) : (
+        <StatusBadge tone={mode === 't0b' ? 'info' : 'neutral'} variant={mode === 't0b' ? 'light' : 'outline'} data-test-subj="stock-destination-badge" data-destination={mode}>
+          {text}
+        </StatusBadge>
+      )}
       {open && <DestinationModal ticket={ticket} onClose={() => setOpen(false)} onChanged={onChanged} />}
-    </EuiFlexItem>
+    </>
   )
 }

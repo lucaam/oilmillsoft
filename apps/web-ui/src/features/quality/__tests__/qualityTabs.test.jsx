@@ -1,11 +1,10 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { EuiProvider } from '@elastic/eui'
-import { MemoryRouter } from 'react-router-dom'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { notifications } from '@mantine/notifications'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { renderUi } from '../../../test/renderUi'
 
-const toasts = []
 vi.mock('../../../notifications/NotificationProvider', () => ({
-  useNotificationContext: () => ({ addToast: (toast) => toasts.push(toast) }),
+  useNotificationContext: () => ({ addToast: () => {} }),
 }))
 
 import { millToday } from '../../../lib/format'
@@ -42,7 +41,11 @@ function server(routes) {
   return { writes, reads }
 }
 
-const wrap = (node) => render(<EuiProvider colorMode="light"><MemoryRouter>{node}</MemoryRouter></EuiProvider>)
+const wrap = (node) => renderUi(node)
+
+// the toasts on screen (notify), oldest first
+const shownToasts = () => [...document.querySelectorAll('[data-toast-color]')].map((node) => ({ color: node.getAttribute('data-toast-color'), text: node.textContent }))
+const expectToast = (text, color = 'green') => waitFor(() => expect(shownToasts()).toContainEqual({ color, text: expect.stringContaining(text) }))
 const TANKS = page([{ id: 4, code: 'S1', name: 'Botte Nord', retired_at: null, owners: [{ customer_id: 7, customer_number: 'F2ADM401', kg: '480.00' }] }])
 const LABS = [{ id: 2, name: 'Laboratorio Prova', is_active: true, state: 'accredited' }, { id: 5, name: 'Laboratorio chiuso', is_active: false, state: 'expired' }]
 const SAMPLE = {
@@ -52,12 +55,12 @@ const SAMPLE = {
 }
 
 beforeEach(() => {
-  toasts.length = 0
   unexpected = []
 })
 afterEach(() => {
   expect(unexpected).toEqual([])
   vi.unstubAllGlobals()
+  notifications.clean()
 })
 
 describe('the samples tab', { timeout: 30_000 }, () => {
@@ -98,7 +101,7 @@ describe('the samples tab', { timeout: 30_000 }, () => {
     await waitFor(() => expect(screen.queryByTestId('quality-sample-shipment-modal')).toBeNull())
     expect(writes).toEqual([expect.objectContaining({ method: 'PATCH', path: '/quality/samples/1/', body: { laboratory_id: 2, sent_to_lab_on: '2026-11-26' } })])
     expect(writes[0].headers['Idempotency-Key']).toMatch(/^[0-9a-f-]{36}$/)
-    expect(toasts.at(-1)).toMatchObject({ title: 'Spedizione del campione C26-0001 registrata.' })
+    await expectToast('Spedizione del campione C26-0001 registrata.')
   })
 
   it('shows a refused shipping in the modal, which stays open', async () => {
@@ -125,7 +128,7 @@ describe('the samples tab', { timeout: 30_000 }, () => {
     fireEvent.click(within(modal).getByTestId('quality-sample-void-confirm'))
     await waitFor(() => expect(screen.queryByTestId('quality-sample-void-modal')).toBeNull())
     expect(writes).toEqual([expect.objectContaining({ method: 'POST', path: '/quality/samples/1/void/', body: { reason: 'Campione prelevato dalla botte sbagliata' } })])
-    expect(toasts.at(-1)).toMatchObject({ title: 'Campione C26-0001 stornato.' })
+    await expectToast('Campione C26-0001 stornato.')
   })
 
   it('tells "no sample" from a failed read', async () => {
@@ -170,7 +173,7 @@ describe('the analyses tab', { timeout: 30_000 }, () => {
     expect(writes.at(-1)).toMatchObject({ method: 'POST', path: '/quality/analyses/',
       body: { sample_id: 1, report_number: 'RdP-1', report_date: millToday(), free_acidity: '0.30' } })
     expect(writes.at(-1).headers['Idempotency-Key']).toMatch(/^[0-9a-f-]{36}$/)
-    expect(toasts.at(-1)).toMatchObject({ title: 'Analisi RdP-1 registrata: proposta Extra vergine.' })
+    await expectToast('Analisi RdP-1 registrata: proposta Extra vergine.')
   })
 
   it('refuses a value with too many decimals before sending anything', async () => {
@@ -224,7 +227,7 @@ describe('the analyses tab', { timeout: 30_000 }, () => {
     const sent = writes.at(-1)
     expect(sent).toMatchObject({ method: 'POST', path: '/quality/analyses/9/certificate/' })
     expect(sent.body.get('file')).toBe(file)
-    expect(toasts.at(-1)).toMatchObject({ title: 'Rapporto RdP-1 allegato.' })
+    await expectToast('Rapporto RdP-1 allegato.')
   })
 })
 
@@ -261,7 +264,7 @@ describe('the millings tab', { timeout: 30_000 }, () => {
     expect(writes[0]).toMatchObject({ method: 'POST', path: '/quality/temperature-readings/',
       body: { milling_batch_id: 5, point: 'press', celsius: '25.5', measured_at: millToday() } })
     await waitFor(() => expect(within(flyout).getByTestId('quality-reading-celsius')).toHaveValue(''))
-    expect(toasts.at(-1)).toMatchObject({ title: 'Lettura registrata.' })
+    await expectToast('Lettura registrata.')
 
     fireEvent.click(within(flyout).getByTestId('quality-milling-evaluate'))
     expect(await within(flyout).findByText('Non idonea')).toBeInTheDocument()
@@ -308,7 +311,7 @@ describe('the laboratories and panels tab', { timeout: 30_000 }, () => {
     await waitFor(() => expect(onChanged).toHaveBeenCalledTimes(1))
     expect(writes[0]).toMatchObject({ method: 'POST', path: '/quality/laboratories/', body: {
       name: 'Laboratorio Nord', accreditation_body: '', accreditation_number: '1234L', accreditation_expires_on: null, accredited_tests: '', notes: '' } })
-    expect(toasts.at(-1)).toMatchObject({ title: 'Laboratorio Laboratorio Nord salvato.' })
+    await expectToast('Laboratorio Laboratorio Nord salvato.')
 
     fireEvent.click(screen.getByTestId('quality-panel-edit-3'))
     const edit = await screen.findByTestId('quality-panel-flyout')

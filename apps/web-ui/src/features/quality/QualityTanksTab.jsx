@@ -1,33 +1,19 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import {
-  EuiBadge,
-  EuiBasicTable,
-  EuiButton,
-  EuiButtonEmpty,
-  EuiCallOut,
-  EuiEmptyPrompt,
-  EuiFlexGroup,
-  EuiFlexItem,
-  EuiFormRow,
-  EuiSelect,
-  EuiSpacer,
-  EuiSwitch,
-  EuiText,
-  EuiToolTip,
-} from '@elastic/eui'
+import { Box, Button, Group, NativeSelect, Stack, Switch, Text, Tooltip } from '@mantine/core'
+import { IconPrinter, IconRefresh } from '@tabler/icons-react'
 import { can } from '../../capabilities'
-import useLayoutMode, { TOUCH_TARGET } from '../../hooks/useLayoutMode'
 import { apiFetch, apiFetchBlob, onDataChanged } from '../../lib/api'
 import { formatDateTime, formatKg } from '../../lib/format'
 import { openPdf } from '../../lib/print'
-import { useNotificationContext } from '../../notifications/NotificationProvider'
 import OnlineOnly from '../../offline/OnlineOnly'
+import { EmptyState, ErrorAlert, StatusBadge, notify } from '../../ui'
 import useStockTanks from '../stock/useStockTanks'
+import PagedTable from './PagedTable'
 import { PAGE_SIZE, categoryLabel, codeText, listQuery, ownerLabel, paths, qualityErrorText } from './qualityApi'
 
-const STAGE_COLORS = Object.freeze({ no_sample: 'danger', sampled: 'warning', sample_sent: 'primary', report_received: 'accent', classified: 'success' })
-const DUE_COLORS = Object.freeze({ overdue: 'danger', soon: 'warning', ok: 'hollow' })
+const STAGE_TONES = Object.freeze({ no_sample: 'danger', sampled: 'warning', sample_sent: 'info', report_received: 'secondary', classified: 'success' })
+const DUE_TONES = Object.freeze({ overdue: 'danger', soon: 'warning' })
 
 // The text of the "a freddo" of a tank's oil (the mentions its loads allow)
 export function coldText(t, cold) {
@@ -37,22 +23,14 @@ export function coldText(t, cold) {
   return t('quality.cold.none')
 }
 
-// The tab "Botti" of the quality (`quality-tab-tanks`; parere-ondata-g.md §1.2): for each tank
-// (`quality-tank-row-<code>`) the oil of each owner with its category in the register, the oil
-// still "in attesa" and its deadline (`quality-tank-due-<id>`: 10/1, 10/2 or D+6 by the oldest
-// pending load still there), the stage of its classification (`quality-tank-stage-<id>`), the "a
-// freddo" of the tank (`quality-tank-cold-<id>`), the sign (`quality-tank-sign-state-<id>`:
-// outdated after a classification, a load that changes the qualification or a transfer). "Stampa
-// cartello" (`quality-tank-sign-<id>`, can(user, 'quality.write')) records what the sign shows and
-// opens its PDF (art. 5-bis DM 23/12/2013). Filters: one tank (`quality-tanks-tank`), deadlines due soon or overdue
-// (`quality-tanks-due`), signs outdated only (`quality-tanks-outdated`). A failed read is an
+// The tab "Botti": for each tank the oil of each owner with its category in the register, the
+// oil still pending and its classification deadline (by the oldest pending load still there),
+// the stage of its classification, the "a freddo" of the tank and its sign (outdated after a
+// classification, a load that changes the qualification or a transfer). "Stampa cartello"
+// (can(user, 'quality.write')) records what the sign shows and opens its PDF. A failed read is an
 // error, never "no tank". Reloaded on the quality, stock and SIAN events.
-// Props: { user }
 export default function QualityTanksTab({ user }) {
   const { t } = useTranslation()
-  const { addToast } = useNotificationContext()
-  const { touch } = useLayoutMode()
-  const target = touch ? TOUCH_TARGET : undefined
   const { tanks } = useStockTanks()
   const [tankId, setTankId] = useState('')
   const [due, setDue] = useState('')
@@ -92,10 +70,10 @@ export default function QualityTanksTab({ user }) {
     try {
       const { blob } = await apiFetchBlob(paths.sign(view.tank.id), { method: 'POST' })
       openPdf(blob, { filename: `cartello-${view.tank.code}.pdf` })
-      addToast({ title: t('quality.tanks.sign_printed', { code: view.tank.code }), color: 'success' })
+      notify.success(t('quality.tanks.sign_printed', { code: view.tank.code }))
       load()
     } catch (err) {
-      addToast({ title: qualityErrorText(err, 'quality.tanks.sign_failed'), color: 'danger' })
+      notify.error(qualityErrorText(err, 'quality.tanks.sign_failed'))
     } finally {
       setPrinting(null)
     }
@@ -106,50 +84,43 @@ export default function QualityTanksTab({ user }) {
     {
       field: 'tank', name: t('quality.tanks.tank'), width: '160px',
       render: (tank, view) => (
-        <EuiText size="s" data-test-subj={`quality-tank-code-${tank.id}`}>
-          <strong>{tank.code}</strong>{tank.sian_code ? ` · ${tank.sian_code}` : ''}
-          <div><small>{formatKg(view.kg)}</small></div>
-        </EuiText>
+        <div data-test-subj={`quality-tank-code-${tank.id}`}>
+          <Text size="sm"><strong>{tank.code}</strong>{tank.sian_code ? ` · ${tank.sian_code}` : ''}</Text>
+          <Text size="xs" c="dimmed">{formatKg(view.kg)}</Text>
+        </div>
       ),
     },
     {
       field: 'owners', name: t('quality.tanks.owners'),
-      render: (owners, view) => (owners.length === 0 ? <EuiText size="s" color="subdued">{t('quality.tanks.empty_tank')}</EuiText> : (
-        <EuiFlexGroup direction="column" gutterSize="xs" data-test-subj={`quality-tank-owners-${view.tank.id}`}>
+      render: (owners, view) => (owners.length === 0 ? <Text size="sm" c="dimmed">{t('quality.tanks.empty_tank')}</Text> : (
+        <Stack gap={4} data-test-subj={`quality-tank-owners-${view.tank.id}`}>
           {owners.map((owner, index) => (
-            <EuiFlexItem key={owner.customer?.id ?? 'mill'} data-test-subj={`quality-tank-owner-${view.tank.id}-${index}`}>
-              <EuiFlexGroup gutterSize="xs" alignItems="center" responsive={false} wrap>
-                <EuiFlexItem grow={false}><EuiText size="s">{ownerLabel(owner.customer, owner.is_mill, t)} · {formatKg(owner.kg)}</EuiText></EuiFlexItem>
-                <EuiFlexItem grow={false}>
-                  <EuiBadge color={owner.category === 'pending' ? 'warning' : 'hollow'} data-test-subj={`quality-tank-category-${view.tank.id}-${index}`}>
-                    {categoryLabel(owner.category, t)}
-                  </EuiBadge>
-                </EuiFlexItem>
-                {owner.classification_state && (
-                  <EuiFlexItem grow={false}>
-                    <EuiBadge color={STAGE_COLORS[owner.classification_state] ?? 'hollow'} data-test-subj={`quality-tank-stage-${view.tank.id}-${index}`}>
-                      {t(`quality.stages.${owner.classification_state}`)}
-                    </EuiBadge>
-                  </EuiFlexItem>
-                )}
-                {owner.due_on && (
-                  <EuiFlexItem grow={false}>
-                    <EuiToolTip content={t('quality.tanks.due_help', { day: owner.oldest_pending_on, kg: formatKg(owner.pending_kg) })}>
-                      <EuiBadge color={DUE_COLORS[owner.due_state] ?? 'hollow'} data-test-subj={`quality-tank-due-${view.tank.id}-${index}`}>
-                        {t(`quality.tanks.due_${owner.due_state}`, { day: owner.due_on })}
-                      </EuiBadge>
-                    </EuiToolTip>
-                  </EuiFlexItem>
-                )}
-                {owner.warnings.filter((warning) => warning.code === 'classified_tank_mixed').map((warning) => (
-                  <EuiFlexItem grow={false} key={warning.code}>
-                    <EuiBadge color="warning" data-test-subj={`quality-tank-warning-${view.tank.id}-${warning.code}`}>{codeText(warning.code)}</EuiBadge>
-                  </EuiFlexItem>
-                ))}
-              </EuiFlexGroup>
-            </EuiFlexItem>
+            <Group key={owner.customer?.id ?? 'mill'} gap={4} wrap="wrap" data-test-subj={`quality-tank-owner-${view.tank.id}-${index}`}>
+              <Text size="sm">{ownerLabel(owner.customer, owner.is_mill, t)} · {formatKg(owner.kg)}</Text>
+              <StatusBadge tone={owner.category === 'pending' ? 'warning' : 'neutral'} variant={owner.category === 'pending' ? 'light' : 'outline'}
+                data-test-subj={`quality-tank-category-${view.tank.id}-${index}`}>
+                {categoryLabel(owner.category, t)}
+              </StatusBadge>
+              {owner.classification_state && (
+                <StatusBadge tone={STAGE_TONES[owner.classification_state]} data-test-subj={`quality-tank-stage-${view.tank.id}-${index}`}>
+                  {t(`quality.stages.${owner.classification_state}`)}
+                </StatusBadge>
+              )}
+              {owner.due_on && (
+                <Tooltip label={t('quality.tanks.due_help', { day: owner.oldest_pending_on, kg: formatKg(owner.pending_kg) })}>
+                  <Box component="span" display="inline-flex">
+                    <StatusBadge tone={DUE_TONES[owner.due_state]} variant={DUE_TONES[owner.due_state] ? 'light' : 'outline'} data-test-subj={`quality-tank-due-${view.tank.id}-${index}`}>
+                      {t(`quality.tanks.due_${owner.due_state}`, { day: owner.due_on })}
+                    </StatusBadge>
+                  </Box>
+                </Tooltip>
+              )}
+              {owner.warnings.filter((warning) => warning.code === 'classified_tank_mixed').map((warning) => (
+                <StatusBadge key={warning.code} tone="warning" data-test-subj={`quality-tank-warning-${view.tank.id}-${warning.code}`}>{codeText(warning.code)}</StatusBadge>
+              ))}
+            </Group>
           ))}
-        </EuiFlexGroup>
+        </Stack>
       )),
     },
     {
@@ -159,93 +130,78 @@ export default function QualityTanksTab({ user }) {
     {
       field: 'sign', name: t('quality.tanks.sign'), width: '190px',
       render: (sign, view) => (
-        <EuiFlexGroup direction="column" gutterSize="xs" responsive={false}>
-          <EuiFlexItem grow={false}>
-            <EuiBadge color={sign.outdated ? 'danger' : 'success'} data-test-subj={`quality-tank-sign-state-${view.tank.id}`}>
-              {sign.outdated ? t('quality.tanks.sign_outdated') : t('quality.tanks.sign_current')}
-            </EuiBadge>
-          </EuiFlexItem>
-          <EuiFlexItem grow={false}>
-            <EuiText size="xs" color="subdued">
-              {sign.printed_at ? t('quality.tanks.sign_printed_at', { date: formatDateTime(sign.printed_at) }) : t('quality.tanks.sign_never')}
-            </EuiText>
-          </EuiFlexItem>
-        </EuiFlexGroup>
+        <Stack gap={2} align="flex-start">
+          <StatusBadge tone={sign.outdated ? 'danger' : 'success'} data-test-subj={`quality-tank-sign-state-${view.tank.id}`}>
+            {sign.outdated ? t('quality.tanks.sign_outdated') : t('quality.tanks.sign_current')}
+          </StatusBadge>
+          <Text size="xs" c="dimmed">
+            {sign.printed_at ? t('quality.tanks.sign_printed_at', { date: formatDateTime(sign.printed_at) }) : t('quality.tanks.sign_never')}
+          </Text>
+        </Stack>
       ),
     },
     {
       name: t('quality.actions'), width: '170px',
       render: (view) => (canWrite ? (
         <OnlineOnly showReason={false}>
-          <EuiButtonEmpty size="s" iconType="document" isLoading={printing === view.tank.id} onClick={() => print(view)} css={target}
+          <Button variant="subtle" size="xs" leftSection={<IconPrinter size={14} />} loading={printing === view.tank.id} onClick={() => print(view)}
             data-test-subj={`quality-tank-sign-${view.tank.id}`}>
             {t('quality.tanks.print_sign')}
-          </EuiButtonEmpty>
+          </Button>
         </OnlineOnly>
       ) : null),
     },
   ]
 
   return (
-    <div data-test-subj="quality-tanks">
-      <EuiText size="s" color="subdued"><p>{t('quality.tanks.description')}</p></EuiText>
-      <EuiSpacer size="m" />
-      <EuiFlexGroup gutterSize="m" alignItems="flexEnd" wrap responsive={false}>
-        <EuiFlexItem grow={false} style={{ minWidth: 200 }}>
-          <EuiFormRow label={t('quality.tanks.tank')}>
-            <EuiSelect value={tankId} onChange={(event) => { setTankId(event.target.value); setPage(0) }} css={target}
-              options={[{ value: '', text: t('quality.tanks.due_any') }, ...tanks.map((tank) => ({ value: String(tank.id), text: tank.code }))]}
-              data-test-subj="quality-tanks-tank" />
-          </EuiFormRow>
-        </EuiFlexItem>
-        <EuiFlexItem grow={false} style={{ minWidth: 220 }}>
-          <EuiFormRow label={t('quality.tanks.due_filter')}>
-            <EuiSelect value={due} onChange={(event) => { setDue(event.target.value); setPage(0) }} css={target}
-              options={[{ value: '', text: t('quality.tanks.due_any') }, { value: 'soon', text: t('quality.tanks.due_filter_soon') },
-                { value: 'overdue', text: t('quality.tanks.due_filter_overdue') }]}
-              data-test-subj="quality-tanks-due" />
-          </EuiFormRow>
-        </EuiFlexItem>
-        <EuiFlexItem grow={false}>
-          <EuiFormRow hasEmptyLabelSpace>
-            <EuiSwitch label={t('quality.tanks.outdated_only')} checked={outdated} onChange={(event) => { setOutdated(event.target.checked); setPage(0) }}
-              data-test-subj="quality-tanks-outdated" />
-          </EuiFormRow>
-        </EuiFlexItem>
-        <EuiFlexItem grow={false}>
-          <EuiButton size="s" iconType="refresh" onClick={() => load()} isLoading={loading} css={target} data-test-subj="quality-tanks-reload">
-            {t('quality.reload')}
-          </EuiButton>
-        </EuiFlexItem>
-      </EuiFlexGroup>
-      <EuiSpacer size="m" />
+    <Stack gap="md" data-test-subj="quality-tanks">
+      <Text size="sm" c="dimmed">{t('quality.tanks.description')}</Text>
+      <Group gap="md" align="flex-end" wrap="wrap">
+        <NativeSelect
+          label={t('quality.tanks.tank')}
+          miw={200}
+          value={tankId}
+          onChange={(event) => { setTankId(event.currentTarget.value); setPage(0) }}
+          data={[{ value: '', label: t('quality.tanks.due_any') }, ...tanks.map((tank) => ({ value: String(tank.id), label: tank.code }))]}
+          data-test-subj="quality-tanks-tank"
+        />
+        <NativeSelect
+          label={t('quality.tanks.due_filter')}
+          miw={220}
+          value={due}
+          onChange={(event) => { setDue(event.currentTarget.value); setPage(0) }}
+          data={[{ value: '', label: t('quality.tanks.due_any') }, { value: 'soon', label: t('quality.tanks.due_filter_soon') },
+            { value: 'overdue', label: t('quality.tanks.due_filter_overdue') }]}
+          data-test-subj="quality-tanks-due"
+        />
+        <Switch label={t('quality.tanks.outdated_only')} checked={outdated} onChange={(event) => { setOutdated(event.currentTarget.checked); setPage(0) }}
+          mb={8} data-test-subj="quality-tanks-outdated" />
+        <Button variant="default" leftSection={<IconRefresh size={16} />} onClick={() => load()} loading={loading} data-test-subj="quality-tanks-reload">
+          {t('quality.reload')}
+        </Button>
+      </Group>
       {error && (
-        <>
-          <EuiCallOut color="danger" iconType="error" size="s" title={error} data-test-subj="quality-tanks-error">
-            <EuiButton size="s" color="danger" onClick={() => load()} css={target} data-test-subj="quality-tanks-retry">{t('quality.retry')}</EuiButton>
-          </EuiCallOut>
-          <EuiSpacer size="m" />
-        </>
+        <ErrorAlert error={error} data-test-subj="quality-tanks-error">
+          <Button mt="xs" size="xs" variant="outline" color="red" onClick={() => load()} data-test-subj="quality-tanks-retry">{t('quality.retry')}</Button>
+        </ErrorAlert>
       )}
       {!error && data && items.length === 0 ? (
-        <EuiEmptyPrompt iconType="database" title={<h3>{t('quality.tanks.empty')}</h3>} data-test-subj="quality-tanks-empty" />
+        <EmptyState title={t('quality.tanks.empty')} data-test-subj="quality-tanks-empty" />
       ) : (
-        <EuiBasicTable
-          tableCaption={t('quality.tanks.caption')}
+        <PagedTable
           items={items}
           columns={columns}
           loading={loading}
+          caption={t('quality.tanks.caption')}
           rowProps={(view) => ({ 'data-test-subj': `quality-tank-row-${view.tank.code}` })}
-          pagination={{ pageIndex: page, pageSize, totalItemCount: data?.count ?? 0, pageSizeOptions: [25, 50, 100] }}
-          onChange={({ page: next }) => {
-            if (next) {
-              setPage(next.index)
-              setPageSize(next.size)
-            }
-          }}
+          page={page}
+          pageSize={pageSize}
+          total={data?.count ?? 0}
+          onPage={setPage}
+          onPageSize={(size) => { setPageSize(size); setPage(0) }}
           data-test-subj="quality-tanks-table"
         />
       )}
-    </div>
+    </Stack>
   )
 }

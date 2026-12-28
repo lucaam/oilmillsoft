@@ -1,13 +1,11 @@
 import { useTranslation } from 'react-i18next'
-import { EuiBadge, EuiFlexGroup, EuiFlexItem, EuiToolTip } from '@elastic/eui'
+import { Box, Group, Tooltip } from '@mantine/core'
+import { IconArrowsJoin } from '@tabler/icons-react'
+import { StatusBadge } from '../../ui'
 
-// The qualification of the oil in a tank (F2 provenance: BIO, DOP/IGP and its name, or
-// conventional), from `tank.origins` of GET /storage-tanks/, and the mix that gave it to the whole
-// tank (`tank.mixed_origin`: {movement_id}, domain review B5: after a confirmed mix of oil of
-// different provenance the tank keeps only what every oil shares). Owner: F6+ADM-2.
-//   <TankQualificationBadge tank compact />: nothing for an empty tank (no origins);
-//   `stock-qualification-<tankId>`, a badge per origin `stock-qualification-origin`, and
-//   `stock-qualification-mixed` for a mix.
+// The provenance of the oil in a tank (BIO, DOP/IGP and its name, or conventional), from
+// `tank.origins` of GET /storage-tanks/. After a confirmed mix of oil of different provenance
+// the tank keeps only what every oil shares (`tank.mixed_origin`: the movement of the mix).
 export function originLabel(t, origin) {
   const parts = []
   if (origin?.is_organic) parts.push(t('stock.qualification.organic'))
@@ -19,31 +17,32 @@ export function originLabel(t, origin) {
   return parts.length ? parts.join(' · ') : t('stock.qualification.conventional')
 }
 
+// Nothing for an empty tank (no origins).
 export default function TankQualificationBadge({ tank }) {
   const { t } = useTranslation()
   const origins = Array.isArray(tank?.origins) ? tank.origins : []
   if (origins.length === 0) return null
   const mixed = tank?.mixed_origin ?? null
   return (
-    <EuiFlexGroup gutterSize="xs" wrap responsive={false} data-test-subj={`stock-qualification-${tank.id}`}>
+    <Group gap={4} wrap="wrap" data-test-subj={`stock-qualification-${tank.id}`}>
       {origins.map((origin) => {
         const label = originLabel(t, origin)
         const special = Boolean(origin?.is_organic || origin?.certification)
         return (
-          <EuiFlexItem grow={false} key={label}>
-            <EuiBadge color={special ? 'success' : 'hollow'} data-test-subj="stock-qualification-origin">{label}</EuiBadge>
-          </EuiFlexItem>
+          <StatusBadge key={label} tone={special ? 'success' : 'neutral'} variant={special ? 'light' : 'outline'} data-test-subj="stock-qualification-origin">
+            {label}
+          </StatusBadge>
         )
       })}
       {mixed && (
-        <EuiFlexItem grow={false}>
-          <EuiToolTip content={t('stock.qualification.mixed_help', { id: mixed.movement_id })}>
-            <EuiBadge color="warning" iconType="merge" tabIndex={0} data-test-subj="stock-qualification-mixed">
+        <Tooltip label={t('stock.qualification.mixed_help', { id: mixed.movement_id })}>
+          <Box component="span" display="inline-flex" tabIndex={0}>
+            <StatusBadge tone="warning" leftSection={<IconArrowsJoin size={12} />} data-test-subj="stock-qualification-mixed">
               {t('stock.qualification.mixed')}
-            </EuiBadge>
-          </EuiToolTip>
-        </EuiFlexItem>
+            </StatusBadge>
+          </Box>
+        </Tooltip>
       )}
-    </EuiFlexGroup>
+    </Group>
   )
 }

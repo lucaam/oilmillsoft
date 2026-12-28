@@ -1,15 +1,14 @@
-import { configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { EuiProvider } from '@elastic/eui'
-import { MemoryRouter } from 'react-router-dom'
+import { configure, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { notifications } from '@mantine/notifications'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { renderUi } from '../../test/renderUi'
 import undoStore from '../../lib/undoStore'
 import { DATA_CHANGED_EVENT } from '../../lib/api'
 
 configure({ asyncUtilTimeout: 10_000 })
 
-const toasts = []
 vi.mock('../../notifications/NotificationProvider', () => ({
-  useNotificationContext: () => ({ addToast: (toast) => toasts.push(toast) }),
+  useNotificationContext: () => ({ addToast: () => {} }),
 }))
 // the picker searches the customers on the server: a button that picks C0007 is enough here
 vi.mock('../../components/CustomerComboBox', () => ({
@@ -19,7 +18,12 @@ vi.mock('../../ui/CustomerPicker', () => ({
   default: ({ onChange, 'data-test-subj': subj }) => <button type="button" data-test-subj={subj} onClick={() => onChange(7)}>pick</button>,
 }))
 
-import TanksPage, { tankLevel } from '../TanksPage'
+import TanksPage from '../TanksPage'
+import { fillOf } from '../../features/stock/TankDetailFlyout'
+
+// the toasts on screen (notify), oldest first
+const shownToasts = () => [...document.querySelectorAll('[data-toast-color]')].map((node) => ({ color: node.getAttribute('data-toast-color'), text: node.textContent }))
+const expectToast = (text, color = 'green') => waitFor(() => expect(shownToasts()).toContainEqual({ color, text: expect.stringContaining(text) }))
 
 const NORD = {
   id: 1, code: 'T001', sian_code: 'S1', name: 'Botte Nord', capacity_liters: '1200.00', current_liters: '549.98', current_kg: '503.78',
@@ -50,7 +54,6 @@ let answers
 let failLoad
 beforeEach(() => {
   undoStore.setLastAction(null)
-  toasts.length = 0
   requests = []
   answers = {}
   failLoad = false
@@ -74,17 +77,12 @@ beforeEach(() => {
 afterEach(() => {
   undoStore.setLastAction(null)
   window.localStorage.clear()
+  notifications.clean()
 })
 
 const json = (body, status = 200) => ({ ok: status < 400, status, headers: new Headers(), json: async () => body })
 const as = (role, extra = {}) => ({ role, username: `e2e.${role}`, ...extra })
-const renderPage = (user = as('admin')) => render(
-  <EuiProvider colorMode="light">
-    <MemoryRouter initialEntries={['/tanks']}>
-      <TanksPage user={user} />
-    </MemoryRouter>
-  </EuiProvider>,
-)
+const renderPage = (user = as('admin')) => renderUi(<TanksPage user={user} />, { route: '/tanks' })
 const writes = (path) => requests.filter((request) => request.method !== 'GET' && request.url.includes(path))
 const reads = (path) => requests.filter((request) => request.method === 'GET' && request.url.includes(path))
 
@@ -113,13 +111,11 @@ describe('TanksPage', { timeout: 30_000 }, () => {
     expect(screen.queryByTestId('tanks-delete-movement')).toBeNull()
   })
 
-  it('reads the level the same with numbers or with decimal strings from the API', () => {
-    const asNumbers = tankLevel({ ...NORD, current_liters: 41.25, fill_percent: 3.44 })
-    const asStrings = tankLevel({ ...NORD, current_liters: '41.25', fill_percent: '3.44' })
-    expect(asNumbers).toEqual({ fill: 3.44, liters: 41.25, capacity: 1200 })
-    expect(asStrings).toEqual(asNumbers)
+  it('reads the fill the same with numbers or with decimal strings from the API, within 0 and 100', () => {
+    expect(fillOf({ ...NORD, fill_percent: 3.44 })).toBe(3.44)
+    expect(fillOf({ ...NORD, fill_percent: '3.44' })).toBe(3.44)
     // the older name of the fill still reads
-    expect(tankLevel({ capacity_liters: '0.00', current_liters: null, fill_percentage: '130.0' })).toEqual({ fill: 100, liters: 0, capacity: 1 })
+    expect(fillOf({ capacity_liters: '0.00', current_liters: null, fill_percentage: '130.0' })).toBe(100)
   })
 
   it('offers the stock operations by role: adjustments by policy, no retire for the office', async () => {
@@ -192,7 +188,7 @@ describe('TanksPage', { timeout: 30_000 }, () => {
     fireEvent.click(within(modal).getByRole('button', { name: 'Storna' }))
     await waitFor(() => expect(screen.queryByTestId('tanks-reverse-modal')).toBeNull())
     expect(writes('/reverse/')).toEqual([expect.objectContaining({ method: 'POST', body: { reason: 'Ritiro registrato due volte' }, key: expect.stringMatching(/^[0-9a-f-]{36}$/) })])
-    expect(toasts.at(-1)).toMatchObject({ title: 'Movimento stornato', color: 'success' })
+    await expectToast('Movimento stornato')
     await waitFor(() => expect(reads('/storage-tanks/').length).toBeGreaterThan(tankReads))
     expect(undoStore.getLastAction()).toBeNull() // a reversal has no undo
   })
@@ -242,7 +238,7 @@ describe('TanksPage', { timeout: 30_000 }, () => {
     fireEvent.click(within(flyout).getByTestId('stock-withdrawal-save'))
     await waitFor(() => expect(screen.queryByTestId('stock-withdrawal-flyout')).toBeNull())
     expect(writes('/stock/withdrawals/')[0].body).toMatchObject({ customer_id: 7, tank_id: 1, kg: '10' })
-    expect(toasts.at(-1)).toMatchObject({ title: 'Ritiro di 10,00 kg registrato: saldo 490,00 kg', text: 'Registrazione tardiva: 9 giorni dal fatto (termine 6). Il motivo è annotato.' })
+    await expectToast('Ritiro di 10,00 kg registrato: saldo 490,00 kgRegistrazione tardiva: 9 giorni dal fatto (termine 6). Il motivo è annotato.')
     expect(undoStore.getLastAction()).toBeNull()
   })
 

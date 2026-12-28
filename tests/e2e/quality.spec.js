@@ -53,7 +53,7 @@ test.describe.serial('Qualità', () => {
         const answer = await saved
         expect(answer.status()).toBe(200)
         expect(answer.request().postDataJSON()).toEqual({ cold_declaration_submitted_on: millDay(), cold_declaration_ref: 'DICH-E2E-1' })
-        await expect(panel.locator('[data-test-subj="policy-quality-saved"]')).toBeVisible()
+        await expect(page.locator('[data-test-subj="policy-quality-saved"]')).toBeVisible()
       })
 
       const adm4 = sianApi(admin.request)
@@ -277,7 +277,7 @@ test.describe.serial('Qualità', () => {
         expect(answer.request().postDataJSON()).toEqual({ analysis_representativeness: 'block',
           cold_temperature_points: ['malaxer_paste', 'decanter_inlet'] })
         expect(await answer.json()).toMatchObject({ analysis_representativeness: 'block', cold_temperature_points: ['malaxer_paste', 'decanter_inlet'] })
-        await expect(panel.locator('[data-test-subj="policy-quality-saved"]')).toBeVisible()
+        await expect(page.locator('[data-test-subj="policy-quality-saved"]')).toBeVisible()
       })
 
       await test.step('An analysis without the ethyl esters: extra vergine with a confirmation and its reason (Q-2)', async () => {

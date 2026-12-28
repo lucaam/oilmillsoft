@@ -1,42 +1,22 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import {
-  EuiBadge,
-  EuiBasicTable,
-  EuiButton,
-  EuiButtonEmpty,
-  EuiCallOut,
-  EuiEmptyPrompt,
-  EuiFilePicker,
-  EuiFlexGroup,
-  EuiFlexItem,
-  EuiFormRow,
-  EuiModal,
-  EuiModalBody,
-  EuiModalFooter,
-  EuiModalHeader,
-  EuiModalHeaderTitle,
-  EuiSelect,
-  EuiSpacer,
-  EuiText,
-  EuiToolTip,
-} from '@elastic/eui'
+import { Box, Button, FileButton, Group, Modal, NativeSelect, Stack, Text, Tooltip } from '@mantine/core'
+import { IconDownload, IconPaperclip, IconPlus, IconX } from '@tabler/icons-react'
 import { can } from '../../capabilities'
-import useLayoutMode, { TOUCH_TARGET } from '../../hooks/useLayoutMode'
 import { apiFetch, fetchAll, onDataChanged } from '../../lib/api'
 import { downloadApiFile } from '../../lib/download'
-import { useNotificationContext } from '../../notifications/NotificationProvider'
 import OnlineOnly from '../../offline/OnlineOnly'
-import SianReasonModal from '../sian/SianReasonModal'
+import { EmptyState, ErrorAlert, ReasonModal, StatusBadge, notify } from '../../ui'
 import { useIdempotentSend } from '../sian/sianApi'
 import AnalysisFlyout from './AnalysisFlyout'
-import { CATEGORIES, PAGE_SIZE, categoryLabel, codeText, listQuery, ownerLabel, paths, qualityErrorText } from './qualityApi'
+import PagedTable from './PagedTable'
+import { CATEGORIES, PAGE_SIZE, REASON_MAX, REASON_MIN, categoryLabel, codeText, listQuery, ownerLabel, paths, qualityErrorText } from './qualityApi'
 
-const CATEGORY_COLORS = Object.freeze({ evo: 'success', virgin: 'primary', lampante: 'danger' })
+const CATEGORY_TONES = Object.freeze({ evo: 'success', virgin: 'info', lampante: 'danger' })
+const ACCEPT = '.pdf,.p7m,.png,.jpg,.jpeg,.xml'
 
-// The certificate of an analysis attached (`quality-analysis-certificate-modal`): one file
-// (`quality-analysis-file`), kept in the protected archive. `onUpload(analysis, file)` returns a
-// Promise: its error shows here and the modal stays open.
+// The certificate of an analysis: one file, kept in the protected archive. `onUpload(analysis,
+// file)` returns a Promise: its error shows here and the modal stays open.
 function CertificateModal({ analysis, onUpload, onCancel }) {
   const { t } = useTranslation()
   const [file, setFile] = useState(null)
@@ -55,47 +35,38 @@ function CertificateModal({ analysis, onUpload, onCancel }) {
     }
   }
   return (
-    <EuiModal onClose={onCancel} data-test-subj="quality-analysis-certificate-modal">
-      <EuiModalHeader><EuiModalHeaderTitle>{t('quality.analyses.attach_title', { number: analysis.report_number })}</EuiModalHeaderTitle></EuiModalHeader>
-      <EuiModalBody>
-        <EuiText size="s"><p>{t('quality.analyses.attach_help')}</p></EuiText>
-        <EuiSpacer size="s" />
-        <EuiFilePicker fullWidth accept=".pdf,.p7m,.png,.jpg,.jpeg,.xml" initialPromptText={t('quality.analyses.file_prompt')}
-          onChange={(files) => setFile(files?.[0] ?? null)} data-test-subj="quality-analysis-file" />
-        {error && (
-          <>
-            <EuiSpacer size="s" />
-            <EuiCallOut size="s" color="danger" iconType="error" title={error} data-test-subj="quality-analysis-certificate-error" />
-          </>
-        )}
-      </EuiModalBody>
-      <EuiModalFooter>
-        <EuiButtonEmpty onClick={onCancel} data-test-subj="quality-analysis-certificate-cancel">{t('quality.cancel')}</EuiButtonEmpty>
-        <OnlineOnly>
-          <EuiButton fill isLoading={busy} isDisabled={!file} onClick={confirm} data-test-subj="quality-analysis-certificate-confirm">
-            {t('quality.analyses.attach')}
-          </EuiButton>
-        </OnlineOnly>
-      </EuiModalFooter>
-    </EuiModal>
+    <Modal opened onClose={busy ? () => {} : onCancel} title={t('quality.analyses.attach_title', { number: analysis.report_number })}
+      attributes={{ content: { 'data-test-subj': 'quality-analysis-certificate-modal' } }}>
+      <Stack gap="md">
+        <Text size="sm">{t('quality.analyses.attach_help')}</Text>
+        <FileButton onChange={setFile} accept={ACCEPT} inputProps={{ 'data-test-subj': 'quality-analysis-file' }}>
+          {(props) => (
+            <Button {...props} variant="default" fullWidth leftSection={<IconPaperclip size={16} />}>
+              {file ? file.name : t('quality.analyses.file_prompt')}
+            </Button>
+          )}
+        </FileButton>
+        <ErrorAlert error={error} data-test-subj="quality-analysis-certificate-error" />
+        <Group justify="flex-end" gap="sm">
+          <Button variant="default" onClick={onCancel} disabled={busy} data-test-subj="quality-analysis-certificate-cancel">{t('quality.cancel')}</Button>
+          <OnlineOnly>
+            <Button loading={busy} disabled={!file} onClick={confirm} data-test-subj="quality-analysis-certificate-confirm">
+              {t('quality.analyses.attach')}
+            </Button>
+          </OnlineOnly>
+        </Group>
+      </Stack>
+    </Modal>
   )
 }
 
-// The tab "Analisi" (`quality-tab-analyses`; §1.2, Q-01…Q-06, Q-18, Q-19): the test reports,
-// newest first (`quality-analyses-table`, rows `quality-analysis-row-<id>`), each with the
-// category the limits of table A propose (`quality-analysis-proposed-<id>`, the values out of range
-// in its tooltip) next to the laboratory's (`quality-analysis-lab-<id>`), the certificate
-// (`quality-analysis-certificate-<id>`: download, STAFF, never under MEDIA; attach
-// `quality-analysis-attach-<id>` once) and the classifications resting on it. "Nuova analisi"
-// (`quality-analysis-new`, can(user, 'quality.write')) opens the AnalysisFlyout; "Storna"
-// (`quality-analysis-void-<id>`) with a reason (409 analysis_in_use while a classification rests on
-// it). Filter by proposal (`quality-analyses-category`).
-// Props: { user, laboratories, panels }
+// The tab "Analisi": the test reports, newest first, each with the category the limits of
+// table A propose (the values out of range in its tooltip) next to the laboratory's, the
+// certificate (download, STAFF; attach once) and the classifications resting on it. "Nuova
+// analisi" (can(user, 'quality.write')) opens the AnalysisFlyout; "Storna" with a reason (409
+// analysis_in_use while a classification rests on it). Filter by proposal.
 export default function AnalysesTab({ user, laboratories = [], panels = [] }) {
   const { t } = useTranslation()
-  const { addToast } = useNotificationContext()
-  const { touch } = useLayoutMode()
-  const target = touch ? TOUCH_TARGET : undefined
   const [category, setCategory] = useState('')
   const [page, setPage] = useState(0)
   const [pageSize, setPageSize] = useState(PAGE_SIZE)
@@ -135,19 +106,19 @@ export default function AnalysesTab({ user, laboratories = [], panels = [] }) {
       setSamples(await fetchAll(`${paths.samples}?voided=false`))
       setCreating(true)
     } catch (err) {
-      addToast({ title: qualityErrorText(err, 'quality.samples.load_failed'), color: 'danger' })
+      notify.error(qualityErrorText(err, 'quality.samples.load_failed'))
     }
   }
 
-  const voidAnalysis = async ({ reason }) => {
+  const voidAnalysis = async (reason) => {
     const analysis = voiding
     try {
       await sender.send(`void-analysis:${analysis.id}`, (idempotencyKey) => apiFetch(paths.analysisVoid(analysis.id), { method: 'POST', body: { reason }, idempotencyKey }))
     } catch (err) {
-      throw new Error(qualityErrorText(err, 'quality.analyses.void_failed'))
+      throw qualityErrorText(err, 'quality.analyses.void_failed')
     }
     setVoiding(null)
-    addToast({ title: t('quality.analyses.void_done', { number: analysis.report_number }), color: 'success' })
+    notify.success(t('quality.analyses.void_done', { number: analysis.report_number }))
     load()
   }
 
@@ -160,7 +131,7 @@ export default function AnalysesTab({ user, laboratories = [], panels = [] }) {
       throw new Error(qualityErrorText(err, 'quality.analyses.attach_failed'))
     }
     setAttaching(null)
-    addToast({ title: t('quality.analyses.attached', { number: analysis.report_number }), color: 'success' })
+    notify.success(t('quality.analyses.attached', { number: analysis.report_number }))
     load()
   }
 
@@ -170,7 +141,7 @@ export default function AnalysesTab({ user, laboratories = [], panels = [] }) {
       // the certificate of the protected archive: saved with the server's name, never opened in a tab
       await downloadApiFile(paths.certificate(analysis.id), `rapporto-${analysis.report_number.replace(/[^\w.-]+/g, '_')}`)
     } catch (err) {
-      addToast({ title: qualityErrorText(err, 'quality.analyses.download_failed'), color: 'danger' })
+      notify.error(qualityErrorText(err, 'quality.analyses.download_failed'))
     } finally {
       setBusyId(null)
     }
@@ -181,16 +152,19 @@ export default function AnalysesTab({ user, laboratories = [], panels = [] }) {
     {
       field: 'report_number', name: t('quality.analyses.columns.report'), width: '170px',
       render: (number, analysis) => (
-        <EuiText size="s"><strong>{number}</strong><div><small>{analysis.report_date}</small></div></EuiText>
+        <div>
+          <Text size="sm" fw={600}>{number}</Text>
+          <Text size="xs" c="dimmed">{analysis.report_date}</Text>
+        </div>
       ),
     },
     {
       field: 'sample', name: t('quality.analyses.columns.sample'),
       render: (sample) => (
-        <EuiText size="s">
-          {sample.code}
-          <div><small>{sample.tank ? `${sample.tank.code} · ${ownerLabel(sample.owner, sample.is_mill, t)}` : ownerLabel(sample.owner, false, t)}</small></div>
-        </EuiText>
+        <div>
+          <Text size="sm">{sample.code}</Text>
+          <Text size="xs" c="dimmed">{sample.tank ? `${sample.tank.code} · ${ownerLabel(sample.owner, sample.is_mill, t)}` : ownerLabel(sample.owner, false, t)}</Text>
+        </div>
       ),
     },
     {
@@ -204,11 +178,13 @@ export default function AnalysesTab({ user, laboratories = [], panels = [] }) {
           ...analysis.proposal_reasons.map((code) => codeText(code)),
         ]
         return (
-          <EuiToolTip content={details.length ? details.join(' · ') : t('quality.analyses.within_limits')}>
-            <EuiBadge color={CATEGORY_COLORS[proposed] ?? 'warning'} data-test-subj={`quality-analysis-proposed-${analysis.id}`}>
-              {categoryLabel(proposed, t)}
-            </EuiBadge>
-          </EuiToolTip>
+          <Tooltip label={details.length ? details.join(' · ') : t('quality.analyses.within_limits')}>
+            <Box component="span" display="inline-flex">
+              <StatusBadge tone={CATEGORY_TONES[proposed] ?? 'warning'} data-test-subj={`quality-analysis-proposed-${analysis.id}`}>
+                {categoryLabel(proposed, t)}
+              </StatusBadge>
+            </Box>
+          </Tooltip>
         )
       },
     },
@@ -219,36 +195,40 @@ export default function AnalysesTab({ user, laboratories = [], panels = [] }) {
     {
       field: 'laboratory', name: t('quality.analyses.columns.laboratory'),
       render: (laboratory, analysis) => (
-        <EuiText size="s">
-          {laboratory ? laboratory.name : '—'}
-          {laboratory && laboratory.state !== 'accredited' && <EuiBadge color="warning">{t(`quality.lab_states.${laboratory.state}`)}</EuiBadge>}
-          {analysis.panel && <div><small>{analysis.panel.name}{analysis.panel.state !== 'recognized' ? ` · ${t(`quality.panel_states.${analysis.panel.state}`)}` : ''}</small></div>}
-        </EuiText>
+        <div>
+          <Group gap={4} wrap="wrap">
+            <Text size="sm">{laboratory ? laboratory.name : '—'}</Text>
+            {laboratory && laboratory.state !== 'accredited' && <StatusBadge tone="warning">{t(`quality.lab_states.${laboratory.state}`)}</StatusBadge>}
+          </Group>
+          {analysis.panel && (
+            <Text size="xs" c="dimmed">{analysis.panel.name}{analysis.panel.state !== 'recognized' ? ` · ${t(`quality.panel_states.${analysis.panel.state}`)}` : ''}</Text>
+          )}
+        </div>
       ),
     },
     {
       field: 'certificate', name: t('quality.analyses.columns.certificate'), width: '150px',
       render: (certificate, analysis) => (certificate ? (
-        <EuiButtonEmpty size="s" iconType="download" isLoading={busyId === analysis.id} onClick={() => fetchCertificate(analysis)} css={target}
-          data-test-subj={`quality-analysis-certificate-${analysis.id}`}>{t('quality.analyses.download')}</EuiButtonEmpty>
+        <Button variant="subtle" size="xs" leftSection={<IconDownload size={14} />} loading={busyId === analysis.id} onClick={() => fetchCertificate(analysis)}
+          data-test-subj={`quality-analysis-certificate-${analysis.id}`}>{t('quality.analyses.download')}</Button>
       ) : (canWrite && !analysis.voided ? (
         <OnlineOnly showReason={false}>
-          <EuiButtonEmpty size="s" iconType="paperClip" isLoading={busyId === analysis.id} onClick={() => setAttaching(analysis)} css={target}
-            data-test-subj={`quality-analysis-attach-${analysis.id}`}>{t('quality.analyses.attach')}</EuiButtonEmpty>
+          <Button variant="subtle" size="xs" leftSection={<IconPaperclip size={14} />} loading={busyId === analysis.id} onClick={() => setAttaching(analysis)}
+            data-test-subj={`quality-analysis-attach-${analysis.id}`}>{t('quality.analyses.attach')}</Button>
         </OnlineOnly>
       ) : '—')),
     },
     {
       name: t('quality.actions'), width: '150px',
       render: (analysis) => {
-        if (analysis.voided) return <EuiBadge color="default" data-test-subj={`quality-analysis-voided-${analysis.id}`}>{t('quality.voided')}</EuiBadge>
+        if (analysis.voided) return <StatusBadge data-test-subj={`quality-analysis-voided-${analysis.id}`}>{t('quality.voided')}</StatusBadge>
         if (analysis.classification_ids.length) {
-          return <EuiBadge color="hollow" data-test-subj={`quality-analysis-in-use-${analysis.id}`}>{t('quality.analyses.in_use', { count: analysis.classification_ids.length })}</EuiBadge>
+          return <StatusBadge variant="outline" data-test-subj={`quality-analysis-in-use-${analysis.id}`}>{t('quality.analyses.in_use', { count: analysis.classification_ids.length })}</StatusBadge>
         }
         return canWrite ? (
           <OnlineOnly showReason={false}>
-            <EuiButtonEmpty size="s" color="danger" iconType="cross" onClick={() => setVoiding(analysis)} css={target}
-              data-test-subj={`quality-analysis-void-${analysis.id}`}>{t('quality.void')}</EuiButtonEmpty>
+            <Button variant="subtle" size="xs" color="red" leftSection={<IconX size={14} />} onClick={() => setVoiding(analysis)}
+              data-test-subj={`quality-analysis-void-${analysis.id}`}>{t('quality.void')}</Button>
           </OnlineOnly>
         ) : null
       },
@@ -256,66 +236,69 @@ export default function AnalysesTab({ user, laboratories = [], panels = [] }) {
   ]
 
   return (
-    <div data-test-subj="quality-analyses">
-      <EuiFlexGroup gutterSize="m" alignItems="flexEnd" wrap responsive={false}>
-        <EuiFlexItem grow={false} style={{ minWidth: 220 }}>
-          <EuiFormRow label={t('quality.analyses.filters.proposed')}>
-            <EuiSelect value={category} onChange={(event) => { setCategory(event.target.value); setPage(0) }} css={target}
-              options={[{ value: '', text: t('quality.analyses.filters.any') }, ...CATEGORIES.map((value) => ({ value, text: categoryLabel(value, t) })),
-                { value: 'none', text: t('quality.categories.none') }]}
-              data-test-subj="quality-analyses-category" />
-          </EuiFormRow>
-        </EuiFlexItem>
-        <EuiFlexItem />
+    <Stack gap="md" data-test-subj="quality-analyses">
+      <Group gap="md" align="flex-end" wrap="wrap">
+        <NativeSelect
+          label={t('quality.analyses.filters.proposed')}
+          miw={220}
+          value={category}
+          onChange={(event) => { setCategory(event.currentTarget.value); setPage(0) }}
+          data={[{ value: '', label: t('quality.analyses.filters.any') }, ...CATEGORIES.map((value) => ({ value, label: categoryLabel(value, t) })),
+            { value: 'none', label: t('quality.categories.none') }]}
+          data-test-subj="quality-analyses-category"
+        />
+        <Box flex={1} />
         {canWrite && (
-          <EuiFlexItem grow={false}>
-            <OnlineOnly>
-              <EuiButton fill iconType="plusInCircle" onClick={openNew} css={target} data-test-subj="quality-analysis-new">{t('quality.analyses.new')}</EuiButton>
-            </OnlineOnly>
-          </EuiFlexItem>
+          <OnlineOnly>
+            <Button leftSection={<IconPlus size={16} />} onClick={openNew} data-test-subj="quality-analysis-new">{t('quality.analyses.new')}</Button>
+          </OnlineOnly>
         )}
-      </EuiFlexGroup>
-      <EuiSpacer size="m" />
+      </Group>
       {error && (
-        <>
-          <EuiCallOut color="danger" iconType="error" size="s" title={error} data-test-subj="quality-analyses-error">
-            <EuiButton size="s" color="danger" onClick={() => load()} css={target} data-test-subj="quality-analyses-retry">{t('quality.retry')}</EuiButton>
-          </EuiCallOut>
-          <EuiSpacer size="m" />
-        </>
+        <ErrorAlert error={error} data-test-subj="quality-analyses-error">
+          <Button mt="xs" size="xs" variant="outline" color="red" onClick={() => load()} data-test-subj="quality-analyses-retry">{t('quality.retry')}</Button>
+        </ErrorAlert>
       )}
       {!error && data && items.length === 0 ? (
-        <EuiEmptyPrompt iconType="visBarVertical" title={<h3>{t('quality.analyses.empty')}</h3>} data-test-subj="quality-analyses-empty" />
+        <EmptyState title={t('quality.analyses.empty')} data-test-subj="quality-analyses-empty" />
       ) : (
-        <EuiBasicTable
-          tableCaption={t('quality.analyses.caption')}
+        <PagedTable
           items={items}
           columns={columns}
           loading={loading}
+          caption={t('quality.analyses.caption')}
           rowProps={(analysis) => ({ 'data-test-subj': `quality-analysis-row-${analysis.id}` })}
-          pagination={{ pageIndex: page, pageSize, totalItemCount: data?.count ?? 0, pageSizeOptions: [25, 50, 100] }}
-          onChange={({ page: next }) => {
-            if (next) {
-              setPage(next.index)
-              setPageSize(next.size)
-            }
-          }}
+          page={page}
+          pageSize={pageSize}
+          total={data?.count ?? 0}
+          onPage={setPage}
+          onPageSize={(size) => { setPageSize(size); setPage(0) }}
           data-test-subj="quality-analyses-table"
         />
       )}
       {creating && (
         <AnalysisFlyout samples={samples} laboratories={laboratories} panels={panels} onClose={() => setCreating(false)} onDone={({ analysis, warnings }) => {
           setCreating(false)
-          addToast({ title: t('quality.analyses.done', { number: analysis.report_number, category: categoryLabel(analysis.proposed_category, t) }), color: 'success',
-            text: warnings.map((warning) => codeText(warning.code, warning)).join(' · ') || undefined })
+          notify.success(
+            t('quality.analyses.done', { number: analysis.report_number, category: categoryLabel(analysis.proposed_category, t) }),
+            warnings.map((warning) => codeText(warning.code, warning)).join(' · ') || undefined,
+          )
           load()
         }} />
       )}
       {attaching && <CertificateModal analysis={attaching} onUpload={upload} onCancel={() => setAttaching(null)} />}
       {voiding && (
-        <SianReasonModal title={t('quality.analyses.void_title', { number: voiding.report_number })} description={t('quality.analyses.void_help')}
-          confirmText={t('quality.void')} danger testSubj="quality-analysis-void" onConfirm={voidAnalysis} onCancel={() => setVoiding(null)} />
+        <ReasonModal
+          title={t('quality.analyses.void_title', { number: voiding.report_number })}
+          description={t('quality.analyses.void_help')}
+          confirmLabel={t('quality.void')}
+          minLength={REASON_MIN}
+          maxLength={REASON_MAX}
+          testSubj="quality-analysis-void"
+          onConfirm={voidAnalysis}
+          onClose={() => setVoiding(null)}
+        />
       )}
-    </div>
+    </Stack>
   )
 }

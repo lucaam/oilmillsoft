@@ -1,9 +1,9 @@
 // The domain review of wave E on the ADM-2 side (docs/specs/amministrazione-revisione-ondata-e.md):
 // the qualification of the oil in a tank and the mix that gave it to the whole tank (B5), the SIAN
 // term of the stock policy (B3) and the real date of transfers and losses (B4).
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { EuiProvider } from '@elastic/eui'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { renderUi } from '../../../test/renderUi'
 
 vi.mock('../../../notifications/NotificationProvider', () => ({ useNotificationContext: () => ({ addToast: () => {} }) }))
 
@@ -11,7 +11,7 @@ import StockOperationFlyout from '../StockOperationFlyout'
 import StockPolicyPanel from '../StockPolicyPanel'
 import TankQualificationBadge, { originLabel } from '../TankQualificationBadge'
 
-const wrap = (ui) => render(<EuiProvider colorMode="light">{ui}</EuiProvider>)
+const wrap = (ui) => renderUi(ui)
 const t = (key) => ({ 'stock.qualification.organic': 'BIO', 'stock.qualification.conventional': 'Convenzionale' }[key] ?? key)
 
 describe('TankQualificationBadge (B5)', () => {
@@ -24,19 +24,11 @@ describe('TankQualificationBadge (B5)', () => {
   it('shows the origins of the tank and the mix that changed them', () => {
     const { container, rerender } = wrap(<TankQualificationBadge tank={{ id: 3, origins: [] }} />)
     expect(container.querySelector('[data-test-subj^="stock-qualification-"]')).toBeNull()
-    rerender(
-      <EuiProvider colorMode="light">
-        <TankQualificationBadge tank={{ id: 3, origins: [{ is_organic: false, certification: '', certification_name: '' }], mixed_origin: { movement_id: 41 } }} />
-      </EuiProvider>,
-    )
+    rerender(<TankQualificationBadge tank={{ id: 3, origins: [{ is_organic: false, certification: '', certification_name: '' }], mixed_origin: { movement_id: 41 } }} />)
     expect(screen.getByTestId('stock-qualification-3')).toBeInTheDocument()
     expect(screen.getAllByTestId('stock-qualification-origin')).toHaveLength(1)
     expect(screen.getByTestId('stock-qualification-mixed')).toBeInTheDocument()
-    rerender(
-      <EuiProvider colorMode="light">
-        <TankQualificationBadge tank={{ id: 3, origins: [{ is_organic: true, certification: '', certification_name: '' }], mixed_origin: null }} />
-      </EuiProvider>,
-    )
+    rerender(<TankQualificationBadge tank={{ id: 3, origins: [{ is_organic: true, certification: '', certification_name: '' }], mixed_origin: null }} />)
     expect(screen.queryByTestId('stock-qualification-mixed')).toBeNull()
   })
 })

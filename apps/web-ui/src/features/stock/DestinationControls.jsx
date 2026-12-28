@@ -1,18 +1,16 @@
 import { useTranslation } from 'react-i18next'
-import { EuiButtonGroup, EuiCallOut, EuiFormRow, EuiSpacer, EuiSuperSelect, EuiText } from '@elastic/eui'
-import useLayoutMode, { TOUCH_TARGET } from '../../hooks/useLayoutMode'
+import { Alert, Box, Button, Combobox, Input, InputBase, Loader, ScrollArea, Stack, Text, useCombobox } from '@mantine/core'
+import { IconAlertTriangle } from '@tabler/icons-react'
 import { describeError } from '../../lib/api'
 import { litersText, mixedOrigin, tankLabel } from './stockFormat'
 
-const TOUCH_SELECT = { '.euiFormControlLayout, .euiSuperSelectControl': { minHeight: 48 } }
-
 // The destination of a milling as controls (MillingDestinationField, the badge's modal):
-// T0A "Restituzione immediata" or T0B "In deposito" (`stock-destination`) and, for T0B, the tank
-// (`stock-destination-tank`: label, name, free litres). value { destination, tank_id }; onChange
-// gets the whole new value. A T0B without a tank is invalid. `error`: a refusal of the server,
-// shown on the last row. The mixed-origin warning comes before the server's refusal: the oil
-// of this partita and the oil in the chosen tank have a different provenance (BIO, DOP/IGP).
-// The tablet sees no owner of a tank here, only its free litres.
+// T0A "Restituzione immediata" or T0B "In deposito" and, for T0B, the tank (label, name, free
+// litres). value { destination, tank_id }; onChange gets the whole new value. A T0B without a
+// tank is invalid. `error`: a refusal of the server, shown on the last field. The mixed-origin
+// warning comes before the server's refusal: the oil of this partita and the oil in the chosen
+// tank have a different provenance (BIO, DOP/IGP). The tablet sees no owner of a tank here.
+// The tank's list opens in place, not in a portal: the controls also sit in dialogs still on EUI.
 export default function DestinationControls({
   ticket,
   value,
@@ -27,7 +25,7 @@ export default function DestinationControls({
   mixedHint,
 }) {
   const { t } = useTranslation()
-  const { touch } = useLayoutMode()
+  const combobox = useCombobox({ onDropdownClose: () => combobox.resetSelectedOption() })
   const destination = value?.destination ?? null
   const tankId = value?.tank_id ?? null
   const t0b = destination === 't0b'
@@ -38,84 +36,81 @@ export default function DestinationControls({
   const mixed = Boolean(tank) && mixedOrigin(tank.origins, ticket?.provenance)
   const serverError = isInvalid ? error : null
 
-  const options = choices.map((item) => ({
-    value: String(item.id),
-    inputDisplay: tankLabel(item),
-    dropdownDisplay: (
-      <>
-        <strong>{tankLabel(item)}</strong>
-        <EuiText size="xs" color="subdued">
-          <p>{[item.name, t('stock.destination.free', { liters: litersText(item.free_liters) })].filter(Boolean).join(' · ')}</p>
-        </EuiText>
-      </>
-    ),
-    'data-test-subj': `stock-destination-tank-option-${item.code}`,
-  }))
-
   const tankErrors = []
   if (missingTank) tankErrors.push(t('stock.destination.tank_required'))
   if (serverError) tankErrors.push(serverError)
+  const tankHelp = tanksError
+    ? describeError(tanksError, t('stock.destination.tanks_failed'))
+    : !tanksLoading && choices.length === 0 ? t('stock.destination.no_tanks') : undefined
 
   return (
-    <>
-      <EuiFormRow
-        label={t('stock.destination.label')}
-        fullWidth
-        isInvalid={Boolean(serverError) && !t0b}
-        error={!t0b && serverError ? serverError : undefined}
-      >
-        <EuiButtonGroup
-          legend={t('stock.destination.label')}
-          data-test-subj="stock-destination"
-          buttonSize={touch ? 'm' : 'compressed'}
-          isFullWidth
-          isDisabled={disabled}
-          idSelected={destination ?? ''}
-          onChange={(id) => onChange?.({ destination: id, tank_id: id === 't0b' ? tankId : null })}
-          css={touch ? { '.euiButtonGroupButton': TOUCH_TARGET } : undefined}
-          options={[
-            { id: 't0a', label: t('stock.destination.t0a'), 'data-test-subj': 'stock-destination-t0a' },
-            { id: 't0b', label: t('stock.destination.t0b'), 'data-test-subj': 'stock-destination-t0b' },
-          ]}
-        />
-      </EuiFormRow>
+    <Stack gap="sm">
+      <Input.Wrapper label={t('stock.destination.label')} error={!t0b && serverError ? serverError : null}>
+        <Button.Group role="group" aria-label={t('stock.destination.label')} data-test-subj="stock-destination">
+          {[['t0a', t('stock.destination.t0a'), 'stock-destination-t0a'], ['t0b', t('stock.destination.t0b'), 'stock-destination-t0b']].map(([id, label, subject]) => (
+            <Button
+              key={id}
+              flex={1}
+              variant={destination === id ? 'filled' : 'default'}
+              aria-pressed={destination === id}
+              disabled={disabled}
+              onClick={() => onChange?.({ destination: id, tank_id: id === 't0b' ? tankId : null })}
+              data-test-subj={subject}
+            >
+              {label}
+            </Button>
+          ))}
+        </Button.Group>
+      </Input.Wrapper>
       {t0b && (
-        <EuiFormRow
-          label={t('stock.destination.tank')}
-          fullWidth
-          isInvalid={tankErrors.length > 0}
-          error={tankErrors.length > 0 ? tankErrors : undefined}
-          helpText={tanksError ? describeError(tanksError, t('stock.destination.tanks_failed')) : !tanksLoading && options.length === 0 ? t('stock.destination.no_tanks') : undefined}
-          css={touch ? TOUCH_SELECT : undefined}
+        <Combobox
+          store={combobox}
+          withinPortal={false}
+          floatingStrategy="fixed"
+          disabled={disabled}
+          onOptionSubmit={(next) => {
+            onChange?.({ destination: 't0b', tank_id: Number(next) })
+            combobox.closeDropdown()
+          }}
         >
-          <EuiSuperSelect
-            fullWidth
-            data-test-subj="stock-destination-tank"
-            options={options}
-            valueOfSelected={tankId ? String(tankId) : ''}
-            placeholder={t('stock.destination.tank_placeholder')}
-            onChange={(next) => onChange?.({ destination: 't0b', tank_id: Number(next) })}
-            isInvalid={tankErrors.length > 0}
-            isLoading={tanksLoading}
-            disabled={disabled}
-            hasDividers
-          />
-        </EuiFormRow>
+          <Combobox.Target>
+            <InputBase
+              component="button"
+              type="button"
+              pointer
+              label={t('stock.destination.tank')}
+              description={tankHelp}
+              error={tankErrors.length > 0 ? tankErrors.map((text) => <div key={text}>{text}</div>) : null}
+              rightSection={tanksLoading ? <Loader size="xs" /> : <Combobox.Chevron />}
+              rightSectionPointerEvents="none"
+              disabled={disabled}
+              onClick={() => combobox.toggleDropdown()}
+              data-test-subj="stock-destination-tank"
+            >
+              {tank ? tankLabel(tank) : <Input.Placeholder>{t('stock.destination.tank_placeholder')}</Input.Placeholder>}
+            </InputBase>
+          </Combobox.Target>
+          <Combobox.Dropdown>
+            <Combobox.Options>
+              <ScrollArea.Autosize mah={280} type="scroll">
+                {choices.map((item) => (
+                  <Combobox.Option key={item.id} value={String(item.id)} active={item.id === tankId} data-test-subj={`stock-destination-tank-option-${item.code}`}>
+                    <Box>
+                      <Text size="sm" fw={600}>{tankLabel(item)}</Text>
+                      <Text size="xs" c="dimmed">{[item.name, t('stock.destination.free', { liters: litersText(item.free_liters) })].filter(Boolean).join(' · ')}</Text>
+                    </Box>
+                  </Combobox.Option>
+                ))}
+              </ScrollArea.Autosize>
+            </Combobox.Options>
+          </Combobox.Dropdown>
+        </Combobox>
       )}
       {mixed && (
-        <>
-          <EuiSpacer size="s" />
-          <EuiCallOut
-            size="s"
-            color="warning"
-            iconType="warning"
-            title={t('stock.destination.mixed_origin', { tank: tankLabel(tank) })}
-            data-test-subj="stock-destination-mixed-origin"
-          >
-            <p>{mixedHint ?? t('stock.destination.mixed_origin_hint')}</p>
-          </EuiCallOut>
-        </>
+        <Alert color="yellow" icon={<IconAlertTriangle size={18} />} title={t('stock.destination.mixed_origin', { tank: tankLabel(tank) })} data-test-subj="stock-destination-mixed-origin">
+          {mixedHint ?? t('stock.destination.mixed_origin_hint')}
+        </Alert>
       )}
-    </>
+    </Stack>
   )
 }

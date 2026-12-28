@@ -1,6 +1,6 @@
-// The vocabulary of the quality (WG-Q, docs/specs/parere-ondata-g.md §1): the API paths, the
-// choices the server knows, the bodies of the forms and the text of a refusal. Every fetch goes
-// through lib/api.js; the writes reuse the Idempotency-Key of the SIAN features (useIdempotentSend).
+// The vocabulary of the quality: the API paths, the choices the server knows, the bodies of the
+// forms and the text of a refusal. The writes reuse the Idempotency-Key of the SIAN features
+// (useIdempotentSend).
 import i18n from '../../i18n'
 import { ApiError, describeError } from '../../lib/api'
 import { formatNumber } from '../../lib/format'
