@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { ActionIcon, Alert, Box, Button, Group, Loader, Modal, NativeSelect, Paper, Radio, Skeleton, Stack, Switch, Text, TextInput, Title, Tooltip } from '@mantine/core'
 import { IconCopy, IconInfoCircle, IconLock, IconPencil, IconPlus, IconTag, IconTrash } from '@tabler/icons-react'
 import { can } from '../capabilities'
+import { loadArticles } from '../features/labels/labelsApi'
 import { AUTO_UNITS, KINDS, MILLING_UNITS, UNITS, parsePrice, unitPriceText } from '../features/pricing/pricingFormat'
 import { apiFetch, describeError } from '../lib/api'
 import { apiDecimal, formatDateTime, formatNumber, millToday } from '../lib/format'
@@ -14,11 +15,13 @@ import { ConfirmModal, DataTable, DateField, DecimalInput, EmptyState, ErrorAler
 // the oil delivery. Read by the STAFF, written by the ADMINS (can(user, 'price_list.write')). A
 // list used by closed charges is frozen: duplicate it. Whether the prices include VAT is the
 // administrative policy; every item has its VAT rate, empty for the list's default. Online only.
-// A by-product item prices an article of the by-products, per piece, never automatic, with its
-// own VAT rate.
+// A by-product item prices an article of the by-products, a finished product item an article of
+// the packaged oil (the counter sells at it): per piece, never automatic, with their own VAT rate.
 
 const BY_PRODUCT = 'by_product'
-const ITEM_KINDS = Object.freeze([...KINDS, BY_PRODUCT])
+// an article of the packaged oil, sold at the counter at this price
+const FINISHED_PRODUCT = 'finished_product'
+const ITEM_KINDS = Object.freeze([...KINDS, BY_PRODUCT, FINISHED_PRODUCT])
 const kindLabel = (kind, t) => (kind === BY_PRODUCT ? t('price_list.kind_by_product') : t(`price_list.kinds.${kind}`))
 
 const formatDay = (value) => formatDateTime(`${value}T12:00:00`, { dateStyle: 'medium' })
@@ -37,6 +40,7 @@ const EMPTY_ITEM = {
   position: 0,
   vat_rate: '',
   by_product: '',
+  product_article: '',
 }
 
 // a VAT rate typed in the form ("4", "22,5"): the API string with 2 decimals, null for empty,
@@ -116,6 +120,7 @@ function ItemFlyout({ priceList, item, onClose, onSaved }) {
     minimum_amount: decimalText(item.minimum_amount),
     vat_rate: decimalText(item.vat_rate),
     by_product: item.by_product ? String(item.by_product) : '',
+    product_article: item.product_article ? String(item.product_article) : '',
   } : { ...EMPTY_ITEM, position: (priceList.items?.length || 0) }))
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -123,8 +128,11 @@ function ItemFlyout({ priceList, item, onClose, onSaved }) {
 
   const milling = form.kind === 'milling'
   const byProduct = form.kind === BY_PRODUCT
-  const units = milling ? MILLING_UNITS : byProduct ? ['piece'] : UNITS
-  const autoAllowed = !milling && !byProduct && AUTO_UNITS.includes(form.unit)
+  const finished = form.kind === FINISHED_PRODUCT
+  // a by-product or a finished product: per piece, never automatic, with its own VAT rate
+  const sold = byProduct || finished
+  const units = milling ? MILLING_UNITS : sold ? ['piece'] : UNITS
+  const autoAllowed = !milling && !sold && AUTO_UNITS.includes(form.unit)
   const [byProducts, setByProducts] = useState(null)
   const [byProductsError, setByProductsError] = useState('')
   useEffect(() => {
@@ -135,22 +143,33 @@ function ItemFlyout({ priceList, item, onClose, onSaved }) {
       .catch((err) => { if (!cancelled) setByProductsError(describeError(err, t('price_list.by_product_load_failed'))) })
     return () => { cancelled = true }
   }, [byProduct, byProducts, t])
+  const [articles, setArticles] = useState(null)
+  const [articlesError, setArticlesError] = useState('')
+  useEffect(() => {
+    if (!finished || articles) return undefined
+    const request = new AbortController()
+    loadArticles({ signal: request.signal })
+      .then(setArticles)
+      .catch((err) => { if (err?.name !== 'AbortError') setArticlesError(describeError(err, t('price_list.article_load_failed'))) })
+    return () => request.abort()
+  }, [finished, articles, t])
   const priceAppend = t(`price_list.per_unit.${form.unit}`)
   const invalid = {
     price_member: parsePrice(form.price_member) === null,
     price_non_member: parsePrice(form.price_non_member) === null,
     minimum_quantity: form.minimum_quantity !== '' && parsePrice(form.minimum_quantity, 3) === null,
     minimum_amount: form.minimum_amount !== '' && parsePrice(form.minimum_amount, 2) === null,
-    vat_rate: vatRateValue(form.vat_rate) === undefined || (byProduct && vatRateValue(form.vat_rate) === null),
+    vat_rate: vatRateValue(form.vat_rate) === undefined || (sold && vatRateValue(form.vat_rate) === null),
     by_product: byProduct && !form.by_product,
+    product_article: finished && !form.product_article,
   }
   const valid = form.code.trim() && form.name.trim() && !Object.values(invalid).some(Boolean)
 
   const changeKind = (kind) => setForm((previous) => ({
     ...previous,
     kind,
-    unit: kind === BY_PRODUCT ? 'piece' : kind === 'milling' && !MILLING_UNITS.includes(previous.unit) ? 'quintal' : previous.unit,
-    auto_apply: kind === 'milling' || kind === BY_PRODUCT ? false : previous.auto_apply,
+    unit: kind === BY_PRODUCT || kind === FINISHED_PRODUCT ? 'piece' : kind === 'milling' && !MILLING_UNITS.includes(previous.unit) ? 'quintal' : previous.unit,
+    auto_apply: kind === 'milling' || kind === BY_PRODUCT || kind === FINISHED_PRODUCT ? false : previous.auto_apply,
   }))
   const changeUnit = (unit) => setForm((previous) => ({ ...previous, unit, auto_apply: AUTO_UNITS.includes(unit) ? previous.auto_apply : false }))
 
@@ -171,6 +190,8 @@ function ItemFlyout({ priceList, item, onClose, onSaved }) {
       position: Number(form.position) || 0,
       vat_rate: vatRateValue(form.vat_rate),
       by_product: byProduct ? Number(form.by_product) : null,
+      // an item that is no longer a finished product leaves its article
+      ...(finished ? { product_article: Number(form.product_article) } : item?.product_article ? { product_article: null } : {}),
     }
     try {
       const path = item ? `/price-lists/${priceList.id}/items/${item.id}/` : `/price-lists/${priceList.id}/items/`
@@ -178,7 +199,7 @@ function ItemFlyout({ priceList, item, onClose, onSaved }) {
       notify.success(t('price_list.page.item_saved'))
       onSaved()
     } catch (err) {
-      // the by-product rules of an item have their own texts
+      // the rules of a by-product or a finished product item have their own texts
       const byProductError = err?.code ? t(`price_list.by_product_errors.${err.code}`, { defaultValue: '' }) : ''
       setError(byProductError || describeError(err, t('price_list.page.save_failed')))
     } finally {
@@ -233,6 +254,15 @@ function ItemFlyout({ priceList, item, onClose, onSaved }) {
                 {(byProducts ?? []).map((product) => <option key={product.id} value={String(product.id)}>{`${product.code} · ${product.name}`}</option>)}
               </NativeSelect>
             )}
+            {finished && (
+              <NativeSelect label={t('price_list.field_article')} description={t('price_list.article_help')} error={articlesError || null}
+                value={form.product_article} onChange={(event) => set('product_article', event.currentTarget.value)}
+                rightSection={articles === null && !articlesError ? <Loader size="xs" /> : undefined} data-test-subj="price-item-article">
+                <option value="" disabled hidden>—</option>
+                {(articles ?? []).filter((article) => article.is_active !== false || String(article.id) === form.product_article)
+                  .map((article) => <option key={article.id} value={String(article.id)}>{`${article.code} · ${article.name}`}</option>)}
+              </NativeSelect>
+            )}
             <TextInput label={t('price_list.page.field_code')} value={form.code} maxLength={32} onChange={(event) => set('code', event.currentTarget.value)}
               data-test-subj="price-item-code" />
             <TextInput label={t('price_list.page.field_name')} value={form.name} maxLength={120} onChange={(event) => set('name', event.currentTarget.value)}
@@ -243,13 +273,13 @@ function ItemFlyout({ priceList, item, onClose, onSaved }) {
             {priceField('price_non_member', t('price_list.page.field_price_non_member'))}
             <DecimalInput
               label={t('price_list.page.field_vat_rate')}
-              description={byProduct ? t('price_list.by_product_vat_required') : priceList.default_vat_rate
+              description={byProduct ? t('price_list.by_product_vat_required') : finished ? t('price_list.article_vat_required') : priceList.default_vat_rate
                 ? t('price_list.page.field_vat_rate_help', { rate: formatNumber(priceList.default_vat_rate, { maximumFractionDigits: 2 }) })
                 : t('price_list.page.field_vat_rate_no_default')}
               unit="%"
               value={form.vat_rate ?? ''}
               error={form.vat_rate !== '' && invalid.vat_rate}
-              placeholder={!byProduct && priceList.default_vat_rate ? formatNumber(priceList.default_vat_rate, { maximumFractionDigits: 2 }) : ''}
+              placeholder={!sold && priceList.default_vat_rate ? formatNumber(priceList.default_vat_rate, { maximumFractionDigits: 2 }) : ''}
               onChange={(value) => set('vat_rate', value)}
               data-test-subj="price-item-vat-rate"
             />

@@ -11,7 +11,12 @@
       "by_product_unit": "A by-product is priced per piece (bag).",
       "by_product_not_automatic": "A by-product is never an automatic line of a partita.",
       "by_product_item_exists": "The list already has an active item for this article.",
-      "by_product_not_allowed": "Only an item of kind By-product names an article."
+      "by_product_not_allowed": "Only an item of kind By-product names an article.",
+      "product_article_required": "Choose the finished product's article.",
+      "product_article_item_exists": "The article already has an active price in this list.",
+      "product_article_unit": "A finished product is priced per package.",
+      "product_article_not_automatic": "A finished product is never an automatic line of a partita.",
+      "product_article_not_allowed": "Only a finished product item names an article."
     },
     "page": {
       "description": "Prices of the milling and the services, for members and non-members.",
@@ -102,7 +107,8 @@
       "defoliation": "Defoliation",
       "storage": "Storage",
       "container": "Container",
-      "other": "Other"
+      "other": "Other",
+      "finished_product": "Finished product"
     },
     "units": {
       "kg": "kg",
@@ -185,6 +191,10 @@
       "milling_line": "Milling",
       "milling_badge": "partita without weighings",
       "milling_help": "Milling of the kilos typed by hand: no weighing stands for it, so it is among the partita lines."
-    }
+    },
+    "field_article": "Finished product article",
+    "article_help": "Priced per package: the counter sells at it.",
+    "article_vat_required": "Required for a finished product.",
+    "article_load_failed": "Could not load the finished product articles."
   }
 }

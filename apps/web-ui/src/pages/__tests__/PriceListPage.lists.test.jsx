@@ -163,3 +163,41 @@ describe('the price lists for the office', () => {
     expect(screen.queryByTestId('price-list-empty')).toBeNull()
   })
 })
+
+describe('a finished product in the price list', () => {
+  it('prices an article per package, with its own VAT rate, and is shown by its kind', async () => {
+    const ARTICLE = { id: 12, code: 'EVO075', name: 'Olio del Frantoio 0,75 L', category: 'evo', format: { id: 7, code: 'BOT075' }, is_active: true }
+    const ITEM = item({ id: 6, kind: 'finished_product', code: 'EVO075', name: 'Olio del Frantoio 0,75 L', unit: 'piece', price_member: '12.0000',
+      price_non_member: '12.0000', vat_rate: '4.00', product_article: 12 })
+    let detail = LIST
+    const { writes } = server([
+      [/^GET \/price-lists\/$/, [LIST]],
+      [/^GET \/price-lists\/4\/$/, () => detail],
+      [/^GET \/labels\/articles\/\?page_size=200$/, { count: 1, next: null, previous: null, results: [ARTICLE] }],
+      [/^POST \/price-lists\/4\/items\/$/, () => {
+        detail = { ...LIST, items: [...LIST.items, ITEM] }
+        return [ITEM, 201]
+      }],
+    ])
+    renderUi(<PriceListPage user={ADMIN} />)
+    await screen.findByTestId('price-item-row-MOL')
+    fireEvent.click(screen.getByTestId('price-item-new'))
+    const flyout = await screen.findByTestId('price-item-flyout')
+    fireEvent.change(within(flyout).getByTestId('price-item-kind'), { target: { value: 'finished_product' } })
+    expect(within(flyout).getByTestId('price-item-unit')).toHaveValue('piece')
+    expect(within(flyout).queryByTestId('price-item-auto')).toBeNull()
+    const article = within(flyout).getByTestId('price-item-article')
+    await waitFor(() => expect(within(article).getByRole('option', { name: 'EVO075 · Olio del Frantoio 0,75 L' })).toBeInTheDocument())
+    fireEvent.change(article, { target: { value: '12' } })
+    fireEvent.change(within(flyout).getByTestId('price-item-code'), { target: { value: 'EVO075' } })
+    fireEvent.change(within(flyout).getByTestId('price-item-name'), { target: { value: 'Olio del Frantoio 0,75 L' } })
+    fireEvent.change(within(flyout).getByTestId('price-item-price-member'), { target: { value: '12' } })
+    fireEvent.change(within(flyout).getByTestId('price-item-price-non-member'), { target: { value: '12' } })
+    expect(within(flyout).getByTestId('price-item-save')).toBeDisabled() // its own VAT rate first
+    fireEvent.change(within(flyout).getByTestId('price-item-vat-rate'), { target: { value: '4' } })
+    fireEvent.click(within(flyout).getByTestId('price-item-save'))
+    await waitFor(() => expect(writes).toHaveLength(1))
+    expect(writes[0].body).toMatchObject({ kind: 'finished_product', unit: 'piece', auto_apply: false, vat_rate: '4.00', product_article: 12, by_product: null })
+    expect(await screen.findByTestId('price-item-row-EVO075')).toHaveTextContent('Prodotto finito')
+  })
+})

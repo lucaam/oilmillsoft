@@ -11,7 +11,12 @@
       "by_product_unit": "Un sottoprodotto si prezza a pezzo (sacco).",
       "by_product_not_automatic": "Un sottoprodotto non è una voce automatica della partita.",
       "by_product_item_exists": "Il listino ha già una voce attiva per questo articolo.",
-      "by_product_not_allowed": "Solo una voce di tipo Sottoprodotto indica un articolo."
+      "by_product_not_allowed": "Solo una voce di tipo Sottoprodotto indica un articolo.",
+      "product_article_required": "Scegli l'articolo del prodotto finito.",
+      "product_article_item_exists": "L'articolo ha già un prezzo attivo in questo listino.",
+      "product_article_unit": "Un prodotto finito si prezza a confezione.",
+      "product_article_not_automatic": "Un prodotto finito non è una voce automatica della partita.",
+      "product_article_not_allowed": "Solo una voce di prodotto finito indica un articolo."
     },
     "page": {
       "description": "Prezzi della molitura e dei servizi, per soci e non soci.",
@@ -102,7 +107,8 @@
       "defoliation": "Defogliazione",
       "storage": "Stoccaggio",
       "container": "Contenitore",
-      "other": "Altro"
+      "other": "Altro",
+      "finished_product": "Prodotto finito"
     },
     "units": {
       "kg": "kg",
@@ -185,6 +191,10 @@
       "milling_line": "Molitura",
       "milling_badge": "partita senza pesate",
       "milling_help": "Molitura sui kg indicati a mano: nessuna pesata la rappresenta, quindi è tra le righe di partita."
-    }
+    },
+    "field_article": "Articolo del prodotto finito",
+    "article_help": "Il prezzo è a confezione: la vendita al banco usa questo.",
+    "article_vat_required": "Obbligatoria per un prodotto finito.",
+    "article_load_failed": "Impossibile caricare gli articoli del prodotto finito."
   }
 }
