@@ -228,7 +228,12 @@
       "unallocate_title": "Togliere {{amount}} dalla partita {{number}}?",
       "unallocate_text": "L'importo torna all'incasso come acconto, da imputare di nuovo.",
       "unallocated": "Imputazione tolta",
-      "unallocate_failed": "Impossibile togliere l'imputazione."
+      "unallocate_failed": "Impossibile togliere l'imputazione.",
+      "unlink": "Scollega il documento",
+      "unlink_title": "Scollegare {{document}} dalla partita {{number}}?",
+      "unlink_text": "Il documento resta registrato; la partita non ne è più certificata.",
+      "unlinked": "Documento scollegato",
+      "unlink_failed": "Impossibile scollegare il documento."
     },
     "columns": {
       "partita": "Partita",

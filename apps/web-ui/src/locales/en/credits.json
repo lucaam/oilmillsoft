@@ -228,7 +228,12 @@
       "unallocate_title": "Remove {{amount}} from partita {{number}}?",
       "unallocate_text": "The amount goes back to the payment as an advance, to be allocated again.",
       "unallocated": "Allocation removed",
-      "unallocate_failed": "The allocation could not be removed."
+      "unallocate_failed": "The allocation could not be removed.",
+      "unlink": "Unlink the document",
+      "unlink_title": "Unlink {{document}} from partita {{number}}?",
+      "unlink_text": "The document stays recorded; the partita is no longer certified by it.",
+      "unlinked": "Document unlinked",
+      "unlink_failed": "The document could not be unlinked."
     },
     "columns": {
       "partita": "Partita",

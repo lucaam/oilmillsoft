@@ -89,6 +89,7 @@ export default function CustomerAccountPanel({ customer, user, onChanged, compac
   const [agreeing, setAgreeing] = useState(null)
   const [busyId, setBusyId] = useState(null)
   const [unallocating, setUnallocating] = useState(null) // { payment, allocation }
+  const [unlinking, setUnlinking] = useState(null) // { credit, document }
   const submissions = useSubmissionKeys()
 
   const load = useCallback(async () => {
@@ -169,6 +170,22 @@ export default function CustomerAccountPanel({ customer, user, onChanged, compac
     }
   }
 
+  // a partita unlinked from a document: the document stays, the partita is no longer certified by it
+  const unlink = async () => {
+    const { document } = unlinking
+    setUnlinking(null)
+    try {
+      await submissions.send(`unlink:${document.link_id}`, (idempotencyKey) => apiFetch(`/fiscal-documents/${document.id}/credits/${document.link_id}/`, {
+        method: 'DELETE', idempotencyKey,
+      }))
+      notify.success(t('credits.account.unlinked'))
+      changed()
+    } catch (err) {
+      notify.error(errorText(err, 'credits.account.unlink_failed'))
+    }
+  }
+
+  const canUnlink = can(user, 'fiscal_documents.write')
   const canUnallocate = can(user, 'payments.write')
   const allocationLabel = (allocation) => (allocation.queue_number != null
     ? t('credits.account.allocation_row', { number: allocation.queue_number, amount: formatEuro(allocation.amount) })
@@ -185,8 +202,20 @@ export default function CustomerAccountPanel({ customer, user, onChanged, compac
     { field: 'due_date', name: t('credits.columns.due_date'), render: (value, credit) => (
       <Group gap={4} wrap="nowrap">{value || '—'}{credit.overdue_days > 0 && <StatusBadge tone="danger">{t('credits.badge.overdue', { count: credit.overdue_days })}</StatusBadge>}</Group>
     ) },
-    { field: 'documents', name: t('credits.columns.documents'), render: (documents) => (documents.length
-      ? documents.map((document) => <div key={document.link_id}>{documentLabel(t, document)}{document.voided ? ` (${t('credits.voided')})` : ''}</div>)
+    { field: 'documents', name: t('credits.columns.documents'), render: (documents, credit) => (documents.length
+      ? documents.map((document) => (
+        <Group key={document.link_id} gap={4} wrap="nowrap">
+          <span>{documentLabel(t, document)}{document.voided ? ` (${t('credits.voided')})` : ''}</span>
+          {canUnlink && !document.voided && (
+            <OnlineOnly showReason={false}>
+              <ActionIcon variant="subtle" color="gray" aria-label={t('credits.account.unlink')} title={t('credits.account.unlink')}
+                onClick={() => setUnlinking({ credit, document })} data-test-subj={`credits-account-unlink-${document.link_id}`}>
+                <IconX size={14} />
+              </ActionIcon>
+            </OnlineOnly>
+          )}
+        </Group>
+      ))
       : '—') },
     // the amount to certify is the delivery's total (cash and the molenda's value)
     { field: 'certification', name: t('credits.certification.title'), render: (certification, credit) => (certification ? (
@@ -376,6 +405,18 @@ export default function CustomerAccountPanel({ customer, user, onChanged, compac
           data-test-subj="credits-unallocate-modal"
         >
           {t('credits.account.unallocate_text')}
+        </ConfirmModal>
+      )}
+      {unlinking && (
+        <ConfirmModal
+          title={t('credits.account.unlink_title', { document: documentLabel(t, unlinking.document), number: unlinking.credit.queue_number })}
+          confirmLabel={t('credits.account.unlink')}
+          onlineOnly
+          onConfirm={unlink}
+          onClose={() => setUnlinking(null)}
+          data-test-subj="credits-unlink-modal"
+        >
+          {t('credits.account.unlink_text')}
         </ConfirmModal>
       )}
       {agreeing && (

@@ -1,6 +1,7 @@
 import { act, fireEvent, renderHook, screen, waitFor } from '@testing-library/react'
 import { renderUi } from '../../../test/renderUi'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { notifications } from '@mantine/notifications'
 
 const toasts = []
 vi.mock('../../../notifications/NotificationProvider', () => ({
@@ -64,6 +65,8 @@ function server(routes) {
 
 afterEach(() => {
   toasts.length = 0
+  // the toasts live in Mantine's store, which outlives a test
+  notifications.clean()
 })
 
 describe('credit helpers', () => {
@@ -172,6 +175,20 @@ describe('the undo of an allocation and of a document link', () => {
     expect(writes[0].headers['Idempotency-Key']).toMatch(/^[0-9a-f-]{36}$/)
     expect(await screen.findByTestId('toast')).toHaveTextContent('Imputazione tolta')
     await waitFor(() => expect(fetchMock.mock.calls.filter(([url]) => String(url).includes('/customers/7/account/'))).toHaveLength(2))
+  })
+
+  it('unlinks a document from the partita, and says a refusal', async () => {
+    const { writes } = server([
+      [/^DELETE \/fiscal-documents\/9\/credits\/90\/$/, [{ detail: '', code: 'einvoice_links_immutable' }, 409]],
+      ['/customers/7/account/', account({ credits: [linked], payments: [] })],
+    ])
+    wrap(<CustomerAccountPanel customer={customer} user={office} onChanged={vi.fn()} />)
+    fireEvent.click(await screen.findByTestId('credits-account-unlink-90'))
+    fireEvent.click(await screen.findByTestId('confirmModalConfirmButton'))
+    await waitFor(() => expect(writes).toEqual([expect.objectContaining({ method: 'DELETE', path: '/fiscal-documents/9/credits/90/' })]))
+    const toast = await screen.findByTestId('toast')
+    expect(toast).toHaveAttribute('data-toast-color', 'red')
+    expect(toast).toHaveTextContent('nota di credito')
   })
 })
 
