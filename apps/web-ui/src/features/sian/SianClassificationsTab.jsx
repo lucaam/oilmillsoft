@@ -143,7 +143,7 @@ export default function SianClassificationsTab({ user, policy, params, setParams
       name: t('sian.classifications.columns.state'),
       render: (reversed, item) => (reversed ? (
         <Tooltip label={[item.reversed_by, formatDateTime(item.reversed_at), item.reverse_reason].filter(Boolean).join(' · ')} multiline maw={320}>
-          <StatusBadge tabIndex={0} data-test-subj={`sian-classification-reversed-${item.id}`}>{t('sian.classifications.reversed')}</StatusBadge>
+          <span tabIndex={0}><StatusBadge data-test-subj={`sian-classification-reversed-${item.id}`}>{t('sian.classifications.reversed')}</StatusBadge></span>
         </Tooltip>
       ) : (
         <Text size="xs" c="dimmed">{[item.created_by, formatDateTime(item.created_at)].filter(Boolean).join(' · ')}</Text>

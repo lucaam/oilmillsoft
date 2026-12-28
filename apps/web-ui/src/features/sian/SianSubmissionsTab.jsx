@@ -104,7 +104,7 @@ export default function SianSubmissionsTab({ user, focusId, onShowLines, refresh
           <Text size="sm">{adapter} {submission.adapter_version}</Text>
           {!submission.official && (
             <Tooltip label={t('sian.provisional.short')} multiline maw={280}>
-              <StatusBadge tone="warning" tabIndex={0} data-test-subj="sian-submission-provisional">{t('sian.provisional.badge')}</StatusBadge>
+              <span tabIndex={0}><StatusBadge tone="warning" data-test-subj="sian-submission-provisional">{t('sian.provisional.badge')}</StatusBadge></span>
             </Tooltip>
           )}
         </Group>

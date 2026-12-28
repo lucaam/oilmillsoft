@@ -37,13 +37,14 @@ export function DueBadge({ line }) {
   const { t } = useTranslation()
   if (!line?.due_date || line.due_state === 'none') return <span data-test-subj="sian-due-badge" data-due-state="none">—</span>
   const badge = (
-    <StatusBadge tone={DUE_TONES[line.due_state] ?? 'neutral'} variant={line.due_state === 'ok' ? 'outline' : 'light'} tabIndex={0}
+    <StatusBadge tone={DUE_TONES[line.due_state] ?? 'neutral'} variant={line.due_state === 'ok' ? 'outline' : 'light'}
       data-due-state={line.due_state} data-test-subj="sian-due-badge">
       {line.due_date}
     </StatusBadge>
   )
   const help = t(`sian.due_states.${line.due_state}`, { defaultValue: '' })
-  return help ? <Tooltip label={help} multiline maw={280}>{badge}</Tooltip> : badge
+  // the tooltip needs an element that takes its ref: StatusBadge does not
+  return help ? <Tooltip label={help} multiline maw={280}><span tabIndex={0}>{badge}</span></Tooltip> : badge
 }
 
 // The lines of the registry (`sian-operations-table`, rows `sian-op-row-<id>`), paginated and
