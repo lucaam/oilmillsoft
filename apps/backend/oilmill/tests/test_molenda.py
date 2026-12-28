@@ -357,6 +357,25 @@ def test_p10_the_undo_fails_when_the_mill_already_used_its_molenda(office, liste
     assert not TM.objects.filter(kind="reversal").exists()
 
 
+def test_the_undo_is_refused_while_the_withdrawal_is_in_an_issued_ddt(office, listed):
+    from oilmill.tests.adm3_helpers import ddt, mill_data
+
+    mill_data()
+    storage = tank()
+    ticket, _batch = t0b(storage)
+    _deliver(office, ticket, withdraw_kg="10.00")
+    withdrawal = TM.objects.get(kind=TM.KIND_RETURN_BULK, ticket=ticket)
+    note, _warnings, _closed = ddt(ticket.customer, [withdrawal])
+
+    response = post(office, _url(ticket, "undo/"))
+    assert response.status_code == 409, response.content
+    body = response.json()
+    assert (body["code"], body["movement_id"], body["note_id"]) == ("movement_in_ddt", withdrawal.id, note.id)
+    assert OilSettlement.objects.filter(ticket=ticket).exists()
+    assert not TM.objects.filter(kind=TM.KIND_REVERSAL).exists()
+    assert not AuditEvent.objects.filter(event_type="delivery.undone").exists()
+
+
 def test_p10_the_undo_of_a_t0b_delivery_gives_the_customer_its_oil_back(office, listed):
     storage = tank()
     ticket, _batch = t0b(storage)

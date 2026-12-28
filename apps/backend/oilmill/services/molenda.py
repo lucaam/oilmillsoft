@@ -625,6 +625,9 @@ def undo(ticket_id, *, actor):
         credits.on_delivery_undone(ticket, actor=actor)
         movements = stock.live(TM.objects.filter(settlement=settlement))
         stock.lock_tanks(*(movement.storage_tank_id for movement in movements))
+        for movement in movements:
+            if movement.kind == TM.KIND_RETURN_BULK:
+                stock.refuse_in_ddt(movement)  # an issued DDT would carry oil back in deposit
         reversals = stock.reverse_all(movements, reason=stock.REASON_DELIVERY_UNDONE, actor=actor)
         snapshot = settlement_snapshot(settlement)
         collected_before = settlement.collected_before
