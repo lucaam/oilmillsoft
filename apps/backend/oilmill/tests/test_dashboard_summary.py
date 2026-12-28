@@ -152,3 +152,22 @@ def test_no_float_left_in_the_quantities(office, mill):
     # the minutes and the counts stay numbers (not quantities)
     assert isinstance(data["operations"]["queue_snapshot"]["queued"], int)
     assert isinstance(kpis["avg_milling_minutes"], (int, float))
+
+
+# --- who reads the dashboard -----------------------------------------------------------------------
+
+from oilmill.permissions import QUEUE_OPERATORS, STAFF  # noqa: E402
+from oilmill.views.settings_dashboard import dashboard_summary, operations_insights  # noqa: E402
+
+
+def test_the_dashboard_and_the_insights_declare_their_roles():
+    assert [set(permission.roles) for permission in dashboard_summary.cls.permission_classes] == [set(STAFF)]
+    assert [set(permission.roles) for permission in operations_insights.cls.permission_classes] == [set(QUEUE_OPERATORS)]
+
+
+@pytest.mark.parametrize("role, status", [
+    (UserProfile.ROLE_OFFICE, 200), (UserProfile.ROLE_TABLET, 403), (UserProfile.ROLE_FORKLIFT, 403), (UserProfile.ROLE_VIEWER, 403),
+])
+def test_the_dashboard_is_the_office_s(client, role, status):
+    client.force_login(UserFactory(role=role))
+    assert client.get(URL).status_code == status

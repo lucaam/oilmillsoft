@@ -62,14 +62,11 @@ def _dashboard_decimal(value, quantum):
 
 
 @api_view(["GET"])
-@permission_classes([permissions.IsAuthenticated])
+@permission_classes([roles_required(*STAFF)])  # the predictions carry customer names
 def dashboard_summary(request):
     """Staff dashboard. Quantities are decimal strings quantized like their columns (never
     floats): kg with 3 decimals, litres with 2, the tank fill percentage with 1. The minimum
     and maximum weighing of the period are null when the period has none."""
-    # Internal dashboard (contains customer names in the predictions): staff only.
-    if not _has_any_role(request.user, UserProfile.ROLE_SUPERUSER, UserProfile.ROLE_ADMIN, UserProfile.ROLE_OFFICE):
-        return _role_forbidden("Solo superuser, amministratori e ufficio possono vedere la dashboard.")
     today = timezone.localdate()
 
     # ─── period parameter ─────────────────────────────────────────
@@ -181,18 +178,8 @@ def dashboard_summary(request):
 
 
 @api_view(["GET"])
-@permission_classes([permissions.IsAuthenticated])
+@permission_classes([roles_required(*QUEUE_OPERATORS)])  # the predictions carry customer names
 def operations_insights(request):
-    # Queue operators (tablet) and admins need the ETAs too; viewer/forklift do not
-    # (predictions contain customer names).
-    if not _has_any_role(
-        request.user,
-        UserProfile.ROLE_SUPERUSER,
-        UserProfile.ROLE_ADMIN,
-        UserProfile.ROLE_OFFICE,
-        UserProfile.ROLE_TABLET,
-    ):
-        return _role_forbidden("Permessi insufficienti per visualizzare le statistiche operative.")
     try:
         data = build_operations_insights()
     except (ProgrammingError, OperationalError):
