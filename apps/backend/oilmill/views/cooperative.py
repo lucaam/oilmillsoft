@@ -129,7 +129,7 @@ def movement_payload(movement):
             "voided_at": iso(movement.voided_at), "void_reason": movement.void_reason, "created_at": iso(movement.created_at)}
 
 
-def member_payload(member, *, detail=False, warnings=None):
+def member_payload(member, *, detail=False, warnings=None, capital=None):
     movements = list(member.share_movements.all())
     data = {
         "id": member.id, "number": member.number, "category": member.category, "status": member.status,
@@ -143,7 +143,7 @@ def member_payload(member, *, detail=False, warnings=None):
         "is_active_today": member.active_on(timezone.localdate()), "created_at": iso(member.created_at),
         # the 12.50 % on the ristorni to capital: confirmed by the user (null until then), the data's proposal
         "withholding_eligible": member.withholding_eligible,
-        "withholding_proposal": cooperative.withholding_proposal(member),
+        "withholding_proposal": cooperative.withholding_proposal(member, capital=capital),
     }
     if detail:
         data["share_movements"] = [movement_payload(row) for row in sorted(movements, key=lambda row: (row.occurred_on, row.id))]
@@ -342,7 +342,8 @@ class MembersView(APIView):
         if state:
             queryset = queryset.filter(status=state)
         queryset = cooperative.search_members(queryset, request.query_params.get("search"))
-        return paginate_rows(self, request, queryset.order_by("number"), member_payload)
+        capital = cooperative.subscribed_capital()
+        return paginate_rows(self, request, queryset.order_by("number"), lambda row: member_payload(row, capital=capital))
 
     @idempotent(projection=("id", "number", "status"))
     def post(self, request):

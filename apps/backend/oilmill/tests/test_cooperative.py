@@ -966,10 +966,38 @@ def test_the_withholding_cites_the_rule_in_force_on_the_day_of_the_attribution(c
     assert overview["ristorno_withholding_reference"]["source_title"] == source
 
 
+@pytest.mark.parametrize(("own", "others", "reason"), [("300.00", "175.00", "qualified_participation"),
+                                                       ("250.00", "187.50", "natural_person")])
+def test_a_member_holding_more_than_a_quarter_of_the_capital_is_not_proposed_for_the_withholding(client, own, others,
+                                                                                                 reason):
+    holder = member(regime="private")
+    rest = [member(regime="private") for _index in range(4)]
+    cooperative.record_share_movement(holder.id, {"kind": "subscription", "amount": own}, actor=admin())
+    for row in rest:
+        cooperative.record_share_movement(row.id, {"kind": "subscription", "amount": others}, actor=admin())
+    assert cooperative.withholding_proposal(holder) == {"proposed": reason == "natural_person", "reason": reason}
+    assert cooperative.withholding_proposal(rest[0]) == {"proposed": True, "reason": "natural_person"}
+    _login(client, "admin")
+    rows = {row["id"]: row for row in client.get("/api/v1/cooperative/members/").json()["results"]}
+    assert rows[holder.id]["withholding_proposal"]["reason"] == reason
+    assert client.get(f"/api/v1/cooperative/members/{holder.id}/").json()["withholding_proposal"]["reason"] == reason
+
+
 def _queries(client, url):
     with CaptureQueriesContext(connection) as queries:
         assert client.get(url).status_code == 200
     return len(queries)
+
+
+def test_the_members_list_runs_the_same_queries_for_one_member_and_for_many(client):
+    first = member(regime="private")
+    cooperative.record_share_movement(first.id, {"kind": "subscription", "amount": "100.00"}, actor=admin())
+    _login(client, "admin")
+    one = _queries(client, "/api/v1/cooperative/members/")
+    for _index in range(5):
+        cooperative.record_share_movement(member(regime="private").id, {"kind": "subscription", "amount": "50.00"},
+                                           actor=admin())
+    assert _queries(client, "/api/v1/cooperative/members/") == one
 
 
 def test_the_ristorni_list_runs_the_same_queries_for_one_ristorno_and_for_many(client):

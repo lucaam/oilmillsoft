@@ -58,7 +58,7 @@ from datetime import date, timedelta
 from decimal import Decimal
 
 from django.db import IntegrityError, transaction
-from django.db.models import Max, Q, Sum
+from django.db.models import Case, DecimalField, F, Max, Q, Sum, Value, When
 from django.utils import timezone
 
 from ..models import (
@@ -104,6 +104,7 @@ SERVICE = Weighing.MEMBER_DELIVERY_SERVICE
 DOCUMENT_SLOTS = ("application", "admission", "exit")
 SHARE_VALUE_OUT_OF_STATUTE = "share_value_out_of_statute"
 MAX_SHARES = 1_000_000
+QUALIFIED_CAPITAL_SHARE = Decimal("0.25")
 
 M = Member
 S = MemberShareMovement
@@ -280,12 +281,21 @@ MEMBER_EDITABLE = ("category", "application_date", "admission_resolution", "admi
 NATURAL_PERSON_CODE = re.compile(r"^[A-Z]{6}[0-9LMNPQRSTUV]{2}[A-EHLMPRST][0-9LMNPQRSTUV]{2}[A-Z][0-9LMNPQRSTUV]{3}[A-Z]$")
 
 
-def withholding_proposal(member) -> dict:
+def subscribed_capital() -> Decimal:
+    """The capital subscribed by every member, as ``share_totals`` counts it."""
+    signed = Case(When(kind=S.KIND_REFUND, then=-F("amount")), When(kind=S.KIND_PAYMENT, then=Value(ZERO)),
+                  default=F("amount"), output_field=DecimalField(max_digits=14, decimal_places=2))
+    total = MemberShareMovement.objects.filter(voided_at__isnull=True).aggregate(total=Sum(signed))["total"]
+    return quantize(total or ZERO)
+
+
+def withholding_proposal(member, *, capital=None) -> dict:
     """What the data say of the member's ``withholding_eligible`` (domain review A-3; the user confirms it):
     ``{proposed, reason}``. A natural person (a personal tax code of 16 characters) who is not an
-    entrepreneur of art. 65 c. 1 TUIR (an ordinary or flat-rate VAT regime) is proposed; an agricultural
-    producer with agrarian income seems included (to be verified with the commercialista); a company never;
-    an unknown regime proposes nothing."""
+    entrepreneur of art. 65 c. 1 TUIR (an ordinary or flat-rate VAT regime) nor holds a qualified
+    participation is proposed; an agricultural producer with agrarian income seems included (to be verified
+    with the commercialista); a company never; an unknown regime proposes nothing. ``capital``: the
+    ``subscribed_capital`` already read."""
     customer = member.customer
     code = (customer.tax_code or "").strip().upper()
     if code and not NATURAL_PERSON_CODE.match(code):
@@ -293,6 +303,11 @@ def withholding_proposal(member) -> dict:
     regime = customer.vat_regime
     if regime in (Customer.VAT_REGIME_ORDINARY, Customer.VAT_REGIME_FLAT_RATE):
         return {"proposed": False, "reason": "entrepreneur_art_65"}
+    capital = subscribed_capital() if capital is None else capital
+    # art. 67 c. 1 lett. c TUIR: more than 25 % of the capital (the votes are one per member, art. 2538 c.c.);
+    # the threshold for a cooperative is to be verified with the commercialista
+    if capital > 0 and share_totals(member.share_movements.all())["subscribed"] > capital * QUALIFIED_CAPITAL_SHARE:
+        return {"proposed": False, "reason": "qualified_participation"}
     if regime == Customer.VAT_REGIME_PRIVATE:
         return {"proposed": True, "reason": "natural_person"}
     if regime in (Customer.VAT_REGIME_AGRI_EXEMPT, Customer.VAT_REGIME_AGRI_SPECIAL):
