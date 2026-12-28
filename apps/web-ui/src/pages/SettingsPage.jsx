@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button, Checkbox, Group, NativeSelect, Paper, SimpleGrid, Stack, Text, TextInput, Title } from '@mantine/core'
+import { can } from '../capabilities'
 import { apiFetch, describeError } from '../lib/api'
 import { apiDecimal } from '../lib/format'
 import undoStore from '../lib/undoStore'
@@ -92,8 +93,8 @@ function SaveBar({ loading, disabled = false, label, testSubj }) {
 
 export default function SettingsPage({ user, refreshUser }) {
   const { t } = useTranslation()
-  // Operational settings are saved by the backend only for superuser/admin (office got a 403).
-  const isMillSettingsAdmin = ['superuser', 'admin'].includes(user?.role)
+  // the mill's settings are the administrators' (the server refuses the others' PATCH)
+  const isMillSettingsAdmin = can(user, 'settings.operational')
 
   const [settings, setSettings] = useState(defaultSettings)
   const [loading, setLoading] = useState(true)

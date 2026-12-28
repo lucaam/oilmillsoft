@@ -2,6 +2,7 @@ import { fireEvent, screen, waitFor } from '@testing-library/react'
 import { renderUi } from '../../test/renderUi'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import undoStore from '../../lib/undoStore'
+import { can } from '../../capabilities'
 
 // the panels of the bottling and e-invoicing packages: markers that record who mounts them
 vi.mock('../../features/bottling/MillLegalDataPanel', () => ({ default: () => <div data-test-subj="legal-panel-marker" /> }))
@@ -179,6 +180,13 @@ describe('SettingsPage, the personal preferences', { timeout: 20_000 }, () => {
     await waitFor(() => expect(writes('PATCH', '/me/')).toHaveLength(1))
     expect(writes('PATCH', '/me/')[0].body).toEqual({ notification_preferences: ['customer.created', 'credit.overdue'], auto_close_fullscreen_views: false })
     await waitFor(() => expect(refreshUser).toHaveBeenCalledTimes(1))
+  })
+
+  it.each([['superuser', true], ['admin', true], ['office', false], ['viewer', false]])('shows the mill settings to the %s: %s, as can(settings.operational) says', async (role, shown) => {
+    renderPage({ role, username: `e2e.${role}`, notification_preferences: [] })
+    await screen.findByTestId('settings-prefs-save')
+    expect(Boolean(screen.queryByTestId('settings-operational-save'))).toBe(shown)
+    expect(can({ role }, 'settings.operational')).toBe(shown)
   })
 
   it('offers the tablet only the types of its role', () => {
