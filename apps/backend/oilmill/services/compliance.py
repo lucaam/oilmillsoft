@@ -1585,7 +1585,7 @@ def customer_document_body(weighing, *, changed=None, warnings=None):
 
 def _document_role_check(weighing, ticket, role):
     """Who edits the document: intake before the validation, the office until the milling, then
-    the administrators (the rules of the F2 provenance)."""
+    the administrators (as the provenance)."""
     if weighing.is_validated and role not in STAFF:
         raise ComplianceError(403, "weighing_validated", "Pesata validata: il documento del cliente lo corregge l'ufficio.")
     if ticket is not None and ticket.status in MILLED_STATUSES and role not in ADMINS:

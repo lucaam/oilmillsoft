@@ -396,8 +396,7 @@ def delivery_amounts(settlement) -> dict:
 
 
 def on_delivered(settlement, *, actor):
-    """The credit of a delivered partita: the gross of the lines paid in cash (F6 and review C2:
-    ``amount_due_cash`` when the prices include VAT), final, with the customer's advances on it."""
+    """The final credit of a delivered partita, the gross of its lines paid in cash, with the advances on it."""
     credit = _upsert_credit(settlement.ticket, delivery_amounts(settlement)["cash"], provisional=False, actor=actor,
                             cause="delivered")
     if credit is not None:

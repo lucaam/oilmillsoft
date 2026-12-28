@@ -741,7 +741,7 @@ def partite_queryset(*, campaign, date_from=None, date_to=None, with_items=False
 
 
 def _oil_kg(batch, density):
-    """The batch's kg; for a batch recorded in litres only (before F1), litres × its density at
+    """The batch's kg; for a batch recorded in litres only (the oldest batches), litres × its density at
     the cent, HALF_UP as services.oil computes it."""
     if batch.oil_kg is not None:
         return Decimal(batch.oil_kg).quantize(CENT, rounding=ROUND_HALF_UP)

@@ -67,7 +67,7 @@ PLACEHOLDERS_BY_EVENT = {
 # without its event): a placeholder another event fills is rendered empty.
 PLACEHOLDERS = tuple(dict.fromkeys(name for names in PLACEHOLDERS_BY_EVENT.values() for name in names))
 SMS_WARNING_LENGTH = 480
-# partite whose customer may be told the oil is ready (as before F8)
+# partite whose customer may be told the oil is ready
 READY_STATUSES = frozenset({QueueTicket.STATUS_COMPLETED, QueueTicket.STATUS_COLLECTED})
 
 # refusals of a payment reminder, before the channels
