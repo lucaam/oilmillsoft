@@ -583,3 +583,63 @@ def test_with_few_measured_millings_the_estimates_keep_the_configured_minutes():
     kpis = build_operations_insights()["kpis"]
 
     assert (kpis["avg_milling_minutes"], kpis["avg_milling_minutes_actual"], kpis["estimates_source"]["milling"]) == (60.0, 30.0, "configured")
+
+
+# --- the line that mills the partita ----------------------------------------------------------------
+
+from oilmill.models import ProcessingLine  # noqa: E402
+from oilmill.services import quality_cold  # noqa: E402
+from oilmill.tests.factories import ProcessingLineFactory  # noqa: E402
+
+
+@pytest.fixture
+def lines():
+    """The lines of the test only (the seeded one off), ``lines(n)`` active ones."""
+    ProcessingLine.objects.update(is_active=False)
+    return lambda count: [ProcessingLineFactory() for _ in range(count)]
+
+
+def test_the_only_active_line_mills_every_partita(tablet, lines):
+    [line] = lines(1)
+    ticket = QueueTicketFactory(status=QueueTicket.STATUS_QUEUED)
+
+    assert _status(tablet, ticket, "milling").status_code == 200
+
+    assert MillingBatch.objects.get(ticket=ticket).line_id == line.id
+
+
+def test_with_two_lines_the_start_names_the_line_and_the_milling_keeps_it(tablet, lines):
+    first, second = lines(2)
+    ticket = QueueTicketFactory(status=QueueTicket.STATUS_QUEUED)
+
+    started = _post(tablet, f"/api/v1/queue-tickets/{ticket.id}/set-status/", {"status": "milling", "line_id": second.id})
+    completed = _post(tablet, f"/api/v1/queue-tickets/{ticket.id}/set-status/", {"status": "completed", "oil_kg": "40.00"})
+
+    assert (started.status_code, completed.status_code) == (200, 200)
+    batch = MillingBatch.objects.get(ticket=ticket)
+    assert batch.line_id == second.id != first.id
+    assert "line_missing" not in quality_cold.evaluate(batch)["reasons"]
+    assert tablet.get(f"/api/v1/queue-tickets/{ticket.id}/").json()["batch"]["line"] == {
+        "id": second.id, "code": second.code, "name": second.name}
+
+
+def test_without_a_line_named_two_active_lines_leave_the_milling_without_one(tablet, lines):
+    lines(2)
+    ticket = QueueTicketFactory(status=QueueTicket.STATUS_QUEUED)
+
+    _status(tablet, ticket, "milling")
+
+    assert MillingBatch.objects.get(ticket=ticket).line_id is None
+
+
+@pytest.mark.parametrize("line_id", ["x", 999999, "inactive"])
+def test_a_line_that_is_not_an_active_one_is_a_400_and_the_partita_stays_queued(tablet, lines, line_id):
+    inactive = ProcessingLineFactory(is_active=False)
+    ticket = QueueTicketFactory(status=QueueTicket.STATUS_QUEUED)
+
+    response = _post(tablet, f"/api/v1/queue-tickets/{ticket.id}/set-status/",
+                     {"status": "milling", "line_id": inactive.id if line_id == "inactive" else line_id})
+
+    assert response.status_code == 400 and response.json()["code"] == "invalid_line"
+    ticket.refresh_from_db()
+    assert ticket.status == QueueTicket.STATUS_QUEUED and not MillingBatch.objects.filter(ticket=ticket).exists()

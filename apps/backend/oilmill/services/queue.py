@@ -79,6 +79,7 @@ from ..models import (
     Customer,
     MillingBatch,
     OilSettlement,
+    ProcessingLine,
     QueueTicket,
     SianOperation,
     Weighing,
@@ -283,9 +284,22 @@ def _completion_warnings(result):
     return []
 
 
+def _line(ticket, line_id=None):
+    """The line of a milling: the one named (400 ``invalid_line`` unless active), else the line of the partita's
+    booking slot, else the only active line of the mill (None with several)."""
+    if line_id is not None:
+        line = ProcessingLine.objects.filter(pk=line_id, is_active=True).first()
+        if line is None:
+            raise QueueError("La linea indicata non esiste o non è attiva.", 400, code="invalid_line", field="line_id")
+        return line
+    if ticket.booking_id is not None:
+        return ticket.booking.slot.line
+    return ProcessingLine.for_batch(None)
+
+
 def transition(ticket_id, next_status, *, actor, oil_liters=None, oil_yield=None, oil_kg=None, position=None,
                event_type="queue.status_changed", expect_status=None, occurred_at=None, allow_already_applied=False,
-               override_reason=None, destination=None, tank_id=None):
+               override_reason=None, destination=None, tank_id=None, line_id=None):
     """Move a ticket to ``next_status``; returns (ticket, audit event), or (ticket, None) when
     the move was already applied (then ``ticket.already_applied`` is True). The oil
     (``oil_kg`` or ``oil_liters``) is recorded on milling → completed. ``ticket.warnings``: the
@@ -351,7 +365,7 @@ def transition(ticket_id, next_status, *, actor, oil_liters=None, oil_yield=None
             fields.append("position")
         elif next_status == Q.STATUS_MILLING:
             if batch is None:
-                MillingBatch.objects.create(ticket=ticket, started_at=when)
+                MillingBatch.objects.create(ticket=ticket, started_at=when, line=_line(ticket, line_id))
             elif current == Q.STATUS_COMPLETED:
                 _oil_locked(batch, current)  # ADM-1: a delivered (or locked) oil is not reopened
                 batch.completed_at = None  # reopened: the oil recorded so far stays
@@ -368,6 +382,8 @@ def transition(ticket_id, next_status, *, actor, oil_liters=None, oil_yield=None
                                      started_at=iso(batch.started_at))
                 when = batch.started_at  # a start sent a little ahead (clock skew of the tablet)
             batch.completed_at = when
+            if line_id is not None or batch.line_id is None:  # before the hooks: the "a freddo" reads the line
+                batch.line = _line(ticket, line_id)
             _record_on(batch, ticket, oil_kg=oil_kg, oil_liters=oil_liters, oil_yield=oil_yield)
             batch.save()
             completed_batch = batch
@@ -521,7 +537,7 @@ def _start_queued(free_slots, *, actor, now):
             before_started = _snapshot(ticket)
             ticket.status = Q.STATUS_MILLING
             ticket.save(update_fields=["status", "updated_at"])
-            batch, created = MillingBatch.objects.get_or_create(ticket=ticket, defaults={"started_at": now})
+            batch, created = MillingBatch.objects.get_or_create(ticket=ticket, defaults={"started_at": now, "line": _line(ticket)})
             if not created and batch.started_at is None:
                 batch.started_at = now
                 batch.save(update_fields=["started_at"])

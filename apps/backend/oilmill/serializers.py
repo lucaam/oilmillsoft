@@ -566,6 +566,8 @@ class MillingBatchSerializer(serializers.ModelSerializer):
     # ADM-2 (wave E): where the oil went at the completion, "" (before wave E, read as T0A),
     # "t0a" or "t0b", and the T0B tank as {id, code, sian_code} (select_related by the views)
     storage_tank = serializers.SerializerMethodField()
+    # the line that milled it ({id, code, name}), named at the start or the completion
+    line = serializers.SerializerMethodField()
 
     def get_yield_percent(self, obj):
         from .services.oil import yield_percent
@@ -577,6 +579,11 @@ class MillingBatchSerializer(serializers.ModelSerializer):
             return None
         tank = obj.storage_tank
         return {"id": tank.id, "code": tank.code, "sian_code": tank.sian_code}
+
+    def get_line(self, obj):
+        if obj.line_id is None:
+            return None
+        return {"id": obj.line.id, "code": obj.line.code, "name": obj.line.name}
 
     class Meta:
         model = MillingBatch
@@ -593,6 +600,7 @@ class MillingBatchSerializer(serializers.ModelSerializer):
             "notes",
             "sian_mode",
             "storage_tank",
+            "line",
             "version",  # If-Match of PATCH /milling-batches/{id}/
         ]
         read_only_fields = fields

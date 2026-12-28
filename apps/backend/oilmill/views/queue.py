@@ -56,7 +56,8 @@ class QueueTicketViewSet(StaffSummariesViewMixin, viewsets.ModelViewSet):
     # provenance (it was one query per ticket); has_charge_lines: whether the partita has F3
     # charge lines, for ``has_charges`` (a subquery, not a query per ticket)
     queryset = (
-        QueueTicket.objects.select_related("customer", "batch", "batch__storage_tank", "campaign", "settlement", "booking__slot")
+        QueueTicket.objects.select_related("customer", "batch", "batch__storage_tank", "batch__line", "campaign", "settlement",
+                                           "booking__slot")
         .prefetch_related(
             Prefetch(
                 "weighings",
@@ -472,7 +473,8 @@ class QueueTicketViewSet(StaffSummariesViewMixin, viewsets.ModelViewSet):
         try:
             occurred_at = _occurred_at(request.data.get("occurred_at"))
             oil = _oil_inputs(request)
-            seams = {"override_reason": _override_reason(request.data), **_destination_from(request.data)}
+            seams = {"override_reason": _override_reason(request.data), **_destination_from(request.data),
+                     "line_id": _line_id_from(request.data)}
         except _BadRequest as exc:
             return error_response(str(exc), exc.code)
         except ValueError as exc:
@@ -653,6 +655,16 @@ def _destination_from(data):
     return {"destination": destination, "tank_id": tank_id}
 
 
+def _line_id_from(data):
+    """``line_id`` of a start or a completion: None when absent, an id otherwise (_BadRequest ``invalid_line``)."""
+    value = data.get("line_id")
+    if value in (None, ""):
+        return None
+    if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
+        raise _BadRequest("La linea indicata non esiste o non è attiva.", "invalid_line")
+    return value
+
+
 def _group_from(data):
     """The provenance group of an enqueue request (``suggestion.group`` sent back at the top
     level): only the keys present, validated; None when there is none."""
@@ -706,7 +718,7 @@ class MillingBatchViewSet(viewsets.ModelViewSet):
     and the milling history. Queue operators only (it was IsAuthenticated with the roles
     checked in the methods)."""
 
-    queryset = MillingBatch.objects.select_related("ticket", "ticket__customer", "storage_tank").all()
+    queryset = MillingBatch.objects.select_related("ticket", "ticket__customer", "storage_tank", "line").all()
     serializer_class = MillingBatchSerializer
     permission_classes = [roles_required(*QUEUE_OPERATORS)]
     http_method_names = ["get", "patch", "head", "options"]
