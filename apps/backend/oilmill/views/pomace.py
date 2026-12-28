@@ -60,6 +60,7 @@ from django.db.models import Sum
 from django.urls import path
 from django.utils import timezone
 from rest_framework import status
+from rest_framework.permissions import SAFE_METHODS
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -89,6 +90,15 @@ DEFAULT_PAGE_SIZE = 25
 MAX_PAGE_SIZE = 200
 POMACE = capability("byproducts.pomace")
 ADJUST = policy_roles("stock_adjustment_roles")
+
+
+class WaterOpeningBalance(ADJUST):
+    """``stock_adjustment_roles`` for an opening balance of the water, as for the pomace's."""
+
+    def has_permission(self, request, view):
+        if request.method in SAFE_METHODS or body(request).get("kind") != VWM.KIND_OPENING_BALANCE:
+            return True
+        return super().has_permission(request, view)
 MOVEMENT_PROJECTION = ("id", "kind", "direction", "kg", "m3", "destination", "reverses_id", "container_id", "warnings")
 
 
@@ -559,7 +569,7 @@ def _water_queryset():
 
 
 class WaterMovementsView(APIView):
-    permission_classes = [POMACE]
+    permission_classes = [POMACE, WaterOpeningBalance]
 
     def get(self, request):
         queryset = _water_queryset().order_by("-occurred_at", "-id")
