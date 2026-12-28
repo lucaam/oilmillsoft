@@ -19,7 +19,7 @@ export default function LogoutDialog() {
 
   if (request.kind === 'offline') {
     return (
-      <Modal opened onClose={() => close('ok')} title={t('offline.logout.offline_title')} data-test-subj="logout-offline-modal">
+      <Modal opened onClose={() => close('ok')} title={t('offline.logout.offline_title')} attributes={{ content: { 'data-test-subj': 'logout-offline-modal' } }}>
         <Stack gap="md">
           <Text size="sm">{t('offline.logout.offline_text')}</Text>
           <Group justify="flex-end">
@@ -31,7 +31,7 @@ export default function LogoutDialog() {
   }
 
   return (
-    <Modal opened onClose={() => close('cancel')} title={t('offline.logout.pending_title', { count: request.pending })} data-test-subj="logout-pending-modal">
+    <Modal opened onClose={() => close('cancel')} title={t('offline.logout.pending_title', { count: request.pending })} attributes={{ content: { 'data-test-subj': 'logout-pending-modal' } }}>
       <Stack gap="md">
         <Text size="sm">{t('offline.logout.pending_keep', { count: request.pending })}</Text>
         {request.personal > 0 && <Text size="sm">{t('offline.logout.pending_personal', { count: request.personal })}</Text>}
