@@ -322,7 +322,14 @@ class WeighingSettingsView(APIView):
         config = WeighingConfiguration.get_current()
         serializer = WeighingConfigurationSerializer(config, data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
-        serializer.save()
+        before = {field: str(getattr(config, field)) for field in serializer.validated_data}
+        with transaction.atomic():
+            serializer.save()
+            after = {field: str(getattr(config, field)) for field in before}
+            changed = sorted(field for field in before if before[field] != after[field])
+            if changed:
+                audit("settings.weighing_changed", {"fields": changed}, actor=request.user, target=config,
+                      before={field: before[field] for field in changed}, after={field: after[field] for field in changed})
         return Response(serializer.data)
 
 
