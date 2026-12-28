@@ -4,7 +4,7 @@ from decimal import ROUND_HALF_UP, Decimal
 from django.contrib.auth import get_user_model
 from django.db import models as django_models
 from django.db import transaction
-from django.db.models import Sum
+from django.db.models import Count, Sum
 from django.db.utils import OperationalError, ProgrammingError
 from django.utils import timezone
 from rest_framework import permissions, status
@@ -15,8 +15,10 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from ..device_auth import DeviceTokenAuthentication, device_scope
+from ..errors import DomainError
 from ..models import (
     AppConfiguration,
+    Campaign,
     Customer,
     DeviceToken,
     MillingBatch,
@@ -36,6 +38,7 @@ from ..serializers import (
 )
 from ..services import analytics
 from ..services.audit import record as audit
+from ..services.common import start_of, text
 from ..services.insights import build_operations_insights
 from ..services.pricing import PRICE_STEP
 from ..services.sso import sso_active
@@ -61,12 +64,57 @@ def _dashboard_decimal(value, quantum):
     return str(Decimal(value).quantize(quantum, rounding=ROUND_HALF_UP))
 
 
+ACTIVE_STATUSES = (QueueTicket.STATUS_REGISTERED, QueueTicket.STATUS_ACCEPTED, QueueTicket.STATUS_QUEUED,
+                   QueueTicket.STATUS_MILLING)
+DONE_STATUSES = (QueueTicket.STATUS_COMPLETED, QueueTicket.STATUS_COLLECTED)
+
+
+def _campaign_from(request):
+    """The campaign of ``?campaign=`` (an id or a label such as ``2025/26``), else the current one."""
+    raw = (request.query_params.get("campaign") or "").strip()
+    if not raw:
+        return Campaign.current()
+    campaign = Campaign.objects.filter(**({"pk": int(raw)} if raw.isdigit() else {"label": raw})).first()
+    if campaign is None:
+        raise DomainError(404, "not_found", "Campagna non trovata.", field="campaign")
+    return campaign
+
+
+def _campaign_ref(campaign):
+    return {"id": campaign.id, "label": campaign.label, "start_date": campaign.start_date.isoformat(),
+            "end_date": campaign.end_date.isoformat(), "is_current": campaign.is_current}
+
+
+def _campaign_totals(campaign):
+    """``(totals, done)``: what the campaign weighed (validated weighings by their day) and milled (by the
+    completion day, as the campaign statistics), oil in kg first; ``done``: its completed and collected partite."""
+    start, end = start_of(campaign.start_date), start_of(campaign.end_date + timedelta(days=1))
+    weighed = Weighing.objects.filter(is_validated=True, occurred_at__gte=start, occurred_at__lt=end).aggregate(
+        count=Count("id"), customers=Count("customer", distinct=True))
+    milled = MillingBatch.objects.filter(completed_at__gte=start, completed_at__lt=end).aggregate(
+        kg=Sum("oil_kg"), liters=Sum("oil_liters"),
+        own_kg=Sum("oil_kg", filter=django_models.Q(ticket__account=QueueTicket.ACCOUNT_OWN)))
+    done = dict(
+        QueueTicket.objects.filter(status__in=DONE_STATUSES, batch__completed_at__gte=start, batch__completed_at__lt=end)
+        .values("status").annotate(count=Count("id")).values_list("status", "count")
+    )
+    kg, own_kg = milled["kg"] or Decimal("0"), milled["own_kg"] or Decimal("0")
+    return {
+        "weighings": weighed["count"],
+        "customers": weighed["customers"],
+        "oil_kg_total": text(kg),
+        "oil_kg_third_party": text(kg - own_kg),
+        "oil_kg_own": text(own_kg),
+        "oil_liters_total": text(milled["liters"] or 0),
+    }, done
+
+
 @api_view(["GET"])
 @permission_classes([roles_required(*STAFF)])  # the predictions carry customer names
 def dashboard_summary(request):
-    """Staff dashboard. Quantities are decimal strings quantized like their columns (never
-    floats): kg with 3 decimals, litres with 2, the tank fill percentage with 1. The minimum
-    and maximum weighing of the period are null when the period has none."""
+    """The office's dashboard of a SIAN campaign (``?campaign=``, default the current one); the active
+    states of the queue are those of now. Quantities are decimal strings quantized like their columns."""
+    campaign = _campaign_from(request)
     today = timezone.localdate()
 
     # ─── period parameter ─────────────────────────────────────────
@@ -118,11 +166,13 @@ def dashboard_summary(request):
         min_kg=django_models.Min("net_kg"),
     )
 
-    # ─── queue counts ─────────────────────────────────────────────
-    queue_counts = {
-        status_code: QueueTicket.objects.filter(status=status_code).count()
-        for status_code, _label in QueueTicket.STATUS_CHOICES
-    }
+    # ─── queue counts: the active states now, the done ones of the campaign ──
+    campaign_totals, done = _campaign_totals(campaign)
+    queue_counts = dict(
+        QueueTicket.objects.filter(status__in=ACTIVE_STATUSES).values("status").annotate(count=Count("id"))
+        .values_list("status", "count")
+    )
+    queue_counts.update(done)
 
     # ─── tanks ────────────────────────────────────────────────────
     tanks = StorageTank.objects.prefetch_related("movements").all()
@@ -141,18 +191,19 @@ def dashboard_summary(request):
 
     oil_in_tanks_total = sum((liters for _tank, liters in tank_liters), Decimal("0"))
     olive_kg_today = Weighing.objects.filter(occurred_at__date=today, is_validated=True).aggregate(total=Sum("net_kg"))["total"]
-    oil_liters_total = MillingBatch.objects.aggregate(total=Sum("oil_liters"))["total"]
     operations = build_operations_insights()
+    previous = Campaign.objects.filter(start_date__lt=campaign.start_date).order_by("-start_date").first()
 
     return Response({
         "period": period,
+        "campaign": _campaign_ref(campaign),
+        "previous_campaign": {"id": previous.id, "label": previous.label} if previous else None,
         "devices": device_status(),
         "totals": {
-            "customers":         Customer.objects.count(),
-            "weighings":         Weighing.objects.filter(is_validated=True).count(),
-            "queued_tickets":    QueueTicket.objects.filter(status=QueueTicket.STATUS_QUEUED).count(),
+            **campaign_totals,
+            "customers_total":   Customer.objects.count(),
+            "queued_tickets":    queue_counts.get(QueueTicket.STATUS_QUEUED, 0),
             "olive_kg_today":    _dashboard_decimal(olive_kg_today or 0, _DASHBOARD_KG),
-            "oil_liters_total":  _dashboard_decimal(oil_liters_total or 0, _DASHBOARD_LITERS),
             "storage_tanks":     StorageTank.objects.count(),
             "active_tanks":      sum(1 for _tank, liters in tank_liters if liters > 0),
             "oil_in_tanks_total": _dashboard_decimal(oil_in_tanks_total, _DASHBOARD_LITERS),
@@ -169,7 +220,7 @@ def dashboard_summary(request):
             # legacy key kept for backwards compat
             "daily_weights":  period_weights,
             "queue_by_status": [
-                {"status": status_code, "label": label, "count": queue_counts[status_code]}
+                {"status": status_code, "label": label, "count": queue_counts.get(status_code, 0)}
                 for status_code, label in QueueTicket.STATUS_CHOICES
             ],
             "oil_by_tank": oil_by_tank,
