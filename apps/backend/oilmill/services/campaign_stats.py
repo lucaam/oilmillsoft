@@ -56,9 +56,10 @@ _AS_OF = re.compile(r"^(\d{2})-(\d{2})$")
 class StatsError(ValueError):
     """A bad query (400): ``code`` is stable for the client."""
 
-    def __init__(self, message, code="invalid"):
+    def __init__(self, message, code="invalid", field=None):
         super().__init__(message)
         self.code = code
+        self.field = field
 
 
 def _q(value, quantum) -> str:
@@ -96,12 +97,12 @@ def parse_as_of(text):
         return today.month, today.day
     match = _AS_OF.match(text)
     if not match:
-        raise StatsError("as_of deve essere nel formato MM-GG.", "invalid_as_of")
+        raise StatsError("La data di confronto è nel formato MM-GG.", "invalid_as_of", "as_of")
     month, day = int(match.group(1)), int(match.group(2))
     try:
         date(2024, month, day)  # a leap year: 02-29 is a valid day of some years
     except ValueError:
-        raise StatsError("as_of non è una data valida.", "invalid_as_of") from None
+        raise StatsError("La data di confronto non è una data valida.", "invalid_as_of", "as_of") from None
     return month, day
 
 
@@ -342,7 +343,7 @@ def _sort_key(order):
     descending = order.startswith("-")
     field = order.lstrip("-")
     if field not in CUSTOMER_ORDERS:
-        raise StatsError(f"order deve essere uno di: {', '.join(CUSTOMER_ORDERS)} (con - per decrescente).", "invalid_order")
+        raise StatsError(f"L'ordinamento è uno di: {', '.join(CUSTOMER_ORDERS)} (con - per decrescente).", "invalid_order", "order")
     return field, descending
 
 
@@ -524,7 +525,7 @@ def zones(campaign, by="customer_comune", *, as_of=None):
     that zone. Zones: the customer's comune or province, or the origin comune of the delivery
     (its first parcel). No value: the row with ``code`` null ("not indicated")."""
     if by not in ZONE_KINDS:
-        raise StatsError(f"by deve essere uno di: {', '.join(ZONE_KINDS)}.", "invalid_zone")
+        raise StatsError(f"Il raggruppamento è uno di: {', '.join(ZONE_KINDS)}.", "invalid_zone", "by")
     item = window(campaign, as_of)
     if by == "origin_comune":
         key_expression = _first_parcel_comune()

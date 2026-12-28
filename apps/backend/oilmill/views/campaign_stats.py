@@ -19,7 +19,8 @@ StaffOnly = roles_required(*STAFF)
 
 
 def _error(error):
-    return Response({"detail": str(error), "code": error.code}, status=status.HTTP_400_BAD_REQUEST)
+    return Response({"detail": str(error), "code": error.code, **({"field": error.field} if error.field else {})},
+                    status=status.HTTP_400_BAD_REQUEST)
 
 
 def _not_found():
@@ -41,10 +42,10 @@ def _int(request, name, default, *, minimum=0, maximum=None):
     try:
         value = int(raw)
     except ValueError:
-        raise stats.StatsError(f"{name} deve essere un numero intero.", f"invalid_{name}") from None
+        raise stats.StatsError("Serve un numero intero.", f"invalid_{name}", name) from None
     if value < minimum or (maximum is not None and value > maximum):
         bound = f"tra {minimum} e {maximum}" if maximum is not None else f"almeno {minimum}"
-        raise stats.StatsError(f"{name} deve essere {bound}.", f"invalid_{name}")
+        raise stats.StatsError(f"Serve un numero {bound}.", f"invalid_{name}", name)
     return value
 
 
@@ -67,9 +68,9 @@ def campaign_comparison(request):
             try:
                 ids = [int(part) for part in raw.split(",") if part.strip()]
             except ValueError:
-                raise stats.StatsError("ids deve essere un elenco di numeri separati da virgola.", "invalid_ids") from None
+                raise stats.StatsError("Le campagne sono id separati da virgola.", "invalid_ids", "ids") from None
             if not ids or len(ids) > stats.MAX_CAMPAIGNS:
-                raise stats.StatsError(f"ids deve avere da 1 a {stats.MAX_CAMPAIGNS} campagne.", "invalid_ids")
+                raise stats.StatsError(f"Indica da 1 a {stats.MAX_CAMPAIGNS} campagne.", "invalid_ids", "ids")
             found = Campaign.objects.in_bulk(ids)
             if len(found) != len(set(ids)):
                 return _not_found()

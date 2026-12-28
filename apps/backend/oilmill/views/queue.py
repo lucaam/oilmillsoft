@@ -41,6 +41,7 @@ from .common import (
     _has_any_role,
     _role_forbidden,
     error_response,
+    int_param,
 )
 
 # wave E (docs/specs/amministrazione-sian-pacchetti.md §1.5): refusals raised by the seams of the
@@ -202,7 +203,7 @@ class QueueTicketViewSet(StaffSummariesViewMixin, mixins.ListModelMixin, mixins.
             group = None if weighing_ids is not None else _group_from(request.data)
             target = target_from(request.data)
         except _BadRequest as exc:
-            return error_response(str(exc), exc.code)
+            return exc.response()
         except ValueError as exc:
             return error_response(str(exc), "invalid_group")
         result, error = self._queue_call(queue_service.enqueue_request, customer, actor=request.user,
@@ -218,9 +219,9 @@ class QueueTicketViewSet(StaffSummariesViewMixin, mixins.ListModelMixin, mixins.
         try:
             weighing_ids = _weighing_ids_from(request.data)
         except _BadRequest as exc:
-            return error_response(str(exc), exc.code)
+            return exc.response()
         if weighing_ids is None:
-            return error_response("Indica le pesate da aggiungere alla partita.", "invalid_weighing_ids")
+            return error_response("Indica le pesate da aggiungere alla partita.", "invalid_weighing_ids", field="weighing_ids")
         result, error = self._queue_call(queue_service.attach, int(pk), weighing_ids, actor=request.user)
         if error:
             return error
@@ -229,13 +230,13 @@ class QueueTicketViewSet(StaffSummariesViewMixin, mixins.ListModelMixin, mixins.
     def _customer_from(self, request):
         customer_id = request.data.get("customer_id")
         if not customer_id:
-            return None, error_response("customer_id obbligatorio", "customer_required")
+            return None, error_response("Indica il cliente.", "customer_required", field="customer_id")
         try:
             customer = Customer.objects.filter(pk=int(customer_id)).first()
         except (TypeError, ValueError):
-            return None, error_response("customer_id non valido", "customer_required")
+            return None, error_response("Il cliente indicato non è valido.", "customer_required", field="customer_id")
         if customer is None:
-            return None, Response({"detail": "Cliente non trovato", "code": "not_found"}, status=status.HTTP_404_NOT_FOUND)
+            return None, error_response("Cliente non trovato.", "not_found", status.HTTP_404_NOT_FOUND, field="customer_id")
         return customer, None
 
     @staticmethod
@@ -256,10 +257,7 @@ class QueueTicketViewSet(StaffSummariesViewMixin, mixins.ListModelMixin, mixins.
             return err
 
         # Retention purge runs in the scheduled task purge_audit_events, never on a read.
-        try:
-            limit = max(1, min(int(request.query_params.get("limit", 40)), 100))
-        except (TypeError, ValueError):
-            return Response({"detail": "Parametro limit non valido."}, status=status.HTTP_400_BAD_REQUEST)
+        limit = max(1, min(int_param(request, "limit") or 40, 100))
         qs = AuditEvent.objects.filter(event_type__startswith="queue.")
         cutoff = retention_cutoff()
         if cutoff is not None:
@@ -287,11 +285,11 @@ class QueueTicketViewSet(StaffSummariesViewMixin, mixins.ListModelMixin, mixins.
         if not event_id:
             ticket_id = request.data.get("ticket_id")
             if ticket_id is None:
-                return error_response("event_id o ticket_id obbligatorio.", "invalid_request")
+                return error_response("Indica l'operazione da annullare.", "invalid_request", field="event_id")
             try:
                 ticket_id = int(ticket_id)
             except (TypeError, ValueError):
-                return error_response("ticket_id non valido.", "invalid_request")
+                return error_response("La partita indicata non è valida.", "invalid_request", field="ticket_id")
             event = queue_service.latest_undoable_event(ticket_id)
             if event is None:
                 return Response({"detail": "Nessun evento coda annullabile trovato per questo ticket.", "code": "not_found"}, status=status.HTTP_404_NOT_FOUND)
@@ -398,19 +396,19 @@ class QueueTicketViewSet(StaffSummariesViewMixin, mixins.ListModelMixin, mixins.
         statuses = {value for value, _label in QueueTicket.STATUS_CHOICES}
         next_status = (request.data.get("status") or "").strip()
         if next_status not in statuses:
-            return error_response("Stato non valido", "invalid_status")
+            return error_response("Stato non valido.", "invalid_status", field="status")
         expect_status = request.data.get("expect_status")
         if expect_status in (None, ""):
             expect_status = None
         elif expect_status not in statuses:
-            return error_response("expect_status non valido: indica uno stato della coda.", "invalid_expect_status")
+            return error_response("Lo stato atteso non è uno stato della coda.", "invalid_expect_status", field="expect_status")
         try:
             occurred_at = _occurred_at(request.data.get("occurred_at"))
             oil = _oil_inputs(request)
             seams = {"override_reason": _override_reason(request.data), **_destination_from(request.data),
                      "line_id": _line_id_from(request.data)}
         except _BadRequest as exc:
-            return error_response(str(exc), exc.code)
+            return exc.response()
         except ValueError as exc:
             return error_response(str(exc), "invalid_oil")
         return self._transition_response(request, pk, next_status, expect_status=expect_status, occurred_at=occurred_at,
@@ -453,7 +451,7 @@ class QueueTicketViewSet(StaffSummariesViewMixin, mixins.ListModelMixin, mixins.
             oil = _oil_inputs(request)
             destination = _destination_from(request.data)
         except _BadRequest as exc:
-            return error_response(str(exc), exc.code)
+            return exc.response()
         except ValueError as exc:
             return error_response(str(exc), "invalid_oil")
         # absent key: no check (older clients); null: nothing should complete; an id: that one
@@ -464,7 +462,8 @@ class QueueTicketViewSet(StaffSummariesViewMixin, mixins.ListModelMixin, mixins.
                     raise TypeError
                 expected = int(expected)
             except (TypeError, ValueError):
-                return error_response("expected_completed_id non valido: indica l'id di una partita o null.", "invalid_expected_completed_id")
+                return error_response("La partita da completare non è valida: indica il suo id o null.",
+                                      "invalid_expected_completed_id", field="expected_completed_id")
         result, error = self._queue_call(queue_service.advance, actor=request.user, **oil, **destination,
                                          expected_completed_id=expected)
         if error:
@@ -480,9 +479,13 @@ def _oil_inputs(request):
 
 
 class _BadRequest(ValueError):
-    def __init__(self, message, code):
+    def __init__(self, message, code, field=None):
         super().__init__(message)
         self.code = code
+        self.field = field
+
+    def response(self):
+        return error_response(str(self), self.code, **({"field": self.field} if self.field else {}))
 
 
 MAX_WEIGHING_IDS = 500
@@ -498,7 +501,7 @@ def _weighing_ids_from(data):
         not isinstance(value, list) or not value or len(value) > MAX_WEIGHING_IDS
         or any(isinstance(item, bool) or not isinstance(item, int) or item <= 0 for item in value)
     ):
-        raise _BadRequest(f"weighing_ids: elenco di id di pesata (da 1 a {MAX_WEIGHING_IDS}).", "invalid_weighing_ids")
+        raise _BadRequest(f"Indica da 1 a {MAX_WEIGHING_IDS} pesate, con i loro id.", "invalid_weighing_ids", "weighing_ids")
     return sorted(set(value))
 
 
@@ -507,15 +510,15 @@ def target_from(data):
     rule); otherwise _BadRequest ``invalid_target``."""
     target, ticket_id = data.get("target"), data.get("target_ticket_id")
     if target is not None and ticket_id is not None:
-        raise _BadRequest("Indica una partita nuova oppure quella a cui aggiungere le pesate, non entrambe.", "invalid_target")
+        raise _BadRequest("Indica una partita nuova oppure quella a cui aggiungere le pesate, non entrambe.", "invalid_target", "target")
     if target is not None:
         if target != "new":
-            raise _BadRequest("La destinazione dell'accodamento è \"new\" o l'id di una partita.", "invalid_target")
+            raise _BadRequest("La destinazione dell'accodamento è \"new\" o l'id di una partita.", "invalid_target", "target")
         return "new"
     if ticket_id is None:
         return None
     if isinstance(ticket_id, bool) or not isinstance(ticket_id, int) or ticket_id <= 0:
-        raise _BadRequest("La partita indicata non è valida.", "invalid_target")
+        raise _BadRequest("La partita indicata non è valida.", "invalid_target", "target_ticket_id")
     return ticket_id
 
 
@@ -530,13 +533,14 @@ def _occurred_at(value):
     except ValueError:  # well formed but impossible (month 13)
         moment = None
     if moment is None or moment.tzinfo is None:
-        raise _BadRequest("occurred_at: data e ora ISO 8601 con fuso orario (es. 2026-11-12T10:03:12+01:00).", "occurred_at_invalid")
+        raise _BadRequest("Il momento del fatto è una data e ora ISO 8601 con il fuso orario (es. 2026-11-12T10:03:12+01:00).",
+                          "occurred_at_invalid", "occurred_at")
     now = timezone.now()
     max_age = queue_service.occurred_at_max_age()
     if not now - max_age <= moment <= now + queue_service.OCCURRED_AT_MAX_AHEAD:
         hours = int(max_age.total_seconds() // 3600)
-        raise _BadRequest(f"occurred_at fuori dall'intervallo accettato (ultime {hours} ore, al massimo 2 minuti avanti).",
-                          "occurred_at_out_of_range")
+        raise _BadRequest(f"Il momento del fatto è fuori dall'intervallo accettato (ultime {hours} ore, al massimo 2 minuti avanti).",
+                          "occurred_at_out_of_range", "occurred_at")
     return moment
 
 
@@ -550,10 +554,10 @@ def _override_reason(data):
     code = data.get("override_reason_code")
     day = data.get("override_reason_date")
     if value is not None and (not isinstance(value, str) or len(value) > MAX_OVERRIDE_REASON):
-        raise _BadRequest(f"override_reason: testo di al massimo {MAX_OVERRIDE_REASON} caratteri.", "invalid_override_reason")
+        raise _BadRequest(f"Il motivo ha al massimo {MAX_OVERRIDE_REASON} caratteri.", "invalid_override_reason", "override_reason")
     for name, extra in (("override_reason_code", code), ("override_reason_date", day)):
         if extra is not None and (not isinstance(extra, str) or len(extra) > 32):
-            raise _BadRequest(f"{name}: un codice o una data (AAAA-MM-GG).", "invalid_override_reason")
+            raise _BadRequest("Il codice del motivo è un testo breve, la sua data è nel formato AAAA-MM-GG.", "invalid_override_reason", name)
     if (code or "").strip() or (day or "").strip():
         return {"reason_code": code, "reason_date": day, "reason": value or ""}
     if value is None:
@@ -570,8 +574,8 @@ def _destination_from(data):
     if destination in (None, ""):
         destination = None
     elif not isinstance(destination, str) or destination.strip().lower() not in DESTINATIONS:
-        raise _BadRequest("destination: 't0a' (restituzione immediata), 't0b' (in deposito) o 'own' (conto proprio).",
-                          "invalid_destination")
+        raise _BadRequest("La destinazione dell'olio è 't0a' (restituzione immediata), 't0b' (in deposito) o 'own' (conto proprio).",
+                          "invalid_destination", "destination")
     else:
         destination = destination.strip().lower()
     tank_id = data.get("tank_id")
@@ -585,7 +589,7 @@ def _destination_from(data):
         except (TypeError, ValueError):
             tank_id = 0
         if tank_id <= 0:
-            raise _BadRequest("tank_id: l'id di una botte.", "invalid_tank_id")
+            raise _BadRequest("La botte indicata non è valida.", "invalid_tank_id", "tank_id")
     return {"destination": destination, "tank_id": tank_id}
 
 
@@ -595,7 +599,7 @@ def _line_id_from(data):
     if value in (None, ""):
         return None
     if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
-        raise _BadRequest("La linea indicata non esiste o non è attiva.", "invalid_line")
+        raise _BadRequest("La linea indicata non esiste o non è attiva.", "invalid_line", "line_id")
     return value
 
 
@@ -612,16 +616,16 @@ def _group_from(data):
         elif str(value).strip().lower() in ("false", "0", "no", ""):
             group["is_organic"] = False
         else:
-            raise ValueError("is_organic deve essere true o false.")
+            raise ValueError("Biologico è vero o falso.")
     if "certification" in data:
         value = data.get("certification") or ""
         if not isinstance(value, str) or value.strip().lower() not in ("", Weighing.CERTIFICATION_DOP, Weighing.CERTIFICATION_IGP):
-            raise ValueError("certification deve essere vuota, 'dop' o 'igp'.")
+            raise ValueError("La certificazione è vuota, 'dop' o 'igp'.")
         group["certification"] = value.strip().lower()
     if "certification_name" in data:
         value = data.get("certification_name") or ""
         if not isinstance(value, str) or len(value.strip()) > 120:
-            raise ValueError("certification_name: testo di al massimo 120 caratteri.")
+            raise ValueError("La denominazione ha al massimo 120 caratteri.")
         group["certification_name"] = value.strip()
     return group or None
 
@@ -673,7 +677,7 @@ class MillingBatchViewSet(viewsets.ModelViewSet):
             return error_response(str(exc), "invalid_oil")
         notes = request.data.get("notes")
         if notes is not None and not isinstance(notes, str):
-            return error_response("notes deve essere un testo.", "invalid_notes")
+            return error_response("Le note sono un testo.", "invalid_notes", field="notes")
         try:
             # the tank of a T0B milling follows the oil (services.stock: 409 stock_negative...)
             batch = queue_service.record_oil(batch.id, actor=request.user, notes=notes, expected_version=version, **oil)

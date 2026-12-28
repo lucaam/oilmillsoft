@@ -7,6 +7,7 @@ from django.utils import timezone
 from rest_framework import mixins, permissions, status, viewsets
 from rest_framework.authentication import SessionAuthentication
 from rest_framework.decorators import action
+from rest_framework.exceptions import PermissionDenied
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -45,6 +46,7 @@ from .common import (
     _record_audit_event,
     _role_forbidden,
     error_response,
+    int_param,
 )
 from .queue import target_from
 
@@ -109,7 +111,8 @@ class WeighingViewSet(StaffSummariesViewMixin, mixins.ListModelMixin, mixins.Ret
             return None
         if creating and request.data.get("applied_price_per_kg") in (None, ""):
             return None
-        return _role_forbidden("Il mulettista non può impostare i prezzi.")
+        return error_response("Il mulettista non imposta i prezzi.", "permission_denied", status.HTTP_403_FORBIDDEN,
+                              field="applied_price_per_kg")
 
     def _lifecycle(self, operation, *args, **kwargs):
         try:
@@ -149,7 +152,7 @@ class WeighingViewSet(StaffSummariesViewMixin, mixins.ListModelMixin, mixins.Ret
                 try:
                     customer = Customer.objects.get(pk=int(customer_id))
                 except (Customer.DoesNotExist, TypeError, ValueError):
-                    return Response({"detail": "Cliente non trovato.", "code": "not_found"}, status=status.HTTP_404_NOT_FOUND)
+                    return error_response("Cliente non trovato.", "not_found", status.HTTP_404_NOT_FOUND, field="customer_id")
             elif isinstance(create_customer_payload, dict):
                 if not has_role(request.user, *STAFF):
                     # Intake roles (forklift) may only register a name: membership (member
@@ -241,14 +244,15 @@ class WeighingViewSet(StaffSummariesViewMixin, mixins.ListModelMixin, mixins.Ret
         try:
             target = target_from(request.data)
         except ValueError as exc:
-            return error_response(str(exc), exc.code)
+            return exc.response()
         try:
             # under the capacity and the weighing's lock: two concurrent clicks used to race into a 500
             ticket, event = queue_service.enqueue_request(weighing.customer, weighing_ids=[weighing.id], target=target,
                                                           actor=request.user)
         except queue_service.QueueError as exc:
             if exc.code == "already_enqueued":  # e.g. the other click
-                return Response({"detail": "La pesata è già in coda.", "queue_ticket_id": exc.extra["queue_ticket_id"]})
+                return Response({"detail": "La pesata è già in coda.", "code": "already_enqueued",
+                                 "queue_ticket_id": exc.extra["queue_ticket_id"]})
             return Response(exc.as_dict(), status=exc.status)
         except PartitaError as exc:
             return error_response(str(exc), exc.code, exc.status)
@@ -273,10 +277,7 @@ class AuditEventsView(APIView):
     def get(self, request):
         if not _has_any_role(request.user, UserProfile.ROLE_SUPERUSER, UserProfile.ROLE_ADMIN, UserProfile.ROLE_OFFICE):
             return _role_forbidden("Permessi insufficienti per accedere agli eventi di audit.")
-        try:
-            limit = max(1, min(int(request.query_params.get("limit", 100)), 200))
-        except (TypeError, ValueError):
-            return Response({"detail": "Parametro limit non valido."}, status=status.HTTP_400_BAD_REQUEST)
+        limit = max(1, min(int_param(request, "limit") or 100, 200))
         event_type = request.query_params.get("event_type")
         qs = AuditEvent.objects.all()
         if event_type:
@@ -306,7 +307,7 @@ class WeighingIngestView(APIView):
     def post(self, request):
         token = request.auth if isinstance(request.auth, DeviceToken) else None
         if token is None and not has_role(request.user, *INTAKE):
-            return _role_forbidden("Permessi insufficienti per acquisire pesate.")
+            raise PermissionDenied("Permessi insufficienti per acquisire pesate.")
 
         serializer = WeighingIngestSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -315,18 +316,20 @@ class WeighingIngestView(APIView):
         if token is not None:
             foreign = sorted(sources - set(token.allowed_sources or []))
             if foreign:
-                return _role_forbidden(f"Il dispositivo '{token.name}' non può inviare pesate con source {foreign}.")
+                return error_response(f"Il dispositivo {token.name} non può inviare pesate di queste sorgenti: {', '.join(foreign)}.",
+                                      "source_not_allowed", status.HTTP_403_FORBIDDEN, field="source")
         else:
             # Device sources are reserved to the devices: a session could otherwise write
             # "scale_device" records and take their (source, source_ref) dedupe keys.
             reserved = sorted(sources & device_sources())
             if reserved:
-                return _role_forbidden(f"Le sorgenti {reserved} sono riservate ai dispositivi.")
+                return error_response(f"Queste sorgenti sono riservate ai dispositivi: {', '.join(reserved)}.", "source_not_allowed",
+                                      status.HTTP_403_FORBIDDEN, field="source")
 
         records = serializer.validated_data["records"]
         if token is not None and any(not item.get("source_ref") for item in records):
             # devices retry after timeouts: without a reference every retry would be a new weighing
-            return Response({"detail": "Ogni record di un dispositivo deve avere source_ref."}, status=status.HTTP_400_BAD_REQUEST)
+            return error_response("Ogni record di un dispositivo ha il suo riferimento.", "source_ref_required", field="source_ref")
 
         results = ingest_records(records, actor=request.user)
         created = sum(1 for item in results if item["status"] == "created")

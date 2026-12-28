@@ -48,6 +48,7 @@ from .common import (
     _get_or_create_profile,
     _has_any_role,
     _role_forbidden,
+    error_response,
 )
 
 # Dashboard quantities like their columns: kg 3 decimals (Weighing.net_kg), litres 2
@@ -257,9 +258,9 @@ def _revenue_range(params):
         date_from = _date.fromisoformat(params.get("date_from")) if params.get("date_from") else today
         date_to = _date.fromisoformat(params.get("date_to")) if params.get("date_to") else date_from
     except (TypeError, ValueError):
-        return None, Response({"detail": "Date non valide (AAAA-MM-GG)."}, status=status.HTTP_400_BAD_REQUEST)
+        return None, error_response("Le date sono nel formato AAAA-MM-GG.", "invalid_date")
     if date_to < date_from or (date_to - date_from).days >= MAX_RANGE_DAYS:
-        return None, Response({"detail": "Intervallo di date non valido (massimo un anno)."}, status=status.HTTP_400_BAD_REQUEST)
+        return None, error_response("L'intervallo di date va dalla prima all'ultima e dura al massimo un anno.", "invalid_range")
     return (date_from, date_to), None
 
 
@@ -290,18 +291,18 @@ class TodaysCustomerChargeDetailView(APIView):
         try:
             price_per_kg = Decimal(str(request.data.get("price_per_kg"))).quantize(PRICE_STEP, rounding=ROUND_HALF_UP)
         except (TypeError, ValueError, ArithmeticError):
-            return Response({"detail": "price_per_kg non valido."}, status=status.HTTP_400_BAD_REQUEST)
+            return error_response("Il prezzo al kg non è un numero.", "invalid_price", field="price_per_kg")
         if not price_per_kg.is_finite() or price_per_kg < 0 or price_per_kg > Decimal("999999.9999"):
-            return Response({"detail": "price_per_kg fuori intervallo."}, status=status.HTTP_400_BAD_REQUEST)
+            return error_response("Il prezzo al kg è fuori intervallo.", "invalid_price", field="price_per_kg")
         date_range, error = _revenue_range(request.data)
         if error:
             return error
         if not Customer.objects.filter(id=customer_id).exists():
-            return Response({"detail": "Cliente non trovato."}, status=status.HTTP_404_NOT_FOUND)
+            return error_response("Cliente non trovato.", "not_found", status.HTTP_404_NOT_FOUND)
         # a LifecycleError is 409 charges_closed (+ weighing_ids, queue_ticket_ids): nothing repriced
         ids = analytics.reprice(customer_id, price_per_kg, *date_range, actor=request.user)
         if not ids:
-            return Response({"detail": "Nessuna pesata validata per questo cliente nel periodo."}, status=status.HTTP_404_NOT_FOUND)
+            return error_response("Nessuna pesata validata per questo cliente nel periodo.", "no_weighings", status.HTTP_404_NOT_FOUND)
         row = next(row for row in analytics.revenue_by_customer(*date_range) if row["customer_id"] == customer_id)
         return Response(row)
 
