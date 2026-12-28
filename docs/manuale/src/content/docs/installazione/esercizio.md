@@ -7,7 +7,8 @@ sidebar:
 
 I controlli e le operazioni ricorrenti sul server in produzione. I comandi si lanciano dalla
 cartella del repository (`/opt/oilmillsoft`). La sintassi completa dei comandi è in
-[Comandi](/manuale/riferimento/comandi/).
+[Comandi](/manuale/riferimento/comandi/). Con HTTPS (Caddy) aggiungi
+`-f infra/https/compose.yml` dopo `-f docker-compose.prod.yml`.
 
 ## Stato dei servizi
 

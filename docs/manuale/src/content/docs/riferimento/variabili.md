@@ -38,9 +38,24 @@ I valori booleani accettano `true`, `1`, `yes`, `on` (vero) e qualsiasi altra co
 
 | Variabile | Obbligatoria | Default | Effetto |
 |---|---|---|---|
-| `OILMILL_SECURE_PROXY_SSL_HEADER` | no | `false` | Considera HTTPS le richieste con `X-Forwarded-Proto: https`. Con l'nginx attuale l'header arriva sempre `http` ([HTTPS](/manuale/installazione/https/#limiti-della-configurazione-attuale)). |
+| `OILMILL_SECURE_PROXY_SSL_HEADER` | no | `false` | Considera HTTPS le richieste con `X-Forwarded-Proto: https`. Con Caddy lo imposta l'override `infra/https/compose.yml` ([HTTPS](/manuale/installazione/https/)). |
 | `OILMILL_SECURE_COOKIES` | no | `false` | Cookie di sessione e CSRF solo su HTTPS. |
 | `OILMILL_HSTS_SECONDS` | no | `0` | Durata dell'header HSTS. Inviato solo su richieste riconosciute come HTTPS. |
+
+Con Caddy (override `infra/https/compose.yml`, blocco "HTTPS e notifiche push" di
+`.env.example`); le legge il servizio `caddy`:
+
+| Variabile | Obbligatoria | Default | Effetto |
+|---|---|---|---|
+| `OILMILL_TLS_MODE` | sì, con l'override | `acme_dns` in `.env.example` | `acme_dns` (dominio e Let's Encrypt via DNS) oppure `internal` (CA locale). Senza, il compose si ferma con un errore. |
+| `OILMILL_DOMAIN` | sì, con l'override | `frantoio.example.it` in `.env.example` | Il nome che i dispositivi aprono. In `internal` anche un nome della LAN o un IP. |
+| `OILMILL_ACME_EMAIL` | solo `acme_dns` | vuota | Indirizzo per gli avvisi di Let's Encrypt. |
+| `OILMILL_DNS_PROVIDER` | solo `acme_dns` | `cloudflare` | Il provider DNS del dominio. |
+| `OILMILL_DNS_API_TOKEN` | solo `acme_dns` | vuota | Token API del provider DNS; per Cloudflare con il permesso Zone › DNS › Edit. |
+| `OILMILL_CADDY_DNS_MODULE` | no | `github.com/caddy-dns/cloudflare@v0.2.4` | Il modulo DNS compilato nell'immagine di Caddy, per un provider diverso da Cloudflare. |
+
+L'override fissa per il backend `OILMILL_SECURE_PROXY_SSL_HEADER=true`,
+`OILMILL_SECURE_COOKIES=true` e `OILMILL_NUM_PROXIES=2`. Vedi [HTTPS](/manuale/installazione/https/).
 
 ## Sessioni e login
 
