@@ -164,7 +164,7 @@ TEXT = {
         "date": "Data e ora",
         "customer": "Cliente",
         "gross": "Lordo",
-        "boxes": "Cassette",
+        "boxes": "Cassoni",
         "tare": "Tara",
         "net": "Netto",
         "source": "Fonte",
