@@ -93,7 +93,8 @@
       "emptying": "Svuotamento in botte",
       "breakage": "Rottura",
       "reversal": "Storno",
-      "sale": "Vendita con DDT"
+      "sale": "Vendita con DDT",
+      "restock": "Rimesso in vendita"
     },
     "articles": {
       "new": "Nuovo articolo",

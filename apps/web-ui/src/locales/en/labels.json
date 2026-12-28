@@ -93,7 +93,8 @@
       "emptying": "Emptied into a tank",
       "breakage": "Breakage",
       "reversal": "Reversal",
-      "sale": "Sale with a DDT"
+      "sale": "Sale with a DDT",
+      "restock": "Back on sale"
     },
     "articles": {
       "new": "New article",

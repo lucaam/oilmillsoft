@@ -242,6 +242,21 @@ describe('StockTab: the lots of the mill', { timeout: 30_000 }, () => {
     await expectToast('DDT 13/2026 emesso.')
   })
 
+  it('names every kind of movement, the restock of a return too', async () => {
+    const movement = (id, kind, direction, quarantine = false) => ({ id, occurred_at: '2026-11-25T10:00:00+01:00', kind, format: FORMAT, units: 2,
+      direction, liters: '1.50', tank: null, kg: null, delivery_note: null, quarantine, reversed: false, reversible: false })
+    serve({
+      'GET /finished-goods/lots/': page([LOT]),
+      'GET /finished-goods/movements/': page([movement(5, 'return', 1, true), movement(6, 'restock', -1, true), movement(7, 'restock', 1)]),
+    })
+    wrap(<StockTab user={office} />)
+    fireEvent.click(within(await screen.findByTestId('fg-lot-row-L26-0012')).getByTestId('fg-lot-history'))
+    const history = await screen.findByTestId('fg-movements-L26-0012')
+    expect(await within(history).findByTestId('fg-movement-row-6')).toHaveTextContent('Rimesso in vendita')
+    expect(within(history).getByTestId('fg-movement-row-7')).toHaveTextContent('Rimesso in vendita')
+    expect(history).not.toHaveTextContent('restock')
+  })
+
   it('reverses a movement of a lot with its reason', async () => {
     const MOVEMENT = { id: 3, occurred_at: '2026-11-25T10:00:00+01:00', kind: 'gift', format: FORMAT, units: 10, direction: -1, liters: '7.50',
       tank: null, kg: null, delivery_note: null, quarantine: false, reversed: false, reversible: true }
