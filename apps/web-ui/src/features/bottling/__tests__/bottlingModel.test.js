@@ -16,8 +16,7 @@ import {
   tankCertification,
 } from '../bottlingModel'
 
-// The previews of the TL and the policy (amministrazione-sian-pacchetti.md §8.3, §8.6 ADM3-P02,
-// P03; domain opinion §1, decision 3): litres = units x capacity at the cent, never kg / density;
+// The previews of the TL and the policy: litres = units x capacity at the cent, never kg / density;
 // the density with 4 decimals; the lot format with the year and the progressive.
 describe('litres and density', () => {
   it('gives 150.00 L and 0.9160 for 29 cans of 5 L and 5 bottles of 1 L with 137.40 kg (ADM3-P02)', () => {
