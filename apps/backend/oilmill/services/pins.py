@@ -83,3 +83,17 @@ def verify_portal_key(link, key) -> bool:
     except signing.BadSignature:  # SignatureExpired included
         return False
     return constant_time_compare(value, _fingerprint(link))
+
+
+def customer_changed(weighing, previous_customer_id, *, actor):
+    """The weighing passed from a customer to another: its link is reissued, so the QR and the PIN
+    printed for the previous customer no longer open the new one's partita (caller holds the weighing)."""
+    from . import audit
+
+    if previous_customer_id is None or previous_customer_id == weighing.customer_id:
+        return
+    link = PublicLink.objects.select_for_update().filter(weighing=weighing).first()
+    if link is None:
+        return
+    link.reissue()
+    audit.record("public_link.reissued", {"weighing_id": weighing.pk, "cause": "customer_changed"}, actor=actor, target=link)

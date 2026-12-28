@@ -41,6 +41,7 @@ from ..errors import DomainError
 from ..models import DeliveryReceipt, QueueTicket, Weighing
 from ..permissions import ADMINS, STAFF, user_role
 from ..preconditions import check_version
+from . import pins
 from .audit import record as audit
 from .partita import total_kg
 
@@ -211,6 +212,7 @@ def edit(pk, changes, *, actor, expected_version=None):
                 _charges_open(_partita_of(weighing))
 
         before = _snapshot(weighing, changes)
+        previous_customer_id = weighing.customer_id
         for field, value in changes.items():
             setattr(weighing, field, value)
         fields = set(changes)
@@ -231,6 +233,7 @@ def edit(pk, changes, *, actor, expected_version=None):
                 weighing.tare_kg = weighing.gross_kg - weighing.net_kg
                 fields.add("tare_kg")
         weighing.save(update_fields=sorted(fields))
+        pins.customer_changed(weighing, previous_customer_id, actor=actor)
         if ticket is not None:
             ticket.olives_kg = total_kg(ticket)
             ticket.save(update_fields=["olives_kg", "updated_at"])
@@ -305,8 +308,10 @@ def assign_customer(pk, customer, *, actor, expected_version=None):
                                  code="weighing_in_partita", queue_ticket_id=weighing.queue_ticket_id)
         check_version(weighing, expected_version)
         before = _snapshot(weighing, ["customer"])
+        previous_customer_id = weighing.customer_id
         weighing.customer = customer
         weighing.save(update_fields=["customer"])
+        pins.customer_changed(weighing, previous_customer_id, actor=actor)
         audit(
             "weighing.customer_assigned",
             {"weighing_id": weighing.id, "customer_number": customer.customer_number},
