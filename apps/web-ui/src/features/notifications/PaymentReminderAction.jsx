@@ -10,8 +10,9 @@ import { can } from '../../capabilities'
 import { ErrorAlert, Notice } from '../../ui'
 import { CHANNELS, reasonKey, reasonsList } from './noticeText'
 
-// the 409 of POST /credits/remind/: every credit refused for this same reason
-const REFUSALS = Object.freeze(['no_open_credit', 'reminder_too_soon', 'recent_payment'])
+// the 409 of POST /credits/remind/: every credit refused for this same reason (the customer's
+// objection to the reminders among them)
+const REFUSALS = Object.freeze(['no_open_credit', 'reminder_too_soon', 'recent_payment', 'reminders_opt_out'])
 
 // A reminder of open credits to the customer: `reminder-open` (one credit) or `reminder-bulk`
 // (the selected ones), the modal with the channels, the preview with the last payment (POST

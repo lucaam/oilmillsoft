@@ -132,6 +132,22 @@ describe('PaymentReminderAction', () => {
     expect(onSent).toHaveBeenCalledTimes(1)
   })
 
+  it("reads the customer's objection (409 reminders_opt_out) as the outcome, with its reason", async () => {
+    routes({
+      'POST /credits/remind/preview/': PREVIEW,
+      'POST /credits/remind/': () => json({ detail: 'Il cliente si è opposto ai riepiloghi di pagamento.', code: 'reminders_opt_out' }, 409),
+    })
+    const onSent = vi.fn()
+    wrap(<PaymentReminderAction credits={[credit]} user={office} onSent={onSent} />)
+    fireEvent.click(screen.getByTestId('reminder-open'))
+    await screen.findByTestId('reminder-preview-body')
+    fireEvent.click(screen.getByTestId('reminder-send'))
+    expect(await screen.findByTestId('reminder-results')).toHaveAttribute('data-state', 'none')
+    expect(screen.getByTestId('reminder-result-reminders_opt_out')).toHaveTextContent('Il cliente si è opposto ai riepiloghi di pagamento: 1')
+    expect(screen.queryByTestId('reminder-error')).toBeNull()
+    expect(onSent).toHaveBeenCalledTimes(1)
+  })
+
   it('reads a replayed 409 (detail and code only) as the same outcome', async () => {
     routes({
       'POST /credits/remind/preview/': PREVIEW,
