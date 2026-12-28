@@ -56,6 +56,7 @@ from rest_framework import status
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from .. import oil_categories as oc
 from ..idempotency import idempotent
 from ..models import (
     AdminPolicy,
@@ -125,7 +126,7 @@ def article_payload(article, prices):
         "code": article.code,
         "name": article.name,
         "category": article.category,
-        "category_label": bottling.CATEGORIES.get(article.category, ""),
+        "category_label": oc.LABELS.get(article.category, ""),
         "format": bottling_views.format_ref(article.format),
         "is_active": article.is_active,
         "brand": article.brand,
@@ -256,7 +257,7 @@ def text_payload(kind, row):
         "updated_at": iso(row.updated_at),
     }
     if kind == "category":
-        data["category_label"] = bottling.CATEGORIES.get(row.category, "")
+        data["category_label"] = oc.LABELS.get(row.category, "")
     else:
         data["origin_label"] = bottling.ORIGIN_LABELS.get(row.origin_code, row.origin_code)
     return data

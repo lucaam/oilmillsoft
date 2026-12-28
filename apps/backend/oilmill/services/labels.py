@@ -384,7 +384,7 @@ def _article_values(data, *, creating):
         if category == oc.LAMPANTE:
             raise LabelError(409, "category_not_packageable", "L'olio lampante non si confeziona per la vendita al dettaglio.",
                              field="category", category=category)
-        if category not in bottling.PACKAGEABLE:
+        if category not in oc.PACKAGEABLE:
             raise LabelError(400, "invalid_article", "Categoria: evo o virgin.", field="category")
         values["category"] = category
     if "format_id" in data:
@@ -605,7 +605,7 @@ TEXT_MODELS = {"category": (CategoryLabelText, "category"), "origin": (OriginLab
 def _text_key(kind, value):
     if kind == "category":
         category = oc.normalize(value)
-        if category not in bottling.PACKAGEABLE:
+        if category not in oc.PACKAGEABLE:
             raise LabelError(400, "invalid_label_text", "Categoria: evo o virgin.", field="category")
         return category
     value = str(value).strip() if value not in (None, "") else ""
@@ -1157,7 +1157,7 @@ def compose(run, fmt, article, template, *, policy=None, best_before_style="day"
         missing = []
         if not run.best_before:
             missing.append("best_before")
-        if category not in bottling.PACKAGEABLE:
+        if category not in oc.PACKAGEABLE:
             missing.append("category")
         elif category != article.category:
             raise LabelError(409, "article_category_mismatch", f"Il lotto {run.lot_code} è {oc.label(category)}, l'articolo {article.code} no.",

@@ -93,17 +93,11 @@ REASON_MIN, REASON_MAX = stock.REASON_MIN, stock.REASON_MAX
 NOTES_MAX = 2000
 EVENT = "bottling.updated"
 
-# The categories of a TL: the vocabulary of a milling's oil (oilmill.oil_categories, domain
-# review of wave F, M1). The retail sale is for the extra virgin and the virgin olive oil (Reg.
-# UE 1308/2013 all. VII parte VIII, to be verified); the lampante never; the oil "in attesa di
+# The categories of a TL (oilmill.oil_categories): the extra virgin and the virgin are packaged (Reg. UE
+# 1308/2013 all. VII parte VIII, to be verified), the lampante never, the oil "in attesa di
 # classificazione" only with a confirmation (a question for the ICQRF); the olive oil and the
 # olive-pomace oil come from a refinery, never from a milling.
-CATEGORY_EVO = oc.EVO
-CATEGORY_LAMPANTE = oc.LAMPANTE
-CATEGORY_PENDING = oc.PENDING
-CATEGORIES = oc.LABELS  # {code: the guide's wording}
-PACKAGEABLE = oc.PACKAGEABLE
-NOT_PACKAGEABLE = frozenset({CATEGORY_LAMPANTE})
+NOT_PACKAGEABLE = frozenset({oc.LAMPANTE})
 UNCLASSIFIED_WARNING = "tl_unclassified"  # the confirmation a TL of oil "in attesa" asks
 # The SIAN origin macro-areas, "origine olive/olio per macroarea" (guida v6 §7.6 p. 55). "1" is
 # Italy (the policy's default); "13" is the oil of a DOP/IGP lot, "atto a divenire" until its
@@ -871,8 +865,8 @@ def parse_category(value) -> tuple:
     if not oc.is_known(category):
         raise BottlingError(409, "category_not_from_milling",
                             "Categoria non di una molitura: extravergine, vergine o in attesa di classificazione.",
-                            category=raw[:32], categories=sorted(PACKAGEABLE | {CATEGORY_PENDING}), field="category")
-    if category == CATEGORY_PENDING:
+                            category=raw[:32], categories=sorted(oc.PACKAGEABLE | {oc.PENDING}), field="category")
+    if category == oc.PENDING:
         return category, [{"code": UNCLASSIFIED_WARNING, "severity": "warning", "category": category}]
     return category, []
 
@@ -1290,7 +1284,7 @@ def reclassify_pending_lots(tank, category, *, actor, classified_at, owner=ANY_O
     """The live lots of ``tank`` bottled "in attesa di classificazione" after its last load and up to
     the day of ``classified_at`` take ``category`` (the classification of the tank's oil): their ids."""
     category = oc.normalize(category)
-    if category == CATEGORY_PENDING or not oc.is_known(category):
+    if category == oc.PENDING or not oc.is_known(category):
         return []
     tank_id = _pk(tank)
     day = classified_at if not isinstance(classified_at, datetime) else timezone.localtime(classified_at).date()
@@ -1302,7 +1296,7 @@ def reclassify_pending_lots(tank, category, *, actor, classified_at, owner=ANY_O
         last_load = (TankMovement.objects.filter(storage_tank_id=tank_id, kind__in=stock.LOAD_KINDS, moved_at__lt=until,
                                                  reversed_by__isnull=True)
                      .order_by("-moved_at", "-id").values_list("moved_at", flat=True).first())
-        lots = BottlingRun.objects.filter(tank_id=tank_id, category=CATEGORY_PENDING, reversed_at__isnull=True,
+        lots = BottlingRun.objects.filter(tank_id=tank_id, category=oc.PENDING, reversed_at__isnull=True,
                                           performed_at__lt=until)
         if last_load is not None:
             lots = lots.filter(performed_at__gt=last_load)
@@ -1313,15 +1307,15 @@ def reclassify_pending_lots(tank, category, *, actor, classified_at, owner=ANY_O
         locked = finished_goods.lock_runs(*lots.values_list("id", flat=True))
         updated = []
         for run in locked.values():
-            if run.category != CATEGORY_PENDING or run.reversed_at is not None:
+            if run.category != oc.PENDING or run.reversed_at is not None:
                 continue
             run.category = category
             run.save(update_fields=["category"])
             updated.append(run.id)
             audit("bottling.lot_reclassified", {
-                "run_id": run.id, "lot_code": run.lot_code, "tank_id": tank_id, "category_from": CATEGORY_PENDING,
+                "run_id": run.id, "lot_code": run.lot_code, "tank_id": tank_id, "category_from": oc.PENDING,
                 "category_to": category, "classified_on": day.isoformat(),
-            }, actor=actor, target=run, before={"category": CATEGORY_PENDING}, after={"category": category})
+            }, actor=actor, target=run, before={"category": oc.PENDING}, after={"category": category})
         if updated:
             staff_alerts.publish(EVENT, actor=actor, run_ids=updated)
     return updated

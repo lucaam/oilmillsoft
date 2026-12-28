@@ -46,6 +46,7 @@ from rest_framework import status
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from .. import oil_categories as oc
 from ..idempotency import idempotent
 from ..models import (
     AdminPolicy,
@@ -619,9 +620,9 @@ def policy_payload(policy):
     data["updated_at"] = iso(policy.updated_at)
     data["updated_by"] = username(policy.updated_by) if policy.updated_by_id else None
     data["next_lot"] = bottling.peek_lot(policy)
-    data["categories"] = list(bottling.CATEGORIES)
+    data["categories"] = list(oc.LABELS)
     data["not_packageable_categories"] = sorted(bottling.NOT_PACKAGEABLE)
-    data["confirm_categories"] = [bottling.CATEGORY_PENDING]  # packaged with acknowledge ["tl_unclassified"]
+    data["confirm_categories"] = [oc.PENDING]  # packaged with acknowledge ["tl_unclassified"]
     data["default_origin_code"] = policy.sian_default_origin_code or "1"
     data["origin_codes"] = list(bottling.ORIGIN_CODES)
     # the SIAN term of the late registrations of a TL (stock.registration_days, B3)
