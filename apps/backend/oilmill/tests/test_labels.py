@@ -483,6 +483,31 @@ def test_a_third_party_lot_prints_only_lot_tmc_and_campaign_by_default(office):
         assert "Maria" not in str(event.payload) and "Rossi" not in str(event.payload)
 
 
+def test_a_lot_bottled_without_its_tmc_gets_it_until_its_first_print(office):
+    _customer, _storage, _order, run, _five, _one = criteria_lot(bottles=0)
+    layout = template()
+    refused = post(office, PRINTS, print_body(run, layout=layout, units=29))
+    assert (refused.status_code, refused.json()["code"], refused.json()["fields"]) == (409, "label_data_missing", ["best_before"])
+    url = f"/api/v1/labels/lots/{run.id}/label-data/"
+    tmc = (timezone.localdate() + timedelta(days=500)).isoformat()
+    for bad, code in (("2026-02-30", "invalid_best_before"), (None, "invalid_best_before"),
+                      (timezone.localdate().isoformat(), "invalid_best_before"),
+                      ((timezone.localdate() - timedelta(days=1)).isoformat(), "tmc_before_bottling")):
+        answer = patch(office, url, {"best_before": bad})
+        assert (answer.status_code, answer.json()["code"], answer.json()["field"]) == (400, code, "best_before"), bad
+    saved = patch(office, url, {"best_before": tmc})
+    assert (saved.status_code, saved.json()["best_before"]) == (200, tmc)
+    assert BottlingRun.objects.get(pk=run.pk).best_before.isoformat() == tmc
+    event = AuditEvent.objects.get(event_type="labels.lot_data_updated")
+    assert (event.payload["fields"], event.before["best_before"], event.after["best_before"]) == (["best_before"], None, tmc)
+    made = post(office, PRINTS, print_body(run, layout=layout, units=29))
+    assert made.status_code == 201, made.content
+    # printed: the TMC on the labels stays the lot's
+    later = patch(office, url, {"best_before": (timezone.localdate() + timedelta(days=400)).isoformat()})
+    assert (later.status_code, later.json()["code"], later.json()["run_id"]) == (409, "lot_has_prints", run.id)
+    assert BottlingRun.objects.get(pk=run.pk).best_before.isoformat() == tmc
+
+
 # --- E-08: prints and reprints ---------------------------------------------------------------------
 
 

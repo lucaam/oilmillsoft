@@ -107,8 +107,9 @@ def test_a5_the_maxima_at_the_tmc_are_the_lots_data_through_the_api(client):
     run, fmt, _item, layout = ready()
     office = login(client, R.ROLE_OFFICE)
     url = f"/api/v1/labels/lots/{run.id}/label-data/"
-    assert office.get(url).json() == {"run_id": run.id, "lot_code": run.lot_code, "tmc_max_acidity": None, "tmc_max_peroxides": None,
-                                      "tmc_max_waxes": None, "tmc_max_k232": None, "tmc_max_k270": None, "analysis": None}
+    assert office.get(url).json() == {"run_id": run.id, "lot_code": run.lot_code, "best_before": run.best_before.isoformat(),
+                                      "tmc_max_acidity": None, "tmc_max_peroxides": None, "tmc_max_waxes": None, "tmc_max_k232": None,
+                                      "tmc_max_k270": None, "analysis": None}
     assert patch(office, url, {"tmc_max_acidity": "0.123"}).status_code == 400  # two decimals at most
     assert patch(office, url, {"other": "1"}).status_code == 400
     sample = OilSampleFactory(tank=None, owner=None, bottling_run=run, sampled_at=timezone.now())

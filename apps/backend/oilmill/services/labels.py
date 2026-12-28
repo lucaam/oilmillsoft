@@ -538,9 +538,10 @@ def attach_organic_logo(article_id, upload, *, actor):
 
 
 def lot_data(run) -> dict:
-    """The label data of a lot the user enters (domain fix A-5): the maximum values at the TMC, as text."""
-    return {field: (None if getattr(run, field) is None else text(getattr(run, field), Decimal(1).scaleb(-places)))
-            for field, _analysis_field, _label, _unit, places in TMC_MAXIMA}
+    """The label data of a lot the user enters: its TMC and the maximum values at the TMC, as text."""
+    return {"best_before": run.best_before.isoformat() if run.best_before else None,
+            **{field: (None if getattr(run, field) is None else text(getattr(run, field), Decimal(1).scaleb(-places)))
+               for field, _analysis_field, _label, _unit, places in TMC_MAXIMA}}
 
 
 def update_lot_data(run_id, data, *, actor):
@@ -550,7 +551,7 @@ def update_lot_data(run_id, data, *, actor):
     ``lot_reversed``. Under the lot's lock; audit ``labels.lot_data_updated`` (ids and values)."""
     if not isinstance(data, dict) or not data:
         raise LabelError(400, "invalid_lot_data", "Corpo non valido.")
-    allowed = {field for field, *_rest in TMC_MAXIMA}
+    allowed = {field for field, *_rest in TMC_MAXIMA} | {"best_before"}
     unknown = sorted(set(data) - allowed)
     if unknown:
         raise LabelError(400, "invalid_lot_data", f"Campi non ammessi: {', '.join(unknown)}.", fields=unknown)
@@ -569,6 +570,8 @@ def update_lot_data(run_id, data, *, actor):
             raise LabelError(404, "not_found", "Lotto non trovato.")
         if run.reversed_at is not None:
             raise LabelError(409, "lot_reversed", f"Il lotto {run.lot_code} è stato stornato.", run_id=run.id, lot_code=run.lot_code)
+        if "best_before" in data:
+            values["best_before"] = _lot_best_before(run, data["best_before"])
         check_maxima_against(run, lot_analysis(run), values)
         before = lot_data(run)
         for field, value in values.items():
@@ -580,6 +583,20 @@ def update_lot_data(run_id, data, *, actor):
                   actor=actor, target=run, before=before, after=after)
             staff_alerts.publish(EVENT, actor=actor, run_id=run.id)
     return run
+
+
+def _lot_best_before(run, value):
+    """The TMC given to a lot: only before its first label, which prints it."""
+    if run.label_prints.exists():
+        raise LabelError(409, "lot_has_prints", f"Il lotto {run.lot_code} ha etichette stampate: il termine minimo non cambia.",
+                         run_id=run.id, lot_code=run.lot_code)
+    try:
+        day = bottling._best_before(value, run.performed_on)
+    except bottling.BottlingError as exc:
+        raise LabelError(exc.status, exc.code, str(exc), **exc.extra) from None
+    if day is None:
+        raise LabelError(400, "invalid_best_before", "Indica il termine minimo di conservazione.", field="best_before")
+    return day
 
 
 # --- the texts ------------------------------------------------------------------------------------
