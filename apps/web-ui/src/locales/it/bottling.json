@@ -142,7 +142,8 @@
       "dop_title": "Lotto {{certification}}: origine 13, atto a divenire DOP/IGP {{name}}",
       "dop_labelled_help": "Olio DOP/IGP: sempre confezionato ed etichettato (TL).",
       "origin": "Origine dell'olio",
-      "origin_help": "Proposta dalle regole del registro SIAN."
+      "origin_help": "Proposta dalle regole del registro SIAN.",
+      "category_register": "Nel registro SIAN: {{category}}"
     },
     "lots": {
       "title": "Lotti",

@@ -142,7 +142,8 @@
       "dop_title": "{{certification}} lot: origin 13, to become PDO/PGI {{name}}",
       "dop_labelled_help": "PDO/PGI oil: always packaged and labelled (TL).",
       "origin": "Origin of the oil",
-      "origin_help": "Proposed by the rules of the SIAN register."
+      "origin_help": "Proposed by the rules of the SIAN register.",
+      "category_register": "In the SIAN register: {{category}}"
     },
     "lots": {
       "title": "Lots",

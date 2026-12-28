@@ -420,3 +420,56 @@ describe('RunFlyout: the origin of the lot', { timeout: 30_000 }, () => {
     expect(requests.find((request) => request.method === 'POST').body).not.toHaveProperty('origin_code')
   })
 })
+
+describe('RunFlyout: the category of the register', { timeout: 30_000 }, () => {
+  const view = (category) => [200, { tank: { id: 3, code: 'T001' }, owners: [
+    { customer: { id: 8, customer_number: 'C0008' }, category: 'evo' },
+    { customer: { id: 7, customer_number: 'C0007' }, category },
+  ] }]
+  const routes = (register) => ({
+    'GET /admin-policy/bottling/': [200, POLICY],
+    'GET /packaging-formats/': page([LAT5, BOT1]),
+    'GET /storage-tanks/': page([TANK, OTHER_TANK]),
+    'GET /quality/tanks/3/': register,
+    'POST /bottling/orders/41/runs/': (body) => [201, { run: { ...RUN, ...body }, lot_code: 'L26-0007', warnings: [] }],
+  })
+
+  it("proposes the category of the customer's oil in the tank, as the register has it", async () => {
+    stub(routes(view('virgin')))
+    wrap(<RunFlyout order={ORDER} onClose={vi.fn()} onSaved={vi.fn()} />)
+    await screen.findByTestId('bottling-run-units-LAT5')
+    const category = screen.getByTestId('bottling-run-category')
+    await waitFor(() => expect(category).toHaveValue('virgin'))
+    expect(screen.getByText('Nel registro SIAN: Olio di oliva vergine')).toBeInTheDocument()
+    fireEvent.change(screen.getByTestId('bottling-run-kg'), { target: { value: '137.40' } })
+    fireEvent.click(screen.getByTestId('bottling-run-save'))
+    await screen.findByTestId('bottling-run-lot')
+    expect(requests.find((request) => request.method === 'POST').body).toMatchObject({ category: 'virgin' })
+  })
+
+  it('keeps the category the office chose', async () => {
+    stub(routes(view('virgin')))
+    wrap(<RunFlyout order={ORDER} onClose={vi.fn()} onSaved={vi.fn()} />)
+    await screen.findByTestId('bottling-run-units-LAT5')
+    fireEvent.change(screen.getByTestId('bottling-run-category'), { target: { value: 'pending' } })
+    await screen.findByText('Nel registro SIAN: Olio di oliva vergine')
+    expect(screen.getByTestId('bottling-run-category')).toHaveValue('pending')
+  })
+
+  it('never proposes the lampante, and says what the register has', async () => {
+    stub(routes(view('lampante')))
+    wrap(<RunFlyout order={ORDER} onClose={vi.fn()} onSaved={vi.fn()} />)
+    await screen.findByTestId('bottling-run-units-LAT5')
+    expect(await screen.findByText('Nel registro SIAN: Olio di oliva lampante')).toBeInTheDocument()
+    expect(screen.getByTestId('bottling-run-category')).toHaveValue('evo')
+  })
+
+  it('without the register the office chooses: extra virgin, no hint', async () => {
+    stub(routes([403, { detail: 'Non consentito.' }]))
+    wrap(<RunFlyout order={ORDER} onClose={vi.fn()} onSaved={vi.fn()} />)
+    await screen.findByTestId('bottling-run-units-LAT5')
+    await waitFor(() => expect(requests.some((request) => request.path === '/quality/tanks/3/')).toBe(true))
+    expect(screen.getByTestId('bottling-run-category')).toHaveValue('evo')
+    expect(screen.queryByText(/Nel registro SIAN/)).toBeNull()
+  })
+})

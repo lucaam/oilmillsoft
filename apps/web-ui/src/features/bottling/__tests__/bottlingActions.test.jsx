@@ -259,6 +259,7 @@ describe('RunFlyout: a double click', { timeout: 30_000 }, () => {
       'GET /admin-policy/bottling/': [200, POLICY],
       'GET /packaging-formats/': page([LAT5]),
       'GET /storage-tanks/': page([TANK]),
+      'GET /quality/tanks/3/': [200, { tank: { id: 3 }, owners: [] }],
       'POST /bottling/orders/41/runs/': () => new Promise((resolve) => { release = resolve }),
     })
     const onSaved = vi.fn()

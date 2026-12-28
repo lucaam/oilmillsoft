@@ -50,7 +50,7 @@ export default function RunFlyout({ order, onClose, onSaved }) {
     kg: '',
     units: Object.fromEntries((order.lines || []).map((line) => [line.format.id, String(line.quantity)])),
     date: today,
-    category: 'evo',
+    category: null, // null: the category of the register, else extra virgin
     origin: null, // null: the default of the rules
     confirmUnclassified: false,
     labelled: null,
@@ -89,6 +89,21 @@ export default function RunFlyout({ order, onClose, onSaved }) {
     if (!form.tankId && ownTanks.length === 1) setForm((previous) => ({ ...previous, tankId: String(ownTanks[0].tank.id) }))
   }, [ownTanks, form.tankId])
 
+  // the category the register has for the customer's oil in the chosen tank (GET /quality/tanks/{id}/)
+  const [register, setRegister] = useState(null)
+  useEffect(() => {
+    if (!form.tankId) return undefined
+    const controller = new AbortController()
+    apiFetch(`/quality/tanks/${form.tankId}/`, { signal: controller.signal })
+      .then((view) => {
+        const owner = (view?.owners || []).find((item) => item.customer?.id === customerId)
+        setRegister({ tankId: form.tankId, category: owner?.category || null })
+      })
+      // only a proposal: without the register the office chooses the category
+      .catch(() => {})
+    return () => controller.abort()
+  }, [form.tankId, customerId])
+
   const set = (key) => (value) => {
     setForm((previous) => ({ ...previous, [key]: value }))
     setError(null)
@@ -97,7 +112,10 @@ export default function RunFlyout({ order, onClose, onSaved }) {
   // a DOP/IGP lot is never a TL1 (guida SIAN v6 p. 105): labelled, whatever the policy's default
   const certified = tankCertification(chosenTank)
   const labelled = certified ? true : (form.labelled ?? policy?.bottling_default_labelled ?? true)
-  const toConfirm = CONFIRM_CATEGORIES.includes(form.category)
+  const known = register?.tankId === form.tankId ? register.category : null
+  const proposed = CATEGORIES.includes(known) && !NOT_PACKAGEABLE.includes(known) ? known : null
+  const category = form.category ?? proposed ?? 'evo'
+  const toConfirm = CONFIRM_CATEGORIES.includes(category)
   const lines = (formats || []).map((fmt) => ({ fmt, units: parseUnits(form.units[fmt.id]) })).filter((line) => line.units)
   const badUnits = Object.values(form.units).some((text) => String(text).trim() !== '' && parseUnits(text) === null)
   const liters = sumLiters(lines.map((line) => lineLiters(line.fmt.capacity_liters, line.units)))
@@ -114,7 +132,7 @@ export default function RunFlyout({ order, onClose, onSaved }) {
   const defaultOrigin = origins.includes(policy?.default_origin_code) ? policy.default_origin_code : (origins[0] ?? null)
   const origin = form.origin ?? defaultOrigin
   const valid = Boolean(form.tankId) && Boolean(kg) && lines.length > 0 && !badUnits && Boolean(form.date) && !future
-    && (!late || reasonOk) && Boolean(form.category) && !NOT_PACKAGEABLE.includes(form.category) && (!toConfirm || form.confirmUnclassified)
+    && (!late || reasonOk) && Boolean(category) && !NOT_PACKAGEABLE.includes(category) && (!toConfirm || form.confirmUnclassified)
 
   const save = async (event) => {
     event?.preventDefault?.()
@@ -127,7 +145,7 @@ export default function RunFlyout({ order, onClose, onSaved }) {
       tank_id: Number(form.tankId),
       bulk_kg: kg,
       lines: lines.map((line) => ({ format_id: line.fmt.id, units: line.units })),
-      category: form.category,
+      category,
       labelled,
       ...(toConfirm && form.confirmUnclassified ? { acknowledge: [UNCLASSIFIED_WARNING] } : {}),
       ...(!certified && origin && origin !== defaultOrigin ? { origin_code: origin } : {}),
@@ -286,7 +304,8 @@ export default function RunFlyout({ order, onClose, onSaved }) {
           )}
           <NativeSelect
             label={t('bottling.run.category')}
-            value={form.category}
+            description={known ? t('bottling.run.category_register', { category: t(`bottling.categories.${known}`, { defaultValue: known }) }) : undefined}
+            value={category}
             onChange={(event) => set('category')(event.currentTarget.value)}
             data={CATEGORIES.map((code) => ({
               value: code,
