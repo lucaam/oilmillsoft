@@ -230,7 +230,7 @@ def _check_scope(name, kind):
     if kind == ByProduct.KIND_OTHER and NOT_SOLID_BYPRODUCT.search(name or ""):
         raise ByProductError(
             400, "kind_not_solid_byproduct",
-            "Sansa e acque di vegetazione hanno i loro registri: non sono articoli dei sottoprodotti.",
+            "Sansa e acque di vegetazione hanno i loro codici SIAN (G*/TG*): non sono articoli dei sottoprodotti.",
             field="name",
         )
 
