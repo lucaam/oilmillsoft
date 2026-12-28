@@ -95,3 +95,35 @@ class WeighingPriceTests(APITestCase):
         self.assertEqual(r.json()['applied_price_per_kg'], '0.1350')
         r = self.client.post(url, {**payload, 'applied_price_per_kg': '0.13505'}, format='json')
         self.assertEqual(r.status_code, 400)
+
+
+# --- who reads the price ------------------------------------------------------------------------
+
+import pytest  # noqa: E402
+
+from oilmill.tests.adm2_helpers import login, post  # noqa: E402
+from oilmill.tests.factories import WeighingFactory  # noqa: E402
+
+PRICE_FIELDS = {"applied_price_per_kg", "price_source"}
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("role, sees_price", [
+    (UserProfile.ROLE_SUPERUSER, True), (UserProfile.ROLE_ADMIN, True), (UserProfile.ROLE_OFFICE, True),
+    (UserProfile.ROLE_FORKLIFT, False),
+])
+def test_the_price_of_a_weighing_reaches_the_office_only(client, role, sees_price):
+    weighing = WeighingFactory(is_validated=False, applied_price_per_kg=Decimal("0.1500"))
+    login(client, role)
+    bodies = [
+        client.get("/api/v1/weighings/").json()["results"][0],
+        client.get(f"/api/v1/weighings/{weighing.id}/").json(),
+        post(client, f"/api/v1/weighings/{weighing.id}/validate/").json(),
+    ]
+    for body in bodies:
+        assert body["id"] == weighing.id
+        if sees_price:
+            assert body["applied_price_per_kg"] == "0.1500"
+        else:
+            assert "applied_price_per_kg" not in body
+            assert not PRICE_FIELDS & set(body)

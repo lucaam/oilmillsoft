@@ -416,10 +416,12 @@ class StaffReaderMixin:
     def _reader_is_staff(self):
         return reader_is_staff(self)
 
+    staff_only_fields = STAFF_ONLY_FIELDS
+
     def get_fields(self):
         fields = super().get_fields()
         if not self._reader_is_staff():
-            for name in STAFF_ONLY_FIELDS:
+            for name in self.staff_only_fields:
                 fields.pop(name, None)
         return fields
 
@@ -864,6 +866,8 @@ class WeighingSerializer(StaffReaderMixin, serializers.ModelSerializer):
     customer_document = serializers.SerializerMethodField()
     compliance = serializers.SerializerMethodField()
     customer_credit = serializers.SerializerMethodField()
+    # the milling price is the office's: the forklift records weights only
+    staff_only_fields = (*STAFF_ONLY_FIELDS, "applied_price_per_kg")
 
     def get_customer_document(self, obj):
         date = obj.customer_document_date
