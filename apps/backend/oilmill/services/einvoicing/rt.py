@@ -28,7 +28,7 @@ class RtAdapter:
     """The interface of a cash register adapter: ``record`` registers a document the till issued;
     a driver may also ``issue`` it (a later package).
 
-    Wave H (WH-R, docs/specs/parere-ondata-h.md §5.2 point 3; **owner: WH-R**): a driver that talks to
+    A driver that talks to
     the till (``issues = True``) implements, with its I/O always **outside** the database transaction
     and an idempotency key per sale (``RetailSale.idempotency_key``; before issuing again it asks
     ``last_document``): ``issue(sale, *, idempotency_key) -> {serial, number, issued_on, amounts}``,
@@ -60,12 +60,12 @@ class RtAdapter:
         raise NotImplementedError
 
 
-# the field of a ``record`` body naming the counter sale the document certifies (wave H, WH-R)
+# the field of a ``record`` body naming the counter sale the document certifies
 RETAIL_SALE_FIELD = "retail_sale_id"
 
 
 def retail_branch(document, data, *, actor):
-    """The counter sale of a commercial document of the till (wave H, §5.2 point 2; **owner: WH-R**):
+    """The counter sale of a commercial document of the till:
     with ``retail_sale_id`` the confirmation of a ``RetailSale`` in ``draft``, or the document of a sale
     confirmed without it (services.retail.attach_document: the amount equal to the document's, 409
     ``rt_amount_mismatch``; its ``retail_sale`` movements of the finished product, its by-products, its
@@ -99,7 +99,7 @@ def _credit_error(exc):
 
 
 def _locked_original(document_id):
-    """The original of a void or a return, locked in the order of §1.4 (review #9): its payments,
+    """The original of a void or a return, locked in the order of §1.4: its payments,
     then the credits it links, by id, then the document, as credits.void_document takes them."""
     list(Payment.objects.select_for_update(of=("self",)).filter(fiscal_document_id=document_id).order_by("id"))
     credits._locked_credits(FiscalDocumentCredit.objects.filter(document_id=document_id, credit__isnull=False)
@@ -129,7 +129,7 @@ def _customer_ids(customer_id, original_id, links):
     found = set(QueueTicket.objects.filter(pk__in=ticket_ids).values_list("customer_id", flat=True)) if ticket_ids else set()
     if credit_ids:
         found |= set(PartitaCredit.objects.filter(pk__in=credit_ids).values_list("customer_id", flat=True))
-    # an own partita has no customer (wave H): its link is refused later (own_partita_not_supported)
+    # an own partita has no customer: its link is refused later (own_partita_not_supported)
     return {customer_id for customer_id in found if customer_id is not None}
 
 
@@ -186,12 +186,12 @@ class ManualRtAdapter(RtAdapter):
     name = "manual"
 
     def status(self):
-        """Nothing to ask a till: the adapter issues nothing (wave H, WH-R)."""
+        """Nothing to ask a till: the adapter issues nothing."""
         return {"adapter": self.name, "issues": self.issues, "connected": None}
 
     def last_document(self, rt_serial=None):
         """The last commercial document of the till recorded (of ``rt_serial`` when given), None
-        without one: ``{rt_serial, number, issued_on}`` (wave H, WH-R: the counter suggests the next
+        without one: ``{rt_serial, number, issued_on}`` (the counter suggests the next
         number)."""
         queryset = FiscalDocument.objects.filter(kind=FiscalDocument.KIND_COMMERCIAL).exclude(rt_serial="").exclude(
             rt_document_kind="")
@@ -225,7 +225,7 @@ class ManualRtAdapter(RtAdapter):
         payment_ids = [parse_id(value, "payment_ids") for value in payment_ids]
         customer_id = parse_id(data.get("customer_id"), "customer_id") if data.get("customer_id") not in (None, "") else None
         if customer_id is None and kind == FiscalDocument.RT_SALE:
-            customer_id = _retail_customer_id(data)  # wave H (WH-R): the counter sale's customer
+            customer_id = _retail_customer_id(data)  # the counter sale's customer
         original_id = None
         if kind != FiscalDocument.RT_SALE:
             if data.get("rt_original_id") in (None, ""):
@@ -234,7 +234,7 @@ class ManualRtAdapter(RtAdapter):
             original_id = parse_id(data.get("rt_original_id"), "rt_original_id")
         warnings = []
         with transaction.atomic():
-            # the customers first (§1.4, the final review of wave G): the document cites its customer,
+            # the customers first (§1.4): the document cites its customer,
             # and a payment of the customer locks it before the credits locked below
             locked = _lock_customers(_customer_ids(customer_id, original_id, links))
             customer = None
@@ -309,7 +309,7 @@ class ManualRtAdapter(RtAdapter):
             except credits.CreditError as exc:
                 raise _credit_error(exc) from None
             if kind == FiscalDocument.RT_SALE:
-                warnings.extend(retail_branch(document, data, actor=actor) or [])  # wave H (WH-R): the counter sale it certifies
+                warnings.extend(retail_branch(document, data, actor=actor) or [])  # the counter sale it certifies
             audit("rt_document.recorded", {
                 "document_id": document.id, "rt_document_kind": kind, "rt_serial": serial, "number": number,
                 "issued_on": issued_on.isoformat(), "amount": text(amount), "amount_cash": text(split["amount_cash"]),

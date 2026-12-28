@@ -88,7 +88,7 @@ def line_payload(line):
         "queue_number": line.ticket.queue_number if line.ticket_id else None,
         "charge_id": line.charge_id,
         "delivery_note_id": line.delivery_note_id,
-        # WH-P: the bulk sale line, the intake or the oil purchase a line bills
+        # the bulk sale line, the intake or the oil purchase a line bills
         "bulk_sale_line_id": line.bulk_sale_line_id,
         "olive_intake_id": line.olive_intake_id,
         "oil_purchase_id": line.oil_purchase_id,
@@ -198,7 +198,7 @@ def einvoice_payload(einvoice, *, warnings=None, policy=None, with_checks=True):
         "lines": [line_payload(line) for line in lines],
         "ticket_ids": sorted({line.ticket_id for line in lines if line.ticket_id}),
         "byproduct_sale_id": einvoice.byproduct_sale_id,
-        "retail_sale_id": einvoice.retail_sale_id,  # wave H (WH-R): the invoice of a counter sale
+        "retail_sale_id": einvoice.retail_sale_id,  # the invoice of a counter sale
         "notes": einvoice.notes,
         "payment_method": einvoice.payment_method,
         "payment_due_date": iso(einvoice.payment_due_date),
@@ -501,7 +501,7 @@ class ReceiptsUploadView(APIView):
             try:
                 if upload.size is not None and upload.size > limit:
                     raise EInvoiceError(400, "file_too_large", "File troppo grande.", max_bytes=limit)
-                # never more than the limit in memory (review #11): one byte beyond it is enough to refuse
+                # never more than the limit in memory: one byte beyond it is enough to refuse
                 content = upload.read(limit + 1)
                 receipt, einvoice, warnings = issue.import_receipt(content, filename=upload.name, actor=request.user,
                                                                    einvoice_id=einvoice_id, visible=visible(request.user))

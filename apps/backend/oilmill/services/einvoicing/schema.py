@@ -331,7 +331,7 @@ def _rules(root, errors):
 
 
 def _parse(xml):
-    """The root of ``xml`` read by services.einvoicing.xmlsafe (security review: the first 4096
+    """The root of ``xml`` read by services.einvoicing.xmlsafe (the first 4096
     bytes are not enough to find a DOCTYPE): UTF-8 only, never a DTD or an entity."""
     if isinstance(xml, str):
         xml = xml.encode("utf-8")

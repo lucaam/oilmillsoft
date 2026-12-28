@@ -1,4 +1,4 @@
-"""Shared helpers of the e-invoicing package (WG-F): the error, the decimals and the parsers.
+"""Shared helpers of the e-invoicing package: the error, the decimals and the parsers.
 
 Amounts are ``Decimal`` at the cent (HALF_UP), the unit prices of the FatturaPA up to 8 decimals
 (``PrezzoUnitario``), quantities at 3 decimals in the database and printed with at least 2 in the
@@ -25,8 +25,7 @@ REASON_MAX_LENGTH = 200
 
 
 class EInvoiceError(DomainError):
-    """A refused e-invoicing operation: HTTP ``status``, a stable ``code`` (docs/specs/
-    parere-ondata-g.md §3.9) and ``extra`` data (ids, codes, field names, amounts as strings: never
+    """A refused e-invoicing operation: HTTP ``status``, a stable ``code`` and ``extra`` data (ids, codes, field names, amounts as strings: never
     a name or a tax code). The views answer ``{"detail", "code", **extra}``."""
 
     default_detail = "Operazione sulla fattura elettronica non consentita."

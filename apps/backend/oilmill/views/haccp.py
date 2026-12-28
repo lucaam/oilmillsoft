@@ -303,7 +303,7 @@ def nc_payload(nc, *, detail=False):
         data["entries"] = [{"id": entry.id, "register_code": entry.register_type.code, "register_name": entry.register_type.name,
                             "occurred_at": iso(entry.occurred_at), "area": entry.area, "outcome": entry.outcome,
                             "voided": entry.voided_at is not None} for entry in nc.entries.all()]
-        # H-2: the versions of its texts, oldest first (never who: the actor is in the audit)
+        # the versions of its texts, oldest first (never who: the actor is in the audit)
         data["history"] = [{"version": version.version, "event": version.event, "recorded_at": iso(version.recorded_at),
                             "changed_fields": list(version.changed_fields or []),
                             **{name: getattr(version, name) for name in haccp.NC_VERSION_TEXTS}}
@@ -419,7 +419,7 @@ def document_payload(document, *, day, days):
         "voided_at": iso(document.voided_at),
         "voided_by": username(document.voided_by),
         "void_reason": document.void_reason,
-        # H-1: replaced by a newer document (not voided), and the ones this one replaced
+        # replaced by a newer document (not voided), and the ones this one replaced
         "superseded_at": iso(document.superseded_at),
         "superseded_by_id": document.superseded_by_id,
         "supersedes_ids": sorted(older.id for older in document.superseded_documents.all()),
@@ -435,7 +435,7 @@ STATUSES = ("valid", "expiring", "expired", "no_expiry", "voided", "superseded")
 
 
 def _superseded_prefetch():
-    """The ids of the documents a document superseded (H-1), without their files."""
+    """The ids of the documents a document superseded, without their files."""
     return Prefetch("superseded_documents", queryset=ComplianceDocument.objects.only("id", "superseded_by"))
 
 

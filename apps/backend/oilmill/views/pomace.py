@@ -458,7 +458,7 @@ def container_payload(container, *, stocks=None, ages=None, limits=None):
         "location": container.location,
         "storage_notice_ref": container.storage_notice_ref,
         "storage_notice_date": container.storage_notice_date.isoformat() if container.storage_notice_date else None,
-        # L. 574/1996 art. 6: the storage is notified to the mayor beforehand (S-6)
+        # L. 574/1996 art. 6: the storage is notified to the mayor beforehand
         "storage_notice_missing": not (container.storage_notice_ref or "").strip(),
         "is_default": container.is_default,
         "is_active": container.is_active,

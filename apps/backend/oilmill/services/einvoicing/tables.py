@@ -24,8 +24,7 @@ STAMP_DUTY_EXCLUSION = "stamp_duty_exclusion"  # the N1 line of the stamp duty's
 STAMP_DUTY_VIRTUAL = "stamp_duty_virtual"
 CONSERVATION = "conservation"
 FEES = "fees"
-# wave H (H0-13, docs/specs/parere-ondata-h.md §2.3; migration 0112): the concepts of the own account,
-# the cooperative and the counter (WH-P, WH-C, WH-R print them)
+# the concepts of the own account, the cooperative and the counter (migration 0112)
 AGRI_SPECIAL_REGIME = "agri_special_regime"  # art. 34 c. 1 / TU IVA art. 133 c. 1
 COOP_AS_PRODUCER = "coop_as_producer"  # art. 34 c. 2 lett. c) / art. 133 c. 2 lett. c)
 COOP_TRANSFER_EFFECTUATION = "coop_transfer_effectuation"  # art. 34 c. 7 / art. 133 c. 6

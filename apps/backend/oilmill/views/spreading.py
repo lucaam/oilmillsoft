@@ -90,7 +90,7 @@ def notice_payload(notice):
         "recipient": notice.recipient,
         "rule_set": {"id": notice.rule_set_id, "name": notice.rule_set.name, "region": notice.rule_set.region},
         "year_start": day_iso(notice.year_start),
-        # the days its events may fall on (S-1): beyond them a new notice is needed
+        # the days its events may fall on: beyond them a new notice is needed
         "year_from": day_iso(year_from),
         "year_to": day_iso(year_to),
         "period_from": day_iso(notice.period_from),
@@ -137,7 +137,7 @@ def event_payload(event, *, warnings=None):
         "vehicle_plate": event.vehicle_plate,
         "performed_by_text": event.performed_by_text,
         "performed_by": event.performed_by.get_username() if event.performed_by_id else None,
-        # S-4: art. 5 c) and e) declared on the day (null on the events recorded before)
+        # art. 5 c) and e) declared on the day (null on the events recorded before)
         "declared_no_vegetable_crops": event.declared_no_vegetable_crops,
         "declared_soil_suitable": event.declared_soil_suitable,
         "notes": event.notes,

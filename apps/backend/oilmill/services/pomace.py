@@ -337,7 +337,7 @@ def _require_percent(policy):
 
 def customer_keeps(ticket, policy=None) -> bool:
     """Whether the customer keeps the pomace of ``ticket``: its own choice, else the policy. Never
-    for an own partita (wave H, §1.2 point 5: the pomace of the mill's own milling is the mill's)."""
+    for an own partita: the pomace of the mill's own milling is the mill's."""
     if not is_third_party(ticket):
         return False
     if ticket.customer_keeps_pomace is not None:
@@ -352,7 +352,7 @@ def owner_of(ticket, policy=None):
 
 
 def theoretical_kg(olives_kg, percent):
-    """§2.2: olives × percentage / 100 at the cent, HALF_UP (S-01: 1 000.00 kg at 40 % → 400.00)."""
+    """Olives × percentage / 100 at the cent, HALF_UP (1 000.00 kg at 40 % → 400.00)."""
     if percent is None or olives_kg is None:
         return None
     return quantize(Decimal(olives_kg) * Decimal(percent) / Decimal(100))
@@ -485,7 +485,7 @@ def set_ownership(ticket_id, value, *, actor):
         ticket = _lock_partita(ticket_id)
         if ticket is None:
             raise PomaceError(404, "not_found", "Partita non trovata.")
-        require_third_party(ticket)  # H0-1: the pomace of an own partita is the mill's, no choice
+        require_third_party(ticket)  # the pomace of an own partita is the mill's, no choice
         before = {"customer_keeps_pomace": ticket.customer_keeps_pomace, "customer_keeps": customer_keeps(ticket, policy)}
         ticket.customer_keeps_pomace = value
         ticket.save(update_fields=["customer_keeps_pomace", "updated_at"])

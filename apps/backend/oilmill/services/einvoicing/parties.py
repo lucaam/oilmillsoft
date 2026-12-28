@@ -17,7 +17,7 @@ _PUNCTUATION = str.maketrans({"‘": "'", "’": "'", "“": '"', "”": '"', "�
                               "…": "...", " ": " "})
 
 
-# the control characters (C0, DEL, C1: review #10 and the security review) become a space: an XML
+# the control characters (C0, DEL, C1) become a space: an XML
 # file cannot hold most of them ("XML non leggibile", without a field), the schema's Latin types none
 _CONTROLS = str.maketrans({code: " " for code in (*range(0x00, 0x20), *range(0x7F, 0xA0))})
 

@@ -207,7 +207,7 @@ def _limit_key(item):
 
 
 def _merge(first, second) -> dict:
-    """The stricter of two assessments of the same values (Q-5): per category the worse status, the
+    """The stricter of two assessments of the same values: per category the worse status, the
     union of what is out of range, missing or warned, the lampante's limits met in both."""
     purity = {category: _unique(first["purity"].get(category, []) + second["purity"].get(category, []), _limit_key)
               for category in sorted(set(first["purity"]) | set(second["purity"]))}
@@ -264,7 +264,7 @@ def evaluate(values, *, on, limits=None) -> dict:
 
 
 def evaluate_stricter(values, days) -> dict:
-    """The proposal with the limits in force on each of ``days``, the stricter result (Q-5: the
+    """The proposal with the limits in force on each of ``days``, the stricter result (the
     classification reads the analysis with the limits of its sampling and of its own day)."""
     days = sorted(set(days))
     assessment = None
@@ -1002,7 +1002,7 @@ def _subject_matches(sample, tank, owner) -> bool:
 
 def loads_after(sample, tank, day):
     """The live loads into ``tank`` after the sampling, up to the end of ``day``, of any owner (the
-    oil in a tank is one mass: another owner's load changes it too, Q-3)."""
+    oil in a tank is one mass: another owner's load changes it too)."""
     from .stock import LOAD_KINDS
 
     return TM.objects.filter(storage_tank_id=tank.id, kind__in=LOAD_KINDS, reversed_by__isnull=True,
@@ -1010,7 +1010,7 @@ def loads_after(sample, tank, day):
 
 
 def partita_mixing(sample, tank, day) -> dict | None:
-    """What makes a sample of a partita not represent the oil in its T0B tank on ``day`` (Q-3, Reg.
+    """What makes a sample of a partita not represent the oil in its T0B tank on ``day`` (Reg.
     UE 2022/2105 art. 5 par. 2): the oil already in the tank when the partita was loaded
     (``stock_before_kg``, every owner) and the live loads into it after that, of any owner, up to the
     end of ``day`` (``movement_ids``; the partita's own corrections do not count). None when the
@@ -1110,7 +1110,7 @@ def classification_check(data, *, tank, owner, day, category_to, category_from, 
         if sampling_day(sample) > day:
             raise QualityError(409, "analysis_after_classification", "Il campione è successivo alla data della classificazione.",
                                analysis_id=analysis.id)
-        # Q-5: the limits of the sampling and of the classification's day, the stricter of the two
+        # the limits of the sampling and of the classification's day, the stricter of the two
         proposal = evaluate_stricter(analysis_values(analysis), [sampling_day(sample), day])
         proposed = proposal["category"]
         gaps = _category_refusal(proposal, category_to, analysis)

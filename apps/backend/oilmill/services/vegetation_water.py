@@ -173,7 +173,7 @@ def volume_warning(container):
 
 def storage_notice_warning(container):
     """``storage_notice_missing``: a container receives water without the storage notified to the
-    mayor (L. 574/1996 art. 6, "previa comunicazione al sindaco"; the domain review, S-6)."""
+    mayor (L. 574/1996 art. 6, "previa comunicazione al sindaco")."""
     if (container.storage_notice_ref or "").strip():
         return []
     return [{"code": "storage_notice_missing", "severity": "warning", "container_id": container.pk}]
@@ -424,7 +424,7 @@ def record_movement(data, files=None, *, actor):
             raise PomaceError(409, "container_inactive", "Il contenitore non è attivo.", container_id=container.pk)
         replaced = []
         if batch is not None:
-            # the measure prevails over the estimate of the milling (§2.3)
+            # the measure prevails over the estimate of the milling
             estimates = list(_live_productions(batch.pk).select_for_update(of=("self",)).order_by("id"))
             for container_id in sorted({row.container_id for row in estimates}):
                 # never less water than what already left after the milling

@@ -97,7 +97,7 @@ def _spec(mode, *, document_kinds=(), fields=(), outcome_required=False, area_re
             "outcome_required": outcome_required, "area_required": area_required}
 
 
-# How each seeded register is kept (§4.2 "Dati minimi"); a register without a spec takes entries
+# How each seeded register is kept; a register without a spec takes entries
 # with the common fields only.
 REGISTERS = {
     "self_control_plan": _spec(MODE_DOCUMENTS, document_kinds=(K.KIND_SELF_CONTROL_PLAN,)),
@@ -535,7 +535,7 @@ def _storage_outcome(values, outcome, warnings):
 
 
 def nc_proposal(entry) -> dict:
-    """A non-conformity pre-filled from a KO entry (H-01): what, where and when, the tank and the
+    """A non-conformity pre-filled from a KO entry: what, where and when, the tank and the
     lot; never the operator nor the notes."""
     register = entry.register_type
     where = f" ({entry.area})" if entry.area else ""
@@ -754,14 +754,14 @@ def _version_texts(nc) -> dict:
 
 def _ensure_baseline(nc):
     """Before the texts of ``nc`` change: version 1 ``baseline`` with the texts in force, when its
-    history is empty (a non-conformity opened before the history, H-2)."""
+    history is empty (a non-conformity opened before the history)."""
     if not nc.versions.exists():
         NonConformityVersion.objects.create(non_conformity=nc, version=1, event=NonConformityVersion.EVENT_BASELINE,
                                             recorded_at=nc.opened_at, changed_fields=[], **_version_texts(nc))
 
 
 def _record_version(nc, event, changed) -> int:
-    """The texts of ``nc`` as saved now, the next version (H-2): in the caller's transaction, under
+    """The texts of ``nc`` as saved now, the next version: in the caller's transaction, under
     the non-conformity's lock (the versions are numbered without gaps). Returns its number."""
     last = nc.versions.aggregate(top=Max("version"))["top"] or 0
     NonConformityVersion.objects.create(non_conformity=nc, version=last + 1, event=event, recorded_at=timezone.now(),
@@ -853,7 +853,7 @@ def update_non_conformity(pk, body, *, actor):
 
 def close_non_conformity(pk, body, *, actor):
     """``{corrective_action?}``: closed with its corrective action (400
-    ``corrective_action_required`` without one, H-02)."""
+    ``corrective_action_required`` without one)."""
     body = body if isinstance(body, dict) else {}
     with transaction.atomic():
         nc = _locked_nc(pk)
@@ -902,7 +902,7 @@ def verify_non_conformity(pk, body, *, actor):
 
 
 def forward_traceability(nc) -> list:
-    """H-04: for each lot of ``nc``, the delivery notes that gave it back and their recipients
+    """For each lot of ``nc``, the delivery notes that gave it back and their recipients
     (``[{"run": BottlingRun, "notes": [{"note": DeliveryNote, "units", "liters"}]}]``)."""
     runs = list(nc.bottling_runs.order_by("lot_code"))
     lines = (DeliveryNoteLine.objects.filter(run__in=runs, kind=DeliveryNoteLine.KIND_PACKAGED)
@@ -929,7 +929,7 @@ def in_force(queryset):
 
 
 def document_status(document, day, days) -> str:
-    """``voided``, ``superseded`` (replaced by a newer document, H-1), ``no_expiry``, ``expired``
+    """``voided``, ``superseded`` (replaced by a newer document), ``no_expiry``, ``expired``
     (``valid_to`` before ``day``), ``expiring`` (within ``days``) or ``valid``."""
     if document.voided_at is not None:
         return "voided"
@@ -956,7 +956,7 @@ def documents_counts(queryset, day, days) -> dict:
 
 DOCUMENT_TEXTS = (("issuer", 200), ("document_number", 60), ("version", 20), ("responsible", SHORT_MAX),
                   ("supplier", 200), ("material", 200), ("notes", NOTES_MAX))
-# what each kind cannot do without (§4.2 "Dati minimi")
+# what each kind cannot do without
 KIND_REQUIRED = {
     K.KIND_SELF_CONTROL_PLAN: ("version", "valid_from"),
     K.KIND_MOCA_DECLARATION: ("supplier", "material"),
@@ -1027,7 +1027,7 @@ def record_document(body, *, actor, file=None, personal=False):
             if superseded.superseded_at is not None:
                 raise HaccpError(409, "already_superseded", "Il documento da sostituire è già stato sostituito.",
                                  document_id=superseded.id, superseded_by_id=superseded.superseded_by_id)
-            # H-1: replaced, not voided (it was valid until now)
+            # replaced, not voided (it was valid until now)
             superseded.superseded_at = timezone.now()
             superseded.superseded_by = document
             superseded.save(update_fields=["superseded_at", "superseded_by"])
@@ -1060,7 +1060,7 @@ def void_document(pk, body, *, actor, personal=False):
         document.voided_by = actor if getattr(actor, "pk", None) else None
         document.void_reason = reason
         document.save(update_fields=["voided_at", "voided_by", "void_reason"])
-        # a document recorded by mistake: the one it superseded is in force again (H-1)
+        # a document recorded by mistake: the one it superseded is in force again
         reinstated = list(ComplianceDocument.objects.select_for_update().filter(superseded_by=document).order_by("id"))
         for older in reinstated:
             older.superseded_at = None
@@ -1119,7 +1119,7 @@ def retention_report(day=None) -> dict:
     }
 
 
-# --- the millings' temperatures (read only: WG-Q's) ----------------------------------------------
+# --- the millings' temperatures (read only) ------------------------------------------------------
 
 
 def temperature_readings(*, date_from=None, date_to=None, line_id=None, point=None, include_voided=False):

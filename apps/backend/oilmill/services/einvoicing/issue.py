@@ -40,7 +40,7 @@ from .fatturapa import file_name as make_file_name
 from .fatturapa import progressive_text
 
 RESEND_DAYS = 5
-# the lines of goods: a TD24 names their DDT (review F-3; wave H, WH-P: the bulk oil sold)
+# the lines of goods (the bulk oil sold too): a TD24 names their DDT
 GOODS_KINDS = (EInvoiceLine.KIND_FREE, EInvoiceLine.KIND_BYPRODUCT, EInvoiceLine.KIND_OIL_SALE)
 CAUSALE_LENGTH = 200
 # the invoices to foreign customers (N3.x, VIES, INTRASTAT) are a package of their own
@@ -130,7 +130,7 @@ def _operations(einvoice):
 
 
 def _term_start(einvoice, issued_on):
-    """``(day, ticket_id)`` the 12 days of an immediate invoice run from (review F-1): the first
+    """``(day, ticket_id)`` the 12 days of an immediate invoice run from: the first
     effettuazione of its partite (``drafts.effettuazione``: a payment, the molenda's oil at the
     delivery, else the operation), or the invoice's date when that is earlier (an invoice issued
     before the payment effects the operation itself, art. 6 c. 4); ``ticket_id`` None for an
@@ -148,7 +148,7 @@ def _term_start(einvoice, issued_on):
 
 
 def purchase_term_start(einvoice):
-    """The day the 12 days of the self-invoice of a purchase run from (domain fix of wave H, M-6): the
+    """The day the 12 days of the self-invoice of a purchase run from: the
     earliest among the deliveries of its olives (``OliveIntake.received_at``), its bulk oil bought
     (``OilPurchase.purchased_at``) and the supplier payments allocated to them (``paid_on``, not voided: a
     payment before the delivery effects the operation, art. 6 c. 4). None for any other invoice."""
@@ -197,17 +197,17 @@ def checks(einvoice, *, today=None, regenerate=False):
         previous = date_before_previous(einvoice, issued_on)
         if previous is not None:
             errors.append(_error(409, "date_before_previous", DATE_BEFORE_PREVIOUS, field="issued_on", **previous))
-        # the final review of wave G: a TD01 dated after its effettuazione to follow the series
+        # a TD01 dated after its effettuazione to follow the series
         after = drafts.date_after_effettuazione(einvoice)
         if after is not None:
             warnings.append(after)
     if einvoice.self_invoice and einvoice.source != EInvoice.SOURCE_MEMBER_SETTLEMENT:
-        # WH-C: the invoice on a member's behalf is for a member of any VAT regime, its rate the payment's
+        # the invoice on a member's behalf is for a member of any VAT regime, its rate the payment's
         if einvoice.customer.vat_regime != Customer.VAT_REGIME_AGRI_EXEMPT:
             errors.append(_error(409, "self_invoice_not_exempt", "L'autofattura vale solo per un produttore esonerato.",
                                  vat_regime=einvoice.customer.vat_regime))
         try:
-            # WH-P: the rates of its lines (the olives bought have their own, AGRI_COMPENSATION_OLIVES)
+            # the rates of its lines (the olives bought have their own, AGRI_COMPENSATION_OLIVES)
             drafts.self_invoice_rates(list(einvoice.lines.all()), issued_on)
         except EInvoiceError as exc:
             errors.append(_error(exc.status, exc.code, str(exc), **exc.extra))
@@ -246,7 +246,7 @@ def checks(einvoice, *, today=None, regenerate=False):
             warnings.append(_warning("invoice_late", days=days, term_days=term, effettuazione=start.isoformat(), **extra))
         purchase_start = purchase_term_start(einvoice)
         if purchase_start is not None and (today - purchase_start).days > term:
-            # domain fix of wave H (M-6): the self-invoice of a purchase from an exempt producer (art. 34 c. 6,
+            # the self-invoice of a purchase from an exempt producer (art. 34 c. 6,
             # TU art. 133 c. 5) follows art. 21: 12 days from the effettuazione (art. 6 cc. 1 and 4: the
             # delivery, or a payment before it); a warning, never a block
             warnings.append(_warning("self_invoice_late", days=(today - purchase_start).days, term_days=term,
@@ -256,7 +256,7 @@ def checks(einvoice, *, today=None, regenerate=False):
     if einvoice.stamp_duty_virtual:
         warnings.append({"code": "bollo_applied", "severity": "info", "amount": text(einvoice.stamp_duty_amount)})
     if regenerate and einvoice.rejected_at is not None:
-        # the 5 days run from the notification of the rejection (the NS's date, review F-7)
+        # the 5 days run from the notification of the rejection (the NS's date)
         notified = timezone.localtime(einvoice.rejected_at).date()
         days = (today - notified).days
         if days > RESEND_DAYS:
@@ -287,14 +287,14 @@ def public_checks(result):
 def _causale(einvoice, day):
     texts = []
     if einvoice.source == EInvoice.SOURCE_MEMBER_SETTLEMENT:
-        # WH-C (§2.2 point 5, C-10): the cooperative invoices on the contributing member's behalf, the
+        # the cooperative invoices on the contributing member's behalf, the
         # operation effected at the payment of the price (art. 34 c. 7 DPR 633/72; from 2027 art. 133 c. 6)
         reference = tables.legal_reference(tables.COOP_INVOICE_ON_BEHALF, day)
         texts.append(f"Fattura emessa dalla cooperativa per conto del socio conferente ({reference}): operazione "
                      "effettuata al versamento del prezzo" if reference else
                      "Fattura emessa dalla cooperativa per conto del socio conferente")
         if einvoice.customer.vat_regime == Customer.VAT_REGIME_AGRI_EXEMPT:
-            # WH-C fix round (domain review B-4): the exempt member's invoice cites c. 6 too (from 2027 art. 133 c. 5)
+            # the exempt member's invoice cites c. 6 too (from 2027 art. 133 c. 5)
             exemption = tables.legal_reference(tables.AGRI_EXEMPTION, day)
             texts.append(f"Socio produttore agricolo esonerato ({exemption})" if exemption
                          else "Socio produttore agricolo esonerato")
@@ -357,7 +357,7 @@ def effettuazione_days(einvoice, *, day):
 
 
 def effettuazione_text(einvoice, *, day):
-    """Art. 21 c. 2 lett. g-bis DPR 633/72 (the final review of wave G): the date of the
+    """Art. 21 c. 2 lett. g-bis DPR 633/72: the date of the
     effettuazione when it differs from the invoice's, in the Causale ("Data di effettuazione
     dell'operazione: dd/mm/yyyy", the days of ``effettuazione_days``); None when every one is the
     invoice's date, or no partita was paid before it (the invoice effects them, at its date)."""
@@ -509,7 +509,7 @@ def _create_fiscal_document(einvoice, *, actor):
 
 
 def _lock_links(einvoice, *, link_payments):
-    """Lock what ``_link`` writes, in the order of §1.4 (review #4): the payments it may document,
+    """Lock what ``_link`` writes, in the order of §1.4: the payments it may document,
     by id, then the credits of the partite, by id (as credits.void_payment and link_payment_document
     do: never the credits before a payment). ``{"shares", "live", "credits", "payments"}``; the
     partite are locked by the caller (their credits are cancelled only under their lock)."""
@@ -599,7 +599,7 @@ def generate(einvoice_id, *, actor, link_payments=True):
         einvoice = drafts.locked(einvoice_id)
         if einvoice.status != EInvoice.STATUS_DRAFT:
             raise drafts._immutable(einvoice)
-        # the customer first (§1.4, the final review of wave G): its FiscalDocument cites it, and a
+        # the customer first (§1.4): its FiscalDocument cites it, and a
         # payment of the customer locks it before the credits this generation locks below;
         # credits.lock_customer is FOR NO KEY UPDATE (a pickup holding a partita of the invoice and
         # writing its credit takes the customer FOR KEY SHARE at its commit). Read again under the
@@ -609,7 +609,7 @@ def generate(einvoice_id, *, actor, link_payments=True):
             einvoice.issued_on = today
         result = checks(einvoice, today=today)
         _raise_first(result)
-        # the lock order of §1.4 (review #4): the partite, the payments, the credits, the sale, and
+        # the lock order of §1.4: the partite, the payments, the credits, the sale, and
         # the counters last
         ticket_ids = _ticket_ids(einvoice)
         if ticket_ids:
@@ -795,7 +795,7 @@ def import_receipt(data, *, filename, actor, einvoice_id=None, visible=None):
     parsed = _adapter().import_receipt(data)
     digest = hashlib.sha256(data).hexdigest()
     warnings = []
-    # a file the office signed before sending it (``<name>.p7m``) is the file ``<name>`` (review F-7)
+    # a file the office signed before sending it (``<name>.p7m``) is the file ``<name>``
     file_name, signed_file = receipts.signed_file_name(parsed["file_name"])
     with transaction.atomic():
         transmission = EInvoiceTransmission.objects.filter(file_name=file_name)
@@ -813,7 +813,7 @@ def import_receipt(data, *, filename, actor, einvoice_id=None, visible=None):
             raise EInvoiceError(409, "receipt_duplicate", "Ricevuta già importata.", receipt_id=existing.id,
                                 einvoice_id=existing.einvoice_id)
         if not parsed["hash"]:
-            # security review: every RC, MC and NS names the hash of the file it answers; without it a
+            # every RC, MC and NS names the hash of the file it answers; without it a
             # receipt could move an invoice it does not belong to
             raise EInvoiceError(400, "receipt_hash_missing", "La ricevuta non riporta l'impronta (Hash) del file inviato.",
                                 einvoice_id=einvoice.id, kind=parsed["kind"])
@@ -855,7 +855,7 @@ def import_receipt(data, *, filename, actor, einvoice_id=None, visible=None):
             if einvoice.sent_at is None:
                 einvoice.sent_at = parsed["received_at"] or now
             if target == EInvoice.STATUS_REJECTED and einvoice.rejected_at is None:
-                # the date of the notification (review F-7: the 5 days of the resend run from it), not
+                # the date of the notification (the 5 days of the resend run from it), not
                 # of the import: the NS's DataOraRicezione, never after now
                 notified = parsed["received_at"]
                 einvoice.rejected_at = min(notified, now) if notified is not None else now

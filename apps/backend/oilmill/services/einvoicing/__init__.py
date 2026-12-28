@@ -5,7 +5,7 @@ commercial documents of the cash register (``rt``).
 
 
 class EInvoiceAdapter:
-    """The interface of an e-invoice adapter (§3.7). ``name`` is the value of
+    """The interface of an e-invoice adapter. ``name`` is the value of
     ``AdminPolicy.einvoice_adapter`` that selects it; ``transmits``: whether ``submit`` sends the
     file itself (an intermediary's API) or the office does (manual)."""
 

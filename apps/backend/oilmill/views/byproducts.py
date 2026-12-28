@@ -134,7 +134,7 @@ def sale_payload(sale, *, warnings=None):
                      "is_member": customer.is_member} if customer else None,
         "method": sale.method,
         "amount": text(sale.amount),
-        "vat_included": True,  # the amount is gross (review of wave E, C2)
+        "vat_included": True,  # the amount is gross
         "prices_include_vat": all(line["vat_included"] for line in lines) if lines else None,
         "vat_total": text(sum((quantize(line["vat_amount"]) for line in lines), byproducts.ZERO)),
         "reference": sale.reference,
@@ -350,10 +350,10 @@ class ReportView(APIView):
         return Response(data)
 
 
-# --- the "byproducts" section of the administrative policies (§1.3) ----------------------------
+# --- the "byproducts" section of the administrative policies ---------------------------------
 
 SECTION = "byproducts"
-# GET (STAFF) and PATCH (ADMINS) of the section, with the pomace fields of wave G (G0-3): the shared
+# GET (STAFF) and PATCH (ADMINS) of the section, with the pomace fields: the shared
 # service validates every field from its column (decimals as text in the answers and the audit)
 ByProductsPolicyView = section_view(SECTION)
 

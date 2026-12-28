@@ -80,7 +80,7 @@ MATERIAL_LABELS = {SPREADING_MATERIAL_VEGETATION_WATER: "Acque di vegetazione", 
 CYCLE_LABELS = {TRADITIONAL: "ciclo tradizionale", CONTINUOUS: "ciclo continuo", MIXED: "impianto misto"}
 # the reduced limit of a material in a mayor's ordinance (art. 2 c. 2)
 ORDINANCE_LIMIT_FIELDS = {SPREADING_MATERIAL_VEGETATION_WATER: "av_limit_m3_ha", SPREADING_MATERIAL_WET_POMACE: "wet_pomace_limit_m3_ha"}
-# the conditions of the day of art. 5 c) and e), declared at every spreading (S-4)
+# the conditions of the day of art. 5 c) and e), declared at every spreading
 DECLARATIONS = ("declared_no_vegetable_crops", "declared_soil_suitable")
 REPORT_MISSING = "technical_report_missing"
 
@@ -829,7 +829,7 @@ def send_notice(notice_id, data, *, actor):
 def notice_warnings(notice) -> list:
     """``technical_report_missing`` for every notice without its report (art. 3: the national rule
     wants the report of an agronomist, agricultural expert, agrotechnician or geologist with the
-    notice, AV1 or AVS alike; S-3)."""
+    notice, AV1 or AVS alike)."""
     warnings = []
     if not notice.report_file_id:
         warnings.append({"code": REPORT_MISSING, "severity": "warning", "notice_id": notice.pk})
@@ -889,7 +889,7 @@ def _within_year(notice, day) -> bool:
 
 
 def _find_notice(notice_id, parcel, material, day):
-    """The sent notice of the plot for the material whose spreading year holds the day (S-1): the
+    """The sent notice of the plot for the material whose spreading year holds the day: the
     one named, else the one whose period holds the day, else the latest sent whose year holds it;
     409 ``notice_missing`` (``reason`` ``outside_notice_year`` when the plot's notice is of
     another year). Within the year but outside the period: a warning of the event."""
@@ -933,7 +933,7 @@ def _wet_pomace_exit(value):
 
 
 def _declarations(data):
-    """S-4: the conditions of the day of art. 5 c) and e), both declared true, else 400
+    """The conditions of the day of art. 5 c) and e), both declared true, else 400
     ``declaration_required`` with the ``missing`` ones."""
     missing = [field for field in DECLARATIONS if data.get(field) is not True]
     if missing:
@@ -999,7 +999,7 @@ def record_event(data, *, actor):
         water = None
         if material == SPREADING_MATERIAL_VEGETATION_WATER and data.get("container_id") not in (None, ""):
             container = vegetation_water._locked(data.get("container_id"))
-            # the water must be there at the moment of the spreading and stay so later (#5)
+            # the water must be there at the moment of the spreading and stay so later
             vegetation_water.check_stock(container, amount, at=moment, kind=VWM.KIND_SPREADING)
         pomace_exit = _wet_pomace_exit(data.get("pomace_movement_id")) if material == SPREADING_MATERIAL_WET_POMACE else None
         warnings = _event_warnings(parcel, notice, material, amount, day, used_after, allowed, window, rule_set)
@@ -1050,7 +1050,7 @@ def _event_warnings(parcel, notice, material, amount, day, used_after, allowed, 
     start, end = window
     if _events(parcel.pk, other).filter(spread_on__gte=start, spread_on__lte=end).exists():
         warnings.append({"code": "same_parcel_av_and_pomace", "severity": "warning", "parcel_id": parcel.pk})
-    warnings.extend(notice_warnings(notice))  # the report of art. 3, every notice (S-3)
+    warnings.extend(notice_warnings(notice))  # the report of art. 3, every notice
     return warnings
 
 
@@ -1088,7 +1088,7 @@ def void_event(event_id, data, *, actor):
 EXPORT_COLUMNS = (
     "data", "comune_istat", "sezione", "foglio", "particella", "superficie_ha", "materiale", "m3", "comunicazione",
     "protocollo", "contenitore", "documento_trasporto", "targa", "eseguito_da", "annullato",
-    # S-4: art. 5 c) no vegetable crop in place, e) the land not frozen, snowy, saturated or flooded
+    # art. 5 c) no vegetable crop in place, e) the land not frozen, snowy, saturated or flooded
     # ("S" declared, empty on the events recorded before the declaration)
     "dichiarato_senza_colture_orticole", "dichiarato_terreno_idoneo",
 )

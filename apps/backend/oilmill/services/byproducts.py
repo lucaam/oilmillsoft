@@ -228,8 +228,7 @@ def _kind_value(data):
 
 
 def _check_scope(name, kind):
-    """``other`` is only a solid by-product that is not waste (domain opinion of wave F §3,
-    decision 4): a name that declares sansa or vegetation water is refused (400
+    """``other`` is only a solid by-product that is not waste: a name that declares sansa or vegetation water is refused (400
     ``kind_not_solid_byproduct``), because they have their own SIAN codes and rules. The pit may
     say it comes from the sansa."""
     if kind == ByProduct.KIND_OTHER and NOT_SOLID_BYPRODUCT.search(name or ""):
@@ -396,7 +395,7 @@ def record_movement(product_id, data, *, actor):
     kind = data.get("kind")
     if kind in (None, ""):
         kind = BM.KIND_PRODUCTION
-    # a list or an object is a 400, never the TypeError of the dict lookup (security review, BASSO 9)
+    # a list or an object is a 400, never the TypeError of the dict lookup
     if not credits.is_choice(kind, MANUAL_KINDS):
         raise ByProductError(400, "invalid_kind", "Movimento: produzione, rettifica in entrata o in uscita.", field="kind")
     units = parse_units(data.get("units"))
@@ -714,7 +713,7 @@ def record_sale(data, *, actor):
 
 
 def record_counter_sale(retail_sale, lines, *, document, actor):
-    """Wave H (WH-R, docs/specs/parere-ondata-h.md §5.2 point 1): the by-product lines of a counter sale
+    """The by-product lines of a counter sale
     confirmed (services.retail, which holds the customer, the counter sale and these articles' locks):
     one ``ByProductSale`` linked to it (``retail_sale``), at the prices frozen in the counter's lines,
     with the counter's commercial document (``document``; None: to be issued, the counter's
@@ -829,7 +828,7 @@ def void_sale(sale_id, data, *, actor):
     return sale
 
 
-# --- reconciliation (§1.5) ----------------------------------------------------------------------
+# --- reconciliation -----------------------------------------------------------------------------
 
 
 def _cause(document_id, voided_at):
@@ -844,7 +843,7 @@ def detect_items(sale_ids=None) -> list:
     one still to be confirmed). ``sale_ids``: only those sales (``refresh(sale=...)``, the sale
     and the other sales of its document); None: all of them (the nightly scan). ``details``: ids,
     the amount, the method and the cause."""
-    # wave H (WH-R): a sale of the counter has the counter's item (RETAIL_WITHOUT_RT_DOCUMENT)
+    # a sale of the counter has the counter's item (RETAIL_WITHOUT_RT_DOCUMENT)
     sales = ByProductSale.objects.filter(voided_at__isnull=True, retail_sale__isnull=True)
     if sale_ids is not None:
         sales = sales.filter(pk__in=list(sale_ids))

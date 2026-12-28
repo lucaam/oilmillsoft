@@ -41,7 +41,7 @@ SOURCE_REF_MAX = 120
 LINE_CODE_PATTERN = r"^[A-Za-z0-9_-]{1,16}$"
 INCOMING_KINDS = (TM.KIND_MILLING_LOAD, TM.KIND_MOLENDA_LOAD, TM.KIND_TRANSFER_IN, TM.KIND_OPENING_BALANCE, TM.KIND_LEGACY)
 REASONS = ("line_missing", "line_system_unset", "declaration_missing", "no_readings", "max_at_or_above", "threshold_missing")
-# the fields of a line whose change is a variation of the plant the cold declaration describes (Q-8)
+# the fields of a line whose change is a variation of the plant the cold declaration describes
 PLANT_FIELDS = ("extraction_system", "capacity_t_per_8h")
 
 
@@ -109,7 +109,7 @@ def line_warnings(line, policy=None) -> list:
         warnings.append({"code": "extraction_system_unset", "severity": "warning"})
     submitted = policy.cold_declaration_submitted_on
     # a variation of the plant (created, its extraction system or capacity changed), not of its
-    # notes or name (Q-8)
+    # notes or name
     if submitted is not None and policy.cold_declaration_withdrawn_on is None and line.plant_changed_at is not None \
             and local_day(line.plant_changed_at) > submitted:
         warnings.append({"code": "cold_declaration_outdated", "severity": "warning", "declared_on": submitted.isoformat(),
@@ -175,7 +175,7 @@ def save_line(data, *, actor, pk=None):
                 setattr(line, field, changes[field])
             saved = [*fields, "updated_at"]
             if set(fields) & set(PLANT_FIELDS):
-                # a variation of the plant: the cold declaration is outdated (Q-8)
+                # a variation of the plant: the cold declaration is outdated
                 line.plant_changed_at = timezone.now()
                 saved.append("plant_changed_at")
             line.save(update_fields=saved)
@@ -206,7 +206,7 @@ def threshold(on):
 
 
 def counted_points(policy=None) -> list:
-    """The points whose readings count for the "a freddo" (policy ``cold_temperature_points``, Q-7):
+    """The points whose readings count for the "a freddo" (policy ``cold_temperature_points``):
     the ones chosen, or every point when none is."""
     chosen = [point for point in (_policy(policy).cold_temperature_points or []) if point in dict(R.POINT_CHOICES)]
     return chosen or [point for point, _label in R.POINT_CHOICES]
