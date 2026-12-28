@@ -1,24 +1,40 @@
+# Extrim K54 forklift log daemon (docker-compose.prod.yml, --profile forklift) and the legacy import
+# (python -m ingestion.main once). Non-root, with the runtime dependencies pinned and hash-checked.
 FROM python:3.12-slim
 
-ENV PYTHONDONTWRITEBYTECODE=1
-ENV PYTHONUNBUFFERED=1
-ENV PIP_NO_CACHE_DIR=1
-ENV PIP_CONFIG_FILE=/dev/null
-ENV PIP_DISABLE_PIP_VERSION_CHECK=1
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PIP_NO_CACHE_DIR=1 \
+    PIP_CONFIG_FILE=/dev/null \
+    PIP_DISABLE_PIP_VERSION_CHECK=1
 
+# Optional mirror (e.g. corporate proxy): the packages are still checked against the hashes of
+# requirements.lock, so a mirror cannot alter them.
 ARG PIP_INDEX_URL=https://pypi.org/simple
 ENV PIP_INDEX_URL=${PIP_INDEX_URL}
 
 WORKDIR /app
 
+# requirements.lock: `uv pip compile pyproject.toml --generate-hashes --python-version 3.12
+# -o requirements.lock` after a change of the dependencies in pyproject.toml.
+COPY requirements.lock /app/
+RUN pip install --require-hashes --no-deps -r /app/requirements.lock
+
+# The package runs from /app (python -m adds the working directory to the path): no install step,
+# no build tools in the image.
 COPY pyproject.toml /app/
+COPY ingestion /app/ingestion
 
-RUN python -c "import pathlib, tomllib; data = tomllib.loads(pathlib.Path('/app/pyproject.toml').read_text()); pathlib.Path('/tmp/requirements.txt').write_text('\\n'.join(data['project']['dependencies']) + '\\n')" && \
-    pip install setuptools wheel && \
-    pip install -r /tmp/requirements.txt
+# The state (read offset of the log, dead letter) lives in /data/state, a volume in production; the
+# log folder is mounted read only.
+RUN chmod -R a+rX /app \
+    && useradd --uid 1000 --create-home --shell /usr/sbin/nologin app \
+    && mkdir -p /data/state /data/forklift \
+    && chown app:app /data/state
+USER app
 
-COPY . /app
+ENV FORKLIFT_LOG_PATH=/data/forklift/extrim.log \
+    INGEST_STATE_FILE=/data/state/forklift_offset.json \
+    BACKEND_URL=http://backend:8010
 
-RUN pip install --no-build-isolation --no-deps -e .
-
-CMD ["python", "-m", "ingestion.main", "daemon", "--forklift-log", "/data/forklift/extrim.log", "--backend-url", "http://backend:8010", "--state-file", "/data/forklift/state.json", "--poll-seconds", "2"]
+CMD ["python", "-m", "ingestion.main", "daemon"]
