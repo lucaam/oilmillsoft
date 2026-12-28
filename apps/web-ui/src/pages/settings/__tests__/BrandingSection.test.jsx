@@ -25,7 +25,7 @@ afterEach(() => vi.unstubAllGlobals())
 
 const color = (key) => screen.getByTestId(`branding-color-${key}`)
 
-describe('BrandingSection, the colours', { timeout: 20_000 }, () => {
+describe('BrandingSection, the colours', () => {
   it('has no colours with a server that does not know them', () => {
     renderUi(<BrandingSection settings={{ mill_name: 'Frantoio', mill_logo_url: '' }} />)
     expect(screen.getByTestId('admin-mill-name')).toHaveValue('Frantoio')

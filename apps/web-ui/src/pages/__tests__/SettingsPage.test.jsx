@@ -73,7 +73,7 @@ const renderPage = (user = ADMIN, refreshUser = vi.fn()) => {
 }
 const writes = (method, path) => calls.filter((call) => call.method === method && call.path === path)
 
-describe('SettingsPage, the mill settings', { timeout: 20_000 }, () => {
+describe('SettingsPage, the mill settings', () => {
   it('saves the operational settings with decimals as text and integers as numbers, then registers the undo', async () => {
     renderPage()
     const save = screen.getByTestId('settings-operational-save')
@@ -191,7 +191,7 @@ describe('SettingsPage, the mill settings', { timeout: 20_000 }, () => {
   })
 })
 
-describe('SettingsPage, the personal preferences', { timeout: 20_000 }, () => {
+describe('SettingsPage, the personal preferences', () => {
   it('shows the office no mill settings and reads none of them', async () => {
     renderPage(OFFICE)
     expect(await screen.findByTestId('settings-prefs-save')).toBeInTheDocument()

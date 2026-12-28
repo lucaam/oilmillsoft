@@ -325,8 +325,7 @@ describe('staffEvents', () => {
       .toEqual({ event: 'portal.locked', weighing_id: 59, status: 'locked' })
   })
 
-  // the SIAN registry is ADM-4's page: its route `sian_registry` comes with the wave F
-  // foundations (amministrazione-sian-pacchetti.md §2 F0), and the SIAN deadlines lead there
+  // the SIAN deadlines lead to the route of the SIAN registry
   it('links the SIAN deadlines to the route of the SIAN registry', () => {
     const registry = ROUTES.find((route) => route.id === 'sian_registry')
     expect(registry?.path).toBe('/sian_registry')

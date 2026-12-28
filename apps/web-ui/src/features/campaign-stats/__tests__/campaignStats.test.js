@@ -12,7 +12,7 @@ import {
   withSortValues,
 } from '../campaignStats'
 
-describe('campaign statistics helpers (F7)', () => {
+describe('campaign statistics helpers', () => {
   it('builds the API paths with as_of only when it is set', () => {
     expect(comparisonPath(3, 2, '11-12')).toBe('/stats/campaigns/?ids=3%2C2&as_of=11-12')
     expect(comparisonPath(3, null, '')).toBe('/stats/campaigns/?ids=3')
@@ -76,7 +76,7 @@ describe('campaign statistics helpers (F7)', () => {
   })
 })
 
-describe('fetchCustomers (F7)', () => {
+describe('fetchCustomers', () => {
   it('reads every page up to the count, so no customer falls off the table or the CSV', async () => {
     const { fetchCustomers } = await import('../CampaignStatsTab')
     const rows = Array.from({ length: 501 }, (_, index) => ({ customer_id: index + 1 }))

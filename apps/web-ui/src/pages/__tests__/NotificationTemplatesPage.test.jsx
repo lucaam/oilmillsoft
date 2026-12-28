@@ -32,7 +32,7 @@ beforeEach(() => {
 const renderPage = (user) => renderUi(<NotificationTemplatesPage user={user} />)
 const ADMIN = { role: 'admin', username: 'e2e.admin' }
 
-describe('NotificationTemplatesPage', { timeout: 20_000 }, () => {
+describe('NotificationTemplatesPage', () => {
   it('lists one row per event, channel and language, with its text and state', async () => {
     renderPage()
     const sms = await screen.findByTestId('notice-template-row-oil_ready-sms-it')

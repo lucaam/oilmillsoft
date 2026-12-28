@@ -102,7 +102,7 @@ function server(overrides = {}) {
   return calls
 }
 
-describe('AdminPage', { timeout: 20_000 }, () => {
+describe('AdminPage', () => {
   it('is for the superuser only: anyone else sees the restriction and nothing is read', () => {
     const calls = server()
     renderPage({ role: 'admin' })

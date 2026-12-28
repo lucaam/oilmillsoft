@@ -86,7 +86,7 @@ describe('NotifyActions', () => {
     expect(badge).toHaveTextContent('Email: non inviato')
   })
 
-  it('shows the latest "oil ready" notice, never a payment reminder of the partita (WP-NOT)', async () => {
+  it('shows the latest "oil ready" notice, never a payment reminder of the partita', async () => {
     routes({
       'GET /customer-notifications/?ticket_id=12': {
         results: [
@@ -285,7 +285,7 @@ describe('NotificationTemplatesPage', () => {
     expect(screen.getByTestId('notice-preview')).toHaveTextContent('{invented}')
   })
 
-  it('offers the badges of each event: the payment reminder has the amounts, not the oil (WP-NOT)', async () => {
+  it('offers the badges of each event: the payment reminder has the amounts, not the oil', async () => {
     const reminder = { ...template, id: 3, event: 'payment_reminder', channel: 'email', subject: 'Riepilogo', body: 'Da saldare: ' }
     routes({
       'GET /notification-templates/': [template, reminder],

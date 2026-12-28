@@ -23,7 +23,7 @@ beforeEach(() => {
 const renderPage = () => renderUi(<DebugPage />)
 const confirmButton = () => screen.findByTestId('confirmModalConfirmButton')
 
-describe('DebugPage', { timeout: 20_000 }, () => {
+describe('DebugPage', () => {
   it('cleans the database only after two confirmations, and shows what the server answered', async () => {
     renderPage()
     fireEvent.click(screen.getByTestId('debug-reset-production'))

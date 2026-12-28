@@ -5,8 +5,8 @@ import { renderUi } from '../../test/renderUi'
 
 configure({ asyncUtilTimeout: 10_000 })
 
-// The SIAN deadlines of ADM-4 (amministrazione-sian-pacchetti.md §2 F0, §9.5), replaced by a
-// marker that records its props: the dashboard's own requests stay the ones counted below.
+// The SIAN deadlines, replaced by a marker that records its props: the dashboard's own requests
+// stay the ones counted below.
 const { deadlines } = vi.hoisted(() => ({ deadlines: [] }))
 vi.mock('../../features/sian/SianDeadlinesPanel', () => ({
   default: ({ user }) => {
@@ -141,7 +141,7 @@ describe('Dashboard', { timeout: 20_000 }, () => {
   })
 })
 
-describe('Dashboard period and devices', { timeout: 20_000 }, () => {
+describe('Dashboard period and devices', () => {
   it('reads the summary of the chosen period', async () => {
     renderPage()
     await screen.findByTestId('dashboard-metric-weighings-value')
@@ -174,7 +174,7 @@ describe('Dashboard period and devices', { timeout: 20_000 }, () => {
   })
 })
 
-describe('SIAN deadlines on the dashboard (F0 mount)', { timeout: 20_000 }, () => {
+describe('SIAN deadlines on the dashboard', { timeout: 20_000 }, () => {
   it.each(['superuser', 'admin', 'office'])('mounts the panel for the %s, after the metrics and before the charts', async (role) => {
     const user = { role, username: `e2e.${role}` }
     renderUi(<Dashboard user={user} />)
