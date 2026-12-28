@@ -1,45 +1,7 @@
-"""Reconciliation per partita: open points recomputed from their causes (WP-PAG+ADM-5,
-docs/specs/amministrazione-sian-pacchetti.md §5.3).
-
-Contract (§1.5)
-- ``refresh(*, ticket=None, payment=None, document=None, sale=None)``: recompute the
-  ``ReconciliationItem`` of the subject, inside the caller's transaction (credits, molenda,
-  compliance, sian, byproducts call it after their writes).
-- ``delivery_blockers(ticket) -> list[dict]``: the open items of the partita's customer whose
-  code the policy ``reconciliation_item_policies`` sets to ``block_delivery``
-  (``[{"id", "code"}]``); services.molenda refuses the delivery with 409
-  ``reconciliation_open`` when it is not empty. The only configurable block: nothing here ever
-  conditions the SIAN on the fiscal documents, or the other way round.
-- ``count_open(*, older_than_days, now=None) -> int``: open items detected more than that many
-  days before ``now`` (``staff_alerts.daily_digest``, which marks the same items reminded:
-  ``open_items_older_than``).
-- task ``nightly_scan()`` (Celery beat, 06:45 Europe/Rome): recompute every subject of the
-  current and the previous campaign, and every subject with an open item; idempotent.
-
-Life of an item: a condition found opens it (one ``open`` item per ``code`` and
-``subject_key``, e.g. ``payment:12``); an open item whose condition is gone becomes
-``resolved``; an item closed by hand with a reason (``close_item``) stays closed for that pair,
-a later scan never reopens it. A condition found again after a resolution opens a new item.
-``details`` hold ids, amounts and codes only.
-
-Detectors: the fiscal ones here (payments without a document, documents whose payments exceed
-them, documents without a match, deliveries not certified), which never read the SIAN; the SIAN
-ones from ``reconciliation_sian.detect`` (ADM-4, wave F), which never read payments and
-documents; from wave F, ``byproducts.detect_items`` (ADM-6); from wave G, ``spreading.detect_items``
-(WG-S: ``AV_STORAGE_OVER_30_DAYS``, the vegetation water stored beyond 30 days, severity high).
-
-Review of wave E (amministrazione-revisione-ondata-e.md):
-- C1 ``MILLING_NOT_CERTIFIED`` (subject the partita): a delivery whose certified amount is below
-  what has been paid, in oil (the molenda's gross value at the delivery) or in cash with a
-  document (``credits.certification``), from ``milling_certification_grace_days`` days after
-  the delivery (1, the default: from the next day; 0: at once). No SIAN read;
-- C3: a payment whose document is an ``other`` of subtype ``other`` not confirmed by an
-  administrator stays ``PAYMENT_WITHOUT_DOCUMENT`` (``details.cause``: ``no_document``,
-  ``document_voided``, ``document_unconfirmed``);
-- C5: the rows per partita carry the certification delay (``certification_delay_days``), the
-  CSV too;
-- C6: a POS payment without a document has the severity ``high`` (the cash register sees the
-  POS), unless the policy makes the code block the delivery.
+"""Reconciliation per partita: the open points recomputed from their causes. A point found opens, one
+whose cause is gone is resolved, one closed by hand with a reason stays closed for its subject (a payment
+without its fiscal document never closes by hand). The fiscal detectors never read the SIAN and the SIAN
+ones never read payments and documents; ``details`` hold ids, amounts and codes only.
 """
 
 import logging
@@ -84,12 +46,12 @@ MILLING_WITHOUT_SIAN = "MILLING_WITHOUT_SIAN"
 SIAN_OIL_MISMATCH = "SIAN_OIL_MISMATCH"
 SALE_WITHOUT_DOCUMENT = "SALE_WITHOUT_DOCUMENT"
 MILLING_NOT_CERTIFIED = "MILLING_NOT_CERTIFIED"
-# wave G (WG-S): the vegetation water of a container stored beyond the limit (L. 574/1996 art. 6)
+# the vegetation water of a container stored beyond the limit (L. 574/1996 art. 6)
 AV_STORAGE_OVER_30_DAYS = "AV_STORAGE_OVER_30_DAYS"
-# wave G (WG-F, §3.6, F-17): a commercial document of the cash register whose electronic part
+# a commercial document of the cash register whose electronic part
 # differs from the POS payments recorded with it (the RT transmits the POS data since 2026)
 RT_POS_MISMATCH = "RT_POS_MISMATCH"
-# wave H (WH-R, docs/specs/parere-ondata-h.md §5.2 points 4 and 8): a counter sale confirmed without the
+# a counter sale confirmed without the
 # commercial document of the till (high under ``retail_require_rt_document=require``); a daily close
 # ("Z") whose totals are not the documents of its register and day (a warning)
 RETAIL_WITHOUT_RT_DOCUMENT = "RETAIL_WITHOUT_RT_DOCUMENT"
@@ -122,13 +84,13 @@ ACTIONS = {
     MILLING_NOT_CERTIFIED: ("link_partita_document", "close"),
     # spread, send away or move the water (the by-products page), or close with a reason
     AV_STORAGE_OVER_30_DAYS: ("open_vegetation_water", "close"),
-    # wave H (WH-R): record the document of the sale, or check the close (the counter page)
+    # record the document of the sale, or check the close (the counter page)
     RETAIL_WITHOUT_RT_DOCUMENT: ("open_retail_sale", "close"),
     RT_DAILY_TOTAL_MISMATCH: ("open_retail_close", "close"),
 }
 ADMIN_ACTIONS = frozenset({"void_payment", "void_document", "confirm_document"})
 SIAN_ACTIONS = frozenset({"create_sian_draft", "open_sian_line", "record_manual_sian"})
-# wave G (WG-F): the actions a document's kind refuses, never offered: no link to a document that
+# the actions a document's kind refuses, never offered: no link to a document that
 # certifies nothing (credits.linkable False: an RT void or return, a TD04, a self-invoice; 409
 # document_not_linkable); the partite of an e-invoice of the SdI are those it bills and only its
 # credit note voids it (409 einvoice_links_immutable, einvoice_credit_note_required)
@@ -153,17 +115,17 @@ def subject_key(kind, pk) -> str:
 
 def severity_for(code, policy=None, details=None) -> str:
     """``block`` when the policy makes the code block the delivery; ``high`` for a POS payment
-    without a document (review C6); else ``warning``."""
+    without a document; else ``warning``."""
     policy = policy or AdminPolicy.get_current()
     value = (policy.reconciliation_item_policies or {}).get(code)
     if value == AdminPolicy.RECONCILIATION_BLOCK_DELIVERY:
         return ReconciliationItem.SEVERITY_BLOCK
     if code == PAYMENT_WITHOUT_DOCUMENT and (details or {}).get("method") == Payment.METHOD_POS:
         return ReconciliationItem.SEVERITY_HIGH
-    if code in (AV_STORAGE_OVER_30_DAYS, RT_POS_MISMATCH):  # wave G: WG-S legal limit (§2.3), WG-F POS mismatch (§3.6)
+    if code in (AV_STORAGE_OVER_30_DAYS, RT_POS_MISMATCH):  # a legal limit, and the POS the till transmits
         return ReconciliationItem.SEVERITY_HIGH
     if code == RETAIL_WITHOUT_RT_DOCUMENT and policy.retail_require_rt_document == AdminPolicy.DOCUMENT_REQUIRE:
-        return ReconciliationItem.SEVERITY_HIGH  # wave H (WH-R, §5.2 point 4)
+        return ReconciliationItem.SEVERITY_HIGH  # the till's document is required by the policy
     return ReconciliationItem.SEVERITY_WARNING
 
 
@@ -183,7 +145,7 @@ def _payment_cause(document_id, voided_at):
 
 def detect_payments(payments):
     """``PAYMENT_WITHOUT_DOCUMENT``: a payment not voided without a document, with a voided one,
-    or with an ``other`` document still to be confirmed by an administrator (C3)."""
+    or with an ``other`` document still to be confirmed by an administrator."""
     rows = payments.filter(voided_at__isnull=True).filter(
         Q(fiscal_document__isnull=True) | ~FiscalDocument.certifying_q("fiscal_document__")
     ).values_list("id", "customer_id", "campaign_id", "amount", "method", "fiscal_document_id", "fiscal_document__voided_at")
@@ -203,14 +165,14 @@ def detect_documents(documents, *, today=None, policy=None):
     """``DOCUMENT_AMOUNT_MISMATCH``: the payments not voided linked to a document exceed its
     amount. ``DOCUMENT_UNMATCHED``: a document with no payment and no credit more than
     ``document_unmatched_grace_days`` after its date, or linked only to cancelled credits.
-    Wave F (ADM-6): a by-product sale not voided is paid with its document as a payment is
+    A by-product sale not voided is paid with its document as a payment is
     (it counts in what the document covers and matches it); a document left only with voided
     sales is unmatched at once (``cause: voided_sales``).
-    Wave G (WG-F): a document that is a correction or a purchase (an RT void or return, an
+    A document that is a correction or a purchase (an RT void or return, an
     e-invoice credit note or self-invoice: ``credits.linkable`` False) is never unmatched;
     ``RT_POS_MISMATCH``: an RT sale with payments whose POS total differs from its electronic
     part (``amount_electronic``).
-    Wave H (WH-R): a counter sale confirmed with the document pays it as a sale does (its total, its
+    A counter sale confirmed with the document pays it as a sale does (its total, its
     electronic part collected counts with the POS payments; its by-product sale counts with it, not
     on its own); an e-invoice of a counter sale (the invoice on request) is matched by its sale."""
     today = today or timezone.localdate()
@@ -230,7 +192,7 @@ def detect_documents(documents, *, today=None, policy=None):
         ByProductSale.objects.filter(fiscal_document=OuterRef("pk"), voided_at__isnull=True, retail_sale__isnull=True)
         .order_by().values("fiscal_document").annotate(total=Sum("amount")).values("total")
     )
-    # wave H (WH-R): the counter sales the document certifies
+    # the counter sales the document certifies
     counter = RetailSale.objects.filter(fiscal_document=OuterRef("pk"), status=RetailSale.STATUS_CONFIRMED)
     counter_sold = counter.order_by().values("fiscal_document").annotate(total=Sum("total_amount")).values("total")
     counter_pos = counter.order_by().values("fiscal_document").annotate(total=Sum("amount_electronic")).values("total")
@@ -286,7 +248,7 @@ def detect_documents(documents, *, today=None, policy=None):
 
 
 def detect_milling(ticket_ids, *, today=None, policy=None):
-    """``MILLING_NOT_CERTIFIED`` (C1): a delivered partita whose certified amount is below what has
+    """``MILLING_NOT_CERTIFIED``: a delivered partita whose certified amount is below what has
     been paid (``credits.certification``: the molenda's value plus the cash with a document),
     from ``milling_certification_grace_days`` days after the delivery (1, the default: from the
     next day, when the office has had the day to record its documents; 0: at once). Never reads
@@ -316,8 +278,8 @@ def detect_milling(ticket_ids, *, today=None, policy=None):
 
 
 def detect_tickets(tickets):
-    """The SIAN side (ADM-4): ``MILLING_WITHOUT_SIAN``, ``SIAN_OIL_MISMATCH``; nothing while the
-    register is not available (wave E)."""
+    """The SIAN side: ``MILLING_WITHOUT_SIAN``, ``SIAN_OIL_MISMATCH``; nothing while the
+    register is not available."""
     tickets = list(tickets)
     if not tickets:
         return []
@@ -325,9 +287,8 @@ def detect_tickets(tickets):
 
 
 def sale_providers():
-    """The providers of the by-product sales' findings (§1.5, wave F), each
-    ``(sale_ids=None) -> list[Finding]`` of subject ``("sale", id)``: ``byproducts.detect_items``
-    (ADM-6). Read at call time: the providers may import this module."""
+    """The providers of the by-product sales' findings (§1.5), each
+    ``(sale_ids=None) -> list[Finding]`` of subject ``("sale", id)``: ``byproducts.detect_items``. Read at call time: the providers may import this module."""
     return (byproducts.detect_items,)
 
 
@@ -338,7 +299,7 @@ def detect_sales(sale_ids=None):
 
 
 def detect_containers(container_ids=None):
-    """Wave G (WG-S): ``AV_STORAGE_OVER_30_DAYS`` of the vegetation water containers
+    """: ``AV_STORAGE_OVER_30_DAYS`` of the vegetation water containers
     (``spreading.detect_items``), never reading payments or documents."""
     from . import spreading  # at call time: spreading reaches this module through vegetation_water
 
@@ -468,12 +429,9 @@ def _sync_closes(close_ids, *, actor=None, policy=None):
 
 def refresh(*, ticket=None, payment=None, document=None, sale=None, container=None, retail_sale=None, rt_daily_close=None,
             actor=None):
-    """Recompute the items of the given subjects in the caller's transaction (a payment also
-    recomputes its document; a payment and a document also the certification of their partite,
-    C1). ``sale``: a by-product sale (wave F, ADM-6), from ``sale_providers()``; ``container``: a
-    vegetation water container (wave G, WG-S), ``detect_containers``. Wave H (WH-R): ``retail_sale``
-    a counter sale, ``rt_daily_close`` a daily close; a document also recomputes the closes of its
-    register and day and its counter sales."""
+    """Recompute the items of the given subjects in the caller's transaction: a payment also its document,
+    a payment and a document the certification of their partite, a document its counter sales and the
+    closes of its register and day."""
     policy = AdminPolicy.get_current()
     with transaction.atomic():
         certify = set()
@@ -483,12 +441,12 @@ def refresh(*, ticket=None, payment=None, document=None, sale=None, container=No
             document_id = Payment.objects.filter(pk=payment.pk).values_list("fiscal_document_id", flat=True).first()
             if document_id is not None and (document is None or document.pk != document_id):
                 certify |= _refresh_documents([document_id], actor=actor, policy=policy)
-            # the partite of its credits (an allocation to a bulk sale, wave H, has no partita)
+            # the partite of its credits (an allocation to a bulk sale has no partita)
             certify |= set(PaymentAllocation.objects.filter(payment_id=payment.pk, credit__isnull=False)
                            .values_list("credit__ticket_id", flat=True))
         if document is not None:
             certify |= _refresh_documents([document.pk], actor=actor, policy=policy)
-            # wave F (ADM-6): the by-product sales paid with the document (voiding it reopens theirs)
+            # the by-product sales paid with the document (voiding it reopens theirs)
             sale_ids = set(ByProductSale.objects.filter(fiscal_document_id=document.pk).values_list("id", flat=True))
             sale_ids.discard(getattr(sale, "pk", None))
             if sale_ids:
@@ -516,7 +474,7 @@ def refresh(*, ticket=None, payment=None, document=None, sale=None, container=No
 
 
 def _refresh_documents(document_ids, *, actor=None, policy=None):
-    """Recompute the documents' items; returns the ids of their partite (C1)."""
+    """Recompute the documents' items; returns the ids of their partite."""
     _sync(_document_subjects(document_ids), DOCUMENT_CODES,
           detect_documents(FiscalDocument.objects.filter(pk__in=document_ids), policy=policy), actor=actor, policy=policy)
     return set(FiscalDocumentCredit.objects.filter(document_id__in=document_ids, ticket__isnull=False).values_list(
@@ -633,7 +591,7 @@ def scan(*, actor=None, today=None):
             result = _sync(_sale_subjects(sale_ids), SALE_CODES, sale_findings, actor=actor, policy=policy)
             opened += result[0]
             resolved += result[1]
-        # wave G (WG-S): every container (the age grows with the days, nothing else touches it)
+        # every container (the age grows with the days, nothing else touches it)
         container_findings = detect_containers()
         container_ids = {finding["subject"][1] for finding in container_findings}
         container_ids |= set(open_items.filter(vegetation_water_container__isnull=False).values_list(
@@ -642,7 +600,7 @@ def scan(*, actor=None, today=None):
             result = _sync(_container_subjects(container_ids), CONTAINER_CODES, container_findings, actor=actor, policy=policy)
             opened += result[0]
             resolved += result[1]
-        # wave H (WH-R): the counter sales of the two campaigns and those with an open item, the closes
+        # the counter sales of the two campaigns and those with an open item, the closes
         from . import retail
 
         retail_ids = retail.recent_sale_ids(previous.start_date)
@@ -724,14 +682,14 @@ def actions_for(item, *, can_close, admin, sian_confirm=False):
     (``sian_confirm``: the policy ``sian_confirm_roles``); none for a resolved or closed item.
     The SIAN actions follow the register's permissions: ``create_sian_draft`` is a ``rebuild``
     (ADMINS), ``record_manual_sian`` a manual entry (``sian_confirm_roles``), ``open_sian_line``
-    a read (STAFF). Wave G: never an action the item's document refuses (an e-invoice of the SdI:
+    a read (STAFF). Never an action the item's document refuses (an e-invoice of the SdI:
     neither ``link_credit`` nor ``void_document``; a document that certifies nothing: neither
     ``link_credit`` nor ``link_payment``)."""
     if item.status != ReconciliationItem.STATUS_OPEN:
         return []
     actions = ACTIONS.get(item.code, ("close",))
     if item.code == PAYMENT_WITHOUT_DOCUMENT and (item.details or {}).get("cause") == "document_unconfirmed":
-        # the payment has its "other" document: an administrator confirms it (C3), nothing to link
+        # the payment has its "other" document: an administrator confirms it, nothing to link
         actions = ("confirm_document", "void_payment")
     refused = _refused_by_document(item)
     allowed = []
@@ -757,8 +715,7 @@ def actions_for(item, *, can_close, admin, sian_confirm=False):
 
 def partite_queryset(*, campaign, date_from=None, date_to=None, with_items=False, code=None, q=None):
     """The partite with a completed milling in ``campaign`` (by the date of the milling's end,
-    Europe/Rome), filtered; newest first. The third-party ones only (wave H, H0-1: an own partita has
-    no customer, no credit and nothing to certify)."""
+    Europe/Rome), filtered; newest first. The third-party ones only."""
     queryset = QueueTicket.objects.filter(
         account=QueueTicket.ACCOUNT_THIRD_PARTY,
         batch__completed_at__isnull=False,
@@ -893,7 +850,7 @@ def partite_rows(tickets):
             "certification_missing": text(state["missing"] if state else ZERO),
             "certification_delay_days": state["delay_days"] if state else None,
             "prices_include_vat": vat.included,
-            "vat_included": True,  # every amount of the row is gross (review C2)
+            "vat_included": True,  # every amount of the row is gross
             "items": items_by_ticket.get(ticket.id, []),
         })
     return rows

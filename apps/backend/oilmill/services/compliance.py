@@ -1,70 +1,8 @@
-"""Customer position, self-use threshold and oil corrections (ADM-1,
-docs/specs/amministrazione-sian-pacchetti.md §3; the rules and their sources in
-docs/specs/amministrazione-sian.md §1.2 and §1.4).
-
-Seams of §1.5 (signatures fixed by E0):
-- ``guard_milling_start(ticket, *, actor, reason=None) -> list[dict]``: called by
-  ``queue.transition`` (queued → milling, inside its transaction, after its checks and before
-  its writes) and by ``queue.advance`` (for every partita it would start, without a reason).
-  It is the only point that stops anything: weighings, queue and profile only show badges.
-  With ``FASCICOLO_REQUIRED`` the policy decides: ``warn`` lets the milling start with the
-  warning, ``confirm`` asks a reason (409 ``fascicolo_required`` until one of 10-200
-  characters comes), ``block`` refuses whatever the reason (409, ``overridable: false``).
-- ``oil_edit_allowed(batch) -> (allowed, code)``: the free edit of the oil (PATCH of the batch,
-  reopening completed → milling) stops at the delivery, a tank movement or, with the policy
-  ``completion``, at the completion (``oil_locked``), and while a correction waits for its second
-  approval (``correction_pending``). Afterwards the oil changes only by a correction.
-- ``badges(customer_ids, *, campaign=None)``: ``{customer_id: [{code, severity, ...}]}`` of the
-  customers with a code, for the weighing and queue lists (STAFF only), constant queries.
-- ``advisories_for_oil_transfer(customer, *, kind)``: the notes of an oil transfer (molenda,
-  payment in oil): self-invoice, document, no sale without a fascicolo.
-
-The position of a customer (``evaluate_many``), for a campaign:
-- the threshold is per producer: the customers with the same effective CUAA (``cuaa``, else the
-  tax code, else the VAT number, upper case without spaces) are one group, and every total is
-  the group's;
-- loaded = the oil of the group's batches completed in the campaign (kg; litres × the batch's
-  density for the older batches without kg), elsewhere = the oil the profiles declare, forecast
-  (current campaign only) = the olives of the open partite and of the validated weighings not
-  yet in a partita × the prudent yield; a pending correction does not count, the applied oil does;
-- the prudent (high) yield is the first of: the customer's profile, the campaign, the history
-  (``history`` mode: the group's best yield of the last two campaigns with 2 batches at least,
-  else the mill's 90th percentile with 20 at least), the policy's manual value, the fallback.
-  It is a warning only and never reaches the SIAN;
-- the threshold is the policy's cap when set (never above the law), else the legal value
-  ``FASCICOLO_SELF_USE_MAX`` in force at the campaign's end (or today).
-
-The correction of the measured oil (owner's decision, amministrazione-sian.md §4.1): a request
-with the corrected value (kg or litres, through the batch's own density) and a reason; above the
-four-eyes threshold it waits for another user of the policy's roles. Applied under the lock order
-of §1.4 (ticket, batch, correction, then the tanks through ``stock.on_oil_corrected``): the oil of
-the batch, the audit with before and after, the stock and SIAN hooks, the reconciliation, the
-events. Nothing is deleted: the original stays in the first correction's ``before_*`` and in the
-audit; a wrong correction is corrected by another one.
-
-Never personal data (name, CF/CUAA, VAT number, notes) in the errors, warnings, badges, audit or
-events: codes, ids, ``customer_number``, kg, policies and the reasons the users typed.
-
-Domain review of wave E (docs/specs/amministrazione-revisione-ondata-e.md):
-- A1: the molenda of a producer without a fascicolo follows ``self_use_policy`` (a structured
-  reason and ``compliance.override`` with ``kind: molenda``, or a refusal), evaluated on the CUAA
-  group in the campaign of the milling; the start of a milling whose price list has a molenda
-  warns ``MOLENDA_WITHOUT_FASCICOLO``;
-- A2, A3: the four eyes on the deviation from the oil measured at the completion (cumulative) and
-  on any correction across the fascicolo threshold of a producer without one;
-- A4: ``oil_edit_lock`` defaults to ``completion`` (a milling completed without oil still gets
-  its first measure);
-- A5: the group's state (one member's fascicolo, the most restrictive destination,
-  ``COMPLIANCE_PROFILE_CONFLICT``); A6: without the legal threshold the guard follows the policy;
-  A7: the guard's manual yield never below the history; A8: structured reasons and the fascicolo
-  carried to the next campaign as ``to_reconfirm``; A9: the free weighings of the previous
-  campaign's last days; A10: the customer's document never after the weighing; A11: the monthly
-  registration of the mixed destination; A12: a past threshold version with a reason.
-
-Wave H (H0-1): the fascicolo rule is the customer's: an own partita (conto proprio, no customer) is
-not guarded at its start (``guard_milling_start`` gives no warning; the suppliers' fascicolo is
-checked at the intake by WH-P) and an oil correction of its batch never crosses a customer's
-threshold; the audit of its corrections carries ``customer_number`` null.
+"""Customer position, self-use threshold and oil corrections. The threshold is per producer (the
+customers with the same effective CUAA are one group); the milling start is the only point that stops
+anything, the rest are badges and advisories. A correction of the measured oil keeps the original and
+waits for four eyes above its threshold. Never personal data in errors, warnings, badges, audit or
+events: codes, ids, ``customer_number``, kg and the reasons the users typed.
 """
 
 import logging
@@ -120,7 +58,6 @@ MONTHLY_REGISTRATION_EXCEEDED = "MONTHLY_REGISTRATION_EXCEEDED"
 SELF_INVOICE_REQUIRED = "SELF_INVOICE_REQUIRED"
 OIL_PAYMENT_DOCUMENT = "OIL_PAYMENT_DOCUMENT"
 FASCICOLO_NO_SALE = "FASCICOLO_NO_SALE"
-# domain review (amministrazione-revisione-ondata-e.md): A8, A5 and A1
 FASCICOLO_TO_RECONFIRM = "FASCICOLO_TO_RECONFIRM"
 COMPLIANCE_PROFILE_CONFLICT = "COMPLIANCE_PROFILE_CONFLICT"
 MOLENDA_WITHOUT_FASCICOLO = "MOLENDA_WITHOUT_FASCICOLO"
@@ -139,17 +76,17 @@ STATUSES = (GREEN, YELLOW, RED)
 STATUS_RANK = {RED: 0, YELLOW: 1, GREEN: 2}
 
 P = CustomerCampaignProfile
-# a fascicolo of the previous campaign not confirmed again yet still counts (A8), with its code
+# a fascicolo of the previous campaign not confirmed again yet still counts, with its code
 FASCICOLO_OK = (P.FASCICOLO_PRESENT, P.FASCICOLO_VERIFIED, P.FASCICOLO_TO_RECONFIRM)
-# the states that carry over to the next campaign as "to be confirmed again" (A8)
+# the states that carry over to the next campaign as "to be confirmed again"
 FASCICOLO_CARRIED = (P.FASCICOLO_PRESENT, P.FASCICOLO_VERIFIED)
 SALE_DESTINATIONS = (P.DESTINATION_SALE_OWN, P.DESTINATION_SOLD_TO_MILL, P.DESTINATION_MIXED)
 REGISTER_DESTINATIONS = (P.DESTINATION_SALE_OWN, P.DESTINATION_MIXED)
-# the monthly registration (R3) also for the mixed destination (A11)
+# the monthly registration (R3) also for the mixed destination
 MONTHLY_DESTINATIONS = (P.DESTINATION_SALE_OWN, P.DESTINATION_MIXED)
 DESTINATIONS = tuple(choice for choice, _label in P.DESTINATION_CHOICES)
 FASCICOLO_STATUSES = tuple(choice for choice, _label in P.FASCICOLO_CHOICES)
-# the destination of a CUAA group is its most restrictive one (A5): the higher, the more duties
+# the destination of a CUAA group is its most restrictive one: the higher, the more duties
 DESTINATION_RANK = {
     P.DESTINATION_UNKNOWN: 0, P.DESTINATION_SELF_USE: 1, P.DESTINATION_SOLD_TO_MILL: 2, P.DESTINATION_SALE_OWN: 3,
     P.DESTINATION_MIXED: 4,
@@ -160,14 +97,14 @@ OPEN_TICKET_STATUSES = (
 MILLED_STATUSES = (QueueTicket.STATUS_MILLING, QueueTicket.STATUS_COMPLETED, QueueTicket.STATUS_COLLECTED)
 CORRECTABLE_STATUSES = (QueueTicket.STATUS_COMPLETED, QueueTicket.STATUS_COLLECTED)
 # the tank movements of a milling's own oil (its T0B load and the corrections of it): they never
-# lock the oil, the stock follows a reopening or a correction (ADM2-P11, ADM2-P12)
-# the movements of the milling's own oil (WH-P: the load of an own milling into the mill's tank)
+# lock the oil, the stock follows a reopening or a correction
+# the movements of the milling's own oil (the load of an own milling into the mill's tank)
 OWN_MOVEMENT_KINDS = (TankMovement.KIND_MILLING_LOAD, TankMovement.KIND_CORRECTION, TankMovement.KIND_OWN_MILLING_LOAD)
 
 # reasons: a start over the threshold (10-200 characters), a correction and its decisions (10-300)
 MIN_REASON = 10
 MAX_GUARD_REASON = 200
-# the structured reasons of an override (A8): the fascicolo is being set up at the CAA (with the
+# the structured reasons of an override: the fascicolo is being set up at the CAA (with the
 # date of the request), checked on the SIAN, or another reason (its text required)
 REASON_CAA_PENDING = "caa_pending"
 REASON_SIAN_VERIFIED = "sian_verified"
@@ -179,9 +116,9 @@ REASON_TEXTS = {
 }
 REASON_DATE_MAX_AGE_DAYS = 365
 # a customer transport document older than the weighing by more than this many days: a warning
-# (DPR 472/1996 art. 1 c. 3, A10)
+# (DPR 472/1996 art. 1 c. 3)
 DOCUMENT_EARLY_DAYS = 3
-MAX_PREVIOUS_WEIGHINGS_DAYS = 120  # A9: the policy's days before the previous campaign's close
+MAX_PREVIOUS_WEIGHINGS_DAYS = 120  # the policy's days before the previous campaign's close
 MAX_REASON = 300
 MAX_NOTES = 2000
 MAX_DOCUMENT_NUMBER = 40
@@ -376,15 +313,15 @@ class Context:
         self.campaign = campaign or self.current
         self.is_current = self.campaign.pk == self.current.pk
         self.policy = policy or current_policy()
-        # the milling start guard: a manual yield never below the history's (A7)
+        # the milling start guard: a manual yield never below the history's
         self.guard = guard
         self.density = read_density()
         self.start, self.end = campaign_range(self.campaign)
         self.history_start = timezone.make_aware(datetime.combine(_previous_campaign_start(self.campaign), time.min))
-        # the free validated weighings of the last days of the previous campaign count too (A9)
+        # the free validated weighings of the last days of the previous campaign count too
         late_days = self.policy.self_use_previous_weighings_days
         self.free_start = self.start - timedelta(days=int(late_days if late_days is not None else 30))
-        # the campaign whose fascicolo carries over as "to be confirmed again" (A8)
+        # the campaign whose fascicolo carries over as "to be confirmed again"
         self.previous = previous_campaign(self.campaign)
         self.on = min(self.today, self.campaign.end_date)
         self.legal_row = thresholds.in_force(thresholds.FASCICOLO_SELF_USE_MAX, on=self.on)
@@ -445,7 +382,7 @@ class Position:
     yield_source: str = ""
     history_yield_percent: Decimal | None = None
     warnings: list = field(default_factory=list)
-    # A5: the group's most restrictive destination; A12: the customer number of the group's first
+    # the group's most restrictive destination; the customer number of the group's first
     # member (the CSV's group column, "" alone); the members with their own profile and oil
     group_destination: str = ""
     group_key: str = ""
@@ -486,7 +423,7 @@ def _resolve_yield(ctx, profile, group_history):
     else:
         return quantize(ctx.policy.forecast_yield_fallback_percent), YIELD_FALLBACK, history
     if ctx.guard and history is not None and history > resolved[0]:
-        # the guard never trusts a manual yield below the history (A7): the view keeps the manual
+        # the guard never trusts a manual yield below the history: the view keeps the manual
         # one with its warning, the SIAN never sees either
         return history, history_source, history
     return resolved[0], resolved[1], history
@@ -520,7 +457,7 @@ def _cuaa_groups(customers):
 @dataclass
 class MemberProfile:
     """The profile of a member for a campaign as the evaluation reads it: the stored one, or the
-    fascicolo carried over from the previous campaign (A8, ``carried``), or the defaults."""
+    fascicolo carried over from the previous campaign (``carried``), or the defaults."""
 
     oil_destination: str = P.DESTINATION_UNKNOWN
     fascicolo_status: str = P.FASCICOLO_UNKNOWN
@@ -534,7 +471,7 @@ class MemberProfile:
 def member_profiles(member_ids, campaign, previous=None) -> dict:
     """``{member_id: MemberProfile}`` of ``member_ids`` for ``campaign``: a member without a
     profile whose fascicolo was present or verified in ``previous`` shows it as
-    ``to_reconfirm`` (A8). Two queries at most."""
+    ``to_reconfirm``. Two queries at most."""
     ids = list(member_ids)
     stored = {profile.customer_id: profile for profile in P.objects.filter(customer_id__in=ids, campaign=campaign)}
     result = {}
@@ -559,7 +496,7 @@ def member_profiles(member_ids, campaign, previous=None) -> dict:
 
 
 def group_state(group, profiles):
-    """``(fascicolo_ok, destination, conflict_fields)`` of a CUAA group (A5): the fascicolo is
+    """``(fascicolo_ok, destination, conflict_fields)`` of a CUAA group: the fascicolo is
     valid when at least one member's is present or verified (or carried over), the destination
     is the most restrictive of the members', and the fields on which the members disagree
     (a fascicolo valid for some and not for others, two known destinations)."""
@@ -578,7 +515,7 @@ def group_state(group, profiles):
 
 def group_fascicolo_ok(customer, *, campaign=None) -> bool:
     """Whether the CUAA group of ``customer`` has a valid fascicolo in ``campaign`` (default the
-    current one), without any threshold (A1, A6). Four queries at most."""
+    current one), without any threshold. Four queries at most."""
     campaign = campaign or Campaign.current()
     groups, _members = _cuaa_groups({customer.pk: customer})
     group = groups[customer.pk]
@@ -587,14 +524,8 @@ def group_fascicolo_ok(customer, *, campaign=None) -> bool:
 
 
 def evaluate_many(customer_ids, *, campaign=None, ctx=None) -> dict:
-    """``{customer_id: Position}`` of ``customer_ids`` for ``campaign`` (default: the current
-    one), with a constant number of queries whatever their number. Raises
-    ``thresholds.ThresholdMissing`` when the legal threshold is missing.
-
-    The state is the CUAA group's (A5): its fascicolo (one member's is enough), its most
-    restrictive destination, its totals; ``COMPLIANCE_PROFILE_CONFLICT`` when its members
-    disagree. A fascicolo of the previous campaign not confirmed again counts, with
-    ``FASCICOLO_TO_RECONFIRM`` (A8)."""
+    """``{customer_id: Position}`` for ``campaign`` (default the current one) in constant queries: the
+    state is the CUAA group's (one member's fascicolo is enough, the most restrictive destination)."""
     ids = sorted({int(customer_id) for customer_id in customer_ids if customer_id is not None})
     if not ids:
         return {}
@@ -629,7 +560,7 @@ def evaluate_many(customer_ids, *, campaign=None, ctx=None) -> dict:
     open_olives = {}
     if ctx.is_current:
         # every open partita, whatever campaign numbered it: its olives are milled now (prudent);
-        # the free weighings of this campaign and of the last days of the previous one (A9): an
+        # the free weighings of this campaign and of the last days of the previous one: an
         # older one never enqueued is no forecast
         tickets = QueueTicket.objects.filter(customer_id__in=all_ids, status__in=OPEN_TICKET_STATUSES).values_list(
             "customer_id", "olives_kg",
@@ -776,7 +707,7 @@ def position_body(position, ctx):
         "codes": position.badges(),
         "warnings": list(position.warnings),
         "group_size": position.group_size,
-        # A5: the state is the CUAA group's; the members with their own profile (STAFF only: the
+        # the state is the CUAA group's; the members with their own profile (STAFF only: the
         # office's form, never a CF, CUAA or VAT number)
         "group_destination": position.group_destination,
         "group_key": position.group_key,
@@ -789,21 +720,12 @@ def position_body(position, ctx):
     }
 
 
-# --- the structured reasons of an override (A8) -----------------------------------------------
+# --- the structured reasons of an override -----------------------------------------------
 
 
 def structured_reason(value, *, reason_code=None, reason_date=None):
-    """The reason of an override (a start over the threshold, a molenda without a fascicolo):
-    ``(reason, given)`` where ``reason`` is ``{reason_code, reason_date, note, reason}`` or None
-    when it is missing or not valid, and ``given`` whether the request carried one at all.
-
-    ``value``: the free text, or a dict ``{reason_code, reason_date, reason}`` (the delivery's
-    confirmation item, the set-status body). The codes (A8): ``caa_pending`` (the fascicolo is
-    being set up at the CAA: ``reason_date``, the day of the request, required, not in the future
-    nor more than a year back), ``sian_verified`` (checked on the SIAN), ``other`` (the text of
-    10 to 200 characters required). A text without a code is ``other`` (the clients before the
-    structured reasons). ``reason`` is the text for the audit: the code's text, its date and the
-    note, or the free text."""
+    """``(reason, given)`` of an override: ``reason`` is ``{reason_code, reason_date, note, reason}`` or
+    None when missing or not valid, ``given`` whether the request carried one; a bare text is ``other``."""
     if isinstance(value, dict):
         reason_code = value.get("reason_code", reason_code)
         reason_date = value.get("reason_date", reason_date)
@@ -863,7 +785,7 @@ def _guard_data(ticket, position, ctx):
 
 
 def _molenda_start_warnings(ticket, *, fascicolo_ok, policy):
-    """A1: the warning at the start of a milling whose price list has a molenda, for a producer
+    """The warning at the start of a milling whose price list has a molenda, for a producer
     whose CUAA group has no fascicolo: the molenda would then follow ``self_use_policy`` at the
     delivery (a reason, or a refusal). Never a stop here."""
     if fascicolo_ok:
@@ -883,7 +805,7 @@ def _reason_refusal(code, detail, *, given, data):
 
 
 def _guard_threshold_missing(ticket, exc, policy_row, *, actor, reason):
-    """A6: without the legal threshold the guard cannot weigh the totals. A producer whose group
+    """Without the legal threshold the guard cannot weigh the totals. A producer whose group
     has a fascicolo starts; otherwise ``self_use_policy`` decides: ``warn`` starts with the
     warning, ``confirm`` asks a reason (409 ``threshold_missing`` until a valid one), ``block``
     refuses (409, ``overridable: false``)."""
@@ -914,17 +836,8 @@ def _guard_threshold_missing(ticket, exc, policy_row, *, actor, reason):
 
 
 def guard_milling_start(ticket, *, actor, reason=None) -> list:
-    """The start of the milling of ``ticket`` (queued → milling) against the fascicolo rule:
-    ``[]`` (or the warnings of a start that goes ahead) or ``ComplianceError`` 409
-    ``fascicolo_required`` (``threshold_missing`` without the legal threshold, A6). Writes its
-    audit (``compliance.milling_warned``, ``compliance.override``) and the staff event of an
-    override in the caller's transaction.
-
-    The evaluation is the group's (A5) with the prudent yield of the guard: a manual yield below
-    the history counts as the history (A7). ``reason``: a text (``other``) or a structured reason
-    ``{reason_code, reason_date, reason}`` (A8, ``structured_reason``). A producer without a
-    fascicolo whose price list has a molenda also gets ``MOLENDA_WITHOUT_FASCICOLO`` (A1). An own
-    partita (H0-1) has no customer to guard: ``[]``."""
+    """The warnings of the milling start of ``ticket`` against the fascicolo rule, or 409; writes its
+    audit in the caller's transaction. The guard's yield is never a manual one below the history."""
     if not is_third_party(ticket):
         return []
     policy_row = current_policy()
@@ -972,7 +885,7 @@ def oil_edit_allowed(batch) -> tuple:
     """``(True, "")`` while the operator may still edit the oil of ``batch`` freely; otherwise
     ``(False, "correction_pending")`` or ``(False, "oil_locked")``.
 
-    With the policy ``completion`` (the default since the domain review, A4) a completed milling
+    With the policy ``completion`` (the default) a completed milling
     is locked once its oil is recorded: a milling completed without oil still gets its first
     measure (the PATCH, or a reopening), afterwards only a correction changes it."""
     if batch is None or batch.pk is None:
@@ -1006,16 +919,8 @@ def badges(customer_ids, *, campaign=None) -> dict:
 
 
 def advisories_for_oil_transfer(customer, *, kind, campaign=None) -> list:
-    """The notes of an oil transfer of ``customer`` (``kind`` ``molenda`` or ``oil_payment``):
-    R8 self-invoice of an exempt agricultural producer, R9 the document, and no sale of oil by a
-    producer without a fascicolo.
-
-    The fascicolo is the CUAA group's (A5) in ``campaign`` (the molenda passes the campaign of
-    the milling, ``batch_campaign``; default the current one). For a molenda ``FASCICOLO_NO_SALE``
-    follows ``self_use_policy`` (A1): ``warn`` a warning to acknowledge, ``confirm`` (default) a
-    warning confirmed only with a structured reason (``reason_required``, ``reason_codes``; the
-    delivery then calls ``record_transfer_override``), ``block`` a refusal: ComplianceError 409
-    ``fascicolo_no_sale`` (``overridable: false``)."""
+    """The notes of an oil transfer (molenda or payment in oil): the self-invoice of an exempt producer,
+    the document, and no sale without a fascicolo (by ``self_use_policy``: warn, confirm or 409)."""
     if kind not in TRANSFER_KINDS:
         raise ValueError(f"unknown oil transfer kind {kind!r}")
     if customer is None:
@@ -1045,7 +950,7 @@ def advisories_for_oil_transfer(customer, *, kind, campaign=None) -> list:
 
 def record_transfer_override(ticket, reason, *, kind, actor, policy=None, **data):
     """The audit ``compliance.override`` (``kind``: ``molenda``) of an oil transfer confirmed for a
-    producer without a fascicolo (A1), with the structured reason, and the staff event. ``data``:
+    producer without a fascicolo, with the structured reason, and the staff event. ``data``:
     ids and kg only."""
     audit("compliance.override", {
         "ticket_id": ticket.id, "customer_number": ticket.customer.customer_number, "codes": [FASCICOLO_NO_SALE],
@@ -1193,7 +1098,7 @@ def profile_snapshot(profile):
 
 def profile_body(profile, customer, position=None):
     """The stored profile of the campaign; without one, the fascicolo carried over from the
-    previous campaign (``to_reconfirm``, A8) as the evaluation (``position``) reads it."""
+    previous campaign (``to_reconfirm``) as the evaluation (``position``) reads it."""
     carried = profile is None and position is not None and position.fascicolo_status == P.FASCICOLO_TO_RECONFIRM
     checked_on = profile.fascicolo_checked_on if profile else (position.fascicolo_checked_on if carried else None)
     return {
@@ -1289,7 +1194,7 @@ def clean_profile(data):
 
 def _carried_fascicolo(customer, campaign):
     """``(fascicolo_checked_on,)`` of the fascicolo present or verified in the campaign before
-    ``campaign`` when ``customer`` has no profile for ``campaign`` yet, else None (A8)."""
+    ``campaign`` when ``customer`` has no profile for ``campaign`` yet, else None."""
     if P.objects.filter(customer=customer, campaign=campaign).exists():
         return None
     previous = previous_campaign(campaign)
@@ -1312,7 +1217,7 @@ def update_profile(customer_id, data, *, campaign=None, actor):
         defaults = {"collected_at": timezone.now(), "collected_by": actor if getattr(actor, "is_authenticated", False) else None}
         carried = _carried_fascicolo(customer, campaign)
         if carried is not None:
-            # A8: the new campaign's profile starts from the previous fascicolo, to be confirmed again
+            # the new campaign's profile starts from the previous fascicolo, to be confirmed again
             defaults.update(fascicolo_status=P.FASCICOLO_TO_RECONFIRM, fascicolo_checked_on=carried[0])
         try:
             with transaction.atomic():
@@ -1564,7 +1469,7 @@ def _threshold_value(data, errors):
 
 
 def create_threshold(data, *, actor):
-    """A new dated version of a legal threshold (ADMINS, A12): ``{code, value, valid_from,
+    """A new dated version of a legal threshold (ADMINS): ``{code, value, valid_from,
     source_title, source_url, notes, reason?}``; unit and period come from the code's other
     versions. A ``valid_from`` in the past (a law already in force, recorded late) needs a
     ``reason`` of 10 to 300 characters: the audit marks it ``retroactive`` with the reason."""
@@ -1693,7 +1598,7 @@ def _document_role_check(weighing, ticket, role):
 def update_customer_document(weighing_id, data, *, actor, expected_version=None):
     """PUT of ``{number, date}`` of a weighing: ``(weighing, changed, warnings)``; audit
     ``weighing.customer_document_changed``. The date is not in the future, at most 365 days old
-    and not after the weighing's local date (A10); more than 3 days before it, the warning
+    and not after the weighing's local date; more than 3 days before it, the warning
     ``document_date_early {days}`` (DPR 472/1996 art. 1 c. 3: the transport document goes with the
     goods). A date needs a number."""
     errors = {}
@@ -1808,8 +1713,8 @@ def _correction_payload(correction, ticket, **extra):
 
 
 def _baseline_kg(batch, before_kg):
-    """The oil measured at the completion (A2): the baseline of the batch's first applied
-    correction (its ``before_kg`` for the corrections before the domain review), else the oil
+    """The oil measured at the completion: the baseline of the batch's first applied
+    correction (its ``before_kg`` for the oldest corrections), else the oil
     the batch has now (no correction yet)."""
     first = (OilCorrection.objects.filter(batch_id=batch.pk, status=OilCorrection.STATUS_APPLIED).order_by("id")
              .values_list("baseline_kg", "before_kg").first())
@@ -1819,12 +1724,12 @@ def _baseline_kg(batch, before_kg):
 
 
 def _threshold_crossing(ticket, batch, before_kg, after_kg):
-    """A3: whether a correction of ``batch`` from ``before_kg`` to ``after_kg`` moves the total of
+    """Whether a correction of ``batch`` from ``before_kg`` to ``after_kg`` moves the total of
     the CUAA group across the fascicolo threshold (either way) in the campaign of the milling,
     for a producer without a fascicolo and without a sale destination (which needs one anyway).
     ``{"crosses", "data"}``, ``data`` for the audit (kg as strings). Without the legal threshold
     the crossing cannot be ruled out: it counts as one (``threshold_missing``). An own partita has
-    no customer, hence no threshold (H0-1)."""
+    no customer, hence no threshold."""
     if not is_third_party(ticket):
         return {"crosses": False, "data": {}}
     try:
@@ -1906,7 +1811,7 @@ def request_correction(batch_id, data, *, actor):
         if after.oil_kg == before_kg and after.oil_liters == before_liters:
             raise ComplianceError(400, "same_value", "L'olio indicato è uguale a quello registrato.")
         deviation = quantize(abs(after.oil_kg - before_kg) / before_kg * HUNDRED)
-        # A2: the deviation from the oil measured at the completion, whatever the corrections in
+        # the deviation from the oil measured at the completion, whatever the corrections in
         # between (several small ones never add up to a large one with no second user); a single
         # step above the threshold needs it too (back to the measure after an approved correction)
         baseline = _baseline_kg(batch, before_kg)
@@ -1914,7 +1819,7 @@ def request_correction(batch_id, data, *, actor):
         policy = current_policy()
         threshold = policy.oil_correction_four_eyes_percent
         crossing = _threshold_crossing(ticket, batch, before_kg, after.oil_kg)
-        # A3: a correction across the fascicolo threshold of a producer without one: always two users
+        # a correction across the fascicolo threshold of a producer without one: always two users
         requires = (threshold is not None and max(deviation, cumulative) > threshold) or crossing["crosses"]
         correction = OilCorrection.objects.create(
             batch=batch, status=OilCorrection.STATUS_PENDING, reason=reason, measured_unit=after.unit,

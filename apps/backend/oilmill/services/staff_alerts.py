@@ -1,36 +1,8 @@
-"""Events for the office only: the websocket group ``staff`` (wave E, E0 and WP-NOT;
-docs/specs/amministrazione-sian-pacchetti.md §1.4 and §7.3).
-
-- ``publish(event, **ids)``: sends ``{"event": event, **ids}`` to the ``staff`` group once the
-  current transaction commits. Only ids, states and counts survive (``realtime.slim_event``:
-  ``id``, ``status``, ``count``, ``*_id``, ``*_ids``); a Redis outage is logged, never an
-  error for the caller. Only STAFF sockets join the group (``consumers.StaffEventsConsumer``,
-  ``/ws/staff/``). The office events (``notification_prefs.STAFF_TYPES``) are also pushed,
-  after the commit, while ``AdminPolicy.push_staff_events`` is on: only to the STAFF
-  subscriptions that chose the event, with a generic text (``push_notifications.
-  send_staff_push``). The synchronisation events (``credit.updated``, ``stock.updated``...)
-  are never pushed.
-- task ``daily_digest()`` (Celery beat, 07:30 Europe/Rome), with ``staff_digest_enabled``:
-  1. the open credits past their due date never reported (``overdue_notified_at`` null) get
-     ``overdue_notified_at`` and one ``credit.overdue {count}``;
-  2. the oil corrections pending for more than 24 hours: ``oil_correction.reminder {count}``;
-  3. the reconciliation items open for more than ``reconciliation_reminder_days``
-     (``reconciliation.count_open``): ``reconciliation.digest {count}`` and their
-     ``last_reminded_at``;
-  4. the SIAN deadlines (``sian_hooks.due_counts``): ``sian.due {count}``, due soon plus
-     overdue;
-  5. the HACCP compliance documents (wave G, WG-H; ``haccp.document_alerts``):
-     ``haccp.document_expired {count, document_ids}`` and ``haccp.document_expiring {count,
-     document_ids}``, every morning while they stay so (ids only: a training certificate names a
-     person).
-  Only the counts above zero are published. Once a day: the audit ``staff.digest_sent`` of the
-  day (system actor, counts only) makes another run do nothing; runs at once wait on the policy
-  row.
-- ``summary()``: the counts of the notification panel (``GET /staff-alerts/summary/``),
-  computed on request (``haccp_documents``: the HACCP documents expired or expiring).
-
-The events never carry names, amounts or contacts: the clients read the details through the
-API.
+"""Events for the office only: the websocket group ``staff``, after the commit, with ids, states and
+counts only (``realtime.slim_event``); the office events are also pushed, filtered, while
+``AdminPolicy.push_staff_events`` is on. ``daily_digest`` (07:30 Europe/Rome) publishes once a day the
+counts of what waits: overdue credits never reported, corrections pending for a day, old reconciliation
+items, SIAN deadlines, HACCP documents (their ids, never names: a certificate names a person).
 """
 
 import logging
@@ -142,8 +114,7 @@ def already_sent(day) -> bool:
 
 
 def run_digest(*, now=None):
-    """The digest of the day (module docstring): the counts published, or None when it is off
-    or already sent today."""
+    """The counts published, or None when the digest is off or already sent today."""
     now = now or timezone.now()
     day = timezone.localdate(now)
     with transaction.atomic():
@@ -174,8 +145,7 @@ def run_digest(*, now=None):
         # 3. reconciliation items left open too long
         from . import reconciliation  # here: it publishes through this module
 
-        # The count is the seam's (WP-PAG+ADM-5) and the items marked are the same ones: one rule
-        # (reconciliation.open_items_older_than), at the digest's ``now``.
+        # the items counted are the items marked: one rule (open_items_older_than) at the digest's ``now``
         days = policy.reconciliation_reminder_days
         items = int(reconciliation.count_open(older_than_days=days, now=now) or 0)
         if items:
@@ -184,10 +154,10 @@ def run_digest(*, now=None):
                             .values_list("id", flat=True))
             ReconciliationItem.objects.filter(pk__in=reminded).update(last_reminded_at=now)
 
-        # 4. SIAN deadlines (wave F; zero with the placeholder)
+        # 4. SIAN deadlines
         sian = _sian_due(day)
 
-        # 5. HACCP documents expired or expiring (wave G, WG-H): their ids, never their names
+        # 5. HACCP documents expired or expiring: their ids, never their names
         haccp_ids = _haccp_alerts(day)
         ids = {"haccp.document_expired": {"document_ids": haccp_ids["document_expired"]},
                "haccp.document_expiring": {"document_ids": haccp_ids["document_expiring"]}}
@@ -214,5 +184,4 @@ def run_digest(*, now=None):
 
 @shared_task
 def daily_digest():
-    """The morning digest (CELERY_BEAT_SCHEDULE, 07:30 Europe/Rome): ``run_digest``."""
     run_digest()

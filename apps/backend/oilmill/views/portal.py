@@ -1,24 +1,6 @@
-"""F5, customer portal (WP-PORT): the receipt's PIN opens the partita of the QR's weighing
-(services.portal; docs/specs/fase-2-funzioni-competitor.md §4 F5, amministrazione-sian-
-pacchetti.md §6).
-
-Included by config/urls.py under /api/v1/ before the router: paths here are relative to it.
-
-- ``POST public/links/<token>/pin/`` ``{pin}``: public, with the per-IP throttle of the public
-  unlock. 200 ``{portal_key, expires_in}``; 400 ``invalid_pin``; 403 ``pin_invalid``
-  ``{attempts_left}``; 409 ``no_pin``; 410 ``link_gone``; 429 ``pin_locked`` (``Retry-After``
-  while the lockout lasts) or ``throttled``; 404 ``not_found``.
-- ``GET public/links/<token>/portal/``: ``permissions.PortalKeyRequired`` (header
-  ``X-Portal-Key``): the portal payload; 401 ``pin_required`` without a valid key (a reprint
-  with a new PIN or a reissued link ends every key), 410 ``link_gone`` whatever the key.
-- ``GET public/links/<token>/portal/receipt/?fmt=a4|t80|t58&lang=it|en`` (default a4, it):
-  the receipt's portal copy as PDF (masked name, no PIN); 400 ``invalid_format`` /
-  ``invalid_lang``. ``fmt``, not ``format``: DRF reads ``?format=`` as the renderer to use.
-
-Anonymous on purpose: no authentication class runs (a staff session in the same browser
-changes nothing, and the audit actor is always anonymous), the credential is the PIN, then
-the key. Every answer, refusals included, carries ``Cache-Control: no-store`` and a stable
-``code``.
+"""Customer portal (the receipt's PIN, the partita, the receipt's PDF) and the page of the TV's QR. Anonymous
+on purpose: no authentication runs, the credential is the PIN, then the key; every answer carries
+``Cache-Control: no-store`` and a stable ``code``.
 """
 
 from io import BytesIO

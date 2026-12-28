@@ -1,16 +1,5 @@
-"""PIN of the delivery receipt and key of the customer portal (F4, F5;
-docs/specs/fase-2-funzioni-competitor.md).
-
-- ``issue_pin(link)``: a new random 6-digit PIN for the weighing's public link. Only its hash
-  is stored (``make_password``), the previous PIN stops working and the unlock attempt
-  counters restart. The caller prints it on the customer copy; it is never logged, audited or
-  stored in clear.
-- ``check_pin(link, pin)``: the PIN against the stored hash (constant time). Counting the
-  wrong attempts (``unlock_failures``, shared with the birth-date unlock) is the portal's job.
-- ``portal_key(link)`` / ``verify_portal_key(link, key)``: what the portal gets after a
-  correct PIN. A TimestampSigner value with its own salt over the link (id and token) and the
-  PIN (issue time and hash), valid PORTAL_KEY_MAX_AGE: a new PIN (a reprint) or a reissued
-  link (``PublicLink.reissue``) invalidates every key given before.
+"""The receipt's PIN and the portal key: only the PIN's hash is stored, and a new PIN (a reprint) or a
+reissued link ends the previous PIN and every key given for it. The PIN is never logged or audited.
 """
 
 import hashlib

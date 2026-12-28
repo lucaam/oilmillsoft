@@ -1,13 +1,6 @@
-"""F8, "olio pronto" notices (WP-AVV): /notification-templates/..., /notifications/...,
-/customer-notifications/, /customers/{id}/notification-consent/.
-
-Included by config/urls.py under /api/v1/ before the router: paths here are relative to it.
-Permissions are declarative (oilmill.permissions). ``POST /notifications/customer/`` keeps its
-path in config/urls.py (``profile_public.send_customer_notification`` is this module's
-``CustomerNotificationSendView``). Errors are ``{detail, code}``; logic in services.notices.
-Wave H (H0-1): the notices of an own partita (conto proprio: no customer) answer 409
-``own_partita_not_supported``: the send, the list with its availability, the preview with its
-values; the bulk "notify every ready" leaves them out.
+"""Customer notices ("olio pronto"): templates, sends, the bulk notice of the ready partite and the
+customers' consents. An own partita (conto proprio) has no customer to write to: its notices answer
+409 ``own_partita_not_supported`` and the bulk notice leaves it out.
 """
 
 from django.db import transaction
@@ -173,7 +166,7 @@ class NotificationTemplatePreviewView(APIView):
         base_url = notices.public_base_url()
         ticket_id = request.data.get("ticket_id")
         if template.event in notices.BOOKING_EVENTS:
-            # wave H (WH-B): a booking's message has no partita to preview it on: the sample values
+            # a booking's message has no partita to preview it on: the sample values
             ticket_id = None
         if ticket_id not in (None, ""):
             ticket = (
@@ -236,7 +229,7 @@ class CustomerNotificationSendView(APIView):
         ticket = QueueTicket.objects.filter(pk=ticket_id).only("id", "status", "account").first() if ticket_id else None
         if ticket is None:
             return error_response("Partita non trovata.", "not_found", status.HTTP_404_NOT_FOUND)
-        require_third_party(ticket)  # wave H (H0-1): 409 own_partita_not_supported, whatever its state
+        require_third_party(ticket)  # 409 own_partita_not_supported, whatever its state
         created = notices.request_notifications(ticket.id, channels, actor=request.user) if ticket.status in notices.READY_STATUSES else None
         if created is None:
             return error_response("L'avviso è disponibile solo per moliture completate.", "ticket_not_ready")

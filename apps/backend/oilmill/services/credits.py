@@ -1,77 +1,8 @@
-"""Credits of the partite, payments and their fiscal documents (WP-PAG+ADM-5,
-docs/specs/amministrazione-sian-pacchetti.md §5, fase-2-pagamenti-e-limiti.md §2).
-
-Hooks (§1.5; every one runs inside the caller's transaction, after its writes; lock order of
-§1.4: the credit after the ticket, its charges and delivery)
-- ``on_delivered(settlement, *, actor)``: services.molenda, when a delivery is recorded: the
-  credit is ``settlement.amount_due_cash`` (none for 0), final.
-- ``on_collected(ticket, *, actor)``: ``queue.transition`` (→ collected), after the ticket is
-  saved: the provisional credit of a pickup without delivery, ``pricing.summary(ticket).total``.
-- ``on_amount_changed(ticket, *, actor)``: ``pricing.close`` and ``pricing.reopen``: a
-  provisional credit follows the charges.
-- ``on_delivery_undone(ticket, *, actor)``: services.molenda; refuses with
-  ``CreditError(409, "credit_has_payments")`` while payments are allocated, else cancels.
-- ``on_pickup_undone(ticket, *, actor)``: a pickup without delivery undone (collected →
-  completed): the provisional credit is cancelled, with the same refusal. ``queue.transition``
-  calls it for that move (set-status, the queue's undo, the delivery's undo), under the ticket's
-  lock and before anything commits: a refusal rolls the move back.
-- ``pickup_warnings(ticket, *, user) -> list[dict]``: the ``set-status`` view (→ collected), in
-  the transaction of the move: ``[{"code": "open_balance", "residual"?}]`` (the residual for
-  the STAFF only); ``CreditError(409, "open_balance")`` refuses the pickup of a non-STAFF user
-  under the policy ``block_tablet`` and rolls the move back.
-- ``summaries(customer_ids) -> dict[int, dict]``: ``{customer_id: {"state", "residual",
-  "overdue_days"}}`` of the customers with a residual, for the weighing and queue lists (STAFF
-  only, once per page, constant queries).
-
-Writes (the views of views/credits.py): ``record_payment``, ``void_payment``, ``allocate``,
-``unallocate``, ``link_payment_document``, ``create_document``, ``void_document``,
-``link_credit``, ``unlink_credit``, ``change_due_date``, ``set_payment_terms``. Each one runs in
-one transaction with the locks of §1.4 (payment, then credits by id, documents, reconciliation
-items; ``record_payment`` and ``set_payment_terms`` the customer before them, ``lock_customer``,
-FOR NO KEY UPDATE), writes its audit with the actor, calls ``reconciliation.refresh`` on what it changed and
-publishes ``payment.recorded`` / ``payment.voided`` / ``payment.updated`` (document linked)
-``{id, customer_id}`` and ``credit.updated {id}`` to the ``staff`` group after the commit.
-
-Rules: residual = ``amount_due`` − allocations of payments not voided; a residual of 0 settles
-the credit; an amount lowered under what is allocated gives the excess back to the payments
-(most recent allocation first). Cash (R6): a payment, or the cash allocated to one partita, at
-or above ``CASH_LIMIT`` (in force on ``received_on``) is refused; the customer's cash on other
-partite and in by-product sales (``cash_in_window``, wave F) within ``cash_split_window_days``
-reaching it asks a confirmation with a note. Every
-payment has a fiscal document (a new one, an existing one, or the reason it is still to be
-issued: then the reconciliation item ``PAYMENT_WITHOUT_DOCUMENT`` opens). Never a rule between
-fiscal documents and the SIAN.
-
-Amounts are Decimal at the cent (HALF_UP), strings in the API; never a debt outside the office
-(tablet, public pages, websocket, push).
-
-Review of wave E (amministrazione-revisione-ondata-e.md):
-- B2: the method ``oil`` is refused (409 ``payment_method_disabled``): a payment in oil is the
-  molenda at the delivery (services.molenda), which moves the oil (T6/C4);
-- C2: what a credit owes, a payment pays and a document certifies is always gross (VAT
-  included): the credit of a delivery is the gross of its lines paid in cash
-  (``pricing.delivery_amounts``), the provisional one the gross of the charges;
-- C1: the amount to certify of a partita is the delivery's total (cash plus the molenda's
-  value); a document links to the partita (``FiscalDocumentCredit.ticket``) with or without a
-  credit, and a payment's document covers the molenda's value too when its amount leaves room
-  (``certification`` gives what is certified and what is missing);
-- C3: an ``other`` document has a subtype and a note; one of subtype ``other`` certifies nothing
-  until an administrator confirms it (``confirm_document``);
-- C4: a void says why (``entry_error`` or ``fiscal_cancellation``, the latter with the number
-  and date of the corrective document).
-
-Wave H (WH-P, docs/specs/parere-ondata-h.md §1.2 point 9; migration 0130): a payment of the buyer of a
-bulk oil sale is allocated to the sale (``allocate`` with ``{bulk_sale_id, amount}``, within the
-sale's residual ``bulk_sale_residual``: its total less the payments not voided; the cash below
-``CASH_LIMIT`` on the sale too), removed with ``unallocate``; a voided payment gives the residual
-back. ``allocate``, ``unallocate`` and ``void_payment`` lock the customer first (FOR NO KEY UPDATE,
-§1.4), then the payment, the credits and the bulk sales by id; the void of a sale
-(services.bulk_oil) takes the buyer first too, and refuses a sale still paid (409 ``sale_paid``).
-
-Wave H (H0-1): an own partita (conto proprio) owes the mill nothing: the hooks of the queue
-(``on_collected``, ``on_amount_changed``, ``on_pickup_undone``) do nothing for it,
-``pickup_warnings`` gives none, and ``pickup_check`` and a document's link to it answer 409
-``own_partita_not_supported``.
+"""Credits of the partite, payments and their fiscal documents. Residual = amount due less the allocations
+of the payments not voided; every payment has a fiscal document or the reason it is still to be issued.
+Cash at or above ``CASH_LIMIT`` is refused, the customer's cash near it within the window asks a note
+(D.Lgs. 231/2007 art. 49). Amounts are gross, Decimal at the cent. Lock order (§1.4): the customer FOR NO
+KEY UPDATE first, then the payment, the credits by id, the documents, the reconciliation items.
 """
 
 from datetime import date, timedelta
@@ -333,7 +264,7 @@ def lock_customer(customer_id):
     """The customer's row locked FOR NO KEY UPDATE, or None (§1.4: the customer first, before the
     partite, the tanks, the payments and the credits). It serialises the writers of the customer's
     money: two payments (the cash already received in the window, R6), a payment and an e-invoice's
-    generation or an RT document of the customer (wave G, final review). Never FOR UPDATE: the
+    generation or an RT document of the customer. Never FOR UPDATE: the
     foreign keys are deferred, and a path that holds a partita, a credit or a payment and writes a
     row citing the customer (the pickup's credit, a FiscalDocument, a reconciliation item) takes the
     customer FOR KEY SHARE at its commit; FOR UPDATE would make it wait for this holder, which waits
@@ -447,7 +378,7 @@ def _gross(value):
 
 
 def _charges_total(ticket) -> Decimal:
-    """The gross total of the partita's charges (review C2)."""
+    """The gross total of the partita's charges."""
     from . import pricing  # at call time: pricing calls these hooks
 
     return _gross(pricing.summary(ticket)["total_gross"])
@@ -477,7 +408,7 @@ def on_delivered(settlement, *, actor):
 
 def on_collected(ticket, *, actor):
     """A pickup without delivery: a provisional credit of the charges' total (payments §2.2).
-    A delivered partita has its credit from ``on_delivered``; an own partita none (H0-1)."""
+    A delivered partita has its credit from ``on_delivered``; an own partita none."""
     if not is_third_party(ticket) or OilSettlement.objects.filter(ticket_id=ticket.pk).exists():
         return None
     return _upsert_credit(ticket, _charges_total(ticket), provisional=True, actor=actor, cause="collected")
@@ -497,7 +428,7 @@ def on_amount_changed(ticket, *, actor):
 
 
 def on_delivery_undone(ticket, *, actor):
-    """The delivery was undone (F6): refused while payments are allocated to the credit (they
+    """The delivery was undone: refused while payments are allocated to the credit (they
     are voided or moved first), else the credit is cancelled."""
     credit = _locked_credit(ticket.pk)
     if credit is None:
@@ -511,7 +442,7 @@ def on_pickup_undone(ticket, *, actor):
     provisional credit is cancelled, and refused (409 ``credit_has_payments``, the move rolls
     back) while payments are allocated to it. A delivered partita is left to the delivery's
     own undo (``on_delivery_undone``). Called by ``queue.transition`` (collected → completed),
-    after the ticket is saved, inside its transaction. An own partita has no credit (H0-1)."""
+    after the ticket is saved, inside its transaction. An own partita has no credit."""
     if not is_third_party(ticket):
         return None
     if not PartitaCredit.objects.filter(ticket_id=ticket.pk, is_provisional=True).exclude(
@@ -603,7 +534,7 @@ def pickup_check(ticket) -> dict:
     """What a pickup of ``ticket`` would leave open (STAFF, before the move): the customer's
     open residual plus this partita's charges when it has no credit yet (an estimate), net of
     the advances not allocated yet (payments §2.4: an advance at the olives' delivery). 409
-    ``own_partita_not_supported`` for an own partita (H0-1)."""
+    ``own_partita_not_supported`` for an own partita."""
     require_third_party(ticket)
     customer_open = customer_residual(ticket.customer_id)
     credit = PartitaCredit.objects.filter(ticket_id=ticket.pk).first()
@@ -634,7 +565,7 @@ def pickup_warnings(ticket, *, user) -> list:
     amounts)."""
     from ..permissions import STAFF, has_role
 
-    if not is_third_party(ticket):  # H0-1: the mill's own partita leaves no balance
+    if not is_third_party(ticket):  # the mill's own partita leaves no balance
         return []
     residual = customer_residual(ticket.customer_id)
     if residual > 0:
@@ -698,15 +629,15 @@ def _cash_limit(day) -> Decimal:
 
 def cash_in_window(customer, day, window_days) -> Decimal:
     """The customer's cash within ``window_days`` of ``day`` (R6, ``cash_split_suspect``): the
-    payments in cash, the by-product sales in cash (ADM-6, their gross ``amount``) and the cash of
-    the counter sales confirmed (wave H, WH-R), none voided. One sum for all: a payment counts the
+    payments in cash, the by-product sales in cash (their gross ``amount``) and the cash of
+    the counter sales confirmed, none voided. One sum for all: a payment counts the
     sales and a sale the payments (services.byproducts, services.retail). The callers hold the
     customer's lock (§1.4)."""
     since, until = day - timedelta(days=window_days), day + timedelta(days=window_days)
     payments = Payment.objects.filter(
         customer=customer, method=Payment.METHOD_CASH, voided_at__isnull=True, received_on__gte=since, received_on__lte=until,
     ).aggregate(total=Sum("amount"))["total"]
-    # wave H (WH-R): the by-product lines of a counter sale count with the cash of the counter sale
+    # the by-product lines of a counter sale count with the cash of the counter sale
     sales = ByProductSale.objects.filter(
         customer=customer, method=Payment.METHOD_CASH, voided_at__isnull=True, sold_on__gte=since, sold_on__lte=until,
         retail_sale__isnull=True,
@@ -861,9 +792,8 @@ def _linked_total(document, *, exclude_link=None) -> Decimal:
 def _link_document_to_credits(document, plan, *, actor):
     """The links of ``document`` copying a payment's allocations (only the credits not linked
     yet, within what is left of the document's amount); then, with the amount still left, the
-    molenda's value of those partite that is not certified yet (review C1: the document of a
-    partita paid partly in oil certifies its total). Returns the credits linked. An e-invoice of the
-    SdI keeps the links of its generation (review #3): none is added, the payment is documented."""
+    molenda's value of those partite that is not certified yet. Returns the credits linked. An e-invoice of the
+    SdI keeps the links of its generation: none is added, the payment is documented."""
     linked = []
     if document.source == FiscalDocument.SOURCE_SDI:
         return linked
@@ -909,7 +839,7 @@ def _link_document_to_credits(document, plan, *, actor):
 
 
 def einvoice_of(document):
-    """The e-invoice ``document`` is (wave G), or None: the reverse one-to-one, without a query when
+    """The e-invoice ``document`` is, or None: the reverse one-to-one, without a query when
     the caller selected it (``select_related("einvoice")``), never for a document not of the SdI."""
     if document.source != FiscalDocument.SOURCE_SDI:
         return None
@@ -920,7 +850,7 @@ def einvoice_of(document):
 
 
 def linkable(document) -> bool:
-    """Whether payments, partite and sales may be linked to ``document`` (wave G, WG-F): never a
+    """Whether payments, partite and sales may be linked to ``document``: never a
     void or a return of the cash register (RT), nor an e-invoice that is a credit note (TD04) or a
     self-invoice (the mill buys the oil of the molenda): they certify nothing."""
     if document.rt_document_kind in (FiscalDocument.RT_VOID, FiscalDocument.RT_RETURN):
@@ -1078,7 +1008,7 @@ def record_payment(data, *, actor):
 
 def _locked_payment(payment_id, *, lock_owner=False):
     """The payment locked; with ``lock_owner`` after its customer (§1.4: the customer FOR NO KEY UPDATE
-    first, as ``record_payment``: allocations and voids touch the customer's money, wave H)."""
+    first, as ``record_payment``: allocations and voids touch the customer's money)."""
     if lock_owner:
         customer_id = Payment.objects.filter(pk=payment_id).values_list("customer_id", flat=True).first()
         if customer_id is None:
@@ -1093,7 +1023,7 @@ def _locked_payment(payment_id, *, lock_owner=False):
 
 
 def void_fields(data, *, earliest):
-    """``{void_kind, reason, corrective_number, corrective_date}`` of a void (review C4): the
+    """``{void_kind, reason, corrective_number, corrective_date}`` of a void: the
     kind is required (``entry_error`` or ``fiscal_cancellation``, 400 ``void_kind_required``), the
     reason too (3 to 200 characters); a fiscal cancellation names its corrective document (RT
     void or return, credit note art. 26): number and date, not in the future nor before
@@ -1125,7 +1055,7 @@ def _void_audit(fields):
 
 def void_payment(payment_id, data, *, actor):
     """Void a payment (ADMINS, ``void_fields``): its allocations stop counting, its credits
-    reopen (and the residual of its bulk sales, wave H). ``data``: the request's body (a bare
+    reopen (and the residual of its bulk sales). ``data``: the request's body (a bare
     reason, for the callers of before review C4, counts as a data entry error). The customer first
     (§1.4), then the payment, its credits and its bulk sales by id."""
     if isinstance(data, str) or data is None:
@@ -1164,7 +1094,7 @@ def void_payment(payment_id, data, *, actor):
     return payment
 
 
-# --- wave H (WH-P, docs/specs/parere-ondata-h.md §1.2 point 9): the payments of the bulk oil sold ----------
+# --- the payments of the bulk oil sold ----------
 
 
 def _publish_bulk_sale(sale_id, *, actor=None):
@@ -1244,7 +1174,7 @@ def _allocate_bulk_sale(payment, sale_id, share, available, *, actor):
 
 
 def _bulk_sale_entry(data):
-    """``(bulk_sale_id, amount)`` of an allocation body naming a bulk sale (wave H), or None."""
+    """``(bulk_sale_id, amount)`` of an allocation body naming a bulk sale, or None."""
     raw = data.get("bulk_sale_id")
     if raw in (None, ""):
         return None
@@ -1259,7 +1189,7 @@ def _bulk_sale_entry(data):
 
 def allocate(payment_id, data, *, actor):
     """Allocate what is left of a payment (an advance): ``{credit_id, amount}``, ``{auto: true}`` (the
-    customer's open credits by due date) or, wave H (WH-P), ``{bulk_sale_id, amount}`` (a bulk oil sale
+    customer's open credits by due date) or ``{bulk_sale_id, amount}`` (a bulk oil sale
     of the customer, within its residual). Returns the allocations. The customer first (§1.4), then
     the payment, the credits or the bulk sale."""
     data = data if isinstance(data, dict) else {}
@@ -1353,7 +1283,7 @@ def _existing_share(payment, credit) -> Decimal:
 
 def unallocate(payment_id, allocation_id, *, actor):
     """Remove an allocation (the undo of a manual one): the amount goes back to the payment. Returns the
-    credit, or the bulk sale (wave H) the allocation paid. The customer first (§1.4)."""
+    credit, or the bulk sale the allocation paid. The customer first (§1.4)."""
     with transaction.atomic():
         payment = _locked_payment(payment_id, lock_owner=True)
         allocation = PaymentAllocation.objects.filter(payment=payment, pk=allocation_id).first()
@@ -1401,7 +1331,7 @@ def link_payment_document(payment_id, data, *, actor):
         if payment.fiscal_document is not None and payment.fiscal_document.voided_at is None:
             raise CreditError(409, "payment_has_document", "L'incasso ha già un documento fiscale.",
                               document_id=payment.fiscal_document_id)
-        # the credits only: a bulk sale's allocation (wave H) has its own invoice
+        # the credits only: a bulk sale's allocation has its own invoice
         allocations = list(payment.allocations.filter(credit__isnull=False))
         credits = _locked_credits([allocation.credit_id for allocation in allocations])
         plan = [(credits[allocation.credit_id], allocation.amount) for allocation in allocations]
@@ -1444,7 +1374,7 @@ def _int_id(value):
 
 
 def _parse_links(raw):
-    """``[(("credit"|"ticket", id), amount)]`` of ``[{credit_id | ticket_id, amount}]`` (C1: a
+    """``[(("credit"|"ticket", id), amount)]`` of ``[{credit_id | ticket_id, amount}]`` (a
     document links to a partita through its credit, or to the partita itself)."""
     if raw in (None, ""):
         return []
@@ -1489,7 +1419,7 @@ def _link_targets(keys):
         ticket = tickets.get(pk)
         if ticket is None:
             raise CreditError(400, "invalid_allocation", "Partita non trovata.", ticket_id=pk)
-        require_third_party(ticket)  # H0-1: nothing to certify for the mill's own partita
+        require_third_party(ticket)  # nothing to certify for the mill's own partita
         credit = credits.get(live_by_ticket.get(pk))
         if credit is None and pk not in delivered:
             raise CreditError(400, "nothing_to_certify", "La partita non ha né una consegna né un credito da certificare.",
@@ -1563,7 +1493,7 @@ def _locked_document(document_id):
 def void_document(document_id, data, *, actor, allow_sdi=False):
     """Void a document (ADMINS, ``void_fields``): its payments are without a document again (the
     reconciliation item reopens), its links stop certifying. ``data``: the request's body (a bare
-    reason counts as a data entry error). An e-invoice of the SdI (wave G) is voided only by
+    reason counts as a data entry error). An e-invoice of the SdI is voided only by
     services.einvoicing (``allow_sdi``: its credit note certified, or its rejection discarded):
     by hand, 409 ``einvoice_credit_note_required``."""
     if isinstance(data, str) or data is None:
@@ -1610,7 +1540,7 @@ def void_document(document_id, data, *, actor, allow_sdi=False):
 
 
 def confirm_document(document_id, *, actor):
-    """An administrator confirms an ``other`` document of subtype ``other`` (review C3): from now
+    """An administrator confirms an ``other`` document of subtype ``other``: from now
     on it certifies its payments and partite (``PAYMENT_WITHOUT_DOCUMENT`` resolves). 409
     ``document_not_confirmable`` for a document that needs no confirmation, ``document_voided``,
     ``document_confirmed`` when it is already confirmed."""
@@ -1643,7 +1573,7 @@ def confirm_document(document_id, *, actor):
 
 
 def _check_links_mutable(document):
-    """409 ``einvoice_links_immutable`` for an e-invoice of the SdI (wave G, review #3): its links
+    """409 ``einvoice_links_immutable`` for an e-invoice of the SdI: its links
     are the partite it bills, written by services.einvoicing.issue at the generation; they change
     only with a credit note (TD04) and a new invoice."""
     if document.source == FiscalDocument.SOURCE_SDI:
@@ -1654,8 +1584,7 @@ def _check_links_mutable(document):
 
 def link_credit(document_id, data, *, actor):
     """Link a document to a partita (an invoice → its partita): ``{credit_id, amount}``, or
-    ``{ticket_id, amount}`` (review C1: also a partita paid only with the molenda, without a
-    credit); the sum of the links within the document's amount. An e-invoice of the SdI: 409
+    ``{ticket_id, amount}``; the sum of the links within the document's amount. An e-invoice of the SdI: 409
     ``einvoice_links_immutable`` (``unlink_credit`` too)."""
     (key, amount), = _parse_links([data if isinstance(data, dict) else {}])
     with transaction.atomic():
@@ -1705,7 +1634,7 @@ def unlink_credit(document_id, link_id, *, actor):
              "amount": text(amount)},
             actor=actor, target=document,
         )
-        # the partita is no longer among the document's links: refreshed by itself (C1)
+        # the partita is no longer among the document's links: refreshed by itself
         _refresh(document=document, ticket=QueueTicket.objects.filter(pk=link.ticket_id).first() if link.ticket_id else None)
         if credit is not None:
             _publish_credit(credit.id)
@@ -1810,11 +1739,11 @@ def terms_payload(customer):
     }
 
 
-# --- certification (review C1, C5) ---------------------------------------------------------------
+# --- certification ---------------------------------------------------------------
 
 
 def certification_delay(received_on, issued_on):
-    """The days a document came after its payment (review C5), 0 when not later."""
+    """The days a document came after its payment, 0 when not later."""
     if received_on is None or issued_on is None:
         return None
     return max(0, (issued_on - received_on).days)
@@ -1822,7 +1751,7 @@ def certification_delay(received_on, issued_on):
 
 def certification(ticket_ids, *, vat=None) -> dict:
     """``{ticket_id: {...}}`` of the partite with a delivery or a live credit, in a constant
-    number of queries (review C1, C5):
+    number of queries:
 
     - ``amount_to_certify``: the gross total of the delivery (cash plus the molenda's value), or
       the credit's amount for a pickup without delivery;
@@ -1942,7 +1871,7 @@ def cash_summary(day):
                                             "undocumented": ZERO})
         entry["count"] += 1
         entry["amount"] += amount
-        if payment_id in certified:  # a voided document, or an "other" to confirm (C3), counts as none
+        if payment_id in certified:  # a voided document, or an "other" to confirm, counts as none
             entry["documented"] += amount
             documented += amount
         else:

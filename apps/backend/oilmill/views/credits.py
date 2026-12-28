@@ -1,30 +1,6 @@
-"""WP-PAG+ADM-5, credits, payments and fiscal documents
-(docs/specs/amministrazione-sian-pacchetti.md §5.4, fase-2-pagamenti-e-limiti.md §2.9).
-
-Paths: /credits/[{id}/], /credits/cash-summary/, /credits/pickup-check/{ticket_id}/,
-/customers/{id}/account/, /customers/{id}/payment-terms/,
-/payments/[{id}/void|allocations|fiscal-document/], /fiscal-documents/[{id}/void|confirm|credits/],
-/admin-policy/credits/. /credits/remind/ is in views/reminders.py, /regulatory-thresholds/ in
-views/compliance.py.
-
-Included by config/urls.py under /api/v1/ before the router (FEATURE_URL_MODULES). Permissions
-are declarative: everything for the STAFF, voids and agreed due dates for the ADMINS, the policy
-read by the STAFF and written by the ADMINS; tablet, forklift, viewer and anonymous users get
-403. The logic stays in services.credits. Errors: ``{detail, code, ...}`` (400 validation, 404,
-405 for PUT/PATCH/DELETE of payments and documents, 409 conflicts and confirmations). Amounts
-are decimal strings with 2 decimals. The writes of payments and documents accept
-``Idempotency-Key``.
-
-Review of wave E (amministrazione-revisione-ondata-e.md): every amount is gross
-(``vat_included: true``, C2); a credit carries the certification of its partita (C1:
-``certification {amount_to_certify, oil_value, certified, missing, delay_days}``); a payment its
-certification delay (C5) and why it was voided (C4); a document its subtype and confirmation
-(C3: ``POST /fiscal-documents/{id}/confirm/``, ADMINS) and the corrective document of its void.
-The policy section has ``price_list_vat_mode`` and ``milling_certification_grace_days``.
-
-Wave F (ADM-6): a document pays the by-product sales recorded with it, as the reconciliation
-counts them: ``paid_amount`` includes the sales not voided (``sales_amount``, ``sales_count``;
-the detail lists them in ``sales``) and ``unlinked`` leaves out the documents with a sale.
+"""Credits, payments, fiscal documents and the credits policy. Everything is for the STAFF; voids and
+agreed due dates for the ADMINS. Amounts are gross decimal strings with 2 decimals; payments and documents
+are never edited (405): they are voided.
 """
 
 import csv
@@ -111,8 +87,7 @@ def _void_payload(row):
 
 
 def allocation_payload(allocation):
-    """An allocation: to a partita's credit (``credit_id``, ``ticket_id``, ``queue_number``) or, wave H
-    (WH-P), to a bulk oil sale (``bulk_sale_id``; the credit's fields null)."""
+    """An allocation: to a partita's credit (``credit_id``, ``ticket_id``, ``queue_number``) or to a bulk oil sale (``bulk_sale_id``; the credit's fields null)."""
     credit = allocation.credit if allocation.credit_id else None
     return {
         "id": allocation.id, "payment_id": allocation.payment_id, "credit_id": allocation.credit_id,
@@ -192,7 +167,7 @@ def credit_payload(credit, today=None, certification=None):
             {"link_id": link.id, "amount": text(link.amount), **document_brief(link.document)}
             for link in credit.document_links.all()
         ],
-        "vat_included": True,  # the amounts are gross (review C2)
+        "vat_included": True,  # the amounts are gross
         "certification": credits.certification_payload(certification),
     }
 
@@ -239,7 +214,7 @@ def _customer_filter(request):
 
 
 def _undocumented(queryset):
-    """The payments not voided whose document is missing, voided or still to be confirmed (C3)."""
+    """The payments not voided whose document is missing, voided or still to be confirmed."""
     return queryset.filter(voided_at__isnull=True).filter(
         Q(fiscal_document__isnull=True) | ~FiscalDocument.certifying_q("fiscal_document__")
     )
@@ -253,7 +228,7 @@ class CreditsView(APIView):
     def get(self, request):
         rows = credit_rows(request)
         response = paginate(self, request, rows, list)
-        response.data["vat_included"] = True  # every amount is gross (review C2)
+        response.data["vat_included"] = True  # every amount is gross
         response.data["totals"] = {  # of every row, not of the page
             "residual": text(sum((quantize(row["residual"]) for row in rows), quantize(0))),
             "overdue": text(sum((quantize(row["overdue_residual"]) for row in rows), quantize(0))),
@@ -525,13 +500,13 @@ class PaymentVoidView(APIView):
 
     @idempotent(projection=PAYMENT_PROJECTION)
     def post(self, request, pk):
-        """``{void_kind, reason, corrective_number?, corrective_date?}`` (review C4)."""
+        """``{void_kind, reason, corrective_number?, corrective_date?}``."""
         credits.void_payment(pk, request.data if isinstance(request.data, dict) else {}, actor=request.user)
         return Response(payment_payload(_payments_queryset().get(pk=pk)))
 
 
 class PaymentAllocationsView(APIView):
-    """Allocate what is left of a payment: ``{credit_id, amount}``, ``{auto: true}`` or, wave H (WH-P),
+    """Allocate what is left of a payment: ``{credit_id, amount}``, ``{auto: true}`` or
     ``{bulk_sale_id, amount}`` (a bulk oil sale of the payment's customer)."""
 
     permission_classes = [roles_required(*STAFF)]
@@ -571,7 +546,7 @@ class PaymentFiscalDocumentView(APIView):
 
 
 def _documents_queryset():
-    """The documents with what pays them and what they are linked to. Wave F (ADM-6): a by-product
+    """The documents with what pays them and what they are linked to. A by-product
     sale not voided is paid with its document as a payment is, as the reconciliation counts it
     (``detect_documents``): ``paid_amount`` is the payments' plus the sales' (``sales_amount``,
     ``sales_count``), and a document with a sale is never ``unlinked``."""
@@ -589,7 +564,7 @@ def _documents_queryset():
         FiscalDocumentCredit.objects.filter(document=OuterRef("pk"))
         .order_by().values("document").annotate(total=Sum("amount")).values("total")
     )
-    # wave G (WG-F): the e-invoice the document is (reverse one-to-one), for ``linkable`` and
+    # the e-invoice the document is (reverse one-to-one), for ``linkable`` and
     # ``einvoice_id`` without a query per row
     return FiscalDocument.objects.select_related("customer", "confirmed_by", "einvoice").annotate(
         payments_amount=Coalesce(Subquery(paid, output_field=money_field), quantize(0), output_field=money_field),
@@ -616,7 +591,7 @@ def _documents_queryset():
 
 
 def document_link_fields(document):
-    """What a document is for its links (wave G, WG-F): its ``source``, whether payments, partite and
+    """What a document is for its links: its ``source``, whether payments, partite and
     sales may be linked to it (``linkable``: services.credits.linkable) and the e-invoice it is
     (``einvoice_id``, an SdI document only). The fiscal documents and the reconciliation items
     name it so; no query when the caller selected ``einvoice``."""
@@ -647,7 +622,7 @@ def document_payload(document, *, detail=False):
         "retail_sales_amount": text(getattr(document, "retail_sales_amount", 0)),
         "retail_sales_count": getattr(document, "retail_sales_count", 0),
         "links_count": getattr(document, "links_count", 0),
-        # wave G (WG-F): the cash register's document (kind, original, split by payment), whether
+        # the cash register's document (kind, original, split by payment), whether
         # payments and partite may be linked to it, the e-invoice it is
         "rt_document_kind": document.rt_document_kind,
         "rt_original_id": document.rt_original_id,
@@ -662,7 +637,7 @@ def document_payload(document, *, detail=False):
              "method": payment.method, "voided": payment.voided_at is not None}
             for payment in document.payments.order_by("id")
         ]
-        # wave F (ADM-6): the by-product sales paid with it (ids, day, amount, method: no names)
+        # the by-product sales paid with it (ids, day, amount, method: no names)
         data["sales"] = [
             {"id": sale.id, "sold_on": sale.sold_on.isoformat(), "amount": text(sale.amount), "method": sale.method,
              "voided": sale.voided_at is not None}
@@ -712,7 +687,7 @@ class FiscalDocumentsView(APIView):
                                        links_count=0, einvoice__retail_sale__isnull=True)
         if (request.query_params.get("include_voided") or "").strip().lower() in {"0", "false", "no"}:
             queryset = queryset.filter(voided_at__isnull=True)
-        if flag(request, "to_confirm"):  # C3: the "other" documents an administrator confirms
+        if flag(request, "to_confirm"):  # the "other" documents an administrator confirms
             queryset = queryset.filter(voided_at__isnull=True, confirmed_at__isnull=True, kind=FiscalDocument.KIND_OTHER).exclude(
                 other_kind__in=FiscalDocument.OTHER_KINDS_CERTIFYING)
         term = (request.query_params.get("q") or "").strip()
@@ -751,7 +726,7 @@ class FiscalDocumentVoidView(APIView):
 
 
 class FiscalDocumentConfirmView(APIView):
-    """An administrator confirms an ``other`` document of subtype ``other`` (review C3)."""
+    """An administrator confirms an ``other`` document of subtype ``other``."""
 
     permission_classes = [roles_required(*ADMINS)]
 
@@ -762,7 +737,7 @@ class FiscalDocumentConfirmView(APIView):
 
 
 class FiscalDocumentCreditsView(APIView):
-    """Link the document to a partita: ``{credit_id, amount}`` or ``{ticket_id, amount}`` (C1)."""
+    """Link the document to a partita: ``{credit_id, amount}`` or ``{ticket_id, amount}``."""
 
     permission_classes = [roles_required(*STAFF)]
 
@@ -803,7 +778,7 @@ CHOICE_FIELDS = {
 
 
 def _default_vat_rate():
-    """The default VAT rate in force today (C2), with its source; None without one."""
+    """The default VAT rate in force today, with its source; None without one."""
     try:
         row = thresholds.in_force(thresholds.DEFAULT_VAT_RATE)
     except thresholds.ThresholdMissing:

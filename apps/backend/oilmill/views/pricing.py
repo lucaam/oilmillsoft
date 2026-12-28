@@ -1,16 +1,8 @@
-"""F3, price list and partita charges (WP-LIST): /price-lists/..., /queue-tickets/{id}/charges/....
-
-Included by config/urls.py under /api/v1/ before the router: paths here are relative to it.
-Permissions are declarative (oilmill.permissions): the lists are read by the STAFF and written
-by the ADMINS; the charges are read and edited by the STAFF, reopened by the ADMINS.
-Errors: ``{detail, code}``; 400 validation, 409 state conflicts. Whether the prices include VAT
-is the policy ``price_list_vat_mode`` (review C2); an item's ``vat_rate`` (percent, null: the
-default rate ``DEFAULT_VAT_RATE``) changes, like its prices, only while the list is not in use.
-Wave F (ADM-6): an item of kind ``by_product`` names its article (``by_product``) and follows
-``pricing.check_by_product_item`` (its own VAT rate, per piece, never automatic); a copy keeps it.
-Wave H (H0-10): the same for an item of kind ``finished_product`` and its ``product_article``
-(``pricing.check_product_article_item``). Wave H (H0-1): the charges of an own partita (conto
-proprio) answer 409 ``own_partita_not_supported``.
+"""Price lists and partita charges: the lists are read by the STAFF and written by the ADMINS; the
+charges are read and edited by the STAFF, reopened by the ADMINS. An item's prices and VAT rate change
+only while its list is not in use (by-product and finished-product items excepted); the items of those
+two kinds name their article. The charges of an own partita (conto proprio) answer 409
+``own_partita_not_supported``.
 """
 
 from datetime import date
@@ -37,7 +29,7 @@ class PriceListItemSerializer(serializers.ModelSerializer):
         fields = [
             "id", "kind", "code", "name", "unit", "price_member", "price_non_member", "minimum_quantity",
             "minimum_amount", "auto_apply", "is_active", "position", "vat_rate", "by_product",
-            "product_article",  # wave H (H0-10)
+            "product_article",
         ]
         read_only_fields = ["id"]
 
@@ -99,7 +91,7 @@ class PriceListSerializer(serializers.ModelSerializer):
         return _non_negative(value)
 
     def validate_molenda_kg_per_quintal(self, value):
-        # domain review B7: kg of oil per quintal of olives, at most the oil a quintal can give
+        # kg of oil per quintal of olives, at most the oil a quintal can give
         if value is not None and not (0 <= value <= MAX_KG_PER_QUINTAL):
             raise serializers.ValidationError(f"I kg di olio per quintale vanno da 0 a {MAX_KG_PER_QUINTAL}.")
         return value
@@ -112,7 +104,7 @@ def _list_payload(price_list, *, items=True):
     data["is_current"] = current is not None and current.id == price_list.id
     if items:
         data["items"] = PriceListItemSerializer(price_list.items.all(), many=True).data
-        # review C2: how the prices read (with or without VAT) and the rate of an item without its own
+        # how the prices read (with or without VAT) and the rate of an item without its own
         vat = pricing.VatContext()
         data["prices_include_vat"] = vat.included
         rate = vat.default_rate(max(price_list.valid_from, timezone.localdate()))
@@ -288,8 +280,8 @@ class PriceListItemsView(APIView):
             kind = serializer.validated_data.get("kind", PriceListItem._meta.get_field("kind").default)
             if pricing.frozen_for(price_list, kind):  # a by-product or a finished product: never a charge
                 raise _in_use()
-            pricing.check_by_product_item(serializer.validated_data, price_list=price_list)  # wave F, ADM-6
-            pricing.check_product_article_item(serializer.validated_data, price_list=price_list)  # wave H, H0-10
+            pricing.check_by_product_item(serializer.validated_data, price_list=price_list)
+            pricing.check_product_article_item(serializer.validated_data, price_list=price_list)
             item, error = _save_item(serializer, price_list=price_list)
             if error is not None:
                 return error
@@ -316,8 +308,8 @@ class PriceListItemDetailView(APIView):
             serializer.is_valid(raise_exception=True)
             if pricing.frozen_for(price_list, item.kind, serializer.validated_data.get("kind", item.kind)):
                 raise _in_use()
-            pricing.check_by_product_item(serializer.validated_data, price_list=price_list, instance=item)  # wave F, ADM-6
-            pricing.check_product_article_item(serializer.validated_data, price_list=price_list, instance=item)  # H0-10
+            pricing.check_by_product_item(serializer.validated_data, price_list=price_list, instance=item)
+            pricing.check_product_article_item(serializer.validated_data, price_list=price_list, instance=item)
             item, error = _save_item(serializer)
             if error is not None:
                 return error
@@ -350,7 +342,7 @@ def _ticket_or_404(ticket_id):
     ticket = QueueTicket.objects.select_related("customer", "charges_closed_by").filter(pk=ticket_id).first()
     if ticket is None:
         raise ChargesError("Partita non trovata.", 404, code="not_found")
-    return require_third_party(ticket)  # wave H (H0-1): 409 own_partita_not_supported
+    return require_third_party(ticket)  # 409 own_partita_not_supported
 
 
 def _charges_payload(ticket, result=None):

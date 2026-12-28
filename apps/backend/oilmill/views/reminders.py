@@ -1,31 +1,6 @@
-"""WP-NOT, staff notifications and manual reminders (docs/specs/amministrazione-sian-pacchetti.md §7.4).
-
-Paths: /credits/remind/[preview/], /credits/{id}/reminders/, /staff-alerts/summary/,
-/admin-policy/notifications/, /customers/{id}/reminders-opt-out/.
-
-Included by config/urls.py under /api/v1/ before the router (FEATURE_URL_MODULES): paths here
-are relative to it and must not overlap those of another module. Permissions are declarative
-(oilmill.permissions); the logic stays in services.notices (the reminders, F8's sending path)
-and services.staff_alerts (the panel's counts). Errors are ``{detail, code, ...}``.
-
-- ``POST /credits/remind/`` (STAFF) ``{credit_ids, channels}`` -> 202 ``{results, summary}``:
-  the outcome per credit and per channel (``services.notices.request_reminders``). When every
-  credit is refused for the same reason (``no_open_credit``, ``reminder_too_soon``,
-  ``recent_payment``) the answer is 409 with that code and the same body. Idempotent with
-  ``Idempotency-Key`` (ids, states and codes only are stored).
-- ``POST /credits/remind/preview/`` (STAFF) ``{credit_id, channel}`` -> ``{subject, body,
-  last_payment_at, last_payment, warnings, ...}``; 404, 409 ``no_open_credit``,
-  ``no_template``, ``template_invalid``.
-- ``GET /credits/{id}/reminders/`` (STAFF): the reminders of the credit, without text or contact.
-- ``GET /staff-alerts/summary/`` (STAFF): ``{overdue_credits, pending_corrections, open_items,
-  sian_due}``.
-- ``GET`` (STAFF), ``PATCH`` (ADMINS) ``/admin-policy/notifications/``: the section
-  ``notifications`` of the AdminPolicy; 400 ``invalid_policy`` with the errors per field; audit
-  ``policy.changed {section, before, after}``.
-- ``PUT /customers/{id}/reminders-opt-out/`` (STAFF) ``{reminders_opt_out: bool}`` -> ``{id,
-  customer_number, reminders_opt_out, reminders_opt_out_at, version}``: the customer's
-  objection to the reminders (review D1), audited ``customer.reminders_opt_out_changed``; a
-  customer who objected is refused ``reminders_opt_out``.
+"""Manual payment reminders and their preview, a credit's reminders, the office panel's counts, the
+notifications policy and the customer's objection to the reminders. When every credit of a request is
+refused for the same reason the answer is 409 with that code and the same body.
 """
 
 from django.db import transaction
@@ -236,7 +211,7 @@ class NotificationsPolicyView(APIView):
 
 
 class CustomerRemindersOptOutView(APIView):
-    """The customer's objection to the payment reminders (D1)."""
+    """The customer's objection to the payment reminders."""
 
     permission_classes = [roles_required(*STAFF)]
 

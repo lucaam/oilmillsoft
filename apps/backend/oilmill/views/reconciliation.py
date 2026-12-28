@@ -1,12 +1,5 @@
-"""WP-PAG+ADM-5, reconciliation per partita (docs/specs/amministrazione-sian-pacchetti.md §5.4).
-
-Paths: /reconciliation/partite/[export.csv], /reconciliation/items/[{id}/close/],
-/reconciliation/scan/.
-
-Included by config/urls.py under /api/v1/ before the router (FEATURE_URL_MODULES). Permissions
-are declarative: reads for the STAFF, the closing of an item for the policy's roles
-(``reconciliation_close_roles``: ``admins`` by default), the immediate scan for the ADMINS. The
-logic stays in services.reconciliation. Amounts and kg are decimal strings with 2 decimals.
+"""Reconciliation per partita: the partite with their amounts and SIAN, the open points and their closing
+(the policy's roles), the immediate scan (ADMINS). Amounts and kg are decimal strings with 2 decimals.
 """
 
 import csv
@@ -118,9 +111,8 @@ def _sian_kg(sian):
 
 class PartiteExportView(APIView):
     """The same rows as CSV (``;``, decimal comma, UTF-8 BOM), with the audit
-    ``reconciliation.exported`` (no personal data in it nor in the file name). Amounts gross
-    (review C2), with the amount to certify, the molenda's value and the certification delay
-    for the commercialista (C1, C5)."""
+    ``reconciliation.exported`` (no personal data in it nor in the file name). Amounts gross, with the amount to certify, the molenda's value and the certification delay
+    for the commercialista."""
 
     permission_classes = [roles_required(*STAFF)]
 
@@ -170,18 +162,18 @@ def _item_payload(item, *, can_close, admin, sian_confirm=False):
         "payment": {"id": payment.id, "received_on": payment.received_on.isoformat(), "amount": text(payment.amount),
                     "method": payment.method, "voided": payment.voided_at is not None,
                     "fiscal_document_id": payment.fiscal_document_id} if payment else None,
-        # wave G (WG-F): what the document allows (an SdI e-invoice keeps its links, a correction
+        # what the document allows (an SdI e-invoice keeps its links, a correction
         # certifies nothing), as the fiscal documents say it
         "document": {"id": document.id, "kind": document.kind, "number": document.number,
                      "issued_on": document.issued_on.isoformat(), "amount": text(document.amount),
                      "voided": document.voided_at is not None, **document_link_fields(document)} if document else None,
-        # wave F (ADM-6): the by-product sale of SALE_WITHOUT_DOCUMENT
+        # the by-product sale of SALE_WITHOUT_DOCUMENT
         "sale": {"id": sale.id, "sold_on": sale.sold_on.isoformat(), "amount": text(sale.amount), "method": sale.method,
                  "voided": sale.voided_at is not None, "fiscal_document_id": sale.fiscal_document_id} if sale else None,
-        # wave G (WG-S): the vegetation water container of AV_STORAGE_OVER_30_DAYS
+        # the vegetation water container of AV_STORAGE_OVER_30_DAYS
         "vegetation_water_container": {"id": container.id, "code": container.code, "name": container.name}
         if container else None,
-        # wave H (WH-R): the counter sale of RETAIL_WITHOUT_RT_DOCUMENT, the daily close of RT_DAILY_TOTAL_MISMATCH
+        # the counter sale of RETAIL_WITHOUT_RT_DOCUMENT, the daily close of RT_DAILY_TOTAL_MISMATCH
         "retail_sale": {"id": counter.id, "status": counter.status, "sold_on": counter.sold_on.isoformat() if counter.sold_on else None,
                         "total_amount": text(counter.total_amount)} if counter else None,
         "rt_daily_close": {"id": close.id, "rt_serial": close.rt_serial, "closed_on": close.closed_on.isoformat(),

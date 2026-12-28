@@ -1,31 +1,8 @@
-"""Customer portal reached from the receipt's QR (F5: docs/specs/fase-2-funzioni-competitor.md
-§4 F5, amministrazione-sian-pacchetti.md §6).
-
-The QR of the receipt (and of the TV) opens ``/public/weighing?t=<token>``: anybody sees the
-masked page of the weighing; the PIN printed on the customer copy opens the portal of its
-partita (``views.portal``).
-
-- ``unlock(link, pin, *, actor)``: the PIN against the link (``services.pins``). The attempts
-  count on the counters of the birth-date unlock (``PublicLink.unlock_failures`` and
-  ``unlock_locked_until``, as ``views.profile_public``): every 5th wrong answer locks the link
-  for an hour; 15 disable it until the office reissues the link or prints a new customer copy
-  (a new PIN restarts the counters; a correct PIN does not, see ``_attempt``). A correct PIN returns
-  ``{portal_key, expires_in}`` (``pins.portal_key``, 30 minutes) and writes
-  ``public.portal_unlocked`` with the anonymous actor; a lockout writes ``public.portal_locked``.
-  Refusals raise ``PortalError``: 400 ``invalid_pin`` (not 6 digits, not counted), 403
-  ``pin_invalid`` ``{attempts_left}``, 409 ``no_pin``, 429 ``pin_locked`` ``{retry_after}`` or
-  ``{disabled: true}``.
-- ``portal_data(link, *, request)``: the allow-listed payload (``public_payloads.portal_*``):
-  branding, partita, customer (number and masked name), receipt, weighings, oil, charges,
-  delivery. Only the partita of the link's customer: never another customer's data, never the
-  credit, payments, fiscal documents, compliance, corrections or tanks.
-- ``receipt_pdf(link, *, fmt, lang)``: the receipt's portal copy (masked name, never a PIN).
-
-The PIN and the portal key are never logged, audited or stored in clear.
-
-Wave H (H0-1): the portal is the customers': for a weighing of account ``own`` or in an own partita
-(conto proprio) ``unlock`` (before counting the attempt), ``portal_data`` and ``receipt_pdf`` answer
-409 ``own_partita_not_supported`` (``partita.require_third_party_weighing``).
+"""Customer portal from the receipt's QR: the PIN printed on the customer copy opens the partita of its
+weighing with a signed key valid 30 minutes. Wrong PINs and birth dates count together on the link:
+every 5th locks it for an hour, the 15th disables it until a new copy or a reissued link. Only the link's
+partita, never another customer's data, credit, payments or documents; the PIN and the key are never
+logged, audited or stored in clear.
 """
 
 import math
@@ -92,7 +69,7 @@ def unlock(link, pin, *, actor) -> dict:
     """``{portal_key, expires_in}`` for the link's current PIN; ``PortalError`` otherwise (see
     the module doc). The counters change under the link's row lock and are committed before
     a refusal is raised."""
-    require_third_party_weighing(link.weighing)  # H0-1: never an attempt counted on the mill's own olives
+    require_third_party_weighing(link.weighing)  # never an attempt counted on the mill's own olives
     candidate = _pin_text(pin)
     if candidate is None:
         raise PortalError(400, "invalid_pin", "Il PIN è di 6 cifre: lo trovi sulla ricevuta.")
