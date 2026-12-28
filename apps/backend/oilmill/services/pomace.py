@@ -67,7 +67,7 @@ from datetime import datetime, time, timedelta
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 
 from django.db import IntegrityError, transaction
-from django.db.models import Case, DecimalField, F, Sum, Value, When
+from django.db.models import Case, DecimalField, Exists, F, OuterRef, Sum, Value, When
 from django.db.models.functions import Coalesce
 from django.utils import timezone
 
@@ -78,6 +78,7 @@ from ..models import (
     Counter,
     Customer,
     DeliveryNote,
+    MillingBatch,
     PomaceInventory,
     PomaceMovement,
     ProcessingLine,
@@ -483,6 +484,40 @@ def on_milling_reopened(batch, *, actor):
         publish(actor, ticket_id=batch.ticket_id)
     vegetation_water.on_milling_reopened(batch, actor=actor)
     return None
+
+
+def missing_productions(campaign=None):
+    """The completed millings of ``campaign`` (default the current one) without a live production:
+    completed while the percentage was missing."""
+    campaign = campaign or Campaign.current()
+    live = PM.objects.filter(milling_batch_id=OuterRef("pk"), kind=PM.KIND_THEORETICAL_PRODUCTION, reversed_by__isnull=True)
+    return (MillingBatch.objects.filter(completed_at__isnull=False, ticket__campaign=campaign, ticket__olives_kg__gt=0)
+            .exclude(Exists(live)).select_related("ticket").order_by("completed_at", "id"))
+
+
+def record_missing_production(data, *, actor):
+    """The production of a milling completed without it, dated at its completion with today's percentage
+    (409 ``production_exists``, ``pomace_percent_missing``)."""
+    data = data if isinstance(data, dict) else {}
+    reason = clean_reason(data.get("reason"))
+    policy = AdminPolicy.get_current()
+    _require_percent(policy)
+    pk = as_id(data.get("milling_batch_id"))
+    with transaction.atomic():
+        lock_ledger()
+        batch = MillingBatch.objects.filter(pk=pk, completed_at__isnull=False).first() if pk else None
+        if batch is None:
+            raise PomaceError(400, "invalid_milling", "Molitura completata non trovata.", field="milling_batch_id")
+        ticket = _lock_partita(batch.ticket_id)
+        if _live_production(batch.pk).exists():
+            raise PomaceError(409, "production_exists", "La molitura ha già la sua sansa.", milling_batch_id=batch.pk)
+        movement = _record_production(batch, ticket, owner=owner_of(ticket, policy), actor=actor,
+                                      percent=policy.sian_pomace_percent, reason=reason)
+        if movement is None:
+            raise PomaceError(409, "production_empty", "La partita non ha olive da cui calcolare la sansa.",
+                              milling_batch_id=batch.pk)
+        publish(actor, movement_id=movement.id, ticket_id=ticket.id)
+    return movement
 
 
 def _lock_partita(ticket_id):

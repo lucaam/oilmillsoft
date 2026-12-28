@@ -75,13 +75,13 @@ from ..models import (
     VegetationWaterContainer,
     VegetationWaterMovement,
 )
-from ..permissions import capability, policy_roles
+from ..permissions import STAFF, capability, policy_roles
 from ..services import pomace, vegetation_water
 from ..services.common import iso, start_of, text, username
 from ..services.pomace import PomaceError, m3_text
 from .archive import ProtectedFileView
 from .bottling import _note_queryset, note_payload
-from .common import int_param
+from .common import int_param, paginate_rows
 from .spreading import urlpatterns as spreading_urlpatterns
 
 PM = PomaceMovement
@@ -90,6 +90,7 @@ DEFAULT_PAGE_SIZE = 25
 MAX_PAGE_SIZE = 200
 POMACE = capability("byproducts.pomace")
 ADJUST = policy_roles("stock_adjustment_roles")
+ADJUST_WRITES = policy_roles("stock_adjustment_roles", read=STAFF)
 
 
 class WaterOpeningBalance(ADJUST):
@@ -457,6 +458,26 @@ class PartitaView(APIView):
         return Response(partita_payload(ticket, AdminPolicy.get_current()))
 
 
+class MissingProductionsView(APIView):
+    """GET: the completed millings of the campaign without their pomace; POST ``{milling_batch_id, reason}``
+    (stock_adjustment_roles): their production recorded now, dated at the completion."""
+
+    permission_classes = [POMACE, ADJUST_WRITES]
+
+    def get(self, request):
+        percent = AdminPolicy.get_current().sian_pomace_percent
+        return paginate_rows(self, request, pomace.missing_productions(), lambda batch: {
+            "milling_batch_id": batch.id, "ticket_id": batch.ticket_id, "queue_number": batch.ticket.queue_number,
+            "completed_at": iso(batch.completed_at), "olives_kg": text(batch.ticket.olives_kg),
+            "theoretical_kg": text(pomace.theoretical_kg(batch.ticket.olives_kg, percent)) if percent is not None else None,
+        })
+
+    @idempotent(projection=MOVEMENT_PROJECTION)
+    def post(self, request):
+        movement = pomace.record_missing_production(body(request), actor=request.user)
+        return Response(_movement_body(movement.pk), status=status.HTTP_201_CREATED)
+
+
 # --- vegetation water ---------------------------------------------------------------------------
 
 
@@ -628,6 +649,7 @@ urlpatterns = [
     path("pomace/inventories/<int:pk>/report/", InventoryReportView.as_view(), name="pomace-inventory-report"),
     path("pomace/partite/", PartiteView.as_view(), name="pomace-partite"),
     path("pomace/partite/<int:ticket_id>/", PartitaView.as_view(), name="pomace-partita"),
+    path("pomace/missing-productions/", MissingProductionsView.as_view(), name="pomace-missing-productions"),
     path("vegetation-water/containers/", ContainersView.as_view(), name="vegetation-water-containers"),
     path("vegetation-water/containers/<int:pk>/", ContainerDetailView.as_view(), name="vegetation-water-container"),
     path("vegetation-water/movements/", WaterMovementsView.as_view(), name="vegetation-water-movements"),

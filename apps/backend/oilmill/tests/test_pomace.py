@@ -533,3 +533,41 @@ def test_the_rebuild_brings_back_the_drafts_of_the_pomace_and_the_export_names_i
     assert (row["codice_operazione"], row["kg_sansa_scarico"], row["kg_sansa_carico"], row["kg_olio_scarico"]) == (
         "G3", "321.00", "", "")
     assert operation_row(g6)["kg_sansa_scarico"] == "679.00"
+
+
+MISSING = "/api/v1/pomace/missing-productions/"
+
+
+def test_a_milling_completed_before_the_percentage_gets_its_pomace_afterwards(office, admin):
+    AdminPolicy.objects.filter(pk=1).update(sian_pomace_percent=None)
+    ticket, batch = h.complete(olives="1000.00")
+    assert not PM.objects.filter(milling_batch=batch).exists()
+    AdminPolicy.objects.filter(pk=1).update(sian_pomace_percent=D("40.00"))
+    listed = office.get(MISSING).json()
+    assert (listed["count"], listed["next"]) == (1, None)
+    assert {key: listed["results"][0][key] for key in ("milling_batch_id", "ticket_id", "queue_number", "olives_kg",
+                                                       "theoretical_kg")} == {
+        "milling_batch_id": batch.id, "ticket_id": ticket.id, "queue_number": ticket.queue_number,
+        "olives_kg": "1000.00", "theoretical_kg": "400.00"}
+    assert h.post(office, MISSING, {"milling_batch_id": batch.id, "reason": h.REASON}).status_code == 403
+    response = h.post(admin, MISSING, {"milling_batch_id": batch.id, "reason": h.REASON})
+    assert response.status_code == 201, response.json()
+    movement = PM.objects.get(milling_batch=batch)
+    assert (movement.kind, movement.kg, movement.occurred_at, movement.owner_id) == (
+        PM.KIND_THEORETICAL_PRODUCTION, D("400.00"), batch.completed_at, None)
+    assert book() == "400.00"
+    assert office.get(MISSING).json()["count"] == 0
+    again = h.post(admin, MISSING, {"milling_batch_id": batch.id, "reason": h.REASON})
+    assert (again.status_code, again.json()["code"]) == (409, "production_exists")
+    assert AuditEvent.objects.get(event_type="pomace.production_recorded").payload["milling_batch_id"] == batch.id
+
+
+def test_the_missing_pomace_needs_the_percentage_and_a_completed_milling(admin):
+    AdminPolicy.objects.filter(pk=1).update(sian_pomace_percent=None)
+    _ticket, batch = h.complete(olives="1000.00")
+    refused = h.post(admin, MISSING, {"milling_batch_id": batch.id, "reason": h.REASON})
+    assert (refused.status_code, refused.json()["code"]) == (409, "pomace_percent_missing")
+    AdminPolicy.objects.filter(pk=1).update(sian_pomace_percent=D("40.00"))
+    assert h.post(admin, MISSING, {"milling_batch_id": 999999, "reason": h.REASON}).json()["code"] == "invalid_milling"
+    assert h.post(admin, MISSING, {"milling_batch_id": batch.id, "reason": "corto"}).json()["code"] == "reason_required"
+    assert not PM.objects.filter(milling_batch=batch).exists()
