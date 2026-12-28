@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Anchor, Box, Button, Group, Loader, NativeSelect, Paper, Stack, Text, TextInput, Textarea, Title } from '@mantine/core'
-import { IconPlus } from '@tabler/icons-react'
+import { IconPencil, IconPlus } from '@tabler/icons-react'
 import { useTranslation } from 'react-i18next'
 import { can } from '../../capabilities'
 import { apiFetch } from '../../lib/api'
@@ -82,6 +82,68 @@ function NewVersionFlyout({ codes, onClose }) {
   )
 }
 
+const EDIT_FIELDS = ['value', 'source_title', 'source_url', 'notes']
+
+// The correction of a version by the superuser (PATCH): the value only while it is not in force
+// yet (else 409 threshold_in_force), the source and the notes always; only the changed fields go.
+function EditVersionFlyout({ row, onClose }) {
+  const { t } = useTranslation()
+  const original = Object.fromEntries(EDIT_FIELDS.map((field) => [field, String(row[field] ?? '')]))
+  const [form, setForm] = useState(original)
+  const [errors, setErrors] = useState({})
+  const [error, setError] = useState('')
+  const [saving, setSaving] = useState(false)
+  const set = (field, value) => {
+    setForm((previous) => ({ ...previous, [field]: value }))
+    setErrors((previous) => ({ ...previous, [field]: undefined }))
+  }
+  const changed = EDIT_FIELDS.filter((field) => form[field].trim() !== original[field].trim())
+  const save = async () => {
+    if (saving || changed.length === 0) return
+    setSaving(true)
+    setError('')
+    try {
+      const body = Object.fromEntries(changed.map((field) => [field, field === 'value' ? apiDecimal(form.value) : form[field].trim()]))
+      await apiFetch(`/regulatory-thresholds/${row.id}/`, { method: 'PATCH', body })
+      onClose(true)
+    } catch (saveError) {
+      if (saveError?.data?.errors) setErrors(saveError.data.errors)
+      setError(complianceErrorText(t, saveError, 'compliance.thresholds.edit_failed'))
+    } finally {
+      setSaving(false)
+    }
+  }
+  return (
+    <FormDrawer
+      title={t('compliance.thresholds.edit_title', { code: t(`compliance.thresholds.codes.${row.code}`, { defaultValue: row.code }) })}
+      subtitle={t('compliance.thresholds.from', { date: formatDay(row.valid_from) })}
+      size="sm"
+      onClose={() => onClose(false)}
+      busy={saving}
+      footer={(
+        <Group justify="flex-end" gap="sm">
+          <Button variant="default" onClick={() => onClose(false)} disabled={saving} data-test-subj="thresholds-edit-cancel">{t('compliance.thresholds.cancel')}</Button>
+          <OnlineOnly>
+            <Button loading={saving} disabled={changed.length === 0} onClick={save} data-test-subj="thresholds-edit-save">{t('compliance.thresholds.save')}</Button>
+          </OnlineOnly>
+        </Group>
+      )}
+      data-test-subj="thresholds-edit-flyout"
+    >
+      <ErrorAlert error={error} data-test-subj="thresholds-edit-error" />
+      <DecimalInput label={t('compliance.thresholds.value')} value={form.value} unit={row.unit} disabled={!row.editable_value}
+        description={row.editable_value ? undefined : t('compliance.thresholds.value_locked')} error={errors.value}
+        onChange={(value) => set('value', value)} data-test-subj="thresholds-edit-value" />
+      <TextInput label={t('compliance.thresholds.source_title')} value={form.source_title} maxLength={200} error={errors.source_title}
+        onChange={(event) => set('source_title', event.currentTarget.value)} data-test-subj="thresholds-edit-source-title" />
+      <TextInput label={t('compliance.thresholds.source_url')} value={form.source_url} maxLength={500} error={errors.source_url}
+        onChange={(event) => set('source_url', event.currentTarget.value)} data-test-subj="thresholds-edit-source-url" />
+      <Textarea label={t('compliance.thresholds.notes')} value={form.notes} autosize minRows={2} error={errors.notes}
+        onChange={(event) => set('notes', event.currentTarget.value)} data-test-subj="thresholds-edit-notes" />
+    </FormDrawer>
+  )
+}
+
 // The legal thresholds: the version in force of each code (`thresholds-row-<code>`, the others
 // `thresholds-row-<code>-<id>`) with value, unit, validity and source; "New version"
 // (`thresholds-new`) for can(user, 'thresholds.create'). A policy may be stricter than these
@@ -91,9 +153,11 @@ export default function ThresholdsPanel({ user, onSaved }) {
   const { t } = useTranslation()
   const readable = can(user, 'compliance.policy')
   const writable = can(user, 'thresholds.create')
+  const correctable = can(user, 'thresholds.write')
   const [rows, setRows] = useState(null)
   const [error, setError] = useState('')
   const [adding, setAdding] = useState(false)
+  const [editing, setEditing] = useState(null)
 
   const load = useCallback(async () => {
     setError('')
@@ -166,12 +230,29 @@ export default function ThresholdsPanel({ user, onSaved }) {
               columns={columns}
               searchable={false}
               caption={t('compliance.thresholds.title')}
+              actions={correctable ? [{
+                name: t('compliance.thresholds.edit'),
+                icon: IconPencil,
+                isPrimary: true,
+                'data-test-subj': (row) => `thresholds-edit-${row.id}`,
+                onClick: (row) => setEditing(row),
+              }] : undefined}
               rowProps={(row) => ({ 'data-test-subj': row.in_force ? `thresholds-row-${row.code}` : `thresholds-row-${row.code}-${row.id}` })}
               noItemsMessage={t('compliance.thresholds.empty')}
             />
           </Box>
         )}
       </Stack>
+      {editing && (
+        <EditVersionFlyout row={editing} onClose={(saved) => {
+          setEditing(null)
+          if (saved) {
+            notify.success(t('compliance.thresholds.edited'))
+            load()
+            onSaved?.()
+          }
+        }} />
+      )}
       {adding && (
         <NewVersionFlyout codes={codes} onClose={(saved) => {
           setAdding(false)

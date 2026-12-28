@@ -351,3 +351,56 @@ describe('the administrative panels', { timeout: 20_000 }, () => {
     expect(renderUi(wrap(<ThresholdsPanel user={OFFICE} onSaved={vi.fn()} />)).container).toBeEmptyDOMElement()
   })
 })
+
+describe('the correction of a threshold by the superuser', { timeout: 20_000 }, () => {
+  const rows = { results: [
+    { id: 1, code: 'CASH_LIMIT', value: '5000.0000', unit: 'EUR', period: 'operation', valid_from: '2023-01-01', valid_to: null,
+      source_title: 'D.Lgs. 231/2007', source_url: '', notes: '', in_force: true, editable_value: false },
+    { id: 9, code: 'FASCICOLO_SELF_USE_MAX', value: '400.0000', unit: 'KG', period: 'campaign', valid_from: '2027-07-01', valid_to: null,
+      source_title: '', source_url: '', notes: '', in_force: false, editable_value: true },
+  ] }
+
+  it('is offered to the superuser only', async () => {
+    stubApi([[(path) => path.includes('/regulatory-thresholds/'), rows]])
+    const { unmount } = renderUi(wrap(<ThresholdsPanel user={ADMIN} onSaved={vi.fn()} />))
+    await screen.findByTestId('thresholds-row-CASH_LIMIT')
+    expect(screen.queryByTestId('thresholds-edit-1')).toBeNull()
+    unmount()
+    renderUi(wrap(<ThresholdsPanel user={{ role: 'superuser' }} onSaved={vi.fn()} />))
+    expect(await screen.findByTestId('thresholds-edit-1')).toBeInTheDocument()
+  })
+
+  it('sends the changed fields only; the value of a threshold in force cannot change', async () => {
+    stubApi([
+      [(path, method) => path.includes('/regulatory-thresholds/9/') && method === 'PATCH', (_path, init) => respond({ ...rows.results[1], ...JSON.parse(init.body) })],
+      [(path) => path.includes('/regulatory-thresholds/'), rows],
+    ])
+    const onSaved = vi.fn()
+    renderUi(wrap(<ThresholdsPanel user={{ role: 'superuser' }} onSaved={onSaved} />))
+    fireEvent.click(await screen.findByTestId('thresholds-edit-1'))
+    expect(await screen.findByTestId('thresholds-edit-value')).toBeDisabled()
+    fireEvent.click(screen.getByTestId('thresholds-edit-cancel'))
+    fireEvent.click(await screen.findByTestId('thresholds-edit-9'))
+    const value = await screen.findByTestId('thresholds-edit-value')
+    expect(value).toBeEnabled()
+    expect(screen.getByTestId('thresholds-edit-save')).toBeDisabled() // nothing changed yet
+    fireEvent.change(value, { target: { value: '380,5' } })
+    fireEvent.change(screen.getByTestId('thresholds-edit-source-title'), { target: { value: 'Decreto di prova' } })
+    fireEvent.click(screen.getByTestId('thresholds-edit-save'))
+    await waitFor(() => expect(onSaved).toHaveBeenCalled())
+    expect(calls.find((call) => call.method === 'PATCH').body).toEqual({ value: '380.5', source_title: 'Decreto di prova' })
+  })
+
+  it('shows a field refused by the server under its field', async () => {
+    stubApi([
+      [(path, method) => method === 'PATCH', () => respond({ detail: 'Soglia non valida.', code: 'invalid_threshold', errors: { source_url: 'Inserisci un URL valido.' } }, 400)],
+      [(path) => path.includes('/regulatory-thresholds/'), rows],
+    ])
+    renderUi(wrap(<ThresholdsPanel user={{ role: 'superuser' }} onSaved={vi.fn()} />))
+    fireEvent.click(await screen.findByTestId('thresholds-edit-9'))
+    fireEvent.change(await screen.findByTestId('thresholds-edit-source-url'), { target: { value: 'non un url' } })
+    fireEvent.click(screen.getByTestId('thresholds-edit-save'))
+    expect(await screen.findByText('Inserisci un URL valido.')).toBeInTheDocument()
+    expect(screen.getByTestId('thresholds-edit-error')).toBeInTheDocument()
+  })
+})

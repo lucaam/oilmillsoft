@@ -308,7 +308,12 @@
         "SPREADING_NOTICE_LEAD_DAYS": "Lead time of the spreading notice"
       },
       "reason": "Reason of the past date",
-      "reason_help": "A version with a date already past changes the checks from that day: explain why, 10 to 300 characters. Do not enter personal data."
+      "reason_help": "A version with a date already past changes the checks from that day: explain why, 10 to 300 characters. Do not enter personal data.",
+      "edit": "Correct",
+      "edit_title": "Correct the threshold: {{code}}",
+      "value_locked": "Already in force: for a new value create a new version.",
+      "edited": "Threshold corrected",
+      "edit_failed": "The threshold could not be corrected."
     },
     "selfuse": {
       "description": "Oil per producer and campaign toward the fascicolo threshold ({{threshold}}): loaded at this mill, milled elsewhere and forecast.",
