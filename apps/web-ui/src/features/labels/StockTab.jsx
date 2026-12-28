@@ -1,63 +1,39 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import {
-  EuiBadge,
-  EuiBasicTable,
-  EuiButton,
-  EuiButtonEmpty,
-  EuiCallOut,
-  EuiFieldNumber,
-  EuiFieldText,
-  EuiFlexGroup,
-  EuiFlexItem,
-  EuiFlyout,
-  EuiFlyoutBody,
-  EuiFlyoutFooter,
-  EuiFlyoutHeader,
-  EuiForm,
-  EuiFormRow,
-  EuiSelect,
-  EuiSpacer,
-  EuiSwitch,
-  EuiText,
-  EuiTitle,
-} from '@elastic/eui'
-import CustomerComboBox from '../../components/CustomerComboBox'
-import DataTable from '../../components/DataTable'
+import { Box, Button, Group, List, NativeSelect, SimpleGrid, Stack, Switch, Text, TextInput, Title } from '@mantine/core'
+import { IconArrowBackUp, IconHistory, IconPackageExport, IconPlus } from '@tabler/icons-react'
 import { can } from '../../capabilities'
-import useLayoutMode, { TOUCH_TARGET } from '../../hooks/useLayoutMode'
 import { ApiError, onDataChanged } from '../../lib/api'
-import { formatDateTime } from '../../lib/format'
-import { useNotificationContext } from '../../notifications/NotificationProvider'
+import { apiDecimal, formatDateTime, millToday } from '../../lib/format'
 import OnlineOnly from '../../offline/OnlineOnly'
+import { CustomerPicker, DataTable, DateField, DecimalInput, ErrorAlert, FormDrawer, Notice, ReasonModal, StatusBadge, notify } from '../../ui'
 import { capacityText, lineLiters, litersText, parseUnits, sumLiters } from '../bottling/bottlingModel'
 import { attemptKeys, kgText, tankLabel } from '../stock/stockFormat'
 import useStockTanks from '../stock/useStockTanks'
 import { loadFormats, loadMillLots, loadMovements, loadTmcProposal, recordMillLot, recordMovement, recordSale, reverseMovement } from './labelsApi'
 import { CATEGORIES, OFFICE_KINDS, REASON_KINDS, dayText, labelsErrorText, labelsWarningText, reasonValid } from './labelsModel'
 
-const today = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10)
 const KG = /^\d{1,7}([.,]\d{1,2})?$/
 
 function Warnings({ warnings, testSubj }) {
   const { t } = useTranslation()
   if (!warnings?.length) return null
   return (
-    <EuiCallOut size="s" color="warning" iconType="warning" title={t('labels.warnings_title')} data-test-subj={testSubj}>
-      <ul>{warnings.map((warning, index) => <li key={`${warning.code}-${index}`} data-test-subj={`${testSubj}-${warning.code}`}>{labelsWarningText(t, warning)}</li>)}</ul>
-    </EuiCallOut>
+    <Notice tone="warning" title={t('labels.warnings_title')} data-test-subj={testSubj}>
+      <List size="sm">
+        {warnings.map((warning, index) => <List.Item key={`${warning.code}-${index}`} data-test-subj={`${testSubj}-${warning.code}`}>{labelsWarningText(t, warning)}</List.Item>)}
+      </List>
+    </Notice>
   )
 }
 
-// A lot of the mill's own oil (`mill-lot-flyout`, `mill-lot-<field>`, `mill-lot-save`): an L (or
-// an L1 to label later) from the mill's oil in a tank, the TMC proposed by the policy
-// (`mill-lot-best-before`, 18 months: a practice), the harvest campaign when all of one harvest.
+// A lot of the mill's own oil: an L (or an L1 to label later) from the mill's oil in a tank, the
+// TMC proposed by the policy (a practice), the harvest campaign when all of one harvest.
 function MillLotFlyout({ onClose, onSaved }) {
   const { t } = useTranslation()
-  const { touch } = useLayoutMode()
-  const target = touch ? TOUCH_TARGET : undefined
   const { active: tanks } = useStockTanks()
   const [formats, setFormats] = useState([])
+  const [formatsError, setFormatsError] = useState(null)
   const [form, setForm] = useState({ tank_id: '', bulk_kg: '', category: 'evo', labelled: true, best_before: '', harvest_campaign: '', units: {} })
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(null)
@@ -67,12 +43,17 @@ function MillLotFlyout({ onClose, onSaved }) {
 
   useEffect(() => {
     const request = new AbortController()
-    loadFormats({ signal: request.signal }).then(setFormats).catch(() => {})
-    loadTmcProposal(today(), { signal: request.signal })
-      .then((proposal) => setForm((previous) => (previous.best_before ? previous : { ...previous, best_before: proposal.best_before }))).catch(() => {})
+    loadFormats({ signal: request.signal }).then(setFormats).catch((failure) => {
+      if (failure?.name !== 'AbortError') setFormatsError(labelsErrorText(t, failure, 'labels.stock.lot_failed'))
+    })
+    loadTmcProposal(millToday(), { signal: request.signal })
+      .then((proposal) => setForm((previous) => (previous.best_before ? previous : { ...previous, best_before: proposal.best_before })))
+      // only a proposal: without it the TMC is typed
+      .catch(() => {})
     return () => request.abort()
-  }, [])
+  }, [t])
 
+  const set = (key) => (value) => setForm((previous) => ({ ...previous, [key]: value }))
   const millTanks = tanks.filter((tank) => (tank.owners || []).some((owner) => owner.customer_id == null && Number(owner.kg) > 0))
   const lines = formats.map((format) => ({ format, units: parseUnits(form.units[format.id]) })).filter((line) => line.units)
   const liters = sumLiters(lines.map((line) => lineLiters(line.format.capacity_liters, line.units)))
@@ -84,7 +65,7 @@ function MillLotFlyout({ onClose, onSaved }) {
     setBusy(true)
     setError(null)
     const body = {
-      tank_id: Number(form.tank_id), bulk_kg: form.bulk_kg.trim().replace(',', '.'), category: form.category, labelled: form.labelled,
+      tank_id: Number(form.tank_id), bulk_kg: apiDecimal(form.bulk_kg), category: form.category, labelled: form.labelled,
       best_before: form.best_before || null, harvest_campaign: form.harvest_campaign.trim(),
       lines: lines.map((line) => ({ format_id: line.format.id, units: line.units })), acknowledge,
     }
@@ -104,106 +85,140 @@ function MillLotFlyout({ onClose, onSaved }) {
     }
   }
 
-  return (
-    <EuiFlyout onClose={onClose} size="m" ownFocus aria-labelledby="mill-lot-title" data-test-subj="mill-lot-flyout">
-      <EuiFlyoutHeader hasBorder>
-        <EuiTitle size="m"><h2 id="mill-lot-title">{t('labels.stock.lot_new_title')}</h2></EuiTitle>
-        <EuiText size="s" color="subdued"><p>{t('labels.stock.lot_new_help')}</p></EuiText>
-      </EuiFlyoutHeader>
-      <EuiFlyoutBody>
-        {pending ? (
-          <>
-            <EuiCallOut color="success" iconType="check" title={t('labels.stock.lot_done', { lot: pending.lot_code })} data-test-subj="mill-lot-done" />
-            <EuiSpacer size="m" />
-            <Warnings warnings={warnings} testSubj="mill-lot-warnings" />
-          </>
-        ) : (
-          <EuiForm component="form" id="mill-lot-form" onSubmit={submit} noValidate>
-            <EuiFormRow label={t('labels.stock.tank')} fullWidth helpText={millTanks.length ? undefined : t('labels.stock.no_mill_oil')}>
-              <EuiSelect fullWidth value={form.tank_id} hasNoInitialSelection onChange={(event) => setForm({ ...form, tank_id: event.target.value })} disabled={busy}
-                options={millTanks.map((tank) => {
-                  const mill = (tank.owners || []).find((owner) => owner.customer_id == null)
-                  return { value: String(tank.id), text: `${tankLabel(tank)} - ${tank.name} (${kgText(mill?.kg)})` }
-                })} data-test-subj="mill-lot-tank" />
-            </EuiFormRow>
-            <EuiFlexGroup gutterSize="m" wrap>
-              <EuiFlexItem>
-                <EuiFormRow label={t('labels.stock.bulk_kg')} isInvalid={form.bulk_kg !== '' && !KG.test(form.bulk_kg.trim())}>
-                  <EuiFieldText inputMode="decimal" append="kg" value={form.bulk_kg} disabled={busy} onChange={(event) => setForm({ ...form, bulk_kg: event.target.value })}
-                    data-test-subj="mill-lot-kg" />
-                </EuiFormRow>
-              </EuiFlexItem>
-              <EuiFlexItem>
-                <EuiFormRow label={t('labels.stock.category')}>
-                  <EuiSelect value={form.category} disabled={busy} onChange={(event) => setForm({ ...form, category: event.target.value })}
-                    options={[...CATEGORIES, 'pending'].map((category) => ({ value: category, text: t(`labels.categories.${category}`) }))} data-test-subj="mill-lot-category" />
-                </EuiFormRow>
-              </EuiFlexItem>
-            </EuiFlexGroup>
-            <EuiSpacer size="s" />
-            <EuiText size="s"><h4>{t('labels.stock.formats')}</h4></EuiText>
-            {formats.map((format) => (
-              <EuiFormRow key={format.id} label={`${format.code} - ${format.name} (${capacityText(format.capacity_liters)})`} display="columnCompressed">
-                <EuiFieldNumber compressed min={0} step={1} value={form.units[format.id] ?? ''} disabled={busy}
-                  onChange={(event) => setForm({ ...form, units: { ...form.units, [format.id]: event.target.value } })} data-test-subj={`mill-lot-units-${format.code}`} />
-              </EuiFormRow>
-            ))}
-            <EuiText size="s" data-test-subj="mill-lot-liters"><p>{t('labels.stock.liters', { liters: litersText(liters) })}</p></EuiText>
-            <EuiSpacer size="s" />
-            <EuiFlexGroup gutterSize="m" wrap>
-              <EuiFlexItem>
-                <EuiFormRow label={t('labels.stock.best_before')} helpText={t('labels.stock.best_before_help')}>
-                  <EuiFieldText type="date" value={form.best_before} disabled={busy} onChange={(event) => setForm({ ...form, best_before: event.target.value })}
-                    data-test-subj="mill-lot-best-before" />
-                </EuiFormRow>
-              </EuiFlexItem>
-              <EuiFlexItem>
-                <EuiFormRow label={t('labels.stock.harvest_campaign')} helpText={t('labels.stock.harvest_help')}>
-                  <EuiFieldText placeholder="2026/2027" maxLength={9} value={form.harvest_campaign} disabled={busy}
-                    onChange={(event) => setForm({ ...form, harvest_campaign: event.target.value })} data-test-subj="mill-lot-harvest" />
-                </EuiFormRow>
-              </EuiFlexItem>
-            </EuiFlexGroup>
-            <EuiFormRow fullWidth helpText={t('labels.stock.labelled_help')}>
-              <EuiSwitch label={t('labels.stock.labelled')} checked={form.labelled} disabled={busy} onChange={(event) => setForm({ ...form, labelled: event.target.checked })}
-                data-test-subj="mill-lot-labelled" />
-            </EuiFormRow>
-            {warnings.length > 0 && <Warnings warnings={warnings} testSubj="mill-lot-warnings" />}
-            {error && <><EuiSpacer size="s" /><EuiCallOut size="s" color="danger" iconType="error" title={error} data-test-subj="mill-lot-error" /></>}
-          </EuiForm>
-        )}
-      </EuiFlyoutBody>
-      <EuiFlyoutFooter>
-        <EuiFlexGroup justifyContent="spaceBetween" responsive={false}>
-          <EuiFlexItem grow={false}><EuiButtonEmpty onClick={onClose} isDisabled={busy} css={target} data-test-subj="mill-lot-cancel">{t('labels.close')}</EuiButtonEmpty></EuiFlexItem>
-          {!pending && (
-            <EuiFlexItem grow={false}>
-              <OnlineOnly>
-                {warnings.some((warning) => warning.code === 'tl_unclassified') ? (
-                  <EuiButton fill color="warning" isLoading={busy} css={target} onClick={() => submit(null, ['tl_unclassified'])} data-test-subj="mill-lot-confirm">{t('labels.stock.confirm')}</EuiButton>
-                ) : (
-                  <EuiButton type="submit" form="mill-lot-form" fill isLoading={busy} isDisabled={!valid} css={target} data-test-subj="mill-lot-save">{t('labels.stock.record_lot')}</EuiButton>
-                )}
-              </OnlineOnly>
-            </EuiFlexItem>
+  const confirming = warnings.some((warning) => warning.code === 'tl_unclassified')
+  const footer = (
+    <Group justify="flex-end" gap="sm">
+      <Button variant="default" onClick={onClose} disabled={busy} data-test-subj="mill-lot-cancel">{t('labels.close')}</Button>
+      {!pending && (
+        <OnlineOnly>
+          {confirming ? (
+            <Button color="yellow" loading={busy} onClick={() => submit(null, ['tl_unclassified'])} data-test-subj="mill-lot-confirm">{t('labels.stock.confirm')}</Button>
+          ) : (
+            <Button onClick={submit} loading={busy} disabled={!valid} data-test-subj="mill-lot-save">{t('labels.stock.record_lot')}</Button>
           )}
-        </EuiFlexGroup>
-      </EuiFlyoutFooter>
-    </EuiFlyout>
+        </OnlineOnly>
+      )}
+    </Group>
+  )
+
+  return (
+    <FormDrawer
+      title={t('labels.stock.lot_new_title')}
+      subtitle={t('labels.stock.lot_new_help')}
+      onClose={onClose}
+      onSubmit={submit}
+      busy={busy}
+      footer={footer}
+      data-test-subj="mill-lot-flyout"
+    >
+      {pending ? (
+        <>
+          <Notice tone="success" title={t('labels.stock.lot_done', { lot: pending.lot_code })} data-test-subj="mill-lot-done" />
+          <Warnings warnings={warnings} testSubj="mill-lot-warnings" />
+        </>
+      ) : (
+        <>
+          <ErrorAlert error={error} data-test-subj="mill-lot-error" />
+          <NativeSelect
+            label={t('labels.stock.tank')}
+            description={millTanks.length ? undefined : t('labels.stock.no_mill_oil')}
+            value={form.tank_id}
+            onChange={(event) => set('tank_id')(event.currentTarget.value)}
+            data={[
+              ...(form.tank_id ? [] : [{ value: '', label: '', disabled: true }]),
+              ...millTanks.map((tank) => {
+                const mill = (tank.owners || []).find((owner) => owner.customer_id == null)
+                return { value: String(tank.id), label: `${tankLabel(tank)} - ${tank.name} (${kgText(mill?.kg)})` }
+              }),
+            ]}
+            disabled={busy}
+            withAsterisk
+            data-test-subj="mill-lot-tank"
+          />
+          <SimpleGrid cols={{ base: 1, xs: 2 }} spacing="sm">
+            <DecimalInput
+              label={t('labels.stock.bulk_kg')}
+              unit="kg"
+              value={form.bulk_kg}
+              onChange={set('bulk_kg')}
+              error={form.bulk_kg !== '' && !KG.test(form.bulk_kg.trim())}
+              disabled={busy}
+              withAsterisk
+              data-test-subj="mill-lot-kg"
+            />
+            <NativeSelect
+              label={t('labels.stock.category')}
+              value={form.category}
+              onChange={(event) => set('category')(event.currentTarget.value)}
+              data={[...CATEGORIES, 'pending'].map((category) => ({ value: category, label: t(`labels.categories.${category}`) }))}
+              disabled={busy}
+              data-test-subj="mill-lot-category"
+            />
+          </SimpleGrid>
+          <Stack gap="xs">
+            <Title order={4}>{t('labels.stock.formats')}</Title>
+            <ErrorAlert error={formatsError} data-test-subj="mill-lot-formats-error" />
+            <SimpleGrid cols={2} spacing="sm">
+              {formats.map((format) => (
+                <TextInput
+                  key={format.id}
+                  type="number"
+                  min={0}
+                  step={1}
+                  label={`${format.code} - ${format.name} (${capacityText(format.capacity_liters)})`}
+                  value={form.units[format.id] ?? ''}
+                  onChange={(event) => {
+                    const { value } = event.currentTarget
+                    setForm((previous) => ({ ...previous, units: { ...previous.units, [format.id]: value } }))
+                  }}
+                  disabled={busy}
+                  data-test-subj={`mill-lot-units-${format.code}`}
+                />
+              ))}
+            </SimpleGrid>
+            <Text size="sm" data-test-subj="mill-lot-liters">{t('labels.stock.liters', { liters: litersText(liters) })}</Text>
+          </Stack>
+          <SimpleGrid cols={{ base: 1, xs: 2 }} spacing="sm">
+            <DateField
+              label={t('labels.stock.best_before')}
+              description={t('labels.stock.best_before_help')}
+              value={form.best_before}
+              onChange={set('best_before')}
+              disabled={busy}
+              data-test-subj="mill-lot-best-before"
+            />
+            <TextInput
+              label={t('labels.stock.harvest_campaign')}
+              description={t('labels.stock.harvest_help')}
+              placeholder="2026/2027"
+              maxLength={9}
+              value={form.harvest_campaign}
+              onChange={(event) => set('harvest_campaign')(event.currentTarget.value)}
+              disabled={busy}
+              data-test-subj="mill-lot-harvest"
+            />
+          </SimpleGrid>
+          <Switch
+            label={t('labels.stock.labelled')}
+            description={t('labels.stock.labelled_help')}
+            checked={form.labelled}
+            onChange={(event) => set('labelled')(event.currentTarget.checked)}
+            disabled={busy}
+            data-test-subj="mill-lot-labelled"
+          />
+          {warnings.length > 0 && <Warnings warnings={warnings} testSubj="mill-lot-warnings" />}
+        </>
+      )}
+    </FormDrawer>
   )
 }
 
-// A movement of a lot of the mill (`fg-movement-flyout`, `fg-movement-<field>`,
-// `fg-movement-save`): a gift, a transfer to a shop, an emptying back to a tank (X), a breakage,
-// a return (into quarantine); or a sale with a DDT (`fg-movement-kind` = sale: the buyer and the
-// units, `finished-goods/sales/`). A return of a wholesale customer names it and its DDT
-// (`fg-movement-return-customer`, `fg-movement-document_number`, `fg-movement-document_date`: the C8's
-// document, domain fix M-2); an emptying into oil of another provenance (organic, DOP/IGP) asks the
-// confirmation of the mix (409 tank_mixed_origin, `fg-movement-confirm-mix`: domain fix A-1).
+// A movement of a lot of the mill: a gift, a transfer to a shop, an emptying back to a tank (X), a
+// breakage, a return (into quarantine); or a sale with a DDT (`finished-goods/sales/`). A return of
+// a wholesale customer names it and its DDT; an emptying into oil of another provenance (organic,
+// DOP/IGP) asks the confirmation of the mix (409 tank_mixed_origin).
 function MovementFlyout({ lot, onClose, onSaved }) {
   const { t } = useTranslation()
-  const { touch } = useLayoutMode()
-  const target = touch ? TOUCH_TARGET : undefined
   const { active: tanks } = useStockTanks()
   const formats = lot.stock.map((item) => item.format)
   const [form, setForm] = useState({ kind: 'gift', format_id: String(formats[0]?.id ?? ''), units: '', reason: '', tank_id: '', customer_id: '',
@@ -218,11 +233,13 @@ function MovementFlyout({ lot, onClose, onSaved }) {
   const valid = form.format_id !== '' && units !== null && (!REASON_KINDS.includes(form.kind) || reasonValid(form.reason))
     && (form.kind !== 'emptying' || form.tank_id !== '') && (!sale || form.customer_id !== '')
     && (form.kind !== 'return' || !form.document_number.trim() || form.customer_id !== '')
+  // a change that may change what the server says of the mix
   const change = (changes) => {
-    setForm({ ...form, ...changes })
+    setForm((previous) => ({ ...previous, ...changes }))
     setMixing(false)
     setError(null)
   }
+  const set = (key) => (value) => setForm((previous) => ({ ...previous, [key]: value }))
 
   const submit = async (event, acknowledge = null) => {
     event?.preventDefault?.()
@@ -249,7 +266,7 @@ function MovementFlyout({ lot, onClose, onSaved }) {
     } catch (failure) {
       keys.current.settle(failure)
       if (form.kind === 'emptying' && failure instanceof ApiError && ['tank_mixed_origin', 'confirmation_required'].includes(failure.code)) {
-        setMixing(true)  // the oil emptied mixes with oil of another provenance: confirmed below
+        setMixing(true) // the oil emptied mixes with oil of another provenance: confirmed below
         return
       }
       setError(labelsErrorText(t, failure, 'labels.stock.movement_failed'))
@@ -258,183 +275,229 @@ function MovementFlyout({ lot, onClose, onSaved }) {
     }
   }
 
+  const footer = (
+    <Group justify="flex-end" gap="sm">
+      <Button variant="default" onClick={onClose} disabled={busy} data-test-subj="fg-movement-cancel">{t('labels.close')}</Button>
+      <OnlineOnly>
+        <Button onClick={submit} loading={busy} disabled={!valid} data-test-subj="fg-movement-save">{t('labels.stock.record')}</Button>
+      </OnlineOnly>
+    </Group>
+  )
+
   return (
-    <EuiFlyout onClose={onClose} size="s" ownFocus aria-labelledby="fg-movement-title" data-test-subj="fg-movement-flyout">
-      <EuiFlyoutHeader hasBorder>
-        <EuiTitle size="m"><h2 id="fg-movement-title">{t('labels.stock.movement_title', { lot: lot.lot_code })}</h2></EuiTitle>
-      </EuiFlyoutHeader>
-      <EuiFlyoutBody>
-        <EuiForm component="form" id="fg-movement-form" onSubmit={submit} noValidate>
-          <EuiFormRow label={t('labels.stock.kind')} fullWidth helpText={t(`labels.stock.kind_help_${form.kind}`)}>
-            <EuiSelect fullWidth value={form.kind} disabled={busy} onChange={(event) => change({ kind: event.target.value })}
-              options={[...OFFICE_KINDS, 'sale'].map((kind) => ({ value: kind, text: t(`labels.kinds.${kind}`) }))} data-test-subj="fg-movement-kind" />
-          </EuiFormRow>
-          <EuiFormRow label={t('labels.stock.format')} fullWidth helpText={item ? t('labels.stock.available', { units: item.available_units }) : undefined}>
-            <EuiSelect fullWidth value={form.format_id} disabled={busy} onChange={(event) => setForm({ ...form, format_id: event.target.value })}
-              options={formats.map((format) => ({ value: String(format.id), text: `${format.code} (${capacityText(format.capacity_liters)})` }))} data-test-subj="fg-movement-format" />
-          </EuiFormRow>
-          <EuiFormRow label={t('labels.stock.units')} fullWidth helpText={units && item ? litersText(lineLiters(item.format.capacity_liters, units)) : undefined}>
-            <EuiFieldNumber fullWidth min={1} step={1} value={form.units} disabled={busy} onChange={(event) => setForm({ ...form, units: event.target.value })}
-              data-test-subj="fg-movement-units" />
-          </EuiFormRow>
-          {form.kind === 'emptying' && (
-            <EuiFormRow label={t('labels.stock.into_tank')} fullWidth>
-              <EuiSelect fullWidth value={form.tank_id} hasNoInitialSelection disabled={busy} onChange={(event) => change({ tank_id: event.target.value })}
-                options={tanks.map((tank) => ({ value: String(tank.id), text: `${tankLabel(tank)} - ${tank.name}` }))} data-test-subj="fg-movement-tank" />
-            </EuiFormRow>
-          )}
-          {form.kind === 'return' && (
-            <>
-              <EuiFormRow label={t('labels.stock.return_customer')} fullWidth helpText={t('labels.stock.return_customer_help')}>
-                <CustomerComboBox value={form.customer_id} onChange={(value) => change({ customer_id: String(value || '') })} isDisabled={busy}
-                  data-test-subj="fg-movement-return-customer" />
-              </EuiFormRow>
-              <EuiFlexGroup gutterSize="s" wrap>
-                <EuiFlexItem>
-                  <EuiFormRow label={t('labels.stock.document_number')} isInvalid={Boolean(form.document_number.trim()) && !form.customer_id}
-                    error={form.document_number.trim() && !form.customer_id ? t('labels.stock.document_needs_customer') : undefined}>
-                    <EuiFieldText maxLength={40} value={form.document_number} disabled={busy} onChange={(event) => change({ document_number: event.target.value })}
-                      data-test-subj="fg-movement-document_number" />
-                  </EuiFormRow>
-                </EuiFlexItem>
-                <EuiFlexItem>
-                  <EuiFormRow label={t('labels.stock.document_date')}>
-                    <EuiFieldText type="date" value={form.document_date} disabled={busy} onChange={(event) => change({ document_date: event.target.value })}
-                      data-test-subj="fg-movement-document_date" />
-                  </EuiFormRow>
-                </EuiFlexItem>
-              </EuiFlexGroup>
-            </>
-          )}
-          {sale && (
-            <EuiFormRow label={t('labels.stock.buyer')} fullWidth>
-              <CustomerComboBox value={form.customer_id} onChange={(value) => setForm({ ...form, customer_id: String(value || '') })} isDisabled={busy}
-                data-test-subj="fg-movement-customer" />
-            </EuiFormRow>
-          )}
-          {!sale && (
-            <EuiFormRow label={t('labels.stock.reason')} fullWidth helpText={REASON_KINDS.includes(form.kind) ? t('labels.stock.reason_required') : t('labels.stock.reason_optional')}
-              isInvalid={REASON_KINDS.includes(form.kind) && form.reason !== '' && !reasonValid(form.reason)}>
-              <EuiFieldText fullWidth maxLength={200} value={form.reason} disabled={busy} onChange={(event) => setForm({ ...form, reason: event.target.value })}
-                data-test-subj="fg-movement-reason" />
-            </EuiFormRow>
-          )}
-          <EuiText size="xs" color="subdued"><p>{t('labels.no_personal_data')}</p></EuiText>
-          {error && <><EuiSpacer size="s" /><EuiCallOut size="s" color="danger" iconType="error" title={error} data-test-subj="fg-movement-error" /></>}
-          {mixing && (
-            <>
-              <EuiSpacer size="s" />
-              <EuiCallOut size="s" color="warning" iconType="warning" title={t('labels.stock.mix_title')} data-test-subj="fg-movement-mix">
-                <p>{t('labels.stock.mix_help')}</p>
-                <OnlineOnly>
-                  <EuiButton size="s" color="warning" isLoading={busy} css={target} onClick={() => submit(null, ['tank_mixed_origin'])}
-                    data-test-subj="fg-movement-confirm-mix">{t('labels.stock.mix_confirm')}</EuiButton>
-                </OnlineOnly>
-              </EuiCallOut>
-            </>
-          )}
-        </EuiForm>
-      </EuiFlyoutBody>
-      <EuiFlyoutFooter>
-        <EuiFlexGroup justifyContent="spaceBetween" responsive={false}>
-          <EuiFlexItem grow={false}><EuiButtonEmpty onClick={onClose} isDisabled={busy} css={target} data-test-subj="fg-movement-cancel">{t('labels.close')}</EuiButtonEmpty></EuiFlexItem>
-          <EuiFlexItem grow={false}>
+    <FormDrawer title={t('labels.stock.movement_title', { lot: lot.lot_code })} size="sm" onClose={onClose} onSubmit={submit} busy={busy} footer={footer}
+      data-test-subj="fg-movement-flyout">
+      <ErrorAlert error={error} data-test-subj="fg-movement-error" />
+      <NativeSelect
+        label={t('labels.stock.kind')}
+        description={t(`labels.stock.kind_help_${form.kind}`)}
+        value={form.kind}
+        onChange={(event) => change({ kind: event.currentTarget.value })}
+        data={[...OFFICE_KINDS, 'sale'].map((kind) => ({ value: kind, label: t(`labels.kinds.${kind}`) }))}
+        disabled={busy}
+        data-test-subj="fg-movement-kind"
+      />
+      <NativeSelect
+        label={t('labels.stock.format')}
+        description={item ? t('labels.stock.available', { units: item.available_units }) : undefined}
+        value={form.format_id}
+        onChange={(event) => set('format_id')(event.currentTarget.value)}
+        data={formats.map((format) => ({ value: String(format.id), label: `${format.code} (${capacityText(format.capacity_liters)})` }))}
+        disabled={busy}
+        data-test-subj="fg-movement-format"
+      />
+      <TextInput
+        type="number"
+        min={1}
+        step={1}
+        label={t('labels.stock.units')}
+        description={units && item ? litersText(lineLiters(item.format.capacity_liters, units)) : undefined}
+        value={form.units}
+        onChange={(event) => set('units')(event.currentTarget.value)}
+        disabled={busy}
+        withAsterisk
+        data-test-subj="fg-movement-units"
+      />
+      {form.kind === 'emptying' && (
+        <NativeSelect
+          label={t('labels.stock.into_tank')}
+          value={form.tank_id}
+          onChange={(event) => change({ tank_id: event.currentTarget.value })}
+          data={[
+            ...(form.tank_id ? [] : [{ value: '', label: '', disabled: true }]),
+            ...tanks.map((tank) => ({ value: String(tank.id), label: `${tankLabel(tank)} - ${tank.name}` })),
+          ]}
+          disabled={busy}
+          withAsterisk
+          data-test-subj="fg-movement-tank"
+        />
+      )}
+      {form.kind === 'return' && (
+        <>
+          <CustomerPicker
+            label={t('labels.stock.return_customer')}
+            description={t('labels.stock.return_customer_help')}
+            value={form.customer_id}
+            onChange={(value) => change({ customer_id: String(value || '') })}
+            disabled={busy}
+            data-test-subj="fg-movement-return-customer"
+          />
+          <SimpleGrid cols={{ base: 1, xs: 2 }} spacing="sm">
+            <TextInput
+              label={t('labels.stock.document_number')}
+              maxLength={40}
+              value={form.document_number}
+              onChange={(event) => change({ document_number: event.currentTarget.value })}
+              error={form.document_number.trim() && !form.customer_id ? t('labels.stock.document_needs_customer') : null}
+              disabled={busy}
+              data-test-subj="fg-movement-document_number"
+            />
+            <DateField
+              label={t('labels.stock.document_date')}
+              value={form.document_date}
+              onChange={(value) => change({ document_date: value })}
+              disabled={busy}
+              data-test-subj="fg-movement-document_date"
+            />
+          </SimpleGrid>
+        </>
+      )}
+      {sale && (
+        <CustomerPicker
+          label={t('labels.stock.buyer')}
+          value={form.customer_id}
+          onChange={(value) => set('customer_id')(String(value || ''))}
+          disabled={busy}
+          withAsterisk
+          data-test-subj="fg-movement-customer"
+        />
+      )}
+      {!sale && (
+        <TextInput
+          label={t('labels.stock.reason')}
+          description={REASON_KINDS.includes(form.kind) ? t('labels.stock.reason_required') : t('labels.stock.reason_optional')}
+          maxLength={200}
+          value={form.reason}
+          onChange={(event) => set('reason')(event.currentTarget.value)}
+          error={REASON_KINDS.includes(form.kind) && form.reason !== '' && !reasonValid(form.reason)}
+          disabled={busy}
+          withAsterisk={REASON_KINDS.includes(form.kind)}
+          data-test-subj="fg-movement-reason"
+        />
+      )}
+      <Text size="xs" c="dimmed">{t('labels.no_personal_data')}</Text>
+      {mixing && (
+        <Notice tone="warning" title={t('labels.stock.mix_title')} data-test-subj="fg-movement-mix">
+          <Stack gap="xs" align="flex-start">
+            <Text size="sm">{t('labels.stock.mix_help')}</Text>
             <OnlineOnly>
-              <EuiButton type="submit" form="fg-movement-form" fill isLoading={busy} isDisabled={!valid} css={target} data-test-subj="fg-movement-save">{t('labels.stock.record')}</EuiButton>
+              <Button size="xs" color="yellow" loading={busy} onClick={() => submit(null, ['tank_mixed_origin'])} data-test-subj="fg-movement-confirm-mix">
+                {t('labels.stock.mix_confirm')}
+              </Button>
             </OnlineOnly>
-          </EuiFlexItem>
-        </EuiFlexGroup>
-      </EuiFlyoutFooter>
-    </EuiFlyout>
+          </Stack>
+        </Notice>
+      )}
+    </FormDrawer>
   )
 }
 
-// The movements of a lot (`fg-movements-<lot>`, rows `fg-movement-row-<id>`), reversed with a
-// reason (`fg-movement-reverse`, can(user, 'stock.adjust')).
+// The movements of a lot, reversed with a reason (can(user, 'stock.adjust')).
 function Movements({ lot, user, version, onChanged }) {
   const { t } = useTranslation()
-  const { addToast } = useNotificationContext()
   const [rows, setRows] = useState([])
+  const [error, setError] = useState(null)
   const [reversing, setReversing] = useState(null)
-  const [reason, setReason] = useState('')
-  const [busy, setBusy] = useState(false)
   const canReverse = can(user, 'stock.adjust')
 
   useEffect(() => {
     const request = new AbortController()
-    loadMovements(lot.id, { signal: request.signal }).then(setRows).catch(() => {})
+    loadMovements(lot.id, { signal: request.signal })
+      .then((list) => {
+        setRows(list)
+        setError(null)
+      })
+      .catch((failure) => {
+        if (failure?.name !== 'AbortError') setError(labelsErrorText(t, failure, 'labels.stock.load_failed'))
+      })
     return () => request.abort()
-  }, [lot.id, version])
+  }, [lot.id, version, t])
 
-  const reverse = async () => {
-    if (!reasonValid(reason) || busy) return
-    setBusy(true)
+  const reverse = async (reason) => {
     try {
-      await reverseMovement(reversing.id, reason.trim())
-      addToast({ title: t('labels.stock.reversed_done'), color: 'success' })
-      setReversing(null)
-      setReason('')
-      onChanged()
+      await reverseMovement(reversing.id, reason)
     } catch (failure) {
-      addToast({ title: labelsErrorText(t, failure, 'labels.stock.movement_failed'), color: 'danger' })
-    } finally {
-      setBusy(false)
+      throw labelsErrorText(t, failure, 'labels.stock.movement_failed')
     }
+    notify.success(t('labels.stock.reversed_done'))
+    setReversing(null)
+    onChanged()
   }
 
   const columns = [
-    { field: 'occurred_at', name: t('labels.stock.when'), render: (value) => formatDateTime(value) },
-    { field: 'kind', name: t('labels.stock.kind'), render: (kind, row) => (
-      <>{t(`labels.kinds.${kind}`, { defaultValue: kind })}{row.quarantine ? <> <EuiBadge color="warning">{t('labels.stock.quarantine')}</EuiBadge></> : null}
-        {row.reversed ? <> <EuiBadge>{t('labels.stock.reversed')}</EuiBadge></> : null}</>
-    ) },
-    { field: 'format', name: t('labels.stock.format'), render: (format) => format?.code },
-    { field: 'units', name: t('labels.stock.units'), render: (units, row) => `${row.direction > 0 ? '+' : '−'}${units}` },
-    { field: 'liters', name: t('labels.stock.liters_short'), render: (value) => litersText(value) },
-    { field: 'tank', name: t('labels.stock.tank'), render: (tank, row) => (tank ? `${tankLabel(tank)} (${kgText(row.kg)})` : row.delivery_note ? t('labels.stock.ddt', { label: row.delivery_note.label }) : '—') },
-    ...(canReverse ? [{
-      field: 'id', name: t('labels.actions'),
-      render: (_id, row) => (row.reversible ? (
-        <OnlineOnly showReason={false}>
-          <EuiButtonEmpty size="xs" color="danger" onClick={() => setReversing(row)} data-test-subj="fg-movement-reverse">{t('labels.stock.reverse')}</EuiButtonEmpty>
-        </OnlineOnly>
-      ) : null),
-    }] : []),
+    { field: 'occurred_at', name: t('labels.stock.when'), dataType: 'date', render: (value) => formatDateTime(value) },
+    {
+      field: 'kind', name: t('labels.stock.kind'), render: (kind, row) => (
+        <Group gap={4} wrap="wrap">
+          <span>{t(`labels.kinds.${kind}`, { defaultValue: kind })}</span>
+          {row.quarantine && <StatusBadge tone="warning">{t('labels.stock.quarantine')}</StatusBadge>}
+          {row.reversed && <StatusBadge>{t('labels.stock.reversed')}</StatusBadge>}
+        </Group>
+      ),
+    },
+    { field: 'format', name: t('labels.stock.format'), sortable: false, render: (format) => format?.code },
+    { field: 'units', name: t('labels.stock.units'), align: 'right', render: (value, row) => `${row.direction > 0 ? '+' : '−'}${value}` },
+    { field: 'liters', name: t('labels.stock.liters_short'), align: 'right', dataType: 'number', render: (value) => litersText(value) },
+    {
+      field: 'tank', name: t('labels.stock.tank'), sortable: false,
+      render: (tank, row) => {
+        if (tank) return `${tankLabel(tank)} (${kgText(row.kg)})`
+        return row.delivery_note ? t('labels.stock.ddt', { label: row.delivery_note.label }) : '—'
+      },
+    },
   ]
+  const actions = canReverse ? [{
+    name: t('labels.stock.reverse'),
+    isPrimary: true,
+    available: (row) => row.reversible,
+    render: (row) => (
+      <OnlineOnly showReason={false}>
+        <Button variant="subtle" size="xs" color="red" leftSection={<IconArrowBackUp size={14} />} onClick={() => setReversing(row)} data-test-subj="fg-movement-reverse">
+          {t('labels.stock.reverse')}
+        </Button>
+      </OnlineOnly>
+    ),
+  }] : undefined
+
   return (
-    <div data-test-subj={`fg-movements-${lot.lot_code}`}>
-      <EuiBasicTable items={rows} columns={columns} tableCaption={t('labels.stock.movements')} rowProps={(row) => ({ 'data-test-subj': `fg-movement-row-${row.id}` })} />
+    <Box data-test-subj={`fg-movements-${lot.lot_code}`}>
+      <ErrorAlert error={error} data-test-subj="fg-movements-error" />
+      <DataTable
+        items={rows}
+        columns={columns}
+        actions={actions}
+        searchable={false}
+        caption={t('labels.stock.movements')}
+        rowProps={(row) => ({ 'data-test-subj': `fg-movement-row-${row.id}` })}
+      />
       {reversing && (
-        <>
-          <EuiSpacer size="s" />
-          <EuiFlexGroup gutterSize="s" alignItems="flexEnd" responsive={false}>
-            <EuiFlexItem>
-              <EuiFormRow label={t('labels.stock.reverse_reason')} fullWidth>
-                <EuiFieldText fullWidth maxLength={200} value={reason} onChange={(event) => setReason(event.target.value)} data-test-subj="fg-movement-reverse-reason" />
-              </EuiFormRow>
-            </EuiFlexItem>
-            <EuiFlexItem grow={false}>
-              <EuiButton size="s" color="danger" isDisabled={!reasonValid(reason)} isLoading={busy} onClick={reverse} data-test-subj="fg-movement-reverse-confirm">{t('labels.stock.reverse')}</EuiButton>
-            </EuiFlexItem>
-            <EuiFlexItem grow={false}>
-              <EuiButtonEmpty size="s" onClick={() => setReversing(null)} data-test-subj="fg-movement-reverse-cancel">{t('labels.close')}</EuiButtonEmpty>
-            </EuiFlexItem>
-          </EuiFlexGroup>
-        </>
+        <ReasonModal
+          testSubj="fg-movement-reverse"
+          title={t('labels.stock.reverse')}
+          label={t('labels.stock.reverse_reason')}
+          confirmLabel={t('labels.stock.reverse')}
+          onClose={() => setReversing(null)}
+          onConfirm={reverse}
+        />
       )}
-    </div>
+    </Box>
   )
 }
 
-// "Magazzino" (`products-tab-stock`): the lots of the mill's own oil (`fg-lot-table`, rows
-// `fg-lot-row-<lot>`) with their stock per format (`fg-lot-stock-<lot>-<format>`), the returns in
-// quarantine, the TMC; a new lot (`fg-lot-new`, can(user, 'labels.write')), a movement or a sale of
-// a lot (`fg-lot-move`), its movements (`fg-lot-history`).
+// The lots of the mill's own oil with their stock per format, the returns in quarantine, the TMC;
+// a new lot (can(user, 'labels.write')), a movement or a sale of a lot, its movements.
 export default function StockTab({ user }) {
   const { t } = useTranslation()
-  const { addToast } = useNotificationContext()
-  const { touch } = useLayoutMode()
-  const target = touch ? TOUCH_TARGET : undefined
   const editable = can(user, 'labels.write')
   const [lots, setLots] = useState([])
   const [loading, setLoading] = useState(true)
@@ -473,61 +536,66 @@ export default function StockTab({ user }) {
 
   const live = useMemo(() => lots.filter((lot) => !lot.reversed_at), [lots])
   const columns = [
-    { field: 'lot_code', name: t('labels.stock.lot'), render: (code, lot) => (
-      <>{code} <EuiBadge color="hollow">{lot.operation}</EuiBadge>{lot.cold_extraction || lot.first_cold_pressing ? <> <EuiBadge color="primary">{t('labels.stock.cold')}</EuiBadge></> : null}</>
-    ) },
+    {
+      field: 'lot_code', name: t('labels.stock.lot'), render: (code, lot) => (
+        <Group gap={4} wrap="wrap">
+          <span>{code}</span>
+          <StatusBadge variant="outline">{lot.operation}</StatusBadge>
+          {(lot.cold_extraction || lot.first_cold_pressing) && <StatusBadge tone="info">{t('labels.stock.cold')}</StatusBadge>}
+        </Group>
+      ),
+    },
     { field: 'performed_on', name: t('labels.stock.performed_on'), render: (day) => dayText(day) },
     { field: 'category', name: t('labels.stock.category'), render: (category) => t(`labels.categories.${category}`, { defaultValue: category }) },
     { field: 'best_before', name: t('labels.stock.best_before'), render: (day) => dayText(day) },
     {
       field: 'stock', name: t('labels.stock.stock'), sortable: false,
       render: (stock, lot) => (
-        <EuiFlexGroup direction="column" gutterSize="none">
+        <Stack gap={0}>
           {stock.map((item) => (
-            <EuiFlexItem key={item.format.id} data-test-subj={`fg-lot-stock-${lot.lot_code}-${item.format.code}`}>
-              <EuiText size="s">
-                {t('labels.stock.units_of', { units: item.available_units, produced: item.produced_units, format: item.format.code })}
-                {item.quarantine_units ? ` · ${t('labels.stock.in_quarantine', { units: item.quarantine_units })}` : ''}
-              </EuiText>
-            </EuiFlexItem>
+            <Text key={item.format.id} size="sm" data-test-subj={`fg-lot-stock-${lot.lot_code}-${item.format.code}`}>
+              {t('labels.stock.units_of', { units: item.available_units, produced: item.produced_units, format: item.format.code })}
+              {item.quarantine_units ? ` · ${t('labels.stock.in_quarantine', { units: item.quarantine_units })}` : ''}
+            </Text>
           ))}
-        </EuiFlexGroup>
+        </Stack>
+      ),
+    },
+  ]
+  const actions = [
+    {
+      name: t('labels.stock.move'),
+      isPrimary: true,
+      available: () => editable,
+      render: (lot) => (
+        <OnlineOnly showReason={false}>
+          <Button variant="subtle" size="xs" leftSection={<IconPackageExport size={14} />} onClick={() => setMoving(lot)} data-test-subj="fg-lot-move">{t('labels.stock.move')}</Button>
+        </OnlineOnly>
       ),
     },
     {
-      field: 'id', name: t('labels.actions'), sortable: false,
-      render: (_id, lot) => (
-        <EuiFlexGroup gutterSize="xs" responsive={false} wrap>
-          {editable && (
-            <EuiFlexItem grow={false}>
-              <OnlineOnly showReason={false}>
-                <EuiButtonEmpty size="s" iconType="exportAction" onClick={() => setMoving(lot)} css={target} data-test-subj="fg-lot-move">{t('labels.stock.move')}</EuiButtonEmpty>
-              </OnlineOnly>
-            </EuiFlexItem>
-          )}
-          <EuiFlexItem grow={false}>
-            <EuiButtonEmpty size="s" iconType="list" onClick={() => setOpen(open === lot.id ? null : lot.id)} css={target} data-test-subj="fg-lot-history">{t('labels.stock.history')}</EuiButtonEmpty>
-          </EuiFlexItem>
-        </EuiFlexGroup>
+      name: t('labels.stock.history'),
+      isPrimary: true,
+      render: (lot) => (
+        <Button variant="subtle" size="xs" leftSection={<IconHistory size={14} />} onClick={() => setOpen(open === lot.id ? null : lot.id)} data-test-subj="fg-lot-history">
+          {t('labels.stock.history')}
+        </Button>
       ),
     },
   ]
 
   const opened = live.find((lot) => lot.id === open)
   return (
-    <>
-      <EuiFlexGroup justifyContent="spaceBetween" alignItems="center" responsive={false} wrap>
-        <EuiFlexItem><EuiText size="s" color="subdued"><p>{t('labels.stock.description')}</p></EuiText></EuiFlexItem>
+    <Stack gap="md">
+      <Group justify="space-between" align="center" wrap="wrap">
+        <Text size="sm" c="dimmed" flex={1}>{t('labels.stock.description')}</Text>
         {editable && (
-          <EuiFlexItem grow={false}>
-            <OnlineOnly>
-              <EuiButton fill iconType="plus" onClick={() => setCreating(true)} css={target} data-test-subj="fg-lot-new">{t('labels.stock.lot_new')}</EuiButton>
-            </OnlineOnly>
-          </EuiFlexItem>
+          <OnlineOnly>
+            <Button leftSection={<IconPlus size={16} />} onClick={() => setCreating(true)} data-test-subj="fg-lot-new">{t('labels.stock.lot_new')}</Button>
+          </OnlineOnly>
         )}
-      </EuiFlexGroup>
-      <EuiSpacer size="m" />
-      <div data-test-subj="fg-lot-table">
+      </Group>
+      <Box data-test-subj="fg-lot-table">
         <DataTable
           tableId="labels-mill-lots"
           loading={loading && lots.length === 0}
@@ -535,6 +603,7 @@ export default function StockTab({ user }) {
           onRetry={load}
           items={live}
           columns={columns}
+          actions={actions}
           rowHeader="lot_code"
           caption={t('labels.stock.caption')}
           searchProps={{ placeholder: t('labels.stock.search') }}
@@ -542,24 +611,22 @@ export default function StockTab({ user }) {
           noItemsMessage={t('labels.stock.empty')}
           rowProps={(lot) => ({ 'data-test-subj': `fg-lot-row-${lot.lot_code}` })}
         />
-      </div>
+      </Box>
       {opened && (
-        <>
-          <EuiSpacer size="m" />
-          <EuiTitle size="xs"><h3>{t('labels.stock.movements_of', { lot: opened.lot_code })}</h3></EuiTitle>
-          <EuiSpacer size="s" />
+        <Stack gap="xs">
+          <Title order={3} size="h5">{t('labels.stock.movements_of', { lot: opened.lot_code })}</Title>
           <Movements lot={opened} user={user} version={version} onChanged={load} />
-        </>
+        </Stack>
       )}
       {creating && <MillLotFlyout onClose={() => setCreating(false)} onSaved={(answer) => {
-        addToast({ title: t('labels.stock.lot_done', { lot: answer.lot_code }), color: 'success' })
+        notify.success(t('labels.stock.lot_done', { lot: answer.lot_code }))
         load()
       }} />}
       {moving && <MovementFlyout lot={moving} onClose={() => setMoving(null)} onSaved={(answer) => {
-        addToast({ title: answer.sale ? t('labels.stock.sale_done', { label: answer.sale.label }) : t('labels.stock.movement_done'), color: 'success' })
-        for (const warning of answer.warnings || []) addToast({ title: labelsWarningText(t, warning), color: 'warning' })
+        notify.success(answer.sale ? t('labels.stock.sale_done', { label: answer.sale.label }) : t('labels.stock.movement_done'))
+        for (const warning of answer.warnings || []) notify.warning(labelsWarningText(t, warning))
         load()
       }} />}
-    </>
+    </Stack>
   )
 }

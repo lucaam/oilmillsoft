@@ -1,15 +1,9 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { EuiProvider } from '@elastic/eui'
-import { MemoryRouter } from 'react-router-dom'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-
-const toasts = []
-vi.mock('../../../notifications/NotificationProvider', () => ({
-  useNotificationContext: () => ({ addToast: (toast) => toasts.push(toast) }),
-}))
 
 import i18n from '../../../i18n'
 import { ApiError } from '../../../lib/api'
+import { renderUi } from '../../../test/renderUi'
 import ArticlesTab from '../ArticlesTab'
 import LabelsPolicyPanel from '../LabelsPolicyPanel'
 import PrintsTab, { LabelPreview } from '../PrintsTab'
@@ -23,7 +17,7 @@ const office = { id: 3, role: 'office' }
 const admin = { id: 1, role: 'admin' }
 const response = (body, status = 200) => ({ ok: status < 400, status, headers: new Headers(), json: async () => body })
 const page = (results) => ({ count: results.length, next: null, previous: null, results })
-const wrap = (node) => render(<EuiProvider colorMode="light"><MemoryRouter initialEntries={['/products']}>{node}</MemoryRouter></EuiProvider>)
+const wrap = (node) => renderUi(node, { route: '/products' })
 
 // a mocked API: a FormData body is recorded as it is, a JSON one parsed
 function server(routes) {
@@ -65,7 +59,6 @@ const LABEL_DATA = { run_id: 11, lot_code: 'L26-0012', tmc_max_acidity: null, tm
     k232: '1.85', k_ext: '0.12' } }
 
 afterEach(() => {
-  toasts.length = 0
   vi.unstubAllGlobals()
 })
 
@@ -128,7 +121,7 @@ describe('PrintsTab: the maximum values at the TMC (A-5)', () => {
     fireEvent.change(within(flyout).getByTestId('label-print-article'), { target: { value: '4' } })
     const panel = await within(flyout).findByTestId('label-lot-tmc')
     expect(await within(panel).findByText('Analisi: 0.25')).toBeInTheDocument()
-    expect(within(panel).getByTestId('label-lot-tmc-tmc_max_peroxides')).toHaveValue(12)
+    expect(within(panel).getByTestId('label-lot-tmc-tmc_max_peroxides')).toHaveValue('12.0')
     expect(within(panel).getByTestId('label-lot-tmc-save')).toBeDisabled()  // nothing changed
     fireEvent.change(within(panel).getByTestId('label-lot-tmc-tmc_max_acidity'), { target: { value: '0.40' } })
     fireEvent.click(within(panel).getByTestId('label-lot-tmc-save'))

@@ -1,10 +1,6 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { EuiProvider } from '@elastic/eui'
-import { MemoryRouter } from 'react-router-dom'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const toasts = vi.hoisted(() => [])
-vi.mock('../../../notifications/NotificationProvider', () => ({ useNotificationContext: () => ({ addToast: (toast) => toasts.push(toast) }) }))
 const printed = vi.hoisted(() => [])
 vi.mock('../../../lib/print', () => ({ openPdf: (blob, options) => printed.push(options) }))
 // the customer pickers search the server: a button that picks the customer 7 is enough here
@@ -15,6 +11,7 @@ vi.mock('../../../ui/CustomerPicker', () => ({
   default: ({ onChange, 'data-test-subj': subj }) => <button type="button" data-test-subj={subj} onClick={() => onChange(7)}>pick</button>,
 }))
 
+import { renderUi } from '../../../test/renderUi'
 import ArticlesTab from '../ArticlesTab'
 import LabelsPolicyPanel from '../LabelsPolicyPanel'
 import PrintsTab from '../PrintsTab'
@@ -69,16 +66,12 @@ function serve(routes) {
   }))
 }
 const writes = (method, path) => requests.filter((request) => request.method === method && request.path === path)
-// the toasts shown: through the provider (EUI) or on screen (Mantine)
-const toastTexts = () => [
-  ...toasts.map((toast) => [toast.title, toast.text].filter(Boolean).join(' ')),
-  ...[...document.querySelectorAll('[data-toast-color]')].map((node) => node.textContent),
-]
+// the toasts on screen
+const toastTexts = () => [...document.querySelectorAll('[data-toast-color]')].map((node) => node.textContent)
 const expectToast = (text) => waitFor(() => expect(toastTexts().some((value) => value.includes(text))).toBe(true))
-const wrap = (node) => render(<EuiProvider colorMode="light"><MemoryRouter initialEntries={['/products']}>{node}</MemoryRouter></EuiProvider>)
+const wrap = (node) => renderUi(node, { route: '/products' })
 
 beforeEach(() => {
-  toasts.length = 0
   printed.length = 0
 })
 afterEach(() => {

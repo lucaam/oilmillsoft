@@ -1,13 +1,11 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { EuiProvider } from '@elastic/eui'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const toasts = vi.hoisted(() => [])
-vi.mock('../../../notifications/NotificationProvider', () => ({ useNotificationContext: () => ({ addToast: (toast) => toasts.push(toast) }) }))
 const printed = vi.hoisted(() => [])
 vi.mock('../../../lib/print', () => ({ openPdf: (blob, options) => printed.push(options) }))
 
 import { millToday } from '../../../lib/format'
+import { renderUi } from '../../../test/renderUi'
 import DdtFlyout from '../DdtFlyout'
 import OrderFlyout from '../OrderFlyout'
 import RunFlyout from '../RunFlyout'
@@ -15,7 +13,12 @@ import RunFlyout from '../RunFlyout'
 // The TL, the DDT and the request's flyout (amministrazione-sian-pacchetti.md §8.5, §8.6 ADM3-2,
 // ADM3-3, ADM3-4; domain opinion §1).
 const json = (body, status = 200) => ({ ok: status < 400, status, headers: new Headers(), json: async () => body, blob: async () => new Blob(['%PDF']) })
-const wrap = (ui) => render(<EuiProvider colorMode="light">{ui}</EuiProvider>)
+const wrap = (ui) => renderUi(ui)
+// the toasts on screen (notify), oldest first
+const shownToasts = () => [...document.querySelectorAll('[data-toast-color]')].map((node) => ({ color: node.getAttribute('data-toast-color'), text: node.textContent }))
+const expectToast = (text, color = 'green') => waitFor(() => expect(shownToasts()).toContainEqual({
+  color, text: text instanceof RegExp ? expect.stringMatching(text) : expect.stringContaining(text),
+}))
 const LAT5 = { id: 1, code: 'LAT5', name: 'Latta 5 L', kind: 'can', capacity_liters: '5.000', for_catering: false, is_active: true, packaged: true }
 const BOT1 = { id: 2, code: 'BOT100', name: 'Bottiglia 1 L', kind: 'bottle', capacity_liters: '1.000', for_catering: false, is_active: true, packaged: true }
 const POLICY = { bottling_density_min: '0.9000', bottling_density_max: '0.9300', bottling_default_labelled: true, sian_reg_days: 6 }
@@ -53,7 +56,6 @@ function stub(routes) {
 const page = (results) => [200, { count: results.length, next: null, results }]
 
 beforeEach(() => {
-  toasts.length = 0
   printed.length = 0
 })
 afterEach(() => {
@@ -325,7 +327,7 @@ describe('OrderFlyout, the TL2 of a TL1 lot', { timeout: 30_000 }, () => {
     const sent = requests.find((request) => request.path === '/bottling/runs/9/labelled/')
     expect(sent.body).toEqual({ labelled_on: millToday() })
     expect(sent.headers['Idempotency-Key']).toMatch(/^[0-9a-f-]{36}$/)
-    expect(toasts.at(-1)).toMatchObject({ color: 'success' })
+    await expectToast('Etichettatura del lotto L26-0007 registrata.')
     const after = await screen.findByTestId('bottling-lot-labelled')
     expect(after).toHaveTextContent(/25\/11\/(20)?26/)
     expect(screen.queryByTestId('bottling-run-sign')).toBeNull()

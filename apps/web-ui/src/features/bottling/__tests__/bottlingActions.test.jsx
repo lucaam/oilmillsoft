@@ -1,10 +1,6 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { EuiProvider } from '@elastic/eui'
-import { MemoryRouter } from 'react-router-dom'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const toasts = vi.hoisted(() => [])
-vi.mock('../../../notifications/NotificationProvider', () => ({ useNotificationContext: () => ({ addToast: (toast) => toasts.push(toast) }) }))
 const printed = vi.hoisted(() => [])
 vi.mock('../../../lib/print', () => ({ openPdf: (blob, options) => printed.push(options) }))
 // the customer pickers search the server: a button that picks the customer 7 is enough here
@@ -16,6 +12,7 @@ vi.mock('../../../ui/CustomerPicker', () => ({
 }))
 
 import BottlingPage from '../../../pages/BottlingPage'
+import { renderUi } from '../../../test/renderUi'
 import OrderFlyout from '../OrderFlyout'
 import RunFlyout from '../RunFlyout'
 
@@ -68,19 +65,13 @@ function serve(routes) {
   }))
 }
 const writes = (method, path) => requests.filter((request) => request.method === method && request.path === path)
-// the toasts shown: through the provider (EUI) or on screen (Mantine)
-const toastTexts = () => [
-  ...toasts.map((toast) => [toast.title, toast.text].filter(Boolean).join(' ')),
-  ...[...document.querySelectorAll('[data-toast-color]')].map((node) => node.textContent),
-]
+// the toasts on screen
+const toastTexts = () => [...document.querySelectorAll('[data-toast-color]')].map((node) => node.textContent)
 const expectToast = (text) => waitFor(() => expect(toastTexts().some((value) => value.includes(text))).toBe(true))
-const show = (role) => render(
-  <MemoryRouter><EuiProvider colorMode="light"><BottlingPage user={{ role, policy_roles: {} }} /></EuiProvider></MemoryRouter>,
-)
-const wrap = (ui) => render(<EuiProvider colorMode="light">{ui}</EuiProvider>)
+const show = (role) => renderUi(<BottlingPage user={{ role, policy_roles: {} }} />)
+const wrap = (ui) => renderUi(ui)
 
 beforeEach(() => {
-  toasts.length = 0
   printed.length = 0
 })
 afterEach(() => {

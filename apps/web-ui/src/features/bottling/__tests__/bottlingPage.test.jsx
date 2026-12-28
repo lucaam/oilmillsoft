@@ -1,14 +1,11 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { EuiProvider } from '@elastic/eui'
-import { MemoryRouter } from 'react-router-dom'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const toasts = vi.hoisted(() => [])
-vi.mock('../../../notifications/NotificationProvider', () => ({ useNotificationContext: () => ({ addToast: (toast) => toasts.push(toast) }) }))
 const printed = vi.hoisted(() => [])
 vi.mock('../../../lib/print', () => ({ openPdf: (blob, options) => printed.push(options) }))
 
 import BottlingPage from '../../../pages/BottlingPage'
+import { renderUi } from '../../../test/renderUi'
 
 // The page of the bottling (amministrazione-sian-pacchetti.md §8.5): the requests, the DDT and
 // the formats, by role.
@@ -44,12 +41,9 @@ function stub(routes) {
     return json(answer, status)
   }))
 }
-const show = (role) => render(
-  <MemoryRouter><EuiProvider colorMode="light"><BottlingPage user={{ role, policy_roles: {} }} /></EuiProvider></MemoryRouter>,
-)
+const show = (role) => renderUi(<BottlingPage user={{ role, policy_roles: {} }} />)
 
 beforeEach(() => {
-  toasts.length = 0
   printed.length = 0
 })
 afterEach(() => {

@@ -1,44 +1,20 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import {
-  EuiBadge,
-  EuiButton,
-  EuiButtonEmpty,
-  EuiCallOut,
-  EuiFieldNumber,
-  EuiFieldText,
-  EuiFlexGroup,
-  EuiFlexItem,
-  EuiFlyout,
-  EuiFlyoutBody,
-  EuiFlyoutFooter,
-  EuiFlyoutHeader,
-  EuiForm,
-  EuiFormRow,
-  EuiSelect,
-  EuiSpacer,
-  EuiSwitch,
-  EuiText,
-  EuiTitle,
-} from '@elastic/eui'
-import DataTable from '../../components/DataTable'
+import { Box, Button, Group, NativeSelect, Stack, Switch, Text, TextInput } from '@mantine/core'
+import { IconPencil, IconPlus, IconTrash } from '@tabler/icons-react'
 import { can } from '../../capabilities'
-import useDialog from '../../hooks/useDialog'
-import useLayoutMode, { TOUCH_TARGET } from '../../hooks/useLayoutMode'
 import { apiFetch, fetchAll, onDataChanged } from '../../lib/api'
-import { useNotificationContext } from '../../notifications/NotificationProvider'
+import { apiDecimal, toNumber } from '../../lib/format'
 import OnlineOnly from '../../offline/OnlineOnly'
+import { ConfirmModal, DataTable, DecimalInput, ErrorAlert, FormDrawer, Notice, StatusBadge, notify } from '../../ui'
 import { FORMAT_KINDS, bottlingErrorText, capacityText, litersText } from './bottlingModel'
 
 const EMPTY = Object.freeze({ code: '', name: '', kind: 'bottle', capacity_liters: '', for_catering: false, is_active: true, price_list_item_code: '', position: '0' })
 
-// One format (ADMINS, can(user, 'formats.write')): new or edited (`format-flyout`, fields
-// `format-<field>`, `format-save`, `format-delete`). A format in use keeps its code, kind,
-// capacity and catering use (409 format_in_use): it is deactivated instead.
+// One format (ADMINS, can(user, 'formats.write')), new or edited. A format in use keeps its code,
+// kind, capacity and catering use (409 format_in_use): it is deactivated instead.
 function FormatFlyout({ format, onClose, onSaved }) {
   const { t } = useTranslation()
-  const { touch } = useLayoutMode()
-  const target = touch ? TOUCH_TARGET : undefined
   const editing = Boolean(format)
   const [form, setForm] = useState(() => (format ? {
     ...format, capacity_liters: String(format.capacity_liters), position: String(format.position ?? 0),
@@ -50,8 +26,8 @@ function FormatFlyout({ format, onClose, onSaved }) {
     setForm((previous) => ({ ...previous, [key]: value }))
     setError(null)
   }
-  const capacity = String(form.capacity_liters).trim().replace(',', '.')
-  const capacityOk = /^\d+(\.\d{1,3})?$/.test(capacity) && Number(capacity) > 0
+  const capacity = apiDecimal(form.capacity_liters)
+  const capacityOk = /^\d+(\.\d{1,3})?$/.test(capacity) && toNumber(capacity) > 0
   const valid = form.code.trim() !== '' && form.name.trim() !== '' && capacityOk && /^\d+$/.test(String(form.position))
 
   const save = async (event) => {
@@ -74,85 +50,113 @@ function FormatFlyout({ format, onClose, onSaved }) {
     }
   }
 
+  const footer = (
+    <Group justify="flex-end" gap="sm">
+      <Button variant="default" onClick={onClose} disabled={busy} data-test-subj="format-cancel">{t('bottling.close')}</Button>
+      <OnlineOnly>
+        <Button onClick={save} loading={busy} disabled={!valid} data-test-subj="format-save">{t('bottling.formats.save')}</Button>
+      </OnlineOnly>
+    </Group>
+  )
+
   return (
-    <EuiFlyout onClose={onClose} size="s" ownFocus aria-labelledby="format-flyout-title" data-test-subj="format-flyout">
-      <EuiFlyoutHeader hasBorder>
-        <EuiTitle size="m"><h2 id="format-flyout-title">{editing ? t('bottling.formats.edit_title', { code: format.code }) : t('bottling.formats.new_title')}</h2></EuiTitle>
-      </EuiFlyoutHeader>
-      <EuiFlyoutBody>
-        {frozen && (
-          <>
-            <EuiCallOut size="s" iconType="lock" title={t('bottling.formats.in_use_help')} data-test-subj="format-in-use" />
-            <EuiSpacer size="m" />
-          </>
-        )}
-        <EuiForm component="form" id="format-form" onSubmit={save} noValidate>
-          <EuiFormRow label={t('bottling.formats.code')} fullWidth helpText={t('bottling.formats.code_help')}>
-            <EuiFieldText fullWidth maxLength={16} value={form.code} onChange={(event) => set('code')(event.target.value)} disabled={busy || frozen} data-test-subj="format-code" />
-          </EuiFormRow>
-          <EuiFormRow label={t('bottling.formats.name')} fullWidth>
-            <EuiFieldText fullWidth maxLength={80} value={form.name} onChange={(event) => set('name')(event.target.value)} disabled={busy} data-test-subj="format-name" />
-          </EuiFormRow>
-          <EuiFormRow label={t('bottling.formats.kind')} fullWidth>
-            <EuiSelect fullWidth value={form.kind} onChange={(event) => set('kind')(event.target.value)} disabled={busy || frozen}
-              options={FORMAT_KINDS.map((kind) => ({ value: kind, text: t(`bottling.kinds.${kind}`) }))} data-test-subj="format-kind" />
-          </EuiFormRow>
-          <EuiFormRow label={t('bottling.formats.capacity')} fullWidth isInvalid={form.capacity_liters !== '' && !capacityOk}
-            error={form.capacity_liters !== '' && !capacityOk ? t('bottling.formats.capacity_invalid') : undefined}>
-            <EuiFieldNumber fullWidth min={0.001} step={0.001} inputMode="decimal" append="L" value={form.capacity_liters}
-              onChange={(event) => set('capacity_liters')(event.target.value)} disabled={busy || frozen} data-test-subj="format-capacity" />
-          </EuiFormRow>
-          <EuiFormRow fullWidth helpText={t('bottling.formats.catering_help')}>
-            <EuiSwitch label={t('bottling.formats.catering')} checked={Boolean(form.for_catering)} onChange={(event) => set('for_catering')(event.target.checked)}
-              disabled={busy || frozen} data-test-subj="format-catering" />
-          </EuiFormRow>
-          {form.for_catering && <EuiCallOut size="s" iconType="iInCircle" title={t('bottling.formats.catering_note')} data-test-subj="format-catering-note" />}
-          <EuiFormRow fullWidth>
-            <EuiSwitch label={t('bottling.formats.active')} checked={Boolean(form.is_active)} onChange={(event) => set('is_active')(event.target.checked)}
-              disabled={busy} data-test-subj="format-active" />
-          </EuiFormRow>
-          <EuiFormRow label={t('bottling.formats.price_item')} fullWidth helpText={t('bottling.formats.price_item_help')}>
-            <EuiFieldText fullWidth maxLength={32} value={form.price_list_item_code} onChange={(event) => set('price_list_item_code')(event.target.value)}
-              disabled={busy} data-test-subj="format-price-item" />
-          </EuiFormRow>
-          <EuiFormRow label={t('bottling.formats.position')} fullWidth>
-            <EuiFieldNumber fullWidth min={0} step={1} value={form.position} onChange={(event) => set('position')(event.target.value)} disabled={busy}
-              data-test-subj="format-position" />
-          </EuiFormRow>
-          {error && <EuiCallOut size="s" color="danger" iconType="error" title={error} data-test-subj="format-error" />}
-        </EuiForm>
-      </EuiFlyoutBody>
-      <EuiFlyoutFooter>
-        <EuiFlexGroup justifyContent="spaceBetween" responsive={false}>
-          <EuiFlexItem grow={false}>
-            <EuiButtonEmpty onClick={onClose} isDisabled={busy} css={target} data-test-subj="format-cancel">{t('bottling.close')}</EuiButtonEmpty>
-          </EuiFlexItem>
-          <EuiFlexItem grow={false}>
-            <OnlineOnly>
-              <EuiButton type="submit" form="format-form" fill isLoading={busy} isDisabled={!valid} css={target} data-test-subj="format-save">{t('bottling.formats.save')}</EuiButton>
-            </OnlineOnly>
-          </EuiFlexItem>
-        </EuiFlexGroup>
-      </EuiFlyoutFooter>
-    </EuiFlyout>
+    <FormDrawer
+      title={editing ? t('bottling.formats.edit_title', { code: format.code }) : t('bottling.formats.new_title')}
+      size="sm"
+      onClose={onClose}
+      onSubmit={save}
+      busy={busy}
+      footer={footer}
+      data-test-subj="format-flyout"
+    >
+      {frozen && <Notice tone="info" title={t('bottling.formats.in_use_help')} data-test-subj="format-in-use" />}
+      <ErrorAlert error={error} data-test-subj="format-error" />
+      <TextInput
+        label={t('bottling.formats.code')}
+        description={t('bottling.formats.code_help')}
+        maxLength={16}
+        value={form.code}
+        onChange={(event) => set('code')(event.currentTarget.value)}
+        disabled={busy || frozen}
+        withAsterisk
+        data-test-subj="format-code"
+      />
+      <TextInput
+        label={t('bottling.formats.name')}
+        maxLength={80}
+        value={form.name}
+        onChange={(event) => set('name')(event.currentTarget.value)}
+        disabled={busy}
+        withAsterisk
+        data-test-subj="format-name"
+      />
+      <NativeSelect
+        label={t('bottling.formats.kind')}
+        value={form.kind}
+        onChange={(event) => set('kind')(event.currentTarget.value)}
+        data={FORMAT_KINDS.map((kind) => ({ value: kind, label: t(`bottling.kinds.${kind}`) }))}
+        disabled={busy || frozen}
+        data-test-subj="format-kind"
+      />
+      <DecimalInput
+        label={t('bottling.formats.capacity')}
+        unit="L"
+        value={form.capacity_liters}
+        onChange={set('capacity_liters')}
+        error={form.capacity_liters !== '' && !capacityOk ? t('bottling.formats.capacity_invalid') : null}
+        disabled={busy || frozen}
+        withAsterisk
+        data-test-subj="format-capacity"
+      />
+      <Switch
+        label={t('bottling.formats.catering')}
+        description={t('bottling.formats.catering_help')}
+        checked={Boolean(form.for_catering)}
+        onChange={(event) => set('for_catering')(event.currentTarget.checked)}
+        disabled={busy || frozen}
+        data-test-subj="format-catering"
+      />
+      {form.for_catering && <Notice tone="info" title={t('bottling.formats.catering_note')} data-test-subj="format-catering-note" />}
+      <Switch
+        label={t('bottling.formats.active')}
+        checked={Boolean(form.is_active)}
+        onChange={(event) => set('is_active')(event.currentTarget.checked)}
+        disabled={busy}
+        data-test-subj="format-active"
+      />
+      <TextInput
+        label={t('bottling.formats.price_item')}
+        description={t('bottling.formats.price_item_help')}
+        maxLength={32}
+        value={form.price_list_item_code}
+        onChange={(event) => set('price_list_item_code')(event.currentTarget.value)}
+        disabled={busy}
+        data-test-subj="format-price-item"
+      />
+      <TextInput
+        type="number"
+        min={0}
+        step={1}
+        label={t('bottling.formats.position')}
+        value={form.position}
+        onChange={(event) => set('position')(event.currentTarget.value)}
+        disabled={busy}
+        data-test-subj="format-position"
+      />
+    </FormDrawer>
   )
 }
 
-// "Formati" (`bottling-tab-formats`, docs/specs/amministrazione-sian-pacchetti.md §8.5): the
-// catalogue (`format-table`, rows `format-row-<code>`) with capacity, catering use, whether it is
-// "packaged" under today's policy, active and in use; the ADMINS add (`format-new`), edit
-// (`format-edit`) and delete an unused one (`format-delete`).
+// The catalogue of the formats with capacity, catering use, whether it is "packaged" under
+// today's policy, active and in use; the ADMINS add, edit and delete an unused one.
 export default function FormatsTab({ user }) {
   const { t } = useTranslation()
-  const { addToast } = useNotificationContext()
-  const { confirm, dialog } = useDialog()
-  const { touch } = useLayoutMode()
-  const target = touch ? TOUCH_TARGET : undefined
   const editable = can(user, 'formats.write')
   const [formats, setFormats] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
   const [editing, setEditing] = useState(null)
+  const [deleting, setDeleting] = useState(null)
   const controller = useRef(null)
 
   const load = useCallback(async () => {
@@ -180,16 +184,16 @@ export default function FormatsTab({ user }) {
     }
   }, [load])
 
-  const remove = async (format) => {
-    const ok = await confirm(t('bottling.formats.delete_text', { code: format.code }), { title: t('bottling.formats.delete'), danger: true, confirmText: t('bottling.formats.delete') })
-    if (!ok) return
+  // a refusal stays in the confirmation
+  const remove = async () => {
     try {
-      await apiFetch(`/packaging-formats/${format.id}/`, { method: 'DELETE' })
-      addToast({ title: t('bottling.formats.deleted', { code: format.code }), color: 'success' })
-      load()
+      await apiFetch(`/packaging-formats/${deleting.id}/`, { method: 'DELETE' })
     } catch (failure) {
-      addToast({ title: bottlingErrorText(t, failure, 'bottling.formats.failed'), color: 'danger' })
+      throw bottlingErrorText(t, failure, 'bottling.formats.failed')
     }
+    notify.success(t('bottling.formats.deleted', { code: deleting.code }))
+    setDeleting(null)
+    load()
   }
 
   const columns = [
@@ -197,57 +201,60 @@ export default function FormatsTab({ user }) {
     { field: 'code', name: t('bottling.formats.code') },
     { field: 'name', name: t('bottling.formats.name') },
     { field: 'kind', name: t('bottling.formats.kind'), render: (kind) => t(`bottling.kinds.${kind}`, { defaultValue: kind }) },
-    { field: 'capacity_liters', name: t('bottling.formats.capacity'), align: 'right', render: (value) => capacityText(value) },
+    { field: 'capacity_liters', name: t('bottling.formats.capacity'), align: 'right', dataType: 'number', render: (value) => capacityText(value) },
     {
       field: 'packaged', name: t('bottling.formats.packaged'),
       render: (packaged, format) => (
-        <EuiFlexGroup gutterSize="xs" responsive={false} wrap>
-          <EuiFlexItem grow={false}>
-            <EuiBadge color={packaged ? 'success' : 'danger'}>{packaged ? t('bottling.formats.packaged_yes', { max: litersText(format.max_liters) }) : t('bottling.formats.packaged_no', { max: litersText(format.max_liters) })}</EuiBadge>
-          </EuiFlexItem>
-          {format.for_catering && <EuiFlexItem grow={false}><EuiBadge color="accent">{t('bottling.formats.catering_badge')}</EuiBadge></EuiFlexItem>}
-        </EuiFlexGroup>
+        <Group gap={4} wrap="wrap">
+          <StatusBadge tone={packaged ? 'success' : 'danger'}>
+            {packaged ? t('bottling.formats.packaged_yes', { max: litersText(format.max_liters) }) : t('bottling.formats.packaged_no', { max: litersText(format.max_liters) })}
+          </StatusBadge>
+          {format.for_catering && <StatusBadge tone="secondary">{t('bottling.formats.catering_badge')}</StatusBadge>}
+        </Group>
       ),
     },
     { field: 'is_active', name: t('bottling.formats.active'), render: (active) => (active ? t('bottling.yes') : t('bottling.no')) },
     { field: 'in_use', name: t('bottling.formats.in_use'), render: (used) => (used ? t('bottling.yes') : t('bottling.no')) },
-    ...(editable ? [{
-      field: 'id', name: t('bottling.ddt.actions'), sortable: false,
-      render: (_id, format) => (
-        <EuiFlexGroup gutterSize="xs" responsive={false} wrap>
-          <EuiFlexItem grow={false}>
-            <OnlineOnly showReason={false}>
-              <EuiButtonEmpty size="s" iconType="pencil" onClick={() => setEditing(format)} css={target} data-test-subj="format-edit">{t('bottling.formats.edit')}</EuiButtonEmpty>
-            </OnlineOnly>
-          </EuiFlexItem>
-          {!format.in_use && (
-            <EuiFlexItem grow={false}>
-              <OnlineOnly showReason={false}>
-                <EuiButtonEmpty size="s" color="danger" iconType="trash" onClick={() => remove(format)} css={target} data-test-subj="format-delete">{t('bottling.formats.delete')}</EuiButtonEmpty>
-              </OnlineOnly>
-            </EuiFlexItem>
-          )}
-        </EuiFlexGroup>
-      ),
-    }] : []),
   ]
 
+  // in the row, not in a menu
+  const actions = editable ? [
+    {
+      name: t('bottling.formats.edit'),
+      isPrimary: true,
+      render: (format) => (
+        <OnlineOnly showReason={false}>
+          <Button variant="subtle" size="xs" leftSection={<IconPencil size={14} />} onClick={() => setEditing(format)} data-test-subj="format-edit">
+            {t('bottling.formats.edit')}
+          </Button>
+        </OnlineOnly>
+      ),
+    },
+    {
+      name: t('bottling.formats.delete'),
+      isPrimary: true,
+      available: (format) => !format.in_use,
+      render: (format) => (
+        <OnlineOnly showReason={false}>
+          <Button variant="subtle" size="xs" color="red" leftSection={<IconTrash size={14} />} onClick={() => setDeleting(format)} data-test-subj="format-delete">
+            {t('bottling.formats.delete')}
+          </Button>
+        </OnlineOnly>
+      ),
+    },
+  ] : undefined
+
   return (
-    <>
-      <EuiFlexGroup justifyContent="spaceBetween" alignItems="center" responsive={false} wrap>
-        <EuiFlexItem>
-          <EuiText size="s" color="subdued"><p>{t('bottling.formats.description')}</p></EuiText>
-        </EuiFlexItem>
+    <Stack gap="md">
+      <Group justify="space-between" align="center" wrap="wrap">
+        <Text size="sm" c="dimmed" flex={1}>{t('bottling.formats.description')}</Text>
         {editable && (
-          <EuiFlexItem grow={false}>
-            <OnlineOnly>
-              <EuiButton fill iconType="plus" onClick={() => setEditing('new')} css={target} data-test-subj="format-new">{t('bottling.formats.new')}</EuiButton>
-            </OnlineOnly>
-          </EuiFlexItem>
+          <OnlineOnly>
+            <Button leftSection={<IconPlus size={16} />} onClick={() => setEditing('new')} data-test-subj="format-new">{t('bottling.formats.new')}</Button>
+          </OnlineOnly>
         )}
-      </EuiFlexGroup>
-      <EuiSpacer size="m" />
-      <div data-test-subj="format-table">
+      </Group>
+      <Box data-test-subj="format-table">
         <DataTable
           tableId="bottling-formats"
           loading={loading && formats.length === 0}
@@ -255,6 +262,7 @@ export default function FormatsTab({ user }) {
           onRetry={load}
           items={formats}
           columns={columns}
+          actions={actions}
           rowHeader="name"
           caption={t('bottling.formats.caption')}
           searchProps={{ placeholder: t('bottling.formats.search') }}
@@ -262,14 +270,25 @@ export default function FormatsTab({ user }) {
           noItemsMessage={t('bottling.formats.empty')}
           rowProps={(format) => ({ 'data-test-subj': `format-row-${format.code}` })}
         />
-      </div>
+      </Box>
       {editing && (
         <FormatFlyout format={editing === 'new' ? null : editing} onClose={() => setEditing(null)} onSaved={(saved) => {
-          addToast({ title: t('bottling.formats.saved', { code: saved?.code ?? '' }), color: 'success' })
+          notify.success(t('bottling.formats.saved', { code: saved?.code ?? '' }))
           load()
         }} />
       )}
-      {dialog}
-    </>
+      {deleting && (
+        <ConfirmModal
+          title={t('bottling.formats.delete')}
+          confirmLabel={t('bottling.formats.delete')}
+          danger
+          onlineOnly
+          onConfirm={remove}
+          onClose={() => setDeleting(null)}
+        >
+          {t('bottling.formats.delete_text', { code: deleting.code })}
+        </ConfirmModal>
+      )}
+    </Stack>
   )
 }

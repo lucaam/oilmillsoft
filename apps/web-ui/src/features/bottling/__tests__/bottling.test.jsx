@@ -1,11 +1,8 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { EuiProvider } from '@elastic/eui'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const toasts = vi.hoisted(() => [])
-vi.mock('../../../notifications/NotificationProvider', () => ({ useNotificationContext: () => ({ addToast: (toast) => toasts.push(toast) }) }))
-
 import undoStore from '../../../lib/undoStore'
+import { renderUi } from '../../../test/renderUi'
 import BottlingPolicyPanel from '../BottlingPolicyPanel'
 import MillLegalDataPanel from '../MillLegalDataPanel'
 import OrderFormFlyout from '../OrderFormFlyout'
@@ -27,7 +24,12 @@ const POLICY = {
   next_lot: { year: 2026, number: 7, code: 'L26-0007' }, sian_reg_days: 6,
 }
 const json = (body, status = 200) => ({ ok: status < 400, status, headers: new Headers(), json: async () => body })
-const wrap = (ui) => render(<EuiProvider colorMode="light">{ui}</EuiProvider>)
+const wrap = (ui) => renderUi(ui)
+// the toasts on screen (notify), oldest first
+const shownToasts = () => [...document.querySelectorAll('[data-toast-color]')].map((node) => ({ color: node.getAttribute('data-toast-color'), text: node.textContent }))
+const expectToast = (text, color = 'green') => waitFor(() => expect(shownToasts()).toContainEqual({
+  color, text: text instanceof RegExp ? expect.stringMatching(text) : expect.stringContaining(text),
+}))
 let requests
 
 function stub(routes) {
@@ -45,7 +47,6 @@ function stub(routes) {
 }
 
 beforeEach(() => {
-  toasts.length = 0
   undoStore.clearLastAction()
 })
 afterEach(() => {
@@ -81,8 +82,7 @@ describe('StockBottlingAction (the request from the deposit)', { timeout: 20_000
     const sent = requests.find((request) => request.method === 'POST')
     expect(sent.body).toEqual({ customer_id: 7, lines: [{ format_id: 1, quantity: 30 }], preferred_tank_id: 3, notes: '' })
     expect(sent.headers['Idempotency-Key']).toMatch(/^[0-9a-f-]{36}$/)
-    expect(toasts.at(-1)).toMatchObject({ color: 'success' })
-    expect(toasts.at(-1).text).toMatch(/deposito|deposit/)
+    await expectToast(/Richiesta n\. 41 registrata\..*deposito/)
     expect(screen.queryByTestId('bottling-order-form')).toBeNull()
   })
 
