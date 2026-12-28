@@ -230,6 +230,24 @@ def test_r05_a_return_of_one_bottle_goes_to_quarantine_with_its_c8(admin):
     assert refused.extra["action"] == "retail_return"
 
 
+def test_the_document_of_a_counter_sale_is_voided_or_returned_only_from_the_counter(office):
+    from oilmill.services.einvoicing.common import EInvoiceError
+
+    run, fmt, article, _item = h.counter(units=20)
+    sale = h.sold(run, article, 2)
+    original = sale.fiscal_document
+    for kind, amount, action in (("void", "24.00", "void_retail_sale"), ("return", "12.00", "retail_return")):
+        refused = _refused(lambda kind=kind, amount=amount: rt.record(
+            {"rt_document_kind": kind, **h.document(), "rt_original_id": original.id, "amount_cash": amount}, actor=office_user()),
+            409, "use_source_action", error=EInvoiceError)
+        assert refused.extra == {"document_id": original.id, "retail_sale_id": sale.id, "action": action}
+    assert FiscalDocument.objects.get(pk=original.id).voided_at is None
+    assert not FiscalDocument.objects.filter(rt_original=original).exists()
+    assert (RetailSale.objects.get(pk=sale.id).status, _stock(run, fmt)) == ("confirmed", 18)
+    voided = retail.void(sale.id, {**h.document(), "reason": "Scontrino annullato al banco"}, actor=office_user())
+    assert voided.status == "voided" and voided.void_document.rt_original_id == original.id and _stock(run, fmt) == 20
+
+
 def test_a_return_with_restock_on_goes_back_on_sale_and_the_last_unit_takes_the_rest():
     _policy(retail_return_restock=True)
     run, fmt, article, _item = h.counter(units=20, non_member="10.0000")

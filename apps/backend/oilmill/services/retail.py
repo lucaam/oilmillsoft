@@ -686,12 +686,12 @@ def _document_body(sale, data, *, kind=FiscalDocument.RT_SALE, original=None, am
     return body
 
 
-def _record(body, *, actor):
+def _record(body, *, actor, sale=None):
     from .einvoicing import rt
     from .einvoicing.common import EInvoiceError
 
     try:
-        return rt.record(body, actor=actor)
+        return rt.record(body, actor=actor, retail_sale=sale)
     except EInvoiceError as exc:
         raise _from(exc) from None
 
@@ -954,7 +954,7 @@ def void(sale_id, data, *, actor):
                 split["amount_cash"] = original.amount
             body = _document_body(sale, {**data, "amount": None}, kind=FiscalDocument.RT_VOID, original=original,
                                   amount=original.amount, split=split)
-            void_document, _warnings = _record(body, actor=actor)
+            void_document, _warnings = _record(body, actor=actor, sale=sale)
         finished_goods.lock_runs(*sale.lines.filter(kind=RetailSaleLine.KIND_FINISHED_PRODUCT).values_list("run_id", flat=True))
         reversal_ids = []
         for movement_id in (FGM.objects.filter(retail_sale=sale, kind=FGM.KIND_RETAIL_SALE, reversed_by__isnull=True)
@@ -1065,7 +1065,7 @@ def return_sale(sale_id, data, *, actor):
         else:
             split = _default_refund_split(original, amount)
         body = _document_body(sale, data, kind=FiscalDocument.RT_RETURN, original=original, amount=amount, split=split)
-        document, rt_warnings = _record(body, actor=actor)
+        document, rt_warnings = _record(body, actor=actor, sale=sale)
         policy = AdminPolicy.get_current()
         restock = bool(policy.retail_return_restock)
         retail_return = RetailReturn.objects.create(sale=sale, fiscal_document=document, returned_on=document.issued_on, amount=amount,

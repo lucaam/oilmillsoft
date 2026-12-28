@@ -71,7 +71,7 @@ class RtAdapter:
     name = ""
     issues = False
 
-    def record(self, data, *, actor):
+    def record(self, data, *, actor, retail_sale=None):
         raise NotImplementedError
 
     def issue(self, sale, *, idempotency_key):
@@ -109,6 +109,18 @@ def retail_branch(document, data, *, actor):
         return retail.attach_document(document, data.get(RETAIL_SALE_FIELD), actor=actor)
     except retail.RetailError as exc:
         raise EInvoiceError(exc.status, exc.code, str(exc), **exc.extra) from None
+
+
+def _refuse_counter_document(original, kind, retail_sale):
+    """A void or a return of a counter sale's document goes through the counter, which also takes its
+    goods, its by-products and its S0 back (``retail_sale``: the sale the counter corrects)."""
+    from ...models import RetailSale
+
+    sale_id = RetailSale.objects.filter(fiscal_document=original).values_list("id", flat=True).first()
+    if sale_id is not None and getattr(retail_sale, "pk", None) != sale_id:
+        raise EInvoiceError(409, "use_source_action", "Il documento è di una vendita al banco: annullo e reso si registrano "
+                            "dal banco.", document_id=original.id, retail_sale_id=sale_id,
+                            action="void_retail_sale" if kind == FiscalDocument.RT_VOID else "retail_return")
 
 
 def _retail_customer_id(data):
@@ -232,7 +244,7 @@ class ManualRtAdapter(RtAdapter):
             return None
         return {"rt_serial": row["rt_serial"], "number": row["number"], "issued_on": row["issued_on"].isoformat()}
 
-    def record(self, data, *, actor):
+    def record(self, data, *, actor, retail_sale=None):
         data = data if isinstance(data, dict) else {}
         kind = data.get("rt_document_kind") or FiscalDocument.RT_SALE
         if kind not in KINDS:
@@ -282,6 +294,7 @@ class ManualRtAdapter(RtAdapter):
                 if original.voided_at is not None:
                     raise EInvoiceError(409, "document_voided", "Il documento originale è già annullato.",
                                         document_id=original.id)
+                _refuse_counter_document(original, kind, retail_sale)
                 if issued_on < original.issued_on:
                     raise EInvoiceError(400, "date_before_original", "Annullo e reso non possono precedere il documento "
                                         "originale.", field="issued_on", original_date=original.issued_on.isoformat())
@@ -363,9 +376,9 @@ def rt_adapter(name=None):
     return adapter_class() if adapter_class is not None else None
 
 
-def record(data, *, actor):
+def record(data, *, actor, retail_sale=None):
     adapter = rt_adapter()
     if adapter is None:
         raise EInvoiceError(409, "adapter_missing", "Adattatore del registratore telematico non disponibile.",
                             adapter=AdminPolicy.get_current().rt_adapter)
-    return adapter.record(data, actor=actor)
+    return adapter.record(data, actor=actor, retail_sale=retail_sale)
