@@ -135,7 +135,8 @@ export default function TicketCard({
   }
 
   const menu = menuItems.length > 0 && (
-    <Menu position="bottom-end" withinPortal>
+    // the dialog an item opens takes the focus: the menu must not give it back to its button
+    <Menu position="bottom-end" withinPortal returnFocus={false}>
       <Menu.Target>
         <ActionIcon variant="default" aria-label={t('queue.board.more_for', { number })} data-test-subj="queue-card-menu">
           <IconDots size={18} />

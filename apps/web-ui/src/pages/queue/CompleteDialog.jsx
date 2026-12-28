@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Box, Button, Group, Modal, Stack, Text } from '@mantine/core'
 import { ErrorAlert } from '../../ui'
@@ -32,15 +32,8 @@ export default function CompleteDialog({ mode = 'complete', ticket, user = null,
   })
   const [invalid, setInvalid] = useState(null)
   const [destination, setDestination] = useState(NO_DESTINATION)
-  const field = useRef(null)
   const edit = mode === 'edit'
   const number = ticket.queue_number != null ? ticket.queue_number : '—'
-
-  // after the modal's focus trap, which takes the first control of the dialog
-  useEffect(() => {
-    const timer = window.setTimeout(() => field.current?.querySelector('input')?.focus({ preventScroll: true }))
-    return () => window.clearTimeout(timer)
-  }, [])
 
   const submit = (withOil = true) => {
     if (busy) return
@@ -71,7 +64,8 @@ export default function CompleteDialog({ mode = 'complete', ticket, user = null,
     >
       <Stack gap="md">
         <Text size="sm" c="dimmed">{t('queue.board.complete_subtitle', { customer: partitaOwnerText(t, ticket), kg: formatKg(ticket.olives_kg) })}</Text>
-        <Box ref={field}>
+        {/* the modal's focus trap starts on [data-autofocus]: the oil field (another area's) has no prop for it */}
+        <Box ref={(node) => node?.querySelector('input')?.setAttribute('data-autofocus', 'true')}>
           <OilQuantityField
             ticket={ticket}
             batch={ticket.batch}
