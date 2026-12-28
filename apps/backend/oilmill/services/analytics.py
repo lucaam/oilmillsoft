@@ -12,7 +12,7 @@ from decimal import Decimal
 from django.db import transaction
 from django.db.models import Sum
 
-from ..models import AppConfiguration, Customer, QueueTicket, Weighing
+from ..models import AppConfiguration, Customer, PriceListItem, QueueTicket, Weighing
 from .audit import record as audit
 from .common import quantize
 
@@ -61,7 +61,9 @@ def revenue_by_customer(date_from, date_to, *, config=None, catalog=None):
         lines = []
         prices = []
         for weighing in weighings:
-            price = weighing.applied_price_per_kg if weighing.applied_price_per_kg is not None else fallback
+            price = weighing.applied_price_per_kg
+            if price is None:  # as the charges value it: the list of its day, else the configuration
+                price = _listed_price(weighing, customer, catalog) or fallback
             prices.append(price)
             amount = quantize(weighing.net_kg * price)
             lines.append({
@@ -89,6 +91,16 @@ def revenue_by_customer(date_from, date_to, *, config=None, catalog=None):
         })
     rows.sort(key=lambda row: Decimal(row["amount_due"]), reverse=True)
     return rows
+
+
+def _listed_price(weighing, customer, catalog):
+    """The milling price per kg of the list in force on the day of ``weighing`` (None without one)."""
+    from .pricing import price_per_kg
+    from .weighings import price_day
+
+    price_list = catalog.on(price_day(weighing))
+    item = next((item for item in catalog.items(price_list) if item.kind == PriceListItem.KIND_MILLING and item.is_active), None)
+    return price_per_kg(item, customer) if item is not None else None
 
 
 def totals(rows):
