@@ -75,8 +75,6 @@ OVERDUE = "supplier_payment_overdue"
 
 
 class PurchaseError(DomainError):
-    """A refused operation of the own account: HTTP ``status``, a stable ``code`` and ``extra`` data
-    (ids, kg, codes and amounts as strings). The views answer ``{"detail", "code", **extra}``."""
 
     default_detail = "Operazione del conto proprio non consentita."
 
@@ -93,8 +91,7 @@ def price_text(value):
 
 
 def parse_decimal(value, field, *, places, minimum=None, maximum=None, required=True, exclusive_minimum=False):
-    """A decimal of at most ``places`` decimals within its bounds: 400 ``invalid_decimal`` (not a
-    number, too many decimals), ``invalid_value`` (out of range, missing)."""
+    """A decimal of at most ``places`` decimals within its bounds (400 ``invalid_decimal``, ``invalid_value``)."""
     if value is None or value == "":
         if required:
             raise PurchaseError(400, "invalid_value", f"Valore mancante ({field}).", field=field)
@@ -277,9 +274,8 @@ DURATION_WARNING = "contract_duration_below_minimum"
 
 
 def duration_warning(start, end, derogation_reason="") -> dict | None:
-    """``contract_duration_below_minimum {days, minimum_months, conventional_end_date, derogation}`` when the
-    contract lasts less than ``AGRI_CONTRACT_MIN_MONTHS`` (art. 3 c. 4), else None. Without a derogation the
-    law counts the minimum: ``conventional_end_date`` is the day before the start plus the months."""
+    """``contract_duration_below_minimum`` for a contract shorter than ``AGRI_CONTRACT_MIN_MONTHS`` (D.Lgs.
+    198/2021 art. 3 c. 4), else None; without a derogation the law counts the minimum (``conventional_end_date``)."""
     months = int(threshold(thresholds.AGRI_CONTRACT_MIN_MONTHS, on=start))
     conventional = add_months(start, months) - timedelta(days=1)
     if end >= conventional:
@@ -360,8 +356,7 @@ def _contract_fields(data, contract, *, creating):
 
 
 def _check_contract(contract, codes=frozenset()):
-    """The rules across the fields: the dates in order, the criterion of a price to be fixed, the
-    duration of a short contract (``codes``: the warnings acknowledged). Returns the warnings."""
+    """The rules across the fields of a contract (``codes``: the warnings acknowledged): its warnings."""
     if contract.end_date < contract.start_date:
         raise PurchaseError(400, "invalid_dates", "La fine del contratto non precede l'inizio.", field="end_date")
     if contract.price_mode == C.PRICE_TO_BE_FIXED and not contract.price_criterion:
@@ -371,7 +366,7 @@ def _check_contract(contract, codes=frozenset()):
     warning = duration_warning(contract.start_date, contract.end_date, contract.derogation_reason)
     if warning is not None:
         if warning.get("confirm") and DURATION_WARNING not in codes:
-            # B-6 (art. 3 c. 4): not a refusal, the law counts the minimum length; the office confirms it
+            # D.Lgs. 198/2021 art. 3 c. 4: not a refusal, the law counts the minimum length; the office confirms it
             raise PurchaseError(409, "confirmation_required",
                                 "Il contratto dura meno del minimo di legge: senza il motivo della deroga si considera di "
                                 f"{warning['minimum_months']} mesi, fino al {warning['conventional_end_date']}.",
@@ -558,8 +553,7 @@ def active_contract(supplier_id, day, subject=C.SUBJECT_OLIVES):
 
 
 def price_rows(contract, day):
-    """The prices of ``contract`` in force on ``day``: ``{(kind, category, premium, cultivar_id): row}``,
-    the latest ``valid_from`` of each."""
+    """The prices of ``contract`` in force on ``day``, the latest ``valid_from`` of each key."""
     rows = {}
     for row in contract.prices.filter(valid_from__lte=day).order_by("valid_from", "id"):
         rows[(row.kind, row.category, row.premium, row.cultivar_id)] = row
@@ -577,10 +571,8 @@ def ceil_hour(moment):
 
 
 def trader_warnings(weighing, supplier) -> list:
-    """The six hours of an olive trader (DM MASAF 18/9/2024 art. 1 c. 2, a warning for the mill): the
-    delivery after ``ceil_hour(trader_acquired_at)`` + ``OLIVE_TRADER_DELIVERY_HOURS``
-    (``olive_trader_delivery_late {hours, limit_hours}``), or ``trader_time_missing``. Also for a
-    third-party delivery of a trader. Nothing before the threshold is in force (1/7/2025)."""
+    """The six hours of an olive trader (DM MASAF 18/9/2024 art. 1 c. 2), a warning for the mill, from the
+    hour after its own purchase; nothing before the threshold is in force."""
     if supplier is None or not supplier.is_olive_trader:
         return []
     acquired = weighing.trader_acquired_at
@@ -600,10 +592,7 @@ def trader_warnings(weighing, supplier) -> list:
 
 
 def set_weighing_account(weighing_id, data, *, actor):
-    """``POST /purchases/weighings/{id}/account/``: a delivery not validated and in no partita becomes the
-    mill's (``own``) or the customer's again (``third_party``); ``trader_acquired_at`` (or
-    ``trader_acquisitions``, the first counts: allegato 1, punto 3) for an olive trader. 409
-    ``weighing_validated``, ``weighing_in_partita``."""
+    """The account (own or third_party) of a delivery not validated and in no partita, and a trader's purchase time."""
     data = data if isinstance(data, dict) else {}
     account = parse_choice(data.get("account"), "account", [Weighing.ACCOUNT_THIRD_PARTY, Weighing.ACCOUNT_OWN])
     with transaction.atomic():
@@ -633,8 +622,7 @@ def set_weighing_account(weighing_id, data, *, actor):
 
 
 def _trader_time(data, weighing):
-    """The trader's first acquisition from the body (False: not given): one moment, or the earliest
-    of ``trader_acquisitions``; never after the delivery."""
+    """The trader's first acquisition from the body (False: not given), never after the delivery."""
     if "trader_acquisitions" in data:
         raw = data.get("trader_acquisitions")
         if not isinstance(raw, list):
@@ -653,8 +641,7 @@ def _trader_time(data, weighing):
 
 
 def weighing_checks(weighing_id):
-    """The checks of the own account on a delivery, of either account (``GET
-    /purchases/weighings/{id}/checks/``): the olive trader's six hours."""
+    """The checks of the own account on a delivery of either account: the olive trader's six hours."""
     weighing = Weighing.objects.select_related("customer").filter(pk=weighing_id).first()
     if weighing is None:
         raise PurchaseError(404, "not_found", "Pesata non trovata.")
@@ -673,9 +660,7 @@ def intake_key_for(intake, policy):
 
 
 def ensure_receipt(weighing):
-    """The weighing receipt of an own delivery, numbered when the intake is recorded (the A1's
-    document, P-01): the same series as the printed receipts (services.receipts), printed later
-    with the same number."""
+    """The weighing receipt of an own delivery, numbered with the intake (the A1's document), printed later."""
     from .receipts import campaign_of, receipt_key
 
     receipt = DeliveryReceipt.objects.select_for_update().filter(weighing=weighing).first()
@@ -688,9 +673,7 @@ def ensure_receipt(weighing):
 
 
 def contract_warnings(kind, supplier, contract, day, kg, policy, *, exclude_intake=None) -> list:
-    """The contract's warnings of a purchase (§1.4): ``contract_missing`` (the policy says whether it
-    asks a confirmation; ``block`` raises 409), ``contract_signed_after_delivery``,
-    ``contract_quantity_exceeded``."""
+    """The contract's warnings of a purchase; without a contract the policy says confirm, warn or block (409)."""
     if kind != OI.KIND_PURCHASE or supplier is None:
         return []
     if contract is None:
@@ -716,8 +699,7 @@ def contract_warnings(kind, supplier, contract, day, kg, policy, *, exclude_inta
 
 
 def fascicolo_warnings(kind, supplier, day) -> list:
-    """``FASCICOLO_REQUIRED`` (a confirmation, decision D4 of wave E) for a supplier without a valid
-    fascicolo in the campaign of the delivery: who sells has no self-use exemption."""
+    """``FASCICOLO_REQUIRED`` for a supplier without a valid fascicolo: who sells has no self-use exemption."""
     if kind == OI.KIND_OWN_HARVEST or supplier is None:
         return []
     from .compliance import group_fascicolo_ok
@@ -745,21 +727,18 @@ def intake_snapshot(intake) -> dict:
 
 
 def on_weighing_validated(weighing, *, actor):
-    """services.weighings.validate, in its transaction (the weighing locked): the intake of a weighing
-    of account ``own``; nothing for the others."""
+    """The intake of a weighing of account ``own`` just validated (the weighing locked); nothing for the others."""
     if weighing.account != Weighing.ACCOUNT_OWN:
         return None
     from . import cooperative
 
-    # WH-C: an active member's contribution (chosen, or by the member's default of the campaign)
+    # an active member's contribution (chosen, or by the member's default of the campaign)
     return record_intake(weighing, actor=actor, kind=cooperative.intake_kind(weighing))
 
 
 def record_intake(weighing, *, actor, kind=None, supplier=None):
-    """The ``OliveIntake`` of a validated own weighing (a ``Weighing`` or its id), idempotent: a live
-    intake is returned as it is, a voided one comes back with the weighing's kg. ``kind``: default
-    ``purchase`` with a supplier, ``own_harvest`` without (WH-C passes ``contribution``). 409
-    ``weighing_not_own``, ``weighing_not_validated``, ``contract_missing`` (policy ``block``)."""
+    """The ``OliveIntake`` of a validated own weighing, idempotent: a live one as it is, a voided one back with
+    the weighing's kg."""
     weighing_id = getattr(weighing, "pk", weighing)
     with transaction.atomic():
         weighing = Weighing.objects.select_for_update(of=("self",)).select_related("customer").filter(pk=weighing_id).first()
@@ -782,8 +761,7 @@ def record_intake(weighing, *, actor, kind=None, supplier=None):
         if kind == OI.KIND_CONTRIBUTION:
             from . import cooperative
 
-            # WH-C (§2.2 point 1): the mode on, an active member on the delivery day (409 not_a_member,
-            # member_not_active, cooperative_mode_off); a socio sovventore warns (investor_contribution)
+            # the cooperative on and an active member on the delivery day; a socio sovventore warns
             member = cooperative.check_contributor(supplier, local_day(weighing.occurred_at))
             contributor_warnings = cooperative.contribution_warnings(member)
         existing = OliveIntake.objects.select_for_update(of=("self",)).filter(weighing=weighing).first()
@@ -823,7 +801,7 @@ def record_intake(weighing, *, actor, kind=None, supplier=None):
 
 
 def _locked_intake(intake_id, *, lock_weighing=False):
-    """An intake locked after its weighing (when asked) and its supplier (§1.4: W, S, I)."""
+    """An intake locked after its weighing (when asked) and its supplier."""
     row = OliveIntake.objects.filter(pk=intake_id).values("weighing_id", "supplier_id").first()
     if row is None:
         raise PurchaseError(404, "not_found", "Assunzione non trovata.")
@@ -855,8 +833,7 @@ def live_allocations(intake) -> Decimal:
 
 
 def live_self_invoice_lines(**target):
-    """The lines of a self-invoice not discarded nor credited that bill ``target`` (an intake or an oil
-    purchase): ``drafts.live_invoices`` (a certifying TD04 frees what the invoice billed)."""
+    """The lines of the live self-invoices that bill ``target`` (a certifying TD04 frees them)."""
     from .einvoicing.drafts import live_invoices
 
     return EInvoiceLine.objects.filter(**target, einvoice__in=live_invoices())
@@ -879,7 +856,7 @@ def _check_voidable(intake):
     if intake.kind == OI.KIND_CONTRIBUTION:
         from .cooperative_settlement import check_intake_voidable
 
-        # WH-C (code review A1): a contribution in an approved plan, or of a member with live advances, stays
+        # a contribution in an approved plan, or of a member with live advances, stays
         check_intake_voidable(intake)
 
 
@@ -898,7 +875,7 @@ def _void(intake, reason, *, actor):
 
 
 def void_intake(intake_id, data, *, actor):
-    """Void an intake with a reason (``purchases.write``): its A1 cancelled (P-17)."""
+    """Void an intake with a reason: its A1 is cancelled."""
     data = data if isinstance(data, dict) else {}
     reason = reason_text(data.get("reason"))
     with transaction.atomic():
@@ -907,8 +884,7 @@ def void_intake(intake_id, data, *, actor):
 
 
 def on_weighing_invalidated(weighing, *, actor):
-    """services.weighings.invalidate (the weighing locked, out of its partita already): its intake voided
-    ("Pesata invalidata"); a paid or invoiced intake refuses the invalidation (409)."""
+    """The intake of an invalidated weighing (locked, out of its partita) voided; paid or invoiced it refuses."""
     intake = OliveIntake.objects.filter(weighing_id=weighing.pk, voided_at__isnull=True).values_list("pk", flat=True).first()
     if intake is None:
         return None
@@ -925,9 +901,8 @@ INTAKE_WEIGHING_FIELDS = frozenset({
 
 
 def lock_intake_of(weighing):
-    """The live intake of the own weighing ``weighing`` (locked by the caller), locked after its supplier
-    (§1.4: weighing, supplier, intake), or None. The intake cannot be voided meanwhile: every void holds
-    the weighing first."""
+    """The live intake of the own weighing (locked by the caller), locked after its supplier, or None: every
+    void holds the weighing first, so the intake stays."""
     if weighing.account != Weighing.ACCOUNT_OWN:
         return None
     row = OliveIntake.objects.filter(weighing_id=weighing.pk, voided_at__isnull=True).values("id", "supplier_id").first()
@@ -939,9 +914,7 @@ def lock_intake_of(weighing):
 
 
 def check_intake_editable(intake):
-    """409 ``weighing_has_intake`` when the weighing's intake is approved, paid or invoiced: the
-    self-invoice, the payables and the register rest on its kg and date (an administrator revokes the
-    approval, voids the payment or the document first)."""
+    """409 ``weighing_has_intake`` while the intake is approved, paid or invoiced: those rest on its kg and date."""
     reasons = []
     if intake.price_status == OI.PRICE_APPROVED:
         reasons.append("approved")
@@ -957,12 +930,8 @@ def check_intake_editable(intake):
 
 
 def on_weighing_edited(intake, weighing, fields, *, actor):
-    """services.weighings.edit and services.provenance.update of a validated own weighing (locked, with
-    ``intake`` from ``lock_intake_of``, checked by ``check_intake_editable``), after its save: the
-    intake takes the weighing's kg and ``received_at`` again (and its campaign; a daily A1 key the new
-    day's), its warnings are recomputed, its valuation goes back to ``open`` and the A1 drafts of the
-    old and the new key follow (a line sent gets its rectification). Nothing when ``fields`` touch
-    nothing the intake reads."""
+    """The intake of an edited own weighing (locked) follows it: kg, day, warnings, its valuation back to open
+    and the A1 drafts of the old and the new key."""
     fields = set(fields) & INTAKE_WEIGHING_FIELDS
     if intake is None or not fields:
         return None
@@ -1001,10 +970,7 @@ def on_weighing_edited(intake, weighing, fields, *, actor):
 
 
 def update_intake(intake_id, data, *, actor):
-    """``PATCH /purchases/intakes/{id}/``: ``contract_id`` (the supplier's olive contract, or null) and
-    ``trader_acquired_at`` / ``trader_acquisitions`` (the weighing's); the warnings recomputed, the
-    valuation back to open. 409 ``price_approved_immutable``, ``contract_supplier_mismatch``,
-    ``contract_voided``; 400 ``invalid_contract``."""
+    """PATCH of an intake: its contract and the trader's purchase time; the warnings again, the valuation open."""
     data = data if isinstance(data, dict) else {}
     unknown = sorted(set(data) - {"contract_id", "trader_acquired_at", "trader_acquisitions"})
     if not data or unknown:
@@ -1050,8 +1016,7 @@ def update_intake(intake_id, data, *, actor):
 
 
 def confirm_intake(intake_id, data, *, actor):
-    """The confirmation of an intake's warnings (``{acknowledge: [codes], reason}``): 409
-    ``nothing_to_confirm``, ``confirmation_required {warnings}`` for those not acknowledged."""
+    """The confirmation of an intake's warnings with a reason."""
     data = data if isinstance(data, dict) else {}
     codes = acknowledged(data)
     with transaction.atomic():
@@ -1076,8 +1041,7 @@ def confirm_intake(intake_id, data, *, actor):
 
 
 def _partita_facts(intake):
-    """``(ticket, batch, intakes of the partita)`` of the intake's milling: 409 ``yield_missing`` before
-    a completed milling with oil."""
+    """``(ticket, batch, intakes of the partita)`` of the intake's milling; 409 ``yield_missing`` before it."""
     weighing = intake.weighing
     ticket = QueueTicket.objects.filter(pk=weighing.queue_ticket_id).first() if weighing.queue_ticket_id else None
     batch = MillingBatch.objects.filter(ticket=ticket).first() if ticket is not None else None
@@ -1092,13 +1056,12 @@ def _partita_facts(intake):
 
 
 def industrial_yield(ticket, oil) -> Decimal:
-    """The partita's industrial yield, ``oil_kg / olives_kg`` in percent with 2 decimals (§1.2 point 3)."""
+    """The partita's industrial yield, ``oil_kg / olives_kg`` in percent with 2 decimals."""
     return (Decimal(oil) / Decimal(ticket.olives_kg) * 100).quantize(CENT, rounding=ROUND_HALF_UP)
 
 
 def _yield_for(intake, contract, data, warnings):
-    """``(yield_percent, basis, oil_kg, milled_on)`` of the price: the industrial yield of a partita of
-    one supplier (409 ``yield_not_individual`` otherwise), a laboratory's, or the contract's."""
+    """``(yield_percent, basis, oil_kg, milled_on)`` of the price: a partita's industrial yield, a lab's or the contract's."""
     basis = parse_choice(data.get("yield_basis"), "yield_basis", [OI.YIELD_INDUSTRIAL, OI.YIELD_LAB, OI.YIELD_CONVENTIONAL],
                          default=contract.yield_basis if contract is not None else OI.YIELD_INDUSTRIAL)
     ticket, batch, oil, intakes = _partita_facts(intake)
@@ -1169,7 +1132,7 @@ def _expected_yield_warning(value):
 
 
 def price_intake(intake_id, data, *, actor):
-    """The valuation of an intake (module doc): ``(intake, warnings)``."""
+    """The valuation of a purchase intake by its contract's price mode: ``(intake, warnings)``."""
     data = data if isinstance(data, dict) else {}
     with transaction.atomic():
         intake = _purchase(_live(_locked_intake(intake_id)))
@@ -1250,8 +1213,7 @@ def price_intake(intake_id, data, *, actor):
 
 
 def approve_intake(intake_id, *, actor):
-    """The approval of a valuation (ADMINS): frozen from now on. 409 ``intake_not_priced``,
-    ``price_approved_immutable`` (already approved)."""
+    """The approval of a valuation: frozen from now on."""
     with transaction.atomic():
         intake = _purchase(_live(_locked_intake(intake_id)))
         if intake.price_status == OI.PRICE_APPROVED:
@@ -1266,8 +1228,7 @@ def approve_intake(intake_id, *, actor):
 
 
 def revoke_approval(intake_id, data, *, actor):
-    """An approved valuation back to ``priced`` (ADMINS, with a reason), never once paid or invoiced:
-    409 ``intake_not_approved``, ``intake_paid``, ``intake_invoiced``."""
+    """An approved valuation back to ``priced`` with a reason, never once paid or invoiced."""
     data = data if isinstance(data, dict) else {}
     reason = reason_text(data.get("reason"))
     with transaction.atomic():
@@ -1298,8 +1259,7 @@ def pooling_check(intakes, policy):
 
 
 def _own_weighings(ids, *, ticket=None):
-    """The weighings ``ids`` locked by id, each own, validated, free (or of ``ticket``), with its live
-    intake (locked by id after them)."""
+    """The weighings ``ids`` locked by id, own, validated and free (or of ``ticket``), with their live intakes."""
     weighings = list(Weighing.objects.select_for_update(of=("self",)).filter(pk__in=ids).order_by("id"))
     if len(weighings) != len(ids):
         raise PurchaseError(400, "invalid_weighing", "Pesata non trovata.", weighing_ids=sorted(set(ids) - {w.id for w in weighings}))
@@ -1337,8 +1297,7 @@ def _weighing_ids(data):
 
 
 def create_own_partita(data, *, actor):
-    """An own partita queued with the weighings (``weighing_ids``) or intakes (``intake_ids``) given:
-    ``(ticket, event)``; the event ``queue.enqueued`` is undoable from the queue."""
+    """An own partita queued with the weighings or intakes given: ``(ticket, event)``, the event undoable."""
     from .queue import _snapshot as ticket_snapshot
     from .queue import milling_due_date
 
@@ -1365,8 +1324,7 @@ def create_own_partita(data, *, actor):
 
 
 def attach_to_own_partita(ticket_id, data, *, actor):
-    """More own weighings in an own partita still queued (409 ``own_partita_account_mismatch`` for a
-    third-party one, ``not_editable`` once milling started)."""
+    """More own weighings in an own partita still queued."""
     from .partita import total_kg
 
     ids = _weighing_ids(data)
@@ -1400,9 +1358,7 @@ def attach_to_own_partita(ticket_id, data, *, actor):
 
 
 def on_own_milling_completed(batch, *, destination=None, tank_id=None, actor):
-    """services.stock.on_milling_completed for an own partita (module doc): ``(movements, warnings)``.
-    Raises ``stock.StockError`` (the queue's seam errors): 400 ``invalid_destination``, ``tank_required``,
-    ``invalid_tank``; the load's own refusals (``tank_retired``, ``tank_capacity_exceeded``...)."""
+    """The load of an own milling into the mill's tank and its codes: ``(movements, warnings)``."""
     from . import stock
     from .sian.sources import ticket_origin
 
@@ -1438,8 +1394,7 @@ def on_own_milling_completed(batch, *, destination=None, tank_id=None, actor):
 
 
 def on_own_milling_reopened(batch, *, actor):
-    """The reversal of the own milling's live load and corrections ("Molitura riaperta"); the batch
-    keeps its tank and codes for the next completion."""
+    """The own milling's live load and corrections reversed; the batch keeps its tank and codes."""
     from . import stock
 
     movements = stock.live(stock.TM.objects.filter(ticket_id=batch.ticket_id, kind__in=stock.BATCH_KINDS))
@@ -1462,10 +1417,7 @@ def _document_snapshot(document):
 
 
 def record_purchase_document(data, *, actor, upload=None):
-    """A supplier's document received (``purchases.write``): its amounts (``total = taxable + vat``, 400
-    ``amounts_mismatch``), the intakes and oil purchases of the supplier it bills (400
-    ``invalid_intake``, ``invalid_oil_purchase``), the file (``purchase_document``). 409
-    ``document_exists`` for the same number and date of the supplier. Returns ``(document, warnings)``."""
+    """A supplier's document received with the intakes and oil purchases it bills: ``(document, warnings)``."""
     from . import archive
 
     data = data if isinstance(data, dict) else {}
@@ -1540,15 +1492,13 @@ def void_purchase_document(document_id, data, *, actor):
 
 
 def document_due_day(delivered, policy) -> date:
-    """The day ``PURCHASE_DOCUMENT_MISSING`` opens: the 16th of the month after the delivery plus the
-    policy's ``document_unmatched_grace_days`` (§1.2 point 8)."""
+    """The day ``PURCHASE_DOCUMENT_MISSING`` opens: the 16th of the month after the delivery plus the grace days."""
     first_next = add_months(delivered.replace(day=1), 1)
     return first_next.replace(day=16) + timedelta(days=policy.document_unmatched_grace_days)
 
 
 def needs_purchase_document(supplier) -> bool:
-    """A supplier who invoices the mill: not an exempt producer (the mill self-invoices), not a private
-    person (an internal receipt only), not unknown."""
+    """A supplier who invoices the mill: not an exempt producer (self-invoiced), not a private person, not unknown."""
     return supplier is not None and supplier.vat_regime in (
         Customer.VAT_REGIME_ORDINARY, Customer.VAT_REGIME_AGRI_SPECIAL, Customer.VAT_REGIME_FLAT_RATE)
 
@@ -1567,8 +1517,7 @@ def document_missing(target, *, kind, supplier, delivered, policy, today) -> dic
 
 
 def missing_documents(*, today=None, supplier_id=None) -> list:
-    """Every ``PURCHASE_DOCUMENT_MISSING`` open on ``today`` (intakes bought and oil bought from a
-    supplier), oldest first."""
+    """Every ``PURCHASE_DOCUMENT_MISSING`` open on ``today``, oldest first."""
     today = today or timezone.localdate()
     policy = AdminPolicy.get_current()
     items = []
@@ -1593,20 +1542,16 @@ def missing_documents(*, today=None, supplier_id=None) -> list:
 
 
 def legal_terms_days(*, olives, on, policy) -> int:
-    """30 days for the perishable products, 60 for the others (D.Lgs. 198/2021 art. 4 c. 1): the olives
-    are perishable by the policy ``perishable_olives`` (to be verified), the oil is not."""
+    """30 days for the perishable olives (policy ``perishable_olives``), 60 for the oil (D.Lgs. 198/2021 art. 4 c. 1)."""
     code = (thresholds.AGRI_PAYMENT_DAYS_PERISHABLE if olives and policy.perishable_olives
             else thresholds.AGRI_PAYMENT_DAYS_NON_PERISHABLE)
     return int(threshold(code, on=on))
 
 
 def payable_of(target, *, policy, today, member_rate=None, paid_on=None):
-    """The payable of an approved intake or of an oil purchase with its amount: ``{kind, id,
-    supplier_id, amount, paid, residual, delivered_on, amount_fixed_on, base_date, terms_days,
-    due_date, state, warnings}``; None when nothing is due (not approved, voided, no amount).
-    ``member_rate``/``paid_on``: the product's rate and the day of a payment being recorded, for the VAT
-    on a member's behalf (WH-C)."""
-    if isinstance(target, MemberSettlement):  # WH-C: an advance, a balance, a ristorno of a member
+    """The payable of an approved purchase intake, an oil purchase with its amount or a member's settlement;
+    None when nothing is due."""
+    if isinstance(target, MemberSettlement):  # an advance, a balance, a ristorno of a member
         from .cooperative_settlement import member_payable
 
         return member_payable(target, current=policy, today=today, given=member_rate, day=paid_on)
@@ -1644,14 +1589,13 @@ def payable_of(target, *, policy, today, member_rate=None, paid_on=None):
 
 
 def payables(*, supplier_id=None, today=None, include_settled=False, include_members=False) -> list:
-    """The payables of the suppliers (``payable_of``) by due date; the members' settlements only with
-    ``include_members`` (WH-C code review M2: they are ``cooperative.settlement``'s, the ADMINS')."""
+    """The payables of the suppliers by due date; the members' settlements only with ``include_members`` (ADMINS)."""
     today = today or timezone.localdate()
     policy = AdminPolicy.get_current()
     intakes = OliveIntake.objects.filter(kind=OI.KIND_PURCHASE, price_status=OI.PRICE_APPROVED,
                                          voided_at__isnull=True).select_related("contract")
     purchases = OilPurchase.objects.filter(amount__isnull=False, voided_at__isnull=True).select_related("contract")
-    # WH-C: what the cooperative owes its members (a negative balance is the member's debt, never payable)
+    # what the cooperative owes its members (a negative balance is the member's debt, never payable)
     settlements = MemberSettlement.objects.filter(voided_at__isnull=True, amount__gt=0).select_related(
         "member__customer", "ristorno_allocation__ristorno")
     if not include_members:
@@ -1677,7 +1621,7 @@ def _allocation_entries(raw):
             raise PurchaseError(400, "invalid_allocation", "Imputazione non valida.")
         intake_id = parse_id(entry.get("intake_id"), "allocations.intake_id", required=False)
         purchase_id = parse_id(entry.get("oil_purchase_id"), "allocations.oil_purchase_id", required=False)
-        # WH-C: a member's settlement (an advance, a balance, a ristorno)
+        # a member's settlement (an advance, a balance, a ristorno)
         settlement_id = parse_id(entry.get("member_settlement_id"), "allocations.member_settlement_id", required=False)
         given = [(kind, pk) for kind, pk in (("intake", intake_id), ("oil_purchase", purchase_id),
                                              ("member_settlement", settlement_id)) if pk is not None]
@@ -1692,7 +1636,7 @@ def _allocation_entries(raw):
 
 
 def _target_field(target) -> str:
-    """The allocation's field of ``target``: ``intake``, ``oil_purchase`` or ``member_settlement`` (WH-C)."""
+    """The allocation's field of ``target``: ``intake``, ``oil_purchase`` or ``member_settlement``."""
     if isinstance(target, OliveIntake):
         return "intake"
     if isinstance(target, MemberSettlement):
@@ -1708,11 +1652,8 @@ def _cash_on(target, *, exclude_payment=None) -> Decimal:
 
 
 def _plan(supplier, amount, entries, *, auto, policy, today, members=False, member_rate=None, paid_on=None):
-    """``[(target, amount)]``: the allocations asked (each within its target's residual, their sum
-    within the payment), or the automatic ones on the supplier's payables by due date. The targets
-    are locked by id (the intakes, then the oil purchases, then the members' settlements). WH-C (code
-    review M2): a member's settlement only with ``members`` (403 otherwise), checked as an asked one on the
-    automatic path too (``check_payable``: the cooperative's mode)."""
+    """``[(target, amount)]``: the allocations asked, or the automatic ones by due date; the targets locked by
+    id (intakes, oil purchases, members' settlements)."""
     from .cooperative_settlement import check_payable
 
     intake_ids = [pk for kind, pk, _amount in entries or [] if kind == "intake"]
@@ -1732,7 +1673,7 @@ def _plan(supplier, amount, entries, *, auto, policy, today, members=False, memb
                .filter(pk__in=intake_ids).order_by("id")}
     purchases = {row.id: row for row in OilPurchase.objects.select_for_update(of=("self",)).select_related("contract")
                  .filter(pk__in=purchase_ids).order_by("id")}
-    # WH-C: the members' settlements, by id after the intakes and the oil purchases
+    # the members' settlements, by id after the intakes and the oil purchases
     settlements = {row.id: row for row in MemberSettlement.objects.select_for_update(of=("self",)).select_related(
         "member__customer", "ristorno_allocation__ristorno").filter(pk__in=settlement_ids).order_by("id")}
 
@@ -1750,7 +1691,7 @@ def _plan(supplier, amount, entries, *, auto, policy, today, members=False, memb
             if remaining <= 0:
                 break
             if isinstance(target, MemberSettlement):
-                check_payable(target, supplier)  # WH-C (M2): the cooperative's mode, as for an asked allocation
+                check_payable(target, supplier)  # the cooperative's mode, as for an asked allocation
             share = min(Decimal(row["residual"]), remaining)
             plan.append((target, share))
             remaining -= share
@@ -1798,13 +1739,7 @@ def _payment_snapshot(payment):
 
 
 def record_supplier_payment(data, *, actor):
-    """A payment to a supplier (``supplier_payments.write``): ``(payment, warnings)``. 400
-    ``invalid_customer``, ``invalid_method`` (never ``oil``), ``invalid_allocation``,
-    ``allocation_exceeds_residual``, ``allocation_exceeds_payment``; 409 ``cash_limit {limit, amount}``
-    (the payment, or the cash already paid on one target, at or above ``CASH_LIMIT``),
-    ``intake_not_approved``, ``threshold_missing``. WH-C: a member's settlement only for the holders of
-    ``cooperative.settlement`` (403 ``permission_denied``; the automatic allocation leaves them out for the
-    others), ``member_vat_rate`` the product's rate of an ordinary member (400 ``invalid_decimal``)."""
+    """A payment to a supplier with its allocations: ``(payment, warnings)``."""
     from ..permissions import has_capability
     from .cooperative_settlement import parse_member_rate
 
@@ -1856,7 +1791,7 @@ def record_supplier_payment(data, *, actor):
         audit("supplier_payment.recorded", {**_payment_snapshot(payment), "allocations": allocations,
                                             "allocated": text(sum((share for _target, share in plan), ZERO))},
               actor=actor, target=payment)
-        # WH-C: a payment to a member is an operation effected (art. 34 c. 7): its invoice on the member's behalf
+        # a payment to a member is an operation effected (DPR 633/72 art. 34 c. 7): its invoice on the member's behalf
         from .cooperative_settlement import on_member_payment
 
         member_warnings = on_member_payment(payment, rows, data, actor=actor)
@@ -1869,9 +1804,7 @@ def record_supplier_payment(data, *, actor):
 
 
 def void_supplier_payment(payment_id, data, *, actor):
-    """Void a supplier payment (``supplier_payment_void_roles``): ``void_kind`` (``entry_error``,
-    ``fiscal_cancellation``) and a reason (3-200 characters); its allocations stop counting. 409
-    ``payment_voided``."""
+    """Void a supplier payment with its kind and a reason: its allocations stop counting."""
     data = data if isinstance(data, dict) else {}
     void_kind = data.get("void_kind")
     if not isinstance(void_kind, str) or void_kind not in dict(VOID_KIND_CHOICES):
@@ -1883,14 +1816,14 @@ def void_supplier_payment(payment_id, data, *, actor):
         supplier_id = SupplierPayment.objects.filter(pk=payment_id).values_list("supplier_id", flat=True).first()
         if supplier_id is None:
             raise PurchaseError(404, "not_found", "Pagamento non trovato.")
-        # WH-C (code review A3, B5): the payment's e-invoices on the members' behalf first, as their generation
+        # the payment's e-invoices on the members' behalf first, as their generation
         # (the draft's row, then the customer): then the supplier and the payment
         invoices = cooperative_settlement.lock_payment_invoices(payment_id)
         credits.lock_customer(supplier_id)
         payment = SupplierPayment.objects.select_for_update(of=("self",)).get(pk=payment_id)
         if payment.voided_at is not None:
             raise PurchaseError(409, "payment_voided", "Il pagamento è già stornato.", supplier_payment_id=payment.id)
-        # WH-C: the draft on the member's behalf goes with it (409 payment_invoiced once generated)
+        # the draft on the member's behalf goes with it (409 payment_invoiced once generated)
         cooperative_settlement.on_payment_voided(payment, actor=actor, locked=invoices)
         before = _payment_snapshot(payment)
         payment.voided_at, payment.voided_by = timezone.now(), user_or_none(actor)
