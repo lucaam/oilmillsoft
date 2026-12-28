@@ -228,6 +228,32 @@ def test_ac24_an_advance_before_the_delivery_is_allocated_automatically(office):
     assert (again.status_code, again.json()["code"]) == (409, "payment_fully_allocated")
 
 
+def test_an_advance_is_allocated_to_the_credit_its_delivery_opens(office):
+    customer = CustomerFactory()
+    advance = pay(office, customer, "50.00", method="pos").json()
+    later = pay(office, customer, "300.00", method="pos").json()
+    ticket = completed_partita(customer)
+    delivered = post(office, f"/api/v1/queue-tickets/{ticket.id}/delivery/", {"payment_mode": "cash"})
+    assert delivered.status_code == 201, delivered.content
+    credit = PartitaCredit.objects.get(ticket=ticket)
+    assert (residual(credit), credit.status) == ("0.00", PartitaCredit.STATUS_SETTLED)
+    # the oldest advance first, the second one for what is left of the 228.52
+    shares = dict(PaymentAllocation.objects.filter(credit=credit).values_list("payment_id", "amount"))
+    assert shares == {advance["id"]: D("50.00"), later["id"]: D("178.52")}
+    events = AuditEvent.objects.filter(event_type="payment.allocated", payload__cause="advance").order_by("id")
+    assert [(event.actor, event.payload["payment_id"], event.payload["amount"]) for event in events] == [
+        (office.user, advance["id"], "50.00"), (office.user, later["id"], "178.52")]
+    assert office.get(f"/api/v1/payments/{later['id']}/").json()["unallocated"] == "121.48"
+
+
+def test_an_advance_is_not_allocated_to_the_provisional_credit_of_a_pickup(office):
+    customer = CustomerFactory()
+    advance = pay(office, customer, "50.00", method="pos").json()
+    _ticket, credit = collected_partita(customer)
+    assert residual(credit) == "228.52"
+    assert office.get(f"/api/v1/payments/{advance['id']}/").json()["unallocated"] == "50.00"
+
+
 def test_a_manual_allocation_and_its_undo(office):
     customer = CustomerFactory()
     advance = pay(office, customer, "50.00", method="pos").json()

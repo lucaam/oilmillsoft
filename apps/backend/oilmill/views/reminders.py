@@ -43,8 +43,10 @@ from ..services.audit import record as audit
 from .common import error_response
 
 MAX_CREDITS = 200
-REFUSALS = (notices.NO_OPEN_CREDIT, notices.REMINDERS_OPT_OUT, notices.REMINDER_TOO_SOON, notices.RECENT_PAYMENT)
+REFUSALS = (notices.NO_OPEN_CREDIT, notices.REMINDERS_OPT_OUT, notices.REMINDER_TOO_SOON, notices.RECENT_PAYMENT,
+            notices.ADVANCES_COVER_THE_DEBT)
 REFUSAL_DETAILS = {
+    notices.ADVANCES_COVER_THE_DEBT: "Gli acconti del cliente coprono il debito: imputali invece di inviare il riepilogo.",
     notices.NO_OPEN_CREDIT: "Nessun credito aperto da sollecitare.",
     notices.REMINDERS_OPT_OUT: "Il cliente si è opposto all'invio dei riepiloghi di pagamento.",
     notices.REMINDER_TOO_SOON: "Al cliente è già stato inviato un riepilogo di recente.",

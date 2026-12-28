@@ -130,6 +130,7 @@ REMINDER_TOO_SOON = "reminder_too_soon"
 RECENT_PAYMENT = "recent_payment"
 RECENT_PAYMENT_WINDOW = timedelta(hours=24)
 REMINDERS_OPT_OUT = "reminders_opt_out"
+ADVANCES_COVER_THE_DEBT = "advances_cover_the_debt"
 CASH_NOT_ALLOWED = "cash_not_allowed"
 # the ways to pay a reminder proposes (``{payment_methods}``), with and without cash (D1)
 PAYMENT_METHODS_TEXT = {
@@ -646,13 +647,21 @@ def open_residuals(customer_id) -> list:
     return [(credit_id, Decimal(residual).quantize(CENT, rounding=ROUND_HALF_UP)) for credit_id, residual in rows]
 
 
+def open_total(customer_id, residuals: dict) -> Decimal:
+    """What the customer still has to pay: its open residuals less the advances not allocated yet,
+    as the pickup warns (``credits.pickup_warnings``)."""
+    from .credits import customer_advances
+
+    return max(sum(residuals.values(), Decimal("0.00")) - customer_advances(customer_id), Decimal("0.00"))
+
+
 def reminder_values(credit, language: str, *, config=None, residuals=None) -> dict:
     """The values of a reminder of ``credit``, formatted in ``language``: the partita's residual
     and due date, the customer's open total and number of open partite."""
     config = config or AppConfiguration.get_current()
     rows = residuals if residuals is not None else dict(open_residuals(credit.customer_id))
     customer = credit.customer
-    open_total = sum(rows.values(), Decimal("0.00"))
+    total = open_total(credit.customer_id, rows)
     raw = {
         "customer_number": customer.customer_number,
         "first_name": customer.first_name or "",
@@ -660,9 +669,9 @@ def reminder_values(credit, language: str, *, config=None, residuals=None) -> di
         "campaign": credit.campaign.label if credit.campaign_id else "",
         "amount_due": rows.get(credit.id, Decimal("0.00")),
         "due_date": credit.due_date,
-        "open_total": open_total,
+        "open_total": total,
         "partita_count": len(rows),
-        "cash_allowed": cash_allowed(open_total),
+        "cash_allowed": cash_allowed(total),
     }
     return format_values(raw, language, mill_name=config.mill_name, portal="")
 
@@ -723,6 +732,8 @@ def reminder_refusal(credit, residuals: dict, *, policy, now=None) -> tuple:
         return NO_OPEN_CREDIT, {}
     if credit.customer.reminders_opt_out:  # D1: the customer objected to the reminders
         return REMINDERS_OPT_OUT, {}
+    if open_total(credit.customer_id, residuals) <= 0:  # its advances pay everything: allocate them instead
+        return ADVANCES_COVER_THE_DEBT, {}
     previous = last_reminder(credit.customer_id, days=policy.reminder_min_interval_days, now=now)
     if previous is not None:
         return REMINDER_TOO_SOON, {"last_reminder_at": previous.created_at}
@@ -819,7 +830,7 @@ def _remind_one(credit_id, customer_id, channels, *, actor, policy, config) -> d
 
 def _cash_violation(template, credit, residuals, *, config=None) -> bool:
     """The template's text names cash while the customer's open total does not allow it (D1)."""
-    if template is None or cash_allowed(sum(residuals.values(), Decimal("0.00"))):
+    if template is None or cash_allowed(open_total(credit.customer_id, residuals)):
         return False
     try:
         subject, body = render(template, reminder_values(credit, template.language, config=config, residuals=residuals))
@@ -878,8 +889,8 @@ def preview_reminder(credit_id, channel) -> dict:
     outcome = reminder_check(customer, channel, config=config, policy=policy)
     if not outcome.ok:
         warnings.append({"code": outcome.reason})
-    open_total = sum(residuals.values(), Decimal("0.00"))
-    if not cash_allowed(open_total) and proposes_cash(subject, body):
+    total = open_total(credit.customer_id, residuals)
+    if not cash_allowed(total) and proposes_cash(subject, body):
         warnings.append({"code": CASH_NOT_ALLOWED})
     if channel == SMS and len(body) > SMS_WARNING_LENGTH:
         warnings.append({"code": "sms_too_long", "length": len(body)})
@@ -898,7 +909,7 @@ def preview_reminder(credit_id, channel) -> dict:
             "amount": f"{payment.amount.quantize(CENT, rounding=ROUND_HALF_UP)}",
             "method": payment.method,
         },
-        "cash_allowed": cash_allowed(open_total),
+        "cash_allowed": cash_allowed(total),
         "vat_included": True,  # the amounts are gross (review C2)
         "warnings": warnings,
     }

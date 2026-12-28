@@ -467,9 +467,12 @@ def delivery_amounts(settlement) -> dict:
 
 def on_delivered(settlement, *, actor):
     """The credit of a delivered partita: the gross of the lines paid in cash (F6 and review C2:
-    ``amount_due_cash`` when the prices include VAT), final."""
-    return _upsert_credit(settlement.ticket, delivery_amounts(settlement)["cash"], provisional=False, actor=actor,
-                          cause="delivered")
+    ``amount_due_cash`` when the prices include VAT), final, with the customer's advances on it."""
+    credit = _upsert_credit(settlement.ticket, delivery_amounts(settlement)["cash"], provisional=False, actor=actor,
+                            cause="delivered")
+    if credit is not None:
+        _allocate_advances(credit, actor=actor)
+    return credit
 
 
 def on_collected(ticket, *, actor):
@@ -1284,28 +1287,60 @@ def allocate(payment_id, data, *, actor):
                 if _cash_on_credit(credit.id, exclude_payment=payment.id) + share + _existing_share(payment, credit) >= limit:
                     raise CreditError(400, "cash_limit", f"I contanti imputati alla partita raggiungerebbero {limit} €.",
                                       limit=text(limit), credit_id=credit.id)
-        allocations = []
-        for credit, share in plan:
-            allocation = PaymentAllocation.objects.select_for_update().filter(payment=payment, credit=credit).first()
-            if allocation is None:
-                allocation = PaymentAllocation.objects.create(payment=payment, credit=credit, amount=share, created_by=user_or_none(actor))
-            else:
-                allocation.amount = quantize(allocation.amount + share)
-                allocation.save(update_fields=["amount"])
-            _save_credit(credit)
-            allocations.append(allocation)
-            audit(
-                "payment.allocated",
-                {"payment_id": payment.id, "allocation_id": allocation.id, "credit_id": credit.id,
-                 "ticket_id": credit.ticket_id, "amount": text(share)},
-                actor=actor, target=payment,
-            )
-        if payment.fiscal_document is not None and payment.fiscal_document.voided_at is None:
-            FiscalDocument.objects.select_for_update().filter(pk=payment.fiscal_document_id).first()
-            _link_document_to_credits(payment.fiscal_document, plan, actor=actor)
-        _refresh(payment=payment)
-        for credit, _share in plan:
-            _publish_credit(credit.id)
+        return _apply_allocations(payment, plan, actor=actor)
+
+
+def _apply_allocations(payment, plan, *, actor, cause=None):
+    """The allocations of ``plan`` ``[(credit, share)]`` for ``payment`` (both locked), each with its
+    audit, the payment's document linked to the credits, the reconciliation refreshed."""
+    allocations = []
+    for credit, share in plan:
+        allocation = PaymentAllocation.objects.select_for_update().filter(payment=payment, credit=credit).first()
+        if allocation is None:
+            allocation = PaymentAllocation.objects.create(payment=payment, credit=credit, amount=share, created_by=user_or_none(actor))
+        else:
+            allocation.amount = quantize(allocation.amount + share)
+            allocation.save(update_fields=["amount"])
+        _save_credit(credit)
+        allocations.append(allocation)
+        payload = {"payment_id": payment.id, "allocation_id": allocation.id, "credit_id": credit.id,
+                   "ticket_id": credit.ticket_id, "amount": text(share)}
+        audit("payment.allocated", {**payload, "cause": cause} if cause else payload, actor=actor, target=payment)
+    if payment.fiscal_document is not None and payment.fiscal_document.voided_at is None:
+        FiscalDocument.objects.select_for_update().filter(pk=payment.fiscal_document_id).first()
+        _link_document_to_credits(payment.fiscal_document, plan, actor=actor)
+    _refresh(payment=payment)
+    for credit, _share in plan:
+        _publish_credit(credit.id)
+    return allocations
+
+
+def _allocate_advances(credit, *, actor):
+    """The customer's advances (what its payments not voided left unallocated), oldest first, on
+    ``credit``, locked by the caller. The payments are taken with SKIP LOCKED: one that another
+    transaction is allocating or voiding is left to it, and the caller (who holds the partita and the
+    credit, against the order of §1.4) never waits for a payment's lock."""
+    residual = residual_of(credit)
+    if credit.status != PartitaCredit.STATUS_OPEN or residual <= 0:
+        return []
+    paid = Payment.objects.filter(customer_id=credit.customer_id, voided_at__isnull=True)
+    allocated = dict(PaymentAllocation.objects.filter(payment__in=paid).values("payment_id")
+                     .annotate(total=Sum("amount")).values_list("payment_id", "total"))
+    candidates = [pk for pk, amount in paid.values_list("id", "amount") if amount > (allocated.get(pk) or ZERO)]
+    payments = (Payment.objects.select_for_update(of=("self",), skip_locked=True).select_related("fiscal_document")
+                .filter(pk__in=candidates, voided_at__isnull=True).order_by("received_on", "id"))
+    allocations = []
+    for payment in payments:
+        if residual <= 0:
+            break
+        share = min(quantize(payment.amount - payment_allocated(payment)), residual)
+        if share <= 0:
+            continue
+        # R6: the cash allocated to one partita stays below the limit
+        if payment.method == Payment.METHOD_CASH and _cash_on_credit(credit.id) + share >= _cash_limit(payment.received_on):
+            continue
+        allocations += _apply_allocations(payment, [(credit, share)], actor=actor, cause="advance")
+        residual -= share
     return allocations
 
 
