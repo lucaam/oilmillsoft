@@ -1,6 +1,6 @@
 {
   "sian": {
-    "description": "Every fact that goes in the electronic oil register starts as a draft: the administration selects it, reviews it with the checks and confirms it with their name. Nothing is sent on its own.",
+    "description": "Every fact to register starts as a draft: the office checks it and confirms it before it is sent.",
     "tabs": {
       "drafts": "To review",
       "confirmed": "Confirmed",
@@ -12,10 +12,10 @@
       "certifications": "DOP/IGP certifications"
     },
     "provisional": {
-      "title": "Provisional export layout",
-      "notice": "The file uses OilMillSoft's provisional format provisional_csv_v0: it is not the official layout S-AGE-ABAA-C3-11002, which is not available yet. It is meant for the review and the manual entry on the SIAN portal; the upload and the outcome are done by the administration.",
+      "notice": "The submission file is in a provisional format: the lines are entered by hand on the SIAN portal.",
       "short": "Provisional, unofficial format: for the review and the manual entry on the portal.",
-      "badge": "Provisional"
+      "badge": "Provisional",
+      "how": "How to send it"
     },
     "statuses": {
       "draft": "Draft",
@@ -73,32 +73,32 @@
       "operation_in_future": "Date not in the future"
     },
     "check_help": {
-      "code_valid": "The code exists and is valid on the operation date; a line without a code needs you to choose it. Some codes are not used for PDO/PGI oil (T16, M2, TL1, TL2, SS...: SIAN guide v6 §11.2).",
+      "code_valid": "The code exists and is valid on the operation date; a line without a code needs you to choose it. Some codes do not apply to PDO/PGI oil.",
       "campaign_from_date": "The SIAN campaign (1 July-30 June) is the one of the operation date.",
-      "unit_consistency": "Bulk oil in kg without litres, T9 in litres, TL in both; a T0A has no tank. S1-S5, S7, S8, S10, C0-C3 and C5 in kg with the tank, or in litres with the lot (SIAN guide v6 p. 61).",
+      "unit_consistency": "Each code has its unit: kg, litres or both, with the tank or with the lot.",
       "quantity_positive": "Kg or litres above zero (a cancellation carries the original's quantities).",
       "lot_ddt_linked": "A TL has its lot; a T9 has the lot and an issued DDT.",
       "source_unchanged": "At the export the confirmed content matches the source: if it changed, the line is confirmed again.",
       "needs_review": "The line changed after a confirmation: review it and acknowledge the warning to confirm it.",
       "stock_non_negative": "The register stock per tank, owner and category never goes below zero applying the lines by date: confirm the loads first, or together.",
-      "category_consistent": "Every line has a category; an unload has the category of the stock it unloads; a change of category needs its code (T10/T11 third party, O0/O1 mill) or a transfer; a classification (T10, O0) starts from oil awaiting classification.",
-      "origin_required": "The origin (SIAN macro-area) for extra virgin, virgin and oil awaiting classification, never for lampante; for PDO/PGI the origin 12, 13 or 14 with the denomination; the macro-areas 2, 4, 6, 8 and 10 to 14 with the specific origin. Also at the end of a transfer or a change.",
+      "category_consistent": "The line's category matches the stock; a change of category has its own code or a transfer.",
+      "origin_required": "The origin (macro-area) for extra virgin, virgin and oil awaiting classification, never for lampante; also at the end of a transfer or a change.",
       "tl_t9_balance": "The litres returned with the T9 of the lot do not exceed the litres bottled in the TL.",
       "subject_code": "The third-party subject has an effective CUAA (CUAA, tax code or VAT number).",
       "tank_code": "The tank (and the destination) has its SIAN code where the operation code needs one.",
       "pending_correction": "No oil correction of the partita waiting for the second confirmation.",
-      "document_required": "The supporting document with its number, or \"see notes\" with the notes (a block for T9, a warning for T6, C4, T0A and T0B); the molenda T6 with the reference of the purchase invoice in the notes.",
-      "older_drafts_pending": "There are older drafts not sent for the same tank and owner: the chronological order of the register (DM art. 5 c. 4).",
+      "document_required": "The supporting document with its number, or \"see notes\" with the reference in the notes.",
+      "older_drafts_pending": "There are older drafts not sent for the same tank and owner: the register follows the chronological order.",
       "chronological_order": "There are lines already sent that are more recent for the same tank and owner.",
       "deadline": "The registration deadline has passed: the registration is late. It is confirmed with a reason; a malfunction certified by AGEA excludes liability.",
       "density_range": "For oil measured in litres the density stays between 0.9000 and 0.9300.",
       "code_unverified": "The code is not verified yet on the SIAN specification in force: accept it only if you are sure of the mapping.",
-      "fascicolo": "The producer has no farm dossier for the campaign. The registration is still due (not registering would be an omitted registration), but Law 9/2013 art. 16 c. 3 penalises the mill that records olives or oil of a producer without a dossier: check the dossier before sending.",
+      "fascicolo": "The producer has no farm dossier for the campaign: the registration is still due, but check the dossier before sending.",
       "establishment_code": "The establishment code in the SIAN rules (required with an official layout).",
       "original_registered": "An update or a cancellation is exported only once the line it corrects is accepted by the SIAN with its number: import the outcome of the original line first.",
-      "dop_fields_required": "A PDO/PGI lot has its own fields: harvest and milling date and time, vintage; for packaged oil the capacity and the collar series; the certificate once certified (SIAN guide v6 §11.2). Which are mandatory depends on the specification: hence a warning.",
+      "dop_fields_required": "A PDO/PGI lot has its own fields (harvest, milling, vintage, collar series, certificate); which are mandatory depends on the specification.",
       "olive_stock_non_negative": "The mill's olives in the register never go below zero: a B3, B0, A9-A13 or A15 is confirmed after, or together with, the olive loads (A1, A2, A3, AP).",
-      "operation_in_future": "The operation date is not after today: an operation is registered from the day it happens (the weekly S0 is dated the Sunday of its week)."
+      "operation_in_future": "The operation date is not after today."
     },
     "check_details": {
       "stock": "Available {{available}}, required {{required}}.",
@@ -167,7 +167,10 @@
       "commercial": "Commercial document",
       "none": "No document",
       "see_notes": "See notes",
-      "certificate": "Certificate of the control body"
+      "certificate": "Certificate of the control body",
+      "lab_report": "Test report",
+      "fir": "Waste identification form (FIR)",
+      "receipt": "Mill's receipt (weighing or purchase)"
     },
     "deadline_reasons": {
       "sian_malfunction": "SIAN malfunction certified by AGEA",
@@ -312,7 +315,7 @@
     },
     "confirm": {
       "title": "Confirmation of the SIAN registrations",
-      "summary": "Lines to confirm: {{count}}. Confirmed lines get the internal registration number and can no longer be edited, unless the confirmation is withdrawn.",
+      "summary": "Lines to confirm: {{count}}. Once confirmed they can no longer be edited, unless the confirmation is withdrawn.",
       "four_eyes_policy": "With four eyes a confirmed line waits for the confirmation of a second user.",
       "blocked": "Excluded by a block: {{count}}",
       "four_eyes_title": "Another user is needed",
@@ -332,7 +335,7 @@
     },
     "export": {
       "confirm_title": "Generate the file for the SIAN",
-      "confirm_text": "Generate the provisional file of the selected lines ({{count}})? The lines become \"Exported\" and from then on are corrected only with a revision.",
+      "confirm_text": "Generate the file of the selected lines ({{count}})? Once exported they are corrected only with a revision.",
       "done": "Submission #{{id}} generated with {{count}} lines: download it, upload it to the portal and mark it as uploaded.",
       "failed": "Generating the file failed."
     },
@@ -350,7 +353,7 @@
       "uploaded_at": "Uploaded on {{date}} by {{user}}",
       "counts": "Exported {{exported}} · accepted {{accepted}} · rejected {{rejected}}",
       "lines": "Lines",
-      "help": "Download the file, upload it by hand to the SIAN portal, mark it as uploaded and import the outcome when it comes.",
+      "help": "Download the file, upload it to the portal, mark it as uploaded, then import the outcome.",
       "none": "No submission",
       "load_failed": "Loading the submissions failed.",
       "download_failed": "Downloading the file failed.",
@@ -361,11 +364,11 @@
     },
     "outcome": {
       "title": "Outcome of submission #{{id}}",
-      "description": "Give the outcome of each line or upload the outcome file. The import is atomic: a line outside the submission changes nothing. A rejected line goes back to draft as a new revision.",
+      "description": "Give the outcome of each line or upload the outcome file; a rejected line goes back to draft.",
       "mode_lines": "Outcome line by line",
       "mode_file": "Outcome file (esiti.csv)",
       "file": "Outcome file",
-      "file_help": "esiti.csv of the provisional format: id_riga;revisione;esito;numero_operazione_sian;messaggio (at most 2 MB).",
+      "file_help": "The esiti.csv file, at most 2 MB.",
       "file_prompt": "Choose or drop the outcome file",
       "file_required": "Choose the outcome file.",
       "file_too_big": "The file is larger than 2 MB.",
@@ -387,7 +390,7 @@
     "flyout": {
       "title": "SIAN line",
       "load_failed": "Loading the line failed.",
-      "derived_help": "Quantities, subject, tank and lot come from the source and are not edited here: they are corrected at the source (oil correction, reversal of the movement, lot or DDT).",
+      "derived_help": "Quantities, subject, tank and lot are corrected at their source.",
       "source": "Source",
       "open_source": "Open",
       "edit_title": "Editable fields",
@@ -432,16 +435,16 @@
       "rettifica_failed": "The revision failed.",
       "category_end_help": "The category at the end of the operation: a transfer (T12, M1, M2) or a change of category changes it.",
       "dop_title": "{{certification}} fields",
-      "dop_help": "The fields of the PDO/PGI lot (SIAN guide v6 §11.2): those the system knows are already filled in, the office completes the others.",
+      "dop_help": "The fields the system knows are filled in; the office completes the others.",
       "dop_time_help": "Hours and minutes (HH:MM).",
       "dop_liters_help": "Litres, at most 3 decimals (for example 0.750).",
       "dop_invalid": "Invalid value: {{field}}.",
-      "rettifica_source_present": "The fact is still in the system: the line is corrected with the current values. To cancel it, reverse the fact at its source: the cancellation follows by itself.",
+      "rettifica_source_present": "The fact is still there: the line is corrected with the current values. To cancel it, reverse the fact at its source.",
       "rettifica_source_gone": "The fact is no longer in the system: the registration sent is cancelled."
     },
     "manual": {
       "title": "Recorded by hand on the portal",
-      "description": "Record a line already entered by hand on the SIAN portal: it becomes accepted with the operation number and the reason, on the same source.",
+      "description": "A line already entered by hand on the SIAN portal: it becomes accepted with its number.",
       "source_key": "Source",
       "source_key_help": "The key of the fact (for example batch:12:T0A).",
       "number": "SIAN operation number",
@@ -457,7 +460,7 @@
         "without_fact": "Without a fact of the system",
         "fact": "On a fact of the system"
       },
-      "description_without_fact": "Record a line already entered by hand on the SIAN portal that has no fact in the system: a classification (T10, O0), a change of category (T11, O1) or a generic operation (Z). It becomes accepted with the operation number and counts in the register stock.",
+      "description_without_fact": "A classification (T10, O0), a change of category (T11, O1) or a Z operation already entered by hand on the SIAN portal.",
       "code": "Operation code",
       "codes": {
         "T10": "T10 · classification of a customer's oil",
@@ -487,7 +490,7 @@
     "rebuild": {
       "open": "Rebuild drafts",
       "title": "Rebuild the missing drafts",
-      "description": "Creates the drafts of the facts that have none yet. Existing drafts do not change and discarded ones do not come back.",
+      "description": "Creates the missing drafts; existing and discarded ones do not change.",
       "since": "From the day",
       "since_help": "Empty: every fact from the start date of the register.",
       "run": "Rebuild",
@@ -496,7 +499,6 @@
     },
     "codes": {
       "caption": "SIAN operation codes",
-      "help": "The codes of the SIAN guide v6 with unit, requirements and validity. A code not verified on the specification in force gives a warning at the confirmation.",
       "code": "Code",
       "description": "Description",
       "unit": "Unit",
@@ -536,7 +538,7 @@
     },
     "policy": {
       "title": "SIAN register",
-      "description": "Who confirms the registrations, four eyes, the checks and the export. No registration leaves without the confirmation of the administration.",
+      "description": "Who confirms the registrations, four eyes, the checks and the export.",
       "confirm_title": "Confirmation",
       "confirm_help": "Who confirms, withdraws, discards, revises and exports the registrations.",
       "roles": "Who confirms",
@@ -697,10 +699,9 @@
     "conventional": "Conventional",
     "tanks_load_failed": "Loading the tanks failed.",
     "classifications": {
-      "description": "After the analysis the office records the category of the oil of one owner in one tank: oil awaiting classification gives the draft T10 (third party) or O0 (mill), a change of category is a T11 or an O1. The lines that follow (T6, TL...) take the new category.",
       "open": "Classify oil",
       "new_title": "Classify the oil",
-      "new_help": "The tank, the owner and the category after the analysis: the kg are the owner's stock in the tank at the end of that day.",
+      "new_help": "The kg are the owner's stock in the tank at the end of the day.",
       "owner": "Owner",
       "owner_help": "Who has oil in the tank today (with the kg), the mill or another customer.",
       "other_customer": "Another customer…",
@@ -739,7 +740,7 @@
       },
       "reverse": "Reverse",
       "reverse_title": "Reverse classification #{{id}}",
-      "reverse_help": "The classification stays in the history as reversed: its draft is cancelled, a line already sent gets a cancellation to confirm.",
+      "reverse_help": "Its draft is cancelled; a line already sent gets a cancellation to confirm.",
       "reverse_done": "Classification #{{id}} reversed.",
       "reverse_failed": "The reversal failed.",
       "from_tank": "SIAN classifications"
@@ -747,10 +748,9 @@
     "principal_customer_id": "Customer no. {{id}} (triangulation)",
     "principal_customer_number": "Customer {{number}} (triangulation)",
     "certifications": {
-      "description": "The certification of the mill's DOP/IGP oil by the control body: the C9 changes the origin from 13 (atto a divenire) to 12 (DOP/IGP) for the oil of the tank until its next load. Only a lot bottled after the certification carries the DOP/IGP on its label (SIAN guide v6 pp. 70, 104-108).",
       "open": "Record a certification",
       "new_title": "DOP/IGP certification",
-      "flyout_help": "The certificate's reference is the C9's document. It is recorded from the certificate's day, after the tank's last load.",
+      "flyout_help": "It is recorded from the certificate's day, after the tank's last load.",
       "kg": "Kg of oil certified",
       "certificate_number": "Certificate number",
       "certificate_date": "Certificate date",
@@ -777,9 +777,10 @@
       "state_voided": "Voided",
       "void": "Void",
       "void_title": "Void certification no. {{id}}",
-      "void_help": "The C9 draft is cancelled, a line already sent gets a cancellation. It is not voided once a lot was bottled as certified.",
+      "void_help": "The C9 draft is cancelled and a line already sent gets a cancellation; not possible once a lot was bottled as certified.",
       "void_done": "Certification no. {{id}} voided.",
       "void_failed": "Certification not voided."
-    }
+    },
+    "check_info": "What the check verifies"
   }
 }

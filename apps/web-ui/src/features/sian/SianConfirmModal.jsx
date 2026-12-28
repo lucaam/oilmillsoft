@@ -1,26 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import {
-  EuiButton,
-  EuiButtonEmpty,
-  EuiCallOut,
-  EuiCheckbox,
-  EuiFormRow,
-  EuiModal,
-  EuiModalBody,
-  EuiModalFooter,
-  EuiModalHeader,
-  EuiModalHeaderTitle,
-  EuiPanel,
-  EuiSelect,
-  EuiSkeletonText,
-  EuiSpacer,
-  EuiText,
-  EuiTextArea,
-} from '@elastic/eui'
+import { Alert, Button, Checkbox, Group, List, Modal, NativeSelect, Paper, Skeleton, Stack, Text, Textarea } from '@mantine/core'
+import { IconCheck, IconCircleX, IconUsers } from '@tabler/icons-react'
 import { ApiError, apiFetch } from '../../lib/api'
 import OnlineOnly from '../../offline/OnlineOnly'
-import { checkDetail, checkLabel } from './SianChecks'
+import { ErrorAlert } from '../../ui'
+import { CheckInfo, checkDetail, checkLabel } from './SianChecks'
 import {
   DEADLINE_REASON_CODES, REASON_MAX, REASON_MIN, codeLabel, failedChecks, paths, reasonState, sianErrorText, subjectLabel, useIdempotentSend,
 } from './sianApi'
@@ -55,7 +40,7 @@ export function reviewOf(lines, resultsById, username) {
   return { blocked, fourEyes, candidates, warnings: [...warnings.values()] }
 }
 
-// The confirmation of SIAN lines (§9.3 "Stati e conferma", §9.5): the checks of the selected lines
+// The confirmation of SIAN lines: the checks of the selected lines
 // first (POST /sian/operations/check/, together, as the register sees them), then a review that
 // lists the blocks that exclude lines (`sian-confirm-blocked`), the lines that need a second user
 // (`sian-confirm-four-eyes`), the warnings to acknowledge one by one (`sian-confirm-warnings`,
@@ -67,8 +52,7 @@ export function reviewOf(lines, resultsById, username) {
 // The checks run once for the ids of the lines it opened with (and again only with "Riprova"):
 // the parent may reload the same lines on every `sian.updated` (a check stores its results and
 // publishes it), and a new array of the same lines must never re-run the checks nor reset the
-// review and the warnings already ticked (the loop of E2E ADM4-2b).
-// Props: { lines, user, policy?, onClose(counts | null), onDone(counts) }
+// review and the warnings already ticked.
 export default function SianConfirmModal({ lines, user, policy, onClose, onDone }) {
   const { t } = useTranslation()
   const [phase, setPhase] = useState('checking') // checking | review | error
@@ -204,117 +188,102 @@ export default function SianConfirmModal({ lines, user, policy, onClose, onDone 
 
   const doneCount = totals.confirmed + totals.awaiting_second
   return (
-    <EuiModal onClose={close} maxWidth={720} data-test-subj="sian-confirm-modal">
-      <EuiModalHeader><EuiModalHeaderTitle>{t('sian.confirm.title', { count: lines.length })}</EuiModalHeaderTitle></EuiModalHeader>
-      <EuiModalBody>
-        {phase === 'checking' && <EuiSkeletonText lines={4} data-test-subj="sian-confirm-checking" />}
+    <Modal opened onClose={close} size={720} title={t('sian.confirm.title', { count: lines.length })}
+      attributes={{ content: { 'data-test-subj': 'sian-confirm-modal' } }}>
+      <Stack gap="sm">
+        {phase === 'checking' && (
+          <Stack gap="xs" data-test-subj="sian-confirm-checking">
+            {[0, 1, 2, 3].map((row) => <Skeleton key={row} height={12} radius="sm" />)}
+          </Stack>
+        )}
         {phase === 'error' && (
-          <EuiCallOut color="danger" iconType="error" title={error} data-test-subj="sian-confirm-check-error">
-            <EuiButton size="s" color="danger" onClick={() => runChecks()} data-test-subj="sian-confirm-retry">{t('sian.retry')}</EuiButton>
-          </EuiCallOut>
+          <ErrorAlert error={error} data-test-subj="sian-confirm-check-error">
+            <Button size="xs" variant="outline" color="red" mt="xs" onClick={() => runChecks()} data-test-subj="sian-confirm-retry">{t('sian.retry')}</Button>
+          </ErrorAlert>
         )}
         {phase === 'review' && (
           <>
             {doneCount > 0 && (
-              <>
-                <EuiCallOut size="s" color="success" iconType="check" data-test-subj="sian-confirm-result"
-                  title={t('sian.confirm.partial', { confirmed: totals.confirmed, awaiting: totals.awaiting_second })} />
-                <EuiSpacer size="s" />
-              </>
+              <Alert color="green" icon={<IconCheck size={18} />} data-test-subj="sian-confirm-result"
+                title={t('sian.confirm.partial', { confirmed: totals.confirmed, awaiting: totals.awaiting_second })} />
             )}
-            <EuiText size="s" data-test-subj="sian-confirm-summary">
-              <p>{t('sian.confirm.summary', { count: review.candidates.length })}</p>
-              {policy?.sian_four_eyes && <p>{t('sian.confirm.four_eyes_policy')}</p>}
-            </EuiText>
+            <Stack gap={4} data-test-subj="sian-confirm-summary">
+              <Text size="sm">{t('sian.confirm.summary', { count: review.candidates.length })}</Text>
+              {policy?.sian_four_eyes && <Text size="sm">{t('sian.confirm.four_eyes_policy')}</Text>}
+            </Stack>
             {review.blocked.length > 0 && (
-              <>
-                <EuiSpacer size="s" />
-                <EuiCallOut size="s" color="danger" iconType="error" title={t('sian.confirm.blocked', { count: review.blocked.length })} data-test-subj="sian-confirm-blocked">
-                  <ul>
-                    {review.blocked.map(({ line, checks }) => (
-                      <li key={line.id} data-test-subj={`sian-confirm-blocked-${line.id}`}>
-                        {lineName(t, line)}: {checks.map((result) => checkLabel(t, result.code)).join(', ')}
-                      </li>
-                    ))}
-                  </ul>
-                </EuiCallOut>
-              </>
+              <Alert color="red" icon={<IconCircleX size={18} />} title={t('sian.confirm.blocked', { count: review.blocked.length })} data-test-subj="sian-confirm-blocked">
+                <List size="sm">
+                  {review.blocked.map(({ line, checks }) => (
+                    <List.Item key={line.id} data-test-subj={`sian-confirm-blocked-${line.id}`}>
+                      {lineName(t, line)}: {checks.map((result) => checkLabel(t, result.code)).join(', ')}
+                    </List.Item>
+                  ))}
+                </List>
+              </Alert>
             )}
             {(review.fourEyes.length > 0 || serverFourEyes) && (
-              <>
-                <EuiSpacer size="s" />
-                <EuiCallOut size="s" color="warning" iconType="users" title={t('sian.confirm.four_eyes_title')} data-test-subj="sian-confirm-four-eyes">
-                  <p>{t('sian.confirm.four_eyes', { count: Math.max(review.fourEyes.length, 1) })}</p>
-                  {review.fourEyes.length > 0 && <ul>{review.fourEyes.map((line) => <li key={line.id}>{lineName(t, line)}</li>)}</ul>}
-                </EuiCallOut>
-              </>
+              <Alert color="yellow" icon={<IconUsers size={18} />} title={t('sian.confirm.four_eyes_title')} data-test-subj="sian-confirm-four-eyes">
+                <Text size="sm">{t('sian.confirm.four_eyes', { count: Math.max(review.fourEyes.length, 1) })}</Text>
+                {review.fourEyes.length > 0 && <List size="sm">{review.fourEyes.map((line) => <List.Item key={line.id}>{lineName(t, line)}</List.Item>)}</List>}
+              </Alert>
             )}
             {review.warnings.length > 0 && (
-              <>
-                <EuiSpacer size="m" />
-                <EuiPanel hasBorder paddingSize="s" color="warning" data-test-subj="sian-confirm-warnings">
-                  <EuiText size="s"><p><strong>{t('sian.confirm.warnings_title')}</strong></p><p>{t('sian.confirm.warnings_help')}</p></EuiText>
-                  <EuiSpacer size="s" />
+              <Paper withBorder p="sm" bg="var(--mantine-color-yellow-light)" data-test-subj="sian-confirm-warnings">
+                <Stack gap="sm">
+                  <div>
+                    <Text size="sm" fw={600}>{t('sian.confirm.warnings_title')}</Text>
+                    <Text size="sm">{t('sian.confirm.warnings_help')}</Text>
+                  </div>
                   {review.warnings.map((warning) => {
                     const details = [...new Set(warning.results.map((result) => checkDetail(t, result)).filter(Boolean))]
                     return (
                       <div key={warning.code}>
-                        <EuiCheckbox
-                          id={`sian-confirm-ack-${warning.code}`}
-                          checked={acknowledged.has(warning.code)}
-                          onChange={toggle(warning.code)}
-                          label={<><strong>{checkLabel(t, warning.code)}</strong> · {t('sian.confirm.lines', { count: warning.lines.length })}</>}
-                          data-test-subj={`sian-confirm-ack-${warning.code}`}
-                        />
-                        <EuiText size="xs" color="subdued">
-                          <p>{t(`sian.check_help.${warning.code}`, { defaultValue: '' })}</p>
-                          {details.map((detail) => <p key={detail}>{detail}</p>)}
-                        </EuiText>
-                        <EuiSpacer size="s" />
+                        <Group gap={4} wrap="nowrap" align="center">
+                          <Checkbox
+                            checked={acknowledged.has(warning.code)}
+                            onChange={toggle(warning.code)}
+                            label={<><strong>{checkLabel(t, warning.code)}</strong> · {t('sian.confirm.lines', { count: warning.lines.length })}</>}
+                            // on the input, as EuiCheckbox put it (tests read it checked)
+                            data-test-subj={`sian-confirm-ack-${warning.code}`}
+                          />
+                          <CheckInfo code={warning.code} />
+                        </Group>
+                        {details.length > 0 && (
+                          <Stack gap={0} pl={30}>
+                            {details.map((detail) => <Text key={detail} size="xs" c="dimmed">{detail}</Text>)}
+                          </Stack>
+                        )}
                       </div>
                     )
                   })}
                   {deadline && (
                     <>
-                      <EuiFormRow fullWidth label={t('sian.confirm.deadline_code')}>
-                        <EuiSelect fullWidth value={deadlineCode} onChange={(event) => setDeadlineCode(event.target.value)}
-                          options={DEADLINE_REASON_CODES.map((code) => ({ value: code, text: t(`sian.deadline_reasons.${code}`) }))}
-                          data-test-subj="sian-confirm-deadline-code" />
-                      </EuiFormRow>
-                      <EuiFormRow fullWidth label={t('sian.confirm.deadline_text')}
-                        helpText={`${t('sian.reason_help', { min: REASON_MIN, max: REASON_MAX })} ${t('sian.no_personal_data')}`}
-                        isInvalid={acknowledged.has('deadline') && reasonState(deadlineText) !== 'ok' && deadlineText.length > 0}>
-                        <EuiTextArea fullWidth rows={2} maxLength={REASON_MAX} value={deadlineText} onChange={(event) => setDeadlineText(event.target.value)}
-                          data-test-subj="sian-confirm-deadline-text" />
-                      </EuiFormRow>
+                      <NativeSelect label={t('sian.confirm.deadline_code')} value={deadlineCode} onChange={(event) => setDeadlineCode(event.currentTarget.value)}
+                        data={DEADLINE_REASON_CODES.map((code) => ({ value: code, label: t(`sian.deadline_reasons.${code}`) }))}
+                        data-test-subj="sian-confirm-deadline-code" />
+                      <Textarea label={t('sian.confirm.deadline_text')} autosize minRows={2} maxLength={REASON_MAX}
+                        description={`${t('sian.reason_help', { min: REASON_MIN, max: REASON_MAX })} ${t('sian.no_personal_data')}`}
+                        error={acknowledged.has('deadline') && reasonState(deadlineText) !== 'ok' && deadlineText.length > 0}
+                        value={deadlineText} onChange={(event) => setDeadlineText(event.currentTarget.value)} data-test-subj="sian-confirm-deadline-text" />
                     </>
                   )}
-                </EuiPanel>
-              </>
+                </Stack>
+              </Paper>
             )}
-            {review.candidates.length === 0 && (
-              <>
-                <EuiSpacer size="s" />
-                <EuiText size="s" color="subdued" data-test-subj="sian-confirm-nothing"><p>{t('sian.confirm.nothing')}</p></EuiText>
-              </>
-            )}
-            {error && (
-              <>
-                <EuiSpacer size="s" />
-                <EuiCallOut size="s" color="danger" iconType="error" title={error} data-test-subj="sian-confirm-error" />
-              </>
-            )}
+            {review.candidates.length === 0 && <Text size="sm" c="dimmed" data-test-subj="sian-confirm-nothing">{t('sian.confirm.nothing')}</Text>}
+            <ErrorAlert error={error} data-test-subj="sian-confirm-error" />
           </>
         )}
-      </EuiModalBody>
-      <EuiModalFooter>
-        <EuiButtonEmpty onClick={close} data-test-subj="sian-confirm-cancel">{doneCount > 0 ? t('sian.close') : t('sian.cancel')}</EuiButtonEmpty>
-        <OnlineOnly>
-          <EuiButton fill isLoading={busy} isDisabled={!canSubmit} onClick={submit} data-test-subj="sian-confirm-submit">
-            {t('sian.confirm.submit', { count: review.candidates.length })}
-          </EuiButton>
-        </OnlineOnly>
-      </EuiModalFooter>
-    </EuiModal>
+        <Group justify="flex-end" gap="sm">
+          <Button variant="default" onClick={close} data-test-subj="sian-confirm-cancel">{doneCount > 0 ? t('sian.close') : t('sian.cancel')}</Button>
+          <OnlineOnly>
+            <Button loading={busy} disabled={!canSubmit} onClick={submit} data-test-subj="sian-confirm-submit">
+              {t('sian.confirm.submit', { count: review.candidates.length })}
+            </Button>
+          </OnlineOnly>
+        </Group>
+      </Stack>
+    </Modal>
   )
 }

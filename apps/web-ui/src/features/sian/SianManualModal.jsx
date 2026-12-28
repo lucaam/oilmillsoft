@@ -1,28 +1,11 @@
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import {
-  EuiButton,
-  EuiButtonEmpty,
-  EuiButtonGroup,
-  EuiCallOut,
-  EuiFieldText,
-  EuiFormRow,
-  EuiModal,
-  EuiModalBody,
-  EuiModalFooter,
-  EuiModalHeader,
-  EuiModalHeaderTitle,
-  EuiSelect,
-  EuiSpacer,
-  EuiSwitch,
-  EuiText,
-  EuiTextArea,
-} from '@elastic/eui'
-import CustomerComboBox from '../../components/CustomerComboBox'
+import { Button, Group, Modal, NativeSelect, Stack, Switch, Text, Textarea, TextInput } from '@mantine/core'
 import useStockTanks from '../stock/useStockTanks'
 import { apiFetch } from '../../lib/api'
 import { millToday } from '../../lib/format'
 import OnlineOnly from '../../offline/OnlineOnly'
+import { CustomerPicker, DateField, DecimalInput, ErrorAlert } from '../../ui'
 import {
   CHANGE_CODES, CLASSIFICATION_TARGETS, CLASSIFY_CODES, MANUAL_CODES, NOTES_MAX, ORIGIN_CODES, PENDING, REASON_MAX, REASON_MIN,
   THIRD_PARTY_MANUAL_CODES, categoryCodes, categoryText, errorField, parseDecimalInput, paths, reasonState, sianErrorText, tankText,
@@ -70,22 +53,15 @@ const emptyForm = (policy, date) => ({
   category_end: 'evo', notes: '', origin_code: policy?.sian_default_origin_code || '1', origin_specific: '', is_organic: false,
 })
 
-// "Registrata a mano" (§9.3 "Inserimento manuale"; the reconciliation's record_manual_sian): a
-// registration already entered by hand on the SIAN portal.
-// - On a fact (`mode` fact, `sian-manual-source-key`): the same source key with its SIAN operation
-//   number, its date (not in the future) and a reason; the line becomes `accepted` with
-//   `manual_entry`. 400 invalid_source_key, source_unknown, sian_number_required, invalid_date;
-//   409 already_sent, concurrent_change.
-// - Without a fact (`mode` without_fact, fix round A1; `allowWithoutFact`): a classification or a
-//   change of category done on the portal, or the generic Z, by its code among the policy's
-//   `manual_codes` (`sian-manual-code`), with the tank, the customer (T10, T11; none for the mill's
-//   O0, O1), the kg, the categories at the start and at the end, the notes (mandatory for Z) and the
-//   origin. 400 invalid_code (+allowed), invalid_quantity, notes_required, invalid_value {field},
-//   invalid_category {field}; 409 concurrent_change.
-// POST /sian/operations/manual/ (policy sian_confirm_roles, Idempotency-Key). `onDone(line)` after
+// "Registrata a mano": a registration already entered by hand on the SIAN portal.
+// - On a fact (`mode` fact): the same source key with its SIAN operation number, its date (not in
+//   the future) and a reason; the line becomes `accepted` with `manual_entry`.
+// - Without a fact (`mode` without_fact, `allowWithoutFact`): a classification or a change of
+//   category done on the portal, or the generic Z, by its code among the policy's `manual_codes`,
+//   with the tank, the customer (T10, T11; none for the mill's O0, O1), the kg, the categories at
+//   the start and at the end, the notes (mandatory for Z) and the origin.
+// POST /sian/operations/manual/ (policy sian_confirm_roles, Idempotency-Key); `onDone(line)` after
 // the 201.
-// Props: { sourceKey, operationDate?, editableKey? (the key typed by hand), allowWithoutFact?,
-//          initialMode? ('fact' | 'without_fact'), policy?, onDone, onCancel }
 export default function SianManualModal({
   sourceKey = '', operationDate = '', editableKey = false, allowWithoutFact = false, initialMode = 'fact', policy = null, onDone, onCancel,
 }) {
@@ -150,110 +126,84 @@ export default function SianManualModal({
   }
 
   const invalid = (name) => field === name
-  const categoryOptionsFor = (only) => categoryCodes(policy, only).map((code) => ({ value: code, text: categoryText(code, policy, t) }))
-  const tankOptions = [{ value: '', text: '—' }, ...tanks.map((tank) => ({ value: String(tank.id), text: tankText(tank) }))]
+  const categoryOptionsFor = (only) => categoryCodes(policy, only).map((code) => ({ value: code, label: categoryText(code, policy, t) }))
+  const tankOptions = [{ value: '', label: '—' }, ...tanks.map((tank) => ({ value: String(tank.id), label: tankText(tank) }))]
+  const onText = (name) => (event) => set(name)(event.currentTarget.value)
+  const fieldError = (name) => (invalid(name) ? true : undefined)
 
   return (
-    <EuiModal onClose={onCancel} maxWidth={640} data-test-subj="sian-manual-modal">
-      <EuiModalHeader><EuiModalHeaderTitle>{t('sian.manual.title')}</EuiModalHeaderTitle></EuiModalHeader>
-      <EuiModalBody>
-        <EuiText size="s"><p>{t(withoutFact ? 'sian.manual.description_without_fact' : 'sian.manual.description')}</p></EuiText>
-        <EuiSpacer size="m" />
+    <Modal opened onClose={onCancel} size={640} title={t('sian.manual.title')} attributes={{ content: { 'data-test-subj': 'sian-manual-modal' } }}>
+      <Stack gap="sm">
+        <Text size="sm">{t(withoutFact ? 'sian.manual.description_without_fact' : 'sian.manual.description')}</Text>
         {allowWithoutFact && (
-          <>
-            <EuiButtonGroup
-              legend={t('sian.manual.mode')}
-              isFullWidth
-              idSelected={`sian-manual-mode-${mode}`}
-              onChange={(id) => { setMode(id.replace('sian-manual-mode-', '')); setError(''); setField(null) }}
-              options={['without_fact', 'fact'].map((value) => ({ id: `sian-manual-mode-${value}`, label: t(`sian.manual.modes.${value}`), 'data-test-subj': `sian-manual-mode-${value}` }))}
-              data-test-subj="sian-manual-mode"
-            />
-            <EuiSpacer size="m" />
-          </>
+          <Button.Group aria-label={t('sian.manual.mode')} data-test-subj="sian-manual-mode">
+            {['without_fact', 'fact'].map((value) => (
+              <Button key={value} flex={1} variant={mode === value ? 'filled' : 'default'} aria-pressed={mode === value}
+                onClick={() => { setMode(value); setError(''); setField(null) }} data-test-subj={`sian-manual-mode-${value}`}>
+                {t(`sian.manual.modes.${value}`)}
+              </Button>
+            ))}
+          </Button.Group>
         )}
         {!withoutFact && (
-          <EuiFormRow fullWidth label={t('sian.manual.source_key')} helpText={t('sian.manual.source_key_help')} isInvalid={invalid('source_key')}>
-            <EuiFieldText fullWidth value={key} readOnly={!editableKey} onChange={(event) => setKey(event.target.value)} data-test-subj="sian-manual-source-key" />
-          </EuiFormRow>
+          <TextInput label={t('sian.manual.source_key')} description={t('sian.manual.source_key_help')} error={fieldError('source_key')}
+            value={key} readOnly={!editableKey} onChange={(event) => setKey(event.currentTarget.value)} data-test-subj="sian-manual-source-key" />
         )}
         {withoutFact && (
           <>
-            <EuiFormRow fullWidth label={t('sian.manual.code')} helpText={t(`sian.manual.code_help.${form.code}`, { defaultValue: '' })} isInvalid={invalid('code')}>
-              <EuiSelect fullWidth value={form.code} onChange={(event) => set('code')(event.target.value)}
-                options={codes.map((code) => ({ value: code, text: t(`sian.manual.codes.${code}`, { defaultValue: code }) }))} data-test-subj="sian-manual-code" />
-            </EuiFormRow>
-            <EuiFormRow fullWidth label={t('sian.fields.tank')} isInvalid={invalid('tank_id') || Boolean(tanksError)}
-              error={tanksError ? sianErrorText(tanksError, 'sian.tanks_load_failed') : undefined}
-              helpText={form.code === 'Z' ? t('sian.manual.tank_optional') : undefined}>
-              <EuiSelect fullWidth value={form.tank_id} onChange={(event) => set('tank_id')(event.target.value)} options={tankOptions} data-test-subj="sian-manual-tank" />
-            </EuiFormRow>
+            <NativeSelect label={t('sian.manual.code')} description={t(`sian.manual.code_help.${form.code}`, { defaultValue: '' }) || undefined} error={fieldError('code')}
+              value={form.code} onChange={onText('code')}
+              data={codes.map((code) => ({ value: code, label: t(`sian.manual.codes.${code}`, { defaultValue: code }) }))} data-test-subj="sian-manual-code" />
+            <NativeSelect label={t('sian.fields.tank')} value={form.tank_id} onChange={onText('tank_id')} data={tankOptions}
+              error={tanksError ? sianErrorText(tanksError, 'sian.tanks_load_failed') : fieldError('tank_id')}
+              description={form.code === 'Z' ? t('sian.manual.tank_optional') : undefined} data-test-subj="sian-manual-tank" />
             {(third || form.code === 'Z') && (
-              <EuiFormRow fullWidth label={t('sian.fields.subject')} isInvalid={invalid('customer_id')}
-                helpText={third ? t('sian.manual.customer_help') : t('sian.manual.customer_optional')}>
-                <CustomerComboBox value={form.customer_id} onChange={(value) => set('customer_id')(value ? String(value) : '')} data-test-subj="sian-manual-customer" />
-              </EuiFormRow>
+              <CustomerPicker label={t('sian.fields.subject')} error={fieldError('customer_id')}
+                description={third ? t('sian.manual.customer_help') : t('sian.manual.customer_optional')}
+                value={form.customer_id} onChange={(value) => set('customer_id')(value ? String(value) : '')} data-test-subj="sian-manual-customer" />
             )}
-            {!third && form.code !== 'Z' && (
-              <EuiText size="xs" color="subdued" data-test-subj="sian-manual-mill"><p>{t('sian.manual.mill_subject')}</p></EuiText>
-            )}
-            <EuiFormRow fullWidth label={t('sian.fields.oil_kg')} isInvalid={invalid('oil_kg') || (form.oil_kg !== '' && parseDecimalInput(form.oil_kg, 2) === undefined)}
-              helpText={t('sian.manual.kg_help')}>
-              <EuiFieldText fullWidth inputMode="decimal" append="kg" value={form.oil_kg} onChange={(event) => set('oil_kg')(event.target.value)} data-test-subj="sian-manual-kg" />
-            </EuiFormRow>
-            <EuiFormRow fullWidth label={t('sian.fields.category')} isInvalid={invalid('category')}>
-              <EuiSelect fullWidth value={form.category} onChange={(event) => set('category')(event.target.value)}
-                options={categoryOptionsFor(CLASSIFY_CODES.includes(form.code) ? [PENDING] : change ? CLASSIFICATION_TARGETS : null)}
-                data-test-subj="sian-manual-category" />
-            </EuiFormRow>
+            {!third && form.code !== 'Z' && <Text size="xs" c="dimmed" data-test-subj="sian-manual-mill">{t('sian.manual.mill_subject')}</Text>}
+            <DecimalInput label={t('sian.fields.oil_kg')} description={t('sian.manual.kg_help')} unit="kg"
+              error={invalid('oil_kg') || (form.oil_kg !== '' && parseDecimalInput(form.oil_kg, 2) === undefined) ? true : undefined}
+              value={form.oil_kg} onChange={set('oil_kg')} data-test-subj="sian-manual-kg" />
+            <NativeSelect label={t('sian.fields.category')} error={fieldError('category')} value={form.category} onChange={onText('category')}
+              data={categoryOptionsFor(CLASSIFY_CODES.includes(form.code) ? [PENDING] : change ? CLASSIFICATION_TARGETS : null)}
+              data-test-subj="sian-manual-category" />
             {change && (
-              <EuiFormRow fullWidth label={t('sian.fields.category_end')} isInvalid={invalid('category_end')}>
-                <EuiSelect fullWidth value={form.category_end} onChange={(event) => set('category_end')(event.target.value)}
-                  options={categoryOptionsFor(CLASSIFICATION_TARGETS)} data-test-subj="sian-manual-category-end" />
-              </EuiFormRow>
+              <NativeSelect label={t('sian.fields.category_end')} error={fieldError('category_end')} value={form.category_end} onChange={onText('category_end')}
+                data={categoryOptionsFor(CLASSIFICATION_TARGETS)} data-test-subj="sian-manual-category-end" />
             )}
             {origin && (
               <>
-                <EuiFormRow fullWidth label={t('sian.manual.origin_code')} isInvalid={invalid('origin_code')}>
-                  <EuiSelect fullWidth value={form.origin_code} onChange={(event) => set('origin_code')(event.target.value)}
-                    options={(policy?.origin_codes ?? ORIGIN_CODES).map((code) => ({ value: code, text: t('sian.origin_code', { code }) }))}
-                    data-test-subj="sian-manual-origin-code" />
-                </EuiFormRow>
-                <EuiFormRow fullWidth label={t('sian.manual.origin_specific')} helpText={t('sian.manual.origin_specific_help')} isInvalid={invalid('origin_specific')}>
-                  <EuiFieldText fullWidth maxLength={ORIGIN_SPECIFIC_MAX} value={form.origin_specific} onChange={(event) => set('origin_specific')(event.target.value)}
-                    data-test-subj="sian-manual-origin-specific" />
-                </EuiFormRow>
+                <NativeSelect label={t('sian.manual.origin_code')} error={fieldError('origin_code')} value={form.origin_code} onChange={onText('origin_code')}
+                  data={(policy?.origin_codes ?? ORIGIN_CODES).map((code) => ({ value: code, label: t('sian.origin_code', { code }) }))}
+                  data-test-subj="sian-manual-origin-code" />
+                <TextInput label={t('sian.manual.origin_specific')} description={t('sian.manual.origin_specific_help')} error={fieldError('origin_specific')}
+                  maxLength={ORIGIN_SPECIFIC_MAX} value={form.origin_specific} onChange={onText('origin_specific')} data-test-subj="sian-manual-origin-specific" />
               </>
             )}
-            <EuiFormRow fullWidth hasEmptyLabelSpace={false}>
-              <EuiSwitch label={t('sian.organic')} checked={form.is_organic} onChange={(event) => set('is_organic')(event.target.checked)} data-test-subj="sian-manual-organic" />
-            </EuiFormRow>
-            <EuiFormRow fullWidth label={t('sian.fields.notes')} isInvalid={invalid('notes')}
-              helpText={`${form.code === 'Z' ? t('sian.manual.notes_required') : ''} ${t('sian.no_personal_data')}`.trim()}>
-              <EuiTextArea fullWidth rows={2} maxLength={NOTES_MAX} value={form.notes} onChange={(event) => set('notes')(event.target.value)} data-test-subj="sian-manual-notes" />
-            </EuiFormRow>
+            <Switch label={t('sian.organic')} checked={form.is_organic} onChange={(event) => set('is_organic')(event.currentTarget.checked)} data-test-subj="sian-manual-organic" />
+            <Textarea label={t('sian.fields.notes')} error={fieldError('notes')} autosize minRows={2} maxLength={NOTES_MAX}
+              description={`${form.code === 'Z' ? t('sian.manual.notes_required') : ''} ${t('sian.no_personal_data')}`.trim()}
+              value={form.notes} onChange={onText('notes')} data-test-subj="sian-manual-notes" />
           </>
         )}
-        <EuiFormRow fullWidth label={t('sian.manual.number')} helpText={t('sian.manual.number_help')} isInvalid={invalid('sian_operation_number')}>
-          <EuiFieldText fullWidth maxLength={40} value={withoutFact ? form.sian_operation_number : number}
-            onChange={(event) => (withoutFact ? set('sian_operation_number')(event.target.value) : setNumber(event.target.value))} data-test-subj="sian-manual-number" />
-        </EuiFormRow>
-        <EuiFormRow fullWidth label={t('sian.manual.date')} isInvalid={invalid('operation_date')}>
-          <EuiFieldText fullWidth type="date" max={today} value={withoutFact ? form.operation_date : date}
-            onChange={(event) => (withoutFact ? set('operation_date')(event.target.value) : setDate(event.target.value))} data-test-subj="sian-manual-date" />
-        </EuiFormRow>
-        <EuiFormRow fullWidth label={t('sian.reason')} helpText={`${t('sian.reason_help', { min: REASON_MIN, max: REASON_MAX })} ${t('sian.no_personal_data')}`}>
-          <EuiTextArea fullWidth rows={2} maxLength={REASON_MAX} value={withoutFact ? form.reason : reason}
-            onChange={(event) => (withoutFact ? set('reason')(event.target.value) : setReason(event.target.value))} data-test-subj="sian-manual-reason" />
-        </EuiFormRow>
-        {error && <EuiCallOut color="danger" size="s" iconType="error" title={error} data-test-subj="sian-manual-error" />}
-      </EuiModalBody>
-      <EuiModalFooter>
-        <EuiButtonEmpty onClick={onCancel} data-test-subj="sian-manual-cancel">{t('sian.cancel')}</EuiButtonEmpty>
-        <OnlineOnly>
-          <EuiButton fill isLoading={busy} isDisabled={busy || !valid} onClick={save} data-test-subj="sian-manual-save">{t('sian.manual.save')}</EuiButton>
-        </OnlineOnly>
-      </EuiModalFooter>
-    </EuiModal>
+        <TextInput label={t('sian.manual.number')} description={t('sian.manual.number_help')} error={fieldError('sian_operation_number')} maxLength={40}
+          value={withoutFact ? form.sian_operation_number : number}
+          onChange={(event) => (withoutFact ? set('sian_operation_number')(event.currentTarget.value) : setNumber(event.currentTarget.value))} data-test-subj="sian-manual-number" />
+        <DateField label={t('sian.manual.date')} error={fieldError('operation_date')} max={today} value={withoutFact ? form.operation_date : date}
+          onChange={(value) => (withoutFact ? set('operation_date')(value) : setDate(value))} data-test-subj="sian-manual-date" />
+        <Textarea label={t('sian.reason')} description={`${t('sian.reason_help', { min: REASON_MIN, max: REASON_MAX })} ${t('sian.no_personal_data')}`}
+          autosize minRows={2} maxLength={REASON_MAX} value={withoutFact ? form.reason : reason}
+          onChange={(event) => (withoutFact ? set('reason')(event.currentTarget.value) : setReason(event.currentTarget.value))} data-test-subj="sian-manual-reason" />
+        <ErrorAlert error={error} data-test-subj="sian-manual-error" />
+        <Group justify="flex-end" gap="sm">
+          <Button variant="default" onClick={onCancel} data-test-subj="sian-manual-cancel">{t('sian.cancel')}</Button>
+          <OnlineOnly>
+            <Button loading={busy} disabled={busy || !valid} onClick={save} data-test-subj="sian-manual-save">{t('sian.manual.save')}</Button>
+          </OnlineOnly>
+        </Group>
+      </Stack>
+    </Modal>
   )
 }

@@ -6,7 +6,7 @@
     "sian_rebuild_failed": "Creazione della bozza SIAN non riuscita.",
     "sian_mismatch": "olio {{oil}}, nel SIAN {{registered}}",
     "sian_missing": "olio {{oil}} senza registrazione",
-    "description": "Per ogni partita olive, olio, SIAN, dovuto, incassato e certificato; ogni differenza è un punto da risolvere o chiudere con un motivo.",
+    "description": "Olive, olio, SIAN e incassi di ogni partita: ogni differenza si risolve o si chiude con un motivo.",
     "tab_partite": "Per partita",
     "tab_items": "Punti aperti",
     "codes": {
@@ -102,7 +102,8 @@
       "payments": "Incassi",
       "credits": "Crediti",
       "credit": "Partita {{number}}: {{amount}}",
-      "load_failed": "Impossibile caricare il documento."
+      "load_failed": "Impossibile caricare il documento.",
+      "title": "Documento"
     },
     "link": {
       "load_failed": "Impossibile leggere crediti e incassi del cliente.",

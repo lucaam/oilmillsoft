@@ -1,16 +1,13 @@
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { EuiProvider } from '@elastic/eui'
-import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { Route, Routes, useLocation } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-const toasts = []
-vi.mock('../../../notifications/NotificationProvider', () => ({
-  useNotificationContext: () => ({ addToast: (toast) => toasts.push(toast) }),
-}))
+vi.mock('../../../notifications/NotificationProvider', () => import('./toasts'))
 
 import i18n from '../../../i18n'
 import { ApiError, DATA_CHANGED_EVENT, describeError } from '../../../lib/api'
 import SianRegistryPage from '../../../pages/SianRegistryPage'
+import { renderUi } from '../../../test/renderUi'
 import { checkDetail } from '../SianChecks'
 import { classificationBody } from '../SianClassifyFlyout'
 import { manualBody } from '../SianManualModal'
@@ -18,9 +15,10 @@ import { patchBody } from '../SianOperationFlyout'
 import SianSubjectCodeField from '../SianSubjectCodeField'
 import SianTankClassificationsLink from '../SianTankClassificationsLink'
 import { categoryText, parseDecimalInput, sianErrorText } from '../sianApi'
+import { clearToasts, findToast } from './toasts'
 
-// The fix round of wave F on the SIAN registry's frontend: the confirmation that re-ran its checks
-// on every reload of its line (E2E ADM4-2b), the classification of the oil (T10/O0, T11/O1), the
+// The SIAN registry: a confirmation that must not re-run its checks on every reload of its line,
+// the classification of the oil (T10/O0, T11/O1), the
 // manual entry without a fact, the DOP/IGP fields and the values at the end of a line, the revision
 // a line takes now (rettifica_actions), the new checks and refusals, the deadlines as the
 // dashboard counts them, the subject code the customer's API gives.
@@ -106,35 +104,26 @@ function Where() {
   const location = useLocation()
   return <div data-test-subj="where">{`${location.pathname}${location.search}`}</div>
 }
-const renderPage = (user = admin, path = '/sian_registry') => render(
-  <EuiProvider colorMode="light">
-    <MemoryRouter initialEntries={[path]}>
-      <Routes>
-        <Route path="/sian_registry" element={<><SianRegistryPage user={user} /><Where /></>} />
-        <Route path="*" element={<Where />} />
-      </Routes>
-    </MemoryRouter>
-  </EuiProvider>,
+const renderPage = (user = admin, path = '/sian_registry') => renderUi(
+  <Routes>
+    <Route path="/sian_registry" element={<><SianRegistryPage user={user} /><Where /></>} />
+    <Route path="*" element={<Where />} />
+  </Routes>,
+  { route: path },
 )
-const wrap = (node, path = '/') => render(
-  <EuiProvider colorMode="light">
-    <MemoryRouter initialEntries={[path]}>
-      <Routes><Route path="*" element={<>{node}<Where /></>} /></Routes>
-    </MemoryRouter>
-  </EuiProvider>,
-)
+const wrap = (node, path = '/') => renderUi(<Routes><Route path="*" element={<>{node}<Where /></>} /></Routes>, { route: path })
 const sianUpdated = (ids = [11]) => act(() => {
   window.dispatchEvent(new CustomEvent(DATA_CHANGED_EVENT, { detail: { event: 'sian.updated', operation_ids: ids } }))
 })
 const count = (list, pattern) => list.filter((item) => pattern.test(typeof item === 'string' ? item : `${item.method} ${item.path}`)).length
 
 afterEach(async () => {
-  toasts.length = 0
+  clearToasts()
   vi.unstubAllGlobals()
   await i18n.changeLanguage('it')
 })
 
-describe('the confirmation of a line reloaded by sian.updated (E2E ADM4-2b)', () => {
+describe('the confirmation of a line reloaded by sian.updated', () => {
   const checks = [
     { code: 'code_valid', severity: 'block', passed: true },
     { code: 'code_unverified', severity: 'warn', passed: false, operation_code: 'T0A' },
@@ -269,11 +258,11 @@ describe('the classifications of the oil', () => {
     fireEvent.click(within(flyout).getByTestId('sian-classify-save'))
     await waitFor(() => expect(screen.queryByTestId('sian-classify-flyout')).toBeNull())
     expect(writes.filter((write) => write.path === '/sian/classifications/').at(-1).body.customer_id).toBe(7)
-    expect(toasts.at(-1)).toMatchObject({ color: 'success', title: 'Classificazione registrata: 100 kg, bozza T10 nel registro.' })
+    await findToast('Classificazione registrata: 100 kg, bozza T10 nel registro.', 'green')
     expect(await screen.findByTestId('sian-classification-row-31')).toBeInTheDocument()
   })
 
-  it('lets an administrator reverse a classification with a reason, the focus on "Annulla"', async () => {
+  it('lets an administrator reverse a classification with a reason, the focus on the reason', async () => {
     const { writes } = server([
       [/^GET \/sian\/classifications\/\?/, page([CLASSIFICATION])],
       [/^POST \/sian\/classifications\/31\/reverse\//, [{ detail: 'La classificazione è già stornata.', code: 'already_reversed', classification_id: 31 }, 409]],
@@ -283,7 +272,7 @@ describe('the classifications of the oil', () => {
     renderPage(admin, '/sian_registry?tab=classifications')
     fireEvent.click(await screen.findByTestId('sian-classification-reverse-31'))
     const modal = await screen.findByTestId('sian-classification-reverse-modal')
-    await waitFor(() => expect(within(modal).getByTestId('sian-classification-reverse-cancel')).toHaveFocus())
+    await waitFor(() => expect(within(modal).getByTestId('sian-classification-reverse-reason')).toHaveFocus())
     fireEvent.change(within(modal).getByTestId('sian-classification-reverse-reason'), { target: { value: 'Analisi del campione sbagliato' } })
     fireEvent.click(within(modal).getByTestId('sian-classification-reverse-confirm'))
     expect(await within(modal).findByTestId('sian-classification-reverse-error')).toHaveTextContent('The classification is already reversed.')
@@ -445,7 +434,7 @@ describe('the new fields of a line', () => {
     expect(screen.getByTestId('sian-op-origin-end')).toHaveTextContent('Macro-area 1')
   })
 
-  // WH-P: the "committente" of a triangulation of the own account, by its customer number (never a name)
+  // the "committente" of a triangulation of the own account, by its customer number (never a name)
   it('names the principal customer of a line by its number, or by its id from a backend that sends only that', { timeout: 20_000 }, async () => {
     server([
       [/^GET \/sian\/operations\/11\//, detail({ principal_customer_id: 9, principal_customer: { id: 9, customer_number: 'C0009' } })],
@@ -511,7 +500,7 @@ describe('the new fields of a line', () => {
   })
 })
 
-describe('the sources of the fix rounds', () => {
+describe('the sources of a line', () => {
   it('names the labelling of a TL1 lot (TL2) and opens the bottling', async () => {
     server([
       [/^GET \/sian\/operations\/11\//, detail({ source_key: 'run:9:TL2', code: { ...T0A, code: 'TL2', unit: 'l' }, oil_kg: null, oil_liters: '75.00',
@@ -603,11 +592,7 @@ describe('the subject code the customer\'s API gives', () => {
     expect(screen.getByTestId('sian-subject-code-state')).toHaveTextContent('Codice attuale: SOG123')
     expect(screen.getByTestId('sian-subject-code-input')).toHaveValue('SOG123')
     expect(screen.getByTestId('sian-subject-code-save')).toBeDisabled()
-    rerender(
-      <EuiProvider colorMode="light">
-        <MemoryRouter><SianSubjectCodeField customer={{ id: 7, sian_subject_code: 'SOG456' }} user={office} /></MemoryRouter>
-      </EuiProvider>,
-    )
+    rerender(<SianSubjectCodeField customer={{ id: 7, sian_subject_code: 'SOG456' }} user={office} />)
     expect(screen.getByTestId('sian-subject-code-state')).toHaveTextContent('Codice attuale: SOG456')
     expect(screen.getByTestId('sian-subject-code-input')).toHaveValue('SOG456')
   })

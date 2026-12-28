@@ -1,39 +1,20 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import {
-  EuiBadge,
-  EuiButton,
-  EuiCallOut,
-  EuiFilterButton,
-  EuiFilterGroup,
-  EuiFlexGroup,
-  EuiFlexItem,
-  EuiFlyout,
-  EuiFlyoutBody,
-  EuiFlyoutHeader,
-  EuiFormRow,
-  EuiHealth,
-  EuiPageTemplate,
-  EuiProgress,
-  EuiSelect,
-  EuiSpacer,
-  EuiStat,
-  EuiSuperSelect,
-  EuiText,
-  EuiTitle,
-} from '@elastic/eui'
-import DataTable from '../components/DataTable'
+import { Badge, Box, Button, Group, Input, NativeSelect, Paper, Progress, Skeleton, Text } from '@mantine/core'
+import { IconFileExport, IconListSearch } from '@tabler/icons-react'
 import ComplianceBadges from '../features/compliance/ComplianceBadges'
 import CustomerCompliancePanel from '../features/compliance/CustomerCompliancePanel'
-import { DESTINATIONS, FASCICOLO_STATUSES, STATUSES, STATUS_COLOR, complianceErrorText, progressOf } from '../features/compliance/complianceModel'
-import useLayoutMode, { TOUCH_TARGET } from '../hooks/useLayoutMode'
+import { DESTINATIONS, FASCICOLO_STATUSES, STATUSES, complianceErrorText, progressOf } from '../features/compliance/complianceModel'
+import { DataTable, ErrorAlert, FormDrawer, Page, StatusBadge } from '../ui'
 import { apiFetch, nextPagePath, onDataChanged } from '../lib/api'
 import { downloadApiFile } from '../lib/download'
 import { formatKg } from '../lib/format'
 
 // the server's cap for this view: a campaign's customers in one request, evaluated together
 const PAGE_SIZE = 5000
-const HEALTH = { red: 'danger', yellow: 'warning', green: 'success' }
+// the tone of a status, and the theme colour of its count and its bar
+const TONES = { red: 'danger', yellow: 'warning', green: 'success' }
+const COLORS = { red: 'red', yellow: 'yellow', green: 'green' }
 
 // The query string of the server's filters (the search is done here, on the rows).
 function queryOf({ campaign, status, fascicolo, destination }) {
@@ -62,18 +43,14 @@ async function fetchView(filters) {
   return { meta, rows: [...rows.values()] }
 }
 
-// "Autoconsumo" (docs/specs/amministrazione-sian-pacchetti.md §3.5), route /self_use for the
-// STAFF: one row per customer of the campaign with the oil loaded at this mill, milled elsewhere,
-// the prudent forecast, the total against the fascicolo threshold, the residual and the status
-// (red: fascicolo required, yellow: near the threshold, green). The office's Excel file, kept up
-// to date by the server. Filters: campaign, status (chips), fascicolo and destination on the
-// server; the search on the rows (DataTable). The CSV comes from the server (never a CF or a
-// CUAA). A row opens the customer's "Conformità" panel in a flyout. Refreshed on the queue and
-// compliance events.
+// "Autoconsumo", route /self_use for the STAFF: one row per customer of the campaign with the oil
+// loaded at this mill, milled elsewhere, the prudent forecast, the total against the fascicolo
+// threshold, the residual and the status (red: fascicolo required, yellow: near the threshold,
+// green). Filters: campaign, status, fascicolo and destination on the server; the search on the
+// rows. The CSV comes from the server (never a CF or a CUAA). A row opens the customer's
+// "Conformità" panel. Refreshed on the queue and compliance events.
 export default function SelfUsePage({ user }) {
   const { t } = useTranslation()
-  const { touch } = useLayoutMode()
-  const target = touch ? TOUCH_TARGET : undefined
   const [filters, setFilters] = useState({ campaign: null, status: null, fascicolo: '', destination: '' })
   const [view, setView] = useState({ meta: null, rows: [] })
   const [loading, setLoading] = useState(true)
@@ -146,9 +123,9 @@ export default function SelfUsePage({ user }) {
           {row.group_size > 1 && (
             <>
               {' '}
-              <EuiBadge color="hollow" title={t('compliance.selfuse.same_cuaa_help', { count: row.group_size })} data-test-subj={`selfuse-same-cuaa-${row.customer_id}`}>
+              <Badge variant="outline" color="gray" title={t('compliance.selfuse.same_cuaa_help', { count: row.group_size })} data-test-subj={`selfuse-same-cuaa-${row.customer_id}`}>
                 {t('compliance.selfuse.same_cuaa')}
-              </EuiBadge>
+              </Badge>
             </>
           )}
         </span>
@@ -159,13 +136,13 @@ export default function SelfUsePage({ user }) {
       name: t('compliance.selfuse.status'),
       sortable: (row) => STATUSES.indexOf(row.status),
       render: (state, row) => (
-        <EuiHealth color={HEALTH[state]} data-test-subj={`selfuse-status-${row.customer_id}`}>
+        <StatusBadge tone={TONES[state]} variant="dot" data-test-subj={`selfuse-status-${row.customer_id}`}>
           {state === 'green' && row.fascicolo_ok ? t('compliance.fascicolo_ok') : t(`compliance.status.${state}`)}
-        </EuiHealth>
+        </StatusBadge>
       ),
     },
     { field: 'loaded_kg', name: t('compliance.loaded_here'), dataType: 'number', render: (kg) => formatKg(kg) },
-    { field: 'external_kg', name: t('compliance.external'), dataType: 'number', render: (kg) => formatKg(kg) },
+    { field: 'external_kg', name: t('compliance.external'), dataType: 'number', defaultHidden: true, render: (kg) => formatKg(kg) },
     { field: 'forecast_kg', name: t('compliance.forecast'), dataType: 'number', render: (kg) => formatKg(kg) },
     {
       field: 'total_kg',
@@ -174,15 +151,15 @@ export default function SelfUsePage({ user }) {
       render: (kg, row) => {
         const progress = progressOf(kg, row.threshold_kg)
         return (
-          <div css={{ minWidth: '8rem' }}>
-            <EuiText size="s"><span data-test-subj={`selfuse-total-${row.customer_id}`}>{formatKg(kg)}</span></EuiText>
-            <EuiProgress value={progress.value} max={progress.max} size="xs" color={STATUS_COLOR[row.status]}
+          <Box miw="8rem">
+            <Text size="sm" span data-test-subj={`selfuse-total-${row.customer_id}`}>{formatKg(kg)}</Text>
+            <Progress value={progress.max ? (progress.value / progress.max) * 100 : 0} size="xs" mt={2} color={COLORS[row.status]}
               aria-label={t('compliance.selfuse.progress', { total: formatKg(kg), threshold: formatKg(row.threshold_kg) })} />
-          </div>
+          </Box>
         )
       },
     },
-    { field: 'residual_kg', name: t('compliance.residual'), dataType: 'number', render: (kg) => formatKg(kg) },
+    { field: 'residual_kg', name: t('compliance.residual'), dataType: 'number', defaultHidden: true, render: (kg) => formatKg(kg) },
     {
       field: 'oil_destination',
       name: t('compliance.fields.destination'),
@@ -194,7 +171,7 @@ export default function SelfUsePage({ user }) {
       name: t('compliance.fields.fascicolo'),
       render: (value) => t(`compliance.fascicolo.${value}`),
     },
-    // a computed column (no field): it does not sort, and EUI takes no `sortable: false` here
+    // a computed column (no field): it does not sort
     {
       id: 'codes',
       name: t('compliance.selfuse.codes'),
@@ -202,119 +179,93 @@ export default function SelfUsePage({ user }) {
     },
   ], [t, user])
 
-  const campaignOptions = (meta?.campaigns || []).map((campaign) => ({
-    value: String(campaign.id),
-    inputDisplay: campaign.is_current ? t('compliance.campaign_current', { label: campaign.label }) : campaign.label,
-    'data-test-subj': `selfuse-campaign-option-${campaign.id}`,
-  }))
-
   const toolbar = (
-    <EuiFlexGroup gutterSize="s" alignItems="flexEnd" wrap responsive={false}>
-      <EuiFlexItem grow={false} css={{ minWidth: 180 }}>
-        <EuiFormRow label={t('compliance.campaign')} display="rowCompressed">
-          <EuiSuperSelect options={campaignOptions} valueOfSelected={meta?.campaign ? String(meta.campaign.id) : ''}
-            onChange={(value) => set('campaign', Number(value))} compressed isLoading={!meta}
-            data-test-subj="selfuse-filter-campaign" />
-        </EuiFormRow>
-      </EuiFlexItem>
-      <EuiFlexItem grow={false}>
-        <EuiFormRow label={t('compliance.selfuse.status')} display="rowCompressed">
-          <EuiFilterGroup compressed data-test-subj="selfuse-filter-status">
-            {STATUSES.map((state) => (
-              <EuiFilterButton key={state} hasActiveFilters={filters.status === state} withNext={state !== 'green'}
-                onClick={() => set('status', filters.status === state ? null : state)} numFilters={stats[state]}
-                isSelected={filters.status === state} data-test-subj={`selfuse-filter-status-${state}`}>
-                {t(`compliance.status.${state}`)}
-              </EuiFilterButton>
-            ))}
-          </EuiFilterGroup>
-        </EuiFormRow>
-      </EuiFlexItem>
-      <EuiFlexItem grow={false}>
-        <EuiFormRow label={t('compliance.fields.fascicolo')} display="rowCompressed">
-          <EuiSelect compressed value={filters.fascicolo} onChange={(event) => set('fascicolo', event.target.value)}
-            options={[{ value: '', text: t('compliance.selfuse.all') }, ...FASCICOLO_STATUSES.map((value) => ({ value, text: t(`compliance.fascicolo.${value}`) }))]}
-            data-test-subj="selfuse-filter-fascicolo" />
-        </EuiFormRow>
-      </EuiFlexItem>
-      <EuiFlexItem grow={false}>
-        <EuiFormRow label={t('compliance.fields.destination')} display="rowCompressed">
-          <EuiSelect compressed value={filters.destination} onChange={(event) => set('destination', event.target.value)}
-            options={[{ value: '', text: t('compliance.selfuse.all') }, ...DESTINATIONS.map((value) => ({ value, text: t(`compliance.destination.${value}`) }))]}
-            data-test-subj="selfuse-filter-destination" />
-        </EuiFormRow>
-      </EuiFlexItem>
-    </EuiFlexGroup>
+    <Group gap="sm" align="flex-end" wrap="wrap">
+      <NativeSelect label={t('compliance.campaign')} miw={180} value={meta?.campaign ? String(meta.campaign.id) : ''} disabled={!meta}
+        onChange={(event) => set('campaign', Number(event.currentTarget.value))} data-test-subj="selfuse-filter-campaign">
+        {!meta && <option value="">…</option>}
+        {(meta?.campaigns || []).map((campaign) => (
+          <option key={campaign.id} value={String(campaign.id)} data-test-subj={`selfuse-campaign-option-${campaign.id}`}>
+            {campaign.is_current ? t('compliance.campaign_current', { label: campaign.label }) : campaign.label}
+          </option>
+        ))}
+      </NativeSelect>
+      <Input.Wrapper label={t('compliance.selfuse.status')}>
+        <Button.Group data-test-subj="selfuse-filter-status">
+          {STATUSES.map((state) => (
+            <Button key={state} variant={filters.status === state ? 'filled' : 'default'} aria-pressed={filters.status === state}
+              onClick={() => set('status', filters.status === state ? null : state)}
+              rightSection={<Badge size="sm" variant="light" color={COLORS[state]} circle={stats[state] < 10}>{stats[state]}</Badge>}
+              data-test-subj={`selfuse-filter-status-${state}`}>
+              {t(`compliance.status.${state}`)}
+            </Button>
+          ))}
+        </Button.Group>
+      </Input.Wrapper>
+      <NativeSelect label={t('compliance.fields.fascicolo')} value={filters.fascicolo} onChange={(event) => set('fascicolo', event.currentTarget.value)}
+        data={[{ value: '', label: t('compliance.selfuse.all') }, ...FASCICOLO_STATUSES.map((value) => ({ value, label: t(`compliance.fascicolo.${value}`) }))]}
+        data-test-subj="selfuse-filter-fascicolo" />
+      <NativeSelect label={t('compliance.fields.destination')} value={filters.destination} onChange={(event) => set('destination', event.currentTarget.value)}
+        data={[{ value: '', label: t('compliance.selfuse.all') }, ...DESTINATIONS.map((value) => ({ value, label: t(`compliance.destination.${value}`) }))]}
+        data-test-subj="selfuse-filter-destination" />
+    </Group>
   )
 
   return (
-    <>
-      <EuiPageTemplate.Header
-        pageTitle={t('nav.self_use')}
-        description={t('compliance.selfuse.description', { threshold: meta ? formatKg(meta.threshold_kg) : '…' })}
-        rightSideItems={[
-          <EuiButton key="export" iconType="exportAction" isLoading={exporting} onClick={exportCsv} css={target} data-test-subj="selfuse-export">
-            {t('compliance.selfuse.export')}
-          </EuiButton>,
-        ]}
-      />
-      <EuiPageTemplate.Section>
-        <EuiFlexGroup gutterSize="l" responsive={false} wrap data-test-subj="selfuse-stats">
-          {STATUSES.map((state) => (
-            <EuiFlexItem key={state} grow={false} css={{ minWidth: '10rem' }}>
-              <EuiStat title={String(stats[state])} description={t(`compliance.status.${state}`)} titleColor={STATUS_COLOR[state]}
-                titleSize="m" isLoading={!meta && loading} data-test-subj={`selfuse-stats-${state}`} />
-            </EuiFlexItem>
-          ))}
-        </EuiFlexGroup>
-        <EuiSpacer size="m" />
-        {exportError && (
-          <>
-            <EuiCallOut color="danger" iconType="error" size="s" title={exportError} onDismiss={() => setExportError('')} data-test-subj="selfuse-export-error" />
-            <EuiSpacer size="s" />
-          </>
-        )}
-        <div data-test-subj="selfuse-table">
-          <DataTable
-            tableId="self_use"
-            items={view.rows}
-            itemId="customer_id"
-            columns={columns}
-            toolbar={toolbar}
-            loading={loading && view.rows.length === 0}
-            error={error || null}
-            onRetry={load}
-            stale={stale}
-            caption={t('nav.self_use')}
-            rowHeader="customer_number"
-            searchProps={{ placeholder: t('compliance.selfuse.search'), 'aria-label': t('compliance.selfuse.search'), 'data-test-subj': 'selfuse-search' }}
-            noItemsMessage={t('compliance.selfuse.empty')}
-            primaryAction={() => ({
-              name: t('compliance.selfuse.open_customer'),
-              icon: 'inspect',
-              onClick: (row) => setOpenCustomer(row),
-              'data-test-subj': 'selfuse-open-customer',
-            })}
-            rowProps={(row) => ({ 'data-test-subj': `selfuse-row-${row.customer_id}` })}
-          />
-        </div>
-      </EuiPageTemplate.Section>
-      {openCustomer && (
-        <EuiFlyout onClose={() => setOpenCustomer(null)} size="m" ownFocus aria-labelledby="selfuse-customer-title" data-test-subj="selfuse-customer-flyout">
-          <EuiFlyoutHeader hasBorder>
-            <EuiTitle size="m"><h2 id="selfuse-customer-title">{`${openCustomer.customer_number} · ${openCustomer.display_name}`}</h2></EuiTitle>
-            <EuiText size="s" color="subdued"><p>{t('compliance.tab')}</p></EuiText>
-          </EuiFlyoutHeader>
-          <EuiFlyoutBody>
-            <CustomerCompliancePanel
-              customer={{ id: openCustomer.customer_id, customer_number: openCustomer.customer_number }}
-              campaignId={meta?.campaign && !meta.campaign.is_current ? meta.campaign.id : null}
-              user={user}
-              onChanged={() => load()}
-            />
-          </EuiFlyoutBody>
-        </EuiFlyout>
+    <Page
+      title={t('nav.self_use')}
+      description={t('compliance.selfuse.description', { threshold: meta ? formatKg(meta.threshold_kg) : '…' })}
+      actions={(
+        <Button variant="default" leftSection={<IconFileExport size={16} />} loading={exporting} onClick={exportCsv} data-test-subj="selfuse-export">
+          {t('compliance.selfuse.export')}
+        </Button>
       )}
-    </>
+      help="self_use"
+    >
+      <Group gap="md" wrap="wrap" data-test-subj="selfuse-stats">
+        {STATUSES.map((state) => (
+          <Paper key={state} withBorder p="sm" miw="10rem" data-test-subj={`selfuse-stats-${state}`}>
+            {!meta && loading ? <Skeleton height={28} width={40} radius="sm" /> : <Text fz={28} fw={700} lh={1.2} c={COLORS[state]}>{String(stats[state])}</Text>}
+            <Text size="sm" c="dimmed">{t(`compliance.status.${state}`)}</Text>
+          </Paper>
+        ))}
+      </Group>
+      <ErrorAlert error={exportError} withCloseButton onClose={() => setExportError('')} data-test-subj="selfuse-export-error" />
+      <div data-test-subj="selfuse-table">
+        <DataTable
+          tableId="self_use"
+          items={view.rows}
+          itemId="customer_id"
+          columns={columns}
+          toolbar={toolbar}
+          loading={loading && view.rows.length === 0}
+          error={error || null}
+          onRetry={load}
+          stale={stale}
+          caption={t('nav.self_use')}
+          rowHeader="customer_number"
+          searchProps={{ placeholder: t('compliance.selfuse.search'), 'aria-label': t('compliance.selfuse.search'), 'data-test-subj': 'selfuse-search' }}
+          noItemsMessage={t('compliance.selfuse.empty')}
+          primaryAction={() => ({
+            name: t('compliance.selfuse.open_customer'),
+            icon: IconListSearch,
+            onClick: (row) => setOpenCustomer(row),
+            'data-test-subj': 'selfuse-open-customer',
+          })}
+          rowProps={(row) => ({ 'data-test-subj': `selfuse-row-${row.customer_id}` })}
+        />
+      </div>
+      {openCustomer && (
+        <FormDrawer size="lg" title={`${openCustomer.customer_number} · ${openCustomer.display_name}`} subtitle={t('compliance.tab')}
+          onClose={() => setOpenCustomer(null)} data-test-subj="selfuse-customer-flyout">
+          <CustomerCompliancePanel
+            customer={{ id: openCustomer.customer_id, customer_number: openCustomer.customer_number }}
+            campaignId={meta?.campaign && !meta.campaign.is_current ? meta.campaign.id : null}
+            user={user}
+            onChanged={() => load()}
+          />
+        </FormDrawer>
+      )}
+    </Page>
   )
 }

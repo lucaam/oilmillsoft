@@ -1,46 +1,19 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router-dom'
-import {
-  EuiBadge,
-  EuiButton,
-  EuiButtonEmpty,
-  EuiCallOut,
-  EuiDescriptionList,
-  EuiFieldText,
-  EuiFlexGroup,
-  EuiFlexItem,
-  EuiFlyout,
-  EuiFlyoutBody,
-  EuiFlyoutFooter,
-  EuiFlyoutHeader,
-  EuiForm,
-  EuiFormRow,
-  EuiHorizontalRule,
-  EuiModal,
-  EuiModalBody,
-  EuiModalHeader,
-  EuiModalHeaderTitle,
-  EuiRadioGroup,
-  EuiSelect,
-  EuiSkeletonText,
-  EuiSpacer,
-  EuiSwitch,
-  EuiText,
-  EuiTextArea,
-  EuiTitle,
-} from '@elastic/eui'
+import { Alert, Badge, Button, Divider, Group, List, Modal, NativeSelect, Radio, Skeleton, Stack, Switch, Text, Textarea, TextInput, Title } from '@mantine/core'
+import { IconArrowBackUp, IconCheck, IconEye, IconExternalLink, IconFileImport, IconLock, IconTrash, IconUsers } from '@tabler/icons-react'
 import { can } from '../../capabilities'
-import useLayoutMode, { TOUCH_TARGET } from '../../hooks/useLayoutMode'
 import { apiFetch, onDataChanged } from '../../lib/api'
 import { formatDateTime, millToday } from '../../lib/format'
 import OnlineOnly from '../../offline/OnlineOnly'
+import { DateField, ErrorAlert, FormDrawer, ReasonModal } from '../../ui'
+import FieldList from './FieldList'
 import { ChecksList } from './SianChecks'
 import SianConfirmModal from './SianConfirmModal'
 import SianDopSection, { dopFormOf, dopValue, invalidDopField } from './SianDopSection'
 import SianManualModal from './SianManualModal'
 import { DueBadge, StatusBadges } from './SianOperationsTable'
-import SianReasonModal from './SianReasonModal'
 import SianSubjectCodeField from './SianSubjectCodeField'
 import {
   DOCUMENT_TYPES, DOP_FIELD_NAMES, NOTES_MAX, REASON_MAX, REASON_MIN, RETTIFICA_ACTIONS, categoryCodes, categoryText, codeLabel, documentLabel,
@@ -94,30 +67,16 @@ function originText(t, line, end = false) {
 
 const auditLabel = (t, eventType) => t(`audit.types.${String(eventType).replace(/\./g, '_')}`, { defaultValue: eventType })
 
-// The flyout of a SIAN line (`sian-op-flyout`, §9.5): the derived fields read-only with the link
-// to their source (they change only at the source: the oil correction, a reversal, the lot, the
-// DDT); the editable fields of a draft (`sian-op-document-type`, `-number`, `-date`,
-// `sian-op-notes`, `sian-op-category`, `sian-op-code`, `sian-op-date`, the cold flags) saved with a
-// reason (`sian-op-reason`, `sian-op-save`: PATCH, STAFF); the checks with their explanation and the
-// fix (`sian-set-subject-code`, `sian-use-suggested-code`); the revisions (`sian-op-revisions`)
-// and the history; the actions of the policy sian_confirm_roles (`sian-op-confirm`,
-// `sian-op-unconfirm`, `sian-op-discard`, `sian-op-rettifica`, `sian-op-manual`). No undo: a
-// confirmation is withdrawn, a line sent is corrected with a revision.
-// Fix round of wave F: the category at the end (`sian-op-category-end`) where the line lists it in
-// editable_fields, the values at the end of a transfer or a change (`sian-op-origin-end`), the
-// DOP/IGP section (SianDopSection), the revision the line takes now (rettifica_actions: an update
-// while the fact is there, a cancellation once it is gone), the sources declass (src, dst, bio:
-// the organic oil that lost its qualification, a line whose code the office chooses),
-// classification and manual, the TL2 labelling of a TL1 lot (a run source with `labelling`).
-// The confirmation gets the line as it was when it opened: the flyout's reloads on
+// The flyout of a SIAN line (`sian-op-flyout`): the derived fields read-only with the link to
+// their source (they change only at the source: the oil correction, a reversal, the lot, the
+// DDT); the editable fields of a draft saved with a reason (PATCH, STAFF); the checks with their
+// explanation and fix; the revisions and the history; the actions of the policy
+// sian_confirm_roles. No undo: a confirmation is withdrawn, a line sent is corrected with a
+// revision. The confirmation gets the line as it was when it opened: the flyout's reloads on
 // `sian.updated` never re-run its checks.
-// Props: { operationId, user, policy?, codes, onClose, onChanged(), onOpenOperation(id),
-//          onShowSubmission(id) }
 export default function SianOperationFlyout({ operationId, user, policy, codes = [], onClose, onChanged, onOpenOperation, onShowSubmission }) {
   const { t } = useTranslation()
   const navigate = useNavigate()
-  const { touch } = useLayoutMode()
-  const target = touch ? TOUCH_TARGET : undefined
   const [line, setLine] = useState(null)
   const [loadError, setLoadError] = useState('')
   const [form, setForm] = useState(null)
@@ -242,7 +201,7 @@ export default function SianOperationFlyout({ operationId, user, policy, codes =
   }
 
   // unconfirm, discard, rettifica: a reason, the Idempotency-Key, then the line (or its new revision)
-  const lineAction = (name) => async ({ reason: text }) => {
+  const lineAction = (name) => async (text) => {
     const extra = name === 'rettifica' ? { action: rettificaAction } : {}
     const path = { unconfirm: paths.unconfirm, discard: paths.discard, rettifica: paths.rettifica }[name](line.id)
     let data
@@ -251,7 +210,7 @@ export default function SianOperationFlyout({ operationId, user, policy, codes =
         method: 'POST', body: { reason: text, ...extra }, idempotencyKey,
       }))
     } catch (err) {
-      throw new Error(sianErrorText(err, `sian.flyout.${name}_failed`))
+      throw sianErrorText(err, `sian.flyout.${name}_failed`)
     }
     setModal(null)
     setActionNotice(t(`sian.flyout.${name}_done`))
@@ -268,7 +227,7 @@ export default function SianOperationFlyout({ operationId, user, policy, codes =
 
   const codeOptions = useMemo(() => {
     const unique = [...new Map(codes.map((code) => [code.code, code])).values()]
-    return [{ value: '', text: '—' }, ...unique.map((code) => ({ value: code.code, text: `${code.code} · ${code.description}` }))]
+    return [{ value: '', label: '—' }, ...unique.map((code) => ({ value: code.code, label: `${code.code} · ${code.description}` }))]
   }, [codes])
 
   const sourceText = (source) => {
@@ -303,8 +262,8 @@ export default function SianOperationFlyout({ operationId, user, policy, codes =
     { title: t('sian.fields.due_date'), description: <DueBadge line={line} /> },
     { title: t('sian.fields.campaign'), description: line.campaign?.label ?? '—' },
     { title: t('sian.fields.subject'), description: <span data-test-subj="sian-op-subject">{subjectLabel(line, t)}{line.is_third_party ? ` · ${t('sian.third_party')}` : ''}</span> },
-    // WH-P: the "committente" of a triangulation of the own account (guida v6 p. 83): its customer
-    // number ({id, customer_number}, never a name), else its id (a backend that sends only that)
+    // the "committente" of a triangulation of the own account: its customer number, never a name,
+    // else its id (a backend that sends only that)
     ...(line.principal_customer?.customer_number || line.principal_customer_id || line.principal_customer?.id ? [{
       title: t('sian.fields.principal_customer'),
       description: (
@@ -320,13 +279,12 @@ export default function SianOperationFlyout({ operationId, user, policy, codes =
     { title: t('sian.fields.delivery_note'), description: line.delivery_note ? `${line.delivery_note.number}/${line.delivery_note.year} · ${line.delivery_note.issued_on ?? ''}` : '—' },
     { title: t('sian.fields.olives_kg'), description: kgText(line.olives_kg) },
     { title: t('sian.fields.oil_kg'), description: <span data-test-subj="sian-op-oil-kg">{kgText(line.oil_kg)}</span> },
-    // wave G (WG-S): the pomace of the G*/TG* lines
     ...(line.is_pomace ? [{ title: t('sian.fields.pomace_kg'), description: <span data-test-subj="sian-op-pomace-kg">{kgText(line.pomace_kg)}</span> }] : []),
     { title: t('sian.fields.oil_liters'), description: litersText(line.oil_liters) },
     { title: t('sian.fields.category'), description: <span data-test-subj="sian-op-category-value">{categoryText(line.category, policy, t)}</span> },
     ...(line.category_end ? [{ title: t('sian.fields.category_end'), description: <span data-test-subj="sian-op-category-end-value">{categoryText(line.category_end, policy, t)}</span> }] : []),
     { title: t('sian.fields.origin'), description: originText(t, line) || '—' },
-    // the values at the end of a transfer or a change (fix round M9)
+    // the values at the end of a transfer or a change
     ...(line.origin_code_end || line.origin_specific_end || (line.is_organic_end !== null && line.is_organic_end !== undefined)
       ? [{ title: t('sian.fields.origin_end'), description: <span data-test-subj="sian-op-origin-end">{originText(t, line, true) || (line.is_organic_end === false ? t('sian.conventional') : '—')}</span> }]
       : []),
@@ -349,9 +307,9 @@ export default function SianOperationFlyout({ operationId, user, policy, codes =
   const categorySelect = (current) => {
     const codes = categoryCodes(policy)
     return [
-      ...(current && !codes.includes(current) ? [{ value: current, text: current }] : []),
-      ...(current ? [] : [{ value: '', text: '—' }]),
-      ...codes.map((value) => ({ value, text: categoryText(value, policy, t) })),
+      ...(current && !codes.includes(current) ? [{ value: current, label: current }] : []),
+      ...(current ? [] : [{ value: '', label: '—' }]),
+      ...codes.map((value) => ({ value, label: categoryText(value, policy, t) })),
     ]
   }
   // the revisions the line takes now (detail's rettifica_actions): an update while the fact is in
@@ -360,237 +318,216 @@ export default function SianOperationFlyout({ operationId, user, policy, codes =
     ? RETTIFICA_ACTIONS.filter((value) => line.rettifica_actions.includes(value))
     : RETTIFICA_ACTIONS
 
-  const field = (name, label, control, help) => (editable.has(name) ? (
-    <EuiFormRow fullWidth label={label} helpText={help} isInvalid={errorOn === name} error={errorOn === name ? saveError : undefined}>{control}</EuiFormRow>
-  ) : null)
+  const fieldError = (name) => (errorOn === name ? saveError : undefined)
+  const onText = (name) => (event) => set(name)(event.currentTarget.value)
+  const notice = (color, icon, title, testSubj, children) => (
+    <Alert color={color} icon={icon} title={title} data-test-subj={testSubj}>{children}</Alert>
+  )
+
+  const footer = line ? (
+    <Group gap="sm" justify="flex-end" wrap="wrap">
+      <Button variant="default" onClick={onClose} data-test-subj="sian-op-close">{t('sian.close')}</Button>
+      {actions.includes('outcome') && line.submission && (
+        <Button variant="subtle" leftSection={<IconFileImport size={16} />} onClick={() => onShowSubmission?.(line.submission.id)} data-test-subj="sian-op-outcome">
+          {t('sian.actions.outcome')}
+        </Button>
+      )}
+      {canConfirm && actions.includes('manual') && (
+        <OnlineOnly showReason={false}><Button variant="subtle" onClick={() => setModal('manual')} data-test-subj="sian-op-manual">{t('sian.actions.manual')}</Button></OnlineOnly>
+      )}
+      {canConfirm && actions.includes('discard') && (
+        <OnlineOnly showReason={false}><Button variant="outline" color="red" onClick={() => setModal('discard')} data-test-subj="sian-op-discard">{t('sian.actions.discard')}</Button></OnlineOnly>
+      )}
+      {canConfirm && actions.includes('unconfirm') && (
+        <OnlineOnly showReason={false}><Button variant="default" onClick={() => setModal('unconfirm')} data-test-subj="sian-op-unconfirm">{t('sian.actions.unconfirm')}</Button></OnlineOnly>
+      )}
+      {canConfirm && actions.includes('rettifica') && (
+        <OnlineOnly showReason={false}>
+          <Button variant="default" onClick={() => { setRettificaAction(rettificaActions[0]); setModal('rettifica') }} data-test-subj="sian-op-rettifica">{t('sian.actions.rettifica')}</Button>
+        </OnlineOnly>
+      )}
+      {canConfirm && actions.includes('confirm') && (
+        <OnlineOnly showReason={false}>
+          <Button onClick={() => { setConfirmLines([line]); setModal('confirm') }} data-test-subj="sian-op-confirm">{t('sian.actions.confirm')}</Button>
+        </OnlineOnly>
+      )}
+    </Group>
+  ) : null
 
   return (
-    <EuiFlyout onClose={onClose} size="m" ownFocus aria-labelledby="sian-op-title" data-test-subj="sian-op-flyout">
-      <EuiFlyoutHeader hasBorder>
-        <EuiTitle size="s">
-          <h2 id="sian-op-title">{line ? `${codeLabel(line)} · ${subjectLabel(line, t)}` : t('sian.flyout.title')}</h2>
-        </EuiTitle>
-        {line && (
-          <>
-            <EuiSpacer size="xs" />
-            <EuiText size="xs" color="subdued"><p>{line.code?.description ?? t('sian.needs_code_hint')} · #{line.id} · {line.source_key}</p></EuiText>
-            <EuiSpacer size="xs" />
-            <StatusBadges line={line} />
-          </>
-        )}
-      </EuiFlyoutHeader>
-      <EuiFlyoutBody>
-        {loadError && (
-          <EuiCallOut color="danger" iconType="error" title={loadError} data-test-subj="sian-op-load-error">
-            <EuiButton size="s" color="danger" onClick={() => load()} data-test-subj="sian-op-retry">{t('sian.retry')}</EuiButton>
-          </EuiCallOut>
-        )}
-        {!line && !loadError && <EuiSkeletonText lines={8} data-test-subj="sian-op-loading" />}
-        {line && (
-          <>
-            {actionNotice && (
-              <><EuiCallOut size="s" color="success" iconType="check" title={actionNotice} data-test-subj="sian-op-notice" /><EuiSpacer size="s" /></>
-            )}
-            {line.needs_review && (
-              <><EuiCallOut size="s" color="warning" iconType="eye" title={t('sian.flyout.needs_review')} data-test-subj="sian-op-needs-review" /><EuiSpacer size="s" /></>
-            )}
-            {line.status === 'awaiting_second' && (
-              <>
-                <EuiCallOut size="s" color="warning" iconType="users" data-test-subj="sian-op-awaiting"
-                  title={line.confirmed_by && line.confirmed_by === user?.username ? t('sian.flyout.awaiting_you', { user: line.confirmed_by }) : t('sian.flyout.awaiting', { user: line.confirmed_by ?? '—' })} />
-                <EuiSpacer size="s" />
-              </>
-            )}
-            {line.corrects_id && (
-              <>
-                <EuiCallOut size="s" color="primary" iconType="editorUndo" title={t(line.action === 'cancel' ? 'sian.flyout.cancels' : 'sian.flyout.corrects', { id: line.corrects_id })} data-test-subj="sian-op-corrects">
-                  {line.correction_reason && <p data-test-subj="sian-op-correction-reason">{line.correction_reason}</p>}
-                  <EuiButtonEmpty size="xs" onClick={() => onOpenOperation?.(line.corrects_id)} data-test-subj="sian-op-open-corrected">{t('sian.flyout.open_corrected')}</EuiButtonEmpty>
-                </EuiCallOut>
-                <EuiSpacer size="s" />
-              </>
-            )}
-            {line.status === 'rejected' && (
-              <><EuiCallOut size="s" color="danger" iconType="error" title={t('sian.flyout.rejected')} data-test-subj="sian-op-rejected"><p>{line.outcome_message}</p></EuiCallOut><EuiSpacer size="s" /></>
-            )}
-            {line.status === 'cancelled' && (
-              <>
-                <EuiCallOut size="s" color="text" iconType="trash" data-test-subj="sian-op-cancelled"
-                  title={line.discarded ? t('sian.flyout.discarded', { user: line.discarded.username ?? '—', date: formatDateTime(line.discarded.at) }) : t('sian.flyout.source_removed')}>
-                  {line.discarded?.reason && <p>{line.discarded.reason}</p>}
-                </EuiCallOut>
-                <EuiSpacer size="s" />
-              </>
-            )}
-            {['exported', 'accepted', 'accepted_with_errors'].includes(line.status) && (
-              <><EuiCallOut size="s" color="primary" iconType="lock" title={t('sian.flyout.immutable')} data-test-subj="sian-op-immutable" /><EuiSpacer size="s" /></>
-            )}
-
-            <EuiDescriptionList compressed type="responsiveColumn" listItems={derived} data-test-subj="sian-op-derived" />
-            <EuiSpacer size="s" />
-            <EuiText size="xs" color="subdued" data-test-subj="sian-op-derived-help"><p>{t('sian.flyout.derived_help')}</p></EuiText>
-            <EuiSpacer size="s" />
-            <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false} wrap>
-              <EuiFlexItem grow={false}><EuiText size="s"><strong>{t('sian.flyout.source')}</strong></EuiText></EuiFlexItem>
-              <EuiFlexItem grow={false}><EuiText size="s" data-test-subj="sian-op-source">{sourceText(line.source)}</EuiText></EuiFlexItem>
-              {sourcePath(line.source) && (
-                <EuiFlexItem grow={false}>
-                  <EuiButtonEmpty size="xs" iconType="popout" onClick={() => navigate(sourcePath(line.source))} data-test-subj="sian-op-source-open">{t('sian.flyout.open_source')}</EuiButtonEmpty>
-                </EuiFlexItem>
-              )}
-            </EuiFlexGroup>
-
-            {/* the DOP/IGP fields of a line that is not edited here: read-only */}
-            {!(editable.size > 0 && form) && <SianDopSection line={line} form={null} editable={NO_FIELDS} set={set} errorOn={null} error="" />}
-
-            {editable.size > 0 && form && (
-              <>
-                <EuiHorizontalRule margin="m" />
-                <EuiTitle size="xs"><h3>{t('sian.flyout.edit_title')}</h3></EuiTitle>
-                <EuiSpacer size="s" />
-                {stale && (
-                  <><EuiCallOut size="s" color="warning" title={t('sian.flyout.stale')} data-test-subj="sian-op-stale">
-                    <EuiButtonEmpty size="xs" onClick={() => { dirtyRef.current = false; setForm(formOf(line)); setStale(false) }} data-test-subj="sian-op-stale-reload">{t('sian.flyout.reload')}</EuiButtonEmpty>
-                  </EuiCallOut><EuiSpacer size="s" /></>
-                )}
-                <EuiForm component="form" onSubmit={save} data-test-subj="sian-op-edit">
-                  {field('code', t('sian.fields.code'), (
-                    <EuiSelect fullWidth options={codeOptions} value={form.code} onChange={(event) => set('code')(event.target.value)} data-test-subj="sian-op-code" />
-                  ), line.suggested_code ? t('sian.flyout.suggested_code', { code: line.suggested_code }) : undefined)}
-                  {field('operation_date', t('sian.fields.operation_date'), (
-                    <EuiFieldText fullWidth type="date" min={dateBounds?.[0] ?? undefined} max={dateBounds?.[1] ?? today} value={form.operation_date}
-                      onChange={(event) => set('operation_date')(event.target.value)} data-test-subj="sian-op-date" />
-                  ), dateBounds ? t('sian.flyout.date_bounds', { min: dateBounds[0], max: dateBounds[1] }) : undefined)}
-                  {field('category', t('sian.fields.category'), (
-                    <EuiSelect fullWidth value={form.category} onChange={(event) => set('category')(event.target.value)}
-                      options={categorySelect(form.category)}
-                      data-test-subj="sian-op-category" />
-                  ))}
-                  {field('category_end', t('sian.fields.category_end'), (
-                    <EuiSelect fullWidth value={form.category_end} onChange={(event) => set('category_end')(event.target.value)}
-                      options={categorySelect(form.category_end)} data-test-subj="sian-op-category-end" />
-                  ), t('sian.flyout.category_end_help'))}
-                  {field('document_type', t('sian.fields.document_type'), (
-                    <EuiSelect fullWidth value={form.document_type} onChange={(event) => set('document_type')(event.target.value)}
-                      options={DOCUMENT_TYPES.map((value) => ({ value, text: value ? t(`sian.document_types.${value}`) : '—' }))}
-                      data-test-subj="sian-op-document-type" />
-                  ), form.document_type === 'see_notes' ? t('sian.flyout.see_notes_help') : undefined)}
-                  {field('document_number', t('sian.fields.document_number'), (
-                    <EuiFieldText fullWidth maxLength={40} value={form.document_number} onChange={(event) => set('document_number')(event.target.value)} data-test-subj="sian-op-document-number" />
-                  ))}
-                  {field('document_date', t('sian.fields.document_date'), (
-                    <EuiFieldText fullWidth type="date" max={today} value={form.document_date} onChange={(event) => set('document_date')(event.target.value)} data-test-subj="sian-op-document-date" />
-                  ))}
-                  {field('notes', t('sian.fields.notes'), (
-                    <EuiTextArea fullWidth rows={2} maxLength={NOTES_MAX} value={form.notes} onChange={(event) => set('notes')(event.target.value)} data-test-subj="sian-op-notes" />
-                  ), t('sian.no_personal_data'))}
-                  {field('cold_extraction', '', (
-                    <EuiSwitch label={t('sian.fields.cold_extraction')} checked={form.cold_extraction} onChange={(event) => set('cold_extraction')(event.target.checked)} data-test-subj="sian-op-cold-extraction" />
-                  ))}
-                  {field('first_cold_pressing', '', (
-                    <EuiSwitch label={t('sian.fields.first_cold_pressing')} checked={form.first_cold_pressing} onChange={(event) => set('first_cold_pressing')(event.target.checked)} data-test-subj="sian-op-first-cold" />
-                  ))}
-                  <SianDopSection line={line} form={form} editable={editable} set={set} errorOn={errorOn} error={saveError} />
-                  <EuiFormRow fullWidth label={t('sian.reason')} helpText={`${t('sian.reason_help', { min: REASON_MIN, max: REASON_MAX })} ${t('sian.no_personal_data')}`}
-                    isInvalid={errorOn === 'reason'}>
-                    <EuiTextArea fullWidth rows={2} maxLength={REASON_MAX} value={reason} onChange={(event) => { setReason(event.target.value); setErrorOn(null) }}
-                      isInvalid={errorOn === 'reason'} data-test-subj="sian-op-reason" />
-                  </EuiFormRow>
-                  {saveError && !FORM_FIELDS.includes(errorOn) && <><EuiCallOut size="s" color="danger" iconType="error" title={saveError} data-test-subj="sian-op-save-error" /><EuiSpacer size="s" /></>}
-                  {saved && <><EuiCallOut size="s" color="success" iconType="check" title={t('sian.flyout.saved')} data-test-subj="sian-op-saved" /><EuiSpacer size="s" /></>}
-                  <OnlineOnly>
-                    <EuiButton type="submit" fill isLoading={saving} isDisabled={saving || !body} css={target} data-test-subj="sian-op-save">{t('sian.flyout.save')}</EuiButton>
-                  </OnlineOnly>
-                </EuiForm>
-              </>
-            )}
-
-            <EuiHorizontalRule margin="m" />
-            <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false} justifyContent="spaceBetween">
-              <EuiFlexItem grow={false}><EuiTitle size="xs"><h3>{t('sian.flyout.checks')}</h3></EuiTitle></EuiFlexItem>
-              {actions.includes('check') && (
-                <EuiFlexItem grow={false}>
-                  <OnlineOnly showReason={false}>
-                    <EuiButtonEmpty size="s" iconType="check" isLoading={checking} onClick={runCheck} css={target} data-test-subj="sian-op-check">{t('sian.actions.check')}</EuiButtonEmpty>
-                  </OnlineOnly>
-                </EuiFlexItem>
-              )}
-            </EuiFlexGroup>
-            <EuiSpacer size="s" />
-            <ChecksList results={line.check_results} onAction={onCheckAction}
-              canFix={{ subjectCode: canEdit && Boolean(line.customer), code: editable.has('code') }} />
-
-            {(line.revisions?.length ?? 0) > 1 && (
-              <>
-                <EuiHorizontalRule margin="m" />
-                <EuiTitle size="xs"><h3>{t('sian.flyout.revisions')}</h3></EuiTitle>
-                <EuiSpacer size="s" />
-                <div data-test-subj="sian-op-revisions">
-                  {line.revisions.map((revision) => (
-                    <EuiFlexGroup key={revision.id} gutterSize="s" alignItems="center" responsive={false} wrap data-test-subj={`sian-op-revision-${revision.id}`}>
-                      <EuiFlexItem grow={false}>
-                        <EuiButtonEmpty size="xs" isDisabled={revision.id === line.id} onClick={() => onOpenOperation?.(revision.id)} data-test-subj="sian-op-revision-open">
-                          {t('sian.flyout.revision', { revision: revision.revision })}
-                        </EuiButtonEmpty>
-                      </EuiFlexItem>
-                      <EuiFlexItem grow={false}><EuiBadge color="hollow">{t(`sian.actions_kind.${revision.action}`, { defaultValue: revision.action })}</EuiBadge></EuiFlexItem>
-                      <EuiFlexItem grow={false}><EuiBadge>{t(`sian.statuses.${revision.status}`, { defaultValue: revision.status })}</EuiBadge></EuiFlexItem>
-                      <EuiFlexItem grow={false}><EuiText size="xs">{kgText(revision.oil_kg)}{revision.oil_liters ? ` · ${litersText(revision.oil_liters)}` : ''}</EuiText></EuiFlexItem>
-                      {revision.sian_operation_number && <EuiFlexItem grow={false}><EuiText size="xs">{t('sian.sian_number', { number: revision.sian_operation_number })}</EuiText></EuiFlexItem>}
-                      {revision.correction_reason && <EuiFlexItem><EuiText size="xs" color="subdued">{revision.correction_reason}</EuiText></EuiFlexItem>}
-                    </EuiFlexGroup>
-                  ))}
-                </div>
-              </>
-            )}
-
-            <EuiHorizontalRule margin="m" />
-            <EuiTitle size="xs"><h3>{t('sian.flyout.history')}</h3></EuiTitle>
-            <EuiSpacer size="s" />
-            {(line.history ?? []).length === 0 ? (
-              <EuiText size="s" color="subdued"><p>{t('sian.flyout.history_none')}</p></EuiText>
-            ) : (
-              <EuiText size="xs" data-test-subj="sian-op-history">
-                <ul>
-                  {line.history.map((event, index) => (
-                    <li key={`${event.created_at}-${index}`}>
-                      {formatDateTime(event.created_at)} · {auditLabel(t, event.event_type)} · {event.actor ?? '—'}
-                      {event.status ? ` · ${t(`sian.statuses.${event.status}`, { defaultValue: event.status })}` : ''}
-                      {event.reason ? ` · ${event.reason}` : ''}
-                    </li>
-                  ))}
-                </ul>
-              </EuiText>
-            )}
-          </>
-        )}
-      </EuiFlyoutBody>
+    <FormDrawer
+      size="lg"
+      title={line ? `${codeLabel(line)} · ${subjectLabel(line, t)}` : t('sian.flyout.title')}
+      subtitle={line ? `${line.code?.description ?? t('sian.needs_code_hint')} · #${line.id} · ${line.source_key}` : undefined}
+      onClose={onClose}
+      footer={footer}
+      data-test-subj="sian-op-flyout"
+    >
+      {loadError && (
+        <ErrorAlert error={loadError} data-test-subj="sian-op-load-error">
+          <Button size="xs" variant="outline" color="red" mt="xs" onClick={() => load()} data-test-subj="sian-op-retry">{t('sian.retry')}</Button>
+        </ErrorAlert>
+      )}
+      {!line && !loadError && (
+        <Stack gap="xs" data-test-subj="sian-op-loading">
+          {Array.from({ length: 8 }, (_row, index) => <Skeleton key={index} height={12} radius="sm" />)}
+        </Stack>
+      )}
       {line && (
-        <EuiFlyoutFooter>
-          <EuiFlexGroup gutterSize="s" wrap responsive={false} justifyContent="flexEnd">
-            <EuiFlexItem grow={false}><EuiButtonEmpty onClick={onClose} css={target} data-test-subj="sian-op-close">{t('sian.close')}</EuiButtonEmpty></EuiFlexItem>
-            {actions.includes('outcome') && line.submission && (
-              <EuiFlexItem grow={false}>
-                <EuiButtonEmpty iconType="importAction" onClick={() => onShowSubmission?.(line.submission.id)} css={target} data-test-subj="sian-op-outcome">{t('sian.actions.outcome')}</EuiButtonEmpty>
-              </EuiFlexItem>
+        <>
+          <StatusBadges line={line} />
+          {actionNotice && notice('green', <IconCheck size={18} />, actionNotice, 'sian-op-notice')}
+          {line.needs_review && notice('yellow', <IconEye size={18} />, t('sian.flyout.needs_review'), 'sian-op-needs-review')}
+          {line.status === 'awaiting_second' && notice('yellow', <IconUsers size={18} />,
+            line.confirmed_by && line.confirmed_by === user?.username ? t('sian.flyout.awaiting_you', { user: line.confirmed_by }) : t('sian.flyout.awaiting', { user: line.confirmed_by ?? '—' }),
+            'sian-op-awaiting')}
+          {line.corrects_id && notice('blue', <IconArrowBackUp size={18} />, t(line.action === 'cancel' ? 'sian.flyout.cancels' : 'sian.flyout.corrects', { id: line.corrects_id }), 'sian-op-corrects', (
+            <Stack gap={4} align="flex-start">
+              {line.correction_reason && <Text size="sm" data-test-subj="sian-op-correction-reason">{line.correction_reason}</Text>}
+              <Button variant="subtle" size="xs" px={0} onClick={() => onOpenOperation?.(line.corrects_id)} data-test-subj="sian-op-open-corrected">{t('sian.flyout.open_corrected')}</Button>
+            </Stack>
+          ))}
+          {line.status === 'rejected' && notice('red', undefined, t('sian.flyout.rejected'), 'sian-op-rejected', <Text size="sm">{line.outcome_message}</Text>)}
+          {line.status === 'cancelled' && notice('gray', <IconTrash size={18} />,
+            line.discarded ? t('sian.flyout.discarded', { user: line.discarded.username ?? '—', date: formatDateTime(line.discarded.at) }) : t('sian.flyout.source_removed'),
+            'sian-op-cancelled', line.discarded?.reason ? <Text size="sm">{line.discarded.reason}</Text> : null)}
+          {['exported', 'accepted', 'accepted_with_errors'].includes(line.status) && notice('blue', <IconLock size={18} />, t('sian.flyout.immutable'), 'sian-op-immutable')}
+
+          <FieldList items={derived} data-test-subj="sian-op-derived" />
+          <Text size="xs" c="dimmed" data-test-subj="sian-op-derived-help">{t('sian.flyout.derived_help')}</Text>
+          <Group gap="sm" wrap="wrap">
+            <Text size="sm" fw={600}>{t('sian.flyout.source')}</Text>
+            <Text size="sm" data-test-subj="sian-op-source">{sourceText(line.source)}</Text>
+            {sourcePath(line.source) && (
+              <Button variant="subtle" size="xs" leftSection={<IconExternalLink size={14} />} onClick={() => navigate(sourcePath(line.source))} data-test-subj="sian-op-source-open">
+                {t('sian.flyout.open_source')}
+              </Button>
             )}
-            {canConfirm && actions.includes('manual') && (
-              <EuiFlexItem grow={false}><OnlineOnly showReason={false}><EuiButtonEmpty onClick={() => setModal('manual')} css={target} data-test-subj="sian-op-manual">{t('sian.actions.manual')}</EuiButtonEmpty></OnlineOnly></EuiFlexItem>
+          </Group>
+
+          {/* the DOP/IGP fields of a line that is not edited here: read-only */}
+          {!(editable.size > 0 && form) && <SianDopSection line={line} form={null} editable={NO_FIELDS} set={set} errorOn={null} error="" />}
+
+          {editable.size > 0 && form && (
+            <>
+              <Divider />
+              <Title order={3} size="h5">{t('sian.flyout.edit_title')}</Title>
+              {stale && notice('yellow', undefined, t('sian.flyout.stale'), 'sian-op-stale', (
+                <Button variant="subtle" size="xs" px={0} onClick={() => { dirtyRef.current = false; setForm(formOf(line)); setStale(false) }} data-test-subj="sian-op-stale-reload">
+                  {t('sian.flyout.reload')}
+                </Button>
+              ))}
+              <form onSubmit={save} noValidate data-test-subj="sian-op-edit">
+                <Stack gap="sm">
+                  {editable.has('code') && (
+                    <NativeSelect label={t('sian.fields.code')} data={codeOptions} value={form.code} onChange={onText('code')} error={fieldError('code')}
+                      description={line.suggested_code ? t('sian.flyout.suggested_code', { code: line.suggested_code }) : undefined} data-test-subj="sian-op-code" />
+                  )}
+                  {editable.has('operation_date') && (
+                    <DateField label={t('sian.fields.operation_date')} min={dateBounds?.[0] ?? undefined} max={dateBounds?.[1] ?? today} value={form.operation_date}
+                      onChange={set('operation_date')} error={fieldError('operation_date')}
+                      description={dateBounds ? t('sian.flyout.date_bounds', { min: dateBounds[0], max: dateBounds[1] }) : undefined} data-test-subj="sian-op-date" />
+                  )}
+                  {editable.has('category') && (
+                    <NativeSelect label={t('sian.fields.category')} data={categorySelect(form.category)} value={form.category} onChange={onText('category')}
+                      error={fieldError('category')} data-test-subj="sian-op-category" />
+                  )}
+                  {editable.has('category_end') && (
+                    <NativeSelect label={t('sian.fields.category_end')} data={categorySelect(form.category_end)} value={form.category_end} onChange={onText('category_end')}
+                      description={t('sian.flyout.category_end_help')} error={fieldError('category_end')} data-test-subj="sian-op-category-end" />
+                  )}
+                  {editable.has('document_type') && (
+                    <NativeSelect label={t('sian.fields.document_type')} value={form.document_type} onChange={onText('document_type')}
+                      data={DOCUMENT_TYPES.map((value) => ({ value, label: value ? t(`sian.document_types.${value}`) : '—' }))}
+                      description={form.document_type === 'see_notes' ? t('sian.flyout.see_notes_help') : undefined}
+                      error={fieldError('document_type')} data-test-subj="sian-op-document-type" />
+                  )}
+                  {editable.has('document_number') && (
+                    <TextInput label={t('sian.fields.document_number')} maxLength={40} value={form.document_number} onChange={onText('document_number')}
+                      error={fieldError('document_number')} data-test-subj="sian-op-document-number" />
+                  )}
+                  {editable.has('document_date') && (
+                    <DateField label={t('sian.fields.document_date')} max={today} value={form.document_date} onChange={set('document_date')}
+                      error={fieldError('document_date')} data-test-subj="sian-op-document-date" />
+                  )}
+                  {editable.has('notes') && (
+                    <Textarea label={t('sian.fields.notes')} autosize minRows={2} maxLength={NOTES_MAX} value={form.notes} onChange={onText('notes')}
+                      description={t('sian.no_personal_data')} error={fieldError('notes')} data-test-subj="sian-op-notes" />
+                  )}
+                  {editable.has('cold_extraction') && (
+                    <Switch label={t('sian.fields.cold_extraction')} checked={form.cold_extraction} onChange={(event) => set('cold_extraction')(event.currentTarget.checked)}
+                      error={fieldError('cold_extraction')} data-test-subj="sian-op-cold-extraction" />
+                  )}
+                  {editable.has('first_cold_pressing') && (
+                    <Switch label={t('sian.fields.first_cold_pressing')} checked={form.first_cold_pressing} onChange={(event) => set('first_cold_pressing')(event.currentTarget.checked)}
+                      error={fieldError('first_cold_pressing')} data-test-subj="sian-op-first-cold" />
+                  )}
+                  <SianDopSection line={line} form={form} editable={editable} set={set} errorOn={errorOn} error={saveError} />
+                  <Textarea label={t('sian.reason')} autosize minRows={2} maxLength={REASON_MAX} value={reason}
+                    description={`${t('sian.reason_help', { min: REASON_MIN, max: REASON_MAX })} ${t('sian.no_personal_data')}`}
+                    onChange={(event) => { setReason(event.currentTarget.value); setErrorOn(null) }}
+                    error={errorOn === 'reason'} data-test-subj="sian-op-reason" />
+                  {saveError && !FORM_FIELDS.includes(errorOn) && <ErrorAlert error={saveError} data-test-subj="sian-op-save-error" />}
+                  {saved && notice('green', <IconCheck size={18} />, t('sian.flyout.saved'), 'sian-op-saved')}
+                  <Group>
+                    <OnlineOnly>
+                      <Button type="submit" loading={saving} disabled={saving || !body} data-test-subj="sian-op-save">{t('sian.flyout.save')}</Button>
+                    </OnlineOnly>
+                  </Group>
+                </Stack>
+              </form>
+            </>
+          )}
+
+          <Divider />
+          <Group justify="space-between" gap="sm">
+            <Title order={3} size="h5">{t('sian.flyout.checks')}</Title>
+            {actions.includes('check') && (
+              <OnlineOnly showReason={false}>
+                <Button variant="subtle" size="xs" leftSection={<IconCheck size={14} />} loading={checking} onClick={runCheck} data-test-subj="sian-op-check">{t('sian.actions.check')}</Button>
+              </OnlineOnly>
             )}
-            {canConfirm && actions.includes('discard') && (
-              <EuiFlexItem grow={false}><OnlineOnly showReason={false}><EuiButton color="danger" onClick={() => setModal('discard')} css={target} data-test-subj="sian-op-discard">{t('sian.actions.discard')}</EuiButton></OnlineOnly></EuiFlexItem>
-            )}
-            {canConfirm && actions.includes('unconfirm') && (
-              <EuiFlexItem grow={false}><OnlineOnly showReason={false}><EuiButton onClick={() => setModal('unconfirm')} css={target} data-test-subj="sian-op-unconfirm">{t('sian.actions.unconfirm')}</EuiButton></OnlineOnly></EuiFlexItem>
-            )}
-            {canConfirm && actions.includes('rettifica') && (
-              <EuiFlexItem grow={false}><OnlineOnly showReason={false}><EuiButton onClick={() => { setRettificaAction(rettificaActions[0]); setModal('rettifica') }} css={target} data-test-subj="sian-op-rettifica">{t('sian.actions.rettifica')}</EuiButton></OnlineOnly></EuiFlexItem>
-            )}
-            {canConfirm && actions.includes('confirm') && (
-              <EuiFlexItem grow={false}><OnlineOnly showReason={false}><EuiButton fill onClick={() => { setConfirmLines([line]); setModal('confirm') }} css={target} data-test-subj="sian-op-confirm">{t('sian.actions.confirm')}</EuiButton></OnlineOnly></EuiFlexItem>
-            )}
-          </EuiFlexGroup>
-        </EuiFlyoutFooter>
+          </Group>
+          <ChecksList results={line.check_results} onAction={onCheckAction}
+            canFix={{ subjectCode: canEdit && Boolean(line.customer), code: editable.has('code') }} />
+
+          {(line.revisions?.length ?? 0) > 1 && (
+            <>
+              <Divider />
+              <Title order={3} size="h5">{t('sian.flyout.revisions')}</Title>
+              <Stack gap={4} data-test-subj="sian-op-revisions">
+                {line.revisions.map((revision) => (
+                  <Group key={revision.id} gap="xs" wrap="wrap" data-test-subj={`sian-op-revision-${revision.id}`}>
+                    <Button variant="subtle" size="xs" disabled={revision.id === line.id} onClick={() => onOpenOperation?.(revision.id)} data-test-subj="sian-op-revision-open">
+                      {t('sian.flyout.revision', { revision: revision.revision })}
+                    </Button>
+                    <Badge variant="outline" color="gray">{t(`sian.actions_kind.${revision.action}`, { defaultValue: revision.action })}</Badge>
+                    <Badge variant="light" color="gray">{t(`sian.statuses.${revision.status}`, { defaultValue: revision.status })}</Badge>
+                    <Text size="xs">{kgText(revision.oil_kg)}{revision.oil_liters ? ` · ${litersText(revision.oil_liters)}` : ''}</Text>
+                    {revision.sian_operation_number && <Text size="xs">{t('sian.sian_number', { number: revision.sian_operation_number })}</Text>}
+                    {revision.correction_reason && <Text size="xs" c="dimmed">{revision.correction_reason}</Text>}
+                  </Group>
+                ))}
+              </Stack>
+            </>
+          )}
+
+          <Divider />
+          <Title order={3} size="h5">{t('sian.flyout.history')}</Title>
+          {(line.history ?? []).length === 0 ? (
+            <Text size="sm" c="dimmed">{t('sian.flyout.history_none')}</Text>
+          ) : (
+            <List size="xs" spacing={2} data-test-subj="sian-op-history">
+              {line.history.map((event, index) => (
+                <List.Item key={`${event.created_at}-${index}`}>
+                  {formatDateTime(event.created_at)} · {auditLabel(t, event.event_type)} · {event.actor ?? '—'}
+                  {event.status ? ` · ${t(`sian.statuses.${event.status}`, { defaultValue: event.status })}` : ''}
+                  {event.reason ? ` · ${event.reason}` : ''}
+                </List.Item>
+              ))}
+            </List>
+          )}
+        </>
       )}
 
       {modal === 'confirm' && confirmLines && (
@@ -599,39 +536,41 @@ export default function SianOperationFlyout({ operationId, user, policy, codes =
           onDone={() => { setModal(null); setConfirmLines(null); setActionNotice(t('sian.flyout.confirm_done')); onChanged?.(); load() }} />
       )}
       {(modal === 'unconfirm' || modal === 'discard') && line && (
-        <SianReasonModal
+        <ReasonModal
           title={t(`sian.flyout.${modal}_title`)}
           description={t(`sian.flyout.${modal}_help`)}
-          confirmText={t(`sian.actions.${modal}`)}
+          confirmLabel={t(`sian.actions.${modal}`)}
           danger={modal === 'discard'}
+          minLength={REASON_MIN}
+          maxLength={REASON_MAX}
           testSubj={`sian-${modal}`}
           onConfirm={lineAction(modal)}
-          onCancel={() => setModal(null)}
+          onClose={() => setModal(null)}
         />
       )}
       {modal === 'rettifica' && line && (
-        <SianReasonModal
+        <ReasonModal
           title={t('sian.flyout.rettifica_title')}
           description={t('sian.flyout.rettifica_help')}
-          confirmText={t('sian.actions.rettifica')}
+          confirmLabel={t('sian.actions.rettifica')}
+          danger={false}
+          minLength={REASON_MIN}
+          maxLength={REASON_MAX}
           testSubj="sian-rettifica"
           onConfirm={lineAction('rettifica')}
-          onCancel={() => setModal(null)}
+          onClose={() => setModal(null)}
         >
-          <EuiRadioGroup
-            idSelected={`sian-rettifica-${rettificaAction}`}
-            onChange={(id) => setRettificaAction(id.replace('sian-rettifica-', ''))}
-            options={rettificaActions.map((value) => ({ id: `sian-rettifica-${value}`, label: t(`sian.rettifica_actions.${value}`), 'data-test-subj': `sian-rettifica-action-${value}` }))}
-            name="sian-rettifica-action"
-          />
-          {line.source_present === true && (
-            <EuiText size="xs" color="subdued" data-test-subj="sian-rettifica-source-present"><p>{t('sian.flyout.rettifica_source_present')}</p></EuiText>
-          )}
-          {line.source_present === false && (
-            <EuiText size="xs" color="subdued" data-test-subj="sian-rettifica-source-gone"><p>{t('sian.flyout.rettifica_source_gone')}</p></EuiText>
-          )}
-          {policy?.sian_rettifica_four_eyes && <EuiText size="xs" color="subdued"><p>{t('sian.flyout.rettifica_four_eyes')}</p></EuiText>}
-        </SianReasonModal>
+          <Radio.Group value={rettificaAction} onChange={setRettificaAction} name="sian-rettifica-action">
+            <Stack gap="xs">
+              {rettificaActions.map((value) => (
+                <Radio key={value} value={value} label={t(`sian.rettifica_actions.${value}`)} wrapperProps={{ 'data-test-subj': `sian-rettifica-action-${value}` }} />
+              ))}
+            </Stack>
+          </Radio.Group>
+          {line.source_present === true && <Text size="xs" c="dimmed" data-test-subj="sian-rettifica-source-present">{t('sian.flyout.rettifica_source_present')}</Text>}
+          {line.source_present === false && <Text size="xs" c="dimmed" data-test-subj="sian-rettifica-source-gone">{t('sian.flyout.rettifica_source_gone')}</Text>}
+          {policy?.sian_rettifica_four_eyes && <Text size="xs" c="dimmed">{t('sian.flyout.rettifica_four_eyes')}</Text>}
+        </ReasonModal>
       )}
       {modal === 'manual' && line && (
         <SianManualModal sourceKey={line.source_key} operationDate={line.operation_date} policy={policy}
@@ -639,16 +578,14 @@ export default function SianOperationFlyout({ operationId, user, policy, codes =
           onDone={(saved) => { setModal(null); setActionNotice(t('sian.manual.done')); onChanged?.(); if (saved?.id && saved.id !== line.id) onOpenOperation?.(saved.id); else load() }} />
       )}
       {modal === 'subject' && line?.customer && (
-        <EuiModal onClose={() => setModal(null)} data-test-subj="sian-subject-modal">
-          <EuiModalHeader><EuiModalHeaderTitle>{t('sian.subject.title')}</EuiModalHeaderTitle></EuiModalHeader>
-          <EuiModalBody>
-            <EuiText size="s"><p>{line.customer.customer_number}</p></EuiText>
+        <Modal opened onClose={() => setModal(null)} title={t('sian.subject.title')} attributes={{ content: { 'data-test-subj': 'sian-subject-modal' } }}>
+          <Stack gap="sm" pb="sm">
+            <Text size="sm">{line.customer.customer_number}</Text>
             <SianSubjectCodeField customer={line.customer} hasCode={line.customer.has_subject_code} user={user} embedded
               onChanged={() => { onChanged?.(); load() }} />
-            <EuiSpacer size="m" />
-          </EuiModalBody>
-        </EuiModal>
+          </Stack>
+        </Modal>
       )}
-    </EuiFlyout>
+    </FormDrawer>
   )
 }

@@ -238,8 +238,8 @@ describe('the quality route', () => {
   })
 })
 
-// ADM-4 filled the SIAN registry in (amministrazione-sian-pacchetti.md §9.5): the route opens its
-// page, with its title, its tabs and the notice that the export layout is provisional; it reads
+// The SIAN registry route opens its page, with its title, its tabs and the one-line notice that
+// the export layout is provisional; it reads
 // the lines, the codes, the SIAN policy and the campaigns, and writes nothing.
 describe('the SIAN registry route', () => {
   it('opens the registry with its tabs and reads only', async () => {
@@ -254,7 +254,8 @@ describe('the SIAN registry route', () => {
     const Component = await pageOf('sian_registry')
     render(<EuiProvider colorMode="light"><MemoryRouter initialEntries={['/sian_registry']}><Component user={as('office')} refreshUser={vi.fn()} /></MemoryRouter></EuiProvider>)
     expect(within(screen.getByTestId('sian-page')).getByRole('heading', { name: 'Registro SIAN', level: 1 })).toBeInTheDocument()
-    expect(screen.getByTestId('sian-provisional-notice')).toHaveTextContent('S-AGE-ABAA-C3-11002')
+    expect(screen.getByTestId('sian-provisional-notice')).toHaveTextContent('Il file d\'invio è in formato provvisorio')
+    expect(screen.getByTestId('sian-provisional-help')).toHaveAttribute('href', expect.stringContaining('funzioni/sian/invio/'))
     expect(['drafts', 'confirmed', 'sent', 'submissions', 'all', 'codes'].map((id) => screen.getByTestId(`sian-tab-${id}`).textContent))
       .toEqual(['Da rivedere', 'Confermate', 'Inviate', 'Invii ed esiti', 'Tutte', 'Codici'])
     expect(await screen.findByTestId('sian-empty')).toHaveTextContent('Nessuna bozza da rivedere')

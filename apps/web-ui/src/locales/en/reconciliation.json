@@ -6,7 +6,7 @@
     "sian_rebuild_failed": "Creating the SIAN draft failed.",
     "sian_mismatch": "oil {{oil}}, in the SIAN {{registered}}",
     "sian_missing": "oil {{oil}} not registered",
-    "description": "For every partita olives, oil, SIAN, due, collected and certified; every difference is an item to fix or close with a reason.",
+    "description": "Olives, oil, SIAN and payments of every partita: each difference is fixed or closed with a reason.",
     "tab_partite": "By partita",
     "tab_items": "Open items",
     "codes": {
@@ -102,7 +102,8 @@
       "payments": "Payments",
       "credits": "Credits",
       "credit": "Partita {{number}}: {{amount}}",
-      "load_failed": "Could not load the document."
+      "load_failed": "Could not load the document.",
+      "title": "Document"
     },
     "link": {
       "load_failed": "Cannot read the customer's credits and payments.",

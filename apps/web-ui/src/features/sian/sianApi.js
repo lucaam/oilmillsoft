@@ -1,8 +1,5 @@
-// Shared helpers of the SIAN registry (ADM-4, docs/specs/amministrazione-sian-pacchetti.md §9.4,
-// §9.5; domain opinion of wave F §2): the vocabulary of the lines (states, actions, codes of the
-// checks), the API paths, the Idempotency-Key of a submission, the translated text of a refusal,
-// the labels of subjects, tanks and documents, the downloads. Every request goes through
-// lib/api.js; quantities stay the API's decimal strings and are formatted by lib/format.js.
+// The vocabulary of the SIAN registry (states, codes of the checks), its API paths, the
+// Idempotency-Key of a submission, the text of a refusal and the labels of a line.
 import { useMemo, useRef } from 'react'
 import i18n from '../../i18n'
 import { ApiError, apiFetch, describeError } from '../../lib/api'
@@ -15,26 +12,28 @@ export const STATUSES = Object.freeze([
 ])
 export const OPEN_STATUSES = Object.freeze(['draft', 'awaiting_second', 'confirmed'])
 export const SENT_STATUSES = Object.freeze(['exported', 'accepted', 'accepted_with_errors', 'rejected'])
-export const STATUS_COLORS = Object.freeze({
-  draft: 'hollow',
+// the tone of StatusBadge for each state of a line, of its deadline and of its checks
+export const STATUS_TONES = Object.freeze({
+  draft: 'neutral',
   awaiting_second: 'warning',
-  confirmed: 'primary',
-  exported: 'accent',
+  confirmed: 'brand',
+  exported: 'secondary',
   accepted: 'success',
   accepted_with_errors: 'warning',
   rejected: 'danger',
-  cancelled: 'default',
+  cancelled: 'neutral',
 })
-export const DUE_COLORS = Object.freeze({ overdue: 'danger', soon: 'warning', ok: 'hollow', late: 'danger' })
-export const HEALTH_COLORS = Object.freeze({ block: 'danger', warn: 'warning', ok: 'success', unchecked: 'subdued' })
-export const DOCUMENT_TYPES = Object.freeze(['', 'ddt', 'customer_ddt', 'invoice', 'commercial', 'none', 'see_notes', 'certificate'])
+export const DUE_TONES = Object.freeze({ overdue: 'danger', soon: 'warning', ok: 'neutral', late: 'danger' })
+export const HEALTH_TONES = Object.freeze({ block: 'danger', warn: 'warning', ok: 'success', unchecked: 'neutral' })
+// the backend's SianOperation.DOCUMENT_TYPE_CHOICES, in its order
+export const DOCUMENT_TYPES = Object.freeze(['', 'ddt', 'customer_ddt', 'invoice', 'commercial', 'none', 'see_notes', 'lab_report', 'fir', 'receipt', 'certificate'])
 // the oil categories of the shared vocabulary (backend oil_categories.py): the policy GET gives
 // them with the guide's labels and whether they carry an origin (`categories[]`)
 export const CATEGORIES = Object.freeze(['evo', 'virgin', 'lampante', 'pending'])
 export const PENDING = 'pending'
 // what a classification attributes (never "in attesa")
 export const CLASSIFICATION_TARGETS = Object.freeze(['evo', 'virgin', 'lampante'])
-// the categories that carry an origin when the policy does not say (guida v6 §7.6 p. 55: not the lampante)
+// the categories that carry an origin when the policy does not say (not the lampante, guida SIAN v6 §7.6)
 const WITH_ORIGIN = Object.freeze(['evo', 'virgin', 'pending'])
 // the codes a manual entry records without a fact of the system (the policy's `manual_codes`)
 export const MANUAL_CODES = Object.freeze(['O0', 'O1', 'T10', 'T11', 'Z'])
@@ -42,10 +41,10 @@ export const MANUAL_CODES = Object.freeze(['O0', 'O1', 'T10', 'T11', 'Z'])
 export const THIRD_PARTY_MANUAL_CODES = Object.freeze(['T10', 'T11'])
 export const CHANGE_CODES = Object.freeze(['T10', 'T11', 'O0', 'O1'])
 export const CLASSIFY_CODES = Object.freeze(['T10', 'O0']) // from "in attesa di classificazione"
-// the macro-areas of the origin (guida v6 §7.6 p. 55) when the policy does not list them
+// the macro-areas of the origin when the policy does not list them
 export const ORIGIN_CODES = Object.freeze(Array.from({ length: 14 }, (_value, index) => String(index + 1)))
-// the fields of the DOP/IGP oil a draft may complete (guida v6 §11.2 pp. 105-106), in the PATCH
-// under their own names, in the line's body under `dop`
+// the fields of the DOP/IGP oil a draft may complete: in the PATCH under their own names, in the
+// line's body under `dop`
 export const DOP_FIELDS = Object.freeze([
   { name: 'harvest_date', type: 'date' },
   { name: 'harvest_time', type: 'time' },
@@ -78,8 +77,7 @@ export const REASON_MAX = 300
 export const NOTES_MAX = 1000
 export const PAGE_SIZE = 25
 export const OUTCOME_FILE_MAX_BYTES = 2 * 1024 * 1024
-export const PROVISIONAL_ADAPTER = 'provisional_csv_v0'
-// the realtime events that change what the registry shows (§9.5)
+// the realtime events that change what the registry shows
 export const SIAN_EVENTS = Object.freeze(['sian.', 'stock.', 'queue.', 'bottling.'])
 
 // --- paths ------------------------------------------------------------------------------------
@@ -105,7 +103,6 @@ export const paths = Object.freeze({
   classifications: '/sian/classifications/',
   classification: (id) => `/sian/classifications/${id}/`,
   classificationReverse: (id) => `/sian/classifications/${id}/reverse/`,
-  // the domain fix of wave H (A-2): the certifications of the mill's DOP/IGP oil (C9)
   certifications: '/sian/certifications/',
   certificationVoid: (id) => `/sian/certifications/${id}/void/`,
   tanks: '/storage-tanks/',
@@ -287,8 +284,8 @@ export function failedChecks(results) {
 
 // --- downloads --------------------------------------------------------------------------------
 
-// A file of the API (the ZIP of a submission): through lib/download.js, saved to disk with the
-// name of the answer's Content-Disposition (never personal data in it, §1.4), never opened in a tab.
+// A file of the API (the ZIP of a submission), saved with the name of its Content-Disposition
+// (never personal data in it), never opened in a tab.
 export const downloadFile = (path, fallbackName) => downloadApiFile(path, fallbackName)
 
 // --- reads shared by the tabs and the flyout ---------------------------------------------------

@@ -1,12 +1,8 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { EuiProvider } from '@elastic/eui'
-import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { Route, Routes, useLocation } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-const toasts = []
-vi.mock('../../../notifications/NotificationProvider', () => ({
-  useNotificationContext: () => ({ addToast: (toast) => toasts.push(toast) }),
-}))
+vi.mock('../../../notifications/NotificationProvider', () => import('./toasts'))
 
 import ReconciliationPage from '../../../pages/ReconciliationPage'
 import SianCodesTab from '../SianCodesTab'
@@ -15,8 +11,10 @@ import SianPolicyPanel from '../SianPolicyPanel'
 import SianSubjectCodeField from '../SianSubjectCodeField'
 import SianSubmissionsTab from '../SianSubmissionsTab'
 import { TankCapacityKgCell } from '../TankCapacityKg'
+import { renderUi } from '../../../test/renderUi'
+import { clearToasts, findToast } from './toasts'
 
-// ADM-4 (amministrazione-sian-pacchetti.md §9.5): the deadlines of the dashboard, the `sian`
+// The SIAN deadlines of the dashboard, the `sian`
 // section of the administrative rules, the submissions with the download, the upload and the
 // outcome, the codes of the superuser, the customer's subject code, the tank's capacity in kg and
 // the SIAN actions of the reconciliation.
@@ -52,18 +50,10 @@ function Where() {
   const location = useLocation()
   return <div data-test-subj="where">{`${location.pathname}${location.search}`}</div>
 }
-const wrap = (node, path = '/') => render(
-  <EuiProvider colorMode="light">
-    <MemoryRouter initialEntries={[path]}>
-      <Routes>
-        <Route path="*" element={<>{node}<Where /></>} />
-      </Routes>
-    </MemoryRouter>
-  </EuiProvider>,
-)
+const wrap = (node, path = '/') => renderUi(<Routes><Route path="*" element={<>{node}<Where /></>} /></Routes>, { route: path })
 
 afterEach(() => {
-  toasts.length = 0
+  clearToasts()
   vi.unstubAllGlobals()
 })
 
@@ -218,7 +208,7 @@ describe('SianSubmissionsTab', () => {
       { operation_id: 12, outcome: 'rejected', message: 'Botte sconosciuta' },
     ] })
     expect(writes[0].headers['Idempotency-Key']).toBeTruthy()
-    expect(toasts.at(-1)).toMatchObject({ color: 'success', text: 'Nuove revisioni in bozza: 1.' })
+    await findToast('Nuove revisioni in bozza: 1.', 'green')
   })
 
   it('sends the outcome file as multipart and shows a line that is not in the submission', async () => {
@@ -347,7 +337,7 @@ describe('the SIAN in the reconciliation', () => {
     fireEvent.click(within(row).getByTestId('recon-action-create_sian_draft'))
     await waitFor(() => expect(writes).toHaveLength(1))
     expect(writes[0]).toMatchObject({ method: 'POST', path: '/sian/operations/rebuild/', body: { ticket_id: 40 } })
-    await waitFor(() => expect(toasts.at(-1)).toMatchObject({ color: 'success', title: 'Bozze SIAN della partita: create 1, già presenti 0.' }))
+    await findToast('Bozze SIAN della partita: create 1, già presenti 0.', 'green')
   })
 
   it('records by hand on the item\'s source key, and opens the line of a mismatch', async () => {
@@ -384,7 +374,7 @@ describe('the SIAN in the reconciliation', () => {
   })
 
   it('follows the backend\'s narrowing: the manual entry by sian_confirm_roles, the draft by the administrators', async () => {
-    // the server lists the actions by role (fix round of wave F): the UI keeps the same rule
+    // the server lists the actions by role: the UI keeps the same rule
     server([[/^GET \/reconciliation\/items\//, { count: 1, page: 1, page_size: 25, results: [item('MILLING_WITHOUT_SIAN', { batch_id: 5, oil_kg: '48.00', source_key: 'batch:5:T0A' }, ['create_sian_draft', 'open_sian_line', 'record_manual_sian'])], sian_available: true }]])
     wrap(<ReconciliationPage user={{ ...office, policy_roles: { sian_confirm_roles: 'staff' } }} />, '/reconciliation?tab=items')
     const row = await screen.findByTestId('recon-item-row-90')
