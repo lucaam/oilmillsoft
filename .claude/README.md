@@ -85,7 +85,7 @@ Indice degli agenti (`.claude/agents/`) e delle skill (`.claude/skills/`) del pr
 
 ## Regole comuni a tutti gli agenti
 - **Guardia**: gli agenti con Bash hanno un hook (`.claude/hooks/guardia_bash.py`) che blocca `docker compose` senza `-p` o con `-p oilmillsoft`, i comandi sui container e sui volumi `oilmillsoft`, `git push` e `gh pr create/merge`, gli E2E senza `flock` o senza un `E2E_PROJECT` proprio, e le suite complete senza il lock. Autoverifica: `python3 .claude/hooks/guardia_bash.py --prova`. Gli hook di un agente di progetto girano solo se la cartella è fidata (dialogo di fiducia del workspace). La guardia non vale per la sessione principale.
-- **Una suite pesante alla volta**: pytest completo, vitest completo ed E2E girano sotto `flock /tmp/oilmill-e2e.lock`, uno alla volta su tutta la macchina (8 core). Mentre si itera, solo test mirati.
+- **Due lock per la macchina** (8 core). Gli E2E girano uno alla volta sotto `flock /tmp/oilmill-e2e.lock`. Le suite complete (pytest del backend, vitest completo con `--maxWorkers=2`) girano una alla volta sotto `flock /tmp/oilmill-suite.lock`. Insieme girano al massimo un E2E e una suite. Mentre si itera, solo test mirati, senza lock.
 - **Mai** il progetto compose `oilmillsoft`, cioè `docker compose` senza `-p`: è lo stack di sviluppo del titolare. I test girano con `-p oilmill-<nome>-test`, gli E2E con `E2E_PROJECT=oilmill-<nome>-e2e` sotto `flock /tmp/oilmill-e2e.lock`.
 - Gli agenti che scrivono lavorano nel proprio ambito. Si fermano, invece di procedere, se devono toccare un file fuori ambito, cambiare un contratto, aggiungere una dipendenza o una migrazione non prevista.
 - Ogni agente chiude il report con uno stato: `FATTO`, `FATTO_CON_DUBBI`, `BLOCCATO` o `SERVE_CONTESTO`.

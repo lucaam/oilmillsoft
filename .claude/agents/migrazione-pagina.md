@@ -104,7 +104,7 @@ backend. Un test di caratterizzazione non si modifica per farlo passare dopo la 
 
 ## Esecuzione in parallelo
 - Mentre iteri lancia solo i test della pagina o del componente (`npm run -w apps/web-ui test -- --run <file>`).
-- Il vitest completo è una suite pesante: gira sotto il lock della macchina, una alla volta, e in un'ondata con `--maxWorkers=2` (`flock /tmp/oilmill-e2e.lock npm run -w apps/web-ui test -- --run --maxWorkers=2`).
+- Il vitest completo è una suite pesante: gira sotto il lock delle suite (`/tmp/oilmill-suite.lock`), una alla volta, e in un'ondata con `--maxWorkers=2` (`flock /tmp/oilmill-suite.lock npm run -w apps/web-ui test -- --run --maxWorkers=2`).
 - eslint solo con `npm run -w apps/web-ui lint`: lanciato dalla root (`npx eslint apps/web-ui/...`) non trova la config ed esce con 2.
 
 ## Quando un test è rosso

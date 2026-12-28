@@ -126,7 +126,7 @@ nome nuovo".
 ## Prima di dichiarare finito
 Dalla root del checkout esegui e riporta l'esito con i numeri:
 1. `npm run -w apps/web-ui lint`
-2. `flock /tmp/oilmill-e2e.lock npm run -w apps/web-ui test -- --run --maxWorkers=2`
+2. `flock /tmp/oilmill-suite.lock npm run -w apps/web-ui test -- --run --maxWorkers=2`
 3. `npm run -w apps/web-ui build`
 4. `node .claude/skills/caccia-slop/scripts/test_subj.mjs --base <commit di partenza>` (uscita 0)
 5. `bash .claude/skills/caccia-slop/scripts/misura_frontend.sh <file toccati>`: nessun callout fatto a mano, `TOUCH_TARGET`, import EUI o `NumberInput` nuovi
@@ -136,7 +136,7 @@ Se serve un cambio del contratto API, descrivilo con precisione per l'agente bac
 
 ## Esecuzione in parallelo
 - Mentre iteri lancia solo i test della pagina o del componente (`npm run -w apps/web-ui test -- --run <file>`).
-- Il vitest completo è una suite pesante: gira sotto il lock della macchina, una alla volta, e in un'ondata con `--maxWorkers=2` (`flock /tmp/oilmill-e2e.lock npm run -w apps/web-ui test -- --run --maxWorkers=2`).
+- Il vitest completo è una suite pesante: gira sotto il lock delle suite (`/tmp/oilmill-suite.lock`), una alla volta, e in un'ondata con `--maxWorkers=2` (`flock /tmp/oilmill-suite.lock npm run -w apps/web-ui test -- --run --maxWorkers=2`).
 - eslint solo con `npm run -w apps/web-ui lint`: lanciato dalla root (`npx eslint apps/web-ui/...`) non trova la config ed esce con 2.
 
 ## Quando un test è rosso

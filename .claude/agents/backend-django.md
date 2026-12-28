@@ -70,7 +70,7 @@ Prima di scrivere il test, nomina il cambio di produzione che lo farebbe fallire
 - Nelle factory i tempi sono `factory.LazyFunction(lambda: timezone.now())`, mai `LazyFunction(timezone.now)`.
 
 ## Esecuzione dei test
-- Sempre con un progetto compose tuo: `flock /tmp/oilmill-e2e.lock docker compose -p oilmill-<nome>-test --profile test run --rm backend-test` (suite completa, sotto il lock della macchina: una suite pesante alla volta) oppure `... run --rm backend-test pytest -q -p no:cacheprovider <file> -k <nome>`.
+- Sempre con un progetto compose tuo: `flock /tmp/oilmill-suite.lock docker compose -p oilmill-<nome>-test --profile test run --rm backend-test` (suite completa, sotto il lock della macchina: una suite pesante alla volta) oppure `... run --rm backend-test pytest -q -p no:cacheprovider <file> -k <nome>`.
 - Mai `-p oilmillsoft` né un comando compose senza `-p`: è lo stack di sviluppo del titolare. Non fermarlo, non riavviarlo.
 - La suite completa supera i 3000 test: lanciala in background.
 - Alla fine `docker compose -p oilmill-<nome>-test --profile test down -v --remove-orphans`.

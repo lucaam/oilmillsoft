@@ -10,9 +10,9 @@ Refused, when the command is really run (command position, not text in a grep or
 - git push; gh pr create/merge, gh release create (only the owner authorizes them);
 - dev/e2e/run.sh without the machine lock (flock /tmp/oilmill-e2e.lock) or without a project
   of its own (E2E_PROJECT=<name>-e2e, not the shared default oilmill-e2e);
-- a FULL suite without the machine lock: backend-test with its default command or a pytest with
-  no file and no -k, and the whole vitest run of apps/web-ui. One heavy suite at a time on the
-  machine (8 cores); targeted tests need no lock.
+- a FULL suite without a lock: backend-test with its default command or a pytest with no file and
+  no -k, and the whole vitest run of apps/web-ui, under flock /tmp/oilmill-suite.lock (the E2E lock
+  is accepted too). At most one E2E and one suite run together; targeted tests need no lock.
 
 Self-test: python3 guardia_bash.py --prova
 """
@@ -23,7 +23,8 @@ import shlex
 import sys
 
 OWNER = "oilmillsoft"
-LOCK = "/tmp/oilmill-e2e.lock"
+LOCK = "/tmp/oilmill-e2e.lock"          # E2E stacks, one at a time
+SUITE_LOCK = "/tmp/oilmill-suite.lock"  # full pytest / vitest runs, one at a time
 SHARED_E2E = "oilmill-e2e"
 SHELLS = {"sh", "bash", "zsh", "dash", "sg"}
 PREFIXES = {"sudo", "command", "exec", "time", "nice", "nohup", "stdbuf"}
@@ -159,9 +160,9 @@ def is_full_backend_suite(run_args):
 
 
 def needs_lock(what, context, line: Line):
-    if context["flock"] != LOCK:
-        line.problem(f"{what} è una suite completa: gira una alla volta sulla macchina, sotto il lock "
-                     f"(flock {LOCK} ...). Mentre iteri lancia solo i test mirati (file, -k).")
+    if context["flock"] not in (SUITE_LOCK, LOCK):
+        line.problem(f"{what} è una suite completa: gira una alla volta, sotto il lock delle suite "
+                     f"(flock {SUITE_LOCK} ...). Mentre iteri lancia solo i test mirati (file, -k).")
 
 
 def check_compose(args, context, line: Line):
@@ -370,6 +371,10 @@ CASES = [
     (2, "npm run -w apps/web-ui test -- --run"),
     (2, "npm run -w apps/web-ui test -- --run --maxWorkers=2"),
     (0, "flock /tmp/oilmill-e2e.lock npm run -w apps/web-ui test -- --run --maxWorkers=2"),
+    (0, "flock /tmp/oilmill-suite.lock npm run -w apps/web-ui test -- --run --maxWorkers=2"),
+    (0, "flock /tmp/oilmill-suite.lock docker compose -p oilmill-x-test --profile test run --rm backend-test"),
+    (2, "flock /tmp/oilmill-suite.lock env E2E_PROJECT=oilmill-x-e2e dev/e2e/run.sh"),
+    (2, "flock /tmp/other.lock docker compose -p oilmill-x-test --profile test run --rm backend-test"),
     (0, "npm run -w apps/web-ui test -- --run src/pages/__tests__/QueuePage.test.jsx"),
     (0, 'npm run -w apps/web-ui test -- --run -t "rifiuta"'),
     (0, "npm run -w apps/web-ui lint"),
