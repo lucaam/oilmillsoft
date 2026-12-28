@@ -1,13 +1,5 @@
-"""The HTTP side of the protected archive (wave G, G0-8; services/archive.py): not a URL module.
-
-- ``file_response(protected_file, *, actor) -> HttpResponse``: the download through
-  ``archive.download`` (audited), always an attachment (the name RFC 6266/5987 encoded), with
-  ``Cache-Control: no-store``, ``Pragma: no-cache`` and ``X-Content-Type-Options: nosniff``.
-- ``ProtectedFileView``: the base of the packages' download views (e.g. the certificate of an
-  analysis, the XML of an e-invoice). GET for the STAFF only (``roles_required(*STAFF)``); a
-  subclass may narrow ``permission_classes`` (ADMINS for a training certificate) and implements
-  ``get_file(request, **kwargs)``: the ``ProtectedFile`` to serve, or None (404, ``no-store`` too).
-"""
+"""The HTTP side of the protected archive: ``file_response`` (an attachment, ``no-store``, ``nosniff``) and
+``ProtectedFileView``, the STAFF base of the download views (``get_file`` returns the file or None: 404)."""
 
 from django.http import HttpResponse
 from django.utils.http import content_disposition_header

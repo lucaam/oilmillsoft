@@ -1,22 +1,5 @@
-"""The versions and the code tables of the FatturaPA (WG-F, docs/specs/parere-ondata-g.md §3.1, §3.3,
-§3.5): which schema a file of a day follows, the fiscal regimes (RFxx) and the VAT natures (Nx)
-in force with that schema, the legal references printed in the documents.
-
-- ``schema_for(day) -> (schema_version, spec_version)``: until 10/1/2027 the schema FatturaPA
-  Ordinaria 1.2.3 (format specification 1.4) and the AdE technical specifications 1.9.1; from
-  11/1/2027 the schema 1.2.4 (format 1.5) and the specifications 1.10 (fatturapa.gov.it, formato
-  FatturaPA; AdE, motivi dell'aggiornamento of 24/11/2026). ``day`` is the day the file is made
-  (its transmission), not the invoice's date: the SdI reads the file it receives.
-- ``regime(code, day, schema_version)``: the ``FiscalRegimeCode`` row in force on ``day`` that the
-  schema accepts (``schema_from``), or None: RF21 exists only from 1.2.4.
-- ``nature(code, day, schema_version)``: the same for ``VatNatureCode``.
-- ``legal_reference(concept, day)``: the text of ``TaxLegalReference`` in force on ``day`` (the
-  VAT consolidated text, D.Lgs. 10/2026, renumbers the articles from 1/1/2027), or None.
-
-The rows are seeded by migration 0101 with their sources, ``verified=False`` where the opinion
-says so; migration 0109 adds the natures' versions from 1/1/2027 (the descriptions of the schema
-1.2.4, with the articles of D.Lgs. 10/2026) and the stamp duty of N3.5 (review F-4, F-6). Only the
-superuser changes them.
+"""The versions and code tables of the FatturaPA by day: the schema (1.2.3 until 10/1/2027, then 1.2.4),
+the fiscal regimes, the VAT natures and the legal references (D.Lgs. 10/2026 from 1/1/2027).
 """
 
 from datetime import date

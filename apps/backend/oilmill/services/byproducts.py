@@ -1,54 +1,9 @@
-"""By-products: the olive pit (nocciolino) in bags, its stock and its sales (ADM-6, wave F;
-docs/specs/amministrazione-sian-pacchetti.md §10.3, with the domain opinion of wave F §3,
-amministrazione-parere-ondata-f.md, which prevails).
+"""By-products: the olive pit (nocciolino) in bags, its stock and its sales paid on the spot.
 
-Articles (``ByProduct``, ADMINS): code, name, ``kind`` (only solid by-products that are not
-waste: the pit, or another one; sansa and vegetation water have their own SIAN codes and rules
-and never come here: an ``other`` article whose name declares them is 400
-``kind_not_solid_byproduct``), the weight of a unit (a bag: 3 decimals, fixed once the article has
-movements) and its ``classification``. Until an administrator classifies it ``by_product``,
-with a note that points to the technical sheet or the opinion (D.Lgs. 152/2006 art. 184-bis,
-Allegato X), it is ``unverified``: the sale follows the policy ``byproduct_unverified_sale``
-(``warn``: an informative warning; ``confirm``, the default: 409 ``confirmation_required``
-with ``byproduct_unverified``, then 201 with ``acknowledge``; ``block``: 409
-``product_unverified``). ``waste`` never sells (409 ``product_is_waste``).
-
-Stock: Σ units × direction of the article's movements, never below zero, checked under the
-article's lock (409 ``stock_negative {product_id, available_units}``). Movements are immutable:
-a mistake is reversed (``reversal``, once: 409 ``already_reversed``; a reversal is never
-reversed, 409 ``not_reversible``; the movements of a sale are reversed by voiding the sale, 409
-``use_source_action``). The production is the STAFF's; adjustments and reversals follow the
-policy ``stock_adjustment_roles`` and need a reason (the views' permissions).
-
-Sale (``record_sale``), paid on the spot (never on credit), in one transaction:
-1. the lines, each priced from the ``by_product`` item of the article in the price list in force
-   on ``sold_on`` (member or non-member price; a passer-by without a customer pays the
-   non-member one): 400 ``price_missing`` without one; the item has its own VAT rate (400
-   ``vat_rate_required`` otherwise: ``DEFAULT_VAT_RATE`` is the oil's rate, never the pit's).
-   The line follows ``AdminPolicy.price_list_vat_mode`` and keeps its rate, whether its prices
-   include it and its gross (review of wave E, C2); the sale's amount is the gross total;
-2. the cash limit on the gross (``CASH_LIMIT`` in force on ``sold_on``, 400 ``cash_limit`` at or
-   above it) and, for a known customer, the split suspect: the customer's cash payments and
-   cash sales within ``cash_split_window_days`` reaching the limit ask a confirmation with a
-   note (409 ``confirmation_required`` with ``cash_split_suspect``; D.Lgs. 231/2007 art. 49,
-   "anche frazionato");
-3. the fiscal document as for the payments: a new one, an existing one or the reason it is still
-   to be issued (400 ``fiscal_document_required`` under the policy ``require``); an invoice
-   needs the customer (400 ``customer_required_for_invoice``);
-4. the ``sale`` movements, under the articles' locks;
-5. ``reconciliation.refresh(sale=..., document=...)``: a sale without a document that certifies
-   is the item ``SALE_WITHOUT_DOCUMENT`` (``detect_items``), resolved when the document is
-   linked (``link_document``).
-Voiding (ADMINS, with a reason): ``reversal`` movements for its ``sale`` movements and
-``voided_at``; its document stays, and without anything else opens ``DOCUMENT_UNMATCHED``.
-
-Lock order (§1.4): the customer (``credits.lock_customer``, FOR NO KEY UPDATE), the articles by
-id, the sale, the fiscal document, the reconciliation items. Every write records its audit with
-the actor (ids, the customer number, kg, units, amounts, codes and the reasons: never a name)
-and publishes ``byproducts.updated`` with ids only to the ``staff`` group after the commit. The
-by-products never enter the SIAN register (an open question for the ICQRF: the pit may be a
-movement of sansa). ``sales_report`` gives the kg of pit sold per period, for a manual G*
-registration should the ICQRF ask for one.
+An article sells only once classified ``by_product`` (D.Lgs. 152/2006 art. 184-bis); the cash limit and
+the split suspect follow D.Lgs. 231/2007 art. 49. By-products never enter the SIAN register.
+Lock order (§1.4): the customer (``credits.lock_customer``), the articles by id, the sale, the fiscal
+document, the reconciliation items. Audit and events with ids, numbers and amounts, never a name.
 """
 
 import re

@@ -1,59 +1,6 @@
-"""WG-S, by-products: the pomace (theoretical production, exits with their SIAN drafts, the pomace
-the customer keeps, inventories, the DDT of the pomace) and the vegetation water (containers,
-production, exits, transfers, age), in the by-products page next to the olive pit
-(docs/specs/parere-ondata-g.md §2; the orchestrator's decision of 25/11/2026). The spreading is in
-views/spreading.py, whose paths this module includes (FEATURE_URL_MODULES names this module only).
-
-Paths (under /api/v1/, before the router). Permissions are declarative: every path
-``capability("byproducts.pomace")`` (STAFF); the reversals, the voids and the opening balance also
-``policy_roles("stock_adjustment_roles")`` (as the pit's adjustments). Tablet, forklift, viewer and
-anonymous users get 403.
-
-- ``pomace/summary/`` GET: the percentage (``percent_configured``), the owner by default, the book
-  stock of the mill and of the customers, the last inventory, the destinations with their codes;
-- ``pomace/movements/`` GET (paginated; ``kind``, ``owner`` = ``mill`` | ``customers`` | an id,
-  ``date_from``, ``date_to``); ``pomace/movements/{id}/`` GET;
-- ``pomace/exits/`` POST (JSON, or multipart for a waste with ``fir_file``): ``{destination, kg |
-  weighing_id, counterparty_id?, owner_id?, occurred_at?, delay_reason?, carrier_text?, reason?,
-  eer_code?, fir_number?}`` → 201 ``{movement, warnings}``; 400 ``counterparty_required``,
-  ``fir_required``, ``invalid_destination``; 409 ``pomace_percent_missing``, ``weighing_in_use``;
-- ``pomace/customer-returns/`` POST ``{ticket_id, kg, occurred_at?, reason?}`` → 201; 409
-  ``pomace_not_customer``, ``partita_not_milled``;
-- ``pomace/opening-balance/`` POST ``{kg, occurred_at?, reason}`` (stock_adjustment_roles);
-- ``pomace/movements/{id}/reverse/`` POST ``{reason}`` (stock_adjustment_roles); 409
-  ``not_reversible``, ``use_source_action``, ``already_reversed``, ``delivery_note_issued``,
-  ``movement_in_event`` (a wet pomace exit in a spreading event not voided: ``event_id``; the
-  movement's ``reversible`` is false and ``spreading_event_id`` names it);
-- ``pomace/movements/{id}/ddt/`` POST ``{issued_on?, backdate_reason?, reason?, transport_by?,
-  carrier_name?, packages_count?, notes?}`` → 201 ``{note, warnings}`` (the PDF, the list and the
-  void are the delivery notes' own paths, ``delivery-notes/{id}/pdf/``, ``.../void/``); a G5 or
-  G9 exit without a counterparty goes to the mill's own site (``note.customer`` null,
-  ``note.recipient.own_site`` true);
-- ``pomace/movements/{id}/fir/`` GET: the FIR (protected archive, ``no-store``);
-- ``pomace/inventories/`` GET (paginated), POST (multipart with ``report_file``, or JSON):
-  ``{counted_on?, physical_kg, notes?}`` → 201 ``{inventory, movement}``;
-  ``pomace/inventories/preview/?counted_on=`` GET: the book stock of the count;
-  ``pomace/inventories/{id}/void/`` POST ``{reason}`` (stock_adjustment_roles);
-  ``pomace/inventories/{id}/report/`` GET;
-- ``pomace/partite/`` GET (``customer_keeps=true``: the partite whose customer keeps the pomace,
-  of the current campaign); ``pomace/partite/{ticket_id}/`` GET, PATCH ``{customer_keeps_pomace:
-  true | false | null}``;
-- ``vegetation-water/containers/`` GET (with stock, age and its state, ``storage_notice_missing``), POST;
-  ``vegetation-water/containers/{id}/`` GET, PATCH;
-- ``vegetation-water/movements/`` GET (paginated; ``container_id``), POST (JSON, or multipart for a
-  ``waste_exit`` with ``fir_file``): ``{container_id, kind, m3, occurred_at?, milling_batch_id?,
-  counterparty_id?, carrier_text?, transport_document?, eer_code?, fir_number?, reason?}``; 409
-  ``stock_negative`` (at the moment of the movement or a later one: ``at``, ``day``); the warnings
-  ``container_over_volume`` and ``storage_notice_missing`` of an inflow;
-  ``vegetation-water/transfers/`` POST ``{from_container_id, to_container_id,
-  m3, occurred_at?, reason?}``; ``vegetation-water/movements/{id}/reverse/`` POST ``{reason}``
-  (stock_adjustment_roles); ``vegetation-water/movements/{id}/fir/`` GET;
-- ``admin-policy/spreading/`` (G0) and the spreading's paths: views/spreading.py.
-
-Movements are never edited or deleted (PUT, PATCH, DELETE: 405): they are reversed. Errors
-``{detail, code, ...}``: 400 validation, 404, 409 rules. kg are strings with 2 decimals, m³ with 3.
-The writes accept ``Idempotency-Key``. The counterparties' names are for the STAFF only, never in
-the audit or the events.
+"""The pomace and vegetation water endpoints (summary, movements, exits, returns, opening balance,
+inventories, partite, containers, transfers) and the spreading's paths (views.spreading).
+Movements are reversed, never edited; the reversals and the opening balances follow ``stock_adjustment_roles``.
 """
 
 from django.db.models import Sum

@@ -1,17 +1,5 @@
-"""The vocabulary shared by the quality modules (WG-Q, wave G; docs/specs/parere-ondata-g.md §1):
-services.quality (limits, proposed category, laboratories, panels, samples, analyses, the
-classification's checks), services.quality_cold (processing lines, temperature readings, the
-"a freddo" eligibility and its propagation) and services.quality_tanks (the quality view of a
-tank, the classification deadlines, the tank's sign).
-
-- ``QualityError(status, code, detail, **extra)``: a refusal; the views answer ``{"detail",
-  "code", **extra}`` (ids, codes and states only).
-- The parsers of a JSON body: ``parse_id``, ``parse_decimal`` (a string or a number, never more
-  decimals than the column, never a float rounding), ``parse_day``, ``parse_moment``, ``parse_text``,
-  ``parse_reason``, ``parse_bool``, ``parse_choice``: each one names the field it refuses.
-- ``publish(**ids)``: ``quality.updated`` on the staff sockets after the commit (ids only).
-- ``customer_ref(customer)``: the owner as the STAFF endpoints show it; ``audit_owner(customer)``:
-  as the audit keeps it (the customer number, never a name).
+"""The vocabulary shared by the quality modules: the error, the parsers of a JSON body, the
+``quality.updated`` event and the owner as the endpoints and the audit show it (never a name in the audit).
 """
 
 from datetime import date, datetime, time, timedelta

@@ -1,24 +1,5 @@
-"""The parties of a FatturaPA (WG-F, docs/specs/parere-ondata-g.md §3.3): the mill
-(``AppConfiguration``) and the customer, as the file names them, with what is missing.
-
-- ``mill_party(config) -> (party, missing)``: CedentePrestatore of an invoice, or
-  CessionarioCommittente of a self-invoice. Required: the legal name, the VAT number, the fiscal
-  regime, the seat (street, CAP, comune, province); the REA block only when its office and number
-  are set (then the liquidation status too). ``missing``: the AppConfiguration fields
-  (``mill_fiscal_data_missing``).
-- ``customer_party(customer, *, seller=False) -> (party, missing, warnings)``: the customer as
-  CessionarioCommittente, or as CedentePrestatore of a self-invoice (``seller``: its VAT number
-  and its fiscal regime are required). Required: the name (Denominazione, or Nome and Cognome),
-  a tax code or a VAT number, the address, the CAP (5 digits), the comune and the province (2
-  letters). ``missing``: the Customer fields (``customer_data_incomplete``). ``warnings``:
-  ``vat_number_checksum``, ``tax_code_checksum`` (a check digit that does not add up: a warning,
-  never a block).
-- ``channel(code, pec) -> {"recipient_code", "pec", "courtesy_copy"}``: the recipient code of 7
-  characters, else ``0000000`` with the PEC, else ``0000000`` alone (the copy to hand over:
-  ``courtesy_copy_required``).
-
-The party dicts hold personal data: they go only into the file and into
-``EInvoice.recipient_snapshot``, never into the audit, the events or an error's extra.
+"""The parties of a FatturaPA (the mill and the customer) with what is missing, and the channel (recipient
+code or PEC). The party dicts are personal data: only in the file and in ``recipient_snapshot``.
 """
 
 import re

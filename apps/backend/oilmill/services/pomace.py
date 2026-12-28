@@ -1,64 +1,9 @@
-"""The virgin olive pomace: the theoretical production of the millings, the exits with their SIAN
-drafts, the pomace the customer keeps, the inventories and the DDT of the "cessione sansa" (WG-S,
-wave G; docs/specs/parere-ondata-g.md §2.2, §2.4-§2.6). The vegetation water is in
-services.vegetation_water, the spreading in services.spreading; the milling hooks of both are here.
+"""The virgin olive pomace: the theoretical production of the millings, the exits with their SIAN drafts,
+the pomace the customer keeps, the inventories and the DDT of the "cessione sansa".
 
-**Production** (``on_milling_completed``, from services.milling_hooks in the queue's transaction):
-the movement ``theoretical_production`` of ``olives_kg × sian_pomace_percent / 100`` at 0.01 kg,
-HALF_UP, dated the completion, with **no** SIAN line (G1 and G2 are not for the production, guida
-v6 p. 74: the SIAN computes the pomace itself from the percentage of the establishment). Without the
-percentage nothing is recorded (``pomace_percent_missing`` is shown by the summary). The owner:
-the customer when the partita says the customer keeps it (``QueueTicket.customer_keeps_pomace``),
-else the policy ``pomace_ownership_default`` (``mill`` by default), None = the mill. The vegetation
-water of the milling goes with it (services.vegetation_water.on_milling_completed).
-``on_milling_reopened``: a milling reopened is not a fact any more; its production rows (and their
-reversals) are deleted, as services.sian deletes the drafts never sent, so that the partita
-(``ticket`` PROTECT) may go back to the queue and be removed; audited ``pomace.production_withdrawn``.
-``set_ownership``: who keeps the pomace of a partita; after the completion its production is
-reversed and recorded again with the new owner (never edited), the reversal dated as the original
-(its moment and campaign: a correction, so the stock of the past days never counts twice; the
-backend review, #6).
-
-**Book stock** (``book_stock``): Σ kg × direction of the movements of an owner (None the mill),
-the theoretical SIAN stock. The physical stock is known only at an inventory.
-
-**Exits** (``record_exit``) by destination, the codes of the mill's pomace (§2.2, every code
-``verified=False``): ``pomace_plant`` G3, ``foreign_company`` G4, ``own_establishment`` G5,
-``biogas_third_party`` G3 (never G9: p. 74), ``own_reuse`` G9, ``spreading_third_party`` G3
-(Q-ICQRF-7), ``waste`` without a code (``needs_code``, G9 suggested: Q-ICQRF-8). The customer's
-pomace (``owner_id``) has no code either: ``needs_code`` with the TG* suggested (Q-ICQRF-6). The
-draft is ``pomace:<id>`` (services.sian.sources), reviewed and confirmed by an administrator, never
-sent automatically. Refusals: 400 ``counterparty_required`` (G3/G4 destinations without a
-counterparty), ``fir_required`` (a waste without EER, FIR number or the FIR file, kept in the
-protected archive), 409 ``pomace_percent_missing``; the warning ``pomace_theoretical_negative`` (an
-exit beyond the book stock: the register's check ``stock_non_negative`` blocks its G3 until a G7 is
-confirmed). ``record_customer_return``: the pomace a customer takes away (``customer_return``,
-``needs_code`` TG3 suggested). ``record_opening_balance``: the stock at the start (the base).
-``reverse_movement``: an exit, a return or an opening balance (policy ``stock_adjustment_roles``,
-the view's), once; the production is undone by reopening the milling, an inventory difference by
-voiding the inventory, an exit with an issued DDT after voiding it, a wet pomace exit spread on a
-plot after voiding its spreading event (409 ``movement_in_event``; the backend review, #12).
-
-**Inventory** (``record_inventory``): the count of the mill's pomace on a day against the book stock
-at that moment (``theoretical_kg``): the difference is a ``loss`` (G6) or a ``surplus`` (G7) whose
-draft is ``pomace_inventory:<id>`` (S-05); the report in the protected archive. ``void_inventory``
-reverses its difference.
-
-**DDT** (``issue_ddt``): services.delivery_notes.issue_pomace, the same numbering per year as the
-oil's (to be verified with the commercialista).
-
-Lock order: the pomace ledger first (a ``Counter`` row, ``LEDGER_KEY``: exits, returns, inventories,
-reversals, opening balances and the changes of the owner serialise on it), then the partita
-(``set_ownership``; no other path of the ledger locks one), the movement, the DDT counter, the SIAN
-lines last. The foreign keys are deferred: a return or a reversal that writes a movement citing
-the partita takes the partita's row FOR KEY SHARE at its commit, while it holds the ledger; so
-``set_ownership``, which holds the partita FOR UPDATE, takes the ledger before it (before the fix it
-took the partita first and the two deadlocked). The production of a completed milling
-(``on_milling_completed``, under the queue's lock of the partita) never takes the ledger.
-
-Every write audits ``pomace.*`` with the actor, ids, kg, destinations and codes only (never the
-counterparty's or the carrier's name) and publishes ``pomace.updated`` with ids to the staff after
-the commit.
+The production (olives × ``sian_pomace_percent``) has no SIAN line: the SIAN computes it (guida v6 p. 74).
+Lock order: the ledger (``lock_ledger``), the partita, the movements, the DDT, the SIAN lines. Audit and
+events with ids, kg and codes, never a counterparty's or a carrier's name.
 """
 
 import logging

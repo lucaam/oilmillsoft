@@ -1,40 +1,6 @@
-"""WG-H, light HACCP: the registers and their entries, the non-conformities with their corrective
-actions, the compliance documents and their expiries (docs/specs/parere-ondata-g.md §4; the rules
-are in services.haccp).
-
-Paths (under /api/v1/, before the router; FEATURE_URL_MODULES):
-- ``haccp/registers/`` GET (STAFF): every register with how it is kept (``mode``: ``entries``,
-  ``documents``, ``non_conformities``), its ``fields``, its activity and ``warnings``
-  (``register_stale``, ``ko_without_nc``);
-- ``haccp/registers/{id}/`` PATCH (``haccp.policy``, ADMINS): ``{is_active?,
-  expected_frequency_days?, acknowledge?}``; 409 ``confirmation_required``
-  (``obligation_deactivated``) when an obligation is switched off without ``acknowledge``;
-- ``haccp/entries/`` GET (STAFF, paginated; ``register``, ``date_from``, ``date_to``, ``outcome``,
-  ``non_conformity_id``, ``include_voided`` default true), POST (``haccp.write``, JSON or multipart
-  with the file ``attachment`` and ``values`` as JSON text): 201 the entry with ``warnings`` and,
-  for an outcome KO without a non-conformity, ``nc_proposal``;
-- ``haccp/entries/{id}/`` GET; ``.../void/`` POST (``haccp.write``, ``{reason}``);
-  ``.../attachment/`` GET (STAFF): the file, ``no-store``;
-- ``haccp/non-conformities/`` GET (STAFF, paginated; ``status``, ``year``), POST (``haccp.write``);
-- ``haccp/non-conformities/{id}/`` GET (with the forward ``traceability`` of its lots: the DDT and
-  their recipients, H-04, and the ``history`` of its texts, H-2), PATCH (``haccp.write``, while
-  open); ``.../close/`` POST (400 ``corrective_action_required``, H-02); ``.../verify/`` POST;
-- ``haccp/documents/`` GET (STAFF; ``kind``, ``status``, ``include_voided`` and
-  ``include_superseded`` default false): the documents but the training certificates, with
-  ``training`` (their counts only); POST (``haccp.write``, JSON or multipart with ``file``;
-  ``supersedes_id``: the older one becomes ``superseded``, H-1); ``.../{id}/void/`` POST (the ones
-  it superseded back in force); ``.../{id}/file/`` GET;
-- ``haccp/training/`` GET and POST, ``.../{id}/void/``, ``.../{id}/file/``: the training
-  certificates, which name a person (``haccp.training``, ADMINS);
-- ``haccp/temperatures/`` GET (STAFF, paginated; ``date_from``, ``date_to``, ``line_id``, ``point``,
-  ``include_voided``): the millings' readings (WG-Q's), read only, with the "a freddo" limit;
-- ``haccp/retention/`` GET (``haccp.policy``): what is past ``haccp_retention_years`` (counts only,
-  nothing is deleted);
-- ``admin-policy/haccp/`` GET (STAFF), PATCH (ADMINS): ``haccp_retention_years`` (5),
-  ``haccp_expiry_warning_days`` (30), ``haccp_storage_min_celsius``, ``haccp_storage_max_celsius``.
-Entries and documents are never edited or deleted (PUT, PATCH, DELETE: 405): they are voided.
-Tablet, forklift, viewer and anonymous users get 403. Errors ``{detail, code, ...}``: 400
-validation, 404, 409 rules. Decimals are strings, instants ISO in Europe/Rome.
+"""The HACCP endpoints: registers, entries, non-conformities, compliance documents and training
+certificates (ADMINS: they name a person), the millings' temperatures, the retention report.
+Entries and documents are voided, never edited or deleted.
 """
 
 import json

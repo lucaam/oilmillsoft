@@ -1,46 +1,8 @@
-"""The vegetation water of the mill: its containers, the production of the millings, the exits and
-the age of what is stored (WG-S, wave G; docs/specs/parere-ondata-g.md §2.3, §2.5-§2.6; L. 574/1996
-art. 6). Volumes in m³ with 3 decimals, HALF_UP.
+"""The vegetation water: its containers, the production of the millings, the exits, the transfers and the
+FIFO age of what is stored (L. 574/1996 art. 6). Volumes in m³ at 3 decimals, HALF_UP.
 
-**Containers** (``create_container``, ``update_container``): code, name, volume, the comune
-(ISTAT), the details of the storage notice to the mayor; one ``is_default`` at most (choosing
-another one moves it), deactivated, never deleted.
-
-**Production of a milling** (``on_milling_completed``, from services.pomace in the queue's
-transaction): into the default container, estimated ``olives_kg / 1000 × ratio`` (the line's
-``vegetation_water_m3_per_t``, else ``pomace.ESTIMATES`` by extraction system; S-07: three phases,
-1.000 m³/t, 2 000 kg → 2.000 m³). Without a ratio or a default container nothing is recorded (the
-warnings ``water_estimate_missing``, ``water_container_missing``). The measure prevails: a
-``production`` recorded by hand with ``measured`` for the milling reverses its estimate.
-``on_milling_reopened``: the rows of the milling are deleted (as services.pomace does), unless the
-water is already gone from the container (then they stay, logged).
-
-**Movements** (``record_movement``): a measured ``production`` of a milling, a ``waste_exit``
-(EER, FIR number and the FIR in the protected archive: 400 ``fir_required``; the counterparty, the
-carrier and the transport document), a ``loss`` and an ``opening_balance`` with a reason;
-``transfer`` between two containers; the ``spreading`` movements are services.spreading's. The
-physical stock of a container never goes below zero, at the moment of a movement nor at any later
-one (``check_timeline``, under the container's row lock: 409 ``stock_negative`` with the moment
-``at``; a backdated exit cannot take water that arrived after it, nor a reversal or a reopened
-milling take away water already used later; the backend review, #5); above its volume a warning
-(``container_over_volume``), and a container without the storage notice to the mayor that
-receives water warns ``storage_notice_missing`` (art. 6: the storage is notified beforehand; the
-domain review, S-6). A measured production of a milling is dated, by default, the completion of
-the milling (its estimate's moment). ``reverse_movement`` (policy ``stock_adjustment_roles``, the
-view's): once, never a reversal, never the estimate of a milling (reopen it) nor a spreading (void
-the event); a transfer is reversed whole.
-
-**Age** (``ages``): FIFO over every container in time order (``order_key``: within a moment the
-water that arrives first, then what leaves, the arrival of a transfer after its departure; a
-transfer carries the dates of the water it moves; a movement and its reversal are left out): the
-oldest water still in a container and its age in days. ``av_storage_warning_days`` (25) warns
-(``av_storage_warning``), beyond the storage limit (the rule set's ``storage_max_days``, never
-above ``AV_STORAGE_MAX_DAYS``, 30) the reconciliation item ``AV_STORAGE_OVER_30_DAYS`` opens
-(services.spreading.detect_items; S-11). Nothing is blocked: the time passes anyway.
-
-Lock order: the containers by id, then the reconciliation items, the SIAN lines (none: the water
-has no SIAN line). Audits ``vegetation_water.*`` with ids, m³ and codes only (never the
-counterparty or the carrier); ``pomace.updated`` to the staff after the commit.
+The stock of a container never goes below zero at a movement nor at a later one (``check_timeline``,
+under the container's lock). Lock order: the containers by id, then the reconciliation items.
 """
 
 import logging

@@ -1,21 +1,5 @@
-"""The FatturaPA file of an e-invoice, format FPR12 (WG-F, docs/specs/parere-ondata-g.md §3.1, §3.7):
-the schema FatturaPA Ordinaria 1.2.3 until 10/1/2027 and 1.2.4 from 11/1/2027 (``tables.schema_for``;
-fatturapa.gov.it, "Formato FatturaPA"). The two schemas have the same structure for what this
-package writes: 1.2.4 adds RF21 and renames the descriptions after the D.Lgs. 10/2026.
-
-``build(document) -> bytes``: the UTF-8 XML of ``document``, a plain dict made by
-services.einvoicing.issue from the e-invoice, its lines and the parties' snapshot:
-
-    {"schema_version", "transmitter": {"country", "code"}, "progressive", "recipient_code", "pec",
-     "seller": party, "buyer": party, "issuer": "CC" | None, "document_type", "currency", "date",
-     "number", "stamp_duty": {"amount"} | None, "total", "causale": [str], "linked": [{"number",
-     "date"}], "ddt": [{"number", "date", "lines": [int]}], "lines": [{"number", "description",
-     "quantity", "unit", "unit_price", "total_price", "vat_rate", "nature", "other_data"}],
-     "summary": [{"vat_rate", "nature", "taxable", "vat", "legal_reference"}],
-     "payment": {"terms", "method", "amount", "due_date", "iban"} | None}
-
-The root element is in the FatturaPA namespace (prefix ``p``), its children are unqualified as the
-schema declares them. Decimals: amounts with 2 decimals, unit prices and quantities with 2 to 8.
+"""The FatturaPA file, format FPR12 (schemas 1.2.3 and 1.2.4, the same structure for what is written here),
+built from the plain dict of ``issue.document``.
 """
 
 import xml.etree.ElementTree as ET

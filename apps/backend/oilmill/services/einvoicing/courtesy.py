@@ -1,11 +1,5 @@
-"""The courtesy copy of an e-invoice (WG-F, docs/specs/parere-ondata-g.md §3.3, §3.5): a PDF in read
-only, drawn on request from what the file says (the parties of ``recipient_snapshot``, the lines,
-the summary, the stamp duty), for the customer without a recipient code or PEC, after an MC, or for
-the producer of a self-invoice. It is **not** the fiscal document: the e-invoice is the XML sent to
-the SdI, and the copy says so. Never stored: it can always be drawn again, identical, from the
-immutable data.
-
-``courtesy_copy(einvoice) -> (filename, bytes)``; the view audits ``einvoice.copy_printed``.
+"""The courtesy copy of an e-invoice in PDF, drawn on request from the immutable data: not the fiscal
+document, never stored.
 """
 
 from io import BytesIO

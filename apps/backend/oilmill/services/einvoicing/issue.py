@@ -1,69 +1,9 @@
-"""The issue of an e-invoice and its life at the SdI (WG-F, docs/specs/parere-ondata-g.md §3.4-§3.9).
+"""The issue of an e-invoice and its life at the SdI: checks, number of the series and year (art. 21
+DPR 633/72), the file and its validation, the FiscalDocument that certifies once delivered, the
+sending, the receipts (RC, MC, NS), the new file or the discard after a rejection, the ZIP.
 
-States: ``draft`` → ``generated`` (number, date, file, FiscalDocument) → ``sent`` (the office
-uploaded the file: the manual adapter) → ``delivered`` (RC) | ``issued_not_delivered`` (MC) |
-``rejected`` (NS). A rejected invoice keeps its number: it is corrected and sent again with the
-same number and date (``regenerate``, a new file; after 5 days the warning
-``resend_after_5_days``, circ. 13/E/2018 to be checked), or discarded by an administrator
-(``discard``: its FiscalDocument voided, a new invoice with a new number ``replaces`` it). Only
-``delivered`` and ``issued_not_delivered`` certify (``FiscalDocument.certifies``).
-
-- ``checks(einvoice, *, today) -> {"errors", "warnings"}``: what the generation would refuse and
-  warn now (the refusals of §3.9: ``pa_not_supported``, ``foreign_customer_not_supported``,
-  ``customer_data_incomplete {fields}``, ``invalid_recipient_code``, ``mill_fiscal_data_missing
-  {fields}``, ``fiscal_regime_invalid``, ``vat_nature_invalid``, ``date_in_future``,
-  ``date_before_previous {previous_number, previous_date}`` (the date before the last invoice of
-  the series and year, read without a lock: the generation reads it again under the series'
-  counter; never for a new sending, which keeps the number and date), ``deferred_outside_month``, ``deferred_requires_ddt {line_number}`` (review F-3: a TD24 of goods,
-  a line that is not a partita's, names its DDT: art. 21 c. 4 lett. a), ``credit_note_before_original``,
-  ``self_invoice_not_exempt``, ``compensation_rate_missing``, ``amount_not_positive``; the warnings
-  ``invoice_late {days, term_days, effettuazione, ticket_id?}`` (review F-1: the term runs from
-  the first effettuazione of the partite, ``drafts.effettuazione``, or from the invoice's date
-  when earlier), ``date_after_effettuazione {effettuazione, previous_number, previous_date}`` (info,
-  the final review of wave G: a TD01 of partite dated after its effettuazione to follow the last
-  invoice of its series; the file's Causale states the payments' effettuazione, ``effettuazione_text``,
-  art. 21 c. 2 lett. g-bis), ``deferred_late {deadline}``, ``courtesy_copy_required``, ``vat_number_checksum``,
-  ``tax_code_checksum``, ``bollo_applied``, ``resend_after_5_days {days, notified_on}``: from the
-  date of the NS, ``rejected_at``); ``self_invoice_late {days, term_days, effettuazione}`` (domain fix of
-  wave H, M-6: the self-invoice of a purchase from an exempt producer, 12 days from the earliest of the
-  deliveries and the payments allocated to them, ``purchase_term_start``; a warning, never a block).
-- ``generate(einvoice_id, *, actor, link_payments=True) -> (einvoice, warnings)``: in one
-  transaction and in the lock order of §1.4 (review #4): the draft's row, its customer
-  (``credits.lock_customer``, FOR NO KEY UPDATE: the final review of wave G), the partite by id
-  (still free: ``already_invoiced``, ``already_certified``), the payments ``_link`` may document
-  by id, then their credits by id, the by-product sale, and last the counters: the series'
-  (``numbering.allocate("einvoice:<series>:<year>")``: concurrent generations get consecutive
-  numbers) with the date not before the last invoice of the series and year (409
-  ``date_before_previous``), then the file's progressive. The file built by the adapter and
-  validated (400 ``schema_invalid {errors}``), stored in the protected archive, the transmission,
-  the FiscalDocument (``source sdi``; an invoice, or an ``other`` of subtype ``self_invoice``)
-  linked to its partite (``FiscalDocumentCredit``: each partita's gross in the invoice; only
-  this function writes the links of an SdI document: credits.link_credit refuses them), the
-  payments allocated only to those partite and without a document linked to it
-  (``link_payments``), the by-product sale's document. A refusal rolls everything back: the
-  number is not consumed.
-- ``regenerate``, ``mark_sent``, ``discard``, ``courtesy_copy_done``;
-- ``import_receipt(data, *, filename, actor, einvoice_id=None)``: an SdI receipt (services.
-  einvoicing.receipts) matched to its file by ``NomeFile`` (404 ``receipt_einvoice_not_found``;
-  ``<name>.p7m``, the file the office signed before sending it, is the file ``<name>``), never
-  twice (409 ``receipt_duplicate``), its ``Hash`` required (400 ``receipt_hash_missing``, security
-  review) and checked against the file (400
-  ``receipt_hash_mismatch``; for a signed file the hash is the envelope's, which the software
-  never had: the warning ``receipt_hash_signed_file``, review F-7); RC → delivered, MC →
-  issued_not_delivered (the copy to give the customer), NS → rejected with its errors and
-  ``rejected_at`` the NS's date (its ``DataOraRicezione``, else the import). A receipt of an
-  earlier file of the invoice is kept without changing the state (``receipt_for_previous_file``).
-  The certification of a credit note voids the FiscalDocument of the invoice it corrects
-  (``fiscal_cancellation``, with the TD04's number and date): the invoice is credited, its partite
-  and sale can be invoiced again (drafts.live_invoices). The reconciliation of the document, its
-  payments, partite and sale follows.
-- ``export_zip(ids, *, actor) -> (filename, bytes)``: the current files in a ZIP named as the SdI
-  wants (``IT<IdCodice>_<progressive>.zip``) to upload them together.
-
-Audit ``einvoice.generated``, ``einvoice.regenerated``, ``einvoice.sent``, ``einvoice.discarded``,
-``einvoice.receipt_imported``, ``einvoice.courtesy_copy_delivered``, ``einvoice.exported``: ids,
-numbers, dates, amounts, codes and hashes, never the recipient (``recipient_snapshot``). The event
-``einvoice.updated {id, status}`` reaches the office after the commit.
+Lock order of ``generate`` (§1.4): the draft, the customer (``credits.lock_customer``), the partite, the
+payments, the credits, the sale, then the counters. A refusal rolls back: no number is consumed.
 """
 
 import hashlib

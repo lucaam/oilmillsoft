@@ -1,31 +1,5 @@
-"""ADM-6, by-products: the olive pit in bags, its stock and its sales (docs/specs/
-amministrazione-sian-pacchetti.md §10.4, with the domain opinion of wave F §3).
-
-Paths (under /api/v1/, before the router; FEATURE_URL_MODULES):
-- ``byproducts/`` GET (STAFF: the articles with their stock in bags and kg), POST (ADMINS);
-- ``byproducts/{id}/`` GET (STAFF), PATCH (ADMINS: the classification with its note);
-- ``byproducts/{id}/movements/`` GET (STAFF, paginated), POST: a production for the STAFF, an
-  adjustment (``adjustment_in``/``adjustment_out``, with a reason) for the roles of the policy
-  ``stock_adjustment_roles``;
-- ``byproducts/movements/{id}/reverse/`` POST (policy ``stock_adjustment_roles``, ``{reason}``);
-- ``byproducts/price/?product_id=&customer_id=&date=&units=`` GET (STAFF): the price of the sale;
-- ``byproducts/sales/`` GET (STAFF, paginated, filters ``date_from``, ``date_to``,
-  ``customer_id``, ``include_voided``, ``without_document``), POST (STAFF): a sale with its
-  fiscal document;
-- ``byproducts/sales/{id}/`` GET (STAFF); ``.../fiscal-document/`` POST (STAFF): the document
-  issued after the sale; ``.../void/`` POST (ADMINS, ``{reason}``);
-- ``byproducts/report/?date_from=&date_to=&group=month|day&kind=nocciolino|other|all`` GET
-  (STAFF): the kg sold per period;
-- ``admin-policy/byproducts/`` GET (STAFF), PATCH (ADMINS): ``byproduct_unverified_sale`` and,
-  from wave G (G0-3), the pomace fields (``sian_pomace_percent``, ``pomace_ownership_default``,
-  ``pomace_value_per_tonne``, WG-S's), through services.policy_sections, audited ``policy.changed``.
-Movements and sales are never edited or deleted (PUT, PATCH, DELETE: 405): they are reversed or
-voided. Tablet, forklift, viewer and anonymous users get 403. Permissions are declarative
-(oilmill.permissions); the logic is in services.byproducts. Errors ``{detail, code, ...}``: 400
-validation, 404, 409 rules and confirmations (``confirmation_required`` with ``warnings``).
-Amounts and kg are decimal strings (2 decimals; the unit weight 3, the unit price 4); every
-amount of a sale is gross (``vat_included: true``), its lines say their VAT. The writes accept
-``Idempotency-Key``.
+"""The by-products endpoints (the olive pit): articles, movements, prices, sales with their fiscal document,
+the report and the policy section. Movements and sales are reversed or voided, never edited.
 """
 
 from datetime import date

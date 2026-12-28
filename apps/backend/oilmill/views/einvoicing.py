@@ -1,53 +1,7 @@
-"""WG-F, e-invoicing: the FatturaPA drafts, their generation with the number of the series, the XML,
-the manual sending, the SdI receipts, the credit notes; the commercial documents of the cash
-register through the RT abstraction (docs/specs/parere-ondata-g.md §3).
-
-Paths (under /api/v1/, before the router; FEATURE_URL_MODULES):
-
-- ``einvoices/`` GET (STAFF, paginated; filters ``status`` (one or more, comma separated),
-  ``document_type``, ``source``, ``series``, ``customer_id``, ``ticket_id``, ``fiscal_document_id``,
-  ``date_from``, ``date_to`` (the invoice's date), ``courtesy_copy=pending``, ``q`` (the number as
-  printed, ``A/12``, the customer's number or name); each row says whether a certifying credit
-  note reversed it, ``credited``), POST (``einvoice.issue``): a draft from
-  ``source`` ``partita``, ``byproduct_sale``, ``free``, ``self_invoice``, from WH-P ``bulk_sale``
-  (``{sale_ids, document_type?}``: TD01 or TD24 by the policy ``bulk_sale_invoice_mode``) and
-  ``purchase`` (``{intake_ids?, oil_purchase_ids?}``: the self-invoice AF of an exempt producer), and from
-  WH-R ``retail_sale`` (the invoice of a counter sale, ``{sale_id}``); ``override_reason`` (an invoice of
-  partite already certified) only for the ADMINS;
-- ``einvoices/candidates/?customer_id=&source=partita|self_invoice|bulk_sale|purchase`` GET (STAFF): the
-  partite the customer can be billed for, with their olives' kg and the gross total of their charges
-  (``olives_kg``, ``charges_total``) and the e-invoice that already bills each; wave H (WH-P): the
-  customer's bulk oil sales (``bulk_sale``: ``sale_id``, kg, amounts, DDT) or, for an exempt
-  producer, its approved intakes and priced oil purchases (``purchase``: ``kind`` ``intake`` or
-  ``oil_purchase``, kg, amount), each with ``einvoice_id``, ``einvoice_status``,
-  ``einvoice_document_type``, ``einvoice_number_text`` (None when free), in constant queries;
-- ``einvoices/{id}/`` GET (STAFF), PATCH (``einvoice.issue``: a draft's header, a free draft's
-  customer and lines, the lines' descriptions), DELETE (``einvoice.issue``: a draft, 204);
-- ``einvoices/{id}/checks/`` GET (STAFF): what the generation would refuse and warn now (among
-  them a date before the last invoice of the series, ``date_before_previous``);
-- ``einvoices/{id}/refresh/``, ``generate/``, ``regenerate/``, ``mark-sent/``, ``courtesy-copy/``
-  POST (``einvoice.issue``); ``credit-note/`` and ``discard/`` POST (``einvoice.void``, ADMINS);
-- ``einvoices/{id}/xml/`` GET (STAFF): the current file, an attachment with ``no-store``;
-  ``einvoices/{id}/pdf/`` GET (STAFF): the courtesy copy in PDF (not the fiscal document);
-  ``einvoices/{id}/transmissions/{tid}/xml/`` the file of a transmission;
-  ``einvoices/{id}/receipts/{rid}/file/`` a receipt's file;
-- ``einvoices/receipts/`` POST (``einvoice.issue``, multipart: one or more ``file``, optional
-  ``einvoice_id``): the SdI receipts; ``einvoices/export-zip/`` POST (``einvoice.issue``,
-  ``{ids}``): the files in a ZIP named for the SdI;
-- ``einvoices/series/`` GET (STAFF; each series with ``default_for``, the document types it is the
-  default of), ``einvoices/code-tables/?date=`` GET (STAFF);
-- ``einvoices/customers/{id}/check/`` GET (STAFF): the FatturaPA data a customer misses, POST
-  (``einvoice.issue``): checked with the customer (``einvoice_checked_at``);
-- ``rt-documents/`` POST (``einvoice.issue``; ``rt_original_id``, i.e. a void or a return, only
-  for the ADMINS): a commercial document of the cash register;
-- ``admin-policy/einvoicing/`` GET (STAFF), PATCH (ADMINS): ``einvoice_adapter``
-  (``manual_xml_v1``), ``rt_adapter`` (``manual``), ``einvoice_retention_years`` (10),
-  ``bollo_charged_to_customer`` (false); an adapter that does not exist is refused; the answer
-  names the adapters that exist (``adapters``, ``rt_adapters``: read-only).
-
-Tablet, forklift, viewer and anonymous users get 403 (401 without a session). Errors ``{detail,
-code, ...}``: 400 validation, 404, 409 rules and states. Amounts are decimal strings (2 decimals;
-unit prices 8, quantities 3, rates 2). The writes with a JSON body accept ``Idempotency-Key``.
+"""The e-invoicing endpoints: drafts, checks, generation, sending, receipts, credit notes, discard, files and
+ZIP, series and code tables, the customer's FatturaPA data, the numbering start and progressive, the
+commercial documents of the RT and the policy section. The invoices on a member's behalf (series AS)
+are only for ``cooperative.settlement``.
 """
 
 from datetime import date

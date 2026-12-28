@@ -1,66 +1,9 @@
-"""Light HACCP: the registers of the self-control, their entries, the non-conformities with their
-corrective actions and the compliance documents with their expiries (WG-H, wave G;
-docs/specs/parere-ondata-g.md §4).
+"""Light HACCP: the registers of the self-control and their entries, the non-conformities with their
+corrective actions and versions, the compliance documents with their expiries (Reg. CE 852/2004 art. 5).
 
-Registers (``HaccpRegisterType``, the ten of §4.2 seeded by migration 0095, ``verified=False``): an
-obligation or a good practice, active or not, with the frequency after which an active register
-without activity warns (``register_stale``; null: never). ``REGISTERS`` says how each one is kept:
-- by **entries** (``drinking_water``, ``pest_control``, ``recall_simulation``, ``cleaning``,
-  ``temperature``, ``calibration`` and any register without a spec): the instant (never in the
-  future: 400 ``future_date``), the area or equipment, a tank, the values of the register's
-  ``fields`` (400 ``invalid_values`` with ``errors`` per field), the outcome (required where the
-  opinion lists an "esito": 400 ``outcome_required``), the operator, the notes, an attachment in the
-  protected archive, the non-conformity it belongs to (an open one, or a new one with
-  ``open_non_conformity``). An outcome KO without a non-conformity is a warning (``ko_without_nc``)
-  with a proposal for a pre-filled one (H-01). The storage room (``temperature``) has the mill's
-  own thresholds (AdminPolicy ``haccp_storage_min_celsius``/``max``, no legal value): without an
-  outcome given it is computed from them, outside them with an outcome other than KO it warns
-  (``temperature_out_of_range``). The recall simulation names a lot: the server adds the delivery
-  notes and the number of recipients found from the DDT (forward traceability). Entries are never
-  edited: voided with a reason (``void_entry``);
-- by **documents** (``self_control_plan``, ``training``, ``moca_suppliers``; also the water
-  analyses, the pest control contract and the calibration certificates next to their entries):
-  ``ComplianceDocument`` with its validity. 400 ``register_uses_documents`` for an entry;
-- the ``non_conformity`` register is the non-conformities themselves (400
-  ``register_uses_non_conformities`` for an entry).
-An entry on an inactive register: 409 ``register_inactive``. Activating or deactivating a register
-and its frequency are the ADMINS' (``update_register``); switching an obligation off asks a
-confirmation (409 ``confirmation_required`` with ``obligation_deactivated``).
-
-Non-conformities (``NonConformity``): numbered per year of the opening
-(``numbering.allocate("nonconformity:<year>")`` under the counter's lock, never reused), linked to
-tanks, lots (bottling runs) and partite (queue tickets of the opening's campaign, by number), and to
-the entries that showed them (an entry belongs to one non-conformity: 409 ``entry_already_linked``).
-Edited while open; closed only with a corrective action (400 ``corrective_action_required``, H-02;
-also a database constraint); verified once closed. Every change of its texts (description,
-immediate action, cause, corrective action) at the opening, while open or at the closing is a new
-``NonConformityVersion`` (fix round of wave G, H-2: the texts only, never a person's name; a
-non-conformity opened before the history gets a ``baseline`` first). The forward traceability of
-its lots is the DDT that gave them back (``forward_traceability``, H-04).
-
-Compliance documents: the kind, the title, issuer, number, version, validity, the file in the
-protected archive; a newer document may supersede an older one of the same kind, which becomes
-``superseded`` (``superseded_at``, ``superseded_by``; H-1: never voided, it was valid) in the same
-transaction (409 ``already_superseded``, ``already_voided``); voiding the newer one (a mistake) puts
-the older one back in force. The documents in force (``in_force``) are neither voided nor
-superseded: only they count and expire. A training certificate names a person: personal data, the ADMINS only
-(``personal=True``, the views of ``haccp.training``); the other STAFF see their counts only.
-``document_alerts(day)``: the documents expired (``document_expired``) or expiring within
-``haccp_expiry_warning_days`` (``document_expiring``), ids and dates only: the morning digest and the
-summary of services.staff_alerts.
-
-Retention (``haccp_retention_years``, 5, to be verified with the HACCP consultant or the ASL): Reg. CE
-852/2004 art. 5 par. 4 asks to keep the records "per un periodo adeguato", a minimum: nothing is
-ever deleted automatically. ``retention_report`` counts what is past the period and not held by an
-open non-conformity, for the owner to decide with the consultant.
-
-The temperatures of the paste are the millings' ``MillingTemperatureReading`` (WG-Q's), read here
-only (``temperature_readings``). Every write records its audit with the actor (ids, codes, dates,
-outcomes: never the operator, a person's name, a title, a note or a file name) and publishes
-``haccp.updated`` with ids only to the ``staff`` group after the commit.
-
-Lock order: the register row, then the counter of the year, then the non-conformity, then its
-entries by id; a document, then the one it supersedes.
+Nothing is deleted automatically: ``retention_report`` counts what is past ``haccp_retention_years``.
+A training certificate names a person: the ADMINS only. Lock order: the register, the counter of the
+year, the non-conformity, its entries by id; a document, then the one it supersedes.
 """
 
 import json

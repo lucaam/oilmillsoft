@@ -1,42 +1,5 @@
-"""WG-S, the spreading of the vegetation water and of the wet pomace (docs/specs/parere-ondata-g.md
-§2.3, §2.5-§2.6; L. 574/1996): included by views/pomace.py (the module of FEATURE_URL_MODULES),
-paths under /api/v1/. Permissions are declarative: ``capability("spreading.write")`` (STAFF) for
-reads and writes, the void of an event and the revocation of an ordinance also
-``policy_roles("stock_adjustment_roles")``; the policy section ``admin-policy/spreading/`` GET
-(STAFF), PATCH (ADMINS, ``spreading.policy``). The cadastre and the holders of the plots are
-personal data: STAFF only, never in the audit or events.
-
-- ``spreading/status/`` GET: ``enabled`` (a region with a rule set), the rule set, the plant
-  cycle, the limits per material, the days of notice and of storage, the mayors' ordinances in
-  force today (``ordinances``);
-- ``spreading/rule-sets/`` GET: every versioned rule set (for the policy panel);
-- ``spreading/parcels/`` GET (``include_inactive``), POST; ``spreading/parcels/{id}/`` GET (with
-  the usage of the year per material, ``ordinance_id`` and ``suspended_by``), PATCH;
-- ``spreading/ordinances/`` GET (``comune_code``, ``include_revoked``), POST ``{comune_code,
-  reference, issued_on, valid_from, valid_to?, suspended?, av_limit_m3_ha?,
-  wet_pomace_limit_m3_ha?, notes?}`` → 201 (400 ``ordinance_empty``); ``.../{id}/revoke/`` POST
-  ``{reason}`` (also ``stock_adjustment_roles``; 409 ``already_revoked``): the mayor's ordinance of
-  L. 574/1996 art. 2 c. 2 that suspends the spreading or reduces the limit in a comune;
-- ``spreading/notices/`` GET (paginated; ``status``, ``comune_code``), POST;
-  ``spreading/notices/{id}/`` GET (with ``year_from``, ``year_to``: the spreading year it covers),
-  PATCH (a draft); ``.../send/`` POST ``{sent_on?, protocol_number?, protocol_date?,
-  acknowledge?}`` (without the technical report 409 ``confirmation_required {warnings}`` until
-  ``acknowledge: ["technical_report_missing"]``); ``.../withdraw/`` POST ``{reason}``;
-  ``.../report/`` POST (multipart ``report_file`` and the professional's fields), GET (download);
-  ``.../pdf/`` POST (one print, ``no-store``);
-- ``spreading/events/`` GET (paginated; ``parcel_id``, ``notice_id``, ``comune_code``,
-  ``include_voided``), POST ``{spread_on?, parcel_id, material, m3, notice_id?, container_id?,
-  pomace_movement_id?, transport_document?, vehicle_plate?, performed_by_text?, notes?,
-  declared_no_vegetable_crops: true, declared_soil_suitable: true}`` → 201 ``{event, warnings}``;
-  400 ``declaration_required {missing}``; 409 ``region_not_configured``, ``notice_missing`` (with
-  ``reason: "outside_notice_year"``, ``year_from``, ``year_to`` when the plot's notice is of
-  another spreading year), ``notice_too_recent``, ``spreading_limit_exceeded``, ``limit_missing``,
-  ``parcel_excluded``, ``spreading_suspended``, ``stock_negative``;
-  ``spreading/events/{id}/void/`` POST ``{reason}``; ``spreading/events/export/`` GET (CSV,
-  ``comune_code`` or ``notice_id``).
-
-Errors ``{detail, code, ...}``; m³ strings with 3 decimals, hectares with 4. The writes accept
-``Idempotency-Key``.
+"""The spreading endpoints (status, rule sets, plots, ordinances, notices, register and its CSV), included
+by views.pomace. The cadastre and the holders are for the STAFF only.
 """
 
 from django.http import HttpResponse

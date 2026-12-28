@@ -1,46 +1,6 @@
-"""The "a freddo" of the oil (WG-Q, wave G; docs/specs/parere-ondata-g.md §1.2 "Estratto a freddo e
-prima spremitura a freddo", §1.4, §1.5 Q-10…Q-15): processing lines, temperature readings, the
-eligibility of a milling, the flags of its T0A/T0B draft and their propagation in the tanks.
-
-**Processing lines** (``save_line``, ADMINS): code, name, extraction system (``press`` gives only
-"prima spremitura a freddo", a centrifuge or the percolation only "estratto a freddo": Reg. UE
-2022/2104 art. 10 lett. a/b; never both), active, the ratios WG-S reads. Never deleted. A line
-created, or whose extraction system or capacity changed (``plant_changed_at``: a variation of the
-plant, not of its notes or name), after the mill's declaration warns ``cold_declaration_outdated``.
-
-**Readings** (``MillingTemperatureReading``, immutable): by hand (``record_reading``, STAFF) or from
-a probe (``ingest``, ``Authorization: Device`` with the scope ``temperature``; ``source_ref``
-required, ``(source, source_ref)`` idempotent: the same pair again is a ``duplicate``, with other
-values a ``conflict``). Outside −5…60 °C: 400 ``invalid_value``. The milling is the one given, or
-the only one running on the line at that instant. A mistake is voided with a reason
-(``void_reading``), never edited.
-
-**Eligibility** (``evaluate``): at least one live reading of the milling in its window (start,
-completion) and the highest strictly below ``COLD_EXTRACTION_MAX_C`` (27.0 °C, "a meno di 27 °C"),
-the declaration presented and not withdrawn on the completion day, a line with an extraction
-system. Reasons of a ``not_eligible``: ``line_missing``, ``line_system_unset``,
-``declaration_missing``, ``no_readings``, ``max_at_or_above``, ``threshold_missing``. Which points
-must stay below the threshold is question Q-ICQRF-3: the policy ``cold_temperature_points`` names
-them (``counted_points``), empty by default, i.e. every reading of the milling counts; a change of
-it shows in the ``current`` evaluation and is saved at the next recomputation.
-Computed at the completion (``on_milling_completed``, before the SIAN draft), back to ``unknown``
-at a reopening, recomputed by every reading recorded or voided afterwards (``recompute``): the
-T0A/T0B line still a ``draft`` then takes the new suggestion; a line confirmed or sent loses only a
-flag no longer allowed (the register invalidates the confirmation or makes a revision).
-
-**The SIAN** (services.sian.sources ``batch_spec`` and register ``apply_spec``): ``cold_spec(batch)``
-is ``{"allowed", "suggested"}``; the suggestion is the allowed flag when the policy
-``cold_flag_mode`` is ``suggest``, nothing when ``off``. The office may always take a flag away;
-``cold_flag_refusal`` says why it cannot set one: 409 ``cold_declaration_missing``,
-``cold_flag_system_mismatch``, ``cold_not_supported`` (services.sian.review).
-
-**Propagation** (services.stock, the only writer of the movements, calls ``cold_after_load`` for
-every load and ``cold_after_values`` to recompute a tank): ``TankMovement.cold_after`` is the
-qualification of the destination tank after a load: the incoming oil's (a milling's allowed flags,
-the source tank's for a transfer, nothing for an opening balance or a row before wave G) AND the
-oil already there; a mix of oil that has a flag with oil that has not loses it (the information
-``cold_lost_mixing``). ``tank_cold_state`` reads it back (a tank emptied starts again; reversed
-loads count as never made); ``run_cold`` is the tank's before the unload of a bottling run.
+"""The "a freddo" of the oil: processing lines, temperature readings, the eligibility of a milling (below
+``COLD_EXTRACTION_MAX_C``, Reg. UE 2022/2104 art. 10), the flags of its T0A/T0B draft and their
+propagation in the tanks (a mix with oil without the flag loses it).
 """
 
 import logging

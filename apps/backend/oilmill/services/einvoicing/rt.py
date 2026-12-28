@@ -1,38 +1,8 @@
-"""The commercial documents of the cash register (RT, WG-F; docs/specs/parere-ondata-g.md §3.6): only the
-abstraction in this wave. The RT stores, issues the commercial document, closes the day and sends the
-fees and the POS data to the AdE: the software never sends anything. Model and protocol of the RT in
-use are a question for the owner, so its drivers are a later package.
+"""The commercial documents of the cash register (RT): only the abstraction (``RtAdapter``, ``manual``:
+the operator copies what the till printed), the software never sends anything to the AdE.
 
-``RtAdapter`` is the interface, ``RT_ADAPTERS`` its registry, ``AdminPolicy.rt_adapter`` the choice
-(``manual``: the operator copies what the till printed). ``record(data, *, actor) -> (document,
-warnings)`` registers the ``FiscalDocument(kind=commercial)`` of a document issued by the till:
-
-- ``rt_document_kind``: ``sale`` (default), ``void`` (annullo) or ``return`` (reso), the last two
-  naming their original ``rt_original_id`` (a commercial document not voided);
-- ``rt_serial`` (the RT's serial, 1-20 letters and digits), ``number`` (``zzzz-nnnn``: the day's
-  closing and the document's number), ``issued_on`` (never in the future);
-- the gross amounts by payment: ``amount_cash``, ``amount_electronic`` (the POS), ``amount_not_collected``
-  (each ≥ 0, at the cent; their sum is the document's amount, > 0);
-- ``vat_breakdown`` (optional): ``[{vat_rate, nature?, taxable, vat}]`` adding up to the amount;
-- ``customer_id`` (optional), ``credits`` (a sale only: ``[{ticket_id | credit_id, amount}]``, the
-  partite it certifies, as ``POST /fiscal-documents/{id}/credits/``) and ``payment_ids`` (a sale
-  only: the payments it documents);
-- wave H (WH-R): ``retail_sale_id`` (a sale only): the counter sale it certifies, a draft it confirms
-  or a sale confirmed without its document (``retail_branch``, services.retail.attach_document; the
-  document is the sale's customer's, its amount the sale's: 409 ``rt_amount_mismatch``).
-
-A void has the original's amount (400 ``void_amount_mismatch``) and voids it as a fiscal
-cancellation with its own number and date; a return up to what is left of the original (400
-``return_exceeds_original``) voids it when it reaches its amount, else it is the warning
-``partial_return`` (the original keeps certifying: the office reconciles it). Both are dated not
-before the original (400 ``date_before_original {original_date}``) and are the original's
-customer's (400 ``rt_customer_mismatch`` for another ``customer_id``; without one, the
-original's). Lock order (§1.4): the customer first (the one given, else the original's, else the
-customers of the partite a sale links; ``credits.lock_customer``, FOR NO KEY UPDATE: the final
-review of wave G, a payment of the customer locks it before its credits), then, review #9, the
-original after its payments and credits (as credits.void_document takes them). The reconciliation
-compares the electronic part with the POS payments of the document (``RT_POS_MISMATCH``). Audit
-``rt_document.recorded`` with ids, codes, the serial, the number and the amounts.
+Lock order (§1.4): the customer first, then the original of a void or a return after its payments
+and credits (as credits.void_document).
 """
 
 import re

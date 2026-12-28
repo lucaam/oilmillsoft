@@ -1,70 +1,10 @@
-"""The spreading of the vegetation water and of the wet pomace (WG-S, wave G;
-docs/specs/parere-ondata-g.md §2.3, §2.5-§2.6; L. 574/1996).
+"""The spreading of the vegetation water and of the wet pomace (L. 574/1996): the regional rules, the
+mayors' ordinances, the plots, the notices to the mayor and the register with its limits.
 
-**Off without a region**: the policy ``spreading_region`` ("" by default) names the region whose
-``SpreadingRuleSet`` applies (``national`` and ``campania`` seeded by 0091, ``verified=False``);
-without it every write of the register is 409 ``region_not_configured`` and the tab says so.
-``rule_set_in_force(region, *, on)``: the set in force on a day.
-
-**Limits** (``limit_for``): per material and plant cycle, in m³/ha/year: the vegetation water from
-a traditional plant (the press), a continuous one (the centrifuges) or a mixed one (both lines in
-the mill); the wet pomace from a traditional or a continuous plant (a mixed mill takes the lower,
-both must be defined). The cycle is the mill's (``plant_cycle``: its active lines with an extraction
-system; the percolation has no cycle in the law: undetermined). A region's limit is never looser
-than the national one (the ``RegulatoryThreshold`` rows ``SPREADING_AV_*``); a limit not defined is
-409 ``limit_missing`` (S-12: the wet pomace under the national rules). The sum of a plot in the
-year (``rolling_365``: every window of 365 days that holds the day; ``fixed``: the year from the
-set's day and month, S-10) over its utilised area (else its area) never above the limit: 409
-``spreading_limit_exceeded`` (S-09); from 90 % of it the warning ``spreading_limit_near``. The
-rules by land type, slope or nitrate zone are regional: they belong to the rule set, never here.
-The wet pomace under the national rules: art. 1 c. 2 extends to it the rules on the vegetation
-water, art. 2 included (art. 6 excluded); whether its limits are the same 50 and 80 m³/ha is a
-question for the environmental consultant, so the national set leaves it empty (``limit_missing``).
-
-**The mayor's ordinance** (art. 2 c. 2; the domain review, S-5: ``create_ordinance``,
-``revoke_ordinance``): for a comune, from a day to a day (open: until revoked), it suspends the
-spreading (409 ``spreading_suspended``) or reduces the limit of a material: ``limit_for`` with the
-plot's comune takes the lowest of the rule set's and the ordinances' in force on the day (a later
-window of a rolling year takes the limit of its own last day).
-
-**Plots** (``create_parcel``, ``update_parcel``): the cadastre, the areas (ha, 4 decimals), the
-holder (a Customer or a text) and the title, the exclusions of art. 5 with the date of the check.
-An excluded plot takes nothing (409 ``parcel_excluded``, S-13); a check older than a year warns
-(``parcel_check_stale``). The cadastre and the holder are for the STAFF only, never in the audit or
-in events (S-16).
-
-**Notices** (``create_notice``, ``update_notice``, ``attach_report``, ``send_notice``,
-``withdraw_notice``, ``render_pdf``): to the mayor of the comune of the plots (art. 3), one comune
-each, with the planned m³ per plot and material, the form (AV1 the first time with the technical
-report, then AVS: the Campania guide), the technical report in the protected archive, the period
-and the spreading year; a draft is edited, a sent one only withdrawn (with a reason, never with
-events). The national rule (art. 3) wants the report of an agronomist, agricultural expert,
-agrotechnician or geologist with every notice, whatever its form: without it every notice warns
-``technical_report_missing`` and is sent only with a confirmation (409 ``confirmation_required``
-until ``acknowledge`` names it; S-3). The PDF holds the contents of the Campania guide (parts A,
-B, C) as a draft to sign: the mill sends it itself.
-
-**Register** (``record_event``, ``void_event``, ``export_csv``): the day, the plot, the notice, the
-material, the m³, the container (its ``spreading`` movement, under the container's lock: 409
-``stock_negative`` at the moment of the spreading or a later one) or the wet pomace's exit, the
-transport document and plate, who did it (a text: never in the audit), and the declaration of the
-conditions of the day (art. 5 c and e are not lasting properties of a plot: no vegetable crop in
-place, the land not frozen, snow-covered, saturated or flooded; both true, else 400
-``declaration_required``; S-4). Refused without a sent notice of the plot for that material whose
-spreading year holds the day (409 ``notice_missing``, with ``reason`` ``outside_notice_year`` and
-the year of the latest notice when there is one: S-1) or with one sent fewer than
-``notice_lead_days`` days before (409 ``notice_too_recent``, S-08); within the notice's year but
-outside its period only the warning ``event_outside_notice_period``; warnings also
-``notice_quantity_exceeded``, ``same_parcel_av_and_pomace`` (whether the limits add up is to be
-verified). Voided with a reason, its water given back.
-
-``detect_items(container_ids=None)``: the reconciliation provider of ``AV_STORAGE_OVER_30_DAYS``
-(services.vegetation_water.ages: the water of a container stored beyond the storage limit; severity
-``high``), subject ``("vegetation_water_container", id)``, details with ids, m³ and days only.
-
-Lock order: the plot (an ordinance locks every plot of its comune by id), the notice, the
-container, the wet pomace's exit, then the reconciliation items. Audits ``spreading.*`` with ids,
-m³ and codes; ``spreading.updated`` to the staff after the commit.
+Off without a region (``spreading_region``); a region's limit is never above the national one (art. 2).
+The cadastre and the holders are personal data: never in the audit or the events.
+Lock order: the plot (an ordinance locks every plot of its comune), the notice, the container, the wet
+pomace's exit, the reconciliation items.
 """
 
 import csv

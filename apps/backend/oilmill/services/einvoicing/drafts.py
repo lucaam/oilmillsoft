@@ -1,71 +1,8 @@
-"""The drafts of the e-invoices (WG-F, docs/specs/parere-ondata-g.md §3.2-§3.4, §3.9): built from what
-they bill, edited while they are drafts, never numbered (the number comes at the generation).
+"""The drafts of the e-invoices, built from what they bill (partite, by-product, counter and bulk oil
+sales, purchases, members' payments, free lines, the molenda's self-invoice) or a credit note (TD04).
 
-``create(data, *, actor) -> (einvoice, warnings)``, ``source``:
-
-- ``partita`` ``{ticket_ids, document_type: TD01|TD24}``: the closed charges of the partite of one
-  customer (409 ``charges_open``), each line gross as the partita's summary says (review C2: what
-  the customer pays), the molenda's lines too: the service is invoiced for its total, cash plus
-  the value of the oil (permuta, review C1). A partita already in an e-invoice that is not
-  discarded nor credited (a credit note TD04 that certifies reverses it: the partita can be
-  invoiced again): 409 ``already_invoiced {ticket_id, einvoice_id, status}``; already certified by
-  another document (an import from Fatture in Cloud, a manual one): 409 ``already_certified``,
-  unless an administrator gives ``override_reason`` (the view lets only the ADMINS send it). A
-  line whose item is not the milling and has no rate of its own: 400 ``vat_rate_required`` (the
-  default rate is the oil's, for the milling only); a rate of zero: 400 ``vat_nature_required``.
-  The default date (``issued_on``): a TD01 the day of the effettuazione (review F-1: a service is
-  effected at its payment, DPR 633/72 art. 6 c. 3, from 2027 TU IVA art. 72: the latest payment of
-  the partite, the delivery of the molenda's oil a payment in kind, else ``operation_date``), or
-  the date of the last numbered invoice of its series in that year when that is later (the final
-  review of wave G: the default never fails ``date_before_previous``; the info warning
-  ``date_after_effettuazione {effettuazione, previous_number, previous_date}``, and the file states
-  the payments' effettuazione in its Causale, art. 21 c. 2 lett. g-bis); a TD24 the last operation
-  of the month. A date the office gives is never changed;
-- ``byproduct_sale`` ``{sale_id, document_type?}``: the lines of a sale (their frozen VAT and
-  gross), a sale with a customer (400 ``customer_required``), not voided, not certified already;
-- ``retail_sale`` ``{sale_id}`` (wave H, WH-R, docs/specs/parere-ondata-h.md §5.2 point 5): the
-  invoice a customer asks for at the counter, a TD01 with the lines of the counter sale (an article
-  with its lot, a by-product; their frozen rate and gross) and the commercial document it refers to
-  in its Causale (``notes``); a sale confirmed, not voided, with its customer (400
-  ``customer_required``), not in another live invoice (409 ``already_invoiced``). Its commercial
-  document certifies the sale anyway: how not to count the fees twice is to be verified (the
-  counter warns ``invoice_double_count_unverified``);
-- ``free`` ``{customer_id, prices_include_vat?, lines: [{description, quantity?, unit?,
-  unit_price, vat_rate, vat_nature?, delivery_note_id?}]}``: lines entered by the office (gross
-  or net per ``prices_include_vat``, default the price list's policy), a DDT of the customer per
-  line for a TD24 of goods;
-- ``self_invoice`` ``{ticket_id, unit_price?}``: the self-invoice of the oil of the molenda given by
-  an exempt agricultural producer (DPR 633/72 art. 34 c. 6; from 2027 TU IVA art. 133 c. 5):
-  TD01 in the series of the self-invoices (AF), the producer as the seller and the mill as the
-  buyer, SoggettoEmittente CC; quantity the molenda's kg, the value per kg the delivery's (the
-  price list's ``oil_value_per_kg``) unless given, the taxable kg × value at the cent, the VAT at
-  the compensation rate ``AGRI_COMPENSATION_OLIVE_OIL`` (409 ``compensation_rate_missing`` while
-  it is not set: the opinion did not read the table); 409 ``self_invoice_not_exempt`` for a
-  producer that is not ``agri_exempt``, ``no_molenda`` without a molenda;
-- ``credit_note(original_id, data, *, actor)`` (ADMINS): the TD04 of an issued invoice (delivered or
-  issued without delivery: 409 ``original_not_issued``), its lines copied, the original named
-  (DatiFattureCollegate), ``reason`` required; 400 ``credit_note_requires_original``,
-  ``credit_note_customer_mismatch``; 409 ``already_credited``. Its certification voids the
-  original's FiscalDocument (``fiscal_cancellation`` with the TD04's number and date).
-
-Common fields: ``issued_on`` (never in the future), ``series`` (a code among the active series
-that number the document type; default ``A``, ``D`` for a TD24 (review F-2: the deferred invoices
-dated in the previous month never follow a TD01 of this month in the same series; migration 0108),
-``AF`` for the self-invoices; a change of ``document_type`` alone moves the series and the date to
-the new type's defaults only while they are the previous type's defaults, or when the series does
-not number the new type: what the office chose stays, and a type without a default date never
-clears one), ``notes`` (printed as Causale), ``payment_method`` (MPxx) and ``payment_due_date``
-(DatiPagamento).
-
-``update(einvoice_id, data, *, actor)``: a draft's header fields, its customer and lines when it is
-``free``, a line's ``description``; ``refresh`` rebuilds the lines from the source; ``delete``
-removes a draft (it consumed no number). From ``generated`` on: 409 ``document_immutable``.
-
-Every change recomputes the amounts (services.einvoicing.amounts) and the stamp duty (§3.3: the
-lines whose nature counts for it above ``BOLLO_THRESHOLD`` give ``BOLLO_AMOUNT`` virtual; with the
-policy ``bollo_charged_to_customer`` a line "Rimborso imposta di bollo" N1 bills it; never on a
-self-invoice). Audit ``einvoice.draft_created`` / ``draft_updated`` / ``draft_deleted`` with ids,
-codes and amounts.
+A draft has no number; its default date is its effettuazione (art. 6 c. 3 DPR 633/72), never before the
+last document of its series. Self-invoices: art. 34 c. 6 (series AF) and c. 7 (members, series AS).
 """
 
 from decimal import ROUND_HALF_UP, Decimal

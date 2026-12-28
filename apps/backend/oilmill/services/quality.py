@@ -1,76 +1,8 @@
-"""Quality: analyses and the classification that rests on them (WG-Q, wave G;
-docs/specs/parere-ondata-g.md §1). The "a freddo" (processing lines, temperature readings, the
-eligibility of a milling and its propagation in the tanks) is services.quality_cold; the quality
-view of a tank, the classification deadlines and the tank's sign are services.quality_tanks.
+"""Quality: laboratories, panels, samples, analyses with the category they propose (Reg. UE 2022/2104
+annex I, table A; Reg. UE 2022/2105 art. 9 par. 5: no tolerance) and the checks of a classification.
 
-**Limits and the proposed category** (§1.2, Reg. UE 2022/2104 annex I, table A):
-- ``limits_on(day)``: the ``OilQualityLimit`` row in force on ``day`` for each (parameter,
-  category): the latest ``valid_from`` not after it, still valid that day.
-- ``evaluate(values, *, on)`` / ``category_for(analysis, *, on=None)``: ``{"category": "evo" |
-  "virgin" | "lampante" | None, "reasons": [...], "out_of_range": [...], "missing": [...],
-  "lampante_certain": [...], "limits_on"}``. ``on`` defaults to the day of the sampling (the oil the
-  analysis describes is the oil sampled: the versions in force then). Each value is compared
-  directly with the limit at the limit's decimals (art. 9 par. 5 of 2022/2105: the rounded values
-  of the test report, no tolerance; ``lte`` at most, ``gt`` above, ``eq`` equal). For EVO and then
-  virgin a category is *met* when no limit fails and every parameter it limits is given, *failed*
-  when one present value is out (note b: one is enough), *unknown* otherwise. EVO when met; else
-  virgin when met; else lampante when virgin failed (the fallback of note c, also with acidity
-  ≤ 2.0); else None, with ``organoleptic_missing`` (no Md or Mf) and/or ``parameter_missing``. The
-  rounding is the one of annex I note a): the value at the limit's decimals, half up (ΔK 0.014 is
-  0.01, 0.015 is 0.02). A limit of the purity (the waxes: C42+C44+C46 for extra vergine and
-  vergine, C40+C42+C44+C46 for lampante) or one not ``verified`` never decides: out of range it is
-  the warning ``purity_out_of_range`` (only for the category proposed, or for extra vergine and
-  vergine when none is) / ``unverified_limit_out_of_range``, the decision stays human; ``purity``
-  lists them per category. The lampante's own limits only explain a certain lampante
-  (``lampante_certain``; the Md also by note 3, Md ≤ 3.5 with Mf = 0.0). The polyphenols have no
-  rule. Without any limit in force for a category (a table not seeded) nothing is proved:
-  ``limits_missing``, never an extra vergine by default. ``evaluate_stricter(values, days)``: the
-  limits of several days, the stricter result (Q-5).
-
-**Laboratories and panels**: ``laboratory_state`` (``accredited``: body and number, not expired;
-``expired``; ``not_accredited``) and ``panel_state`` (``recognized``; ``review_overdue``;
-``not_recognized``); created and changed (never deleted: ``is_active``) with the audit
-``quality.laboratory_*`` / ``quality.panel_*`` (ids and field names, never a name).
-
-**Samples** (§1.2 "Campionamento"): ``create_sample`` gives the code of the campaign of the
-sampling day (``numbering.allocate("sample:<label>")``, ``C<yy>-<nnnn>``); the subject is a tank and
-its owner (``customer_id`` null: the mill; 409 ``no_stock`` without oil of that owner there at that
-moment, ``represented_kg`` by default the stock then), a partita (its milling), or a lot. An
-official control records where the operator's aliquot is kept (400 without it). Only the shipping
-fields change afterwards (``update_sample``); ``void_sample`` with a reason (409
-``sample_has_analyses`` while a live analysis cites it).
-
-**Analyses**: ``create_analysis`` (the parameters at the decimals of their columns, K268 or K270
-named, Md and Mf 0-10, the report not before the sampling), its proposal stored
-(``proposed_category``, ``proposal_reasons``); ``attach_certificate`` keeps the file in the protected
-archive (services.archive, never under MEDIA; once: 409 ``certificate_present``); ``void_analysis``
-with a reason (409 ``analysis_in_use`` while a classification not reversed rests on it).
-
-**The classification** (``classification_check``, called by services.sian.classifications.record
-under the tank's lock): the analysis read again with the limits in force on the day of the
-sampling and on the day of the classification, the stricter of the two (Q-5). With
-``analysis_id`` 409 ``analysis_voided``, ``analysis_subject_mismatch`` (another tank or owner),
-``analysis_predates_load`` (a sample of the tank and a load into it, of any owner, after the
-sampling: policy ``analysis_sample_after_last_load`` block, else a confirmation with a reason),
-``analysis_not_representative`` (a sample of a partita while the tank held other oil at its load or
-received other loads after it, up to the classification day; Reg. UE 2022/2105 art. 5 par. 2:
-policy ``analysis_representativeness``, a confirmation with a reason by default, else block),
-``organoleptic_missing`` (EVO or virgin without Md and Mf), ``analysis_does_not_support`` (a value
-out of the limits of the category chosen: never overridden), ``parameter_missing`` (a chemical
-parameter of that category not given: policy ``analysis_parameters_required``, a confirmation with
-a reason by default, else block); the warnings ``classification_below_analysis``,
-``analysis_stale`` (older than ``analysis_max_age_days`` from the sampling), ``purity_out_of_range``
-(a purity limit of the category chosen);
-``lab_not_accredited`` and ``panel_not_recognized`` (the panel only for EVO and virgin) a warning or a
-confirmation by the policy. Without an analysis: 409 ``analysis_required`` (policy ``block``) or the
-confirmation ``analysis_missing`` with a reason (``confirm``; the lampante's own policy). A
-confirmation is ``acknowledge: [codes]`` and, where a warning says ``reason_required``,
-``override_reason`` (10-300 characters); otherwise 409 ``confirmation_required {warnings}``. After the
-classification: ``quality.override`` in the audit when something was confirmed (ids, codes, the
-reason; never a name) and ``quality.updated``.
-
-Every write is in a transaction, with its audit (the actor explicit; ids, codes, kg and values as
-text, never a name nor the file's name) and ``quality.updated`` on the staff sockets once committed.
+The "a freddo" is services.quality_cold, the quality view of a tank and its sign services.quality_tanks.
+Audit with ids, codes and values as text, never a name nor a file's name.
 """
 
 from datetime import timedelta
