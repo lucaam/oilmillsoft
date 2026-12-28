@@ -161,11 +161,14 @@ function PrintFlyout({ onClose, onPrinted }) {
   const chosen = articles.find((article) => String(article.id) === form.article_id)
   const formatIds = new Set((lot?.lines || []).map((line) => line.format?.id))
   const fitting = articles.filter((article) => !lot || formatIds.has(article.format?.id))
+  // the article's own template until one is chosen by hand
+  const proposedTemplate = templates.some((template) => template.id === chosen?.template?.id) ? String(chosen.template.id) : ''
+  const templateId = form.template_id || proposedTemplate
   const units = parseCount(form.units, { optional: true })
   const spare = parseCount(form.spare, { zero: true })
-  const valid = form.run_id !== '' && form.template_id !== '' && units !== null && spare !== null
+  const valid = form.run_id !== '' && templateId !== '' && units !== null && spare !== null
   const body = () => ({
-    run_id: Number(form.run_id), template_id: Number(form.template_id), best_before_style: form.best_before_style, spare,
+    run_id: Number(form.run_id), template_id: Number(templateId), best_before_style: form.best_before_style, spare,
     ...(form.article_id ? { article_id: Number(form.article_id) } : {}), ...(units !== undefined ? { units } : {}),
   })
   const change = (key) => (event) => {
@@ -249,10 +252,10 @@ function PrintFlyout({ onClose, onPrinted }) {
       {lot && chosen?.claim_acidity && <TmcMaximaPanel key={lot.id} runId={lot.id} onSaved={() => setPreview(null)} />}
       <NativeSelect
         label={t('labels.prints.template')}
-        value={form.template_id}
+        value={templateId}
         onChange={change('template_id')}
         data={[
-          ...(form.template_id ? [] : [{ value: '', label: '', disabled: true }]),
+          ...(templateId ? [] : [{ value: '', label: '', disabled: true }]),
           ...templates.map((template) => ({ value: String(template.id), label: `${template.code} v${template.version} - ${template.name}` })),
         ]}
         disabled={busy}

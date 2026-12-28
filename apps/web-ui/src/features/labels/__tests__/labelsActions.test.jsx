@@ -330,6 +330,30 @@ describe('PrintsTab: a print and its reprint', { timeout: 30_000 }, () => {
     expect(screen.queryByTestId('label-print-flyout')).toBeNull()
   })
 
+  it("proposes the article's template", async () => {
+    serve({
+      'GET /labels/prints/': page([]), 'GET /bottling/lots/': page([LOT]), 'GET /labels/templates/': [200, [TEMPLATE, { ...TEMPLATE, id: 3, code: 'ROT' }]],
+      'GET /labels/articles/': page([{ ...ARTICLE, template: { id: 3, code: 'ROT', version: 1 } }]),
+      'POST /labels/preview/': [200, PREVIEW],
+    })
+    wrap(<PrintsTab user={office} />)
+    fireEvent.click(await screen.findByTestId('label-print-new'))
+    const flyout = await screen.findByTestId('label-print-flyout')
+    await waitFor(() => expect(within(flyout).getByTestId('label-print-lot').querySelectorAll('option').length).toBeGreaterThan(1))
+    fireEvent.change(within(flyout).getByTestId('label-print-lot'), { target: { value: '11' } })
+    expect(within(flyout).getByTestId('label-print-template')).toHaveValue('')
+    fireEvent.change(within(flyout).getByTestId('label-print-article'), { target: { value: '4' } })
+    expect(within(flyout).getByTestId('label-print-template')).toHaveValue('3')
+    fireEvent.click(within(flyout).getByTestId('label-print-preview'))
+    await within(flyout).findByTestId('label-print-counts')
+    expect(writes('POST', '/labels/preview/')[0].body).toMatchObject({ run_id: 11, article_id: 4, template_id: 3 })
+    // a template chosen by hand stays
+    fireEvent.change(within(flyout).getByTestId('label-print-template'), { target: { value: '2' } })
+    fireEvent.change(within(flyout).getByTestId('label-print-article'), { target: { value: '' } })
+    fireEvent.change(within(flyout).getByTestId('label-print-article'), { target: { value: '4' } })
+    expect(within(flyout).getByTestId('label-print-template')).toHaveValue('2')
+  })
+
   it('reprints the frozen snapshot from its row', async () => {
     serve({ 'GET /labels/prints/': page([PRINT]), 'POST /labels/prints/21/pdf/': [200, {}] })
     wrap(<PrintsTab user={office} />)
