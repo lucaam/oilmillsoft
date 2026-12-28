@@ -340,6 +340,7 @@ STAFF_READER = "staff_reader"
 COMPLIANCE_BADGES = "compliance_badges"
 CREDIT_SUMMARIES = "credit_summaries"
 STAFF_ONLY_FIELDS = ("compliance", "customer_credit")
+JOINABLE_PARTITE = "joinable_partite"
 
 
 def staff_summaries_context(request, customer_ids, *, staff=None) -> dict:
@@ -816,6 +817,7 @@ class AppConfigurationSerializer(serializers.ModelSerializer):
             "archived_view_mode",
             "archived_view_limit",
             "auto_enqueue_validated_weighings",
+            "partita_join_mode",
             "public_queue_carousel_enabled",
             "public_queue_max_cards_per_page",
             "public_queue_carousel_seconds",
@@ -866,8 +868,18 @@ class WeighingSerializer(StaffReaderMixin, serializers.ModelSerializer):
     customer_document = serializers.SerializerMethodField()
     compliance = serializers.SerializerMethodField()
     customer_credit = serializers.SerializerMethodField()
+    # [{id, queue_number, status, same_day}] or null: computed for the page by the view (services.queue)
+    joinable_partite = serializers.SerializerMethodField()
     # the milling price is the office's: the forklift records weights only
     staff_only_fields = (*STAFF_ONLY_FIELDS, "applied_price_per_kg", "price_source")
+
+    def get_joinable_partite(self, obj):
+        joinable = self.context.get(JOINABLE_PARTITE)
+        if joinable is None:
+            from .services.queue import joinable_partite
+
+            joinable = joinable_partite([obj])
+        return joinable.get(obj.id)
 
     def get_customer_document(self, obj):
         date = obj.customer_document_date
@@ -941,6 +953,7 @@ class WeighingSerializer(StaffReaderMixin, serializers.ModelSerializer):
             "customer_document",
             "compliance",
             "customer_credit",
+            "joinable_partite",
             # wave H (H0-2), read-only: "third_party" or "own" (set by the own account's services), and
             # when an olive trader acquired the olives (the six hours of DM 18/9/2024, WH-P)
             "account",

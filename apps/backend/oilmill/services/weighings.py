@@ -362,9 +362,13 @@ def validate(pk, *, actor, auto_enqueue=False, expected_version=None):
     """Validate (idempotent); optionally enqueue the weighing as a new partita. Returns a
     ValidationResult (weighing, ticket or None) whose ``already_applied`` tells a weighing
     validated before this call: that is checked before ``expected_version`` (If-Match)."""
+    from . import queue
     from .partita import PartitaError
 
     with transaction.atomic():
+        if auto_enqueue:
+            # the queue's lock order (capacity, deliveries, partita): two validations never both open a partita
+            queue.lock_capacity()
         weighing = _locked(pk)
         if weighing.is_validated:
             return ValidationResult(weighing, None, already_applied=True)
@@ -405,10 +409,8 @@ def validate(pk, *, actor, auto_enqueue=False, expected_version=None):
             except purchases.PurchaseError as exc:  # e.g. 409 contract_missing with the policy "block"
                 raise LifecycleError(str(exc), exc.status, code=exc.code, **exc.extra) from None
         elif auto_enqueue and weighing.queue_ticket_id is None:
-            from .queue import enqueue_weighings
-
             try:
-                ticket, _event = enqueue_weighings(weighing.customer, [weighing], actor=actor, auto=True)
+                ticket, _event = queue.enqueue_automatic(weighing.customer, [weighing], actor=actor)
             except PartitaError:
                 ticket = None  # enqueued meanwhile by someone else: nothing to do
         weighing.refresh_from_db()

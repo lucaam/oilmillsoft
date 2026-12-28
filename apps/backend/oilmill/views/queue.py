@@ -265,12 +265,28 @@ class QueueTicketViewSet(StaffSummariesViewMixin, viewsets.ModelViewSet):
         try:
             weighing_ids = _weighing_ids_from(request.data)
             group = None if weighing_ids is not None else _group_from(request.data)
+            target = target_from(request.data)
         except _BadRequest as exc:
             return error_response(str(exc), exc.code)
         except ValueError as exc:
             return error_response(str(exc), "invalid_group")
         result, error = self._queue_call(queue_service.enqueue_request, customer, actor=request.user,
-                                         weighing_ids=weighing_ids, group=group)
+                                         weighing_ids=weighing_ids, group=group, target=target)
+        if error:
+            return error
+        return self._enqueued_response(*result)
+
+    @action(detail=True, methods=["post"], url_path="attach-weighings")
+    @idempotent()
+    def attach_weighings(self, request, pk=None):
+        """``weighing_ids``: free deliveries of the customer into this partita before milling (undoable)."""
+        try:
+            weighing_ids = _weighing_ids_from(request.data)
+        except _BadRequest as exc:
+            return error_response(str(exc), exc.code)
+        if weighing_ids is None:
+            return error_response("Indica le pesate da aggiungere alla partita.", "invalid_weighing_ids")
+        result, error = self._queue_call(queue_service.attach, int(pk), weighing_ids, actor=request.user)
         if error:
             return error
         return self._enqueued_response(*result)
@@ -289,11 +305,13 @@ class QueueTicketViewSet(StaffSummariesViewMixin, viewsets.ModelViewSet):
 
     @staticmethod
     def _enqueued_response(ticket, event):
+        """201 for a new partita, 200 with ``attached`` when the deliveries joined one."""
+        attached = event is not None and event.event_type == "queue.weighings_attached"
         return Response(
             {"id": ticket.id, "queue_ticket_id": ticket.id, "queue_number": ticket.queue_number, "status": ticket.status,
              "olives_kg": str(ticket.olives_kg), "weighing_ids": list(ticket.weighings.values_list("id", flat=True)),
-             "event_id": event.id if event else None},
-            status=status.HTTP_201_CREATED,
+             "event_id": event.id if event else None, "attached": attached},
+            status=status.HTTP_200_OK if attached else status.HTTP_201_CREATED,
         )
 
     @action(detail=False, methods=["get"], url_path="history")
@@ -546,6 +564,23 @@ def _weighing_ids_from(data):
     ):
         raise _BadRequest(f"weighing_ids: elenco di id di pesata (da 1 a {MAX_WEIGHING_IDS}).", "invalid_weighing_ids")
     return sorted(set(value))
+
+
+def target_from(data):
+    """The partita an enqueue goes to: ``target: "new"``, ``target_ticket_id`` (an id) or None (the automatic
+    rule); otherwise _BadRequest ``invalid_target``."""
+    target, ticket_id = data.get("target"), data.get("target_ticket_id")
+    if target is not None and ticket_id is not None:
+        raise _BadRequest("Indica una partita nuova oppure quella a cui aggiungere le pesate, non entrambe.", "invalid_target")
+    if target is not None:
+        if target != "new":
+            raise _BadRequest("La destinazione dell'accodamento è \"new\" o l'id di una partita.", "invalid_target")
+        return "new"
+    if ticket_id is None:
+        return None
+    if isinstance(ticket_id, bool) or not isinstance(ticket_id, int) or ticket_id <= 0:
+        raise _BadRequest("La partita indicata non è valida.", "invalid_target")
+    return ticket_id
 
 
 def _occurred_at(value):

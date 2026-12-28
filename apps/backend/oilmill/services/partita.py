@@ -206,18 +206,20 @@ def create_partita(customer, weighings, require_eligible=False, **ticket_fields)
         return ticket
 
 
-def attach_weighings(ticket, weighings) -> QueueTicket:
-    """Add more deliveries of the same customer (and provenance group) to an open (queued)
-    partita. Never with closed charges (F3: a snapshot of its kilos): 409 ``charges_closed``."""
+def attach_weighings(ticket, weighings, require_eligible=False) -> QueueTicket:
+    """Add more deliveries of the same customer (and provenance group) to a partita before milling.
+    Never with closed charges (F3: a snapshot of its kilos): 409 ``charges_closed``."""
+    from .queue import REMOVABLE
+
     with transaction.atomic():
         locked = _locked(weighings)  # lock order: weighings, then the ticket
         ticket = QueueTicket.objects.select_for_update().get(pk=ticket.pk)
-        if ticket.status != QueueTicket.STATUS_QUEUED:
+        if ticket.status not in REMOVABLE:
             raise PartitaError("Si possono aggiungere pesate solo a una partita ancora in coda.")
         if ticket.charges_closed_at is not None:
             raise PartitaError("Gli addebiti della partita sono chiusi: un amministratore deve riaprirli prima.",
                                queue_ticket_id=ticket.pk, status=409, code="charges_closed")
-        _check(ticket.customer_id, locked, ticket=ticket)
+        _check(ticket.customer_id, locked, ticket=ticket, require_eligible=require_eligible)
         for weighing in locked:
             if weighing.queue_ticket_id != ticket.pk:
                 weighing.queue_ticket = ticket

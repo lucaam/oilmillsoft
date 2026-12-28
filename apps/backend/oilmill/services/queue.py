@@ -62,11 +62,12 @@ booking's row comes after the ticket's in the lock order (``skip_locked`` on the
 undo: a check-in in progress holds the booking and links the partita itself).
 """
 
+from collections import defaultdict
 from datetime import timedelta
 from decimal import Decimal
 
 from django.db import models, transaction
-from django.db.models import F
+from django.db.models import Exists, F, OuterRef, Prefetch
 from django.utils import timezone
 
 from .. import realtime
@@ -79,6 +80,7 @@ from ..models import (
     MillingBatch,
     OilSettlement,
     QueueTicket,
+    SianOperation,
     Weighing,
 )
 from ..preconditions import check_version
@@ -86,9 +88,10 @@ from . import booking as booking_service
 from . import compliance, credits, milling_hooks, sian_hooks, stock
 from . import oil as oil_service
 from .audit import record as audit
-from .common import iso
+from .common import iso, local_day
 from .numbering import next_position
 from .partita import (
+    attach_weighings,
     create_partita,
     customer_number_of,
     group_identity,
@@ -107,7 +110,7 @@ TRANSITIONS = {
     Q.STATUS_COMPLETED: (Q.STATUS_MILLING, Q.STATUS_COLLECTED),
     Q.STATUS_COLLECTED: (Q.STATUS_COMPLETED,),
 }
-UNDOABLE_EVENTS = ("queue.enqueued", "queue.status_changed", "queue.removed")
+UNDOABLE_EVENTS = ("queue.enqueued", "queue.status_changed", "queue.removed", "queue.weighings_attached")
 # A partita leaves the queue only before milling: afterwards its deliveries are milled (and
 # the batch is the oil's history); put it back in the queue first.
 REMOVABLE = (Q.STATUS_REGISTERED, Q.STATUS_ACCEPTED, Q.STATUS_QUEUED)
@@ -634,6 +637,170 @@ def enqueue_weighings(customer, weighings, *, actor, auto=False):
         return ticket, event
 
 
+# --- a partita takes the later deliveries of its customer ---------------------------------------
+
+
+def _join_mode():
+    """``partita_join_mode``, read without creating the configuration (a list stays one query whatever its rows)."""
+    return AppConfiguration.objects.values_list("partita_join_mode", flat=True).first() or AppConfiguration.JOIN_SAME_DAY
+
+
+def _queueable(weighing):
+    return (weighing.queue_ticket_id is None and weighing.customer_id is not None
+            and weighing.account == Weighing.ACCOUNT_THIRD_PARTY and _eligible(weighing))
+
+
+def _open_partite(customer_ids):
+    """The partite of ``customer_ids`` that may take more deliveries, in queue order, with their deliveries:
+    before milling, charges open, no SIAN line, at least one delivery (one typed by hand has its own kilos)."""
+    return list(
+        Q.objects.filter(customer_id__in=customer_ids, account=Q.ACCOUNT_THIRD_PARTY, status__in=REMOVABLE,
+                         charges_closed_at__isnull=True)
+        .filter(Exists(Weighing.objects.filter(queue_ticket=OuterRef("pk"))))
+        .exclude(Exists(SianOperation.objects.filter(ticket=OuterRef("pk"))))
+        .select_related("campaign")
+        .prefetch_related(Prefetch("weighings", queryset=Weighing.objects.only(
+            "id", "queue_ticket_id", "occurred_at", "is_organic", "certification", "certification_name")))
+        .order_by("position")
+    )
+
+
+def _same_day(ticket, weighing):
+    """None when ``weighing`` cannot join ``ticket`` (another provenance group or SIAN campaign), else whether
+    the partita has a delivery of the same local day."""
+    deliveries = list(ticket.weighings.all())
+    day = local_day(weighing.occurred_at)
+    if not deliveries or ticket.campaign.label != Campaign.bounds_for(day)[0]:
+        return None
+    if group_identity(deliveries[0]) != group_identity(weighing):
+        return None
+    return any(local_day(delivery.occurred_at) == day for delivery in deliveries)
+
+
+def joinable_partite(weighings):
+    """``{weighing id: [{id, queue_number, status, same_day}]}`` (same day first, then queue order) for the
+    weighings that can be enqueued, None for the others; a fixed number of queries for a page."""
+    result = {weighing.id: None for weighing in weighings}
+    queueable = [weighing for weighing in weighings if _queueable(weighing)]
+    result.update({weighing.id: [] for weighing in queueable})
+    if not queueable or _join_mode() == AppConfiguration.JOIN_NEVER:
+        return result
+    by_customer = defaultdict(list)
+    for ticket in _open_partite({weighing.customer_id for weighing in queueable}):
+        by_customer[ticket.customer_id].append(ticket)
+    for weighing in queueable:
+        rows = []
+        for ticket in by_customer[weighing.customer_id]:
+            same_day = _same_day(ticket, weighing)
+            if same_day is not None:
+                rows.append({"id": ticket.id, "queue_number": ticket.queue_number, "status": ticket.status, "same_day": same_day})
+        result[weighing.id] = sorted(rows, key=lambda row: not row["same_day"])
+    return result
+
+
+def _automatic_partita(customer, weighings):
+    """The partita the automatic rule gives ``weighings``: with ``same_day``, the first one in the queue
+    with a delivery of the same day as each of them; None otherwise (a new partita)."""
+    if _join_mode() != AppConfiguration.JOIN_SAME_DAY:
+        return None
+    for ticket in _open_partite([customer.pk]):
+        if all(_same_day(ticket, weighing) for weighing in weighings):
+            return ticket
+    return None
+
+
+def _check_joinable(ticket, weighings):
+    """The refusals of a partita that cannot take ``weighings`` (locked, of its customer)."""
+    if ticket.status not in REMOVABLE:
+        raise _stale(ticket, f"La partita #{ticket.queue_number} è già in molitura: accoda le pesate in una partita nuova.")
+    if ticket.charges_closed_at is not None:
+        raise QueueError("Gli addebiti della partita sono chiusi: un amministratore deve riaprirli prima.", code="charges_closed",
+                         queue_ticket_id=ticket.id)
+    if ticket.sian_operations.exists():
+        raise QueueError("La partita ha righe nel registro SIAN: accoda le pesate in una partita nuova.", code="sian_line_sent",
+                         queue_ticket_id=ticket.id)
+    if not ticket.weighings.exists():
+        raise QueueError("Una partita inserita a mano non riceve pesate: accodale in una partita nuova.",
+                         code="partita_without_weighings", queue_ticket_id=ticket.id)
+    campaigns = {Campaign.bounds_for(local_day(weighing.occurred_at))[0] for weighing in weighings}
+    if campaigns != {ticket.campaign.label}:
+        # the SIAN campaign runs from 1 July to 30 June: a partita never spans two
+        raise QueueError("Le pesate sono di un'altra campagna: accodale in una partita nuova.", code="partita_other_campaign",
+                         queue_ticket_id=ticket.id)
+
+
+def _join(ticket_id, weighings, *, actor, auto=False):
+    """``weighings`` (locked, after the capacity) into partita ``ticket_id``, which keeps its number and place:
+    (ticket, audit event ``queue.weighings_attached``, undoable)."""
+    ticket = _ticket_for_update(ticket_id)
+    if ticket.customer_id is not None and any(weighing.customer_id != ticket.customer_id for weighing in weighings):
+        raise QueueError("Le pesate indicate sono di un altro cliente.", 400, code="invalid_weighing_ids",
+                         weighing_ids=sorted(w.id for w in weighings if w.customer_id != ticket.customer_id))
+    _check_joinable(ticket, weighings)
+    before = _snapshot(ticket)
+    attach_weighings(ticket, weighings, require_eligible=True)
+    ticket.refresh_from_db()
+    ticket.milling_due_date = milling_due_date(list(ticket.weighings.all()))
+    ticket.save(update_fields=["milling_due_date", "updated_at"])
+    event = audit(
+        "queue.weighings_attached",
+        {"ticket_id": ticket.id, "customer_number": customer_number_of(ticket), "queue_number": ticket.queue_number,
+         "weighing_ids": sorted(weighing.id for weighing in weighings), "auto_enqueue": auto},
+        actor=actor, target=ticket, before=before, after=_snapshot(ticket), undoable=True,
+    )
+    return ticket, event
+
+
+def attach(ticket_id, weighing_ids, *, actor):
+    """POST /queue-tickets/{id}/attach-weighings/: free deliveries into a partita before milling."""
+    with transaction.atomic():
+        lock_capacity()  # the lock order of the queue: capacity, deliveries, partita
+        # no join: after waiting for a concurrent enqueue Postgres re-reads the locked rows only
+        weighings = list(Weighing.objects.select_for_update().filter(pk__in=weighing_ids).order_by("id"))
+        if len(weighings) != len(set(weighing_ids)):
+            raise QueueError("Pesata non trovata.", 400, code="invalid_weighing_ids",
+                             weighing_ids=sorted(set(weighing_ids) - {w.id for w in weighings}))
+        free = [weighing for weighing in weighings if weighing.queue_ticket_id != int(ticket_id)]
+        if not free:
+            raise already_enqueued(_ticket_for_update(ticket_id))
+        holders = {weighing.queue_ticket_id for weighing in free} - {None}
+        if holders:
+            raise already_enqueued(Q.objects.get(pk=min(holders)))
+        return _join(ticket_id, free, actor=actor)
+
+
+def enqueue_automatic(customer, weighings, *, actor):
+    """The automatic enqueue of the validation (the capacity and the deliveries locked by the caller): into the
+    partita of the same day when the policy says so (``_automatic_partita``), else a new partita."""
+    ticket = _automatic_partita(customer, weighings)
+    if ticket is not None:
+        return _join(ticket.id, weighings, actor=actor, auto=True)
+    return enqueue_weighings(customer, weighings, actor=actor, auto=True)
+
+
+def _detach(payload, *, actor):
+    """The undo of ``queue.weighings_attached``: the deliveries free again while the partita is before
+    milling with its charges open."""
+    ticket_id = payload.get("ticket_id")
+    attached = list(Weighing.objects.select_for_update().filter(pk__in=payload.get("weighing_ids") or [], queue_ticket_id=ticket_id)
+                    .order_by("id"))
+    ticket = _ticket_for_update(ticket_id)
+    if ticket.status not in REMOVABLE:
+        raise _stale(ticket, "La partita è già in molitura: le pesate aggiunte restano.")
+    if ticket.charges_closed_at is not None:
+        raise QueueError("Gli addebiti della partita sono chiusi: un amministratore deve riaprirli prima.", code="charges_closed",
+                         queue_ticket_id=ticket.id)
+    if not attached or not ticket.weighings.exclude(pk__in=[weighing.id for weighing in attached]).exists():
+        raise QueueError("Le pesate aggiunte non sono più nella partita: non c'è niente da annullare.", code="not_undoable")
+    before = _snapshot(ticket)
+    Weighing.objects.filter(pk__in=[weighing.id for weighing in attached]).update(queue_ticket=None, version=F("version") + 1)
+    ticket.olives_kg = total_kg(ticket)
+    ticket.milling_due_date = milling_due_date(list(ticket.weighings.all()))
+    ticket.save(update_fields=["olives_kg", "milling_due_date", "updated_at"])
+    audit("queue.undo.weighings_attached", {"ticket_id": ticket.id, "weighing_ids": [weighing.id for weighing in attached]},
+          actor=actor, target=ticket, before=before, after=_snapshot(ticket))
+
+
 def free_weighings(customer, group=None):
     """Deliveries of ``customer`` ready to be milled: validated and not in a partita yet.
     ``group``: only those of that provenance group (``{is_organic, certification,
@@ -673,7 +840,7 @@ def _nothing_to_enqueue(detail="Il cliente non ha pesate validate da accodare.")
     return QueueError(detail, 400, code="nothing_to_enqueue")
 
 
-def enqueue_request(customer, *, actor, weighing_ids=None, group=None):
+def enqueue_request(customer, *, actor, weighing_ids=None, group=None, target=None):
     """POST /queue-tickets/enqueue-weighings/: one partita with the free deliveries asked
     for, decided under the deliveries' row locks (a concurrent enqueue is waited for, then
     seen). Returns (ticket, audit event); refusals are QueueError.
@@ -689,8 +856,10 @@ def enqueue_request(customer, *, actor, weighing_ids=None, group=None):
       400 ``nothing_to_enqueue``.
     - Free deliveries of different provenance groups never share a partita: 400
       ``mixed_groups`` with the ``groups`` to choose from.
+    - ``target``: ``"new"`` (a new partita), a partita's id (``_join``) or None (``enqueue_automatic``'s rule).
     """
     with transaction.atomic():
+        lock_capacity()  # one choice of the partita at a time: two requests never both create one
         if weighing_ids is not None:
             # no join: after waiting for a concurrent enqueue, Postgres re-reads the locked rows
             # but not the rows joined to them (its new partita would not be there)
@@ -727,6 +896,13 @@ def enqueue_request(customer, *, actor, weighing_ids=None, group=None):
                 "Le pesate del cliente hanno provenienze diverse (biologico, DOP/IGP): indica il gruppo da accodare.", 400,
                 code="mixed_groups", groups=[groups[key] for key in sorted(groups)],
             )
+        if target == "new":
+            return enqueue_weighings(customer, free, actor=actor)
+        if target is not None:
+            return _join(target, free, actor=actor)
+        ticket = _automatic_partita(customer, free)
+        if ticket is not None:
+            return _join(ticket.id, free, actor=actor)
         return enqueue_weighings(customer, free, actor=actor)
 
 
@@ -906,6 +1082,11 @@ def undo(event_id, *, actor):
             transition(ticket_id, payload.get("previous_status"), actor=actor, position=payload.get("previous_position"),
                        event_type="queue.undo.status_changed", expect_status=payload.get("current_status"))
             detail = "Stato ticket ripristinato."
+        elif event.event_type == "queue.weighings_attached":
+            if not exists:
+                raise QueueError("Ticket non trovato.", 404, code="not_found")
+            _detach(payload, actor=actor)
+            detail = "Pesate tolte dalla partita."
         else:  # queue.removed
             restored, weighing_ids = _restore_removed(payload, event, actor=actor)
             audit("queue.undo.removed", {"ticket_id": restored.id, "weighing_ids": weighing_ids}, actor=actor, target=restored, after=_snapshot(restored))

@@ -27,6 +27,7 @@ from ..permissions import FORKLIFT, INTAKE, STAFF, has_role, roles_required
 from ..preconditions import expected_version, with_etag
 from ..public_payloads import public_absolute_url
 from ..serializers import (
+    JOINABLE_PARTITE,
     StaffSummariesViewMixin,
     WeighingIngestSerializer,
     WeighingManualCreateSerializer,
@@ -43,7 +44,9 @@ from .common import (
     _has_any_role,
     _record_audit_event,
     _role_forbidden,
+    error_response,
 )
+from .queue import target_from
 
 
 class WeighingFilter(django_filters.FilterSet):
@@ -70,6 +73,9 @@ class WeighingViewSet(StaffSummariesViewMixin, viewsets.ModelViewSet):
     filterset_class = WeighingFilter
     # ?search= (the page shows the latest 50: older weighings are found on the server)
     search_fields = ["customer__customer_number", "customer__full_name", "source", "source_ref"]
+
+    def summaries_context(self, objects):
+        return {**super().summaries_context(objects), JOINABLE_PARTITE: queue_service.joinable_partite(objects)}
 
     def _output(self, weighing):
         """The body of an action on one weighing, with the STAFF-only summaries of its
@@ -245,27 +251,30 @@ class WeighingViewSet(StaffSummariesViewMixin, viewsets.ModelViewSet):
 
     @action(detail=True, methods=["post"], url_path="enqueue")
     def enqueue(self, request, pk=None):
-        err = self._require_weighings_access(request)
-        if err:
-            return err
+        """The weighing into a partita: ``target`` / ``target_ticket_id`` as the queue's enqueue, else the
+        automatic rule (``partita_join_mode``)."""
         weighing = self.get_object()
         if weighing.customer is None:
-            return Response({"detail": "Cannot enqueue weighing without customer"}, status=status.HTTP_400_BAD_REQUEST)
+            return error_response("La pesata non ha un cliente: assegnalo prima di accodarla.", "customer_required")
         try:
-            # locks the weighing and checks it under the lock (validated or manual, not queued
-            # yet): two concurrent clicks used to race into a 500
-            ticket, event = queue_service.enqueue_weighings(weighing.customer, [weighing], actor=request.user)
+            target = target_from(request.data)
+        except ValueError as exc:
+            return error_response(str(exc), exc.code)
+        try:
+            # under the capacity and the weighing's lock: two concurrent clicks used to race into a 500
+            ticket, event = queue_service.enqueue_request(weighing.customer, weighing_ids=[weighing.id], target=target,
+                                                          actor=request.user)
+        except queue_service.QueueError as exc:
+            if exc.code == "already_enqueued":  # e.g. the other click
+                return Response({"detail": "La pesata è già in coda.", "queue_ticket_id": exc.extra["queue_ticket_id"]})
+            return Response(exc.as_dict(), status=exc.status)
         except PartitaError as exc:
-            weighing.refresh_from_db()
-            if weighing.queue_ticket_id is not None:  # already enqueued (e.g. the other click)
-                return Response(
-                    {"detail": "Weighing already enqueued", "queue_ticket_id": weighing.queue_ticket_id},
-                    status=status.HTTP_200_OK,
-                )
-            return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+            return error_response(str(exc), exc.code, exc.status)
+        attached = event is not None and event.event_type == "queue.weighings_attached"
         return Response(
-            {"queue_ticket_id": ticket.id, "queue_number": ticket.queue_number, "event_id": event.id if event else None},
-            status=status.HTTP_201_CREATED,
+            {"queue_ticket_id": ticket.id, "queue_number": ticket.queue_number, "event_id": event.id if event else None,
+             "attached": attached},
+            status=status.HTTP_200_OK if attached else status.HTTP_201_CREATED,
         )
 
 def _price_of(data):

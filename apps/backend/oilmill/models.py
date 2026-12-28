@@ -1270,6 +1270,15 @@ class AppConfiguration(models.Model):
     archived_view_mode = models.CharField(max_length=10, choices=ARCHIVE_VIEW_CHOICES, default=ARCHIVE_VIEW_DAYS)
     archived_view_limit = models.PositiveIntegerField(default=30)
     auto_enqueue_validated_weighings = models.BooleanField(default=False)
+    # whether a later delivery joins its customer's partita still in the queue (services.queue): "same_day"
+    # proposes it, and the automatic enqueue joins only a partita with a delivery of the same day; "ask"
+    # proposes it, the automatic enqueue makes a new partita; "never" makes a new partita every time
+    JOIN_SAME_DAY = "same_day"
+    JOIN_ASK = "ask"
+    JOIN_NEVER = "never"
+    PARTITA_JOIN_CHOICES = [(JOIN_SAME_DAY, "Same day"), (JOIN_ASK, "Ask"), (JOIN_NEVER, "Never")]
+    partita_join_mode = models.CharField(max_length=10, choices=PARTITA_JOIN_CHOICES, default=JOIN_SAME_DAY,
+                                         db_default=JOIN_SAME_DAY)
     public_queue_carousel_enabled = models.BooleanField(default=True)
     public_queue_max_cards_per_page = models.PositiveSmallIntegerField(default=12)
     public_queue_carousel_seconds = models.PositiveSmallIntegerField(default=15)
