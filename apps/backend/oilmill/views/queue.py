@@ -21,7 +21,6 @@ from ..models import (
     MillingBatch,
     PartitaCharge,
     QueueTicket,
-    UserProfile,
     Weighing,
 )
 from ..permissions import QUEUE_OPERATORS, roles_required
@@ -38,8 +37,6 @@ from ..services.partita import GROUP_FIELDS, PartitaError, group_identity, group
 
 User = get_user_model()
 from .common import (
-    _has_any_role,
-    _role_forbidden,
     error_response,
     int_param,
 )
@@ -76,9 +73,6 @@ class QueueTicketViewSet(StaffSummariesViewMixin, mixins.ListModelMixin, mixins.
     filterset_fields = ["status", "queue_number", "campaign__label", "customer__customer_number", "account"]
 
     def list(self, request, *args, **kwargs):
-        err = self._require_queue_manager(request)
-        if err:
-            return err
         scope = request.query_params.get("scope")
         if scope in ("active", "archived"):
             return Response(self.get_serializer(self._scoped_queryset(scope), many=True).data)
@@ -101,12 +95,6 @@ class QueueTicketViewSet(StaffSummariesViewMixin, mixins.ListModelMixin, mixins.
         if config.archived_view_mode == AppConfiguration.ARCHIVE_VIEW_COUNT:
             return qs[:limit]
         return qs.filter(updated_at__gte=now - timedelta(days=limit))
-
-    def retrieve(self, request, *args, **kwargs):
-        err = self._require_queue_manager(request)
-        if err:
-            return err
-        return super().retrieve(request, *args, **kwargs)
 
     def _queue_call(self, operation, *args, **kwargs):
         """The service's refusals as ``{"detail", "code", ...extra}``. Whether deliveries are
@@ -151,19 +139,11 @@ class QueueTicketViewSet(StaffSummariesViewMixin, mixins.ListModelMixin, mixins.
             body["warnings"] = warnings
         return Response(body)
 
-    def _require_queue_manager(self, request):
-        if not _has_any_role(request.user, UserProfile.ROLE_SUPERUSER, UserProfile.ROLE_ADMIN, UserProfile.ROLE_OFFICE, UserProfile.ROLE_TABLET):
-            return _role_forbidden("Solo superuser, amministratori e operatori coda possono eseguire questa azione.")
-        return None
-
     @action(detail=False, methods=["post"], url_path="enqueue-customer")
     @idempotent()
     def enqueue_customer(self, request):
         """A partita typed by hand (kilos given, no weighings recorded). Accepts
         ``Idempotency-Key`` (offline outbox)."""
-        err = self._require_queue_manager(request)
-        if err:
-            return err
         customer, error = self._customer_from(request)
         if error:
             return error
@@ -192,9 +172,6 @@ class QueueTicketViewSet(StaffSummariesViewMixin, mixins.ListModelMixin, mixins.
         them: only those deliveries count, the group keys are then ignored). The rules, 409
         ``already_enqueued`` and 400 ``nothing_to_enqueue`` included, are in
         services.queue.enqueue_request."""
-        err = self._require_queue_manager(request)
-        if err:
-            return err
         customer, error = self._customer_from(request)
         if error:
             return error
@@ -252,9 +229,6 @@ class QueueTicketViewSet(StaffSummariesViewMixin, mixins.ListModelMixin, mixins.
 
     @action(detail=False, methods=["get"], url_path="history")
     def history(self, request):
-        err = self._require_queue_manager(request)
-        if err:
-            return err
 
         # Retention purge runs in the scheduled task purge_audit_events, never on a read.
         limit = max(1, min(int_param(request, "limit") or 40, 100))
@@ -278,9 +252,6 @@ class QueueTicketViewSet(StaffSummariesViewMixin, mixins.ListModelMixin, mixins.
         """Undo a queue operation by its audit event id (``ticket_id``: its last undoable
         event, for older clients). Applied only while the ticket is still as the event left
         it, otherwise 409."""
-        err = self._require_queue_manager(request)
-        if err:
-            return err
         event_id = request.data.get("event_id")
         if not event_id:
             ticket_id = request.data.get("ticket_id")
@@ -307,9 +278,6 @@ class QueueTicketViewSet(StaffSummariesViewMixin, mixins.ListModelMixin, mixins.
         enqueue-weighings as it is (F2: organic or certified olives are milled apart), and so
         does ``weighing_ids``: every delivery of the suggestion, by id (the offline client
         enqueues exactly those; ``weighing_id``, the first one, stays for older callers)."""
-        err = self._require_queue_manager(request)
-        if err:
-            return err
 
         from django.contrib.postgres.aggregates import ArrayAgg
         from django.db.models import Count, Min
@@ -389,9 +357,6 @@ class QueueTicketViewSet(StaffSummariesViewMixin, mixins.ListModelMixin, mixins.
         stop), ``destination`` (``t0a``/``t0b``) and ``tank_id`` (the oil of a completion); the
         guard's refusals keep their status and code (409 ``fascicolo_required``), and
         ``warnings`` is in the body when there are any."""
-        err = self._require_queue_manager(request)
-        if err:
-            return err
         self.get_object()  # 404 when missing
         statuses = {value for value, _label in QueueTicket.STATUS_CHOICES}
         next_status = (request.data.get("status") or "").strip()
@@ -422,9 +387,6 @@ class QueueTicketViewSet(StaffSummariesViewMixin, mixins.ListModelMixin, mixins.
 
     @action(detail=True, methods=["post"], url_path="remove")
     def remove(self, request, pk=None):
-        err = self._require_queue_manager(request)
-        if err:
-            return err
         self.get_object()  # 404 when missing
         event, error = self._queue_call(queue_service.remove, pk, actor=request.user)
         if error:
@@ -444,9 +406,6 @@ class QueueTicketViewSet(StaffSummariesViewMixin, mixins.ListModelMixin, mixins.
         Wave E: ``destination`` and ``tank_id`` for the completed milling; ``skipped:
         [{ticket_id, code}]`` (left queued by the compliance guard) and ``warnings`` are in the
         body only when they are not empty."""
-        err = self._require_queue_manager(request)
-        if err:
-            return err
         try:
             oil = _oil_inputs(request)
             destination = _destination_from(request.data)

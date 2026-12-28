@@ -20,7 +20,6 @@ from ..models import (
     Customer,
     DeviceToken,
     PublicLink,
-    UserProfile,
     Weighing,
     WeighingParcel,
 )
@@ -42,9 +41,7 @@ from ..services.partita import PartitaError
 
 User = get_user_model()
 from .common import (
-    _has_any_role,
     _record_audit_event,
-    _role_forbidden,
     error_response,
     int_param,
 )
@@ -86,21 +83,7 @@ class WeighingViewSet(StaffSummariesViewMixin, mixins.ListModelMixin, mixins.Ret
         customer (wave E: StaffSummariesViewMixin, like the list)."""
         return WeighingSerializer(weighing, context=self.summaries_context([weighing])).data
 
-    def _require_weighings_access(self, request):
-        if not _has_any_role(request.user, UserProfile.ROLE_SUPERUSER, UserProfile.ROLE_ADMIN, UserProfile.ROLE_OFFICE, UserProfile.ROLE_FORKLIFT):
-            return _role_forbidden("Permessi insufficienti per accedere alle pesate.")
-        return None
-
-    def list(self, request, *args, **kwargs):
-        err = self._require_weighings_access(request)
-        if err:
-            return err
-        return super().list(request, *args, **kwargs)
-
     def retrieve(self, request, *args, **kwargs):
-        err = self._require_weighings_access(request)
-        if err:
-            return err
         weighing = self.get_object()
         return with_etag(Response(self.get_serializer(weighing).data), weighing)
 
@@ -123,7 +106,7 @@ class WeighingViewSet(StaffSummariesViewMixin, mixins.ListModelMixin, mixins.Ret
     @idempotent(projection=weighing_projection)
     def partial_update(self, request, *args, **kwargs):
         """PATCH (online only): optional ``Idempotency-Key`` and ``If-Match``."""
-        err = self._require_weighings_access(request) or self._forbid_forklift_pricing(request)
+        err = self._forbid_forklift_pricing(request)
         if err:
             return err
         version = expected_version(request)
@@ -139,9 +122,6 @@ class WeighingViewSet(StaffSummariesViewMixin, mixins.ListModelMixin, mixins.Ret
     def assign_customer(self, request, pk=None):
         """``customer_id`` or ``create_customer`` (quick creation). Accepts ``Idempotency-Key``
         and ``If-Match``; 409 ``weighing_validated`` / ``weighing_in_partita``."""
-        err = self._require_weighings_access(request)
-        if err:
-            return err
 
         weighing = self.get_object()
         version = expected_version(request)
@@ -180,9 +160,6 @@ class WeighingViewSet(StaffSummariesViewMixin, mixins.ListModelMixin, mixins.Ret
         return with_etag(Response(body), weighing)
 
     def destroy(self, request, *args, **kwargs):
-        err = self._require_weighings_access(request)
-        if err:
-            return err
         _, error = self._lifecycle(lifecycle.delete, self.get_object().pk, actor=request.user)
         return error or Response(status=status.HTTP_204_NO_CONTENT)
 
@@ -191,7 +168,7 @@ class WeighingViewSet(StaffSummariesViewMixin, mixins.ListModelMixin, mixins.Ret
     def manual_create(self, request):
         """A weighing typed by hand; ``occurred_at`` is the client's time of the weighing.
         Accepts ``Idempotency-Key``."""
-        err = self._require_weighings_access(request) or self._forbid_forklift_pricing(request, creating=True)
+        err = self._forbid_forklift_pricing(request, creating=True)
         if err:
             return err
         serializer = WeighingManualCreateSerializer(data=request.data)
@@ -204,9 +181,6 @@ class WeighingViewSet(StaffSummariesViewMixin, mixins.ListModelMixin, mixins.Ret
     def validate_weighing(self, request, pk=None):
         """Accepts ``Idempotency-Key`` and ``If-Match``; ``already_applied: true`` (before the
         version check) when the weighing was validated already."""
-        err = self._require_weighings_access(request)
-        if err:
-            return err
         version = expected_version(request)
         auto_enqueue = AppConfiguration.get_current().auto_enqueue_validated_weighings
         result, error = self._lifecycle(lifecycle.validate, self.get_object().pk, actor=request.user, auto_enqueue=auto_enqueue,
@@ -218,9 +192,6 @@ class WeighingViewSet(StaffSummariesViewMixin, mixins.ListModelMixin, mixins.Ret
 
     @action(detail=True, methods=["post"], url_path="invalidate")
     def invalidate_weighing(self, request, pk=None):
-        err = self._require_weighings_access(request)
-        if err:
-            return err
         weighing, error = self._lifecycle(lifecycle.invalidate, self.get_object().pk, actor=request.user)
         return error or with_etag(Response(self._output(weighing)), weighing)
 
@@ -275,8 +246,6 @@ class AuditEventsView(APIView):
     permission_classes = [roles_required(*STAFF)]
 
     def get(self, request):
-        if not _has_any_role(request.user, UserProfile.ROLE_SUPERUSER, UserProfile.ROLE_ADMIN, UserProfile.ROLE_OFFICE):
-            return _role_forbidden("Permessi insufficienti per accedere agli eventi di audit.")
         limit = max(1, min(int_param(request, "limit") or 100, 200))
         event_type = request.query_params.get("event_type")
         qs = AuditEvent.objects.all()
