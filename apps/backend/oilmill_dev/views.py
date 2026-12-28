@@ -4,33 +4,33 @@ from decimal import Decimal
 
 from django.conf import settings
 from django.db import transaction
-from django.http import Http404
-from rest_framework import permissions, status
+from rest_framework import status
 from rest_framework.decorators import api_view, permission_classes
+from rest_framework.exceptions import NotFound
+from rest_framework.permissions import BasePermission
 from rest_framework.response import Response
 
-from oilmill.models import AppConfiguration, UserProfile
-from oilmill.views.common import _has_any_role
+from oilmill.models import AppConfiguration
+from oilmill.permissions import SUPERUSER, roles_required
 
 from .seeding import seed_extended, wipe_operational_data
 
 
-def _debug_require_superuser(request):
-    # Destructive endpoints: 404 unless enabled, also where the app is installed (the tests).
-    if not settings.ENABLE_DEBUG_ENDPOINTS:
-        raise Http404
-    if not _has_any_role(request.user, UserProfile.ROLE_SUPERUSER):
-        return Response({"detail": "Superuser access required"}, status=status.HTTP_403_FORBIDDEN)
-    return None
+class DebugEndpointsEnabled(BasePermission):
+    """Destructive endpoints: 404 for anybody unless enabled, also where the app is installed (the tests)."""
+
+    def has_permission(self, request, view):
+        if not settings.ENABLE_DEBUG_ENDPOINTS:
+            raise NotFound()
+        return True
+
+
+DEBUG_PERMISSIONS = [DebugEndpointsEnabled, roles_required(SUPERUSER)]
 
 
 @api_view(["POST"])
-@permission_classes([permissions.IsAuthenticated])
+@permission_classes(DEBUG_PERMISSIONS)
 def debug_reset_production_clean(request):
-    err = _debug_require_superuser(request)
-    if err:
-        return err
-
     with transaction.atomic():
         wipe_operational_data()
 
@@ -52,23 +52,17 @@ def debug_reset_production_clean(request):
 
 
 @api_view(["POST"])
-@permission_classes([permissions.IsAuthenticated])
+@permission_classes(DEBUG_PERMISSIONS)
 def debug_seed_test_data(request):
-    err = _debug_require_superuser(request)
-    if err:
-        return err
     return Response(seed_extended(actor=request.user))
 
 
 @api_view(["POST"])
-@permission_classes([permissions.IsAuthenticated])
+@permission_classes(DEBUG_PERMISSIONS)
 def debug_booking_code(request):
     """E2E only (WH-B): a fresh verification code of a booking waiting for its contact's code, given
     back in clear: ``{code: "PR-XXXX"}`` -> ``{verification_code}``. In production the code exists only
     in the message the worker sends (services.booking_notices); the E2E stack has no SMS provider."""
-    err = _debug_require_superuser(request)
-    if err:
-        return err
     from oilmill.models import Booking, BookingVerification
     from oilmill.services.booking import issue_verification_code
 
