@@ -1,21 +1,9 @@
-"""Provenance of a delivery (F2, docs/specs/fase-2-funzioni-competitor.md §4): cultivar,
-harvest date and method, organic farming, DOP/IGP and the cadastral parcels.
+"""Provenance of a delivery: cultivar, harvest date and method, organic farming, DOP/IGP and the parcels.
 
-Who edits it:
-- intake (forklift included) while the weighing is not validated;
-- then the office, while its partita has not entered milling;
-- afterwards only the administrators.
-The refusals come before the If-Match (412), so the client learns why: 403
-``weighing_validated`` for a role, 409 ``partita_milling`` once milling started.
-
-Organic farming and certification are the partita's group key (services.partita): a
-delivery already in a partita may change them only if it still matches the other deliveries
-of that partita, checked under the ticket lock (409 ``partita_mixed``). Lock order: the
-weighing, then its ticket, as in services.partita and services.weighings.
-
-Every change writes ``weighing.provenance_changed`` with before/after, parcels included
-(traceability data: never on a public endpoint, the portal or a socket).
-"""
+The forklift edits it until the validation, the office until the milling, then the administrators (403
+``weighing_validated``, 409 ``partita_milling``, before the If-Match). A delivery in a partita keeps the group of
+the others (409 ``partita_mixed``, under the ticket lock). Parcels are traceability data: never on a public
+endpoint, the portal or a socket."""
 
 from datetime import date
 
@@ -157,7 +145,7 @@ def _parcel_key(parcel):
 
 
 def _own(call, *args, **kwargs):
-    """A wave H hook of the own account's intake (services.weighings), its refusals as ProvenanceError."""
+    """A hook of the own account's intake (services.weighings), its refusals as ProvenanceError."""
     try:
         return call(*args, **kwargs)
     except ProvenanceError:
@@ -172,7 +160,7 @@ def update(pk, data, *, actor, expected_version=None):
     values = clean(data)
     with transaction.atomic():
         weighing = _locked(pk)
-        # wave H (WH-P): the intake of a validated own weighing, after the weighing and before the partita
+        # the intake of a validated own weighing, after the weighing and before the partita
         intake = lock_own_intake(weighing)
         ticket = QueueTicket.objects.select_for_update().get(pk=weighing.queue_ticket_id) if weighing.queue_ticket_id else None
         _check_role(weighing, ticket, user_role(actor))

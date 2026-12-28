@@ -38,7 +38,6 @@ from ..services import queue as queue_service
 from ..services import weighings as lifecycle
 from ..services.ingest import ingest as ingest_records
 from ..services.partita import PartitaError
-
 User = get_user_model()
 from .common import (
     _record_audit_event,
@@ -49,8 +48,7 @@ from .queue import target_from
 
 
 class WeighingFilter(django_filters.FilterSet):
-    """The list's filters, plus the period of the weighings: ``occurred_after`` (included)
-    and ``occurred_before`` (excluded), ISO 8601 date-times (without offset: Europe/Rome)."""
+    """``occurred_after`` (included) and ``occurred_before`` (excluded): ISO 8601, Europe/Rome without an offset."""
 
     occurred_after = django_filters.IsoDateTimeFilter(field_name="occurred_at", lookup_expr="gte")
     occurred_before = django_filters.IsoDateTimeFilter(field_name="occurred_at", lookup_expr="lt")
@@ -63,7 +61,7 @@ class WeighingFilter(django_filters.FilterSet):
 class WeighingViewSet(StaffSummariesViewMixin, mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.DestroyModelMixin,
                       viewsets.GenericViewSet):
     """Created by hand through ``manual/`` and by the devices through ``ingest/``."""
-    # provenance, receipt and public link (read-only Phase 2 fields) without a query per row
+    # provenance, receipt and public link without a query per row
     queryset = (
         Weighing.objects.select_related("customer", "validated_by", "queue_ticket", "cultivar", "receipt", "public_link")
         .prefetch_related(Prefetch("parcels", queryset=WeighingParcel.objects.only("id", "weighing_id")))
@@ -79,8 +77,7 @@ class WeighingViewSet(StaffSummariesViewMixin, mixins.ListModelMixin, mixins.Ret
         return {**super().summaries_context(objects), JOINABLE_PARTITE: queue_service.joinable_partite(objects)}
 
     def _output(self, weighing):
-        """The body of an action on one weighing, with the STAFF-only summaries of its
-        customer (wave E: StaffSummariesViewMixin, like the list)."""
+        """The body of an action on one weighing, with the office-only summaries of its customer."""
         return WeighingSerializer(weighing, context=self.summaries_context([weighing])).data
 
     def retrieve(self, request, *args, **kwargs):
@@ -88,8 +85,7 @@ class WeighingViewSet(StaffSummariesViewMixin, mixins.ListModelMixin, mixins.Ret
         return with_etag(Response(self.get_serializer(weighing).data), weighing)
 
     def _forbid_forklift_pricing(self, request, creating=False):
-        """Forklift drivers record weights; prices belong to the office. On create an empty
-        price is fine (the default price applies); on update any price field is a change."""
+        """The forklift records weights, the prices are the office's (an empty price on create is the list's)."""
         if not has_role(request.user, FORKLIFT) or "applied_price_per_kg" not in request.data:
             return None
         if creating and request.data.get("applied_price_per_kg") in (None, ""):
@@ -120,8 +116,7 @@ class WeighingViewSet(StaffSummariesViewMixin, mixins.ListModelMixin, mixins.Ret
     @action(detail=True, methods=["post"], url_path="assign-customer")
     @idempotent(projection=weighing_projection)
     def assign_customer(self, request, pk=None):
-        """``customer_id`` or ``create_customer`` (quick creation). Accepts ``Idempotency-Key``
-        and ``If-Match``; 409 ``weighing_validated`` / ``weighing_in_partita``."""
+        """``customer_id`` or ``create_customer`` (a quick creation, a name only for the forklift)."""
 
         weighing = self.get_object()
         version = expected_version(request)
@@ -166,8 +161,7 @@ class WeighingViewSet(StaffSummariesViewMixin, mixins.ListModelMixin, mixins.Ret
     @action(detail=False, methods=["post"], url_path="manual")
     @idempotent(projection=weighing_projection)
     def manual_create(self, request):
-        """A weighing typed by hand; ``occurred_at`` is the client's time of the weighing.
-        Accepts ``Idempotency-Key``."""
+        """A weighing typed by hand; ``occurred_at`` is the client's time of the weighing."""
         err = self._forbid_forklift_pricing(request, creating=True)
         if err:
             return err
@@ -179,8 +173,7 @@ class WeighingViewSet(StaffSummariesViewMixin, mixins.ListModelMixin, mixins.Ret
     @action(detail=True, methods=["post"], url_path="validate")
     @idempotent(projection=weighing_projection)
     def validate_weighing(self, request, pk=None):
-        """Accepts ``Idempotency-Key`` and ``If-Match``; ``already_applied: true`` (before the
-        version check) when the weighing was validated already."""
+        """``already_applied: true`` (before the version check) when the weighing was validated already."""
         version = expected_version(request)
         auto_enqueue = AppConfiguration.get_current().auto_enqueue_validated_weighings
         result, error = self._lifecycle(lifecycle.validate, self.get_object().pk, actor=request.user, auto_enqueue=auto_enqueue,
@@ -197,8 +190,7 @@ class WeighingViewSet(StaffSummariesViewMixin, mixins.ListModelMixin, mixins.Ret
 
     @action(detail=True, methods=["post"], url_path="reissue-public-link", permission_classes=[roles_required(*STAFF)])
     def reissue_public_link(self, request, pk=None):
-        """New QR link for the weighing (the old one stops working, the unlock lockout is
-        cleared): for a customer whose unlock was blocked by someone else's guesses."""
+        """A new QR link for the weighing: the old one stops working and the unlock lockout is cleared."""
         weighing = self.get_object()
         link = PublicLink.for_weighing(weighing)
         link.reissue()
@@ -207,8 +199,7 @@ class WeighingViewSet(StaffSummariesViewMixin, mixins.ListModelMixin, mixins.Ret
 
     @action(detail=True, methods=["post"], url_path="enqueue")
     def enqueue(self, request, pk=None):
-        """The weighing into a partita: ``target`` / ``target_ticket_id`` as the queue's enqueue, else the
-        automatic rule (``partita_join_mode``)."""
+        """The weighing into a partita: ``target``/``target_ticket_id``, else the rule of ``partita_join_mode``."""
         weighing = self.get_object()
         if weighing.customer is None:
             return error_response("La pesata non ha un cliente: assegnalo prima di accodarla.", "customer_required")
@@ -263,12 +254,7 @@ class AuditEventsView(APIView):
 
 
 class WeighingIngestView(APIView):
-    """Batch ingest from field devices (scale reader, forklift daemon).
-
-    Devices authenticate with ``Authorization: Device <key>`` and may only write their
-    own ``source`` values; staff sessions (scripts, simulators) are accepted for the
-    intake roles. It used to be AllowAny: anyone on the LAN could create billable weighings.
-    """
+    """Batch ingest from the scale reader and the forklift daemon (``Authorization: Device``), or an intake session."""
 
     authentication_classes = [DeviceTokenAuthentication, SessionAuthentication]
     permission_classes = [permissions.IsAuthenticated, device_scope(DeviceToken.SCOPE_INGEST)]

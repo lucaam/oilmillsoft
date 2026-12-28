@@ -1,10 +1,7 @@
-"""F2, provenance of a delivery (WP-PROV): cultivars, GET/PUT /weighings/{id}/provenance/, the customer's parcels.
+"""Provenance endpoints: the cultivars, GET/PUT /weighings/{id}/provenance/, the customer's parcels.
 
-Included by config/urls.py under /api/v1/ before the router: paths here are relative to it
-(e.g. ``path("cultivars/", ...)``). Permissions are declarative (oilmill.permissions); the
-rules on who edits a provenance (validation, milling) are in services.provenance.
-Parcels are traceability data: only here, for authenticated intake roles.
-"""
+Paths are relative to /api/v1/; the rules on who edits are in services.provenance. Parcels are traceability
+data: only here, for the intake roles."""
 
 from django.db.models import Prefetch
 from django.shortcuts import get_object_or_404
@@ -129,11 +126,7 @@ def _weighing(pk):
 
 
 class WeighingProvenanceView(APIView):
-    """GET and PUT ``{cultivar_id, harvest_date, harvest_method, is_organic, certification,
-    certification_name, parcels: [{comune_code, sezione, foglio, particella}]}``. PUT replaces
-    the whole provenance; optional ``If-Match`` (412) and ``Idempotency-Key``. Refusals: 400
-    ``invalid_provenance`` with ``errors``, 403 ``weighing_validated``, 409 ``partita_milling``
-    and ``partita_mixed`` (services.provenance)."""
+    """GET and PUT (the whole provenance, ``If-Match`` and ``Idempotency-Key``) of a delivery."""
 
     permission_classes = [roles_required(*INTAKE)]
 

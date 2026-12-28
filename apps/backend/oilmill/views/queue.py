@@ -34,25 +34,22 @@ from ..services import compliance, credits, stock
 from ..services import oil as oil_service
 from ..services import queue as queue_service
 from ..services.partita import GROUP_FIELDS, PartitaError, group_identity, group_of
-
 User = get_user_model()
 from .common import (
     error_response,
     int_param,
 )
 
-# wave E (docs/specs/amministrazione-sian-pacchetti.md §1.5): refusals raised by the seams of the
-# queue service, answered as ``{"detail", "code", **extra}`` with their status
+# the refusals of the services the queue calls in its transaction
 SEAM_ERRORS = (compliance.ComplianceError, stock.StockError, credits.CreditError)
-DESTINATIONS = ("t0a", "t0b", "own")  # WH-P: "own", the tank of an own milling (services.purchases)
-MAX_OVERRIDE_REASON = 1000  # a sanity bound; the guard applies the rule (ADM-1: 10 to 200 characters)
+DESTINATIONS = ("t0a", "t0b", "own")  # "own": the tank of an own milling (services.purchases)
+MAX_OVERRIDE_REASON = 1000  # a sanity bound: the guard applies the rule (10 to 200 characters)
 
 
 class QueueTicketViewSet(StaffSummariesViewMixin, mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.GenericViewSet):
-    """The partite are read here and moved only by the actions of the queue service."""
-    # weighings: ids and provenance only, for the serializer's list and the partita's
-    # provenance (it was one query per ticket); has_charge_lines: whether the partita has F3
-    # charge lines, for ``has_charges`` (a subquery, not a query per ticket)
+    """The partite, read here and moved only by the actions of the queue service."""
+
+    # the deliveries' ids and provenance and ``has_charge_lines``: a fixed number of queries per page
     queryset = (
         QueueTicket.objects.select_related("customer", "batch", "batch__storage_tank", "batch__line", "campaign", "settlement",
                                            "booking__slot")
@@ -69,7 +66,7 @@ class QueueTicketViewSet(StaffSummariesViewMixin, mixins.ListModelMixin, mixins.
     serializer_class = QueueTicketSerializer
     permission_classes = [roles_required(*QUEUE_OPERATORS)]
     # numbers restart every campaign: filter by ``campaign__label`` together with ``queue_number``
-    # wave H (H0-1): ``account`` (third_party, own) for the own partite of the purchases page
+    # ``account``: the own partite of the purchases page
     filterset_fields = ["status", "queue_number", "campaign__label", "customer__customer_number", "account"]
 
     def list(self, request, *args, **kwargs):
@@ -78,7 +75,7 @@ class QueueTicketViewSet(StaffSummariesViewMixin, mixins.ListModelMixin, mixins.
             return Response(self.get_serializer(self._scoped_queryset(scope), many=True).data)
         return super().list(request, *args, **kwargs)
 
-    # Ticket chiusi da piu' di questi giorni sono considerati archiviati.
+    # the collected partite older than this are archived
     ARCHIVE_AFTER_DAYS = 2
 
     def _scoped_queryset(self, scope):
@@ -97,14 +94,10 @@ class QueueTicketViewSet(StaffSummariesViewMixin, mixins.ListModelMixin, mixins.
         return qs.filter(updated_at__gte=now - timedelta(days=limit))
 
     def _queue_call(self, operation, *args, **kwargs):
-        """The service's refusals as ``{"detail", "code", ...extra}``. Whether deliveries are
-        already enqueued is decided by services.queue.enqueue_request under their row locks
-        (409 ``already_enqueued`` only when they are all in that partita): a PartitaError
-        reaching here is a plain 400."""
+        """The refusals of the services as ``{detail, code, ...}`` with their status."""
         try:
             return operation(*args, **kwargs), None
         except (queue_service.QueueError, *SEAM_ERRORS) as exc:
-            # wave E: the refusals of the compliance guard, the stock and the credits, as theirs
             return None, Response(exc.as_dict(), status=exc.status)
         except PartitaError as exc:
             if exc.status != status.HTTP_400_BAD_REQUEST:  # a conflict (charges_closed)
@@ -115,9 +108,7 @@ class QueueTicketViewSet(StaffSummariesViewMixin, mixins.ListModelMixin, mixins.
             return None, error_response(str(exc), "invalid_oil")
 
     def _transition_response(self, request, pk, next_status, **kwargs):
-        """``{status, ticket_id, event_id, already_applied}``, plus ``warnings`` when there are
-        any (wave E: the compliance guard's on a start, ``credits.pickup_warnings`` on a pickup).
-        The pickup warnings are computed in the move's transaction: a refusal rolls it back."""
+        """``{status, ticket_id, event_id, already_applied, undoable}`` and the move's ``warnings``."""
 
         def move():
             with transaction.atomic():
@@ -131,8 +122,7 @@ class QueueTicketViewSet(StaffSummariesViewMixin, mixins.ListModelMixin, mixins.
         if error:
             return error
         ticket, event, warnings = result
-        # ``undoable``: whether the header's undo may be offered (a completion whose oil is locked by
-        # the policy, domain review A4, is not: its oil changes only through a correction)
+        # ``undoable``: never for a completion whose oil the policy locks (it changes only by a correction)
         body = {"status": ticket.status, "ticket_id": ticket.id, "event_id": event.id if event else None,
                 "already_applied": getattr(ticket, "already_applied", False), "undoable": bool(event and event.undoable)}
         if warnings:
@@ -142,8 +132,7 @@ class QueueTicketViewSet(StaffSummariesViewMixin, mixins.ListModelMixin, mixins.
     @action(detail=False, methods=["post"], url_path="enqueue-customer")
     @idempotent()
     def enqueue_customer(self, request):
-        """A partita typed by hand (kilos given, no weighings recorded). Accepts
-        ``Idempotency-Key`` (offline outbox)."""
+        """A partita typed by hand: its kilos, no weighings."""
         customer, error = self._customer_from(request)
         if error:
             return error
@@ -159,19 +148,7 @@ class QueueTicketViewSet(StaffSummariesViewMixin, mixins.ListModelMixin, mixins.
     @action(detail=False, methods=["post"], url_path="enqueue-weighings")
     @idempotent()
     def enqueue_weighings(self, request):
-        """One partita with every validated delivery of the customer not yet in the queue
-        (the suggestions' "accoda": it used to enqueue only the first weighing).
-
-        A partita never mixes provenance groups (F2): the body may carry a suggestion's
-        ``group`` keys at the top level (``is_organic``, ``certification``,
-        ``certification_name``; other keys are ignored) and only those deliveries are
-        enqueued. Without them the deliveries must form a single group, else 400 with the
-        ``groups`` to choose from.
-
-        Accepts ``Idempotency-Key`` and ``weighing_ids`` (the offline client always sends
-        them: only those deliveries count, the group keys are then ignored). The rules, 409
-        ``already_enqueued`` and 400 ``nothing_to_enqueue`` included, are in
-        services.queue.enqueue_request."""
+        """Free deliveries of the customer (``weighing_ids``, or a suggestion's ``group``) into a partita."""
         customer, error = self._customer_from(request)
         if error:
             return error
@@ -249,9 +226,7 @@ class QueueTicketViewSet(StaffSummariesViewMixin, mixins.ListModelMixin, mixins.
 
     @action(detail=False, methods=["post"], url_path="undo")
     def undo(self, request):
-        """Undo a queue operation by its audit event id (``ticket_id``: its last undoable
-        event, for older clients). Applied only while the ticket is still as the event left
-        it, otherwise 409."""
+        """Undo a queue operation by its audit event (``ticket_id``: its last undoable one, for older clients)."""
         event_id = request.data.get("event_id")
         if not event_id:
             ticket_id = request.data.get("ticket_id")
@@ -272,17 +247,12 @@ class QueueTicketViewSet(StaffSummariesViewMixin, mixins.ListModelMixin, mixins.
 
     @action(detail=False, methods=["get"], url_path="suggestions")
     def suggestions(self, request):
-        """FIFO list of the partite to form: validated deliveries not in the queue yet, one
-        suggestion per (customer, provenance group) with total kg and earliest validation.
-        ``group`` ({is_organic, certification, certification_name}) goes back to
-        enqueue-weighings as it is (F2: organic or certified olives are milled apart), and so
-        does ``weighing_ids``: every delivery of the suggestion, by id (the offline client
-        enqueues exactly those; ``weighing_id``, the first one, stays for older callers)."""
+        """The partite to form, oldest first: one per customer and provenance group, with their ``weighing_ids``."""
 
         from django.contrib.postgres.aggregates import ArrayAgg
         from django.db.models import Count, Min
 
-        # wave H: the own deliveries (conto proprio) are not suggested for a customer's partita
+        # the own deliveries (conto proprio) never join a customer's partita
         qs = Weighing.objects.filter(is_validated=True, queue_ticket__isnull=True, customer__isnull=False,
                                      account=Weighing.ACCOUNT_THIRD_PARTY)
         rows = qs.values("customer", *GROUP_FIELDS).annotate(
@@ -346,17 +316,7 @@ class QueueTicketViewSet(StaffSummariesViewMixin, mixins.ListModelMixin, mixins.
     @action(detail=True, methods=["post"], url_path="set-status")
     @idempotent()
     def set_status(self, request, pk=None):
-        """Move the ticket to ``status`` (with the oil on a completion). Offline replays
-        (``Idempotency-Key``) add ``expect_status``, the state the client saw (409
-        ``stale_status`` when it changed; 200 ``already_applied: true`` when the ticket is
-        already in ``status``), and ``occurred_at``, the time of the fact (ISO 8601 with
-        offset, from OFFLINE_MAX_AGE_HOURS ago to 2 minutes ahead). Answers ``{status, ticket_id,
-        event_id, already_applied}``.
-
-        Wave E: ``override_reason`` (the reason to start a milling the compliance guard would
-        stop), ``destination`` (``t0a``/``t0b``) and ``tank_id`` (the oil of a completion); the
-        guard's refusals keep their status and code (409 ``fascicolo_required``), and
-        ``warnings`` is in the body when there are any."""
+        """Move a partita; offline replays send ``expect_status`` and ``occurred_at``."""
         self.get_object()  # 404 when missing
         statuses = {value for value, _label in QueueTicket.STATUS_CHOICES}
         next_status = (request.data.get("status") or "").strip()
@@ -381,8 +341,7 @@ class QueueTicketViewSet(StaffSummariesViewMixin, mixins.ListModelMixin, mixins.
 
     @action(detail=False, methods=["get"], url_path="transitions", permission_classes=[roles_required(*QUEUE_OPERATORS)])
     def transitions(self, request):
-        """``{transitions: {status: [next...]}, removable: [status...]}`` from the queue
-        service: the offline client computes its optimistic buttons from it."""
+        """The queue's moves, from which the offline client computes its buttons."""
         return Response(queue_service.transitions_map())
 
     @action(detail=True, methods=["post"], url_path="remove")
@@ -397,15 +356,7 @@ class QueueTicketViewSet(StaffSummariesViewMixin, mixins.ListModelMixin, mixins.
 
     @action(detail=False, methods=["post"], url_path="advance-queue")
     def advance_queue(self, request):
-        """Complete the longest-running milling ticket (recording the oil produced, when given)
-        and start as many queued tickets as the free milling capacity allows.
-        ``expected_completed_id``: the id the client expects to complete (409 ``already_advanced``
-        otherwise), ``null`` when it expects none (409 ``stale_status`` if one would complete),
-        absent for no check.
-
-        Wave E: ``destination`` and ``tank_id`` for the completed milling; ``skipped:
-        [{ticket_id, code}]`` (left queued by the compliance guard) and ``warnings`` are in the
-        body only when they are not empty."""
+        """Complete the longest milling and start the queued partite the capacity allows."""
         try:
             oil = _oil_inputs(request)
             destination = _destination_from(request.data)
@@ -432,8 +383,7 @@ class QueueTicketViewSet(StaffSummariesViewMixin, mixins.ListModelMixin, mixins.
 
 
 def _oil_inputs(request):
-    """The oil of a request (F1): ``oil_kg`` or ``oil_liters`` (both: ValueError, a 400), or the
-    legacy ``oil_yield_l_per_kg``; quantized and bounded like the columns (services.oil)."""
+    """The oil of a request: ``oil_kg`` or ``oil_liters`` (not both), or the legacy ``oil_yield_l_per_kg``."""
     return oil_service.parse_inputs(request.data)
 
 
@@ -451,8 +401,7 @@ MAX_WEIGHING_IDS = 500
 
 
 def _weighing_ids_from(data):
-    """``weighing_ids`` of an enqueue: None when absent; a list of distinct positive integers
-    (at most MAX_WEIGHING_IDS); otherwise _BadRequest ``invalid_weighing_ids``."""
+    """``weighing_ids`` of a request: None when absent, else 1 to MAX_WEIGHING_IDS distinct positive ids."""
     if "weighing_ids" not in data:
         return None
     value = data.get("weighing_ids")
@@ -465,8 +414,7 @@ def _weighing_ids_from(data):
 
 
 def target_from(data):
-    """The partita an enqueue goes to: ``target: "new"``, ``target_ticket_id`` (an id) or None (the automatic
-    rule); otherwise _BadRequest ``invalid_target``."""
+    """Where an enqueue goes: ``"new"``, the partita ``target_ticket_id`` or None (the automatic rule)."""
     target, ticket_id = data.get("target"), data.get("target_ticket_id")
     if target is not None and ticket_id is not None:
         raise _BadRequest("Indica una partita nuova oppure quella a cui aggiungere le pesate, non entrambe.", "invalid_target", "target")
@@ -482,9 +430,7 @@ def target_from(data):
 
 
 def _occurred_at(value):
-    """``occurred_at`` of a move: None when absent; an aware datetime from
-    services.queue.occurred_at_max_age() ago (OFFLINE_MAX_AGE_HOURS) to OCCURRED_AT_MAX_AHEAD
-    from now; otherwise _BadRequest (``occurred_at_invalid``, ``occurred_at_out_of_range``)."""
+    """``occurred_at`` of a move: an aware datetime from OFFLINE_MAX_AGE_HOURS ago to 2 minutes ahead."""
     if value in (None, ""):
         return None
     try:
@@ -504,11 +450,7 @@ def _occurred_at(value):
 
 
 def _override_reason(data):
-    """``override_reason`` of a move (wave E): None when absent or blank; a text otherwise
-    (_BadRequest ``invalid_override_reason``). With ``override_reason_code`` (and
-    ``override_reason_date``) the structured reason of the domain review (A8): ``{reason_code,
-    reason_date, reason}``. Its rules (codes, dates, length, when it is needed) are the compliance
-    guard's."""
+    """Why a milling the compliance guard would stop starts: a text, or ``{reason_code, reason_date, reason}``."""
     value = data.get("override_reason")
     code = data.get("override_reason_code")
     day = data.get("override_reason_date")
@@ -525,10 +467,7 @@ def _override_reason(data):
 
 
 def _destination_from(data):
-    """``{"destination", "tank_id"}`` of a completion (wave E, services.stock): ``destination``
-    ``t0a``/``t0b`` or None, ``tank_id`` a positive integer or None; otherwise _BadRequest
-    (``invalid_destination``, ``invalid_tank_id``). Whether they fit the partita is decided by
-    ``stock.on_milling_completed``."""
+    """``destination`` (t0a, t0b, own) and ``tank_id`` of a completion; whether they fit is the stock's call."""
     destination = data.get("destination")
     if destination in (None, ""):
         destination = None
@@ -563,8 +502,7 @@ def _line_id_from(data):
 
 
 def _group_from(data):
-    """The provenance group of an enqueue request (``suggestion.group`` sent back at the top
-    level): only the keys present, validated; None when there is none."""
+    """The provenance group of an enqueue (a suggestion's ``group`` at the top level): the keys present, or None."""
     group = {}
     if "is_organic" in data:
         value = data.get("is_organic")
@@ -609,11 +547,7 @@ def _optional_non_negative_decimal(value, field_name, quantum, max_value):
 
 
 class MillingBatchViewSet(viewsets.ModelViewSet):
-    """Read the millings; PATCH records the oil (``oil_kg`` or ``oil_liters``, or the legacy
-    yield, and notes) through the queue service, under lock and audited (F1). Batches are
-    created and closed by the queue transitions and never deleted: a DELETE erased the oil
-    and the milling history. Queue operators only (it was IsAuthenticated with the roles
-    checked in the methods)."""
+    """The millings: read, and the oil through the queue service (created and closed by the moves, never deleted)."""
 
     queryset = MillingBatch.objects.select_related("ticket", "ticket__customer", "storage_tank", "line").all()
     serializer_class = MillingBatchSerializer
@@ -626,8 +560,7 @@ class MillingBatchViewSet(viewsets.ModelViewSet):
 
     @idempotent(projection=idempotency.BATCH_PROJECTION)
     def partial_update(self, request, *args, **kwargs):
-        """Accepts ``Idempotency-Key`` and ``If-Match: "<version>"`` (412 ``version_mismatch``
-        when the oil changed meanwhile; 409 ``not_editable`` outside milling)."""
+        """The oil of a milling, with ``Idempotency-Key`` and ``If-Match``."""
         batch = self.get_object()
         version = expected_version(request)
         try:
@@ -648,4 +581,3 @@ class MillingBatchViewSet(viewsets.ModelViewSet):
         return self.partial_update(request, *args, **kwargs)
 
 
-# StorageTankViewSet and TankMovementViewSet: in oilmill.views.tanks (wave E, E0).

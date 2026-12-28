@@ -1,25 +1,9 @@
-"""Partita: the N weighings of one customer milled together (a QueueTicket and its
-``weighings``).
+"""Partita: the N weighings of one customer milled together (a QueueTicket and its ``weighings``).
 
-Invariants, enforced here for every enqueue path:
-- every weighing of a partita belongs to the ticket's customer;
-- a weighing is in at most one partita;
-- the weighings of a partita share organic farming and certification (F2: organic olives
-  are never milled with conventional ones, nor DOP/IGP with others): ``partita_group_key``;
-- ``olives_kg`` of an open partita is the total net weight of its weighings.
-
-Wave H (H0-1, docs/specs/parere-ondata-h.md §0): a partita is ``third_party`` (conto terzi: the
-invariants above, its customer set) or ``own`` (conto proprio: the mill's, no customer, built by
-WH-P's services). ``is_third_party(ticket)`` is the single guard of what exists for the third-party
-partite only: the delivery and the molenda, the charges, the credits, the customer portal, the
-receipt with its PIN, the notices and the customer's fascicolo. Their endpoints answer 409
-``own_partita_not_supported`` on an own partita (``require_third_party``, ``OwnPartitaNotSupported``);
-the hooks those packages run from the queue (the pickup's credit, the fascicolo at the milling start,
-the T0A/T0B draft) do nothing for it. A weighing joins only a partita of its own ``account``
-(``own_partita_account_mismatch``); the own partite are built and extended by WH-P
-(``services.purchases.create_own_partita``, ``attach_to_own_partita``: one supplier with the policy
-``own_milling_pooling=per_supplier``), never here (``own_partita_not_supported``).
-"""
+Every enqueue path keeps the invariants: the deliveries are of the ticket's customer, each in one partita at
+most, of one provenance group (``group_identity``: organic olives never with conventional ones, nor DOP/IGP with
+others), and ``olives_kg`` is their net total. An own partita (conto proprio) has no customer and is built by
+services.purchases; ``is_third_party`` guards what exists for the customers' partite only."""
 
 from decimal import ROUND_HALF_UP, Decimal
 
@@ -37,16 +21,12 @@ OWN_PARTITA_ACCOUNT_MISMATCH = "own_partita_account_mismatch"
 
 
 def is_third_party(ticket) -> bool:
-    """Whether ``ticket`` (a QueueTicket) is a third-party partita (conto terzi), the only kind with
-    a customer, a delivery, charges, a credit, a portal, a receipt PIN, notices and a fascicolo."""
+    """Whether ``ticket`` is a third-party partita (conto terzi): the only kind with a customer and its documents."""
     return ticket.account != QueueTicket.ACCOUNT_OWN
 
 
 class OwnPartitaNotSupported(APIException):
-    """409 ``own_partita_not_supported {detail, code, ticket_id}``: the operation exists for the
-    third-party partite only (H0-1). An API error, so that it answers the same from a view or from a
-    service it calls, idempotent replays included; ``status``, ``code`` and ``as_dict`` as the
-    packages' own refusals."""
+    """409 ``own_partita_not_supported``: the operation exists for the third-party partite only."""
 
     status_code = http_status.HTTP_409_CONFLICT
     default_code = OWN_PARTITA_NOT_SUPPORTED
@@ -73,9 +53,7 @@ def require_third_party(ticket):
 
 
 def require_third_party_weighing(weighing):
-    """``weighing`` when it is a third-party delivery in no partita or in a third-party one, else
-    ``OwnPartitaNotSupported`` (with its partita's id, or None): the customer portal and the receipt
-    with its PIN (H0-1) exist for the customers' deliveries only."""
+    """``weighing`` when it is a customer's delivery (in no partita or a third-party one)."""
     ticket = weighing.queue_ticket if weighing.queue_ticket_id is not None else None
     if weighing.account == Weighing.ACCOUNT_OWN or (ticket is not None and not is_third_party(ticket)):
         raise OwnPartitaNotSupported(weighing.queue_ticket_id)
@@ -88,10 +66,7 @@ def customer_number_of(ticket):
 
 
 class PartitaError(ValueError):
-    """The weighings cannot form (or join) this partita; the message is user-facing.
-    ``queue_ticket_id``: the partita that already holds one of them (the queue answers 409
-    ``already_enqueued`` with it), None for the other refusals. ``status`` and ``code``: 400
-    ``invalid_partita``, or a conflict (409 ``charges_closed``)."""
+    """The weighings cannot form or join this partita (400 ``invalid_partita``, or a 409 with its ``code``)."""
 
     def __init__(self, message, queue_ticket_id=None, *, status=400, code="invalid_partita"):
         super().__init__(message)
@@ -162,7 +137,7 @@ def _check(customer_id, weighings, ticket=None, require_eligible=False):
     if not weighings:
         raise PartitaError("Nessuna pesata da accodare.")
     if ticket is not None and not is_third_party(ticket):
-        # WH-P builds the own partite (one supplier, or pooled, by its policy): until then a 409
+        # services.purchases builds the own partite (one supplier, or pooled, by its policy)
         raise PartitaError("Le pesate di una partita conto proprio si aggiungono dal conto proprio.",
                            queue_ticket_id=ticket.pk, status=409, code=OWN_PARTITA_NOT_SUPPORTED)
     account = ticket.account if ticket is not None else QueueTicket.ACCOUNT_THIRD_PARTY
@@ -187,9 +162,7 @@ def total_kg(ticket) -> Decimal:
 
 
 def create_partita(customer, weighings, require_eligible=False, **ticket_fields) -> QueueTicket:
-    """New queue ticket for ``weighings`` (all of ``customer``, of one provenance group, none
-    already queued; with ``require_eligible`` also validated or manual, checked under the
-    lock)."""
+    """A new partita of ``weighings`` (with ``require_eligible``: validated or manual, checked under the lock)."""
     with transaction.atomic():
         locked = _locked(weighings)
         if len(locked) != len(weighings):
@@ -207,8 +180,7 @@ def create_partita(customer, weighings, require_eligible=False, **ticket_fields)
 
 
 def attach_weighings(ticket, weighings, require_eligible=False) -> QueueTicket:
-    """Add more deliveries of the same customer (and provenance group) to a partita before milling.
-    Never with closed charges (F3: a snapshot of its kilos): 409 ``charges_closed``."""
+    """More deliveries of the customer into a partita before milling (never with closed charges)."""
     from .queue import REMOVABLE
 
     with transaction.atomic():
@@ -236,8 +208,7 @@ def first_weighing(ticket):
 
 
 def provenance_of(ticket) -> dict:
-    """The provenance of a partita, from its (prefetched) deliveries: the group they share
-    and the names of their cultivars. A partita typed by hand has none."""
+    """The group the (prefetched) deliveries share and their cultivars; a partita typed by hand has none."""
     weighings = list(ticket.weighings.all())
     group = group_of(weighings[0]) if weighings else {"is_organic": False, "certification": "", "certification_name": ""}
     cultivars = sorted({w.cultivar.name for w in weighings if w.cultivar_id is not None})

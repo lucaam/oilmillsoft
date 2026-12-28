@@ -1,20 +1,8 @@
-"""Oil of a milling in kilograms and litres (F1, docs/specs/fase-2-funzioni-competitor.md).
+"""Oil of a milling in kilograms and litres: the kilos are the legal unit of the SIAN registry.
 
-Kilograms are the legal unit (SIAN registry). The operator measures one unit; the other comes
-from the density configured *at the time of the recording*, which the batch keeps
-(``oil_density_kg_per_l``): changing the configuration never recomputes a recorded batch.
-
-- One measured quantity per recording: ``oil_kg`` or ``oil_liters``; both is an error. The
-  legacy ``oil_yield_l_per_kg`` alone still gives the litres (yield x olives).
-- kg = L x density and L = kg / density, quantized to 0.01 HALF_UP.
-- Yield % = oil kg / olives kg x 100 (2 decimals, computed, not stored); ``oil_yield_l_per_kg``
-  (litres per kg of olives, 3 decimals) stays updated for older clients.
-- 0 means "no oil": litres 0, and kilos, density, unit and yield cleared (the undo of a first
-  entry sends the previous 0.00).
-
-Used by the queue service (``record_oil``, ``transition`` to completed, ``advance``): the
-views only parse the request with ``parse_inputs``.
-"""
+The operator measures one unit; the other comes from the density configured when the oil is recorded, which the
+batch keeps (kg = L × density, quantized to 0.01 half up). Yield % = oil kg / olive kg × 100, computed; 0 means
+no oil. The views only parse the request (``parse_inputs``)."""
 
 from dataclasses import dataclass
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
@@ -182,15 +170,13 @@ def apply(batch, quantity, olives_kg):
 
 
 def record(batch, *, olives_kg, oil_kg=None, oil_liters=None, oil_yield=None, density=None):
-    """Apply one recording to ``batch`` (unsaved) and return the fields to save ([] when
-    nothing was given). A measured quantity wins over the legacy yield; a yield alone gives
-    the litres from the partita's olives, measured as litres."""
+    """Apply one recording to ``batch`` (unsaved): the fields to save, [] when nothing was given."""
     if oil_kg is not None or oil_liters is not None:
         return apply(batch, normalize(oil_kg=oil_kg, oil_liters=oil_liters, density=density), olives_kg)
     if oil_yield is None:
         return []
     if not olives_kg or Decimal(olives_kg) <= 0:
-        # no olives to apply the yield to: the yield alone is kept, as before Phase 2
+        # no olives to apply the yield to: the yield alone is kept
         batch.oil_yield_l_per_kg = oil_yield
         return ["oil_yield_l_per_kg"]
     liters = _quantize(Decimal(oil_yield) * Decimal(olives_kg), CENT)

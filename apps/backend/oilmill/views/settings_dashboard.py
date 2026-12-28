@@ -287,7 +287,7 @@ class TodaysCustomerChargeDetailView(APIView):
     permission_classes = [roles_required(*ADMINS)]
 
     def patch(self, request, customer_id):
-        # 4 decimals like Weighing.applied_price_per_kg (F3: 13.50 €/q.le = 0.1350 €/kg)
+        # 4 decimals like Weighing.applied_price_per_kg (13.50 €/q.le = 0.1350 €/kg)
         try:
             price_per_kg = Decimal(str(request.data.get("price_per_kg"))).quantize(PRICE_STEP, rounding=ROUND_HALF_UP)
         except (TypeError, ValueError, ArithmeticError):

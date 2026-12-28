@@ -165,7 +165,7 @@ def build_operations_insights(now=None):
             {
                 "ticket_id": ticket.id,
                 "queue_number": ticket.queue_number,
-                # an own partita (wave H, H0-1) has no customer
+                # an own partita has no customer
                 "customer_number": ticket.customer.customer_number if ticket.customer_id else None,
                 "customer_name": ticket.customer.full_name if ticket.customer_id else None,
                 "estimated_wait_minutes": round(wait_minutes, 1),

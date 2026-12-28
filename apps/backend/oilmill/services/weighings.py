@@ -1,34 +1,9 @@
-"""Life cycle of a weighing: edit, validate, invalidate, delete (Phase 1, step D19).
+"""Life cycle of a weighing: its price, customer, edits, validation, invalidation and deletion.
 
-- Every write locks the row and saves only the fields it changes: the row also holds the
-  partita link, written by concurrent enqueues (a full save from a stale instance put
-  ``queue_ticket`` back to NULL).
-- A validated weighing is billed: only administrators edit it; every edit is audited with
-  the values before and after.
-- Validating is idempotent. Invalidating needs the office (forklift: never), and after
-  ``VALIDATION_UNDO_WINDOW`` an administrator: the office can undo a mistake, not quietly
-  remove an old billed weighing.
-- Invalidating, deleting or re-weighing a weighing that is in a partita: allowed while the
-  partita is still queued (it leaves the partita, and a partita left empty is removed),
-  refused with 409 once milling started. A partita left empty is never removed with its
-  charge lines, closed charges or notices (CASCADE): 409 ``partita_has_charges`` or
-  ``partita_has_notices``, as the removal from the queue (services.queue.remove).
-- Closed charges (F3) are a snapshot of the partita's kilos and prices: while
-  ``charges_closed_at`` is set, the weights, the applied price and the customer of its
-  weighings do not change (409 ``charges_closed``); an administrator reopens them first.
-- Lock order: weighings, then their ticket (as in services.partita), to avoid deadlocks.
-- Wave H (WH-P): a validated own weighing's intake copies its kg and date, and its A1 and valuation
-  read its provenance. An edit of those (here and in services.provenance) locks the intake after the
-  weighing and its supplier, before the partita (``lock_own_intake``); 409 ``weighing_has_intake``
-  while the intake is approved, paid or invoiced, else the intake follows (kg, ``received_at``, the
-  daily A1's key, its warnings), its valuation goes back to ``open`` and its A1 drafts are synced
-  (``purchases.on_weighing_edited``). The empty partita a weighing leaves gives its booking back to
-  checked in (``booking.on_partita_removed``, WH-B) before it is deleted.
-- ``expected_version`` (edit, assign_customer, validate): the client's If-Match, compared on
-  the locked row (preconditions.check_version: 412, nothing written). The domain refusals
-  come first, so the client learns why (409 ``weighing_validated``, ``weighing_in_partita``);
-  validating a validated weighing is "already applied", whatever the version.
-"""
+Every write locks the row and saves only the fields it changes (the row also holds the partita link written by
+concurrent enqueues). A validated weighing is billed: only administrators edit it, and every edit is audited
+before and after; closed charges freeze its weights, price and customer (409 ``charges_closed``). Lock order:
+the weighing, its own intake, then its partita."""
 
 import copy
 from datetime import timedelta
@@ -47,21 +22,19 @@ from .partita import total_kg
 
 VALIDATION_UNDO_WINDOW = timedelta(minutes=15)
 WEIGHT_FIELDS = frozenset({"gross_kg", "tare_kg", "net_kg"})
-# what the charges of the weighing's partita are computed on, besides the weights (F3)
+# what the charges of the weighing's partita are computed on, besides the weights
 CHARGED_FIELDS = frozenset({"applied_price_per_kg"})
 
 
 class LifecycleError(DomainError):
-    """A refused weighing operation: HTTP ``status`` and a stable ``code`` (with ``extra``
-    ids and states for the response)."""
+    """A refused weighing operation: HTTP ``status``, a stable ``code`` and ``extra`` ids and states."""
 
     def __init__(self, message, status=400, code="invalid", **extra):
         super().__init__(status, code, message, **extra)
 
 
 class ValidationResult(tuple):
-    """``(weighing, ticket or None)`` of validate(), with ``already_applied``: the weighing
-    was validated before this call (nothing written)."""
+    """``(weighing, ticket or None)`` of validate(); ``already_applied``: validated before this call."""
 
     def __new__(cls, weighing, ticket, already_applied=False):
         result = super().__new__(cls, (weighing, ticket))
@@ -103,8 +76,7 @@ def _charges_open(ticket):
 
 
 def _open_ticket(weighing):
-    """The weighing's partita, locked, if it can still change: 409 ``not_editable`` once
-    milling started, ``charges_closed`` with closed charges."""
+    """The weighing's partita, locked, while it can still change (409 ``not_editable``, ``charges_closed``)."""
     ticket = _partita_of(weighing)
     if ticket is None:
         return None
@@ -135,7 +107,7 @@ def _leave_partita(weighing, *, actor, reason):
         ticket.olives_kg = total_kg(ticket)
         ticket.save(update_fields=["olives_kg", "updated_at"])
         return
-    # wave H (WH-B): the booking of the partita goes back to checked in (it holds the slot's kilos and
+    # the booking of the partita goes back to checked in (it holds the slot's kilos and
     # names a partita no more), as on the removal from the queue (services.queue.remove)
     from . import booking as booking_service
 
@@ -162,8 +134,7 @@ def default_price(customer, day=None):
 
 
 def _priced_as(customer, day):
-    """``customer`` as the price list sees it on ``day``: with the cooperative on, a member is who the
-    members' book says is active that day, not ``Customer.is_member``."""
+    """``customer`` as the list prices it on ``day``: with the cooperative on, the members' book decides the member."""
     from . import cooperative
 
     if customer is None or not cooperative.is_on():
@@ -175,8 +146,7 @@ def _priced_as(customer, day):
 
 
 def _follow_the_list(weighing):
-    """An ``auto`` price set again from the customer and the day of ``weighing`` (unsaved): the changed
-    fields, and ``manual_price_kept`` when a price typed by hand differs from the list."""
+    """An automatic price set again from the customer and the day (unsaved): (fields, warnings)."""
     if weighing.account == Weighing.ACCOUNT_OWN:  # the mill charges no milling of its own olives
         return [], []
     listed = default_price(weighing.customer, price_day(weighing))
@@ -196,8 +166,7 @@ def price_day(weighing):
 
 
 def provenance_snapshot(weighing):
-    """Provenance of a delivery as plain data, parcels included (audit snapshots: never on a
-    public endpoint, the portal or a socket)."""
+    """Provenance of a delivery for the audit, parcels included: never public, on the portal or a socket."""
     return {
         "cultivar": weighing.cultivar.name if weighing.cultivar_id else None,
         "harvest_date": weighing.harvest_date.isoformat() if weighing.harvest_date else None,
@@ -213,8 +182,7 @@ def provenance_snapshot(weighing):
 
 
 def edit(pk, changes, *, actor, expected_version=None):
-    """Apply already-validated field ``changes`` (serializer data) to weighing ``pk``;
-    ``expected_version``: the If-Match of the request (412 when the weighing changed)."""
+    """Apply already-validated ``changes`` to weighing ``pk`` under its lock."""
     with transaction.atomic():
         weighing = _locked(pk)
         check_version(weighing, expected_version)
@@ -285,8 +253,7 @@ def edit(pk, changes, *, actor, expected_version=None):
 
 
 def lock_own_intake(weighing):
-    """Wave H (WH-P): the live intake of a validated own weighing (locked by the caller), locked after
-    its supplier and before the partita (§1.4), or None."""
+    """The live intake of a validated own weighing, locked after its supplier and before the partita, or None."""
     from . import purchases
 
     if not weighing.is_validated or weighing.account != Weighing.ACCOUNT_OWN:
@@ -295,8 +262,7 @@ def lock_own_intake(weighing):
 
 
 def check_own_intake(intake, fields):
-    """409 ``weighing_has_intake`` when ``fields`` touch what the intake copies (kg, date) or its A1 and
-    valuation read (provenance) and the intake is approved, paid or invoiced."""
+    """409 ``weighing_has_intake`` when ``fields`` touch what an approved, paid or invoiced intake copies or reads."""
     from . import purchases
 
     if intake is None or not purchases.INTAKE_WEIGHING_FIELDS & set(fields):
@@ -331,8 +297,7 @@ def own_intake_edited(intake, weighing, fields, *, actor):
 
 
 def assign_customer(pk, customer, *, actor, expected_version=None):
-    """Give weighing ``pk`` its customer, with the price of its list when the price is automatic:
-    ``(weighing, warnings)``. 409 once validated or in a partita, then the If-Match (412)."""
+    """Give weighing ``pk`` its customer (an automatic price follows its list): ``(weighing, warnings)``."""
     with transaction.atomic():
         weighing = _locked(pk)
         if weighing.is_validated:
@@ -359,9 +324,7 @@ def assign_customer(pk, customer, *, actor, expected_version=None):
 
 
 def validate(pk, *, actor, auto_enqueue=False, expected_version=None):
-    """Validate (idempotent); optionally enqueue the weighing as a new partita. Returns a
-    ValidationResult (weighing, ticket or None) whose ``already_applied`` tells a weighing
-    validated before this call: that is checked before ``expected_version`` (If-Match)."""
+    """Validate (idempotent, before the If-Match), and with ``auto_enqueue`` enqueue by the join rule."""
     from . import queue
     from .partita import PartitaError
 
@@ -373,7 +336,7 @@ def validate(pk, *, actor, auto_enqueue=False, expected_version=None):
         if weighing.is_validated:
             return ValidationResult(weighing, None, already_applied=True)
         check_version(weighing, expected_version)
-        # wave H, WH-C: a cooperative member's delivery (a contribution chosen is checked; without a choice
+        # a cooperative member's delivery (a contribution chosen is checked; without a choice
         # the member's default of the campaign may make it own)
         from . import cooperative
 
@@ -382,7 +345,7 @@ def validate(pk, *, actor, auto_enqueue=False, expected_version=None):
         except cooperative.CooperativeError as exc:
             raise LifecycleError(str(exc), exc.status, code=exc.code, **exc.extra) from None
         own = weighing.account == Weighing.ACCOUNT_OWN
-        if weighing.customer is None and not own:  # WH-P: an own delivery without a supplier is the own harvest (AP)
+        if weighing.customer is None and not own:  # an own delivery without a supplier is the own harvest (AP)
             raise LifecycleError("Impossibile validare: la pesata non ha un cliente associato.", code="customer_required")
         weighing.is_validated = True
         weighing.validated_at = timezone.now()
@@ -400,7 +363,7 @@ def validate(pk, *, actor, auto_enqueue=False, expected_version=None):
         )
         ticket = None
         if own:
-            # wave H (H0-3): the olives become the mill's (the OliveIntake and its A1/AP, WH-P); WH-P
+            # the olives become the mill's (the OliveIntake and its A1/AP): services.purchases
             # builds their own partita, never the third-party auto-enqueue below
             from . import purchases
 
@@ -430,12 +393,12 @@ def invalidate(pk, *, actor):
         fields = ["is_validated", "validated_at", "validated_by", "queue_ticket"]
         before = _snapshot(weighing, fields)
         _leave_partita(weighing, actor=actor, reason="weighing.invalidated")
-        if weighing.account == Weighing.ACCOUNT_OWN:  # wave H (H0-3): its OliveIntake (WH-P)
+        if weighing.account == Weighing.ACCOUNT_OWN:  # its OliveIntake
             from . import purchases
 
             try:
                 purchases.on_weighing_invalidated(weighing, actor=actor)
-            except purchases.PurchaseError as exc:  # its intake paid or invoiced (WH-P)
+            except purchases.PurchaseError as exc:  # its intake paid or invoiced
                 raise LifecycleError(str(exc), exc.status, code=exc.code, **exc.extra) from None
         weighing.is_validated = False
         weighing.validated_at = None
@@ -461,18 +424,18 @@ def delete(pk, *, actor):
         if weighing.is_validated and role not in ADMINS:
             raise LifecycleError("Solo gli amministratori possono eliminare una pesata validata.", 403, code="weighing_validated")
         if weighing.account == Weighing.ACCOUNT_OWN and hasattr(weighing, "olive_intake"):
-            # WH-P: the intake (PROTECT) is the olives' history and its A1: invalidate the weighing instead
+            # the intake (PROTECT) is the olives' history and its A1: invalidate the weighing instead
             raise LifecycleError("La pesata ha un'assunzione di olive del frantoio: si invalida, non si elimina.", 409,
                                  code="weighing_has_intake", intake_id=weighing.olive_intake.id)
         snapshot = _snapshot(
             weighing,
             ["source", "source_ref", "occurred_at", "gross_kg", "tare_kg", "net_kg", "is_validated", "queue_ticket", "applied_price_per_kg",
-             # the customer's transport document (R12, ADM-1) goes with the row too
+             # the customer's transport document goes with the row too
              "customer_document_number", "customer_document_date"],
         )
         snapshot["customer_number"] = weighing.customer.customer_number if weighing.customer else None
-        # what goes with the row: its provenance (parcels included, F2) and the number of its
-        # delivery receipt (F4: numbers may have gaps, the audit tells why)
+        # what goes with the row: its provenance (parcels included) and the number of its delivery
+        # receipt (the numbers may have gaps: the audit tells why)
         snapshot["provenance"] = provenance_snapshot(weighing)
         receipt = DeliveryReceipt.objects.select_related("campaign").filter(weighing=weighing).first()
         snapshot["receipt_number"] = receipt.number if receipt else None

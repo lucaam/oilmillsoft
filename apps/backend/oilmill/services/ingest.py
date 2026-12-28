@@ -1,10 +1,7 @@
 """Batch ingest of weighings from devices and scripts (contract v2).
 
-Idempotent per ``(source, source_ref)`` (unique in the database for non-empty refs): a
-record already received is ``duplicate`` when the producer sends the same data again (a
-retry after a timeout), ``conflict`` when it sends different data under the same reference;
-conflicts never overwrite the stored weighing and are audited for the office.
-"""
+Idempotent per ``(source, source_ref)``: the same data again is a ``duplicate`` (a retry after a timeout),
+different data under the same reference a ``conflict``, never overwritten and audited for the office."""
 
 import logging
 from decimal import Decimal

@@ -1,10 +1,5 @@
-"""F7, campaign statistics (WP-STAT): /campaigns/, /stats/campaigns/....
-
-Included by config/urls.py under /api/v1/ before the router: paths here are relative to it.
-STAFF only (tablet, forklift and viewer get 403). The figures and their counting rules are in
-``oilmill.services.campaign_stats``; errors are ``{"detail", "code"}`` (400 for a bad query,
-404 for an unknown campaign).
-"""
+"""Campaign statistics endpoints (/campaigns/, /stats/campaigns/...), STAFF only; the figures and their counting
+rules are in services.campaign_stats."""
 
 from django.urls import path
 from rest_framework import status
