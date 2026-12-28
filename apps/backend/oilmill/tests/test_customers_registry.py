@@ -298,3 +298,11 @@ def test_missing_contacts_are_warnings_and_wrong_data_is_to_be_corrected(office_
     assert numbers("correction_code=missing_email") == ["Q2"]
     assert numbers("needs_correction=false&correction_code=invalid_tax_code") == ["Q1", "Q2"]
 
+
+def test_the_quality_filters_cost_the_same_queries_for_one_or_many_customers(office_client, django_assert_max_num_queries):
+    CustomerFactory(email="")
+    with django_assert_max_num_queries(10):
+        assert office_client.get("/api/v1/customers/?needs_correction=true").status_code == 200
+    CustomerFactory.create_batch(10, email="", mobile="", country_code="IT", phone="080123456")
+    with django_assert_max_num_queries(10):
+        assert office_client.get("/api/v1/customers/?correction_code=missing_email").json()["count"] == 11

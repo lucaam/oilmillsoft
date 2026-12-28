@@ -124,6 +124,13 @@ def data_quality(customer) -> dict:
     }
 
 
+# the fields customer_quality_issues reads: a queryset of the checks loads these only
+FIELDS = (
+    "country_code", "tax_code", "vat_number", "mobile", "phone", "email", "first_name", "last_name", "full_name",
+    "street_name", "address", "birth_date",
+)
+
+
 def customer_quality_issues(customer):
     issues = []
     is_italian = str(getattr(customer, "country_code", "IT") or "IT").upper() == "IT"
