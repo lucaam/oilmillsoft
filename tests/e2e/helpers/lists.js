@@ -1,6 +1,6 @@
-// Helpers of the WP8 list specs (tanks, revenue, users, tablet customers, audit, dashboard).
-// Data is created through the API for the customers reserved to WP8 (C0051-C0055) and removed
-// in `finally`.
+// Helpers of the list specs (tanks, revenue, users, tablet customers, audit, dashboard). Data is
+// created through the API for the customers reserved to these specs (C0051-C0055) and removed in
+// `finally`.
 const { expect } = require('@playwright/test')
 const { csrfHeaders, customerByNumber } = require('../authHelper')
 
@@ -28,9 +28,9 @@ async function deleteWeighing(request, id) {
   expect([204, 404], `delete weighing ${id}`).toContain(response.status())
 }
 
-// The ⋯ menu of a row (EUI collapses more than two row actions into it).
+// The ⋯ menu of a row: the shared DataTable's, or EUI's on the lists not migrated yet.
 async function openRowMenu(row) {
-  await row.locator('[data-test-subj="euiCollapsedItemActionsButton"]').click()
+  await row.locator('[data-test-subj="data-table-row-menu"], [data-test-subj="euiCollapsedItemActionsButton"]').first().click()
 }
 
 // The single "Annulla ultima azione" of the header (desktop: one click undoes).
