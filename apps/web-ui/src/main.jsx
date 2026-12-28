@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { BrowserRouter, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
-import { EuiPageTemplate, EuiProvider } from '@elastic/eui'
-import { Center, Loader } from '@mantine/core'
+import { EuiProvider } from '@elastic/eui'
+import { Box, Center, Loader } from '@mantine/core'
 import '@elastic/charts/dist/theme_only_light.css'
 import '@fontsource-variable/inter'
 import { oilmillEuiThemeOverrides } from './theme/oilmillEuiTheme'
@@ -63,13 +63,8 @@ function PageLoading() {
   return <Center mih="100vh" data-test-subj="app-loading"><Loader /></Center>
 }
 
-// public pages are still written with EUI
 function PublicLayout({ children }) {
-  return (
-    <EuiPageTemplate panelled={false} minHeight="100vh" restrictWidth={false}>
-      {children}
-    </EuiPageTemplate>
-  )
+  return <Box component="main" mih="100vh" style={{ background: 'var(--app-page)' }}>{children}</Box>
 }
 
 function AccessDenied() {

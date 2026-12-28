@@ -44,6 +44,8 @@ describe('theme', () => {
   it('sizes inputs and buttons for touch', () => {
     expect(buildTheme({ touch: true }).components.Button.defaultProps.size).toBe('lg')
     expect(buildTheme({ touch: false }).components.Button.defaultProps.size).toBe('sm')
+    expect(buildTheme({ touch: true }).components.Tabs.styles.tab.minHeight).toBe(48)
+    expect(buildTheme({ touch: false }).components.Tabs).toBeUndefined()
   })
 })
 

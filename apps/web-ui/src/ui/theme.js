@@ -90,6 +90,7 @@ function sizeDefaults(size, iconSize) {
     DateTimePicker: withSize,
     TimeInput: withSize,
     NavLink: { styles: { root: { minHeight: size === TOUCH_SIZE ? 48 : 36, borderRadius: 'var(--mantine-radius-md)' } } },
+    ...(size === TOUCH_SIZE ? { Tabs: { styles: { tab: { minHeight: 48 } } } } : {}),
   }
 }
 
