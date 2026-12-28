@@ -1,5 +1,5 @@
 from django.db.models.deletion import ProtectedError
-from rest_framework import status, viewsets
+from rest_framework import mixins, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.response import Response
 
@@ -23,7 +23,7 @@ OPERATOR_ORDERING = ["customer_number", "full_name", "first_name", "last_name", 
 QUALITY_PARAMS = ("quick_filter", "needs_correction", "correction_code")
 
 
-class CustomerViewSet(viewsets.ModelViewSet):
+class CustomerViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
     queryset = Customer.objects.all()
     serializer_class = CustomerSerializer
     permission_classes = [roles_required(*STAFF, read=(TABLET, FORKLIFT))]
@@ -140,19 +140,12 @@ class CustomerViewSet(viewsets.ModelViewSet):
         return with_etag(Response(self.get_serializer(customer).data, status=status.HTTP_201_CREATED), customer)
 
     @idempotent(projection=CUSTOMER_PROJECTION)
-    def update(self, request, *args, **kwargs):
-        partial = kwargs.pop("partial", False)
-        version = expected_version(request)
+    def partial_update(self, request, *args, **kwargs):
         customer = customers_service.update(
-            self.get_object().pk, request.data, actor=request.user, expected_version=version, partial=partial,
+            self.get_object().pk, request.data, actor=request.user, expected_version=expected_version(request),
             context=self.get_serializer_context(),
         )
         return with_etag(Response(self.get_serializer(customer).data), customer)
-
-    @idempotent(projection=CUSTOMER_PROJECTION)
-    def partial_update(self, request, *args, **kwargs):
-        kwargs["partial"] = True
-        return self.update(request, *args, **kwargs)
 
     def destroy(self, request, *args, **kwargs):
         instance = self.get_object()

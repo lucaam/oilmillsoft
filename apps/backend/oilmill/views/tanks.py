@@ -9,11 +9,12 @@ from decimal import ROUND_HALF_UP, Decimal
 
 from django.db.models import ProtectedError
 from django.utils.dateparse import parse_date
-from rest_framework import serializers, status, viewsets
+from rest_framework import mixins, serializers, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import APIException
 from rest_framework.response import Response
 
+from ..errors import DomainError
 from ..idempotency import idempotent
 from ..models import StorageTank, TankMovement
 from ..permissions import ADMINS, STAFF, TABLET, fields_require, has_role, policy_roles, roles_required
@@ -199,7 +200,8 @@ def _is_staff(user):
     return has_role(user, *STAFF)
 
 
-class StorageTankViewSet(viewsets.ModelViewSet):
+class StorageTankViewSet(mixins.CreateModelMixin, mixins.ListModelMixin, mixins.RetrieveModelMixin,
+                         viewsets.GenericViewSet):
 
     queryset = StorageTank.objects.all()
     serializer_class = StorageTankSerializer
@@ -239,8 +241,11 @@ class StorageTankViewSet(viewsets.ModelViewSet):
     def perform_create(self, serializer):
         serializer.instance = tank_service.create_tank(serializer.validated_data, actor=self.request.user)
 
-    def perform_update(self, serializer):
-        serializer.instance = tank_service.update_tank(serializer.instance.pk, serializer.validated_data, actor=self.request.user)
+    def partial_update(self, request, *args, **kwargs):
+        serializer = self.get_serializer(self.get_object(), data=request.data, partial=True)
+        serializer.is_valid(raise_exception=True)
+        serializer.instance = tank_service.update_tank(serializer.instance.pk, serializer.validated_data, actor=request.user)
+        return Response(serializer.data)
 
     def destroy(self, request, *args, **kwargs):
         tank = self.get_object()
@@ -259,13 +264,6 @@ class StorageTankViewSet(viewsets.ModelViewSet):
 class TankMovementSerializer(serializers.Serializer):
     def to_representation(self, instance):
         return movement_data(instance)
-
-
-def _immutable():
-    return Response(
-        {"detail": "I movimenti di botte non si modificano né si eliminano: si stornano con un motivo.", "code": "movement_immutable"},
-        status=status.HTTP_405_METHOD_NOT_ALLOWED,
-    )
 
 
 class InvalidDate(APIException):
@@ -295,7 +293,7 @@ def _local_day_start(params, field):
     return start_of(day) if day is not None else None
 
 
-class TankMovementViewSet(viewsets.ModelViewSet):
+class TankMovementViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.GenericViewSet):
     """Newest first; ``owner`` is a customer id or ``mill``, the dates are local and both included."""
 
     queryset = TankMovement.objects.select_related(*MOVEMENT_RELATED).order_by("-moved_at", "-id")
@@ -328,17 +326,10 @@ class TankMovementViewSet(viewsets.ModelViewSet):
             queryset = queryset.filter(moved_at__lt=start_of(end + timedelta(days=1)))
         return queryset
 
-    def create(self, request, *args, **kwargs):
-        return _immutable()
-
-    def update(self, request, *args, **kwargs):
-        return _immutable()
-
-    def partial_update(self, request, *args, **kwargs):
-        return _immutable()
-
-    def destroy(self, request, *args, **kwargs):
-        return _immutable()
+    def http_method_not_allowed(self, request, *args, **kwargs):
+        if request.method in ("POST", "PUT", "PATCH", "DELETE"):
+            raise DomainError(405, "movement_immutable", "I movimenti di botte non si modificano: si stornano con un motivo.")
+        return super().http_method_not_allowed(request, *args, **kwargs)
 
     @action(detail=True, methods=["post"], url_path="reverse", permission_classes=[policy_roles("stock_adjustment_roles")])
     @idempotent(projection=without_free_texts)

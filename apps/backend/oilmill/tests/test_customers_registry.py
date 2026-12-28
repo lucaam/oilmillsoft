@@ -1,6 +1,7 @@
 import json
 
 import pytest
+from django.urls import resolve
 
 from oilmill.customer_quality import (
     customer_quality_issues,
@@ -242,6 +243,15 @@ def test_the_office_still_finds_a_customer_by_tax_code_and_phone(client):
     for query in ("search=DFZNNA60A41A893X", "search=3401234567", "tax_code=DFZNNA60A41A893X", "is_member=true"):
         assert [row["customer_number"] for row in client.get(f"/api/v1/customers/?{query}").json()["results"]] == [
             "C0007"], query
+
+
+def test_a_customer_is_edited_with_patch_only(office_client):
+    customer = CustomerFactory(first_name="Mario", last_name="Rossi")
+    replaced = office_client.put(f"/api/v1/customers/{customer.id}/", json.dumps({**PERSON, "first_name": "Luigi"}),
+                                 content_type="application/json")
+    assert replaced.status_code == 405
+    assert Customer.objects.get(pk=customer.id).first_name == "Mario"
+    assert set(resolve(f"/api/v1/customers/{customer.id}/").func.actions) == {"get", "head", "patch", "delete"}
 
 
 # --- membership: the members' book decides it while the cooperative is on --------------------------
