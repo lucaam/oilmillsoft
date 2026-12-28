@@ -68,9 +68,8 @@ Indice degli agenti (`.claude/agents/`) e delle skill (`.claude/skills/`) del pr
 **Ondata con più agenti**: `/ondata` per i brief, i worktree e l'integrazione; `/revisione` a fine pacchetto e a fine ondata.
 
 ## Usarli in una sessione già aperta o in un worktree
-- **Agenti**: una sessione li carica all'avvio, quindi quelli aggiunti dopo non li vede.
-  - Per un agente nuovo usa `general-purpose` con il brief "Leggi `.claude/agents/<nome>.md` e le skill elencate nel suo campo `skills:`, e seguili".
-- **Skill**: compaiono anche nelle sessioni già aperte, appena il checkout della sessione le contiene (osservato il 2026-12-28 dopo il fast-forward di `main`). Se una skill non c'è, chiedi di leggere `.claude/skills/<nome>/SKILL.md` e seguirlo.
+- Il 2026-12-28, dopo il fast-forward di `main`, le sessioni già aperte sul checkout principale hanno visto subito sia gli agenti nuovi sia le skill nuove.
+- Se in una sessione un agente non compare tra i tipi disponibili, usa `general-purpose` con il brief "Leggi `.claude/agents/<nome>.md` e le skill elencate nel suo campo `skills:`, e seguili". Per una skill che manca, chiedi di leggere `.claude/skills/<nome>/SKILL.md` e seguirlo.
 - Una sessione che lavora in un worktree (`.claude/worktrees/<nome>`) carica la copia di `.claude/` del suo branch. Per avere questi agenti, il branch deve contenere il commit che li introduce (merge da `main`).
 - I subagenti lanciati con `isolation: "worktree"` usano agenti e skill del checkout principale.
 
