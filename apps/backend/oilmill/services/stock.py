@@ -443,12 +443,6 @@ def origin_mix(tank, incoming_keys, *, exclude_ticket=None):
     return merged_qualification(present | incoming)
 
 
-def _origin_conflict(tank, incoming_keys, *, exclude_ticket=None) -> bool:
-    """Whether oil of ``incoming_keys`` (provenance groups) would mix with oil of another
-    origin already in ``tank``."""
-    return origin_mix(tank, incoming_keys, exclude_ticket=exclude_ticket) is not None
-
-
 def owner_origin_keys(tank, owner) -> set:
     """The provenance groups of ``owner``'s oil in ``tank`` (what a transfer carries)."""
     return set(_present_origins([_pk(tank)], owners={_pk(tank): {_pk(owner)}}).get(_pk(tank), set()))
@@ -1064,11 +1058,6 @@ def registration_moment(when, reason, *, operation="withdrawal", not_before=None
         return moment, reason.strip() if isinstance(reason, str) else "", warnings
     reason = clean_reason(reason, code="late_reason_required") if late else clean_reason(reason, required=False)
     return moment, reason, warnings
-
-
-def withdrawal_moment(when, reason):
-    """``registration_moment`` of a withdrawal (the name before B4)."""
-    return registration_moment(when, reason, operation="withdrawal")
 
 
 def withdraw(*, customer, tank, kg=None, liters=None, occurred_on=None, document_ref="", notes="", reason="", actor):

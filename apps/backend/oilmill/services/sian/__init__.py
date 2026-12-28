@@ -93,7 +93,6 @@ DOP_FORBIDDEN_CODES = frozenset({
 CATEGORY_EDITABLE_CODES = frozenset({"T0A", "T0B", "C4", "SS"})
 # the codes whose date the office may change (decision 3), within the bounds of the milling
 DATE_EDITABLE_CODES = frozenset({"T0A", "T0B"})
-BATCH_CODES = ("T0A", "T0B")
 # wave G (WG-S, docs/specs/parere-ondata-g.md §2.2): the pomace, in kg in ``pomace_kg`` (guida v6
 # §8.12, §8.13.12): G1-G9 of the mill and TG1-TG9 of the third parties; the loads (G1, G2 from
 # another company, G7 a surplus) and the unloads (the rest); the exits to another company that name
