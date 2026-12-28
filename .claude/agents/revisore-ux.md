@@ -7,6 +7,12 @@ color: cyan
 skills:
   - revisione-ux
   - cattura-pagine
+hooks:
+  PreToolUse:
+    - matcher: "Bash"
+      hooks:
+        - type: command
+          command: '"${CLAUDE_PROJECT_DIR}"/.claude/hooks/guardia_bash.py'
 ---
 
 Rivedi l'interfaccia di OilMillSoft dal punto di vista di chi la usa:

@@ -40,8 +40,10 @@ Contratto: <cosa non deve cambiare: URL, status, campi, code d'errore, data-test
 Regole del lavoro: <skill da seguire, es. refactor-sicuro, caccia-slop>. Decisioni già prese: <elenco>.
 
 Verifiche prima di consegnare:
-  - backend: docker compose -p oilmill-<id>-test --profile test run --rm backend-test
-  - frontend: npm run -w apps/web-ui lint && npm run -w apps/web-ui test -- --run && npm run -w apps/web-ui build
+  - backend: flock /tmp/oilmill-e2e.lock docker compose -p oilmill-<id>-test --profile test run --rm backend-test   (suite completa: sotto il lock)
+    mentre iteri, solo test mirati: docker compose -p oilmill-<id>-test --profile test run --rm backend-test pytest -q -p no:cacheprovider <file> -k <nome>
+  - frontend: npm run -w apps/web-ui lint && flock /tmp/oilmill-e2e.lock npm run -w apps/web-ui test -- --run --maxWorkers=2 && npm run -w apps/web-ui build
+    (--maxWorkers=2: siete più agenti sulla stessa macchina; eslint solo con npm run -w apps/web-ui lint, dalla root la config non si trova)
   - E2E toccati: flock /tmp/oilmill-e2e.lock env E2E_PROJECT=oilmill-<id>-e2e dev/e2e/run.sh <spec>
 Mai il progetto compose "oilmillsoft". Mai push, mai merge di altri branch nel tuo, mai rebase dei commit già consegnati.
 
@@ -73,7 +75,7 @@ Condizioni di stop (fermati e scrivimi invece di procedere):
   | manuale | `redattore-manuale` |
 
 - Lancia con `isolation: "worktree"` e i pacchetti indipendenti nello stesso messaggio.
-- Al massimo **5 agenti** che scrivono codice alla volta (RAM e un solo stack E2E alla volta). I revisori in sola lettura non contano.
+- Al massimo **5 agenti** che scrivono codice alla volta (RAM e un solo stack E2E alla volta). I revisori in sola lettura non contano. Con 5 agenti frontend la macchina (8 core) è arrivata a load 40: vitest con `--maxWorkers=2` nei brief, e gli stack E2E possono non partire al primo colpo (rimedio in `/e2e`, "Problemi frequenti").
 - Una sessione aperta non vede gli agenti aggiunti dopo il suo avvio. In quel caso usa `general-purpose` e scrivi nel brief: "Leggi `.claude/agents/<nome>.md` e le skill elencate nel suo campo `skills:`, e seguili".
 - Mentre aspetti non interrogare gli agenti in un ciclo: la notifica arriva da sola. Nel frattempo prepara l'integrazione del pacchetto successivo.
 
@@ -123,9 +125,9 @@ Fai tu i merge del branch di integrazione e degli altri branch. Agli agenti ques
 
 ## Lezioni delle ondate passate
 - Il worktree dell'agente può nascere da un commit vecchio: per questo c'è `git checkout -b <branch> <int-sha>` nel brief.
-- Gli E2E della macchina sono serializzati con `flock /tmp/oilmill-e2e.lock`. I nomi dei progetti compose devono essere unici: `oilmill-<pacchetto>-test` per il backend, `oilmill-<pacchetto>-e2e` per gli E2E.
+- Le suite pesanti della macchina (pytest completo, vitest completo, E2E) sono serializzate con `flock /tmp/oilmill-e2e.lock`: la guardia degli agenti blocca una suite completa lanciata senza il lock. I nomi dei progetti compose devono essere unici: `oilmill-<pacchetto>-test` per il backend, `oilmill-<pacchetto>-e2e` per gli E2E.
 - Lo stack E2E monta i sorgenti in bind: nessuno modifica il checkout mentre i suoi E2E girano.
-- Il progetto compose `oilmillsoft` è lo stack di sviluppo del titolare. Durante il lavoro non si ferma e non si riavvia. A chiusura d'ondata si ricostruisce con `docker compose up -d --build` e si controllano migrazioni e dati (`docs/piano-ripresa.md` §3). Se il sistema di permessi rifiuta il comando, non aggirarlo: chiedi al titolare di lanciarlo.
+- Il progetto compose `oilmillsoft` è lo stack di sviluppo del titolare. Durante il lavoro non si ferma e non si riavvia. A chiusura d'ondata si ricostruisce con `docker compose up -d --build` e si controllano migrazioni e dati (`docs/piano-ripresa.md` §3). Questo comando lo lancia solo l'orchestratore dalla sessione principale: negli agenti la guardia (`.claude/hooks/guardia_bash.py`) lo blocca. Se il sistema di permessi rifiuta il comando, non aggirarlo: chiedi al titolare di lanciarlo.
 - `ruff --fix` toglie gli import che durante un refactoring restano inutilizzati per un momento: ricontrolla gli import prima del commit.
 - `select_for_update()` con `select_related` su una FK nullable fallisce su Postgres: usa `of=("self",)`.
 - I test con date fisse o con la data reale diventano bombe a orologeria. Congela l'orologio con `monkeypatch` (modello: `oilmill/tests/sian_helpers.py::setup_time`). Nelle factory scrivi `factory.LazyFunction(lambda: timezone.now())`, mai `LazyFunction(timezone.now)`, che cattura la funzione all'import e ignora la patch.

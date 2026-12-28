@@ -6,6 +6,12 @@ model: inherit
 color: cyan
 skills:
   - verifica-manuale
+hooks:
+  PreToolUse:
+    - matcher: "Bash"
+      hooks:
+        - type: command
+          command: '"${CLAUDE_PROJECT_DIR}"/.claude/hooks/guardia_bash.py'
 ---
 
 Verifichi che il manuale dica quello che il programma fa davvero, con le parole che la UI mostra davvero. Non scrivi né correggi pagine: produci un report che il redattore può applicare senza dover rifare le tue ricerche.

@@ -252,6 +252,109 @@ function usesOf(path, text, into) {
   }
 }
 
+// Componenti che costruiscono i loro data-test-subj da un prop, come ReasonModal di src/ui:
+//   export default function ReasonModal({ testSubj, ... })  ... data-test-subj={`${testSubj}-reason`}
+//   export default function ErrorAlert({ 'data-test-subj': testSubj = 'error-alert' }) ... `${testSubj}-retry`
+// Da ogni uso (<ReasonModal testSubj="recon-void" />) derivano recon-void-reason, -confirm, ...; senza
+// il prop, il valore di default. In più l'annotazione nei commenti: // test-subj: a-modal a-reason
+function componentsOf(path, text, into) {
+  const name = (text.match(/export\s+default\s+function\s+([A-Z]\w*)/) || text.match(/export\s+default\s+([A-Z]\w*)\s*;?\s*$/m) || [])[1]
+  if (!name) return
+  const viaData = text.match(/['"]data-test-subj['"]\s*:\s*([A-Za-z_]\w*)(?:\s*=\s*['"]([A-Za-z0-9_.:-]+)['"])?/)
+  const viaProp = text.match(/[{,]\s*(testSubj)(?:\s*=\s*['"]([A-Za-z0-9_.:-]+)['"])?\s*[,}]/)
+  const found = viaData ? { prop: 'data-test-subj', variable: viaData[1], fallback: viaData[2] } : viaProp ? { prop: 'testSubj', variable: viaProp[1], fallback: viaProp[2] } : null
+  if (!found) return
+  const suffixes = new Set()
+  const builder = new RegExp(`\\$\\{${found.variable}\\}(-[A-Za-z0-9_-]+)`, 'g')
+  for (const match of text.matchAll(builder)) suffixes.add(match[1])
+  if (suffixes.size) into.set(path, { ...found, name, suffixes: [...suffixes], path })
+}
+
+// The attribute `prop` of each <Name ...> tag: a string, a literal in braces, or a template prefix.
+function tagValues(text, name, prop) {
+  const values = []
+  for (const match of text.matchAll(new RegExp(`<${name}(?=[\\s/>])`, 'g'))) {
+    let depth = 0
+    let end = match.index + match[0].length
+    for (; end < text.length; end++) {
+      const ch = text[end]
+      if (ch === '{') depth++
+      else if (ch === '}') depth--
+      else if (ch === '>' && depth === 0) break
+    }
+    const tag = text.slice(match.index, end)
+    const attr = new RegExp(`(?:^|\\s)${prop.replace(/-/g, '\\-')}=(?:"([^"]*)"|'([^']*)'|\\{\\s*['"]([^'"]*)['"]\\s*\\}|\\{\\s*\`([^\`$]*)\\$\\{)`)
+    const found = tag.match(attr)
+    values.push({
+      value: found ? found[1] ?? found[2] ?? found[3] : undefined,
+      prefix: found ? found[4] : undefined,
+      present: Boolean(found) || new RegExp(`\\s${prop}=`).test(tag),
+      line: lineOf(text, match.index),
+    })
+  }
+  return values
+}
+
+// The component file a tag refers to, from the imports of the file that uses it: a relative import
+// (./ReasonModal), a barrel (../ui, whose index re-exports it) or, without an import, any file that
+// default-exports a component with that name.
+const dirOf = (file) => file.slice(0, file.lastIndexOf('/'))
+function normalize(parts) {
+  const out = []
+  for (const part of parts) {
+    if (part === '..') out.pop()
+    else if (part !== '.' && part !== '') out.push(part)
+  }
+  return out.join('/')
+}
+function importedFiles(path, text, name, components) {
+  const specs = []
+  for (const match of text.matchAll(/import\s+([A-Za-z_]\w*)\s*(?:,\s*\{[^}]*\})?\s*from\s*['"]([^'"]+)['"]/g)) if (match[1] === name) specs.push(match[2])
+  for (const match of text.matchAll(/import\s*(?:[A-Za-z_]\w*\s*,\s*)?\{([^}]*)\}\s*from\s*['"]([^'"]+)['"]/g)) {
+    if (match[1].split(',').some((item) => item.trim().split(/\s+as\s+/).pop() === name)) specs.push(match[2])
+  }
+  const all = [...components.values()].filter((component) => component.name === name)
+  if (!specs.length) return all
+  const found = []
+  for (const spec of specs) {
+    if (!spec.startsWith('.')) continue
+    const target = normalize(`${dirOf(path)}/${spec}`.split('/'))
+    for (const component of all) {
+      const file = component.path.replace(/\.(jsx?|mjs)$/, '')
+      if (file === target || file === `${target}/index` || dirOf(component.path) === target) found.push(component)
+    }
+  }
+  return found.length ? found : all
+}
+
+function derivedOf(files, defs) {
+  const components = new Map()
+  for (const [path, text] of files) if (path.startsWith(`${SRC}/`) && !isTest(path)) componentsOf(path, text, components)
+  for (const [path, text] of files) {
+    if (!path.startsWith(`${SRC}/`) || isTest(path)) continue
+    for (const match of text.matchAll(/(?:\/\/|\/\*)\s*test-subj:\s*([A-Za-z0-9_.: -]+)/g)) {
+      for (const value of match[1].trim().split(/\s+/)) if (SUBJ.test(value)) add(defs.statics, value, { path, line: lineOf(text, match.index) })
+    }
+    const names = new Set([...components.values()].map((component) => component.name))
+    for (const name of names) {
+      if (!text.includes(`<${name}`)) continue
+      for (const component of importedFiles(path, text, name, components)) {
+      if (component.path === path) continue
+      for (const use of tagValues(text, name, component.prop)) {
+        const base = use.value ?? (use.present ? undefined : component.fallback)
+        for (const suffix of component.suffixes) {
+          // a suffix ending with "-" goes on dynamically (`${testSubj}-code-${i}`): a prefix
+          if (base !== undefined && suffix.endsWith('-') && SUBJ.test(base + suffix)) add(defs.prefixes, base + suffix, { path, line: use.line })
+          else if (base !== undefined && SUBJ.test(base + suffix)) add(defs.statics, base + suffix, { path, line: use.line })
+          else if (use.prefix && SUBJ.test(use.prefix)) add(defs.prefixes, use.prefix, { path, line: use.line })
+        }
+      }
+      }
+    }
+  }
+  defs.components = components
+}
+
 function add(map, key, where) {
   if (!map.has(key)) map.set(key, [])
   map.get(key).push(where)
@@ -274,6 +377,7 @@ function inventory(files) {
       testDefs.set(path, own)
     }
   }
+  derivedOf(files, defs)
   // le stringhe letterali dei test contano solo se coincidono con una definizione
   const real = uses.filter((use) => use.op !== 'literal' || defs.statics.has(use.value))
   return { defs, testDefs, uses: real, allUses: uses, literals }

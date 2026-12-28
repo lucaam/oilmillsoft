@@ -289,7 +289,8 @@ function checkPersonalData(text, rel, lineNo) {
   for (const [re, what] of checks) {
     for (const match of text.matchAll(re)) add('errore', rel, lineNo, 'dato-personale', match[0], `${what} dall'aspetto reale: usa un dato inventato e riconoscibile (STILE §9)`)
   }
-  for (const match of text.matchAll(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g)) {
+  // a real e-mail ends with an alphabetic top-level domain: "cloudflare@v0.2.4" is a Go module version
+  for (const match of text.matchAll(/[\w.+-]+@[\w-]+(?:\.[\w-]+)*\.[A-Za-z]{2,}\b/g)) {
     if (!EXAMPLE_EMAIL.test(match[0].toLowerCase())) add('errore', rel, lineNo, 'dato-personale', match[0], 'email reale: usa un dominio example.com (STILE §9)')
   }
 }

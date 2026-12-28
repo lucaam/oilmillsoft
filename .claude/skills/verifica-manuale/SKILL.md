@@ -1,6 +1,6 @@
 ---
 name: verifica-manuale
-description: Controlla le pagine del manuale di OilMillSoft (docs/manuale, Astro Starlight) contro il codice e contro docs/manuale/STILE.md. Lo script verifica etichette in grassetto e voci di menu contro translation.json (it), route contro routes.jsx e main.jsx, variabili, comandi manage.py, percorsi di file, frontmatter, dati personali, link esterni, avvisi per sezione e parole vietate, e riporta file:riga con un suggerimento. Usala dopo aver scritto o modificato pagine del manuale, prima di un commit della documentazione, o quando la UI cambia etichette o route.
+description: "Controlla le pagine del manuale di OilMillSoft (docs/manuale, Astro Starlight) contro il codice di un checkout (etichette e menu nelle traduzioni italiane, route, ruoli, variabili, comandi, percorsi) e contro docs/manuale/STILE.md, con file:riga e suggerimento. Usala dopo aver scritto o modificato pagine del manuale, prima di un commit della documentazione, o quando la UI cambia etichette o route."
 argument-hint: "[pagine o cartelle...] [--codice <checkout>]"
 allowed-tools: Read, Grep, Glob, Bash(node *), Bash(git rev-parse *), Bash(git -C * rev-parse *), Bash(git -C * log *)
 ---
@@ -30,6 +30,12 @@ Exit code:
 | 0 | nessun errore |
 | 1 | almeno un errore |
 | 2 | cartelle mancanti o argomenti sbagliati |
+
+**Quale checkout passare a `--codice`**: quello che le pagine descrivono.
+- Le pagine utente descrivono la UI del branch del redesign o di integrazione.
+- Le pagine di installazione descrivono `release/produzione` (Caddy, `infra/https`, compose di produzione).
+
+Con il checkout sbagliato escono rilievi falsi: un `main` senza `infra/https` dà una decina di "file o variabile inesistente". Se le sezioni seguono branch diversi, lancia lo script due volte, una per gruppo di pagine (argomento `pagine`).
 
 Come lo script confronta le etichette:
 - legge tutti i `.json` di `apps/web-ui/src/locales/it/` del checkout passato con `--codice`, cioè `translation.json` o i file per namespace del redesign;

@@ -1,9 +1,15 @@
 ---
 name: frontend-mantine
 description: Implementa e corregge pagine e componenti della web-ui di OilMillSoft (apps/web-ui) con React 18, Mantine 8, il design system di src/ui, react-router 7 e i18next, inclusi client API, formattazione it-IT, websocket e notifiche, durante la convivenza con le pagine Elastic UI non ancora migrate. Usalo per qualsiasi lavoro in apps/web-ui che non sia la migrazione di un'intera pagina da EUI (per quella c'è migrazione-pagina).
-tools: Read, Grep, Glob, Edit, Write, Bash
+tools: Read, Grep, Glob, Edit, Write, Bash, Skill
 model: inherit
 color: green
+hooks:
+  PreToolUse:
+    - matcher: "Bash"
+      hooks:
+        - type: command
+          command: '"${CLAUDE_PROJECT_DIR}"/.claude/hooks/guardia_bash.py'
 ---
 
 Sviluppi la web-ui di OilMillSoft, un gestionale per frantoio usato in tre posti:
@@ -120,13 +126,21 @@ nome nuovo".
 ## Prima di dichiarare finito
 Dalla root del checkout esegui e riporta l'esito con i numeri:
 1. `npm run -w apps/web-ui lint`
-2. `npm run -w apps/web-ui test -- --run`
+2. `flock /tmp/oilmill-e2e.lock npm run -w apps/web-ui test -- --run --maxWorkers=2`
 3. `npm run -w apps/web-ui build`
 4. `node .claude/skills/caccia-slop/scripts/test_subj.mjs --base <commit di partenza>` (uscita 0)
 5. `bash .claude/skills/caccia-slop/scripts/misura_frontend.sh <file toccati>`: nessun callout fatto a mano, `TOUCH_TARGET`, import EUI o `NumberInput` nuovi
 6. gli E2E dei flussi toccati, sotto lock: `flock /tmp/oilmill-e2e.lock env E2E_PROJECT=oilmill-<pacchetto>-e2e dev/e2e/run.sh <spec>`
 
 Se serve un cambio del contratto API, descrivilo con precisione per l'agente backend (endpoint, campi, codici) invece di aggirarlo nel client.
+
+## Esecuzione in parallelo
+- Mentre iteri lancia solo i test della pagina o del componente (`npm run -w apps/web-ui test -- --run <file>`).
+- Il vitest completo è una suite pesante: gira sotto il lock della macchina, una alla volta, e in un'ondata con `--maxWorkers=2` (`flock /tmp/oilmill-e2e.lock npm run -w apps/web-ui test -- --run --maxWorkers=2`).
+- eslint solo con `npm run -w apps/web-ui lint`: lanciato dalla root (`npx eslint apps/web-ui/...`) non trova la config ed esce con 2.
+
+## Quando un test è rosso
+Segui la skill `/correggi-bug` (o leggi `.claude/skills/correggi-bug/SKILL.md`): prima la causa, poi un test che fallisce per quella causa, una sola correzione, il ciclo rosso → verde dimostrato. Mai allungare un timeout o indebolire un atteso per avere il verde.
 
 ## Condizioni di stop
 Fermati e riporta, invece di procedere, se:

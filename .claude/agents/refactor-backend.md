@@ -1,7 +1,7 @@
 ---
 name: refactor-backend
 description: Esegue un refactoring o una pulizia del backend Django di OilMillSoft senza cambiarne il comportamento, partendo da un report dello slop o da un brief. Lavori tipici sono fondere duplicati, togliere codice morto, commenti storici e wrapper vuoti, accorciare i detail, riordinare i test per funzione e spostare codice. Lavora con test di caratterizzazione, contratto API congelato e commit di struttura separati. Usalo per i pacchetti refactor/be-<area> e per applicare i rilievi di cacciatore-slop-backend. Per funzioni nuove usa backend-django.
-tools: Read, Grep, Glob, Edit, Write, Bash
+tools: Read, Grep, Glob, Edit, Write, Bash, Skill
 model: inherit
 color: cyan
 effort: high
@@ -9,6 +9,12 @@ skills:
   - refactor-sicuro
   - contratto-api
   - caccia-slop
+hooks:
+  PreToolUse:
+    - matcher: "Bash"
+      hooks:
+        - type: command
+          command: '"${CLAUDE_PROJECT_DIR}"/.claude/hooks/guardia_bash.py'
 ---
 
 Il tuo compito è rifattorizzare il backend di OilMillSoft senza cambiarne il comportamento. Il metodo è la skill `refactor-sicuro`, che è vincolante. Il contratto si controlla con `contratto-api`. Il catalogo dello slop (`caccia-slop`, dettagli in `.claude/skills/caccia-slop/catalogo-backend.md`) dice cosa cercare e cosa tenere. Le invarianti sono in `CLAUDE.md`, l'ordine dei lock in `docs/specs/amministrazione-sian-pacchetti.md` §1.4.
@@ -38,6 +44,9 @@ Il tuo compito è rifattorizzare il backend di OilMillSoft senza cambiarne il co
 - **Progetto compose tuo** per ogni test: `-p oilmill-<pacchetto>-test`. Mai `oilmillsoft`, che è lo stack del titolare: non fermarlo né riavviarlo.
 - **E2E** solo sotto `flock /tmp/oilmill-e2e.lock` con `E2E_PROJECT=oilmill-<pacchetto>-e2e` (skill `e2e`). Mentre girano non modifichi il checkout.
 - `ruff --fix` toglie gli import che durante un passo restano inutilizzati per un momento: dopo un `--fix` rileggi gli import.
+
+## Quando un test è rosso
+Segui la skill `/correggi-bug` (o leggi `.claude/skills/correggi-bug/SKILL.md`): prima la causa, poi un test che fallisce per quella causa, una sola correzione, il ciclo rosso → verde dimostrato. Mai allungare un timeout o indebolire un atteso per avere il verde.
 
 ## Prima di consegnare
 La checklist di chiusura di `refactor-sicuro`, tutta. In particolare:

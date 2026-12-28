@@ -90,10 +90,13 @@ Si usa solo per un modulo sospetto e mai sull'intera suite (oltre 3000 test su P
 ```bash
 docker compose --progress quiet -p oilmill-mutmut-<nome> --profile test run --rm -T --entrypoint sh backend-test -c '
   cp -r /app /tmp/m && cd /tmp/m && pip install -q "mutmut>=3,<4" &&
-  printf "[tool.mutmut]\nsource_paths = [\"oilmill/services/<modulo>.py\"]\npytest_add_cli_args_test_selection = [\"oilmill/tests/<test_file>.py\"]\nalso_copy = [\"config\", \"manage.py\", \"oilmill\"]\n" >> pyproject.toml &&
-  mutmut run; mutmut results'
+  printf "[tool.mutmut]\nsource_paths = [\"oilmill/<modulo>.py\"]\npytest_add_cli_args_test_selection = [\"oilmill/tests/<test_file>.py\"]\nalso_copy = [\"config\", \"manage.py\", \"oilmill\", \"oilmill_dev\"]\n" >> pyproject.toml &&
+  mutmut run > /dev/null 2>&1; mutmut results;
+  for m in $(mutmut results | awk -F: "/survived/ {print \$1}"); do mutmut show $m; done'
 ```
-- Il comando non è ancora stato eseguito su questo repository: alla prima esecuzione verifica la configurazione di mutmut 3 (`also_copy`, settings) e correggi questa sezione.
+- Verificato il 2026-12-28 con mutmut 3.10.0 su `oilmill/oil_categories.py` e `test_oil_categories.py`: 17 mutanti, 16 uccisi, 1 sopravvissuto in circa 7 s dopo l'installazione. Sopravvive `is_known`: i test verificano solo che i nomi sconosciuti siano rifiutati, mai che uno noto sia accettato. Una `is_known` che risponde sempre `False` passa.
+- La chiave è `source_paths` (`paths_to_mutate` è deprecata). `also_copy` deve includere `oilmill_dev`: le impostazioni dei test installano l'app e senza la copia Django non parte, e tutti i mutanti restano "not checked".
+- Lo stato di mutmut vive nel container usa e getta: `mutmut results` e `mutmut show` vanno nello stesso comando di `mutmut run`, come sopra.
 - `/app` è il bind mount del checkout: lavorando su `/tmp/m` il working tree non si tocca.
 - Le mutazioni sopravvissute si leggono come asserzioni mancanti. `# pragma: no mutate` non si aggiunge al codice del progetto.
 - Poi `docker compose -p oilmill-mutmut-<nome> --profile test down -v --remove-orphans`.
