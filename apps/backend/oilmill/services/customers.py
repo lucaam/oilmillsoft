@@ -5,10 +5,24 @@ The audit names the changed fields, never their values (personal data)."""
 from django.db import transaction
 from rest_framework.exceptions import NotFound
 
-from ..models import Customer
+from ..errors import DomainError
+from ..models import AdminPolicy, Customer
 from ..preconditions import check_version
 from .audit import record as audit
 from .numbering import next_customer_number
+
+
+class CustomerError(DomainError):
+    """A refused change of the customers' registry."""
+
+
+def _refuse_membership_change(validated, customer=None):
+    # with the cooperative on, the members' book decides who is a member (services.cooperative)
+    if "is_member" not in validated or validated["is_member"] == (customer.is_member if customer else False):
+        return
+    if AdminPolicy.get_current().cooperative_mode == AdminPolicy.ON:
+        raise CustomerError(409, "member_book_managed", "Con la cooperativa attiva lo stato di socio si cambia dal libro soci.",
+                            field="is_member")
 
 
 def _serializer(*args, **kwargs):
@@ -21,6 +35,7 @@ def create(data, *, actor, context=None):
     # the next customer number is allocated in the INSERT's transaction: a failed INSERT gives it back
     serializer = _serializer(data=data, context=context or {})
     serializer.is_valid(raise_exception=True)
+    _refuse_membership_change(serializer.validated_data)
     customer_number = (serializer.validated_data.get("customer_number") or "").strip()
     with transaction.atomic():
         customer = serializer.save() if customer_number else serializer.save(customer_number=next_customer_number())
@@ -41,6 +56,7 @@ def update(pk, data, *, actor, expected_version=None, partial=True, context=None
         check_version(customer, expected_version)
         serializer = _serializer(customer, data=data, partial=partial, context=context or {})
         serializer.is_valid(raise_exception=True)
+        _refuse_membership_change(serializer.validated_data, customer)
         changed = sorted(field for field, value in serializer.validated_data.items() if getattr(customer, field) != value)
         if not changed:
             return customer

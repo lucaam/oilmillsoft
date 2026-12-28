@@ -9,7 +9,7 @@ from oilmill.customer_quality import (
     tax_code_matches_person,
 )
 from oilmill.istat_data import COUNTRY_CODES, ISTAT_COMMUNES, ITALIAN_PROVINCES
-from oilmill.models import Customer, UserProfile
+from oilmill.models import AdminPolicy, AuditEvent, Customer, UserProfile
 from oilmill.serializers import CustomerSerializer
 from oilmill.tests.factories import CustomerFactory, UserFactory, WeighingFactory
 
@@ -242,3 +242,30 @@ def test_the_office_still_finds_a_customer_by_tax_code_and_phone(client):
     for query in ("search=DFZNNA60A41A893X", "search=3401234567", "tax_code=DFZNNA60A41A893X", "is_member=true"):
         assert [row["customer_number"] for row in client.get(f"/api/v1/customers/?{query}").json()["results"]] == [
             "C0007"], query
+
+
+# --- membership: the members' book decides it while the cooperative is on --------------------------
+
+
+def test_with_the_cooperative_on_the_membership_changes_only_in_the_members_book(office_client):
+    AdminPolicy.objects.filter(pk=AdminPolicy.get_current().pk).update(cooperative_mode=AdminPolicy.ON)
+    customer = CustomerFactory(is_member=False)
+
+    refused = _patch(office_client, customer, {"is_member": True})
+    created = _post(office_client, {**PERSON, "customer_number": "SOCIO1", "is_member": True})
+    unchanged = _patch(office_client, customer, {"is_member": False, "city": "Bitonto"})
+
+    assert refused.status_code == 409
+    assert (refused.json()["code"], refused.json()["field"]) == ("member_book_managed", "is_member")
+    assert (created.status_code, created.json()["code"]) == (409, "member_book_managed")
+    assert not Customer.objects.filter(customer_number="SOCIO1").exists()
+    assert unchanged.status_code == 200, unchanged.content  # the same value passes
+    customer.refresh_from_db()
+    assert (customer.is_member, customer.city) == (False, "Bitonto")
+    assert not AuditEvent.objects.filter(event_type="customer.updated", payload__fields__contains=["is_member"]).exists()
+
+
+def test_with_the_cooperative_off_the_office_marks_a_member(office_client):
+    customer = CustomerFactory(is_member=False)
+    assert _patch(office_client, customer, {"is_member": True}).status_code == 200
+    assert Customer.objects.get(pk=customer.id).is_member is True
