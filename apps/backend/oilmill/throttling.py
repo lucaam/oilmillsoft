@@ -1,27 +1,8 @@
-"""Brute-force protection for the password login (API and Django admin) and the public unlock.
+"""Rate limits per client IP (sessions included: DRF's AnonRateThrottle skips them, so an open
+tablet could guess other accounts) and the login's wrong-password counters per username.
 
-DRF's ``AnonRateThrottle`` skips authenticated requests, so any open session (e.g. the
-shared tablet) could brute-force other accounts. ``ClientIPRateThrottle`` keys on the client
-IP for *every* request.
-
-On top of it the login counts wrong passwords per username, in two windows of 15 minutes:
-
-- per (username, client IP): ``LOGIN_MAX_FAILURES`` (default 10). An attacker locks only
-  their own IP out of that account, never the real user on another device;
-- per username from any IP: ``LOGIN_MAX_FAILURES_TOTAL`` (default 50), against distributed
-  guessing. ``manage.py unlock_login <username>`` clears it.
-
-A window starts at its first failure and is never extended: attempts refused because a
-limit is reached are not counted (otherwise one request every few minutes would keep an
-account locked for ever, the real user's retries included).
-
-Usernames are compared NFKC-normalised and case-folded, like Django's login form does
-(otherwise "𝐛𝐨𝐬𝐬" would have its own budget and still log in as "boss"). Each attempt is
-reserved *before* checking the password (SET NX EX + INCR in one MULTI), so parallel guesses
-cannot all pass a check-then-act test, and a key never lives without its TTL.
-
-The client IP is ``REMOTE_ADDR`` unless ``OILMILL_NUM_PROXIES`` (DRF ``NUM_PROXIES``) says
-how many trusted proxies append to ``X-Forwarded-For``: the header alone is never trusted.
+The client IP is ``REMOTE_ADDR`` unless ``OILMILL_NUM_PROXIES`` says how many trusted proxies append
+to ``X-Forwarded-For``: the header alone is never trusted.
 """
 
 import hashlib
@@ -53,16 +34,15 @@ class PublicUnlockRateThrottle(ClientIPRateThrottle):
 
 
 class PublicBookingRateThrottle(ClientIPRateThrottle):
-    """Wave H (WH-B, §3.2 point 7): the public booking requests and code resends per client IP
-    (``OILMILL_THROTTLE_PUBLIC_BOOKING``, 10 an hour); the contact has its own limit (3 active
-    bookings, services.booking)."""
+    """The public booking requests and code resends per client IP (``OILMILL_THROTTLE_PUBLIC_BOOKING``,
+    10 an hour); the contact has its own limit (services.booking)."""
 
     scope = "public_booking"
 
 
 class PublicBookingReadRateThrottle(ClientIPRateThrottle):
-    """Wave H (WH-B): the public reads of the booking (information, availability, a booking's state)
-    per client IP (``OILMILL_THROTTLE_PUBLIC_BOOKING_READ``, 120 a minute)."""
+    """The public reads of the booking (information, availability, a booking's state) per client IP
+    (``OILMILL_THROTTLE_PUBLIC_BOOKING_READ``, 120 a minute)."""
 
     scope = "public_booking_read"
 
@@ -104,6 +84,13 @@ def _keys(username: str, ip: str):
     return f"login-failures:{_digest(user)}", f"login-failures:{_digest(user, ip)}"
 
 
+# Wrong passwords count per (username, IP), LOGIN_MAX_FAILURES (an attacker locks only their own IP
+# out of the account), and per username from any IP, LOGIN_MAX_FAILURES_TOTAL (distributed guessing;
+# ``manage.py unlock_login`` clears it), in windows that start at the first failure and are never
+# extended: a refused attempt is not counted, or one request every few minutes would lock the account
+# for ever. Usernames are NFKC-normalised and case-folded like Django's login form ("𝐛𝐨𝐬𝐬" logs in as
+# "boss"). Each attempt is reserved before the password check (SET NX EX + INCR in one MULTI): parallel
+# guesses cannot all pass a check-then-act test, and a key never lives without its TTL.
 def _limits():
     return int(getattr(settings, "LOGIN_MAX_FAILURES_TOTAL", 50)), int(getattr(settings, "LOGIN_MAX_FAILURES", 10))
 

@@ -59,8 +59,7 @@ def disconnect_session(socket_id, code=CLOSE_UNAUTHENTICATED) -> None:
 
 
 # What an event may carry to every connected client (and to the push services): ids, numbers,
-# states, timestamps and counts (wave E: the staff digest), never personal data. The clients
-# refetch the details through the API.
+# states, timestamps and counts, never personal data. The clients refetch the details through the API.
 EVENT_KEYS = frozenset({"event", "id", "status", "queue_number", "customer_number", "updated_at", "count"})
 
 

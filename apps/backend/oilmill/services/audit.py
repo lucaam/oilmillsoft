@@ -1,13 +1,8 @@
-"""Audit trail writes (append-only, actor-aware, never breaking the caller).
+"""Audit trail writes (append-only, with the actor, never breaking the caller).
 
-Views pass the actor explicitly (``actor=request.user``). Model signals have no request:
-they fall back to the user of the request this thread is serving (see
-``config.current_user``); with no request at all the actor is "system".
-
-Operations sent by the offline outbox (docs/architecture.md, "Contratto offline") carry
-``Idempotency-Key`` and ``X-Client-Queued-At``: every event of such a request gets
-``payload["client"] = {"queued_at": <ISO>, "op": <UUID>}``, both normalized (a value that is
-not a date or a UUID v4 is left out: never free text from the client).
+The views pass the actor; the model signals fall back to the user of the request this thread serves
+(``config.current_user``), else "system". An event of an offline outbox operation gets
+``payload["client"] = {"queued_at", "op"}`` from its headers, normalized: never free text from the client.
 """
 
 import logging

@@ -7,10 +7,10 @@ Second step of the legacy import (docs/go-live.md, "Clienti dal gestionale prece
 table to ``customers.jsonl``; this script reads it and creates the customers with
 ``POST /api/v1/customers/``, logged in as a staff account (office, admin or superuser).
 
-- Parses full_name into first_name, middle_name, last_name
+- Splits the legacy name ("Cognome Nome") into first_name, middle_name, last_name
 - Parses address into street_type, street_name, street_number
-- Validates fiscal code, VAT, phone/mobile
-- Duplicate detection based on tax code/VAT
+- Validates fiscal code, VAT, phone/mobile and e-mail
+- Duplicate detection by name (the fiscal data tell two namesakes apart)
 - Generates errors.json and warnings.json (they hold the customers' data: delete them after use)
 - Supports --force-invalid-phone and --force-invalid-fiscal
 - Retry from errors.json

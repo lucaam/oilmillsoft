@@ -60,7 +60,7 @@ def debug_seed_test_data(request):
 @api_view(["POST"])
 @permission_classes(DEBUG_PERMISSIONS)
 def debug_booking_code(request):
-    """E2E only (WH-B): a fresh verification code of a booking waiting for its contact's code, given
+    """E2E only: a fresh verification code of a booking waiting for its contact's code, given
     back in clear: ``{code: "PR-XXXX"}`` -> ``{verification_code}``. In production the code exists only
     in the message the worker sends (services.booking_notices); the E2E stack has no SMS provider."""
     from oilmill.models import Booking, BookingVerification

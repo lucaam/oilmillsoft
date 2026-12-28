@@ -189,8 +189,8 @@ def test_a_redis_that_cannot_be_used_never_holds_a_request(redis_down):
     # retried 20 times), unreachable host minutes for a task (system TCP timeout, kombu retries) and
     # 20 s per realtime group (10 s connect timeout, retried).
     for case, port in redis_down.items():
-        # the realtime layer keeps 65 s of socket timeout for the websockets' 55 s blocking pop: a
-        # stalled Redis still holds a publish (docs/go-live.md, "Esercizio")
+        # the websockets' layer keeps 65 s of socket timeout for their 55 s blocking pop: a stalled Redis
+        # holds it (the requests publish through the publish layer instead, next test)
         channels = case != "stalled"
         out = _run(f"CHANNELS = {channels}\n" + textwrap.dedent(DISPATCH), OILMILL_REDIS_URL=f"redis://127.0.0.1:{port}/0")
         for what, (seconds, error) in out.items():

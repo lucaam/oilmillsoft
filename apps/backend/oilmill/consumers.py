@@ -90,10 +90,8 @@ class OperationsEventsConsumer(RealtimeConsumer):
 
 
 class StaffEventsConsumer(RealtimeConsumer):
-    """The office's own events (wave E, docs/specs/amministrazione-sian-pacchetti.md §1.4): only
-    superuser, admin and office join the group ``staff`` (4403 for tablet, forklift and viewer).
-    Published with ``services.staff_alerts.publish``: ids, states and counts only (credits,
-    corrections, reconciliation, compliance overrides), never names or amounts."""
+    """The office's own events (``services.staff_alerts.publish``): only superuser, admin and office
+    join the group ``staff``. Ids, states and counts only, never names or amounts."""
 
     group_name = "staff"
     allowed_roles = STAFF
