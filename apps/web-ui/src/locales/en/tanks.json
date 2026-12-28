@@ -3,7 +3,7 @@
     "close": "Close",
     "kg": "Kg",
     "sian_code": "SIAN container code",
-    "sian_code_help": "The container's code in the SIAN registry, for example S1: cards and registers show it when set.",
+    "sian_code_help": "For example S1: cards and registers show this code when set.",
     "new_withdrawal": "Withdrawal",
     "new_transfer": "Transfer",
     "new_loss": "Loss",
@@ -25,7 +25,6 @@
     "warnings": "Tank warnings",
     "movements": "Movements",
     "more_movements": "Load more movements",
-    "loading": "Loading…",
     "reason": "Reason or reference",
     "actions": "Actions",
     "chip_milling": "Millings",
@@ -80,6 +79,9 @@
     "name": "Name",
     "capacity": "Capacity",
     "status": "Status",
-    "save_tank": "Save tank"
+    "save_tank": "Save tank",
+    "required": "Required.",
+    "reverse_confirm": "Reverse the movement",
+    "chip_own_account": "Own account"
   }
 }

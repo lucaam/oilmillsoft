@@ -27,14 +27,21 @@
       "correction": "Correzione dell'olio",
       "reversal": "Storno",
       "bottling_unload": "Scarico per confezionamento",
-      "emptying_load": "Svuotamento di confezionato"
+      "emptying_load": "Svuotamento di confezionato",
+      "own_milling_load": "Carico da molitura conto proprio",
+      "purchase_load": "Carico da acquisto di olio",
+      "sold_to_mill_unload": "Scarico per olio ceduto al frantoio",
+      "sale_unload": "Scarico per vendita di sfuso"
     },
     "source_action": {
       "change_destination": "Si corregge cambiando la destinazione dalla card della partita",
       "undo_delivery": "Si corregge annullando la consegna",
       "new_correction": "Si corregge con una nuova correzione dell'olio",
       "reverse_bottling": "Si corregge stornando il lotto di confezionamento",
-      "reverse_finished_goods": "Si corregge stornando lo svuotamento dal magazzino del prodotto finito"
+      "reverse_finished_goods": "Si corregge stornando lo svuotamento dal magazzino del prodotto finito",
+      "reopen_milling": "Si corregge riaprendo la molitura",
+      "void_oil_purchase": "Si corregge annullando l'acquisto di olio",
+      "void_bulk_sale": "Si corregge annullando la vendita di sfuso"
     },
     "errors": {
       "tank_required": "Scegli la botte in cui va l'olio.",
@@ -47,7 +54,7 @@
       "tank_multiple_owners": "La botte contiene olio di altri proprietari e le regole non lo ammettono.",
       "tank_mixed_origin": "La botte contiene olio di provenienza diversa (BIO, DOP/IGP): scegli un'altra botte, oppure completa con T0A e cambia poi la destinazione dalla card.",
       "reason_required": "Il motivo è obbligatorio.",
-      "late_reason_required": "Per una data di oltre 6 giorni fa serve il motivo (da 10 a 200 caratteri).",
+      "late_reason_required": "Per una data di oltre {{term}} giorni fa serve il motivo (da 10 a 200 caratteri).",
       "invalid_quantity": "Quantità non valida.",
       "invalid_date": "Data non valida: non futura e non oltre un anno fa.",
       "invalid_customer": "Cliente non valido.",
@@ -59,7 +66,8 @@
       "invalid_policy": "Regole non valide: controlla i campi evidenziati.",
       "invalid_decimal": "Troppi decimali: al massimo 2.",
       "confirmation_required": "Conferma gli avvisi per procedere.",
-      "movement_in_ddt": "Il ritiro è in un DDT emesso: annulla prima il DDT."
+      "movement_in_ddt": "Il ritiro è in un DDT emesso: annulla prima il DDT.",
+      "invalid_category": "Categoria non valida."
     },
     "warnings": {
       "tank_multiple_owners": "La botte contiene olio di più proprietari.",
@@ -80,7 +88,7 @@
       "tanks_failed": "Impossibile caricare le botti.",
       "no_tanks": "Nessuna botte disponibile.",
       "mixed_origin": "La botte {{tank}} contiene olio di provenienza diversa",
-      "mixed_origin_hint": "Il completamento verrebbe rifiutato: scegli un'altra botte, oppure completa con \"Restituzione immediata\" e cambia poi la destinazione dal badge della card, dove si può confermare.",
+      "mixed_origin_hint": "Scegli un'altra botte, oppure completa con «Restituzione immediata» e cambia poi la destinazione dal badge della card.",
       "mixed_origin_confirm": "Il cambio chiederà di confermare il carico di olio di provenienza diversa.",
       "default_unknown": "Destinazione predefinita non caricata: se non scegli, la decide il server.",
       "badge_t0a": "T0A",
@@ -125,14 +133,14 @@
       "retired": "ritirata",
       "notes": "Note",
       "reason": "Motivo",
-      "reason_required": "Il motivo è obbligatorio.",
       "reason_length": "Il motivo va da {{min}} a {{max}} caratteri.",
       "confirm_title": "Conferma gli avvisi per registrare il movimento",
       "save_confirm": "Conferma e registra",
       "tanks_failed": "Impossibile caricare le botti.",
       "date": "Data dell'operazione",
       "date_help": "La data reale, se la registri dopo.",
-      "late_help": "Oltre {{days}} giorni: registrazione tardiva, il motivo viene annotato."
+      "late_help": "Oltre {{days}} giorni: registrazione tardiva, il motivo viene annotato.",
+      "choose": "Scegli…"
     },
     "withdrawal": {
       "time": "Ora del ritiro",
@@ -170,7 +178,9 @@
       "saved": "Giacenza iniziale di {{kg}} registrata",
       "failed": "Registrazione della giacenza iniziale non riuscita.",
       "liters": "Litri (facoltativi)",
-      "liters_help": "Se mancano, si calcolano dai kg con la densità."
+      "liters_help": "Se mancano, si calcolano dai kg con la densità.",
+      "category": "Categoria nel registro",
+      "category_help": "Quella che il registro SIAN aveva per quest'olio; se non la sai resta in attesa di classificazione."
     },
     "statement": {
       "campaign": "Campagna",
@@ -230,7 +240,7 @@
       "save_failed": "Salvataggio delle regole non riuscito.",
       "sian_title": "Termine di registrazione SIAN",
       "sian_help": "Il termine viene dalla soglia di legge in vigore: oltre, la registrazione è tardiva e chiede un motivo.",
-      "sian_no_broadband": "Frantoio in zona senza banda larga (7 giorni, guida SIAN §7.3)",
+      "sian_no_broadband": "Frantoio in zona senza banda larga (7 giorni)",
       "sian_term": "Termine in vigore: {{days}} giorni."
     }
   }

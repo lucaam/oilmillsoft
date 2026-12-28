@@ -1,82 +1,44 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import {
-  EuiBadge,
-  EuiButton,
-  EuiButtonEmpty,
-  EuiCallOut,
-  EuiEmptyPrompt,
-  EuiFieldNumber,
-  EuiFieldText,
-  EuiFlexGroup,
-  EuiFlexItem,
-  EuiFlyout,
-  EuiFlyoutBody,
-  EuiFlyoutFooter,
-  EuiFlyoutHeader,
-  EuiForm,
-  EuiFormRow,
-  EuiPageTemplate,
-  EuiProgress,
-  EuiSelect,
-  EuiSpacer,
-  EuiText,
-  EuiTitle,
-} from '@elastic/eui'
+import { Box, Button, Group, NativeSelect, Progress, Stack, Text, TextInput, Title, Tooltip } from '@mantine/core'
+import { IconArrowsExchange, IconCirclePlus, IconDropletMinus, IconEye, IconPackageExport, IconPlus, IconRefresh, IconUsers } from '@tabler/icons-react'
 import { can } from '../capabilities'
-import DataTable from '../components/DataTable'
-import useLayoutMode, { TOUCH_TARGET } from '../hooks/useLayoutMode'
 import { apiFetch, describeError, fetchAll, onDataChanged } from '../lib/api'
 import { formatDateTime, formatPercent, toNumber } from '../lib/format'
 import undoStore from '../lib/undoStore'
-import { useNotificationContext } from '../notifications/NotificationProvider'
-import OnlineOnly, { useOnlineOnly } from '../offline/OnlineOnly'
+import { useOnlineOnly } from '../offline/OnlineOnly'
+import { DataTable, DecimalInput, EmptyState, ErrorAlert, FormDrawer, Page, StatusBadge, notify } from '../ui'
 import StockOperationFlyout from '../features/stock/StockOperationFlyout'
 import TankDetailFlyout, { fillColor, fillOf } from '../features/stock/TankDetailFlyout'
 import TankQualificationBadge from '../features/stock/TankQualificationBadge'
-// ADM-4: the capacity in kg of the SIAN container registry (ANAGSILO)
+// the capacity in kg of the SIAN container registry (ANAGSILO)
 import { TankCapacityKgCell, parseCapacityKg } from '../features/sian/TankCapacityKg'
 import { KIND_GROUPS, kgText, kindGroup, litersText, ownerLabel, signedText, tankLabel, warningText } from '../features/stock/stockFormat'
 
-const statusColorMap = {
+const STATUS_TONES = {
   available: 'success',
-  in_use: 'primary',
+  in_use: 'info',
   maintenance: 'danger',
   full: 'warning',
 }
-const STATUSES = Object.keys(statusColorMap)
+const STATUSES = Object.keys(STATUS_TONES)
 const emptyTankForm = { code: '', sian_code: '', name: '', capacity_liters: '', capacity_kg: '', material: '', location: '', status: 'available', notes: '' }
 const RECENT_PAGE_SIZE = 200
 const OPERATIONS = Object.freeze([
-  { kind: 'withdrawal', subject: 'tanks-new-withdrawal', capability: 'stock.move', icon: 'exportAction' },
-  { kind: 'transfer', subject: 'tanks-new-transfer', capability: 'stock.move', icon: 'merge' },
-  { kind: 'loss', subject: 'tanks-new-loss', capability: 'stock.adjust', icon: 'minusInCircle' },
-  { kind: 'opening', subject: 'tanks-new-opening', capability: 'stock.adjust', icon: 'plusInCircle' },
+  { kind: 'withdrawal', subject: 'tanks-new-withdrawal', capability: 'stock.move', Icon: IconPackageExport },
+  { kind: 'transfer', subject: 'tanks-new-transfer', capability: 'stock.move', Icon: IconArrowsExchange },
+  { kind: 'loss', subject: 'tanks-new-loss', capability: 'stock.adjust', Icon: IconDropletMinus },
+  { kind: 'opening', subject: 'tanks-new-opening', capability: 'stock.adjust', Icon: IconCirclePlus },
 ])
 
-// The level of a tank as numbers: `current_liters`, `fill_percent` and `capacity_liters` come
-// as decimal strings ("41.25"), older answers as numbers: toNumber reads both.
-export function tankLevel(tank) {
-  return {
-    fill: fillOf(tank),
-    liters: toNumber(tank?.current_liters) ?? 0,
-    capacity: Math.max(toNumber(tank?.capacity_liters) ?? 0, 1),
-  }
-}
-
-// Tanks and their stock (docs/specs/amministrazione-sian-pacchetti.md §4.5, the list model of
-// WP2): the tanks (`tanks-table`, rows `tanks-row-<code>`) with their fill, free litres, kilos,
-// owners and warnings; a tank's flyout (`tanks-detail-<code>`) with the stock of each owner,
-// its movements and their reversal; the stock operations (withdrawal, transfer, loss, opening
-// balance), each in its flyout; the latest movements of every tank (`tanks-recent-movements`,
-// rows `tanks-recent-row-<id>`, chips by kind). Movements are immutable: no edit, no delete; a
-// wrong one is reversed with a reason. Creating a tank registers its undo (a DELETE the server
-// accepts while the tank has no movement) only after the server saved it; stock operations
-// have no undo (§4.5). The page reloads on the `stock.` and `queue.` events and after a resync.
+// Tanks and their stock: the tanks with their fill, free litres, kilos, owners and warnings; a
+// tank's drawer with the stock of each owner, its movements and their reversal; the stock
+// operations, each in its drawer; the latest movements of every tank, with chips by kind.
+// Movements are immutable: a wrong one is reversed with a reason. Creating a tank registers its
+// undo (a DELETE the server accepts while the tank has no movement) only after the server saved
+// it; stock operations have no undo. The page reloads on the `stock.` and `queue.` events.
 export default function TanksPage({ user }) {
   const { t } = useTranslation()
-  const { addToast } = useNotificationContext()
-  const { touch } = useLayoutMode()
   const offline = useOnlineOnly()
   const [tanks, setTanks] = useState([])
   const [movements, setMovements] = useState([])
@@ -89,12 +51,14 @@ export default function TanksPage({ user }) {
   const [tankForm, setTankForm] = useState(emptyTankForm)
   const [saving, setSaving] = useState(false)
   const [saveError, setSaveError] = useState('')
+  const [submitted, setSubmitted] = useState(false)
+  const [fieldErrors, setFieldErrors] = useState({})
 
   const statusLabels = useMemo(() => Object.fromEntries(STATUSES.map((status) => [status, t(`tanks.status_${status}`)])), [t])
 
   const load = useCallback(async () => {
     // every tank, but only the latest movements (the whole history grows every campaign: a
-    // tank's flyout pages through its own)
+    // tank's drawer pages through its own)
     const [tanksResult, movementsResult] = await Promise.allSettled([
       fetchAll('/storage-tanks/'),
       apiFetch(`/tank-movements/?page_size=${RECENT_PAGE_SIZE}`),
@@ -127,10 +91,27 @@ export default function TanksPage({ user }) {
     return onDataChanged(['stock.', 'queue.'], () => reload())
   }, [load, reload])
 
-  const handleCreateTank = async (event) => {
-    event.preventDefault()
+  const setField = (field) => (value) => {
+    setTankForm((previous) => ({ ...previous, [field]: value }))
+    setFieldErrors((previous) => ({ ...previous, [field]: null }))
+  }
+  const textField = (field) => (event) => setField(field)(event.currentTarget.value)
+  const missing = (field) => !String(tankForm[field] ?? '').trim()
+  // a required field left empty, else the server's refusal of that field
+  const fieldError = (field, required = false) => (submitted && required && missing(field) ? t('tanks.required') : fieldErrors[field] ?? null)
+
+  const openNewTank = () => {
+    setSaveError('')
+    setSubmitted(false)
+    setFieldErrors({})
+    setFlyout('tank')
+  }
+
+  const handleCreateTank = async () => {
     if (saving) return
-    // the capacity in kg is optional (ADM-4): sent only when given, as a decimal with 2 decimals
+    setSubmitted(true)
+    if (['code', 'name', 'capacity_liters'].some(missing)) return
+    // the capacity in kg is optional: sent only when given, as a decimal with 2 decimals
     const capacityKg = parseCapacityKg(tankForm.capacity_kg)
     if (capacityKg === undefined) {
       setSaveError(t('sian.tanks.capacity_invalid'))
@@ -139,6 +120,7 @@ export default function TanksPage({ user }) {
     const { capacity_kg: _capacityText, ...fields } = tankForm
     setSaving(true)
     setSaveError('')
+    setFieldErrors({})
     try {
       const data = await apiFetch('/storage-tanks/', { method: 'POST', body: capacityKg ? { ...fields, capacity_kg: capacityKg } : fields })
       if (data?.id) {
@@ -149,12 +131,17 @@ export default function TanksPage({ user }) {
           undo: { endpoint: `/storage-tanks/${data.id}/`, method: 'DELETE' },
         })
       }
-      addToast({ title: t('tanks.tank_created', { code: data?.code ?? '' }), color: 'success' })
+      notify.success(t('tanks.tank_created', { code: data?.code ?? '' }))
       setTankForm(emptyTankForm)
       setFlyout(null)
       await load()
     } catch (error) {
-      setSaveError(describeError(error, t('tanks.save_failed')))
+      // a DRF refusal names its fields ({capacity_liters: [message]}): each message under its field
+      const data = error?.data && typeof error.data === 'object' ? error.data : {}
+      const onFields = Object.fromEntries(Object.keys(emptyTankForm).filter((field) => data[field])
+        .map((field) => [field, [data[field]].flat().join(' ')]))
+      if (Object.keys(onFields).length) setFieldErrors(onFields)
+      else setSaveError(describeError(error, t('tanks.save_failed')))
     } finally {
       setSaving(false)
     }
@@ -192,10 +179,10 @@ export default function TanksPage({ user }) {
       hideable: false,
       mobileOptions: { header: false, enlarge: true },
       render: (label, tank) => (
-        <EuiFlexGroup direction="column" gutterSize="none" responsive={false}>
-          <EuiFlexItem><strong>{label}</strong></EuiFlexItem>
-          {tank.name && tank.name !== label && <EuiFlexItem><EuiText size="xs" color="subdued">{tank.name}</EuiText></EuiFlexItem>}
-        </EuiFlexGroup>
+        <div>
+          <Text component="div" fw={600} size="sm">{label}</Text>
+          {tank.name && tank.name !== label && <Text component="div" size="xs" c="dimmed">{tank.name}</Text>}
+        </div>
       ),
     },
     {
@@ -204,9 +191,15 @@ export default function TanksPage({ user }) {
       dataType: 'number',
       width: '12rem',
       render: (fill, tank) => (
-        <div css={{ width: '100%', minWidth: 120 }}>
-          <EuiProgress value={fill} max={100} size="m" color={fillColor(fill)} valueText={formatPercent(fill)} label={litersText(tank.current_liters)} aria-label={t('tanks.fill_aria', { tank: tank.label })} />
-        </div>
+        <Stack gap={2} miw={120}>
+          <Group justify="space-between" gap="xs" wrap="nowrap">
+            <Text size="xs">{litersText(tank.current_liters)}</Text>
+            <Text size="xs" fw={600}>{formatPercent(fill)}</Text>
+          </Group>
+          <Progress.Root size="sm">
+            <Progress.Section value={fill} color={fillColor(fill)} aria-label={t('tanks.fill_aria', { tank: tank.label })} />
+          </Progress.Root>
+        </Stack>
       ),
     },
     { field: 'kg_number', name: t('tanks.kg'), dataType: 'number', align: 'right', render: (_value, tank) => kgText(tank.current_kg) },
@@ -220,25 +213,26 @@ export default function TanksPage({ user }) {
       field: 'status_key',
       name: t('tanks.status'),
       render: (_value, tank) => (
-        <EuiFlexGroup gutterSize="xs" wrap responsive={false}>
+        <Group gap={4} wrap="wrap">
           {tank.retired_at ? (
-            <EuiFlexItem grow={false}><EuiBadge color="default" data-test-subj="tanks-badge-retired">{t('tanks.retired')}</EuiBadge></EuiFlexItem>
+            <StatusBadge data-test-subj="tanks-badge-retired">{t('tanks.retired')}</StatusBadge>
           ) : (
-            <EuiFlexItem grow={false}><EuiBadge color={statusColorMap[tank.status] || 'default'}>{statusLabels[tank.status] || tank.status}</EuiBadge></EuiFlexItem>
+            <StatusBadge tone={STATUS_TONES[tank.status]}>{statusLabels[tank.status] || tank.status}</StatusBadge>
           )}
           {tank.multi_owner && (
-            <EuiFlexItem grow={false}>
-              <EuiBadge color="warning" iconType="users" title={warningText(t, tank.multi_owner)} data-test-subj="tanks-badge-multi-owner">
-                {t('tanks.multi_owner', { count: tank.multi_owner.count ?? (tank.owners || []).length })}
-              </EuiBadge>
-            </EuiFlexItem>
+            <Tooltip label={warningText(t, tank.multi_owner)}>
+              <Box component="span" display="inline-flex">
+                <StatusBadge tone="warning" leftSection={<IconUsers size={12} />} data-test-subj="tanks-badge-multi-owner">
+                  {t('tanks.multi_owner', { count: tank.multi_owner.count ?? (tank.owners || []).length })}
+                </StatusBadge>
+              </Box>
+            </Tooltip>
           )}
           {(tank.warnings || []).some((warning) => warning.code === 'stock_negative_legacy') && (
-            <EuiFlexItem grow={false}><EuiBadge color="danger" data-test-subj="tanks-badge-negative">{t('tanks.negative_legacy')}</EuiBadge></EuiFlexItem>
+            <StatusBadge tone="danger" data-test-subj="tanks-badge-negative">{t('tanks.negative_legacy')}</StatusBadge>
           )}
-          {/* the provenance of the oil in it, and the mix that changed it (domain review B5) */}
-          <EuiFlexItem grow={false}><TankQualificationBadge tank={tank} /></EuiFlexItem>
-        </EuiFlexGroup>
+          <TankQualificationBadge tank={tank} compact />
+        </Group>
       ),
     },
   ]
@@ -249,10 +243,10 @@ export default function TanksPage({ user }) {
       field: 'kind_label',
       name: t('tanks.type'),
       render: (value, movement) => (
-        <EuiFlexGroup gutterSize="xs" alignItems="center" wrap responsive={false}>
-          <EuiFlexItem grow={false}>{value}</EuiFlexItem>
-          {movement.reversed_by_id && <EuiFlexItem grow={false}><EuiBadge color="warning" data-test-subj="tanks-recent-reversed">{t('stock.reversed')}</EuiBadge></EuiFlexItem>}
-        </EuiFlexGroup>
+        <Group gap={4} wrap="wrap">
+          <span>{value}</span>
+          {movement.reversed_by_id && <StatusBadge tone="warning" data-test-subj="tanks-recent-reversed">{t('stock.reversed')}</StatusBadge>}
+        </Group>
       ),
     },
     { field: 'owner_label', name: t('tanks.owner') },
@@ -262,90 +256,82 @@ export default function TanksPage({ user }) {
     { id: 'reason', field: 'reason', name: t('tanks.reason'), sortable: false, render: (value, movement) => [movement.document_ref, value || movement.notes].filter(Boolean).join(' · ') || '—' },
   ]
 
-  const target = touch ? TOUCH_TARGET : undefined
-  const buttonSize = touch ? 'm' : 's'
   const operations = OPERATIONS.filter((operation) => can(user, operation.capability))
+  const actions = (
+    <>
+      {operations.map(({ kind, subject, Icon }) => (
+        <Button
+          key={kind}
+          variant="default"
+          leftSection={<Icon size={16} />}
+          disabled={offline.disabled || tanks.length === 0}
+          onClick={() => setFlyout(kind)}
+          data-test-subj={subject}
+        >
+          {t(`tanks.new_${kind}`)}
+        </Button>
+      ))}
+      <Button leftSection={<IconPlus size={16} />} disabled={offline.disabled} onClick={openNewTank} data-test-subj="tanks-new">
+        {t('tanks.new_tank')}
+      </Button>
+    </>
+  )
+
+  const tankFooter = (
+    <Group justify="flex-end" gap="sm">
+      <Button variant="default" onClick={() => setFlyout(null)} disabled={saving} data-test-subj="tanks-form-cancel">{t('tanks.cancel')}</Button>
+      <Button onClick={handleCreateTank} loading={saving} disabled={offline.disabled} data-test-subj="tanks-form-save">{t('tanks.save_tank')}</Button>
+    </Group>
+  )
 
   return (
-    <>
-      <EuiPageTemplate.Header
-        pageTitle={t('tanks.title')}
-        description={t('tanks.description')}
-        rightSideItems={[
-          <EuiButton key="tank" fill iconType="plus" size={buttonSize} css={target} isDisabled={offline.disabled} data-test-subj="tanks-new" onClick={() => { setSaveError(''); setFlyout('tank') }}>
-            {t('tanks.new_tank')}
-          </EuiButton>,
-          ...operations.map((operation) => (
-            <EuiButton
-              key={operation.kind}
-              iconType={operation.icon}
-              size={buttonSize}
-              css={target}
-              isDisabled={offline.disabled || tanks.length === 0}
-              data-test-subj={operation.subject}
-              onClick={() => setFlyout(operation.kind)}
-            >
-              {t(`tanks.new_${operation.kind}`)}
-            </EuiButton>
-          )),
-        ]}
-      />
-      <EuiPageTemplate.Section>
-        {offline.disabled && (
-          <>
-            <EuiText size="s" color="subdued" data-test-subj="tanks-offline-reason"><p>{offline.reason}</p></EuiText>
-            <EuiSpacer size="s" />
-          </>
-        )}
-        {loadError && (
-          <>
-            <EuiCallOut color="danger" iconType="error" title={loadError} data-test-subj="tanks-error">
-              <EuiButton size="s" color="danger" iconType="refresh" css={target} onClick={reload} data-test-subj="tanks-retry">{t('tanks.retry')}</EuiButton>
-            </EuiCallOut>
-            <EuiSpacer size="m" />
-          </>
-        )}
-        <div data-test-subj="tanks-table">
-          <DataTable
-            tableId="tanks"
-            loading={loading}
-            error={loadError && tanks.length === 0 ? loadError : undefined}
-            onRetry={reload}
-            items={tankItems}
-            columns={tankColumns}
-            primaryAction={(tank) => ({ name: t('tanks.open_detail'), icon: 'inspect', onClick: () => setDetailId(tank.id), 'data-test-subj': 'tanks-detail-open' })}
-            rowHeader="label"
-            caption={t('tanks.tanks_caption')}
-            searchProps={{ placeholder: t('tanks.search_tanks') }}
-            initialSort={{ field: 'label', direction: 'asc' }}
-            noItemsMessage={<EuiEmptyPrompt iconType="flask" title={<h2>{t('tanks.none')}</h2>} body={<p>{t('tanks.none_hint')}</p>} data-test-subj="tanks-empty" />}
-            rowProps={(tank) => ({ 'data-test-subj': `tanks-row-${tank.code}` })}
-          />
-        </div>
+    <Page title={t('tanks.title')} description={t('tanks.description')} actions={actions} help="tanks">
+      {offline.disabled && <Text size="sm" c="dimmed" data-test-subj="tanks-offline-reason">{offline.reason}</Text>}
+      {loadError && (
+        <ErrorAlert error={loadError} data-test-subj="tanks-error">
+          <Button mt="xs" size="xs" variant="outline" color="red" leftSection={<IconRefresh size={14} />} onClick={reload} data-test-subj="tanks-retry">
+            {t('tanks.retry')}
+          </Button>
+        </ErrorAlert>
+      )}
+      <Box data-test-subj="tanks-table">
+        <DataTable
+          tableId="tanks"
+          loading={loading}
+          error={loadError && tanks.length === 0 ? loadError : undefined}
+          onRetry={reload}
+          items={tankItems}
+          columns={tankColumns}
+          primaryAction={(tank) => ({ name: t('tanks.open_detail'), icon: IconEye, onClick: () => setDetailId(tank.id), 'data-test-subj': 'tanks-detail-open' })}
+          rowHeader="label"
+          caption={t('tanks.tanks_caption')}
+          searchProps={{ placeholder: t('tanks.search_tanks') }}
+          initialSort={{ field: 'label', direction: 'asc' }}
+          noItemsMessage={<EmptyState compact title={t('tanks.none')} description={t('tanks.none_hint')} data-test-subj="tanks-empty" />}
+          rowProps={(tank) => ({ 'data-test-subj': `tanks-row-${tank.code}` })}
+        />
+      </Box>
 
-        <EuiSpacer size="xl" />
-        <EuiTitle size="s"><h2>{t('tanks.recent_movements')}</h2></EuiTitle>
-        <EuiSpacer size="m" />
-        <div data-test-subj="tanks-recent-movements">
-          <DataTable
-            tableId="tank-movements-recent"
-            urlState
-            loading={loading}
-            error={movementsError || undefined}
-            onRetry={reload}
-            items={movementItems}
-            columns={movementColumns}
-            quickFilters={Object.keys(KIND_GROUPS).map((group) => ({ id: group, label: t(`tanks.chip_${group}`), clause: `kind_group:${group}` }))}
-            filters={[{ type: 'field_value_selection', field: 'tank_code', name: t('tanks.tank'), multiSelect: false, options: tankOptions }]}
-            rowHeader="tank_label"
-            caption={t('tanks.recent_movements')}
-            searchProps={{ placeholder: t('tanks.search_movements') }}
-            initialSort={{ field: 'moved_at', direction: 'desc' }}
-            noItemsMessage={t('tanks.no_movements')}
-            rowProps={(movement) => ({ 'data-test-subj': `tanks-recent-row-${movement.id}` })}
-          />
-        </div>
-      </EuiPageTemplate.Section>
+      <Title order={2} size="h4">{t('tanks.recent_movements')}</Title>
+      <Box data-test-subj="tanks-recent-movements">
+        <DataTable
+          tableId="tank-movements-recent"
+          urlState
+          loading={loading}
+          error={movementsError || undefined}
+          onRetry={reload}
+          items={movementItems}
+          columns={movementColumns}
+          quickFilters={Object.keys(KIND_GROUPS).map((group) => ({ id: group, label: t(`tanks.chip_${group}`), clause: `kind_group:${group}` }))}
+          filters={[{ type: 'field_value_selection', field: 'tank_code', name: t('tanks.tank'), multiSelect: false, options: tankOptions }]}
+          rowHeader="tank_label"
+          caption={t('tanks.recent_movements')}
+          searchProps={{ placeholder: t('tanks.search_movements') }}
+          initialSort={{ field: 'moved_at', direction: 'desc' }}
+          noItemsMessage={t('tanks.no_movements')}
+          rowProps={(movement) => ({ 'data-test-subj': `tanks-recent-row-${movement.id}` })}
+        />
+      </Box>
 
       {detailTank && (
         <TankDetailFlyout tank={detailTank} user={user} refreshKey={refreshKey} onClose={() => setDetailId(null)} onChanged={reload} />
@@ -356,49 +342,39 @@ export default function TanksPage({ user }) {
       )}
 
       {flyout === 'tank' && (
-        <EuiFlyout onClose={() => setFlyout(null)} size="s" aria-labelledby="tank-form-title" ownFocus data-test-subj="tanks-form-flyout">
-          <EuiFlyoutHeader hasBorder>
-            <EuiTitle size="m"><h2 id="tank-form-title">{t('tanks.new_tank')}</h2></EuiTitle>
-          </EuiFlyoutHeader>
-          <EuiFlyoutBody>
-            <EuiForm component="form" id="tank-form" onSubmit={handleCreateTank} isInvalid={Boolean(saveError)} error={saveError ? [saveError] : undefined}>
-              <EuiFormRow label={t('tanks.code')} fullWidth><EuiFieldText fullWidth name="code" data-test-subj="tanks-form-code" value={tankForm.code} onChange={(e) => setTankForm({ ...tankForm, code: e.target.value })} required /></EuiFormRow>
-              <EuiFormRow label={t('tanks.sian_code')} fullWidth helpText={t('tanks.sian_code_help')}>
-                <EuiFieldText fullWidth name="sian_code" maxLength={20} data-test-subj="tanks-form-sian-code" value={tankForm.sian_code} onChange={(e) => setTankForm({ ...tankForm, sian_code: e.target.value })} />
-              </EuiFormRow>
-              <EuiFormRow label={t('tanks.name')} fullWidth><EuiFieldText fullWidth name="name" data-test-subj="tanks-form-name" value={tankForm.name} onChange={(e) => setTankForm({ ...tankForm, name: e.target.value })} required /></EuiFormRow>
-              <EuiFormRow label={t('tanks.capacity')} fullWidth>
-                <EuiFieldNumber fullWidth append="L" inputMode="decimal" min={0.01} step={0.01} data-test-subj="tanks-form-capacity" value={tankForm.capacity_liters} onChange={(e) => setTankForm({ ...tankForm, capacity_liters: e.target.value })} required />
-              </EuiFormRow>
-              <EuiFormRow label={t('sian.tanks.capacity_kg')} fullWidth helpText={t('sian.tanks.capacity_help')}>
-                <EuiFieldText fullWidth append="kg" inputMode="decimal" data-test-subj="tanks-form-capacity-kg" value={tankForm.capacity_kg} onChange={(e) => setTankForm({ ...tankForm, capacity_kg: e.target.value })} />
-              </EuiFormRow>
-              <EuiFormRow label={t('tanks.material')} fullWidth><EuiFieldText fullWidth data-test-subj="tanks-form-material" value={tankForm.material} onChange={(e) => setTankForm({ ...tankForm, material: e.target.value })} /></EuiFormRow>
-              <EuiFormRow label={t('tanks.location')} fullWidth><EuiFieldText fullWidth data-test-subj="tanks-form-location" value={tankForm.location} onChange={(e) => setTankForm({ ...tankForm, location: e.target.value })} /></EuiFormRow>
-              <EuiFormRow label={t('tanks.status')} fullWidth>
-                <EuiSelect
-                  fullWidth
-                  data-test-subj="tanks-form-status"
-                  value={tankForm.status}
-                  onChange={(e) => setTankForm({ ...tankForm, status: e.target.value })}
-                  options={Object.entries(statusLabels).map(([value, text]) => ({ value, text }))}
-                />
-              </EuiFormRow>
-              <EuiFormRow label={t('tanks.notes')} fullWidth><EuiFieldText fullWidth data-test-subj="tanks-form-notes" value={tankForm.notes} onChange={(e) => setTankForm({ ...tankForm, notes: e.target.value })} /></EuiFormRow>
-            </EuiForm>
-          </EuiFlyoutBody>
-          <EuiFlyoutFooter>
-            <EuiFlexGroup justifyContent="spaceBetween" responsive={false}>
-              <EuiFlexItem grow={false}><EuiButtonEmpty css={target} data-test-subj="tanks-form-cancel" onClick={() => setFlyout(null)}>{t('tanks.cancel')}</EuiButtonEmpty></EuiFlexItem>
-              <EuiFlexItem grow={false}>
-                <OnlineOnly>
-                  <EuiButton type="submit" form="tank-form" fill css={target} isLoading={saving} isDisabled={saving} data-test-subj="tanks-form-save">{t('tanks.save_tank')}</EuiButton>
-                </OnlineOnly>
-              </EuiFlexItem>
-            </EuiFlexGroup>
-          </EuiFlyoutFooter>
-        </EuiFlyout>
+        <FormDrawer
+          title={t('tanks.new_tank')}
+          size="sm"
+          onClose={() => setFlyout(null)}
+          onSubmit={handleCreateTank}
+          busy={saving}
+          error={saveError}
+          footer={tankFooter}
+          data-test-subj="tanks-form-flyout"
+        >
+          <TextInput label={t('tanks.code')} required name="code" value={tankForm.code} onChange={textField('code')} error={fieldError('code', true)}
+            data-test-subj="tanks-form-code" />
+          <TextInput label={t('tanks.sian_code')} description={t('tanks.sian_code_help')} name="sian_code" maxLength={20} value={tankForm.sian_code}
+            onChange={textField('sian_code')} error={fieldError('sian_code')} data-test-subj="tanks-form-sian-code" />
+          <TextInput label={t('tanks.name')} required name="name" value={tankForm.name} onChange={textField('name')} error={fieldError('name', true)}
+            data-test-subj="tanks-form-name" />
+          <DecimalInput label={t('tanks.capacity')} required unit="L" value={tankForm.capacity_liters} onChange={setField('capacity_liters')}
+            error={fieldError('capacity_liters', true)} data-test-subj="tanks-form-capacity" />
+          <DecimalInput label={t('sian.tanks.capacity_kg')} description={t('sian.tanks.capacity_help')} unit="kg" value={tankForm.capacity_kg}
+            onChange={setField('capacity_kg')} error={fieldError('capacity_kg')} data-test-subj="tanks-form-capacity-kg" />
+          <TextInput label={t('tanks.material')} value={tankForm.material} onChange={textField('material')} error={fieldError('material')} data-test-subj="tanks-form-material" />
+          <TextInput label={t('tanks.location')} value={tankForm.location} onChange={textField('location')} error={fieldError('location')} data-test-subj="tanks-form-location" />
+          <NativeSelect
+            label={t('tanks.status')}
+            value={tankForm.status}
+            onChange={textField('status')}
+            data={Object.entries(statusLabels).map(([value, label]) => ({ value, label }))}
+            error={fieldError('status')}
+            data-test-subj="tanks-form-status"
+          />
+          <TextInput label={t('tanks.notes')} value={tankForm.notes} onChange={textField('notes')} error={fieldError('notes')} data-test-subj="tanks-form-notes" />
+        </FormDrawer>
       )}
-    </>
+    </Page>
   )
 }

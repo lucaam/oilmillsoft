@@ -1,11 +1,10 @@
 {
   "quality": {
-    "description": "Campioni, analisi e classificazione dell'olio, temperature delle moliture e menzioni «a freddo», cartelli delle botti (Reg. UE 2022/2104 e 2022/2105).",
+    "description": "Campioni, analisi, classificazione e menzioni «a freddo» dell'olio.",
     "retry": "Riprova",
     "reload": "Aggiorna",
     "actions": "Azioni",
     "cancel": "Annulla",
-    "save": "Salva",
     "void": "Storna",
     "voided": "Stornato",
     "edit": "Modifica",
@@ -175,7 +174,7 @@
     },
     "policy": {
       "title": "Qualità",
-      "description": "Le analisi su cui si basa una classificazione, i controlli su laboratorio e panel, il suggerimento «a freddo» sulle bozze T0A/T0B e la dichiarazione del frantoio.",
+      "description": "Analisi richieste per classificare, controlli su laboratorio e panel, menzioni «a freddo».",
       "read_only": "Solo gli amministratori modificano queste regole.",
       "load_failed": "Caricamento delle regole della qualità non riuscito.",
       "save_failed": "Salvataggio non riuscito.",
@@ -187,9 +186,9 @@
       "checks_title": "Laboratorio e panel",
       "checks_help": "Un laboratorio non accreditato o un panel non riconosciuto non bloccano l'autocontrollo: avvisano o chiedono una conferma.",
       "cold_title": "«A freddo»",
-      "cold_help": "Le menzioni valgono sotto i 27 °C, con la «Dichiarazione a freddo» del frantoio (DM 8077/2009 art. 8) e una linea con il sistema adatto.",
+      "cold_help": "Le menzioni valgono sotto i 27 °C, con la «Dichiarazione a freddo» del frantoio e una linea con il sistema adatto.",
       "retention_title": "Conservazione",
-      "retention_help": "Anni di conservazione dei rapporti di prova dopo la fine della campagna (da verificare).",
+      "retention_help": "Anni di conservazione dei rapporti di prova dopo la fine della campagna.",
       "fields": {
         "classification_analysis_required": "Extra vergine e vergine senza analisi",
         "classification_analysis_required_lampante": "Lampante senza analisi",
@@ -210,9 +209,9 @@
         "classification_analysis_required": "Blocca, oppure chiedi una conferma con un motivo.",
         "classification_analysis_required_lampante": "Declassare non è un rischio di frode: di norma basta una conferma.",
         "analysis_sample_after_last_load": "Il campione deve rappresentare l'olio dopo l'ultimo carico nella botte, di qualsiasi proprietario.",
-        "analysis_representativeness": "Il campione rappresentativo (Reg. UE 2022/2105 art. 5 par. 2): una partita mescolata ad altro olio non rappresenta la botte.",
+        "analysis_representativeness": "Una partita mescolata ad altro olio non rappresenta la botte.",
         "analysis_parameters_required": "Un valore fuori limite è sempre un rifiuto; un parametro chimico non riportato blocca o chiede una conferma con un motivo.",
-        "cold_temperature_points": "Le letture che devono restare sotto i 27 °C (domanda all'ICQRF); nessuno spuntato: tutte le letture della molitura.",
+        "cold_temperature_points": "Le letture che devono restare sotto i 27 °C; nessuno spuntato: tutte le letture della molitura.",
         "analysis_max_age_days": "Oltre questa età dal prelievo è un avviso; vuoto: mai.",
         "lab_accreditation_check": "ISO/IEC 17025 (ACCREDIA).",
         "panel_recognition_check": "Comitati di assaggio riconosciuti, con il riesame annuale.",
@@ -231,7 +230,6 @@
       }
     },
     "tanks": {
-      "description": "Per ogni botte l'olio di ciascun proprietario: categoria nel registro, olio in attesa e scadenza della classificazione, menzione «a freddo», cartello (art. 5-bis DM 23/12/2013).",
       "tank": "Botte",
       "owners": "Olio per proprietario",
       "empty_tank": "Botte vuota",
@@ -261,10 +259,9 @@
     "samples": {
       "new": "Nuovo campione",
       "new_title": "Nuovo campione",
-      "new_help": "Il campione riceve un codice della campagna. Il soggetto è una botte con il suo proprietario, una partita o un lotto.",
       "owner_help": "Chi ha olio nella botte, con i kg.",
       "ticket_option": "Partita n. {{number}} · cliente {{customer}}",
-      "aliquot_help": "Serve per la controperizia (Reg. UE 2022/2105 art. 11).",
+      "aliquot_help": "Serve per la controperizia.",
       "kg_help": "Vuoto: la giacenza al momento del prelievo.",
       "time_help": "Vuota: adesso (o mezzogiorno di un altro giorno).",
       "save": "Registra il campione",
@@ -328,12 +325,15 @@
         "voided_false": "Validi",
         "voided_true": "Stornati",
         "voided_all": "Tutti"
-      }
+      },
+      "ship_save": "Registra la spedizione",
+      "void_confirm": "Storna il campione",
+      "millings_failed": "Impossibile caricare le partite.",
+      "lots_failed": "Impossibile caricare i lotti."
     },
     "analyses": {
       "new": "Nuova analisi",
       "new_title": "Nuova analisi",
-      "new_help": "I valori del rapporto di prova, arrotondati come nel rapporto: la categoria proposta viene dai limiti della tabella A in vigore al prelievo.",
       "laboratory_help": "Di norma quello del campione.",
       "sample_laboratory": "Quello del campione",
       "panel_help": "Senza panel (Md e Mf) l'olio non si classifica extra vergine né vergine.",
@@ -385,10 +385,11 @@
       "filters": {
         "proposed": "Categoria proposta",
         "any": "Tutte"
-      }
+      },
+      "parameters_help": "Arrotondati come nel rapporto di prova.",
+      "void_confirm": "Storna l'analisi"
     },
     "millings": {
-      "description": "Una molitura è idonea alle menzioni «a freddo» con almeno una lettura e tutte sotto i 27 °C, la dichiarazione del frantoio e una linea con il sistema adatto: pressa → prima spremitura a freddo, centrifuga o percolamento → estratto a freddo.",
       "load_failed": "Caricamento delle moliture non riuscito.",
       "empty": "Nessuna molitura",
       "caption": "Moliture",
@@ -424,7 +425,9 @@
         "point": "Punto",
         "celsius": "°C",
         "source": "Fonte"
-      }
+      },
+      "reading_save": "Registra la lettura",
+      "void_confirm": "Storna la lettura"
     },
     "registries": {
       "load_failed": "Caricamento di laboratori e panel non riuscito.",
@@ -436,7 +439,7 @@
         "new": "Nuovo laboratorio",
         "new_title": "Nuovo laboratorio",
         "edit_title": "Modifica il laboratorio",
-        "help": "Accreditamento ISO/IEC 17025 (in Italia ACCREDIA), prove accreditate e scadenza.",
+        "help": "Accreditamento ISO/IEC 17025: ente, numero, prove e scadenza.",
         "empty": "Nessun laboratorio",
         "saved": "Laboratorio {{name}} salvato.",
         "failed": "Salvataggio del laboratorio non riuscito.",
@@ -447,14 +450,15 @@
           "accreditation_expires_on": "Scadenza dell'accreditamento",
           "accredited_tests": "Prove accreditate",
           "notes": "Note"
-        }
+        },
+        "save": "Salva il laboratorio"
       },
       "panel": {
         "title": "Panel di assaggio",
         "new": "Nuovo panel",
         "new_title": "Nuovo panel",
         "edit_title": "Modifica il panel",
-        "help": "Gli estremi del riconoscimento (elenco MASAF dei comitati di assaggio) e la data del riesame annuale.",
+        "help": "Riconoscimento nell'elenco MASAF e data del riesame annuale.",
         "empty": "Nessun panel",
         "saved": "Panel {{name}} salvato.",
         "failed": "Salvataggio del panel non riuscito.",
@@ -463,15 +467,14 @@
           "recognition_ref": "Estremi del riconoscimento",
           "review_due_on": "Riesame entro il",
           "notes": "Note"
-        }
+        },
+        "save": "Salva il panel"
       }
     },
     "lines": {
-      "description": "Le linee di lavorazione e il loro sistema di estrazione: decide quale menzione «a freddo» è ammessa e il limite di spandimento delle acque.",
       "new": "Nuova linea",
       "new_title": "Nuova linea",
       "edit_title": "Linea {{code}}",
-      "help": "Una linea in uso non si cancella: si disattiva. Cambiarla dopo la dichiarazione a freddo la rende da aggiornare.",
       "system_help": "Pressa: prima spremitura a freddo. Centrifuga o percolamento: estratto a freddo.",
       "code_invalid": "Lettere, cifre, - e _, al massimo 16.",
       "read_only": "Solo gli amministratori modificano le linee.",
@@ -490,7 +493,9 @@
         "vegetation_water_m3_per_t": "Acque di vegetazione (m³/t)",
         "wet_pomace_kg_per_kg": "Sansa umida (kg/kg)",
         "notes": "Note"
-      }
+      },
+      "save": "Salva la linea",
+      "active_help": "Una linea in uso non si cancella: si disattiva."
     },
     "classification": {
       "analysis": "Analisi",
@@ -505,6 +510,7 @@
       "override_reason": "Motivo della conferma",
       "override_help": "Da {{min}} a {{max}} caratteri, senza dati personali: resta nel registro delle attività.",
       "load_failed": "Caricamento delle analisi non riuscito."
-    }
+    },
+    "choose": "Scegli…"
   }
 }

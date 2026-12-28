@@ -1,40 +1,21 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import {
-  EuiButton,
-  EuiCallOut,
-  EuiDescribedFormGroup,
-  EuiForm,
-  EuiFormRow,
-  EuiPanel,
-  EuiSelect,
-  EuiSkeletonText,
-  EuiSpacer,
-  EuiSwitch,
-  EuiText,
-  EuiTitle,
-} from '@elastic/eui'
+import { Button, Group, NativeSelect, Paper, Skeleton, Stack, Switch, Text, Title } from '@mantine/core'
+import { IconLock, IconRefresh } from '@tabler/icons-react'
 import { can } from '../../capabilities'
-import useLayoutMode, { TOUCH_TARGET } from '../../hooks/useLayoutMode'
 import { apiFetch } from '../../lib/api'
 import { formatDateTime } from '../../lib/format'
 import { useOnlineOnly } from '../../offline/OnlineOnly'
+import { ErrorAlert, notify } from '../../ui'
 import { stockErrorText } from './stockFormat'
 
-// The `stock` section of the administrative rules (docs/specs/amministrazione-sian-pacchetti.md
-// §1.3, §4.2, §4.5): default milling destination, tanks with several owners (warn or block),
-// tanks with oil of another origin (BIO, DOP/IGP: confirm or only warn), the roles of the stock
-// adjustments, molenda only into a tank (`policy-stock-default-destination`,
-// `policy-stock-multi-owner`, `policy-stock-mixed-origin`, `policy-stock-adjust-roles`,
-// `policy-stock-molenda-tank`, `policy-stock-save`). Owner: F6+ADM-2.
-// Contract: { user, onSaved }
-//   it reads GET /admin-policy/stock/ and saves with PATCH (can(user, 'stock.admin'); read-only
-//   otherwise), through lib/api.js, with its own loading, error and saved states (no toast:
-//   the page has no notification context of its own to rely on);
-//   onSaved()  after a PATCH the server accepted: the page reloads the user, whose
-//              `policy_roles` (stock_adjustment_roles) may have changed.
-// The PATCH sends only the fields that changed (the audit says what changed); 400
-// `invalid_policy` with `errors: {field: message}` shows each message on its field.
+// The `stock` section of the administrative rules: default milling destination, tanks with
+// several owners (warn or block), tanks with oil of another origin (confirm or only warn), who
+// adjusts the stock, molenda only into a tank, the SIAN term of a mill without broadband.
+// Read by GET /admin-policy/stock/, saved with a PATCH of the fields that changed (the audit says
+// what changed) by can(user, 'stock.admin'); read-only otherwise. 400 `invalid_policy` with
+// `errors: {field: message}` shows each message on its field. onSaved() after a saved PATCH: the
+// page reloads the user, whose `policy_roles` may have changed.
 const FIELDS = ['default_milling_destination', 'multi_owner_tank_policy', 'mixed_origin_tank_policy', 'stock_adjustment_roles', 'molenda_tank_required',
   'sian_no_broadband']
 
@@ -45,9 +26,18 @@ const fieldError = (errors, field) => {
   return Array.isArray(value) ? value.join(' ') : String(value)
 }
 
+function Section({ title, description, children }) {
+  return (
+    <Stack gap="xs">
+      <Title order={3} size="h5">{title}</Title>
+      {description && <Text size="sm" c="dimmed">{description}</Text>}
+      {children}
+    </Stack>
+  )
+}
+
 export default function StockPolicyPanel({ user, onSaved }) {
   const { t } = useTranslation()
-  const { touch } = useLayoutMode()
   const offline = useOnlineOnly()
   const editable = can(user, 'stock.admin')
   const [policy, setPolicy] = useState(null)
@@ -56,9 +46,7 @@ export default function StockPolicyPanel({ user, onSaved }) {
   const [busy, setBusy] = useState(false)
   const [saveError, setSaveError] = useState(null)
   const [fieldErrors, setFieldErrors] = useState({})
-  const [saved, setSaved] = useState(false)
   const busyRef = useRef(false)
-  const target = touch ? TOUCH_TARGET : undefined
 
   const load = useCallback(async (signal) => {
     setLoadError(null)
@@ -81,7 +69,6 @@ export default function StockPolicyPanel({ user, onSaved }) {
   const set = (field) => (value) => {
     setForm((previous) => ({ ...previous, [field]: value }))
     setFieldErrors((previous) => ({ ...previous, [field]: null }))
-    setSaved(false)
     setSaveError(null)
   }
 
@@ -99,7 +86,7 @@ export default function StockPolicyPanel({ user, onSaved }) {
       const data = await apiFetch('/admin-policy/stock/', { method: 'PATCH', body: changes })
       setPolicy(data)
       setForm(pick(data))
-      setSaved(true)
+      notify.success(t('stock.policy.saved'), null, { 'data-test-subj': 'policy-stock-saved' })
       onSaved?.()
     } catch (failure) {
       const errors = failure?.data?.errors
@@ -113,102 +100,84 @@ export default function StockPolicyPanel({ user, onSaved }) {
 
   const disabled = !editable || busy
   const select = (field, subject, options) => (
-    <EuiFormRow label={t(`stock.policy.${field}`)} fullWidth isInvalid={Boolean(fieldError(fieldErrors, field))} error={fieldError(fieldErrors, field) ?? undefined}>
-      <EuiSelect
-        fullWidth
-        value={form[field] ?? ''}
-        onChange={(event) => set(field)(event.target.value)}
-        options={options.map((value) => ({ value, text: t(`stock.policy.${field}_${value}`) }))}
-        disabled={disabled}
-        isInvalid={Boolean(fieldError(fieldErrors, field))}
-        data-test-subj={subject}
-      />
-    </EuiFormRow>
+    <NativeSelect
+      label={t(`stock.policy.${field}`)}
+      value={form[field] ?? ''}
+      onChange={(event) => set(field)(event.currentTarget.value)}
+      data={options.map((value) => ({ value, label: t(`stock.policy.${field}_${value}`) }))}
+      disabled={disabled}
+      error={fieldError(fieldErrors, field)}
+      data-test-subj={subject}
+    />
+  )
+  const toggle = (field, subject) => (
+    <Switch
+      label={t(`stock.policy.${field}`)}
+      checked={Boolean(form[field])}
+      onChange={(event) => set(field)(event.currentTarget.checked)}
+      disabled={disabled}
+      error={fieldError(fieldErrors, field)}
+      data-test-subj={subject}
+    />
   )
 
   return (
-    <EuiPanel hasBorder data-test-subj="policy-stock">
-      <EuiTitle size="s"><h2>{t('stock.policy.title')}</h2></EuiTitle>
-      <EuiSpacer size="xs" />
-      <EuiText size="s" color="subdued"><p>{t('stock.policy.description')}</p></EuiText>
-      <EuiSpacer size="m" />
-      {loadError && (
-        <EuiCallOut color="danger" iconType="error" size="s" title={loadError} data-test-subj="policy-stock-error">
-          <EuiButton size="s" color="danger" iconType="refresh" onClick={() => load()} css={target} data-test-subj="policy-stock-retry">{t('stock.retry')}</EuiButton>
-        </EuiCallOut>
-      )}
-      {!form && !loadError && <EuiSkeletonText lines={4} data-test-subj="policy-stock-loading" />}
-      {form && (
-        <EuiForm component="form" onSubmit={save} noValidate>
-          {!editable && (
-            <>
-              <EuiCallOut size="s" iconType="lock" title={t('stock.policy.read_only')} data-test-subj="policy-stock-readonly" />
-              <EuiSpacer size="m" />
-            </>
-          )}
-          <EuiDescribedFormGroup fullWidth title={<h3>{t('stock.policy.milling_title')}</h3>} description={t('stock.policy.milling_help')}>
-            {select('default_milling_destination', 'policy-stock-default-destination', ['t0a', 't0b'])}
-          </EuiDescribedFormGroup>
-          <EuiDescribedFormGroup fullWidth title={<h3>{t('stock.policy.tanks_title')}</h3>} description={t('stock.policy.tanks_help')}>
-            {select('multi_owner_tank_policy', 'policy-stock-multi-owner', ['warn', 'block'])}
-            {select('mixed_origin_tank_policy', 'policy-stock-mixed-origin', ['confirm', 'warn'])}
-            <EuiFormRow fullWidth isInvalid={Boolean(fieldError(fieldErrors, 'molenda_tank_required'))} error={fieldError(fieldErrors, 'molenda_tank_required') ?? undefined}>
-              <EuiSwitch
-                label={t('stock.policy.molenda_tank_required')}
-                checked={Boolean(form.molenda_tank_required)}
-                onChange={(event) => set('molenda_tank_required')(event.target.checked)}
-                disabled={disabled}
-                data-test-subj="policy-stock-molenda-tank"
-              />
-            </EuiFormRow>
-          </EuiDescribedFormGroup>
-          {/* domain review B3: the SIAN term of the late registrations, from the legal threshold */}
-          <EuiDescribedFormGroup fullWidth title={<h3>{t('stock.policy.sian_title')}</h3>}
-            description={t('stock.policy.sian_help', { days: policy?.sian_reg_days ?? 6 })}>
-            <EuiFormRow fullWidth isInvalid={Boolean(fieldError(fieldErrors, 'sian_no_broadband'))} error={fieldError(fieldErrors, 'sian_no_broadband') ?? undefined}>
-              <EuiSwitch
-                label={t('stock.policy.sian_no_broadband')}
-                checked={Boolean(form.sian_no_broadband)}
-                onChange={(event) => set('sian_no_broadband')(event.target.checked)}
-                disabled={disabled}
-                data-test-subj="policy-stock-no-broadband"
-              />
-            </EuiFormRow>
-            <EuiText size="xs" color="subdued" data-test-subj="policy-stock-sian-term">
-              <p>{t('stock.policy.sian_term', { days: policy?.sian_reg_days ?? 6 })}</p>
-            </EuiText>
-          </EuiDescribedFormGroup>
-          <EuiDescribedFormGroup fullWidth title={<h3>{t('stock.policy.roles_title')}</h3>} description={t('stock.policy.roles_help')}>
-            {select('stock_adjustment_roles', 'policy-stock-adjust-roles', ['admins', 'staff'])}
-          </EuiDescribedFormGroup>
-          {saveError && (
-            <>
-              <EuiCallOut color="danger" iconType="error" size="s" title={saveError} data-test-subj="policy-stock-save-error" />
-              <EuiSpacer size="s" />
-            </>
-          )}
-          {saved && (
-            <>
-              <EuiCallOut color="success" iconType="check" size="s" title={t('stock.policy.saved')} data-test-subj="policy-stock-saved" />
-              <EuiSpacer size="s" />
-            </>
-          )}
-          {policy?.updated_at && (
-            <EuiText size="xs" color="subdued" data-test-subj="policy-stock-updated">
-              <p>{t('stock.policy.updated', { date: formatDateTime(policy.updated_at), user: policy.updated_by || '—' })}</p>
-            </EuiText>
-          )}
-          {editable && (
-            <>
-              <EuiSpacer size="m" />
-              <EuiButton type="submit" fill isLoading={busy} isDisabled={!dirty || offline.disabled} css={target} data-test-subj="policy-stock-save">
-                {t('stock.policy.save')}
-              </EuiButton>
-              {offline.reason && <EuiText size="xs" color="subdued"><p>{offline.reason}</p></EuiText>}
-            </>
-          )}
-        </EuiForm>
-      )}
-    </EuiPanel>
+    <Paper withBorder p="lg" data-test-subj="policy-stock">
+      <Stack gap="md">
+        <div>
+          <Title order={2} size="h4">{t('stock.policy.title')}</Title>
+          <Text size="sm" c="dimmed">{t('stock.policy.description')}</Text>
+        </div>
+        {loadError && (
+          <ErrorAlert error={loadError} data-test-subj="policy-stock-error">
+            <Button mt="xs" size="xs" variant="outline" color="red" leftSection={<IconRefresh size={14} />} onClick={() => load()} data-test-subj="policy-stock-retry">
+              {t('stock.retry')}
+            </Button>
+          </ErrorAlert>
+        )}
+        {!form && !loadError && <Skeleton height={160} data-test-subj="policy-stock-loading" />}
+        {form && (
+          <form onSubmit={save} noValidate>
+            <Stack gap="lg">
+              {!editable && (
+                <Group gap="xs" data-test-subj="policy-stock-readonly">
+                  <IconLock size={16} aria-hidden />
+                  <Text size="sm">{t('stock.policy.read_only')}</Text>
+                </Group>
+              )}
+              <Section title={t('stock.policy.milling_title')} description={t('stock.policy.milling_help')}>
+                {select('default_milling_destination', 'policy-stock-default-destination', ['t0a', 't0b'])}
+              </Section>
+              <Section title={t('stock.policy.tanks_title')} description={t('stock.policy.tanks_help')}>
+                {select('multi_owner_tank_policy', 'policy-stock-multi-owner', ['warn', 'block'])}
+                {select('mixed_origin_tank_policy', 'policy-stock-mixed-origin', ['confirm', 'warn'])}
+                {toggle('molenda_tank_required', 'policy-stock-molenda-tank')}
+              </Section>
+              <Section title={t('stock.policy.sian_title')} description={t('stock.policy.sian_help', { days: policy?.sian_reg_days ?? 6 })}>
+                {toggle('sian_no_broadband', 'policy-stock-no-broadband')}
+                <Text size="xs" c="dimmed" data-test-subj="policy-stock-sian-term">{t('stock.policy.sian_term', { days: policy?.sian_reg_days ?? 6 })}</Text>
+              </Section>
+              <Section title={t('stock.policy.roles_title')} description={t('stock.policy.roles_help')}>
+                {select('stock_adjustment_roles', 'policy-stock-adjust-roles', ['admins', 'staff'])}
+              </Section>
+              <ErrorAlert error={saveError} data-test-subj="policy-stock-save-error" />
+              {policy?.updated_at && (
+                <Text size="xs" c="dimmed" data-test-subj="policy-stock-updated">
+                  {t('stock.policy.updated', { date: formatDateTime(policy.updated_at), user: policy.updated_by || '—' })}
+                </Text>
+              )}
+              {editable && (
+                <Stack gap={4} align="flex-start">
+                  <Button type="submit" loading={busy} disabled={!dirty || offline.disabled} data-test-subj="policy-stock-save">
+                    {t('stock.policy.save')}
+                  </Button>
+                  {offline.reason && <Text size="xs" c="dimmed">{offline.reason}</Text>}
+                </Stack>
+              )}
+            </Stack>
+          </form>
+        )}
+      </Stack>
+    </Paper>
   )
 }

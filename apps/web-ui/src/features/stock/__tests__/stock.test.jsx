@@ -1,11 +1,11 @@
 import { useState } from 'react'
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { EuiProvider } from '@elastic/eui'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { notifications } from '@mantine/notifications'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { renderUi } from '../../../test/renderUi'
 
-const toasts = []
 vi.mock('../../../notifications/NotificationProvider', () => ({
-  useNotificationContext: () => ({ addToast: (toast) => toasts.push(toast) }),
+  useNotificationContext: () => ({ addToast: () => {} }),
 }))
 
 import undoStore from '../../../lib/undoStore'
@@ -15,12 +15,18 @@ import DestinationBadge from '../DestinationBadge'
 import CustomerStockPanel, { customerStockTab } from '../CustomerStockPanel'
 import StockPolicyPanel from '../StockPolicyPanel'
 import StockOperationFlyout from '../StockOperationFlyout'
-import { isLateDate, kgText, mixedOrigin, parseKg, signedText, tankLabel } from '../stockFormat'
+import { isLateDate, kgText, kindGroup, mixedOrigin, parseKg, signedText, stockErrorText, tankLabel } from '../stockFormat'
+import i18n from '../../../i18n'
+import { ApiError } from '../../../lib/api'
 
 const json = (body, status = 200) => ({ ok: status < 400, status, headers: new Headers(), json: async () => body })
-// the SIAN term the flyouts read for their late hints (useSianTerm, domain review B3)
+// the SIAN term the drawers read for their late hints (useSianTerm)
 const SIAN_TERM = () => json({ sian_reg_days: 6 })
-const wrap = (node) => render(<EuiProvider colorMode="light">{node}</EuiProvider>)
+const wrap = (node) => renderUi(node)
+
+// the toasts on screen (notify), oldest first
+const shownToasts = () => [...document.querySelectorAll('[data-toast-color]')].map((node) => ({ color: node.getAttribute('data-toast-color'), text: node.textContent }))
+const expectToast = (text, color = 'green') => waitFor(() => expect(shownToasts()).toContainEqual({ color, text: expect.stringContaining(text) }))
 const as = (role, extra = {}) => ({ role, username: `e2e.${role}`, ...extra })
 
 // the tanks as the tablet reads them (reduced, no owners) and as the staff do
@@ -47,12 +53,12 @@ const reads = (path) => requests.filter((request) => request.method === 'GET' &&
 
 beforeEach(() => {
   requests = []
-  toasts.length = 0
   undoStore.clearLastAction()
 })
 afterEach(() => {
   vi.unstubAllGlobals()
   undoStore.clearLastAction()
+  notifications.clean()
 })
 
 describe('stock helpers', () => {
@@ -63,6 +69,26 @@ describe('stock helpers', () => {
     expect(signedText('-10.00', 'L')).toBe('-10,00 L')
     expect(tankLabel({ code: 'T001', sian_code: 'S1' })).toBe('S1')
     expect(tankLabel({ code: 'T002', sian_code: '' })).toBe('T002')
+  })
+
+  it('names every movement kind and source action of the server, and files the own account under its chip', () => {
+    // services/stock.py DIRECTIONS and SOURCE_ACTIONS
+    const kinds = ['legacy', 'milling_load', 'molenda_unload', 'molenda_load', 'return_bulk', 'transfer_out', 'transfer_in', 'loss', 'opening_balance',
+      'correction', 'reversal', 'bottling_unload', 'emptying_load', 'own_milling_load', 'purchase_load', 'sold_to_mill_unload', 'sale_unload']
+    expect(kinds.filter((kind) => !i18n.exists(`stock.kinds.${kind}`, { lng: 'it' }) || !i18n.exists(`stock.kinds.${kind}`, { lng: 'en' }))).toEqual([])
+    const actions = ['change_destination', 'undo_delivery', 'new_correction', 'reverse_bottling', 'reverse_finished_goods', 'reopen_milling',
+      'void_oil_purchase', 'void_bulk_sale']
+    expect(actions.filter((action) => !i18n.exists(`stock.source_action.${action}`, { lng: 'it' }) || !i18n.exists(`stock.source_action.${action}`, { lng: 'en' }))).toEqual([])
+    expect(['own_milling_load', 'purchase_load', 'sold_to_mill_unload', 'sale_unload', 'emptying_load'].map(kindGroup))
+      .toEqual(['milling', 'own_account', 'own_account', 'own_account', 'bottling'])
+    expect(i18n.t('tanks.chip_own_account')).toBe('Conto proprio')
+  })
+
+  it('tells the SIAN term of the policy in the late reason, not always 6 days', () => {
+    const t = i18n.t.bind(i18n)
+    expect(stockErrorText(t, new ApiError('x', 400, { code: 'late_reason_required', term_days: 7 }), 'stock.withdrawal.failed'))
+      .toBe('Per una data di oltre 7 giorni fa serve il motivo (da 10 a 200 caratteri).')
+    expect(stockErrorText(t, new ApiError('x', 400, { code: 'late_reason_required' }), 'stock.withdrawal.failed')).toContain('oltre 6 giorni')
   })
 
   it('parse kilos with a comma, at most 2 decimals, and tell late dates and mixed origins apart', () => {
@@ -172,7 +198,7 @@ describe('MillingDestinationField', { timeout: 20_000 }, () => {
 const completedTicket = (batch, extra = {}) => ({ id: 11, queue_number: 7, status: 'completed', provenance: { is_organic: false, certification: '' }, settlement: null, batch, ...extra })
 
 describe('DestinationBadge', { timeout: 20_000 }, () => {
-  it('reads "T0A" for a batch before wave E and "T0B · S1" for a deposit', () => {
+  it('reads "T0A" for an older batch without a mode and "T0B · S1" for a deposit', () => {
     stubFetch(() => json({}))
     wrap(
       <>
@@ -355,7 +381,7 @@ describe('CustomerStockPanel', { timeout: 20_000 }, () => {
     const [post] = writes('/stock/withdrawals/')
     expect(post.body).toEqual({ customer_id: 7, tank_id: 3, kg: '10', occurred_at: millToday(), document_ref: 'DDT 13' })
     expect(post.key).toMatch(/^[0-9a-f-]{36}$/)
-    expect(toasts.at(-1)).toMatchObject({ title: 'Ritiro di 10,00 kg registrato: saldo 480,00 kg', color: 'success' })
+    await expectToast('Ritiro di 10,00 kg registrato: saldo 480,00 kg')
     await waitFor(() => expect(reads('/stock-statement/').length).toBeGreaterThanOrEqual(2))
   })
 
@@ -448,6 +474,22 @@ describe('StockOperationFlyout', { timeout: 20_000 }, () => {
     expect(first.body).toEqual({ from_tank_id: 3, to_tank_id: 4, customer_id: 7, kg: '5.5', reason: 'Pulizia della botte' })
     expect(second.body).toEqual({ ...first.body, acknowledge: ['tank_mixed_origin'] })
     expect(second.key).not.toBe(first.key)
+  })
+
+  it('sends a withdrawal once on a double click, with one Idempotency-Key', async () => {
+    let release
+    stubFetch((url) => (url.includes('/admin-policy/stock/') ? SIAN_TERM() : new Promise((resolve) => { release = resolve })))
+    const onSaved = vi.fn()
+    wrap(<StockOperationFlyout kind="withdrawal" tanks={[STAFF_S1, STAFF_S2]} customer={customer} onClose={vi.fn()} onSaved={onSaved} />)
+    const flyout = screen.getByTestId('stock-withdrawal-flyout')
+    fireEvent.change(within(flyout).getByTestId('stock-withdrawal-tank'), { target: { value: '3' } })
+    fireEvent.change(within(flyout).getByTestId('stock-withdrawal-kg'), { target: { value: '10' } })
+    fireEvent.click(within(flyout).getByTestId('stock-withdrawal-save'))
+    fireEvent.click(within(flyout).getByTestId('stock-withdrawal-save'))
+    await waitFor(() => expect(writes('/stock/withdrawals/')).toHaveLength(1))
+    release(json({ movement: { id: 94 }, balance_kg: '490.00', warnings: [] }, 201))
+    await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1))
+    expect(writes('/stock/withdrawals/')).toHaveLength(1)
   })
 
   it("records a loss of the mill's oil with its reason", async () => {
