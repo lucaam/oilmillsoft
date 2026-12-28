@@ -1,29 +1,6 @@
-"""The certification of the mill's DOP/IGP oil (domain fix of wave H, A-2; guida v6 §8.11.5 p. 70,
-§11.2 pp. 104-108).
-
-The milling gives DOP/IGP oil "atto a divenire" (origin "13"); when the control body certifies it,
-the C9 "Certificazione olio DOP/IGP" changes its origin to "12" (DOP/IGP) with the certificate's
-reference as its document. Only certified oil is packaged and sold to the consumer as DOP/IGP (p.
-107), so the label's DOP/IGP statement (services.labels.dop_certified) rests on this fact.
-
-A ``DopCertification`` certifies the mill's oil in one tank from ``certified_at`` until the tank's
-next load: oil loaded later (even "atto a divenire" of the same denomination) makes the tank "atto a
-divenire" again (p. 107: the oil a mix gives takes only the origin "13").
-
-- ``record(data, actor)`` (STAFF): ``{tank_id, kg, certificate_number, certificate_date,
-  certifying_body, certified_at?}``. ``certified_at`` not in the future (default now) and not before
-  the certificate's date nor ``sian_registry_start_date``; the mill's oil in the tank then is of one
-  DOP/IGP provenance (409 ``certification_not_dop``, ``tank_mixed_origin``) and has at least ``kg``
-  (409 ``certification_exceeds_stock``). Its SIAN line is ``dop_cert:<id>`` (C9, origin "12").
-- ``void(pk, reason, actor)`` (ADMINS): never edited nor deleted; 409 ``certification_in_use`` when a
-  lot was bottled as certified from it, ``already_voided``.
-- ``certification_at(tank_id, moment, ...)``: the live certification of the tank's oil at ``moment``
-  (after its last load); ``run_certification(run)``: the one a lot was bottled under.
-
-Under the tank's lock (§1.4: the tank, then the SIAN rows); audit ``sian.certification_recorded`` /
-``sian.certification_voided`` with ids, kg, codes and the certificate's number and date (no personal
-data: the certifying body is a company and stays out of the audit); ``sian.updated`` after the commit.
-"""
+"""The certification of the mill's DOP/IGP oil: the C9 turns the origin "13" (atto a divenire) into
+"12" for the mill's oil of one tank, from ``certified_at`` until the tank's next load (guida SIAN v6
+§8.11.5 p. 70, §11.2 pp. 104-108). Locks: the tank, then the SIAN rows (§1.4)."""
 
 from datetime import date, datetime, timedelta
 from decimal import Decimal, InvalidOperation
@@ -110,7 +87,7 @@ def certification_at(tank_id, moment, *, certification=None, name=None):
 
 def run_certification(run):
     """The certification a lot of DOP/IGP oil was bottled under (its tank's at the bottling, of the lot's
-    provenance), else None (A-2: the C9 after the tank's last load and before the bottling)."""
+    provenance), else None (the C9 after the tank's last load and before the bottling)."""
     if run is None or not run.certification:
         return None
     moment = run.tank_movement.moved_at if run.tank_movement_id else run.performed_at

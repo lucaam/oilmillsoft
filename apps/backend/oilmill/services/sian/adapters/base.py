@@ -1,19 +1,6 @@
-"""The interface of an export adapter of the SIAN register (docs/specs/amministrazione-sian-
-pacchetti.md §9.3, "Interfaccia dell'adattatore").
-
-An adapter turns confirmed lines into a file to load on the SIAN portal and reads the outcome
-file back. A new record layout (the official S-AGE-ABAA-C3-11002) is a new module and a new entry
-of the registry (``adapters.register``): drafts, checks and review do not change.
-
-- ``code``, ``version``, ``official`` (an official layout makes ``establishment_code`` a block);
-- ``render(submission, operations, subjects, tanks) -> (filename, bytes, content_type)``: the
-  ``operations`` in the order of the register (date, ``registration_seq``), each with
-  ``original_sian_number`` (the SIAN number of the line a revision corrects, "" otherwise) and
-  ``policy`` the AdminPolicy; ``subjects`` the customers of the lines, ``tanks`` their tanks.
-  The file name never holds a customer's identifier: the mill's may appear (its establishment
-  code, the CUAA of the operator in the official layout);
-- ``parse_outcome(data) -> list[OutcomeLine]``; ``OutcomeFileInvalid`` for a file it cannot read.
-"""
+"""The interface of a SIAN export adapter: ``render`` turns the confirmed lines into a file for the
+portal, ``parse_outcome`` reads the outcome back. A new record layout (the official
+S-AGE-ABAA-C3-11002) is a new adapter; a file name never holds a customer's identifier."""
 
 from dataclasses import dataclass
 

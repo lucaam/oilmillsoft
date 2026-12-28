@@ -1,28 +1,7 @@
-"""``provisional_csv_v0``: the provisional, **unofficial** export of the SIAN register
-(docs/specs/amministrazione-parere-ondata-f.md §2, "Export provisional_csv_v0", which prevails on
-amministrazione-sian-pacchetti.md §9.3). It is not the S-AGE-ABAA-C3-11002 layout: it serves the
-review and the manual entry on the portal, with more columns than needed so that the mapping to
-OPERREGI will be one to one.
-
-A ZIP named ``sian-<establishment code or "stabilimento">-<YYYYMMDD-HHMM>-<id>.zip`` (never a
-customer's identifier) with:
-- ``LEGGIMI.txt``: what the format is, the establishment, the generation time, the sha256 of the
-  files;
-- ``operazioni.csv``: one row per line in the order (date, ``registration_seq``), UTF-8 with a
-  BOM (a spreadsheet then reads the accents right), ``;``, decimal point, dates ``YYYY-MM-DD``,
-  times ``HH:MM``, flags ``S``/``N``; columns ``OPERATION_COLUMNS``: the values at the start and
-  at the end of a transfer or a change (``*_fine``), no origin for the lampante (guida v6 §7.6
-  p. 55), the fields of the DOP/IGP oil (§11.2 pp. 105-106);
-- ``soggetti.csv`` (ANAGFCTO, provisional): ``SUBJECT_COLUMNS``;
-- ``recipienti.csv`` (ANAGSILO, provisional): ``TANK_COLUMNS``, the capacity in kg.
-
-The free texts (names, document numbers, notes, reasons, descriptions, specific origins) go
-through ``spreadsheet.text_cell``: a cell starting with ``=``, ``+``, ``-``, ``@`` gets an
-apostrophe, so a spreadsheet never runs it as a formula (CSV injection).
-
-The outcome is ``esiti.csv`` with ``id_riga;revisione;esito;numero_operazione_sian;messaggio``,
-``esito`` one of ``ACQUISITA``, ``ACQUISITA_CON_ERRORI``, ``RESPINTA``, ``IN_LAVORAZIONE``.
-"""
+"""``provisional_csv_v0``: the unofficial export (not the S-AGE-ABAA-C3-11002 layout) for the review
+and the manual entry on the portal: a ZIP with LEGGIMI.txt, operazioni.csv, soggetti.csv (ANAGFCTO)
+and recipienti.csv (ANAGSILO) in UTF-8 with a BOM and ``;``. Free texts go through ``text_cell`` (no
+CSV injection); the outcome file is ``esiti.csv``."""
 
 import csv
 import hashlib
@@ -69,7 +48,7 @@ OPERATION_COLUMNS = (
     "data_raccolta", "ora_raccolta", "data_molitura", "ora_molitura", "annata", "serie_collarini_dal", "serie_collarini_al",
     "capacita_confezione", "data_certificato", "numero_certificato",
     "tipo_documento", "numero_documento", "data_documento", "note", "motivo_rettifica",
-    # wave G (WG-S): the pomace of the G*/TG* lines, in kg (guida v6 §9.5.3)
+    # the pomace of the G*/TG* lines, in kg (guida v6 §9.5.3)
     "kg_sansa_carico", "kg_sansa_scarico",
 )
 SUBJECT_COLUMNS = ("cuaa", "codice_soggetto_sian", "denominazione", "comune_istat", "tipo_soggetto", "provincia")
@@ -106,7 +85,7 @@ def _time(value) -> str:
 
 def quantities(operation) -> dict:
     """The quantity columns of a line by what its code does (carico, scarico). A loss (SP, TP1)
-    is an unload of the oil: ``kg_olio_scarico`` (M8; ``kg_perdite_cali`` stays for the official
+    is an unload of the oil: ``kg_olio_scarico`` (``kg_perdite_cali`` stays for the official
     layout's own column)."""
     code = operation.code.code if operation.code_id else ""
     kg, liters = text(operation.oil_kg) or "", text(operation.oil_liters) or ""

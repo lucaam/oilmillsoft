@@ -1,14 +1,8 @@
-"""The office's actions on the SIAN register (docs/specs/amministrazione-sian-pacchetti.md §9.3,
-§9.4; amministrazione-parere-ondata-f.md §2): edit a draft, check, confirm (four eyes by policy),
-withdraw a confirmation, discard, correct a line sent (revision), record a line entered by hand on
-the portal; the codes, the customer's subject code, the ``sian`` policy, the deadlines.
-
-Every write locks the lines (§1.4: the SIAN lines by increasing id, then the counter of the
-progressive; a rettifica and a manual entry, which write a new line, lock the tanks of the key
-before its rows, ``lock_key_tanks``), recomputes the derived fields from the source where the
-rules say so (decision 1), writes an AuditEvent with the actor and publishes ``sian.updated`` after the commit. Refusals are
-``SianError`` with a stable code. The permissions are the views' (``sian_confirm_roles``).
-"""
+"""The office's actions on the SIAN register: edit a draft, check, confirm (four eyes by policy),
+withdraw a confirmation, discard, correct a line sent, record a line entered by hand on the portal;
+the codes, the customer's subject code, the ``sian`` policy, the deadlines. Locks (§1.4): the tanks
+of a key before its rows when a new line is written, the SIAN lines by increasing id, the counter
+of the progressive last. The permissions are the views' (``sian_confirm_roles``)."""
 
 import re
 import uuid
@@ -57,7 +51,7 @@ LINE_RELATED = (
     "submission", "confirmed_by", "second_confirmed_by", "created_by", "principal_customer",
 )
 MAX_IDS = 500
-# the fields of the DOP/IGP oil the office completes (guida v6 §11.2 pp. 105-106; A3)
+# the fields of the DOP/IGP oil the office completes (guida v6 §11.2 pp. 105-106)
 DOP_EDITABLE_FIELDS = frozenset(sources.DOP_FIELD_NAMES)
 EDITABLE_FIELDS = frozenset({
     "document_type", "document_number", "document_date", "notes", "category", "category_end", "code", "operation_date",
@@ -262,7 +256,7 @@ def _deadline_reason(value):
 
 def needs_two(line, policy) -> bool:
     """Four eyes: the policy for every line, or ``sian_rettifica_four_eyes`` for a revision of a
-    line already sent (decision 7)."""
+    line already sent."""
     if policy.sian_four_eyes:
         return True
     if policy.sian_rettifica_four_eyes and line.revision > 0:
@@ -280,7 +274,7 @@ def _parse_acknowledge(value):
 
 
 def confirm(ids, *, actor, acknowledge=None, deadline_reason=None):
-    """``POST /sian/operations/confirm/`` (§9.3 "Stati e conferma"): returns ``(results, status)``.
+    """``POST /sian/operations/confirm/``: returns ``(results, status)``.
     For each line: a ``block`` failed → ``check_failed``; a ``warn`` not in ``acknowledge`` (or
     ``deadline`` without a valid ``deadline_reason``) → ``confirmation_required``; else
     ``confirmed``, or ``awaiting_second`` with four eyes, then ``confirmed`` by a second, different
@@ -405,7 +399,7 @@ def unconfirm(pk, *, reason, actor):
 
 def discard(pk, *, reason, actor):
     """A draft ``cancelled`` with the marker of the discard: neither the hooks nor ``rebuild``
-    bring it back (§9.3)."""
+    bring it back."""
     reason = clean_reason(reason)
     with transaction.atomic():
         line = line_for_update(pk)
@@ -430,7 +424,7 @@ def discard(pk, *, reason, actor):
 
 
 def rettifica(pk, *, reason, actor, action=UPDATE):
-    """A revision of a line already sent (§9.3 "Immutabilità"): ``update`` (the derived fields of
+    """A revision of a line already sent: ``update`` (the derived fields of
     the source now; the office then edits document and notes) or ``cancel`` (the original's
     quantities). 409 ``rettifica_requires_sent``, ``rettifica_exists`` (a newer revision is open),
     ``source_missing`` (an update of a fact that is gone: cancel it), ``already_cancelled``,
@@ -507,7 +501,7 @@ def _mark_manual(line, *, actor, day, number, reason):
 
 
 def _save_manual(line, *, creating):
-    """The new line in a savepoint (BASSO 8): a hook writing the same (key, revision) meanwhile is
+    """The new line in a savepoint: a hook writing the same (key, revision) meanwhile is
     a 409 to retry, never a 500."""
     if not creating:
         line.save()
@@ -539,7 +533,7 @@ def _kg(value, field="oil_kg"):
 
 
 def record_manual_without_fact(data, *, actor):
-    """A line entered by hand on the portal with no fact of the system behind it (fix round A1):
+    """A line entered by hand on the portal with no fact of the system behind it:
     a classification or a change of category (T10/T11 of a customer's oil, O0/O1 of the mill's)
     or the generic Z (notes mandatory). Key ``manual:<hex>``; ``accepted``, ``manual_entry``; it
     counts in the register view of the stock like any line (a TL of extra vergine after a manual
@@ -769,7 +763,7 @@ def _edits(line, data, policy):
                                 hint="state")
             changes[field] = _bool(value, field)
             if changes[field]:
-                # wave G (WG-Q): only on a milling eligible to the mention, with the line's system
+                # only on a milling eligible to the mention, with the line's system
                 from ..quality_cold import cold_flag_refusal
 
                 refusal = cold_flag_refusal(line.milling_batch_id, field, category=changes.get("category", line.category))
@@ -808,7 +802,7 @@ def _edits(line, data, policy):
             row = register.code_row(value.strip(), line.operation_date) if isinstance(value, str) and value.strip() else None
             if row is None:
                 raise SianError(400, "invalid_code", "Codice dell'operazione sconosciuto.", field=field)
-            # wave G (WG-S): a line of the pomace takes a G/TG code, a line of the oil never one
+            # a line of the pomace takes a G/TG code, a line of the oil never one
             if (row.code in POMACE_CODES) != sources.is_pomace_key(line.source_key):
                 raise SianError(400, "invalid_code", "La sansa si registra con i codici G e TG, l'olio con gli altri.",
                                 field=field)
@@ -846,7 +840,7 @@ def _edit_view(line, fields):
 
 
 def patch(pk, data, *, actor):
-    """``PATCH /sian/operations/{id}/`` of a draft (§9.3 "Campi modificabili"), with a reason: the
+    """``PATCH /sian/operations/{id}/`` of a draft, with a reason: the
     document, the notes, the category of a load (of an unload whose stock has none), the code of a
     line without one, the date of a T0A/T0B within its bounds, the cold flags of a production. 400
     ``reason_required``, ``field_derived`` (with ``hint``), ``unknown_field``, ``invalid_*``; 409
@@ -906,7 +900,7 @@ def dependent_keys(line) -> list:
 
 def _resync_dependents(keys, *, actor):
     """``keys`` (``dependent_keys``, locked with the line by the caller) synced one at a time:
-    BASSO 7, every row of every key is locked by increasing id before the first sync."""
+    every row of every key is locked by increasing id before the first sync."""
     register.lock_keys(keys)
     changed = []
     for key in keys:
@@ -1127,7 +1121,7 @@ def due_filter(state, day, policy=None) -> Q:
 
 
 def due_counts(day, policy=None) -> dict:
-    """§9.3 "Scadenzario": ``{due_soon, overdue}`` (``due_filter``; a line uploaded and waiting
+    """``{due_soon, overdue}`` (``due_filter``; a line uploaded and waiting
     for its outcome is not late)."""
     policy = policy or AdminPolicy.objects.filter(pk=1).first() or AdminPolicy()
     return {"due_soon": SianOperation.objects.filter(due_filter("soon", day, policy)).count(),

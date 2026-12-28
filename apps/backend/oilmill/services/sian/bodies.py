@@ -165,7 +165,7 @@ def line_body(line, *, today, warning_days, tolerance, measured, is_head=True, d
         "is_third_party": line.is_third_party,
         "customer": {"id": customer.id, "customer_number": customer.customer_number, "name": customer.full_name,
                      "has_subject_code": bool(customer.sian_subject_code)} if customer is not None else None,
-        # WH-P: the "committente" of a triangulation of the own account (guida v6 p. 83): id and number (the
+        # the "committente" of a triangulation of the own account (guida v6 p. 83): id and number (the
         # STAFF's page; its name is in the customer's page, never here)
         "principal_customer_id": line.principal_customer_id,
         "principal_customer": {"id": principal.id, "customer_number": principal.customer_number} if principal is not None else None,
@@ -182,7 +182,7 @@ def line_body(line, *, today, warning_days, tolerance, measured, is_head=True, d
         "oil_kg": text(line.oil_kg),
         "oil_liters": text(line.oil_liters),
         "measured": measured_body(line, measured, tolerance),
-        "pomace_kg": text(line.pomace_kg),  # wave G: the G*/TG* lines (WG-S)
+        "pomace_kg": text(line.pomace_kg),  # the G*/TG* lines
         "is_pomace": is_pomace(line),
         "category": line.category,
         "category_end": line.category_end,
@@ -287,7 +287,7 @@ def source_body(line) -> dict:
         return {"kind": "classification", "classification_id": int(groups["classification"]), "tank_id": line.tank_id}
     if groups.get("manual"):
         return {"kind": "manual"}
-    if groups.get("pomace"):  # wave G (WG-S): a pomace exit or return
+    if groups.get("pomace"):  # a pomace exit or return
         return {"kind": "pomace", "movement_id": int(groups["pomace"])}
     if groups.get("pomace_inventory"):
         return {"kind": "pomace_inventory", "inventory_id": int(groups["pomace_inventory"])}

@@ -1,21 +1,6 @@
-"""The file of the confirmed SIAN lines and its outcome (docs/specs/amministrazione-sian-
-pacchetti.md §9.3 "Invio in due passi"; amministrazione-parere-ondata-f.md §2 decision 8 and the
-deadlines).
-
-1. ``export(ids)``: lines ``confirmed`` only (409 ``not_confirmed``), checked again at the export
-   (``source_unchanged``, the register's stock of the lines sent plus those of the file: 409
-   ``export_check_failed``), rendered by the adapter of the policy into ``SianSubmission.content``
-   with its sha256 (never under MEDIA); the lines become ``exported``. Audit ``sian.exported``
-   without the content.
-2. ``download`` (audit ``sian.file_downloaded``), ``mark_uploaded`` (the file was loaded on the
-   portal by hand: ``uploaded_at`` is what the lateness is measured on).
-3. ``import_outcome``: the adapter's outcome file, or the lines in JSON ``[{operation_id, outcome,
-   sian_operation_number?, message?}]`` with ``outcome`` ``accepted``, ``accepted_with_errors``,
-   ``rejected`` or ``processing`` (nothing changes). Atomic: a line that is not in the file is a
-   400 ``outcome_line_unknown`` and nothing changes. A rejected line gets a new revision in draft
-   (``register.sync``). The file's own outcome (``outcome_status``): ``acquired``,
-   ``acquired_with_errors``, ``rejected``, ``processing``.
-"""
+"""The file of the confirmed SIAN lines and its outcome: ``export`` checks the lines again and stores
+the adapter's file in the database (never under MEDIA), ``mark_uploaded`` records the manual upload
+(the lateness is measured on it), ``import_outcome`` is atomic and gives a rejected line a new draft."""
 
 import hashlib
 import json
