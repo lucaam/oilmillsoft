@@ -289,6 +289,9 @@ class CatalogueView(APIView):
             "date": today.isoformat(),
             "price_list": {"id": price_list.id, "name": price_list.name, "valid_from": price_list.valid_from.isoformat()}
             if price_list else None,
+            # the prices are the customer's: the sale prices the same (services.retail.article_quote)
+            "customer_id": customer.id if customer else None,
+            "price_basis": "member" if customer is not None and customer.is_member else "non_member",
             "products": products, "byproducts": by_products,
         })
 

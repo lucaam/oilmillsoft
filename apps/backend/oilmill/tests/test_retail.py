@@ -475,6 +475,22 @@ def test_the_price_comes_from_the_list_with_its_own_rate():
     assert (sale.total_amount, sale.lines.get().amount) == (D("12.48"), D("12.00"))
 
 
+def test_the_catalogue_says_whose_prices_it_shows_and_a_members_sale_takes_them(office):
+    run, _fmt, article, item = h.counter(units=20)
+    item.price_member = D("10.0000")
+    item.save(update_fields=["price_member"])
+    member = CustomerFactory(is_member=True)
+    anonymous = office.get(h.CATALOGUE).json()
+    assert (anonymous["customer_id"], anonymous["price_basis"], anonymous["products"][0]["unit_gross"]) == (
+        None, "non_member", "12.00")
+    priced = office.get(h.CATALOGUE, {"customer_id": member.id}).json()
+    assert (priced["customer_id"], priced["price_basis"], priced["products"][0]["unit_gross"]) == (member.id, "member", "10.00")
+    # the split on the catalogue of the customer adds up to the sale's total
+    made = h.post(office, h.SALES, {"lines": [line(run, article, 2)], "customer_id": member.id, "amount_cash": "20.00"})
+    assert made.status_code == 201, made.content
+    assert made.json()["sale"]["total_amount"] == "20.00"
+
+
 def test_the_lot_must_be_the_mills_labelled_of_the_articles_format_and_category():
     run, fmt, article, _item = h.counter(units=20)
     _customer, _storage, _order, customer_run, five, _one = criteria_lot()
