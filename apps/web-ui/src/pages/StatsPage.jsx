@@ -29,7 +29,8 @@ export default function StatsPage() {
   const [tab, setTab] = useTabParam(TABS)
   return (
     <Page
-      title={t('campaign_stats.page_title')}
+      title={t('nav.stats')}
+      help="stats"
       description={tab === 'campaigns' ? t('campaign_stats.description') : t('stats.description')}
       tabs={TABS.map((id) => ({ value: id, label: t(`campaign_stats.tab.${id}`), 'data-test-subj': TAB_SUBJECTS[id] }))}
       tab={tab}

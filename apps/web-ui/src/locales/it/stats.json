@@ -1,16 +1,14 @@
 {
   "stats": {
     "loading": "Caricamento statistiche...",
-    "title": "Statistiche Operative",
     "kpi_kg_hour_actual": "Kg / ora (reale)",
     "kpi_liters_hour_actual": "Litri / ora (reale)",
     "kpi_avg_milling_minutes": "Tempo medio molitura (min)",
-    "recent_weighings_trend": "Pesate recenti (trend)",
     "queue_predictions": "Coda e previsioni",
     "queued_now": "In coda",
     "milling_now": "In molitura",
     "free_slots": "Slot liberi",
-    "description": "Panoramica dell'andamento operativo e della capacità di molitura.",
+    "description": "Capacità di molitura, ultimi 14 giorni e coda.",
     "trends_title": "Andamento degli ultimi 14 giorni",
     "trend_weighed": "Kg pesati",
     "trend_milled": "Kg moliti",

@@ -335,8 +335,9 @@ export default function AuditPage() {
 
   return (
     <Page
-      title={t('audit.title')}
+      title={t('nav.audit')}
       description={t('audit.subtitle')}
+      help="audit"
       actions={(
         <Button variant="default" leftSection={<IconRefresh size={16} />} onClick={fetchEvents} loading={loading} data-test-subj="audit-refresh">
           {t('audit.refresh')}
@@ -365,7 +366,7 @@ export default function AuditPage() {
         onQueryChange={onQueryChange}
         bulkActions={[{ name: t('audit.undo'), icon: IconArrowBackUp, color: 'warning', 'data-test-subj': 'audit-bulk-undo', onClick: askBulkUndo, disabled: offline.disabled, disabledReason: offline.reason }]}
         rowHeader="description"
-        caption={t('audit.title')}
+        caption={t('nav.audit')}
         searchProps={{ placeholder: t('audit.search') }}
         initialSort={{ field: 'created_at', direction: 'desc' }}
         noItemsMessage={t('audit.none_found')}

@@ -237,7 +237,7 @@ export default function UsersPage({ user }) {
     },
     { id: 'full_name', field: 'full_name', name: t('users.name_col'), render: (value, target) => value || target.email || '—' },
     { id: 'email', field: 'email', name: t('users.email'), defaultHidden: true, render: (value) => value || '—' },
-    { id: 'role', field: 'role_label', name: t('users.role_col'), render: (_value, target) => <StatusBadge variant="outline" data-test-subj="users-role">{target.role_label}</StatusBadge> },
+    { id: 'role', field: 'role_label', name: t('users.role_col'), render: (_value, target) => <Text size="sm" span data-test-subj="users-role">{target.role_label}</Text> },
     {
       id: 'is_active',
       field: 'is_active',
@@ -305,7 +305,8 @@ export default function UsersPage({ user }) {
 
   return (
     <Page
-      title={t('users.title')}
+      title={t('nav.users')}
+      help="users"
       actions={(
         <OnlineOnly>
           <Button leftSection={<IconPlus size={16} />} onClick={() => { setShowCreate(true); setCreateError('') }} data-test-subj="users-new">
@@ -347,7 +348,7 @@ export default function UsersPage({ user }) {
 
       {showCreate && (
         <FormDrawer
-          title={t('users.create_new')}
+          title={t('users.new_user')}
           size="sm"
           onClose={closeCreate}
           busy={saving}

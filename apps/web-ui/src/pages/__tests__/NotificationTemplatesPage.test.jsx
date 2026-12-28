@@ -80,9 +80,14 @@ describe('NotificationTemplatesPage', { timeout: 20_000 }, () => {
     expect(calls.find((call) => call.method === 'POST').body).toEqual({ subject: '', body: 'Olio pronto: {oil_kg} kg', ticket_id: 41 })
   })
 
-  it('shows a failed load as an error', async () => {
+  it('shows a failed load as an error with a retry, not as "no templates"', async () => {
     answers['GET /notification-templates/'] = () => json({ detail: 'Servizio non disponibile.' }, 503)
     renderPage()
     expect(await screen.findByTestId('notice-templates-error')).toHaveTextContent('Servizio non disponibile.')
+    expect(screen.queryByText('Nessun template')).toBeNull()
+    answers['GET /notification-templates/'] = () => json([SMS])
+    fireEvent.click(screen.getByTestId('notice-templates-error-retry'))
+    expect(await screen.findByTestId('notice-template-row-oil_ready-sms-it')).toBeInTheDocument()
+    expect(screen.queryByTestId('notice-templates-error')).toBeNull()
   })
 })

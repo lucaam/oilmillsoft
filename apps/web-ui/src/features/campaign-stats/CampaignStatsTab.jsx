@@ -230,7 +230,8 @@ export default function CampaignStatsTab() {
       kgColumn('delta_kg', 'campaign_stats.col.delta_kg'),
       percentColumn('delta_percent', 'campaign_stats.col.delta_percent'),
     ] : []),
-    ...millingColumns,
+    // the partite and the oil in the column chooser: a customer's row reads by its kilos and yield
+    ...millingColumns.map((column) => (column.field === 'yield_percent_value' ? column : { ...column, defaultHidden: true })),
   ]
   const zoneColumns = [
     { field: 'zone_name', name: t('campaign_stats.col.zone'), hideable: false },

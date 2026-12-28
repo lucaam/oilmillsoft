@@ -185,10 +185,10 @@ test.describe('Shell and Admin Flows', () => {
 
     const routeChecks = [
       { route: '/#/stats', text: /Statistiche|Statistics|Operational Statistics/i },
-      { route: '/#/audit', text: /Movimenti|Audit/i },
+      { route: '/#/audit', text: /Registro attività|Activity log/i },
       { route: '/#/tablet_customers', text: /Vista tablet|Tablet view/i },
       { route: '/#/revenue_today', text: /Ricavi stimati|Estimated revenue/i },
-      { route: '/#/debug', text: /Debug panel|Pannello debug/i },
+      { route: '/#/debug', text: /Pulisci il database di produzione|Clean the production database/i },
     ]
 
     for (const check of routeChecks) {

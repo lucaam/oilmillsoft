@@ -53,25 +53,28 @@ export default function NotificationTemplatesPage() {
   ]
 
   return (
-    <Page title={t('nav.notification_templates')} description={t('notices.templates_description')}>
-      <ErrorAlert error={error} data-test-subj="notice-templates-error" />
-      <Box data-test-subj="notice-templates-table">
-        <DataTable
-          items={templates}
-          columns={columns}
-          loading={loading}
-          searchable={false}
-          caption={t('nav.notification_templates')}
-          rowProps={(item) => ({ 'data-test-subj': `notice-template-row-${keyOf(item)}` })}
-          primaryAction={(item) => ({
-            name: t('notices.edit'),
-            icon: IconPencil,
-            onClick: () => setEditing(item),
-            'data-test-subj': `notice-template-edit-${keyOf(item)}`,
-          })}
-          noItemsMessage={t('notices.no_templates')}
-        />
-      </Box>
+    <Page title={t('nav.notification_templates')} description={t('notices.templates_description')} help="notification_templates">
+      <ErrorAlert error={error} onRetry={load} data-test-subj="notice-templates-error" />
+      {/* a failed first read is that error, never "no templates" */}
+      {!(error && templates.length === 0) && (
+        <Box data-test-subj="notice-templates-table">
+          <DataTable
+            items={templates}
+            columns={columns}
+            loading={loading}
+            searchable={false}
+            caption={t('nav.notification_templates')}
+            rowProps={(item) => ({ 'data-test-subj': `notice-template-row-${keyOf(item)}` })}
+            primaryAction={(item) => ({
+              name: t('notices.edit'),
+              icon: IconPencil,
+              onClick: () => setEditing(item),
+              'data-test-subj': `notice-template-edit-${keyOf(item)}`,
+            })}
+            noItemsMessage={t('notices.no_templates')}
+          />
+        </Box>
+      )}
       {editing && (
         <TemplateDrawer
           template={editing}

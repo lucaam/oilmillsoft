@@ -257,7 +257,7 @@ export default function SettingsPage({ user, refreshUser }) {
   const togglePref = (type) => setUserPrefs((previous) => (previous.includes(type) ? previous.filter((item) => item !== type) : [...previous, type]))
 
   return (
-    <Page title={t('nav.settings')}>
+    <Page title={t('nav.settings')} help="settings">
       <Paper withBorder p="lg" maw={1100}>
         <form onSubmit={handleSaveUserPrefs} noValidate>
           <Stack gap="md">

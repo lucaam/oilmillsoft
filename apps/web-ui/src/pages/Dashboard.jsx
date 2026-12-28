@@ -111,7 +111,8 @@ export default function Dashboard({ user }) {
 
   return (
     <Page
-      title={t('dashboard.title')}
+      title={t('nav.dashboard')}
+      help="dashboard"
       description={(
         <>
           {t('dashboard.welcome', { name: user?.first_name || user?.username })}
@@ -125,7 +126,7 @@ export default function Dashboard({ user }) {
       )}
       actions={(
         <SegmentedControl
-          aria-label={t('dashboard.title')}
+          aria-label={t('dashboard.period')}
           data={PERIODS.map((item) => ({ value: item.key, label: t(item.labelKey) }))}
           value={period}
           onChange={setPeriod}
@@ -259,10 +260,7 @@ export default function Dashboard({ user }) {
       <Paper withBorder p="md">
         <Stack gap="md">
           <Group justify="space-between" align="flex-start">
-            <div>
-              <Title order={2} size="h4">{t('dashboard.tanks_fill')}</Title>
-              <Text size="sm" c="dimmed">{t('dashboard.tanks_desc')}</Text>
-            </div>
+            <Title order={2} size="h4">{t('dashboard.tanks_fill')}</Title>
             <Text size="sm" fw={600}>{t('dashboard.storage_tanks', { count: totals.storage_tanks ?? 0 })}</Text>
           </Group>
           <DataTable

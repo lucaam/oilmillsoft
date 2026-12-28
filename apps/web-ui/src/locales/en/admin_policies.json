@@ -1,6 +1,6 @@
 {
   "admin_policies": {
-    "description": "The rules the office applies: caps, policies, roles and terms. Every change is recorded in the Audit.",
+    "description": "Caps, policies, roles and terms the office applies; every change goes to the Activity log.",
     "tabs": {
       "compliance": "Compliance",
       "stock": "Stock",

@@ -1,8 +1,5 @@
 {
   "settings": {
-    "loading": "Caricamento impostazioni...",
-    "op_loading": "Caricamento impostazioni operative...",
-    "sso_loading": "Caricamento impostazioni SSO...",
     "weighing_load_failed": "Impossibile caricare le impostazioni delle pesate.",
     "operational_load_failed": "Impossibile caricare le impostazioni operative.",
     "weighing_saved": "Impostazioni delle pesate salvate.",
@@ -16,12 +13,12 @@
     "prefs_title": "Preferenze personali",
     "prefs_description": "Valgono solo per il tuo utente: viste a schermo intero e notifiche ricevute.",
     "autoclose": "Schermo intero automatico sulle viste tablet e pubblica",
-    "autoclose_help": "Aprendo la vista tablet clienti o la vista pubblica, l'interfaccia passa da sola a schermo intero.",
+    "autoclose_help": "La vista tablet e la vista pubblica si aprono a schermo intero.",
     "notifications": "Notifiche",
     "prefs_save": "Salva preferenze",
     "save": "Salva",
     "weighing_title": "Pesate e tara",
-    "weighing_description": "Tara delle pesate che arrivano con il solo lordo: ogni cassone pesa la tara indicata; se il numero di cassoni non è dato, fino al limite si conta un cassone, oltre il lordo diviso il limite arrotondato per eccesso.",
+    "weighing_description": "Tara per cassone delle pesate che arrivano con il solo lordo.",
     "box_tare": "Tara per cassone",
     "box_limit": "Peso massimo per un cassone",
     "milling_title": "Molitura e tempi attesi",

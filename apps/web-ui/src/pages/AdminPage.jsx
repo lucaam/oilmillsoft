@@ -309,7 +309,7 @@ export default function AdminPage({ user }) {
 
   if (!isAdmin) {
     return (
-      <Page title={t('admin.title')}>
+      <Page title={t('nav.admin')}>
         <EmptyState icon={<IconLock size={40} stroke={1.5} />} title={t('admin.restricted_title')} description={t('admin.restricted_body')} />
       </Page>
     )
@@ -367,7 +367,7 @@ export default function AdminPage({ user }) {
                   value={mode}
                   disabled={scaleLoading}
                   label={<Text fw={600} size="sm" span>{t(`admin.scale.transport.${mode}.title`)}</Text>}
-                  description={`${t(`admin.scale.transport.${mode}.desc`)} ${t(`admin.scale.transport.${mode}.hint`)}`}
+                  description={t(`admin.scale.transport.${mode}.desc`)}
                   wrapperProps={{ 'data-test-subj': `admin-transport-${mode}` }}
                 />
               ))}
@@ -528,8 +528,9 @@ export default function AdminPage({ user }) {
   const content = { branding: brandingTab, scale: scaleTab, sso: ssoTab, notifications: notificationsTab }[tab]
   return (
     <Page
-      title={t('admin.title')}
+      title={t('nav.admin')}
       description={t('admin.description')}
+      help="admin"
       tabs={TABS.map((id) => ({ value: id, label: t(`admin.tabs.${id}`), 'data-test-subj': `admin-tab-${id}` }))}
       tab={tab}
       onTabChange={setTab}

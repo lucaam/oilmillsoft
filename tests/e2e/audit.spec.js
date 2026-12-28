@@ -22,7 +22,7 @@ test.describe('Movimenti', () => {
     }), 'manual partita for C0054')
     try {
       await page.goto('/audit')
-      await expect(page.getByRole('heading', { level: 1 })).toContainText(/Movimenti|Audit/i)
+      await expect(page.getByRole('heading', { level: 1 })).toContainText(/Registro attività|Activity log/i)
 
       let optionCount
       await test.step('Choose the type: the options stay all there', async () => {

@@ -5,7 +5,7 @@
     "reminder_title": "Payment summary to the customer",
     "reminder_bulk_title": "Payment summary: {{count}} credits",
     "reminder_intro": "The customer gets the summary of the batch with a neutral subject, at their own contact only.",
-    "reminder_bulk_intro": "One message per customer, about the most overdue credit and with the total to pay; the preview is the first credit's.",
+    "reminder_bulk_intro": "One message per customer, about the most overdue credit; the preview is the first credit's.",
     "reminder_channels": "Channels",
     "reminder_no_channel": "Choose at least one channel",
     "reminder_preview": "Preview",
@@ -24,7 +24,7 @@
     "reminder_results_none": "No summary sent",
     "uncertain": "Outcome unknown: check the notice status before pressing again",
     "sending_now": "Notice being sent",
-    "public_base_url_missing": "The mill's public address is not configured (OILMILL_PUBLIC_BASE_URL): the link in the message may not open on the customer's phone.",
+    "public_base_url_missing": "Public address not configured: the link may not open on the customer's phone.",
     "notify_email": "Tell the customer by email",
     "notify_sms": "Tell the customer by SMS",
     "confirm_title": "“Oil ready” notice",
@@ -69,7 +69,7 @@
     "bulk_title": "Notify every customer whose oil is ready",
     "bulk_count_one": "{{count}} completed lot without a sent or sending notice.",
     "bulk_count_other": "{{count}} completed lots without a sent or sending notice.",
-    "bulk_help": "For each lot and channel the template, consent, contact and channel are checked: what is not in order is skipped with the reason.",
+    "bulk_help": "Without template, consent, contact or channel a customer is skipped, with the reason.",
     "bulk_confirm": "Notify",
     "bulk_failed": "Bulk notice failed",
     "bulk_summary": "{{tickets}} lots: {{queued}} notices sending, {{skipped}} skipped",
@@ -77,7 +77,7 @@
     "cancel": "Cancel",
     "save": "Save",
     "consent_title": "Customer notices",
-    "consent_help": "The customer's consent to the “oil ready” notices and the language of the messages. Off until the office records it.",
+    "consent_help": "Consent is off until the office records it.",
     "consent_email": "Notices by email",
     "consent_sms": "Notices by SMS",
     "language": "Language of the messages",
@@ -108,7 +108,6 @@
     "active": "Active",
     "inactive": "Off",
     "edit": "Edit",
-    "loading": "Loading…",
     "no_templates": "No templates",
     "subject": "Subject",
     "body": "Text",
@@ -127,17 +126,13 @@
     "template_saved": "Template saved",
     "template_save_failed": "Template not saved",
     "opt_out_title": "Payment summaries",
-    "opt_out_help": "When the customer objects, the office cannot send any summary of the amounts due, on any channel.",
+    "opt_out_help": "With the objection no summary of the amounts goes out, on any channel.",
     "opt_out_label": "The customer objects to the payment summaries",
     "opt_out_on": "Objection to the summaries recorded",
     "opt_out_off": "Objection to the summaries withdrawn",
     "opt_out_undo": "Objection to the summaries of customer {{number}}",
     "opt_out_failed": "The objection could not be saved",
     "opt_out_updated": "Last changed {{when}}",
-    "opt_out_never": "Never changed",
-    "reminder_codes": {
-      "reminders_opt_out": "the customer objected to the summaries",
-      "cash_not_allowed": "the text proposes cash above the limit"
-    }
+    "opt_out_never": "Never changed"
   }
 }

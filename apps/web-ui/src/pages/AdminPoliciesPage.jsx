@@ -61,6 +61,7 @@ export default function AdminPoliciesPage({ user, refreshUser }) {
     <Page
       title={t('nav.admin_policies')}
       description={t('admin_policies.description')}
+      help="admin_policies"
       tabs={SECTIONS.map((item) => ({
         value: item.id,
         label: t(item.label ?? `admin_policies.tabs.${item.id}`),

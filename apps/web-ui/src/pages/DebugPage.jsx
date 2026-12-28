@@ -36,7 +36,7 @@ export default function DebugPage() {
   const confirmStep = () => (asking.step === 1 ? setAsking({ ...asking, step: 2 }) : run(asking.action))
 
   return (
-    <Page title={t('debug.title')} description={t('debug.description')}>
+    <Page title={t('nav.debug')} description={t('debug.description')}>
       <Paper withBorder p="md">
         <Stack gap="sm" align="flex-start">
           <Title order={2} size="h4">{t('debug.reset_title')}</Title>
@@ -51,7 +51,6 @@ export default function DebugPage() {
         <Stack gap="sm" align="flex-start">
           <Title order={2} size="h4">{t('debug.seed_title')}</Title>
           <Text size="sm">{t('debug.seed_body')}</Text>
-          <Text size="sm">{t('debug.seed_includes')}</Text>
           <Button loading={running === 'seed-extended'} onClick={() => ask('seed-extended')} data-test-subj="debug-seed-extended">
             {t('debug.seed_button')}
           </Button>

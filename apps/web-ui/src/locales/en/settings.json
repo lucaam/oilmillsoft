@@ -1,8 +1,5 @@
 {
   "settings": {
-    "loading": "Loading settings...",
-    "op_loading": "Loading operational settings...",
-    "sso_loading": "Loading SSO settings...",
     "weighing_load_failed": "The weighing settings could not be loaded.",
     "operational_load_failed": "The operational settings could not be loaded.",
     "weighing_saved": "Weighing settings saved.",
@@ -16,12 +13,12 @@
     "prefs_title": "Personal preferences",
     "prefs_description": "They apply to your user only: full-screen views and the notifications you receive.",
     "autoclose": "Automatic full screen on the tablet and public views",
-    "autoclose_help": "Opening the tablet customers view or the public view switches the interface to full screen.",
+    "autoclose_help": "The tablet and public views open full screen.",
     "notifications": "Notifications",
     "prefs_save": "Save preferences",
     "save": "Save",
     "weighing_title": "Weighings and tare",
-    "weighing_description": "Tare of the weighings that arrive with the gross only: each crate weighs the tare below; when the number of crates is not given, up to the limit it counts as one crate, above it as the gross divided by the limit, rounded up.",
+    "weighing_description": "Crate tare for the weighings that arrive with the gross only.",
     "box_tare": "Tare per crate",
     "box_limit": "Maximum weight per crate",
     "milling_title": "Milling and expected times",
