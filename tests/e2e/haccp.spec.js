@@ -69,7 +69,7 @@ test.describe('HACCP leggero', () => {
       const saved = page.waitForResponse((response) => response.request().method() === 'PATCH' && response.url().endsWith('/api/v1/admin-policy/haccp/'))
       await panel.locator('[data-test-subj="policy-haccp-save"]').click()
       expect((await saved).status()).toBe(200)
-      await expect(panel.locator('[data-test-subj="policy-haccp-saved"]')).toBeVisible()
+      await expect(page.locator('[data-test-subj="policy-haccp-saved"]')).toBeVisible() // a toast
       await expect(panel.locator('[data-test-subj="policy-haccp-storage-min"]')).toHaveValue('12.5')
       await expect(panel.locator('[data-test-subj="policy-haccp-storage-max"]')).toHaveValue('20.0')
     })
@@ -225,7 +225,7 @@ test.describe('HACCP leggero', () => {
     const flyout = page.locator('[data-test-subj="haccp-nc-flyout"]')
     await flyout.locator('[data-test-subj="haccp-nc-description"]').fill(`Difetto di odore sul lotto ${run.lot_code}`)
     const lots = flyout.locator('[data-test-subj="haccp-nc-lots"]')
-    await lots.locator('[data-test-subj="comboBoxSearchInput"]').fill(run.lot_code)
+    await lots.locator('[data-test-subj="haccp-nc-lots-search"]').fill(run.lot_code)
     // the option's name carries the highlight of the search: matched by its text
     await page.getByRole('option').filter({ hasText: run.lot_code }).first().click()
     await expect(lots).toContainText(run.lot_code)

@@ -1,7 +1,6 @@
-// Shared helpers of the light HACCP (WG-H, docs/specs/parere-ondata-g.md §4): the API paths and
-// reads, the translated error of a refusal (`haccp.errors.<code>`, else describeError), the
-// closed lists of outcomes and document kinds, the decimal strings of the temperatures (never
-// floats) and the instant of an entry from a date and a time of the mill (Europe/Rome).
+// The light HACCP: the API paths and reads, the translated error of a refusal, the closed lists of
+// outcomes and document kinds, the temperatures as decimal strings (never floats) and the instant
+// of an entry from a date and a time of the mill (Europe/Rome).
 import i18n from '../../i18n'
 import { ApiError, apiFetch, describeError, fetchAll } from '../../lib/api'
 import { downloadApiFile } from '../../lib/download'
@@ -32,18 +31,17 @@ export const KIND_REQUIRED = Object.freeze({
   self_control_plan: Object.freeze(['version', 'valid_from']),
   moca_declaration: Object.freeze(['supplier', 'material']),
 })
-export const DOCUMENT_STATUS_COLORS = Object.freeze({
-  valid: 'success', expiring: 'warning', expired: 'danger', no_expiry: 'hollow', voided: 'default', superseded: 'default',
+export const DOCUMENT_STATUS_TONES = Object.freeze({
+  valid: 'success', expiring: 'warning', expired: 'danger', no_expiry: 'neutral', voided: 'neutral', superseded: 'neutral',
 })
-// the documents still in force: neither voided nor superseded (H-1)
+// the documents still in force: neither voided nor superseded
 export const inForce = (document) => !document.voided_at && !document.superseded_at
-export const OUTCOME_COLORS = Object.freeze({ ok: 'success', ko: 'danger', not_applicable: 'hollow' })
+export const OUTCOME_TONES = Object.freeze({ ok: 'success', ko: 'danger', not_applicable: 'neutral' })
 export const VOID_REASON_MIN = 3
 export const REASON_MAX = 300
 export const NC_STATUSES = Object.freeze(['open', 'closed', 'all'])
 
 export const loadRegisters = (options) => apiFetch(REGISTERS_PATH, options)
-export const loadPolicy = (options) => apiFetch(POLICY_PATH, options)
 export const loadTanks = () => fetchAll('/storage-tanks/')
 export const loadLots = () => apiFetch('/bottling/lots/?page_size=200').then((data) => data?.results ?? data ?? [])
 

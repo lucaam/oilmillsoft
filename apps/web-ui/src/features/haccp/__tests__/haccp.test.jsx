@@ -1,13 +1,6 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { EuiProvider } from '@elastic/eui'
-import { MemoryRouter } from 'react-router-dom'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-// the toasts as the user sees them, whatever the page calls
-vi.mock('../../../notifications/NotificationProvider', async () => {
-  const { addToast } = await import('../../../pages/queue/__tests__/testToasts')
-  return { useNotificationContext: () => ({ addToast }) }
-})
 
 import HaccpPage from '../../../pages/HaccpPage'
 import i18n from '../../../i18n'
@@ -19,6 +12,7 @@ import NcFlyout from '../NcFlyout'
 import TemperaturesTab from '../TemperaturesTab'
 import { celsiusText, instantOf, isFuture, parseCelsius } from '../haccpApi'
 import { toastWith } from '../../../pages/queue/__tests__/testToasts'
+import { renderUi } from '../../../test/renderUi'
 
 // The HACCP page with its tabs, the entries with their structured fields and the KO warning with
 // its pre-filled non-conformity, the closing without a corrective action, the DDT of a lot, the
@@ -27,7 +21,7 @@ import { toastWith } from '../../../pages/queue/__tests__/testToasts'
 const office = { id: 3, role: 'office' }
 const admin = { id: 1, role: 'admin' }
 const response = (body, status = 200) => ({ ok: status < 400, status, headers: new Headers(), json: async () => body })
-const wrap = (node, path = '/haccp') => render(<EuiProvider colorMode="light"><MemoryRouter initialEntries={[path]}>{node}</MemoryRouter></EuiProvider>)
+const wrap = (node, path = '/haccp') => renderUi(node, { route: path })
 
 const field = (name, type, extra = {}) => ({ name, type, required: false, ...extra })
 const REGISTERS = [

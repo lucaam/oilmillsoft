@@ -1,13 +1,7 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { EuiProvider } from '@elastic/eui'
-import { MemoryRouter, useLocation } from 'react-router-dom'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { useLocation } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-// the toasts as the user sees them, whatever the page calls
-vi.mock('../../../notifications/NotificationProvider', async () => {
-  const { addToast } = await import('../../../pages/queue/__tests__/testToasts')
-  return { useNotificationContext: () => ({ addToast }) }
-})
 // the customer pickers search the API: a button that picks customer 22 stands for either
 vi.mock('../../../components/CustomerComboBox', async (importOriginal) => ({
   ...(await importOriginal()),
@@ -30,6 +24,7 @@ import PomacePolicyPanel from '../PomacePolicyPanel'
 import { parseHa, parseKg, parseM3, subtractKg, writeBody } from '../pomaceApi'
 import { openPdf } from '../../../lib/print'
 import { toastWith } from '../../../pages/queue/__tests__/testToasts'
+import { renderUi } from '../../../test/renderUi'
 
 // Pomace, vegetation water and spreading, tabs of the by-products page next to the pit: the three
 // tabs with their reads and writes, the refusals by code, the policy panels.
@@ -86,7 +81,7 @@ function server(routes) {
   return calls
 }
 
-const wrap = (node, url = '/') => render(<EuiProvider colorMode="light"><MemoryRouter initialEntries={[url]}>{node}</MemoryRouter></EuiProvider>)
+const wrap = (node, url = '/') => renderUi(node, { route: url })
 
 function Address() {
   return <output data-test-subj="address">{useLocation().search}</output>

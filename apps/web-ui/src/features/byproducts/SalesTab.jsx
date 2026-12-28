@@ -1,37 +1,22 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import {
-  EuiBadge,
-  EuiBasicTable,
-  EuiButton,
-  EuiButtonEmpty,
-  EuiCallOut,
-  EuiFlexGroup,
-  EuiFlexItem,
-  EuiSpacer,
-  EuiSwitch,
-  EuiText,
-} from '@elastic/eui'
+import { Box, Button, Checkbox, Group, Pagination, Stack, Text } from '@mantine/core'
+import { IconPlus, IconRefresh } from '@tabler/icons-react'
 import { can } from '../../capabilities'
 import { apiFetch, onDataChanged } from '../../lib/api'
 import { formatEuro, formatKg } from '../../lib/format'
-import { useNotificationContext } from '../../notifications/NotificationProvider'
 import OnlineOnly from '../../offline/OnlineOnly'
-import ReasonModal from '../credits/ReasonModal'
+import { DataTable, ErrorAlert, ReasonModal, StatusBadge, notify } from '../../ui'
 import { documentLabel, useSubmissionKeys } from '../credits/creditsApi'
 import { PAGE_SIZE, SALES_PATH, VOID_REASON_MIN, errorText, salePath } from './byproductsApi'
 import SaleDocumentFlyout from './SaleDocumentFlyout'
 import SaleFlyout from './SaleFlyout'
 
-// The tab "Vendite" of the by-products (docs/specs/amministrazione-sian-pacchetti.md §10.5): the
-// sales (`byprod-sales-table`, rows `byprod-sale-row-<id>`) with their gross amount, the fiscal
-// document or the badge "to be issued", the new sale (`byprod-sale-add` opens `byprod-sale-new`,
-// byproducts.write), the document issued later (`byprod-sale-link-document`) and the void
-// (`byprod-sale-void`, byproducts.void, with a reason). No undo: a sale is voided.
-// Props: { user, products, onChanged() } (the page reloads the articles: the stock changed).
+// The sales with their gross amount and fiscal document (or "to be issued"): a new sale and the
+// document issued later with byproducts.write, the void with byproducts.void and a reason. No undo.
+// onChanged() reloads the articles of the page: the stock changed.
 export default function SalesTab({ user, products, onChanged }) {
   const { t } = useTranslation()
-  const { addToast } = useNotificationContext()
   const submissions = useSubmissionKeys()
   const [sales, setSales] = useState(null)
   const [count, setCount] = useState(0)
@@ -65,16 +50,16 @@ export default function SalesTab({ user, products, onChanged }) {
     onChanged?.()
   }
 
-  const voidSale = async ({ reason }) => {
+  const voidSale = async (reason) => {
     try {
       await submissions.send(`void:${voiding.id}`, (idempotencyKey) => apiFetch(`${salePath(voiding.id)}void/`, {
         method: 'POST', body: { reason }, idempotencyKey,
       }))
     } catch (err) {
-      throw new Error(errorText(err, 'byproducts.sales.void_failed'))
+      throw errorText(err, 'byproducts.sales.void_failed')
     }
     setVoiding(null)
-    addToast({ title: t('byproducts.sales.voided'), color: 'success' })
+    notify.success(t('byproducts.sales.voided'))
     changed()
   }
 
@@ -82,13 +67,13 @@ export default function SalesTab({ user, products, onChanged }) {
   const documentCell = (sale) => {
     if (sale.has_document) {
       return (
-        <span data-test-subj="byprod-sale-document">
-          {documentLabel(t, sale.fiscal_document)}
-          {!sale.document_certifies && <> <EuiBadge color="warning">{t('byproducts.sales.document_unconfirmed')}</EuiBadge></>}
-        </span>
+        <Group gap={6} wrap="wrap" data-test-subj="byprod-sale-document">
+          <span>{documentLabel(t, sale.fiscal_document)}</span>
+          {!sale.document_certifies && <StatusBadge tone="warning">{t('byproducts.sales.document_unconfirmed')}</StatusBadge>}
+        </Group>
       )
     }
-    return <EuiBadge color="warning" data-test-subj="byprod-sale-document-pending">{t('byproducts.sales.document_pending')}</EuiBadge>
+    return <StatusBadge tone="warning" data-test-subj="byprod-sale-document-pending">{t('byproducts.sales.document_pending')}</StatusBadge>
   }
 
   const columns = [
@@ -98,81 +83,80 @@ export default function SalesTab({ user, products, onChanged }) {
       name: t('byproducts.columns.lines'),
       render: (sale) => sale.lines.map((line) => t('byproducts.sales.line', { code: line.product_code, units: line.units })).join(', '),
     },
-    { field: 'kg', name: t('byproducts.columns.kg'), render: (value) => formatKg(value) },
+    { field: 'kg', name: t('byproducts.columns.kg'), align: 'right', render: (value) => formatKg(value) },
     { field: 'method', name: t('byproducts.columns.method'), render: (method) => t(`credits.methods.${method}`) },
     {
       field: 'amount',
       name: t('byproducts.columns.amount'),
+      align: 'right',
       render: (value, sale) => (
-        <span data-test-subj="byprod-sale-amount">
-          {formatEuro(value)}
-          {sale.voided_at && <> <EuiBadge color="hollow" data-test-subj="byprod-sale-voided">{t('byproducts.sales.voided_badge')}</EuiBadge></>}
-        </span>
+        <Group gap={6} justify="flex-end" wrap="nowrap" data-test-subj="byprod-sale-amount">
+          <span>{formatEuro(value)}</span>
+          {sale.voided_at && <StatusBadge data-test-subj="byprod-sale-voided">{t('byproducts.sales.voided_badge')}</StatusBadge>}
+        </Group>
       ),
     },
     { name: t('byproducts.columns.document'), render: (sale) => documentCell(sale) },
+  ]
+  const actions = [
     {
-      name: t('byproducts.columns.actions'),
-      render: (sale) => (sale.voided_at ? null : (
-        <EuiFlexGroup gutterSize="xs" responsive={false} wrap>
-          {canWrite && !sale.has_document && (
-            <EuiFlexItem grow={false}>
-              <OnlineOnly showReason={false}>
-                <EuiButtonEmpty size="xs" onClick={() => setLinking(sale)} data-test-subj="byprod-sale-link-document">
-                  {t('byproducts.sales.link_document')}
-                </EuiButtonEmpty>
-              </OnlineOnly>
-            </EuiFlexItem>
-          )}
-          {canVoid && (
-            <EuiFlexItem grow={false}>
-              <OnlineOnly showReason={false}>
-                <EuiButtonEmpty size="xs" color="danger" onClick={() => setVoiding(sale)} data-test-subj="byprod-sale-void">
-                  {t('byproducts.sales.void')}
-                </EuiButtonEmpty>
-              </OnlineOnly>
-            </EuiFlexItem>
-          )}
-        </EuiFlexGroup>
-      )),
+      name: t('byproducts.sales.link_document'),
+      available: (sale) => canWrite && !sale.voided_at && !sale.has_document,
+      render: (sale) => (
+        <OnlineOnly showReason={false}>
+          <Button size="xs" variant="subtle" onClick={() => setLinking(sale)} data-test-subj="byprod-sale-link-document">{t('byproducts.sales.link_document')}</Button>
+        </OnlineOnly>
+      ),
+    },
+    {
+      name: t('byproducts.sales.void'),
+      available: (sale) => canVoid && !sale.voided_at,
+      render: (sale) => (
+        <OnlineOnly showReason={false}>
+          <Button size="xs" variant="subtle" color="red" onClick={() => setVoiding(sale)} data-test-subj="byprod-sale-void">{t('byproducts.sales.void')}</Button>
+        </OnlineOnly>
+      ),
     },
   ]
+  const pages = Math.ceil(count / PAGE_SIZE)
 
   return (
-    <>
-      <EuiFlexGroup justifyContent="spaceBetween" alignItems="center" wrap>
-        <EuiFlexItem grow={false}>
-          <EuiSwitch label={t('byproducts.sales.only_without_document')} checked={withoutDocument}
-            onChange={(event) => { setWithoutDocument(event.target.checked); setPage(0) }} data-test-subj="byprod-sales-without-document" />
-        </EuiFlexItem>
+    <Stack gap="sm">
+      <Group justify="space-between" align="center" wrap="wrap">
+        <Checkbox label={t('byproducts.sales.only_without_document')} checked={withoutDocument}
+          onChange={(event) => { setWithoutDocument(event.currentTarget.checked); setPage(0) }} data-test-subj="byprod-sales-without-document" />
         {canWrite && (
-          <EuiFlexItem grow={false}>
-            <OnlineOnly>
-              <EuiButton fill iconType="plusInCircle" onClick={() => setCreating(true)} data-test-subj="byprod-sale-add">
-                {t('byproducts.sales.new')}
-              </EuiButton>
-            </OnlineOnly>
-          </EuiFlexItem>
+          <OnlineOnly>
+            <Button leftSection={<IconPlus size={16} />} onClick={() => setCreating(true)} data-test-subj="byprod-sale-add">{t('byproducts.sales.new')}</Button>
+          </OnlineOnly>
         )}
-      </EuiFlexGroup>
-      <EuiSpacer size="s" />
-      <EuiText size="xs" color="subdued" data-test-subj="byprod-sales-vat-note"><p>{t('byproducts.sales.vat_note')}</p></EuiText>
-      <EuiSpacer size="s" />
+      </Group>
+      <Text size="xs" c="dimmed" data-test-subj="byprod-sales-vat-note">{t('byproducts.sales.vat_note')}</Text>
       {loadError ? (
-        <EuiCallOut color="danger" iconType="error" title={loadError} data-test-subj="byprod-sales-error">
-          <EuiButton size="s" onClick={load} data-test-subj="byprod-sales-retry">{t('byproducts.retry')}</EuiButton>
-        </EuiCallOut>
+        <ErrorAlert error={loadError} data-test-subj="byprod-sales-error">
+          <Button mt="xs" size="xs" variant="outline" color="red" leftSection={<IconRefresh size={14} />} onClick={load} data-test-subj="byprod-sales-retry">
+            {t('byproducts.retry')}
+          </Button>
+        </ErrorAlert>
       ) : (
-        <EuiBasicTable
-          items={sales ?? []}
-          columns={columns}
-          loading={sales === null}
-          noItemsMessage={t('byproducts.sales.empty')}
-          rowProps={(sale) => ({ 'data-test-subj': `byprod-sale-row-${sale.id}` })}
-          pagination={{ pageIndex: page, pageSize: PAGE_SIZE, totalItemCount: count, showPerPageOptions: false }}
-          onChange={({ page: next }) => next && setPage(next.index)}
-          data-test-subj="byprod-sales-table"
-        />
+        <Box data-test-subj="byprod-sales-table">
+          <DataTable
+            items={sales ?? []}
+            columns={columns}
+            actions={actions}
+            loading={sales === null}
+            searchable={false}
+            stickyHeader={false}
+            caption={t('byproducts.tabs.sales')}
+            noItemsMessage={t('byproducts.sales.empty')}
+            rowProps={(sale) => ({ 'data-test-subj': `byprod-sale-row-${sale.id}` })}
+          />
+        </Box>
+      )}
+      {!loadError && pages > 1 && (
+        <Group justify="flex-end">
+          <Pagination total={pages} value={page + 1} onChange={(next) => setPage(next - 1)} data-test-subj="byprod-sales-pages" />
+        </Group>
       )}
       {creating && <SaleFlyout products={products} onClose={() => setCreating(false)} onSaved={changed} />}
       {linking && (
@@ -184,13 +168,12 @@ export default function SalesTab({ user, products, onChanged }) {
           description={t('byproducts.sales.void_text', { date: voiding.sold_on, amount: formatEuro(voiding.amount) })}
           label={t('byproducts.sales.void_reason')}
           minLength={VOID_REASON_MIN}
-          confirmText={t('byproducts.sales.void')}
-          danger
+          confirmLabel={t('byproducts.sales.void')}
           testSubj="byprod-void"
           onConfirm={voidSale}
-          onCancel={() => setVoiding(null)}
+          onClose={() => setVoiding(null)}
         />
       )}
-    </>
+    </Stack>
   )
 }

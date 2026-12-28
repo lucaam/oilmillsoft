@@ -1,9 +1,8 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { EuiProvider } from '@elastic/eui'
-import { MemoryRouter } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-// the toasts as the user sees them, whatever the page calls
+// the price list (another area) still toasts through the notification context
 vi.mock('../../../notifications/NotificationProvider', async () => {
   const { addToast } = await import('../../../pages/queue/__tests__/testToasts')
   return { useNotificationContext: () => ({ addToast }) }
@@ -25,12 +24,13 @@ import ByProductsPolicyPanel from '../ByProductsPolicyPanel'
 import MovementModal from '../MovementModal'
 import ProductFlyout from '../ProductFlyout'
 import SaleFlyout from '../SaleFlyout'
-import { kgOf, parseUnits, parseWeight, signedUnits, sumAmounts } from '../byproductsApi'
+import { kgOf, parseUnits, parseWeight, signedUnits } from '../byproductsApi'
 import { toastWith } from '../../../pages/queue/__tests__/testToasts'
+import { renderUi } from '../../../test/renderUi'
 
 // The by-products page with its tabs, the sale with its document and confirmations, the
 // movements, the policy panel and the by-product kind of the price list.
-const wrap = (node) => render(<EuiProvider colorMode="light"><MemoryRouter>{node}</MemoryRouter></EuiProvider>)
+const wrap = (node) => renderUi(node)
 const office = { role: 'office', policy_roles: { stock_adjustment_roles: 'admins' } }
 const admin = { role: 'admin', policy_roles: { stock_adjustment_roles: 'admins' } }
 const response = (body, status = 200) => ({ ok: status < 400, status, headers: new Headers(), json: async () => body })
@@ -89,7 +89,6 @@ describe('by-product helpers', () => {
     expect(kgOf(3, '0.333')).toBe('1.00') // 0.999 kg, HALF_UP at the cent
     expect(kgOf(1, '0.005')).toBe('0.01')
     expect(kgOf(7, 'abc')).toBeNull()
-    expect(sumAmounts(['0.10', '0.20'])).toBe('0.30')
     expect(signedUnits({ direction: -1, units: 10 })).toBe('−10')
   })
 })

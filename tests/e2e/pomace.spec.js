@@ -40,7 +40,7 @@ test.describe.serial('Sottoprodotti: sansa, acque di vegetazione e spandimento',
       const saved = page.waitForResponse((response) => response.request().method() === 'PATCH' && response.url().endsWith('/admin-policy/byproducts/'))
       await panel.locator('[data-test-subj="policy-pomace-save"]').click()
       expect((await saved).status()).toBe(200)
-      await expect(panel.locator('[data-test-subj="policy-pomace-saved"]')).toBeVisible()
+      await expect(page.locator('[data-test-subj="policy-pomace-saved"]')).toBeVisible() // a toast
     })
 
     await test.step('A milling of the day: its pomace in the book, no SIAN line', async () => {
@@ -246,7 +246,7 @@ test.describe.serial('Sottoprodotti: sansa, acque di vegetazione e spandimento',
       await expect(panel.locator('[data-test-subj="policy-spreading-rule-set-national"]')).toBeVisible()
       await panel.locator('[data-test-subj="policy-spreading-spreading_region"]').selectOption('national')
       await panel.locator('[data-test-subj="policy-spreading-save"]').click()
-      await expect(panel.locator('[data-test-subj="policy-spreading-saved"]')).toBeVisible()
+      await expect(page.locator('[data-test-subj="policy-spreading-saved"]')).toBeVisible() // a toast
     })
 
     await loginAs(page, 'office')

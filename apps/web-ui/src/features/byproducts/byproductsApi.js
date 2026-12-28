@@ -1,8 +1,5 @@
-// Shared helpers of the by-products package (ADM-6, docs/specs/amministrazione-sian-pacchetti.md
-// §10.4-§10.5 and the domain opinion of wave F §3): the API paths and reads, the translated
-// error of a refusal (`byproducts.errors.<code>`, else the credits' ones for the shared fiscal
-// document, else describeError), the closed lists of kinds, movements and classifications, and
-// the arithmetic on decimal strings (never floats: amounts are cents, kg two decimals).
+// The by-products' API paths, the translated error of a refusal, the closed lists the server
+// accepts and the arithmetic on decimal strings (never floats).
 import i18n from '../../i18n'
 import { ApiError, apiFetch, describeError } from '../../lib/api'
 import { formatEuro } from '../../lib/format'
@@ -15,11 +12,10 @@ export const PRICE_PATH = '/byproducts/price/'
 
 export const KINDS = Object.freeze(['nocciolino', 'other'])
 export const CLASSIFICATIONS = Object.freeze(['unverified', 'by_product', 'waste'])
-// the movements recorded by hand: the production (byproducts.write) and the adjustments (stock.adjust)
-export const MANUAL_KINDS = Object.freeze(['production', 'adjustment_in', 'adjustment_out'])
+// the adjustments of the stock by hand (stock.adjust); the production is byproducts.write
 export const ADJUSTMENT_KINDS = Object.freeze(['adjustment_in', 'adjustment_out'])
 export const UNVERIFIED_POLICIES = Object.freeze(['warn', 'confirm', 'block'])
-// never oil: a payment in oil is the molenda at the delivery (review of wave E, B2)
+// never oil: a payment in oil is the molenda at the delivery
 export const SALE_METHODS = Object.freeze(['cash', 'pos', 'bank_transfer', 'cheque', 'other'])
 export const REASON_MIN = 10 // adjustments, reversals, a document to be issued, the classification note
 export const VOID_REASON_MIN = 3 // as the voids of payments and documents
@@ -31,10 +27,9 @@ export const reversePath = (movementId) => `${PRODUCTS_PATH}movements/${movement
 export const salePath = (saleId) => `${SALES_PATH}${saleId}/`
 
 export const loadProducts = (options) => apiFetch(PRODUCTS_PATH, options)
-export const loadPolicy = (options) => apiFetch(POLICY_PATH, options)
 
-// The text of a refusal: byproducts.errors.<code>, then credits.errors.<code> (the document
-// section is the payments' one), else describeError with the fallback key.
+// The text of a refusal: byproducts.errors.<code>, then credits.errors.<code> (the fiscal document
+// is the payments' one), else describeError with the fallback key.
 export function errorText(error, fallbackKey) {
   if (error instanceof ApiError && error.code) {
     const values = {
@@ -49,23 +44,6 @@ export function errorText(error, fallbackKey) {
   }
   return describeError(error, i18n.t(fallbackKey))
 }
-
-// --- decimal strings ------------------------------------------------------------------------
-
-const cents = (value) => {
-  const match = /^(-?)(\d*)(?:\.(\d{0,2}))?$/.exec(String(value ?? '0').trim())
-  if (!match) return 0n
-  const units = BigInt((match[2] || '0') + (match[3] || '').padEnd(2, '0'))
-  return match[1] ? -units : units
-}
-
-const fromCents = (units) => {
-  const negative = units < 0n
-  const text = (negative ? -units : units).toString().padStart(3, '0')
-  return `${negative ? '-' : ''}${text.slice(0, -2)}.${text.slice(-2)}`
-}
-
-export const sumAmounts = (values) => fromCents(values.reduce((total, value) => total + cents(value), 0n))
 
 // A whole number of bags from a form field ("10"), or null
 export function parseUnits(value) {

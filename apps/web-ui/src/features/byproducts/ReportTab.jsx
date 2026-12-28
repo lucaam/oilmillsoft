@@ -1,25 +1,14 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import {
-  EuiBasicTable,
-  EuiButton,
-  EuiCallOut,
-  EuiFieldText,
-  EuiFlexGroup,
-  EuiFlexItem,
-  EuiFormRow,
-  EuiSelect,
-  EuiSpacer,
-  EuiText,
-} from '@elastic/eui'
+import { Box, Button, Group, NativeSelect, Stack, Text } from '@mantine/core'
+import { IconRefresh } from '@tabler/icons-react'
 import { apiFetch, onDataChanged } from '../../lib/api'
 import { formatEuro, formatKg } from '../../lib/format'
+import { DataTable, DateField, ErrorAlert } from '../../ui'
 import { REPORT_PATH, errorText } from './byproductsApi'
 
-// The tab "Riepilogo" of the by-products (domain opinion of wave F §3, decision 6): the bags and
-// kg of pit sold per month or day in a period (sales not voided, by their date), for a manual G*
-// registration should the ICQRF ask for one: the pit does not enter the SIAN register
-// (`byprod-report-table`, `byprod-report-total`). Default: the current campaign up to today.
+// The bags and kg of pit sold per month or day in a period (sales not voided, by their date):
+// the pit does not enter the SIAN register. Default: the current campaign up to today.
 const GROUPS = ['month', 'day']
 const KINDS = ['nocciolino', 'other', 'all']
 
@@ -51,69 +40,55 @@ export default function ReportTab() {
   const columns = [
     { field: 'period', name: t('byproducts.report.period') },
     { field: 'code', name: t('byproducts.columns.code') },
-    { field: 'sales_count', name: t('byproducts.report.sales') },
-    { field: 'units', name: t('byproducts.columns.units') },
-    { field: 'kg', name: t('byproducts.columns.kg'), render: (value) => formatKg(value) },
-    { field: 'amount_gross', name: t('byproducts.columns.amount'), render: (value) => formatEuro(value) },
+    { field: 'sales_count', name: t('byproducts.report.sales'), align: 'right' },
+    { field: 'units', name: t('byproducts.columns.units'), align: 'right' },
+    { field: 'kg', name: t('byproducts.columns.kg'), align: 'right', render: (value) => formatKg(value) },
+    { field: 'amount_gross', name: t('byproducts.columns.amount'), align: 'right', render: (value) => formatEuro(value) },
   ]
 
   return (
-    <>
-      <EuiText size="s" color="subdued"><p>{t('byproducts.report.description')}</p></EuiText>
-      <EuiSpacer size="m" />
-      <EuiFlexGroup gutterSize="m" wrap>
-        <EuiFlexItem grow={false}>
-          <EuiFormRow label={t('byproducts.report.date_from')}>
-            <EuiFieldText type="date" value={dateFrom} onChange={(event) => setDateFrom(event.target.value)} data-test-subj="byprod-report-from" />
-          </EuiFormRow>
-        </EuiFlexItem>
-        <EuiFlexItem grow={false}>
-          <EuiFormRow label={t('byproducts.report.date_to')}>
-            <EuiFieldText type="date" value={dateTo} onChange={(event) => setDateTo(event.target.value)} data-test-subj="byprod-report-to" />
-          </EuiFormRow>
-        </EuiFlexItem>
-        <EuiFlexItem grow={false}>
-          <EuiFormRow label={t('byproducts.report.group')}>
-            <EuiSelect options={GROUPS.map((value) => ({ value, text: t(`byproducts.report.groups.${value}`) }))} value={group}
-              onChange={(event) => setGroup(event.target.value)} data-test-subj="byprod-report-group" />
-          </EuiFormRow>
-        </EuiFlexItem>
-        <EuiFlexItem grow={false}>
-          <EuiFormRow label={t('byproducts.columns.kind')}>
-            <EuiSelect options={KINDS.map((value) => ({ value, text: value === 'all' ? t('byproducts.report.all_kinds') : t(`byproducts.kinds.${value}`) }))}
-              value={kind} onChange={(event) => setKind(event.target.value)} data-test-subj="byprod-report-kind" />
-          </EuiFormRow>
-        </EuiFlexItem>
-      </EuiFlexGroup>
-      <EuiSpacer size="m" />
+    <Stack gap="md">
+      <Text size="sm" c="dimmed">{t('byproducts.report.description')}</Text>
+      <Group gap="sm" align="flex-end" wrap="wrap">
+        <DateField label={t('byproducts.report.date_from')} value={dateFrom} onChange={setDateFrom} data-test-subj="byprod-report-from" />
+        <DateField label={t('byproducts.report.date_to')} value={dateTo} onChange={setDateTo} data-test-subj="byprod-report-to" />
+        <NativeSelect label={t('byproducts.report.group')} value={group} onChange={(event) => setGroup(event.currentTarget.value)}
+          data={GROUPS.map((value) => ({ value, label: t(`byproducts.report.groups.${value}`) }))} data-test-subj="byprod-report-group" />
+        <NativeSelect label={t('byproducts.columns.kind')} value={kind} onChange={(event) => setKind(event.currentTarget.value)}
+          data={KINDS.map((value) => ({ value, label: value === 'all' ? t('byproducts.report.all_kinds') : t(`byproducts.kinds.${value}`) }))}
+          data-test-subj="byprod-report-kind" />
+      </Group>
       {error ? (
-        <EuiCallOut color="danger" iconType="error" title={error} data-test-subj="byprod-report-error">
-          <EuiButton size="s" onClick={load} data-test-subj="byprod-report-retry">{t('byproducts.retry')}</EuiButton>
-        </EuiCallOut>
+        <ErrorAlert error={error} data-test-subj="byprod-report-error">
+          <Button mt="xs" size="xs" variant="outline" color="red" leftSection={<IconRefresh size={14} />} onClick={load} data-test-subj="byprod-report-retry">
+            {t('byproducts.retry')}
+          </Button>
+        </ErrorAlert>
       ) : (
         <>
-          <EuiBasicTable
-            items={report?.rows ?? []}
-            columns={columns}
-            loading={report === null}
-            noItemsMessage={t('byproducts.report.empty')}
-            rowProps={(row) => ({ 'data-test-subj': `byprod-report-row-${row.period}-${row.code}` })}
-            data-test-subj="byprod-report-table"
-          />
+          <Box data-test-subj="byprod-report-table">
+            <DataTable
+              items={report?.rows ?? []}
+              columns={columns}
+              itemId={(row) => `${row.period}-${row.code}`}
+              loading={report === null}
+              searchable={false}
+              stickyHeader={false}
+              caption={t('byproducts.tabs.report')}
+              noItemsMessage={t('byproducts.report.empty')}
+              rowProps={(row) => ({ 'data-test-subj': `byprod-report-row-${row.period}-${row.code}` })}
+            />
+          </Box>
           {report && (
-            <EuiText size="s" data-test-subj="byprod-report-total">
-              <p>
-                <strong>
-                  {t('byproducts.report.total', {
-                    from: report.date_from, to: report.date_to, units: report.totals.units, kg: formatKg(report.totals.kg),
-                    amount: formatEuro(report.totals.amount_gross),
-                  })}
-                </strong>
-              </p>
-            </EuiText>
+            <Text size="sm" fw={700} data-test-subj="byprod-report-total">
+              {t('byproducts.report.total', {
+                from: report.date_from, to: report.date_to, units: report.totals.units, kg: formatKg(report.totals.kg),
+                amount: formatEuro(report.totals.amount_gross),
+              })}
+            </Text>
           )}
         </>
       )}
-    </>
+    </Stack>
   )
 }
