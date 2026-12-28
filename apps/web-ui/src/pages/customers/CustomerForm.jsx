@@ -293,7 +293,7 @@ export default function CustomerForm({ user, mode, original, liveCustomer, initi
       {customerTabs.length > 0 && (
         <Tabs value={activeTab ? tabId : FORM_TAB} onChange={(value) => setTabId(value || FORM_TAB)} keepMounted={false}>
           <Tabs.List>
-            <Tabs.Tab value={FORM_TAB} data-test-subj="customer-form-tab">{t('fase2.customer_form_tab')}</Tabs.Tab>
+            <Tabs.Tab value={FORM_TAB} data-test-subj="customer-form-tab">{t('customers.form_tab')}</Tabs.Tab>
             {customerTabs.map(({ tab }) => (
               <Tabs.Tab key={tab.id} value={tab.id} data-test-subj={tab['data-test-subj']}>{t(tab.labelKey)}</Tabs.Tab>
             ))}

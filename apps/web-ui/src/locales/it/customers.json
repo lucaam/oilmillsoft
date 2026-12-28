@@ -214,6 +214,7 @@
     "search": "Cerca clienti",
     "none": "Nessun cliente",
     "inline_save": "Salva il campo",
-    "inline_cancel": "Annulla la modifica"
+    "inline_cancel": "Annulla la modifica",
+    "form_tab": "Anagrafica"
   }
 }

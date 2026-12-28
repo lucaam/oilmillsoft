@@ -131,7 +131,7 @@
       "save_failed": "Could not save the rules.",
       "read_only": "Only administrators change these rules.",
       "terms_title": "Payment terms",
-      "terms_help": "Days from the delivery or the pickup; for businesses from the first linked invoice (Legislative Decree 231/2002).",
+      "terms_help": "Days from the delivery or the pickup; for businesses from the first linked invoice.",
       "payments_title": "Payments",
       "payments_help": "The fiscal document of every payment and the pickup with an open balance.",
       "recon_title": "Reconciliation",
@@ -178,7 +178,7 @@
         }
       },
       "vat_title": "VAT of the price list",
-      "vat_help": "When the price list's prices exclude VAT, credits, payments and documents use the gross amount at each item's rate. A change applies to the partite whose charges change or close afterwards.",
+      "vat_help": "With price list prices excluding VAT, credits and payments use the gross amount with the rate of each item.",
       "default_vat_rate": "Default rate {{rate}} % since {{date}} ({{source}}), to be confirmed by the accountant.",
       "no_default_vat_rate": "No default rate in force: prices without VAT need the threshold DEFAULT_VAT_RATE."
     },
@@ -335,7 +335,7 @@
       "document_customer_mismatch": "The document belongs to another customer.",
       "document_voided": "The document is voided.",
       "document_duplicate": "A document with the same kind, serial, number and date already exists.",
-      "cash_limit": "Cash is not allowed from {{limit}} up (Legislative Decree 231/2007 art. 49): use card or bank transfer.",
+      "cash_limit": "Cash is not accepted from {{limit}} up: use the card terminal or a bank transfer.",
       "invalid_amount": "Invalid amount: it must be greater than zero.",
       "invalid_decimal": "Invalid amount: at most two decimals.",
       "invalid_oil_payment": "An oil payment needs the kg and the value per kg, and its amount is their product.",
@@ -387,7 +387,7 @@
         "fiscal_cancellation": "Fiscal cancellation"
       },
       "kind_required": "Choose whether it is a data entry error or a fiscal cancellation.",
-      "corrective_help": "Name the corrective document: the void or return on the cash register, or the credit note (art. 26).",
+      "corrective_help": "The corrective document: the void or the return of the cash register, or the variation note.",
       "corrective_number": "Number of the corrective document",
       "corrective_date": "Date of the corrective document",
       "corrective_required": "For a fiscal cancellation give the number and date of the corrective document.",

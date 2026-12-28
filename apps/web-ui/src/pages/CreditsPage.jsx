@@ -146,19 +146,19 @@ function CreditsTab({ user }) {
         {row.customer.is_member && <StatusBadge tone="neutral">{t('credits.page.member')}</StatusBadge>}
       </Group>
     ) },
-    { field: 'customer.kind', name: t('credits.columns.type'), render: (kind) => t(`credits.kinds.${kind}`) },
-    { field: 'open_partite', name: t('credits.columns.open_partite'), dataType: 'number' },
+    { field: 'customer.kind', name: t('credits.columns.type'), defaultHidden: true, render: (kind) => t(`credits.kinds.${kind}`) },
+    { field: 'open_partite', name: t('credits.columns.open_partite'), dataType: 'number', defaultHidden: true },
     { field: 'charged', name: t('credits.columns.charged'), align: 'right', render: (value) => formatEuro(value) },
     { field: 'paid', name: t('credits.columns.paid'), align: 'right', render: (value) => formatEuro(value) },
     { field: 'residual', name: t('credits.columns.residual'), align: 'right', render: (value) => <span data-test-subj="credits-row-residual">{formatEuro(value)}</span> },
-    { field: 'advances', name: t('credits.columns.advances'), align: 'right', render: (value) => formatEuro(value) },
+    { field: 'advances', name: t('credits.columns.advances'), align: 'right', defaultHidden: true, render: (value) => formatEuro(value) },
     { field: 'oldest_due_date', name: t('credits.columns.oldest_due'), render: (value, row) => (
       <Group gap={6} wrap="nowrap">
         {value || '—'}
         {row.overdue_days > 0 && <StatusBadge tone="danger">{t('credits.badge.overdue', { count: row.overdue_days })}</StatusBadge>}
       </Group>
     ) },
-    { field: 'last_payment_on', name: t('credits.columns.last_payment'), render: (value) => value || '—' },
+    { field: 'last_payment_on', name: t('credits.columns.last_payment'), defaultHidden: true, render: (value) => value || '—' },
     { field: 'warnings', name: t('credits.columns.warnings'), render: (warnings) => (
       <Group gap={4} wrap="wrap">
         {warnings.map((warning) => (
@@ -222,6 +222,7 @@ function CreditsTab({ user }) {
       </Group>
       <Box data-test-subj="credits-table">
         <DataTable
+          tableId="credits"
           items={rows}
           itemId={(row) => row.customer.id}
           columns={columns}

@@ -269,8 +269,8 @@ export default function FiscalDocumentsTab({ user }) {
       )
     } },
     { field: 'customer', name: t('credits.columns.customer'), render: (value) => (value ? `${value.customer_number} · ${value.full_name}` : '—') },
-    { field: 'paid_amount', name: t('credits.fiscal.paid'), align: 'right', render: (value) => formatEuro(value) },
-    { field: 'linked_amount', name: t('credits.fiscal.linked'), align: 'right', render: (value) => formatEuro(value) },
+    { field: 'paid_amount', name: t('credits.fiscal.paid'), align: 'right', defaultHidden: true, render: (value) => formatEuro(value) },
+    { field: 'linked_amount', name: t('credits.fiscal.linked'), align: 'right', defaultHidden: true, render: (value) => formatEuro(value) },
     { field: 'voided', name: t('credits.columns.status'), render: (voided, row) => {
       if (voided) {
         // why it was voided, with the corrective document of a fiscal cancellation
@@ -327,6 +327,7 @@ export default function FiscalDocumentsTab({ user }) {
     <Stack gap="md" data-test-subj="fiscal-documents">
       <Box data-test-subj="fiscal-table">
         <DataTable
+          tableId="fiscal-documents"
           items={rows}
           columns={columns}
           actions={actions}

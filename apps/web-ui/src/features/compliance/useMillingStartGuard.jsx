@@ -101,7 +101,6 @@ export default function useMillingStartGuard() {
               serverRefused={Boolean(response.reason_invalid)}
               idPrefix="compliance-override"
               testSubj="compliance-override-reason"
-              autoFocus
             />
           ) : (
             <ErrorAlert error={t('compliance.guard.blocked_title')} data-test-subj="compliance-blocked-callout">

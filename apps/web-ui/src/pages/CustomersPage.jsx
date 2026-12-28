@@ -400,7 +400,7 @@ export default function CustomersPage({ user }) {
     },
     editable('last_name', t('customers.columns.last_name'), { mobileOptions: { show: false } }),
     editable('first_name', t('customers.columns.first_name'), { mobileOptions: { show: false } }),
-    { field: 'full_name', name: t('customers.columns.company'), mobileOptions: { show: false }, render: (value, row) => (isCompany(row) ? text(value) : '-') },
+    { field: 'full_name', name: t('customers.columns.company'), defaultHidden: true, mobileOptions: { show: false }, render: (value, row) => (isCompany(row) ? text(value) : '-') },
     // personal identifiers and the address are one click away (Colonne), not on every screen
     editable('tax_code', t('customers.columns.tax_code'), { defaultHidden: true, mobileOptions: { show: false } }),
     editable('vat_number', t('customers.columns.vat_number'), { defaultHidden: true, mobileOptions: { show: false } }),
@@ -409,13 +409,13 @@ export default function CustomersPage({ user }) {
     editable('street_number', t('customers.columns.street_number'), { defaultHidden: true, mobileOptions: { show: false } }),
     editable('postal_code', t('customers.columns.postal_code'), { defaultHidden: true, mobileOptions: { show: false } }),
     { field: 'city', name: t('customers.columns.city'), render: text },
-    { field: 'province', name: t('customers.columns.province'), mobileOptions: { show: false }, render: text },
+    { field: 'province', name: t('customers.columns.province'), defaultHidden: true, mobileOptions: { show: false }, render: text },
     editable('phone', t('customers.columns.phone')),
     editable('mobile', t('customers.columns.mobile')),
     editable('email', t('customers.columns.email')),
     { field: 'badge', name: t('customers.columns.badge'), defaultHidden: true, mobileOptions: { show: false }, render: text },
     { field: 'conferitore', name: t('customers.columns.conferitore'), defaultHidden: true, mobileOptions: { show: false }, render: text },
-    { field: 'is_member', name: t('customers.columns.member'), mobileOptions: { show: false }, render: (value) => (value ? t('customers.columns.yes') : t('customers.columns.no')) },
+    { field: 'is_member', name: t('customers.columns.member'), defaultHidden: true, mobileOptions: { show: false }, render: (value) => (value ? t('customers.columns.yes') : t('customers.columns.no')) },
     { field: 'created_at', name: t('customers.columns.created_at'), dataType: 'date', defaultHidden: true, mobileOptions: { show: false }, render: (value) => (value ? formatDateTime(value, { dateStyle: 'short' }) : '-') },
   ]
 
