@@ -599,3 +599,22 @@ describe('SianPolicyPanel: a failed read', () => {
     expect(screen.queryByTestId('policy-sian-error')).toBeNull()
   })
 })
+
+describe('SianRegistryPage: the documents a line can have', () => {
+  it('names the test report, the waste form and the mill\'s receipt, and offers them on a draft', async () => {
+    server([
+      [/^GET \/sian\/operations\/11\//, detail({ document_type: 'lab_report', document_number: 'RdP-118', document_date: '2026-11-24' })],
+      [/^GET \/sian\/operations\/\?/, page([line({ document_type: 'fir', document_number: 'FIR-7' })])],
+      ...COMMON,
+    ])
+    renderPage(office, '/sian_registry?operation=11')
+    expect(await screen.findByTestId('sian-op-row-11')).toHaveTextContent('Formulario di identificazione dei rifiuti (FIR) · FIR-7')
+    const flyout = await screen.findByTestId('sian-op-flyout')
+    expect(await within(flyout).findByTestId('sian-op-derived')).toHaveTextContent('Rapporto di prova · RdP-118 · 2026-11-24')
+    const options = [...within(flyout).getByTestId('sian-op-document-type').querySelectorAll('option')].map((option) => [option.value, option.textContent])
+    expect(options).toEqual(expect.arrayContaining([
+      ['lab_report', 'Rapporto di prova'], ['fir', 'Formulario di identificazione dei rifiuti (FIR)'], ['receipt', 'Ricevuta del frantoio (pesata o acquisto)'],
+    ]))
+    expect(within(flyout).getByTestId('sian-op-document-type')).toHaveValue('lab_report')
+  })
+})

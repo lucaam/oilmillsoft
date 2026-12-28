@@ -167,7 +167,10 @@
       "commercial": "Documento commerciale",
       "none": "Nessun documento",
       "see_notes": "Vedasi note",
-      "certificate": "Certificato dell'organismo di controllo"
+      "certificate": "Certificato dell'organismo di controllo",
+      "lab_report": "Rapporto di prova",
+      "fir": "Formulario di identificazione dei rifiuti (FIR)",
+      "receipt": "Ricevuta del frantoio (pesata o acquisto)"
     },
     "deadline_reasons": {
       "sian_malfunction": "Malfunzionamento del SIAN attestato da AGEA",

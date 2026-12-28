@@ -167,7 +167,10 @@
       "commercial": "Commercial document",
       "none": "No document",
       "see_notes": "See notes",
-      "certificate": "Certificate of the control body"
+      "certificate": "Certificate of the control body",
+      "lab_report": "Test report",
+      "fir": "Waste identification form (FIR)",
+      "receipt": "Mill's receipt (weighing or purchase)"
     },
     "deadline_reasons": {
       "sian_malfunction": "SIAN malfunction certified by AGEA",
