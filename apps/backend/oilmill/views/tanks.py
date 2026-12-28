@@ -1,18 +1,8 @@
-"""Storage tanks and their movements: /storage-tanks/ and /tank-movements/ (router, config/urls.py),
-F6+ADM-2 (docs/specs/amministrazione-sian-pacchetti.md §4.4).
+"""Storage tanks and their movements (/storage-tanks/, /tank-movements/ on the router).
 
-- Tanks: the STAFF read and write them (``retired_at`` only the ADMINS), with the stock per
-  owner (``owners``), the litres and kilos, the free litres, the provenance of the oil in them
-  (``origins``) and the warnings; every write through services.tanks (atomic, audited). The
-  tablet reads a reduced form (``id, code, name, sian_code, free_liters, origins``, retired
-  tanks left out) to choose the tank of a T0B milling.
-- Movements: STAFF, read only. They are immutable: POST, PUT, PATCH and DELETE answer 405
-  ``movement_immutable``; a mistake is reversed (``POST /tank-movements/{id}/reverse/``, policy
-  ``stock_adjustment_roles``) through services.stock, the only writer.
-
-Decimals are strings with 2 decimals (kg, litres; the fill percent with 1). The lists cost
-the same queries for 1 or 25 rows: the stock of a page of tanks is one grouped query.
-"""
+The STAFF read and write the tanks (``retired_at`` only the ADMINS); the tablet reads a reduced form,
+without the owners, to choose the tank of a T0B milling. Movements are immutable: a mistake is
+reversed. The stock of a page of tanks is one grouped query."""
 
 from datetime import timedelta
 from decimal import ROUND_HALF_UP, Decimal
@@ -48,9 +38,7 @@ def tank_ref(tank):
 
 
 def movement_data(movement):
-    """A movement as the API gives it (ids, codes, decimal strings; the owner by its
-    customer number only). ``reversed_by``, ``owner``, ``storage_tank``, ``created_by`` and
-    ``ticket`` select_related by the caller."""
+    """The owner by its customer number only; the caller select_related ``MOVEMENT_RELATED``."""
     owner = movement.owner if movement.owner_id else None
     try:
         reversed_by = movement.reversed_by.id
@@ -80,7 +68,7 @@ def movement_data(movement):
         "reverses_id": movement.reverses_id,
         "reversed_by_id": reversed_by,
         "pair_id": movement.pair_id,
-        # B5: the tank's qualification after a load that mixed oil of different provenance
+        # the tank's qualification after a load that mixed oil of different provenance
         "qualification_after": [
             {"is_organic": bool(key[0]), "certification": key[1], "certification_name": key[2]}
             for key in movement.qualification_after
@@ -105,8 +93,7 @@ FREE_TEXTS = frozenset({"notes", "reason", "document_ref", "override_reason", "l
 
 
 def without_free_texts(data):
-    """What ``@idempotent`` stores of a stock or delivery answer: everything but the free texts
-    (notes, reasons, document references), which may name a person (§1.2, idempotency)."""
+    """What ``@idempotent`` stores of an answer: the free texts may name a person (privacy)."""
     if isinstance(data, dict):
         return {key: without_free_texts(value) for key, value in data.items() if key not in FREE_TEXTS}
     if isinstance(data, list):
@@ -149,8 +136,7 @@ class _TankSummaryMixin:
         return self._provenance(obj)[0]
 
     def get_mixed_origin(self, obj):
-        """B5: the load whose mix of provenance left the tank its qualification (``origins``), or
-        None."""
+        """The load whose mix of provenance left the tank its qualification, or None."""
         return self._provenance(obj)[1]
 
 
@@ -159,7 +145,7 @@ class StorageTankSerializer(_TankSummaryMixin, serializers.ModelSerializer):
     current_kg = serializers.SerializerMethodField()
     free_liters = serializers.SerializerMethodField()
     fill_percent = serializers.SerializerMethodField()
-    fill_percentage = serializers.SerializerMethodField()  # the name before wave E
+    fill_percentage = serializers.SerializerMethodField()  # former name of fill_percent
     owners = serializers.SerializerMethodField()
     origins = serializers.SerializerMethodField()
     mixed_origin = serializers.SerializerMethodField()
@@ -172,7 +158,7 @@ class StorageTankSerializer(_TankSummaryMixin, serializers.ModelSerializer):
             "fill_percentage", "material", "location", "status", "notes", "sian_code", "retired_at", "owners", "origins",
             "mixed_origin", "warnings", "reserved_for", "created_at",
         ]
-        # ADM-4: the capacity in kg the SIAN container registry (ANAGSILO) asks for; null: not set
+        # the capacity in kg of the SIAN container registry (ANAGSILO); null: not set
         extra_kwargs = {"capacity_kg": {"min_value": Decimal("0.01"), "required": False, "allow_null": True}}
 
     def get_current_liters(self, obj):
@@ -198,7 +184,6 @@ class StorageTankSerializer(_TankSummaryMixin, serializers.ModelSerializer):
 
 
 class TabletTankSerializer(_TankSummaryMixin, serializers.ModelSerializer):
-    """The tablet's form: what it needs to choose a T0B tank, never the owners."""
 
     free_liters = serializers.SerializerMethodField()
     origins = serializers.SerializerMethodField()
@@ -215,8 +200,6 @@ def _is_staff(user):
 
 
 class StorageTankViewSet(viewsets.ModelViewSet):
-    """Tanks: the STAFF read and write; the tablet reads the reduced form. ``retired_at`` is
-    written by the ADMINS only (403). Writes go through services.tanks (atomic, audited)."""
 
     queryset = StorageTank.objects.all()
     serializer_class = StorageTankSerializer
@@ -235,8 +218,7 @@ class StorageTankViewSet(viewsets.ModelViewSet):
         return StorageTankSerializer if _is_staff(self.request.user) else TabletTankSerializer
 
     def get_serializer(self, *args, **kwargs):
-        """The stock (one grouped query) and the origins of the tanks being serialized, for the
-        whole page at once."""
+        """The stock and the origins of the whole page at once (one grouped query each)."""
         instance = args[0] if args else kwargs.get("instance")
         if instance is not None:
             many = kwargs.get("many", False)
@@ -287,8 +269,6 @@ def _immutable():
 
 
 class InvalidDate(APIException):
-    """400 ``{detail, code: "invalid_date", field}`` for a date filter that is no date (also an
-    impossible one, "2026-02-30": parse_date raises ValueError)."""
 
     status_code = status.HTTP_400_BAD_REQUEST
     default_code = "invalid_date"
@@ -316,9 +296,7 @@ def _local_day_start(params, field):
 
 
 class TankMovementViewSet(viewsets.ModelViewSet):
-    """Tank movements, newest first: STAFF, read only. Filters ``tank`` (or ``storage_tank``),
-    ``owner`` (a customer id or ``mill``), ``kind``, ``movement_type``, ``ticket``, ``date_from``
-    and ``date_to`` (local dates, both included)."""
+    """Newest first; ``owner`` is a customer id or ``mill``, the dates are local and both included."""
 
     queryset = TankMovement.objects.select_related(*MOVEMENT_RELATED).order_by("-moved_at", "-id")
     serializer_class = TankMovementSerializer
@@ -365,7 +343,6 @@ class TankMovementViewSet(viewsets.ModelViewSet):
     @action(detail=True, methods=["post"], url_path="reverse", permission_classes=[policy_roles("stock_adjustment_roles")])
     @idempotent(projection=without_free_texts)
     def reverse(self, request, pk=None):
-        """``{reason}`` (10 to 200 characters) → 201 ``{reversal, movements, warnings}``."""
         movement = self.get_object()
         reversal, warnings = stock.reverse(movement, reason=request.data.get("reason"), actor=request.user)
         created = [reversal, *getattr(reversal, "companions", [])]

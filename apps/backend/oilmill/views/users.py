@@ -28,16 +28,11 @@ User = get_user_model()
 
 
 def _manageable_profiles():
-    """People only: device service users (scale, forklift daemon) are managed through their
-    DeviceToken; deleting one failed with a 500 and a reset turned it into a login account."""
+    """People only: the devices' service users are managed through their DeviceToken."""
     return UserProfile.objects.select_related("user").filter(user__device_token__isnull=True)
 
 
 class UserManagementViewSet(viewsets.ViewSet):
-    """
-    Superuser/admin viewset for listing, creating, updating role/status, and deleting users.
-    Admin cannot manage superuser accounts and cannot grant superuser role.
-    """
     permission_classes = [permissions.IsAuthenticated]
 
     def _require_user_manager(self, request):
@@ -86,7 +81,6 @@ class UserManagementViewSet(viewsets.ViewSet):
         )
         profile, _ = UserProfile.objects.get_or_create(user=new_user, defaults={"role": UserProfile.ROLE_VIEWER})
         profile.role = requested_role
-        # a new account starts with its role's notifications (it got the viewer's, or none)
         profile.notification_preferences = default_preferences_for(requested_role)
         new_user.is_superuser = profile.role == UserProfile.ROLE_SUPERUSER
         new_user.is_staff = profile.role in {UserProfile.ROLE_SUPERUSER, UserProfile.ROLE_ADMIN}
@@ -142,8 +136,7 @@ class UserManagementViewSet(viewsets.ViewSet):
 
         if is_active is not None:
             previous_active = profile.user.is_active
-            # User.is_active is what Django enforces (login and existing sessions);
-            # the profile flag is kept as a mirror for the API.
+            # Django enforces User.is_active (login and open sessions); the profile's flag mirrors it
             profile.is_active = is_active
             profile.user.is_active = is_active
             profile.user.save(update_fields=["is_active"])
@@ -177,7 +170,6 @@ class UserManagementViewSet(viewsets.ViewSet):
         try:
             with transaction.atomic():
                 profile.user.delete()
-                # audited only once the delete succeeded (it was written before a failing one)
                 _record_audit_event("user.deleted", {"username": username, "role": role, "performed_by": _get_request_username(request)}, actor=request.user)
         except ProtectedError:
             return Response(
@@ -216,8 +208,7 @@ class UserManagementViewSet(viewsets.ViewSet):
 
 
 def _parse_bool(value):
-    """Accept JSON booleans and the usual form strings; None when not provided.
-    (bool("false") is True, so the raw value cannot be used directly.)"""
+    """None when not given; any text but the usual true values is false."""
     if value is None:
         return None
     if isinstance(value, bool):

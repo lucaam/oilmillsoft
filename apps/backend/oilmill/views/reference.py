@@ -42,11 +42,10 @@ def _split_street_type(street_name):
 @api_view(["GET"])
 @permission_classes([permissions.IsAuthenticated])
 def address_suggestions(request):
-    """Nominatim-backed address autocomplete, pre-resolved server-side against ISTAT communes.
+    """Address autocomplete from Nominatim, resolved against the ISTAT communes.
 
-    What the office types goes to nominatim.openstreetmap.org, a third party. With
-    OILMILL_ADDRESS_LOOKUP_ENABLED off nothing leaves the server: 404 with the code
-    ``address_lookup_disabled``, whatever the query, and the UI hides the suggestions."""
+    What the office types goes to a third party: with OILMILL_ADDRESS_LOOKUP_ENABLED off nothing
+    leaves the server (privacy)."""
     if not settings.ADDRESS_LOOKUP_ENABLED:
         return Response(
             {"detail": "Suggerimento degli indirizzi disattivato in questa installazione.", "code": "address_lookup_disabled"},
@@ -133,10 +132,6 @@ def address_suggestions(request):
 
 
 class ISTATProvinceListView(APIView):
-    """
-    List all Italian provinces with their region and autocomplete support.
-    Supports filtering by code prefix.
-    """
     permission_classes = [permissions.AllowAny]
 
     def get(self, request):
@@ -152,16 +147,11 @@ class ISTATProvinceListView(APIView):
                 "region": info["region"],
             })
 
-        # Sort by code
         results.sort(key=lambda x: x["code"])
         return Response(results)
 
 
 class ISTATCountryListView(APIView):
-    """
-    List all countries with ISO 3166-1 alpha-2 codes.
-    Supports filtering by code prefix or country name.
-    """
     permission_classes = [permissions.AllowAny]
 
     def get(self, request):
@@ -176,17 +166,11 @@ class ISTATCountryListView(APIView):
                 "name": name,
             })
 
-        # Sort by name
         results.sort(key=lambda x: x["name"])
         return Response(results)
 
 
 class ISTATCommuneListView(APIView):
-    """
-    List ISTAT communes (municipalities).
-    Supports filtering by ISTAT code, name, or province code.
-    """
-
     permission_classes = [permissions.AllowAny]
 
     def get(self, request):
@@ -214,9 +198,6 @@ class ISTATCommuneListView(APIView):
 
 
 class ISTATProvinceDetailView(APIView):
-    """
-    Get detailed information about a specific Italian province.
-    """
     permission_classes = [permissions.AllowAny]
 
     def get(self, request, code):

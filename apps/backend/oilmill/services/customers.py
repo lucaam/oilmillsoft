@@ -1,16 +1,6 @@
-"""Customers: creation and update outside the generic ModelViewSet (Phase 2, WP1).
+"""Customers: creation, update (row lock and If-Match) and deletion, each audited by its actor.
 
-- ``create`` validates with CustomerSerializer and allocates the next customer number when
-  none is given, in the INSERT's transaction (a failed INSERT gives the number back).
-- ``update`` locks the row, compares the client's If-Match (``expected_version``: 412
-  ``version_mismatch``, nothing written), validates against the locked row and saves only
-  when something changed.
-- One audit event per change, with the actor passed explicitly: ``customer.created``
-  ``{customer_id, customer_number, version}`` and ``customer.updated`` with the names of
-  the changed ``fields``, never their values (personal data); ``customer.deleted`` with the
-  ``customer_number`` only. The post_save signal only
-  publishes the websocket event.
-"""
+The audit names the changed fields, never their values (personal data)."""
 
 from django.db import transaction
 from rest_framework.exceptions import NotFound
@@ -28,8 +18,7 @@ def _serializer(*args, **kwargs):
 
 
 def create(data, *, actor, context=None):
-    """A new customer from request ``data`` (ValidationError: a 400), audited as
-    ``customer.created`` by ``actor``."""
+    # the next customer number is allocated in the INSERT's transaction: a failed INSERT gives it back
     serializer = _serializer(data=data, context=context or {})
     serializer.is_valid(raise_exception=True)
     customer_number = (serializer.validated_data.get("customer_number") or "").strip()
@@ -45,7 +34,6 @@ def create(data, *, actor, context=None):
 
 
 def update(pk, data, *, actor, expected_version=None, partial=True, context=None):
-    """Apply request ``data`` to customer ``pk`` under its row lock; returns the customer."""
     with transaction.atomic():
         customer = Customer.objects.select_for_update().filter(pk=pk).first()
         if customer is None:
@@ -67,9 +55,7 @@ def update(pk, data, *, actor, expected_version=None, partial=True, context=None
 
 
 def delete(pk, *, actor):
-    """Delete customer ``pk`` under its row lock, audited as ``customer.deleted`` with the
-    actor and the customer number only (no name or tax data). A ProtectedError (the customer
-    has partite or weighings) rolls the event back with the transaction."""
+    """ProtectedError, audit rolled back with it, when other records cite the customer."""
     with transaction.atomic():
         customer = Customer.objects.select_for_update().filter(pk=pk).first()
         if customer is None:

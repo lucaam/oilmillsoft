@@ -114,8 +114,7 @@ def auth_login(request):
 @permission_classes([permissions.AllowAny])
 @throttle_classes([LoginRateThrottle])
 def bootstrap_first_user(request):
-    """First superuser of a fresh installation: only while no person has an account, and only
-    with the setup code printed in the backend log at startup (manage.py first_run_setup)."""
+    """The first superuser: only while no person has an account, with the setup code of the startup log."""
     if people().exists():
         return Response(
             {"detail": "Bootstrap disponibile solo quando non esistono utenti."},
@@ -188,9 +187,7 @@ def bootstrap_first_user(request):
 @api_view(["POST"])
 @permission_classes([permissions.AllowAny])
 def auth_logout(request):
-    # Local logout, SSO sessions included: the provider's own session is not ended (no
-    # RP-initiated logout, see dev/sso/README.md). The user_logged_out receiver (signals.py)
-    # closes the sockets of this session only: the same account may stay logged in on other
-    # tablets.
+    # the provider's own SSO session is not ended; the sockets closed are this session's only
+    # (signals.py): the same account may stay logged in on other tablets
     logout(request)
     return Response({"status": "ok"})

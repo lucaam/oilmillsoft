@@ -1,10 +1,4 @@
-"""
-ISTAT reference data for Italian provinces, communes, and states.
-This data is used for lookup and validation of customer location information.
-
-Source: ISTAT (Istituto Nazionale di Statistica)
-Last updated: 2025
-"""
+"""ISTAT reference data: Italian provinces and communes, and the ISO 3166-1 countries with Italian names."""
 
 import json
 import os
@@ -145,7 +139,6 @@ ISTAT_COMMUNES = _load_communes()
 
 
 def get_province_info(code: str) -> dict:
-    """Get province information by code."""
     return ITALIAN_PROVINCES.get(code.upper())
 
 
