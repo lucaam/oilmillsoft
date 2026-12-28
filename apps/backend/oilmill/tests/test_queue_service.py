@@ -643,3 +643,19 @@ def test_a_line_that_is_not_an_active_one_is_a_400_and_the_partita_stays_queued(
     assert response.status_code == 400 and response.json()["code"] == "invalid_line"
     ticket.refresh_from_db()
     assert ticket.status == QueueTicket.STATUS_QUEUED and not MillingBatch.objects.filter(ticket=ticket).exists()
+
+
+# --- the board keeps a ready partita until it is picked up -----------------------------------------
+
+
+def test_a_ready_partita_stays_on_the_board_whatever_its_age_a_collected_one_goes_to_the_archive(tablet):
+    old = timezone.now() - timedelta(days=5)
+    ready = QueueTicketFactory(status=QueueTicket.STATUS_COMPLETED)
+    picked = QueueTicketFactory(status=QueueTicket.STATUS_COLLECTED)
+    QueueTicket.objects.filter(pk__in=[ready.pk, picked.pk]).update(updated_at=old)
+
+    active = {row["id"] for row in tablet.get("/api/v1/queue-tickets/?scope=active").json()}
+    archived = {row["id"] for row in tablet.get("/api/v1/queue-tickets/?scope=archived").json()}
+
+    assert (ready.id in active, picked.id in active) == (True, False)
+    assert (ready.id in archived, picked.id in archived) == (False, True)

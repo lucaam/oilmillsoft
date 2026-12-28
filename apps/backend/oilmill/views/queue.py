@@ -87,14 +87,14 @@ class QueueTicketViewSet(StaffSummariesViewMixin, viewsets.ModelViewSet):
     ARCHIVE_AFTER_DAYS = 2
 
     def _scoped_queryset(self, scope):
-        done = [QueueTicket.STATUS_COMPLETED, QueueTicket.STATUS_COLLECTED]
+        # a ready partita stays on the board until it is picked up: only from the board it is delivered
         now = timezone.now()
         archive_cutoff = now - timedelta(days=self.ARCHIVE_AFTER_DAYS)
         qs = self.filter_queryset(self.get_queryset())
         if scope == "active":
-            return qs.exclude(status__in=done, updated_at__lt=archive_cutoff)
+            return qs.exclude(status=QueueTicket.STATUS_COLLECTED, updated_at__lt=archive_cutoff)
 
-        qs = qs.filter(status__in=done, updated_at__lt=archive_cutoff).order_by("-updated_at")
+        qs = qs.filter(status=QueueTicket.STATUS_COLLECTED, updated_at__lt=archive_cutoff).order_by("-updated_at")
         config = AppConfiguration.get_current()
         limit = max(0, int(config.archived_view_limit or 0))
         if config.archived_view_mode == AppConfiguration.ARCHIVE_VIEW_COUNT:
