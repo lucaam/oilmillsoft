@@ -89,6 +89,9 @@ export const canEnqueue = (perms, weighing) => perms.manage && !weighing.provisi
 export const canUnqueue = (perms, weighing) => perms.queue && !weighing.provisional && inWaitingPartita(weighing)
 export const canInvalidate = (perms, weighing) => perms.invalidate && !weighing.provisional && weighing.is_validated && !isLocked(weighing)
 export const canReissue = (perms, weighing) => perms.price && !weighing.provisional
+// tare and net: whoever records weighings, until the partita mills; a validated one, administrators
+export const canEditWeights = (perms, weighing) => perms.manage && !weighing.provisional && !weighing.sync && !isLocked(weighing)
+  && (!weighing.is_validated || perms.editValidated)
 
 // --- operations waiting on this device (offline/outbox.js items) ---
 

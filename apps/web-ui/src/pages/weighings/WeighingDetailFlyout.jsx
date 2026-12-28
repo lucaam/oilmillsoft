@@ -7,7 +7,8 @@ import { formatDateTime, formatEuro, formatPricePerKg, formatWeight } from '../.
 import OnlineOnly from '../../offline/OnlineOnly'
 import { FormDrawer } from '../../ui'
 import PriceEditor from './PriceEditor'
-import { canEditPrice } from './weighingModel'
+import WeightsEditor from './WeightsEditor'
+import { canEditPrice, canEditWeights } from './weighingModel'
 import { SyncBadge, WeighingStatusBadge } from './WeighingBadges'
 
 function DetailList({ items, cols = { base: 1, xs: 2 } }) {
@@ -30,7 +31,7 @@ const kg = (value) => (value === null || value === undefined || value === '' ? '
 // primary, onClick, onlineOnly, isDisabled, isLoading, testSubj }], the row's own; a button's
 // subject is `weighing-detail-<id>`, or `testSubj` for the actions of the features (`receipt-open`,
 // `prov-open`: the same subject as in the row). `children` go under the details.
-export default function WeighingDetailFlyout({ weighing, perms, actions = [], onClose, onPriceSaved, children = null }) {
+export default function WeighingDetailFlyout({ weighing, perms, actions = [], onClose, onPriceSaved, onWeightsSaved, children = null }) {
   const { t } = useTranslation()
   const { layout } = useLayoutMode()
   const phone = layout === 'phone'
@@ -69,6 +70,9 @@ export default function WeighingDetailFlyout({ weighing, perms, actions = [], on
     setPriceConflict(null)
   }
 
+  const [editingWeights, setEditingWeights] = useState(false)
+  const editableWeights = canEditWeights(perms, weighing)
+
   const footer = (
     <Group justify="flex-end">
       <Button variant="default" onClick={onClose} data-test-subj="weighing-detail-close">{t('weighings_lifecycle.close')}</Button>
@@ -91,6 +95,26 @@ export default function WeighingDetailFlyout({ weighing, perms, actions = [], on
         <Paper withBorder p="sm">
           <DetailList items={weights} cols={{ base: 2, xs: 4 }} />
         </Paper>
+        {editableWeights && !editingWeights && (
+          <Group>
+            <OnlineOnly>
+              <Button variant="subtle" size="xs" onClick={() => setEditingWeights(true)} data-test-subj="weighing-weights-edit">
+                {t('weighings_lifecycle.weights_edit')}
+              </Button>
+            </OnlineOnly>
+          </Group>
+        )}
+        {editableWeights && editingWeights && (
+          <WeightsEditor
+            key={`${weighing.id}-${weighing.version}`}
+            weighing={weighing}
+            onCancel={() => setEditingWeights(false)}
+            onSaved={(result) => {
+              if (!result?.conflict) setEditingWeights(false)
+              onWeightsSaved?.(result)
+            }}
+          />
+        )}
       </Stack>
       {children}
       {perms.price && !weighing.provisional && (

@@ -813,6 +813,7 @@ export default function WeighingsPage({ user }) {
           actions={detailActions}
           onClose={() => setDetailId(null)}
           onPriceSaved={() => reload({ quiet: true })}
+          onWeightsSaved={() => reload({ quiet: true })}
         >
           {detail.customer && !detail.provisional && <ComplianceBadges compliance={detail.compliance} user={user} context="weighing" />}
           {/* own olives or third party's, before the validation (purchases.write), or nothing */}

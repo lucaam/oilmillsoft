@@ -3,6 +3,7 @@ import {
   canAssign,
   canDelete,
   canEditPrice,
+  canEditWeights,
   canEnqueue,
   canInvalidate,
   canReissue,
@@ -166,5 +167,22 @@ describe('the date and time of a manual weighing, on the mill\'s clock', () => {
   it('shows an instant of the API as the mill reads it', () => {
     expect(millLocalOf('2026-12-28T09:30:00Z')).toBe('2026-12-28T10:30')
     expect(millLocalOf('2026-07-01T00:15:00+02:00')).toBe('2026-07-01T00:15')
+  })
+})
+
+describe('who corrects the weights', () => {
+  const forklift = permissionsFor({ role: 'forklift' })
+  const office = permissionsFor({ role: 'office' })
+  const admin = permissionsFor({ role: 'admin' })
+  const open = { id: 1, is_validated: false, queue_ticket_id: null }
+  it('intake roles until the partita mills, administrators once validated', () => {
+    expect(canEditWeights(forklift, open)).toBe(true)
+    expect(canEditWeights(office, { ...open, queue_ticket_id: 4, queue_ticket_status: 'queued' })).toBe(true)
+    expect(canEditWeights(office, { ...open, queue_ticket_id: 4, queue_ticket_status: 'milling' })).toBe(false)
+    expect(canEditWeights(office, { ...open, is_validated: true })).toBe(false)
+    expect(canEditWeights(admin, { ...open, is_validated: true })).toBe(true)
+    expect(canEditWeights(office, { ...open, provisional: true })).toBe(false)
+    expect(canEditWeights(office, { ...open, sync: 'pending' })).toBe(false)
+    expect(canEditWeights(permissionsFor({ role: 'viewer' }), open)).toBe(false)
   })
 })

@@ -59,6 +59,14 @@
     "price_conflict_hint": "The price shown now is the server's: check it and save again if needed.",
     "show_all": "Show all",
     "unmatched_code": "The forklift read the code {{code}}, which is not in the registry",
-    "unmatched_code_title": "Code read by the forklift"
+    "unmatched_code_title": "Code read by the forklift",
+    "weights_edit": "Correct the weights",
+    "weights_save": "Save the weights",
+    "weights_saved": "Weights corrected",
+    "weights_save_failed": "The weights could not be corrected.",
+    "weights_invalid": "Invalid weight: at most 3 decimals.",
+    "tare_over_gross": "The tare cannot exceed the gross weight.",
+    "net_positive": "The net must be greater than 0.",
+    "net_after": "Net after the correction"
   }
 }
