@@ -27,7 +27,7 @@ MAX_UNITS = 1_000_000
 RETURNABLE_KINDS = (FGM.KIND_WHOLESALE, FGM.KIND_GIFT, FGM.KIND_SHOP_TRANSFER, FGM.KIND_RETAIL_SALE)
 # the exits that put the oil on sale (S1-S3, S6, the counter's S0)
 SALE_KINDS = (FGM.KIND_WHOLESALE, FGM.KIND_GIFT, FGM.KIND_RETAIL_SALE)
-# the kinds the office records through ``record`` (the wholesale has its DDT, the counter sale WH-R)
+# the kinds the office records through ``record`` (the wholesale has its DDT, the counter sale its own)
 OFFICE_KINDS = (FGM.KIND_GIFT, FGM.KIND_SHOP_TRANSFER, FGM.KIND_EMPTYING, FGM.KIND_BREAKAGE, FGM.KIND_RETURN)
 # the kinds that need a reason (the SIAN notes of an X and of a breakage, the C8 of a return)
 REASON_KINDS = (FGM.KIND_EMPTYING, FGM.KIND_BREAKAGE, FGM.KIND_RETURN)
@@ -83,8 +83,7 @@ def units_in_stock(run_id, format_id=None, *, include_quarantine=False) -> int:
 
 
 def available(run_id, format_id) -> int:
-    """The units of a lot and format a sale may take: its stock out of quarantine less the units the
-    counter's drafts book (wave H, WH-R: ``retail.reserved_units``), never below zero."""
+    """The units of a lot and format a sale may take: the stock out of quarantine less the counter's drafts."""
     from .retail import reserved_units  # at call time: services.retail calls this module
 
     return max(units_in_stock(run_id, format_id) - reserved_units(run_id, format_id), 0)
@@ -96,8 +95,7 @@ def liters_of(units, capacity_liters) -> Decimal:
 
 
 def stocks(run_ids) -> dict:
-    """``{run_id: {"available": {format_id: units}, "quarantine": {format_id: units}}}`` of many lots,
-    two queries (the lots page)."""
+    """``{run_id: {"available": {format_id: units}, "quarantine": {format_id: units}}}`` of many lots."""
     ids = list(run_ids)
     result = {run_id: {"available": {}, "quarantine": {}} for run_id in ids}
     rows = (FGM.objects.filter(run_id__in=ids).order_by().values("run_id", "format_id", "quarantine")
@@ -130,16 +128,14 @@ def _units(value):
 
 
 def _day_moment(day, now):
-    """A local day as a moment: now for today (or later: refused after), else its last minute (a
-    movement of that day comes after the lot bottled that day)."""
+    """A local day as a moment: now for today, else its last minute (after the lot bottled that day)."""
     if day >= timezone.localdate():
         return now if day == timezone.localdate() else timezone.make_aware(datetime.combine(day, time(23, 59)))
     return timezone.make_aware(datetime.combine(day, time(23, 59)))
 
 
 def _moment(value):
-    """``occurred_at`` of a movement: None (now), a local day, an ISO moment or an aware datetime;
-    never in the future (400 ``invalid_date``)."""
+    """``occurred_at`` of a movement (a day, an ISO moment, a datetime; now by default), never in the future."""
     now = timezone.now()
     if value in (None, ""):
         return now
@@ -231,8 +227,7 @@ def _after_write(movement, run, fmt, *, actor, event, extra=None):
 
 
 def record_production(run, *, actor):
-    """The units of a lot of the mill just bottled (in the TL's transaction, the lot new): one
-    ``production`` per line, at the lot's moment. None for a customer's lot; else the movements."""
+    """The ``production`` movements of a lot of the mill just bottled, one per line; None for a customer's lot."""
     if run is None or run.owner_id is not None:
         return None
     movements = []
@@ -246,8 +241,7 @@ def record_production(run, *, actor):
 
 
 def lot_origin_keys(run) -> set:
-    """The provenance group of the oil of a lot, ``{(is_organic, certification, certification_name)}``
-    (services.partita.partita_group_key's shape): what its emptying (X) carries into the tank (A-1)."""
+    """The provenance group of a lot's oil (``partita_group_key``'s shape), what its emptying carries into a tank."""
     certification = (run.certification or "").strip().lower()
     return {(bool(run.is_organic), certification, (run.certification_name or "").strip() if certification else "")}
 
@@ -255,12 +249,8 @@ def lot_origin_keys(run) -> set:
 def record_movement(run, format, *, kind, units, occurred_at, actor, delivery_note=None, quarantine=False, reason="",
                     tank=None, kg=None, category_end="", retail_sale=None, acknowledge=None, counterparty=None,
                     document_number="", document_date=None):
-    """A movement of (lot, format) of the mill: ``(movement, warnings)``. See the module. The caller
-    holds the transaction; here the locks: the tank of an emptying (7), then the lot (11).
-    ``retail_sale``: the counter sale of a ``retail_sale`` or of its ``return`` (WH-R). ``acknowledge``:
-    the warnings confirmed of an emptying (``tank_mixed_origin`` with the policy ``confirm``). ``counterparty``,
-    ``document_number``, ``document_date``: the wholesale customer of a ``return`` and its transport document
-    (the C8's, domain fix M-2)."""
+    """A movement of (lot, format) of the mill: ``(movement, warnings)``. The caller holds the transaction;
+    the locks: the tank of an emptying (7), then the lot (11)."""
     if (counterparty is not None or document_number) and kind != FGM.KIND_RETURN:
         raise FinishedGoodsError(400, "invalid_counterparty", "Cliente e documento solo per un reso.", field="customer_id")
     if kind not in FGM.DIRECTIONS or kind == FGM.KIND_PRODUCTION:
@@ -316,10 +306,8 @@ def record_movement(run, format, *, kind, units, occurred_at, actor, delivery_no
             if category_end not in oc.LABELS:
                 raise FinishedGoodsError(400, "invalid_category", "Categoria finale non valida.", field="category_end")
             bulk_kg = stock.parse_quantity(kg, "kg") if kg not in (None, "") else (liters * run.density_implied).quantize(CENT)
-            # the domain fix of wave H (A-1): the oil emptied carries the lot's provenance (organic, DOP/IGP
-            # and its denomination) into the tank, so that a mix with oil of another provenance is seen
-            # (``tank_mixed_origin``, the tank's qualification after it, its ``mix:<id>`` line); the "a
-            # freddo" is lost as before (services.quality_cold)
+            # the oil emptied carries the lot's provenance into the tank, so that a mix with oil of another
+            # provenance is seen (``tank_mixed_origin``); the "a freddo" is lost (services.quality_cold)
             tank_movement, move_warnings = stock._move(
                 kind=TankMovement.KIND_EMPTYING_LOAD, tank=storage, owner=None, kg=bulk_kg, liters=liters,
                 density=(bulk_kg / liters).quantize(Decimal("0.0001")) if liters > 0 else None, actor=actor,
@@ -340,9 +328,7 @@ def record_movement(run, format, *, kind, units, occurred_at, actor, delivery_no
 
 
 def record(data, *, actor):
-    """The body of the office's movement: ``{run_id, format_id, kind, units, occurred_at?, reason?,
-    tank_id?, kg?, category_end?}`` for ``gift``, ``shop_transfer``, ``emptying``, ``breakage`` and
-    ``return``. ``(movement, warnings)``."""
+    """The office's movements (gift, shop transfer, emptying, breakage, return): ``(movement, warnings)``."""
     if not isinstance(data, dict):
         raise FinishedGoodsError(400, "invalid_movement", "Corpo non valido.")
     kind = data.get("kind")
@@ -363,9 +349,7 @@ def record(data, *, actor):
 
 
 def _return_party(data):
-    """``(customer, document_number, document_date)`` of a wholesale return (``customer_id``,
-    ``document_number``, ``document_date``; M-2): the customer who gives the packages back and its transport
-    document; all optional (a return without them is "vedi note" in its C8)."""
+    """``(customer, document_number, document_date)`` of a wholesale return, all optional (the C8's "vedi note")."""
     from ..models import Customer
 
     customer_id = as_id(data.get("customer_id"))
@@ -419,8 +403,7 @@ def _reverse_one(original, *, reason, actor, event="finished_goods.movement_reve
 
 
 def reverse_movement(movement_id, data, *, actor):
-    """The reversal of a movement of the office with a reason (``data["reason"]``): the reversal. See
-    the module."""
+    """The reversal of an office's movement with a reason."""
     reason = _reason((data or {}).get("reason") if isinstance(data, dict) else None, required=True)
     found = FGM.objects.filter(pk=movement_id).values("run_id", "kind", "tank_movement__storage_tank_id").first()
     if found is None:
@@ -434,7 +417,7 @@ def reverse_movement(movement_id, data, *, actor):
         if FGM.objects.filter(reverses_id=original.id).exists():
             raise FinishedGoodsError(409, "already_reversed", "Il movimento è già stato stornato.", movement_id=original.id)
         if original.kind in SOURCE_ACTIONS or original.retail_sale_id is not None:
-            # wave H (WH-R): a return at the counter has its RT return document
+            # a return at the counter has its RT return document
             action = SOURCE_ACTIONS.get(original.kind, "retail_return")
             raise FinishedGoodsError(409, "use_source_action", "Questo movimento si annulla dall'operazione che lo ha generato.",
                                      movement_id=original.id, action=action)
@@ -444,10 +427,8 @@ def reverse_movement(movement_id, data, *, actor):
 
 
 def reverse_for_source(movement_id, *, reason, actor):
-    """The reversal of a movement by the operation that made it (WH-R: the void of a counter sale or
-    of its refund; the caller holds its own locks, then this locks the lot): no ``use_source_action``
-    check, the production excepted (the lot's reversal). 409 ``already_reversed``, ``not_reversible``,
-    ``lot_stock_negative`` (a return already put back on sale). The reversal."""
+    """The reversal of a movement by the operation that made it (the void of a counter sale or its refund),
+    under the caller's locks, then the lot's."""
     reason = _reason(reason, required=True)
     with transaction.atomic():
         found = FGM.objects.filter(pk=movement_id).values("run_id", "tank_movement__storage_tank_id").first()
@@ -464,9 +445,7 @@ def reverse_for_source(movement_id, *, reason, actor):
 
 
 def on_run_reversed(run, *, reason, actor):
-    """A lot of the mill reversed (services.bottling.reverse_run, locks held): its production goes away.
-    409 ``lot_has_movements {movement_ids}`` while another movement of the lot stands (reverse it, or
-    void its DDT, first). The reversals."""
+    """A lot of the mill reversed (locks held): its production goes away, only without other live movements."""
     if run.owner_id is not None:
         return []
     live = list(FGM.objects.filter(run=run, reversed_by__isnull=True).exclude(kind=FGM.KIND_REVERSAL)
@@ -483,8 +462,7 @@ def on_run_reversed(run, *, reason, actor):
 
 
 def on_sale_voided(note, *, reason, actor):
-    """A DDT ``product_sale`` voided (services.delivery_notes.void, locks held): its ``wholesale``
-    movements come back to the stock. The reversals."""
+    """A DDT ``product_sale`` voided (locks held): its ``wholesale`` movements back to the stock."""
     reversals = []
     for movement in (FGM.objects.filter(delivery_note=note, kind=FGM.KIND_WHOLESALE, reversed_by__isnull=True)
                      .select_related("format", "run", "tank_movement").order_by("id")):
