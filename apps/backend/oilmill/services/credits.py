@@ -730,11 +730,14 @@ def _check_cash(customer, received_on, amount, plan, *, acknowledge, notes, poli
     total = quantize(cash_in_window(customer, received_on, window) + amount)  # the by-product sales count too
     if total < limit:
         return []
+    # the window runs both ways (a payment recorded late still meets the cash of the days after it)
     warning = {"code": "cash_split_suspect", "severity": "warning", "total": text(total), "limit": text(limit),
-               "window_days": window}
+               "window_days": window, "window_from": (received_on - timedelta(days=window)).isoformat(),
+               "window_to": (received_on + timedelta(days=window)).isoformat()}
     if "cash_split_suspect" not in acknowledge:
         raise CreditError(409, "confirmation_required",
-                          "Contanti dello stesso cliente vicini alla soglia: conferma con una nota.", warnings=[warning])
+                          f"Contanti dello stesso cliente nei {window} giorni prima e dopo vicini alla soglia: conferma con una nota.",
+                          warnings=[warning])
     if not notes:
         raise CreditError(400, "note_required", "Per confermare scrivi una nota.", field="notes")
     return ["cash_split_suspect"]
