@@ -197,7 +197,7 @@ describe('BookingsPage', { timeout: 30_000 }, () => {
   it('the office sees the off state, its four tabs and the day with the slots and the bookings', async () => {
     server(routes())
     wrap(<BookingsPage user={office} />)
-    expect(await screen.findByTestId('bookings-off')).toHaveTextContent('La prenotazione online è spenta.')
+    expect(await screen.findByTestId('bookings-off')).toHaveTextContent('Prenotazione online spenta')
     expect(['day', 'list', 'calendars', 'privacy'].map((id) => screen.getByTestId(`bookings-tab-${id}`).textContent))
       .toEqual(['Giorno', 'Elenco', 'Calendari', 'Informativa'])
     const row = await screen.findByTestId('bookings-day-row-PR-7K3Q')
@@ -211,6 +211,14 @@ describe('BookingsPage', { timeout: 30_000 }, () => {
     expect(await screen.findByTestId('bookings-calendar-row-L1')).toHaveTextContent('60 min')
     fireEvent.click(screen.getByTestId('bookings-tab-privacy'))
     expect(await screen.findByTestId('bookings-privacy-none')).toBeInTheDocument()
+  })
+
+  it('says next to the title that the online booking is on, and how many requests wait', async () => {
+    server(routes().map(([path, answer]) => (path === '/booking/overview/' ? [path, overview({ enabled: true, pending_count: 3 })] : [path, answer])))
+    wrap(<BookingsPage user={office} />)
+    expect(await screen.findByTestId('bookings-on')).toHaveTextContent("Prenotazione online attiva · conferma dell'ufficio")
+    expect(screen.getByTestId('bookings-pending')).toHaveTextContent('3 da confermare')
+    expect(screen.queryByTestId('bookings-off')).toBeNull()
   })
 
   it('the office publishes a privacy notice version', async () => {

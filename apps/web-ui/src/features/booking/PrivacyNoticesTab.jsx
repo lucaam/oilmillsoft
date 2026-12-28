@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Accordion, Alert, Button, Group, Stack, Text, TextInput, Textarea, Title } from '@mantine/core'
-import { IconInfoCircle } from '@tabler/icons-react'
+import { Accordion, Button, Group, Stack, Text, TextInput, Textarea, Title } from '@mantine/core'
 import { formatDateTime } from '../../lib/format'
 import OnlineOnly from '../../offline/OnlineOnly'
 import { ErrorAlert, notify } from '../../ui'
@@ -57,9 +56,9 @@ export default function PrivacyNoticesTab({ onChanged }) {
 
   return (
     <Stack gap="lg" data-test-subj="bookings-privacy">
-      <Alert color="blue" icon={<IconInfoCircle size={18} />} title={t('booking.privacy.consultant')} data-test-subj="bookings-privacy-consultant" />
       <Stack gap="xs">
         <Title order={3} size="h5">{t('booking.privacy.versions')}</Title>
+        <Text size="sm" c="dimmed" data-test-subj="bookings-privacy-consultant">{t('booking.privacy.consultant')}</Text>
         {notices.length === 0 && <Text size="sm" c="dimmed" data-test-subj="bookings-privacy-none">{t('booking.privacy.none')}</Text>}
         {notices.length > 0 && (
           <Accordion variant="separated" defaultValue={String(notices[0].id)}>

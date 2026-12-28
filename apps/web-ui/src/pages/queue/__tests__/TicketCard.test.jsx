@@ -151,5 +151,25 @@ describe('TicketCard of a partita on the board', () => {
     expect(screen.queryAllByTestId(/^queue-action-/)).toEqual([])
     expect(screen.queryByTestId('queue-card-menu')).toBeNull()
   })
+
+  it('shows the regulatory warnings that matter as badges, the informative ones as one icon', () => {
+    const compliance = [
+      { code: 'FASCICOLO_REQUIRED', severity: 'danger', total_kg: '400.00', threshold_kg: '350.00' },
+      { code: 'COMPLIANCE_PROFILE_MISSING', severity: 'info' },
+    ]
+    renderCard({ ticket: base('queued', { compliance }) })
+    expect(screen.getByTestId('compliance-badge-FASCICOLO_REQUIRED')).toBeInTheDocument()
+    expect(screen.queryByTestId('compliance-badge-COMPLIANCE_PROFILE_MISSING')).toBeNull()
+    expect(screen.getByTestId('queue-card-compliance-info')).toHaveAttribute('aria-label', 'Profilo da completare')
+  })
+
+  it('keeps the reason of a start blocked by the capacity as the description of its button', () => {
+    renderCard({ ticket: base('queued'), capacity: { used: 1, total: 1, full: true } })
+    const button = screen.getByTestId('queue-action-milling')
+    expect(button).toBeDisabled()
+    const reason = screen.getByTestId('queue-action-reason')
+    expect(reason).toHaveTextContent('Capienza piena 1/1')
+    expect(button).toHaveAttribute('aria-describedby', reason.id)
+  })
 })
 

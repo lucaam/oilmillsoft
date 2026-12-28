@@ -10,10 +10,11 @@
       "tab_calendars": "Calendari",
       "tab_privacy": "Informativa",
       "load_failed": "Impossibile caricare le prenotazioni.",
-      "off": "La prenotazione online è spenta.",
-      "off_help": "La pagina pubblica non accetta richieste: l'ufficio può comunque registrare prenotazioni (per esempio al telefono). Si accende in Regole amministrative, dopo aver pubblicato l'informativa.",
-      "on": "La prenotazione online è attiva: conferma {{mode}}.",
-      "pending": "Prenotazioni in attesa della conferma dell'ufficio: {{count}}."
+      "off": "Prenotazione online spenta",
+      "off_help": "Si accende in Regole amministrative, dopo aver pubblicato l'informativa. L'ufficio può sempre registrare prenotazioni.",
+      "on": "Prenotazione online attiva · conferma {{mode}}",
+      "pending_one": "{{count}} da confermare",
+      "pending_other": "{{count}} da confermare"
     },
     "mode": {
       "verify_contact": "con il codice inviato al contatto",
@@ -217,7 +218,7 @@
     },
     "calendars": {
       "title": "Calendari delle linee",
-      "description": "Orari settimanali, durata dello slot e kg ammessi; la capienza di uno slot viene dalla capacità della linea per la quota delle regole.",
+      "description": "Orari, durata dello slot e kg ammessi per ogni linea.",
       "capacity": "Capacità",
       "capacity_value": "{{value}} t/8 h",
       "no_capacity": "Non indicata",

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Alert, Button, Center, Group, Input, Loader, NativeSelect, Paper, Stack, Switch, Text, TextInput, Title } from '@mantine/core'
+import { Button, Center, Group, Input, Loader, NativeSelect, Paper, Stack, Switch, Text, TextInput, Title } from '@mantine/core'
 import { IconLock, IconRefresh } from '@tabler/icons-react'
 import { can } from '../../capabilities'
 import { ApiError } from '../../lib/api'
@@ -136,7 +136,12 @@ function Policy({ canWrite, onSaved }) {
             <Title order={2} size="h4">{t('booking.policy.title')}</Title>
             <Text size="sm" c="dimmed">{t('booking.policy.description')}</Text>
           </div>
-          {!canWrite && <Alert color="gray" icon={<IconLock size={18} />} title={t('booking.policy.read_only')} data-test-subj="policy-booking-read-only" />}
+          {!canWrite && (
+            <Group gap={6} c="dimmed" data-test-subj="policy-booking-read-only">
+              <IconLock size={16} />
+              <Text size="sm">{t('booking.policy.read_only')}</Text>
+            </Group>
+          )}
           <Input.Wrapper label={t('booking.policy.fields.booking_enabled')} description={t('booking.policy.help.booking_enabled')} error={fieldError('booking_enabled')}>
             <Switch
               mt="xs"

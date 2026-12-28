@@ -1,8 +1,8 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Box, Button, Group, Paper, Stack, Tabs, Text, TextInput } from '@mantine/core'
+import { Box, Button, Group, Paper, Stack, Tabs, Text } from '@mantine/core'
 import { IconCirclePlus, IconPlus } from '@tabler/icons-react'
-import { CustomerPicker, EmptyState, ErrorAlert, FormDrawer, StatusBadge } from '../../ui'
+import { CustomerPicker, DecimalInput, EmptyState, ErrorAlert, FormDrawer, StatusBadge } from '../../ui'
 import { formatDateTime, formatKg } from '../../lib/format'
 import QueueProvenanceBadges from '../../features/provenance/QueueProvenanceBadges'
 import { decimalText, isDecimalText, suggestionKey } from './queueModel'
@@ -134,22 +134,21 @@ export default function AddToQueueFlyout({
               <Text size="sm" c="dimmed">{t('queue.board.manual_hint')}</Text>
               <CustomerPicker
                 label={t('queue.customer')}
+                withAsterisk
                 value={customerId}
                 onChange={(value) => { setCustomerId(value); setFormError(null) }}
                 error={formError}
                 data-test-subj="queue-quick-enqueue-customer"
               />
-              {/* text, not number: a number field reads "12,5" as empty in some browsers */}
-              <TextInput
+              <DecimalInput
                 label={t('queue.kg_placeholder')}
-                inputMode="decimal"
-                autoComplete="off"
+                withAsterisk
                 placeholder="0"
-                rightSection="kg"
+                unit="kg"
                 value={kg}
                 error={kgError}
-                onChange={(event) => {
-                  setKg(event.currentTarget.value)
+                onChange={(value) => {
+                  setKg(value)
                   setKgError(null)
                 }}
                 data-test-subj="queue-quick-enqueue-kg"

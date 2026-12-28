@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Stack, Text } from '@mantine/core'
 import { DataTable, StatusBadge } from '../../ui'
 import { describeError, fetchAll } from '../../lib/api'
 import { formatDateTime, formatKg } from '../../lib/format'
@@ -65,8 +64,7 @@ export default function QueueArchive() {
   ], [t])
 
   return (
-    <Stack gap="xs" data-test-subj="queue-archive-list">
-      <Text size="sm" c="dimmed">{t('queue.archive_hint')}</Text>
+    <div data-test-subj="queue-archive-list">
       <DataTable
         tableId="queue-archive"
         items={items}
@@ -81,6 +79,6 @@ export default function QueueArchive() {
         initialSort={{ field: 'updated_at', direction: 'desc' }}
         rowProps={(row) => ({ 'data-test-subj': 'queue-archive-row', 'data-ticket-id': row.id })}
       />
-    </Stack>
+    </div>
   )
 }

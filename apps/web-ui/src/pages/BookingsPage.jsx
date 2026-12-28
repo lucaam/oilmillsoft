@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useSearchParams } from 'react-router-dom'
-import { Alert, Button, Center, Loader, Text } from '@mantine/core'
-import { IconCalendar, IconRefresh, IconWorld } from '@tabler/icons-react'
+import { Button, Center, Group, Loader, Tooltip } from '@mantine/core'
+import { IconRefresh } from '@tabler/icons-react'
 import { can } from '../capabilities'
-import { ErrorAlert, Page } from '../ui'
+import { ErrorAlert, Page, StatusBadge } from '../ui'
 import BookingDayTab from '../features/booking/BookingDayTab'
 import BookingListTab from '../features/booking/BookingListTab'
 import CalendarsTab from '../features/booking/CalendarsTab'
@@ -44,6 +44,24 @@ export default function BookingsPage({ user }) {
     return () => { mounted.current = false }
   }, [load])
 
+  // the state of the online booking, next to the title: off (the office still books by phone) or
+  // on with its confirmation and the requests waiting for the office
+  let state = null
+  if (overview && !overview.enabled) {
+    state = (
+      <Tooltip label={t('booking.page.off_help')}>
+        <StatusBadge size="lg" tabIndex={0} data-test-subj="bookings-off">{t('booking.page.off')}</StatusBadge>
+      </Tooltip>
+    )
+  } else if (overview) {
+    state = (
+      <Group gap="xs" wrap="wrap">
+        <StatusBadge size="lg" tone="success" data-test-subj="bookings-on">{t('booking.page.on', { mode: t(`booking.mode.${overview.effective_confirmation}`) })}</StatusBadge>
+        {overview.pending_count > 0 && <StatusBadge size="lg" tone="warning" data-test-subj="bookings-pending">{t('booking.page.pending', { count: overview.pending_count })}</StatusBadge>}
+      </Group>
+    )
+  }
+
   const selectTab = (next) => setParams((previous) => {
     const updated = new URLSearchParams(previous)
     updated.set('tab', next)
@@ -55,6 +73,7 @@ export default function BookingsPage({ user }) {
     <Page
       title={t('nav.bookings')}
       description={t('booking.page.description')}
+      badge={state}
       tabs={tabs.map((id) => ({ value: id, label: t(`booking.page.tab_${id}`), 'data-test-subj': `bookings-tab-${id}` }))}
       tab={tab}
       onTabChange={selectTab}
@@ -69,15 +88,6 @@ export default function BookingsPage({ user }) {
       {!overview && !error && <Center py="xl"><Loader data-test-subj="bookings-loading" /></Center>}
       {overview && (
         <>
-          {!overview.enabled ? (
-            <Alert color="gray" icon={<IconCalendar size={18} />} title={t('booking.page.off')} data-test-subj="bookings-off">
-              {t('booking.page.off_help')}
-            </Alert>
-          ) : (
-            <Alert color="green" icon={<IconWorld size={18} />} title={t('booking.page.on', { mode: t(`booking.mode.${overview.effective_confirmation}`) })} data-test-subj="bookings-on">
-              {overview.pending_count > 0 && <Text size="sm">{t('booking.page.pending', { count: overview.pending_count })}</Text>}
-            </Alert>
-          )}
           {tab === 'day' && <BookingDayTab user={user} overview={overview} onOverviewChanged={load} />}
           {tab === 'list' && <BookingListTab user={user} overview={overview} />}
           {tab === 'calendars' && <CalendarsTab overview={overview} onChanged={load} />}

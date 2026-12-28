@@ -107,7 +107,7 @@ describe('PublicQueueViewPage', () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(unavailable()))
     renderPage()
     expect(await screen.findByTestId('public-error')).toHaveTextContent('Coda non disponibile')
-    expect(screen.queryByText('Nessun ticket con QR attivo al momento')).not.toBeInTheDocument()
+    expect(screen.queryByText('Nessuna partita in molitura o pronta')).not.toBeInTheDocument()
     expect(screen.queryByTestId('public-ticket-list')).not.toBeInTheDocument()
     expect(readCache.loadSnapshot).toHaveBeenCalledWith('public:queue')
   })

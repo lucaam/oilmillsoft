@@ -1,6 +1,6 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ActionIcon, Box, Button, Group, Image, List, Paper, Progress, SimpleGrid, Skeleton, Stack, Text, Title } from '@mantine/core'
+import { ActionIcon, Box, Group, Image, List, Paper, Progress, SimpleGrid, Skeleton, Stack, Text, Title } from '@mantine/core'
 import { IconCircleCheckFilled, IconChevronLeft, IconChevronRight, IconClock, IconAlertTriangle, IconRefresh } from '@tabler/icons-react'
 import { EmptyState, ErrorAlert, StatusBadge } from '../ui'
 import { apiFetch } from '../lib/api'
@@ -81,18 +81,18 @@ function TicketCard({ ticket, position, pred, qrSize }) {
   ]
 
   return (
-    <Paper withBorder p="md" data-test-subj="public-ticket-card">
+    <Paper withBorder shadow="xs" p="md" data-test-subj="public-ticket-card">
       <Stack gap="sm">
         <Group gap="sm" align="center" justify="space-between" wrap="nowrap">
-          <Title order={3} size="h4">#{ticket.queue_number}</Title>
-          <StatusBadge variant="dot" tone={STATUS_TONE[statusKey]}>{t(`public_queue.status_${statusKey}`)}</StatusBadge>
+          <Text fz={40} fw={800} lh={1}>#{ticket.queue_number}</Text>
+          <StatusBadge variant="filled" size="xl" tone={STATUS_TONE[statusKey]}>{t(`public_queue.status_${statusKey}`)}</StatusBadge>
         </Group>
         <Group gap="md" align="flex-start" wrap="nowrap">
           <Box component="dl" m={0} flex={1} miw={0}>
             {details.map((item) => (
               <Fragment key={item.title}>
-                <Text component="dt" size="xs" c="dimmed">{item.title}</Text>
-                <Text component="dd" size="sm" fw={600} m={0} mb={4}>{item.description}</Text>
+                <Text component="dt" size="sm">{item.title}</Text>
+                <Text component="dd" fz="lg" fw={700} m={0} mb={6}>{item.description}</Text>
               </Fragment>
             ))}
           </Box>
@@ -224,8 +224,8 @@ export default function PublicQueueViewPage() {
   const spotlightNow = [...millingNow, ...readyNow]
   // the QR codes are for the customers in front of the TV; a phone gets smaller ones
   const qrSize = !kiosk ? 96 : visible.length > 14 ? 120 : visible.length > 8 ? 140 : 156
-  const cardMinWidth = qrSize + 200
-  const cardMinHeight = qrSize + 120
+  const cardMinWidth = qrSize + 220
+  const cardMinHeight = qrSize + 150
   // a number or a decimal string ("48.25"): never arithmetic on the raw value
   const avgMilling = toNumber(insights?.kpis?.avg_milling_minutes) || 50
   const nextMinutes = toNumber(insights?.queue_snapshot?.predicted_next_start_in_minutes) ?? 0
@@ -328,27 +328,41 @@ export default function PublicQueueViewPage() {
     { key: 'next', title: nextMinutes > 0 ? formatMinutes(nextMinutes, 0) : '--', description: t('public_queue.kpi_next_start') },
   ]
   const nameOf = (item) => displayNameOf(item, t('public_queue.customer'), t('purchases.account.own'))
+  const rotating = carouselEnabled && readyPagesCount > 1
 
+  // Readable from a few metres: large type in the text colour (no dimmed greys), states as filled
+  // badges, no controls but the pages of the carousel (the keyboard's arrows move it too).
   return (
     <Box
       p={{ base: 'md', md: 'lg' }}
+      bg="var(--mantine-color-body)"
       style={kiosk ? { minHeight: '100vh', maxHeight: '100vh', overflow: 'hidden' } : { minHeight: '100vh' }}
       data-test-subj="public-kiosk"
       data-layout={kiosk ? 'kiosk' : 'scroll'}
     >
       <Stack gap="md">
-        <Group justify="space-between" align="flex-start" wrap="wrap" gap="md">
-          <Group gap="sm" align="center" wrap="nowrap">
-            {branding.mill_logo_url && <Image src={branding.mill_logo_url} alt="" h={48} w="auto" fit="contain" />}
-            <Box>
-              <Title order={1} size="h2">{branding.mill_name || t('brand')}</Title>
-              <Text size="sm" c="dimmed">{t('public_queue.subtitle')}</Text>
-            </Box>
+        <Group justify="space-between" align="center" wrap="wrap" gap="md">
+          <Group gap="md" align="center" wrap="nowrap">
+            {branding.mill_logo_url && <Image src={branding.mill_logo_url} alt="" h={56} w="auto" fit="contain" />}
+            <Title order={1} fz={{ base: 28, md: 40 }} lh={1.1}>{branding.mill_name || t('brand')}</Title>
           </Group>
-          <Group gap="sm" align="center" wrap="wrap">
-            <Button
-              variant="default"
-              leftSection={<IconRefresh size={18} />}
+          <Group gap="md" align="center" wrap="wrap">
+            {/* the screen keeps the last data it had: it says how old they are, never shows them as current */}
+            {stale && (
+              <StatusBadge tone="warning" variant="filled" size="xl" leftSection={<IconAlertTriangle size={18} />} data-test-subj="public-stale">
+                {staleMinutes >= 1 ? t('public_queue.stale', { minutes: staleMinutes }) : t('public_queue.stale_now')}
+              </StatusBadge>
+            )}
+            <Group gap="xs" align="center" wrap="nowrap" data-test-subj="public-clock">
+              <IconClock size={28} />
+              <Text fz={{ base: 24, md: 36 }} fw={700} style={{ fontVariantNumeric: 'tabular-nums' }}>{formatTime(now, { seconds: true })}</Text>
+              <Text fz={{ base: 'md', md: 'xl' }}>{formatDateTime(now, { weekday: 'short', day: '2-digit', month: 'short' })}</Text>
+            </Group>
+            <ActionIcon
+              variant="subtle"
+              color="gray"
+              size="lg"
+              aria-label={t('public_queue.refresh')}
               loading={loading || refreshing}
               data-test-subj="public-refresh"
               onClick={() => {
@@ -356,19 +370,8 @@ export default function PublicQueueViewPage() {
                 refreshRef.current?.()
               }}
             >
-              {t('public_queue.refresh')}
-            </Button>
-            <StatusBadge variant="outline" size="lg" leftSection={<IconClock size={14} />} data-test-subj="public-clock">
-              {formatTime(now, { seconds: true })}
-              {' • '}
-              {formatDateTime(now, { weekday: 'short', day: '2-digit', month: 'short' })}
-            </StatusBadge>
-            {/* the screen keeps the last data it had: it says how old they are, never shows them as current */}
-            {stale && (
-              <StatusBadge tone="warning" size="lg" leftSection={<IconAlertTriangle size={14} />} data-test-subj="public-stale">
-                {staleMinutes >= 1 ? t('public_queue.stale', { minutes: staleMinutes }) : t('public_queue.stale_now')}
-              </StatusBadge>
-            )}
+              <IconRefresh size={20} />
+            </ActionIcon>
           </Group>
         </Group>
 
@@ -382,116 +385,120 @@ export default function PublicQueueViewPage() {
           <>
             <SimpleGrid cols={{ base: 2, sm: 5 }} spacing="md">
               {kpis.map((kpi) => (
-                <Paper key={kpi.key} withBorder p="sm">
-                  {loading ? <Skeleton height={28} width="40%" /> : <Text fz={28} fw={700} lh={1.1}>{kpi.title}</Text>}
-                  <Text size="sm" c="dimmed">{kpi.description}</Text>
+                <Paper key={kpi.key} withBorder shadow="xs" p="md">
+                  {loading ? <Skeleton height={44} width="40%" /> : <Text fz={{ base: 32, md: 48 }} fw={800} lh={1}>{kpi.title}</Text>}
+                  <Text fz={{ base: 'sm', md: 'lg' }} fw={600} mt={4}>{kpi.description}</Text>
                 </Paper>
               ))}
             </SimpleGrid>
 
             <Group gap="md" align="flex-start" wrap={kiosk ? 'nowrap' : 'wrap'}>
-              <Paper withBorder p="md" flex={3} miw={0} w={kiosk ? undefined : '100%'}>
-                <Stack gap="sm">
-                  <Group align="center" justify="space-between" gap="sm" wrap="wrap">
-                    <Title order={2} size="h3">{t('public_queue.spotlight_title')}</Title>
+              <Stack gap="sm" flex={3} miw={0} w={kiosk ? undefined : '100%'}>
+                <Group align="center" justify="space-between" gap="sm" wrap="wrap">
+                  <Title order={2} fz={{ base: 22, md: 28 }}>{t('public_queue.spotlight_title')}</Title>
+                  {readyPagesCount > 1 && (
                     <Group align="center" gap="xs" wrap="nowrap">
-                      <ActionIcon variant="default" aria-label={t('public_queue.previous_page')} data-test-subj="public-carousel-previous" disabled={readyPagesCount <= 1} onClick={() => goToCarouselPage(-1)}>
-                        <IconChevronLeft size={18} />
+                      <ActionIcon variant="default" size="lg" aria-label={t('public_queue.previous_page')} data-test-subj="public-carousel-previous" onClick={() => goToCarouselPage(-1)}>
+                        <IconChevronLeft size={20} />
                       </ActionIcon>
-                      <ActionIcon variant="default" aria-label={t('public_queue.next_page')} data-test-subj="public-carousel-next" disabled={readyPagesCount <= 1} onClick={() => goToCarouselPage(1)}>
-                        <IconChevronRight size={18} />
-                      </ActionIcon>
-                      <StatusBadge variant="outline" data-test-subj="public-carousel-page">
-                        {t('public_queue.page', { page: spotlightNow.length > 0 ? safeCarouselPage + 1 : 1, pages: readyPagesCount })}
+                      <Text fz="lg" fw={700} data-test-subj="public-carousel-page">
+                        {t('public_queue.page', { page: safeCarouselPage + 1, pages: readyPagesCount })}
                         {carouselCountdown !== null ? ` • ${t('public_queue.next_in', { seconds: carouselCountdown })}` : ''}
-                      </StatusBadge>
+                      </Text>
+                      <ActionIcon variant="default" size="lg" aria-label={t('public_queue.next_page')} data-test-subj="public-carousel-next" onClick={() => goToCarouselPage(1)}>
+                        <IconChevronRight size={20} />
+                      </ActionIcon>
                     </Group>
-                  </Group>
-                  <Text size="xs" c="dimmed">
-                    {carouselEnabled && readyPagesCount > 1
-                      ? t('public_queue.rotation_hint')
-                      : t('public_queue.last_update', { time: lastUpdated ? formatTime(lastUpdated, { seconds: true }) : '--:--:--' })}
-                  </Text>
-                  {carouselEnabled && readyPagesCount > 1 && (
-                    <Progress value={Math.max(3, carouselProgress * 100)} size="xs" color="secondary" aria-label={t('public_queue.rotation_progress')} />
                   )}
-                  <div ref={readyGridRef} data-test-subj="public-ticket-list">
-                    {!loading && spotlightNow.length === 0 ? (
-                      <EmptyState compact title={t('public_queue.no_tickets')} />
-                    ) : (
-                      <SimpleGrid cols={gridColumns} spacing="md">
-                        {loading && Array.from({ length: gridColumns }, (_, index) => (
-                          <Paper key={index} withBorder p="md">
-                            <Stack gap="sm">
-                              <Skeleton height={20} width="30%" />
-                              <Group gap="md" wrap="nowrap" align="flex-start">
-                                <Stack gap={6} flex={1}><Skeleton height={12} /><Skeleton height={12} /><Skeleton height={12} /></Stack>
-                                <Skeleton width={qrSize} height={qrSize} radius="md" />
-                              </Group>
-                            </Stack>
-                          </Paper>
-                        ))}
-                        {!loading && readyTicketsPage.map((ticket, idx) => (
-                          <TicketCard key={ticket.id} ticket={ticket} position={idx + 1} pred={predMap.get(ticket.id)} qrSize={qrSize} />
-                        ))}
-                      </SimpleGrid>
-                    )}
-                  </div>
-                </Stack>
-              </Paper>
+                </Group>
+                {rotating && (
+                  <Progress value={Math.max(3, carouselProgress * 100)} size="sm" color="secondary" aria-label={t('public_queue.rotation_progress')} />
+                )}
+                <div ref={readyGridRef} data-test-subj="public-ticket-list">
+                  {!loading && spotlightNow.length === 0 ? (
+                    <EmptyState title={t('public_queue.no_tickets')} />
+                  ) : (
+                    <SimpleGrid cols={gridColumns} spacing="md">
+                      {loading && Array.from({ length: gridColumns }, (_, index) => (
+                        <Paper key={index} withBorder p="md">
+                          <Stack gap="sm">
+                            <Skeleton height={36} width="30%" />
+                            <Group gap="md" wrap="nowrap" align="flex-start">
+                              <Stack gap={8} flex={1}><Skeleton height={16} /><Skeleton height={16} /><Skeleton height={16} /></Stack>
+                              <Skeleton width={qrSize} height={qrSize} radius="md" />
+                            </Group>
+                          </Stack>
+                        </Paper>
+                      ))}
+                      {!loading && readyTicketsPage.map((ticket, idx) => (
+                        <TicketCard key={ticket.id} ticket={ticket} position={idx + 1} pred={predMap.get(ticket.id)} qrSize={qrSize} />
+                      ))}
+                    </SimpleGrid>
+                  )}
+                </div>
+              </Stack>
 
-              {/* kiosk: the status column fits the screen and scrolls inside (the "Pronto" list
+              {/* kiosk: the status column fits the screen and scrolls inside (the ready list
                   overflowed the TV); phone: it is part of the page, which scrolls */}
               <Paper
                 withBorder
+                shadow="xs"
                 p="md"
                 flex={1}
-                miw={kiosk ? 260 : 0}
+                miw={kiosk ? 300 : 0}
                 w={kiosk ? undefined : '100%'}
-                style={kiosk ? { maxHeight: 'calc(100vh - 160px)', overflowY: 'auto' } : undefined}
+                style={kiosk ? { maxHeight: 'calc(100vh - 220px)', overflowY: 'auto' } : undefined}
                 data-test-subj="public-status-panel"
               >
-                <Stack gap="sm">
-                  <Group align="center" justify="space-between" gap="sm" wrap="wrap">
-                    <Title order={2} size="h3">{t('public_queue.status_title')}</Title>
-                    <StatusBadge variant="outline">{t('public_queue.status_counts', { queued: queuedNow.length, milling: millingNow.length })}</StatusBadge>
-                  </Group>
-                  <Title order={3} size="h5"><StatusBadge variant="dot" tone="warning" size="lg">{t('public_queue.status_milling')}</StatusBadge></Title>
-                  {millingNow.length === 0 && <Text size="sm" c="dimmed">{t('public_queue.none_milling')}</Text>}
-                  {millingNow.map((m) => {
-                    const start = m.started_at ? new Date(m.started_at) : null
-                    const elapsed = start ? Math.max(0, (now - start) / 60000) : 0
-                    const pct = avgMilling > 0 ? Math.min(100, (elapsed / avgMilling) * 100) : 0
-                    const code = m.customer?.customer_number ? ` • ${m.customer.customer_number}` : ''
-                    return (
-                      <Paper key={`m-${m.id}`} withBorder p="xs">
-                        <Stack gap={4}>
-                          <Text size="sm" fw={600}>{`#${m.queue_number} - ${nameOf(m)}${code}`}</Text>
+                <Stack gap="md">
+                  <Title order={2} fz={{ base: 22, md: 28 }}>{t('public_queue.status_title')}</Title>
+                  <Stack gap="xs">
+                    <Group gap="xs" align="center">
+                      <StatusBadge variant="filled" size="xl" tone="warning">{t('public_queue.status_milling')}</StatusBadge>
+                      <Text fz="xl" fw={800}>{millingNow.length}</Text>
+                    </Group>
+                    {millingNow.length === 0 && <Text fz="lg">{t('public_queue.none_milling')}</Text>}
+                    {millingNow.map((m) => {
+                      const start = m.started_at ? new Date(m.started_at) : null
+                      const elapsed = start ? Math.max(0, (now - start) / 60000) : 0
+                      const pct = avgMilling > 0 ? Math.min(100, (elapsed / avgMilling) * 100) : 0
+                      const code = m.customer?.customer_number ? ` • ${m.customer.customer_number}` : ''
+                      return (
+                        <Stack key={`m-${m.id}`} gap={4}>
+                          <Text fz="lg" fw={700}>{`#${m.queue_number} - ${nameOf(m)}${code}`}</Text>
                           <Group justify="space-between" gap="xs">
-                            <Text size="xs">{t('public_queue.olives_kg', { kg: formatKg(m.olives_kg) })}</Text>
-                            <Text size="xs" c="dimmed">{start ? t('public_queue.started_at', { time: formatTime(start) }) : t('public_queue.starting')}</Text>
+                            <Text size="md">{t('public_queue.olives_kg', { kg: formatKg(m.olives_kg) })}</Text>
+                            <Text size="md">{start ? t('public_queue.started_at', { time: formatTime(start) }) : t('public_queue.starting')}</Text>
                           </Group>
-                          <Progress value={pct} size="sm" color="yellow" aria-label={t('public_queue.status_milling')} />
+                          <Progress value={pct} size="lg" color="yellow" aria-label={t('public_queue.status_milling')} />
                         </Stack>
-                      </Paper>
-                    )
-                  })}
-
-                  <Title order={3} size="h5"><StatusBadge variant="dot" tone="success" size="lg">{t('public_queue.status_completed')}</StatusBadge></Title>
-                  {readyNow.length === 0 ? (
-                    <Text size="sm" c="dimmed">{t('public_queue.none_ready')}</Text>
-                  ) : (
-                    <List spacing="xs" size="sm" icon={<IconCircleCheckFilled size={18} color="var(--mantine-color-green-6)" />}>
-                      {/* who can pick up what, and since when: the first to finish at the top */}
-                      {[...readyNow]
-                        .sort((a, b) => String(a.completed_at || '').localeCompare(String(b.completed_at || '')))
-                        .map((m) => (
-                          <List.Item key={`r-${m.id}`} data-test-subj="public-ready-item">
-                            {`#${m.queue_number} - ${nameOf(m)}${m.customer?.customer_number ? ` • ${m.customer.customer_number}` : ''} — ${toNumber(m.oil_liters) > 0 ? `${formatKg(m.olives_kg)} • ${formatLiters(m.oil_liters)}` : formatKg(m.olives_kg)}${m.completed_at ? ` — ${t('public_queue.ready_since', { time: formatTime(m.completed_at) })}` : ''}`}
-                          </List.Item>
-                        ))}
-                    </List>
-                  )}
+                      )
+                    })}
+                  </Stack>
+                  <Stack gap="xs">
+                    <Group gap="xs" align="center">
+                      <StatusBadge variant="filled" size="xl" tone="success">{t('public_queue.status_completed')}</StatusBadge>
+                      <Text fz="xl" fw={800}>{readyNow.length}</Text>
+                    </Group>
+                    {readyNow.length === 0 ? (
+                      <Text fz="lg">{t('public_queue.none_ready')}</Text>
+                    ) : (
+                      <List spacing="sm" fz="lg" icon={<IconCircleCheckFilled size={24} color="var(--mantine-color-green-7)" />}>
+                        {/* who can pick up what, and since when: the first to finish at the top */}
+                        {[...readyNow]
+                          .sort((a, b) => String(a.completed_at || '').localeCompare(String(b.completed_at || '')))
+                          .map((m) => (
+                            <List.Item key={`r-${m.id}`} data-test-subj="public-ready-item">
+                              <Text span fz="lg" fw={700}>{`#${m.queue_number} - ${nameOf(m)}${m.customer?.customer_number ? ` • ${m.customer.customer_number}` : ''}`}</Text>
+                              <Text fz="md">
+                                {toNumber(m.oil_liters) > 0 ? `${formatKg(m.olives_kg)} • ${formatLiters(m.oil_liters)}` : formatKg(m.olives_kg)}
+                                {m.completed_at ? ` — ${t('public_queue.ready_since', { time: formatTime(m.completed_at) })}` : ''}
+                              </Text>
+                            </List.Item>
+                          ))}
+                      </List>
+                    )}
+                  </Stack>
                 </Stack>
               </Paper>
             </Group>

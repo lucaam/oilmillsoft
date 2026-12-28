@@ -36,7 +36,12 @@ describe('AddToQueueFlyout manual entry', () => {
     const { onEnqueueManual, submit } = renderFlyout()
     submit('')
     expect(await screen.findByText('Inserisci i kg di olive.')).toBeInTheDocument()
-    for (const value of ['abc', '0', '-5', '12,345', '1e3']) {
+    // the field takes digits and one decimal separator only
+    for (const value of ['abc', '-5', '1e3']) {
+      submit(value)
+      expect(screen.getByTestId('queue-quick-enqueue-kg')).toHaveValue('')
+    }
+    for (const value of ['0', '12,345']) {
       submit(value)
       expect(await screen.findByText(/Quantità di olive non valida/)).toBeInTheDocument()
     }

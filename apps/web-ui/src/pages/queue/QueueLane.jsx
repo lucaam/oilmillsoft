@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next'
-import { Button, Group, Paper, Progress, Stack, Text, Title } from '@mantine/core'
-import { IconChevronDown, IconChevronUp } from '@tabler/icons-react'
+import { Alert, Button, Group, Paper, Progress, Stack, Text, Title } from '@mantine/core'
+import { IconChevronDown, IconChevronUp, IconHourglass } from '@tabler/icons-react'
 import { StatusBadge } from '../../ui'
 import TicketCard from './TicketCard'
 
@@ -19,7 +19,7 @@ export default function QueueLane({ lane, tickets, capacity, header = true, open
         {header && (
           <Stack gap={6}>
             <Group gap="xs" align="center" justify="space-between" wrap="wrap">
-              <Title order={2} size="h5">{t(`queue.board.lane.${lane}`)}</Title>
+              <Title order={2} size="h4">{t(`queue.board.lane.${lane}`)}</Title>
               <Group gap={4} align="center" wrap="nowrap">
                 {lane === 'milling' && capacityText && (
                   <StatusBadge tone={capacity.full ? 'warning' : 'neutral'} variant={capacity.full ? 'light' : 'outline'} data-test-subj="queue-lane-capacity">{capacityText}</StatusBadge>
@@ -42,6 +42,11 @@ export default function QueueLane({ lane, tickets, capacity, header = true, open
               <Progress size="xs" color={capacity.full ? 'yellow' : undefined} value={(Math.min(capacity.used, capacity.total) / capacity.total) * 100} aria-label={t('queue.board.capacity_label', { used: capacity.used, total: capacity.total })} />
             ) : null}
           </Stack>
+        )}
+        {lane === 'queued' && capacity?.full && tickets.length > 0 && (
+          <Alert color="yellow" p="xs" icon={<IconHourglass size={18} />} title={t('queue.board.capacity_full', { used: capacity.used, total: capacity.total })} data-test-subj="queue-lane-capacity-full">
+            {t('queue.board.capacity_full_hint')}
+          </Alert>
         )}
         {showCards && (tickets.length === 0 ? (
           <Text size="sm" c="dimmed" data-test-subj="queue-lane-empty">{t('queue.board.lane_empty')}</Text>

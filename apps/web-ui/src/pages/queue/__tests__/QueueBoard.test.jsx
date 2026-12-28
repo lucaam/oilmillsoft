@@ -69,4 +69,13 @@ describe('QueueBoard', () => {
     )
     expect(codes()).toEqual(['C0004'])
   })
+
+  it('says once, on the queue, that the milling is full', () => {
+    setWidth(1280)
+    renderBoard({ capacity: { used: 2, total: 2, full: true } })
+    const notice = screen.getByTestId('queue-lane-capacity-full')
+    expect(notice).toHaveTextContent('Capienza piena 2/2')
+    expect(within(screen.getByTestId('queue-lane-queued')).getByTestId('queue-lane-capacity-full')).toBe(notice)
+  })
 })
+

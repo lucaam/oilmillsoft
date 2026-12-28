@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next'
-import { Box, Button, Group, Menu, Paper, Progress, Stack, Text, Title } from '@mantine/core'
-import { IconAlertTriangle, IconArrowLeft, IconCheck, IconClock, IconDatabase, IconDots, IconList, IconPencil, IconPlayerPlay, IconTrash } from '@tabler/icons-react'
+import { ActionIcon, Box, Button, Divider, Group, Menu, Paper, Progress, Stack, Text, Title, Tooltip, VisuallyHidden } from '@mantine/core'
+import { IconAlertTriangle, IconArrowLeft, IconCheck, IconClock, IconDatabase, IconDots, IconInfoCircle, IconList, IconPencil, IconPlayerPlay, IconTrash } from '@tabler/icons-react'
 import { can } from '../../capabilities'
 import { formatDateTime, formatKg, formatTime, toNumber } from '../../lib/format'
 import { useOnlineOnly } from '../../offline/OnlineOnly'
@@ -15,6 +15,7 @@ import NotifyActions from '../../features/notifications/NotifyActions'
 import CreditBadge from '../../features/credits/CreditBadge'
 import RecordPaymentButton from '../../features/credits/RecordPaymentButton'
 import ComplianceBadges from '../../features/compliance/ComplianceBadges'
+import { codeLabel } from '../../features/compliance/complianceModel'
 import OilCorrectionAction from '../../features/compliance/OilCorrectionAction'
 import DestinationBadge from '../../features/stock/DestinationBadge'
 import { isOwnPartita } from '../../features/purchases/purchasesModel'
@@ -136,9 +137,9 @@ export default function TicketCard({
   const menu = menuItems.length > 0 && (
     <Menu position="bottom-end" withinPortal>
       <Menu.Target>
-        <Button variant="subtle" color="gray" leftSection={<IconDots size={16} />} aria-label={t('queue.board.more_for', { number })} data-test-subj="queue-card-menu">
-          {t('queue.board.more')}
-        </Button>
+        <ActionIcon variant="default" aria-label={t('queue.board.more_for', { number })} data-test-subj="queue-card-menu">
+          <IconDots size={18} />
+        </ActionIcon>
       </Menu.Target>
       <Menu.Dropdown data-test-subj="queue-card-menu-panel">{menuItems}</Menu.Dropdown>
     </Menu>
@@ -176,19 +177,32 @@ export default function TicketCard({
     </Group>
   )
 
+  // the regulatory warnings that matter now as badges; the informative ones (a profile to
+  // complete) as one icon, or every card would carry the same badge
+  const compliance = Array.isArray(ticket.compliance) ? ticket.compliance : []
+  const complianceNow = compliance.filter((code) => code?.severity !== 'info')
+  const complianceInfo = compliance.filter((code) => code?.code && code.severity === 'info')
+  const infoText = complianceInfo.map((code) => codeLabel(t, code)).join(' · ')
   const customerLine = own ? (
     <Text size="sm" style={{ overflowWrap: 'anywhere' }}>{ownBadge}</Text>
   ) : (
-    <Text size="sm" component="div" style={{ overflowWrap: 'anywhere' }}>
+    <Text size="md" component="div" style={{ overflowWrap: 'anywhere' }}>
       <strong>{customer.customer_number || '—'}</strong>
       {name ? ` · ${name}` : ''}
       {!provisional && <CreditBadge credit={ticket.customer_credit} user={user} context="queue" />}
-      {!provisional && <ComplianceBadges compliance={ticket.compliance} user={user} context="queue" />}
+      {!provisional && <ComplianceBadges compliance={complianceNow} user={user} context="queue" />}
+      {!provisional && complianceInfo.length > 0 && can(user, 'compliance.read') && (
+        <Tooltip label={infoText}>
+          <Box component="span" tabIndex={0} aria-label={infoText} c="dimmed" ml={4} style={{ display: 'inline-flex', verticalAlign: 'middle' }} data-test-subj="queue-card-compliance-info">
+            <IconInfoCircle size={18} />
+          </Box>
+        </Tooltip>
+      )}
     </Text>
   )
 
   const kilos = ticket.olives_kg != null ? formatKg(ticket.olives_kg) : null
-  const detailText = (parts) => <Text size="sm" c="dimmed" data-test-subj="queue-card-details">{parts.filter(Boolean).join(' · ')}</Text>
+  const detailText = (parts) => <Text size="sm" data-test-subj="queue-card-details">{parts.filter(Boolean).join(' · ')}</Text>
   let details = null
   if (ticket.status === 'milling') {
     details = (
@@ -229,10 +243,12 @@ export default function TicketCard({
       </Button>
     )
   } else if (primary) {
+    const reasonId = startBlocked ? `queue-action-reason-${ticket.id}` : undefined
     action = (
       <Stack gap={4}>
         <Button
           fullWidth
+          aria-describedby={reasonId}
           color={primary === 'completed' ? 'green' : undefined}
           leftSection={primary === 'milling' ? <IconPlayerPlay size={18} /> : primary === 'collected' ? <IconCheck size={18} /> : undefined}
           loading={busy}
@@ -242,10 +258,11 @@ export default function TicketCard({
         >
           {t(PRIMARY_LABEL[primary])}
         </Button>
+        {/* the lane says it once; here it is the button's description */}
         {startBlocked && (
-          <Text size="xs" c="dimmed" data-test-subj="queue-action-reason">
+          <VisuallyHidden id={reasonId} data-test-subj="queue-action-reason">
             {t('queue.board.capacity_full', { used: capacity.used, total: capacity.total })}
-          </Text>
+          </VisuallyHidden>
         )}
       </Stack>
     )
@@ -272,10 +289,13 @@ export default function TicketCard({
     bg: highlighted ? 'var(--mantine-primary-color-light)' : (sync?.state === 'pending' ? 'var(--mantine-color-default-hover)' : undefined),
   }
   const footer = (slots || menu) && (
-    <Group gap="xs" align="center" justify="space-between" wrap="wrap">
-      <Box>{slots}</Box>
-      {menu}
-    </Group>
+    <>
+      <Divider />
+      <Group gap="xs" align="center" justify="space-between" wrap="nowrap">
+        <Box miw={0}>{slots}</Box>
+        {menu}
+      </Group>
+    </>
   )
 
   if (compact) {
@@ -302,7 +322,7 @@ export default function TicketCard({
     <Paper {...common} p="sm">
       <Stack gap={6}>
         <Group gap="xs" align="center" justify="space-between" wrap="wrap">
-          <Title order={3} size="h4">{number}</Title>
+          <Title order={3} size="h2" lh={1}>{number}</Title>
           {badges}
         </Group>
         {provisional && <Text size="xs" c="dimmed">{t('queue.board.provisional')}</Text>}
