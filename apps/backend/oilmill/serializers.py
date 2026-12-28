@@ -97,7 +97,7 @@ class CustomerSerializer(serializers.ModelSerializer):
         if not value:
             return value
         if not re.fullmatch(r"[A-Za-z0-9._-]{1,32}", value):
-            raise serializers.ValidationError("Numero cliente: ammessi solo lettere, cifre, '.', '-' e '_' (max 32).")
+            raise serializers.ValidationError("Ammessi solo lettere, cifre, '.', '-' e '_' (massimo 32).")
         return value
 
     def _is_italian(self, data):
@@ -119,9 +119,9 @@ class CustomerSerializer(serializers.ModelSerializer):
                 errors["vat_number"] = "Partita IVA non valida: servono 11 cifre."
         else:
             if tax_code and not tax_code.isalnum():
-                errors["tax_code"] = "Identificativo fiscale: solo lettere e cifre."
+                errors["tax_code"] = "Solo lettere e cifre."
             if vat_number and not vat_number.isalnum():
-                errors["vat_number"] = "Partita IVA: solo lettere e cifre."
+                errors["vat_number"] = "Solo lettere e cifre."
         if errors:
             raise serializers.ValidationError(errors)
 
@@ -129,14 +129,14 @@ class CustomerSerializer(serializers.ModelSerializer):
         if not value:
             return value
         if len(value) > 6 or not value.isalnum():
-            raise serializers.ValidationError("Codice comune: massimo 6 caratteri alfanumerici.")
+            raise serializers.ValidationError("Massimo 6 caratteri alfanumerici.")
         return value
 
     def validate_conferitore(self, value):
         if not value:
             return value
         if value not in {"S", "N", "Y"}:
-            raise serializers.ValidationError("Conferitore deve essere S, N o Y.")
+            raise serializers.ValidationError("Valori ammessi: S, N o Y.")
         return value
 
     MERGED_FIELDS = (
@@ -220,7 +220,7 @@ class CustomerSerializer(serializers.ModelSerializer):
                 raise serializers.ValidationError({"full_name": "Ragione sociale richiesta per le società."})
         elif not str(merged.get("first_name") or "").strip() or not str(merged.get("last_name") or "").strip():
             raise serializers.ValidationError(
-                {"non_field_errors": "Per le persone fisiche sono obbligatori 'first_name' e 'last_name'."}
+                {"non_field_errors": "Per le persone fisiche servono nome e cognome."}
             )
 
         if not quick_create:
@@ -229,13 +229,13 @@ class CustomerSerializer(serializers.ModelSerializer):
             address_field = (merged.get("address") or "").strip()
             if not street_name and not address_field:
                 raise serializers.ValidationError(
-                    {"address": "Indirizzo mancante: fornire via e numero civico (o SNC) oppure l'indirizzo."}
+                    {"address": "Manca l'indirizzo: indica via e numero civico (o SNC)."}
                 )
             # the number is checked on the structured fields as soon as they change (the address
             # rebuilt without it used to satisfy the check)
             if street_name and not has_number and (street_fields_changed or not address_field):
                 raise serializers.ValidationError(
-                    {"address": "Indirizzo incompleto: indicare il numero civico oppure SNC."}
+                    {"address": "Manca il numero civico: indicalo oppure scegli SNC."}
                 )
 
         return data
@@ -678,9 +678,9 @@ class AppConfigurationSerializer(serializers.ModelSerializer):
 
     def validate_oidc_provider_url(self, value):
         if sso.transport_error(sso.issuer_of(value)):
+            # in clear text anyone on the network could forge the tokens
             raise serializers.ValidationError(
-                "Con il debug spento il provider SSO deve usare https: in chiaro chiunque in rete può "
-                "falsificare i token (per una LAN fidata: OILMILL_OIDC_ALLOW_INSECURE_ISSUER=true)."
+                "Il provider SSO deve usare https (su una LAN fidata: OILMILL_OIDC_ALLOW_INSECURE_ISSUER=true)."
             )
         return value
 

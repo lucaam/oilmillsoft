@@ -132,3 +132,14 @@ def test_ensure_user_keeps_a_deliberate_all_off_choice():
     UserProfile.objects.filter(user=user).update(notification_preferences=[])
     ensure_user("ufficio1", UserProfile.ROLE_OFFICE, "Frantoio-2026!")
     assert UserProfile.objects.get(user=user).notification_preferences == []
+
+
+def test_every_refused_first_run_has_its_code(client):
+    wrong_code = _bootstrap(client, setup_code="0000-0000-0000")
+    missing = _bootstrap(client, setup_code=first_run_setup_code(), username="")
+    weak = _bootstrap(client, setup_code=first_run_setup_code(), password="12345678")
+    assert [(r.status_code, r.json()["code"]) for r in (wrong_code, missing, weak)] == [
+        (403, "invalid_setup_code"), (400, "credentials_required"), (400, "invalid_password")]
+    assert _bootstrap(client, setup_code=first_run_setup_code()).status_code == 201
+    closed = _bootstrap(client, setup_code=first_run_setup_code(), username="secondo")
+    assert (closed.status_code, closed.json()["code"]) == (403, "bootstrap_closed")

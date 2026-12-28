@@ -26,7 +26,11 @@ User = get_user_model()
 from .common import (
     _get_default_preferences_for_role,
     _get_or_create_profile,
+    error_response,
 )
+
+CREDENTIALS_REQUIRED = "Username e password sono obbligatori."
+BOOTSTRAP_CLOSED = "Il primo account esiste già: accedi con le tue credenziali."
 
 
 @api_view(["GET"])
@@ -73,35 +77,27 @@ def auth_login(request):
     password = request.data.get("password") or ""
 
     if not username or not password:
-        return Response(
-            {"detail": "Username e password sono obbligatori."},
-            status=status.HTTP_400_BAD_REQUEST,
-        )
+        return error_response(CREDENTIALS_REQUIRED, "credentials_required")
 
     # Per-username failures on top of the per-IP throttle (see oilmill.throttling): the
     # attempt is reserved before the password is checked, so parallel guesses cannot race.
     ip = client_ip(request)
     if not reserve_login_attempt(username, ip):
-        return Response(
-            {"detail": "Troppi tentativi di accesso: riprova tra qualche minuto."},
-            status=status.HTTP_429_TOO_MANY_REQUESTS,
-        )
+        return error_response("Troppi tentativi di accesso: riprova tra qualche minuto.", "too_many_attempts",
+                              status.HTTP_429_TOO_MANY_REQUESTS)
 
     # "SSO only": decided from the username before the password, and the same answer for a
     # superuser's wrong password (no password or superuser-name oracle).
     sso_only = sso_only_active()
     if sso_only and not is_break_glass_account(username):
         spend_password_check_time(password)  # same timing as a superuser's wrong password
-        return Response({"detail": SSO_ONLY_MESSAGE}, status=status.HTTP_403_FORBIDDEN)
+        return error_response(SSO_ONLY_MESSAGE, "sso_only", status.HTTP_403_FORBIDDEN)
 
     user = authenticate(request, username=username, password=password)
     if user is None:
         if sso_only:
-            return Response({"detail": SSO_ONLY_MESSAGE}, status=status.HTTP_403_FORBIDDEN)
-        return Response(
-            {"detail": "Credenziali non valide."},
-            status=status.HTTP_401_UNAUTHORIZED,
-        )
+            return error_response(SSO_ONLY_MESSAGE, "sso_only", status.HTTP_403_FORBIDDEN)
+        return error_response("Credenziali non valide.", "invalid_credentials", status.HTTP_401_UNAUTHORIZED)
 
     clear_login_failures(username, ip)
     login(request, user)
@@ -116,16 +112,10 @@ def auth_login(request):
 def bootstrap_first_user(request):
     """The first superuser: only while no person has an account, with the setup code of the startup log."""
     if people().exists():
-        return Response(
-            {"detail": "Bootstrap disponibile solo quando non esistono utenti."},
-            status=status.HTTP_403_FORBIDDEN,
-        )
+        return error_response(BOOTSTRAP_CLOSED, "bootstrap_closed", status.HTTP_403_FORBIDDEN)
     if not setup_code_matches(request.data.get("setup_code")):
-        return Response(
-            {"detail": "Codice di configurazione non valido: lo trovi nel log del backend all'avvio "
-                       "(docker compose logs backend)."},
-            status=status.HTTP_403_FORBIDDEN,
-        )
+        return error_response("Codice di configurazione non valido: lo trovi nel log del backend all'avvio.",
+                              "invalid_setup_code", status.HTTP_403_FORBIDDEN, field="setup_code")
 
     username = (request.data.get("username") or "").strip()
     password = request.data.get("password") or ""
@@ -133,25 +123,19 @@ def bootstrap_first_user(request):
     last_name = (request.data.get("last_name") or "").strip()
 
     if not username or not password:
-        return Response(
-            {"detail": "Username e password sono obbligatori."},
-            status=status.HTTP_400_BAD_REQUEST,
-        )
+        return error_response(CREDENTIALS_REQUIRED, "credentials_required")
 
     try:
         validate_password(password, user=User(username=username, first_name=first_name, last_name=last_name))
     except DjangoValidationError as exc:
-        return Response({"detail": " ".join(exc.messages)}, status=status.HTTP_400_BAD_REQUEST)
+        return error_response(" ".join(exc.messages), "invalid_password", field="password")
 
     try:
         with transaction.atomic():
             # two first-run forms submitted together: the second waits here and is refused
             AppConfiguration.objects.select_for_update().filter(pk=AppConfiguration.get_current().pk).first()
             if people().exists():
-                return Response(
-                    {"detail": "Bootstrap disponibile solo quando non esistono utenti."},
-                    status=status.HTTP_403_FORBIDDEN,
-                )
+                return error_response(BOOTSTRAP_CLOSED, "bootstrap_closed", status.HTTP_403_FORBIDDEN)
             user = User.objects.create_user(
                 username=username,
                 password=password,
@@ -174,10 +158,8 @@ def bootstrap_first_user(request):
                 profile.save(update_fields=["role", "is_active", "updated_at"])
             audit.record("user.created", {"username": user.username, "role": UserProfile.ROLE_SUPERUSER, "first_run": True}, actor=user, target=user)
     except IntegrityError:
-        return Response(
-            {"detail": "Errore durante la creazione del profilo utente. Riprova."},
-            status=status.HTTP_500_INTERNAL_SERVER_ERROR,
-        )
+        return error_response("Errore durante la creazione del profilo utente: riprova.", "bootstrap_failed",
+                              status.HTTP_500_INTERNAL_SERVER_ERROR)
 
     login(request, user)
 

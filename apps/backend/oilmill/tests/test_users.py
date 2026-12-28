@@ -108,3 +108,26 @@ def test_a_superuser_manages_another_superuser(client):
     assert _json(client, "patch", f"{URL}{target.pk}/update-role/", {"role": "admin"}).status_code == 200
     target.refresh_from_db()
     assert target.role == R.ROLE_ADMIN
+
+
+def test_every_refusal_of_the_user_management_has_its_code(client):
+    login(client, R.ROLE_SUPERUSER)
+    me = client.user.profile
+    other = UserFactory(role=R.ROLE_OFFICE).profile
+    UserFactory(role=R.ROLE_OFFICE, username="preso")
+
+    answers = {
+        "not_found": _json(client, "patch", f"{URL}999999/update-role/", {"role": "viewer"}),
+        "username_taken": _json(client, "post", URL, {"username": "preso", "password": NEW_PASSWORD}),
+        "invalid_role": _json(client, "patch", f"{URL}{other.pk}/update-role/", {"role": "capo"}),
+        "own_account": _json(client, "patch", f"{URL}{me.pk}/update-role/", {"role": "viewer"}),
+        "own_account_delete": client.delete(f"{URL}{me.pk}/delete/"),
+        "invalid_password": _json(client, "post", f"{URL}{other.pk}/reset-password/", {"password": "123"}),
+    }
+
+    assert {name: (response.status_code, response.json()["code"]) for name, response in answers.items()} == {
+        "not_found": (404, "not_found"), "username_taken": (400, "username_taken"), "invalid_role": (400, "invalid_role"),
+        "own_account": (400, "own_account"), "own_account_delete": (400, "own_account"),
+        "invalid_password": (400, "invalid_password"),
+    }
+    assert other.user.check_password(NEW_PASSWORD) is False

@@ -21,7 +21,11 @@ from ..serializers import (
 from .common import (
     _get_request_username,
     _record_audit_event,
+    error_response,
 )
+
+NOT_FOUND = "Utente non trovato."
+LAST_SUPERUSER = "Deve restare almeno un superuser attivo."
 
 User = get_user_model()
 
@@ -53,7 +57,7 @@ class UserManagementViewSet(viewsets.ViewSet):
 
         requested_role = data.get("role", UserProfile.ROLE_VIEWER)
         if User.objects.filter(username=data["username"]).exists():
-            return Response({"detail": "Username già in uso."}, status=status.HTTP_400_BAD_REQUEST)
+            return error_response("Username già in uso.", "username_taken", field="username")
 
         new_user = User.objects.create_user(
             username=data["username"],
@@ -76,26 +80,20 @@ class UserManagementViewSet(viewsets.ViewSet):
     def update_role(self, request, pk=None):
         profile = self._target(pk)
         if profile is None:
-            return Response({"detail": "Utente non trovato."}, status=status.HTTP_404_NOT_FOUND)
+            return error_response(NOT_FOUND, "not_found", status.HTTP_404_NOT_FOUND)
 
         allowed_roles = {choice[0] for choice in UserProfile.ROLE_CHOICES}
         new_role = request.data.get("role", "").strip()
         if new_role and new_role not in allowed_roles:
-            return Response({"detail": f"Ruolo non valido. Valori ammessi: {', '.join(sorted(allowed_roles))}"}, status=status.HTTP_400_BAD_REQUEST)
+            return error_response(f"Ruolo non valido. Valori ammessi: {', '.join(sorted(allowed_roles))}.", "invalid_role", field="role")
 
         is_active = _parse_bool(request.data.get("is_active"))
         demoting = bool(new_role) and new_role != profile.role and profile.role == UserProfile.ROLE_SUPERUSER
         deactivating = is_active is False and profile.user.is_active
         if profile.user == request.user and (deactivating or (new_role and new_role != profile.role)):
-            return Response(
-                {"detail": "Non puoi cambiare ruolo o disattivare il tuo stesso account."},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
+            return error_response("Non puoi cambiare ruolo o disattivare il tuo stesso account.", "own_account")
         if profile.role == UserProfile.ROLE_SUPERUSER and (demoting or deactivating) and _is_last_active_superuser(profile):
-            return Response(
-                {"detail": "Deve restare almeno un superuser attivo."},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
+            return error_response(LAST_SUPERUSER, "last_superuser")
 
         if new_role:
             previous_role = profile.role
@@ -123,12 +121,12 @@ class UserManagementViewSet(viewsets.ViewSet):
     def delete_user(self, request, pk=None):
         profile = self._target(pk)
         if profile is None:
-            return Response({"detail": "Utente non trovato."}, status=status.HTTP_404_NOT_FOUND)
+            return error_response(NOT_FOUND, "not_found", status.HTTP_404_NOT_FOUND)
 
         if profile.user == request.user:
-            return Response({"detail": "Non puoi eliminare te stesso."}, status=status.HTTP_400_BAD_REQUEST)
+            return error_response("Non puoi eliminare te stesso.", "own_account")
         if profile.role == UserProfile.ROLE_SUPERUSER and _is_last_active_superuser(profile):
-            return Response({"detail": "Deve restare almeno un superuser attivo."}, status=status.HTTP_400_BAD_REQUEST)
+            return error_response(LAST_SUPERUSER, "last_superuser")
 
         username, role, user_id = profile.user.username, profile.role, profile.user.id
         try:
@@ -136,10 +134,8 @@ class UserManagementViewSet(viewsets.ViewSet):
                 profile.user.delete()
                 _record_audit_event("user.deleted", {"username": username, "role": role, "performed_by": _get_request_username(request)}, actor=request.user)
         except ProtectedError:
-            return Response(
-                {"detail": "Utente collegato a dati che non possono essere eliminati: disattivalo invece."},
-                status=status.HTTP_409_CONFLICT,
-            )
+            return error_response("Utente collegato a dati che non possono essere eliminati: disattivalo invece.",
+                                  "user_in_use", status.HTTP_409_CONFLICT)
         disconnect_user(user_id)
         return Response(status=status.HTTP_204_NO_CONTENT)
 
@@ -147,13 +143,13 @@ class UserManagementViewSet(viewsets.ViewSet):
     def reset_password(self, request, pk=None):
         profile = self._target(pk)
         if profile is None:
-            return Response({"detail": "Utente non trovato."}, status=status.HTTP_404_NOT_FOUND)
+            return error_response(NOT_FOUND, "not_found", status.HTTP_404_NOT_FOUND)
 
         new_password = request.data.get("password", "").strip()
         try:
             validate_password(new_password, user=profile.user)
         except DjangoValidationError as exc:
-            return Response({"detail": " ".join(exc.messages)}, status=status.HTTP_400_BAD_REQUEST)
+            return error_response(" ".join(exc.messages), "invalid_password", field="password")
 
         profile.user.set_password(new_password)
         profile.user.save(update_fields=["password"])

@@ -272,7 +272,7 @@ class InvalidDate(APIException):
     default_code = "invalid_date"
 
     def __init__(self, field):
-        super().__init__({"detail": f"{field}: una data AAAA-MM-GG.", "code": "invalid_date", "field": field})
+        super().__init__({"detail": "Data non valida: usa il formato AAAA-MM-GG.", "code": "invalid_date", "field": field})
 
 
 def _day_param(params, field):
