@@ -40,7 +40,6 @@ from .partita import is_third_party, require_third_party
 
 ZERO = Decimal("0.00")
 MAX_AMOUNT = Decimal("99999999.99")
-MAX_OIL_VALUE = Decimal("999999.99")
 REASON_MIN_LENGTH = 10
 REASON_MAX_LENGTH = 200
 CUSTOMER_TYPE_PERSON = 1
