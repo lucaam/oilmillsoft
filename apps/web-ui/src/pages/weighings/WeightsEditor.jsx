@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button, Group, Paper, Stack, Text } from '@mantine/core'
 import { IconDeviceFloppy } from '@tabler/icons-react'
@@ -20,6 +20,10 @@ export default function WeightsEditor({ weighing, onSaved, onCancel }) {
   const [value, setValue] = useState(String(weighing[field] ?? ''))
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState(null)
+  // the version the correction was typed on: a refresh meanwhile makes the save a 412
+  const [version, setVersion] = useState(weighing.version ?? null)
+  const latest = useRef(weighing)
+  latest.current = weighing
 
   const gross = byTare ? toUnits(weighing.gross_kg, KG) : null
   const typed = isDecimal(value, KG) ? toUnits(decimalInput(value), KG) : null
@@ -39,14 +43,18 @@ export default function WeightsEditor({ weighing, onSaved, onCancel }) {
     setSaving(true)
     setError(null)
     try {
-      await apiFetch(`/weighings/${weighing.id}/`, { method: 'PATCH', body: { [field]: decimalInput(value) }, ifMatch: weighing.version ?? null })
+      await apiFetch(`/weighings/${weighing.id}/`, { method: 'PATCH', body: { [field]: decimalInput(value) }, ifMatch: version })
       notify.success(t('weighings_lifecycle.weights_saved'))
       onSaved?.()
     } catch (saveError) {
       setError(saveError?.code === 'version_mismatch'
         ? errorCodeMessage('version_mismatch') ?? describeError(saveError, t('weighings_lifecycle.weights_save_failed'))
         : describeError(saveError, t('weighings_lifecycle.weights_save_failed')))
-      if (saveError?.code === 'version_mismatch') onSaved?.({ conflict: true })
+      if (saveError?.code === 'version_mismatch') {
+        // the next save goes on the weighing the page reads again
+        setVersion(saveError.data?.current_version ?? latest.current.version ?? null)
+        onSaved?.({ conflict: true })
+      }
     } finally {
       setSaving(false)
     }

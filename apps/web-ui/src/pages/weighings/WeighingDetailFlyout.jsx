@@ -106,7 +106,7 @@ export default function WeighingDetailFlyout({ weighing, perms, actions = [], on
         )}
         {editableWeights && editingWeights && (
           <WeightsEditor
-            key={`${weighing.id}-${weighing.version}`}
+            key={weighing.id}
             weighing={weighing}
             onCancel={() => setEditingWeights(false)}
             onSaved={(result) => {

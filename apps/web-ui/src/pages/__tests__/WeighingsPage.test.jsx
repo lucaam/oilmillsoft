@@ -493,4 +493,19 @@ describe('WeighingsPage', { timeout: 30_000 }, () => {
     detail = await screen.findByTestId('weighing-detail-flyout')
     expect(within(detail).queryByTestId('weighing-weights-edit')).not.toBeInTheDocument()
   })
+
+  it('says the weighing changed meanwhile (412) and saves the next correction on the new version', async () => {
+    const answers = [answer({ detail: 'cambiata', code: 'version_mismatch', current_version: 5 }, 412), answer({ ...WEIGHINGS[1], tare_kg: '20.000', version: 6 })]
+    routes['PATCH /weighings/10/'] = () => answers.shift()
+    renderPage()
+    fireEvent.click(within(await row(10)).getByTestId('weighing-open-details'))
+    const detail = await screen.findByTestId('weighing-detail-flyout')
+    fireEvent.click(within(detail).getByTestId('weighing-weights-edit'))
+    fireEvent.change(within(detail).getByTestId('weighing-weights-value'), { target: { value: '20' } })
+    fireEvent.click(within(detail).getByTestId('weighing-weights-save'))
+    expect(await within(detail).findByTestId('weighing-weights-error')).toBeInTheDocument()
+    fireEvent.click(within(detail).getByTestId('weighing-weights-save'))
+    await waitFor(() => expect(toastTitles()).toContain('Pesi corretti'))
+    expect(requests().filter((request) => request.method === 'PATCH').map((request) => request.headers['If-Match'])).toEqual(['"2"', '"5"'])
+  })
 })
