@@ -368,3 +368,55 @@ describe('OrderFlyout, the TL2 of a TL1 lot', { timeout: 30_000 }, () => {
     await waitFor(() => expect(requests.filter((request) => request.path === '/bottling/orders/41/').length).toBe(2))
   })
 })
+
+describe('RunFlyout: the origin of the lot', { timeout: 30_000 }, () => {
+  const ORIGINS = { ...POLICY, default_origin_code: '1', origin_codes: ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12', '13', '14'] }
+  const DOP_TANK = { ...TANK, origins: [{ is_organic: false, certification: 'dop', certification_name: 'Terra di Bari' }], mixed_origin: null }
+  const routes = (tank, answer) => ({
+    'GET /admin-policy/bottling/': [200, ORIGINS],
+    'GET /packaging-formats/': page([LAT5, BOT1]),
+    'GET /storage-tanks/': page([tank, OTHER_TANK]),
+    'POST /bottling/orders/41/runs/': answer,
+  })
+  const saved = (body) => [201, { run: { ...RUN, ...body }, lot_code: 'L26-0007', warnings: [] }]
+
+  it('proposes the default origin of the rules and sends it only when it changes', async () => {
+    stub(routes(TANK, saved))
+    wrap(<RunFlyout order={ORDER} onClose={vi.fn()} onSaved={vi.fn()} />)
+    const origin = await screen.findByTestId('bottling-run-origin')
+    expect(origin).toHaveValue('1')
+    // the DOP/IGP origins are the lots of a DOP/IGP tank only
+    expect(within(origin).getAllByRole('option').map((option) => option.value)).toEqual(['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11'])
+    expect(within(origin).getByRole('option', { name: '1 - Italia' })).toBeInTheDocument()
+    await waitFor(() => expect(screen.getByTestId('bottling-run-tank')).toHaveValue('3'))
+    fireEvent.change(screen.getByTestId('bottling-run-kg'), { target: { value: '137.40' } })
+    fireEvent.change(origin, { target: { value: '5' } })
+    fireEvent.click(screen.getByTestId('bottling-run-save'))
+    await screen.findByTestId('bottling-run-lot')
+    expect(requests.find((request) => request.method === 'POST').body).toMatchObject({ origin_code: '5', category: 'evo' })
+  })
+
+  it('leaves the default to the server', async () => {
+    stub(routes(TANK, saved))
+    wrap(<RunFlyout order={ORDER} onClose={vi.fn()} onSaved={vi.fn()} />)
+    await screen.findByTestId('bottling-run-origin')
+    await waitFor(() => expect(screen.getByTestId('bottling-run-tank')).toHaveValue('3'))
+    fireEvent.change(screen.getByTestId('bottling-run-kg'), { target: { value: '137.40' } })
+    fireEvent.click(screen.getByTestId('bottling-run-save'))
+    await screen.findByTestId('bottling-run-lot')
+    expect(requests.find((request) => request.method === 'POST').body).not.toHaveProperty('origin_code')
+  })
+
+  it('has no choice for a tank of DOP/IGP oil: the server gives it its origin', async () => {
+    stub(routes(DOP_TANK, saved))
+    wrap(<RunFlyout order={ORDER} onClose={vi.fn()} onSaved={vi.fn()} />)
+    await screen.findByTestId('bottling-run-units-LAT5')
+    await waitFor(() => expect(screen.getByTestId('bottling-run-tank')).toHaveValue('3'))
+    expect(screen.getByTestId('bottling-run-dop')).toBeInTheDocument()
+    expect(screen.queryByTestId('bottling-run-origin')).toBeNull()
+    fireEvent.change(screen.getByTestId('bottling-run-kg'), { target: { value: '137.40' } })
+    fireEvent.click(screen.getByTestId('bottling-run-save'))
+    await screen.findByTestId('bottling-run-lot')
+    expect(requests.find((request) => request.method === 'POST').body).not.toHaveProperty('origin_code')
+  })
+})

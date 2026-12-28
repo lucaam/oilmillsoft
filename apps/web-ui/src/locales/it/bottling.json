@@ -140,7 +140,9 @@
       "unclassified_confirm": "Confermo il confezionamento dell'olio in attesa di classificazione",
       "unclassified_required": "Conferma il confezionamento dell'olio in attesa di classificazione.",
       "dop_title": "Lotto {{certification}}: origine 13, atto a divenire DOP/IGP {{name}}",
-      "dop_labelled_help": "Olio DOP/IGP: sempre confezionato ed etichettato (TL)."
+      "dop_labelled_help": "Olio DOP/IGP: sempre confezionato ed etichettato (TL).",
+      "origin": "Origine dell'olio",
+      "origin_help": "Proposta dalle regole del registro SIAN."
     },
     "lots": {
       "title": "Lotti",

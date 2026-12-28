@@ -16,6 +16,8 @@ export const CATEGORIES = Object.freeze(['evo', 'virgin', 'pending', 'lampante']
 export const NOT_PACKAGEABLE = Object.freeze(['lampante'])
 export const CONFIRM_CATEGORIES = Object.freeze(['pending'])
 export const UNCLASSIFIED_WARNING = 'tl_unclassified'
+// the SIAN origins of a DOP/IGP lot: the server gives them to the lots of a DOP/IGP tank, never chosen
+export const DOP_ORIGINS = Object.freeze(['12', '13', '14'])
 
 // The DOP/IGP provenance of the oil in a tank (its `origins`, services.stock.tank_provenance):
 // `{ certification, name }` when every oil in it shares one certification and no load mixed it

@@ -140,7 +140,9 @@
       "unclassified_confirm": "I confirm bottling the oil awaiting classification",
       "unclassified_required": "Confirm bottling the oil awaiting classification.",
       "dop_title": "{{certification}} lot: origin 13, to become PDO/PGI {{name}}",
-      "dop_labelled_help": "PDO/PGI oil: always packaged and labelled (TL)."
+      "dop_labelled_help": "PDO/PGI oil: always packaged and labelled (TL).",
+      "origin": "Origin of the oil",
+      "origin_help": "Proposed by the rules of the SIAN register."
     },
     "lots": {
       "title": "Lots",

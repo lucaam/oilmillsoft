@@ -10,6 +10,7 @@ import useStockTanks from '../stock/useStockTanks'
 import {
   CATEGORIES,
   CONFIRM_CATEGORIES,
+  DOP_ORIGINS,
   NOT_PACKAGEABLE,
   REASON_MAX,
   REASON_MIN,
@@ -50,6 +51,7 @@ export default function RunFlyout({ order, onClose, onSaved }) {
     units: Object.fromEntries((order.lines || []).map((line) => [line.format.id, String(line.quantity)])),
     date: today,
     category: 'evo',
+    origin: null, // null: the default of the rules
     confirmUnclassified: false,
     labelled: null,
     bestBefore: '',
@@ -108,6 +110,9 @@ export default function RunFlyout({ order, onClose, onSaved }) {
   const reasonOk = reasonValid(form.reason)
   const catering = lines.some((line) => line.fmt.for_catering)
   const chosen = ownTanks.find(({ tank }) => String(tank.id) === form.tankId)
+  const origins = (Array.isArray(policy?.origin_codes) ? policy.origin_codes : []).filter((code) => !DOP_ORIGINS.includes(code))
+  const defaultOrigin = origins.includes(policy?.default_origin_code) ? policy.default_origin_code : (origins[0] ?? null)
+  const origin = form.origin ?? defaultOrigin
   const valid = Boolean(form.tankId) && Boolean(kg) && lines.length > 0 && !badUnits && Boolean(form.date) && !future
     && (!late || reasonOk) && Boolean(form.category) && !NOT_PACKAGEABLE.includes(form.category) && (!toConfirm || form.confirmUnclassified)
 
@@ -125,6 +130,7 @@ export default function RunFlyout({ order, onClose, onSaved }) {
       category: form.category,
       labelled,
       ...(toConfirm && form.confirmUnclassified ? { acknowledge: [UNCLASSIFIED_WARNING] } : {}),
+      ...(!certified && origin && origin !== defaultOrigin ? { origin_code: origin } : {}),
       ...(form.date !== today ? { performed_at: form.date } : {}),
       ...(form.bestBefore ? { best_before: form.bestBefore } : {}),
       ...(form.harvest.trim() ? { harvest_campaign: form.harvest.trim() } : {}),
@@ -291,6 +297,17 @@ export default function RunFlyout({ order, onClose, onSaved }) {
             withAsterisk
             data-test-subj="bottling-run-category"
           />
+          {!certified && origins.length > 0 && (
+            <NativeSelect
+              label={t('bottling.run.origin')}
+              description={t('bottling.run.origin_help')}
+              value={origin ?? ''}
+              onChange={(event) => set('origin')(event.currentTarget.value)}
+              data={origins.map((code) => ({ value: code, label: `${code} - ${t(`labels.origins.${code}`, { defaultValue: code })}` }))}
+              disabled={locked}
+              data-test-subj="bottling-run-origin"
+            />
+          )}
           {toConfirm && (
             <Notice tone="warning" title={t('bottling.warnings.tl_unclassified')} data-test-subj="bottling-run-unclassified">
               <Stack gap="xs">
