@@ -31,7 +31,13 @@ RUN npm run build
 # Production front end: the built bundle behind nginx, which also proxies the backend
 # (/api, /ws, /admin), serves the collected static files, the uploads and the manuals (/manuale/).
 FROM nginx:1.27-alpine AS prod
+# The image renders /etc/nginx/templates at start (envsubst): only the OILMILL_* variables, nginx's
+# own $variables stay. OILMILL_NUM_PROXIES: 1 = nginx faces the browsers (docker-compose.prod.yml).
+ENV NGINX_ENVSUBST_FILTER=^OILMILL_ \
+    OILMILL_NUM_PROXIES=1
 COPY apps/web-ui/nginx/default.conf /etc/nginx/conf.d/default.conf
+COPY apps/web-ui/nginx/security-headers.conf apps/web-ui/nginx/proxy-headers.conf /etc/nginx/oilmill/
+COPY apps/web-ui/nginx/templates/ /etc/nginx/templates/
 COPY --from=build /app/apps/web-ui/dist /usr/share/nginx/html
 COPY --from=docs /docs/dist /usr/share/nginx/html/manuale
 EXPOSE 80
