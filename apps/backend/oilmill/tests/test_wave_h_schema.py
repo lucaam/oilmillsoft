@@ -543,10 +543,12 @@ def test_the_plant_scope_is_a_device_s_only():
     assert not permission.has_permission(SimpleNamespace(auth=None), None)  # a session user
 
 
-def test_the_plant_device_is_created_from_its_variable():
+def test_the_plant_device_waits_for_its_endpoint():
+    # WH-I is deferred: no ingest endpoint, so no token (test_device_tokens.py)
     from oilmill.management.commands import ensure_device_tokens
 
-    assert ensure_device_tokens.DEVICES["plant"] == ("OILMILL_PLANT_DEVICE_TOKEN", [], ["plant"])
+    assert "plant" not in ensure_device_tokens.DEVICES
+    assert ensure_device_tokens.DEFERRED_DEVICES["plant"] == ("OILMILL_PLANT_DEVICE_TOKEN", [], ["plant"])
     assert "dev-plant-token-0123456789abcdef" in ensure_device_tokens.DEVELOPMENT_KEYS
 
 

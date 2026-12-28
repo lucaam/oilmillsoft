@@ -128,3 +128,56 @@ def test_devices_ping_and_the_dashboard_shows_which_ones_are_silent(client, devi
 
     assert listed["scale"]["stale"] is False and listed["scale"]["minutes_since_last_seen"] == 0
     assert listed["forklift"]["stale"] is True and listed["forklift"]["minutes_since_last_seen"] >= 120
+
+
+def _scale_ingest(client, ref):
+    return _ingest(client, [_record("scale_device", ref)], key=SCALE_KEY)
+
+
+@pytest.mark.parametrize("unset", [False, True])
+def test_an_empty_variable_revokes_the_device_and_a_key_brings_it_back(client, monkeypatch, unset):
+    from oilmill.models import AuditEvent
+
+    monkeypatch.setenv("OILMILL_SCALE_DEVICE_TOKEN", SCALE_KEY)
+    call_command("ensure_device_tokens")
+    assert _scale_ingest(client, "s-1").status_code == 201
+
+    # .env.example: "empty = device off". It used to leave the issued key valid.
+    if unset:
+        monkeypatch.delenv("OILMILL_SCALE_DEVICE_TOKEN")
+    else:
+        monkeypatch.setenv("OILMILL_SCALE_DEVICE_TOKEN", "")
+    call_command("ensure_device_tokens")
+    call_command("ensure_device_tokens")  # idempotent: one revocation
+    token = DeviceToken.objects.get(name="scale")
+    assert (token.is_active, token.key_prefix, token.key_hash) == (False, "", "")
+    assert _scale_ingest(client, "s-2").status_code == 401
+    assert AuditEvent.objects.filter(event_type="device.deactivated", target_id=str(token.pk), actor__isnull=True).count() == 1
+    client.force_login(UserFactory(role=UserProfile.ROLE_OFFICE))
+    listed = {item["name"]: item for item in client.get("/api/v1/dashboard/summary/").json()["devices"]}
+    assert listed["scale"]["is_active"] is False and listed["scale"]["stale"] is False  # off, not "silent"
+    client.logout()
+
+    monkeypatch.setenv("OILMILL_SCALE_DEVICE_TOKEN", SCALE_KEY)
+    call_command("ensure_device_tokens")
+    assert _scale_ingest(client, "s-3").status_code == 201
+    assert AuditEvent.objects.filter(event_type="device.activated", target_id=str(token.pk)).count() == 1
+
+
+def test_a_device_switched_off_in_the_admin_stays_off_with_its_variable_set(client, monkeypatch):
+    monkeypatch.setenv("OILMILL_SCALE_DEVICE_TOKEN", SCALE_KEY)
+    call_command("ensure_device_tokens")
+    DeviceToken.objects.filter(name="scale").update(is_active=False)  # Django admin
+    call_command("ensure_device_tokens")
+    assert DeviceToken.objects.get(name="scale").is_active is False
+    assert _scale_ingest(client, "s-1").status_code == 401
+
+
+def test_the_plant_gateway_gets_no_token_until_its_endpoint_exists(monkeypatch):
+    monkeypatch.setenv("OILMILL_PLANT_DEVICE_TOKEN", "plant-key-0123456789abcdefghij")
+    call_command("ensure_device_tokens")
+    assert not DeviceToken.objects.filter(name="plant").exists()  # never listed as a silent device
+
+    issue_device_token("plant", "plant-key-0123456789abcdefghij", scopes=["plant"])  # issued before
+    call_command("ensure_device_tokens")
+    assert DeviceToken.objects.get(name="plant").is_active is False
