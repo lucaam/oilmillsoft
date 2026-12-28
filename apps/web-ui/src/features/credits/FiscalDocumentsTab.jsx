@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Box, Button, Group, NativeSelect, Stack, Switch, Text, TextInput, Title } from '@mantine/core'
+import { Box, Button, Checkbox, Group, NativeSelect, Stack, Text, TextInput, Title } from '@mantine/core'
 import { IconExternalLink, IconPlus } from '@tabler/icons-react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router-dom'
@@ -343,9 +343,9 @@ export default function FiscalDocumentsTab({ user }) {
                 onChange={(event) => filter(setKind)(event.currentTarget.value)}
                 data-test-subj="fiscal-filter-kind"
               />
-              <Switch label={t('credits.fiscal.unlinked')} checked={unlinked} onChange={(event) => filter(setUnlinked)(event.currentTarget.checked)}
+              <Checkbox label={t('credits.fiscal.unlinked')} checked={unlinked} onChange={(event) => filter(setUnlinked)(event.currentTarget.checked)}
                 data-test-subj="fiscal-filter-unlinked" />
-              <Switch label={t('credits.fiscal.filter_to_confirm')} checked={toConfirm} onChange={(event) => filter(setToConfirm)(event.currentTarget.checked)}
+              <Checkbox label={t('credits.fiscal.filter_to_confirm')} checked={toConfirm} onChange={(event) => filter(setToConfirm)(event.currentTarget.checked)}
                 data-test-subj="fiscal-filter-to-confirm" />
               <Box flex={1} />
               {can(user, 'fiscal_documents.write') && (
