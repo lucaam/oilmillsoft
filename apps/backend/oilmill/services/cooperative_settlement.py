@@ -373,6 +373,11 @@ def compute(plan, *, member_ids=None):
         if member is None:
             errors.append({"code": "not_a_member", "intake_id": intake.id})
             continue
+        if intake.price_status != OliveIntake.PRICE_OPEN:
+            # valued from the intakes it is a supplier's payable already: the plan would pay it twice
+            errors.append({"code": "contribution_priced_as_purchase", "intake_id": intake.id,
+                           "price_status": intake.price_status, "member_number": member.number})
+            continue
         facts = _partita(intake.weighing.queue_ticket_id, cache) if intake.weighing.queue_ticket_id else None
         pool, pool_warnings, error = _pool_for(pools, intake, _category(facts["analysis"] if facts else None))
         if error is not None:

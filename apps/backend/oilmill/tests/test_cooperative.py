@@ -375,6 +375,22 @@ def test_the_plans_refusals_yield_missing_quality_out_of_grid_and_a_pooled_parti
     assert approved.status == "approved" and approved.lines.count() == 2
 
 
+def test_a_contribution_valued_as_a_purchase_is_never_settled_by_a_plan_too():
+    joined = member()
+    intake = contribution(joined, "1000.000")
+    # valued and approved from the intakes as a purchase: a payable of the supplier already
+    OliveIntake.objects.filter(pk=intake.pk).update(price_status="approved", unit_price=D("0.9000"), amount=D("900.00"),
+                                                    priced_at=NOW, approved_at=NOW)
+    created = plan()
+    _plan, _warnings, errors = cooperative_settlement.compute_plan(created.id, actor=admin())
+    assert [(error["code"], error["intake_id"], error["price_status"]) for error in errors] == [
+        ("contribution_priced_as_purchase", intake.id, "approved")]
+    refused = _refused(cooperative_settlement.approve_plan, created.id, {}, actor=admin())
+    assert (refused.status, refused.code) == (409, "contribution_priced_as_purchase")
+    assert not MemberSettlement.objects.filter(member=joined).exists()
+    assert SettlementPlan.objects.get(pk=created.id).status == "draft"
+
+
 def test_quality_out_of_grid_and_analysis_missing():
     joined = member()
     _milled(joined, acidity="1.20")
