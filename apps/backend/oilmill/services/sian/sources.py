@@ -234,7 +234,7 @@ def batch_oil_kg(batch):
 
 
 def ticket_origin(ticket_id) -> tuple:
-    """``(is_organic, certification, certification_name)`` of a partita (F2): its deliveries share
+    """``(is_organic, certification, certification_name)`` of a partita: its deliveries share
     one group; a partita typed by hand is conventional."""
     if ticket_id is None:
         return CONVENTIONAL
