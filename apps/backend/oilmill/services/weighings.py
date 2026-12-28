@@ -420,11 +420,11 @@ def validate(pk, *, actor, auto_enqueue=False, expected_version=None):
 def invalidate(pk, *, actor):
     with transaction.atomic():
         weighing = _locked(pk)
-        if not weighing.is_validated:
-            return weighing
         role = user_role(actor)
         if role not in STAFF:
             raise LifecycleError("Solo l'ufficio può annullare una validazione.", 403, code="forbidden")
+        if not weighing.is_validated:
+            return weighing
         if role not in ADMINS and (weighing.validated_at is None or timezone.now() - weighing.validated_at > VALIDATION_UNDO_WINDOW):
             raise LifecycleError("Annullare una validazione dopo 15 minuti spetta a un amministratore.", 403, code="validation_window_expired")
         fields = ["is_validated", "validated_at", "validated_by", "queue_ticket"]

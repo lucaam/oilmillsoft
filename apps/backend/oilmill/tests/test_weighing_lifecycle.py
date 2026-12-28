@@ -289,3 +289,13 @@ def test_weighings_can_be_searched_beyond_the_first_page(client):
     found = client.get("/api/v1/weighings/?search=Antico&page_size=200").json()["results"]
     assert [row["id"] for row in found] == [old.id]
     assert [row["id"] for row in client.get("/api/v1/weighings/?search=C9001").json()["results"]] == [old.id]
+
+
+def test_the_forklift_is_refused_an_invalidation_even_of_a_weighing_not_validated(client):
+    weighing = WeighingFactory(is_validated=False, validated_at=None)
+    _as(client, UserProfile.ROLE_FORKLIFT)
+
+    response = client.post(f"/api/v1/weighings/{weighing.id}/invalidate/")
+
+    assert response.status_code == 403 and response.json()["code"] == "forbidden"
+    assert not AuditEvent.objects.filter(event_type="weighing.invalidated").exists()
