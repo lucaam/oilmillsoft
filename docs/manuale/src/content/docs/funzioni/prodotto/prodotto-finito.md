@@ -1,0 +1,188 @@
+---
+title: Prodotto finito
+description: Confezionare l'olio del frantoio, tenere il magazzino delle confezioni, registrare omaggi, resi, rotture, svuotamenti e vendite con DDT.
+sidebar:
+  order: 2
+---
+
+La pagina **Prodotto finito** serve per l'olio confezionato del frantoio, cioè l'olio di proprietà del frantoio e non dei clienti.
+Raccoglie quattro schede:
+- **Articoli**: i prodotti in vendita, con i dati dell'etichetta;
+- **Testi e modelli**: le diciture di legge e l'impaginazione delle etichette;
+- **Magazzino**: i lotti del frantoio con le confezioni in giacenza e i loro movimenti;
+- **Stampe**: le etichette stampate dai lotti.
+
+Questa pagina descrive il magazzino. Articoli, testi, modelli e stampe sono in [Etichette](/manuale/funzioni/prodotto/etichette/).
+Le confezioni dei clienti (olio in deposito confezionato su richiesta) non entrano in questo magazzino: si gestiscono in [Confezionamento](/manuale/funzioni/prodotto/confezionamento/).
+
+Dal menu apri **Prodotto finito**, poi la scheda **Magazzino**.
+
+<!-- screenshot: products-magazzino | /products?tab=stock | office | Lotti del frantoio con la giacenza per formato -->
+
+## Chi può fare cosa
+
+La pagina è del personale d'ufficio: **Tablet**, **Mulettista** e **Visualizzatore** non la vedono.
+
+| Azione | Superuser | Amministratore | Ufficio |
+|---|---|---|---|
+| Consultare articoli, testi, modelli, magazzino e stampe | sì | sì | sì |
+| Registrare un lotto del frantoio | sì | sì | sì |
+| Registrare omaggi, uscite al punto vendita, svuotamenti, rotture e resi | sì | sì | sì |
+| Vendere confezioni con un DDT | sì | sì | sì |
+| Stornare un movimento del magazzino | sì | sì | solo se la regola **Possono rettificare** è **Anche l'ufficio** |
+| Annullare il DDT di una vendita (da **Confezionamento**) | sì | sì | no |
+| Cambiare le regole delle etichette e della TMC | sì | sì | no |
+
+La regola **Possono rettificare** sta nella scheda **Giacenze** delle [Regole amministrative](/manuale/amministrazione/regole-amministrative/). Di default solo gli amministratori stornano.
+
+Tutte le operazioni richiedono la rete: senza connessione i pulsanti restano disattivati (vedi [Lavorare senza rete](/manuale/per-iniziare/senza-rete/)).
+
+## Confezionare l'olio del frantoio
+
+Un lotto del frantoio nasce dall'olio di proprietà del frantoio in una botte. Quell'olio arriva da molenda, molitura in conto proprio o acquisti di sfuso (vedi [Addebiti e molenda](/manuale/funzioni/clienti-e-pagamenti/addebiti-e-molenda/) e [Acquisti](/manuale/funzioni/conto-proprio/acquisti/)).
+
+1. Nella scheda **Magazzino** scegli **Nuovo lotto del frantoio**. Si apre **Confezionamento di olio del frantoio**.
+2. In **Botte** scegli la botte. L'elenco mostra solo le botti con olio del frantoio, con i kg disponibili. Se non ce ne sono, compare **Nessuna botte con olio del frantoio.**
+3. In **Olio sfuso** scrivi i kg che escono dalla botte, al massimo con due decimali.
+4. In **Categoria** scegli **Olio extra vergine di oliva**, **Olio di oliva vergine** o **In attesa di classificazione**.
+5. In **Confezioni** scrivi quante confezioni hai riempito per ogni formato. Sotto compare il totale dei litri.
+6. Controlla **TMC**. Il programma propone la data di oggi più i mesi delle regole (18 di default).
+7. Compila **Campagna di raccolta** (per esempio `2026/2027`) solo se tutto l'olio del lotto viene da quella raccolta.
+8. Lascia acceso **Etichettato (L); spento: L1, da etichettare dopo** se le confezioni sono già etichettate. Spegnilo se le etichetti dopo.
+9. Scegli **Registra il lotto**. Con un olio **In attesa di classificazione** il programma chiede una conferma: scegli **Conferma e registra**.
+
+Il programma:
+- assegna il numero di lotto con il formato delle regole del confezionamento, con la stessa numerazione dei lotti dei clienti;
+- scarica i kg dalla botte;
+- carica in magazzino le confezioni di ogni formato;
+- prepara nel [registro SIAN](/manuale/funzioni/sian/registro/) la bozza L (lotto etichettato) o L1 (lotto senza etichetta).
+
+Il lotto compare nell'elenco con l'operazione (L o L1), la data di confezionamento, la categoria, la TMC e la giacenza per formato. Il segno **A freddo** indica che l'olio aveva la qualifica "a freddo" nella botte al momento del confezionamento (vedi [Qualità](/manuale/funzioni/molitura/qualita/)).
+
+Se il lotto viene registrato con degli avvisi (densità fuori intervallo, provenienza mista, TMC lunga), la scheda li mostra sotto **Lotto ... registrato.** Leggili prima di chiudere.
+
+:::note
+Il lotto del frantoio si registra sempre con la data e l'ora di oggi. L'origine SIAN del lotto è quella predefinita nelle regole del registro SIAN (di solito "1", Italia). Un olio DOP/IGP prende l'origine 13 ("atto a divenire"), oppure 12 se la botte ha la certificazione C9.
+:::
+
+## Registrare un movimento del magazzino
+
+1. Nella riga del lotto scegli **Movimento**. Si apre **Movimento del lotto ...**.
+2. In **Tipo** scegli il movimento (tabella sotto). Sotto il campo compare cosa registra.
+3. In **Formato** scegli il formato. Sotto compare **Disponibili: ...**.
+4. In **Confezioni** scrivi il numero. Sotto compaiono i litri.
+5. Compila i campi del tipo scelto (tabella sotto).
+6. In **Motivo** scrivi la causa, da 10 a 200 caratteri. È obbligatorio per svuotamento, rottura e reso, facoltativo per gli altri. Non scrivere dati personali.
+7. Scegli **Registra**. Compare **Movimento registrato.**
+
+| Tipo | Quando | Campi in più | Riga SIAN preparata |
+|---|---|---|---|
+| **Omaggio** | confezioni regalate | nessuno | S6 |
+| **Punto vendita aziendale** | confezioni portate a un punto vendita del frantoio | nessuno | S9 |
+| **Svuotamento in botte** | confezioni riversate in una botte come sfuso | **Nella botte** | X |
+| **Rottura** | confezioni rotte | nessuno | bozza senza codice |
+| **Reso** | confezioni restituite | **Cliente che restituisce (facoltativo)**, **DDT del cliente**, **Data del DDT** | C8 |
+| **Vendita con DDT** | vendita all'ingrosso | **Acquirente** | S1, S2 o S3, dal DDT |
+
+La vendita è descritta nella sezione successiva.
+
+### Svuotamento in botte
+
+L'olio delle confezioni torna sfuso nella botte scelta.
+- I kg caricati nella botte sono i litri delle confezioni per la densità del lotto.
+- L'olio porta con sé la provenienza del lotto: biologico, DOP/IGP e denominazione.
+- Se nella botte c'è olio di provenienza diversa, compare **Olio di provenienza diversa nella botte**. Dopo lo svuotamento la botte perde la qualifica biologica o DOP/IGP e nel registro SIAN nasce la riga del cambio (N o O1) da registrare. Per procedere scegli **Conferma lo svuotamento**.
+- L'olio svuotato perde sempre la qualifica "a freddo".
+
+Se la regola delle botti con provenienza mista è "solo avviso", lo svuotamento passa senza conferma (scheda **Giacenze** delle [Regole amministrative](/manuale/amministrazione/regole-amministrative/)).
+
+### Reso
+
+Le confezioni rese entrano in quarantena: restano nella giacenza del lotto ma non si possono vendere.
+- Per il reso di un cliente all'ingrosso, scegli il cliente e indica il numero e la data del suo DDT: il C8 li riporta.
+- Senza documento il C8 riporta "vedi note".
+- Se scrivi il numero del DDT devi indicare anche il cliente.
+
+Le confezioni in quarantena si rimettono in vendita dalla pagina **Banco**, scheda **Chiusura**, con **Rimetti in vendita** (vedi [Banco](/manuale/funzioni/vendite/banco/)).
+
+### Rottura
+
+Il codice SIAN della rottura di confezionato non è ancora stabilito (domanda aperta all'ICQRF). Il programma prepara una bozza senza codice: chi conferma il registro SIAN lo sceglie.
+
+## Vendere confezioni con un DDT
+
+1. Nella riga del lotto scegli **Movimento**.
+2. In **Tipo** scegli **Vendita con DDT**.
+3. Scegli **Formato** e **Confezioni**.
+4. In **Acquirente** scegli il cliente dall'anagrafica.
+5. Scegli **Registra**. Compare **DDT ... emesso.**
+
+Il programma emette il DDT con la data di oggi e la causale "Vendita olio confezionato", e scarica le confezioni dal magazzino. Nel registro SIAN prepara la riga S1, S2 o S3 in litri con il lotto, secondo il paese dell'acquirente: Italia, Unione Europea o fuori UE.
+
+Il DDT si stampa dalla pagina **Confezionamento**, scheda **DDT**. Da lì gli amministratori lo annullano: le confezioni tornano in magazzino. Vedi [Confezionamento](/manuale/funzioni/prodotto/confezionamento/).
+
+Da questa scheda una vendita ha un solo lotto e un solo formato, con la data di oggi.
+
+La vendita al consumatore con il documento commerciale si fa dal [Banco](/manuale/funzioni/vendite/banco/).
+
+## Consultare e stornare i movimenti
+
+1. Nella riga del lotto scegli **Movimenti**. Sotto l'elenco compare **Movimenti del lotto ...**, con data, tipo, formato, confezioni (+ in entrata, − in uscita), litri e botte o DDT.
+2. Per annullare un movimento sbagliato scegli **Storna** sulla sua riga.
+3. In **Motivo dello storno** scrivi la causa, da 10 a 200 caratteri.
+4. Scegli **Storna**. Compare **Movimento stornato.**
+
+Lo storno registra il movimento opposto: il movimento originale resta, con il segno **Stornato**.
+
+**Storna** compare solo per omaggi, uscite al punto vendita, svuotamenti, rotture e resi registrati da questa scheda. Gli altri movimenti si annullano dall'operazione che li ha creati:
+- **Produzione**: si annulla solo con lo storno del lotto;
+- **Vendita (DDT)**: si annulla il DDT in **Confezionamento**;
+- vendite e resi al banco: dalla pagina **Banco**.
+
+## Regole e controlli
+
+- **Solo l'olio del frantoio.** Il magazzino contiene solo i lotti del frantoio. Un lotto di un cliente è rifiutato: "Il lotto è di un cliente: non è nel magazzino del frantoio."
+- **Giacenza mai negativa.** Un'uscita non supera le confezioni disponibili del formato. Le disponibili escludono quelle in quarantena e quelle prenotate dalle bozze del banco. Il messaggio è "Il lotto ha solo ... confezioni disponibili."
+- **Reso non oltre l'uscito.** Un reso non supera le confezioni uscite dal frantoio (vendite, omaggi, punto vendita, banco) meno quelle già rese.
+- **Lotto L1.** Le confezioni non etichettate (L1) non escono dal frantoio finché non sono etichettate (guida SIAN v6, p. 81). Omaggio, punto vendita, vendita e banco sono rifiutati: "Le confezioni del lotto non sono etichettate: registra prima l'etichettatura." Rottura e svuotamento restano possibili.
+- **DOP/IGP sempre etichettato.** Un olio DOP/IGP non si confeziona come L1 (guida SIAN v6, p. 105): spegnere **Etichettato (L); spento: L1, da etichettare dopo** è rifiutato.
+- **Olio lampante.** Non si confeziona.
+- **In attesa di classificazione.** Si confeziona solo con una conferma, perché la regola è una domanda aperta all'ICQRF. Finché il lotto resta in attesa, la stampa dell'etichetta completa di un articolo è rifiutata.
+- **TMC.** Non può precedere la data di confezionamento. Una TMC oltre i mesi di avviso delle regole (24 di default) dà solo un avviso: la L. 9/2013 art. 7 non fissa un massimo. I 18 mesi proposti sono una prassi, non un limite di legge.
+- **Campagna di raccolta.** Si scrive `AAAA/AAAA` con due anni consecutivi. È una tua dichiarazione: indicala solo se il lotto viene al 100 % da quella raccolta (L. 9/2013 art. 7 c. 3). È distinta dalla campagna SIAN, che va dal 1/7 al 30/6.
+- **Movimenti datati.** Un movimento non precede il confezionamento del lotto e non è nel futuro.
+- **Dati del frantoio per il DDT.** Senza ragione sociale, sede legale e partita IVA il DDT non si emette: "Mancano i dati del frantoio (...): completali nelle Impostazioni." Li inseriscono gli amministratori in [Impostazioni](/manuale/amministrazione/impostazioni/).
+- **Registro SIAN.** Ogni lotto e ogni movimento prepara una bozza nel [registro SIAN](/manuale/funzioni/sian/registro/): va rivista e confermata entro il termine di registrazione.
+
+:::caution
+Lo storno dello svuotamento riprende l'olio dalla botte. Se quell'olio è già uscito, lo storno è rifiutato per giacenza insufficiente.
+:::
+
+:::note[Non ancora disponibile]
+Per un lotto del frantoio la pagina non offre ancora né l'etichettatura di un L1 (L2) né lo storno del lotto. Per i lotti dei clienti queste azioni sono in [Confezionamento](/manuale/funzioni/prodotto/confezionamento/).
+:::
+
+<!-- DA VERIFICARE: decisione 22 di docs/piano-ripresa.md ("l'olio in attesa di classificazione non si vende mai"). Banco e sfuso lo rifiutano; la vendita con DDT di un lotto del frantoio in attesa (services/delivery_notes.py issue_product_sale) e omaggio/punto vendita (services/finished_goods.py record_movement) non lo controllano. -->
+
+## Problemi frequenti
+
+**Il lotto non compare in Botte.** La botte non contiene olio del frantoio. Controlla le giacenze per proprietario in [Botti](/manuale/funzioni/molitura/botti/).
+
+**"Giacenza insufficiente: disponibili ..." registrando il lotto.** I kg di **Olio sfuso** superano l'olio del frantoio nella botte. Correggi i kg o scegli un'altra botte.
+
+**"Un olio ... non si confeziona senza etichetta (TL1)".** La botte contiene olio DOP/IGP. Accendi **Etichettato (L); spento: L1, da etichettare dopo**.
+
+**"Le confezioni del lotto non sono etichettate".** Il lotto è un L1. Le confezioni escono solo dopo l'etichettatura.
+
+**"Questo movimento si annulla dall'operazione che lo ha generato."** Il movimento è una produzione, una vendita con DDT o una vendita al banco: annullalo dalla sua operazione (vedi [Consultare e stornare i movimenti](#consultare-e-stornare-i-movimenti)).
+
+**Il reso non è vendibile.** I resi restano in quarantena: rimettili in vendita dal [Banco](/manuale/funzioni/vendite/banco/).
+
+## Vedi anche
+
+- [Etichette](/manuale/funzioni/prodotto/etichette/): articoli, testi, modelli e stampe.
+- [Confezionamento](/manuale/funzioni/prodotto/confezionamento/): formati, lotti dei clienti, DDT.
+- [Banco](/manuale/funzioni/vendite/banco/): vendita al consumatore e resi in quarantena.
+- [Registro SIAN](/manuale/funzioni/sian/registro/).
+- [Botti](/manuale/funzioni/molitura/botti/).
+- [Regole amministrative](/manuale/amministrazione/regole-amministrative/).

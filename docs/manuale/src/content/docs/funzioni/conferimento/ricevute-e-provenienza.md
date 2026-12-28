@@ -1,0 +1,228 @@
+---
+title: Ricevute e provenienza
+description: Stampare la ricevuta di conferimento con QR e PIN, rigenerare il link del QR, registrare cultivar, raccolta, BIO, DOP/IGP e particelle, e il DDT del cliente.
+sidebar:
+  order: 2
+---
+
+Dopo la pesata il cliente riceve una ricevuta di conferimento: un documento non fiscale con il
+QR della lavorazione e il PIN della sua area cliente. Sulla stessa pesata si registrano la
+provenienza delle olive e il documento di trasporto con cui il cliente le ha portate. Tutto si fa
+dalla pagina **Pesate**, dal menu della riga o dalla scheda della pesata. Dal menu apri
+**Pesate**.
+
+## Chi può fare cosa
+
+| Azione | Superuser | Amministratore | Ufficio | Tablet | Mulettista | Visualizzatore |
+|---|---|---|---|---|---|---|
+| Stampare e ristampare la **Ricevuta** (copia cliente o frantoio) | sì | sì | sì | — | sì | — |
+| **Rigenera link pubblico** del QR | sì | sì | sì | — | — | — |
+| **Provenienza** di una pesata non validata | sì | sì | sì | — | sì | — |
+| **Provenienza** di una pesata validata, con la partita non ancora in molitura | sì | sì | sì | — | — | — |
+| **Provenienza** dopo l'avvio della molitura | sì | sì | — | — | — | — |
+| Aggiungere una cultivar all'elenco | sì | sì | — | — | — | — |
+
+Il **DDT del cliente** segue le stesse regole della provenienza: chi registra le pesate fino alla
+validazione, il personale d'ufficio fino all'avvio della molitura, poi solo gli amministratori. Il
+pulsante compare a chi registra pesate; il server rifiuta la modifica quando la pesata non è più
+nella finestra del suo ruolo.
+
+Ricevuta, provenienza e DDT richiedono la rete.
+
+## Stampare la ricevuta di conferimento
+
+1. Nel menu della pesata scegli **Ricevuta**. La pesata deve avere un cliente.
+2. In **Formato** scegli **Termica 80 mm**, **Termica 58 mm** o **A4**.
+3. In **Copia** scegli:
+   - **Copia cliente (con PIN)**: da dare al cliente;
+   - **Copia frantoio (senza PIN)**: da archiviare, con lo spazio per la firma del conferente.
+4. Premi **Stampa**. Il PDF si apre per la stampa.
+5. Per la copia cliente, il riquadro **Ricevuta n. N – campagna AAAA/AA** mostra anche il **PIN**:
+   è lo stesso stampato sulla ricevuta. Resta a video finché non chiudi la finestra.
+
+Formato e **Apri la ricevuta dopo ogni pesata manuale** restano memorizzati su questo dispositivo.
+Con quest'ultima scelta attiva, dopo una pesata manuale la finestra della ricevuta si apre da
+sola; altrimenti compare **Pesata registrata: vuoi la ricevuta?** con **Stampa ricevuta**.
+
+La ricevuta è nella lingua del cliente indicata nella sua scheda (italiano o inglese).
+
+<!-- screenshot: weighings-ricevuta | /weighings | office | Finestra della ricevuta con formato, copia e PIN dopo la stampa -->
+
+## Cosa c'è sulla ricevuta
+
+- logo e nome del frantoio;
+- il titolo «Ricevuta di conferimento olive n. N – campagna AAAA/AA» e la copia («Copia cliente» o
+  «Copia frantoio»);
+- data e ora della pesata, numero e nome del cliente;
+- lordo, cassette, tara, netto, fonte (bilancia, muletto, manuale) e stato (validata o da
+  validare);
+- per le pesate della bilancia, l'«ID alibi» della pesa;
+- il numero della partita, se la pesata è già in coda;
+- la provenienza: cultivar, data e metodo di raccolta, biologico, certificazione;
+- il QR con la scritta «Inquadra il QR per seguire la lavorazione.»;
+- sulla copia cliente il riquadro del PIN; sulla copia frantoio la riga «Firma del conferente»;
+- la scritta «Documento non fiscale».
+
+## Ristampare la ricevuta
+
+Per una ricevuta persa riapri **Ricevuta** e premi **Ristampa** (o **Stampa**).
+
+- Il numero della ricevuta resta lo stesso.
+- Ogni **copia cliente** genera un **nuovo PIN**: il PIN della stampa precedente smette di
+  funzionare e i tentativi errati sul portale ripartono da zero.
+- La copia frantoio non cambia il PIN: **Copia frantoio: il PIN del cliente non cambia.**
+
+:::tip
+Stampa prima la copia frantoio e per ultima la copia cliente. Se ristampi la copia cliente dopo
+averla consegnata, il PIN sulla carta del cliente non vale più.
+:::
+
+## Rigenerare il link pubblico
+
+Il QR della ricevuta apre la pagina pubblica della pesata. Lo stesso link compare come QR sulla TV
+della sala, quindi chiunque può provarlo. Se qualcuno sbaglia più volte la data di nascita o il
+PIN, il link si blocca e il cliente non entra più. L'ufficio riceve la notifica **Link di una
+ricevuta bloccato**.
+
+1. Nel menu della pesata scegli **Rigenera link pubblico**.
+2. Compare **Link pubblico rigenerato**.
+3. Stampa una nuova **copia cliente** e dalla al cliente.
+
+Dopo la rigenerazione il vecchio QR non funziona più, lo sblocco del nome riparte da zero e il PIN
+precedente è annullato: la nuova copia cliente porta il nuovo QR e un nuovo PIN. Cosa vede il
+cliente dal QR è spiegato in
+[Schermi pubblici](/manuale/funzioni/conferimento/schermi-pubblici/).
+
+## Registrare la provenienza
+
+La provenienza dice da dove vengono le olive e come sono state raccolte. Serve alla
+tracciabilità, a molire separatamente le olive biologiche e quelle DOP o IGP, alle statistiche per
+cultivar e alla ricevuta.
+
+1. Nel menu della pesata scegli **Provenienza**. L'etichetta **Da indicare** segnala le pesate
+   senza provenienza; altrimenti l'azione mostra **BIO**, **DOP**/**IGP** e la cultivar.
+   Dopo una pesata manuale la finestra si apre da sola.
+2. In **Cultivar** scegli la varietà. Se manca, un amministratore la scrive e preme Invio per
+   aggiungerla all'elenco (**Aggiungi la cultivar «nome»**).
+3. Compila **Data di raccolta** e **Metodo di raccolta**: **A mano**, **Meccanica**, **Da terra**
+   o **Non indicato**.
+4. Accendi **Biologico (BIO)** solo per olive certificate biologiche.
+5. In **DOP / IGP** scegli **DOP**, **IGP** o **Nessuna**. Con una certificazione scrivi la
+   **Denominazione**, per esempio «Terra di Bari».
+6. Aggiungi le particelle (vedi sotto).
+7. Premi **Salva provenienza**.
+
+Se il programma trova qualcosa da controllare, lo elenca in **Da controllare** senza impedire il
+salvataggio. Quando la pesata non è più modificabile per il tuo ruolo, la finestra si apre in sola
+lettura con il motivo.
+
+### Le particelle catastali
+
+Ogni pesata può avere fino a 20 particelle: **Comune** (dall'elenco ISTAT), **Sezione** se c'è,
+**Foglio** e **Particella**.
+
+1. Premi **Aggiungi particella** e compila la riga.
+2. In **Particelle già usate dal cliente** il programma propone le particelle delle pesate
+   precedenti dello stesso cliente: toccane una per aggiungerla.
+3. Per togliere una riga usa **Togli la particella**.
+
+Le particelle non compaiono sulla ricevuta, sulla TV, sul portale del cliente né nelle notifiche.
+
+## Il DDT del cliente
+
+Se il cliente porta le olive con un documento di trasporto, se ne registrano numero e data sulla
+pesata.
+
+1. Nel menu della pesata scegli **DDT del cliente** (o **DDT del cliente: numero**, se c'è già).
+2. Scrivi il **Numero del documento** (al massimo 40 caratteri) e la **Data del documento**.
+3. Premi **Salva**.
+
+Se la data è più di tre giorni prima della pesata, il documento si salva ma la finestra resta
+aperta con l'avviso **Il documento precede la pesata di N giorni: verificane la data.** Premi
+**Chiudi** dopo averla controllata.
+
+## Annullare l'ultima operazione
+
+Il pulsante **Annulla** riporta indietro l'ultimo salvataggio di
+**Provenienza della pesata N** e di **DDT della pesata n. N**, se nessuno ha cambiato la pesata nel
+frattempo. La stampa della ricevuta e la rigenerazione del link non si annullano: il numero resta
+assegnato e il PIN è già sulla carta.
+
+## Regole e controlli
+
+**Ricevuta.**
+
+- È un documento non fiscale.
+- Il numero si assegna alla prima stampa ed è progressivo nella campagna SIAN della data della
+  pesata: una pesata del 30 giugno stampata il 1° luglio resta nella campagna precedente.
+- I numeri possono avere buchi: se una pesata viene eliminata, la sua ricevuta sparisce con lei e
+  il numero resta solo nei [Movimenti](/manuale/funzioni/controllo/movimenti/).
+- Se la stampa non riesce, il numero non si consuma e il PIN non cambia.
+- Per una pesata conto proprio (olive del frantoio) si stampa solo la copia frantoio: il PIN apre
+  l'area cliente, che quelle olive non hanno.
+
+**PIN.** È di sei cifre e generato a caso. Il programma ne conserva solo un'impronta, mai il PIN
+in chiaro: chi lo perde riceve una nuova copia cliente, con un nuovo PIN.
+
+**Durata del link.** Il link del QR vale finché l'olio non è ritirato e poi altri 30 giorni. Una
+pesata che non entra in nessuna partita lo ha valido 60 giorni. Stampando una ricevuta con il link
+scaduto, il programma ne crea uno nuovo.
+
+**Chi modifica la provenienza.** Chi registra le pesate, **Mulettista** compreso, finché la pesata
+non è validata. Dopo, il personale d'ufficio, finché la partita non entra in molitura. Dalla
+molitura in poi solo gli amministratori, e ogni modifica resta nei
+[Movimenti](/manuale/funzioni/controllo/movimenti/) con i dati prima e dopo. I messaggi sono
+**Pesata validata: la provenienza la corregge l'ufficio.** e **La partita è già in molitura: la
+provenienza la corregge un amministratore.**
+
+**Biologico e DOP/IGP fanno partite separate.** Olive biologiche e convenzionali non si moliscono
+nella stessa partita, né olive DOP o IGP con altre. Anche le denominazioni contano: scrivila
+sempre allo stesso modo, perché due denominazioni scritte diversamente fanno due partite. Se la
+pesata è in una partita ancora in coda e la nuova provenienza la renderebbe diversa dalle altre
+pesate della partita, il salvataggio è rifiutato: togli prima la partita dalla coda. Le olive in
+conversione al biologico non sono BIO: lascia spento **Biologico (BIO)**. La provenienza serve alla
+tracciabilità degli alimenti (Reg. CE 178/2002).
+
+**Avvisi della provenienza** (non bloccano il salvataggio):
+
+- **Molti disciplinari DOP/IGP escludono le olive raccolte da terra.** Con una certificazione e
+  il metodo **Da terra**;
+- **Olive raccolte più di 2 giorni prima della pesata: verifica i tempi del disciplinare.**;
+- **La data di raccolta è successiva alla pesata.**
+
+I tempi e i metodi ammessi sono quelli del disciplinare di ogni denominazione: il programma li
+segnala, non li decide.
+
+**DDT del cliente.** La data non può essere futura, non può essere più vecchia di un anno e non
+può essere dopo il giorno della pesata. Una data richiede il numero. Per l'olio d'oliva alimentare
+non c'è un documento di accompagnamento obbligatorio in generale. Il DDT riporta data, cedente,
+cessionario, eventuale vettore e natura e quantità dei beni, e per chi ha partita IVA prova che le
+olive consegnate per la lavorazione non sono state vendute (DPR 472/1996 art. 1). Nel
+[registro SIAN](/manuale/funzioni/sian/registro/) ogni movimento riporta il documento
+giustificativo, se esiste.
+
+## Problemi frequenti
+
+**La voce Ricevuta non c'è.** La pesata non ha un cliente, oppure è ancora salvata solo sul
+dispositivo. Associa il cliente e attendi che la pesata sia inviata.
+
+**Il cliente dice che il PIN non funziona.** Probabilmente la copia cliente è stata ristampata
+dopo. Stampa una nuova copia cliente e consegnagliela.
+
+**«Accesso bloccato per questa ricevuta» sul telefono del cliente.** Troppi tentativi errati sul
+link. **Rigenera link pubblico** e stampa una nuova copia cliente.
+
+**La provenienza si apre in sola lettura.** La pesata è validata o la sua partita è in molitura:
+la modifica passa all'ufficio o a un amministratore.
+
+**«La pesata è in una partita con olive di provenienza diversa…».** Togli la partita dalla coda,
+correggi la provenienza e riaccoda dai suggerimenti: le pesate di provenienza diversa formano
+partite separate.
+
+## Vedi anche
+
+- [Pesate](/manuale/funzioni/conferimento/pesate/)
+- [Schermi pubblici](/manuale/funzioni/conferimento/schermi-pubblici/)
+- [Coda](/manuale/funzioni/conferimento/coda/)
+- [Clienti](/manuale/funzioni/clienti-e-pagamenti/clienti/)
+- [Registro SIAN](/manuale/funzioni/sian/registro/)

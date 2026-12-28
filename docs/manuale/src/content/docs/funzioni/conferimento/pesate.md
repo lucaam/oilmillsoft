@@ -1,0 +1,345 @@
+---
+title: Pesate
+description: Registrare le pesate delle olive a mano o dalla bilancia e dal muletto, assegnarle al cliente, validarle, correggerle e metterle in coda.
+sidebar:
+  order: 1
+---
+
+Ogni conferimento di olive è una pesata: lordo, tara e netto, con il cliente e il momento in cui
+è stata fatta. Le pesate arrivano dalla bilancia, dal muletto o si registrano a mano; l'ufficio
+le assegna al cliente, le valida e le mette in una [partita](/manuale/riferimento/glossario/)
+della coda. La pagina la usano il personale d'ufficio e il **Mulettista**.
+Dal menu apri **Pesate**.
+
+<!-- screenshot: weighings-elenco | /weighings | office | Elenco delle pesate di oggi con i filtri Da validare, Senza cliente, Validate, In coda -->
+
+## Chi può fare cosa
+
+| Azione | Superuser | Amministratore | Ufficio | Tablet | Mulettista | Visualizzatore |
+|---|---|---|---|---|---|---|
+| Aprire **Pesate** | sì | sì | sì | — | sì | — |
+| Registrare una **Pesata manuale** | sì | sì | sì | — | sì | — |
+| Associare o cambiare il cliente, anche con **Nuovo cliente rapido** | sì | sì | sì | — | sì | — |
+| Validare una pesata | sì | sì | sì | — | sì | — |
+| Mettere in coda dalla riga (**Inserisci in coda**) | sì | sì | sì | — | sì, solo in rete | — |
+| Togliere dalla coda la partita della pesata (**Annulla coda**) | sì | sì | sì | — | — | — |
+| Vedere il prezzo e modificarlo su una pesata non validata | sì | sì | sì | — | — | — |
+| Modificare il prezzo di una pesata validata | sì | sì | — | — | — | — |
+| Annullare una validazione entro 15 minuti | sì | sì | sì | — | — | — |
+| Annullare una validazione dopo 15 minuti | sì | sì | — | — | — | — |
+| Eliminare una pesata non validata | sì | sì | sì | — | — | — |
+| Eliminare una pesata validata | sì | sì | — | — | — | — |
+
+Ricevuta, provenienza, DDT del cliente e link del QR hanno regole proprie: vedi
+[Ricevute e provenienza](/manuale/funzioni/conferimento/ricevute-e-provenienza/).
+
+Il **Mulettista** non vede la colonna **Prezzo/kg** né il prezzo nella scheda della pesata.
+
+## L'elenco delle pesate
+
+L'elenco si aggiorna da solo: quando arriva una pesata dalla bilancia o dal muletto, quando un
+altro dispositivo ne cambia una e comunque ogni 30 secondi. **Aggiorna** lo ricarica subito.
+
+- **Periodo**: **Oggi** (all'apertura), **7 giorni** (oggi e i sei giorni prima) o **Tutte**.
+  L'elenco mostra al massimo 1000 pesate; oltre, restringi il periodo o cerca.
+- **Cerca pesate**: cerca sul server per numero e nome del cliente e per fonte, anche nelle
+  pesate fuori dal periodo caricato.
+- Filtri rapidi, con il conteggio: **Da validare**, **Senza cliente**, **Validate**, **In coda**.
+- Filtri **Fonte** (**Manuale**, **Bilancia**, **Muletto**, **Importazione**) e **Tipo di
+  movimento** (**Entrata**, **Uscita**).
+- Colonne: **Cliente** con il numero della pesata (**Pesata #**), **Data / ora**, **Netto (kg)**,
+  **Tara (kg)**, **Fonte**, **Prezzo/kg** con l'importo, **Stato**. Si possono mostrare anche
+  **Lordo (kg)**, **Numero di cassoni** e **Tipo di movimento**.
+
+La colonna **Stato** dice a che punto è la pesata:
+
+| Stato | Significato |
+|---|---|
+| **Senza cliente** | La pesata non ha ancora un cliente: va associata prima di validarla. |
+| **Da validare** | Ha un cliente, non è ancora validata. |
+| **Validata** | Confermata dall'operatore indicato sotto (**da** nome utente). È la pesata che si fattura. |
+| **Validazione in attesa** | Validata su questo dispositivo senza rete: parte appena il server risponde. |
+
+Con lo stato compare la partita, se la pesata è in coda: **Partita #** con il numero e lo stato
+della partita.
+
+Ogni riga ha un'azione principale, che dipende dallo stato: **Associa cliente**, poi **Valida**,
+poi **Inserisci in coda**. Le altre azioni sono nel menu della riga e nella scheda della pesata,
+che si apre con **Dettagli** o toccando il nome del cliente.
+
+## Registrare una pesata a mano
+
+Serve quando la pesata non arriva da un dispositivo: bilancia ferma, olive pesate con una pesa
+diversa, correzione di una pesata eliminata.
+
+1. Premi **Pesata manuale**. Si apre **Inserimento pesata manuale**.
+2. In **Cliente** cerca il cliente per numero o nome. Il cliente è obbligatorio.
+3. Scrivi il **Peso lordo** in kg, fino a tre decimali.
+4. Controlla **Data e ora**: è il momento della pesata, proposto adesso. Cambialo se registri una
+   pesata fatta prima.
+5. In **Calcolo della tara** scegli come si calcola la tara:
+   - **Calcola la tara dai cassoni**: il **Numero di cassoni** si propone da solo dal lordo
+     (**Automatico (N)**). Correggilo se hai contato i cassoni. La
+     **Tara calcolata** si aggiorna;
+   - **Inserisci la tara a mano**: scrivi la **Tara manuale** e, se è diversa da quella che il
+     programma calcolerebbe dai cassoni, spunta **Confermo la tara manuale**.
+6. Controlla il **Peso netto stimato**.
+7. Lascia **Tipo di movimento** su **Entrata**, salvo indicazione diversa dell'ufficio.
+   <!-- DA VERIFICARE: il significato operativo di "Uscita" (movement_type 2). Nel codice il valore si registra e si filtra, ma nessun calcolo lo tratta diversamente (grep di movement_type in apps/backend/oilmill/services/): una pesata in uscita entra in partita e nei kg come le altre. -->
+8. Premi **Registra pesata**. Compare **Pesata N registrata** con il numero assegnato.
+
+Subito dopo, se il tuo ruolo può farlo, si apre la scheda **Provenienza della pesata** e poi la
+proposta di stampare la ricevuta: vedi
+[Ricevute e provenienza](/manuale/funzioni/conferimento/ricevute-e-provenienza/).
+
+Dalla **Vista Tablet Clienti** il pulsante **Nuova pesata** di un cliente apre questa stessa
+scheda con il cliente già scelto: vedi [Vista tablet](/manuale/funzioni/conferimento/vista-tablet/).
+
+## Le pesate dalla bilancia e dal muletto
+
+Le pesate della bilancia e del muletto Extrim K54 entrano nell'elenco da sole, con **Fonte**
+**Bilancia** o **Muletto**. Chi ha attivato la notifica **Nuova pesata** nelle preferenze la
+riceve anche come avviso. Come si collegano i dispositivi è spiegato in
+[Bilancia](/manuale/installazione/bilancia/) e [Muletto](/manuale/installazione/muletto/).
+
+Cosa arriva:
+
+- **Lordo**: il peso letto dal dispositivo. Per il muletto è il valore che il terminale chiama
+  "netto": il programma lo tratta come lordo.
+- **Tara**: quella misurata dal dispositivo. La bilancia, se non ne misura una, lascia calcolare
+  la tara dai cassoni come per la pesata manuale. Il muletto manda sempre la sua tara: se non l'ha
+  misurata manda 0 e il netto è uguale al lordo.
+- **Cliente**: la bilancia non lo manda, quindi la pesata arriva **Senza cliente**. Il muletto
+  manda il codice digitato sul terminale: se corrisponde al numero di un cliente la pesata arriva
+  già associata, altrimenti arriva **Senza cliente**.
+
+Pesi e tara di una pesata dei dispositivi non si correggono dalla pagina. Se sono sbagliati,
+elimina la pesata prima di validarla e registrala a mano.
+
+## Associare il cliente
+
+1. Sulla riga premi **Associa cliente** (oppure **Aggiorna cliente** dal menu, se il cliente
+   c'è già).
+2. Scegli il modo:
+   - **Cliente in anagrafica**: cerca il cliente per numero o nome e premi **Associa cliente**;
+   - **Nuovo cliente rapido**: scrivi solo **Nome** e **Cognome** e premi **Crea e associa**. Il
+     programma crea il cliente con il numero successivo; l'ufficio completa la scheda dopo dalla
+     pagina [Clienti](/manuale/funzioni/clienti-e-pagamenti/clienti/), dove il cliente risulta da
+     correggere.
+3. Compare **Cliente N associato**.
+
+Il cliente si cambia solo finché la pesata non è validata e non è in una partita. Per cambiarlo
+dopo, annulla prima la validazione o togli la partita dalla coda.
+
+## Validare una pesata
+
+Validare vuol dire confermare che peso e cliente sono giusti: la pesata validata è quella che si
+mette in coda e si fattura.
+
+1. Controlla cliente, netto e, per il personale d'ufficio, il prezzo.
+2. Premi **Valida** sulla riga.
+
+Per validarne più di una, seleziona le righe e premi **Valida selezionate**: il programma valida
+una pesata dopo l'altra e salta quelle che non sono da validare.
+
+Alla validazione:
+
+- il prezzo della pesata resta quello che ha; solo una pesata ancora senza prezzo prende quello
+  del [listino](/manuale/funzioni/clienti-e-pagamenti/listino/) in vigore il giorno della pesata
+  (vedi [Regole e controlli](#regole-e-controlli));
+- se nelle [Impostazioni](/manuale/amministrazione/impostazioni/) è attiva **Accoda
+  automaticamente le pesate validate**, la pesata entra subito in coda come partita a sé;
+- per un socio della cooperativa, o per una pesata segnata conto proprio nel riquadro **Conto
+  della consegna** della scheda, la validazione fa nascere anche il conferimento o l'acquisto:
+  vedi [Cooperativa](/manuale/funzioni/conto-proprio/cooperativa/) e
+  [Acquisti](/manuale/funzioni/conto-proprio/acquisti/).
+
+## Mettere una pesata in coda
+
+Sulla riga di una pesata validata premi **Inserisci in coda**. Compare **Pesata inserita in coda**
+e con lo stato appare la partita.
+
+:::caution
+**Inserisci in coda** crea una partita con questa sola pesata. Se il cliente ha portato più
+carichi da molire insieme, validali tutti e forma la partita dalla
+[Coda](/manuale/funzioni/conferimento/coda/#formare-una-partita) con **Aggiungi partita**:
+**Accoda** mette nella partita tutte le pesate validate del cliente.
+:::
+
+Il **Mulettista** usa **Inserisci in coda** solo con la rete: senza, il pulsante è disattivato e
+riporta il motivo.
+
+## Togliere una partita dalla coda
+
+**Annulla coda**, nel menu di una pesata in coda, toglie dalla coda tutta la partita di cui fa
+parte la pesata, non la sola pesata.
+
+1. Nel menu della riga scegli **Annulla coda**.
+2. Conferma in **Togliere la partita #N dalla coda?**: la partita esce dalla coda e le sue pesate
+   tornano tra i suggerimenti della coda.
+
+Si può solo finché la partita è in coda e non è ancora in molitura. Le altre condizioni sono in
+[Coda](/manuale/funzioni/conferimento/coda/#togliere-una-partita-dalla-coda).
+
+## Annullare una validazione
+
+1. Nel menu della riga scegli **Annulla validazione**.
+2. Se la pesata è in una partita, conferma: la pesata esce dalla partita e una partita rimasta
+   senza pesate viene tolta dalla coda.
+
+La pesata torna **Da validare**: ora si può correggere il cliente o eliminarla.
+
+L'**Ufficio** può annullare una validazione entro 15 minuti da quando è stata fatta; dopo serve
+un amministratore. Una pesata la cui partita è già in molitura non si annulla.
+
+## Modificare il prezzo
+
+Il prezzo al kg della pesata viene dal listino. Si cambia per un accordo particolare con il
+cliente.
+
+1. Apri la scheda della pesata (**Dettagli**, oppure **Modifica prezzo** nel menu, oppure tocca il
+   prezzo nella colonna **Prezzo/kg**).
+2. Scrivi il **Prezzo al kg** (fino a quattro decimali), oppure il **Totale** in euro (fino a due
+   decimali): l'altro campo si aggiorna da solo.
+3. Premi **Salva prezzo**. Compare **Prezzo salvato**.
+
+Su una pesata validata il prezzo lo modifica solo un amministratore: gli altri lo vedono in sola
+lettura con la nota **Pesata validata: il prezzo lo modifica un amministratore.**
+
+## Eliminare una pesata
+
+1. Nel menu della riga scegli **Elimina**, oppure seleziona più righe e premi **Elimina
+   selezionate**.
+2. Conferma.
+
+Una pesata validata la eliminano solo gli amministratori. Una pesata in una partita già in
+molitura non si elimina. L'eliminazione non si annulla. Resta registrata nei
+[Movimenti](/manuale/funzioni/controllo/movimenti/), e il registro delle operazioni conserva i
+dati della pesata eliminata: pesi, cliente, provenienza e numero della sua ricevuta.
+
+:::caution
+Eliminare una pesata è definitivo. Se la pesata ha avuto una ricevuta, il suo numero resta un
+buco nella numerazione delle ricevute della campagna.
+:::
+
+## Annullare l'ultima operazione
+
+Il pulsante **Annulla** annulla l'ultima operazione che il server ha
+accettato. Come funziona in generale è spiegato in
+[Muoversi nel programma](/manuale/per-iniziare/interfaccia/). Sulle pesate:
+
+| Operazione | Cosa fa **Annulla** | Chi lo vede |
+|---|---|---|
+| Pesata manuale registrata | **Elimina la pesata N** | personale d'ufficio |
+| Pesata validata | **Annulla validazione pesata N** (entro i 15 minuti per l'**Ufficio**) | personale d'ufficio |
+| Validazione annullata | **Valida di nuovo la pesata N** | personale d'ufficio |
+| Pesata messa in coda | **Togli dalla coda la partita #N** | personale d'ufficio |
+| Partita tolta dalla coda | **Rimetti in coda la partita #N** | personale d'ufficio |
+
+Non si annullano l'eliminazione, il cambio di prezzo e il cambio di cliente. Il **Mulettista** non
+ha l'annullamento delle proprie pesate e validazioni: se sbaglia, chiede all'ufficio.
+
+## Senza rete
+
+Senza rete si possono registrare una pesata manuale, associare il cliente (anche con **Nuovo
+cliente rapido**) e validare: l'operazione resta sul dispositivo e parte quando il server
+risponde. Le righe lo mostrano:
+
+- una pesata registrata senza rete compare come **Pesata P-— (numero alla sincronizzazione)**;
+- l'etichetta **In attesa di invio** segna le operazioni ancora sul dispositivo;
+- **Da risolvere** e **Non inviata** segnalano un conflitto o un rifiuto del server: l'azione
+  della riga diventa **Risolvi** oppure **Operazioni in attesa**.
+
+Prezzi, eliminazioni, **Annulla validazione**, **Annulla coda** e il link del QR richiedono la
+rete: senza, il pulsante è disattivato e dice perché. Tutto il resto è in
+[Lavorare senza rete](/manuale/per-iniziare/senza-rete/).
+
+## Regole e controlli
+
+**Lordo − tara = netto.** Il netto deve essere maggiore di zero: il programma rifiuta una pesata
+con la tara uguale o superiore al lordo. I kg hanno sempre tre decimali (il grammo).
+
+**Tara dai cassoni.** Con **Calcola la tara dai cassoni**:
+
+- tara = **Tara per cassone** × numero di cassoni;
+- se non indichi il numero, il programma usa il lordo diviso per il **Peso massimo per un
+  cassone**, arrotondato all'intero superiore, con un minimo di 1;
+- i cassoni sono al massimo 999.
+
+I due valori sono nelle [Impostazioni](/manuale/amministrazione/impostazioni/), sezione **Pesate
+e tara**; i valori iniziali sono 5,500 kg e 150 kg. Esempio con i valori iniziali: lordo 412,500
+kg → 412,5 / 150 = 2,75 → 3 cassoni → tara 16,500 kg → netto 396,000 kg. Se le impostazioni non
+si leggono, l'anteprima usa i valori iniziali e lo dice (**Tara per cassetta non disponibile**):
+la tara vera la calcola comunque il server.
+
+**Tara manuale.** Una tara scritta a mano diversa da quella dei cassoni chiede la conferma
+**Confermo la tara manuale**: così un errore di battitura non passa inosservato. Con la tara
+manuale il numero di cassoni non si registra.
+
+**Prezzo.** Il prezzo al kg ha quattro decimali, perché i listini sono spesso al quintale: 13,50
+€/q.le è 0,1350 €/kg. Dal totale il programma ricava il prezzo con quattro decimali,
+arrotondando a metà per eccesso: 55,35 € su 410 kg danno 0,1350 €/kg. Il prezzo si salva solo con
+la rete e solo se nessuno ha cambiato la pesata nel frattempo: altrimenti compare **Il dato è
+stato modificato da un altro dispositivo.** e il prezzo mostrato torna quello del server.
+
+Il prezzo proposto è quello del listino del giorno della pesata, da socio o da non socio. Il
+programma lo assegna quando la pesata viene registrata. Prima di validare controlla nella colonna
+**Prezzo/kg** che sia quello giusto per il cliente, soprattutto per le pesate della bilancia e
+del muletto associate a un cliente dopo l'arrivo.
+<!-- DA VERIFICARE: oggi il prezzo non segue il cliente. services/ingest.py:99 prezza la pesata del dispositivo con il cliente del record (None per la bilancia: prezzo da non socio, services/pricing.py:245 e :260); services/weighings.py:300-313 (assign_customer) cambia il cliente senza ricalcolare; services/weighings.py:352 (validate) assegna il listino solo se il prezzo è vuoto. Un socio pesato in bilancia resta a prezzo da non socio finché l'ufficio non lo corregge a mano. Segnalato come probabile bug: quando sarà corretto, aggiornare questo paragrafo. -->
+
+:::caution
+Associare o cambiare il cliente di una pesata non ricalcola il suo prezzo. Se il cliente è socio e
+la pesata mostra il prezzo da non socio, correggilo con **Modifica prezzo** prima di validare.
+:::
+
+**Pesata validata.** È la base degli addebiti: per questo solo un amministratore ne cambia il
+prezzo o la elimina, e l'**Ufficio** ne annulla la validazione solo nei primi 15 minuti. Ogni
+modifica resta nei [Movimenti](/manuale/funzioni/controllo/movimenti/) con i valori prima e dopo.
+
+**Pesata in una partita.** Finché la partita è in coda, la pesata si può invalidare o eliminare:
+esce dalla partita, e una partita rimasta vuota si toglie dalla coda. Non succede se la partita
+ha già addebiti registrati o se il cliente ha già ricevuto avvisi per quella partita: il
+programma lo rifiuta per non perdere quelle righe. Quando la partita è in molitura o oltre, la
+pesata non cambia più. Con gli addebiti della partita chiusi non cambiano pesi, prezzo e
+cliente: prima un amministratore deve riaprirli (vedi
+[Addebiti e molenda](/manuale/funzioni/clienti-e-pagamenti/addebiti-e-molenda/)).
+
+**Doppioni dei dispositivi.** Ogni pesata della bilancia o del muletto ha un riferimento unico
+del dispositivo. Se il dispositivo la rimanda, per esempio dopo un'interruzione della rete, il
+programma la riconosce e non crea una seconda pesata. Se arriva lo stesso riferimento con pesi
+diversi, la pesata registrata non cambia e nei
+[Movimenti](/manuale/funzioni/controllo/movimenti/) compare **Pesata in conflitto
+all'importazione**: controllala con chi gestisce il dispositivo.
+
+## Problemi frequenti
+
+**La pesata della bilancia non ha cliente.** È normale: la bilancia non manda il cliente.
+Associalo con **Associa cliente**.
+
+**La pesata del muletto ha netto uguale al lordo.** Il muletto non ha registrato la tara. Se va
+corretta, elimina la pesata prima di validarla e registrala a mano con la tara giusta.
+
+**Non trovo una pesata di ieri.** Il periodo è su **Oggi**. Scegli **7 giorni** o **Tutte**,
+oppure cercala con **Cerca pesate**.
+
+**«Annullare una validazione dopo 15 minuti spetta a un amministratore.»** Sono passati più di 15
+minuti dalla validazione. Chiedi a un amministratore.
+
+**«La pesata è in coda in una partita: toglila dalla coda prima di cambiare cliente.»** Togli la
+partita dalla coda con **Annulla coda**, cambia il cliente e rimetti la pesata in coda.
+
+**«La pesata è in una partita già in molitura: non si può più modificare.»** La partita è partita.
+Una correzione dei dati dopo la molitura passa dall'amministratore.
+
+**Il pulsante è disattivato e dice che manca la rete.** L'operazione richiede il server. Riprova
+quando la rete torna.
+
+## Vedi anche
+
+- [Ricevute e provenienza](/manuale/funzioni/conferimento/ricevute-e-provenienza/)
+- [Coda](/manuale/funzioni/conferimento/coda/)
+- [Vista tablet](/manuale/funzioni/conferimento/vista-tablet/)
+- [Listino](/manuale/funzioni/clienti-e-pagamenti/listino/)
+- [Lavorare senza rete](/manuale/per-iniziare/senza-rete/)
+- [Guida del Mulettista](/manuale/ruoli/mulettista/) e [Guida dell'Ufficio](/manuale/ruoli/ufficio/)
