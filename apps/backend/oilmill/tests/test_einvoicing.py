@@ -697,6 +697,52 @@ def test_a_rejected_invoice_is_discarded_by_an_administrator_and_issued_again(cl
     assert post(client, f"{URL}{second.id}/discard/", {"reason": "Non è stata scartata"}).json()["code"] == "not_rejected"
 
 
+def _discarded(customer, **draft):
+    """An invoice of ``customer`` rejected by the SdI and discarded."""
+    if draft:
+        first = h.generated(h.partita_draft(**draft))
+    else:
+        first = h.generated(h.free_draft(customer, [{"description": "Molitura", "unit_price": "10.40", "vat_rate": "4.00"}]))
+    h.import_kind(first, "NS", errors=[("00305", "IdFiscaleIVA del cessionario non valido")])
+    return issue.discard(first.id, {"reason": "Scartata e riemessa con nuovo numero"}, actor=None)
+
+
+def test_the_new_draft_of_the_partite_of_a_discarded_invoice_replaces_it(client, mill):
+    customer = h.company_customer()
+    ticket = h.closed_partita(customer)
+    first = _discarded(customer, tickets=[ticket])
+    login(client, R.ROLE_OFFICE)
+    response = post(client, URL, {"source": "partita", "ticket_ids": [ticket.id]})
+    assert response.status_code == 201, response.json()
+    assert (response.json()["replaces"]["id"], response.json()["replaces"]["number_text"]) == (first.id, "A/1")
+    assert AuditEvent.objects.get(event_type="einvoice.draft_created", target_id=str(response.json()["id"])
+                                  ).payload["replaces_id"] == first.id
+    second = h.generated(EInvoice.objects.get(pk=response.json()["id"]))
+    causale = " ".join(h.findall(h.xml_of(second), "FatturaElettronicaBody/DatiGenerali/DatiGeneraliDocumento/Causale"))
+    assert f"Emessa in sostituzione della fattura n. A/1 del {first.issued_on:%d/%m/%Y} scartata dallo SdI" in causale
+    assert [row["id"] for row in client.get(f"{URL}{first.id}/").json()["replaced_by"]] == [second.id]
+
+
+def test_a_draft_names_the_discarded_invoice_it_replaces(client, mill):
+    customer = h.company_customer()
+    first = _discarded(customer)
+    lines = [{"description": "Molitura corretta", "unit_price": "10.40", "vat_rate": "4.00"}]
+    login(client, R.ROLE_OFFICE)
+    live = h.generated(h.free_draft(customer, lines))
+    refused = post(client, URL, {"source": "free", "customer_id": customer.id, "lines": lines, "replaces_id": live.id})
+    assert (refused.status_code, refused.json()["code"], refused.json()["field"]) == (409, "replaces_not_discarded",
+                                                                                     "replaces_id")
+    other = h.company_customer(vat_number="02468135799", full_name="Altro Cliente S.r.l.")
+    refused = post(client, URL, {"source": "free", "customer_id": other.id, "lines": lines, "replaces_id": first.id})
+    assert (refused.status_code, refused.json()["code"]) == (400, "replaces_customer_mismatch")
+    created = post(client, URL, {"source": "free", "customer_id": customer.id, "lines": lines, "replaces_id": first.id})
+    assert created.status_code == 201 and created.json()["replaces"]["id"] == first.id
+    again = post(client, URL, {"source": "free", "customer_id": customer.id, "lines": lines, "replaces_id": first.id})
+    assert (again.status_code, again.json()["code"], again.json()["einvoice_id"]) == (409, "already_replaced",
+                                                                                     created.json()["id"])
+    assert EInvoice.objects.filter(replaces=first).count() == 1
+
+
 # --- permissions, list, series and code tables ---------------------------------------------------------
 
 
