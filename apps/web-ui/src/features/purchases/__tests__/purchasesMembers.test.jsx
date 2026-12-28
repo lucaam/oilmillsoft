@@ -53,7 +53,7 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-describe('the payables of the members', { timeout: 30_000 }, () => {
+describe('the payables of the members', () => {
   it('maps every kind to its own field and text', () => {
     expect(ALLOCATION_FIELDS).toEqual({ intake: 'intake_id', oil_purchase: 'oil_purchase_id', member_settlement: 'member_settlement_id' })
     expect(allocationBody(SETTLEMENT, '10.00')).toEqual({ member_settlement_id: 15, amount: '10.00' })
