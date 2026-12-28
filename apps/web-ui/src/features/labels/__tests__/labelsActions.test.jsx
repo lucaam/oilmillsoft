@@ -257,6 +257,22 @@ describe('StockTab: the lots of the mill', { timeout: 30_000 }, () => {
     expect(history).not.toHaveTextContent('restock')
   })
 
+  it('tells the warnings of the DDT of a sale', async () => {
+    serve({
+      'GET /finished-goods/lots/': page([LOT]), 'GET /storage-tanks/': page([]),
+      'POST /finished-goods/sales/': [201, { note: { id: 8, label: '13/2026', year: 2026, number: 13 }, warnings: [{ code: 'recipient_address_missing', severity: 'warning' }] }],
+    })
+    wrap(<StockTab user={office} />)
+    fireEvent.click(within(await screen.findByTestId('fg-lot-row-L26-0012')).getByTestId('fg-lot-move'))
+    const flyout = await screen.findByTestId('fg-movement-flyout')
+    fireEvent.change(within(flyout).getByTestId('fg-movement-kind'), { target: { value: 'sale' } })
+    fireEvent.change(within(flyout).getByTestId('fg-movement-units'), { target: { value: '5' } })
+    fireEvent.click(within(flyout).getByTestId('fg-movement-customer'))
+    fireEvent.click(within(flyout).getByTestId('fg-movement-save'))
+    await expectToast('DDT 13/2026 emesso.')
+    await expectToast('Il cliente non ha un indirizzo: il DDT lo riporta vuoto.')
+  })
+
   it('reverses a movement of a lot with its reason', async () => {
     const MOVEMENT = { id: 3, occurred_at: '2026-11-25T10:00:00+01:00', kind: 'gift', format: FORMAT, units: 10, direction: -1, liters: '7.50',
       tank: null, kg: null, delivery_note: null, quarantine: false, reversed: false, reversible: true }

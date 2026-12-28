@@ -250,7 +250,7 @@ function MovementFlyout({ lot, onClose, onSaved }) {
       if (sale) {
         const body = { customer_id: Number(form.customer_id), lines: [{ run_id: lot.id, format_id: Number(form.format_id), units }] }
         const answer = await recordSale(body, { idempotencyKey: keys.current.keyFor(body) })
-        onSaved({ sale: answer.note })
+        onSaved({ sale: answer.note, warnings: answer.warnings })
       } else {
         const body = { run_id: lot.id, format_id: Number(form.format_id), kind: form.kind, units, reason: form.reason.trim(),
           ...(form.kind === 'emptying' ? { tank_id: Number(form.tank_id) } : {}),
