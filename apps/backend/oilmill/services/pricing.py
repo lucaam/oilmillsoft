@@ -227,23 +227,23 @@ def default_milling_price(customer, day=None, *, config=None) -> Decimal:
     return _config_price(customer, config)
 
 
-# the items that name an article: the field, and the code and text of each refusal
+# the items that name an article: the field, and the code and detail of each refusal
 ARTICLE_ITEMS = {
     PriceListItem.KIND_BY_PRODUCT: ("by_product", {
-        "not_allowed": ("by_product_not_allowed", "Solo una voce di tipo sottoprodotto indica un articolo."),
-        "required": ("by_product_required", "Indica l'articolo del sottoprodotto."),
-        "vat": ("vat_rate_required", "Una voce di sottoprodotto ha la sua aliquota IVA: quella di default è dell'olio."),
-        "unit": ("by_product_unit", "Un sottoprodotto si prezza a pezzo (sacco)."),
-        "automatic": ("by_product_not_automatic", "Un sottoprodotto non è una voce automatica della partita."),
-        "exists": ("by_product_item_exists", "Il listino ha già una voce attiva per questo articolo."),
+        "not_allowed": {"code": "by_product_not_allowed", "detail": "Solo una voce di tipo sottoprodotto indica un articolo."},
+        "required": {"code": "by_product_required", "detail": "Indica l'articolo del sottoprodotto."},
+        "vat": {"code": "vat_rate_required", "detail": "Una voce di sottoprodotto ha la sua aliquota IVA: quella di default è dell'olio."},
+        "unit": {"code": "by_product_unit", "detail": "Un sottoprodotto si prezza a pezzo (sacco)."},
+        "automatic": {"code": "by_product_not_automatic", "detail": "Un sottoprodotto non è una voce automatica della partita."},
+        "exists": {"code": "by_product_item_exists", "detail": "Il listino ha già una voce attiva per questo articolo."},
     }),
     PriceListItem.KIND_FINISHED_PRODUCT: ("product_article", {
-        "not_allowed": ("product_article_not_allowed", "Solo una voce di tipo prodotto finito indica un articolo."),
-        "required": ("product_article_required", "Indica l'articolo del prodotto finito."),
-        "vat": ("vat_rate_required", "Una voce di prodotto finito ha la sua aliquota IVA: nessun ripiego su quella di default."),
-        "unit": ("product_article_unit", "Un prodotto finito si prezza a pezzo (confezione)."),
-        "automatic": ("product_article_not_automatic", "Un prodotto finito non è una voce automatica della partita."),
-        "exists": ("product_article_item_exists", "Il listino ha già una voce attiva per questo articolo."),
+        "not_allowed": {"code": "product_article_not_allowed", "detail": "Solo una voce di tipo prodotto finito indica un articolo."},
+        "required": {"code": "product_article_required", "detail": "Indica l'articolo del prodotto finito."},
+        "vat": {"code": "vat_rate_required", "detail": "Una voce di prodotto finito ha la sua aliquota IVA: nessun ripiego su quella di default."},
+        "unit": {"code": "product_article_unit", "detail": "Un prodotto finito si prezza a pezzo (confezione)."},
+        "automatic": {"code": "product_article_not_automatic", "detail": "Un prodotto finito non è una voce automatica della partita."},
+        "exists": {"code": "product_article_item_exists", "detail": "Il listino ha già una voce attiva per questo articolo."},
     }),
 }
 
@@ -254,8 +254,7 @@ def _check_article_item(kind, attrs, *, price_list, instance):
     field, refusals = ARTICLE_ITEMS[kind]
 
     def refuse(rule, refused_field):
-        code, detail = refusals[rule]
-        return ChargesError(detail, 400, code=code, field=refused_field)
+        return ChargesError(refusals[rule]["detail"], 400, code=refusals[rule]["code"], field=refused_field)
 
     value = lambda key: attrs[key] if key in attrs else getattr(instance, key, None)  # noqa: E731
     article = value(field)
