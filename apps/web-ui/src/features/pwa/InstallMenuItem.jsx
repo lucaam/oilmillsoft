@@ -33,7 +33,7 @@ export function InstallHelpModal() {
       onClose={() => setIosHelpOpen(false)}
       title={t('pwa.install.ios_title')}
       closeButtonProps={{ 'aria-label': t('ui.close'), 'data-test-subj': 'pwa-install-ios-close' }}
-      data-test-subj="pwa-install-ios"
+      attributes={{ content: { 'data-test-subj': 'pwa-install-ios' } }}
     >
       <List type="ordered" spacing="xs">
         <List.Item>{t('pwa.install.ios_share')}</List.Item>
