@@ -247,7 +247,7 @@ export default function AdminPage({ user }) {
         oidc_group_attribute: suggested.oidc_group_attribute || prev.oidc_group_attribute,
         oidc_scopes: suggested.oidc_scopes || prev.oidc_scopes,
       }))
-      notify.success(t('admin.sso.discovery_done'), t('admin.sso.discovery_check', { provider: data.issuer || data.resolved_discovery_url || 'provider' }))
+      notify.success(t('admin.sso.discovery_done'), t('admin.sso.discovery_check', { provider: data.issuer || 'provider' }))
     } catch (err) {
       setOidcError(describeError(err, t('admin.sso.discovery_failed')))
     } finally {

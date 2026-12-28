@@ -37,6 +37,8 @@ describe('describeAuditEvent', () => {
   it('translates the queue statuses and falls back to the type label', () => {
     expect(describeAuditEvent({ event_type: 'queue.status_changed', payload: { queue_number: 3, previous_status: 'queued', current_status: 'milling' } }, t)).toBe('Partita #3: In coda → In molitura')
     expect(describeAuditEvent({ event_type: 'sso.login', payload: {} }, t)).toBe('Accesso SSO')
+    // the status an undo restored is the event's current_status
+    expect(describeAuditEvent({ event_type: 'queue.undo.status_changed', payload: { ticket_id: 5, current_status: 'queued' } }, t)).toBe('Ripristinato stato ticket #5 a In coda')
     expect(describeAuditEvent({ event_type: 'future.thing', payload: {} }, t)).toBe('future.thing')
   })
 

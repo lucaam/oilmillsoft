@@ -149,7 +149,7 @@ export function describeAuditEvent(event, t) {
     case 'queue.undo.enqueued':
       return t('audit.events.queue_undo_enqueued', { ticket: payload.ticket_id })
     case 'queue.undo.status_changed':
-      return t('audit.events.queue_undo_status_changed', { ticket: payload.ticket_id, status: statusText(t, payload.current_status || payload.restored_status) })
+      return t('audit.events.queue_undo_status_changed', { ticket: payload.ticket_id, status: statusText(t, payload.current_status) })
     case 'queue.undo.removed':
       return t('audit.events.queue_undo_removed', { ticket: payload.ticket_id })
     case 'user.created':
