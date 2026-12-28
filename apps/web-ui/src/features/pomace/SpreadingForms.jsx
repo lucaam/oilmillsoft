@@ -103,7 +103,7 @@ export function ParcelFlyout({ parcel, onClose, onSaved }) {
 
 const emptyPlot = () => ({ parcel_id: '', material: 'vegetation_water', planned_m3: '' })
 
-export function NoticeFlyout({ notice, parcels, onClose, onSaved }) {
+export function NoticeFlyout({ notice, parcels, leadDays, onClose, onSaved }) {
   const { t } = useTranslation()
   const [form, setForm] = useState({
     comune_code: notice?.comune_code ?? parcels[0]?.comune_code ?? '', recipient: notice?.recipient ?? '',
@@ -129,7 +129,7 @@ export function NoticeFlyout({ notice, parcels, onClose, onSaved }) {
     <FormPanel title={notice ? t('pomace.spreading.edit_notice') : t('pomace.spreading.new_notice')} size="md" testSubj="spreading-notice"
       panelTestSubj="spreading-notice-flyout" busy={busy} error={error} disabled={invalid} saveLabel={t('pomace.save')} onSave={submit} onClose={onClose}>
       <Stack gap="sm">
-        <Text size="xs" c="dimmed">{t('pomace.spreading.notice_help')}</Text>
+        <Text size="xs" c="dimmed">{t('pomace.spreading.notice_help', { days: t('pomace.spreading.days', { count: leadDays }) })}</Text>
         <NativeSelect label={t('pomace.spreading.comune')} required value={form.comune_code}
           onChange={(event) => { set('comune_code')(event.currentTarget.value); setPlots([emptyPlot()]) }}
           data={comunes.map((value) => ({ value, label: value }))} data-test-subj="spreading-notice-comune" />

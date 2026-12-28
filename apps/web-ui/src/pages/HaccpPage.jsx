@@ -3,7 +3,7 @@ import DocumentsTab from '../features/haccp/DocumentsTab'
 import NonConformitiesTab from '../features/haccp/NonConformitiesTab'
 import RegistersTab from '../features/haccp/RegistersTab'
 import TemperaturesTab from '../features/haccp/TemperaturesTab'
-import { Notice, Page, useTabParam } from '../ui'
+import { Page, useTabParam } from '../ui'
 
 const TABS = Object.freeze(['registers', 'non_conformities', 'documents', 'temperatures'])
 
@@ -27,7 +27,6 @@ export default function HaccpPage({ user }) {
       help="haccp"
       data-test-subj="haccp-page"
     >
-      <Notice tone="info" title={t('haccp.page.unverified')} data-test-subj="haccp-unverified-notice" />
       {tab === 'registers' && <RegistersTab user={user} onOpenTab={setTab} />}
       {tab === 'non_conformities' && <NonConformitiesTab user={user} />}
       {tab === 'documents' && <DocumentsTab user={user} />}

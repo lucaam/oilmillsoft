@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Box, Button, Group, Paper, SimpleGrid, Skeleton, Stack, Tabs, Text } from '@mantine/core'
+import { ActionIcon, Box, Button, Group, Paper, SimpleGrid, Skeleton, Stack, Tabs, Text, Tooltip } from '@mantine/core'
 import { IconDownload, IconFileTypePdf, IconRefresh } from '@tabler/icons-react'
 import { can } from '../../capabilities'
 import { apiFetch, apiFetchBlob, onDataChanged } from '../../lib/api'
 import { openPdf } from '../../lib/print'
-import OnlineOnly from '../../offline/OnlineOnly'
+import OnlineOnly, { useOnlineOnly } from '../../offline/OnlineOnly'
 import { DataTable, EmptyState, ErrorAlert, Notice, ReasonModal, StatusBadge, notify } from '../../ui'
 import { downloadCsv, useSubmissionKeys } from '../credits/creditsApi'
 import { PAGE_SIZE, REASON_MIN, SPREADING, cadastre, errorText, haText, m3Text, warningsText } from './pomaceApi'
@@ -33,6 +33,7 @@ function RowButton({ children, ...props }) {
 export default function SpreadingTab({ user }) {
   const { t } = useTranslation()
   const submissions = useSubmissionKeys()
+  const offline = useOnlineOnly()
   const [status, setStatus] = useState(null)
   const [parcels, setParcels] = useState([])
   const [notices, setNotices] = useState([])
@@ -162,19 +163,17 @@ export default function SpreadingTab({ user }) {
       <StatusBadge tone="warning" data-test-subj={`spreading-notice-report-missing-${row.id}`}>{t('pomace.spreading.report_missing_short')}</StatusBadge>
     )) },
   ]
+  // the PDF and the sending in the row, the rest in its menu
   const noticeActions = [
     {
       name: t('pomace.spreading.pdf'),
       render: (row) => (
-        <Button size="xs" variant="subtle" leftSection={<IconFileTypePdf size={14} />} onClick={() => printNotice(row)} data-test-subj={`spreading-notice-pdf-${row.id}`}>
-          {t('pomace.spreading.pdf')}
-        </Button>
+        <Tooltip label={t('pomace.spreading.pdf')}>
+          <ActionIcon variant="subtle" aria-label={t('pomace.spreading.pdf')} onClick={() => printNotice(row)} data-test-subj={`spreading-notice-pdf-${row.id}`}>
+            <IconFileTypePdf size={18} />
+          </ActionIcon>
+        </Tooltip>
       ),
-    },
-    {
-      name: t('pomace.water.edit'),
-      available: (row) => canWrite && row.status === 'draft',
-      render: (row) => <RowButton onClick={() => setDialog({ name: 'notice', notice: row })} data-test-subj={`spreading-notice-edit-${row.id}`}>{t('pomace.water.edit')}</RowButton>,
     },
     {
       name: t('pomace.spreading.send'),
@@ -182,14 +181,26 @@ export default function SpreadingTab({ user }) {
       render: (row) => <RowButton onClick={() => setDialog({ name: 'send', notice: row })} data-test-subj={`spreading-notice-send-${row.id}`}>{t('pomace.spreading.send')}</RowButton>,
     },
     {
+      name: t('pomace.water.edit'),
+      available: (row) => canWrite && row.status === 'draft',
+      enabled: () => !offline.disabled,
+      onClick: (row) => setDialog({ name: 'notice', notice: row }),
+      'data-test-subj': (row) => `spreading-notice-edit-${row.id}`,
+    },
+    {
       name: t('pomace.spreading.attach_report'),
       available: (row) => canWrite && row.status !== 'withdrawn',
-      render: (row) => <RowButton onClick={() => setDialog({ name: 'report', notice: row })} data-test-subj={`spreading-notice-report-${row.id}`}>{t('pomace.spreading.attach_report')}</RowButton>,
+      enabled: () => !offline.disabled,
+      onClick: (row) => setDialog({ name: 'report', notice: row }),
+      'data-test-subj': (row) => `spreading-notice-report-${row.id}`,
     },
     {
       name: t('pomace.spreading.withdraw'),
+      color: 'danger',
       available: (row) => canWrite && row.status !== 'withdrawn',
-      render: (row) => <RowButton color="red" onClick={() => setDialog({ name: 'withdraw', notice: row })} data-test-subj={`spreading-notice-withdraw-${row.id}`}>{t('pomace.spreading.withdraw')}</RowButton>,
+      enabled: () => !offline.disabled,
+      onClick: (row) => setDialog({ name: 'withdraw', notice: row }),
+      'data-test-subj': (row) => `spreading-notice-withdraw-${row.id}`,
     },
   ]
   const eventColumns = [
@@ -333,7 +344,8 @@ export default function SpreadingTab({ user }) {
       )}
       {dialog?.name === 'parcel' && <ParcelFlyout parcel={dialog.parcel} onClose={() => setDialog(null)} onSaved={() => done(t('pomace.spreading.parcel_saved'))} />}
       {dialog?.name === 'notice' && (
-        <NoticeFlyout notice={dialog.notice} parcels={parcels.filter((row) => row.is_active && !row.is_excluded)} onClose={() => setDialog(null)}
+        <NoticeFlyout notice={dialog.notice} parcels={parcels.filter((row) => row.is_active && !row.is_excluded)} leadDays={status.notice_lead_days}
+          onClose={() => setDialog(null)}
           onSaved={(notice) => done(t('pomace.spreading.notice_saved'), notice.warnings)} />
       )}
       {dialog?.name === 'send' && <SendModal notice={dialog.notice} onClose={() => setDialog(null)} onSaved={(notice) => done(t('pomace.spreading.notice_sent'), notice.warnings)} />}

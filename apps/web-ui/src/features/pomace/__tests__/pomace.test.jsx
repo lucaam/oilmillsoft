@@ -394,7 +394,7 @@ describe('the policy panels', { timeout: 20_000 }, () => {
     const onSaved = vi.fn()
     wrap(<PomacePolicyPanel user={admin} onSaved={onSaved} />)
     fireEvent.change(await screen.findByTestId('policy-pomace-sian_pomace_percent'), { target: { value: '40' } })
-    expect(screen.getByTestId('policy-pomace-panel')).toHaveTextContent('G o TG è una domanda aperta all\'ICQRF') // S-2
+    expect(screen.getByTestId('policy-pomace-panel')).toHaveTextContent('Di norma il frantoio; una partita può dire altrimenti.')
     fireEvent.click(screen.getByLabelText('cliente'))
     fireEvent.click(screen.getByTestId('policy-pomace-save'))
     expect(await screen.findByTestId('policy-pomace-saved')).toBeInTheDocument()
@@ -768,7 +768,8 @@ describe('the spreading tab, its writes', { timeout: 20_000 }, () => {
     const calls = server(base({ 'POST /spreading/notices/9/report/': { ...draft, has_report: true } }))
     wrap(<SpreadingTab user={office} />)
     fireEvent.click(await screen.findByTestId('spreading-subtab-notices'))
-    fireEvent.click(screen.getByTestId('spreading-notice-report-9'))
+    fireEvent.click(within(screen.getByTestId('spreading-notice-9')).getByTestId('data-table-row-menu'))
+    fireEvent.click(await screen.findByTestId('spreading-notice-report-9'))
     const modal = await screen.findByTestId('spreading-report-modal')
     expect(within(modal).getByTestId('spreading-report-save')).toBeDisabled() // the file first
     fireEvent.change(within(modal).getByTestId('spreading-report-file'), { target: { files: [new File(['%PDF'], 'relazione.pdf', { type: 'application/pdf' })] } })
@@ -788,7 +789,8 @@ describe('the spreading tab, its writes', { timeout: 20_000 }, () => {
     const calls = server(base({ 'POST /spreading/notices/9/withdraw/': { ...draft, status: 'withdrawn' } }))
     wrap(<SpreadingTab user={office} />)
     fireEvent.click(await screen.findByTestId('spreading-subtab-notices'))
-    fireEvent.click(screen.getByTestId('spreading-notice-withdraw-9'))
+    fireEvent.click(within(screen.getByTestId('spreading-notice-9')).getByTestId('data-table-row-menu'))
+    fireEvent.click(await screen.findByTestId('spreading-notice-withdraw-9'))
     const modal = await screen.findByTestId('spreading-withdraw-modal')
     fireEvent.change(within(modal).getByTestId('spreading-withdraw-reason'), { target: { value: 'Periodo da rifare' } })
     fireEvent.click(within(modal).getByTestId('spreading-withdraw-confirm'))

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Box, Button, Group, Paper, Skeleton, Stack, Text, Title } from '@mantine/core'
-import { IconFolderOpen, IconRefresh, IconX } from '@tabler/icons-react'
+import { Box, Button, Group, Paper, Skeleton, Stack, Text, ThemeIcon, Title, Tooltip } from '@mantine/core'
+import { IconAlertTriangle, IconFolderOpen, IconRefresh, IconX } from '@tabler/icons-react'
 import { onDataChanged } from '../../lib/api'
 import { formatDateTime } from '../../lib/format'
 import { DataTable, ErrorAlert, Notice, StatusBadge } from '../../ui'
@@ -69,7 +69,13 @@ export default function RegistersTab({ user, onOpenTab }) {
           <StatusBadge tone={row.obligation === 'obligation' ? 'brand' : 'neutral'} data-test-subj="haccp-register-obligation">
             {t(`haccp.registers.obligation_${row.obligation}`)}
           </StatusBadge>
-          {!row.verified && <StatusBadge tone="warning">{t('haccp.registers.unverified')}</StatusBadge>}
+          {!row.verified && (
+            <Tooltip label={t('haccp.registers.unverified_hint')}>
+              <ThemeIcon variant="transparent" color="yellow" size="sm" role="img" aria-label={t('haccp.registers.unverified')} data-test-subj="haccp-register-unverified">
+                <IconAlertTriangle size={16} />
+              </ThemeIcon>
+            </Tooltip>
+          )}
         </Group>
       ),
     },
@@ -112,7 +118,10 @@ export default function RegistersTab({ user, onOpenTab }) {
 
   return (
     <Stack gap="md">
-      <Text size="sm" c="dimmed">{t('haccp.registers.description')}</Text>
+      <Stack gap={2}>
+        <Text size="sm" c="dimmed">{t('haccp.registers.description')}</Text>
+        <Text size="sm" c="dimmed" data-test-subj="haccp-unverified-notice">{t('haccp.page.unverified')}</Text>
+      </Stack>
       <Box data-test-subj="haccp-registers-table">
         <DataTable items={registers} columns={columns} actions={actions} searchable={false} stickyHeader={false} caption={t('haccp.page.tab_registers')}
           rowProps={(row) => ({ 'data-test-subj': `haccp-register-row-${row.code}` })} />

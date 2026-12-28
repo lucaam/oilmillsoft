@@ -129,7 +129,7 @@ describe('HaccpPage', { timeout: 30_000 }, () => {
       .toEqual(['Registri', 'Non conformità', 'Documenti', 'Temperature'])
     const row = await screen.findByTestId('haccp-register-row-drinking_water')
     expect(row).toHaveTextContent('Obbligo')
-    expect(row).toHaveTextContent('Da verificare')
+    expect(within(row).getByRole('img', { name: 'Da verificare' })).toBeInTheDocument()
     expect(screen.getByTestId('haccp-register-row-training')).toHaveTextContent('Nessuna attività recente')
     expect(screen.getByTestId('haccp-register-row-temperature')).toHaveTextContent('Buona prassi')
 
