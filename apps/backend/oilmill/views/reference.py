@@ -1,8 +1,10 @@
 import re
+import time
 import unicodedata
 
 import requests
 from django.conf import settings
+from django.core.cache import cache
 from rest_framework import permissions, status
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.response import Response
@@ -10,6 +12,24 @@ from rest_framework.views import APIView
 
 from ..address_lookup import _city_fallback, _clean
 from ..istat_data import COUNTRY_CODES, ISTAT_COMMUNES, ITALIAN_PROVINCES, get_province_info
+
+NOMINATIM_URL = "https://nominatim.openstreetmap.org/search"
+# Nominatim's usage policy (operations.osmfoundation.org/policies/nominatim): at most one request per
+# second from the installation, and a User-Agent naming the application. Never the mill's name: the
+# request leaves the premises.
+NOMINATIM_USER_AGENT = "OilMillSoft/1.0 (gestionale on-premise per frantoi oleari)"
+NOMINATIM_SLOT = "nominatim:slot"
+NOMINATIM_WAIT_SECONDS = 1.5
+
+
+def _nominatim_slot() -> bool:
+    """The installation's one request of this second (shared cache; with Redis down, never)."""
+    deadline = time.monotonic() + NOMINATIM_WAIT_SECONDS
+    while not cache.add(NOMINATIM_SLOT, 1, timeout=1):
+        if time.monotonic() >= deadline:
+            return False
+        time.sleep(0.1)
+    return True
 
 
 def _fold_accents(value):
@@ -51,24 +71,24 @@ def address_suggestions(request):
     query = (request.query_params.get("q") or "").strip()
     if len(query) < 5:
         return Response([])
+    if not _nominatim_slot():
+        return Response({"detail": "Troppe ricerche di indirizzi: riprova tra un secondo.", "code": "address_lookup_busy"},
+                        status=status.HTTP_429_TOO_MANY_REQUESTS, headers={"Retry-After": "1"})
 
     try:
         response = requests.get(
-            "https://nominatim.openstreetmap.org/search",
-            params={
-                "q": query,
-                "format": "jsonv2",
-                "addressdetails": 1,
-                "countrycodes": "it",
-                "limit": 8,
-            },
-            headers={"User-Agent": "oilmillsoft/1.0"},
+            NOMINATIM_URL,
+            params={"q": query, "format": "jsonv2", "addressdetails": 1, "countrycodes": "it", "limit": 8},
+            headers={"User-Agent": NOMINATIM_USER_AGENT},
             timeout=3,
         )
         response.raise_for_status()
-        items = response.json() or []
-    except Exception:
-        return Response([])
+        items = response.json()
+    except (requests.RequestException, ValueError):
+        return Response({"detail": "Il servizio degli indirizzi non risponde: scrivi l'indirizzo a mano.",
+                         "code": "address_lookup_failed"}, status=status.HTTP_502_BAD_GATEWAY)
+    if not isinstance(items, list):
+        items = []
 
     suggestions = []
     seen = set()
@@ -200,10 +220,7 @@ class ISTATProvinceDetailView(APIView):
     def get(self, request, code):
         province = get_province_info(code)
         if not province:
-            return Response(
-                {"detail": "Provincia non trovata"},
-                status=status.HTTP_404_NOT_FOUND
-            )
+            return Response({"detail": "Provincia non trovata.", "code": "not_found"}, status=status.HTTP_404_NOT_FOUND)
         return Response({
             "code": code.upper(),
             "name": province["name"],

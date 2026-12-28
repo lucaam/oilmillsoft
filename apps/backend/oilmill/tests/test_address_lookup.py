@@ -2,8 +2,10 @@
 types goes to Nominatim, a third party, only while OILMILL_ADDRESS_LOOKUP_ENABLED is on."""
 
 import pytest
+import requests
+from django.core.cache import cache
 
-from oilmill.models import UserProfile
+from oilmill.models import AppConfiguration, UserProfile
 from oilmill.tests.factories import UserFactory
 from oilmill.views import reference
 
@@ -17,7 +19,7 @@ NOMINATIM_ITEM = {
 
 @pytest.fixture
 def nominatim(monkeypatch):
-    calls = []
+    calls = type("Calls", (list,), {})()
 
     class Answer:
         def raise_for_status(self):
@@ -26,12 +28,23 @@ def nominatim(monkeypatch):
         def json(self):
             return [NOMINATIM_ITEM]
 
-    def get(url, params=None, **kwargs):
+    def get(url, params=None, headers=None, **kwargs):
         calls.append({"url": url, "q": params["q"]})
+        headers_sent.append(headers or {})
         return Answer()
+
+    headers_sent = []
+    calls.headers = headers_sent
 
     monkeypatch.setattr(reference.requests, "get", get)
     return calls
+
+
+@pytest.fixture(autouse=True)
+def _free_slot():
+    cache.clear()  # the one request per second of Nominatim's policy
+    yield
+    cache.clear()
 
 
 @pytest.fixture
@@ -68,3 +81,34 @@ def test_anonymous_callers_are_refused_before_the_switch(client, nominatim, sett
     settings.ADDRESS_LOOKUP_ENABLED = enabled
     assert client.get(URL, {"q": "via roma 12 monopoli"}).status_code in (401, 403)
     assert nominatim == []
+
+
+def test_nominatim_gets_one_request_per_second_and_a_generic_user_agent(office, nominatim, monkeypatch):
+    """Nominatim's usage policy: at most 1 request/s and a User-Agent naming the application, never the mill."""
+    monkeypatch.setattr(reference, "NOMINATIM_WAIT_SECONDS", 0)
+    AppConfiguration.objects.update(mill_name="Frantoio Lorusso")
+
+    first = office.get(URL, {"q": "via roma 12 monopoli"})
+    busy = office.get(URL, {"q": "via roma 14 monopoli"})
+    cache.delete(reference.NOMINATIM_SLOT)  # a second later
+    later = office.get(URL, {"q": "via roma 16 monopoli"})
+
+    assert (first.status_code, later.status_code) == (200, 200)
+    assert (busy.status_code, busy.json()["code"], busy["Retry-After"]) == (429, "address_lookup_busy", "1")
+    assert [call["q"] for call in nominatim] == ["via roma 12 monopoli", "via roma 16 monopoli"]
+    assert {headers["User-Agent"] for headers in nominatim.headers} == {
+        "OilMillSoft/1.0 (gestionale on-premise per frantoi oleari)"}
+
+
+def test_a_failure_of_nominatim_is_told_not_hidden(office, monkeypatch):
+    def unreachable(*args, **kwargs):
+        raise requests.ConnectionError("down")
+
+    monkeypatch.setattr(reference.requests, "get", unreachable)
+    response = office.get(URL, {"q": "via roma 12 monopoli"})
+    assert (response.status_code, response.json()["code"]) == (502, "address_lookup_failed")
+
+
+def test_an_unknown_province_is_a_404_with_its_code(client):
+    response = client.get("/api/v1/istat/provinces/ZZ/")
+    assert (response.status_code, response.json()) == (404, {"detail": "Provincia non trovata.", "code": "not_found"})
