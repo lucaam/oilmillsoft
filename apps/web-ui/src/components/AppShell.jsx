@@ -1,36 +1,74 @@
-import { useState } from 'react'
+import { Suspense, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Outlet } from 'react-router-dom'
 import {
-  EuiAvatar,
-  EuiButton,
-  EuiCallOut,
-  EuiFlexGroup,
-  EuiFlexItem,
-  EuiFormRow,
-  EuiHeader,
-  EuiHeaderLogo,
-  EuiHeaderSection,
-  EuiHeaderSectionItem,
-  EuiHeaderSectionItemButton,
-  EuiHorizontalRule,
-  EuiPageTemplate,
-  EuiPopover,
-  EuiSelect,
-  EuiSwitch,
-  EuiText,
-  EuiTitle,
-  useIsWithinBreakpoints,
-} from '@elastic/eui'
+  ActionIcon, Anchor, AppShell as Shell, Avatar, Box, Button, Center, Divider, Group, Indicator, Loader, NativeSelect, Popover,
+  ScrollArea, Stack, Switch, Text,
+} from '@mantine/core'
+import { IconBell, IconHelpCircle, IconLayoutSidebarLeftCollapse, IconLayoutSidebarLeftExpand, IconLogout, IconMenu2, IconX } from '@tabler/icons-react'
 import Navigation from './Navigation'
 import UndoButton from './UndoButton'
+import BrandMark from './BrandMark'
+import LegacyPage, { HEADER_HEIGHT } from './LegacyPage'
 import SyncBanner from '../offline/SyncBanner'
 import SyncIndicator from '../offline/SyncIndicator'
-import useLayoutMode, { TOUCH_MODES, TOUCH_TARGET, useTouchModePreference } from '../hooks/useLayoutMode'
+import useLayoutMode, { TOUCH_MODES, isCompact, useBreakpoint, useTouchModePreference } from '../hooks/useLayoutMode'
+import ErrorAlert from '../ui/ErrorAlert'
+import { manualUrl } from '../helpLinks'
 
-// The milling tablet (role `tablet`, touch) needs the whole width for the queue board: its
-// sidebar starts closed and the toggle in the header opens it (docs/specs/fase-2-ux-offline.md §2.4).
+// The milling tablet needs the whole width for the queue board: its sidebar starts closed.
 const SIDEBAR_CLOSED_IN_TOUCH_ROLES = ['tablet']
+
+const chrome = { background: 'var(--app-chrome)', borderColor: 'var(--app-chrome-border)' }
+
+function UserMenu({ user, colorMode, toggleColorMode, onLanguageChange, onLogout }) {
+  const { t, i18n } = useTranslation()
+  const [open, setOpen] = useState(false)
+  const [touchMode, setTouchMode] = useTouchModePreference()
+  const userName = user?.first_name || user?.username || ''
+  return (
+    <Popover opened={open} onChange={setOpen} position="bottom-end" width={280} shadow="md">
+      <Popover.Target>
+        <ActionIcon variant="subtle" radius="xl" aria-label={t('shell.user_menu')} data-test-subj="shell-user-menu" onClick={() => setOpen((value) => !value)}>
+          <Avatar name={userName || 'U'} color="brand" size={30} />
+        </ActionIcon>
+      </Popover.Target>
+      <Popover.Dropdown>
+        <Stack gap="sm">
+          <Group gap="sm" wrap="nowrap">
+            <Avatar name={userName || 'U'} color="brand" />
+            <Box miw={0}>
+              <Text fw={600} truncate>{userName}</Text>
+              <Text size="xs" c="dimmed">{user?.role ? t(`role_${user.role}`, { defaultValue: user.role }) : ''}</Text>
+            </Box>
+          </Group>
+          <Divider />
+          <NativeSelect
+            label={t('shell.language')}
+            data-test-subj="shell-language"
+            value={i18n.language}
+            onChange={(event) => onLanguageChange(event.currentTarget.value)}
+            data={[{ value: 'it', label: t('language.it') }, { value: 'en', label: t('language.en') }]}
+          />
+          <NativeSelect
+            label={t('shell.touch_mode')}
+            description={t('shell.touch_mode_help')}
+            data-test-subj="shell-touch-mode"
+            value={touchMode}
+            onChange={(event) => setTouchMode(event.currentTarget.value)}
+            data={TOUCH_MODES.map((mode) => ({ value: mode, label: t(`shell.touch_mode_${mode}`) }))}
+          />
+          <Switch label={t('shell.dark_mode')} data-test-subj="shell-dark-mode" checked={colorMode === 'dark'} onChange={toggleColorMode} />
+          <Divider />
+          <Anchor href={manualUrl()} target="_blank" rel="noopener" size="sm" data-test-subj="shell-help">
+            <Group gap={6} wrap="nowrap"><IconHelpCircle size={16} />{t('ui.help')}</Group>
+          </Anchor>
+          <Button variant="default" fullWidth leftSection={<IconLogout size={16} />} data-test-subj="shell-logout" onClick={onLogout}>{t('logout')}</Button>
+        </Stack>
+      </Popover.Dropdown>
+    </Popover>
+  )
+}
 
 export default function AppShell({
   branding,
@@ -44,140 +82,75 @@ export default function AppShell({
   toggleColorMode,
   onLanguageChange,
 }) {
-  const { t, i18n } = useTranslation()
-  // below 992 px the navigation is a menu in the header, from 992 px a sidebar
-  const compactViewport = useIsWithinBreakpoints(['xs', 's', 'm'])
+  const { t } = useTranslation()
   const { layout, touch } = useLayoutMode()
-  const [touchMode, setTouchMode] = useTouchModePreference()
+  const compact = isCompact(useBreakpoint())
   const [navOpen, setNavOpen] = useState(false)
-  // null until the user toggles it: the default follows the device (touch) and the role
+  // null until the user chooses: the default follows the device and the role
   const [sidebarChoice, setSidebarChoice] = useState(null)
-  const [userMenuOpen, setUserMenuOpen] = useState(false)
-  const userName = user?.first_name || user?.username || ''
   const sidebarOpen = sidebarChoice ?? !(touch && SIDEBAR_CLOSED_IN_TOUCH_ROLES.includes(user?.role))
-  const target = touch ? TOUCH_TARGET : undefined
+  const showNav = compact ? navOpen : sidebarOpen
 
   return (
-    <>
-      <EuiHeader position="fixed">
-        <EuiHeaderSection side="left">
-          <EuiHeaderSectionItem>
-            {compactViewport ? (
-              <EuiPopover
-                button={(
-                  <EuiHeaderSectionItemButton
-                    iconType={navOpen ? 'cross' : 'menu'}
-                    data-test-subj="shell-nav-toggle"
-                    aria-expanded={navOpen}
-                    aria-label={navOpen ? t('shell.close_navigation') : t('shell.open_navigation')}
-                    onClick={() => setNavOpen((value) => !value)}
-                    css={target}
-                  />
-                )}
-                isOpen={navOpen}
-                closePopover={() => setNavOpen(false)}
-                anchorPosition="downLeft"
+    <Shell
+      header={{ height: HEADER_HEIGHT }}
+      navbar={{ width: 252, breakpoint: 992, collapsed: { mobile: !navOpen, desktop: !sidebarOpen } }}
+      padding={0}
+    >
+      <Shell.Header style={chrome} data-test-subj="shell-header">
+        <Group h="100%" px="sm" justify="space-between" wrap="nowrap" gap="xs">
+          <Group gap="xs" wrap="nowrap" miw={0}>
+            {compact ? (
+              <ActionIcon
+                variant="subtle"
+                color="gray"
+                data-test-subj="shell-nav-toggle"
+                aria-expanded={navOpen}
+                aria-label={navOpen ? t('shell.close_navigation') : t('shell.open_navigation')}
+                onClick={() => setNavOpen((value) => !value)}
               >
-                <Navigation currentPage={currentPage} user={user} onNavigate={() => setNavOpen(false)} />
-              </EuiPopover>
+                {navOpen ? <IconX size={20} /> : <IconMenu2 size={20} />}
+              </ActionIcon>
             ) : (
-              <EuiHeaderSectionItemButton
-                iconType="menu"
+              <ActionIcon
+                variant="subtle"
+                color="gray"
                 data-test-subj="shell-sidebar-toggle"
                 aria-label={sidebarOpen ? t('shell.hide_navigation') : t('shell.show_navigation')}
                 aria-pressed={sidebarOpen}
                 onClick={() => setSidebarChoice(!sidebarOpen)}
-                css={target}
-              />
+              >
+                {sidebarOpen ? <IconLayoutSidebarLeftCollapse size={20} /> : <IconLayoutSidebarLeftExpand size={20} />}
+              </ActionIcon>
             )}
-          </EuiHeaderSectionItem>
-          <EuiHeaderSectionItem>
-            {/* on the phone the header keeps its room for undo, notifications and the user */}
-            <EuiHeaderLogo iconType={branding.mill_logo_url || 'logoElastic'}>
-              {layout === 'phone' ? null : branding.mill_name || t('brand')}
-            </EuiHeaderLogo>
-          </EuiHeaderSectionItem>
-        </EuiHeaderSection>
-        <EuiHeaderSection side="right">
-          {/* renders its own EuiHeaderSectionItem (nothing until WP3) */}
-          <SyncIndicator />
-          <EuiHeaderSectionItem>
+            <BrandMark branding={branding} label={layout === 'phone' ? null : branding.mill_name || t('brand')} />
+          </Group>
+          <Group gap={4} wrap="nowrap">
+            <SyncIndicator />
             <UndoButton currentPage={currentPage} />
-          </EuiHeaderSectionItem>
-          <EuiHeaderSectionItem>
-            <EuiHeaderSectionItemButton
-              iconType="bell"
-              aria-label={t('notifications')}
-              data-test-subj="shell-notifications"
-              onClick={openPanel}
-              notification={unreadCount > 0 ? unreadCount : undefined}
-              css={target}
-            />
-          </EuiHeaderSectionItem>
-          <EuiHeaderSectionItem>
-            <EuiPopover
-              button={(
-                <EuiHeaderSectionItemButton aria-label={t('shell.user_menu')} data-test-subj="shell-user-menu" onClick={() => setUserMenuOpen((value) => !value)} css={target}>
-                  <EuiAvatar name={userName || 'U'} size="s" />
-                </EuiHeaderSectionItemButton>
-              )}
-              isOpen={userMenuOpen}
-              closePopover={() => setUserMenuOpen(false)}
-              anchorPosition="downRight"
-              panelPaddingSize="m"
-            >
-              <EuiFlexGroup gutterSize="m" alignItems="center" responsive={false}>
-                <EuiFlexItem grow={false}><EuiAvatar name={userName || 'U'} size="l" /></EuiFlexItem>
-                <EuiFlexItem>
-                  <EuiTitle size="xxs"><h3>{userName}</h3></EuiTitle>
-                  <EuiText size="xs" color="subdued">{user?.role ? t(`role_${user.role}`, { defaultValue: user.role }) : ''}</EuiText>
-                </EuiFlexItem>
-              </EuiFlexGroup>
-              <EuiHorizontalRule margin="m" />
-              <EuiFormRow label={t('shell.language')} display={touch ? 'row' : 'rowCompressed'}>
-                <EuiSelect
-                  compressed={!touch}
-                  data-test-subj="shell-language"
-                  value={i18n.language}
-                  onChange={(event) => onLanguageChange(event.target.value)}
-                  options={[{ value: 'it', text: t('language.it') }, { value: 'en', text: t('language.en') }]}
-                  css={target}
-                />
-              </EuiFormRow>
-              {/* a preference of this device (localStorage), not of the person */}
-              <EuiFormRow label={t('shell.touch_mode')} helpText={t('shell.touch_mode_help')} display={touch ? 'row' : 'rowCompressed'}>
-                <EuiSelect
-                  compressed={!touch}
-                  data-test-subj="shell-touch-mode"
-                  value={touchMode}
-                  onChange={(event) => setTouchMode(event.target.value)}
-                  options={TOUCH_MODES.map((mode) => ({ value: mode, text: t(`shell.touch_mode_${mode}`) }))}
-                  css={target}
-                />
-              </EuiFormRow>
-              <EuiFormRow display={touch ? 'row' : 'rowCompressed'}>
-                <EuiSwitch compressed={!touch} label={t('shell.dark_mode')} data-test-subj="shell-dark-mode" checked={colorMode === 'dark'} onChange={toggleColorMode} />
-              </EuiFormRow>
-              <EuiHorizontalRule margin="m" />
-              <EuiButton fullWidth iconType="logOut" data-test-subj="shell-logout" onClick={handleLogout} css={target}>{t('logout')}</EuiButton>
-            </EuiPopover>
-          </EuiHeaderSectionItem>
-        </EuiHeaderSection>
-      </EuiHeader>
-      <EuiPageTemplate grow panelled restrictWidth={false} minHeight="100vh">
-        {!compactViewport && sidebarOpen && (
-          <EuiPageTemplate.Sidebar sticky paddingSize="m" data-test-subj="app-sidebar">
-            <Navigation currentPage={currentPage} user={user} />
-          </EuiPageTemplate.Sidebar>
-        )}
+            <Indicator disabled={!unreadCount} label={unreadCount} size={16} color="red" offset={6}>
+              <ActionIcon variant="subtle" color="gray" aria-label={t('notifications')} data-test-subj="shell-notifications" onClick={openPanel}>
+                <IconBell size={20} />
+              </ActionIcon>
+            </Indicator>
+            <UserMenu user={user} colorMode={colorMode} toggleColorMode={toggleColorMode} onLanguageChange={onLanguageChange} onLogout={handleLogout} />
+          </Group>
+        </Group>
+      </Shell.Header>
+      {showNav && (
+        <Shell.Navbar p="xs" style={chrome} data-test-subj="app-sidebar">
+          <Shell.Section grow component={ScrollArea} type="scroll">
+            <Navigation currentPage={currentPage} user={user} onNavigate={() => setNavOpen(false)} />
+          </Shell.Section>
+        </Shell.Navbar>
+      )}
+      <Shell.Main style={{ background: 'var(--app-page)', '--app-header-height': `${HEADER_HEIGHT}px` }}>
         <SyncBanner />
-        {error && (
-          <EuiPageTemplate.Section paddingSize="m">
-            <EuiCallOut color="danger" iconType="error" title={error} />
-          </EuiPageTemplate.Section>
-        )}
-        <Outlet />
-      </EuiPageTemplate>
-    </>
+        {error && <Box px={{ base: 'md', md: 'xl' }} pt="md"><ErrorAlert error={error} /></Box>}
+        <Suspense fallback={<Center py="xl"><Loader /></Center>}>
+          <LegacyPage><Outlet /></LegacyPage>
+        </Suspense>
+      </Shell.Main>
+    </Shell>
   )
 }

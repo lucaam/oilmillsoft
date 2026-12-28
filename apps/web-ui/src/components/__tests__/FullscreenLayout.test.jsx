@@ -43,11 +43,11 @@ describe('FullscreenLayout', () => {
     setWidth(1280)
     renderAt('/tablet_customers', { role: 'forklift' })
     expect(screen.getByText('vista tablet')).toBeInTheDocument()
-    expect(screen.getByText('Vista Tablet')).toBeInTheDocument() // nav.tablet_customers in the header
+    expect(screen.getByText('Vista tablet')).toBeInTheDocument() // nav.tablet_customers in the header
 
     fireEvent.click(screen.getByTestId('fullscreen-nav-menu'))
     const keypad = screen.getByTestId('fullscreen-nav-keypad')
-    expect(within(keypad).getByTestId('fullscreen-nav-weighings')).toHaveClass('euiKeyPadMenuItem')
+    expect(within(keypad).getByTestId('fullscreen-nav-weighings')).toHaveAttribute('href', '/weighings')
     expect(screen.queryByTestId('fullscreen-nav-tablet_customers')).not.toBeInTheDocument()
     expect(screen.queryByTestId('fullscreen-nav-queue')).not.toBeInTheDocument() // not the forklift's
     expect(screen.queryByTestId('fullscreen-nav-price_list')).not.toBeInTheDocument()
@@ -86,12 +86,12 @@ describe('FullscreenLayout', () => {
     expect(onLogout).toHaveBeenCalledTimes(1)
   })
 
-  it('in touch mode makes the header buttons 48 px', () => {
+  it('in touch mode gives the header buttons the touch size of the theme (50 px; measured by the E2E)', () => {
     setWidth(1280)
     act(() => writeTouchMode('on'))
     renderAt('/tablet_customers', { role: 'forklift' })
     for (const subj of ['fullscreen-back', 'fullscreen-home', 'fullscreen-nav-menu', 'fullscreen-logout', 'undo-button']) {
-      expect(window.getComputedStyle(screen.getByTestId(subj)).minHeight).toBe('48px')
+      expect(screen.getByTestId(subj).style.getPropertyValue('--button-height'), subj).toBe('var(--button-height-lg)')
     }
   })
 })

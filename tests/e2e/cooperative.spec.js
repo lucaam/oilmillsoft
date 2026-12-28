@@ -334,7 +334,7 @@ test.describe('WH-C: cooperativa', () => {
       expect(codes).toContain('member_invoice_not_created')
       await expect(modal).toHaveCount(0)
       // the toasts of the payment (the draft not made) cover the row's button
-      await expect(page.locator('.euiToast', { hasText: /senza la fattura per conto del socio|without the invoice on the member/ })).toBeVisible()
+      await expect(page.locator('[data-test-subj="toast"]', { hasText: /senza la fattura per conto del socio|without the invoice on the member/ })).toBeVisible()
       await dismissToasts(page)
       await row.locator('[data-test-subj^="cooperative-payment-invoice-"]').click()
       const invoice = page.locator('[data-test-subj="cooperative-payment-invoice-modal"]')

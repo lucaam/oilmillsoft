@@ -1,6 +1,4 @@
 import { describe, expect, it } from 'vitest'
-import itLocale from '../../locales/it/translation.json'
-import enLocale from '../../locales/en/translation.json'
 import {
   NOTIFICATION_TYPES,
   STAFF_NOTIFICATION_TYPES,
@@ -8,6 +6,10 @@ import {
   notificationLabelKey,
   notificationTypesFor,
 } from '../notificationTypes'
+import { messages } from '../../locales'
+
+const itLocale = messages('it')
+const enLocale = messages('en')
 
 // The one list of the UI, the mirror of apps/backend/oilmill/notification_prefs.py
 // (amministrazione-sian-pacchetti.md §2 E0, §7.3 WP-NOT).

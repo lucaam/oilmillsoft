@@ -1,0 +1,23 @@
+{
+  "debug": {
+    "ticket_processing": "Coda con un ticket in elaborazione",
+    "reset_complete": "Reset completato!",
+    "title": "Pannello debug",
+    "description": "Solo i superuser possono accedere a questa sezione.",
+    "confirm_destructive": "Sei sicuro? Questa operazione modifica in modo massivo il database.",
+    "confirm_destructive_title": "Operazione distruttiva",
+    "continue": "Continua",
+    "final_confirm": "Confermi?",
+    "final_confirm_title": "Conferma finale",
+    "run": "Esegui",
+    "failed": "Operazione non riuscita.",
+    "reset_title": "Opzione 1: pulisci il database di produzione",
+    "reset_body": "Cancella tutti i dati operativi (clienti, pesate, coda, molitura, botti, movimenti, audit). Il sistema resta vuoto e pronto per l'uso in produzione.",
+    "reset_button": "Pulisci il DB di produzione",
+    "seed_title": "Opzione 2: dati di test estesi",
+    "seed_body": "Ricrea un insieme di dati ricco per i test funzionali e le statistiche storiche, con pesate validate retroattive.",
+    "seed_includes": "Comprende molti clienti, pesate validate su mesi passati, ticket recenti in coda, moliture, botti e movimenti.",
+    "seed_button": "Carica i dati di test estesi",
+    "error": "Errore"
+  }
+}

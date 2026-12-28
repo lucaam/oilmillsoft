@@ -1,0 +1,34 @@
+{
+  "staff_alerts": {
+    "policy_title": "Notifiche all'ufficio e riepiloghi ai clienti",
+    "policy_description": "Quando l'ufficio può inviare di nuovo un riepilogo di pagamento, se serve il consenso, le notifiche push degli eventi dell'ufficio e il riepilogo del mattino.",
+    "interval_label": "Intervallo minimo tra due riepiloghi allo stesso cliente",
+    "interval_help": "Per cliente: un secondo riepilogo prima di questo intervallo viene rifiutato.",
+    "interval_unit": "giorni",
+    "interval_invalid": "Un numero intero di giorni tra {{min}} e {{max}}.",
+    "consent_label": "Richiedi il consenso del cliente per i riepiloghi di pagamento",
+    "consent_help": "Spento: i riepiloghi si basano sul contratto (da confermare con il consulente privacy). Acceso: si inviano solo sui canali con il consenso.",
+    "push_label": "Notifiche push degli eventi dell'ufficio",
+    "push_help": "Solo agli utenti dell'ufficio che hanno scelto l'evento, con un testo generico: mai nomi né importi.",
+    "digest_label": "Riepilogo del mattino (7:30)",
+    "digest_help": "Crediti scaduti, correzioni in attesa da più di un giorno, punti aperti e scadenze SIAN: solo i conteggi.",
+    "save": "Salva le regole",
+    "saved": "Regole delle notifiche salvate",
+    "save_failed": "Salvataggio delle regole non riuscito",
+    "load_failed": "Regole delle notifiche non disponibili",
+    "retry": "Riprova",
+    "read_only": "Solo gli amministratori modificano queste regole",
+    "updated": "Ultima modifica: {{when}} ({{who}})",
+    "never_updated": "Valori predefiniti, mai modificati",
+    "summary": {
+      "locked_links": "Link bloccati: {{count}}",
+      "overdue_credits": "Crediti scaduti: {{count}}",
+      "pending_corrections": "Correzioni da confermare: {{count}}",
+      "open_items": "Punti aperti: {{count}}",
+      "sian_due": "Scadenze SIAN: {{count}}",
+      "haccp_documents": "Documenti HACCP: {{count}}"
+    },
+    "summary_failed": "Conteggi non disponibili",
+    "summary_open": "Apri: {{label}}"
+  }
+}

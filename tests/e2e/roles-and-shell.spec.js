@@ -23,7 +23,7 @@ test.describe('Roles and responsive shell', () => {
     const undoButton = page.locator('[data-test-subj="undo-button"]')
     await page.setViewportSize({ width: 1600, height: 1000 })
     await page.goto('/#/dashboard')
-    await expect(page.locator('nav.euiSideNav')).toBeVisible()
+    await expect(page.locator('[data-test-subj="shell-nav"]')).toBeVisible()
     await expect(page.getByRole('link', { name: /Dashboard/i })).toBeVisible()
     await expect(undoButton).toBeInViewport()
 
@@ -37,7 +37,7 @@ test.describe('Roles and responsive shell', () => {
     await burger.click()
     await expect(page.getByRole('link', { name: /Dashboard/i })).toBeVisible()
     await expect(burger).toHaveAttribute('aria-expanded', 'true')
-    await page.locator('nav.euiSideNav').getByRole('link', { name: /^Customers$|^Clienti$/ }).click()
+    await page.locator('[data-test-subj="shell-nav"]').getByRole('link', { name: /^Customers$|^Clienti$/ }).click()
     await expect(page).toHaveURL(/\/customers$/)
     await expect(burger).toHaveAttribute('aria-expanded', 'false') // the menu closes on navigation
   })
@@ -47,10 +47,10 @@ test.describe('Roles and responsive shell', () => {
   // (as the project's superuser) and logs in once through the UI.
   // Same matrix as apps/backend/oilmill/permissions.py and apps/web-ui/src/routes.jsx
   const ROLE_MATRIX = [
-    { role: 'admin', visible: [/Stats/i, /Customers/i, /Weighings/i, /Active Queue/i, /Revenue Today/i, /Settings/i, /^Users$/i], hidden: [/Administration/i, /Debug/i], deniedRoute: '/#/admin' },
-    { role: 'office', visible: [/Stats/i, /Customers/i, /Active Queue/i, /Revenue Today/i, /Public View/i, /Settings/i], hidden: [/Administration/i, /Debug/i, /^Users$/i], deniedRoute: '/#/users' },
-    { role: 'tablet', visible: [/Active Queue/i, /Tablet View/i, /Public View/i, /Settings/i], hidden: [/Weighings/i, /Stats/i, /Administration/i], deniedRoute: '/#/weighings' },
-    { role: 'forklift', visible: [/Weighings/i, /Tablet View/i], hidden: [/Active Queue/i, /Stats/i, /Administration/i], deniedRoute: '/#/queue' },
+    { role: 'admin', visible: [/Stats/i, /Customers/i, /Weighings/i, /^Queue$/i, /Today's revenue/i, /Settings/i, /^Users$/i], hidden: [/Administration/i, /Debug/i], deniedRoute: '/#/admin' },
+    { role: 'office', visible: [/Stats/i, /Customers/i, /^Queue$/i, /Today's revenue/i, /Public View/i, /Settings/i], hidden: [/Administration/i, /Debug/i, /^Users$/i], deniedRoute: '/#/users' },
+    { role: 'tablet', visible: [/^Queue$/i, /Tablet View/i, /Public View/i, /Settings/i], hidden: [/Weighings/i, /Stats/i, /Administration/i], deniedRoute: '/#/weighings' },
+    { role: 'forklift', visible: [/Weighings/i, /Tablet View/i], hidden: [/^Queue$/i, /Stats/i, /Administration/i], deniedRoute: '/#/queue' },
   ]
 
   for (const account of ROLE_MATRIX) {

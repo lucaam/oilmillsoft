@@ -5,7 +5,8 @@ import OnlineOnly from '../offline/OnlineOnly'
 import ErrorAlert from './ErrorAlert'
 
 // "Are you sure?" before an action that is hard to undo. `onConfirm` may return a promise: the
-// modal waits for it, and on a refusal shows the error and stays open.
+// modal waits for it, and on a refusal shows the error and stays open. A dangerous action opens
+// with the focus on Cancel, the safe choice.
 export default function ConfirmModal({
   opened = true,
   title,
@@ -46,7 +47,7 @@ export default function ConfirmModal({
         {typeof children === 'string' ? <Text size="sm">{children}</Text> : children}
         <ErrorAlert error={error} data-test-subj={`${testSubj}-error`} />
         <Group justify="flex-end" gap="sm">
-          <Button variant="default" onClick={onClose} disabled={busy} data-test-subj="confirmModalCancelButton">
+          <Button variant="default" onClick={onClose} disabled={busy} data-autofocus={danger || undefined} data-test-subj="confirmModalCancelButton">
             {cancelLabel ?? t('common.cancel')}
           </Button>
           {onlineOnly ? <OnlineOnly>{confirmButton}</OnlineOnly> : confirmButton}

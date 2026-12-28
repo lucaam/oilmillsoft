@@ -44,7 +44,7 @@ test.describe('Branding and QR flows', () => {
       })
       expect(response.ok()).toBeTruthy()
       await page.reload({ waitUntil: 'networkidle' })
-      await expect(page.locator('.euiHeaderLogo')).toContainText(millName)
+      await expect(page.locator('[data-test-subj="shell-brand"]')).toContainText(millName)
     })
 
     await test.step('Public queue shows branding and visible local QR images', async () => {

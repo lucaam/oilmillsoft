@@ -1,0 +1,15 @@
+{
+  "loading": "Caricamento...",
+  "unauthorized_title": "Accesso non autorizzato",
+  "unauthorized_desc": "Questa vista a schermo intero richiede permessi specifici.",
+  "notifications": "Notifiche",
+  "role_superuser": "Superuser",
+  "role_admin": "Amministratore",
+  "role_office": "Ufficio",
+  "role_tablet": "Tablet",
+  "role_forklift": "Mulettista",
+  "role_viewer": "Visualizzatore",
+  "logout": "Esci",
+  "brand": "OilMill",
+  "access_denied": "Non hai permesso di accedere a questa pagina"
+}

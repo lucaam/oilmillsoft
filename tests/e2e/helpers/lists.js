@@ -51,7 +51,7 @@ async function expectNoHorizontalScroll(page) {
 // table (the row actions), and Playwright refuses a click they intercept. A closed toast fades
 // out for a moment (a second click may hit it) and a new one may arrive: retried until none.
 async function dismissToasts(page) {
-  const close = page.locator('.euiGlobalToastList [data-test-subj="toastCloseButton"]')
+  const close = page.locator('[data-test-subj="toast"] [data-test-subj="toast-close"]')
   await expect(async () => {
     if (await close.count() > 0) await close.first().click({ timeout: 2_000 })
     await expect(close).toHaveCount(0, { timeout: 1_000 })

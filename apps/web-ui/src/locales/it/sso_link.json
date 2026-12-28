@@ -1,0 +1,12 @@
+{
+  "sso_link": {
+    "title": "Collega l'account SSO",
+    "body": "Esiste già un account OilMill con la stessa email del tuo account SSO. Per collegarli inserisci la password di quell'account: da quel momento l'accesso SSO userà l'account esistente.",
+    "password": "Password dell'account esistente",
+    "confirm": "Collega e accedi",
+    "cancel": "Annulla",
+    "back_to_login": "Torna all'accesso",
+    "load_failed": "Impossibile caricare il collegamento SSO.",
+    "link_failed": "Collegamento non riuscito."
+  }
+}

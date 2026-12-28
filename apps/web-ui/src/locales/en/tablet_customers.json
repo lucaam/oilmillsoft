@@ -1,0 +1,22 @@
+{
+  "tablet_customers": {
+    "new_weighing": "New weighing",
+    "province": "Province",
+    "title": "Tablet Customers View",
+    "subtitle": "Unified view with smart search by code, name, tax/VAT data, and contacts.",
+    "last_updated": "Last updated: {{time}}",
+    "initial_loading": "Initial loading in progress...",
+    "search_label": "Smart search",
+    "search_placeholder": "E.g. ROSSI C001, tax code, phone, city",
+    "headers": {
+      "code": "Code",
+      "customer": "Customer",
+      "contacts": "Contacts",
+      "tax": "Tax data",
+      "city_province": "City/Province"
+    },
+    "load_failed": "The customers could not be loaded.",
+    "caption": "Customer list",
+    "none": "No customers found."
+  }
+}

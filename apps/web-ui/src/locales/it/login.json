@@ -1,0 +1,34 @@
+{
+  "login": {
+    "title": "Accedi",
+    "first_run": "Primo avvio: crea il primo utente, che sarà il superuser.",
+    "prompt": "Accedi con le tue credenziali",
+    "sso": "Accedi con SSO",
+    "password_new": "Password (almeno 8 caratteri)",
+    "wait": "Attendere...",
+    "submit": "Accedi",
+    "create_first": "Crea il primo utente",
+    "back_to_sso": "Torna all'accesso SSO",
+    "local": "Accedi con credenziali locali",
+    "failed": "Accesso non riuscito",
+    "setup_code": "Codice di configurazione",
+    "setup_code_help": "Lo stampa il backend all'avvio: docker compose logs backend",
+    "sso_error_title": "Accesso SSO non riuscito",
+    "sso_errors": {
+      "not_configured": "L'SSO non è configurato: chiedi all'amministratore.",
+      "provider_unreachable": "Il provider SSO non risponde: riprova tra poco.",
+      "provider_error": "Il provider SSO non ha completato l'accesso: riprova.",
+      "state_invalid": "La richiesta di accesso è scaduta o non è valida: riprova.",
+      "token_invalid": "Il provider SSO ha inviato un token non valido: accesso negato.",
+      "account_disabled": "Il tuo account è disattivato: chiedi all'amministratore.",
+      "no_role": "Il tuo account SSO non ha un ruolo in OilMill: chiedi all'amministratore di aggiungerti a un gruppo.",
+      "email_in_use": "Un account di OilMill usa già questa email e non può essere collegato da qui: chiedi all'amministratore.",
+      "not_provisioned": "Il tuo account SSO non è abilitato in OilMill: chiedi all'amministratore.",
+      "link_expired": "Il collegamento è scaduto: accedi di nuovo con l'SSO.",
+      "wrong_password": "Password non corretta.",
+      "too_many_attempts": "Troppi tentativi: riprova più tardi.",
+      "unknown": "Accesso SSO non riuscito: riprova.",
+      "insecure_provider": "Il provider SSO deve usare https: chiedi all'amministratore."
+    }
+  }
+}

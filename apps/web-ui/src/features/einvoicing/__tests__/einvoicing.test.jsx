@@ -210,7 +210,7 @@ describe('e-invoicing helpers', () => {
 describe('EInvoicesPage', { timeout: 30_000 }, () => {
   it('is the route of the staff, with its tabs, the manual notice and the drafts first', async () => {
     const route = ROUTES.find((item) => item.id === 'einvoices')
-    expect(route.Component).toBe(EInvoicesPage)
+    expect((await route.Component.load()).default).toBe(EInvoicesPage)
     const { reads } = server([
       [/^GET \/einvoices\/series\//, SERIES],
       [/^GET \/einvoices\/\?/, page([BRIEF])],

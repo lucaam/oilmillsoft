@@ -1,0 +1,12 @@
+{
+  "ui": {
+    "help_page": "Help for this page",
+    "help": "Help",
+    "reason": "Reason",
+    "reason_help": "{{min}} to {{max}} characters, no personal data.",
+    "reason_length": "{{min}} to {{max}} characters.",
+    "close": "Close",
+    "save": "Save",
+    "error_generic": "Something went wrong. Try again."
+  }
+}

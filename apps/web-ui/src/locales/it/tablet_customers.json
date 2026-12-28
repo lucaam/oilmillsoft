@@ -1,0 +1,22 @@
+{
+  "tablet_customers": {
+    "new_weighing": "Nuova pesata",
+    "province": "Provincia",
+    "title": "Vista Tablet Clienti",
+    "subtitle": "Vista unificata con ricerca intelligente per codice, nominativo, CF/P.IVA e contatti.",
+    "last_updated": "Ultimo aggiornamento: {{time}}",
+    "initial_loading": "Caricamento iniziale in corso...",
+    "search_label": "Ricerca intelligente",
+    "search_placeholder": "Es. ROSSI C001, CF, telefono, città",
+    "headers": {
+      "code": "Codice",
+      "customer": "Cliente",
+      "contacts": "Contatti",
+      "tax": "Fiscale",
+      "city_province": "Comune/Prov."
+    },
+    "load_failed": "Impossibile caricare i clienti.",
+    "caption": "Elenco clienti",
+    "none": "Nessun cliente trovato."
+  }
+}

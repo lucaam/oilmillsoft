@@ -1,14 +1,13 @@
 import { useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { BrowserRouter, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
-import {
-  EuiLoadingLogo,
-  EuiPageTemplate,
-  EuiProvider,
-} from '@elastic/eui'
+import { EuiPageTemplate, EuiProvider } from '@elastic/eui'
+import { Center, Loader } from '@mantine/core'
 import '@elastic/charts/dist/theme_only_light.css'
 import '@fontsource-variable/inter'
 import { oilmillEuiThemeOverrides } from './theme/oilmillEuiTheme'
+import UiProvider from './ui/UiProvider'
+import EmptyState from './ui/EmptyState'
 import useBranding from './hooks/useBranding'
 import useCurrentUser from './hooks/useCurrentUser'
 import useNotifications from './hooks/useNotifications'
@@ -31,6 +30,7 @@ import { ROUTES, canAccess, landingPathFor, pathFor, routeForPath } from './rout
 import { apiFetch } from './lib/api'
 import { NotificationProvider } from './notifications/NotificationProvider'
 import { registerServiceWorker } from './serviceWorkerRegistration'
+import { unsubscribePush } from './notifications/pushSubscription'
 import { useTranslation } from 'react-i18next'
 import { chooseLanguage } from './i18n'
 
@@ -58,13 +58,10 @@ function LegacyHashRedirect() {
 }
 
 function PageLoading() {
-  return (
-    <EuiPageTemplate minHeight="100vh">
-      <EuiPageTemplate.EmptyPrompt icon={<EuiLoadingLogo logo="logoElastic" size="xl" />} />
-    </EuiPageTemplate>
-  )
+  return <Center mih="100vh" data-test-subj="app-loading"><Loader /></Center>
 }
 
+// public pages are still written with EUI
 function PublicLayout({ children }) {
   return (
     <EuiPageTemplate panelled={false} minHeight="100vh" restrictWidth={false}>
@@ -75,17 +72,10 @@ function PublicLayout({ children }) {
 
 function AccessDenied() {
   const { t } = useTranslation()
-  return (
-    <EuiPageTemplate.EmptyPrompt
-      iconType="lock"
-      color="subdued"
-      title={<h2>{t('unauthorized_title')}</h2>}
-      body={<p>{t('access_denied')}</p>}
-    />
-  )
+  return <EmptyState title={t('unauthorized_title')} description={t('access_denied')} data-test-subj="access-denied" />
 }
 
-// offline/logoutGuard.js (WP3) around the logout; a failing guard never blocks a logout.
+// A failing logout guard never blocks a logout.
 async function runLogoutGuard(hook, user) {
   try {
     return await hook({ user })
@@ -95,12 +85,11 @@ async function runLogoutGuard(hook, user) {
   }
 }
 
-function App({ user, hasUsers, loading, error, refreshUser, oidcEnabled, oidcAllowLocalLogin, colorMode, toggleColorMode }) {
+function App({ user, hasUsers, loading, error, refreshUser, oidcEnabled, oidcAllowLocalLogin, colorMode, toggleColorMode, branding }) {
   const navigate = useNavigate()
   const location = useLocation()
   const { unreadCount, openPanel, focusTarget } = useNotifications()
   const [pageRefreshKey, setPageRefreshKey] = useState(0)
-  const branding = useBranding()
 
   // Only when the target changes: re-running on every navigation would send the user back to
   // the target's page while it is still set (the page clears it after highlighting).
@@ -123,7 +112,7 @@ function App({ user, hasUsers, loading, error, refreshUser, oidcEnabled, oidcAll
     return (
       <Routes>
         <Route path="/public_queue" element={<PublicLayout><PublicQueueViewPage /></PublicLayout>} />
-        <Route path="*" element={<LoginPage hasUsers={hasUsers} onAuthSuccess={refreshUser} oidcEnabled={oidcEnabled} oidcAllowLocalLogin={oidcAllowLocalLogin} />} />
+        <Route path="*" element={<LoginPage branding={branding} hasUsers={hasUsers} onAuthSuccess={refreshUser} oidcEnabled={oidcEnabled} oidcAllowLocalLogin={oidcAllowLocalLogin} />} />
       </Routes>
     )
   }
@@ -131,6 +120,7 @@ function App({ user, hasUsers, loading, error, refreshUser, oidcEnabled, oidcAll
   const handleLogout = async () => {
     // false: the user chose to stay (operations not sent yet would be lost)
     if ((await runLogoutGuard(beforeLogout, user)) === false) return
+    await unsubscribePush()
     try {
       const data = await apiFetch('/auth/logout/', { method: 'POST' })
       // the session is over: this user's offline data goes too
@@ -192,6 +182,7 @@ function App({ user, hasUsers, loading, error, refreshUser, oidcEnabled, oidcAll
 
 function AppRoot() {
   const { user, hasUsers, loading, error, refreshUser, oidcEnabled, oidcAllowLocalLogin } = useCurrentUser()
+  const branding = useBranding()
   // only 'light' or 'dark': an unknown saved value made EuiProvider throw and the page stayed white
   const [colorMode, setColorMode] = useState(() => readColorMode())
 
@@ -215,9 +206,9 @@ function AppRoot() {
   const toggleColorMode = () => setColorMode((mode) => (mode === 'dark' ? 'light' : 'dark'))
 
   return (
-    // brand palette of the mill (lost in the EUI migration, restored from 2e1f86d); the root
-    // boundary catches what EuiProvider and the providers throw (never a white page)
+    // the root boundary catches what the providers throw (never a white page)
     <RootErrorBoundary>
+    <UiProvider brandColors={branding.brand_colors} colorScheme={colorMode}>
     <EuiProvider colorMode={colorMode} modify={oilmillEuiThemeOverrides}>
       <ErrorBoundary>
       <BrowserRouter>
@@ -227,7 +218,7 @@ function AppRoot() {
           <Routes>
             <Route path="/public/unlock" element={<PublicLayout><PublicUnlockPage /></PublicLayout>} />
             <Route path="/public/weighing" element={<PublicLayout><PublicWeighingPage /></PublicLayout>} />
-            {/* wave H (WH-B): the online booking, without login (the server answers booking_disabled while it is off) */}
+            {/* the online booking, without login (the server answers booking_disabled while it is off) */}
             <Route path="/public/booking" element={<PublicLayout><PublicBookingPage /></PublicLayout>} />
             <Route path="/public/booking/manage" element={<PublicLayout><PublicBookingManagePage /></PublicLayout>} />
             <Route path="/confirm-oidc-link" element={<SSOLinkConfirmPage onAuthSuccess={refreshUser} />} />
@@ -244,6 +235,7 @@ function AppRoot() {
                   oidcAllowLocalLogin={oidcAllowLocalLogin}
                   colorMode={colorMode}
                   toggleColorMode={toggleColorMode}
+                  branding={branding}
                 />
               )}
             />
@@ -253,6 +245,7 @@ function AppRoot() {
       </BrowserRouter>
       </ErrorBoundary>
     </EuiProvider>
+    </UiProvider>
     </RootErrorBoundary>
   )
 }

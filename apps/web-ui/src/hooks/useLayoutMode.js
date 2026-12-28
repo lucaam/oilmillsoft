@@ -39,7 +39,7 @@ const BREAKPOINTS = [['xl', 1200], ['l', 992], ['m', 768], ['s', 575]]
 
 export const breakpointFor = (width) => BREAKPOINTS.find(([, min]) => width >= min)?.[0] ?? 'xs'
 
-function useBreakpoint() {
+export function useBreakpoint() {
   const [breakpoint, setBreakpoint] = useState(() => breakpointFor(window.innerWidth))
   useEffect(() => {
     const onResize = () => setBreakpoint(breakpointFor(window.innerWidth))
@@ -49,6 +49,9 @@ function useBreakpoint() {
   }, [])
   return breakpoint
 }
+
+// Below 992 px the shell's navigation opens over the page from the header.
+export const isCompact = (breakpoint) => ['xs', 's', 'm'].includes(breakpoint)
 
 // breakpoint: 'xs' | 's' | 'm' | 'l' | 'xl'
 export function layoutModeFor({ breakpoint, coarsePointer = false, touchMode = 'auto' }) {

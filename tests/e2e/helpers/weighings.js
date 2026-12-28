@@ -113,7 +113,7 @@ async function closeCreationFollowUps(page) {
     await modal.locator('[data-test-subj="receipt-close"]').click()
     await expect(modal).toHaveCount(0)
   } else {
-    await page.locator('.euiToast', { has: print }).locator('[data-test-subj="toastCloseButton"]').click()
+    await page.locator('[data-test-subj="toast"]', { has: print }).locator('[data-test-subj="toast-close"]').click()
     await expect(print).toHaveCount(0)
   }
 }

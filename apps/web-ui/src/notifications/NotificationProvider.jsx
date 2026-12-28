@@ -5,7 +5,7 @@ import { ApiError, DATA_CHANGED_EVENT, RESYNC_EVENT, apiFetch } from '../lib/api
 import { formatKg } from '../lib/format'
 import { setRealtime } from '../offline/network'
 import NotificationPanel from '../components/NotificationPanel'
-import { EuiGlobalToastList } from '@elastic/eui'
+import { notifications as toasts } from '@mantine/notifications'
 import { useTranslation } from 'react-i18next'
 import { useInRouterContext, useNavigate } from 'react-router-dom'
 import { isStaffToastType, staffLink, staffToast, storedStaffPayload } from '../features/notifications/staffEvents'
@@ -45,8 +45,8 @@ function removeLegacyNotificationHistory() {
 const MAX_STORED_NOTIFICATIONS = 100
 const MAX_VISIBLE_TOASTS = 4
 const TOAST_LIFETIME_MS = 10000
-const TOAST_COLORS = { success: 'success', error: 'danger', warning: 'warning', info: 'primary' }
-const TOAST_ICONS = { success: 'checkCircleFill', error: 'error', warning: 'warning', info: 'info' }
+// notification types and addToast colours -> theme colours
+const TOAST_COLORS = { success: 'green', error: 'red', danger: 'red', warning: 'yellow', info: 'blue', primary: 'blue' }
 
 function decodeBase64Url(value) {
   const padding = '='.repeat((4 - (value.length % 4)) % 4)
@@ -90,7 +90,7 @@ export function NotificationProvider({ children, user, enabled = true }) {
   const togglePreference = useCallback((type) => {
     changePreferences((prev) => (prev.includes(type) ? prev.filter((item) => item !== type) : [...prev, type]))
   }, [changePreferences])
-  const [appToasts, setAppToasts] = useState([])
+  const shownToasts = useRef(new Set())
   const { t } = useTranslation()
   // The websockets outlive the renders: they hand every event to the latest handler (current
   // role, language and callbacks), assigned below.
@@ -107,12 +107,10 @@ export function NotificationProvider({ children, user, enabled = true }) {
   }, [])
 
   // Transient feedback (save results, errors) that is not stored in the notification history.
-  const addToast = useCallback(({ title, text, color = 'success', iconType }) => {
-    const id = `app-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
-    const icon = iconType || TOAST_ICONS[{ danger: 'error', success: 'success', warning: 'warning' }[color] || 'info']
-    setAppToasts((prev) => [...prev, { id, title, text, color, iconType: icon, isAppToast: true }])
+  const addToast = useCallback(({ title, text, color = 'success' }) => {
+    const toastColor = TOAST_COLORS[color] || 'blue'
+    toasts.show({ title, message: text ?? null, color: toastColor, withBorder: true, autoClose: TOAST_LIFETIME_MS, 'data-test-subj': 'toast', 'data-toast-color': toastColor, closeButtonProps: { 'data-test-subj': 'toast-close' } })
   }, [])
-  const removeAppToast = (id) => setAppToasts((prev) => prev.filter((toast) => toast.id !== id))
 
   const notificationsStorageKey = user?.id
     ? `${NOTIFICATIONS_STORAGE_KEY}:${user.id}`
@@ -539,6 +537,41 @@ export function NotificationProvider({ children, user, enabled = true }) {
     openLink(link)
   }, [openLink])
 
+  // The history's visible entries as toasts; a toast closed by hand or by time is hidden in it.
+  useEffect(() => {
+    const visible = enabled ? notifications.filter((item) => item.toastVisible) : []
+    const visibleIds = new Set(visible.map((item) => item.id))
+    for (const id of shownToasts.current) {
+      if (!visibleIds.has(id)) {
+        shownToasts.current.delete(id)
+        toasts.hide(id)
+      }
+    }
+    for (const notification of visible) {
+      if (shownToasts.current.has(notification.id)) continue
+      shownToasts.current.add(notification.id)
+      const color = TOAST_COLORS[notification.type] || 'blue'
+      toasts.show({
+        id: notification.id,
+        title: notification.title,
+        message: notification.message,
+        color,
+        withBorder: true,
+        autoClose: TOAST_LIFETIME_MS,
+        onClose: () => hideToast(notification.id),
+        onClick: (event) => {
+          if (event?.target?.closest?.('button')) return
+          notification.onClick?.()
+          hideToast(notification.id)
+        },
+        style: { cursor: 'pointer' },
+        'data-test-subj': 'toast',
+        'data-toast-color': color,
+        closeButtonProps: { 'data-test-subj': 'toast-close' },
+      })
+    }
+  }, [enabled, notifications, hideToast])
+
   const contextValue = useMemo(
     () => ({
       notifications,
@@ -574,26 +607,6 @@ export function NotificationProvider({ children, user, enabled = true }) {
   return (
     <NotificationContext.Provider value={contextValue}>
       {children}
-      <EuiGlobalToastList
-        side="right"
-        toastLifeTimeMs={TOAST_LIFETIME_MS}
-        dismissToast={(toast) => (toast.isAppToast ? removeAppToast(toast.id) : hideToast(toast.id))}
-        toasts={[
-          ...appToasts,
-          ...(enabled ? notifications.filter((item) => item.toastVisible).map((notification) => ({
-            id: notification.id,
-            title: notification.title,
-            color: TOAST_COLORS[notification.type] || 'primary',
-            iconType: TOAST_ICONS[notification.type] || 'info',
-            text: <p>{notification.message}</p>,
-            onClick: (event) => {
-              if (event?.target?.closest?.('button')) return
-              notification.onClick?.()
-              hideToast(notification.id)
-            },
-          })) : []),
-        ]}
-      />
       {enabled && inRouter && <RouterBridge navigateRef={navigateRef} />}
       {enabled && (
         <>

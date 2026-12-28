@@ -145,7 +145,7 @@ test.describe('Avvisi "olio pronto"', () => {
       const notices = await api(page).getJson(`/customer-notifications/?ticket_id=${ticket.id}`)
       expect(notices.results[0]).toMatchObject({ channel: 'email', status: 'failed', error_code: 'smtp_error' })
     })
-    await expect(page.locator('.euiToast--danger')).toHaveCount(0)
+    await expect(page.locator('[data-test-subj="toast"][data-toast-color="red"]')).toHaveCount(0)
     expect(pageErrors).toEqual([])
   })
 

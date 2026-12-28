@@ -1,0 +1,26 @@
+{
+  "public_weighing": {
+    "subtitle": "Scheda pubblica della pesata",
+    "load_failed": "Impossibile caricare la pesata.",
+    "validated": "Validata",
+    "to_validate": "Da validare",
+    "status_queued": "In attesa",
+    "status_milling": "In molitura",
+    "status_completed": "Pronto",
+    "status_collected": "Ritirato",
+    "source_manual": "Manuale",
+    "source_scale": "Bilancia",
+    "source_forklift": "Muletto",
+    "source_import": "Importazione",
+    "occurred_at": "Data e ora",
+    "source": "Fonte",
+    "weighing": "Pesata",
+    "status": "Stato",
+    "queue_number": "Numero in coda",
+    "net": "Netto",
+    "tare": "Tara",
+    "no_customer": "Non associato",
+    "details": "Dettagli",
+    "open_unlock": "Mostra il nome del cliente"
+  }
+}

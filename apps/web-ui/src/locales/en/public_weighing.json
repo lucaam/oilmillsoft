@@ -1,0 +1,26 @@
+{
+  "public_weighing": {
+    "subtitle": "Public weighing sheet",
+    "load_failed": "The weighing could not be loaded.",
+    "validated": "Validated",
+    "to_validate": "To be validated",
+    "status_queued": "Waiting",
+    "status_milling": "Milling",
+    "status_completed": "Ready",
+    "status_collected": "Collected",
+    "source_manual": "Manual",
+    "source_scale": "Scale",
+    "source_forklift": "Forklift",
+    "source_import": "Import",
+    "occurred_at": "Date and time",
+    "source": "Source",
+    "weighing": "Weighing",
+    "status": "Status",
+    "queue_number": "Queue number",
+    "net": "Net",
+    "tare": "Tare",
+    "no_customer": "Not assigned",
+    "details": "Details",
+    "open_unlock": "Show the customer's name"
+  }
+}

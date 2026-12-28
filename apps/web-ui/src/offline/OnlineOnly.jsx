@@ -1,14 +1,12 @@
 import { Children, cloneElement, isValidElement } from 'react'
 import { useTranslation } from 'react-i18next'
-import { EuiText } from '@elastic/eui'
 import { useConnectivity } from './ConnectivityProvider'
 
-// The actions that never work offline (docs/specs/fase-2-ux-offline.md §3.1: deletions,
-// prices, settings, notices, users, advancing the queue, undo). Without the server:
-//   <OnlineOnly><EuiButton data-test-subj="weighing-delete" ...>Elimina</EuiButton></OnlineOnly>
-// disables its child (same data-test-subj) and writes the reason under it, visible also on a
-// touch screen (no tooltip only). `showReason={false}` where the page shows the reason itself.
-// useOnlineOnly() -> { disabled, reason } for menus and custom controls.
+// Actions that never work offline (deletions, prices, settings, notices, users, the queue's
+// advance, undo). Without the server it disables its child (same data-test-subj) and writes the
+// reason under it, readable on a touch screen too. `showReason={false}` where the page writes
+// the reason itself; useOnlineOnly() -> { disabled, reason } for menus and custom controls.
+// Works for EUI (isDisabled) and Mantine (disabled) children alike.
 export function useOnlineOnly() {
   const { online } = useConnectivity()
   const { t } = useTranslation()
@@ -22,12 +20,13 @@ export default function OnlineOnly({ children, showReason = true, reason: custom
   if (!isValidElement(child)) return children
   const text = customReason ?? reason
   const subject = child.props['data-test-subj']
-  const disabledChild = cloneElement(child, { isDisabled: true, disabled: true, title: text, 'aria-disabled': true })
+  const mantine = String(child.type?.displayName ?? '').startsWith('@mantine/')
+  const disabledChild = cloneElement(child, { ...(mantine ? {} : { isDisabled: true }), disabled: true, title: text, 'aria-disabled': true })
   if (!showReason) return disabledChild
   return (
-    <span css={{ display: 'inline-flex', flexDirection: 'column', alignItems: 'flex-start', gap: 2 }}>
+    <span style={{ display: 'inline-flex', flexDirection: 'column', alignItems: 'flex-start', gap: 2 }}>
       {disabledChild}
-      <EuiText size="xs" color="subdued" data-test-subj={subject ? `${subject}-offline-reason` : 'online-only-reason'}>{text}</EuiText>
+      <small style={{ fontSize: 12, color: 'var(--mantine-color-dimmed)' }} data-test-subj={subject ? `${subject}-offline-reason` : 'online-only-reason'}>{text}</small>
     </span>
   )
 }

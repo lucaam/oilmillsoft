@@ -1,0 +1,20 @@
+{
+  "stats": {
+    "loading": "Loading statistics...",
+    "title": "Operational Statistics",
+    "kpi_kg_hour_actual": "Kg / hour (actual)",
+    "kpi_liters_hour_actual": "Liters / hour (actual)",
+    "kpi_avg_milling_minutes": "Average milling time (min)",
+    "recent_weighings_trend": "Recent weighings (trend)",
+    "queue_predictions": "Queue and predictions",
+    "queued_now": "Queued",
+    "milling_now": "Milling",
+    "free_slots": "Free slots",
+    "description": "Overview of the current operations and of the milling capacity.",
+    "trends_title": "Last 14 days",
+    "trend_weighed": "Kg weighed",
+    "trend_milled": "Kg milled",
+    "trend_oil": "Liters produced",
+    "load_failed": "The statistics could not be loaded."
+  }
+}

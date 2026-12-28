@@ -1,0 +1,16 @@
+{
+  "shell": {
+    "touch_mode": "Modalità touch",
+    "touch_mode_auto": "Automatica",
+    "touch_mode_on": "Sempre attiva",
+    "touch_mode_off": "Disattivata",
+    "touch_mode_help": "Pulsanti grandi e nessuna informazione nascosta nei tooltip. Vale solo per questo dispositivo.",
+    "open_navigation": "Apri navigazione",
+    "close_navigation": "Chiudi navigazione",
+    "show_navigation": "Mostra navigazione",
+    "hide_navigation": "Nascondi navigazione",
+    "user_menu": "Menu utente",
+    "language": "Lingua",
+    "dark_mode": "Tema scuro"
+  }
+}

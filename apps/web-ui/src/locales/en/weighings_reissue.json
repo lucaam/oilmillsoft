@@ -1,0 +1,8 @@
+{
+  "weighings_reissue": {
+    "action": "Reissue public link",
+    "description": "New QR for the customer: the old one stops working and the name unlock is reset",
+    "done": "Public link reissued",
+    "error": "Could not reissue the public link"
+  }
+}

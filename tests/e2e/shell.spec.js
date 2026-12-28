@@ -60,7 +60,7 @@ test.describe('Shell and Admin Flows', () => {
       await page.getByRole('button', { name: /Segna tutte come lette|Mark all as read/i }).click()
       await page.getByRole('button', { name: /Svuota tutto|Clear all/i }).click()
       await expect(page.locator('body')).toContainText(/Nessuna notifica|No notifications/i)
-      await page.getByRole('button', { name: /Close this dialog/i }).click()
+      await page.locator('[data-test-subj="notifications-panel"] [data-test-subj="drawer-close"]').click()
     })
 
     await test.step('The undo is in the header and says what it undoes; the sidebar has none', async () => {
@@ -70,7 +70,7 @@ test.describe('Shell and Admin Flows', () => {
       await expect(sidebar.locator('[data-test-subj="undo-button"]')).toHaveCount(0)
       await expect(page.locator('[data-test-subj="undo-button"]')).toHaveCount(1)
       const undoBox = await undoButton.boundingBox()
-      const headerBox = await page.locator('.euiHeader').first().boundingBox()
+      const headerBox = await page.locator('[data-test-subj="shell-header"]').first().boundingBox()
       expect(undoBox.y).toBeGreaterThanOrEqual(headerBox.y)
       expect(undoBox.y + undoBox.height).toBeLessThanOrEqual(headerBox.y + headerBox.height + 1)
       await expect(page.getByRole('button', { name: /Notifiche|Notifications/i })).toBeVisible()
@@ -227,7 +227,7 @@ test.describe('Shell and Admin Flows', () => {
     await page.setViewportSize({ width: 1280, height: 640 })
     await page.goto('/#/dashboard')
 
-    const nav = page.locator('nav.euiSideNav')
+    const nav = page.locator('[data-test-subj="shell-nav"]')
     await nav.evaluate((element) => {
       element.scrollIntoView({ block: 'end' })
     })

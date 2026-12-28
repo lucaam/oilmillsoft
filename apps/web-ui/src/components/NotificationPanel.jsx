@@ -1,31 +1,16 @@
 import { useTranslation } from 'react-i18next'
-import {
-  EuiFlyout,
-  EuiFlyoutHeader,
-  EuiFlyoutBody,
-  EuiTitle,
-  EuiText,
-  EuiSpacer,
-  EuiFlexGroup,
-  EuiFlexItem,
-  EuiButton,
-  EuiButtonEmpty,
-  EuiButtonIcon,
-  EuiPanel,
-  EuiBadge,
-  EuiSwitch,
-  EuiEmptyPrompt,
-  EuiAccordion,
-  EuiDescriptionList,
-} from '@elastic/eui'
+import { Accordion, ActionIcon, Box, Button, Drawer, Group, Paper, Stack, Switch, Text } from '@mantine/core'
+import { IconTrash } from '@tabler/icons-react'
+import useLayoutMode from '../hooks/useLayoutMode'
 import { formatDateTime } from '../lib/format'
 import { can } from '../capabilities'
 import StaffAlertSummary from '../features/notifications/StaffAlertSummary'
+import EmptyState from '../ui/EmptyState'
 
-// The notification centre (flyout). For the office (staff_alerts.read) it opens with the
-// counts of what needs attention (StaffAlertSummary, `staff-alert-summary`); `onOpenLink`
-// follows the link of a count. The office's events have their titles in
-// notification_events.staff (the toasts) and their labels in notification_events.titles.
+const byUnreadThenNewest = (a, b) => (a.read === b.read ? new Date(b.createdAt) - new Date(a.createdAt) : a.read ? 1 : -1)
+
+// The notification centre. For the office it opens with the counts of what needs attention
+// (StaffAlertSummary); `onOpenLink` follows the link of a count.
 export default function NotificationPanel({
   open,
   user = null,
@@ -44,167 +29,111 @@ export default function NotificationPanel({
   onRequestPermission,
 }) {
   const { t } = useTranslation()
-
-  if (!open) {
-    return null
-  }
-
+  const { layout } = useLayoutMode()
   const unreadCount = notifications.filter((item) => !item.read).length
-  const sortedNotifications = [...notifications].sort((a, b) => {
-    if (a.read === b.read) {
-      return new Date(b.createdAt) - new Date(a.createdAt)
-    }
-    return a.read ? 1 : -1
-  })
+  const sorted = [...notifications].sort(byUnreadThenNewest)
 
   return (
-    <EuiFlyout onClose={onClose} size="m" aria-labelledby="notifications-panel-title">
-      <EuiFlyoutHeader hasBorder>
-        <EuiTitle size="m">
-          <h2 id="notifications-panel-title">{t('notifications_panel.title')}</h2>
-        </EuiTitle>
-        <EuiText size="s" color="subdued">
-          <p>{t('notifications_panel.description')}</p>
-        </EuiText>
-        <EuiSpacer size="s" />
-        <EuiFlexGroup gutterSize="s" wrap responsive={false}>
-          <EuiFlexItem grow={false}>
-            <EuiBadge color="hollow">{t('notifications_panel.unread_count', { count: unreadCount })}</EuiBadge>
-          </EuiFlexItem>
-          <EuiFlexItem grow={false}>
-            <EuiBadge color="hollow">{t('notifications_panel.total_count', { count: notifications.length })}</EuiBadge>
-          </EuiFlexItem>
-        </EuiFlexGroup>
-      </EuiFlyoutHeader>
+    <Drawer
+      opened={open}
+      onClose={onClose}
+      position="right"
+      size={layout === 'phone' ? '100%' : 460}
+      title={<Text component="h2" fw={650} fz="lg">{t('notifications_panel.title')}</Text>}
+      closeButtonProps={{ 'aria-label': t('ui.close'), 'data-test-subj': 'drawer-close' }}
+      data-test-subj="notifications-panel"
+    >
+      <Stack gap="md">
+        <Text size="sm" c="dimmed">{t('notifications_panel.unread_count', { count: unreadCount })}</Text>
+        {can(user, 'staff_alerts.read') && <StaffAlertSummary user={user} onOpenLink={onOpenLink} />}
+        <Group gap="xs">
+          <Button size="xs" onClick={onMarkAllRead} disabled={unreadCount === 0} data-test-subj="notifications-mark-all">{t('notifications_panel.mark_all')}</Button>
+          <Button size="xs" variant="subtle" color="gray" onClick={onClearAll} disabled={notifications.length === 0} data-test-subj="notifications-clear-all">{t('notifications_panel.clear_all')}</Button>
+        </Group>
 
-      <EuiFlyoutBody>
-        {can(user, 'staff_alerts.read') && <><StaffAlertSummary user={user} onOpenLink={onOpenLink} /><EuiSpacer size="m" /></>}
-        <EuiFlexGroup gutterSize="s" wrap responsive={false}>
-          <EuiFlexItem grow={false}>
-            <EuiButton size="s" fill onClick={onMarkAllRead} data-test-subj="notifications-mark-all">
-              {t('notifications_panel.mark_all')}
-            </EuiButton>
-          </EuiFlexItem>
-          <EuiFlexItem grow={false}>
-            <EuiButtonEmpty size="s" onClick={onClearAll} data-test-subj="notifications-clear-all">
-              {t('notifications_panel.clear_all')}
-            </EuiButtonEmpty>
-          </EuiFlexItem>
-        </EuiFlexGroup>
-
-        <EuiSpacer size="m" />
-
-        <EuiAccordion
-          id="notification-preferences"
-          buttonContent={t('notifications_panel.preferences_title')}
-          paddingSize="s"
-        >
-          <EuiText size="s" color="subdued"><p>{t('notifications_panel.preferences_desc')}</p></EuiText>
-          {onTogglePreference && (
-            <>
-              <EuiSpacer size="s" />
-              <EuiFlexGroup direction="column" gutterSize="xs" responsive={false}>
-                {Object.keys(notificationTypes).map((type) => (
-                  <EuiFlexItem key={type}>
-                    <EuiSwitch
-                      compressed
-                      label={t(`notification_events.titles.${type.replace('.', '_')}`, type)}
-                      checked={preferences.includes(type)}
-                      onChange={() => onTogglePreference(type)}
-                      data-test-subj={`notifications-pref-${type}`}
-                    />
-                  </EuiFlexItem>
+        <Accordion variant="contained" chevronPosition="right">
+          <Accordion.Item value="preferences">
+            <Accordion.Control data-test-subj="notifications-preferences">{t('notifications_panel.preferences_title')}</Accordion.Control>
+            <Accordion.Panel>
+              <Stack gap="xs">
+                {onTogglePreference && Object.keys(notificationTypes).map((type) => (
+                  <Switch
+                    key={type}
+                    size="sm"
+                    label={t(`notification_events.titles.${type.replace('.', '_')}`, type)}
+                    checked={preferences.includes(type)}
+                    onChange={() => onTogglePreference(type)}
+                    data-test-subj={`notifications-pref-${type}`}
+                  />
                 ))}
-              </EuiFlexGroup>
-            </>
-          )}
-          <EuiSpacer size="m" />
-          <EuiDescriptionList
-            compressed
-            listItems={[{ title: t('notifications_panel.permission_status'), description: notificationPermission }]}
-          />
-          {notificationPermission !== 'granted' && notificationPermission !== 'unsupported' && (
-            <>
-              <EuiSpacer size="s" />
-              <EuiButton size="s" color="success" onClick={onRequestPermission} data-test-subj="notifications-enable-desktop">
-                {t('notifications_panel.enable_desktop')}
-              </EuiButton>
-            </>
-          )}
-        </EuiAccordion>
+                <Text size="xs" c="dimmed">{t('notifications_panel.permission_status')}: {notificationPermission}</Text>
+                {notificationPermission !== 'granted' && notificationPermission !== 'unsupported' && (
+                  <Box><Button size="xs" variant="light" onClick={onRequestPermission} data-test-subj="notifications-enable-desktop">{t('notifications_panel.enable_desktop')}</Button></Box>
+                )}
+              </Stack>
+            </Accordion.Panel>
+          </Accordion.Item>
+        </Accordion>
 
-        <EuiSpacer size="l" />
-
-        {sortedNotifications.length === 0 ? (
-          <EuiEmptyPrompt titleSize="xs" body={<p>{t('notifications_panel.no_notifications')}</p>} />
+        {sorted.length === 0 ? (
+          <EmptyState compact title={t('notifications_panel.no_notifications')} />
         ) : (
-          <EuiFlexGroup direction="column" gutterSize="s">
-            {sortedNotifications.map((notification) => {
-              const isUnread = !notification.read
+          <Stack gap="xs">
+            {sorted.map((notification) => {
+              const unread = !notification.read
               return (
-                <EuiFlexItem key={notification.id}>
-                  <EuiPanel
-                    paddingSize="m"
-                    hasBorder
-                    color={isUnread ? 'primary' : 'plain'}
-                    onClick={onActivateNotification ? () => onActivateNotification(notification) : undefined}
-                    data-test-subj="notification-item"
-                    data-event={notification.eventType || undefined}
-                  >
-                    <EuiFlexGroup justifyContent="spaceBetween" alignItems="flexStart" gutterSize="m">
-                      <EuiFlexItem>
-                        <EuiFlexGroup alignItems="center" gutterSize="s">
-                          <EuiFlexItem grow={false}>
-                            <EuiTitle size="xxs"><h3>{notification.title}</h3></EuiTitle>
-                          </EuiFlexItem>
-                          {isUnread && (
-                            <EuiFlexItem grow={false}>
-                              <EuiBadge color="accent">{t('notifications_panel.unread_tag', 'UNREAD')}</EuiBadge>
-                            </EuiFlexItem>
-                          )}
-                        </EuiFlexGroup>
-                        <EuiText size="s" color="subdued">
-                          <p>{notification.message}</p>
-                        </EuiText>
-                      </EuiFlexItem>
-                      <EuiFlexItem grow={false}>
-                        <EuiText size="xs" color="subdued">
-                          {formatDateTime(notification.createdAt, { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}
-                        </EuiText>
-                      </EuiFlexItem>
-                    </EuiFlexGroup>
-                    <EuiSpacer size="s" />
-                    <EuiFlexGroup gutterSize="s" wrap responsive={false}>
-                      <EuiFlexItem grow={false}>
-                        <EuiButtonEmpty
-                          size="xs"
-                          onClick={(event) => {
-                            event.stopPropagation()
-                            onToggleRead(notification.id)
-                          }}
-                        >
-                          {notification.read ? t('notifications_panel.mark_unread') : t('notifications_panel.mark_read')}
-                        </EuiButtonEmpty>
-                      </EuiFlexItem>
-                      <EuiFlexItem grow={false}>
-                        <EuiButtonIcon
-                          iconType="trash"
-                          color="danger"
-                          aria-label={t('notifications_panel.delete')}
-                          onClick={(event) => {
-                            event.stopPropagation()
-                            onRemoveNotification(notification.id)
-                          }}
-                        />
-                      </EuiFlexItem>
-                    </EuiFlexGroup>
-                  </EuiPanel>
-                </EuiFlexItem>
+                <Paper
+                  key={notification.id}
+                  withBorder
+                  p="sm"
+                  onClick={onActivateNotification ? () => onActivateNotification(notification) : undefined}
+                  style={{
+                    cursor: onActivateNotification ? 'pointer' : undefined,
+                    borderLeft: unread ? '3px solid var(--mantine-color-brand-6)' : undefined,
+                  }}
+                  data-test-subj="notification-item"
+                  data-event={notification.eventType || undefined}
+                  data-unread={unread || undefined}
+                >
+                  <Group justify="space-between" align="flex-start" wrap="nowrap" gap="sm">
+                    <Box miw={0}>
+                      <Text fw={unread ? 650 : 500} size="sm">{notification.title}</Text>
+                      {notification.message && <Text size="sm" c="dimmed">{notification.message}</Text>}
+                    </Box>
+                    <Text size="xs" c="dimmed" style={{ whiteSpace: 'nowrap' }}>
+                      {formatDateTime(notification.createdAt, { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}
+                    </Text>
+                  </Group>
+                  <Group gap="xs" mt={6}>
+                    <Button
+                      size="compact-xs"
+                      variant="subtle"
+                      onClick={(event) => {
+                        event.stopPropagation()
+                        onToggleRead(notification.id)
+                      }}
+                    >
+                      {notification.read ? t('notifications_panel.mark_unread') : t('notifications_panel.mark_read')}
+                    </Button>
+                    <ActionIcon
+                      size="sm"
+                      variant="subtle"
+                      color="red"
+                      aria-label={t('notifications_panel.delete')}
+                      onClick={(event) => {
+                        event.stopPropagation()
+                        onRemoveNotification(notification.id)
+                      }}
+                    >
+                      <IconTrash size={14} />
+                    </ActionIcon>
+                  </Group>
+                </Paper>
               )
             })}
-          </EuiFlexGroup>
+          </Stack>
         )}
-      </EuiFlyoutBody>
-    </EuiFlyout>
+      </Stack>
+    </Drawer>
   )
 }

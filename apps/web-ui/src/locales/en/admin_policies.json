@@ -1,0 +1,22 @@
+{
+  "admin_policies": {
+    "description": "The rules the office applies: caps, policies, roles and terms. Every change is recorded in the Audit.",
+    "tabs": {
+      "compliance": "Compliance",
+      "stock": "Stock",
+      "credits": "Credits and payments",
+      "notifications": "Notifications",
+      "bottling": "Bottling",
+      "sian": "SIAN registry",
+      "quality": "Quality",
+      "spreading": "Spreading",
+      "einvoicing": "E-invoicing",
+      "haccp": "HACCP",
+      "own_account": "Own account",
+      "cooperative": "Cooperative",
+      "booking": "Bookings",
+      "labels": "Labels",
+      "retail": "Counter"
+    }
+  }
+}

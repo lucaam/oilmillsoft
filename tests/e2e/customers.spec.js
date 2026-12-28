@@ -144,7 +144,7 @@ test.describe('Anagrafica clienti', () => {
     expect(created.ok()).toBeTruthy()
     const customer = await created.json()
     try {
-      const toast = page.locator('.euiToast').filter({ hasText: /Nuovo cliente|New customer/ })
+      const toast = page.locator('[data-test-subj="toast"]').filter({ hasText: /Nuovo cliente|New customer/ })
       await expect(toast).toBeVisible({ timeout: 10_000 })
       await toast.click()
       await expect(page).toHaveURL(/\/customers/)

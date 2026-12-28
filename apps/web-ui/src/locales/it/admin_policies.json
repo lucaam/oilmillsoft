@@ -1,0 +1,22 @@
+{
+  "admin_policies": {
+    "description": "Le regole che l'ufficio applica: tetti, politiche, ruoli e termini. Ogni modifica è registrata nei Movimenti.",
+    "tabs": {
+      "compliance": "Conformità",
+      "stock": "Giacenze",
+      "credits": "Crediti e incassi",
+      "notifications": "Notifiche",
+      "bottling": "Confezionamento",
+      "sian": "Registro SIAN",
+      "quality": "Qualità",
+      "spreading": "Spandimento",
+      "einvoicing": "Fatturazione elettronica",
+      "haccp": "HACCP",
+      "own_account": "Conto proprio",
+      "cooperative": "Cooperativa",
+      "booking": "Prenotazioni",
+      "labels": "Etichette",
+      "retail": "Banco"
+    }
+  }
+}

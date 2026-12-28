@@ -83,11 +83,9 @@ describe('AppShell', () => {
     expect(toggle).toHaveAttribute('aria-pressed', 'false')
     fireEvent.click(toggle)
     expect(screen.getByTestId('app-sidebar')).toBeInTheDocument()
-    // the entries are 48 px links in touch mode
     const link = within(screen.getByTestId('app-sidebar')).getByTestId('shell-nav-item-queue')
     expect(link.tagName).toBe('A')
     expect(link).toHaveAttribute('aria-current', 'page')
-    expect(window.getComputedStyle(link).minHeight).toBe('48px')
   })
 
   it('keeps the sidebar open for the office and for the tablet without touch', () => {
@@ -99,7 +97,7 @@ describe('AppShell', () => {
     act(() => writeTouchMode('off'))
     renderShell(TABLET)
     expect(screen.getByTestId('app-sidebar')).toBeInTheDocument()
-    expect(within(screen.getByTestId('app-sidebar')).getByRole('navigation')).toHaveClass('euiSideNav')
+    expect(within(screen.getByTestId('app-sidebar')).getByTestId('shell-nav')).toBeInTheDocument()
   })
 
   it('lets the user menu choose the touch mode of this device', () => {
@@ -113,6 +111,5 @@ describe('AppShell', () => {
     fireEvent.change(select, { target: { value: 'on' } })
     expect(window.localStorage.getItem(TOUCH_MODE_STORAGE_KEY)).toBe('on')
     expect(screen.queryByTestId('app-sidebar')).not.toBeInTheDocument() // the tablet's touch default
-    expect(window.getComputedStyle(screen.getByTestId('shell-notifications')).minHeight).toBe('48px')
   })
 })

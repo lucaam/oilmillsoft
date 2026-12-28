@@ -1,0 +1,34 @@
+{
+  "staff_alerts": {
+    "policy_title": "Office notifications and payment summaries to customers",
+    "policy_description": "When the office may send a payment summary again, whether consent is needed, the push of the office's events and the morning digest.",
+    "interval_label": "Minimum interval between two summaries to the same customer",
+    "interval_help": "Per customer: a second summary before this interval is refused.",
+    "interval_unit": "days",
+    "interval_invalid": "A whole number of days between {{min}} and {{max}}.",
+    "consent_label": "Require the customer's consent for payment summaries",
+    "consent_help": "Off: the summaries rest on the contract (to be confirmed with the privacy consultant). On: they go only on the channels with consent.",
+    "push_label": "Push notifications of the office's events",
+    "push_help": "Only to the office users who chose the event, with a generic text: never names or amounts.",
+    "digest_label": "Morning digest (7:30)",
+    "digest_help": "Overdue credits, corrections waiting for more than a day, open items and SIAN deadlines: counts only.",
+    "save": "Save the rules",
+    "saved": "Notification rules saved",
+    "save_failed": "Saving the rules failed",
+    "load_failed": "Notification rules not available",
+    "retry": "Retry",
+    "read_only": "Only administrators change these rules",
+    "updated": "Last change: {{when}} ({{who}})",
+    "never_updated": "Default values, never changed",
+    "summary": {
+      "locked_links": "Locked links: {{count}}",
+      "overdue_credits": "Overdue credits: {{count}}",
+      "pending_corrections": "Corrections to confirm: {{count}}",
+      "open_items": "Open items: {{count}}",
+      "sian_due": "SIAN deadlines: {{count}}",
+      "haccp_documents": "HACCP documents: {{count}}"
+    },
+    "summary_failed": "Counts not available",
+    "summary_open": "Open: {{label}}"
+  }
+}

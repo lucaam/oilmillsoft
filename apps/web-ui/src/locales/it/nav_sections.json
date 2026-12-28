@@ -1,0 +1,9 @@
+{
+  "nav_sections": {
+    "operations": "Lavorazione",
+    "sales": "Clienti e vendite",
+    "production": "Cantina e produzione",
+    "office": "Amministrazione",
+    "system": "Sistema"
+  }
+}

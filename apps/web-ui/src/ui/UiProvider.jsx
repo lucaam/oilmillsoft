@@ -1,8 +1,10 @@
 import { useMemo } from 'react'
+import { createPortal } from 'react-dom'
 import { MantineProvider } from '@mantine/core'
 import { Notifications } from '@mantine/notifications'
 import '@mantine/core/styles.css'
 import '@mantine/notifications/styles.css'
+import '@mantine/charts/styles.css'
 import useLayoutMode from '../hooks/useLayoutMode'
 import { BRAND_COLOR_KEYS, buildTheme, surfaceVariables } from './theme'
 
@@ -15,8 +17,17 @@ export default function UiProvider({ brandColors, colorScheme = 'light', env, ch
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const theme = useMemo(() => buildTheme({ colors: brandColors, touch }), [colorsKey, touch])
   return (
-    <MantineProvider theme={theme} forceColorScheme={colorScheme} cssVariablesResolver={surfaceVariables} env={env}>
-      <Notifications position="top-right" limit={4} zIndex={4000} />
+    <MantineProvider
+      theme={theme}
+      forceColorScheme={colorScheme}
+      cssVariablesResolver={surfaceVariables}
+      env={env}
+      // jsdom has no use for the theme's <style> tags, and tests read what a component renders
+      withCssVariables={env !== 'test'}
+      withGlobalClasses={env !== 'test'}
+    >
+      {/* our own portal: in tests too the toasts stay out of the rendered container */}
+      {createPortal(<Notifications position="top-right" limit={4} zIndex={4000} />, document.body)}
       {children}
     </MantineProvider>
   )

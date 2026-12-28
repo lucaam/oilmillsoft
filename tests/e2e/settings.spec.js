@@ -17,7 +17,7 @@ test.describe('Impostazioni', () => {
     const sent = response.request().postDataJSON()
     expect(typeof sent.member_price_per_kg).toBe('string')
     expect(typeof sent.milling_capacity).toBe('number')
-    await expect(page.locator('.euiToast')).toContainText(/Impostazioni operative salvate|Operational settings saved/)
+    await expect(page.locator('[data-test-subj="toast"]')).toContainText(/Impostazioni operative salvate|Operational settings saved/)
   })
 
   test('un campo lasciato vuoto non diventa zero', async ({ page }) => {
@@ -56,7 +56,7 @@ test.describe('H3: Tara per cassetta', () => {
         const saveResp = page.waitForResponse((r) => r.url().includes('/api/v1/weighing-settings/') && r.request().method() === 'PATCH')
         await page.locator('[data-test-subj="settings-weighing-save"]').click()
         expect((await saveResp).status()).toBe(200)
-        await expect(page.locator('.euiToast')).toContainText(/salvate|saved/i)
+        await expect(page.locator('[data-test-subj="toast"]')).toContainText(/salvate|saved/i)
       })
 
       await test.step('Weighing preview uses 6.000 per crate', async () => {
@@ -129,7 +129,7 @@ test.describe('E8: undo delle impostazioni', () => {
         const saveResp = page.waitForResponse((r) => r.url().includes('/api/v1/app-settings/') && r.request().method() === 'PATCH')
         await page.locator('[data-test-subj="settings-operational-save"]').click()
         expect((await saveResp).status()).toBe(200)
-        await expect(page.locator('.euiToast')).toContainText(/salvate|saved/i)
+        await expect(page.locator('[data-test-subj="toast"]')).toContainText(/salvate|saved/i)
       })
 
       await test.step('Undo restores the previous milling_capacity', async () => {

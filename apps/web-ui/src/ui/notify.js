@@ -14,6 +14,7 @@ function show(color, title, message, options = {}) {
     withBorder: true,
     'data-test-subj': 'toast',
     'data-toast-color': color,
+    closeButtonProps: { 'data-test-subj': 'toast-close' },
     ...options,
   })
 }

@@ -1,5 +1,7 @@
 import React from 'react'
-import { EuiButton, EuiEmptyPrompt, EuiPageTemplate, EuiText } from '@elastic/eui'
+import { Button, Center, Stack, Text, Title } from '@mantine/core'
+import { IconRefresh } from '@tabler/icons-react'
+import Leaf from '../ui/Leaf'
 import i18n from '../i18n'
 
 // Unattended screens (public TV queue, kiosk pages) reload themselves after a
@@ -48,31 +50,17 @@ export default class ErrorBoundary extends React.Component {
     if (!error) return this.props.children
 
     return (
-      <EuiPageTemplate minHeight="100vh" panelled={false}>
-        <EuiPageTemplate.Section alignment="center">
-          <EuiEmptyPrompt
-            data-test-subj="error-boundary"
-            iconType="warning"
-            color="danger"
-            title={<h2>{i18n.t('error_boundary.title')}</h2>}
-            body={(
-              <>
-                <p>{i18n.t('error_boundary.body')}</p>
-                {secondsLeft !== null ? (
-                  <EuiText size="s" color="subdued">
-                    <p>{i18n.t('error_boundary.auto_reload', { seconds: secondsLeft })}</p>
-                  </EuiText>
-                ) : null}
-              </>
-            )}
-            actions={(
-              <EuiButton fill iconType="refresh" data-test-subj="error-boundary-reload" onClick={() => window.location.reload()}>
-                {i18n.t('error_boundary.reload')}
-              </EuiButton>
-            )}
-          />
-        </EuiPageTemplate.Section>
-      </EuiPageTemplate>
+      <Center mih="100vh" p="md">
+        <Stack align="center" gap="sm" maw={480} ta="center" data-test-subj="error-boundary">
+          <Leaf size={44} color="red" shade={4} />
+          <Title order={2} size="h3">{i18n.t('error_boundary.title')}</Title>
+          <Text size="sm">{i18n.t('error_boundary.body')}</Text>
+          {secondsLeft !== null && <Text size="sm" c="dimmed">{i18n.t('error_boundary.auto_reload', { seconds: secondsLeft })}</Text>}
+          <Button leftSection={<IconRefresh size={16} />} data-test-subj="error-boundary-reload" onClick={() => window.location.reload()}>
+            {i18n.t('error_boundary.reload')}
+          </Button>
+        </Stack>
+      </Center>
     )
   }
 }
