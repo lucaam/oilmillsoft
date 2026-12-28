@@ -1,36 +1,31 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import moment from 'moment'
 import {
-  EuiBasicTable,
-  EuiButton,
-  EuiButtonEmpty,
-  EuiButtonIcon,
-  EuiCallOut,
-  EuiComboBox,
-  EuiDatePicker,
-  EuiFieldText,
-  EuiFlexGroup,
-  EuiFlexItem,
-  EuiFlyout,
-  EuiFlyoutBody,
-  EuiFlyoutFooter,
-  EuiFlyoutHeader,
-  EuiFormRow,
-  EuiLoadingSpinner,
-  EuiSelect,
-  EuiSelectable,
-  EuiSpacer,
-  EuiSwitch,
-  EuiText,
-  EuiTitle,
-} from '@elastic/eui'
+  ActionIcon,
+  Alert,
+  Anchor,
+  Button,
+  Checkbox,
+  Grid,
+  Group,
+  Loader,
+  NativeSelect,
+  Paper,
+  Select,
+  SimpleGrid,
+  Stack,
+  Text,
+  TextInput,
+  Title,
+} from '@mantine/core'
+import { IconAlertTriangle, IconLock, IconPlus, IconRefresh, IconTrash } from '@tabler/icons-react'
 import { can } from '../../capabilities'
-import useLayoutMode, { TOUCH_TARGET } from '../../hooks/useLayoutMode'
 import { ApiError, apiFetch, apiRequest, describeError } from '../../lib/api'
 import { formatDateTime, millToday } from '../../lib/format'
 import undoStore from '../../lib/undoStore'
 import OnlineOnly from '../../offline/OnlineOnly'
+import { DateField, ErrorAlert, FormDrawer } from '../../ui'
+import CultivarsModal from './CultivarsModal'
 import {
   CERTIFICATIONS,
   HARVEST_METHODS,
@@ -45,76 +40,76 @@ import {
   warningsFor,
 } from './provenanceModel'
 
-const DATE_FORMAT = 'YYYY-MM-DD'
 const MILLED = new Set(['milling', 'completed', 'collected'])
+const CREATE = '__create__'
+const SEARCH_DELAY_MS = 250
+const DAY_MS = 24 * 60 * 60 * 1000
 const weighedOn = (occurredAt) => (occurredAt ? millToday(new Date(occurredAt)) : millToday())
+// the server already filtered the communes: no second filter on the label
+const KEEP_ALL = ({ options }) => options
 
 // The comune of a parcel: an ISTAT search (/istat/communes/?search=), at least two letters.
-function CommuneField({ parcel, index, disabled, invalid, onChange }) {
+function CommuneField({ parcel, index, disabled, error, onChange }) {
   const { t } = useTranslation()
   const [options, setOptions] = useState([])
   const [loading, setLoading] = useState(false)
   const timer = useRef(null)
   useEffect(() => () => clearTimeout(timer.current), [])
+  const selected = parcel.comune_code
+    ? (options.find((item) => item.value === parcel.comune_code) ?? { value: parcel.comune_code, label: parcel.comune_name || parcel.comune_code, name: parcel.comune_name })
+    : null
+  const data = selected && !options.some((item) => item.value === selected.value) ? [selected, ...options] : options
+
   const search = (value) => {
     clearTimeout(timer.current)
-    if ((value || '').trim().length < 2) {
-      setOptions([])
-      return
-    }
+    const text = (value || '').trim()
+    if (text.length < 2 || text === selected?.label) return
     timer.current = setTimeout(async () => {
       setLoading(true)
       try {
-        const data = await apiFetch(`/istat/communes/?search=${encodeURIComponent(value.trim())}`)
-        setOptions((Array.isArray(data) ? data.slice(0, 20) : []).map((item) => ({
-          label: `${item.name} (${item.province})`, value: item.code, name: item.name,
-          'data-test-subj': `prov-comune-option-${item.code}`,
-        })))
+        const found = await apiFetch(`/istat/communes/?search=${encodeURIComponent(text)}`)
+        setOptions((Array.isArray(found) ? found.slice(0, 20) : []).map((item) => ({ value: item.code, label: `${item.name} (${item.province})`, name: item.name })))
       } catch {
         setOptions([])
       } finally {
         setLoading(false)
       }
-    }, 250)
+    }, SEARCH_DELAY_MS)
   }
-  const selected = parcel.comune_code ? [{ label: parcel.comune_name || parcel.comune_code, value: parcel.comune_code }] : []
+
   return (
-    <EuiComboBox
-      aria-label={t('provenance.parcel_comune')}
+    <Select
+      label={t('provenance.parcel_comune')}
       placeholder={t('provenance.parcel_comune_placeholder')}
-      singleSelection={{ asPlainText: true }}
-      async
-      isLoading={loading}
-      options={options}
-      selectedOptions={selected}
+      searchable
+      filter={KEEP_ALL}
+      data={data.map(({ value, label }) => ({ value, label }))}
+      value={selected?.value ?? null}
       onSearchChange={search}
-      onChange={(choice) => {
-        const option = choice[0]
-        onChange(index, { comune_code: option?.value ?? '', comune_name: option?.name ?? '' })
+      onChange={(code) => {
+        const item = data.find((candidate) => candidate.value === code)
+        onChange(index, { comune_code: item?.value ?? '', comune_name: item?.name ?? '' })
       }}
-      isDisabled={disabled}
-      isInvalid={invalid}
-      fullWidth
-      compressed
+      renderOption={({ option }) => <span data-test-subj={`prov-comune-option-${option.value}`}>{option.label}</span>}
+      rightSection={loading ? <Loader size="xs" /> : undefined}
+      disabled={disabled}
+      error={error}
       data-test-subj={`prov-parcel-comune-${index}`}
     />
   )
 }
 
-// The provenance of one weighing (docs/specs/fase-2-funzioni-competitor.md F2): cultivar,
-// harvest, organic farming, DOP/IGP and the cadastral parcels, with the customer's parcels as
-// suggestions. Online only: the save is a PUT with If-Match, and the header's undo puts the
-// previous provenance back. `onClose(saved)`.
+// The provenance of one weighing: cultivar, harvest, organic farming, DOP/IGP and the cadastral
+// parcels, with the customer's parcels as suggestions. Online only: the save is a PUT with
+// If-Match, and the header's undo puts the previous provenance back. `onClose(saved)`.
 export default function ProvenanceFlyout({ weighing, user, onClose, onSaved }) {
   const { t } = useTranslation()
-  const { touch, layout } = useLayoutMode()
-  const big = touch || layout === 'phone'
-  const touchCss = big ? TOUCH_TARGET : undefined
   const canCreateCultivar = can(user, 'cultivars.write')
 
   const [loaded, setLoaded] = useState(null) // the GET body
   const [form, setForm] = useState(null)
   const [cultivars, setCultivars] = useState([])
+  const [cultivarSearch, setCultivarSearch] = useState('')
   const [suggestions, setSuggestions] = useState([])
   const [loadError, setLoadError] = useState('')
   const [saveError, setSaveError] = useState('')
@@ -122,21 +117,26 @@ export default function ProvenanceFlyout({ weighing, user, onClose, onSaved }) {
   const [conflict, setConflict] = useState(false)
   const [saving, setSaving] = useState(false)
   const [touched, setTouched] = useState(false)
+  const [managing, setManaging] = useState(false)
+
+  // the active cultivars; an inactive one already on the weighing stays selectable
+  const readCultivars = async (current) => {
+    const list = await apiFetch('/cultivars/?active=1').catch(() => [])
+    const active = Array.isArray(list) ? list : []
+    return current?.id && !active.some((c) => c.id === current.id)
+      ? [...active, { id: current.id, name: current.name, is_active: false }]
+      : active
+  }
 
   const load = useCallback(async () => {
     setLoadError('')
     try {
       const body = await apiFetch(`/weighings/${weighing.id}/provenance/`)
       const [list, parcels] = await Promise.all([
-        apiFetch('/cultivars/?active=1').catch(() => []),
+        readCultivars({ id: body.cultivar_id, name: body.cultivar }),
         body.customer_id ? apiFetch(`/provenance/customer-parcels/?customer_id=${body.customer_id}`).catch(() => []) : Promise.resolve([]),
       ])
-      const active = Array.isArray(list) ? list : []
-      // an inactive cultivar already on the weighing stays selectable
-      const withCurrent = body.cultivar_id && !active.some((c) => c.id === body.cultivar_id)
-        ? [...active, { id: body.cultivar_id, name: body.cultivar, is_active: false }]
-        : active
-      setCultivars(withCurrent)
+      setCultivars(list)
       setSuggestions(Array.isArray(parcels) ? parcels : [])
       setLoaded(body)
       setForm(formFromApi(body))
@@ -150,6 +150,14 @@ export default function ProvenanceFlyout({ weighing, user, onClose, onSaved }) {
   useEffect(() => {
     load()
   }, [load])
+
+  // after the administrator changed the list: the form keeps what was typed
+  const cultivarsChanged = async () => {
+    const list = await readCultivars({ id: form?.cultivar_id, name: form?.cultivar })
+    setCultivars(list)
+    const chosen = list.find((c) => c.id === form?.cultivar_id)
+    if (form?.cultivar_id && chosen && chosen.name !== form.cultivar) update({ cultivar: chosen.name })
+  }
 
   const readOnly = loaded ? !loaded.can_edit : true
   const localErrors = useMemo(() => (form ? validateForm(form) : {}), [form])
@@ -225,249 +233,229 @@ export default function ProvenanceFlyout({ weighing, user, onClose, onSaved }) {
     }
   }
 
-  const cultivarOptions = cultivars.map((c) => ({
+  const typed = cultivarSearch.trim()
+  const cultivarData = cultivars.map((c) => ({
+    value: String(c.id),
     label: c.is_active === false ? t('provenance.cultivar_inactive', { name: c.name }) : c.name,
-    value: c.id,
-    'data-test-subj': `prov-cultivar-option-${c.id}`,
   }))
-  const selectedCultivar = form?.cultivar_id ? cultivarOptions.filter((o) => o.value === form.cultivar_id) : []
+  const offerCreate = canCreateCultivar && typed !== '' && !cultivars.some((c) => c.name.toLowerCase() === typed.toLowerCase())
+    && !cultivarData.some((option) => option.label === typed)
+  const cultivarOptions = offerCreate ? [...cultivarData, { value: CREATE, label: t('provenance.cultivar_create', { name: typed }) }] : cultivarData
 
-  const parcelColumns = [
-    {
-      field: 'comune_code',
-      name: t('provenance.parcel_comune'),
-      width: '16em',
-      render: (_value, parcel) => {
-        const index = form.parcels.indexOf(parcel)
-        return <CommuneField parcel={parcel} index={index} disabled={readOnly} invalid={Boolean(errors[`parcels[${index}].comune_code`])} onChange={updateParcel} />
-      },
-    },
-    ...['sezione', 'foglio', 'particella'].map((field) => ({
-      field,
-      name: t(`provenance.parcel_${field}`),
-      render: (_value, parcel) => {
-        const index = form.parcels.indexOf(parcel)
-        const message = fieldError(`parcels[${index}].${field}`)
-        return (
-          <EuiFieldText
-            aria-label={t(`provenance.parcel_${field}`)}
-            value={parcel[field]}
-            onChange={(event) => updateParcel(index, { [field]: event.target.value })}
-            isInvalid={Boolean(message)}
-            title={message || undefined}
-            disabled={readOnly}
-            compressed
-            data-test-subj={`prov-parcel-${field}-${index}`}
-          />
-        )
-      },
-    })),
-    {
-      name: '',
-      width: '3rem',
-      render: (parcel) => {
-        const index = form.parcels.indexOf(parcel)
-        return (
-          <EuiButtonIcon iconType="trash" color="danger" aria-label={t('provenance.parcel_remove')} title={t('provenance.parcel_remove')}
-            onClick={() => removeParcel(index)} isDisabled={readOnly} data-test-subj={`prov-parcel-remove-${index}`} css={touchCss} />
-        )
-      },
-    },
-  ]
   const parcelRowErrors = form ? form.parcels.map((_parcel, index) => fieldError(`parcels[${index}]`) || fieldError(`parcels[${index}].comune_code`)).filter(Boolean) : []
+  const tomorrow = millToday(new Date(Date.now() + DAY_MS))
+
+  const footer = (
+    <Group justify="space-between" gap="sm">
+      <Button variant="default" onClick={() => onClose(false)} data-test-subj="prov-cancel">
+        {readOnly ? t('provenance.close') : t('provenance.cancel')}
+      </Button>
+      {!readOnly && (
+        <OnlineOnly>
+          <Button onClick={save} loading={saving} disabled={!form || conflict} data-test-subj="prov-save">
+            {t('provenance.save')}
+          </Button>
+        </OnlineOnly>
+      )}
+    </Group>
+  )
 
   return (
-    <EuiFlyout onClose={() => onClose(false)} size={big ? '100%' : 'm'} maxWidth={big ? false : undefined} ownFocus
-      aria-labelledby="prov-flyout-title" data-test-subj="prov-flyout">
-      <EuiFlyoutHeader hasBorder>
-        <EuiTitle size="m"><h2 id="prov-flyout-title">{t('provenance.title')}</h2></EuiTitle>
-        <EuiText size="s" color="subdued">
-          {t('provenance.subtitle', { customer: weighing.customer_label || weighing.customer?.customer_number || '—', when: formatDateTime(weighing.occurred_at) })}
-        </EuiText>
-      </EuiFlyoutHeader>
-      <EuiFlyoutBody>
-        {loadError && (
-          <EuiCallOut color="danger" iconType="error" title={loadError} data-test-subj="prov-load-error">
-            <EuiButton size="s" onClick={load} data-test-subj="prov-retry">{t('provenance.retry')}</EuiButton>
-          </EuiCallOut>
-        )}
-        {!loadError && !form && <EuiLoadingSpinner size="l" data-test-subj="prov-loading" />}
-        {form && (
-          <>
-            {readOnly && (
-              <>
-                <EuiCallOut color="warning" iconType="lock" size="s" title={t(MILLED.has(loaded.queue_ticket_status) ? 'provenance.read_only_milling' : 'provenance.read_only_validated')} data-test-subj="prov-read-only" />
-                <EuiSpacer size="m" />
-              </>
-            )}
-            {conflict && (
-              <>
-                <EuiCallOut color="warning" iconType="refresh" title={t('provenance.conflict')} data-test-subj="prov-conflict">
-                  <EuiButton size="s" onClick={load} data-test-subj="prov-reload">{t('provenance.reload')}</EuiButton>
-                </EuiCallOut>
-                <EuiSpacer size="m" />
-              </>
-            )}
-            <EuiFormRow label={t('provenance.cultivar')} fullWidth helpText={canCreateCultivar ? t('provenance.cultivar_create_help') : undefined}
-              isInvalid={Boolean(errors.cultivar_id)} error={fieldError('cultivar_id')}>
-              <EuiComboBox
-                aria-label={t('provenance.cultivar')}
-                placeholder={t('provenance.cultivar_placeholder')}
-                singleSelection={{ asPlainText: true }}
-                options={cultivarOptions}
-                selectedOptions={selectedCultivar}
-                onChange={(choice) => update({ cultivar_id: choice[0]?.value ?? null, cultivar: choice[0]?.label ?? null })}
-                onCreateOption={canCreateCultivar ? createCultivar : undefined}
-                customOptionText={canCreateCultivar ? t('provenance.cultivar_create', { name: '{searchValue}' }) : undefined}
-                isDisabled={readOnly}
-                fullWidth
-                data-test-subj="prov-cultivar"
-              />
-            </EuiFormRow>
-            <EuiFlexGroup gutterSize="m" responsive={big}>
-              <EuiFlexItem>
-                <EuiFormRow label={t('provenance.harvest_date')} isInvalid={Boolean(errors.harvest_date)} error={fieldError('harvest_date')}>
-                  <EuiDatePicker
-                    selected={form.harvest_date ? moment(form.harvest_date, DATE_FORMAT) : null}
-                    onChange={(date) => update({ harvest_date: date ? date.format(DATE_FORMAT) : null })}
-                    onClear={() => update({ harvest_date: null })}
-                    dateFormat="DD/MM/YYYY"
-                    maxDate={moment().add(1, 'day')}
-                    disabled={readOnly}
-                    data-test-subj="prov-harvest-date"
-                  />
-                </EuiFormRow>
-              </EuiFlexItem>
-              <EuiFlexItem>
-                <EuiFormRow label={t('provenance.harvest_method')} isInvalid={Boolean(errors.harvest_method)} error={fieldError('harvest_method')}>
-                  <EuiSelect
-                    options={[{ value: '', text: t('provenance.harvest_method_none') },
-                      ...HARVEST_METHODS.map((value) => ({ value, text: t(`provenance.harvest_${value}`) }))]}
-                    value={form.harvest_method}
-                    onChange={(event) => update({ harvest_method: event.target.value })}
-                    disabled={readOnly}
-                    data-test-subj="prov-harvest-method"
-                  />
-                </EuiFormRow>
-              </EuiFlexItem>
-            </EuiFlexGroup>
-            <EuiFormRow fullWidth helpText={t('provenance.organic_help')}>
-              <EuiSwitch
-                label={t('provenance.organic')}
-                checked={form.is_organic}
-                onChange={(event) => update({ is_organic: event.target.checked })}
-                disabled={readOnly}
-                data-test-subj="prov-organic"
-                css={touchCss}
-              />
-            </EuiFormRow>
-            <EuiFlexGroup gutterSize="m" responsive={big}>
-              <EuiFlexItem grow={1}>
-                <EuiFormRow label={t('provenance.certification')} isInvalid={Boolean(errors.certification)} error={fieldError('certification')}>
-                  <EuiSelect
-                    options={[{ value: '', text: t('provenance.certification_none') },
-                      ...CERTIFICATIONS.map((value) => ({ value, text: t(`provenance.cert_${value}`) }))]}
-                    value={form.certification}
-                    onChange={(event) => update({ certification: event.target.value })}
-                    disabled={readOnly}
-                    data-test-subj="prov-certification"
-                  />
-                </EuiFormRow>
-              </EuiFlexItem>
-              <EuiFlexItem grow={2}>
-                <EuiFormRow label={t('provenance.certification_name')} helpText={t('provenance.certification_name_help')}
-                  isInvalid={Boolean(errors.certification_name)} error={fieldError('certification_name')}>
-                  <EuiFieldText
-                    value={form.certification_name}
-                    onChange={(event) => update({ certification_name: event.target.value })}
-                    disabled={readOnly || !form.certification}
-                    placeholder={t('provenance.certification_name_placeholder')}
-                    data-test-subj="prov-certification-name"
-                  />
-                </EuiFormRow>
-              </EuiFlexItem>
-            </EuiFlexGroup>
-            <EuiSpacer size="m" />
-            <EuiTitle size="xs"><h3>{t('provenance.parcels_title', { count: form.parcels.length, max: MAX_PARCELS })}</h3></EuiTitle>
-            <EuiText size="xs" color="subdued"><p>{t('provenance.parcels_help')}</p></EuiText>
-            <EuiSpacer size="s" />
-            <EuiBasicTable
-              items={form.parcels}
-              columns={parcelColumns}
-              rowProps={(parcel) => ({ 'data-test-subj': `prov-parcel-row-${form.parcels.indexOf(parcel)}` })}
-              noItemsMessage={t('provenance.parcels_empty')}
-              tableCaption={t('provenance.parcels_caption')}
-              data-test-subj="prov-parcels"
-            />
-            {parcelRowErrors.length > 0 && (
-              <EuiText size="xs" color="danger" data-test-subj="prov-parcel-errors"><p>{parcelRowErrors.join(' · ')}</p></EuiText>
-            )}
-            {fieldError('parcels') && <EuiText size="xs" color="danger"><p>{fieldError('parcels')}</p></EuiText>}
-            <EuiSpacer size="s" />
-            <EuiButtonEmpty iconType="plusInCircle" onClick={() => addParcel()} isDisabled={readOnly || form.parcels.length >= MAX_PARCELS}
-              data-test-subj="prov-parcel-add" css={touchCss}>
-              {t('provenance.parcel_add')}
-            </EuiButtonEmpty>
-            {!readOnly && available.length > 0 && (
-              <>
-                <EuiSpacer size="m" />
-                <EuiTitle size="xxs"><h4>{t('provenance.suggestions_title')}</h4></EuiTitle>
-                <EuiSpacer size="xs" />
-                <EuiSelectable
-                  aria-label={t('provenance.suggestions_title')}
-                  singleSelection={false}
-                  options={available.map((parcel) => ({
-                    label: parcelLabel(parcel),
-                    key: parcelKey(parcel),
-                    checked: undefined,
-                    'data-test-subj': `prov-parcel-suggestion-${parcel.foglio}-${parcel.particella}`,
-                  }))}
-                  onChange={(_options, _event, changed) => {
-                    const parcel = available.find((p) => parcelKey(p) === changed?.key)
-                    if (parcel) addParcel(parcel)
-                  }}
-                  listProps={{ bordered: true, showIcons: false, isVirtualized: false }}
-                  data-test-subj="prov-parcel-suggestions"
-                >
-                  {(list) => list}
-                </EuiSelectable>
-              </>
-            )}
-            {warnings.length > 0 && (
-              <>
-                <EuiSpacer size="m" />
-                <EuiCallOut color="warning" iconType="warning" size="s" title={t('provenance.warnings_title')} data-test-subj="prov-warnings">
-                  <ul>{warnings.map((key) => <li key={key}>{t(key)}</li>)}</ul>
-                </EuiCallOut>
-              </>
-            )}
-            {saveError && (
-              <>
-                <EuiSpacer size="m" />
-                <EuiCallOut color="danger" iconType="error" size="s" title={saveError} data-test-subj="prov-save-error" />
-              </>
-            )}
-          </>
-        )}
-      </EuiFlyoutBody>
-      <EuiFlyoutFooter>
-        <EuiFlexGroup justifyContent="spaceBetween" responsive={false}>
-          <EuiFlexItem grow={false}>
-            <EuiButtonEmpty onClick={() => onClose(false)} data-test-subj="prov-cancel" css={touchCss}>
-              {readOnly ? t('provenance.close') : t('provenance.cancel')}
-            </EuiButtonEmpty>
-          </EuiFlexItem>
-          {!readOnly && (
-            <EuiFlexItem grow={false}>
-              <OnlineOnly>
-                <EuiButton fill onClick={save} isLoading={saving} isDisabled={!form || conflict} data-test-subj="prov-save" css={touchCss}>
-                  {t('provenance.save')}
-                </EuiButton>
-              </OnlineOnly>
-            </EuiFlexItem>
+    <FormDrawer
+      title={t('provenance.title')}
+      subtitle={t('provenance.subtitle', { customer: weighing.customer_label || weighing.customer?.customer_number || '—', when: formatDateTime(weighing.occurred_at) })}
+      size="lg"
+      onClose={() => onClose(false)}
+      footer={footer}
+      data-test-subj="prov-flyout"
+    >
+      {loadError && (
+        <ErrorAlert error={loadError} data-test-subj="prov-load-error">
+          <Button display="block" mt="xs" size="xs" variant="outline" color="red" leftSection={<IconRefresh size={14} />} onClick={load} data-test-subj="prov-retry">
+            {t('provenance.retry')}
+          </Button>
+        </ErrorAlert>
+      )}
+      {!loadError && !form && <Loader data-test-subj="prov-loading" />}
+      {form && (
+        <>
+          {readOnly && (
+            <Alert color="yellow" variant="light" icon={<IconLock size={18} />} title={t(MILLED.has(loaded.queue_ticket_status) ? 'provenance.read_only_milling' : 'provenance.read_only_validated')} data-test-subj="prov-read-only" />
           )}
-        </EuiFlexGroup>
-      </EuiFlyoutFooter>
-    </EuiFlyout>
+          {conflict && (
+            <Alert color="yellow" variant="light" icon={<IconRefresh size={18} />} title={t('provenance.conflict')} data-test-subj="prov-conflict">
+              <Button size="xs" variant="outline" onClick={load} data-test-subj="prov-reload">{t('provenance.reload')}</Button>
+            </Alert>
+          )}
+          <Select
+            label={t('provenance.cultivar')}
+            description={canCreateCultivar ? t('provenance.cultivar_create_help') : undefined}
+            placeholder={t('provenance.cultivar_placeholder')}
+            searchable
+            clearable
+            data={cultivarOptions}
+            value={form.cultivar_id ? String(form.cultivar_id) : null}
+            searchValue={cultivarSearch}
+            onSearchChange={setCultivarSearch}
+            onChange={(value) => {
+              if (value === CREATE) {
+                createCultivar(typed)
+                return
+              }
+              const chosen = cultivars.find((c) => String(c.id) === value)
+              update({ cultivar_id: chosen?.id ?? null, cultivar: chosen?.name ?? null })
+            }}
+            renderOption={({ option }) => (
+              <span data-test-subj={option.value === CREATE ? 'prov-cultivar-create' : `prov-cultivar-option-${option.value}`}>{option.label}</span>
+            )}
+            disabled={readOnly}
+            error={fieldError('cultivar_id')}
+            data-test-subj="prov-cultivar"
+          />
+          {canCreateCultivar && (
+            <Anchor component="button" type="button" size="sm" mt={-8} onClick={() => setManaging(true)} data-test-subj="prov-cultivars-manage">
+              {t('provenance.cultivars.manage')}
+            </Anchor>
+          )}
+          {managing && <CultivarsModal onClose={() => setManaging(false)} onChanged={cultivarsChanged} />}
+          <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="md">
+            <DateField
+              label={t('provenance.harvest_date')}
+              value={form.harvest_date ?? ''}
+              onChange={(value) => update({ harvest_date: value || null })}
+              max={tomorrow}
+              disabled={readOnly}
+              error={fieldError('harvest_date')}
+              data-test-subj="prov-harvest-date"
+            />
+            <NativeSelect
+              label={t('provenance.harvest_method')}
+              data={[{ value: '', label: t('provenance.harvest_method_none') }, ...HARVEST_METHODS.map((value) => ({ value, label: t(`provenance.harvest_${value}`) }))]}
+              value={form.harvest_method}
+              onChange={(event) => update({ harvest_method: event.currentTarget.value })}
+              disabled={readOnly}
+              error={fieldError('harvest_method')}
+              data-test-subj="prov-harvest-method"
+            />
+          </SimpleGrid>
+          <Checkbox
+            label={t('provenance.organic')}
+            description={t('provenance.organic_help')}
+            checked={form.is_organic}
+            onChange={(event) => update({ is_organic: event.currentTarget.checked })}
+            disabled={readOnly}
+            aria-checked={form.is_organic}
+            data-test-subj="prov-organic"
+          />
+          <Grid gutter="md">
+            <Grid.Col span={{ base: 12, sm: 4 }}>
+              <NativeSelect
+                label={t('provenance.certification')}
+                data={[{ value: '', label: t('provenance.certification_none') }, ...CERTIFICATIONS.map((value) => ({ value, label: t(`provenance.cert_${value}`) }))]}
+                value={form.certification}
+                onChange={(event) => update({ certification: event.currentTarget.value })}
+                disabled={readOnly}
+                error={fieldError('certification')}
+                data-test-subj="prov-certification"
+              />
+            </Grid.Col>
+            <Grid.Col span={{ base: 12, sm: 8 }}>
+              <TextInput
+                label={t('provenance.certification_name')}
+                description={t('provenance.certification_name_help')}
+                value={form.certification_name}
+                onChange={(event) => update({ certification_name: event.currentTarget.value })}
+                disabled={readOnly || !form.certification}
+                placeholder={t('provenance.certification_name_placeholder')}
+                error={fieldError('certification_name')}
+                data-test-subj="prov-certification-name"
+              />
+            </Grid.Col>
+          </Grid>
+
+          <Stack gap="xs">
+            <Title order={4}>{t('provenance.parcels_title', { count: form.parcels.length, max: MAX_PARCELS })}</Title>
+            <Text size="xs" c="dimmed">{t('provenance.parcels_help')}</Text>
+            <Stack gap="xs" aria-label={t('provenance.parcels_caption')} data-test-subj="prov-parcels">
+              {form.parcels.length === 0 && <Text size="sm" c="dimmed">{t('provenance.parcels_empty')}</Text>}
+              {form.parcels.map((parcel, index) => (
+                <Paper key={index} withBorder p="xs" data-test-subj={`prov-parcel-row-${index}`}>
+                  <Group gap="xs" wrap="nowrap" align="flex-start">
+                    <Grid columns={24} gutter="xs" flex={1}>
+                      <Grid.Col span={{ base: 24, sm: 10 }}>
+                        <CommuneField parcel={parcel} index={index} disabled={readOnly} error={Boolean(errors[`parcels[${index}].comune_code`])} onChange={updateParcel} />
+                      </Grid.Col>
+                      {['sezione', 'foglio', 'particella'].map((field) => (
+                        <Grid.Col key={field} span={{ base: 8, sm: field === 'sezione' ? 4 : 5 }}>
+                          <TextInput
+                            label={t(`provenance.parcel_${field}`)}
+                            value={parcel[field]}
+                            onChange={(event) => updateParcel(index, { [field]: event.currentTarget.value })}
+                            error={fieldError(`parcels[${index}].${field}`)}
+                            disabled={readOnly}
+                            data-test-subj={`prov-parcel-${field}-${index}`}
+                          />
+                        </Grid.Col>
+                      ))}
+                    </Grid>
+                    <ActionIcon
+                      variant="subtle"
+                      color="red"
+                      mt={26}
+                      aria-label={t('provenance.parcel_remove')}
+                      onClick={() => removeParcel(index)}
+                      disabled={readOnly}
+                      data-test-subj={`prov-parcel-remove-${index}`}
+                    >
+                      <IconTrash size={18} />
+                    </ActionIcon>
+                  </Group>
+                </Paper>
+              ))}
+            </Stack>
+            {parcelRowErrors.length > 0 && <Text size="xs" c="red" data-test-subj="prov-parcel-errors">{parcelRowErrors.join(' · ')}</Text>}
+            {fieldError('parcels') && <Text size="xs" c="red">{fieldError('parcels')}</Text>}
+            <Group>
+              <Button
+                variant="subtle"
+                leftSection={<IconPlus size={16} />}
+                onClick={() => addParcel()}
+                disabled={readOnly || form.parcels.length >= MAX_PARCELS}
+                data-test-subj="prov-parcel-add"
+              >
+                {t('provenance.parcel_add')}
+              </Button>
+            </Group>
+          </Stack>
+
+          {!readOnly && available.length > 0 && (
+            <Stack gap="xs">
+              <Title order={5}>{t('provenance.suggestions_title')}</Title>
+              <Group gap="xs" wrap="wrap" data-test-subj="prov-parcel-suggestions">
+                {available.map((parcel) => (
+                  <Button
+                    key={parcelKey(parcel)}
+                    variant="light"
+                    leftSection={<IconPlus size={14} />}
+                    onClick={() => addParcel(parcel)}
+                    data-test-subj={`prov-parcel-suggestion-${parcel.foglio}-${parcel.particella}`}
+                  >
+                    {parcelLabel(parcel)}
+                  </Button>
+                ))}
+              </Group>
+            </Stack>
+          )}
+          {warnings.length > 0 && (
+            <Alert color="yellow" variant="light" icon={<IconAlertTriangle size={18} />} title={t('provenance.warnings_title')} data-test-subj="prov-warnings">
+              <Stack component="ul" gap={2} m={0} pl="md">
+                {warnings.map((key) => <li key={key}>{t(key)}</li>)}
+              </Stack>
+            </Alert>
+          )}
+          <ErrorAlert error={saveError} data-test-subj="prov-save-error" />
+        </>
+      )}
+    </FormDrawer>
   )
 }

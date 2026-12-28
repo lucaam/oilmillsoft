@@ -52,14 +52,14 @@
     "validated_by": "by {{username}}",
     "validate": "Validate",
     "enqueue": "Add to the queue",
-    "unqueue": "Remove from the queue",
+    "unqueue": "Take out of the queue",
     "invalidate": "Undo validation",
-    "manual_open": "Manual weighing",
+    "manual_open": "New weighing",
     "refresh": "Refresh",
     "caption": "Weighings",
-    "search": "Search weighings: customer, source...",
-    "none": "No weighings found.",
-    "manual_title": "Manual weighing",
+    "search": "Search by customer or number",
+    "none": "No weighings",
+    "manual_title": "New manual weighing",
     "date_time": "Date and time",
     "gross": "Gross weight",
     "tare_method": "Tare calculation",
@@ -72,6 +72,7 @@
     "tare_confirm": "I confirm the manual tare",
     "net_preview": "Estimated net weight",
     "movement_type": "Movement type",
-    "manual_submit": "Record weighing"
+    "manual_submit": "Record weighing",
+    "price_missing": "Set price"
   }
 }

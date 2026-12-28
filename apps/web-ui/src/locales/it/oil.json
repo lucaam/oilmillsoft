@@ -3,7 +3,7 @@
     "equivalent": "pari a {{value}}",
     "equivalent_estimated": "circa {{value}} (densità {{density}} kg/L)",
     "yield_percent": "resa {{value}}",
-    "help_empty": "Scrivi la quantità misurata: l'altra unità e la resa si calcolano da sole.",
+    "help_empty": "L'altra unità e la resa si calcolano da sole.",
     "unit_legend": "Unità dell'olio",
     "unit_liters": "L",
     "unit_kg": "kg",

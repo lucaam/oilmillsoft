@@ -1,4 +1,4 @@
-// Pure helpers of the delivery receipt (F4): the device preferences and the response headers.
+// Pure helpers of the delivery receipt: the device preferences and the response headers.
 // Preferences are of the device, never of a person: format and auto-open only (no PIN, no
 // customer data in localStorage).
 export const RECEIPT_PREFS_KEY = 'oilmill-receipt-prefs'
@@ -33,7 +33,7 @@ export function writeReceiptPrefs(prefs, storage = globalThis.localStorage) {
   return next
 }
 
-// The language of the printed receipt: the customer's (F8 `preferred_language`), else Italian.
+// The language of the printed receipt: the customer's `preferred_language`, else Italian.
 export function receiptLang(customer) {
   return RECEIPT_LANGS.includes(customer?.preferred_language) ? customer.preferred_language : 'it'
 }

@@ -1,27 +1,28 @@
 import { useTranslation } from 'react-i18next'
-import { EuiBadge } from '@elastic/eui'
+import { IconAlertTriangle, IconClock, IconX } from '@tabler/icons-react'
+import { StatusBadge } from '../../ui'
 
-const STATUS_COLOR = { validated: 'success', unvalidated: 'warning', no_customer: 'danger' }
+const TONE = { validated: 'success', unvalidated: 'warning', no_customer: 'danger' }
 
-// The status as a label (never a colour alone: the text says it, §2.1).
-export function StatusBadge({ weighing }) {
+// The status as a label, never as a colour alone.
+export function WeighingStatusBadge({ weighing }) {
   const { t } = useTranslation()
   const key = weighing.status_key
   return (
-    <EuiBadge color={STATUS_COLOR[key] ?? 'hollow'} data-test-subj="weighing-status">
+    <StatusBadge tone={TONE[key] ?? 'neutral'} data-test-subj="weighing-status">
       {weighing.pending_validation && !weighing.is_validated ? t('weighings_lifecycle.status_validation_pending') : t(`weighings.status_${key}`)}
-    </EuiBadge>
+    </StatusBadge>
   )
 }
 
-// The operations of the row still on this device (§3.7): waiting, to resolve, or refused.
+// The operations of the row still on this device: waiting, to resolve, or refused.
 export function SyncBadge({ state }) {
   const { t } = useTranslation()
   if (state === 'conflict') {
-    return <EuiBadge color="danger" iconType="warning" data-test-subj="row-sync-conflict">{t('weighings_lifecycle.sync_conflict')}</EuiBadge>
+    return <StatusBadge tone="danger" leftSection={<IconAlertTriangle size={12} />} data-test-subj="row-sync-conflict">{t('weighings_lifecycle.sync_conflict')}</StatusBadge>
   }
   if (state === 'failed') {
-    return <EuiBadge color="danger" iconType="error" data-test-subj="row-sync-failed">{t('weighings_lifecycle.sync_failed')}</EuiBadge>
+    return <StatusBadge tone="danger" leftSection={<IconX size={12} />} data-test-subj="row-sync-failed">{t('weighings_lifecycle.sync_failed')}</StatusBadge>
   }
-  return <EuiBadge color="warning" iconType="clock" data-test-subj="row-sync-pending">{t('weighings_lifecycle.sync_pending')}</EuiBadge>
+  return <StatusBadge tone="warning" leftSection={<IconClock size={12} />} data-test-subj="row-sync-pending">{t('weighings_lifecycle.sync_pending')}</StatusBadge>
 }

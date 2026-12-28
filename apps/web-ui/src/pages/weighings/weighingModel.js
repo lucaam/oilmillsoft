@@ -1,8 +1,8 @@
-// What a weighing is for the page (docs/specs/fase-2-ux-offline.md §2.3, §3.7): its status,
-// what the operator can do with it, the operations still waiting on this device, and the rows
-// of the weighings created offline that the server has not numbered yet.
+// What a weighing is for the page: its status, what the operator can do with it, the operations
+// still waiting on this device, and the rows of the weighings created offline that the server
+// has not numbered yet.
 import { can } from '../../capabilities'
-import { lineAmount, millToday, toNumber } from '../../lib/format'
+import { MILL_TIME_ZONE, lineAmount, millTimeNow, millToday, toNumber } from '../../lib/format'
 import { idFromPath } from '../../offline/operations'
 
 export const PERIODS = Object.freeze(['today', 'week', 'all'])
@@ -15,6 +15,32 @@ export function periodStart(period, now = new Date()) {
   if (period === 'today') return `${millToday(now)}T00:00:00`
   if (period === 'week') return `${millToday(new Date(now.getTime() - 6 * 24 * 60 * 60 * 1000))}T00:00:00`
   return null
+}
+
+// The mill's clock for a date-and-time field ("2026-12-28T10:30"), and back to the API with the
+// offset of Europe/Rome on that day ("2026-12-28T10:30:00+01:00").
+export const millLocalNow = (now = new Date()) => `${millToday(now)}T${millTimeNow(now)}`
+export const millLocalOf = (iso) => millLocalNow(new Date(iso))
+
+const ROME_PARTS = new Intl.DateTimeFormat('en-US', {
+  timeZone: MILL_TIME_ZONE, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric',
+})
+const romeOffsetAt = (instant) => {
+  const parts = Object.fromEntries(ROME_PARTS.formatToParts(new Date(instant)).map((part) => [part.type, part.value]))
+  return Date.UTC(Number(parts.year), Number(parts.month) - 1, Number(parts.day), Number(parts.hour), Number(parts.minute)) - instant
+}
+
+export function millLocalToIso(local) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(local || '')
+  if (!match) return null
+  const [year, month, day, hour, minute] = match.slice(1).map(Number)
+  const wall = Date.UTC(year, month - 1, day, hour, minute)
+  // the offset of the instant the wall clock shows (twice: the first guess may cross a DST change)
+  const offset = romeOffsetAt(wall - romeOffsetAt(wall))
+  const minutes = Math.round(offset / 60_000)
+  const sign = minutes < 0 ? '-' : '+'
+  const pad = (value) => String(Math.floor(Math.abs(value))).padStart(2, '0')
+  return `${match[0]}:00${sign}${pad(minutes / 60)}:${pad(Math.abs(minutes) % 60)}`
 }
 
 // A partita that has not started milling: its weighings can still change (services.weighings
@@ -63,6 +89,9 @@ export const canEnqueue = (perms, weighing) => perms.manage && !weighing.provisi
 export const canUnqueue = (perms, weighing) => perms.queue && !weighing.provisional && inWaitingPartita(weighing)
 export const canInvalidate = (perms, weighing) => perms.invalidate && !weighing.provisional && weighing.is_validated && !isLocked(weighing)
 export const canReissue = (perms, weighing) => perms.price && !weighing.provisional
+// tare and net: whoever records weighings, until the partita mills; a validated one, administrators
+export const canEditWeights = (perms, weighing) => perms.manage && !weighing.provisional && !weighing.sync && !isLocked(weighing)
+  && (!weighing.is_validated || perms.editValidated)
 
 // --- operations waiting on this device (offline/outbox.js items) ---
 
@@ -109,7 +138,7 @@ const customerText = (customer, fallbackNumber) => {
   return [customer.customer_number, name].filter(Boolean).join(' ')
 }
 
-// The optimistic view of the operations waiting for a weighing (§3.7): the customer being
+// The optimistic view of the operations waiting for a weighing: the customer being
 // assigned, the validation being sent.
 function optimistic(items) {
   const view = { pending_customer: null, pending_validation: false }

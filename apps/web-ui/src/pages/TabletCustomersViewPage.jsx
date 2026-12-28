@@ -1,14 +1,16 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router-dom'
-import { EuiPageTemplate, EuiText } from '@elastic/eui'
+import { IconScale } from '@tabler/icons-react'
 import { can } from '../capabilities'
-import DataTable from '../components/DataTable'
 import { describeError, fetchAll, onDataChanged } from '../lib/api'
 import { formatTime } from '../lib/format'
 import { useNotificationContext } from '../notifications/NotificationProvider'
+import { DataTable, Page } from '../ui'
 
 const RELOAD_DELAY_MS = 300
+// the row a notification points at
+const HIGHLIGHT = { background: 'var(--mantine-primary-color-light)' }
 const FALLBACK_RELOAD_MS = 60_000
 
 export function normalizeText(value) {
@@ -61,11 +63,10 @@ export function rankCustomers(customers, text) {
     .map((item) => item.customer)
 }
 
-// The customers on the forklift's and the tablet's screen (docs/specs/fase-2-ux-offline.md
-// §2.3, WP8): the shared list with the search inside it (searchMode 'external': the relevance
-// stays here), filter Province, sorting from the columns, contacts and tax data hidden by
-// default. Whoever records weighings gets "New weighing" on each customer: it opens the manual
-// weighing with the customer set (/weighings?new=1&customer_id=<id>, WP6).
+// The customers on the forklift's and the tablet's screen: the search ranks by relevance here
+// (searchMode 'external'), contacts and tax data are hidden by default. Whoever records
+// weighings gets "New weighing" on each customer: the manual weighing with the customer set
+// (/weighings?new=1&customer_id=<id>).
 export default function TabletCustomersViewPage({ user }) {
   const { t } = useTranslation()
   const navigate = useNavigate()
@@ -92,8 +93,7 @@ export default function TabletCustomersViewPage({ user }) {
         setLastUpdated(new Date())
         setError('')
       } catch (loadError) {
-        // the tablet kept "loading" forever when the first load failed; a failed reload keeps
-        // the list it had, marked with its time
+        // a failed reload keeps the list it had, marked with its time
         if (loadError.name !== 'AbortError') setError(describeError(loadError, t('tablet_customers.load_failed')))
       } finally {
         if (!controller.signal.aborted) setLoading(false)
@@ -158,13 +158,13 @@ export default function TabletCustomersViewPage({ user }) {
 
   const primaryAction = canWeigh ? (customer) => ({
     name: t('tablet_customers.new_weighing'),
-    icon: 'scale',
+    icon: IconScale,
     onClick: () => navigate(`/weighings?new=1&customer_id=${encodeURIComponent(customer.id)}`),
     'data-test-subj': 'tablet-customers-new-weighing',
   }) : undefined
 
   const description = (
-    <EuiText size="s" color="subdued" component="span">
+    <>
       {t('tablet_customers.subtitle')}
       {' · '}
       <span data-test-subj="tablet-customers-updated">
@@ -172,41 +172,39 @@ export default function TabletCustomersViewPage({ user }) {
           ? t('tablet_customers.last_updated', { time: formatTime(lastUpdated, { seconds: true }) })
           : t('tablet_customers.initial_loading')}
       </span>
-    </EuiText>
+    </>
   )
 
   return (
-    <>
-      <EuiPageTemplate.Header pageTitle={t('tablet_customers.title')} description={description} />
-      <EuiPageTemplate.Section>
-        <DataTable
-          tableId="tablet-customers"
-          urlState
-          loading={loading}
-          error={error ? <span data-test-subj="tablet-customers-error">{error}</span> : undefined}
-          onRetry={() => { setLoading(true); setReloadKey((key) => key + 1) }}
-          stale={error && customers.length > 0 ? lastUpdated : undefined}
-          items={customerItems}
-          columns={columns}
-          searchMode="external"
-          onQueryChange={onQueryChange}
-          searchProps={{
-            placeholder: t('tablet_customers.search_placeholder'),
-            'aria-label': t('tablet_customers.search_label'),
-            'data-test-subj': 'tablet-customers-search',
-          }}
-          filters={[{ type: 'field_value_selection', field: 'province', name: t('tablet_customers.province'), multiSelect: false, searchThreshold: 8, options: provinceOptions }]}
-          primaryAction={primaryAction}
-          rowHeader="full_name"
-          caption={t('tablet_customers.caption')}
-          noItemsMessage={t('tablet_customers.none')}
-          rowProps={(customer) => ({
-            'data-customer-id': customer.id,
-            'data-test-subj': `tablet-customers-row-${customer.customer_number}`,
-            isSelected: highlightedCustomerId === customer.id,
-          })}
-        />
-      </EuiPageTemplate.Section>
-    </>
+    <Page title={t('tablet_customers.title')} description={description} help="tablet_customers">
+      <DataTable
+        tableId="tablet-customers"
+        urlState
+        loading={loading}
+        error={error ? <span data-test-subj="tablet-customers-error">{error}</span> : undefined}
+        onRetry={() => { setLoading(true); setReloadKey((key) => key + 1) }}
+        stale={error && customers.length > 0 ? lastUpdated : undefined}
+        items={customerItems}
+        columns={columns}
+        searchMode="external"
+        onQueryChange={onQueryChange}
+        searchProps={{
+          placeholder: t('tablet_customers.search_placeholder'),
+          'aria-label': t('tablet_customers.search_label'),
+          'data-test-subj': 'tablet-customers-search',
+        }}
+        filters={[{ type: 'field_value_selection', field: 'province', name: t('tablet_customers.province'), multiSelect: false, options: provinceOptions }]}
+        primaryAction={primaryAction}
+        rowHeader="full_name"
+        caption={t('tablet_customers.caption')}
+        noItemsMessage={t('tablet_customers.none')}
+        rowProps={(customer) => ({
+          'data-customer-id': customer.id,
+          'data-test-subj': `tablet-customers-row-${customer.customer_number}`,
+          'data-highlighted': highlightedCustomerId === customer.id || undefined,
+          style: highlightedCustomerId === customer.id ? HIGHLIGHT : undefined,
+        })}
+      />
+    </Page>
   )
 }

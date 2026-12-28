@@ -1,7 +1,7 @@
 {
   "portal": {
     "title": "Area cliente",
-    "pin_intro": "Inserisci il PIN stampato sulla ricevuta per vedere lo stato della partita, le pesate, l'olio, gli addebiti e la consegna.",
+    "pin_intro": "Inserisci il PIN della ricevuta per vedere la tua partita.",
     "pin_label": "PIN della ricevuta",
     "pin_help": "6 cifre, nel riquadro sotto il QR.",
     "unlock": "Apri l'area cliente",
@@ -46,7 +46,7 @@
     "col": {
       "date": "Data e ora",
       "gross": "Lordo",
-      "boxes": "Cassette",
+      "boxes": "Cassoni",
       "tare": "Tara",
       "net": "Netto",
       "provenance": "Provenienza",

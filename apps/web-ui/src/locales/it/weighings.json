@@ -14,7 +14,7 @@
     "total_placeholder": "Totale €",
     "weighing_number": "Pesata #{{id}}",
     "customer": "Cliente",
-    "change_customer": "Aggiorna cliente",
+    "change_customer": "Cambia cliente",
     "assign_customer": "Associa cliente",
     "quick_customer": "Nuovo cliente rapido",
     "quick_customer_submit": "Crea e associa",
@@ -52,14 +52,14 @@
     "validated_by": "da {{username}}",
     "validate": "Valida",
     "enqueue": "Inserisci in coda",
-    "unqueue": "Annulla coda",
+    "unqueue": "Togli dalla coda",
     "invalidate": "Annulla validazione",
-    "manual_open": "Pesata manuale",
+    "manual_open": "Nuova pesata",
     "refresh": "Aggiorna",
     "caption": "Elenco pesate",
-    "search": "Cerca pesate: cliente, fonte...",
-    "none": "Nessuna pesata trovata.",
-    "manual_title": "Inserimento pesata manuale",
+    "search": "Cerca per cliente o numero",
+    "none": "Nessuna pesata",
+    "manual_title": "Nuova pesata manuale",
     "date_time": "Data e ora",
     "gross": "Peso lordo",
     "tare_method": "Calcolo della tara",
@@ -72,6 +72,7 @@
     "tare_confirm": "Confermo la tara manuale",
     "net_preview": "Peso netto stimato",
     "movement_type": "Tipo di movimento",
-    "manual_submit": "Registra pesata"
+    "manual_submit": "Registra pesata",
+    "price_missing": "Imposta prezzo"
   }
 }

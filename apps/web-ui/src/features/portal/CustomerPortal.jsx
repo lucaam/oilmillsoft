@@ -2,8 +2,8 @@ import PortalDetails from './PortalDetails'
 import PortalPinForm from './PortalPinForm'
 import usePortal from './usePortal'
 
-// Slot of the customer portal (F5) under the public page of the QR (PublicWeighingPage): the
-// receipt's PIN form, or the partita it opened. Contract: { token } of the QR's link. Owner: F5.
+// The customer portal under the public page of the QR: the receipt's PIN form, or the partita
+// it opened. `token` is the QR link's.
 export default function CustomerPortal({ token }) {
   const portal = usePortal(token)
   if (!token) return null

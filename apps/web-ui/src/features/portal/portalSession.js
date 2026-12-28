@@ -1,12 +1,11 @@
-// Customer portal (F5, docs/specs/fase-2-funzioni-competitor.md §4 F5): the API of the portal
-// and the key the receipt's PIN gives. The key lives in sessionStorage (`oilmill-portal:<token>`),
-// for the tab only: it is a signed value valid 30 minutes, never personal data; the portal's
-// data stay in memory. Owner: F5.
+// The API of the customer portal and the key the receipt's PIN gives. The key lives in
+// sessionStorage (`oilmill-portal:<token>`), for the tab only: a signed value valid 30 minutes,
+// never personal data; the portal's data stay in memory.
 import { ApiError, apiFetch, apiFetchBlob } from '../../lib/api'
 
 export const PORTAL_KEY_HEADER = 'X-Portal-Key'
 export const PORTAL_STORAGE_PREFIX = 'oilmill-portal:'
-// while the partita waits or mills the page reloads it (the spec's 60 seconds)
+// while the partita waits or mills the page reloads it
 export const PORTAL_REFRESH_MS = 60_000
 export const LIVE_STATUSES = ['registered', 'accepted', 'queued', 'milling']
 export const PIN_LENGTH = 6

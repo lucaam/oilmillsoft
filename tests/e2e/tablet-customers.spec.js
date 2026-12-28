@@ -35,7 +35,7 @@ test.describe('Vista tablet dei clienti', () => {
     await page.locator('[data-test-subj="tablet-customers-search"]').fill('C0051')
     const card = page.locator('[data-test-subj="tablet-customers-row-C0051"]')
     await expect(card).toBeVisible()
-    await expect(page.locator('[data-test-subj="data-table"] .euiTableHeaderMobile')).toBeVisible()
+    await expect(page.locator('[data-test-subj="data-table-cards"]')).toBeVisible()
     const action = card.locator('[data-test-subj="tablet-customers-new-weighing"]')
     await expect(action).toBeVisible()
     // full width in the card, and a touch target

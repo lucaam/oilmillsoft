@@ -1,0 +1,80 @@
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { cleanNotifications } from '@mantine/notifications'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { renderUi } from '../../../test/renderUi'
+import CultivarsModal from '../CultivarsModal'
+import ProvenanceFlyout from '../ProvenanceFlyout'
+
+const json = (data, status = 200) => Promise.resolve(new Response(status === 204 ? null : JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } }))
+
+let cultivars
+let calls
+beforeEach(() => {
+  cultivars = [{ id: 1, name: 'Coratina', is_active: true }, { id: 2, name: 'Leccino', is_active: true }]
+  calls = []
+  vi.stubGlobal('fetch', vi.fn((url, init = {}) => {
+    const path = String(url).replace('/api/v1', '')
+    const method = init.method || 'GET'
+    calls.push({ method, path, body: init.body ? JSON.parse(init.body) : null })
+    if (method === 'GET' && path.startsWith('/cultivars/')) return json(path.includes('active=1') ? cultivars.filter((c) => c.is_active) : cultivars)
+    if (method === 'PATCH' && path === '/cultivars/2/') {
+      const body = JSON.parse(init.body)
+      cultivars = cultivars.map((c) => (c.id === 2 ? { ...c, ...body } : c))
+      return json(cultivars[1])
+    }
+    if (method === 'DELETE' && path === '/cultivars/1/') return json({ detail: 'Cultivar già usata in alcune pesate: disattivala invece di eliminarla.', code: 'cultivar_in_use' }, 409)
+    if (method === 'DELETE' && path === '/cultivars/2/') {
+      cultivars = cultivars.filter((c) => c.id !== 2)
+      return json(null, 204)
+    }
+    if (path.startsWith('/weighings/7/provenance/')) {
+      return json({ weighing_id: 7, version: 3, customer_id: null, can_edit: true, cultivar_id: null, cultivar: null, harvest_date: null, harvest_method: '', is_organic: false, certification: '', certification_name: '', parcels: [] })
+    }
+    throw new Error(`unexpected request: ${method} ${path}`)
+  }))
+})
+
+afterEach(() => cleanNotifications())
+
+const writes = () => calls.filter((call) => call.method !== 'GET').map(({ method, path, body }) => ({ method, path, body }))
+
+describe('the cultivars of the mill', () => {
+  it('are managed from the provenance by administrators only', async () => {
+    const { unmount } = renderUi(<ProvenanceFlyout weighing={{ id: 7 }} user={{ role: 'admin' }} onClose={vi.fn()} />, { router: false })
+    fireEvent.click(await screen.findByTestId('prov-cultivars-manage'))
+    expect(await screen.findByTestId('cultivar-row-1')).toBeInTheDocument()
+    unmount()
+    renderUi(<ProvenanceFlyout weighing={{ id: 7 }} user={{ role: 'office' }} onClose={vi.fn()} />, { router: false })
+    await screen.findByTestId('prov-organic')
+    expect(screen.queryByTestId('prov-cultivars-manage')).not.toBeInTheDocument()
+  })
+
+  it('renames and turns off a cultivar, and tells the drawer', async () => {
+    const onChanged = vi.fn()
+    renderUi(<CultivarsModal onClose={vi.fn()} onChanged={onChanged} />, { router: false })
+    fireEvent.change(await screen.findByTestId('cultivar-name-2'), { target: { value: ' Leccino di Puglia ' } })
+    fireEvent.click(screen.getByTestId('cultivar-rename-2'))
+    await waitFor(() => expect(screen.getByTestId('cultivar-name-2')).toHaveDisplayValue('Leccino di Puglia'))
+    fireEvent.click(screen.getByTestId('cultivar-active-2'))
+    await waitFor(() => expect(screen.getByTestId('cultivar-active-2')).not.toBeChecked())
+    expect(writes()).toEqual([
+      { method: 'PATCH', path: '/cultivars/2/', body: { name: 'Leccino di Puglia' } },
+      { method: 'PATCH', path: '/cultivars/2/', body: { is_active: false } },
+    ])
+    expect(onChanged).toHaveBeenCalledTimes(2)
+  })
+
+  it('deletes only after the confirmation, and says why a used one cannot go', async () => {
+    renderUi(<CultivarsModal onClose={vi.fn()} onChanged={vi.fn()} />, { router: false })
+    fireEvent.click(await screen.findByTestId('cultivar-delete-1'))
+    expect(writes()).toEqual([])
+    fireEvent.click(screen.getByTestId('cultivar-delete-confirm-1'))
+    expect(await screen.findByTestId('cultivar-error-1')).toHaveTextContent('disattivala invece di eliminarla')
+
+    fireEvent.click(screen.getByTestId('cultivar-delete-2'))
+    fireEvent.click(screen.getByTestId('cultivar-delete-confirm-2'))
+    await waitFor(() => expect(screen.queryByTestId('cultivar-row-2')).not.toBeInTheDocument())
+    expect(writes().map(({ method, path }) => `${method} ${path}`)).toEqual(['DELETE /cultivars/1/', 'DELETE /cultivars/2/'])
+    expect(within(screen.getByTestId('cultivars-modal')).getByTestId('cultivar-row-1')).toBeInTheDocument()
+  })
+})
