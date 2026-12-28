@@ -144,7 +144,7 @@ test.describe('Modifica dei clienti', () => {
         await expect(modal).toContainText('+393331110048')
         await expect(modal).toContainText('+393330000048')
         await expect(form(page)).toHaveCount(0)
-        await modal.locator('[data-test-subj="conflict-field-mobile-mine"] input').check()
+        await modal.locator('[data-test-subj="conflict-field-mobile-mine"]').check()
         const applied = page.waitForResponse((response) => customerPatch(customer.id)(response) && response.status() === 200)
         await modal.locator('[data-test-subj="conflict-confirm"]').click()
         const response = await applied

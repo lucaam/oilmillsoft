@@ -88,6 +88,14 @@ describe('NotificationPanel', () => {
     expect(screen.getByTestId('notification-item')).toHaveAttribute('data-event', 'oil_correction.requested')
   })
 
+  it('has one title, the label of the dialog', () => {
+    renderPanel()
+    const title = screen.getByRole('heading', { name: 'Centro notifiche' })
+    expect(screen.getAllByRole('heading', { name: 'Centro notifiche' })).toHaveLength(1)
+    expect(title).toHaveAttribute('id', 'notifications-panel-title')
+    expect(screen.getByRole('dialog')).toHaveAttribute('aria-labelledby', 'notifications-panel-title')
+  })
+
   it('labels the office types among the preferences', () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(json(SUMMARY)))
     renderPanel()

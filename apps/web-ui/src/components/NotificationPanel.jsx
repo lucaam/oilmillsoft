@@ -39,7 +39,10 @@ export default function NotificationPanel({
       onClose={onClose}
       position="right"
       size={layout === 'phone' ? '100%' : 460}
-      title={<Text component="h2" fw={650} fz="lg">{t('notifications_panel.title')}</Text>}
+      // the title is <h2 id="notifications-panel-title">, the dialog is labelled by it
+      id="notifications-panel"
+      title={t('notifications_panel.title')}
+      styles={{ title: { fontWeight: 650, fontSize: 'var(--mantine-font-size-lg)' } }}
       closeButtonProps={{ 'aria-label': t('ui.close'), 'data-test-subj': 'drawer-close' }}
       attributes={{ content: { 'data-test-subj': 'notifications-panel' } }}
     >
