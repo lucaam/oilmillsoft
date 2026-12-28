@@ -1,5 +1,6 @@
 import { configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { EuiProvider } from '@elastic/eui'
+import { cleanNotifications, notificationsStore } from '@mantine/notifications'
 import { MemoryRouter, useLocation } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import undoStore from '../../lib/undoStore'
@@ -8,13 +9,12 @@ import { ConnectivityProvider } from '../../offline/ConnectivityProvider'
 // the whole page renders (table, flyouts): slow in jsdom when the suite runs in parallel
 configure({ asyncUtilTimeout: 10_000 })
 
-const toasts = []
 vi.mock('../../notifications/NotificationProvider', () => ({
-  useNotificationContext: () => ({ addToast: (toast) => toasts.push(toast), focusTarget: null, clearFocusTarget: vi.fn() }),
+  useNotificationContext: () => ({ addToast: vi.fn(), focusTarget: null, clearFocusTarget: vi.fn() }),
 }))
 
-// The ADM-1 slot of the customer's DDT (amministrazione-sian-pacchetti.md §2 E0): empty as the
-// placeholder unless a test gives it an action, to check where the page mounts it.
+// The customer's document feature: no actions unless a test gives it some, to check where the
+// page mounts it.
 const { customerDocument } = vi.hoisted(() => ({ customerDocument: { current: null } }))
 vi.mock('../../features/compliance/useCustomerDocumentActions', () => ({
   default: () => customerDocument.current ?? { actions: [], element: null, onWeighingCreated: async () => {} },
@@ -56,7 +56,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
-  toasts.length = 0
+  cleanNotifications()
   undoStore.clearLastAction()
   customerDocument.current = null
 })
@@ -81,7 +81,10 @@ function renderPage({ user = OFFICE, url = '/weighings' } = {}) {
 
 const row = (subject) => screen.findByTestId(`weighing-row-${subject}`)
 // the titles of the toasts shown so far
-const toastTitles = () => toasts.map((toast) => toast.title)
+const toastTitles = () => {
+  const { notifications, queue } = notificationsStore.getState()
+  return [...notifications, ...queue].map((toast) => toast.title)
+}
 // the customer the picker of the manual weighing shows
 const pickedCustomer = (flyout) => within(flyout).getByDisplayValue('C0041 - Cliente E2E 41')
 

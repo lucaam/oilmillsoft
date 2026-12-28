@@ -1,6 +1,5 @@
-import { configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { EuiProvider } from '@elastic/eui'
-import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
+import { configure, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { Route, Routes, useLocation } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 configure({ asyncUtilTimeout: 10_000 })
@@ -9,6 +8,7 @@ vi.mock('../../notifications/NotificationProvider', () => ({
   useNotificationContext: () => ({ addToast: vi.fn(), focusTarget: null, clearFocusTarget: vi.fn() }),
 }))
 
+import { renderUi } from '../../test/renderUi'
 import TabletCustomersViewPage, { rankCustomers } from '../TabletCustomersViewPage'
 
 const customer = (id, number, name, extra = {}) => ({ id, customer_number: number, full_name: name, city: 'Bari', province: 'BA', ...extra })
@@ -31,15 +31,12 @@ function Where() {
   return <p data-test-subj="where">{`${location.pathname}${location.search}`}</p>
 }
 
-const renderPage = (role) => render(
-  <EuiProvider colorMode="light">
-    <MemoryRouter initialEntries={['/tablet_customers']}>
-      <Routes>
-        <Route path="/tablet_customers" element={<TabletCustomersViewPage user={{ role, username: `e2e.${role}` }} />} />
-        <Route path="/weighings" element={<Where />} />
-      </Routes>
-    </MemoryRouter>
-  </EuiProvider>,
+const renderPage = (role) => renderUi(
+  <Routes>
+    <Route path="/tablet_customers" element={<TabletCustomersViewPage user={{ role, username: `e2e.${role}` }} />} />
+    <Route path="/weighings" element={<Where />} />
+  </Routes>,
+  { route: '/tablet_customers' },
 )
 
 describe('rankCustomers', () => {

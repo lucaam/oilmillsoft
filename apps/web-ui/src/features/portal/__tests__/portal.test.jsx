@@ -1,5 +1,5 @@
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { EuiProvider } from '@elastic/eui'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { renderUi } from '../../../test/renderUi'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import i18n from '../../../i18n'
 
@@ -67,7 +67,7 @@ const json = (status, body) => ({
 })
 
 function renderPortal() {
-  return render(<EuiProvider colorMode="light"><CustomerPortal token={TOKEN} /></EuiProvider>)
+  return renderUi(<CustomerPortal token={TOKEN} />, { router: false })
 }
 
 const headerOf = (call, name) => new Headers(call[1]?.headers).get(name)

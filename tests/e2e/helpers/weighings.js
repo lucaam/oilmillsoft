@@ -85,9 +85,12 @@ async function openManualWeighing(page) {
   return flyout
 }
 
-// A customer in a CustomerComboBox (the manual flyout, the assign modal): search by number.
+// A customer in a picker, searched by number: EUI's CustomerComboBox (the subject on its
+// wrapper, the input a combobox) or the shared CustomerPicker (the subject on its input).
 async function pickCustomer(page, container, customerNumber, { picker } = {}) {
-  const box = picker ? container.locator(`[data-test-subj="${picker}"]`).getByRole('combobox') : container.getByRole('combobox').first()
+  const box = picker
+    ? container.locator(`[data-test-subj="${picker}"]`).getByRole('combobox').or(container.locator(`input[data-test-subj="${picker}"]`)).first()
+    : container.getByRole('combobox').or(container.locator('input[aria-haspopup="listbox"]')).first()
   await box.fill(customerNumber)
   // option names include search-highlight markers, so match on the customer code
   await page.getByRole('listbox').getByRole('option', { name: new RegExp(customerNumber) }).click()

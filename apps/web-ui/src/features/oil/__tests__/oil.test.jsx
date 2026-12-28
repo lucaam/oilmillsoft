@@ -1,16 +1,16 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { EuiProvider } from '@elastic/eui'
+import { act, fireEvent, screen, waitFor } from '@testing-library/react'
+import { renderUi } from '../../../test/renderUi'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import OilQuantityField from '../OilQuantityField'
 import OilSummary from '../OilSummary'
 import { OIL_UNIT_STORAGE_KEY, loadOilSettings, readOilUnit, resetOilSettingsForTests, writeOilUnit } from '../oilSettings'
 import { bothUnits, yieldPercent } from '../oilYield'
 
-// F1 (fase-2-funzioni-competitor.md): oil in kg or litres, the other unit and the yield % in
-// the help text, the summary "52,40 L · 48,00 kg · resa 14,39 %" and the low-yield badge.
+// Oil in kg or litres, the other unit and the yield % in the help text, the summary
+// "52,40 L · 48,00 kg · resa 14,39 %" and the low-yield badge.
 const ticket = { id: 7, olives_kg: '333.50', status: 'completed' }
 const batch = { id: 41, oil_liters: '52.40', oil_kg: '48.00', oil_density_kg_per_l: '0.9160', oil_measured_unit: 'l', yield_percent: '14.39', oil_yield_l_per_kg: '0.157' }
-const wrap = (node) => render(<EuiProvider colorMode="light">{node}</EuiProvider>)
+const wrap = (node) => renderUi(node, { router: false })
 
 let settings
 let requests
@@ -59,7 +59,6 @@ describe('OilQuantityField', () => {
     wrap(<OilQuantityField ticket={ticket} batch={null} value="52.4" unit="l" onChange={() => {}} />)
     const field = screen.getByTestId('queue-batch-liters')
     expect(field).toHaveDisplayValue('52.4')
-    expect(field).toHaveAttribute('step', '0.01')
     expect(field).toHaveAttribute('inputmode', 'decimal')
     expect(screen.getByLabelText('Litri di olio')).toBe(field)
     await waitFor(() => expect(screen.getByTestId('oil-help')).toHaveTextContent('pari a 48,00 kg · resa 14,39 %'))
@@ -144,7 +143,7 @@ describe('OilSummary', () => {
   it('says when no oil was recorded, and shows nothing without a batch', () => {
     const { container, rerender } = wrap(<OilSummary ticket={ticket} batch={{ id: 41, oil_liters: '0.00', oil_kg: null }} />)
     expect(screen.getByTestId('oil-not-recorded')).toHaveTextContent('Olio non registrato')
-    rerender(<EuiProvider colorMode="light"><OilSummary ticket={ticket} batch={null} /></EuiProvider>)
+    rerender(<OilSummary ticket={ticket} batch={null} />)
     expect(container).toBeEmptyDOMElement()
   })
 

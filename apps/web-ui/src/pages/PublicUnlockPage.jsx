@@ -1,24 +1,12 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import {
-  EuiPanel,
-  EuiTitle,
-  EuiText,
-  EuiForm,
-  EuiFormRow,
-  EuiFieldText,
-  EuiButton,
-  EuiButtonEmpty,
-  EuiCallOut,
-  EuiSpacer,
-  EuiFlexGroup,
-  EuiFlexItem,
-  EuiPageTemplate,
-} from '@elastic/eui'
+import { Button, Container, Group, Paper, Stack, Text, Title } from '@mantine/core'
+import { IconExternalLink, IconLockOpen } from '@tabler/icons-react'
 import { ApiError, apiFetch } from '../lib/api'
+import { DateField, ErrorAlert } from '../ui'
 
-// The link comes from the QR code, which the public TV shows to everybody: the full date of
-// birth (not the year alone) is what keeps the full name private.
+// The QR is on the public TV, seen by everybody: the full date of birth (not the year alone)
+// keeps the full name private.
 export default function PublicUnlockPage() {
   const { t } = useTranslation()
   const token = new URLSearchParams(window.location.search).get('t')
@@ -51,58 +39,45 @@ export default function PublicUnlockPage() {
   }
 
   return (
-    <EuiPageTemplate.Section restrictWidth={600}>
-      <EuiPanel paddingSize="l" hasBorder>
-        <EuiTitle size="m"><h1>{t('public_unlock.title')}</h1></EuiTitle>
-        <EuiSpacer size="s" />
-        <EuiText color="subdued"><p>{t('public_unlock.intro')}</p></EuiText>
-        {!token && (
-          <>
-            <EuiSpacer size="m" />
-            <EuiCallOut color="danger" title={t('public_unlock.invalid_link_title')} size="s">
-              <p>{t('public_unlock.invalid_link_body')}</p>
-            </EuiCallOut>
-          </>
-        )}
-        {token && (
-          <EuiForm component="form" onSubmit={submit}>
-            <EuiSpacer size="m" />
-            <EuiFormRow label={t('public_unlock.birth_date_label')}>
-              <EuiFieldText
-                type="date"
-                value={birthDate}
-                onChange={(event) => setBirthDate(event.target.value)}
-                data-test-subj="public-unlock-birth-date"
-              />
-            </EuiFormRow>
-            <EuiSpacer size="m" />
-            <EuiFlexGroup gutterSize="s">
-              <EuiFlexItem grow={false}>
-                <EuiButton type="submit" fill isLoading={loading} data-test-subj="public-unlock-submit">
-                  {t('public_unlock.submit')}
-                </EuiButton>
-              </EuiFlexItem>
-              <EuiFlexItem grow={false}>
-                <EuiButtonEmpty iconType="external" href="/public_queue" target="_blank" data-test-subj="public-unlock-open-queue">
-                  {t('public_unlock.open_queue')}
-                </EuiButtonEmpty>
-              </EuiFlexItem>
-            </EuiFlexGroup>
-            {error && (
-              <>
-                <EuiSpacer size="m" />
-                <EuiCallOut color="danger" size="s" title={error} />
-              </>
-            )}
-            {result && (
-              <>
-                <EuiSpacer size="m" />
-                <EuiCallOut color="success" size="s" title={<>{t('public_unlock.name_label')}: <strong>{result}</strong></>} />
-              </>
-            )}
-          </EuiForm>
-        )}
-      </EuiPanel>
-    </EuiPageTemplate.Section>
+    <Container size={600} py="xl">
+      <Paper withBorder p="lg">
+        <Stack gap="md">
+          <Title order={1} size="h3">{t('public_unlock.title')}</Title>
+          <Text c="dimmed">{t('public_unlock.intro')}</Text>
+          {!token && (
+            <ErrorAlert error={t('public_unlock.invalid_link_title')} data-test-subj="public-unlock-invalid-link">
+              {t('public_unlock.invalid_link_body')}
+            </ErrorAlert>
+          )}
+          {token && (
+            <form onSubmit={submit} noValidate>
+              <Stack gap="md">
+                <DateField
+                  label={t('public_unlock.birth_date_label')}
+                  value={birthDate}
+                  onChange={setBirthDate}
+                  data-test-subj="public-unlock-birth-date"
+                />
+                <Group gap="sm">
+                  <Button type="submit" leftSection={<IconLockOpen size={16} />} loading={loading} data-test-subj="public-unlock-submit">
+                    {t('public_unlock.submit')}
+                  </Button>
+                  <Button component="a" href="/public_queue" target="_blank" variant="subtle" leftSection={<IconExternalLink size={16} />} data-test-subj="public-unlock-open-queue">
+                    {t('public_unlock.open_queue')}
+                  </Button>
+                </Group>
+                <ErrorAlert error={error} data-test-subj="public-unlock-error" />
+                {result && (
+                  <Paper withBorder p="md" data-test-subj="public-unlock-result">
+                    <Text size="xs" c="dimmed">{t('public_unlock.name_label')}</Text>
+                    <Text size="xl" fw={700}>{result}</Text>
+                  </Paper>
+                )}
+              </Stack>
+            </form>
+          )}
+        </Stack>
+      </Paper>
+    </Container>
   )
 }

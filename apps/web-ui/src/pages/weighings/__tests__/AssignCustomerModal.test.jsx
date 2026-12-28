@@ -1,8 +1,7 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { EuiProvider } from '@elastic/eui'
-import { MemoryRouter } from 'react-router-dom'
+import { fireEvent, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ConnectivityProvider } from '../../../offline/ConnectivityProvider'
+import { renderUi } from '../../../test/renderUi'
 import AssignCustomerModal from '../AssignCustomerModal'
 
 const OFFICE = { id: 2, username: 'e2e.office', role: 'office' }
@@ -30,14 +29,10 @@ beforeEach(() => {
 })
 
 function renderModal(weighing, onDone = vi.fn()) {
-  render(
-    <EuiProvider colorMode="light">
-      <MemoryRouter>
-        <ConnectivityProvider user={OFFICE}>
-          <AssignCustomerModal weighing={weighing} onClose={vi.fn()} onDone={onDone} />
-        </ConnectivityProvider>
-      </MemoryRouter>
-    </EuiProvider>,
+  renderUi(
+    <ConnectivityProvider user={OFFICE}>
+      <AssignCustomerModal weighing={weighing} onClose={vi.fn()} onDone={onDone} />
+    </ConnectivityProvider>,
   )
   return onDone
 }

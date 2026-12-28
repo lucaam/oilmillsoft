@@ -3,6 +3,7 @@
 // weighing e2e-W5: Giuseppe D'Angelo, validated, 410 kg; its price is restored in `finally`.
 const { test, expect } = require('@playwright/test')
 const { apiAs } = require('./authHelper')
+const { openRowMenu } = require('./helpers/lists')
 const { WEIGHINGS_PAGE, patch, row, weighingByRef } = require('./helpers/weighings')
 
 const pricePatch = (page) => page.waitForResponse((resp) => /\/api\/v1\/weighings\/\d+\/$/.test(resp.url()) && resp.request().method() === 'PATCH')
@@ -125,7 +126,7 @@ test.describe('Prezzo delle pesate', () => {
     await page.goto(WEIGHINGS_PAGE)
     await showW5(page)
     const line = row(page, 'e2e-W5')
-    await line.locator('[data-test-subj="euiCollapsedItemActionsButton"]').click()
+    await openRowMenu(line)
     await page.getByRole('menuitem', { name: /Rigenera link pubblico|Reissue public link/ }).click()
     await expect(page.locator('body')).toContainText(/Link pubblico rigenerato|Public link reissued/)
 

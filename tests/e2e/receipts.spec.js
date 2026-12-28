@@ -15,14 +15,12 @@ let weighing = null
 
 const receiptAnswer = (page, id) => page.waitForResponse((response) => response.request().method() === 'POST' && response.url().endsWith(`/api/v1/weighings/${id}/receipt/`))
 
-// The row's receipt action: in the ⋯ menu when EUI collapses the actions, else in the row.
+// The row's receipt action, in its ⋯ menu.
 async function openReceipt(page, weighingId) {
   const line = row(page, weighingId)
   await expect(line).toBeVisible()
-  const menu = line.locator('[data-test-subj="euiCollapsedItemActionsButton"]')
-  if (await menu.count()) await openRowMenu(line)
-  const action = (await menu.count()) ? page.locator('[data-test-subj="receipt-open"]') : line.locator('[data-test-subj="receipt-open"]')
-  await action.first().click()
+  await openRowMenu(line)
+  await page.locator('[data-test-subj="receipt-open"]').first().click()
   const modal = page.locator('[data-test-subj="receipt-modal"]')
   await expect(modal).toBeVisible()
   return modal

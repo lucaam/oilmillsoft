@@ -1,20 +1,17 @@
 import { useTranslation } from 'react-i18next'
-import { EuiBadge, EuiText } from '@elastic/eui'
+import { Box, Text } from '@mantine/core'
+import { StatusBadge } from '../../ui'
 import { batchYieldPercent, hasOil, kilosText, litersText, oilYieldText, percentText } from './oilYield'
 import { useOilSettings } from './oilSettings'
 
-// The oil recorded for a partita (docs/specs/fase-2-funzioni-competitor.md F1 and §5.5): on the
-// "Pronte" cards inside `queue-batch-oil`, and in the archive. Owner: WP-OLIO.
-// Contract: { ticket, batch }: "52,40 L · 48,00 kg · resa 14,39 %" with the litres per kg under
-// it, and the `oil-yield-below` badge when the yield is under the expected one (the setting
-// comes with /app-settings/ to every queue operator, the tablet included).
-// A batch without oil says so (`oil-not-recorded`).
+// The oil of a partita on the queue cards and in the archive: "52,40 L · 48,00 kg · resa 14,39 %",
+// the litres per kg under it, and a badge when the yield is under the expected one.
 export default function OilSummary({ ticket, batch }) {
   const { t } = useTranslation()
   const { expectedYield } = useOilSettings()
   if (!batch) return null
   if (!hasOil(batch)) {
-    return <EuiText size="s" color="subdued" data-test-subj="oil-not-recorded">{t('oil.not_recorded')}</EuiText>
+    return <Text size="sm" c="dimmed" data-test-subj="oil-not-recorded">{t('oil.not_recorded')}</Text>
   }
   const percent = batchYieldPercent(ticket, batch)
   const parts = []
@@ -24,15 +21,15 @@ export default function OilSummary({ ticket, batch }) {
   const perKg = oilYieldText(t, batch.oil_liters, ticket, batch)
   const below = expectedYield !== null && percent !== null && percent < expectedYield
   return (
-    <EuiText size="s">
-      <strong data-test-subj="oil-summary">{parts.join(' · ')}</strong>
+    <Box fz="sm">
+      <Text span inherit fw={700} data-test-subj="oil-summary">{parts.join(' · ')}</Text>
       {below && (
         <>
           {' '}
-          <EuiBadge color="warning" data-test-subj="oil-yield-below">{t('oil.yield_below', { value: percentText(expectedYield) })}</EuiBadge>
+          <StatusBadge tone="warning" data-test-subj="oil-yield-below">{t('oil.yield_below', { value: percentText(expectedYield) })}</StatusBadge>
         </>
       )}
-      {perKg && <EuiText size="xs" color="subdued">{perKg}</EuiText>}
-    </EuiText>
+      {perKg && <Text size="xs" c="dimmed">{perKg}</Text>}
+    </Box>
   )
 }

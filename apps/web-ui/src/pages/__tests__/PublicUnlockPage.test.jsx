@@ -1,13 +1,13 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { EuiProvider } from '@elastic/eui'
+import { fireEvent, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { renderUi } from '../../test/renderUi'
 import PublicUnlockPage from '../PublicUnlockPage'
 
 const answer = (data, status = 200) => ({ ok: status < 400, status, headers: new Headers(), json: async () => data })
 
 function renderPage(search = '?t=tok-abc') {
   window.history.replaceState(null, '', `/public/unlock${search}`)
-  return render(<EuiProvider colorMode="light"><PublicUnlockPage /></EuiProvider>)
+  return renderUi(<PublicUnlockPage />, { router: false })
 }
 
 afterEach(() => {

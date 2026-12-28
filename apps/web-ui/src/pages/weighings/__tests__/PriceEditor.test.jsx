@@ -1,14 +1,11 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { EuiProvider } from '@elastic/eui'
-import { MemoryRouter } from 'react-router-dom'
+import { fireEvent, screen, waitFor } from '@testing-library/react'
+import { cleanNotifications, notificationsStore } from '@mantine/notifications'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ConnectivityProvider } from '../../../offline/ConnectivityProvider'
 import { resetNetworkForTests } from '../../../offline/network'
+import { renderUi } from '../../../test/renderUi'
 
-const toasts = []
-vi.mock('../../../notifications/NotificationProvider', () => ({
-  useNotificationContext: () => ({ addToast: (toast) => toasts.push(toast) }),
-}))
+const toasts = () => notificationsStore.getState().notifications
 
 import PriceEditor from '../PriceEditor'
 import WeighingDetailFlyout from '../WeighingDetailFlyout'
@@ -16,13 +13,13 @@ import WeighingDetailFlyout from '../WeighingDetailFlyout'
 // Seed weighing e2e-W5: 410 kg. Prices per kg have 4 decimals with the price list (F3: a price
 // per quintal divided by 100).
 const weighing = (price, change = {}) => ({ id: 5, version: 4, net_kg: '410.000', applied_price_per_kg: price, is_validated: false, ...change })
-const renderEditor = (price, { onSaved = vi.fn(), change } = {}) => render(
-  <EuiProvider colorMode="light"><PriceEditor weighing={weighing(price, change)} onSaved={onSaved} /></EuiProvider>,
+const renderEditor = (price, { onSaved = vi.fn(), change } = {}) => renderUi(
+  <PriceEditor weighing={weighing(price, change)} onSaved={onSaved} />, { router: false },
 )
 const answer = (data, status = 200) => ({ ok: status < 400, status, headers: new Headers(), json: async () => data })
 
 afterEach(() => {
-  toasts.length = 0
+  cleanNotifications()
 })
 
 describe('PriceEditor', () => {
@@ -61,7 +58,7 @@ describe('PriceEditor', () => {
     expect(options.method).toBe('PATCH')
     expect(options.headers['If-Match']).toBe('"4"')
     expect(JSON.parse(options.body)).toEqual({ applied_price_per_kg: '0.25' })
-    expect(toasts.at(-1)).toMatchObject({ color: 'success' })
+    expect(toasts().at(-1)).toMatchObject({ color: 'green', title: 'Prezzo salvato' })
   })
 
   it('says the weighing changed meanwhile (412) and has the page read it again', async () => {
@@ -79,15 +76,11 @@ describe('PriceEditor', () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(answer({ detail: 'cambiata', code: 'version_mismatch', current_version: 6 }, 412)))
     const perms = { price: true, editValidated: true }
     const flyout = (w) => (
-      <EuiProvider colorMode="light">
-        <MemoryRouter>
-          <ConnectivityProvider user={{ id: 1, role: 'admin' }}>
-            <WeighingDetailFlyout weighing={w} perms={perms} onClose={() => {}} onPriceSaved={() => {}} />
-          </ConnectivityProvider>
-        </MemoryRouter>
-      </EuiProvider>
+      <ConnectivityProvider user={{ id: 1, role: 'admin' }}>
+        <WeighingDetailFlyout weighing={w} perms={perms} onClose={() => {}} onPriceSaved={() => {}} />
+      </ConnectivityProvider>
     )
-    const { rerender } = render(flyout(weighing('0.15')))
+    const { rerender } = renderUi(flyout(weighing('0.15')))
     fireEvent.change(screen.getByTestId('weighing-price'), { target: { value: '0.30' } })
     fireEvent.click(screen.getByTestId('weighing-price-save'))
     expect(await screen.findByTestId('weighing-price-conflict')).toHaveTextContent(/modificat|changed/i)
@@ -104,12 +97,12 @@ describe('PriceEditor', () => {
   })
 
   describe('a new version from the server (another device, the live refresh)', () => {
-    const editor = (w, onSaved = vi.fn()) => <EuiProvider colorMode="light"><PriceEditor weighing={w} onSaved={onSaved} /></EuiProvider>
+    const editor = (w, onSaved = vi.fn()) => <PriceEditor weighing={w} onSaved={onSaved} />
 
     it('keeps an edit in progress and saves it on the version it was typed on: 412, not lost', async () => {
       const fetchMock = vi.fn().mockResolvedValue(answer({ detail: 'cambiata', code: 'version_mismatch', current_version: 5 }, 412))
       vi.stubGlobal('fetch', fetchMock)
-      const { rerender } = render(editor(weighing('0.15')))
+      const { rerender } = renderUi(editor(weighing('0.15')), { router: false })
       fireEvent.change(screen.getByTestId('weighing-price'), { target: { value: '0.40' } })
 
       rerender(editor(weighing('0.3100', { version: 5 })))
@@ -126,7 +119,7 @@ describe('PriceEditor', () => {
     it('moves an untouched editor to the server\'s price and version', async () => {
       const fetchMock = vi.fn().mockResolvedValue(answer({ id: 5, version: 6 }))
       vi.stubGlobal('fetch', fetchMock)
-      const { rerender } = render(editor(weighing('0.15')))
+      const { rerender } = renderUi(editor(weighing('0.15')), { router: false })
 
       rerender(editor(weighing('0.3100', { version: 5 })))
       expect(screen.getByTestId('weighing-price')).toHaveDisplayValue('0.31')
@@ -144,7 +137,7 @@ describe('PriceEditor', () => {
         .mockResolvedValueOnce(answer({ id: 5, version: 6 }))
       vi.stubGlobal('fetch', fetchMock)
       const onSaved = vi.fn()
-      render(editor(weighing('0.15'), onSaved))
+      renderUi(editor(weighing('0.15'), onSaved), { router: false })
 
       fireEvent.change(screen.getByTestId('weighing-price'), { target: { value: '0.25' } })
       fireEvent.click(screen.getByTestId('weighing-price-save'))
@@ -178,19 +171,9 @@ describe('PriceEditor', () => {
 })
 
 function renderEditorOffline() {
-  return render(
-    <EuiProvider colorMode="light">
-      <OfflineContext>
-        <PriceEditor weighing={weighing('0.15')} onSaved={vi.fn()} />
-      </OfflineContext>
-    </EuiProvider>,
-  )
-}
-
-function OfflineContext({ children }) {
-  return (
-    <MemoryRouter>
-      <ConnectivityProvider user={{ id: 1, role: 'office', username: 'e2e.office' }}>{children}</ConnectivityProvider>
-    </MemoryRouter>
+  return renderUi(
+    <ConnectivityProvider user={{ id: 1, role: 'office', username: 'e2e.office' }}>
+      <PriceEditor weighing={weighing('0.15')} onSaved={vi.fn()} />
+    </ConnectivityProvider>,
   )
 }

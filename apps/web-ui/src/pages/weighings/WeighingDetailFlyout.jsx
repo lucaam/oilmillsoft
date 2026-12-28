@@ -1,42 +1,26 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import {
-  EuiButton,
-  EuiButtonEmpty,
-  EuiCallOut,
-  EuiDescriptionList,
-  EuiFlexGroup,
-  EuiFlexItem,
-  EuiFlyout,
-  EuiFlyoutBody,
-  EuiFlyoutFooter,
-  EuiFlyoutHeader,
-  EuiHorizontalRule,
-  EuiSpacer,
-  EuiText,
-  EuiTitle,
-} from '@elastic/eui'
-import useLayoutMode, { TOUCH_TARGET } from '../../hooks/useLayoutMode'
-import { formatDateTime, formatEuro, formatNumber, formatPricePerKg } from '../../lib/format'
+import { Alert, Box, Button, Divider, Group, SimpleGrid, Stack, Text, Title } from '@mantine/core'
+import { IconAlertTriangle } from '@tabler/icons-react'
+import useLayoutMode from '../../hooks/useLayoutMode'
+import { formatDateTime, formatEuro, formatPricePerKg, formatWeight } from '../../lib/format'
 import OnlineOnly from '../../offline/OnlineOnly'
+import { FormDrawer } from '../../ui'
 import PriceEditor from './PriceEditor'
 import { canEditPrice } from './weighingModel'
-import { SyncBadge, StatusBadge } from './WeighingBadges'
+import { SyncBadge, WeighingStatusBadge } from './WeighingBadges'
 
-const kg = (value) => (value === null || value === undefined || value === '' ? '—' : `${formatNumber(value, { minimumFractionDigits: 3, maximumFractionDigits: 3 })} kg`)
+const kg = (value) => (value === null || value === undefined || value === '' ? '—' : `${formatWeight(value)} kg`)
 
-// The whole weighing in one place (docs/specs/fase-2-ux-offline.md §2.3, §2.4): what the row
-// cannot show on a tablet or a phone, the price editor (out of the table cell) and every action
-// of the row as a labelled button. `actions` are the page's own: [{ id, label, icon, color,
-// onClick, onlineOnly, isDisabled, isLoading, testSubj }], the same ones the row offers; the
-// button's data-test-subj is `weighing-detail-<id>`, or `testSubj` for the Phase 2 slots
-// (`receipt-open`, `prov-open`: the same subject as in the row). `children`: the slots of the
-// packages under the details (WH-P WeighingAccountPanel: the account, own or third party).
+// The whole weighing in one place: what the row cannot show on a tablet or a phone, the price
+// editor and every action of the row as a labelled button. `actions`: [{ id, label, icon, color,
+// primary, onClick, onlineOnly, isDisabled, isLoading, testSubj }], the row's own; a button's
+// subject is `weighing-detail-<id>`, or `testSubj` for the actions of the features (`receipt-open`,
+// `prov-open`: the same subject as in the row). `children` go under the details.
 export default function WeighingDetailFlyout({ weighing, perms, actions = [], onClose, onPriceSaved, children = null }) {
   const { t } = useTranslation()
-  const { touch, layout } = useLayoutMode()
-  const big = touch || layout === 'phone'
-  const touchCss = big ? TOUCH_TARGET : undefined
+  const { layout } = useLayoutMode()
+  const phone = layout === 'phone'
   const sourceLabel = weighing.source_key ? t(`public_weighing.source_${weighing.source_key}`) : '—'
   const partita = weighing.queue_ticket_id
     ? t('weighings_lifecycle.partita', { number: weighing.queue_ticket_number ?? weighing.queue_ticket_id, status: weighing.queue_ticket_status ? t(`offline.queue_status.${weighing.queue_ticket_status}`) : '—' })
@@ -63,103 +47,95 @@ export default function WeighingDetailFlyout({ weighing, perms, actions = [], on
   const [priceConflict, setPriceConflict] = useState(null)
   const [conflictOf, setConflictOf] = useState(weighing.id)
   if (conflictOf !== weighing.id) {
-    // another weighing in the same flyout: the message was about the previous one
+    // another weighing in the same drawer: the message was about the previous one
     setConflictOf(weighing.id)
     setPriceConflict(null)
   }
+
+  const footer = (
+    <Group justify="flex-end">
+      <Button variant="default" onClick={onClose} data-test-subj="weighing-detail-close">{t('weighings_lifecycle.close')}</Button>
+    </Group>
+  )
+
   return (
-    <EuiFlyout
+    <FormDrawer
+      title={weighing.provisional ? t('weighings_lifecycle.provisional_number') : t('weighings.weighing_number', { id: weighing.id })}
       onClose={onClose}
-      size={big ? '100%' : 'm'}
-      maxWidth={big ? false : undefined}
-      ownFocus
-      aria-labelledby="weighing-detail-title"
+      footer={footer}
       data-test-subj="weighing-detail-flyout"
     >
-      <EuiFlyoutHeader hasBorder>
-        <EuiTitle size="m">
-          <h2 id="weighing-detail-title">
-            {weighing.provisional ? t('weighings_lifecycle.provisional_number') : t('weighings.weighing_number', { id: weighing.id })}
-          </h2>
-        </EuiTitle>
-        <EuiSpacer size="s" />
-        <EuiFlexGroup gutterSize="s" wrap responsive={false}>
-          <EuiFlexItem grow={false}><StatusBadge weighing={weighing} /></EuiFlexItem>
-          {weighing.sync && <EuiFlexItem grow={false}><SyncBadge state={weighing.sync} /></EuiFlexItem>}
-        </EuiFlexGroup>
-      </EuiFlyoutHeader>
-      <EuiFlyoutBody>
-        <EuiDescriptionList type={layout === 'phone' ? 'row' : 'column'} compressed listItems={details} data-test-subj="weighing-detail-list" />
-        {children}
-        {perms.price && !weighing.provisional && (
-          <>
-            <EuiHorizontalRule margin="m" />
-            <EuiTitle size="xs"><h3>{t('weighings.price_column')}</h3></EuiTitle>
-            <EuiSpacer size="s" />
-            {priceConflict && (
-              <>
-                <EuiCallOut
-                  size="s"
-                  color="warning"
-                  iconType="warning"
-                  title={priceConflict}
-                  onDismiss={() => setPriceConflict(null)}
-                  data-test-subj="weighing-price-conflict"
+      <Group gap="xs">
+        <WeighingStatusBadge weighing={weighing} />
+        {weighing.sync && <SyncBadge state={weighing.sync} />}
+      </Group>
+      <SimpleGrid component="dl" cols={{ base: 1, xs: 2 }} spacing="sm" verticalSpacing="xs" m={0} data-test-subj="weighing-detail-list">
+        {details.map((item) => (
+          <Box key={item.title}>
+            <Text component="dt" size="xs" c="dimmed">{item.title}</Text>
+            <Text component="dd" size="sm" m={0}>{item.description}</Text>
+          </Box>
+        ))}
+      </SimpleGrid>
+      {children}
+      {perms.price && !weighing.provisional && (
+        <Stack gap="sm">
+          <Divider />
+          <Title order={4}>{t('weighings.price_column')}</Title>
+          {priceConflict && (
+            <Alert
+              color="yellow"
+              variant="light"
+              icon={<IconAlertTriangle size={18} />}
+              title={priceConflict}
+              withCloseButton
+              onClose={() => setPriceConflict(null)}
+              data-test-subj="weighing-price-conflict"
+            >
+              {t('weighings_lifecycle.price_conflict_hint')}
+            </Alert>
+          )}
+          {editablePrice ? (
+            // one editor per weighing: it follows the server's new versions without throwing an
+            // edit in progress away
+            <PriceEditor key={weighing.id} weighing={weighing} onSaved={onPriceSaved} onConflict={setPriceConflict} />
+          ) : (
+            <Box data-test-subj="weighing-price-readonly">
+              <Text size="sm">
+                {formatPricePerKg(weighing.applied_price_per_kg)}
+                {weighing.amount ? ` · ${formatEuro(weighing.amount)}` : ''}
+              </Text>
+              {weighing.is_validated && <Text size="xs" c="dimmed">{t('weighings_lifecycle.price_validated_admins')}</Text>}
+            </Box>
+          )}
+        </Stack>
+      )}
+      {actions.length > 0 && (
+        <>
+          <Divider />
+          <Group gap="sm" wrap="wrap" grow={phone} data-test-subj="weighing-detail-actions">
+            {actions.map((action) => {
+              const Icon = typeof action.icon === 'function' || action.icon?.$$typeof ? action.icon : null
+              const button = (
+                <Button
+                  key={action.id}
+                  variant={action.primary ? 'filled' : 'light'}
+                  color={action.color}
+                  leftSection={Icon ? <Icon size={16} /> : undefined}
+                  fullWidth={phone}
+                  disabled={action.isDisabled}
+                  loading={action.isLoading}
+                  onClick={action.onClick}
+                  data-test-subj={action.testSubj || `weighing-detail-${action.id}`}
                 >
-                  <p>{t('weighings_lifecycle.price_conflict_hint')}</p>
-                </EuiCallOut>
-                <EuiSpacer size="s" />
-              </>
-            )}
-            {editablePrice ? (
-              // one editor per weighing: it follows the server's new versions itself, without
-              // throwing away an edit in progress
-              <PriceEditor key={weighing.id} weighing={weighing} onSaved={onPriceSaved} onConflict={setPriceConflict} />
-            ) : (
-              <EuiText size="s" data-test-subj="weighing-price-readonly">
-                <p>
-                  {formatPricePerKg(weighing.applied_price_per_kg)}
-                  {weighing.amount ? ` · ${formatEuro(weighing.amount)}` : ''}
-                </p>
-                {weighing.is_validated && <p><EuiText size="xs" color="subdued" component="span">{t('weighings_lifecycle.price_validated_admins')}</EuiText></p>}
-              </EuiText>
-            )}
-          </>
-        )}
-        {actions.length > 0 && (
-          <>
-            <EuiHorizontalRule margin="m" />
-            <EuiFlexGroup gutterSize="s" wrap responsive={false} direction={layout === 'phone' ? 'column' : 'row'} data-test-subj="weighing-detail-actions">
-              {actions.map((action) => {
-                const button = (
-                  <EuiButton
-                    size={big ? 'm' : 's'}
-                    iconType={action.icon}
-                    color={action.color ?? 'primary'}
-                    fill={action.primary}
-                    fullWidth={layout === 'phone'}
-                    isDisabled={action.isDisabled}
-                    isLoading={action.isLoading}
-                    onClick={action.onClick}
-                    data-test-subj={action.testSubj || `weighing-detail-${action.id}`}
-                    css={touchCss}
-                  >
-                    {action.label}
-                  </EuiButton>
-                )
-                return (
-                  <EuiFlexItem grow={false} key={action.id}>
-                    {action.onlineOnly ? <OnlineOnly>{button}</OnlineOnly> : button}
-                  </EuiFlexItem>
-                )
-              })}
-            </EuiFlexGroup>
-          </>
-        )}
-      </EuiFlyoutBody>
-      <EuiFlyoutFooter>
-        <EuiButtonEmpty size={big ? 'm' : 's'} onClick={onClose} data-test-subj="weighing-detail-close" css={touchCss}>{t('weighings_lifecycle.close')}</EuiButtonEmpty>
-      </EuiFlyoutFooter>
-    </EuiFlyout>
+                  {action.label}
+                </Button>
+              )
+              return action.onlineOnly ? <OnlineOnly key={action.id}>{button}</OnlineOnly> : button
+            })}
+          </Group>
+        </>
+      )}
+    </FormDrawer>
   )
 }

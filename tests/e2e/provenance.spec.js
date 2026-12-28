@@ -5,6 +5,7 @@
 const { test, expect } = require('@playwright/test')
 const { apiAs, loginAs } = require('./authHelper')
 const { anonymousContext, api } = require('./helpers/fase2')
+const { openRowMenu } = require('./helpers/lists')
 const { queueApi, ticketCard, openAddFlyout } = require('./helpers/queue')
 const { WEIGHINGS_PAGE, deleteWeighings, openManualWeighing, pickCustomer, row } = require('./helpers/weighings')
 
@@ -70,11 +71,11 @@ test.describe('Provenienza sulla pesata', () => {
       // the provenance flyout opens by itself after the manual weighing
       const flyout = page.locator('[data-test-subj="prov-flyout"]')
       await expect(flyout).toBeVisible()
-      await flyout.locator('[data-test-subj="prov-cultivar"]').getByRole('combobox').fill('Coratina')
+      await flyout.locator('[data-test-subj="prov-cultivar"]').fill('Coratina')
       await page.getByRole('listbox').getByRole('option', { name: /Coratina/ }).first().click()
       await flyout.locator('[data-test-subj="prov-organic"]').click()
       await flyout.locator('[data-test-subj="prov-parcel-add"]').click()
-      await flyout.locator('[data-test-subj="prov-parcel-comune-0"]').getByRole('combobox').fill('Bari')
+      await flyout.locator('[data-test-subj="prov-parcel-comune-0"]').fill('Bari')
       await page.locator(`[data-test-subj="prov-comune-option-${BARI}"]`).click()
       await flyout.locator('[data-test-subj="prov-parcel-foglio-0"]').fill('12')
       await flyout.locator('[data-test-subj="prov-parcel-particella-0"]').fill('345')
@@ -93,12 +94,9 @@ test.describe('Provenienza sulla pesata', () => {
       await page.reload()
       const line = row(page, weighing.id)
       await expect(line).toBeVisible()
-      // inline in the row when EUI shows its actions, else in the row's ⋯ menu
-      let action = line.locator('[data-test-subj="prov-open"]')
-      if ((await action.count()) === 0) {
-        await line.locator('[data-test-subj="euiCollapsedItemActionsButton"]').click()
-        action = page.getByRole('menuitem', { name: /Provenienza|Provenance/ })
-      }
+      // in the row's ⋯ menu
+      await openRowMenu(line)
+      const action = page.getByRole('menuitem', { name: /Provenienza|Provenance/ })
       await expect(action).toHaveCount(1)
       await expect(action.locator('[data-test-subj="prov-badge-organic"]')).toHaveText(/BIO|Organic/)
       await expect(action.locator('[data-test-subj="prov-badge-cultivar"]')).toHaveText('Coratina')

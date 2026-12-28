@@ -1,48 +1,23 @@
-// Delivery receipt with QR and PIN (docs/specs/fase-2-funzioni-competitor.md F4 and §5.5): the
-// row action `receipt-open` and its modal in WeighingsPage; the PDF comes from apiFetchBlob and
-// opens with lib/print.js. Owner: WP-RIC.
-// Contract: ({ user, onChanged }) -> { actions, element, onWeighingCreated(weighing) }
-//   actions            EuiTableAction[] appended to the weighing row actions (each decides its
-//                      own availability)
-//   element            the modal (and toast logic), rendered at the end of the page (or null)
-//   onWeighingCreated  called with the weighing just created by hand ("print the receipt"),
-//                      after the provenance one has finished (it may return a Promise)
-// Behaviour:
-// - INTAKE only (`receipt.print`), online only (the PDF and the PIN come from the server).
-// - After a manual weighing: a toast with "Print receipt", or the modal straight away with the
-//   `receipt-auto` switch on. A weighing created OFFLINE never gets onWeighingCreated (the
-//   page's contract): its receipt is printed later from the row action `receipt-open`, once
-//   the outbox has sent it and it has a customer.
-// - Every customer copy (also a reprint) issues a new PIN on the server and the previous one
-//   stops working (decision C-2); the mill copy keeps it. The PIN lives only in this modal's
-//   state until it closes: never in localStorage, logs or the undo history (printing has no
-//   undo: the number is kept and the PIN is already on paper).
-// - Format and auto-open are remembered for the device (receiptPrefs.js).
+// The delivery receipt with QR and PIN: the row action `receipt-open`, its modal, and the offer
+// after a manual weighing (a toast, or the modal straight away with `receipt-auto` on).
+//   ({ user, onChanged }) -> { actions, element, onWeighingCreated(weighing) }
+// - intake roles only (`receipt.print`), online only: the PDF and the PIN come from the server;
+// - a weighing created offline gets no onWeighingCreated: its receipt comes from the row action
+//   once the outbox has sent it and it has a customer;
+// - every customer copy, a reprint too, issues a new PIN and the previous one stops working; the
+//   mill copy keeps it. The PIN lives in this modal's state until it closes: never in
+//   localStorage, logs or the undo history (printing has no undo);
+// - format and auto-open are remembered for the device (receiptPrefs.js).
 import { useCallback, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import {
-  EuiButton,
-  EuiButtonEmpty,
-  EuiButtonGroup,
-  EuiCallOut,
-  EuiForm,
-  EuiFormRow,
-  EuiModal,
-  EuiModalBody,
-  EuiModalFooter,
-  EuiModalHeader,
-  EuiModalHeaderTitle,
-  EuiRadioGroup,
-  EuiSpacer,
-  EuiSwitch,
-  EuiText,
-} from '@elastic/eui'
+import { Button, Checkbox, Group, Input, Modal, Paper, Radio, Stack, Text } from '@mantine/core'
+import { IconFileText, IconPrinter } from '@tabler/icons-react'
 import { apiFetchBlob, describeError } from '../../lib/api'
 import { formatKg } from '../../lib/format'
 import { openPdf } from '../../lib/print'
 import { can } from '../../capabilities'
-import { useNotificationContext } from '../../notifications/NotificationProvider'
 import OnlineOnly, { useOnlineOnly } from '../../offline/OnlineOnly'
+import { ErrorAlert, notify } from '../../ui'
 import {
   RECEIPT_COPIES,
   RECEIPT_FORMATS,
@@ -54,9 +29,10 @@ import {
   writeReceiptPrefs,
 } from './receiptPrefs'
 
+const TOAST_MS = 10_000
+
 export default function useReceiptActions({ user, onChanged } = {}) {
   const { t } = useTranslation()
-  const { addToast } = useNotificationContext()
   const { disabled: offline, reason: offlineReason } = useOnlineOnly()
   const allowed = can(user, 'receipt.print')
 
@@ -119,7 +95,7 @@ export default function useReceiptActions({ user, onChanged } = {}) {
       name: offline ? `${label} (${offlineReason})` : label,
       description: t('receipts.action_description'),
       type: 'button',
-      icon: 'document',
+      icon: IconFileText,
       'data-test-subj': 'receipt-open',
       available: (weighing) => canPrintReceipt(weighing),
       enabled: () => !offline,
@@ -136,100 +112,99 @@ export default function useReceiptActions({ user, onChanged } = {}) {
       open(weighing)
       return
     }
-    addToast({
-      title: t('receipts.toast_title'),
-      color: 'primary',
-      iconType: 'document',
-      text: (
-        <EuiButton size="s" iconType="document" onClick={() => open(weighing)} data-test-subj="receipt-toast-print">
+    const id = notify.info(
+      t('receipts.toast_title'),
+      (
+        <Button
+          mt={4}
+          size="xs"
+          leftSection={<IconPrinter size={14} />}
+          onClick={() => {
+            notify.hide(id)
+            open(weighing)
+          }}
+          data-test-subj="receipt-toast-print"
+        >
           {t('receipts.toast_print')}
-        </EuiButton>
+        </Button>
       ),
-    })
-  }, [addToast, allowed, open, t])
-
-  const formatOptions = RECEIPT_FORMATS.map((id) => ({ id, label: t(`receipts.format_${id}`), 'data-test-subj': `receipt-format-${id}` }))
-  const copyOptions = RECEIPT_COPIES.map((id) => ({ id, label: t(`receipts.copy_${id}`), 'data-test-subj': `receipt-copy-${id}` }))
+      { autoClose: TOAST_MS },
+    )
+  }, [allowed, open, t])
 
   const element = target ? (
-    <EuiModal onClose={close} data-test-subj="receipt-modal" aria-labelledby="receipt-modal-title">
-      <EuiModalHeader>
-        <EuiModalHeaderTitle id="receipt-modal-title">{t('receipts.title')}</EuiModalHeaderTitle>
-      </EuiModalHeader>
-      <EuiModalBody>
-        <EuiText size="s" color="subdued" data-test-subj="receipt-weighing">
-          <p>{t('receipts.weighing', { customer: target.customer?.customer_number ?? '—', net: formatKg(target.net_kg, 3) })}</p>
-        </EuiText>
-        <EuiSpacer size="m" />
-        <EuiForm component="div">
-          <EuiFormRow label={t('receipts.format')} fullWidth>
-            <EuiButtonGroup
-              legend={t('receipts.format')}
-              isFullWidth
-              buttonSize="m"
-              options={formatOptions}
-              idSelected={prefs.format}
-              onChange={(id) => updatePrefs({ format: id })}
-              data-test-subj="receipt-format"
-            />
-          </EuiFormRow>
-          <EuiFormRow label={t('receipts.copy')} fullWidth helpText={t(copy === 'customer' ? 'receipts.copy_customer_help' : 'receipts.copy_mill_help')}>
-            <EuiRadioGroup
-              name="receipt-copy"
-              options={copyOptions}
-              idSelected={copy}
-              onChange={(id) => setCopy(id)}
-              data-test-subj="receipt-copy"
-            />
-          </EuiFormRow>
-          <EuiFormRow fullWidth>
-            <EuiSwitch
-              label={t('receipts.auto_open')}
-              checked={prefs.autoOpen}
-              onChange={(event) => updatePrefs({ autoOpen: event.target.checked })}
-              data-test-subj="receipt-auto"
-            />
-          </EuiFormRow>
-        </EuiForm>
+    <Modal opened onClose={close} title={t('receipts.title')} attributes={{ content: { 'data-test-subj': 'receipt-modal' } }}>
+      <Stack gap="md">
+        <Text size="sm" c="dimmed" data-test-subj="receipt-weighing">
+          {t('receipts.weighing', { customer: target.customer?.customer_number ?? '—', net: formatKg(target.net_kg, 3) })}
+        </Text>
+        <Input.Wrapper label={t('receipts.format')}>
+          <Button.Group role="group" aria-label={t('receipts.format')} data-test-subj="receipt-format">
+            {RECEIPT_FORMATS.map((id) => (
+              <Button
+                key={id}
+                flex={1}
+                variant={prefs.format === id ? 'filled' : 'default'}
+                aria-pressed={prefs.format === id}
+                onClick={() => updatePrefs({ format: id })}
+                data-test-subj={`receipt-format-${id}`}
+              >
+                {t(`receipts.format_${id}`)}
+              </Button>
+            ))}
+          </Button.Group>
+        </Input.Wrapper>
+        <Radio.Group
+          label={t('receipts.copy')}
+          description={t(copy === 'customer' ? 'receipts.copy_customer_help' : 'receipts.copy_mill_help')}
+          value={copy}
+          onChange={setCopy}
+          name="receipt-copy"
+          data-test-subj="receipt-copy"
+        >
+          <Stack gap="xs" mt="xs">
+            {RECEIPT_COPIES.map((id) => (
+              <Radio key={id} value={id} label={t(`receipts.copy_${id}`)} wrapperProps={{ 'data-test-subj': `receipt-copy-${id}` }} />
+            ))}
+          </Stack>
+        </Radio.Group>
+        <Checkbox
+          label={t('receipts.auto_open')}
+          checked={prefs.autoOpen}
+          onChange={(event) => updatePrefs({ autoOpen: event.currentTarget.checked })}
+          aria-checked={prefs.autoOpen}
+          data-test-subj="receipt-auto"
+        />
         {printed && (
-          <>
-            <EuiSpacer size="m" />
-            <EuiCallOut
-              color={printed.pin ? 'success' : 'primary'}
-              iconType="document"
-              title={t('receipts.printed_title', { number: printed.number ?? '—', campaign: printed.campaign ?? '—' })}
-              data-test-subj="receipt-pin"
-            >
-              <p data-test-subj="receipt-number" data-number={printed.number ?? ''}>
-                {t('receipts.number_label', { number: printed.number ?? '—' })}
-              </p>
-              {printed.pin ? (
-                <>
-                  <EuiText size="m"><p>{t('receipts.pin_label')} <strong data-test-subj="receipt-pin-value">{printed.pin}</strong></p></EuiText>
-                  <EuiText size="xs" color="subdued"><p>{t('receipts.pin_help')}</p></EuiText>
-                </>
-              ) : (
-                <p>{t('receipts.pin_unchanged')}</p>
-              )}
-            </EuiCallOut>
-          </>
+          <Paper withBorder p="md" data-test-subj="receipt-pin">
+            <Text fw={600}>{t('receipts.printed_title', { number: printed.number ?? '—', campaign: printed.campaign ?? '—' })}</Text>
+            <Text size="sm" data-test-subj="receipt-number" data-number={printed.number ?? ''}>
+              {t('receipts.number_label', { number: printed.number ?? '—' })}
+            </Text>
+            {printed.pin ? (
+              <>
+                <Text size="lg" mt="xs">
+                  {t('receipts.pin_label')}{' '}
+                  <Text span inherit fw={700} ff="monospace" data-test-subj="receipt-pin-value">{printed.pin}</Text>
+                </Text>
+                <Text size="xs" c="dimmed">{t('receipts.pin_help')}</Text>
+              </>
+            ) : (
+              <Text size="sm" mt="xs">{t('receipts.pin_unchanged')}</Text>
+            )}
+          </Paper>
         )}
-        {error && (
-          <>
-            <EuiSpacer size="m" />
-            <EuiCallOut color="danger" iconType="error" title={error} data-test-subj="receipt-error" />
-          </>
-        )}
-      </EuiModalBody>
-      <EuiModalFooter>
-        <EuiButtonEmpty onClick={close} data-test-subj="receipt-close">{t('receipts.close')}</EuiButtonEmpty>
-        <OnlineOnly>
-          <EuiButton fill iconType="document" isLoading={busy} onClick={print} data-test-subj="receipt-print">
-            {t(printed ? 'receipts.reprint' : 'receipts.print')}
-          </EuiButton>
-        </OnlineOnly>
-      </EuiModalFooter>
-    </EuiModal>
+        <ErrorAlert error={error} data-test-subj="receipt-error" />
+        <Group justify="flex-end" gap="sm">
+          <Button variant="default" onClick={close} data-test-subj="receipt-close">{t('receipts.close')}</Button>
+          <OnlineOnly>
+            <Button leftSection={<IconPrinter size={16} />} loading={busy} onClick={print} data-test-subj="receipt-print">
+              {t(printed ? 'receipts.reprint' : 'receipts.print')}
+            </Button>
+          </OnlineOnly>
+        </Group>
+      </Stack>
+    </Modal>
   ) : null
 
   // stable while the modal is closed: the page's table does not re-render for it

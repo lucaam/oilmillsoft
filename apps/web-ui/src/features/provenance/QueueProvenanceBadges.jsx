@@ -1,14 +1,11 @@
 import { useTranslation } from 'react-i18next'
-import { EuiBadge } from '@elastic/eui'
+import { Group } from '@mantine/core'
+import { IconLeaf } from '@tabler/icons-react'
+import { StatusBadge } from '../../ui'
 
-// Organic and DOP/IGP badges (`prov-badge-organic`, `prov-badge-cert`) on the queue cards, next
-// to the status badge, and in the suggestions' description (docs/specs/fase-2-funzioni-
-// competitor.md F2 and §5.5). Owner: WP-PROV.
-// Contract: { provenance }, shaped like `ticket.provenance` ({is_organic, certification,
-// certification_name, cultivars[]}) or `suggestion.group` ({is_organic, certification,
-// certification_name}); inline EuiBadges, or null for conventional, uncertified olives: what
-// the operator must mill separately stands out. `showCultivars` (weighings list): the cultivar
-// names too.
+// Organic and DOP/IGP badges: what has to be milled separately stands out. `provenance` is a
+// partita's (`ticket.provenance`) or a suggestion group's; nothing for conventional olives.
+// `showCultivars` (the weighings list) adds the cultivar names.
 export function ProvenanceBadgeList({ provenance, showCultivars = false, cultivars }) {
   const { t } = useTranslation()
   if (!provenance) return null
@@ -17,21 +14,21 @@ export function ProvenanceBadgeList({ provenance, showCultivars = false, cultiva
   if (!provenance.is_organic && !certification && names.length === 0) return null
   const certLabel = certification ? t(`provenance.cert_${certification}`, { defaultValue: certification.toUpperCase() }) : ''
   return (
-    <span css={{ display: 'inline-flex', flexWrap: 'wrap', gap: 4, alignItems: 'center' }} data-test-subj="prov-badges">
+    <Group component="span" display="inline-flex" gap={4} wrap="wrap" data-test-subj="prov-badges">
       {provenance.is_organic && (
-        <EuiBadge color="success" iconType="leaf" data-test-subj="prov-badge-organic" title={t('provenance.organic_title')}>
+        <StatusBadge tone="success" leftSection={<IconLeaf size={12} />} title={t('provenance.organic_title')} data-test-subj="prov-badge-organic">
           {t('provenance.badge_organic')}
-        </EuiBadge>
+        </StatusBadge>
       )}
       {certification && (
-        <EuiBadge color="accent" data-test-subj="prov-badge-cert" title={provenance.certification_name || certLabel}>
+        <StatusBadge tone="secondary" title={provenance.certification_name || certLabel} data-test-subj="prov-badge-cert">
           {provenance.certification_name ? `${certLabel} ${provenance.certification_name}` : certLabel}
-        </EuiBadge>
+        </StatusBadge>
       )}
       {names.map((name) => (
-        <EuiBadge key={name} color="hollow" data-test-subj="prov-badge-cultivar">{name}</EuiBadge>
+        <StatusBadge key={name} tone="neutral" variant="outline" data-test-subj="prov-badge-cultivar">{name}</StatusBadge>
       ))}
-    </span>
+    </Group>
   )
 }
 

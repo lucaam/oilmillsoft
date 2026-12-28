@@ -1,9 +1,7 @@
-// The weighings of the page and the crate settings of the manual weighing
-// (docs/specs/fase-2-ux-offline.md §2.3, §3.2, §3.8).
+// The weighings of the page and the crate settings of the manual weighing.
 //   const data = useWeighingsData({ period, search })
 //     -> { weighings, loading, error, savedAt, lastUpdated, total, truncated, reload }
-// - the period is read on the server (occurred_after), the free text too (?search=): the page
-//   used to show the latest 50 and count only those;
+// - the period is read on the server (occurred_after), the free text too (?search=);
 // - every page of the period, up to MAX_ROWS (then `truncated`, with the server's `total`);
 // - the list without a search goes through the read cache (`weighings`, the latest 50 as a
 //   projection: masked names, no price). Without the server it comes back from there, with
@@ -142,9 +140,8 @@ export default function useWeighingsData({ period, search = '' }) {
 
 // The crate tare and limit for the manual weighing preview, through the read cache (the
 // `settings` snapshot): the preview works offline too. Read at mount and again after every
-// resync (network or server back, `oilmill:resync`): a snapshot read while the server was
-// away marks the page's data as stale (SyncBanner "Data of hh:mm") until the next save, and
-// the banner stayed after the reconnection when nothing read the settings again.
+// resync: a snapshot read while the server was away marks the page as stale until the
+// settings are read again.
 export function useWeighingSettings() {
   const [settings, setSettings] = useState({ boxTareKg: DEFAULT_BOX_TARE_KG, limitKg: DEFAULT_BOX_LIMIT_KG, loading: true, failed: false })
 

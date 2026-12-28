@@ -10,6 +10,8 @@ import {
   canValidate,
   decorateWeighing,
   groupPendingOperations,
+  millLocalOf,
+  millLocalToIso,
   normalizePeriod,
   periodStart,
   permissionsFor,
@@ -150,5 +152,19 @@ describe('rows', () => {
     expect(canAssign(office, row)).toBe(false)
     const validating = provisionalWeighing(creation, { t, items: [{ id: 'v', type: 'weighing.validate', state: 'pending', resource: `weighing:op:${OP}` }] })
     expect(validating).toMatchObject({ pending_validation: true, status_key: 'validated' })
+  })
+})
+
+describe('the date and time of a manual weighing, on the mill\'s clock', () => {
+  it('sends the offset of Europe/Rome on that day, summer time included', () => {
+    expect(millLocalToIso('2026-12-28T10:30')).toBe('2026-12-28T10:30:00+01:00')
+    expect(millLocalToIso('2026-07-01T00:15')).toBe('2026-07-01T00:15:00+02:00')
+    expect(millLocalToIso('2026-03-29T03:30')).toBe('2026-03-29T03:30:00+02:00')
+    expect(millLocalToIso('')).toBeNull()
+  })
+
+  it('shows an instant of the API as the mill reads it', () => {
+    expect(millLocalOf('2026-12-28T09:30:00Z')).toBe('2026-12-28T10:30')
+    expect(millLocalOf('2026-07-01T00:15:00+02:00')).toBe('2026-07-01T00:15')
   })
 })
