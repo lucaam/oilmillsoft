@@ -56,7 +56,7 @@ from django.db import transaction
 from django.db.models import F, Max
 from django.utils import timezone
 
-from ..models import AppConfiguration, BottlingRun, DeliveryNote, DeliveryNoteLine, TankMovement
+from ..models import AppConfiguration, BottlingRun, DeliveryNote, DeliveryNoteLine, EInvoiceLine, TankMovement
 from . import bottling, numbering, pdf, sian_hooks, staff_alerts, stock
 from .audit import record as audit
 from .bottling import BottlingError
@@ -507,6 +507,14 @@ def void(note_id, *, reason, actor):
         note = DeliveryNote.objects.select_for_update(of=("self",)).select_related("customer").get(pk=note_id)
         if note.status != DeliveryNote.STATUS_ISSUED:
             raise BottlingError(409, "already_voided", "Il DDT è già annullato.", note_id=note.id)
+        # a deferred invoice (TD24) rests on the DDT it cites: a credit note TD04 frees it
+        from .einvoicing.drafts import live_invoices
+
+        invoice = (EInvoiceLine.objects.filter(delivery_note=note, einvoice__in=live_invoices())
+                   .values_list("einvoice_id", flat=True).first())
+        if invoice is not None:
+            raise BottlingError(409, "ddt_invoiced", "Il DDT è in una fattura elettronica: elimina la bozza o stornala con una "
+                                "nota di credito prima.", note_id=note.id, einvoice_id=invoice)
         note.status = DeliveryNote.STATUS_VOIDED
         note.voided_at = timezone.now()
         note.voided_by = actor if getattr(actor, "pk", None) else None
