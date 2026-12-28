@@ -4,12 +4,18 @@ services, the VAPID keys and their system check. No push service is reached."""
 import base64
 import io
 import json
+import os
+import secrets
+import subprocess
+import sys
+import textwrap
 import time
 
 import pytest
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.hazmat.primitives.asymmetric.utils import encode_dss_signature
+from django.conf import settings as django_settings
 from django.core.cache import cache
 from django.core.management import call_command
 from py_vapid import Vapid
@@ -189,6 +195,46 @@ def test_enabled_by_role_with_the_keys(client, push, role):
 def test_disabled_without_both_keys(client, push, monkeypatch, missing):
     monkeypatch.delenv(missing)
     assert _login(client, R.ROLE_OFFICE).get(URL).json() == {"public_key": "", "enabled": False}
+
+
+def test_the_outbound_switch_turns_push_off(client, push, settings):
+    """OILMILL_OUTBOUND_MESSAGES_ENABLED=false (a restored copy, a test stack): no key for the
+    browsers, no test push, no event pushed."""
+    settings.OUTBOUND_MESSAGES_ENABLED = False
+    tablet = _login(client, R.ROLE_TABLET)
+    PushSubscriptionFactory(user=tablet.user)
+    UserProfile.objects.filter(user=tablet.user).update(notification_preferences=["weighing.created"])
+    assert tablet.get(URL).json() == {"public_key": "", "enabled": False}
+    response = _send(tablet, "post", TEST_URL)
+    assert (response.status_code, response.json()["code"]) == (409, "push_not_configured")
+    assert push_notifications.send_push_event({"event": "weighing.created", "id": 1}) == 0
+    assert push.calls == []
+
+
+def _production(snippet, **env):
+    """``snippet`` in a new process with the production settings (config.settings read the
+    switch at start); its last printed line, as JSON."""
+    environment = {
+        **os.environ, "DJANGO_SETTINGS_MODULE": "config.settings", "OILMILL_DEBUG": "false",
+        "OILMILL_SECRET_KEY": secrets.token_urlsafe(50), "OILMILL_ALLOWED_HOSTS": "frantoio.example.it",
+        "OILMILL_VAPID_PUBLIC_KEY": "vapid-public", "OILMILL_VAPID_PRIVATE_KEY": "vapid-private", **env,
+    }
+    code = "import django\ndjango.setup()\n" + textwrap.dedent(snippet)
+    result = subprocess.run([sys.executable, "-c", code], cwd=django_settings.BASE_DIR, env=environment,
+                            capture_output=True, text=True, timeout=120)
+    assert result.returncode == 0, result.stderr
+    return json.loads(result.stdout.strip().splitlines()[-1])
+
+
+def test_the_outbound_switch_of_the_settings_turns_enabled_off():
+    probe = """
+        import json
+        from oilmill import push_notifications
+        push_notifications.user_role = lambda user: "tablet"  # no database in this process
+        print(json.dumps(push_notifications.push_state(None)))
+    """
+    assert _production(probe) == {"public_key": "vapid-public", "enabled": True}
+    assert _production(probe, OILMILL_OUTBOUND_MESSAGES_ENABLED="false") == {"public_key": "", "enabled": False}
 
 
 def test_anonymous_is_refused(client, push):
@@ -437,6 +483,11 @@ def test_the_check_warns_about_one_key_only_or_an_example_subject(monkeypatch):
     assert _warnings(monkeypatch, **both) == ["oilmill.W002"]  # the default subject is example.com
     assert _warnings(monkeypatch, **both, OILMILL_VAPID_SUBJECT="mailto:admin@Example.IT") == ["oilmill.W002"]
     assert _warnings(monkeypatch, **both, OILMILL_VAPID_SUBJECT="https://frantoio.example.com") == ["oilmill.W002"]
+
+
+def test_the_check_is_silent_while_the_outbound_switch_is_off(monkeypatch, settings):
+    settings.OUTBOUND_MESSAGES_ENABLED = False  # the switch dropped the private key: push off on purpose
+    assert _warnings(monkeypatch, OILMILL_VAPID_PUBLIC_KEY="pub") == []
 
 
 def test_the_check_runs_with_manage_py_check(monkeypatch):

@@ -1,5 +1,6 @@
 """System checks of the deployment's configuration (``manage.py check``, run at every start)."""
 
+from django.conf import settings
 from django.core.checks import Warning, register
 
 EXAMPLE_DOMAINS = ("example.com", "example.it")
@@ -8,11 +9,13 @@ EXAMPLE_DOMAINS = ("example.com", "example.it")
 @register()
 def vapid_configuration(app_configs, **kwargs):
     """Web push needs both VAPID keys, and a real contact in ``OILMILL_VAPID_SUBJECT``: Apple
-    refuses the pushes of an example domain."""
-    from .push_notifications import vapid_config
+    refuses the pushes of an example domain. Nothing to say while push is off on purpose (no key,
+    or ``OILMILL_OUTBOUND_MESSAGES_ENABLED=false``, which drops the private key)."""
+    from .push_notifications import _vapid, vapid_public_key
 
-    public_key, private_key, subject = vapid_config()
-    if not public_key and not private_key:
+    private_key, subject = _vapid()
+    public_key = vapid_public_key()
+    if not settings.OUTBOUND_MESSAGES_ENABLED or not (public_key or private_key):
         return []
     warnings = []
     if not (public_key and private_key):

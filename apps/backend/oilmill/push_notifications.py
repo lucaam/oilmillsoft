@@ -86,26 +86,32 @@ TEST_PUSH = {"title": "Notifica di prova", "body": "Le notifiche di OilMill funz
 # --- configuration ----------------------------------------------------------------------------
 
 
-def vapid_config():
-    """``(public key, private key, subject)`` from the environment."""
+def _vapid():
+    """``(private key, subject)``, read from the environment at every call: without the private key
+    (unset, or dropped by ``OILMILL_OUTBOUND_MESSAGES_ENABLED=false``, config.settings) nothing is
+    sent."""
     return (
-        os.getenv("OILMILL_VAPID_PUBLIC_KEY", "").strip(),
-        os.getenv("OILMILL_VAPID_PRIVATE_KEY", "").strip(),
-        os.getenv("OILMILL_VAPID_SUBJECT", "").strip() or DEFAULT_VAPID_SUBJECT,
+        os.environ.get("OILMILL_VAPID_PRIVATE_KEY", "").strip(),
+        os.environ.get("OILMILL_VAPID_SUBJECT", "").strip() or DEFAULT_VAPID_SUBJECT,
     )
 
 
+def vapid_public_key() -> str:
+    """The key the browsers subscribe with, read from the environment at every call."""
+    return os.environ.get("OILMILL_VAPID_PUBLIC_KEY", "").strip()
+
+
 def push_configured() -> bool:
-    """Both VAPID keys are set: the clients can subscribe and the server can sign."""
-    public_key, private_key, _subject = vapid_config()
-    return bool(public_key and private_key)
+    """Both VAPID keys are set and the messages may leave the server (``OUTBOUND_MESSAGES_ENABLED``):
+    the clients can subscribe and the server can sign."""
+    return bool(settings.OUTBOUND_MESSAGES_ENABLED and vapid_public_key() and _vapid()[0])
 
 
 def push_state(user) -> dict:
     """``{public_key, enabled}`` for ``user``: off (and no key) without both VAPID keys or for a
     role that receives no push."""
     enabled = push_configured() and user_role(user) in CAPABILITIES["notifications.push"]
-    return {"public_key": vapid_config()[0] if enabled else "", "enabled": enabled}
+    return {"public_key": vapid_public_key() if enabled else "", "enabled": enabled}
 
 
 # --- subscriptions ----------------------------------------------------------------------------
@@ -301,7 +307,7 @@ def _send(subscription, data, subject, options) -> bool:
 def _deliver(subscriptions, message, *, urgency="normal", push_topic) -> tuple:
     """``message`` to each subscription; a row that fails ``check_subscription`` is never
     contacted. ``(sent, failed)``."""
-    _public_key, private_key, subject = vapid_config()
+    private_key, subject = _vapid()
     data = json.dumps(message)
     sent = failed = 0
     with _push_session() as session:
