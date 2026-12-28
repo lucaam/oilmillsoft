@@ -39,7 +39,7 @@ from ..models import (
 )
 from . import staff_alerts
 from .audit import record as audit
-from .common import MILLI, iso, quantize, text
+from .common import MILLI, iso, quantize, start_of, text, user_or_none
 
 logger = logging.getLogger(__name__)
 
@@ -94,10 +94,6 @@ def _invalid_status(booking, detail="La prenotazione non è in uno stato che lo 
 
 
 # --- small helpers ----------------------------------------------------------------------------
-
-
-def _actor(actor):
-    return actor if getattr(actor, "is_authenticated", False) else None
 
 
 def _policy():
@@ -398,7 +394,7 @@ def publish_notice(data, *, actor):
             "version", flat=True).first() or 0
         version = allocate("privacy_notice:booking", floor=floor)
         notice = PrivacyNotice.objects.create(version=version, title=title, body_it=body_it, body_en=body_en,
-                                              published_by=_actor(actor))
+                                              published_by=user_or_none(actor))
         audit("privacy_notice.published", {"notice_id": notice.id, "purpose": notice.purpose, "version": notice.version},
               actor=actor, target=notice)
     return notice
@@ -562,7 +558,7 @@ def create_closure(data, *, actor):
         raise BookingError(400, "invalid_closure", "Chiusura non valida.", errors=errors)
     with transaction.atomic():
         closure = BookingClosure.objects.create(calendar=calendar, starts_at=starts, ends_at=ends, reason=reason,
-                                                created_by=_actor(actor))
+                                                created_by=user_or_none(actor))
         inside = Booking.objects.filter(status__in=(*ACTIVE, B.STATUS_CHECKED_IN), slot__starts_at__lt=ends, slot__ends_at__gt=starts)
         if calendar is not None:
             inside = inside.filter(slot__calendar=calendar)
@@ -858,7 +854,7 @@ def verification_cap(phone_hmac, email_hmac) -> str | None:
     """``system`` or ``contact`` when one more code today passes that daily cap, else None."""
     from django.conf import settings
 
-    today = BookingVerification.objects.filter(created_at__gte=_today_start())
+    today = BookingVerification.objects.filter(created_at__gte=start_of(timezone.localdate()))
     if today.count() >= settings.BOOKING_VERIFICATIONS_PER_DAY:
         return "system"
     match = Q()
@@ -1013,7 +1009,7 @@ def create_by_office(data, *, actor, now=None):
         booking, token = _create_row(
             status=B.STATUS_PENDING, source=B.SOURCE_OFFICE, confirmation_mode=MODE_MANUAL, slot=slot, customer=customer,
             contact_name=name, contact_phone=phone, contact_email=email, phone_hmac=contact_hmac("phone", phone),
-            email_hmac=contact_hmac("email", email), created_by=_actor(actor), **values,
+            email_hmac=contact_hmac("email", email), created_by=user_or_none(actor), **values,
         )
         audit("booking.created", {**_booking_ids(booking), "source": booking.source, "confirmation_mode": MODE_MANUAL,
                                   "customer_number": customer.customer_number if customer else None},
@@ -1039,14 +1035,14 @@ def _confirm_locked(slot, booking, *, actor, policy, now, overbook_reason="", no
     if not _fits(slot, booking.estimated_kg, policy, booking=booking):
         if not overbook_reason:
             # the slot's kilos only to the office (a signed-in actor), never on a public answer
-            raise _slot_full(slot, policy, overbookable=_actor(actor) is not None)
+            raise _slot_full(slot, policy, overbookable=user_or_none(actor) is not None)
         booking.overbooked_reason = overbook_reason
         already = booking.estimated_kg if is_held(booking) else 0
         warnings.append({"code": SLOT_OVERBOOKED, "capacity_kg": text(limit_kg(slot, policy), MILLI),
                          "confirmed_kg": text(slot.confirmed_kg - already + booking.estimated_kg, MILLI)})
     booking.status = B.STATUS_CONFIRMED
     booking.confirmed_at = now
-    booking.confirmed_by = _actor(actor)
+    booking.confirmed_by = user_or_none(actor)
     booking.save(update_fields=["status", "confirmed_at", "confirmed_by", "overbooked_reason", "updated_at"])
     refresh_slot(slot, policy)
     audit("booking.confirmed", {**_booking_ids(booking), "overbooked": bool(booking.overbooked_reason),
@@ -1210,7 +1206,7 @@ def _cancel_locked(slot, booking, *, status, actor, reason, policy, now):
     was_confirmed = booking.confirmed_at is not None or booking.status in HOLDING or is_held(booking)
     booking.status = status
     booking.cancelled_at = now
-    booking.cancelled_by = _actor(actor)
+    booking.cancelled_by = user_or_none(actor)
     booking.cancel_reason = reason
     booking.save(update_fields=["status", "cancelled_at", "cancelled_by", "cancel_reason", "updated_at"])
     refresh_slot(slot, policy)
@@ -1275,10 +1271,6 @@ def reissue_link(booking_id, *, actor):
 # --- check-in and the queue -------------------------------------------------------------------
 
 
-def _today_start():
-    return _aware(timezone.localdate(), time(0, 0))
-
-
 def _slot_order_position(ticket, booking):
     """With ``slot_order`` the partita goes before the first waiting one that arrived after its slot began or holds a
     later slot; None: at the end."""
@@ -1325,7 +1317,7 @@ def on_partita_created(ticket, *, actor):
         return None
     booking = (
         Booking.objects.select_for_update(of=("self",), skip_locked=True).select_related("slot")
-        .filter(customer_id=ticket.customer_id, status=B.STATUS_CHECKED_IN, checked_in_at__gte=_today_start(),
+        .filter(customer_id=ticket.customer_id, status=B.STATUS_CHECKED_IN, checked_in_at__gte=start_of(timezone.localdate()),
                 queue_ticket__isnull=True)
         .order_by("slot__starts_at", "id").first()
     )
@@ -1368,7 +1360,7 @@ def _open_partita(customer):
     return (
         QueueTicket.objects.select_for_update(of=("self",))
         .filter(customer=customer, account=QueueTicket.ACCOUNT_THIRD_PARTY, status__in=WAITING, booking__isnull=True,
-                created_at__gte=_today_start())
+                created_at__gte=start_of(timezone.localdate()))
         .order_by("-created_at", "-id").first()
     )
 
@@ -1403,7 +1395,7 @@ def _attachable(customer_id) -> bool:
     if customer_id is None:
         return False
     if QueueTicket.objects.filter(customer_id=customer_id, account=QueueTicket.ACCOUNT_THIRD_PARTY, status__in=WAITING,
-                                  booking__isnull=True, created_at__gte=_today_start()).exists():
+                                  booking__isnull=True, created_at__gte=start_of(timezone.localdate())).exists():
         return True
     # services.queue.free_weighings: validated, in no partita, of the third-party account
     return Weighing.objects.filter(customer_id=customer_id, is_validated=True, queue_ticket__isnull=True,
@@ -1460,7 +1452,7 @@ def check_in(booking_id, *, actor, customer_id=None, new_customer=None, consent=
         if previous != B.STATUS_CHECKED_IN:
             booking.status = B.STATUS_CHECKED_IN
             booking.checked_in_at = now
-            booking.checked_in_by = _actor(actor)
+            booking.checked_in_by = user_or_none(actor)
         booking.save(update_fields=["customer", "status", "checked_in_at", "checked_in_by", "updated_at"])
         refresh_slot(slot, policy)
         audit("booking.checked_in", {**_booking_ids(booking), "previous_status": previous,

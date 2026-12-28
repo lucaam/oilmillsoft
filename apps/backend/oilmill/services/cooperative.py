@@ -30,7 +30,7 @@ from ..models import (
 )
 from . import credits, numbering, staff_alerts
 from .audit import record as audit
-from .common import local_day, quantize, text, user_or_none
+from .common import local_day, quantize, start_of, text, user_or_none
 from .purchases import (
     GRAM,
     MAX_AMOUNT,
@@ -338,7 +338,7 @@ def exit_member(member_id, data, *, actor):
             raise CooperativeError(400, "invalid_date", "L'uscita segue l'ammissione.", field="exit_date")
         later = (OliveIntake.objects.filter(supplier_id=member.customer_id, kind=OliveIntake.KIND_CONTRIBUTION,
                                             voided_at__isnull=True)
-                 .filter(received_at__gte=day_start(exit_date)).order_by("received_at").values_list("id", flat=True).first())
+                 .filter(received_at__gte=start_of(exit_date)).order_by("received_at").values_list("id", flat=True).first())
         if later is not None:
             raise CooperativeError(409, "member_has_later_contributions",
                                    "Il socio ha conferimenti dopo la data di uscita: stornali o scegli un'altra data.",
@@ -355,12 +355,6 @@ def exit_member(member_id, data, *, actor):
               after=member_snapshot(member))
         publish(actor, member_id=member.id)
     return member
-
-
-def day_start(day):
-    from datetime import datetime, time
-
-    return timezone.make_aware(datetime.combine(day, time.min))
 
 
 def attach_member_document(member_id, slot, upload, *, actor):
@@ -894,7 +888,7 @@ def _services_exchange(start, end, member_customers):
 
     vat, catalog, config = pricing.VatContext(eager=True), pricing.PriceCatalog(), AppConfiguration.get_current()
     tickets = (QueueTicket.objects.filter(account=QueueTicket.ACCOUNT_THIRD_PARTY, charges_closed_at__isnull=False,
-                                          created_at__gte=day_start(start), created_at__lt=day_start(end + timedelta(days=1)))
+                                          created_at__gte=start_of(start), created_at__lt=start_of(end + timedelta(days=1)))
                .select_related("campaign", "customer").prefetch_related("weighings", "charges__item"))
     members, total = ZERO, ZERO
     for ticket in tickets:
@@ -916,8 +910,8 @@ def prevalence(campaign=None, *, year=None, current=None) -> dict:
     else:
         campaign = campaign or Campaign.current()
         start, end = social_year(campaign.start_date, current)
-    after = day_start(end + timedelta(days=1))
-    intakes = OliveIntake.objects.filter(voided_at__isnull=True, received_at__gte=day_start(start), received_at__lt=after)
+    after = start_of(end + timedelta(days=1))
+    intakes = OliveIntake.objects.filter(voided_at__isnull=True, received_at__gte=start_of(start), received_at__lt=after)
 
     def kg_of(kind):
         return intakes.filter(kind=kind).aggregate(kg=Sum("kg"))["kg"] or ZERO
@@ -930,7 +924,7 @@ def prevalence(campaign=None, *, year=None, current=None) -> dict:
     purchases_value = quantize((intakes.filter(kind=OliveIntake.KIND_PURCHASE, amount__isnull=False)
                              .aggregate(total=Sum("amount"))["total"] or ZERO)
                             + (OilPurchase.objects.filter(voided_at__isnull=True, amount__isnull=False,
-                                                          purchased_at__gte=day_start(start), purchased_at__lt=after)
+                                                          purchased_at__gte=start_of(start), purchased_at__lt=after)
                                .aggregate(total=Sum("amount"))["total"] or ZERO))
     member_customers = set(Member.objects.values_list("customer_id", flat=True))
     services_members, services_total = _services_exchange(start, end, member_customers)
