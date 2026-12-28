@@ -9696,7 +9696,20 @@
     "stale": "Dati delle {{time}}",
     "primary_action": "Azione principale",
     "columns": "Colonne",
-    "choose_columns": "Scegli le colonne da mostrare"
+    "choose_columns": "Scegli le colonne da mostrare",
+    "search_clear": "Svuota la ricerca",
+    "row_actions": "Altre azioni",
+    "select_all": "Seleziona le righe della pagina",
+    "select_row": "Seleziona la riga",
+    "rows_per_page": "Righe per pagina",
+    "page_size_auto": "Automatico ({{rows}})",
+    "pagination": "Pagine dell'elenco",
+    "page": "Pagina {{page}}",
+    "previous_page": "Pagina precedente",
+    "next_page": "Pagina successiva",
+    "filter_search": "Cerca un valore",
+    "filter_none": "Nessun valore",
+    "refreshing": "Aggiornamento in corso"
   },
   "ui": {
     "help_page": "Guida a questa pagina",

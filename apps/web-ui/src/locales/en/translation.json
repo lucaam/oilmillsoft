@@ -9696,7 +9696,20 @@
     "stale": "Data from {{time}}",
     "primary_action": "Main action",
     "columns": "Columns",
-    "choose_columns": "Choose the columns to show"
+    "choose_columns": "Choose the columns to show",
+    "search_clear": "Clear the search",
+    "row_actions": "More actions",
+    "select_all": "Select the rows on this page",
+    "select_row": "Select the row",
+    "rows_per_page": "Rows per page",
+    "page_size_auto": "Auto ({{rows}})",
+    "pagination": "List pages",
+    "page": "Page {{page}}",
+    "previous_page": "Previous page",
+    "next_page": "Next page",
+    "filter_search": "Find a value",
+    "filter_none": "No values",
+    "refreshing": "Updating"
   },
   "ui": {
     "help_page": "Help for this page",
