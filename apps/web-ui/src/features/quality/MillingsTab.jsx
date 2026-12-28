@@ -175,7 +175,7 @@ function MillingFlyout({ batchId, user, onClose }) {
                 <DecimalInput label={t('quality.millings.columns.celsius')} unit="°C" allowNegative w={110} value={form.celsius} onChange={setField('celsius')}
                   error={celsiusInvalid ? t('quality.millings.celsius_invalid') : null} data-test-subj="quality-reading-celsius" />
                 <OnlineOnly>
-                  <Button loading={busy} disabled={!body} onClick={record} data-test-subj="quality-reading-save">{t('quality.save')}</Button>
+                  <Button loading={busy} disabled={!body} onClick={record} data-test-subj="quality-reading-save">{t('quality.millings.reading_save')}</Button>
                 </OnlineOnly>
               </Group>
               <ErrorAlert error={formError} data-test-subj="quality-reading-error" />
@@ -187,7 +187,7 @@ function MillingFlyout({ batchId, user, onClose }) {
         <ReasonModal
           title={t('quality.millings.void_title')}
           description={t('quality.millings.void_help')}
-          confirmLabel={t('quality.void')}
+          confirmLabel={t('quality.millings.void_confirm')}
           minLength={REASON_MIN}
           maxLength={REASON_MAX}
           testSubj="quality-reading-void"
@@ -257,7 +257,6 @@ export default function MillingsTab({ user }) {
 
   return (
     <Stack gap="md" data-test-subj="quality-millings">
-      <Text size="sm" c="dimmed">{t('quality.millings.description')}</Text>
       <Group gap="md" align="flex-end">
         <NativeSelect
           label={t('quality.millings.columns.status')}

@@ -71,7 +71,7 @@ function LineFlyout({ line, onClose, onDone }) {
     <Group justify="flex-end" gap="sm">
       <Button variant="default" onClick={onClose} disabled={busy} data-test-subj="quality-line-cancel">{t('quality.cancel')}</Button>
       <OnlineOnly>
-        <Button loading={busy} disabled={!valid} onClick={submit} data-test-subj="quality-line-save">{t('quality.save')}</Button>
+        <Button loading={busy} disabled={!valid} onClick={submit} data-test-subj="quality-line-save">{t('quality.lines.save')}</Button>
       </OnlineOnly>
     </Group>
   )
@@ -79,7 +79,6 @@ function LineFlyout({ line, onClose, onDone }) {
   return (
     <FormDrawer title={line ? t('quality.lines.edit_title', { code: line.code }) : t('quality.lines.new_title')} size="sm" onClose={onClose} onSubmit={submit}
       busy={busy} footer={footer} data-test-subj="quality-line-flyout">
-      <Text size="sm">{t('quality.lines.help')}</Text>
       {!line && (
         <TextInput label={t('quality.lines.fields.code')} maxLength={16} value={form.code} onChange={fromEvent('code')}
           error={form.code !== '' && invalid.includes('code') ? t('quality.lines.code_invalid') : null} data-test-subj="quality-line-code" />
@@ -94,7 +93,7 @@ function LineFlyout({ line, onClose, onDone }) {
           data-test-subj={`quality-line-${field.replaceAll('_', '-')}`} />
       ))}
       <Textarea label={t('quality.lines.fields.notes')} autosize minRows={2} maxLength={2000} value={form.notes} onChange={fromEvent('notes')} data-test-subj="quality-line-notes" />
-      <Switch label={t('quality.lines.fields.is_active')} checked={form.is_active} onChange={(event) => set('is_active')(event.currentTarget.checked)} data-test-subj="quality-line-active" />
+      <Switch label={t('quality.lines.fields.is_active')} description={t('quality.lines.active_help')} checked={form.is_active} onChange={(event) => set('is_active')(event.currentTarget.checked)} data-test-subj="quality-line-active" />
       <ErrorAlert error={error} data-test-subj="quality-line-error" />
     </FormDrawer>
   )
@@ -159,14 +158,13 @@ export default function LinesTab({ user }) {
 
   return (
     <Stack gap="md" data-test-subj="quality-lines">
-      <Group justify="space-between" align="center" wrap="nowrap">
-        <Text size="sm" c="dimmed">{t('quality.lines.description')}</Text>
-        {editable && (
+      {editable && (
+        <Group justify="flex-end">
           <OnlineOnly>
-            <Button variant="default" leftSection={<IconPlus size={16} />} onClick={() => setEditing('new')} data-test-subj="quality-line-new">{t('quality.lines.new')}</Button>
+            <Button leftSection={<IconPlus size={16} />} onClick={() => setEditing('new')} data-test-subj="quality-line-new">{t('quality.lines.new')}</Button>
           </OnlineOnly>
-        )}
-      </Group>
+        </Group>
+      )}
       {!editable && (
         <Group gap="xs" data-test-subj="quality-lines-readonly">
           <IconLock size={16} aria-hidden />

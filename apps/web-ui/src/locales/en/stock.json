@@ -47,7 +47,7 @@
       "tank_multiple_owners": "The tank holds oil of other owners and the rules do not allow it.",
       "tank_mixed_origin": "The tank holds oil of a different provenance (organic, PDO/PGI): choose another tank, or complete with T0A and change the destination from the card afterwards.",
       "reason_required": "The reason is required.",
-      "late_reason_required": "A date more than 6 days back needs a reason (10 to 200 characters).",
+      "late_reason_required": "A date more than {{term}} days back needs a reason (10 to 200 characters).",
       "invalid_quantity": "Invalid quantity.",
       "invalid_date": "Invalid date: not in the future and not more than a year back.",
       "invalid_customer": "Invalid customer.",
@@ -80,7 +80,7 @@
       "tanks_failed": "Could not load the tanks.",
       "no_tanks": "No tank available.",
       "mixed_origin": "Tank {{tank}} holds oil of a different provenance",
-      "mixed_origin_hint": "The completion would be refused: choose another tank, or complete with \"Returned at once\" and then change the destination from the card's badge, where it can be confirmed.",
+      "mixed_origin_hint": "Choose another tank, or complete with \"Returned at once\" and then change the destination from the card's badge.",
       "mixed_origin_confirm": "The change will ask to confirm loading oil of a different provenance.",
       "default_unknown": "Default destination not loaded: if you do not choose, the server decides.",
       "badge_t0a": "T0A",
@@ -132,7 +132,8 @@
       "tanks_failed": "Could not load the tanks.",
       "date": "Date of the operation",
       "date_help": "The real date, if you record it later.",
-      "late_help": "More than {{days}} days: a late registration, the reason is recorded."
+      "late_help": "More than {{days}} days: a late registration, the reason is recorded.",
+      "choose": "Choose…"
     },
     "withdrawal": {
       "time": "Time of the withdrawal",
@@ -230,7 +231,7 @@
       "save_failed": "Could not save the rules.",
       "sian_title": "SIAN registration term",
       "sian_help": "The term comes from the legal threshold in force: past it, the registration is late and needs a reason.",
-      "sian_no_broadband": "Mill in an area without broadband (7 days, SIAN guide §7.3)",
+      "sian_no_broadband": "Mill in an area without broadband (7 days)",
       "sian_term": "Term in force: {{days}} days."
     }
   }

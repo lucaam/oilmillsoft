@@ -15,7 +15,9 @@ import DestinationBadge from '../DestinationBadge'
 import CustomerStockPanel, { customerStockTab } from '../CustomerStockPanel'
 import StockPolicyPanel from '../StockPolicyPanel'
 import StockOperationFlyout from '../StockOperationFlyout'
-import { isLateDate, kgText, mixedOrigin, parseKg, signedText, tankLabel } from '../stockFormat'
+import { isLateDate, kgText, mixedOrigin, parseKg, signedText, stockErrorText, tankLabel } from '../stockFormat'
+import i18n from '../../../i18n'
+import { ApiError } from '../../../lib/api'
 
 const json = (body, status = 200) => ({ ok: status < 400, status, headers: new Headers(), json: async () => body })
 // the SIAN term the flyouts read for their late hints (useSianTerm, domain review B3)
@@ -67,6 +69,13 @@ describe('stock helpers', () => {
     expect(signedText('-10.00', 'L')).toBe('-10,00 L')
     expect(tankLabel({ code: 'T001', sian_code: 'S1' })).toBe('S1')
     expect(tankLabel({ code: 'T002', sian_code: '' })).toBe('T002')
+  })
+
+  it('tells the SIAN term of the policy in the late reason, not always 6 days', () => {
+    const t = i18n.t.bind(i18n)
+    expect(stockErrorText(t, new ApiError('x', 400, { code: 'late_reason_required', term_days: 7 }), 'stock.withdrawal.failed'))
+      .toBe('Per una data di oltre 7 giorni fa serve il motivo (da 10 a 200 caratteri).')
+    expect(stockErrorText(t, new ApiError('x', 400, { code: 'late_reason_required' }), 'stock.withdrawal.failed')).toContain('oltre 6 giorni')
   })
 
   it('parse kilos with a comma, at most 2 decimals, and tell late dates and mixed origins apart', () => {

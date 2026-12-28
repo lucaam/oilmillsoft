@@ -54,6 +54,7 @@ export default function QualityPage({ user }) {
       tabs={TABS.map((id) => ({ value: id, label: t(`quality.tabs.${id}`), 'data-test-subj': `quality-tab-${id}` }))}
       tab={tab}
       onTabChange={setTab}
+      help="quality"
       data-test-subj="quality-page"
     >
       {content}

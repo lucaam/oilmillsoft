@@ -51,6 +51,8 @@ export default function TanksPage({ user }) {
   const [tankForm, setTankForm] = useState(emptyTankForm)
   const [saving, setSaving] = useState(false)
   const [saveError, setSaveError] = useState('')
+  const [submitted, setSubmitted] = useState(false)
+  const [fieldErrors, setFieldErrors] = useState({})
 
   const statusLabels = useMemo(() => Object.fromEntries(STATUSES.map((status) => [status, t(`tanks.status_${status}`)])), [t])
 
@@ -89,11 +91,26 @@ export default function TanksPage({ user }) {
     return onDataChanged(['stock.', 'queue.'], () => reload())
   }, [load, reload])
 
-  const setField = (field) => (value) => setTankForm((previous) => ({ ...previous, [field]: value }))
+  const setField = (field) => (value) => {
+    setTankForm((previous) => ({ ...previous, [field]: value }))
+    setFieldErrors((previous) => ({ ...previous, [field]: null }))
+  }
   const textField = (field) => (event) => setField(field)(event.currentTarget.value)
+  const missing = (field) => !String(tankForm[field] ?? '').trim()
+  // a required field left empty, else the server's refusal of that field
+  const fieldError = (field, required = false) => (submitted && required && missing(field) ? t('tanks.required') : fieldErrors[field] ?? null)
+
+  const openNewTank = () => {
+    setSaveError('')
+    setSubmitted(false)
+    setFieldErrors({})
+    setFlyout('tank')
+  }
 
   const handleCreateTank = async () => {
     if (saving) return
+    setSubmitted(true)
+    if (['code', 'name', 'capacity_liters'].some(missing)) return
     // the capacity in kg is optional: sent only when given, as a decimal with 2 decimals
     const capacityKg = parseCapacityKg(tankForm.capacity_kg)
     if (capacityKg === undefined) {
@@ -103,6 +120,7 @@ export default function TanksPage({ user }) {
     const { capacity_kg: _capacityText, ...fields } = tankForm
     setSaving(true)
     setSaveError('')
+    setFieldErrors({})
     try {
       const data = await apiFetch('/storage-tanks/', { method: 'POST', body: capacityKg ? { ...fields, capacity_kg: capacityKg } : fields })
       if (data?.id) {
@@ -118,7 +136,12 @@ export default function TanksPage({ user }) {
       setFlyout(null)
       await load()
     } catch (error) {
-      setSaveError(describeError(error, t('tanks.save_failed')))
+      // a DRF refusal names its fields ({capacity_liters: [message]}): each message under its field
+      const data = error?.data && typeof error.data === 'object' ? error.data : {}
+      const onFields = Object.fromEntries(Object.keys(emptyTankForm).filter((field) => data[field])
+        .map((field) => [field, [data[field]].flat().join(' ')]))
+      if (Object.keys(onFields).length) setFieldErrors(onFields)
+      else setSaveError(describeError(error, t('tanks.save_failed')))
     } finally {
       setSaving(false)
     }
@@ -208,7 +231,7 @@ export default function TanksPage({ user }) {
           {(tank.warnings || []).some((warning) => warning.code === 'stock_negative_legacy') && (
             <StatusBadge tone="danger" data-test-subj="tanks-badge-negative">{t('tanks.negative_legacy')}</StatusBadge>
           )}
-          <TankQualificationBadge tank={tank} />
+          <TankQualificationBadge tank={tank} compact />
         </Group>
       ),
     },
@@ -248,7 +271,7 @@ export default function TanksPage({ user }) {
           {t(`tanks.new_${kind}`)}
         </Button>
       ))}
-      <Button leftSection={<IconPlus size={16} />} disabled={offline.disabled} onClick={() => { setSaveError(''); setFlyout('tank') }} data-test-subj="tanks-new">
+      <Button leftSection={<IconPlus size={16} />} disabled={offline.disabled} onClick={openNewTank} data-test-subj="tanks-new">
         {t('tanks.new_tank')}
       </Button>
     </>
@@ -262,7 +285,7 @@ export default function TanksPage({ user }) {
   )
 
   return (
-    <Page title={t('tanks.title')} description={t('tanks.description')} actions={actions}>
+    <Page title={t('tanks.title')} description={t('tanks.description')} actions={actions} help="tanks">
       {offline.disabled && <Text size="sm" c="dimmed" data-test-subj="tanks-offline-reason">{offline.reason}</Text>}
       {loadError && (
         <ErrorAlert error={loadError} data-test-subj="tanks-error">
@@ -329,23 +352,27 @@ export default function TanksPage({ user }) {
           footer={tankFooter}
           data-test-subj="tanks-form-flyout"
         >
-          <TextInput label={t('tanks.code')} required name="code" value={tankForm.code} onChange={textField('code')} data-test-subj="tanks-form-code" />
+          <TextInput label={t('tanks.code')} required name="code" value={tankForm.code} onChange={textField('code')} error={fieldError('code', true)}
+            data-test-subj="tanks-form-code" />
           <TextInput label={t('tanks.sian_code')} description={t('tanks.sian_code_help')} name="sian_code" maxLength={20} value={tankForm.sian_code}
-            onChange={textField('sian_code')} data-test-subj="tanks-form-sian-code" />
-          <TextInput label={t('tanks.name')} required name="name" value={tankForm.name} onChange={textField('name')} data-test-subj="tanks-form-name" />
-          <DecimalInput label={t('tanks.capacity')} required unit="L" value={tankForm.capacity_liters} onChange={setField('capacity_liters')} data-test-subj="tanks-form-capacity" />
+            onChange={textField('sian_code')} error={fieldError('sian_code')} data-test-subj="tanks-form-sian-code" />
+          <TextInput label={t('tanks.name')} required name="name" value={tankForm.name} onChange={textField('name')} error={fieldError('name', true)}
+            data-test-subj="tanks-form-name" />
+          <DecimalInput label={t('tanks.capacity')} required unit="L" value={tankForm.capacity_liters} onChange={setField('capacity_liters')}
+            error={fieldError('capacity_liters', true)} data-test-subj="tanks-form-capacity" />
           <DecimalInput label={t('sian.tanks.capacity_kg')} description={t('sian.tanks.capacity_help')} unit="kg" value={tankForm.capacity_kg}
-            onChange={setField('capacity_kg')} data-test-subj="tanks-form-capacity-kg" />
-          <TextInput label={t('tanks.material')} value={tankForm.material} onChange={textField('material')} data-test-subj="tanks-form-material" />
-          <TextInput label={t('tanks.location')} value={tankForm.location} onChange={textField('location')} data-test-subj="tanks-form-location" />
+            onChange={setField('capacity_kg')} error={fieldError('capacity_kg')} data-test-subj="tanks-form-capacity-kg" />
+          <TextInput label={t('tanks.material')} value={tankForm.material} onChange={textField('material')} error={fieldError('material')} data-test-subj="tanks-form-material" />
+          <TextInput label={t('tanks.location')} value={tankForm.location} onChange={textField('location')} error={fieldError('location')} data-test-subj="tanks-form-location" />
           <NativeSelect
             label={t('tanks.status')}
             value={tankForm.status}
             onChange={textField('status')}
             data={Object.entries(statusLabels).map(([value, label]) => ({ value, label }))}
+            error={fieldError('status')}
             data-test-subj="tanks-form-status"
           />
-          <TextInput label={t('tanks.notes')} value={tankForm.notes} onChange={textField('notes')} data-test-subj="tanks-form-notes" />
+          <TextInput label={t('tanks.notes')} value={tankForm.notes} onChange={textField('notes')} error={fieldError('notes')} data-test-subj="tanks-form-notes" />
         </FormDrawer>
       )}
     </Page>

@@ -47,7 +47,7 @@
       "tank_multiple_owners": "La botte contiene olio di altri proprietari e le regole non lo ammettono.",
       "tank_mixed_origin": "La botte contiene olio di provenienza diversa (BIO, DOP/IGP): scegli un'altra botte, oppure completa con T0A e cambia poi la destinazione dalla card.",
       "reason_required": "Il motivo è obbligatorio.",
-      "late_reason_required": "Per una data di oltre 6 giorni fa serve il motivo (da 10 a 200 caratteri).",
+      "late_reason_required": "Per una data di oltre {{term}} giorni fa serve il motivo (da 10 a 200 caratteri).",
       "invalid_quantity": "Quantità non valida.",
       "invalid_date": "Data non valida: non futura e non oltre un anno fa.",
       "invalid_customer": "Cliente non valido.",
@@ -80,7 +80,7 @@
       "tanks_failed": "Impossibile caricare le botti.",
       "no_tanks": "Nessuna botte disponibile.",
       "mixed_origin": "La botte {{tank}} contiene olio di provenienza diversa",
-      "mixed_origin_hint": "Il completamento verrebbe rifiutato: scegli un'altra botte, oppure completa con \"Restituzione immediata\" e cambia poi la destinazione dal badge della card, dove si può confermare.",
+      "mixed_origin_hint": "Scegli un'altra botte, oppure completa con «Restituzione immediata» e cambia poi la destinazione dal badge della card.",
       "mixed_origin_confirm": "Il cambio chiederà di confermare il carico di olio di provenienza diversa.",
       "default_unknown": "Destinazione predefinita non caricata: se non scegli, la decide il server.",
       "badge_t0a": "T0A",
@@ -132,7 +132,8 @@
       "tanks_failed": "Impossibile caricare le botti.",
       "date": "Data dell'operazione",
       "date_help": "La data reale, se la registri dopo.",
-      "late_help": "Oltre {{days}} giorni: registrazione tardiva, il motivo viene annotato."
+      "late_help": "Oltre {{days}} giorni: registrazione tardiva, il motivo viene annotato.",
+      "choose": "Scegli…"
     },
     "withdrawal": {
       "time": "Ora del ritiro",
@@ -230,7 +231,7 @@
       "save_failed": "Salvataggio delle regole non riuscito.",
       "sian_title": "Termine di registrazione SIAN",
       "sian_help": "Il termine viene dalla soglia di legge in vigore: oltre, la registrazione è tardiva e chiede un motivo.",
-      "sian_no_broadband": "Frantoio in zona senza banda larga (7 giorni, guida SIAN §7.3)",
+      "sian_no_broadband": "Frantoio in zona senza banda larga (7 giorni)",
       "sian_term": "Termine in vigore: {{days}} giorni."
     }
   }

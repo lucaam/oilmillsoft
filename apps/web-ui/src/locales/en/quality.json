@@ -1,6 +1,6 @@
 {
   "quality": {
-    "description": "Samples, analyses and the classification of the oil, the milling temperatures and the cold mentions, the tank signs (Reg. EU 2022/2104 and 2022/2105).",
+    "description": "Samples, analyses, classification and cold mentions of the oil.",
     "retry": "Retry",
     "reload": "Refresh",
     "actions": "Actions",
@@ -175,7 +175,7 @@
     },
     "policy": {
       "title": "Quality",
-      "description": "The analyses a classification rests on, the checks of laboratory and panel, the cold suggestion on the T0A/T0B drafts and the mill's declaration.",
+      "description": "The analyses a classification needs, the laboratory and panel checks, the cold mentions.",
       "read_only": "Only the administrators change these rules.",
       "load_failed": "Loading the quality rules failed.",
       "save_failed": "Saving failed.",
@@ -187,9 +187,9 @@
       "checks_title": "Laboratory and panel",
       "checks_help": "A laboratory not accredited or a panel not recognised do not stop the self-control: they warn or ask a confirmation.",
       "cold_title": "Cold mentions",
-      "cold_help": "The mentions hold below 27 °C, with the mill's cold declaration (DM 8077/2009 art. 8) and a line with a fitting system.",
+      "cold_help": "The mentions hold below 27 °C, with the mill's cold declaration and a line with a fitting system.",
       "retention_title": "Retention",
-      "retention_help": "Years the test reports are kept after the end of the campaign (to be verified).",
+      "retention_help": "Years the test reports are kept after the end of the campaign.",
       "fields": {
         "classification_analysis_required": "Extra virgin and virgin without an analysis",
         "classification_analysis_required_lampante": "Lampante without an analysis",
@@ -210,9 +210,9 @@
         "classification_analysis_required": "Block, or ask a confirmation with a reason.",
         "classification_analysis_required_lampante": "Declassing is no fraud risk: a confirmation is usually enough.",
         "analysis_sample_after_last_load": "The sample must represent the oil after the last load into the tank, of any owner.",
-        "analysis_representativeness": "A representative sample (Reg. EU 2022/2105 art. 5(2)): a partita mixed with other oil does not represent the tank.",
+        "analysis_representativeness": "A partita mixed with other oil does not represent the tank.",
         "analysis_parameters_required": "A value out of the limits is always refused; a chemical parameter not given blocks or asks a confirmation with a reason.",
-        "cold_temperature_points": "The readings that must stay below 27 °C (a question for the ICQRF); none ticked: every reading of the milling.",
+        "cold_temperature_points": "The readings that must stay below 27 °C; none ticked: every reading of the milling.",
         "analysis_max_age_days": "Beyond this age from the sampling it is a warning; empty: never.",
         "lab_accreditation_check": "ISO/IEC 17025 (ACCREDIA).",
         "panel_recognition_check": "Recognised tasting panels, with their yearly review.",
@@ -231,7 +231,6 @@
       }
     },
     "tanks": {
-      "description": "For each tank the oil of each owner: its category in the register, the oil awaiting classification and its deadline, the cold mention, the sign (art. 5-bis DM 23/12/2013).",
       "tank": "Tank",
       "owners": "Oil per owner",
       "empty_tank": "Empty tank",
@@ -261,10 +260,9 @@
     "samples": {
       "new": "New sample",
       "new_title": "New sample",
-      "new_help": "The sample gets a code of the campaign. Its subject is a tank with its owner, a partita or a lot.",
       "owner_help": "Who has oil in the tank, with the kg.",
       "ticket_option": "Partita no. {{number}} · customer {{customer}}",
-      "aliquot_help": "Needed for the counter-analysis (Reg. EU 2022/2105 art. 11).",
+      "aliquot_help": "Needed for the counter-analysis.",
       "kg_help": "Empty: the stock at the sampling.",
       "time_help": "Empty: now (or noon of another day).",
       "save": "Record the sample",
@@ -328,12 +326,15 @@
         "voided_false": "Valid",
         "voided_true": "Voided",
         "voided_all": "All"
-      }
+      },
+      "ship_save": "Record the shipping",
+      "void_confirm": "Void the sample",
+      "millings_failed": "Could not load the partite.",
+      "lots_failed": "Could not load the lots."
     },
     "analyses": {
       "new": "New analysis",
       "new_title": "New analysis",
-      "new_help": "The values of the test report, rounded as in the report: the proposed category comes from the limits of table A in force at the sampling.",
       "laboratory_help": "Usually the sample's.",
       "sample_laboratory": "The sample's",
       "panel_help": "Without a panel (Md and Mf) the oil is classified neither extra virgin nor virgin.",
@@ -385,10 +386,11 @@
       "filters": {
         "proposed": "Proposed category",
         "any": "All"
-      }
+      },
+      "parameters_help": "Rounded as in the test report.",
+      "void_confirm": "Void the analysis"
     },
     "millings": {
-      "description": "A milling is eligible to the cold mentions with at least one reading and all below 27 °C, the mill's declaration and a line with a fitting system: press → first cold pressing, centrifuge or percolation → cold extraction.",
       "load_failed": "Loading the millings failed.",
       "empty": "No milling",
       "caption": "Millings",
@@ -424,7 +426,9 @@
         "point": "Point",
         "celsius": "°C",
         "source": "Source"
-      }
+      },
+      "reading_save": "Record the reading",
+      "void_confirm": "Void the reading"
     },
     "registries": {
       "load_failed": "Loading laboratories and panels failed.",
@@ -436,7 +440,7 @@
         "new": "New laboratory",
         "new_title": "New laboratory",
         "edit_title": "Edit the laboratory",
-        "help": "ISO/IEC 17025 accreditation (ACCREDIA in Italy), accredited tests and expiry.",
+        "help": "ISO/IEC 17025 accreditation: body, number, tests and expiry.",
         "empty": "No laboratory",
         "saved": "Laboratory {{name}} saved.",
         "failed": "Saving the laboratory failed.",
@@ -447,14 +451,15 @@
           "accreditation_expires_on": "Accreditation expiry",
           "accredited_tests": "Accredited tests",
           "notes": "Notes"
-        }
+        },
+        "save": "Save the laboratory"
       },
       "panel": {
         "title": "Tasting panels",
         "new": "New panel",
         "new_title": "New panel",
         "edit_title": "Edit the panel",
-        "help": "The details of the recognition (MASAF list of tasting panels) and the day of the yearly review.",
+        "help": "Recognition in the MASAF list and the day of the yearly review.",
         "empty": "No panel",
         "saved": "Panel {{name}} saved.",
         "failed": "Saving the panel failed.",
@@ -463,15 +468,14 @@
           "recognition_ref": "Recognition details",
           "review_due_on": "Review due on",
           "notes": "Notes"
-        }
+        },
+        "save": "Save the panel"
       }
     },
     "lines": {
-      "description": "The processing lines and their extraction system: it decides which cold mention is allowed and the spreading limit of the water.",
       "new": "New line",
       "new_title": "New line",
       "edit_title": "Line {{code}}",
-      "help": "A line in use is never deleted: it is deactivated. Changing it after the cold declaration makes that outdated.",
       "system_help": "Press: first cold pressing. Centrifuge or percolation: cold extraction.",
       "code_invalid": "Letters, digits, - and _, at most 16.",
       "read_only": "Only the administrators change the lines.",
@@ -490,7 +494,9 @@
         "vegetation_water_m3_per_t": "Vegetation water (m³/t)",
         "wet_pomace_kg_per_kg": "Wet pomace (kg/kg)",
         "notes": "Notes"
-      }
+      },
+      "save": "Save the line",
+      "active_help": "A line in use is never deleted: it is deactivated."
     },
     "classification": {
       "analysis": "Analysis",
@@ -505,6 +511,7 @@
       "override_reason": "Reason of the confirmation",
       "override_help": "{{min}} to {{max}} characters, no personal data: it stays in the activity log.",
       "load_failed": "Loading the analyses failed."
-    }
+    },
+    "choose": "Choose…"
   }
 }

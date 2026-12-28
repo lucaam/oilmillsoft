@@ -52,8 +52,8 @@ function ownerOptions(tank, t) {
 }
 
 const ownerOf = (tank, owner) => (tank?.owners || []).find((line) => (line.customer_id == null ? MILL : String(line.customer_id)) === owner) ?? null
-// a choice not made yet: an empty option the user cannot pick back
-const unchosen = (value) => (value ? [] : [{ value: '', label: '', disabled: true }])
+// a choice not made yet: an option the user cannot pick back
+const unchosen = (value, label) => (value ? [] : [{ value: '', label, disabled: true }])
 
 export default function StockOperationFlyout({ kind, tanks: givenTanks, customer = null, balances = null, onClose, onSaved }) {
   const { t } = useTranslation()
@@ -183,7 +183,7 @@ export default function StockOperationFlyout({ kind, tanks: givenTanks, customer
       label={label}
       value={value}
       onChange={(event) => onChange(event.currentTarget.value)}
-      data={[...unchosen(value), ...list.map((item) => {
+      data={[...unchosen(value, t('stock.form.choose')), ...list.map((item) => {
         const balance = kind === 'withdrawal' ? balanceIn(item.id) ?? (form.customerId ? ownerOf(item, form.customerId) : null) : null
         const parts = [tankLabel(item), item.name]
         if (balance) parts.push(t('stock.form.customer_balance', { kg: kgText(balance.balance_kg ?? balance.kg) }))
@@ -254,7 +254,7 @@ export default function StockOperationFlyout({ kind, tanks: givenTanks, customer
           label={t('stock.form.owner')}
           value={form.owner}
           onChange={(event) => set('owner')(event.currentTarget.value)}
-          data={[...unchosen(form.owner), ...ownerOptions(tank, t)]}
+          data={[...unchosen(form.owner, t('stock.form.choose')), ...ownerOptions(tank, t)]}
           description={tank && ownerOptions(tank, t).length === 0 ? t('stock.form.tank_empty') : undefined}
           error={submitted && !form.owner ? t('stock.form.owner_required') : null}
           disabled={busy || !tank}

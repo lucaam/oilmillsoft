@@ -3,7 +3,7 @@
     "close": "Chiudi",
     "kg": "Kg",
     "sian_code": "Codice SIAN del recipiente",
-    "sian_code_help": "Il codice del recipiente nell'anagrafica SIAN, per esempio S1: le card e i registri mostrano questo, se c'è.",
+    "sian_code_help": "Per esempio S1: card e registri mostrano questo codice, se c'è.",
     "new_withdrawal": "Ritiro",
     "new_transfer": "Travaso",
     "new_loss": "Perdita",
@@ -80,6 +80,8 @@
     "name": "Nome",
     "capacity": "Capacità",
     "status": "Stato",
-    "save_tank": "Salva botte"
+    "save_tank": "Salva botte",
+    "required": "Campo obbligatorio.",
+    "reverse_confirm": "Storna il movimento"
   }
 }

@@ -12,6 +12,7 @@ import AnalysesTab from '../AnalysesTab'
 import MillingsTab from '../MillingsTab'
 import QualityTanksTab from '../QualityTanksTab'
 import RegistriesTab from '../RegistriesTab'
+import SampleFlyout from '../SampleFlyout'
 import SamplesTab from '../SamplesTab'
 
 // The tabs of the quality page, one by one: what they ask the server, what they send, what they
@@ -129,6 +130,16 @@ describe('the samples tab', { timeout: 30_000 }, () => {
     await waitFor(() => expect(screen.queryByTestId('quality-sample-void-modal')).toBeNull())
     expect(writes).toEqual([expect.objectContaining({ method: 'POST', path: '/quality/samples/1/void/', body: { reason: 'Campione prelevato dalla botte sbagliata' } })])
     await expectToast('Campione C26-0001 stornato.')
+  })
+
+  it('says when the partite to sample cannot be read, never an empty choice', async () => {
+    server([[/^GET \/storage-tanks\//, TANKS], [/^GET \/quality\/millings\/\?page_size=100$/, [{}, 503]]])
+    wrap(<SampleFlyout laboratories={LABS} onClose={vi.fn()} onDone={vi.fn()} />)
+    const flyout = await screen.findByTestId('quality-sample-flyout')
+    expect(within(flyout).queryByTestId('quality-sample-choices-error')).toBeNull()
+    fireEvent.change(within(flyout).getByTestId('quality-sample-subject'), { target: { value: 'partita' } })
+    expect(await within(flyout).findByTestId('quality-sample-choices-error')).toHaveTextContent('Impossibile caricare le partite.')
+    expect(within(flyout).getByTestId('quality-sample-save')).toBeDisabled()
   })
 
   it('tells "no sample" from a failed read', async () => {

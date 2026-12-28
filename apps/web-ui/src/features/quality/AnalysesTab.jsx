@@ -291,7 +291,7 @@ export default function AnalysesTab({ user, laboratories = [], panels = [] }) {
         <ReasonModal
           title={t('quality.analyses.void_title', { number: voiding.report_number })}
           description={t('quality.analyses.void_help')}
-          confirmLabel={t('quality.void')}
+          confirmLabel={t('quality.analyses.void_confirm')}
           minLength={REASON_MIN}
           maxLength={REASON_MAX}
           testSubj="quality-analysis-void"

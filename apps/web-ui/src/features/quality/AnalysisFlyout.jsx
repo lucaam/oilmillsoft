@@ -11,7 +11,7 @@ import { CATEGORIES, PARAMETERS, categoryLabel, codeText, parameterBody, paths, 
 import { subjectText } from './SamplesTab'
 
 const PREVIEW_DELAY_MS = 400
-const unchosen = (value) => (value ? [] : [{ value: '', label: '', disabled: true }])
+const unchosen = (value, label) => (value ? [] : [{ value: '', label, disabled: true }])
 
 // The body of a new analysis (POST /quality/analyses/) from the form, null while incomplete: the
 // sample, the test report's number and date, the received day, the laboratory (default the
@@ -103,9 +103,8 @@ export default function AnalysisFlyout({ samples = [], laboratories = [], panels
 
   return (
     <FormDrawer title={t('quality.analyses.new_title')} size="lg" onClose={onClose} onSubmit={submit} busy={busy} footer={footer} data-test-subj="quality-analysis-flyout">
-      <Text size="sm">{t('quality.analyses.new_help')}</Text>
       <NativeSelect label={t('quality.analyses.fields.sample')} value={form.sample_id} onChange={fromEvent('sample_id')}
-        data={[...unchosen(form.sample_id), ...samples.map((item) => ({ value: String(item.id), label: `${item.code} · ${subjectText(t, item)}` }))]}
+        data={[...unchosen(form.sample_id, t('quality.choose')), ...samples.map((item) => ({ value: String(item.id), label: `${item.code} · ${subjectText(t, item)}` }))]}
         error={rowError('sample_id')} data-test-subj="quality-analysis-sample" />
       <SimpleGrid cols={{ base: 1, sm: 3 }} spacing="sm">
         <TextInput label={t('quality.analyses.fields.report_number')} maxLength={40} value={form.report_number} onChange={fromEvent('report_number')}
@@ -124,7 +123,10 @@ export default function AnalysisFlyout({ samples = [], laboratories = [], panels
           data={[{ value: '', label: '—' }, ...panels.filter((item) => item.is_active).map((item) => ({ value: String(item.id), label: item.name }))]}
           data-test-subj="quality-analysis-panel" />
       </SimpleGrid>
-      <Title order={3} size="h6">{t('quality.analyses.parameters')}</Title>
+      <div>
+        <Title order={3} size="h6">{t('quality.analyses.parameters')}</Title>
+        <Text size="xs" c="dimmed">{t('quality.analyses.parameters_help')}</Text>
+      </div>
       <SimpleGrid cols={{ base: 2, sm: 3 }} spacing="sm">
         {PARAMETERS.map(({ field, decimals }) => (
           <DecimalInput

@@ -155,7 +155,6 @@ export default function QualityTanksTab({ user }) {
 
   return (
     <Stack gap="md" data-test-subj="quality-tanks">
-      <Text size="sm" c="dimmed">{t('quality.tanks.description')}</Text>
       <Group gap="md" align="flex-end" wrap="wrap">
         <NativeSelect
           label={t('quality.tanks.tank')}

@@ -39,7 +39,7 @@ export default function ReverseMovementModal({ movement, onCancel, onDone }) {
       title={t('tanks.reverse_title')}
       description={<span data-test-subj="tanks-reverse-summary">{summary}</span>}
       label={t('tanks.reverse_reason')}
-      confirmLabel={t('tanks.reverse')}
+      confirmLabel={t('tanks.reverse_confirm')}
       minLength={REASON_MIN}
       maxLength={REASON_MAX}
       testSubj="tanks-reverse"

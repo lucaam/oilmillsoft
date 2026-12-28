@@ -65,7 +65,7 @@ function ShipmentModal({ sample, laboratories, value, onChange, onConfirm, onCan
           <Button variant="default" onClick={onCancel} disabled={busy} data-test-subj="quality-sample-shipment-cancel">{t('quality.cancel')}</Button>
           <OnlineOnly>
             <Button loading={busy} disabled={!value.laboratory_id} onClick={confirm} data-test-subj="quality-sample-shipment-confirm">
-              {t('quality.save')}
+              {t('quality.samples.ship_save')}
             </Button>
           </OnlineOnly>
         </Group>
@@ -169,16 +169,18 @@ export default function SamplesTab({ user, laboratories = [] }) {
     {
       name: t('quality.actions'), width: '220px',
       render: (sample) => (canWrite && !sample.voided ? (
-        <OnlineOnly showReason={false}>
-          <Group gap={4} wrap="nowrap">
+        <Group gap={4} wrap="nowrap">
+          <OnlineOnly showReason={false}>
             <Button variant="subtle" size="xs" leftSection={<IconSend size={14} />} onClick={() => {
               setShipment({ laboratory_id: sample.laboratory ? String(sample.laboratory.id) : '', sent_to_lab_on: sample.sent_to_lab_on ?? millToday() })
               setShipping(sample)
             }} data-test-subj={`quality-sample-ship-${sample.id}`}>{t('quality.samples.ship')}</Button>
+          </OnlineOnly>
+          <OnlineOnly showReason={false}>
             <Button variant="subtle" size="xs" color="red" leftSection={<IconX size={14} />} onClick={() => setVoiding(sample)}
               data-test-subj={`quality-sample-void-${sample.id}`}>{t('quality.void')}</Button>
-          </Group>
-        </OnlineOnly>
+          </OnlineOnly>
+        </Group>
       ) : null),
     },
   ]
@@ -252,7 +254,7 @@ export default function SamplesTab({ user, laboratories = [] }) {
         <ReasonModal
           title={t('quality.samples.void_title', { code: voiding.code })}
           description={t('quality.samples.void_help')}
-          confirmLabel={t('quality.void')}
+          confirmLabel={t('quality.samples.void_confirm')}
           minLength={REASON_MIN}
           maxLength={REASON_MAX}
           testSubj="quality-sample-void"

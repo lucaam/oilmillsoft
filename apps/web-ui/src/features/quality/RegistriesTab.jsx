@@ -71,7 +71,7 @@ function RegistryFlyout({ kind, item, onClose, onDone }) {
     <Group justify="flex-end" gap="sm">
       <Button variant="default" onClick={onClose} disabled={busy} data-test-subj={`quality-${kind}-cancel`}>{t('quality.cancel')}</Button>
       <OnlineOnly>
-        <Button loading={busy} disabled={!valid} onClick={submit} data-test-subj={`quality-${kind}-save`}>{t('quality.save')}</Button>
+        <Button loading={busy} disabled={!valid} onClick={submit} data-test-subj={`quality-${kind}-save`}>{t(`quality.registries.${kind}.save`)}</Button>
       </OnlineOnly>
     </Group>
   )

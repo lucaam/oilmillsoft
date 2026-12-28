@@ -17,17 +17,21 @@ export function originLabel(t, origin) {
   return parts.length ? parts.join(' · ') : t('stock.qualification.conventional')
 }
 
-// Nothing for an empty tank (no origins).
-export default function TankQualificationBadge({ tank }) {
+// Nothing for an empty tank (no origins). `compact` (a list of tanks): only BIO, DOP/IGP and the
+// mix, not "Convenzionale" on every row.
+const isSpecial = (origin) => Boolean(origin?.is_organic || origin?.certification)
+
+export default function TankQualificationBadge({ tank, compact = false }) {
   const { t } = useTranslation()
-  const origins = Array.isArray(tank?.origins) ? tank.origins : []
-  if (origins.length === 0) return null
+  const all = Array.isArray(tank?.origins) ? tank.origins : []
   const mixed = tank?.mixed_origin ?? null
+  const origins = compact ? all.filter(isSpecial) : all
+  if (all.length === 0 || (origins.length === 0 && !mixed)) return null
   return (
     <Group gap={4} wrap="wrap" data-test-subj={`stock-qualification-${tank.id}`}>
       {origins.map((origin) => {
         const label = originLabel(t, origin)
-        const special = Boolean(origin?.is_organic || origin?.certification)
+        const special = isSpecial(origin)
         return (
           <StatusBadge key={label} tone={special ? 'success' : 'neutral'} variant={special ? 'light' : 'outline'} data-test-subj="stock-qualification-origin">
             {label}

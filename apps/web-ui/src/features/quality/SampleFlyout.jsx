@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Button, Group, Loader, NativeSelect, SimpleGrid, Text, Textarea, TextInput } from '@mantine/core'
+import { Button, Group, Loader, NativeSelect, SimpleGrid, Textarea, TextInput } from '@mantine/core'
 import { apiFetch, fetchAll } from '../../lib/api'
 import { formatKg, millToday } from '../../lib/format'
 import OnlineOnly from '../../offline/OnlineOnly'
@@ -14,7 +14,7 @@ const SUBJECTS = Object.freeze(['tank', 'partita', 'lot'])
 // the fields a refusal of the server can name: its message goes under the field
 const FIELDS = Object.freeze(['tank_id', 'owner', 'customer_id', 'ticket_id', 'bottling_run_id', 'sampled_at', 'purpose', 'operator_aliquot_location',
   'laboratory_id', 'sent_to_lab_on', 'aliquot_count', 'represented_kg', 'method', 'seal_numbers', 'sampling_point', 'sampled_by_text'])
-const unchosen = (value) => (value ? [] : [{ value: '', label: '', disabled: true }])
+const unchosen = (value, label) => (value ? [] : [{ value: '', label, disabled: true }])
 
 // The body of a new sample (POST /quality/samples/) from the form, null while incomplete: the
 // subject (a tank and its owner, a partita or a lot), when (local day and time), the purpose,
@@ -76,15 +76,24 @@ export default function SampleFlyout({ laboratories = [], initialTankId = '', on
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [errorOn, setErrorOn] = useState(null)
+  const [choicesError, setChoicesError] = useState('')
   const sender = useIdempotentSend()
 
+  // the partite and the lots to choose from, read when that subject is chosen; a failed read says
+  // so, never an empty choice
   useEffect(() => {
     const controller = new AbortController()
+    const failed = (fallbackKey) => (err) => {
+      if (err?.name !== 'AbortError') setChoicesError(qualityErrorText(err, fallbackKey))
+    }
+    setChoicesError('')
     if (form.subject === 'partita' && millings.length === 0) {
-      apiFetch(`${paths.millings}?page_size=100`, { signal: controller.signal }).then((data) => setMillings(data?.results ?? [])).catch(() => {})
+      apiFetch(`${paths.millings}?page_size=100`, { signal: controller.signal }).then((data) => setMillings(data?.results ?? []))
+        .catch(failed('quality.samples.millings_failed'))
     }
     if (form.subject === 'lot' && lots.length === 0) {
-      fetchAll('/bottling/lots/?open=1', { signal: controller.signal }).then((data) => setLots(Array.isArray(data) ? data : [])).catch(() => {})
+      fetchAll('/bottling/lots/?open=1', { signal: controller.signal }).then((data) => setLots(Array.isArray(data) ? data : []))
+        .catch(failed('quality.samples.lots_failed'))
     }
     return () => controller.abort()
   }, [form.subject, millings.length, lots.length])
@@ -130,13 +139,12 @@ export default function SampleFlyout({ laboratories = [], initialTankId = '', on
 
   return (
     <FormDrawer title={t('quality.samples.new_title')} onClose={onClose} onSubmit={submit} busy={busy} footer={footer} data-test-subj="quality-sample-flyout">
-      <Text size="sm">{t('quality.samples.new_help')}</Text>
       <NativeSelect label={t('quality.samples.fields.subject')} value={form.subject} onChange={fromEvent('subject')}
         data={SUBJECTS.map((value) => ({ value, label: t(`quality.samples.subjects.${value}`) }))} data-test-subj="quality-sample-subject" />
       {form.subject === 'tank' && (
         <>
           <NativeSelect label={t('quality.samples.fields.tank')} value={form.tank_id} onChange={fromEvent('tank_id')}
-            data={[...unchosen(form.tank_id), ...tanks.map((item) => ({ value: String(item.id), label: `${item.code}${item.name ? ` · ${item.name}` : ''}` }))]}
+            data={[...unchosen(form.tank_id, t('quality.choose')), ...tanks.map((item) => ({ value: String(item.id), label: `${item.code}${item.name ? ` · ${item.name}` : ''}` }))]}
             rightSection={tanksLoading ? <Loader size="xs" /> : undefined} error={rowError('tank_id')} data-test-subj="quality-sample-tank" />
           <NativeSelect label={t('quality.samples.fields.owner')} description={t('quality.samples.owner_help')} value={form.owner} disabled={!form.tank_id}
             onChange={fromEvent('owner')}
@@ -149,14 +157,15 @@ export default function SampleFlyout({ laboratories = [], initialTankId = '', on
       )}
       {form.subject === 'partita' && (
         <NativeSelect label={t('quality.samples.fields.ticket')} value={form.ticket_id} onChange={fromEvent('ticket_id')}
-          data={[...unchosen(form.ticket_id), ...millings.map((item) => ({ value: String(item.ticket_id), label: t('quality.samples.ticket_option', { number: item.queue_number, customer: item.customer_number ?? '—' }) }))]}
+          data={[...unchosen(form.ticket_id, t('quality.choose')), ...millings.map((item) => ({ value: String(item.ticket_id), label: t('quality.samples.ticket_option', { number: item.queue_number, customer: item.customer_number ?? '—' }) }))]}
           error={rowError('ticket_id')} data-test-subj="quality-sample-ticket" />
       )}
       {form.subject === 'lot' && (
         <NativeSelect label={t('quality.samples.fields.lot')} value={form.bottling_run_id} onChange={fromEvent('bottling_run_id')}
-          data={[...unchosen(form.bottling_run_id), ...lots.map((item) => ({ value: String(item.id), label: item.lot_code }))]}
+          data={[...unchosen(form.bottling_run_id, t('quality.choose')), ...lots.map((item) => ({ value: String(item.id), label: item.lot_code }))]}
           error={rowError('bottling_run_id')} data-test-subj="quality-sample-lot" />
       )}
+      <ErrorAlert error={form.subject === 'tank' ? '' : choicesError} data-test-subj="quality-sample-choices-error" />
       <SimpleGrid cols={2} spacing="sm">
         <DateField label={t('quality.samples.fields.day')} max={millToday()} value={form.day} onChange={set('day')} error={rowError('sampled_at')} data-test-subj="quality-sample-day" />
         <TextInput type="time" label={t('quality.samples.fields.time')} description={t('quality.samples.time_help')} value={form.time} onChange={fromEvent('time')}
