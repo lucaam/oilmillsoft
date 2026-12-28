@@ -1,0 +1,152 @@
+#!/usr/bin/env node
+// Genera uno spec Playwright temporaneo che cattura le pagine di un elenco (skill cattura-pagine).
+//
+//   node genera_spec.mjs <elenco.json> > tests/e2e/zz-cattura.spec.js
+//
+// Elenco:
+//   {"uscita": "<cartella relativa alla root del repo>",
+//    "voci": [{"id": "queue-tablet", "route": "/queue", "ruolo": "tablet", "viewport": "tablet",
+//              "attendi": "<data-test-subj>", "nascondi": ["<data-test-subj>"],
+//              "azioni": [{"click": "<subj>"}, {"fill": ["<subj>", "testo"]}, {"press": "Escape"},
+//                         {"hover": "<subj>"}, {"attendi": "<subj>"}],
+//              "pagina_intera": false}]}
+// Uscita 2 se l'elenco non è valido (con l'elenco degli errori su stderr).
+
+import { readFileSync } from 'node:fs'
+
+const file = process.argv[2]
+if (!file) {
+  console.error('uso: genera_spec.mjs <elenco.json> > tests/e2e/zz-cattura.spec.js')
+  process.exit(2)
+}
+
+const ROLES = ['superuser', 'admin', 'office', 'tablet', 'forklift', 'viewer', 'anonimo']
+const VIEWPORTS = ['desktop', 'tablet', 'phone']
+const ACTIONS = ['click', 'fill', 'press', 'hover', 'attendi']
+const errors = []
+let list
+try {
+  list = JSON.parse(readFileSync(file, 'utf8'))
+} catch (error) {
+  console.error(`elenco non leggibile: ${error.message}`)
+  process.exit(2)
+}
+
+const out = list.uscita
+if (typeof out !== 'string' || !out || out.startsWith('/') || out.split('/').includes('..')) {
+  errors.push('uscita: serve una cartella relativa alla root del repository, senza ".."')
+} else if (out === 'test-results' || out.startsWith('test-results/') || out === 'playwright-report' || out.startsWith('playwright-report/')) {
+  errors.push('uscita: test-results e playwright-report vengono svuotati da Playwright, scegli un\'altra cartella')
+}
+if (!Array.isArray(list.voci) || list.voci.length === 0) errors.push('voci: serve almeno una voce')
+const seen = new Set()
+for (const [index, entry] of (list.voci || []).entries()) {
+  const at = `voci[${index}]${entry && entry.id ? ` (${entry.id})` : ''}`
+  if (!entry || typeof entry !== 'object') {
+    errors.push(`${at}: non è un oggetto`)
+    continue
+  }
+  if (!/^[a-z0-9-]+$/.test(entry.id || '')) errors.push(`${at}: id obbligatorio, solo [a-z0-9-]`)
+  if (seen.has(entry.id)) errors.push(`${at}: id duplicato`)
+  seen.add(entry.id)
+  if (typeof entry.route !== 'string' || !entry.route.startsWith('/')) errors.push(`${at}: route deve iniziare con "/"`)
+  if (!ROLES.includes(entry.ruolo)) errors.push(`${at}: ruolo deve essere uno di ${ROLES.join(', ')}`)
+  if (!VIEWPORTS.includes(entry.viewport || 'desktop')) errors.push(`${at}: viewport deve essere desktop, tablet o phone`)
+  // null and missing mean the same: the optional field is absent
+  if (entry.attendi != null && typeof entry.attendi !== 'string') errors.push(`${at}: attendi è un data-test-subj`)
+  if (entry.nascondi != null && !(Array.isArray(entry.nascondi) && entry.nascondi.every((item) => typeof item === 'string'))) {
+    errors.push(`${at}: nascondi è un elenco di data-test-subj`)
+  }
+  for (const [step, action] of (entry.azioni || []).entries()) {
+    const keys = Object.keys(action || {})
+    if (keys.length !== 1 || !ACTIONS.includes(keys[0])) errors.push(`${at}.azioni[${step}]: una sola chiave tra ${ACTIONS.join(', ')}`)
+    else if (keys[0] === 'fill' && !(Array.isArray(action.fill) && action.fill.length === 2)) errors.push(`${at}.azioni[${step}]: fill vuole ["<subj>", "testo"]`)
+  }
+}
+if (errors.length) {
+  for (const error of errors) console.error(error)
+  process.exit(2)
+}
+
+const voci = list.voci.map((entry) => ({
+  id: entry.id,
+  route: entry.route,
+  ruolo: entry.ruolo,
+  viewport: entry.viewport || 'desktop',
+  attendi: entry.attendi || null,
+  nascondi: entry.nascondi || [],
+  azioni: entry.azioni || [],
+  pagina_intera: Boolean(entry.pagina_intera),
+}))
+
+process.stdout.write(`// GENERATO da .claude/skills/cattura-pagine/scripts/genera_spec.mjs: file temporaneo, non committarlo.
+// Cattura ${voci.length} pagine in ${out}/<id>.png sullo stack E2E con il seed deterministico.
+const fs = require('fs')
+const path = require('path')
+const { test, expect, devices } = require('@playwright/test')
+
+const USCITA = ${JSON.stringify(out)}
+const VOCI = ${JSON.stringify(voci, null, 2)}
+
+// Come il tour della sessione UI: desktop 1440x900, tablet 1280x800 touch, telefono 412x915.
+const { defaultBrowserType: _ignored, viewport: _pixelViewport, ...PIXEL } = devices['Pixel 7']
+const VIEWPORT = {
+  desktop: { viewport: { width: 1440, height: 900 }, hasTouch: false, isMobile: false, deviceScaleFactor: 1 },
+  tablet: { viewport: { width: 1280, height: 800 }, hasTouch: true, isMobile: false, deviceScaleFactor: 1 },
+  phone: { ...PIXEL, viewport: { width: 412, height: 915 }, deviceScaleFactor: 1 },
+}
+const ANONIMO = { cookies: [], origins: [] }
+const subj = (page, value) => page.locator(\`[data-test-subj="\${value}"]\`)
+
+// Stabile = due catture consecutive identiche (font, immagini e transizioni finite), al massimo 8 prove.
+async function stableShot(page, options) {
+  let previous = null
+  for (let attempt = 0; attempt < 8; attempt++) {
+    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+    const shot = await page.screenshot(options)
+    if (previous && shot.equals(previous)) return shot
+    previous = shot
+  }
+  return previous
+}
+
+fs.mkdirSync(USCITA, { recursive: true })
+
+for (const voce of VOCI) {
+  test.describe(\`cattura \${voce.id}\`, () => {
+    test.use({
+      ...VIEWPORT[voce.viewport],
+      storageState: voce.ruolo === 'anonimo' ? ANONIMO : \`tests/e2e/.auth/\${voce.ruolo}.json\`,
+      locale: 'it-IT',
+      timezoneId: 'Europe/Rome',
+      colorScheme: 'light',
+    })
+
+    test(\`\${voce.route} come \${voce.ruolo} su \${voce.viewport}\`, async ({ page }) => {
+      // La UI in italiano: gli E2E girano in inglese, il manuale e la revisione no.
+      await page.addInitScript(() => window.localStorage.setItem('oilmill-language', 'it'))
+      await page.goto(voce.route)
+      if (voce.attendi) await expect(subj(page, voce.attendi), \`attendi \${voce.attendi}\`).toBeVisible({ timeout: 15_000 })
+      else await page.getByRole('main').first().waitFor({ state: 'visible', timeout: 15_000 }).catch(() => {})
+      for (const azione of voce.azioni) {
+        const [tipo, valore] = Object.entries(azione)[0]
+        if (tipo === 'click') await subj(page, valore).click()
+        else if (tipo === 'fill') await subj(page, valore[0]).fill(valore[1])
+        else if (tipo === 'press') await page.keyboard.press(valore)
+        else if (tipo === 'hover') await subj(page, valore).hover()
+        else if (tipo === 'attendi') await expect(subj(page, valore)).toBeVisible({ timeout: 15_000 })
+      }
+      // best effort: nessun indicatore di caricamento visibile
+      await expect(page.locator('[role="progressbar"]:visible')).toHaveCount(0, { timeout: 10_000 }).catch(() => {})
+      await page.evaluate(() => document.fonts.ready)
+      const shot = await stableShot(page, {
+        fullPage: voce.pagina_intera,
+        animations: 'disabled',
+        caret: 'hide',
+        mask: voce.nascondi.map((value) => subj(page, value)),
+      })
+      fs.writeFileSync(path.join(USCITA, \`\${voce.id}.png\`), shot)
+    })
+  })
+}
+`)

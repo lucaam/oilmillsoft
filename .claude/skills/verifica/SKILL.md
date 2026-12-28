@@ -1,37 +1,66 @@
 ---
 name: verifica
-description: Esegue i controlli di qualità di OilMillSoft (ruff, makemigrations --check e pytest su Postgres per il backend; eslint, vitest e build per la web-ui) e riassume l'esito. Usala prima di ogni commit o quando l'utente chiede di verificare, lanciare i test o controllare che sia tutto verde.
-argument-hint: "[backend|frontend|all]"
-allowed-tools: Bash(docker compose *), Bash(npm *), Bash(npx *), Bash(git status *), Bash(git diff *)
+description: "Controlli di qualità di OilMillSoft: ruff, makemigrations --check e pytest su Postgres in un progetto compose dedicato al worktree, più ingestion ed eslint, vitest e build della web-ui. Usala prima di ogni commit, a fine pacchetto, o quando l'utente chiede di verificare, lanciare i test o controllare che sia tutto verde."
+argument-hint: "[backend|frontend|ingestion|all] [argomenti pytest]"
+allowed-tools: Bash(docker compose -p *), Bash(npm *), Bash(npx *), Bash(git status *), Bash(git diff *), Bash(git rev-parse *), Bash(git worktree *)
 ---
 
+## Contesto
+- Checkout: !`git rev-parse --show-toplevel`
+- Branch e commit: !`git rev-parse --abbrev-ref HEAD` @ !`git rev-parse --short HEAD`
+- File modificati: !`git status --short`
+
+**Progetto compose** (`<progetto>` nei comandi sotto): `oilmill-verifica-<cartella>`, dove `<cartella>` è l'ultimo pezzo del percorso del checkout qui sopra, in minuscolo, con i caratteri diversi da lettere, cifre, `-` e `_` sostituiti da `-`. Esempio: il worktree `.claude/worktrees/agenti-skill` dà `oilmill-verifica-agenti-skill`. Se la variabile `VERIFICA_PROJECT` è impostata, vale lei.
+
+Esegui tutti i comandi dalla root del checkout indicato sopra. In un worktree si eseguono i suoi file, non quelli del checkout principale.
+
+## Regole sul progetto compose
+- Il backend gira **sempre** con `-p <progetto>`, il nome ricavato sopra. Quel nome dipende dal worktree, così più sessioni possono verificare in parallelo senza condividere il database. `VERIFICA_PROJECT=<nome>` lo sostituisce.
+- **Mai** `-p oilmillsoft`, né un comando compose senza `-p`: quello è lo stack di sviluppo del titolare. Non fermare, riavviare o ricreare i suoi container.
+- Se il nome ricavato vale `oilmillsoft`, fermati e chiedi un nome.
+
 ## Ambito
-Argomento ricevuto: `$ARGUMENTS`. Se vuoto o `all`, esegui sia il backend sia il frontend. Altrimenti esegui solo l'ambito indicato. Se l'argomento è vuoto ma il diff (`git status --short`) tocca una sola area, puoi limitarti a quella e dichiararlo nel riepilogo.
+Argomento ricevuto: `$ARGUMENTS`.
+- Vuoto o `all`: backend, ingestion e frontend.
+- `backend`, `frontend` o `ingestion`: solo quell'ambito.
+- Se l'argomento è vuoto ma `git status` tocca una sola area, puoi limitarti a quella. Dichiaralo nel riepilogo.
+- `backend` seguito da altri argomenti (`backend -k credits`, `backend oilmill/tests/test_stock.py`): solo i test indicati, vedi sotto.
 
-## Backend
-Esegui dalla root del repo:
-
+## Backend (suite completa)
 ```bash
-docker compose --profile test run --rm backend-test
+docker compose -p <progetto> --profile test run --rm backend-test
 ```
+Il servizio `backend-test` usa Postgres, il channel layer in memoria e `config.settings_test`. Esegue in sequenza `ruff check .`, `python manage.py makemigrations --check --dry-run` e `pytest -q`. La suite completa supera i 3000 test e richiede diversi minuti: lanciala in background con un timeout ampio.
 
-Il servizio `backend-test` usa Postgres, il channel layer in memoria e `config.settings_test`, ed esegue in sequenza `ruff check .`, `python manage.py makemigrations --check --dry-run` e `pytest -q`. Se il servizio non esiste ancora, sei su un commit precedente allo step A3 della Fase 1: dillo e fermati.
-
-Servizio di ingestion (parser legacy, daemon del muletto):
-
+## Backend (test mirati)
 ```bash
-docker compose --profile test run --rm ingestion-test
+docker compose -p <progetto> --profile test run --rm backend-test pytest -q -p no:cacheprovider <argomenti>
+```
+Questo comando salta ruff e `makemigrations --check`. Prima di un commit la suite completa va eseguita lo stesso, anche se i test mirati sono verdi.
+
+## Ingestion
+```bash
+docker compose -p <progetto> --profile test run --rm ingestion-test
 ```
 
 ## Frontend
-Esegui dalla root del repo (workspace npm):
-
 ```bash
 [ -d node_modules ] || npm ci
 npm run -w apps/web-ui lint
 npm run -w apps/web-ui test -- --run
 npm run -w apps/web-ui build
 ```
+Un worktree nuovo non ha `node_modules`: `npm ci` va eseguito una volta nella sua root.
+
+## Pulizia
+Alla fine rimuovi il Postgres di prova del progetto:
+```bash
+docker compose -p <progetto> --profile test down -v --remove-orphans
+```
 
 ## Riepilogo
-Riporta una tabella con controllo, esito (✅/❌) e dettaglio. Per ogni fallimento indica le prime righe d'errore significative e il file:line coinvolto. Non dichiarare "verde" se un comando non è stato eseguito: in quel caso scrivi "non eseguito" e il motivo.
+Riporta una tabella con controllo, esito (✅/❌), numeri (test passati/falliti/saltati) e dettaglio.
+- Per ogni fallimento indica le prime righe d'errore significative e il `file:line` coinvolto.
+- Distingui un fallimento causato dal diff da uno già presente sul commit di partenza. Per saperlo rilancia solo quel test sul commit di partenza, in un worktree temporaneo.
+- Non dichiarare "verde" un controllo che non hai eseguito: scrivi "non eseguito" e il motivo.
+- Un test saltato senza motivo noto va segnalato. Oggi l'unico salto atteso è il test con l'XSD ufficiale di FatturaPA, che non è nel repository.
