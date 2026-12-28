@@ -216,7 +216,7 @@ export default function SalesTab({ user }) {
           <Stack gap="xs">
             <Warnings warnings={result.warnings} testSubj="retail-sales-done-warnings" />
             <Group>
-              <Button variant="subtle" size="compact-sm" onClick={() => setResult(null)} data-test-subj="retail-sales-done-close">{t('retail.close')}</Button>
+              <Button variant="subtle" size="compact-sm" onClick={() => setResult(null)} data-test-subj="retail-sales-done-close">{t('ui.close')}</Button>
             </Group>
           </Stack>
         </Alert>

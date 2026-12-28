@@ -83,6 +83,11 @@ describe('a sale of the day', () => {
     expect(writes[0]).toEqual({ method: 'POST', path: '/retail/sales/21/document/',
       body: { rt_serial: '99MEY000001', number: '0012-0040', issued_on: '2026-11-26' } })
     await waitFor(() => expect(screen.queryByTestId('retail-document-flyout')).toBeNull())
+    // the outcome, closed with its own button
+    const done = await screen.findByTestId('retail-sales-done')
+    expect(within(done).getByTestId('retail-sales-done-close')).toHaveTextContent(/^Chiudi$/)
+    fireEvent.click(within(done).getByTestId('retail-sales-done-close'))
+    expect(screen.queryByTestId('retail-sales-done')).toBeNull()
   })
 
   it('asks the invoice of the sale for its customer', async () => {
