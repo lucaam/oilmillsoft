@@ -300,6 +300,19 @@ def test_bulk_oil_is_never_sold_to_a_consumer_and_a_buyer_outside_the_oil_trade_
     assert sale.buyer_id == restaurant.id and stock.balance(p1, owner=None) == D("800.00")
 
 
+def test_a_buyer_abroad_is_suggested_an_invoice_issued_outside_the_mill():
+    p1 = tank("P1")
+    _buy(supplier("IT"), p1, "1000.00")
+    policy(bulk_sale_invoice_mode="td24")
+    for country, code in (("FR", "S2"), ("US", "S3")):
+        sale, warnings = _sale(purchase_buyer(country), p1, "100.00")
+        assert sian_helpers.line(sources.sale_key(sale.lines.get().id)).code.code == code
+        (suggestion,) = [warning for warning in warnings if warning["code"] == "invoice_suggestion"]
+        assert (suggestion["document_type"], suggestion["td01_due"], suggestion["td24_due"]) == ("external_invoice", None, None)
+    _sale_it, warnings = _sale(purchase_buyer("IT"), p1, "100.00")
+    assert [warning["document_type"] for warning in warnings if warning["code"] == "invoice_suggestion"] == ["TD24"]
+
+
 def test_a_triangulation_a_deposit_and_a_transfer_between_sites():
     p1 = tank("P1")
     _buy(supplier("IT"), p1, "1000.00")

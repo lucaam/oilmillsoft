@@ -106,6 +106,7 @@ SALE_REASONS = {
     BulkOilSale.DEST_OWN_SITE: "Trasferimento olio sfuso tra sedi",
 }
 SALE_CATEGORIES = (oil_categories.EVO, oil_categories.VIRGIN, oil_categories.LAMPANTE, oil_categories.PENDING)
+EXTERNAL_INVOICE = "external_invoice"
 
 
 def _err(exc):
@@ -494,6 +495,11 @@ def invoice_suggestion(sale, policy) -> dict | None:
         deferred_day = 15
     month_after = (day.replace(day=1) + timedelta(days=32)).replace(day=1)
     mode = policy.bulk_sale_invoice_mode
+    if countries.area_of(sale.buyer.country_code) != countries.AREA_IT:
+        # the e-invoices to a customer abroad are not issued here yet: the accountant's program issues it,
+        # and it is recorded among the fiscal documents
+        return {"code": "invoice_suggestion", "severity": "info", "policy": mode, "document_type": EXTERNAL_INVOICE,
+                "td01_due": None, "td24_due": None}
     document_type = {AdminPolicy.INVOICE_TD01: EInvoice.TD01, AdminPolicy.INVOICE_TD24: EInvoice.TD24}.get(mode)
     return {"code": "invoice_suggestion", "severity": "info", "policy": mode, "document_type": document_type,
             "td01_due": (day + timedelta(days=days)).isoformat(), "td24_due": month_after.replace(day=deferred_day).isoformat()}
