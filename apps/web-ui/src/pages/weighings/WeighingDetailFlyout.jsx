@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Alert, Box, Button, Divider, Group, SimpleGrid, Stack, Text, Title } from '@mantine/core'
+import { Alert, Box, Button, Divider, Group, Paper, SimpleGrid, Stack, Text, Title } from '@mantine/core'
 import { IconAlertTriangle } from '@tabler/icons-react'
 import useLayoutMode from '../../hooks/useLayoutMode'
 import { formatDateTime, formatEuro, formatPricePerKg, formatWeight } from '../../lib/format'
@@ -9,6 +9,19 @@ import { FormDrawer } from '../../ui'
 import PriceEditor from './PriceEditor'
 import { canEditPrice } from './weighingModel'
 import { SyncBadge, WeighingStatusBadge } from './WeighingBadges'
+
+function DetailList({ items, cols = { base: 1, xs: 2 } }) {
+  return (
+    <SimpleGrid component="dl" cols={cols} spacing="sm" verticalSpacing="xs" m={0}>
+      {items.map((item) => (
+        <Box key={item.title}>
+          <Text component="dt" size="xs" c="dimmed">{item.title}</Text>
+          <Text component="dd" size="sm" m={0}>{item.description}</Text>
+        </Box>
+      ))}
+    </SimpleGrid>
+  )
+}
 
 const kg = (value) => (value === null || value === undefined || value === '' ? '—' : `${formatWeight(value)} kg`)
 
@@ -26,13 +39,15 @@ export default function WeighingDetailFlyout({ weighing, perms, actions = [], on
     ? t('weighings_lifecycle.partita', { number: weighing.queue_ticket_number ?? weighing.queue_ticket_id, status: weighing.queue_ticket_status ? t(`offline.queue_status.${weighing.queue_ticket_status}`) : '—' })
     : t('weighings_lifecycle.no_partita')
 
-  const details = [
-    { title: t('weighings.customer'), description: weighing.customer_label || '—' },
-    { title: t('weighings.occurred_at'), description: formatDateTime(weighing.occurred_at) },
+  const weights = [
     { title: t('weighings.gross'), description: kg(weighing.gross_kg) },
     { title: t('weighings.tare_kg'), description: kg(weighing.tare_kg) },
     { title: t('weighings.box_count'), description: weighing.box_count ?? '—' },
     { title: t('weighings.net_kg'), description: kg(weighing.net_kg) },
+  ]
+  const details = [
+    { title: t('weighings.customer'), description: weighing.customer_label || '—' },
+    { title: t('weighings.occurred_at'), description: formatDateTime(weighing.occurred_at) },
     { title: t('weighings.source'), description: sourceLabel },
     { title: t('weighings.movement_type'), description: t(weighing.movement_key === 'exit' ? 'weighings.type_exit' : 'weighings.type_entry') },
     { title: t('weighings_lifecycle.partita_title'), description: partita },
@@ -69,14 +84,12 @@ export default function WeighingDetailFlyout({ weighing, perms, actions = [], on
         <WeighingStatusBadge weighing={weighing} />
         {weighing.sync && <SyncBadge state={weighing.sync} />}
       </Group>
-      <SimpleGrid component="dl" cols={{ base: 1, xs: 2 }} spacing="sm" verticalSpacing="xs" m={0} data-test-subj="weighing-detail-list">
-        {details.map((item) => (
-          <Box key={item.title}>
-            <Text component="dt" size="xs" c="dimmed">{item.title}</Text>
-            <Text component="dd" size="sm" m={0}>{item.description}</Text>
-          </Box>
-        ))}
-      </SimpleGrid>
+      <Stack gap="md" data-test-subj="weighing-detail-list">
+        <DetailList items={details} />
+        <Paper withBorder p="sm">
+          <DetailList items={weights} cols={{ base: 2, xs: 4 }} />
+        </Paper>
+      </Stack>
       {children}
       {perms.price && !weighing.provisional && (
         <Stack gap="sm">
@@ -102,7 +115,7 @@ export default function WeighingDetailFlyout({ weighing, perms, actions = [], on
           ) : (
             <Box data-test-subj="weighing-price-readonly">
               <Text size="sm">
-                {formatPricePerKg(weighing.applied_price_per_kg)}
+                {weighing.applied_price_per_kg == null ? '—' : formatPricePerKg(weighing.applied_price_per_kg)}
                 {weighing.amount ? ` · ${formatEuro(weighing.amount)}` : ''}
               </Text>
               {weighing.is_validated && <Text size="xs" c="dimmed">{t('weighings_lifecycle.price_validated_admins')}</Text>}

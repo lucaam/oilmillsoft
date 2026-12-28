@@ -3,7 +3,7 @@
     "equivalent": "equal to {{value}}",
     "equivalent_estimated": "about {{value}} (density {{density}} kg/L)",
     "yield_percent": "yield {{value}}",
-    "help_empty": "Type the measured quantity: the other unit and the yield follow.",
+    "help_empty": "The other unit and the yield follow.",
     "unit_legend": "Oil unit",
     "unit_liters": "L",
     "unit_kg": "kg",

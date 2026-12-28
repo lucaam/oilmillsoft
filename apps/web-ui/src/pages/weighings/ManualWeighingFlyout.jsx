@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ActionIcon, Alert, Box, Button, Checkbox, Group, NativeSelect, Paper, SimpleGrid, Stack, Text, TextInput } from '@mantine/core'
+import { ActionIcon, Box, Button, Checkbox, Group, NativeSelect, Paper, SimpleGrid, Stack, Text, TextInput } from '@mantine/core'
 import { IconAlertTriangle, IconDeviceFloppy, IconMinus, IconPlus } from '@tabler/icons-react'
 import useLayoutMode from '../../hooks/useLayoutMode'
 import { describeError } from '../../lib/api'
@@ -146,9 +146,6 @@ export default function ManualWeighingFlyout({ settings, initialCustomerId = '',
 
   return (
     <FormDrawer title={t('weighings.manual_title')} size={big ? '100%' : 'md'} onClose={onClose} footer={footer} data-test-subj="manual-weighing-flyout">
-      {settings.failed && (
-        <Alert color="yellow" variant="light" icon={<IconAlertTriangle size={18} />} title={t('weighings_lifecycle.settings_unavailable')} data-test-subj="manual-weighing-settings-warning" />
-      )}
       <form id={FORM_ID} onSubmit={save} noValidate>
         <Stack gap="md">
           <CustomerPicker
@@ -196,6 +193,12 @@ export default function ManualWeighingFlyout({ settings, initialCustomerId = '',
                 </Button>
               ))}
             </Button.Group>
+            {settings.failed && (
+              <Group gap={4} mt={4} wrap="nowrap" c="yellow.8" data-test-subj="manual-weighing-settings-warning">
+                <IconAlertTriangle size={14} />
+                <Text size="xs" inherit>{t('weighings_lifecycle.settings_unavailable')}</Text>
+              </Group>
+            )}
           </Box>
           {form.tare_mode === 'crates' ? (
             <SimpleGrid cols={big ? 1 : 2} spacing="md">

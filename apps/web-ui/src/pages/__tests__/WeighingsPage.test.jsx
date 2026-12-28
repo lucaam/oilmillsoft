@@ -418,4 +418,33 @@ describe('WeighingsPage', { timeout: 30_000 }, () => {
     expect(await within(flyout).findByText('Il peso lordo deve essere maggiore di 0.')).toBeInTheDocument()
     expect(requests().some((request) => request.url.endsWith('/weighings/manual/'))).toBe(false)
   })
+
+  it('offers to set a missing price instead of showing an empty price per kg', async () => {
+    renderPage()
+    const missing = within(await row('e2e-W9')).getByTestId('weighing-price-open')
+    expect(missing).toHaveTextContent('Imposta prezzo')
+    expect(within(await row(10)).getByTestId('weighing-price-open')).toHaveTextContent('0,20 €/kg')
+    fireEvent.click(missing)
+    expect(await screen.findByTestId('weighing-detail-flyout')).toHaveTextContent('Pesata #9')
+  })
+
+  it('keeps the warnings of the customer in the row and the informative codes in the detail', async () => {
+    const compliance = [{ code: 'FASCICOLO_REQUIRED', severity: 'danger' }, { code: 'COMPLIANCE_PROFILE_MISSING', severity: 'info' }]
+    routes['GET /weighings/'] = { count: 1, next: null, results: [{ ...WEIGHINGS[1], compliance }] }
+    renderPage()
+    const line = await row(10)
+    expect(within(line).getByTestId('compliance-badge-FASCICOLO_REQUIRED')).toBeInTheDocument()
+    expect(within(line).queryByTestId('compliance-badge-COMPLIANCE_PROFILE_MISSING')).not.toBeInTheDocument()
+    fireEvent.click(within(line).getByTestId('weighing-open-details'))
+    const detail = await screen.findByTestId('weighing-detail-flyout')
+    expect(within(detail).getByTestId('compliance-badge-COMPLIANCE_PROFILE_MISSING')).toHaveTextContent('Profilo da completare')
+  })
+
+  it('from an empty period shows all the weighings', async () => {
+    routes['GET /weighings/'] = { count: 0, next: null, results: [] }
+    renderPage()
+    fireEvent.click(await screen.findByTestId('weighings-empty-all'))
+    await waitFor(() => expect(screen.getByTestId('address')).toHaveTextContent('period=all'))
+    expect(await screen.findByTestId('data-table-empty')).toHaveTextContent('Nessuna pesata')
+  })
 })

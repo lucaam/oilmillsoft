@@ -1,7 +1,7 @@
 {
   "portal": {
     "title": "Customer area",
-    "pin_intro": "Enter the PIN printed on the receipt to see the batch status, the weighings, the oil, the charges and the delivery.",
+    "pin_intro": "Enter the receipt's PIN to see your batch.",
     "pin_label": "Receipt PIN",
     "pin_help": "6 digits, in the box under the QR code.",
     "unlock": "Open the customer area",

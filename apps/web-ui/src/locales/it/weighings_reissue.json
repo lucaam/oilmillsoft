@@ -1,7 +1,7 @@
 {
   "weighings_reissue": {
     "action": "Rigenera link pubblico",
-    "description": "Nuovo QR per il cliente: il vecchio smette di funzionare e lo sblocco del nome si azzera",
+    "description": "Nuovo QR: il vecchio smette di funzionare",
     "done": "Link pubblico rigenerato",
     "error": "Impossibile rigenerare il link pubblico"
   }

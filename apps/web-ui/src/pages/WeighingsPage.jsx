@@ -26,7 +26,7 @@ import { registerOutboxEditor } from '../offline/operations'
 import { getOutbox } from '../offline/runtime'
 import { recall } from '../offline/sessionCache'
 import { useOfflineOperation } from '../offline/useOfflineOperation'
-import { ConfirmModal, DataTable, ErrorAlert, Page, StatusBadge, notify } from '../ui'
+import { ConfirmModal, DataTable, EmptyState, ErrorAlert, Page, StatusBadge, notify } from '../ui'
 import useReceiptActions from '../features/receipts/useReceiptActions'
 import useProvenanceActions from '../features/provenance/useProvenanceActions'
 import useCustomerDocumentActions from '../features/compliance/useCustomerDocumentActions'
@@ -87,7 +87,8 @@ function CustomerCell({ weighing, user, onOpen }) {
       {weighing.customer && !weighing.provisional && (
         <Group gap={4} wrap="wrap">
           <CreditBadge credit={weighing.customer_credit} user={user} context="weighing" />
-          <ComplianceBadges compliance={weighing.compliance} user={user} context="weighing" />
+          {/* the warnings in the row; the informative codes (a profile to complete) in the detail */}
+          <ComplianceBadges compliance={weighing.compliance?.filter((code) => code?.severity !== 'info')} user={user} context="weighing" />
         </Group>
       )}
       <Group gap={4} wrap="nowrap">
@@ -667,11 +668,12 @@ export default function WeighingsPage({ user }) {
     },
     { field: 'occurred_at', name: t('weighings.occurred_at'), dataType: 'date', render: (value) => formatDateTime(value) },
     { field: 'net_kg', name: t('weighings.net_kg'), dataType: 'number', align: 'right', render: (value) => kg(value) },
-    { field: 'tare_kg', name: t('weighings.tare_kg'), dataType: 'number', align: 'right', render: (value) => kg(value) },
-    { field: 'gross_kg', name: t('weighings_lifecycle.gross_kg'), dataType: 'number', align: 'right', defaultHidden: true, render: (value) => kg(value) },
-    { field: 'box_count', name: t('weighings.box_count'), dataType: 'number', align: 'right', defaultHidden: true, render: (value) => value ?? '—' },
-    { field: 'source_key', name: t('weighings.source'), render: (value) => (value ? t(`public_weighing.source_${value}`) : '—') },
-    { field: 'movement_key', name: t('weighings.movement_type'), defaultHidden: true, render: (value) => t(value === 'exit' ? 'weighings.type_exit' : 'weighings.type_entry') },
+    // the phone's card keeps customer, time, net, price and status: the rest is in the detail
+    { field: 'tare_kg', name: t('weighings.tare_kg'), dataType: 'number', align: 'right', mobileOptions: { show: false }, render: (value) => kg(value) },
+    { field: 'gross_kg', name: t('weighings_lifecycle.gross_kg'), dataType: 'number', align: 'right', defaultHidden: true, mobileOptions: { show: false }, render: (value) => kg(value) },
+    { field: 'box_count', name: t('weighings.box_count'), dataType: 'number', align: 'right', defaultHidden: true, mobileOptions: { show: false }, render: (value) => value ?? '—' },
+    { field: 'source_key', name: t('weighings.source'), mobileOptions: { show: false }, render: (value) => (value ? t(`public_weighing.source_${value}`) : '—') },
+    { field: 'movement_key', name: t('weighings.movement_type'), defaultHidden: true, mobileOptions: { show: false }, render: (value) => t(value === 'exit' ? 'weighings.type_exit' : 'weighings.type_entry') },
     // prices are the office's: the forklift never sees them
     ...(perms.price ? [{
       field: 'price_value',
@@ -680,18 +682,24 @@ export default function WeighingsPage({ user }) {
       align: 'right',
       render: (_value, weighing) => {
         if (weighing.provisional) return '—'
+        const editable = canEditPrice(perms, weighing)
+        if (weighing.applied_price_per_kg == null) {
+          return editable
+            ? <Anchor component="button" type="button" size="sm" onClick={() => openDetail(weighing)} data-test-subj="weighing-price-open">{t('weighings.price_missing')}</Anchor>
+            : <Text span c="dimmed" data-test-subj="weighing-price-text">—</Text>
+        }
         const text = (
           <>
             {formatPricePerKg(weighing.applied_price_per_kg)}
             {weighing.amount && <Text span display="block" size="xs" c="dimmed">{formatEuro(weighing.amount)}</Text>}
           </>
         )
-        return canEditPrice(perms, weighing)
+        return editable
           ? <Anchor component="button" type="button" size="sm" ta="right" onClick={() => openDetail(weighing)} data-test-subj="weighing-price-open">{text}</Anchor>
           : <Text span size="sm" data-test-subj="weighing-price-text">{text}</Text>
       },
     }] : []),
-    { field: 'status_label', name: t('weighings.status'), hideable: false, render: (_value, weighing) => <StatusCell weighing={weighing} /> },
+    { field: 'status_label', name: t('weighings.status'), hideable: false, mobileOptions: { header: false }, render: (_value, weighing) => <StatusCell weighing={weighing} /> },
   ]
 
   // --- header and toolbar ---
@@ -766,7 +774,14 @@ export default function WeighingsPage({ user }) {
         rowHeader="customer_label"
         caption={t('weighings.caption')}
         initialSort={{ field: 'occurred_at', direction: 'desc' }}
-        noItemsMessage={t(period === 'all' ? 'weighings.none' : 'weighings_lifecycle.none_in_period')}
+        noItemsMessage={period === 'all' ? t('weighings.none') : (
+          <EmptyState
+            compact
+            title={t('weighings_lifecycle.none_in_period')}
+            action={<Button variant="light" onClick={() => setPeriod('all')} data-test-subj="weighings-empty-all">{t('weighings_lifecycle.show_all')}</Button>}
+            data-test-subj="weighings-empty"
+          />
+        )}
         rowProps={(weighing) => ({
           'data-weighing-id': weighing.id,
           'data-test-subj': weighing.provisional ? `weighing-row-pending-${weighing.opId}` : `weighing-row-${weighing.source_ref || weighing.id}`,
@@ -794,6 +809,7 @@ export default function WeighingsPage({ user }) {
           onClose={() => setDetailId(null)}
           onPriceSaved={() => reload({ quiet: true })}
         >
+          {detail.customer && !detail.provisional && <ComplianceBadges compliance={detail.compliance} user={user} context="weighing" />}
           {/* own olives or third party's, before the validation (purchases.write), or nothing */}
           <WeighingAccountPanel weighing={detail} user={user} onChanged={() => reload({ quiet: true })} />
         </WeighingDetailFlyout>

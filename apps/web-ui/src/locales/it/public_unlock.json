@@ -1,7 +1,7 @@
 {
   "public_unlock": {
     "title": "Sblocco nome pubblico",
-    "intro": "Inserisci la tua data di nascita per vedere il nome completo associato al ticket.",
+    "intro": "Inserisci la tua data di nascita per vedere il nome completo.",
     "invalid_link_title": "Link non valido",
     "invalid_link_body": "Apri questa pagina dal QR code del tuo ticket.",
     "birth_date_label": "Data di nascita",
