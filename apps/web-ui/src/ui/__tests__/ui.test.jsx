@@ -36,6 +36,10 @@ describe('theme', () => {
     expect(contrastRatio(DEFAULT_BRAND_COLORS.primary, '#ffffff')).toBeGreaterThanOrEqual(4.5)
   })
 
+  it('cancels the 14 px root font size EUI sets, so rem sizes keep their pixels', () => {
+    expect(buildTheme().scale * 14).toBe(16)
+  })
+
   it('sizes inputs and buttons for touch', () => {
     expect(buildTheme({ touch: true }).components.Button.defaultProps.size).toBe('lg')
     expect(buildTheme({ touch: false }).components.Button.defaultProps.size).toBe('sm')

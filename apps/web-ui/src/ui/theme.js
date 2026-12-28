@@ -97,6 +97,9 @@ export function buildTheme({ colors: given, touch = false } = {}) {
   const primary = scale(colors.primary)
   const secondary = scale(colors.secondary)
   return createTheme({
+    // EUI sets the root font size to 0.875rem (14 px): Mantine's rem sizes would come out 7/8 of
+    // their size (a 50 px touch button at 43.75 px). Back to 1 when EUI is gone.
+    scale: 16 / 14,
     primaryColor: 'brand',
     primaryShade: { light: 6, dark: 5 },
     autoContrast: true,
