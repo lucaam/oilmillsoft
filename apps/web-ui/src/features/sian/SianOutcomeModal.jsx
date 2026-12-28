@@ -123,7 +123,7 @@ export default function SianOutcomeModal({ submission, onDone, onCancel }) {
         <Radio.Group value={mode} onChange={(value) => { setMode(value); setError('') }} name="sian-outcome-mode">
           <Group gap="md">
             {['lines', 'file'].map((value) => (
-              <Radio key={value} value={value} label={t(`sian.outcome.mode_${value}`)} data-test-subj={`sian-outcome-mode-${value}`} />
+              <Radio key={value} value={value} label={t(`sian.outcome.mode_${value}`)} wrapperProps={{ 'data-test-subj': `sian-outcome-mode-${value}` }} />
             ))}
           </Group>
         </Radio.Group>

@@ -563,7 +563,7 @@ export default function SianOperationFlyout({ operationId, user, policy, codes =
           <Radio.Group value={rettificaAction} onChange={setRettificaAction} name="sian-rettifica-action">
             <Stack gap="xs">
               {rettificaActions.map((value) => (
-                <Radio key={value} value={value} label={t(`sian.rettifica_actions.${value}`)} data-test-subj={`sian-rettifica-action-${value}`} />
+                <Radio key={value} value={value} label={t(`sian.rettifica_actions.${value}`)} wrapperProps={{ 'data-test-subj': `sian-rettifica-action-${value}` }} />
               ))}
             </Stack>
           </Radio.Group>
