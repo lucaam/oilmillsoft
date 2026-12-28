@@ -815,7 +815,7 @@ def invoice_lines(sale):
 
 
 def invoice_note(sale) -> str:
-    """The Causale of the TD01: the commercial document it refers to (§5.2 point 5)."""
+    """The Causale of the TD01: the commercial document it refers to."""
     document = sale.fiscal_document
     if document is None:
         return f"Fattura su richiesta del cliente per la vendita al banco n. {sale.id} (documento commerciale da emettere)."
