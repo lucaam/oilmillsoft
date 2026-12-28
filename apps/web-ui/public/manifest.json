@@ -1,8 +1,0 @@
-{
-  "name": "OilMill Admin",
-  "short_name": "OilMill",
-  "start_url": "/",
-  "display": "standalone",
-  "background_color": "#ffffff",
-  "theme_color": "#1f2937"
-}
