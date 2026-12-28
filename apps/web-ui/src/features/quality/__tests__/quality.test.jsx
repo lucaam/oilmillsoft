@@ -23,8 +23,8 @@ import {
   analysisHint, celsiusText, classificationQuality, decimalText, isQualityRefusal, parameterBody, qualityErrorText,
 } from '../qualityApi'
 
-// WG-Q (parere-ondata-g.md §1): the quality's forms and their bodies, the policy panel, the quality
-// page with its tabs, the analysis and the confirmations of a classification.
+// The quality's forms and their bodies, the policy panel, the quality page with its tabs, the
+// analysis and the confirmations of a classification.
 const admin = { role: 'admin', username: 'e2e.admin' }
 const office = { role: 'office', username: 'e2e.office' }
 const response = (body, status = 200) => ({ ok: status < 400, status, headers: new Headers(), json: async () => body })

@@ -20,7 +20,7 @@ import i18n from '../../../i18n'
 import { ApiError } from '../../../lib/api'
 
 const json = (body, status = 200) => ({ ok: status < 400, status, headers: new Headers(), json: async () => body })
-// the SIAN term the flyouts read for their late hints (useSianTerm, domain review B3)
+// the SIAN term the drawers read for their late hints (useSianTerm)
 const SIAN_TERM = () => json({ sian_reg_days: 6 })
 const wrap = (node) => renderUi(node)
 
@@ -198,7 +198,7 @@ describe('MillingDestinationField', { timeout: 20_000 }, () => {
 const completedTicket = (batch, extra = {}) => ({ id: 11, queue_number: 7, status: 'completed', provenance: { is_organic: false, certification: '' }, settlement: null, batch, ...extra })
 
 describe('DestinationBadge', { timeout: 20_000 }, () => {
-  it('reads "T0A" for a batch before wave E and "T0B · S1" for a deposit', () => {
+  it('reads "T0A" for an older batch without a mode and "T0B · S1" for a deposit', () => {
     stubFetch(() => json({}))
     wrap(
       <>

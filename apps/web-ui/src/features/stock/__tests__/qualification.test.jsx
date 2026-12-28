@@ -1,6 +1,5 @@
-// The domain review of wave E on the ADM-2 side (docs/specs/amministrazione-revisione-ondata-e.md):
-// the qualification of the oil in a tank and the mix that gave it to the whole tank (B5), the SIAN
-// term of the stock policy (B3) and the real date of transfers and losses (B4).
+// The qualification of the oil in a tank and the mix that gave it to the whole tank, the SIAN term
+// of the stock policy and the real date of transfers and losses.
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { renderUi } from '../../../test/renderUi'
@@ -14,7 +13,7 @@ import TankQualificationBadge, { originLabel } from '../TankQualificationBadge'
 const wrap = (ui) => renderUi(ui)
 const t = (key) => ({ 'stock.qualification.organic': 'BIO', 'stock.qualification.conventional': 'Convenzionale' }[key] ?? key)
 
-describe('TankQualificationBadge (B5)', () => {
+describe('TankQualificationBadge', () => {
   it('names each provenance', () => {
     expect(originLabel(t, { is_organic: true, certification: '', certification_name: '' })).toBe('BIO')
     expect(originLabel(t, { is_organic: true, certification: 'dop', certification_name: 'Terra di Bari' })).toBe('BIO · DOP Terra di Bari')
@@ -33,7 +32,7 @@ describe('TankQualificationBadge (B5)', () => {
   })
 })
 
-describe('the SIAN term and the real date of the deposit operations (B3, B4)', { timeout: 20_000 }, () => {
+describe('the SIAN term and the real date of the deposit operations', { timeout: 20_000 }, () => {
   const STAFF_S1 = { id: 3, code: 'T001', name: 'Botte Nord', sian_code: 'S1', free_liters: '1158.75', origins: [], capacity_liters: '1200.00',
     current_liters: '41.25', current_kg: '37.79', retired_at: null, owners: [{ customer_id: 7, customer_number: 'C0007', kg: '500.00', liters: '545.85' }], warnings: [] }
   const STAFF_S2 = { id: 4, code: 'T002', name: 'Botte Sud', sian_code: '', free_liters: '900.00', origins: [], capacity_liters: '900.00',

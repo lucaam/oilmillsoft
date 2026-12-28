@@ -64,7 +64,7 @@ afterEach(() => {
   notifications.clean()
 })
 
-describe('the samples tab', { timeout: 30_000 }, () => {
+describe('the samples tab', () => {
   const routes = (samples = [SAMPLE]) => [
     [/^GET \/storage-tanks\//, TANKS],
     [/^GET \/quality\/samples\/\?/, page(samples)],
@@ -161,7 +161,7 @@ const ANALYSIS = {
   proposal: { out_of_range: [] }, sample: { id: 1, code: 'C26-0001', tank: { id: 4, code: 'S1' }, owner: { id: 7, customer_number: 'F2ADM401', name: 'Fase Collaudo A' }, is_mill: false },
 }
 
-describe('the analyses tab', { timeout: 30_000 }, () => {
+describe('the analyses tab', () => {
   it('proposes the category while typing and records the analysis', async () => {
     const { writes } = server([
       [/^GET \/quality\/analyses\/\?/, page([])],
@@ -247,7 +247,7 @@ const MILLING = { batch_id: 5, queue_number: 12, customer_number: 'F2ADM401', st
 const DETAIL = { ...MILLING, line: { code: 'L1', extraction_system: 'centrifuge_2ph' }, cold_reasons: [], current: { status: 'eligible', threshold_c: '27.0' },
   readings: [{ id: 12, measured_at: '2026-11-25T09:00:00+01:00', point: 'malaxer_paste', celsius: '24.0', source: 'manual', voided: false }] }
 
-describe('the millings tab', { timeout: 30_000 }, () => {
+describe('the millings tab', () => {
   it('lists the millings, filters them by eligibility and records a reading by hand', async () => {
     const { writes, reads } = server([
       [/^GET \/quality\/millings\/\?/, page([MILLING])],
@@ -300,7 +300,7 @@ describe('the millings tab', { timeout: 30_000 }, () => {
   })
 })
 
-describe('the laboratories and panels tab', { timeout: 30_000 }, () => {
+describe('the laboratories and panels tab', () => {
   const PANEL = { id: 3, name: 'Panel Sud', recognition_ref: 'MASAF 7', review_due_on: '2027-03-01', notes: '', is_active: true, state: 'recognized' }
 
   it('creates a laboratory with every field, changes only what an edit changes, and tells the page', async () => {
@@ -339,7 +339,7 @@ describe('the laboratories and panels tab', { timeout: 30_000 }, () => {
   })
 })
 
-describe('the tanks tab', { timeout: 30_000 }, () => {
+describe('the tanks tab', () => {
   it('asks the server for one tank, the deadlines and the outdated signs, and reloads on demand', async () => {
     const { reads } = server([
       [/^GET \/storage-tanks\//, TANKS],
