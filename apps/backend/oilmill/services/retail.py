@@ -154,7 +154,7 @@ class RetailError(DomainError):
 
 def _from(exc):
     """A RetailError from another service's error (same status, code and extra)."""
-    return RetailError(exc.status, exc.code, str(exc), **getattr(exc, "extra", {}))
+    return RetailError(exc.status, exc.code, str(exc), **exc.extra)
 
 
 def _units(value, field="units"):

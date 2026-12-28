@@ -60,7 +60,7 @@ from ..models import AppConfiguration, BottlingRun, DeliveryNote, DeliveryNoteLi
 from . import bottling, numbering, pdf, sian_hooks, staff_alerts, stock
 from .audit import record as audit
 from .bottling import BottlingError
-from .common import MILLI, as_id, text
+from .common import MILLI, as_id, text, user_or_none
 
 logger = logging.getLogger(__name__)
 
@@ -355,7 +355,7 @@ def issue(*, customer, lines, issued_on=None, backdate_reason="", reason=None, t
         note = DeliveryNote(
             year=year, number=number, issued_on=day, customer=customer, reason=causale, transport_by=transport_by,
             carrier_name=carrier_name, packages_count=packages_count, notes=notes,
-            issued_by=actor if getattr(actor, "pk", None) else None,
+            issued_by=user_or_none(actor),
         )
         backdate = {"days": warnings[0]["days"], "reason": backdate_reason} if warnings else None
         note.snapshot = _snapshot(note, config, customer, packaged, bulk, backdate=backdate)
@@ -457,7 +457,7 @@ def issue_product_sale(*, customer, lines, issued_on=None, backdate_reason="", r
         note = DeliveryNote(
             kind=DeliveryNote.KIND_PRODUCT_SALE, year=year, number=number, issued_on=day, customer=customer, reason=causale,
             transport_by=transport_by, carrier_name=carrier_name, packages_count=packages_count, notes=notes,
-            issued_by=actor if getattr(actor, "pk", None) else None,
+            issued_by=user_or_none(actor),
         )
         backdate = {"days": warnings[0]["days"], "reason": backdate_reason} if warnings else None
         note.snapshot = {**_snapshot(note, config, customer, packaged, [], backdate=backdate),
@@ -517,7 +517,7 @@ def void(note_id, *, reason, actor):
                                 "nota di credito prima.", note_id=note.id, einvoice_id=invoice)
         note.status = DeliveryNote.STATUS_VOIDED
         note.voided_at = timezone.now()
-        note.voided_by = actor if getattr(actor, "pk", None) else None
+        note.voided_by = user_or_none(actor)
         note.void_reason = reason
         note.save(update_fields=["status", "voided_at", "voided_by", "void_reason"])
         if note.kind == DeliveryNote.KIND_PRODUCT_SALE:  # wave H (WH-E): its packages back to the warehouse
@@ -626,7 +626,7 @@ def issue_pomace(movement_id, *, issued_on=None, backdate_reason="", reason=None
         note = DeliveryNote(
             kind=DeliveryNote.KIND_POMACE, year=year, number=number, issued_on=day, customer=customer, reason=causale,
             transport_by=transport_by, carrier_name=carrier_name, packages_count=packages_count, notes=notes,
-            issued_by=actor if getattr(actor, "pk", None) else None,
+            issued_by=user_or_none(actor),
         )
         backdate = {"days": warnings[0]["days"], "reason": backdate_reason} if warnings else None
         kg_text = text(movement.kg)

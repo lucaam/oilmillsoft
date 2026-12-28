@@ -82,7 +82,7 @@ from ..models import (
 )
 from . import numbering, sian_hooks, staff_alerts, stock
 from .audit import record as audit
-from .common import CENT, MILLI, as_id, quantize, start_of, text
+from .common import CENT, MILLI, as_id, quantize, start_of, text, user_or_none
 
 logger = logging.getLogger(__name__)
 
@@ -298,7 +298,7 @@ def update_policy(body, *, actor):
         before = policy_snapshot(policy)
         for field, value in values.items():
             setattr(policy, field, value)
-        policy.updated_by = actor if getattr(actor, "pk", None) else None
+        policy.updated_by = user_or_none(actor)
         policy.save()
         after = policy_snapshot(policy)
         if before != after:
@@ -611,7 +611,7 @@ def create_order(*, customer, lines, preferred_tank_id=None, notes="", actor):
     with transaction.atomic():
         order = BottlingOrder.objects.create(
             customer=customer, campaign=Campaign.current(), preferred_tank=tank, notes=_clean_notes(notes),
-            requested_by=actor if getattr(actor, "pk", None) else None,
+            requested_by=user_or_none(actor),
         )
         BottlingOrderLine.objects.bulk_create([BottlingOrderLine(order=order, format=fmt, quantity=quantity) for fmt, quantity in parsed])
         audit("bottling.order_created", _order_audit(order, parsed), actor=actor, target=order)
@@ -681,7 +681,7 @@ def cancel_order(order_id, *, reason, actor):
         order.status = BottlingOrder.STATUS_CANCELLED
         order.cancel_reason = reason
         order.closed_at = timezone.now()
-        order.closed_by = actor if getattr(actor, "pk", None) else None
+        order.closed_by = user_or_none(actor)
         order.save(update_fields=["status", "cancel_reason", "closed_at", "closed_by"])
         audit("bottling.order_cancelled", {"order_id": order.id, "customer_number": order.customer.customer_number,
                                            "reason": reason}, actor=actor, target=order)
@@ -776,7 +776,7 @@ def residual_lots(order) -> list:
 def _close(order, *, actor, auto):
     order.status = BottlingOrder.STATUS_CLOSED
     order.closed_at = timezone.now()
-    order.closed_by = actor if getattr(actor, "pk", None) else None
+    order.closed_by = user_or_none(actor)
     order.save(update_fields=["status", "closed_at", "closed_by"])
     audit("bottling.order_closed", {"order_id": order.id, "customer_number": order.customer.customer_number, "auto": auto,
                                     "lots": [run.lot_code for run in _live_runs(order)]}, actor=actor, target=order)
@@ -1110,7 +1110,7 @@ def _record_lot(order_id, *, tank_id, bulk_kg, lines, performed_at=None, categor
                     category=category, is_organic=is_organic, certification=certification,
                     certification_name=certification_name, labelled=labelled,
                     best_before=best_before, harvest_campaign=harvest_campaign, origin_code=origin_code, tank_movement=movement,
-                    performed_by=actor if getattr(actor, "pk", None) else None, notes=_clean_notes(notes), **cold,
+                    performed_by=user_or_none(actor), notes=_clean_notes(notes), **cold,
                 )
         except IntegrityError:
             raise BottlingError(409, "lot_code_taken", f"Il lotto {code} esiste già: controlla il formato del lotto.",
@@ -1199,7 +1199,7 @@ def reverse_run(run_id, *, reason, actor):
                 raise BottlingError(exc.status, exc.code, str(exc), **exc.extra) from None
         (reversal,) = stock.reverse_all([run.tank_movement], reason=reason, actor=actor)
         run.reversed_at = timezone.now()
-        run.reversed_by = actor if getattr(actor, "pk", None) else None
+        run.reversed_by = user_or_none(actor)
         run.reverse_reason = reason
         run.save(update_fields=["reversed_at", "reversed_by", "reverse_reason"])
         sian_hooks.on_bottling_run_reversed(run, actor=actor)
@@ -1252,7 +1252,7 @@ def record_labelling(run_id, *, labelled_on=None, reason="", actor):
             raise BottlingError(409, "lot_delivered", f"Le confezioni del lotto {run.lot_code} sono già state restituite.",
                                 run_id=run.id, lot_code=run.lot_code)
         run.labelled_at = max(moment, run.performed_at)  # the same day: never before the TL
-        run.labelled_by = actor if getattr(actor, "pk", None) else None
+        run.labelled_by = user_or_none(actor)
         run.save(update_fields=["labelled_at", "labelled_by"])
         sian_hooks.on_bottling_labelled(run, actor=actor)
         labelled = timezone.localtime(run.labelled_at)
