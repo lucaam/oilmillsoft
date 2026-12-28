@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ActionIcon, Box, Button, Divider, Group, Skeleton, Stack, Text, Title, Tooltip, Checkbox } from '@mantine/core'
+import { ActionIcon, Box, Button, Checkbox, Divider, Group, Pagination, Skeleton, Stack, Text, Title, Tooltip } from '@mantine/core'
 import { IconDownload, IconPlus, IconRefresh } from '@tabler/icons-react'
 import { can } from '../../capabilities'
-import { apiFetch, onDataChanged } from '../../lib/api'
+import { apiFetch, fetchPage, onDataChanged } from '../../lib/api'
 import OnlineOnly from '../../offline/OnlineOnly'
 import { DataTable, ErrorAlert, Notice, ReasonModal, StatusBadge, notify } from '../../ui'
 import DocumentFlyout from './DocumentFlyout'
@@ -13,6 +13,10 @@ import { DOCUMENTS_PATH, DOCUMENT_STATUS_TONES, REASON_MAX, TRAINING_PATH, VOID_
 // without expiry, voided, superseded by a newer one), the file, the void with a reason and a new
 // one (haccp.write). The training certificates name a person: the ADMINS (haccp.training) see and
 // record them, the office only their counts. Props: { user }
+const PAGE_SIZE = 25
+// the pages of a list the server pages (`next`, `previous`); an older server answers the whole list
+const pagesOf = (answer) => (answer?.next || answer?.previous ? Math.ceil(answer.count / PAGE_SIZE) : 1)
+
 export default function DocumentsTab({ user }) {
   const { t } = useTranslation()
   const canWrite = can(user, 'haccp.write')
@@ -21,6 +25,8 @@ export default function DocumentsTab({ user }) {
   const [training, setTraining] = useState(null)
   const [error, setError] = useState('')
   const [includeVoided, setIncludeVoided] = useState(false)
+  const [page, setPage] = useState(0)
+  const [trainingPage, setTrainingPage] = useState(0)
   const [creating, setCreating] = useState(null) // { personal }
   const [voiding, setVoiding] = useState(null) // { document, personal }
   const mounted = useRef(true)
@@ -30,17 +36,20 @@ export default function DocumentsTab({ user }) {
       // the history: the voided documents and the superseded ones
       const query = `?include_voided=${includeVoided}&include_superseded=${includeVoided}`
       const [documents, certificates] = await Promise.all([
-        apiFetch(`${DOCUMENTS_PATH}${query}`),
-        canTraining ? apiFetch(`${TRAINING_PATH}${query}`) : Promise.resolve(null),
+        fetchPage(`${DOCUMENTS_PATH}${query}`, { page: page + 1, pageSize: PAGE_SIZE }),
+        canTraining ? fetchPage(`${TRAINING_PATH}${query}`, { page: trainingPage + 1, pageSize: PAGE_SIZE }) : Promise.resolve(null),
       ])
       if (!mounted.current) return
       setData(documents)
       setTraining(certificates)
       setError('')
+      // the page asked is gone: the first came
+      if (documents.page !== page + 1) setPage(documents.page - 1)
+      if (certificates && certificates.page !== trainingPage + 1) setTrainingPage(certificates.page - 1)
     } catch (err) {
       if (mounted.current) setError(errorText(err, 'haccp.documents.load_failed'))
     }
-  }, [includeVoided, canTraining])
+  }, [includeVoided, canTraining, page, trainingPage])
 
   useEffect(() => {
     mounted.current = true
@@ -139,7 +148,8 @@ export default function DocumentsTab({ user }) {
       <Group justify="space-between" align="center" wrap="wrap">
         <Text size="sm" c="dimmed">{t('haccp.documents.description', { days: data.warning_days })}</Text>
         <Group gap="md" align="center" wrap="wrap">
-          <Checkbox label={t('haccp.documents.include_history')} checked={includeVoided} onChange={(event) => setIncludeVoided(event.currentTarget.checked)}
+          <Checkbox label={t('haccp.documents.include_history')} checked={includeVoided}
+            onChange={(event) => { setIncludeVoided(event.currentTarget.checked); setPage(0); setTrainingPage(0) }}
             data-test-subj="haccp-documents-include-voided" />
           {canWrite && (
             <OnlineOnly>
@@ -152,6 +162,11 @@ export default function DocumentsTab({ user }) {
         <DataTable items={data.results} columns={columns} actions={actions(false)} searchable={false} stickyHeader={false} caption={t('haccp.page.tab_documents')}
           noItemsMessage={t('haccp.documents.empty')} rowProps={(document) => ({ 'data-test-subj': `haccp-document-row-${document.id}` })} />
       </Box>
+      {pagesOf(data) > 1 && (
+        <Group justify="flex-end">
+          <Pagination total={pagesOf(data)} value={page + 1} onChange={(next) => setPage(next - 1)} data-test-subj="haccp-documents-pages" />
+        </Group>
+      )}
       <Divider />
       <Stack gap="sm" data-test-subj="haccp-training-section">
         <Group justify="space-between" align="center" wrap="nowrap">
@@ -169,6 +184,11 @@ export default function DocumentsTab({ user }) {
             <DataTable items={training.results} columns={trainingColumns} actions={actions(true)} searchable={false} stickyHeader={false}
               caption={t('haccp.training.title')} noItemsMessage={t('haccp.training.empty')}
               rowProps={(document) => ({ 'data-test-subj': `haccp-training-row-${document.id}` })} />
+            {pagesOf(training) > 1 && (
+              <Group justify="flex-end" mt="xs">
+                <Pagination total={pagesOf(training)} value={trainingPage + 1} onChange={(next) => setTrainingPage(next - 1)} data-test-subj="haccp-training-pages" />
+              </Group>
+            )}
           </Box>
         ) : (
           <Notice tone="info" title={t('haccp.training.restricted')} data-test-subj="haccp-training-restricted">
@@ -179,7 +199,6 @@ export default function DocumentsTab({ user }) {
       {creating && (
         <DocumentFlyout
           personal={creating.personal}
-          documents={creating.personal ? training?.results ?? [] : data.results}
           onClose={() => setCreating(null)}
           onSaved={(document) => {
             setCreating(null)

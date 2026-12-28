@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { Box, Button, Group, NativeSelect, Pagination, Paper, SimpleGrid, Stack, Text, Title } from '@mantine/core'
 import { IconPlus, IconRefresh } from '@tabler/icons-react'
 import { can } from '../../capabilities'
-import { apiFetch, onDataChanged } from '../../lib/api'
+import { apiFetch, fetchPage, onDataChanged } from '../../lib/api'
 import { formatDateTime, formatKg } from '../../lib/format'
 import OnlineOnly from '../../offline/OnlineOnly'
 import { DataTable, EmptyState, ErrorAlert, ReasonModal, notify } from '../../ui'
@@ -36,9 +36,10 @@ export default function StockTab({ user, products, onChanged }) {
     if (!shownId) return
     setLoadError('')
     try {
-      const data = await apiFetch(`${movementsPath(shownId)}?page=${page + 1}&page_size=${PAGE_SIZE}`)
+      const data = await fetchPage(movementsPath(shownId), { page: page + 1, pageSize: PAGE_SIZE })
       setMovements(data.results)
       setCount(data.count)
+      if (data.page !== page + 1) setPage(data.page - 1) // the page asked is gone: the first came
     } catch (err) {
       setMovements(null)
       setLoadError(errorText(err, 'byproducts.stock.load_failed'))

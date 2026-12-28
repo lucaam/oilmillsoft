@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { ActionIcon, Box, Button, Group, Pagination, Paper, SimpleGrid, Skeleton, Stack, Text, Title, Tooltip } from '@mantine/core'
 import { IconDownload, IconPrinter, IconRefresh, IconTruckDelivery } from '@tabler/icons-react'
 import { can } from '../../capabilities'
-import { apiFetch, onDataChanged } from '../../lib/api'
+import { apiFetch, fetchPage, onDataChanged } from '../../lib/api'
 import { formatDateTime, formatKg } from '../../lib/format'
 import OnlineOnly from '../../offline/OnlineOnly'
 import { DataTable, ErrorAlert, Notice, ReasonModal, StatusBadge, notify } from '../../ui'
@@ -37,12 +37,13 @@ export default function PomaceTab({ user }) {
     try {
       const [head, list, counts] = await Promise.all([
         apiFetch(POMACE.summary),
-        apiFetch(`${POMACE.movements}?page=${page + 1}&page_size=${PAGE_SIZE}`),
+        fetchPage(POMACE.movements, { page: page + 1, pageSize: PAGE_SIZE }),
         apiFetch(`${POMACE.inventories}?page_size=10`),
       ])
       setSummary(head)
       setMovements(list.results)
       setCount(list.count)
+      if (list.page !== page + 1) setPage(list.page - 1) // the page asked is gone: the first came
       setInventories(counts.results)
     } catch (err) {
       setError(errorText(err, 'pomace.load_failed'))

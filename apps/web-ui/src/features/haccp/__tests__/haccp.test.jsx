@@ -881,3 +881,56 @@ describe('the HACCP policy panel, its roles and errors', { timeout: 30_000 }, ()
     expect(await screen.findByTestId('policy-haccp-register-error-drinking_water')).toHaveTextContent('Registro non valido.')
   })
 })
+
+describe('the documents paged on the server', { timeout: 30_000 }, () => {
+  const doc = (id, fields = {}) => ({ id, kind: 'moca_declaration', register_code: 'moca_suppliers', title: `Dichiarazione ${id}`, issuer: '', document_number: '',
+    version: '', valid_from: '2026-01-01', valid_to: null, status: 'no_expiry', days_left: null, responsible: '', supplier: 'Inox Puglia', material: 'AISI 304',
+    notes: '', file: null, created_by: 'e2e.office', created_at: '', voided_at: null, voided_by: null, void_reason: '', ...fields })
+
+  it('pages the documents, reading the days and the counts from the page that came; a page gone brings back the first', async () => {
+    const { fetchMock } = server([[/^GET \/haccp\/documents\//, ({ path }) => {
+      const number = new URLSearchParams(path.split('?')[1]).get('page')
+      if (number === '3') return [{ detail: 'Pagina non valida.' }, 404]
+      return { count: 60, next: '/api/v1/haccp/documents/?page=2', previous: number === '1' ? null : 'x', warning_days: number === '2' ? 15 : 30,
+        training: { count: 4, expired: number === '2' ? 2 : 1, expiring: 0 }, results: [doc(number === '2' ? 26 : 1)] }
+    }]])
+    wrap(<DocumentsTab user={office} />)
+    expect(await screen.findByTestId('haccp-document-row-1')).toBeInTheDocument()
+    expect(screen.getByText('Le scadenze entro 30 giorni arrivano nelle notifiche dell\'ufficio.')).toBeInTheDocument()
+    const pages = screen.getByTestId('haccp-documents-pages')
+    fireEvent.click(within(pages).getByRole('button', { name: '2' }))
+    expect(await screen.findByTestId('haccp-document-row-26')).toBeInTheDocument()
+    expect(screen.getByText('Le scadenze entro 15 giorni arrivano nelle notifiche dell\'ufficio.')).toBeInTheDocument()
+    expect(screen.getByTestId('haccp-training-counts')).toHaveTextContent('4 attestati in vigore: 2 scaduti')
+    expect(pathsOf(fetchMock)).toContain('/haccp/documents/?include_voided=false&include_superseded=false&page=2&page_size=25')
+    fireEvent.click(within(screen.getByTestId('haccp-documents-pages')).getByRole('button', { name: '3' }))
+    expect(await screen.findByTestId('haccp-document-row-1')).toBeInTheDocument()
+    expect(screen.queryByTestId('haccp-documents-error')).toBeNull()
+    await waitFor(() => expect(within(screen.getByTestId('haccp-documents-pages')).getByRole('button', { name: '1' })).toHaveAttribute('data-active', 'true'))
+  })
+
+  it('a whole list from an older server has no pager; a new document may supersede one in force beyond the page', async () => {
+    const { writes } = server([
+      [/^GET \/haccp\/documents\/\?include_voided=false&include_superseded=false&page_size=200/, { count: 2, next: null, previous: null, results: [doc(1), doc(3)] }],
+      // the whole list at once, 30 rows, no next or previous
+      [/^GET \/haccp\/documents\//, { count: 30, warning_days: 30, training: { count: 0, expired: 0, expiring: 0 },
+        results: Array.from({ length: 30 }, (_value, index) => doc(index + 1)) }],
+      [/^POST \/haccp\/documents\//, () => [doc(5), 201]],
+    ])
+    wrap(<DocumentsTab user={office} />)
+    await screen.findByTestId('haccp-document-row-1')
+    expect(screen.queryByTestId('haccp-documents-pages')).toBeNull()
+    fireEvent.click(screen.getByTestId('haccp-document-new'))
+    const flyout = await screen.findByTestId('haccp-document-flyout')
+    fireEvent.change(within(flyout).getByTestId('haccp-document-kind'), { target: { value: 'moca_declaration' } })
+    const supersedes = await within(flyout).findByTestId('haccp-document-supersedes')
+    expect([...supersedes.querySelectorAll('option')].map((option) => option.value)).toEqual(['', '1', '3'])
+    fireEvent.change(within(flyout).getByTestId('haccp-document-title'), { target: { value: 'Dichiarazione 2027' } })
+    fireEvent.change(within(flyout).getByTestId('haccp-document-supplier'), { target: { value: 'Inox Puglia' } })
+    fireEvent.change(within(flyout).getByTestId('haccp-document-material'), { target: { value: 'AISI 304' } })
+    fireEvent.change(supersedes, { target: { value: '3' } })
+    fireEvent.click(within(flyout).getByTestId('haccp-document-save'))
+    await waitFor(() => expect(writes).toHaveLength(1))
+    expect(writes[0].body).toMatchObject({ kind: 'moca_declaration', supersedes_id: 3 })
+  })
+})

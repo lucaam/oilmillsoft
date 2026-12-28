@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { ActionIcon, Box, Button, Checkbox, FileInput, Group, NativeSelect, Pagination, Skeleton, Stack, Text, TextInput, Title, Tooltip } from '@mantine/core'
 import { IconDownload, IconRefresh } from '@tabler/icons-react'
 import { can } from '../../capabilities'
-import { ApiError, apiFetch, onDataChanged } from '../../lib/api'
+import { ApiError, apiFetch, fetchPage, onDataChanged } from '../../lib/api'
 import { formatDateTime, millToday } from '../../lib/format'
 import OnlineOnly from '../../offline/OnlineOnly'
 import { CustomerPicker, DataTable, DateField, DecimalInput, ErrorAlert, Notice, ReasonModal, StatusBadge, notify } from '../../ui'
@@ -35,10 +35,11 @@ export default function VegetationWaterTab({ user }) {
   const load = useCallback(async () => {
     setError('')
     try {
-      const [rows, list] = await Promise.all([apiFetch(WATER.containers), apiFetch(`${WATER.movements}?page=${page + 1}&page_size=${PAGE_SIZE}`)])
+      const [rows, list] = await Promise.all([apiFetch(WATER.containers), fetchPage(WATER.movements, { page: page + 1, pageSize: PAGE_SIZE })])
       setContainers(rows)
       setMovements(list.results)
       setCount(list.count)
+      if (list.page !== page + 1) setPage(list.page - 1) // the page asked is gone: the first came
     } catch (err) {
       setError(errorText(err, 'pomace.water.load_failed'))
     }

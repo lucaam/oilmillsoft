@@ -497,7 +497,7 @@ describe('the sales tab', { timeout: 20_000 }, () => {
     await screen.findByTestId('byprod-sale-row-21')
     fireEvent.click(screen.getByTestId('byprod-sales-without-document'))
     await waitFor(() => expect(fetchMock.mock.calls.map(([url]) => String(url).replace(/^.*\/api\/v1/, '')))
-      .toContain('/byproducts/sales/?page=1&page_size=25&without_document=true'))
+      .toContain('/byproducts/sales/?without_document=true&page=1&page_size=25'))
   })
 
   it('a failed load of the sales is an error with a retry', async () => {
@@ -732,5 +732,27 @@ describe('the policy panel of the by-products', () => {
     const { container } = wrap(<ByProductsPolicyPanel user={{ role: 'viewer' }} onSaved={vi.fn()} />)
     expect(container.querySelector('[data-test-subj^="policy-byprod"]')).toBeNull()
     expect(fetchMock).not.toHaveBeenCalled()
+  })
+})
+
+describe('the server-paged lists of the by-products', { timeout: 20_000 }, () => {
+  it('a page gone since the list shrank brings back the first, never an error', async () => {
+    const asked = []
+    server([
+      [/^GET \/byproducts\/$/, [pit()]],
+      [/^GET \/byproducts\/sales\//, ({ path }) => {
+        const number = new URLSearchParams(path.split('?')[1]).get('page')
+        asked.push(number)
+        return number === '2' ? [{ detail: 'Pagina non valida.' }, 404] : { count: 30, next: '/api/v1/byproducts/sales/?page=2', previous: null, results: [sale()] }
+      }],
+    ])
+    wrap(<ByProductsPage user={office} />)
+    fireEvent.click(await screen.findByTestId('byprod-tab-sales'))
+    await screen.findByTestId('byprod-sale-row-21')
+    fireEvent.click(within(screen.getByTestId('byprod-sales-pages')).getByRole('button', { name: '2' }))
+    await waitFor(() => expect(asked).toContain('2'))
+    expect(await screen.findByTestId('byprod-sale-row-21')).toBeInTheDocument()
+    expect(screen.queryByTestId('byprod-sales-error')).toBeNull()
+    await waitFor(() => expect(within(screen.getByTestId('byprod-sales-pages')).getByRole('button', { name: '1' })).toHaveAttribute('data-active', 'true'))
   })
 })

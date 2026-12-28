@@ -1,7 +1,7 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { FileInput, Group, NativeSelect, Stack, Text, TextInput, Textarea } from '@mantine/core'
-import { apiFetch } from '../../lib/api'
+import { apiFetch, fetchAll } from '../../lib/api'
 import { apiDecimal, millToday } from '../../lib/format'
 import { DateField, Notice } from '../../ui'
 import FormPanel from '../byproducts/FormPanel'
@@ -23,17 +23,28 @@ const LIMITS = Object.freeze({ title: 200, issuer: 200, document_number: 60, ver
 // validity, the document in force it supersedes (it becomes "superseded", never voided), the
 // notes and the file (multipart, the protected archive). `personal`: a training certificate
 // (haccp.training, ADMINS): the person, the course, its date and hours, the expiry.
-// Props: { personal, documents (for the supersede), onClose, onSaved(document) }
-export default function DocumentFlyout({ personal = false, documents = [], onClose, onSaved }) {
+// Props: { personal, onClose, onSaved(document) }
+export default function DocumentFlyout({ personal = false, onClose, onSaved }) {
   const { t } = useTranslation()
   const [kind, setKind] = useState(personal ? 'training_certificate' : 'self_control_plan')
   const [form, setForm] = useState({ title: '', issuer: '', document_number: '', version: '', responsible: '', supplier: '', material: '',
     person_name: '', course: '', hours: '', valid_from: '', valid_to: '', notes: '' })
   const [supersedes, setSupersedes] = useState('')
   const [file, setFile] = useState(null)
+  const [inForceDocuments, setInForceDocuments] = useState([])
   const [submitted, setSubmitted] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+
+  // what a new document may supersede: every one in force, not only the page of the list
+  useEffect(() => {
+    let alive = true
+    fetchAll(`${personal ? TRAINING_PATH : DOCUMENTS_PATH}?include_voided=false&include_superseded=false`)
+      .then((rows) => { if (alive) setInForceDocuments(rows) })
+      // unread, nothing is offered to supersede: the document is saved on its own
+      .catch(() => {})
+    return () => { alive = false }
+  }, [personal])
 
   const set = (name) => (value) => setForm((previous) => ({ ...previous, [name]: value }))
   const fields = personal ? ['issuer'] : KIND_FIELDS[kind] ?? []
@@ -43,7 +54,7 @@ export default function DocumentFlyout({ personal = false, documents = [], onClo
   const futureCourse = personal && form.valid_from && form.valid_from > millToday()
   const badHours = personal && form.hours && !/^\d{1,3}([.,]\d)?$/.test(form.hours.trim())
   const valid = missing.length === 0 && !badValidity && !futureCourse && !badHours
-  const candidates = documents.filter((document) => document.kind === kind && inForce(document))
+  const candidates = inForceDocuments.filter((document) => document.kind === kind && inForce(document))
 
   const save = async () => {
     setSubmitted(true)

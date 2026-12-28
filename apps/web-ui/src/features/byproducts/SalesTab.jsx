@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { Box, Button, Checkbox, Group, Pagination, Stack, Text } from '@mantine/core'
 import { IconPlus, IconRefresh } from '@tabler/icons-react'
 import { can } from '../../capabilities'
-import { apiFetch, onDataChanged } from '../../lib/api'
+import { apiFetch, fetchPage, onDataChanged } from '../../lib/api'
 import { formatEuro, formatKg } from '../../lib/format'
 import OnlineOnly from '../../offline/OnlineOnly'
 import { DataTable, ErrorAlert, ReasonModal, StatusBadge, notify } from '../../ui'
@@ -32,10 +32,10 @@ export default function SalesTab({ user, products, onChanged }) {
   const load = useCallback(async () => {
     setLoadError('')
     try {
-      const filter = withoutDocument ? '&without_document=true' : ''
-      const data = await apiFetch(`${SALES_PATH}?page=${page + 1}&page_size=${PAGE_SIZE}${filter}`)
+      const data = await fetchPage(`${SALES_PATH}${withoutDocument ? '?without_document=true' : ''}`, { page: page + 1, pageSize: PAGE_SIZE })
       setSales(data.results)
       setCount(data.count)
+      if (data.page !== page + 1) setPage(data.page - 1) // the page asked is gone: the first came
     } catch (err) {
       setSales(null)
       setLoadError(errorText(err, 'byproducts.sales.load_failed'))
