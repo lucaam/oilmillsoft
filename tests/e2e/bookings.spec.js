@@ -126,7 +126,7 @@ test.describe('Prenotazioni', () => {
     await slotSelect.selectOption(await nineOfDay.getAttribute('value'))
     await flyout.locator('[data-test-subj="booking-new-kg"]').fill('300')
     await pickCustomer(page, flyout, 'booking-new-customer', customer.customer_number)
-    await flyout.locator('[data-test-subj="booking-new-confirm-now"]').click() // waits for the office's confirmation
+    await flyout.locator('[data-test-subj="booking-new-confirm-now"] input').uncheck() // waits for the office's confirmation
     const created = page.waitForResponse((response) => response.url().endsWith('/api/v1/booking/bookings/') && response.request().method() === 'POST')
     await flyout.locator('[data-test-subj="booking-new-save"]').click()
     const booking = await (await created).json()
@@ -152,7 +152,7 @@ test.describe('Prenotazioni', () => {
     await page.locator('[data-test-subj="admin-policies-tab-booking"]').click()
     const panel = page.locator('[data-test-subj="policy-booking-panel"]')
     await expect(panel).toBeVisible()
-    const enabled = panel.locator('[data-test-subj="policy-booking-booking_enabled"]')
+    const enabled = panel.locator('[data-test-subj="policy-booking-booking_enabled"] input')
     if (!(await enabled.isChecked())) await enabled.click()
     await panel.locator('[data-test-subj="policy-booking-save"]').click()
     // the confirmation is a toast
@@ -176,7 +176,7 @@ test.describe('Prenotazioni', () => {
           await pub.locator('[data-test-subj="public-booking-name"]').fill('Visitatore Prova')
           await pub.locator('[data-test-subj="public-booking-phone"]').fill('+39 333 999 8877')
           await expect(pub.locator('[data-test-subj="public-booking-submit"]')).toBeDisabled()
-          await pub.locator('[data-test-subj="public-booking-privacy"]').check()
+          await pub.locator('[data-test-subj="public-booking-privacy"] input').check()
           const requested = pub.waitForResponse((response) => response.url().endsWith('/api/v1/public/booking/') && response.request().method() === 'POST')
           await pub.locator('[data-test-subj="public-booking-submit"]').click()
           const answer = await requested

@@ -176,7 +176,7 @@ export default function NewBookingFlyout({ lines, initial = {}, onClose, onCreat
               />
             </SimpleGrid>
             <Checkbox label={t('booking.new.confirm_now')} checked={confirm} onChange={(event) => { setConfirm(event.currentTarget.checked); setOverbook(null) }}
-              data-test-subj="booking-new-confirm-now" />
+              wrapperProps={{ 'data-test-subj': 'booking-new-confirm-now' }} />
             {overbook && (
               <Alert color="yellow" icon={<IconAlertTriangle size={18} />} data-test-subj="booking-new-overbook"
                 title={t('booking.flyout.overbook_title', { limit: formatKg(overbook.capacity_kg, 0), confirmed: formatKg(overbook.confirmed_kg, 0) })}>

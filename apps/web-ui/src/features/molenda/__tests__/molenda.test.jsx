@@ -101,8 +101,9 @@ async function openModal(props = {}) {
   return { modal, onChanged }
 }
 const statText = (modal, subject) => within(modal).getByTestId(subject).textContent
-// EuiRadio puts the subject on its wrapper: the radio is inside
+// the subject of a radio or a checkbox is on its wrapper: the input is inside
 const radio = (modal, subject) => within(within(modal).getByTestId(subject)).getByRole('radio')
+const checkbox = (modal, subject) => within(within(modal).getByTestId(subject)).getByRole('checkbox')
 
 describe('DeliveryButton', { timeout: 30_000 }, () => {
   it('is for the staff on completed partite and collected ones without a delivery', () => {
@@ -152,8 +153,8 @@ describe('DeliveryButton', { timeout: 30_000 }, () => {
     await waitFor(() => expect(statText(modal, 'delivery-molenda-kg')).toContain('3,78 kg'))
     expect(statText(modal, 'delivery-returned-kg')).toContain('34,01 kg')
     expect(statText(modal, 'delivery-cash-due')).toContain('8,00')
-    expect(within(modal).getByTestId('delivery-covered-auto-milling')).toBeChecked()
-    expect(within(modal).getByTestId('delivery-covered-31')).not.toBeChecked()
+    expect(checkbox(modal, 'delivery-covered-auto-milling')).toBeChecked()
+    expect(checkbox(modal, 'delivery-covered-31')).not.toBeChecked()
     expect(previews()).toEqual(['', '?payment=oil'])
     // the mill's tanks for the molenda, the retired one left out
     const tank = within(modal).getByTestId('delivery-tank')
@@ -178,9 +179,9 @@ describe('DeliveryButton', { timeout: 30_000 }, () => {
     const { modal } = await openModal()
     fireEvent.click(radio(modal, 'delivery-payment-oil'))
     // the coverage of the oil preview, once it is on screen
-    await waitFor(() => expect(within(modal).getByTestId('delivery-covered-auto-milling')).toBeChecked())
-    await waitFor(() => expect(within(modal).getByTestId('delivery-covered-31')).toBeEnabled())
-    fireEvent.click(within(modal).getByTestId('delivery-covered-31'))
+    await waitFor(() => expect(checkbox(modal, 'delivery-covered-auto-milling')).toBeChecked())
+    await waitFor(() => expect(checkbox(modal, 'delivery-covered-31')).toBeEnabled())
+    fireEvent.click(checkbox(modal, 'delivery-covered-31'))
     await waitFor(() => expect(previews().at(-1)).toBe('?payment=oil&covered=auto-milling%2C31'))
     await waitFor(() => expect(statText(modal, 'delivery-cash-due')).toContain('0,00'))
     await waitFor(() => expect(within(modal).getByTestId('delivery-confirm')).toBeEnabled())

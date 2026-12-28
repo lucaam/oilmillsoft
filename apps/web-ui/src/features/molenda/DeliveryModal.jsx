@@ -286,7 +286,7 @@ export default function DeliveryModal({ ticket, onClose, onDelivered }) {
                       // a toggle starts from the coverage on screen: never from a stale preview
                       disabled={busy || previewLoading}
                       onChange={() => toggleCovered(line.key)}
-                      data-test-subj={`delivery-covered-${line.key}`}
+                      wrapperProps={{ 'data-test-subj': `delivery-covered-${line.key}` }}
                     />
                   ))}
                 </Stack>

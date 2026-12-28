@@ -158,7 +158,7 @@ describe('BookingPolicyPanel', () => {
     await screen.findByTestId('policy-booking-saved')
     expect(writes.at(-1)).toEqual({ method: 'PATCH', path: '/admin-policy/booking/', body: { booking_window_days: 21 } })
     expect(onSaved).toHaveBeenCalledTimes(1)
-    fireEvent.click(screen.getByTestId('policy-booking-booking_enabled'))
+    fireEvent.click(within(screen.getByTestId('policy-booking-booking_enabled')).getByRole('checkbox'))
     fireEvent.click(screen.getByTestId('policy-booking-save'))
     expect(await screen.findByText("Pubblica prima l'informativa sulla privacy della prenotazione.")).toBeInTheDocument()
     expect(writes.at(-1).body).toEqual({ booking_enabled: true })
@@ -369,7 +369,7 @@ describe('public booking pages', { timeout: 30_000 }, () => {
     fireEvent.change(screen.getByTestId('public-booking-name'), { target: { value: 'Mario Rossi' } })
     fireEvent.change(screen.getByTestId('public-booking-phone'), { target: { value: '333 1234512' } })
     expect(screen.getByTestId('public-booking-submit')).toBeDisabled() // the information is not read yet
-    fireEvent.click(screen.getByTestId('public-booking-privacy'))
+    fireEvent.click(within(screen.getByTestId('public-booking-privacy')).getByRole('checkbox'))
     fireEvent.click(screen.getByTestId('public-booking-submit'))
     expect(await screen.findByTestId('location')).toHaveTextContent('/public/booking/manage?t=tok-1')
     expect(writes).toEqual([{ method: 'POST', path: '/public/booking/', body: {

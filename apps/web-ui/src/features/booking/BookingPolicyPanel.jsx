@@ -149,7 +149,7 @@ function Policy({ canWrite, onSaved }) {
               checked={draft.booking_enabled}
               disabled={!canWrite}
               onChange={(event) => set('booking_enabled', event.currentTarget.checked)}
-              data-test-subj="policy-booking-booking_enabled"
+              wrapperProps={{ 'data-test-subj': 'policy-booking-booking_enabled' }}
             />
           </Input.Wrapper>
           {Object.entries(SELECTS).map(([field, choices]) => (

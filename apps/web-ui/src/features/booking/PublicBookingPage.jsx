@@ -238,7 +238,7 @@ export default function PublicBookingPage() {
                     checked={read}
                     onChange={(event) => setRead(event.currentTarget.checked)}
                     label={t('booking.public.privacy_read', { version: info.privacy_notice?.version ?? '' })}
-                    data-test-subj="public-booking-privacy"
+                    wrapperProps={{ 'data-test-subj': 'public-booking-privacy' }}
                   />
                 </Stack>
               </Paper>
