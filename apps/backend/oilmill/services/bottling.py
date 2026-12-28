@@ -59,7 +59,7 @@ UNCLASSIFIED_WARNING = "tl_unclassified"  # the confirmation a TL of oil "in att
 # certification (§11.2 p. 104); "12" and "14" are an oil already certified (a later C9/T24).
 ORIGIN_CODES = tuple(str(code) for code in range(1, 15))
 ORIGIN_DOP_IGP = "13"
-CERTIFIED_DOP_ORIGIN = "12"  # domain fix of wave H (A-2): a lot bottled from oil certified by its C9
+CERTIFIED_DOP_ORIGIN = "12"  # a lot bottled from oil certified by its C9
 CERTIFIED_ORIGINS = frozenset({"12", "13", "14"})
 ORIGIN_LABELS = {
     "1": "Italia",
@@ -80,19 +80,17 @@ ORIGIN_LABELS = {
 }
 # the designation of a DOP/IGP lot's oil (guida v6 §11.2 p. 104), its denomination after it
 CERTIFICATION_DESIGNATION = "atto a divenire DOP/IGP"
-CERTIFIED_DESIGNATION = "DOP/IGP"  # domain fix A-2: a lot bottled from oil certified (origin "12")
+CERTIFIED_DESIGNATION = "DOP/IGP"  # a lot bottled from oil certified (origin "12")
 
 # --- the lot format -------------------------------------------------------------------------------
 
 LOT_TOKEN = re.compile(r"\{(yyyy|yy|n{1,8})\}")
 LOT_LITERAL = re.compile(r"^[A-Z0-9\-/]*$")
-LOT_MAX_LENGTH = 20  # at the policy and at the TL alike (the SIAN length is not verified: opinion §1, decision 3)
+LOT_MAX_LENGTH = 20  # at the policy and at the TL alike (the SIAN length is not verified)
 LOT_SAMPLE_YEAR = 2026
 
 
 class BottlingError(DomainError):
-    """A bottling operation refused: HTTP ``status``, a stable ``code``, ``extra`` data (ids,
-    codes, kg and litres as strings, never a name)."""
 
     default_detail = "Operazione di confezionamento non consentita."
 
@@ -102,10 +100,7 @@ def _pk(value):
 
 
 def lot_format_problem(value):
-    """Why ``value`` is not a valid lot format (a message), or None. The year and the
-    progressive are required (a lot is unique: without the year it would repeat the next year),
-    the code starts with "L" and holds only ``[A-Z0-9-/]`` besides the placeholders, at most
-    20 characters once rendered (a progressive of at least 4 digits)."""
+    """Why ``value`` is not a valid lot format (year and progressive once, at most 20 characters), or None."""
     if not isinstance(value, str) or not value.strip():
         return "Indica il formato del lotto, per esempio L{yy}-{nnnn}."
     value = value.strip()
@@ -151,8 +146,7 @@ def _lot_floor(year) -> int:
 
 
 def peek_lot(policy=None, *, on=None) -> dict:
-    """The lot the next TL of ``on`` (default today) would get now, without allocating it:
-    ``{year, number, code}`` (``code`` None while the format is invalid)."""
+    """The lot the next TL of ``on`` would get, without allocating it: ``{year, number, code}``."""
     from ..models import Counter
 
     policy = policy or AdminPolicy.get_current()
@@ -177,8 +171,7 @@ POLICY_BOOLEANS = ("bottling_autoclose", "bottling_default_labelled")
 
 
 def _decimal(value, places, field, *, upper=None):
-    """A positive decimal of the API (string or number, at most ``places`` decimals), else
-    BottlingError 400 ``invalid_decimal``/``invalid_quantity``."""
+    """A positive decimal of at most ``places`` decimals, below ``upper``."""
     if value is None or isinstance(value, bool) or value == "":
         raise BottlingError(400, "invalid_quantity", f"{field}: indica un valore maggiore di zero.", field=field)
     try:
@@ -204,8 +197,7 @@ def policy_snapshot(policy) -> dict:
 
 
 def validate_policy(body, policy):
-    """``(values, errors)`` of a PATCH of the section: every field its own message; a field of
-    another section is an error. The lot format through ``lot_format_problem``."""
+    """``(values, errors)`` of a PATCH of the section, each field with its own message."""
     values, errors = {}, {}
     fields = AdminPolicy.SECTIONS[SECTION]
     for key, value in body.items():
@@ -239,8 +231,7 @@ def validate_policy(body, policy):
 
 
 def update_policy(body, *, actor):
-    """PATCH of the section: the policy row locked, only its own fields; 400 ``invalid_lot_format``
-    (the lot format) or ``invalid_policy`` with ``errors``; audit ``policy.changed``."""
+    """PATCH of the section under the policy row's lock; audit ``policy.changed``."""
     if not isinstance(body, dict) or not body:
         raise BottlingError(400, "invalid_policy", "Indica almeno un campo.", errors={})
     with transaction.atomic():
@@ -265,7 +256,7 @@ def update_policy(body, *, actor):
 # --- formats --------------------------------------------------------------------------------------
 
 FORMAT_FIELDS = ("code", "name", "kind", "capacity_liters", "for_catering", "is_active", "price_list_item_code", "position",
-                 # wave H (WH-E): the label data of the format, changeable also when it is in use
+                 # the label data of the format, changeable also when it is in use
                  "anti_refill_closure", "environmental_label")
 ENVIRONMENTAL_KEYS = ("component", "material_code", "disposal")
 MIN_CAPACITY = Decimal("0.010")
@@ -357,9 +348,7 @@ def _format_values(data, *, creating):
 
 
 def _environmental_label(value) -> list:
-    """The environmental label of a format (wave H, WH-E; D.Lgs. 152/2006 art. 219 c. 5): a list of
-    ``{component, material_code, disposal}`` (texts, at most 20 rows of 120 characters), entered by
-    the user (the codes of decision 97/129/CE are never seeded)."""
+    """The environmental label of a format (D.Lgs. 152/2006 art. 219 c. 5), entered by the user: never seeded."""
     if not isinstance(value, list) or len(value) > 20:
         raise BottlingError(400, "invalid_format", "Etichetta ambientale: un elenco di componenti.", field="environmental_label")
     rows = []
@@ -389,8 +378,6 @@ def _format_snapshot(fmt) -> dict:
 
 
 def create_format(data, *, actor):
-    """A new catalogue format (ADMINS): 400 ``invalid_format``, ``format_not_packaged`` (beyond
-    the policy's limit), ``code_taken``. Audit ``packaging_format.created``."""
     values = _format_values(data, creating=True)
     with transaction.atomic():
         fmt = PackagingFormat(**values)
@@ -409,9 +396,7 @@ def create_format(data, *, actor):
 
 
 def update_format(format_id, data, *, actor):
-    """A PATCH of a format (ADMINS). A format in use keeps its capacity, kind and catering use
-    (409 ``format_in_use``): the litres of its lines depend on them; it is deactivated instead.
-    Audit ``packaging_format.updated``."""
+    """A format in use keeps its capacity, kind and catering use: the litres of its lines rest on them."""
     values = _format_values(data, creating=False)
     with transaction.atomic():
         fmt = PackagingFormat.objects.select_for_update().filter(pk=format_id).first()
@@ -439,8 +424,6 @@ def update_format(format_id, data, *, actor):
 
 
 def delete_format(format_id, *, actor):
-    """DELETE of a format never used (ADMINS); 409 ``format_in_use`` otherwise. Audit
-    ``packaging_format.deleted``."""
     with transaction.atomic():
         fmt = PackagingFormat.objects.select_for_update().filter(pk=format_id).first()
         if fmt is None:
@@ -468,9 +451,7 @@ def positive_int(value, field, *, index=None):
 
 
 def _format_lines(raw, *, quantity_field, policy):
-    """``[(format, quantity)]`` of a request's or a TL's lines: formats active and packaged,
-    each once. 400 ``lines_required``, ``invalid_format``, ``format_inactive``,
-    ``format_not_packaged``, ``duplicate_format``, ``invalid_quantity``."""
+    """``[(format, quantity)]`` of a request's or a TL's lines: active packaged formats, each once."""
     if not isinstance(raw, list) or not raw:
         raise BottlingError(400, "lines_required", "Indica almeno un formato con la sua quantità.")
     ids = []
@@ -502,10 +483,8 @@ def line_liters(fmt, units) -> Decimal:
 
 
 def delivery_liters(item, units) -> Decimal:
-    """The litres of a DDT line of ``units`` of a lot's format (``item`` of ``lot_balance``): the
-    litres of every unit given back so far, this line's included, less those already in issued
-    DDTs. For a capacity of 2 decimals it is units × capacity; for 3 (0.375 L) the rounding never
-    makes the T9 exceed the TL: when the last unit leaves, Σ T9 = the TL line's litres."""
+    """The litres of a DDT line: those of every unit given back so far less those in issued DDTs, so that
+    the T9 lines never exceed the TL line however a capacity of 3 decimals rounds."""
     return max(line_liters(item["format"], item["delivered_units"] + units) - item["delivered_liters"], ZERO)
 
 
@@ -535,8 +514,7 @@ def _clean_notes(value):
 
 
 def stock_warnings(customer, tank=None) -> list:
-    """``no_stock`` (informative) when the customer has no oil in the deposit (in ``tank`` when
-    given): the stock is checked again at the TL."""
+    """``no_stock`` (informative) without the customer's oil in the deposit: the TL checks the stock again."""
     available = stock.balance(tank, owner=customer) if tank is not None else stock.balance(owner=customer)
     if available > 0:
         return []
@@ -557,8 +535,6 @@ def _order_audit(order, lines) -> dict:
 
 
 def create_order(*, customer, lines, preferred_tank_id=None, notes="", actor):
-    """A bottling request of ``customer``'s deposit: ``(order, warnings)``. Lines
-    ``[{format_id, quantity}]``. Audit ``bottling.order_created``."""
     customer = customer_of(customer)
     policy = AdminPolicy.get_current()
     parsed = _format_lines(lines, quantity_field="quantity", policy=policy)
@@ -587,9 +563,7 @@ def _require_open(order):
 
 
 def update_order(order_id, data, *, actor):
-    """PATCH of an open request: ``lines`` (all of them, only without TL: 409
-    ``order_has_runs``), ``preferred_tank_id`` (null: none), ``notes``. ``(order, warnings)``;
-    audit ``bottling.order_updated`` with the lines before and after (the undo of the UI)."""
+    """PATCH of an open request: its lines only while it has no TL."""
     if not isinstance(data, dict) or not data:
         raise BottlingError(400, "invalid_order", "Indica cosa cambiare.")
     unknown = sorted(set(data) - {"lines", "preferred_tank_id", "notes"})
@@ -625,8 +599,6 @@ def update_order(order_id, data, *, actor):
 
 
 def cancel_order(order_id, *, reason, actor):
-    """Cancel an open request without live TL (409 ``order_has_runs``), with a reason (10 to 200
-    characters). Audit ``bottling.order_cancelled``."""
     reason = stock.clean_reason(reason)
     with transaction.atomic():
         order = _lock_order(order_id)
@@ -661,12 +633,8 @@ def delivered(run_ids) -> dict:
 
 
 def lot_balance(run, delivered_lines=None, warehouse=None) -> dict:
-    """The balance of a lot: ``{lines: [{format, units, liters, delivered_units, available_units}],
-    delivered_liters, residual_liters, zero}`` (``run.lines`` prefetched with their format; the
-    T9 litres are the litres of its issued DDT lines). Wave H (WH-E): a lot of the mill (no owner)
-    has its units in the finished-goods warehouse: ``available_units`` is its stock there per format
-    (``warehouse``: ``{format_id: units}``, the returns in quarantine included), the residual litres
-    those units' litres."""
+    """The balance of a lot per format: a lot of the mill counts its units in the warehouse, a customer's
+    those not yet in issued DDTs."""
     if delivered_lines is None:
         delivered_lines = delivered([run.id]).get(run.id, {})
     mill = run.owner_id is None
@@ -688,8 +656,7 @@ def lot_balance(run, delivered_lines=None, warehouse=None) -> dict:
 
 
 def balances(runs) -> dict:
-    """``{run_id: lot_balance}`` of many runs (their lines prefetched), one query (two with lots of
-    the mill: their warehouse)."""
+    """``{run_id: lot_balance}`` of many runs, their lines prefetched."""
     runs = list(runs)
     done = delivered([run.id for run in runs])
     mill_ids = [run.id for run in runs if run.owner_id is None]
@@ -711,8 +678,7 @@ def _live_runs(order):
 
 
 def residual_lots(order) -> list:
-    """The live lots of ``order`` with a balance: ``[{run_id, lot_code, residual_liters,
-    units_by_format}]`` (the 409 ``liters_mismatch``)."""
+    """The live lots of ``order`` with a balance (the 409 ``liters_mismatch``)."""
     runs = _live_runs(order)
     computed = balances(runs)
     lots = []
@@ -739,9 +705,6 @@ def _close(order, *, actor, auto):
 
 
 def close_order(order_id, *, actor):
-    """Close an open request whose live lots are all at zero: 409 ``liters_mismatch {lots}``
-    with a balance, ``order_without_runs`` without a live lot (cancel it instead). Audit
-    ``bottling.order_closed``."""
     with transaction.atomic():
         order = _lock_order(order_id)
         _require_open(order)
@@ -755,8 +718,7 @@ def close_order(order_id, *, actor):
 
 
 def autoclose(order_ids, *, actor) -> list:
-    """With ``bottling_autoclose``: close the open requests of ``order_ids`` whose live lots are
-    all at zero (after a DDT, in its transaction, the requests already locked). The ids closed."""
+    """With ``bottling_autoclose``, the requests of ``order_ids`` whose live lots are all at zero closed: their ids."""
     if not AdminPolicy.get_current().bottling_autoclose:
         return []
     closed = []
@@ -768,8 +730,7 @@ def autoclose(order_ids, *, actor) -> list:
 
 
 def reopen(order_ids, *, actor, note_id) -> list:
-    """Reopen the closed requests of ``order_ids`` (a DDT voided: its lots have a balance again).
-    Audit ``bottling.order_reopened``. The ids reopened."""
+    """The closed requests of ``order_ids`` reopened (a DDT voided): their ids."""
     reopened = []
     for order in BottlingOrder.objects.select_related("customer").filter(pk__in=list(order_ids), status=BottlingOrder.STATUS_CLOSED).order_by("id"):
         order.status = BottlingOrder.STATUS_OPEN
@@ -789,12 +750,9 @@ def lock_orders(order_ids) -> dict:
 
 
 def lock_for_ddt(run_ids, *, tank_ids=()) -> list:
-    """The locks a DDT takes before its lots (§1.4, as the TL and its reversal): the tanks of the
-    lots ``run_ids`` and ``tank_ids`` (those of its bulk withdrawals) by id (7), then the requests
-    of the lots (11). The SIAN lines the DDT writes (a revision of a TL2 or of a T6 already sent)
-    reference those tanks, and their keys are checked at the commit: holding the requests without
-    the tanks it would deadlock with a TL or a reversal, which hold a tank and wait for a request.
-    The ids of the requests, sorted (a lot never changes request nor tank)."""
+    """The tanks of the lots and of the bulk withdrawals, then the requests of the lots: the requests' ids.
+    The SIAN lines of a DDT reference the tanks, checked at the commit: locking the requests first
+    would deadlock with a TL or a reversal, which hold a tank and wait for a request."""
     ids = sorted({run_id for run_id in run_ids if run_id is not None})
     rows = list(BottlingRun.objects.filter(pk__in=ids).values_list("order_id", "tank_id"))
     stock.lock_tanks(*(tank_id for _order, tank_id in rows), *tank_ids)
@@ -805,11 +763,7 @@ def lock_for_ddt(run_ids, *, tank_ids=()) -> list:
 
 
 def parse_category(value) -> tuple:
-    """``(category, warnings)`` of a TL: the code of ``oilmill.oil_categories`` (an old name reads
-    as its code). 400 ``category_required``; 409 ``category_not_packageable`` (lampante, not
-    overridable), ``category_not_from_milling`` (olive oil, olive-pomace oil, an unknown name).
-    ``pending`` gives the warning ``tl_unclassified``, which the TL asks to confirm
-    (``unclassified_confirmation``)."""
+    """``(category, warnings)`` of a TL: ``pending`` warns ``tl_unclassified``, a confirmation the TL asks."""
     raw = value.strip() if isinstance(value, str) else ""
     if not raw:
         raise BottlingError(400, "category_required", "Indica la categoria dell'olio confezionato.", field="category")
@@ -827,9 +781,8 @@ def parse_category(value) -> tuple:
 
 
 def unclassified_confirmation(warnings, acknowledge) -> None:
-    """409 ``confirmation_required {warnings}`` for a TL of oil "in attesa di classificazione"
-    until ``acknowledge`` names ``tl_unclassified`` (domain review of wave F, M5: whether such a
-    TL is admitted is a question for the ICQRF)."""
+    """409 ``confirmation_required`` for oil "in attesa di classificazione" until ``tl_unclassified`` is
+    acknowledged (whether such a TL is admitted is a question for the ICQRF)."""
     pending = [warning for warning in warnings if warning["code"] == UNCLASSIFIED_WARNING]
     if pending and UNCLASSIFIED_WARNING not in set(acknowledge or ()):
         raise BottlingError(409, "confirmation_required",
@@ -862,9 +815,7 @@ def _origin_given(value) -> str:
 
 
 def lot_origin(given, policy, *, certified) -> str:
-    """The origin of a lot (guida v6 §7.6 p. 55, §11.2 p. 104): a DOP/IGP lot is "13" (atto a
-    divenire DOP/IGP), never the policy's default; another lot the origin given or the policy's
-    default ("1", Italy), never a DOP/IGP one (400 ``invalid_origin_code``)."""
+    """The origin of a lot (guida v6 §7.6 p. 55, §11.2 p. 104): "13" for a DOP/IGP lot, else the one given or the default."""
     if certified:
         if given and given != ORIGIN_DOP_IGP:
             raise BottlingError(400, "invalid_origin_code", "Un lotto DOP/IGP ha l'origine 13, atto a divenire DOP/IGP.",
@@ -888,7 +839,6 @@ def _best_before(value, performed_on):
             raise BottlingError(400, "invalid_best_before", "Termine minimo di conservazione: una data AAAA-MM-GG.",
                                 field="best_before") from None
     if day < performed_on:
-        # wave H (WH-E, §4.4): a TMC before the bottling day
         raise BottlingError(400, "tmc_before_bottling", "Il termine minimo di conservazione non può precedere il confezionamento.",
                             field="best_before", not_before=performed_on.isoformat())
     if day == performed_on:
@@ -898,9 +848,7 @@ def _best_before(value, performed_on):
 
 
 def lot_provenance(tank) -> tuple:
-    """``(is_organic, certification, certification_name, warnings)`` of a lot from ``tank``: the
-    provenance of the oil in the tank (F2, the B5 mixes included); with oil of mixed provenance
-    never BIO or DOP/IGP (domain opinion §1, decision 5), and the warning ``tank_mixed_origin``."""
+    """``(is_organic, certification, certification_name, warnings)`` of a lot: mixed oil is never BIO nor DOP/IGP."""
     origins, mixes = stock.tank_provenance([tank.id])
     present = origins.get(tank.id) or []
     if len(present) > 1 or mixes.get(tank.id) is not None:
@@ -926,7 +874,7 @@ def run_snapshot(run, lines=None) -> dict:
         "lot_code": run.lot_code,
         "lot_year": run.lot_year,
         "lot_number": run.lot_number,
-        # wave H (H0-11): a lot of the mill has no owner
+        # a lot of the mill has no owner
         "customer_number": run.owner.customer_number if run.owner_id else None,
         "mill_lot": run.owner_id is None,
         "cold_extraction": run.cold_extraction,
@@ -952,7 +900,6 @@ def run_snapshot(run, lines=None) -> dict:
 
 def record_run(order_id, *, tank_id, bulk_kg, lines, performed_at=None, category=None, labelled=None, best_before=None,
                harvest_campaign="", origin_code=None, notes="", reason="", acknowledge=(), actor):
-    """A TL of the request ``order_id`` (§8.3, domain opinion §1): ``(run, warnings)`` (``_record_lot``)."""
     return _record_lot(order_id, tank_id=tank_id, bulk_kg=bulk_kg, lines=lines, performed_at=performed_at, category=category,
                        labelled=labelled, best_before=best_before, harvest_campaign=harvest_campaign, origin_code=origin_code,
                        notes=notes, reason=reason, acknowledge=acknowledge, actor=actor)
@@ -960,10 +907,7 @@ def record_run(order_id, *, tank_id, bulk_kg, lines, performed_at=None, category
 
 def record_mill_run(*, tank_id, bulk_kg, lines, performed_at=None, category=None, labelled=None, best_before=None,
                     harvest_campaign="", origin_code=None, notes="", reason="", acknowledge=(), actor):
-    """Wave H (WH-E, H0-11; guida v6 §8.11.6): a lot of the mill's own oil, L (labelled) or L1, from the
-    mill's stock in the tank (``owner`` null, no request): the rules of the TL (``_record_lot``), the
-    stock of the mill (409 ``stock_negative``), then its units into the finished-goods warehouse
-    (``finished_goods.record_production``). ``(run, warnings)``."""
+    """A lot of the mill's own oil, L or L1 (guida v6 §8.11.6): a TL's rules, then its units into the warehouse."""
     return _record_lot(None, tank_id=tank_id, bulk_kg=bulk_kg, lines=lines, performed_at=performed_at, category=category,
                        labelled=labelled, best_before=best_before, harvest_campaign=harvest_campaign, origin_code=origin_code,
                        notes=notes, reason=reason, acknowledge=acknowledge, actor=actor)
@@ -971,21 +915,8 @@ def record_mill_run(*, tank_id, bulk_kg, lines, performed_at=None, category=None
 
 def _record_lot(order_id, *, tank_id, bulk_kg, lines, performed_at=None, category=None, labelled=None, best_before=None,
                 harvest_campaign="", origin_code=None, notes="", reason="", acknowledge=(), actor):
-    """A TL of the request ``order_id``, or (``order_id`` None) an L/L1 of the mill: ``(run, warnings)``.
-
-    ``performed_at``: None (now), a local day or an aware datetime, through
-    ``stock.registration_moment`` (never in the future; past the SIAN term ``reason`` is
-    required, 400 ``late_reason_required``, and ``late_registration`` warns). Under lock: the
-    tank, the request (409 ``order_closed``), then the stock movement ``bottling_unload`` (409
-    ``stock_negative``) and the lot number (the counter, last); everything rolls back together.
-    409 ``tank_retired``; 400 ``category_required``, ``invalid_tank``, ``invalid_quantity`` (no
-    litres), ``invalid_origin_code``...; 409 ``category_not_packageable``,
-    ``category_not_from_milling``, ``confirmation_required`` (``pending`` without
-    ``acknowledge: ["tl_unclassified"]``), ``tl1_not_allowed_dop`` (a TL1 of a DOP/IGP lot).
-    Warnings: ``density_out_of_range``, ``tank_mixed_origin``, ``tl_unclassified``,
-    ``late_registration``, ``tmc_long`` (wave H: a TMC beyond the policy's ``tmc_warning_months``) and
-    those of the movement. Wave H (WH-E): the lot keeps the "a freddo" of the tank before its unload
-    (``cold_extraction``, ``first_cold_pressing``)."""
+    """A TL of the request ``order_id``, or an L/L1 of the mill without one: ``(run, warnings)``. Locks: the
+    tank, the request, the stock movement, the lot number last."""
     policy = AdminPolicy.get_current()
     kg = stock.parse_quantity(bulk_kg, "bulk_kg")
     parsed = _format_lines(lines, quantity_field="units", policy=policy)
@@ -1036,9 +967,8 @@ def _record_lot(order_id, *, tank_id, bulk_kg, lines, performed_at=None, categor
                                 tank_id=tank.id, certification=certification)
         origin_code = lot_origin(origin_given, policy, certified=bool(certification))
         if certification:
-            # the domain fix of wave H (A-2): the oil certified by its C9 after the tank's last load is
-            # "12", DOP/IGP (guida v6 §11.2 p. 104, §8.11.5 p. 70); the SIAN lines read it again
-            # (services.sian.sources.run_provenance)
+            # the oil certified by its C9 after the tank's last load is "12", DOP/IGP (guida v6 §11.2 p. 104,
+            # §8.11.5 p. 70); the SIAN lines read it again (services.sian.sources.run_provenance)
             from .sian.certifications import certification_at
 
             if certification_at(tank.id, moment, certification=certification, name=certification_name) is not None:
@@ -1055,7 +985,7 @@ def _record_lot(order_id, *, tank_id, bulk_kg, lines, performed_at=None, categor
             kind=TankMovement.KIND_BOTTLING_UNLOAD, tank=tank, owner=customer, kg=kg, liters=total, density=density,
             actor=actor, reason=reason, document_ref=code, occurred_at=moment,
         )
-        # wave H (WH-E): the "a freddo" of the oil bottled, the tank's just before this unload
+        # the "a freddo" of the oil bottled: the tank's just before this unload
         cold = _cold_before(tank.id, movement)
         try:
             with transaction.atomic():
@@ -1093,7 +1023,7 @@ def _cold_before(tank_id, movement) -> dict:
     return {flag: bool(state.get(flag)) for flag in quality_cold.COLD_FLAGS}
 
 
-# --- the TMC (wave H, WH-E: docs/specs/parere-ondata-h.md §4.2 point 3) ----------------------------
+# --- the TMC ---------------------------------------------------------------------------------------
 
 
 def add_months(day, months) -> date:
@@ -1104,8 +1034,7 @@ def add_months(day, months) -> date:
 
 
 def tmc_proposal(performed_on, policy=None) -> date:
-    """The proposed TMC: the bottling day + ``tmc_default_months`` (18, a practice, never a legal limit:
-    L. 9/2013 art. 7 sets no maximum)."""
+    """The proposed TMC: the bottling day + ``tmc_default_months``, a practice (L. 9/2013 art. 7 sets no maximum)."""
     policy = policy or AdminPolicy.get_current()
     return add_months(performed_on, policy.tmc_default_months)
 
@@ -1123,17 +1052,14 @@ def tmc_warnings(best_before, performed_on, policy=None) -> list:
 
 
 def reverse_run(run_id, *, reason, actor):
-    """The reversal of a TL (policy ``stock_adjustment_roles``, the view's), with a reason: only
-    while no issued DDT carries its lot (409 ``lot_has_ddt``); 409 ``already_reversed``. The
-    movement is reversed by its source (``stock.reverse_all``: 409 ``tank_capacity_exceeded``
-    when the tank has no room), the lot number is never reused. Audit ``bottling.run_reversed``."""
+    """The reversal of a TL, only while no issued DDT carries its lot; its lot number is never reused."""
     reason = stock.clean_reason(reason)
     found = BottlingRun.objects.filter(pk=run_id).values("tank_id", "order_id").first()
     if found is None:
         raise BottlingError(404, "not_found", "Lotto non trovato.")
     with transaction.atomic():
         stock.lock_tanks(found["tank_id"])  # 7
-        # 11: the request (a lot of the mill has none, H0-11)
+        # 11: the request (a lot of the mill has none)
         order = _lock_order(found["order_id"]) if found["order_id"] is not None else None
         run = BottlingRun.objects.select_for_update(of=("self",)).select_related("owner", "tank", "tank_movement").get(pk=run_id)
         if run.reversed_at is not None:
@@ -1144,8 +1070,7 @@ def reverse_run(run_id, *, reason, actor):
             raise BottlingError(409, "lot_has_ddt", f"Il lotto {run.lot_code} è in un DDT emesso: annulla prima il DDT.",
                                 run_id=run.id, note_ids=notes)
         if order is None:
-            # wave H (WH-E): the production of a lot of the mill leaves the warehouse (409
-            # ``lot_has_movements`` while another movement of the lot stands)
+            # the production of a lot of the mill leaves the warehouse
             from . import finished_goods
 
             try:
@@ -1169,15 +1094,8 @@ def reverse_run(run_id, *, reason, actor):
 
 
 def record_labelling(run_id, *, labelled_on=None, reason="", actor):
-    """The TL2 of a TL1 lot, "etichettato il <data>" (guida v6 §8.13.9 p. 80; domain review of
-    wave F, M4): ``(run, warnings)``. ``labelled_on``: None (now), a local day or an aware
-    datetime, through ``stock.registration_moment`` (never in the future; past the SIAN term a
-    reason, 400 ``late_reason_required``, and the warning ``late_registration``), never before
-    the TL (400 ``invalid_date``). 404; 409 ``lot_reversed``, ``already_labelled`` (a TL, or a TL1
-    already labelled), ``lot_delivered`` (every unit already given back: nothing of it is left
-    to label at the mill). Under lock, as the TL and its reversal: the lot's tank, the request,
-    then the lot. Then ``sian_hooks.on_bottling_labelled`` and the audit ``bottling.run_labelled``;
-    after it the sign of the lot is no longer due."""
+    """The TL2 of a TL1 lot, "etichettato il <data>" (guida v6 §8.13.9 p. 80): ``(run, warnings)``. Locks: the
+    lot's tank, the request, the lot."""
     found = BottlingRun.objects.filter(pk=run_id).values("tank_id", "order_id").first()
     if found is None:
         raise BottlingError(404, "not_found", "Lotto non trovato.")
@@ -1221,8 +1139,7 @@ def record_labelling(run_id, *, labelled_on=None, reason="", actor):
 
 
 def _nothing_to_label(run) -> bool:
-    """Nothing of the lot is left at the mill to label: a customer's lot given back in full (its DDTs),
-    a lot of the mill with no unit in the warehouse (wave H, WH-E)."""
+    """Nothing of the lot is left at the mill to label: given back in full, or no unit in the warehouse."""
     if run.owner_id is not None:
         return lot_balance(run)["zero"]
     from . import finished_goods
@@ -1283,8 +1200,7 @@ SIGN_NOTE = ("Confezionato non etichettato (TL1): il cartello resta esposto finc
 
 
 def certification_text(run) -> str:
-    """"atto a divenire DOP/IGP Terra di Bari": the designation of a DOP/IGP lot's oil (guida v6
-    §11.2 p. 104), "" for a lot without a certification."""
+    """"atto a divenire DOP/IGP Terra di Bari" (guida v6 §11.2 p. 104), "" without a certification."""
     if not run.certification:
         return ""
     designation = CERTIFIED_DESIGNATION if run.origin_code == CERTIFIED_DOP_ORIGIN else CERTIFICATION_DESIGNATION
@@ -1292,8 +1208,7 @@ def certification_text(run) -> str:
 
 
 def designation(run) -> str:
-    """The designation of a lot's oil: the guide's wording of its category, organic, and the
-    DOP/IGP "atto a divenire" with its denomination."""
+    """The designation of a lot's oil: its category in the guide's words, organic, DOP/IGP and its name."""
     qualifiers = [part for part in ("biologico" if run.is_organic else "", certification_text(run)) if part]
     return ", ".join([oc.label(run.category) or run.category or "Olio", *qualifiers])
 
@@ -1304,8 +1219,7 @@ def origin_specific(run) -> str:
 
 
 def origin_label(code, specific="") -> str:
-    """The origin as the guide words it (§7.6 p. 55), with the origin specific when it has one:
-    "Italia", "atto a divenire DOP/IGP (Italia), Terra di Bari"."""
+    """The origin as the guide words it (§7.6 p. 55), with its origin specific: "atto a divenire DOP/IGP (Italia), Terra di Bari"."""
     if not code:
         return "-"
     return ", ".join(part for part in (ORIGIN_LABELS.get(code, code), (specific or "").strip()) if part)
@@ -1317,11 +1231,7 @@ def capacity_text(value) -> str:
 
 
 def sign_pdf(run_id) -> tuple:
-    """``(run, pdf bytes)``: the sign (cartello) of an unlabelled lot (TL1, domain opinion §1,
-    decision 1; guida v6 p. 81): lot, units in stock per format with their capacity, designation
-    with the origin (the guide's macro-area and the origin specific) and organic. 409
-    ``sign_not_required`` for a labelled lot (TL) or one labelled since (TL2), ``lot_reversed``.
-    Read only."""
+    """``(run, pdf bytes)``: the sign of an unlabelled lot (TL1, guida v6 p. 81) with its units in stock per format."""
     from io import BytesIO
 
     from reportlab.lib.units import mm
