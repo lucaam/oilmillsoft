@@ -42,7 +42,7 @@ export default function ConfirmModal({
   )
 
   return (
-    <Modal opened={opened} onClose={busy ? () => {} : onClose} title={title} data-test-subj={testSubj}>
+    <Modal opened={opened} onClose={busy ? () => {} : onClose} title={title} attributes={{ content: { 'data-test-subj': testSubj } }}>
       <Stack gap="md">
         {typeof children === 'string' ? <Text size="sm">{children}</Text> : children}
         <ErrorAlert error={error} data-test-subj={`${testSubj}-error`} />

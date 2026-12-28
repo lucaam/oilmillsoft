@@ -107,7 +107,7 @@ export default function ConflictModal({ opId, onClose }) {
 
   if (item === undefined) {
     return (
-      <Modal key="loading" opened onClose={close} withCloseButton={false} data-test-subj="conflict-modal" aria-label={t('offline.conflict.loading')}>
+      <Modal key="loading" opened onClose={close} withCloseButton={false} attributes={{ content: { 'data-test-subj': 'conflict-modal', 'aria-label': t('offline.conflict.loading') } }}>
         <Center py="lg"><Loader /></Center>
       </Modal>
     )
@@ -154,7 +154,7 @@ export default function ConflictModal({ opId, onClose }) {
       opened
       onClose={close}
       size="lg"
-      data-test-subj="conflict-modal"
+      attributes={{ content: { 'data-test-subj': 'conflict-modal' } }}
       title={item ? t('offline.conflict.title', { object: operationObject(item) }) : t('offline.conflict.gone_title')}
     >
       <Stack gap="md">

@@ -49,7 +49,7 @@ export default function ReasonModal({
   }
 
   return (
-    <Modal opened={opened} onClose={busy ? () => {} : onClose} title={title} data-test-subj={modalTestSubj}>
+    <Modal opened={opened} onClose={busy ? () => {} : onClose} title={title} attributes={{ content: { 'data-test-subj': modalTestSubj } }}>
       <form onSubmit={submit} noValidate>
         <Stack gap="md">
           {description && <Text size="sm">{description}</Text>}
