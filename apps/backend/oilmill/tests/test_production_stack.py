@@ -157,6 +157,49 @@ DISPATCH = """
     print(json.dumps(out))
 """
 
+PUBLISH = """
+    import json, logging, time
+    from oilmill import realtime
+
+    failures = []
+
+    class Collect(logging.Handler):
+        def emit(self, record):
+            failures.append(record.getMessage())
+
+    logging.getLogger("oilmill.realtime").addHandler(Collect())
+    start = time.monotonic()
+    realtime.publish_after_commit("operations", {"event": "queue.updated", "id": 1})  # no transaction: sent now
+    print(json.dumps([round(time.monotonic() - start, 1), failures]))
+"""
+
+
+def test_a_redis_that_cannot_be_used_holds_a_realtime_publish_a_few_seconds_at_most(redis_down):
+    # the events of a request are published from its on_commit through the publish layer: a stalled
+    # Redis held them up to 260 s (the websockets' 65 s socket timeout, retried)
+    for case, port in redis_down.items():
+        seconds, failures = _run(PUBLISH, OILMILL_REDIS_URL=f"redis://127.0.0.1:{port}/0")
+        assert failures == ["Realtime publish to 'operations' failed for queue.updated"], case  # logged, never raised
+        assert seconds < 6, (case, seconds)
+
+
+def test_a_redis_that_cannot_be_used_never_holds_a_request(redis_down):
+    # The tasks and the realtime events are queued in transaction.on_commit, inside the request.
+    # Measured before the timeouts: closed port 19 s (each .delay() also subscribed to its result,
+    # retried 20 times), unreachable host minutes for a task (system TCP timeout, kombu retries) and
+    # 20 s per realtime group (10 s connect timeout, retried).
+    for case, port in redis_down.items():
+        # the realtime layer keeps 65 s of socket timeout for the websockets' 55 s blocking pop: a
+        # stalled Redis still holds a publish (docs/go-live.md, "Esercizio")
+        channels = case != "stalled"
+        out = _run(f"CHANNELS = {channels}\n" + textwrap.dedent(DISPATCH), OILMILL_REDIS_URL=f"redis://127.0.0.1:{port}/0")
+        for what, (seconds, error) in out.items():
+            assert error is not None, (case, what)  # an error the caller logs, never a hang
+            assert seconds < 6, (case, what, seconds)
+        if case == "refused":
+            assert out["celery"][0] < 1, out
+
+
 def test_the_outbound_switch_also_turns_the_web_push_off():
     probe = """
         import json, os

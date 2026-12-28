@@ -3,6 +3,7 @@
 import logging
 
 from asgiref.sync import async_to_sync
+from channels import DEFAULT_CHANNEL_LAYER
 from channels.layers import get_channel_layer
 from django.conf import settings
 from django.db import transaction
@@ -10,6 +11,12 @@ from django.db import transaction
 from .consumers import CLOSE_UNAUTHENTICATED, session_group, user_group
 
 logger = logging.getLogger(__name__)
+PUBLISH_LAYER = "publish"
+
+
+def publish_layer():
+    """The layer the requests publish through: ``publish`` (a short timeout) when configured."""
+    return get_channel_layer(PUBLISH_LAYER if PUBLISH_LAYER in settings.CHANNEL_LAYERS else DEFAULT_CHANNEL_LAYER)
 
 
 def allowed_websocket_origins():
@@ -21,7 +28,7 @@ def allowed_websocket_origins():
 def _force_disconnect(group, code, what) -> None:
     def _send():
         try:
-            layer = get_channel_layer()
+            layer = publish_layer()
             if layer is not None:
                 async_to_sync(layer.group_send)(group, {"type": "force.disconnect", "code": code})
         except Exception:
@@ -86,7 +93,7 @@ def publish_after_commit(groups, payload, push=False) -> None:
 
     def _send():
         try:
-            layer = get_channel_layer()
+            layer = publish_layer()
         except Exception:
             logger.exception("Realtime layer unavailable for %s", event.get("event"))
             layer = None

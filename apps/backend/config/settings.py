@@ -218,7 +218,18 @@ CHANNEL_LAYERS = {
             "capacity": 1500,  # Increase message capacity
             "expiry": 10,  # Message expiry time
         },
-    }
+    },
+    # What the requests publish from transaction.on_commit (oilmill.realtime): the same Redis and groups
+    # with a short socket timeout and no retry, so a Redis that accepts and never answers holds an event
+    # about 2 s instead of the 65 s, retried, that the websockets' blocking pop needs
+    "publish": {
+        "BACKEND": "config.channel_layers.CustomRedisChannelLayer",
+        "CONFIG": {
+            "hosts": [{"address": REDIS_URL, "socket_timeout": 2, "socket_connect_timeout": 1, "retry_on_timeout": False}],
+            "capacity": 1500,
+            "expiry": 10,
+        },
+    },
 }
 
 CELERY_BROKER_URL = REDIS_URL
