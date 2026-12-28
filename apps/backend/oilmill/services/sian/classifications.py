@@ -94,6 +94,7 @@ def _sync(item, *, actor, reason):
 
 def record(data, *, actor):
     """A classification (module doc). Returns the ``OilClassification``."""
+    from .. import bottling
     from ..stock import balance, lock_tanks  # services.stock imports the hooks, which import this package
 
     data = data if isinstance(data, dict) else {}
@@ -146,6 +147,9 @@ def record(data, *, actor):
         )
         audit("sian.classification_recorded", {**audit_data(item), "reason": reason}, actor=actor, target=item,
               after=audit_data(item))
+        if category_from == oil_categories.PENDING:
+            # the lots before the SIAN rows (§1.4): their TL lines follow the lot's category
+            bottling.reclassify_pending_lots(tank, category_to, actor=actor, classified_at=item.classified_on)
         _sync(item, actor=actor, reason=f"Classificazione n. {item.id}: {reason}"[:300])
         quality.on_classified(item, check, actor=actor)
         item.quality_warnings = check.warnings
