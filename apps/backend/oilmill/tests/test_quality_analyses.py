@@ -456,3 +456,18 @@ def test_the_analyses_api_by_role(client):
     client.force_login(UserFactory(role="office"))
     assert client.put(f"{ANALYSES}{analysis.id}/", "{}", content_type="application/json").status_code == 405
     assert client.delete(f"{SAMPLES}{sample.id}/").status_code == 405
+
+
+def test_the_analysis_of_a_partita_sample_is_offered_for_its_tank_and_customer(client):
+    customer, tank, ticket, _batch = qh.stocked_tank()
+    other_customer, other_tank, _ticket, _batch = qh.stocked_tank()
+    sample = quality.create_sample({"ticket_id": ticket.id, "purpose": "classification",
+                                    "laboratory_id": LaboratoryFactory().id, "sent_to_lab_on": sh.TODAY.isoformat()},
+                                   actor=None)
+    analysis, _warnings = quality.create_analysis({"sample_id": sample.id, "report_number": "RdP-P1",
+                                                   "report_date": sh.TODAY.isoformat(), **qh.EVO_AT_LIMIT}, actor=None)
+    sh.login(client, "office")
+    offered = client.get(ANALYSES, {"tank_id": tank.id, "customer_id": customer.id, "usable": "true"}).json()
+    assert [row["id"] for row in offered["results"]] == [analysis.id]
+    assert client.get(ANALYSES, {"tank_id": other_tank.id, "customer_id": customer.id}).json()["count"] == 0
+    assert client.get(ANALYSES, {"tank_id": tank.id, "customer_id": other_customer.id}).json()["count"] == 0

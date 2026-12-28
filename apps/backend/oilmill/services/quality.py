@@ -959,12 +959,18 @@ def analyses(params):
     ``proposed_category``, ``usable=true`` (neither the analysis nor its sample voided),
     ``voided`` (true/false/all, default all)."""
     items = analysis_queryset().order_by("-report_date", "-id")
-    for name, lookup in (("sample_id", "sample_id"), ("tank_id", "sample__tank_id"), ("customer_id", "sample__owner_id")):
+    # a partita's sample has no tank nor owner of its own: its T0B tank and its customer (``_subject_matches``)
+    lookups = (("sample_id", ("sample_id",)), ("tank_id", ("sample__tank_id", "sample__ticket__batch__storage_tank_id")),
+               ("customer_id", ("sample__owner_id", "sample__ticket__customer_id")))
+    for name, fields in lookups:
         value = (params.get(name) or "").strip()
         if value:
             if not value.isdigit():
                 raise QualityError(400, "invalid_filters", f"{name}: un id.", field=name)
-            items = items.filter(**{lookup: int(value)})
+            match = Q()
+            for field in fields:
+                match |= Q(**{field: int(value)})
+            items = items.filter(match)
     if (params.get("owner") or "").strip() == "mill":
         items = items.filter(sample__owner__isnull=True, sample__tank__isnull=False)
     category = (params.get("proposed_category") or "").strip()
