@@ -77,7 +77,7 @@ from ..permissions import ADMINS, STAFF, capability, fields_require, roles_requi
 from ..services import archive
 from ..services.audit import record as audit
 from ..services.common import text, username
-from ..services.einvoicing import amounts, courtesy, drafts, issue, rt, tables
+from ..services.einvoicing import amounts, courtesy, drafts, issue, rt, starts, tables
 from ..services.einvoicing.common import EInvoiceError, iso, price_text, quantity_text
 from .archive import ProtectedFileView, no_store
 from .common import int_param, request_body
@@ -701,7 +701,40 @@ class RtDocumentsView(APIView):
         return Response(rt_document_payload(document, warnings), status=status.HTTP_201_CREATED)
 
 
+NUMBERING = capability("einvoicing.policy", read=STAFF)
+
+
+class NumberingStartView(APIView):
+    """GET (STAFF) ``?series=&year=``, PUT (ADMINS) ``{series, year, last_number, last_date, reason}``:
+    the last document of the previous program in a series (an e-invoice series or ``DDT``) and year."""
+
+    permission_classes = [NUMBERING]
+
+    def get(self, request):
+        return Response(starts.series_start(request.query_params.get("series"), request.query_params.get("year"),
+                                            user=request.user))
+
+    @idempotent(projection=("series", "year", "last_number", "last_date", "editable"))
+    def put(self, request):
+        return Response(starts.set_series_start(request_body(request), actor=request.user))
+
+
+class ProgressiveView(APIView):
+    """GET (STAFF), PUT (ADMINS) ``{last_progressive, reason}``: the progressive of the SdI files, only forward."""
+
+    permission_classes = [NUMBERING]
+
+    def get(self, request):
+        return Response(starts.progressive(user=request.user))
+
+    @idempotent(projection=("last_progressive", "next_progressive", "next_name", "editable"))
+    def put(self, request):
+        return Response(starts.set_progressive(request_body(request), actor=request.user))
+
+
 urlpatterns = [
+    path("numbering/start/", NumberingStartView.as_view(), name="numbering-start"),
+    path("numbering/progressive/", ProgressiveView.as_view(), name="numbering-progressive"),
     path("admin-policy/einvoicing/", EInvoicingPolicyView.as_view(), name="admin-policy-einvoicing"),
     path("einvoices/", EInvoicesView.as_view(), name="einvoices"),
     path("einvoices/candidates/", CandidatesView.as_view(), name="einvoice-candidates"),

@@ -226,3 +226,8 @@ def is_public_administration(customer) -> bool:
     extra = customer.extra if isinstance(customer.extra, dict) else {}
     return len(code) == 6 or bool(extra.get("public_administration"))
 
+
+def transmitter(config):
+    """The transmitter of the files (IdTrasmittente): the mill's tax code, else its VAT number."""
+    code = (config.tax_code or "").strip().upper() or (config.vat_number or "").replace(" ", "")
+    return {"country": "IT", "code": code}

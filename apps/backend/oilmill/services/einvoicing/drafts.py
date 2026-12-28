@@ -95,7 +95,7 @@ from .. import credits, pricing, staff_alerts, thresholds
 from ..audit import record as audit
 from ..common import quantize, text, user_or_none
 from ..partita import require_third_party
-from . import amounts, tables
+from . import amounts, starts, tables
 from .common import (
     GRAM,
     MAX_QUANTITY,
@@ -1108,15 +1108,17 @@ def _line_tickets(lines):
     return [tickets[pk] for pk in sorted(tickets)]
 
 
-def last_numbered(series_id, year, *, exclude=None):
-    """The last numbered e-invoice of the series ``series_id`` in ``year`` (by date, then number),
-    never ``exclude``, or None: the dates of a series follow its numbers."""
-    if series_id is None:
+def last_of_series(einvoice, year):
+    """``(number_text, date)`` of the last document of ``einvoice``'s series in ``year``: its last
+    numbered e-invoice (by date, then number; never ``einvoice``), else the last one of the previous
+    program (``starts``); None without either. The dates of a series follow its numbers."""
+    if einvoice.series_id is None:
         return None
-    queryset = EInvoice.objects.filter(series_id=series_id, year=year, number__isnull=False)
-    if exclude is not None:
-        queryset = queryset.exclude(pk=exclude)
-    return queryset.select_related("series").order_by("-issued_on", "-number").first()
+    previous = (EInvoice.objects.filter(series_id=einvoice.series_id, year=year, number__isnull=False)
+                .exclude(pk=einvoice.pk).select_related("series").order_by("-issued_on", "-number").first())
+    if previous is not None:
+        return number_text(previous), previous.issued_on
+    return starts.last_declared(einvoice.series.code, year)
 
 
 def immediate_effettuazione(lines):
@@ -1144,9 +1146,9 @@ def default_immediate_date(einvoice, lines):
     day = immediate_effettuazione(lines)
     if day is None:
         return None
-    previous = last_numbered(einvoice.series_id, day.year, exclude=einvoice.pk)
-    if previous is not None and previous.issued_on > day:
-        return min(previous.issued_on, timezone.localdate())
+    previous = last_of_series(einvoice, day.year)
+    if previous is not None and previous[1] > day:
+        return min(previous[1], timezone.localdate())
     return day
 
 
@@ -1162,11 +1164,11 @@ def date_after_effettuazione(einvoice, lines=None):
     day = immediate_effettuazione(lines)
     if day is None or einvoice.issued_on <= day:
         return None
-    previous = last_numbered(einvoice.series_id, einvoice.issued_on.year, exclude=einvoice.pk)
-    if previous is None or not day < previous.issued_on <= einvoice.issued_on:
+    previous = last_of_series(einvoice, einvoice.issued_on.year)
+    if previous is None or not day < previous[1] <= einvoice.issued_on:
         return None
     return {"code": "date_after_effettuazione", "severity": "info", "effettuazione": day.isoformat(),
-            "previous_number": number_text(previous), "previous_date": previous.issued_on.isoformat()}
+            "previous_number": previous[0], "previous_date": previous[1].isoformat()}
 
 
 def default_date(einvoice, lines):

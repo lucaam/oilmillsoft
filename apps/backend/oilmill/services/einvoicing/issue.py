@@ -94,12 +94,11 @@ from ...models import (
 from .. import archive, credits, numbering, reconciliation, staff_alerts, thresholds
 from ..audit import record as audit
 from ..common import quantize, text, user_or_none
-from . import amounts, drafts, parties, receipts, tables
+from . import amounts, drafts, parties, receipts, starts, tables
 from .common import ZERO, EInvoiceError, reason_text
 from .fatturapa import file_name as make_file_name
 from .fatturapa import progressive_text
 
-PROGRESSIVE_KEY = "einvoice:progressive"
 RESEND_DAYS = 5
 # the lines of goods: a TD24 names their DDT (review F-3; wave H, WH-P: the bulk oil sold)
 GOODS_KINDS = (EInvoiceLine.KIND_FREE, EInvoiceLine.KIND_BYPRODUCT, EInvoiceLine.KIND_OIL_SALE)
@@ -120,11 +119,6 @@ def series_key(series, year) -> str:
 
 def _ticket_ids(einvoice):
     return sorted({line.ticket_id for line in einvoice.lines.all() if line.ticket_id and line.kind == EInvoiceLine.KIND_CHARGE})
-
-
-def _transmitter(config):
-    code = (config.tax_code or "").strip().upper() or (config.vat_number or "").replace(" ", "")
-    return {"country": "IT", "code": code}
 
 
 def _parties(einvoice, config):
@@ -240,10 +234,10 @@ def date_before_previous(einvoice, issued_on):
     the year of ``issued_on`` (by date, then number; never itself) when ``issued_on`` precedes it,
     else None: the dates of a series follow its numbers. ``checks`` reads it without a lock, the
     generation again under the series' counter."""
-    previous = drafts.last_numbered(einvoice.series_id, issued_on.year, exclude=einvoice.pk)
-    if previous is None or issued_on >= previous.issued_on:
+    previous = drafts.last_of_series(einvoice, issued_on.year)
+    if previous is None or issued_on >= previous[1]:
         return None
-    return {"previous_number": drafts.number_text(previous), "previous_date": previous.issued_on.isoformat()}
+    return {"previous_number": previous[0], "previous_date": previous[1].isoformat()}
 
 
 def checks(einvoice, *, today=None, regenerate=False):
@@ -475,7 +469,7 @@ def document(einvoice, context, *, progressive, day):
         linked.append({"number": drafts.number_text(einvoice.corrects), "date": einvoice.corrects.issued_on})
     return {
         "schema_version": schema,
-        "transmitter": _transmitter(context["config"]),
+        "transmitter": parties.transmitter(context["config"]),
         "progressive": progressive,
         "recipient_code": context["channel"]["recipient_code"],
         "pec": context["channel"]["pec"],
@@ -519,9 +513,9 @@ def _make_file(einvoice, context, *, actor, day):
     """Build, validate and store the file of ``einvoice``: the new transmission (not saved on the
     e-invoice)."""
     impl = _adapter()
-    number = numbering.allocate(PROGRESSIVE_KEY)
+    number = numbering.allocate(starts.PROGRESSIVE_KEY)
     progressive = progressive_text(number)
-    transmitter = _transmitter(context["config"])
+    transmitter = parties.transmitter(context["config"])
     name = make_file_name(transmitter["country"], transmitter["code"], progressive)
     content = impl.build(einvoice, document=document(einvoice, context, progressive=progressive, day=day))
     schema, spec = tables.schema_for(day)
@@ -960,9 +954,9 @@ def export_zip(ids, *, actor):
         raise EInvoiceError(400, "invalid_id", "Fattura non trovata o senza file.",
                             einvoice_id=next(pk for pk in clean if pk not in found))
     config = AppConfiguration.get_current()
-    transmitter = _transmitter(config)
+    transmitter = parties.transmitter(config)
     with transaction.atomic():
-        progressive = progressive_text(numbering.allocate(PROGRESSIVE_KEY))
+        progressive = progressive_text(numbering.allocate(starts.PROGRESSIVE_KEY))
         buffer = io.BytesIO()
         with zipfile.ZipFile(buffer, "w", compression=zipfile.ZIP_DEFLATED) as bundle:
             for row in rows:

@@ -115,11 +115,11 @@ def optional_text(value, field, maximum, *, code="invalid_text"):
     return value
 
 
-def reason_text(value, *, field="reason", code="reason_required"):
+def reason_text(value, *, field="reason", code="reason_required", maximum=REASON_MAX_LENGTH):
     reason = value.strip() if isinstance(value, str) else ""
     if len(reason) < REASON_MIN_LENGTH:
         raise EInvoiceError(400, code, f"Scrivi un motivo di almeno {REASON_MIN_LENGTH} caratteri.", field=field,
                             min_length=REASON_MIN_LENGTH)
-    if len(reason) > REASON_MAX_LENGTH:
-        raise EInvoiceError(400, "reason_too_long", f"Il motivo supera i {REASON_MAX_LENGTH} caratteri.", field=field)
+    if len(reason) > maximum:
+        raise EInvoiceError(400, "reason_too_long", f"Il motivo supera i {maximum} caratteri.", field=field)
     return reason
