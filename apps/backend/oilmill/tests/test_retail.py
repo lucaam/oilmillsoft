@@ -596,6 +596,30 @@ def test_the_daily_close_matches_its_documents_or_opens_the_mismatch(office, adm
     assert day["registers"][0]["close"]["comparison"]["matches"] is True
 
 
+def test_a_document_without_its_payment_split_counts_on_either_payment_of_the_close(office, admin):
+    run, _fmt, article, _item = h.counter(units=20)
+    h.sold(run, article, 2, amount_cash="10.00", amount_electronic="14.00")
+    # a commercial document of the register recorded among the fiscal documents, without its split
+    credits.create_document({"kind": "commercial", "number": "0001-0099", "rt_serial": h.SERIAL,
+                             "issued_on": timezone.localdate().isoformat(), "amount": "10.00"}, actor=office_user())
+    body = {"rt_serial": h.SERIAL, "z_number": "0013", "total_amount": "34.00", "amount_cash": "20.00",
+            "amount_electronic": "14.00"}
+    made = h.post(office, h.CLOSES, body)
+    assert made.status_code == 201, made.content
+    comparison = made.json()["close"]["comparison"]
+    assert (comparison["matches"], comparison["expected_unsplit"], comparison["difference_cash"],
+            comparison["difference_electronic"], made.json()["warnings"]) == (True, "10.00", "10.00", "0.00", [])
+    assert not _items("RT_DAILY_TOTAL_MISMATCH").exists()
+    # the unsplit amount goes to the payments once: more than it on one payment is a mismatch
+    close_id = made.json()["close"]["id"]
+    assert h.post(admin, f"{h.CLOSES}{close_id}/void/", {"reason": "Totale copiato male dalla chiusura"}).status_code == 200
+    wrong = h.post(office, h.CLOSES, {**body, "amount_cash": "30.00", "amount_electronic": "4.00"})
+    assert wrong.status_code == 201 and wrong.json()["close"]["comparison"]["matches"] is False
+    assert [w["code"] for w in wrong.json()["warnings"]] == ["RT_DAILY_TOTAL_MISMATCH"]
+    day = office.get(h.DAY).json()
+    assert (day["registers"][0]["total"], day["registers"][0]["cash"], day["registers"][0]["unsplit"]) == ("34.00", "10.00", "10.00")
+
+
 # --- roles ----------------------------------------------------------------------------------------
 
 

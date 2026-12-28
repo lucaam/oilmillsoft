@@ -1170,10 +1170,13 @@ def rt_day_totals(rt_serial, day) -> dict:
         Q(voided_at__isnull=True) | Q(void_kind="fiscal_cancellation"))
     corrections = documents.filter(rt_document_kind__in=[FiscalDocument.RT_VOID, FiscalDocument.RT_RETURN], voided_at__isnull=True)
 
+    unsplit = Q(amount_cash__isnull=True, amount_electronic__isnull=True, amount_not_collected__isnull=True)
+
     def sums(queryset):
         rows = queryset.aggregate(
             total=Coalesce(Sum("amount"), ZERO), cash=Coalesce(Sum("amount_cash"), ZERO),
-            electronic=Coalesce(Sum("amount_electronic"), ZERO), not_collected=Coalesce(Sum("amount_not_collected"), ZERO))
+            electronic=Coalesce(Sum("amount_electronic"), ZERO), not_collected=Coalesce(Sum("amount_not_collected"), ZERO),
+            unsplit=Coalesce(Sum("amount", filter=unsplit), ZERO))
         return {key: quantize(value) for key, value in rows.items()}
 
     plus, minus = sums(sales), sums(corrections)
@@ -1182,18 +1185,27 @@ def rt_day_totals(rt_serial, day) -> dict:
     return totals
 
 
+def _payments_match(differences, unsplit) -> bool:
+    """The payments of a close differ from the documents' by the documents without a split, each on one side."""
+    if unsplit == 0:
+        return all(difference == 0 for difference in differences)
+    sign = 1 if unsplit > 0 else -1
+    return sum(differences, ZERO) == unsplit and all(difference * sign >= 0 for difference in differences)
+
+
 def close_difference(close) -> dict:
     """The close against its day's RT documents: ``{expected_*, difference_*, matches}`` (strings)."""
     expected = rt_day_totals(close.rt_serial, close.closed_on)
     entered = {"total": close.total_amount, "cash": close.amount_cash, "electronic": close.amount_electronic,
                "not_collected": close.amount_not_collected}
-    result = {"documents": expected["documents"], "matches": True}
+    result = {"documents": expected["documents"], "expected_unsplit": text(expected["unsplit"])}
+    differences = {}
     for key, value in entered.items():
-        difference = quantize(value - expected[key])
+        differences[key] = quantize(value - expected[key])
         result[f"expected_{key}"] = text(expected[key])
-        result[f"difference_{key}"] = text(difference)
-        if difference != 0:
-            result["matches"] = False
+        result[f"difference_{key}"] = text(differences[key])
+    payments = [differences["cash"], differences["electronic"], differences["not_collected"]]
+    result["matches"] = differences["total"] == 0 and _payments_match(payments, expected["unsplit"])
     return result
 
 
