@@ -212,6 +212,8 @@
     "count": "{{count}} customers",
     "caption": "Customer registry",
     "search": "Search customers",
-    "none": "No customers"
+    "none": "No customers",
+    "inline_save": "Save the field",
+    "inline_cancel": "Cancel the edit"
   }
 }

@@ -1,5 +1,5 @@
-import { act, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react'
-import { EuiProvider } from '@elastic/eui'
+import { act, fireEvent, renderHook, screen, waitFor, within } from '@testing-library/react'
+import { renderUi } from '../../../test/renderUi'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import undoStore from '../../../lib/undoStore'
 import ComplianceBadges from '../ComplianceBadges'
@@ -12,7 +12,7 @@ import useMillingStartGuard from '../useMillingStartGuard'
 import { changedFields, correctionPreview, progressOf, reasonState } from '../complianceModel'
 import { resetPendingCorrections } from '../pendingCorrections'
 
-const wrap = (ui) => <EuiProvider colorMode="light">{ui}</EuiProvider>
+const wrap = (ui) => ui
 const respond = (data, status = 200) => Promise.resolve(new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } }))
 const OFFICE = { role: 'office' }
 const ADMIN = { role: 'admin', policy_roles: { oil_correction_roles: 'admins' } }
@@ -64,7 +64,7 @@ describe('ComplianceBadges', () => {
   ]
 
   it('shows a badge per code to the staff only', () => {
-    const { container, rerender } = render(wrap(<ComplianceBadges compliance={codes} user={OFFICE} context="queue" />))
+    const { container, rerender } = renderUi(wrap(<ComplianceBadges compliance={codes} user={OFFICE} context="queue" />))
     expect(screen.getByTestId('compliance-badge-FASCICOLO_REQUIRED')).toHaveTextContent('Fascicolo richiesto')
     expect(screen.getByTestId('compliance-badge-COMPLIANCE_PROFILE_MISSING')).toBeInTheDocument()
     rerender(wrap(<ComplianceBadges compliance={codes} user={{ role: 'tablet' }} context="queue" />))
@@ -93,7 +93,7 @@ describe('useMillingStartGuard', { timeout: 20_000 }, () => {
 
   it('asks the reason on a refusal and retries with it', async () => {
     let guard
-    render(<Host onReady={(value) => { guard = value }} />)
+    renderUi(<Host onReady={(value) => { guard = value }} />)
     let answer
     act(() => { answer = guard.onStartRefused(ticket, refusal) })
     const modal = await screen.findByTestId('compliance-override-modal')
@@ -110,7 +110,7 @@ describe('useMillingStartGuard', { timeout: 20_000 }, () => {
 
   it('cancelling leaves the partita queued; a block shows only the callout', async () => {
     let guard
-    render(<Host onReady={(value) => { guard = value }} />)
+    renderUi(<Host onReady={(value) => { guard = value }} />)
     let answer
     act(() => { answer = guard.onStartRefused(ticket, refusal) })
     fireEvent.click(await screen.findByTestId('compliance-override-cancel'))
@@ -154,7 +154,7 @@ describe('CustomerCompliancePanel', { timeout: 20_000 }, () => {
       [(path) => path.includes('/customers/9/compliance/'), compliance()],
     ])
     const onChanged = vi.fn()
-    render(wrap(<CustomerCompliancePanel customer={{ id: 9, customer_number: 'F2ADM101' }} user={OFFICE} onChanged={onChanged} />))
+    renderUi(wrap(<CustomerCompliancePanel customer={{ id: 9, customer_number: 'F2ADM101' }} user={OFFICE} onChanged={onChanged} />))
     expect(await screen.findByTestId('compliance-callout-required')).toBeInTheDocument()
     expect(screen.getByTestId('compliance-total-total')).toHaveTextContent('390')
     expect(screen.getByTestId('compliance-progress')).toBeInTheDocument()
@@ -177,7 +177,7 @@ describe('CustomerCompliancePanel', { timeout: 20_000 }, () => {
       [(path, method) => method === 'PATCH', () => respond({ detail: 'Dati del profilo non validi.', code: 'invalid_profile', errors: { cuaa: 'Il CUAA ha da 11 a 16 lettere o cifre.' } }, 400)],
       [(path) => path.includes('/customers/9/compliance/'), compliance()],
     ])
-    render(wrap(<CustomerCompliancePanel customer={{ id: 9 }} user={OFFICE} onChanged={vi.fn()} />))
+    renderUi(wrap(<CustomerCompliancePanel customer={{ id: 9 }} user={OFFICE} onChanged={vi.fn()} />))
     fireEvent.change(await screen.findByTestId('compliance-cuaa'), { target: { value: 'abc' } })
     fireEvent.click(screen.getByTestId('compliance-save'))
     expect(await screen.findByTestId('compliance-save-error')).toBeInTheDocument()
@@ -195,7 +195,7 @@ describe('OilCorrectionAction', { timeout: 20_000 }, () => {
 
   it('is hidden from the roles that cannot correct, and only on milled partite', async () => {
     stubApi([[(path) => path.includes('/oil-corrections/'), { results: [] }]])
-    const { container, rerender } = render(wrap(<OilCorrectionAction ticket={ticket} user={{ role: 'tablet' }} onChanged={vi.fn()} />))
+    const { container, rerender } = renderUi(wrap(<OilCorrectionAction ticket={ticket} user={{ role: 'tablet' }} onChanged={vi.fn()} />))
     expect(container).toBeEmptyDOMElement()
     rerender(wrap(<OilCorrectionAction ticket={ticket} user={OFFICE} onChanged={vi.fn()} />))
     await waitFor(() => expect(calls.length).toBeGreaterThan(0))
@@ -217,7 +217,7 @@ describe('OilCorrectionAction', { timeout: 20_000 }, () => {
       [(path) => path.includes('/oil-corrections/?status=pending'), { results: [] }],
       [(path) => path.includes('/admin-policy/compliance/'), { oil_correction_four_eyes_percent: '2.00' }],
     ])
-    render(wrap(<OilCorrectionAction ticket={ticket} user={ADMIN} onChanged={vi.fn()} />))
+    renderUi(wrap(<OilCorrectionAction ticket={ticket} user={ADMIN} onChanged={vi.fn()} />))
     fireEvent.click(await screen.findByTestId('oilcorr-open'))
     const flyout = await screen.findByTestId('oilcorr-flyout')
     fireEvent.change(await within(flyout).findByTestId('oilcorr-value'), { target: { value: '39.80' } })
@@ -246,7 +246,7 @@ describe('OilCorrectionAction', { timeout: 20_000 }, () => {
       [(path) => path.includes('/admin-policy/compliance/'), { oil_correction_four_eyes_percent: '2.00' }],
     ])
     const onChanged = vi.fn()
-    render(wrap(<OilCorrectionAction ticket={ticket} user={{ role: 'superuser' }} onChanged={onChanged} />))
+    renderUi(wrap(<OilCorrectionAction ticket={ticket} user={{ role: 'superuser' }} onChanged={onChanged} />))
     fireEvent.click(await screen.findByTestId('oilcorr-badge-pending'))
     fireEvent.click(await screen.findByTestId('oilcorr-approve'))
     await waitFor(() => expect(onChanged).toHaveBeenCalled())
@@ -267,7 +267,7 @@ describe('useCustomerDocumentActions', { timeout: 20_000 }, () => {
     expect(action.available({ id: 5 })).toBe(true)
     expect(action.available({ id: 'tmp', provisional: true })).toBe(false)
     act(() => action.onClick({ id: 5, version: 3, customer_document: { number: '', date: null } }))
-    render(wrap(result.current.element))
+    renderUi(wrap(result.current.element))
     fireEvent.change(screen.getByTestId('custdoc-number'), { target: { value: ' DDT 45/2026 ' } })
     fireEvent.click(screen.getByTestId('custdoc-save'))
     await waitFor(() => expect(onChanged).toHaveBeenCalledWith({ quiet: true }))
@@ -294,7 +294,7 @@ describe('the administrative panels', { timeout: 20_000 }, () => {
       [(path) => path.includes('/admin-policy/compliance/'), policy],
     ])
     const onSaved = vi.fn()
-    render(wrap(<CompliancePolicyPanel user={ADMIN} onSaved={onSaved} />))
+    renderUi(wrap(<CompliancePolicyPanel user={ADMIN} onSaved={onSaved} />))
     fireEvent.click(within(await screen.findByTestId('policy-selfuse-mode-block')).getByRole('radio'))
     fireEvent.change(screen.getByTestId('policy-selfuse-cap'), { target: { value: '250' } })
     fireEvent.click(screen.getByTestId('policy-compliance-save'))
@@ -305,7 +305,7 @@ describe('the administrative panels', { timeout: 20_000 }, () => {
 
   it('is read-only for the office and shows a cap above the law on its field', async () => {
     stubApi([[(path) => path.includes('/admin-policy/compliance/'), policy]])
-    const { unmount } = render(wrap(<CompliancePolicyPanel user={OFFICE} onSaved={vi.fn()} />))
+    const { unmount } = renderUi(wrap(<CompliancePolicyPanel user={OFFICE} onSaved={vi.fn()} />))
     expect(await screen.findByTestId('policy-selfuse-cap')).toBeDisabled()
     expect(screen.queryByTestId('policy-compliance-save')).toBeNull()
     unmount()
@@ -313,7 +313,7 @@ describe('the administrative panels', { timeout: 20_000 }, () => {
       [(path, method) => method === 'PATCH', () => respond({ detail: 'Il tetto non può superare la soglia di legge (350.00 kg).', code: 'cap_above_legal', legal_threshold_kg: '350.00' }, 400)],
       [(path) => path.includes('/admin-policy/compliance/'), policy],
     ])
-    render(wrap(<CompliancePolicyPanel user={ADMIN} onSaved={vi.fn()} />))
+    renderUi(wrap(<CompliancePolicyPanel user={ADMIN} onSaved={vi.fn()} />))
     fireEvent.change(await screen.findByTestId('policy-selfuse-cap'), { target: { value: '351' } })
     fireEvent.click(screen.getByTestId('policy-compliance-save'))
     expect(await screen.findByTestId('policy-compliance-error')).toHaveTextContent('soglia di legge')
@@ -330,7 +330,7 @@ describe('the administrative panels', { timeout: 20_000 }, () => {
       [(path, method) => path.includes('/regulatory-thresholds/') && method === 'POST', () => respond({ id: 10 }, 201)],
       [(path) => path.includes('/regulatory-thresholds/'), rows],
     ])
-    const { unmount } = render(wrap(<ThresholdsPanel user={ADMIN} onSaved={vi.fn()} />))
+    const { unmount } = renderUi(wrap(<ThresholdsPanel user={ADMIN} onSaved={vi.fn()} />))
     expect(await screen.findByTestId('thresholds-row-FASCICOLO_SELF_USE_MAX')).toHaveTextContent('350 KG')
     expect(screen.getByTestId('thresholds-row-FASCICOLO_SELF_USE_MAX-9')).toHaveTextContent('Futura')
     // the source of the law, an external link; a version without a source has none
@@ -341,13 +341,13 @@ describe('the administrative panels', { timeout: 20_000 }, () => {
     expect(screen.getByTestId('thresholds-new')).toBeInTheDocument()
     unmount()
     const onSaved = vi.fn()
-    render(wrap(<ThresholdsPanel user={{ role: 'superuser' }} onSaved={onSaved} />))
+    renderUi(wrap(<ThresholdsPanel user={{ role: 'superuser' }} onSaved={onSaved} />))
     fireEvent.click(await screen.findByTestId('thresholds-new'))
     fireEvent.change(screen.getByTestId('thresholds-new-value'), { target: { value: '380' } })
     fireEvent.change(screen.getByTestId('thresholds-new-source-title'), { target: { value: 'Legge di prova' } })
     fireEvent.click(screen.getByTestId('thresholds-save'))
     await waitFor(() => expect(onSaved).toHaveBeenCalled())
     expect(calls.find((call) => call.method === 'POST').body).toMatchObject({ code: 'FASCICOLO_SELF_USE_MAX', value: '380', source_title: 'Legge di prova' })
-    expect(render(wrap(<ThresholdsPanel user={OFFICE} onSaved={vi.fn()} />)).container).toBeEmptyDOMElement()
+    expect(renderUi(wrap(<ThresholdsPanel user={OFFICE} onSaved={vi.fn()} />)).container).toBeEmptyDOMElement()
   })
 })

@@ -1,12 +1,11 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { EuiProvider } from '@elastic/eui'
-import { MemoryRouter } from 'react-router-dom'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('../../notifications/NotificationProvider', () => ({
   useNotificationContext: () => ({ addToast: vi.fn() }),
 }))
 
+import { renderUi } from '../../test/renderUi'
 import CreditsPage from '../CreditsPage'
 
 const office = { id: 5, role: 'office' }
@@ -61,9 +60,7 @@ function server({ rows = [rossi, bianchi], fail = false } = {}) {
 }
 const creditReads = () => requests.filter((request) => request.method === 'GET' && request.path === '/credits/')
 
-const renderPage = (route = '/credits') => render(
-  <EuiProvider colorMode="light"><MemoryRouter initialEntries={[route]}><CreditsPage user={office} /></MemoryRouter></EuiProvider>,
-)
+const renderPage = (route = '/credits') => renderUi(<CreditsPage user={office} />, { route })
 
 afterEach(() => {
   vi.unstubAllGlobals()

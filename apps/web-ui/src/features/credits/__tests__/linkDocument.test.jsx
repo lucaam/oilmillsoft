@@ -1,5 +1,5 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { EuiProvider } from '@elastic/eui'
+import { fireEvent, screen, waitFor } from '@testing-library/react'
+import { renderUi } from '../../../test/renderUi'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('../../../notifications/NotificationProvider', () => ({
@@ -27,10 +27,8 @@ function server({ refuse = false } = {}) {
   }))
 }
 
-const open = (props = {}) => render(
-  <EuiProvider colorMode="light">
-    <LinkDocumentFlyout payment={payment} customerLabel="F2PAG01" onClose={vi.fn()} onLinked={vi.fn()} {...props} />
-  </EuiProvider>,
+const open = (props = {}) => renderUi(
+  <LinkDocumentFlyout payment={payment} customerLabel="F2PAG01" onClose={vi.fn()} onLinked={vi.fn()} {...props} />,
 )
 
 afterEach(() => {

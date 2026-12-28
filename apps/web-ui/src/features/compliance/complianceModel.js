@@ -1,16 +1,16 @@
-// Shared helpers of the ADM-1 features (docs/specs/amministrazione-sian-pacchetti.md §3.5): the
-// codes and their colours, the reasons, the error texts, the form diffs and the client-only
-// preview of a correction. The server decides everything: nothing here is sent as a value of
-// its own (the preview of a deviation is for the eye only).
+// The server decides every regulatory value: these helpers only guide the forms (the preview of
+// a correction is for the eye only).
 import i18n from '../../i18n'
 import { describeError } from '../../lib/api'
-import { toNumber } from '../../lib/format'
+import { millToday, toNumber } from '../../lib/format'
 
 export const STATUSES = Object.freeze(['red', 'yellow', 'green'])
 export const DESTINATIONS = Object.freeze(['unknown', 'self_use', 'sale_own', 'sold_to_mill', 'mixed'])
 export const FASCICOLO_STATUSES = Object.freeze(['unknown', 'absent', 'present', 'verified', 'exempt_declared'])
+// the tone of a status or a severity (StatusBadge), and its Mantine colour (a progress bar)
 export const STATUS_COLOR = Object.freeze({ red: 'danger', yellow: 'warning', green: 'success' })
-export const SEVERITY_COLOR = Object.freeze({ danger: 'danger', warning: 'warning', info: 'hollow' })
+export const SEVERITY_TONE = Object.freeze({ danger: 'danger', warning: 'warning', info: 'neutral' })
+export const TONE_COLOR = Object.freeze({ danger: 'red', warning: 'yellow', success: 'green' })
 
 // reasons: the start over the threshold 10-200 characters, a correction and its decisions 10-300
 export const GUARD_REASON = Object.freeze({ min: 10, max: 200 })
@@ -24,24 +24,18 @@ export function reasonState(text, { min, max }) {
   return 'ok'
 }
 
-// The structured reasons of an override (domain review A8, services.compliance.structured_reason):
-// the fascicolo is being set up at the CAA (the day of the request, required), checked on the
-// SIAN, or another reason (its text, 10-200 characters, required). The other two take a note.
+// The structured reason of an override: the fascicolo being set up at the CAA (the day of the
+// request, required), checked on the SIAN, or another reason (its text, 10-200 characters). The
+// first two take an optional note.
 export const REASON_CODES = Object.freeze(['caa_pending', 'sian_verified', 'other'])
 // a profile carried over from the previous campaign shows it; nobody chooses it (the server's)
 export const FASCICOLO_CARRIED = 'to_reconfirm'
 const REASON_DATE_MAX_AGE_DAYS = 365
 export const EMPTY_STRUCTURED_REASON = Object.freeze({ code: 'other', date: '', text: '' })
 
-const isoToday = () => {
-  const now = new Date()
-  const pad = (value) => String(value).padStart(2, '0')
-  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`
-}
-
 // 'ok', or why not: 'code', 'date_required', 'date_future', 'date_old', 'empty', 'short', 'long'
 // (the server checks it again: this only guides the form).
-export function structuredReasonState(reason, { today = isoToday() } = {}) {
+export function structuredReasonState(reason, { today = millToday() } = {}) {
   const code = reason?.code || ''
   const text = (reason?.text || '').trim()
   if (!REASON_CODES.includes(code)) return 'code'
@@ -98,7 +92,7 @@ export function codeHelp(t, code, formatKg) {
   return t(key, { ...values, defaultValue: '' })
 }
 
-// Fraction of the threshold reached, for EuiProgress (value, max): never above 120 % of it.
+// Fraction of the threshold reached (value, max) for a progress bar: never above 120 % of it.
 export function progressOf(total, threshold) {
   const max = toNumber(threshold) ?? 0
   const value = Math.max(0, toNumber(total) ?? 0)

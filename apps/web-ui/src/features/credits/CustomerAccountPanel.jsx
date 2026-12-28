@@ -1,47 +1,28 @@
 import { useCallback, useEffect, useState } from 'react'
+import { Box, Button, Group, NativeSelect, Paper, SimpleGrid, Skeleton, Stack, Text, TextInput, Title } from '@mantine/core'
+import { IconCash } from '@tabler/icons-react'
 import { useTranslation } from 'react-i18next'
-import {
-  EuiBadge,
-  EuiBasicTable,
-  EuiButton,
-  EuiButtonEmpty,
-  EuiCallOut,
-  EuiFieldNumber,
-  EuiFieldText,
-  EuiFlexGroup,
-  EuiFlexItem,
-  EuiFormRow,
-  EuiPanel,
-  EuiSelect,
-  EuiSkeletonText,
-  EuiSpacer,
-  EuiStat,
-  EuiText,
-  EuiTitle,
-} from '@elastic/eui'
 import { can } from '../../capabilities'
-import PaymentReminderAction from '../notifications/PaymentReminderAction'
 import { apiFetch } from '../../lib/api'
 import { formatDateTime, formatEuro } from '../../lib/format'
-import { useNotificationContext } from '../../notifications/NotificationProvider'
 import OnlineOnly from '../../offline/OnlineOnly'
+import { DataTable, DecimalInput, ErrorAlert, StatusBadge, notify } from '../../ui'
+import PaymentReminderAction from '../notifications/PaymentReminderAction'
 import LinkDocumentFlyout from './LinkDocumentFlyout'
 import PaymentFlyout from './PaymentFlyout'
 import ReasonModal from './ReasonModal'
 import { VAT_REGIMES, VOID_REASON_MIN, documentLabel, errorText, loadAccount, useSubmissionKeys } from './creditsApi'
 import VoidModal from './VoidModal'
 
-// The "Contabilità" tab of the customer edit flyout (docs/specs/fase-2-pagamenti-e-limiti.md
-// §2.8): campaign selector, totals, credits and payments, and their actions. Owner: WP-PAG.
-//   customerAccountTab({ user, customer }) -> { id, labelKey, 'data-test-subj' } | null
-//     whether the flyout of this customer gets the tab, for this user (can(user, 'credits.read')):
-//     { id: 'account', labelKey: 'credits.account_tab', 'data-test-subj': 'credits-account-tab' }.
-//   <CustomerAccountPanel customer user onChanged />: the content of the tab while it is selected
-//     (the form's footer, save included, is hidden meanwhile). Also the expanded row of
-//     CreditsPage (`compact`: no terms form).
-// Actions: record a payment, allocate an advance, link the document issued later, void a
-// payment (ADMINS), agree a due date (ADMINS), the reminder (WP-NOT's PaymentReminderAction),
-// the payment terms and the VAT regime (an attribute: no VAT is computed).
+const TOTALS = [['charged', 'credits-account-charged'], ['paid', 'credits-account-paid'], ['residual', 'credits-account-residual'],
+  ['advances', 'credits-account-advances'], ['overdue', 'credits-account-overdue']]
+
+// The "Contabilità" tab of the customer edit flyout, and the expanded row of CreditsPage
+// (`compact`: no terms form): campaign, totals, credits and payments with their actions (record a
+// payment, allocate an advance, link the document issued later, void a payment and agree a due
+// date for the ADMINS, the reminder), the payment terms and the VAT regime (an attribute: no VAT
+// is computed).
+//   customerAccountTab({ user, customer }) -> the tab for can(user, 'credits.read'), else null
 export function customerAccountTab({ user, customer } = {}) {
   if (!customer?.id || !can(user, 'credits.read')) return null
   return { id: 'account', labelKey: 'credits.account_tab', 'data-test-subj': 'credits-account-tab' }
@@ -49,8 +30,7 @@ export function customerAccountTab({ user, customer } = {}) {
 
 function TermsForm({ customer, terms, onSaved }) {
   const { t } = useTranslation()
-  const { addToast } = useNotificationContext()
-  const [days, setDays] = useState(terms.payment_terms_days ?? '')
+  const [days, setDays] = useState(terms.payment_terms_days == null ? '' : String(terms.payment_terms_days))
   const [agreement, setAgreement] = useState(terms.payment_terms_agreement || '')
   const [regime, setRegime] = useState(terms.vat_regime || 'unknown')
   const [error, setError] = useState('')
@@ -66,7 +46,7 @@ function TermsForm({ customer, terms, onSaved }) {
       await submissions.send(`terms:${JSON.stringify(body)}`, (idempotencyKey) => apiFetch(`/customers/${customer.id}/payment-terms/`, {
         method: 'PATCH', body, idempotencyKey,
       }))
-      addToast({ title: t('credits.terms.saved'), color: 'success' })
+      notify.success(t('credits.terms.saved'))
       onSaved?.()
     } catch (err) {
       setError(errorText(err, 'credits.terms.save_failed'))
@@ -75,43 +55,31 @@ function TermsForm({ customer, terms, onSaved }) {
     }
   }
   return (
-    <EuiPanel hasBorder paddingSize="m" data-test-subj="credits-terms">
-      <EuiTitle size="xxs"><h4>{t('credits.terms.title')}</h4></EuiTitle>
-      <EuiSpacer size="s" />
-      <EuiFlexGroup gutterSize="m" wrap>
-        <EuiFlexItem>
-          <EuiFormRow label={t('credits.terms.days')} helpText={t('credits.terms.days_help')}>
-            <EuiFieldNumber min={0} max={365} value={days} onChange={(event) => setDays(event.target.value)} data-test-subj="credits-terms-days" />
-          </EuiFormRow>
-        </EuiFlexItem>
-        <EuiFlexItem>
-          <EuiFormRow label={t('credits.terms.agreement')} helpText={t('credits.no_personal_data')}>
-            <EuiFieldText value={agreement} maxLength={200} onChange={(event) => setAgreement(event.target.value)} data-test-subj="credits-terms-agreement" />
-          </EuiFormRow>
-        </EuiFlexItem>
-        <EuiFlexItem>
-          <EuiFormRow label={t('credits.terms.vat_regime')} helpText={t('credits.terms.vat_regime_help')}>
-            <EuiSelect
-              options={VAT_REGIMES.map((value) => ({ value, text: t(`credits.vat_regimes.${value}`) }))}
-              value={regime}
-              onChange={(event) => setRegime(event.target.value)}
-              data-test-subj="credits-terms-vat-regime"
-            />
-          </EuiFormRow>
-        </EuiFlexItem>
-      </EuiFlexGroup>
-      {error && <EuiCallOut color="danger" size="s" title={error} data-test-subj="credits-terms-error" />}
-      <EuiSpacer size="s" />
-      <OnlineOnly>
-        <EuiButton size="s" isLoading={busy} onClick={save} data-test-subj="credits-terms-save">{t('credits.terms.save')}</EuiButton>
-      </OnlineOnly>
-    </EuiPanel>
+    <Paper withBorder p="md" data-test-subj="credits-terms">
+      <Stack gap="sm">
+        <Title order={4} size="h5">{t('credits.terms.title')}</Title>
+        <SimpleGrid cols={{ base: 1, sm: 3 }} spacing="md">
+          <DecimalInput label={t('credits.terms.days')} description={t('credits.terms.days_help')} value={days}
+            onChange={setDays} data-test-subj="credits-terms-days" />
+          <TextInput label={t('credits.terms.agreement')} description={t('credits.no_personal_data')} value={agreement} maxLength={200}
+            onChange={(event) => setAgreement(event.currentTarget.value)} data-test-subj="credits-terms-agreement" />
+          <NativeSelect label={t('credits.terms.vat_regime')} description={t('credits.terms.vat_regime_help')}
+            data={VAT_REGIMES.map((value) => ({ value, label: t(`credits.vat_regimes.${value}`) }))} value={regime}
+            onChange={(event) => setRegime(event.currentTarget.value)} data-test-subj="credits-terms-vat-regime" />
+        </SimpleGrid>
+        <ErrorAlert error={error} data-test-subj="credits-terms-error" />
+        <Group>
+          <OnlineOnly>
+            <Button variant="light" loading={busy} onClick={save} data-test-subj="credits-terms-save">{t('credits.terms.save')}</Button>
+          </OnlineOnly>
+        </Group>
+      </Stack>
+    </Paper>
   )
 }
 
 export default function CustomerAccountPanel({ customer, user, onChanged, compact = false }) {
   const { t } = useTranslation()
-  const { addToast } = useNotificationContext()
   const [campaign, setCampaign] = useState('')
   const [account, setAccount] = useState(null)
   const [loadError, setLoadError] = useState('')
@@ -139,25 +107,26 @@ export default function CustomerAccountPanel({ customer, user, onChanged, compac
   }
 
   if (!can(user, 'credits.read') || !customer?.id) return null
-  if (loadError) return <EuiCallOut color="danger" title={loadError} data-test-subj="credits-account-error" />
-  if (!account) return <EuiSkeletonText lines={6} />
+  if (loadError) return <ErrorAlert error={loadError} data-test-subj="credits-account-error" />
+  if (!account) return <Stack gap="xs">{[0, 1, 2, 3, 4, 5].map((line) => <Skeleton key={line} height={14} radius="sm" />)}</Stack>
 
   const allocate = async (payment) => {
+    if (busyId) return
     setBusyId(payment.id)
     try {
       await submissions.send(`allocate:${payment.id}`, (idempotencyKey) => apiFetch(`/payments/${payment.id}/allocations/`, {
         method: 'POST', body: { auto: true }, idempotencyKey,
       }))
-      addToast({ title: t('credits.account.allocated'), color: 'success' })
+      notify.success(t('credits.account.allocated'))
       changed()
     } catch (err) {
-      addToast({ title: errorText(err, 'credits.account.allocate_failed'), color: 'danger' })
+      notify.error(errorText(err, 'credits.account.allocate_failed'))
     } finally {
       setBusyId(null)
     }
   }
 
-  // review C4: {void_kind, reason, corrective_number?, corrective_date?} from VoidModal
+  // { void_kind, reason, corrective_number?, corrective_date? } from VoidModal
   const voidPayment = async (fields) => {
     try {
       await submissions.send(`void:${voiding.id}`, (idempotencyKey) => apiFetch(`/payments/${voiding.id}/void/`, {
@@ -166,7 +135,7 @@ export default function CustomerAccountPanel({ customer, user, onChanged, compac
     } catch (err) {
       throw new Error(errorText(err, 'credits.account.void_failed'))
     }
-    addToast({ title: t('credits.account.voided'), color: 'success' })
+    notify.success(t('credits.account.voided'))
     setVoiding(null)
     changed()
   }
@@ -179,7 +148,7 @@ export default function CustomerAccountPanel({ customer, user, onChanged, compac
     } catch (err) {
       throw new Error(errorText(err, 'credits.account.due_failed'))
     }
-    addToast({ title: t('credits.account.due_saved'), color: 'success' })
+    notify.success(t('credits.account.due_saved'))
     setAgreeing(null)
     changed()
   }
@@ -188,23 +157,23 @@ export default function CustomerAccountPanel({ customer, user, onChanged, compac
   const creditColumns = [
     { field: 'queue_number', name: t('credits.columns.partita'), render: (number, credit) => `${number} · ${credit.campaign.label}` },
     { field: 'created_at', name: t('credits.columns.date'), render: (value) => formatDateTime(value, { dateStyle: 'short' }) },
-    { field: 'amount_due', name: t('credits.columns.amount_due'), render: (value, credit) => (
-      <>{formatEuro(value)}{credit.is_provisional && <> <EuiBadge color="hollow">{t('credits.provisional')}</EuiBadge></>}</>
+    { field: 'amount_due', name: t('credits.columns.amount_due'), align: 'right', render: (value, credit) => (
+      <Group gap={4} justify="flex-end" wrap="nowrap">{formatEuro(value)}{credit.is_provisional && <StatusBadge tone="neutral">{t('credits.provisional')}</StatusBadge>}</Group>
     ) },
-    { field: 'residual', name: t('credits.columns.residual'), render: (value) => formatEuro(value) },
+    { field: 'residual', name: t('credits.columns.residual'), align: 'right', render: (value) => formatEuro(value) },
     { field: 'due_date', name: t('credits.columns.due_date'), render: (value, credit) => (
-      <>{value || '—'}{credit.overdue_days > 0 && <> <EuiBadge color="danger">{t('credits.badge.overdue', { count: credit.overdue_days })}</EuiBadge></>}</>
+      <Group gap={4} wrap="nowrap">{value || '—'}{credit.overdue_days > 0 && <StatusBadge tone="danger">{t('credits.badge.overdue', { count: credit.overdue_days })}</StatusBadge>}</Group>
     ) },
     { field: 'documents', name: t('credits.columns.documents'), render: (documents) => (documents.length
       ? documents.map((document) => <div key={document.link_id}>{documentLabel(t, document)}{document.voided ? ` (${t('credits.voided')})` : ''}</div>)
       : '—') },
-    // review C1: the amount to certify is the delivery's total (cash and the molenda's value)
+    // the amount to certify is the delivery's total (cash and the molenda's value)
     { field: 'certification', name: t('credits.certification.title'), render: (certification, credit) => (certification ? (
       <span data-test-subj={`credits-account-certification-${credit.id}`}>
         {t('credits.certification.summary', {
           total: formatEuro(certification.amount_to_certify), oil: formatEuro(certification.oil_value), certified: formatEuro(certification.certified),
         })}
-        {Number(certification.missing) > 0 && <> <EuiBadge color="warning">{t('credits.certification.missing', { amount: formatEuro(certification.missing) })}</EuiBadge></>}
+        {Number(certification.missing) > 0 && <> <StatusBadge tone="warning">{t('credits.certification.missing', { amount: formatEuro(certification.missing) })}</StatusBadge></>}
       </span>
     ) : '—') },
     { field: 'status', name: t('credits.columns.status'), render: (value) => t(`credits.statuses.${value}`) },
@@ -212,7 +181,7 @@ export default function CustomerAccountPanel({ customer, user, onChanged, compac
       name: t('credits.columns.actions'),
       render: (credit) => (credit.status === 'open' ? (
         <OnlineOnly showReason={false}>
-          <EuiButtonEmpty size="xs" onClick={() => setAgreeing(credit)} data-test-subj={`credits-agree-due-${credit.id}`}>{t('credits.account.agree_due')}</EuiButtonEmpty>
+          <Button variant="subtle" onClick={() => setAgreeing(credit)} data-test-subj={`credits-agree-due-${credit.id}`}>{t('credits.account.agree_due')}</Button>
         </OnlineOnly>
       ) : null),
     }] : []),
@@ -220,135 +189,128 @@ export default function CustomerAccountPanel({ customer, user, onChanged, compac
   const paymentColumns = [
     { field: 'received_on', name: t('credits.columns.date') },
     { field: 'method', name: t('credits.columns.method'), render: (value) => t(`credits.methods.${value}`) },
-    { field: 'amount', name: t('credits.columns.amount'), render: (value, payment) => (
-      <>{formatEuro(value)}{Number(payment.unallocated) > 0 && !payment.voided_at && <> <EuiBadge color="hollow">{t('credits.account.advance', { amount: formatEuro(payment.unallocated) })}</EuiBadge></>}</>
+    { field: 'amount', name: t('credits.columns.amount'), align: 'right', render: (value, payment) => (
+      <Group gap={4} justify="flex-end" wrap="nowrap">
+        {formatEuro(value)}
+        {Number(payment.unallocated) > 0 && !payment.voided_at && <StatusBadge tone="neutral">{t('credits.account.advance', { amount: formatEuro(payment.unallocated) })}</StatusBadge>}
+      </Group>
     ) },
     { field: 'recorded_by_username', name: t('credits.columns.operator') },
     { field: 'fiscal_document', name: t('credits.columns.document'), render: (document, payment) => {
       if (document && !document.voided) {
         return (
-          <>
+          <Group gap={4} wrap="wrap">
             {documentLabel(t, document)}
-            {/* C3: an "other" document that still waits for an administrator */}
-            {document.needs_confirmation && !document.confirmed_at && <> <EuiBadge color="warning">{t('credits.fiscal.to_confirm')}</EuiBadge></>}
-            {/* C5: the document issued after the payment */}
+            {/* an "other" document that still waits for an administrator */}
+            {document.needs_confirmation && !document.confirmed_at && <StatusBadge tone="warning">{t('credits.fiscal.to_confirm')}</StatusBadge>}
+            {/* the document issued after the payment */}
             {payment.certification_delay_days > 0 && (
-              <> <EuiBadge color="hollow" data-test-subj={`credits-account-delay-${payment.id}`}>
+              <StatusBadge tone="neutral" data-test-subj={`credits-account-delay-${payment.id}`}>
                 {t('credits.certification.delay', { days: payment.certification_delay_days })}
-              </EuiBadge></>
+              </StatusBadge>
             )}
-          </>
+          </Group>
         )
       }
-      return <EuiBadge color="warning">{t('credits.account.without_document')}</EuiBadge>
+      return <StatusBadge tone="warning">{t('credits.account.without_document')}</StatusBadge>
     } },
     { field: 'voided_at', name: t('credits.columns.voided'), render: (value, payment) => {
       if (!value) return ''
-      // C4: why it was voided, with the corrective document of a fiscal cancellation
+      // why it was voided, with the corrective document of a fiscal cancellation
       const why = payment.void_kind === 'fiscal_cancellation'
         ? t('credits.void.badge_fiscal', { number: payment.corrective_number, date: payment.corrective_date })
         : payment.void_kind ? t('credits.void.badge_entry') : ''
-      return <EuiBadge color="default" title={payment.void_reason || undefined}>{t('credits.voided')}{why ? ` · ${why}` : ''}</EuiBadge>
+      return <StatusBadge tone="neutral" title={payment.void_reason || undefined}>{t('credits.voided')}{why ? ` · ${why}` : ''}</StatusBadge>
     } },
     {
       name: t('credits.columns.actions'),
       render: (payment) => (payment.voided_at ? null : (
-        <EuiFlexGroup gutterSize="xs" responsive={false} wrap>
+        <Group gap={4} wrap="wrap">
           {Number(payment.unallocated) > 0 && openCredits.length > 0 && can(user, 'payments.write') && (
-            <EuiFlexItem grow={false}>
-              <OnlineOnly showReason={false}>
-                <EuiButtonEmpty size="xs" isLoading={busyId === payment.id} onClick={() => allocate(payment)} data-test-subj={`credits-account-allocate-${payment.id}`}>
-                  {t('credits.account.allocate')}
-                </EuiButtonEmpty>
-              </OnlineOnly>
-            </EuiFlexItem>
+            <OnlineOnly showReason={false}>
+              <Button variant="subtle" loading={busyId === payment.id} onClick={() => allocate(payment)} data-test-subj={`credits-account-allocate-${payment.id}`}>
+                {t('credits.account.allocate')}
+              </Button>
+            </OnlineOnly>
           )}
           {!payment.has_document && can(user, 'fiscal_documents.write') && (
-            <EuiFlexItem grow={false}>
-              <OnlineOnly showReason={false}>
-                <EuiButtonEmpty size="xs" onClick={() => setLinking(payment)} data-test-subj={`credits-account-link-document-${payment.id}`}>
-                  {t('credits.account.link_document')}
-                </EuiButtonEmpty>
-              </OnlineOnly>
-            </EuiFlexItem>
+            <OnlineOnly showReason={false}>
+              <Button variant="subtle" onClick={() => setLinking(payment)} data-test-subj={`credits-account-link-document-${payment.id}`}>
+                {t('credits.account.link_document')}
+              </Button>
+            </OnlineOnly>
           )}
           {can(user, 'payments.void') && (
-            <EuiFlexItem grow={false}>
-              <OnlineOnly showReason={false}>
-                <EuiButtonEmpty size="xs" color="danger" onClick={() => setVoiding(payment)} data-test-subj={`credits-account-void-${payment.id}`}>
-                  {t('credits.account.void')}
-                </EuiButtonEmpty>
-              </OnlineOnly>
-            </EuiFlexItem>
+            <OnlineOnly showReason={false}>
+              <Button variant="subtle" color="red" onClick={() => setVoiding(payment)} data-test-subj={`credits-account-void-${payment.id}`}>
+                {t('credits.account.void')}
+              </Button>
+            </OnlineOnly>
           )}
-        </EuiFlexGroup>
+        </Group>
       )),
     },
   ]
 
   const totals = account.totals
   return (
-    <div data-test-subj="credits-account">
-      <EuiFlexGroup gutterSize="m" alignItems="flexEnd" wrap>
-        <EuiFlexItem grow={false}>
-          <EuiFormRow label={t('credits.campaign')}>
-            <EuiSelect
-              options={[{ value: '', text: t('credits.all_campaigns') }, ...account.campaigns.map((item) => ({ value: String(item.id), text: item.label }))]}
-              value={campaign}
-              onChange={(event) => setCampaign(event.target.value)}
-              data-test-subj="credits-account-campaign"
-            />
-          </EuiFormRow>
-        </EuiFlexItem>
-        <EuiFlexItem />
+    <Stack gap="md" data-test-subj="credits-account">
+      <Group align="flex-end" gap="md" wrap="wrap">
+        <NativeSelect
+          label={t('credits.campaign')}
+          data={[{ value: '', label: t('credits.all_campaigns') }, ...account.campaigns.map((item) => ({ value: String(item.id), label: item.label }))]}
+          value={campaign}
+          onChange={(event) => setCampaign(event.currentTarget.value)}
+          data-test-subj="credits-account-campaign"
+        />
+        <Box flex={1} />
         {can(user, 'payments.write') && (
-          <EuiFlexItem grow={false}>
-            <OnlineOnly>
-              <EuiButton size="s" iconType="money" onClick={() => setPaying(true)} data-test-subj="credits-account-record-payment">{t('credits.record_payment')}</EuiButton>
-            </OnlineOnly>
-          </EuiFlexItem>
+          <OnlineOnly>
+            <Button leftSection={<IconCash size={16} />} onClick={() => setPaying(true)} data-test-subj="credits-account-record-payment">{t('credits.record_payment')}</Button>
+          </OnlineOnly>
         )}
         {openCredits.length > 0 && (
-          <EuiFlexItem grow={false}>
-            <PaymentReminderAction credits={openCredits.map((credit) => ({ ...credit, customer_id: customer.id }))} user={user} onSent={changed} />
-          </EuiFlexItem>
+          <PaymentReminderAction credits={openCredits.map((credit) => ({ ...credit, customer_id: customer.id }))} user={user} onSent={changed} />
         )}
-      </EuiFlexGroup>
-      <EuiSpacer size="m" />
-      <EuiFlexGroup gutterSize="m" wrap>
-        {[['charged', 'credits-account-charged'], ['paid', 'credits-account-paid'], ['residual', 'credits-account-residual'],
-          ['advances', 'credits-account-advances'], ['overdue', 'credits-account-overdue']].map(([key, testSubj]) => (
-          <EuiFlexItem key={key} grow={false}>
-            <EuiStat title={formatEuro(totals[key])} description={t(`credits.account.totals.${key}`)} titleSize="xs"
-              titleColor={key === 'overdue' && Number(totals[key]) > 0 ? 'danger' : 'default'} data-test-subj={testSubj} />
-          </EuiFlexItem>
-        ))}
-      </EuiFlexGroup>
-      <EuiText size="xs" color="subdued" data-test-subj="credits-account-vat-note"><p>{t('credits.amounts_vat_included')}</p></EuiText>
-      <EuiSpacer size="m" />
-      <EuiTitle size="xxs"><h4>{t('credits.account.credits')}</h4></EuiTitle>
-      <EuiBasicTable
-        items={account.credits}
-        columns={creditColumns}
-        rowProps={(credit) => ({ 'data-test-subj': `credits-account-credit-${credit.id}` })}
-        noItemsMessage={t('credits.account.no_credits')}
-        data-test-subj="credits-account-credits"
-      />
-      <EuiSpacer size="m" />
-      <EuiTitle size="xxs"><h4>{t('credits.account.payments')}</h4></EuiTitle>
-      <EuiBasicTable
-        items={account.payments}
-        columns={paymentColumns}
-        rowProps={(payment) => ({ 'data-test-subj': `credits-account-payment-${payment.id}` })}
-        noItemsMessage={t('credits.account.no_payments')}
-        data-test-subj="credits-account-payments"
-      />
-      {!compact && (
-        <>
-          <EuiSpacer size="m" />
-          <TermsForm key={JSON.stringify(account.terms)} customer={customer} terms={account.terms} onSaved={changed} />
-        </>
-      )}
+      </Group>
+      <Stack gap={4}>
+        <SimpleGrid component="dl" cols={{ base: 2, sm: 5 }} spacing="sm" m={0}>
+          {TOTALS.map(([key, testSubj]) => (
+            <div key={key} data-test-subj={testSubj}>
+              <Text component="dt" size="xs" c="dimmed">{t(`credits.account.totals.${key}`)}</Text>
+              <Text component="dd" fw={600} m={0} c={key === 'overdue' && Number(totals[key]) > 0 ? 'red' : undefined}>{formatEuro(totals[key])}</Text>
+            </div>
+          ))}
+        </SimpleGrid>
+        <Text size="xs" c="dimmed" data-test-subj="credits-account-vat-note">{t('credits.amounts_vat_included')}</Text>
+      </Stack>
+      <Stack gap="xs">
+        <Title order={4} size="h5">{t('credits.account.credits')}</Title>
+        <Box data-test-subj="credits-account-credits">
+          <DataTable
+            items={account.credits}
+            columns={creditColumns}
+            searchable={false}
+            caption={t('credits.account.credits')}
+            rowProps={(credit) => ({ 'data-test-subj': `credits-account-credit-${credit.id}` })}
+            noItemsMessage={t('credits.account.no_credits')}
+          />
+        </Box>
+      </Stack>
+      <Stack gap="xs">
+        <Title order={4} size="h5">{t('credits.account.payments')}</Title>
+        <Box data-test-subj="credits-account-payments">
+          <DataTable
+            items={account.payments}
+            columns={paymentColumns}
+            searchable={false}
+            caption={t('credits.account.payments')}
+            rowProps={(payment) => ({ 'data-test-subj': `credits-account-payment-${payment.id}` })}
+            noItemsMessage={t('credits.account.no_payments')}
+          />
+        </Box>
+      </Stack>
+      {!compact && <TermsForm key={JSON.stringify(account.terms)} customer={customer} terms={account.terms} onSaved={changed} />}
       {paying && (
         <PaymentFlyout customer={{ ...customer, ...account.customer }} onClose={() => setPaying(false)} onSaved={changed} />
       )}
@@ -380,6 +342,6 @@ export default function CustomerAccountPanel({ customer, user, onChanged, compac
           onCancel={() => setAgreeing(null)}
         />
       )}
-    </div>
+    </Stack>
   )
 }

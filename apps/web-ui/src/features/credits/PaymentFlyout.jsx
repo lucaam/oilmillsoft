@@ -1,31 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { Alert, Button, Divider, Group, NativeSelect, Radio, Select, Skeleton, Stack, Text, TextInput, Textarea, Title } from '@mantine/core'
+import { IconAlertTriangle, IconInfoCircle } from '@tabler/icons-react'
 import { useTranslation } from 'react-i18next'
-import {
-  EuiButton,
-  EuiButtonEmpty,
-  EuiCallOut,
-  EuiComboBox,
-  EuiFieldText,
-  EuiFlexGroup,
-  EuiFlexItem,
-  EuiFlyout,
-  EuiFlyoutBody,
-  EuiFlyoutFooter,
-  EuiFlyoutHeader,
-  EuiFormRow,
-  EuiHorizontalRule,
-  EuiRadioGroup,
-  EuiSelect,
-  EuiSkeletonText,
-  EuiSpacer,
-  EuiText,
-  EuiTextArea,
-  EuiTitle,
-} from '@elastic/eui'
 import { ApiError, apiFetch } from '../../lib/api'
 import { formatEuro, millToday } from '../../lib/format'
-import { useNotificationContext } from '../../notifications/NotificationProvider'
 import OnlineOnly from '../../offline/OnlineOnly'
+import { DateField, DecimalInput, ErrorAlert, FormDrawer, notify } from '../../ui'
 import {
   PAYMENT_METHODS,
   REASON_MIN,
@@ -39,26 +19,22 @@ import {
   sumAmounts,
 } from './creditsApi'
 
-// Record a payment (docs/specs/amministrazione-sian-pacchetti.md §5.3, §5.5; fase-2-pagamenti-e-
-// limiti.md §2.8): amount, method, date, reference, the allocation (automatic or per partita) and
+// Record a payment: amount, method, date, reference, the allocation (automatic or per partita) and
 // the fiscal document, which is required: a commercial document, an invoice, an existing one, or
-// "to be issued" with the reason (a reconciliation item opens). Under the policy `warn` a
-// payment may go without any. The cash limit and the confirmation of a suspected split come
-// from the server (400 cash_limit, 409 confirmation_required). Payments have no undo: they are
-// voided by an administrator.
+// "to be issued" with the reason (a reconciliation item opens). Under the policy `warn` a payment
+// may go without any. The cash limit and the confirmation of a suspected split come from the
+// server (400 cash_limit, 409 confirmation_required). No undo: an administrator voids a payment.
+// Never a payment in oil (that is the molenda at the delivery); the amounts are gross; when the
+// partite paid have a molenda still to certify, the document section says so.
 // Props: { customer: { id, customer_number, full_name }, presetCreditId?, presetTicketId?, onClose,
-// onSaved(payment) } (the opener checks can(user, 'payments.write')). A preset credit (by id, or
-// the credit of a partita) is allocated its residual, which is also the proposed amount.
-// Review of wave E (amministrazione-revisione-ondata-e.md): never a payment in oil (B2: it is the
-// molenda at the delivery); the amounts are gross (C2); when the partite paid have a molenda still
-// to certify the document section says so, and the receipt of the delivery certifies it too (C1).
+// onSaved(payment) } (the opener checks can(user, 'payments.write')). A preset credit (by id, or the
+// credit of a partita) is allocated its residual, which is also the proposed amount.
 const DOCUMENT_MODES = ['commercial', 'invoice', 'existing', 'pending']
 const CASH_LIMIT_CODES = new Set(['cash_limit'])
 const DOCUMENT_ERROR_CODES = new Set(['fiscal_document_required', 'document_reason_required', 'document_amount_required', 'invalid_document', 'document_not_found'])
 
 export default function PaymentFlyout({ customer, presetCreditId = null, presetTicketId = null, onClose, onSaved }) {
   const { t } = useTranslation()
-  const { addToast } = useNotificationContext()
   const [account, setAccount] = useState(null)
   const [policy, setPolicy] = useState(null)
   const [documents, setDocuments] = useState([])
@@ -75,7 +51,7 @@ export default function PaymentFlyout({ customer, presetCreditId = null, presetT
   const [documentDate, setDocumentDate] = useState(millToday())
   const [documentRt, setDocumentRt] = useState('')
   const [documentAmount, setDocumentAmount] = useState('')
-  const [existing, setExisting] = useState([])
+  const [existing, setExisting] = useState(null)
   const [pendingReason, setPendingReason] = useState('')
   const [documentError, setDocumentError] = useState('')
   const [cashLimitError, setCashLimitError] = useState('')
@@ -86,6 +62,7 @@ export default function PaymentFlyout({ customer, presetCreditId = null, presetT
 
   useEffect(() => {
     let cancelled = false
+    // the policy and the documents only refine the form: without them it still records
     Promise.all([loadAccount(customer.id), loadPolicy().catch(() => null), loadUsableDocuments(customer.id).catch(() => [])])
       .then(([accountData, policyData, documentList]) => {
         if (cancelled) return
@@ -110,9 +87,8 @@ export default function PaymentFlyout({ customer, presetCreditId = null, presetT
     () => (account?.credits || []).filter((credit) => credit.status === 'open' && Number(credit.residual) > 0),
     [account],
   )
-  const effectiveAmount = amount
-  // C1: the molenda's value of the partite this payment goes to, not certified yet: the receipt
-  // of the delivery includes it (the server links it to the partita when the amount leaves room)
+  // the molenda's value of the partite this payment goes to, not certified yet: the receipt of the
+  // delivery includes it (the server links it to the partita when the amount leaves room)
   const molendaToCertify = useMemo(() => {
     const targets = allocationMode === 'manual'
       ? openCredits.filter((credit) => String(shares[credit.id] ?? '').trim() !== '')
@@ -125,15 +101,15 @@ export default function PaymentFlyout({ customer, presetCreditId = null, presetT
 
   const documentOptions = useMemo(() => documents.map((document) => ({
     label: `${documentLabel(t, document)} · ${formatEuro(document.amount)}`,
-    value: document.id,
+    value: String(document.id),
   })), [documents, t])
 
   // the document part of the body, or a message when it is incomplete (nothing is sent)
   const documentBody = () => {
     if (!documentMode) return documentPolicy === 'warn' ? { body: {} } : { message: t('credits.payment.document_required') }
     if (documentMode === 'existing') {
-      if (!existing.length) return { message: t('credits.payment.document_existing_required') }
-      return { body: { fiscal_document_id: existing[0].value } }
+      if (!existing) return { message: t('credits.payment.document_existing_required') }
+      return { body: { fiscal_document_id: Number(existing) } }
     }
     if (documentMode === 'pending') {
       if (pendingReason.trim().length < REASON_MIN) return { message: t('credits.payment.pending_reason_short', { min: REASON_MIN }) }
@@ -166,10 +142,11 @@ export default function PaymentFlyout({ customer, presetCreditId = null, presetT
   }
 
   const submit = async (acknowledge = null) => {
+    if (busy) return
     setError('')
     setCashLimitError('')
     setDocumentError('')
-    const value = parseAmount(effectiveAmount)
+    const value = parseAmount(amount)
     if (!value) {
       setError(t('credits.payment.invalid_amount'))
       return
@@ -205,11 +182,9 @@ export default function PaymentFlyout({ customer, presetCreditId = null, presetT
       const payment = await apiFetch('/payments/', { method: 'POST', body, idempotencyKey: keyRef.current })
       keyRef.current = null
       const withoutDocument = (payment.warnings || []).some((warning) => warning.code === 'PAYMENT_WITHOUT_DOCUMENT')
-      addToast({
-        title: t('credits.payment.saved', { amount: formatEuro(payment.amount) }),
-        text: withoutDocument ? t('credits.payment.saved_without_document') : undefined,
-        color: withoutDocument ? 'warning' : 'success',
-      })
+      const title = t('credits.payment.saved', { amount: formatEuro(payment.amount) })
+      if (withoutDocument) notify.warning(title, t('credits.payment.saved_without_document'))
+      else notify.success(title)
       onSaved?.(payment)
       onClose?.()
     } catch (err) {
@@ -228,205 +203,150 @@ export default function PaymentFlyout({ customer, presetCreditId = null, presetT
     }
   }
 
-  const methodOptions = PAYMENT_METHODS.map((code) => ({ value: code, text: t(`credits.methods.${code}`) }))
-  const documentModeOptions = DOCUMENT_MODES.map((mode) => ({
-    id: `payment-document-mode-${mode}`,
-    label: t(`credits.payment.document_modes.${mode}`),
-    'data-test-subj': `payment-document-mode-${mode}`,
-  }))
-  const allocationOptions = [
-    { id: 'payment-allocation-auto', label: t('credits.payment.allocation_auto'), 'data-test-subj': 'payment-allocation-auto' },
-    { id: 'payment-allocation-manual', label: t('credits.payment.allocation_manual'), 'data-test-subj': 'payment-allocation-manual', disabled: !openCredits.length },
-  ]
   const allocatedManually = sumAmounts(Object.values(shares).map((value) => parseAmount(value) || '0'))
 
   return (
-    <EuiFlyout onClose={onClose} size="m" ownFocus aria-labelledby="payment-flyout-title" data-test-subj="payment-flyout">
-      <EuiFlyoutHeader hasBorder>
-        <EuiTitle size="s"><h2 id="payment-flyout-title">{t('credits.payment.title')}</h2></EuiTitle>
-        <EuiText size="s" color="subdued"><p>{customer.customer_number} · {customer.full_name}</p></EuiText>
-      </EuiFlyoutHeader>
-      <EuiFlyoutBody>
-        {loadError && <EuiCallOut color="danger" title={loadError} data-test-subj="payment-load-error" />}
-        {!account && !loadError && <EuiSkeletonText lines={6} />}
-        {account && (
-          <>
-            <EuiText size="s" data-test-subj="payment-residual">
-              <p>{t('credits.payment.customer_residual', { amount: formatEuro(account.totals.residual) })}</p>
-            </EuiText>
-            <EuiText size="xs" color="subdued" data-test-subj="payment-vat-note"><p>{t('credits.amounts_vat_included')}</p></EuiText>
-            <EuiSpacer size="m" />
-            <EuiFlexGroup gutterSize="m" wrap>
-              <EuiFlexItem>
-                <EuiFormRow label={t('credits.payment.method')} helpText={t('credits.payment.oil_disabled')}>
-                  <EuiSelect options={methodOptions} value={method} onChange={(event) => setMethod(event.target.value)} data-test-subj="payment-method" />
-                </EuiFormRow>
-              </EuiFlexItem>
-              <EuiFlexItem>
-                <EuiFormRow label={t('credits.payment.date')}>
-                  <EuiFieldText type="date" value={receivedOn} max={millToday()} onChange={(event) => setReceivedOn(event.target.value)} data-test-subj="payment-date" />
-                </EuiFormRow>
-              </EuiFlexItem>
-            </EuiFlexGroup>
-            <EuiFormRow label={t('credits.payment.amount')}>
-              <EuiFieldText value={amount} inputMode="decimal" onChange={(event) => setAmount(event.target.value)} append="€" data-test-subj="payment-amount" />
-            </EuiFormRow>
-            <EuiFormRow label={t('credits.payment.reference')} helpText={t('credits.payment.reference_help')}>
-              <EuiFieldText value={reference} maxLength={64} onChange={(event) => setReference(event.target.value)} data-test-subj="payment-reference" />
-            </EuiFormRow>
-
-            <EuiHorizontalRule margin="m" />
-            <EuiTitle size="xxs"><h3>{t('credits.payment.allocation')}</h3></EuiTitle>
-            <EuiSpacer size="s" />
-            <EuiRadioGroup
-              options={allocationOptions}
-              idSelected={`payment-allocation-${allocationMode}`}
-              onChange={(id) => setAllocationMode(id.replace('payment-allocation-', ''))}
-              name="payment-allocation-mode"
-              data-test-subj="payment-allocation-mode"
+    <FormDrawer
+      title={t('credits.payment.title')}
+      subtitle={`${customer.customer_number} · ${customer.full_name}`}
+      onClose={onClose}
+      busy={busy}
+      footer={(
+        <Group justify="space-between">
+          <Button variant="default" onClick={onClose} disabled={busy} data-test-subj="payment-cancel">{t('credits.cancel')}</Button>
+          {/* money is never recorded offline */}
+          <OnlineOnly>
+            <Button loading={busy} disabled={!account || Boolean(confirmation)} onClick={() => submit()} data-test-subj="payment-save">
+              {t('credits.payment.save')}
+            </Button>
+          </OnlineOnly>
+        </Group>
+      )}
+      data-test-subj="payment-flyout"
+    >
+      <ErrorAlert error={loadError} data-test-subj="payment-load-error" />
+      {!account && !loadError && <Stack gap="xs">{[0, 1, 2, 3].map((line) => <Skeleton key={line} height={14} radius="sm" />)}</Stack>}
+      {account && (
+        <>
+          <Stack gap={2}>
+            <Text size="sm" data-test-subj="payment-residual">{t('credits.payment.customer_residual', { amount: formatEuro(account.totals.residual) })}</Text>
+            <Text size="xs" c="dimmed" data-test-subj="payment-vat-note">{t('credits.amounts_vat_included')}</Text>
+          </Stack>
+          <Group grow align="flex-start">
+            <NativeSelect
+              label={t('credits.payment.method')}
+              description={t('credits.payment.oil_disabled')}
+              data={PAYMENT_METHODS.map((code) => ({ value: code, label: t(`credits.methods.${code}`) }))}
+              value={method}
+              onChange={(event) => setMethod(event.currentTarget.value)}
+              data-test-subj="payment-method"
             />
-            {allocationMode === 'manual' && (
-              <>
-                <EuiSpacer size="s" />
-                {openCredits.map((credit) => (
-                  <EuiFormRow
-                    key={credit.id}
-                    label={t('credits.payment.allocation_row', { number: credit.queue_number, residual: formatEuro(credit.residual) })}
-                    display="columnCompressed"
-                  >
-                    <EuiFieldText
-                      compressed
-                      value={shares[credit.id] ?? ''}
-                      inputMode="decimal"
-                      onChange={(event) => setShares((previous) => ({ ...previous, [credit.id]: event.target.value }))}
-                      data-test-subj={`payment-allocation-${credit.id}`}
-                    />
-                  </EuiFormRow>
-                ))}
-                <EuiText size="xs" color="subdued"><p>{t('credits.payment.allocated_total', { amount: formatEuro(allocatedManually) })}</p></EuiText>
-              </>
-            )}
+            <DateField label={t('credits.payment.date')} value={receivedOn} max={millToday()} onChange={setReceivedOn} data-test-subj="payment-date" />
+          </Group>
+          <DecimalInput label={t('credits.payment.amount')} value={amount} unit="€" onChange={setAmount} data-test-subj="payment-amount" />
+          <TextInput label={t('credits.payment.reference')} description={t('credits.payment.reference_help')} value={reference} maxLength={64}
+            onChange={(event) => setReference(event.currentTarget.value)} data-test-subj="payment-reference" />
 
-            <EuiHorizontalRule margin="m" />
-            <EuiTitle size="xxs"><h3>{t('credits.payment.document')}</h3></EuiTitle>
-            <EuiSpacer size="s" />
-            {Number(molendaToCertify) > 0 && (
-              <>
-                <EuiCallOut color="primary" iconType="iInCircle" size="s" data-test-subj="payment-document-molenda-hint"
-                  title={t('credits.payment.molenda_hint', { amount: formatEuro(molendaToCertify) })} />
-                <EuiSpacer size="s" />
-              </>
-            )}
-            <EuiRadioGroup
-              options={documentModeOptions}
-              idSelected={documentMode ? `payment-document-mode-${documentMode}` : undefined}
-              onChange={(id) => { setDocumentMode(id.replace('payment-document-mode-', '')); setDocumentError('') }}
-              name="payment-document-mode"
-              data-test-subj="payment-document-mode"
-            />
-            <EuiSpacer size="s" />
-            {(documentMode === 'commercial' || documentMode === 'invoice') && (
-              <EuiFlexGroup gutterSize="m" wrap>
-                <EuiFlexItem>
-                  <EuiFormRow label={t('credits.payment.document_number')}>
-                    <EuiFieldText value={documentNumber} maxLength={40} onChange={(event) => setDocumentNumber(event.target.value)} data-test-subj="payment-document-number" />
-                  </EuiFormRow>
-                </EuiFlexItem>
-                <EuiFlexItem>
-                  <EuiFormRow label={t('credits.payment.document_date')}>
-                    <EuiFieldText type="date" value={documentDate} max={millToday()} onChange={(event) => setDocumentDate(event.target.value)} data-test-subj="payment-document-date" />
-                  </EuiFormRow>
-                </EuiFlexItem>
-                {documentMode === 'commercial' && (
-                  <EuiFlexItem>
-                    <EuiFormRow label={t('credits.payment.document_rt')}>
-                      <EuiFieldText value={documentRt} maxLength={20} onChange={(event) => setDocumentRt(event.target.value)} data-test-subj="payment-document-rt" />
-                    </EuiFormRow>
-                  </EuiFlexItem>
-                )}
-                <EuiFlexItem>
-                  <EuiFormRow label={t('credits.payment.document_amount')} helpText={documentMode === 'commercial' ? t('credits.payment.document_amount_help') : undefined}>
-                    <EuiFieldText value={documentAmount} inputMode="decimal" onChange={(event) => setDocumentAmount(event.target.value)} data-test-subj="payment-document-amount" />
-                  </EuiFormRow>
-                </EuiFlexItem>
-              </EuiFlexGroup>
-            )}
-            {documentMode === 'existing' && (
-              <EuiFormRow label={t('credits.payment.document_existing')}>
-                <EuiComboBox
-                  singleSelection={{ asPlainText: true }}
-                  options={documentOptions}
-                  selectedOptions={existing}
-                  onChange={setExisting}
-                  data-test-subj="payment-document-existing"
+          <Divider />
+          <Title order={3} size="h5">{t('credits.payment.allocation')}</Title>
+          <Radio.Group value={allocationMode} onChange={setAllocationMode} name="payment-allocation-mode" data-test-subj="payment-allocation-mode">
+            <Stack gap="xs">
+              <Radio value="auto" label={t('credits.payment.allocation_auto')} wrapperProps={{ 'data-test-subj': 'payment-allocation-auto' }} />
+              <Radio value="manual" label={t('credits.payment.allocation_manual')} disabled={!openCredits.length}
+                wrapperProps={{ 'data-test-subj': 'payment-allocation-manual' }} />
+            </Stack>
+          </Radio.Group>
+          {allocationMode === 'manual' && (
+            <Stack gap="xs">
+              {openCredits.map((credit) => (
+                <DecimalInput
+                  key={credit.id}
+                  label={t('credits.payment.allocation_row', { number: credit.queue_number, residual: formatEuro(credit.residual) })}
+                  value={shares[credit.id] ?? ''}
+                  unit="€"
+                  onChange={(value) => setShares((previous) => ({ ...previous, [credit.id]: value }))}
+                  data-test-subj={`payment-allocation-${credit.id}`}
                 />
-              </EuiFormRow>
-            )}
-            {documentMode === 'pending' && (
-              <>
-                <EuiCallOut color="warning" iconType="warning" size="s" title={t('credits.payment.pending_callout')} data-test-subj="payment-document-pending-callout" />
-                <EuiSpacer size="s" />
-                <EuiFormRow label={t('credits.payment.pending_reason')} helpText={t('credits.no_personal_data')}>
-                  <EuiTextArea rows={2} maxLength={200} value={pendingReason} onChange={(event) => setPendingReason(event.target.value)} data-test-subj="payment-document-pending-reason" />
-                </EuiFormRow>
-              </>
-            )}
-            {documentError && (
-              <>
-                <EuiSpacer size="s" />
-                <EuiCallOut color="danger" size="s" title={documentError} data-test-subj="payment-document-required-error" />
-              </>
-            )}
+              ))}
+              <Text size="xs" c="dimmed">{t('credits.payment.allocated_total', { amount: formatEuro(allocatedManually) })}</Text>
+            </Stack>
+          )}
 
-            <EuiHorizontalRule margin="m" />
-            <EuiFormRow label={t('credits.payment.notes')} helpText={t('credits.no_personal_data')}>
-              <EuiTextArea rows={2} value={notes} onChange={(event) => setNotes(event.target.value)} data-test-subj="payment-notes" />
-            </EuiFormRow>
-            {cashLimitError && <EuiCallOut color="danger" title={cashLimitError} data-test-subj="payment-cash-limit-error" />}
-            {confirmation && (
-              <EuiCallOut color="warning" title={t('credits.payment.confirm_title')} data-test-subj="payment-confirm-callout">
+          <Divider />
+          <Title order={3} size="h5">{t('credits.payment.document')}</Title>
+          {Number(molendaToCertify) > 0 && (
+            <Alert color="blue" variant="light" icon={<IconInfoCircle size={18} />} data-test-subj="payment-document-molenda-hint"
+              title={t('credits.payment.molenda_hint', { amount: formatEuro(molendaToCertify) })} />
+          )}
+          <Radio.Group
+            value={documentMode ?? ''}
+            onChange={(mode) => { setDocumentMode(mode); setDocumentError('') }}
+            name="payment-document-mode"
+            data-test-subj="payment-document-mode"
+          >
+            <Stack gap="xs">
+              {DOCUMENT_MODES.map((mode) => (
+                <Radio key={mode} value={mode} label={t(`credits.payment.document_modes.${mode}`)} wrapperProps={{ 'data-test-subj': `payment-document-mode-${mode}` }} />
+              ))}
+            </Stack>
+          </Radio.Group>
+          {(documentMode === 'commercial' || documentMode === 'invoice') && (
+            <Group grow align="flex-start" wrap="wrap">
+              <TextInput label={t('credits.payment.document_number')} value={documentNumber} maxLength={40}
+                onChange={(event) => setDocumentNumber(event.currentTarget.value)} data-test-subj="payment-document-number" />
+              <DateField label={t('credits.payment.document_date')} value={documentDate} max={millToday()} onChange={setDocumentDate}
+                data-test-subj="payment-document-date" />
+              {documentMode === 'commercial' && (
+                <TextInput label={t('credits.payment.document_rt')} value={documentRt} maxLength={20}
+                  onChange={(event) => setDocumentRt(event.currentTarget.value)} data-test-subj="payment-document-rt" />
+              )}
+              <DecimalInput label={t('credits.payment.document_amount')} description={documentMode === 'commercial' ? t('credits.payment.document_amount_help') : undefined}
+                value={documentAmount} unit="€" onChange={setDocumentAmount} data-test-subj="payment-document-amount" />
+            </Group>
+          )}
+          {documentMode === 'existing' && (
+            <Select label={t('credits.payment.document_existing')} data={documentOptions} value={existing} onChange={setExisting} searchable
+              data-test-subj="payment-document-existing" />
+          )}
+          {documentMode === 'pending' && (
+            <>
+              <Alert color="yellow" variant="light" icon={<IconAlertTriangle size={18} />} title={t('credits.payment.pending_callout')}
+                data-test-subj="payment-document-pending-callout" />
+              <Textarea label={t('credits.payment.pending_reason')} description={t('credits.no_personal_data')} autosize minRows={2} maxLength={200}
+                value={pendingReason} onChange={(event) => setPendingReason(event.currentTarget.value)} data-test-subj="payment-document-pending-reason" />
+            </>
+          )}
+          <ErrorAlert error={documentError} data-test-subj="payment-document-required-error" />
+
+          <Divider />
+          <Textarea label={t('credits.payment.notes')} description={t('credits.no_personal_data')} autosize minRows={2} value={notes}
+            onChange={(event) => setNotes(event.currentTarget.value)} data-test-subj="payment-notes" />
+          <ErrorAlert error={cashLimitError} data-test-subj="payment-cash-limit-error" />
+          {confirmation && (
+            <Alert color="yellow" variant="light" icon={<IconAlertTriangle size={18} />} title={t('credits.payment.confirm_title')} data-test-subj="payment-confirm-callout">
+              <Stack gap="xs">
                 {confirmation.map((warning) => (
-                  <p key={warning.code}>
+                  <Text key={warning.code} size="sm">
                     {t(`credits.warnings.${warning.code}`, {
                       total: formatEuro(warning.total), limit: formatEuro(warning.limit), days: warning.window_days,
                       defaultValue: warning.code,
                     })}
-                  </p>
+                  </Text>
                 ))}
-                <p>{t('credits.payment.confirm_note')}</p>
-                <OnlineOnly>
-                  <EuiButton
-                    size="s"
-                    color="warning"
-                    isLoading={busy}
-                    onClick={() => submit(confirmation.map((warning) => warning.code))}
-                    data-test-subj="payment-confirm"
-                  >
-                    {t('credits.payment.confirm')}
-                  </EuiButton>
-                </OnlineOnly>
-              </EuiCallOut>
-            )}
-            {error && <EuiCallOut color="danger" title={error} data-test-subj="payment-error" />}
-          </>
-        )}
-      </EuiFlyoutBody>
-      <EuiFlyoutFooter>
-        <EuiFlexGroup justifyContent="spaceBetween">
-          <EuiFlexItem grow={false}>
-            <EuiButtonEmpty onClick={onClose} data-test-subj="payment-cancel">{t('credits.cancel')}</EuiButtonEmpty>
-          </EuiFlexItem>
-          <EuiFlexItem grow={false}>
-            {/* money is never recorded offline (fase-2-ux-offline.md §3.1) */}
-            <OnlineOnly>
-              <EuiButton fill isLoading={busy} isDisabled={!account || Boolean(confirmation)} onClick={() => submit()} data-test-subj="payment-save">
-                {t('credits.payment.save')}
-              </EuiButton>
-            </OnlineOnly>
-          </EuiFlexItem>
-        </EuiFlexGroup>
-      </EuiFlyoutFooter>
-    </EuiFlyout>
+                <Text size="sm">{t('credits.payment.confirm_note')}</Text>
+                <Group>
+                  <OnlineOnly>
+                    <Button color="yellow" loading={busy} onClick={() => submit(confirmation.map((warning) => warning.code))} data-test-subj="payment-confirm">
+                      {t('credits.payment.confirm')}
+                    </Button>
+                  </OnlineOnly>
+                </Group>
+              </Stack>
+            </Alert>
+          )}
+          <ErrorAlert error={error} data-test-subj="payment-error" />
+        </>
+      )}
+    </FormDrawer>
   )
 }
-

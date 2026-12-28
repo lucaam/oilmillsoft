@@ -289,7 +289,8 @@
         "cash": "contanti {{amount}}",
         "electronic": "elettronico {{amount}}",
         "not_collected": "non riscosso {{amount}}"
-      }
+      },
+      "load_more": "Mostra altri ({{shown}} di {{total}})"
     },
     "page": {
       "description": "Crediti delle partite, incassi e documenti fiscali.",
@@ -305,7 +306,8 @@
       "export_failed": "Impossibile esportare i crediti.",
       "expand": "Mostra crediti e incassi",
       "member": "Socio",
-      "empty": "Nessun credito aperto"
+      "empty": "Nessun credito aperto",
+      "remind_selected": "Prepara il riepilogo"
     },
     "filters": {
       "status": "Stato",

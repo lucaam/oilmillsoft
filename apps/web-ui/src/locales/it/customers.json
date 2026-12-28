@@ -212,6 +212,8 @@
     "count": "{{count}} clienti",
     "caption": "Anagrafica clienti",
     "search": "Cerca clienti",
-    "none": "Nessun cliente"
+    "none": "Nessun cliente",
+    "inline_save": "Salva il campo",
+    "inline_cancel": "Annulla la modifica"
   }
 }

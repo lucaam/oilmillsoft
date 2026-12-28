@@ -1,5 +1,5 @@
-import { act, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { EuiProvider } from '@elastic/eui'
+import { act, configure, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { renderUi } from '../../test/renderUi'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import undoStore from '../../lib/undoStore'
 import { ConnectivityProvider } from '../../offline/ConnectivityProvider'
@@ -87,7 +87,7 @@ const writes = () => calls.filter((call) => call.method !== 'GET')
 
 function renderPage(width = 1024) {
   window.innerWidth = width
-  return render(<EuiProvider colorMode="light"><CustomersPage user={OFFICE} /></EuiProvider>)
+  return renderUi(<CustomersPage user={OFFICE} />)
 }
 
 const flyout = () => document.querySelector('[data-test-subj="customer-form"]')
@@ -341,7 +341,7 @@ describe('saving', { timeout: 60_000 }, () => {
 
 describe('offline', { timeout: 60_000 }, () => {
   it('an edit waits on the device with the changed field only, shown in the row; deleting is disabled', async () => {
-    render(<EuiProvider colorMode="light"><ConnectivityProvider user={OFFICE}><CustomersPage user={OFFICE} /></ConnectivityProvider></EuiProvider>)
+    renderUi(<ConnectivityProvider user={OFFICE}><CustomersPage user={OFFICE} /></ConnectivityProvider>)
     await screen.findByTestId('customer-row-C0007')
     act(() => resetNetworkForTests({ browserOnline: false }))
 
@@ -351,7 +351,9 @@ describe('offline', { timeout: 60_000 }, () => {
     fireEvent.click(saveButton(panel))
     await waitFor(() => expect(flyout()).toBeNull())
     expect(writes()).toEqual([])
-    expect(addToast).toHaveBeenCalledWith(expect.objectContaining({ color: 'warning', title: 'Modifica del cliente C0007 salvata su questo dispositivo' }))
+    const toast = await screen.findByTestId('toast')
+    expect(toast).toHaveAttribute('data-toast-color', 'yellow')
+    expect(toast).toHaveTextContent('Modifica del cliente C0007 salvata su questo dispositivo')
     expect(undoStore.getLastAction()).toBeNull()
 
     const [item] = await objectStore('outbox').getAll()

@@ -1,8 +1,6 @@
-// The oil corrections waiting for their second approval, shared by every card of the board
-// (docs/specs/amministrazione-sian-pacchetti.md §3.5 OilCorrectionAction): one request
-// (GET /oil-corrections/?status=pending) for all the cards that show `oilcorr-badge-pending`,
-// refreshed on the events of the corrections and of the queue (the `staff` socket reaches
-// onDataChanged), never one request per card.
+// The oil corrections waiting for their second approval, shared by every card of the board: one
+// request (GET /oil-corrections/?status=pending) for all of them, refreshed on the events of the
+// corrections and of the queue, never one request per card.
 import { useEffect, useState } from 'react'
 import { apiFetch, onDataChanged } from '../../lib/api'
 

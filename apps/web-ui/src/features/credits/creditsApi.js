@@ -1,7 +1,6 @@
-// Shared helpers of the credits package (WP-PAG+ADM-5, docs/specs/amministrazione-sian-pacchetti.md
-// §5.4-§5.5): the API paths, the Idempotency-Key of a submission, the translated error of a
-// refusal, the labels of methods, document kinds and reconciliation codes, and the money
-// arithmetic on decimal strings (never floats: amounts are cents).
+// The credits' shared helpers: the Idempotency-Key of a submission, the translated error of a
+// refusal, the codes of methods, documents and reconciliation items, and the money arithmetic on
+// decimal strings (never floats: amounts are cents).
 import { useMemo, useRef } from 'react'
 import i18n from '../../i18n'
 import { ApiError, apiFetch, describeError } from '../../lib/api'
@@ -10,23 +9,18 @@ import { formatEuro, lineAmount } from '../../lib/format'
 import { uuidv4 } from '../../offline/ids'
 
 // every method a payment may have (the labels of the payments of before), and those a new
-// payment may take: never oil, which is the molenda at the delivery (review B2)
+// payment may take: never oil, which is the molenda at the delivery
 export const METHODS = Object.freeze(['cash', 'pos', 'bank_transfer', 'cheque', 'oil', 'other'])
 export const PAYMENT_METHODS = Object.freeze(METHODS.filter((method) => method !== 'oil'))
 export const DOCUMENT_KINDS = Object.freeze(['commercial', 'invoice', 'other'])
-// the subtype of an "other" document (review C3); `other` certifies only once an administrator confirms it
+// the subtype of an "other" document; `other` certifies only once an administrator confirms it
 export const OTHER_KINDS = Object.freeze(['self_invoice', 'exempt_operation', 'other'])
-// why a payment or a document is voided (review C4)
+// why a payment or a document is voided
 export const VOID_KINDS = Object.freeze(['entry_error', 'fiscal_cancellation'])
 export const VAT_REGIMES = Object.freeze(['unknown', 'private', 'ordinary', 'agri_exempt', 'agri_special', 'flat_rate'])
 export const RECON_CODES = Object.freeze([
   'PAYMENT_WITHOUT_DOCUMENT', 'DOCUMENT_AMOUNT_MISMATCH', 'DOCUMENT_UNMATCHED', 'MILLING_NOT_CERTIFIED',
-  'MILLING_WITHOUT_SIAN', 'SIAN_OIL_MISMATCH', 'SALE_WITHOUT_DOCUMENT',
-  // wave G (WG-S): the vegetation water stored beyond the limit
-  'AV_STORAGE_OVER_30_DAYS',
-  // wave G (WG-F): a commercial document of the RT whose electronic part is not its POS payments
-  'RT_POS_MISMATCH',
-  // wave H (WH-R): a counter sale without its commercial document; a daily close against its documents
+  'MILLING_WITHOUT_SIAN', 'SIAN_OIL_MISMATCH', 'SALE_WITHOUT_DOCUMENT', 'AV_STORAGE_OVER_30_DAYS', 'RT_POS_MISMATCH',
   'RETAIL_WITHOUT_RT_DOCUMENT', 'RT_DAILY_TOTAL_MISMATCH',
 ])
 export const REASON_MIN = 10 // a document to be issued, closing an item
@@ -64,7 +58,6 @@ export function errorText(error, fallbackKey, namespace = 'credits') {
   return describeError(error, i18n.t(fallbackKey))
 }
 
-// --- decimal strings ------------------------------------------------------------------------
 
 // "12,50" or "12.5" -> "12.50"; null when it is not a positive amount with at most 2 decimals
 export function parseAmount(value) {
@@ -96,14 +89,12 @@ export const compareAmounts = (a, b) => (cents(a) === cents(b) ? 0 : cents(a) > 
 // kg × €/kg at the cent, as the backend computes an oil payment
 export const oilAmount = (kg, valuePerKg) => lineAmount(valuePerKg, kg)
 
-// --- downloads ------------------------------------------------------------------------------
 
 // a CSV export, saved to disk with the server's name (lib/download.js)
 export async function downloadCsv(path, filename) {
   await downloadApiFile(path, filename)
 }
 
-// --- reads shared by the flyouts --------------------------------------------------------------
 
 export const loadAccount = (customerId, campaignId) => apiFetch(
   `/customers/${customerId}/account/${campaignId ? `?campaign=${campaignId}` : ''}`,
@@ -130,8 +121,7 @@ export async function fetchCounted(path, { signal } = {}) {
 }
 
 // the documents a payment of this customer may use: its own and those of nobody, not voided,
-// that certify (wave G: `linkable` false for a credit note, a self-invoice, an RT void or return,
-// refused with document_not_linkable)
+// that certify (`linkable` is false for a credit note, a self-invoice, an RT void or return)
 export async function loadUsableDocuments(customerId) {
   const rows = await fetchCounted(`/fiscal-documents/?for_customer=${customerId}&include_voided=false`)
   return rows.filter((document) => document.linkable !== false)

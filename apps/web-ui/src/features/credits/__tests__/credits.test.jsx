@@ -1,5 +1,5 @@
-import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react'
-import { EuiProvider } from '@elastic/eui'
+import { act, fireEvent, renderHook, screen, waitFor } from '@testing-library/react'
+import { renderUi } from '../../../test/renderUi'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 const toasts = []
@@ -20,7 +20,7 @@ import { resetNetworkForTests } from '../../../offline/network'
 
 // WP-PAG+ADM-5 (amministrazione-sian-pacchetti.md §5.5, fase-2-pagamenti-e-limiti.md §2.8): the
 // credit slots of weighings, queue and customers, the payment flyout and the policy panel.
-const wrap = (node) => render(<EuiProvider colorMode="light">{node}</EuiProvider>)
+const wrap = (node) => renderUi(node)
 const office = { role: 'office' }
 const admin = { role: 'admin' }
 const tablet = { role: 'tablet' }
@@ -82,11 +82,11 @@ describe('CreditBadge', () => {
   it('shows overdue and open credits to the office only', () => {
     const { rerender, container } = wrap(<CreditBadge credit={overdue} user={office} context="weighing" />)
     expect(screen.getByTestId('weighing-credit-badge')).toHaveTextContent('Scaduto da 12 gg')
-    rerender(<EuiProvider colorMode="light"><CreditBadge credit={{ state: 'open', residual: '27.00', overdue_days: 0 }} user={office} context="queue" /></EuiProvider>)
+    rerender(<CreditBadge credit={{ state: 'open', residual: '27.00', overdue_days: 0 }} user={office} context="queue" />)
     expect(screen.getByTestId('queue-credit-badge')).toHaveTextContent('Aperto')
-    rerender(<EuiProvider colorMode="light"><CreditBadge credit={overdue} user={tablet} context="weighing" /></EuiProvider>)
+    rerender(<CreditBadge credit={overdue} user={tablet} context="weighing" />)
     expect(container).toBeEmptyDOMElement()
-    rerender(<EuiProvider colorMode="light"><CreditBadge credit={null} user={office} context="weighing" /></EuiProvider>)
+    rerender(<CreditBadge credit={null} user={office} context="weighing" />)
     expect(container).toBeEmptyDOMElement()
   })
 
@@ -103,10 +103,10 @@ describe('RecordPaymentButton and the account tab', () => {
     const { container, rerender } = wrap(<RecordPaymentButton ticket={collected} user={tablet} onChanged={vi.fn()} />)
     expect(container).toBeEmptyDOMElement()
     for (const ticket of [{ ...collected, status: 'completed' }, { ...collected, customer_credit: null }]) {
-      rerender(<EuiProvider colorMode="light"><RecordPaymentButton ticket={ticket} user={office} onChanged={vi.fn()} /></EuiProvider>)
+      rerender(<RecordPaymentButton ticket={ticket} user={office} onChanged={vi.fn()} />)
       expect(container).toBeEmptyDOMElement()
     }
-    rerender(<EuiProvider colorMode="light"><RecordPaymentButton ticket={collected} user={office} onChanged={vi.fn()} /></EuiProvider>)
+    rerender(<RecordPaymentButton ticket={collected} user={office} onChanged={vi.fn()} />)
     expect(screen.getByTestId('credits-record-payment')).toHaveTextContent('Registra incasso')
     expect(customerAccountTab({ user: office, customer })).toEqual({ id: 'account', labelKey: 'credits.account_tab', 'data-test-subj': 'credits-account-tab' })
     expect(customerAccountTab({ user: tablet, customer })).toBeNull()
@@ -122,7 +122,7 @@ describe('RecordPaymentButton and the account tab', () => {
     expect(screen.getByTestId('credits-account-allocate-5')).toBeInTheDocument()
     expect(screen.queryByTestId('credits-account-void-5')).toBeNull()
     expect(screen.queryByTestId('credits-agree-due-11')).toBeNull()
-    rerender(<EuiProvider colorMode="light"><CustomerAccountPanel customer={customer} user={admin} onChanged={vi.fn()} /></EuiProvider>)
+    rerender(<CustomerAccountPanel customer={customer} user={admin} onChanged={vi.fn()} />)
     expect(await screen.findByTestId('credits-account-void-5')).toBeInTheDocument()
     expect(screen.getByTestId('credits-agree-due-11')).toBeInTheDocument()
   })
@@ -227,7 +227,10 @@ describe('PaymentFlyout', () => {
       allocations: [{ credit_id: 11, amount: '228.52' }], auto_allocate: false })
     expect(body.fiscal_document).toBeUndefined()
     expect(headers['Idempotency-Key']).toMatch(/^[0-9a-f-]{36}$/)
-    await waitFor(() => expect(toasts.at(-1)).toMatchObject({ color: 'warning' }))
+    // a payment without its document is a warning, not a plain success
+    const toast = await screen.findByTestId('toast')
+    expect(toast).toHaveAttribute('data-toast-color', 'yellow')
+    expect(toast).toHaveTextContent('228,52')
   })
 
   it('shows the cash limit refusal', async () => {
@@ -291,7 +294,7 @@ describe('the money actions offline', () => {
     // the browser says offline (every answer reads navigator.onLine again)
     vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
     resetNetworkForTests()
-    return render(<EuiProvider colorMode="light"><ConnectivityProvider user={{ id: 2, ...admin }}>{node}</ConnectivityProvider></EuiProvider>)
+    return renderUi(<ConnectivityProvider user={{ id: 2, ...admin }}>{node}</ConnectivityProvider>)
   }
   const payment = { id: 5, customer_id: 7, received_on: '2026-11-18', amount: '50.00', method: 'cash', fiscal_document: null, has_document: false,
     document_pending_reason: 'Registratore guasto oggi', recorded_by_username: 'office', voided_at: null, allocated: '0.00', unallocated: '50.00', allocations: [] }
