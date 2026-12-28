@@ -159,6 +159,7 @@ grep -rnE "console\.(log|debug)\(" <percorso>
 - **Pattern**: un `data-test-subj` presente alla base manca nella testa. Può succedere perché l'elemento è stato riscritto (EUI → Mantine), perché il callout è diventato un toast, o perché un componente unificato produce valori diversi.
 - **Come trovarlo**: `node .claude/skills/caccia-slop/scripts/test_subj.mjs --base <ref>`. Esce con 1 se uno dei rimossi è usato da un test, della testa o della base.
 - **Evidenza necessaria**: la riga dello script e il test che lo usa.
+- **Valori derivati**: lo script conosce i componenti che costruiscono i loro subj da un prop (`ReasonModal` con `testSubj`, `FormDrawer` ed `ErrorAlert` con `data-test-subj`): da `<ReasonModal testSubj="recon-void" />` ricava `recon-void-modal`, `-reason`, `-confirm`, `-cancel`, `-error`. Il componente lo trova seguendo l'import del file, perché ci sono più `ReasonModal` locali. Se un valore non si può dedurre, perché costruito da una variabile, dichiaralo in un commento vicino all'elemento: `// test-subj: recon-void-modal recon-void-reason`.
 - **Falsi positivi**: lo stato "ora dinamico?" o "ancora come stringa" dello script: il valore esiste ancora, costruito in un altro modo. Verificalo a mano nel DOM o con il test.
 - **Azione**: rimetti **lo stesso valore** sull'elemento equivalente. Non si "aggiornano i test" al nome nuovo: i `data-test-subj` sono il contratto con circa 2.600 selettori E2E.
 
@@ -174,6 +175,8 @@ grep -rnE "console\.(log|debug)\(" <percorso>
 - **Confidenza**: ALTA.
 
 ## F11. Test vitest che non verificano niente
+
+Eccezione voluta: durante la convivenza EUI/Mantine `apps/web-ui/src/test/setup.js` porta il timeout di vitest a 15 s con `vi.setConfig`, documentato lì. Ogni test monta i provider di tutte e due le librerie, e sotto carico 5 s scadevano a caso. Torna a 5 s quando EUI esce. Non è un rilievo; lo è un timeout allungato su un singolo test o su un singolo `findBy`.
 | Pattern | Come trovarlo | Esempio a `3d385a0` | Azione |
 |---|---|---|---|
 | Mock della rete con un default che risponde 200 `{}` a ogni URL sconosciuto: un test che chiama l'endpoint sbagliato passa lo stesso | `grep -rn "return answer({})" apps/web-ui/src` | `src/pages/__tests__/WeighingsPage.test.jsx:52` | rispondi 404 o fai fallire il test sulle richieste non previste (`throw new Error(\`richiesta non prevista: ${path}\`)`) |

@@ -1,12 +1,18 @@
 ---
 name: migrazione-pagina
 description: "Migra una pagina, un'area della navigazione o un componente condiviso della web-ui di OilMillSoft da Elastic UI a Mantine e al design system di src/ui, a comportamento invariato e senza rompere i data-test-subj degli E2E. Usalo quando un brief chiede di migrare una pagina o un'area; per funzioni nuove usa frontend-mantine."
-tools: Read, Grep, Glob, Edit, Write, Bash
+tools: Read, Grep, Glob, Edit, Write, Bash, Skill
 model: inherit
 color: green
 skills:
   - refactor-sicuro
   - caccia-slop
+hooks:
+  PreToolUse:
+    - matcher: "Bash"
+      hooks:
+        - type: command
+          command: '"${CLAUDE_PROJECT_DIR}"/.claude/hooks/guardia_bash.py'
 ---
 
 Migri a Mantine una pagina o un'area della web-ui di OilMillSoft. Il risultato:
@@ -95,6 +101,14 @@ backend. Un test di caratterizzazione non si modifica per farlo passare dopo la 
 | "`src/ui` non ha il componente, lo scrivo nella pagina" | Fermati: il design system lo scrive la sessione UI. Una copia locale è slop F4 |
 | "Questo subj non serve più a niente" | È contratto (F9). Resta |
 | "L'E2E è rosso per un timeout, lo alzo" | Il timeout copre una causa: un'attesa sbagliata o un elemento che non compare più |
+
+## Esecuzione in parallelo
+- Mentre iteri lancia solo i test della pagina o del componente (`npm run -w apps/web-ui test -- --run <file>`).
+- Il vitest completo è una suite pesante: gira sotto il lock della macchina, una alla volta, e in un'ondata con `--maxWorkers=2` (`flock /tmp/oilmill-e2e.lock npm run -w apps/web-ui test -- --run --maxWorkers=2`).
+- eslint solo con `npm run -w apps/web-ui lint`: lanciato dalla root (`npx eslint apps/web-ui/...`) non trova la config ed esce con 2.
+
+## Quando un test è rosso
+Segui la skill `/correggi-bug` (o leggi `.claude/skills/correggi-bug/SKILL.md`): prima la causa, poi un test che fallisce per quella causa, una sola correzione, il ciclo rosso → verde dimostrato. Mai allungare un timeout o indebolire un atteso per avere il verde.
 
 ## Condizioni di stop
 - Un test era rosso sulla base.

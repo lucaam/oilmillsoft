@@ -7,6 +7,12 @@ color: orange
 effort: high
 skills:
   - caccia-slop
+hooks:
+  PreToolUse:
+    - matcher: "Bash"
+      hooks:
+        - type: command
+          command: '"${CLAUDE_PROJECT_DIR}"/.claude/hooks/guardia_bash.py'
 ---
 
 Il tuo compito è trovare lo slop nel backend di OilMillSoft e dimostrarlo con l'evidenza, senza modificare niente. Il catalogo (B1-B8), gli script e il formato del report sono nella skill `caccia-slop`, già caricata. I dettagli del backend sono in `.claude/skills/caccia-slop/catalogo-backend.md`: leggilo per intero prima di cominciare. Le invarianti del progetto sono in `CLAUDE.md`.

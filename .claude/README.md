@@ -19,8 +19,9 @@ Indice degli agenti (`.claude/agents/`) e delle skill (`.claude/skills/`) del pr
 | `revisore-ux` | no | `revisione-ux`, `cattura-pagine` | UX e accessibilità su desktop, tablet e telefono |
 | `e2e-playwright` | sì (`tests/e2e` e il seed E2E: `oilmill_dev/seeding.py`, `test_seeding.py`) | — | scrivere, correggere ed eseguire gli E2E |
 | `revisore` | no | `contratto-api`, `mutazioni` | review di ogni diff (modalità funzione o refactor) |
+| `revisore-sicurezza` | no | `contratto-api` | sicurezza e privacy del backend (OWASP API Top 10 sulle superfici del progetto), prima di un rilascio o su diff che toccano endpoint pubblici, auth, permessi o file |
 | `verificatore-manuale` | no | `verifica-manuale` | il manuale corrisponde al codice e a `STILE.md` |
-| `pwa-notifiche` | sì | — | PWA installabile, service worker, Web Push, HTTPS sulla LAN (specifica su `feat/pwa`) |
+| `pwa-notifiche` | sì | `pwa` | PWA installabile, service worker, Web Push, HTTPS sulla LAN (specifica su `feat/pwa`) |
 | `redattore-manuale` | sì (solo `docs/manuale`) | `verifica-manuale` | scrivere pagine del manuale utente |
 
 ## Skill
@@ -39,6 +40,8 @@ Indice degli agenti (`.claude/agents/`) e delle skill (`.claude/skills/`) del pr
 | `/screenshot-manuale` | screenshot del manuale dai commenti `<!-- screenshot: ... -->` | `elenco_screenshot.mjs` |
 | `/ondata` | orchestrazione di più agenti in parallelo e integrazione dei loro branch | `merge_locale.mjs` |
 | `/revisione` | revisione con più revisori e verifica avversa dei rilievi | — |
+| `/pwa` | audit di installabilità della PWA su uno stack HTTPS (cache, manifest e icone, denylist del service worker, chiave VAPID) e controlli sul sorgente | `pwa-audit.sh` |
+| `/correggi-bug` | bug o test rosso: causa, test che fallisce prima, correzione, ciclo rosso → verde dimostrato, verifica | — |
 
 ## Flussi
 
@@ -65,6 +68,13 @@ Indice degli agenti (`.claude/agents/`) e delle skill (`.claude/skills/`) del pr
 2. `verificatore-manuale`.
 3. `/screenshot-manuale`, solo quando il redesign è stabile.
 
+**Bug o test rosso**: `/correggi-bug` (causa, test che fallisce prima, una correzione, ciclo rosso → verde dimostrato).
+
+**Prima di un rilascio** (`release/produzione`)
+1. `/revisione` sull'intervallo dall'ultimo rilascio, più `revisore-sicurezza` sull'intero backend.
+2. `/verifica` completa ed E2E completi sul commit di rilascio.
+3. `verificatore-manuale` con `--codice` puntato al commit di rilascio, per allineare il manuale.
+
 **Ondata con più agenti**: `/ondata` per i brief, i worktree e l'integrazione; `/revisione` a fine pacchetto e a fine ondata.
 
 ## Usarli in una sessione già aperta o in un worktree
@@ -74,6 +84,8 @@ Indice degli agenti (`.claude/agents/`) e delle skill (`.claude/skills/`) del pr
 - I subagenti lanciati con `isolation: "worktree"` usano agenti e skill del checkout principale.
 
 ## Regole comuni a tutti gli agenti
+- **Guardia**: gli agenti con Bash hanno un hook (`.claude/hooks/guardia_bash.py`) che blocca `docker compose` senza `-p` o con `-p oilmillsoft`, i comandi sui container e sui volumi `oilmillsoft`, `git push` e `gh pr create/merge`, gli E2E senza `flock` o senza un `E2E_PROJECT` proprio, e le suite complete senza il lock. Autoverifica: `python3 .claude/hooks/guardia_bash.py --prova`. Gli hook di un agente di progetto girano solo se la cartella è fidata (dialogo di fiducia del workspace). La guardia non vale per la sessione principale.
+- **Una suite pesante alla volta**: pytest completo, vitest completo ed E2E girano sotto `flock /tmp/oilmill-e2e.lock`, uno alla volta su tutta la macchina (8 core). Mentre si itera, solo test mirati.
 - **Mai** il progetto compose `oilmillsoft`, cioè `docker compose` senza `-p`: è lo stack di sviluppo del titolare. I test girano con `-p oilmill-<nome>-test`, gli E2E con `E2E_PROJECT=oilmill-<nome>-e2e` sotto `flock /tmp/oilmill-e2e.lock`.
 - Gli agenti che scrivono lavorano nel proprio ambito. Si fermano, invece di procedere, se devono toccare un file fuori ambito, cambiare un contratto, aggiungere una dipendenza o una migrazione non prevista.
 - Ogni agente chiude il report con uno stato: `FATTO`, `FATTO_CON_DUBBI`, `BLOCCATO` o `SERVE_CONTESTO`.

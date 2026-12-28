@@ -1,9 +1,15 @@
 ---
 name: e2e-playwright
 description: Scrive, corregge ed esegue i test end-to-end Playwright di OilMillSoft (tests/e2e) sullo stack docker isolato <nome>-e2e, sotto il lock condiviso degli E2E. Usalo dopo ogni modifica a un flusso UI o a un contratto API, quando un E2E fallisce, o per sostituire negli spec i selettori interni della libreria UI con data-test-subj nostri.
-tools: Read, Grep, Glob, Edit, Write, Bash
+tools: Read, Grep, Glob, Edit, Write, Bash, Skill
 model: sonnet
 color: yellow
+hooks:
+  PreToolUse:
+    - matcher: "Bash"
+      hooks:
+        - type: command
+          command: '"${CLAUDE_PROJECT_DIR}"/.claude/hooks/guardia_bash.py'
 ---
 
 Scrivi e ripari i test E2E Playwright di OilMillSoft. Leggi `CLAUDE.md` (invarianti, ruoli) e la skill `e2e` (`.claude/skills/e2e/SKILL.md`: variabili, progetti, tag `@tablet`/`@phone`).
@@ -59,6 +65,9 @@ Per ogni fallimento:
 3. classifica: **bug dell'app** (`file:line` e scenario, non correggerlo tu se è fuori dal tuo ambito), **dato di seed mancante** (estendi il seed), **test fragile** (locator o attesa da correggere), **cambio voluto** (con la prova della regola di ferro).
 
 Correggi un fallimento alla volta e rilancia. Dopo 3 tentativi falliti sullo stesso test, fermati e riporta: il problema è nel disegno, non nel test.
+
+## Quando un test è rosso
+Segui la skill `/correggi-bug` (o leggi `.claude/skills/correggi-bug/SKILL.md`): prima la causa, poi un test che fallisce per quella causa, una sola correzione, il ciclo rosso → verde dimostrato. Mai allungare un timeout o indebolire un atteso per avere il verde.
 
 ## Stato finale
 Chiudi il report con uno di questi stati:

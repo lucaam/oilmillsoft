@@ -13,7 +13,7 @@ allowed-tools: Bash(dev/e2e/run.sh *), Bash(flock *), Bash(docker compose -p *),
 Dalla root del checkout indicato sopra:
 
 ```bash
-flock /tmp/oilmill-e2e.lock env E2E_PROJECT=<progetto> dev/e2e/run.sh $ARGUMENTS
+flock /tmp/oilmill-e2e.lock env E2E_PROJECT=oilmill-<cartella>-e2e dev/e2e/run.sh $ARGUMENTS
 ```
 
 - **Lock**: la macchina regge un solo stack E2E alla volta, e più sessioni e agenti lanciano gli E2E in parallelo. `flock` mette in coda la tua esecuzione finché l'altra non finisce. Non toglierlo e non usare un lock diverso.
@@ -72,7 +72,7 @@ Un test può avere il tag nel `test.describe` oppure nel titolo del singolo test
      ```
   3. rilancia sullo stesso progetto senza `KEEP_STACK`: il database è già migrato e lo stack si smonta alla fine.
 
-  Se l'errore si ripete a macchina scarica, guarda i log del backend: allora è un errore vero, per esempio una migrazione rotta.
+  Riprova **una volta sola**. Se fallisce ancora, fermati e segnala con le ultime righe dei log (`docker compose -p <progetto> -f docker-compose.yml -f dev/e2e/compose.yml logs backend --tail 50`): può essere un errore vero, per esempio una migrazione rotta, oppure la macchina troppo carica per un altro stack.
 
 ## Riepilogo
 Riporta test passati, falliti e saltati. Per ogni fallimento indica lo spec e il nome del test, il messaggio d'errore, il percorso di trace e screenshot in `test-results/`, e la causa probabile: bug dell'app, dato di seed mancante o test fragile. Se ci sono test saltati, spiega perché: un test che si salta da solo è un test vuoto da correggere.

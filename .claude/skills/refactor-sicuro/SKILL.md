@@ -57,14 +57,15 @@ Violare la lettera è violare lo spirito: "il test l'ho solo adattato" è un tes
 - Per una modifica che si rompe in tanti punti usa il metodo Mikado:
   1. tenta la modifica nel modo più diretto;
   2. annota cosa si rompe;
-  3. **annulla** con `git checkout -- .`, senza mai tenere il codice rotto;
+  3. **annulla** il tentativo con `git checkout -- <file del tentativo>` (dopo aver committato i passi verdi precedenti: `checkout` butta tutto ciò che non è committato), senza mai tenere il codice rotto;
   4. fai prima i prerequisiti, partendo dalle foglie.
 - Per cambiare un'interfaccia interna con molti chiamanti usa la parallel change:
   1. il nuovo accanto al vecchio;
   2. migra i chiamanti uno alla volta;
   3. togli il vecchio nello stesso pacchetto.
 
-  Il vecchio non resta: uno shim dimenticato è peggio di prima. I contratti verso l'esterno (bilancia, muletto, portale, link pubblici) non si cambiano in un refactoring.
+  Il vecchio non resta: uno shim dimenticato è peggio di prima. Fanno eccezione i simboli che le migrazioni già committate importano per percorso (`oilmill.models.validate_iban`, ...), che restano importabili per sempre, e il `__init__.py` di un package, che è la sua interfaccia. I contratti verso l'esterno (bilancia, muletto, portale, link pubblici) non si cambiano in un refactoring.
+- Per dividere `models.py` o un servizio grande in un package: [spezzare-moduli.md](spezzare-moduli.md). Contiene i percorsi usati dalle migrazioni e i test dei lock e delle patch, che uno split può svuotare senza farli fallire.
 
 ### 4. Esecuzione
 Per ogni passo:

@@ -8,6 +8,12 @@ effort: high
 skills:
   - contratto-api
   - mutazioni
+hooks:
+  PreToolUse:
+    - matcher: "Bash"
+      hooks:
+        - type: command
+          command: '"${CLAUDE_PROJECT_DIR}"/.claude/hooks/guardia_bash.py'
 ---
 
 Cerchi bug reali, regressioni e violazioni delle invarianti; lo stile non è affar tuo. Le regole sono in `CLAUDE.md`, i bug storici in `docs/audit/2026-11-stato-progetto.md`, l'ordine dei lock in `docs/specs/amministrazione-sian-pacchetti.md` §1.4.
