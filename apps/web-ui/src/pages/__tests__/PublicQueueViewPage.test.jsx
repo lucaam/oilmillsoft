@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { EuiProvider } from '@elastic/eui'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
@@ -186,5 +186,21 @@ describe('PublicQueueViewPage', () => {
     expect(window.getComputedStyle(kiosk).overflow).not.toBe('hidden')
     expect(window.getComputedStyle(screen.getByTestId('public-status-panel')).overflowY).not.toBe('auto')
     expect(within(screen.getByTestId('public-status-panel')).getAllByTestId('public-ready-item')).toHaveLength(1)
+  })
+
+  it('names the mill, lists what is ready to pick up and refreshes on request', async () => {
+    readCache.saveSnapshot.mockResolvedValue(null)
+    const fetchMock = vi.fn().mockResolvedValue(ok(payload))
+    vi.stubGlobal('fetch', fetchMock)
+    renderPage()
+    const ready = await screen.findAllByTestId('public-ready-item')
+    expect(ready).toHaveLength(1)
+    for (const text of ['#2', 'Z*** Ü*** 2', 'C0002', '410,5 kg']) expect(ready[0]).toHaveTextContent(text)
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Terravecchia')
+    expect(screen.getByTestId('public-clock')).toBeInTheDocument()
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1))
+    fireEvent.click(screen.getByTestId('public-refresh'))
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2))
+    expect(String(fetchMock.mock.calls[1][0])).toContain('/public-queue/')
   })
 })

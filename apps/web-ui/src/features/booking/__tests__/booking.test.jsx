@@ -3,9 +3,18 @@ import { EuiProvider } from '@elastic/eui'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-const toasts = []
-vi.mock('../../../notifications/NotificationProvider', () => ({
-  useNotificationContext: () => ({ addToast: (toast) => toasts.push(toast) }),
+vi.mock('../../../notifications/NotificationProvider', async () => {
+  const { addToast } = await import('../../../pages/queue/__tests__/testToasts')
+  return { useNotificationContext: () => ({ addToast }) }
+})
+// The customer pickers read the customers from the API: a button that picks customer 22 (and
+// shows the value it has) stands for either (the EUI combobox, then ui/CustomerPicker).
+vi.mock('../../../components/CustomerComboBox', async (importOriginal) => ({
+  ...(await importOriginal()),
+  default: ({ value, onChange, 'data-test-subj': subj }) => <button type="button" data-test-subj={subj} data-value={value ?? ''} onClick={() => onChange('22')}>pick</button>,
+}))
+vi.mock('../../../ui/CustomerPicker', () => ({
+  default: ({ value, onChange, error, 'data-test-subj': subj }) => <><button type="button" data-test-subj={subj} data-value={value ?? ''} onClick={() => onChange(22)}>pick</button>{error}</>,
 }))
 
 import BookingsPage from '../../../pages/BookingsPage'
@@ -16,6 +25,7 @@ import { staffLink, staffToast } from '../../notifications/staffEvents'
 import i18n from '../../../i18n'
 import * as index from '..'
 import * as api from '../bookingApi'
+import { clearToasts, toastWith } from '../../../pages/queue/__tests__/testToasts'
 import BookingFlyout from '../BookingFlyout'
 import BookingPolicyPanel from '../BookingPolicyPanel'
 import PublicBookingManagePage from '../PublicBookingManagePage'
@@ -77,7 +87,7 @@ function server(routes) {
 }
 
 afterEach(() => {
-  toasts.length = 0
+  clearToasts()
   act(() => writeTouchMode('auto'))
   vi.unstubAllGlobals()
   window.history.replaceState({}, '', '/')
@@ -246,7 +256,7 @@ describe('BookingsPage', { timeout: 30_000 }, () => {
     expect(document.activeElement?.tagName).not.toBe('INPUT') // no keyboard opened by itself
     fireEvent.click(within(modal).getByTestId('booking-checkin-confirm'))
     await waitFor(() => expect(writes).toEqual([{ method: 'POST', path: '/booking/bookings/7/check-in/', body: {} }]))
-    await waitFor(() => expect(toasts.at(-1)?.title).toBe('PR-7K3Q: arrivata, in coda come partita n. 12.'))
+    expect(await toastWith('PR-7K3Q: arrivata, in coda come partita n. 12.')).toHaveAttribute('data-toast-color', 'green')
   })
 
   it('the list filters by state from the link of the staff notification', async () => {
@@ -292,7 +302,10 @@ describe('BookingFlyout', { timeout: 30_000 }, () => {
     const { unmount } = wrap(<BookingFlyout bookingId={7} user={office} onClose={vi.fn()} />)
     expect(await screen.findByTestId('booking-notification-booking_confirmed')).toHaveTextContent('Prenotazione confermata')
     fireEvent.click(screen.getByTestId('booking-flyout-cancel'))
-    expect(screen.getByTestId('booking-cancel-confirm')).toBeDisabled()
+    // without a reason nothing is sent
+    fireEvent.click(await screen.findByTestId('booking-cancel-confirm'))
+    await new Promise((resolve) => { setTimeout(resolve, 50) })
+    expect(writes).toEqual([])
     fireEvent.change(screen.getByTestId('booking-cancel-reason'), { target: { value: 'Linea ferma' } })
     fireEvent.click(screen.getByTestId('booking-cancel-confirm'))
     await waitFor(() => expect(writes).toEqual([{ method: 'POST', path: '/booking/bookings/7/cancel/', body: { reason: 'Linea ferma' } }]))
@@ -396,3 +409,129 @@ describe('public booking pages', { timeout: 30_000 }, () => {
     expect(screen.queryByTestId('public-booking-cancel')).toBeNull()
   })
 })
+
+describe('the office types a booking, closes a line and checks a customer in', { timeout: 30_000 }, () => {
+  const base = (extra = []) => [
+    ...extra,
+    ['/booking/overview/', overview({ enabled: true })],
+    ['/booking/slots/', { from: TODAY, to: TODAY, results: [slot(9), slot(10, { past: true })] }],
+    [/^GET \/booking\/bookings\/\?/, page([booking({ customer: { id: 22, customer_number: 'C0022', full_name: 'Cliente C0022' } })])],
+    ['/booking/calendars/', [{ id: 9, line_id: 4, line_code: 'L1', line_name: 'Linea 1', is_active: true, slot_minutes: 60, slot_capacity_kg: '800.000',
+      weekly_hours: { mon: [['08:00', '12:00']] }, min_kg: null, max_kg: null, valid_from: null, valid_to: null }]],
+  ]
+
+  it('types a booking on a slot of the day, beyond the capacity only with a reason, and shows its link once', async () => {
+    let attempts = 0
+    const { writes } = server(base([[/^POST \/booking\/bookings\/$/, () => {
+      attempts += 1
+      return attempts === 1
+        ? [{ code: 'slot_full', detail: 'Slot pieno.', overbookable: true, capacity_kg: '800.000', confirmed_kg: '600.000' }, 409]
+        : [booking({ code: 'PR-9ZZZ', manage_url: 'http://x/public/booking/manage?t=tok-9' }), 201]
+    }]]))
+    wrap(<BookingsPage user={office} />)
+    fireEvent.click(await screen.findByTestId('bookings-new'))
+    const flyout = await screen.findByTestId('booking-new-flyout')
+    const slotSelect = within(flyout).getByTestId('booking-new-slot')
+    await waitFor(() => expect(within(slotSelect).getAllByRole('option')).toHaveLength(2)) // "Scegli lo slot" and 09:00 (10:00 is past)
+    expect(slotSelect).toHaveTextContent('09:00-10:00 · liberi 300 kg')
+    fireEvent.change(slotSelect, { target: { value: `${TODAY}T09:00:00+01:00` } })
+    fireEvent.change(within(flyout).getByTestId('booking-new-kg'), { target: { value: '300' } })
+    fireEvent.change(within(flyout).getByTestId('booking-new-name'), { target: { value: 'Mario Rossi' } })
+    fireEvent.change(within(flyout).getByTestId('booking-new-phone'), { target: { value: '333 1234512' } })
+    fireEvent.click(within(flyout).getByTestId('booking-new-save'))
+    expect(await within(flyout).findByTestId('booking-new-overbook')).toHaveTextContent('Slot pieno: 600 kg confermati su 800 kg.')
+    // the reason first
+    fireEvent.click(within(flyout).getByTestId('booking-new-save'))
+    await new Promise((resolve) => { setTimeout(resolve, 50) })
+    expect(writes).toHaveLength(1)
+    fireEvent.change(within(flyout).getByTestId('booking-new-overbook-reason'), { target: { value: 'Cliente storico' } })
+    fireEvent.click(within(flyout).getByTestId('booking-new-save'))
+    expect(await within(flyout).findByTestId('booking-new-created')).toHaveTextContent('Prenotazione PR-9ZZZ registrata.')
+    expect(within(flyout).getByTestId('booking-new-link')).toHaveTextContent('http://x/public/booking/manage?t=tok-9')
+    const sent = {
+      line_id: 4, starts_at: `${TODAY}T09:00:00+01:00`, estimated_kg: '300', is_organic: false, certification: '', oil_destination: '',
+      contact_name: 'Mario Rossi', contact_phone: '333 1234512', contact_email: '', language: 'it', confirm: true,
+    }
+    expect(writes.map((item) => item.body)).toEqual([sent, { ...sent, overbook_reason: 'Cliente storico' }])
+    expect(within(flyout).queryByTestId('booking-new-save')).toBeNull()
+  })
+
+  it('opens a new booking on the slot tapped in the day', async () => {
+    server(base())
+    wrap(<BookingsPage user={office} />)
+    fireEvent.click(await screen.findByTestId('bookings-slot-09:00'))
+    const flyout = await screen.findByTestId('booking-new-flyout')
+    await waitFor(() => expect(within(flyout).getByTestId('booking-new-slot')).toHaveValue(`${TODAY}T09:00:00+01:00`))
+  })
+
+  it('moves the day back and forth, and back to today', async () => {
+    const { reads } = server(base())
+    wrap(<BookingsPage user={office} />)
+    await screen.findByTestId('bookings-day-row-PR-7K3Q')
+    const tomorrow = api.addDays(TODAY, 1)
+    fireEvent.click(screen.getByTestId('bookings-day-next'))
+    await waitFor(() => expect(screen.getByTestId('bookings-day-date')).toHaveValue(tomorrow))
+    await waitFor(() => expect(reads().some((url) => url.startsWith(`/booking/slots/?from=${tomorrow}&to=${tomorrow}`))).toBe(true))
+    fireEvent.click(screen.getByTestId('bookings-day-previous'))
+    fireEvent.click(screen.getByTestId('bookings-day-previous'))
+    await waitFor(() => expect(screen.getByTestId('bookings-day-date')).toHaveValue(api.addDays(TODAY, -1)))
+    fireEvent.click(screen.getByTestId('bookings-day-today'))
+    await waitFor(() => expect(screen.getByTestId('bookings-day-date')).toHaveValue(TODAY))
+  })
+
+  it('adds a closure of every line, says the bookings it covers, and deletes it', async () => {
+    let closures = []
+    const { writes } = server(base([
+      [/^POST \/booking\/closures\//, () => {
+        closures = [{ id: 5, calendar_id: null, starts_at: '2026-12-01T08:00:00+01:00', ends_at: '2026-12-01T12:00:00+01:00', reason: 'Manutenzione' }]
+        return [{ ...closures[0], warnings: [{ code: 'closure_has_bookings', count: 2 }] }, 201]
+      }],
+      [/^DELETE \/booking\/closures\/5\//, () => { closures = []; return [null, 204] }],
+      [/^GET \/booking\/closures\//, () => closures],
+    ]))
+    wrap(<BookingsPage user={office} />, '/bookings?tab=calendars')
+    expect(await screen.findByTestId('bookings-calendar-row-L1')).toBeInTheDocument()
+    fireEvent.change(screen.getByTestId('bookings-closure-starts'), { target: { value: '2026-12-01T08:00' } })
+    fireEvent.change(screen.getByTestId('bookings-closure-ends'), { target: { value: '2026-12-01T12:00' } })
+    fireEvent.change(screen.getByTestId('bookings-closure-reason'), { target: { value: 'Manutenzione' } })
+    fireEvent.click(screen.getByTestId('bookings-closure-add'))
+    expect(await screen.findByTestId('bookings-closure-warning')).toHaveTextContent('2')
+    expect(writes[0]).toEqual({ method: 'POST', path: '/booking/closures/', body: { calendar_id: null, starts_at: '2026-12-01T08:00:00', ends_at: '2026-12-01T12:00:00', reason: 'Manutenzione' } })
+    const row = await screen.findByTestId('bookings-closure-row-5')
+    expect(row).toHaveTextContent('Tutte le linee')
+    expect(row).toHaveTextContent('Manutenzione')
+    fireEvent.click(within(row).getByTestId('bookings-closure-delete-5'))
+    await waitFor(() => expect(writes.at(-1)).toEqual({ method: 'DELETE', path: '/booking/closures/5/', body: null }))
+    await waitFor(() => expect(screen.queryByTestId('bookings-closure-row-5')).toBeNull())
+  })
+
+  it("checks in the booking's customer with the consent the office records", async () => {
+    const { writes } = server(base([
+      [/^POST \/booking\/bookings\/7\/check-in\//, booking({ status: 'checked_in', queue_ticket: null, allowed_actions: [] })],
+    ]))
+    wrap(<BookingsPage user={office} />)
+    fireEvent.click(await screen.findByTestId('bookings-checkin-PR-7K3Q'))
+    const modal = await screen.findByTestId('booking-checkin-modal')
+    expect(modal).toHaveTextContent('Arrivo della prenotazione PR-7K3Q')
+    expect(within(modal).getByTestId('booking-checkin-customer')).toHaveAttribute('data-value', '22')
+    expect(within(modal).queryByTestId('booking-checkin-unmatched')).toBeNull()
+    fireEvent.click(within(modal).getByTestId('booking-checkin-consent-sms'))
+    fireEvent.click(within(modal).getByTestId('booking-checkin-confirm'))
+    await waitFor(() => expect(writes).toEqual([{ method: 'POST', path: '/booking/bookings/7/check-in/', body: { customer_id: 22, consent: { consent_sms: true, consent_email: false } } }]))
+    expect(await toastWith('PR-7K3Q: arrivata. La partita nascerà con la prima pesata del cliente.')).toBeInTheDocument()
+  })
+
+  it('searches the list by code and opens the booking of a row', async () => {
+    const { reads } = server(base([[/^GET \/booking\/bookings\/7\//, { ...booking(), notifications: [] }]]))
+    wrap(<BookingsPage user={office} />, '/bookings?tab=list')
+    await screen.findByTestId('booking-row-PR-7K3Q')
+    const search = screen.getByTestId('bookings-list-search')
+    fireEvent.change(search, { target: { value: 'PR-7K3Q' } })
+    fireEvent.keyDown(search, { key: 'Enter', code: 'Enter', keyCode: 13 })
+    fireEvent.keyUp(search, { key: 'Enter', code: 'Enter', keyCode: 13 })
+    await waitFor(() => expect(reads().some((url) => url.includes('search=PR-7K3Q'))).toBe(true))
+    fireEvent.click(await screen.findByTestId('booking-row-PR-7K3Q'))
+    expect(await screen.findByTestId('booking-flyout-details')).toHaveTextContent('Mario Rossi')
+  })
+})
+

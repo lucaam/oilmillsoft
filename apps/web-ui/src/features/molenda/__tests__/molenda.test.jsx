@@ -2,13 +2,14 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { EuiProvider } from '@elastic/eui'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const toasts = []
-vi.mock('../../../notifications/NotificationProvider', () => ({
-  useNotificationContext: () => ({ addToast: (toast) => toasts.push(toast) }),
-}))
+vi.mock('../../../notifications/NotificationProvider', async () => {
+  const { addToast } = await import('../../../pages/queue/__tests__/testToasts')
+  return { useNotificationContext: () => ({ addToast }) }
+})
 
 import undoStore from '../../../lib/undoStore'
 import DeliveryButton from '../DeliveryButton'
+import { clearToasts, toastWith } from '../../../pages/queue/__tests__/testToasts'
 
 const json = (body, status = 200) => ({ ok: status < 400, status, headers: new Headers(), json: async () => body })
 const as = (role) => ({ role, username: `e2e.${role}` })
@@ -69,7 +70,7 @@ let postAnswers
 beforeEach(() => {
   requests = []
   postAnswers = []
-  toasts.length = 0
+  clearToasts()
   base = { sian_mode: 't0a' }
   undoStore.clearLastAction()
   vi.stubGlobal('fetch', vi.fn(async (input, options = {}) => {
@@ -168,7 +169,7 @@ describe('DeliveryButton', { timeout: 30_000 }, () => {
     expect(posts()).toHaveLength(1)
     expect(posts()[0].body).toEqual({ payment_mode: 'oil', tank_id: 5 })
     expect(posts()[0].key).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4/)
-    expect(toasts.at(-1)).toMatchObject({ title: 'Consegna della partita #12 registrata', color: 'success' })
+    expect(await toastWith('Consegna della partita #12 registrata')).toHaveAttribute('data-toast-color', 'green')
     expect(undoStore.getLastAction()).toBeNull() // a delivery is undone on the card, never with the undo
     expect(screen.queryByTestId('delivery-modal')).toBeNull()
   })
@@ -200,7 +201,7 @@ describe('DeliveryButton', { timeout: 30_000 }, () => {
     fireEvent.click(radio(modal, 'delivery-payment-oil'))
     await waitFor(() => expect(within(modal).getByTestId('delivery-override')).toBeEnabled())
     fireEvent.click(within(modal).getByTestId('delivery-override'))
-    expect(within(modal).getByTestId('delivery-override-kg')).toHaveValue(3.78)
+    expect(within(modal).getByTestId('delivery-override-kg')).toHaveDisplayValue('3.78')
     fireEvent.change(within(modal).getByTestId('delivery-override-kg'), { target: { value: '4' } })
     await waitFor(() => expect(previews().at(-1)).toBe('?payment=oil&molenda_kg=4'))
     await waitFor(() => expect(statText(modal, 'delivery-molenda-kg')).toContain('4,00 kg'))
@@ -219,7 +220,7 @@ describe('DeliveryButton', { timeout: 30_000 }, () => {
     expect(within(modal).getByTestId('delivery-deposit-callout')).toHaveTextContent('Olio in deposito nella botte S1')
     fireEvent.click(radio(modal, 'delivery-payment-oil'))
     // the default withdrawal is the oil minus the molenda
-    await waitFor(() => expect(within(modal).getByTestId('delivery-withdraw-kg')).toHaveValue(34.01))
+    await waitFor(() => expect(within(modal).getByTestId('delivery-withdraw-kg')).toHaveDisplayValue('34.01'))
     expect(within(modal).getByTestId('delivery-tank')).toHaveTextContent('La stessa botte (S1)')
     fireEvent.change(within(modal).getByTestId('delivery-withdraw-kg'), { target: { value: '10' } })
     await waitFor(() => expect(statText(modal, 'delivery-kept-kg')).toContain('24,01 kg'))
@@ -373,7 +374,7 @@ describe('DeliveryButton', { timeout: 30_000 }, () => {
     fireEvent.click(screen.getByTestId('delivery-undo'))
     fireEvent.click(await screen.findByTestId('confirmModalConfirmButton'))
     await waitFor(() => expect(onChanged).toHaveBeenCalledTimes(1))
-    expect(toasts.at(-1)).toMatchObject({ title: 'Consegna della partita #12 annullata: la partita era già ritirata e resta ritirata', color: 'success' })
+    expect(await toastWith('Consegna della partita #12 annullata: la partita era già ritirata e resta ritirata')).toHaveAttribute('data-toast-color', 'green')
   })
 
   it('reports a refused undo with its reason', async () => {
@@ -383,7 +384,7 @@ describe('DeliveryButton', { timeout: 30_000 }, () => {
     wrap(<DeliveryButton ticket={settled} user={as('office')} onChanged={onChanged} />)
     fireEvent.click(screen.getByTestId('delivery-undo'))
     fireEvent.click(await screen.findByTestId('confirmModalConfirmButton'))
-    await waitFor(() => expect(toasts.at(-1)).toMatchObject({ title: 'Il credito della consegna ha già degli incassi: annullali prima.', color: 'danger' }))
+    expect(await toastWith('Il credito della consegna ha già degli incassi: annullali prima.')).toHaveAttribute('data-toast-color', 'red')
     expect(onChanged).not.toHaveBeenCalled()
   })
 })
