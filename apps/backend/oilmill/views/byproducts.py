@@ -42,7 +42,7 @@ def _date_param(request, name):
     try:
         return date.fromisoformat(value)
     except ValueError:
-        raise ByProductError(400, "invalid_date", f"Data non valida (AAAA-MM-GG): {name}.", field=name) from None
+        raise ByProductError(400, "invalid_date", "Data non valida (AAAA-MM-GG).", field=name) from None
 
 
 # --- payloads -----------------------------------------------------------------------------------

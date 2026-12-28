@@ -82,7 +82,7 @@ def _code(value):
 
     code = parse_text(value, "code", max_length=16, required=True)
     if not re.match(LINE_CODE_PATTERN, code):
-        raise QualityError(400, "invalid_value", "code: lettere, cifre, - e _ (al massimo 16).", field="code")
+        raise QualityError(400, "invalid_value", "Il codice ha lettere, cifre, - e _ (al massimo 16).", field="code")
     return code
 
 
@@ -134,7 +134,7 @@ def lines(params):
     active = (params.get("active") or "").strip()
     if active:
         if active not in ("true", "false"):
-            raise QualityError(400, "invalid_filters", "active: true o false.", field="active")
+            raise QualityError(400, "invalid_filters", "Indica vero o falso.", field="active")
         queryset = queryset.filter(is_active=active == "true")
     return queryset
 
@@ -148,11 +148,11 @@ def save_line(data, *, actor, pk=None):
     if unknown:
         raise QualityError(400, "unknown_field", f"{unknown[0]}: campo sconosciuto.", field=unknown[0])
     if not creating and "code" in data:
-        raise QualityError(400, "field_not_editable", "code: il codice di una linea non cambia.", field="code")
+        raise QualityError(400, "field_not_editable", "Il codice di una linea non cambia.", field="code")
     if creating:
         for field in ("code", "name"):
             if field not in data:
-                raise QualityError(400, "invalid_value", f"{field}: obbligatorio.", field=field)
+                raise QualityError(400, "invalid_value", "Valore obbligatorio.", field=field)
     changes = {field: parse(data[field]) for field, parse in LINE_FIELDS.items() if field in data}
     with transaction.atomic():
         if creating:
@@ -410,7 +410,7 @@ def millings(params):
     value = (params.get("ticket_id") or "").strip()
     if value:
         if not value.isdigit():
-            raise QualityError(400, "invalid_filters", "ticket_id: un id.", field="ticket_id")
+            raise QualityError(400, "invalid_filters", "Identificativo non valido.", field="ticket_id")
         queryset = queryset.filter(ticket_id=int(value))
 
     start = parse_day(params.get("from"), "from", required=False, not_future=False)
@@ -443,13 +443,13 @@ def _line(data, batch):
     if data.get("line_id") not in (None, ""):
         line = ProcessingLine.objects.filter(pk=parse_id(data.get("line_id"), "line_id")).first()
         if line is None:
-            raise QualityError(400, "invalid_value", "line_id: linea non trovata.", field="line_id")
+            raise QualityError(400, "invalid_value", "Linea non trovata.", field="line_id")
         return line
     if data.get("line") not in (None, ""):
         code = parse_text(data.get("line"), "line", max_length=16, required=True)
         line = ProcessingLine.objects.filter(code=code).first()
         if line is None:
-            raise QualityError(400, "invalid_value", "line: linea non trovata.", field="line")
+            raise QualityError(400, "invalid_value", "Linea non trovata.", field="line")
         return line
     line = ProcessingLine.for_batch(batch)
     if line is None:
@@ -471,7 +471,7 @@ def parse_reading(data, *, source):
     if batch_id is not None:
         batch = MillingBatch.objects.filter(pk=batch_id).first()
         if batch is None:
-            raise QualityError(400, "invalid_value", "milling_batch_id: molitura non trovata.", field="milling_batch_id")
+            raise QualityError(400, "invalid_value", "Molitura non trovata.", field="milling_batch_id")
     line = _line(data, batch)
     if batch is None:
         found = batch_at(line, moment)
@@ -536,7 +536,7 @@ def ingest(records, *, actor):
     "duplicates", "conflicts", "invalid", "results": [{index, source_ref, status, id?, code?,
     field?}]}``. Each record in its own savepoint; the millings touched recomputed afterwards, by id."""
     if not isinstance(records, list) or not records:
-        raise QualityError(400, "invalid_value", "readings: un elenco di letture.", field="readings")
+        raise QualityError(400, "invalid_value", "Indica un elenco di letture.", field="readings")
     if len(records) > INGEST_MAX:
         raise QualityError(400, "too_many", f"Al massimo {INGEST_MAX} letture per richiesta.", max=INGEST_MAX)
     results, touched, parsed = [], set(), []
@@ -610,14 +610,14 @@ def readings(params):
         value = (params.get(name) or "").strip()
         if value:
             if not value.isdigit():
-                raise QualityError(400, "invalid_filters", f"{name}: un id.", field=name)
+                raise QualityError(400, "invalid_filters", "Identificativo non valido.", field=name)
             queryset = queryset.filter(**{name: int(value)})
     source = (params.get("source") or "").strip()
     if source:
         queryset = queryset.filter(source=parse_choice(source, "source", R.SOURCE_CHOICES))
     voided = (params.get("voided") or "all").strip()
     if voided not in ("true", "false", "all"):
-        raise QualityError(400, "invalid_filters", "voided: true, false o all.", field="voided")
+        raise QualityError(400, "invalid_filters", "Indica true, false o all.", field="voided")
     if voided != "all":
         queryset = queryset.filter(voided_at__isnull=voided == "false")
     return queryset

@@ -58,7 +58,7 @@ def _date_param(request, name):
     try:
         return date.fromisoformat(value)
     except ValueError:
-        raise EInvoiceError(400, "invalid_date", f"Data non valida (AAAA-MM-GG): {name}.", field=name) from None
+        raise EInvoiceError(400, "invalid_date", "Data non valida (AAAA-MM-GG).", field=name) from None
 
 
 # --- payloads -----------------------------------------------------------------------------------
@@ -381,7 +381,7 @@ def _refresh(pk, data, actor):
 def _generate(pk, data, actor):
     link_payments = data.get("link_payments", True)
     if not isinstance(link_payments, bool):
-        raise EInvoiceError(400, "invalid_boolean", "link_payments: vero o falso.", field="link_payments")
+        raise EInvoiceError(400, "invalid_boolean", "Indica vero o falso.", field="link_payments")
     einvoice, warnings, linked = issue.generate(pk, actor=actor, link_payments=link_payments)
     return einvoice, warnings, {"linked_payment_ids": linked}
 
@@ -494,7 +494,7 @@ class ReceiptsUploadView(APIView):
         try:
             einvoice_id = int(einvoice_id) if einvoice_id not in (None, "") else None
         except (TypeError, ValueError):
-            return Response({"detail": "einvoice_id non valido.", "code": "invalid_id", "field": "einvoice_id"}, status=400)
+            return Response({"detail": "Identificativo della fattura non valido.", "code": "invalid_id", "field": "einvoice_id"}, status=400)
         results = []
         limit = archive.max_bytes()
         for upload in files:

@@ -278,12 +278,12 @@ def _text(body, name, max_length, *, required=False, code=None):
     if value is None:
         value = ""
     if not isinstance(value, str):
-        raise HaccpError(400, "invalid_text", f"Testo non valido: {name}.", field=name)
+        raise HaccpError(400, "invalid_text", "Testo non valido.", field=name)
     value = value.strip()
     if len(value) > max_length:
-        raise HaccpError(400, "text_too_long", f"Al massimo {max_length} caratteri: {name}.", field=name, max_length=max_length)
+        raise HaccpError(400, "text_too_long", f"Al massimo {max_length} caratteri.", field=name, max_length=max_length)
     if required and not value:
-        raise HaccpError(400, code or f"{name}_required", f"Obbligatorio: {name}.", field=name)
+        raise HaccpError(400, code or f"{name}_required", "Valore obbligatorio.", field=name)
     return value
 
 
@@ -301,9 +301,9 @@ def _id(value, name):
     try:
         number = int(value)
     except (TypeError, ValueError):
-        raise HaccpError(400, "invalid_parameter", f"Identificativo non valido: {name}.", field=name) from None
+        raise HaccpError(400, "invalid_parameter", "Identificativo non valido.", field=name) from None
     if number <= 0 or isinstance(value, bool):
-        raise HaccpError(400, "invalid_parameter", f"Identificativo non valido: {name}.", field=name)
+        raise HaccpError(400, "invalid_parameter", "Identificativo non valido.", field=name)
     return number
 
 
@@ -316,7 +316,7 @@ def _ids(value, name):
         except ValueError:
             value = [part for part in value.split(",") if part.strip()]
     if not isinstance(value, (list, tuple)) or len(value) > MAX_LINKS:
-        raise HaccpError(400, "invalid_parameter", f"Elenco non valido: {name}.", field=name)
+        raise HaccpError(400, "invalid_parameter", "Elenco non valido.", field=name)
     return sorted({_id(item, name) for item in value})
 
 
@@ -325,7 +325,7 @@ def _instant(value, name):
     if value in (None, ""):
         return None
     if not isinstance(value, str):
-        raise HaccpError(400, "invalid_date", f"Data non valida: {name}.", field=name)
+        raise HaccpError(400, "invalid_date", "Data non valida.", field=name)
     text = value.strip()
     try:
         parsed = parse_datetime(text)
@@ -335,7 +335,7 @@ def _instant(value, name):
     except ValueError:
         parsed = None
     if parsed is None:
-        raise HaccpError(400, "invalid_date", f"Data non valida: {name}.", field=name)
+        raise HaccpError(400, "invalid_date", "Data non valida.", field=name)
     if timezone.is_naive(parsed):
         parsed = timezone.make_aware(parsed)
     return parsed
@@ -351,7 +351,7 @@ def _day(value, name):
         except ValueError:
             parsed = None
     if parsed is None:
-        raise HaccpError(400, "invalid_date", f"Data non valida (AAAA-MM-GG): {name}.", field=name)
+        raise HaccpError(400, "invalid_date", "Data non valida (AAAA-MM-GG).", field=name)
     return parsed
 
 
@@ -1001,7 +1001,7 @@ def record_document(body, *, actor, file=None, personal=False):
         title = _text(body, "title", 200, required=True, code="title_required")
     for name in KIND_REQUIRED.get(kind, ()):
         if not fields.get(name):
-            raise HaccpError(400, f"{name}_required", f"Obbligatorio per questo documento: {name}.", field=name)
+            raise HaccpError(400, f"{name}_required", "Obbligatorio per questo documento.", field=name)
     register = HaccpRegisterType.objects.filter(code=KIND_REGISTERS.get(kind, "")).first()
     supersedes_id = _id(body.get("supersedes_id"), "supersedes_id")
     with transaction.atomic():

@@ -411,7 +411,7 @@ def _comune(data, field="comune_code", *, required=True):
 def _bool(data, field):
     value = data.get(field)
     if not isinstance(value, bool):
-        raise PomaceError(400, "invalid_value", f"{field}: true o false.", field=field)
+        raise PomaceError(400, "invalid_value", "Indica vero o falso.", field=field)
     return value
 
 
@@ -557,7 +557,7 @@ def _ordinance_values(data):
         raise PomaceError(400, "invalid_period", "Il periodo finisce dopo l'inizio.", field="valid_to")
     suspended = data.get("suspended", False)
     if not isinstance(suspended, bool):
-        raise PomaceError(400, "invalid_value", "suspended: true o false.", field="suspended")
+        raise PomaceError(400, "invalid_value", "Indica vero o falso.", field="suspended")
     values["suspended"] = suspended
     for field in ORDINANCE_LIMIT_FIELDS.values():
         values[field] = parse_decimal(data.get(field), field, places=3, maximum=Decimal("99999.999"), required=False)
@@ -628,7 +628,8 @@ def _plots(raw, comune_code):
             raise PomaceError(400, "parcel_other_comune", "Una comunicazione per comune: il terreno è di un altro comune.",
                               index=index, parcel_id=parcel.pk)
         if parcel.is_excluded:
-            raise PomaceError(409, "parcel_excluded", "Il terreno ha un'esclusione dell'art. 5 della L. 574/1996.",
+            # L. 574/1996 art. 5: the plots where the spreading is excluded
+            raise PomaceError(409, "parcel_excluded", "Il terreno è escluso dallo spandimento.",
                               parcel_id=parcel.pk, exclusions=exclusions_of(parcel))
         if (parcel.pk, material) in seen:
             raise PomaceError(400, "duplicate_plot", "Ogni terreno e materiale una sola volta.", index=index)
@@ -786,7 +787,7 @@ def _acknowledged(data) -> set:
     if isinstance(raw, str):
         raw = [raw]
     if not isinstance(raw, list) or not all(isinstance(item, str) for item in raw):
-        raise PomaceError(400, "invalid_value", "acknowledge: una lista di codici.", field="acknowledge")
+        raise PomaceError(400, "invalid_value", "Indica una lista di codici.", field="acknowledge")
     return set(raw)
 
 
@@ -811,8 +812,9 @@ def send_notice(notice_id, data, *, actor):
         warnings = notice_warnings(notice)
         pending = [item for item in warnings if item["code"] == REPORT_MISSING and REPORT_MISSING not in acknowledged]
         if pending:
+            # L. 574/1996 art. 3: the technical report goes with every notice
             raise PomaceError(409, "confirmation_required",
-                              "Manca la relazione tecnica (L. 574/1996 art. 3): conferma per segnare la comunicazione come inviata.",
+                              "Manca la relazione tecnica: conferma per segnare la comunicazione come inviata.",
                               warnings=pending)
         notice.status = SpreadingNotice.STATUS_SENT
         notice.sent_on = sent_on
@@ -877,8 +879,8 @@ def withdraw_notice(notice_id, data, *, actor):
 def _outside_year(notice, parcel, material, day):
     first, last = notice_year(notice)
     return PomaceError(409, "notice_missing",
-                       f"La comunicazione del terreno vale per l'anno di spandimento dal {first:%d/%m/%Y} al {last:%d/%m/%Y}: "
-                       f"per il {day:%d/%m/%Y} serve una nuova comunicazione al sindaco.",
+                       f"La comunicazione del terreno vale dal {first:%d/%m/%Y} al {last:%d/%m/%Y}: per il "
+                       f"{day:%d/%m/%Y} ne serve una nuova.",
                        reason="outside_notice_year", notice_id=notice.pk, parcel_id=parcel.pk, material=material,
                        year_from=first.isoformat(), year_to=last.isoformat())
 
@@ -937,9 +939,10 @@ def _declarations(data):
     ``declaration_required`` with the ``missing`` ones."""
     missing = [field for field in DECLARATIONS if data.get(field) is not True]
     if missing:
+        # L. 574/1996 art. 5 lett. c and e
         raise PomaceError(400, "declaration_required",
-                          "Dichiara le condizioni del giorno (L. 574/1996 art. 5 lett. c ed e): nessuna coltura orticola in "
-                          "atto e terreno non gelato, innevato, saturo d'acqua o inondato.", missing=missing)
+                          "Dichiara che non ci sono colture orticole e che il terreno non è gelato, innevato, saturo "
+                          "d'acqua o inondato.", missing=missing)
 
 
 def record_event(data, *, actor):
@@ -974,7 +977,8 @@ def record_event(data, *, actor):
         if parcel is None:
             raise PomaceError(400, "invalid_parcel", "Terreno non trovato o non attivo.", field="parcel_id")
         if parcel.is_excluded:
-            raise PomaceError(409, "parcel_excluded", "Il terreno ha un'esclusione dell'art. 5 della L. 574/1996.",
+            # L. 574/1996 art. 5: the plots where the spreading is excluded
+            raise PomaceError(409, "parcel_excluded", "Il terreno è escluso dallo spandimento.",
                               parcel_id=parcel.pk, exclusions=exclusions_of(parcel))
         suspension = suspension_of(parcel.comune_code, day)
         if suspension is not None:

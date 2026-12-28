@@ -117,24 +117,24 @@ def parse_decimal(value, field, *, places, maximum, allow_zero=False, required=T
     if value is None or value == "":
         if not required:
             return None
-        raise PomaceError(400, "invalid_quantity", f"Indica la quantità ({field}).", field=field)
+        raise PomaceError(400, "invalid_quantity", "Indica la quantità.", field=field)
     if isinstance(value, bool):
-        raise PomaceError(400, "invalid_decimal", f"Numero non valido ({field}).", field=field)
+        raise PomaceError(400, "invalid_decimal", "Numero non valido.", field=field)
     try:
         number = Decimal(str(value).strip())
     except (InvalidOperation, ValueError):
-        raise PomaceError(400, "invalid_decimal", f"Numero non valido ({field}).", field=field) from None
+        raise PomaceError(400, "invalid_decimal", "Numero non valido.", field=field) from None
     if not number.is_finite():
-        raise PomaceError(400, "invalid_decimal", f"Numero non valido ({field}).", field=field)
+        raise PomaceError(400, "invalid_decimal", "Numero non valido.", field=field)
     step = Decimal(1).scaleb(-places)
     try:
         rounded = number.quantize(step, rounding=ROUND_HALF_UP)
     except InvalidOperation:
-        raise PomaceError(400, "invalid_quantity", f"Quantità troppo grande ({field}).", field=field) from None
+        raise PomaceError(400, "invalid_quantity", "Quantità troppo grande.", field=field) from None
     if rounded != number:
-        raise PomaceError(400, "invalid_decimal", f"Al massimo {places} decimali ({field}).", field=field, places=places)
+        raise PomaceError(400, "invalid_decimal", f"Al massimo {places} decimali.", field=field, places=places)
     if rounded < 0 or (rounded == 0 and not allow_zero) or rounded > maximum:
-        raise PomaceError(400, "invalid_quantity", f"Quantità fuori dai limiti ({field}).", field=field)
+        raise PomaceError(400, "invalid_quantity", "Quantità fuori dai limiti.", field=field)
     return rounded
 
 
@@ -168,9 +168,9 @@ def text_field(data, field, maximum=TEXT_MAX, *, required=False, code=None):
     value = data.get(field)
     value = value.strip() if isinstance(value, str) else ("" if value in (None, "") else None)
     if value is None or len(value) > maximum:
-        raise PomaceError(400, "invalid_text", f"{field}: al massimo {maximum} caratteri.", field=field, max_length=maximum)
+        raise PomaceError(400, "invalid_text", f"Al massimo {maximum} caratteri.", field=field, max_length=maximum)
     if required and not value:
-        raise PomaceError(400, code or "invalid_text", f"Indica {field}.", field=field)
+        raise PomaceError(400, code or "invalid_text", "Valore obbligatorio.", field=field)
     return value
 
 
@@ -476,7 +476,7 @@ def set_ownership(ticket_id, value, *, actor):
     owner, unless the customer already took or sent some of it (409 ``pomace_already_moved``).
     Returns the ticket."""
     if value is not None and not isinstance(value, bool):
-        raise PomaceError(400, "invalid_value", "customer_keeps_pomace: true, false o null.", field="customer_keeps_pomace")
+        raise PomaceError(400, "invalid_value", "Indica true, false o null.", field="customer_keeps_pomace")
     policy = AdminPolicy.get_current()
     with transaction.atomic():
         # the ledger, then the partita (module doc): a return or a reversal holding the ledger takes

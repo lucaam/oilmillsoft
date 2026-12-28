@@ -301,8 +301,8 @@ def check_partite_free(ticket_ids, *, exclude=None, override_reason=""):
         state = states.get(ticket_id)
         if state is not None and state["certified"] > 0:
             raise EInvoiceError(409, "already_certified",
-                                "La partita è già certificata da un altro documento fiscale: solo un amministratore, "
-                                "con un motivo, può emettere comunque la fattura.",
+                                "La partita è già certificata da un altro documento: solo un amministratore, con un "
+                                "motivo, può fatturarla.",
                                 ticket_id=ticket_id, certified=text(state["certified"]))
 
 
@@ -606,8 +606,9 @@ def self_invoice_rates(lines, day) -> dict:
 def _self_invoice_line(ticket, data, day):
     customer = ticket.customer
     if customer.vat_regime != Customer.VAT_REGIME_AGRI_EXEMPT:
+        # art. 34 c. 6 DPR 633/72
         raise EInvoiceError(409, "self_invoice_not_exempt",
-                            "L'autofattura vale solo per un produttore agricolo esonerato (art. 34 c. 6).",
+                            "L'autofattura vale solo per un produttore agricolo esonerato.",
                             vat_regime=customer.vat_regime)
     settlement = OilSettlement.objects.select_related("ticket").filter(ticket_id=ticket.id).first()
     if settlement is None or not settlement.molenda_kg or settlement.molenda_kg <= 0:
@@ -803,7 +804,7 @@ def _ids(data, field, existing):
     if raw in (None, ""):
         return []
     if not isinstance(raw, list):
-        raise EInvoiceError(400, "invalid_id", f"{field}: un elenco di identificativi.", field=field)
+        raise EInvoiceError(400, "invalid_id", "Indica un elenco di identificativi.", field=field)
     ids = [parse_id(value, field) for value in raw]
     if len(set(ids)) != len(ids):
         raise EInvoiceError(400, "invalid_id", "Un elemento compare due volte.", field=field)
@@ -905,8 +906,9 @@ def _purchase_lines(einvoice, data):
         raise EInvoiceError(400, "customer_mismatch", "Un'autofattura è di un solo produttore.")
     supplier = (intakes or purchases)[0].supplier
     if supplier.vat_regime != Customer.VAT_REGIME_AGRI_EXEMPT:
-        raise EInvoiceError(409, "self_invoice_not_exempt", "L'autofattura vale solo per un produttore agricolo esonerato "
-                            "(art. 34 c. 6).", vat_regime=supplier.vat_regime)
+        # art. 34 c. 6 DPR 633/72
+        raise EInvoiceError(409, "self_invoice_not_exempt", "L'autofattura vale solo per un produttore agricolo esonerato.",
+                            vat_regime=supplier.vat_regime)
     day = _day(einvoice)
     lines = []
     olives_rate = compensation_rate(day, thresholds.AGRI_COMPENSATION_OLIVES) if intakes else None
@@ -1014,7 +1016,7 @@ def create(data, *, actor):
             if mode is None:
                 mode = policy.price_list_vat_mode != AdminPolicy.VAT_EXCLUDED
             if not isinstance(mode, bool):
-                raise EInvoiceError(400, "invalid_boolean", "prices_include_vat: vero o falso.", field="prices_include_vat")
+                raise EInvoiceError(400, "invalid_boolean", "Indica vero o falso.", field="prices_include_vat")
             einvoice.prices_include_vat = mode
             lines = _free_lines(data.get("lines"), customer, prices_include_vat=mode, day=_day(einvoice))
         else:
@@ -1183,7 +1185,7 @@ def _apply_descriptions(data, lines):
         return
     raw = data.get("descriptions")
     if not isinstance(raw, dict):
-        raise EInvoiceError(400, "invalid_line", "descriptions: {numero di riga: testo}.", field="descriptions")
+        raise EInvoiceError(400, "invalid_line", "Le descrizioni vanno date come {numero di riga: testo}.", field="descriptions")
     by_number = {line.line_number or index: line for index, line in enumerate(lines, start=1)}
     for key, value in raw.items():
         line = by_number.get(int(key)) if str(key).isdigit() else None
@@ -1222,7 +1224,7 @@ def update(einvoice_id, data, *, actor):
                 einvoice.customer = customer
             if "prices_include_vat" in data:
                 if not isinstance(data.get("prices_include_vat"), bool):
-                    raise EInvoiceError(400, "invalid_boolean", "prices_include_vat: vero o falso.",
+                    raise EInvoiceError(400, "invalid_boolean", "Indica vero o falso.",
                                         field="prices_include_vat")
                 if data["prices_include_vat"] != einvoice.prices_include_vat and "lines" not in data:
                     raise EInvoiceError(400, "lines_required", "Cambiando la modalità IVA invia di nuovo le righe.",

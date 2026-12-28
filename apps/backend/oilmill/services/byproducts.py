@@ -234,8 +234,7 @@ def _check_scope(name, kind):
     if kind == ByProduct.KIND_OTHER and NOT_SOLID_BYPRODUCT.search(name or ""):
         raise ByProductError(
             400, "kind_not_solid_byproduct",
-            "Sansa e acque di vegetazione non sono sottoprodotti solidi di questo registro: hanno i loro codici SIAN "
-            "(G*/TG*) e le loro regole, anche per lo spandimento.",
+            "Sansa e acque di vegetazione hanno i loro registri: non sono articoli dei sottoprodotti.",
             field="name",
         )
 
@@ -244,7 +243,7 @@ def _product_text(data, field, maximum, *, required):
     value = data.get(field)
     value = value.strip() if isinstance(value, str) else ""
     if (required and not value) or len(value) > maximum:
-        raise ByProductError(400, "invalid_product", f"{field}: da 1 a {maximum} caratteri.", field=field)
+        raise ByProductError(400, "invalid_product", f"Da 1 a {maximum} caratteri.", field=field)
     return value
 
 
@@ -288,7 +287,7 @@ def create_product(data, *, actor):
     weight = parse_weight(data.get("unit_weight_kg"))
     is_active = data.get("is_active", True)
     if not isinstance(is_active, bool):
-        raise ByProductError(400, "invalid_product", "is_active: vero o falso.", field="is_active")
+        raise ByProductError(400, "invalid_product", "Indica vero o falso.", field="is_active")
     classification = _classification_values(data, ByProduct.CLASSIFICATION_UNVERIFIED)
     with transaction.atomic():
         if ByProduct.objects.filter(code__iexact=code).exists():
@@ -328,7 +327,7 @@ def update_product(product_id, data, *, actor):
             _check_scope(product.name, product.kind)
         if "is_active" in data:
             if not isinstance(data["is_active"], bool):
-                raise ByProductError(400, "invalid_product", "is_active: vero o falso.", field="is_active")
+                raise ByProductError(400, "invalid_product", "Indica vero o falso.", field="is_active")
             product.is_active = data["is_active"]
             fields.append("is_active")
         in_use = BM.objects.filter(product=product).exists() or ByProductSaleLine.objects.filter(product=product).exists()
@@ -579,7 +578,7 @@ def _optional_text(data, field, maximum):
     value = data.get(field)
     value = value.strip() if isinstance(value, str) else ""
     if len(value) > maximum:
-        raise ByProductError(400, f"invalid_{field}", f"{field}: al massimo {maximum} caratteri.", field=field)
+        raise ByProductError(400, f"invalid_{field}", f"Al massimo {maximum} caratteri.", field=field)
     return value
 
 
@@ -632,8 +631,9 @@ def record_sale(data, *, actor):
                                      product_id=product.id)
             if product.classification == ByProduct.CLASSIFICATION_UNVERIFIED:
                 if policy.byproduct_unverified_sale == AdminPolicy.BYPRODUCT_SALE_BLOCK:
+                    # D.Lgs. 152/2006 art. 184-bis: a by-product until classified so
                     raise ByProductError(409, "product_unverified",
-                                         f"{product.code} non è verificato come sottoprodotto (art. 184-bis): vendita bloccata.",
+                                         f"{product.code} non è verificato come sottoprodotto: vendita bloccata.",
                                          product_id=product.id)
                 warning = {"code": UNVERIFIED_WARNING, "severity": "warning", "product_id": product.id}
                 if policy.byproduct_unverified_sale == AdminPolicy.BYPRODUCT_SALE_CONFIRM:

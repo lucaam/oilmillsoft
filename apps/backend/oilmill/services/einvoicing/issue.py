@@ -706,8 +706,8 @@ def discard(einvoice_id, data, *, actor):
     with transaction.atomic():
         einvoice = drafts.locked(einvoice_id)
         if einvoice.status != EInvoice.STATUS_REJECTED:
-            raise EInvoiceError(409, "not_rejected", "Si scarta solo una fattura rifiutata dallo SdI (una bozza si "
-                                "elimina, una fattura emessa si annulla con una nota di credito).", status=einvoice.status)
+            raise EInvoiceError(409, "not_rejected", "Si scarta solo una fattura rifiutata dallo SdI.",
+                                status=einvoice.status)
         if einvoice.fiscal_document is not None and einvoice.fiscal_document.voided_at is None:
             credits.void_document(einvoice.fiscal_document_id, {"void_kind": "entry_error", "reason": reason}, actor=actor,
                                   allow_sdi=True)

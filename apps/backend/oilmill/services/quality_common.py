@@ -46,14 +46,14 @@ def column_text(value, decimal_places):
 def parse_id(value, field, *, required=True):
     if value in (None, ""):
         if required:
-            raise QualityError(400, "invalid_value", f"{field}: un id.", field=field)
+            raise QualityError(400, "invalid_value", "Identificativo non valido.", field=field)
         return None
     if isinstance(value, bool):
-        raise QualityError(400, "invalid_value", f"{field}: un id.", field=field)
+        raise QualityError(400, "invalid_value", "Identificativo non valido.", field=field)
     if isinstance(value, str) and value.strip().isdigit():
         value = int(value.strip())
     if not isinstance(value, int) or value <= 0:
-        raise QualityError(400, "invalid_value", f"{field}: un id.", field=field)
+        raise QualityError(400, "invalid_value", "Identificativo non valido.", field=field)
     return value
 
 
@@ -64,23 +64,23 @@ def parse_decimal(value, field, *, decimal_places, max_digits, minimum=None, max
     the column's decimals. None or "" is None unless ``required``."""
     if value is None or value == "":
         if required:
-            raise QualityError(400, code, f"{field}: obbligatorio.", field=field)
+            raise QualityError(400, code, "Valore obbligatorio.", field=field)
         return None
     if isinstance(value, bool) or not isinstance(value, (str, int, float, Decimal)):
-        raise QualityError(400, code, f"{field}: un numero.", field=field)
+        raise QualityError(400, code, "Indica un numero.", field=field)
     try:
         number = Decimal(str(value).strip().replace(",", "."))
     except (InvalidOperation, ValueError):
-        raise QualityError(400, code, f"{field}: un numero.", field=field) from None
+        raise QualityError(400, code, "Indica un numero.", field=field) from None
     if not number.is_finite():
-        raise QualityError(400, code, f"{field}: un numero.", field=field)
+        raise QualityError(400, code, "Indica un numero.", field=field)
     places = Decimal(1).scaleb(-decimal_places)
     try:
         rounded = number.quantize(places)
     except InvalidOperation:
-        raise QualityError(400, code, f"{field}: valore troppo grande.", field=field) from None
+        raise QualityError(400, code, "Valore troppo grande.", field=field) from None
     if rounded != number:
-        raise QualityError(400, "invalid_decimal", f"{field}: al massimo {decimal_places} decimali.", field=field,
+        raise QualityError(400, "invalid_decimal", f"Al massimo {decimal_places} decimali.", field=field,
                            decimal_places=decimal_places)
     if len(rounded.as_tuple().digits) > max_digits or (minimum is not None and rounded < minimum) or (
             maximum is not None and rounded > maximum):
@@ -89,26 +89,26 @@ def parse_decimal(value, field, *, decimal_places, max_digits, minimum=None, max
             bounds["min"] = str(minimum)
         if maximum is not None:
             bounds["max"] = str(maximum)
-        raise QualityError(400, code, f"{field}: valore fuori dai limiti ammessi.", field=field, **bounds)
+        raise QualityError(400, code, "Valore fuori dai limiti ammessi.", field=field, **bounds)
     return rounded
 
 
 def parse_day(value, field, *, required=True, not_future=True, default=None):
     if value in (None, ""):
         if required:
-            raise QualityError(400, "invalid_date", f"{field}: una data AAAA-MM-GG.", field=field)
+            raise QualityError(400, "invalid_date", "Data non valida (AAAA-MM-GG).", field=field)
         return default
     try:
         day = value if isinstance(value, date) and not isinstance(value, datetime) else parse_date(str(value))
     except ValueError:
         day = None
     if day is None:
-        raise QualityError(400, "invalid_date", f"{field}: una data AAAA-MM-GG.", field=field)
+        raise QualityError(400, "invalid_date", "Data non valida (AAAA-MM-GG).", field=field)
     today = timezone.localdate()
     if not_future and day > today:
-        raise QualityError(400, "invalid_date", f"{field}: la data non può essere futura.", field=field)
+        raise QualityError(400, "invalid_date", "La data non può essere futura.", field=field)
     if day < today - timedelta(days=MAX_BACK_DAYS * 3):
-        raise QualityError(400, "invalid_date", f"{field}: data troppo vecchia.", field=field)
+        raise QualityError(400, "invalid_date", "Data troppo vecchia.", field=field)
     return day
 
 
@@ -119,7 +119,7 @@ def parse_moment(value, field, *, required=False, default_now=True):
     now = timezone.now()
     if value in (None, ""):
         if required:
-            raise QualityError(400, "invalid_date", f"{field}: data e ora obbligatorie.", field=field)
+            raise QualityError(400, "invalid_date", "Indica data e ora.", field=field)
         return now if default_now else None
     raw = value.strip() if isinstance(value, str) else ""
     try:
@@ -135,11 +135,11 @@ def parse_moment(value, field, *, required=False, default_now=True):
     except ValueError:
         moment = None
     if moment is None:
-        raise QualityError(400, "invalid_date", f"{field}: data e ora ISO 8601.", field=field)
+        raise QualityError(400, "invalid_date", "Data e ora non valide.", field=field)
     if moment > now + CLOCK_SKEW:
-        raise QualityError(400, "invalid_date", f"{field}: non può essere nel futuro.", field=field)
+        raise QualityError(400, "invalid_date", "Non può essere nel futuro.", field=field)
     if moment < now - timedelta(days=MAX_BACK_DAYS):
-        raise QualityError(400, "invalid_date", f"{field}: al massimo un anno fa.", field=field)
+        raise QualityError(400, "invalid_date", "Al massimo un anno fa.", field=field)
     return min(moment, now)
 
 
@@ -147,14 +147,14 @@ def parse_text(value, field, *, max_length, required=False, multiline=False):
     if value is None:
         value = ""
     if not isinstance(value, str) or "\x00" in value:
-        raise QualityError(400, "invalid_value", f"{field}: un testo.", field=field)
+        raise QualityError(400, "invalid_value", "Testo non valido.", field=field)
     value = value.strip()
     if not multiline:
         value = " ".join(value.split())
     if required and not value:
-        raise QualityError(400, "invalid_value", f"{field}: obbligatorio.", field=field)
+        raise QualityError(400, "invalid_value", "Valore obbligatorio.", field=field)
     if len(value) > max_length:
-        raise QualityError(400, "invalid_value", f"{field}: al massimo {max_length} caratteri.", field=field,
+        raise QualityError(400, "invalid_value", f"Al massimo {max_length} caratteri.", field=field,
                            max_length=max_length)
     return value
 
@@ -171,7 +171,7 @@ def parse_reason(value, *, field="reason", required=True, code="reason_required"
 
 def parse_bool(value, field):
     if not isinstance(value, bool):
-        raise QualityError(400, "invalid_value", f"{field}: vero o falso.", field=field)
+        raise QualityError(400, "invalid_value", "Indica vero o falso.", field=field)
     return value
 
 
@@ -180,7 +180,7 @@ def parse_choice(value, field, choices, *, allow_blank=False):
     if value in (None, "") and allow_blank:
         return ""
     if not isinstance(value, str) or value not in allowed:
-        raise QualityError(400, "invalid_value", f"{field}: uno di {', '.join(code for code in allowed if code)}.",
+        raise QualityError(400, "invalid_value", f"Valore non valido: uno di {', '.join(code for code in allowed if code)}.",
                            field=field, allowed=[code for code in allowed if code])
     return value
 
@@ -190,7 +190,7 @@ def parse_codes(value, field="acknowledge"):
     if value in (None, ""):
         return set()
     if not isinstance(value, (list, tuple)) or len(value) > 20 or not all(isinstance(item, str) and item for item in value):
-        raise QualityError(400, "invalid_value", f"{field}: un elenco di codici.", field=field)
+        raise QualityError(400, "invalid_value", "Indica un elenco di codici.", field=field)
     return {item.strip() for item in value}
 
 

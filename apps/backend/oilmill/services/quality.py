@@ -351,7 +351,7 @@ def _changes(data, parsers, *, creating):
     if unknown:
         raise QualityError(400, "unknown_field", f"{unknown[0]}: campo sconosciuto.", field=unknown[0])
     if creating and "name" not in data:
-        raise QualityError(400, "invalid_value", "name: obbligatorio.", field="name")
+        raise QualityError(400, "invalid_value", "Indica il nome.", field="name")
     changes = {field: parse(data[field]) for field, parse in parsers.items() if field in data}
     if not creating and not changes:
         raise QualityError(400, "nothing_to_change", "Nessun campo da modificare.")
@@ -415,7 +415,7 @@ def _active_filter(queryset, params):
     active = (params.get("active") or "").strip()
     if active:
         if active not in ("true", "false"):
-            raise QualityError(400, "invalid_filters", "active: true o false.", field="active")
+            raise QualityError(400, "invalid_filters", "Indica vero o falso.", field="active")
         queryset = queryset.filter(is_active=active == "true")
     return queryset
 
@@ -464,7 +464,7 @@ def _laboratory(value, field="laboratory_id", *, required=False):
         return None
     laboratory = Laboratory.objects.filter(pk=laboratory_id).first()
     if laboratory is None:
-        raise QualityError(400, "invalid_value", f"{field}: laboratorio non trovato.", field=field)
+        raise QualityError(400, "invalid_value", "Laboratorio non trovato.", field=field)
     if not laboratory.is_active:
         raise QualityError(400, "inactive", "Il laboratorio è disattivato.", field=field, laboratory_id=laboratory.id)
     return laboratory
@@ -476,7 +476,7 @@ def _panel(value, field="panel_id"):
         return None
     panel = TastingPanel.objects.filter(pk=panel_id).first()
     if panel is None:
-        raise QualityError(400, "invalid_value", f"{field}: panel non trovato.", field=field)
+        raise QualityError(400, "invalid_value", "Panel non trovato.", field=field)
     if not panel.is_active:
         raise QualityError(400, "inactive", "Il panel è disattivato.", field=field, panel_id=panel.id)
     return panel
@@ -493,13 +493,13 @@ def _subject(data, moment):
         tank_id = parse_id(data.get("tank_id"), "tank_id")
         tank = StorageTank.objects.filter(pk=tank_id).first()
         if tank is None:
-            raise QualityError(400, "invalid_value", "tank_id: botte non trovata.", field="tank_id")
+            raise QualityError(400, "invalid_value", "Botte non trovata.", field="tank_id")
         customer_id = parse_id(data.get("customer_id"), "customer_id", required=False)
         owner = None
         if customer_id is not None:
             owner = Customer.objects.filter(pk=customer_id).first()
             if owner is None:
-                raise QualityError(400, "invalid_value", "customer_id: cliente non trovato.", field="customer_id")
+                raise QualityError(400, "invalid_value", "Cliente non trovato.", field="customer_id")
         kg = stock_at(tank.id, customer_id, moment)
         if kg <= 0:
             raise QualityError(409, "no_stock", "Il proprietario non aveva olio in questa botte in quel momento.", tank_id=tank.id,
@@ -511,7 +511,7 @@ def _subject(data, moment):
         ticket_id = parse_id(data.get("ticket_id"), "ticket_id")
         ticket = QueueTicket.objects.select_related("customer").filter(pk=ticket_id).first()
         if ticket is None:
-            raise QualityError(400, "invalid_value", "ticket_id: partita non trovata.", field="ticket_id")
+            raise QualityError(400, "invalid_value", "Partita non trovata.", field="ticket_id")
         batch = getattr(ticket, "batch", None)
         kg = None
         if batch is not None:
@@ -520,7 +520,7 @@ def _subject(data, moment):
     run_id = parse_id(data.get("bottling_run_id"), "bottling_run_id")
     run = BottlingRun.objects.select_related("owner").filter(pk=run_id).first()
     if run is None:
-        raise QualityError(400, "invalid_value", "bottling_run_id: lotto non trovato.", field="bottling_run_id")
+        raise QualityError(400, "invalid_value", "Lotto non trovato.", field="bottling_run_id")
     if run.reversed_at is not None:
         raise QualityError(409, "lot_reversed", "Il lotto è stato stornato.", bottling_run_id=run.id)
     return {"bottling_run": run}, run.owner, run.bulk_kg
@@ -541,7 +541,7 @@ def create_sample(data, *, actor):
     day = local_day(moment)
     aliquots = data.get("aliquot_count", 1)
     if isinstance(aliquots, bool) or not isinstance(aliquots, int) or not 1 <= aliquots <= ALIQUOTS_MAX:
-        raise QualityError(400, "invalid_value", f"aliquot_count: da 1 a {ALIQUOTS_MAX}.", field="aliquot_count")
+        raise QualityError(400, "invalid_value", f"Le aliquote vanno da 1 a {ALIQUOTS_MAX}.", field="aliquot_count")
     fields = {
         "purpose": purpose,
         "sampled_at": moment,
@@ -557,7 +557,7 @@ def create_sample(data, *, actor):
         "notes": parse_text(data.get("notes"), "notes", max_length=2000, multiline=True),
     }
     if fields["sent_to_lab_on"] is not None and fields["laboratory"] is None:
-        raise QualityError(400, "invalid_value", "laboratory_id: indica il laboratorio a cui è inviato.", field="laboratory_id")
+        raise QualityError(400, "invalid_value", "Indica il laboratorio a cui è inviato.", field="laboratory_id")
     if purpose == OilSample.PURPOSE_OFFICIAL_CONTROL and not fields["operator_aliquot_location"]:
         raise QualityError(400, "aliquot_location_required", "Controllo ufficiale: indica dove è custodita l'aliquota lasciata "
                                                              "all'operatore.", field="operator_aliquot_location")
@@ -618,7 +618,7 @@ def update_sample(pk, data, *, actor):
             changes["notes"] = parse_text(data["notes"], "notes", max_length=2000, multiline=True)
         laboratory_id = changes.get("laboratory_id", sample.laboratory_id)
         if changes.get("sent_to_lab_on", sample.sent_to_lab_on) is not None and laboratory_id is None:
-            raise QualityError(400, "invalid_value", "laboratory_id: indica il laboratorio a cui è inviato.", field="laboratory_id")
+            raise QualityError(400, "invalid_value", "Indica il laboratorio a cui è inviato.", field="laboratory_id")
         if sample.purpose == OilSample.PURPOSE_OFFICIAL_CONTROL and not changes.get("operator_aliquot_location",
                                                                                       sample.operator_aliquot_location):
             raise QualityError(400, "aliquot_location_required", "Controllo ufficiale: indica dove è custodita l'aliquota.",
@@ -665,7 +665,7 @@ def samples(params):
         value = (params.get(name) or "").strip()
         if value:
             if not value.isdigit():
-                raise QualityError(400, "invalid_filters", f"{name}: un id.", field=name)
+                raise QualityError(400, "invalid_filters", "Identificativo non valido.", field=name)
             items = items.filter(**{lookup: int(value)})
     if (params.get("owner") or "").strip() == "mill":
         items = items.filter(owner__isnull=True, tank__isnull=False)
@@ -677,7 +677,7 @@ def samples(params):
         items = items.filter(code__icontains=code[:24])
     voided = (params.get("voided") or "false").strip()
     if voided not in ("true", "false", "all"):
-        raise QualityError(400, "invalid_filters", "voided: true, false o all.", field="voided")
+        raise QualityError(400, "invalid_filters", "Indica true, false o all.", field="voided")
     if voided != "all":
         items = items.filter(voided_at__isnull=voided == "false")
     return items
@@ -753,7 +753,7 @@ def _wavelength(data, values):
     wavelength = data.get("k_ext_wavelength") or ""
     if values["k_ext"] is None:
         if wavelength:
-            raise QualityError(400, "invalid_value", "k_ext_wavelength: solo con il valore di K268/K270.", field="k_ext_wavelength")
+            raise QualityError(400, "invalid_value", "La lunghezza d'onda va con il valore di K268/K270.", field="k_ext_wavelength")
         return ""
     return parse_choice(wavelength, "k_ext_wavelength", [OilAnalysis.K268, OilAnalysis.K270])
 
@@ -762,12 +762,12 @@ def _extra(value):
     if value in (None, ""):
         return {}
     if not isinstance(value, dict) or len(value) > EXTRA_MAX:
-        raise QualityError(400, "invalid_value", f"extra_results: al massimo {EXTRA_MAX} parametri.", field="extra_results")
+        raise QualityError(400, "invalid_value", f"Al massimo {EXTRA_MAX} parametri aggiuntivi.", field="extra_results")
     extra = {}
     for name, result in value.items():
         key = parse_text(name, "extra_results", max_length=60, required=True)
         if not isinstance(result, (str, int)) or isinstance(result, bool):
-            raise QualityError(400, "invalid_value", "extra_results: i valori come testo.", field="extra_results")
+            raise QualityError(400, "invalid_value", "I valori dei parametri aggiuntivi sono testi.", field="extra_results")
         extra[key] = parse_text(str(result), "extra_results", max_length=30)
     return extra
 
@@ -801,7 +801,7 @@ def create_analysis(data, *, actor):
     with transaction.atomic():
         sample = OilSample.objects.select_for_update(of=("self",)).select_related("laboratory").filter(pk=sample_id).first()
         if sample is None:
-            raise QualityError(400, "invalid_value", "sample_id: campione non trovato.", field="sample_id")
+            raise QualityError(400, "invalid_value", "Campione non trovato.", field="sample_id")
         if sample.voided_at is not None:
             raise QualityError(409, "sample_voided", "Il campione è stornato.", sample_id=sample.id)
         if report_date < sampling_day(sample):
@@ -899,7 +899,7 @@ def analyses(params):
         value = (params.get(name) or "").strip()
         if value:
             if not value.isdigit():
-                raise QualityError(400, "invalid_filters", f"{name}: un id.", field=name)
+                raise QualityError(400, "invalid_filters", "Identificativo non valido.", field=name)
             match = Q()
             for field in fields:
                 match |= Q(**{field: int(value)})
@@ -913,7 +913,7 @@ def analyses(params):
         items = items.filter(voided_at__isnull=True, sample__voided_at__isnull=True)
     voided = (params.get("voided") or "all").strip()
     if voided not in ("true", "false", "all"):
-        raise QualityError(400, "invalid_filters", "voided: true, false o all.", field="voided")
+        raise QualityError(400, "invalid_filters", "Indica true, false o all.", field="voided")
     if voided != "all":
         items = items.filter(voided_at__isnull=voided == "false")
     return items
@@ -1100,7 +1100,7 @@ def classification_check(data, *, tank, owner, day, category_to, category_from, 
                                                                                          "sample__laboratory")
                     .filter(pk=analysis_id).first())
         if analysis is None:
-            raise QualityError(400, "invalid_value", "analysis_id: analisi non trovata.", field="analysis_id")
+            raise QualityError(400, "invalid_value", "Analisi non trovata.", field="analysis_id")
         sample = analysis.sample
         if analysis.voided_at is not None or sample.voided_at is not None:
             raise QualityError(409, "analysis_voided", "L'analisi (o il suo campione) è stornata.", analysis_id=analysis.id)

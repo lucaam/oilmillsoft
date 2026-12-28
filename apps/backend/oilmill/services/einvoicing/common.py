@@ -52,25 +52,25 @@ def parse_decimal(value, field, *, places, minimum=None, maximum=None, required=
     ``minimum``/``maximum``. None when absent and not ``required``."""
     if value is None or value == "":
         if required:
-            raise EInvoiceError(400, code, f"Valore mancante ({field}).", field=field)
+            raise EInvoiceError(400, code, "Valore mancante.", field=field)
         return None
     if isinstance(value, bool) or not isinstance(value, (str, int, float, Decimal)):
-        raise EInvoiceError(400, code, f"Valore non valido ({field}).", field=field)
+        raise EInvoiceError(400, code, "Valore non valido.", field=field)
     try:
         number = Decimal(str(value).strip())
     except (InvalidOperation, ValueError):
-        raise EInvoiceError(400, code, f"Valore non valido ({field}).", field=field) from None
+        raise EInvoiceError(400, code, "Valore non valido.", field=field) from None
     if not number.is_finite():
-        raise EInvoiceError(400, code, f"Valore non valido ({field}).", field=field)
+        raise EInvoiceError(400, code, "Valore non valido.", field=field)
     step = Decimal(1).scaleb(-places)
     try:
         rounded = number.quantize(step, rounding=ROUND_HALF_UP)
     except InvalidOperation:
-        raise EInvoiceError(400, code, f"Valore troppo grande ({field}).", field=field) from None
+        raise EInvoiceError(400, code, "Valore troppo grande.", field=field) from None
     if rounded != number:
-        raise EInvoiceError(400, code, f"Al massimo {places} decimali ({field}).", field=field, places=places)
+        raise EInvoiceError(400, code, f"Al massimo {places} decimali.", field=field, places=places)
     if (minimum is not None and rounded < minimum) or (maximum is not None and rounded > maximum):
-        raise EInvoiceError(400, code, f"Valore fuori dall'intervallo ammesso ({field}).", field=field)
+        raise EInvoiceError(400, code, "Valore fuori dall'intervallo ammesso.", field=field)
     return rounded
 
 
@@ -80,7 +80,7 @@ def parse_day(value, field, *, default=None, allow_future=False):
     if value is None or value == "":
         if default is not None:
             return default
-        raise EInvoiceError(400, "invalid_date", f"Data mancante ({field}).", field=field)
+        raise EInvoiceError(400, "invalid_date", "Data mancante.", field=field)
     if isinstance(value, date):
         day = value
     else:
@@ -89,9 +89,9 @@ def parse_day(value, field, *, default=None, allow_future=False):
         except ValueError:
             day = None
     if day is None:
-        raise EInvoiceError(400, "invalid_date", f"Data non valida, AAAA-MM-GG ({field}).", field=field)
+        raise EInvoiceError(400, "invalid_date", "Data non valida (AAAA-MM-GG).", field=field)
     if not allow_future and day > timezone.localdate():
-        raise EInvoiceError(400, "date_in_future", f"La data non può essere futura ({field}).", field=field)
+        raise EInvoiceError(400, "date_in_future", "La data non può essere futura.", field=field)
     return day
 
 
@@ -99,7 +99,7 @@ def parse_id(value, field):
     if isinstance(value, str) and value.strip().isdigit():
         value = int(value)
     if not isinstance(value, int) or isinstance(value, bool) or value < 1:
-        raise EInvoiceError(400, "invalid_id", f"Identificativo non valido ({field}).", field=field)
+        raise EInvoiceError(400, "invalid_id", "Identificativo non valido.", field=field)
     return value
 
 
@@ -107,10 +107,10 @@ def optional_text(value, field, maximum, *, code="invalid_text"):
     if value is None:
         return ""
     if not isinstance(value, str):
-        raise EInvoiceError(400, code, f"Testo non valido ({field}).", field=field)
+        raise EInvoiceError(400, code, "Testo non valido.", field=field)
     value = value.strip()
     if len(value) > maximum:
-        raise EInvoiceError(400, code, f"Al massimo {maximum} caratteri ({field}).", field=field, max_length=maximum)
+        raise EInvoiceError(400, code, f"Al massimo {maximum} caratteri.", field=field, max_length=maximum)
     return value
 
 

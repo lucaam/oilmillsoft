@@ -307,7 +307,7 @@ def _container_values(data, current=None):
     for field in ("is_default", "is_active"):
         if field in data:
             if not isinstance(data[field], bool):
-                raise PomaceError(400, "invalid_value", f"{field}: true o false.", field=field)
+                raise PomaceError(400, "invalid_value", "Indica vero o falso.", field=field)
             values[field] = data[field]
     return values
 
