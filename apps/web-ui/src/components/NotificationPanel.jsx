@@ -49,8 +49,8 @@ export default function NotificationPanel({
         <Text size="sm" c="dimmed">{t('notifications_panel.unread_count', { count: unreadCount })}</Text>
         {can(user, 'staff_alerts.read') && <StaffAlertSummary user={user} onOpenLink={onOpenLink} />}
         <Group gap="xs">
-          <Button size="xs" onClick={onMarkAllRead} disabled={unreadCount === 0} data-test-subj="notifications-mark-all">{t('notifications_panel.mark_all')}</Button>
-          <Button size="xs" variant="subtle" color="gray" onClick={onClearAll} disabled={notifications.length === 0} data-test-subj="notifications-clear-all">{t('notifications_panel.clear_all')}</Button>
+          <Button size="xs" onClick={onMarkAllRead} data-test-subj="notifications-mark-all">{t('notifications_panel.mark_all')}</Button>
+          <Button size="xs" variant="subtle" color="gray" onClick={onClearAll} data-test-subj="notifications-clear-all">{t('notifications_panel.clear_all')}</Button>
         </Group>
 
         <Accordion variant="contained" chevronPosition="right">
