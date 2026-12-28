@@ -105,7 +105,7 @@ export default function FullscreenLayout({ branding, landingPath, user, onLogout
           </Group>
         </Group>
       </Box>
-      <Box pt={HEADER_HEIGHT} style={{ '--app-header-height': `${HEADER_HEIGHT}px` }}>
+      <Box component="main" pt={HEADER_HEIGHT} style={{ '--app-header-height': `${HEADER_HEIGHT}px` }}>
         <SyncBanner />
         <Suspense fallback={<Center py="xl"><Loader /></Center>}>
           <LegacyPage><Outlet /></LegacyPage>
