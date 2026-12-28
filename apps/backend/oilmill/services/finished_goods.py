@@ -1,49 +1,10 @@
-"""The stock of the mill's finished product: the packages of its own lots, per lot and format, in
-units (wave H, H0-11; docs/specs/parere-ondata-h.md §4.2 point 8). **Owner: WH-E**; WH-R sells from it.
-
-Only a lot of the mill (``BottlingRun.owner`` null, H0-11) has a stock here: a customer's lot is the
-customer's, given back with a DDT (services.delivery_notes), never in this warehouse (409
-``lot_not_of_mill``).
-
-Read helpers and the lock (H0):
-
-- ``lock_runs(*run_ids) -> dict``: the lots locked by increasing id: the lock under which every
-  movement of a lot is written and its stock checked (``lot_stock_negative``);
-- ``units_in_stock(run_id, format_id=None, *, include_quarantine=False) -> int``: Σ units × direction;
-  the returns in quarantine are not available stock unless ``include_quarantine``;
-- ``stock_by_format(run_id, *, include_quarantine=False) -> {format_id: units}``;
-- ``quarantine_by_format(run_id) -> {format_id: units}``: the returns waiting in quarantine;
-- ``available(run_id, format_id) -> int``: what a sale may take (never below zero): the stock less the
-  units the counter's drafts book (WH-R, ``retail.reserved_units``);
-- ``liters_of(units, capacity_liters) -> Decimal``: units × capacity at the cent (HALF_UP).
-
-Writers (WH-E):
-
-- ``record_production(run, *, actor)``: the units of a lot of the mill just bottled (services.bottling
-  ``record_mill_run``, in its transaction): one ``production`` per line; None for a customer's lot;
-- ``record_movement(run, format, *, kind, units, occurred_at, actor, ...)``: an exit (``gift`` S6,
-  ``shop_transfer`` S9, ``emptying`` X back to a tank, ``breakage`` without a code yet), a ``return``
-  (C8, in quarantine), a ``wholesale`` of a DDT ``product_sale`` (only services.delivery_notes) or a
-  ``retail_sale`` (WH-R). Under the lock: the tank of an emptying first (it writes a tank movement and
-  its SIAN line references the tank), then the lot; the stock of (lot, format) never below zero (409
-  ``lot_stock_negative {run_id, format_id, available_units}``); a return never more than what left
-  (409 ``return_exceeds_out``); ``lot_reversed``, ``lot_not_of_mill``, ``format_not_in_lot``;
-- ``record(data, *, actor)``: the API's body of ``record_movement`` (the kinds of the office);
-- ``reverse_movement(movement_id, data, *, actor)``: the opposite movement with a reason; 409
-  ``already_reversed``, ``not_reversible`` (a reversal), ``use_source_action`` (the production: the
-  lot's reversal; a wholesale: the DDT's void; a counter sale: WH-R); an emptying reverses its load
-  (``stock.reverse_all``: 409 ``stock_negative`` when the oil is gone);
-- ``reverse_for_source(movement_id, *, reason, actor)``: the reversal by the operation that made the
-  movement (WH-R: a counter sale voided), without the ``use_source_action`` refusal; the movements of
-  the counter (``retail_sale`` set: a sale, a return, a ``restock`` of WH-R) are WH-R's (409
-  ``use_source_action`` from the office; a ``restock`` is never reversed);
-- ``on_run_reversed(run, *, reason, actor)`` and ``on_sale_voided(note, *, reason, actor)``: the
-  reversals of the production of a lot reversed and of the ``wholesale`` of a DDT voided.
-
-Every writer: the SIAN hook (``fg_movement:<id>``; the wholesale has the DDT's key), the audit
-``finished_goods.movement_recorded``/``finished_goods.movement_reversed`` (ids, lot, format, units,
-litres, kg, reasons: never a customer's name) and ``finished_goods.updated`` once committed.
+"""The warehouse of the mill's packaged product: the units of its own lots per format, their exits (gift
+S6, shop S9, emptying X, breakage, the wholesale of a DDT, the counter's sale), the returns in quarantine
+(C8) and the reversals. A customer's lot is never here: it goes back with a DDT.
 """
+
+# Lock order: the tank of an emptying first (it writes a tank movement), then the lots by id; the stock
+# of a lot and format is checked under the lot's lock and never goes below zero.
 
 from datetime import date, datetime, time, timedelta
 from decimal import ROUND_HALF_UP, Decimal

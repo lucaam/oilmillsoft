@@ -1,84 +1,12 @@
-"""The own account (conto proprio): the olives that become the mill's, their contracts and valuation,
-the mill's own partite and millings, the suppliers' documents and the payments to the suppliers
-(wave H, WH-P; docs/specs/parere-ondata-h.md §1.2-§1.5). The bulk oil bought and sold is in
-services.bulk_oil.
-
-**Contracts** (``PurchaseContract``, ADMINS: ``purchases.prices``): counterparty, subject (``olives``,
-``bulk_oil``, ``bulk_oil_sale``), dates, quantities, characteristics, the price mode and its prices
-versioned by day (``PurchaseContractPrice``: base per category for ``per_quality``, premiums for
-organic, DOP/IGP, a cultivar), payment and delivery terms, the signed copy (``contract`` in the
-protected archive). A duration below ``AGRI_CONTRACT_MIN_MONTHS`` (D.Lgs. 198/2021 art. 3 c. 4) warns
-``contract_duration_below_minimum``: with a ``derogation_reason`` (the motivated derogation) the contract
-keeps its end; without one it asks a confirmation (409 ``confirmation_required {warnings}``, domain fix of
-wave H B-6) and lasts by law the minimum, ``conventional_end_date`` (art. 3 c. 4: "si considera comunque
-pari a dodici mesi").
-Voided with a reason while nothing uses it (409 ``contract_in_use``).
-
-**Intakes** (``OliveIntake``), born at the validation of a weighing of account ``own``
-(``on_weighing_validated``, or ``record_intake`` for one validated earlier): the supplier (the
-weighing's customer; none for the own harvest, ``own_harvest`` → AP), its contract (the active
-olive contract covering the delivery day), the kg and ``received_at`` of the weighing, the weighing
-receipt (numbered now: the document of the A1), the SIAN key (``a1_aggregation``: ``intake:<id>``
-or ``intake_day:<supplier>:<aaaammgg>``, kept for ever) and its draft. The warnings found are kept
-on the intake: ``contract_missing`` (policy ``purchase_contract_required``: ``warn`` informative,
-``confirm`` the default, a confirmation with a reason before the valuation; ``block`` refuses the
-validation, 409 ``contract_missing``), ``contract_signed_after_delivery``, ``contract_quantity_exceeded``,
-``FASCICOLO_REQUIRED`` (a confirmation: who sells has no self-use exemption), and for an olive trader
-``olive_trader_delivery_late {hours}`` (the delivery after ``ceil_hour(trader_acquired_at)`` +
-``OLIVE_TRADER_DELIVERY_HOURS``, DM MASAF 18/9/2024) or ``trader_time_missing``, never a block. An edit of the validated weighing (services.weighings,
-services.provenance) re-syncs the intake (``on_weighing_edited``: kg, ``received_at``, the daily A1's
-key, the warnings, the valuation back to open, the A1 drafts), refused 409 ``weighing_has_intake``
-while it is approved, paid or invoiced (``check_intake_editable``).
-``confirm_intake`` records the confirmation (409 ``confirmation_required {warnings}`` while one is
-missing). ``void_intake`` (and the weighing's invalidation): 409 ``intake_in_partita`` (in a partita
-still queued: take it out first), ``intake_in_use`` (its partita milled: the B3 rests on it),
-``intake_paid``, ``intake_invoiced``.
-
-**Valuation** (``price_intake``, STAFF; ``approve_intake``, ADMINS): by the contract's mode on the
-delivery day: ``per_kg_olives`` kg × price; ``per_yield`` kg × yield points × price; ``per_kg_oil``
-the intake's oil × price; ``per_quality`` the intake's oil × the price of the category the analysis
-proposes (409 ``analysis_missing_for_price``, 400 ``price_missing``); ``to_be_fixed`` the price fixed
-later (a base price row) or given (400 ``price_required``); plus the premiums. The yield: the
-partita's industrial one (``oil_kg / olives_kg``, 2 decimals; 409 ``yield_missing`` before the
-milling, ``yield_not_individual`` when the partita holds the olives of several suppliers), a
-laboratory's (``yield_percent``), or the contract's conventional one (warning
-``price_yield_differs_from_register``): the yield of the price never touches the batch nor the B3.
-``yield_out_of_range`` (info) against ``AppConfiguration.expected_yield_percent`` ± 5 points. The day
-the amount is established (``amount_fixed_on``: the delivery, the milling, the analysis or the price
-fixing) starts the payment term. An approved valuation is immutable (409 ``price_approved_immutable``):
-an administrator revokes the approval (not once paid) and values again.
-
-**Own partite** (``create_own_partita``, ``attach_to_own_partita``): validated own weighings with their
-live intakes, of one supplier with ``own_milling_pooling=per_supplier`` (409
-``own_partita_mixed_supplier``), never mixing organic or DOP/IGP with other olives; queued as any
-partita (the queue's undo of ``queue.enqueued`` removes it). Their milling (``on_own_milling_completed``,
-from the queue's completion): the mill's tank (400 ``tank_required``, ``invalid_tank``,
-``invalid_destination``; ``tank_reserved_mismatch`` a warning for a tank reserved to the customers),
-the ``own_milling_load`` (owner null), ``sian_mode`` ``own`` and the codes (``own_milling_codes``: B3,
-or B0 + B2; a DOP/IGP provenance always B3, info ``dop_requires_b3``); its reopening reverses the load.
-
-**Suppliers' documents** (``PurchaseDocument``): the invoices received (TD01, TD24...), linked to the
-intakes and oil purchases they bill; ``missing_documents`` lists ``PURCHASE_DOCUMENT_MISSING`` from the
-16th of the month after the delivery + ``document_unmatched_grace_days`` (never for an exempt producer,
-whose self-invoice is the mill's AF e-invoice, nor for a private person or the own harvest).
-
-**Supplier payments** (``SupplierPayment``): allocations to approved intakes and priced oil purchases
-and, for WH-C, to the members' settlements (advances, balances, ristorni: ``member_settlement_id``,
-services.cooperative_settlement, whose ``on_member_payment`` drafts the invoice on the member's behalf
-in the payment's transaction and ``on_payment_voided`` deletes it; only for the holders of ``cooperative.settlement``, the
-others never see nor pay them, nor void their payments) (within their residual), 409 ``cash_limit`` at or above ``CASH_LIMIT`` (D.Lgs. 231/2007 art. 49, also
-for the cash already paid on the same target); ``payables`` gives each due date: the later of the
-delivery and ``amount_fixed_on`` + 30 days (olives, ``perishable_olives``) or 60 (oil), the contract's
-days when shorter (D.Lgs. 198/2021 art. 4), with ``supplier_payment_due_soon`` /
-``supplier_payment_overdue`` and the late interest points (+``AGRI_LATE_PAYMENT_EXTRA_POINTS``, only
-indicated). The void follows ``supplier_payment_void_roles`` (the view).
-
-Lock order (docs/specs/amministrazione-sian-pacchetti.md §1.4): the weighing (when the path holds
-one), the supplier FOR NO KEY UPDATE (``credits.lock_customer``), the intakes and oil purchases by id,
-the partita, the batch, the tanks by id (services.stock), the SIAN lines. Every write audits with the
-actor (ids, kg, codes, amounts, never a name) and publishes ``purchases.updated`` with ids only after
-the commit.
+"""The own account: the olive intakes of the own weighings (A1/A2/A3/AP), the purchase contracts and the
+valuation of the olives, the own partite and their milling (B3, or B0 + B2), the suppliers' documents and
+the payments to the suppliers with their due dates. D.Lgs. 198/2021 artt. 3-4 (written contract of at
+least 12 months, payment terms), DM MASAF 18/9/2024 (olive traders), D.Lgs. 231/2007 art. 49 (cash).
 """
+
+# Lock order (docs/specs/amministrazione-sian-pacchetti.md §1.4): the weighing, the supplier FOR NO KEY
+# UPDATE (credits.lock_customer), the intakes and oil purchases by id, the partita, the batch, the tanks
+# by id, the SIAN lines.
 
 import calendar
 import logging

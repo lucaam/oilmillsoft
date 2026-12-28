@@ -1,49 +1,12 @@
-"""Delivery notes (DDT) giving a customer's oil back, packaged by lot or bulk (ADM-3, wave F;
-docs/specs/amministrazione-sian-pacchetti.md §8.3; domain opinion docs/specs/amministrazione-
-parere-ondata-f.md §1, decisions 6-8 and 10; DPR 472/1996 art. 1 c. 3, DPR 441/1997 art. 1).
-
-- **Issue** (``issue``): lines ``packaged`` (``run_id``, ``format_id``, ``units``; the litres
-  from the format) or ``bulk`` (``movement_id`` of a ``return_bulk`` of the customer, with its
-  kg). Every line is the customer's (400 ``ddt_customer_mismatch``); the units within the lot's
-  balance per format (409 ``ddt_exceeds_lot {run_id, format_id, available_units}``); a reversed
-  lot 409 ``lot_reversed``; a bulk movement in another issued DDT 409 ``movement_in_ddt``, and a
-  DDT dated before its withdrawal 400 ``ddt_before_withdrawal``. A lot's goods are described
-  with the guide's wording of its category, organic and "atto a divenire DOP/IGP <name>".
-- **Sender and recipient**: "Mittente (frantoio)" from the mill's legal data
-  (``AppConfiguration``: without the name, the registered office or the VAT number 409
-  ``mill_data_missing``) and "Destinatario (proprietario dell'olio)": a return, not a sale. The
-  reason (``causale``) is the request's or the default "Restituzione olio ottenuto da
-  lavorazione conto terzi", "… in conto deposito" for the oil of a deposit (T0B: every DDT of
-  this wave). Sender, recipient, carrier and the lines' descriptions are frozen in ``snapshot``
-  at the issue: a reprint never changes when an address changes later. Without the plant's
-  address the place of departure is the registered office: the issue warns
-  ``plant_address_missing`` (info), right only if the plant is there.
-- **Date and number**: ``issued_on`` today by default, never in the future; a past date needs a
-  ``backdate_reason`` (400 ``backdate_reason_required``) and warns ``ddt_backdated {days}``;
-  never before a lot's bottling day. The number is ``numbering.allocate("ddt:<year>")`` of the
-  year of ``issued_on``, taken last; then a date earlier than the previous DDT of that year is a
-  409 ``ddt_date_before_previous`` (numbers and dates stay in step, also across the new year:
-  the counter row serialises the issues of a year, so the check sees every earlier one).
-- **Immutable**: a DDT is never edited; a mistake is voided (ADMINS, with a reason; the number is
-  never reused) and a new one issued. Voiding reopens the requests its lots had closed.
-- **Copies**: two pages, "Copia frantoio" and "Copia cliente"; a third "Copia vettore" when the
-  carrier transports (to be confirmed with the accountant). Each print increments
-  ``print_count``; the PDF is never stored. A catering format adds the note "solo uso cucina",
-  and at the table a tamper-evident closure that prevents the reuse (L. 9/2013 art. 7 c. 2).
-
-Wave G (WG-S): ``issue_pomace``, the DDT of a pomace exit (kind ``pomace``, one ``pomace`` line with
-its kg and weighing, the recipient the counterparty), in the same series per year; voided and
-printed as the others (the PDF names the "Destinatario"). A G5 or G9 exit without a counterparty
-goes to the mill's own site (``customer`` null, the recipient ``own_site_recipient``: S-8).
-
-Lock order (§1.4): the tanks of the lots and of the bulk withdrawals (``bottling.lock_for_ddt``,
-as a TL and its reversal: the SIAN lines the hooks write reference them, and the deferred foreign
-keys are checked at the commit), the requests of the lots, the lots, the bulk movements' rows, the
-DDT, then the counter. The SIAN hooks (``on_delivery_note``: the T9 of each lot and
-the document of the T6 of the bulk lines; ``on_delivery_note_voided``) run after the writes;
-``bottling.updated`` goes to the staff group once committed; the audit (``ddt.issued``,
-``ddt.voided``, ``ddt.printed``) never names the customer.
+"""Delivery notes (DDT): a customer's oil given back, packaged by lot or bulk, the sale of the mill's
+packages and the exits of the pomace, in one series per year. Immutable once issued: a mistake is voided
+(its number is never reused) and issued again. DPR 472/1996 art. 1 c. 3, DPR 441/1997 art. 1; the
+catering note of L. 9/2013 art. 7 c. 2.
 """
+
+# Lock order (docs/specs/amministrazione-sian-pacchetti.md §1.4): the tanks of the lots and of the bulk
+# withdrawals (the SIAN lines reference them and the foreign keys are checked at the commit), the
+# requests, the lots, the bulk movements, the DDT, then the counter.
 
 import logging
 from datetime import date, datetime, timedelta

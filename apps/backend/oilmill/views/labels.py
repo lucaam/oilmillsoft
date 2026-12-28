@@ -1,50 +1,5 @@
-"""WH-E, the finished product and its labels: articles, category and origin texts, templates, prints,
-the lots of the mill and their stock (docs/specs/parere-ondata-h.md §4).
-
-Included by config/urls.py under /api/v1/ before the router (FEATURE_URL_MODULES): the paths are
-relative to it, under ``labels/`` and ``finished-goods/``. Permissions are declarative
-(oilmill.permissions); the rules are in services.labels, services.finished_goods,
-services.bottling (``record_mill_run``) and services.delivery_notes (``issue_product_sale``); errors
-``{detail, code, ...}`` (400 validation, 403 role, 404, 409 rules).
-
-Labels (``labels.write`` STAFF; the prints ``labels.print`` STAFF):
-
-- ``labels/articles/`` GET (``?active=1``), POST; ``labels/articles/{id}/`` GET, PATCH: the articles with
-  their format, template, the warnings of their label and their ``finished_product`` price items;
-- ``labels/category-texts/`` and ``labels/origin-texts/`` GET, POST; ``…/{id}/`` PATCH (``verified``:
-  ADMINS);
-- ``labels/templates/`` GET (``?active=1``), POST; ``labels/templates/{id}/`` GET, PATCH (a template
-  printed changes into a new version: the answer is the new one);
-- ``labels/articles/{id}/organic-logo/`` GET (STAFF, ``no-store``), POST (multipart ``file``, PNG or JPEG):
-  the EU organic logo of the article (domain fix of wave H, A-4);
-- ``labels/lots/{run_id}/label-data/`` GET, PATCH: the maximum values at the TMC of a lot (A-5);
-- ``labels/legibility/`` GET: the font's x-height, the threshold and the least body of the origin;
-- ``labels/tmc-proposal/`` GET (``?performed_on=``): the TMC proposed by the policy;
-- ``labels/preview/`` POST ``{run_id, article_id?, template_id?, format_id?, units?, spare?,
-  best_before_style?}``: ``{content, warnings, counts}``, nothing saved;
-- ``labels/prints/`` GET (``?run_id=``), POST (same body): 201 ``{print, warnings}``;
-  ``labels/prints/{id}/`` GET; ``labels/prints/{id}/pdf/`` POST: ``application/pdf`` from the frozen
-  snapshot (a reprint is identical), ``Cache-Control: no-store``, ``nosniff``.
-
-Finished goods (the reads STAFF, the writes ``labels.write``, the reversal policy
-``stock_adjustment_roles``):
-
-- ``finished-goods/lots/`` GET (``?open=1``: with units in stock; ``?run_id=``): the lots of the mill
-  with their stock per format; POST: a lot of the mill, the body of a TL (``tank_id``, ``bulk_kg``,
-  ``lines``, ``category``, ``labelled``, ``best_before``, ``harvest_campaign``, ``origin_code``,
-  ``performed_at``, ``reason``, ``acknowledge``) → 201 ``{run, lot_code, warnings}``;
-- ``finished-goods/stock/`` GET (``?article_id=&format_id=``): the stock per lot and format with
-  units, the units in quarantine and the litres (what WH-R sells from);
-- ``finished-goods/movements/`` GET (``?run_id=&kind=``), POST ``{run_id, format_id, kind, units,
-  occurred_at?, reason?, tank_id?, kg?, category_end?}`` (``gift``, ``shop_transfer``, ``emptying``,
-  ``breakage``, ``return``) → 201 ``{movement, warnings}``;
-  ``finished-goods/movements/{id}/reverse/`` POST ``{reason}``;
-- ``finished-goods/sales/`` POST ``{customer_id, lines: [{run_id, format_id, units}], issued_on?,
-  backdate_reason?, reason?, transport_by?, carrier_name?, packages_count?, notes?}``: the DDT
-  ``product_sale`` → 201 ``{note, warnings}`` (then the DDT's own endpoints: PDF, void).
-
-- ``admin-policy/labels/`` GET (STAFF), PATCH (ADMINS, ``labels.policy``): ``tmc_default_months``,
-  ``tmc_warning_months``, ``third_party_label_mode``.
+"""The endpoints of the labels (articles, texts, templates, previews and prints) and of the mill's
+finished goods (lots, stock, movements, sales with a DDT): services.labels, services.finished_goods.
 """
 
 from django.http import HttpResponse

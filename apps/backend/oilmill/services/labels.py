@@ -1,61 +1,7 @@
-"""WH-E, the finished product and its labels (wave H; docs/specs/parere-ondata-h.md §4, with the
-orchestrator's defaults at its top: **no legal wording is seeded**).
-
-**Articles** (``ProductArticle``, H0-10 extended): code, name, category (``evo`` or ``virgin``; the
-lampante never: 409 ``category_not_packageable``), format, brand, EAN (GTIN-8/12/13/14 with its check
-digit), the storage text, the food business operator (``fbo_mode``), the optional statements
-(``claim_cold``, ``claim_vintage``, ``claim_acidity``, ``organoleptic_terms``, ``claim_organic`` with
-``organic_control_code``, ``claim_dop``), the nutrition declaration per 100 ml with its basis, or an
-exemption with its reason (never a default), the default template. Never deleted: deactivated.
-
-**Texts** (``CategoryLabelText`` per category, ``OriginLabelText`` per SIAN origin macro-area): entered
-by the owner with the consultant, ``verified`` False until an administrator confirms them (warning
-``label_text_unverified``); a change of the text takes the verification away. One active per code
-(400 ``label_text_exists``).
-
-**Templates** (``LabelTemplate``): size of a label, page (A4 sheet or roll), per field its panel and
-its body (``FIELDS``). The denomination and the quantity are on the front (400 ``invalid_template``).
-A change of a template already printed makes a new version.
-
-**Composition** (``compose``) of a lot, a format, an article and a template, in this order of refusals:
-- the lot: ``lot_reversed``; the article: ``article_inactive``, ``article_format_mismatch`` (the
-  article's format is not a line of the lot), ``category_not_packageable`` (a lampante lot),
-  ``article_category_mismatch`` (the lot's category is another);
-- the data: 409 ``label_data_missing {fields}`` (``best_before`` the TMC, ``category`` of a lot
-  "in attesa", ``category_text``, ``origin_text``, ``fbo``: the mill's legal data or the customer,
-  ``storage`` the storage conditions (domain fix of wave H, A-3: Reg. UE 2022/2104 art. 5 par. 1, art. 7),
-  ``organic_control_code`` and ``organic_logo`` with the organic statement (A-4: Reg. UE 2018/848 art. 32
-  par. 1, the EU logo's image uploaded with ``attach_organic_logo``), ``organic_place`` (an origin
-  without the regulation's place of farming), the maxima at the TMC of a lot declaring the acidity
-  (A-5)); 400 ``tmc_before_bottling``;
-- the statements the lot does not support (false statements: they block, §4.2 point 4):
-  ``cold_claim_not_supported``, ``vintage_claim_not_supported``, ``acidity_claim_incomplete`` (acidity
-  without peroxides, waxes, K232 and K270 of an analysis of the lot or of its tank, which stays the
-  evidence of the maxima at the TMC the label prints as one block: the lot's ``tmc_max_*``, entered with
-  ``update_lot_data``, 409 ``tmc_max_below_analysis``; Reg. UE 2022/2104 art. 10 lett. d),
-  ``organoleptic_claim_not_supported`` (no analysis with a panel), ``organic_claim_not_supported``,
-  ``dop_claim_not_certified`` (a DOP/IGP lot without the certification of its tank's oil after the last
-  load and before the bottling: services.sian.certifications, A-2);
-- the legibility (§4.2 point 5): the least body of the origin is computed from the font's x-height
-  (OS/2 ``sxHeight``, else the height of the glyph "x": never a constant) and the threshold
-  ``LABEL_ORIGIN_MIN_X_HEIGHT_MM``: body_pt ≥ min_mm / (x-height_em × 0.3528). 409
-  ``origin_not_front``, ``origin_text_too_small`` (unless as big as the denomination on the front).
-Warnings, never a refusal: ``label_text_unverified``, ``text_below_1169_minimum`` (the other mandatory
-fields under the same minimum: art. 13 of Reg. 1169/2011 not reread), ``quantity_digits_below_minimum``
-(the figures of the nominal quantity under the policy's ``label_quantity_min_digit_mm``: M-7, the minima of
-L. 690/1978 not verified), ``fbo_plant_address_missing`` (B-9), ``organoleptic_terms_unverified``,
-``nutrition_missing``, ``nutrition_exempt_declared``, ``environmental_label_missing``, ``tmc_long``,
-``catering_closure_missing``, ``fbo_is_customer``, ``label_overflow`` (a panel taller than the label).
-
-A customer's lot follows the policy ``third_party_label_mode``: ``lot_only`` (default) gives a sticker
-with the lot, the campaign and the TMC only (no article); ``full`` the whole label with ``fbo_mode``.
-
-**Prints** (``LabelPrint``): ``create_print`` composes and freezes the content in the snapshot;
-``print_pdf`` renders the snapshot (and only it) as a PDF (A4 sheet of labels side by side, or a roll
-of one label per page; front then back), deterministic, so a reprint is identical whatever changed
-since. Audit ``labels.printed`` and ``labels.pdf_generated`` (ids, lot, codes, counts: never a name).
-
-Errors are ``LabelError`` ``{detail, code, ...}``.
+"""The labels of the finished product: articles, the texts per category and origin (never seeded,
+confirmed by an administrator), templates, the composition of a label with its refusals and warnings,
+and the prints frozen in their snapshot (a reprint is identical). Reg. UE 1169/2011, Reg. UE 2022/2104
+artt. 5-10, Reg. UE 2018/848 art. 32, L. 9/2013 art. 7.
 """
 
 import logging

@@ -1,38 +1,6 @@
-"""ADM-3, bottling on request, lots and delivery notes (docs/specs/amministrazione-sian-pacchetti.md
-§8.4, with the domain opinion docs/specs/amministrazione-parere-ondata-f.md §1).
-
-Included by config/urls.py under /api/v1/ before the router (FEATURE_URL_MODULES): the paths are
-relative to it. Permissions are declarative (oilmill.permissions); the rules are in
-services.bottling and services.delivery_notes; errors ``{detail, code, ...}`` (400 validation,
-403 role, 404, 405 on an issued DDT, 409 rules).
-
-- ``packaging-formats/`` GET (STAFF, ``?active=1``), POST (ADMINS); ``packaging-formats/{id}/``
-  GET (STAFF), PATCH and DELETE (ADMINS; 409 ``format_in_use``).
-- ``bottling/orders/`` GET (STAFF, ``?customer_id=&status=``), POST ``{customer_id, lines:
-  [{format_id, quantity}], preferred_tank_id?, notes?}`` (201 ``{order, warnings}``).
-- ``bottling/orders/{id}/`` GET, PATCH ``{lines?, preferred_tank_id?, notes?}`` (STAFF);
-  ``cancel/`` ``{reason}``, ``runs/`` (the TL: ``{tank_id, bulk_kg, lines: [{format_id, units}],
-  performed_at?, category, labelled?, best_before?, harvest_campaign?, origin_code?, notes?,
-  reason?, acknowledge?}`` → 201 ``{run, lot_code, warnings, order}``; ``category`` ``evo``,
-  ``virgin``, or ``pending`` with ``acknowledge: ["tl_unclassified"]``, else 409
-  ``confirmation_required``), ``close/`` (STAFF).
-- ``bottling/runs/{id}/reverse/`` ``{reason}`` (policy ``stock_adjustment_roles``);
-  ``bottling/runs/{id}/labelled/`` POST ``{labelled_on?, reason?}`` (STAFF): the TL2 of a TL1
-  lot → ``{run, warnings, order}``; ``bottling/runs/{id}/sign/`` GET (STAFF): the PDF sign of an
-  unlabelled lot (TL1) until its TL2.
-- ``bottling/lots/`` GET (STAFF, ``?customer_id=&order_id=&open=1``): the balance per lot and format.
-- ``delivery-notes/`` GET (STAFF, ``?customer_id=&year=&status=``), POST (STAFF): 201 ``{note,
-  warnings, closed_order_ids}``; ``delivery-notes/{id}/`` GET only (PUT, PATCH, DELETE 405);
-  ``delivery-notes/{id}/pdf/`` POST (STAFF): ``application/pdf``, ``Cache-Control: no-store``,
-  ``X-DDT-Number``; ``delivery-notes/{id}/void/`` POST ``{reason}`` (ADMINS); the DDT's answers (list,
-  detail, issue, void) are ``Cache-Control: no-store``;
-  ``delivery-notes/bulk-candidates/`` GET (STAFF, ``?customer_id=``): the withdrawals a DDT may carry.
-- ``admin-policy/bottling/`` GET (STAFF), PATCH (ADMINS; 400 ``invalid_lot_format``,
-  ``invalid_policy``).
-
-The writes of TL, DDT, requests and their reversals accept an ``Idempotency-Key``; what is stored
-of an answer leaves out names and free texts (``without_personal``). The PDFs are not idempotent:
-every print is a print.
+"""The endpoints of the packaging formats, the bottling requests and lots, the delivery notes and the
+bottling policy (services.bottling, services.delivery_notes). The writes accept an Idempotency-Key and
+store their answer without names nor free texts (``without_personal``); the PDFs are not idempotent.
 """
 
 from django.db.models import F, IntegerField, OuterRef, Subquery, Sum

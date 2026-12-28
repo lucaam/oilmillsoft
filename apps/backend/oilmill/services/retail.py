@@ -1,84 +1,12 @@
-"""The counter: sales of the mill's finished product with the cash register (RT), returns, voids, the
-daily close and the S0 of the SIAN (wave H, WH-R; docs/specs/parere-ondata-h.md §5, with the
-orchestrator's defaults: the existing ``manual`` RT adapter, a weekly S0 per lot). **Owner: WH-R.**
-
-What the counter sells (§5.2 point 1): the packages of the mill's own lots (``FinishedGoodsMovement``,
-WH-E) by article (``ProductArticle``, the format and the category of the package) and lot, and the
-by-products (their lines write a ``ByProductSale`` linked to the counter sale, the only model that
-unloads the pit). Bulk oil is never sold to a consumer: Reg. (UE) 2022/2104 art. 4 par. 1 wants the
-oil for the final consumer in packages of at most 5 litres with a closure lost at the first opening
-(the domain review of wave H): a line with a tank is 409 ``bulk_to_consumer_forbidden``, for good (the
-policy ``retail_bulk_sale`` is not in the section any more; its column stays, unused).
-
-The sale in two phases (§5.2 point 2):
-
-1. ``create_sale(data, *, actor) -> (sale, warnings)``, a ``draft``: ``{lines: [{article_id, run_id,
-   units} | {byproduct_id, units}], customer_id?, invoice_requested?, amount_cash?, amount_electronic?,
-   amount_not_collected?, notes?, acknowledge?}``. Under the locks (the customer FOR NO KEY UPDATE,
-   the by-products, the lots by id) it checks each line and books its units until ``expires_at``
-   (``DRAFT_MINUTES``): ``finished_goods.available`` leaves the drafts' units out of every other exit.
-   The price is the price list's item of the article (``finished_product``) or of the by-product, in
-   force today, member or non-member as the customer is (an anonymous sale: non-member), with the
-   item's own VAT rate (400 ``price_missing``, ``vat_rate_required``: never a fallback). The split
-   (default: all in cash) adds up to the total (400 ``payment_split_mismatch``); cash at or above
-   ``CASH_LIMIT`` is 409 ``cash_limit``; a known customer's cash in the window reaching it asks a
-   confirmation with a note (``cash_split_suspect``, as the payments). Refusals: ``lot_stock_negative
-   {run_id, format_id, available_units}``, ``stock_negative`` (a by-product), ``lot_reversed``,
-   ``lot_not_of_mill``, ``lot_unlabelled``, ``article_format_mismatch`` (the article's format is not a
-   format of the lot), ``article_category_mismatch``, ``sale_category_not_retail`` (a lampante lot,
-   or one still "in attesa di classificazione": domain fix of wave H, M-5, guida v6 §7.7 p. 56, the
-   pending oil is not put on sale, never with a confirmation); an
-   unverified by-product ``byproduct_unverified`` (its policy); 409 ``confirmation_required
-   {warnings}`` until acknowledged. An invoice needs the customer (400
-   ``customer_required_for_invoice``).
-2. ``confirm(sale_id, data, *, actor)``: the operator issued the document on the till and copies its
-   serial, its number ``zzzz-nnnn``, its date and its amount (and its split, default the sale's):
-   ``rt.record`` with ``retail_sale_id`` creates the commercial ``FiscalDocument`` and, in its
-   transaction, calls ``attach_document`` (``rt.retail_branch``): an amount other than the sale's is
-   409 ``rt_amount_mismatch``; the ``retail_sale`` movements, the by-product sale, the S0 period of
-   the lines, the SIAN drafts and, for an invoice asked within the sale, the TD01 draft that refers
-   to the commercial document (§5.2 point 5). ``{rt_document_pending: true}`` confirms without the
-   document ("emesso dopo", §5.2 point 4): ``RETAIL_WITHOUT_RT_DOCUMENT``, high under the policy
-   ``retail_require_rt_document=require``, which resolves when ``record_document`` records it.
-   ``cancel(sale_id)`` drops a draft and its booking.
-
-The electronic part of the document is compared with the electronic part collected by the sale
-(``RT_POS_MISMATCH``, services.reconciliation: the POS is linked to the RT since 2026).
-
-Void and return (§5.2 point 6, the roles of the policy ``retail_void_roles``, the views'):
-
-- ``void(sale_id, data)``: ``{reason, rt_serial, number, issued_on?}`` (the RT's void document of
-  the same amount, ``void_amount_mismatch``; none for a sale without its document): the sale's
-  movements and its by-product sale are reversed, its S0 drafts follow (a draft goes down, a line
-  sent gets its ``update``). 409 ``sale_has_returns`` once returned (a return of the rest instead),
-  ``sale_invoiced`` while a live e-invoice bills it (its draft deleted, or its credit note, first);
-- ``return_sale(sale_id, data)``: ``{lines: [{line_id, units}], reason, rt_serial, number,
-  issued_on?, amount?, amount_cash?, …}``: the RT's return document (``return_exceeds_original``,
-  ``date_before_original``, ``rt_customer_mismatch``), the ``return`` movements (C8 with the lot,
-  "vedi note") in quarantine, or put back on sale at once under ``retail_return_restock``
-  (otherwise the warning ``return_in_quarantine``); the refund of a line is its gross × units / units
-  sold, the last units the rest. A by-product line is not returned here (409
-  ``byproduct_return_not_supported``: the void of the sale reverses it);
-- ``restock(data)``: units of a lot out of the quarantine and back on sale (two ``restock``
-  movements; Q-H-ICQRF-7 is still open: the policy decides).
-
-The daily close (§5.2 point 8): ``record_close(data)`` the "Z" totals entered by hand
-(``RtDailyClose``), compared with the RT documents of that register and day
-(``rt_day_totals``: sales less voids and returns): a difference opens ``RT_DAILY_TOTAL_MISMATCH``
-(a warning); ``void_close`` with a reason. ``day_summary`` gives the day of the counter.
-
-The S0 (§5.2 point 7, ``retail_s0_period``): each confirmed product line takes the period of its day
-(``s0_period``): ``weekly`` the ISO week ``aaaa-Wss`` (the default), ``daily`` ``aaaammgg``,
-``per_sale`` ``sale-<sale id>``; the SIAN key ``retail:<run id>:<period>`` sums the litres of the
-lines of its lot and period not voided (services/sian/sources.py ``retail_spec``: dated the Sunday of
-the week, the day, or the sale's day; due the term after, ``SIAN_REG_DAYS``).
-
-Lock order (§1.4): the customer (``credits.lock_customer``, FOR NO KEY UPDATE), the counter sale, the
-by-products by id, the fiscal documents (``rt.record``), the reconciliation items, the lots by id
-(``finished_goods.lock_runs``), the SIAN lines, the counters. Audit ``retail.*`` with ids, the
-customer's number, units, litres, amounts, codes and the reasons: never a name; ``retail.updated
-{id, status}`` to the ``staff`` group after the commit.
+"""The counter: sales of the mill's packages and by-products with the cash register (RT) in two phases
+(a draft that books the stock, the confirmation with the till's document), voids and returns, the daily
+close (Z) against the documents, the weekly S0 of the SIAN. Bulk oil is never sold to a consumer (Reg. UE
+2022/2104 art. 4 par. 1); cash at or above CASH_LIMIT is refused (D.Lgs. 231/2007 art. 49).
 """
+
+# Lock order (docs/specs/amministrazione-sian-pacchetti.md §1.4): the customer FOR NO KEY UPDATE, the
+# counter sale, the by-products by id, the fiscal documents, the reconciliation items, the lots by id, the
+# SIAN lines, the counters.
 
 import logging
 import re

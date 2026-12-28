@@ -1,37 +1,6 @@
-"""WH-P, the own account (conto proprio): contracts and prices, own weighings and olive intakes, own
-partite, bulk oil bought and sold, suppliers' documents, payments to the suppliers
-(docs/specs/parere-ondata-h.md §1). The logic is in services.purchases and services.bulk_oil.
-
-Included by config/urls.py under /api/v1/ before the router (FEATURE_URL_MODULES). Permissions are
-declarative (oilmill.permissions): ``purchases.write`` (STAFF), ``purchases.prices`` (ADMINS, STAFF
-reading the contracts), ``supplier_payments.write`` (STAFF), the void of a supplier payment
-``policy_roles("supplier_payment_void_roles")``; tablet, forklift, viewer and anonymous users get 403
-(401 without a session). Errors ``{detail, code, ...}``: 400 validation, 404, 409 rules and
-confirmations (``confirmation_required`` with ``warnings``). Decimals are strings (kg 2 decimals, the
-intakes' kg 3, prices 4, amounts 2). The writes accept ``Idempotency-Key``. The staff payloads name the
-counterparty (id, number, name); the audit and the events never do.
-
-- ``admin-policy/own_account/`` GET (STAFF), PATCH (ADMINS, ``own_account.policy``);
-- ``purchases/contracts/`` GET (STAFF; ``counterparty_id``, ``subject``, ``active_on``,
-  ``include_voided``), POST (``purchases.prices``); ``purchases/contracts/{id}/`` GET, PATCH;
-  ``.../prices/`` POST; ``.../void/`` POST; ``.../signed-file/`` GET (STAFF, ``no-store``), POST
-  (multipart ``file``);
-- ``purchases/weighings/{id}/account/`` POST (``purchases.write``): ``{account, trader_acquired_at?,
-  trader_acquisitions?}``; ``purchases/weighings/{id}/checks/`` GET: the olive trader's six hours;
-- ``purchases/intakes/`` GET (``supplier_id``, ``price_status``, ``free``, ``ticket_id``,
-  ``date_from``, ``date_to``, ``include_voided``), POST ``{weighing_id, kind?}``;
-  ``purchases/intakes/{id}/`` GET, PATCH ``{contract_id?, trader_acquired_at?}``; ``.../confirm/``,
-  ``.../void/``, ``.../price/`` POST (``purchases.write``); ``.../approve/``, ``.../revoke-approval/``
-  POST (``purchases.prices``);
-- ``purchases/partite/`` POST ``{weighing_ids | intake_ids}``; ``purchases/partite/{ticket id}/weighings/``
-  POST (``purchases.write``);
-- ``purchases/oil-purchases/`` GET, POST; ``{id}/`` GET; ``{id}/void/`` POST (``purchases.write``);
-- ``purchases/bulk-sales/`` GET, POST; ``{id}/`` GET; ``{id}/void/``, ``{id}/delivery-note/`` POST;
-- ``purchases/documents/`` GET, POST (JSON, or multipart with ``file``); ``{id}/`` GET; ``{id}/void/``
-  POST; ``{id}/file/`` GET; ``purchases/documents/missing/`` GET (``PURCHASE_DOCUMENT_MISSING``);
-- ``supplier-payments/`` GET, POST (``supplier_payments.write``); ``{id}/`` GET; ``{id}/void/`` POST
-  (``supplier_payment_void_roles``); ``supplier-payments/payables/`` GET (``supplier_id``,
-  ``include_settled``).
+"""The endpoints of the own account (services.purchases, services.bulk_oil): contracts, intakes, own
+partite, bulk oil bought and sold, suppliers' documents and payments. The staff payloads name the
+counterparty; the audit and the events never do.
 """
 
 import json

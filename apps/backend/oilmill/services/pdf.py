@@ -1,28 +1,6 @@
-"""PDF building blocks shared by the printed documents (F0, docs/specs/amministrazione-sian-
-pacchetti.md §2 F0): extracted from services.receipts (F4), whose output does not change, for
-the delivery notes of ADM-3 (services.delivery_notes) and the documents after them.
-
-- ``register_fonts()``: DejaVu Sans and DejaVu Sans Bold (``FONT``, ``FONT_BOLD``), the fonts of
-  every document (they carry the Italian accents and the euro sign); idempotent.
-- ``page_width(fmt)`` and ``page_size(fmt, *, height=None)``: ``a4`` (portrait), or a thermal
-  roll ``t80``/``t58`` as wide as the roll and ``height`` points tall (the content's height,
-  which only the caller knows: a roll without it is a ``ValueError``).
-- ``new_canvas(buffer, *, fmt="a4", title, author)``: a reportlab canvas of that page with the
-  fonts registered and the page compression of ``PAGE_COMPRESSION`` (1; the tests set 0 to read
-  the text in the bytes), for the documents drawn on a canvas (``mill_header``, ``draw_table``).
-- ``mill_header(canvas, config, *, title)``: the mill's logo (when it is a readable raster
-  image) and name (``AppConfiguration``) and the document's title at the top of the current
-  page; returns the y below it.
-- ``draw_table(canvas, rows, *, x, y, widths)``: rows of text cells drawn from (``x``, ``y``),
-  the top left corner, down, each cell wrapped in its column; returns the y below the table.
-  ``header=True`` sets the first row in bold with a rule under it.
-- ``logo_data(config)``: ``(bytes, width, height)`` of the mill's logo, ``None`` without one or
-  when it cannot be read (an SVG, a missing file): a document prints without it.
-- ``paragraph_style(...)`` and ``TABLE_STYLE``: the paragraph and table styles of the receipts,
-  shared with ``draw_table``.
-
-Coordinates are reportlab points from the bottom left corner of the page. Every text is escaped:
-a name with ``&`` or ``<`` prints as typed. Nothing here writes to the database or stores a file.
+"""PDF building blocks of the printed documents: the fonts, the pages (A4, thermal rolls), the canvas,
+the mill's header with its logo, wrapped tables. Coordinates are points from the bottom left corner;
+every text is escaped. Nothing here writes to the database.
 """
 
 from io import BytesIO

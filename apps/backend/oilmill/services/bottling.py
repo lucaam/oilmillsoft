@@ -1,58 +1,13 @@
-"""Bottling on request: formats, requests, bottling runs with their unique lot (ADM-3, wave F;
-docs/specs/amministrazione-sian-pacchetti.md §8.3, with the domain opinion
-docs/specs/amministrazione-parere-ondata-f.md §1, which prevails).
-
-- **Formats** (``PackagingFormat``): a format is "packaged" (guida v6 §7.5) up to
-  ``packaged_max_liters``, or up to ``packaged_max_liters_catering`` with ``for_catering``; a
-  request or a TL with a format beyond the limit is a 400 ``format_not_packaged``, and so is a
-  catalogue format created (or resized) beyond it. A format in use is never deleted (409
-  ``format_in_use``) nor resized: it is deactivated.
-- **Request** (``BottlingOrder``): formats × quantities of a customer's deposit, the expected
-  litres Σ quantity × capacity. Without stock in the deposit only the warning ``no_stock``: the
-  stock is checked at the TL. Its lines change only while it has no TL (409 ``order_has_runs``).
-- **TL** (``record_run``): one owner, one tank, one day, one lot (D.Lgs. 231/2017 art. 17).
-  Litres = units × capacity (0.01), never kg / density (guida §8.17); the implied density
-  bulk_kg / litres (4 decimals) outside the policy's range is the warning
-  ``density_out_of_range`` only. The bulk leaves the tank through ``stock.move(kind=
-  bottling_unload)`` (409 ``stock_negative``). TL or TL1 by ``labelled`` (default
-  ``bottling_default_labelled``). The category is a code of ``oilmill.oil_categories`` (the old
-  names read as their codes): required (400 ``category_required``); ``evo`` and ``virgin`` are
-  packaged; ``pending`` ("in attesa di classificazione") only once confirmed (409
-  ``confirmation_required`` with the warning ``tl_unclassified`` until ``acknowledge`` names it:
-  a question for the ICQRF); ``lampante`` never (409 ``category_not_packageable``); any other
-  (olive oil, olive-pomace oil: a refinery's) 409 ``category_not_from_milling``. The date follows
-  the rule of the late registrations (``stock.registration_moment``: never in the future; past
-  the SIAN term a reason, 400 ``late_reason_required``, and the warning ``late_registration``).
-  A tank with oil of mixed provenance never gives a BIO or DOP/IGP lot: ``is_organic`` False, no
-  certification, the warning ``tank_mixed_origin``. A DOP/IGP lot has the origin "13" (atto a
-  divenire DOP/IGP) with its denomination (``certification_name``, the origin specific: guida v6
-  §7.6 p. 55, §11.2 p. 104) and is never a TL1 (409 ``tl1_not_allowed_dop``, p. 105).
-- **TL2** (``record_labelling``): a TL1 lot labelled later, "etichettato il <data>" (the late rule
-  again, never before the TL); after it the sign of the lot is no longer due.
-- **Lot**: ``numbering.allocate("lot:<yy>")`` of the run's year, the code from the policy's
-  ``lot_format``, which holds the year (``{yy}``/``{yyyy}``) and the progressive (``{n}``,
-  ``{nn}``... ``{nnnn}``), starts with "L", has only ``[A-Z0-9-/]`` besides them and renders at
-  most 20 characters (400 ``invalid_lot_format``). A lot number is never reused, also after a
-  reversal.
-- **Reversal of a TL** (``reverse_run``): only while no issued DDT carries its lot (409
-  ``lot_has_ddt``); the movement is reversed by its source (``stock.reverse_all``).
-- **Balance of a lot**: per format, the units of the TL − the units of its lines in issued DDTs;
-  in litres ``liters_obtained`` − Σ litres of those lines (the T9). A request closes when every
-  lot not reversed is at zero: by itself at the DDT that zeroes the last one with
-  ``bottling_autoclose`` (services.delivery_notes), else with ``close_order`` (409
-  ``liters_mismatch``); voiding a DDT reopens it.
-
-Lock order (§1.4): the tanks (7), then the requests, the lots and the DDTs (11), the SIAN lines
-of their keys (12: the hooks run after the writes, in the same transaction), the counters last
-(13); a TL allocates its lot (13) before the line of the new lot (``run:<id>``), a key no other
-transaction can hold yet. Every path that writes a row referencing a tank (a movement, a lot,
-a SIAN line, the preferred tank of a request) locks that tank first: the foreign keys are
-``DEFERRABLE INITIALLY DEFERRED``, so their check takes the tank's row (``FOR KEY SHARE``) at the
-commit, after every other lock, and waits for whoever holds the tank; a path holding the request
-there would deadlock with a TL or a reversal, which hold the tank and wait for the request.
-``bottling.updated`` goes to the staff group once committed; the audit carries ids, customer
-numbers, kg, litres, codes and the reasons only, never a name.
+"""Bottling: packaging formats, the customers' requests and the lots (TL/TL1 of a customer, L/L1 of
+the mill) with their lot code, their labelling (TL2), reversal, balance and the sign of an unlabelled
+lot. One lot per owner, tank and day (D.Lgs. 231/2017 art. 17); formats, categories and origins as guida
+SIAN v6 §7.5-§7.7, §8.13.9, §11.2.
 """
+
+# Lock order (docs/specs/amministrazione-sian-pacchetti.md §1.4): the tanks, then the requests, the lots
+# and the DDTs, the SIAN lines, the counters last. The foreign keys are checked at the commit, after every
+# other lock: a path that writes a row referencing a tank (a movement, a lot, a SIAN line, the preferred
+# tank of a request) locks that tank first, or it deadlocks with a TL or a reversal holding the tank.
 
 import calendar
 import logging

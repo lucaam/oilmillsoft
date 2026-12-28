@@ -1,51 +1,11 @@
-"""The mill's bulk oil bought and sold (wave H, WH-P; docs/specs/parere-ondata-h.md §1.2 points 6, 7, 9).
-
-**Bought** (``record_oil_purchase``, ``purchases.write``), an ``OilPurchase`` with its
-``purchase_load`` into a tank of the mill (owner null; register line ``movement:<id>``, C0/C1/C2 by the
-seller's area):
-
-- ``supplier``: the seller's declared category (``category_declared_unverified``, info, when the
-  mill's last analysis of the tank proposes another), provenance and origin (default its area's:
-  Italy the policy's macro-area, a Member State "2", a third country "4", with the country). When
-  the mill's oil already in the tank has another origin: 409 ``confirmation_required`` with
-  ``origin_tank_mismatch {declared_origin_code, proposed_origin_code}`` (guida v6 p. 56: an oil
-  introduced takes the designation of the destination's blend), and with the confirmation the C
-  line carries the proposed one. A DOP/IGP oil from a third country is refused (C2 is forbidden in
-  the circuit, 409 ``dop_code_not_allowed``). A tank reserved to the customers' oil asks a
-  confirmation (``tank_reserved_mismatch``);
-- ``customer_tank``: a customer's oil in deposit (T0B) bought by the mill: the customer's
-  ``sold_to_mill_unload`` (T6 "vedasi note", guida v6 p. 82) then the C0 of the mill, into the same tank
-  or another one; above the customer's stock 409 ``stock_negative`` (P-08);
-- ``customer_milling``: a part of the oil of a partita given back at once (T0A), whose T0A
-  registers all of it: the C0 of the part bought (409 ``stock_negative`` above what the milling gave
-  less what the mill already bought).
-
-``unit_price`` (EUR per kg, 4 decimals) gives the amount at the cent, established that day (the
-payment term of 60 days runs from it, services.purchases.payables). Voided with a reason
-(``void_oil_purchase``): its movements reversed (the load first), 409 ``oil_purchase_paid``,
-``oil_purchase_invoiced``.
-
-**Sold** (``record_bulk_sale``, ``purchases.write``): a ``BulkOilSale`` with a line per tank, each a
-``sale_unload`` of the mill's oil (409 ``stock_negative``) and its register line ``sale:<line id>``
-(S1/S2/S3 by the buyer's area, S5 to a third party's deposit, S4 to another site of the company); a
-``recipient`` other than the buyer is a triangulation (guida v6 p. 83). The line keeps the register's
-category of the mill's oil in the tank and its provenance; oil "in attesa di classificazione" is not
-sold (guida v6 §7.7 p. 56): 409 ``category_unclassified_sale {tank_id}``, never a confirmation (domain
-fix of wave H, M-5: the policy ``bulk_sale_unclassified`` keeps ``block`` only). A priced line has its VAT
-rate, explicit (400 ``vat_rate_required``; a rate of zero needs its nature). The response suggests
-the invoice (``invoice_suggestion``: TD01 within ``INVOICE_ISSUE_DAYS`` of the delivery, or TD24 with
-the month's DDTs by the 15th of the next month; ``bulk_sale_invoice_mode``). ``issue_sale_note``: the
-DDT ``oil_sale`` of a sale (the S lines take it as their document; voided by services.delivery_notes).
-``void_bulk_sale``: 409 ``sale_in_ddt`` while its DDT is issued, ``sale_invoiced`` while a live e-invoice
-bills it (one reversed by a certified TD04 does not: ``einvoicing.drafts.live_invoices``), ``sale_paid``
-while incoming payments are allocated to it (services.credits); the movements reversed.
-
-Lock order (§1.4): the counterparties FOR NO KEY UPDATE (``credits.lock_customer``, by id), the
-partita of a T0A purchase, the tanks by id (``stock.lock_tanks``), then the rows that cite them (the
-movements, the purchase, the sale and its lines, the DDT and its counter), then the SIAN lines. Audit
-``purchase.oil_*`` and ``sale.*`` with ids, kg, codes and amounts, never a name; ``purchases.updated``
-with ids after the commit.
+"""The mill's bulk oil bought (C0/C1/C2; a customer's oil, T6 + C0) and sold (S1-S5, with its DDT
+``oil_sale`` and the invoice it suggests). Oil "in attesa di classificazione" is never sold (guida SIAN v6
+§7.7 p. 56), nor bulk oil to a consumer (Reg. UE 2022/2104 art. 4 par. 1).
 """
+
+# Lock order (docs/specs/amministrazione-sian-pacchetti.md §1.4): the counterparties FOR NO KEY UPDATE by
+# id, the partita of a T0A purchase, the tanks by id, the rows that cite them (movements, purchase, sale,
+# DDT and counter), the SIAN lines.
 
 from datetime import timedelta
 from decimal import Decimal
