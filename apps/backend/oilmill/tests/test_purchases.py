@@ -1,8 +1,6 @@
-"""WH-P, the own account (docs/specs/parere-ondata-h.md §1.2-§1.5): the olive intakes born at the
-validation of an own weighing with their A1/A2/A3/AP, the daily aggregation, the trader's six hours,
-the contracts and their checks, the valuation, the own partite and their milling (B3, or B0 + B2), the
-olive stock of the register, the suppliers' documents, the payments to the suppliers and their due
-dates, the self-invoice, the permissions and the privacy. Acceptance criteria P-01...P-17."""
+"""The own account: the olive intakes of an own weighing with their A1/A2/A3/AP, the contracts, the
+valuation, the own partite and their milling (B3, or B0 + B2), the suppliers' documents, the payments
+to the suppliers and their due dates, the self-invoice, the permissions and the privacy."""
 
 import json
 from datetime import date, datetime, timedelta

@@ -1,4 +1,4 @@
-"""WH-P under concurrency and across its migration (docs/specs/parere-ondata-h.md §1.5 P-02,
+"""The own account under concurrency and across its migration (the lock order of
 docs/specs/amministrazione-sian-pacchetti.md §1.4): the first two intakes of a supplier's day recorded
 at once give one daily A1; an intake recorded while its supplier is paid, a customer's oil bought while
 the customer pays, a bulk sale while an own milling loads the same tank never deadlock

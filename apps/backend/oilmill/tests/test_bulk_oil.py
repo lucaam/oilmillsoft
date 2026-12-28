@@ -1,7 +1,6 @@
-"""WH-P, the bulk oil bought and sold by the mill (docs/specs/parere-ondata-h.md §1.2 points 6, 7, 9):
-the C0/C1/C2 of a purchase with its origin, a customer's oil bought (T6 + C0, or the C0 of a part of a
-T0A), the S1/S2/S3/S4/S5 of a sale with its DDT ``oil_sale`` and its invoice (TD01, TD24), the voids,
-the payables of the oil. Acceptance criteria P-08, P-09, P-15."""
+"""The bulk oil bought and sold by the mill: the C0/C1/C2 of a purchase with its origin, a customer's oil
+bought (T6 + C0, or the C0 of a part of a T0A), the S1-S5 of a sale with its DDT ``oil_sale`` and its
+invoice (TD01, TD24), the voids, the payables of the oil."""
 
 import json
 from datetime import date, timedelta
