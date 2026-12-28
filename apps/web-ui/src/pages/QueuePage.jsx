@@ -655,7 +655,7 @@ export default function QueuePage({ user }) {
 
   return (
     <Page
-      title={t('queue.title')}
+      title={t('nav.queue')}
       description={description}
       actions={actions}
       tabs={[

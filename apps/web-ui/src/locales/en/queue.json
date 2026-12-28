@@ -129,7 +129,6 @@
       "lanes": "Board lanes",
       "capacity_full_hint": "Batches start when a line frees up."
     },
-    "title": "Active queue",
     "advance": "Advance milling",
     "advance_none": "No next queued ticket found.",
     "kg_placeholder": "Olives kg",
