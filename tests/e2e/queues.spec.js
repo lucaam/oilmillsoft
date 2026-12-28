@@ -82,7 +82,7 @@ test.describe('Coda molitura', () => {
       await expect(suggestion).toContainText(/2 (pesate|weighings)/)
       await suggestion.locator('[data-test-subj="queue-suggestion-enqueue"]').dblclick() // a double click still makes one partita
       await expect(suggestion).toHaveCount(0)
-      await flyout.locator('[data-test-subj="euiFlyoutCloseButton"]').click()
+      await flyout.locator('[data-test-subj="drawer-close"]').click()
 
       const card = cardOf(page, 'Cliente E2E 14')
       await expect(card).toHaveCount(1)

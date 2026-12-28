@@ -125,7 +125,9 @@
         "stock_negative": "L'olio della partita è già uscito in parte dalla botte: la correzione la lascerebbe sotto zero (disponibili {{available}}).",
         "tank_mixed_origin": "La botte della partita contiene ora olio di provenienza diversa (BIO, DOP/IGP): l'olio in più non vi si carica. Cambia la destinazione dalla card."
       },
-      "started_warnings": "Partita n. {{number}} avviata con avvisi"
+      "started_warnings": "Partita n. {{number}} avviata con avvisi",
+      "filters": "Filtri della bacheca",
+      "lanes": "Corsie della bacheca"
     },
     "title": "Coda Attiva",
     "advance": "Avanza molitura",

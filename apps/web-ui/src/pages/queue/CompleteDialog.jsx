@@ -1,28 +1,10 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import {
-  EuiButton,
-  EuiButtonEmpty,
-  EuiCallOut,
-  EuiModal,
-  EuiModalBody,
-  EuiModalFooter,
-  EuiModalHeader,
-  EuiModalHeaderTitle,
-  EuiSpacer,
-  EuiText,
-} from '@elastic/eui'
+import { Box, Button, Group, Modal, Stack, Text } from '@mantine/core'
+import { ErrorAlert } from '../../ui'
 import { formatKg } from '../../lib/format'
-import useLayoutMode, { TOUCH_TARGET } from '../../hooks/useLayoutMode'
-// F1 slot (fase-2-funzioni-competitor.md §5.5): OilQuantityField { ticket, batch, value, unit,
-// onChange({ value, unit }), isInvalid, error, autoFocus } renders the field and its unit; this
-// dialog sends oil_kg or oil_liters for the unit it reports.
 import OilQuantityField from '../../features/oil/OilQuantityField'
 import { readOilUnit } from '../../features/oil/oilSettings'
-// ADM-2 slot (amministrazione-sian-pacchetti.md §2 E0, §4.5), "Completa" only:
-// MillingDestinationField { ticket, value: { destination, tank_id }, onChange(value), user,
-// isInvalid, error } chooses T0A or T0B and the tank; the dialog hands the value to onSubmit and
-// the page sends it in the same set-status body as the oil (null fields are left out).
 import MillingDestinationField from '../../features/stock/MillingDestinationField'
 import { partitaOwnerText } from '../../features/purchases/purchasesModel'
 import { decimalText, isDecimalText } from './queueModel'
@@ -36,16 +18,12 @@ function recorded(batch) {
   return { value: '', unit: readOilUnit() }
 }
 
-// "Completa" (`queue-complete-dialog`): the partita and its oil in ONE request, set-status with
-// oil_liters or oil_kg as a decimal string (one operation, one undo, one item in the outbox).
-// "Modifica litri" (`mode="edit"`) reuses it for a recorded batch: the PATCH with If-Match,
-// `queue-batch-save` / `queue-batch-cancel`. The field takes the focus: the operator opened the
-// dialog to type the oil. onSubmit(oil | null, destination): `destination` is the value of the
-// MillingDestinationField slot ("Completa" only); a refusal about it (`destinationError`) shows
-// on that field instead of the callout.
+// "Completa": the partita, its oil and its destination in ONE set-status (one operation, one
+// undo). `mode="edit"` ("Modifica litri") corrects the oil of a recorded batch. The oil field
+// takes the focus: the operator opened the dialog to type it. onSubmit(oil | null, destination);
+// a refusal about the destination (`destinationError`) shows on that field.
 export default function CompleteDialog({ mode = 'complete', ticket, user = null, busy = false, error = null, destinationError = null, onSubmit, onClose }) {
   const { t } = useTranslation()
-  const { touch } = useLayoutMode()
   // a correction starts from the oil still waiting on this device, else from the recorded one
   const [oil, setOil] = useState(() => {
     if (mode !== 'edit') return { value: '', unit: readOilUnit() }
@@ -54,9 +32,15 @@ export default function CompleteDialog({ mode = 'complete', ticket, user = null,
   })
   const [invalid, setInvalid] = useState(null)
   const [destination, setDestination] = useState(NO_DESTINATION)
+  const field = useRef(null)
   const edit = mode === 'edit'
-  const target = touch ? TOUCH_TARGET : undefined
   const number = ticket.queue_number != null ? ticket.queue_number : '—'
+
+  // after the modal's focus trap, which takes the first control of the dialog
+  useEffect(() => {
+    const timer = window.setTimeout(() => field.current?.querySelector('input')?.focus({ preventScroll: true }))
+    return () => window.clearTimeout(timer)
+  }, [])
 
   const submit = (withOil = true) => {
     if (busy) return
@@ -78,29 +62,30 @@ export default function CompleteDialog({ mode = 'complete', ticket, user = null,
   }
 
   return (
-    <EuiModal onClose={onClose} data-test-subj={edit ? 'queue-edit-oil-dialog' : 'queue-complete-dialog'} css={{ maxWidth: 560 }}>
-      <EuiModalHeader>
-        <EuiModalHeaderTitle>{t(edit ? 'queue.board.edit_oil_title' : 'queue.board.complete_title', { number })}</EuiModalHeaderTitle>
-      </EuiModalHeader>
-      <EuiModalBody>
-        <EuiText size="s" color="subdued">
-          <p>{t('queue.board.complete_subtitle', { customer: partitaOwnerText(t, ticket), kg: formatKg(ticket.olives_kg) })}</p>
-        </EuiText>
-        <EuiSpacer size="s" />
-        <OilQuantityField
-          ticket={ticket}
-          batch={ticket.batch}
-          value={oil.value}
-          unit={oil.unit}
-          onChange={(next) => {
-            setOil(next)
-            setInvalid(null)
-          }}
-          isInvalid={Boolean(invalid)}
-          error={invalid}
-          autoFocus
-          onSubmit={() => submit(true)}
-        />
+    <Modal
+      opened
+      onClose={onClose}
+      title={t(edit ? 'queue.board.edit_oil_title' : 'queue.board.complete_title', { number })}
+      size="lg"
+      attributes={{ content: { 'data-test-subj': edit ? 'queue-edit-oil-dialog' : 'queue-complete-dialog' } }}
+    >
+      <Stack gap="md">
+        <Text size="sm" c="dimmed">{t('queue.board.complete_subtitle', { customer: partitaOwnerText(t, ticket), kg: formatKg(ticket.olives_kg) })}</Text>
+        <Box ref={field}>
+          <OilQuantityField
+            ticket={ticket}
+            batch={ticket.batch}
+            value={oil.value}
+            unit={oil.unit}
+            onChange={(next) => {
+              setOil(next)
+              setInvalid(null)
+            }}
+            isInvalid={Boolean(invalid)}
+            error={invalid}
+            onSubmit={() => submit(true)}
+          />
+        </Box>
         {!edit && (
           <MillingDestinationField
             ticket={ticket}
@@ -111,27 +96,22 @@ export default function CompleteDialog({ mode = 'complete', ticket, user = null,
             error={destinationError}
           />
         )}
-        {error && (
-          <>
-            <EuiSpacer size="s" />
-            <EuiCallOut size="s" color="danger" iconType="error" title={error} data-test-subj="queue-dialog-error" />
-          </>
-        )}
-      </EuiModalBody>
-      <EuiModalFooter>
-        {edit ? (
-          <>
-            <EuiButtonEmpty data-test-subj="queue-batch-cancel" onClick={onClose} isDisabled={busy} css={target}>{t('common.cancel')}</EuiButtonEmpty>
-            <EuiButton fill data-test-subj="queue-batch-save" isLoading={busy} onClick={() => submit(true)} css={target}>{t('queue.board.save_oil')}</EuiButton>
-          </>
-        ) : (
-          <>
-            <EuiButtonEmpty data-test-subj="queue-complete-cancel" onClick={onClose} isDisabled={busy} css={target}>{t('common.cancel')}</EuiButtonEmpty>
-            <EuiButton data-test-subj="queue-complete-skip" isDisabled={busy} onClick={() => submit(false)} css={target}>{t('queue.board.complete_skip')}</EuiButton>
-            <EuiButton fill color="success" data-test-subj="queue-complete-submit" isLoading={busy} onClick={() => submit(true)} css={target}>{t('queue.board.complete_submit')}</EuiButton>
-          </>
-        )}
-      </EuiModalFooter>
-    </EuiModal>
+        <ErrorAlert error={error} data-test-subj="queue-dialog-error" />
+        <Group justify="flex-end" gap="sm">
+          {edit ? (
+            <>
+              <Button variant="default" data-test-subj="queue-batch-cancel" onClick={onClose} disabled={busy}>{t('common.cancel')}</Button>
+              <Button data-test-subj="queue-batch-save" loading={busy} onClick={() => submit(true)}>{t('queue.board.save_oil')}</Button>
+            </>
+          ) : (
+            <>
+              <Button variant="default" data-test-subj="queue-complete-cancel" onClick={onClose} disabled={busy}>{t('common.cancel')}</Button>
+              <Button variant="light" data-test-subj="queue-complete-skip" disabled={busy} onClick={() => submit(false)}>{t('queue.board.complete_skip')}</Button>
+              <Button color="green" data-test-subj="queue-complete-submit" loading={busy} onClick={() => submit(true)}>{t('queue.board.complete_submit')}</Button>
+            </>
+          )}
+        </Group>
+      </Stack>
+    </Modal>
   )
 }

@@ -1,12 +1,12 @@
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { EuiProvider } from '@elastic/eui'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-// offline/readCache.js is WP3's (a stub until then): the TV only uses its API
+// the TV only uses the read cache's API
 const readCache = vi.hoisted(() => ({ saveSnapshot: vi.fn(), loadSnapshot: vi.fn() }))
 vi.mock('../../offline/readCache', () => readCache)
 
 import PublicQueueViewPage from '../PublicQueueViewPage'
+import { renderUi } from '../../test/renderUi'
 
 const ticket = (id, status, extra = {}) => ({
   id,
@@ -36,7 +36,7 @@ const unavailable = () => ({ ok: false, status: 503, json: async () => null })
 const setWidth = (width) => Object.defineProperty(window, 'innerWidth', { configurable: true, writable: true, value: width })
 const initialWidth = window.innerWidth
 
-const renderPage = () => render(<EuiProvider colorMode="light"><PublicQueueViewPage /></EuiProvider>)
+const renderPage = () => renderUi(<PublicQueueViewPage />, { router: false })
 
 afterEach(() => {
   vi.useRealTimers()

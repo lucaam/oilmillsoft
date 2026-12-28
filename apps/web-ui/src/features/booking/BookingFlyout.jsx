@@ -1,42 +1,17 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import {
-  EuiBadge,
-  EuiBasicTable,
-  EuiButton,
-  EuiButtonEmpty,
-  EuiCallOut,
-  EuiCopy,
-  EuiDescriptionList,
-  EuiFieldText,
-  EuiFlexGroup,
-  EuiFlexItem,
-  EuiFlyout,
-  EuiFlyoutBody,
-  EuiFlyoutFooter,
-  EuiFlyoutHeader,
-  EuiForm,
-  EuiFormRow,
-  EuiLoadingSpinner,
-  EuiModal,
-  EuiModalBody,
-  EuiModalFooter,
-  EuiModalHeader,
-  EuiModalHeaderTitle,
-  EuiSpacer,
-  EuiText,
-  EuiTextArea,
-  EuiTitle,
-} from '@elastic/eui'
+import { Alert, Button, Center, CopyButton, Group, Loader, Paper, Stack, Text, TextInput, Title } from '@mantine/core'
+import { IconAlertTriangle, IconCopy, IconLink } from '@tabler/icons-react'
 import { can } from '../../capabilities'
-import useLayoutMode, { TOUCH_TARGET } from '../../hooks/useLayoutMode'
 import { ApiError } from '../../lib/api'
 import { formatDateTime, formatKg } from '../../lib/format'
 import OnlineOnly from '../../offline/OnlineOnly'
+import { DataTable, ErrorAlert, FormDrawer, ReasonModal, StatusBadge } from '../../ui'
 import CheckInModal from './CheckInModal'
+import DetailList from './DetailList'
 import {
   REASON_MAX,
-  STATUS_COLORS,
+  STATUS_TONES,
   cancelBooking,
   confirmBooking,
   errorText,
@@ -46,16 +21,13 @@ import {
   slotLabel,
 } from './bookingApi'
 
-// A booking for the office (WH-B §3.2): its slot, kilos, provenance and destination, the contact
-// (phone and e-mail for the STAFF only), the customer and the partita once linked, the warnings of
-// §3.4, its notices (event, channel, state: never the recipient or the text) and its actions:
-//   confirm (booking.manage; 409 `slot_full` asks for the reason to go beyond the capacity,
-//   `slot_overbooked`), cancel with a reason (booking.manage), check-in (booking.checkin: the tablet
-//   too), a new management link given once (booking.manage).
-// `onChanged()` after a change the server accepted. Subjects `booking-flyout*`.
+// A booking for the office: its slot, kilos, provenance and destination, the contact (phone and
+// e-mail for the STAFF only), the customer and the partita once linked, its warnings, its
+// messages (event, channel, state: never the recipient or the text) and its actions: confirm
+// (a 409 `slot_full` asks for the reason to go beyond the capacity), cancel with a reason,
+// check-in (the tablet too), a new management link given once. `onChanged()` after a change.
 export default function BookingFlyout({ bookingId, user, onClose, onChanged }) {
   const { t } = useTranslation()
-  const { touch } = useLayoutMode()
   const [booking, setBooking] = useState(null)
   const [error, setError] = useState('')
   const [actionError, setActionError] = useState('')
@@ -67,7 +39,6 @@ export default function BookingFlyout({ bookingId, user, onClose, onChanged }) {
   const [link, setLink] = useState('')
   const mounted = useRef(true)
   const manage = can(user, 'booking.manage')
-  const target = touch ? TOUCH_TARGET : undefined
 
   const load = useCallback(async () => {
     setError('')
@@ -119,6 +90,13 @@ export default function BookingFlyout({ bookingId, user, onClose, onChanged }) {
     }
   }
 
+  const notificationColumns = useMemo(() => [
+    { field: 'event', name: t('booking.flyout.notification_event'), sortable: false, render: (value) => t(`notices.event.${value}`, { defaultValue: value }) },
+    { field: 'channel', name: t('booking.flyout.notification_channel'), sortable: false, render: (value) => t(`notices.channel.${value}`, { defaultValue: value }) },
+    { field: 'status', name: t('booking.flyout.notification_status'), sortable: false, render: (value, row) => `${t(`booking.notification_status.${value}`, { defaultValue: value })}${row.error_code ? ` (${row.error_code})` : ''}` },
+    { field: 'created_at', name: t('booking.flyout.notification_at'), sortable: false, render: (value) => formatDateTime(value) },
+  ], [t])
+
   const actions = booking?.allowed_actions || []
   const details = booking ? [
     { title: t('booking.fields.slot'), description: `${millDate(booking.slot.starts_at)} ${slotLabel(booking.slot)} · ${booking.slot.line_name}` },
@@ -141,176 +119,118 @@ export default function BookingFlyout({ bookingId, user, onClose, onChanged }) {
     ...(booking.overbooked_reason ? [{ title: t('booking.fields.overbooked_reason'), description: booking.overbooked_reason }] : []),
   ] : []
 
+  const footer = booking ? (
+    <Group gap="sm" justify="flex-end" wrap="wrap">
+      <Button variant="default" onClick={onClose} data-test-subj="booking-flyout-close">{t('booking.close')}</Button>
+      {manage && !booking.anonymized_at && (
+        <OnlineOnly>
+          <Button variant="subtle" leftSection={<IconLink size={16} />} loading={busy === 'link'} onClick={newLink} data-test-subj="booking-flyout-reissue">{t('booking.actions.reissue_link')}</Button>
+        </OnlineOnly>
+      )}
+      {manage && actions.includes('cancel') && (
+        <OnlineOnly>
+          <Button variant="light" color="red" onClick={() => setCancelling(true)} data-test-subj="booking-flyout-cancel">{t('booking.actions.cancel')}</Button>
+        </OnlineOnly>
+      )}
+      {manage && actions.includes('confirm') && (
+        <OnlineOnly>
+          <Button loading={busy === 'confirm'} onClick={() => confirm()} data-test-subj="booking-flyout-confirm">{t('booking.actions.confirm')}</Button>
+        </OnlineOnly>
+      )}
+      {actions.includes('check_in') && can(user, 'booking.checkin') && (
+        <OnlineOnly>
+          <Button onClick={() => setCheckingIn(true)} data-test-subj="booking-flyout-checkin">{t('booking.actions.check_in')}</Button>
+        </OnlineOnly>
+      )}
+    </Group>
+  ) : null
+
   return (
-    <EuiFlyout onClose={onClose} size="m" ownFocus aria-labelledby="booking-flyout-title" data-test-subj="booking-flyout">
-      <EuiFlyoutHeader hasBorder>
-        <EuiTitle size="m"><h2 id="booking-flyout-title">{booking ? booking.code : t('booking.flyout.title')}</h2></EuiTitle>
-        {booking && (
-          <>
-            <EuiSpacer size="s" />
-            <EuiBadge color={STATUS_COLORS[booking.status] || 'default'} data-test-subj="booking-flyout-status" data-status={booking.status}>
-              {t(`booking.status.${booking.status}`)}
-            </EuiBadge>
-          </>
-        )}
-      </EuiFlyoutHeader>
-      <EuiFlyoutBody>
-        {error && <EuiCallOut color="danger" iconType="error" title={error} data-test-subj="booking-flyout-error" />}
-        {!booking && !error && <EuiLoadingSpinner size="l" />}
-        {booking && (
-          <>
-            {(booking.warnings || []).map((warning) => (
-              <div key={warning.code}>
-                <EuiCallOut size="s" color="warning" iconType="warning" data-test-subj={`booking-warning-${warning.code}`}
-                  title={t(`booking.warnings.${warning.code}`, { count: warning.count ?? 0 })} />
-                <EuiSpacer size="s" />
-              </div>
-            ))}
-            <EuiDescriptionList type="responsiveColumn" compressed listItems={details} data-test-subj="booking-flyout-details" />
-            {link && (
-              <>
-                <EuiSpacer size="m" />
-                <EuiCallOut size="s" color="success" iconType="link" title={t('booking.flyout.link_ready')} data-test-subj="booking-flyout-link">
-                  <EuiText size="xs"><p>{link}</p></EuiText>
-                  <EuiCopy textToCopy={link}>
-                    {(copy) => <EuiButtonEmpty size="xs" iconType="copy" onClick={copy} data-test-subj="booking-flyout-link-copy">{t('booking.copy')}</EuiButtonEmpty>}
-                  </EuiCopy>
-                </EuiCallOut>
-              </>
-            )}
-            {overbook && (
-              <>
-                <EuiSpacer size="m" />
-                <EuiCallOut color="warning" iconType="warning" data-test-subj="booking-flyout-overbook"
-                  title={t('booking.flyout.overbook_title', { limit: formatKg(overbook.capacity_kg, 0), confirmed: formatKg(overbook.confirmed_kg, 0) })}>
-                  <EuiFormRow label={t('booking.flyout.overbook_reason')} fullWidth>
-                    <EuiFieldText fullWidth maxLength={REASON_MAX} value={overbookReason} onChange={(event) => setOverbookReason(event.target.value)}
-                      data-test-subj="booking-flyout-overbook-reason" />
-                  </EuiFormRow>
-                  <EuiSpacer size="s" />
+    <FormDrawer
+      title={booking ? booking.code : t('booking.flyout.title')}
+      subtitle={booking && (
+        <StatusBadge component="span" tone={STATUS_TONES[booking.status] || 'neutral'} data-test-subj="booking-flyout-status" data-status={booking.status}>
+          {t(`booking.status.${booking.status}`)}
+        </StatusBadge>
+      )}
+      onClose={onClose}
+      footer={footer}
+      data-test-subj="booking-flyout"
+    >
+      <ErrorAlert error={error} data-test-subj="booking-flyout-error" />
+      {!booking && !error && <Center py="xl"><Loader /></Center>}
+      {booking && (
+        <Stack gap="md">
+          {(booking.warnings || []).map((warning) => (
+            <Alert key={warning.code} color="yellow" icon={<IconAlertTriangle size={18} />} data-test-subj={`booking-warning-${warning.code}`}
+              title={t(`booking.warnings.${warning.code}`, { count: warning.count ?? 0 })} />
+          ))}
+          <DetailList items={details} data-test-subj="booking-flyout-details" />
+          {link && (
+            <Alert color="green" icon={<IconLink size={18} />} title={t('booking.flyout.link_ready')} data-test-subj="booking-flyout-link">
+              <Text size="xs" style={{ overflowWrap: 'anywhere' }}>{link}</Text>
+              <CopyButton value={link}>
+                {({ copy }) => <Button mt="xs" variant="subtle" leftSection={<IconCopy size={14} />} onClick={copy} data-test-subj="booking-flyout-link-copy">{t('booking.copy')}</Button>}
+              </CopyButton>
+            </Alert>
+          )}
+          {overbook && (
+            <Paper withBorder p="sm" bg="var(--mantine-color-yellow-light)" data-test-subj="booking-flyout-overbook">
+              <Stack gap="sm">
+                <Text size="sm" fw={600}>{t('booking.flyout.overbook_title', { limit: formatKg(overbook.capacity_kg, 0), confirmed: formatKg(overbook.confirmed_kg, 0) })}</Text>
+                <TextInput label={t('booking.flyout.overbook_reason')} maxLength={REASON_MAX} value={overbookReason} onChange={(event) => setOverbookReason(event.currentTarget.value)}
+                  data-test-subj="booking-flyout-overbook-reason" />
+                <Group>
                   <OnlineOnly>
-                    <EuiButton size="s" color="warning" isDisabled={!overbookReason.trim()} isLoading={busy === 'confirm'}
+                    <Button color="yellow" disabled={!overbookReason.trim()} loading={busy === 'confirm'}
                       onClick={() => confirm(overbookReason.trim())} data-test-subj="booking-flyout-overbook-confirm">
                       {t('booking.flyout.overbook_confirm')}
-                    </EuiButton>
+                    </Button>
                   </OnlineOnly>
-                </EuiCallOut>
-              </>
-            )}
-            {actionError && (
-              <>
-                <EuiSpacer size="m" />
-                <EuiCallOut size="s" color="danger" iconType="error" title={actionError} data-test-subj="booking-flyout-action-error" />
-              </>
-            )}
-            {manage && booking.notifications?.length > 0 && (
-              <>
-                <EuiSpacer size="l" />
-                <EuiTitle size="xs"><h3>{t('booking.flyout.notifications')}</h3></EuiTitle>
-                <EuiBasicTable
-                  items={booking.notifications}
-                  rowProps={(row) => ({ 'data-test-subj': `booking-notification-${row.event}` })}
-                  columns={[
-                    { field: 'event', name: t('booking.flyout.notification_event'), render: (value) => t(`notices.event.${value}`, { defaultValue: value }) },
-                    { field: 'channel', name: t('booking.flyout.notification_channel'), render: (value) => t(`notices.channel.${value}`, { defaultValue: value }) },
-                    { field: 'status', name: t('booking.flyout.notification_status'), render: (value, row) => `${t(`booking.notification_status.${value}`, { defaultValue: value })}${row.error_code ? ` (${row.error_code})` : ''}` },
-                    { field: 'created_at', name: t('booking.flyout.notification_at'), render: (value) => formatDateTime(value) },
-                  ]}
-                />
-              </>
-            )}
-          </>
-        )}
-      </EuiFlyoutBody>
-      {booking && (
-        <EuiFlyoutFooter>
-          <EuiFlexGroup gutterSize="s" wrap responsive={false} justifyContent="flexEnd">
-            {actions.includes('check_in') && can(user, 'booking.checkin') && (
-              <EuiFlexItem grow={false}>
-                <OnlineOnly>
-                  <EuiButton fill css={target} onClick={() => setCheckingIn(true)} data-test-subj="booking-flyout-checkin">{t('booking.actions.check_in')}</EuiButton>
-                </OnlineOnly>
-              </EuiFlexItem>
-            )}
-            {manage && actions.includes('confirm') && (
-              <EuiFlexItem grow={false}>
-                <OnlineOnly>
-                  <EuiButton fill css={target} isLoading={busy === 'confirm'} onClick={() => confirm()} data-test-subj="booking-flyout-confirm">{t('booking.actions.confirm')}</EuiButton>
-                </OnlineOnly>
-              </EuiFlexItem>
-            )}
-            {manage && actions.includes('cancel') && (
-              <EuiFlexItem grow={false}>
-                <OnlineOnly>
-                  <EuiButton color="danger" css={target} onClick={() => setCancelling(true)} data-test-subj="booking-flyout-cancel">{t('booking.actions.cancel')}</EuiButton>
-                </OnlineOnly>
-              </EuiFlexItem>
-            )}
-            {manage && !booking.anonymized_at && (
-              <EuiFlexItem grow={false}>
-                <OnlineOnly>
-                  <EuiButtonEmpty css={target} iconType="link" isLoading={busy === 'link'} onClick={newLink} data-test-subj="booking-flyout-reissue">{t('booking.actions.reissue_link')}</EuiButtonEmpty>
-                </OnlineOnly>
-              </EuiFlexItem>
-            )}
-            <EuiFlexItem grow={false}>
-              <EuiButtonEmpty css={target} onClick={onClose} data-test-subj="booking-flyout-close">{t('booking.close')}</EuiButtonEmpty>
-            </EuiFlexItem>
-          </EuiFlexGroup>
-        </EuiFlyoutFooter>
+                </Group>
+              </Stack>
+            </Paper>
+          )}
+          <ErrorAlert error={actionError} data-test-subj="booking-flyout-action-error" />
+          {manage && booking.notifications?.length > 0 && (
+            <Stack gap="xs">
+              <Title order={3} size="h5">{t('booking.flyout.notifications')}</Title>
+              <DataTable
+                items={booking.notifications}
+                columns={notificationColumns}
+                searchable={false}
+                rowProps={(row) => ({ 'data-test-subj': `booking-notification-${row.event}` })}
+              />
+            </Stack>
+          )}
+        </Stack>
       )}
+      {/* subjects 'booking-cancel-modal', 'booking-cancel-reason', 'booking-cancel-confirm', from testSubj */}
       {cancelling && (
-        <CancelModal booking={booking} onClose={() => setCancelling(false)} onDone={async () => { setCancelling(false); await changed() }} />
+        <ReasonModal
+          title={t('booking.flyout.cancel_title', { code: booking.code })}
+          description={t('booking.flyout.cancel_help')}
+          label={t('booking.flyout.cancel_reason')}
+          confirmLabel={t('booking.flyout.cancel_confirm')}
+          minLength={1}
+          maxLength={REASON_MAX}
+          testSubj="booking-cancel"
+          onConfirm={async (reason) => {
+            try {
+              await cancelBooking(booking.id, reason)
+            } catch (failure) {
+              // the modal shows a text as it is: the booking's own translation of the refusal
+              throw errorText(failure, 'booking.flyout.cancel_failed')
+            }
+            setCancelling(false)
+            await changed()
+          }}
+          onClose={() => setCancelling(false)}
+        />
       )}
       {checkingIn && (
         <CheckInModal booking={booking} user={user} onClose={() => setCheckingIn(false)} onDone={async () => { setCheckingIn(false); await changed() }} />
       )}
-    </EuiFlyout>
-  )
-}
-
-// The office cancels with its reason (it stays on the booking, never in the audit).
-function CancelModal({ booking, onClose, onDone }) {
-  const { t } = useTranslation()
-  const [reason, setReason] = useState('')
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
-  const valid = reason.trim().length > 0 && reason.trim().length <= REASON_MAX
-
-  const submit = async (event) => {
-    event?.preventDefault?.()
-    if (!valid || busy) return
-    setBusy(true)
-    setError('')
-    try {
-      await cancelBooking(booking.id, reason.trim())
-      await onDone()
-    } catch (failure) {
-      setError(errorText(failure, 'booking.flyout.cancel_failed'))
-      setBusy(false)
-    }
-  }
-
-  return (
-    <EuiModal onClose={onClose} aria-labelledby="booking-cancel-title" data-test-subj="booking-cancel-modal">
-      <EuiModalHeader><EuiModalHeaderTitle id="booking-cancel-title">{t('booking.flyout.cancel_title', { code: booking.code })}</EuiModalHeaderTitle></EuiModalHeader>
-      <EuiModalBody>
-        <EuiForm component="form" id="booking-cancel-form" onSubmit={submit}>
-          <EuiFormRow label={t('booking.flyout.cancel_reason')} helpText={t('booking.flyout.cancel_help')} fullWidth>
-            <EuiTextArea fullWidth rows={3} maxLength={REASON_MAX} value={reason} onChange={(event) => setReason(event.target.value)}
-              data-test-subj="booking-cancel-reason" />
-          </EuiFormRow>
-        </EuiForm>
-        {error && <><EuiSpacer size="s" /><EuiCallOut size="s" color="danger" iconType="error" title={error} data-test-subj="booking-cancel-error" /></>}
-      </EuiModalBody>
-      <EuiModalFooter>
-        <EuiButtonEmpty onClick={onClose} isDisabled={busy} data-test-subj="booking-cancel-close">{t('booking.close')}</EuiButtonEmpty>
-        <OnlineOnly>
-          <EuiButton type="submit" form="booking-cancel-form" fill color="danger" isDisabled={!valid} isLoading={busy} data-test-subj="booking-cancel-confirm">
-            {t('booking.flyout.cancel_confirm')}
-          </EuiButton>
-        </OnlineOnly>
-      </EuiModalFooter>
-    </EuiModal>
+    </FormDrawer>
   )
 }

@@ -125,7 +125,9 @@
         "stock_negative": "Part of the batch's oil has already left the tank: the correction would take it below zero ({{available}} available).",
         "tank_mixed_origin": "The batch's tank now holds oil of another origin (organic, PDO/PGI): the extra oil cannot go into it. Change the destination from the card."
       },
-      "started_warnings": "Batch {{number}} started with warnings"
+      "started_warnings": "Batch {{number}} started with warnings",
+      "filters": "Board filters",
+      "lanes": "Board lanes"
     },
     "title": "Active Queue",
     "advance": "Advance milling",

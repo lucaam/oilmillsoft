@@ -1,72 +1,56 @@
 import { useTranslation } from 'react-i18next'
-import { EuiBadge, EuiButtonEmpty, EuiFlexGroup, EuiFlexItem, EuiPanel, EuiProgress, EuiSpacer, EuiText, EuiTitle } from '@elastic/eui'
-import useLayoutMode, { TOUCH_TARGET } from '../../hooks/useLayoutMode'
+import { Button, Group, Paper, Progress, Stack, Text, Title } from '@mantine/core'
+import { IconChevronDown, IconChevronUp } from '@tabler/icons-react'
+import { StatusBadge } from '../../ui'
 import TicketCard from './TicketCard'
 
-// One lane of the board (`queue-lane-<lane>`): its name and count (`queue-lane-count-<lane>`),
-// the capacity on the milling lane, its cards in order. The collected lane is compact rows,
-// closed by default (`queue-lane-toggle-collected`). `header={false}` in the tab layout,
-// where the tab carries name and count.
+// One lane of the board: its name and count, the capacity on the milling lane, its cards in
+// order. The collected lane is compact rows, closed by default. `header={false}` in the tab
+// layout, where the tab carries name and count.
 export default function QueueLane({ lane, tickets, capacity, header = true, open = true, onToggle, cardProps }) {
   const { t } = useTranslation()
-  const { touch } = useLayoutMode()
   const collected = lane === 'collected'
   const showCards = !collected || open
   const capacityText = capacity?.total ? `${capacity.used}/${capacity.total}` : null
 
   return (
-    <EuiPanel color="subdued" paddingSize="s" hasShadow={false} data-test-subj={`queue-lane-${lane}`} css={{ minWidth: 0, height: '100%' }}>
-      {header && (
-        <>
-          <EuiFlexGroup gutterSize="s" alignItems="center" justifyContent="spaceBetween" responsive={false} wrap>
-            <EuiFlexItem grow={false}>
-              <EuiTitle size="xxs"><h2>{t(`queue.board.lane.${lane}`)}</h2></EuiTitle>
-            </EuiFlexItem>
-            <EuiFlexItem grow={false}>
-              <EuiFlexGroup gutterSize="xs" alignItems="center" responsive={false}>
+    <Paper bg="var(--app-page)" p="xs" miw={0} h="100%" data-test-subj={`queue-lane-${lane}`}>
+      <Stack gap="xs">
+        {header && (
+          <Stack gap={6}>
+            <Group gap="xs" align="center" justify="space-between" wrap="wrap">
+              <Title order={2} size="h5">{t(`queue.board.lane.${lane}`)}</Title>
+              <Group gap={4} align="center" wrap="nowrap">
                 {lane === 'milling' && capacityText && (
-                  <EuiFlexItem grow={false}>
-                    <EuiBadge color={capacity.full ? 'warning' : 'hollow'} data-test-subj="queue-lane-capacity">{capacityText}</EuiBadge>
-                  </EuiFlexItem>
+                  <StatusBadge tone={capacity.full ? 'warning' : 'neutral'} variant={capacity.full ? 'light' : 'outline'} data-test-subj="queue-lane-capacity">{capacityText}</StatusBadge>
                 )}
-                <EuiFlexItem grow={false}>
-                  <EuiBadge color="hollow" data-test-subj={`queue-lane-count-${lane}`}>{tickets.length}</EuiBadge>
-                </EuiFlexItem>
+                <StatusBadge variant="outline" data-test-subj={`queue-lane-count-${lane}`}>{tickets.length}</StatusBadge>
                 {collected && onToggle && (
-                  <EuiFlexItem grow={false}>
-                    <EuiButtonEmpty
-                      size={touch ? 'm' : 'xs'}
-                      iconType={open ? 'arrowUp' : 'arrowDown'}
-                      iconSide="right"
-                      aria-expanded={open}
-                      data-test-subj="queue-lane-toggle-collected"
-                      onClick={onToggle}
-                      css={touch ? TOUCH_TARGET : undefined}
-                    >
-                      {open ? t('queue.board.hide') : t('queue.board.show')}
-                    </EuiButtonEmpty>
-                  </EuiFlexItem>
+                  <Button
+                    variant="subtle"
+                    rightSection={open ? <IconChevronUp size={14} /> : <IconChevronDown size={14} />}
+                    aria-expanded={open}
+                    data-test-subj="queue-lane-toggle-collected"
+                    onClick={onToggle}
+                  >
+                    {open ? t('queue.board.hide') : t('queue.board.show')}
+                  </Button>
                 )}
-              </EuiFlexGroup>
-            </EuiFlexItem>
-          </EuiFlexGroup>
-          {lane === 'milling' && capacity?.total ? (
-            <EuiProgress size="xs" color={capacity.full ? 'warning' : 'primary'} value={Math.min(capacity.used, capacity.total)} max={capacity.total} aria-label={t('queue.board.capacity_label', { used: capacity.used, total: capacity.total })} />
-          ) : null}
-          <EuiSpacer size="s" />
-        </>
-      )}
-      {showCards && (tickets.length === 0 ? (
-        <EuiText size="s" color="subdued" data-test-subj="queue-lane-empty"><p>{t('queue.board.lane_empty')}</p></EuiText>
-      ) : (
-        <EuiFlexGroup direction="column" gutterSize="s" responsive={false}>
-          {tickets.map((ticket) => (
-            <EuiFlexItem key={ticket.id} grow={false}>
-              <TicketCard ticket={ticket} compact={collected} {...cardProps(ticket)} />
-            </EuiFlexItem>
-          ))}
-        </EuiFlexGroup>
-      ))}
-    </EuiPanel>
+              </Group>
+            </Group>
+            {lane === 'milling' && capacity?.total ? (
+              <Progress size="xs" color={capacity.full ? 'yellow' : undefined} value={(Math.min(capacity.used, capacity.total) / capacity.total) * 100} aria-label={t('queue.board.capacity_label', { used: capacity.used, total: capacity.total })} />
+            ) : null}
+          </Stack>
+        )}
+        {showCards && (tickets.length === 0 ? (
+          <Text size="sm" c="dimmed" data-test-subj="queue-lane-empty">{t('queue.board.lane_empty')}</Text>
+        ) : (
+          <Stack gap="xs">
+            {tickets.map((ticket) => <TicketCard key={ticket.id} ticket={ticket} compact={collected} {...cardProps(ticket)} />)}
+          </Stack>
+        ))}
+      </Stack>
+    </Paper>
   )
 }

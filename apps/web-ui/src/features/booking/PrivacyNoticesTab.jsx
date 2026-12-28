@@ -1,27 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import {
-  EuiAccordion,
-  EuiButton,
-  EuiCallOut,
-  EuiFieldText,
-  EuiForm,
-  EuiFormRow,
-  EuiPanel,
-  EuiSpacer,
-  EuiText,
-  EuiTextArea,
-  EuiTitle,
-} from '@elastic/eui'
+import { Accordion, Alert, Button, Group, Stack, Text, TextInput, Textarea, Title } from '@mantine/core'
+import { IconInfoCircle } from '@tabler/icons-react'
 import { formatDateTime } from '../../lib/format'
 import OnlineOnly from '../../offline/OnlineOnly'
+import { ErrorAlert, notify } from '../../ui'
 import { errorText, loadNotices, publishNotice } from './bookingApi'
 
-// The privacy information of the booking (WH-B §3.2 point 2; booking.manage, the office): the
-// versions published, newest first, and the form of a new version (title, Italian text, English
-// text). A version is never edited: a booking keeps the one its contact read. The texts are the
-// owner's, with the privacy consultant (none is seeded); the online booking opens only once one is
-// published. Subjects `bookings-privacy-*`.
+// The privacy information of the booking: the versions published, newest first, and the form of
+// a new version. A version is never edited: a booking keeps the one its contact read. The online
+// booking opens only once one is published.
 export default function PrivacyNoticesTab({ onChanged }) {
   const { t } = useTranslation()
   const [notices, setNotices] = useState([])
@@ -30,7 +18,6 @@ export default function PrivacyNoticesTab({ onChanged }) {
   const [bodyEn, setBodyEn] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const [published, setPublished] = useState(null)
   const mounted = useRef(true)
 
   const load = useCallback(async () => {
@@ -53,10 +40,9 @@ export default function PrivacyNoticesTab({ onChanged }) {
     if (busy || !title.trim() || !bodyIt.trim()) return
     setBusy(true)
     setError('')
-    setPublished(null)
     try {
       const notice = await publishNotice({ title: title.trim(), body_it: bodyIt, body_en: bodyEn })
-      setPublished(notice)
+      notify.success(t('booking.privacy.published', { version: notice.version }), null, { 'data-test-subj': 'bookings-privacy-published' })
       setTitle('')
       setBodyIt('')
       setBodyEn('')
@@ -70,45 +56,41 @@ export default function PrivacyNoticesTab({ onChanged }) {
   }
 
   return (
-    <div data-test-subj="bookings-privacy">
-      <EuiCallOut size="s" iconType="iInCircle" title={t('booking.privacy.consultant')} data-test-subj="bookings-privacy-consultant" />
-      <EuiSpacer size="m" />
-      <EuiTitle size="xs"><h3>{t('booking.privacy.versions')}</h3></EuiTitle>
-      <EuiSpacer size="s" />
-      {notices.length === 0 && <EuiText size="s" color="subdued" data-test-subj="bookings-privacy-none"><p>{t('booking.privacy.none')}</p></EuiText>}
-      {notices.map((notice, index) => (
-        <div key={notice.id}>
-          <EuiAccordion id={`bookings-privacy-${notice.id}`} initialIsOpen={index === 0} data-test-subj={`bookings-privacy-version-${notice.version}`}
-            buttonContent={t('booking.privacy.version', { version: notice.version, title: notice.title, when: formatDateTime(notice.published_at) })}>
-            <EuiPanel paddingSize="s" color="subdued">
-              <EuiText size="s"><p style={{ whiteSpace: 'pre-wrap' }}>{notice.body_it}</p></EuiText>
-              {notice.body_en && <><EuiSpacer size="s" /><EuiText size="s" color="subdued"><p style={{ whiteSpace: 'pre-wrap' }}>{notice.body_en}</p></EuiText></>}
-            </EuiPanel>
-          </EuiAccordion>
-          <EuiSpacer size="s" />
-        </div>
-      ))}
-      <EuiSpacer size="l" />
-      <EuiTitle size="xs"><h3>{t('booking.privacy.new')}</h3></EuiTitle>
-      <EuiSpacer size="s" />
-      <EuiForm component="form" onSubmit={publish}>
-        <EuiFormRow label={t('booking.privacy.title')} fullWidth>
-          <EuiFieldText fullWidth maxLength={150} value={title} onChange={(event) => setTitle(event.target.value)} data-test-subj="bookings-privacy-title" />
-        </EuiFormRow>
-        <EuiFormRow label={t('booking.privacy.body_it')} fullWidth>
-          <EuiTextArea fullWidth rows={8} value={bodyIt} onChange={(event) => setBodyIt(event.target.value)} data-test-subj="bookings-privacy-body-it" />
-        </EuiFormRow>
-        <EuiFormRow label={t('booking.privacy.body_en')} helpText={t('booking.privacy.body_en_help')} fullWidth>
-          <EuiTextArea fullWidth rows={6} value={bodyEn} onChange={(event) => setBodyEn(event.target.value)} data-test-subj="bookings-privacy-body-en" />
-        </EuiFormRow>
-        {published && <><EuiCallOut size="s" color="success" iconType="check" title={t('booking.privacy.published', { version: published.version })} data-test-subj="bookings-privacy-published" /><EuiSpacer size="s" /></>}
-        {error && <><EuiCallOut size="s" color="danger" iconType="error" title={error} data-test-subj="bookings-privacy-error" /><EuiSpacer size="s" /></>}
-        <OnlineOnly>
-          <EuiButton type="submit" fill isLoading={busy} isDisabled={!title.trim() || !bodyIt.trim()} data-test-subj="bookings-privacy-publish">
-            {t('booking.privacy.publish')}
-          </EuiButton>
-        </OnlineOnly>
-      </EuiForm>
-    </div>
+    <Stack gap="lg" data-test-subj="bookings-privacy">
+      <Alert color="blue" icon={<IconInfoCircle size={18} />} title={t('booking.privacy.consultant')} data-test-subj="bookings-privacy-consultant" />
+      <Stack gap="xs">
+        <Title order={3} size="h5">{t('booking.privacy.versions')}</Title>
+        {notices.length === 0 && <Text size="sm" c="dimmed" data-test-subj="bookings-privacy-none">{t('booking.privacy.none')}</Text>}
+        {notices.length > 0 && (
+          <Accordion variant="separated" defaultValue={String(notices[0].id)}>
+            {notices.map((notice) => (
+              <Accordion.Item key={notice.id} value={String(notice.id)} data-test-subj={`bookings-privacy-version-${notice.version}`}>
+                <Accordion.Control>{t('booking.privacy.version', { version: notice.version, title: notice.title, when: formatDateTime(notice.published_at) })}</Accordion.Control>
+                <Accordion.Panel>
+                  <Text size="sm" style={{ whiteSpace: 'pre-wrap' }}>{notice.body_it}</Text>
+                  {notice.body_en && <Text size="sm" c="dimmed" mt="sm" style={{ whiteSpace: 'pre-wrap' }}>{notice.body_en}</Text>}
+                </Accordion.Panel>
+              </Accordion.Item>
+            ))}
+          </Accordion>
+        )}
+      </Stack>
+      <form onSubmit={publish} noValidate>
+        <Stack gap="sm">
+          <Title order={3} size="h5">{t('booking.privacy.new')}</Title>
+          <TextInput label={t('booking.privacy.title')} maxLength={150} value={title} onChange={(event) => setTitle(event.currentTarget.value)} data-test-subj="bookings-privacy-title" />
+          <Textarea label={t('booking.privacy.body_it')} rows={8} value={bodyIt} onChange={(event) => setBodyIt(event.currentTarget.value)} data-test-subj="bookings-privacy-body-it" />
+          <Textarea label={t('booking.privacy.body_en')} description={t('booking.privacy.body_en_help')} rows={6} value={bodyEn} onChange={(event) => setBodyEn(event.currentTarget.value)} data-test-subj="bookings-privacy-body-en" />
+          <ErrorAlert error={error} data-test-subj="bookings-privacy-error" />
+          <Group>
+            <OnlineOnly>
+              <Button type="submit" loading={busy} disabled={!title.trim() || !bodyIt.trim()} data-test-subj="bookings-privacy-publish">
+                {t('booking.privacy.publish')}
+              </Button>
+            </OnlineOnly>
+          </Group>
+        </Stack>
+      </form>
+    </Stack>
   )
 }

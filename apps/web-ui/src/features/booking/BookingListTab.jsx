@@ -1,40 +1,28 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useSearchParams } from 'react-router-dom'
-import {
-  EuiBadge,
-  EuiBasicTable,
-  EuiCallOut,
-  EuiFieldSearch,
-  EuiFieldText,
-  EuiFlexGroup,
-  EuiFlexItem,
-  EuiFormRow,
-  EuiIcon,
-  EuiSelect,
-  EuiSpacer,
-  EuiToolTip,
-} from '@elastic/eui'
-import useLayoutMode, { TOUCH_TARGET } from '../../hooks/useLayoutMode'
+import { Box, Group, NativeSelect, Pagination, Stack, TextInput, Tooltip } from '@mantine/core'
+import { IconAlertTriangle, IconSearch } from '@tabler/icons-react'
 import { onDataChanged } from '../../lib/api'
 import { formatKg } from '../../lib/format'
+import { DataTable, DateField, ErrorAlert, StatusBadge } from '../../ui'
 import BookingFlyout from './BookingFlyout'
-import { STATUSES, STATUS_COLORS, errorText, loadBookings, millDate, slotLabel } from './bookingApi'
+import { STATUSES, STATUS_TONES, errorText, loadBookings, millDate, slotLabel } from './bookingApi'
 
-const PAGE_SIZE = 25
+// a server page that fits the list without a second pager of its own
+const PAGE_SIZE = 10
 
-// The bookings with their filters (WH-B §3.2): state (`?status=`, the staff's notification of a
-// booking to confirm opens it on `pending_verification`), dates, line and a search on the code, the
-// name and the customer (the STAFF and the tablet; never public). A row (`booking-row-<code>`)
-// opens BookingFlyout. Server pagination (25 per page).
+// The bookings with their filters: state (`?status=`: the staff's notification of a booking to
+// confirm opens it on `pending_verification`), dates, line and a search on the code, the name and
+// the customer. A row opens its booking. Server pagination.
 export default function BookingListTab({ user, overview }) {
   const { t } = useTranslation()
-  const { touch } = useLayoutMode()
   const [params] = useSearchParams()
   const [status, setStatus] = useState(STATUSES.includes(params.get('status')) ? params.get('status') : '')
   const [from, setFrom] = useState('')
   const [to, setTo] = useState('')
   const [lineId, setLineId] = useState('')
+  const [text, setText] = useState('')
   const [search, setSearch] = useState('')
   const [page, setPage] = useState(0)
   const [data, setData] = useState({ count: 0, results: [] })
@@ -42,7 +30,6 @@ export default function BookingListTab({ user, overview }) {
   const [error, setError] = useState('')
   const [opened, setOpened] = useState(null)
   const mounted = useRef(true)
-  const target = touch ? TOUCH_TARGET : undefined
   const lines = overview?.lines || []
 
   const load = useCallback(async () => {
@@ -68,84 +55,100 @@ export default function BookingListTab({ user, overview }) {
     }
   }, [load])
 
-  const columns = [
-    { field: 'code', name: t('booking.fields.code'), render: (code) => <strong>{code}</strong> },
-    { name: t('booking.fields.slot'), render: (row) => `${millDate(row.slot.starts_at)} ${slotLabel(row.slot)}` },
-    { name: t('booking.fields.line'), render: (row) => row.slot.line_name },
-    { name: t('booking.fields.who'), render: (row) => (row.customer ? `${row.customer.customer_number} - ${row.customer.full_name}` : row.contact_name || '—') },
-    { field: 'estimated_kg', name: t('booking.fields.estimated_kg'), render: (value) => formatKg(value, 0) },
+  const columns = useMemo(() => [
+    { field: 'code', name: t('booking.fields.code'), sortable: false, render: (code) => <strong>{code}</strong> },
+    { id: 'slot', name: t('booking.fields.slot'), render: (row) => `${millDate(row.slot.starts_at)} ${slotLabel(row.slot)}` },
+    { id: 'line', name: t('booking.fields.line'), render: (row) => row.slot.line_name },
+    { id: 'who', name: t('booking.fields.who'), render: (row) => (row.customer ? `${row.customer.customer_number} - ${row.customer.full_name}` : row.contact_name || '—') },
+    { field: 'estimated_kg', name: t('booking.fields.estimated_kg'), align: 'right', sortable: false, render: (value) => formatKg(value, 0) },
     {
       field: 'status',
       name: t('booking.fields.status'),
+      sortable: false,
       render: (value, row) => (
-        <EuiFlexGroup gutterSize="xs" alignItems="center" responsive={false}>
-          <EuiFlexItem grow={false}><EuiBadge color={STATUS_COLORS[value] || 'default'}>{t(`booking.status.${value}`)}</EuiBadge></EuiFlexItem>
-          {(row.warnings || []).map((warning) => (
-            <EuiFlexItem grow={false} key={warning.code}>
-              <EuiToolTip content={t(`booking.warnings.${warning.code}`, { count: warning.count ?? 0 })}>
-                <EuiIcon type="warning" color="warning" tabIndex={0} aria-label={t(`booking.warnings.${warning.code}`, { count: warning.count ?? 0 })} />
-              </EuiToolTip>
-            </EuiFlexItem>
-          ))}
-        </EuiFlexGroup>
+        <Group gap={4} align="center" wrap="nowrap">
+          <StatusBadge tone={STATUS_TONES[value] || 'neutral'}>{t(`booking.status.${value}`)}</StatusBadge>
+          {(row.warnings || []).map((warning) => {
+            const label = t(`booking.warnings.${warning.code}`, { count: warning.count ?? 0 })
+            return (
+              <Tooltip key={warning.code} label={label}>
+                <Box component="span" tabIndex={0} aria-label={label} c="yellow.8" style={{ display: 'inline-flex' }}><IconAlertTriangle size={16} /></Box>
+              </Tooltip>
+            )
+          })}
+        </Group>
       ),
     },
-  ]
+  ], [t])
 
-  const reset = (setter) => (event) => {
-    setter(event.target.value)
+  const reset = (setter) => (value) => {
+    setter(value)
     setPage(0)
   }
+  const runSearch = (value) => {
+    setSearch(value)
+    setPage(0)
+  }
+  const pages = Math.ceil(data.count / PAGE_SIZE)
 
   return (
-    <div data-test-subj="bookings-list">
-      <EuiFlexGroup gutterSize="m" alignItems="flexEnd" wrap>
-        <EuiFlexItem grow={false}>
-          <EuiFormRow label={t('booking.fields.status')}>
-            <EuiSelect value={status} onChange={reset(setStatus)} css={target} data-test-subj="bookings-list-status"
-              options={[{ value: '', text: t('booking.list.all_statuses') }, ...STATUSES.map((value) => ({ value, text: t(`booking.status.${value}`) }))]} />
-          </EuiFormRow>
-        </EuiFlexItem>
-        <EuiFlexItem grow={false}>
-          <EuiFormRow label={t('booking.list.from')}>
-            <EuiFieldText type="date" value={from} onChange={reset(setFrom)} css={target} data-test-subj="bookings-list-from" />
-          </EuiFormRow>
-        </EuiFlexItem>
-        <EuiFlexItem grow={false}>
-          <EuiFormRow label={t('booking.list.to')}>
-            <EuiFieldText type="date" value={to} onChange={reset(setTo)} css={target} data-test-subj="bookings-list-to" />
-          </EuiFormRow>
-        </EuiFlexItem>
-        <EuiFlexItem grow={false}>
-          <EuiFormRow label={t('booking.fields.line')}>
-            <EuiSelect value={lineId} onChange={reset(setLineId)} css={target} data-test-subj="bookings-list-line"
-              options={[{ value: '', text: t('booking.day.all_lines') }, ...lines.map((line) => ({ value: String(line.id), text: `${line.code} - ${line.name}` }))]} />
-          </EuiFormRow>
-        </EuiFlexItem>
-        <EuiFlexItem>
-          <EuiFormRow label={t('booking.list.search')}>
-            <EuiFieldSearch fullWidth incremental={false} placeholder={t('booking.list.search_placeholder')} css={target}
-              onSearch={(value) => { setSearch(value); setPage(0) }} data-test-subj="bookings-list-search" />
-          </EuiFormRow>
-        </EuiFlexItem>
-      </EuiFlexGroup>
-      <EuiSpacer size="m" />
-      {error && <><EuiCallOut color="danger" iconType="error" title={error} data-test-subj="bookings-list-error" /><EuiSpacer size="m" /></>}
-      <EuiBasicTable
-        items={data.results}
-        columns={columns}
-        loading={loading}
-        noItemsMessage={t('booking.list.empty')}
-        rowProps={(row) => ({
-          'data-test-subj': `booking-row-${row.code}`,
-          onClick: () => setOpened(row.id),
-          style: { cursor: 'pointer', ...(touch ? { minHeight: 48 } : {}) },
-        })}
-        pagination={{ pageIndex: page, pageSize: PAGE_SIZE, totalItemCount: data.count, showPerPageOptions: false }}
-        onChange={({ page: next }) => next && setPage(next.index)}
-        data-test-subj="bookings-list-table"
-      />
+    <Stack gap="md" data-test-subj="bookings-list">
+      <Group gap="sm" align="flex-end" wrap="wrap">
+        <NativeSelect
+          label={t('booking.fields.status')}
+          value={status}
+          onChange={(event) => reset(setStatus)(event.currentTarget.value)}
+          data={[{ value: '', label: t('booking.list.all_statuses') }, ...STATUSES.map((value) => ({ value, label: t(`booking.status.${value}`) }))]}
+          data-test-subj="bookings-list-status"
+        />
+        <DateField label={t('booking.list.from')} value={from} onChange={reset(setFrom)} data-test-subj="bookings-list-from" />
+        <DateField label={t('booking.list.to')} value={to} onChange={reset(setTo)} data-test-subj="bookings-list-to" />
+        <NativeSelect
+          label={t('booking.fields.line')}
+          value={lineId}
+          onChange={(event) => reset(setLineId)(event.currentTarget.value)}
+          data={[{ value: '', label: t('booking.day.all_lines') }, ...lines.map((line) => ({ value: String(line.id), label: `${line.code} - ${line.name}` }))]}
+          data-test-subj="bookings-list-line"
+        />
+        <TextInput
+          flex="1 1 14rem"
+          label={t('booking.list.search')}
+          placeholder={t('booking.list.search_placeholder')}
+          leftSection={<IconSearch size={16} />}
+          inputMode="search"
+          enterKeyHint="search"
+          autoComplete="off"
+          value={text}
+          onChange={(event) => {
+            const value = event.currentTarget.value
+            setText(value)
+            if (value === '' && search !== '') runSearch('')
+          }}
+          onKeyDown={(event) => { if (event.key === 'Enter') runSearch(text.trim()) }}
+          data-test-subj="bookings-list-search"
+        />
+      </Group>
+      <ErrorAlert error={error} data-test-subj="bookings-list-error" />
+      <Box data-test-subj="bookings-list-table">
+        <DataTable
+          items={data.results}
+          columns={columns}
+          loading={loading}
+          searchable={false}
+          noItemsMessage={t('booking.list.empty')}
+          rowProps={(row) => ({
+            'data-test-subj': `booking-row-${row.code}`,
+            onClick: () => setOpened(row.id),
+            style: { cursor: 'pointer' },
+          })}
+        />
+      </Box>
+      {pages > 1 && (
+        <Group justify="flex-end">
+          <Pagination total={pages} value={page + 1} onChange={(value) => setPage(value - 1)} data-test-subj="bookings-list-pagination" />
+        </Group>
+      )}
       {opened && <BookingFlyout bookingId={opened} user={user} onClose={() => setOpened(null)} onChanged={load} />}
-    </div>
+    </Stack>
   )
 }

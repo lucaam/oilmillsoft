@@ -1,6 +1,5 @@
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { EuiProvider } from '@elastic/eui'
-import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { Route, Routes, useLocation } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('../../../notifications/NotificationProvider', async () => {
@@ -26,6 +25,7 @@ import i18n from '../../../i18n'
 import * as index from '..'
 import * as api from '../bookingApi'
 import { clearToasts, toastWith } from '../../../pages/queue/__tests__/testToasts'
+import { renderUi } from '../../../test/renderUi'
 import BookingFlyout from '../BookingFlyout'
 import BookingPolicyPanel from '../BookingPolicyPanel'
 import PublicBookingManagePage from '../PublicBookingManagePage'
@@ -40,9 +40,7 @@ const admin = { id: 1, role: 'admin' }
 const tablet = { id: 5, role: 'tablet' }
 const response = (body, status = 200) => ({ ok: status < 400, status, headers: new Headers(), json: async () => body })
 const page = (results) => ({ count: results.length, next: null, previous: null, results })
-const wrap = (node, path = '/bookings') => render(
-  <EuiProvider colorMode="light"><MemoryRouter initialEntries={[path]}>{node}</MemoryRouter></EuiProvider>,
-)
+const wrap = (node, path = '/bookings') => renderUi(node, { route: path })
 const TODAY = millToday()
 
 const LINES = [{ id: 4, code: 'L1', name: 'Linea 1', capacity_t_per_8h: '8.00', calendar_id: 9, calendar_active: true }]
@@ -246,13 +244,13 @@ describe('BookingsPage', { timeout: 30_000 }, () => {
     expect(screen.queryByTestId('bookings-tab-calendars')).toBeNull()
     expect(screen.queryByTestId('bookings-tab-privacy')).toBeNull()
     expect(screen.queryByTestId('bookings-new')).toBeNull()
-    expect(window.getComputedStyle(checkIn).minHeight).toBe('48px')
-    expect(window.getComputedStyle(screen.getByTestId('bookings-tab-day')).minHeight).toBe('48px')
+    // the touch variant of the theme: buttons of 50 px
+    expect(checkIn.style.getPropertyValue('--button-height')).toBe('var(--button-height-lg)')
     fireEvent.click(checkIn)
     const modal = await screen.findByTestId('booking-checkin-modal')
     expect(within(modal).getByTestId('booking-checkin-unmatched')).toBeInTheDocument()
     expect(within(modal).queryByTestId('booking-checkin-consent-sms')).toBeNull() // the consent is the office's
-    expect(window.getComputedStyle(within(modal).getByTestId('booking-checkin-confirm')).minHeight).toBe('48px')
+    expect(within(modal).getByTestId('booking-checkin-confirm').style.getPropertyValue('--button-height')).toBe('var(--button-height-lg)')
     expect(document.activeElement?.tagName).not.toBe('INPUT') // no keyboard opened by itself
     fireEvent.click(within(modal).getByTestId('booking-checkin-confirm'))
     await waitFor(() => expect(writes).toEqual([{ method: 'POST', path: '/booking/bookings/7/check-in/', body: {} }]))
@@ -348,15 +346,12 @@ describe('public booking pages', { timeout: 30_000 }, () => {
       [/^POST \/public\/booking\//, [{ code: 'PR-7K3Q', token: 'tok-1', manage_url: 'http://x/public/booking/manage?t=tok-1', status: 'pending_verification',
         contact_masked: '+39 *** *** 12', awaiting: 'code', verification: { channel: 'sms' }, notices: [] }, 201]],
     ])
-    render(
-      <EuiProvider colorMode="light">
-        <MemoryRouter initialEntries={['/public/booking']}>
-          <Routes>
-            <Route path="/public/booking" element={<PublicBookingPage />} />
-            <Route path="/public/booking/manage" element={<Location />} />
-          </Routes>
-        </MemoryRouter>
-      </EuiProvider>,
+    wrap(
+      <Routes>
+        <Route path="/public/booking" element={<PublicBookingPage />} />
+        <Route path="/public/booking/manage" element={<Location />} />
+      </Routes>,
+      '/public/booking',
     )
     expect(await screen.findByTestId('public-booking-notice')).toHaveTextContent('Il testo.')
     fireEvent.change(screen.getByTestId('public-booking-day'), { target: { value: day } })

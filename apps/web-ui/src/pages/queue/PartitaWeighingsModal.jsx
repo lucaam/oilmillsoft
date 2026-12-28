@@ -1,26 +1,19 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import {
-  EuiBasicTable,
-  EuiButton,
-  EuiCallOut,
-  EuiModal,
-  EuiModalBody,
-  EuiModalFooter,
-  EuiModalHeader,
-  EuiModalHeaderTitle,
-} from '@elastic/eui'
+import { Button, Group, Modal, Stack } from '@mantine/core'
+import { DataTable, ErrorAlert } from '../../ui'
 import { apiFetch, describeError } from '../../lib/api'
 import { formatDateTime, formatKg } from '../../lib/format'
 
 const LIMIT = 50
 
-// "Pesate della partita" from the card menu (`queue-weighings-modal`): the deliveries milled
-// together, read when it opens (the weighings are the intake roles': STAFF here).
+// The deliveries milled together, read when the modal opens (the weighings are the intake
+// roles': STAFF here).
 export default function PartitaWeighingsModal({ ticket, onClose }) {
   const { t } = useTranslation()
   const [weighings, setWeighings] = useState(null)
   const [error, setError] = useState(null)
+  const title = t('queue.board.weighings_title', { number: ticket.queue_number })
 
   useEffect(() => {
     const controller = new AbortController()
@@ -34,26 +27,23 @@ export default function PartitaWeighingsModal({ ticket, onClose }) {
   }, [ticket, t])
 
   const columns = useMemo(() => [
-    { field: 'occurred_at', name: t('queue.board.weighing_time'), render: (value) => formatDateTime(value) },
-    { field: 'net_kg', name: t('queue.board.weighing_net'), align: 'right', render: (value) => formatKg(value, 3) },
-    { field: 'is_validated', name: t('queue.board.weighing_state'), render: (value) => (value ? t('queue.board.weighing_validated') : t('queue.board.weighing_open')) },
+    { field: 'occurred_at', name: t('queue.board.weighing_time'), sortable: false, render: (value) => formatDateTime(value) },
+    { field: 'net_kg', name: t('queue.board.weighing_net'), align: 'right', sortable: false, render: (value) => formatKg(value, 3) },
+    { field: 'is_validated', name: t('queue.board.weighing_state'), sortable: false, render: (value) => (value ? t('queue.board.weighing_validated') : t('queue.board.weighing_open')) },
   ], [t])
 
   return (
-    <EuiModal onClose={onClose} data-test-subj="queue-weighings-modal">
-      <EuiModalHeader>
-        <EuiModalHeaderTitle>{t('queue.board.weighings_title', { number: ticket.queue_number })}</EuiModalHeaderTitle>
-      </EuiModalHeader>
-      <EuiModalBody>
+    <Modal opened onClose={onClose} title={title} size="lg" attributes={{ content: { 'data-test-subj': 'queue-weighings-modal' } }}>
+      <Stack gap="md">
         {error ? (
-          <EuiCallOut size="s" color="danger" iconType="error" title={error} data-test-subj="queue-weighings-error" />
+          <ErrorAlert error={error} data-test-subj="queue-weighings-error" />
         ) : (
-          <EuiBasicTable items={weighings || []} columns={columns} loading={weighings === null} tableCaption={t('queue.board.weighings_title', { number: ticket.queue_number })} />
+          <DataTable items={weighings ?? undefined} columns={columns} loading={weighings === null} searchable={false} caption={title} />
         )}
-      </EuiModalBody>
-      <EuiModalFooter>
-        <EuiButton onClick={onClose} data-test-subj="queue-weighings-close">{t('queue.board.close')}</EuiButton>
-      </EuiModalFooter>
-    </EuiModal>
+        <Group justify="flex-end">
+          <Button variant="default" onClick={onClose} data-test-subj="queue-weighings-close">{t('queue.board.close')}</Button>
+        </Group>
+      </Stack>
+    </Modal>
   )
 }

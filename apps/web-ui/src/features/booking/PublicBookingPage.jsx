@@ -1,33 +1,15 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router-dom'
-import {
-  EuiButton,
-  EuiCallOut,
-  EuiCheckbox,
-  EuiFieldNumber,
-  EuiFieldText,
-  EuiFlexGroup,
-  EuiFlexItem,
-  EuiForm,
-  EuiFormRow,
-  EuiPageTemplate,
-  EuiPanel,
-  EuiSelect,
-  EuiSkeletonText,
-  EuiSpacer,
-  EuiSwitch,
-  EuiText,
-  EuiTitle,
-} from '@elastic/eui'
+import { Alert, Box, Button, Checkbox, Container, Group, Image, NativeSelect, Paper, ScrollArea, SimpleGrid, Skeleton, Stack, Switch, Text, TextInput, Title } from '@mantine/core'
+import { IconCalendar, IconInfoCircle } from '@tabler/icons-react'
 import { ApiError } from '../../lib/api'
-import { millToday } from '../../lib/format'
+import { apiDecimal, millToday } from '../../lib/format'
+import { DateField, DecimalInput, ErrorAlert } from '../../ui'
 import {
-  AVAILABILITY_COLORS,
   CERTIFICATIONS,
   DESTINATIONS,
   addDays,
-  decimalInput,
   errorText,
   loadAvailability,
   loadPublicInfo,
@@ -35,15 +17,14 @@ import {
   slotLabel,
 } from './bookingApi'
 
-// The public booking page (WH-B §3.2 point 7), route /public/booking, without login and only while
-// the booking is on (404 `booking_disabled`: `public-booking-disabled`). The visitor picks a line, a
-// day within the window and a slot (`public-booking-slot-<HH:MM>`: only its state, available,
-// limited or full, never anybody's kilos), says the kilos of olives, organic and DOP/IGP, what the
-// oil is for (`sale`: the fascicolo may be asked), the name and a phone or an e-mail, and reads the
-// privacy information (`public-booking-privacy`: presa visione, not a consent). The answer is the
-// same whether the contact is known or not; then the page opens the booking's own page
-// (/public/booking/manage?t=<token>), where the contact's code is typed. Nothing is kept on the
-// device. No tax code, VAT number or CUAA here: the office asks them at the arrival.
+const SLOT_COLORS = { available: 'green', limited: 'yellow', full: 'red' }
+
+// The public booking page, without login and only while the booking is on. The visitor picks a
+// line, a day within the window and a slot (only its state, never anybody's kilos), says the kilos
+// of olives, organic and DOP/IGP, what the oil is for, the name and a phone or an e-mail, and
+// reads the privacy information (presa visione, not a consent). The answer is the same whether
+// the contact is known or not; then the page opens the booking's own page, where the contact's
+// code is typed. Nothing is kept on the device; no tax code, VAT number or CUAA here.
 export default function PublicBookingPage() {
   const { t, i18n } = useTranslation()
   const navigate = useNavigate()
@@ -96,22 +77,22 @@ export default function PublicBookingPage() {
   }, [lineId, day])
 
   const line = useMemo(() => info?.lines?.find((item) => String(item.id) === lineId), [info, lineId])
-  const kgValue = decimalInput(kg)
+  const kgValue = apiDecimal(kg)
   const kgValid = /^\d+(\.\d{1,3})?$/.test(kgValue) && Number(kgValue) > 0
   const ready = Boolean(line && startsAt && kgValid && name.trim() && (phone.trim() || email.trim()) && read)
 
   if (loadError === 'disabled') {
     return (
-      <EuiPageTemplate.Section restrictWidth={760}>
-        <EuiCallOut iconType="calendar" title={t('booking.public.disabled')} data-test-subj="public-booking-disabled" />
-      </EuiPageTemplate.Section>
+      <Container size={760} py="xl">
+        <Alert color="gray" icon={<IconCalendar size={18} />} title={t('booking.public.disabled')} data-test-subj="public-booking-disabled" />
+      </Container>
     )
   }
   if (loadError) {
     return (
-      <EuiPageTemplate.Section restrictWidth={760}>
-        <EuiCallOut color="danger" iconType="error" title={loadError} data-test-subj="public-booking-error" />
-      </EuiPageTemplate.Section>
+      <Container size={760} py="xl">
+        <ErrorAlert error={loadError} data-test-subj="public-booking-error" />
+      </Container>
     )
   }
 
@@ -135,126 +116,142 @@ export default function PublicBookingPage() {
 
   const branding = info?.branding || {}
   return (
-    <div data-test-subj="public-booking-page">
-      <EuiPageTemplate.Header restrictWidth={960} pageTitle={branding.mill_name || t('brand')} iconType={branding.mill_logo_url || 'calendar'}
-        description={t('booking.public.subtitle')} />
-      <EuiPageTemplate.Section restrictWidth={960}>
-        <EuiSkeletonText lines={6} isLoading={!info}>
-          {info && info.lines.length === 0 && <EuiCallOut iconType="calendar" title={t('booking.public.no_lines')} data-test-subj="public-booking-no-lines" />}
-          {info && info.lines.length > 0 && (
-            <EuiForm component="form" onSubmit={submit}>
-              <EuiPanel hasBorder paddingSize="l">
-                <EuiTitle size="s"><h2>{t('booking.public.when')}</h2></EuiTitle>
-                <EuiSpacer size="m" />
-                <EuiFlexGroup gutterSize="m" wrap>
-                  <EuiFlexItem>
-                    <EuiFormRow label={t('booking.fields.line')}>
-                      <EuiSelect value={lineId} onChange={(event) => { setLineId(event.target.value); setStartsAt('') }} data-test-subj="public-booking-line"
-                        options={info.lines.map((item) => ({ value: String(item.id), text: item.name }))} />
-                    </EuiFormRow>
-                  </EuiFlexItem>
-                  <EuiFlexItem>
-                    <EuiFormRow label={t('booking.fields.day')} helpText={t('booking.public.window', { days: info.window_days, hours: info.cutoff_hours })}>
-                      <EuiFieldText type="date" min={firstDay} max={lastDay} value={day} onChange={(event) => { setDay(event.target.value); setStartsAt('') }}
-                        data-test-subj="public-booking-day" />
-                    </EuiFormRow>
-                  </EuiFlexItem>
-                </EuiFlexGroup>
-                {day && slots === null && <EuiSkeletonText lines={2} />}
-                {day && slots?.length === 0 && <EuiText size="s" color="subdued" data-test-subj="public-booking-no-slots"><p>{t('booking.public.no_slots')}</p></EuiText>}
-                {slots?.length > 0 && (
-                  <EuiFormRow label={t('booking.fields.slot')} fullWidth>
-                    <EuiFlexGroup gutterSize="s" wrap responsive={false}>
-                      {slots.map((slot) => {
-                        const label = slotLabel(slot)
-                        return (
-                          <EuiFlexItem grow={false} key={slot.starts_at}>
-                            <EuiButton size="m" css={{ minHeight: 48 }} fill={startsAt === slot.starts_at} color={AVAILABILITY_COLORS[slot.availability]}
-                              isDisabled={slot.availability === 'full'} onClick={() => setStartsAt(slot.starts_at)}
-                              aria-pressed={startsAt === slot.starts_at} data-test-subj={`public-booking-slot-${label.slice(0, 5)}`} data-availability={slot.availability}>
+    <Container size={960} py="lg" data-test-subj="public-booking-page">
+      <Stack gap="md">
+        <Group gap="sm" align="center" wrap="nowrap">
+          {branding.mill_logo_url && <Image src={branding.mill_logo_url} alt="" h={48} w="auto" fit="contain" />}
+          <Box>
+            <Title order={1} size="h2">{branding.mill_name || t('brand')}</Title>
+            <Text size="sm" c="dimmed">{t('booking.public.subtitle')}</Text>
+          </Box>
+        </Group>
+        {!info && <Stack gap="xs">{[1, 2, 3, 4, 5, 6].map((key) => <Skeleton key={key} height={14} />)}</Stack>}
+        {info && info.lines.length === 0 && <Alert color="gray" icon={<IconCalendar size={18} />} title={t('booking.public.no_lines')} data-test-subj="public-booking-no-lines" />}
+        {info && info.lines.length > 0 && (
+          <form onSubmit={submit} noValidate>
+            <Stack gap="md">
+              <Paper withBorder p="lg">
+                <Stack gap="md">
+                  <Title order={2} size="h4">{t('booking.public.when')}</Title>
+                  <SimpleGrid cols={{ base: 1, xs: 2 }} spacing="md">
+                    <NativeSelect
+                      label={t('booking.fields.line')}
+                      value={lineId}
+                      onChange={(event) => { setLineId(event.currentTarget.value); setStartsAt('') }}
+                      data={info.lines.map((item) => ({ value: String(item.id), label: item.name }))}
+                      data-test-subj="public-booking-line"
+                    />
+                    <DateField
+                      label={t('booking.fields.day')}
+                      description={t('booking.public.window', { days: info.window_days, hours: info.cutoff_hours })}
+                      min={firstDay}
+                      max={lastDay}
+                      value={day}
+                      onChange={(value) => { setDay(value); setStartsAt('') }}
+                      data-test-subj="public-booking-day"
+                    />
+                  </SimpleGrid>
+                  {day && slots === null && <Stack gap="xs"><Skeleton height={14} /><Skeleton height={14} /></Stack>}
+                  {day && slots?.length === 0 && <Text size="sm" c="dimmed" data-test-subj="public-booking-no-slots">{t('booking.public.no_slots')}</Text>}
+                  {slots?.length > 0 && (
+                    <Stack gap={6}>
+                      <Text size="sm" fw={500}>{t('booking.fields.slot')}</Text>
+                      <Group gap="xs" wrap="wrap">
+                        {slots.map((slot) => {
+                          const label = slotLabel(slot)
+                          const chosen = startsAt === slot.starts_at
+                          return (
+                            <Button
+                              key={slot.starts_at}
+                              variant={chosen ? 'filled' : 'light'}
+                              color={SLOT_COLORS[slot.availability]}
+                              disabled={slot.availability === 'full'}
+                              onClick={() => setStartsAt(slot.starts_at)}
+                              aria-pressed={chosen}
+                              data-test-subj={`public-booking-slot-${label.slice(0, 5)}`}
+                              data-availability={slot.availability}
+                            >
                               {`${label} · ${t(`booking.availability.${slot.availability}`)}`}
-                            </EuiButton>
-                          </EuiFlexItem>
-                        )
-                      })}
-                    </EuiFlexGroup>
-                  </EuiFormRow>
-                )}
-              </EuiPanel>
-              <EuiSpacer size="m" />
-              <EuiPanel hasBorder paddingSize="l">
-                <EuiTitle size="s"><h2>{t('booking.public.what')}</h2></EuiTitle>
-                <EuiSpacer size="m" />
-                <EuiFormRow label={t('booking.fields.estimated_kg')} helpText={line?.min_kg || line?.max_kg
-                  ? t('booking.public.kg_limits', { min: line.min_kg ?? '—', max: line.max_kg ?? '—' }) : undefined}
-                isInvalid={kg !== '' && !kgValid} error={kg !== '' && !kgValid ? t('booking.new.kg_invalid') : undefined}>
-                  <EuiFieldNumber min={1} step={1} value={kg} onChange={(event) => setKg(event.target.value)} data-test-subj="public-booking-kg" />
-                </EuiFormRow>
-                <EuiFlexGroup gutterSize="m" wrap>
-                  <EuiFlexItem>
-                    <EuiFormRow label={t('booking.fields.provenance')}>
-                      <EuiSwitch label={t('booking.fields.organic')} checked={organic} onChange={(event) => setOrganic(event.target.checked)} data-test-subj="public-booking-organic" />
-                    </EuiFormRow>
-                  </EuiFlexItem>
-                  <EuiFlexItem>
-                    <EuiFormRow label={t('booking.fields.certification')}>
-                      <EuiSelect value={certification} onChange={(event) => setCertification(event.target.value)} data-test-subj="public-booking-certification"
-                        options={CERTIFICATIONS.map((value) => ({ value, text: t(`booking.certification.${value || 'none'}`) }))} />
-                    </EuiFormRow>
-                  </EuiFlexItem>
-                  <EuiFlexItem>
-                    <EuiFormRow label={t('booking.fields.oil_destination')}>
-                      <EuiSelect value={destination} onChange={(event) => setDestination(event.target.value)} data-test-subj="public-booking-destination"
-                        options={DESTINATIONS.map((value) => ({ value, text: t(`booking.destination.${value || 'unknown'}`) }))} />
-                    </EuiFormRow>
-                  </EuiFlexItem>
-                </EuiFlexGroup>
-                {destination === 'sale' && <EuiCallOut size="s" iconType="iInCircle" title={t('booking.public.fascicolo')} data-test-subj="public-booking-fascicolo" />}
-              </EuiPanel>
-              <EuiSpacer size="m" />
-              <EuiPanel hasBorder paddingSize="l">
-                <EuiTitle size="s"><h2>{t('booking.public.who')}</h2></EuiTitle>
-                <EuiText size="xs" color="subdued"><p>{t('booking.public.who_help')}</p></EuiText>
-                <EuiSpacer size="m" />
-                <EuiFormRow label={t('booking.fields.contact_name')} fullWidth>
-                  <EuiFieldText fullWidth maxLength={120} autoComplete="name" value={name} onChange={(event) => setName(event.target.value)} data-test-subj="public-booking-name" />
-                </EuiFormRow>
-                <EuiFlexGroup gutterSize="m" wrap>
-                  <EuiFlexItem>
-                    <EuiFormRow label={t('booking.fields.contact_phone')}>
-                      <EuiFieldText type="tel" autoComplete="tel" value={phone} onChange={(event) => setPhone(event.target.value)} data-test-subj="public-booking-phone" />
-                    </EuiFormRow>
-                  </EuiFlexItem>
-                  <EuiFlexItem>
-                    <EuiFormRow label={t('booking.fields.contact_email')}>
-                      <EuiFieldText type="email" autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} data-test-subj="public-booking-email" />
-                    </EuiFormRow>
-                  </EuiFlexItem>
-                </EuiFlexGroup>
-                <EuiText size="xs" color="subdued">
-                  <p>{info.channels?.sms || info.channels?.email ? t('booking.public.code_will_come') : t('booking.public.office_will_confirm')}</p>
-                </EuiText>
-              </EuiPanel>
-              <EuiSpacer size="m" />
-              <EuiPanel hasBorder paddingSize="l" data-test-subj="public-booking-notice">
-                <EuiTitle size="s"><h2>{info.privacy_notice?.title || t('booking.public.privacy')}</h2></EuiTitle>
-                <EuiSpacer size="s" />
-                <EuiPanel color="subdued" paddingSize="m" css={{ maxHeight: 240, overflowY: 'auto' }}>
-                  <EuiText size="s"><p style={{ whiteSpace: 'pre-wrap' }}>{info.privacy_notice?.body}</p></EuiText>
-                </EuiPanel>
-                <EuiSpacer size="m" />
-                <EuiCheckbox id="public-booking-privacy" checked={read} onChange={(event) => setRead(event.target.checked)}
-                  label={t('booking.public.privacy_read', { version: info.privacy_notice?.version ?? '' })} data-test-subj="public-booking-privacy" />
-              </EuiPanel>
-              {error && <><EuiSpacer size="m" /><EuiCallOut color="danger" iconType="error" title={error} data-test-subj="public-booking-submit-error" /></>}
-              <EuiSpacer size="m" />
-              <EuiButton type="submit" fill size="m" css={{ minHeight: 48 }} isDisabled={!ready} isLoading={busy} data-test-subj="public-booking-submit">
-                {t('booking.public.submit')}
-              </EuiButton>
-            </EuiForm>
-          )}
-        </EuiSkeletonText>
-      </EuiPageTemplate.Section>
-    </div>
+                            </Button>
+                          )
+                        })}
+                      </Group>
+                    </Stack>
+                  )}
+                </Stack>
+              </Paper>
+              <Paper withBorder p="lg">
+                <Stack gap="md">
+                  <Title order={2} size="h4">{t('booking.public.what')}</Title>
+                  <DecimalInput
+                    label={t('booking.fields.estimated_kg')}
+                    description={line?.min_kg || line?.max_kg ? t('booking.public.kg_limits', { min: line.min_kg ?? '—', max: line.max_kg ?? '—' }) : undefined}
+                    unit="kg"
+                    value={kg}
+                    onChange={setKg}
+                    error={kg !== '' && !kgValid ? t('booking.new.kg_invalid') : undefined}
+                    data-test-subj="public-booking-kg"
+                  />
+                  <SimpleGrid cols={{ base: 1, xs: 3 }} spacing="md">
+                    <Switch label={t('booking.fields.organic')} checked={organic} onChange={(event) => setOrganic(event.currentTarget.checked)} data-test-subj="public-booking-organic" mt="lg" />
+                    <NativeSelect
+                      label={t('booking.fields.certification')}
+                      value={certification}
+                      onChange={(event) => setCertification(event.currentTarget.value)}
+                      data={CERTIFICATIONS.map((value) => ({ value, label: t(`booking.certification.${value || 'none'}`) }))}
+                      data-test-subj="public-booking-certification"
+                    />
+                    <NativeSelect
+                      label={t('booking.fields.oil_destination')}
+                      value={destination}
+                      onChange={(event) => setDestination(event.currentTarget.value)}
+                      data={DESTINATIONS.map((value) => ({ value, label: t(`booking.destination.${value || 'unknown'}`) }))}
+                      data-test-subj="public-booking-destination"
+                    />
+                  </SimpleGrid>
+                  {destination === 'sale' && <Alert color="blue" icon={<IconInfoCircle size={18} />} title={t('booking.public.fascicolo')} data-test-subj="public-booking-fascicolo" />}
+                </Stack>
+              </Paper>
+              <Paper withBorder p="lg">
+                <Stack gap="md">
+                  <div>
+                    <Title order={2} size="h4">{t('booking.public.who')}</Title>
+                    <Text size="xs" c="dimmed">{t('booking.public.who_help')}</Text>
+                  </div>
+                  <TextInput label={t('booking.fields.contact_name')} maxLength={120} autoComplete="name" value={name} onChange={(event) => setName(event.currentTarget.value)} data-test-subj="public-booking-name" />
+                  <SimpleGrid cols={{ base: 1, xs: 2 }} spacing="md">
+                    <TextInput type="tel" label={t('booking.fields.contact_phone')} autoComplete="tel" value={phone} onChange={(event) => setPhone(event.currentTarget.value)} data-test-subj="public-booking-phone" />
+                    <TextInput type="email" label={t('booking.fields.contact_email')} autoComplete="email" value={email} onChange={(event) => setEmail(event.currentTarget.value)} data-test-subj="public-booking-email" />
+                  </SimpleGrid>
+                  <Text size="xs" c="dimmed">{info.channels?.sms || info.channels?.email ? t('booking.public.code_will_come') : t('booking.public.office_will_confirm')}</Text>
+                </Stack>
+              </Paper>
+              <Paper withBorder p="lg" data-test-subj="public-booking-notice">
+                <Stack gap="md">
+                  <Title order={2} size="h4">{info.privacy_notice?.title || t('booking.public.privacy')}</Title>
+                  <ScrollArea.Autosize mah={240} type="auto">
+                    <Paper bg="var(--app-page)" p="md">
+                      <Text size="sm" style={{ whiteSpace: 'pre-wrap' }}>{info.privacy_notice?.body}</Text>
+                    </Paper>
+                  </ScrollArea.Autosize>
+                  <Checkbox
+                    checked={read}
+                    onChange={(event) => setRead(event.currentTarget.checked)}
+                    label={t('booking.public.privacy_read', { version: info.privacy_notice?.version ?? '' })}
+                    data-test-subj="public-booking-privacy"
+                  />
+                </Stack>
+              </Paper>
+              <ErrorAlert error={error} data-test-subj="public-booking-submit-error" />
+              <Group>
+                <Button type="submit" disabled={!ready} loading={busy} data-test-subj="public-booking-submit">
+                  {t('booking.public.submit')}
+                </Button>
+              </Group>
+            </Stack>
+          </form>
+        )}
+      </Stack>
+    </Container>
   )
 }
