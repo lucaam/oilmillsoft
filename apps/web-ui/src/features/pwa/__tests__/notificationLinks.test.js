@@ -24,6 +24,13 @@ describe('notification links', () => {
     expect(notificationLink('queue.updated', { event: 'queue.updated', id: 12, status: 'completed' }, as(role))).toEqual(link)
   })
 
+  it('sends weighing.updated and queue.created where their kind goes', () => {
+    expect(notificationLink('weighing.updated', { id: 7 }, as('tablet'))).toEqual({ path: '/tablet_customers' })
+    expect(notificationLink('weighing.updated', { id: 7 }, as('office'))).toEqual({ path: '/weighings', focus: { type: 'weighing', page: 'weighings', id: 7 } })
+    expect(notificationLink('queue.created', { id: 12 }, as('forklift'))).toEqual({ path: '/tablet_customers' })
+    expect(notificationLink('queue.created', { id: 12 }, as('viewer'))).toBeNull()
+  })
+
   it('opens the page without a highlight when the id is missing', () => {
     expect(notificationLink('queue.updated', { event: 'queue.updated' }, as('office'))).toEqual({ path: '/queue' })
   })

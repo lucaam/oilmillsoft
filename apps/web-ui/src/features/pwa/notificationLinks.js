@@ -1,11 +1,15 @@
 import { ROUTES, canAccess } from '../../routes'
 import { isStaffToastType, staffLink } from '../notifications/staffEvents'
 
-// The operational events that reach tablets and forklifts as a push: the pages that open them,
-// in order, for the first one the role may open. `focus`: the page highlights the record.
+// The weighings and the queue, for toasts and pushes alike: the pages that open an event, in
+// order, for the first one the role may open. `focus`: the page highlights the record.
+const WEIGHING_PAGES = Object.freeze([{ route: 'weighings', focus: 'weighing' }, { route: 'tablet_customers' }])
+const QUEUE_PAGES = Object.freeze([{ route: 'queue', focus: 'queue' }, { route: 'tablet_customers' }])
 const OPERATIONAL_LINKS = Object.freeze({
-  'weighing.created': [{ route: 'weighings', focus: 'weighing' }, { route: 'tablet_customers' }],
-  'queue.updated': [{ route: 'queue', focus: 'queue' }, { route: 'tablet_customers' }],
+  'weighing.created': WEIGHING_PAGES,
+  'weighing.updated': WEIGHING_PAGES,
+  'queue.created': QUEUE_PAGES,
+  'queue.updated': QUEUE_PAGES,
 })
 
 const isId = (value) => Number.isInteger(value) && value > 0

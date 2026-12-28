@@ -9,6 +9,7 @@ import { notifications as toasts } from '@mantine/notifications'
 import { useTranslation } from 'react-i18next'
 import { useInRouterContext, useNavigate } from 'react-router-dom'
 import { isStaffToastType, staffLink, staffToast, storedStaffPayload } from '../features/notifications/staffEvents'
+import { notificationLink } from '../features/pwa/notificationLinks'
 import useNotificationClicks from '../features/pwa/useNotificationClicks'
 import { clearAppBadge, setAppBadge } from '../pwa/badge'
 import { currentSubscription, getPushConfig, resyncPush } from '../pwa/push'
@@ -402,6 +403,10 @@ export function NotificationProvider({ children, user, enabled = true }) {
       return
     }
 
+    // weighings and queue: the page this role may open, or no click at all
+    const link = notificationLink(payload.event, payload, user)
+    const openOperationalLink = link ? () => openLink(link) : null
+
     switch (payload.event) {
       case 'customer.created': {
         notify({
@@ -437,7 +442,7 @@ export function NotificationProvider({ children, user, enabled = true }) {
             : t('notification_events.messages.weighing_created_generic', { kg: formatKg(payload.net_kg) }),
           payload,
           eventType: payload.event,
-          onClick: () => setFocusTarget({ type: 'weighing', page: 'weighings', id: payload.id }),
+          onClick: openOperationalLink,
           openPanelOnClick: false,
         })
         break
@@ -451,7 +456,7 @@ export function NotificationProvider({ children, user, enabled = true }) {
             : t('notification_events.messages.weighing_updated_generic', { id: payload.id, kg: formatKg(payload.net_kg) }),
           payload,
           eventType: payload.event,
-          onClick: () => setFocusTarget({ type: 'weighing', page: 'weighings', id: payload.id }),
+          onClick: openOperationalLink,
           openPanelOnClick: false,
         })
         break
@@ -463,7 +468,7 @@ export function NotificationProvider({ children, user, enabled = true }) {
           message: t('notification_events.messages.queue_created', { queue_number: payload.queue_number, number: payload.customer_number }),
           payload,
           eventType: payload.event,
-          onClick: () => setFocusTarget({ type: 'queue', page: 'queue', id: payload.id }),
+          onClick: openOperationalLink,
           openPanelOnClick: false,
         })
         break
@@ -475,7 +480,7 @@ export function NotificationProvider({ children, user, enabled = true }) {
           message: t('notification_events.messages.queue_updated', { queue_number: payload.queue_number, status: payload.status }),
           payload,
           eventType: payload.event,
-          onClick: () => setFocusTarget({ type: 'queue', page: 'queue', id: payload.id }),
+          onClick: openOperationalLink,
           openPanelOnClick: false,
         })
         break
@@ -502,20 +507,15 @@ export function NotificationProvider({ children, user, enabled = true }) {
       openLink(staffLink({ ...payload, event: notification.eventType }))
       return
     }
-    const targets = {
-      'customer.created': customerPage,
-      'customer.updated': customerPage,
-      'weighing.created': 'weighings',
-      'weighing.updated': 'weighings',
-      'queue.created': 'queue',
-      'queue.updated': 'queue',
-    }
-    const page = targets[notification.eventType]
-    if (page && payload.id) {
-      setFocusTarget({ type: notification.eventType.startsWith('customer') ? 'customer' : notification.eventType.startsWith('weighing') ? 'weighing' : 'queue', page, id: payload.id })
-    }
     setPanelOpen(false)
-  }, [customerPage, markAsRead, openLink])
+    const link = notificationLink(notification.eventType, payload, user)
+    if (link) {
+      openLink(link)
+      return
+    }
+    const customerEvent = ['customer.created', 'customer.updated'].includes(notification.eventType)
+    if (customerEvent && payload.id) setFocusTarget({ type: 'customer', page: customerPage, id: payload.id })
+  }, [customerPage, markAsRead, openLink, user])
 
   const openPanelLink = useCallback((link) => {
     setPanelOpen(false)

@@ -1,8 +1,9 @@
-import { act, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { EuiProvider } from '@elastic/eui'
+import { notifications as toasts } from '@mantine/notifications'
 import { MemoryRouter, Route, Routes, useLocation, useNavigationType } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { NotificationProvider } from '../../../notifications/NotificationProvider'
+import { NotificationProvider, useNotificationContext } from '../../../notifications/NotificationProvider'
 import { captureLaunchNotification } from '../../../pwa/launch'
 
 // The push side of the NotificationProvider: no double notification, the badge, the resync after
@@ -34,7 +35,13 @@ const ENDPOINT = 'https://fcm.googleapis.com/fcm/send/tablet'
 
 function Where() {
   const location = useLocation()
-  return <span data-test-subj="where" data-navigation={useNavigationType()}>{`${location.pathname}${location.search}`}</span>
+  const { openPanel, focusTarget } = useNotificationContext()
+  return (
+    <>
+      <span data-test-subj="where" data-navigation={useNavigationType()} data-focus={focusTarget ? `${focusTarget.page}:${focusTarget.id}` : ''}>{`${location.pathname}${location.search}`}</span>
+      <button type="button" data-test-subj="open-panel" onClick={openPanel}>panel</button>
+    </>
+  )
 }
 
 // navigator.serviceWorker with a registration, a message channel and the Badging API
@@ -77,6 +84,8 @@ const OFFICE = { id: 3, username: 'e2e.office', role: 'office', notification_pre
 const WEIGHING = { event: 'weighing.created', id: 7, customer_number: '123', net_kg: '412.500', actor_id: 2 }
 
 afterEach(() => {
+  // the toasts outlive the provider: the next test's would wait in Mantine's queue (limit 4)
+  act(() => toasts.clean())
   delete navigator.serviceWorker
   delete navigator.setAppBadge
   delete navigator.clearAppBadge
@@ -167,5 +176,39 @@ describe('NotificationProvider and push', () => {
     await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent('/credits?status=overdue'))
     expect(screen.getByTestId('where')).toHaveAttribute('data-navigation', 'REPLACE')
     expect(history.replaceState).toHaveBeenCalledWith(null, '', '/')
+  })
+
+  // the toasts of the operations socket follow the same map as the pushes
+  it.each([
+    ['tablet', '/tablet_customers', ''],
+    ['office', '/weighings', 'weighings:7'],
+  ])('the toast of a new weighing opens the page the %s may open', async (role, path, focus) => {
+    device({ subscribed: true })
+    const { send } = renderProvider({ id: 5, username: `e2e.${role}`, role, notification_preferences: ['weighing.created'] })
+    send(WEIGHING)
+    fireEvent.click(await screen.findByText('Nuova pesata per cliente 123: 412,5 kg'))
+    await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent(path))
+    // the weighings page highlights the record; the tablet view has nothing to highlight
+    expect(screen.getByTestId('where')).toHaveAttribute('data-focus', focus)
+  })
+
+  it('the toast of a viewer opens nothing: no page, no panel', async () => {
+    device({ subscribed: true })
+    const { send } = renderProvider({ id: 6, username: 'e2e.viewer', role: 'viewer', notification_preferences: ['weighing.created'] })
+    send(WEIGHING)
+    fireEvent.click(await screen.findByText('Nuova pesata per cliente 123: 412,5 kg'))
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)))
+    expect(screen.getByTestId('where')).toHaveTextContent('/dashboard')
+    expect(screen.getByTestId('where')).toHaveAttribute('data-focus', '')
+    expect(screen.queryByTestId('notifications-mark-all')).not.toBeInTheDocument()
+  })
+
+  it('a queue entry of the notification centre opens the page the forklift may open', async () => {
+    device({ subscribed: true })
+    const { send } = renderProvider({ id: 7, username: 'e2e.forklift', role: 'forklift', notification_preferences: ['queue.updated'] })
+    send({ event: 'queue.updated', id: 12, queue_number: 4, status: 'completed', actor_id: 2 })
+    fireEvent.click(screen.getByTestId('open-panel'))
+    fireEvent.click(await screen.findByTestId('notification-item'))
+    await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent('/tablet_customers'))
   })
 })
