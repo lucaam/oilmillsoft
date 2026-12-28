@@ -29,7 +29,7 @@ import PublicBookingPage from './features/booking/PublicBookingPage'
 import { ROUTES, canAccess, landingPathFor, pathFor, routeForPath } from './routes'
 import { apiFetch } from './lib/api'
 import { NotificationProvider } from './notifications/NotificationProvider'
-import { registerServiceWorker } from './serviceWorkerRegistration'
+import { registerPwa } from './pwa/register'
 import { unsubscribePush } from './notifications/pushSubscription'
 import { useTranslation } from 'react-i18next'
 import { chooseLanguage } from './i18n'
@@ -252,4 +252,4 @@ function AppRoot() {
 
 createRoot(document.getElementById('root')).render(<AppRoot />)
 
-registerServiceWorker()
+registerPwa()
