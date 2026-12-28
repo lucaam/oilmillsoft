@@ -54,9 +54,10 @@ Niente dominio. Caddy crea una CA propria, e ogni dispositivo deve fidarsi del s
 
 ## Verifica
 ```sh
-curl -sI https://<dominio>/ | head -1                               # HTTP/2 200
-curl -sI https://<dominio>/sw.js | grep -i cache-control            # no-cache
-curl -s  https://<dominio>/manifest.webmanifest | head -c 200
-curl -sI http://<dominio>/queue | grep -i location                  # https://<dominio>/queue
+curl -sI https://<dominio>/ | head -1                                              # HTTP/2 200
+curl -sI https://<dominio>/sw.js | grep -iE '^HTTP|^content-type|^cache-control'      # 200, javascript, no-cache
+curl -sI https://<dominio>/manifest.webmanifest | grep -iE '^HTTP|^content-type'      # 200, application/manifest+json
+curl -sI http://<dominio>/queue | grep -i location                                 # https://<dominio>/queue
 ```
-In modalità `internal` aggiungi `--cacert oilmill-ca.crt`, oppure prova da un dispositivo che ha già installato la radice.
+Su `/sw.js` contano tutte e tre le righe: nginx manda `Cache-Control: no-cache` anche su un 404, e una risposta `text/html` vuol dire che è arrivata la pagina della SPA al posto del service worker.
+In modalità `internal` aggiungi `--cacert oilmill-ca.crt`, oppure prova da un dispositivo che ha già installato la radice. Il controllo completo è lo script della skill `/pwa`: `.claude/skills/pwa/scripts/pwa-audit.sh https://<dominio> [--cacert oilmill-ca.crt]`.
