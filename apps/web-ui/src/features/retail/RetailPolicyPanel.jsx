@@ -77,7 +77,7 @@ function Policy({ canWrite, onSaved }) {
     setFieldErrors({})
     try {
       apply(await savePolicy(changes))
-      notify.success(t('retail.policy.saved'), null, { 'data-test-subj': 'policy-retail-saved' })
+      notify.success(<span data-test-subj="policy-retail-saved">{t('retail.policy.saved')}</span>)
       onSaved?.()
     } catch (err) {
       if (err instanceof ApiError && err.code === 'invalid_policy') setFieldErrors(err.data?.errors ?? {})

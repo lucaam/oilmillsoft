@@ -100,7 +100,7 @@ export default function EInvoicingPolicyPanel({ user, onSaved }) {
       if (!mounted.current) return
       setSaved(data)
       setForm(toForm(data))
-      notify.success(t('einvoicing.policy.saved'), null, { 'data-test-subj': 'policy-einvoicing-saved' })
+      notify.success(<span data-test-subj="policy-einvoicing-saved">{t('einvoicing.policy.saved')}</span>)
       onSaved?.()
     } catch (err) {
       if (err instanceof ApiError && err.code === 'invalid_policy') setErrors(err.data?.errors ?? {})

@@ -108,7 +108,7 @@ export default function MillEInvoiceDataPanel({ user }) {
       const data = await apiFetch('/app-settings/', { method: 'PATCH', body: changes })
       setSaved(pick(data))
       setForm(pick(data))
-      notify.success(t('einvoicing.mill.saved'), null, { 'data-test-subj': 'settings-einvoice-saved' })
+      notify.success(<span data-test-subj="settings-einvoice-saved">{t('einvoicing.mill.saved')}</span>)
     } catch (failure) {
       const data = failure?.data
       if (data && typeof data === 'object') {
