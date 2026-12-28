@@ -255,6 +255,22 @@ export async function fetchAll(path, { pageSize = 200, signal, timeoutMs } = {})
   return items
 }
 
+// One page of a list paged on the server: { count, results, page, ...the other fields of the
+// answer }. A page beyond the last is a 404: the list shrank (the last row of the last page was
+// deleted) and the first page comes instead, with `page: 1`.
+export async function fetchPage(path, { page = 1, pageSize = 25, signal, timeoutMs } = {}) {
+  const separator = path.includes('?') ? '&' : '?'
+  const read = (number) => apiFetch(`${path}${separator}page=${number}&page_size=${pageSize}`, { signal, timeoutMs })
+  try {
+    const data = await read(page)
+    return { ...data, count: data?.count ?? 0, results: data?.results ?? [], page }
+  } catch (error) {
+    if (!(error instanceof ApiError && error.status === 404 && page > 1)) throw error
+    const data = await read(1)
+    return { ...data, count: data?.count ?? 0, results: data?.results ?? [], page: 1 }
+  }
+}
+
 // Realtime: the NotificationProvider re-emits every websocket event as a DOM event, so pages
 // can refetch what changed (payloads carry ids only, never personal data).
 export const DATA_CHANGED_EVENT = 'oilmill:data-changed'

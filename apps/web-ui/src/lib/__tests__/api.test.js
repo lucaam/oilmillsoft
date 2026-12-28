@@ -14,6 +14,7 @@ import {
   errorCodeMessage,
   errorMessage,
   fetchAll,
+  fetchPage,
   nextPagePath,
   onDataChanged,
 } from '../api'
@@ -429,5 +430,32 @@ describe('onDataChanged', () => {
     stop()
     window.dispatchEvent(new CustomEvent(RESYNC_EVENT))
     expect(handler).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe('fetchPage', () => {
+  const answer = (status, body) => ({ ok: status < 400, status, headers: new Headers(), json: async () => body })
+
+  it('reads one page with the extra fields of the answer', async () => {
+    const fetchMock = vi.fn(async () => answer(200, { count: 30, next: '/x/?page=2', previous: null, results: [{ id: 1 }], warning_days: 30 }))
+    vi.stubGlobal('fetch', fetchMock)
+    const data = await fetchPage('/haccp/documents/?status=open', { page: 1, pageSize: 25 })
+    expect(data).toMatchObject({ count: 30, results: [{ id: 1 }], warning_days: 30, page: 1 })
+    expect(String(fetchMock.mock.calls[0][0])).toBe('/api/v1/haccp/documents/?status=open&page=1&page_size=25')
+  })
+
+  it('goes back to the first page when the asked one no longer exists', async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(answer(404, { detail: 'Pagina non valida.', code: 'not_found' }))
+      .mockResolvedValueOnce(answer(200, { count: 25, next: null, previous: null, results: [{ id: 9 }] }))
+    vi.stubGlobal('fetch', fetchMock)
+    const data = await fetchPage('/pomace/movements/', { page: 2 })
+    expect(data).toMatchObject({ page: 1, count: 25, results: [{ id: 9 }] })
+    expect(fetchMock.mock.calls.map(([url]) => String(url))).toEqual(['/api/v1/pomace/movements/?page=2&page_size=25', '/api/v1/pomace/movements/?page=1&page_size=25'])
+  })
+
+  it('does not hide a 404 of the first page', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => answer(404, { detail: 'Non trovato.', code: 'not_found' })))
+    await expect(fetchPage('/pomace/movements/', { page: 1 })).rejects.toBeInstanceOf(ApiError)
   })
 })
