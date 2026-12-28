@@ -1,12 +1,22 @@
-import { act, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { EuiProvider } from '@elastic/eui'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import undoStore from '../../lib/undoStore'
 import { writeTouchMode } from '../../hooks/useLayoutMode'
+import { PUSH_PROMPT_DELAY_MS } from '../../features/pwa/PushPrompt'
+import { ENABLED, pushBrowser, server } from '../../features/pwa/__tests__/pushBrowser'
+import { registerPwa, resetUpdateForTests } from '../../pwa/register'
 
 vi.mock('../../notifications/NotificationProvider', () => ({
   useNotificationContext: () => ({ addToast: vi.fn() }),
+}))
+const serviceWorker = vi.hoisted(() => ({ options: null }))
+vi.mock('virtual:pwa-register', () => ({
+  registerSW: (options) => {
+    serviceWorker.options = options
+    return async () => {}
+  },
 }))
 
 import FullscreenLayout from '../FullscreenLayout'
@@ -92,6 +102,35 @@ describe('FullscreenLayout', () => {
     renderAt('/tablet_customers', { role: 'forklift' })
     for (const subj of ['fullscreen-back', 'fullscreen-home', 'fullscreen-nav-menu', 'fullscreen-logout', 'undo-button']) {
       expect(screen.getByTestId(subj).style.getPropertyValue('--button-height'), subj).toBe('var(--button-height-lg)')
+    }
+  })
+
+  // the forklift lands on this view: no shell, so the update and the push prompt live here too
+  it('shows the forklift a waiting version and the push prompt, once', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      setWidth(1280)
+      pushBrowser()
+      server(ENABLED)
+      registerPwa()
+      act(() => serviceWorker.options.onNeedRefresh())
+      const forklift = { id: 7, username: 'e2e.forklift', role: 'forklift' }
+      renderAt('/tablet_customers', forklift)
+      expect(screen.getByTestId('pwa-update-banner')).toHaveTextContent('Nuova versione disponibile')
+      expect(screen.getByTestId('pwa-update-apply')).toBeEnabled()
+
+      await act(() => vi.advanceTimersByTimeAsync(PUSH_PROMPT_DELAY_MS))
+      fireEvent.click(await screen.findByTestId('pwa-push-prompt-dismiss'))
+      expect(screen.queryByTestId('pwa-push-prompt-dismiss')).not.toBeInTheDocument()
+      cleanup()
+
+      renderAt('/tablet_customers', forklift)
+      await act(() => vi.advanceTimersByTimeAsync(PUSH_PROMPT_DELAY_MS))
+      expect(screen.queryByTestId('pwa-push-prompt-enable')).not.toBeInTheDocument()
+      expect(screen.getByTestId('pwa-update-banner')).toBeInTheDocument()
+    } finally {
+      vi.useRealTimers()
+      resetUpdateForTests()
     }
   })
 })
