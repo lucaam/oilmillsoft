@@ -63,7 +63,7 @@ dispositivo ──https──► caddy :443 ──http──► web (nginx :80) 
   - `infra/https/Caddyfile`, con gli snippet `tls-acme_dns.caddy` e `tls-internal.caddy` importati come `tls-{$OILMILL_TLS_MODE}.caddy`;
   - `infra/https/compose.yml`, un override di `docker-compose.prod.yml` che toglie le porte di `web` (`ports: !reset []`), aggiunge `caddy` (porte 80, 443 e 443/udp; volumi `caddy_data` e `caddy_config`) e imposta l'ambiente HTTPS del backend;
   - `infra/https/README.md`.
-- Avvio: `docker compose -f docker-compose.prod.yml -f infra/https/compose.yml up -d`.
+- Avvio: `COMPOSE_FILE=docker-compose.prod.yml:infra/https/compose.yml` in `.env`, il default di `.env.example`; poi `docker compose up -d --build`. L'override imposta anche `OILMILL_NUM_PROXIES=2` per `web`: nginx si fida dell'`X-Forwarded-Proto` di Caddy solo quando conta due proxy.
 - Variabili, in `.env.example`:
   - `OILMILL_TLS_MODE` (`acme_dns` | `internal`);
   - `OILMILL_DOMAIN` (dominio, nome LAN o IP in modalità `internal`);
