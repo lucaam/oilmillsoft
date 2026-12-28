@@ -34,7 +34,7 @@ from ..public_payloads import (
     public_absolute_url,
 )
 from ..services import booking as service
-from ..services.common import MILLI, iso, quantize, text
+from ..services.common import MILLI, as_id, iso, quantize, text
 from ..throttling import PublicBookingRateThrottle, PublicBookingReadRateThrottle, PublicUnlockRateThrottle
 from .policy_sections import section_view
 
@@ -46,13 +46,6 @@ def _ticket_of(booking):
     try:
         return booking.queue_ticket
     except ObjectDoesNotExist:
-        return None
-
-
-def _int(value):
-    try:
-        return int(value)
-    except (TypeError, ValueError):
         return None
 
 
@@ -261,7 +254,7 @@ class SlotListView(APIView):
         calendars = BookingCalendar.objects.select_related("line").filter(is_active=True)
         line = request.query_params.get("line")
         if line:
-            calendars = calendars.filter(line_id=_int(line))
+            calendars = calendars.filter(line_id=as_id(line))
         now = timezone.now()
         results = []
         for calendar in calendars:
@@ -295,7 +288,7 @@ def _filtered(request):
     if statuses:
         rows = rows.filter(status__in=statuses)
     if params.get("line"):
-        rows = rows.filter(slot__line_id=_int(params.get("line")))
+        rows = rows.filter(slot__line_id=as_id(params.get("line")))
     if params.get("source"):
         rows = rows.filter(source=params.get("source"))
     if params.get("date"):
@@ -467,7 +460,7 @@ class PublicAvailabilityView(PublicBookingApiView):
     throttle_classes = [PublicBookingReadRateThrottle]
 
     def get(self, request):
-        line_id = _int(request.query_params.get("line"))
+        line_id = as_id(request.query_params.get("line"))
         if line_id is None:
             raise service.BookingError(400, "invalid_slot", "Indica la linea.")
         calendar, slots = service.public_availability(line_id, request.query_params.get("from"), request.query_params.get("to"))

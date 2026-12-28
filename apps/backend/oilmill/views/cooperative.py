@@ -44,10 +44,6 @@ STAFF_READ = roles_required(*STAFF)
 JSON_FIELDS = frozenset({"pools", "allocations", "acknowledge"})
 
 
-def _error(exc):
-    return Response(exc.as_dict(), status=exc.status)
-
-
 def _body(request):
     data = request.data
     if hasattr(data, "getlist"):
@@ -386,7 +382,7 @@ class MemberStatementView(APIView):
             member = _one(Member.objects.select_related("customer"), pk, "Socio")
             campaign = _campaign(request)
         except DomainError as exc:  # PurchaseError, and int_param's 400
-            return no_store(_error(exc))
+            return no_store(Response(exc.as_dict(), status=exc.status))
         if (request.query_params.get("output") or "").lower() == "pdf":
             response = HttpResponse(cooperative_settlement.statement_pdf(member, campaign), content_type="application/pdf")
             response["Content-Disposition"] = (f'attachment; filename="prospetto-socio-{member.number}-'
