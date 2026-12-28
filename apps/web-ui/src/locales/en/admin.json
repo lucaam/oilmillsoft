@@ -23,7 +23,21 @@
       "remove_logo": "Remove logo",
       "save": "Save branding",
       "saved": "Mill branding updated.",
-      "save_failed": "The branding could not be saved."
+      "save_failed": "The branding could not be saved.",
+      "colors_title": "Colours",
+      "colors_help": "Empty: the default colour, greyed in the field.",
+      "color": {
+        "primary": "Primary",
+        "secondary": "Secondary",
+        "background": "Background",
+        "highlight": "Highlight",
+        "text": "Text"
+      },
+      "preview": "Preview",
+      "preview_text": "The pages' text on the mill's background.",
+      "preview_button": "Button",
+      "preview_badge": "Label",
+      "contrast_low": "The buttons' text is hard to read on this primary (contrast {{ratio}}:1, at least {{min}}:1 needed): choose a darker or lighter primary."
     },
     "scale": {
       "title": "Scale configuration",

@@ -58,6 +58,32 @@ test.describe('Impostazioni: marchio', () => {
   })
 })
 
+test.describe('Impostazioni: colori del marchio', () => {
+  test("un amministratore cambia il primario: l'avviso di contrasto, il salvataggio e il tema che lo usa", async ({ page }) => {
+    await loginAs(page, 'admin')
+    const stored = await (await page.request.get('/api/v1/app-settings/')).json()
+    try {
+      await page.goto('/settings')
+      const primary = page.locator('[data-test-subj="branding-color-primary"]')
+      await primary.fill('#888888')
+      await expect(page.locator('[data-test-subj="branding-contrast-warning"]')).toBeVisible()
+      await primary.fill('#7a3e10')
+      await expect(page.locator('[data-test-subj="branding-contrast-warning"]')).toHaveCount(0)
+      const saved = page.waitForResponse((response) => response.url().includes('/api/v1/app-settings/') && response.request().method() === 'PATCH')
+      await page.locator('[data-test-subj="admin-branding-save"]').click()
+      const response = await saved
+      expect(response.status()).toBe(200)
+      expect(response.request().postDataJSON()).toMatchObject({ brand_color_primary: '#7a3e10' })
+      expect((await response.json()).brand_colors).toMatchObject({ primary: '#7a3e10' })
+      // the shell reloads the branding and the theme takes the colour
+      await expect.poll(() => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--mantine-color-brand-6').trim())).toBe('#7a3e10')
+    } finally {
+      const restored = await page.request.patch('/api/v1/app-settings/', { data: { brand_color_primary: stored.brand_color_primary ?? '' }, headers: await csrfHeaders(page.request) })
+      expect(restored.ok(), 'restore the primary colour').toBeTruthy()
+    }
+  })
+})
+
 // H3 – Tara per cassetta: impostando 6,000 l'anteprima della pesata manuale usa 6,000 a cassetta.
 // uses manual-weighing-tare-preview (conservato da WP6, vedi spec §5.3 WP4).
 test.describe('H3: Tara per cassetta', () => {
