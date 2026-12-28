@@ -52,6 +52,12 @@ def _original_numbers(lines):
     return numbers
 
 
+def subjects_of(lines) -> list:
+    """The customers the file names (``soggetti.csv``), by customer number."""
+    return sorted({line.customer.pk: line.customer for line in lines if line.customer_id and line.is_third_party}.values(),
+                  key=lambda customer: customer.customer_number)
+
+
 def export(ids, *, actor):
     """``POST /sian/submissions/``: the file of the confirmed lines ``ids`` (module doc). Returns
     the SianSubmission."""
@@ -77,8 +83,7 @@ def export(ids, *, actor):
         numbers = _original_numbers(ordered)
         for line in ordered:
             line.original_sian_number = numbers.get(line.id, "")
-        subjects = sorted({line.customer.pk: line.customer for line in ordered if line.customer_id and line.is_third_party}.values(),
-                          key=lambda customer: customer.customer_number)
+        subjects = subjects_of(ordered)
         tanks = sorted({tank.pk: tank for line in ordered for tank in (line.tank, line.tank_to) if tank is not None}.values(),
                        key=lambda tank: tank.code)
         submission = SianSubmission.objects.create(
