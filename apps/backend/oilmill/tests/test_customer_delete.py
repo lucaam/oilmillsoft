@@ -32,7 +32,7 @@ class CustomerDeleteTests(APITestCase):
     def test_delete_unreferenced_customer_returns_204_and_deleted(self):
         url = f'/api/v1/customers/{self.c1.id}/'
         r = self.client.delete(url)
-        self.assertIn(r.status_code, (200, 202, 204))
+        self.assertEqual(r.status_code, 204)
         # customer should be gone
         self.assertFalse(Customer.objects.filter(id=self.c1.id).exists())
 
