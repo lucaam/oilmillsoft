@@ -246,9 +246,9 @@ def test_an_unload_takes_the_category_of_the_stock_and_follows_it(admin):
     _ticket, batch = deposit(storage, customer=customer, kg="48.00", actor=admin)
     t6 = _withdrawn(storage, customer, "10.00", admin)
     assert t6.category == "pending"
-    review.patch(batch_line(batch, "T0B").id, {"category": "evo", "reason": "Analisi del laboratorio: extravergine"}, actor=admin)
+    review.patch(batch_line(batch, "T0B").id, {"category": "lampante", "reason": "Analisi del laboratorio: lampante"}, actor=admin)
     t6.refresh_from_db()
-    assert t6.category == "evo"
+    assert t6.category == "lampante"
     with pytest.raises(SianError) as refused:  # an unload's category is derived
         review.patch(t6.id, {"category": "virgin", "reason": "Prova di modifica dello scarico"}, actor=admin)
     assert (refused.value.status, refused.value.code) == (400, "field_derived")

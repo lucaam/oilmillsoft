@@ -90,6 +90,8 @@ DERIVED_FIELDS = {
     "correction_reason": "state", "needs_review": "state", "needs_code": "state", "content_snapshot": "state",
     "check_results": "state", "campaign": "date", "due_date": "date",
 }
+# the loads of a milling's oil: a category other than "in attesa" is a classification
+MILLED_OIL_CODES = frozenset({"T0A", "T0B", "C4"})
 DOCUMENT_TYPES = tuple(code for code, _label in SianOperation.DOCUMENT_TYPE_CHOICES)
 SUBJECT_CODE = re.compile(r"^[A-Za-z0-9]{0,20}$")
 OPERATOR_CUAA = re.compile(r"^(?:[A-Z0-9]{16}|[0-9]{11})$")
@@ -717,7 +719,18 @@ def _dop_value(field, value):
     return value.strip()
 
 
-def _edits(line, data):
+def _refuse_unanalysed_category(category, policy):
+    # guida v6 p. 77: the oil of a milling stays "in attesa di classificazione" until its analysis;
+    # the draft follows the same policy as the classification (services.quality.classification_check)
+    lampante = category == oil_categories.LAMPANTE
+    setting = policy.classification_analysis_required_lampante if lampante else policy.classification_analysis_required
+    if setting == AdminPolicy.QUALITY_BLOCK:
+        raise SianError(409, "category_requires_classification",
+                        "Senza analisi l'olio molito resta in attesa: registra la classificazione con l'analisi.",
+                        field="category", category=category)
+
+
+def _edits(line, data, policy):
     """The validated changes of a PATCH body (``{field: value}``)."""
     code = ledger.code_of(line)
     changes = {}
@@ -771,6 +784,8 @@ def _edits(line, data):
             unknown_stock = spec() is not None and spec()["category_mode"] == "derived" and not spec()["category"]
             if code not in CATEGORY_EDITABLE_CODES and not unknown_stock:
                 raise SianError(400, "field_derived", f"category: {DERIVED_HINTS['category']}", field=field, hint="category")
+            if code in MILLED_OIL_CODES and category not in (oil_categories.PENDING, line.category):
+                _refuse_unanalysed_category(category, policy)
             changes[field] = category
         elif field == "category_end":
             # the category at the end: a transfer (T12, M1/M2) or a change chosen by hand may change
@@ -852,7 +867,7 @@ def patch(pk, data, *, actor):
         if line.status != DRAFT:
             raise SianError(409, "draft_not_editable", "Si modifica solo una bozza (ritira prima la conferma).", operation_id=line.id,
                             current_status=line.status)
-        changes = _edits(line, data)
+        changes = _edits(line, data, policy)
         if not changes:
             raise SianError(400, "nothing_to_change", "Nessun campo da modificare.")
         fields = sorted(changes)
