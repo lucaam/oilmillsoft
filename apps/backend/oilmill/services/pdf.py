@@ -76,8 +76,7 @@ def paragraph_style(name, *, size, font=FONT, align=0, leading=None, space=0):
 
 
 def logo_data(config):
-    """``(bytes, width, height)`` of ``config.mill_logo``, or ``None`` (no logo, unreadable file,
-    SVG or broken image)."""
+    """``(bytes, width, height)`` of the mill's logo, or None (none, unreadable, SVG or broken)."""
     from reportlab.lib.utils import ImageReader
 
     if not config.mill_logo:
@@ -108,8 +107,7 @@ def _paragraph(text, style):
 
 
 def mill_header(canvas, config, *, title, margin=None) -> float:
-    """Logo, mill name and ``title`` at the top left of the canvas' current page, within
-    ``margin`` points (default 18 mm); returns the y under the title."""
+    """Logo, mill name and ``title`` at the top left of the current page: the y under the title."""
     from reportlab.lib.units import mm
     from reportlab.lib.utils import ImageReader
 
@@ -138,8 +136,7 @@ def mill_header(canvas, config, *, title, margin=None) -> float:
 
 
 def draw_table(canvas, rows, *, x, y, widths, header=False, font_size=TABLE_FONT_SIZE) -> float:
-    """``rows`` (sequences of cell texts, one per column of ``widths``) from (``x``, ``y``), the
-    table's top left corner, down; returns the y under the table. Long texts wrap in their cell."""
+    """``rows`` of cells, one per column of ``widths``, from the top left corner (``x``, ``y``) down: the y under it."""
     from reportlab.lib import colors
     from reportlab.platypus import Table, TableStyle
 

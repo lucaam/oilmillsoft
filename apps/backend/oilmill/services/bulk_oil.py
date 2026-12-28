@@ -88,9 +88,7 @@ def _provenance(data):
 
 
 def tank_mill_origins(tank_id) -> set:
-    """The origins ``(code, specific)`` of the mill's oil in a tank now: those of the live loads of the
-    mill since its stock there was last zero (a purchase's register origin, an own milling's intakes,
-    the default macro-area for the rest)."""
+    """The origins ``(code, specific)`` of the mill's oil in a tank: those of its live loads since its stock was zero."""
     from .sian import sources
 
     policy = AdminPolicy.get_current()
@@ -146,8 +144,7 @@ def _reserved_warning(tank):
 
 
 def _confirmations(warnings, codes, data):
-    """409 ``confirmation_required {warnings}`` while a warning asking it is not acknowledged; then the
-    reason (10-200 characters) of the confirmation. Returns the reason ("" without confirmations)."""
+    """The reason of the confirmations a warning asks ("" without), 409 ``confirmation_required`` until acknowledged."""
     asked = [warning for warning in warnings if warning.get("confirm")]
     missing = [warning for warning in asked if warning["code"] not in codes]
     if missing:
@@ -181,7 +178,7 @@ def purchase_snapshot(purchase) -> dict:
 
 
 def record_oil_purchase(data, *, actor):
-    """Bulk oil bought (module doc): ``(purchase, warnings)``."""
+    """Bulk oil bought from a supplier or a customer: ``(purchase, warnings)``."""
     data = data if isinstance(data, dict) else {}
     source = parse_choice(data.get("source"), "source", OP.SOURCE_CHOICES, default=OP.SOURCE_SUPPLIER)
     kg = parse_kg(data.get("kg"))
@@ -388,8 +385,7 @@ def void_oil_purchase(purchase_id, data, *, actor):
 
 
 def register_category(tank_id, day) -> str:
-    """The category of the mill's oil in a tank for the register (services.sian.ledger: every live
-    line, drafts included), else its opening balance's, else "in attesa"."""
+    """The register's category of the mill's oil in a tank, else its opening balance's, else "in attesa"."""
     from .sian import ledger
 
     category = ledger.derived_category(tank_id, None, on=day, exclude_key="", policy=AdminPolicy.get_current())
@@ -440,8 +436,7 @@ def _trade_warnings(party, field) -> list:
 
 
 def invoice_suggestion(sale, policy) -> dict | None:
-    """The invoice a sale suggests (§1.2 point 9): ``{code: invoice_suggestion, document_type (None to
-    choose), td01_due, td24_due}``; None for a transfer without a buyer."""
+    """The invoice a sale suggests (TD01, TD24, or one issued outside the mill for a buyer abroad); None without a sale."""
     if sale.destination != BulkOilSale.DEST_SALE:
         return None
     day = local_day(sale.delivered_at)
@@ -482,7 +477,7 @@ def sale_keys(sale):
 
 
 def record_bulk_sale(data, *, actor):
-    """Bulk oil sold (module doc): ``(sale, warnings)``."""
+    """Bulk oil sold, given to a third party's deposit or moved to another site: ``(sale, warnings)``."""
     data = data if isinstance(data, dict) else {}
     destination = parse_choice(data.get("destination"), "destination", BulkOilSale.DESTINATION_CHOICES,
                                default=BulkOilSale.DEST_SALE)
@@ -520,8 +515,8 @@ def record_bulk_sale(data, *, actor):
         for line in lines:
             line["category"] = register_category(line["tank_id"], day)
             if line["category"] == oil_categories.PENDING:
-                # domain fix of wave H (M-5): the oil "in attesa di classificazione" is not put on sale (guida v6
-                # §7.7 p. 56), whatever the policy (``bulk_sale_unclassified`` keeps ``block`` only)
+                # guida SIAN v6 §7.7 p. 56: the oil "in attesa di classificazione" is not put on sale, whatever the
+                # policy (``bulk_sale_unclassified`` keeps ``block`` only)
                 raise PurchaseError(409, "category_unclassified_sale",
                                     "L'olio della botte è in attesa di classificazione: non si vende (guida SIAN v6 p. 56).",
                                     tank_id=line["tank_id"])
@@ -566,8 +561,7 @@ def record_bulk_sale(data, *, actor):
 
 
 def void_bulk_sale(sale_id, data, *, actor):
-    """Void a sale with a reason: its movements reversed. 409 ``sale_voided``, ``sale_in_ddt``,
-    ``sale_invoiced``."""
+    """Void a sale with a reason: its movements reversed."""
     data = data if isinstance(data, dict) else {}
     reason = reason_text(data.get("reason"))
     with transaction.atomic():
@@ -610,10 +604,7 @@ def void_bulk_sale(sale_id, data, *, actor):
 
 
 def issue_sale_note(sale_id, data, *, actor):
-    """The DDT of a bulk sale (``DeliveryNote`` of kind ``oil_sale``, the same series per year): the
-    recipient (the buyer, the recipient of a triangulation, the depositary; the mill's own site for
-    S4), one bulk line per tank. The rules of services.delivery_notes for the date, the transport, the
-    mill's data and the number; 409 ``sale_voided``, ``sale_in_ddt``. ``(note, warnings)``."""
+    """The DDT ``oil_sale`` of a bulk sale, one bulk line per tank: ``(note, warnings)``."""
     from . import delivery_notes as notes_service
     from .bottling import BottlingError
 
