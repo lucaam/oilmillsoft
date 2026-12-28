@@ -112,8 +112,9 @@ docker compose -f docker-compose.prod.yml -f infra/https/compose.yml --env-file 
 ```
 
 Da qui in avanti usa sempre entrambi i file (`-f docker-compose.prod.yml -f infra/https/compose.yml`)
-in tutti i comandi, anche negli aggiornamenti: senza l'override Caddy si ferma e nginx torna
-sulla porta 80.
+in tutti i comandi, anche negli aggiornamenti. Senza l'override il compose non conosce più Caddy,
+che resta acceso come container "orfano", e ricrea `web` con la porta 80 pubblicata: la porta è
+già occupata da Caddy e `web` non riparte.
 
 ## Verificare
 

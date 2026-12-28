@@ -10,7 +10,8 @@ migrazioni del database si applicano da sole all'avvio del backend.
 
 :::note
 Con HTTPS (Caddy) aggiungi `-f infra/https/compose.yml` dopo `-f docker-compose.prod.yml` in
-tutti i comandi di questa pagina: senza l'override Caddy viene fermato. Vedi
+tutti i comandi di questa pagina: senza l'override `web` viene ricreato sulla porta 80, che
+Caddy tiene già occupata, e non riparte. Vedi
 [HTTPS](/manuale/installazione/https/#avviare).
 :::
 
