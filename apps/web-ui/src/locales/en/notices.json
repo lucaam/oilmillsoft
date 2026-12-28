@@ -133,6 +133,8 @@
     "opt_out_undo": "Objection to the summaries of customer {{number}}",
     "opt_out_failed": "The objection could not be saved",
     "opt_out_updated": "Last changed {{when}}",
-    "opt_out_never": "Never changed"
+    "opt_out_never": "Never changed",
+    "template_new": "New template",
+    "template_kind": "Event, channel and language"
   }
 }

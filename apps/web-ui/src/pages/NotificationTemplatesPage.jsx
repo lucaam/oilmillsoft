@@ -1,20 +1,30 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Badge, Box, Button, Checkbox, Group, Input, NativeSelect, Text, TextInput, Textarea } from '@mantine/core'
-import { IconEye, IconPencil } from '@tabler/icons-react'
+import { IconEye, IconPencil, IconPlus } from '@tabler/icons-react'
+import { can } from '../capabilities'
 import { apiFetch, describeError } from '../lib/api'
 import { formatDateTime } from '../lib/format'
 import { DataTable, ErrorAlert, FormDrawer, Notice, Page, StatusBadge, notify } from '../ui'
-import { SMS_WARNING_LENGTH, insertPlaceholder, placeholdersFor } from '../features/notifications/noticeText'
+import { CHANNELS, LANGUAGES, PLACEHOLDERS_BY_EVENT, SMS_WARNING_LENGTH, insertPlaceholder, placeholdersFor } from '../features/notifications/noticeText'
 
 const keyOf = (template) => `${template.event}-${template.channel}-${template.language}`
+const EVENTS = Object.keys(PLACEHOLDERS_BY_EVENT)
+
+// The event, channel and language combinations without a template yet, in the lists' order.
+function missingTemplates(templates) {
+  const existing = new Set(templates.map(keyOf))
+  return EVENTS.flatMap((event) => CHANNELS.flatMap((channel) => LANGUAGES.map((language) => ({ event, channel, language }))))
+    .filter((template) => !existing.has(keyOf(template)))
+}
 
 // The message templates of the customer notices, ADMINS only: one row per event, channel and
-// language. The drawer edits the subject (email), the text with the placeholder badges and the
-// "active" choice, and previews the draft on a real completed partita (or on sample values). The
-// server refuses a placeholder that is not allowed (400 invalid_placeholder) and warns about a
-// long SMS or a channel not configured in Administration.
-export default function NotificationTemplatesPage() {
+// language, and a new one for a combination that has none. The drawer edits the subject
+// (email), the text with the placeholder badges and the "active" choice, and previews a saved
+// template's draft on a real completed partita (or on sample values). The server refuses a
+// placeholder that is not allowed (400 invalid_placeholder) and warns about a long SMS or a
+// channel not configured in Administration.
+export default function NotificationTemplatesPage({ user }) {
   const { t } = useTranslation()
   const [templates, setTemplates] = useState([])
   const [loading, setLoading] = useState(true)
@@ -35,6 +45,14 @@ export default function NotificationTemplatesPage() {
 
   useEffect(() => { load() }, [load])
 
+  const missing = missingTemplates(templates)
+  const canCreate = can(user, 'notice_templates.write')
+  const titleOf = (template) => [
+    t(`notices.event.${template.event}`, { defaultValue: template.event }),
+    t(`notices.channel.${template.channel}`),
+    t(`notices.language_${template.language}`, { defaultValue: template.language }),
+  ].join(' · ')
+
   const columns = [
     { field: 'event', name: t('notices.column_event'), render: (event) => t(`notices.event.${event}`, { defaultValue: event }) },
     { field: 'channel', name: t('notices.column_channel'), render: (channel) => t(`notices.channel.${channel}`) },
@@ -53,7 +71,21 @@ export default function NotificationTemplatesPage() {
   ]
 
   return (
-    <Page title={t('nav.notification_templates')} description={t('notices.templates_description')} help="notification_templates">
+    <Page
+      title={t('nav.notification_templates')}
+      description={t('notices.templates_description')}
+      help="notification_templates"
+      actions={canCreate && (
+        <Button
+          leftSection={<IconPlus size={16} />}
+          disabled={loading || Boolean(error) || missing.length === 0}
+          onClick={() => setEditing({ ...missing[0], subject: '', body: '', is_active: true, warnings: [] })}
+          data-test-subj="notice-template-new"
+        >
+          {t('notices.template_new')}
+        </Button>
+      )}
+    >
       <ErrorAlert error={error} onRetry={load} data-test-subj="notice-templates-error" />
       {/* a failed first read is that error, never "no templates" */}
       {!(error && templates.length === 0) && (
@@ -78,9 +110,13 @@ export default function NotificationTemplatesPage() {
       {editing && (
         <TemplateDrawer
           template={editing}
+          missing={missing}
+          titleOf={titleOf}
           onClose={() => setEditing(null)}
           onSaved={(saved) => {
-            setTemplates((items) => items.map((item) => (item.id === saved.id ? saved : item)))
+            setTemplates((items) => (items.some((item) => item.id === saved.id)
+              ? items.map((item) => (item.id === saved.id ? saved : item))
+              : [...items, saved]))
             setEditing(null)
             notify.success(t('notices.template_saved'))
           }}
@@ -90,28 +126,33 @@ export default function NotificationTemplatesPage() {
   )
 }
 
-function TemplateDrawer({ template, onClose, onSaved }) {
+function TemplateDrawer({ template: given, missing, titleOf, onClose, onSaved }) {
   const { t } = useTranslation()
-  const [subject, setSubject] = useState(template.subject || '')
-  const [body, setBody] = useState(template.body || '')
-  const [active, setActive] = useState(Boolean(template.is_active))
+  const creating = !given.id
+  // a new template's event, channel and language, among those without one
+  const [key, setKey] = useState(keyOf(given))
+  const template = creating ? { ...given, ...missing.find((item) => keyOf(item) === key) } : given
+  const [subject, setSubject] = useState(given.subject || '')
+  const [body, setBody] = useState(given.body || '')
+  const [active, setActive] = useState(Boolean(given.is_active))
   const [tickets, setTickets] = useState([])
   const [ticketId, setTicketId] = useState('')
   const [preview, setPreview] = useState(null) // { subject, body, warnings } | { error }
   const [saving, setSaving] = useState(false)
   const [saveError, setSaveError] = useState('')
   const bodyRef = useRef(null)
-  const selection = useRef({ start: (template.body || '').length, end: (template.body || '').length })
+  const selection = useRef({ start: (given.body || '').length, end: (given.body || '').length })
   const isEmail = template.channel === 'email'
 
   useEffect(() => {
+    if (creating) return undefined
     let cancelled = false
     apiFetch('/queue-tickets/?status=completed&page_size=50')
       .then((data) => { if (!cancelled) setTickets(data?.results ?? data ?? []) })
       // without the partite the preview still runs on the sample values
       .catch(() => { if (!cancelled) setTickets([]) })
     return () => { cancelled = true }
-  }, [])
+  }, [creating])
 
   const rememberSelection = (event) => {
     selection.current = { start: event.currentTarget.selectionStart, end: event.currentTarget.selectionEnd }
@@ -146,10 +187,15 @@ function TemplateDrawer({ template, onClose, onSaved }) {
     setSaving(true)
     setSaveError('')
     try {
-      const saved = await apiFetch(`/notification-templates/${template.id}/`, {
-        method: 'PATCH',
-        body: { subject, body, is_active: active },
-      })
+      const saved = creating
+        ? await apiFetch('/notification-templates/', {
+          method: 'POST',
+          body: { event: template.event, channel: template.channel, language: template.language, subject: isEmail ? subject : '', body, is_active: active },
+        })
+        : await apiFetch(`/notification-templates/${template.id}/`, {
+          method: 'PATCH',
+          body: { subject, body, is_active: active },
+        })
       onSaved(saved)
     } catch (err) {
       setSaveError(describeError(err, t('notices.template_save_failed')))
@@ -168,15 +214,9 @@ function TemplateDrawer({ template, onClose, onSaved }) {
       label: t('notices.preview_ticket', { number: ticket.queue_number, customer: ticket.customer?.customer_number ?? '' }),
     })),
   ]
-  const title = [
-    t(`notices.event.${template.event}`, { defaultValue: template.event }),
-    t(`notices.channel.${template.channel}`),
-    t(`notices.language_${template.language}`, { defaultValue: template.language }),
-  ].join(' · ')
-
   return (
     <FormDrawer
-      title={title}
+      title={creating ? t('notices.template_new') : titleOf(template)}
       onClose={onClose}
       busy={saving}
       data-test-subj="notice-template-flyout"
@@ -188,6 +228,16 @@ function TemplateDrawer({ template, onClose, onSaved }) {
       )}
     >
       {channelDisabled && <Notice tone="warning" title={t('notices.channel_not_configured')} data-test-subj="notice-channel-disabled" />}
+      {creating && (
+        <NativeSelect
+          label={t('notices.template_kind')}
+          required
+          data={missing.map((item) => ({ value: keyOf(item), label: titleOf(item) }))}
+          value={key}
+          onChange={(event) => setKey(event.currentTarget.value)}
+          data-test-subj="notice-template-new-key"
+        />
+      )}
       {isEmail && (
         <TextInput label={t('notices.subject')} value={subject} onChange={(event) => setSubject(event.currentTarget.value)} data-test-subj="notice-template-subject" />
       )}
@@ -225,17 +275,19 @@ function TemplateDrawer({ template, onClose, onSaved }) {
         </Group>
       </Input.Wrapper>
       <Checkbox label={t('notices.active')} checked={active} onChange={(event) => setActive(event.currentTarget.checked)} wrapperProps={{ 'data-test-subj': 'notice-template-active' }} />
-      <Group gap="sm" align="flex-end" wrap="nowrap">
-        <NativeSelect
-          label={t('notices.preview_on')}
-          data={ticketOptions}
-          value={ticketId}
-          onChange={(event) => setTicketId(event.currentTarget.value)}
-          flex={1}
-          data-test-subj="notice-preview-ticket"
-        />
-        <Button variant="default" leftSection={<IconEye size={16} />} onClick={runPreview} data-test-subj="notice-preview-run">{t('notices.preview')}</Button>
-      </Group>
+      {!creating && (
+        <Group gap="sm" align="flex-end" wrap="nowrap">
+          <NativeSelect
+            label={t('notices.preview_on')}
+            data={ticketOptions}
+            value={ticketId}
+            onChange={(event) => setTicketId(event.currentTarget.value)}
+            flex={1}
+            data-test-subj="notice-preview-ticket"
+          />
+          <Button variant="default" leftSection={<IconEye size={16} />} onClick={runPreview} data-test-subj="notice-preview-run">{t('notices.preview')}</Button>
+        </Group>
+      )}
       {preview?.error && (
         <ErrorAlert title={t('notices.preview_error')} error={preview.error} data-test-subj="notice-preview" data-state="error" />
       )}

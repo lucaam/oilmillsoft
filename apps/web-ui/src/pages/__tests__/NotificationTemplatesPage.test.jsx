@@ -29,7 +29,8 @@ beforeEach(() => {
   }))
 })
 
-const renderPage = () => renderUi(<NotificationTemplatesPage />)
+const renderPage = (user) => renderUi(<NotificationTemplatesPage user={user} />)
+const ADMIN = { role: 'admin', username: 'e2e.admin' }
 
 describe('NotificationTemplatesPage', { timeout: 20_000 }, () => {
   it('lists one row per event, channel and language, with its text and state', async () => {
@@ -89,5 +90,42 @@ describe('NotificationTemplatesPage', { timeout: 20_000 }, () => {
     fireEvent.click(screen.getByTestId('notice-templates-error-retry'))
     expect(await screen.findByTestId('notice-template-row-oil_ready-sms-it')).toBeInTheDocument()
     expect(screen.queryByTestId('notice-templates-error')).toBeNull()
+  })
+
+  it('creates a template for a combination that has none, without a preview until it exists', async () => {
+    answers['POST /notification-templates/'] = (body) => json({ id: 9, ...body, updated_at: '2026-11-14T10:00:00Z', updated_by_username: 'e2e.admin', warnings: [] }, 201)
+    renderPage(ADMIN)
+    await screen.findByTestId('notice-template-row-oil_ready-sms-it')
+    fireEvent.click(screen.getByTestId('notice-template-new'))
+    const flyout = await screen.findByTestId('notice-template-flyout')
+    const kind = within(flyout).getByTestId('notice-template-new-key')
+    // the combinations without a template only: the SMS in Italian has one
+    expect(within(kind).queryByRole('option', { name: 'Olio pronto · SMS · Italiano' })).toBeNull()
+    expect(kind).toHaveValue('oil_ready-email-it')
+    fireEvent.change(kind, { target: { value: 'payment_reminder-sms-it' } })
+    expect(within(flyout).getByTestId('notice-placeholder-amount_due')).toBeInTheDocument()
+    expect(within(flyout).queryByTestId('notice-preview-run')).toBeNull()
+    fireEvent.change(within(flyout).getByTestId('notice-template-body'), { target: { value: 'Da saldare: {amount_due}' } })
+    fireEvent.click(within(flyout).getByTestId('notice-template-save'))
+    await waitFor(() => expect(screen.queryByTestId('notice-template-flyout')).toBeNull())
+    expect(calls.find((call) => call.method === 'POST').body).toEqual({ event: 'payment_reminder', channel: 'sms', language: 'it', subject: '', body: 'Da saldare: {amount_due}', is_active: true })
+    expect(screen.getByTestId('notice-template-row-payment_reminder-sms-it')).toHaveTextContent('Da saldare: {amount_due}')
+  })
+
+  it('keeps the new template open with the refusal of the server', async () => {
+    answers['POST /notification-templates/'] = () => json({ detail: 'Esiste già un template per evento, canale e lingua.', code: 'template_exists' }, 400)
+    renderPage(ADMIN)
+    await screen.findByTestId('notice-template-row-oil_ready-sms-it')
+    fireEvent.click(screen.getByTestId('notice-template-new'))
+    const flyout = await screen.findByTestId('notice-template-flyout')
+    fireEvent.change(within(flyout).getByTestId('notice-template-body'), { target: { value: 'Olio pronto' } })
+    fireEvent.click(within(flyout).getByTestId('notice-template-save'))
+    expect(await within(flyout).findByTestId('notice-template-error')).toHaveTextContent('Esiste già un template')
+  })
+
+  it('offers no new template to who cannot write them', async () => {
+    renderPage({ role: 'office' })
+    await screen.findByTestId('notice-template-row-oil_ready-sms-it')
+    expect(screen.queryByTestId('notice-template-new')).toBeNull()
   })
 })

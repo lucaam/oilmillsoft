@@ -133,6 +133,8 @@
     "opt_out_undo": "Opposizione ai riepiloghi del cliente {{number}}",
     "opt_out_failed": "Impossibile salvare l'opposizione",
     "opt_out_updated": "Ultima modifica {{when}}",
-    "opt_out_never": "Mai modificata"
+    "opt_out_never": "Mai modificata",
+    "template_new": "Nuovo modello",
+    "template_kind": "Evento, canale e lingua"
   }
 }
