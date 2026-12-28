@@ -32,8 +32,9 @@ const ICON_NAMES = {
 const iconPreset = {
   // 96: the notification badge (Android keeps only its alpha channel)
   transparent: { sizes: [96, 192, 512], padding: 0.05, favicons: [[48, 'favicon.ico']] },
-  // the leaf inside the 80 % safe zone of a maskable icon, on a full background
-  maskable: { sizes: [192, 512], padding: 0.4, resizeOptions: { background: BRAND.background, fit: 'contain' } },
+  // the generator's default margin, on a full background: only the leaf tips (3 % of it) cross the
+  // 80 % safe circle, none the circle inscribed in the icon
+  maskable: { sizes: [192, 512], padding: 0.3, resizeOptions: { background: BRAND.background, fit: 'contain' } },
   apple: { sizes: [180], padding: 0.2, resizeOptions: { background: BRAND.background, fit: 'contain' } },
   assetName: (type, size) => ICON_NAMES[type](size.width),
 }
