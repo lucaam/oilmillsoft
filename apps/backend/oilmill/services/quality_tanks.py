@@ -292,6 +292,8 @@ def _sign_owner(view) -> dict:
         "is_organic": provenance["is_organic"], "certification": provenance["certification"],
         "cold_extraction": view["cold_extraction"], "first_cold_pressing": view["first_cold_pressing"],
         "harvest_campaign": view["harvest_campaign"],
+        # every category of the owner's oil, the "in attesa" too: the sign states the content (art. 5-bis)
+        "categories": [{"category": name, "kg": kg} for name, kg in view["categories"].items()],
     }
 
 
@@ -407,6 +409,18 @@ def _mentions(owner) -> str:
     return ", ".join(mentions) or "-"
 
 
+def _categories(owner) -> list:
+    """The rows "Categoria" of an owner: its category, or each category with its kg when it has more."""
+    rows = owner.get("categories") or []
+    if len(rows) < 2:
+        return [("Categoria", oil_categories.label(owner["category"]) or "Da determinare")]
+    from .delivery_notes import format_number
+
+    return [("Categoria" if index == 0 else "",
+             f"{oil_categories.label(row['category']) or 'Da determinare'}: {format_number(row['kg'])} kg")
+            for index, row in enumerate(rows)]
+
+
 def sign_pdf(tank, content, *, printed_at) -> bytes:
     from io import BytesIO
 
@@ -435,7 +449,7 @@ def sign_pdf(tank, content, *, printed_at) -> bytes:
     for owner in content["owners"]:
         block = [
             ("Proprietario", "Frantoio" if owner["is_mill"] else f"Cliente n. {owner['customer_number']}"),
-            ("Categoria", oil_categories.label(owner["category"]) or "Da determinare"),
+            *_categories(owner),
             ("Origine", origin_label(owner["origin_code"], owner["origin_specific"])),
             ("Biologico", "Sì" if owner["is_organic"] else "No"),
             ("Indicazioni facoltative", _mentions(owner)),
