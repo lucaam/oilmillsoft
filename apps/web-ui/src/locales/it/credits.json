@@ -221,7 +221,14 @@
       "agree_due_title": "Nuova scadenza della partita {{number}}",
       "agreement_note": "Nota dell'accordo",
       "due_saved": "Scadenza concordata",
-      "due_failed": "Impossibile salvare la scadenza."
+      "due_failed": "Impossibile salvare la scadenza.",
+      "allocation_row": "Partita {{number}} · {{amount}}",
+      "allocation_bulk_sale": "Vendita di sfuso · {{amount}}",
+      "unallocate": "Togli l'imputazione",
+      "unallocate_title": "Togliere {{amount}} dalla partita {{number}}?",
+      "unallocate_text": "L'importo torna all'incasso come acconto, da imputare di nuovo.",
+      "unallocated": "Imputazione tolta",
+      "unallocate_failed": "Impossibile togliere l'imputazione."
     },
     "columns": {
       "partita": "Partita",
@@ -245,7 +252,8 @@
       "advances": "Acconti",
       "oldest_due": "Scadenza più vecchia",
       "last_payment": "Ultimo incasso",
-      "warnings": "Avvisi"
+      "warnings": "Avvisi",
+      "allocations": "Imputazioni"
     },
     "fiscal": {
       "new": "Nuovo documento",

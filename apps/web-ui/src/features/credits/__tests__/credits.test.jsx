@@ -149,6 +149,32 @@ describe('the money writes of the account panel carry an Idempotency-Key', () =>
   })
 })
 
+describe('the undo of an allocation and of a document link', () => {
+  const allocated = { id: 5, customer_id: 7, received_on: '2026-11-18', amount: '20.00', method: 'pos', has_document: true, voided_at: null,
+    fiscal_document: { id: 9, kind: 'commercial', number: '0012-0001', issued_on: '2026-11-18', amount: '20.00', voided: false },
+    recorded_by_username: 'office', allocated: '20.00', unallocated: '0.00',
+    allocations: [{ id: 70, payment_id: 5, credit_id: 11, ticket_id: 3, queue_number: 41, bulk_sale_id: null, amount: '20.00' }] }
+  const linked = { ...credit, documents: [{ link_id: 90, amount: '20.00', id: 9, kind: 'commercial', number: '0012-0001', issued_on: '2026-11-18', voided: false }] }
+
+  it('removes an allocation after the confirmation, with a key, and reads the account again', async () => {
+    const { fetchMock, writes } = server([
+      [/^DELETE \/payments\/5\/allocations\/70\/$/, { ...allocated, allocations: [], unallocated: '20.00' }],
+      ['/customers/7/account/', account({ credits: [linked], payments: [allocated] })],
+    ])
+    wrap(<CustomerAccountPanel customer={customer} user={office} onChanged={vi.fn()} />)
+    expect(await screen.findByTestId('credits-account-payment-5')).toHaveTextContent('Partita 41 · 20,00')
+    fireEvent.click(screen.getByTestId('credits-account-unallocate-70'))
+    expect(await screen.findByTestId('credits-unallocate-modal')).toHaveTextContent('Togliere 20,00 € dalla partita 41?')
+    expect(writes).toEqual([])
+    fireEvent.click(screen.getByTestId('confirmModalConfirmButton'))
+    await waitFor(() => expect(writes).toHaveLength(1))
+    expect(writes[0]).toMatchObject({ method: 'DELETE', path: '/payments/5/allocations/70/' })
+    expect(writes[0].headers['Idempotency-Key']).toMatch(/^[0-9a-f-]{36}$/)
+    expect(await screen.findByTestId('toast')).toHaveTextContent('Imputazione tolta')
+    await waitFor(() => expect(fetchMock.mock.calls.filter(([url]) => String(url).includes('/customers/7/account/'))).toHaveLength(2))
+  })
+})
+
 describe('usePickupGuard', () => {
   it('asks the office to confirm the open balance, with the amount', async () => {
     server([['/credits/pickup-check/3/', { ticket_id: 3, customer_id: 7, partita_amount: '228.52', partita_estimated: true, other_residual: '0.00', residual: '228.52' }]])

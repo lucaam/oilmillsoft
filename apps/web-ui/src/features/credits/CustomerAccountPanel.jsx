@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Box, Button, Group, NativeSelect, Paper, SimpleGrid, Skeleton, Stack, Text, TextInput, Title } from '@mantine/core'
-import { IconCash } from '@tabler/icons-react'
+import { ActionIcon, Box, Button, Group, NativeSelect, Paper, SimpleGrid, Skeleton, Stack, Text, TextInput, Title } from '@mantine/core'
+import { IconCash, IconX } from '@tabler/icons-react'
 import { useTranslation } from 'react-i18next'
 import { can } from '../../capabilities'
 import { apiFetch } from '../../lib/api'
 import { formatDateTime, formatEuro } from '../../lib/format'
 import OnlineOnly from '../../offline/OnlineOnly'
-import { DataTable, DecimalInput, ErrorAlert, StatusBadge, notify } from '../../ui'
+import { ConfirmModal, DataTable, DecimalInput, ErrorAlert, StatusBadge, notify } from '../../ui'
 import PaymentReminderAction from '../notifications/PaymentReminderAction'
 import LinkDocumentFlyout from './LinkDocumentFlyout'
 import PaymentFlyout from './PaymentFlyout'
@@ -88,6 +88,7 @@ export default function CustomerAccountPanel({ customer, user, onChanged, compac
   const [voiding, setVoiding] = useState(null)
   const [agreeing, setAgreeing] = useState(null)
   const [busyId, setBusyId] = useState(null)
+  const [unallocating, setUnallocating] = useState(null) // { payment, allocation }
   const submissions = useSubmissionKeys()
 
   const load = useCallback(async () => {
@@ -153,6 +154,26 @@ export default function CustomerAccountPanel({ customer, user, onChanged, compac
     changed()
   }
 
+  // the undo of an allocation: the amount goes back to the payment (DELETE, replayed on a retry)
+  const unallocate = async () => {
+    const { payment, allocation } = unallocating
+    setUnallocating(null)
+    try {
+      await submissions.send(`unallocate:${allocation.id}`, (idempotencyKey) => apiFetch(`/payments/${payment.id}/allocations/${allocation.id}/`, {
+        method: 'DELETE', idempotencyKey,
+      }))
+      notify.success(t('credits.account.unallocated'))
+      changed()
+    } catch (err) {
+      notify.error(errorText(err, 'credits.account.unallocate_failed'))
+    }
+  }
+
+  const canUnallocate = can(user, 'payments.write')
+  const allocationLabel = (allocation) => (allocation.queue_number != null
+    ? t('credits.account.allocation_row', { number: allocation.queue_number, amount: formatEuro(allocation.amount) })
+    : t('credits.account.allocation_bulk_sale', { amount: formatEuro(allocation.amount) }))
+
   const openCredits = account.credits.filter((credit) => credit.status === 'open' && Number(credit.residual) > 0)
   const creditColumns = [
     { field: 'queue_number', name: t('credits.columns.partita'), render: (number, credit) => `${number} · ${credit.campaign.label}` },
@@ -195,6 +216,21 @@ export default function CustomerAccountPanel({ customer, user, onChanged, compac
         {Number(payment.unallocated) > 0 && !payment.voided_at && <StatusBadge tone="neutral">{t('credits.account.advance', { amount: formatEuro(payment.unallocated) })}</StatusBadge>}
       </Group>
     ) },
+    { field: 'allocations', name: t('credits.columns.allocations'), render: (allocations, payment) => (allocations?.length
+      ? allocations.map((allocation) => (
+        <Group key={allocation.id} gap={4} wrap="nowrap">
+          <span>{allocationLabel(allocation)}</span>
+          {canUnallocate && !payment.voided_at && (
+            <OnlineOnly showReason={false}>
+              <ActionIcon variant="subtle" color="gray" aria-label={t('credits.account.unallocate')} title={t('credits.account.unallocate')}
+                onClick={() => setUnallocating({ payment, allocation })} data-test-subj={`credits-account-unallocate-${allocation.id}`}>
+                <IconX size={14} />
+              </ActionIcon>
+            </OnlineOnly>
+          )}
+        </Group>
+      ))
+      : '—') },
     { field: 'recorded_by_username', name: t('credits.columns.operator') },
     { field: 'fiscal_document', name: t('credits.columns.document'), render: (document, payment) => {
       if (document && !document.voided) {
@@ -327,6 +363,20 @@ export default function CustomerAccountPanel({ customer, user, onChanged, compac
           onConfirm={voidPayment}
           onCancel={() => setVoiding(null)}
         />
+      )}
+      {unallocating && (
+        <ConfirmModal
+          title={t('credits.account.unallocate_title', {
+            amount: formatEuro(unallocating.allocation.amount), number: unallocating.allocation.queue_number ?? '—',
+          })}
+          confirmLabel={t('credits.account.unallocate')}
+          onlineOnly
+          onConfirm={unallocate}
+          onClose={() => setUnallocating(null)}
+          data-test-subj="credits-unallocate-modal"
+        >
+          {t('credits.account.unallocate_text')}
+        </ConfirmModal>
       )}
       {agreeing && (
         <ReasonModal

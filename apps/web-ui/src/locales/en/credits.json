@@ -221,7 +221,14 @@
       "agree_due_title": "New due date of partita {{number}}",
       "agreement_note": "Note of the agreement",
       "due_saved": "Due date agreed",
-      "due_failed": "Could not save the due date."
+      "due_failed": "Could not save the due date.",
+      "allocation_row": "Partita {{number}} · {{amount}}",
+      "allocation_bulk_sale": "Bulk sale · {{amount}}",
+      "unallocate": "Remove the allocation",
+      "unallocate_title": "Remove {{amount}} from partita {{number}}?",
+      "unallocate_text": "The amount goes back to the payment as an advance, to be allocated again.",
+      "unallocated": "Allocation removed",
+      "unallocate_failed": "The allocation could not be removed."
     },
     "columns": {
       "partita": "Partita",
@@ -245,7 +252,8 @@
       "advances": "Advances",
       "oldest_due": "Oldest due date",
       "last_payment": "Last payment",
-      "warnings": "Warnings"
+      "warnings": "Warnings",
+      "allocations": "Allocations"
     },
     "fiscal": {
       "new": "New document",
