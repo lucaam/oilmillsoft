@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useState } from 'react'
 import { Alert, Button, Group, Modal, Stack, TextInput } from '@mantine/core'
-import { IconAlertTriangle } from '@tabler/icons-react'
+import { IconAlertTriangle, IconFileText } from '@tabler/icons-react'
 import { useTranslation } from 'react-i18next'
 import { can } from '../../capabilities'
 import { apiRequest } from '../../lib/api'
@@ -12,6 +12,8 @@ import { complianceErrorText } from './complianceModel'
 
 const MAX_NUMBER = 40
 const NO_CREATION_STEP = async () => {}
+// a function component: the Mantine DataTable draws it at its size, and an EUI table still takes it
+const DocumentIcon = (props) => <IconFileText {...props} />
 
 const documentOf = (weighing) => ({
   number: weighing?.customer_document?.number ?? '',
@@ -153,7 +155,7 @@ export default function useCustomerDocumentActions({ user, onChanged } = {}) {
       },
       description: t('compliance.document.action_description'),
       type: 'button',
-      icon: 'document', // an EUI icon name while the weighings are on the EUI table
+      icon: DocumentIcon,
       'data-test-subj': 'custdoc-open',
       available: (weighing) => Number.isInteger(weighing?.id) && !weighing.provisional,
       enabled: () => !offline,
