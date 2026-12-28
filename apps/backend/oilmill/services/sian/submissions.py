@@ -26,7 +26,18 @@ from django.utils import timezone
 from ...models import SianOperation, SianSubmission
 from ..audit import record as audit
 from ..common import user_or_none
-from . import ACCEPTED, ACCEPTED_WITH_ERRORS, CONFIRMED, EXPORTED, REJECTED, SianError, adapters, checks, register
+from . import (
+    ACCEPTED,
+    ACCEPTED_WITH_ERRORS,
+    CONFIRMED,
+    EXPORTED,
+    REJECTED,
+    SianError,
+    adapters,
+    checks,
+    names_subject,
+    register,
+)
 from .adapters import OutcomeFileInvalid, OutcomeLine
 from .review import _reconcile, lines_for_update, parse_ids
 
@@ -54,8 +65,9 @@ def _original_numbers(lines):
 
 def subjects_of(lines) -> list:
     """The customers the file names (``soggetti.csv``), by customer number."""
-    return sorted({line.customer.pk: line.customer for line in lines if line.customer_id and line.is_third_party}.values(),
-                  key=lambda customer: customer.customer_number)
+    named = {line.customer.pk: line.customer for line in lines if line.customer_id and names_subject(line)}
+    named.update({line.principal_customer.pk: line.principal_customer for line in lines if line.principal_customer_id})
+    return sorted(named.values(), key=lambda customer: customer.customer_number)
 
 
 def export(ids, *, actor):

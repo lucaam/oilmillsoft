@@ -36,7 +36,16 @@ from .... import oil_categories
 from ....spreadsheet import text_cell
 from ... import compliance
 from ...common import text
-from .. import CHANGE_CODES, END_CODES, LOAD_CODES, POMACE_CODES, POMACE_LOAD_CODES, TRANSFER_CODES, UNLOAD_CODES
+from .. import (
+    CHANGE_CODES,
+    END_CODES,
+    LOAD_CODES,
+    POMACE_CODES,
+    POMACE_LOAD_CODES,
+    TRANSFER_CODES,
+    UNLOAD_CODES,
+    names_subject,
+)
 from .base import Adapter, OutcomeFileInvalid, OutcomeLine
 
 README = (
@@ -142,7 +151,8 @@ def _origin(category, code, specific):
 
 
 def operation_row(operation) -> dict:
-    customer = operation.customer if operation.customer_id else None
+    customer = operation.customer if operation.customer_id and names_subject(operation) else None
+    principal = operation.principal_customer if operation.principal_customer_id else None
     third = bool(operation.is_third_party)
     certification = (operation.certification or "").upper()
     code = operation.code.code if operation.code_id else ""
@@ -164,10 +174,11 @@ def operation_row(operation) -> dict:
         "codice_operazione": operation.code.code if operation.code_id else "",
         "campagna": operation.campaign.label,
         "conto_terzi": _flag(third),
-        "cuaa_soggetto": compliance.effective_cuaa(customer) if customer is not None and third else "",
-        "codice_soggetto_sian": customer.sian_subject_code if customer is not None and third else "",
-        "denominazione_soggetto": _free(customer.full_name) if customer is not None and third else "",
-        "committente": "",
+        "cuaa_soggetto": compliance.effective_cuaa(customer) if customer is not None else "",
+        "codice_soggetto_sian": customer.sian_subject_code if customer is not None else "",
+        "denominazione_soggetto": _free(customer.full_name) if customer is not None else "",
+        # the buyer of a triangulation (guida v6 p. 83), by its code in soggetti.csv
+        "committente": (principal.sian_subject_code or compliance.effective_cuaa(principal)) if principal is not None else "",
         "codice_recipiente": operation.tank.sian_code if operation.tank_id else "",
         "codice_recipiente_destinazione": operation.tank_to.sian_code if operation.tank_to_id else "",
         "lotto": operation.bottling_run.lot_code if operation.bottling_run_id else "",

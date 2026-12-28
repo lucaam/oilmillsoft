@@ -111,6 +111,14 @@ def is_pomace(line) -> bool:
     code = line.code.code if getattr(line, "code_id", None) else ""
     return code in POMACE_CODES or (line.source_key or "").startswith(POMACE_KEY_PREFIXES)
 
+
+def names_subject(line) -> bool:
+    """Whether the file names the line's customer: a third party's oil, or the counterparty of an
+    own-account line or of a pomace exit to another company (ANAGFCTO)."""
+    code = line.code.code if getattr(line, "code_id", None) else ""
+    return bool(line.is_third_party) or code in COUNTERPARTY_CODES or code in POMACE_COUNTERPARTY_CODES
+
+
 # --- statuses (SianOperation) --------------------------------------------------------------------
 DRAFT = "draft"
 AWAITING_SECOND = "awaiting_second"
