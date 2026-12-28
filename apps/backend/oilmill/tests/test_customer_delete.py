@@ -1,7 +1,9 @@
+import pytest
 from django.contrib.auth import get_user_model
 from rest_framework.test import APITestCase
 
-from oilmill.models import Customer, QueueTicket, UserProfile
+from oilmill.models import AuditEvent, Customer, QueueTicket, UserProfile
+from oilmill.tests.factories import CustomerFactory, QueueTicketFactory, UserFactory, WeighingFactory
 
 User = get_user_model()
 
@@ -33,3 +35,20 @@ class CustomerDeleteTests(APITestCase):
         self.assertIn(r.status_code, (200, 202, 204))
         # customer should be gone
         self.assertFalse(Customer.objects.filter(id=self.c1.id).exists())
+
+
+@pytest.mark.django_db
+def test_the_refusal_to_delete_a_customer_names_what_cites_it(client):
+    client.force_login(UserFactory(role=UserProfile.ROLE_OFFICE))
+    customer = CustomerFactory()
+    QueueTicketFactory(customer=customer, weighings=[WeighingFactory(customer=customer)])
+
+    response = client.delete(f"/api/v1/customers/{customer.id}/")
+
+    assert response.status_code == 400
+    assert response.json() == {
+        "detail": "Il cliente ha pesate, partite o documenti collegati: non si può eliminare.",
+        "code": "customer_in_use", "related": ["queue_tickets", "weighings"],
+    }
+    assert Customer.objects.filter(pk=customer.id).exists()
+    assert not AuditEvent.objects.filter(event_type="customer.deleted").exists()

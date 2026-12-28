@@ -3,6 +3,7 @@
 The audit names the changed fields, never their values (personal data)."""
 
 from django.db import transaction
+from django.db.models.deletion import ProtectedError
 from rest_framework.exceptions import NotFound
 
 from ..errors import DomainError
@@ -71,10 +72,24 @@ def update(pk, data, *, actor, expected_version=None, partial=True, context=None
 
 
 def delete(pk, *, actor):
-    """ProtectedError, audit rolled back with it, when other records cite the customer."""
-    with transaction.atomic():
-        customer = Customer.objects.select_for_update().filter(pk=pk).first()
-        if customer is None:
-            raise NotFound("Cliente non trovato.")
-        audit("customer.deleted", {"customer_number": customer.customer_number}, actor=actor, target=customer)
-        customer.delete()
+    """400 ``customer_in_use``, the audit rolled back, when other records cite the customer."""
+    try:
+        with transaction.atomic():
+            customer = Customer.objects.select_for_update().filter(pk=pk).first()
+            if customer is None:
+                raise NotFound("Cliente non trovato.")
+            audit("customer.deleted", {"customer_number": customer.customer_number}, actor=actor, target=customer)
+            customer.delete()
+    except ProtectedError:
+        raise CustomerError(400, "customer_in_use", "Il cliente ha pesate, partite o documenti collegati: non si può eliminare.",
+                            related=sorted(references(pk))) from None
+
+
+def references(customer_id) -> dict:
+    """``{relation: count}`` of the records that cite the customer, by the relation's name."""
+    counts = {}
+    for relation in Customer._meta.related_objects:
+        count = relation.related_model._default_manager.filter(**{relation.field.name: customer_id}).count()
+        if count:
+            counts[relation.get_accessor_name()] = count
+    return counts

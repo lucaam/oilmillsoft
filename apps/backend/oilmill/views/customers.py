@@ -1,4 +1,3 @@
-from django.db.models.deletion import ProtectedError
 from rest_framework import mixins, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.response import Response
@@ -148,29 +147,7 @@ class CustomerViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
         return with_etag(Response(self.get_serializer(customer).data), customer)
 
     def destroy(self, request, *args, **kwargs):
-        instance = self.get_object()
-        try:
-            customers_service.delete(instance.pk, actor=request.user)
-        except ProtectedError as e:
-            # Build a user-friendly message without exposing Python exception reprs
-            protected = getattr(e, 'protected_objects', None)
-            related_names = set()
-            try:
-                if protected:
-                    for obj in protected:
-                        model = getattr(obj, '_meta', None)
-                        if model is not None:
-                            related_names.add(str(model.verbose_name).title())
-            except Exception:
-                related_names = set()
-
-            if related_names:
-                names_str = ', '.join(sorted(related_names))
-                msg = f"Impossibile cancellare il cliente perché è referenziato da altri record: {names_str}. Rimuovere o dissociare questi riferimenti e riprovare."
-            else:
-                msg = "Impossibile cancellare il cliente perché è referenziato da altri record. Rimuovere o dissociare i riferimenti e riprovare."
-
-            return Response({"detail": msg}, status=status.HTTP_400_BAD_REQUEST)
+        customers_service.delete(self.get_object().pk, actor=request.user)
         return Response(status=status.HTTP_204_NO_CONTENT)
 
     @action(detail=False, methods=["get"], url_path="next-number")
