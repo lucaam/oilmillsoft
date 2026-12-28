@@ -1154,7 +1154,7 @@ def test_c10_the_references_of_the_invoice_on_behalf_and_of_the_ristorni_follow_
 
 
 def test_the_withholding_row_from_2021_names_the_qualified_participations_too():
-    notes = importlib.import_module("oilmill.migrations.0146_coop_withholding_qualified_notes")
+    notes = importlib.import_module("oilmill.migrations.0136_coop_withholding_qualified_notes")
     row = RegulatoryThreshold.objects.get(code="COOP_RISTORNO_WITHHOLDING_PERCENT", valid_from=date(2021, 1, 1))
     seeded = FIX_SEED.ROW["notes"]
     RegulatoryThreshold.objects.filter(pk=row.pk).update(notes=seeded)

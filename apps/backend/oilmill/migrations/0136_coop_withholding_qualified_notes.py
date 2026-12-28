@@ -33,6 +33,6 @@ def backwards(apps, schema_editor):
 
 
 class Migration(migrations.Migration):
-    dependencies = [("oilmill", "0134_app_brand_colors")]
+    dependencies = [("oilmill", "0135_counter_start")]
 
     operations = [migrations.RunPython(forwards, backwards)]
