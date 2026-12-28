@@ -227,3 +227,32 @@ describe('ReconciliationPage: the open items', () => {
     await findToast('Collegamento registrato', 'green')
   })
 })
+
+describe('ReconciliationPage: a failed read never looks like "nothing"', () => {
+  it('says the partite could not be read, not that there are none', async () => {
+    routes([[/^GET \/reconciliation\/partite\//, [{ detail: 'Errore interno' }, 500]]])
+    page({ role: 'office' })
+    expect(await screen.findByTestId('recon-partite-error')).toBeInTheDocument()
+    expect(screen.queryByText('Nessuna partita molita in questo periodo')).toBeNull()
+  })
+
+  it('says the document could not be read, and reads it again on request', async () => {
+    let fail = true
+    const documentItem = { ...item(['open_document', 'close']), code: 'DOCUMENT_AMOUNT_MISMATCH', subject_key: 'document:41', payment: null,
+      document: { id: 41, kind: 'invoice', number: 'FT-7', issued_on: '2026-11-18', amount: '104.00', voided: false, source: 'manual', linkable: true, einvoice_id: null } }
+    routes([
+      [/^GET \/fiscal-documents\/41\//, () => (fail ? [{ detail: 'Errore interno' }, 500] : {
+        id: 41, kind: 'invoice', number: 'FT-7', issued_on: '2026-11-18', amount: '104.00', paid_amount: '0.00', linked_amount: '0.00', payments: [], sales: [], credits: [],
+      })],
+      [/^GET \/reconciliation\/items\//, items([documentItem])],
+    ])
+    page({ role: 'admin' }, '/reconciliation?tab=items')
+    fireEvent.click(within(await screen.findByTestId('recon-item-row-21')).getByTestId('recon-action-open_document'))
+    const flyout = await screen.findByTestId('recon-document-flyout')
+    expect(await within(flyout).findByTestId('recon-document-error')).toBeInTheDocument()
+    fail = false
+    fireEvent.click(within(flyout).getByTestId('recon-document-retry'))
+    expect(await within(flyout).findByText('Importo 104,00 €, incassi collegati 0,00 €, collegato ai crediti 0,00 €', { normalizer: (text) => text.replace(/\s+/g, ' ') })).toBeInTheDocument()
+    expect(within(flyout).queryByTestId('recon-document-error')).toBeNull()
+  })
+})

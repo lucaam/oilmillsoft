@@ -148,7 +148,7 @@ function PartiteTab({ user }) {
         pageSize={PAGE_SIZE}
         onPage={(index) => setPage(index)}
         rowProps={(row) => ({ 'data-test-subj': `recon-partita-row-${row.ticket_id}` })}
-        noItemsMessage={t('reconciliation.no_partite')}
+        noItemsMessage={error ? t('reconciliation.load_failed') : t('reconciliation.no_partite')}
         data-test-subj="recon-partite-table"
       />
     </Stack>
@@ -162,19 +162,29 @@ function DocumentFlyout({ documentId, onClose }) {
   const { t } = useTranslation()
   const [document, setDocument] = useState(null)
   const [error, setError] = useState('')
-  useEffect(() => {
-    const request = new AbortController()
+  const load = useCallback(async (signal) => {
     setError('')
-    apiFetch(`/fiscal-documents/${documentId}/`, { signal: request.signal }).then(setDocument).catch((err) => {
+    try {
+      setDocument(await apiFetch(`/fiscal-documents/${documentId}/`, { signal }))
+    } catch (err) {
       if (err?.name === 'AbortError') return
       setDocument(null)
       setError(errorText(err, 'reconciliation.document.load_failed', 'reconciliation'))
-    })
-    return () => request.abort()
+    }
   }, [documentId])
+  useEffect(() => {
+    const request = new AbortController()
+    load(request.signal)
+    return () => request.abort()
+  }, [load])
   return (
-    <FormDrawer size="sm" title={document ? documentLabel(t, document) : '…'} onClose={onClose} data-test-subj="recon-document-flyout">
-      <ErrorAlert error={error} data-test-subj="recon-document-error" />
+    <FormDrawer size="sm" title={document ? documentLabel(t, document) : t('reconciliation.document.title')} onClose={onClose} data-test-subj="recon-document-flyout">
+      {error && (
+        <ErrorAlert error={error} data-test-subj="recon-document-error">
+          <Button size="xs" variant="outline" color="red" mt="xs" onClick={() => load()} data-test-subj="recon-document-retry">{t('table.retry')}</Button>
+        </ErrorAlert>
+      )}
+      {!document && !error && <Stack gap="xs">{[0, 1, 2].map((row) => <Skeleton key={row} height={12} radius="sm" />)}</Stack>}
       {document && (
         <Stack gap="xs">
           <Text size="sm">{t('reconciliation.document.amount', { amount: formatEuro(document.amount), paid: formatEuro(document.paid_amount), linked: formatEuro(document.linked_amount) })}</Text>
