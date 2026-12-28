@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Button, Center, Group, Input, Loader, NativeSelect, Paper, Stack, Switch, Text, TextInput, Title } from '@mantine/core'
+import { Button, Center, Checkbox, Group, Input, Loader, NativeSelect, Paper, Stack, Text, TextInput, Title } from '@mantine/core'
 import { IconLock, IconRefresh } from '@tabler/icons-react'
 import { can } from '../../capabilities'
 import { ApiError } from '../../lib/api'
@@ -143,7 +143,7 @@ function Policy({ canWrite, onSaved }) {
             </Group>
           )}
           <Input.Wrapper label={t('booking.policy.fields.booking_enabled')} description={t('booking.policy.help.booking_enabled')} error={fieldError('booking_enabled')}>
-            <Switch
+            <Checkbox
               mt="xs"
               label={draft.booking_enabled ? t('booking.policy.enabled_on') : t('booking.policy.enabled_off')}
               checked={draft.booking_enabled}

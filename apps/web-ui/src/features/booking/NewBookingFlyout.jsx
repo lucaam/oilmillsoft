@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Alert, Button, CopyButton, Group, NativeSelect, SimpleGrid, Stack, Switch, Text, TextInput } from '@mantine/core'
+import { Alert, Button, Checkbox, CopyButton, Group, NativeSelect, SimpleGrid, Stack, Switch, Text, TextInput } from '@mantine/core'
 import { IconAlertTriangle, IconCalendar, IconCheck, IconCopy, IconInfoCircle } from '@tabler/icons-react'
 import { ApiError } from '../../lib/api'
 import { apiDecimal, formatKg, millToday } from '../../lib/format'
@@ -175,7 +175,7 @@ export default function NewBookingFlyout({ lines, initial = {}, onClose, onCreat
                 data-test-subj="booking-new-language"
               />
             </SimpleGrid>
-            <Switch label={t('booking.new.confirm_now')} checked={confirm} onChange={(event) => { setConfirm(event.currentTarget.checked); setOverbook(null) }}
+            <Checkbox label={t('booking.new.confirm_now')} checked={confirm} onChange={(event) => { setConfirm(event.currentTarget.checked); setOverbook(null) }}
               data-test-subj="booking-new-confirm-now" />
             {overbook && (
               <Alert color="yellow" icon={<IconAlertTriangle size={18} />} data-test-subj="booking-new-overbook"
