@@ -123,7 +123,7 @@ from ..models import (
 )
 from . import credits, thresholds
 from .audit import record as audit
-from .common import CENT, local_day, quantize, text, user_or_none
+from .common import CENT, day_iso, local_day, quantize, text, user_or_none
 from .cooperative import (
     CooperativeError,
     _confirm,
@@ -1534,6 +1534,16 @@ def withholding_debt(ristorno, allocations) -> dict:
             "withholding_due_on": withholding_due(ristorno.resolution_date).isoformat()}
 
 
+def withholding_reference(day) -> dict | None:
+    """The source of the withholding's rate in force on ``day`` (its threshold row), for the help and the audit."""
+    try:
+        row = thresholds.in_force(WITHHOLDING_CODE, on=day)
+    except thresholds.ThresholdMissing:
+        return None
+    return {"source_title": row.source_title, "source_url": row.source_url, "rate": text(row.value),
+            "valid_from": day_iso(row.valid_from), "valid_to": day_iso(row.valid_to)}
+
+
 def approve_ristorno(ristorno_id, data, *, actor):
     """The approval: the ristorni to capital and the cash to pay (module doc): ``(ristorno, warnings)``."""
     data = data if isinstance(data, dict) else {}
@@ -1568,10 +1578,11 @@ def approve_ristorno(ristorno_id, data, *, actor):
             warnings.append({"code": "ristorno_capital_vat_unverified", "severity": "info",
                              "capital": text(sum((row.capital_amount for row in allocations), ZERO))})
         withholding = current.ristorno_withholding == AdminPolicy.ON
-        rate = None
+        rate = source = None
         if withholding:
             try:
-                rate = thresholds.value(WITHHOLDING_CODE, on=ristorno.resolution_date)
+                row = thresholds.in_force(WITHHOLDING_CODE, on=ristorno.resolution_date)
+                rate, source = row.value, row.source_title
             except thresholds.ThresholdMissing:
                 warnings.append({"code": "ristorno_withholding_rate_missing", "severity": "warning",
                                  "threshold": WITHHOLDING_CODE, "resolution_date": ristorno.resolution_date.isoformat()})
@@ -1613,12 +1624,13 @@ def approve_ristorno(ristorno_id, data, *, actor):
         debt = withholding_debt(ristorno, allocations)
         if debt["withholding_total"] is not None:
             warnings.append({"code": "ristorno_withholding_due", "severity": "info", "due_on": debt["withholding_due_on"],
-                             "rate": text(rate), "amount": debt["withholding_total"]})
+                             "rate": text(rate), "amount": debt["withholding_total"], "source_title": source})
         ristorno.status, ristorno.approved_at, ristorno.approved_by = Ristorno.STATUS_APPROVED, timezone.now(), user_or_none(actor)
         ristorno.withholding = withholding
         ristorno.save(update_fields=["status", "approved_at", "approved_by", "withholding"])
         audit("cooperative.ristorno_approved", {**ristorno_snapshot(ristorno), "allocated": text(allocated), "members": rows,
-                                                **debt, "warnings": [warning["code"] for warning in warnings]},
+                                                **debt, "withholding_source": source if withholding else None,
+                                                "warnings": [warning["code"] for warning in warnings]},
               actor=actor, target=ristorno)
         publish(actor, ristorno_id=ristorno.id)
     return ristorno, warnings

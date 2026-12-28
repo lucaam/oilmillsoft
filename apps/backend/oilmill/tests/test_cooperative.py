@@ -4,11 +4,14 @@ the advances and balances, the payments with the invoice on the member's behalf,
 the permissions by role and the privacy. Acceptance criteria C-01...C-10."""
 
 import json
-from datetime import date, timedelta
+from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 
 import pytest
 from django.core.files.uploadedfile import SimpleUploadedFile
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
+from django.utils import timezone
 
 from oilmill.models import (
     AdminPolicy,
@@ -937,6 +940,47 @@ def test_without_the_withholding_the_whole_capital_part_is_attributed(client):
     data = client.get(f"/api/v1/cooperative/ristorni/{ristorno.id}/").json()
     assert (data["withholding_total"], data["withholding_due_on"]) == (None, None)
     assert data["allocations"][0]["capital_credited"] == "100.00"
+
+
+@pytest.mark.parametrize(("today", "resolution", "source"), [
+    (date(2026, 12, 20), date(2026, 12, 15), "DL 63/2002 art. 6 c. 2 (verificato)"),
+    (date(2027, 1, 20), date(2027, 1, 15), "D.Lgs. 117/2026 (TU imposte sui redditi) art. 266 c. 2"),
+])
+def test_the_withholding_cites_the_rule_in_force_on_the_day_of_the_attribution(client, monkeypatch, today, resolution,
+                                                                                source):
+    policy(ristorno_withholding="on", member_invoice_mode="member_issues")
+    private = member(regime="private")
+    cooperative.update_member(private.id, {"withholding_eligible": True}, actor=admin())
+    contribution(private, "1000.000")
+    moment = datetime.combine(today, time(10), tzinfo=sian_helpers.ROME)
+    monkeypatch.setattr(timezone, "now", lambda: moment)
+    ristorno = _withheld_ristorno(private, resolution=resolution)
+    assert AuditEvent.objects.get(event_type="cooperative.ristorno_approved").payload["withholding_source"] == source
+    _login(client, "admin")
+    reference = client.get(f"/api/v1/cooperative/ristorni/{ristorno.id}/").json()["withholding_reference"]
+    assert (reference["source_title"], reference["valid_from"]) == (source, "2021-01-01" if today.year == 2026 else "2027-01-01")
+    overview = client.get("/api/v1/cooperative/overview/").json()
+    assert overview["ristorno_withholding_reference"]["source_title"] == source
+
+
+def _queries(client, url):
+    with CaptureQueriesContext(connection) as queries:
+        assert client.get(url).status_code == 200
+    return len(queries)
+
+
+def test_the_ristorni_list_runs_the_same_queries_for_one_ristorno_and_for_many(client):
+    policy(ristorno_withholding="on", member_invoice_mode="member_issues")
+    for _index in range(3):
+        joined = member(regime="private")
+        cooperative.update_member(joined.id, {"withholding_eligible": True}, actor=admin())
+        contribution(joined, "1000.000")
+    _withheld_ristorno(joined)
+    _login(client, "admin")
+    one = _queries(client, "/api/v1/cooperative/ristorni/")
+    _withheld_ristorno(joined)
+    _withheld_ristorno(joined, total="300.00")
+    assert _queries(client, "/api/v1/cooperative/ristorni/") == one
 
 
 # --- C-06: the prevalence -----------------------------------------------------------------------------------------

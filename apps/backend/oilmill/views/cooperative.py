@@ -39,7 +39,7 @@ review M2), and ``purchases/weighings/{id}/checks/`` says what the validation ma
 
 import json
 
-from django.db.models import Sum
+from django.db.models import Prefetch, Sum
 from django.http import HttpResponse
 from django.urls import path
 from django.utils import timezone
@@ -58,6 +58,7 @@ from ..models import (
     MemberCommitment,
     MemberSettlement,
     Ristorno,
+    RistornoAllocation,
     SettlementLine,
     SettlementPlan,
 )
@@ -269,16 +270,22 @@ def _settlements():
     return MemberSettlement.objects.select_related("member__customer", "campaign", "ristorno_allocation__ristorno")
 
 
-def ristorno_payload(ristorno, *, warnings=None):
-    allocations = list(ristorno.allocations.select_related("member__customer", "settlement").order_by("member__number"))
+def ristorno_payload(ristorno, *, warnings=None, memo=None):
+    """``memo``: the legal note and the withholding's reference already read, by their day (a list reads each once)."""
+    memo = {} if memo is None else memo
+    allocations = list(ristorno.allocations.all())
+    note_key, reference_key = ("note", ristorno.campaign_id), ("reference", ristorno.resolution_date)
+    if note_key not in memo:
+        # domain review B-1: the financial year's, not the resolution's
+        memo[note_key] = cooperative_settlement.ristorno_legal_note(ristorno)
+    if reference_key not in memo:
+        memo[reference_key] = cooperative_settlement.withholding_reference(ristorno.resolution_date)
     return {
         "id": ristorno.id, "campaign": _campaign_payload(ristorno.campaign), "resolution_date": day_iso(ristorno.resolution_date),
         "resolution_ref": ristorno.resolution_ref, "total_amount": text(ristorno.total_amount), "basis": ristorno.basis,
         "capital_percent": text(ristorno.capital_percent), "status": ristorno.status, "withholding": ristorno.withholding,
-        "approved_at": iso(ristorno.approved_at), "notes": ristorno.notes,
-        # domain review B-1: the financial year's, not the resolution's
-        "legal_note": cooperative_settlement.ristorno_legal_note(ristorno),
-        **cooperative_settlement.withholding_debt(ristorno, allocations),
+        "approved_at": iso(ristorno.approved_at), "notes": ristorno.notes, "legal_note": memo[note_key],
+        "withholding_reference": memo[reference_key], **cooperative_settlement.withholding_debt(ristorno, allocations),
         "allocated": text(sum((row.amount for row in allocations), 0)),
         "allocations": [{"id": row.id, "member": _member_ref(row.member), "basis_amount": kg_text(row.basis_amount),
                          "amount": text(row.amount), "capital_amount": text(row.capital_amount),
@@ -316,6 +323,7 @@ class OverviewView(APIView):
             "share_value_max": text(current.share_value_max), "member_price_vat_mode": current.member_price_vat_mode,
             "cooperative_vat_regime": current.cooperative_vat_regime,
             "social_year_start_month": current.social_year_start_month, "campaign": _campaign_payload(campaign),
+            "ristorno_withholding_reference": cooperative_settlement.withholding_reference(timezone.localdate()),
             "campaigns": [_campaign_payload(row) for row in Campaign.objects.order_by("-start_date")[:10]],
         })
 
@@ -664,7 +672,8 @@ class PaymentInvoiceView(APIView):
 
 
 def _ristorni():
-    return Ristorno.objects.select_related("campaign")
+    allocations = RistornoAllocation.objects.select_related("member__customer", "settlement").order_by("member__number")
+    return Ristorno.objects.select_related("campaign").prefetch_related(Prefetch("allocations", queryset=allocations))
 
 
 class RistorniView(APIView):
@@ -673,7 +682,8 @@ class RistorniView(APIView):
     def get(self, request):
         campaign = _campaign(request)
         rows = _ristorni().filter(campaign=campaign).order_by("-resolution_date", "-id")
-        return Response({"campaign": _campaign_payload(campaign), "results": [ristorno_payload(row) for row in rows]})
+        memo = {}
+        return Response({"campaign": _campaign_payload(campaign), "results": [ristorno_payload(row, memo=memo) for row in rows]})
 
     @idempotent(projection=("id", "status"))
     def post(self, request):
