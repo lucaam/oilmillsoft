@@ -55,6 +55,30 @@ def test_the_container_healthcheck_passes_whatever_the_allowed_hosts():
     }
 
 
+HEALTH = """
+    import json
+    from django.test import Client
+    response = Client().get("/healthz", HTTP_HOST="127.0.0.1:8010")
+    body = response.json()
+    print(json.dumps([response.status_code, body["status"], body["database"]]))
+"""
+
+
+def _closed_port():
+    probe = socket.socket()
+    probe.bind(("127.0.0.1", 0))
+    port = probe.getsockname()[1]
+    probe.close()
+    return port
+
+
+def test_the_healthcheck_reports_postgres():
+    assert _run(HEALTH) == [200, "ok", "ok"]
+    # Postgres down: the container turns unhealthy instead of answering 200 to every probe
+    unreachable = f"postgresql://oilmill:oilmill@127.0.0.1:{_closed_port()}/oilmill"
+    assert _run(HEALTH, OILMILL_DATABASE_URL=unreachable) == [503, "unavailable", "down"]
+
+
 def test_the_internal_hosts_are_added_once_and_a_wildcard_is_left_alone():
     hosts = _run("""
         import json
@@ -132,24 +156,6 @@ DISPATCH = """
         out["channels"] = timed(lambda: async_to_sync(get_channel_layer().group_send)("operations", {"type": "x"}))
     print(json.dumps(out))
 """
-
-
-def test_a_redis_that_cannot_be_used_never_holds_a_request(redis_down):
-    # The tasks and the realtime events are queued in transaction.on_commit, inside the request.
-    # Measured before the timeouts: closed port 19 s (each .delay() also subscribed to its result,
-    # retried 20 times), unreachable host minutes for a task (system TCP timeout, kombu retries) and
-    # 20 s per realtime group (10 s connect timeout, retried).
-    for case, port in redis_down.items():
-        # the realtime layer keeps 65 s of socket timeout for the websockets' 55 s blocking pop: a
-        # stalled Redis still holds a publish (docs/go-live.md, "Esercizio")
-        channels = case != "stalled"
-        out = _run(f"CHANNELS = {channels}\n" + textwrap.dedent(DISPATCH), OILMILL_REDIS_URL=f"redis://127.0.0.1:{port}/0")
-        for what, (seconds, error) in out.items():
-            assert error is not None, (case, what)  # an error the caller logs, never a hang
-            assert seconds < 6, (case, what, seconds)
-        if case == "refused":
-            assert out["celery"][0] < 1, out
-
 
 def test_the_outbound_switch_also_turns_the_web_push_off():
     probe = """

@@ -1,6 +1,7 @@
 import logging
 
 from django.contrib.auth import get_user_model
+from django.db import DatabaseError, connection
 from django.http import JsonResponse
 from django.utils import timezone
 from rest_framework import status
@@ -188,7 +189,15 @@ def _filter_customers_by_quality(queryset, correction_code=None):
 
 
 def health(request):
-    return JsonResponse({"status": "ok", "timestamp": timezone.now().isoformat()})
+    """The container's healthcheck: 503 while Postgres does not answer."""
+    try:
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT 1")
+    except DatabaseError:
+        logger.warning("Health check: the database does not answer", exc_info=True)
+        return JsonResponse({"status": "unavailable", "database": "down", "timestamp": timezone.now().isoformat()},
+                            status=503)
+    return JsonResponse({"status": "ok", "database": "ok", "timestamp": timezone.now().isoformat()})
 
 
 def home(request):
