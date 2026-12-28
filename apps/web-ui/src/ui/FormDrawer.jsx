@@ -58,9 +58,10 @@ export default function FormDrawer({
   )
 
   return (
-    <Drawer.Root opened={opened} onClose={busy ? () => {} : onClose} position="right" size={width} data-test-subj={testSubj}>
+    <Drawer.Root opened={opened} onClose={busy ? () => {} : onClose} position="right" size={width}>
       <Drawer.Overlay />
-      <Drawer.Content style={{ display: 'flex', flexDirection: 'column' }}>
+      {/* the subject on the visible panel: the root has no box of its own */}
+      <Drawer.Content style={{ display: 'flex', flexDirection: 'column' }} data-test-subj={testSubj}>
         <Drawer.Header style={{ borderBottom: '1px solid var(--mantine-color-default-border)' }}>
           <Box miw={0}>
             <Drawer.Title fw={650} fz="lg">{title}</Drawer.Title>

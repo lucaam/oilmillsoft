@@ -63,6 +63,8 @@ describe('ReasonModal', () => {
       .mockRejectedValueOnce(new ApiError('Documento già annullato', 409, { detail: 'Documento già annullato' }))
       .mockResolvedValueOnce(undefined)
     renderUi(<ReasonModal title="Annulla" testSubj="void" onConfirm={onConfirm} onClose={() => {}} />)
+    // on the visible dialog, not on Mantine's root (which has no box: E2E's toBeVisible)
+    expect(screen.getByRole('dialog')).toHaveAttribute('data-test-subj', 'void-modal')
     fireEvent.change(screen.getByTestId('void-reason'), { target: { value: '  corto ' } })
     fireEvent.click(screen.getByTestId('void-confirm'))
     expect(onConfirm).not.toHaveBeenCalled()
@@ -87,6 +89,7 @@ describe('FormDrawer', () => {
         <input aria-label="name" />
       </FormDrawer>,
     )
+    expect(screen.getByRole('dialog')).toHaveAttribute('data-test-subj', 'customer-drawer')
     fireEvent.click(screen.getByTestId('customer-drawer-submit'))
     expect(onSubmit).toHaveBeenCalledTimes(1)
   })
