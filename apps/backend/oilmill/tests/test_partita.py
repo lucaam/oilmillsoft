@@ -93,7 +93,7 @@ def test_removing_a_partita_frees_its_deliveries_and_undo_takes_them_back(client
 
 
 @pytest.mark.django_db
-def test_ticket_api_lists_the_deliveries_and_the_tv_links_the_first_one(client):
+def test_ticket_api_lists_the_deliveries_and_the_tv_has_a_link_of_its_own(client):
     client.force_login(UserFactory(role=UserProfile.ROLE_TABLET))
     customer = CustomerFactory()
     later = WeighingFactory(customer=customer, occurred_at=timezone.now())
@@ -104,7 +104,7 @@ def test_ticket_api_lists_the_deliveries_and_the_tv_links_the_first_one(client):
     assert sorted(item["weighings"]) == sorted([later.id, earlier.id])
 
     public = next(t for t in client.get("/api/v1/public-queue/").json()["queue"] if t["id"] == ticket.id)
-    assert public["public_token"] == PublicLink.objects.get(weighing=earlier).token
+    assert public["public_token"] and not PublicLink.objects.filter(token=public["public_token"]).exists()
 
 
 @pytest.mark.django_db(transaction=True)

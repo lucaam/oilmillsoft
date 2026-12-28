@@ -21,8 +21,12 @@ the key. Every answer, refusals included, carries ``Cache-Control: no-store`` an
 ``code``.
 """
 
+from io import BytesIO
+
+import qrcode
 from django.http import HttpResponse
 from django.urls import path
+from qrcode.image.svg import SvgPathImage
 from rest_framework.exceptions import APIException, NotFound
 from rest_framework.permissions import BasePermission
 from rest_framework.response import Response
@@ -30,6 +34,7 @@ from rest_framework.views import APIView
 
 from ..models import PublicLink
 from ..permissions import PortalKeyRequired, PortalLinkGone
+from ..public_payloads import public_absolute_url
 from ..services import portal
 from ..throttling import PublicUnlockRateThrottle
 
@@ -100,7 +105,40 @@ class PortalReceiptView(PortalView):
         return response
 
 
+def display_url(request, token):
+    """The page the TV's QR opens."""
+    return public_absolute_url(request, f"/public/partita?t={token}")
+
+
+class PortalDisplayView(PortalView):
+    """The page of the TV's QR (public): the partita, never a receipt's link or PIN."""
+
+    permission_classes = []
+
+    def get(self, request, token):
+        return Response(portal.display_data(token, request=request))
+
+
+class PortalDisplayQrView(PortalView):
+    permission_classes = []
+
+    def get(self, request, token):
+        portal.display_data(token, request=request)  # 404, 410
+        output = BytesIO()
+        qrcode.make(display_url(request, token), image_factory=SvgPathImage).save(output)
+        return HttpResponse(output.getvalue(), content_type="image/svg+xml")
+
+    def finalize_response(self, request, response, *args, **kwargs):
+        response = super().finalize_response(request, response, *args, **kwargs)
+        if response.status_code == 200:  # the encoded URL depends on the public host: cached, not immutable
+            response["Cache-Control"] = "public, max-age=3600"
+            response["Vary"] = "Host, X-Forwarded-Host"
+        return response
+
+
 urlpatterns = [
+    path("public/partite/<str:token>/", PortalDisplayView.as_view(), name="portal-display"),
+    path("public/partite/<str:token>/qr/", PortalDisplayQrView.as_view(), name="portal-display-qr"),
     path("public/links/<str:token>/pin/", PortalPinView.as_view(), name="portal-pin"),
     path("public/links/<str:token>/portal/", PortalDetailView.as_view(), name="portal"),
     path("public/links/<str:token>/portal/receipt/", PortalReceiptView.as_view(), name="portal-receipt"),

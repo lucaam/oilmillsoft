@@ -31,6 +31,7 @@ Wave H (H0-1): the portal is the customers': for a weighing of account ``own`` o
 import math
 from datetime import timedelta
 
+from django.core import signing
 from django.core.cache import cache
 from django.core.exceptions import ObjectDoesNotExist
 from django.db import transaction
@@ -66,6 +67,9 @@ WAITING_STATUSES = (
     QueueTicket.STATUS_QUEUED,
     QueueTicket.STATUS_MILLING,
 )
+# the partite the TV shows, whose QR opens their page
+DISPLAY_STATUSES = WAITING_STATUSES + (QueueTicket.STATUS_COMPLETED,)
+DISPLAY_SALT = "oilmill.partita-display"
 DEFAULT_RECEIPT_FORMAT = "a4"
 ETA_CACHE_KEY = "portal:public-etas"
 ETA_CACHE_SECONDS = 15
@@ -265,3 +269,35 @@ def receipt_pdf(link, *, fmt=DEFAULT_RECEIPT_FORMAT, lang="it"):
     else:
         filename = "ricevuta.pdf"
     return pdf, filename
+
+
+# --- the QR of the TV ---------------------------------------------------------------------------------
+# Never a receipt's link: whoever reads the TV must not reach the PIN or the birth-date unlock of a
+# customer, whose wrong answers would lock them. The token is the partita's id signed (not guessable).
+
+
+def display_tokens(tickets) -> dict:
+    """``{ticket_id: token}`` of the TV's QR of the third-party ``tickets``."""
+    signer = signing.Signer(salt=DISPLAY_SALT)
+    return {ticket.id: signer.sign(str(ticket.id)) for ticket in tickets}
+
+
+def display_data(token, *, request) -> dict:
+    """The page of the TV's QR: the partita as the TV shows it (number, state, kilos, ETA, customer
+    number and masked name). 404 ``not_found`` for a token not made here, 410 ``link_gone`` once
+    the partita left the TV."""
+    try:
+        ticket_id = int(signing.Signer(salt=DISPLAY_SALT).unsign(str(token)))
+    except (signing.BadSignature, ValueError):
+        raise PortalError(404, "not_found", "Link non trovato.") from None
+    ticket = QueueTicket.objects.select_related("customer", "campaign").filter(
+        pk=ticket_id, account=QueueTicket.ACCOUNT_THIRD_PARTY).first()
+    if ticket is None:
+        raise PortalError(404, "not_found", "Link non trovato.")
+    if ticket.status not in DISPLAY_STATUSES:
+        raise PortalError(410, "link_gone", "Link scaduto o revocato.")
+    return {
+        "branding": portal_branding(request, AppConfiguration.get_current()),
+        "partita": portal_partita(ticket, _prediction(ticket)),
+        "customer": portal_customer(ticket.customer),
+    }
