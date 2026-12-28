@@ -84,6 +84,11 @@ function CustomerCell({ weighing, user, onOpen }) {
       >
         {label}
       </Anchor>
+      {!weighing.customer && weighing.raw?.unmatched_customer_code && (
+        <Text size="xs" c="red" data-test-subj="weighing-unmatched-code">
+          {t('weighings_lifecycle.unmatched_code', { code: weighing.raw.unmatched_customer_code })}
+        </Text>
+      )}
       {weighing.customer && !weighing.provisional && (
         <Group gap={4} wrap="wrap">
           <CreditBadge credit={weighing.customer_credit} user={user} context="weighing" />

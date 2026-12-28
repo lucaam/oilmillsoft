@@ -57,6 +57,8 @@
     "delete_error": "Impossibile eliminare la pesata",
     "unqueue_error": "Impossibile togliere la pesata dalla coda",
     "price_conflict_hint": "Il prezzo mostrato ora è quello del server: controllalo e salva di nuovo se serve.",
-    "show_all": "Mostra tutte"
+    "show_all": "Mostra tutte",
+    "unmatched_code": "Il muletto ha letto il codice {{code}}, che non è in anagrafica",
+    "unmatched_code_title": "Codice letto dal muletto"
   }
 }

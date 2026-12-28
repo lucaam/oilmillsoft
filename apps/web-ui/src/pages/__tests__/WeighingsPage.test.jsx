@@ -447,4 +447,13 @@ describe('WeighingsPage', { timeout: 30_000 }, () => {
     await waitFor(() => expect(screen.getByTestId('address')).toHaveTextContent('period=all'))
     expect(await screen.findByTestId('data-table-empty')).toHaveTextContent('Nessuna pesata')
   })
+
+  it('shows the customer code the forklift read when no customer has it', async () => {
+    routes['GET /weighings/'] = { count: 1, next: null, results: [{ ...WEIGHINGS[0], source: 'forklift.log', raw: { unmatched_customer_code: 'C9999' } }] }
+    renderPage()
+    const line = await row('e2e-W9')
+    expect(within(line).getByTestId('weighing-unmatched-code')).toHaveTextContent('Il muletto ha letto il codice C9999')
+    fireEvent.click(within(line).getByTestId('weighing-assign'))
+    expect(await screen.findByTestId('assign-customer-unmatched-code')).toHaveTextContent('C9999')
+  })
 })

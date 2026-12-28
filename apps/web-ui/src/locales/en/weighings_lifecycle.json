@@ -57,6 +57,8 @@
     "delete_error": "Could not delete the weighing",
     "unqueue_error": "Could not take the weighing out of the queue",
     "price_conflict_hint": "The price shown now is the server's: check it and save again if needed.",
-    "show_all": "Show all"
+    "show_all": "Show all",
+    "unmatched_code": "The forklift read the code {{code}}, which is not in the registry",
+    "unmatched_code_title": "Code read by the forklift"
   }
 }

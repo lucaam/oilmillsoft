@@ -45,8 +45,10 @@ export default function WeighingDetailFlyout({ weighing, perms, actions = [], on
     { title: t('weighings.box_count'), description: weighing.box_count ?? '—' },
     { title: t('weighings.net_kg'), description: kg(weighing.net_kg) },
   ]
+  const unmatched = !weighing.customer ? weighing.raw?.unmatched_customer_code : null
   const details = [
     { title: t('weighings.customer'), description: weighing.customer_label || '—' },
+    ...(unmatched ? [{ title: t('weighings_lifecycle.unmatched_code_title'), description: unmatched }] : []),
     { title: t('weighings.occurred_at'), description: formatDateTime(weighing.occurred_at) },
     { title: t('weighings.source'), description: sourceLabel },
     { title: t('weighings.movement_type'), description: t(weighing.movement_key === 'exit' ? 'weighings.type_exit' : 'weighings.type_entry') },

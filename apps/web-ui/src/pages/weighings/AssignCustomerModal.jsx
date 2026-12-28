@@ -78,6 +78,11 @@ export default function AssignCustomerModal({ weighing, onClose, onDone }) {
           <Text size="sm" c="dimmed">
             {weighing.provisional ? t('weighings_lifecycle.provisional_number') : t('weighings.weighing_number', { id: weighing.id })}
           </Text>
+          {!weighing.customer && weighing.raw?.unmatched_customer_code && (
+            <Text size="sm" data-test-subj="assign-customer-unmatched-code">
+              {t('weighings_lifecycle.unmatched_code', { code: weighing.raw.unmatched_customer_code })}
+            </Text>
+          )}
           <Button.Group role="group" aria-label={t('weighings_lifecycle.assign_mode')}>
             {MODES.map((id) => (
               <Button
