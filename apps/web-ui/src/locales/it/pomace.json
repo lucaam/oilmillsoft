@@ -3,7 +3,6 @@
     "in_spreading_event": "In uno spandimento (n. {{id}}): si storna dopo averlo annullato.",
     "load_failed": "Impossibile caricare il registro della sansa.",
     "retry": "Riprova",
-    "cancel": "Annulla",
     "save": "Salva",
     "optional": "Facoltativo.",
     "yes": "Sì",
@@ -59,8 +58,7 @@
       "kg": "Kg",
       "subject": "Controparte",
       "sian": "SIAN",
-      "document": "Documento",
-      "actions": "Azioni"
+      "document": "Documento"
     },
     "sian": {
       "needs_code": "Codice da scegliere",

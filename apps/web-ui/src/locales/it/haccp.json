@@ -21,8 +21,7 @@
         "active": "Stato",
         "frequency": "Frequenza attesa",
         "activity": "Attività",
-        "warnings": "Avvisi",
-        "actions": "Azioni"
+        "warnings": "Avvisi"
       },
       "obligation_obligation": "Obbligo",
       "obligation_good_practice": "Buona prassi",
@@ -106,8 +105,7 @@
         "occurred_at": "Data e ora",
         "values": "Dati",
         "outcome": "Esito",
-        "operator": "Operatore",
-        "actions": "Azioni"
+        "operator": "Operatore"
       },
       "recipients_one": "{{count}} destinatario dai DDT",
       "recipients_other": "{{count}} destinatari dai DDT",
@@ -149,7 +147,6 @@
     },
     "void": {
       "reason": "Motivo",
-      "reason_length": "Da {{min}} a {{max}} caratteri.",
       "confirm": "Conferma l'annullamento",
       "failed": "Impossibile annullare."
     },
@@ -159,7 +156,6 @@
       "opened_toast": "Non conformità {{label}} aperta",
       "ticket": "Partita n. {{number}} ({{campaign}})",
       "ticket_number": "Partita n. {{number}}",
-      "ticket_add": "Aggiungi la partita n. {searchValue}",
       "tickets_help": "Il numero della partita nella campagna dell'apertura.",
       "title": "Non conformità {{label}}",
       "new_title": "Nuova non conformità",
@@ -219,8 +215,7 @@
         "opened_at": "Aperta il",
         "description": "Descrizione",
         "involves": "Coinvolge",
-        "status": "Stato",
-        "actions": "Azioni"
+        "status": "Stato"
       },
       "filter": "Stato delle non conformità",
       "filter_open": "Aperte",
@@ -261,8 +256,7 @@
         "kind": "Tipo",
         "title": "Documento",
         "validity": "Validità",
-        "status": "Stato",
-        "actions": "Azioni"
+        "status": "Stato"
       },
       "version": "versione {{version}}",
       "no_end": "senza scadenza",

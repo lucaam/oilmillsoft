@@ -3,7 +3,6 @@
     "in_spreading_event": "In a spreading (no. {{id}}): reversed after voiding it.",
     "load_failed": "Could not load the pomace register.",
     "retry": "Retry",
-    "cancel": "Cancel",
     "save": "Save",
     "optional": "Optional.",
     "yes": "Yes",
@@ -59,8 +58,7 @@
       "kg": "Kg",
       "subject": "Counterparty",
       "sian": "SIAN",
-      "document": "Document",
-      "actions": "Actions"
+      "document": "Document"
     },
     "sian": {
       "needs_code": "Code to choose",

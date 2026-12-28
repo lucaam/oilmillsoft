@@ -21,8 +21,7 @@
         "active": "State",
         "frequency": "Expected frequency",
         "activity": "Activity",
-        "warnings": "Warnings",
-        "actions": "Actions"
+        "warnings": "Warnings"
       },
       "obligation_obligation": "Mandatory",
       "obligation_good_practice": "Good practice",
@@ -106,8 +105,7 @@
         "occurred_at": "Date and time",
         "values": "Data",
         "outcome": "Outcome",
-        "operator": "Operator",
-        "actions": "Actions"
+        "operator": "Operator"
       },
       "recipients_one": "{{count}} recipient from the delivery notes",
       "recipients_other": "{{count}} recipients from the delivery notes",
@@ -149,7 +147,6 @@
     },
     "void": {
       "reason": "Reason",
-      "reason_length": "From {{min}} to {{max}} characters.",
       "confirm": "Confirm the void",
       "failed": "Could not void."
     },
@@ -159,7 +156,6 @@
       "opened_toast": "Non-conformity {{label}} opened",
       "ticket": "Batch no. {{number}} ({{campaign}})",
       "ticket_number": "Batch no. {{number}}",
-      "ticket_add": "Add batch no. {searchValue}",
       "tickets_help": "The batch number in the campaign of the opening.",
       "title": "Non-conformity {{label}}",
       "new_title": "New non-conformity",
@@ -219,8 +215,7 @@
         "opened_at": "Opened on",
         "description": "Description",
         "involves": "Involves",
-        "status": "State",
-        "actions": "Actions"
+        "status": "State"
       },
       "filter": "State of the non-conformities",
       "filter_open": "Open",
@@ -261,8 +256,7 @@
         "kind": "Kind",
         "title": "Document",
         "validity": "Validity",
-        "status": "State",
-        "actions": "Actions"
+        "status": "State"
       },
       "version": "version {{version}}",
       "no_end": "no expiry",
