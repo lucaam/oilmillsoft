@@ -124,13 +124,36 @@ def test_p01_value_molenda_converts_the_covered_amount(office):
     assert (body["molenda_kg"], body["covered_amount"], body["amount_due_cash"]) == ("6.11", "55.00", "0.00")
 
 
-def test_p01_the_covered_lines_can_be_chosen(office, listed):
+def test_p01_with_the_value_molenda_the_covered_lines_can_be_chosen(office):
+    listed = price_list(mode=PriceList.MOLENDA_VALUE)
     ticket, _batch = milled()
     _tins(ticket, listed)
     tin_key = next(line["key"] for line in office.get(_url(ticket, "preview/")).json()["lines"] if line["kind"] == "manual")
     body = office.get(_url(ticket, "preview/"), {"payment": "oil", "covered": tin_key}).json()
-    assert (body["covered_amount"], body["amount_due_cash"], body["molenda_kg"]) == ("8.00", "55.00", "3.78")
+    assert (body["covered_amount"], body["amount_due_cash"], body["molenda_kg"], body["covered_selectable"]) == (
+        "8.00", "55.00", "0.89", True)
     assert _deliver(office, ticket, covered_line_ids=["nope"]).json()["code"] == "invalid_covered"
+
+
+@pytest.mark.parametrize("mode", [PriceList.MOLENDA_PERCENT, PriceList.MOLENDA_QUINTAL])
+def test_the_percent_or_quintal_molenda_pays_the_milling_lines_and_nothing_else(office, mode):
+    listed = price_list(mode=mode)
+    PriceList.objects.filter(pk=listed.pk).update(molenda_kg_per_quintal=D("1.50"))
+    ticket, _batch = milled()
+    _tins(ticket, listed)
+    preview = office.get(_url(ticket, "preview/"), {"payment": "oil"}).json()
+    keys = {line["kind"]: line["key"] for line in preview["lines"]}
+    assert preview["covered_selectable"] is False
+    assert [line["key"] for line in preview["lines"] if line["covered"]] == [keys["milling"]]
+    for covered in ([keys["manual"]], [keys["milling"], keys["manual"]], []):
+        refused = office.get(_url(ticket, "preview/"), {"payment": "oil", "covered": ",".join(covered)})
+        assert (refused.status_code, refused.json()["code"], refused.json()["covered_keys"]) == (
+            400, "covered_not_selectable", [keys["milling"]]), covered
+    refused = _deliver(office, ticket, covered_line_ids=[keys["manual"]], acknowledge=["molenda_without_tank"])
+    assert (refused.status_code, refused.json()["code"]) == (400, "covered_not_selectable")
+    assert not OilSettlement.objects.filter(ticket=ticket).exists()
+    same = office.get(_url(ticket, "preview/"), {"payment": "oil", "covered": keys["milling"]})
+    assert same.status_code == 200 and same.json()["amount_due_cash"] == "8.00"
 
 
 def test_p01_an_override_needs_a_reason_and_stays_within_the_oil(office, listed):

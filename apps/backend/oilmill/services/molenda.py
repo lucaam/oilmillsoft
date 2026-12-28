@@ -206,13 +206,19 @@ def plan(ticket, batch, *, payment_mode, covered=None, molenda_kg=None, override
         if not available:
             raise DeliveryError(400, "molenda_unavailable", "Il listino applicabile non ha un modo di molenda.")
         wanted = _keys_from(covered)
-        if wanted is None:
-            covered_indexes = [index for index, line in enumerate(lines)
-                               if mode == PriceList.MOLENDA_VALUE or line["kind"] in MILLING_LINE_KINDS]  # percent, quintal
-        else:
+        covered_indexes = [index for index, line in enumerate(lines)
+                           if mode == PriceList.MOLENDA_VALUE or line["kind"] in MILLING_LINE_KINDS]
+        if wanted is not None:
             unknown = sorted(set(wanted) - set(keys))
             if unknown:
                 raise DeliveryError(400, "invalid_covered", "Righe coperte non valide per questa partita.", keys=unknown)
+            fixed = [keys[index] for index in covered_indexes]
+            if mode != PriceList.MOLENDA_VALUE and set(wanted) != set(fixed):
+                # the percent and the quintal molenda pay the milling whatever is chosen: another set of lines
+                # would have the customer pay the milling twice, or a service with no oil
+                raise DeliveryError(400, "covered_not_selectable",
+                                    "Con la molenda a percentuale o a quintale l'olio paga le righe della molitura.",
+                                    covered_keys=fixed)
             covered_indexes = [index for index, key in enumerate(keys) if key in wanted]
     covered_amount = sum((Decimal(lines[index]["amount"]) for index in covered_indexes), ZERO)
 
@@ -312,6 +318,7 @@ def plan(ticket, batch, *, payment_mode, covered=None, molenda_kg=None, override
         "molenda_available": available and oil_kg is not None,
         "lines": [{**line, "key": key, "covered": index in covered_indexes} for index, (line, key) in enumerate(zip(lines, keys, strict=True))],
         "covered_indexes": covered_indexes,
+        "covered_selectable": mode == PriceList.MOLENDA_VALUE,
         "total": total,
         "covered_amount": covered_amount,
         "molenda_kg_computed": computed,

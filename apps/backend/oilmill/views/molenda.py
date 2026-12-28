@@ -96,6 +96,7 @@ def plan_data(result):
         ],
         "total": text(result["total"]),
         "covered_amount": text(result["covered_amount"]),
+        "covered_selectable": result["covered_selectable"],
         "molenda_kg_computed": text(result["molenda_kg_computed"]),
         "molenda_kg": text(result["molenda_kg"]),
         "oil_returned_kg": text(result["oil_returned_kg"]),
