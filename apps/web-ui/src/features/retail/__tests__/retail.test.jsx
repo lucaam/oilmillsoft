@@ -2,10 +2,6 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-vi.mock('../../../notifications/NotificationProvider', () => ({
-  useNotificationContext: () => ({ addToast: () => {} }),
-}))
-
 import i18n from '../../../i18n'
 import RetailPage from '../../../pages/RetailPage'
 import * as index from '..'
@@ -18,7 +14,7 @@ import { ApiError } from '../../../lib/api'
 import UiProvider from '../../../ui/UiProvider'
 import { cartCents, centsOf, fromCents, lineCents, nextNumber, restOf, retailErrorText, retailWarningText, splitOf } from '../retailModel'
 
-// WH-R (parere-ondata-h.md §5): the counter page and its tabs, the quick sale in two phases (the
+// The counter page and its tabs, the quick sale in two phases (the
 // draft, then the document of the cash register), the sales with their void and return, the daily
 // close, the policy panel, the helpers of the amounts in cents.
 const office = { id: 3, role: 'office' }
@@ -111,7 +107,7 @@ describe('retail helpers', () => {
   })
 })
 
-describe('retail slots and API', () => {
+describe('the index and the API of the counter', () => {
   it('lists the tabs, the policy panel and the API of the section', () => {
     expect(index.SaleTab).toBe(SaleTab)
     expect(index.SalesTab).toBe(SalesTab)

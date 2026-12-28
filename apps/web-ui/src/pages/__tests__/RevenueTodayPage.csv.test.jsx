@@ -1,8 +1,6 @@
 import { fireEvent, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-vi.mock('../../notifications/NotificationProvider', () => ({ useNotificationContext: () => ({ addToast: () => {} }) }))
-
 import { renderUi } from '../../test/renderUi'
 import RevenueTodayPage from '../RevenueTodayPage'
 

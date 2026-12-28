@@ -1,10 +1,8 @@
-import { configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-configure({ asyncUtilTimeout: 10_000 })
-
-// the F3 slot stays mounted in the customer's details, with the row's partita lines
+// the partita lines stay mounted in the customer's details, with the row's lines
 const { partitaLines } = vi.hoisted(() => ({ partitaLines: vi.fn(() => null) }))
 vi.mock('../../features/pricing/RevenuePartitaLines', () => ({ default: partitaLines }))
 
@@ -91,7 +89,7 @@ describe('RevenueTodayPage', { timeout: 20_000 }, () => {
     expect(row).toHaveTextContent('0,15 €/kg')
     expect(row).toHaveTextContent('74,97 €')
     expect(screen.getByTestId('revenue-stat-total')).toHaveTextContent('74,97 €')
-    // the details start open (grouped weighings), with the F3 slot under the weighings
+    // the details start open (grouped weighings), with the partita lines under the weighings
     expect(screen.getAllByTestId('revenue-details-panel')).toHaveLength(2)
     expect(partitaLines.mock.calls.some(([props]) => props.lines === MARIO.partita_lines)).toBe(true)
   })

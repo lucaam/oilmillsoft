@@ -139,7 +139,7 @@ describe('ChargesButton', () => {
     expect(within(flyout).getAllByTestId(/charges-line-manual/)).toHaveLength(1)
   })
 
-  it('shows the gross total when the list prices exclude VAT, and the VAT inside it otherwise (review C2)', async () => {
+  it('shows the gross total when the list prices exclude VAT, and the VAT inside it otherwise', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(json(charges([MILLING, TINS], {
       prices_include_vat: false, total_gross: '28.48', vat_total: '2.48',
     }))))

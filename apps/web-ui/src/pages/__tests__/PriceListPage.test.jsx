@@ -1,16 +1,11 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { EuiProvider } from '@elastic/eui'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-vi.mock('../../notifications/NotificationProvider', () => ({
-  useNotificationContext: () => ({ addToast: vi.fn() }),
-}))
-
+import UiProvider from '../../ui/UiProvider'
 import PriceListPage from '../PriceListPage'
 
-// Review of wave E, C2 (amministrazione-revisione-ondata-e.md): the price list says whether its
-// prices include VAT (the administrative policy) and every item has its VAT rate, empty for the
-// default one.
+// The price list says whether its prices include VAT (the administrative policy) and every item
+// has its VAT rate, empty for the default one.
 const respond = (data, status = 200) => Promise.resolve(new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } }))
 const item = (fields) => ({
   id: 1, kind: 'milling', code: 'MOL', name: 'Molitura', unit: 'kg', price_member: '0.1500', price_non_member: '0.2000',
@@ -43,7 +38,7 @@ afterEach(() => vi.unstubAllGlobals())
 describe('PriceListPage, VAT', { timeout: 20_000 }, () => {
   it('says the prices include VAT and shows each item rate or the default', async () => {
     server(list())
-    render(<EuiProvider colorMode="light"><PriceListPage user={{ role: 'office' }} /></EuiProvider>)
+    render(<UiProvider env="test"><PriceListPage user={{ role: 'office' }} /></UiProvider>)
     const callout = await screen.findByTestId('price-vat-callout')
     await waitFor(() => expect(callout).toHaveAttribute('data-prices-include-vat', 'true'))
     expect(callout).toHaveTextContent('Prezzi IVA inclusa')
@@ -54,7 +49,7 @@ describe('PriceListPage, VAT', { timeout: 20_000 }, () => {
 
   it('says when they exclude VAT, and the admin sets an item rate (empty: the default)', async () => {
     const writes = server(list({ prices_include_vat: false }))
-    render(<EuiProvider colorMode="light"><PriceListPage user={{ role: 'admin' }} /></EuiProvider>)
+    render(<UiProvider env="test"><PriceListPage user={{ role: 'admin' }} /></UiProvider>)
     const callout = await screen.findByTestId('price-vat-callout')
     await waitFor(() => expect(callout).toHaveTextContent('Prezzi IVA esclusa'))
     const rows = await screen.findAllByTestId('price-item-edit')

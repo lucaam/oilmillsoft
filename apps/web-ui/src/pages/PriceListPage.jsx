@@ -50,8 +50,10 @@ const EMPTY_ITEM = {
 const vatRateValue = (value) => {
   const text = apiDecimal(value)
   if (!text) return null
-  if (!/^\d{1,3}(\.\d{1,2})?$/.test(text) || Number(text) > 100) return undefined
-  return Number(text).toFixed(2)
+  const match = /^(\d{1,3})(?:\.(\d{1,2}))?$/.exec(text)
+  if (!match || Number(match[1]) > 100 || (Number(match[1]) === 100 && /[1-9]/.test(match[2] ?? ''))) return undefined
+  // the rate as the API's string with 2 places, never through a float
+  return `${Number(match[1])}.${(match[2] ?? '').padEnd(2, '0')}`
 }
 
 const vatRateText = (rate, defaultRate, t) => {

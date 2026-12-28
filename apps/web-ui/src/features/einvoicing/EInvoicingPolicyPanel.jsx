@@ -12,7 +12,7 @@ import RetryButton from './RetryButton'
 
 // the fields a PATCH may carry: never `adapters` nor `rt_adapters` (read-only: 400 invalid_policy)
 const FIELDS = Object.freeze(['einvoice_adapter', 'rt_adapter', 'einvoice_retention_years', 'bollo_charged_to_customer'])
-// the names of the adapters that exist, as the server lists them (wave G), or null
+// the names of the adapters that exist, as the server lists them, or null
 const namesOf = (value) => (Array.isArray(value) && value.length ? value.filter((name) => typeof name === 'string') : null)
 const toForm = (data) => ({
   einvoice_adapter: data.einvoice_adapter ?? '',

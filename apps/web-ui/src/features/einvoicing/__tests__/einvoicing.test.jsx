@@ -27,11 +27,10 @@ import {
 import { notifications } from '@mantine/notifications'
 import { ApiError } from '../../../lib/api'
 
-// WG-F (docs/specs/parere-ondata-g.md §3): the e-invoices page with its tabs and lists, the draft
-// flyout (checks, header, lines, generation), a generated invoice (XML, sent by hand, receipts), the
-// administrators' credit note, the new drafts of every source, the SdI receipts' upload, the RT
-// document, the customer's and the mill's FatturaPA data, the e-invoicing policy, the texts of the
-// refusals and the warnings of §3.9.
+// The e-invoices page with its tabs and lists, the draft's drawer (checks, header, lines,
+// generation), a generated invoice (XML, sent by hand, receipts), the administrators' credit
+// note, the new drafts of every source, the SdI receipts' upload, the RT document, the customer's
+// and the mill's FatturaPA data, the e-invoicing policy, the texts of the refusals and warnings.
 const office = { id: 3, role: 'office' }
 const admin = { id: 1, role: 'admin' }
 const tablet = { id: 4, role: 'tablet' }
@@ -107,11 +106,11 @@ const GENERATED = detail({
   retention: { years: 10, until: '2036-11-25', legal_preservation: 'external' },
   actions: ['download', 'mark_sent', 'import_receipt', 'pdf'], checks: undefined,
 })
-// `default_for` (wave G): the types a new draft takes the series for, by the server's rule
+// `default_for`: the types a new draft takes the series for, by the server's rule
 const SERIES = [
   { code: 'A', description: 'Fatture', self_invoice: false, document_types: ['TD01', 'TD02', 'TD04', 'TD24'], is_active: true, default_for: ['TD01'] },
   { code: 'AF', description: 'Autofatture', self_invoice: true, document_types: ['TD01'], is_active: true, default_for: ['TD01'] },
-  // wave G (migration 0108): the deferred invoices' own series
+  // the deferred invoices' own series
   { code: 'D', description: 'Fatture differite (TD24)', self_invoice: false, document_types: ['TD24'], is_active: true, default_for: ['TD24'] },
 ]
 const TABLES = {
@@ -145,7 +144,7 @@ describe('e-invoicing helpers', () => {
     expect(divideDecimal('104.00', '0')).toBeNull()
   })
 
-  it('translate the refusals and the warnings of §3.9 with their data, never the server detail', () => {
+  it('translate the refusals and the warnings with their data, never the server detail', () => {
     expect(codeText('customer_data_incomplete', { fields: ['postal_code', 'province'] })).toBe('Dati del cliente incompleti: mancano CAP, Provincia.')
     expect(codeText('invoice_late', { days: 13, term_days: 12, effettuazione: '2026-11-10' })).toBe('Fattura in ritardo: 13 giorni dall\'effettuazione del 10/11/26, il termine è 12.')
     expect(codeText('deferred_late', { deadline: '2026-12-15' })).toBe('Fattura differita in ritardo: il termine era il 15/12/26.')
@@ -158,7 +157,7 @@ describe('e-invoicing helpers', () => {
     expect(codeText('mill_fiscal_data_missing', { fields: ['fiscal_regime_code', 'seat_postal_code'] })).toBe('The mill\'s fiscal data miss in the settings: Tax regime, Seat postal code.')
   })
 
-  it('translate the codes of the fix round with their new data (wave G)', () => {
+  it('translate the codes with the data they name', () => {
     // invoice_late names its effettuazione, and the partita by its queue number among the lines
     const late = { code: 'invoice_late', severity: 'warning', days: 14, term_days: 12, effettuazione: '2026-11-10', ticket_id: 31 }
     expect(itemText(late, { lines: [LINE] })).toBe('Fattura in ritardo: 14 giorni dall\'effettuazione della partita 12 del 10/11/26, il termine è 12.')
@@ -176,7 +175,7 @@ describe('e-invoicing helpers', () => {
     expect(codeText('charges_invoiced', { einvoice_id: 9, einvoice_status: 'draft' })).toContain('in una fattura elettronica (Bozza)')
     expect(codeText('date_before_original', { field: 'issued_on', original_date: '2026-11-20' })).toBe('Annullo e reso non possono precedere il documento originale del 20/11/26.')
     expect(codeText('rt_customer_mismatch', { field: 'customer_id', rt_original_id: 4 })).toContain('di un altro cliente')
-    // the checks name the last invoice of the series a draft's date precedes (wave G)
+    // the checks name the last invoice of the series a draft's date precedes
     expect(codeText('date_before_previous', { field: 'issued_on', previous_number: 'A/3', previous_date: '2026-11-20' }))
       .toBe('La data precede quella dell\'ultima fattura della serie (A/3 del 20/11/26): scegli una data da quel giorno in poi, o un\'altra serie.')
     // the fiscal document's own codes come from credits.errors
@@ -683,7 +682,7 @@ describe('a generated e-invoice', { timeout: 30_000 }, () => {
 })
 
 describe('a new draft', { timeout: 30_000 }, () => {
-  // GET /einvoices/candidates/ (wave G): what the server says the customer can be billed for
+  // GET /einvoices/candidates/: what the server says the customer can be billed for
   // each with its olives' kg and the gross of its charges (computed so far while open)
   const candidate = (fields) => ({
     ticket_id: 31, queue_number: 12, campaign: '2026/27', ticket_status: 'collected', charges_closed: true, olives_kg: '520.000',
