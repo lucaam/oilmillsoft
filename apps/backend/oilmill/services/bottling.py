@@ -99,7 +99,6 @@ EVENT = "bottling.updated"
 # classificazione" only with a confirmation (a question for the ICQRF); the olive oil and the
 # olive-pomace oil come from a refinery, never from a milling.
 CATEGORY_EVO = oc.EVO
-CATEGORY_VIRGIN = oc.VIRGIN
 CATEGORY_LAMPANTE = oc.LAMPANTE
 CATEGORY_PENDING = oc.PENDING
 CATEGORIES = oc.LABELS  # {code: the guide's wording}
@@ -180,13 +179,6 @@ def lot_format_problem(value):
     if len(sample) > LOT_MAX_LENGTH:
         return f"Il lotto supera i {LOT_MAX_LENGTH} caratteri ({sample})."
     return None
-
-
-def check_lot_format(value) -> str:
-    problem = lot_format_problem(value)
-    if problem:
-        raise BottlingError(400, "invalid_lot_format", problem, errors={"lot_format": problem})
-    return value.strip()
 
 
 def render_lot_code(fmt, year, number) -> str:

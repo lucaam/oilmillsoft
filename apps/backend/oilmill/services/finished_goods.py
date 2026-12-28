@@ -62,7 +62,6 @@ from .common import CENT, as_id, text, user_or_none
 FGM = FinishedGoodsMovement
 EVENT = "finished_goods.updated"
 MAX_UNITS = 1_000_000
-OUT_KINDS = (FGM.KIND_WHOLESALE, FGM.KIND_GIFT, FGM.KIND_SHOP_TRANSFER, FGM.KIND_RETAIL_SALE, FGM.KIND_EMPTYING, FGM.KIND_BREAKAGE)
 # the exits a return may bring back: what left the mill to someone (not an emptying nor a breakage)
 RETURNABLE_KINDS = (FGM.KIND_WHOLESALE, FGM.KIND_GIFT, FGM.KIND_SHOP_TRANSFER, FGM.KIND_RETAIL_SALE)
 # the exits that put the oil on sale (S1-S3, S6, the counter's S0)

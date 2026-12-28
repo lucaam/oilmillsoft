@@ -83,7 +83,6 @@ from ..models import (
     OriginLabelText,
     PackagingFormat,
     ProductArticle,
-    SianOperation,
 )
 from . import bottling, finished_goods, pdf, staff_alerts, thresholds
 from .audit import record as audit
@@ -163,7 +162,6 @@ ARTICLE_FIELDS = (
 ARTICLE_BOOLEANS = ("is_active", "claim_cold", "claim_vintage", "claim_acidity", "claim_organic", "claim_dop")
 ARTICLE_TEXTS = {"name": 120, "brand": 120, "storage_text": 300, "organoleptic_terms": 300, "organic_control_code": 40,
                  "nutrition_exempt_reason": 300}
-CERTIFIED_STATUSES = (SianOperation.STATUS_CONFIRMED, *SianOperation.SENT_STATUSES)
 
 
 class LabelError(DomainError):
