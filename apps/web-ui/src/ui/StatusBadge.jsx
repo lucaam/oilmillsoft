@@ -1,3 +1,4 @@
+import { forwardRef } from 'react'
 import { Badge } from '@mantine/core'
 
 const TONES = {
@@ -11,6 +12,9 @@ const TONES = {
 }
 
 // The state of a row or a record, by meaning: the colour comes from the tone, never chosen per page.
-export default function StatusBadge({ tone = 'neutral', variant = 'light', children, ...rest }) {
-  return <Badge color={TONES[tone] ?? TONES.neutral} variant={variant} {...rest}>{children}</Badge>
-}
+// Forwards its ref, so it can be the target of a Tooltip.
+const StatusBadge = forwardRef(function StatusBadge({ tone = 'neutral', variant = 'light', children, ...rest }, ref) {
+  return <Badge ref={ref} color={TONES[tone] ?? TONES.neutral} variant={variant} {...rest}>{children}</Badge>
+})
+
+export default StatusBadge

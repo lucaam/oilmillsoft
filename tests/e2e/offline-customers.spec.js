@@ -115,7 +115,7 @@ test.describe('Clienti offline', () => {
           await expect(modal.locator('[data-test-subj="conflict-fields"] tbody tr')).toHaveCount(1)
           await expect(modal).toContainText('+393335550002')
           await expect(modal).toContainText('+393335550003')
-          await modal.locator('[data-test-subj="conflict-field-mobile-mine"]').check()
+          await modal.locator('[data-test-subj="conflict-field-mobile-mine"] input').check()
           await modal.locator('[data-test-subj="conflict-confirm"]').click()
           await expect(modal).toHaveCount(0)
           await expect.poll(async () => (await api.get(customer.id)).mobile, { timeout: 15_000 }).toBe('+393335550002')

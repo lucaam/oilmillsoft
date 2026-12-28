@@ -3,6 +3,7 @@ import '@testing-library/jest-dom/vitest'
 import 'fake-indexeddb/auto'
 import { IDBFactory } from 'fake-indexeddb'
 import { createElement } from 'react'
+import { notifications } from '@mantine/notifications'
 import { afterEach, vi } from 'vitest'
 import { cleanup, configure } from '@testing-library/react'
 import i18n from '../i18n'
@@ -33,6 +34,7 @@ i18n.changeLanguage('it')
 
 afterEach(async () => {
   cleanup()
+  notifications.clean() // a toast of one test never shows in the next
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
   resetRuntimeForTests()

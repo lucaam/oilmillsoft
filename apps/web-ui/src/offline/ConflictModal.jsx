@@ -195,8 +195,8 @@ export default function ConflictModal({ opId, onClose }) {
                               onChange={(value) => setFieldChoices((choices) => ({ ...choices, [field]: value }))}
                             >
                               <Group gap="sm">
-                                <Radio value="mine" label={t('offline.conflict.choice_mine')} data-test-subj={`conflict-field-${field}-mine`} />
-                                <Radio value="server" label={t('offline.conflict.choice_server')} data-test-subj={`conflict-field-${field}-server`} />
+                                <Radio value="mine" label={t('offline.conflict.choice_mine')} wrapperProps={{ 'data-test-subj': `conflict-field-${field}-mine` }} />
+                                <Radio value="server" label={t('offline.conflict.choice_server')} wrapperProps={{ 'data-test-subj': `conflict-field-${field}-server` }} />
                               </Group>
                             </Radio.Group>
                           </Table.Td>
@@ -214,13 +214,13 @@ export default function ConflictModal({ opId, onClose }) {
             ) : (
               <Radio.Group name="conflict-choice" value={choice} onChange={setChoice}>
                 <Stack gap="xs">
-                  <Radio value="server" id="conflict-choice-server" data-autofocus label={t('offline.conflict.keep_server')} data-test-subj="conflict-keep-server" />
+                  <Radio value="server" id="conflict-choice-server" data-autofocus label={t('offline.conflict.keep_server')} wrapperProps={{ 'data-test-subj': 'conflict-keep-server' }} />
                   <Radio
                     value="mine"
                     id="conflict-choice-mine"
                     disabled={!mineChange}
                     label={mineChange ? t('offline.conflict.apply_mine', { consequence: consequence(t, item, server, mineChange) }) : t('offline.conflict.apply_mine_unavailable')}
-                    data-test-subj="conflict-apply-mine"
+                    wrapperProps={{ 'data-test-subj': 'conflict-apply-mine' }}
                   />
                 </Stack>
               </Radio.Group>
