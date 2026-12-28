@@ -3,9 +3,20 @@ import { EuiProvider } from '@elastic/eui'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-const toasts = []
-vi.mock('../../../notifications/NotificationProvider', () => ({
-  useNotificationContext: () => ({ addToast: (toast) => toasts.push(toast) }),
+// the toasts as the user sees them, whatever the page calls
+vi.mock('../../../notifications/NotificationProvider', async () => {
+  const { addToast } = await import('../../../pages/queue/__tests__/testToasts')
+  return { useNotificationContext: () => ({ addToast }) }
+})
+// the customer pickers search the API: a button that picks customer 22 stands for either
+vi.mock('../../../components/CustomerComboBox', async (importOriginal) => ({
+  ...(await importOriginal()),
+  default: ({ onChange, 'data-test-subj': subj }) => <button type="button" data-test-subj={subj} onClick={() => onChange('22')}>pick</button>,
+}))
+vi.mock('../../../ui/CustomerPicker', () => ({
+  default: ({ onChange, 'data-test-subj': subj, wrapperProps }) => (
+    <button type="button" data-test-subj={subj ?? wrapperProps?.['data-test-subj']} onClick={() => onChange(22)}>pick</button>
+  ),
 }))
 
 import ByProductsPage from '../../../pages/ByProductsPage'
@@ -15,10 +26,10 @@ import MovementModal from '../MovementModal'
 import ProductFlyout from '../ProductFlyout'
 import SaleFlyout from '../SaleFlyout'
 import { kgOf, parseUnits, parseWeight, signedUnits, sumAmounts } from '../byproductsApi'
+import { toastWith } from '../../../pages/queue/__tests__/testToasts'
 
-// ADM-6 (amministrazione-sian-pacchetti.md §10.5, domain opinion of wave F §3): the page of the
-// by-products with its tabs, the sale with its document and confirmations, the movements, the
-// policy panel and the by-product kind of the price list.
+// The by-products page with its tabs, the sale with its document and confirmations, the
+// movements, the policy panel and the by-product kind of the price list.
 const wrap = (node) => render(<EuiProvider colorMode="light"><MemoryRouter>{node}</MemoryRouter></EuiProvider>)
 const office = { role: 'office', policy_roles: { stock_adjustment_roles: 'admins' } }
 const admin = { role: 'admin', policy_roles: { stock_adjustment_roles: 'admins' } }
@@ -62,7 +73,6 @@ function server(routes) {
 }
 
 afterEach(() => {
-  toasts.length = 0
   vi.unstubAllGlobals()
 })
 
@@ -112,7 +122,7 @@ describe('SaleFlyout', { timeout: 20_000 }, () => {
     expect(body.customer_id).toBeUndefined() // a passer-by
     expect(headers['Idempotency-Key']).toMatch(/^[0-9a-f-]{36}$/)
     await waitFor(() => expect(onSaved).toHaveBeenCalled())
-    expect(toasts.at(-1)).toMatchObject({ color: 'warning' })
+    expect(await toastWith('Vendita di 40,00')).toHaveAttribute('data-toast-color', 'yellow')
   })
 
   it('never sends without a document under require, and the invoice needs a customer', async () => {
@@ -189,8 +199,8 @@ describe('MovementModal', () => {
   })
 
   it('retries the same movement with its key, and any changed field is a new key', async () => {
-    // security review, BASSO 5: a key kept after a change made the server answer the new movement
-    // with the stored answer of the previous one (Idempotent-Replayed), and nothing was recorded
+    // a key kept after a change made the server answer the new movement with the stored answer
+    // of the previous one (Idempotent-Replayed), and nothing was recorded
     let calls = 0
     const { writes } = server([[/^POST \/byproducts\/3\/movements\/$/, () => {
       calls += 1
@@ -381,5 +391,347 @@ describe('PriceListPage, the by-product kind', { timeout: 20_000 }, () => {
     fireEvent.click(within(flyout).getByTestId('price-item-save'))
     await waitFor(() => expect(writes).toHaveLength(1))
     expect(writes[0].body).toMatchObject({ kind: 'by_product', unit: 'piece', vat_rate: '22.00', by_product: 3, auto_apply: false })
+  })
+})
+
+// A fetch whose answer waits for release(): what the page does while a write is pending.
+function deferred() {
+  let release
+  const promise = new Promise((resolve) => { release = resolve })
+  return { promise, release }
+}
+
+describe('the stock tab', { timeout: 20_000 }, () => {
+  const movementsPage = { count: 0, page: 1, page_size: 25, results: [] }
+
+  it('says so when there are no articles', async () => {
+    server([[/^GET \/byproducts\/$/, []]])
+    wrap(<ByProductsPage user={office} />)
+    expect(await screen.findByTestId('byprod-stock-empty')).toHaveTextContent('Nessun articolo')
+    expect(screen.queryByTestId('byprod-load-error')).toBeNull()
+  })
+
+  it('a failed load of the movements is an error with a retry, not an empty list', async () => {
+    let calls = 0
+    server([
+      [/^GET \/byproducts\/$/, [pit()]],
+      [/^GET \/byproducts\/3\/movements\//, () => {
+        calls += 1
+        return calls === 1 ? [{ detail: 'boom' }, 500] : movementsPage
+      }],
+    ])
+    wrap(<ByProductsPage user={office} />)
+    expect(await screen.findByTestId('byprod-movements-error')).toHaveTextContent('boom')
+    expect(screen.queryByText('Nessun movimento per questo articolo.')).toBeNull()
+    fireEvent.click(screen.getByTestId('byprod-movements-retry'))
+    expect(await screen.findByText('Nessun movimento per questo articolo.')).toBeInTheDocument()
+    expect(calls).toBe(2)
+  })
+
+  it('asks the movements of the article chosen, from the first page', async () => {
+    const { fetchMock } = server([
+      [/^GET \/byproducts\/$/, [pit(), pit({ id: 4, code: 'NOC10', name: 'Nocciolino sacco 10 kg' })]],
+      [/^GET \/byproducts\/\d+\/movements\//, movementsPage],
+    ])
+    wrap(<ByProductsPage user={office} />)
+    await screen.findByTestId('byprod-stock-NOC10')
+    fireEvent.change(screen.getByTestId('byprod-movements-product'), { target: { value: '4' } })
+    await waitFor(() => expect(fetchMock.mock.calls.map(([url]) => String(url).replace(/^.*\/api\/v1/, '')))
+      .toContain('/byproducts/4/movements/?page=1&page_size=25'))
+  })
+
+  it('records a production from the card and says so', async () => {
+    const { writes } = server([
+      [/^GET \/byproducts\/$/, [pit()]],
+      [/^GET \/byproducts\/3\/movements\//, movementsPage],
+      [/^POST \/byproducts\/3\/movements\/$/, [{ id: 9, kind: 'production', units: 5 }, 201]],
+    ])
+    wrap(<ByProductsPage user={office} />)
+    fireEvent.click(await screen.findByTestId('byprod-production'))
+    const modal = await screen.findByTestId('byprod-movement-modal')
+    fireEvent.change(within(modal).getByTestId('byprod-movement-units'), { target: { value: '5' } })
+    fireEvent.click(within(modal).getByTestId('byprod-movement-save'))
+    expect(await toastWith('Movimento registrato.')).toHaveAttribute('data-toast-color', 'green')
+    expect(writes[0].body).toEqual({ kind: 'production', units: 5 })
+    await waitFor(() => expect(screen.queryByTestId('byprod-movement-modal')).toBeNull())
+  })
+})
+
+describe('the movement modal', () => {
+  it('sends a movement once, whatever the clicks while it is pending', async () => {
+    const answer = deferred()
+    const { writes } = server([[/^POST \/byproducts\/3\/movements\/$/, () => answer.promise]])
+    const onSaved = vi.fn()
+    wrap(<MovementModal product={pit()} kind="production" onClose={vi.fn()} onSaved={onSaved} />)
+    fireEvent.change(screen.getByTestId('byprod-movement-units'), { target: { value: '4' } })
+    fireEvent.click(screen.getByTestId('byprod-movement-save'))
+    fireEvent.click(screen.getByTestId('byprod-movement-save'))
+    await waitFor(() => expect(writes).toHaveLength(1))
+    answer.release([{ id: 5, kind: 'production', units: 4 }, 201])
+    await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1))
+    expect(writes).toHaveLength(1)
+  })
+
+  it('shows a refusal of the server and stays open', async () => {
+    server([[/^POST \/byproducts\/3\/movements\/$/, [{ detail: 'x', code: 'stock_negative', available_units: 3 }, 409]]])
+    const onSaved = vi.fn()
+    wrap(<MovementModal product={pit()} kind="adjustment_out" canAdjust onClose={vi.fn()} onSaved={onSaved} />)
+    fireEvent.change(screen.getByTestId('byprod-movement-units'), { target: { value: '9' } })
+    fireEvent.change(screen.getByTestId('byprod-movement-reason'), { target: { value: 'Sacchi rotti in magazzino' } })
+    fireEvent.click(screen.getByTestId('byprod-movement-save'))
+    expect(await screen.findByTestId('byprod-movement-error')).toHaveTextContent('Giacenza insufficiente: disponibili 3 sacchi.')
+    expect(onSaved).not.toHaveBeenCalled()
+    expect(screen.getByTestId('byprod-movement-modal')).toBeInTheDocument()
+  })
+})
+
+describe('the sales tab', { timeout: 20_000 }, () => {
+  const routes = (sales = [sale()]) => [
+    [/^GET \/byproducts\/$/, [pit()]],
+    [/^GET \/byproducts\/sales\//, { count: sales.length, page: 1, page_size: 25, results: sales }],
+  ]
+
+  it('asks the sales without a document when the filter is on', async () => {
+    const { fetchMock } = server(routes())
+    wrap(<ByProductsPage user={office} />)
+    fireEvent.click(await screen.findByTestId('byprod-tab-sales'))
+    await screen.findByTestId('byprod-sale-row-21')
+    fireEvent.click(screen.getByTestId('byprod-sales-without-document'))
+    await waitFor(() => expect(fetchMock.mock.calls.map(([url]) => String(url).replace(/^.*\/api\/v1/, '')))
+      .toContain('/byproducts/sales/?page=1&page_size=25&without_document=true'))
+  })
+
+  it('a failed load of the sales is an error with a retry', async () => {
+    let calls = 0
+    server([
+      [/^GET \/byproducts\/$/, [pit()]],
+      [/^GET \/byproducts\/sales\//, () => {
+        calls += 1
+        return calls === 1 ? [{ detail: 'boom' }, 500] : { count: 0, page: 1, page_size: 25, results: [] }
+      }],
+    ])
+    wrap(<ByProductsPage user={office} />)
+    fireEvent.click(await screen.findByTestId('byprod-tab-sales'))
+    expect(await screen.findByTestId('byprod-sales-error')).toHaveTextContent('boom')
+    fireEvent.click(screen.getByTestId('byprod-sales-retry'))
+    expect(await screen.findByText('Nessuna vendita.')).toBeInTheDocument()
+  })
+
+  it('the admin voids a sale with its reason, once', async () => {
+    const { writes } = server([[/^POST \/byproducts\/sales\/21\/void\/$/, sale({ voided_at: '2026-11-25T11:00:00+01:00' })], ...routes()])
+    wrap(<ByProductsPage user={admin} />)
+    fireEvent.click(await screen.findByTestId('byprod-tab-sales'))
+    fireEvent.click(within(await screen.findByTestId('byprod-sale-row-21')).getByTestId('byprod-sale-void'))
+    const modal = await screen.findByTestId('byprod-void-modal')
+    fireEvent.change(within(modal).getByTestId('byprod-void-reason'), { target: { value: 'no' } })
+    fireEvent.click(within(modal).getByTestId('byprod-void-confirm'))
+    expect(writes).toEqual([]) // three characters at least
+    fireEvent.change(within(modal).getByTestId('byprod-void-reason'), { target: { value: 'Venduto per errore' } })
+    fireEvent.click(within(modal).getByTestId('byprod-void-confirm'))
+    await waitFor(() => expect(writes).toHaveLength(1))
+    expect(writes[0]).toMatchObject({ method: 'POST', path: '/byproducts/sales/21/void/', body: { reason: 'Venduto per errore' } })
+    expect(writes[0].headers['Idempotency-Key']).toMatch(/^[0-9a-f-]{36}$/)
+    expect(await toastWith('Vendita stornata.')).toHaveAttribute('data-toast-color', 'green')
+    await waitFor(() => expect(screen.queryByTestId('byprod-void-modal')).toBeNull())
+  })
+
+  it('a refused void stays in the modal with its reason', async () => {
+    server([[/^POST \/byproducts\/sales\/21\/void\/$/, [{ detail: 'x', code: 'sale_voided' }, 409]], ...routes()])
+    wrap(<ByProductsPage user={admin} />)
+    fireEvent.click(await screen.findByTestId('byprod-tab-sales'))
+    fireEvent.click(within(await screen.findByTestId('byprod-sale-row-21')).getByTestId('byprod-sale-void'))
+    const modal = await screen.findByTestId('byprod-void-modal')
+    fireEvent.change(within(modal).getByTestId('byprod-void-reason'), { target: { value: 'Venduto per errore' } })
+    fireEvent.click(within(modal).getByTestId('byprod-void-confirm'))
+    expect(await within(modal).findByTestId('byprod-void-error')).toHaveTextContent('La vendita è stornata.')
+  })
+
+  it('links the document of a sale later, never as "to be issued"', async () => {
+    const { writes } = server([[/^POST \/byproducts\/sales\/21\/fiscal-document\/$/, sale({ has_document: true })], ...routes()])
+    wrap(<ByProductsPage user={office} />)
+    fireEvent.click(await screen.findByTestId('byprod-tab-sales'))
+    fireEvent.click(within(await screen.findByTestId('byprod-sale-row-21')).getByTestId('byprod-sale-link-document'))
+    const flyout = await screen.findByTestId('byprod-sale-document-flyout')
+    expect(within(flyout).queryByTestId('payment-document-mode-pending')).toBeNull()
+    fireEvent.click(within(flyout).getByTestId('byprod-sale-document-save'))
+    expect(await within(flyout).findByTestId('byprod-sale-document-error')).toHaveTextContent('Indica il documento fiscale')
+    expect(writes).toEqual([])
+    fireEvent.click(within(flyout).getByLabelText('Documento commerciale'))
+    fireEvent.change(within(flyout).getByTestId('payment-document-number'), { target: { value: '0012-0050' } })
+    fireEvent.change(within(flyout).getByTestId('payment-document-rt'), { target: { value: '99MEX123' } })
+    fireEvent.change(within(flyout).getByTestId('payment-document-amount'), { target: { value: '40,00' } })
+    fireEvent.click(within(flyout).getByTestId('byprod-sale-document-save'))
+    await waitFor(() => expect(writes).toHaveLength(1))
+    expect(writes[0].body).toEqual({ fiscal_document: { kind: 'commercial', number: '0012-0050', issued_on: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
+      rt_serial: '99MEX123', amount: '40.00' } })
+    expect(await toastWith('Documento collegato.')).toHaveAttribute('data-toast-color', 'green')
+  })
+})
+
+describe('the sale of a customer', { timeout: 20_000 }, () => {
+  it('prices the sale for the customer and sends the customer with the invoice', async () => {
+    const { fetchMock, writes } = server([
+      ['/admin-policy/credits/', { payment_document_policy: 'require' }],
+      ['/byproducts/price/', { ...quote, member_price: true }],
+      [/^POST \/byproducts\/sales\/$/, [sale({ customer_id: 22, warnings: [] }), 201]],
+    ])
+    wrap(<SaleFlyout products={[pit()]} onClose={vi.fn()} onSaved={vi.fn()} />)
+    fireEvent.click(screen.getByTestId('byprod-sale-customer'))
+    fireEvent.change(screen.getByTestId('byprod-sale-units'), { target: { value: '10' } })
+    await waitFor(() => expect(fetchMock.mock.calls.map(([url]) => String(url)).some((url) => /\/byproducts\/price\/\?.*customer_id=22/.test(url)
+      && /units=10/.test(url) && /product_id=3/.test(url))).toBe(true))
+    expect(await screen.findByTestId('byprod-sale-price')).toHaveTextContent('prezzo soci')
+    expect(screen.getByLabelText('Fattura')).not.toBeDisabled()
+    fireEvent.click(screen.getByLabelText('Fattura'))
+    fireEvent.change(screen.getByTestId('payment-document-number'), { target: { value: 'FT 12' } })
+    fireEvent.change(screen.getByTestId('byprod-sale-method'), { target: { value: 'bank_transfer' } })
+    fireEvent.change(screen.getByTestId('byprod-sale-reference'), { target: { value: 'CRO 123' } })
+    fireEvent.click(screen.getByTestId('byprod-sale-save'))
+    await waitFor(() => expect(writes).toHaveLength(1))
+    expect(writes[0].body).toEqual({
+      lines: [{ product_id: 3, units: 10 }], method: 'bank_transfer', sold_on: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/), customer_id: 22,
+      reference: 'CRO 123', fiscal_document: { kind: 'invoice', number: 'FT 12', issued_on: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) },
+    })
+  })
+
+  it('a split cash suspect needs a note before the confirmation goes', async () => {
+    let calls = 0
+    const { writes } = server([
+      ['/admin-policy/credits/', { payment_document_policy: 'warn' }],
+      ['/byproducts/price/', quote],
+      [/^POST \/byproducts\/sales\/$/, () => {
+        calls += 1
+        return calls === 1
+          ? [{ detail: 'Conferma', code: 'confirmation_required', warnings: [{ code: 'cash_split_suspect', total: '4500.00', limit: '5000.00', window_days: 7 }] }, 409]
+          : [sale({ warnings: [] }), 201]
+      }],
+    ])
+    wrap(<SaleFlyout products={[pit()]} onClose={vi.fn()} onSaved={vi.fn()} />)
+    fireEvent.change(screen.getByTestId('byprod-sale-units'), { target: { value: '10' } })
+    await screen.findByTestId('byprod-sale-total')
+    await waitFor(() => expect(fetchCount(/\/admin-policy\/credits\//)).toBe(1))
+    fireEvent.click(screen.getByTestId('byprod-sale-save')) // the policy warn: no document needed
+    const callout = await screen.findByTestId('byprod-sale-confirm-callout')
+    expect(callout).toHaveTextContent('Contanti dello stesso cliente in 7 giorni: 4500,00')
+    fireEvent.click(within(callout).getByTestId('byprod-sale-confirm'))
+    expect(await screen.findByTestId('byprod-sale-error')).toHaveTextContent('Per confermare scrivi una nota.')
+    expect(writes).toHaveLength(1)
+    fireEvent.change(screen.getByTestId('byprod-sale-notes'), { target: { value: 'Due vendite nella stessa settimana' } })
+    fireEvent.click(within(screen.getByTestId('byprod-sale-confirm-callout')).getByTestId('byprod-sale-confirm'))
+    await waitFor(() => expect(writes).toHaveLength(2))
+    expect(writes[1].body).toMatchObject({ acknowledge: ['cash_split_suspect'], notes: 'Due vendite nella stessa settimana' })
+    expect(writes[1].body.fiscal_document).toBeUndefined()
+  })
+})
+
+// the calls of the fetch stub of the last server() whose path matches
+function fetchCount(pattern) {
+  return globalThis.fetch.mock.calls.filter(([url]) => pattern.test(String(url))).length
+}
+
+describe('the summary tab', { timeout: 20_000 }, () => {
+  it('asks the period, the grouping and the kind chosen, and shows the rows', async () => {
+    const report = { date_from: '2026-07-01', date_to: '2026-11-25', group: 'day', kind: 'all',
+      rows: [{ period: '2026-11-25', product_id: 3, code: 'NOC20', name: 'Nocciolino', sales_count: 2, units: 12, kg: '240.00', amount_gross: '48.00' }],
+      totals: { units: 12, kg: '240.00', amount_gross: '48.00', sales_count: 2 } }
+    const { fetchMock } = server([[/^GET \/byproducts\/$/, [pit()]], [/^GET \/byproducts\/report\//, report]])
+    wrap(<ByProductsPage user={office} />)
+    fireEvent.click(await screen.findByTestId('byprod-tab-report'))
+    await screen.findByTestId('byprod-report-total')
+    fireEvent.change(screen.getByTestId('byprod-report-group'), { target: { value: 'day' } })
+    fireEvent.change(screen.getByTestId('byprod-report-kind'), { target: { value: 'all' } })
+    fireEvent.change(screen.getByTestId('byprod-report-from'), { target: { value: '2026-11-01' } })
+    fireEvent.change(screen.getByTestId('byprod-report-to'), { target: { value: '2026-11-25' } })
+    await waitFor(() => expect(fetchMock.mock.calls.map(([url]) => String(url).replace(/^.*\/api\/v1/, '')))
+      .toContain('/byproducts/report/?group=day&kind=all&date_from=2026-11-01&date_to=2026-11-25'))
+    const row = await screen.findByTestId('byprod-report-row-2026-11-25-NOC20')
+    expect(row).toHaveTextContent('240 kg')
+    expect(row).toHaveTextContent('48,00')
+    expect(screen.getByTestId('byprod-report-total')).toHaveTextContent('Dal 2026-07-01 al 2026-11-25: 12 sacchi, 240 kg, 48,00')
+  })
+
+  it('a failed summary is an error with a retry', async () => {
+    let calls = 0
+    server([[/^GET \/byproducts\/$/, [pit()]], [/^GET \/byproducts\/report\//, () => {
+      calls += 1
+      return [{ detail: 'boom' }, 500]
+    }]])
+    wrap(<ByProductsPage user={office} />)
+    fireEvent.click(await screen.findByTestId('byprod-tab-report'))
+    expect(await screen.findByTestId('byprod-report-error')).toHaveTextContent('boom')
+    fireEvent.click(screen.getByTestId('byprod-report-retry'))
+    await waitFor(() => expect(calls).toBe(2))
+  })
+})
+
+describe('the article flyout', { timeout: 20_000 }, () => {
+  it('sends only what changed, and nothing without a change', async () => {
+    const { writes } = server([[/^PATCH \/byproducts\/3\/$/, pit({ name: 'Nocciolino sacco da 20 kg' })]])
+    const onSaved = vi.fn()
+    const onClose = vi.fn()
+    const { unmount } = wrap(<ProductFlyout product={pit()} onClose={onClose} onSaved={onSaved} />)
+    fireEvent.click(screen.getByTestId('byprod-product-save'))
+    expect(onClose).toHaveBeenCalled()
+    expect(writes).toEqual([])
+    unmount()
+    wrap(<ProductFlyout product={pit()} onClose={vi.fn()} onSaved={onSaved} />)
+    fireEvent.change(screen.getByTestId('byprod-product-name'), { target: { value: 'Nocciolino sacco da 20 kg' } })
+    fireEvent.change(screen.getByTestId('byprod-classify'), { target: { value: 'unverified' } })
+    fireEvent.change(screen.getByTestId('byprod-classify-note'), { target: { value: 'Scheda tecnica scaduta' } })
+    fireEvent.click(screen.getByTestId('byprod-product-save'))
+    await waitFor(() => expect(onSaved).toHaveBeenCalled())
+    expect(writes[0]).toMatchObject({ method: 'PATCH', path: '/byproducts/3/',
+      body: { name: 'Nocciolino sacco da 20 kg', classification: 'unverified', classification_note: 'Scheda tecnica scaduta' } })
+    expect(Object.keys(writes[0].body)).toHaveLength(3)
+    expect(await toastWith('Articolo NOC20 salvato.')).toHaveAttribute('data-toast-color', 'green')
+  })
+
+  it('the admins create an article from the articles tab', async () => {
+    const { writes } = server([
+      [/^GET \/byproducts\/$/, [pit()]],
+      [/^POST \/byproducts\/$/, [pit({ id: 5, code: 'NOC10' }), 201]],
+    ])
+    wrap(<ByProductsPage user={admin} />)
+    fireEvent.click(await screen.findByTestId('byprod-tab-products'))
+    fireEvent.click(await screen.findByTestId('byprod-product-new'))
+    const flyout = await screen.findByTestId('byprod-product-flyout')
+    fireEvent.change(within(flyout).getByTestId('byprod-product-code'), { target: { value: 'noc10' } })
+    fireEvent.change(within(flyout).getByTestId('byprod-product-name'), { target: { value: 'Nocciolino sacco 10 kg' } })
+    fireEvent.change(within(flyout).getByTestId('byprod-product-weight'), { target: { value: '10,5' } })
+    fireEvent.click(within(flyout).getByTestId('byprod-product-active'))
+    fireEvent.click(within(flyout).getByTestId('byprod-product-save'))
+    await waitFor(() => expect(writes).toHaveLength(1))
+    expect(writes[0].body).toEqual({ code: 'NOC10', name: 'Nocciolino sacco 10 kg', kind: 'nocciolino', unit_weight_kg: '10.5', is_active: false })
+    await waitFor(() => expect(screen.queryByTestId('byprod-product-flyout')).toBeNull())
+  })
+})
+
+describe('the policy panel of the by-products', () => {
+  it('a failed load is an error with a retry; a refused save says why', async () => {
+    let reads = 0
+    server([
+      [/^GET \/admin-policy\/byproducts\/$/, () => {
+        reads += 1
+        return reads === 1 ? [{ detail: 'boom' }, 500] : { byproduct_unverified_sale: 'confirm', updated_at: null, updated_by_username: null }
+      }],
+      [/^PATCH \/admin-policy\/byproducts\/$/, [{ detail: 'Regole non valide.', code: 'invalid_policy', errors: { byproduct_unverified_sale: 'Valore non ammesso.' } }, 400]],
+    ])
+    wrap(<ByProductsPolicyPanel user={admin} onSaved={vi.fn()} />)
+    expect(await screen.findByTestId('policy-byprod-error')).toHaveTextContent('boom')
+    fireEvent.click(screen.getByTestId('policy-byprod-retry'))
+    expect(await screen.findByTestId('policy-byprod-panel')).toBeInTheDocument()
+    expect(screen.getByTestId('policy-byprod-updated')).toHaveTextContent('Mai modificate.')
+    fireEvent.click(screen.getByLabelText('Avviso'))
+    fireEvent.click(screen.getByTestId('policy-byprod-save'))
+    expect(await screen.findByTestId('policy-byprod-save-error')).toHaveTextContent('Regole non valide.')
+    expect(screen.getByText('Valore non ammesso.')).toBeInTheDocument()
+  })
+
+  it('renders nothing outside the staff', () => {
+    const fetchMock = vi.fn()
+    vi.stubGlobal('fetch', fetchMock)
+    const { container } = wrap(<ByProductsPolicyPanel user={{ role: 'viewer' }} onSaved={vi.fn()} />)
+    expect(container.querySelector('[data-test-subj^="policy-byprod"]')).toBeNull()
+    expect(fetchMock).not.toHaveBeenCalled()
   })
 })

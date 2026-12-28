@@ -3,10 +3,11 @@ import { EuiProvider } from '@elastic/eui'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-const toasts = []
-vi.mock('../../../notifications/NotificationProvider', () => ({
-  useNotificationContext: () => ({ addToast: (toast) => toasts.push(toast) }),
-}))
+// the toasts as the user sees them, whatever the page calls
+vi.mock('../../../notifications/NotificationProvider', async () => {
+  const { addToast } = await import('../../../pages/queue/__tests__/testToasts')
+  return { useNotificationContext: () => ({ addToast }) }
+})
 
 import HaccpPage from '../../../pages/HaccpPage'
 import i18n from '../../../i18n'
@@ -17,12 +18,12 @@ import HaccpPolicyPanel from '../HaccpPolicyPanel'
 import NcFlyout from '../NcFlyout'
 import TemperaturesTab from '../TemperaturesTab'
 import { celsiusText, instantOf, isFuture, parseCelsius } from '../haccpApi'
+import { toastWith } from '../../../pages/queue/__tests__/testToasts'
 
-// WG-H (parere-ondata-g.md §4): the HACCP page with its tabs, the entries with their structured
-// fields and the KO warning with its pre-filled non-conformity (H-01), the closing without a
-// corrective action (H-02), the DDT of a lot (H-04), the documents with the training certificates
-// for the administrators only, the temperatures read only, the policy panel and the office's
-// toasts of the expired documents (H-03).
+// The HACCP page with its tabs, the entries with their structured fields and the KO warning with
+// its pre-filled non-conformity, the closing without a corrective action, the DDT of a lot, the
+// documents with the training certificates for the administrators only, the temperatures read
+// only, the policy panel and the office's toasts of the expired documents.
 const office = { id: 3, role: 'office' }
 const admin = { id: 1, role: 'admin' }
 const response = (body, status = 200) => ({ ok: status < 400, status, headers: new Headers(), json: async () => body })
@@ -95,7 +96,6 @@ function server(routes) {
 }
 
 afterEach(() => {
-  toasts.length = 0
   vi.unstubAllGlobals()
 })
 
@@ -118,7 +118,7 @@ describe('HACCP helpers', () => {
 })
 
 describe('HaccpPage', { timeout: 30_000 }, () => {
-  it('shows the registers and records an entry with its structured values, then the KO warning opens the pre-filled non-conformity (H-01)', async () => {
+  it('shows the registers and records an entry with its structured values, then the KO warning opens the pre-filled non-conformity', async () => {
     const proposal = { description: 'Acqua: esito non conforme (Rubinetto) del 20/11/2026.', opened_at: '2026-11-20T09:00:00+01:00',
       tank_ids: [5], lot_ids: [], entry_ids: [41] }
     const { writes } = server([
@@ -174,7 +174,7 @@ describe('HaccpPage', { timeout: 30_000 }, () => {
     await waitFor(() => expect(writes).toHaveLength(2))
     expect(writes[1].body).toMatchObject({ description: proposal.description, tank_ids: [5], lot_ids: [], entry_ids: [41],
       opened_at: '2026-11-20T09:00' })
-    await waitFor(() => expect(toasts.map((toast) => toast.title)).toContain('Non conformità 3/2026 aperta'))
+    expect(await toastWith('Non conformità 3/2026 aperta')).toHaveAttribute('data-toast-color', 'green')
   })
 
   it('sends an attachment as multipart and shows the server errors on their fields', async () => {
@@ -236,7 +236,7 @@ describe('HaccpPage', { timeout: 30_000 }, () => {
     fireEvent.change(within(modal).getByTestId('haccp-void-reason'), { target: { value: 'Registro sbagliato' } })
     fireEvent.click(within(modal).getByTestId('haccp-void-confirm'))
     await waitFor(() => expect(writes).toEqual([{ method: 'POST', path: '/haccp/entries/41/void/', body: { reason: 'Registro sbagliato' }, form: false }]))
-    await waitFor(() => expect(toasts.map((toast) => toast.title)).toContain('Registrazione annullata'))
+    expect(await toastWith('Registrazione annullata')).toHaveAttribute('data-toast-color', 'green')
 
     fireEvent.click(screen.getByTestId('haccp-register-open-temperature'))
     expect(await screen.findByTestId('haccp-register-inactive')).toBeInTheDocument()
@@ -249,7 +249,7 @@ describe('HaccpPage', { timeout: 30_000 }, () => {
 })
 
 describe('non-conformities', { timeout: 30_000 }, () => {
-  it('refuse to close without a corrective action (H-02) and show the DDT of their lots (H-04)', async () => {
+  it('refuse to close without a corrective action and show the DDT of their lots', async () => {
     const { writes } = server([
       [/^GET \/haccp\/non-conformities\/7\//, NC],
       [/^POST \/haccp\/non-conformities\/7\/close\//, ({ init }) => (JSON.parse(init.body).corrective_action
@@ -281,7 +281,7 @@ describe('non-conformities', { timeout: 30_000 }, () => {
     expect(screen.getByTestId('haccp-nc-verify')).toBeDisabled()
   })
 
-  it('show the versions of their texts, newest first and without who (H-2)', async () => {
+  it('show the versions of their texts, newest first and without who', async () => {
     const history = [
       { version: 1, event: 'opened', recorded_at: '2026-11-25T09:00:00+01:00', changed_fields: ['description'], description: 'Acqua: esito non conforme.',
         immediate_action: '', cause: '', corrective_action: '' },
@@ -347,7 +347,7 @@ describe('documents', { timeout: 30_000 }, () => {
     expect(reads()).not.toContain('/haccp/training/')
   })
 
-  it('show a superseded document in the history only, with its successor (H-1)', async () => {
+  it('show a superseded document in the history only, with its successor', async () => {
     const superseded = { ...DOCS.results[0], id: 3, title: 'Dichiarazione tubazioni 2025', status: 'superseded', superseded_at: '2026-11-20T10:00:00+01:00',
       superseded_by_id: 4, supersedes_ids: [] }
     const { fetchMock } = server([
@@ -423,7 +423,7 @@ describe('documents', { timeout: 30_000 }, () => {
     fireEvent.click(within(flyout).getByTestId('haccp-document-save'))
     await waitFor(() => expect(writes).toHaveLength(1))
     expect(writes[0].body).toEqual({ kind: 'self_control_plan', title: 'Piano di autocontrollo', version: '4', valid_from: '2026-07-01' })
-    await waitFor(() => expect(toasts.map((toast) => toast.title)).toContain('Documento salvato: Piano di autocontrollo'))
+    expect(await toastWith('Documento salvato: Piano di autocontrollo')).toHaveAttribute('data-toast-color', 'green')
   })
 })
 
@@ -525,7 +525,7 @@ describe('HaccpPolicyPanel', { timeout: 30_000 }, () => {
   })
 })
 
-describe('the office toasts of the HACCP documents (H-03)', () => {
+describe('the office toasts of the HACCP documents', () => {
   const t = i18n.t.bind(i18n)
 
   it('are generic, with counts only, and open the documents tab', () => {
@@ -541,5 +541,349 @@ describe('the office toasts of the HACCP documents (H-03)', () => {
     // the states without plural forms keep their one text whatever the days
     expect(t('haccp.document_status.expired', { count: 3 })).toBe('Scaduto')
     expect(t('haccp.document_status.voided', { count: 0 })).toBe('Annullato')
+  })
+})
+
+const pathsOf = (fetchMock) => fetchMock.mock.calls.map(([url]) => String(url).replace(/^.*\/api\/v1/, ''))
+const file = (type, name) => ({ __raw: { ok: true, status: 200, json: async () => null, blob: async () => new Blob(['x'], { type }),
+  headers: new Headers({ 'Content-Type': type, ...(name ? { 'Content-Disposition': `attachment; filename="${name}"` } : {}) }) } })
+
+// Saves the a[download] clicks of lib/download.js in `saved` while `fn` runs.
+async function withDownloads(fn) {
+  const saved = []
+  const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function recordClick() { saved.push(this.download) })
+  const { createObjectURL, revokeObjectURL } = URL
+  URL.createObjectURL = vi.fn(() => 'blob:haccp')
+  URL.revokeObjectURL = vi.fn()
+  try {
+    await fn(saved)
+  } finally {
+    click.mockRestore()
+    URL.createObjectURL = createObjectURL
+    URL.revokeObjectURL = revokeObjectURL
+  }
+}
+
+describe('the registers and their entries', { timeout: 30_000 }, () => {
+  it('a failed load of the registers is an error with a retry', async () => {
+    let calls = 0
+    server([['/haccp/registers/', () => {
+      calls += 1
+      return calls === 1 ? [{ detail: 'boom' }, 500] : REGISTERS
+    }]])
+    wrap(<HaccpPage user={office} />)
+    expect(await screen.findByTestId('haccp-registers-error')).toHaveTextContent('boom')
+    fireEvent.click(screen.getByTestId('haccp-registers-retry'))
+    expect(await screen.findByTestId('haccp-register-row-drinking_water')).toBeInTheDocument()
+  })
+
+  it('asks the voided entries too when the switch is on, and says how many are shown', async () => {
+    const { fetchMock } = server([
+      ['/haccp/registers/', REGISTERS],
+      [/^GET \/haccp\/entries\//, { count: 60, next: null, previous: null, results: [entry({ outcome: 'ok', ko_without_nc: false })] }],
+    ])
+    wrap(<HaccpPage user={office} />)
+    fireEvent.click(await screen.findByTestId('haccp-register-open-drinking_water'))
+    expect(await screen.findByText('Mostrate le ultime 1 di 60.')).toBeInTheDocument()
+    expect(pathsOf(fetchMock)).toContain('/haccp/entries/?register=drinking_water&page_size=50&include_voided=false')
+    fireEvent.click(screen.getByTestId('haccp-entries-include-voided'))
+    await waitFor(() => expect(pathsOf(fetchMock)).toContain('/haccp/entries/?register=drinking_water&page_size=50&include_voided=true'))
+  })
+
+  it('a failed load of the entries is an error, not an empty register', async () => {
+    server([['/haccp/registers/', REGISTERS], [/^GET \/haccp\/entries\//, [{ detail: 'boom' }, 500]]])
+    wrap(<HaccpPage user={office} />)
+    fireEvent.click(await screen.findByTestId('haccp-register-open-drinking_water'))
+    expect(await screen.findByTestId('haccp-entries-error')).toHaveTextContent('boom')
+    expect(screen.queryByText('Nessuna registrazione')).toBeNull()
+  })
+
+  it('warns of a temperature out of the thresholds after the entry', async () => {
+    const room = { ...REGISTERS[2], is_active: true }
+    const { writes } = server([
+      ['/haccp/registers/', [REGISTERS[0], REGISTERS[1], room]],
+      [/^GET \/haccp\/entries\//, page([])],
+      [/^POST \/haccp\/entries\//, () => [{ ...entry({ id: 50, register_code: 'temperature', values: { celsius: '31.0' }, outcome: 'ko' }),
+        warnings: ['temperature_out_of_range'] }, 201]],
+      ['/storage-tanks/', []],
+    ])
+    wrap(<HaccpPage user={office} />)
+    fireEvent.click(await screen.findByTestId('haccp-register-open-temperature'))
+    fireEvent.click(await screen.findByTestId('haccp-entry-new'))
+    const flyout = await screen.findByTestId('haccp-entry-flyout')
+    fireEvent.change(within(flyout).getByTestId('haccp-entry-area'), { target: { value: 'Sala botti' } })
+    fireEvent.change(within(flyout).getByTestId('haccp-entry-field-celsius'), { target: { value: '31,05' } })
+    fireEvent.click(within(flyout).getByTestId('haccp-entry-save'))
+    expect(await within(flyout).findByText('Numero non valido.')).toBeInTheDocument()
+    expect(writes).toEqual([])
+    fireEvent.change(within(flyout).getByTestId('haccp-entry-field-celsius'), { target: { value: '31,0' } })
+    fireEvent.click(within(flyout).getByTestId('haccp-entry-save'))
+    await waitFor(() => expect(writes).toHaveLength(1))
+    expect(writes[0].body).toMatchObject({ register: 'temperature', area: 'Sala botti', values: { celsius: '31.0' }, outcome: '' })
+    expect(await screen.findByTestId('haccp-entry-range-warning')).toHaveTextContent('Temperatura fuori dalle soglie del frantoio')
+    expect(screen.queryByTestId('haccp-entry-ko-warning')).toBeNull()
+  })
+
+  it('sends an entry once, whatever the clicks while it is pending', async () => {
+    let release
+    const pending = new Promise((resolve) => { release = resolve })
+    const { writes } = server([
+      ['/haccp/registers/', REGISTERS],
+      [/^GET \/haccp\/entries\//, page([])],
+      [/^POST \/haccp\/entries\//, () => pending],
+      ['/storage-tanks/', []],
+    ])
+    wrap(<HaccpPage user={office} />)
+    fireEvent.click(await screen.findByTestId('haccp-register-open-drinking_water'))
+    fireEvent.click(await screen.findByTestId('haccp-entry-new'))
+    const flyout = await screen.findByTestId('haccp-entry-flyout')
+    fireEvent.change(within(flyout).getByTestId('haccp-entry-field-laboratory'), { target: { value: 'Lab' } })
+    fireEvent.change(within(flyout).getByTestId('haccp-entry-outcome'), { target: { value: 'ok' } })
+    fireEvent.click(within(flyout).getByTestId('haccp-entry-save'))
+    fireEvent.click(within(flyout).getByTestId('haccp-entry-save'))
+    await waitFor(() => expect(writes).toHaveLength(1))
+    release([{ ...entry({ outcome: 'ok', ko_without_nc: false }), warnings: [] }, 201])
+    await waitFor(() => expect(screen.queryByTestId('haccp-entry-flyout')).toBeNull())
+    expect(writes).toHaveLength(1)
+  })
+
+  it('downloads the attachment of an entry to disk, and says so when it fails', async () => {
+    let calls = 0
+    server([
+      ['/haccp/registers/', REGISTERS],
+      [/^GET \/haccp\/entries\/41\/attachment\/$/, () => {
+        calls += 1
+        return calls === 1 ? file('application/pdf', 'rapporto.pdf') : [{ detail: 'x', code: 'not_found' }, 404]
+      }],
+      [/^GET \/haccp\/entries\//, page([entry({ outcome: 'ok', ko_without_nc: false, attachment: { id: 3, filename: 'rapporto.pdf' } })])],
+    ])
+    await withDownloads(async (saved) => {
+      wrap(<HaccpPage user={office} />)
+      fireEvent.click(await screen.findByTestId('haccp-register-open-drinking_water'))
+      fireEvent.click(within(await screen.findByTestId('haccp-entry-row-41')).getByTestId('haccp-entry-download'))
+      await waitFor(() => expect(saved).toEqual(['rapporto.pdf']))
+      fireEvent.click(within(screen.getByTestId('haccp-entry-row-41')).getByTestId('haccp-entry-download'))
+      expect(await toastWith('Non trovato.')).toHaveAttribute('data-toast-color', 'red')
+    })
+  })
+})
+
+describe('the non-conformities tab and flyout', { timeout: 30_000 }, () => {
+  it('filters by state, and a failed load is an error with a retry', async () => {
+    let failing = true
+    const { fetchMock } = server([[/^GET \/haccp\/non-conformities\//, () => (failing ? [{ detail: 'boom' }, 500] : page([{ ...NC }]))]])
+    wrap(<HaccpPage user={office} />, '/haccp?tab=non_conformities')
+    expect(await screen.findByTestId('haccp-ncs-error')).toHaveTextContent('boom')
+    failing = false
+    fireEvent.click(screen.getByTestId('haccp-ncs-retry'))
+    const row = await screen.findByTestId('haccp-nc-row-7')
+    expect(within(row).getByTestId('haccp-nc-label')).toHaveTextContent('3/2026')
+    expect(row).toHaveTextContent('B05, L26-0003')
+    expect(within(row).getByTestId('haccp-nc-row-status')).toHaveTextContent('Aperta')
+    fireEvent.click(screen.getByTestId('haccp-nc-filter-closed'))
+    await waitFor(() => expect(pathsOf(fetchMock)).toContain('/haccp/non-conformities/?status=closed&page_size=100'))
+  })
+
+  it('saves the texts of an open one with what it involves', async () => {
+    const { writes } = server([
+      [/^GET \/haccp\/non-conformities\/7\//, NC],
+      [/^PATCH \/haccp\/non-conformities\/7\//, ({ init }) => ({ ...NC, ...JSON.parse(init.body) })],
+      ['/storage-tanks/', [{ id: 5, code: 'B05', name: 'Botte 5' }]],
+      ['/bottling/lots/', page([{ id: 9, lot_code: 'L26-0003' }])],
+    ])
+    const onSaved = vi.fn()
+    wrap(<NcFlyout user={office} ncId={7} onClose={vi.fn()} onSaved={onSaved} />)
+    fireEvent.change(await screen.findByTestId('haccp-nc-cause'), { target: { value: 'Filtro intasato' } })
+    fireEvent.change(screen.getByTestId('haccp-nc-immediate'), { target: { value: 'Acqua di rete' } })
+    fireEvent.click(screen.getByTestId('haccp-nc-save'))
+    await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1))
+    expect(writes[0]).toMatchObject({ method: 'PATCH', path: '/haccp/non-conformities/7/' })
+    expect(writes[0].body).toEqual({ description: 'Acqua: esito non conforme.', immediate_action: 'Acqua di rete', cause: 'Filtro intasato',
+      corrective_action: '', tank_ids: [5], lot_ids: [9], ticket_ids: [], ticket_numbers: [] })
+  })
+
+  it('a closed one is verified once with its text', async () => {
+    const closed = { ...NC, status: 'closed', corrective_action: 'Filtro sostituito', closed_at: '2026-11-25T11:00:00+01:00', closed_by: 'e2e.office' }
+    const { writes } = server([
+      [/^GET \/haccp\/non-conformities\/7\//, closed],
+      [/^POST \/haccp\/non-conformities\/7\/verify\//, () => ({ ...closed, verification: 'Nuova analisi conforme', verified_at: '2026-11-26T10:00:00+01:00',
+        verified_by: 'e2e.office' })],
+      ['/storage-tanks/', []],
+      ['/bottling/lots/', page([])],
+    ])
+    wrap(<NcFlyout user={office} ncId={7} onClose={vi.fn()} onSaved={vi.fn()} />)
+    expect(await screen.findByTestId('haccp-nc-opened')).toHaveTextContent('Chiusa il')
+    expect(screen.queryByTestId('haccp-nc-save')).toBeNull()
+    expect(screen.getByTestId('haccp-nc-verify')).toBeDisabled()
+    fireEvent.change(screen.getByTestId('haccp-nc-verification'), { target: { value: 'Nuova analisi conforme' } })
+    fireEvent.click(screen.getByTestId('haccp-nc-verify'))
+    await waitFor(() => expect(writes).toEqual([expect.objectContaining({ path: '/haccp/non-conformities/7/verify/', body: { verification: 'Nuova analisi conforme' } })]))
+    expect(await screen.findByTestId('haccp-nc-verified')).toBeInTheDocument()
+    expect(screen.getByTestId('haccp-nc-verification-text')).toHaveTextContent('Nuova analisi conforme')
+  })
+
+  it('a new one needs its description and a day not in the future', async () => {
+    const { writes } = server([
+      [/^POST \/haccp\/non-conformities\//, () => [{ ...NC, id: 8, number: 4 }, 201]],
+      ['/storage-tanks/', []],
+      ['/bottling/lots/', page([])],
+    ])
+    const onSaved = vi.fn()
+    wrap(<NcFlyout user={office} onClose={vi.fn()} onSaved={onSaved} />)
+    expect(screen.getByTestId('haccp-nc-title')).toHaveTextContent('Nuova non conformità')
+    fireEvent.change(screen.getByTestId('haccp-nc-date'), { target: { value: '2999-01-01' } })
+    fireEvent.click(screen.getByTestId('haccp-nc-save'))
+    expect(await screen.findByText('La data non può essere futura.')).toBeInTheDocument()
+    expect(screen.getAllByText('Obbligatorio.')).not.toHaveLength(0)
+    expect(writes).toEqual([])
+    fireEvent.change(screen.getByTestId('haccp-nc-date'), { target: { value: '2026-11-24' } })
+    fireEvent.change(screen.getByTestId('haccp-nc-time'), { target: { value: '08:15' } })
+    fireEvent.change(screen.getByTestId('haccp-nc-description'), { target: { value: 'Guarnizione usurata' } })
+    fireEvent.click(screen.getByTestId('haccp-nc-save'))
+    await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1))
+    expect(writes[0].body).toEqual({ description: 'Guarnizione usurata', immediate_action: '', cause: '', corrective_action: '', tank_ids: [], lot_ids: [],
+      ticket_ids: [], ticket_numbers: [], opened_at: '2026-11-24T08:15', entry_ids: [] })
+  })
+
+  it('a failed load of one is an error', async () => {
+    server([[/^GET \/haccp\/non-conformities\/7\//, [{ detail: 'boom' }, 500]], ['/storage-tanks/', []], ['/bottling/lots/', page([])]])
+    wrap(<NcFlyout user={office} ncId={7} onClose={vi.fn()} onSaved={vi.fn()} />)
+    expect(await screen.findByTestId('haccp-nc-load-error')).toHaveTextContent('boom')
+    expect(screen.queryByTestId('haccp-nc-description')).toBeNull()
+  })
+})
+
+describe('the documents tab, its writes', { timeout: 30_000 }, () => {
+  const doc = { id: 4, kind: 'moca_declaration', register_code: 'moca_suppliers', title: 'Dichiarazione tubazioni', issuer: '', document_number: '',
+    version: '', valid_from: '2026-01-01', valid_to: '2026-12-05', status: 'expiring', days_left: 10, responsible: '', supplier: 'Inox Puglia',
+    material: 'AISI 304', notes: '', file: null, created_by: 'e2e.office', created_at: '', voided_at: null, voided_by: null, void_reason: '' }
+  const docs = { count: 1, warning_days: 30, training: { count: 0, expired: 0, expiring: 0 }, results: [doc] }
+
+  it('voids a document with its reason', async () => {
+    const { writes } = server([
+      [/^POST \/haccp\/documents\/4\/void\//, () => ({ ...doc, voided_at: '2026-11-25T10:00:00+01:00' })],
+      [/^GET \/haccp\/documents\//, docs],
+    ])
+    wrap(<DocumentsTab user={office} />)
+    fireEvent.click(within(await screen.findByTestId('haccp-document-row-4')).getByTestId('haccp-document-void'))
+    const modal = await screen.findByTestId('haccp-void-modal')
+    fireEvent.change(within(modal).getByTestId('haccp-void-reason'), { target: { value: 'ab' } })
+    fireEvent.click(within(modal).getByTestId('haccp-void-confirm'))
+    expect(writes).toEqual([])
+    fireEvent.change(within(modal).getByTestId('haccp-void-reason'), { target: { value: 'Sostituita dalla nuova' } })
+    fireEvent.click(within(modal).getByTestId('haccp-void-confirm'))
+    await waitFor(() => expect(writes).toEqual([{ method: 'POST', path: '/haccp/documents/4/void/', body: { reason: 'Sostituita dalla nuova' }, form: false }]))
+    expect(await toastWith('Documento annullato')).toHaveAttribute('data-toast-color', 'green')
+  })
+
+  it('a refused void says why in the modal', async () => {
+    server([
+      [/^POST \/haccp\/documents\/4\/void\//, () => [{ detail: 'x', code: 'already_voided' }, 409]],
+      [/^GET \/haccp\/documents\//, docs],
+    ])
+    wrap(<DocumentsTab user={office} />)
+    fireEvent.click(within(await screen.findByTestId('haccp-document-row-4')).getByTestId('haccp-document-void'))
+    const modal = await screen.findByTestId('haccp-void-modal')
+    fireEvent.change(within(modal).getByTestId('haccp-void-reason'), { target: { value: 'Doppione' } })
+    fireEvent.click(within(modal).getByTestId('haccp-void-confirm'))
+    expect(await within(modal).findByTestId('haccp-void-error')).toHaveTextContent('Già annullato.')
+  })
+
+  it('the administrators record a training certificate, never in the future', async () => {
+    const { writes } = server([
+      [/^GET \/haccp\/training\//, { count: 0, warning_days: 30, results: [] }],
+      [/^GET \/haccp\/documents\//, docs],
+      [/^POST \/haccp\/training\//, () => [{ id: 7, title: 'Alimentarista', person_name: 'Mario Rossi' }, 201]],
+    ])
+    wrap(<DocumentsTab user={admin} />)
+    fireEvent.click(await screen.findByTestId('haccp-training-new'))
+    const flyout = await screen.findByTestId('haccp-document-flyout')
+    expect(within(flyout).getByTestId('haccp-training-notice')).toBeInTheDocument()
+    expect(within(flyout).queryByTestId('haccp-document-kind')).toBeNull()
+    fireEvent.change(within(flyout).getByTestId('haccp-document-person-name'), { target: { value: 'Mario Rossi' } })
+    fireEvent.change(within(flyout).getByTestId('haccp-document-course'), { target: { value: 'Alimentarista' } })
+    fireEvent.change(within(flyout).getByTestId('haccp-document-hours'), { target: { value: '8,5' } })
+    fireEvent.change(within(flyout).getByTestId('haccp-document-valid-from'), { target: { value: '2999-01-01' } })
+    fireEvent.click(within(flyout).getByTestId('haccp-document-save'))
+    expect(await within(flyout).findByText('La data non può essere futura.')).toBeInTheDocument()
+    expect(writes).toEqual([])
+    fireEvent.change(within(flyout).getByTestId('haccp-document-valid-from'), { target: { value: '2026-03-01' } })
+    fireEvent.change(within(flyout).getByTestId('haccp-document-valid-to'), { target: { value: '2027-03-01' } })
+    fireEvent.click(within(flyout).getByTestId('haccp-document-save'))
+    await waitFor(() => expect(writes).toHaveLength(1))
+    expect(writes[0]).toMatchObject({ method: 'POST', path: '/haccp/training/' })
+    expect(writes[0].body).toEqual({ person_name: 'Mario Rossi', course: 'Alimentarista', hours: '8.5', valid_from: '2026-03-01', valid_to: '2027-03-01' })
+  })
+
+  it('a failed load of the documents is an error with a retry', async () => {
+    let calls = 0
+    server([[/^GET \/haccp\/documents\//, () => {
+      calls += 1
+      return calls === 1 ? [{ detail: 'boom' }, 500] : docs
+    }]])
+    wrap(<DocumentsTab user={office} />)
+    expect(await screen.findByTestId('haccp-documents-error')).toHaveTextContent('boom')
+    fireEvent.click(screen.getByTestId('haccp-documents-retry'))
+    expect(await screen.findByTestId('haccp-document-row-4')).toBeInTheDocument()
+  })
+})
+
+describe('the temperatures tab, its reads', { timeout: 30_000 }, () => {
+  it('asks the period chosen; nothing read is "no readings", a failure an error', async () => {
+    let failing = false
+    const { fetchMock } = server([
+      [/^GET \/haccp\/temperatures\//, () => (failing ? [{ detail: 'boom' }, 500] : { ...page([]), cold_max_c: null })],
+      [/^GET \/haccp\/entries\//, page([])],
+      ['/haccp/registers/', REGISTERS],
+      ['/admin-policy/haccp/', { haccp_retention_years: 5, haccp_expiry_warning_days: 30, haccp_storage_min_celsius: null, haccp_storage_max_celsius: null }],
+    ])
+    const { unmount } = wrap(<TemperaturesTab user={office} />)
+    expect(await screen.findByTestId('haccp-temperatures-empty')).toHaveTextContent('Nessuna lettura')
+    expect(screen.getByTestId('haccp-cold-limit')).toHaveTextContent('non impostato')
+    expect(screen.getByTestId('haccp-room-thresholds')).toHaveTextContent('Nessuna soglia impostata')
+    fireEvent.change(screen.getByTestId('haccp-temperatures-from'), { target: { value: '2026-11-01' } })
+    fireEvent.change(screen.getByTestId('haccp-temperatures-to'), { target: { value: '2026-11-30' } })
+    await waitFor(() => expect(pathsOf(fetchMock)).toContain('/haccp/temperatures/?page_size=100&date_from=2026-11-01&date_to=2026-11-30'))
+    unmount()
+    failing = true
+    wrap(<TemperaturesTab user={office} />)
+    expect(await screen.findByTestId('haccp-temperatures-error')).toHaveTextContent('boom')
+  })
+})
+
+describe('the HACCP policy panel, its roles and errors', { timeout: 30_000 }, () => {
+  const POLICY = { haccp_retention_years: 5, haccp_expiry_warning_days: 30, haccp_storage_min_celsius: null, haccp_storage_max_celsius: null,
+    updated_at: null, updated_by_username: null }
+
+  it('the office reads the rules and the registers only, without the retention report', async () => {
+    const { reads } = server([[/^GET \/admin-policy\/haccp\//, POLICY], [/^GET \/haccp\/registers\//, REGISTERS]])
+    wrap(<HaccpPolicyPanel user={office} onSaved={vi.fn()} />)
+    expect(await screen.findByTestId('policy-haccp-read-only')).toBeInTheDocument()
+    expect(screen.getByTestId('policy-haccp-retention-years')).toBeDisabled()
+    expect(screen.queryByTestId('policy-haccp-save')).toBeNull()
+    expect(await screen.findByTestId('policy-haccp-register-active-training')).toBeDisabled()
+    expect(screen.queryByTestId('policy-haccp-register-save-training')).toBeNull()
+    expect(screen.queryByTestId('policy-haccp-retention')).toBeNull()
+    expect(reads()).not.toContain('/haccp/retention/')
+  })
+
+  it('a refused register shows its error on its row; a failed load is an error with a retry', async () => {
+    let reads = 0
+    server([
+      [/^GET \/admin-policy\/haccp\//, () => {
+        reads += 1
+        return reads === 1 ? [{ detail: 'boom' }, 500] : POLICY
+      }],
+      [/^GET \/haccp\/registers\//, REGISTERS],
+      [/^PATCH \/haccp\/registers\/3\//, () => [{ detail: 'x', code: 'invalid_register' }, 400]],
+      [/^GET \/haccp\/retention\//, { retention_years: 5, cutoff: '2021-11-25', entries: 0, held_by_open_non_conformities: 0, non_conformities: 0, documents: 0 }],
+    ])
+    wrap(<HaccpPolicyPanel user={admin} onSaved={vi.fn()} />)
+    expect(await screen.findByTestId('policy-haccp-error')).toHaveTextContent('boom')
+    fireEvent.click(screen.getByTestId('policy-haccp-retry'))
+    expect(await screen.findByTestId('policy-haccp-panel')).toBeInTheDocument()
+    fireEvent.change(await screen.findByTestId('policy-haccp-register-frequency-drinking_water'), { target: { value: '30' } })
+    fireEvent.click(screen.getByTestId('policy-haccp-register-save-drinking_water'))
+    expect(await screen.findByTestId('policy-haccp-register-error-drinking_water')).toHaveTextContent('Registro non valido.')
   })
 })
