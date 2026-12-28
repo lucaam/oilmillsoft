@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Alert, Box, Button, Checkbox, Fieldset, Group, List, Loader, NativeSelect, Select, SimpleGrid, Stack, Switch, Tabs, Text, TextInput } from '@mantine/core'
-import { IconWifiOff } from '@tabler/icons-react'
+import { IconAlertTriangle, IconWifiOff } from '@tabler/icons-react'
 import { useTranslation } from 'react-i18next'
 import { can } from '../../capabilities'
 import { ApiError, apiFetch, describeError } from '../../lib/api'
@@ -91,6 +91,8 @@ export default function CustomerForm({ user, mode, original, liveCustomer, initi
         { tab: customerEInvoiceTab({ user, customer: slotCustomer }), Panel: CustomerEInvoicePanel },
       ].filter((entry) => entry.tab)
     : []
+  // what the server finds incomplete or wrong in the record (data_quality.issues)
+  const qualityIssues = editing ? (slotCustomer?.data_quality?.issues ?? []) : []
   const [tabId, setTabId] = useState(FORM_TAB)
   const activeTab = customerTabs.find((entry) => entry.tab.id === tabId)
 
@@ -304,6 +306,11 @@ export default function CustomerForm({ user, mode, original, liveCustomer, initi
       {!activeTab && !online && (
         <Alert color={saveBlocked ? 'red' : 'yellow'} variant="light" icon={<IconWifiOff size={18} />}
           title={saveBlocked ? t('customers.form.offline_blocked') : t('customers.form.offline_notice')} data-test-subj="customer-form-offline" />
+      )}
+      {qualityIssues.length > 0 && !activeTab && (
+        <Alert color="yellow" variant="light" icon={<IconAlertTriangle size={18} />} title={t('customers.quality.issues_title')} data-test-subj="customer-form-quality">
+          {qualityIssues.map((issue) => t(`customers.quality.issues.${issue}`, { defaultValue: issue })).join(', ')}
+        </Alert>
       )}
       {formError && !activeTab && (
         <ErrorAlert error={formError} data-test-subj="customer-form-error">

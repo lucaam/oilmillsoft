@@ -264,6 +264,17 @@ describe('saving', { timeout: 60_000 }, () => {
     await waitFor(() => expect(undoStore.getLastAction()).toMatchObject({ undo: { body: { is_olive_trader: false } } }))
   })
 
+  it('says what the server finds incomplete in the record, and nothing for a complete one', async () => {
+    renderPage()
+    const panel = await openEdit()
+    expect(within(panel).getByTestId('customer-form-quality')).toHaveTextContent('Da completare o correggere')
+    expect(within(panel).getByTestId('customer-form-quality')).toHaveTextContent('cellulare, email')
+    fireEvent.click(within(panel).getByTestId('customer-form-cancel'))
+    await waitFor(() => expect(flyout()).toBeNull())
+    const company = await openEdit('C0008')
+    expect(within(company).queryByTestId('customer-form-quality')).toBeNull()
+  })
+
   it('hides the olive trader switch from a customer the server sends without the field', async () => {
     renderPage()
     const panel = await openEdit()
