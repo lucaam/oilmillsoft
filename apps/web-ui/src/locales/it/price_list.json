@@ -33,7 +33,7 @@
       "delete_confirm": "Eliminare il listino \"{{name}}\"? Vengono eliminate anche le sue voci.",
       "deleted": "Listino eliminato",
       "in_use_title": "Listino in uso: duplicalo",
-      "in_use_text": "Addebiti chiusi usano questi prezzi: per cambiarli duplica il listino con una nuova data.",
+      "in_use_text": "Addebiti chiusi usano questi prezzi: per cambiare molitura e servizi duplica il listino con una nuova data. Sottoprodotti e prodotti finiti restano modificabili.",
       "read_only": "Solo gli amministratori modificano il listino.",
       "form_new": "Nuovo listino",
       "form_copy": "Duplica \"{{name}}\"",

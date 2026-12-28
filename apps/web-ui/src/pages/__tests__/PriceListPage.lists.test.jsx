@@ -126,15 +126,24 @@ describe('the price lists of the administrators', () => {
     await waitFor(() => expect(writes).toEqual([{ method: 'DELETE', path: '/price-lists/4/', body: null }]))
   })
 
-  it('cannot change the items of a list used by closed charges', async () => {
-    server([[/^GET \/price-lists\/$/, [LIST]], [/^GET \/price-lists\/4\/$/, { ...LIST, in_use: true }]])
+  it('change only the by-products and the finished products of a list used by closed charges', async () => {
+    const NOC = item({ id: 3, kind: 'by_product', code: 'NOC20', name: 'Nocciolino', unit: 'piece', by_product: 2, vat_rate: '22.00' })
+    server([
+      [/^GET \/price-lists\/$/, [LIST]],
+      [/^GET \/price-lists\/4\/$/, { ...LIST, in_use: true, items: [item(), NOC] }],
+      [/^GET \/byproducts\/$/, [{ id: 2, code: 'NOC', name: 'Nocciolino' }]],
+    ])
     renderUi(<PriceListPage user={ADMIN} />)
     expect(await screen.findByTestId('price-in-use-callout')).toBeInTheDocument()
-    expect(screen.getByTestId('price-item-row-MOL')).toBeInTheDocument()
-    expect(screen.queryByTestId('price-item-new')).toBeNull()
-    expect(screen.queryByTestId('price-item-edit')).toBeNull()
+    // the milling and the services price closed charges: frozen
+    expect(within(screen.getByTestId('price-item-row-MOL')).queryByTestId('price-item-edit')).toBeNull()
+    expect(within(screen.getByTestId('price-item-row-NOC20')).getByTestId('price-item-edit')).toBeInTheDocument()
     expect(screen.queryByTestId('price-list-delete')).toBeNull()
     expect(screen.getByTestId('price-list-copy')).toBeInTheDocument()
+    fireEvent.click(screen.getByTestId('price-item-new'))
+    const flyout = await screen.findByTestId('price-item-flyout')
+    const kinds = [...within(flyout).getByTestId('price-item-kind').querySelectorAll('option')].map((option) => option.value)
+    expect(kinds).toEqual(['by_product', 'finished_product'])
   })
 })
 

@@ -33,7 +33,7 @@
       "delete_confirm": "Delete the price list \"{{name}}\"? Its items are deleted too.",
       "deleted": "Price list deleted",
       "in_use_title": "Price list in use: duplicate it",
-      "in_use_text": "Closed charges use these prices: to change them, duplicate the list with a new date.",
+      "in_use_text": "Closed charges use these prices: to change the milling and the services, duplicate the list with a new date. By-products and finished products can still change.",
       "read_only": "Only administrators change the price list.",
       "form_new": "New price list",
       "form_copy": "Duplicate \"{{name}}\"",

@@ -22,6 +22,8 @@ const BY_PRODUCT = 'by_product'
 // an article of the packaged oil, sold at the counter at this price
 const FINISHED_PRODUCT = 'finished_product'
 const ITEM_KINDS = Object.freeze([...KINDS, BY_PRODUCT, FINISHED_PRODUCT])
+// the kinds no charge of a partita prices: still changed on a list that closed charges use
+const OUTSIDE_CHARGES = Object.freeze([BY_PRODUCT, FINISHED_PRODUCT])
 const kindLabel = (kind, t) => (kind === BY_PRODUCT ? t('price_list.kind_by_product') : t(`price_list.kinds.${kind}`))
 
 const formatDay = (value) => formatDateTime(`${value}T12:00:00`, { dateStyle: 'medium' })
@@ -110,6 +112,7 @@ function ListFormModal({ source, onClose, onSaved }) {
 }
 
 function ItemFlyout({ priceList, item, onClose, onSaved }) {
+  const kinds = priceList.in_use ? OUTSIDE_CHARGES : ITEM_KINDS
   const { t } = useTranslation()
   const [confirming, setConfirming] = useState(false)
   const [form, setForm] = useState(() => (item ? {
@@ -121,7 +124,7 @@ function ItemFlyout({ priceList, item, onClose, onSaved }) {
     vat_rate: decimalText(item.vat_rate),
     by_product: item.by_product ? String(item.by_product) : '',
     product_article: item.product_article ? String(item.product_article) : '',
-  } : { ...EMPTY_ITEM, position: (priceList.items?.length || 0) }))
+  } : { ...EMPTY_ITEM, ...(priceList.in_use ? { kind: BY_PRODUCT } : {}), position: (priceList.items?.length || 0) }))
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const set = (key, value) => setForm((previous) => ({ ...previous, [key]: value }))
@@ -244,7 +247,7 @@ function ItemFlyout({ priceList, item, onClose, onSaved }) {
         <form id="price-item-form" onSubmit={(event) => { event.preventDefault(); if (valid && !busy) save() }} noValidate>
           <Stack gap="sm">
             <ErrorAlert error={error} data-test-subj="price-item-error" />
-            <NativeSelect label={t('price_list.page.field_kind')} data={ITEM_KINDS.map((kind) => ({ value: kind, label: kindLabel(kind, t) }))} value={form.kind}
+            <NativeSelect label={t('price_list.page.field_kind')} data={kinds.map((kind) => ({ value: kind, label: kindLabel(kind, t) }))} value={form.kind}
               onChange={(event) => changeKind(event.currentTarget.value)} data-test-subj="price-item-kind" />
             {byProduct && (
               <NativeSelect label={t('price_list.field_by_product')} description={t('price_list.by_product_help')} error={byProductsError || null}
@@ -435,7 +438,9 @@ export default function PriceListPage({ user }) {
     }
   }
 
-  const editable = canWrite && detail && !detail.in_use
+  // a list that closed charges use keeps its milling and services: by-products and finished products still change
+  const editable = canWrite && detail
+  const itemEditable = (item) => !detail.in_use || OUTSIDE_CHARGES.includes(item.kind)
   const minimumText = (item) => {
     const parts = []
     if (item.minimum_quantity) parts.push(`${formatNumber(item.minimum_quantity, { maximumFractionDigits: 3 })} ${t(`price_list.units.${item.unit}`)}`)
@@ -466,6 +471,7 @@ export default function PriceListPage({ user }) {
     name: t('price_list.page.item_edit'),
     icon: IconPencil,
     isPrimary: true,
+    available: itemEditable,
     onClick: (item) => setItemForm({ item }),
     'data-test-subj': 'price-item-edit',
   }] : undefined
