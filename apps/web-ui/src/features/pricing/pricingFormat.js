@@ -1,7 +1,7 @@
-import { formatEuro, formatNumber } from '../../lib/format'
+import { apiDecimal, formatEuro, formatNumber } from '../../lib/format'
 
-// Display helpers of the price list and of the charges (F3). Values are the API's decimal
-// strings: quantities with 3 decimals, unit prices with 4, amounts at the cent.
+// Display helpers of the price list and of the charges. Values are the API's decimal strings:
+// quantities with 3 decimals, unit prices with 4, amounts at the cent.
 
 export const KINDS = Object.freeze(['milling', 'washing', 'defoliation', 'storage', 'container', 'other'])
 export const UNITS = Object.freeze(['kg', 'quintal', 'hour', 'piece', 'flat', 'kg_month'])
@@ -37,14 +37,14 @@ export const amountText = (value) => formatEuro(value)
 
 // A positive quantity typed with a dot or a comma, as the API wants it ("2.5"), or null.
 export function parseQuantity(text) {
-  const value = String(text ?? '').trim().replace(',', '.')
+  const value = apiDecimal(text)
   if (!/^\d+(\.\d{1,3})?$/.test(value)) return null
   return Number(value) > 0 ? value : null
 }
 
 // A price typed by an administrator: up to 4 decimals, not negative ("13.5"), or null.
 export function parsePrice(text, places = 4) {
-  const value = String(text ?? '').trim().replace(',', '.')
+  const value = apiDecimal(text)
   if (!new RegExp(`^\\d+(\\.\\d{1,${places}})?$`).test(value)) return null
   return value
 }

@@ -1,5 +1,4 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { EuiProvider } from '@elastic/eui'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const toasts = []
@@ -8,6 +7,7 @@ vi.mock('../../../notifications/NotificationProvider', () => ({
 }))
 
 import undoStore from '../../../lib/undoStore'
+import UiProvider from '../../../ui/UiProvider'
 import ChargesButton from '../ChargesButton'
 import RevenuePartitaLines from '../RevenuePartitaLines'
 import { lineDescription, parsePrice, parseQuantity, quantityText, unitPriceText } from '../pricingFormat'
@@ -21,7 +21,7 @@ const t = (key) => ({
   'price_list.charges.minimum_line': 'Integrazione al minimo',
 }[key] ?? key)
 
-const wrap = (node) => render(<EuiProvider colorMode="light">{node}</EuiProvider>)
+const wrap = (node) => render(<UiProvider env="test">{node}</UiProvider>)
 const office = { role: 'office', username: 'e2e.office' }
 const completed = { id: 7, queue_number: 12, status: 'completed', customer: { customer_number: 'C0005' } }
 
@@ -79,19 +79,19 @@ describe('ChargesButton', () => {
     const { container, rerender } = wrap(<ChargesButton ticket={completed} user={{ role: 'tablet' }} onChanged={vi.fn()} />)
     expect(container).toBeEmptyDOMElement()
     for (const [user, status] of [[{ role: 'forklift' }, 'completed'], [{ role: 'viewer' }, 'completed'], [office, 'queued'], [office, 'registered']]) {
-      rerender(<EuiProvider colorMode="light"><ChargesButton ticket={{ ...completed, status }} user={user} onChanged={vi.fn()} /></EuiProvider>)
+      rerender(<UiProvider env="test"><ChargesButton ticket={{ ...completed, status }} user={user} onChanged={vi.fn()} /></UiProvider>)
       expect(container).toBeEmptyDOMElement()
     }
-    rerender(<EuiProvider colorMode="light"><ChargesButton ticket={{ ...completed, status: 'milling' }} user={office} onChanged={vi.fn()} /></EuiProvider>)
+    rerender(<UiProvider env="test"><ChargesButton ticket={{ ...completed, status: 'milling' }} user={office} onChanged={vi.fn()} /></UiProvider>)
     expect(screen.getByTestId('charges-open')).toHaveTextContent('Addebiti')
-    rerender(<EuiProvider colorMode="light"><ChargesButton ticket={{ ...completed, charges_closed_at: '2026-11-13T10:00:00+01:00' }} user={office} onChanged={vi.fn()} /></EuiProvider>)
+    rerender(<UiProvider env="test"><ChargesButton ticket={{ ...completed, charges_closed_at: '2026-11-13T10:00:00+01:00' }} user={office} onChanged={vi.fn()} /></UiProvider>)
     expect(screen.getByTestId('charges-open')).toHaveTextContent('Addebiti (chiusi)')
     // back in the queue with charges: still reachable, to reopen or delete its lines
-    rerender(<EuiProvider colorMode="light"><ChargesButton ticket={{ ...completed, status: 'queued', charges_closed_at: '2026-11-13T10:00:00+01:00' }} user={office} onChanged={vi.fn()} /></EuiProvider>)
+    rerender(<UiProvider env="test"><ChargesButton ticket={{ ...completed, status: 'queued', charges_closed_at: '2026-11-13T10:00:00+01:00' }} user={office} onChanged={vi.fn()} /></UiProvider>)
     expect(screen.getByTestId('charges-open')).toBeInTheDocument()
-    rerender(<EuiProvider colorMode="light"><ChargesButton ticket={{ ...completed, status: 'queued', has_charges: true }} user={office} onChanged={vi.fn()} /></EuiProvider>)
+    rerender(<UiProvider env="test"><ChargesButton ticket={{ ...completed, status: 'queued', has_charges: true }} user={office} onChanged={vi.fn()} /></UiProvider>)
     expect(screen.getByTestId('charges-open')).toBeInTheDocument()
-    rerender(<EuiProvider colorMode="light"><ChargesButton ticket={{ ...completed, status: 'queued', has_charges: true }} user={{ role: 'tablet' }} onChanged={vi.fn()} /></EuiProvider>)
+    rerender(<UiProvider env="test"><ChargesButton ticket={{ ...completed, status: 'queued', has_charges: true }} user={{ role: 'tablet' }} onChanged={vi.fn()} /></UiProvider>)
     expect(container).toBeEmptyDOMElement()
     expect(fetchMock).not.toHaveBeenCalled() // nothing is loaded before the flyout opens
   })
@@ -127,7 +127,7 @@ describe('ChargesButton', () => {
     await waitFor(() => expect(within(flyout).getByTestId('charges-total')).toHaveTextContent('18,00'))
     expect(fetchMock.mock.calls[0][0]).toBe('/api/v1/queue-tickets/7/charges/')
 
-    fireEvent.click(within(flyout).getByTestId('comboBoxToggleListButton'))
+    fireEvent.click(within(flyout).getByTestId('charges-item'))
     fireEvent.click(await screen.findByTestId('charges-item-option-LAT5'))
     fireEvent.change(within(flyout).getByTestId('charges-qty'), { target: { value: '2' } })
     expect(undoStore.getLastAction()).toBeNull()
@@ -178,11 +178,11 @@ describe('ChargesButton', () => {
     fireEvent.click(screen.getByTestId('charges-open'))
     const flyout = await screen.findByTestId('charges-flyout')
     await within(flyout).findByTestId('charges-add')
-    fireEvent.click(within(flyout).getByTestId('comboBoxToggleListButton'))
+    fireEvent.click(within(flyout).getByTestId('charges-item'))
     fireEvent.click(await screen.findByTestId('charges-item-option-LAT5'))
     fireEvent.change(within(flyout).getByTestId('charges-qty'), { target: { value: '1' } })
     fireEvent.click(within(flyout).getByTestId('charges-add'))
-    await waitFor(() => expect(toasts.some((toast) => toast.color === 'danger')).toBe(true))
+    expect(await screen.findByText('Gli addebiti della partita sono chiusi.')).toBeInTheDocument()
     expect(undoStore.getLastAction()).toBeNull()
   })
 

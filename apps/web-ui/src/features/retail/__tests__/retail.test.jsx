@@ -1,5 +1,4 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { EuiProvider } from '@elastic/eui'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
@@ -16,6 +15,7 @@ import RetailPolicyPanel from '../RetailPolicyPanel'
 import SalesTab from '../SalesTab'
 import SaleTab from '../SaleTab'
 import { ApiError } from '../../../lib/api'
+import UiProvider from '../../../ui/UiProvider'
 import { cartCents, centsOf, fromCents, lineCents, nextNumber, restOf, retailErrorText, retailWarningText, splitOf } from '../retailModel'
 
 // WH-R (parere-ondata-h.md §5): the counter page and its tabs, the quick sale in two phases (the
@@ -26,7 +26,7 @@ const admin = { id: 1, role: 'admin' }
 const officeVoids = { id: 4, role: 'office', policy_roles: { retail_void_roles: 'staff' } }
 const response = (body, status = 200) => ({ ok: status < 400, status, headers: new Headers(), json: async () => body })
 const page = (results) => ({ count: results.length, next: null, previous: null, results })
-const wrap = (node, path = '/retail') => render(<EuiProvider colorMode="light"><MemoryRouter initialEntries={[path]}>{node}</MemoryRouter></EuiProvider>)
+const wrap = (node, path = '/retail') => render(<UiProvider env="test"><MemoryRouter initialEntries={[path]}>{node}</MemoryRouter></UiProvider>)
 
 function server(routes) {
   const writes = []

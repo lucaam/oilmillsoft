@@ -145,7 +145,8 @@
       "search_placeholder": "Numero (A/12), cliente",
       "empty_search": "Nessuna fattura trovata per «{{q}}».",
       "source": "Origine",
-      "all_sources": "Tutte le origini"
+      "all_sources": "Tutte le origini",
+      "select_page": "Scegli le fatture della pagina con il file"
     },
     "checks": {
       "errors_title_one": "{{count}} problema blocca la generazione",
@@ -395,7 +396,8 @@
       "originals_failed": "Impossibile cercare i documenti commerciali.",
       "fix_fields": "Correggi i campi evidenziati.",
       "date_from_original": "Non prima del {{date}}, la data del documento originale.",
-      "customer_help_original": "Il cliente del documento originale: vuoto, lo prende da lì."
+      "customer_help_original": "Il cliente del documento originale: vuoto, lo prende da lì.",
+      "originals_none": "Nessun documento commerciale trovato"
     },
     "customer": {
       "tab": "Fattura elettronica",

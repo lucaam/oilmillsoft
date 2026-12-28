@@ -1,5 +1,4 @@
 import { configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { EuiProvider } from '@elastic/eui'
 import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -14,6 +13,7 @@ const { partitaLines } = vi.hoisted(() => ({ partitaLines: vi.fn(() => null) }))
 vi.mock('../../features/pricing/RevenuePartitaLines', () => ({ default: partitaLines }))
 
 import RevenueTodayPage, { periodRange, revenueRow, shiftDay } from '../RevenueTodayPage'
+import UiProvider from '../../ui/UiProvider'
 
 const MARIO = {
   customer_id: 1,
@@ -51,11 +51,11 @@ beforeEach(() => {
 })
 
 const renderPage = (role = 'admin', entry = '/revenue_today?date_from=2026-11-13&date_to=2026-11-13') => render(
-  <EuiProvider colorMode="light">
+  <UiProvider env="test">
     <MemoryRouter initialEntries={[entry]}>
       <RevenueTodayPage user={{ role, username: `e2e.${role}` }} />
     </MemoryRouter>
-  </EuiProvider>,
+  </UiProvider>,
 )
 
 describe('revenue rows and periods', () => {

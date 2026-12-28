@@ -1,5 +1,4 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { EuiProvider } from '@elastic/eui'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -7,12 +6,18 @@ const toasts = []
 vi.mock('../../../notifications/NotificationProvider', () => ({
   useNotificationContext: () => ({ addToast: (toast) => toasts.push(toast) }),
 }))
-// the picker searches the customers on the server: a button that picks C0007 is enough here
+// the pickers search the customers on the server: a button that picks C0007 is enough here
 vi.mock('../../../components/CustomerComboBox', () => ({
   default: ({ onChange, 'data-test-subj': subj }) => <button type="button" data-test-subj={subj} onClick={() => onChange(7)}>pick</button>,
 }))
+vi.mock('../../../ui/CustomerPicker', () => ({
+  default: ({ onChange, error, 'data-test-subj': subj }) => (
+    <><button type="button" data-test-subj={subj} onClick={() => onChange(7)}>pick</button>{error && <span>{error}</span>}</>
+  ),
+}))
 
 import EInvoicesPage from '../../../pages/EInvoicesPage'
+import UiProvider from '../../../ui/UiProvider'
 import i18n from '../../../i18n'
 import { ROUTES } from '../../../routes'
 import CustomerEInvoicePanel, { customerEInvoiceTab } from '../CustomerEInvoicePanel'
@@ -43,11 +48,11 @@ function Location() {
   return <span data-test-subj="location">{`${location.pathname}${location.search}`}</span>
 }
 const wrap = (node, path = '/einvoices') => render(
-  <EuiProvider colorMode="light">
+  <UiProvider env="test">
     <MemoryRouter initialEntries={[path]}>
       <Routes><Route path="*" element={<>{node}<Location /></>} /></Routes>
     </MemoryRouter>
-  </EuiProvider>,
+  </UiProvider>,
 )
 
 // a fetch answering by "METHOD path?query" (regex) or path prefix; `writes` collects the writes
@@ -245,7 +250,7 @@ describe('EInvoicesPage', { timeout: 30_000 }, () => {
     ])
     wrap(<EInvoicesPage user={office} />, '/einvoices?tab=all')
     await screen.findByTestId('einvoice-row-5')
-    fireEvent.click(within(screen.getByTestId('einvoice-table')).getByTestId('pagination-button-next'))
+    fireEvent.click(within(screen.getByTestId('einvoice-table')).getByTestId('einvoice-pagination-next'))
     await waitFor(() => expect(reads()).toContain('/einvoices/?page=2&page_size=25'))
     fireEvent.change(screen.getByTestId('einvoice-filter-search'), { target: { value: 'A/' } })
     fireEvent.change(screen.getByTestId('einvoice-filter-search'), { target: { value: ' A/12 ' } })
@@ -299,7 +304,7 @@ describe('EInvoicesPage', { timeout: 30_000 }, () => {
     fireEvent.click(screen.getByTestId('einvoice-export-zip'))
     await waitFor(() => expect(click).toHaveBeenCalled())
     expect(writes[0]).toMatchObject({ method: 'POST', path: '/einvoices/export-zip/', body: { ids: [5] } })
-    expect(toasts.map((toast) => toast.title)).toContain('Archivio IT01234567897_00002.zip scaricato con 1 fattura.')
+    expect(await screen.findByText('Archivio IT01234567897_00002.zip scaricato con 1 fattura.')).toBeInTheDocument()
   })
 })
 
@@ -635,7 +640,7 @@ describe('a generated e-invoice', { timeout: 30_000 }, () => {
     const modal = await screen.findByTestId('einvoice-credit-note-modal')
     fireEvent.change(within(modal).getByTestId('einvoice-credit-note-reason'), { target: { value: 'corto' } })
     fireEvent.click(within(modal).getByTestId('einvoice-credit-note-confirm'))
-    expect(await within(modal).findByTestId('einvoice-credit-note-error')).toBeInTheDocument()
+    expect(await within(modal).findByText('Da 10 a 200 caratteri.')).toBeInTheDocument()
     expect(writes).toEqual([])
     fireEvent.change(within(modal).getByTestId('einvoice-credit-note-reason'), { target: { value: 'Prezzo della molitura errato' } })
     fireEvent.click(within(modal).getByTestId('einvoice-credit-note-confirm'))
@@ -927,7 +932,7 @@ describe('the lists that only fill a select', { timeout: 30_000 }, () => {
     const { unmount } = wrap(<RtDocumentFlyout user={admin} onClose={vi.fn()} />)
     const rt = (await screen.findAllByTestId('einvoice-rt')).at(-1)
     fireEvent.click(within(rt).getByTestId('einvoice-rt-kind-return'))
-    fireEvent.focus(within(rt).getByTestId('comboBoxSearchInput'))
+    fireEvent.focus(within(rt).getByTestId('einvoice-rt-original'))
     expect(await within(rt).findByText(/Impossibile cercare i documenti commerciali\. \(HTTP 500\)/)).toBeInTheDocument()
     unmount()
   })
@@ -1018,7 +1023,7 @@ describe('the commercial document of the RT', { timeout: 30_000 }, () => {
     })
     expect(writes[0].headers['Idempotency-Key']).toBeTruthy()
     await waitFor(() => expect(onClose).toHaveBeenCalled())
-    expect(toasts.map((toast) => toast.title)).toContain('Documento commerciale 0012-0034 registrato.')
+    expect(await screen.findByText('Documento commerciale 0012-0034 registrato.')).toBeInTheDocument()
     unmount()
 
     server([])
@@ -1042,7 +1047,7 @@ describe('the commercial document of the RT', { timeout: 30_000 }, () => {
   // the original among the sales of the search (a void is never an original), picked in the combo box
   async function pickOriginal(rt) {
     fireEvent.click(within(rt).getByTestId('einvoice-rt-kind-void'))
-    fireEvent.focus(within(rt).getByTestId('comboBoxSearchInput'))
+    fireEvent.focus(within(rt).getByTestId('einvoice-rt-original'))
     const option = await screen.findByRole('option', { name: /0012-0034/ })
     expect(screen.queryByRole('option', { name: /0012-0035/ })).toBeNull()
     fireEvent.click(option)
@@ -1187,7 +1192,7 @@ describe('the mill\'s FatturaPA data and the e-invoicing policy', { timeout: 30_
 
   it('is not shown to the office', () => {
     const { fetchMock } = server([])
-    const { container } = render(<EuiProvider colorMode="light"><MillEInvoiceDataPanel user={office} /></EuiProvider>)
+    const { container } = render(<UiProvider env="test"><MillEInvoiceDataPanel user={office} /></UiProvider>)
     expect(container).toBeEmptyDOMElement()
     expect(fetchMock).not.toHaveBeenCalled()
   })

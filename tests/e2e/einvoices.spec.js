@@ -183,7 +183,7 @@ test.describe('Fatturazione elettronica', () => {
       })
 
       await test.step('The issued tab lists it, delivered', async () => {
-        await page.locator('[data-test-subj="einvoice-flyout"] [data-test-subj="euiFlyoutCloseButton"]').click()
+        await page.locator('[data-test-subj="einvoice-flyout"] [data-test-subj="drawer-close"]').click()
         await page.locator('[data-test-subj="einvoice-tab-issued"]').click()
         const row = page.locator(`[data-test-subj="einvoice-row-${invoice.id}"]`)
         await expect(row).toContainText(invoice.number_text)
@@ -391,7 +391,7 @@ test.describe('Fatturazione elettronica', () => {
         await expect(page).toHaveURL(new RegExp(`tab=all&einvoice=${other.id}$`))
         await expect(create).toHaveCount(0)
         await expect(statusOf(page)).toHaveText(/^(Bozza|Draft)$/)
-        await page.locator('[data-test-subj="einvoice-flyout"] [data-test-subj="euiFlyoutCloseButton"]').click()
+        await page.locator('[data-test-subj="einvoice-flyout"] [data-test-subj="drawer-close"]').click()
       })
 
       let draft
@@ -426,7 +426,7 @@ test.describe('Fatturazione elettronica', () => {
         expect(body.issued_on).toMatch(/^\d{4}-\d{2}-\d{2}$/)
         await expect(flyout.locator('[data-test-subj="einvoice-form-series"]')).toHaveValue('D')
         await expect(flyout.locator('[data-test-subj="einvoice-form-date"]')).toHaveValue(body.issued_on)
-        await page.locator('[data-test-subj="einvoice-flyout"] [data-test-subj="euiFlyoutCloseButton"]').click()
+        await page.locator('[data-test-subj="einvoice-flyout"] [data-test-subj="drawer-close"]').click()
       })
 
       await test.step('The search finds the customer\'s drafts by its number', async () => {
@@ -553,7 +553,7 @@ test.describe('Fatturazione elettronica', () => {
         const [year, month, day] = yesterday.split('-')
         expect(xml).toContain(`<Data>${today}</Data>`)
         expect(xml).toContain(`<Causale>Data di effettuazione dell'operazione: ${day}/${month}/${year}</Causale>`)
-        await page.locator('[data-test-subj="einvoice-flyout"] [data-test-subj="euiFlyoutCloseButton"]').click()
+        await page.locator('[data-test-subj="einvoice-flyout"] [data-test-subj="drawer-close"]').click()
       })
 
       await test.step('A free deferred draft made immediate keeps its date (a free TD01 has no default of its own)', async () => {

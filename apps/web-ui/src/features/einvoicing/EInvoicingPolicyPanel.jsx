@@ -1,27 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import {
-  EuiButton,
-  EuiCallOut,
-  EuiFieldNumber,
-  EuiFieldText,
-  EuiFlexGroup,
-  EuiFlexItem,
-  EuiForm,
-  EuiFormRow,
-  EuiLoadingSpinner,
-  EuiPanel,
-  EuiSpacer,
-  EuiSwitch,
-  EuiText,
-  EuiTitle,
-} from '@elastic/eui'
+import { Button, Group, Loader, Paper, SimpleGrid, Stack, Switch, Text, TextInput, Title } from '@mantine/core'
+import { IconCircleCheck, IconLock } from '@tabler/icons-react'
 import { can } from '../../capabilities'
-import useLayoutMode, { TOUCH_TARGET } from '../../hooks/useLayoutMode'
 import { ApiError, apiFetch, describeError } from '../../lib/api'
 import { formatDateTime } from '../../lib/format'
 import { useOnlineOnly } from '../../offline/OnlineOnly'
+import { ErrorAlert } from '../../ui'
 import { POLICY_PATH } from './einvoicingApi'
+import RetryButton from './RetryButton'
 
 // the fields a PATCH may carry: never `adapters` nor `rt_adapters` (read-only: 400 invalid_policy)
 const FIELDS = Object.freeze(['einvoice_adapter', 'rt_adapter', 'einvoice_retention_years', 'bollo_charged_to_customer'])
@@ -34,23 +21,15 @@ const toForm = (data) => ({
   bollo_charged_to_customer: Boolean(data.bollo_charged_to_customer),
 })
 
-// The `einvoicing` section of the administrative rules (docs/specs/parere-ondata-g.md §0 G0-3,
-// §3.3-§3.7), `policy-einvoicing-panel`: the e-invoice adapter (`policy-einvoicing-adapter`,
-// `manual_xml_v1`: the office downloads the XML and uploads it to the SdI; an intermediary's
-// adapter is a later package), the cash register's (`policy-einvoicing-rt-adapter`, `manual`), the
-// retention years of the files (`policy-einvoicing-retention`, 10: art. 39 DPR 633/72, art. 2220
-// c.c.; the legal preservation is the intermediary's or the AdE's) and the stamp duty charged to
-// the customer with a line N1 (`policy-einvoicing-bollo`, off: a question for the commercialista).
-// The server validates the adapter names (400 `invalid_policy` with the errors per field) and
-// names those that exist (`adapters`, `rt_adapters`: shown read-only, `policy-einvoicing-adapters`
-// and `policy-einvoicing-rt-adapters`, never sent back). The
-// mill's own fiscal data stay in the settings (MillEInvoiceDataPanel). Owner: WG-F.
-// Contract: { user, onSaved }: GET /admin-policy/einvoicing/ (STAFF), PATCH with can(user,
-// 'einvoicing.policy') (ADMINS), `policy-einvoicing-save`; onSaved() after a PATCH accepted.
-// The content of the tab `admin-policies-tab-einvoicing` of AdminPoliciesPage.
+// The `einvoicing` section of the administrative rules: the e-invoice adapter (`manual_xml_v1`:
+// the office downloads the XML and uploads it to the SdI), the cash register's (`manual`), the
+// retention years of the files and the stamp duty charged to the customer. The server validates
+// the adapter names (400 `invalid_policy` with the errors per field) and names those that exist
+// (`adapters`, `rt_adapters`: read-only, never sent back). The mill's own fiscal data stay in the
+// settings. Props: { user, onSaved } (onSaved() after a PATCH accepted); the tab
+// `admin-policies-tab-einvoicing` of AdminPoliciesPage.
 export default function EInvoicingPolicyPanel({ user, onSaved }) {
   const { t } = useTranslation()
-  const { touch } = useLayoutMode()
   const offline = useOnlineOnly()
   const canWrite = can(user, 'einvoicing.policy')
   const [saved, setSaved] = useState(null)
@@ -81,14 +60,10 @@ export default function EInvoicingPolicyPanel({ user, onSaved }) {
     return () => { mounted.current = false }
   }, [load])
 
-  if (loadError && !saved) {
-    return (
-      <EuiCallOut color="danger" iconType="error" title={loadError} data-test-subj="policy-einvoicing-error">
-        <EuiButton size="s" onClick={load} data-test-subj="policy-einvoicing-retry">{t('einvoicing.retry')}</EuiButton>
-      </EuiCallOut>
-    )
-  }
-  if (!saved || !form) return <EuiLoadingSpinner size="l" data-test-subj="policy-einvoicing-loading" />
+  if (loadError && !saved) return <ErrorAlert error={loadError} data-test-subj="policy-einvoicing-error">
+        <RetryButton onClick={load} testSubj="policy-einvoicing-retry" label={t('einvoicing.retry')} />
+      </ErrorAlert>
+  if (!saved || !form) return <Loader data-test-subj="policy-einvoicing-loading" />
 
   const initial = toForm(saved)
   const changes = {}
@@ -146,74 +121,58 @@ export default function EInvoicingPolicyPanel({ user, onSaved }) {
       <span data-test-subj={testSubj}>{t('einvoicing.policy.available', { names: names.join(', ') })}</span>
     </>
   ) : help)
-
-  const row = (field, input, help) => {
-    const message = errors[field] || localErrors[field]
-    return (
-      <EuiFormRow label={t(`einvoicing.policy.${field}`)} helpText={help} isInvalid={Boolean(message)} error={message || undefined}>
-        {input}
-      </EuiFormRow>
-    )
-  }
+  const message = (field) => errors[field] || localErrors[field] || null
 
   return (
-    <EuiPanel hasBorder paddingSize="l" data-test-subj="policy-einvoicing-panel">
-      <EuiTitle size="s"><h2>{t('einvoicing.policy.title')}</h2></EuiTitle>
-      <EuiText size="s" color="subdued"><p>{t('einvoicing.policy.description')}</p></EuiText>
-      <EuiSpacer size="m" />
-      {!canWrite && (
-        <>
-          <EuiCallOut size="s" iconType="lock" title={t('einvoicing.policy.read_only')} data-test-subj="policy-einvoicing-read-only" />
-          <EuiSpacer size="m" />
-        </>
-      )}
-      <EuiForm component="form" onSubmit={save}>
-        <EuiFlexGroup gutterSize="l" wrap>
-          <EuiFlexItem style={{ minWidth: 220 }}>
-            {row('einvoice_adapter', (
-              <EuiFieldText maxLength={32} value={form.einvoice_adapter} disabled={!canWrite} isInvalid={Boolean(errors.einvoice_adapter || localErrors.einvoice_adapter)}
-                onChange={(event) => set('einvoice_adapter', event.target.value)} data-test-subj="policy-einvoicing-adapter" />
-            ), adapterHelp(t('einvoicing.policy.adapter_help'), namesOf(saved.adapters), 'policy-einvoicing-adapters'))}
-          </EuiFlexItem>
-          <EuiFlexItem style={{ minWidth: 220 }}>
-            {row('rt_adapter', (
-              <EuiFieldText maxLength={32} value={form.rt_adapter} disabled={!canWrite} isInvalid={Boolean(errors.rt_adapter || localErrors.rt_adapter)}
-                onChange={(event) => set('rt_adapter', event.target.value)} data-test-subj="policy-einvoicing-rt-adapter" />
-            ), adapterHelp(t('einvoicing.policy.rt_adapter_help'), namesOf(saved.rt_adapters), 'policy-einvoicing-rt-adapters'))}
-          </EuiFlexItem>
-          <EuiFlexItem style={{ minWidth: 220 }}>
-            {row('einvoice_retention_years', (
-              <EuiFieldNumber min={1} max={30} step={1} value={form.einvoice_retention_years} disabled={!canWrite}
-                onChange={(event) => set('einvoice_retention_years', event.target.value)} data-test-subj="policy-einvoicing-retention" />
-            ), t('einvoicing.policy.retention_help'))}
-          </EuiFlexItem>
-        </EuiFlexGroup>
-        {row('bollo_charged_to_customer', (
-          <EuiSwitch label={t('einvoicing.policy.bollo_label')} checked={form.bollo_charged_to_customer} disabled={!canWrite}
-            onChange={(event) => set('bollo_charged_to_customer', event.target.checked)} data-test-subj="policy-einvoicing-bollo" />
-        ), t('einvoicing.policy.bollo_help'))}
-        <EuiSpacer size="m" />
-        {saveError && <><EuiCallOut color="danger" iconType="error" size="s" title={saveError} data-test-subj="policy-einvoicing-save-error" /><EuiSpacer size="s" /></>}
-        {justSaved && <><EuiCallOut color="success" iconType="check" size="s" title={t('einvoicing.policy.saved')} data-test-subj="policy-einvoicing-saved" /><EuiSpacer size="s" /></>}
-        <EuiFlexGroup justifyContent="spaceBetween" alignItems="center" responsive={false} wrap>
-          <EuiFlexItem grow={false}>
-            {saved.updated_at && (
-              <EuiText size="xs" color="subdued"><p data-test-subj="policy-einvoicing-updated">
-                {t('einvoicing.policy.updated', { when: formatDateTime(saved.updated_at), who: saved.updated_by_username || '—' })}
-              </p></EuiText>
-            )}
-          </EuiFlexItem>
-          {canWrite && (
-            <EuiFlexItem grow={false}>
-              <EuiButton type="submit" fill isLoading={saving} isDisabled={!dirty || invalid || offline.disabled} css={touch ? TOUCH_TARGET : undefined}
-                data-test-subj="policy-einvoicing-save">
-                {t('einvoicing.policy.save')}
-              </EuiButton>
-            </EuiFlexItem>
+    <Paper withBorder p="lg" data-test-subj="policy-einvoicing-panel">
+      <form onSubmit={save}>
+        <Stack gap="md">
+          <div>
+            <Title order={2} size="h4">{t('einvoicing.policy.title')}</Title>
+            <Text size="sm" c="dimmed">{t('einvoicing.policy.description')}</Text>
+          </div>
+          {!canWrite && (
+            <Group gap={6} c="dimmed" data-test-subj="policy-einvoicing-read-only">
+              <IconLock size={16} aria-hidden />
+              <Text size="sm">{t('einvoicing.policy.read_only')}</Text>
+            </Group>
           )}
-        </EuiFlexGroup>
-        {offline.reason && <EuiText size="xs" color="subdued"><p>{offline.reason}</p></EuiText>}
-      </EuiForm>
-    </EuiPanel>
+          <SimpleGrid cols={{ base: 1, md: 3 }} spacing="lg">
+            <TextInput label={t('einvoicing.policy.einvoice_adapter')} maxLength={32} value={form.einvoice_adapter} disabled={!canWrite}
+              description={adapterHelp(t('einvoicing.policy.adapter_help'), namesOf(saved.adapters), 'policy-einvoicing-adapters')}
+              error={message('einvoice_adapter')} onChange={(event) => set('einvoice_adapter', event.currentTarget.value)} data-test-subj="policy-einvoicing-adapter" />
+            <TextInput label={t('einvoicing.policy.rt_adapter')} maxLength={32} value={form.rt_adapter} disabled={!canWrite}
+              description={adapterHelp(t('einvoicing.policy.rt_adapter_help'), namesOf(saved.rt_adapters), 'policy-einvoicing-rt-adapters')}
+              error={message('rt_adapter')} onChange={(event) => set('rt_adapter', event.currentTarget.value)} data-test-subj="policy-einvoicing-rt-adapter" />
+            {/* whole years: a number field, so the browser offers the arrows */}
+            <TextInput type="number" min={1} max={30} step={1} label={t('einvoicing.policy.einvoice_retention_years')} description={t('einvoicing.policy.retention_help')}
+              value={form.einvoice_retention_years} disabled={!canWrite} error={message('einvoice_retention_years')}
+              onChange={(event) => set('einvoice_retention_years', event.currentTarget.value)} data-test-subj="policy-einvoicing-retention" />
+          </SimpleGrid>
+          <Switch label={t('einvoicing.policy.bollo_label')} description={t('einvoicing.policy.bollo_help')} checked={form.bollo_charged_to_customer} disabled={!canWrite}
+            error={message('bollo_charged_to_customer')} onChange={(event) => set('bollo_charged_to_customer', event.currentTarget.checked)} data-test-subj="policy-einvoicing-bollo" />
+          <ErrorAlert error={saveError} data-test-subj="policy-einvoicing-save-error" />
+          {justSaved && (
+            <Group gap={6} c="green.8" data-test-subj="policy-einvoicing-saved">
+              <IconCircleCheck size={18} aria-hidden />
+              <Text size="sm">{t('einvoicing.policy.saved')}</Text>
+            </Group>
+          )}
+          <Group justify="space-between" align="center" wrap="wrap">
+            {saved.updated_at ? (
+              <Text size="xs" c="dimmed" data-test-subj="policy-einvoicing-updated">
+                {t('einvoicing.policy.updated', { when: formatDateTime(saved.updated_at), who: saved.updated_by_username || '—' })}
+              </Text>
+            ) : <span />}
+            {canWrite && (
+              <Button type="submit" loading={saving} disabled={!dirty || invalid || offline.disabled} data-test-subj="policy-einvoicing-save">
+                {t('einvoicing.policy.save')}
+              </Button>
+            )}
+          </Group>
+          {offline.reason && <Text size="xs" c="dimmed">{offline.reason}</Text>}
+        </Stack>
+      </form>
+    </Paper>
   )
 }

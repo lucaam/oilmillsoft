@@ -1,41 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useSearchParams } from 'react-router-dom'
-import moment from 'moment'
-import 'moment/locale/it'
-import {
-  EuiBasicTable,
-  EuiButton,
-  EuiButtonEmpty,
-  EuiCallOut,
-  EuiDatePicker,
-  EuiDatePickerRange,
-  EuiEmptyPrompt,
-  EuiFieldText,
-  EuiFilterButton,
-  EuiFilterGroup,
-  EuiFlexGrid,
-  EuiFlexGroup,
-  EuiFlexItem,
-  EuiForm,
-  EuiFormRow,
-  EuiModal,
-  EuiModalBody,
-  EuiModalFooter,
-  EuiModalHeader,
-  EuiModalHeaderTitle,
-  EuiPageTemplate,
-  EuiPanel,
-  EuiSpacer,
-  EuiStat,
-  EuiSwitch,
-  EuiText,
-} from '@elastic/eui'
+import { Alert, Box, Button, Group, Modal, Paper, SimpleGrid, Skeleton, Stack, Switch, Table, Text } from '@mantine/core'
+import { IconCalendarExclamation, IconChevronDown, IconChevronUp, IconCoin, IconDownload, IconPencil } from '@tabler/icons-react'
 import { can } from '../capabilities'
-import DataTable from '../components/DataTable'
-// Phase 2 slot (fase-2-funzioni-competitor.md §5.5, F3): the customer's partita lines.
 import RevenuePartitaLines from '../features/pricing/RevenuePartitaLines'
-import useLayoutMode, { TOUCH_TARGET } from '../hooks/useLayoutMode'
 import { ApiError, apiFetch, describeError, onDataChanged } from '../lib/api'
 import {
   averageDecimal,
@@ -51,11 +20,8 @@ import {
   toCsv,
   toNumber,
 } from '../lib/format'
-import { useNotificationContext } from '../notifications/NotificationProvider'
 import OnlineOnly, { useOnlineOnly } from '../offline/OnlineOnly'
-
-// the Italian locale only registers the month names: the global locale stays the default
-moment.locale('en')
+import { DataTable, DateField, DecimalInput, EmptyState, ErrorAlert, Page, notify } from '../ui'
 
 const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/
 const MAX_RANGE_DAYS = 366 // the server's limit (views/settings_dashboard.py _revenue_range)
@@ -71,8 +37,7 @@ export function shiftDay(iso, days) {
 const dayCount = (from, to) => Math.round((Date.parse(`${to}T12:00:00Z`) - Date.parse(`${from}T12:00:00Z`)) / 86_400_000) + 1
 const formatDay = (iso) => formatDateTime(`${iso}T12:00:00Z`, { day: '2-digit', month: '2-digit', year: 'numeric' })
 
-// The period presets of the toolbar (§2.3: Oggi / Ieri / Settimana = the last 7 days, as on
-// the dashboard).
+// The period presets of the toolbar: today, yesterday, the last 7 days (as on the dashboard).
 export function periodRange(period, today = millToday()) {
   if (period === 'yesterday') return [shiftDay(today, -1), shiftDay(today, -1)]
   if (period === 'week') return [shiftDay(today, -6), today]
@@ -110,9 +75,7 @@ export function revenueRow(row) {
 }
 
 export default function RevenueTodayPage({ user }) {
-  const { t, i18n } = useTranslation()
-  const { addToast } = useNotificationContext()
-  const { touch } = useLayoutMode()
+  const { t } = useTranslation()
   const offline = useOnlineOnly()
   const [searchParams, setSearchParams] = useSearchParams()
   const today = millToday()
@@ -149,7 +112,7 @@ export default function RevenueTodayPage({ user }) {
 
   const load = useCallback(async () => {
     if (rangeInvalid) {
-      // nothing is asked: the callout explains, the table must not spin forever
+      // nothing is asked: the warning explains, the table must not spin forever
       controllerRef.current?.abort()
       setLoading(false)
       return
@@ -205,27 +168,36 @@ export default function RevenueTodayPage({ user }) {
     setToggled({})
   }
 
-  const weighingColumns = [
-    { field: 'occurred_at', name: t('revenue_today.weighing_time'), render: (value) => formatTime(value, { seconds: true }) },
-    { field: 'net_kg', name: t('revenue_today.weighing_kg'), align: 'right', render: (value) => formatKg(value, 3) },
-    { field: 'price_per_kg', name: t('revenue_today.price_per_kg'), align: 'right', render: (value) => formatPricePerKg(value) },
-    { field: 'amount', name: t('revenue_today.amount'), align: 'right', render: (value, line) => formatEuro(value ?? line.estimated_price) },
-  ]
   const expandedRowMap = Object.fromEntries(rows.filter((row) => isExpanded(row.customer_id)).map((row) => [
     row.customer_id,
-    <div key={row.customer_id} data-test-subj="revenue-details-panel">
-      <EuiBasicTable
-        compressed
-        items={row.weighings || []}
-        columns={weighingColumns}
-        tableCaption={t('revenue_today.weighings')}
-        noItemsMessage={t('revenue_today.no_weighings')}
-      />
-      {/* F3 slot (features/pricing/RevenuePartitaLines): props { lines } = row.partita_lines of
-          GET /revenue/customers/ (minimum top-ups, services, containers; already included in
-          the row's amount_due), rendered under the customer's weighings in the details. */}
+    <Box key={row.customer_id} data-test-subj="revenue-details-panel">
+      <Table verticalSpacing={4} fz="sm" tabularNums>
+        <Table.Caption>{t('revenue_today.weighings')}</Table.Caption>
+        <Table.Thead>
+          <Table.Tr>
+            <Table.Th>{t('revenue_today.weighing_time')}</Table.Th>
+            <Table.Th ta="right">{t('revenue_today.weighing_kg')}</Table.Th>
+            <Table.Th ta="right">{t('revenue_today.price_per_kg')}</Table.Th>
+            <Table.Th ta="right">{t('revenue_today.amount')}</Table.Th>
+          </Table.Tr>
+        </Table.Thead>
+        <Table.Tbody>
+          {(row.weighings || []).length === 0 && (
+            <Table.Tr><Table.Td colSpan={4}><Text size="sm" c="dimmed">{t('revenue_today.no_weighings')}</Text></Table.Td></Table.Tr>
+          )}
+          {(row.weighings || []).map((line) => (
+            <Table.Tr key={line.id}>
+              <Table.Td>{formatTime(line.occurred_at, { seconds: true })}</Table.Td>
+              <Table.Td ta="right">{formatKg(line.net_kg, 3)}</Table.Td>
+              <Table.Td ta="right">{formatPricePerKg(line.price_per_kg)}</Table.Td>
+              <Table.Td ta="right">{formatEuro(line.amount ?? line.estimated_price)}</Table.Td>
+            </Table.Tr>
+          ))}
+        </Table.Tbody>
+      </Table>
+      {/* the partita lines (minimum top-ups, services, containers), already in the row's amount_due */}
       <RevenuePartitaLines lines={row.partita_lines} />
-    </div>,
+    </Box>,
   ]))
 
   const exportCsv = (list) => {
@@ -257,7 +229,7 @@ export default function RevenueTodayPage({ user }) {
     setPriceBlocked(null)
   }
 
-  // The repricing is all or nothing (F3): a weighing of a partita with closed charges (their
+  // The repricing is all or nothing: a weighing of a partita with closed charges (their
   // prices are a snapshot) refuses it with 409 charges_closed and the weighing_ids and
   // queue_ticket_ids concerned. The partite by their number: from the row's partita lines, else
   // read from the queue (an administrator's page); one that cannot be read is named by its id.
@@ -298,7 +270,7 @@ export default function RevenueTodayPage({ user }) {
         method: 'PATCH',
         body: { price_per_kg: normalizedPrice, date_from: dateFrom, date_to: dateTo },
       })
-      addToast({ title: t('revenue_today.price_updated'), text: priceTarget.customer_number || '', color: 'success' })
+      notify.success(t('revenue_today.price_updated'), priceTarget.customer_number || null)
       setPriceTarget(null)
       await load()
     } catch (requestError) {
@@ -317,11 +289,10 @@ export default function RevenueTodayPage({ user }) {
       hideable: false,
       mobileOptions: { header: false, enlarge: true },
       render: (_value, row) => (
-        <EuiText size="s">
-          <strong>{row.customer_name || t('revenue_today.unnamed_customer')}</strong>
-          <br />
-          <EuiText size="xs" color="subdued" component="span">{row.customer_number ? t('revenue_today.customer_code', { code: row.customer_number }) : t('revenue_today.no_customer_code')}</EuiText>
-        </EuiText>
+        <div>
+          <Text size="sm" fw={700}>{row.customer_name || t('revenue_today.unnamed_customer')}</Text>
+          <Text size="xs" c="dimmed">{row.customer_number ? t('revenue_today.customer_code', { code: row.customer_number }) : t('revenue_today.no_customer_code')}</Text>
+        </div>
       ),
     },
     { id: 'total_kg', field: 'total_kg_value', name: t('revenue_today.total_kg'), align: 'right', dataType: 'number', render: (_value, row) => formatKg(row.total_kg, 3) },
@@ -335,19 +306,20 @@ export default function RevenueTodayPage({ user }) {
     },
     { id: 'amount', field: 'amount_value', name: t('revenue_today.amount'), align: 'right', dataType: 'number', render: (_value, row) => formatEuro(row.amount_due) },
   ]
+  // the repricing next to the row's details: administrators reprice often, from the row itself
   const actions = canReprice ? [{
     name: t('revenue_today.edit_price'),
     description: offline.disabled ? t('revenue_today.price_offline') : t('revenue_today.edit_price'),
-    type: 'icon',
-    icon: 'pencil',
+    icon: IconPencil,
+    isPrimary: true,
     'data-test-subj': 'revenue-edit-price',
     enabled: () => !offline.disabled && !savingPrice,
     onClick: openPrice,
   }] : undefined
   const primaryAction = (row) => ({
     name: isExpanded(row.customer_id) ? t('revenue_today.hide_details') : t('revenue_today.details'),
-    icon: isExpanded(row.customer_id) ? 'arrowUp' : 'arrowDown',
-    color: 'text',
+    icon: isExpanded(row.customer_id) ? <IconChevronUp size={16} /> : <IconChevronDown size={16} />,
+    color: 'gray',
     onClick: toggleDetails,
     'data-test-subj': 'revenue-details',
   })
@@ -356,202 +328,141 @@ export default function RevenueTodayPage({ user }) {
     const [from, to] = periodRange(period, today)
     return from === dateFrom && to === dateTo
   })
-  const pickerLocale = i18n.language?.startsWith('it') ? 'it' : 'en'
-  const momentFrom = moment(dateFrom, 'YYYY-MM-DD', true)
-  const momentTo = moment(dateTo, 'YYYY-MM-DD', true)
-  const buttonCss = touch ? TOUCH_TARGET : undefined
   const title = dateFrom === dateTo ? formatDay(dateFrom) : `${formatDay(dateFrom)} – ${formatDay(dateTo)}`
 
   const toolbar = (
-    <EuiFlexGroup wrap gutterSize="m" alignItems="center" responsive={false} data-test-subj="revenue-toolbar">
-      <EuiFlexItem grow={false}>
-        <EuiFilterGroup aria-label={t('revenue_today.period')} data-test-subj="revenue-periods" css={touch ? { '.euiFilterButton__wrapper': TOUCH_TARGET } : undefined}>
-          {PERIODS.map((period) => (
-            <EuiFilterButton
-              key={period}
-              isToggle
-              isSelected={activePeriod === period}
-              hasActiveFilters={activePeriod === period}
-              onClick={() => setRange(...periodRange(period, today))}
-              data-test-subj={`revenue-period-${period}`}
-              css={buttonCss}
-            >
-              {t(`revenue_today.periods.${period}`)}
-            </EuiFilterButton>
-          ))}
-        </EuiFilterGroup>
-      </EuiFlexItem>
-      <EuiFlexItem grow={false} css={{ minWidth: '18rem' }}>
-        <EuiDatePickerRange
-          isInvalid={rangeInvalid}
-          data-test-subj="revenue-date-range"
-          startDateControl={(
-            <EuiDatePicker
-              selected={momentFrom.isValid() ? momentFrom : null}
-              onChange={(date) => { if (date?.isValid()) setRange(date.format('YYYY-MM-DD'), dateTo) }}
-              startDate={momentFrom}
-              endDate={momentTo}
-              dateFormat="DD/MM/YYYY"
-              locale={pickerLocale}
-              aria-label={t('revenue_today.date_from')}
-              data-test-subj="revenue-date-from"
-            />
-          )}
-          endDateControl={(
-            <EuiDatePicker
-              selected={momentTo.isValid() ? momentTo : null}
-              onChange={(date) => { if (date?.isValid()) setRange(dateFrom, date.format('YYYY-MM-DD')) }}
-              startDate={momentFrom}
-              endDate={momentTo}
-              dateFormat="DD/MM/YYYY"
-              locale={pickerLocale}
-              aria-label={t('revenue_today.date_to')}
-              data-test-subj="revenue-date-to"
-            />
-          )}
-        />
-      </EuiFlexItem>
-      <EuiFlexItem grow={false}>
-        <EuiSwitch
-          label={t('revenue_today.group_weighings')}
-          data-test-subj="revenue-group-weighings"
-          checked={groupWeighings}
-          onChange={(event) => changeGrouping(event.target.checked)}
-        />
-      </EuiFlexItem>
-    </EuiFlexGroup>
+    <Group gap="md" align="flex-end" wrap="wrap" data-test-subj="revenue-toolbar">
+      <Button.Group aria-label={t('revenue_today.period')} data-test-subj="revenue-periods">
+        {PERIODS.map((period) => (
+          <Button
+            key={period}
+            variant={activePeriod === period ? 'filled' : 'default'}
+            aria-pressed={activePeriod === period}
+            onClick={() => setRange(...periodRange(period, today))}
+            data-test-subj={`revenue-period-${period}`}
+          >
+            {t(`revenue_today.periods.${period}`)}
+          </Button>
+        ))}
+      </Button.Group>
+      <Group gap="xs" align="flex-end" wrap="nowrap" data-test-subj="revenue-date-range">
+        <DateField aria-label={t('revenue_today.date_from')} value={dateFrom} error={rangeInvalid}
+          onChange={(value) => { if (ISO_DAY.test(value)) setRange(value, dateTo) }} data-test-subj="revenue-date-from" />
+        <Text c="dimmed" pb={8}>–</Text>
+        <DateField aria-label={t('revenue_today.date_to')} value={dateTo} error={rangeInvalid}
+          onChange={(value) => { if (ISO_DAY.test(value)) setRange(dateFrom, value) }} data-test-subj="revenue-date-to" />
+      </Group>
+      <Switch mb={8} label={t('revenue_today.group_weighings')} checked={groupWeighings} onChange={(event) => changeGrouping(event.currentTarget.checked)}
+        data-test-subj="revenue-group-weighings" />
+    </Group>
   )
 
-  const stat = (key, value, description, color) => (
-    <EuiFlexItem>
-      <EuiPanel paddingSize="m" hasBorder>
-        <EuiStat title={value} description={description} titleColor={color} isLoading={statsLoading} data-test-subj={`revenue-stat-${key}`} />
-      </EuiPanel>
-    </EuiFlexItem>
-  )
   const noData = !current && !loading
+  const stat = (key, value, description) => (
+    <Paper withBorder p="md" data-test-subj={`revenue-stat-${key}`}>
+      {statsLoading ? <Skeleton height={28} width="60%" /> : <Text fz={24} fw={700} lh={1.2}>{value}</Text>}
+      <Text size="sm" c="dimmed">{description}</Text>
+    </Paper>
+  )
 
   return (
-    <>
-      <EuiPageTemplate.Header
-        pageTitle={t('revenue_today.title', { date: title })}
-        description={current ? t('revenue_today.summary_line', { customers: rows.length, kg: formatKg(totalKg, 1) }) : undefined}
-        rightSideItems={[
-          <EuiButton key="csv" fill iconType="export" size={touch ? 'm' : 's'} css={buttonCss} isDisabled={rows.length === 0} onClick={() => exportCsv(rows)} data-test-subj="revenue-export">
-            {t('revenue_today.export_csv')}
-          </EuiButton>,
+    <Page
+      title={t('revenue_today.title', { date: title })}
+      description={current ? t('revenue_today.summary_line', { customers: rows.length, kg: formatKg(totalKg, 1) }) : undefined}
+      help="revenue_today"
+      actions={(
+        <Button leftSection={<IconDownload size={16} />} disabled={rows.length === 0} onClick={() => exportCsv(rows)} data-test-subj="revenue-export">
+          {t('revenue_today.export_csv')}
+        </Button>
+      )}
+    >
+      <SimpleGrid cols={{ base: 2, md: 4 }} spacing="md">
+        {stat('total', noData ? '—' : formatEuro(totalAmount), t('revenue_today.stats.total'))}
+        {stat('olives', noData ? '—' : formatKg(totalKg, 1), t('revenue_today.stats.olives'))}
+        {stat('with_price', noData ? '—' : String(pricedRows.length), t('revenue_today.stats.with_price'))}
+        {stat('avg_price', noData || averagePrice === null ? '—' : formatPricePerKg(averagePrice), t('revenue_today.stats.avg_price'))}
+      </SimpleGrid>
+      {rangeInvalid && (
+        <Alert color="yellow" variant="light" icon={<IconCalendarExclamation size={18} />} title={t('revenue_today.range_invalid', { days: MAX_RANGE_DAYS })}
+          data-test-subj="revenue-range-invalid" />
+      )}
+      <DataTable
+        tableId="revenue"
+        urlState
+        toolbar={toolbar}
+        loading={loading}
+        error={error || undefined}
+        onRetry={load}
+        stale={error && current ? lastLoaded : undefined}
+        items={rows}
+        columns={columns}
+        actions={actions}
+        primaryAction={primaryAction}
+        quickFilters={[
+          { id: 'missing_price', label: t('revenue_today.quick_filters.missing_price'), clause: 'is:missing_price' },
+          { id: 'has_weighings', label: t('revenue_today.quick_filters.has_weighings'), clause: 'is:has_weighings' },
         ]}
+        bulkActions={[{ name: t('revenue_today.export_csv'), icon: IconDownload, 'data-test-subj': 'revenue-bulk-export', onClick: (selected) => exportCsv(selected) }]}
+        itemId="customer_id"
+        rowHeader="customer_name"
+        itemIdToExpandedRowMap={expandedRowMap}
+        caption={t('revenue_today.caption')}
+        searchProps={{ placeholder: t('revenue_today.search') }}
+        // the biggest amounts first
+        initialSort={{ field: 'amount_value', direction: 'desc' }}
+        noItemsMessage={<EmptyState compact icon={<IconCoin size={28} stroke={1.5} />} title={t('revenue_today.none_in_period')} />}
+        rowProps={(row) => ({ 'data-test-subj': `revenue-row-${row.customer_number || row.customer_id}` })}
       />
-      <EuiPageTemplate.Section>
-        <EuiFlexGrid columns={4} gutterSize="m">
-          {stat('total', noData ? '—' : formatEuro(totalAmount), t('revenue_today.stats.total'), 'primary')}
-          {stat('olives', noData ? '—' : formatKg(totalKg, 1), t('revenue_today.stats.olives'), 'accent')}
-          {stat('with_price', noData ? '—' : String(pricedRows.length), t('revenue_today.stats.with_price'), 'default')}
-          {stat('avg_price', noData || averagePrice === null ? '—' : formatPricePerKg(averagePrice), t('revenue_today.stats.avg_price'), 'default')}
-        </EuiFlexGrid>
-
-        <EuiSpacer size="l" />
-        {rangeInvalid && (
-          <>
-            <EuiCallOut color="warning" iconType="calendar" size="s" title={t('revenue_today.range_invalid', { days: MAX_RANGE_DAYS })} data-test-subj="revenue-range-invalid" />
-            <EuiSpacer size="m" />
-          </>
-        )}
-
-        <DataTable
-          tableId="revenue"
-          urlState
-          toolbar={toolbar}
-          loading={loading}
-          error={error || undefined}
-          onRetry={load}
-          stale={error && current ? lastLoaded : undefined}
-          items={rows}
-          columns={columns}
-          actions={actions}
-          primaryAction={primaryAction}
-          quickFilters={[
-            { id: 'missing_price', label: t('revenue_today.quick_filters.missing_price'), clause: 'is:missing_price' },
-            { id: 'has_weighings', label: t('revenue_today.quick_filters.has_weighings'), clause: 'is:has_weighings' },
-          ]}
-          bulkActions={[{ name: t('revenue_today.export_csv'), icon: 'export', 'data-test-subj': 'revenue-bulk-export', onClick: (selected) => exportCsv(selected) }]}
-          itemId="customer_id"
-          rowHeader="customer_name"
-          itemIdToExpandedRowMap={expandedRowMap}
-          caption={t('revenue_today.caption')}
-          searchProps={{ placeholder: t('revenue_today.search') }}
-          // "Top 10" is the default order: the biggest amounts first
-          initialSort={{ field: 'amount_value', direction: 'desc' }}
-          noItemsMessage={<EuiEmptyPrompt iconType="money" titleSize="xs" title={<h3>{t('revenue_today.none_in_period')}</h3>} />}
-          rowProps={(row) => ({ 'data-test-subj': `revenue-row-${row.customer_number || row.customer_id}` })}
-        />
-      </EuiPageTemplate.Section>
 
       {priceTarget && (
-        <EuiModal onClose={closePrice} maxWidth={520} data-test-subj="revenue-price-modal" aria-labelledby="revenue-price-title">
-          <EuiModalHeader>
-            <EuiModalHeaderTitle id="revenue-price-title">
-              {t('revenue_today.edit_price_for', { customer: priceTarget.customer_number || priceTarget.customer_name || '' })}
-            </EuiModalHeaderTitle>
-          </EuiModalHeader>
-          <EuiModalBody>
-            <EuiText size="s">
-              <p>{t('revenue_today.edit_price_scope', { count: (priceTarget.weighings || []).length, kg: formatKg(priceTarget.total_kg, 3), period: title })}</p>
-            </EuiText>
-            <EuiSpacer size="m" />
-            <EuiForm component="form" id="revenue-price-form" onSubmit={savePrice} isInvalid={Boolean(priceError)} error={priceError || undefined}>
-              <EuiFormRow label={t('revenue_today.price_per_kg')} helpText={t('revenue_today.price_hint')} fullWidth>
-                <EuiFieldText
-                  fullWidth
-                  inputMode="decimal"
-                  prepend="€"
-                  append="/kg"
-                  value={priceValue}
-                  isInvalid={priceValue !== '' && !priceValid}
-                  onChange={(event) => { setPriceValue(event.target.value); setPriceError('') }}
-                  data-test-subj="revenue-price-input"
-                />
-              </EuiFormRow>
-            </EuiForm>
-            {previewAmount !== null && (
-              <>
-                <EuiSpacer size="s" />
-                <EuiText size="s" data-test-subj="revenue-price-preview"><p>{t('revenue_today.price_preview', { amount: formatEuro(previewAmount) })}</p></EuiText>
-              </>
-            )}
-            {priceBlocked && (
-              <>
-                <EuiSpacer size="m" />
-                <EuiCallOut color="danger" iconType="lock" size="s" title={t('revenue_today.reprice_blocked_title')} data-test-subj="revenue-price-blocked">
-                  <p>{t('revenue_today.reprice_blocked_text')}</p>
+        <Modal opened onClose={closePrice} title={t('revenue_today.edit_price_for', { customer: priceTarget.customer_number || priceTarget.customer_name || '' })}
+          attributes={{ content: { 'data-test-subj': 'revenue-price-modal' } }}>
+          <form onSubmit={savePrice} noValidate>
+            <Stack gap="md">
+              <Text size="sm">{t('revenue_today.edit_price_scope', { count: (priceTarget.weighings || []).length, kg: formatKg(priceTarget.total_kg, 3), period: title })}</Text>
+              <DecimalInput
+                label={t('revenue_today.price_per_kg')}
+                description={t('revenue_today.price_hint')}
+                unit="€/kg"
+                value={priceValue}
+                error={priceError || (priceValue !== '' && !priceValid)}
+                onChange={(value) => { setPriceValue(value); setPriceError('') }}
+                data-test-subj="revenue-price-input"
+              />
+              {previewAmount !== null && (
+                <Text size="sm" data-test-subj="revenue-price-preview">{t('revenue_today.price_preview', { amount: formatEuro(previewAmount) })}</Text>
+              )}
+              {priceBlocked && (
+                <ErrorAlert error={t('revenue_today.reprice_blocked_title')} data-test-subj="revenue-price-blocked">
+                  <Text size="sm">{t('revenue_today.reprice_blocked_text')}</Text>
                   {priceBlocked.tickets.length > 0 && (
-                    <p data-test-subj="revenue-price-blocked-partite">
+                    <Text size="sm" data-test-subj="revenue-price-blocked-partite">
                       {t('revenue_today.reprice_blocked_partite', {
                         list: priceBlocked.tickets.map(({ id, number }) => (number != null
                           ? t('revenue_today.reprice_blocked_partita', { number })
                           : t('revenue_today.reprice_blocked_partita_id', { id }))).join(', '),
                       })}
-                    </p>
+                    </Text>
                   )}
                   {priceBlocked.weighingIds.length > 0 && (
-                    <p data-test-subj="revenue-price-blocked-weighings">
+                    <Text size="sm" data-test-subj="revenue-price-blocked-weighings">
                       {t('revenue_today.reprice_blocked_weighings', { list: priceBlocked.weighingIds.join(', ') })}
-                    </p>
+                    </Text>
                   )}
-                </EuiCallOut>
-              </>
-            )}
-          </EuiModalBody>
-          <EuiModalFooter>
-            <EuiButtonEmpty css={buttonCss} onClick={closePrice} data-test-subj="revenue-price-cancel">{t('revenue_today.cancel')}</EuiButtonEmpty>
-            <OnlineOnly>
-              <EuiButton type="submit" form="revenue-price-form" fill css={buttonCss} isLoading={savingPrice} isDisabled={savingPrice || !priceValid} data-test-subj="revenue-price-save">
-                {t('revenue_today.apply_price')}
-              </EuiButton>
-            </OnlineOnly>
-          </EuiModalFooter>
-        </EuiModal>
+                </ErrorAlert>
+              )}
+              <Group justify="flex-end" gap="sm">
+                <Button variant="default" onClick={closePrice} data-test-subj="revenue-price-cancel">{t('revenue_today.cancel')}</Button>
+                <OnlineOnly>
+                  <Button type="submit" loading={savingPrice} disabled={savingPrice || !priceValid} data-test-subj="revenue-price-save">
+                    {t('revenue_today.apply_price')}
+                  </Button>
+                </OnlineOnly>
+              </Group>
+            </Stack>
+          </form>
+        </Modal>
       )}
-    </>
+    </Page>
   )
 }
