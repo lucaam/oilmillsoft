@@ -158,7 +158,8 @@
       "voided": "Inventory voided",
       "voided_label": "Voided",
       "void_failed": "Could not void the inventory.",
-      "book_failed": "Theoretical stock unavailable: the server computes the difference."
+      "book_failed": "Theoretical stock unavailable: the server computes the difference.",
+      "download_report": "Download the report"
     },
     "opening": {
       "new": "Opening balance",
@@ -486,7 +487,8 @@
       "revoke": "Revoke",
       "revoke_title": "Revoke the ordinance",
       "revoke_failed": "Could not revoke the ordinance.",
-      "revoked_toast": "Ordinance revoked"
+      "revoked_toast": "Ordinance revoked",
+      "download_report": "Download the technical report"
     },
     "policy": {
       "load_failed": "Could not load the rules.",
@@ -520,6 +522,8 @@
       "valid_from": "In force from",
       "verified": "Verified",
       "rule_set_notes": "Notes"
-    }
+    },
+    "download_fir": "Download the FIR",
+    "download_failed": "The file could not be downloaded."
   }
 }

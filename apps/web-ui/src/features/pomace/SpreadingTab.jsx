@@ -8,7 +8,7 @@ import { openPdf } from '../../lib/print'
 import OnlineOnly, { useOnlineOnly } from '../../offline/OnlineOnly'
 import { DataTable, EmptyState, ErrorAlert, Notice, ReasonModal, StatusBadge, notify } from '../../ui'
 import { downloadCsv, useSubmissionKeys } from '../credits/creditsApi'
-import { PAGE_SIZE, REASON_MIN, SPREADING, cadastre, errorText, haText, m3Text, warningsText } from './pomaceApi'
+import { PAGE_SIZE, REASON_MIN, SPREADING, cadastre, downloadFile, errorText, haText, m3Text, warningsText } from './pomaceApi'
 import { EventModal, NoticeFlyout, OrdinanceModal, ParcelFlyout, ReportModal, SendModal } from './SpreadingForms'
 
 const SUBTABS = Object.freeze(['parcels', 'notices', 'events', 'ordinances'])
@@ -94,6 +94,14 @@ export default function SpreadingTab({ user }) {
     }
   }
 
+  const downloadReport = async (notice) => {
+    try {
+      await downloadFile(`${SPREADING.notices}${notice.id}/report/`, `relazione-tecnica-${notice.id}`)
+    } catch (err) {
+      notify.error(errorText(err, 'pomace.download_failed'))
+    }
+  }
+
   const exportCsv = async () => {
     try {
       await downloadCsv(SPREADING.export, 'registro-spandimenti.csv')
@@ -159,7 +167,17 @@ export default function SpreadingTab({ user }) {
     ) },
     { name: t('pomace.spreading.planned'), render: (row) => `${m3Text(row.planned_m3.vegetation_water)} · ${m3Text(row.planned_m3.wet_pomace)}` },
     // art. 3: the technical report goes with every notice, AV1 or AVS
-    { name: t('pomace.spreading.report'), render: (row) => (row.has_report ? t('pomace.yes') : (
+    { name: t('pomace.spreading.report'), render: (row) => (row.has_report ? (
+      <Group gap={4} wrap="nowrap">
+        <span>{t('pomace.yes')}</span>
+        <Tooltip label={t('pomace.spreading.download_report')}>
+          <ActionIcon size="sm" variant="subtle" aria-label={t('pomace.spreading.download_report')} onClick={() => downloadReport(row)}
+            data-test-subj={`spreading-notice-report-download-${row.id}`}>
+            <IconDownload size={16} />
+          </ActionIcon>
+        </Tooltip>
+      </Group>
+    ) : (
       <StatusBadge tone="warning" data-test-subj={`spreading-notice-report-missing-${row.id}`}>{t('pomace.spreading.report_missing_short')}</StatusBadge>
     )) },
   ]

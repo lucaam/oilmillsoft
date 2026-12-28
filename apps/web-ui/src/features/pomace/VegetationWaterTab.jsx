@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Box, Button, Checkbox, FileInput, Group, NativeSelect, Pagination, Skeleton, Stack, Text, TextInput, Title } from '@mantine/core'
-import { IconRefresh } from '@tabler/icons-react'
+import { ActionIcon, Box, Button, Checkbox, FileInput, Group, NativeSelect, Pagination, Skeleton, Stack, Text, TextInput, Title, Tooltip } from '@mantine/core'
+import { IconDownload, IconRefresh } from '@tabler/icons-react'
 import { can } from '../../capabilities'
 import { ApiError, apiFetch, onDataChanged } from '../../lib/api'
 import { formatDateTime, millToday } from '../../lib/format'
@@ -9,7 +9,7 @@ import OnlineOnly from '../../offline/OnlineOnly'
 import { CustomerPicker, DataTable, DateField, DecimalInput, ErrorAlert, Notice, ReasonModal, StatusBadge, notify } from '../../ui'
 import FormPanel from '../byproducts/FormPanel'
 import { newIdempotencyKey, useSubmissionKeys } from '../credits/creditsApi'
-import { PAGE_SIZE, REASON_KINDS, REASON_MIN, WATER, WATER_KINDS, errorText, m3Text, parseM3, warningsText, writeBody } from './pomaceApi'
+import { PAGE_SIZE, REASON_KINDS, REASON_MIN, WATER, WATER_KINDS, downloadFile, errorText, m3Text, parseM3, warningsText, writeBody } from './pomaceApi'
 
 const AGE_TONES = { ok: 'success', warning: 'warning', over: 'danger' }
 const EER = /^\d{6}\*?$/
@@ -64,6 +64,14 @@ export default function VegetationWaterTab({ user }) {
       throw errorText(err, 'pomace.reverse_failed')
     }
     done(t('pomace.reversed'))
+  }
+
+  const downloadFir = async (row) => {
+    try {
+      await downloadFile(`${WATER.movements}${row.id}/fir/`, `fir-acque-${row.id}`)
+    } catch (err) {
+      notify.error(errorText(err, 'pomace.download_failed'))
+    }
   }
 
   if (error && !containers) {
@@ -124,8 +132,24 @@ export default function VegetationWaterTab({ user }) {
       <span data-test-subj={`vegwater-kind-${row.id}`}>{t(`pomace.water.kinds.${kind}`)}{kind === 'production' ? ` · ${row.measured ? t('pomace.water.measured') : t('pomace.water.estimated')}` : ''}</span>
     ) },
     { field: 'signed_m3', name: t('pomace.water.m3'), align: 'right', render: (value, row) => <span data-test-subj={`vegwater-m3-${row.id}`}>{m3Text(value)}</span> },
-    { name: t('pomace.columns.document'), render: (row) => (row.fir_number ? t('pomace.fir_label', { number: row.fir_number, eer: row.eer_code })
-      : (row.ticket ? t('pomace.partita', { number: row.ticket.queue_number }) : (row.reason || '—'))) },
+    {
+      name: t('pomace.columns.document'),
+      render: (row) => {
+        if (!row.fir_number) return row.ticket ? t('pomace.partita', { number: row.ticket.queue_number }) : (row.reason || '—')
+        return (
+          <Group gap={4} wrap="nowrap">
+            <span>{t('pomace.fir_label', { number: row.fir_number, eer: row.eer_code })}</span>
+            {row.has_fir && (
+              <Tooltip label={t('pomace.download_fir')}>
+                <ActionIcon size="sm" variant="subtle" aria-label={t('pomace.download_fir')} onClick={() => downloadFir(row)} data-test-subj={`vegwater-fir-download-${row.id}`}>
+                  <IconDownload size={16} />
+                </ActionIcon>
+              </Tooltip>
+            )}
+          </Group>
+        )
+      },
+    },
   ]
   const actions = [
     {

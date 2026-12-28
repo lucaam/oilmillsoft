@@ -3,6 +3,7 @@
 // decimals, m³ with 3, hectares with 4: never floats) and the body of a write with a file.
 import i18n from '../../i18n'
 import { ApiError, describeError } from '../../lib/api'
+import { downloadApiFile } from '../../lib/download'
 import { formatNumber } from '../../lib/format'
 
 export const POMACE = Object.freeze({
@@ -77,6 +78,10 @@ export function errorText(error, fallbackKey) {
   }
   return describeError(error, i18n.t(fallbackKey))
 }
+
+// A file of the protected archive (a FIR, a report) saved to disk with the server's name, never
+// opened in a tab of the app
+export const downloadFile = (path, fallbackName) => downloadApiFile(path, fallbackName)
 
 // The warnings of an answer, one sentence each (`pomace.warnings.<code>`)
 export const warningsText = (warnings = []) => warnings

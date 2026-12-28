@@ -938,3 +938,78 @@ describe('the forms that read before they write', { timeout: 20_000 }, () => {
     await waitFor(() => expect(posts(calls)).toHaveLength(1))
   })
 })
+
+// Saves the a[download] clicks of lib/download.js in `saved` while `fn` runs.
+async function withDownloads(fn) {
+  const saved = []
+  const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function recordClick() { saved.push(this.download) })
+  const { createObjectURL, revokeObjectURL } = URL
+  URL.createObjectURL = vi.fn(() => 'blob:pomace')
+  URL.revokeObjectURL = vi.fn()
+  try {
+    await fn(saved)
+  } finally {
+    click.mockRestore()
+    URL.createObjectURL = createObjectURL
+    URL.revokeObjectURL = revokeObjectURL
+  }
+}
+const archived = (name) => ({ __raw: { ok: true, status: 200, json: async () => null, blob: async () => new Blob(['%PDF'], { type: 'application/pdf' }),
+  headers: new Headers({ 'Content-Type': 'application/pdf', 'Content-Disposition': `attachment; filename="${name}"` }) } })
+
+describe('the files uploaded with the pomace, the water and the notices', { timeout: 20_000 }, () => {
+  it('downloads the FIR of a waste exit and the report of an inventory, to disk', async () => {
+    const waste = movement({ destination: 'waste', code: null, fir_number: 'FIR 1', eer_code: '020301', has_fir: true, ddt_allowed: false, counterparty: null })
+    const calls = server({ 'GET /pomace/summary/': summary(), 'GET /pomace/movements/': { results: [waste], count: 1 },
+      'GET /pomace/inventories/': { results: [inventory({ has_report: true })], count: 1 },
+      'GET /pomace/movements/7/fir/': archived('fir-020301.pdf'), 'GET /pomace/inventories/1/report/': archived('verbale.pdf') })
+    await withDownloads(async (saved) => {
+      wrap(<PomaceTab user={office} />)
+      fireEvent.click(await screen.findByTestId('pomace-fir-download-7'))
+      await waitFor(() => expect(saved).toEqual(['fir-020301.pdf']))
+      fireEvent.click(screen.getByTestId('pomace-inventory-report-download-1'))
+      await waitFor(() => expect(saved).toEqual(['fir-020301.pdf', 'verbale.pdf']))
+    })
+    expect(calls.filter((call) => /\/(fir|report)\/$/.test(call.path)).map((call) => `${call.method} ${call.path}`))
+      .toEqual(['GET /pomace/movements/7/fir/', 'GET /pomace/inventories/1/report/'])
+  })
+
+  it('offers no download without a file, and says so when the download fails', async () => {
+    const waste = movement({ destination: 'waste', code: null, fir_number: 'FIR 1', eer_code: '020301', has_fir: true, ddt_allowed: false })
+    server({ 'GET /pomace/summary/': summary(), 'GET /pomace/movements/': { results: [waste, movement({ id: 8 })], count: 2 },
+      'GET /pomace/inventories/': { results: [inventory()], count: 1 }, 'GET /pomace/movements/7/fir/': [{ detail: 'File non trovato.', code: 'not_found' }, 404] })
+    wrap(<PomaceTab user={office} />)
+    expect(await screen.findByTestId('pomace-movement-row-8')).toBeInTheDocument()
+    expect(screen.queryByTestId('pomace-fir-download-8')).toBeNull()
+    expect(screen.queryByTestId('pomace-inventory-report-download-1')).toBeNull()
+    fireEvent.click(screen.getByTestId('pomace-fir-download-7'))
+    expect(await toastWith('Non trovato.')).toHaveAttribute('data-toast-color', 'red')
+  })
+
+  it('downloads the FIR of a waste exit of the water and the technical report of a notice', async () => {
+    const exit = { id: 12, container: { id: 2, code: 'V1' }, kind: 'waste_exit', direction: -1, m3: '4.000', signed_m3: '-4.000', measured: false,
+      occurred_at: '2026-11-25T10:00:00+01:00', campaign: '2026/27', milling_batch_id: null, ticket: null, counterparty: null, eer_code: '020399',
+      fir_number: 'FIR-AV-1', has_fir: true, carrier_text: '', transport_document: '', pair_id: null, reverses_id: null, reversed_by_id: null,
+      reversible: false, reason: '', created_by: null, created_at: null }
+    const sent = { id: 8, comune_code: '072006', status: 'sent', sent_on: '2026-11-01', protocol_number: 'PG 1', form: 'AVS', period_from: '2026-12-01',
+      period_to: '2027-03-31', planned_m3: { vegetation_water: '100.000', wet_pomace: '0.000' }, has_report: true, plots: [] }
+    const calls = server({
+      'GET /vegetation-water/containers/': [container()], 'GET /vegetation-water/movements/': { results: [exit], count: 1 },
+      'GET /vegetation-water/movements/12/fir/': archived('fir-acque.pdf'),
+      'GET /spreading/status/': status(), 'GET /spreading/parcels/': [parcel], 'GET /spreading/notices/': { results: [sent], count: 1 },
+      'GET /spreading/events/': { results: [], count: 0 }, 'GET /spreading/ordinances/': [], 'GET /spreading/notices/8/report/': archived('relazione.pdf'),
+    })
+    await withDownloads(async (saved) => {
+      const { unmount } = wrap(<VegetationWaterTab user={office} />)
+      fireEvent.click(await screen.findByTestId('vegwater-fir-download-12'))
+      await waitFor(() => expect(saved).toEqual(['fir-acque.pdf']))
+      unmount()
+      wrap(<SpreadingTab user={office} />)
+      fireEvent.click(await screen.findByTestId('spreading-subtab-notices'))
+      fireEvent.click(screen.getByTestId('spreading-notice-report-download-8'))
+      await waitFor(() => expect(saved).toEqual(['fir-acque.pdf', 'relazione.pdf']))
+    })
+    expect(calls.filter((call) => /\/(fir|report)\/$/.test(call.path)).map((call) => call.path))
+      .toEqual(['/vegetation-water/movements/12/fir/', '/spreading/notices/8/report/'])
+  })
+})

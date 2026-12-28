@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Box, Button, Group, Pagination, Paper, SimpleGrid, Skeleton, Stack, Text, Title } from '@mantine/core'
-import { IconPrinter, IconRefresh, IconTruckDelivery } from '@tabler/icons-react'
+import { ActionIcon, Box, Button, Group, Pagination, Paper, SimpleGrid, Skeleton, Stack, Text, Title, Tooltip } from '@mantine/core'
+import { IconDownload, IconPrinter, IconRefresh, IconTruckDelivery } from '@tabler/icons-react'
 import { can } from '../../capabilities'
 import { apiFetch, onDataChanged } from '../../lib/api'
 import { formatDateTime, formatKg } from '../../lib/format'
@@ -11,7 +11,7 @@ import { printDdt } from '../bottling/ddtPrint'
 import { useSubmissionKeys } from '../credits/creditsApi'
 import PomaceExitFlyout from './PomaceExitFlyout'
 import { DdtModal, InventoryModal, OpeningModal, ReturnModal } from './PomaceForms'
-import { PAGE_SIZE, POMACE, REASON_MIN, errorText, movementPath, warningsText } from './pomaceApi'
+import { PAGE_SIZE, POMACE, REASON_MIN, downloadFile, errorText, movementPath, warningsText } from './pomaceApi'
 
 // The pomace register: the percentage declared to the SIAN (without it no production is recorded
 // and every exit is refused), the book stock, the exits, the customers' returns and the
@@ -82,6 +82,14 @@ export default function PomaceTab({ user }) {
     done(t('pomace.inventory.voided'))
   }
 
+  const download = async (path, fallbackName) => {
+    try {
+      await downloadFile(path, fallbackName)
+    } catch (err) {
+      notify.error(errorText(err, 'pomace.download_failed'))
+    }
+  }
+
   const print = async (movement) => {
     try {
       await printDdt(movement.delivery_note)
@@ -147,7 +155,21 @@ export default function PomaceTab({ user }) {
             </Group>
           )
         }
-        if (movement.fir_number) return <Text size="xs">{t('pomace.fir_label', { number: movement.fir_number, eer: movement.eer_code })}</Text>
+        if (movement.fir_number) {
+          return (
+            <Group gap={4} wrap="nowrap">
+              <Text size="xs">{t('pomace.fir_label', { number: movement.fir_number, eer: movement.eer_code })}</Text>
+              {movement.has_fir && (
+                <Tooltip label={t('pomace.download_fir')}>
+                  <ActionIcon size="sm" variant="subtle" aria-label={t('pomace.download_fir')} onClick={() => download(`${movementPath(movement.id)}fir/`, `fir-${movement.id}`)}
+                    data-test-subj={`pomace-fir-download-${movement.id}`}>
+                    <IconDownload size={16} />
+                  </ActionIcon>
+                </Tooltip>
+              )}
+            </Group>
+          )
+        }
         return '—'
       },
     },
@@ -200,6 +222,18 @@ export default function PomaceTab({ user }) {
     ) },
   ]
   const inventoryActions = [
+    {
+      name: t('pomace.inventory.download_report'),
+      available: (item) => Boolean(item.has_report),
+      render: (item) => (
+        <Tooltip label={t('pomace.inventory.download_report')}>
+          <ActionIcon variant="subtle" aria-label={t('pomace.inventory.download_report')}
+            onClick={() => download(`${POMACE.inventories}${item.id}/report/`, `verbale-inventario-${item.id}`)} data-test-subj={`pomace-inventory-report-download-${item.id}`}>
+            <IconDownload size={18} />
+          </ActionIcon>
+        </Tooltip>
+      ),
+    },
     {
       name: t('pomace.inventory.void'),
       available: (item) => !item.voided_at && canAdjust,

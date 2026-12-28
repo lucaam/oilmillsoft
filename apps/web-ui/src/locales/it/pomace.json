@@ -158,7 +158,8 @@
       "voided": "Inventario annullato",
       "voided_label": "Annullato",
       "void_failed": "Impossibile annullare l'inventario.",
-      "book_failed": "Giacenza teorica non disponibile: la differenza la calcola il server."
+      "book_failed": "Giacenza teorica non disponibile: la differenza la calcola il server.",
+      "download_report": "Scarica il verbale"
     },
     "opening": {
       "new": "Giacenza iniziale",
@@ -486,7 +487,8 @@
       "revoke": "Revoca",
       "revoke_title": "Revoca l'ordinanza",
       "revoke_failed": "Impossibile revocare l'ordinanza.",
-      "revoked_toast": "Ordinanza revocata"
+      "revoked_toast": "Ordinanza revocata",
+      "download_report": "Scarica la relazione tecnica"
     },
     "policy": {
       "load_failed": "Impossibile caricare le regole.",
@@ -520,6 +522,8 @@
       "valid_from": "In vigore dal",
       "verified": "Verificate",
       "rule_set_notes": "Note"
-    }
+    },
+    "download_fir": "Scarica il FIR",
+    "download_failed": "Impossibile scaricare il file."
   }
 }
