@@ -258,7 +258,9 @@ def _get(einvoice_id, user):
 
 
 def _require_visible(einvoice_id, user):
-    if not visible(user).filter(pk=einvoice_id).exists():
+    """404 for an invoice ``user`` may not see; one that does not exist is the service's to refuse."""
+    hidden = EInvoice.objects.filter(pk=einvoice_id).exclude(pk__in=visible(user).values("pk"))
+    if hidden.exists():
         raise EInvoiceError(404, "not_found", "Fattura elettronica non trovata.")
 
 
