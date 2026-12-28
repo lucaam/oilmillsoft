@@ -128,8 +128,11 @@ export default function CampaignStatsTab() {
   const [loading, setLoading] = useState(true)
   const [reload, setReload] = useState(0)
 
+  // the campaigns, again on a retry when their read failed
+  const [campaignsReload, setCampaignsReload] = useState(0)
   useEffect(() => {
     let mounted = true
+    setLoadError(null)
     apiFetch('/campaigns/')
       .then((data) => {
         if (!mounted) return
@@ -150,7 +153,7 @@ export default function CampaignStatsTab() {
         setLoading(false)
       })
     return () => { mounted = false }
-  }, [])
+  }, [campaignsReload])
 
   const compare = compareId === NO_COMPARE ? null : compareId
   const asOf = sameDate && compare ? todayAsOf() : ''
@@ -191,7 +194,10 @@ export default function CampaignStatsTab() {
     return () => { mounted = false }
   }, [campaignId, asOf, zoneBy, reload])
 
-  const retry = useCallback(() => setReload((value) => value + 1), [])
+  const retry = useCallback(() => {
+    if (campaigns === null) setCampaignsReload((value) => value + 1)
+    else setReload((value) => value + 1)
+  }, [campaigns])
   const error = loadError ? describeError(loadError, t('campaign_stats.load_failed')) : ''
   const zonesErrorText = zonesError ? describeError(zonesError, t('campaign_stats.load_failed')) : ''
 
