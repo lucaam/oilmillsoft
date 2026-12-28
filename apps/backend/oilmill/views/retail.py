@@ -209,8 +209,8 @@ class CatalogueView(APIView):
                 if not any(line.format_id == article.format_id for line in run.lines.all()):
                     continue
                 category = retail._lot_category(run)
-                # domain fix of wave H (M-5, guida v6 §7.7 p. 56): a lot "in attesa di classificazione" is not
-                # put on sale, so the counter never offers it
+                # guida SIAN v6 §7.7 p. 56: a lot "in attesa di classificazione" is not put on sale, so the counter
+                # never offers it
                 if category != article.category:
                     continue
                 if not run.labelled and run.labelled_at is None:

@@ -85,8 +85,7 @@ def _party(customer):
 
 
 def _with_suppliers(rows):
-    """``rows`` (with ``supplier_id``) with ``supplier: {id, customer_number, full_name}`` (the STAFF's
-    pages only: never in the audit nor in events), in one query."""
+    """``rows`` with their ``supplier`` (the STAFF's pages only, never the audit nor the events), in one query."""
     ids = {row.get("supplier_id") for row in rows if row.get("supplier_id")}
     suppliers = {customer.id: customer for customer in Customer.objects.filter(pk__in=ids).only("id", "customer_number", "full_name")}
     for row in rows:
@@ -116,7 +115,7 @@ def contract_payload(contract, *, warnings=None):
         "derogation_reason": contract.derogation_reason, "notes": contract.notes,
         "duration_warning": (purchases.duration_warning(contract.start_date, contract.end_date, contract.derogation_reason)
                              if contract.start_date else None),
-        # domain fix B-6 (D.Lgs. 198/2021 art. 3 c. 4): the end the law gives a short contract without a derogation
+        # D.Lgs. 198/2021 art. 3 c. 4: the end the law gives a short contract without a derogation
         "conventional_end_date": day_iso(purchases.conventional_end(contract)),
         "prices": [{"id": row.id, "valid_from": day_iso(row.valid_from), "kind": row.kind, "category": row.category,
                     "premium": row.premium, "cultivar_id": row.cultivar_id, "unit_price": price_text(row.unit_price)}
@@ -265,8 +264,7 @@ def payment_payload(payment, *, warnings=None):
 
 
 def _payments(user=None):
-    """The supplier payments; those of a member's settlement only for the holders of ``cooperative.settlement``
-    (WH-C code review M2: the members' settlements are the ADMINS')."""
+    """The supplier payments; those of a member's settlement only for the holders of ``cooperative.settlement``."""
     queryset = SupplierPayment.objects.select_related("supplier", "campaign")
     if user is not None and not has_capability(user, "cooperative.settlement"):
         queryset = queryset.exclude(allocations__member_settlement__isnull=False)
@@ -383,7 +381,7 @@ class WeighingChecksView(APIView):
 
     def get(self, request, pk):
         warnings = purchases.weighing_checks(pk)
-        # WH-C: what the validation will make of a member's weighing, read only (contribution or service)
+        # what the validation will make of a member's weighing, read only (contribution or service)
         weighing = Weighing.objects.filter(pk=pk).first()
         return Response({"weighing_id": pk, "warnings": warnings,
                          "member_delivery": cooperative.delivery_preview(weighing) if weighing is not None else None})
@@ -503,8 +501,6 @@ class OwnPartitaWeighingsView(APIView):
 
 
 class OilPurchasesView(APIView):
-    """GET (``supplier_id``, ``tank_id``, ``source``, ``include_voided``); POST (module doc of
-    services.bulk_oil)."""
 
     permission_classes = [WRITE]
 
@@ -583,8 +579,6 @@ class BulkSaleVoidView(APIView):
 
 
 class BulkSaleNoteView(APIView):
-    """POST (``purchases.write``) ``{issued_on?, backdate_reason?, reason?, transport_by?, carrier_name?,
-    packages_count?, notes?}``: the DDT ``oil_sale`` of the sale."""
 
     permission_classes = [WRITE]
 
@@ -643,8 +637,6 @@ class DocumentFileView(ProtectedFileView):
 
 
 class MissingDocumentsView(APIView):
-    """GET (``purchases.write``; ``supplier_id``): the ``PURCHASE_DOCUMENT_MISSING`` open today, each with
-    its ``supplier`` (``{id, customer_number, full_name}``)."""
 
     permission_classes = [WRITE]
 
@@ -657,8 +649,6 @@ class MissingDocumentsView(APIView):
 
 
 class SupplierPaymentsView(APIView):
-    """GET (``supplier_id``, ``include_voided``); POST ``{supplier_id, amount, method, paid_on?, reference?,
-    notes?, allocations?: [{intake_id | oil_purchase_id, amount}], auto_allocate?}``."""
 
     permission_classes = [PAYMENTS]
 
@@ -696,8 +686,6 @@ class SupplierPaymentVoidView(APIView):
 
 
 class PayablesView(APIView):
-    """GET (``supplier_payments.write``; ``supplier_id``, ``include_settled``): the due dates, each with its
-    ``supplier`` (``{id, customer_number, full_name}``)."""
 
     permission_classes = [PAYMENTS]
 

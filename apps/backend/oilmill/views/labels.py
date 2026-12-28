@@ -37,8 +37,7 @@ FGM = FinishedGoodsMovement
 
 
 def without_snapshot(data):
-    """What ``@idempotent`` keeps of an answer: no snapshot nor content (they may name the food
-    business operator), no free text (the client reads the record again)."""
+    """What ``@idempotent`` keeps of an answer: no snapshot nor content (they may name the operator), no free text."""
     return bottling_views.without_personal({key: value for key, value in data.items() if key not in ("content",)}) if isinstance(
         data, dict) else data
 
@@ -94,7 +93,7 @@ def article_payload(article, prices):
         "organoleptic_terms": article.organoleptic_terms,
         "claim_organic": article.claim_organic,
         "organic_control_code": article.organic_control_code,
-        # domain fix A-4: the EU organic logo's file (downloaded from ``labels/articles/{id}/organic-logo/``)
+        # the EU organic logo's file (downloaded from ``labels/articles/{id}/organic-logo/``)
         "organic_logo": ({"id": article.organic_logo.id, "content_type": article.organic_logo.content_type,
                           "size_bytes": article.organic_logo.size_bytes} if article.organic_logo_id else None),
         "claim_dop": article.claim_dop,
@@ -105,7 +104,7 @@ def article_payload(article, prices):
         "created_at": iso(article.created_at),
         "updated_at": iso(article.updated_at),
         "warnings": labels.article_warnings(article),
-        # the finished_product items of the price lists in force (WH-R sells at these prices)
+        # the finished_product items of the price lists in force (the counter sells at these prices)
         "prices": prices.get(article.id, []),
     }
 
@@ -152,8 +151,7 @@ class ArticleDetailView(APIView):
 
 
 class ArticleLogoView(ProtectedFileView):
-    """GET (STAFF, ``no-store``): the EU organic logo of an article; POST (``labels.write``, multipart
-    ``file``, PNG or JPEG): 201 the article (domain fix A-4)."""
+    """The EU organic logo of an article: GET (STAFF, ``no-store``), POST (``labels.write``, PNG or JPEG)."""
 
     def get_permissions(self):
         if self.request.method == "POST":
@@ -171,9 +169,7 @@ class ArticleLogoView(ProtectedFileView):
 
 
 class LotLabelDataView(APIView):
-    """GET, PATCH (``labels.write``) ``{tmc_max_acidity, tmc_max_peroxides, tmc_max_waxes, tmc_max_k232,
-    tmc_max_k270}``: the maximum values at the TMC of a lot that a label with the acidity prints (domain fix
-    A-5), with the lot's analysis for comparison."""
+    """The label data of a lot (its TMC, the maximum values at the TMC) with the lot's analysis to compare."""
 
     permission_classes = [capability("labels.write")]
 
@@ -468,8 +464,7 @@ class MillLotsView(APIView):
 
 
 class StockView(APIView):
-    """GET (STAFF, ``?article_id=&format_id=``): the stock of the mill's packaged oil per lot and
-    format, the lots with units (available or in quarantine) only, oldest TMC first."""
+    """The stock of the mill's packaged oil per lot and format, oldest TMC first."""
 
     permission_classes = [roles_required(*STAFF)]
 
@@ -528,9 +523,9 @@ def movement_payload(movement):
         "category_end": movement.category_end,
         "reason": movement.reason,
         "created_by": username(movement.created_by),
-        # wave H (WH-R): a return at the counter is reversed by its sale, never from here
+        # a return at the counter is reversed by its sale, never from here
         "retail_sale_id": movement.retail_sale_id,
-        # domain fix M-2: the wholesale customer of a return (number only) and its transport document
+        # the wholesale customer of a return (number only) and its transport document
         "counterparty": ({"id": movement.counterparty_id, "customer_number": movement.counterparty.customer_number}
                          if movement.counterparty_id else None),
         "document_number": movement.document_number,
