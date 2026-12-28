@@ -244,7 +244,7 @@ def fields_require(roles, *fields, prefixes=(), message=None):
             return user_role(request.user) in roles
 
     FieldsRequire.message = message or RolePermission.message
-    FieldsRequire.__name__ = f"FieldsRequire_{'_'.join(fields)}"
+    FieldsRequire.__name__ = f"FieldsRequire_{'_'.join(fields + prefixes)}"
     return FieldsRequire
 
 
