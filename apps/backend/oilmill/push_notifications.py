@@ -5,8 +5,8 @@ never names, tax codes, phone numbers or amounts. Customer and partita numbers a
 may appear, as on the socket. ``data`` carries the event, ids, the status and a count: the app
 reads the details through the API.
 
-Recipients of an event (``recipients``): active users with an active profile, a role in
-``PUSH_ROLES`` (never the viewer), the event among the types of their role (``types_for``) and
+Recipients of an event (``recipients``): active users with an active profile, a role with the
+capability ``notifications.push`` (never the viewer), the event among the types of their role (``types_for``) and
 among their preferences; the actor is left out.
 
 - ``send_push_event(payload)``: the operational events that are pushed (``operations_message``):
@@ -41,7 +41,7 @@ from django.conf import settings
 
 from .models import PushSubscription
 from .notification_prefs import types_for
-from .permissions import PUSH_ROLES, user_role
+from .permissions import CAPABILITIES, user_role
 
 logger = logging.getLogger(__name__)
 
@@ -104,7 +104,7 @@ def push_configured() -> bool:
 def push_state(user) -> dict:
     """``{public_key, enabled}`` for ``user``: off (and no key) without both VAPID keys or for a
     role that receives no push."""
-    enabled = push_configured() and user_role(user) in PUSH_ROLES
+    enabled = push_configured() and user_role(user) in CAPABILITIES["notifications.push"]
     return {"public_key": vapid_config()[0] if enabled else "", "enabled": enabled}
 
 
@@ -246,7 +246,7 @@ def unsubscribe(user, endpoint) -> None:
 
 def recipients(event, *, exclude_user_id=None):
     """The subscriptions that receive ``event`` (see the module docstring)."""
-    roles = [role for role in PUSH_ROLES if event in types_for(role)]
+    roles = [role for role in CAPABILITIES["notifications.push"] if event in types_for(role)]
     subscriptions = PushSubscription.objects.filter(
         user__is_active=True,
         user__profile__is_active=True,

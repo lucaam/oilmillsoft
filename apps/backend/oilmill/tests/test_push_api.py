@@ -16,6 +16,7 @@ from py_vapid import Vapid
 
 from oilmill import checks, push_notifications
 from oilmill.models import PushSubscription, UserProfile
+from oilmill.permissions import CAPABILITIES, PushRoles
 from oilmill.tests import push_helpers
 from oilmill.tests.factories import PUSH_AUTH, PUSH_P256DH, PushSubscriptionFactory, UserFactory
 
@@ -166,6 +167,14 @@ def test_the_allowlist_is_configurable(settings):
 
 
 # --- GET: whether push is on -------------------------------------------------------------------
+
+
+def test_the_push_roles_are_the_capability_of_the_frontend_mirror():
+    """``notifications.push`` in apps/web-ui/src/capabilities.js: the same roles, one source for
+    the views (PushRoles) and the recipients."""
+    assert CAPABILITIES["notifications.push"] == tuple(PUSH_ROLES)
+    assert PushRoles.roles is CAPABILITIES["notifications.push"]
+
 
 
 @pytest.mark.parametrize("role", ROLES)

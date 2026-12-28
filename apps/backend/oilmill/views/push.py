@@ -1,15 +1,16 @@
 """Web push: the subscriptions of the signed-in user and the test push.
 
 Paths relative to /api/v1/ (included by config/urls.py before the router). Permissions in
-``permissions.PushRoles``, the logic in ``push_notifications``. Errors are ``{detail, code}``.
+``permissions.PushRoles`` (the capability ``notifications.push``), the logic in
+``push_notifications``. Errors are ``{detail, code}``.
 
 - ``GET notifications/push/`` (every role) -> ``{public_key, enabled}``: ``enabled`` is false,
   and ``public_key`` empty, without both VAPID keys or for a role that receives no push (viewer).
-- ``POST notifications/push/`` (``PUSH_ROLES``) ``{subscription: {endpoint, keys: {p256dh, auth}}}``
+- ``POST notifications/push/`` (``notifications.push``) ``{subscription: {endpoint, keys: {p256dh, auth}}}``
   -> ``{subscribed: true}``: upsert by endpoint, the row passes to the current user. 400
   ``push_subscription_invalid`` or ``push_endpoint_not_allowed``.
 - ``DELETE notifications/push/`` (every role) ``{endpoint}`` -> 204: the user's row of that endpoint.
-- ``POST notifications/push/test/`` (``PUSH_ROLES``) ``{endpoint?}`` -> ``{sent, failed}``: the
+- ``POST notifications/push/test/`` (``notifications.push``) ``{endpoint?}`` -> ``{sent, failed}``: the
   test push to the user's devices (only ``endpoint``'s when given), sent from the request. 409
   ``push_not_configured``, 404 ``push_no_subscription``, 429 ``throttled`` (scope ``push_test``).
 """
