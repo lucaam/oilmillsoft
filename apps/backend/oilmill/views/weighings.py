@@ -4,7 +4,7 @@ from django.contrib.auth import get_user_model
 from django.db import transaction
 from django.db.models import Prefetch
 from django.utils import timezone
-from rest_framework import permissions, status, viewsets
+from rest_framework import mixins, permissions, status, viewsets
 from rest_framework.authentication import SessionAuthentication
 from rest_framework.decorators import action
 from rest_framework.response import Response
@@ -61,7 +61,9 @@ class WeighingFilter(django_filters.FilterSet):
         fields = ["source", "customer__customer_number", "movement_type", "is_validated"]
 
 
-class WeighingViewSet(StaffSummariesViewMixin, viewsets.ModelViewSet):
+class WeighingViewSet(StaffSummariesViewMixin, mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.DestroyModelMixin,
+                      viewsets.GenericViewSet):
+    """Created by hand through ``manual/`` and by the devices through ``ingest/``."""
     # provenance, receipt and public link (read-only Phase 2 fields) without a query per row
     queryset = (
         Weighing.objects.select_related("customer", "validated_by", "queue_ticket", "cultivar", "receipt", "public_link")
@@ -100,21 +102,6 @@ class WeighingViewSet(StaffSummariesViewMixin, viewsets.ModelViewSet):
         weighing = self.get_object()
         return with_etag(Response(self.get_serializer(weighing).data), weighing)
 
-    def create(self, request, *args, **kwargs):
-        err = self._require_weighings_access(request) or self._forbid_forklift_pricing(request, creating=True)
-        if err:
-            return err
-        # API creates are manual weighings (device sources go through /ingest/ only).
-        if not request.data.get("customer_id"):
-            return Response(
-                {"detail": "Non e possibile creare manualmente una pesata senza cliente."},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-        return super().create(request, *args, **kwargs)
-
-    def perform_create(self, serializer):
-        serializer.save(source="manual", source_ref="", **_price_of(serializer.validated_data))
-
     def _forbid_forklift_pricing(self, request, creating=False):
         """Forklift drivers record weights; prices belong to the office. On create an empty
         price is fine (the default price applies); on update any price field is a change."""
@@ -131,23 +118,18 @@ class WeighingViewSet(StaffSummariesViewMixin, viewsets.ModelViewSet):
             return None, Response(exc.as_dict(), status=exc.status)
 
     @idempotent(projection=weighing_projection)
-    def update(self, request, *args, **kwargs):
-        """PATCH/PUT (the price, online only): optional ``Idempotency-Key`` and ``If-Match``."""
+    def partial_update(self, request, *args, **kwargs):
+        """PATCH (online only): optional ``Idempotency-Key`` and ``If-Match``."""
         err = self._require_weighings_access(request) or self._forbid_forklift_pricing(request)
         if err:
             return err
-        partial = kwargs.pop("partial", False)
         version = expected_version(request)
-        serializer = self.get_serializer(self.get_object(), data=request.data, partial=partial)
+        serializer = self.get_serializer(self.get_object(), data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
         # under a row lock, saving only the changed fields (see services.weighings)
         weighing, error = self._lifecycle(lifecycle.edit, serializer.instance.pk, dict(serializer.validated_data), actor=request.user,
                                           expected_version=version)
         return error or with_etag(Response(self.get_serializer(weighing).data), weighing)
-
-    def partial_update(self, request, *args, **kwargs):
-        kwargs["partial"] = True
-        return self.update(request, *args, **kwargs)
 
     @action(detail=True, methods=["post"], url_path="assign-customer")
     @idempotent(projection=weighing_projection)

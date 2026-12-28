@@ -69,7 +69,7 @@ def test_a_date_range_adds_the_previous_days(client, mario):
     assert _get(client, "?date_from=2026-13-01").status_code == 400
     assert _get(client, f"?date_from={today}&date_to={today - timedelta(days=1)}").status_code == 400
     assert _get(client, f"?date_from={today - timedelta(days=400)}&date_to={today}").status_code == 400
-    assert client.get("/api/v1/revenue/today-customers/").json()["customers"][0]["amount_due"] == "74.97"  # former path
+    assert client.get("/api/v1/revenue/today-customers/").status_code == 404  # the former path is gone
 
 
 def test_repricing_is_for_administrators_and_audited_line_by_line(client, mario):

@@ -59,9 +59,14 @@ def test_the_api_lists_the_allowed_moves_and_status_is_not_writable(tablet):
     item = tablet.get(f"/api/v1/queue-tickets/{ticket.id}/").json()
     assert item["allowed_transitions"] == ["milling"]
 
-    tablet.patch(f"/api/v1/queue-tickets/{ticket.id}/", json.dumps({"status": "collected"}), content_type="application/json")
+    url = f"/api/v1/queue-tickets/{ticket.id}/"
+    body = json.dumps({"status": "collected", "olives_kg": "999.00"})
+    # read-only: only the actions of the queue service create, move, edit or remove a partita
+    assert [tablet.patch(url, body, content_type="application/json").status_code, tablet.put(url, body, content_type="application/json").status_code,
+            tablet.delete(url).status_code, tablet.post("/api/v1/queue-tickets/", body, content_type="application/json").status_code,
+            tablet.post(f"{url}start-milling/").status_code] == [405, 405, 405, 405, 404]
     ticket.refresh_from_db()
-    assert ticket.status == QueueTicket.STATUS_QUEUED  # only the transition endpoints move it
+    assert (ticket.status, ticket.olives_kg) == (QueueTicket.STATUS_QUEUED, Decimal("250.00"))
 
 
 def test_a_full_milling_cycle_keeps_the_batch_consistent(tablet):
@@ -204,36 +209,14 @@ def test_the_queue_service_refuses_illegal_moves_directly():
 # --- D19 review follow-ups on the ticket API ----------------------------------------------------
 
 
-def test_a_ticket_patch_never_writes_back_a_stale_state(tablet, monkeypatch):
-    from oilmill.views.queue import QueueTicketViewSet
-
-    _capacity(2)
-    ticket = QueueTicketFactory(status=QueueTicket.STATUS_QUEUED)
-    original = QueueTicketViewSet.get_object
-
-    def load_then_concurrent_start(view):
-        instance = original(view)
-        queue_service.transition(instance.pk, QueueTicket.STATUS_MILLING, actor=None)  # another request
-        return instance
-
-    monkeypatch.setattr(QueueTicketViewSet, "get_object", load_then_concurrent_start)
-    due = (timezone.now() + timedelta(days=3)).isoformat()
-    response = tablet.patch(f"/api/v1/queue-tickets/{ticket.id}/", json.dumps({"milling_due_date": due}), content_type="application/json")
-
-    assert response.status_code == 200, response.content
-    ticket.refresh_from_db()
-    assert ticket.status == QueueTicket.STATUS_MILLING and ticket.milling_due_date is not None
-
-
 def test_only_partite_not_yet_milled_can_be_removed(tablet):
     _capacity(2)
     milling = QueueTicketFactory(status=QueueTicket.STATUS_QUEUED)
     _status(tablet, milling, "milling")
     waiting = QueueTicketFactory(status=QueueTicket.STATUS_QUEUED)
 
-    assert tablet.delete(f"/api/v1/queue-tickets/{milling.id}/").status_code == 409
     assert _post(tablet, f"/api/v1/queue-tickets/{milling.id}/remove/").status_code == 409
-    assert tablet.delete(f"/api/v1/queue-tickets/{waiting.id}/").status_code == 204  # audited like remove
+    assert _post(tablet, f"/api/v1/queue-tickets/{waiting.id}/remove/").status_code == 200
     assert AuditEvent.objects.filter(event_type="queue.removed", target_id=str(waiting.id)).exists()
 
 
@@ -349,23 +332,6 @@ def test_a_second_advance_for_the_same_click_is_refused(tablet):
     assert ok.status_code == 200 and retry.status_code == 409
     assert MillingBatch.objects.filter(oil_liters=Decimal("40.00")).count() == 1  # not written on the next one
     assert AuditEvent.objects.filter(event_type="queue.advanced").count() == 2  # completed + started, each with a target
-
-
-def test_customer_and_kilos_of_a_manual_partita_are_fixed_before_milling_only(tablet):
-    _capacity(2)
-    created = _post(tablet, "/api/v1/queue-tickets/", {"customer_id": CustomerFactory().id, "olives_kg": "100"})
-    assert created.status_code == 201  # the generic create goes through the queue service
-    ticket = QueueTicket.objects.get(pk=created.json()["id"])
-    assert ticket.status == QueueTicket.STATUS_QUEUED and AuditEvent.objects.filter(event_type="queue.enqueued", target_id=str(ticket.id)).exists()
-
-    patch = lambda payload: tablet.patch(f"/api/v1/queue-tickets/{ticket.id}/", json.dumps(payload), content_type="application/json")  # noqa: E731
-    assert patch({"olives_kg": "120.00"}).status_code == 200
-    assert AuditEvent.objects.get(event_type="queue.edited").after == {"olives_kg": "120.00"}
-
-    _status(tablet, ticket, "milling")
-    assert patch({"olives_kg": "999.00"}).status_code == 409
-    ticket.refresh_from_db()
-    assert ticket.olives_kg == Decimal("120.00")
 
 
 # --- suggestions ----------------------------------------------------------------------------

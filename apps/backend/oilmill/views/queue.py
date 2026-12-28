@@ -7,7 +7,7 @@ from django.db import transaction
 from django.db.models import Exists, OuterRef, Prefetch, Sum
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
-from rest_framework import status, viewsets
+from rest_framework import mixins, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.response import Response
 
@@ -39,7 +39,6 @@ from ..services.partita import GROUP_FIELDS, PartitaError, group_identity, group
 User = get_user_model()
 from .common import (
     _has_any_role,
-    _record_audit_event,
     _role_forbidden,
     error_response,
 )
@@ -51,7 +50,8 @@ DESTINATIONS = ("t0a", "t0b", "own")  # WH-P: "own", the tank of an own milling 
 MAX_OVERRIDE_REASON = 1000  # a sanity bound; the guard applies the rule (ADM-1: 10 to 200 characters)
 
 
-class QueueTicketViewSet(StaffSummariesViewMixin, viewsets.ModelViewSet):
+class QueueTicketViewSet(StaffSummariesViewMixin, mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.GenericViewSet):
+    """The partite are read here and moved only by the actions of the queue service."""
     # weighings: ids and provenance only, for the serializer's list and the partita's
     # provenance (it was one query per ticket); has_charge_lines: whether the partita has F3
     # charge lines, for ``has_charges`` (a subquery, not a query per ticket)
@@ -106,72 +106,6 @@ class QueueTicketViewSet(StaffSummariesViewMixin, viewsets.ModelViewSet):
         if err:
             return err
         return super().retrieve(request, *args, **kwargs)
-
-    def create(self, request, *args, **kwargs):
-        # a partita typed by hand, like enqueue-customer (numbering, due date and audit of
-        # the queue service: the generic create bypassed them)
-        return self.enqueue_customer(request)
-
-    def update(self, request, *args, **kwargs):
-        err = self._require_queue_manager(request)
-        if err:
-            return err
-        partial = kwargs.pop("partial", False)
-        serializer = self.get_serializer(self.get_object(), data=request.data, partial=partial)
-        serializer.is_valid(raise_exception=True)
-        with transaction.atomic():
-            # under the row lock, and only the changed fields: a full save from the instance
-            # loaded before a concurrent attach/transition wrote stale kilos or status back
-            ticket = QueueTicket.objects.select_for_update().get(pk=serializer.instance.pk)
-            locked = self.get_serializer(ticket, data=request.data, partial=partial)
-            locked.is_valid(raise_exception=True)  # the invariants, against the locked row
-            changes = {field: value for field, value in locked.validated_data.items() if getattr(ticket, field) != value}
-            if {"customer", "olives_kg"} & set(changes) and ticket.status not in queue_service.REMOVABLE:
-                return Response(
-                    {"detail": "Cliente e kg di una partita si correggono solo prima della molitura."},
-                    status=status.HTTP_409_CONFLICT,
-                )
-            if {"customer", "olives_kg"} & set(changes) and ticket.charges_closed_at is not None:
-                # F3: the closed charges priced this customer and these kilos
-                return Response(
-                    {"detail": "Gli addebiti della partita sono chiusi: un amministratore deve riaprirli prima.",
-                     "code": "charges_closed"},
-                    status=status.HTTP_409_CONFLICT,
-                )
-            if changes:
-                before = {field: str(getattr(ticket, field)) for field in changes}
-                for field, value in changes.items():
-                    setattr(ticket, field, value)
-                ticket.save(update_fields=[*changes, "updated_at"])
-                _record_audit_event(
-                    "queue.edited",
-                    {"ticket_id": ticket.id, "fields": sorted(changes)},
-                    actor=request.user,
-                    target=ticket,
-                    before=before,
-                    after={field: str(getattr(ticket, field)) for field in changes},
-                )
-        return Response(self.get_serializer(ticket).data)
-
-    def partial_update(self, request, *args, **kwargs):
-        err = self._require_queue_manager(request)
-        if err:
-            return err
-        return super().partial_update(request, *args, **kwargs)
-
-    def destroy(self, request, *args, **kwargs):
-        # same rules and audit as the "remove" action (a plain delete freed milled deliveries);
-        # a REST DELETE keeps answering 204 (the event id is for the page's undo, via remove)
-        response = self.remove(request, pk=kwargs.get("pk"))
-        return Response(status=status.HTTP_204_NO_CONTENT) if response.status_code == 200 else response
-
-    @action(detail=True, methods=["post"], url_path="start-milling")
-    def start_milling(self, request, pk=None):
-        err = self._require_queue_manager(request)
-        if err:
-            return err
-        self.get_object()  # 404 when missing
-        return self._transition_response(request, pk, QueueTicket.STATUS_MILLING)
 
     def _queue_call(self, operation, *args, **kwargs):
         """The service's refusals as ``{"detail", "code", ...extra}``. Whether deliveries are
