@@ -26,7 +26,7 @@ const PAGES = [
   [PURCHASES, '/purchases', 'purchases-page', /^(Clienti|Customers)$/],
   [COOPERATIVE, '/cooperative', 'cooperative-page', PURCHASES],
   [PRODUCTS, '/products', 'products-page', /^(Confezionamento|Bottling)$/],
-  [BOOKINGS, '/bookings', 'bookings-page', /^(Coda Attiva|Active Queue)$/],
+  [BOOKINGS, '/bookings', 'bookings-page', /^(Coda|Queue)$/],
   // WH-R filled the counter in (retail.spec.js): its root, with the page title
   [RETAIL, '/retail', 'retail-page', /^(Fatture elettroniche|E-invoices)$/],
 ]

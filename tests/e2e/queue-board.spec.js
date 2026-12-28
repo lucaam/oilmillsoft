@@ -102,7 +102,7 @@ test.describe('Bacheca della coda', () => {
       await page.goto('/queue')
       const flyout = await openAddFlyout(page)
       await flyout.locator('[data-test-subj="queue-add-tab-manual"]').click()
-      await flyout.getByRole('combobox').first().fill('C0037')
+      await flyout.locator('[data-test-subj="queue-quick-enqueue-customer"]').fill('C0037')
       await page.getByRole('listbox').getByRole('option', { name: /C0037/ }).click()
       await flyout.locator('[data-test-subj="queue-quick-enqueue-kg"]').fill('120')
       const created = page.waitForResponse((response) => response.url().includes('/api/v1/queue-tickets/enqueue-customer/'))
@@ -111,7 +111,7 @@ test.describe('Bacheca della coda', () => {
       expect(answer.status()).toBe(201)
       const ticket = await answer.json()
       ticketId = ticket.id
-      await flyout.locator('[data-test-subj="euiFlyoutCloseButton"]').click()
+      await flyout.locator('[data-test-subj="drawer-close"]').click()
 
       // the next number of the campaign, in the first lane
       const { campaign } = await q.ticket(ticket.id)

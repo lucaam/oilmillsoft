@@ -5,12 +5,13 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { EuiProvider } from '@elastic/eui'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const toasts = []
-vi.mock('../../../notifications/NotificationProvider', () => ({
-  useNotificationContext: () => ({ addToast: (toast) => toasts.push(toast) }),
-}))
+vi.mock('../../../notifications/NotificationProvider', async () => {
+  const { addToast } = await import('../../../pages/queue/__tests__/testToasts')
+  return { useNotificationContext: () => ({ addToast }) }
+})
 
 import DeliveryButton from '../DeliveryButton'
+import { clearToasts } from '../../../pages/queue/__tests__/testToasts'
 import { confirmationBody } from '../DeliveryModal'
 
 const json = (body, status = 200) => ({ ok: status < 400, status, headers: new Headers(), json: async () => body })
@@ -53,7 +54,7 @@ beforeEach(() => {
   previewExtra = {}
   previewError = null
   tankRequired = false
-  toasts.length = 0
+  clearToasts()
   vi.stubGlobal('fetch', vi.fn(async (input, options = {}) => {
     const url = String(input)
     const method = options.method || 'GET'

@@ -1,28 +1,11 @@
-import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import {
-  EuiBadge,
-  EuiButton,
-  EuiButtonEmpty,
-  EuiCallOut,
-  EuiContextMenuItem,
-  EuiContextMenuPanel,
-  EuiFlexGroup,
-  EuiFlexItem,
-  EuiPanel,
-  EuiPopover,
-  EuiProgress,
-  EuiSpacer,
-  EuiText,
-  EuiTitle,
-} from '@elastic/eui'
+import { ActionIcon, Box, Button, Divider, Group, Menu, Paper, Progress, Stack, Text, Title, Tooltip, VisuallyHidden } from '@mantine/core'
+import { IconAlertTriangle, IconArrowLeft, IconCheck, IconClock, IconDatabase, IconDots, IconInfoCircle, IconList, IconPencil, IconPlayerPlay, IconTrash } from '@tabler/icons-react'
 import { can } from '../../capabilities'
 import { formatDateTime, formatKg, formatTime, toNumber } from '../../lib/format'
-import useLayoutMode, { TOUCH_TARGET } from '../../hooks/useLayoutMode'
 import { useOnlineOnly } from '../../offline/OnlineOnly'
 import { errorCodeMessage } from '../../lib/api'
-// Phase 2 slots (fase-2-funzioni-competitor.md §5.5, fase-2-pagamenti-e-limiti.md §2.8 and R1):
-// each one decides its own visibility from the user and the partita.
+import { ErrorAlert, StatusBadge } from '../../ui'
 import OilSummary from '../../features/oil/OilSummary'
 import { kilosText, litersText } from '../../features/oil/oilYield'
 import ChargesButton from '../../features/pricing/ChargesButton'
@@ -32,16 +15,14 @@ import NotifyActions from '../../features/notifications/NotifyActions'
 import CreditBadge from '../../features/credits/CreditBadge'
 import RecordPaymentButton from '../../features/credits/RecordPaymentButton'
 import ComplianceBadges from '../../features/compliance/ComplianceBadges'
-// wave E (amministrazione-sian-pacchetti.md §2 E0): mounted on completed and collected cards only
+import { codeLabel } from '../../features/compliance/complianceModel'
 import OilCorrectionAction from '../../features/compliance/OilCorrectionAction'
 import DestinationBadge from '../../features/stock/DestinationBadge'
-// WH-P (H0-1): the own partita (account `own`, no customer) has its badge and none of the customer's
-// actions (delivery, charges, credits, notices, destination: 409 own_partita_not_supported)
 import { isOwnPartita } from '../../features/purchases/purchasesModel'
 import { dueState, isRemovable, menuMoves, millingMinutes, needsConfirmation, primaryMove } from './queueModel'
 
 const PRIMARY_LABEL = { queued: 'queue.board.put_in_queue', milling: 'queue.board.start', completed: 'queue.board.complete', collected: 'queue.board.collect' }
-const DUE_BADGE = { overdue: 'danger', today: 'warning', soon: 'warning', later: 'hollow' }
+const DUE_TONE = { overdue: 'danger', today: 'warning', soon: 'warning', later: 'neutral' }
 
 // The text of a move in the "⋯" menu, from the state it leaves.
 function moveLabel(t, ticket, move) {
@@ -49,8 +30,8 @@ function moveLabel(t, ticket, move) {
   return t(key, { defaultValue: t('queue.board.move_to', { status: t(`queue.status.${move}`) }) })
 }
 
-// Why the server did not take this device's operation yet (shown on the card), or null: a 5xx,
-// a timeout or a throttle is retried by itself; offline waiting is no error.
+// Why the server did not take this device's operation yet, or null: a 5xx, a timeout or a
+// throttle is retried by itself; waiting offline is no error.
 function syncProblem(t, sync) {
   const last = sync?.item?.lastError
   if (sync?.state === 'failed') {
@@ -62,11 +43,11 @@ function syncProblem(t, sync) {
   return null
 }
 
-// One partita on the board (docs/specs/fase-2-ux-offline.md §2.2): number, customer, kilos and
-// the times of its lane, ONE primary action (`queue-action-<move>`, from allowed_transitions),
-// the other moves in the "⋯" menu (`queue-card-menu`, `queue-menu-<move>`), the errors of its
-// own operations, and the state of this device's operations on it (`queue-card-pending`,
-// `queue-card-conflict`, then "Risolvi"). `compact`: a row of the collected lane.
+// One partita on the board: number, customer, kilos and the times of its lane, ONE primary action
+// (from allowed_transitions), the other moves in the "⋯" menu, the errors of its own operations
+// and the state of this device's operations on it. `compact`: a row of the collected lane.
+// `handledRefusal`: a refusal the page is handling (the milling start guard asking for a reason):
+// the outbox's failed operation behind it is not shown.
 export default function TicketCard({
   ticket,
   user,
@@ -84,27 +65,19 @@ export default function TicketCard({
   onChanged,
 }) {
   const { t } = useTranslation()
-  const { touch } = useLayoutMode()
   const offline = useOnlineOnly()
-  const [menuOpen, setMenuOpen] = useState(false)
-  const target = touch ? TOUCH_TARGET : undefined
-  // `handledRefusal`: the code of a refusal the page is handling on this card (QueuePage: the
-  // milling start guard asking for the reason after a 409 fascicolo_required). The outbox's
-  // failed operation behind that question is not shown (no red box, no "failed" badge): the
-  // page shows its own outcome when the guard is done.
   const handled = Boolean(handledRefusal) && ticket.sync?.state === 'failed' && ticket.sync.item?.lastError?.code === handledRefusal
   const sync = handled ? null : (ticket.sync ?? null)
   const provisional = Boolean(ticket.provisional)
-  // a milling that produced its oil: the partite whose oil can be corrected and has a destination
   const milled = ['completed', 'collected'].includes(ticket.status)
   const canManage = can(user, 'queue.manage')
+  // the mill's own partita: no customer, none of the customer's actions
   const own = isOwnPartita(ticket)
   const customer = ticket.customer || {}
   const name = customer.full_name || customer.masked || ''
-  // the mill's own partita: "Conto proprio" where a customer's number goes
-  const ownBadge = own && <EuiBadge color="accent" data-test-subj="queue-card-own">{t('purchases.account.own')}</EuiBadge>
+  const ownBadge = own && <StatusBadge tone="secondary" component="span" data-test-subj="queue-card-own">{t('purchases.account.own')}</StatusBadge>
   const ownTank = own && milled && ticket.batch?.storage_tank
-    ? <EuiFlexItem grow={false}><EuiBadge color="hollow" iconType="database" data-test-subj="queue-card-own-tank">{t('purchases.partite.tank_badge', { tank: ticket.batch.storage_tank.code })}</EuiBadge></EuiFlexItem>
+    ? <StatusBadge variant="outline" leftSection={<IconDatabase size={12} />} data-test-subj="queue-card-own-tank">{t('purchases.partite.tank_badge', { tank: ticket.batch.storage_tank.code })}</StatusBadge>
     : null
   const number = ticket.queue_number != null ? `#${ticket.queue_number}` : '#—'
 
@@ -115,169 +88,150 @@ export default function TicketCard({
   const avg = toNumber(avgMillingMinutes)
   const endAt = elapsed !== null && avg ? new Date(new Date(ticket.batch.started_at).getTime() + avg * 60000) : null
   const problem = syncProblem(t, sync)
-  const act = (kind, extra) => {
-    setMenuOpen(false)
-    onAction?.(kind, ticket, extra)
-  }
+  const act = (kind, extra) => onAction?.(kind, ticket, extra)
 
   // --- the "⋯" menu: the other moves of the server, then the page's own actions ---
+  const reason = (text) => text && <Text size="xs" c="dimmed">{text}</Text>
   const menuItems = []
   if (canManage && !provisional) {
     for (const move of menuMoves(ticket)) {
       const blocked = move === 'milling' && capacity?.full
       menuItems.push(
-        <EuiContextMenuItem
+        <Menu.Item
           key={move}
-          icon={move === 'milling' ? 'play' : 'arrowLeft'}
+          leftSection={move === 'milling' ? <IconPlayerPlay size={16} /> : <IconArrowLeft size={16} />}
           data-test-subj={`queue-menu-${move}`}
           disabled={busy || blocked}
           onClick={() => act('move', move)}
-          css={target}
         >
           {moveLabel(t, ticket, move)}
-          {blocked && <EuiText size="xs" color="subdued">{t('queue.board.capacity_full', { used: capacity.used, total: capacity.total })}</EuiText>}
-        </EuiContextMenuItem>,
+          {blocked && reason(t('queue.board.capacity_full', { used: capacity.used, total: capacity.total }))}
+        </Menu.Item>,
       )
     }
-    if (['completed', 'collected'].includes(ticket.status) && ticket.batch?.id) {
+    if (milled && ticket.batch?.id) {
       menuItems.push(
-        <EuiContextMenuItem key="edit-oil" icon="pencil" data-test-subj="queue-menu-edit-oil" disabled={busy} onClick={() => act('edit-oil')} css={target}>
+        <Menu.Item key="edit-oil" leftSection={<IconPencil size={16} />} data-test-subj="queue-menu-edit-oil" disabled={busy} onClick={() => act('edit-oil')}>
           {t('queue.board.edit_oil')}
-        </EuiContextMenuItem>,
+        </Menu.Item>,
       )
     }
     if (isRemovable(ticket) && !sync) {
       menuItems.push(
-        <EuiContextMenuItem key="remove" icon="trash" data-test-subj="queue-menu-remove" disabled={busy || offline.disabled} onClick={() => act('remove')} css={target}>
+        <Menu.Item key="remove" color="red" leftSection={<IconTrash size={16} />} data-test-subj="queue-menu-remove" disabled={busy || offline.disabled} onClick={() => act('remove')}>
           {t('queue.board.remove')}
-          {offline.disabled && <EuiText size="xs" color="subdued">{offline.reason}</EuiText>}
-        </EuiContextMenuItem>,
+          {offline.disabled && reason(offline.reason)}
+        </Menu.Item>,
       )
     }
     if (can(user, 'weighings.manage') && (ticket.weighings || []).length > 0) {
       menuItems.push(
-        <EuiContextMenuItem key="weighings" icon="list" data-test-subj="queue-menu-weighings" disabled={offline.disabled} onClick={() => act('weighings')} css={target}>
+        <Menu.Item key="weighings" leftSection={<IconList size={16} />} data-test-subj="queue-menu-weighings" disabled={offline.disabled} onClick={() => act('weighings')}>
           {t('queue.board.weighings', { count: ticket.weighings.length })}
-          {offline.disabled && <EuiText size="xs" color="subdued">{offline.reason}</EuiText>}
-        </EuiContextMenuItem>,
+          {offline.disabled && reason(offline.reason)}
+        </Menu.Item>,
       )
     }
   }
 
   const menu = menuItems.length > 0 && (
-    <EuiPopover
-      isOpen={menuOpen}
-      closePopover={() => setMenuOpen(false)}
-      panelPaddingSize="none"
-      anchorPosition="downRight"
-      button={(
-        <EuiButtonEmpty
-          size={touch ? 'm' : 's'}
-          iconType="boxesHorizontal"
-          data-test-subj="queue-card-menu"
-          aria-label={t('queue.board.more_for', { number })}
-          onClick={() => setMenuOpen((open) => !open)}
-          css={target}
-        >
-          {t('queue.board.more')}
-        </EuiButtonEmpty>
-      )}
-    >
-      <EuiContextMenuPanel size={touch ? 'm' : 's'} items={menuItems} data-test-subj="queue-card-menu-panel" />
-    </EuiPopover>
+    // the dialog an item opens takes the focus: the menu must not give it back to its button
+    <Menu position="bottom-end" withinPortal returnFocus={false}>
+      <Menu.Target>
+        <ActionIcon variant="default" aria-label={t('queue.board.more_for', { number })} data-test-subj="queue-card-menu">
+          <IconDots size={18} />
+        </ActionIcon>
+      </Menu.Target>
+      <Menu.Dropdown data-test-subj="queue-card-menu-panel">{menuItems}</Menu.Dropdown>
+    </Menu>
   )
 
-  // --- the Phase 2 slots of a partita known to the server ---
+  // --- the actions of a partita known to the server (the customer's: never on an own partita) ---
   const slots = !provisional && (
-    <EuiFlexGroup gutterSize="s" alignItems="center" wrap responsive={false}>
-      {/* the customer's actions: never on an own partita (WH-P, 409 own_partita_not_supported) */}
+    <Group gap="xs" align="center" wrap="wrap">
       {!own && (
         <>
-          {/* F3 ChargesButton { ticket, user, onChanged }: an EuiFlexItem cell or null (STAFF, milling or later) */}
           <ChargesButton ticket={ticket} user={user} onChanged={onChanged} />
-          {/* F6 DeliveryButton { ticket, user, onChanged }: an EuiFlexItem cell or null (STAFF, completed or collected) */}
           <DeliveryButton ticket={ticket} user={user} onChanged={onChanged} />
-          {/* §2.8 RecordPaymentButton { ticket, user, onChanged }: an EuiFlexItem cell or null (payments.write, collected with a residual) */}
           <RecordPaymentButton ticket={ticket} user={user} onChanged={onChanged} />
-          {/* F8 NotifyActions { ticket, user }: e-mail and SMS to the customer (STAFF, completed or collected), or null */}
-          <EuiFlexItem grow={false}><NotifyActions ticket={ticket} user={user} /></EuiFlexItem>
+          <NotifyActions ticket={ticket} user={user} />
         </>
       )}
-      {/* ADM-1 OilCorrectionAction { ticket, user, onChanged }: an EuiFlexItem cell or null (oil.correct; completed or collected only) */}
       {milled && <OilCorrectionAction ticket={ticket} user={user} onChanged={onChanged} />}
-    </EuiFlexGroup>
+    </Group>
   )
 
   const badges = (
-    <EuiFlexGroup gutterSize="xs" alignItems="center" wrap responsive={false} justifyContent="flexEnd">
-      {/* F2 QueueProvenanceBadges { provenance }: organic and DOP/IGP badges, or null */}
+    <Group gap={4} align="center" justify="flex-end" wrap="wrap">
       {!provisional && <QueueProvenanceBadges provenance={ticket.provenance} />}
-      {/* ADM-2 DestinationBadge { ticket, user, onChanged }: "T0A" or "T0B · S1", an EuiFlexItem or null (completed or collected only) */}
       {!provisional && milled && !own && <DestinationBadge ticket={ticket} user={user} onChanged={onChanged} />}
-      {/* WH-P: the tank of the mill the own milling went to (its destination is never changed here) */}
       {!provisional && ownTank}
-      {needsConfirmation(ticket.status) && <EuiFlexItem grow={false}><EuiBadge color="primary" data-test-subj="queue-card-to-confirm">{t('queue.board.to_confirm')}</EuiBadge></EuiFlexItem>}
+      {needsConfirmation(ticket.status) && <StatusBadge tone="brand" data-test-subj="queue-card-to-confirm">{t('queue.board.to_confirm')}</StatusBadge>}
       {due && (
-        <EuiFlexItem grow={false}>
-          <EuiBadge color={DUE_BADGE[due]} data-test-subj="queue-card-due" data-due={due}>
-            {due === 'later' || due === 'soon' ? t(`queue.board.due_${due}`, { date: formatDateTime(ticket.milling_due_date, { dateStyle: 'short' }) }) : t(`queue.board.due_${due}`)}
-          </EuiBadge>
-        </EuiFlexItem>
+        <StatusBadge tone={DUE_TONE[due]} variant={due === 'later' ? 'outline' : 'light'} data-test-subj="queue-card-due" data-due={due}>
+          {due === 'later' || due === 'soon' ? t(`queue.board.due_${due}`, { date: formatDateTime(ticket.milling_due_date, { dateStyle: 'short' }) }) : t(`queue.board.due_${due}`)}
+        </StatusBadge>
       )}
-      {sync?.state === 'pending' && <EuiFlexItem grow={false}><EuiBadge color="warning" iconType="clock" data-test-subj="queue-card-pending">{t('queue.board.pending')}</EuiBadge></EuiFlexItem>}
-      {sync?.state === 'conflict' && <EuiFlexItem grow={false}><EuiBadge color="danger" iconType="warning" data-test-subj="queue-card-conflict">{t('queue.board.conflict')}</EuiBadge></EuiFlexItem>}
-      {sync?.state === 'failed' && <EuiFlexItem grow={false}><EuiBadge color="danger" iconType="error" data-test-subj="queue-card-failed">{t('queue.board.failed')}</EuiBadge></EuiFlexItem>}
-    </EuiFlexGroup>
+      {sync?.state === 'pending' && <StatusBadge tone="warning" leftSection={<IconClock size={12} />} data-test-subj="queue-card-pending">{t('queue.board.pending')}</StatusBadge>}
+      {sync?.state === 'conflict' && <StatusBadge tone="danger" leftSection={<IconAlertTriangle size={12} />} data-test-subj="queue-card-conflict">{t('queue.board.conflict')}</StatusBadge>}
+      {sync?.state === 'failed' && <StatusBadge tone="danger" leftSection={<IconAlertTriangle size={12} />} data-test-subj="queue-card-failed">{t('queue.board.failed')}</StatusBadge>}
+    </Group>
   )
 
+  // the regulatory warnings that matter now as badges; the informative ones (a profile to
+  // complete) as one icon, or every card would carry the same badge
+  const compliance = Array.isArray(ticket.compliance) ? ticket.compliance : []
+  const complianceNow = compliance.filter((code) => code?.severity !== 'info')
+  const complianceInfo = compliance.filter((code) => code?.code && code.severity === 'info')
+  const infoText = complianceInfo.map((code) => codeLabel(t, code)).join(' · ')
   const customerLine = own ? (
-    <EuiText size="s" css={{ overflowWrap: 'anywhere' }}>{ownBadge}</EuiText>
+    <Text size="sm" style={{ overflowWrap: 'anywhere' }}>{ownBadge}</Text>
   ) : (
-    <EuiText size="s" css={{ overflowWrap: 'anywhere' }}>
+    <Text size="md" component="div" style={{ overflowWrap: 'anywhere' }}>
       <strong>{customer.customer_number || '—'}</strong>
       {name ? ` · ${name}` : ''}
-      {/* §2.8 CreditBadge { credit, user, context }: open or overdue credit (credits.read), or null */}
       {!provisional && <CreditBadge credit={ticket.customer_credit} user={user} context="queue" />}
-      {/* R1 ComplianceBadges { compliance, user, context }: regulatory warnings (STAFF), or null */}
-      {!provisional && <ComplianceBadges compliance={ticket.compliance} user={user} context="queue" />}
-    </EuiText>
+      {!provisional && <ComplianceBadges compliance={complianceNow} user={user} context="queue" />}
+      {!provisional && complianceInfo.length > 0 && can(user, 'compliance.read') && (
+        <Tooltip label={infoText}>
+          <Box component="span" tabIndex={0} aria-label={infoText} c="dimmed" ml={4} style={{ display: 'inline-flex', verticalAlign: 'middle' }} data-test-subj="queue-card-compliance-info">
+            <IconInfoCircle size={18} />
+          </Box>
+        </Tooltip>
+      )}
+    </Text>
   )
 
   const kilos = ticket.olives_kg != null ? formatKg(ticket.olives_kg) : null
+  const detailText = (parts) => <Text size="sm" data-test-subj="queue-card-details">{parts.filter(Boolean).join(' · ')}</Text>
   let details = null
   if (ticket.status === 'milling') {
     details = (
       <>
-        <EuiText size="s" color="subdued" data-test-subj="queue-card-details">
-          {[kilos, elapsed !== null ? t('queue.board.milling_for', { minutes: elapsed }) : null, endAt ? t('queue.board.end_at', { time: formatTime(endAt) }) : null].filter(Boolean).join(' · ')}
-        </EuiText>
-        {elapsed !== null && avg ? <EuiProgress size="s" color="accent" value={Math.min(elapsed, avg)} max={avg} aria-label={t('queue.board.milling_progress')} /> : null}
+        {detailText([kilos, elapsed !== null ? t('queue.board.milling_for', { minutes: elapsed }) : null, endAt ? t('queue.board.end_at', { time: formatTime(endAt) }) : null])}
+        {elapsed !== null && avg ? <Progress size="sm" color="secondary" value={(Math.min(elapsed, avg) / avg) * 100} aria-label={t('queue.board.milling_progress')} /> : null}
       </>
     )
-  } else if (['completed', 'collected'].includes(ticket.status)) {
+  } else if (milled) {
     const since = ticket.batch?.completed_at && ticket.status === 'completed' ? t('queue.board.ready_since', { time: formatTime(ticket.batch.completed_at) }) : null
     const collectedAt = ticket.status === 'collected' && ticket.updated_at ? t('queue.board.collected_at', { time: formatTime(ticket.updated_at) }) : null
     details = (
       <>
-        <EuiText size="s" color="subdued" data-test-subj="queue-card-details">{[kilos, since, collectedAt].filter(Boolean).join(' · ')}</EuiText>
+        {detailText([kilos, since, collectedAt])}
         <div data-test-subj="queue-batch-oil">
           <OilSummary ticket={ticket} batch={ticket.batch} />
         </div>
       </>
     )
   } else {
-    details = (
-      <EuiText size="s" color="subdued" data-test-subj="queue-card-details">
-        {[kilos, prediction?.estimated_start_at ? t('queue.board.eta_start', { time: formatTime(prediction.estimated_start_at) }) : null].filter(Boolean).join(' · ')}
-      </EuiText>
-    )
+    details = detailText([kilos, prediction?.estimated_start_at ? t('queue.board.eta_start', { time: formatTime(prediction.estimated_start_at) }) : null])
   }
   if (ticket.pendingOil) {
     const value = ticket.pendingOil.unit === 'kg' ? kilosText(ticket.pendingOil.value) : litersText(ticket.pendingOil.value)
     details = (
       <>
         {details}
-        <EuiText size="xs" color="warning" data-test-subj="queue-card-pending-oil">{t('queue.board.pending_oil', { value })}</EuiText>
+        <Text size="xs" c="yellow.8" data-test-subj="queue-card-pending-oil">{t('queue.board.pending_oil', { value })}</Text>
       </>
     )
   }
@@ -285,131 +239,100 @@ export default function TicketCard({
   let action = null
   if (sync?.state === 'conflict') {
     action = (
-      <EuiButton fill color="danger" size="m" fullWidth iconType="warning" data-test-subj="queue-card-resolve" onClick={() => act('resolve')} css={target}>
+      <Button color="red" fullWidth leftSection={<IconAlertTriangle size={18} />} data-test-subj="queue-card-resolve" onClick={() => act('resolve')}>
         {t('queue.board.resolve')}
-      </EuiButton>
+      </Button>
     )
   } else if (primary) {
+    const reasonId = startBlocked ? `queue-action-reason-${ticket.id}` : undefined
     action = (
-      <>
-        <EuiButton
-          fill
-          size="m"
+      <Stack gap={4}>
+        <Button
           fullWidth
-          color={primary === 'completed' ? 'success' : 'primary'}
-          iconType={primary === 'milling' ? 'play' : primary === 'collected' ? 'check' : undefined}
-          isLoading={busy}
-          isDisabled={busy || startBlocked}
+          aria-describedby={reasonId}
+          color={primary === 'completed' ? 'green' : undefined}
+          leftSection={primary === 'milling' ? <IconPlayerPlay size={18} /> : primary === 'collected' ? <IconCheck size={18} /> : undefined}
+          loading={busy}
+          disabled={busy || startBlocked}
           data-test-subj={`queue-action-${primary}`}
           onClick={() => act(primary === 'completed' ? 'complete' : 'move', primary)}
-          css={target}
         >
           {t(PRIMARY_LABEL[primary])}
-        </EuiButton>
+        </Button>
+        {/* the lane says it once; here it is the button's description */}
         {startBlocked && (
-          <EuiText size="xs" color="subdued" data-test-subj="queue-action-reason">
+          <VisuallyHidden id={reasonId} data-test-subj="queue-action-reason">
             {t('queue.board.capacity_full', { used: capacity.used, total: capacity.total })}
-          </EuiText>
+          </VisuallyHidden>
         )}
-      </>
+      </Stack>
     )
   }
 
   const errorBox = (error || problem) && (
-    <>
-      <EuiSpacer size="s" />
-      <EuiCallOut
-        size="s"
-        color="danger"
-        iconType="error"
-        title={error?.message ?? problem.message}
-        data-test-subj="queue-card-error"
-      >
-        <EuiFlexGroup gutterSize="s" wrap responsive={false}>
-          {error?.retry && (
-            <EuiFlexItem grow={false}>
-              <EuiButton size="s" data-test-subj="queue-card-retry" onClick={error.retry} css={target}>{t('queue.board.retry')}</EuiButton>
-            </EuiFlexItem>
-          )}
-          {!error && problem?.kind === 'retrying' && (
-            <EuiFlexItem grow={false}>
-              <EuiButton size="s" data-test-subj="queue-card-retry" onClick={() => act('retry-op')} css={target}>{t('queue.board.retry_now')}</EuiButton>
-            </EuiFlexItem>
-          )}
-          {!error && problem && (
-            <EuiFlexItem grow={false}>
-              <EuiButtonEmpty size="s" color="danger" data-test-subj="queue-card-discard" onClick={() => act('discard-op')} css={target}>{t('queue.board.discard')}</EuiButtonEmpty>
-            </EuiFlexItem>
-          )}
-          {error && (
-            <EuiFlexItem grow={false}>
-              <EuiButtonEmpty size="s" data-test-subj="queue-card-error-dismiss" onClick={() => onDismissError?.(ticket)} css={target}>{t('queue.board.dismiss')}</EuiButtonEmpty>
-            </EuiFlexItem>
-          )}
-        </EuiFlexGroup>
-      </EuiCallOut>
-    </>
+    <ErrorAlert error={error?.message ?? problem.message} data-test-subj="queue-card-error">
+      <Group gap="xs" mt="xs" wrap="wrap">
+        {error?.retry && <Button variant="default" data-test-subj="queue-card-retry" onClick={error.retry}>{t('queue.board.retry')}</Button>}
+        {!error && problem?.kind === 'retrying' && <Button variant="default" data-test-subj="queue-card-retry" onClick={() => act('retry-op')}>{t('queue.board.retry_now')}</Button>}
+        {!error && problem && <Button variant="subtle" color="red" data-test-subj="queue-card-discard" onClick={() => act('discard-op')}>{t('queue.board.discard')}</Button>}
+        {error && <Button variant="subtle" data-test-subj="queue-card-error-dismiss" onClick={() => onDismissError?.(ticket)}>{t('queue.board.dismiss')}</Button>}
+      </Group>
+    </ErrorAlert>
   )
 
   const common = {
     'data-test-subj': 'queue-ticket-card',
     'data-ticket-id': provisional ? undefined : ticket.id,
     'data-status': ticket.status,
-    // the partita a notification points to (QueuePage's focus target), for a few seconds
+    // the partita a notification points to, for a few seconds
     'data-highlighted': highlighted ? 'true' : undefined,
-    hasBorder: true,
-    color: highlighted ? 'primary' : (sync?.state === 'pending' ? 'subdued' : 'plain'),
+    withBorder: true,
+    bg: highlighted ? 'var(--mantine-primary-color-light)' : (sync?.state === 'pending' ? 'var(--mantine-color-default-hover)' : undefined),
   }
+  const footer = (slots || menu) && (
+    <>
+      <Divider />
+      <Group gap="xs" align="center" justify="space-between" wrap="nowrap">
+        <Box miw={0}>{slots}</Box>
+        {menu}
+      </Group>
+    </>
+  )
 
   if (compact) {
     return (
-      <EuiPanel {...common} paddingSize="s">
-        <EuiFlexGroup gutterSize="s" alignItems="center" justifyContent="spaceBetween" responsive={false} wrap>
-          <EuiFlexItem css={{ minWidth: 0 }}>
-            <EuiText size="s" css={{ overflowWrap: 'anywhere' }}>
-              <strong>{number}</strong>{own ? ' · ' : ` · ${customer.customer_number || '—'}`}{own && ownBadge}{name && !own ? ` · ${name}` : ''}
-            </EuiText>
-            {details}
-          </EuiFlexItem>
-          <EuiFlexItem grow={false}>{badges}</EuiFlexItem>
-        </EuiFlexGroup>
-        {errorBox}
-        <EuiFlexGroup gutterSize="s" alignItems="center" justifyContent="spaceBetween" responsive={false} wrap>
-          <EuiFlexItem grow={false}>{slots}</EuiFlexItem>
-          <EuiFlexItem grow={false}>{menu}</EuiFlexItem>
-        </EuiFlexGroup>
-      </EuiPanel>
+      <Paper {...common} p="xs">
+        <Stack gap={6}>
+          <Group gap="xs" align="center" justify="space-between" wrap="wrap">
+            <Box miw={0} flex={1}>
+              <Text size="sm" style={{ overflowWrap: 'anywhere' }}>
+                <strong>{number}</strong>{own ? ' · ' : ` · ${customer.customer_number || '—'}`}{own && ownBadge}{name && !own ? ` · ${name}` : ''}
+              </Text>
+              {details}
+            </Box>
+            {badges}
+          </Group>
+          {errorBox}
+          {footer}
+        </Stack>
+      </Paper>
     )
   }
 
   return (
-    <EuiPanel {...common} paddingSize="m">
-      <EuiFlexGroup gutterSize="s" alignItems="center" justifyContent="spaceBetween" responsive={false} wrap>
-        <EuiFlexItem grow={false}>
-          <EuiTitle size="xs"><h3>{number}</h3></EuiTitle>
-        </EuiFlexItem>
-        <EuiFlexItem grow={false}>{badges}</EuiFlexItem>
-      </EuiFlexGroup>
-      {provisional && <EuiText size="xs" color="subdued">{t('queue.board.provisional')}</EuiText>}
-      <EuiSpacer size="xs" />
-      {customerLine}
-      {details}
-      {errorBox}
-      {action && (
-        <>
-          <EuiSpacer size="s" />
-          {action}
-        </>
-      )}
-      {(slots || menu) && (
-        <>
-          <EuiSpacer size="s" />
-          <EuiFlexGroup gutterSize="s" alignItems="center" justifyContent="spaceBetween" responsive={false} wrap>
-            <EuiFlexItem grow={false}>{slots}</EuiFlexItem>
-            <EuiFlexItem grow={false}>{menu}</EuiFlexItem>
-          </EuiFlexGroup>
-        </>
-      )}
-    </EuiPanel>
+    <Paper {...common} p="sm">
+      <Stack gap={6}>
+        <Group gap="xs" align="center" justify="space-between" wrap="wrap">
+          <Title order={3} size="h2" lh={1}>{number}</Title>
+          {badges}
+        </Group>
+        {provisional && <Text size="xs" c="dimmed">{t('queue.board.provisional')}</Text>}
+        {customerLine}
+        {details}
+        {errorBox}
+        {action}
+        {footer}
+      </Stack>
+    </Paper>
   )
 }

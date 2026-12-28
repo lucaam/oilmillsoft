@@ -1,8 +1,6 @@
-// API module of the online booking (WH-B, docs/specs/parere-ondata-h.md §3): its paths and calls,
-// always through lib/api.js (apiFetch checks res.ok, turns a DRF refusal into an ApiError with its
-// `code`, takes the caller's AbortSignal); the translated text of a refusal (`booking.errors.<code>`,
-// else describeError); the closed lists of states, destinations and certifications; the slots of a
-// day in the mill's time zone. Kilos stay decimal strings (never floats); formatting is lib/format.
+// The online booking's API: its paths and calls, through lib/api.js; the translated text of a
+// refusal (`booking.errors.<code>`, else describeError); the closed lists of states, destinations
+// and certifications; the slots of a day in the mill's time zone. Kilos stay decimal strings.
 //
 // The office (STAFF writes, the tablet reads; the check-in for the STAFF and the tablet):
 //   /booking/overview/, /booking/calendars/, /booking/closures/, /booking/privacy-notices/,
@@ -33,20 +31,21 @@ export const publicBookingPath = (token) => `${PUBLIC_PATH}${encodeURIComponent(
 export const STATUSES = Object.freeze([
   'pending_verification', 'confirmed', 'checked_in', 'converted', 'no_show', 'cancelled_by_customer', 'cancelled_by_mill',
 ])
-export const STATUS_COLORS = Object.freeze({
+// the StatusBadge tone of each state
+export const STATUS_TONES = Object.freeze({
   pending_verification: 'warning',
-  confirmed: 'primary',
-  checked_in: 'accent',
+  confirmed: 'info',
+  checked_in: 'secondary',
   converted: 'success',
   no_show: 'danger',
-  cancelled_by_customer: 'default',
-  cancelled_by_mill: 'default',
+  cancelled_by_customer: 'neutral',
+  cancelled_by_mill: 'neutral',
 })
 // the bookings the tablet checks in during the day
 export const ARRIVAL_STATUSES = Object.freeze(['confirmed', 'checked_in', 'no_show', 'converted'])
 export const DESTINATIONS = Object.freeze(['', 'self_use', 'sale'])
 export const CERTIFICATIONS = Object.freeze(['', 'dop', 'igp'])
-export const AVAILABILITY_COLORS = Object.freeze({ available: 'success', limited: 'warning', full: 'danger' })
+export const AVAILABILITY_TONES = Object.freeze({ available: 'success', limited: 'warning', full: 'danger' })
 export const WEEKDAYS = Object.freeze(['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'])
 export const POLICY_FIELDS = Object.freeze([
   'booking_enabled', 'booking_confirmation', 'booking_capacity_ratio', 'booking_window_days', 'booking_cutoff_hours',
@@ -57,7 +56,7 @@ export const CONFIRMATIONS = Object.freeze(['verify_contact', 'manual', 'auto'])
 export const PRIORITIES = Object.freeze(['none', 'slot_order'])
 export const REASON_MAX = 200
 
-// --- policy (H0-7) ---------------------------------------------------------------------------
+// --- policy ---------------------------------------------------------------------------
 export const loadPolicy = (options) => apiFetch(POLICY_PATH, options)
 // only the changed fields; a policy is never queued offline (lib/api refuses the write)
 export const savePolicy = (changes, options = {}) => apiFetch(POLICY_PATH, { ...options, method: 'PATCH', body: changes })
