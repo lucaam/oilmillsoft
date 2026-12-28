@@ -203,7 +203,7 @@ Redis era fermo o irraggiungibile quando l'avviso è partito. Le richieste non d
 l'avviso non viene messo in coda e gli eventi in tempo reale di quel momento si perdono. Controlla
 `docker compose ps redis` e, a Redis in piedi, rimanda l'avviso.
 
-**La scheda cliente scrive "Suggerimento degli indirizzi disattivato in questa installazione.".**
+**Nella scheda cliente il campo Cerca indirizzo è sparito.**
 `OILMILL_ADDRESS_LOOKUP_ENABLED` è `false`: l'indirizzo si scrive a mano. Per riaccendere i
 suggerimenti, con l'accordo del titolare, mettila a `true` e applica con `docker compose up -d`.
 

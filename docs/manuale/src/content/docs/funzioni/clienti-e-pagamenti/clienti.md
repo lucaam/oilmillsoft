@@ -58,7 +58,8 @@ pagina; il testo cercato no, perché può contenere dati personali.
    **Cellulare** serve per gli SMS, l'**Email** per i messaggi di posta.
 6. In **Indirizzo postale** scegli il **Paese ISO**. Per l'Italia puoi scrivere in **Cerca
    indirizzo** (per esempio la via e il comune, "Via dell'Esempio 1, Comune di Prova") e scegliere la proposta: via, civico, comune,
-   provincia e CAP si compilano da soli.
+   provincia e CAP si compilano da soli. Se il tecnico ha spento i suggerimenti, il campo
+   **Cerca indirizzo** sparisce al primo tentativo: scrivi l'indirizzo nei suoi campi.
 7. Se non usi la ricerca, compila **Tipo via**, **Nome via** e **Numero civico**, oppure spunta
    **Senza numero civico (SNC)**. In **Comune / Città** scrivi almeno due lettere e scegli il
    comune: **Provincia ISTAT** e **Codice comune** si compilano dal comune.
