@@ -176,7 +176,7 @@ export default function TabletCustomersViewPage({ user }) {
   )
 
   return (
-    <Page title={t('tablet_customers.title')} description={description} help="tablet_customers">
+    <Page title={t('nav.tablet_customers')} description={description} help="tablet_customers">
       <DataTable
         tableId="tablet-customers"
         urlState

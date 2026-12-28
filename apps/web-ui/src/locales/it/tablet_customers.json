@@ -2,7 +2,6 @@
   "tablet_customers": {
     "new_weighing": "Nuova pesata",
     "province": "Provincia",
-    "title": "Vista tablet clienti",
     "subtitle": "Cerca per codice, nome, codice fiscale o telefono",
     "last_updated": "Ultimo aggiornamento: {{time}}",
     "initial_loading": "Caricamento…",

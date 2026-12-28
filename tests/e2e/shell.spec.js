@@ -186,7 +186,7 @@ test.describe('Shell and Admin Flows', () => {
     const routeChecks = [
       { route: '/#/stats', text: /Statistiche|Statistics|Operational Statistics/i },
       { route: '/#/audit', text: /Movimenti|Audit/i },
-      { route: '/#/tablet_customers', text: /Vista Tablet Clienti|Tablet Customers View/i },
+      { route: '/#/tablet_customers', text: /Vista tablet|Tablet view/i },
       { route: '/#/revenue_today', text: /Ricavi stimati|Estimated revenue/i },
       { route: '/#/debug', text: /Debug panel|Pannello debug/i },
     ]
@@ -215,7 +215,7 @@ test.describe('Shell and Admin Flows', () => {
     await expect(page.locator('body')).toContainText(/Impostazioni SSO|SSO settings/i)
 
     await page.goto('/#/tablet_customers')
-    await expect(page.locator('body')).toContainText(/Tablet Customers View|Vista Tablet Clienti/i)
+    await expect(page.locator('body')).toContainText(/Tablet view|Vista tablet/i)
     await expect(page.locator('body')).toContainText(/Search|Cerca/i)
 
     await page.goto('/#/tanks')

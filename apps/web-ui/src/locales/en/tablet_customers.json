@@ -2,7 +2,6 @@
   "tablet_customers": {
     "new_weighing": "New weighing",
     "province": "Province",
-    "title": "Tablet customers view",
     "subtitle": "Search by code, name, tax code or phone",
     "last_updated": "Last updated: {{time}}",
     "initial_loading": "Loading…",
