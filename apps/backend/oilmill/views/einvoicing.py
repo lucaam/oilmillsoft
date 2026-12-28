@@ -73,7 +73,7 @@ from ..models import (
     FiscalRegimeCode,
     TaxLegalReference,
 )
-from ..permissions import ADMINS, STAFF, capability, fields_require, roles_required
+from ..permissions import ADMINS, CAPABILITIES, STAFF, capability, fields_require, has_capability, roles_required
 from ..services import archive
 from ..services.audit import record as audit
 from ..services.common import text, username
@@ -92,6 +92,7 @@ EINVOICE_PROJECTION = ("id", "status", "document_type", "source", "series", "yea
                        "total_amount", "fiscal_document_id", "warnings", "linked_payment_ids")
 RT_PROJECTION = ("id", "kind", "rt_document_kind", "number", "issued_on", "amount", "warnings")
 LIST_STATUSES = {code for code, _label in EInvoice.STATUS_CHOICES}
+MEMBER_CAPABILITY = "cooperative.settlement"
 
 
 def _error(exc):
@@ -289,22 +290,36 @@ def einvoice_payload(einvoice, *, warnings=None, policy=None, with_checks=True):
     return data
 
 
-def _queryset():
-    return EInvoice.objects.select_related(
+def visible(user):
+    """The e-invoices ``user`` may see: those on a member's behalf (series AS) name the members'
+    settlements, only for the holders of ``cooperative.settlement`` (GDPR art. 5 c. 1 lett. c)."""
+    queryset = EInvoice.objects.all()
+    if not has_capability(user, MEMBER_CAPABILITY):
+        queryset = queryset.exclude(source=EInvoice.SOURCE_MEMBER_SETTLEMENT)
+    return queryset
+
+
+def _queryset(user):
+    return visible(user).select_related(
         "customer", "series", "fiscal_document", "corrects__series", "replaces__series", "created_by", "generated_by",
         "sent_by", "discarded_by", "courtesy_copy_done_by",
     ).annotate(is_credited=drafts.credited())
 
 
-def _get(einvoice_id):
-    einvoice = _queryset().filter(pk=einvoice_id).first()
+def _get(einvoice_id, user):
+    einvoice = _queryset(user).filter(pk=einvoice_id).first()
     if einvoice is None:
         raise EInvoiceError(404, "not_found", "Fattura elettronica non trovata.")
     return einvoice
 
 
-def _detail(einvoice_id, *, warnings=None, status_code=200, **extra):
-    data = einvoice_payload(_get(einvoice_id), warnings=warnings)
+def _require_visible(einvoice_id, user):
+    if not visible(user).filter(pk=einvoice_id).exists():
+        raise EInvoiceError(404, "not_found", "Fattura elettronica non trovata.")
+
+
+def _detail(einvoice_id, user, *, warnings=None, status_code=200, **extra):
+    data = einvoice_payload(_get(einvoice_id, user), warnings=warnings)
     data.update(extra)
     return Response(data, status=status_code)
 
@@ -315,10 +330,12 @@ def _detail(einvoice_id, *, warnings=None, status_code=200, **extra):
 class EInvoicesView(APIView):
     """GET (STAFF): the e-invoices; POST (``einvoice.issue``; ``override_reason`` ADMINS): a draft."""
 
-    permission_classes = [capability("einvoice.issue", read=STAFF), fields_require(ADMINS, "override_reason")]
+    # a draft on a member's behalf names its payment (``supplier_payment_id``)
+    permission_classes = [capability("einvoice.issue", read=STAFF), fields_require(ADMINS, "override_reason"),
+                          fields_require(CAPABILITIES[MEMBER_CAPABILITY], "supplier_payment_id")]
 
     def get(self, request):
-        queryset = _queryset().order_by("-created_at", "-id")
+        queryset = _queryset(request.user).order_by("-created_at", "-id")
         statuses = [value for value in (request.query_params.get("status") or "").split(",") if value]
         if any(value not in LIST_STATUSES for value in statuses):
             raise EInvoiceError(400, "invalid_parameter", "Stato non valido.", field="status")
@@ -361,7 +378,7 @@ class EInvoicesView(APIView):
     @idempotent(projection=EINVOICE_PROJECTION)
     def post(self, request):
         einvoice, warnings = drafts.create(request_body(request), actor=request.user)
-        return _detail(einvoice.id, warnings=warnings, status_code=status.HTTP_201_CREATED)
+        return _detail(einvoice.id, request.user, warnings=warnings, status_code=status.HTTP_201_CREATED)
 
 
 class EInvoiceDetailView(APIView):
@@ -370,14 +387,16 @@ class EInvoiceDetailView(APIView):
     permission_classes = [capability("einvoice.issue", read=STAFF)]
 
     def get(self, request, pk):
-        return _detail(pk)
+        return _detail(pk, request.user)
 
     @idempotent(projection=EINVOICE_PROJECTION)
     def patch(self, request, pk):
+        _require_visible(pk, request.user)
         einvoice, warnings = drafts.update(pk, request_body(request), actor=request.user)
-        return _detail(einvoice.id, warnings=warnings)
+        return _detail(einvoice.id, request.user, warnings=warnings)
 
     def delete(self, request, pk):
+        _require_visible(pk, request.user)
         drafts.delete(pk, actor=request.user)
         return Response(status=status.HTTP_204_NO_CONTENT)
 
@@ -388,7 +407,7 @@ class EInvoiceChecksView(APIView):
     permission_classes = [roles_required(*STAFF)]
 
     def get(self, request, pk):
-        einvoice = _get(pk)
+        einvoice = _get(pk, request.user)
         if einvoice.status not in (EInvoice.STATUS_DRAFT, EInvoice.STATUS_REJECTED):
             raise EInvoiceError(409, "document_immutable", "La fattura è già generata.", status=einvoice.status)
         result = issue.checks(einvoice, regenerate=einvoice.status == EInvoice.STATUS_REJECTED)
@@ -401,9 +420,9 @@ def _action_view(name, call, permission, *, doc):
 
         @idempotent(projection=EINVOICE_PROJECTION)
         def post(self, request, pk):
-            result = call(pk, request_body(request), request.user)
-            einvoice, warnings, extra = result
-            return _detail(einvoice.id, warnings=warnings, **extra)
+            _require_visible(pk, request.user)
+            einvoice, warnings, extra = call(pk, request_body(request), request.user)
+            return _detail(einvoice.id, request.user, warnings=warnings, **extra)
 
     ActionView.__name__ = f"EInvoice{name}View"
     ActionView.__doc__ = doc
@@ -461,15 +480,16 @@ class CreditNoteView(APIView):
 
     @idempotent(projection=EINVOICE_PROJECTION)
     def post(self, request, pk):
+        _require_visible(pk, request.user)
         einvoice, warnings = drafts.credit_note(pk, request_body(request), actor=request.user)
-        return _detail(einvoice.id, warnings=warnings, status_code=status.HTTP_201_CREATED)
+        return _detail(einvoice.id, request.user, warnings=warnings, status_code=status.HTTP_201_CREATED)
 
 
 class EInvoiceXmlView(ProtectedFileView):
     """GET (STAFF): the current FatturaPA file."""
 
     def get_file(self, request, pk):
-        einvoice = EInvoice.objects.select_related("xml_file").filter(pk=pk).first()
+        einvoice = visible(request.user).select_related("xml_file").filter(pk=pk).first()
         return einvoice.xml_file if einvoice is not None else None
 
 
@@ -480,7 +500,7 @@ class CourtesyCopyPdfView(APIView):
     permission_classes = [roles_required(*STAFF)]
 
     def get(self, request, pk):
-        einvoice = _queryset().filter(pk=pk).first()
+        einvoice = _queryset(request.user).filter(pk=pk).first()
         if einvoice is None or einvoice.status == EInvoice.STATUS_DRAFT:
             return no_store(Response({"detail": "Copia non disponibile: la fattura non è generata.", "code": "not_found"},
                                      status=404))
@@ -499,7 +519,8 @@ class TransmissionXmlView(ProtectedFileView):
     """GET (STAFF): the file of a transmission (an earlier one after a rejection)."""
 
     def get_file(self, request, pk, transmission_id):
-        row = EInvoiceTransmission.objects.select_related("file").filter(pk=transmission_id, einvoice_id=pk).first()
+        row = EInvoiceTransmission.objects.select_related("file").filter(
+            pk=transmission_id, einvoice_id=pk, einvoice__in=visible(request.user)).first()
         return row.file if row is not None else None
 
 
@@ -507,7 +528,8 @@ class ReceiptFileView(ProtectedFileView):
     """GET (STAFF): the file of an SdI receipt."""
 
     def get_file(self, request, pk, receipt_id):
-        row = EInvoiceReceipt.objects.select_related("file").filter(pk=receipt_id, einvoice_id=pk).first()
+        row = EInvoiceReceipt.objects.select_related("file").filter(
+            pk=receipt_id, einvoice_id=pk, einvoice__in=visible(request.user)).first()
         return row.file if row is not None else None
 
 
@@ -538,8 +560,9 @@ class ReceiptsUploadView(APIView):
                 # never more than the limit in memory (review #11): one byte beyond it is enough to refuse
                 content = upload.read(limit + 1)
                 receipt, einvoice, warnings = issue.import_receipt(content, filename=upload.name, actor=request.user,
-                                                                   einvoice_id=einvoice_id)
-                results.append({"ok": True, "receipt": receipt_payload(receipt), "einvoice": einvoice_brief(_get(einvoice.id)),
+                                                                   einvoice_id=einvoice_id, visible=visible(request.user))
+                results.append({"ok": True, "receipt": receipt_payload(receipt),
+                                "einvoice": einvoice_brief(_get(einvoice.id, request.user)),
                                 "warnings": warnings})
             except EInvoiceError as exc:
                 results.append({"ok": False, "error": exc.as_dict(), "status": exc.status})
@@ -557,7 +580,8 @@ class ExportZipView(APIView):
 
     def post(self, request):
         try:
-            name, content = issue.export_zip(request_body(request).get("ids"), actor=request.user)
+            name, content = issue.export_zip(request_body(request).get("ids"), actor=request.user,
+                                             visible=visible(request.user))
         except EInvoiceError as exc:
             return no_store(_error(exc))
         response = HttpResponse(content, content_type="application/zip")

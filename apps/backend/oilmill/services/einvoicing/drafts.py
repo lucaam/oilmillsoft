@@ -74,6 +74,8 @@ from django.db import transaction
 from django.db.models import Exists, Min, OuterRef, Prefetch, Q, Sum
 from django.utils import timezone
 
+from ... import realtime
+from ...consumers import user_group
 from ...models import (
     AdminPolicy,
     AppConfiguration,
@@ -90,7 +92,9 @@ from ...models import (
     PriceList,
     PriceListItem,
     QueueTicket,
+    UserProfile,
 )
+from ...permissions import CAPABILITIES
 from .. import credits, pricing, staff_alerts, thresholds
 from ..audit import record as audit
 from ..common import quantize, text, user_or_none
@@ -143,8 +147,19 @@ DEFERRED_SERIES = "D"
 DRAFT_TYPES = {False: INVOICE_TYPES, True: (EInvoice.TD01,)}
 
 
-def _publish(einvoice, actor=None):
-    staff_alerts.publish("einvoice.updated", actor=actor, id=einvoice.id, status=einvoice.status)
+def publish(einvoice, actor=None):
+    """``einvoice.updated {id, status}`` after the commit: to the office, or for an invoice on a
+    member's behalf only to the sockets of the holders of ``cooperative.settlement``."""
+    if einvoice.source != EInvoice.SOURCE_MEMBER_SETTLEMENT:
+        staff_alerts.publish("einvoice.updated", actor=actor, id=einvoice.id, status=einvoice.status)
+        return
+    holders = UserProfile.objects.filter(role__in=CAPABILITIES["cooperative.settlement"], user__is_active=True)
+    payload = {"event": "einvoice.updated", "id": einvoice.id, "status": einvoice.status}
+    if getattr(actor, "is_authenticated", False):
+        payload["actor_id"] = actor.pk
+    groups = [user_group(user_id) for user_id in holders.values_list("user_id", flat=True)]
+    if groups:
+        realtime.publish_after_commit(groups, payload)
 
 
 def _immutable(einvoice):
@@ -1084,7 +1099,7 @@ def create(data, *, actor):
         if einvoice.certification_override_reason:
             payload["certification_override"] = True
         audit("einvoice.draft_created", payload, actor=actor, target=einvoice)
-        _publish(einvoice, actor)
+        publish(einvoice, actor)
     return einvoice, warnings
 
 
@@ -1269,7 +1284,7 @@ def update(einvoice_id, data, *, actor):
         after = _snapshot(einvoice)
         audit("einvoice.draft_updated", {"einvoice_id": einvoice.id, "fields": sorted(key for key in data)},
               actor=actor, target=einvoice, before=before, after=after)
-        _publish(einvoice, actor)
+        publish(einvoice, actor)
     return einvoice, warnings
 
 
@@ -1302,7 +1317,7 @@ def refresh(einvoice_id, *, actor):
         save_lines(einvoice, lines)
         audit("einvoice.draft_updated", {"einvoice_id": einvoice.id, "fields": ["lines"], "cause": "refresh"},
               actor=actor, target=einvoice, before=before, after=_snapshot(einvoice))
-        _publish(einvoice, actor)
+        publish(einvoice, actor)
     return einvoice, warnings
 
 
@@ -1366,5 +1381,5 @@ def credit_note(original_id, data, *, actor):
         einvoice.save()
         save_lines(einvoice, lines)
         audit("einvoice.draft_created", _snapshot(einvoice), actor=actor, target=einvoice)
-        _publish(einvoice, actor)
+        publish(einvoice, actor)
     return einvoice, warnings

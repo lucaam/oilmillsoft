@@ -7,6 +7,7 @@ from datetime import date, timedelta
 from decimal import Decimal
 
 import pytest
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import close_old_connections, connection
 from django.utils import timezone
 
@@ -14,6 +15,7 @@ from oilmill.models import (
     AdminPolicy,
     AuditEvent,
     EInvoice,
+    EInvoiceSeries,
     FiscalDocument,
     FiscalDocumentCredit,
     OilSettlement,
@@ -32,6 +34,7 @@ from oilmill.tests.factories import (
     CustomerFactory,
     DeliveryNoteFactory,
     FiscalDocumentFactory,
+    UserFactory,
 )
 
 D = Decimal
@@ -894,3 +897,92 @@ def test_the_allocation_of_the_taxable_adds_up():
         taxable, vat = amounts.scorporo(gross, D("22.00"))
         assert taxable + vat == gross
         assert abs((taxable * D("0.22")).quantize(D("0.01")) - vat) <= D("0.01")
+
+
+# --- the invoices on a member's behalf (series AS): only for cooperative.settlement -----------------------
+
+
+class _Layer:
+    def __init__(self, sent):
+        self.sent = sent
+
+    async def group_send(self, group, message):
+        self.sent.append((group, message["payload"]))
+
+
+def _member_invoice(*, generate=True):
+    """An invoice in the series AS on a member's behalf (its source and series set on a free one)."""
+    lines = [{"description": "Molitura", "unit_price": "10.40", "vat_rate": "4.00"}]
+    einvoice = h.free_draft(h.company_customer(), lines)
+    if generate:
+        einvoice = h.generated(einvoice)
+    EInvoice.objects.filter(pk=einvoice.pk).update(source=EInvoice.SOURCE_MEMBER_SETTLEMENT,
+                                                   series=EInvoiceSeries.objects.get(code="AS"))
+    return EInvoice.objects.get(pk=einvoice.pk)
+
+
+def test_the_office_never_reads_the_invoices_on_a_members_behalf(client, mill):
+    member = _member_invoice()
+    other = h.generated(h.free_draft(h.company_customer(), [{"description": "Molitura", "unit_price": "10.40",
+                                                             "vat_rate": "4.00"}]))
+    login(client, R.ROLE_OFFICE)
+    assert [row["id"] for row in client.get(URL).json()["results"]] == [other.id]
+    assert client.get(URL, {"series": "AS"}).json()["count"] == 0
+    assert client.get(URL, {"source": "member_settlement"}).json()["count"] == 0
+    detail = client.get(f"{URL}{member.id}/")
+    assert (detail.status_code, detail.json()["code"]) == (404, "not_found")
+    transmission = member.transmissions.get()
+    for path in ("xml/", "pdf/", "checks/", f"transmissions/{transmission.id}/xml/"):
+        assert client.get(f"{URL}{member.id}/{path}").status_code == 404, path
+    zipped = post(client, f"{URL}export-zip/", {"ids": [member.id]})
+    assert (zipped.status_code, zipped.json()["code"]) == (400, "invalid_id")
+    login(client, R.ROLE_ADMIN)
+    assert sorted(row["id"] for row in client.get(URL).json()["results"]) == sorted([member.id, other.id])
+    assert client.get(URL, {"series": "AS"}).json()["count"] == 1
+    assert client.get(f"{URL}{member.id}/").status_code == 200
+    assert client.get(f"{URL}{member.id}/xml/").status_code == 200
+    assert post(client, f"{URL}export-zip/", {"ids": [member.id]}).status_code == 200
+
+
+def test_the_office_never_acts_on_an_invoice_on_a_members_behalf(client, mill):
+    member = _member_invoice()
+    draft = _member_invoice(generate=False)
+    login(client, R.ROLE_OFFICE)
+    sent = post(client, f"{URL}{member.id}/mark-sent/", {})
+    assert (sent.status_code, sent.json()["code"]) == (404, "not_found")
+    assert EInvoice.objects.get(pk=member.id).status == EInvoice.STATUS_GENERATED
+    assert patch(client, f"{URL}{draft.id}/", {"notes": "Nota"}).status_code == 404
+    assert client.delete(f"{URL}{draft.id}/").status_code == 404
+    assert post(client, f"{URL}{draft.id}/generate/", {}).status_code == 404
+    assert EInvoice.objects.get(pk=draft.id).status == EInvoice.STATUS_DRAFT
+    created = post(client, URL, {"source": "member_settlement", "supplier_payment_id": 1})
+    assert created.status_code == 403
+    assert not AuditEvent.objects.filter(event_type="einvoice.sent").exists()
+
+
+def test_the_office_never_imports_the_receipt_of_an_invoice_on_a_members_behalf(client, mill):
+    member = _member_invoice()
+    content = h.receipt_xml("NS", member.file_name, errors=[("00404", "Fattura duplicata")])
+    login(client, R.ROLE_OFFICE)
+    upload = SimpleUploadedFile("NS.xml", content, content_type="application/xml")
+    refused = client.post(f"{URL}receipts/", {"file": [upload]})
+    assert (refused.status_code, refused.json()["code"]) == (404, "receipt_einvoice_not_found")
+    assert EInvoice.objects.get(pk=member.id).status == EInvoice.STATUS_GENERATED
+    login(client, R.ROLE_ADMIN)
+    upload = SimpleUploadedFile("NS.xml", content, content_type="application/xml")
+    assert client.post(f"{URL}receipts/", {"file": [upload]}).status_code == 201
+    assert EInvoice.objects.get(pk=member.id).status == EInvoice.STATUS_REJECTED
+
+
+def test_the_events_of_an_invoice_on_a_members_behalf_reach_only_its_holders(monkeypatch, mill,
+                                                                              django_capture_on_commit_callbacks):
+    from oilmill import realtime
+
+    admin_user = UserFactory(role=R.ROLE_ADMIN)
+    UserFactory(role=R.ROLE_OFFICE)
+    member = _member_invoice()
+    sent = []
+    monkeypatch.setattr(realtime, "get_channel_layer", lambda: _Layer(sent))
+    with django_capture_on_commit_callbacks(execute=True):
+        h.import_kind(member, "NS", errors=[("00404", "Fattura duplicata")])
+    assert sent == [(f"user-{admin_user.id}", {"event": "einvoice.updated", "id": member.id, "status": "rejected"})]

@@ -91,7 +91,7 @@ from ...models import (
     PaymentAllocation,
     ProtectedFile,
 )
-from .. import archive, credits, numbering, reconciliation, staff_alerts, thresholds
+from .. import archive, credits, numbering, reconciliation, thresholds
 from ..audit import record as audit
 from ..common import quantize, text, user_or_none
 from . import amounts, drafts, parties, receipts, starts, tables
@@ -632,10 +632,6 @@ def _link_sale(einvoice, document_row, *, actor):
     return sale.id
 
 
-def _publish(einvoice, actor):
-    staff_alerts.publish("einvoice.updated", actor=actor, id=einvoice.id, status=einvoice.status)
-
-
 def _audit(event, einvoice, *, actor, **extra):
     payload = {"einvoice_id": einvoice.id, "document_type": einvoice.document_type, "series": einvoice.series.code,
                "year": einvoice.year, "number": einvoice.number,
@@ -703,7 +699,7 @@ def generate(einvoice_id, *, actor, link_payments=True):
                ticket_ids=ticket_ids, payment_ids=linked_payments, sale_id=sale_id,
                warnings=[warning["code"] for warning in result["warnings"]])
         reconciliation.refresh(document=document_row, actor=actor)
-        _publish(einvoice, actor)
+        drafts.publish(einvoice, actor)
     warnings = list(result["warnings"])
     return einvoice, warnings, linked_payments
 
@@ -726,7 +722,7 @@ def regenerate(einvoice_id, *, actor):
         _audit("einvoice.regenerated", einvoice, actor=actor, file_id=transmission.file_id, previous_file_id=previous_file,
                sha256=transmission.sha256, progressive=transmission.progressive,
                schema_version=transmission.schema_version, warnings=[warning["code"] for warning in result["warnings"]])
-        _publish(einvoice, actor)
+        drafts.publish(einvoice, actor)
     return einvoice, list(result["warnings"])
 
 
@@ -757,7 +753,7 @@ def mark_sent(einvoice_id, data, *, actor):
         einvoice.save(update_fields=["status", "sent_at", "sent_by", "sdi_id"])
         _audit("einvoice.sent", einvoice, actor=actor, file_name=einvoice.file_name, sdi_id=einvoice.sdi_id or None,
                adapter=AdminPolicy.get_current().einvoice_adapter)
-        _publish(einvoice, actor)
+        drafts.publish(einvoice, actor)
     return einvoice
 
 
@@ -776,7 +772,7 @@ def discard(einvoice_id, data, *, actor):
         einvoice.discarded_at, einvoice.discarded_by, einvoice.discard_reason = timezone.now(), user_or_none(actor), reason
         einvoice.save(update_fields=["status", "discarded_at", "discarded_by", "discard_reason"])
         _audit("einvoice.discarded", einvoice, actor=actor, reason=reason)
-        _publish(einvoice, actor)
+        drafts.publish(einvoice, actor)
     return einvoice
 
 
@@ -799,7 +795,7 @@ def courtesy_copy_done(einvoice_id, *, actor):
         einvoice.courtesy_copy_done_at, einvoice.courtesy_copy_done_by = timezone.now(), user_or_none(actor)
         einvoice.save(update_fields=["courtesy_copy_done_at", "courtesy_copy_done_by"])
         _audit("einvoice.courtesy_copy_delivered", einvoice, actor=actor)
-        _publish(einvoice, actor)
+        drafts.publish(einvoice, actor)
     return einvoice
 
 
@@ -848,8 +844,8 @@ def receipt_file_name(filename, invoice_file_name, kind, *, signed):
     return f"{name}.p7m" if signed else name
 
 
-def import_receipt(data, *, filename, actor, einvoice_id=None):
-    """See the module: ``(receipt, einvoice, warnings)``."""
+def import_receipt(data, *, filename, actor, einvoice_id=None, visible=None):
+    """See the module: ``(receipt, einvoice, warnings)``; ``visible``: the e-invoices the caller may see."""
     data = bytes(data or b"")
     if len(data) > archive.max_bytes():
         raise EInvoiceError(400, "file_too_large", "File troppo grande.", max_bytes=archive.max_bytes())
@@ -859,7 +855,10 @@ def import_receipt(data, *, filename, actor, einvoice_id=None):
     # a file the office signed before sending it (``<name>.p7m``) is the file ``<name>`` (review F-7)
     file_name, signed_file = receipts.signed_file_name(parsed["file_name"])
     with transaction.atomic():
-        transmission = EInvoiceTransmission.objects.filter(file_name=file_name).first()
+        transmission = EInvoiceTransmission.objects.filter(file_name=file_name)
+        if visible is not None:
+            transmission = transmission.filter(einvoice__in=visible)
+        transmission = transmission.first()
         if transmission is None:
             raise EInvoiceError(404, "receipt_einvoice_not_found", "Nessuna fattura generata con questo nome di file.",
                                 file_name=parsed["file_name"])
@@ -929,14 +928,14 @@ def import_receipt(data, *, filename, actor, einvoice_id=None):
                sdi_id=receipt.sdi_id or None, file_id=stored.id, sha256=digest, status_before=before,
                error_codes=[error["code"] for error in parsed["errors"]], voided_document_id=voided,
                previous_file=not current)
-        _publish(einvoice, actor)
+        drafts.publish(einvoice, actor)
     return receipt, einvoice, warnings
 
 
 # --- the ZIP of the files -----------------------------------------------------------------------
 
 
-def export_zip(ids, *, actor):
+def export_zip(ids, *, actor, visible=None):
     if not isinstance(ids, list) or not ids:
         raise EInvoiceError(400, "ids_required", "Indica le fatture da scaricare.", field="ids")
     if len(ids) > 500:
@@ -948,7 +947,8 @@ def export_zip(ids, *, actor):
         if not isinstance(value, int) or isinstance(value, bool):
             raise EInvoiceError(400, "invalid_id", "Identificativo non valido.", field="ids")
         clean.append(value)
-    rows = list(EInvoice.objects.filter(pk__in=clean, xml_file__isnull=False).select_related("xml_file").order_by("id"))
+    rows = list((visible if visible is not None else EInvoice.objects).filter(pk__in=clean, xml_file__isnull=False)
+                .select_related("xml_file").order_by("id"))
     if len(rows) != len(set(clean)):
         found = {row.id for row in rows}
         raise EInvoiceError(400, "invalid_id", "Fattura non trovata o senza file.",
