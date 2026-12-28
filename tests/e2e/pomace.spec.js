@@ -181,6 +181,10 @@ test.describe.serial('Sottoprodotti: sansa, acque di vegetazione e spandimento',
       expect(movement).toMatchObject({ destination: 'waste', has_fir: true, code: null, sian: { code: null, needs_code: true } })
       await expect(flyout).toHaveCount(0)
       await expect(page.locator(`[data-test-subj="pomace-sian-${movement.id}"]`)).toContainText(/Codice da scegliere|Code to choose/)
+      // the FIR uploaded comes back from the protected archive, as a download
+      const download = page.waitForEvent('download')
+      await page.locator(`[data-test-subj="pomace-fir-download-${movement.id}"]`).click()
+      expect((await download).suggestedFilename()).toMatch(/\.pdf$/i)
     })
 
     await test.step('The count 10 kg below the book: a G6 of 10 kg', async () => {
@@ -200,6 +204,9 @@ test.describe.serial('Sottoprodotti: sansa, acque di vegetazione e spandimento',
       await expect(page.locator(`[data-test-subj="pomace-inventory-difference-${inventory.id}"]`)).toContainText(/G6/)
       // the reversal is the administrators' (stock_adjustment_roles)
       await expect(page.locator(`[data-test-subj="pomace-inventory-void-${inventory.id}"]`)).toHaveCount(0)
+      const download = page.waitForEvent('download')
+      await page.locator(`[data-test-subj="pomace-inventory-report-download-${inventory.id}"]`).click()
+      expect((await download).suggestedFilename()).toMatch(/\.pdf$/i)
     })
   })
 
