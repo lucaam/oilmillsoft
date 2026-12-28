@@ -6,6 +6,7 @@ vi.mock('../../../notifications/NotificationProvider', () => ({ useNotificationC
 import { renderUi } from '../../../test/renderUi'
 import EInvoicesList from '../EInvoicesList'
 import { SOURCES } from '../einvoicingApi'
+import { DATA_CHANGED_EVENT } from '../../../lib/api'
 
 // The filters of the e-invoices' list: each one reads the list again from its first page with its
 // parameter; the open action opens the row.
@@ -76,5 +77,17 @@ describe('the e-invoices list', () => {
     fireEvent.change(filter, { target: { value: 'retail_sale' } })
     await waitFor(() => expect(lists().at(-1)).toMatchObject({ source: 'retail_sale' }))
     expect(SOURCES).not.toContain('retail_sale')
+  })
+
+  it('reads the list again on the e-invoices\' events only', async () => {
+    const { lists } = server()
+    renderUi(<EInvoicesList user={office} tab="all" onOpen={vi.fn()} />)
+    await screen.findByTestId('einvoice-row-5')
+    expect(lists()).toHaveLength(1)
+    const announce = (event) => window.dispatchEvent(new CustomEvent(DATA_CHANGED_EVENT, { detail: { event, id: 5 } }))
+    // an audit code, never a websocket event: nothing to read again
+    announce('fiscal_document.created')
+    announce('einvoice.updated')
+    await waitFor(() => expect(lists()).toHaveLength(2))
   })
 })

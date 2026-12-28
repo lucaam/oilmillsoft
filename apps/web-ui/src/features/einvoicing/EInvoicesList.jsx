@@ -93,7 +93,7 @@ export default function EInvoicesList({ user, tab, onOpen, reloadKey = 0 }) {
     load()
     return () => controller.current?.abort()
   }, [load, reloadKey])
-  useEffect(() => onDataChanged(['einvoice.', 'fiscal_document.'], () => load()), [load])
+  useEffect(() => onDataChanged(['einvoice.'], () => load()), [load])
 
   const set = (key, value) => {
     setFilters((previous) => ({ ...previous, [key]: value }))
