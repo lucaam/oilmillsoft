@@ -138,7 +138,7 @@ describe('customer edit flyout and the Phase 2 tabs', { timeout: 60_000 }, () =>
 
     fireEvent.click(within(panel).getByTestId('credits-account-tab'))
     expect(within(panel).getByTestId('account-panel')).toHaveTextContent('conto di C0007')
-    expect(panel.querySelector('form#customer-form')).not.toBeVisible() // kept, with what was typed
+    expect(field(panel, 'last_name')).not.toBeVisible() // kept, with what was typed
     expect(saveButton(panel)).not.toBeInTheDocument()
 
     fireEvent.click(within(panel).getByTestId('customer-form-tab'))
@@ -254,9 +254,9 @@ describe('saving', { timeout: 60_000 }, () => {
     renderPage()
     const panel = await openEdit()
     const trader = field(panel, 'is_olive_trader')
-    expect(trader).toHaveAttribute('aria-checked', 'false')
+    expect(trader).not.toBeChecked()
     fireEvent.click(trader)
-    expect(trader).toHaveAttribute('aria-checked', 'true')
+    expect(trader).toBeChecked()
     fireEvent.click(saveButton(panel))
     await waitFor(() => expect(writes()).toHaveLength(1))
     expect(writes()[0]).toMatchObject({ method: 'PATCH', path: '/customers/7/', body: { is_olive_trader: true } })
@@ -291,7 +291,7 @@ describe('saving', { timeout: 60_000 }, () => {
       return flyout()
     })
     expect(await within(panel).findByText(/il prossimo è C0009/)).toBeInTheDocument()
-    expect(field(panel, 'is_olive_trader')).toHaveAttribute('aria-checked', 'false') // a new customer: the staff may set it
+    expect(field(panel, 'is_olive_trader')).not.toBeChecked() // a new customer: the staff may set it
     type(field(panel, 'last_name'), 'Bianchi')
     type(field(panel, 'first_name'), 'Luca')
     type(field(panel, 'tax_code'), 'BNCLCU80A01H501X')
@@ -373,12 +373,13 @@ describe('deleting', { timeout: 60_000 }, () => {
     const row = await screen.findByTestId('customer-row-C0007')
     fireEvent.click(within(row).getByTestId('customer-delete'))
 
-    const modal = await screen.findByRole('alertdialog')
-    expect(modal).toHaveTextContent('Eliminare il cliente C0007?')
-    await waitFor(() => expect(document.activeElement).toHaveTextContent('Annulla'))
+    const cancel = await screen.findByTestId('confirmModalCancelButton')
+    expect(screen.getByText('Eliminare il cliente C0007?')).toBeInTheDocument()
+    await waitFor(() => expect(document.activeElement).toBe(cancel))
+    expect(cancel).toHaveTextContent('Annulla')
     expect(writes()).toEqual([])
 
-    fireEvent.click(within(modal).getByText('Elimina'))
+    fireEvent.click(screen.getByTestId('confirmModalConfirmButton'))
     await waitFor(() => expect(writes()).toEqual([expect.objectContaining({ method: 'DELETE', path: '/customers/7/' })]))
     // the undo of the creation of a customer that is gone is gone too; no "recreate"
     await waitFor(() => expect(undoStore.getLastAction()).toBeNull())
