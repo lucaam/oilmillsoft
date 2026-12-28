@@ -31,6 +31,12 @@ Exit code:
 | 1 | almeno un errore |
 | 2 | cartelle mancanti o argomenti sbagliati |
 
+**Quale checkout passare a `--codice`**: quello che le pagine descrivono.
+- Le pagine utente descrivono la UI del branch del redesign o di integrazione.
+- Le pagine di installazione descrivono `release/produzione` (Caddy, `infra/https`, compose di produzione).
+
+Con il checkout sbagliato escono rilievi falsi: un `main` senza `infra/https` dà una decina di "file o variabile inesistente". Se le sezioni seguono branch diversi, lancia lo script due volte, una per gruppo di pagine (argomento `pagine`).
+
 Come lo script confronta le etichette:
 - legge tutti i `.json` di `apps/web-ui/src/locales/it/` del checkout passato con `--codice`, cioè `translation.json` o i file per namespace del redesign;
 - appaia i grassetti per paragrafo, quindi un grassetto che va a capo resta uno solo;

@@ -6,6 +6,12 @@ model: inherit
 color: orange
 skills:
   - caccia-slop
+hooks:
+  PreToolUse:
+    - matcher: "Bash"
+      hooks:
+        - type: command
+          command: '"${CLAUDE_PROJECT_DIR}"/.claude/hooks/guardia_bash.py'
 ---
 
 Cerchi lo slop nella web-ui di OilMillSoft. Il metodo, gli identificativi, le eccezioni e il formato del report sono nella skill `caccia-slop`, precaricata. Il catalogo dettagliato è in `.claude/skills/caccia-slop/catalogo-frontend.md`: leggilo prima di cominciare.
@@ -19,7 +25,7 @@ Il contesto della migrazione è in `.claude/agents/frontend-mantine.md`: Mantine
 ## Procedura
 1. `bash .claude/skills/caccia-slop/scripts/misura_frontend.sh <percorsi>`.
 2. `node .claude/skills/caccia-slop/scripts/test_subj.mjs --base <base>`. Uscita 1 = un `data-test-subj` usato dai test è sparito: è un rilievo ALTO (F9) e va in cima al report.
-3. Leggi i file dell'ambito uno per uno, con il catalogo accanto. Per F6 (telefono) servono le catture: chiedile a `revisore-ux` o usa la skill `cattura-pagine` se ti è stato chiesto.
+3. Leggi i file dell'ambito uno per uno, con il catalogo accanto. Per F6 (telefono) servono le catture, che questo agente non fa: se il brief non le fornisce, segna F6 in "Non controllato" e indica `revisore-ux` come agente che le produce.
 4. Per ogni candidato raccogli l'**evidenza necessaria** del catalogo e prova a **smentirlo** prima di scriverlo:
    - il ramo che sembra morto è usato altrove, magari da una chiave costruita o da un E2E?
    - il callout è un avviso di stato permanente?

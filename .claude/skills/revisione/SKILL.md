@@ -29,7 +29,7 @@ Dai file toccati ricava le aree e da queste i revisori:
 | pagine o componenti visibili (`src/pages`, `src/features`, `src/ui`, `src/components`) | `revisore-ux` | ha bisogno dello stack E2E per le catture (lock) |
 | servizi normativi o fiscali (`services/sian*`, `compliance`, `einvoicing`, `retail`, `labels`, `bottling`, `cooperative*`, `credits`, `pomace`, `spreading`, `vegetation_water`, `quality*`, `purchases`, `thresholds`), oppure testi in UI che citano obblighi | `esperto-frantoio` | verifica le regole di dominio contro le fonti, non lo stile |
 | `docs/manuale/**` | `verificatore-manuale` | |
-| migrazioni, permessi, endpoint pubblici, auth | `revisore` | chiedigli esplicitamente la passata di sicurezza e privacy |
+| permessi, endpoint pubblici o a token, autenticazione e SSO, websocket, file caricati o scaricati, impostazioni di produzione | `revisore-sicurezza` | in più al `revisore`; per un rilascio, sull'intero backend |
 
 Prepara i file che alcuni revisori non possono produrre da soli:
 ```bash
