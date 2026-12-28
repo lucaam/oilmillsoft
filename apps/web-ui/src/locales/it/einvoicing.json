@@ -515,7 +515,7 @@
       "already_invoiced": "È già in una fattura elettronica ({{status}}).",
       "schema_invalid": "Il file della fattura non supera la validazione dello schema {{schema_version}}.",
       "pa_not_supported": "Le fatture alla pubblica amministrazione non sono gestite.",
-      "foreign_customer_not_supported": "I clienti esteri non sono ancora gestiti.",
+      "foreign_customer_not_supported": "I clienti esteri non sono gestiti qui: registra la fattura come documento esterno in Documenti fiscali.",
       "document_immutable": "La fattura è già generata: si annulla con una nota di credito, o si corregge e si reinvia dopo uno scarto.",
       "charges_open": "Chiudi gli addebiti della partita prima di fatturarla.",
       "amount_not_positive": "Il totale della fattura deve essere maggiore di zero.",
@@ -613,7 +613,16 @@
       "own_partita_not_supported": "Una partita conto proprio non si fattura al cliente.",
       "price_missing": "La vendita ha una riga senza prezzo o aliquota.",
       "amount_missing": "L'acquisto di olio non ha un importo.",
-      "self_invoice_late": "Autofattura in ritardo: {{days}} giorni dall'effettuazione del {{effettuazione}} (consegna o pagamento), il termine è {{term_days}}."
+      "self_invoice_late": "Autofattura in ritardo: {{days}} giorni dall'effettuazione del {{effettuazione}} (consegna o pagamento), il termine è {{term_days}}.",
+      "invalid_year": "Anno non valido.",
+      "invalid_number": "Numero non valido: indica un numero intero positivo.",
+      "start_date_outside_year": "La data dell'ultima fattura deve cadere nell'anno della numerazione.",
+      "invalid_progressive": "Progressivo di invio non valido.",
+      "progressive_not_increasing": "Il progressivo di invio non torna indietro: indicane uno più alto dell'ultimo usato.",
+      "replaces_customer_mismatch": "La fattura da sostituire è di un altro cliente.",
+      "series_in_use": "La serie ha già fatture emesse nell'anno: il suo punto di partenza non si cambia più.",
+      "replaces_not_discarded": "Si sostituisce solo una fattura annullata dopo lo scarto dello SdI.",
+      "already_replaced": "La fattura scartata è già sostituita da un'altra."
     },
     "link": {
       "open": "Apri la fattura elettronica"

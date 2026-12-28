@@ -515,7 +515,7 @@
       "already_invoiced": "It is already in an e-invoice ({{status}}).",
       "schema_invalid": "The invoice file does not pass the validation of the schema {{schema_version}}.",
       "pa_not_supported": "Invoices to the public administration are not handled.",
-      "foreign_customer_not_supported": "Foreign customers are not handled yet.",
+      "foreign_customer_not_supported": "Foreign customers are not handled here: record the invoice as an external document in Fiscal documents.",
       "document_immutable": "The invoice is already generated: it is voided by a credit note, or corrected and resent after a rejection.",
       "charges_open": "Close the partita's charges before billing it.",
       "amount_not_positive": "The invoice total must be above zero.",
@@ -613,7 +613,16 @@
       "own_partita_not_supported": "An own partita is not invoiced to a customer.",
       "price_missing": "The sale has a line without a price or a rate.",
       "amount_missing": "The oil purchase has no amount.",
-      "self_invoice_late": "Late self-invoice: {{days}} days from the effettuazione of {{effettuazione}} (delivery or payment), the term is {{term_days}}."
+      "self_invoice_late": "Late self-invoice: {{days}} days from the effettuazione of {{effettuazione}} (delivery or payment), the term is {{term_days}}.",
+      "invalid_year": "Invalid year.",
+      "invalid_number": "Invalid number: give a positive whole number.",
+      "start_date_outside_year": "The last invoice's date must fall in the numbering's year.",
+      "invalid_progressive": "Invalid sending progressive.",
+      "progressive_not_increasing": "The sending progressive never goes back: give one higher than the last used.",
+      "replaces_customer_mismatch": "The invoice to replace is of another customer.",
+      "series_in_use": "The series already has invoices issued in the year: its starting point can no longer change.",
+      "replaces_not_discarded": "Only an invoice voided after the SdI's rejection can be replaced.",
+      "already_replaced": "The rejected invoice is already replaced by another."
     },
     "link": {
       "open": "Open the e-invoice"

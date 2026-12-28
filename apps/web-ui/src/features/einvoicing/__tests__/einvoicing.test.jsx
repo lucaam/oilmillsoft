@@ -189,6 +189,16 @@ describe('e-invoicing helpers', () => {
     expect(codeText('charges_invoiced', { einvoice_status: 'delivered' })).toContain('on an e-invoice (Delivered)')
   })
 
+  it('translate the numbering and replacement refusals, and point a foreign customer to the fiscal documents', () => {
+    expect(codeText('progressive_not_increasing')).toBe("Il progressivo di invio non torna indietro: indicane uno più alto dell'ultimo usato.")
+    expect(codeText('already_replaced')).toBe("La fattura scartata è già sostituita da un'altra.")
+    expect(codeText('foreign_customer_not_supported')).toContain('documento esterno in Documenti fiscali')
+    for (const code of ['invalid_year', 'invalid_number', 'start_date_outside_year', 'invalid_progressive', 'replaces_customer_mismatch', 'series_in_use',
+      'replaces_not_discarded']) {
+      expect(codeText(code), code).toBeTruthy()
+    }
+  })
+
   it('read and validate the free lines: gross ones keep their total, a zero rate needs its nature', () => {
     const lines = linesFromDraft({
       prices_include_vat: true,
