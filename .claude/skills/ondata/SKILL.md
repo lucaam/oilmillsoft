@@ -40,9 +40,9 @@ Contratto: <cosa non deve cambiare: URL, status, campi, code d'errore, data-test
 Regole del lavoro: <skill da seguire, es. refactor-sicuro, caccia-slop>. Decisioni già prese: <elenco>.
 
 Verifiche prima di consegnare:
-  - backend: flock /tmp/oilmill-e2e.lock docker compose -p oilmill-<id>-test --profile test run --rm backend-test   (suite completa: sotto il lock)
+  - backend: flock /tmp/oilmill-suite.lock docker compose -p oilmill-<id>-test --profile test run --rm backend-test   (suite completa: sotto il lock)
     mentre iteri, solo test mirati: docker compose -p oilmill-<id>-test --profile test run --rm backend-test pytest -q -p no:cacheprovider <file> -k <nome>
-  - frontend: npm run -w apps/web-ui lint && flock /tmp/oilmill-e2e.lock npm run -w apps/web-ui test -- --run --maxWorkers=2 && npm run -w apps/web-ui build
+  - frontend: npm run -w apps/web-ui lint && flock /tmp/oilmill-suite.lock npm run -w apps/web-ui test -- --run --maxWorkers=2 && npm run -w apps/web-ui build
     (--maxWorkers=2: siete più agenti sulla stessa macchina; eslint solo con npm run -w apps/web-ui lint, dalla root la config non si trova)
   - E2E toccati: flock /tmp/oilmill-e2e.lock env E2E_PROJECT=oilmill-<id>-e2e dev/e2e/run.sh <spec>
 Mai il progetto compose "oilmillsoft". Mai push, mai merge di altri branch nel tuo, mai rebase dei commit già consegnati.
@@ -125,7 +125,7 @@ Fai tu i merge del branch di integrazione e degli altri branch. Agli agenti ques
 
 ## Lezioni delle ondate passate
 - Il worktree dell'agente può nascere da un commit vecchio: per questo c'è `git checkout -b <branch> <int-sha>` nel brief.
-- Le suite pesanti della macchina (pytest completo, vitest completo, E2E) sono serializzate con `flock /tmp/oilmill-e2e.lock`: la guardia degli agenti blocca una suite completa lanciata senza il lock. I nomi dei progetti compose devono essere unici: `oilmill-<pacchetto>-test` per il backend, `oilmill-<pacchetto>-e2e` per gli E2E.
+- Due lock serializzano il lavoro pesante: gli E2E con `flock /tmp/oilmill-e2e.lock`, le suite complete (pytest, vitest) con `flock /tmp/oilmill-suite.lock`. Un lock unico per tutto metteva in fila 11 lavori con la macchina scarica; nessun lock portava a cinque suite in parallelo e a un carico di 35-50. La guardia degli agenti blocca una suite completa senza lock e un E2E senza il suo. I nomi dei progetti compose devono essere unici: `oilmill-<pacchetto>-test` per il backend, `oilmill-<pacchetto>-e2e` per gli E2E.
 - Lo stack E2E monta i sorgenti in bind: nessuno modifica il checkout mentre i suoi E2E girano.
 - Il progetto compose `oilmillsoft` è lo stack di sviluppo del titolare. Durante il lavoro non si ferma e non si riavvia. A chiusura d'ondata si ricostruisce con `docker compose up -d --build` e si controllano migrazioni e dati (`docs/piano-ripresa.md` §3). Questo comando lo lancia solo l'orchestratore dalla sessione principale: negli agenti la guardia (`.claude/hooks/guardia_bash.py`) lo blocca. Se il sistema di permessi rifiuta il comando, non aggirarlo: chiedi al titolare di lanciarlo.
 - `ruff --fix` toglie gli import che durante un refactoring restano inutilizzati per un momento: ricontrolla gli import prima del commit.

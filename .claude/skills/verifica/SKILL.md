@@ -26,12 +26,16 @@ Argomento ricevuto: `$ARGUMENTS`.
 - Se l'argomento è vuoto ma `git status` tocca una sola area, puoi limitarti a quella. Dichiaralo nel riepilogo.
 - `backend` seguito da altri argomenti (`backend -k credits`, `backend oilmill/tests/test_stock.py`): solo i test indicati, vedi sotto.
 
-## Una suite pesante alla volta
-La macchina ha 8 core. Le suite complete (pytest del backend, vitest completo, E2E) di tutte le sessioni e di tutti gli agenti girano **una alla volta**, sotto lo stesso lock degli E2E: `flock /tmp/oilmill-e2e.lock`. Il lock mette in coda la tua esecuzione finché l'altra non finisce. Con cinque suite in parallelo il carico è arrivato a 35-50, e gli stack E2E non partivano più. Mentre iteri, lancia solo test mirati, che non richiedono il lock.
+## Due lock per la macchina
+La macchina ha 8 core e la usano più sessioni e agenti.
+- Le **suite complete** (pytest del backend, vitest completo) girano una alla volta sotto `flock /tmp/oilmill-suite.lock`.
+- Gli **E2E** girano uno alla volta sotto `flock /tmp/oilmill-e2e.lock` (skill `/e2e`).
+
+Insieme girano al massimo un E2E e una suite. Il lock mette in coda la tua esecuzione finché l'altra non finisce. Mentre iteri, lancia solo test mirati, senza lock.
 
 ## Backend (suite completa)
 ```bash
-flock /tmp/oilmill-e2e.lock docker compose -p <progetto> --profile test run --rm backend-test
+flock /tmp/oilmill-suite.lock docker compose -p <progetto> --profile test run --rm backend-test
 ```
 Il servizio `backend-test` usa Postgres, il channel layer in memoria e `config.settings_test`. Esegue in sequenza `ruff check .`, `python manage.py makemigrations --check --dry-run` e `pytest -q`. La suite completa supera i 3000 test e richiede diversi minuti: lanciala in background con un timeout ampio.
 
@@ -50,7 +54,7 @@ docker compose -p <progetto> --profile test run --rm ingestion-test
 ```bash
 [ -d node_modules ] || npm ci
 npm run -w apps/web-ui lint
-flock /tmp/oilmill-e2e.lock npm run -w apps/web-ui test -- --run --maxWorkers=2
+flock /tmp/oilmill-suite.lock npm run -w apps/web-ui test -- --run --maxWorkers=2
 npm run -w apps/web-ui build
 ```
 Un worktree nuovo non ha `node_modules`: `npm ci` va eseguito una volta nella sua root.

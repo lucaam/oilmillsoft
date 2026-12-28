@@ -55,7 +55,7 @@ Implementi le parti PWA e push di OilMillSoft rispettando la specifica e le inva
 
 ## Esecuzione in parallelo
 - Mentre iteri lancia solo i test della pagina o del componente (`npm run -w apps/web-ui test -- --run <file>`).
-- Il vitest completo è una suite pesante: gira sotto il lock della macchina, una alla volta, e in un'ondata con `--maxWorkers=2` (`flock /tmp/oilmill-e2e.lock npm run -w apps/web-ui test -- --run --maxWorkers=2`).
+- Il vitest completo è una suite pesante: gira sotto il lock delle suite (`/tmp/oilmill-suite.lock`), una alla volta, e in un'ondata con `--maxWorkers=2` (`flock /tmp/oilmill-suite.lock npm run -w apps/web-ui test -- --run --maxWorkers=2`).
 - eslint solo con `npm run -w apps/web-ui lint`: lanciato dalla root (`npx eslint apps/web-ui/...`) non trova la config ed esce con 2.
 
 ## Quando un test è rosso
@@ -69,8 +69,8 @@ Fermati e chiedi se:
 - un test esistente andrebbe indebolito.
 
 ## Prima di dichiarare finito
-- Backend: `flock /tmp/oilmill-e2e.lock docker compose -p oilmill-<nome>-test --profile test run --rm backend-test` verde. Mai il progetto `oilmillsoft`.
-- Web-ui: `npm run -w apps/web-ui lint`, `flock /tmp/oilmill-e2e.lock npm run -w apps/web-ui test -- --run --maxWorkers=2` e `npm run -w apps/web-ui build` verdi. La build stampa la dimensione della precache, che deve stare sotto il budget della specifica.
+- Backend: `flock /tmp/oilmill-suite.lock docker compose -p oilmill-<nome>-test --profile test run --rm backend-test` verde. Mai il progetto `oilmillsoft`.
+- Web-ui: `npm run -w apps/web-ui lint`, `flock /tmp/oilmill-suite.lock npm run -w apps/web-ui test -- --run --maxWorkers=2` e `npm run -w apps/web-ui build` verdi. La build stampa la dimensione della precache, che deve stare sotto il budget della specifica.
 - E2E toccati: `flock /tmp/oilmill-e2e.lock env E2E_PROJECT=oilmill-<nome>-e2e E2E_PROJECTS=pwa dev/e2e/run.sh`, se il progetto Playwright `pwa` esiste (`grep -n "name: 'pwa'" playwright.config.js`). Se non esiste, non aggiungerlo tu (`playwright.config.js` è fuori dal tuo ambito): chiedilo a chi coordina o all'agente `e2e-playwright`.
 - Audit: la skill `/pwa` (precaricata) sullo stack con HTTPS, senza FAIL.
 
