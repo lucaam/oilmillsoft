@@ -11,8 +11,14 @@ dev
 scripts
 .github
 data
-docs
+# docs: only the manuals (stage "docs" of apps/web-ui/Dockerfile, served on /manuale/)
+docs/*
+!docs/manuale
 tests
 test-results
 playwright-report
 *.bundle
+# after the !docs/manuale exception, so that it never brings them back
+**/node_modules
+**/dist
+**/.astro
