@@ -1,5 +1,5 @@
-// What an edit of a customer sends, field by field (docs/specs/fase-2-ux-offline.md §3.3, §3.6,
-// §3.8): only the fields that changed, with their starting values. The outbox keeps the
+// What an edit of a customer sends, field by field: only the fields that changed, with their
+// starting values. The outbox keeps the
 // changes (and fingerprints of the starting values, never the values on disk); a 412 is then
 // merged per field by offline/operations.js: a field the server did not touch goes through by
 // itself, one both sides changed goes to the ConflictModal (Field | Yours | Server | Choice),

@@ -188,7 +188,23 @@
       "missing_email": "No email",
       "needs_correction": "To be corrected",
       "next_number_hint": "Empty = assigned automatically (next is {{number}})",
-      "auto_number_hint": "Empty = assigned automatically"
+      "auto_number_hint": "Empty = assigned automatically",
+      "issues_title": "To complete or correct",
+      "issues": {
+        "missing_fiscal": "tax code or VAT number",
+        "missing_address": "address",
+        "invalid_tax_code": "invalid tax code",
+        "invalid_vat_number": "invalid VAT number",
+        "missing_mobile": "mobile",
+        "invalid_mobile": "invalid mobile",
+        "missing_email": "e-mail",
+        "invalid_email": "invalid e-mail",
+        "missing_company_name": "business name",
+        "missing_first_name": "first name",
+        "missing_last_name": "last name",
+        "name_surname_mismatch": "first and last name do not match the tax code",
+        "invalid_phone": "invalid phone"
+      }
     },
     "load_error": "The customers could not be loaded.",
     "filters": {
@@ -212,6 +228,9 @@
     "count": "{{count}} customers",
     "caption": "Customer registry",
     "search": "Search customers",
-    "none": "No customers"
+    "none": "No customers",
+    "inline_save": "Save the field",
+    "inline_cancel": "Cancel the edit",
+    "form_tab": "Details"
   }
 }

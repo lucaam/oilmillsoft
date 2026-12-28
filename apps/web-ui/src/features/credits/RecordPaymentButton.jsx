@@ -1,27 +1,25 @@
 import { useState } from 'react'
+import { Button } from '@mantine/core'
+import { IconCash } from '@tabler/icons-react'
 import { useTranslation } from 'react-i18next'
-import { EuiButton, EuiFlexItem } from '@elastic/eui'
 import { can } from '../../capabilities'
 import OnlineOnly from '../../offline/OnlineOnly'
 import PaymentFlyout from './PaymentFlyout'
 
-// Record a payment for a partita (docs/specs/fase-2-pagamenti-e-limiti.md §2.8):
-// `credits-record-payment` on collected partite with a residual, opening the payment flyout
-// with the allocation preset on this partita's credit. Owner: WP-PAG.
-// Contract: { ticket, user, onChanged }; it decides its own visibility
-// (can(user, 'payments.write'), partita collected with a residual). It is a cell of the queue
-// card's actions EuiFlexGrid, like ChargesButton: return an EuiFlexItem, or null.
+// Record a payment for a picked-up partita with a residual (`credits-record-payment`): the payment
+// flyout with the allocation preset on this partita's credit. A cell of the queue card's actions:
+// the button, or null (can(user, 'payments.write'), partita collected with a residual).
 export default function RecordPaymentButton({ ticket, user, onChanged }) {
   const { t } = useTranslation()
   const [open, setOpen] = useState(false)
   const residual = Number(ticket?.customer_credit?.residual)
   if (!ticket?.id || !ticket.customer?.id || !can(user, 'payments.write') || ticket.status !== 'collected' || !(residual > 0)) return null
   return (
-    <EuiFlexItem grow={false}>
+    <>
       <OnlineOnly>
-        <EuiButton size="s" iconType="money" onClick={() => setOpen(true)} data-test-subj="credits-record-payment">
+        <Button variant="light" leftSection={<IconCash size={16} />} onClick={() => setOpen(true)} data-test-subj="credits-record-payment">
           {t('credits.record_payment')}
-        </EuiButton>
+        </Button>
       </OnlineOnly>
       {open && (
         <PaymentFlyout
@@ -31,6 +29,6 @@ export default function RecordPaymentButton({ ticket, user, onChanged }) {
           onSaved={() => onChanged?.()}
         />
       )}
-    </EuiFlexItem>
+    </>
   )
 }

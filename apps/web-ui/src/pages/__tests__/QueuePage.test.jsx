@@ -690,7 +690,7 @@ describe('QueuePage and the domain review of wave E', { timeout: 20_000 }, () =>
     fireEvent.click(within(dialog).getByTestId('queue-batch-save'))
     const flyout = await screen.findByTestId('oilcorr-flyout')
     expect(screen.queryByTestId('queue-edit-oil-dialog')).toBeNull()
-    expect(await within(flyout).findByTestId('oilcorr-value')).toHaveValue(40.65)
+    expect(await within(flyout).findByTestId('oilcorr-value')).toHaveValue('40.65')
     expect(undoStore.getLastAction()).toBeNull()
   })
 

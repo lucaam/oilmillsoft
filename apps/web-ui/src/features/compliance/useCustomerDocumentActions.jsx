@@ -1,46 +1,42 @@
 import { useCallback, useMemo, useState } from 'react'
+import { Alert, Button, Group, Modal, Stack, TextInput } from '@mantine/core'
+import { IconAlertTriangle, IconFileText } from '@tabler/icons-react'
 import { useTranslation } from 'react-i18next'
-import moment from 'moment'
-import {
-  EuiButton,
-  EuiButtonEmpty,
-  EuiCallOut,
-  EuiDatePicker,
-  EuiFieldText,
-  EuiFormRow,
-  EuiModal,
-  EuiModalBody,
-  EuiModalFooter,
-  EuiModalHeader,
-  EuiModalHeaderTitle,
-  EuiSpacer,
-} from '@elastic/eui'
 import { can } from '../../capabilities'
-import useLayoutMode, { TOUCH_TARGET } from '../../hooks/useLayoutMode'
 import { apiRequest } from '../../lib/api'
+import { millToday } from '../../lib/format'
 import undoStore from '../../lib/undoStore'
 import { useOnlineOnly } from '../../offline/OnlineOnly'
+import { DateField, ErrorAlert } from '../../ui'
 import { complianceErrorText } from './complianceModel'
 
-const DATE_FORMAT = 'YYYY-MM-DD'
 const MAX_NUMBER = 40
 const NO_CREATION_STEP = async () => {}
+// a function component: the Mantine DataTable draws it at its size, and an EUI table still takes it
+const DocumentIcon = (props) => <IconFileText {...props} />
 
 const documentOf = (weighing) => ({
   number: weighing?.customer_document?.number ?? '',
   date: weighing?.customer_document?.date ?? null,
 })
 
-// The modal of the customer's transport document of one weighing: number and date (not in the
-// future, at most 365 days old, never after the weighing's day: the server checks, domain review
-// A10), PUT with If-Match on the weighing's version. A date more than 3 days before the weighing
-// is saved with the warning `document_date_early`: the modal stays open on it
-// (`custdoc-warning-early`) until "Chiudi".
+const DAY_MS = 86_400_000
+const MAX_AGE_DAYS = 365
+
+// The days the document may have: at most a year old, never after today nor the weighing's day.
+const dayRange = (weighing) => {
+  const today = millToday()
+  const weighed = weighing?.occurred_at ? millToday(new Date(weighing.occurred_at)) : null
+  return { min: millToday(new Date(Date.now() - MAX_AGE_DAYS * DAY_MS)), max: weighed && weighed < today ? weighed : today }
+}
+
+// The customer's transport document of one weighing: number and date (not in the future, at most
+// 365 days old, never after the weighing's day: the server checks), PUT with If-Match on the
+// weighing's version. A date more than 3 days before the weighing is saved with the warning
+// `document_date_early`: the modal stays open on it (`custdoc-warning-early`) until "Chiudi".
 function CustomerDocumentModal({ weighing, onClose }) {
   const { t } = useTranslation()
   const [early, setEarly] = useState(null)
-  const { touch } = useLayoutMode()
-  const target = touch ? TOUCH_TARGET : undefined
   const original = documentOf(weighing)
   const [form, setForm] = useState(original)
   const [errors, setErrors] = useState({})
@@ -85,69 +81,60 @@ function CustomerDocumentModal({ weighing, onClose }) {
   }
 
   return (
-    <EuiModal onClose={() => onClose(false)} aria-labelledby="custdoc-title" data-test-subj="custdoc-modal">
-      <EuiModalHeader>
-        <EuiModalHeaderTitle id="custdoc-title">{t('compliance.document.title', { id: weighing.id })}</EuiModalHeaderTitle>
-      </EuiModalHeader>
-      <EuiModalBody>
-        {error && (
-          <>
-            <EuiCallOut color="danger" iconType="error" size="s" title={error} data-test-subj="custdoc-error" />
-            <EuiSpacer size="m" />
-          </>
-        )}
+    <Modal
+      opened
+      onClose={() => onClose(false)}
+      title={t('compliance.document.title', { id: weighing.id })}
+      attributes={{ content: { 'data-test-subj': 'custdoc-modal' } }}
+    >
+      <Stack gap="md">
+        <ErrorAlert error={error} data-test-subj="custdoc-error" />
         {early && (
-          <>
-            <EuiCallOut color="warning" iconType="warning" size="s" title={t('compliance.document.date_early', { days: early.days })}
-              data-test-subj="custdoc-warning-early" />
-            <EuiSpacer size="m" />
-          </>
+          <Alert color="yellow" variant="light" icon={<IconAlertTriangle size={18} />} title={t('compliance.document.date_early', { days: early.days })}
+            data-test-subj="custdoc-warning-early" />
         )}
-        <EuiFormRow label={t('compliance.document.number')} isInvalid={Boolean(errors.number)} error={errors.number} fullWidth>
-          <EuiFieldText value={form.number} maxLength={MAX_NUMBER + 10} isInvalid={Boolean(errors.number)} fullWidth
-            onChange={(event) => setForm((previous) => ({ ...previous, number: event.target.value }))} data-test-subj="custdoc-number" />
-        </EuiFormRow>
-        <EuiFormRow label={t('compliance.document.date')} isInvalid={Boolean(errors.date)} error={errors.date}
-          helpText={t('compliance.document.date_help')} fullWidth>
-          <EuiDatePicker
-            selected={form.date ? moment(form.date, DATE_FORMAT) : null}
-            onChange={(date) => setForm((previous) => ({ ...previous, date: date ? date.format(DATE_FORMAT) : null }))}
-            onClear={() => setForm((previous) => ({ ...previous, date: null }))}
-            dateFormat="DD/MM/YYYY"
-            maxDate={weighing.occurred_at ? moment.min(moment(), moment(weighing.occurred_at)) : moment()}
-            minDate={moment().subtract(365, 'days')}
-            isInvalid={Boolean(errors.date)}
-            data-test-subj="custdoc-date"
-          />
-        </EuiFormRow>
-      </EuiModalBody>
-      <EuiModalFooter>
-        {early ? (
-          <EuiButton fill onClick={() => onClose(true)} css={target} data-test-subj="custdoc-close">{t('compliance.guard.close')}</EuiButton>
-        ) : (
-          <>
-            <EuiButtonEmpty onClick={() => onClose(false)} css={target} data-test-subj="custdoc-cancel">{t('compliance.document.cancel')}</EuiButtonEmpty>
-            <EuiButton fill isLoading={saving} onClick={save} css={target} data-test-subj="custdoc-save">{t('compliance.document.save')}</EuiButton>
-          </>
-        )}
-      </EuiModalFooter>
-    </EuiModal>
+        <TextInput
+          label={t('compliance.document.number')}
+          value={form.number}
+          maxLength={MAX_NUMBER + 10}
+          error={errors.number}
+          onChange={(event) => {
+            const number = event.currentTarget.value
+            setForm((previous) => ({ ...previous, number }))
+          }}
+          data-test-subj="custdoc-number"
+        />
+        <DateField
+          label={t('compliance.document.date')}
+          description={t('compliance.document.date_help')}
+          value={form.date || ''}
+          {...dayRange(weighing)}
+          error={errors.date}
+          onChange={(date) => setForm((previous) => ({ ...previous, date: date || null }))}
+          data-test-subj="custdoc-date"
+        />
+        <Group justify="flex-end" gap="sm">
+          {early ? (
+            <Button onClick={() => onClose(true)} data-test-subj="custdoc-close">{t('compliance.guard.close')}</Button>
+          ) : (
+            <>
+              <Button variant="default" onClick={() => onClose(false)} data-test-subj="custdoc-cancel">{t('compliance.document.cancel')}</Button>
+              <Button loading={saving} onClick={save} data-test-subj="custdoc-save">{t('compliance.document.save')}</Button>
+            </>
+          )}
+        </Group>
+      </Stack>
+    </Modal>
   )
 }
 
-// The customer's transport document (DDT) on a weighing (docs/specs/amministrazione-sian-
-// pacchetti.md §3.3 R12, §3.5): the row action `custdoc-open` and its EuiModal (`custdoc-number`,
-// `custdoc-date`, `custdoc-save`) in WeighingsPage, as useProvenanceActions. Owner: ADM-1.
-// Contract: ({ user, onChanged }) -> { actions, element, onWeighingCreated(weighing) }
-//   actions            EuiTableAction[] appended to the weighing row actions (⋯) and shown in
-//                      the detail flyout as labelled buttons: `custdoc-open` for
-//                      can(user, 'customer_document.edit') on the weighings the server knows (the
-//                      server narrows it by the weighing's state, as the F2 provenance: 403
-//                      weighing_validated, 409 partita_milling). Disabled offline.
-//   element            the modal, rendered at the end of the page (or null)
-//   onWeighingCreated  nothing: the document is typed from the row, never in an automatic modal
-// PUT /weighings/{id}/customer-document/ through lib/api.js; the undo (the PUT with the previous
-// values) only after an `ok` answer that changed something.
+// The customer's transport document (DDT) of a weighing: the row action `custdoc-open` and its
+// modal, for can(user, 'customer_document.edit') on the weighings the server knows (the server
+// narrows it by the weighing's state: 403 weighing_validated, 409 partita_milling). Disabled
+// offline. ({ user, onChanged }) -> { actions, element, onWeighingCreated }
+//   actions   the row actions of the weighings (also the labelled buttons of the detail)
+//   element   the modal, rendered at the end of the page (or null)
+// The undo (the PUT with the previous values) only after an `ok` that changed something.
 export default function useCustomerDocumentActions({ user, onChanged } = {}) {
   const { t } = useTranslation()
   const { disabled: offline } = useOnlineOnly()
@@ -168,7 +155,7 @@ export default function useCustomerDocumentActions({ user, onChanged } = {}) {
       },
       description: t('compliance.document.action_description'),
       type: 'button',
-      icon: 'document',
+      icon: DocumentIcon,
       'data-test-subj': 'custdoc-open',
       available: (weighing) => Number.isInteger(weighing?.id) && !weighing.provisional,
       enabled: () => !offline,

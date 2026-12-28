@@ -188,7 +188,23 @@
       "missing_email": "Senza email",
       "needs_correction": "Da correggere",
       "next_number_hint": "Vuoto = assegnato automaticamente (il prossimo è {{number}})",
-      "auto_number_hint": "Vuoto = assegnato automaticamente"
+      "auto_number_hint": "Vuoto = assegnato automaticamente",
+      "issues_title": "Da completare o correggere",
+      "issues": {
+        "missing_fiscal": "codice fiscale o partita IVA",
+        "missing_address": "indirizzo",
+        "invalid_tax_code": "codice fiscale non valido",
+        "invalid_vat_number": "partita IVA non valida",
+        "missing_mobile": "cellulare",
+        "invalid_mobile": "cellulare non valido",
+        "missing_email": "email",
+        "invalid_email": "email non valida",
+        "missing_company_name": "ragione sociale",
+        "missing_first_name": "nome",
+        "missing_last_name": "cognome",
+        "name_surname_mismatch": "nome e cognome non corrispondono al codice fiscale",
+        "invalid_phone": "telefono non valido"
+      }
     },
     "load_error": "Impossibile caricare i clienti.",
     "filters": {
@@ -212,6 +228,9 @@
     "count": "{{count}} clienti",
     "caption": "Anagrafica clienti",
     "search": "Cerca clienti",
-    "none": "Nessun cliente"
+    "none": "Nessun cliente",
+    "inline_save": "Salva il campo",
+    "inline_cancel": "Annulla la modifica",
+    "form_tab": "Anagrafica"
   }
 }

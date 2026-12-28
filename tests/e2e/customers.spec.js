@@ -93,26 +93,25 @@ test.describe('Anagrafica clienti', () => {
       await expect(row(page, 'C0005')).toHaveCount(0)
       await expect(row(page, 'C0002')).toBeVisible()
       await expect(page.locator('[data-test-subj="data-table-clause-province"]')).toBeVisible()
-      await expect(page).toHaveURL(/customers\.q=/)
+      await expect(page).toHaveURL(/customers\.f\.province=BA/)
     })
 
     await test.step('The free text filters the rows but never reaches the address', async () => {
-      // the chips and the Province are clauses of the same box: the text goes after them
-      const search = page.locator('[data-test-subj="data-table-search"]')
-      await search.fill(`${await search.inputValue()} C0046`)
+      // the box holds the free text only: the chip and the Province stay on their own
+      await page.locator('[data-test-subj="data-table-search"]').fill('C0046')
       await expect(rows).toHaveCount(1)
       await expect(row(page, 'C0046')).toBeVisible()
       await page.waitForTimeout(600) // past the debounce of the address
       expect(decodeURIComponent(page.url())).not.toContain('C0046')
-      expect(decodeURIComponent(page.url())).toContain('is:missing_fiscal')
+      expect(decodeURIComponent(page.url())).toContain('customers.chips=missing_fiscal')
     })
 
     await test.step('Reload and "back" keep the chip and the Province, not the text', async () => {
       await page.reload()
       await expect(chip(page, 'missing_fiscal')).toHaveAttribute('aria-pressed', 'true')
       await expect(page.locator('[data-test-subj="data-table-clause-province"]')).toBeVisible()
-      // the box shows the clauses of the address again, without the number typed before
-      await expect(page.locator('[data-test-subj="data-table-search"]')).toHaveValue('is:missing_fiscal province:BA')
+      // the number typed before is gone with the reload
+      await expect(page.locator('[data-test-subj="data-table-search"]')).toHaveValue('')
       await expect(row(page, 'C0002')).toBeVisible()
       await expect(row(page, 'C0005')).toHaveCount(0)
 

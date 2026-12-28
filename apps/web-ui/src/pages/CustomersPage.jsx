@@ -1,19 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { ActionIcon, Button, Group, TextInput, UnstyledButton } from '@mantine/core'
+import { IconAlertTriangle, IconCheck, IconClock, IconPencil, IconPlus, IconRefresh, IconTrash, IconX } from '@tabler/icons-react'
 import { useTranslation } from 'react-i18next'
-import {
-  EuiBadge,
-  EuiButton,
-  EuiCallOut,
-  EuiFlexGroup,
-  EuiFlexItem,
-  EuiInlineEditText,
-  EuiPageTemplate,
-  EuiSpacer,
-} from '@elastic/eui'
 import { can } from '../capabilities'
-import DataTable from '../components/DataTable'
-import useDialog from '../hooks/useDialog'
-import useLayoutMode, { TOUCH_TARGET } from '../hooks/useLayoutMode'
+import useLayoutMode from '../hooks/useLayoutMode'
 import { NetworkError, OfflineError, apiFetch, describeError, fetchAll, onDataChanged } from '../lib/api'
 import { formatDateTime, formatTime } from '../lib/format'
 import undoStore from '../lib/undoStore'
@@ -22,22 +12,24 @@ import { useConnectivity } from '../offline/ConnectivityProvider'
 import { idFromPath, registerOutboxEditor } from '../offline/operations'
 import { saveSnapshot } from '../offline/readCache'
 import { rememberCustomers, searchCustomers } from '../offline/sessionCache'
+import { ConfirmModal, DataTable, ErrorAlert, Page, StatusBadge, notify } from '../ui'
 import CustomerForm from './customers/CustomerForm'
 import { fieldChange, outboxCustomers, withPendingChanges } from './customers/customerConflictFields'
 import { INLINE_FIELDS, customerToForm, normalizeField, validateField } from './customers/customerValidation'
 import useCustomerSave from './customers/useCustomerSave'
 
-// The customer registry (docs/specs/fase-2-ux-offline.md §2.3, WP7): the shared list pattern
-// (quality chips with their counts, search, Member / Supplier / Province, columns, filters in
-// the address), "Modifica" as the one action of a row, the edit in a cell only on a desktop
-// with a mouse, deletions online only and never undone (owner decision UX-4: the "undo"
-// recreated a different customer). Every save goes through the outbox with If-Match: online
-// it is sent at once, offline it waits on this device for at most 24 h (§3.8).
+// The customer registry: quality chips with their counts, search, Member / Supplier / Province,
+// chips, filters, sort and page in the address (never the free text: names, CF, phones),
+// "Modifica" as the one action of a row, the edit in a cell only on a desktop with a mouse,
+// deletions online only and never undone (the "undo" recreated a different customer). Every save
+// goes through the outbox with If-Match: online it is sent at once, offline it waits on this
+// device for at most 24 h.
 
 const UNREACHABLE = new Set([502, 503, 504])
 const isUnreachable = (error) => error instanceof NetworkError || error instanceof OfflineError || UNREACHABLE.has(error?.status)
 const SESSION_LIMIT = 20_000
 const RELOAD_DEBOUNCE_MS = 300
+const HIGHLIGHT = 'var(--mantine-primary-color-light)'
 // when this page last read the whole registry (memory only): the date of a list shown while
 // the server cannot be reached
 let lastLoadedAt = null
@@ -53,61 +45,99 @@ const qualityFlags = (customer) => ({
   needs_correction: Boolean(customer.data_quality?.needs_correction),
 })
 
+const SYNC_BADGES = {
+  pending: { tone: 'warning', icon: IconClock, subj: 'row-sync-pending', key: 'customers.sync.pending' },
+  conflict: { tone: 'danger', icon: IconAlertTriangle, subj: 'row-sync-conflict', key: 'customers.sync.conflict_badge' },
+  failed: { tone: 'danger', icon: IconAlertTriangle, subj: 'row-sync-failed', key: 'customers.sync.failed' },
+}
+
 function SyncBadge({ state }) {
   const { t } = useTranslation()
-  if (state === 'pending') return <EuiBadge color="warning" iconType="clock" data-test-subj="row-sync-pending">{t('customers.sync.pending')}</EuiBadge>
-  if (state === 'conflict') return <EuiBadge color="danger" iconType="alert" data-test-subj="row-sync-conflict">{t('customers.sync.conflict_badge')}</EuiBadge>
-  if (state === 'failed') return <EuiBadge color="danger" iconType="error" data-test-subj="row-sync-failed">{t('customers.sync.failed')}</EuiBadge>
-  return null
+  const badge = SYNC_BADGES[state]
+  if (!badge) return null
+  const Icon = badge.icon
+  return <StatusBadge tone={badge.tone} leftSection={<Icon size={12} aria-hidden />} data-test-subj={badge.subj}>{t(badge.key)}</StatusBadge>
 }
 
 // One field edited in its cell (desktop with a mouse only): ✓ saves it, ✗ cancels. A value the
 // rules or the server refuse keeps the field open with the reason under it.
-function InlineField({ customer, field, label, revision, onSave }) {
+function InlineField({ customer, field, label, onSave }) {
+  const { t } = useTranslation()
+  const value = String(customer[field] ?? '')
+  const [editing, setEditing] = useState(false)
+  const [draft, setDraft] = useState(value)
   const [error, setError] = useState(null)
-  const value = customer[field] ?? ''
-  return (
-    <EuiInlineEditText
-      // keyed by the value: EuiInlineEditText reads it once, so a change made elsewhere (the
-      // form, another office) stayed stale in the cell and the next edit started from it
-      key={`${customer.id}:${field}:${value}:${customer.version ?? ''}:${revision}`}
-      size="s"
-      inputAriaLabel={label}
-      defaultValue={String(value)}
-      placeholder="-"
-      isInvalid={Boolean(error)}
-      onSave={async (next) => {
-        const outcome = await onSave(customer, field, next)
-        if (outcome === true) {
-          setError(null)
-          return true
-        }
+  const [busy, setBusy] = useState(false)
+
+  const open = () => {
+    setDraft(value)
+    setError(null)
+    setEditing(true)
+  }
+  const cancel = () => {
+    setError(null)
+    setEditing(false)
+  }
+  const save = async () => {
+    if (busy) return
+    setBusy(true)
+    try {
+      const outcome = await onSave(customer, field, draft)
+      if (outcome === true) {
+        setError(null)
+        setEditing(false)
+      } else {
         setError(outcome)
-        return false
-      }}
-      onCancel={() => setError(null)}
-      readModeProps={{ 'data-test-subj': `customer-inline-${field}` }}
-      editModeProps={{
-        formRowProps: { error: error ? <span data-test-subj="customer-inline-error">{error}</span> : undefined },
-        inputProps: { 'data-test-subj': `customer-inline-input-${field}`, onChange: () => setError(null) },
-        saveButtonProps: { 'data-test-subj': 'customer-inline-save' },
-        cancelButtonProps: { 'data-test-subj': 'customer-inline-cancel' },
-      }}
-    />
+      }
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  if (!editing) {
+    return (
+      <UnstyledButton onClick={open} aria-label={`${label}: ${value || '-'}`} fz="sm" data-test-subj={`customer-inline-${field}`}>
+        {value || '-'}
+      </UnstyledButton>
+    )
+  }
+  return (
+    <Group gap={4} wrap="nowrap" align="flex-start">
+      <TextInput
+        size="xs"
+        aria-label={label}
+        value={draft}
+        autoFocus
+        error={error ? <span data-test-subj="customer-inline-error">{error}</span> : undefined}
+        onChange={(event) => {
+          setDraft(event.currentTarget.value)
+          setError(null)
+        }}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter') save()
+          if (event.key === 'Escape') cancel()
+        }}
+        data-test-subj={`customer-inline-input-${field}`}
+      />
+      <ActionIcon variant="light" loading={busy} aria-label={t('customers.inline_save')} onClick={save} data-test-subj="customer-inline-save">
+        <IconCheck size={16} />
+      </ActionIcon>
+      <ActionIcon variant="subtle" color="gray" aria-label={t('customers.inline_cancel')} onClick={cancel} data-test-subj="customer-inline-cancel">
+        <IconX size={16} />
+      </ActionIcon>
+    </Group>
   )
 }
 
 export default function CustomersPage({ user }) {
   const { t } = useTranslation()
-  const { addToast, focusTarget, clearFocusTarget } = useNotificationContext()
+  const { focusTarget, clearFocusTarget } = useNotificationContext()
   const layout = useLayoutMode()
   const { online, items: outboxItems, resolveConflict } = useConnectivity()
-  const { confirm, dialog } = useDialog()
   const save = useCustomerSave(user)
   const canManage = can(user, 'customers.manage')
   // a tap meant to scroll must not open an edit: in the cell only with a mouse on a desktop
   const inlineEditing = canManage && layout.layout === 'desktop' && !layout.touch
-  const touchCss = layout.touch ? TOUCH_TARGET : undefined
 
   const [customers, setCustomers] = useState([])
   const customersRef = useRef(customers)
@@ -118,6 +148,7 @@ export default function CustomersPage({ user }) {
   const [stale, setStale] = useState(null)
   const [actionError, setActionError] = useState(null)
   const [deleting, setDeleting] = useState(false)
+  const [confirmDelete, setConfirmDelete] = useState(null) // { rows, done }
   const [form, setForm] = useState(null) // { mode, original, initialForm, replacesOpId, key }
   const [revisions, setRevisions] = useState({})
   // a notification about a customer: search the registry for it and highlight the row
@@ -222,7 +253,7 @@ export default function CustomersPage({ user }) {
     }
     const original = serverRecord(Number(idFromPath(item.request.path)))
     if (!original) {
-      addToast({ title: t('customers.sync.edit_missing', { number: item.label?.params?.customer ?? '—' }), color: 'warning' })
+      notify.warning(t('customers.sync.edit_missing', { number: item.label?.params?.customer ?? '—' }))
       return
     }
     setForm({ mode: 'edit', original, initialForm: customerToForm({ ...original, ...body }), replacesOpId: item.id, key: Date.now() })
@@ -263,27 +294,25 @@ export default function CustomersPage({ user }) {
       return true
     } catch (error) {
       const message = describeError(error, t('customers.inline_failed'))
-      addToast({ title: message, color: 'danger' })
+      notify.error(message)
       return message
     }
   }
 
   // ── delete (online only, no undo) ──
-  const deleteCustomers = async (rows) => {
+  const askDelete = (rows, done) => {
     const targets = rows.filter((row) => !row.provisional)
-    if (deleting || targets.length === 0) return false
+    if (deleting || targets.length === 0) return
     if (!online) {
-      addToast({ title: t('customers.delete_offline'), color: 'warning' })
-      return false
+      notify.warning(t('customers.delete_offline'))
+      return
     }
+    setConfirmDelete({ rows: targets, done })
+  }
+  const deleteCustomers = async () => {
+    const { rows: targets, done } = confirmDelete
+    setConfirmDelete(null)
     const single = targets.length === 1
-    const confirmed = await confirm(t('customers.delete_hint'), {
-      title: single ? t('customers.delete_confirm', { number: targets[0].customer_number }) : t('customers.bulk_delete_confirm', { count: targets.length }),
-      confirmText: t('customers.delete'),
-      cancelText: t('customers.form.cancel'),
-      danger: true,
-    })
-    if (!confirmed) return false
     setDeleting(true)
     setActionError(null)
     try {
@@ -297,9 +326,9 @@ export default function CustomersPage({ user }) {
         const reason = describeError(failed[0].reason, t('customers.delete_failed'))
         setActionError(single ? reason : t('customers.bulk_delete_failed', { count: failed.length, reason }))
       } else {
-        addToast({ title: single ? t('customers.deleted', { number: targets[0].customer_number }) : t('customers.bulk_deleted', { count: deleted.length }), color: 'success' })
+        notify.success(single ? t('customers.deleted', { number: targets[0].customer_number }) : t('customers.bulk_deleted', { count: deleted.length }))
       }
-      return true
+      done?.()
     } finally {
       setDeleting(false)
       fetchCustomers({ quiet: true })
@@ -345,13 +374,13 @@ export default function CustomersPage({ user }) {
 
   const text = (value) => value || '-'
   // a field of the row, editable in its cell where that is allowed
-  const editable = (field, label, minWidth, extra = {}) => ({
+  const editable = (field, label, extra = {}) => ({
     field,
     name: label,
-    minWidth,
     ...extra,
     render: (value, row) => (inlineEditing && INLINE_FIELDS.includes(field) && !row.provisional && row.sync !== 'conflict'
-      ? <InlineField customer={row} field={field} label={label} revision={revisions[row.id] ?? 0} onSave={saveInlineField} />
+      // keyed by the value: a change made elsewhere (the form, another office) starts a new edit from it
+      ? <InlineField key={`${row.id}:${field}:${value ?? ''}:${row.version ?? ''}:${revisions[row.id] ?? 0}`} customer={row} field={field} label={label} onSave={saveInlineField} />
       : text(value)),
   })
   const isCompany = (row) => Number(row.customer_type) === 2 || Boolean(row.vat_number)
@@ -360,83 +389,74 @@ export default function CustomersPage({ user }) {
       field: 'customer_number',
       name: t('customers.columns.number'),
       hideable: false,
-      minWidth: '7rem',
-      sortable: (row) => naturalKey(row.customer_number),
+      // a customer not sent yet has no number: first, where the operator just saved it (an
+      // empty value would sort last)
+      sortable: (row) => (row.provisional ? '0' : naturalKey(row.customer_number)),
+      // the card of a phone: "C0002 · Anna Maria De Luca" and the state of its sync
       render: (number, row) => (
-        <EuiFlexGroup gutterSize="xs" alignItems="center" responsive={false} wrap>
-          <EuiFlexItem grow={false}>{number || t('customers.sync.number_later')}</EuiFlexItem>
-          {row.sync && <EuiFlexItem grow={false}><SyncBadge state={row.sync} /></EuiFlexItem>}
-        </EuiFlexGroup>
+        <Group gap="xs" wrap="wrap" component="span">
+          <span>{layout.cards ? `${number || t('customers.sync.number_later')} · ${displayName(row) || '-'}` : (number || t('customers.sync.number_later'))}</span>
+          {row.sync && <SyncBadge state={row.sync} />}
+        </Group>
       ),
-      // the card: "C0002 · Anna Maria De Luca" and the state of its sync
-      mobileOptions: {
-        header: false,
-        enlarge: true,
-        render: (row) => (
-          <EuiFlexGroup gutterSize="xs" alignItems="center" responsive={false} wrap>
-            <EuiFlexItem grow={false}>{`${row.customer_number || t('customers.sync.number_later')} · ${displayName(row) || '-'}`}</EuiFlexItem>
-            {row.sync && <EuiFlexItem grow={false}><SyncBadge state={row.sync} /></EuiFlexItem>}
-          </EuiFlexGroup>
-        ),
-      },
     },
-    editable('last_name', t('customers.columns.last_name'), '9rem', { mobileOptions: { show: false } }),
-    editable('first_name', t('customers.columns.first_name'), '8rem', { mobileOptions: { show: false } }),
-    { field: 'full_name', name: t('customers.columns.company'), minWidth: '10rem', mobileOptions: { show: false }, render: (value, row) => (isCompany(row) ? text(value) : '-') },
+    editable('last_name', t('customers.columns.last_name'), { mobileOptions: { show: false } }),
+    editable('first_name', t('customers.columns.first_name'), { mobileOptions: { show: false } }),
+    { field: 'full_name', name: t('customers.columns.company'), defaultHidden: true, mobileOptions: { show: false }, render: (value, row) => (isCompany(row) ? text(value) : '-') },
     // personal identifiers and the address are one click away (Colonne), not on every screen
-    editable('tax_code', t('customers.columns.tax_code'), '11rem', { defaultHidden: true, mobileOptions: { show: false } }),
-    editable('vat_number', t('customers.columns.vat_number'), '9rem', { defaultHidden: true, mobileOptions: { show: false } }),
-    { field: 'street_type', name: t('customers.columns.street_type'), minWidth: '6rem', defaultHidden: true, mobileOptions: { show: false }, render: text },
-    editable('street_name', t('customers.columns.street_name'), '10rem', { defaultHidden: true, mobileOptions: { show: false } }),
-    editable('street_number', t('customers.columns.street_number'), '5rem', { defaultHidden: true, mobileOptions: { show: false } }),
-    editable('postal_code', t('customers.columns.postal_code'), '5.5rem', { defaultHidden: true, mobileOptions: { show: false } }),
-    { field: 'city', name: t('customers.columns.city'), minWidth: '8rem', render: text },
-    { field: 'province', name: t('customers.columns.province'), minWidth: '4.5rem', mobileOptions: { show: false }, render: text },
-    editable('phone', t('customers.columns.phone'), '9rem'),
-    editable('mobile', t('customers.columns.mobile'), '9rem'),
-    editable('email', t('customers.columns.email'), '13rem'),
+    editable('tax_code', t('customers.columns.tax_code'), { defaultHidden: true, mobileOptions: { show: false } }),
+    editable('vat_number', t('customers.columns.vat_number'), { defaultHidden: true, mobileOptions: { show: false } }),
+    { field: 'street_type', name: t('customers.columns.street_type'), defaultHidden: true, mobileOptions: { show: false }, render: text },
+    editable('street_name', t('customers.columns.street_name'), { defaultHidden: true, mobileOptions: { show: false } }),
+    editable('street_number', t('customers.columns.street_number'), { defaultHidden: true, mobileOptions: { show: false } }),
+    editable('postal_code', t('customers.columns.postal_code'), { defaultHidden: true, mobileOptions: { show: false } }),
+    { field: 'city', name: t('customers.columns.city'), render: text },
+    { field: 'province', name: t('customers.columns.province'), defaultHidden: true, mobileOptions: { show: false }, render: text },
+    editable('phone', t('customers.columns.phone')),
+    editable('mobile', t('customers.columns.mobile')),
+    editable('email', t('customers.columns.email')),
     { field: 'badge', name: t('customers.columns.badge'), defaultHidden: true, mobileOptions: { show: false }, render: text },
     { field: 'conferitore', name: t('customers.columns.conferitore'), defaultHidden: true, mobileOptions: { show: false }, render: text },
-    { field: 'is_member', name: t('customers.columns.member'), mobileOptions: { show: false }, render: (value) => (value ? t('customers.columns.yes') : t('customers.columns.no')) },
+    { field: 'is_member', name: t('customers.columns.member'), defaultHidden: true, mobileOptions: { show: false }, render: (value) => (value ? t('customers.columns.yes') : t('customers.columns.no')) },
     { field: 'created_at', name: t('customers.columns.created_at'), dataType: 'date', defaultHidden: true, mobileOptions: { show: false }, render: (value) => (value ? formatDateTime(value, { dateStyle: 'short' }) : '-') },
   ]
 
   // the one visible action of a row: resolve what conflicts, fix what was refused, else edit
   const primaryAction = (row) => {
     if (row.sync === 'conflict') {
-      return { name: t('customers.sync.resolve'), icon: 'alert', color: 'danger', onClick: () => resolveConflict(row.syncOpId), 'data-test-subj': 'customer-resolve' }
+      return { name: t('customers.sync.resolve'), icon: IconAlertTriangle, color: 'danger', onClick: () => resolveConflict(row.syncOpId), 'data-test-subj': 'customer-resolve' }
     }
     if (row.sync === 'failed') {
       const item = outboxById.get(row.syncOpId)
       if (!item?.request?.body) return null
-      return { name: t('customers.sync.fix'), icon: 'pencil', color: 'danger', onClick: () => openFromOutbox(item), 'data-test-subj': 'customer-fix' }
+      return { name: t('customers.sync.fix'), icon: IconPencil, color: 'danger', onClick: () => openFromOutbox(item), 'data-test-subj': 'customer-fix' }
     }
     if (row.provisional || !canManage) return null
-    return { name: t('customers.edit'), icon: 'pencil', onClick: openEdit, 'data-test-subj': 'customer-edit' }
+    return { name: t('customers.edit'), icon: IconPencil, onClick: openEdit, 'data-test-subj': 'customer-edit' }
   }
 
   const deleteReason = online ? t('customers.delete_description') : t('offline.online_only.reason')
+  // in the row, not in a menu: offline it shows itself disabled, with the reason
   const actions = canManage ? [{
     name: t('customers.delete'),
     description: deleteReason,
     type: layout.touch || layout.cards ? 'button' : 'icon',
-    icon: 'trash',
+    icon: IconTrash,
     color: 'danger',
+    isPrimary: true,
     available: (row) => !row.provisional,
     enabled: () => online && !deleting,
     'data-test-subj': 'customer-delete',
-    onClick: (row) => deleteCustomers([row]),
+    onClick: (row) => askDelete([row]),
   }] : undefined
   const bulkActions = canManage ? [{
     name: t('customers.delete_selected'),
-    icon: 'trash',
+    icon: IconTrash,
     color: 'danger',
     'data-test-subj': 'customers-bulk-delete',
     disabled: !online,
     disabledReason: online ? null : t('offline.online_only.reason'),
-    onClick: async (selected, clearSelection) => {
-      if (await deleteCustomers(selected)) clearSelection()
-    },
+    onClick: (selected, clearSelection) => askDelete(selected, clearSelection),
   }] : []
 
   const liveCustomer = form?.mode === 'edit' ? customers.find((customer) => customer.id === form.original.id) : undefined
@@ -446,8 +466,21 @@ export default function CustomersPage({ user }) {
   ].filter(Boolean).join(' · ')
 
   return (
-    <>
-      {dialog}
+    <Page
+      title={t('customers.title')}
+      description={description}
+      help="customers"
+      actions={(
+        <>
+          <Button variant="default" leftSection={<IconRefresh size={16} />} loading={loading} onClick={() => fetchCustomers()} data-test-subj="customers-refresh">
+            {t('customers.refresh')}
+          </Button>
+          {canManage && (
+            <Button leftSection={<IconPlus size={16} />} onClick={openCreate} data-test-subj="customers-new">{t('customers.form.new_customer')}</Button>
+          )}
+        </>
+      )}
+    >
       {form && canManage && (
         <CustomerForm
           key={form.key}
@@ -462,51 +495,48 @@ export default function CustomersPage({ user }) {
           onChanged={() => fetchCustomers({ quiet: true })}
         />
       )}
-
-      <EuiPageTemplate.Header
-        pageTitle={t('customers.title')}
-        description={description}
-        rightSideItems={[
-          ...(canManage ? [<EuiButton key="new" fill iconType="plus" data-test-subj="customers-new" onClick={openCreate} css={touchCss}>{t('customers.form.new_customer')}</EuiButton>] : []),
-          <EuiButton key="refresh" iconType="refresh" isLoading={loading} onClick={() => fetchCustomers()} data-test-subj="customers-refresh" css={touchCss}>{t('customers.refresh')}</EuiButton>,
-        ]}
+      {confirmDelete && (
+        <ConfirmModal
+          danger
+          title={confirmDelete.rows.length === 1
+            ? t('customers.delete_confirm', { number: confirmDelete.rows[0].customer_number })
+            : t('customers.bulk_delete_confirm', { count: confirmDelete.rows.length })}
+          confirmLabel={t('customers.delete')}
+          cancelLabel={t('customers.form.cancel')}
+          onConfirm={deleteCustomers}
+          onClose={() => setConfirmDelete(null)}
+        >
+          {t('customers.delete_hint')}
+        </ConfirmModal>
+      )}
+      <ErrorAlert error={actionError} withCloseButton onClose={() => setActionError(null)} data-test-subj="customers-action-error" />
+      <DataTable
+        tableId="customers"
+        // chips, filters, sort and page in the address; never the free text (names, CF, phones)
+        urlState
+        items={items}
+        columns={columns}
+        quickFilters={quickFilters}
+        filters={filters}
+        primaryAction={primaryAction}
+        actions={actions}
+        bulkActions={bulkActions}
+        rowHeader="customer_number"
+        loading={loading}
+        error={loadError}
+        onRetry={() => fetchCustomers()}
+        stale={stale}
+        caption={t('customers.caption')}
+        searchProps={{ placeholder: t('customers.search'), 'aria-label': t('customers.search') }}
+        searchQuery={searchQuery}
+        noItemsMessage={t('customers.none')}
+        initialSort={{ field: 'customer_number', direction: 'asc' }}
+        rowProps={(row) => ({
+          'data-customer-id': row.provisional ? undefined : row.id,
+          'data-test-subj': row.provisional ? 'customer-row-provisional' : `customer-row-${row.customer_number}`,
+          bg: highlightedCustomerId === row.id ? HIGHLIGHT : undefined,
+        })}
       />
-
-      <EuiPageTemplate.Section>
-        {actionError && (
-          <>
-            <EuiCallOut color="danger" iconType="error" title={actionError} onDismiss={() => setActionError(null)} data-test-subj="customers-action-error" />
-            <EuiSpacer size="m" />
-          </>
-        )}
-        <DataTable
-          tableId="customers"
-          // chips, filters, sort and page in the address; never the free text (names, CF, phones)
-          urlState
-          items={items}
-          columns={columns}
-          quickFilters={quickFilters}
-          filters={filters}
-          primaryAction={primaryAction}
-          actions={actions}
-          bulkActions={bulkActions}
-          rowHeader="customer_number"
-          loading={loading}
-          error={loadError}
-          onRetry={() => fetchCustomers()}
-          stale={stale}
-          caption={t('customers.caption')}
-          searchProps={{ placeholder: t('customers.search'), 'aria-label': t('customers.search') }}
-          searchQuery={searchQuery}
-          noItemsMessage={t('customers.none')}
-          initialSort={{ field: 'customer_number', direction: 'asc' }}
-          rowProps={(row) => ({
-            'data-customer-id': row.provisional ? undefined : row.id,
-            'data-test-subj': row.provisional ? 'customer-row-provisional' : `customer-row-${row.customer_number}`,
-            isSelected: highlightedCustomerId === row.id,
-          })}
-        />
-      </EuiPageTemplate.Section>
-    </>
+    </Page>
   )
 }
