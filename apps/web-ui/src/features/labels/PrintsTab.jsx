@@ -194,7 +194,8 @@ function PrintFlyout({ onClose, onPrinted }) {
 
   const print = async (event) => {
     event?.preventDefault?.()
-    if (!valid || busy) return
+    // the label is printed as previewed: Enter in a field does not skip the preview
+    if (!valid || busy || !preview) return
     setBusy(true)
     setError(null)
     const payload = body()

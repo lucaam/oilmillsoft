@@ -400,6 +400,24 @@ describe('PrintsTab: a print and its reprint', { timeout: 30_000 }, () => {
     expect(within(flyout).getByTestId('label-print-template')).toHaveValue('2')
   })
 
+  it('never prints on Enter before the preview', async () => {
+    serve({
+      'GET /labels/prints/': page([]), 'GET /bottling/lots/': page([LOT]), 'GET /labels/articles/': page([ARTICLE]), 'GET /labels/templates/': [200, [TEMPLATE]],
+      'POST /labels/preview/': [200, PREVIEW],
+    })
+    wrap(<PrintsTab user={office} />)
+    fireEvent.click(await screen.findByTestId('label-print-new'))
+    const flyout = await screen.findByTestId('label-print-flyout')
+    await waitFor(() => expect(within(flyout).getByTestId('label-print-lot').querySelectorAll('option').length).toBeGreaterThan(1))
+    fireEvent.change(within(flyout).getByTestId('label-print-lot'), { target: { value: '11' } })
+    fireEvent.change(within(flyout).getByTestId('label-print-template'), { target: { value: '2' } })
+    // Enter in a field submits the drawer's form
+    fireEvent.submit(within(flyout).getByTestId('label-print-units').closest('form'))
+    fireEvent.click(within(flyout).getByTestId('label-print-preview'))
+    await within(flyout).findByTestId('label-print-counts')
+    expect(writes('POST', '/labels/prints/')).toHaveLength(0)
+  })
+
   it('reprints the frozen snapshot from its row', async () => {
     serve({ 'GET /labels/prints/': page([PRINT]), 'POST /labels/prints/21/pdf/': [200, {}] })
     wrap(<PrintsTab user={office} />)
