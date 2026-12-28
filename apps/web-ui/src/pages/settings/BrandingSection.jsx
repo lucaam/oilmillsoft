@@ -166,13 +166,13 @@ function Colors({ colors, errors, onChange }) {
           <Text size="xs" fw={600} tt="uppercase" style={{ color: shown.text }}>{t('admin.branding.preview')}</Text>
           <Text size="sm" style={{ color: shown.text }}>{t('admin.branding.preview_text')}</Text>
           <Group gap="sm">
-            <Box px="md" py={6} style={{ background: primary, color: label, borderRadius: 'var(--mantine-radius-md)' }} data-test-subj="branding-preview-primary">
+            <Box px="md" py={6} style={{ background: primary, color: label }} bdrs="md" data-test-subj="branding-preview-primary">
               <Text size="sm" fw={600} span>{t('admin.branding.preview_button')}</Text>
             </Box>
-            <Box px="sm" py={2} style={{ background: shown.secondary, color: secondaryLabel, borderRadius: 'var(--mantine-radius-sm)' }}>
+            <Box px="sm" py={2} style={{ background: shown.secondary, color: secondaryLabel }} bdrs="sm">
               <Text size="xs" fw={600} span>{t('admin.branding.preview_badge')}</Text>
             </Box>
-            <Box w={28} h={28} style={{ background: shown.highlight, borderRadius: 'var(--mantine-radius-sm)' }} aria-hidden />
+            <Box w={28} h={28} style={{ background: shown.highlight }} bdrs="sm" aria-hidden />
           </Group>
         </Stack>
       </Paper>
