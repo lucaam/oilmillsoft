@@ -199,7 +199,7 @@ DETAILS = {
 }
 
 
-def _parse_channels(data):
+def parse_channels(data):
     channels = data.get("channels")
     if not isinstance(channels, list) or not channels or any(channel not in notices.CHANNELS for channel in channels):
         return None
@@ -222,7 +222,7 @@ class CustomerNotificationSendView(APIView):
             return error_response("Corpo della richiesta non valido.", "invalid")
         if "subject" in request.data or "message" in request.data:
             return error_response("Oggetto e testo vengono dal template: non si inviano più con la richiesta.", "text_from_template")
-        channels = _parse_channels(request.data)
+        channels = parse_channels(request.data)
         if channels is None:
             return error_response("Selezionare almeno un canale tra email e sms.", "invalid_channels")
         ticket_id = _int_or_none(request.data.get("ticket_id"))
@@ -252,7 +252,7 @@ class OilReadyBulkView(APIView):
     permission_classes = [roles_required(*STAFF)]
 
     def post(self, request):
-        channels = _parse_channels(request.data) if isinstance(request.data, dict) else None
+        channels = parse_channels(request.data) if isinstance(request.data, dict) else None
         if channels is None:
             return error_response("Selezionare almeno un canale tra email e sms.", "invalid_channels")
         summary = notices.notify_ready(channels, actor=request.user)

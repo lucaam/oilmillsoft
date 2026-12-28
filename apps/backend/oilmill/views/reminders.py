@@ -16,6 +16,7 @@ from ..permissions import ADMINS, OFFICE, STAFF, roles_required
 from ..services import notices, staff_alerts
 from ..services.audit import record as audit
 from .common import error_response
+from .notices import parse_channels
 
 MAX_CREDITS = 200
 REFUSALS = (notices.NO_OPEN_CREDIT, notices.REMINDERS_OPT_OUT, notices.REMINDER_TOO_SOON, notices.RECENT_PAYMENT,
@@ -37,13 +38,6 @@ def _int(value):
     except (TypeError, ValueError):
         return None
     return number if number > 0 and str(number) == str(value).strip() else None
-
-
-def _channels(data):
-    channels = data.get("channels")
-    if not isinstance(channels, list) or not channels or any(channel not in notices.CHANNELS for channel in channels):
-        return None
-    return list(dict.fromkeys(channels))
 
 
 def _summary(results) -> dict:
@@ -80,7 +74,7 @@ class CreditRemindView(APIView):
         ids = list(dict.fromkeys(ids))
         if len(ids) > MAX_CREDITS:
             return error_response(f"Al massimo {MAX_CREDITS} crediti per volta.", "too_many_credits", max=MAX_CREDITS)
-        channels = _channels(request.data)
+        channels = parse_channels(request.data)
         if channels is None:
             return error_response("Selezionare almeno un canale tra email e sms.", "invalid_channels")
         results = notices.request_reminders(ids, channels, actor=request.user)

@@ -227,66 +227,67 @@ def default_milling_price(customer, day=None, *, config=None) -> Decimal:
     return _config_price(customer, config)
 
 
-def check_by_product_item(attrs, *, price_list, instance=None):
-    """The rules of a by-product item (``attrs`` over ``instance``): its article, its own VAT rate (the
-    default one is the oil's), per piece, never automatic, one active per article; caller holds the list."""
+# the items that name an article: the field, and the code and text of each refusal
+ARTICLE_ITEMS = {
+    PriceListItem.KIND_BY_PRODUCT: ("by_product", {
+        "not_allowed": ("by_product_not_allowed", "Solo una voce di tipo sottoprodotto indica un articolo."),
+        "required": ("by_product_required", "Indica l'articolo del sottoprodotto."),
+        "vat": ("vat_rate_required", "Una voce di sottoprodotto ha la sua aliquota IVA: quella di default è dell'olio."),
+        "unit": ("by_product_unit", "Un sottoprodotto si prezza a pezzo (sacco)."),
+        "automatic": ("by_product_not_automatic", "Un sottoprodotto non è una voce automatica della partita."),
+        "exists": ("by_product_item_exists", "Il listino ha già una voce attiva per questo articolo."),
+    }),
+    PriceListItem.KIND_FINISHED_PRODUCT: ("product_article", {
+        "not_allowed": ("product_article_not_allowed", "Solo una voce di tipo prodotto finito indica un articolo."),
+        "required": ("product_article_required", "Indica l'articolo del prodotto finito."),
+        "vat": ("vat_rate_required", "Una voce di prodotto finito ha la sua aliquota IVA: nessun ripiego su quella di default."),
+        "unit": ("product_article_unit", "Un prodotto finito si prezza a pezzo (confezione)."),
+        "automatic": ("product_article_not_automatic", "Un prodotto finito non è una voce automatica della partita."),
+        "exists": ("product_article_item_exists", "Il listino ha già una voce attiva per questo articolo."),
+    }),
+}
+
+
+def _check_article_item(kind, attrs, *, price_list, instance):
+    """The rules of an item of ``kind`` (``attrs`` over ``instance``): its article, its own VAT rate,
+    per piece, never automatic, one active per article; another kind names no article."""
+    field, refusals = ARTICLE_ITEMS[kind]
+
+    def refuse(rule, refused_field):
+        code, detail = refusals[rule]
+        return ChargesError(detail, 400, code=code, field=refused_field)
+
     value = lambda key: attrs[key] if key in attrs else getattr(instance, key, None)  # noqa: E731
-    product = value("by_product")
-    if value("kind") != PriceListItem.KIND_BY_PRODUCT:
-        if product is not None:
-            raise ChargesError("Solo una voce di tipo sottoprodotto indica un articolo.", 400, code="by_product_not_allowed",
-                               field="by_product")
+    article = value(field)
+    if value("kind") != kind:
+        if article is not None:
+            raise refuse("not_allowed", field)
         return
-    if product is None:
-        raise ChargesError("Indica l'articolo del sottoprodotto.", 400, code="by_product_required", field="by_product")
+    if article is None:
+        raise refuse("required", field)
     if value("vat_rate") is None:
-        raise ChargesError("Una voce di sottoprodotto ha la sua aliquota IVA: quella di default è dell'olio.", 400,
-                           code="vat_rate_required", field="vat_rate")
+        raise refuse("vat", "vat_rate")
     if value("unit") != PriceListItem.UNIT_PIECE:
-        raise ChargesError("Un sottoprodotto si prezza a pezzo (sacco).", 400, code="by_product_unit", field="unit")
+        raise refuse("unit", "unit")
     if value("auto_apply"):
-        raise ChargesError("Un sottoprodotto non è una voce automatica della partita.", 400,
-                           code="by_product_not_automatic", field="auto_apply")
+        raise refuse("automatic", "auto_apply")
     active = value("is_active")
     if active is None or active:
-        others = PriceListItem.objects.filter(price_list=price_list, kind=PriceListItem.KIND_BY_PRODUCT, by_product=product,
-                                              is_active=True)
+        others = PriceListItem.objects.filter(price_list=price_list, kind=kind, is_active=True, **{field: article})
         if instance is not None:
             others = others.exclude(pk=instance.pk)
         if others.exists():
-            raise ChargesError("Il listino ha già una voce attiva per questo articolo.", 400, code="by_product_item_exists",
-                               field="by_product")
+            raise refuse("exists", field)
+
+
+def check_by_product_item(attrs, *, price_list, instance=None):
+    """The rules of a by-product item (the default VAT rate is the oil's); the caller holds the list."""
+    _check_article_item(PriceListItem.KIND_BY_PRODUCT, attrs, price_list=price_list, instance=instance)
 
 
 def check_product_article_item(attrs, *, price_list, instance=None):
-    """The rules of a finished-product item, as ``check_by_product_item``'s."""
-    value = lambda key: attrs[key] if key in attrs else getattr(instance, key, None)  # noqa: E731
-    article = value("product_article")
-    if value("kind") != PriceListItem.KIND_FINISHED_PRODUCT:
-        if article is not None:
-            raise ChargesError("Solo una voce di tipo prodotto finito indica un articolo.", 400,
-                               code="product_article_not_allowed", field="product_article")
-        return
-    if article is None:
-        raise ChargesError("Indica l'articolo del prodotto finito.", 400, code="product_article_required",
-                           field="product_article")
-    if value("vat_rate") is None:
-        raise ChargesError("Una voce di prodotto finito ha la sua aliquota IVA: nessun ripiego su quella di default.", 400,
-                           code="vat_rate_required", field="vat_rate")
-    if value("unit") != PriceListItem.UNIT_PIECE:
-        raise ChargesError("Un prodotto finito si prezza a pezzo (confezione).", 400, code="product_article_unit", field="unit")
-    if value("auto_apply"):
-        raise ChargesError("Un prodotto finito non è una voce automatica della partita.", 400,
-                           code="product_article_not_automatic", field="auto_apply")
-    active = value("is_active")
-    if active is None or active:
-        others = PriceListItem.objects.filter(price_list=price_list, kind=PriceListItem.KIND_FINISHED_PRODUCT,
-                                              product_article=article, is_active=True)
-        if instance is not None:
-            others = others.exclude(pk=instance.pk)
-        if others.exists():
-            raise ChargesError("Il listino ha già una voce attiva per questo articolo.", 400,
-                               code="product_article_item_exists", field="product_article")
+    """The rules of a finished-product item; the caller holds the list."""
+    _check_article_item(PriceListItem.KIND_FINISHED_PRODUCT, attrs, price_list=price_list, instance=instance)
 
 
 def price_list_in_use(price_list) -> bool:
