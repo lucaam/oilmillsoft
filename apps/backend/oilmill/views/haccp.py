@@ -73,10 +73,6 @@ FILE_FIELDS = frozenset({"attachment", "file"})
 CENT = Decimal("0.01")
 
 
-def _error(exc):
-    return Response(exc.as_dict(), status=exc.status)
-
-
 def _iso(value):
     return timezone.localtime(value).isoformat() if value else None
 
@@ -218,17 +214,11 @@ class RegisterDetailView(APIView):
         return register_payload(register, haccp.registers_overview()[register.id])
 
     def get(self, request, pk):
-        try:
-            return Response(self._payload(pk))
-        except HaccpError as exc:
-            return _error(exc)
+        return Response(self._payload(pk))
 
     def patch(self, request, pk):
-        try:
-            haccp.update_register(pk, _body(request), actor=request.user)
-            return Response(self._payload(pk))
-        except HaccpError as exc:
-            return _error(exc)
+        haccp.update_register(pk, _body(request), actor=request.user)
+        return Response(self._payload(pk))
 
 
 # --- entries -------------------------------------------------------------------------------------
@@ -290,34 +280,28 @@ class EntriesView(APIView):
     permission_classes = [capability("haccp.write", read=STAFF)]
 
     def get(self, request):
-        try:
-            queryset = _entries()
-            code = (request.query_params.get("register") or "").strip()
-            if code:
-                queryset = queryset.filter(register_type__code=code)
-            date_from, date_to = _date_param(request, "date_from"), _date_param(request, "date_to")
-            if date_from:
-                queryset = queryset.filter(occurred_at__gte=_day_start(date_from))
-            if date_to:
-                queryset = queryset.filter(occurred_at__lt=_day_start(date_to + timedelta(days=1)))
-            outcome = request.query_params.get("outcome")
-            if outcome:
-                queryset = queryset.filter(outcome=outcome)
-            nc_id = _int_param(request, "non_conformity_id")
-            if nc_id:
-                queryset = queryset.filter(non_conformity_id=nc_id)
-            if not _flag(request, "include_voided", default=True):
-                queryset = queryset.filter(voided_at__isnull=True)
-            return _paginate(self, request, queryset.order_by("-occurred_at", "-id"), entry_payload)
-        except HaccpError as exc:
-            return _error(exc)
+        queryset = _entries()
+        code = (request.query_params.get("register") or "").strip()
+        if code:
+            queryset = queryset.filter(register_type__code=code)
+        date_from, date_to = _date_param(request, "date_from"), _date_param(request, "date_to")
+        if date_from:
+            queryset = queryset.filter(occurred_at__gte=_day_start(date_from))
+        if date_to:
+            queryset = queryset.filter(occurred_at__lt=_day_start(date_to + timedelta(days=1)))
+        outcome = request.query_params.get("outcome")
+        if outcome:
+            queryset = queryset.filter(outcome=outcome)
+        nc_id = _int_param(request, "non_conformity_id")
+        if nc_id:
+            queryset = queryset.filter(non_conformity_id=nc_id)
+        if not _flag(request, "include_voided", default=True):
+            queryset = queryset.filter(voided_at__isnull=True)
+        return _paginate(self, request, queryset.order_by("-occurred_at", "-id"), entry_payload)
 
     def post(self, request):
-        try:
-            entry, warnings, proposal = haccp.record_entry(_body(request), actor=request.user,
-                                                           attachment=_upload(request, "attachment"))
-        except HaccpError as exc:
-            return _error(exc)
+        entry, warnings, proposal = haccp.record_entry(_body(request), actor=request.user,
+                                                       attachment=_upload(request, "attachment"))
         return Response(entry_payload(_entry_or_404(entry.pk), warnings=warnings, proposal=proposal),
                         status=status.HTTP_201_CREATED)
 
@@ -328,21 +312,15 @@ class EntryDetailView(APIView):
     permission_classes = [roles_required(*STAFF)]
 
     def get(self, request, pk):
-        try:
-            return Response(entry_payload(_entry_or_404(pk)))
-        except HaccpError as exc:
-            return _error(exc)
+        return Response(entry_payload(_entry_or_404(pk)))
 
 
 class EntryVoidView(APIView):
     permission_classes = [capability("haccp.write")]
 
     def post(self, request, pk):
-        try:
-            haccp.void_entry(pk, _body(request), actor=request.user)
-            return Response(entry_payload(_entry_or_404(pk)))
-        except HaccpError as exc:
-            return _error(exc)
+        haccp.void_entry(pk, _body(request), actor=request.user)
+        return Response(entry_payload(_entry_or_404(pk)))
 
 
 class EntryAttachmentView(ProtectedFileView):
@@ -437,26 +415,20 @@ class NonConformitiesView(APIView):
     permission_classes = [capability("haccp.write", read=STAFF)]
 
     def get(self, request):
-        try:
-            queryset = _ncs()
-            state = request.query_params.get("status")
-            if state in (NonConformity.STATUS_OPEN, NonConformity.STATUS_CLOSED):
-                queryset = queryset.filter(status=state)
-            elif state not in (None, "", "all"):
-                raise HaccpError(400, "invalid_parameter", "Parametro non valido: status.", field="status")
-            year = _int_param(request, "year")
-            if year:
-                queryset = queryset.filter(year=year)
-            return _paginate(self, request, queryset.order_by("-year", "-number"), nc_payload)
-        except HaccpError as exc:
-            return _error(exc)
+        queryset = _ncs()
+        state = request.query_params.get("status")
+        if state in (NonConformity.STATUS_OPEN, NonConformity.STATUS_CLOSED):
+            queryset = queryset.filter(status=state)
+        elif state not in (None, "", "all"):
+            raise HaccpError(400, "invalid_parameter", "Parametro non valido: status.", field="status")
+        year = _int_param(request, "year")
+        if year:
+            queryset = queryset.filter(year=year)
+        return _paginate(self, request, queryset.order_by("-year", "-number"), nc_payload)
 
     def post(self, request):
-        try:
-            nc = haccp.open_non_conformity(_body(request), actor=request.user)
-            return Response(_nc_body(nc.pk), status=status.HTTP_201_CREATED)
-        except HaccpError as exc:
-            return _error(exc)
+        nc = haccp.open_non_conformity(_body(request), actor=request.user)
+        return Response(_nc_body(nc.pk), status=status.HTTP_201_CREATED)
 
 
 class NonConformityDetailView(APIView):
@@ -465,39 +437,27 @@ class NonConformityDetailView(APIView):
     permission_classes = [capability("haccp.write", read=STAFF)]
 
     def get(self, request, pk):
-        try:
-            return Response(_nc_body(pk))
-        except HaccpError as exc:
-            return _error(exc)
+        return Response(_nc_body(pk))
 
     def patch(self, request, pk):
-        try:
-            haccp.update_non_conformity(pk, _body(request), actor=request.user)
-            return Response(_nc_body(pk))
-        except HaccpError as exc:
-            return _error(exc)
+        haccp.update_non_conformity(pk, _body(request), actor=request.user)
+        return Response(_nc_body(pk))
 
 
 class NonConformityCloseView(APIView):
     permission_classes = [capability("haccp.write")]
 
     def post(self, request, pk):
-        try:
-            haccp.close_non_conformity(pk, _body(request), actor=request.user)
-            return Response(_nc_body(pk))
-        except HaccpError as exc:
-            return _error(exc)
+        haccp.close_non_conformity(pk, _body(request), actor=request.user)
+        return Response(_nc_body(pk))
 
 
 class NonConformityVerifyView(APIView):
     permission_classes = [capability("haccp.write")]
 
     def post(self, request, pk):
-        try:
-            haccp.verify_non_conformity(pk, _body(request), actor=request.user)
-            return Response(_nc_body(pk))
-        except HaccpError as exc:
-            return _error(exc)
+        haccp.verify_non_conformity(pk, _body(request), actor=request.user)
+        return Response(_nc_body(pk))
 
 
 # --- compliance documents ------------------------------------------------------------------------
@@ -580,17 +540,11 @@ class DocumentsView(APIView):
     personal = False
 
     def get(self, request):
-        try:
-            return _documents_response(request, personal=self.personal)
-        except HaccpError as exc:
-            return _error(exc)
+        return _documents_response(request, personal=self.personal)
 
     def post(self, request):
-        try:
-            document = haccp.record_document(_body(request), actor=request.user, file=_upload(request, "file"),
-                                             personal=self.personal)
-        except HaccpError as exc:
-            return _error(exc)
+        document = haccp.record_document(_body(request), actor=request.user, file=_upload(request, "file"),
+                                         personal=self.personal)
         document = haccp.documents_queryset(personal=self.personal).get(pk=document.pk)
         return Response(document_payload(document, day=timezone.localdate(), days=haccp.warning_days()),
                         status=status.HTTP_201_CREATED)
@@ -601,10 +555,7 @@ class DocumentVoidView(APIView):
     personal = False
 
     def post(self, request, pk):
-        try:
-            haccp.void_document(pk, _body(request), actor=request.user, personal=self.personal)
-        except HaccpError as exc:
-            return _error(exc)
+        haccp.void_document(pk, _body(request), actor=request.user, personal=self.personal)
         document = haccp.documents_queryset(personal=self.personal).get(pk=pk)
         return Response(document_payload(document, day=timezone.localdate(), days=haccp.warning_days()))
 
@@ -669,16 +620,13 @@ class TemperaturesView(APIView):
     permission_classes = [roles_required(*STAFF)]
 
     def get(self, request):
-        try:
-            point = request.query_params.get("point") or None
-            if point and point not in dict(MillingTemperatureReading.POINT_CHOICES):
-                raise HaccpError(400, "invalid_parameter", "Parametro non valido: point.", field="point")
-            queryset = haccp.temperature_readings(
-                date_from=_date_param(request, "date_from"), date_to=_date_param(request, "date_to"),
-                line_id=_int_param(request, "line_id"), point=point, include_voided=_flag(request, "include_voided"),
-            )
-        except HaccpError as exc:
-            return _error(exc)
+        point = request.query_params.get("point") or None
+        if point and point not in dict(MillingTemperatureReading.POINT_CHOICES):
+            raise HaccpError(400, "invalid_parameter", "Parametro non valido: point.", field="point")
+        queryset = haccp.temperature_readings(
+            date_from=_date_param(request, "date_from"), date_to=_date_param(request, "date_to"),
+            line_id=_int_param(request, "line_id"), point=point, include_voided=_flag(request, "include_voided"),
+        )
         limit = haccp.cold_limit()
         response = _paginate(self, request, queryset, lambda reading: reading_payload(reading, limit))
         response.data["cold_max_c"] = str(limit) if limit is not None else None

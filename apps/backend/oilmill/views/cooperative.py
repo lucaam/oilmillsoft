@@ -369,10 +369,7 @@ class MembersView(APIView):
 
     @idempotent(projection=("id", "number", "status"))
     def post(self, request):
-        try:
-            member, warnings = cooperative.admit_member(_body(request), actor=request.user)
-        except PurchaseError as exc:
-            return _error(exc)
+        member, warnings = cooperative.admit_member(_body(request), actor=request.user)
         return Response(member_payload(_members().get(pk=member.pk), detail=True, warnings=warnings),
                         status=status.HTTP_201_CREATED)
 
@@ -381,17 +378,11 @@ class MemberDetailView(APIView):
     permission_classes = [MEMBERS]
 
     def get(self, request, pk):
-        try:
-            return Response(member_payload(_one(_members(), pk, "Socio"), detail=True))
-        except PurchaseError as exc:
-            return _error(exc)
+        return Response(member_payload(_one(_members(), pk, "Socio"), detail=True))
 
     @idempotent(projection=("id", "number", "status"))
     def patch(self, request, pk):
-        try:
-            cooperative.update_member(pk, _body(request), actor=request.user)
-        except PurchaseError as exc:
-            return _error(exc)
+        cooperative.update_member(pk, _body(request), actor=request.user)
         return Response(member_payload(_members().get(pk=pk), detail=True))
 
 
@@ -402,10 +393,7 @@ class MemberExitView(APIView):
 
     @idempotent(projection=("id", "number", "status"))
     def post(self, request, pk):
-        try:
-            cooperative.exit_member(pk, _body(request), actor=request.user)
-        except PurchaseError as exc:
-            return _error(exc)
+        cooperative.exit_member(pk, _body(request), actor=request.user)
         return Response(member_payload(_members().get(pk=pk), detail=True))
 
 
@@ -416,10 +404,7 @@ class MemberSharesView(APIView):
 
     @idempotent(projection=("id", "number", "status"))
     def post(self, request, pk):
-        try:
-            _movement, warnings = cooperative.record_share_movement(pk, _body(request), actor=request.user)
-        except PurchaseError as exc:
-            return _error(exc)
+        _movement, warnings = cooperative.record_share_movement(pk, _body(request), actor=request.user)
         return Response(member_payload(_members().get(pk=pk), detail=True, warnings=warnings), status=status.HTTP_201_CREATED)
 
 
@@ -428,10 +413,7 @@ class ShareMovementVoidView(APIView):
 
     @idempotent(projection=("id", "number", "status"))
     def post(self, request, pk):
-        try:
-            movement = cooperative.void_share_movement(pk, _body(request), actor=request.user)
-        except PurchaseError as exc:
-            return _error(exc)
+        movement = cooperative.void_share_movement(pk, _body(request), actor=request.user)
         return Response(member_payload(_members().get(pk=movement.member_id), detail=True))
 
 
@@ -446,10 +428,7 @@ class MemberDocumentView(ProtectedFileView):
 
     def post(self, request, pk, slot):
         files = getattr(request, "FILES", None)
-        try:
-            cooperative.attach_member_document(pk, slot, files.get("file") if files else None, actor=request.user)
-        except PurchaseError as exc:
-            return _error(exc)
+        cooperative.attach_member_document(pk, slot, files.get("file") if files else None, actor=request.user)
         return Response(member_payload(_members().get(pk=pk), detail=True), status=status.HTTP_201_CREATED)
 
 
@@ -478,11 +457,8 @@ class CommitmentsView(APIView):
     permission_classes = [MEMBERS]
 
     def get(self, request):
-        try:
-            campaign = _campaign(request)
-            member_id = _int_param(request, "member_id")
-        except PurchaseError as exc:
-            return _error(exc)
+        campaign = _campaign(request)
+        member_id = _int_param(request, "member_id")
         queryset = MemberCommitment.objects.filter(campaign=campaign).select_related("member__customer", "campaign")
         if member_id:
             queryset = queryset.filter(member_id=member_id)
@@ -492,10 +468,7 @@ class CommitmentsView(APIView):
 
     @idempotent(projection=("id",))
     def post(self, request):
-        try:
-            commitment = cooperative.save_commitment(_body(request), actor=request.user)
-        except PurchaseError as exc:
-            return _error(exc)
+        commitment = cooperative.save_commitment(_body(request), actor=request.user)
         commitment = MemberCommitment.objects.select_related("member__customer", "campaign").get(pk=commitment.pk)
         return Response(commitment_payload(commitment), status=status.HTTP_201_CREATED)
 
@@ -505,10 +478,7 @@ class CommitmentDetailView(APIView):
 
     @idempotent(projection=("id",))
     def patch(self, request, pk):
-        try:
-            cooperative.save_commitment(_body(request), actor=request.user, commitment_id=pk)
-        except PurchaseError as exc:
-            return _error(exc)
+        cooperative.save_commitment(_body(request), actor=request.user, commitment_id=pk)
         return Response(commitment_payload(MemberCommitment.objects.select_related("member__customer", "campaign").get(pk=pk)))
 
 
@@ -522,10 +492,7 @@ class WeighingDeliveryView(APIView):
 
     @idempotent(projection=("id", "account", "member_delivery", "version"))
     def post(self, request, pk):
-        try:
-            weighing = cooperative.set_weighing_delivery(pk, _body(request), actor=request.user)
-        except PurchaseError as exc:
-            return _error(exc)
+        weighing = cooperative.set_weighing_delivery(pk, _body(request), actor=request.user)
         return Response({"id": weighing.id, "account": weighing.account, "member_delivery": weighing.member_delivery,
                          "version": weighing.version})
 
@@ -536,11 +503,8 @@ class ContributionsView(APIView):
     permission_classes = [DELIVERIES]
 
     def get(self, request):
-        try:
-            campaign = _campaign(request)
-            member_id = _int_param(request, "member_id")
-        except PurchaseError as exc:
-            return _error(exc)
+        campaign = _campaign(request)
+        member_id = _int_param(request, "member_id")
         queryset = cooperative.contributions(campaign=campaign, member_id=member_id)
         if not _flag(request, "include_voided"):
             queryset = queryset.filter(voided_at__isnull=True)
@@ -551,10 +515,7 @@ class ContributionsView(APIView):
 
     @idempotent(projection=("id", "kind"))
     def post(self, request):
-        try:
-            intake = cooperative.record_contribution(_body(request), actor=request.user)
-        except PurchaseError as exc:
-            return _error(exc)
+        intake = cooperative.record_contribution(_body(request), actor=request.user)
         return Response(contribution_payload(cooperative.contributions(campaign=intake.campaign).get(pk=intake.pk),
                                              show_value=False), status=status.HTTP_201_CREATED)
 
@@ -566,15 +527,12 @@ class PrevalenceView(APIView):
     permission_classes = [SETTLEMENT]
 
     def get(self, request):
-        try:
-            year = _int_param(request, "year")
-            if year is not None and not 2000 <= year <= 2100:
-                raise PurchaseError(400, "invalid_parameter", "Anno non valido.", field="year")
-            if year is not None:
-                return Response(cooperative.prevalence(year=year))
-            return Response(cooperative.prevalence(_campaign(request)))
-        except PurchaseError as exc:
-            return _error(exc)
+        year = _int_param(request, "year")
+        if year is not None and not 2000 <= year <= 2100:
+            raise PurchaseError(400, "invalid_parameter", "Anno non valido.", field="year")
+        if year is not None:
+            return Response(cooperative.prevalence(year=year))
+        return Response(cooperative.prevalence(_campaign(request)))
 
 
 # --- plans --------------------------------------------------------------------------------------------------
@@ -584,19 +542,13 @@ class PlansView(APIView):
     permission_classes = [SETTLEMENT]
 
     def get(self, request):
-        try:
-            campaign = _campaign(request)
-        except PurchaseError as exc:
-            return _error(exc)
+        campaign = _campaign(request)
         rows = _plans().filter(campaign=campaign).order_by("id")
         return Response({"campaign": _campaign_payload(campaign), "results": [plan_payload(row) for row in rows]})
 
     @idempotent(projection=("id", "status"))
     def post(self, request):
-        try:
-            plan = cooperative_settlement.create_plan(_body(request), actor=request.user)
-        except PurchaseError as exc:
-            return _error(exc)
+        plan = cooperative_settlement.create_plan(_body(request), actor=request.user)
         return Response(plan_payload(_plans().get(pk=plan.pk)), status=status.HTTP_201_CREATED)
 
 
@@ -604,24 +556,15 @@ class PlanDetailView(APIView):
     permission_classes = [SETTLEMENT]
 
     def get(self, request, pk):
-        try:
-            return Response(plan_payload(_one(_plans(), pk, "Piano")))
-        except PurchaseError as exc:
-            return _error(exc)
+        return Response(plan_payload(_one(_plans(), pk, "Piano")))
 
     @idempotent(projection=("id", "status"))
     def patch(self, request, pk):
-        try:
-            cooperative_settlement.update_plan(pk, _body(request), actor=request.user)
-        except PurchaseError as exc:
-            return _error(exc)
+        cooperative_settlement.update_plan(pk, _body(request), actor=request.user)
         return Response(plan_payload(_plans().get(pk=pk)))
 
     def delete(self, request, pk):
-        try:
-            cooperative_settlement.delete_plan(pk, actor=request.user)
-        except PurchaseError as exc:
-            return _error(exc)
+        cooperative_settlement.delete_plan(pk, actor=request.user)
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
@@ -630,10 +573,7 @@ class PlanComputeView(APIView):
 
     @idempotent(projection=("id", "status"))
     def post(self, request, pk):
-        try:
-            plan, warnings, errors = cooperative_settlement.compute_plan(pk, actor=request.user)
-        except PurchaseError as exc:
-            return _error(exc)
+        plan, warnings, errors = cooperative_settlement.compute_plan(pk, actor=request.user)
         return Response(plan_payload(_plans().get(pk=plan.pk), result={"warnings": warnings, "errors": errors}))
 
 
@@ -644,10 +584,7 @@ class PlanApproveView(APIView):
 
     @idempotent(projection=("id", "status"))
     def post(self, request, pk):
-        try:
-            plan, warnings = cooperative_settlement.approve_plan(pk, _body(request), actor=request.user)
-        except PurchaseError as exc:
-            return _error(exc)
+        plan, warnings = cooperative_settlement.approve_plan(pk, _body(request), actor=request.user)
         return Response(plan_payload(_plans().get(pk=plan.pk), result={"warnings": warnings, "errors": []}))
 
 
@@ -656,10 +593,7 @@ class PlanAdjustmentView(APIView):
 
     @idempotent(projection=("id", "status"))
     def post(self, request, pk):
-        try:
-            plan = cooperative_settlement.create_adjustment(pk, _body(request), actor=request.user)
-        except PurchaseError as exc:
-            return _error(exc)
+        plan = cooperative_settlement.create_adjustment(pk, _body(request), actor=request.user)
         return Response(plan_payload(_plans().get(pk=plan.pk)), status=status.HTTP_201_CREATED)
 
 
@@ -674,10 +608,7 @@ class AdvancesView(APIView):
 
     @idempotent(projection=("id", "kind", "amount"))
     def post(self, request):
-        try:
-            settlement, warnings = cooperative_settlement.create_advance(_body(request), actor=request.user)
-        except PurchaseError as exc:
-            return _error(exc)
+        settlement, warnings = cooperative_settlement.create_advance(_body(request), actor=request.user)
         return Response(settlement_payload(_settlements().get(pk=settlement.pk), warnings=warnings),
                         status=status.HTTP_201_CREATED)
 
@@ -686,11 +617,8 @@ class SettlementsView(APIView):
     permission_classes = [SETTLEMENT]
 
     def get(self, request):
-        try:
-            campaign = _campaign(request)
-            member_id = _int_param(request, "member_id")
-        except PurchaseError as exc:
-            return _error(exc)
+        campaign = _campaign(request)
+        member_id = _int_param(request, "member_id")
         queryset = _settlements().filter(campaign=campaign)
         if member_id:
             queryset = queryset.filter(member_id=member_id)
@@ -707,10 +635,7 @@ class SettlementDetailView(APIView):
     permission_classes = [SETTLEMENT]
 
     def get(self, request, pk):
-        try:
-            return Response(settlement_payload(_one(_settlements(), pk, "Liquidazione")))
-        except PurchaseError as exc:
-            return _error(exc)
+        return Response(settlement_payload(_one(_settlements(), pk, "Liquidazione")))
 
 
 def _settlement_action(name, call, doc, *, created=False):
@@ -720,10 +645,7 @@ def _settlement_action(name, call, doc, *, created=False):
 
         @idempotent(projection=("id", "kind", "amount", "voided_at"))
         def post(self, request, pk):
-            try:
-                warnings = call(pk, _body(request), request.user)
-            except PurchaseError as exc:
-                return _error(exc)
+            warnings = call(pk, _body(request), request.user)
             return Response(settlement_payload(_settlements().get(pk=pk), warnings=warnings),
                             status=status.HTTP_201_CREATED if created else status.HTTP_200_OK)
 
@@ -762,10 +684,7 @@ class PaymentInvoiceView(APIView):
 
     @idempotent(projection=("einvoice_id", "supplier_payment_id"))
     def post(self, request, pk):
-        try:
-            einvoice, warnings = cooperative_settlement.create_payment_invoice(pk, _body(request), actor=request.user)
-        except PurchaseError as exc:
-            return _error(exc)
+        einvoice, warnings = cooperative_settlement.create_payment_invoice(pk, _body(request), actor=request.user)
         return Response({"einvoice_id": einvoice.id, "supplier_payment_id": pk, "status": einvoice.status,
                          "total_amount": text(einvoice.total_amount), "taxable_amount": text(einvoice.taxable_amount),
                          "vat_amount": text(einvoice.vat_amount), "result_warnings": warnings},
@@ -783,19 +702,13 @@ class RistorniView(APIView):
     permission_classes = [SETTLEMENT]
 
     def get(self, request):
-        try:
-            campaign = _campaign(request)
-        except PurchaseError as exc:
-            return _error(exc)
+        campaign = _campaign(request)
         rows = _ristorni().filter(campaign=campaign).order_by("-resolution_date", "-id")
         return Response({"campaign": _campaign_payload(campaign), "results": [ristorno_payload(row) for row in rows]})
 
     @idempotent(projection=("id", "status"))
     def post(self, request):
-        try:
-            ristorno = cooperative_settlement.create_ristorno(_body(request), actor=request.user)
-        except PurchaseError as exc:
-            return _error(exc)
+        ristorno = cooperative_settlement.create_ristorno(_body(request), actor=request.user)
         return Response(ristorno_payload(_ristorni().get(pk=ristorno.pk)), status=status.HTTP_201_CREATED)
 
 
@@ -803,16 +716,10 @@ class RistornoDetailView(APIView):
     permission_classes = [SETTLEMENT]
 
     def get(self, request, pk):
-        try:
-            return Response(ristorno_payload(_one(_ristorni(), pk, "Ristorno")))
-        except PurchaseError as exc:
-            return _error(exc)
+        return Response(ristorno_payload(_one(_ristorni(), pk, "Ristorno")))
 
     def delete(self, request, pk):
-        try:
-            cooperative_settlement.delete_ristorno(pk, actor=request.user)
-        except PurchaseError as exc:
-            return _error(exc)
+        cooperative_settlement.delete_ristorno(pk, actor=request.user)
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
@@ -823,10 +730,7 @@ class RistornoAllocateView(APIView):
 
     @idempotent(projection=("id", "status"))
     def post(self, request, pk):
-        try:
-            ristorno, warnings = cooperative_settlement.allocate_ristorno(pk, _body(request), actor=request.user)
-        except PurchaseError as exc:
-            return _error(exc)
+        ristorno, warnings = cooperative_settlement.allocate_ristorno(pk, _body(request), actor=request.user)
         return Response(ristorno_payload(_ristorni().get(pk=ristorno.pk), warnings=warnings))
 
 
@@ -835,10 +739,7 @@ class RistornoApproveView(APIView):
 
     @idempotent(projection=("id", "status"))
     def post(self, request, pk):
-        try:
-            ristorno, warnings = cooperative_settlement.approve_ristorno(pk, _body(request), actor=request.user)
-        except PurchaseError as exc:
-            return _error(exc)
+        ristorno, warnings = cooperative_settlement.approve_ristorno(pk, _body(request), actor=request.user)
         return Response(ristorno_payload(_ristorni().get(pk=ristorno.pk), warnings=warnings))
 
 

@@ -26,7 +26,6 @@ from ..permissions import ADMINS, STAFF, policy_role_set, policy_roles, roles_re
 from ..services import reconciliation, reconciliation_sian
 from ..services.audit import record as audit
 from ..services.credits import CreditError, parse_day, text
-from ..services.reconciliation import ReconciliationError
 from ..spreadsheet import number_cell, text_cell
 from .credits import document_link_fields
 
@@ -35,10 +34,6 @@ MAX_PAGE_SIZE = 200
 EXPORT_MAX_ROWS = 5000
 BOM = "﻿"  # Excel opens a UTF-8 CSV with the right accents only with it
 ITEM_STATUSES = ("open", "resolved", "closed", "all")
-
-
-def _error(exc):
-    return Response(exc.as_dict(), status=exc.status)
 
 
 def _int(request, name, *, default=None):
@@ -94,11 +89,8 @@ class PartiteView(APIView):
     permission_classes = [roles_required(*STAFF)]
 
     def get(self, request):
-        try:
-            filters = _filters(request)
-            page, size = _paging(request)
-        except CreditError as exc:
-            return _error(exc)
+        filters = _filters(request)
+        page, size = _paging(request)
         queryset = reconciliation.partite_queryset(**filters)
         count = queryset.count()
         start = (page - 1) * size
@@ -149,10 +141,7 @@ class PartiteExportView(APIView):
     permission_classes = [roles_required(*STAFF)]
 
     def get(self, request):
-        try:
-            filters = _filters(request)
-        except CreditError as exc:
-            return _error(exc)
+        filters = _filters(request)
         rows = reconciliation.partite_rows(reconciliation.partite_queryset(**filters), limit=EXPORT_MAX_ROWS)
         buffer = io.StringIO()
         writer = csv.writer(buffer, delimiter=";", lineterminator="\r\n")
@@ -230,18 +219,15 @@ class ItemsView(APIView):
     permission_classes = [roles_required(*STAFF)]
 
     def get(self, request):
-        try:
-            item_status = request.query_params.get("status") or "open"
-            if item_status not in ITEM_STATUSES:
-                raise CreditError(400, "invalid_parameter", "Stato non valido.", field="status")
-            code = request.query_params.get("code") or None
-            if code and code not in reconciliation.CODES:
-                raise CreditError(400, "invalid_parameter", "Codice non valido.", field="code")
-            customer_id = _int(request, "customer_id")
-            older = _int(request, "older_than_days")
-            page, size = _paging(request)
-        except CreditError as exc:
-            return _error(exc)
+        item_status = request.query_params.get("status") or "open"
+        if item_status not in ITEM_STATUSES:
+            raise CreditError(400, "invalid_parameter", "Stato non valido.", field="status")
+        code = request.query_params.get("code") or None
+        if code and code not in reconciliation.CODES:
+            raise CreditError(400, "invalid_parameter", "Codice non valido.", field="code")
+        customer_id = _int(request, "customer_id")
+        older = _int(request, "older_than_days")
+        page, size = _paging(request)
         queryset = ReconciliationItem.objects.select_related("campaign", "customer", "ticket", "payment", "document",
                                                              "document__einvoice", "sale", "vegetation_water_container",
                                                              "retail_sale", "rt_daily_close", "closed_by")
@@ -274,10 +260,7 @@ class ItemCloseView(APIView):
     # what a replay keeps: ids, codes and states (never the reason nor the customer's name)
     @idempotent(projection=("id", "code", "status", "severity", "subject_key", "closed_at"))
     def post(self, request, pk):
-        try:
-            item = reconciliation.close_item(pk, request.data.get("reason"), actor=request.user)
-        except ReconciliationError as exc:
-            return _error(exc)
+        item = reconciliation.close_item(pk, request.data.get("reason"), actor=request.user)
         item = ReconciliationItem.objects.select_related(
             "campaign", "customer", "ticket", "payment", "document", "document__einvoice", "sale",
             "vegetation_water_container", "retail_sale", "rt_daily_close", "closed_by",

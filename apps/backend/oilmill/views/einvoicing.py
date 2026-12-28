@@ -334,55 +334,49 @@ class EInvoicesView(APIView):
     permission_classes = [capability("einvoice.issue", read=STAFF), fields_require(ADMINS, "override_reason")]
 
     def get(self, request):
-        try:
-            queryset = _queryset().order_by("-created_at", "-id")
-            statuses = [value for value in (request.query_params.get("status") or "").split(",") if value]
-            if any(value not in LIST_STATUSES for value in statuses):
-                raise EInvoiceError(400, "invalid_parameter", "Stato non valido.", field="status")
-            if statuses:
-                queryset = queryset.filter(status__in=statuses)
-            for field in ("document_type", "source"):
-                value = request.query_params.get(field)
-                if value:
-                    queryset = queryset.filter(**{field: value})
-            if request.query_params.get("series"):
-                queryset = queryset.filter(series__code=request.query_params["series"])
-            customer_id = _int_param(request, "customer_id")
-            if customer_id is not None:
-                queryset = queryset.filter(customer_id=customer_id)
-            ticket_id = _int_param(request, "ticket_id")
-            if ticket_id is not None:
-                queryset = queryset.filter(lines__ticket_id=ticket_id).distinct()
-            fiscal_document_id = _int_param(request, "fiscal_document_id")
-            if fiscal_document_id is not None:
-                queryset = queryset.filter(fiscal_document_id=fiscal_document_id)
-            term = (request.query_params.get("q") or "").strip()[:SEARCH_MAX_LENGTH]
-            if term:
-                # the number as printed (``A/12``), the customer's number or name
-                queryset = queryset.annotate(
-                    search_number=Concat(F("series__code"), Value("/"), Cast("number", CharField()), output_field=CharField()),
-                ).filter(Q(search_number__icontains=term) | Q(customer__customer_number__icontains=term)
-                         | Q(customer__full_name__icontains=term))
-            date_from, date_to = _date_param(request, "date_from"), _date_param(request, "date_to")
-            if date_from:
-                queryset = queryset.filter(issued_on__gte=date_from)
-            if date_to:
-                queryset = queryset.filter(issued_on__lte=date_to)
-            if request.query_params.get("courtesy_copy") == "pending":
-                queryset = queryset.filter(courtesy_copy_done_at__isnull=True).exclude(
-                    status__in=[EInvoice.STATUS_DRAFT, EInvoice.STATUS_REJECTED, EInvoice.STATUS_DISCARDED]).filter(
-                    Q(recipient_snapshot__courtesy_copy=True) | Q(self_invoice=True)
-                    | Q(status=EInvoice.STATUS_ISSUED_NOT_DELIVERED))
-            return Response(_page(request, queryset, einvoice_brief))
-        except EInvoiceError as exc:
-            return _error(exc)
+        queryset = _queryset().order_by("-created_at", "-id")
+        statuses = [value for value in (request.query_params.get("status") or "").split(",") if value]
+        if any(value not in LIST_STATUSES for value in statuses):
+            raise EInvoiceError(400, "invalid_parameter", "Stato non valido.", field="status")
+        if statuses:
+            queryset = queryset.filter(status__in=statuses)
+        for field in ("document_type", "source"):
+            value = request.query_params.get(field)
+            if value:
+                queryset = queryset.filter(**{field: value})
+        if request.query_params.get("series"):
+            queryset = queryset.filter(series__code=request.query_params["series"])
+        customer_id = _int_param(request, "customer_id")
+        if customer_id is not None:
+            queryset = queryset.filter(customer_id=customer_id)
+        ticket_id = _int_param(request, "ticket_id")
+        if ticket_id is not None:
+            queryset = queryset.filter(lines__ticket_id=ticket_id).distinct()
+        fiscal_document_id = _int_param(request, "fiscal_document_id")
+        if fiscal_document_id is not None:
+            queryset = queryset.filter(fiscal_document_id=fiscal_document_id)
+        term = (request.query_params.get("q") or "").strip()[:SEARCH_MAX_LENGTH]
+        if term:
+            # the number as printed (``A/12``), the customer's number or name
+            queryset = queryset.annotate(
+                search_number=Concat(F("series__code"), Value("/"), Cast("number", CharField()), output_field=CharField()),
+            ).filter(Q(search_number__icontains=term) | Q(customer__customer_number__icontains=term)
+                     | Q(customer__full_name__icontains=term))
+        date_from, date_to = _date_param(request, "date_from"), _date_param(request, "date_to")
+        if date_from:
+            queryset = queryset.filter(issued_on__gte=date_from)
+        if date_to:
+            queryset = queryset.filter(issued_on__lte=date_to)
+        if request.query_params.get("courtesy_copy") == "pending":
+            queryset = queryset.filter(courtesy_copy_done_at__isnull=True).exclude(
+                status__in=[EInvoice.STATUS_DRAFT, EInvoice.STATUS_REJECTED, EInvoice.STATUS_DISCARDED]).filter(
+                Q(recipient_snapshot__courtesy_copy=True) | Q(self_invoice=True)
+                | Q(status=EInvoice.STATUS_ISSUED_NOT_DELIVERED))
+        return Response(_page(request, queryset, einvoice_brief))
 
     @idempotent(projection=EINVOICE_PROJECTION)
     def post(self, request):
-        try:
-            einvoice, warnings = drafts.create(_body(request), actor=request.user)
-        except EInvoiceError as exc:
-            return _error(exc)
+        einvoice, warnings = drafts.create(_body(request), actor=request.user)
         return _detail(einvoice.id, warnings=warnings, status_code=status.HTTP_201_CREATED)
 
 
@@ -392,24 +386,15 @@ class EInvoiceDetailView(APIView):
     permission_classes = [capability("einvoice.issue", read=STAFF)]
 
     def get(self, request, pk):
-        try:
-            return _detail(pk)
-        except EInvoiceError as exc:
-            return _error(exc)
+        return _detail(pk)
 
     @idempotent(projection=EINVOICE_PROJECTION)
     def patch(self, request, pk):
-        try:
-            einvoice, warnings = drafts.update(pk, _body(request), actor=request.user)
-            return _detail(einvoice.id, warnings=warnings)
-        except EInvoiceError as exc:
-            return _error(exc)
+        einvoice, warnings = drafts.update(pk, _body(request), actor=request.user)
+        return _detail(einvoice.id, warnings=warnings)
 
     def delete(self, request, pk):
-        try:
-            drafts.delete(pk, actor=request.user)
-        except EInvoiceError as exc:
-            return _error(exc)
+        drafts.delete(pk, actor=request.user)
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
@@ -419,13 +404,10 @@ class EInvoiceChecksView(APIView):
     permission_classes = [roles_required(*STAFF)]
 
     def get(self, request, pk):
-        try:
-            einvoice = _get(pk)
-            if einvoice.status not in (EInvoice.STATUS_DRAFT, EInvoice.STATUS_REJECTED):
-                raise EInvoiceError(409, "document_immutable", "La fattura è già generata.", status=einvoice.status)
-            result = issue.checks(einvoice, regenerate=einvoice.status == EInvoice.STATUS_REJECTED)
-        except EInvoiceError as exc:
-            return _error(exc)
+        einvoice = _get(pk)
+        if einvoice.status not in (EInvoice.STATUS_DRAFT, EInvoice.STATUS_REJECTED):
+            raise EInvoiceError(409, "document_immutable", "La fattura è già generata.", status=einvoice.status)
+        result = issue.checks(einvoice, regenerate=einvoice.status == EInvoice.STATUS_REJECTED)
         return Response(issue.public_checks(result))
 
 
@@ -435,10 +417,7 @@ def _action_view(name, call, permission, *, doc):
 
         @idempotent(projection=EINVOICE_PROJECTION)
         def post(self, request, pk):
-            try:
-                result = call(pk, _body(request), request.user)
-            except EInvoiceError as exc:
-                return _error(exc)
+            result = call(pk, _body(request), request.user)
             einvoice, warnings, extra = result
             return _detail(einvoice.id, warnings=warnings, **extra)
 
@@ -498,10 +477,7 @@ class CreditNoteView(APIView):
 
     @idempotent(projection=EINVOICE_PROJECTION)
     def post(self, request, pk):
-        try:
-            einvoice, warnings = drafts.credit_note(pk, _body(request), actor=request.user)
-        except EInvoiceError as exc:
-            return _error(exc)
+        einvoice, warnings = drafts.credit_note(pk, _body(request), actor=request.user)
         return _detail(einvoice.id, warnings=warnings, status_code=status.HTTP_201_CREATED)
 
 
@@ -630,10 +606,7 @@ class CodeTablesView(APIView):
     permission_classes = [roles_required(*STAFF)]
 
     def get(self, request):
-        try:
-            day = _date_param(request, "date") or timezone.localdate()
-        except EInvoiceError as exc:
-            return _error(exc)
+        day = _date_param(request, "date") or timezone.localdate()
         schema, spec = tables.schema_for(day)
         regimes = []
         for code in sorted(set(FiscalRegimeCode.objects.values_list("code", flat=True))):
@@ -662,17 +635,14 @@ class CandidatesView(APIView):
     permission_classes = [roles_required(*STAFF)]
 
     def get(self, request):
-        try:
-            customer_id = _int_param(request, "customer_id")
-            if customer_id is None:
-                raise EInvoiceError(400, "invalid_parameter", "Indica il cliente.", field="customer_id")
-            customer = Customer.objects.filter(pk=customer_id).first()
-            if customer is None:
-                raise EInvoiceError(404, "not_found", "Cliente non trovato.")
-            source = request.query_params.get("source") or EInvoice.SOURCE_PARTITA
-            results = drafts.candidates(customer, source)
-        except EInvoiceError as exc:
-            return _error(exc)
+        customer_id = _int_param(request, "customer_id")
+        if customer_id is None:
+            raise EInvoiceError(400, "invalid_parameter", "Indica il cliente.", field="customer_id")
+        customer = Customer.objects.filter(pk=customer_id).first()
+        if customer is None:
+            raise EInvoiceError(404, "not_found", "Cliente non trovato.")
+        source = request.query_params.get("source") or EInvoice.SOURCE_PARTITA
+        results = drafts.candidates(customer, source)
         return Response({"customer_id": customer.id, "customer_number": customer.customer_number, "source": source,
                          "limit": drafts.CANDIDATES_LIMIT, "results": results})
 
@@ -717,10 +687,7 @@ class CustomerCheckView(APIView):
         return Response(customer_check_payload(issue.customer_check(customer)))
 
     def post(self, request, customer_id):
-        try:
-            customer = issue.mark_customer_checked(customer_id, actor=request.user)
-        except EInvoiceError as exc:
-            return _error(exc)
+        customer = issue.mark_customer_checked(customer_id, actor=request.user)
         return Response(customer_check_payload(issue.customer_check(customer)))
 
 
@@ -746,10 +713,7 @@ class RtDocumentsView(APIView):
 
     @idempotent(projection=RT_PROJECTION)
     def post(self, request):
-        try:
-            document, warnings = rt.record(_body(request), actor=request.user)
-        except EInvoiceError as exc:
-            return _error(exc)
+        document, warnings = rt.record(_body(request), actor=request.user)
         return Response(rt_document_payload(document, warnings), status=status.HTTP_201_CREATED)
 
 

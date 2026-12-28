@@ -60,10 +60,6 @@ DEFAULT_PAGE_SIZE = 25
 MAX_PAGE_SIZE = 200
 
 
-def _error(exc):
-    return Response(exc.as_dict(), status=exc.status)
-
-
 def _iso(value):
     return timezone.localtime(value).isoformat() if value else None
 
@@ -255,10 +251,7 @@ class ParcelsView(APIView):
 
     @idempotent(projection=("id", "is_active", "is_excluded"))
     def post(self, request):
-        try:
-            parcel = spreading.create_parcel(_body(request), actor=request.user)
-        except PomaceError as exc:
-            return _error(exc)
+        parcel = spreading.create_parcel(_body(request), actor=request.user)
         return Response(parcel_payload(parcel, usage=True), status=status.HTTP_201_CREATED)
 
 
@@ -273,10 +266,7 @@ class ParcelDetailView(APIView):
 
     @idempotent(projection=("id", "is_active", "is_excluded"))
     def patch(self, request, pk):
-        try:
-            parcel = spreading.update_parcel(pk, _body(request), actor=request.user)
-        except PomaceError as exc:
-            return _error(exc)
+        parcel = spreading.update_parcel(pk, _body(request), actor=request.user)
         return Response(parcel_payload(parcel, usage=True))
 
 
@@ -300,10 +290,7 @@ class OrdinancesView(APIView):
 
     @idempotent(projection=ORDINANCE_PROJECTION)
     def post(self, request):
-        try:
-            ordinance = spreading.create_ordinance(_body(request), actor=request.user)
-        except PomaceError as exc:
-            return _error(exc)
+        ordinance = spreading.create_ordinance(_body(request), actor=request.user)
         return Response(spreading.ordinance_body(ordinance), status=status.HTTP_201_CREATED)
 
 
@@ -314,10 +301,7 @@ class OrdinanceRevokeView(APIView):
 
     @idempotent(projection=ORDINANCE_PROJECTION)
     def post(self, request, pk):
-        try:
-            ordinance = spreading.revoke_ordinance(pk, _body(request), actor=request.user)
-        except PomaceError as exc:
-            return _error(exc)
+        ordinance = spreading.revoke_ordinance(pk, _body(request), actor=request.user)
         return Response(spreading.ordinance_body(ordinance))
 
 
@@ -335,17 +319,11 @@ class NoticesView(APIView):
         comune = request.query_params.get("comune_code")
         if comune:
             queryset = queryset.filter(comune_code=comune)
-        try:
-            return no_store(Response(_page(request, queryset, notice_payload)))
-        except PomaceError as exc:
-            return _error(exc)
+        return no_store(Response(_page(request, queryset, notice_payload)))
 
     @idempotent(projection=NOTICE_PROJECTION)
     def post(self, request):
-        try:
-            notice = spreading.create_notice(_body(request), actor=request.user)
-        except PomaceError as exc:
-            return _error(exc)
+        notice = spreading.create_notice(_body(request), actor=request.user)
         return Response(notice_payload(_notices().get(pk=notice.pk)), status=status.HTTP_201_CREATED)
 
 
@@ -360,10 +338,7 @@ class NoticeDetailView(APIView):
 
     @idempotent(projection=NOTICE_PROJECTION)
     def patch(self, request, pk):
-        try:
-            notice = spreading.update_notice(pk, _body(request), actor=request.user)
-        except PomaceError as exc:
-            return _error(exc)
+        notice = spreading.update_notice(pk, _body(request), actor=request.user)
         return Response(notice_payload(_notices().get(pk=notice.pk)))
 
 
@@ -372,10 +347,7 @@ class NoticeSendView(APIView):
 
     @idempotent(projection=NOTICE_PROJECTION)
     def post(self, request, pk):
-        try:
-            notice, warnings = spreading.send_notice(pk, _body(request), actor=request.user)
-        except PomaceError as exc:
-            return _error(exc)
+        notice, warnings = spreading.send_notice(pk, _body(request), actor=request.user)
         return Response({**notice_payload(_notices().get(pk=notice.pk)), "warnings": warnings})
 
 
@@ -384,10 +356,7 @@ class NoticeWithdrawView(APIView):
 
     @idempotent(projection=NOTICE_PROJECTION)
     def post(self, request, pk):
-        try:
-            notice = spreading.withdraw_notice(pk, _body(request), actor=request.user)
-        except PomaceError as exc:
-            return _error(exc)
+        notice = spreading.withdraw_notice(pk, _body(request), actor=request.user)
         return Response(notice_payload(_notices().get(pk=notice.pk)))
 
 
@@ -402,10 +371,7 @@ class NoticeReportView(ProtectedFileView):
 
     @idempotent(projection=NOTICE_PROJECTION)
     def post(self, request, pk):
-        try:
-            notice = spreading.attach_report(pk, _body(request), request.FILES, actor=request.user)
-        except PomaceError as exc:
-            return _error(exc)
+        notice = spreading.attach_report(pk, _body(request), request.FILES, actor=request.user)
         return Response(notice_payload(_notices().get(pk=notice.pk)))
 
 
@@ -415,10 +381,7 @@ class NoticePdfView(APIView):
     permission_classes = [WRITE]
 
     def post(self, request, pk):
-        try:
-            notice, document = spreading.print_notice(pk, actor=request.user)
-        except PomaceError as exc:
-            return _error(exc)
+        notice, document = spreading.print_notice(pk, actor=request.user)
         response = HttpResponse(document, content_type="application/pdf")
         response["Content-Disposition"] = f'inline; filename="comunicazione-spandimento-{notice.pk}.pdf"'
         response["X-Content-Type-Options"] = "nosniff"
@@ -429,18 +392,12 @@ class EventsView(APIView):
     permission_classes = [WRITE]
 
     def get(self, request):
-        try:
-            queryset = _filtered_events(request).order_by("-spread_on", "-id")
-            return Response(_page(request, queryset, event_payload))
-        except PomaceError as exc:
-            return _error(exc)
+        queryset = _filtered_events(request).order_by("-spread_on", "-id")
+        return Response(_page(request, queryset, event_payload))
 
     @idempotent(projection=("id", "spread_on", "material", "m3", "notice", "warnings"))
     def post(self, request):
-        try:
-            event, warnings = spreading.record_event(_body(request), actor=request.user)
-        except PomaceError as exc:
-            return _error(exc)
+        event, warnings = spreading.record_event(_body(request), actor=request.user)
         return Response(event_payload(_events().get(pk=event.pk), warnings=warnings), status=status.HTTP_201_CREATED)
 
 
@@ -449,10 +406,7 @@ class EventVoidView(APIView):
 
     @idempotent(projection=("id", "voided_at"))
     def post(self, request, pk):
-        try:
-            event = spreading.void_event(pk, _body(request), actor=request.user)
-        except PomaceError as exc:
-            return _error(exc)
+        event = spreading.void_event(pk, _body(request), actor=request.user)
         return Response(event_payload(_events().get(pk=event.pk)))
 
 
@@ -462,10 +416,7 @@ class EventsExportView(APIView):
     permission_classes = [WRITE]
 
     def get(self, request):
-        try:
-            queryset = _filtered_events(request)
-        except PomaceError as exc:
-            return _error(exc)
+        queryset = _filtered_events(request)
         content = spreading.export_csv(queryset, actor=request.user)
         response = HttpResponse(content, content_type="text/csv; charset=utf-8")
         response["Content-Disposition"] = f'attachment; filename="registro-spandimenti-{timezone.localdate().isoformat()}.csv"'

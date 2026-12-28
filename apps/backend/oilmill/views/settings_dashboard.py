@@ -39,7 +39,6 @@ from ..services.audit import record as audit
 from ..services.insights import build_operations_insights
 from ..services.pricing import PRICE_STEP
 from ..services.sso import sso_active
-from ..services.weighings import LifecycleError
 
 User = get_user_model()
 from .common import (
@@ -261,10 +260,8 @@ class TodaysCustomerChargeDetailView(APIView):
             return error
         if not Customer.objects.filter(id=customer_id).exists():
             return Response({"detail": "Cliente non trovato."}, status=status.HTTP_404_NOT_FOUND)
-        try:
-            ids = analytics.reprice(customer_id, price_per_kg, *date_range, actor=request.user)
-        except LifecycleError as exc:  # 409 charges_closed (+ weighing_ids, queue_ticket_ids): nothing repriced
-            return Response(exc.as_dict(), status=exc.status)
+        # a LifecycleError is 409 charges_closed (+ weighing_ids, queue_ticket_ids): nothing repriced
+        ids = analytics.reprice(customer_id, price_per_kg, *date_range, actor=request.user)
         if not ids:
             return Response({"detail": "Nessuna pesata validata per questo cliente nel periodo."}, status=status.HTTP_404_NOT_FOUND)
         row = next(row for row in analytics.revenue_by_customer(*date_range) if row["customer_id"] == customer_id)

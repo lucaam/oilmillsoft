@@ -82,10 +82,6 @@ VOID = policy_roles("retail_void_roles")
 PROJECTION = without_personal
 
 
-def _error(exc):
-    return Response(exc.as_dict(), status=exc.status)
-
-
 def _body(request):
     return request.data if isinstance(request.data, dict) else {}
 
@@ -236,10 +232,7 @@ class CatalogueView(APIView):
     permission_classes = [SELL]
 
     def get(self, request):
-        try:
-            customer_id = _id_param(request, "customer_id")
-        except RetailError as exc:
-            return _error(exc)
+        customer_id = _id_param(request, "customer_id")
         customer = Customer.objects.filter(pk=customer_id).first() if customer_id else None
         today = timezone.localdate()
         policy = AdminPolicy.get_current()
@@ -327,35 +320,29 @@ class SalesView(APIView):
 
     def get(self, request):
         queryset = _sales().order_by("-created_at", "-id")
-        try:
-            wanted = request.query_params.get("status")
-            if wanted:
-                statuses = [value for value in wanted.split(",") if value]
-                if any(value not in dict(RetailSale.STATUS_CHOICES) for value in statuses):
-                    raise RetailError(400, "invalid_parameter", "Stato non valido.", field="status")
-                queryset = queryset.filter(status__in=statuses)
-            day = _date_param(request, "date")
-            if day is not None:
-                queryset = queryset.filter(Q(sold_on=day) | Q(sold_on__isnull=True, created_at__date=day))
-            date_from, date_to = _date_param(request, "date_from"), _date_param(request, "date_to")
-            if date_from is not None:
-                queryset = queryset.filter(sold_on__gte=date_from)
-            if date_to is not None:
-                queryset = queryset.filter(sold_on__lte=date_to)
-            if (request.query_params.get("without_document") or "").lower() in {"1", "true"}:
-                queryset = queryset.filter(status=RetailSale.STATUS_CONFIRMED, fiscal_document__isnull=True)
-        except RetailError as exc:
-            return _error(exc)
+        wanted = request.query_params.get("status")
+        if wanted:
+            statuses = [value for value in wanted.split(",") if value]
+            if any(value not in dict(RetailSale.STATUS_CHOICES) for value in statuses):
+                raise RetailError(400, "invalid_parameter", "Stato non valido.", field="status")
+            queryset = queryset.filter(status__in=statuses)
+        day = _date_param(request, "date")
+        if day is not None:
+            queryset = queryset.filter(Q(sold_on=day) | Q(sold_on__isnull=True, created_at__date=day))
+        date_from, date_to = _date_param(request, "date_from"), _date_param(request, "date_to")
+        if date_from is not None:
+            queryset = queryset.filter(sold_on__gte=date_from)
+        if date_to is not None:
+            queryset = queryset.filter(sold_on__lte=date_to)
+        if (request.query_params.get("without_document") or "").lower() in {"1", "true"}:
+            queryset = queryset.filter(status=RetailSale.STATUS_CONFIRMED, fiscal_document__isnull=True)
         paginator = StandardPagination()
         page = paginator.paginate_queryset(queryset, request, view=self)
         return paginator.get_paginated_response([sale_payload(sale) for sale in page])
 
     @idempotent(projection=PROJECTION)
     def post(self, request):
-        try:
-            sale, warnings = retail.create_sale(_body(request), actor=request.user)
-        except RetailError as exc:
-            return _error(exc)
+        sale, warnings = retail.create_sale(_body(request), actor=request.user)
         return Response({"sale": sale_payload(_sales().get(pk=sale.pk)), "warnings": warnings}, status=status.HTTP_201_CREATED)
 
 
@@ -380,10 +367,7 @@ class _SaleAction(APIView):
 
     @idempotent(projection=PROJECTION)
     def post(self, request, pk):
-        try:
-            sale, warnings = self.call(pk, _body(request), request.user)
-        except RetailError as exc:
-            return _error(exc)
+        sale, warnings = self.call(pk, _body(request), request.user)
         return Response({"sale": sale_payload(_sales().get(pk=sale.pk)), "warnings": warnings},
                         status=status.HTTP_201_CREATED if self.created else status.HTTP_200_OK)
 
@@ -415,10 +399,7 @@ class ReturnView(APIView):
 
     @idempotent(projection=PROJECTION)
     def post(self, request, pk):
-        try:
-            row, warnings = retail.return_sale(pk, _body(request), actor=request.user)
-        except RetailError as exc:
-            return _error(exc)
+        row, warnings = retail.return_sale(pk, _body(request), actor=request.user)
         row = RetailReturn.objects.select_related("fiscal_document", "created_by").prefetch_related("lines").get(pk=row.pk)
         return Response({"sale": sale_payload(_sales().get(pk=pk)), "return": return_payload(row), "warnings": warnings},
                         status=status.HTTP_201_CREATED)
@@ -431,10 +412,7 @@ class InvoiceView(APIView):
 
     @idempotent(projection=PROJECTION)
     def post(self, request, pk):
-        try:
-            einvoice, warnings = retail.request_invoice(pk, _body(request), actor=request.user)
-        except RetailError as exc:
-            return _error(exc)
+        einvoice, warnings = retail.request_invoice(pk, _body(request), actor=request.user)
         return Response({"einvoice_id": einvoice.id, "status": einvoice.status, "warnings": warnings}, status=status.HTTP_201_CREATED)
 
 
@@ -452,10 +430,7 @@ class RestockView(APIView):
 
     @idempotent(projection=PROJECTION)
     def post(self, request):
-        try:
-            movements = retail.restock(_body(request), actor=request.user)
-        except RetailError as exc:
-            return _error(exc)
+        movements = retail.restock(_body(request), actor=request.user)
         return Response({"movement_ids": [movement.id for movement in movements], "units": movements[-1].units},
                         status=status.HTTP_201_CREATED)
 
@@ -464,10 +439,7 @@ class ClosesView(APIView):
     permission_classes = [SELL]
 
     def get(self, request):
-        try:
-            date_from, date_to = _date_param(request, "date_from"), _date_param(request, "date_to")
-        except RetailError as exc:
-            return _error(exc)
+        date_from, date_to = _date_param(request, "date_from"), _date_param(request, "date_to")
         queryset = RtDailyClose.objects.select_related("created_by").order_by("-closed_on", "-id")
         if date_from is not None:
             queryset = queryset.filter(closed_on__gte=date_from)
@@ -479,10 +451,7 @@ class ClosesView(APIView):
 
     @idempotent(projection=PROJECTION)
     def post(self, request):
-        try:
-            close, warnings = retail.record_close(_body(request), actor=request.user)
-        except RetailError as exc:
-            return _error(exc)
+        close, warnings = retail.record_close(_body(request), actor=request.user)
         return Response({"close": close_payload(close), "warnings": warnings}, status=status.HTTP_201_CREATED)
 
 
@@ -491,10 +460,7 @@ class CloseVoidView(APIView):
 
     @idempotent(projection=PROJECTION)
     def post(self, request, pk):
-        try:
-            close = retail.void_close(pk, _body(request), actor=request.user)
-        except RetailError as exc:
-            return _error(exc)
+        close = retail.void_close(pk, _body(request), actor=request.user)
         return Response({"close": close_payload(close)})
 
 
@@ -502,10 +468,7 @@ class DayView(APIView):
     permission_classes = [SELL]
 
     def get(self, request):
-        try:
-            day = _date_param(request, "date") or timezone.localdate()
-        except RetailError as exc:
-            return _error(exc)
+        day = _date_param(request, "date") or timezone.localdate()
         summary = retail.day_summary(day)
         registers = [{**{key: value for key, value in register.items() if key not in ("close", "difference")},
                       "close": close_payload(register["close"], register["difference"]) if register["close"] else None}
@@ -527,10 +490,7 @@ class S0View(APIView):
     permission_classes = [SELL]
 
     def get(self, request):
-        try:
-            date_from, date_to = _date_param(request, "date_from"), _date_param(request, "date_to")
-        except RetailError as exc:
-            return _error(exc)
+        date_from, date_to = _date_param(request, "date_from"), _date_param(request, "date_to")
         queryset = retail.s0_lines(date_from=date_from, date_to=date_to).select_related("code")
         paginator = StandardPagination()
         page = paginator.paginate_queryset(queryset, request, view=self)

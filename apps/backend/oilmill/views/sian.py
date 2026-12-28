@@ -48,10 +48,6 @@ STATUSES = tuple(value for value, _label in SianOperation.STATUS_CHOICES)
 OUTCOME_FILE_MAX_BYTES = 2 * 1024 * 1024
 
 
-def _error(exc):
-    return Response(exc.as_dict(), status=exc.status)
-
-
 def _bad(detail, code, **extra):
     return Response({"detail": detail, "code": code, **extra}, status=status.HTTP_400_BAD_REQUEST)
 
@@ -146,10 +142,7 @@ class SianOperationListView(APIView):
     permission_classes = [roles_required(*STAFF)]
 
     def get(self, request):
-        try:
-            queryset = filtered_lines(request.query_params)
-        except SianError as exc:
-            return _error(exc)
+        queryset = filtered_lines(request.query_params)
         paginator = StandardPagination()
         page = paginator.paginate_queryset(queryset, request, view=self)
         heads = bodies.heads_of(page)
@@ -169,10 +162,7 @@ class SianOperationDetailView(APIView):
         return Response(body)
 
     def patch(self, request, pk):
-        try:
-            review.patch(pk, _body(request), actor=request.user)
-        except SianError as exc:
-            return _error(exc)
+        review.patch(pk, _body(request), actor=request.user)
         return Response(_line(pk, request))
 
 
@@ -182,10 +172,7 @@ class SianCheckView(APIView):
     permission_classes = [roles_required(*STAFF)]
 
     def post(self, request):
-        try:
-            rows = review.check(_body(request).get("ids"), actor=request.user)
-        except SianError as exc:
-            return _error(exc)
+        rows = review.check(_body(request).get("ids"), actor=request.user)
         return Response({"results": rows})
 
 
@@ -197,11 +184,8 @@ class SianConfirmView(APIView):
     @idempotent(projection=_confirm_projection)
     def post(self, request):
         body = _body(request)
-        try:
-            rows, code = review.confirm(body.get("ids"), actor=request.user, acknowledge=body.get("acknowledge"),
-                                        deadline_reason=body.get("deadline_reason"))
-        except SianError as exc:
-            return _error(exc)
+        rows, code = review.confirm(body.get("ids"), actor=request.user, acknowledge=body.get("acknowledge"),
+                                    deadline_reason=body.get("deadline_reason"))
         counts = {outcome: sum(1 for row in rows if row["outcome"] == outcome)
                   for outcome in ("confirmed", "awaiting_second", "check_failed", "confirmation_required", "four_eyes_same_user",
                                   "not_confirmable", "not_found")}
@@ -220,10 +204,7 @@ class _LineActionView(APIView):
 
     @idempotent(projection=_ids_status)
     def post(self, request, pk):
-        try:
-            line = self.run(request, pk, _body(request))
-        except SianError as exc:
-            return _error(exc)
+        line = self.run(request, pk, _body(request))
         return Response(_line(line.id, request), status=status.HTTP_201_CREATED if self.action == "rettifica" else status.HTTP_200_OK)
 
 
@@ -266,10 +247,7 @@ class SianManualView(APIView):
 
     @idempotent(projection=_ids_status)
     def post(self, request):
-        try:
-            line = review.record_manual(_body(request), actor=request.user)
-        except SianError as exc:
-            return _error(exc)
+        line = review.record_manual(_body(request), actor=request.user)
         return Response(_line(line.id, request), status=status.HTTP_201_CREATED)
 
 
@@ -280,15 +258,12 @@ class SianRebuildView(APIView):
 
     def post(self, request):
         body = _body(request)
-        try:
-            since = parse_day(body.get("since"), "since", required=False, not_future=False)
-            ticket_id = body.get("ticket_id")
-            if ticket_id is not None and (isinstance(ticket_id, bool) or not isinstance(ticket_id, int) or ticket_id <= 0):
-                raise SianError(400, "invalid_value", "ticket_id: un id.", field="ticket_id")
-            counts = register.rebuild(actor=request.user, since=since, ticket_id=ticket_id)
-            review._reconcile(counts.pop("ticket_ids"), actor=request.user)
-        except SianError as exc:
-            return _error(exc)
+        since = parse_day(body.get("since"), "since", required=False, not_future=False)
+        ticket_id = body.get("ticket_id")
+        if ticket_id is not None and (isinstance(ticket_id, bool) or not isinstance(ticket_id, int) or ticket_id <= 0):
+            raise SianError(400, "invalid_value", "ticket_id: un id.", field="ticket_id")
+        counts = register.rebuild(actor=request.user, since=since, ticket_id=ticket_id)
+        review._reconcile(counts.pop("ticket_ids"), actor=request.user)
         return Response(counts, status=status.HTTP_202_ACCEPTED)
 
 
@@ -325,10 +300,7 @@ class SianSubmissionListView(APIView):
 
     @idempotent(projection=_submission_projection)
     def post(self, request):
-        try:
-            submission = submissions.export(_body(request).get("ids"), actor=request.user)
-        except SianError as exc:
-            return _error(exc)
+        submission = submissions.export(_body(request).get("ids"), actor=request.user)
         return Response(_submission(submission.id), status=status.HTTP_201_CREATED)
 
 
@@ -348,10 +320,7 @@ class SianSubmissionFileView(APIView):
     permission_classes = [policy_roles(CONFIRM_ROLES)]
 
     def get(self, request, pk):
-        try:
-            filename, data, content_type = submissions.download(pk, actor=request.user)
-        except SianError as exc:
-            return _error(exc)
+        filename, data, content_type = submissions.download(pk, actor=request.user)
         response = HttpResponse(data, content_type=content_type)
         response["Content-Disposition"] = f'attachment; filename="{filename}"'
         response["Cache-Control"] = "no-store"
@@ -366,10 +335,7 @@ class SianSubmissionUploadedView(APIView):
 
     @idempotent(projection=_submission_projection)
     def post(self, request, pk):
-        try:
-            submission = submissions.mark_uploaded(pk, actor=request.user)
-        except SianError as exc:
-            return _error(exc)
+        submission = submissions.mark_uploaded(pk, actor=request.user)
         return Response(_submission(submission.id))
 
 
@@ -384,18 +350,15 @@ class SianSubmissionOutcomeView(APIView):
     @idempotent(projection=lambda data: {"counts": data.get("counts"), "revision_ids": data.get("revision_ids")})
     def post(self, request, pk):
         upload = request.FILES.get("file") if hasattr(request, "FILES") else None
-        try:
-            if upload is not None:
-                if upload.size > OUTCOME_FILE_MAX_BYTES:
-                    raise SianError(400, "invalid_outcome_file", "Il file degli esiti supera i 2 MB.")
-                submission, counts, revisions = submissions.import_outcome(
-                    pk, actor=request.user, data=upload.read(), file_status=request.data.get("file_status") or None)
-            else:
-                body = _body(request)
-                submission, counts, revisions = submissions.import_outcome(pk, actor=request.user, lines=body.get("lines"),
-                                                                           file_status=body.get("file_status"))
-        except SianError as exc:
-            return _error(exc)
+        if upload is not None:
+            if upload.size > OUTCOME_FILE_MAX_BYTES:
+                raise SianError(400, "invalid_outcome_file", "Il file degli esiti supera i 2 MB.")
+            submission, counts, revisions = submissions.import_outcome(
+                pk, actor=request.user, data=upload.read(), file_status=request.data.get("file_status") or None)
+        else:
+            body = _body(request)
+            submission, counts, revisions = submissions.import_outcome(pk, actor=request.user, lines=body.get("lines"),
+                                                                       file_status=body.get("file_status"))
         return Response({"submission": _submission(submission.id), "counts": counts, "revision_ids": revisions})
 
 
@@ -418,10 +381,7 @@ class SianCodeDetailView(APIView):
     permission_classes = [roles_required(SUPERUSER)]
 
     def patch(self, request, pk):
-        try:
-            code = review.patch_code(pk, _body(request), actor=request.user)
-        except SianError as exc:
-            return _error(exc)
+        code = review.patch_code(pk, _body(request), actor=request.user)
         return Response(bodies.code_body(code))
 
 
@@ -442,10 +402,7 @@ class CustomerSianSubjectView(APIView):
     permission_classes = [roles_required(*STAFF)]
 
     def put(self, request, pk):
-        try:
-            customer = review.set_subject_code(pk, _body(request).get("sian_subject_code"), actor=request.user)
-        except SianError as exc:
-            return _error(exc)
+        customer = review.set_subject_code(pk, _body(request).get("sian_subject_code"), actor=request.user)
         return Response({"customer_id": customer.id, "customer_number": customer.customer_number,
                          "sian_subject_code": customer.sian_subject_code})
 
@@ -460,10 +417,7 @@ class SianPolicyView(APIView):
         return Response(review.policy_body())
 
     def patch(self, request):
-        try:
-            policy = review.update_policy(request.data, actor=request.user)
-        except SianError as exc:
-            return _error(exc)
+        policy = review.update_policy(request.data, actor=request.user)
         return Response(review.policy_body(policy))
 
 
@@ -481,20 +435,14 @@ class SianClassificationListView(APIView):
     permission_classes = [roles_required(*STAFF)]
 
     def get(self, request):
-        try:
-            queryset = classifications.queryset(request.query_params)
-        except SianError as exc:
-            return _error(exc)
+        queryset = classifications.queryset(request.query_params)
         paginator = StandardPagination()
         page = paginator.paginate_queryset(queryset, request, view=self)
         return paginator.get_paginated_response(classifications.bodies(page))
 
     @idempotent(projection=_classification_projection)
     def post(self, request):
-        try:
-            item = classifications.record(_body(request), actor=request.user)
-        except SianError as exc:
-            return _error(exc)
+        item = classifications.record(_body(request), actor=request.user)
         return Response(classifications.body(item), status=status.HTTP_201_CREATED)
 
 
@@ -518,10 +466,7 @@ class SianClassificationReverseView(APIView):
 
     @idempotent(projection=_classification_projection)
     def post(self, request, pk):
-        try:
-            item = classifications.reverse(pk, reason=_body(request).get("reason"), actor=request.user)
-        except SianError as exc:
-            return _error(exc)
+        item = classifications.reverse(pk, reason=_body(request).get("reason"), actor=request.user)
         return Response(classifications.body(item))
 
 
@@ -539,20 +484,14 @@ class SianCertificationListView(APIView):
     permission_classes = [roles_required(*STAFF)]
 
     def get(self, request):
-        try:
-            queryset = certifications.queryset(request.query_params)
-        except SianError as exc:
-            return _error(exc)
+        queryset = certifications.queryset(request.query_params)
         paginator = StandardPagination()
         page = paginator.paginate_queryset(queryset, request, view=self)
         return paginator.get_paginated_response(certifications.bodies(page))
 
     @idempotent(projection=_certification_projection)
     def post(self, request):
-        try:
-            item = certifications.record(_body(request), actor=request.user)
-        except SianError as exc:
-            return _error(exc)
+        item = certifications.record(_body(request), actor=request.user)
         return Response(certifications.body(item), status=status.HTTP_201_CREATED)
 
 
@@ -576,10 +515,7 @@ class SianCertificationVoidView(APIView):
 
     @idempotent(projection=_certification_projection)
     def post(self, request, pk):
-        try:
-            item = certifications.void(pk, reason=_body(request).get("reason"), actor=request.user)
-        except SianError as exc:
-            return _error(exc)
+        item = certifications.void(pk, reason=_body(request).get("reason"), actor=request.user)
         return Response(certifications.body(item))
 
 

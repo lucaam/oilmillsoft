@@ -81,10 +81,6 @@ def without_personal(data):
     return data
 
 
-def _error(exc):
-    return Response(exc.as_dict(), status=exc.status)
-
-
 class NoStoreMixin:
     """``Cache-Control: no-store`` on every answer of the view, the replays of ``@idempotent``
     and the refusals included: a DDT carries the names and addresses of recipient and sender."""
@@ -203,10 +199,7 @@ class PackagingFormatsView(APIView):
         return _paginate(self, request, queryset, _formats)
 
     def post(self, request):
-        try:
-            fmt = bottling.create_format(_body(request), actor=request.user)
-        except BottlingError as exc:
-            return _error(exc)
+        fmt = bottling.create_format(_body(request), actor=request.user)
         return Response(_formats([fmt])[0], status=status.HTTP_201_CREATED)
 
 
@@ -217,17 +210,11 @@ class PackagingFormatDetailView(APIView):
         return Response(_formats([get_object_or_404(PackagingFormat, pk=pk)])[0])
 
     def patch(self, request, pk):
-        try:
-            fmt = bottling.update_format(pk, _body(request), actor=request.user)
-        except BottlingError as exc:
-            return _error(exc)
+        fmt = bottling.update_format(pk, _body(request), actor=request.user)
         return Response(_formats([fmt])[0])
 
     def delete(self, request, pk):
-        try:
-            bottling.delete_format(pk, actor=request.user)
-        except BottlingError as exc:
-            return _error(exc)
+        bottling.delete_format(pk, actor=request.user)
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
@@ -361,29 +348,23 @@ class BottlingOrdersView(APIView):
     permission_classes = [roles_required(*STAFF)]
 
     def get(self, request):
-        try:
-            queryset = _order_queryset().order_by("-requested_at", "-id")
-            customer_id = _int_param(request, "customer_id")
-            if customer_id is not None:
-                queryset = queryset.filter(customer_id=customer_id)
-            wanted = request.query_params.get("status")
-            if wanted:
-                if wanted not in ORDER_STATUSES:
-                    raise BottlingError(400, "invalid_parameter", f"status: {', '.join(ORDER_STATUSES)}.", field="status")
-                queryset = queryset.filter(status=wanted)
-        except BottlingError as exc:
-            return _error(exc)
+        queryset = _order_queryset().order_by("-requested_at", "-id")
+        customer_id = _int_param(request, "customer_id")
+        if customer_id is not None:
+            queryset = queryset.filter(customer_id=customer_id)
+        wanted = request.query_params.get("status")
+        if wanted:
+            if wanted not in ORDER_STATUSES:
+                raise BottlingError(400, "invalid_parameter", f"status: {', '.join(ORDER_STATUSES)}.", field="status")
+            queryset = queryset.filter(status=wanted)
         return _paginate(self, request, queryset, orders_payload)
 
     @idempotent(projection=without_personal)
     def post(self, request):
         data = _body(request)
-        try:
-            order, warnings = bottling.create_order(customer=data.get("customer_id"), lines=data.get("lines"),
-                                                    preferred_tank_id=data.get("preferred_tank_id"), notes=data.get("notes"),
-                                                    actor=request.user)
-        except BottlingError as exc:
-            return _error(exc)
+        order, warnings = bottling.create_order(customer=data.get("customer_id"), lines=data.get("lines"),
+                                                preferred_tank_id=data.get("preferred_tank_id"), notes=data.get("notes"),
+                                                actor=request.user)
         return Response({"order": order_payload(order.id), "warnings": warnings}, status=status.HTTP_201_CREATED)
 
 
@@ -398,10 +379,7 @@ class BottlingOrderDetailView(APIView):
         return Response(order_payload(pk))
 
     def patch(self, request, pk):
-        try:
-            order, warnings = bottling.update_order(pk, _body(request), actor=request.user)
-        except BottlingError as exc:
-            return _error(exc)
+        order, warnings = bottling.update_order(pk, _body(request), actor=request.user)
         return Response({**order_payload(order.id), "warnings": warnings})
 
 
@@ -410,10 +388,7 @@ class BottlingOrderCancelView(APIView):
 
     @idempotent(projection=without_personal)
     def post(self, request, pk):
-        try:
-            order = bottling.cancel_order(pk, reason=_body(request).get("reason"), actor=request.user)
-        except (BottlingError, stock.StockError) as exc:
-            return _error(exc)
+        order = bottling.cancel_order(pk, reason=_body(request).get("reason"), actor=request.user)
         return Response(order_payload(order.id))
 
 
@@ -422,10 +397,7 @@ class BottlingOrderCloseView(APIView):
 
     @idempotent(projection=without_personal)
     def post(self, request, pk):
-        try:
-            order = bottling.close_order(pk, actor=request.user)
-        except BottlingError as exc:
-            return _error(exc)
+        order = bottling.close_order(pk, actor=request.user)
         return Response(order_payload(order.id))
 
 
@@ -437,16 +409,13 @@ class BottlingOrderRunsView(APIView):
     @idempotent(projection=without_personal)
     def post(self, request, pk):
         data = _body(request)
-        try:
-            run, warnings = bottling.record_run(
-                pk, tank_id=data.get("tank_id"), bulk_kg=data.get("bulk_kg"), lines=data.get("lines"),
-                performed_at=parse_moment(data.get("performed_at")), category=data.get("category"), labelled=data.get("labelled"),
-                best_before=data.get("best_before"), harvest_campaign=data.get("harvest_campaign"),
-                origin_code=data.get("origin_code"), notes=data.get("notes"), reason=data.get("reason"),
-                acknowledge=_acknowledge(data), actor=request.user,
-            )
-        except (BottlingError, stock.StockError) as exc:
-            return _error(exc)
+        run, warnings = bottling.record_run(
+            pk, tank_id=data.get("tank_id"), bulk_kg=data.get("bulk_kg"), lines=data.get("lines"),
+            performed_at=parse_moment(data.get("performed_at")), category=data.get("category"), labelled=data.get("labelled"),
+            best_before=data.get("best_before"), harvest_campaign=data.get("harvest_campaign"),
+            origin_code=data.get("origin_code"), notes=data.get("notes"), reason=data.get("reason"),
+            acknowledge=_acknowledge(data), actor=request.user,
+        )
         run = BottlingRun.objects.select_related(*RUN_RELATED).prefetch_related(*RUN_PREFETCH).get(pk=run.pk)
         return Response({"run": runs_payload([run])[0], "lot_code": run.lot_code, "warnings": warnings,
                          "order": order_payload(run.order_id)}, status=status.HTTP_201_CREATED)
@@ -459,10 +428,7 @@ class BottlingRunReverseView(APIView):
 
     @idempotent(projection=without_personal)
     def post(self, request, pk):
-        try:
-            run = bottling.reverse_run(pk, reason=_body(request).get("reason"), actor=request.user)
-        except (BottlingError, stock.StockError) as exc:
-            return _error(exc)
+        run = bottling.reverse_run(pk, reason=_body(request).get("reason"), actor=request.user)
         run = BottlingRun.objects.select_related(*RUN_RELATED).prefetch_related(*RUN_PREFETCH).get(pk=run.pk)
         return Response({"run": runs_payload([run])[0], "order": order_payload(run.order_id)})
 
@@ -476,11 +442,8 @@ class BottlingRunLabelledView(APIView):
     @idempotent(projection=without_personal)
     def post(self, request, pk):
         data = _body(request)
-        try:
-            run, warnings = bottling.record_labelling(pk, labelled_on=parse_moment(data.get("labelled_on"), "labelled_on"),
-                                                      reason=data.get("reason"), actor=request.user)
-        except (BottlingError, stock.StockError) as exc:
-            return _error(exc)
+        run, warnings = bottling.record_labelling(pk, labelled_on=parse_moment(data.get("labelled_on"), "labelled_on"),
+                                                  reason=data.get("reason"), actor=request.user)
         run = BottlingRun.objects.select_related(*RUN_RELATED).prefetch_related(*RUN_PREFETCH).get(pk=run.pk)
         return Response({"run": runs_payload([run])[0], "warnings": warnings, "order": order_payload(run.order_id)})
 
@@ -491,10 +454,7 @@ class BottlingRunSignView(APIView):
     permission_classes = [roles_required(*STAFF)]
 
     def get(self, request, pk):
-        try:
-            run, document = bottling.sign_pdf(pk)
-        except BottlingError as exc:
-            return _error(exc)
+        run, document = bottling.sign_pdf(pk)
         response = HttpResponse(document, content_type="application/pdf")
         response["Content-Disposition"] = f'inline; filename="cartello-{run.lot_code.replace("/", "-")}.pdf"'
         response["Cache-Control"] = "no-store"
@@ -518,16 +478,13 @@ class BottlingLotsView(APIView):
     permission_classes = [roles_required(*STAFF)]
 
     def get(self, request):
-        try:
-            queryset = _lot_queryset().order_by("-performed_at", "-id")
-            for name, field in (("customer_id", "owner_id"), ("order_id", "order_id")):
-                value = _int_param(request, name)
-                if value is not None:
-                    queryset = queryset.filter(**{field: value})
-            if _flag(request, "open"):
-                queryset = queryset.filter(reversed_at__isnull=True, produced_units__gt=F("delivered_units"))
-        except BottlingError as exc:
-            return _error(exc)
+        queryset = _lot_queryset().order_by("-performed_at", "-id")
+        for name, field in (("customer_id", "owner_id"), ("order_id", "order_id")):
+            value = _int_param(request, name)
+            if value is not None:
+                queryset = queryset.filter(**{field: value})
+        if _flag(request, "open"):
+            queryset = queryset.filter(reversed_at__isnull=True, produced_units__gt=F("delivered_units"))
         return _paginate(self, request, queryset, runs_payload)
 
 
@@ -613,35 +570,29 @@ class DeliveryNotesView(NoStoreMixin, APIView):
     permission_classes = [roles_required(*STAFF)]
 
     def get(self, request):
-        try:
-            queryset = _note_queryset().order_by("-year", "-number")
-            customer_id = _int_param(request, "customer_id")
-            if customer_id is not None:
-                queryset = queryset.filter(customer_id=customer_id)
-            year = _int_param(request, "year")
-            if year is not None:
-                queryset = queryset.filter(year=year)
-            wanted = request.query_params.get("status")
-            if wanted:
-                if wanted not in NOTE_STATUSES:
-                    raise BottlingError(400, "invalid_parameter", f"status: {', '.join(NOTE_STATUSES)}.", field="status")
-                queryset = queryset.filter(status=wanted)
-        except BottlingError as exc:
-            return _error(exc)
+        queryset = _note_queryset().order_by("-year", "-number")
+        customer_id = _int_param(request, "customer_id")
+        if customer_id is not None:
+            queryset = queryset.filter(customer_id=customer_id)
+        year = _int_param(request, "year")
+        if year is not None:
+            queryset = queryset.filter(year=year)
+        wanted = request.query_params.get("status")
+        if wanted:
+            if wanted not in NOTE_STATUSES:
+                raise BottlingError(400, "invalid_parameter", f"status: {', '.join(NOTE_STATUSES)}.", field="status")
+            queryset = queryset.filter(status=wanted)
         return _paginate(self, request, queryset, notes_payload)
 
     @idempotent(projection=without_personal)
     def post(self, request):
         data = _body(request)
-        try:
-            note, warnings, closed = delivery_notes.issue(
-                customer=data.get("customer_id"), lines=data.get("lines"), issued_on=data.get("issued_on"),
-                backdate_reason=data.get("backdate_reason"), reason=data.get("reason"), transport_by=data.get("transport_by"),
-                carrier_name=data.get("carrier_name"), packages_count=data.get("packages_count"), notes=data.get("notes"),
-                actor=request.user,
-            )
-        except (BottlingError, stock.StockError) as exc:
-            return _error(exc)
+        note, warnings, closed = delivery_notes.issue(
+            customer=data.get("customer_id"), lines=data.get("lines"), issued_on=data.get("issued_on"),
+            backdate_reason=data.get("backdate_reason"), reason=data.get("reason"), transport_by=data.get("transport_by"),
+            carrier_name=data.get("carrier_name"), packages_count=data.get("packages_count"), notes=data.get("notes"),
+            actor=request.user,
+        )
         note = _note_queryset().get(pk=note.pk)
         return Response({"note": note_payload(note, detail=True), "warnings": warnings, "closed_order_ids": closed},
                         status=status.HTTP_201_CREATED)
@@ -662,10 +613,7 @@ class DeliveryNotePdfView(APIView):
     permission_classes = [roles_required(*STAFF)]
 
     def post(self, request, pk):
-        try:
-            note, document = delivery_notes.print_note(pk, actor=request.user)
-        except BottlingError as exc:
-            return _error(exc)
+        note, document = delivery_notes.print_note(pk, actor=request.user)
         response = HttpResponse(document, content_type="application/pdf")
         response["Content-Disposition"] = f'inline; filename="ddt-{note.year}-{note.number}.pdf"'
         response["Cache-Control"] = "no-store"
@@ -681,10 +629,7 @@ class DeliveryNoteVoidView(NoStoreMixin, APIView):
 
     @idempotent(projection=without_personal)
     def post(self, request, pk):
-        try:
-            note, reopened = delivery_notes.void(pk, reason=_body(request).get("reason"), actor=request.user)
-        except (BottlingError, stock.StockError) as exc:
-            return _error(exc)
+        note, reopened = delivery_notes.void(pk, reason=_body(request).get("reason"), actor=request.user)
         return Response({"note": note_payload(_note_queryset().get(pk=note.pk), detail=True), "reopened_order_ids": reopened})
 
 
@@ -695,13 +640,10 @@ class BulkCandidatesView(APIView):
     permission_classes = [roles_required(*STAFF)]
 
     def get(self, request):
-        try:
-            customer_id = _int_param(request, "customer_id")
-            if customer_id is None:
-                raise BottlingError(400, "invalid_customer", "Indica il cliente.", field="customer_id")
-            movements = delivery_notes.bulk_candidates(customer_id)
-        except BottlingError as exc:
-            return _error(exc)
+        customer_id = _int_param(request, "customer_id")
+        if customer_id is None:
+            raise BottlingError(400, "invalid_customer", "Indica il cliente.", field="customer_id")
+        movements = delivery_notes.bulk_candidates(customer_id)
         return Response({"results": [
             {"movement_id": movement.id, "tank": tank_ref(movement.storage_tank), "kg": text(movement.kg),
              "liters": text(movement.liters), "moved_at": _datetime(movement.moved_at), "document_ref": movement.document_ref}
@@ -737,10 +679,7 @@ class BottlingPolicyView(APIView):
         return Response(policy_payload(AdminPolicy.get_current()))
 
     def patch(self, request):
-        try:
-            policy = bottling.update_policy(request.data, actor=request.user)
-        except BottlingError as exc:
-            return _error(exc)
+        policy = bottling.update_policy(request.data, actor=request.user)
         return Response(policy_payload(policy))
 
 

@@ -370,10 +370,7 @@ class TankMovementViewSet(viewsets.ModelViewSet):
     def reverse(self, request, pk=None):
         """``{reason}`` (10 to 200 characters) → 201 ``{reversal, movements, warnings}``."""
         movement = self.get_object()
-        try:
-            reversal, warnings = stock.reverse(movement, reason=request.data.get("reason"), actor=request.user)
-        except stock.StockError as exc:
-            return Response(exc.as_dict(), status=exc.status)
+        reversal, warnings = stock.reverse(movement, reason=request.data.get("reason"), actor=request.user)
         created = [reversal, *getattr(reversal, "companions", [])]
         rows = {row.id: row for row in TankMovement.objects.select_related(*MOVEMENT_RELATED).filter(pk__in=[item.id for item in created])}
         return Response(

@@ -211,16 +211,7 @@ def _bookings():
     return Booking.objects.select_related("slot__line", "customer", "privacy_notice", "queue_ticket")
 
 
-class BookingApiView(APIView):
-    """The office's views: a BookingError is its ``{detail, code, ...}`` with its status."""
-
-    def handle_exception(self, exc):
-        if isinstance(exc, service.BookingError):
-            return Response(exc.as_dict(), status=exc.status)
-        return super().handle_exception(exc)
-
-
-class OverviewView(BookingApiView):
+class OverviewView(APIView):
     permission_classes = [MANAGE]
 
     def get(self, request):
@@ -251,7 +242,7 @@ class OverviewView(BookingApiView):
         })
 
 
-class CalendarListView(BookingApiView):
+class CalendarListView(APIView):
     permission_classes = [MANAGE]
 
     def get(self, request):
@@ -263,7 +254,7 @@ class CalendarListView(BookingApiView):
         return Response(calendar_data(calendar), status=201)
 
 
-class CalendarDetailView(BookingApiView):
+class CalendarDetailView(APIView):
     permission_classes = [MANAGE]
 
     def get(self, request, pk):
@@ -277,7 +268,7 @@ class CalendarDetailView(BookingApiView):
         return Response(calendar_data(calendar))
 
 
-class ClosureListView(BookingApiView):
+class ClosureListView(APIView):
     permission_classes = [MANAGE]
 
     def get(self, request):
@@ -295,7 +286,7 @@ class ClosureListView(BookingApiView):
         return Response({**closure_data(closure), "warnings": warnings}, status=201)
 
 
-class ClosureDetailView(BookingApiView):
+class ClosureDetailView(APIView):
     permission_classes = [MANAGE]
 
     def delete(self, request, pk):
@@ -303,7 +294,7 @@ class ClosureDetailView(BookingApiView):
         return Response(status=204)
 
 
-class PrivacyNoticeListView(BookingApiView):
+class PrivacyNoticeListView(APIView):
     permission_classes = [MANAGE]
 
     def get(self, request):
@@ -314,7 +305,7 @@ class PrivacyNoticeListView(BookingApiView):
         return Response(notice_data(notice), status=201)
 
 
-class SlotListView(BookingApiView):
+class SlotListView(APIView):
     permission_classes = [MANAGE]
 
     def get(self, request):
@@ -372,7 +363,7 @@ def _filtered(request):
     return rows.order_by("slot__starts_at", "id")
 
 
-class BookingListView(BookingApiView):
+class BookingListView(APIView):
     permission_classes = [MANAGE]
 
     def get(self, request):
@@ -398,7 +389,7 @@ def _detail(request, booking, **extra):
     return data
 
 
-class BookingDetailView(BookingApiView):
+class BookingDetailView(APIView):
     permission_classes = [MANAGE]
 
     def get(self, request, pk):
@@ -415,7 +406,7 @@ class BookingDetailView(BookingApiView):
         return Response(data)
 
 
-class BookingConfirmView(BookingApiView):
+class BookingConfirmView(APIView):
     permission_classes = [MANAGE]
 
     def post(self, request, pk):
@@ -424,7 +415,7 @@ class BookingConfirmView(BookingApiView):
         return Response(_detail(request, booking, warnings=warnings))
 
 
-class BookingCancelView(BookingApiView):
+class BookingCancelView(APIView):
     permission_classes = [MANAGE]
 
     def post(self, request, pk):
@@ -433,7 +424,7 @@ class BookingCancelView(BookingApiView):
         return Response(_detail(request, booking))
 
 
-class BookingReissueLinkView(BookingApiView):
+class BookingReissueLinkView(APIView):
     permission_classes = [MANAGE]
 
     def post(self, request, pk):
@@ -441,7 +432,7 @@ class BookingReissueLinkView(BookingApiView):
         return Response({"id": booking.id, "code": booking.code, "manage_url": manage_url(request, token)})
 
 
-class BookingCheckInView(BookingApiView):
+class BookingCheckInView(APIView):
     # a new customer and the customer's consent are the office's (the tablet only looks customers up,
     # as on the customers' API; the consent is customers.manage)
     permission_classes = [CHECKIN, fields_require(STAFF, "new_customer", "consent")]
@@ -455,7 +446,7 @@ class BookingCheckInView(BookingApiView):
         return Response(_detail(request, booking, warnings=warnings))
 
 
-class BookingStatsView(BookingApiView):
+class BookingStatsView(APIView):
     permission_classes = [MANAGE]
 
     def get(self, request):
@@ -487,8 +478,6 @@ class PublicBookingApiView(APIView):
         if isinstance(exc, service.ContactThrottled):
             # the contact's limit answered exactly as the throttle per IP (detail, Retry-After, code)
             exc = Throttled(wait=PublicBookingRateThrottle().duration)
-        elif isinstance(exc, service.BookingError):
-            return Response(exc.as_dict(), status=exc.status)
         response = super().handle_exception(exc)
         if isinstance(exc, APIException) and isinstance(response.data, dict):
             response.data.setdefault("code", exc.default_code)

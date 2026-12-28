@@ -72,10 +72,6 @@ PAYMENTS = capability("supplier_payments.write")
 JSON_FIELDS = frozenset({"intake_ids", "oil_purchase_ids"})
 
 
-def _error(exc):
-    return Response(exc.as_dict(), status=exc.status)
-
-
 def _iso(value):
     return timezone.localtime(value).isoformat() if value else None
 
@@ -365,29 +361,23 @@ class ContractsView(APIView):
     permission_classes = [PRICES]
 
     def get(self, request):
-        try:
-            queryset = _contracts()
-            counterparty = _int_param(request, "counterparty_id")
-            if counterparty:
-                queryset = queryset.filter(counterparty_id=counterparty)
-            subject = request.query_params.get("subject")
-            if subject:
-                queryset = queryset.filter(subject=subject)
-            active_on = _date_param(request, "active_on")
-            if active_on:
-                queryset = queryset.filter(start_date__lte=active_on, end_date__gte=active_on)
-            if not _flag(request, "include_voided"):
-                queryset = queryset.filter(voided_at__isnull=True)
-            return _paginate(self, request, queryset.order_by("-start_date", "-id"), contract_payload)
-        except PurchaseError as exc:
-            return _error(exc)
+        queryset = _contracts()
+        counterparty = _int_param(request, "counterparty_id")
+        if counterparty:
+            queryset = queryset.filter(counterparty_id=counterparty)
+        subject = request.query_params.get("subject")
+        if subject:
+            queryset = queryset.filter(subject=subject)
+        active_on = _date_param(request, "active_on")
+        if active_on:
+            queryset = queryset.filter(start_date__lte=active_on, end_date__gte=active_on)
+        if not _flag(request, "include_voided"):
+            queryset = queryset.filter(voided_at__isnull=True)
+        return _paginate(self, request, queryset.order_by("-start_date", "-id"), contract_payload)
 
     @idempotent(projection=("id", "number", "year"))
     def post(self, request):
-        try:
-            contract, warnings = purchases.create_contract(_body(request), actor=request.user)
-        except PurchaseError as exc:
-            return _error(exc)
+        contract, warnings = purchases.create_contract(_body(request), actor=request.user)
         return Response(contract_payload(_contracts().get(pk=contract.pk), warnings=warnings), status=status.HTTP_201_CREATED)
 
 
@@ -397,17 +387,11 @@ class ContractDetailView(APIView):
     permission_classes = [PRICES]
 
     def get(self, request, pk):
-        try:
-            return Response(contract_payload(_one(_contracts(), pk, "Contratto")))
-        except PurchaseError as exc:
-            return _error(exc)
+        return Response(contract_payload(_one(_contracts(), pk, "Contratto")))
 
     @idempotent(projection=("id", "number", "year"))
     def patch(self, request, pk):
-        try:
-            contract, warnings = purchases.update_contract(pk, _body(request), actor=request.user)
-        except PurchaseError as exc:
-            return _error(exc)
+        contract, warnings = purchases.update_contract(pk, _body(request), actor=request.user)
         return Response(contract_payload(_contracts().get(pk=contract.pk), warnings=warnings))
 
 
@@ -418,10 +402,7 @@ class ContractPricesView(APIView):
 
     @idempotent(projection=("id", "number", "year"))
     def post(self, request, pk):
-        try:
-            purchases.add_price(pk, _body(request), actor=request.user)
-        except PurchaseError as exc:
-            return _error(exc)
+        purchases.add_price(pk, _body(request), actor=request.user)
         return Response(contract_payload(_contracts().get(pk=pk)), status=status.HTTP_201_CREATED)
 
 
@@ -430,10 +411,7 @@ class ContractVoidView(APIView):
 
     @idempotent(projection=("id", "number", "year", "voided_at"))
     def post(self, request, pk):
-        try:
-            purchases.void_contract(pk, _body(request), actor=request.user)
-        except PurchaseError as exc:
-            return _error(exc)
+        purchases.void_contract(pk, _body(request), actor=request.user)
         return Response(contract_payload(_contracts().get(pk=pk)))
 
 
@@ -450,10 +428,7 @@ class ContractFileView(ProtectedFileView):
         return contract.signed_file if contract is not None else None
 
     def post(self, request, pk):
-        try:
-            purchases.attach_signed_file(pk, _upload(request), actor=request.user)
-        except PurchaseError as exc:
-            return _error(exc)
+        purchases.attach_signed_file(pk, _upload(request), actor=request.user)
         return Response(contract_payload(_contracts().get(pk=pk)), status=status.HTTP_201_CREATED)
 
 
@@ -467,10 +442,7 @@ class WeighingAccountView(APIView):
 
     @idempotent(projection=("id", "account", "version"))
     def post(self, request, pk):
-        try:
-            weighing = purchases.set_weighing_account(pk, _body(request), actor=request.user)
-        except PurchaseError as exc:
-            return _error(exc)
+        weighing = purchases.set_weighing_account(pk, _body(request), actor=request.user)
         return Response({"id": weighing.id, "account": weighing.account, "version": weighing.version,
                          "trader_acquired_at": _iso(weighing.trader_acquired_at),
                          "warnings": purchases.trader_warnings(weighing, weighing.customer)})
@@ -482,14 +454,11 @@ class WeighingChecksView(APIView):
     permission_classes = [WRITE]
 
     def get(self, request, pk):
-        try:
-            warnings = purchases.weighing_checks(pk)
-            # WH-C: what the validation will make of a member's weighing, read only (contribution or service)
-            weighing = Weighing.objects.filter(pk=pk).first()
-            return Response({"weighing_id": pk, "warnings": warnings,
-                             "member_delivery": cooperative.delivery_preview(weighing) if weighing is not None else None})
-        except PurchaseError as exc:
-            return _error(exc)
+        warnings = purchases.weighing_checks(pk)
+        # WH-C: what the validation will make of a member's weighing, read only (contribution or service)
+        weighing = Weighing.objects.filter(pk=pk).first()
+        return Response({"weighing_id": pk, "warnings": warnings,
+                         "member_delivery": cooperative.delivery_preview(weighing) if weighing is not None else None})
 
 
 class IntakesView(APIView):
@@ -498,41 +467,35 @@ class IntakesView(APIView):
     permission_classes = [WRITE]
 
     def get(self, request):
-        try:
-            queryset = _intakes()
-            supplier = _int_param(request, "supplier_id")
-            if supplier:
-                queryset = queryset.filter(supplier_id=supplier)
-            price_status = request.query_params.get("price_status")
-            if price_status:
-                queryset = queryset.filter(price_status=price_status)
-            ticket = _int_param(request, "ticket_id")
-            if ticket:
-                queryset = queryset.filter(weighing__queue_ticket_id=ticket)
-            if _flag(request, "free"):
-                queryset = queryset.filter(weighing__queue_ticket__isnull=True)
-            date_from, date_to = _date_param(request, "date_from"), _date_param(request, "date_to")
-            if date_from:
-                queryset = queryset.filter(received_at__gte=_start(date_from))
-            if date_to:
-                queryset = queryset.filter(received_at__lt=_start(date_to + timedelta(days=1)))
-            if not _flag(request, "include_voided"):
-                queryset = queryset.filter(voided_at__isnull=True)
-            today = timezone.localdate()
-            return _paginate(self, request, queryset.order_by("-received_at", "-id"),
-                             lambda row: intake_payload(row, today=today))
-        except PurchaseError as exc:
-            return _error(exc)
+        queryset = _intakes()
+        supplier = _int_param(request, "supplier_id")
+        if supplier:
+            queryset = queryset.filter(supplier_id=supplier)
+        price_status = request.query_params.get("price_status")
+        if price_status:
+            queryset = queryset.filter(price_status=price_status)
+        ticket = _int_param(request, "ticket_id")
+        if ticket:
+            queryset = queryset.filter(weighing__queue_ticket_id=ticket)
+        if _flag(request, "free"):
+            queryset = queryset.filter(weighing__queue_ticket__isnull=True)
+        date_from, date_to = _date_param(request, "date_from"), _date_param(request, "date_to")
+        if date_from:
+            queryset = queryset.filter(received_at__gte=_start(date_from))
+        if date_to:
+            queryset = queryset.filter(received_at__lt=_start(date_to + timedelta(days=1)))
+        if not _flag(request, "include_voided"):
+            queryset = queryset.filter(voided_at__isnull=True)
+        today = timezone.localdate()
+        return _paginate(self, request, queryset.order_by("-received_at", "-id"),
+                         lambda row: intake_payload(row, today=today))
 
     @idempotent(projection=("id", "price_status"))
     def post(self, request):
         body = _body(request)
-        try:
-            weighing_id = purchases.parse_id(body.get("weighing_id"), "weighing_id")
-            kind = body.get("kind") or None
-            intake = purchases.record_intake(weighing_id, actor=request.user, kind=kind)
-        except PurchaseError as exc:
-            return _error(exc)
+        weighing_id = purchases.parse_id(body.get("weighing_id"), "weighing_id")
+        kind = body.get("kind") or None
+        intake = purchases.record_intake(weighing_id, actor=request.user, kind=kind)
         return Response(intake_payload(_intakes().get(pk=intake.pk)), status=status.HTTP_201_CREATED)
 
 
@@ -542,17 +505,11 @@ class IntakeDetailView(APIView):
     permission_classes = [WRITE]
 
     def get(self, request, pk):
-        try:
-            return Response(intake_payload(_one(_intakes(), pk, "Assunzione")))
-        except PurchaseError as exc:
-            return _error(exc)
+        return Response(intake_payload(_one(_intakes(), pk, "Assunzione")))
 
     @idempotent(projection=("id", "price_status"))
     def patch(self, request, pk):
-        try:
-            purchases.update_intake(pk, _body(request), actor=request.user)
-        except PurchaseError as exc:
-            return _error(exc)
+        purchases.update_intake(pk, _body(request), actor=request.user)
         return Response(intake_payload(_intakes().get(pk=pk)))
 
 
@@ -563,10 +520,7 @@ def _intake_action(name, call, permission, doc):
 
         @idempotent(projection=("id", "price_status", "voided_at"))
         def post(self, request, pk):
-            try:
-                result = call(pk, _body(request), request.user)
-            except PurchaseError as exc:
-                return _error(exc)
+            result = call(pk, _body(request), request.user)
             warnings = result[1] if isinstance(result, tuple) else None
             return Response(intake_payload(_intakes().get(pk=pk), warnings=warnings))
 
@@ -602,10 +556,7 @@ class OwnPartiteView(APIView):
 
     @idempotent()
     def post(self, request):
-        try:
-            ticket, event = purchases.create_own_partita(_body(request), actor=request.user)
-        except PurchaseError as exc:
-            return _error(exc)
+        ticket, event = purchases.create_own_partita(_body(request), actor=request.user)
         return Response(_ticket_payload(ticket, event), status=status.HTTP_201_CREATED)
 
 
@@ -616,10 +567,7 @@ class OwnPartitaWeighingsView(APIView):
 
     @idempotent()
     def post(self, request, pk):
-        try:
-            ticket = purchases.attach_to_own_partita(pk, _body(request), actor=request.user)
-        except PurchaseError as exc:
-            return _error(exc)
+        ticket = purchases.attach_to_own_partita(pk, _body(request), actor=request.user)
         return Response(_ticket_payload(ticket))
 
 
@@ -633,27 +581,21 @@ class OilPurchasesView(APIView):
     permission_classes = [WRITE]
 
     def get(self, request):
-        try:
-            queryset = _oil_purchases()
-            for param, field in (("supplier_id", "supplier_id"), ("tank_id", "tank_id")):
-                value = _int_param(request, param)
-                if value:
-                    queryset = queryset.filter(**{field: value})
-            source = request.query_params.get("source")
-            if source:
-                queryset = queryset.filter(source=source)
-            if not _flag(request, "include_voided"):
-                queryset = queryset.filter(voided_at__isnull=True)
-            return _paginate(self, request, queryset.order_by("-purchased_at", "-id"), oil_purchase_payload)
-        except PurchaseError as exc:
-            return _error(exc)
+        queryset = _oil_purchases()
+        for param, field in (("supplier_id", "supplier_id"), ("tank_id", "tank_id")):
+            value = _int_param(request, param)
+            if value:
+                queryset = queryset.filter(**{field: value})
+        source = request.query_params.get("source")
+        if source:
+            queryset = queryset.filter(source=source)
+        if not _flag(request, "include_voided"):
+            queryset = queryset.filter(voided_at__isnull=True)
+        return _paginate(self, request, queryset.order_by("-purchased_at", "-id"), oil_purchase_payload)
 
     @idempotent(projection=("id", "load_movement_id", "unload_movement_id"))
     def post(self, request):
-        try:
-            purchase, warnings = bulk_oil.record_oil_purchase(_body(request), actor=request.user)
-        except PurchaseError as exc:
-            return _error(exc)
+        purchase, warnings = bulk_oil.record_oil_purchase(_body(request), actor=request.user)
         return Response(oil_purchase_payload(_oil_purchases().get(pk=purchase.pk), warnings=warnings),
                         status=status.HTTP_201_CREATED)
 
@@ -662,10 +604,7 @@ class OilPurchaseDetailView(APIView):
     permission_classes = [WRITE]
 
     def get(self, request, pk):
-        try:
-            return Response(oil_purchase_payload(_one(_oil_purchases(), pk, "Acquisto")))
-        except PurchaseError as exc:
-            return _error(exc)
+        return Response(oil_purchase_payload(_one(_oil_purchases(), pk, "Acquisto")))
 
 
 class OilPurchaseVoidView(APIView):
@@ -673,10 +612,7 @@ class OilPurchaseVoidView(APIView):
 
     @idempotent(projection=("id", "voided_at"))
     def post(self, request, pk):
-        try:
-            bulk_oil.void_oil_purchase(pk, _body(request), actor=request.user)
-        except PurchaseError as exc:
-            return _error(exc)
+        bulk_oil.void_oil_purchase(pk, _body(request), actor=request.user)
         return Response(oil_purchase_payload(_oil_purchases().get(pk=pk)))
 
 
@@ -686,25 +622,19 @@ class BulkSalesView(APIView):
     permission_classes = [WRITE]
 
     def get(self, request):
-        try:
-            queryset = _sales()
-            buyer = _int_param(request, "buyer_id")
-            if buyer:
-                queryset = queryset.filter(buyer_id=buyer)
-            if _flag(request, "without_note"):
-                queryset = queryset.filter(Q(delivery_note__isnull=True) | ~Q(delivery_note__status="issued"))
-            if not _flag(request, "include_voided"):
-                queryset = queryset.filter(voided_at__isnull=True)
-            return _paginate(self, request, queryset.order_by("-delivered_at", "-id"), sale_payload)
-        except PurchaseError as exc:
-            return _error(exc)
+        queryset = _sales()
+        buyer = _int_param(request, "buyer_id")
+        if buyer:
+            queryset = queryset.filter(buyer_id=buyer)
+        if _flag(request, "without_note"):
+            queryset = queryset.filter(Q(delivery_note__isnull=True) | ~Q(delivery_note__status="issued"))
+        if not _flag(request, "include_voided"):
+            queryset = queryset.filter(voided_at__isnull=True)
+        return _paginate(self, request, queryset.order_by("-delivered_at", "-id"), sale_payload)
 
     @idempotent(projection=("id",))
     def post(self, request):
-        try:
-            sale, warnings = bulk_oil.record_bulk_sale(_body(request), actor=request.user)
-        except PurchaseError as exc:
-            return _error(exc)
+        sale, warnings = bulk_oil.record_bulk_sale(_body(request), actor=request.user)
         return Response(sale_payload(_sales().get(pk=sale.pk), warnings=warnings), status=status.HTTP_201_CREATED)
 
 
@@ -712,10 +642,7 @@ class BulkSaleDetailView(APIView):
     permission_classes = [WRITE]
 
     def get(self, request, pk):
-        try:
-            return Response(sale_payload(_one(_sales(), pk, "Vendita")))
-        except PurchaseError as exc:
-            return _error(exc)
+        return Response(sale_payload(_one(_sales(), pk, "Vendita")))
 
 
 class BulkSaleVoidView(APIView):
@@ -723,10 +650,7 @@ class BulkSaleVoidView(APIView):
 
     @idempotent(projection=("id", "voided_at"))
     def post(self, request, pk):
-        try:
-            bulk_oil.void_bulk_sale(pk, _body(request), actor=request.user)
-        except PurchaseError as exc:
-            return _error(exc)
+        bulk_oil.void_bulk_sale(pk, _body(request), actor=request.user)
         return Response(sale_payload(_sales().get(pk=pk)))
 
 
@@ -738,10 +662,7 @@ class BulkSaleNoteView(APIView):
 
     @idempotent(projection=("id",))
     def post(self, request, pk):
-        try:
-            note, warnings = bulk_oil.issue_sale_note(pk, _body(request), actor=request.user)
-        except PurchaseError as exc:
-            return _error(exc)
+        note, warnings = bulk_oil.issue_sale_note(pk, _body(request), actor=request.user)
         return Response({**sale_payload(_sales().get(pk=pk), warnings=warnings), "note_id": note.id},
                         status=status.HTTP_201_CREATED)
 
@@ -755,23 +676,17 @@ class DocumentsView(APIView):
     permission_classes = [WRITE]
 
     def get(self, request):
-        try:
-            queryset = _documents()
-            supplier = _int_param(request, "supplier_id")
-            if supplier:
-                queryset = queryset.filter(supplier_id=supplier)
-            if not _flag(request, "include_voided"):
-                queryset = queryset.filter(voided_at__isnull=True)
-            return _paginate(self, request, queryset.order_by("-issued_on", "-id"), document_payload)
-        except PurchaseError as exc:
-            return _error(exc)
+        queryset = _documents()
+        supplier = _int_param(request, "supplier_id")
+        if supplier:
+            queryset = queryset.filter(supplier_id=supplier)
+        if not _flag(request, "include_voided"):
+            queryset = queryset.filter(voided_at__isnull=True)
+        return _paginate(self, request, queryset.order_by("-issued_on", "-id"), document_payload)
 
     @idempotent(projection=("id",))
     def post(self, request):
-        try:
-            document, warnings = purchases.record_purchase_document(_body(request), actor=request.user, upload=_upload(request))
-        except PurchaseError as exc:
-            return _error(exc)
+        document, warnings = purchases.record_purchase_document(_body(request), actor=request.user, upload=_upload(request))
         return Response(document_payload(_documents().get(pk=document.pk), warnings=warnings), status=status.HTTP_201_CREATED)
 
 
@@ -779,10 +694,7 @@ class DocumentDetailView(APIView):
     permission_classes = [WRITE]
 
     def get(self, request, pk):
-        try:
-            return Response(document_payload(_one(_documents(), pk, "Documento")))
-        except PurchaseError as exc:
-            return _error(exc)
+        return Response(document_payload(_one(_documents(), pk, "Documento")))
 
 
 class DocumentVoidView(APIView):
@@ -790,10 +702,7 @@ class DocumentVoidView(APIView):
 
     @idempotent(projection=("id", "voided_at"))
     def post(self, request, pk):
-        try:
-            purchases.void_purchase_document(pk, _body(request), actor=request.user)
-        except PurchaseError as exc:
-            return _error(exc)
+        purchases.void_purchase_document(pk, _body(request), actor=request.user)
         return Response(document_payload(_documents().get(pk=pk)))
 
 
@@ -812,10 +721,7 @@ class MissingDocumentsView(APIView):
     permission_classes = [WRITE]
 
     def get(self, request):
-        try:
-            items = purchases.missing_documents(supplier_id=_int_param(request, "supplier_id"))
-        except PurchaseError as exc:
-            return _error(exc)
+        items = purchases.missing_documents(supplier_id=_int_param(request, "supplier_id"))
         return Response({"count": len(items), "results": _with_suppliers(items)})
 
 
@@ -829,23 +735,17 @@ class SupplierPaymentsView(APIView):
     permission_classes = [PAYMENTS]
 
     def get(self, request):
-        try:
-            queryset = _payments(request.user)
-            supplier = _int_param(request, "supplier_id")
-            if supplier:
-                queryset = queryset.filter(supplier_id=supplier)
-            if not _flag(request, "include_voided"):
-                queryset = queryset.filter(voided_at__isnull=True)
-            return _paginate(self, request, queryset.order_by("-paid_on", "-id"), payment_payload)
-        except PurchaseError as exc:
-            return _error(exc)
+        queryset = _payments(request.user)
+        supplier = _int_param(request, "supplier_id")
+        if supplier:
+            queryset = queryset.filter(supplier_id=supplier)
+        if not _flag(request, "include_voided"):
+            queryset = queryset.filter(voided_at__isnull=True)
+        return _paginate(self, request, queryset.order_by("-paid_on", "-id"), payment_payload)
 
     @idempotent(projection=("id", "amount", "method"))
     def post(self, request):
-        try:
-            payment, warnings = purchases.record_supplier_payment(_body(request), actor=request.user)
-        except PurchaseError as exc:
-            return _error(exc)
+        payment, warnings = purchases.record_supplier_payment(_body(request), actor=request.user)
         return Response(payment_payload(_payments().get(pk=payment.pk), warnings=warnings), status=status.HTTP_201_CREATED)
 
 
@@ -853,10 +753,7 @@ class SupplierPaymentDetailView(APIView):
     permission_classes = [PAYMENTS]
 
     def get(self, request, pk):
-        try:
-            return Response(payment_payload(_one(_payments(request.user), pk, "Pagamento")))
-        except PurchaseError as exc:
-            return _error(exc)
+        return Response(payment_payload(_one(_payments(request.user), pk, "Pagamento")))
 
 
 class SupplierPaymentVoidView(APIView):
@@ -866,10 +763,7 @@ class SupplierPaymentVoidView(APIView):
 
     @idempotent(projection=("id", "voided_at"))
     def post(self, request, pk):
-        try:
-            purchases.void_supplier_payment(pk, _body(request), actor=request.user)
-        except PurchaseError as exc:
-            return _error(exc)
+        purchases.void_supplier_payment(pk, _body(request), actor=request.user)
         return Response(payment_payload(_payments().get(pk=pk)))
 
 
@@ -880,12 +774,9 @@ class PayablesView(APIView):
     permission_classes = [PAYMENTS]
 
     def get(self, request):
-        try:
-            rows = purchases.payables(supplier_id=_int_param(request, "supplier_id"),
-                                      include_settled=_flag(request, "include_settled"),
-                                      include_members=has_capability(request.user, "cooperative.settlement"))
-        except PurchaseError as exc:
-            return _error(exc)
+        rows = purchases.payables(supplier_id=_int_param(request, "supplier_id"),
+                                  include_settled=_flag(request, "include_settled"),
+                                  include_members=has_capability(request.user, "cooperative.settlement"))
         return Response({"count": len(rows), "results": _with_suppliers(rows)})
 
 

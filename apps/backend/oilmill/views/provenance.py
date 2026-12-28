@@ -23,10 +23,6 @@ from ..services import provenance as service
 PROVENANCE_PROJECTION = ("weighing_id", "version", "changed")
 
 
-def _error(exc):
-    return Response(exc.as_dict(), status=exc.status)
-
-
 def _cultivar(cultivar):
     return {"id": cultivar.id, "name": cultivar.name, "is_active": cultivar.is_active,
             "created_at": cultivar.created_at.isoformat() if cultivar.created_at else None}
@@ -75,11 +71,8 @@ class CultivarListView(APIView):
         return Response([_cultivar(c) for c in cultivars])
 
     def post(self, request):
-        try:
-            name, is_active = _cultivar_input(request.data, creating=True)
-            cultivar = service.save_cultivar(None, name=name, is_active=is_active, actor=request.user)
-        except service.ProvenanceError as exc:
-            return _error(exc)
+        name, is_active = _cultivar_input(request.data, creating=True)
+        cultivar = service.save_cultivar(None, name=name, is_active=is_active, actor=request.user)
         return Response(_cultivar(cultivar), status=status.HTTP_201_CREATED)
 
 
@@ -93,19 +86,13 @@ class CultivarDetailView(APIView):
 
     def patch(self, request, pk):
         cultivar = get_object_or_404(Cultivar, pk=pk)
-        try:
-            name, is_active = _cultivar_input(request.data, creating=False)
-            cultivar = service.save_cultivar(cultivar, name=name, is_active=is_active, actor=request.user)
-        except service.ProvenanceError as exc:
-            return _error(exc)
+        name, is_active = _cultivar_input(request.data, creating=False)
+        cultivar = service.save_cultivar(cultivar, name=name, is_active=is_active, actor=request.user)
         return Response(_cultivar(cultivar))
 
     def delete(self, request, pk):
         cultivar = get_object_or_404(Cultivar, pk=pk)
-        try:
-            service.delete_cultivar(cultivar, actor=request.user)
-        except service.ProvenanceError as exc:
-            return _error(exc)
+        service.delete_cultivar(cultivar, actor=request.user)
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
@@ -157,10 +144,7 @@ class WeighingProvenanceView(APIView):
     @idempotent(projection=PROVENANCE_PROJECTION)
     def put(self, request, pk):
         _weighing(pk)  # 404 before anything else
-        try:
-            _weighing_row, changed = service.update(pk, request.data, actor=request.user, expected_version=expected_version(request))
-        except service.ProvenanceError as exc:
-            return _error(exc)
+        _weighing_row, changed = service.update(pk, request.data, actor=request.user, expected_version=expected_version(request))
         weighing = _weighing(pk)
         return with_etag(Response({**provenance_body(weighing, request.user), "changed": changed}), weighing)
 

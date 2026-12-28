@@ -48,7 +48,7 @@ from ..models import (
     FiscalDocument,
 )
 from ..permissions import ADMINS, STAFF, policy_roles, roles_required
-from ..services import byproducts, credits, pricing
+from ..services import byproducts, pricing
 from ..services.byproducts import ByProductError, text, weight_text
 from .credits import document_brief
 from .policy_sections import section_view
@@ -59,10 +59,6 @@ MAX_PAGE_SIZE = 200
 # what @idempotent keeps of a successful body: ids, kinds, units, kg, amounts and codes
 MOVEMENT_PROJECTION = ("id", "product_id", "kind", "direction", "units", "kg", "reverses_id", "sale_id")
 SALE_PROJECTION = ("id", "customer_id", "amount", "method", "sold_on", "fiscal_document_id", "voided_at", "warnings")
-
-
-def _error(exc):
-    return Response(exc.as_dict(), status=exc.status)
 
 
 def _iso(value):
@@ -255,11 +251,8 @@ class ByProductsView(APIView):
         return Response([product_payload(product) for product in queryset])
 
     def post(self, request):
-        try:
-            product = byproducts.create_product(_body(request), actor=request.user)
-            return Response(product_payload(_product_or_404(product.pk)), status=status.HTTP_201_CREATED)
-        except ByProductError as exc:
-            return _error(exc)
+        product = byproducts.create_product(_body(request), actor=request.user)
+        return Response(product_payload(_product_or_404(product.pk)), status=status.HTTP_201_CREATED)
 
 
 class ByProductDetailView(APIView):
@@ -268,17 +261,11 @@ class ByProductDetailView(APIView):
     permission_classes = [roles_required(*ADMINS, read=STAFF)]
 
     def get(self, request, pk):
-        try:
-            return Response(product_payload(_product_or_404(pk)))
-        except ByProductError as exc:
-            return _error(exc)
+        return Response(product_payload(_product_or_404(pk)))
 
     def patch(self, request, pk):
-        try:
-            byproducts.update_product(pk, _body(request), actor=request.user)
-            return Response(product_payload(_product_or_404(pk)))
-        except ByProductError as exc:
-            return _error(exc)
+        byproducts.update_product(pk, _body(request), actor=request.user)
+        return Response(product_payload(_product_or_404(pk)))
 
 
 def _movement_kind(request):
@@ -296,20 +283,14 @@ class ProductMovementsView(APIView):
         return [roles_required(*STAFF)()]
 
     def get(self, request, pk):
-        try:
-            if not ByProduct.objects.filter(pk=pk).exists():
-                raise ByProductError(404, "not_found", "Articolo non trovato.")
-            queryset = _movements_queryset().filter(product_id=pk).order_by("-occurred_at", "-id")
-            return Response(_page(request, queryset, movement_payload))
-        except ByProductError as exc:
-            return _error(exc)
+        if not ByProduct.objects.filter(pk=pk).exists():
+            raise ByProductError(404, "not_found", "Articolo non trovato.")
+        queryset = _movements_queryset().filter(product_id=pk).order_by("-occurred_at", "-id")
+        return Response(_page(request, queryset, movement_payload))
 
     @idempotent(projection=MOVEMENT_PROJECTION)
     def post(self, request, pk):
-        try:
-            movement = byproducts.record_movement(pk, _body(request), actor=request.user)
-        except ByProductError as exc:
-            return _error(exc)
+        movement = byproducts.record_movement(pk, _body(request), actor=request.user)
         return Response(movement_payload(_movements_queryset().get(pk=movement.pk)), status=status.HTTP_201_CREATED)
 
 
@@ -318,10 +299,7 @@ class MovementReverseView(APIView):
 
     @idempotent(projection=MOVEMENT_PROJECTION)
     def post(self, request, pk):
-        try:
-            reversal = byproducts.reverse_movement(pk, _body(request), actor=request.user)
-        except ByProductError as exc:
-            return _error(exc)
+        reversal = byproducts.reverse_movement(pk, _body(request), actor=request.user)
         return Response(movement_payload(_movements_queryset().get(pk=reversal.pk)), status=status.HTTP_201_CREATED)
 
 
@@ -334,23 +312,20 @@ class PriceView(APIView):
     permission_classes = [roles_required(*STAFF)]
 
     def get(self, request):
-        try:
-            product_id = _int_param(request, "product_id")
-            product = ByProduct.objects.filter(pk=product_id).first() if product_id else None
-            if product is None:
-                raise ByProductError(400, "invalid_product", "Articolo non trovato.", field="product_id")
-            customer_id = _int_param(request, "customer_id")
-            customer = None
-            if customer_id is not None:
-                customer = Customer.objects.filter(pk=customer_id).first()
-                if customer is None:
-                    raise ByProductError(400, "invalid_customer", "Cliente non trovato.", field="customer_id")
-            day = _date_param(request, "date") or timezone.localdate()
-            units = request.query_params.get("units")
-            units = byproducts.parse_units(units) if units not in (None, "") else None
-            price = byproducts.quote(product, customer, day)
-        except ByProductError as exc:
-            return _error(exc)
+        product_id = _int_param(request, "product_id")
+        product = ByProduct.objects.filter(pk=product_id).first() if product_id else None
+        if product is None:
+            raise ByProductError(400, "invalid_product", "Articolo non trovato.", field="product_id")
+        customer_id = _int_param(request, "customer_id")
+        customer = None
+        if customer_id is not None:
+            customer = Customer.objects.filter(pk=customer_id).first()
+            if customer is None:
+                raise ByProductError(400, "invalid_customer", "Cliente non trovato.", field="customer_id")
+        day = _date_param(request, "date") or timezone.localdate()
+        units = request.query_params.get("units")
+        units = byproducts.parse_units(units) if units not in (None, "") else None
+        price = byproducts.quote(product, customer, day)
         item, price_list = price["item"], price["price_list"]
         data = {
             "product_id": product.id, "date": day.isoformat(),
@@ -375,31 +350,25 @@ class SalesView(APIView):
     permission_classes = [roles_required(*STAFF)]
 
     def get(self, request):
-        try:
-            queryset = _sales_queryset()
-            date_from, date_to = _date_param(request, "date_from"), _date_param(request, "date_to")
-            if date_from:
-                queryset = queryset.filter(sold_on__gte=date_from)
-            if date_to:
-                queryset = queryset.filter(sold_on__lte=date_to)
-            customer_id = _int_param(request, "customer_id")
-            if customer_id is not None:
-                queryset = queryset.filter(customer_id=customer_id)
-            if not _bool_param(request, "include_voided", default=True):
-                queryset = queryset.filter(voided_at__isnull=True)
-            if _bool_param(request, "without_document"):
-                queryset = queryset.filter(voided_at__isnull=True).filter(
-                    Q(fiscal_document__isnull=True) | ~FiscalDocument.certifying_q("fiscal_document__"))
-            return Response(_page(request, queryset.order_by("-sold_on", "-id"), sale_payload))
-        except ByProductError as exc:
-            return _error(exc)
+        queryset = _sales_queryset()
+        date_from, date_to = _date_param(request, "date_from"), _date_param(request, "date_to")
+        if date_from:
+            queryset = queryset.filter(sold_on__gte=date_from)
+        if date_to:
+            queryset = queryset.filter(sold_on__lte=date_to)
+        customer_id = _int_param(request, "customer_id")
+        if customer_id is not None:
+            queryset = queryset.filter(customer_id=customer_id)
+        if not _bool_param(request, "include_voided", default=True):
+            queryset = queryset.filter(voided_at__isnull=True)
+        if _bool_param(request, "without_document"):
+            queryset = queryset.filter(voided_at__isnull=True).filter(
+                Q(fiscal_document__isnull=True) | ~FiscalDocument.certifying_q("fiscal_document__"))
+        return Response(_page(request, queryset.order_by("-sold_on", "-id"), sale_payload))
 
     @idempotent(projection=SALE_PROJECTION)
     def post(self, request):
-        try:
-            sale, warnings = byproducts.record_sale(_body(request), actor=request.user)
-        except (ByProductError, credits.CreditError) as exc:
-            return _error(exc)
+        sale, warnings = byproducts.record_sale(_body(request), actor=request.user)
         return Response(_sale_body(sale.pk, warnings=warnings), status=status.HTTP_201_CREATED)
 
 
@@ -423,10 +392,7 @@ class SaleDocumentView(APIView):
 
     @idempotent(projection=SALE_PROJECTION)
     def post(self, request, pk):
-        try:
-            byproducts.link_document(pk, _body(request), actor=request.user)
-        except (ByProductError, credits.CreditError) as exc:
-            return _error(exc)
+        byproducts.link_document(pk, _body(request), actor=request.user)
         return Response(_sale_body(pk))
 
 
@@ -435,10 +401,7 @@ class SaleVoidView(APIView):
 
     @idempotent(projection=SALE_PROJECTION)
     def post(self, request, pk):
-        try:
-            byproducts.void_sale(pk, _body(request), actor=request.user)
-        except ByProductError as exc:
-            return _error(exc)
+        byproducts.void_sale(pk, _body(request), actor=request.user)
         return Response(_sale_body(pk))
 
 
@@ -449,12 +412,9 @@ class ReportView(APIView):
     permission_classes = [roles_required(*STAFF)]
 
     def get(self, request):
-        try:
-            start, end = byproducts.report_bounds(_date_param(request, "date_from"), _date_param(request, "date_to"))
-            data = byproducts.sales_report(start, end, group=request.query_params.get("group") or "month",
-                                           kind=request.query_params.get("kind") or ByProduct.KIND_NOCCIOLINO)
-        except ByProductError as exc:
-            return _error(exc)
+        start, end = byproducts.report_bounds(_date_param(request, "date_from"), _date_param(request, "date_to"))
+        data = byproducts.sales_report(start, end, group=request.query_params.get("group") or "month",
+                                       kind=request.query_params.get("kind") or ByProduct.KIND_NOCCIOLINO)
         return Response(data)
 
 

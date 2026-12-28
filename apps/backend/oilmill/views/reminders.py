@@ -130,10 +130,7 @@ class CreditRemindPreviewView(APIView):
         channel = request.data.get("channel")
         if channel not in notices.CHANNELS:
             return error("Canale non valido: email o sms.", "invalid_channels")
-        try:
-            return Response(notices.preview_reminder(credit_id, channel))
-        except notices.ReminderError as exc:
-            return error(exc.detail, exc.code, exc.status)
+        return Response(notices.preview_reminder(credit_id, channel))
 
 
 def _reminder_data(item, now):

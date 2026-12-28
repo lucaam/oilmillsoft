@@ -38,18 +38,10 @@ from rest_framework.views import APIView
 from ..idempotency import idempotent
 from ..models import OilSettlement, QueueTicket, TankMovement
 from ..permissions import STAFF, roles_required
-from ..services import compliance, credits, molenda, partita, pricing, stock
+from ..services import molenda, partita, stock
 from ..services.molenda import DeliveryError
 from .stock import parse_moment
 from .tanks import MOVEMENT_RELATED, movement_data, tank_ref, without_free_texts
-
-# a refusal of ADM-1 (compliance.ComplianceError) is a block: its status and code, never a
-# warning to acknowledge
-REFUSALS = (DeliveryError, stock.StockError, credits.CreditError, pricing.ChargesError, compliance.ComplianceError)
-
-
-def _refused(exc):
-    return Response(exc.as_dict(), status=exc.status)
 
 
 def _text(value):
@@ -145,10 +137,7 @@ class DeliveryPreviewView(APIView):
     permission_classes = [roles_required(*STAFF)]
 
     def get(self, request, pk):
-        try:
-            result = molenda.preview(pk, **_options(request.query_params, query=True))
-        except REFUSALS as exc:
-            return _refused(exc)
+        result = molenda.preview(pk, **_options(request.query_params, query=True))
         return Response({**plan_data(result), "blockers": result["blockers"]})
 
 
@@ -169,14 +158,11 @@ class DeliveryView(APIView):
         data = request.data
         acknowledge = data.get("acknowledge") or []
         notes = data.get("notes")
-        try:
-            options = _options(data)
-            settlement, movements, warnings = molenda.record(
-                pk, actor=request.user, acknowledge=acknowledge if isinstance(acknowledge, list) else [],
-                confirmations=data.get("confirmations"), notes=notes if isinstance(notes, str) else "", **options,
-            )
-        except REFUSALS as exc:
-            return _refused(exc)
+        options = _options(data)
+        settlement, movements, warnings = molenda.record(
+            pk, actor=request.user, acknowledge=acknowledge if isinstance(acknowledge, list) else [],
+            confirmations=data.get("confirmations"), notes=notes if isinstance(notes, str) else "", **options,
+        )
         settlement = OilSettlement.objects.select_related("ticket", "delivered_by").get(pk=settlement.pk)
         return Response({"settlement": settlement_data(settlement), "movements": _rows(movements), "warnings": warnings},
                         status=status.HTTP_201_CREATED)
@@ -188,10 +174,7 @@ class DeliveryUndoView(APIView):
     @idempotent(projection=without_free_texts)
     def post(self, request, pk):
         get_object_or_404(QueueTicket, pk=pk)
-        try:
-            ticket, reversals = molenda.undo(pk, actor=request.user)
-        except REFUSALS as exc:
-            return _refused(exc)
+        ticket, reversals = molenda.undo(pk, actor=request.user)
         return Response({"ticket_id": ticket.id, "status": ticket.status, "reversals": _rows(reversals)})
 
 
