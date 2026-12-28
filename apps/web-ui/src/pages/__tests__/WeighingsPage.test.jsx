@@ -80,6 +80,10 @@ function renderPage({ user = OFFICE, url = '/weighings' } = {}) {
 }
 
 const row = (subject) => screen.findByTestId(`weighing-row-${subject}`)
+// the titles of the toasts shown so far
+const toastTitles = () => toasts.map((toast) => toast.title)
+// the customer the picker of the manual weighing shows
+const pickedCustomer = (flyout) => within(flyout).getByDisplayValue('C0041 - Cliente E2E 41')
 
 describe('WeighingsPage', { timeout: 30_000 }, () => {
   it('reads today on the server and counts the chips on what it shows (no header badges)', async () => {
@@ -158,7 +162,7 @@ describe('WeighingsPage', { timeout: 30_000 }, () => {
   it('opens the manual weighing for the customer of the link (?new=1&customer_id=)', async () => {
     renderPage({ url: '/weighings?new=1&customer_id=41' })
     const flyout = await screen.findByTestId('manual-weighing-flyout')
-    await waitFor(() => expect(within(flyout).getByTestId('comboBoxSearchInput')).toHaveValue('C0041 - Cliente E2E 41'))
+    await waitFor(() => expect(pickedCustomer(flyout)).toBeInTheDocument())
     // no field has the focus: on a tablet it would open the keyboard
     expect(document.activeElement?.tagName).not.toBe('INPUT')
 
@@ -171,7 +175,7 @@ describe('WeighingsPage', { timeout: 30_000 }, () => {
     routes['POST /weighings/manual/'] = () => answer({ id: 88, version: 1, customer: C41, gross_kg: '400.000', tare_kg: '16.500', net_kg: '383.500' }, 201)
     renderPage({ url: '/weighings?new=1&customer_id=41' })
     const flyout = await screen.findByTestId('manual-weighing-flyout')
-    await waitFor(() => expect(within(flyout).getByTestId('comboBoxSearchInput')).toHaveValue('C0041 - Cliente E2E 41'))
+    await waitFor(() => expect(pickedCustomer(flyout)).toBeInTheDocument())
     fireEvent.change(within(flyout).getByTestId('manual-weighing-gross'), { target: { value: '400' } })
     await waitFor(() => expect(within(flyout).getByTestId('manual-weighing-tare-preview')).toHaveValue('16.500'))
     expect(within(flyout).getByTestId('manual-weighing-net-preview')).toHaveAttribute('data-net-kg', '383.500')
@@ -191,7 +195,7 @@ describe('WeighingsPage', { timeout: 30_000 }, () => {
     routes['POST /weighings/manual/'] = () => answer({ id: 88, version: 1, customer: C41, gross_kg: '400.000', tare_kg: '16.500', net_kg: '383.500' }, 201)
     renderPage({ url: '/weighings?new=1&customer_id=41' })
     const flyout = await screen.findByTestId('manual-weighing-flyout')
-    await waitFor(() => expect(within(flyout).getByTestId('comboBoxSearchInput')).toHaveValue('C0041 - Cliente E2E 41'))
+    await waitFor(() => expect(pickedCustomer(flyout)).toBeInTheDocument())
     fireEvent.change(within(flyout).getByTestId('manual-weighing-gross'), { target: { value: '400' } })
     await waitFor(() => expect(within(flyout).getByTestId('manual-weighing-submit')).toBeEnabled())
     fireEvent.click(within(flyout).getByTestId('manual-weighing-submit'))
@@ -199,7 +203,7 @@ describe('WeighingsPage', { timeout: 30_000 }, () => {
     const provenance = await screen.findByTestId('prov-flyout')
     // the manual flyout is gone: one flyout at a time, and no receipt yet
     expect(screen.queryByTestId('manual-weighing-flyout')).not.toBeInTheDocument()
-    const receiptToasts = () => toasts.filter((toast) => toast.title === 'Pesata registrata: vuoi la ricevuta?')
+    const receiptToasts = () => toastTitles().filter((title) => title === 'Pesata registrata: vuoi la ricevuta?')
     expect(receiptToasts()).toHaveLength(0)
     expect(screen.queryByTestId('receipt-modal')).not.toBeInTheDocument()
 
@@ -223,7 +227,7 @@ describe('WeighingsPage', { timeout: 30_000 }, () => {
     expect(within(detail).queryByTestId('weighing-detail-delete')).not.toBeInTheDocument()
     fireEvent.click(within(detail).getByTestId('weighing-detail-validate'))
     await waitFor(() => expect(requests().some((request) => request.url.endsWith('/weighings/10/validate/'))).toBe(true))
-    await waitFor(() => expect(toasts.some((toast) => toast.color === 'success' || toast.color === 'warning') || requests().filter((request) => request.url.includes('/weighings/?')).length > 1).toBe(true))
+    await waitFor(() => expect(requests().filter((request) => request.url.includes('/weighings/?')).length).toBeGreaterThan(1))
     expect(undoStore.getLastAction()).toBeNull()
   })
 
@@ -290,7 +294,7 @@ describe('WeighingsPage', { timeout: 30_000 }, () => {
     expect(await screen.findByTestId('custdoc-element')).toBeInTheDocument()
 
     const flyout = await screen.findByTestId('manual-weighing-flyout')
-    await waitFor(() => expect(within(flyout).getByTestId('comboBoxSearchInput')).toHaveValue('C0041 - Cliente E2E 41'))
+    await waitFor(() => expect(pickedCustomer(flyout)).toBeInTheDocument())
     fireEvent.change(within(flyout).getByTestId('manual-weighing-gross'), { target: { value: '400' } })
     await waitFor(() => expect(within(flyout).getByTestId('manual-weighing-submit')).toBeEnabled())
     fireEvent.click(within(flyout).getByTestId('manual-weighing-submit'))
@@ -298,7 +302,7 @@ describe('WeighingsPage', { timeout: 30_000 }, () => {
     const provenance = await screen.findByTestId('prov-flyout')
     expect(customerDocument.current.onWeighingCreated).not.toHaveBeenCalled()
     fireEvent.click(within(provenance).getByTestId('prov-cancel'))
-    await waitFor(() => expect(toasts.some((toast) => toast.title === 'Pesata registrata: vuoi la ricevuta?')).toBe(true))
+    await waitFor(() => expect(toastTitles()).toContain('Pesata registrata: vuoi la ricevuta?'))
     expect(order).toEqual([['custdoc', 88]])
 
     fireEvent.click(within(await row(10)).getByTestId('weighing-open-details'))
@@ -306,5 +310,109 @@ describe('WeighingsPage', { timeout: 30_000 }, () => {
     fireEvent.click(within(detail).getByTestId('custdoc-open'))
     expect(onClick).toHaveBeenCalledWith(expect.objectContaining({ id: 10 }))
     expect(screen.queryByTestId('weighing-detail-flyout')).not.toBeInTheDocument() // one at a time
+  })
+
+  it('says the period is empty, never as an error', async () => {
+    routes['GET /weighings/'] = { count: 0, next: null, results: [] }
+    renderPage()
+    expect(await screen.findByTestId('data-table-empty')).toHaveTextContent('Nessuna pesata nel periodo')
+    expect(screen.queryByTestId('data-table-error')).not.toBeInTheDocument()
+  })
+
+  it('shows a first load that fails as an error with a retry, never as "no weighings"', async () => {
+    routes['GET /weighings/'] = () => answer({ detail: 'Servizio non disponibile.' }, 503)
+    renderPage()
+    expect(await screen.findByTestId('data-table-error')).toHaveTextContent('Servizio non disponibile.')
+    expect(screen.queryByTestId('data-table-empty')).not.toBeInTheDocument()
+    routes['GET /weighings/'] = { count: WEIGHINGS.length, next: null, results: WEIGHINGS }
+    fireEvent.click(screen.getByTestId('data-table-retry'))
+    expect(await row('e2e-W9')).toBeInTheDocument()
+  })
+
+  it('sends one validation for a double tap', async () => {
+    let release
+    routes['POST /weighings/10/validate/'] = () => new Promise((resolve) => {
+      release = () => resolve(answer({ ...WEIGHINGS[1], is_validated: true, version: 3, already_applied: false }))
+    })
+    renderPage()
+    const button = within(await row(10)).getByTestId('weighing-validate')
+    fireEvent.click(button)
+    fireEvent.click(button)
+    await waitFor(() => expect(release).toBeTypeOf('function'))
+    release()
+    await waitFor(() => expect(undoStore.getLastAction()).not.toBeNull())
+    expect(requests().filter((request) => request.url.endsWith('/weighings/10/validate/'))).toHaveLength(1)
+  })
+
+  it('shows the whole weighing in the detail', async () => {
+    renderPage()
+    fireEvent.click(within(await row(10)).getByTestId('weighing-open-details'))
+    const detail = await screen.findByTestId('weighing-detail-flyout')
+    expect(detail).toHaveTextContent('Pesata #10')
+    const list = within(detail).getByTestId('weighing-detail-list')
+    expect(list).toHaveTextContent('400,000 kg')
+    expect(list).toHaveTextContent('16,500 kg')
+    expect(list).toHaveTextContent('383,500 kg')
+    expect(list).toHaveTextContent('Manuale')
+    expect(list).toHaveTextContent('Non in coda')
+    expect(within(detail).getByTestId('weighing-status')).toHaveTextContent('Da validare')
+  })
+
+  it('deletes a weighing only after the confirmation, and registers no undo', async () => {
+    routes['DELETE /weighings/10/'] = () => ({ ok: true, status: 204, headers: new Headers(), json: async () => null })
+    renderPage()
+    fireEvent.click(within(await row(10)).getByTestId('weighing-open-details'))
+    let detail = await screen.findByTestId('weighing-detail-flyout')
+    fireEvent.click(within(detail).getByTestId('weighing-detail-delete'))
+    fireEvent.click(await screen.findByTestId('confirmModalCancelButton'))
+    await waitFor(() => expect(screen.queryByTestId('confirmModalCancelButton')).not.toBeInTheDocument())
+    expect(requests().some((request) => request.method === 'DELETE')).toBe(false)
+
+    detail = screen.getByTestId('weighing-detail-flyout')
+    fireEvent.click(within(detail).getByTestId('weighing-detail-delete'))
+    fireEvent.click(await screen.findByTestId('confirmModalConfirmButton'))
+    await waitFor(() => expect(requests().filter((request) => request.method === 'DELETE').map((request) => request.url)).toEqual(['/api/v1/weighings/10/']))
+    await waitFor(() => expect(screen.queryByTestId('weighing-detail-flyout')).not.toBeInTheDocument())
+    expect(undoStore.getLastAction()).toBeNull()
+  })
+
+  it('puts a validated weighing in the queue for its customer, with the undo of the server', async () => {
+    const W12 = { ...WEIGHINGS[1], id: 12, version: 4, source_ref: 'e2e-W12', is_validated: true, validated_by_username: 'e2e.office' }
+    routes['GET /weighings/'] = { count: 1, next: null, results: [W12] }
+    routes['POST /queue-tickets/enqueue-weighings/'] = { id: 70, queue_number: 5, event_id: 'ev-5' }
+    renderPage()
+    fireEvent.click(within(await row('e2e-W12')).getByTestId('weighing-enqueue'))
+    await waitFor(() => expect(undoStore.getLastAction()).toMatchObject({ type: 'weighing_enqueue', undo: { endpoint: '/queue-tickets/undo/', method: 'POST', body: { event_id: 'ev-5' } } }))
+    const call = requests().find((request) => request.url.endsWith('/queue-tickets/enqueue-weighings/'))
+    expect(call.body).toEqual({ customer_id: 41, weighing_ids: [12] })
+    expect(toastTitles()).toContain('Pesata inserita in coda')
+  })
+
+  it('sends a manual tare with its confirmation and no crates', async () => {
+    routes['POST /weighings/manual/'] = () => answer({ id: 89, version: 1, customer: C41, gross_kg: '400.000', tare_kg: '20.000', net_kg: '380.000' }, 201)
+    renderPage({ url: '/weighings?new=1&customer_id=41' })
+    const flyout = await screen.findByTestId('manual-weighing-flyout')
+    await waitFor(() => expect(pickedCustomer(flyout)).toBeInTheDocument())
+    fireEvent.change(within(flyout).getByTestId('manual-weighing-gross'), { target: { value: '400' } })
+    fireEvent.click(within(flyout).getByTestId('manual-weighing-tare-mode-manual'))
+    fireEvent.change(within(flyout).getByTestId('manual-weighing-tare'), { target: { value: '20' } })
+    fireEvent.click(within(flyout).getByTestId('manual-weighing-tare-confirmed'))
+    expect(within(flyout).getByTestId('manual-weighing-net-preview')).toHaveAttribute('data-net-kg', '380.000')
+    await waitFor(() => expect(within(flyout).getByTestId('manual-weighing-submit')).toBeEnabled())
+    fireEvent.click(within(flyout).getByTestId('manual-weighing-submit'))
+    await waitFor(() => expect(requests().some((request) => request.url.endsWith('/weighings/manual/'))).toBe(true))
+    const call = requests().find((request) => request.url.endsWith('/weighings/manual/'))
+    expect(call.body).toMatchObject({ customer_id: 41, gross_kg: '400', tare_kg: '20', tare_confirmed: true, movement_type: 1 })
+    expect(call.body).not.toHaveProperty('box_count')
+  })
+
+  it('refuses a manual weighing without the gross weight before sending it', async () => {
+    renderPage({ url: '/weighings?new=1&customer_id=41' })
+    const flyout = await screen.findByTestId('manual-weighing-flyout')
+    await waitFor(() => expect(pickedCustomer(flyout)).toBeInTheDocument())
+    await waitFor(() => expect(within(flyout).getByTestId('manual-weighing-submit')).toBeEnabled())
+    fireEvent.click(within(flyout).getByTestId('manual-weighing-submit'))
+    expect(await within(flyout).findByText('Il peso lordo deve essere maggiore di 0.')).toBeInTheDocument()
+    expect(requests().some((request) => request.url.endsWith('/weighings/manual/'))).toBe(false)
   })
 })

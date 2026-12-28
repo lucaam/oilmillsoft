@@ -81,4 +81,11 @@ describe('TabletCustomersViewPage', { timeout: 20_000 }, () => {
     expect(await screen.findByTestId('tablet-customers-error')).toHaveTextContent('Servizio non disponibile.')
     expect(screen.getByTestId('data-table-retry')).toBeInTheDocument()
   })
+
+  it('says when there are no customers, never as an error', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ results: [], next: null }) })))
+    renderPage('forklift')
+    expect(await screen.findByTestId('data-table-empty')).toHaveTextContent('Nessun cliente trovato.')
+    expect(screen.queryByTestId('tablet-customers-error')).not.toBeInTheDocument()
+  })
 })

@@ -58,7 +58,7 @@ describe('OilQuantityField', () => {
   it('in litres: the field queue-batch-liters, the kilos and the yield % in the help text', async () => {
     wrap(<OilQuantityField ticket={ticket} batch={null} value="52.4" unit="l" onChange={() => {}} />)
     const field = screen.getByTestId('queue-batch-liters')
-    expect(field).toHaveValue(52.4)
+    expect(field).toHaveDisplayValue('52.4')
     expect(field).toHaveAttribute('step', '0.01')
     expect(field).toHaveAttribute('inputmode', 'decimal')
     expect(screen.getByLabelText('Litri di olio')).toBe(field)
@@ -68,7 +68,7 @@ describe('OilQuantityField', () => {
   it('in kilos: the field queue-batch-kg, the litres with the configured density', async () => {
     settings = { oil_density_kg_per_l: '0.9200' }
     wrap(<OilQuantityField ticket={ticket} batch={null} value="48" unit="kg" onChange={() => {}} />)
-    expect(screen.getByTestId('queue-batch-kg')).toHaveValue(48)
+    expect(screen.getByTestId('queue-batch-kg')).toHaveDisplayValue('48')
     expect(screen.queryByTestId('queue-batch-liters')).toBeNull()
     await waitFor(() => expect(screen.getByTestId('oil-help')).toHaveTextContent('pari a 52,17 L · resa 14,39 %'))
   })
