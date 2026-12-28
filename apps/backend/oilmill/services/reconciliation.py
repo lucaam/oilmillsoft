@@ -107,8 +107,11 @@ CODES = (PAYMENT_CODES + DOCUMENT_CODES + CERTIFICATION_CODES + TICKET_CODES + S
          + CLOSE_CODES)
 
 # the actions each code proposes (§5.3); the UI shows those allowed to the user (actions_for)
+# a payment without its fiscal document stays open until it is resolved (decision of the owner,
+# piano-ripresa §4): no closing by hand, and one closed before this rule opens again
+NOT_CLOSABLE = frozenset({PAYMENT_WITHOUT_DOCUMENT})
 ACTIONS = {
-    PAYMENT_WITHOUT_DOCUMENT: ("link_document", "create_document", "void_payment", "close"),
+    PAYMENT_WITHOUT_DOCUMENT: ("link_document", "create_document", "void_payment"),
     DOCUMENT_AMOUNT_MISMATCH: ("open_document", "void_document", "close"),
     DOCUMENT_UNMATCHED: ("link_credit", "link_payment", "void_document", "close"),
     MILLING_WITHOUT_SIAN: ("create_sian_draft", "open_sian_line", "record_manual_sian", "close"),
@@ -371,7 +374,8 @@ def _sync(subjects, codes, findings, *, actor=None, policy=None):
         ).order_by("id")
     )
     open_items = {(item.code, item.subject_key): item for item in existing if item.status == ReconciliationItem.STATUS_OPEN}
-    closed = {(item.code, item.subject_key) for item in existing if item.status == ReconciliationItem.STATUS_CLOSED}
+    closed = {(item.code, item.subject_key) for item in existing
+              if item.status == ReconciliationItem.STATUS_CLOSED and item.code not in NOT_CLOSABLE}
     opened = resolved = 0
     changed = []
     now = timezone.now()
@@ -684,6 +688,8 @@ def close_item(item_id, reason, *, actor):
             raise ReconciliationError(404, "not_found", "Punto non trovato.")
         if item.status != ReconciliationItem.STATUS_OPEN:
             raise ReconciliationError(409, "item_not_open", "Il punto non è aperto.", current_status=item.status)
+        if item.code in NOT_CLOSABLE:
+            raise ReconciliationError(409, "item_not_closable", "Questo punto si chiude solo risolvendolo.", item_code=item.code)
         item.status = ReconciliationItem.STATUS_CLOSED
         item.closed_at = timezone.now()
         item.closed_by = actor if getattr(actor, "pk", None) else None
@@ -726,7 +732,7 @@ def actions_for(item, *, can_close, admin, sian_confirm=False):
     actions = ACTIONS.get(item.code, ("close",))
     if item.code == PAYMENT_WITHOUT_DOCUMENT and (item.details or {}).get("cause") == "document_unconfirmed":
         # the payment has its "other" document: an administrator confirms it (C3), nothing to link
-        actions = ("confirm_document", "void_payment", "close")
+        actions = ("confirm_document", "void_payment")
     refused = _refused_by_document(item)
     allowed = []
     for action in actions:

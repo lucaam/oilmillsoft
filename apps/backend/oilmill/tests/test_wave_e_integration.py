@@ -346,7 +346,7 @@ def test_the_agreed_due_date_and_the_payment_terms_are_idempotent(client):
 
 def test_closing_an_item_and_removing_an_allocation_or_a_link_are_idempotent(client):
     admin = login(client, R.ROLE_ADMIN)
-    item = ReconciliationItemFactory()
+    item = ReconciliationItemFactory(code="DOCUMENT_AMOUNT_MISMATCH")
     url, key = f"/api/v1/reconciliation/items/{item.id}/close/", _key()
     body = {"reason": "Verificato con il cliente al telefono"}
     first, second = post(admin, url, body, **key), post(admin, url, body, **key)
