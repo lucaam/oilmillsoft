@@ -4,14 +4,16 @@ from rest_framework.response import Response
 
 from ..idempotency import CUSTOMER_PROJECTION, idempotent
 from ..models import Customer
-from ..permissions import FORKLIFT, STAFF, TABLET, has_role, roles_required
+from ..permissions import ADMINS, FORKLIFT, STAFF, TABLET, has_role, roles_required
 from ..preconditions import expected_version, with_etag
 from ..serializers import STAFF_READER, CustomerSerializer
 from ..services import customers as customers_service
+from ..services.common import as_id
 from ..services.numbering import peek_customer_number
 from .common import (
     _filter_customers_by_quality,
     _parse_bool,
+    request_body,
 )
 
 # The tablet and the forklift look customers up by number, name, place and badge only: never by tax
@@ -149,6 +151,18 @@ class CustomerViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
     def destroy(self, request, *args, **kwargs):
         customers_service.delete(self.get_object().pk, actor=request.user)
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+    @action(detail=True, methods=["post"], url_path="merge", permission_classes=[roles_required(*ADMINS)])
+    def merge(self, request, pk=None):
+        """``{duplicate_id, dry_run}``: the duplicate's deliveries to this customer, the duplicate deleted."""
+        body = request_body(request)
+        duplicate_id = as_id(body.get("duplicate_id"))
+        if duplicate_id is None:
+            raise customers_service.CustomerError(400, "invalid_parameter", "Indica il cliente da unire.",
+                                                  field="duplicate_id")
+        dry_run = body.get("dry_run") is True
+        kept, summary = customers_service.merge(self.get_object().pk, duplicate_id, actor=request.user, dry_run=dry_run)
+        return with_etag(Response({"customer": self.get_serializer(kept).data, **summary, "dry_run": dry_run}), kept)
 
     @action(detail=False, methods=["get"], url_path="next-number")
     def next_number(self, request):
