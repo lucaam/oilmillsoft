@@ -227,6 +227,20 @@ def test_the_commercial_document_of_a_counter_sale_is_paid_by_the_sale(office):
                                        "status": "confirmed"}]
 
 
+@pytest.mark.parametrize("role, sees", [(R.ROLE_OFFICE, False), (R.ROLE_ADMIN, True), (R.ROLE_SUPERUSER, True)])
+def test_the_document_of_an_invoice_for_a_member_is_for_the_admins_only(client, role, sees):
+    from oilmill.models import EInvoiceSeries
+    from oilmill.tests.factories import EInvoiceFactory
+
+    member = EInvoiceFactory(generated=True, series=EInvoiceSeries.objects.get(code="AS")).fiscal_document
+    other = EInvoiceFactory(generated=True).fiscal_document
+    user = login(client, role)
+    listed = {row["id"] for row in user.get("/api/v1/fiscal-documents/").json()["results"]}
+    assert listed == ({member.id, other.id} if sees else {other.id})
+    detail = user.get(f"/api/v1/fiscal-documents/{member.id}/")
+    assert (detail.status_code, detail.json().get("code")) == ((200, None) if sees else (404, "not_found"))
+
+
 def test_the_documents_list_has_the_standard_pagination(office):
     customer = CustomerFactory()
     for _ in range(3):

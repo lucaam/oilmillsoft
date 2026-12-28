@@ -31,10 +31,11 @@ from ..models import (
     QueueTicket,
     RetailSale,
 )
-from ..permissions import ADMINS, STAFF, roles_required
+from ..permissions import ADMINS, STAFF, has_capability, roles_required
 from ..services import credits, pricing, reconciliation, thresholds
 from ..services.audit import record as audit
 from ..services.common import iso, quantize, text
+from ..services.cooperative_settlement import MEMBER_SERIES
 from ..services.credits import CreditError
 from ..spreadsheet import number_cell, text_cell
 from .common import flag, int_param, paginate, paginate_rows
@@ -590,6 +591,15 @@ def _documents_queryset():
     )
 
 
+def visible_documents(user):
+    """``_documents_queryset`` for ``user``: the documents of the invoices for the members (serie AS) are
+    for the ADMINS only, as the members' book and settlements."""
+    queryset = _documents_queryset()
+    if not has_capability(user, "cooperative.settlement"):
+        queryset = queryset.exclude(einvoice__series__code=MEMBER_SERIES)
+    return queryset
+
+
 def document_link_fields(document):
     """What a document is for its links: its ``source``, whether payments, partite and
     sales may be linked to it (``linkable``: services.credits.linkable) and the e-invoice it is
@@ -664,7 +674,7 @@ class FiscalDocumentsView(APIView):
     permission_classes = [roles_required(*STAFF)]
 
     def get(self, request):
-        queryset = _documents_queryset()
+        queryset = visible_documents(request.user)
         customer_id = int_param(request, "customer_id")
         if customer_id is not None:
             queryset = queryset.filter(customer_id=customer_id)
@@ -708,7 +718,7 @@ class FiscalDocumentDetailView(APIView):
     permission_classes = [roles_required(*STAFF)]
 
     def get(self, request, pk):
-        document = _documents_queryset().filter(pk=pk).first()
+        document = visible_documents(request.user).filter(pk=pk).first()
         if document is None:
             return Response({"detail": "Documento non trovato.", "code": "not_found"}, status=404)
         return Response(document_payload(document, detail=True))
