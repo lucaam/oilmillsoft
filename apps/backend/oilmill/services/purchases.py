@@ -91,6 +91,7 @@ from django.utils import timezone
 from django.utils.dateparse import parse_date, parse_datetime
 
 from .. import oil_categories
+from ..errors import DomainError
 from ..models import (
     VOID_KIND_CHOICES,
     AdminPolicy,
@@ -145,18 +146,11 @@ DUE_SOON = "supplier_payment_due_soon"
 OVERDUE = "supplier_payment_overdue"
 
 
-class PurchaseError(Exception):
+class PurchaseError(DomainError):
     """A refused operation of the own account: HTTP ``status``, a stable ``code`` and ``extra`` data
     (ids, kg, codes and amounts as strings). The views answer ``{"detail", "code", **extra}``."""
 
-    def __init__(self, status, code, detail=None, **extra):
-        super().__init__(detail or "Operazione del conto proprio non consentita.")
-        self.status = status
-        self.code = code
-        self.extra = extra
-
-    def as_dict(self):
-        return {"detail": str(self), "code": self.code, **self.extra}
+    default_detail = "Operazione del conto proprio non consentita."
 
 
 # --- values ----------------------------------------------------------------------------------------

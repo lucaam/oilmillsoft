@@ -37,6 +37,7 @@ from django.db import models, transaction
 from django.utils import timezone
 
 from .. import realtime
+from ..errors import DomainError
 from ..models import DeliveryReceipt, QueueTicket, Weighing
 from ..permissions import ADMINS, STAFF, user_role
 from ..preconditions import check_version
@@ -49,18 +50,12 @@ WEIGHT_FIELDS = frozenset({"gross_kg", "tare_kg", "net_kg"})
 CHARGED_FIELDS = frozenset({"applied_price_per_kg"})
 
 
-class LifecycleError(Exception):
+class LifecycleError(DomainError):
     """A refused weighing operation: HTTP ``status`` and a stable ``code`` (with ``extra``
     ids and states for the response)."""
 
     def __init__(self, message, status=400, code="invalid", **extra):
-        super().__init__(message)
-        self.status = status
-        self.code = code
-        self.extra = extra
-
-    def as_dict(self):
-        return {"detail": str(self), "code": self.code, **self.extra}
+        super().__init__(status, code, message, **extra)
 
 
 class ValidationResult(tuple):

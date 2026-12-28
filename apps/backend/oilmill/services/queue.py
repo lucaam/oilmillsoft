@@ -70,6 +70,7 @@ from django.db.models import F
 from django.utils import timezone
 
 from .. import realtime
+from ..errors import DomainError
 from ..models import (
     AppConfiguration,
     AuditEvent,
@@ -121,20 +122,14 @@ def occurred_at_max_age():
     return timedelta(hours=settings.OFFLINE_MAX_AGE_HOURS)
 
 
-class QueueError(Exception):
+class QueueError(DomainError):
     """A refused queue operation: HTTP ``status`` and a stable ``code`` (the client translates
     it), with ``extra`` data for the response (ids, numbers and states only): not_found,
     stale_status, transition_not_allowed, capacity_full, has_oil, not_editable,
     not_removable, already_undone, not_undoable, already_advanced, charges_closed, sian_line_sent."""
 
     def __init__(self, message, status=409, code="conflict", **extra):
-        super().__init__(message)
-        self.status = status
-        self.code = code
-        self.extra = extra
-
-    def as_dict(self):
-        return {"detail": str(self), "code": self.code, **self.extra}
+        super().__init__(status, code, message, **extra)
 
 
 def transitions_map():

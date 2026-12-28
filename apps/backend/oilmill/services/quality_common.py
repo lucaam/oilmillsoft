@@ -20,6 +20,7 @@ from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from django.utils import timezone
 from django.utils.dateparse import parse_date, parse_datetime
 
+from ..errors import DomainError
 from . import staff_alerts
 
 CENT = Decimal("0.01")
@@ -31,18 +32,11 @@ MAX_BACK_DAYS = 366
 EVENT = "quality.updated"
 
 
-class QualityError(Exception):
+class QualityError(DomainError):
     """A quality operation refused: HTTP ``status``, a stable ``code``, ``extra`` data (ids,
     codes, states and values as text, never a name)."""
 
-    def __init__(self, status, code, detail=None, **extra):
-        super().__init__(detail or "Operazione sulla qualità non consentita.")
-        self.status = status
-        self.code = code
-        self.extra = extra
-
-    def as_dict(self):
-        return {"detail": str(self), "code": self.code, **self.extra}
+    default_detail = "Operazione sulla qualità non consentita."
 
 
 def user_of(actor):

@@ -92,6 +92,7 @@ from django.utils import timezone
 from django.utils.dateparse import parse_date
 
 from .. import oil_categories as oc
+from ..errors import DomainError
 from ..models import (
     AdminPolicy,
     BottlingRun,
@@ -143,19 +144,11 @@ RETURN_IN_QUARANTINE = "return_in_quarantine"
 INVOICE_DOUBLE_COUNT = "invoice_double_count_unverified"
 
 
-class RetailError(Exception):
+class RetailError(DomainError):
     """A refused operation of the counter: HTTP ``status``, a stable ``code`` and ``extra`` (ids, units,
     amounts as strings). The views answer ``{"detail", "code", **extra}``."""
 
-    def __init__(self, http_status, code, detail=None, /, **extra):
-        # positional only, as EInvoiceError's: ``status`` in ``extra`` is a record's state
-        super().__init__(detail or "Operazione del banco non consentita.")
-        self.status = http_status
-        self.code = code
-        self.extra = extra
-
-    def as_dict(self):
-        return {"detail": str(self), "code": self.code, **self.extra}
+    default_detail = "Operazione del banco non consentita."
 
 
 def _from(exc):

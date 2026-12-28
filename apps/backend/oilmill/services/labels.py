@@ -71,6 +71,7 @@ from django.db.models import Q
 from django.utils import timezone
 
 from .. import oil_categories as oc
+from ..errors import DomainError
 from ..models import (
     AdminPolicy,
     AppConfiguration,
@@ -165,17 +166,10 @@ ARTICLE_TEXTS = {"name": 120, "brand": 120, "storage_text": 300, "organoleptic_t
 CERTIFIED_STATUSES = (SianOperation.STATUS_CONFIRMED, *SianOperation.SENT_STATUSES)
 
 
-class LabelError(Exception):
+class LabelError(DomainError):
     """A label operation refused: HTTP ``status``, a stable ``code``, ``extra`` (ids, codes, fields)."""
 
-    def __init__(self, status, code, detail=None, **extra):
-        super().__init__(detail or "Operazione sulle etichette non consentita.")
-        self.status = status
-        self.code = code
-        self.extra = extra
-
-    def as_dict(self):
-        return {"detail": str(self), "code": self.code, **self.extra}
+    default_detail = "Operazione sulle etichette non consentita."
 
 
 def _user(actor):

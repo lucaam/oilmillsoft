@@ -53,6 +53,7 @@ from django.db.models import F, IntegerField, Sum
 from django.utils import timezone
 
 from .. import oil_categories as oc
+from ..errors import DomainError
 from ..models import BottlingRun, FinishedGoodsMovement, PackagingFormat, StorageTank, TankMovement
 from . import sian_hooks, staff_alerts, stock
 from .audit import record as audit
@@ -73,17 +74,10 @@ SOURCE_ACTIONS = {FGM.KIND_PRODUCTION: "reverse_lot", FGM.KIND_WHOLESALE: "void_
                   FGM.KIND_RESTOCK: "retail_restock"}
 
 
-class FinishedGoodsError(Exception):
+class FinishedGoodsError(DomainError):
     """A movement of the finished product refused: HTTP ``status``, a stable ``code``, ``extra``."""
 
-    def __init__(self, status, code, detail=None, **extra):
-        super().__init__(detail or "Movimento del prodotto finito non consentito.")
-        self.status = status
-        self.code = code
-        self.extra = extra
-
-    def as_dict(self):
-        return {"detail": str(self), "code": self.code, **self.extra}
+    default_detail = "Movimento del prodotto finito non consentito."
 
 
 def text(value, places=CENT):

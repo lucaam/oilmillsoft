@@ -115,8 +115,7 @@ S = MemberShareMovement
 class CooperativeError(PurchaseError):
     """A refused operation of the cooperative (``PurchaseError``'s contract: ``{detail, code, ...}``)."""
 
-    def __init__(self, status, code, detail=None, **extra):
-        super().__init__(status, code, detail or "Operazione della cooperativa non consentita.", **extra)
+    default_detail = "Operazione della cooperativa non consentita."
 
 
 # --- shared -------------------------------------------------------------------------------------------

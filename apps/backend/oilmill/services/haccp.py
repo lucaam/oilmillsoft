@@ -72,6 +72,7 @@ from django.db.models import Count, Max, Q
 from django.utils import timezone
 from django.utils.dateparse import parse_date, parse_datetime
 
+from ..errors import DomainError
 from ..models import (
     AdminPolicy,
     BottlingRun,
@@ -118,18 +119,11 @@ K = ComplianceDocument
 OUTCOMES = {value for value, _label in HaccpEntry.OUTCOME_CHOICES}
 
 
-class HaccpError(Exception):
+class HaccpError(DomainError):
     """A refused HACCP operation: HTTP ``status``, a stable ``code`` and ``extra`` data (ids, codes,
     the errors per field). The views answer ``{"detail", "code", **extra}``."""
 
-    def __init__(self, status, code, detail=None, **extra):
-        super().__init__(detail or "Operazione HACCP non consentita.")
-        self.status = status
-        self.code = code
-        self.extra = extra
-
-    def as_dict(self):
-        return {"detail": str(self), "code": self.code, **self.extra}
+    default_detail = "Operazione HACCP non consentita."
 
 
 class _Invalid(ValueError):

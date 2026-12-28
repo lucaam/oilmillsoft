@@ -81,6 +81,7 @@ from django.utils import timezone
 from django.utils.crypto import salted_hmac
 from django.utils.dateparse import parse_date, parse_datetime
 
+from ..errors import DomainError
 from ..models import (
     AdminPolicy,
     AppConfiguration,
@@ -136,19 +137,9 @@ FASCICOLO_MAY_BE_REQUIRED = "fascicolo_may_be_required"
 UNMATCHED_CUSTOMER = "booking_unmatched_customer"
 
 
-class BookingError(Exception):
+class BookingError(DomainError):
     """A refused booking operation: HTTP ``status``, stable ``code`` (§3.4), ``extra`` (ids, states,
     counters and seconds only: never a name or a contact)."""
-
-    def __init__(self, http_status, code, detail, **extra):
-        super().__init__(detail)
-        self.status = http_status
-        self.code = code
-        self.detail = detail
-        self.extra = extra  # may hold the booking's own ``status``
-
-    def as_dict(self) -> dict:
-        return {"detail": self.detail, "code": self.code, **self.extra}
 
 
 def _invalid(errors, detail="Dati della prenotazione non validi."):

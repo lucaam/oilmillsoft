@@ -61,6 +61,7 @@ from django.db.models.functions import Coalesce, TruncDay, TruncMonth
 from django.utils import timezone
 from django.utils.dateparse import parse_date, parse_datetime
 
+from ..errors import DomainError
 from ..models import (
     AdminPolicy,
     ByProduct,
@@ -107,18 +108,11 @@ REPORT_KINDS = ("nocciolino", "other", "all")
 NOT_SOLID_BYPRODUCT = re.compile(r"\bsans[ae]\b|\bacqu[ae]\s+di\s+vegetazione\b", re.IGNORECASE)
 
 
-class ByProductError(Exception):
+class ByProductError(DomainError):
     """A refused by-product operation: HTTP ``status``, a stable ``code`` and ``extra`` data (ids,
     units, kg and amounts as strings). The views answer ``{"detail", "code", **extra}``."""
 
-    def __init__(self, status, code, detail=None, **extra):
-        super().__init__(detail or "Operazione sui sottoprodotti non consentita.")
-        self.status = status
-        self.code = code
-        self.extra = extra
-
-    def as_dict(self):
-        return {"detail": str(self), "code": self.code, **self.extra}
+    default_detail = "Operazione sui sottoprodotti non consentita."
 
 
 # --- values -------------------------------------------------------------------------------------

@@ -82,6 +82,7 @@ from django.db.models import Min, Sum
 from django.utils import timezone
 from django.utils.dateparse import parse_date
 
+from ..errors import DomainError
 from ..models import (
     VOID_FISCAL_CANCELLATION,
     VOID_KIND_CHOICES,
@@ -119,18 +120,11 @@ STATE_OPEN = "open"
 STATE_OVERDUE = "overdue"
 
 
-class CreditError(Exception):
+class CreditError(DomainError):
     """A credit operation refused: HTTP ``status``, a stable ``code``, ``extra`` data (ids
     and amounts as strings). The queue view answers ``{"detail", "code", **extra}``."""
 
-    def __init__(self, status, code, detail=None, **extra):
-        super().__init__(detail or "Operazione sui crediti non consentita.")
-        self.status = status
-        self.code = code
-        self.extra = extra
-
-    def as_dict(self):
-        return {"detail": str(self), "code": self.code, **self.extra}
+    default_detail = "Operazione sui crediti non consentita."
 
 
 # --- values --------------------------------------------------------------------------------

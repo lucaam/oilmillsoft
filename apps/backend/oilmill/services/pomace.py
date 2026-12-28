@@ -71,6 +71,7 @@ from django.db.models import Case, DecimalField, F, Sum, Value, When
 from django.db.models.functions import Coalesce
 from django.utils import timezone
 
+from ..errors import DomainError
 from ..models import (
     AdminPolicy,
     Campaign,
@@ -145,19 +146,12 @@ SIGNED_KG = Case(When(direction=PM.DIRECTION_OUT, then=-F("kg")), default=F("kg"
                  output_field=DecimalField(max_digits=14, decimal_places=2))
 
 
-class PomaceError(Exception):
+class PomaceError(DomainError):
     """A refused operation on the pomace, the vegetation water or the spreading: HTTP ``status``,
     a stable ``code`` and ``extra`` data (ids, kg, m³, codes and states only). The views answer
     ``{"detail", "code", **extra}``."""
 
-    def __init__(self, status, code, detail=None, **extra):
-        super().__init__(detail or "Operazione sui sottoprodotti non consentita.")
-        self.status = status
-        self.code = code
-        self.extra = extra
-
-    def as_dict(self):
-        return {"detail": str(self), "code": self.code, **self.extra}
+    default_detail = "Operazione sui sottoprodotti non consentita."
 
 
 # --- values -------------------------------------------------------------------------------------

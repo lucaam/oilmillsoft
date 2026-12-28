@@ -52,6 +52,7 @@ from django.db.models import Case, DecimalField, ExpressionWrapper, F, Q, Sum, V
 from django.db.models.functions import Coalesce
 from django.utils import timezone
 
+from ..errors import DomainError
 from ..models import (
     AdminPolicy,
     AppConfiguration,
@@ -153,18 +154,11 @@ SIGNED_LITERS = Case(
 )
 
 
-class StockError(Exception):
+class StockError(DomainError):
     """A stock operation refused: HTTP ``status``, a stable ``code``, ``extra`` data (ids,
     kg and litres as strings). The queue view answers ``{"detail", "code", **extra}``."""
 
-    def __init__(self, status, code, detail=None, **extra):
-        super().__init__(detail or "Operazione sulle giacenze non consentita.")
-        self.status = status
-        self.code = code
-        self.extra = extra
-
-    def as_dict(self):
-        return {"detail": str(self), "code": self.code, **self.extra}
+    default_detail = "Operazione sulle giacenze non consentita."
 
 
 # --- quantities, owners, dates ------------------------------------------------------------------

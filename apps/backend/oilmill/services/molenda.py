@@ -66,6 +66,7 @@ from decimal import ROUND_HALF_UP, Decimal
 from django.db import transaction
 from django.utils import timezone
 
+from ..errors import DomainError
 from ..models import (
     AdminPolicy,
     MillingBatch,
@@ -96,18 +97,11 @@ MAX_OVERRIDE_REASON = 200
 MIN_CONFIRMATION_REASON = 10  # a warning with ``reason_required`` (the rule of the other confirmations)
 
 
-class DeliveryError(Exception):
+class DeliveryError(DomainError):
     """A delivery refused: HTTP ``status``, a stable ``code`` and ``extra`` data (ids, kg,
     amounts and codes only)."""
 
-    def __init__(self, status, code, detail=None, **extra):
-        super().__init__(detail or "Consegna non consentita.")
-        self.status = status
-        self.code = code
-        self.extra = extra
-
-    def as_dict(self):
-        return {"detail": str(self), "code": self.code, **self.extra}
+    default_detail = "Consegna non consentita."
 
 
 def kg(value) -> Decimal:

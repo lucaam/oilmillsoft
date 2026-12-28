@@ -52,6 +52,7 @@ from django.db.models import DecimalField, Exists, Min, OuterRef, Prefetch, Q, S
 from django.db.models.functions import Coalesce
 from django.utils import timezone
 
+from ..errors import DomainError
 from ..models import (
     AdminPolicy,
     AppConfiguration,
@@ -137,17 +138,10 @@ ZERO = Decimal("0.00")
 CENT = Decimal("0.01")
 
 
-class ReconciliationError(Exception):
+class ReconciliationError(DomainError):
     """A refused reconciliation operation: HTTP ``status`` and a stable ``code``."""
 
-    def __init__(self, status, code, detail=None, **extra):
-        super().__init__(detail or "Operazione di riconciliazione non consentita.")
-        self.status = status
-        self.code = code
-        self.extra = extra
-
-    def as_dict(self):
-        return {"detail": str(self), "code": self.code, **self.extra}
+    default_detail = "Operazione di riconciliazione non consentita."
 
 
 def _text(value):

@@ -47,6 +47,7 @@ from django.db import IntegrityError, transaction
 from django.db.models import Min, Prefetch, Q
 from django.utils import timezone
 
+from ..errors import DomainError
 from ..models import (
     AdminPolicy,
     AppConfiguration,
@@ -85,19 +86,13 @@ KIND_AUTO_LINE = "auto"
 KIND_MANUAL_LINE = "manual"
 
 
-class ChargesError(Exception):
+class ChargesError(DomainError):
     """A refused price list or charges operation: HTTP ``status`` and a stable ``code``
     (``{detail, code}``): not_found, charges_closed, charges_open, charges_not_allowed,
     invalid_item, invalid_quantity, automatic_line, has_delivery, price_list_in_use."""
 
     def __init__(self, message, status=409, code="conflict", **extra):
-        super().__init__(message)
-        self.status = status
-        self.code = code
-        self.extra = extra
-
-    def as_dict(self):
-        return {"detail": str(self), "code": self.code, **self.extra}
+        super().__init__(status, code, message, **extra)
 
 
 def money(value) -> Decimal:

@@ -37,6 +37,7 @@ from django.db import transaction
 from django.db.models import Prefetch, Q
 from django.utils import timezone
 
+from ..errors import DomainError
 from ..models import AppConfiguration, DeliveryReceipt, PartitaCharge, PublicLink, QueueTicket, Weighing
 from ..public_payloads import (
     PORTAL_ETA_FIELDS,
@@ -70,19 +71,9 @@ ETA_CACHE_KEY = "portal:public-etas"
 ETA_CACHE_SECONDS = 15
 
 
-class PortalError(Exception):
+class PortalError(DomainError):
     """A refused portal request: ``{"detail", "code", **extra}`` with ``status`` (extra: only
     counters and seconds, never personal data)."""
-
-    def __init__(self, status, code, detail, **extra):
-        super().__init__(detail)
-        self.status = status
-        self.code = code
-        self.detail = detail
-        self.extra = extra
-
-    def as_data(self) -> dict:
-        return {"detail": self.detail, "code": self.code, **self.extra}
 
 
 def _pin_text(pin):

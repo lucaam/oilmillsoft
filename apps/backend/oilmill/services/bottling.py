@@ -65,6 +65,7 @@ from django.db.models import Max, Sum
 from django.utils import timezone
 
 from .. import oil_categories as oc
+from ..errors import DomainError
 from ..models import (
     AdminPolicy,
     BottlingOrder,
@@ -142,18 +143,11 @@ LOT_MAX_LENGTH = 20  # at the policy and at the TL alike (the SIAN length is not
 LOT_SAMPLE_YEAR = 2026
 
 
-class BottlingError(Exception):
+class BottlingError(DomainError):
     """A bottling operation refused: HTTP ``status``, a stable ``code``, ``extra`` data (ids,
     codes, kg and litres as strings, never a name)."""
 
-    def __init__(self, status, code, detail=None, **extra):
-        super().__init__(detail or "Operazione di confezionamento non consentita.")
-        self.status = status
-        self.code = code
-        self.extra = extra
-
-    def as_dict(self):
-        return {"detail": str(self), "code": self.code, **self.extra}
+    default_detail = "Operazione di confezionamento non consentita."
 
 
 def liters(value) -> Decimal:

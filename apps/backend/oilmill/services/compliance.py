@@ -79,6 +79,7 @@ from django.db.models.functions import Coalesce, NullIf, Replace, Upper
 from django.utils import timezone
 from django.utils.dateparse import parse_date
 
+from ..errors import DomainError
 from ..models import (
     AdminPolicy,
     AppConfiguration,
@@ -205,19 +206,12 @@ POLICY_FIELDS = AdminPolicy.SECTIONS["compliance"]
 THRESHOLD_TEXT_FIELDS = ("source_title", "source_url", "notes")
 
 
-class ComplianceError(Exception):
+class ComplianceError(DomainError):
     """A start, an edit or a correction refused by the compliance rules: HTTP ``status``, a
     stable ``code`` and ``extra`` data (ids, kg as strings, codes and flags only). The queue
     view answers ``{"detail", "code", **extra}`` with ``status``."""
 
-    def __init__(self, status, code, detail=None, **extra):
-        super().__init__(detail or "Operazione non consentita dalle regole di conformità.")
-        self.status = status
-        self.code = code
-        self.extra = extra
-
-    def as_dict(self):
-        return {"detail": str(self), "code": self.code, **self.extra}
+    default_detail = "Operazione non consentita dalle regole di conformità."
 
 
 def current_policy():

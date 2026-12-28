@@ -32,6 +32,7 @@ from django.db import models, transaction
 from django.utils import timezone
 from django.utils.dateparse import parse_date
 
+from ..errors import DomainError
 from ..models import AdminPolicy, MillingTemperatureReading, SpreadingRuleSet
 from .audit import record as audit
 
@@ -54,17 +55,11 @@ TITLES = {
 }
 
 
-class PolicyError(Exception):
+class PolicyError(DomainError):
     """A refused PATCH of a section: HTTP ``status``, ``code`` and the ``errors`` per field."""
 
     def __init__(self, status, code, detail, errors=None):
-        super().__init__(detail)
-        self.status = status
-        self.code = code
-        self.errors = errors or {}
-
-    def as_dict(self):
-        return {"detail": str(self), "code": self.code, "errors": self.errors}
+        super().__init__(status, code, detail, errors=errors or {})
 
 
 class _Invalid(ValueError):
