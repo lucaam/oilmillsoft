@@ -28,7 +28,7 @@ from django.conf import settings
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 from rest_framework import status
-from rest_framework.exceptions import APIException, ErrorDetail
+from rest_framework.exceptions import APIException
 from rest_framework.response import Response
 from rest_framework.utils.encoders import JSONEncoder
 
@@ -80,10 +80,6 @@ class IdempotencyKeyInvalid(APIException):
     status_code = status.HTTP_400_BAD_REQUEST
     default_code = "idempotency_key_invalid"
     default_detail = "Idempotency-Key non valida: serve un UUID v4."
-
-    def __init__(self):
-        super().__init__()
-        self.detail = {"detail": ErrorDetail(self.default_detail, code=self.default_code), "code": self.default_code}
 
 
 def parse_key(value):
