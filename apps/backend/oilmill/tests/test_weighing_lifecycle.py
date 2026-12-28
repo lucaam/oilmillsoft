@@ -103,7 +103,8 @@ def test_api_creates_are_manual_whatever_the_source_sent(client):
     customer = CustomerFactory()
     payload = {"customer_id": customer.id, "source": "scale_device", "source_ref": "scale:42", "raw": {"x": 1},
                "occurred_at": "2026-11-12T09:00:00+01:00", "net_kg": "300.000"}
-    response = _post(client, "/api/v1/weighings/", payload)
+    assert _post(client, "/api/v1/weighings/", payload).status_code == 405  # the router's create is gone
+    response = _post(client, "/api/v1/weighings/manual/", payload)
     assert response.status_code == 201, response.content
     weighing = Weighing.objects.get(pk=response.json()["id"])
     assert (weighing.source, weighing.source_ref, weighing.raw) == ("manual", "", {})

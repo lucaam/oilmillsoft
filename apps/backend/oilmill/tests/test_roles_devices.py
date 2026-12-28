@@ -48,10 +48,11 @@ def test_nobody_creates_an_already_validated_weighing(forklift_client):
     customer = CustomerFactory()
     payload = {"customer_id": customer.id, "source": "manual", "occurred_at": "2026-11-12T09:00:00+01:00", "net_kg": "300.000"}
 
-    priced = _json(forklift_client, "post", "/api/v1/weighings/", {**payload, "applied_price_per_kg": "0.00", "is_validated": True})
+    priced = _json(forklift_client, "post", "/api/v1/weighings/manual/", {**payload, "applied_price_per_kg": "0.00", "is_validated": True})
     assert priced.status_code == 403
 
-    response = _json(forklift_client, "post", "/api/v1/weighings/", {**payload, "is_validated": True, "validated_at": "2026-11-12T09:05:00+01:00"})
+    response = _json(forklift_client, "post", "/api/v1/weighings/manual/",
+                     {**payload, "is_validated": True, "validated_at": "2026-11-12T09:05:00+01:00"})
     assert response.status_code == 201, response.content
     weighing = Weighing.objects.get(pk=response.json()["id"])
     assert weighing.is_validated is False and weighing.validated_at is None

@@ -467,7 +467,7 @@ def test_absurd_kilos_for_a_manual_partita_are_a_400_not_a_500(tablet):
     customer = CustomerFactory()
     response = _post(tablet, "/api/v1/queue-tickets/enqueue-customer/", {"customer_id": customer.id, "olives_kg": "1e30"})
     assert response.status_code == 400
-    assert "olives_kg" in response.json()["detail"]
+    assert (response.json()["code"], response.json()["field"]) == ("invalid_kg", "olives_kg")
     assert not QueueTicket.objects.filter(customer=customer).exists()
 
 
