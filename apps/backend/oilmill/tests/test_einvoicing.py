@@ -14,6 +14,7 @@ from django.utils import timezone
 from oilmill.models import (
     AdminPolicy,
     AuditEvent,
+    Counter,
     EInvoice,
     EInvoiceSeries,
     FiscalDocument,
@@ -210,6 +211,19 @@ def test_the_customer_refusals(office, mill, change, code, fields):
     assert response.json()["code"] == code, response.json()
     if fields is not None:
         assert response.json()["fields"] == fields
+
+
+def test_an_invoice_to_a_foreign_customer_names_the_other_way_and_consumes_no_number(office, mill):
+    year = timezone.localdate().year
+    draft = h.free_draft(h.company_customer(country_code="DE"), [{"description": "Molitura", "unit_price": "52.00",
+                                                                  "vat_rate": "4.00"}])
+    response = post(office, f"{URL}{draft.id}/generate/", {})
+    assert (response.status_code, response.json()["code"]) == (409, "foreign_customer_not_supported")
+    assert response.json()["detail"] == (
+        "Le fatture a clienti esteri non sono ancora gestite: emettila con il programma del commercialista o "
+        "dell'intermediario e registrala in Documenti fiscali > Nuovo documento, collegandola alla vendita.")
+    assert EInvoice.objects.get(pk=draft.id).number is None
+    assert not Counter.objects.filter(key__in=[f"einvoice:A:{year}", "einvoice:progressive"], value__gt=0).exists()
 
 
 def test_the_mill_fiscal_data_is_required(office, mill):

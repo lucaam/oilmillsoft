@@ -103,6 +103,9 @@ RESEND_DAYS = 5
 # the lines of goods: a TD24 names their DDT (review F-3; wave H, WH-P: the bulk oil sold)
 GOODS_KINDS = (EInvoiceLine.KIND_FREE, EInvoiceLine.KIND_BYPRODUCT, EInvoiceLine.KIND_OIL_SALE)
 CAUSALE_LENGTH = 200
+# the invoices to foreign customers (N3.x, VIES, INTRASTAT) are a package of their own
+FOREIGN_CUSTOMER = ("Le fatture a clienti esteri non sono ancora gestite: emettila con il programma del commercialista o "
+                    "dell'intermediario e registrala in Documenti fiscali > Nuovo documento, collegandola alla vendita.")
 
 
 def _error(status, code, detail, /, **extra):
@@ -132,7 +135,7 @@ def _parties(einvoice, config):
     if parties.is_public_administration(customer):
         errors.append(_error(409, "pa_not_supported", "Le fatture alla pubblica amministrazione non sono gestite."))
     if parties.is_foreign(customer):
-        errors.append(_error(409, "foreign_customer_not_supported", "I clienti esteri non sono ancora gestiti."))
+        errors.append(_error(409, "foreign_customer_not_supported", FOREIGN_CUSTOMER))
     other, missing, checksum = parties.customer_party(customer, seller=einvoice.self_invoice)
     warnings.extend(checksum)
     if missing:
