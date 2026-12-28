@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useState } from 'react'
 import { Alert, Button, Group, Modal, Stack, TextInput } from '@mantine/core'
-import { IconAlertTriangle, IconFileText } from '@tabler/icons-react'
+import { IconAlertTriangle } from '@tabler/icons-react'
 import { useTranslation } from 'react-i18next'
 import { can } from '../../capabilities'
 import { apiRequest } from '../../lib/api'
@@ -153,7 +153,7 @@ export default function useCustomerDocumentActions({ user, onChanged } = {}) {
       },
       description: t('compliance.document.action_description'),
       type: 'button',
-      icon: IconFileText,
+      icon: 'document', // an EUI icon name while the weighings are on the EUI table
       'data-test-subj': 'custdoc-open',
       available: (weighing) => Number.isInteger(weighing?.id) && !weighing.provisional,
       enabled: () => !offline,
