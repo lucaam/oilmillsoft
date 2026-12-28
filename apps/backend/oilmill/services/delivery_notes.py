@@ -76,7 +76,7 @@ def parse_day(value, field="issued_on"):
     try:
         return date.fromisoformat(str(value).strip())
     except ValueError:
-        raise BottlingError(400, "invalid_date", f"{field}: una data AAAA-MM-GG.", field=field) from None
+        raise BottlingError(400, "invalid_date", "Indica una data AAAA-MM-GG.", field=field) from None
 
 
 def issue_day(value, backdate_reason) -> tuple:

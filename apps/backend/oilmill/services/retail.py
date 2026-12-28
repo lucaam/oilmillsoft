@@ -120,14 +120,14 @@ def _bool(value, field):
     if value in (None, ""):
         return False
     if not isinstance(value, bool):
-        raise RetailError(400, "invalid_boolean", f"{field}: vero o falso.", field=field)
+        raise RetailError(400, "invalid_boolean", "Indica vero o falso.", field=field)
     return value
 
 
 def _optional_text(value, field, maximum=NOTES_MAX):
     value = value.strip() if isinstance(value, str) else ""
     if len(value) > maximum:
-        raise RetailError(400, f"invalid_{field}", f"{field}: al massimo {maximum} caratteri.", field=field)
+        raise RetailError(400, f"invalid_{field}", f"Al massimo {maximum} caratteri.", field=field)
     return value
 
 
@@ -276,7 +276,7 @@ def _parse_lines(raw):
             # never bulk oil to the final consumer: packages of at most 5 L with a closure lost at the
             # opening (Reg. UE 2022/2104 art. 4 par. 1)
             raise RetailError(409, "bulk_to_consumer_forbidden",
-                              "Lo sfuso non si vende al consumatore finale (Reg. UE 2022/2104 art. 4).",
+                              "Lo sfuso non si vende al consumatore finale.",
                               field="lines.tank_id", index=index)
         units = _units(entry.get("units"), "lines.units")
         if entry.get("byproduct_id") not in (None, ""):
@@ -327,7 +327,7 @@ def _check_lot(run, article, fmt, to_confirm):
     if category == oc.PENDING:
         # guida SIAN v6 §7.7 p. 56: the oil "in attesa di classificazione" is the oil not yet put on sale
         raise RetailError(409, "sale_category_not_retail",
-                          f"Il lotto {run.lot_code} è in attesa di classificazione: non si vende (guida SIAN v6 p. 56).",
+                          f"Il lotto {run.lot_code} è in attesa di classificazione: non si vende.",
                           run_id=run.id, category=category, problem=CATEGORY_PENDING)
     if category not in oc.PACKAGEABLE:
         raise RetailError(409, "sale_category_not_retail", f"Il lotto {run.lot_code} ({oc.label(category)}) non si vende al consumatore.",
@@ -344,7 +344,8 @@ def _check_byproduct(product, policy, to_confirm, informative):
         raise RetailError(409, "product_is_waste", f"{product.code} è classificato come rifiuto: non si vende.", byproduct_id=product.id)
     if product.classification == ByProduct.CLASSIFICATION_UNVERIFIED:
         if policy.byproduct_unverified_sale == AdminPolicy.BYPRODUCT_SALE_BLOCK:
-            raise RetailError(409, "product_unverified", f"{product.code} non è verificato come sottoprodotto (art. 184-bis).",
+            # D.Lgs. 152/2006 art. 184-bis: a by-product not verified as such may be a waste
+            raise RetailError(409, "product_unverified", f"{product.code} non è verificato come sottoprodotto: la vendita è bloccata.",
                               byproduct_id=product.id)
         warning = {"code": byproducts.UNVERIFIED_WARNING, "severity": "warning", "byproduct_id": product.id}
         (to_confirm if policy.byproduct_unverified_sale == AdminPolicy.BYPRODUCT_SALE_CONFIRM else informative).append(warning)

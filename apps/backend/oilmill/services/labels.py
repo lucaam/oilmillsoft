@@ -123,7 +123,7 @@ def _as_id(value):
 def _bool(data, field):
     value = data[field]
     if not isinstance(value, bool):
-        raise LabelError(400, "invalid_article", f"{field}: vero o falso.", field=field)
+        raise LabelError(400, "invalid_article", "Indica vero o falso.", field=field)
     return value
 
 
@@ -287,11 +287,11 @@ def legibility(on=None) -> dict:
 
 def _nutrition(value):
     if not isinstance(value, dict):
-        raise LabelError(400, "invalid_article", "nutrition: i valori per 100 ml.", field="nutrition")
+        raise LabelError(400, "invalid_article", "Indica i valori nutrizionali per 100 ml.", field="nutrition")
     allowed = {key for key, _label, _unit in NUTRITION_FIELDS}
     unknown = sorted(set(value) - allowed)
     if unknown:
-        raise LabelError(400, "invalid_article", f"nutrition: voci non ammesse: {', '.join(unknown)}.", field="nutrition")
+        raise LabelError(400, "invalid_article", f"Voci nutrizionali non ammesse: {', '.join(unknown)}.", field="nutrition")
     parsed = {}
     for key, raw in value.items():
         if raw in (None, ""):
@@ -311,7 +311,7 @@ def _article_values(data, *, creating):
     if creating:
         for field in ("code", "name", "category", "format_id"):
             if data.get(field) in (None, ""):
-                raise LabelError(400, "invalid_article", f"{field}: obbligatorio.", field=field)
+                raise LabelError(400, "invalid_article", "Campo obbligatorio.", field=field)
     values = {}
     if "code" in data:
         code = data["code"].strip().upper() if isinstance(data["code"], str) else ""
@@ -571,7 +571,7 @@ def save_text(kind, data, *, actor, pk=None):
     for field in ("is_active", "verified"):
         if field in data:
             if not isinstance(data[field], bool):
-                raise LabelError(400, "invalid_label_text", f"{field}: vero o falso.", field=field)
+                raise LabelError(400, "invalid_label_text", "Indica vero o falso.", field=field)
             values[field] = data[field]
     if pk is None and (key not in values or "text" not in values):
         raise LabelError(400, "invalid_label_text", f"{key} e text: obbligatori.", field=key if key not in values else "text")
@@ -646,17 +646,17 @@ def grid(template) -> tuple:
 
 def _fields_value(value):
     if not isinstance(value, dict):
-        raise LabelError(400, "invalid_template", "fields: per campo {panel, size_pt}.", field="fields")
+        raise LabelError(400, "invalid_template", "Indica per ogni campo dell'etichetta il pannello e il corpo.", field="fields")
     unknown = sorted(set(value) - set(FIELDS))
     if unknown:
         raise LabelError(400, "invalid_template", f"Campi dell'etichetta non ammessi: {', '.join(unknown)}.", field="fields")
     parsed = {}
     for field, config in value.items():
         if not isinstance(config, dict):
-            raise LabelError(400, "invalid_template", f"{field}: {{panel, size_pt}}.", field="fields")
+            raise LabelError(400, "invalid_template", f"Il campo {field} indica il pannello e il corpo.", field="fields")
         panel = config.get("panel", FIELDS[field][0])
         if panel not in PANELS:
-            raise LabelError(400, "invalid_template", f"{field}: pannello front o back.", field="fields")
+            raise LabelError(400, "invalid_template", f"Il campo {field} va sul fronte o sul retro.", field="fields")
         if field in FRONT_FIXED and panel != FRONT:
             raise LabelError(400, "invalid_template", "Nome, denominazione e quantità stanno sul fronte.", field="fields", item=field)
         size = _decimal(config.get("size_pt", FIELDS[field][1]), f"{field}.size_pt", places=TENTH, code="invalid_template",
@@ -674,7 +674,7 @@ def _template_values(data, *, creating):
     if creating:
         for field in ("code", "name", "width_mm", "height_mm"):
             if data.get(field) in (None, ""):
-                raise LabelError(400, "invalid_template", f"{field}: obbligatorio.", field=field)
+                raise LabelError(400, "invalid_template", "Campo obbligatorio.", field=field)
     values = {}
     if "code" in data:
         code = data["code"].strip().upper() if isinstance(data["code"], str) else ""
@@ -695,7 +695,7 @@ def _template_values(data, *, creating):
         values["fields"] = _fields_value(data["fields"])
     if "is_active" in data:
         if not isinstance(data["is_active"], bool):
-            raise LabelError(400, "invalid_template", "is_active: vero o falso.", field="is_active")
+            raise LabelError(400, "invalid_template", "Indica vero o falso.", field="is_active")
         values["is_active"] = data["is_active"]
     return values
 
@@ -1125,8 +1125,7 @@ def compose(run, fmt, article, template, *, policy=None, best_before_style="day"
         origin_size, denomination_size = Decimal(origin["size_pt"]), Decimal(fields["denomination"]["size_pt"])
         if origin_size < minimum and not (fields["denomination"]["panel"] == FRONT and origin_size >= denomination_size):
             raise LabelError(409, "origin_text_too_small",
-                             f"L'origine a {origin_size} pt è sotto il minimo di {minimum} pt (x-height {legible['x_height_em']} em, "
-                             f"{legible['threshold_mm']} mm).", size_pt=str(origin_size), min_body_pt=str(minimum),
+                             f"L'origine a {origin_size} pt è sotto il minimo di {minimum} pt.", size_pt=str(origin_size), min_body_pt=str(minimum),
                              x_height_em=legible["x_height_em"], threshold_mm=legible["threshold_mm"])
         below = [field for field in MANDATORY if blocks[field] and Decimal(fields[field]["size_pt"]) < minimum]
         if below:
@@ -1200,7 +1199,7 @@ def _print_inputs(data):
             raise LabelError(400, "invalid_print", "Formato non trovato.", field="format_id")
     style = data.get("best_before_style") or "day"
     if style not in ("day", "month"):
-        raise LabelError(400, "invalid_print", "best_before_style: day o month.", field="best_before_style")
+        raise LabelError(400, "invalid_print", "Il termine minimo si stampa per giorno (day) o per mese (month).", field="best_before_style")
     return run, fmt, article, template, style
 
 
@@ -1212,7 +1211,7 @@ def _counts(data, run, fmt):
     spare = data.get("spare") or 0
     for field, value, low in (("units", units, 1), ("spare", spare, 0)):
         if isinstance(value, bool) or not isinstance(value, int) or value < low:
-            raise LabelError(400, "invalid_print", f"{field}: un intero{' maggiore di zero' if low else ''}.", field=field)
+            raise LabelError(400, "invalid_print", f"Indica un intero{' maggiore di zero' if low else ''}.", field=field)
     if units + spare > MAX_LABELS:
         raise LabelError(400, "invalid_print", f"Al massimo {MAX_LABELS} etichette per stampa.", field="units")
     return units, spare
@@ -1339,4 +1338,4 @@ def parse_day(value, field):
     try:
         return date.fromisoformat(str(value).strip())
     except ValueError:
-        raise LabelError(400, "invalid_date", f"{field}: una data AAAA-MM-GG.", field=field) from None
+        raise LabelError(400, "invalid_date", "Indica una data AAAA-MM-GG.", field=field) from None

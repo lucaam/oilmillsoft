@@ -173,17 +173,17 @@ POLICY_BOOLEANS = ("bottling_autoclose", "bottling_default_labelled")
 def _decimal(value, places, field, *, upper=None):
     """A positive decimal of at most ``places`` decimals, below ``upper``."""
     if value is None or isinstance(value, bool) or value == "":
-        raise BottlingError(400, "invalid_quantity", f"{field}: indica un valore maggiore di zero.", field=field)
+        raise BottlingError(400, "invalid_quantity", "Indica un valore maggiore di zero.", field=field)
     try:
         number = Decimal(str(value).strip().replace(",", "."))
     except (InvalidOperation, TypeError, ValueError):
-        raise BottlingError(400, "invalid_quantity", f"{field}: valore non valido.", field=field) from None
+        raise BottlingError(400, "invalid_quantity", "Valore non valido.", field=field) from None
     if not number.is_finite():
-        raise BottlingError(400, "invalid_quantity", f"{field}: valore non valido.", field=field)
+        raise BottlingError(400, "invalid_quantity", "Valore non valido.", field=field)
     if number != number.quantize(places):
-        raise BottlingError(400, "invalid_decimal", f"{field}: al massimo {abs(places.as_tuple().exponent)} decimali.", field=field)
+        raise BottlingError(400, "invalid_decimal", f"Al massimo {abs(places.as_tuple().exponent)} decimali.", field=field)
     if number <= 0 or (upper is not None and number >= upper):
-        raise BottlingError(400, "invalid_quantity", f"{field}: valore fuori intervallo.", field=field)
+        raise BottlingError(400, "invalid_quantity", "Valore fuori intervallo.", field=field)
     return number.quantize(places)
 
 
@@ -306,7 +306,7 @@ def _format_values(data, *, creating):
     if creating:
         for field in ("code", "name", "kind", "capacity_liters"):
             if data.get(field) in (None, ""):
-                raise BottlingError(400, "invalid_format", f"{field}: obbligatorio.", field=field)
+                raise BottlingError(400, "invalid_format", "Campo obbligatorio.", field=field)
     if "code" in data:
         code = data["code"].strip().upper() if isinstance(data["code"], str) else ""
         if not code or len(code) > 16 or not re.match(r"^[A-Z0-9_\-]+$", code):
@@ -324,12 +324,12 @@ def _format_values(data, *, creating):
     if "capacity_liters" in data:
         capacity = _decimal(data["capacity_liters"], MILLI, "capacity_liters", upper=Decimal("1000"))
         if capacity < MIN_CAPACITY:  # one unit would be 0.00 L: a TL of it would have no litres
-            raise BottlingError(400, "invalid_quantity", "capacity_liters: almeno 0,01 L.", field="capacity_liters")
+            raise BottlingError(400, "invalid_quantity", "La capacità è di almeno 0,01 L.", field="capacity_liters")
         values["capacity_liters"] = capacity
     for field in ("for_catering", "is_active", "anti_refill_closure"):
         if field in data:
             if not isinstance(data[field], bool):
-                raise BottlingError(400, "invalid_format", f"{field}: vero o falso.", field=field)
+                raise BottlingError(400, "invalid_format", "Indica vero o falso.", field=field)
             values[field] = data[field]
     if "environmental_label" in data:
         values["environmental_label"] = _environmental_label(data["environmental_label"])
@@ -360,7 +360,7 @@ def _environmental_label(value) -> list:
         for key in ENVIRONMENTAL_KEYS:
             item = row.get(key, "")
             if not isinstance(item, str) or len(item.strip()) > 120:
-                raise BottlingError(400, "invalid_format", f"{key}: un testo di al massimo 120 caratteri.", field="environmental_label",
+                raise BottlingError(400, "invalid_format", "Ogni testo del componente ha al massimo 120 caratteri.", field="environmental_label",
                                     index=index)
             clean[key] = item.strip()
         if not clean["component"] or not clean["material_code"]:
@@ -446,7 +446,7 @@ def positive_int(value, field, *, index=None):
         value = int(value.strip())
     if not isinstance(value, int) or value <= 0 or value > MAX_UNITS:
         extra = {"field": field} if index is None else {"field": field, "index": index}
-        raise BottlingError(400, "invalid_quantity", f"{field}: un intero maggiore di zero.", **extra)
+        raise BottlingError(400, "invalid_quantity", "Indica un intero maggiore di zero.", **extra)
     return value
 
 
@@ -786,7 +786,7 @@ def unclassified_confirmation(warnings, acknowledge) -> None:
     pending = [warning for warning in warnings if warning["code"] == UNCLASSIFIED_WARNING]
     if pending and UNCLASSIFIED_WARNING not in set(acknowledge or ()):
         raise BottlingError(409, "confirmation_required",
-                            "Olio in attesa di classificazione: conferma per confezionarlo (domanda aperta all'ICQRF).",
+                            "Olio in attesa di classificazione: conferma per confezionarlo.",
                             warnings=pending)
 
 
@@ -924,7 +924,7 @@ def _record_lot(order_id, *, tank_id, bulk_kg, lines, performed_at=None, categor
     if labelled is None:
         labelled = policy.bottling_default_labelled
     if not isinstance(labelled, bool):
-        raise BottlingError(400, "invalid_labelled", "labelled: vero (TL) o falso (TL1).", field="labelled")
+        raise BottlingError(400, "invalid_labelled", "Indica se le confezioni sono etichettate: vero (TL) o falso (TL1).", field="labelled")
     moment, reason, late = stock.registration_moment(performed_at, reason, operation="bottling")
     performed_on = timezone.localtime(moment).date()
     best_before = _best_before(best_before, performed_on)

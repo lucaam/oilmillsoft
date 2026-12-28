@@ -360,7 +360,8 @@ def _check_contract(contract, codes=frozenset()):
     if contract.end_date < contract.start_date:
         raise PurchaseError(400, "invalid_dates", "La fine del contratto non precede l'inizio.", field="end_date")
     if contract.price_mode == C.PRICE_TO_BE_FIXED and not contract.price_criterion:
-        raise PurchaseError(400, "price_criterion_required", "Un prezzo da determinare indica il criterio (art. 3 c. 2).",
+        # D.Lgs. 198/2021 art. 3 c. 2: a price to be fixed names its criterion
+        raise PurchaseError(400, "price_criterion_required", "Un prezzo da determinare indica il criterio.",
                             field="price_criterion")
     warnings = []
     warning = duration_warning(contract.start_date, contract.end_date, contract.derogation_reason)
@@ -679,8 +680,9 @@ def contract_warnings(kind, supplier, contract, day, kg, policy, *, exclude_inta
     if contract is None:
         mode = policy.purchase_contract_required
         if mode == AdminPolicy.CONTRACT_BLOCK:
-            raise PurchaseError(409, CONTRACT_MISSING, "Nessun contratto scritto con il fornitore per questa consegna "
-                                "(D.Lgs. 198/2021 art. 3): la regola del frantoio la blocca.", supplier_id=supplier.id)
+            # D.Lgs. 198/2021 art. 3: the written contract
+            raise PurchaseError(409, CONTRACT_MISSING, "Nessun contratto scritto con il fornitore per questa consegna: "
+                                "la regola del frantoio la blocca.", supplier_id=supplier.id)
         return [{"code": CONTRACT_MISSING, "severity": "warning", "confirm": mode == AdminPolicy.CONTRACT_CONFIRM,
                  "policy": mode}]
     warnings = []

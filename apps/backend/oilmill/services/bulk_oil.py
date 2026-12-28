@@ -228,13 +228,14 @@ def _from_supplier(data, *, kg, unit_price, notes, moment, codes, actor):
         contract = _contract(data, supplier.id, PurchaseContract.SUBJECT_BULK_OIL)
         area = countries.counterparty_area(supplier)
         if certification and area == countries.AREA_EXTRA_EU:
-            raise PurchaseError(409, "dop_code_not_allowed", "Il C2 non è utilizzabile per l'olio DOP/IGP (guida SIAN v6 §11.2).",
+            # guida SIAN v6 §11.2: the C2 (oil from a third country) is not for the DOP/IGP circuit
+            raise PurchaseError(409, "dop_code_not_allowed", "Il C2 non si usa per l'olio DOP/IGP.",
                                 code_sian="C2")
         policy = AdminPolicy.get_current()
         group = (is_organic, certification, name)
         if declared_code:
             if declared_code not in {str(number) for number in range(1, 15)}:
-                raise PurchaseError(400, "invalid_value", "origin_code: una macro-area SIAN da 1 a 14.", field="origin_code")
+                raise PurchaseError(400, "invalid_value", "L'origine è una macro-area SIAN da 1 a 14.", field="origin_code")
             declared = (declared_code, declared_specific)
         else:
             declared = sources.area_origin(area, supplier.country_code, group, policy)
@@ -518,7 +519,7 @@ def record_bulk_sale(data, *, actor):
                 # guida SIAN v6 §7.7 p. 56: the oil "in attesa di classificazione" is not put on sale, whatever the
                 # policy (``bulk_sale_unclassified`` keeps ``block`` only)
                 raise PurchaseError(409, "category_unclassified_sale",
-                                    "L'olio della botte è in attesa di classificazione: non si vende (guida SIAN v6 p. 56).",
+                                    "L'olio della botte è in attesa di classificazione: non si vende.",
                                     tank_id=line["tank_id"])
         reason = _confirmations(warnings, codes, data)
         from .sian import sources

@@ -340,7 +340,7 @@ def record(data, *, actor):
     reason = _reason(data.get("reason"), required=kind in REASON_KINDS)
     acknowledge = data.get("acknowledge")
     if acknowledge is not None and (not isinstance(acknowledge, list) or not all(isinstance(code, str) for code in acknowledge)):
-        raise FinishedGoodsError(400, "invalid_acknowledge", "acknowledge: un elenco di codici.", field="acknowledge")
+        raise FinishedGoodsError(400, "invalid_acknowledge", "Le conferme sono un elenco di codici.", field="acknowledge")
     counterparty, number, day = _return_party(data)
     return record_movement(run_id, data.get("format_id"), kind=kind, units=data.get("units"), occurred_at=data.get("occurred_at"),
                            actor=actor, reason=reason, tank=data.get("tank_id"), kg=data.get("kg"),
@@ -354,7 +354,7 @@ def _return_party(data):
 
     customer_id = as_id(data.get("customer_id"))
     if data.get("customer_id") not in (None, "") and customer_id is None:
-        raise FinishedGoodsError(400, "invalid_customer", "customer_id: un id.", field="customer_id")
+        raise FinishedGoodsError(400, "invalid_customer", "Cliente non valido.", field="customer_id")
     customer = None
     if customer_id is not None:
         customer = Customer.objects.filter(pk=customer_id).first()
@@ -362,16 +362,16 @@ def _return_party(data):
             raise FinishedGoodsError(400, "invalid_customer", "Cliente non trovato.", field="customer_id")
     number = data.get("document_number") or ""
     if not isinstance(number, str) or len(number.strip()) > 40:
-        raise FinishedGoodsError(400, "invalid_document", "document_number: al massimo 40 caratteri.", field="document_number")
+        raise FinishedGoodsError(400, "invalid_document", "Il numero del documento ha al massimo 40 caratteri.", field="document_number")
     number = number.strip()
     day = None
     if data.get("document_date") not in (None, ""):
         try:
             day = date.fromisoformat(str(data["document_date"]).strip())
         except ValueError:
-            raise FinishedGoodsError(400, "invalid_date", "document_date: una data AAAA-MM-GG.", field="document_date") from None
+            raise FinishedGoodsError(400, "invalid_date", "La data del documento è nel formato AAAA-MM-GG.", field="document_date") from None
         if day > timezone.localdate():
-            raise FinishedGoodsError(400, "invalid_date", "document_date: la data non può essere futura.", field="document_date")
+            raise FinishedGoodsError(400, "invalid_date", "La data del documento non può essere futura.", field="document_date")
     if number and customer is None:
         raise FinishedGoodsError(400, "invalid_customer", "Il documento di un reso nomina il cliente che lo emette.",
                                  field="customer_id")

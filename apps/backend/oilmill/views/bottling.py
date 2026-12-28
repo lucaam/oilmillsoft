@@ -69,7 +69,7 @@ def parse_moment(value, field="performed_at"):
     except ValueError:
         parsed = None
     if parsed is None:
-        raise BottlingError(400, "invalid_date", f"{field}: una data AAAA-MM-GG, con l'ora facoltativa (AAAA-MM-GGTHH:MM).",
+        raise BottlingError(400, "invalid_date", "Indica una data AAAA-MM-GG, con l'ora facoltativa (AAAA-MM-GGTHH:MM).",
                             field=field)
     if hasattr(parsed, "tzinfo") and hasattr(parsed, "hour") and timezone.is_naive(parsed):
         parsed = timezone.make_aware(parsed)
@@ -281,7 +281,7 @@ class BottlingOrdersView(APIView):
         wanted = request.query_params.get("status")
         if wanted:
             if wanted not in ORDER_STATUSES:
-                raise BottlingError(400, "invalid_parameter", f"status: {', '.join(ORDER_STATUSES)}.", field="status")
+                raise BottlingError(400, "invalid_parameter", f"Stato non valido: {', '.join(ORDER_STATUSES)}.", field="status")
             queryset = queryset.filter(status=wanted)
         return paginate(self, request, queryset, orders_payload)
 
@@ -499,7 +499,7 @@ class DeliveryNotesView(NoStoreMixin, APIView):
         wanted = request.query_params.get("status")
         if wanted:
             if wanted not in NOTE_STATUSES:
-                raise BottlingError(400, "invalid_parameter", f"status: {', '.join(NOTE_STATUSES)}.", field="status")
+                raise BottlingError(400, "invalid_parameter", f"Stato non valido: {', '.join(NOTE_STATUSES)}.", field="status")
             queryset = queryset.filter(status=wanted)
         return paginate(self, request, queryset, notes_payload)
 
