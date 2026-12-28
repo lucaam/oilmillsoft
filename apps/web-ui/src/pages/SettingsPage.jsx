@@ -288,7 +288,7 @@ export default function SettingsPage({ user, refreshUser }) {
                 description={t('settings.autoclose_help')}
                 checked={autoCloseFullscreenViews}
                 onChange={(event) => setAutoCloseFullscreenViews(event.currentTarget.checked)}
-                wrapperProps={{ 'data-test-subj': 'settings-autoclose' }}
+                data-test-subj="settings-autoclose"
               />
               <Text size="sm" fw={500}>{t('settings.notifications')}</Text>
               <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="xs">
@@ -298,7 +298,7 @@ export default function SettingsPage({ user, refreshUser }) {
                     label={t(notificationLabelKey(type))}
                     checked={userPrefs.includes(type)}
                     onChange={() => togglePref(type)}
-                    wrapperProps={{ 'data-test-subj': `settings-notify-${type}` }}
+                    data-test-subj={`settings-notify-${type}`}
                   />
                 ))}
               </SimpleGrid>
@@ -362,7 +362,7 @@ export default function SettingsPage({ user, refreshUser }) {
                     disabled={appLoading}
                     checked={appSettings.auto_enqueue_validated_weighings}
                     onChange={(event) => setApp('auto_enqueue_validated_weighings', event.currentTarget.checked)}
-                    wrapperProps={{ 'data-test-subj': 'settings-auto-enqueue' }}
+                    data-test-subj="settings-auto-enqueue"
                   />
                   <SimpleGrid cols={{ base: 1, sm: 2 }}>
                     <NativeSelect
@@ -388,7 +388,7 @@ export default function SettingsPage({ user, refreshUser }) {
                     disabled={appLoading}
                     checked={appSettings.public_queue_carousel_enabled}
                     onChange={(event) => setApp('public_queue_carousel_enabled', event.currentTarget.checked)}
-                    wrapperProps={{ 'data-test-subj': 'settings-carousel' }}
+                    data-test-subj="settings-carousel"
                   />
                   <SimpleGrid cols={{ base: 1, sm: 2 }}>
                     {integerField('public_queue_max_cards_per_page', t('settings.max_cards'), { min: 1, max: 100, description: t('settings.max_cards_help') })}

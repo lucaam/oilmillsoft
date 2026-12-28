@@ -274,7 +274,7 @@ function TemplateDrawer({ template: given, missing, titleOf, onClose, onSaved })
           ))}
         </Group>
       </Input.Wrapper>
-      <Checkbox label={t('notices.active')} checked={active} onChange={(event) => setActive(event.currentTarget.checked)} wrapperProps={{ 'data-test-subj': 'notice-template-active' }} />
+      <Checkbox label={t('notices.active')} checked={active} onChange={(event) => setActive(event.currentTarget.checked)} data-test-subj="notice-template-active" />
       {!creating && (
         <Group gap="sm" align="flex-end" wrap="nowrap">
           <NativeSelect

@@ -61,7 +61,7 @@ function OptOut({ customer, onChanged }) {
           checked={value}
           disabled={saving}
           onChange={(event) => change(event.currentTarget.checked)}
-          wrapperProps={{ 'data-test-subj': 'reminders-opt-out-switch' }}
+          data-test-subj="reminders-opt-out-switch"
         />
         <Text size="xs" c="dimmed" data-test-subj="reminders-opt-out-updated">
           {updatedAt ? t('notices.opt_out_updated', { when: formatDateTime(updatedAt) }) : t('notices.opt_out_never')}

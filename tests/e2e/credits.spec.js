@@ -202,8 +202,7 @@ test.describe.serial('Crediti: revisione fiscale', () => {
 
     await page.goto('/customers')
     const form = await openEdit(page, customer.customer_number)
-    // the subject is on the checkbox's wrapper, the input inside
-    const optOut = form.locator('[data-test-subj="reminders-opt-out-switch"] input')
+    const optOut = form.locator('[data-test-subj="reminders-opt-out-switch"]')
     await expect(optOut).not.toBeChecked()
     const saved = page.waitForResponse((response) => response.url().endsWith(`/customers/${customer.id}/reminders-opt-out/`))
     await optOut.click()

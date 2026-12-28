@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, screen, waitFor } from '@testing-library/react'
 import { renderUi } from '../../test/renderUi'
 import { describe, expect, it, vi } from 'vitest'
 
@@ -74,8 +74,7 @@ describe('AdminPage SSO tab', () => {
     mockApi()
     await openSsoTab({ role: 'superuser', sso_available: false })
     expect(screen.getByTestId('sso-unavailable')).toHaveTextContent('OILMILL_OIDC_ENABLED')
-    // the subject is on the checkbox's wrapper, the input inside
-    expect(within(screen.getByTestId('admin-sso-enabled')).getByRole('checkbox')).toBeDisabled()
+    expect(screen.getByTestId('admin-sso-enabled')).toBeDisabled()
   })
 })
 

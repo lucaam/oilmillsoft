@@ -323,7 +323,7 @@ export default function CampaignStatsTab() {
           checked={sameDate}
           onChange={(event) => setSameDate(event.currentTarget.checked)}
           disabled={!compare}
-          wrapperProps={{ 'data-test-subj': 'cstats-as-of' }}
+          data-test-subj="cstats-as-of"
         />
       </Group>
 

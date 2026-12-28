@@ -83,13 +83,13 @@ function Consent({ customer, onChanged }) {
           label={t('notices.consent_email')}
           checked={form.consent_email}
           onChange={(event) => set('consent_email', event.currentTarget.checked)}
-          wrapperProps={{ 'data-test-subj': 'notice-consent-email' }}
+          data-test-subj="notice-consent-email"
         />
         <Checkbox
           label={t('notices.consent_sms')}
           checked={form.consent_sms}
           onChange={(event) => set('consent_sms', event.currentTarget.checked)}
-          wrapperProps={{ 'data-test-subj': 'notice-consent-sms' }}
+          data-test-subj="notice-consent-sms"
         />
         <NativeSelect
           label={t('notices.language')}

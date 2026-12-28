@@ -100,7 +100,7 @@ function BulkNotice({ onChanged }) {
                   const { checked } = event.currentTarget
                   setChannels((previous) => ({ ...previous, [channel]: checked }))
                 }}
-                wrapperProps={{ 'data-test-subj': `notice-bulk-channel-${channel}` }}
+                data-test-subj={`notice-bulk-channel-${channel}`}
               />
             ))}
             <Text size="xs" c="dimmed">{t('notices.bulk_help')}</Text>

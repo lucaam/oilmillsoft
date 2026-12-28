@@ -151,7 +151,7 @@ function Policy({ canWrite, onSaved }) {
               checked={form[field]}
               onChange={(event) => set(field, event.currentTarget.checked)}
               disabled={!canWrite}
-              wrapperProps={{ 'data-test-subj': subj }}
+              data-test-subj={subj}
             />
           ))}
           <ErrorAlert error={saveError} data-test-subj="policy-notify-save-error" />

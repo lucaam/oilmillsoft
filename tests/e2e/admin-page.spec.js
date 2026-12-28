@@ -60,11 +60,10 @@ test.describe('Pagina Amministrazione', () => {
       // the variables are rendered as code (the <Trans> markup is not printed as text)
       await expect(page.locator('[data-test-subj="sso-managed-by-env"] code')).toHaveText('OILMILL_OIDC_*')
       await expect(page.locator('[data-test-subj="sso-unavailable"]')).toHaveCount(0)
-      // settings loaded (this checkbox is disabled only while loading), SSO on; the subject is on
-      // the checkbox's wrapper, the input inside
-      await expect(page.locator('[data-test-subj="admin-sso-allow-local"] input')).toBeEnabled()
-      await expect(page.locator('[data-test-subj="admin-sso-enabled"] input')).toBeEnabled()
-      await expect(page.locator('[data-test-subj="admin-sso-enabled"] input')).toBeChecked()
+      // settings loaded (this checkbox is disabled only while loading), SSO on
+      await expect(page.locator('[data-test-subj="admin-sso-allow-local"]')).toBeEnabled()
+      await expect(page.locator('[data-test-subj="admin-sso-enabled"]')).toBeEnabled()
+      await expect(page.locator('[data-test-subj="admin-sso-enabled"]')).toBeChecked()
       await expect(page.locator('[data-test-subj="admin-sso-provider-url"]')).toHaveValue('http://sso:5556/dex')
       await expect(page.locator('[data-test-subj="admin-sso-client-secret"]')).toHaveValue('') // write-only
 

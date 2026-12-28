@@ -31,9 +31,8 @@ test.describe("Notifiche all'ufficio e riepiloghi di pagamento", () => {
     const before = (await f2.getJson('/me/')).notification_preferences
     try {
       await page.goto('/settings')
-      // the subject is on the checkbox's wrapper, the input inside
-      const overdue = page.locator('[data-test-subj="settings-notify-credit.overdue"] input')
-      const corrections = page.locator('[data-test-subj="settings-notify-oil_correction.requested"] input')
+      const overdue = page.locator('[data-test-subj="settings-notify-credit.overdue"]')
+      const corrections = page.locator('[data-test-subj="settings-notify-oil_correction.requested"]')
       await expect(overdue).toBeVisible()
       await expect(corrections).toBeVisible()
       await expect(overdue).toHaveAccessibleName(CREDITS_LABEL)
@@ -48,7 +47,7 @@ test.describe("Notifiche all'ufficio e riepiloghi di pagamento", () => {
       const body = await (await saved).json()
       expect(body.notification_preferences.includes('credit.overdue')).toBe(wanted)
       await page.reload()
-      await expect(page.locator('[data-test-subj="settings-notify-credit.overdue"] input')).toBeChecked({ checked: wanted })
+      await expect(page.locator('[data-test-subj="settings-notify-credit.overdue"]')).toBeChecked({ checked: wanted })
     } finally {
       expect((await f2.patch('/me/', { notification_preferences: before })).ok(), 'restore the preferences').toBeTruthy()
     }
@@ -71,7 +70,7 @@ test.describe("Notifiche all'ufficio e riepiloghi di pagamento", () => {
       const panel = page.locator('[data-test-subj="admin-policies-panel-notifications"]')
       const interval = panel.locator('[data-test-subj="policy-notify-interval"]')
       await expect(interval).toHaveValue(String(stored.reminder_min_interval_days))
-      await expect(panel.locator('[data-test-subj="policy-notify-consent"] input')).toBeChecked({ checked: stored.reminder_requires_consent })
+      await expect(panel.locator('[data-test-subj="policy-notify-consent"]')).toBeChecked({ checked: stored.reminder_requires_consent })
       await expect(panel.locator('[data-test-subj="policy-notify-save"]')).toBeDisabled()
 
       await interval.fill('0')

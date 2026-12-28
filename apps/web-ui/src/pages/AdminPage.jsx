@@ -343,7 +343,7 @@ export default function AdminPage({ user }) {
             disabled={scaleLoading}
             checked={scale.only_stable}
             onChange={(event) => setScale({ ...scale, only_stable: event.currentTarget.checked })}
-            wrapperProps={{ 'data-test-subj': 'admin-scale-only-stable' }}
+            data-test-subj="admin-scale-only-stable"
           />
         </Section>
         <SaveBar loading={scaleSaving} label={t('admin.scale.save')} testSubj="admin-scale-save">
@@ -373,7 +373,7 @@ export default function AdminPage({ user }) {
             disabled={appLoading || !user?.sso_available}
             checked={oidc.oidc_enabled}
             onChange={(event) => setOidc({ ...oidc, oidc_enabled: event.currentTarget.checked })}
-            wrapperProps={{ 'data-test-subj': 'admin-sso-enabled' }}
+            data-test-subj="admin-sso-enabled"
           />
           <TextInput
             type="url"
@@ -413,14 +413,14 @@ export default function AdminPage({ user }) {
             disabled={appLoading}
             checked={oidc.oidc_allow_local_login}
             onChange={(event) => setOidc({ ...oidc, oidc_allow_local_login: event.currentTarget.checked })}
-            wrapperProps={{ 'data-test-subj': 'admin-sso-allow-local' }}
+            data-test-subj="admin-sso-allow-local"
           />
           <Checkbox
             label={t('admin.sso.auto_create')}
             disabled={appLoading}
             checked={oidc.oidc_auto_create_users}
             onChange={(event) => setOidc({ ...oidc, oidc_auto_create_users: event.currentTarget.checked })}
-            wrapperProps={{ 'data-test-subj': 'admin-sso-auto-create' }}
+            data-test-subj="admin-sso-auto-create"
           />
         </Section>
         <SaveBar loading={oidcSaving} label={t('admin.sso.save')} testSubj="admin-sso-save" />
@@ -433,16 +433,16 @@ export default function AdminPage({ user }) {
       <Stack gap="xl">
         <ErrorAlert error={notificationsError} data-test-subj="admin-notifications-error" />
         <Section title={t('admin.notifications.email_title')} description={t('admin.notifications.email_description')}>
-          <Checkbox label={t('admin.notifications.email_enable')} disabled={appLoading} checked={notifications.notification_email_enabled} onChange={(event) => setNotifications({ ...notifications, notification_email_enabled: event.currentTarget.checked })} wrapperProps={{ 'data-test-subj': 'admin-email-enabled' }} />
+          <Checkbox label={t('admin.notifications.email_enable')} disabled={appLoading} checked={notifications.notification_email_enabled} onChange={(event) => setNotifications({ ...notifications, notification_email_enabled: event.currentTarget.checked })} data-test-subj="admin-email-enabled" />
           <TextInput label={t('admin.notifications.smtp_host')} value={notifications.notification_smtp_host} onChange={setNotificationField('notification_smtp_host')} data-test-subj="admin-smtp-host" />
           <TextInput type="number" label={t('admin.notifications.smtp_port')} value={notifications.notification_smtp_port} onChange={setNotificationField('notification_smtp_port')} data-test-subj="admin-smtp-port" />
           <TextInput label={t('admin.notifications.smtp_username')} value={notifications.notification_smtp_username} onChange={setNotificationField('notification_smtp_username')} data-test-subj="admin-smtp-username" />
           <PasswordInput label={t('admin.notifications.smtp_password')} {...secretProps('notification_smtp_password')} value={notifications.notification_smtp_password} onChange={setNotificationField('notification_smtp_password')} data-test-subj="admin-smtp-password" />
           <TextInput type="email" label={t('admin.notifications.from_email')} value={notifications.notification_from_email} onChange={setNotificationField('notification_from_email')} data-test-subj="admin-from-email" />
-          <Checkbox label={t('admin.notifications.use_tls')} disabled={appLoading} checked={notifications.notification_smtp_use_tls} onChange={(event) => setNotifications({ ...notifications, notification_smtp_use_tls: event.currentTarget.checked })} wrapperProps={{ 'data-test-subj': 'admin-smtp-tls' }} />
+          <Checkbox label={t('admin.notifications.use_tls')} disabled={appLoading} checked={notifications.notification_smtp_use_tls} onChange={(event) => setNotifications({ ...notifications, notification_smtp_use_tls: event.currentTarget.checked })} data-test-subj="admin-smtp-tls" />
         </Section>
         <Section title={t('admin.notifications.sms_title')} description={t('admin.notifications.sms_description')}>
-          <Checkbox label={t('admin.notifications.sms_enable')} disabled={appLoading} checked={notifications.notification_sms_enabled} onChange={(event) => setNotifications({ ...notifications, notification_sms_enabled: event.currentTarget.checked })} wrapperProps={{ 'data-test-subj': 'admin-sms-enabled' }} />
+          <Checkbox label={t('admin.notifications.sms_enable')} disabled={appLoading} checked={notifications.notification_sms_enabled} onChange={(event) => setNotifications({ ...notifications, notification_sms_enabled: event.currentTarget.checked })} data-test-subj="admin-sms-enabled" />
           <TextInput type="url" label={t('admin.notifications.sms_webhook')} value={notifications.notification_sms_webhook_url} onChange={setNotificationField('notification_sms_webhook_url')} data-test-subj="admin-sms-webhook" />
           <PasswordInput label={t('admin.notifications.sms_token')} {...secretProps('notification_sms_auth_token')} value={notifications.notification_sms_auth_token} onChange={setNotificationField('notification_sms_auth_token')} data-test-subj="admin-sms-token" />
           <TextInput label={t('admin.notifications.sms_sender')} value={notifications.notification_sms_sender} onChange={setNotificationField('notification_sms_sender')} data-test-subj="admin-sms-sender" />

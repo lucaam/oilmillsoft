@@ -81,7 +81,7 @@ test.describe('Statistiche di campagna', () => {
 
     await openCampaigns(page)
     await expect(subj(page, 'cstats-compare')).toHaveValue(String(previous.id))
-    await expect(page.locator('[data-test-subj="cstats-as-of"] input')).toBeChecked()
+    await expect(subj(page, 'cstats-as-of')).toBeChecked()
     await expect(subj(page, 'cstats-period')).toContainText(previous.label)
     const delta = subj(page, 'cstats-kpi-weighed_kg-delta')
     await expect(delta).toBeVisible()

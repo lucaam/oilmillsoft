@@ -172,7 +172,7 @@ function ReminderModal({ credits, bulk, onClose, onSent }) {
                 value={channel}
                 label={t(`notices.channel.${channel}`)}
                 disabled={Boolean(summary) || sending}
-                wrapperProps={{ 'data-test-subj': `reminder-channel-${channel}` }}
+                data-test-subj={`reminder-channel-${channel}`}
               />
             ))}
           </Group>
