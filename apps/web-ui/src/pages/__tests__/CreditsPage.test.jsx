@@ -126,6 +126,23 @@ describe('CreditsPage', { timeout: 30_000 }, () => {
     expect(screen.getByTestId('credits-account-residual')).toHaveTextContent('228,52')
   })
 
+  it('opens with the filters of the link, as the alert of the overdue credits sends them', async () => {
+    server()
+    renderPage('/credits?status=overdue&member=maybe')
+    await screen.findByTestId('credits-row-7')
+    expect(creditReads()[0].query.get('status')).toBe('overdue')
+    expect(creditReads()[0].query.has('member')).toBe(false) // a value the filter does not have is left out
+    expect(screen.queryByTestId('credits-row-8')).toBeNull()
+    expect(screen.getByTestId('credits-filter-status')).toHaveValue('overdue')
+  })
+
+  it('opens the documents tab from the address', async () => {
+    server()
+    renderPage('/credits?tab=documents')
+    expect(await screen.findByTestId('fiscal-documents')).toBeInTheDocument()
+    expect(creditReads()).toEqual([])
+  })
+
   it('shows the fiscal documents in their tab', async () => {
     server()
     renderPage()

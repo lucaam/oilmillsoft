@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { ActionIcon, Box, Button, Group, NativeSelect, Paper, SimpleGrid, Stack, Switch, Text } from '@mantine/core'
 import { IconChevronDown, IconChevronRight, IconDownload, IconMail } from '@tabler/icons-react'
 import { useTranslation } from 'react-i18next'
+import { useSearchParams } from 'react-router-dom'
 import { can } from '../capabilities'
 import CustomerAccountPanel from '../features/credits/CustomerAccountPanel'
 import FiscalDocumentsTab from '../features/credits/FiscalDocumentsTab'
@@ -21,6 +22,34 @@ const TYPES = ['', 'person', 'company', 'unknown']
 const PAGE_SIZE = 200
 const SEARCH_FIELDS = ['customer.customer_number', 'customer.full_name']
 const NO_FILTERS = { status: 'with_residual', campaign: '', member: '', type: '', min_days: '', min_residual: '', no_document: false }
+const MEMBERS = ['', 'true', 'false']
+const DIGITS = /^\d+$/
+const AMOUNT = /^\d+([.,]\d{1,2})?$/
+
+// The filters a link may carry (`/credits?status=overdue`, the staff alerts): only valid values,
+// the others keep their default. They stay in the address while they change.
+function filtersFromParams(params) {
+  const value = (key) => params.get(key) ?? ''
+  return {
+    status: STATUSES.includes(value('status')) ? value('status') : NO_FILTERS.status,
+    campaign: DIGITS.test(value('campaign')) ? value('campaign') : '',
+    member: MEMBERS.includes(value('member')) ? value('member') : '',
+    type: TYPES.includes(value('type')) ? value('type') : '',
+    min_days: DIGITS.test(value('min_days')) ? value('min_days') : '',
+    min_residual: AMOUNT.test(value('min_residual')) ? value('min_residual') : '',
+    no_document: ['1', 'true'].includes(value('no_document')),
+  }
+}
+
+function writeFilters(params, filters) {
+  const next = new URLSearchParams(params)
+  for (const [key, fallback] of Object.entries(NO_FILTERS)) {
+    const current = filters[key]
+    if (current === fallback || current === '') next.delete(key)
+    else next.set(key, current === true ? '1' : String(current))
+  }
+  return next
+}
 
 function Stat({ label, value, color, children, ...rest }) {
   return (
@@ -58,7 +87,8 @@ function CashToday() {
 function CreditsTab({ user }) {
   const { t } = useTranslation()
   const { online } = useConnectivity()
-  const [filters, setFilters] = useState(NO_FILTERS)
+  const [searchParams, setSearchParams] = useSearchParams()
+  const [filters, setFilters] = useState(() => filtersFromParams(searchParams))
   const [search, setSearch] = useState('')
   const [campaigns, setCampaigns] = useState([])
   const [rows, setRows] = useState([])
@@ -110,7 +140,11 @@ function CreditsTab({ user }) {
   useEffect(() => { load() }, [load])
   useEffect(() => onDataChanged(['payment.', 'credit.', 'reconciliation.'], () => load()), [load])
 
-  const set = (key, value) => setFilters((previous) => ({ ...previous, [key]: value }))
+  const set = (key, value) => {
+    const next = { ...filters, [key]: value }
+    setFilters(next)
+    setSearchParams((previous) => writeFilters(previous, next), { replace: true })
+  }
 
   const exportCsv = async () => {
     const params = new URLSearchParams(query)
