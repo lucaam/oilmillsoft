@@ -26,13 +26,14 @@ N1, N2.x, N4 as seeded, to be verified), the stamp duty's own refund line exclud
 from decimal import ROUND_FLOOR, ROUND_HALF_UP, Decimal
 
 from ...models import EInvoiceLine
-from .common import CENT, HUNDRED, PRICE_STEP, ZERO, money
+from ..common import CENT, quantize
+from .common import HUNDRED, PRICE_STEP, ZERO
 
 
 def allocate(total, weights):
     """``total`` (at the cent) spread on ``weights`` in proportion, at the cent, adding up exactly
     (largest remainder; ties to the first). All weights zero: everything on the first."""
-    total = money(total)
+    total = quantize(total)
     weights = [Decimal(weight) for weight in weights]
     if not weights:
         return []
@@ -46,20 +47,20 @@ def allocate(total, weights):
     order = sorted(range(len(raw)), key=lambda index: (-(raw[index] - floors[index]), index))
     for index in order[:left]:
         floors[index] += 1
-    return [money(Decimal(value) * CENT) for value in floors]
+    return [quantize(Decimal(value) * CENT) for value in floors]
 
 
 def scorporo(gross, rate):
     """``(taxable, vat)`` of a gross amount at ``rate`` (percent)."""
-    gross = money(gross)
+    gross = quantize(gross)
     if not rate:
         return gross, ZERO
-    taxable = money(gross * HUNDRED / (HUNDRED + Decimal(rate)))
+    taxable = quantize(gross * HUNDRED / (HUNDRED + Decimal(rate)))
     return taxable, gross - taxable
 
 
 def vat_on(taxable, rate):
-    return money(Decimal(taxable) * Decimal(rate) / HUNDRED) if rate else ZERO
+    return quantize(Decimal(taxable) * Decimal(rate) / HUNDRED) if rate else ZERO
 
 
 def _key(line):
@@ -74,17 +75,17 @@ def reprice(lines, *, prices_include_vat):
         groups.setdefault(_key(line), []).append(line)
     for (rate, _nature), members in groups.items():
         if prices_include_vat:
-            gross = sum((money(line.amount_gross) for line in members), ZERO)
+            gross = sum((quantize(line.amount_gross) for line in members), ZERO)
             taxable, _vat = scorporo(gross, rate)
-            for line, share in zip(members, allocate(taxable, [money(line.amount_gross) for line in members]), strict=True):
+            for line, share in zip(members, allocate(taxable, [quantize(line.amount_gross) for line in members]), strict=True):
                 line.total_price = share
         else:
-            taxable = sum((money(line.total_price) for line in members), ZERO)
+            taxable = sum((quantize(line.total_price) for line in members), ZERO)
             vat = vat_on(taxable, rate)
-            for line, share in zip(members, allocate(vat, [money(line.total_price) for line in members]), strict=True):
-                line.amount_gross = money(line.total_price) + share
+            for line, share in zip(members, allocate(vat, [quantize(line.total_price) for line in members]), strict=True):
+                line.amount_gross = quantize(line.total_price) + share
         for line in members:
-            line.total_price = money(line.total_price)
+            line.total_price = quantize(line.total_price)
             if not prices_include_vat and line.unit_price is not None:
                 continue  # entered net: the total was computed from it
             if line.quantity:
@@ -103,8 +104,8 @@ def summary(lines):
         key = _key(line)
         row = rows.setdefault(key, {"vat_rate": key[0].quantize(CENT), "nature": key[1], "taxable": ZERO, "vat": ZERO,
                                     "gross": ZERO})
-        row["taxable"] += money(line.total_price)
-        row["gross"] += money(line.amount_gross)
+        row["taxable"] += quantize(line.total_price)
+        row["gross"] += quantize(line.amount_gross)
     for row in rows.values():
         row["vat"] = row["gross"] - row["taxable"]
     return sorted(rows.values(), key=lambda row: (-row["vat_rate"], row["nature"]))
@@ -119,5 +120,5 @@ def totals(rows):
 def stamp_duty_base(lines, duty_natures):
     """The amount that counts for the stamp duty: the lines of a nature in ``duty_natures``, the
     refund line of the duty itself excluded."""
-    return sum((money(line.total_price) for line in lines
+    return sum((quantize(line.total_price) for line in lines
                 if line.vat_nature in duty_natures and line.kind != EInvoiceLine.KIND_STAMP_DUTY), ZERO)

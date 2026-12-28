@@ -11,7 +11,8 @@ from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from django.utils import timezone
 from django.utils.dateparse import parse_date
 
-CENT = Decimal("0.01")
+from ...errors import DomainError
+
 GRAM = Decimal("0.001")
 PRICE_STEP = Decimal("0.00000001")  # PrezzoUnitario: Amount8DecimalType
 ZERO = Decimal("0.00")
@@ -23,33 +24,12 @@ REASON_MIN_LENGTH = 10
 REASON_MAX_LENGTH = 200
 
 
-class EInvoiceError(Exception):
+class EInvoiceError(DomainError):
     """A refused e-invoicing operation: HTTP ``status``, a stable ``code`` (docs/specs/
     parere-ondata-g.md §3.9) and ``extra`` data (ids, codes, field names, amounts as strings: never
     a name or a tax code). The views answer ``{"detail", "code", **extra}``."""
 
-    def __init__(self, http_status, code, detail=None, /, **extra):
-        # positional only: ``status`` in ``extra`` is the e-invoice's state, the HTTP one is ``self.status``
-        super().__init__(detail or "Operazione sulla fattura elettronica non consentita.")
-        self.status = http_status
-        self.code = code
-        self.extra = extra
-
-    def as_dict(self):
-        return {"detail": str(self), "code": self.code, **self.extra}
-
-
-def money(value) -> Decimal:
-    return Decimal(value).quantize(CENT, rounding=ROUND_HALF_UP)
-
-
-def text(value):
-    """An amount as the API string (2 decimals), None as None."""
-    return None if value is None else str(money(value))
-
-
-def rate_text(value):
-    return None if value is None else str(Decimal(value).quantize(CENT, rounding=ROUND_HALF_UP))
+    default_detail = "Operazione sulla fattura elettronica non consentita."
 
 
 def price_text(value):
@@ -66,10 +46,6 @@ def iso(value):
     if isinstance(value, date) and not hasattr(value, "hour"):
         return value.isoformat()
     return timezone.localtime(value).isoformat()
-
-
-def user_or_none(actor):
-    return actor if getattr(actor, "pk", None) else None
 
 
 def parse_decimal(value, field, *, places, minimum=None, maximum=None, required=True, code="invalid_decimal"):

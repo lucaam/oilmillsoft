@@ -92,6 +92,7 @@ from django.utils import timezone
 from django.utils.dateparse import parse_date
 
 from .. import oil_categories as oc
+from ..errors import DomainError
 from ..models import (
     AdminPolicy,
     BottlingRun,
@@ -112,11 +113,11 @@ from ..models import (
 )
 from . import byproducts, credits, finished_goods, pricing, sian_hooks, staff_alerts, stock
 from .audit import record as audit
+from .common import CENT, as_id, quantize, text, user_or_none
 
 logger = logging.getLogger(__name__)
 
 FGM = FinishedGoodsMovement
-CENT = Decimal("0.01")
 ZERO = Decimal("0.00")
 HUNDRED = Decimal("100")
 MAX_AMOUNT = Decimal("99999999.99")
@@ -143,46 +144,16 @@ RETURN_IN_QUARANTINE = "return_in_quarantine"
 INVOICE_DOUBLE_COUNT = "invoice_double_count_unverified"
 
 
-class RetailError(Exception):
+class RetailError(DomainError):
     """A refused operation of the counter: HTTP ``status``, a stable ``code`` and ``extra`` (ids, units,
     amounts as strings). The views answer ``{"detail", "code", **extra}``."""
 
-    def __init__(self, http_status, code, detail=None, /, **extra):
-        # positional only, as EInvoiceError's: ``status`` in ``extra`` is a record's state
-        super().__init__(detail or "Operazione del banco non consentita.")
-        self.status = http_status
-        self.code = code
-        self.extra = extra
-
-    def as_dict(self):
-        return {"detail": str(self), "code": self.code, **self.extra}
+    default_detail = "Operazione del banco non consentita."
 
 
 def _from(exc):
     """A RetailError from another service's error (same status, code and extra)."""
     return RetailError(exc.status, exc.code, str(exc), **getattr(exc, "extra", {}))
-
-
-def money(value) -> Decimal:
-    return Decimal(value).quantize(CENT, rounding=ROUND_HALF_UP)
-
-
-def text(value):
-    return None if value is None else str(money(value))
-
-
-def _user(actor):
-    return actor if getattr(actor, "pk", None) else None
-
-
-def _id(value):
-    if isinstance(value, bool):
-        return None
-    if isinstance(value, int):
-        return value if value > 0 else None
-    if isinstance(value, str) and value.strip().isdigit():
-        return int(value.strip()) or None
-    return None
 
 
 def _units(value, field="units"):
@@ -385,15 +356,15 @@ def _parse_lines(raw):
                               field="lines.tank_id", index=index)
         units = _units(entry.get("units"), "lines.units")
         if entry.get("byproduct_id") not in (None, ""):
-            product_id = _id(entry.get("byproduct_id"))
+            product_id = as_id(entry.get("byproduct_id"))
             if product_id is None:
                 raise RetailError(400, "invalid_byproduct", "Sottoprodotto non trovato.", field="lines.byproduct_id", index=index)
             parsed.append((RetailSaleLine.KIND_BYPRODUCT, product_id, None, units))
             continue
-        article_id = _id(entry.get("article_id"))
+        article_id = as_id(entry.get("article_id"))
         if article_id is None:
             raise RetailError(400, "invalid_article", "Riga senza articolo.", field="lines.article_id", index=index)
-        run_id = _id(entry.get("run_id"))
+        run_id = as_id(entry.get("run_id"))
         if run_id is None:
             raise RetailError(400, "invalid_run", "Riga senza lotto.", field="lines.run_id", index=index)
         parsed.append((RetailSaleLine.KIND_FINISHED_PRODUCT, article_id, run_id, units))
@@ -407,7 +378,7 @@ def _split(data, total):
     if all(data.get(field) in (None, "") for field in fields):
         return total, ZERO, ZERO
     values = [_amount(data.get(field), field) or ZERO for field in fields]
-    if money(sum(values, ZERO)) != total:
+    if quantize(sum(values, ZERO)) != total:
         raise RetailError(400, "payment_split_mismatch", "Contanti, elettronico e non riscosso devono fare il totale.",
                           total=text(total), split_total=text(sum(values, ZERO)))
     return tuple(values)
@@ -465,7 +436,7 @@ def create_sale(data, *, actor):
     lines = _parse_lines(data.get("lines"))
     customer_id = None
     if data.get("customer_id") not in (None, ""):
-        customer_id = _id(data.get("customer_id"))
+        customer_id = as_id(data.get("customer_id"))
         if customer_id is None:
             raise RetailError(400, "invalid_customer", "Cliente non trovato.", field="customer_id")
     invoice = _bool(data.get("invoice_requested"), "invoice_requested")
@@ -530,14 +501,14 @@ def create_sale(data, *, actor):
                 amount, gross, _vat = byproducts.line_amounts(price, units)
                 priced.append({"kind": kind, "byproduct": product, "units": units, "price": price, "amount": amount,
                                "gross": gross, "liters": None})
-        total = money(sum((line["gross"] for line in priced), ZERO))
+        total = quantize(sum((line["gross"] for line in priced), ZERO))
         if total <= 0 or total > MAX_AMOUNT:
             raise RetailError(400, "invalid_amount", "L'importo della vendita deve essere maggiore di zero.", amount=text(total))
         cash, electronic, not_collected = _split(data, total)
         limit = check_cash(cash, today)
         if limit is not None and customer is not None:
             window = policy.cash_split_window_days
-            cumulated = money(credits.cash_in_window(customer, today, window) + cash)
+            cumulated = quantize(credits.cash_in_window(customer, today, window) + cash)
             if cumulated >= limit:
                 to_confirm.append({"code": CASH_SPLIT, "severity": "warning", "total": text(cumulated), "limit": text(limit),
                                    "window_days": window})
@@ -549,7 +520,7 @@ def create_sale(data, *, actor):
             status=RetailSale.STATUS_DRAFT, customer=customer, invoice_requested=invoice, total_amount=total,
             amount_cash=cash, amount_electronic=electronic, amount_not_collected=not_collected,
             acknowledged=sorted({warning["code"] for warning in to_confirm}),
-            expires_at=timezone.now() + timedelta(minutes=DRAFT_MINUTES), notes=notes, created_by=_user(actor),
+            expires_at=timezone.now() + timedelta(minutes=DRAFT_MINUTES), notes=notes, created_by=user_or_none(actor),
         )
         for line in priced:
             price = line["price"]
@@ -633,7 +604,7 @@ def period_day(period):
     if not period:
         return None
     if period.startswith(PERIOD_SALE_PREFIX):
-        sale_id = _id(period[len(PERIOD_SALE_PREFIX):])
+        sale_id = as_id(period[len(PERIOD_SALE_PREFIX):])
         return RetailSale.objects.filter(pk=sale_id).values_list("sold_on", flat=True).first() if sale_id else None
     match = re.fullmatch(r"(\d{4})-W(\d{2})", period)
     if match:
@@ -671,8 +642,8 @@ def vat_breakdown(sale):
         rates[Decimal(line.vat_rate)] = rates.get(Decimal(line.vat_rate), ZERO) + line.amount_gross
     rows = []
     for rate in sorted(rates):
-        gross = money(rates[rate])
-        vat = money(gross * rate / (HUNDRED + rate))
+        gross = quantize(rates[rate])
+        vat = quantize(gross * rate / (HUNDRED + rate))
         rows.append({"vat_rate": str(rate), "nature": "", "taxable": str(gross - vat), "vat": str(vat)})
     return rows
 
@@ -689,11 +660,11 @@ def _document_body(sale, data, *, kind=FiscalDocument.RT_SALE, original=None, am
     """The body of ``rt.record`` for a document of the counter: serial, number, date as given; the
     amount the sale's (``amount`` for a return), its split the body's or the default; 409
     ``rt_amount_mismatch`` when the amount printed (``amount``, or the split's sum) is another."""
-    expected = money(amount if amount is not None else sale.total_amount)
+    expected = quantize(amount if amount is not None else sale.total_amount)
     if split is None:
         split = _rt_split(data, (sale.amount_cash, sale.amount_electronic, sale.amount_not_collected))
     printed = _amount(data.get("amount"), "amount")
-    split_total = money(sum(split.values(), ZERO))
+    split_total = quantize(sum(split.values(), ZERO))
     for value in (printed, split_total):
         if value is not None and value != expected:
             raise RetailError(409, "rt_amount_mismatch", "L'importo del documento del registratore non è quello della vendita.",
@@ -776,7 +747,7 @@ def attach_document(document, sale_id, *, actor):
     """``rt.retail_branch``: the commercial document ``document`` (just created by ``rt.record``, in its
     transaction) certifies the counter sale ``sale_id``: a draft is confirmed with it, a sale confirmed
     without its document gets it. Returns the warnings."""
-    sale_id = _id(sale_id)
+    sale_id = as_id(sale_id)
     sale = (RetailSale.objects.select_for_update(of=("self",)).select_related("customer", "fiscal_document").filter(pk=sale_id).first()
             if sale_id else None)
     if sale is None:
@@ -789,7 +760,7 @@ def attach_document(document, sale_id, *, actor):
         raise RetailError(409, "sale_has_document", "La vendita ha già il suo documento commerciale.", document_id=sale.fiscal_document_id)
     else:
         raise RetailError(409, "sale_not_draft", "La vendita non è in bozza.", current_status=sale.status)
-    if money(document.amount) != money(sale.total_amount):
+    if quantize(document.amount) != quantize(sale.total_amount):
         raise RetailError(409, "rt_amount_mismatch", "L'importo del documento del registratore non è quello della vendita.",
                           sale_amount=text(sale.total_amount), rt_amount=text(document.amount))
     if document.customer_id != sale.customer_id:
@@ -826,7 +797,7 @@ def _confirm(sale, *, document, day, actor):
     sale.status = RetailSale.STATUS_CONFIRMED
     sale.sold_on = day
     sale.confirmed_at = timezone.now()
-    sale.confirmed_by = _user(actor)
+    sale.confirmed_by = user_or_none(actor)
     sale.fiscal_document = document
     sale.rt_document_pending = document is None
     sale.expires_at = None
@@ -885,7 +856,7 @@ def request_invoice(sale_id, data, *, actor):
     is due only when asked by the time of the operation). 409 ``sale_not_confirmed``, ``sale_voided``,
     ``already_invoiced``; 400 ``customer_required_for_invoice``, ``rt_customer_mismatch``."""
     data = data if isinstance(data, dict) else {}
-    customer_id = _id(data.get("customer_id")) if data.get("customer_id") not in (None, "") else None
+    customer_id = as_id(data.get("customer_id")) if data.get("customer_id") not in (None, "") else None
     current = _customer_of(sale_id)
     target = current if current is not None else customer_id
     if target is None:
@@ -930,7 +901,7 @@ def invoice_lines(sale):
         else:
             description = line.byproduct.name
         lines.append({"description": latin(description, 1000), "quantity": Decimal(line.units), "unit": "pz",
-                      "vat_rate": Decimal(line.vat_rate), "amount_gross": money(line.amount_gross)})
+                      "vat_rate": Decimal(line.vat_rate), "amount_gross": quantize(line.amount_gross)})
     return lines
 
 
@@ -973,7 +944,7 @@ def void(sale_id, data, *, actor):
         original = sale.fiscal_document
         if original is not None and original.voided_at is None:
             given = _amount(data.get("amount"), "amount")
-            if given is not None and given != money(original.amount):
+            if given is not None and given != quantize(original.amount):
                 raise RetailError(400, "void_amount_mismatch", "L'annullo ha l'importo del documento originale.",
                                   original_amount=text(original.amount))
             split = {"amount_cash": original.amount_cash or ZERO, "amount_electronic": original.amount_electronic or ZERO,
@@ -998,7 +969,7 @@ def void(sale_id, data, *, actor):
                 raise _from(exc) from None
         sale.status = RetailSale.STATUS_VOIDED
         sale.voided_at = timezone.now()
-        sale.voided_by = _user(actor)
+        sale.voided_by = user_or_none(actor)
         sale.void_reason = reason
         sale.void_document = void_document
         sale.rt_document_pending = False
@@ -1024,8 +995,8 @@ def _refund_of(line, units):
     rows = RetailReturnLine.objects.filter(sale_line=line).aggregate(units=Sum("units"), amount=Sum("amount_gross"))
     done_units, done_amount = int(rows["units"] or 0), rows["amount"] or ZERO
     if done_units + units == line.units:
-        return money(line.amount_gross - done_amount)
-    return money(line.amount_gross * units / line.units)
+        return quantize(line.amount_gross - done_amount)
+    return quantize(line.amount_gross * units / line.units)
 
 
 def _parse_return_lines(raw):
@@ -1035,7 +1006,7 @@ def _parse_return_lines(raw):
     for index, entry in enumerate(raw):
         if not isinstance(entry, dict):
             raise RetailError(400, "invalid_lines", "Riga non valida.", field="lines", index=index)
-        line_id = _id(entry.get("line_id"))
+        line_id = as_id(entry.get("line_id"))
         if line_id is None:
             raise RetailError(400, "invalid_line", "Riga della vendita non trovata.", field="lines.line_id", index=index)
         if line_id in seen:
@@ -1086,7 +1057,7 @@ def return_sale(sale_id, data, *, actor):
                 raise RetailError(400, "return_exceeds_original", "Il reso supera quanto resta della vendita.", line_id=line.id,
                                   available_units=max(left, 0))
             planned.append((line, units, _refund_of(line, units)))
-        amount = money(sum((refund for _line, _units, refund in planned), ZERO))
+        amount = quantize(sum((refund for _line, _units, refund in planned), ZERO))
         split = None
         if any(data.get(field) not in (None, "") for field in ("amount_cash", "amount_electronic", "amount_not_collected")):
             split = _rt_split(data, (ZERO, ZERO, ZERO))
@@ -1097,7 +1068,7 @@ def return_sale(sale_id, data, *, actor):
         policy = AdminPolicy.get_current()
         restock = bool(policy.retail_return_restock)
         retail_return = RetailReturn.objects.create(sale=sale, fiscal_document=document, returned_on=document.issued_on, amount=amount,
-                                                    restocked=restock, reason=reason, created_by=_user(actor))
+                                                    restocked=restock, reason=reason, created_by=user_or_none(actor))
         finished_goods.lock_runs(*[line.run_id for line, _units, _refund in planned])
         movement_ids, restock_ids = [], []
         for line, units, refund in planned:
@@ -1138,9 +1109,9 @@ def _restock_pair(run, fmt, units, *, reason, actor, retail_sale=None):
     liters = finished_goods.liters_of(units, fmt.capacity_liters)
     now = timezone.now()
     out = FGM.objects.create(run=run, format=fmt, units=units, liters=liters, kind=FGM.KIND_RESTOCK, direction=FGM.DIRECTION_OUT,
-                             quarantine=True, occurred_at=now, reason=reason[:200], created_by=_user(actor), retail_sale=retail_sale)
+                             quarantine=True, occurred_at=now, reason=reason[:200], created_by=user_or_none(actor), retail_sale=retail_sale)
     into = FGM.objects.create(run=run, format=fmt, units=units, liters=liters, kind=FGM.KIND_RESTOCK, direction=FGM.DIRECTION_IN,
-                              quarantine=False, occurred_at=now, reason=reason[:200], created_by=_user(actor), retail_sale=retail_sale)
+                              quarantine=False, occurred_at=now, reason=reason[:200], created_by=user_or_none(actor), retail_sale=retail_sale)
     audit("retail.restocked", {"run_id": run.id, "lot_code": run.lot_code, "format_id": fmt.id, "units": units, "liters": text(liters),
                                "movement_ids": [out.id, into.id], "retail_sale_id": retail_sale.id if retail_sale else None,
                                "reason": reason}, actor=actor, target=into)
@@ -1153,10 +1124,10 @@ def restock(data, *, actor):
     format_id, units, reason}``, ``retail_void_roles``): 409 ``quarantine_insufficient
     {available_units}``. The two movements."""
     data = data if isinstance(data, dict) else {}
-    run_id = _id(data.get("run_id"))
+    run_id = as_id(data.get("run_id"))
     if run_id is None:
         raise RetailError(400, "invalid_run", "Lotto non trovato.", field="run_id")
-    fmt = PackagingFormat.objects.filter(pk=_id(data.get("format_id")) or 0).first()
+    fmt = PackagingFormat.objects.filter(pk=as_id(data.get("format_id")) or 0).first()
     if fmt is None:
         raise RetailError(400, "invalid_format", "Formato non trovato.", field="format_id")
     units = _units(data.get("units"))
@@ -1203,10 +1174,10 @@ def rt_day_totals(rt_serial, day) -> dict:
         rows = queryset.aggregate(
             total=Coalesce(Sum("amount"), ZERO), cash=Coalesce(Sum("amount_cash"), ZERO),
             electronic=Coalesce(Sum("amount_electronic"), ZERO), not_collected=Coalesce(Sum("amount_not_collected"), ZERO))
-        return {key: money(value) for key, value in rows.items()}
+        return {key: quantize(value) for key, value in rows.items()}
 
     plus, minus = sums(sales), sums(corrections)
-    totals = {key: money(plus[key] - minus[key]) for key in plus}
+    totals = {key: quantize(plus[key] - minus[key]) for key in plus}
     totals["documents"] = sales.count() + corrections.count()
     return totals
 
@@ -1218,7 +1189,7 @@ def close_difference(close) -> dict:
                "not_collected": close.amount_not_collected}
     result = {"documents": expected["documents"], "matches": True}
     for key, value in entered.items():
-        difference = money(value - expected[key])
+        difference = quantize(value - expected[key])
         result[f"expected_{key}"] = text(expected[key])
         result[f"difference_{key}"] = text(difference)
         if difference != 0:
@@ -1242,7 +1213,7 @@ def record_close(data, *, actor):
     cash = _amount(data.get("amount_cash"), "amount_cash", required=True)
     electronic = _amount(data.get("amount_electronic"), "amount_electronic", required=True)
     not_collected = _amount(data.get("amount_not_collected"), "amount_not_collected") or ZERO
-    if money(cash + electronic + not_collected) != total:
+    if quantize(cash + electronic + not_collected) != total:
         raise RetailError(400, "payment_split_mismatch", "Contanti, elettronico e non riscosso devono fare il totale della chiusura.",
                           total=text(total))
     notes = _optional_text(data.get("notes"), "notes")
@@ -1255,7 +1226,7 @@ def record_close(data, *, actor):
             with transaction.atomic():
                 close = RtDailyClose.objects.create(closed_on=closed_on, rt_serial=serial, z_number=z_number, total_amount=total,
                                                     amount_cash=cash, amount_electronic=electronic,
-                                                    amount_not_collected=not_collected, notes=notes, created_by=_user(actor))
+                                                    amount_not_collected=not_collected, notes=notes, created_by=user_or_none(actor))
         except IntegrityError:
             raise RetailError(409, "daily_close_exists", "La chiusura di questo registratore e giorno è già registrata.") from None
         difference = close_difference(close)
@@ -1282,7 +1253,7 @@ def void_close(close_id, data, *, actor):
         if close.voided_at is not None:
             raise RetailError(409, "close_voided", "La chiusura è già annullata.", close_id=close.id)
         close.voided_at = timezone.now()
-        close.voided_by = _user(actor)
+        close.voided_by = user_or_none(actor)
         close.void_reason = reason
         close.save(update_fields=["voided_at", "voided_by", "void_reason"])
         audit("retail.daily_close_voided", {"close_id": close.id, "rt_serial": close.rt_serial, "closed_on": close.closed_on.isoformat(),

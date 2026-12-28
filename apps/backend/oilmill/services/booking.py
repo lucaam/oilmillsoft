@@ -81,6 +81,7 @@ from django.utils import timezone
 from django.utils.crypto import salted_hmac
 from django.utils.dateparse import parse_date, parse_datetime
 
+from ..errors import DomainError
 from ..models import (
     AdminPolicy,
     AppConfiguration,
@@ -98,6 +99,7 @@ from ..models import (
 )
 from . import staff_alerts
 from .audit import record as audit
+from .common import iso
 
 logger = logging.getLogger(__name__)
 
@@ -136,19 +138,9 @@ FASCICOLO_MAY_BE_REQUIRED = "fascicolo_may_be_required"
 UNMATCHED_CUSTOMER = "booking_unmatched_customer"
 
 
-class BookingError(Exception):
+class BookingError(DomainError):
     """A refused booking operation: HTTP ``status``, stable ``code`` (§3.4), ``extra`` (ids, states,
     counters and seconds only: never a name or a contact)."""
-
-    def __init__(self, http_status, code, detail, **extra):
-        super().__init__(detail)
-        self.status = http_status
-        self.code = code
-        self.detail = detail
-        self.extra = extra  # may hold the booking's own ``status``
-
-    def as_dict(self) -> dict:
-        return {"detail": self.detail, "code": self.code, **self.extra}
 
 
 def _invalid(errors, detail="Dati della prenotazione non validi."):
@@ -176,10 +168,6 @@ def kg_text(value) -> str | None:
 
 def _actor(actor):
     return actor if getattr(actor, "is_authenticated", False) else None
-
-
-def _local_iso(moment):
-    return timezone.localtime(moment).isoformat() if moment else None
 
 
 def _policy():
@@ -653,7 +641,7 @@ def create_closure(data, *, actor):
             inside = inside.filter(slot__calendar=calendar)
         booking_ids = sorted(inside.values_list("id", flat=True))
         audit("booking_closure.created", {"closure_id": closure.id, "calendar_id": calendar.id if calendar else None,
-                                          "starts_at": _local_iso(starts), "ends_at": _local_iso(ends),
+                                          "starts_at": iso(starts), "ends_at": iso(ends),
                                           "booking_ids": booking_ids}, actor=actor, target=closure)
         staff_alerts.publish("booking.calendar_updated", actor=actor, closure_id=closure.id)
     warnings = [{"code": "closure_has_bookings", "booking_ids": booking_ids, "count": len(booking_ids)}] if booking_ids else []
@@ -665,8 +653,8 @@ def delete_closure(closure_id, *, actor):
         closure = BookingClosure.objects.select_for_update().filter(pk=closure_id).first()
         if closure is None:
             raise BookingError(404, "not_found", "Chiusura non trovata.")
-        payload = {"closure_id": closure.id, "calendar_id": closure.calendar_id, "starts_at": _local_iso(closure.starts_at),
-                   "ends_at": _local_iso(closure.ends_at)}
+        payload = {"closure_id": closure.id, "calendar_id": closure.calendar_id, "starts_at": iso(closure.starts_at),
+                   "ends_at": iso(closure.ends_at)}
         closure.delete()
         audit("booking_closure.deleted", payload, actor=actor)
         staff_alerts.publish("booking.calendar_updated", actor=actor, closure_id=payload["closure_id"])
@@ -1000,7 +988,7 @@ def _create_row(**fields):
 def _booking_ids(booking) -> dict:
     """What the audit and the events say of a booking: ids, code, state and kg, never a name or a contact."""
     return {"booking_id": booking.id, "code": booking.code, "status": booking.status, "slot_id": booking.slot_id,
-            "line_id": booking.slot.line_id, "starts_at": _local_iso(booking.slot.starts_at),
+            "line_id": booking.slot.line_id, "starts_at": iso(booking.slot.starts_at),
             "estimated_kg": kg_text(booking.estimated_kg)}
 
 
@@ -1349,7 +1337,7 @@ def cancel_by_customer(booking_id, *, actor, now=None):
         limit = cancel_until(booking, policy)
         if now > limit:
             raise BookingError(409, "booking_cancel_cutoff", "Troppo tardi per annullare dal link: contatta il frantoio.",
-                               cancel_until=_local_iso(limit), cancel_cutoff_hours=policy.booking_cancel_cutoff_hours)
+                               cancel_until=iso(limit), cancel_cutoff_hours=policy.booking_cancel_cutoff_hours)
         _cancel_locked(slot, booking, status=B.STATUS_CANCELLED_BY_CUSTOMER, actor=actor, reason="", policy=policy, now=now)
     return booking
 

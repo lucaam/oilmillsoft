@@ -47,6 +47,7 @@ from django.db import IntegrityError, transaction
 from django.db.models import Min, Prefetch, Q
 from django.utils import timezone
 
+from ..errors import DomainError
 from ..models import (
     AdminPolicy,
     AppConfiguration,
@@ -61,10 +62,10 @@ from ..models import (
 )
 from . import thresholds
 from .audit import record as audit
+from .common import CENT, quantize
 from .partita import require_third_party
 
 PRICE_STEP = Decimal("0.0001")  # €/unit: Weighing.applied_price_per_kg and PriceListItem prices
-CENT = Decimal("0.01")
 GRAM = Decimal("0.001")
 KG_PER_QUINTAL = Decimal("100")
 HUNDRED = Decimal("100")
@@ -85,23 +86,13 @@ KIND_AUTO_LINE = "auto"
 KIND_MANUAL_LINE = "manual"
 
 
-class ChargesError(Exception):
+class ChargesError(DomainError):
     """A refused price list or charges operation: HTTP ``status`` and a stable ``code``
     (``{detail, code}``): not_found, charges_closed, charges_open, charges_not_allowed,
     invalid_item, invalid_quantity, automatic_line, has_delivery, price_list_in_use."""
 
     def __init__(self, message, status=409, code="conflict", **extra):
-        super().__init__(message)
-        self.status = status
-        self.code = code
-        self.extra = extra
-
-    def as_dict(self):
-        return {"detail": str(self), "code": self.code, **self.extra}
-
-
-def money(value) -> Decimal:
-    return Decimal(value).quantize(CENT, rounding=ROUND_HALF_UP)
+        super().__init__(status, code, message, **extra)
 
 
 def _text(value) -> str | None:
@@ -126,13 +117,13 @@ def vat_of(amount, rate, included):
     VAT the gross is the amount and the VAT the part of it, ``amount × rate / (100 + rate)``;
     otherwise the VAT is ``amount × rate / 100`` on top. At the cent, HALF_UP. Unknown rate:
     ``(amount, None)`` with VAT included, ``(None, None)`` without."""
-    amount = money(amount)
+    amount = quantize(amount)
     if rate is None:
         return (amount, None) if included else (None, None)
     rate = Decimal(rate)
     if included:
-        return amount, money(amount * rate / (HUNDRED + rate))
-    vat = money(amount * rate / HUNDRED)
+        return amount, quantize(amount * rate / (HUNDRED + rate))
+    vat = quantize(amount * rate / HUNDRED)
     return amount + vat, vat
 
 
@@ -217,11 +208,11 @@ def delivery_amounts(settlement, partita_summary):
     lines = partita_summary["lines"]
     if not lines or all(line["vat_included"] for line in lines):
         return {
-            "total": money(settlement.amount_total),
-            "oil": money(settlement.amount_settled_in_oil or 0),
-            "cash": money(settlement.amount_due_cash),
+            "total": quantize(settlement.amount_total),
+            "oil": quantize(settlement.amount_settled_in_oil or 0),
+            "cash": quantize(settlement.amount_due_cash),
         }
-    value = lambda key: None if partita_summary[key] is None else money(partita_summary[key])  # noqa: E731
+    value = lambda key: None if partita_summary[key] is None else quantize(partita_summary[key])  # noqa: E731
     return {"total": value("total_gross"), "oil": value("total_oil_gross"), "cash": value("total_cash_gross")}
 
 
@@ -395,7 +386,7 @@ def _line(*, kind, item=None, description, unit, quantity, unit_price, amount, l
         "unit": unit,
         "quantity": str(Decimal(quantity).quantize(GRAM, rounding=ROUND_HALF_UP)),
         "unit_price": str(Decimal(unit_price).quantize(PRICE_STEP, rounding=ROUND_HALF_UP)),
-        "amount": str(money(amount)),
+        "amount": str(quantize(amount)),
         "is_automatic": is_automatic,
         "minimum_applied": minimum_applied,
         "settled_in_oil": settled_in_oil,
@@ -485,14 +476,14 @@ def _automatic_lines(ticket, price_list, *, items=None, config=None, catalog=Non
         for weighing in weighings:
             price = _weighing_price(weighing, customer, config=config, catalog=catalog)
             quantity, amount = groups.get(price, (Decimal("0"), Decimal("0")))
-            groups[price] = (quantity + weighing.net_kg, amount + money(weighing.net_kg * price))
+            groups[price] = (quantity + weighing.net_kg, amount + quantize(weighing.net_kg * price))
         for price, (quantity, amount) in groups.items():
             lines.append(_line(kind=KIND_MILLING_LINE, item=mill, description=description, unit=PriceListItem.UNIT_KG,
                                quantity=quantity, unit_price=price, amount=amount))
     else:
         price = price_per_kg(mill, customer) if mill is not None else _config_price(customer, config)
         lines.append(_line(kind=KIND_MILLING_LINE, item=mill, description=description, unit=PriceListItem.UNIT_KG,
-                           quantity=kg, unit_price=price, amount=money(kg * price)))
+                           quantity=kg, unit_price=price, amount=quantize(kg * price)))
     milling_amount = sum((Decimal(line["amount"]) for line in lines), Decimal("0"))
 
     if mill is not None and (mill.minimum_quantity or mill.minimum_amount):
@@ -501,9 +492,9 @@ def _automatic_lines(ticket, price_list, *, items=None, config=None, catalog=Non
         if mill.minimum_quantity:
             minimum_kg = mill.minimum_quantity * (KG_PER_QUINTAL if mill.unit == PriceListItem.UNIT_QUINTAL else 1)
             if kg < minimum_kg:
-                by_quantity = money((minimum_kg - kg) * per_kg)
+                by_quantity = quantize((minimum_kg - kg) * per_kg)
         if mill.minimum_amount and milling_amount < mill.minimum_amount:
-            by_amount = money(mill.minimum_amount - milling_amount)
+            by_amount = quantize(mill.minimum_amount - milling_amount)
         if by_quantity > 0 and by_quantity >= by_amount:
             lines.append(_line(kind=KIND_MINIMUM_LINE, item=mill, description=MINIMUM_DESCRIPTION,
                                unit=PriceListItem.UNIT_KG, quantity=minimum_kg - kg, unit_price=per_kg,
@@ -591,7 +582,7 @@ def gross_total(ticket, *, vat, catalog, config):
     lines = _lines(ticket, catalog.on(day), config=config, catalog=catalog)
     apply_vat(lines, included=vat.included, default_rate=lambda: vat.default_rate(day))
     total = vat_totals(lines, included=vat.included)["total_gross"]
-    return None if total is None else money(total)
+    return None if total is None else quantize(total)
 
 
 def taxable_total(ticket, *, vat, catalog, config):
@@ -604,7 +595,7 @@ def taxable_total(ticket, *, vat, catalog, config):
     totals = vat_totals(lines, included=vat.included)
     if totals["total_gross"] is None or totals["vat_total"] is None:
         return None
-    return money(Decimal(totals["total_gross"]) - Decimal(totals["vat_total"]))
+    return quantize(Decimal(totals["total_gross"]) - Decimal(totals["vat_total"]))
 
 
 def available_items(ticket):
@@ -709,7 +700,7 @@ def _add_line(ticket, item_id, quantity, *, actor, note):
         description = f"{item.name} ({note})" if note else item.name
         charge = PartitaCharge.objects.create(
             ticket=ticket, item=item, description=description[:120], unit=item.unit, quantity=quantity,
-            unit_price=unit_price, amount=money(quantity * unit_price), created_by=actor if getattr(actor, "pk", None) else None,
+            unit_price=unit_price, amount=quantize(quantity * unit_price), created_by=actor if getattr(actor, "pk", None) else None,
         )
         line = _stored_line(charge)
         audit("charges.line_added", {"ticket_id": ticket.id, "queue_number": ticket.queue_number, "line": _audit_line(line)},

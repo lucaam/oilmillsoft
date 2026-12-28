@@ -91,6 +91,7 @@ from django.utils import timezone
 from django.utils.dateparse import parse_date, parse_datetime
 
 from .. import oil_categories
+from ..errors import DomainError
 from ..models import (
     VOID_KIND_CHOICES,
     AdminPolicy,
@@ -117,11 +118,11 @@ from ..models import (
 )
 from . import credits, numbering, staff_alerts, thresholds
 from .audit import record as audit
+from .common import CENT, local_day, quantize, text, user_or_none
 from .partita import KG, partita_group_key
 
 logger = logging.getLogger(__name__)
 
-CENT = Decimal("0.01")
 GRAM = Decimal("0.001")
 PRICE_STEP = Decimal("0.0001")
 ZERO = Decimal("0.00")
@@ -145,30 +146,14 @@ DUE_SOON = "supplier_payment_due_soon"
 OVERDUE = "supplier_payment_overdue"
 
 
-class PurchaseError(Exception):
+class PurchaseError(DomainError):
     """A refused operation of the own account: HTTP ``status``, a stable ``code`` and ``extra`` data
     (ids, kg, codes and amounts as strings). The views answer ``{"detail", "code", **extra}``."""
 
-    def __init__(self, status, code, detail=None, **extra):
-        super().__init__(detail or "Operazione del conto proprio non consentita.")
-        self.status = status
-        self.code = code
-        self.extra = extra
-
-    def as_dict(self):
-        return {"detail": str(self), "code": self.code, **self.extra}
+    default_detail = "Operazione del conto proprio non consentita."
 
 
 # --- values ----------------------------------------------------------------------------------------
-
-
-def money(value) -> Decimal:
-    return Decimal(value).quantize(CENT, rounding=ROUND_HALF_UP)
-
-
-def text(value, places=CENT):
-    """A decimal as the API gives it (a string, ``places`` decimals); None stays None."""
-    return None if value is None else str(Decimal(value).quantize(places, rounding=ROUND_HALF_UP))
 
 
 def kg_text(value):
@@ -177,10 +162,6 @@ def kg_text(value):
 
 def price_text(value):
     return text(value, PRICE_STEP)
-
-
-def user_or_none(actor):
-    return actor if getattr(actor, "pk", None) else None
 
 
 def parse_decimal(value, field, *, places, minimum=None, maximum=None, required=True, exclusive_minimum=False):
@@ -324,10 +305,6 @@ def threshold(code, *, on):
         return thresholds.value(code, on=on)
     except thresholds.ThresholdMissing as exc:
         raise PurchaseError(409, "threshold_missing", str(exc), threshold=code) from None
-
-
-def local_day(moment):
-    return timezone.localtime(moment).date()
 
 
 def add_months(day, months) -> date:
@@ -928,7 +905,7 @@ def _live(intake):
 
 def live_allocations(intake) -> Decimal:
     total = intake.allocations.filter(payment__voided_at__isnull=True).aggregate(total=Sum("amount"))["total"]
-    return money(total or ZERO)
+    return quantize(total or ZERO)
 
 
 def live_self_invoice_lines(**target):
@@ -1188,7 +1165,7 @@ def _yield_for(intake, contract, data, warnings):
                                 "La partita è cumulativa: la resa del singolo fornitore non esiste.",
                                 intake_id=intake.id, ticket_id=ticket.id, supplier_count=len(suppliers))
         total = sum((row.kg for row in intakes), ZERO) or intake.kg
-        return register_yield, basis, money(Decimal(oil) * intake.kg / total), milled_on
+        return register_yield, basis, quantize(Decimal(oil) * intake.kg / total), milled_on
     if basis == OI.YIELD_LAB:
         value = parse_decimal(data.get("yield_percent"), "yield_percent", places=2, minimum=ZERO, maximum=Decimal("100"),
                               required=False, exclusive_minimum=True)
@@ -1201,7 +1178,7 @@ def _yield_for(intake, contract, data, warnings):
     if value != register_yield:
         warnings.append({"code": "price_yield_differs_from_register", "severity": "info", "yield_percent": text(value),
                          "register_yield_percent": text(register_yield)})
-    return value, basis, money(intake.kg * value / 100), milled_on
+    return value, basis, quantize(intake.kg * value / 100), milled_on
 
 
 def _analysis_for(intake, data):
@@ -1232,7 +1209,7 @@ def _premiums(rows, weighing, basis_kg):
                    or (premium == PurchaseContractPrice.PREMIUM_CULTIVAR and cultivar_id == weighing.cultivar_id))
         if applies:
             lines.append({"kind": "premium", "premium": premium, "cultivar_id": cultivar_id, "basis_kg": text(basis_kg),
-                          "unit_price": price_text(row.unit_price), "amount": text(money(basis_kg * row.unit_price)),
+                          "unit_price": price_text(row.unit_price), "amount": text(quantize(basis_kg * row.unit_price)),
                           "price_id": row.id})
     return lines
 
@@ -1281,7 +1258,7 @@ def price_intake(intake_id, data, *, actor):
                             timezone.localdate())
             basis_kg = intake.kg
             lines.append({"kind": "base", "basis": "olives_kg", "basis_kg": kg_text(basis_kg), "unit_price": price_text(price),
-                          "amount": text(money(basis_kg * price))})
+                          "amount": text(quantize(basis_kg * price))})
         elif mode == C.PRICE_PER_YIELD:
             yield_value, basis, oil_kg, fixed_on = _yield_for(intake, contract, data, warnings)
             price = base_row.unit_price if base_row is not None else None
@@ -1290,7 +1267,7 @@ def price_intake(intake_id, data, *, actor):
             basis_kg = intake.kg
             lines.append({"kind": "base", "basis": "olives_kg_x_yield", "basis_kg": kg_text(basis_kg),
                           "yield_percent": text(yield_value), "unit_price": price_text(price),
-                          "amount": text(money(basis_kg * yield_value * price))})
+                          "amount": text(quantize(basis_kg * yield_value * price))})
         else:  # per_kg_oil, per_quality: the intake's oil
             yield_value, basis, oil_kg, fixed_on = _yield_for(intake, contract, data, warnings)
             basis_kg = oil_kg
@@ -1307,7 +1284,7 @@ def price_intake(intake_id, data, *, actor):
                                     contract_id=contract.id, category=category or None)
             price = base_row.unit_price
             lines.append({"kind": "base", "basis": "oil_kg", "basis_kg": text(basis_kg), "category": category,
-                          "unit_price": price_text(price), "amount": text(money(basis_kg * price))})
+                          "unit_price": price_text(price), "amount": text(quantize(basis_kg * price))})
         lines.extend(_premiums(rows, weighing, basis_kg))
         warnings.extend(_expected_yield_warning(yield_value))
         before = intake_snapshot(intake)
@@ -1315,7 +1292,7 @@ def price_intake(intake_id, data, *, actor):
         intake.yield_percent, intake.yield_basis = yield_value, basis or ""
         intake.oil_kg, intake.analysis, intake.category = oil_kg, analysis, category or ""
         intake.unit_price = price
-        intake.amount = money(sum((Decimal(line["amount"]) for line in lines), ZERO))
+        intake.amount = quantize(sum((Decimal(line["amount"]) for line in lines), ZERO))
         intake.amount_fixed_on, intake.price_lines = fixed_on, lines
         intake.price_status, intake.priced_at = OI.PRICE_PRICED, timezone.now()
         intake.save()
@@ -1554,7 +1531,7 @@ def record_purchase_document(data, *, actor, upload=None):
     vat = parse_decimal(data.get("vat_amount"), "vat_amount", places=2, minimum=ZERO, maximum=MAX_AMOUNT, required=False) or ZERO
     total = parse_decimal(data.get("total_amount"), "total_amount", places=2, minimum=ZERO, maximum=MAX_AMOUNT,
                           exclusive_minimum=True)
-    if money(taxable + vat) != total:
+    if quantize(taxable + vat) != total:
         raise PurchaseError(400, "amounts_mismatch", "Il totale è imponibile più IVA.", field="total_amount")
     intake_ids = parse_ids(data["intake_ids"], "intake_ids") if data.get("intake_ids") else []
     purchase_ids = parse_ids(data["oil_purchase_ids"], "oil_purchase_ids") if data.get("oil_purchase_ids") else []
@@ -1698,8 +1675,8 @@ def payable_of(target, *, policy, today, member_rate=None, paid_on=None):
     if contract is not None and contract.payment_terms_days is not None:
         days = min(days, contract.payment_terms_days)
     due = base + timedelta(days=days)
-    paid = money(target.allocations.filter(payment__voided_at__isnull=True).aggregate(total=Sum("amount"))["total"] or ZERO)
-    residual = money(target.amount - paid)
+    paid = quantize(target.allocations.filter(payment__voided_at__isnull=True).aggregate(total=Sum("amount"))["total"] or ZERO)
+    residual = quantize(target.amount - paid)
     warnings, state = [], "settled" if residual <= 0 else "open"
     if residual > 0 and today > due:
         state = "overdue"
@@ -1779,7 +1756,7 @@ def _cash_on(target, *, exclude_payment=None) -> Decimal:
     queryset = target.allocations.filter(payment__method=SupplierPayment.METHOD_CASH, payment__voided_at__isnull=True)
     if exclude_payment is not None:
         queryset = queryset.exclude(payment_id=exclude_payment)
-    return money(queryset.aggregate(total=Sum("amount"))["total"] or ZERO)
+    return quantize(queryset.aggregate(total=Sum("amount"))["total"] or ZERO)
 
 
 def _plan(supplier, amount, entries, *, auto, policy, today, members=False, member_rate=None, paid_on=None):
@@ -1905,7 +1882,7 @@ def record_supplier_payment(data, *, actor):
         plan = _plan(supplier, amount, entries, auto=auto, policy=policy, today=today, members=members,
                      member_rate=member_rate, paid_on=paid_on)
         if method == SupplierPayment.METHOD_CASH:
-            limit = money(threshold(thresholds.CASH_LIMIT, on=paid_on))
+            limit = quantize(threshold(thresholds.CASH_LIMIT, on=paid_on))
             if amount >= limit:
                 raise PurchaseError(409, "cash_limit", f"Pagamento in contanti non ammesso da {limit} € in su.", limit=text(limit),
                                     amount=text(amount))
@@ -1935,7 +1912,7 @@ def record_supplier_payment(data, *, actor):
         member_warnings = on_member_payment(payment, rows, data, actor=actor)
         publish(actor, supplier_payment_id=payment.id, supplier_id=supplier.id)
     warnings = list(member_warnings)
-    residual = money(amount - sum((share for _target, share in plan), ZERO))
+    residual = quantize(amount - sum((share for _target, share in plan), ZERO))
     if residual > 0:
         warnings.append({"code": "payment_unallocated", "severity": "info", "residual": text(residual)})
     return payment, warnings

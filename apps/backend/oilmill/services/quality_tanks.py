@@ -40,7 +40,8 @@ from django.utils import timezone
 from .. import oil_categories
 from ..models import OilAnalysis, OilClassification, OilSample, StorageTank, TankMovement
 from .audit import record as audit
-from .quality_common import QualityError, customer_ref, day_iso, iso, local_day, publish, quantize, text, user_of
+from .common import day_iso, iso, start_of, user_or_none
+from .quality_common import QualityError, customer_ref, local_day, publish, quantize, text
 
 TM = TankMovement
 PENDING = oil_categories.PENDING
@@ -133,7 +134,6 @@ def lots_by_owner(tank_ids) -> dict:
     from collections import defaultdict
 
     from .sian import sources
-    from .stock import start_of
 
     tanks = feeding_tanks(tank_ids)
     movements = (TM.objects.filter(storage_tank_id__in=tanks).exclude(kind=TM.KIND_REVERSAL).filter(reversed_by__isnull=True)
@@ -463,7 +463,7 @@ def print_sign(tank_id, *, actor):
         content = view["sign"]["content"]
         now = timezone.now()
         tank.sign_printed_at = now
-        tank.sign_snapshot = {"content": content, "printed_by_id": getattr(user_of(actor), "id", None)}
+        tank.sign_snapshot = {"content": content, "printed_by_id": getattr(user_or_none(actor), "id", None)}
         tank.save(update_fields=["sign_printed_at", "sign_snapshot"])
         audit("quality.sign_printed", {"tank_id": tank.id, "tank_code": tank.code, "owners": len(content["owners"]),
                                        "categories": sorted({owner["category"] for owner in content["owners"]})},

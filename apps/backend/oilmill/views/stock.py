@@ -28,26 +28,9 @@ from ..models import AdminPolicy, Campaign, Customer, MillingBatch, StorageTank,
 from ..permissions import ADMINS, QUEUE_OPERATORS, STAFF, policy_roles, roles_required, user_role
 from ..services import stock
 from ..services.audit import record as audit
+from ..services.common import as_id, text
+from .common import acknowledged, error_response
 from .tanks import MOVEMENT_RELATED, movement_data, movements_of, without_free_texts
-
-
-def _error(exc):
-    return Response(exc.as_dict(), status=exc.status)
-
-
-def _bad(detail, code, **extra):
-    return Response({"detail": detail, "code": code, **extra}, status=status.HTTP_400_BAD_REQUEST)
-
-
-def _id(value):
-    """A positive integer id from the body, else None."""
-    if isinstance(value, bool):
-        return None
-    if isinstance(value, int):
-        return value if value > 0 else None
-    if isinstance(value, str) and value.strip().isdigit():
-        return int(value.strip()) or None
-    return None
 
 
 def _owner(data, *, required):
@@ -58,7 +41,7 @@ def _owner(data, *, required):
         if required:
             raise stock.StockError(400, "invalid_customer", "Indica il cliente.")
         return None
-    customer_id = _id(raw)
+    customer_id = as_id(raw)
     customer = Customer.objects.filter(pk=customer_id).first() if customer_id else None
     if customer is None:
         raise stock.StockError(400, "invalid_customer", "Cliente non trovato.")
@@ -66,7 +49,7 @@ def _owner(data, *, required):
 
 
 def _tank(data, field="tank_id"):
-    tank_id = _id(data.get(field))
+    tank_id = as_id(data.get(field))
     tank = StorageTank.objects.filter(pk=tank_id).first() if tank_id else None
     if tank is None:
         raise stock.StockError(400, "invalid_tank", "Botte non trovata.", field=field)
@@ -80,11 +63,6 @@ def _quantities(data, *, liters_allowed=True):
     if liters_allowed and data.get("liters") not in (None, ""):
         liters = stock.parse_quantity(data["liters"], "liters")
     return kg, liters
-
-
-def _acknowledge(data):
-    value = data.get("acknowledge") or []
-    return [str(code) for code in value] if isinstance(value, list) else []
 
 
 def _text_field(data, field, limit):
@@ -139,20 +117,17 @@ class WithdrawalView(APIView):
     @idempotent(projection=without_free_texts)
     def post(self, request):
         data = request.data
-        try:
-            customer = _owner(data, required=True)
-            tank = _tank(data)
-            kg, liters = _quantities(data)
-            day = _occurred(data)
-            movement, warnings = stock.withdraw(
-                customer=customer, tank=tank, kg=kg, liters=liters, occurred_on=day, actor=request.user,
-                document_ref=_text_field(data, "document_ref", 60), notes=_text_field(data, "notes", 2000),
-                reason=data.get("reason"),
-            )
-        except stock.StockError as exc:
-            return _error(exc)
+        customer = _owner(data, required=True)
+        tank = _tank(data)
+        kg, liters = _quantities(data)
+        day = _occurred(data)
+        movement, warnings = stock.withdraw(
+            customer=customer, tank=tank, kg=kg, liters=liters, occurred_on=day, actor=request.user,
+            document_ref=_text_field(data, "document_ref", 60), notes=_text_field(data, "notes", 2000),
+            reason=data.get("reason"),
+        )
         (row,) = _movement_rows([movement])
-        return Response({"movement": row, "balance_kg": stock.text(stock.balance(tank, owner=customer)), "warnings": warnings},
+        return Response({"movement": row, "balance_kg": text(stock.balance(tank, owner=customer)), "warnings": warnings},
                         status=status.HTTP_201_CREATED)
 
 
@@ -165,16 +140,13 @@ class TransferView(APIView):
     @idempotent(projection=without_free_texts)
     def post(self, request):
         data = request.data
-        try:
-            source = _tank(data, "from_tank_id")
-            target = _tank(data, "to_tank_id")
-            owner = _owner(data, required=False)
-            kg, liters = _quantities(data)
-            movements, warnings = stock.transfer(from_tank=source, to_tank=target, owner=owner, kg=kg, liters=liters,
-                                                 reason=data.get("reason"), actor=request.user, acknowledge=_acknowledge(data),
-                                                 occurred_on=_occurred(data))
-        except stock.StockError as exc:
-            return _error(exc)
+        source = _tank(data, "from_tank_id")
+        target = _tank(data, "to_tank_id")
+        owner = _owner(data, required=False)
+        kg, liters = _quantities(data)
+        movements, warnings = stock.transfer(from_tank=source, to_tank=target, owner=owner, kg=kg, liters=liters,
+                                             reason=data.get("reason"), actor=request.user, acknowledge=acknowledged(data),
+                                             occurred_on=_occurred(data))
         return Response({"movements": _movement_rows(movements), "warnings": warnings}, status=status.HTTP_201_CREATED)
 
 
@@ -187,14 +159,11 @@ class LossView(APIView):
     @idempotent(projection=without_free_texts)
     def post(self, request):
         data = request.data
-        try:
-            tank = _tank(data)
-            owner = _owner(data, required=False)
-            kg = stock.parse_quantity(data.get("kg"), "kg")
-            movement, warnings = stock.record_loss(tank=tank, owner=owner, kg=kg, reason=data.get("reason"), actor=request.user,
-                                                   occurred_on=_occurred(data))
-        except stock.StockError as exc:
-            return _error(exc)
+        tank = _tank(data)
+        owner = _owner(data, required=False)
+        kg = stock.parse_quantity(data.get("kg"), "kg")
+        movement, warnings = stock.record_loss(tank=tank, owner=owner, kg=kg, reason=data.get("reason"), actor=request.user,
+                                               occurred_on=_occurred(data))
         (row,) = _movement_rows([movement])
         return Response({"movement": row, "warnings": warnings}, status=status.HTTP_201_CREATED)
 
@@ -209,15 +178,12 @@ class OpeningBalanceView(APIView):
     @idempotent(projection=without_free_texts)
     def post(self, request):
         data = request.data
-        try:
-            tank = _tank(data)
-            owner = _owner(data, required=False)
-            kg = stock.parse_quantity(data.get("kg"), "kg")
-            liters = stock.parse_quantity(data["liters"], "liters") if data.get("liters") not in (None, "") else None
-            movement, warnings = stock.opening_balance(tank=tank, owner=owner, kg=kg, liters=liters, reason=data.get("reason"),
-                                                       actor=request.user, category=data.get("category") or "")
-        except stock.StockError as exc:
-            return _error(exc)
+        tank = _tank(data)
+        owner = _owner(data, required=False)
+        kg = stock.parse_quantity(data.get("kg"), "kg")
+        liters = stock.parse_quantity(data["liters"], "liters") if data.get("liters") not in (None, "") else None
+        movement, warnings = stock.opening_balance(tank=tank, owner=owner, kg=kg, liters=liters, reason=data.get("reason"),
+                                                   actor=request.user, category=data.get("category") or "")
         (row,) = _movement_rows([movement])
         return Response({"movement": row, "warnings": warnings}, status=status.HTTP_201_CREATED)
 
@@ -240,7 +206,7 @@ class StockStatementView(APIView):
         if raw:
             campaign = (Campaign.objects.filter(pk=int(raw)).first() if raw.isdigit() else None) or Campaign.objects.filter(label=raw).first()
             if campaign is None:
-                return _bad("Campagna non trovata.", "invalid_campaign")
+                return error_response("Campagna non trovata.", "invalid_campaign")
         tank = None
         if request.query_params.get("tank", "").isdigit():
             tank = int(request.query_params["tank"])
@@ -250,12 +216,12 @@ class StockStatementView(APIView):
             "customer_number": customer.customer_number,
             "campaign": _campaign_ref(result["campaign"]),
             "tanks": [
-                {**row, "opening_kg": stock.text(row["opening_kg"]), "balance_kg": stock.text(row["balance_kg"]),
-                 "balance_liters": stock.text(row["balance_liters"])}
+                {**row, "opening_kg": text(row["opening_kg"]), "balance_kg": text(row["balance_kg"]),
+                 "balance_liters": text(row["balance_liters"])}
                 for row in result["tanks"]
             ],
-            "balance_kg": stock.text(result["balance_kg"]),
-            "totals": {key: stock.text(value) for key, value in result["totals"].items()},
+            "balance_kg": text(result["balance_kg"]),
+            "totals": {key: text(value) for key, value in result["totals"].items()},
             "movements": movements_of(result["movements"]),
         })
 
@@ -279,14 +245,11 @@ class MillingDestinationView(APIView):
         raw_tank = data.get("tank_id")
         tank_id = None
         if raw_tank not in (None, ""):
-            tank_id = _id(raw_tank)
+            tank_id = as_id(raw_tank)
             if tank_id is None:
-                return _bad("tank_id: l'id di una botte.", "invalid_tank")
-        try:
-            batch, movements, warnings = stock.change_destination(pk, sian_mode=sian_mode, tank_id=tank_id, actor=request.user,
-                                                                  acknowledge=_acknowledge(data))
-        except stock.StockError as exc:
-            return _error(exc)
+                return error_response("tank_id: l'id di una botte.", "invalid_tank")
+        batch, movements, warnings = stock.change_destination(pk, sian_mode=sian_mode, tank_id=tank_id, actor=request.user,
+                                                              acknowledge=acknowledged(data))
         batch = MillingBatch.objects.select_related("storage_tank", "ticket").get(pk=batch.pk)
         return Response({**stock.destination_info(batch, ticket=batch.ticket), "movements": _movement_rows(movements),
                          "warnings": warnings})

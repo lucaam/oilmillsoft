@@ -81,8 +81,9 @@ from ...models import (
     Weighing,
 )
 from .. import countries
+from ..common import CENT, local_day, start_of
 from ..partita import partita_group_key
-from . import CENT, ORIGIN_DOP_IGP, ZERO, ledger, normalize_category, quantize
+from . import ORIGIN_DOP_IGP, ZERO, ledger, normalize_category, quantize
 
 TM = TankMovement
 ANY = object()
@@ -264,10 +265,6 @@ def is_manual_key(source_key) -> bool:
 
 
 # --- reading the facts -------------------------------------------------------------------------
-
-
-def local_day(moment):
-    return timezone.localtime(moment).date()
 
 
 def _before_start(day, policy) -> bool:
@@ -1153,7 +1150,6 @@ def classification_spec(classification_id, policy):
         code = "T10" if third else "O0"
     else:
         code = "T11" if third else "O1"
-    from ..stock import start_of
 
     cutoff = Q(moved_at__lt=start_of(item.classified_on + timedelta(days=1)))
     group = merged(groups_until(item.tank_id, cutoff, owner_id=item.owner_id))

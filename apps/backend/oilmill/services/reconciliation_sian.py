@@ -22,6 +22,7 @@ read payments and documents.
 
 from decimal import Decimal
 
+from .common import text
 from .sian import (
     ACCEPTED,
     ACCEPTED_WITH_ERRORS,
@@ -32,7 +33,6 @@ from .sian import (
     DRAFT,
     EXPORTED,
     REJECTED,
-    text,
 )
 
 AVAILABLE = True

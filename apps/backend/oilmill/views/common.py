@@ -7,13 +7,88 @@ from rest_framework import status
 from rest_framework.response import Response
 
 from ..customer_quality import customer_quality_issues
+from ..errors import DomainError
 from ..models import (
     UserProfile,
 )
 from ..notification_prefs import NOTIFICATION_TYPES, default_preferences_for  # noqa: F401 (re-exported)
+from ..pagination import StandardPagination
+from ..services.common import as_id
 
 User = get_user_model()
 logger = logging.getLogger(__name__)
+
+
+# --- request and response helpers of the feature views -------------------------------------------
+
+
+def request_body(request) -> dict:
+    """The request's JSON object; {} for anything else."""
+    return request.data if isinstance(request.data, dict) else {}
+
+
+def acknowledged(data) -> list:
+    """The ``acknowledge`` codes of a body as strings; [] when it is not a list."""
+    value = data.get("acknowledge") or []
+    return [str(code) for code in value] if isinstance(value, list) else []
+
+
+def flag(request, name, default=False) -> bool:
+    """A boolean query parameter (``1``, ``true``, ``yes``, ``on``); ``default`` when missing or empty."""
+    value = request.query_params.get(name)
+    if value in (None, ""):
+        return default
+    return value.strip().lower() in {"1", "true", "yes", "on"}
+
+
+def int_param(request, name):
+    """An integer query parameter; None when missing or empty, else 400 ``invalid_parameter``."""
+    value = request.query_params.get(name)
+    if value in (None, ""):
+        return None
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        raise DomainError(400, "invalid_parameter", f"Parametro non valido: {name}.", field=name) from None
+
+
+def id_param(request, name):
+    """A positive id query parameter; None when missing or empty, else 400 ``invalid_parameter``."""
+    raw = request.query_params.get(name)
+    if raw in (None, ""):
+        return None
+    value = as_id(raw)
+    if value is None:
+        raise DomainError(400, "invalid_parameter", f"{name}: un id.", field=name)
+    return value
+
+
+def paginate(view, request, queryset, serialize):
+    """A page of ``queryset`` (``?page=&page_size=``), its rows given by ``serialize(rows)``."""
+    paginator = StandardPagination()
+    page = paginator.paginate_queryset(queryset, request, view=view)
+    return paginator.get_paginated_response(serialize(page))
+
+
+def paginate_rows(view, request, queryset, serialize_row):
+    """``paginate`` with ``serialize_row(row)`` for each row."""
+    return paginate(view, request, queryset, lambda rows: [serialize_row(row) for row in rows])
+
+
+def error_response(detail, code, http_status=status.HTTP_400_BAD_REQUEST, **extra):
+    """A refusal answered by the view itself: ``{"detail", "code", **extra}``."""
+    return Response({"detail": detail, "code": code, **extra}, status=http_status)
+
+
+def file_ref(protected):
+    """A protected file as the payloads show it (never its path); None when missing."""
+    if protected is None:
+        return None
+    return {"id": protected.id, "filename": protected.filename, "content_type": protected.content_type,
+            "size_bytes": protected.size_bytes}
+
+
+# --- legacy helpers of the core views -------------------------------------------------------------
 
 
 def _record_audit_event(event_type, payload, *, actor, **kwargs):

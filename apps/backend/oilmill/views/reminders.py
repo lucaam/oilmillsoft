@@ -40,6 +40,7 @@ from ..models import AdminPolicy, Customer, CustomerNotification, PartitaCredit
 from ..permissions import ADMINS, OFFICE, STAFF, roles_required
 from ..services import notices, staff_alerts
 from ..services.audit import record as audit
+from .common import error_response
 
 MAX_CREDITS = 200
 REFUSALS = (notices.NO_OPEN_CREDIT, notices.REMINDERS_OPT_OUT, notices.REMINDER_TOO_SOON, notices.RECENT_PAYMENT)
@@ -49,10 +50,6 @@ REFUSAL_DETAILS = {
     notices.REMINDER_TOO_SOON: "Al cliente è già stato inviato un riepilogo di recente.",
     notices.RECENT_PAYMENT: "Il cliente ha un incasso registrato nelle ultime 24 ore: verificare prima di inviare.",
 }
-
-
-def error(detail, code, http_status=status.HTTP_400_BAD_REQUEST, **extra):
-    return Response({"detail": detail, "code": code, **extra}, status=http_status)
 
 
 def _int(value):
@@ -98,17 +95,17 @@ class CreditRemindView(APIView):
     @idempotent()
     def post(self, request):
         if not isinstance(request.data, dict):
-            return error("Corpo della richiesta non valido.", "invalid")
+            return error_response("Corpo della richiesta non valido.", "invalid")
         raw_ids = request.data.get("credit_ids")
         ids = [_int(value) for value in raw_ids] if isinstance(raw_ids, list) else None
         if not ids or None in ids:
-            return error("Indicare i crediti da sollecitare (credit_ids).", "invalid_credits")
+            return error_response("Indicare i crediti da sollecitare (credit_ids).", "invalid_credits")
         ids = list(dict.fromkeys(ids))
         if len(ids) > MAX_CREDITS:
-            return error(f"Al massimo {MAX_CREDITS} crediti per volta.", "too_many_credits", max=MAX_CREDITS)
+            return error_response(f"Al massimo {MAX_CREDITS} crediti per volta.", "too_many_credits", max=MAX_CREDITS)
         channels = _channels(request.data)
         if channels is None:
-            return error("Selezionare almeno un canale tra email e sms.", "invalid_channels")
+            return error_response("Selezionare almeno un canale tra email e sms.", "invalid_channels")
         results = notices.request_reminders(ids, channels, actor=request.user)
         body = {"results": results, "summary": _summary(results)}
         codes = {result["code"] for result in results}
@@ -123,17 +120,14 @@ class CreditRemindPreviewView(APIView):
 
     def post(self, request):
         if not isinstance(request.data, dict):
-            return error("Corpo della richiesta non valido.", "invalid")
+            return error_response("Corpo della richiesta non valido.", "invalid")
         credit_id = _int(request.data.get("credit_id"))
         if credit_id is None:
-            return error("Indicare il credito (credit_id).", "invalid_credits")
+            return error_response("Indicare il credito (credit_id).", "invalid_credits")
         channel = request.data.get("channel")
         if channel not in notices.CHANNELS:
-            return error("Canale non valido: email o sms.", "invalid_channels")
-        try:
-            return Response(notices.preview_reminder(credit_id, channel))
-        except notices.ReminderError as exc:
-            return error(exc.detail, exc.code, exc.status)
+            return error_response("Canale non valido: email o sms.", "invalid_channels")
+        return Response(notices.preview_reminder(credit_id, channel))
 
 
 def _reminder_data(item, now):
@@ -157,7 +151,7 @@ class CreditRemindersView(APIView):
     def get(self, request, pk):
         credit = PartitaCredit.objects.filter(pk=pk).only("id", "ticket_id").first()
         if credit is None:
-            return error("Credito non trovato.", "not_found", status.HTTP_404_NOT_FOUND)
+            return error_response("Credito non trovato.", "not_found", status.HTTP_404_NOT_FOUND)
         now = timezone.now()
         items = notices.reminder_history(credit)[:100]
         return Response({"credit_id": credit.id, "results": [_reminder_data(item, now) for item in items]})
@@ -213,10 +207,10 @@ class NotificationsPolicyView(APIView):
 
     def patch(self, request):
         if not isinstance(request.data, dict):
-            return error("Corpo della richiesta non valido.", "invalid_policy")
+            return error_response("Corpo della richiesta non valido.", "invalid_policy")
         changes, errors = _validate_policy(request.data)
         if errors:
-            return error("Regole delle notifiche non valide.", "invalid_policy", errors=errors)
+            return error_response("Regole delle notifiche non valide.", "invalid_policy", errors=errors)
         with transaction.atomic():
             AdminPolicy.get_current()
             policy = AdminPolicy.objects.select_for_update().get(pk=1)
@@ -248,12 +242,12 @@ class CustomerRemindersOptOutView(APIView):
     def put(self, request, pk):
         value = request.data.get("reminders_opt_out") if isinstance(request.data, dict) else None
         if not isinstance(value, bool):
-            return error("Indicare reminders_opt_out (vero o falso).", "invalid", field="reminders_opt_out")
+            return error_response("Indicare reminders_opt_out (vero o falso).", "invalid", field="reminders_opt_out")
         if not Customer.objects.filter(pk=pk).exists():
-            return error("Cliente non trovato.", "not_found", status.HTTP_404_NOT_FOUND)
+            return error_response("Cliente non trovato.", "not_found", status.HTTP_404_NOT_FOUND)
         customer = notices.set_reminders_opt_out(pk, opt_out=value, actor=request.user)
         if customer is None:
-            return error("Cliente non trovato.", "not_found", status.HTTP_404_NOT_FOUND)
+            return error_response("Cliente non trovato.", "not_found", status.HTTP_404_NOT_FOUND)
         return Response({
             "id": customer.id,
             "customer_number": customer.customer_number,

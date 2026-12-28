@@ -45,13 +45,14 @@ actor (ids, customer number, kg, litres, codes and the reason only), the SIAN ho
 import logging
 from collections import defaultdict
 from datetime import datetime, time, timedelta
-from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
+from decimal import Decimal, InvalidOperation
 
 from django.db import IntegrityError, transaction
 from django.db.models import Case, DecimalField, ExpressionWrapper, F, Q, Sum, Value, When
 from django.db.models.functions import Coalesce
 from django.utils import timezone
 
+from ..errors import DomainError
 from ..models import (
     AdminPolicy,
     AppConfiguration,
@@ -69,6 +70,7 @@ from ..models import (
 )
 from . import sian_hooks, staff_alerts, thresholds
 from .audit import record as audit
+from .common import CENT, quantize, start_of, text
 from .oil import DEFAULT_DENSITY
 from .partita import customer_number_of, is_third_party, partita_group_key, require_third_party
 
@@ -76,7 +78,6 @@ logger = logging.getLogger(__name__)
 
 TM = TankMovement
 ANY_OWNER = object()  # balance(): every owner (owner=None is the mill)
-CENT = Decimal("0.01")
 ZERO = Decimal("0.00")
 T0A = MillingBatch.SIAN_MODE_T0A
 T0B = MillingBatch.SIAN_MODE_T0B
@@ -153,30 +154,14 @@ SIGNED_LITERS = Case(
 )
 
 
-class StockError(Exception):
+class StockError(DomainError):
     """A stock operation refused: HTTP ``status``, a stable ``code``, ``extra`` data (ids,
     kg and litres as strings). The queue view answers ``{"detail", "code", **extra}``."""
 
-    def __init__(self, status, code, detail=None, **extra):
-        super().__init__(detail or "Operazione sulle giacenze non consentita.")
-        self.status = status
-        self.code = code
-        self.extra = extra
-
-    def as_dict(self):
-        return {"detail": str(self), "code": self.code, **self.extra}
+    default_detail = "Operazione sulle giacenze non consentita."
 
 
 # --- quantities, owners, dates ------------------------------------------------------------------
-
-
-def quantize(value) -> Decimal:
-    return Decimal(value).quantize(CENT, rounding=ROUND_HALF_UP)
-
-
-def text(value):
-    """A quantity as the API gives it: a string with 2 decimals (None stays None)."""
-    return None if value is None else str(quantize(value))
 
 
 def _pk(value):
@@ -244,11 +229,6 @@ def _owner_filter(queryset, owner):
     if owner is None:
         return queryset.filter(owner__isnull=True)
     return queryset.filter(owner_id=_pk(owner))
-
-
-def start_of(day):
-    """The first instant of the local day ``day`` (Europe/Rome)."""
-    return timezone.make_aware(datetime.combine(day, time.min))
 
 
 # --- reading the stock --------------------------------------------------------------------------

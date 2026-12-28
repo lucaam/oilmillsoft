@@ -82,6 +82,7 @@ from django.db.models import Min, Sum
 from django.utils import timezone
 from django.utils.dateparse import parse_date
 
+from ..errors import DomainError
 from ..models import (
     VOID_FISCAL_CANCELLATION,
     VOID_KIND_CHOICES,
@@ -103,9 +104,9 @@ from ..models import (
 )
 from . import staff_alerts, thresholds
 from .audit import record as audit
+from .common import CENT, quantize, text, user_or_none
 from .partita import is_third_party, require_third_party
 
-CENT = Decimal("0.01")
 ZERO = Decimal("0.00")
 MAX_AMOUNT = Decimal("99999999.99")
 MAX_OIL_VALUE = Decimal("999999.99")
@@ -119,30 +120,14 @@ STATE_OPEN = "open"
 STATE_OVERDUE = "overdue"
 
 
-class CreditError(Exception):
+class CreditError(DomainError):
     """A credit operation refused: HTTP ``status``, a stable ``code``, ``extra`` data (ids
     and amounts as strings). The queue view answers ``{"detail", "code", **extra}``."""
 
-    def __init__(self, status, code, detail=None, **extra):
-        super().__init__(detail or "Operazione sui crediti non consentita.")
-        self.status = status
-        self.code = code
-        self.extra = extra
-
-    def as_dict(self):
-        return {"detail": str(self), "code": self.code, **self.extra}
+    default_detail = "Operazione sui crediti non consentita."
 
 
 # --- values --------------------------------------------------------------------------------
-
-
-def money(value) -> Decimal:
-    return Decimal(value).quantize(CENT, rounding=ROUND_HALF_UP)
-
-
-def text(value):
-    """A decimal as the API string (2 decimals), None as None."""
-    return None if value is None else str(money(value))
 
 
 def parse_amount(value, field="amount", *, required=True, maximum=MAX_AMOUNT):
@@ -212,10 +197,6 @@ def reason_text(value, *, code, field="reason", minimum=REASON_MIN_LENGTH):
     return reason
 
 
-def _user(actor):
-    return actor if getattr(actor, "pk", None) else None
-
-
 def is_b2b(customer) -> bool:
     """A business customer (R11): a VAT number, or the company type."""
     return bool((customer.vat_number or "").strip()) or customer.customer_type == CUSTOMER_TYPE_COMPANY
@@ -246,16 +227,16 @@ def allocated_amount(credit) -> Decimal:
     total = PaymentAllocation.objects.filter(credit=credit, payment__voided_at__isnull=True).aggregate(
         total=Sum("amount")
     )["total"]
-    return money(total or ZERO)
+    return quantize(total or ZERO)
 
 
 def residual_of(credit) -> Decimal:
-    return money(credit.amount_due - allocated_amount(credit))
+    return quantize(credit.amount_due - allocated_amount(credit))
 
 
 def payment_allocated(payment) -> Decimal:
     total = payment.allocations.aggregate(total=Sum("amount"))["total"]
-    return money(total or ZERO)
+    return quantize(total or ZERO)
 
 
 def _base_date(credit, *, b2b):
@@ -387,7 +368,7 @@ def _release_excess(credit, amount, *, actor):
         if released == allocation.amount:
             allocation.delete()
         else:
-            allocation.amount = money(allocation.amount - released)
+            allocation.amount = quantize(allocation.amount - released)
             allocation.save(update_fields=["amount"])
         excess -= released
         audit(
@@ -401,7 +382,7 @@ def _release_excess(credit, amount, *, actor):
 def _upsert_credit(ticket, amount, *, provisional, actor, cause):
     """The credit of ``ticket`` at ``amount``: created when missing (none for 0), otherwise
     updated (reopened when cancelled, the excess given back, ``cancelled`` at 0)."""
-    amount = money(amount)
+    amount = quantize(amount)
     credit = _locked_credit(ticket.pk)
     policy = AdminPolicy.get_current()
     if credit is None:
@@ -409,7 +390,7 @@ def _upsert_credit(ticket, amount, *, provisional, actor, cause):
             return None
         credit = PartitaCredit.objects.create(
             ticket=ticket, customer=ticket.customer, campaign=ticket.campaign, amount_due=amount,
-            is_provisional=provisional, created_by=_user(actor),
+            is_provisional=provisional, created_by=user_or_none(actor),
         )
         _refresh_due(credit, policy)
         _save_credit(credit, "due_date", "terms_days", "terms_basis")
@@ -462,7 +443,7 @@ def _gross(value):
     if value is None:
         raise CreditError(409, "threshold_missing", "Aliquota IVA di default non definita: impossibile calcolare il lordo.",
                           threshold=thresholds.DEFAULT_VAT_RATE)
-    return money(value)
+    return quantize(value)
 
 
 def _charges_total(ticket) -> Decimal:
@@ -607,7 +588,7 @@ def summaries(customer_ids) -> dict:
 
 
 def customer_residual(customer_id) -> Decimal:
-    return money(sum((row[3] for row in open_residuals([customer_id])), ZERO))
+    return quantize(sum((row[3] for row in open_residuals([customer_id])), ZERO))
 
 
 def customer_advances(customer_id) -> Decimal:
@@ -705,11 +686,11 @@ def _cash_on_credit(credit_id, *, exclude_payment=None) -> Decimal:
     )
     if exclude_payment is not None:
         queryset = queryset.exclude(payment_id=exclude_payment)
-    return money(queryset.aggregate(total=Sum("amount"))["total"] or ZERO)
+    return quantize(queryset.aggregate(total=Sum("amount"))["total"] or ZERO)
 
 
 def _cash_limit(day) -> Decimal:
-    return money(threshold(thresholds.CASH_LIMIT, on=day))
+    return quantize(threshold(thresholds.CASH_LIMIT, on=day))
 
 
 def cash_in_window(customer, day, window_days) -> Decimal:
@@ -730,7 +711,7 @@ def cash_in_window(customer, day, window_days) -> Decimal:
     counter = RetailSale.objects.filter(
         customer=customer, status=RetailSale.STATUS_CONFIRMED, sold_on__gte=since, sold_on__lte=until,
     ).aggregate(total=Sum("amount_cash"))["total"]
-    return money((payments or ZERO) + (sales or ZERO) + (counter or ZERO))
+    return quantize((payments or ZERO) + (sales or ZERO) + (counter or ZERO))
 
 
 def _check_cash(customer, received_on, amount, plan, *, acknowledge, notes, policy):
@@ -746,7 +727,7 @@ def _check_cash(customer, received_on, amount, plan, *, acknowledge, notes, poli
             raise CreditError(400, "cash_limit", f"I contanti imputati alla partita raggiungerebbero {limit} €.",
                               limit=text(limit), credit_id=credit.id, ticket_id=credit.ticket_id)
     window = policy.cash_split_window_days
-    total = money(cash_in_window(customer, received_on, window) + amount)  # the by-product sales count too
+    total = quantize(cash_in_window(customer, received_on, window) + amount)  # the by-product sales count too
     if total < limit:
         return []
     warning = {"code": "cash_split_suspect", "severity": "warning", "total": text(total), "limit": text(limit),
@@ -847,7 +828,7 @@ def _create_document(fields, *, customer, actor, cause):
         with transaction.atomic():
             document = FiscalDocument.objects.create(
                 kind=fields["kind"], number=fields["number"], rt_serial=fields["rt_serial"], issued_on=fields["issued_on"],
-                amount=fields["amount"], customer=customer, notes=fields.get("notes", ""), created_by=_user(actor),
+                amount=fields["amount"], customer=customer, notes=fields.get("notes", ""), created_by=user_or_none(actor),
                 other_kind=fields.get("other_kind", ""),
             )
     except IntegrityError:
@@ -868,7 +849,7 @@ def _linked_total(document, *, exclude_link=None) -> Decimal:
     queryset = document.credit_links.all()
     if exclude_link is not None:
         queryset = queryset.exclude(pk=exclude_link)
-    return money(queryset.aggregate(total=Sum("amount"))["total"] or ZERO)
+    return quantize(queryset.aggregate(total=Sum("amount"))["total"] or ZERO)
 
 
 def _link_document_to_credits(document, plan, *, actor):
@@ -880,7 +861,7 @@ def _link_document_to_credits(document, plan, *, actor):
     linked = []
     if document.source == FiscalDocument.SOURCE_SDI:
         return linked
-    available = money(document.amount - _linked_total(document))
+    available = quantize(document.amount - _linked_total(document))
     already = set(document.credit_links.values_list("credit_id", flat=True))
     for credit, share in plan:
         if available <= 0:
@@ -889,7 +870,7 @@ def _link_document_to_credits(document, plan, *, actor):
             continue
         amount = min(share, available)
         link = FiscalDocumentCredit.objects.create(document=document, credit=credit, ticket_id=credit.ticket_id,
-                                                   amount=amount, created_by=_user(actor))
+                                                   amount=amount, created_by=user_or_none(actor))
         available -= amount
         linked.append(credit)
         audit(
@@ -909,7 +890,7 @@ def _link_document_to_credits(document, plan, *, actor):
             link = FiscalDocumentCredit.objects.select_for_update().filter(document=document, ticket_id=ticket_id).first()
             if link is None:
                 continue  # the partita is linked through another document's credit link: left as it is
-            link.amount = money(link.amount + extra)
+            link.amount = quantize(link.amount + extra)
             link.save(update_fields=["amount"])
             available -= extra
             audit(
@@ -1048,10 +1029,10 @@ def record_payment(data, *, actor):
             customer=customer, campaign=Campaign.for_date(received_on), received_on=received_on, amount=amount, method=method,
             oil_kg=oil_kg, oil_value_per_kg=oil_value, reference=reference, notes=notes,
             document_pending_reason=document_value if choice == "pending" else "",
-            recorded_by=_user(actor), recorded_by_username=actor.get_username() if _user(actor) else "",
+            recorded_by=user_or_none(actor), recorded_by_username=actor.get_username() if user_or_none(actor) else "",
         )
         for credit, share in plan:
-            allocation = PaymentAllocation.objects.create(payment=payment, credit=credit, amount=share, created_by=_user(actor))
+            allocation = PaymentAllocation.objects.create(payment=payment, credit=credit, amount=share, created_by=user_or_none(actor))
             _save_credit(credit)
             audit(
                 "payment.allocated",
@@ -1152,7 +1133,7 @@ def void_payment(payment_id, data, *, actor):
         credits = _locked_credits(payment.allocations.filter(credit__isnull=False).values_list("credit_id", flat=True))
         sale_ids = sorted(lock_bulk_sales(payment.allocations.filter(bulk_sale__isnull=False).values_list("bulk_sale_id", flat=True)))
         payment.voided_at = timezone.now()
-        payment.voided_by = _user(actor)
+        payment.voided_by = user_or_none(actor)
         payment.void_reason = reason
         payment.void_kind = fields["void_kind"]
         payment.corrective_number = fields["corrective_number"]
@@ -1199,7 +1180,7 @@ def bulk_sale_allocated(sale, *, method=None, exclude_payment=None) -> Decimal:
         queryset = queryset.filter(payment__method=method)
     if exclude_payment is not None:
         queryset = queryset.exclude(payment_id=exclude_payment)
-    return money(queryset.aggregate(total=Sum("amount"))["total"] or ZERO)
+    return quantize(queryset.aggregate(total=Sum("amount"))["total"] or ZERO)
 
 
 def bulk_sale_residual(sale) -> Decimal | None:
@@ -1207,7 +1188,7 @@ def bulk_sale_residual(sale) -> Decimal | None:
     for a sale without amounts (a transfer, a deposit, a sale not priced)."""
     if sale.total_amount is None:
         return None
-    return money(sale.total_amount - bulk_sale_allocated(sale))
+    return quantize(sale.total_amount - bulk_sale_allocated(sale))
 
 
 def _plan_bulk_sale(payment, sale_id, share, available):
@@ -1243,9 +1224,9 @@ def _allocate_bulk_sale(payment, sale_id, share, available, *, actor):
     sale, share = _plan_bulk_sale(payment, sale_id, share, available)
     allocation = PaymentAllocation.objects.select_for_update().filter(payment=payment, bulk_sale=sale).first()
     if allocation is None:
-        allocation = PaymentAllocation.objects.create(payment=payment, bulk_sale=sale, amount=share, created_by=_user(actor))
+        allocation = PaymentAllocation.objects.create(payment=payment, bulk_sale=sale, amount=share, created_by=user_or_none(actor))
     else:
-        allocation.amount = money(allocation.amount + share)
+        allocation.amount = quantize(allocation.amount + share)
         allocation.save(update_fields=["amount"])
     audit("payment.allocated", {"payment_id": payment.id, "allocation_id": allocation.id, "bulk_sale_id": sale.id,
                                 "amount": text(share), "residual": text(bulk_sale_residual(sale))},
@@ -1283,7 +1264,7 @@ def allocate(payment_id, data, *, actor):
         payment = _locked_payment(payment_id, lock_owner=True)
         if payment.voided_at is not None:
             raise CreditError(409, "payment_voided", "L'incasso è stornato.", payment_id=payment.id)
-        available = money(payment.amount - payment_allocated(payment))
+        available = quantize(payment.amount - payment_allocated(payment))
         if available <= 0:
             raise CreditError(409, "payment_fully_allocated", "L'incasso è già tutto imputato.", payment_id=payment.id)
         if sale_entry is not None:
@@ -1304,9 +1285,9 @@ def allocate(payment_id, data, *, actor):
         for credit, share in plan:
             allocation = PaymentAllocation.objects.select_for_update().filter(payment=payment, credit=credit).first()
             if allocation is None:
-                allocation = PaymentAllocation.objects.create(payment=payment, credit=credit, amount=share, created_by=_user(actor))
+                allocation = PaymentAllocation.objects.create(payment=payment, credit=credit, amount=share, created_by=user_or_none(actor))
             else:
-                allocation.amount = money(allocation.amount + share)
+                allocation.amount = quantize(allocation.amount + share)
                 allocation.save(update_fields=["amount"])
             _save_credit(credit)
             allocations.append(allocation)
@@ -1481,7 +1462,7 @@ def _link_targets(keys):
 
 def _create_link(document, ticket, credit, amount, *, actor):
     link = FiscalDocumentCredit.objects.create(document=document, credit=credit, ticket=ticket, amount=amount,
-                                               created_by=_user(actor))
+                                               created_by=user_or_none(actor))
     audit(
         "fiscal_document.linked",
         {"document_id": document.id, "link_id": link.id, "credit_id": credit.id if credit else None,
@@ -1564,7 +1545,7 @@ def void_document(document_id, data, *, actor, allow_sdi=False):
         fields = void_fields(data, earliest=document.issued_on)
         reason = fields["reason"]
         document.voided_at = timezone.now()
-        document.voided_by = _user(actor)
+        document.voided_by = user_or_none(actor)
         document.void_reason = reason
         document.void_kind = fields["void_kind"]
         document.corrective_number = fields["corrective_number"]
@@ -1606,7 +1587,7 @@ def confirm_document(document_id, *, actor):
         if document.confirmed_at is not None:
             raise CreditError(409, "document_confirmed", "Il documento è già confermato.", document_id=document.id)
         document.confirmed_at = timezone.now()
-        document.confirmed_by = _user(actor)
+        document.confirmed_by = user_or_none(actor)
         document.save(update_fields=["confirmed_at", "confirmed_by"])
         audit(
             "fiscal_document.confirmed",
@@ -1871,21 +1852,21 @@ def certification(ticket_ids, *, vat=None) -> dict:
             to_certify = amounts["total"]
             oil_value = amounts["oil"] if amounts["oil"] is not None else ZERO
         else:
-            to_certify = money(live[ticket_id])
-        done = money(certified.get(ticket_id, ZERO))
-        cash = money(documented.get(ticket_id, ZERO))
-        due = money(oil_value + cash)
+            to_certify = quantize(live[ticket_id])
+        done = quantize(certified.get(ticket_id, ZERO))
+        cash = quantize(documented.get(ticket_id, ZERO))
+        due = quantize(oil_value + cash)
         delay = delays.get(ticket_id)
         if oil_value > 0 and delivered_on is not None and ticket_id in first_issued:
             oil_delay = certification_delay(delivered_on, first_issued[ticket_id])
             delay = oil_delay if delay is None else max(delay, oil_delay)
         result[ticket_id] = {
-            "amount_to_certify": None if to_certify is None else money(to_certify),
-            "oil_value": money(oil_value),
+            "amount_to_certify": None if to_certify is None else quantize(to_certify),
+            "oil_value": quantize(oil_value),
             "certified": done,
             "documented_cash": cash,
             "due": due,
-            "missing": max(money(due - done), ZERO),
+            "missing": max(quantize(due - done), ZERO),
             "delivered_on": delivered_on,
             "delay_days": delay,
         }
@@ -1955,5 +1936,5 @@ def unallocated_by_customer(customer_ids, *, campaign=None):
     allocated = dict(
         allocated_queryset.values("payment__customer_id").annotate(total=Sum("amount")).values_list("payment__customer_id", "total")
     )
-    return {customer_id: money((paid.get(customer_id) or ZERO) - (allocated.get(customer_id) or ZERO)) for customer_id in customer_ids}
+    return {customer_id: quantize((paid.get(customer_id) or ZERO) - (allocated.get(customer_id) or ZERO)) for customer_id in customer_ids}
 

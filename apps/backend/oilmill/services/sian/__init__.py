@@ -27,8 +27,9 @@ The vocabulary below is shared by all of them.
 from decimal import ROUND_HALF_UP, Decimal
 
 from ... import oil_categories
+from ...errors import DomainError
+from ..common import CENT
 
-CENT = Decimal("0.01")
 ZERO = Decimal("0.00")
 REASON_MIN, REASON_MAX = 10, 300
 
@@ -126,27 +127,15 @@ REGISTERED_STATUSES = (ACCEPTED, ACCEPTED_WITH_ERRORS)
 INSERT, UPDATE, CANCEL = "insert", "update", "cancel"
 
 
-class SianError(Exception):
+class SianError(DomainError):
     """A SIAN operation refused: HTTP ``status``, a stable ``code``, ``extra`` data (ids, kg,
     codes and states only). The views answer ``{"detail", "code", **extra}``."""
 
-    def __init__(self, status, code, detail=None, **extra):
-        super().__init__(detail or "Operazione sul registro SIAN non consentita.")
-        self.status = status
-        self.code = code
-        self.extra = extra
-
-    def as_dict(self):
-        return {"detail": str(self), "code": self.code, **self.extra}
+    default_detail = "Operazione sul registro SIAN non consentita."
 
 
 def quantize(value):
     return None if value is None else Decimal(value).quantize(CENT, rounding=ROUND_HALF_UP)
-
-
-def text(value):
-    """A quantity as the API and the files give it: a string with 2 decimals (None stays None)."""
-    return None if value is None else str(quantize(value))
 
 
 def normalize_category(value) -> str:

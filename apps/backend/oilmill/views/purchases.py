@@ -35,7 +35,7 @@ counterparty (id, number, name); the audit and the events never do.
 """
 
 import json
-from datetime import date, datetime, time, timedelta
+from datetime import date, timedelta
 from decimal import Decimal
 
 from django.db.models import DecimalField, OuterRef, Q, Subquery, Sum, Value
@@ -59,29 +59,18 @@ from ..models import (
     SupplierPayment,
     Weighing,
 )
-from ..pagination import StandardPagination
 from ..permissions import STAFF, capability, has_capability, policy_roles
 from ..services import bulk_oil, cooperative, credits, purchases
-from ..services.purchases import PurchaseError, kg_text, price_text, text
+from ..services.common import day_iso, iso, local_day, start_of, text
+from ..services.purchases import PurchaseError, kg_text, price_text
 from .archive import ProtectedFileView
+from .common import file_ref, flag, int_param, paginate_rows
 from .policy_sections import section_view
 
 WRITE = capability("purchases.write")
 PRICES = capability("purchases.prices", read=STAFF)
 PAYMENTS = capability("supplier_payments.write")
 JSON_FIELDS = frozenset({"intake_ids", "oil_purchase_ids"})
-
-
-def _error(exc):
-    return Response(exc.as_dict(), status=exc.status)
-
-
-def _iso(value):
-    return timezone.localtime(value).isoformat() if value else None
-
-
-def _day(value):
-    return value.isoformat() if value else None
 
 
 def _body(request):
@@ -107,23 +96,6 @@ def _upload(request):
     return files.get("file") if files else None
 
 
-def _flag(request, name, default=False):
-    value = request.query_params.get(name)
-    if value in (None, ""):
-        return default
-    return value.strip().lower() in {"1", "true", "yes", "on"}
-
-
-def _int_param(request, name):
-    value = request.query_params.get(name)
-    if value in (None, ""):
-        return None
-    try:
-        return int(value)
-    except (TypeError, ValueError):
-        raise PurchaseError(400, "invalid_parameter", f"Parametro non valido: {name}.", field=name) from None
-
-
 def _date_param(request, name):
     value = request.query_params.get(name)
     if value in (None, ""):
@@ -132,16 +104,6 @@ def _date_param(request, name):
         return date.fromisoformat(value)
     except ValueError:
         raise PurchaseError(400, "invalid_date", f"Data non valida (AAAA-MM-GG): {name}.", field=name) from None
-
-
-def _start(day):
-    return timezone.make_aware(datetime.combine(day, time.min))
-
-
-def _paginate(view, request, queryset, serialize):
-    paginator = StandardPagination()
-    page = paginator.paginate_queryset(queryset, request, view=view)
-    return paginator.get_paginated_response([serialize(row) for row in page])
 
 
 def _party(customer):
@@ -165,13 +127,6 @@ def _with_suppliers(rows):
     return rows
 
 
-def _file(protected):
-    if protected is None:
-        return None
-    return {"id": protected.id, "filename": protected.filename, "content_type": protected.content_type,
-            "size_bytes": protected.size_bytes}
-
-
 # --- payloads ------------------------------------------------------------------------------------
 
 
@@ -179,25 +134,25 @@ def contract_payload(contract, *, warnings=None):
     data = {
         "id": contract.id, "number": contract.number, "year": contract.year, "number_text": f"{contract.number}/{contract.year}",
         "counterparty": _party(contract.counterparty), "campaign": contract.campaign.label, "subject": contract.subject,
-        "start_date": _day(contract.start_date), "end_date": _day(contract.end_date),
+        "start_date": day_iso(contract.start_date), "end_date": day_iso(contract.end_date),
         "expected_kg": kg_text(contract.expected_kg), "max_kg": kg_text(contract.max_kg),
         "cultivar_id": contract.cultivar_id, "cultivar": contract.cultivar.name if contract.cultivar_id else None,
         "is_organic": contract.is_organic, "certification": contract.certification,
         "certification_name": contract.certification_name, "harvest_method": contract.harvest_method,
         "max_days_harvest_to_delivery": contract.max_days_harvest_to_delivery, "price_mode": contract.price_mode,
-        "price_criterion": contract.price_criterion, "price_fixing_date": _day(contract.price_fixing_date),
+        "price_criterion": contract.price_criterion, "price_fixing_date": day_iso(contract.price_fixing_date),
         "yield_basis": contract.yield_basis, "conventional_yield_percent": text(contract.conventional_yield_percent),
         "payment_terms_days": contract.payment_terms_days, "payment_terms": contract.payment_terms,
-        "delivery_terms": contract.delivery_terms, "signed_on": _day(contract.signed_on), "signed_file": _file(contract.signed_file),
+        "delivery_terms": contract.delivery_terms, "signed_on": day_iso(contract.signed_on), "signed_file": file_ref(contract.signed_file),
         "derogation_reason": contract.derogation_reason, "notes": contract.notes,
         "duration_warning": (purchases.duration_warning(contract.start_date, contract.end_date, contract.derogation_reason)
                              if contract.start_date else None),
         # domain fix B-6 (D.Lgs. 198/2021 art. 3 c. 4): the end the law gives a short contract without a derogation
-        "conventional_end_date": _day(purchases.conventional_end(contract)),
-        "prices": [{"id": row.id, "valid_from": _day(row.valid_from), "kind": row.kind, "category": row.category,
+        "conventional_end_date": day_iso(purchases.conventional_end(contract)),
+        "prices": [{"id": row.id, "valid_from": day_iso(row.valid_from), "kind": row.kind, "category": row.category,
                     "premium": row.premium, "cultivar_id": row.cultivar_id, "unit_price": price_text(row.unit_price)}
                    for row in contract.prices.order_by("-valid_from", "kind", "category", "premium", "id")],
-        "voided_at": _iso(contract.voided_at), "void_reason": contract.void_reason, "created_at": _iso(contract.created_at),
+        "voided_at": iso(contract.voided_at), "void_reason": contract.void_reason, "created_at": iso(contract.created_at),
     }
     if warnings is not None:
         data["warnings"] = warnings
@@ -214,25 +169,25 @@ def intake_payload(intake, *, warnings=None, today=None):
     policy = AdminPolicy.get_current()
     today = today or timezone.localdate()
     missing = purchases.document_missing(intake, kind="intake_id", supplier=intake.supplier,
-                                         delivered=purchases.local_day(intake.received_at), policy=policy, today=today)
+                                         delivered=local_day(intake.received_at), policy=policy, today=today)
     payable = purchases.payable_of(intake, policy=policy, today=today)
     data = {
         "id": intake.id, "weighing_id": intake.weighing_id, "kind": intake.kind, "supplier": _party(intake.supplier),
         "contract_id": intake.contract_id,
         "contract_number": f"{intake.contract.number}/{intake.contract.year}" if intake.contract_id else None,
-        "campaign": intake.campaign.label, "kg": kg_text(intake.kg), "received_at": _iso(intake.received_at),
+        "campaign": intake.campaign.label, "kg": kg_text(intake.kg), "received_at": iso(intake.received_at),
         "queue_ticket_id": weighing.queue_ticket_id, "receipt_number": receipt.number if receipt else None,
         "is_organic": weighing.is_organic, "certification": weighing.certification,
-        "trader_acquired_at": _iso(weighing.trader_acquired_at),
+        "trader_acquired_at": iso(weighing.trader_acquired_at),
         "price_status": intake.price_status, "price_mode": intake.price_mode or None, "yield_percent": text(intake.yield_percent),
         "yield_basis": intake.yield_basis or None, "oil_kg": text(intake.oil_kg), "category": intake.category or None,
         "analysis_id": intake.analysis_id, "unit_price": price_text(intake.unit_price), "amount": text(intake.amount),
-        "amount_fixed_on": _day(intake.amount_fixed_on), "price_lines": intake.price_lines,
-        "priced_at": _iso(intake.priced_at), "approved_at": _iso(intake.approved_at),
+        "amount_fixed_on": day_iso(intake.amount_fixed_on), "price_lines": intake.price_lines,
+        "priced_at": iso(intake.priced_at), "approved_at": iso(intake.approved_at),
         "warnings": intake.warnings, "acknowledged": intake.acknowledged,
         "pending_confirmations": purchases.pending_confirmations(intake), "confirmation_reason": intake.confirmation_reason,
         "sian_key": intake.sian_key, "payable": payable,
-        "document_missing": missing, "voided_at": _iso(intake.voided_at), "void_reason": intake.void_reason,
+        "document_missing": missing, "voided_at": iso(intake.voided_at), "void_reason": intake.void_reason,
     }
     if warnings is not None:
         data["result_warnings"] = warnings
@@ -246,18 +201,18 @@ def _intakes():
 def oil_purchase_payload(purchase, *, warnings=None):
     data = {
         "id": purchase.id, "source": purchase.source, "supplier": _party(purchase.supplier), "contract_id": purchase.contract_id,
-        "campaign": purchase.campaign.label, "purchased_at": _iso(purchase.purchased_at), "tank_id": purchase.tank_id,
+        "campaign": purchase.campaign.label, "purchased_at": iso(purchase.purchased_at), "tank_id": purchase.tank_id,
         "tank_code": purchase.tank.code, "kg": text(purchase.kg), "category": purchase.category,
         "declared_origin_code": purchase.declared_origin_code, "declared_origin_specific": purchase.declared_origin_specific,
         "origin_code": purchase.origin_code, "origin_specific": purchase.origin_specific, "is_organic": purchase.is_organic,
         "certification": purchase.certification, "certification_name": purchase.certification_name,
-        "ddt_number": purchase.ddt_number, "ddt_date": _day(purchase.ddt_date), "unit_price": price_text(purchase.unit_price),
-        "amount": text(purchase.amount), "amount_fixed_on": _day(purchase.amount_fixed_on), "from_tank_id": purchase.from_tank_id,
+        "ddt_number": purchase.ddt_number, "ddt_date": day_iso(purchase.ddt_date), "unit_price": price_text(purchase.unit_price),
+        "amount": text(purchase.amount), "amount_fixed_on": day_iso(purchase.amount_fixed_on), "from_tank_id": purchase.from_tank_id,
         "ticket_id": purchase.ticket_id, "load_movement_id": purchase.load_movement_id,
         "unload_movement_id": purchase.unload_movement_id, "warnings": purchase.warnings, "acknowledged": purchase.acknowledged,
         "confirmation_reason": purchase.confirmation_reason, "notes": purchase.notes,
         "payable": purchases.payable_of(purchase, policy=AdminPolicy.get_current(), today=timezone.localdate()),
-        "voided_at": _iso(purchase.voided_at), "void_reason": purchase.void_reason,
+        "voided_at": iso(purchase.voided_at), "void_reason": purchase.void_reason,
     }
     if warnings is not None:
         data["result_warnings"] = warnings
@@ -275,10 +230,10 @@ def sale_payload(sale, *, warnings=None):
         paid = credits.bulk_sale_allocated(sale)
     data = {
         "id": sale.id, "destination": sale.destination, "buyer": _party(sale.buyer), "recipient": _party(sale.recipient),
-        "contract_id": sale.contract_id, "campaign": sale.campaign.label, "delivered_at": _iso(sale.delivered_at),
+        "contract_id": sale.contract_id, "campaign": sale.campaign.label, "delivered_at": iso(sale.delivered_at),
         "taxable_amount": text(sale.taxable_amount), "vat_amount": text(sale.vat_amount), "total_amount": text(sale.total_amount),
         "delivery_note": {"id": note.id, "number": note.number, "year": note.year, "status": note.status,
-                          "issued_on": _day(note.issued_on)} if note is not None else None,
+                          "issued_on": day_iso(note.issued_on)} if note is not None else None,
         "lines": [{"id": line.id, "tank_id": line.tank_id, "tank_code": line.tank.code, "kg": text(line.kg),
                    "category": line.category, "origin_code": line.origin_code, "origin_specific": line.origin_specific,
                    "is_organic": line.is_organic, "certification": line.certification,
@@ -287,7 +242,7 @@ def sale_payload(sale, *, warnings=None):
                    "vat_nature": line.vat_nature, "movement_id": line.tank_movement_id}
                   for line in sale.lines.select_related("tank").order_by("id")],
         "warnings": sale.warnings, "acknowledged": sale.acknowledged, "confirmation_reason": sale.confirmation_reason,
-        "notes": sale.notes, "voided_at": _iso(sale.voided_at), "void_reason": sale.void_reason,
+        "notes": sale.notes, "voided_at": iso(sale.voided_at), "void_reason": sale.void_reason,
         # the incoming payments allocated to it (PaymentAllocation.bulk_sale) and what is left to collect
         "paid": text(paid), "residual": text(max(sale.total_amount - paid, Decimal("0.00"))) if sale.total_amount is not None else None,
     }
@@ -307,12 +262,12 @@ def _sales():
 def document_payload(document, *, warnings=None):
     data = {
         "id": document.id, "supplier": _party(document.supplier), "document_type": document.document_type,
-        "number": document.number, "issued_on": _day(document.issued_on), "received_on": _day(document.received_on),
+        "number": document.number, "issued_on": day_iso(document.issued_on), "received_on": day_iso(document.received_on),
         "taxable_amount": text(document.taxable_amount), "vat_amount": text(document.vat_amount),
-        "total_amount": text(document.total_amount), "file": _file(document.file), "notes": document.notes,
+        "total_amount": text(document.total_amount), "file": file_ref(document.file), "notes": document.notes,
         "intake_ids": sorted(link.intake_id for link in document.links.all() if link.intake_id),
         "oil_purchase_ids": sorted(link.oil_purchase_id for link in document.links.all() if link.oil_purchase_id),
-        "voided_at": _iso(document.voided_at), "void_reason": document.void_reason,
+        "voided_at": iso(document.voided_at), "void_reason": document.void_reason,
     }
     if warnings is not None:
         data["result_warnings"] = warnings
@@ -326,13 +281,13 @@ def _documents():
 def payment_payload(payment, *, warnings=None):
     data = {
         "id": payment.id, "supplier": _party(payment.supplier), "campaign": payment.campaign.label,
-        "paid_on": _day(payment.paid_on), "amount": text(payment.amount), "method": payment.method,
+        "paid_on": day_iso(payment.paid_on), "amount": text(payment.amount), "method": payment.method,
         "reference": payment.reference, "notes": payment.notes,
         "allocations": [{"id": row.id, "intake_id": row.intake_id, "oil_purchase_id": row.oil_purchase_id,
                          "member_settlement_id": row.member_settlement_id, "amount": text(row.amount)}
                         for row in payment.allocations.order_by("id")],
         "allocated": text(payment.allocations.aggregate(total=Sum("amount"))["total"] or 0),
-        "recorded_at": _iso(payment.recorded_at), "voided_at": _iso(payment.voided_at), "void_reason": payment.void_reason,
+        "recorded_at": iso(payment.recorded_at), "voided_at": iso(payment.voided_at), "void_reason": payment.void_reason,
         "void_kind": payment.void_kind,
     }
     if warnings is not None:
@@ -365,29 +320,23 @@ class ContractsView(APIView):
     permission_classes = [PRICES]
 
     def get(self, request):
-        try:
-            queryset = _contracts()
-            counterparty = _int_param(request, "counterparty_id")
-            if counterparty:
-                queryset = queryset.filter(counterparty_id=counterparty)
-            subject = request.query_params.get("subject")
-            if subject:
-                queryset = queryset.filter(subject=subject)
-            active_on = _date_param(request, "active_on")
-            if active_on:
-                queryset = queryset.filter(start_date__lte=active_on, end_date__gte=active_on)
-            if not _flag(request, "include_voided"):
-                queryset = queryset.filter(voided_at__isnull=True)
-            return _paginate(self, request, queryset.order_by("-start_date", "-id"), contract_payload)
-        except PurchaseError as exc:
-            return _error(exc)
+        queryset = _contracts()
+        counterparty = int_param(request, "counterparty_id")
+        if counterparty:
+            queryset = queryset.filter(counterparty_id=counterparty)
+        subject = request.query_params.get("subject")
+        if subject:
+            queryset = queryset.filter(subject=subject)
+        active_on = _date_param(request, "active_on")
+        if active_on:
+            queryset = queryset.filter(start_date__lte=active_on, end_date__gte=active_on)
+        if not flag(request, "include_voided"):
+            queryset = queryset.filter(voided_at__isnull=True)
+        return paginate_rows(self, request, queryset.order_by("-start_date", "-id"), contract_payload)
 
     @idempotent(projection=("id", "number", "year"))
     def post(self, request):
-        try:
-            contract, warnings = purchases.create_contract(_body(request), actor=request.user)
-        except PurchaseError as exc:
-            return _error(exc)
+        contract, warnings = purchases.create_contract(_body(request), actor=request.user)
         return Response(contract_payload(_contracts().get(pk=contract.pk), warnings=warnings), status=status.HTTP_201_CREATED)
 
 
@@ -397,17 +346,11 @@ class ContractDetailView(APIView):
     permission_classes = [PRICES]
 
     def get(self, request, pk):
-        try:
-            return Response(contract_payload(_one(_contracts(), pk, "Contratto")))
-        except PurchaseError as exc:
-            return _error(exc)
+        return Response(contract_payload(_one(_contracts(), pk, "Contratto")))
 
     @idempotent(projection=("id", "number", "year"))
     def patch(self, request, pk):
-        try:
-            contract, warnings = purchases.update_contract(pk, _body(request), actor=request.user)
-        except PurchaseError as exc:
-            return _error(exc)
+        contract, warnings = purchases.update_contract(pk, _body(request), actor=request.user)
         return Response(contract_payload(_contracts().get(pk=contract.pk), warnings=warnings))
 
 
@@ -418,10 +361,7 @@ class ContractPricesView(APIView):
 
     @idempotent(projection=("id", "number", "year"))
     def post(self, request, pk):
-        try:
-            purchases.add_price(pk, _body(request), actor=request.user)
-        except PurchaseError as exc:
-            return _error(exc)
+        purchases.add_price(pk, _body(request), actor=request.user)
         return Response(contract_payload(_contracts().get(pk=pk)), status=status.HTTP_201_CREATED)
 
 
@@ -430,10 +370,7 @@ class ContractVoidView(APIView):
 
     @idempotent(projection=("id", "number", "year", "voided_at"))
     def post(self, request, pk):
-        try:
-            purchases.void_contract(pk, _body(request), actor=request.user)
-        except PurchaseError as exc:
-            return _error(exc)
+        purchases.void_contract(pk, _body(request), actor=request.user)
         return Response(contract_payload(_contracts().get(pk=pk)))
 
 
@@ -450,10 +387,7 @@ class ContractFileView(ProtectedFileView):
         return contract.signed_file if contract is not None else None
 
     def post(self, request, pk):
-        try:
-            purchases.attach_signed_file(pk, _upload(request), actor=request.user)
-        except PurchaseError as exc:
-            return _error(exc)
+        purchases.attach_signed_file(pk, _upload(request), actor=request.user)
         return Response(contract_payload(_contracts().get(pk=pk)), status=status.HTTP_201_CREATED)
 
 
@@ -467,12 +401,9 @@ class WeighingAccountView(APIView):
 
     @idempotent(projection=("id", "account", "version"))
     def post(self, request, pk):
-        try:
-            weighing = purchases.set_weighing_account(pk, _body(request), actor=request.user)
-        except PurchaseError as exc:
-            return _error(exc)
+        weighing = purchases.set_weighing_account(pk, _body(request), actor=request.user)
         return Response({"id": weighing.id, "account": weighing.account, "version": weighing.version,
-                         "trader_acquired_at": _iso(weighing.trader_acquired_at),
+                         "trader_acquired_at": iso(weighing.trader_acquired_at),
                          "warnings": purchases.trader_warnings(weighing, weighing.customer)})
 
 
@@ -482,14 +413,11 @@ class WeighingChecksView(APIView):
     permission_classes = [WRITE]
 
     def get(self, request, pk):
-        try:
-            warnings = purchases.weighing_checks(pk)
-            # WH-C: what the validation will make of a member's weighing, read only (contribution or service)
-            weighing = Weighing.objects.filter(pk=pk).first()
-            return Response({"weighing_id": pk, "warnings": warnings,
-                             "member_delivery": cooperative.delivery_preview(weighing) if weighing is not None else None})
-        except PurchaseError as exc:
-            return _error(exc)
+        warnings = purchases.weighing_checks(pk)
+        # WH-C: what the validation will make of a member's weighing, read only (contribution or service)
+        weighing = Weighing.objects.filter(pk=pk).first()
+        return Response({"weighing_id": pk, "warnings": warnings,
+                         "member_delivery": cooperative.delivery_preview(weighing) if weighing is not None else None})
 
 
 class IntakesView(APIView):
@@ -498,41 +426,35 @@ class IntakesView(APIView):
     permission_classes = [WRITE]
 
     def get(self, request):
-        try:
-            queryset = _intakes()
-            supplier = _int_param(request, "supplier_id")
-            if supplier:
-                queryset = queryset.filter(supplier_id=supplier)
-            price_status = request.query_params.get("price_status")
-            if price_status:
-                queryset = queryset.filter(price_status=price_status)
-            ticket = _int_param(request, "ticket_id")
-            if ticket:
-                queryset = queryset.filter(weighing__queue_ticket_id=ticket)
-            if _flag(request, "free"):
-                queryset = queryset.filter(weighing__queue_ticket__isnull=True)
-            date_from, date_to = _date_param(request, "date_from"), _date_param(request, "date_to")
-            if date_from:
-                queryset = queryset.filter(received_at__gte=_start(date_from))
-            if date_to:
-                queryset = queryset.filter(received_at__lt=_start(date_to + timedelta(days=1)))
-            if not _flag(request, "include_voided"):
-                queryset = queryset.filter(voided_at__isnull=True)
-            today = timezone.localdate()
-            return _paginate(self, request, queryset.order_by("-received_at", "-id"),
-                             lambda row: intake_payload(row, today=today))
-        except PurchaseError as exc:
-            return _error(exc)
+        queryset = _intakes()
+        supplier = int_param(request, "supplier_id")
+        if supplier:
+            queryset = queryset.filter(supplier_id=supplier)
+        price_status = request.query_params.get("price_status")
+        if price_status:
+            queryset = queryset.filter(price_status=price_status)
+        ticket = int_param(request, "ticket_id")
+        if ticket:
+            queryset = queryset.filter(weighing__queue_ticket_id=ticket)
+        if flag(request, "free"):
+            queryset = queryset.filter(weighing__queue_ticket__isnull=True)
+        date_from, date_to = _date_param(request, "date_from"), _date_param(request, "date_to")
+        if date_from:
+            queryset = queryset.filter(received_at__gte=start_of(date_from))
+        if date_to:
+            queryset = queryset.filter(received_at__lt=start_of(date_to + timedelta(days=1)))
+        if not flag(request, "include_voided"):
+            queryset = queryset.filter(voided_at__isnull=True)
+        today = timezone.localdate()
+        return paginate_rows(self, request, queryset.order_by("-received_at", "-id"),
+                         lambda row: intake_payload(row, today=today))
 
     @idempotent(projection=("id", "price_status"))
     def post(self, request):
         body = _body(request)
-        try:
-            weighing_id = purchases.parse_id(body.get("weighing_id"), "weighing_id")
-            kind = body.get("kind") or None
-            intake = purchases.record_intake(weighing_id, actor=request.user, kind=kind)
-        except PurchaseError as exc:
-            return _error(exc)
+        weighing_id = purchases.parse_id(body.get("weighing_id"), "weighing_id")
+        kind = body.get("kind") or None
+        intake = purchases.record_intake(weighing_id, actor=request.user, kind=kind)
         return Response(intake_payload(_intakes().get(pk=intake.pk)), status=status.HTTP_201_CREATED)
 
 
@@ -542,17 +464,11 @@ class IntakeDetailView(APIView):
     permission_classes = [WRITE]
 
     def get(self, request, pk):
-        try:
-            return Response(intake_payload(_one(_intakes(), pk, "Assunzione")))
-        except PurchaseError as exc:
-            return _error(exc)
+        return Response(intake_payload(_one(_intakes(), pk, "Assunzione")))
 
     @idempotent(projection=("id", "price_status"))
     def patch(self, request, pk):
-        try:
-            purchases.update_intake(pk, _body(request), actor=request.user)
-        except PurchaseError as exc:
-            return _error(exc)
+        purchases.update_intake(pk, _body(request), actor=request.user)
         return Response(intake_payload(_intakes().get(pk=pk)))
 
 
@@ -563,10 +479,7 @@ def _intake_action(name, call, permission, doc):
 
         @idempotent(projection=("id", "price_status", "voided_at"))
         def post(self, request, pk):
-            try:
-                result = call(pk, _body(request), request.user)
-            except PurchaseError as exc:
-                return _error(exc)
+            result = call(pk, _body(request), request.user)
             warnings = result[1] if isinstance(result, tuple) else None
             return Response(intake_payload(_intakes().get(pk=pk), warnings=warnings))
 
@@ -602,10 +515,7 @@ class OwnPartiteView(APIView):
 
     @idempotent()
     def post(self, request):
-        try:
-            ticket, event = purchases.create_own_partita(_body(request), actor=request.user)
-        except PurchaseError as exc:
-            return _error(exc)
+        ticket, event = purchases.create_own_partita(_body(request), actor=request.user)
         return Response(_ticket_payload(ticket, event), status=status.HTTP_201_CREATED)
 
 
@@ -616,10 +526,7 @@ class OwnPartitaWeighingsView(APIView):
 
     @idempotent()
     def post(self, request, pk):
-        try:
-            ticket = purchases.attach_to_own_partita(pk, _body(request), actor=request.user)
-        except PurchaseError as exc:
-            return _error(exc)
+        ticket = purchases.attach_to_own_partita(pk, _body(request), actor=request.user)
         return Response(_ticket_payload(ticket))
 
 
@@ -633,27 +540,21 @@ class OilPurchasesView(APIView):
     permission_classes = [WRITE]
 
     def get(self, request):
-        try:
-            queryset = _oil_purchases()
-            for param, field in (("supplier_id", "supplier_id"), ("tank_id", "tank_id")):
-                value = _int_param(request, param)
-                if value:
-                    queryset = queryset.filter(**{field: value})
-            source = request.query_params.get("source")
-            if source:
-                queryset = queryset.filter(source=source)
-            if not _flag(request, "include_voided"):
-                queryset = queryset.filter(voided_at__isnull=True)
-            return _paginate(self, request, queryset.order_by("-purchased_at", "-id"), oil_purchase_payload)
-        except PurchaseError as exc:
-            return _error(exc)
+        queryset = _oil_purchases()
+        for param, field in (("supplier_id", "supplier_id"), ("tank_id", "tank_id")):
+            value = int_param(request, param)
+            if value:
+                queryset = queryset.filter(**{field: value})
+        source = request.query_params.get("source")
+        if source:
+            queryset = queryset.filter(source=source)
+        if not flag(request, "include_voided"):
+            queryset = queryset.filter(voided_at__isnull=True)
+        return paginate_rows(self, request, queryset.order_by("-purchased_at", "-id"), oil_purchase_payload)
 
     @idempotent(projection=("id", "load_movement_id", "unload_movement_id"))
     def post(self, request):
-        try:
-            purchase, warnings = bulk_oil.record_oil_purchase(_body(request), actor=request.user)
-        except PurchaseError as exc:
-            return _error(exc)
+        purchase, warnings = bulk_oil.record_oil_purchase(_body(request), actor=request.user)
         return Response(oil_purchase_payload(_oil_purchases().get(pk=purchase.pk), warnings=warnings),
                         status=status.HTTP_201_CREATED)
 
@@ -662,10 +563,7 @@ class OilPurchaseDetailView(APIView):
     permission_classes = [WRITE]
 
     def get(self, request, pk):
-        try:
-            return Response(oil_purchase_payload(_one(_oil_purchases(), pk, "Acquisto")))
-        except PurchaseError as exc:
-            return _error(exc)
+        return Response(oil_purchase_payload(_one(_oil_purchases(), pk, "Acquisto")))
 
 
 class OilPurchaseVoidView(APIView):
@@ -673,10 +571,7 @@ class OilPurchaseVoidView(APIView):
 
     @idempotent(projection=("id", "voided_at"))
     def post(self, request, pk):
-        try:
-            bulk_oil.void_oil_purchase(pk, _body(request), actor=request.user)
-        except PurchaseError as exc:
-            return _error(exc)
+        bulk_oil.void_oil_purchase(pk, _body(request), actor=request.user)
         return Response(oil_purchase_payload(_oil_purchases().get(pk=pk)))
 
 
@@ -686,25 +581,19 @@ class BulkSalesView(APIView):
     permission_classes = [WRITE]
 
     def get(self, request):
-        try:
-            queryset = _sales()
-            buyer = _int_param(request, "buyer_id")
-            if buyer:
-                queryset = queryset.filter(buyer_id=buyer)
-            if _flag(request, "without_note"):
-                queryset = queryset.filter(Q(delivery_note__isnull=True) | ~Q(delivery_note__status="issued"))
-            if not _flag(request, "include_voided"):
-                queryset = queryset.filter(voided_at__isnull=True)
-            return _paginate(self, request, queryset.order_by("-delivered_at", "-id"), sale_payload)
-        except PurchaseError as exc:
-            return _error(exc)
+        queryset = _sales()
+        buyer = int_param(request, "buyer_id")
+        if buyer:
+            queryset = queryset.filter(buyer_id=buyer)
+        if flag(request, "without_note"):
+            queryset = queryset.filter(Q(delivery_note__isnull=True) | ~Q(delivery_note__status="issued"))
+        if not flag(request, "include_voided"):
+            queryset = queryset.filter(voided_at__isnull=True)
+        return paginate_rows(self, request, queryset.order_by("-delivered_at", "-id"), sale_payload)
 
     @idempotent(projection=("id",))
     def post(self, request):
-        try:
-            sale, warnings = bulk_oil.record_bulk_sale(_body(request), actor=request.user)
-        except PurchaseError as exc:
-            return _error(exc)
+        sale, warnings = bulk_oil.record_bulk_sale(_body(request), actor=request.user)
         return Response(sale_payload(_sales().get(pk=sale.pk), warnings=warnings), status=status.HTTP_201_CREATED)
 
 
@@ -712,10 +601,7 @@ class BulkSaleDetailView(APIView):
     permission_classes = [WRITE]
 
     def get(self, request, pk):
-        try:
-            return Response(sale_payload(_one(_sales(), pk, "Vendita")))
-        except PurchaseError as exc:
-            return _error(exc)
+        return Response(sale_payload(_one(_sales(), pk, "Vendita")))
 
 
 class BulkSaleVoidView(APIView):
@@ -723,10 +609,7 @@ class BulkSaleVoidView(APIView):
 
     @idempotent(projection=("id", "voided_at"))
     def post(self, request, pk):
-        try:
-            bulk_oil.void_bulk_sale(pk, _body(request), actor=request.user)
-        except PurchaseError as exc:
-            return _error(exc)
+        bulk_oil.void_bulk_sale(pk, _body(request), actor=request.user)
         return Response(sale_payload(_sales().get(pk=pk)))
 
 
@@ -738,10 +621,7 @@ class BulkSaleNoteView(APIView):
 
     @idempotent(projection=("id",))
     def post(self, request, pk):
-        try:
-            note, warnings = bulk_oil.issue_sale_note(pk, _body(request), actor=request.user)
-        except PurchaseError as exc:
-            return _error(exc)
+        note, warnings = bulk_oil.issue_sale_note(pk, _body(request), actor=request.user)
         return Response({**sale_payload(_sales().get(pk=pk), warnings=warnings), "note_id": note.id},
                         status=status.HTTP_201_CREATED)
 
@@ -755,23 +635,17 @@ class DocumentsView(APIView):
     permission_classes = [WRITE]
 
     def get(self, request):
-        try:
-            queryset = _documents()
-            supplier = _int_param(request, "supplier_id")
-            if supplier:
-                queryset = queryset.filter(supplier_id=supplier)
-            if not _flag(request, "include_voided"):
-                queryset = queryset.filter(voided_at__isnull=True)
-            return _paginate(self, request, queryset.order_by("-issued_on", "-id"), document_payload)
-        except PurchaseError as exc:
-            return _error(exc)
+        queryset = _documents()
+        supplier = int_param(request, "supplier_id")
+        if supplier:
+            queryset = queryset.filter(supplier_id=supplier)
+        if not flag(request, "include_voided"):
+            queryset = queryset.filter(voided_at__isnull=True)
+        return paginate_rows(self, request, queryset.order_by("-issued_on", "-id"), document_payload)
 
     @idempotent(projection=("id",))
     def post(self, request):
-        try:
-            document, warnings = purchases.record_purchase_document(_body(request), actor=request.user, upload=_upload(request))
-        except PurchaseError as exc:
-            return _error(exc)
+        document, warnings = purchases.record_purchase_document(_body(request), actor=request.user, upload=_upload(request))
         return Response(document_payload(_documents().get(pk=document.pk), warnings=warnings), status=status.HTTP_201_CREATED)
 
 
@@ -779,10 +653,7 @@ class DocumentDetailView(APIView):
     permission_classes = [WRITE]
 
     def get(self, request, pk):
-        try:
-            return Response(document_payload(_one(_documents(), pk, "Documento")))
-        except PurchaseError as exc:
-            return _error(exc)
+        return Response(document_payload(_one(_documents(), pk, "Documento")))
 
 
 class DocumentVoidView(APIView):
@@ -790,10 +661,7 @@ class DocumentVoidView(APIView):
 
     @idempotent(projection=("id", "voided_at"))
     def post(self, request, pk):
-        try:
-            purchases.void_purchase_document(pk, _body(request), actor=request.user)
-        except PurchaseError as exc:
-            return _error(exc)
+        purchases.void_purchase_document(pk, _body(request), actor=request.user)
         return Response(document_payload(_documents().get(pk=pk)))
 
 
@@ -812,10 +680,7 @@ class MissingDocumentsView(APIView):
     permission_classes = [WRITE]
 
     def get(self, request):
-        try:
-            items = purchases.missing_documents(supplier_id=_int_param(request, "supplier_id"))
-        except PurchaseError as exc:
-            return _error(exc)
+        items = purchases.missing_documents(supplier_id=int_param(request, "supplier_id"))
         return Response({"count": len(items), "results": _with_suppliers(items)})
 
 
@@ -829,23 +694,17 @@ class SupplierPaymentsView(APIView):
     permission_classes = [PAYMENTS]
 
     def get(self, request):
-        try:
-            queryset = _payments(request.user)
-            supplier = _int_param(request, "supplier_id")
-            if supplier:
-                queryset = queryset.filter(supplier_id=supplier)
-            if not _flag(request, "include_voided"):
-                queryset = queryset.filter(voided_at__isnull=True)
-            return _paginate(self, request, queryset.order_by("-paid_on", "-id"), payment_payload)
-        except PurchaseError as exc:
-            return _error(exc)
+        queryset = _payments(request.user)
+        supplier = int_param(request, "supplier_id")
+        if supplier:
+            queryset = queryset.filter(supplier_id=supplier)
+        if not flag(request, "include_voided"):
+            queryset = queryset.filter(voided_at__isnull=True)
+        return paginate_rows(self, request, queryset.order_by("-paid_on", "-id"), payment_payload)
 
     @idempotent(projection=("id", "amount", "method"))
     def post(self, request):
-        try:
-            payment, warnings = purchases.record_supplier_payment(_body(request), actor=request.user)
-        except PurchaseError as exc:
-            return _error(exc)
+        payment, warnings = purchases.record_supplier_payment(_body(request), actor=request.user)
         return Response(payment_payload(_payments().get(pk=payment.pk), warnings=warnings), status=status.HTTP_201_CREATED)
 
 
@@ -853,10 +712,7 @@ class SupplierPaymentDetailView(APIView):
     permission_classes = [PAYMENTS]
 
     def get(self, request, pk):
-        try:
-            return Response(payment_payload(_one(_payments(request.user), pk, "Pagamento")))
-        except PurchaseError as exc:
-            return _error(exc)
+        return Response(payment_payload(_one(_payments(request.user), pk, "Pagamento")))
 
 
 class SupplierPaymentVoidView(APIView):
@@ -866,10 +722,7 @@ class SupplierPaymentVoidView(APIView):
 
     @idempotent(projection=("id", "voided_at"))
     def post(self, request, pk):
-        try:
-            purchases.void_supplier_payment(pk, _body(request), actor=request.user)
-        except PurchaseError as exc:
-            return _error(exc)
+        purchases.void_supplier_payment(pk, _body(request), actor=request.user)
         return Response(payment_payload(_payments().get(pk=pk)))
 
 
@@ -880,12 +733,9 @@ class PayablesView(APIView):
     permission_classes = [PAYMENTS]
 
     def get(self, request):
-        try:
-            rows = purchases.payables(supplier_id=_int_param(request, "supplier_id"),
-                                      include_settled=_flag(request, "include_settled"),
-                                      include_members=has_capability(request.user, "cooperative.settlement"))
-        except PurchaseError as exc:
-            return _error(exc)
+        rows = purchases.payables(supplier_id=int_param(request, "supplier_id"),
+                                  include_settled=flag(request, "include_settled"),
+                                  include_members=has_capability(request.user, "cooperative.settlement"))
         return Response({"count": len(rows), "results": _with_suppliers(rows)})
 
 

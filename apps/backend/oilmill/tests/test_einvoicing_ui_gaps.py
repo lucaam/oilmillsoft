@@ -29,6 +29,7 @@ from oilmill.models import (
     UserProfile,
 )
 from oilmill.services import numbering, pricing, reconciliation
+from oilmill.services.common import quantize
 from oilmill.services.einvoicing import drafts, issue, rt
 from oilmill.tests import einvoice_helpers as h
 from oilmill.tests.credit_helpers import D, completed_partita, login, patch, post
@@ -291,7 +292,7 @@ def test_the_candidates_name_their_olives_and_the_gross_of_their_charges(client,
     assert (rows[open_charges.id]["olives_kg"], rows[open_charges.id]["charges_total"]) == ("1523.460", "228.52")
     # what the summary of each partita says
     for ticket in (closed, open_charges):
-        assert rows[ticket.id]["charges_total"] == str(pricing.money(pricing.summary(ticket)["total_gross"]))
+        assert rows[ticket.id]["charges_total"] == str(quantize(pricing.summary(ticket)["total_gross"]))
     # a constant number of queries, closed and open partite, weighings and drafts alike
     with CaptureQueriesContext(connection) as few:
         office.get(url, {"customer_id": customer.id})

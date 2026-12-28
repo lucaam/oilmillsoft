@@ -61,6 +61,7 @@ from django.db.models.functions import Coalesce, TruncDay, TruncMonth
 from django.utils import timezone
 from django.utils.dateparse import parse_date, parse_datetime
 
+from ..errors import DomainError
 from ..models import (
     AdminPolicy,
     ByProduct,
@@ -74,9 +75,9 @@ from ..models import (
 )
 from . import credits, pricing, staff_alerts, thresholds
 from .audit import record as audit
+from .common import as_id, quantize, text, user_or_none
 
 BM = ByProductMovement
-CENT = Decimal("0.01")
 GRAM = Decimal("0.001")
 ZERO = Decimal("0.00")
 MAX_UNITS = 100_000
@@ -107,30 +108,14 @@ REPORT_KINDS = ("nocciolino", "other", "all")
 NOT_SOLID_BYPRODUCT = re.compile(r"\bsans[ae]\b|\bacqu[ae]\s+di\s+vegetazione\b", re.IGNORECASE)
 
 
-class ByProductError(Exception):
+class ByProductError(DomainError):
     """A refused by-product operation: HTTP ``status``, a stable ``code`` and ``extra`` data (ids,
     units, kg and amounts as strings). The views answer ``{"detail", "code", **extra}``."""
 
-    def __init__(self, status, code, detail=None, **extra):
-        super().__init__(detail or "Operazione sui sottoprodotti non consentita.")
-        self.status = status
-        self.code = code
-        self.extra = extra
-
-    def as_dict(self):
-        return {"detail": str(self), "code": self.code, **self.extra}
+    default_detail = "Operazione sui sottoprodotti non consentita."
 
 
 # --- values -------------------------------------------------------------------------------------
-
-
-def money(value) -> Decimal:
-    return Decimal(value).quantize(CENT, rounding=ROUND_HALF_UP)
-
-
-def text(value):
-    """An amount or kg as the API string (2 decimals), None as None."""
-    return None if value is None else str(money(value))
 
 
 def weight_text(value):
@@ -139,25 +124,12 @@ def weight_text(value):
 
 def kg_of(units, unit_weight) -> Decimal:
     """The kg of ``units`` units of ``unit_weight`` kg, at the cent (HALF_UP)."""
-    return money(Decimal(units) * Decimal(unit_weight))
-
-
-def _user(actor):
-    return actor if getattr(actor, "pk", None) else None
-
-
-def _id(value):
-    """A positive integer id (an int or its digits), else None."""
-    if isinstance(value, bool):
-        return None
-    if isinstance(value, str) and value.strip().isdigit():
-        value = int(value.strip())
-    return value if isinstance(value, int) and value > 0 else None
+    return quantize(Decimal(units) * Decimal(unit_weight))
 
 
 def parse_units(value, field="units") -> int:
     """A whole number of units from 1 to ``MAX_UNITS`` (400 ``invalid_units``)."""
-    units = _id(value)
+    units = as_id(value)
     if units is None or units > MAX_UNITS:
         raise ByProductError(400, "invalid_units", f"Indica un numero intero di sacchi da 1 a {MAX_UNITS}.", field=field)
     return units
@@ -269,7 +241,7 @@ def balance(product_id) -> tuple[int, Decimal]:
         kg=Sum(Case(When(direction=BM.DIRECTION_OUT, then=-F("kg")), default=F("kg"),
                     output_field=DecimalField(max_digits=14, decimal_places=2))),
     )
-    return int(rows["units"] or 0), money(rows["kg"] or ZERO)
+    return int(rows["units"] or 0), quantize(rows["kg"] or ZERO)
 
 
 def lock_products(product_ids):
@@ -343,7 +315,7 @@ def _classification_values(data, current):
 def _classify(product, classification, note, *, actor, before):
     product.classification = classification
     product.classification_note = note
-    product.classified_by = _user(actor)
+    product.classified_by = user_or_none(actor)
     product.classified_at = timezone.now()
     product.save(update_fields=["classification", "classification_note", "classified_by", "classified_at"])
     audit("byproduct.classified",
@@ -484,7 +456,7 @@ def record_movement(product_id, data, *, actor):
             _check_stock(product, units)
         movement = BM.objects.create(
             product=product, kind=kind, direction=direction, units=units, kg=kg_of(units, product.unit_weight_kg),
-            occurred_at=occurred_at, reason=reason, created_by=_user(actor),
+            occurred_at=occurred_at, reason=reason, created_by=user_or_none(actor),
         )
         audit("byproduct.movement_recorded", _movement_audit(movement, product), actor=actor, target=movement)
         _publish(actor, product_id=product.id, movement_id=movement.id)
@@ -495,7 +467,7 @@ def _reversal_of(movement, *, reason, actor):
     return BM.objects.create(
         product_id=movement.product_id, kind=BM.KIND_REVERSAL, direction=-movement.direction, units=movement.units,
         kg=movement.kg, occurred_at=timezone.now(), reason=reason, sale_id=movement.sale_id, reverses=movement,
-        created_by=_user(actor),
+        created_by=user_or_none(actor),
     )
 
 
@@ -569,9 +541,9 @@ def quote(product, customer, day, *, included=None):
 def line_amounts(price, units):
     """``(amount, gross, vat)`` of ``units`` at a quote: the amount at the cent (HALF_UP), in the
     list's terms; the gross and the VAT from the line's rate (``pricing.vat_of``)."""
-    amount = money(Decimal(units) * price["unit_price"])
+    amount = quantize(Decimal(units) * price["unit_price"])
     gross, vat = pricing.vat_of(amount, price["vat_rate"], price["vat_included"])
-    return amount, money(gross), money(vat)
+    return amount, quantize(gross), quantize(vat)
 
 
 # --- sales --------------------------------------------------------------------------------------
@@ -585,7 +557,7 @@ def _parse_lines(raw):
     for entry in raw:
         if not isinstance(entry, dict):
             raise ByProductError(400, "invalid_lines", "Riga non valida.", field="lines")
-        product_id = _id(entry.get("product_id"))
+        product_id = as_id(entry.get("product_id"))
         if product_id is None:
             raise ByProductError(400, "invalid_product", "Riga senza articolo.", field="lines.product_id")
         lines.append((product_id, parse_units(entry.get("units"), "lines.units")))
@@ -639,7 +611,7 @@ def _new_document(fields, *, customer, amount, actor, cause):
 
 def _cash_limit(day) -> Decimal:
     try:
-        return money(thresholds.value(thresholds.CASH_LIMIT, on=day))
+        return quantize(thresholds.value(thresholds.CASH_LIMIT, on=day))
     except thresholds.ThresholdMissing as exc:
         raise ByProductError(409, "threshold_missing", str(exc), threshold=thresholds.CASH_LIMIT) from None
 
@@ -664,7 +636,7 @@ def record_sale(data, *, actor):
     data = data if isinstance(data, dict) else {}
     customer_id = None
     if data.get("customer_id") not in (None, ""):
-        customer_id = _id(data.get("customer_id"))
+        customer_id = as_id(data.get("customer_id"))
         if customer_id is None:
             raise ByProductError(400, "invalid_customer", "Cliente non trovato.", field="customer_id")
     method = data.get("method")
@@ -717,7 +689,7 @@ def record_sale(data, *, actor):
             price = quote(product, customer, sold_on, included=included)
             amount, gross, _vat = line_amounts(price, units)
             priced.append((product, units, price, amount, gross))
-        total = money(sum((gross for *_rest, gross in priced), ZERO))
+        total = quantize(sum((gross for *_rest, gross in priced), ZERO))
         if total <= 0 or total > MAX_AMOUNT:
             raise ByProductError(400, "invalid_amount", "L'importo della vendita deve essere maggiore di zero.",
                                  amount=text(total))
@@ -736,7 +708,7 @@ def record_sale(data, *, actor):
         if limit is not None and customer is not None:
             window = policy.cash_split_window_days
             # one window with the payments (credits.cash_in_window): a payment counts the sales too
-            cumulated = money(credits.cash_in_window(customer, sold_on, window) + total)
+            cumulated = quantize(credits.cash_in_window(customer, sold_on, window) + total)
             if cumulated >= limit:
                 to_confirm.append({"code": CASH_SPLIT_WARNING, "severity": "warning", "total": text(cumulated),
                                    "limit": text(limit), "window_days": window})
@@ -750,7 +722,7 @@ def record_sale(data, *, actor):
         sale = ByProductSale.objects.create(
             campaign=Campaign.for_date(sold_on), sold_on=sold_on, customer=customer, method=method, amount=total,
             reference=reference, fiscal_document=document, notes=notes,
-            document_pending_reason=document_value if choice == "pending" else "", created_by=_user(actor),
+            document_pending_reason=document_value if choice == "pending" else "", created_by=user_or_none(actor),
         )
         moment = timezone.now() if sold_on == timezone.localdate() else timezone.make_aware(datetime.combine(sold_on, time(12, 0)))
         audit_lines = []
@@ -762,7 +734,7 @@ def record_sale(data, *, actor):
             )
             movement = BM.objects.create(
                 product=product, kind=BM.KIND_SALE, direction=BM.DIRECTION_OUT, units=units,
-                kg=kg_of(units, product.unit_weight_kg), occurred_at=moment, sale=sale, created_by=_user(actor),
+                kg=kg_of(units, product.unit_weight_kg), occurred_at=moment, sale=sale, created_by=user_or_none(actor),
             )
             audit_lines.append({
                 "line_id": line.id, "product_id": product.id, "code": product.code, "units": units, "kg": text(movement.kg),
@@ -803,11 +775,11 @@ def record_counter_sale(retail_sale, lines, *, document, actor):
         method = Payment.METHOD_POS
     else:
         method = Payment.METHOD_OTHER
-    total = money(sum((line.amount_gross for line in lines), ZERO))
+    total = quantize(sum((line.amount_gross for line in lines), ZERO))
     sold_on = retail_sale.sold_on
     sale = ByProductSale.objects.create(
         campaign=Campaign.for_date(sold_on), sold_on=sold_on, customer=retail_sale.customer, method=method, amount=total,
-        fiscal_document=document, retail_sale=retail_sale, created_by=_user(actor),
+        fiscal_document=document, retail_sale=retail_sale, created_by=user_or_none(actor),
         document_pending_reason="" if document is not None else f"Documento commerciale della vendita al banco n. {retail_sale.id} da emettere",
     )
     moment = timezone.now() if sold_on == timezone.localdate() else timezone.make_aware(datetime.combine(sold_on, time(12, 0)))
@@ -819,7 +791,7 @@ def record_counter_sale(retail_sale, lines, *, document, actor):
             vat_included=line.vat_included, amount_gross=line.amount_gross, price_list_item=line.price_list_item,
         )
         movement = BM.objects.create(product=product, kind=BM.KIND_SALE, direction=BM.DIRECTION_OUT, units=line.units,
-                                     kg=kg_of(line.units, product.unit_weight_kg), occurred_at=moment, sale=sale, created_by=_user(actor))
+                                     kg=kg_of(line.units, product.unit_weight_kg), occurred_at=moment, sale=sale, created_by=user_or_none(actor))
         audit_lines.append({"line_id": sale_line.id, "product_id": product.id, "code": product.code, "units": line.units,
                             "kg": text(movement.kg), "amount_gross": text(line.amount_gross), "movement_id": movement.id})
     audit("byproduct.sale_recorded", {
@@ -889,7 +861,7 @@ def void_sale(sale_id, data, *, actor):
         reversals = [_reversal_of(movement, reason=reason, actor=actor) for movement in movements
                      if movement.id not in reversed_ids]
         sale.voided_at = timezone.now()
-        sale.voided_by = _user(actor)
+        sale.voided_by = user_or_none(actor)
         sale.void_reason = reason
         sale.save(update_fields=["voided_at", "voided_by", "void_reason"])
         audit("byproduct.sale_voided", {

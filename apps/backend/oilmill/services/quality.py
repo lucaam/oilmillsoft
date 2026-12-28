@@ -98,13 +98,12 @@ from ..models import (
 )
 from . import numbering
 from .audit import record as audit
+from .common import day_iso, iso, start_of, user_or_none
 from .quality_common import (
     QualityError,
     audit_owner,
     column_text,
     customer_ref,
-    day_iso,
-    iso,
     local_day,
     parse_bool,
     parse_choice,
@@ -118,7 +117,6 @@ from .quality_common import (
     publish,
     quantize,
     text,
-    user_of,
 )
 
 TM = TankMovement
@@ -638,7 +636,7 @@ def create_sample(data, *, actor):
         number = numbering.allocate(SAMPLE_COUNTER.format(label=campaign.label), floor=_code_floor(campaign))
         sample = OilSample.objects.create(
             campaign=campaign, code=sample_code(campaign, number), represented_kg=represented or (quantize(default_kg) if default_kg else None),
-            sampled_by=user_of(actor), created_by=user_of(actor), **subject, **fields,
+            sampled_by=user_or_none(actor), created_by=user_or_none(actor), **subject, **fields,
         )
         audit("quality.sample_recorded", {**_sample_audit(sample, owner)}, actor=actor, target=sample)
         publish(actor=actor, sample_id=sample.id, tank_id=sample.tank_id)
@@ -717,7 +715,7 @@ def void_sample(pk, *, reason, actor):
             raise QualityError(409, "sample_has_analyses", "Il campione ha analisi valide: stornale prima.", sample_id=sample.id,
                                analysis_ids=live)
         sample.voided_at = timezone.now()
-        sample.voided_by = user_of(actor)
+        sample.voided_by = user_or_none(actor)
         sample.void_reason = reason
         sample.save(update_fields=["voided_at", "voided_by", "void_reason"])
         audit("quality.sample_voided", {"sample_id": sample.id, "code": sample.code, "reason": reason}, actor=actor, target=sample)
@@ -881,7 +879,7 @@ def create_analysis(data, *, actor):
             sample=sample, laboratory=laboratory, panel=panel, report_number=report_number, report_date=report_date,
             received_on=received_on, k_ext_wavelength=wavelength, extra_results=extra, lab_category=lab_category,
             proposed_category=proposal["category"] or "", proposal_reasons=proposal["reasons"], notes=notes,
-            created_by=user_of(actor), **values,
+            created_by=user_or_none(actor), **values,
         )
         warnings = []
         if lab_category and lab_category != (proposal["category"] or ""):
@@ -947,7 +945,7 @@ def void_analysis(pk, *, reason, actor):
             raise QualityError(409, "analysis_in_use", "Una classificazione si basa su questa analisi: storna prima la classificazione.",
                                analysis_id=analysis.id, classification_ids=in_use)
         analysis.voided_at = timezone.now()
-        analysis.voided_by = user_of(actor)
+        analysis.voided_by = user_or_none(actor)
         analysis.void_reason = reason
         analysis.save(update_fields=["voided_at", "voided_by", "void_reason"])
         audit("quality.analysis_voided", {"analysis_id": analysis.id, "sample_id": analysis.sample_id, "reason": reason},
@@ -1066,7 +1064,7 @@ def _subject_matches(sample, tank, owner) -> bool:
 def loads_after(sample, tank, day):
     """The live loads into ``tank`` after the sampling, up to the end of ``day``, of any owner (the
     oil in a tank is one mass: another owner's load changes it too, Q-3)."""
-    from .stock import LOAD_KINDS, start_of
+    from .stock import LOAD_KINDS
 
     return TM.objects.filter(storage_tank_id=tank.id, kind__in=LOAD_KINDS, reversed_by__isnull=True,
                              moved_at__gt=sample.sampled_at, moved_at__lt=start_of(day + timedelta(days=1)))
@@ -1080,7 +1078,7 @@ def partita_mixing(sample, tank, day) -> dict | None:
     partita's oil is alone in the tank, or its load is not found."""
     from django.db.models import Sum
 
-    from .stock import LOAD_KINDS, SIGNED_KG, start_of
+    from .stock import LOAD_KINDS, SIGNED_KG
 
     own = (TM.objects.filter(storage_tank_id=tank.id, ticket_id=sample.ticket_id, kind=TM.KIND_MILLING_LOAD,
                              reversed_by__isnull=True).order_by("moved_at", "id").first())

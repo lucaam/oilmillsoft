@@ -32,6 +32,7 @@ from django.utils import timezone
 
 from config.current_user import get_current_request
 
+from ..errors import DomainError
 from ..models import AppConfiguration, Campaign, DeliveryReceipt, PublicLink, Weighing
 from ..public_payloads import mask_customer_name, public_absolute_url
 from . import audit, numbering, pdf, pins
@@ -51,14 +52,11 @@ PAGE_COMPRESSION = 1
 KG = Decimal("0.001")
 
 
-class ReceiptError(Exception):
+class ReceiptError(DomainError):
     """A refused print: ``code`` for the client (``{detail, code}``), ``status`` for the view."""
 
     def __init__(self, code, detail, status=400):
-        super().__init__(detail)
-        self.code = code
-        self.detail = detail
-        self.status = status
+        super().__init__(status, code, detail)
 
 
 @dataclass(frozen=True)

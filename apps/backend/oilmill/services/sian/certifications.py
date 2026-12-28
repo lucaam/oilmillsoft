@@ -34,15 +34,12 @@ from django.utils import timezone
 
 from ...models import BottlingRun, DopCertification, SianOperation, TankMovement
 from ..audit import record as audit
-from . import SianError, clean_reason, quantize, register, sources, text
+from ..common import iso, text, user_or_none
+from . import SianError, clean_reason, quantize, register, sources
 
 TM = TankMovement
 NUMBER_MAX, BODY_MAX = 40, 120
 RELATED = ("tank", "created_by", "voided_by")
-
-
-def _user(actor):
-    return actor if getattr(actor, "pk", None) else None
 
 
 def _text(data, field, limit):
@@ -174,7 +171,7 @@ def record(data, *, actor):
                             tank_id=tank.id, available_kg=text(max(stock_kg, Decimal("0"))))
         item = DopCertification.objects.create(
             tank=tank, certified_at=moment, kg=kg, certification=group[1], certification_name=(group[2] or "")[:120],
-            certificate_number=number, certificate_date=certificate_date, certifying_body=body, created_by=_user(actor),
+            certificate_number=number, certificate_date=certificate_date, certifying_body=body, created_by=user_or_none(actor),
         )
         audit("sian.certification_recorded", audit_data(item), actor=actor, target=item, after=audit_data(item))
         _sync(item, actor=actor, reason=f"Certificazione DOP/IGP n. {item.id}")
@@ -201,7 +198,7 @@ def void(pk, *, reason, actor):
             raise SianError(409, "certification_in_use", "Un lotto è stato confezionato come certificato: storna prima il lotto.",
                             certification_id=item.id, run_ids=used[:20])
         before = audit_data(item)
-        item.voided_at, item.voided_by, item.void_reason = timezone.now(), _user(actor), reason
+        item.voided_at, item.voided_by, item.void_reason = timezone.now(), user_or_none(actor), reason
         item.save(update_fields=["voided_at", "voided_by", "void_reason"])
         audit("sian.certification_voided", {**audit_data(item), "reason": reason}, actor=actor, target=item, before=before,
               after=audit_data(item))
@@ -225,10 +222,6 @@ def queryset(params):
     return items
 
 
-def _iso(moment):
-    return timezone.localtime(moment).isoformat() if moment else None
-
-
 def body(item, *, lines=None) -> dict:
     """The certification as the API gives it (STAFF): no personal data (the mill's own oil)."""
     key = sources.dop_cert_key(item.id)
@@ -240,7 +233,7 @@ def body(item, *, lines=None) -> dict:
     return {
         "id": item.id,
         "tank": {"id": item.tank.id, "code": item.tank.code, "name": item.tank.name, "sian_code": item.tank.sian_code},
-        "certified_at": _iso(item.certified_at),
+        "certified_at": iso(item.certified_at),
         "kg": text(item.kg),
         "certification": item.certification,
         "certification_name": item.certification_name,
@@ -250,11 +243,11 @@ def body(item, *, lines=None) -> dict:
         # in force now: the tank's oil is still the oil certified (no load after it)
         "in_force": item.voided_at is None and current is not None and current.id == item.id,
         "voided": item.voided_at is not None,
-        "voided_at": _iso(item.voided_at),
+        "voided_at": iso(item.voided_at),
         "voided_by": item.voided_by.get_username() if item.voided_by_id else None,
         "void_reason": item.void_reason,
         "created_by": item.created_by.get_username() if item.created_by_id else None,
-        "created_at": _iso(item.created_at),
+        "created_at": iso(item.created_at),
         "source_key": key,
         "operation": {"id": head.id, "code": head.code.code if head.code_id else None, "status": head.status,
                       "revision": head.revision, "action": head.action} if head is not None else None,

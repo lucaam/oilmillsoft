@@ -98,18 +98,8 @@ from ..models import (
 )
 from . import staff_alerts, thresholds
 from .audit import record as audit
-from .pomace import (
-    PomaceError,
-    as_id,
-    clean_reason,
-    m3,
-    m3_text,
-    parse_day,
-    parse_decimal,
-    store_file,
-    text_field,
-    user_of,
-)
+from .common import as_id, user_or_none
+from .pomace import PomaceError, clean_reason, m3, m3_text, parse_day, parse_decimal, store_file, text_field
 
 SpreadingError = PomaceError
 VWM = VegetationWaterMovement
@@ -481,7 +471,7 @@ def _check_parcel(parcel):
 def create_parcel(data, *, actor):
     data = data if isinstance(data, dict) else {}
     values = _parcel_values(data)
-    parcel = SpreadingParcel(created_by=user_of(actor), **values)
+    parcel = SpreadingParcel(created_by=user_or_none(actor), **values)
     with transaction.atomic():
         _check_parcel(parcel)
         parcel.save()
@@ -578,7 +568,7 @@ def create_ordinance(data, *, actor):
     with transaction.atomic():
         list(SpreadingParcel.objects.select_for_update().filter(comune_code=values["comune_code"]).order_by("id")
              .values_list("id", flat=True))
-        ordinance = SpreadingOrdinance.objects.create(created_by=user_of(actor), **values)
+        ordinance = SpreadingOrdinance.objects.create(created_by=user_or_none(actor), **values)
         audit("spreading.ordinance_recorded", _ordinance_audit(ordinance), actor=actor, target=ordinance)
         publish(actor, ordinance_id=ordinance.pk)
     return ordinance
@@ -596,7 +586,7 @@ def revoke_ordinance(ordinance_id, data, *, actor):
         if ordinance.revoked_at is not None:
             raise PomaceError(409, "already_revoked", "L'ordinanza è già revocata.", ordinance_id=ordinance.pk)
         ordinance.revoked_at = timezone.now()
-        ordinance.revoked_by = user_of(actor)
+        ordinance.revoked_by = user_or_none(actor)
         ordinance.revoke_reason = reason
         ordinance.save(update_fields=["revoked_at", "revoked_by", "revoke_reason"])
         audit("spreading.ordinance_revoked", {"ordinance_id": ordinance.pk, "comune_code": ordinance.comune_code,
@@ -711,7 +701,7 @@ def create_notice(data, *, actor):
     values = _notice_values(data)
     plots = _plots(data.get("plots"), values["comune_code"])
     with transaction.atomic():
-        notice = SpreadingNotice(created_by=user_of(actor), form="")
+        notice = SpreadingNotice(created_by=user_or_none(actor), form="")
         _apply_notice(notice, values, plots, policy)
         notice.save()
         SpreadingNoticePlot.objects.bulk_create([SpreadingNoticePlot(notice=notice, parcel=parcel, material=material,
@@ -864,7 +854,7 @@ def withdraw_notice(notice_id, data, *, actor):
                               notice_id=notice.pk)
         notice.status = SpreadingNotice.STATUS_WITHDRAWN
         notice.withdrawn_at = timezone.now()
-        notice.withdrawn_by = user_of(actor)
+        notice.withdrawn_by = user_or_none(actor)
         notice.withdraw_reason = reason
         notice.save(update_fields=["status", "withdrawn_at", "withdrawn_by", "withdraw_reason"])
         audit("spreading.notice_withdrawn", {"notice_id": notice.pk, "reason": reason}, actor=actor, target=notice)
@@ -1008,12 +998,12 @@ def record_event(data, *, actor):
             water = VWM.objects.create(
                 container=container, kind=VWM.KIND_SPREADING, direction=VWM.DIRECTION_OUT, m3=amount, occurred_at=moment,
                 campaign=Campaign.for_date(day), transport_document=transport, reason="Spandimento",
-                created_by=user_of(actor),
+                created_by=user_or_none(actor),
             )
         event = SpreadingEvent.objects.create(
             spread_on=day, parcel=parcel, notice=notice, material=material, m3=amount, container=container,
             water_movement=water, pomace_movement=pomace_exit, transport_document=transport, vehicle_plate=plate,
-            performed_by=user_of(actor), performed_by_text=performer, notes=notes, created_by=user_of(actor),
+            performed_by=user_or_none(actor), performed_by_text=performer, notes=notes, created_by=user_or_none(actor),
             declared_no_vegetable_crops=True, declared_soil_suitable=True,
         )
         audit("spreading.event_recorded", {
@@ -1072,7 +1062,7 @@ def void_event(event_id, data, *, actor):
         if event.voided_at is not None:
             raise PomaceError(409, "already_voided", "Lo spandimento è già annullato.", event_id=event.pk)
         event.voided_at = timezone.now()
-        event.voided_by = user_of(actor)
+        event.voided_by = user_or_none(actor)
         event.void_reason = reason
         event.save(update_fields=["voided_at", "voided_by", "void_reason"])
         reversal = None

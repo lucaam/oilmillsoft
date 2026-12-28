@@ -20,9 +20,10 @@ from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from django.utils import timezone
 from django.utils.dateparse import parse_date, parse_datetime
 
+from ..errors import DomainError
 from . import staff_alerts
+from .common import CENT
 
-CENT = Decimal("0.01")
 TENTH = Decimal("0.1")
 REASON_MIN, REASON_MAX = 10, 300
 # a moment sent by a client whose clock is a little ahead (a tablet, a probe)
@@ -31,22 +32,11 @@ MAX_BACK_DAYS = 366
 EVENT = "quality.updated"
 
 
-class QualityError(Exception):
+class QualityError(DomainError):
     """A quality operation refused: HTTP ``status``, a stable ``code``, ``extra`` data (ids,
     codes, states and values as text, never a name)."""
 
-    def __init__(self, status, code, detail=None, **extra):
-        super().__init__(detail or "Operazione sulla qualità non consentita.")
-        self.status = status
-        self.code = code
-        self.extra = extra
-
-    def as_dict(self):
-        return {"detail": str(self), "code": self.code, **self.extra}
-
-
-def user_of(actor):
-    return actor if getattr(actor, "pk", None) else None
+    default_detail = "Operazione sulla qualità non consentita."
 
 
 def quantize(value, places=CENT):
@@ -214,14 +204,6 @@ def parse_codes(value, field="acknowledge"):
     if not isinstance(value, (list, tuple)) or len(value) > 20 or not all(isinstance(item, str) and item for item in value):
         raise QualityError(400, "invalid_value", f"{field}: un elenco di codici.", field=field)
     return {item.strip() for item in value}
-
-
-def iso(moment):
-    return timezone.localtime(moment).isoformat() if moment else None
-
-
-def day_iso(day):
-    return day.isoformat() if day else None
 
 
 def local_day(moment):

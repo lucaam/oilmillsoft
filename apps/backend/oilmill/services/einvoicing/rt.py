@@ -45,7 +45,8 @@ from django.utils import timezone
 from ...models import AdminPolicy, FiscalDocument, FiscalDocumentCredit, PartitaCredit, Payment, QueueTicket
 from .. import credits, reconciliation
 from ..audit import record as audit
-from .common import ZERO, EInvoiceError, money, optional_text, parse_day, parse_decimal, parse_id, text
+from ..common import quantize, text
+from .common import ZERO, EInvoiceError, optional_text, parse_day, parse_decimal, parse_id
 
 NUMBER_RE = re.compile(r"^[0-9]{4}-[0-9]{4}$")
 SERIAL_RE = re.compile(r"^[A-Z0-9]{1,20}$")
@@ -181,7 +182,7 @@ def _split(data):
     total = sum((value for value in values.values() if value is not None), ZERO)
     if total <= 0:
         raise EInvoiceError(400, "amount_required", "Indica gli importi del documento (contanti, elettronico, non riscosso).")
-    return {key: value if value is not None else ZERO for key, value in values.items()}, money(total)
+    return {key: value if value is not None else ZERO for key, value in values.items()}, quantize(total)
 
 
 def _breakdown(raw, amount):
@@ -203,7 +204,7 @@ def _breakdown(raw, amount):
                                 "senza natura.", index=index)
         rows.append({"vat_rate": str(rate), "nature": nature, "taxable": str(taxable), "vat": str(vat)})
         total += taxable + vat
-    if money(total) != amount:
+    if quantize(total) != amount:
         raise EInvoiceError(400, "vat_breakdown_mismatch", "La ripartizione IVA non somma all'importo del documento.",
                             amount=text(amount), breakdown_total=text(total))
     return rows
@@ -293,8 +294,8 @@ class ManualRtAdapter(RtAdapter):
                     raise EInvoiceError(400, "links_not_allowed", "Annullo e reso non certificano partite né incassi.")
                 returned = FiscalDocument.objects.filter(rt_original=original, rt_document_kind=FiscalDocument.RT_RETURN,
                                                          voided_at__isnull=True).aggregate(total=Sum("amount"))["total"]
-                available = money(original.amount - (returned or ZERO))
-                if kind == FiscalDocument.RT_VOID and amount != money(original.amount):
+                available = quantize(original.amount - (returned or ZERO))
+                if kind == FiscalDocument.RT_VOID and amount != quantize(original.amount):
                     raise EInvoiceError(400, "void_amount_mismatch", "L'annullo ha l'importo del documento originale.",
                                         original_amount=text(original.amount))
                 if kind == FiscalDocument.RT_RETURN and amount > available:

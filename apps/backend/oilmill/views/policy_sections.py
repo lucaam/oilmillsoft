@@ -29,10 +29,7 @@ def section_view(section):
 
         def patch(self, request):
             body = request.data if isinstance(request.data, dict) else None
-            try:
-                policy = policy_sections.update(section, body, actor=request.user)
-            except policy_sections.PolicyError as exc:
-                return Response(exc.as_dict(), status=exc.status)
+            policy = policy_sections.update(section, body, actor=request.user)
             return Response(policy_sections.payload(section, policy))
 
     PolicySectionView.__name__ = f"PolicySectionView_{section}"

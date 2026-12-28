@@ -50,6 +50,7 @@ from ..idempotency import idempotent
 from ..models import SpreadingEvent, SpreadingNotice, SpreadingOrdinance, SpreadingParcel
 from ..permissions import capability, policy_roles
 from ..services import spreading
+from ..services.common import day_iso, iso
 from ..services.pomace import PomaceError, m3_text
 from .archive import ProtectedFileView, no_store
 from .policy_sections import section_view
@@ -58,18 +59,6 @@ WRITE = capability("spreading.write")
 ADJUST = policy_roles("stock_adjustment_roles")
 DEFAULT_PAGE_SIZE = 25
 MAX_PAGE_SIZE = 200
-
-
-def _error(exc):
-    return Response(exc.as_dict(), status=exc.status)
-
-
-def _iso(value):
-    return timezone.localtime(value).isoformat() if value else None
-
-
-def _day(value):
-    return value.isoformat() if value else None
 
 
 def _body(request):
@@ -120,11 +109,11 @@ def parcel_payload(parcel, *, usage=False):
         **{field: getattr(parcel, field) for field in SpreadingParcel.EXCLUSION_FIELDS},
         "exclusions": spreading.exclusions_of(parcel),
         "is_excluded": parcel.is_excluded,
-        "exclusions_checked_on": _day(parcel.exclusions_checked_on),
+        "exclusions_checked_on": day_iso(parcel.exclusions_checked_on),
         "check_stale": spreading.check_stale(parcel),
         "is_active": parcel.is_active,
         "notes": parcel.notes,
-        "created_at": _iso(parcel.created_at),
+        "created_at": iso(parcel.created_at),
     }
     if usage:
         data["usage"] = spreading.parcel_usage(parcel)
@@ -146,29 +135,29 @@ def notice_payload(notice):
         "comune_code": notice.comune_code,
         "recipient": notice.recipient,
         "rule_set": {"id": notice.rule_set_id, "name": notice.rule_set.name, "region": notice.rule_set.region},
-        "year_start": _day(notice.year_start),
+        "year_start": day_iso(notice.year_start),
         # the days its events may fall on (S-1): beyond them a new notice is needed
-        "year_from": _day(year_from),
-        "year_to": _day(year_to),
-        "period_from": _day(notice.period_from),
-        "period_to": _day(notice.period_to),
+        "year_from": day_iso(year_from),
+        "year_to": day_iso(year_to),
+        "period_from": day_iso(notice.period_from),
+        "period_to": day_iso(notice.period_to),
         "form": notice.form,
         "status": notice.status,
-        "sent_on": _day(notice.sent_on),
+        "sent_on": day_iso(notice.sent_on),
         "protocol_number": notice.protocol_number,
-        "protocol_date": _day(notice.protocol_date),
+        "protocol_date": day_iso(notice.protocol_date),
         "professional_kind": notice.professional_kind,
         "professional_registration": notice.professional_registration,
-        "report_date": _day(notice.report_date),
+        "report_date": day_iso(notice.report_date),
         "has_report": bool(notice.report_file_id),
         "notes": notice.notes,
         "plots": [plot_payload(plot) for plot in plots],
         "planned_m3": {material: m3_text(sum((plot.planned_m3 for plot in plots if plot.material == material), 0))
                        for material in spreading.MATERIALS},
         "warnings": spreading.notice_warnings(notice),
-        "withdrawn_at": _iso(notice.withdrawn_at),
+        "withdrawn_at": iso(notice.withdrawn_at),
         "withdraw_reason": notice.withdraw_reason,
-        "created_at": _iso(notice.created_at),
+        "created_at": iso(notice.created_at),
     }
 
 
@@ -180,11 +169,11 @@ def event_payload(event, *, warnings=None):
     parcel = event.parcel
     data = {
         "id": event.id,
-        "spread_on": _day(event.spread_on),
+        "spread_on": day_iso(event.spread_on),
         "parcel": {"id": parcel.id, "comune_code": parcel.comune_code, "section": parcel.section, "sheet": parcel.sheet,
                    "parcel": parcel.parcel, "area_ha": _ha(parcel.area_ha)},
         "notice": {"id": event.notice_id, "protocol_number": event.notice.protocol_number,
-                   "sent_on": _day(event.notice.sent_on)},
+                   "sent_on": day_iso(event.notice.sent_on)},
         "material": event.material,
         "m3": m3_text(event.m3),
         "container": {"id": event.container_id, "code": event.container.code} if event.container_id else None,
@@ -198,9 +187,9 @@ def event_payload(event, *, warnings=None):
         "declared_no_vegetable_crops": event.declared_no_vegetable_crops,
         "declared_soil_suitable": event.declared_soil_suitable,
         "notes": event.notes,
-        "voided_at": _iso(event.voided_at),
+        "voided_at": iso(event.voided_at),
         "void_reason": event.void_reason,
-        "created_at": _iso(event.created_at),
+        "created_at": iso(event.created_at),
     }
     if warnings is not None:
         data["warnings"] = warnings
@@ -255,10 +244,7 @@ class ParcelsView(APIView):
 
     @idempotent(projection=("id", "is_active", "is_excluded"))
     def post(self, request):
-        try:
-            parcel = spreading.create_parcel(_body(request), actor=request.user)
-        except PomaceError as exc:
-            return _error(exc)
+        parcel = spreading.create_parcel(_body(request), actor=request.user)
         return Response(parcel_payload(parcel, usage=True), status=status.HTTP_201_CREATED)
 
 
@@ -273,10 +259,7 @@ class ParcelDetailView(APIView):
 
     @idempotent(projection=("id", "is_active", "is_excluded"))
     def patch(self, request, pk):
-        try:
-            parcel = spreading.update_parcel(pk, _body(request), actor=request.user)
-        except PomaceError as exc:
-            return _error(exc)
+        parcel = spreading.update_parcel(pk, _body(request), actor=request.user)
         return Response(parcel_payload(parcel, usage=True))
 
 
@@ -300,10 +283,7 @@ class OrdinancesView(APIView):
 
     @idempotent(projection=ORDINANCE_PROJECTION)
     def post(self, request):
-        try:
-            ordinance = spreading.create_ordinance(_body(request), actor=request.user)
-        except PomaceError as exc:
-            return _error(exc)
+        ordinance = spreading.create_ordinance(_body(request), actor=request.user)
         return Response(spreading.ordinance_body(ordinance), status=status.HTTP_201_CREATED)
 
 
@@ -314,10 +294,7 @@ class OrdinanceRevokeView(APIView):
 
     @idempotent(projection=ORDINANCE_PROJECTION)
     def post(self, request, pk):
-        try:
-            ordinance = spreading.revoke_ordinance(pk, _body(request), actor=request.user)
-        except PomaceError as exc:
-            return _error(exc)
+        ordinance = spreading.revoke_ordinance(pk, _body(request), actor=request.user)
         return Response(spreading.ordinance_body(ordinance))
 
 
@@ -335,17 +312,11 @@ class NoticesView(APIView):
         comune = request.query_params.get("comune_code")
         if comune:
             queryset = queryset.filter(comune_code=comune)
-        try:
-            return no_store(Response(_page(request, queryset, notice_payload)))
-        except PomaceError as exc:
-            return _error(exc)
+        return no_store(Response(_page(request, queryset, notice_payload)))
 
     @idempotent(projection=NOTICE_PROJECTION)
     def post(self, request):
-        try:
-            notice = spreading.create_notice(_body(request), actor=request.user)
-        except PomaceError as exc:
-            return _error(exc)
+        notice = spreading.create_notice(_body(request), actor=request.user)
         return Response(notice_payload(_notices().get(pk=notice.pk)), status=status.HTTP_201_CREATED)
 
 
@@ -360,10 +331,7 @@ class NoticeDetailView(APIView):
 
     @idempotent(projection=NOTICE_PROJECTION)
     def patch(self, request, pk):
-        try:
-            notice = spreading.update_notice(pk, _body(request), actor=request.user)
-        except PomaceError as exc:
-            return _error(exc)
+        notice = spreading.update_notice(pk, _body(request), actor=request.user)
         return Response(notice_payload(_notices().get(pk=notice.pk)))
 
 
@@ -372,10 +340,7 @@ class NoticeSendView(APIView):
 
     @idempotent(projection=NOTICE_PROJECTION)
     def post(self, request, pk):
-        try:
-            notice, warnings = spreading.send_notice(pk, _body(request), actor=request.user)
-        except PomaceError as exc:
-            return _error(exc)
+        notice, warnings = spreading.send_notice(pk, _body(request), actor=request.user)
         return Response({**notice_payload(_notices().get(pk=notice.pk)), "warnings": warnings})
 
 
@@ -384,10 +349,7 @@ class NoticeWithdrawView(APIView):
 
     @idempotent(projection=NOTICE_PROJECTION)
     def post(self, request, pk):
-        try:
-            notice = spreading.withdraw_notice(pk, _body(request), actor=request.user)
-        except PomaceError as exc:
-            return _error(exc)
+        notice = spreading.withdraw_notice(pk, _body(request), actor=request.user)
         return Response(notice_payload(_notices().get(pk=notice.pk)))
 
 
@@ -402,10 +364,7 @@ class NoticeReportView(ProtectedFileView):
 
     @idempotent(projection=NOTICE_PROJECTION)
     def post(self, request, pk):
-        try:
-            notice = spreading.attach_report(pk, _body(request), request.FILES, actor=request.user)
-        except PomaceError as exc:
-            return _error(exc)
+        notice = spreading.attach_report(pk, _body(request), request.FILES, actor=request.user)
         return Response(notice_payload(_notices().get(pk=notice.pk)))
 
 
@@ -415,10 +374,7 @@ class NoticePdfView(APIView):
     permission_classes = [WRITE]
 
     def post(self, request, pk):
-        try:
-            notice, document = spreading.print_notice(pk, actor=request.user)
-        except PomaceError as exc:
-            return _error(exc)
+        notice, document = spreading.print_notice(pk, actor=request.user)
         response = HttpResponse(document, content_type="application/pdf")
         response["Content-Disposition"] = f'inline; filename="comunicazione-spandimento-{notice.pk}.pdf"'
         response["X-Content-Type-Options"] = "nosniff"
@@ -429,18 +385,12 @@ class EventsView(APIView):
     permission_classes = [WRITE]
 
     def get(self, request):
-        try:
-            queryset = _filtered_events(request).order_by("-spread_on", "-id")
-            return Response(_page(request, queryset, event_payload))
-        except PomaceError as exc:
-            return _error(exc)
+        queryset = _filtered_events(request).order_by("-spread_on", "-id")
+        return Response(_page(request, queryset, event_payload))
 
     @idempotent(projection=("id", "spread_on", "material", "m3", "notice", "warnings"))
     def post(self, request):
-        try:
-            event, warnings = spreading.record_event(_body(request), actor=request.user)
-        except PomaceError as exc:
-            return _error(exc)
+        event, warnings = spreading.record_event(_body(request), actor=request.user)
         return Response(event_payload(_events().get(pk=event.pk), warnings=warnings), status=status.HTTP_201_CREATED)
 
 
@@ -449,10 +399,7 @@ class EventVoidView(APIView):
 
     @idempotent(projection=("id", "voided_at"))
     def post(self, request, pk):
-        try:
-            event = spreading.void_event(pk, _body(request), actor=request.user)
-        except PomaceError as exc:
-            return _error(exc)
+        event = spreading.void_event(pk, _body(request), actor=request.user)
         return Response(event_payload(_events().get(pk=event.pk)))
 
 
@@ -462,10 +409,7 @@ class EventsExportView(APIView):
     permission_classes = [WRITE]
 
     def get(self, request):
-        try:
-            queryset = _filtered_events(request)
-        except PomaceError as exc:
-            return _error(exc)
+        queryset = _filtered_events(request)
         content = spreading.export_csv(queryset, actor=request.user)
         response = HttpResponse(content, content_type="text/csv; charset=utf-8")
         response["Content-Disposition"] = f'attachment; filename="registro-spandimenti-{timezone.localdate().isoformat()}.csv"'

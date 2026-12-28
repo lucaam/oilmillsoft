@@ -33,6 +33,7 @@ import re
 
 from django.conf import settings
 
+from ..errors import DomainError
 from ..models import ProtectedFile
 from .audit import record as audit
 
@@ -58,18 +59,11 @@ _BOMS = (b"\xef\xbb\xbf", b"\xff\xfe", b"\xfe\xff")
 _UNSAFE = re.compile(r"[\x00-\x1f\x7f\"\\;]+")
 
 
-class ArchiveError(Exception):
+class ArchiveError(DomainError):
     """A file refused by the archive: HTTP ``status`` and a stable ``code``; the views answer
     ``{"detail", "code", **extra}``."""
 
-    def __init__(self, status, code, detail=None, **extra):
-        super().__init__(detail or "File non accettato.")
-        self.status = status
-        self.code = code
-        self.extra = extra
-
-    def as_dict(self):
-        return {"detail": str(self), "code": self.code, **self.extra}
+    default_detail = "File non accettato."
 
 
 def max_bytes() -> int:

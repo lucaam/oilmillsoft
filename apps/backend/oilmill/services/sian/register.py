@@ -63,6 +63,7 @@ from ...models import (
 )
 from .. import numbering, staff_alerts
 from ..audit import record as audit
+from ..common import start_of, text
 from . import (
     AWAITING_SECOND,
     CANCEL,
@@ -79,7 +80,6 @@ from . import (
     ledger,
     normalize_category,
     sources,
-    text,
 )
 
 logger = logging.getLogger(__name__)
@@ -615,7 +615,6 @@ def _fact_keys(*, since=None, ticket_id=None, policy):
     """``[(moment, source key)]`` of every fact that may register, in time order."""
     start = policy.sian_registry_start_date
     floor = max(day for day in (since, start) if day is not None) if (since or start) else None
-    from ..stock import start_of
 
     moment_floor = start_of(floor) if floor is not None else None
     keys = []

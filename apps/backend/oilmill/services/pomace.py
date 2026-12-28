@@ -71,6 +71,7 @@ from django.db.models import Case, DecimalField, F, Sum, Value, When
 from django.db.models.functions import Coalesce
 from django.utils import timezone
 
+from ..errors import DomainError
 from ..models import (
     AdminPolicy,
     Campaign,
@@ -86,13 +87,12 @@ from ..models import (
 )
 from . import archive, staff_alerts
 from .audit import record as audit
+from .common import MILLI, as_id, local_day, quantize, text, user_or_none
 from .partita import is_third_party, require_third_party
 
 logger = logging.getLogger(__name__)
 
 PM = PomaceMovement
-CENT = Decimal("0.01")
-MILLI = Decimal("0.001")
 ZERO = Decimal("0.00")
 KG_MAX = Decimal("99999999.99")  # PomaceMovement.kg (10, 2)
 TEXT_MAX = 200
@@ -145,52 +145,23 @@ SIGNED_KG = Case(When(direction=PM.DIRECTION_OUT, then=-F("kg")), default=F("kg"
                  output_field=DecimalField(max_digits=14, decimal_places=2))
 
 
-class PomaceError(Exception):
+class PomaceError(DomainError):
     """A refused operation on the pomace, the vegetation water or the spreading: HTTP ``status``,
     a stable ``code`` and ``extra`` data (ids, kg, m³, codes and states only). The views answer
     ``{"detail", "code", **extra}``."""
 
-    def __init__(self, status, code, detail=None, **extra):
-        super().__init__(detail or "Operazione sui sottoprodotti non consentita.")
-        self.status = status
-        self.code = code
-        self.extra = extra
-
-    def as_dict(self):
-        return {"detail": str(self), "code": self.code, **self.extra}
+    default_detail = "Operazione sui sottoprodotti non consentita."
 
 
 # --- values -------------------------------------------------------------------------------------
-
-
-def kg(value) -> Decimal:
-    return Decimal(value).quantize(CENT, rounding=ROUND_HALF_UP)
 
 
 def m3(value) -> Decimal:
     return Decimal(value).quantize(MILLI, rounding=ROUND_HALF_UP)
 
 
-def text(value):
-    """kg as the API string (2 decimals), None as None."""
-    return None if value is None else str(kg(value))
-
-
 def m3_text(value):
     return None if value is None else str(m3(value))
-
-
-def user_of(actor):
-    return actor if getattr(actor, "pk", None) else None
-
-
-def as_id(value):
-    """A positive integer id (an int or its digits), else None."""
-    if isinstance(value, bool):
-        return None
-    if isinstance(value, str) and value.strip().isdigit():
-        value = int(value.strip())
-    return value if isinstance(value, int) and value > 0 else None
 
 
 def parse_decimal(value, field, *, places, maximum, allow_zero=False, required=True):
@@ -267,10 +238,6 @@ def clean_reason(value, *, field="reason", code="reason_required"):
 
 def is_choice(value, choices) -> bool:
     return isinstance(value, str) and value in choices
-
-
-def local_day(moment):
-    return timezone.localtime(moment).date()
 
 
 def end_of(day):
@@ -353,13 +320,13 @@ def book_stock(owner_id=None, *, until=None) -> Decimal:
     if until is not None:
         queryset = queryset.filter(occurred_at__lte=until)
     total = queryset.order_by().aggregate(total=Coalesce(Sum(SIGNED_KG), Value(ZERO)))["total"]
-    return kg(total or ZERO)
+    return quantize(total or ZERO)
 
 
 def stocks_by_owner() -> dict:
     """``{owner_id: kg}`` of every owner with movements (None the mill)."""
     rows = PM.objects.order_by().values("owner_id").annotate(total=Sum(SIGNED_KG))
-    return {row["owner_id"]: kg(row["total"] or ZERO) for row in rows}
+    return {row["owner_id"]: quantize(row["total"] or ZERO) for row in rows}
 
 
 def register_base(owner_ids, start) -> dict:
@@ -442,7 +409,7 @@ def theoretical_kg(olives_kg, percent):
     """§2.2: olives × percentage / 100 at the cent, HALF_UP (S-01: 1 000.00 kg at 40 % → 400.00)."""
     if percent is None or olives_kg is None:
         return None
-    return kg(Decimal(olives_kg) * Decimal(percent) / Decimal(100))
+    return quantize(Decimal(olives_kg) * Decimal(percent) / Decimal(100))
 
 
 def _live_production(batch_id):
@@ -461,7 +428,7 @@ def _record_production(batch, ticket, *, owner, actor, percent, reason=""):
     movement = PM.objects.create(
         kind=PM.KIND_THEORETICAL_PRODUCTION, direction=PM.DIRECTION_IN, kg=amount, occurred_at=moment,
         campaign=Campaign.for_date(local_day(moment)), milling_batch=batch, ticket=ticket, owner=owner,
-        reason=reason, created_by=user_of(actor),
+        reason=reason, created_by=user_or_none(actor),
     )
     audit("pomace.production_recorded", _movement_audit(movement, olives_kg=text(olives), percent=str(percent)),
           actor=actor, target=movement)
@@ -561,7 +528,7 @@ def set_ownership(ticket_id, value, *, actor):
             created = PM.objects.create(
                 kind=PM.KIND_THEORETICAL_PRODUCTION, direction=PM.DIRECTION_IN, kg=movement.kg,
                 occurred_at=movement.occurred_at, campaign_id=movement.campaign_id, milling_batch_id=movement.milling_batch_id,
-                ticket=ticket, owner=owner, reason="Proprietà della sansa cambiata", created_by=user_of(actor),
+                ticket=ticket, owner=owner, reason="Proprietà della sansa cambiata", created_by=user_or_none(actor),
             )
             audit("pomace.production_recorded", _movement_audit(created), actor=actor, target=created)
             moved.extend([reversal.id, created.id])
@@ -636,7 +603,7 @@ def record_exit(data, files=None, *, actor):
         lock_ledger()
         weighing = _weighing(data.get("weighing_id"))
         if weighing is not None:
-            net = kg(weighing.net_kg)
+            net = quantize(weighing.net_kg)
             if amount is not None and amount != net:
                 raise PomaceError(400, "kg_weighing_mismatch", "I kg non sono il netto della pesata.", field="kg",
                                   weighing_kg=text(net))
@@ -649,7 +616,7 @@ def record_exit(data, files=None, *, actor):
             kind=PM.KIND_EXIT, direction=PM.DIRECTION_OUT, kg=amount, occurred_at=occurred_at,
             campaign=Campaign.for_date(local_day(occurred_at)), owner=owner, destination=destination,
             counterparty=counterparty, weighing=weighing, eer_code=eer, fir_number=fir_number, fir_file=fir_file,
-            carrier_text=carrier, delay_reason=delay_reason, reason=reason, created_by=user_of(actor),
+            carrier_text=carrier, delay_reason=delay_reason, reason=reason, created_by=user_or_none(actor),
         )
         audit("pomace.exit_recorded", _movement_audit(movement, warnings=[warning["code"] for warning in warnings]),
               actor=actor, target=movement)
@@ -692,7 +659,7 @@ def record_customer_return(data, *, actor):
         movement = PM.objects.create(
             kind=PM.KIND_CUSTOMER_RETURN, direction=PM.DIRECTION_OUT, kg=amount, occurred_at=occurred_at,
             campaign=Campaign.for_date(local_day(occurred_at)), ticket=ticket, owner=ticket.customer,
-            counterparty=ticket.customer, reason=reason, delay_reason=delay_reason, created_by=user_of(actor),
+            counterparty=ticket.customer, reason=reason, delay_reason=delay_reason, created_by=user_or_none(actor),
         )
         audit("pomace.exit_recorded", _movement_audit(movement, warnings=[warning["code"] for warning in warnings]),
               actor=actor, target=movement)
@@ -712,7 +679,7 @@ def record_opening_balance(data, *, actor):
         lock_ledger()
         movement = PM.objects.create(
             kind=PM.KIND_OPENING_BALANCE, direction=PM.DIRECTION_IN, kg=amount, occurred_at=occurred_at,
-            campaign=Campaign.for_date(local_day(occurred_at)), reason=reason, created_by=user_of(actor),
+            campaign=Campaign.for_date(local_day(occurred_at)), reason=reason, created_by=user_or_none(actor),
         )
         audit("pomace.opening_balance_recorded", _movement_audit(movement, reason=reason), actor=actor, target=movement)
         publish(actor, movement_id=movement.id)
@@ -726,7 +693,7 @@ def _reversal_of(movement, *, reason, actor, occurred_at=None, campaign_id=None)
         kind=PM.KIND_REVERSAL, direction=-movement.direction, kg=movement.kg, occurred_at=occurred_at or timezone.now(),
         campaign_id=campaign_id or Campaign.for_date(timezone.localdate()).pk, milling_batch_id=movement.milling_batch_id,
         ticket_id=movement.ticket_id, owner_id=movement.owner_id, reverses=movement, reason=reason[:200],
-        created_by=user_of(actor),
+        created_by=user_or_none(actor),
     )
 
 
@@ -796,7 +763,7 @@ def record_inventory(data, files=None, *, actor):
         report = store_file(upload, kind=ProtectedFile.KIND_INVENTORY_REPORT, actor=actor) if upload is not None else None
         inventory = PomaceInventory.objects.create(
             campaign=Campaign.for_date(counted_on), counted_on=counted_on, theoretical_kg=theoretical, physical_kg=physical,
-            report_file=report, notes=notes, created_by=user_of(actor),
+            report_file=report, notes=notes, created_by=user_or_none(actor),
         )
         difference = physical - theoretical
         movement = None
@@ -805,7 +772,7 @@ def record_inventory(data, files=None, *, actor):
             movement = PM.objects.create(
                 kind=PM.KIND_LOSS if loss else PM.KIND_SURPLUS, direction=PM.DIRECTION_OUT if loss else PM.DIRECTION_IN,
                 kg=abs(difference), occurred_at=moment, campaign=inventory.campaign, inventory=inventory,
-                reason=f"Inventario n. {inventory.pk}", created_by=user_of(actor),
+                reason=f"Inventario n. {inventory.pk}", created_by=user_or_none(actor),
             )
         audit("pomace.inventory_recorded", {
             "inventory_id": inventory.pk, "counted_on": counted_on.isoformat(), "theoretical_kg": text(theoretical),
@@ -832,7 +799,7 @@ def void_inventory(inventory_id, data, *, actor):
         if inventory.voided_at is not None:
             raise PomaceError(409, "already_voided", "L'inventario è già annullato.", inventory_id=inventory.pk)
         inventory.voided_at = timezone.now()
-        inventory.voided_by = user_of(actor)
+        inventory.voided_by = user_or_none(actor)
         inventory.void_reason = reason
         inventory.save(update_fields=["voided_at", "voided_by", "void_reason"])
         reversed_ids = []
@@ -912,8 +879,8 @@ def value_warning(ticket, *, cash_amount=None, policy=None):
                 .order_by().aggregate(total=Sum("kg"))["total"])
     if not produced:
         return None
-    value = kg(Decimal(produced) / Decimal(1000) * policy.pomace_value_per_tonne)
-    cash = kg(Decimal(cash_amount))
+    value = quantize(Decimal(produced) / Decimal(1000) * policy.pomace_value_per_tonne)
+    cash = quantize(Decimal(cash_amount))
     if cash <= 0 or value * 100 <= cash * 5:
         return None
     return {"code": "pomace_value_over_5pct", "severity": "info", "ticket_id": ticket.pk, "pomace_value": text(value),

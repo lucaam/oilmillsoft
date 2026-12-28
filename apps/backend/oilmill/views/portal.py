@@ -55,7 +55,7 @@ class PortalView(APIView):
 
     def handle_exception(self, exc):
         if isinstance(exc, portal.PortalError):
-            response = Response(exc.as_data(), status=exc.status)
+            response = Response(exc.as_dict(), status=exc.status)
             if exc.extra.get("retry_after"):
                 response["Retry-After"] = str(exc.extra["retry_after"])
             return response

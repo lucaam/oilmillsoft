@@ -93,6 +93,7 @@ from ...models import (
 )
 from .. import credits, pricing, staff_alerts, thresholds
 from ..audit import record as audit
+from ..common import quantize, text, user_or_none
 from ..partita import require_third_party
 from . import amounts, tables
 from .common import (
@@ -102,15 +103,12 @@ from .common import (
     PRICE_STEP,
     ZERO,
     EInvoiceError,
-    money,
     optional_text,
     parse_day,
     parse_decimal,
     parse_id,
     quantity_text,
     reason_text,
-    text,
-    user_or_none,
 )
 from .parties import latin
 
@@ -523,7 +521,7 @@ def _partita_lines(tickets):
             if line["amount_gross"] is None:
                 raise EInvoiceError(409, "threshold_missing", "Aliquota IVA di default non definita.",
                                     threshold=thresholds.DEFAULT_VAT_RATE)
-            gross = money(line["amount_gross"])
+            gross = quantize(line["amount_gross"])
             if gross <= 0:
                 continue
             quantity = Decimal(line["quantity"])
@@ -550,7 +548,7 @@ def _sale_lines(sale):
         lines.append(EInvoiceLine(
             kind=EInvoiceLine.KIND_BYPRODUCT, description=latin(line.product.name, 1000), quantity=Decimal(line.units),
             unit_of_measure="pz", unit_price=None, total_price=ZERO, vat_rate=Decimal(line.vat_rate), vat_nature="",
-            amount_gross=money(line.amount_gross),
+            amount_gross=quantize(line.amount_gross),
         ))
     return lines
 
@@ -593,7 +591,7 @@ def _free_lines(raw, customer, *, prices_include_vat, day):
                              maximum=Decimal("100"))
         nature = _nature_value(entry.get("vat_nature"), rate, f"lines[{index}].vat_nature", day)
         unit = optional_text(entry.get("unit"), f"lines[{index}].unit", 10)
-        amount = money(price * quantity) if quantity is not None else money(price)
+        amount = quantize(price * quantity) if quantity is not None else quantize(price)
         note = None
         if entry.get("delivery_note_id") not in (None, ""):
             note_id = parse_id(entry.get("delivery_note_id"), f"lines[{index}].delivery_note_id")
@@ -678,7 +676,7 @@ def _self_invoice_line(ticket, data, day):
         kind=EInvoiceLine.KIND_MOLENDA_OIL,
         description=latin(f"{OIL_DESCRIPTION} - partita n. {ticket.queue_number} ({ticket.campaign.label})", 1000),
         quantity=quantity, unit_of_measure="kg", unit_price=Decimal(price).quantize(PRICE_STEP),
-        total_price=money(quantity * price), vat_rate=rate, vat_nature="", ticket=ticket,
+        total_price=quantize(quantity * price), vat_rate=rate, vat_nature="", ticket=ticket,
     )
 
 
@@ -705,7 +703,7 @@ def apply_amounts(einvoice, lines, policy=None):
         if base > 0:
             try:
                 limit = thresholds.value(thresholds.BOLLO_THRESHOLD, on=day)
-                duty = money(thresholds.value(thresholds.BOLLO_AMOUNT, on=day))
+                duty = quantize(thresholds.value(thresholds.BOLLO_AMOUNT, on=day))
             except thresholds.ThresholdMissing as exc:
                 raise EInvoiceError(409, "threshold_missing", str(exc), threshold=exc.code) from None
             if base > limit:
@@ -921,7 +919,7 @@ def _bulk_sale_lines(einvoice, data, *, policy):
                 kind=EInvoiceLine.KIND_OIL_SALE,
                 description=latin(f"{label} sfuso - botte {row.tank.code}{where}", 1000),
                 quantity=quantity, unit_of_measure="kg", unit_price=Decimal(row.unit_price).quantize(PRICE_STEP),
-                total_price=money(row.amount if row.amount is not None else quantity * row.unit_price),
+                total_price=quantize(row.amount if row.amount is not None else quantity * row.unit_price),
                 vat_rate=row.vat_rate, vat_nature=row.vat_nature if row.vat_rate == 0 else "", bulk_sale_line=row,
                 delivery_note=note if einvoice.document_type == EInvoice.TD24 else None, other_data=other,
             ))
@@ -978,7 +976,7 @@ def _purchase_lines(einvoice, data):
             kind=EInvoiceLine.KIND_OLIVES_PURCHASE,
             description=latin(f"Olive da olio - consegna del {delivered} (pesata n. {intake.weighing_id})", 1000),
             quantity=quantity, unit_of_measure="kg", unit_price=(Decimal(intake.amount) / quantity).quantize(PRICE_STEP),
-            total_price=money(intake.amount), vat_rate=olives_rate, vat_nature="", olive_intake=intake,
+            total_price=quantize(intake.amount), vat_rate=olives_rate, vat_nature="", olive_intake=intake,
         ))
     oil_rate = compensation_rate(day) if purchases else None
     for purchase in purchases:
@@ -993,7 +991,7 @@ def _purchase_lines(einvoice, data):
         lines.append(EInvoiceLine(
             kind=EInvoiceLine.KIND_OIL_PURCHASE, description=latin(f"Olio di oliva sfuso - acquisto del {bought}", 1000),
             quantity=quantity, unit_of_measure="kg", unit_price=(Decimal(purchase.amount) / quantity).quantize(PRICE_STEP),
-            total_price=money(purchase.amount), vat_rate=oil_rate, vat_nature="", oil_purchase=purchase,
+            total_price=quantize(purchase.amount), vat_rate=oil_rate, vat_nature="", oil_purchase=purchase,
         ))
     einvoice.customer = supplier
     einvoice.prices_include_vat = False

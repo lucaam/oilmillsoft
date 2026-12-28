@@ -64,12 +64,11 @@ from ..models import (
 )
 from . import thresholds
 from .audit import record as audit
+from .common import as_id, local_day, user_or_none
 from .pomace import (
     ESTIMATES,
     PomaceError,
-    as_id,
     clean_reason,
-    local_day,
     m3,
     m3_text,
     parse_day,
@@ -78,7 +77,6 @@ from .pomace import (
     publish,
     store_file,
     text_field,
-    user_of,
     waste_form,
 )
 
@@ -286,7 +284,7 @@ def on_milling_completed(batch, *, ticket, actor) -> list:
     movement = VWM.objects.create(
         container=container, kind=VWM.KIND_PRODUCTION, direction=VWM.DIRECTION_IN, m3=amount, measured=False,
         occurred_at=moment, campaign=Campaign.for_date(local_day(moment)), milling_batch=batch, ticket=ticket,
-        reason="Stima della molitura", created_by=user_of(actor),
+        reason="Stima della molitura", created_by=user_or_none(actor),
     )
     audit("vegetation_water.movement_recorded", _audit(movement, ratio=str(ratio)), actor=actor, target=movement)
     publish(actor, container_id=container.pk, movement_id=movement.pk)
@@ -482,7 +480,7 @@ def record_movement(data, files=None, *, actor):
             occurred_at=occurred_at, campaign=Campaign.for_date(local_day(occurred_at)), milling_batch=batch,
             ticket=batch.ticket if batch is not None else None, counterparty=counterparty, eer_code=eer,
             fir_number=fir_number, fir_file=fir_file, carrier_text=carrier, transport_document=transport, reason=reason,
-            created_by=user_of(actor),
+            created_by=user_or_none(actor),
         )
         audit("vegetation_water.movement_recorded", _audit(movement, replaced_ids=replaced), actor=actor, target=movement)
         warnings = inflow_warnings(container) if direction == VWM.DIRECTION_IN else []
@@ -511,9 +509,9 @@ def transfer(data, *, actor):
         check_stock(source, amount, at=occurred_at, kind=VWM.KIND_TRANSFER_OUT)
         campaign = Campaign.for_date(local_day(occurred_at))
         out = VWM.objects.create(container=source, kind=VWM.KIND_TRANSFER_OUT, direction=VWM.DIRECTION_OUT, m3=amount,
-                                 occurred_at=occurred_at, campaign=campaign, reason=reason, created_by=user_of(actor))
+                                 occurred_at=occurred_at, campaign=campaign, reason=reason, created_by=user_or_none(actor))
         into = VWM.objects.create(container=target, kind=VWM.KIND_TRANSFER_IN, direction=VWM.DIRECTION_IN, m3=amount,
-                                  occurred_at=occurred_at, campaign=campaign, pair=out, reason=reason, created_by=user_of(actor))
+                                  occurred_at=occurred_at, campaign=campaign, pair=out, reason=reason, created_by=user_or_none(actor))
         out.pair = into
         out.save(update_fields=["pair"])
         audit("vegetation_water.movement_recorded", _audit(out), actor=actor, target=out)
@@ -528,7 +526,7 @@ def _reversal_of(movement, *, reason, actor):
     return VWM.objects.create(
         container_id=movement.container_id, kind=VWM.KIND_REVERSAL, direction=-movement.direction, m3=movement.m3,
         occurred_at=timezone.now(), campaign=Campaign.for_date(timezone.localdate()), milling_batch_id=movement.milling_batch_id,
-        ticket_id=movement.ticket_id, reverses=movement, reason=reason[:200], created_by=user_of(actor),
+        ticket_id=movement.ticket_id, reverses=movement, reason=reason[:200], created_by=user_or_none(actor),
     )
 
 

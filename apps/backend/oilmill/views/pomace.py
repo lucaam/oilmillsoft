@@ -76,10 +76,11 @@ from ..models import (
 )
 from ..permissions import capability, policy_roles
 from ..services import pomace, vegetation_water
-from ..services.pomace import PomaceError, m3_text, text
-from ..services.stock import start_of
+from ..services.common import iso, start_of, text, username
+from ..services.pomace import PomaceError, m3_text
 from .archive import ProtectedFileView
 from .bottling import _note_queryset, note_payload
+from .common import int_param
 from .spreading import urlpatterns as spreading_urlpatterns
 
 PM = PomaceMovement
@@ -91,18 +92,6 @@ ADJUST = policy_roles("stock_adjustment_roles")
 MOVEMENT_PROJECTION = ("id", "kind", "direction", "kg", "m3", "destination", "reverses_id", "container_id", "warnings")
 
 
-def error(exc):
-    return Response(exc.as_dict(), status=exc.status)
-
-
-def iso(value):
-    return timezone.localtime(value).isoformat() if value else None
-
-
-def username(user):
-    return user.get_username() if user is not None else None
-
-
 def body(request) -> dict:
     """The request's fields: a JSON object, or the single values of a multipart form."""
     data = request.data
@@ -111,16 +100,6 @@ def body(request) -> dict:
     if hasattr(data, "getlist"):
         return {key: data.get(key) for key in data.keys()}
     return {}
-
-
-def int_param(request, name):
-    value = request.query_params.get(name)
-    if value in (None, ""):
-        return None
-    try:
-        return int(value)
-    except (TypeError, ValueError):
-        raise PomaceError(400, "invalid_parameter", f"Parametro non valido: {name}.", field=name) from None
 
 
 def date_param(request, name):
@@ -237,28 +216,25 @@ class MovementsView(APIView):
     permission_classes = [POMACE]
 
     def get(self, request):
-        try:
-            queryset = _movements_queryset().order_by("-occurred_at", "-id")
-            kind = request.query_params.get("kind")
-            if kind:
-                if kind not in dict(PM.KIND_CHOICES):
-                    raise PomaceError(400, "invalid_parameter", "Tipo di movimento non valido.", field="kind")
-                queryset = queryset.filter(kind=kind)
-            owner = request.query_params.get("owner")
-            if owner == "mill":
-                queryset = queryset.filter(owner__isnull=True)
-            elif owner == "customers":
-                queryset = queryset.filter(owner__isnull=False)
-            elif owner:
-                queryset = queryset.filter(owner_id=int_param(request, "owner"))
-            date_from, date_to = date_param(request, "date_from"), date_param(request, "date_to")
-            if date_from:
-                queryset = queryset.filter(occurred_at__gte=start_of(date_from))
-            if date_to:
-                queryset = queryset.filter(occurred_at__lte=pomace.end_of(date_to))
-            return Response(page(request, queryset, movement_payloads))
-        except PomaceError as exc:
-            return error(exc)
+        queryset = _movements_queryset().order_by("-occurred_at", "-id")
+        kind = request.query_params.get("kind")
+        if kind:
+            if kind not in dict(PM.KIND_CHOICES):
+                raise PomaceError(400, "invalid_parameter", "Tipo di movimento non valido.", field="kind")
+            queryset = queryset.filter(kind=kind)
+        owner = request.query_params.get("owner")
+        if owner == "mill":
+            queryset = queryset.filter(owner__isnull=True)
+        elif owner == "customers":
+            queryset = queryset.filter(owner__isnull=False)
+        elif owner:
+            queryset = queryset.filter(owner_id=int_param(request, "owner"))
+        date_from, date_to = date_param(request, "date_from"), date_param(request, "date_to")
+        if date_from:
+            queryset = queryset.filter(occurred_at__gte=start_of(date_from))
+        if date_to:
+            queryset = queryset.filter(occurred_at__lte=pomace.end_of(date_to))
+        return Response(page(request, queryset, movement_payloads))
 
 
 class MovementDetailView(APIView):
@@ -276,10 +252,7 @@ class ExitsView(APIView):
 
     @idempotent(projection=MOVEMENT_PROJECTION)
     def post(self, request):
-        try:
-            movement, warnings = pomace.record_exit(body(request), request.FILES, actor=request.user)
-        except PomaceError as exc:
-            return error(exc)
+        movement, warnings = pomace.record_exit(body(request), request.FILES, actor=request.user)
         return Response(_movement_body(movement.pk, warnings=warnings), status=status.HTTP_201_CREATED)
 
 
@@ -288,10 +261,7 @@ class CustomerReturnsView(APIView):
 
     @idempotent(projection=MOVEMENT_PROJECTION)
     def post(self, request):
-        try:
-            movement, warnings = pomace.record_customer_return(body(request), actor=request.user)
-        except PomaceError as exc:
-            return error(exc)
+        movement, warnings = pomace.record_customer_return(body(request), actor=request.user)
         return Response(_movement_body(movement.pk, warnings=warnings), status=status.HTTP_201_CREATED)
 
 
@@ -300,10 +270,7 @@ class OpeningBalanceView(APIView):
 
     @idempotent(projection=MOVEMENT_PROJECTION)
     def post(self, request):
-        try:
-            movement = pomace.record_opening_balance(body(request), actor=request.user)
-        except PomaceError as exc:
-            return error(exc)
+        movement = pomace.record_opening_balance(body(request), actor=request.user)
         return Response(_movement_body(movement.pk, warnings=[]), status=status.HTTP_201_CREATED)
 
 
@@ -312,10 +279,7 @@ class MovementReverseView(APIView):
 
     @idempotent(projection=MOVEMENT_PROJECTION)
     def post(self, request, pk):
-        try:
-            reversal = pomace.reverse_movement(pk, body(request), actor=request.user)
-        except PomaceError as exc:
-            return error(exc)
+        reversal = pomace.reverse_movement(pk, body(request), actor=request.user)
         return Response(_movement_body(reversal.pk), status=status.HTTP_201_CREATED)
 
 
@@ -326,10 +290,7 @@ class MovementDdtView(APIView):
 
     @idempotent(projection=lambda data: {"note_id": (data.get("note") or {}).get("id"), "warnings": data.get("warnings")})
     def post(self, request, pk):
-        try:
-            note, warnings = pomace.issue_ddt(pk, body(request), actor=request.user)
-        except PomaceError as exc:
-            return error(exc)
+        note, warnings = pomace.issue_ddt(pk, body(request), actor=request.user)
         response = Response({"note": note_payload(_note_queryset().get(pk=note.pk), detail=True), "warnings": warnings},
                             status=status.HTTP_201_CREATED)
         response["Cache-Control"] = "no-store"
@@ -385,17 +346,11 @@ class InventoriesView(APIView):
     permission_classes = [POMACE]
 
     def get(self, request):
-        try:
-            return Response(page(request, _inventories_queryset().order_by("-counted_on", "-id"), inventory_payloads))
-        except PomaceError as exc:
-            return error(exc)
+        return Response(page(request, _inventories_queryset().order_by("-counted_on", "-id"), inventory_payloads))
 
     @idempotent(projection=("id", "counted_on", "theoretical_kg", "physical_kg", "difference_kg", "movement_id", "code"))
     def post(self, request):
-        try:
-            inventory, _movement = pomace.record_inventory(body(request), request.FILES, actor=request.user)
-        except PomaceError as exc:
-            return error(exc)
+        inventory, _movement = pomace.record_inventory(body(request), request.FILES, actor=request.user)
         return Response(inventory_payload(_inventories_queryset().get(pk=inventory.pk)), status=status.HTTP_201_CREATED)
 
 
@@ -405,10 +360,7 @@ class InventoryPreviewView(APIView):
     permission_classes = [POMACE]
 
     def get(self, request):
-        try:
-            day = pomace.parse_day(request.query_params.get("counted_on"), "counted_on", default=timezone.localdate())
-        except PomaceError as exc:
-            return error(exc)
+        day = pomace.parse_day(request.query_params.get("counted_on"), "counted_on", default=timezone.localdate())
         return Response({"counted_on": day.isoformat(), "theoretical_kg": text(pomace.book_stock(None, until=pomace.count_moment(day))),
                          "percent_configured": AdminPolicy.get_current().sian_pomace_percent is not None})
 
@@ -418,10 +370,7 @@ class InventoryVoidView(APIView):
 
     @idempotent(projection=("id", "voided_at"))
     def post(self, request, pk):
-        try:
-            inventory = pomace.void_inventory(pk, body(request), actor=request.user)
-        except PomaceError as exc:
-            return error(exc)
+        inventory = pomace.void_inventory(pk, body(request), actor=request.user)
         return Response(inventory_payload(_inventories_queryset().get(pk=inventory.pk)))
 
 
@@ -474,10 +423,7 @@ class PartiteView(APIView):
             produced = produced.filter(owner__isnull=False)
         ids = produced.filter(campaign=Campaign.current()).values_list("ticket_id", flat=True)
         queryset = QueueTicket.objects.filter(pk__in=ids).select_related("customer", "campaign").order_by("-queue_number")
-        try:
-            return Response(page(request, queryset, lambda rows: [partita_payload(row, policy) for row in rows]))
-        except PomaceError as exc:
-            return error(exc)
+        return Response(page(request, queryset, lambda rows: [partita_payload(row, policy) for row in rows]))
 
 
 class PartitaView(APIView):
@@ -494,12 +440,9 @@ class PartitaView(APIView):
     @idempotent(projection=("ticket_id", "customer_keeps_pomace", "customer_keeps"))
     def patch(self, request, ticket_id):
         data = body(request)
-        try:
-            if "customer_keeps_pomace" not in data:
-                raise PomaceError(400, "invalid_value", "Indica customer_keeps_pomace.", field="customer_keeps_pomace")
-            ticket = pomace.set_ownership(ticket_id, data.get("customer_keeps_pomace"), actor=request.user)
-        except PomaceError as exc:
-            return error(exc)
+        if "customer_keeps_pomace" not in data:
+            raise PomaceError(400, "invalid_value", "Indica customer_keeps_pomace.", field="customer_keeps_pomace")
+        ticket = pomace.set_ownership(ticket_id, data.get("customer_keeps_pomace"), actor=request.user)
         ticket = QueueTicket.objects.select_related("customer", "campaign").get(pk=ticket.pk)
         return Response(partita_payload(ticket, AdminPolicy.get_current()))
 
@@ -554,10 +497,7 @@ class ContainersView(APIView):
 
     @idempotent(projection=("id", "code", "is_default", "is_active"))
     def post(self, request):
-        try:
-            container = vegetation_water.create_container(body(request), actor=request.user)
-        except PomaceError as exc:
-            return error(exc)
+        container = vegetation_water.create_container(body(request), actor=request.user)
         return Response(container_payload(container), status=status.HTTP_201_CREATED)
 
 
@@ -572,10 +512,7 @@ class ContainerDetailView(APIView):
 
     @idempotent(projection=("id", "code", "is_default", "is_active"))
     def patch(self, request, pk):
-        try:
-            container = vegetation_water.update_container(pk, body(request), actor=request.user)
-        except PomaceError as exc:
-            return error(exc)
+        container = vegetation_water.update_container(pk, body(request), actor=request.user)
         return Response(container_payload(container))
 
 
@@ -625,21 +562,15 @@ class WaterMovementsView(APIView):
     permission_classes = [POMACE]
 
     def get(self, request):
-        try:
-            queryset = _water_queryset().order_by("-occurred_at", "-id")
-            container_id = int_param(request, "container_id")
-            if container_id is not None:
-                queryset = queryset.filter(container_id=container_id)
-            return Response(page(request, queryset, water_payloads))
-        except PomaceError as exc:
-            return error(exc)
+        queryset = _water_queryset().order_by("-occurred_at", "-id")
+        container_id = int_param(request, "container_id")
+        if container_id is not None:
+            queryset = queryset.filter(container_id=container_id)
+        return Response(page(request, queryset, water_payloads))
 
     @idempotent(projection=MOVEMENT_PROJECTION)
     def post(self, request):
-        try:
-            movement, warnings = vegetation_water.record_movement(body(request), request.FILES, actor=request.user)
-        except PomaceError as exc:
-            return error(exc)
+        movement, warnings = vegetation_water.record_movement(body(request), request.FILES, actor=request.user)
         return Response({**water_payload(_water_queryset().get(pk=movement.pk)), "warnings": warnings},
                         status=status.HTTP_201_CREATED)
 
@@ -649,10 +580,7 @@ class WaterTransfersView(APIView):
 
     @idempotent(projection=lambda data: {"out_id": (data.get("out") or {}).get("id"), "in_id": (data.get("in") or {}).get("id")})
     def post(self, request):
-        try:
-            out, into, warnings = vegetation_water.transfer(body(request), actor=request.user)
-        except PomaceError as exc:
-            return error(exc)
+        out, into, warnings = vegetation_water.transfer(body(request), actor=request.user)
         return Response({"out": water_payload(_water_queryset().get(pk=out.pk)), "in": water_payload(_water_queryset().get(pk=into.pk)),
                          "warnings": warnings}, status=status.HTTP_201_CREATED)
 
@@ -662,10 +590,7 @@ class WaterReverseView(APIView):
 
     @idempotent(projection=MOVEMENT_PROJECTION)
     def post(self, request, pk):
-        try:
-            reversal = vegetation_water.reverse_movement(pk, body(request), actor=request.user)
-        except PomaceError as exc:
-            return error(exc)
+        reversal = vegetation_water.reverse_movement(pk, body(request), actor=request.user)
         return Response(water_payload(_water_queryset().get(pk=reversal.pk)), status=status.HTTP_201_CREATED)
 
 
