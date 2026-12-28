@@ -83,11 +83,17 @@ ODD_MAP = {str(i): [1,0,5,7,9,13,15,17,19,21][i] for i in range(10)}
 ODD_MAP.update({'A':1,'B':0,'C':5,'D':7,'E':9,'F':13,'G':15,'H':17,'I':19,'J':21,'K':2,'L':4,'M':18,'N':20,'O':11,'P':3,'Q':6,'R':8,'S':12,'T':14,'U':16,'V':10,'W':22,'X':25,'Y':24,'Z':23})
 CHECK_CHAR = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'
 
+# omocodia: the digits of a fiscal code may be replaced by L M N P Q R S T U V (0-9)
+OMOCODE_DIGIT = "[0-9LMNPQRSTUV]"
+PERSON_CODE_PATTERN = re.compile(rf"[A-Z]{{6}}{OMOCODE_DIGIT}{{2}}[A-Z]{OMOCODE_DIGIT}{{2}}[A-Z]{OMOCODE_DIGIT}{{3}}[A-Z]")
+
+
 def is_valid_codice_fiscale(cf):
+    """A person's code (omocodia included) or a company's 11 digits, with its check character."""
     cf = cf.strip().upper()
-    if len(cf) != 16:
-        return False
-    if not re.match(r'^[A-Z]{6}\d{2}[A-Z]\d{2}[A-Z]\d{3}[A-Z]$', cf):
+    if len(cf) == 11 and cf.isdigit():
+        return is_valid_partita_iva(cf)
+    if not PERSON_CODE_PATTERN.fullmatch(cf):
         return False
     total = 0
     for i, ch in enumerate(cf[:15]):
@@ -146,7 +152,6 @@ def norm_text(s):
 
 # A company: a legal form among the words of its name, a P.IVA or a numeric fiscal code (as the backend)
 LEGAL_FORMS = {"SRL", "SRLS", "SNC", "SAS", "SPA", "SAPA", "SS", "SCARL", "SCRL", "SCA", "COOP", "SOC"}
-PERSON_TAX_CODE = re.compile(r"[A-Z]{6}[0-9A-Z]{10}")
 VOWELS = "AEIOU"
 
 
@@ -193,7 +198,7 @@ def split_person_name(words, tax_code=""):
         shortest += 1
     sizes = range(shortest, len(words))  # the surname is words[:size]
     code = (tax_code or "").strip().upper()
-    confirmed = [size for size in sizes if PERSON_TAX_CODE.fullmatch(code)
+    confirmed = [size for size in sizes if PERSON_CODE_PATTERN.fullmatch(code)
                  and (_surname_code(words[:size]), _name_code(words[size:])) == (code[:3], code[3:6])]
     size = confirmed[0] if confirmed else shortest
     names = words[size:]
@@ -212,7 +217,7 @@ def split_legacy_name(raw_name, tax_code="", vat_number=""):
     tax_code = (tax_code or "").strip().upper()
     vat_number = (vat_number or "").strip()
     legal_form = any(re.sub(r"[^A-Z]", "", word.upper()) in LEGAL_FORMS for word in words)
-    if legal_form or re.fullmatch(r"\d{11}", tax_code) or (vat_number and not PERSON_TAX_CODE.fullmatch(tax_code)):
+    if legal_form or re.fullmatch(r"\d{11}", tax_code) or (vat_number and not PERSON_CODE_PATTERN.fullmatch(tax_code)):
         return name, "", "", name, False
     first, middle, last, ambiguous = split_person_name(words, tax_code)
     full_name = name if vat_number else " ".join(part for part in (first, middle, last) if part)

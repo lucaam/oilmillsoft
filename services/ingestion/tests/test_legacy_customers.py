@@ -141,3 +141,20 @@ def test_an_invalid_email_is_dropped_with_a_warning(capsys):
     (payload,), errors, warnings = _dry_run(capsys, {**ROSSI, "EMAIL": "mario.rossi@"})
     assert errors == [] and payload["email"] == ""
     assert [warning["warning"] for warning in warnings] == ["Email non valida omessa: 'mario.rossi@'"]
+
+
+# --- the fiscal code (UC-CLI-03 X1) -----------------------------------------------------------------
+
+
+def test_an_omocode_fiscal_code_is_valid(capsys):
+    # F376 with the last digit as a letter (6 -> S): the fiscal code of a person with a homonym
+    (payload,), errors, _ = _dry_run(capsys, {**ROSSI, "CODFISCALE": "RSSMRA61C07F37SX"})
+    assert errors == [] and payload["tax_code"] == "**************SX"
+
+
+def test_the_numeric_fiscal_code_of_a_company_is_valid(capsys):
+    company = {**ROSSI, "COGNOME": "Oleificio Verdi SRL", "CODFISCALE": "01234567897", "PARTITAIVA": "01234567897"}
+    (payload,), errors, _ = _dry_run(capsys, company)
+    assert errors == [] and payload["tax_code"] == "*********97"
+    payloads, errors, _ = _dry_run(capsys, {**company, "CODFISCALE": "01234567890"})  # wrong check digit
+    assert payloads == [] and errors[0]["validation_errors"] == ["Codice fiscale non valido: '01234567890'"]
