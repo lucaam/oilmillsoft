@@ -9,7 +9,8 @@ const { millDay, pomaceApi, pomaceKg, restoreRules, saveRules } = require('./hel
 // the administrator, its DDT of the "cessione sansa" is issued and printed (S-02); a G9 reuse
 // without a counterparty has its DDT to the mill's own site (fix round, S-8). WGS-3: a waste exit
 // needs its FIR file and has no code; the inventory below the book makes a G6 (S-05, S-14). WGS-4:
-// a vegetation water container, its opening balance and the waste exit that asks for the FIR.
+// a vegetation water container, its opening balance (the administrator's) and the waste exit that
+// asks for the FIR.
 // WGS-5: without a region the spreading is off; with the national rules a plot, a notice to the
 // mayor (draft, PDF, sent without the technical report only once confirmed: S-3), a mayor's
 // ordinance that suspends the comune for the day (a spreading refused `spreading_suspended`, the
@@ -211,7 +212,8 @@ test.describe.serial('Sottoprodotti: sansa, acque di vegetazione e spandimento',
   })
 
   test('WGS-4: a vegetation water container, its opening balance and a waste exit that asks for the FIR', async ({ page }) => {
-    await loginAs(page, 'office')
+    // the opening balance is of stock_adjustment_roles (the administrators by default), as the pomace's
+    await loginAs(page, 'admin')
     const code = `V${Date.now() % 1000000}`
     await page.goto('/byproducts?tab=vegetation_water')
 

@@ -248,7 +248,7 @@ export default function VegetationWaterTab({ user }) {
         <ContainerModal container={dialog.container} onClose={() => setDialog(null)} onSaved={() => done(t('pomace.water.container_saved'))} />
       )}
       {dialog?.name === 'movement' && (
-        <WaterMovementModal containers={containers} measure={dialog.measure} onClose={() => setDialog(null)}
+        <WaterMovementModal containers={containers} measure={dialog.measure} canAdjust={canAdjust} onClose={() => setDialog(null)}
           onSaved={(movement) => done(t('pomace.water.movement_saved'), movement.warnings)} />
       )}
       {dialog?.name === 'transfer' && (
@@ -325,8 +325,10 @@ function ContainerModal({ container, onClose, onSaved }) {
   )
 }
 
-function WaterMovementModal({ containers, measure, onClose, onSaved }) {
+// the opening balance is stock.adjust's, as the pomace's
+function WaterMovementModal({ containers, measure, canAdjust = false, onClose, onSaved }) {
   const { t } = useTranslation()
+  const kinds = WATER_KINDS.filter((value) => canAdjust || value !== 'opening_balance')
   const [containerId, setContainerId] = useState(String(measure?.container.id ?? containers.find((row) => row.is_default)?.id ?? containers[0]?.id ?? ''))
   const [kind, setKind] = useState(measure ? 'production' : 'waste_exit')
   const [m3, setM3] = useState('')
@@ -363,7 +365,7 @@ function WaterMovementModal({ containers, measure, onClose, onSaved }) {
           data={containerOptions(containers)} data-test-subj="vegwater-movement-container" />
         {!measure && (
           <NativeSelect label={t('pomace.columns.kind')} value={kind} onChange={(event) => changed(setKind)(event.currentTarget.value)}
-            data={WATER_KINDS.map((value) => ({ value, label: t(`pomace.water.kinds.${value}`) }))} data-test-subj="vegwater-movement-kind" />
+            data={kinds.map((value) => ({ value, label: t(`pomace.water.kinds.${value}`) }))} data-test-subj="vegwater-movement-kind" />
         )}
         <DecimalInput label={t('pomace.water.m3')} required unit="m³" value={m3} error={m3 !== '' && !amount} onChange={changed(setM3)} data-test-subj="vegwater-movement-m3" />
         {measure ? (

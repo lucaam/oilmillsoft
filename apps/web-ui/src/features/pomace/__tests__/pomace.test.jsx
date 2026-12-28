@@ -1078,3 +1078,19 @@ describe('who keeps the pomace of a partita', { timeout: 20_000 }, () => {
     expect(await screen.findByTestId('pomace-partita-row-11')).toBeInTheDocument()
   })
 })
+
+describe('the opening balance of the water', { timeout: 20_000 }, () => {
+  it('is offered to stock.adjust only, as the pomace opening', async () => {
+    const kinds = () => [...screen.getByTestId('vegwater-movement-kind').querySelectorAll('option')].map((option) => option.value)
+    server({ 'GET /vegetation-water/containers/': [container()], 'GET /vegetation-water/movements/': { results: [], count: 0 } })
+    const { unmount } = wrap(<VegetationWaterTab user={office} />)
+    fireEvent.click(await screen.findByTestId('vegwater-movement-new'))
+    await screen.findByTestId('vegwater-movement-modal')
+    expect(kinds()).toEqual(['waste_exit', 'loss'])
+    unmount()
+    wrap(<VegetationWaterTab user={admin} />)
+    fireEvent.click(await screen.findByTestId('vegwater-movement-new'))
+    await screen.findByTestId('vegwater-movement-modal')
+    expect(kinds()).toEqual(['waste_exit', 'loss', 'opening_balance'])
+  })
+})
