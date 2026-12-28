@@ -6,11 +6,10 @@ import { can } from '../../capabilities'
 import { apiFetch, onDataChanged } from '../../lib/api'
 import { formatDateTime, millToday } from '../../lib/format'
 import OnlineOnly from '../../offline/OnlineOnly'
-import { DateField, DecimalInput, EmptyState, ErrorAlert, FormDrawer, StatusBadge, notify } from '../../ui'
+import { DateField, DecimalInput, EmptyState, ErrorAlert, FormDrawer, ReasonModal, StatusBadge, notify } from '../../ui'
 import useStockTanks from '../stock/useStockTanks'
 import ServerTable from './ServerTable'
-import SianReasonModal from './SianReasonModal'
-import { PAGE_SIZE, STATUS_TONES, kgText, paths, sianErrorText, tankText, useIdempotentSend } from './sianApi'
+import { PAGE_SIZE, REASON_MAX, REASON_MIN, STATUS_TONES, kgText, paths, sianErrorText, tankText, useIdempotentSend } from './sianApi'
 
 const KG = /^\d{1,7}([.,]\d{1,2})?$/
 
@@ -141,14 +140,14 @@ export default function SianCertificationsTab({ user, onOpenOperation, refreshKe
   }, [refreshKey])
   const items = useMemo(() => data?.results ?? [], [data])
 
-  const voidOne = async ({ reason }) => {
+  const voidOne = async (reason) => {
     const item = voiding
     try {
       await sender.send(`void-certification:${item.id}`, (idempotencyKey) => apiFetch(paths.certificationVoid(item.id), {
         method: 'POST', body: { reason }, idempotencyKey,
       }))
     } catch (err) {
-      throw new Error(sianErrorText(err, 'sian.certifications.void_failed'))
+      throw sianErrorText(err, 'sian.certifications.void_failed')
     }
     setVoiding(null)
     notify.success(t('sian.certifications.void_done', { id: item.id }))
@@ -199,8 +198,7 @@ export default function SianCertificationsTab({ user, onOpenOperation, refreshKe
 
   return (
     <Stack gap="sm">
-      <Group gap="sm" justify="space-between" wrap="wrap">
-        <Text size="sm" c="dimmed" style={{ flex: 1 }}>{t('sian.certifications.description')}</Text>
+      <Group gap="sm" justify="flex-end" wrap="wrap">
         {canRecord && (
           <OnlineOnly showReason={false}>
             <Button leftSection={<IconCheck size={16} />} onClick={() => setCertifying(true)} data-test-subj="sian-certify-open">
@@ -240,14 +238,15 @@ export default function SianCertificationsTab({ user, onOpenOperation, refreshKe
         />
       )}
       {voiding && (
-        <SianReasonModal
+        <ReasonModal
           title={t('sian.certifications.void_title', { id: voiding.id })}
           description={t('sian.certifications.void_help')}
-          confirmText={t('sian.certifications.void')}
-          danger
+          confirmLabel={t('sian.certifications.void')}
+          minLength={REASON_MIN}
+          maxLength={REASON_MAX}
           testSubj="sian-certification-void"
           onConfirm={voidOne}
-          onCancel={() => setVoiding(null)}
+          onClose={() => setVoiding(null)}
         />
       )}
     </Stack>

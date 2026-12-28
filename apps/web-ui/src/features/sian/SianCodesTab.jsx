@@ -1,11 +1,11 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Alert, Button, Group, Modal, Stack, Switch, Text, TextInput } from '@mantine/core'
-import { IconCheck, IconLock, IconPencil } from '@tabler/icons-react'
+import { Button, Group, Modal, Stack, Switch, Text, TextInput } from '@mantine/core'
+import { IconLock, IconPencil } from '@tabler/icons-react'
 import { can } from '../../capabilities'
 import { apiFetch } from '../../lib/api'
 import OnlineOnly from '../../offline/OnlineOnly'
-import { DataTable, DateField, ErrorAlert, StatusBadge } from '../../ui'
+import { DataTable, DateField, ErrorAlert, StatusBadge, notify } from '../../ui'
 import { errorField, paths, sianErrorText } from './sianApi'
 
 const FIELDS = ['verified', 'valid_to', 'source', 'description']
@@ -77,7 +77,6 @@ function CodeModal({ code, onClose, onSaved }) {
 export default function SianCodesTab({ user, codes, loading, error, onRetry, onChanged }) {
   const { t } = useTranslation()
   const [editing, setEditing] = useState(null)
-  const [saved, setSaved] = useState('')
   const editable = can(user, 'sian.codes')
   const flag = (value) => (value ? t('sian.codes.yes') : '—')
   const columns = [
@@ -102,16 +101,19 @@ export default function SianCodesTab({ user, codes, loading, error, onRetry, onC
       name: t('sian.columns.actions'),
       render: (code) => (
         <OnlineOnly showReason={false}>
-          <Button variant="subtle" size="xs" leftSection={<IconPencil size={14} />} onClick={() => { setSaved(''); setEditing(code) }} data-test-subj="sian-code-edit">{t('sian.codes.edit')}</Button>
+          <Button variant="subtle" size="xs" leftSection={<IconPencil size={14} />} onClick={() => setEditing(code)} data-test-subj="sian-code-edit">{t('sian.codes.edit')}</Button>
         </OnlineOnly>
       ),
     }] : []),
   ]
   return (
     <Stack gap="sm">
-      <Text size="sm" c="dimmed">{t('sian.codes.help')}</Text>
-      {!editable && <Alert color="gray" icon={<IconLock size={18} />} title={t('sian.codes.read_only')} data-test-subj="sian-codes-readonly" />}
-      {saved && <Alert color="green" icon={<IconCheck size={18} />} title={saved} data-test-subj="sian-code-saved" />}
+      {!editable && (
+        <Group gap={6} c="dimmed" data-test-subj="sian-codes-readonly">
+          <IconLock size={14} aria-hidden />
+          <Text size="sm">{t('sian.codes.read_only')}</Text>
+        </Group>
+      )}
       {error && (
         <ErrorAlert error={error} data-test-subj="sian-codes-error">
           <Button size="xs" variant="outline" color="red" mt="xs" onClick={onRetry} data-test-subj="sian-codes-retry">{t('sian.retry')}</Button>
@@ -130,7 +132,11 @@ export default function SianCodesTab({ user, codes, loading, error, onRetry, onC
       </div>
       {editing && (
         <CodeModal code={editing} onClose={() => setEditing(null)}
-          onSaved={(code) => { setEditing(null); setSaved(t('sian.codes.saved', { code: code.code })); onChanged?.() }} />
+          onSaved={(code) => {
+            setEditing(null)
+            notify.success(t('sian.codes.saved', { code: code.code }), null, { 'data-test-subj': 'sian-code-saved' })
+            onChanged?.()
+          }} />
       )}
     </Stack>
   )

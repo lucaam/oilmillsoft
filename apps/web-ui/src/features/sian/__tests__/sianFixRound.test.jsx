@@ -262,7 +262,7 @@ describe('the classifications of the oil', () => {
     expect(await screen.findByTestId('sian-classification-row-31')).toBeInTheDocument()
   })
 
-  it('lets an administrator reverse a classification with a reason, the focus on "Annulla"', async () => {
+  it('lets an administrator reverse a classification with a reason, the focus on the reason', async () => {
     const { writes } = server([
       [/^GET \/sian\/classifications\/\?/, page([CLASSIFICATION])],
       [/^POST \/sian\/classifications\/31\/reverse\//, [{ detail: 'La classificazione è già stornata.', code: 'already_reversed', classification_id: 31 }, 409]],
@@ -272,7 +272,7 @@ describe('the classifications of the oil', () => {
     renderPage(admin, '/sian_registry?tab=classifications')
     fireEvent.click(await screen.findByTestId('sian-classification-reverse-31'))
     const modal = await screen.findByTestId('sian-classification-reverse-modal')
-    await waitFor(() => expect(within(modal).getByTestId('sian-classification-reverse-cancel')).toHaveFocus())
+    await waitFor(() => expect(within(modal).getByTestId('sian-classification-reverse-reason')).toHaveFocus())
     fireEvent.change(within(modal).getByTestId('sian-classification-reverse-reason'), { target: { value: 'Analisi del campione sbagliato' } })
     fireEvent.click(within(modal).getByTestId('sian-classification-reverse-confirm'))
     expect(await within(modal).findByTestId('sian-classification-reverse-error')).toHaveTextContent('The classification is already reversed.')

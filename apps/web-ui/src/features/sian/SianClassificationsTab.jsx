@@ -6,12 +6,11 @@ import { can } from '../../capabilities'
 import { apiFetch, onDataChanged } from '../../lib/api'
 import { formatDateTime } from '../../lib/format'
 import OnlineOnly from '../../offline/OnlineOnly'
-import { CustomerPicker, EmptyState, ErrorAlert, StatusBadge, notify } from '../../ui'
+import { CustomerPicker, EmptyState, ErrorAlert, ReasonModal, StatusBadge, notify } from '../../ui'
 import useStockTanks from '../stock/useStockTanks'
 import ServerTable from './ServerTable'
 import SianClassifyFlyout from './SianClassifyFlyout'
-import SianReasonModal from './SianReasonModal'
-import { PAGE_SIZE, STATUS_TONES, categoryText, classificationsQuery, kgText, paths, sianErrorText, tankText, useIdempotentSend } from './sianApi'
+import { PAGE_SIZE, REASON_MAX, REASON_MIN, STATUS_TONES, categoryText, classificationsQuery, kgText, paths, sianErrorText, tankText, useIdempotentSend } from './sianApi'
 
 const PAGE_SIZES = [25, 50, 100]
 // the filters of the tab in the address (?tank_id= is the tank view's link)
@@ -92,14 +91,14 @@ export default function SianClassificationsTab({ user, policy, params, setParams
 
   const items = useMemo(() => data?.results ?? [], [data])
 
-  const reverse = async ({ reason }) => {
+  const reverse = async (reason) => {
     const item = reversing
     try {
       await sender.send(`reverse-classification:${item.id}`, (idempotencyKey) => apiFetch(paths.classificationReverse(item.id), {
         method: 'POST', body: { reason }, idempotencyKey,
       }))
     } catch (err) {
-      throw new Error(sianErrorText(err, 'sian.classifications.reverse_failed'))
+      throw sianErrorText(err, 'sian.classifications.reverse_failed')
     }
     setReversing(null)
     notify.success(t('sian.classifications.reverse_done', { id: item.id }))
@@ -167,7 +166,6 @@ export default function SianClassificationsTab({ user, policy, params, setParams
   const owner = params.get('owner') === 'mill' ? 'mill' : ''
   return (
     <Stack gap="sm">
-      <Text size="sm" c="dimmed">{t('sian.classifications.description')}</Text>
       <Group gap="sm" wrap="wrap" align="flex-end">
         <NativeSelect label={t('sian.fields.tank')} value={params.get('tank_id') ?? ''} onChange={(event) => setParams({ tank_id: event.currentTarget.value })} data={tankOptions}
           data-test-subj="sian-classifications-tank" />
@@ -239,14 +237,15 @@ export default function SianClassificationsTab({ user, policy, params, setParams
         />
       )}
       {reversing && (
-        <SianReasonModal
+        <ReasonModal
           title={t('sian.classifications.reverse_title', { id: reversing.id })}
           description={t('sian.classifications.reverse_help')}
-          confirmText={t('sian.classifications.reverse')}
-          danger
+          confirmLabel={t('sian.classifications.reverse')}
+          minLength={REASON_MIN}
+          maxLength={REASON_MAX}
           testSubj="sian-classification-reverse"
           onConfirm={reverse}
-          onCancel={() => setReversing(null)}
+          onClose={() => setReversing(null)}
         />
       )}
     </Stack>

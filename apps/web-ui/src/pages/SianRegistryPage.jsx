@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useSearchParams } from 'react-router-dom'
-import { Alert, Button, Group, Modal, Stack, Text } from '@mantine/core'
+import { Anchor, Button, Group, Modal, Stack, Text } from '@mantine/core'
 import { IconAlertTriangle, IconPencil, IconRefresh } from '@tabler/icons-react'
 import { can } from '../capabilities'
 import { apiFetch } from '../lib/api'
+import { helpUrlFor } from '../helpLinks'
 import { millToday } from '../lib/format'
 import OnlineOnly from '../offline/OnlineOnly'
 import { DateField, ErrorAlert, Page, notify } from '../ui'
@@ -155,6 +156,7 @@ export default function SianRegistryPage({ user }) {
     )
   }
 
+  const provisionalHelp = helpUrlFor('sian_registry', 'submissions')
   const actions = (
     <>
       {can(user, 'sian.rebuild') && (
@@ -181,9 +183,14 @@ export default function SianRegistryPage({ user }) {
       help="sian_registry"
       data-test-subj="sian-page"
     >
-      <Alert color="yellow" icon={<IconAlertTriangle size={18} />} title={t('sian.provisional.title')} data-test-subj="sian-provisional-notice">
-        {t('sian.provisional.notice')}
-      </Alert>
+      {/* the export layout is provisional until the official one (S-AGE-ABAA-C3-11002) exists */}
+      <Group gap="xs" wrap="nowrap" c="yellow.9" data-test-subj="sian-provisional-notice">
+        <IconAlertTriangle size={16} aria-hidden style={{ flexShrink: 0 }} />
+        <Text size="sm">
+          {t('sian.provisional.notice')}
+          {provisionalHelp && <>{' '}<Anchor href={provisionalHelp} target="_blank" rel="noopener" size="sm" data-test-subj="sian-provisional-help">{t('sian.provisional.how')}</Anchor></>}
+        </Text>
+      </Group>
       {content}
       {operationId && (
         <SianOperationFlyout

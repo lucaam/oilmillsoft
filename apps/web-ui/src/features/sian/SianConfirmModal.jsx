@@ -5,7 +5,7 @@ import { IconCheck, IconCircleX, IconUsers } from '@tabler/icons-react'
 import { ApiError, apiFetch } from '../../lib/api'
 import OnlineOnly from '../../offline/OnlineOnly'
 import { ErrorAlert } from '../../ui'
-import { checkDetail, checkLabel } from './SianChecks'
+import { CheckInfo, checkDetail, checkLabel } from './SianChecks'
 import {
   DEADLINE_REASON_CODES, REASON_MAX, REASON_MIN, codeLabel, failedChecks, paths, reasonState, sianErrorText, subjectLabel, useIdempotentSend,
 } from './sianApi'
@@ -239,16 +239,20 @@ export default function SianConfirmModal({ lines, user, policy, onClose, onDone 
                     const details = [...new Set(warning.results.map((result) => checkDetail(t, result)).filter(Boolean))]
                     return (
                       <div key={warning.code}>
-                        <Checkbox
-                          checked={acknowledged.has(warning.code)}
-                          onChange={toggle(warning.code)}
-                          label={<><strong>{checkLabel(t, warning.code)}</strong> · {t('sian.confirm.lines', { count: warning.lines.length })}</>}
-                          data-test-subj={`sian-confirm-ack-${warning.code}`}
-                        />
-                        <Stack gap={0} pl={30}>
-                          <Text size="xs" c="dimmed">{t(`sian.check_help.${warning.code}`, { defaultValue: '' })}</Text>
-                          {details.map((detail) => <Text key={detail} size="xs" c="dimmed">{detail}</Text>)}
-                        </Stack>
+                        <Group gap={4} wrap="nowrap" align="center">
+                          <Checkbox
+                            checked={acknowledged.has(warning.code)}
+                            onChange={toggle(warning.code)}
+                            label={<><strong>{checkLabel(t, warning.code)}</strong> · {t('sian.confirm.lines', { count: warning.lines.length })}</>}
+                            data-test-subj={`sian-confirm-ack-${warning.code}`}
+                          />
+                          <CheckInfo code={warning.code} />
+                        </Group>
+                        {details.length > 0 && (
+                          <Stack gap={0} pl={30}>
+                            {details.map((detail) => <Text key={detail} size="xs" c="dimmed">{detail}</Text>)}
+                          </Stack>
+                        )}
                       </div>
                     )
                   })}

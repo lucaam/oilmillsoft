@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next'
-import { Button, Group, List, Paper, Stack, Text, Tooltip } from '@mantine/core'
-import { IconCheck, IconFlask, IconPencil } from '@tabler/icons-react'
+import { ActionIcon, Button, Group, List, Paper, Stack, Text, Tooltip } from '@mantine/core'
+import { IconCheck, IconFlask, IconInfoCircle, IconPencil } from '@tabler/icons-react'
 import { StatusBadge } from '../../ui'
 import { formatDateTime, formatNumber } from '../../lib/format'
 import { HEALTH_TONES, failedChecks, kgText, litersText } from './sianApi'
@@ -77,6 +77,20 @@ export function checkDetail(t, result) {
 
 export const checkLabel = (t, code) => t(`sian.checks.${code}`, { defaultValue: code })
 
+// What a check verifies, in a tooltip beside its label (the regulatory detail is in the manual).
+export function CheckInfo({ code }) {
+  const { t } = useTranslation()
+  const help = t(`sian.check_help.${code}`, { defaultValue: '' })
+  if (!help) return null
+  return (
+    <Tooltip label={help} multiline maw={320} withArrow>
+      <ActionIcon variant="subtle" color="gray" size="sm" aria-label={t('sian.check_info')} data-test-subj={`sian-check-info-${code}`}>
+        <IconInfoCircle size={16} />
+      </ActionIcon>
+    </Tooltip>
+  )
+}
+
 // The state of the checks of a line in a table cell, with the failed checks in its tooltip
 // (`sian-checks-<id>`, `data-state` block | warn | ok | unchecked).
 export function ChecksHealth({ line }) {
@@ -124,9 +138,9 @@ export function ChecksList({ results, onAction, canFix = {} }) {
             <Group gap="xs" wrap="wrap">
               <StatusBadge tone={block ? 'danger' : 'warning'}>{t(`sian.severity.${result.severity}`)}</StatusBadge>
               <Text size="sm" fw={600}>{checkLabel(t, result.code)}</Text>
+              <CheckInfo code={result.code} />
             </Group>
             <Stack gap={2} mt={4}>
-              <Text size="xs">{t(`sian.check_help.${result.code}`, { defaultValue: '' })}</Text>
               {message && <Text size="xs">{message}</Text>}
               {detail && <Text size="xs" data-test-subj={`sian-op-check-${result.code}-detail`}>{detail}</Text>}
             </Stack>

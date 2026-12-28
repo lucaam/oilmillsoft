@@ -142,7 +142,7 @@ export default function SelfUsePage({ user }) {
       ),
     },
     { field: 'loaded_kg', name: t('compliance.loaded_here'), dataType: 'number', render: (kg) => formatKg(kg) },
-    { field: 'external_kg', name: t('compliance.external'), dataType: 'number', render: (kg) => formatKg(kg) },
+    { field: 'external_kg', name: t('compliance.external'), dataType: 'number', defaultHidden: true, render: (kg) => formatKg(kg) },
     { field: 'forecast_kg', name: t('compliance.forecast'), dataType: 'number', render: (kg) => formatKg(kg) },
     {
       field: 'total_kg',
@@ -159,7 +159,7 @@ export default function SelfUsePage({ user }) {
         )
       },
     },
-    { field: 'residual_kg', name: t('compliance.residual'), dataType: 'number', render: (kg) => formatKg(kg) },
+    { field: 'residual_kg', name: t('compliance.residual'), dataType: 'number', defaultHidden: true, render: (kg) => formatKg(kg) },
     {
       field: 'oil_destination',
       name: t('compliance.fields.destination'),

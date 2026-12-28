@@ -5,8 +5,8 @@ import OnlineOnly from '../../offline/OnlineOnly'
 import { ErrorAlert } from '../../ui'
 import { REASON_MAX, REASON_MIN, reasonState } from './sianApi'
 
-// A SIAN action with its reason (withdraw a confirmation, discard a draft, a revision, the
-// rebuild): 10 to 300 characters, never personal data (the reason is in the audit). The
+// An action with its reason, as the quality's tabs still use it (the registry uses ReasonModal of
+// src/ui): 10 to 300 characters, never personal data (the reason is in the audit). The
 // extra fields of an action come as `children`; `valid` false keeps the button disabled.
 // `onConfirm({ reason })` returns a Promise: its error (a message) shows here and the modal stays
 // open; on success the caller closes it. A `danger` action starts with the focus on "Annulla".

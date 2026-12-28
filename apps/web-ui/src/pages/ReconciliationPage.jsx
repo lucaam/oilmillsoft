@@ -9,7 +9,6 @@ import ServerTable from '../features/sian/ServerTable'
 import { SianReconCell, SIAN_RECON_ACTIONS, useSianReconActions } from '../features/sian/reconciliationSian'
 import LinkDocumentFlyout from '../features/credits/LinkDocumentFlyout'
 import PartitaDocumentFlyout from '../features/credits/PartitaDocumentFlyout'
-import ReasonModal from '../features/credits/ReasonModal'
 import VoidModal from '../features/credits/VoidModal'
 import EInvoiceLink from '../features/einvoicing/EInvoiceLink'
 import {
@@ -18,7 +17,7 @@ import {
 import { apiFetch, onDataChanged } from '../lib/api'
 import { formatEuro, formatKg } from '../lib/format'
 import OnlineOnly from '../offline/OnlineOnly'
-import { ConfirmModal, DecimalInput, EmptyState, ErrorAlert, FormDrawer, Page, StatusBadge, notify, useTabParam } from '../ui'
+import { ConfirmModal, DecimalInput, EmptyState, ErrorAlert, FormDrawer, Page, ReasonModal, StatusBadge, notify, useTabParam } from '../ui'
 
 // The reconciliation, route /reconciliation for the STAFF. "Per partita": olives and oil measured
 // (corrected or not), the SIAN, due, paid and certified (every amount gross), the amount to
@@ -333,13 +332,13 @@ function ItemsTab({ user }) {
     if (message) notify.success(message)
     load()
   }
-  const closeItem = async ({ reason }) => {
+  const closeItem = async (reason) => {
     try {
       await submissions.send(`close:${action.item.id}`, (idempotencyKey) => apiFetch(`/reconciliation/items/${action.item.id}/close/`, {
         method: 'POST', body: { reason }, idempotencyKey,
       }))
     } catch (err) {
-      throw new Error(errorText(err, 'reconciliation.close_failed', 'reconciliation'))
+      throw errorText(err, 'reconciliation.close_failed', 'reconciliation')
     }
     done(t('reconciliation.closed'))
   }
@@ -570,10 +569,11 @@ function ItemsTab({ user }) {
           description={t('reconciliation.close_help')}
           label={t('credits.reason')}
           minLength={REASON_MIN}
-          confirmText={t('reconciliation.actions.close')}
+          danger={false}
+          confirmLabel={t('reconciliation.actions.close')}
           testSubj="recon-close"
           onConfirm={closeItem}
-          onCancel={() => setAction(null)}
+          onClose={() => setAction(null)}
         />
       )}
     </Stack>

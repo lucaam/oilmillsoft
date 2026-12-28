@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Alert, Button, Fieldset, Group, Input, NativeSelect, Paper, Skeleton, Stack, Switch, Text, TextInput, Title } from '@mantine/core'
-import { IconCheck, IconLock, IconRefresh } from '@tabler/icons-react'
+import { Button, Fieldset, Group, Input, NativeSelect, Paper, Skeleton, Stack, Switch, Text, TextInput, Title } from '@mantine/core'
+import { IconLock, IconRefresh } from '@tabler/icons-react'
 import { can } from '../../capabilities'
 import { apiFetch } from '../../lib/api'
 import { formatDateTime } from '../../lib/format'
 import { useOnlineOnly } from '../../offline/OnlineOnly'
-import { DateField, ErrorAlert, StatusBadge } from '../../ui'
+import { DateField, ErrorAlert, StatusBadge, notify } from '../../ui'
 import { paths, sianErrorText } from './sianApi'
 
 // The `sian` section of the administrative rules: who confirms the registrations, the four eyes
@@ -67,7 +67,6 @@ export default function SianPolicyPanel({ user, onSaved }) {
   const [busy, setBusy] = useState(false)
   const [saveError, setSaveError] = useState(null)
   const [fieldErrors, setFieldErrors] = useState({})
-  const [saved, setSaved] = useState(false)
   const busyRef = useRef(false)
 
   const load = useCallback(async (signal) => {
@@ -91,7 +90,6 @@ export default function SianPolicyPanel({ user, onSaved }) {
   const set = (field) => (value) => {
     setForm((previous) => ({ ...previous, [field]: value }))
     setFieldErrors((previous) => ({ ...previous, [field]: null }))
-    setSaved(false)
     setSaveError(null)
   }
   const setCheck = (code) => (value) => {
@@ -102,7 +100,6 @@ export default function SianPolicyPanel({ user, onSaved }) {
       return { ...previous, sian_check_policies: next }
     })
     setFieldErrors((previous) => ({ ...previous, sian_check_policies: null }))
-    setSaved(false)
     setSaveError(null)
   }
 
@@ -120,7 +117,7 @@ export default function SianPolicyPanel({ user, onSaved }) {
       const data = await apiFetch(paths.policy, { method: 'PATCH', body: changes })
       setPolicy(data)
       setForm(pick(data))
-      setSaved(true)
+      notify.success(t('sian.policy.saved'), null, { 'data-test-subj': 'policy-sian-saved' })
       onSaved?.()
     } catch (failure) {
       const errors = failure?.data?.errors
@@ -162,7 +159,12 @@ export default function SianPolicyPanel({ user, onSaved }) {
       {form && (
         <form onSubmit={save} noValidate>
           <Stack gap="md">
-            {!editable && <Alert color="gray" icon={<IconLock size={18} />} title={t('sian.policy.read_only')} data-test-subj="policy-sian-readonly" />}
+            {!editable && (
+              <Group gap={6} c="dimmed" data-test-subj="policy-sian-readonly">
+                <IconLock size={14} aria-hidden />
+                <Text size="sm">{t('sian.policy.read_only')}</Text>
+              </Group>
+            )}
             {group(t('sian.policy.confirm_title'), t('sian.policy.confirm_help'), (
               <>
                 <NativeSelect label={t('sian.policy.roles')} value={form.sian_confirm_roles} disabled={disabled} error={errorOf('sian_confirm_roles')}
@@ -231,7 +233,6 @@ export default function SianPolicyPanel({ user, onSaved }) {
               </>
             ))}
             <ErrorAlert error={saveError} data-test-subj="policy-sian-save-error" />
-            {saved && <Alert color="green" icon={<IconCheck size={18} />} title={t('sian.policy.saved')} data-test-subj="policy-sian-saved" />}
             {policy?.updated_at && (
               <Text size="xs" c="dimmed" data-test-subj="policy-sian-updated">{t('sian.policy.updated', { date: formatDateTime(policy.updated_at), user: policy.updated_by || '—' })}</Text>
             )}

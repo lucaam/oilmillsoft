@@ -110,8 +110,10 @@ describe('SianRegistryPage: the lines to review', () => {
     expect(screen.getByTestId('sian-status-12')).toHaveTextContent('Attende la seconda conferma')
     const query = new URLSearchParams(reads.find((path) => path.startsWith('/sian/operations/?')).split('?')[1])
     expect(Object.fromEntries(query)).toEqual({ status: 'draft,awaiting_second', ordering: 'due_date,operation_date', page: '1', page_size: '25' })
-    // the notice that the export layout is not the official one
-    expect(screen.getByTestId('sian-provisional-notice')).toHaveTextContent('provisional_csv_v0')
+    // the notice that the export layout is not the official one, in one line with its guide
+    expect(screen.getByTestId('sian-provisional-notice')).toHaveTextContent('Il file d\'invio è in formato provvisorio: le righe si inseriscono a mano sul portale SIAN.')
+    expect(screen.getByTestId('sian-provisional-notice')).not.toHaveTextContent('provisional_csv_v0')
+    expect(screen.getByTestId('sian-provisional-help')).toHaveAttribute('href', expect.stringContaining('funzioni/sian/invio/'))
   })
 
   it('shows a failed read as an error with "Riprova", never as an empty registry, and reloads on a sian event', async () => {
@@ -282,7 +284,7 @@ describe('SianRegistryPage: the flyout of a line', () => {
     expect(within(flyout).queryByTestId('sian-op-saved')).toBeNull()
   })
 
-  it('discards a draft with a reason, the focus starting on "Annulla"', async () => {
+  it('discards a draft with a reason, the focus starting on the reason', async () => {
     const { writes } = server([
       [/^GET \/sian\/operations\/11\//, detail()],
       [/^POST \/sian\/operations\/11\/discard\//, detail({ status: 'cancelled', cancel_kind: 'discarded', actions: [],
@@ -294,7 +296,7 @@ describe('SianRegistryPage: the flyout of a line', () => {
     const flyout = await screen.findByTestId('sian-op-flyout')
     fireEvent.click(await within(flyout).findByTestId('sian-op-discard'))
     const modal = await screen.findByTestId('sian-discard-modal')
-    await waitFor(() => expect(within(modal).getByTestId('sian-discard-cancel')).toHaveFocus())
+    await waitFor(() => expect(within(modal).getByTestId('sian-discard-reason')).toHaveFocus())
     fireEvent.change(within(modal).getByTestId('sian-discard-reason'), { target: { value: 'Molitura di prova, da non registrare' } })
     fireEvent.click(within(modal).getByTestId('sian-discard-confirm'))
     await waitFor(() => expect(screen.queryByTestId('sian-discard-modal')).toBeNull())
@@ -350,8 +352,10 @@ describe('SianRegistryPage: the flyout of a line', () => {
     const checks = await screen.findByTestId('sian-op-checks')
     expect(within(checks).getByTestId('sian-op-check-subject_code')).toHaveAttribute('data-severity', 'block')
     expect(within(checks).getByTestId('sian-op-check-subject_code-detail')).toHaveTextContent('CUAA, codice fiscale o partita IVA')
-    // the fascicolo stays a warning and says why (L. 9/2013 art. 16 c. 3)
-    expect(within(checks).getByTestId('sian-op-check-fascicolo')).toHaveTextContent('art. 16 c. 3')
+    // the fascicolo stays a warning with the server's message; what it verifies is in the tooltip of its "i"
+    expect(within(checks).getByTestId('sian-op-check-fascicolo')).toHaveTextContent('Il produttore non ha il fascicolo aziendale per la campagna.')
+    expect(within(checks).getByTestId('sian-op-check-fascicolo')).not.toHaveTextContent('art. 16')
+    expect(within(within(checks).getByTestId('sian-op-check-fascicolo')).getByRole('button', { name: 'Cosa verifica il controllo' })).toBeInTheDocument()
     expect(within(screen.getByTestId('sian-op-checks-passed')).getByText('Codice dell\'operazione valido')).toBeInTheDocument()
     fireEvent.click(within(checks).getByTestId('sian-set-subject-code'))
     const modal = await screen.findByTestId('sian-subject-modal')

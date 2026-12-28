@@ -7,14 +7,13 @@ import { can } from '../../capabilities'
 import { apiFetch, onDataChanged } from '../../lib/api'
 import { formatDateTime, millToday } from '../../lib/format'
 import OnlineOnly from '../../offline/OnlineOnly'
-import { DateField, ErrorAlert, FormDrawer } from '../../ui'
+import { DateField, ErrorAlert, FormDrawer, ReasonModal } from '../../ui'
 import FieldList from './FieldList'
 import { ChecksList } from './SianChecks'
 import SianConfirmModal from './SianConfirmModal'
 import SianDopSection, { dopFormOf, dopValue, invalidDopField } from './SianDopSection'
 import SianManualModal from './SianManualModal'
 import { DueBadge, StatusBadges } from './SianOperationsTable'
-import SianReasonModal from './SianReasonModal'
 import SianSubjectCodeField from './SianSubjectCodeField'
 import {
   DOCUMENT_TYPES, DOP_FIELD_NAMES, NOTES_MAX, REASON_MAX, REASON_MIN, RETTIFICA_ACTIONS, categoryCodes, categoryText, codeLabel, documentLabel,
@@ -202,7 +201,7 @@ export default function SianOperationFlyout({ operationId, user, policy, codes =
   }
 
   // unconfirm, discard, rettifica: a reason, the Idempotency-Key, then the line (or its new revision)
-  const lineAction = (name) => async ({ reason: text }) => {
+  const lineAction = (name) => async (text) => {
     const extra = name === 'rettifica' ? { action: rettificaAction } : {}
     const path = { unconfirm: paths.unconfirm, discard: paths.discard, rettifica: paths.rettifica }[name](line.id)
     let data
@@ -211,7 +210,7 @@ export default function SianOperationFlyout({ operationId, user, policy, codes =
         method: 'POST', body: { reason: text, ...extra }, idempotencyKey,
       }))
     } catch (err) {
-      throw new Error(sianErrorText(err, `sian.flyout.${name}_failed`))
+      throw sianErrorText(err, `sian.flyout.${name}_failed`)
     }
     setModal(null)
     setActionNotice(t(`sian.flyout.${name}_done`))
@@ -537,24 +536,29 @@ export default function SianOperationFlyout({ operationId, user, policy, codes =
           onDone={() => { setModal(null); setConfirmLines(null); setActionNotice(t('sian.flyout.confirm_done')); onChanged?.(); load() }} />
       )}
       {(modal === 'unconfirm' || modal === 'discard') && line && (
-        <SianReasonModal
+        <ReasonModal
           title={t(`sian.flyout.${modal}_title`)}
           description={t(`sian.flyout.${modal}_help`)}
-          confirmText={t(`sian.actions.${modal}`)}
+          confirmLabel={t(`sian.actions.${modal}`)}
           danger={modal === 'discard'}
+          minLength={REASON_MIN}
+          maxLength={REASON_MAX}
           testSubj={`sian-${modal}`}
           onConfirm={lineAction(modal)}
-          onCancel={() => setModal(null)}
+          onClose={() => setModal(null)}
         />
       )}
       {modal === 'rettifica' && line && (
-        <SianReasonModal
+        <ReasonModal
           title={t('sian.flyout.rettifica_title')}
           description={t('sian.flyout.rettifica_help')}
-          confirmText={t('sian.actions.rettifica')}
+          confirmLabel={t('sian.actions.rettifica')}
+          danger={false}
+          minLength={REASON_MIN}
+          maxLength={REASON_MAX}
           testSubj="sian-rettifica"
           onConfirm={lineAction('rettifica')}
-          onCancel={() => setModal(null)}
+          onClose={() => setModal(null)}
         >
           <Radio.Group value={rettificaAction} onChange={setRettificaAction} name="sian-rettifica-action">
             <Stack gap="xs">
@@ -566,7 +570,7 @@ export default function SianOperationFlyout({ operationId, user, policy, codes =
           {line.source_present === true && <Text size="xs" c="dimmed" data-test-subj="sian-rettifica-source-present">{t('sian.flyout.rettifica_source_present')}</Text>}
           {line.source_present === false && <Text size="xs" c="dimmed" data-test-subj="sian-rettifica-source-gone">{t('sian.flyout.rettifica_source_gone')}</Text>}
           {policy?.sian_rettifica_four_eyes && <Text size="xs" c="dimmed">{t('sian.flyout.rettifica_four_eyes')}</Text>}
-        </SianReasonModal>
+        </ReasonModal>
       )}
       {modal === 'manual' && line && (
         <SianManualModal sourceKey={line.source_key} operationDate={line.operation_date} policy={policy}

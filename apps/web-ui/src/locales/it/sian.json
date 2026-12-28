@@ -1,6 +1,6 @@
 {
   "sian": {
-    "description": "Ogni fatto che va nel registro telematico degli oli nasce come bozza: l'amministrazione la seleziona, la rivede con i controlli e la conferma con il proprio nome. Nulla parte da solo.",
+    "description": "Ogni fatto da registrare nasce come bozza: l'ufficio la controlla e la conferma prima dell'invio.",
     "tabs": {
       "drafts": "Da rivedere",
       "confirmed": "Confermate",
@@ -12,10 +12,10 @@
       "certifications": "Certificazioni DOP/IGP"
     },
     "provisional": {
-      "title": "Tracciato di esportazione provvisorio",
-      "notice": "Il file generato usa il formato provvisorio provisional_csv_v0 di OilMillSoft: non è il tracciato ufficiale S-AGE-ABAA-C3-11002, che non è ancora disponibile. Serve alla revisione e all'inserimento manuale sul portale SIAN; il caricamento e l'esito restano a cura dell'amministrazione.",
+      "notice": "Il file d'invio è in formato provvisorio: le righe si inseriscono a mano sul portale SIAN.",
       "short": "Formato provvisorio, non ufficiale: serve alla revisione e all'inserimento manuale sul portale.",
-      "badge": "Provvisorio"
+      "badge": "Provvisorio",
+      "how": "Come si invia"
     },
     "statuses": {
       "draft": "Bozza",
@@ -73,32 +73,32 @@
       "operation_in_future": "Data non futura"
     },
     "check_help": {
-      "code_valid": "Il codice esiste ed è valido alla data dell'operazione; una riga senza codice ha bisogno che lo scegli. Per l'olio DOP/IGP alcuni codici non si usano (T16, M2, TL1, TL2, SS...: guida SIAN v6 §11.2).",
+      "code_valid": "Il codice esiste ed è valido alla data dell'operazione; una riga senza codice ha bisogno che lo scegli. Alcuni codici non valgono per l'olio DOP/IGP.",
       "campaign_from_date": "La campagna SIAN (1/7-30/6) è quella della data dell'operazione.",
-      "unit_consistency": "Lo sfuso va in kg senza litri, il T9 in litri, il TL in entrambi; il T0A non ha botte. S1-S5, S7, S8, S10, C0-C3 e C5 in kg con la botte, oppure in litri con il lotto (guida SIAN v6 p. 61).",
+      "unit_consistency": "Ogni codice ha la sua unità: kg, litri o entrambi, con la botte o con il lotto.",
       "quantity_positive": "Kg o litri maggiori di zero (un annullamento porta le quantità dell'originale).",
       "lot_ddt_linked": "Il TL ha il suo lotto; il T9 ha il lotto e un DDT emesso.",
       "source_unchanged": "All'esportazione il contenuto confermato coincide con la sorgente: se è cambiata, la riga va confermata di nuovo.",
       "needs_review": "La riga è cambiata dopo una conferma: rivedila e accetta l'avviso per confermarla.",
       "stock_non_negative": "La giacenza del registro per botte, proprietario e categoria non scende sotto zero applicando le righe in ordine di data: conferma prima, o insieme, i carichi.",
-      "category_consistent": "Ogni riga ha una categoria; uno scarico ha la categoria della giacenza che scarica; un cambio di categoria richiede il suo codice (T10/T11 conto terzi, O0/O1 frantoio) o un travaso; una classificazione (T10, O0) parte dall'olio in attesa di classificazione.",
-      "origin_required": "L'origine (macro-area SIAN) per l'extravergine, il vergine e l'olio in attesa di classificazione, mai per il lampante; per un DOP/IGP l'origine 12, 13 o 14 con la denominazione; le macro-aree 2, 4, 6, 8 e da 10 a 14 con l'origine specifica. Vale anche a fine travaso o cambio.",
+      "category_consistent": "La categoria della riga è coerente con la giacenza; un cambio di categoria ha il suo codice o un travaso.",
+      "origin_required": "L'origine (macro-area) per l'extra vergine, il vergine e l'olio in attesa di classificazione, mai per il lampante; anche a fine travaso o cambio.",
       "tl_t9_balance": "I litri restituiti con i T9 del lotto non superano i litri confezionati del TL.",
       "subject_code": "Il soggetto conto terzi ha un CUAA effettivo (CUAA, codice fiscale o partita IVA).",
       "tank_code": "La botte (e quella di destinazione) ha il codice SIAN dove il codice dell'operazione la richiede.",
       "pending_correction": "Nessuna correzione dell'olio della partita in attesa della seconda conferma.",
-      "document_required": "Il documento giustificativo con il numero, oppure «vedasi note» con le note (blocco per il T9, avviso per T6, C4, T0A e T0B); il T6 della molenda con il riferimento della fattura d'acquisto nelle note.",
-      "older_drafts_pending": "Ci sono bozze più vecchie non inviate per la stessa botte e lo stesso proprietario: l'ordine cronologico del registro (DM art. 5 c. 4).",
+      "document_required": "Il documento giustificativo con il numero, oppure «vedasi note» con il riferimento nelle note.",
+      "older_drafts_pending": "Ci sono bozze più vecchie non inviate per la stessa botte e lo stesso proprietario: il registro segue l'ordine cronologico.",
       "chronological_order": "Ci sono righe già inviate più recenti per la stessa botte e lo stesso proprietario.",
       "deadline": "Il termine di registrazione è scaduto: la registrazione è tardiva. Si conferma con un motivo; un malfunzionamento attestato da AGEA esclude la responsabilità.",
       "density_range": "Per l'olio misurato in litri la densità resta tra 0,9000 e 0,9300.",
       "code_unverified": "Il codice non è ancora verificato sulla specifica SIAN in vigore: accettalo solo se sei sicuro della mappatura.",
-      "fascicolo": "Il produttore non ha il fascicolo aziendale per la campagna. La registrazione resta dovuta (non registrare sarebbe un'omessa registrazione), ma la L. 9/2013 art. 16 c. 3 sanziona il frantoio che annota olive od olio di un produttore senza fascicolo: verifica il fascicolo prima di inviare.",
+      "fascicolo": "Il produttore non ha il fascicolo aziendale per la campagna: la registrazione resta dovuta, ma verifica il fascicolo prima di inviare.",
       "establishment_code": "Il codice dello stabilimento nelle regole SIAN (obbligatorio con un tracciato ufficiale).",
       "original_registered": "Una rettifica o un annullamento si esporta solo quando la riga che corregge è acquisita dal SIAN con il suo numero: importa prima l'esito della riga originale.",
-      "dop_fields_required": "Una partita DOP/IGP ha i suoi campi: data e ora della raccolta e della molitura, annata; per il confezionato capacità e serie dei contrassegni; il certificato una volta certificata (guida SIAN v6 §11.2). Quali siano obbligatori dipende dal disciplinare: per questo è un avviso.",
+      "dop_fields_required": "Una partita DOP/IGP ha i suoi campi (raccolta, molitura, annata, contrassegni, certificato); quali siano obbligatori dipende dal disciplinare.",
       "olive_stock_non_negative": "Le olive del frantoio nel registro non scendono sotto zero: un B3, B0, A9-A13 o A15 si conferma dopo, o insieme, ai carichi di olive (A1, A2, A3, AP).",
-      "operation_in_future": "La data dell'operazione non è successiva a oggi: un'operazione si registra dal giorno in cui avviene (la S0 settimanale ha la data della domenica della sua settimana)."
+      "operation_in_future": "La data dell'operazione non è successiva a oggi."
     },
     "check_details": {
       "stock": "Disponibili {{available}}, richiesti {{required}}.",
@@ -312,7 +312,7 @@
     },
     "confirm": {
       "title": "Conferma delle registrazioni SIAN",
-      "summary": "Righe da confermare: {{count}}. Le righe confermate prendono il numero di registrazione interno e non sono più modificabili, salvo ritirare la conferma.",
+      "summary": "Righe da confermare: {{count}}. Dopo la conferma non si modificano più, salvo ritirarla.",
       "four_eyes_policy": "Con i quattro occhi una riga confermata attende la conferma di un secondo utente.",
       "blocked": "Escluse da un blocco: {{count}}",
       "four_eyes_title": "Serve un altro utente",
@@ -332,7 +332,7 @@
     },
     "export": {
       "confirm_title": "Genera il file per il SIAN",
-      "confirm_text": "Genera il file provvisorio delle righe selezionate ({{count}})? Le righe passano a «Esportata» e da quel momento si correggono solo con una rettifica.",
+      "confirm_text": "Generare il file con le righe selezionate ({{count}})? Dopo l'esportazione si correggono solo con una rettifica.",
       "done": "Invio #{{id}} generato con {{count}} righe: scaricalo, caricalo sul portale e segnalo come caricato.",
       "failed": "Generazione del file non riuscita."
     },
@@ -350,7 +350,7 @@
       "uploaded_at": "Caricato il {{date}} da {{user}}",
       "counts": "Esportate {{exported}} · acquisite {{accepted}} · respinte {{rejected}}",
       "lines": "Righe",
-      "help": "Scarica il file, caricalo a mano sul portale SIAN, segnalo come caricato e importa l'esito quando arriva.",
+      "help": "Scarica il file, caricalo sul portale, segnalo come caricato, poi importa l'esito.",
       "none": "Nessun invio",
       "load_failed": "Caricamento degli invii non riuscito.",
       "download_failed": "Download del file non riuscito.",
@@ -361,11 +361,11 @@
     },
     "outcome": {
       "title": "Esito dell'invio #{{id}}",
-      "description": "Indica l'esito di ogni riga oppure carica il file degli esiti. L'importazione è atomica: una riga estranea all'invio non cambia nulla. Una riga respinta torna in bozza come nuova revisione.",
+      "description": "Indica l'esito di ogni riga o carica il file degli esiti; una riga respinta torna in bozza.",
       "mode_lines": "Esito riga per riga",
       "mode_file": "File degli esiti (esiti.csv)",
       "file": "File degli esiti",
-      "file_help": "esiti.csv del formato provvisorio: id_riga;revisione;esito;numero_operazione_sian;messaggio (al massimo 2 MB).",
+      "file_help": "Il file esiti.csv, al massimo 2 MB.",
       "file_prompt": "Scegli o trascina il file degli esiti",
       "file_required": "Scegli il file degli esiti.",
       "file_too_big": "Il file supera i 2 MB.",
@@ -387,7 +387,7 @@
     "flyout": {
       "title": "Riga SIAN",
       "load_failed": "Caricamento della riga non riuscito.",
-      "derived_help": "Quantità, soggetto, botte e lotto vengono dalla sorgente e qui non si modificano: si correggono alla sorgente (correzione dell'olio, storno del movimento, lotto o DDT).",
+      "derived_help": "Quantità, soggetto, botte e lotto si correggono alla sorgente.",
       "source": "Sorgente",
       "open_source": "Apri",
       "edit_title": "Campi modificabili",
@@ -432,16 +432,16 @@
       "rettifica_failed": "Rettifica non riuscita.",
       "category_end_help": "La categoria a fine operazione: la cambia un travaso (T12, M1, M2) o un cambio di categoria.",
       "dop_title": "Campi {{certification}}",
-      "dop_help": "I campi della partita DOP/IGP (guida SIAN v6 §11.2): quelli che il gestionale conosce sono già compilati, gli altri li completa l'ufficio.",
+      "dop_help": "I campi già noti al gestionale sono compilati; gli altri li completa l'ufficio.",
       "dop_time_help": "Ore e minuti (HH:MM).",
       "dop_liters_help": "Litri, al massimo 3 decimali (per esempio 0,750).",
       "dop_invalid": "Valore non valido: {{field}}.",
-      "rettifica_source_present": "Il fatto c'è ancora nel gestionale: la riga si rettifica con i valori attuali. Per annullarla storna il fatto alla sorgente: l'annullamento nasce da solo.",
+      "rettifica_source_present": "Il fatto c'è ancora: la riga si rettifica con i valori attuali. Per annullarla, storna il fatto alla sorgente.",
       "rettifica_source_gone": "Il fatto non c'è più nel gestionale: la registrazione inviata si annulla."
     },
     "manual": {
       "title": "Registrata a mano sul portale",
-      "description": "Registra una riga già inserita a mano sul portale SIAN: diventa acquisita con il numero dell'operazione e il motivo, sulla stessa sorgente.",
+      "description": "Una riga già inserita a mano sul portale SIAN: diventa acquisita con il suo numero.",
       "source_key": "Sorgente",
       "source_key_help": "La chiave del fatto (per esempio batch:12:T0A).",
       "number": "Numero dell'operazione SIAN",
@@ -457,7 +457,7 @@
         "without_fact": "Senza un fatto del gestionale",
         "fact": "Su un fatto del gestionale"
       },
-      "description_without_fact": "Registra una riga già inserita a mano sul portale SIAN che nel gestionale non ha un fatto: una classificazione (T10, O0), un cambio di categoria (T11, O1) o un'operazione generica (Z). Diventa acquisita con il numero dell'operazione e conta nella giacenza del registro.",
+      "description_without_fact": "Una classificazione (T10, O0), un cambio di categoria (T11, O1) o un'operazione Z già inseriti a mano sul portale SIAN.",
       "code": "Codice dell'operazione",
       "codes": {
         "T10": "T10 · classificazione dell'olio di un cliente",
@@ -487,7 +487,7 @@
     "rebuild": {
       "open": "Ricrea bozze",
       "title": "Ricrea le bozze mancanti",
-      "description": "Crea le bozze dei fatti che non ne hanno ancora una. Le bozze esistenti non cambiano e quelle scartate non tornano.",
+      "description": "Crea le bozze che mancano; quelle esistenti e quelle scartate non cambiano.",
       "since": "Dal giorno",
       "since_help": "Vuoto: tutti i fatti dalla data di inizio del registro.",
       "run": "Ricrea",
@@ -496,7 +496,6 @@
     },
     "codes": {
       "caption": "Codici delle operazioni SIAN",
-      "help": "I codici della guida SIAN v6 con unità, requisiti e validità. Un codice non verificato sulla specifica vigente dà un avviso alla conferma.",
       "code": "Codice",
       "description": "Descrizione",
       "unit": "Unità",
@@ -536,7 +535,7 @@
     },
     "policy": {
       "title": "Registro SIAN",
-      "description": "Chi conferma le registrazioni, i quattro occhi, i controlli e l'esportazione. Nessuna registrazione parte senza la conferma dell'amministrazione.",
+      "description": "Chi conferma le registrazioni, i quattro occhi, i controlli e l'esportazione.",
       "confirm_title": "Conferma",
       "confirm_help": "Chi conferma, ritira, scarta, rettifica ed esporta le registrazioni.",
       "roles": "Chi conferma",
@@ -697,10 +696,9 @@
     "conventional": "Convenzionale",
     "tanks_load_failed": "Caricamento delle botti non riuscito.",
     "classifications": {
-      "description": "Dopo l'analisi l'ufficio registra la categoria dell'olio di un proprietario in una botte: dall'olio in attesa di classificazione nasce la bozza T10 (conto terzi) o O0 (frantoio), un cambio di categoria è un T11 o un O1. Le righe che seguono (T6, TL...) prendono la nuova categoria.",
       "open": "Classifica olio",
       "new_title": "Classifica l'olio",
-      "new_help": "La botte, il proprietario e la categoria dopo l'analisi: i kg sono la giacenza del proprietario nella botte alla fine di quel giorno.",
+      "new_help": "I kg sono la giacenza del proprietario nella botte a fine giornata.",
       "owner": "Proprietario",
       "owner_help": "Chi ha olio nella botte oggi (con i kg), il frantoio o un altro cliente.",
       "other_customer": "Un altro cliente…",
@@ -739,7 +737,7 @@
       },
       "reverse": "Storna",
       "reverse_title": "Storna la classificazione #{{id}}",
-      "reverse_help": "La classificazione resta nello storico come stornata: la sua bozza si annulla, una riga già inviata riceve un annullamento da confermare.",
+      "reverse_help": "La bozza si annulla; una riga già inviata riceve un annullamento da confermare.",
       "reverse_done": "Classificazione #{{id}} stornata.",
       "reverse_failed": "Storno non riuscito.",
       "from_tank": "Classificazioni SIAN"
@@ -747,10 +745,9 @@
     "principal_customer_id": "Cliente n. {{id}} (triangolazione)",
     "principal_customer_number": "Cliente {{number}} (triangolazione)",
     "certifications": {
-      "description": "La certificazione dell'olio DOP/IGP del frantoio da parte dell'organismo di controllo: il C9 cambia l'origine da 13 (atto a divenire) a 12 (DOP/IGP) per l'olio della botte fino al suo prossimo carico. Solo un lotto confezionato dopo la certificazione porta in etichetta la DOP/IGP (guida SIAN v6 pp. 70, 104-108).",
       "open": "Registra certificazione",
       "new_title": "Certificazione DOP/IGP",
-      "flyout_help": "Il riferimento del certificato è il documento del C9. Si registra dal giorno del certificato, dopo l'ultimo carico della botte.",
+      "flyout_help": "Si registra dal giorno del certificato, dopo l'ultimo carico della botte.",
       "kg": "Kg di olio certificato",
       "certificate_number": "Numero del certificato",
       "certificate_date": "Data del certificato",
@@ -777,9 +774,10 @@
       "state_voided": "Annullata",
       "void": "Annulla",
       "void_title": "Annulla la certificazione n. {{id}}",
-      "void_help": "La bozza C9 si annulla, una riga già inviata riceve l'annullamento. Non si annulla se un lotto è stato confezionato come certificato.",
+      "void_help": "La bozza C9 si annulla e una riga già inviata riceve l'annullamento; non si annulla se un lotto è già confezionato come certificato.",
       "void_done": "Certificazione n. {{id}} annullata.",
       "void_failed": "Certificazione non annullata."
-    }
+    },
+    "check_info": "Cosa verifica il controllo"
   }
 }

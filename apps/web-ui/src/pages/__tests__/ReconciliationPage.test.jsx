@@ -95,7 +95,8 @@ describe('ReconciliationPage', () => {
     fireEvent.click(await screen.findByTestId('recon-close'))
     fireEvent.change(screen.getByTestId('recon-close-reason'), { target: { value: 'breve' } })
     fireEvent.click(screen.getByTestId('recon-close-confirm'))
-    expect(await screen.findByTestId('recon-close-error')).toBeInTheDocument()
+    // the length is said under the reason, and nothing is sent
+    expect(await screen.findByText('Da 10 a 200 caratteri.')).toBeInTheDocument()
     expect(writes).toEqual([])
     fireEvent.change(screen.getByTestId('recon-close-reason'), { target: { value: 'Scontrino emesso a mano, verificato' } })
     fireEvent.click(screen.getByTestId('recon-close-confirm'))
