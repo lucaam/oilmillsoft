@@ -410,8 +410,18 @@ class TankSignView(APIView):
         return no_store(response)
 
 
+class RetentionView(APIView):
+    """GET (ADMINS): the quality documents past ``quality_document_retention_years`` (counts only)."""
+
+    permission_classes = [capability("quality.policy")]
+
+    def get(self, request):
+        return Response(quality.retention_report())
+
+
 urlpatterns = [
     path("admin-policy/quality/", section_view("quality").as_view(), name="admin-policy-quality"),
+    path("quality/retention/", RetentionView.as_view(), name="quality-retention"),
     path("processing-lines/", ProcessingLineListView.as_view(), name="processing-lines"),
     path("processing-lines/<int:pk>/", ProcessingLineDetailView.as_view(), name="processing-line-detail"),
     path("quality/limits/", LimitsView.as_view(), name="quality-limits"),

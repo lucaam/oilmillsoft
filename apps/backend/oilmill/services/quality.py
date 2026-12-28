@@ -82,6 +82,7 @@ from django.utils import timezone
 
 from .. import oil_categories
 from ..models import (
+    AdminPolicy,
     BottlingRun,
     Campaign,
     Customer,
@@ -98,7 +99,7 @@ from ..models import (
 )
 from . import numbering
 from .audit import record as audit
-from .common import day_iso, iso, start_of, user_or_none
+from .common import day_iso, iso, start_of, user_or_none, years_before
 from .quality_common import (
     QualityError,
     audit_owner,
@@ -1268,3 +1269,16 @@ def on_milling_reopened(batch, *, actor):
 
     return quality_cold.on_milling_reopened(batch, actor=actor)
 
+
+def retention_report(day=None) -> dict:
+    """The samples, analyses and certificates of the campaigns ended more than
+    ``quality_document_retention_years`` ago on ``day``: counts only, the period is a minimum and
+    nothing is deleted automatically."""
+    day = day or timezone.localdate()
+    years = AdminPolicy.get_current().quality_document_retention_years
+    cutoff = years_before(day, years)
+    samples = OilSample.objects.filter(campaign__end_date__lt=cutoff)
+    analyses = OilAnalysis.objects.filter(sample__in=samples)
+    return {"retention_years": years, "cutoff": cutoff.isoformat(), "samples": samples.count(),
+            "analyses": analyses.count(), "certificates": analyses.filter(certificate__isnull=False).count(),
+            "automatic_purge": False}
