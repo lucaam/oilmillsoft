@@ -1,10 +1,11 @@
-import { fireEvent, screen, waitFor } from '@testing-library/react'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('../../../notifications/NotificationProvider', () => ({ useNotificationContext: () => ({ addToast: () => {} }) }))
 
 import { renderUi } from '../../../test/renderUi'
 import EInvoicesList from '../EInvoicesList'
+import { SOURCES } from '../einvoicingApi'
 
 // The filters of the e-invoices' list: each one reads the list again from its first page with its
 // parameter; the open action opens the row.
@@ -64,5 +65,16 @@ describe('the e-invoices list', () => {
     expect(screen.queryByTestId('einvoice-export-zip')).toBeNull()
     fireEvent.click(screen.getByTestId('einvoice-open'))
     expect(onOpen).toHaveBeenCalledWith(5)
+  })
+
+  it('filters the invoices asked at the counter, which no new draft makes', async () => {
+    const { lists } = server()
+    renderUi(<EInvoicesList user={office} tab="all" onOpen={vi.fn()} />)
+    await screen.findByTestId('einvoice-row-5')
+    const filter = screen.getByTestId('einvoice-filter-source')
+    expect(within(filter).getByRole('option', { name: 'Vendita al banco' })).toHaveValue('retail_sale')
+    fireEvent.change(filter, { target: { value: 'retail_sale' } })
+    await waitFor(() => expect(lists().at(-1)).toMatchObject({ source: 'retail_sale' }))
+    expect(SOURCES).not.toContain('retail_sale')
   })
 })

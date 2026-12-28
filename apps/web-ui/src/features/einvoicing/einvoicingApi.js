@@ -55,7 +55,9 @@ export const SELF_BILLED_SOURCES = Object.freeze(['self_invoice', 'purchase'])
 // the invoice the cooperative issues on a member's behalf at a payment: made by the payment,
 // never from the new draft's flyout (the list's filter only)
 export const MEMBER_SOURCES = Object.freeze(['member_settlement'])
-export const LIST_SOURCES = Object.freeze([...SOURCES, ...MEMBER_SOURCES, 'credit_note'])
+// the invoice a customer asks for a sale of the counter: made from the sale, never from the new draft's flyout
+export const RETAIL_SOURCES = Object.freeze(['retail_sale'])
+export const LIST_SOURCES = Object.freeze([...SOURCES, ...MEMBER_SOURCES, ...RETAIL_SOURCES, 'credit_note'])
 export const PAYMENT_METHODS = Object.freeze(Array.from({ length: 23 }, (_, index) => `MP${String(index + 1).padStart(2, '0')}`))
 export const RT_KINDS = Object.freeze(['sale', 'void', 'return'])
 export const RECEIPT_KINDS = Object.freeze(['RC', 'MC', 'NS'])

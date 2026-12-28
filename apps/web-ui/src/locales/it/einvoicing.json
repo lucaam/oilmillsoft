@@ -44,7 +44,8 @@
       "credit_note": "Nota di credito",
       "bulk_sale": "Vendita di sfuso",
       "purchase": "Autofattura acquisti",
-      "member_settlement": "Per conto del socio"
+      "member_settlement": "Per conto del socio",
+      "retail_sale": "Vendita al banco"
     },
     "receipt_kinds": {
       "RC": "Ricevuta di consegna",

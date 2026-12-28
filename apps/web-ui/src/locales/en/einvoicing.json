@@ -44,7 +44,8 @@
       "credit_note": "Credit note",
       "bulk_sale": "Bulk sale",
       "purchase": "Purchase self-invoice",
-      "member_settlement": "On the member's behalf"
+      "member_settlement": "On the member's behalf",
+      "retail_sale": "Counter sale"
     },
     "receipt_kinds": {
       "RC": "Delivery receipt",
