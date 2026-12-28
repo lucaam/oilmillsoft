@@ -420,6 +420,38 @@ def test_p21_admins_read_the_thresholds_and_add_a_version():
         assert (refused.status_code, refused.json()["code"]) == (400, "invalid_threshold"), bad
 
 
+def test_the_admins_set_a_compensation_rate_without_a_seed_only_with_its_source():
+    from oilmill.services.einvoicing import drafts
+
+    url = "/api/v1/regulatory-thresholds/"
+    admin = login(R.ROLE_ADMIN)
+    with pytest.raises(drafts.EInvoiceError) as missing:
+        drafts.compensation_rate(date(2027, 1, 2), "AGRI_COMPENSATION_OLIVES")
+    assert missing.value.code == "compensation_rate_missing"
+    to_set = admin.get(url).json()["to_set"]
+    assert to_set == [{"code": "AGRI_COMPENSATION_OLIVES", "unit": "PERCENT", "period": "operation"},
+                      {"code": "AGRI_COMPENSATION_OLIVE_OIL", "unit": "PERCENT", "period": "operation"}]
+
+    body = {"code": "AGRI_COMPENSATION_OLIVES", "value": "6.4", "valid_from": "2027-01-01", "source_title": "DM 12/5/1992",
+            "source_url": "https://www.gazzettaufficiale.it/"}
+    for bad, field in (({**body, "source_url": ""}, "source_url"), ({**body, "source_title": " "}, "source_title"),
+                       ({key: value for key, value in body.items() if key != "source_url"}, "source_url"),
+                       ({**body, "value": "0"}, "value"), ({**body, "value": "100.01"}, "value")):
+        refused = send(admin, "post", url, bad)
+        assert (refused.status_code, refused.json()["code"]) == (400, "invalid_threshold"), bad
+        assert field in refused.json()["errors"], bad
+    assert send(login(R.ROLE_OFFICE), "post", url, body).status_code == 403
+    assert not RegulatoryThreshold.objects.filter(code="AGRI_COMPENSATION_OLIVES").exists()
+
+    created = send(admin, "post", url, body)
+    assert created.status_code == 201, created.content
+    assert (created.json()["unit"], created.json()["period"], created.json()["value"]) == ("PERCENT", "operation", "6.4")
+    event = AuditEvent.objects.get(event_type="threshold.changed")
+    assert (event.actor, event.payload["code"], event.payload["action"]) == (admin.user, "AGRI_COMPENSATION_OLIVES", "created")
+    assert [row["code"] for row in admin.get(url).json()["to_set"]] == ["AGRI_COMPENSATION_OLIVE_OIL"]
+    assert drafts.compensation_rate(date(2027, 1, 2), "AGRI_COMPENSATION_OLIVES") == D("6.40")
+
+
 def test_p21_the_value_of_a_threshold_in_force_is_never_patched():
     superuser = login(R.ROLE_SUPERUSER)
     in_force = RegulatoryThreshold.objects.get(code="FASCICOLO_SELF_USE_MAX", valid_from__lte=date(2026, 11, 18))

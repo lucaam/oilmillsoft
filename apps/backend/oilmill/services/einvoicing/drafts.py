@@ -634,7 +634,7 @@ def compensation_rate(day, code=thresholds.AGRI_COMPENSATION_OLIVE_OIL):
     if value is None or value <= 0:
         what = "delle olive" if code == thresholds.AGRI_COMPENSATION_OLIVES else "dell'olio"
         raise EInvoiceError(409, "compensation_rate_missing",
-                            f"Percentuale di compensazione {what} non definita: si chiede al commercialista.", threshold=code)
+                            f"Percentuale di compensazione {what} non definita: inseriscila in Soglie di legge.", threshold=code)
     return Decimal(value).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
 
 

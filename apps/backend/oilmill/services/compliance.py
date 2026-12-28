@@ -1521,6 +1521,13 @@ def threshold_body(row, *, today=None):
     }
 
 
+def thresholds_to_set():
+    """The known codes without a version yet (``thresholds.UNSEEDED``): the page shows them to set."""
+    present = set(RegulatoryThreshold.objects.filter(code__in=list(thresholds.UNSEEDED)).values_list("code", flat=True))
+    return [{"code": code, "unit": unit, "period": period}
+            for code, (unit, period) in sorted(thresholds.UNSEEDED.items()) if code not in present]
+
+
 def thresholds_body():
     today = timezone.localdate()
     rows = list(RegulatoryThreshold.objects.order_by("code", "-valid_from"))
@@ -1567,11 +1574,14 @@ def create_threshold(data, *, actor):
     code = data.get("code") if isinstance(data.get("code"), str) else ""
     code = code.strip().upper()
     template = RegulatoryThreshold.objects.filter(code=code).order_by("-valid_from").first() if code else None
+    unseeded = code in thresholds.UNSEEDED
     if not code:
         errors["code"] = "Obbligatorio."
-    elif template is None and code not in thresholds.CODES:
+    elif template is None and code not in thresholds.CODES and not unseeded:
         errors["code"] = "Codice di soglia sconosciuto."
     value = _threshold_value(data, errors)
+    if unseeded and value is not None and not ZERO < value <= HUNDRED:
+        errors["value"] = "Una percentuale maggiore di 0 e al massimo 100."
     valid_from = _date_value(data.get("valid_from"), "valid_from", errors)
     if valid_from is None and "valid_from" not in errors:
         errors["valid_from"] = "Obbligatorio."
@@ -1583,16 +1593,22 @@ def create_threshold(data, *, actor):
         if not MIN_REASON <= len(reason) <= MAX_REASON:
             errors["reason"] = f"Una versione con una data passata richiede il motivo (da {MIN_REASON} a {MAX_REASON} caratteri)."
     texts = _threshold_texts(data, errors)
+    if unseeded:
+        # a value nobody verified before us: the source is what the next reader checks
+        for name in ("source_title", "source_url"):
+            if not texts.get(name) and name not in errors:
+                errors[name] = "Obbligatorio."
     if template is None and code in thresholds.CODES and "code" not in errors:
         errors["code"] = "Nessuna versione di questa soglia da cui ricavare unità e periodo."
     if errors:
         raise ComplianceError(400, errors.code("invalid_threshold"), "Soglia non valida.", errors=dict(errors))
+    unit, period = (template.unit, template.period) if template is not None else thresholds.UNSEEDED[code]
     exists = ComplianceError(409, "threshold_exists", "Esiste già una versione di questa soglia con la stessa data.")
     try:
         with transaction.atomic():
             if RegulatoryThreshold.objects.filter(code=code, valid_from=valid_from).exists():
                 raise exists
-            row = RegulatoryThreshold.objects.create(code=code, value=value, unit=template.unit, period=template.period,
+            row = RegulatoryThreshold.objects.create(code=code, value=value, unit=unit, period=period,
                                                      valid_from=valid_from, **texts)
             payload = {"threshold_id": row.id, "code": code, "action": "created", "retroactive": retroactive}
             if retroactive:

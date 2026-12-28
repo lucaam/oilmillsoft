@@ -339,7 +339,8 @@ class RegulatoryThresholdListView(APIView):
     permission_classes = [roles_required(*ADMINS)]
 
     def get(self, request):
-        return Response({"results": service.thresholds_body(), "today": timezone.localdate().isoformat()})
+        return Response({"results": service.thresholds_body(), "to_set": service.thresholds_to_set(),
+                         "today": timezone.localdate().isoformat()})
 
     def post(self, request):
         row = service.create_threshold(request.data, actor=request.user)

@@ -105,6 +105,14 @@ CODES = (
 )
 
 
+# the codes the law names without a value we could verify: never seeded, the ADMINS create their first
+# version with its source (unit and period from here, as the other codes take them from their versions)
+UNSEEDED = {
+    AGRI_COMPENSATION_OLIVES: ("PERCENT", "operation"),
+    AGRI_COMPENSATION_OLIVE_OIL: ("PERCENT", "operation"),
+}
+
+
 class ThresholdMissing(LookupError):
     """No threshold ``code`` in force on ``day``: a configuration error to fix, never a 0."""
 
