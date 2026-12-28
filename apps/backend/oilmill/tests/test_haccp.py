@@ -13,8 +13,9 @@ from decimal import Decimal
 import pytest
 from django.apps import apps as django_apps
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.db import close_old_connections
+from django.db import close_old_connections, connection
 from django.test import Client
+from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 
 from oilmill import realtime
@@ -971,3 +972,21 @@ def test_migration_0105_turns_the_voids_by_supersession_into_superseded_and_back
         assert not apps.get_model("oilmill", "NonConformityVersion").objects.exists()
     finally:
         migrate(leaf)
+
+
+@pytest.mark.parametrize(("path", "fields"), [
+    (DOCUMENTS, {}),
+    (TRAINING, {"kind": ComplianceDocument.KIND_TRAINING_CERTIFICATE, "person_name": PERSON, "title": "Corso HACCP"}),
+])
+def test_the_documents_are_paged_as_every_list_and_their_queries_never_grow(admin, django_assert_max_num_queries, path,
+                                                                          fields):
+    ComplianceDocumentFactory(**fields)
+    with CaptureQueriesContext(connection) as one:
+        body = admin.get(path).json()
+    assert ({"count", "next", "previous", "results", "warning_days"} <= set(body), body["count"], body["next"]) == (
+        True, 1, None)
+    for _ in range(4):
+        ComplianceDocumentFactory(**fields)
+    with django_assert_max_num_queries(len(one)):
+        body = admin.get(path, {"page_size": 2}).json()
+    assert (body["count"], len(body["results"]), body["next"] is not None) == (5, 2, True)

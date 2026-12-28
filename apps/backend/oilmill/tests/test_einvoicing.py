@@ -9,6 +9,7 @@ from decimal import Decimal
 import pytest
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import close_old_connections, connection
+from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 
 from oilmill.models import (
@@ -1046,3 +1047,24 @@ def test_the_events_of_an_invoice_on_a_members_behalf_reach_only_its_holders(mon
     with django_capture_on_commit_callbacks(execute=True):
         h.import_kind(member, "NS", errors=[("00404", "Fattura duplicata")])
     assert sent == [(f"user-{admin_user.id}", {"event": "einvoice.updated", "id": member.id, "status": "rejected"})]
+
+
+def _listed(client, url, params=None):
+    with CaptureQueriesContext(connection) as queries:
+        response = client.get(url, params or {})
+    assert response.status_code == 200, response.content
+    return len(queries), response.json()
+
+
+def test_the_list_is_paged_as_every_list_and_its_queries_never_grow(client, mill, django_assert_max_num_queries):
+    lines = [{"description": "Molitura", "unit_price": "10.40", "vat_rate": "4.00"}]
+    h.generated(h.free_draft(h.company_customer(), lines))
+    login(client, R.ROLE_OFFICE)
+    one, body = _listed(client, URL)
+    assert (set(body), body["count"], body["next"], body["previous"]) == ({"count", "next", "previous", "results"}, 1,
+                                                                          None, None)
+    for _ in range(4):
+        h.generated(h.free_draft(h.company_customer(), lines))
+    with django_assert_max_num_queries(one):
+        _many, body = _listed(client, URL, {"page_size": 2})
+    assert (body["count"], len(body["results"]), body["next"].endswith("page=2&page_size=2")) == (5, 2, True)

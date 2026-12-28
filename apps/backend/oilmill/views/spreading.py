@@ -53,12 +53,11 @@ from ..services import spreading
 from ..services.common import day_iso, iso
 from ..services.pomace import PomaceError, m3_text
 from .archive import ProtectedFileView, no_store
+from .common import paginate_rows
 from .policy_sections import section_view
 
 WRITE = capability("spreading.write")
 ADJUST = policy_roles("stock_adjustment_roles")
-DEFAULT_PAGE_SIZE = 25
-MAX_PAGE_SIZE = 200
 
 
 def _body(request):
@@ -76,14 +75,6 @@ def _int(request, name):
         return int(value)
     except (TypeError, ValueError):
         raise PomaceError(400, "invalid_parameter", f"Parametro non valido: {name}.", field=name) from None
-
-
-def _page(request, queryset, serialize):
-    number = max(1, _int(request, "page") or 1)
-    size = min(MAX_PAGE_SIZE, max(1, _int(request, "page_size") or DEFAULT_PAGE_SIZE))
-    start = (number - 1) * size
-    return {"count": queryset.count(), "page": number, "page_size": size,
-            "results": [serialize(row) for row in queryset[start:start + size]]}
 
 
 def _ha(value):
@@ -319,7 +310,7 @@ class NoticesView(APIView):
         comune = request.query_params.get("comune_code")
         if comune:
             queryset = queryset.filter(comune_code=comune)
-        return no_store(Response(_page(request, queryset, notice_payload)))
+        return no_store(paginate_rows(self, request, queryset, notice_payload))
 
     @idempotent(projection=NOTICE_PROJECTION)
     def post(self, request):
@@ -393,7 +384,7 @@ class EventsView(APIView):
 
     def get(self, request):
         queryset = _filtered_events(request).order_by("-spread_on", "-id")
-        return Response(_page(request, queryset, event_payload))
+        return paginate_rows(self, request, queryset, event_payload)
 
     @idempotent(projection=("id", "spread_on", "material", "m3", "notice", "warnings"))
     def post(self, request):

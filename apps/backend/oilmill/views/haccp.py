@@ -61,7 +61,7 @@ from ..services import haccp
 from ..services.common import CENT, iso, start_of, username
 from ..services.haccp import HaccpError
 from .archive import ProtectedFileView
-from .common import file_ref, flag, paginate_rows
+from .common import file_ref, flag, paginate, paginate_rows
 from .policy_sections import section_view
 
 # the fields of a multipart body that carry JSON (lists, objects, booleans)
@@ -473,7 +473,7 @@ def _superseded_prefetch():
     return Prefetch("superseded_documents", queryset=ComplianceDocument.objects.only("id", "superseded_by"))
 
 
-def _documents_response(request, *, personal):
+def _documents_response(view, request, *, personal):
     day = timezone.localdate()
     days = haccp.warning_days()
     queryset = haccp.documents_queryset(personal=personal).defer("file__content")
@@ -493,10 +493,11 @@ def _documents_response(request, *, personal):
         rows = [row for row in rows if row["status"] == wanted]
     # documents without an expiry after the ones that expire
     rows.sort(key=lambda row: (row["valid_to"] is None, row["valid_to"] or "", row["id"]))
-    data = {"count": len(rows), "results": rows, "warning_days": days}
+    response = paginate(view, request, rows, list)
+    response.data["warning_days"] = days
     if not personal:
-        data["training"] = haccp.documents_counts(haccp.documents_queryset(personal=True), day, days)
-    return Response(data)
+        response.data["training"] = haccp.documents_counts(haccp.documents_queryset(personal=True), day, days)
+    return response
 
 
 class DocumentsView(APIView):
@@ -507,7 +508,7 @@ class DocumentsView(APIView):
     personal = False
 
     def get(self, request):
-        return _documents_response(request, personal=self.personal)
+        return _documents_response(self, request, personal=self.personal)
 
     def post(self, request):
         document = haccp.record_document(_body(request), actor=request.user, file=_upload(request, "file"),

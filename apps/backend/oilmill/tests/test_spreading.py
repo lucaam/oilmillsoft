@@ -12,6 +12,7 @@ import pytest
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import close_old_connections, connection
 from django.test import Client
+from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 
 from oilmill.models import (
@@ -33,6 +34,7 @@ from oilmill.tests.factories import (
     CustomerFactory,
     ProcessingLineFactory,
     ProtectedFileFactory,
+    SpreadingEventFactory,
     SpreadingNoticeFactory,
     SpreadingNoticePlotFactory,
     SpreadingParcelFactory,
@@ -629,3 +631,19 @@ def test_12_a_wet_pomace_exit_spread_on_a_plot_is_reversed_only_after_voiding_it
     assert h.post(admin, f"{EVENTS}{recorded.json()['id']}/void/", {"reason": h.REASON}).status_code == 200
     assert (office.get(movement).json()["reversible"], office.get(movement).json()["spreading_event_id"]) == (True, None)
     assert h.post(admin, f"{movement}reverse/", {"reason": h.REASON}).status_code == 201
+
+
+@pytest.mark.parametrize(("path", "add"), [
+    (NOTICES, lambda: SpreadingNoticeFactory(rule_set=SpreadingRuleSet.objects.get(region="national"))),
+    (EVENTS, SpreadingEventFactory),
+])
+def test_the_lists_are_paged_as_every_list_and_their_queries_never_grow(office, django_assert_max_num_queries, path, add):
+    add()
+    with CaptureQueriesContext(connection) as one:
+        body = office.get(path).json()
+    assert (set(body), body["count"], body["next"]) == ({"count", "next", "previous", "results"}, 1, None)
+    for _ in range(4):
+        add()
+    with django_assert_max_num_queries(len(one)):
+        body = office.get(path, {"page_size": 2}).json()
+    assert (body["count"], len(body["results"]), body["next"] is not None) == (5, 2, True)

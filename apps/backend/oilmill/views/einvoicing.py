@@ -80,12 +80,10 @@ from ..services.common import text, username
 from ..services.einvoicing import amounts, courtesy, drafts, issue, rt, starts, tables
 from ..services.einvoicing.common import EInvoiceError, iso, price_text, quantity_text
 from .archive import ProtectedFileView, no_store
-from .common import int_param, request_body
+from .common import int_param, paginate_rows, request_body
 from .credits import document_brief
 from .policy_sections import section_view
 
-DEFAULT_PAGE_SIZE = 25
-MAX_PAGE_SIZE = 200
 SEARCH_MAX_LENGTH = 100
 # what @idempotent keeps of a successful body: ids, states, numbers, dates, amounts and codes
 EINVOICE_PROJECTION = ("id", "status", "document_type", "source", "series", "year", "number", "number_text", "issued_on",
@@ -107,14 +105,6 @@ def _date_param(request, name):
         return date.fromisoformat(value)
     except ValueError:
         raise EInvoiceError(400, "invalid_date", f"Data non valida (AAAA-MM-GG): {name}.", field=name) from None
-
-
-def _page(request, queryset, serialize):
-    page = max(1, int_param(request, "page") or 1)
-    size = min(MAX_PAGE_SIZE, max(1, int_param(request, "page_size") or DEFAULT_PAGE_SIZE))
-    start = (page - 1) * size
-    return {"count": queryset.count(), "page": page, "page_size": size,
-            "results": [serialize(row) for row in queryset[start:start + size]]}
 
 
 # --- payloads -----------------------------------------------------------------------------------
@@ -373,7 +363,7 @@ class EInvoicesView(APIView):
                 status__in=[EInvoice.STATUS_DRAFT, EInvoice.STATUS_REJECTED, EInvoice.STATUS_DISCARDED]).filter(
                 Q(recipient_snapshot__courtesy_copy=True) | Q(self_invoice=True)
                 | Q(status=EInvoice.STATUS_ISSUED_NOT_DELIVERED))
-        return Response(_page(request, queryset, einvoice_brief))
+        return paginate_rows(self, request, queryset, einvoice_brief)
 
     @idempotent(projection=EINVOICE_PROJECTION)
     def post(self, request):

@@ -81,13 +81,11 @@ from ..services.common import iso, start_of, text, username
 from ..services.pomace import PomaceError, m3_text
 from .archive import ProtectedFileView
 from .bottling import _note_queryset, note_payload
-from .common import int_param, paginate_rows
+from .common import int_param, paginate, paginate_rows
 from .spreading import urlpatterns as spreading_urlpatterns
 
 PM = PomaceMovement
 VWM = VegetationWaterMovement
-DEFAULT_PAGE_SIZE = 25
-MAX_PAGE_SIZE = 200
 POMACE = capability("byproducts.pomace")
 ADJUST = policy_roles("stock_adjustment_roles")
 ADJUST_WRITES = policy_roles("stock_adjustment_roles", read=STAFF)
@@ -118,14 +116,6 @@ def date_param(request, name):
     if value in (None, ""):
         return None
     return pomace.parse_day(value, name, allow_future=True)
-
-
-def page(request, queryset, serialize):
-    number = max(1, int_param(request, "page") or 1)
-    size = min(MAX_PAGE_SIZE, max(1, int_param(request, "page_size") or DEFAULT_PAGE_SIZE))
-    start = (number - 1) * size
-    rows = list(queryset[start:start + size])
-    return {"count": queryset.count(), "page": number, "page_size": size, "results": serialize(rows)}
 
 
 def customer_ref(customer):
@@ -245,7 +235,7 @@ class MovementsView(APIView):
             queryset = queryset.filter(occurred_at__gte=start_of(date_from))
         if date_to:
             queryset = queryset.filter(occurred_at__lte=pomace.end_of(date_to))
-        return Response(page(request, queryset, movement_payloads))
+        return paginate(self, request, queryset, movement_payloads)
 
 
 class MovementDetailView(APIView):
@@ -357,7 +347,7 @@ class InventoriesView(APIView):
     permission_classes = [POMACE]
 
     def get(self, request):
-        return Response(page(request, _inventories_queryset().order_by("-counted_on", "-id"), inventory_payloads))
+        return paginate(self, request, _inventories_queryset().order_by("-counted_on", "-id"), inventory_payloads)
 
     @idempotent(projection=("id", "counted_on", "theoretical_kg", "physical_kg", "difference_kg", "movement_id", "code"))
     def post(self, request):
@@ -396,13 +386,30 @@ class InventoryReportView(ProtectedFileView):
 # --- partite ------------------------------------------------------------------------------------
 
 
-def partita_payload(ticket, policy):
-    rows = PM.objects.filter(ticket_id=ticket.id).order_by().values("kind").annotate(total=Sum("kg"))
-    totals = {row["kind"]: row["total"] for row in rows}
-    produced = (PM.objects.filter(ticket_id=ticket.id, kind=PM.KIND_THEORETICAL_PRODUCTION, reversed_by__isnull=True)
-                .order_by().aggregate(total=Sum("kg"))["total"])
-    returned = (PM.objects.filter(ticket_id=ticket.id, kind=PM.KIND_CUSTOMER_RETURN, reversed_by__isnull=True)
-                .order_by().aggregate(total=Sum("kg"))["total"])
+def _partite_totals(ticket_ids):
+    """``({ticket_id: {kind: kg}}, {ticket_id: {kind: kg}})``: every movement, and the live production and returns."""
+    every, live = {}, {}
+    for row in PM.objects.filter(ticket_id__in=ticket_ids).order_by().values("ticket_id", "kind").annotate(total=Sum("kg")):
+        every.setdefault(row["ticket_id"], {})[row["kind"]] = row["total"]
+    for row in (PM.objects.filter(ticket_id__in=ticket_ids, reversed_by__isnull=True,
+                                  kind__in=(PM.KIND_THEORETICAL_PRODUCTION, PM.KIND_CUSTOMER_RETURN))
+                .order_by().values("ticket_id", "kind").annotate(total=Sum("kg"))):
+        live.setdefault(row["ticket_id"], {})[row["kind"]] = row["total"]
+    return every, live
+
+
+def partita_payloads(tickets, policy):
+    every, live = _partite_totals([ticket.id for ticket in tickets])
+    return [partita_payload(ticket, policy, totals=every.get(ticket.id, {}), live=live.get(ticket.id, {}))
+            for ticket in tickets]
+
+
+def partita_payload(ticket, policy, *, totals=None, live=None):
+    if totals is None:
+        every, alive = _partite_totals([ticket.id])
+        totals, live = every.get(ticket.id, {}), alive.get(ticket.id, {})
+    produced = live.get(PM.KIND_THEORETICAL_PRODUCTION)
+    returned = live.get(PM.KIND_CUSTOMER_RETURN)
     credit = getattr(ticket, "credit", None)
     warning = pomace.value_warning(ticket, cash_amount=getattr(credit, "amount_due", None), policy=policy)
     return {
@@ -433,8 +440,9 @@ class PartiteView(APIView):
         if (request.query_params.get("customer_keeps") or "").lower() in ("1", "true"):
             produced = produced.filter(owner__isnull=False)
         ids = produced.filter(campaign=Campaign.current()).values_list("ticket_id", flat=True)
-        queryset = QueueTicket.objects.filter(pk__in=ids).select_related("customer", "campaign").order_by("-queue_number")
-        return Response(page(request, queryset, lambda rows: [partita_payload(row, policy) for row in rows]))
+        queryset = (QueueTicket.objects.filter(pk__in=ids).select_related("customer", "campaign", "credit")
+                    .order_by("-queue_number"))
+        return paginate(self, request, queryset, lambda rows: partita_payloads(rows, policy))
 
 
 class PartitaView(APIView):
@@ -597,7 +605,7 @@ class WaterMovementsView(APIView):
         container_id = int_param(request, "container_id")
         if container_id is not None:
             queryset = queryset.filter(container_id=container_id)
-        return Response(page(request, queryset, water_payloads))
+        return paginate(self, request, queryset, water_payloads)
 
     @idempotent(projection=MOVEMENT_PROJECTION)
     def post(self, request):

@@ -12,6 +12,7 @@ import pytest
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import close_old_connections, connection
 from django.test import Client
+from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 
 from oilmill.models import (
@@ -33,7 +34,14 @@ from oilmill.services import queue as queue_service
 from oilmill.services.sian import review
 from oilmill.tests import wgs_helpers as h
 from oilmill.tests.adm3_helpers import mill_data
-from oilmill.tests.factories import CustomerFactory, PomaceMovementFactory, QueueTicketFactory, WeighingFactory
+from oilmill.tests.factories import (
+    CustomerFactory,
+    PomaceInventoryFactory,
+    PomaceMovementFactory,
+    QueueTicketFactory,
+    VegetationWaterMovementFactory,
+    WeighingFactory,
+)
 
 pytestmark = pytest.mark.django_db
 D = Decimal
@@ -571,3 +579,24 @@ def test_the_missing_pomace_needs_the_percentage_and_a_completed_milling(admin):
     assert h.post(admin, MISSING, {"milling_batch_id": 999999, "reason": h.REASON}).json()["code"] == "invalid_milling"
     assert h.post(admin, MISSING, {"milling_batch_id": batch.id, "reason": "corto"}).json()["code"] == "reason_required"
     assert not PM.objects.filter(milling_batch=batch).exists()
+
+
+@pytest.mark.parametrize(("path", "add"), [
+    ("/api/v1/pomace/movements/", PomaceMovementFactory),
+    (INVENTORIES, PomaceInventoryFactory),
+    ("/api/v1/pomace/partite/", PomaceMovementFactory),
+    ("/api/v1/vegetation-water/movements/", VegetationWaterMovementFactory),
+    (MISSING, lambda: h.complete(olives="1000.00")),
+])
+def test_the_lists_are_paged_as_every_list_and_their_queries_never_grow(office, django_assert_max_num_queries, path, add):
+    if path == MISSING:
+        AdminPolicy.objects.filter(pk=1).update(sian_pomace_percent=None)
+    add()
+    with CaptureQueriesContext(connection) as one:
+        body = office.get(path).json()
+    assert (set(body), body["count"], body["next"]) == ({"count", "next", "previous", "results"}, 1, None)
+    for _ in range(4):
+        add()
+    with django_assert_max_num_queries(len(one)):
+        body = office.get(path, {"page_size": 2}).json()
+    assert (body["count"], len(body["results"]), body["next"] is not None) == (5, 2, True)

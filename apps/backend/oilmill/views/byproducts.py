@@ -51,13 +51,11 @@ from ..permissions import ADMINS, STAFF, policy_roles, roles_required
 from ..services import byproducts, pricing
 from ..services.byproducts import ByProductError, weight_text
 from ..services.common import iso, quantize, text, username
-from .common import flag, int_param, request_body
+from .common import flag, int_param, paginate_rows, request_body
 from .credits import document_brief
 from .policy_sections import section_view
 
 BM = ByProductMovement
-DEFAULT_PAGE_SIZE = 25
-MAX_PAGE_SIZE = 200
 # what @idempotent keeps of a successful body: ids, kinds, units, kg, amounts and codes
 MOVEMENT_PROJECTION = ("id", "product_id", "kind", "direction", "units", "kg", "reverses_id", "sale_id")
 SALE_PROJECTION = ("id", "customer_id", "amount", "method", "sold_on", "fiscal_document_id", "voided_at", "warnings")
@@ -71,19 +69,6 @@ def _date_param(request, name):
         return date.fromisoformat(value)
     except ValueError:
         raise ByProductError(400, "invalid_date", f"Data non valida (AAAA-MM-GG): {name}.", field=name) from None
-
-
-def _paging(request):
-    page = max(1, int_param(request, "page") or 1)
-    size = min(MAX_PAGE_SIZE, max(1, int_param(request, "page_size") or DEFAULT_PAGE_SIZE))
-    return page, size
-
-
-def _page(request, queryset, serialize):
-    page, size = _paging(request)
-    start = (page - 1) * size
-    return {"count": queryset.count(), "page": page, "page_size": size,
-            "results": [serialize(row) for row in queryset[start:start + size]]}
 
 
 # --- payloads -----------------------------------------------------------------------------------
@@ -259,7 +244,7 @@ class ProductMovementsView(APIView):
         if not ByProduct.objects.filter(pk=pk).exists():
             raise ByProductError(404, "not_found", "Articolo non trovato.")
         queryset = _movements_queryset().filter(product_id=pk).order_by("-occurred_at", "-id")
-        return Response(_page(request, queryset, movement_payload))
+        return paginate_rows(self, request, queryset, movement_payload)
 
     @idempotent(projection=MOVEMENT_PROJECTION)
     def post(self, request, pk):
@@ -337,7 +322,7 @@ class SalesView(APIView):
         if flag(request, "without_document"):
             queryset = queryset.filter(voided_at__isnull=True).filter(
                 Q(fiscal_document__isnull=True) | ~FiscalDocument.certifying_q("fiscal_document__"))
-        return Response(_page(request, queryset.order_by("-sold_on", "-id"), sale_payload))
+        return paginate_rows(self, request, queryset.order_by("-sold_on", "-id"), sale_payload)
 
     @idempotent(projection=SALE_PROJECTION)
     def post(self, request):
