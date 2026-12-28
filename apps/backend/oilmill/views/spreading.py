@@ -48,7 +48,7 @@ from rest_framework.views import APIView
 
 from ..idempotency import idempotent
 from ..models import SpreadingEvent, SpreadingNotice, SpreadingOrdinance, SpreadingParcel
-from ..permissions import capability, policy_roles
+from ..permissions import STAFF, capability, policy_roles
 from ..services import spreading
 from ..services.common import day_iso, iso
 from ..services.pomace import PomaceError, m3_text
@@ -226,10 +226,17 @@ class StatusView(APIView):
 
 
 class RuleSetsView(APIView):
-    permission_classes = [WRITE]
+    """GET (STAFF): the regional rules; POST (ADMINS): a new dated version of a region's."""
+
+    permission_classes = [capability("spreading.policy", read=STAFF)]
 
     def get(self, request):
         return Response(spreading.rule_sets())
+
+    @idempotent(projection=("id", "region", "valid_from"))
+    def post(self, request):
+        rule_set = spreading.create_rule_set(_body(request), actor=request.user)
+        return Response(spreading.rule_set_body(rule_set), status=status.HTTP_201_CREATED)
 
 
 class ParcelsView(APIView):

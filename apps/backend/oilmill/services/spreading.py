@@ -96,7 +96,7 @@ from ..models import (
     VegetationWaterContainer,
     VegetationWaterMovement,
 )
-from . import staff_alerts, thresholds
+from . import numbering, staff_alerts, thresholds
 from .audit import record as audit
 from .common import as_id, user_or_none
 from .pomace import PomaceError, clean_reason, m3, m3_text, parse_day, parse_decimal, store_file, text_field
@@ -357,6 +357,75 @@ def status(policy=None, *, on=None) -> dict:
 
 def rule_sets() -> list:
     return [rule_set_body(row) for row in SpreadingRuleSet.objects.order_by("region", "-valid_from")]
+
+
+LIMIT_MAX = Decimal("99999.999")
+
+
+def _days(data, field):
+    value = data.get(field)
+    if isinstance(value, str) and value.strip().isdigit():
+        value = int(value)
+    if not isinstance(value, int) or isinstance(value, bool) or not 0 <= value <= 366:
+        raise PomaceError(400, "invalid_days", "Numero di giorni non valido.", field=field)
+    return value
+
+
+def _rule_set_values(data):
+    values = {"region": text_field(data, "region", 32, required=True), "name": text_field(data, "name", 120, required=True),
+              "valid_from": parse_day(data.get("valid_from"), "valid_from", allow_future=True),
+              "notice_lead_days": _days(data, "notice_lead_days"), "storage_max_days": _days(data, "storage_max_days"),
+              "source_title": text_field(data, "source_title", 200, required=True, code="source_required"),
+              "source_url": text_field(data, "source_url", 500, required=True, code="source_required"),
+              "notes": text_field(data, "notes", 2000)}
+    if not values["source_url"].lower().startswith(("http://", "https://")):
+        raise PomaceError(400, "invalid_url", "L'indirizzo della fonte inizia con http:// o https://.", field="source_url")
+    for field in SpreadingRuleSet.LIMIT_FIELDS:
+        values[field] = parse_decimal(data.get(field), field, places=3, maximum=LIMIT_MAX, allow_zero=True, required=False)
+    mode = data.get("year_mode")
+    if mode not in (SpreadingRuleSet.YEAR_ROLLING, SpreadingRuleSet.YEAR_FIXED):
+        raise PomaceError(400, "invalid_year_mode", "Anno non valido: rolling_365 o fixed.", field="year_mode")
+    values["year_mode"], values["year_start_month"], values["year_start_day"] = mode, None, None
+    if mode == SpreadingRuleSet.YEAR_FIXED:
+        month, day = as_id(data.get("year_start_month")), as_id(data.get("year_start_day"))
+        try:
+            date(2001, month or 0, day or 0)
+        except (TypeError, ValueError):
+            raise PomaceError(400, "invalid_year_start", "Giorno e mese d'inizio dell'anno non validi.",
+                              field="year_start_month") from None
+        values["year_start_month"], values["year_start_day"] = month, day
+    return values
+
+
+def lock_rule_sets(region) -> list:
+    """The versions of ``region``'s rules, newest first, read under the region's counter row: two new
+    versions at once never both close the same one (a lock on the versions would not see a new one)."""
+    numbering.lock(f"spreading-rules:{region}")
+    return list(SpreadingRuleSet.objects.select_for_update().filter(region=region).order_by("-valid_from"))
+
+
+def create_rule_set(data, *, actor):
+    """A new version of a region's rules from ``valid_from``: the version in force until then ends the day
+    before. Only after the region's last version; a version already in force needs a ``reason``."""
+    data = data if isinstance(data, dict) else {}
+    values = _rule_set_values(data)
+    reason = clean_reason(data.get("reason")) if values["valid_from"] < timezone.localdate() else ""
+    with transaction.atomic():
+        versions = lock_rule_sets(values["region"])
+        previous = versions[0] if versions else None
+        if previous is not None and values["valid_from"] <= previous.valid_from:
+            raise PomaceError(409, "rule_set_not_after_previous", "La nuova versione deve iniziare dopo l'ultima della regione.",
+                              field="valid_from", previous_valid_from=previous.valid_from.isoformat())
+        if previous is not None and (previous.valid_to is None or previous.valid_to >= values["valid_from"]):
+            previous.valid_to = values["valid_from"] - timedelta(days=1)
+            previous.save(update_fields=["valid_to"])
+        rule_set = SpreadingRuleSet.objects.create(verified=False, **values)
+        audit("spreading.rule_set_created", {"rule_set_id": rule_set.pk, "region": rule_set.region,
+                                             "valid_from": rule_set.valid_from.isoformat(),
+                                             "previous_id": previous.pk if previous else None, "reason": reason},
+              actor=actor, target=rule_set, after=rule_set_body(rule_set))
+        publish(actor, rule_set_id=rule_set.pk)
+    return rule_set
 
 
 def parcel_usage(parcel, *, on=None, policy=None) -> dict:

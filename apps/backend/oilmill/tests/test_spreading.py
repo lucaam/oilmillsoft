@@ -26,6 +26,7 @@ from oilmill.models import (
     VegetationWaterMovement,
 )
 from oilmill.services import pdf, spreading, vegetation_water
+from oilmill.services.pomace import PomaceError
 from oilmill.tests import wgs_helpers as h
 from oilmill.tests.adm3_helpers import mill_data
 from oilmill.tests.factories import (
@@ -118,6 +119,70 @@ def test_the_status_with_the_national_rules(office):
     assert status["limits"] == {WATER: "80.000", POMACE: None}
     assert status["rule_set"]["year_mode"] == "rolling_365" and status["rule_set"]["verified"] is False
     assert {row["region"] for row in office.get("/api/v1/spreading/rule-sets/").json()} >= {"national", "campania"}
+
+
+RULE_SETS = "/api/v1/spreading/rule-sets/"
+CAMPANIA_2027 = {
+    "region": "campania", "name": "Campania, delibera 2027", "valid_from": "2027-01-01",
+    "av_traditional_m3_ha": "40.000", "av_continuous_m3_ha": "70.000", "av_mixed_m3_ha": "40.000",
+    "wet_pomace_traditional_m3_ha": "10.000", "wet_pomace_continuous_m3_ha": "15.000", "notice_lead_days": 30,
+    "storage_max_days": 30, "year_mode": "fixed", "year_start_month": 9, "year_start_day": 1,
+    "source_title": "Regione Campania, DGR 2027", "source_url": "https://www.regione.campania.it/dgr-2027.pdf",
+}
+
+
+def test_an_administrator_adds_a_dated_version_of_the_regional_rules(admin):
+    previous = SpreadingRuleSet.objects.get(region="campania")
+    response = h.post(admin, RULE_SETS, CAMPANIA_2027)
+    assert response.status_code == 201, response.json()
+    created = response.json()
+    assert (created["region"], created["valid_from"], created["valid_to"], created["av_continuous_m3_ha"],
+            created["verified"]) == ("campania", "2027-01-01", None, "70.000", False)
+    previous.refresh_from_db()
+    assert previous.valid_to == date(2026, 12, 31)
+    assert spreading.rule_set_in_force("campania", on=date(2026, 12, 31)).pk == previous.pk
+    assert spreading.rule_set_in_force("campania", on=date(2027, 1, 1)).pk == created["id"]
+    event = AuditEvent.objects.get(event_type="spreading.rule_set_created")
+    assert (event.payload["rule_set_id"], event.payload["region"], event.payload["previous_id"]) == (
+        created["id"], "campania", previous.pk)
+
+
+@pytest.mark.parametrize(("change", "status", "code"), [
+    ({"valid_from": "2006-01-01", "reason": "Versione della guida tecnica corretta"}, 409, "rule_set_not_after_previous"),
+    ({"valid_from": "2026-11-01"}, 400, "reason_required"),
+    ({"source_url": ""}, 400, "source_required"),
+    ({"source_url": "ftp://regione"}, 400, "invalid_url"),
+    ({"year_mode": "fixed", "year_start_month": None}, 400, "invalid_year_start"),
+    ({"notice_lead_days": -1}, 400, "invalid_days"),
+    ({"av_continuous_m3_ha": "1.0001"}, 400, "invalid_decimal"),
+    ({"region": ""}, 400, "invalid_text"),
+])
+def test_the_refused_versions_of_the_rules(admin, change, status, code):
+    response = h.post(admin, RULE_SETS, {**CAMPANIA_2027, **change})
+    assert (response.status_code, response.json()["code"]) == (status, code), response.json()
+    assert SpreadingRuleSet.objects.filter(region="campania").count() == 1
+
+
+def test_only_the_administrators_add_a_version_of_the_rules(office):
+    assert h.post(office, RULE_SETS, CAMPANIA_2027).status_code == 403
+    assert office.get(RULE_SETS).status_code == 200
+    assert SpreadingRuleSet.objects.filter(region="campania").count() == 1
+
+
+@pytest.mark.django_db(transaction=True)
+def test_two_new_versions_of_the_rules_at_once_close_each_other_in_order(monkeypatch):
+    from oilmill.tests.lock_helpers import interleave
+
+    h.setup(monkeypatch)
+    january = ("january", lambda: spreading.create_rule_set(CAMPANIA_2027, actor=None), [(spreading, "lock_rule_sets")])
+    february = ("february", lambda: spreading.create_rule_set({**CAMPANIA_2027, "valid_from": "2027-02-01"}, actor=None),
+                [(spreading, "lock_rule_sets")])
+    result = interleave(monkeypatch, january, february, refusals=(PomaceError,))
+    assert result["errors"] == []
+    assert (result["outcomes"], result["overlap"]) == ({"january": "ok", "february": "ok"}, "follower_waiting")
+    chain = list(SpreadingRuleSet.objects.filter(region="campania").order_by("valid_from")
+                 .values_list("valid_from", "valid_to"))
+    assert chain == [(date(2006, 1, 1), date(2026, 12, 31)), (date(2027, 1, 1), date(2027, 1, 31)), (date(2027, 2, 1), None)]
 
 
 def test_s08_the_notice_is_sent_at_least_30_days_before(monkeypatch, office):
