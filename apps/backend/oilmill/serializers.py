@@ -344,6 +344,8 @@ def staff_summaries_context(request, customer_ids, *, staff=None) -> dict:
 
         staff = request is not None and has_role(request.user, *STAFF)
     context = {STAFF_READER: bool(staff)}
+    if request is not None:
+        context["request"] = request
     if staff:
         from .services import compliance, credits
 
@@ -854,12 +856,28 @@ class WeighingSerializer(StaffReaderMixin, serializers.ModelSerializer):
     receipt_number = serializers.SerializerMethodField()
     public_token = serializers.SerializerMethodField()
     customer_document = serializers.SerializerMethodField()
+    # whether the reader may write the customer's document now (the rules of its PUT)
+    customer_document_editable = serializers.SerializerMethodField()
     compliance = serializers.SerializerMethodField()
     customer_credit = serializers.SerializerMethodField()
 
     def get_customer_document(self, obj):
         date = obj.customer_document_date
         return {"number": obj.customer_document_number, "date": date.isoformat() if date else None}
+
+    def get_customer_document_editable(self, obj):
+        from .services.compliance import customer_document_editable
+
+        return customer_document_editable(obj, self._reader_role())
+
+    def _reader_role(self):
+        """The reader's role, once per serializer (with many=True one child serializes every row)."""
+        if not hasattr(self, "_role"):
+            from .permissions import user_role
+
+            request = self.context.get("request")
+            self._role = user_role(request.user) if request is not None else None
+        return self._role
 
     def get_provenance(self, obj):
         return {
@@ -926,6 +944,7 @@ class WeighingSerializer(StaffReaderMixin, serializers.ModelSerializer):
             "receipt_number",
             "public_token",
             "customer_document",
+            "customer_document_editable",
             "compliance",
             "customer_credit",
             # wave H (H0-2), read-only: "third_party" or "own" (set by the own account's services), and
