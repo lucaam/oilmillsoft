@@ -34,7 +34,7 @@ from ..serializers import (
 from ..services import compliance, credits, stock
 from ..services import oil as oil_service
 from ..services import queue as queue_service
-from ..services.partita import GROUP_FIELDS, PartitaError, partita_group_key
+from ..services.partita import GROUP_FIELDS, PartitaError, group_identity, group_of
 
 User = get_user_model()
 from .common import (
@@ -377,7 +377,7 @@ class QueueTicketViewSet(StaffSummariesViewMixin, viewsets.ModelViewSet):
         # make a group of their own)
         groups = {}
         for row in rows:
-            key = (row["customer"], partita_group_key(SimpleNamespace(**{field: row[field] for field in GROUP_FIELDS})))
+            key = (row["customer"], group_identity(SimpleNamespace(**{field: row[field] for field in GROUP_FIELDS})))
             merged = groups.get(key)
             if merged is None:
                 groups[key] = dict(row)
@@ -385,7 +385,8 @@ class QueueTicketViewSet(StaffSummariesViewMixin, viewsets.ModelViewSet):
             merged["total_kg"] = (merged["total_kg"] or 0) + (row["total_kg"] or 0)
             merged["weighings_count"] += row["weighings_count"]
             merged["weighing_ids"] = [*merged["weighing_ids"], *row["weighing_ids"]]
-            merged["first_weighing_id"] = min(merged["first_weighing_id"], row["first_weighing_id"])
+            if row["first_weighing_id"] < merged["first_weighing_id"]:  # the name as the first delivery has it
+                merged.update({field: row[field] for field in GROUP_FIELDS}, first_weighing_id=row["first_weighing_id"])
             if row["first_validated"] is not None and (merged["first_validated"] is None or row["first_validated"] < merged["first_validated"]):
                 merged["first_validated"] = row["first_validated"]
         ordered = sorted(
@@ -397,7 +398,7 @@ class QueueTicketViewSet(StaffSummariesViewMixin, viewsets.ModelViewSet):
         customers = {c.id: c for c in Customer.objects.filter(id__in={customer_id for (customer_id, _key), _row in ordered})}
 
         results = []
-        for (cid, key), item in ordered:
+        for (cid, _key), item in ordered:
             cust = customers.get(cid)
             if not cust:
                 continue
@@ -417,7 +418,7 @@ class QueueTicketViewSet(StaffSummariesViewMixin, viewsets.ModelViewSet):
                     "weighings_count": item.get("weighings_count", 0),
                     "due_date": due_date,
                     "is_overdue": bool(due_date and due_date <= timezone.now()),
-                    "group": dict(zip(GROUP_FIELDS, key, strict=True)),
+                    "group": group_of(SimpleNamespace(**{field: item[field] for field in GROUP_FIELDS})),
                 }
             )
 

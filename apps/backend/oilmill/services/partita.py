@@ -100,13 +100,24 @@ class PartitaError(ValueError):
         self.code = code
 
 
+def _denomination(name) -> str:
+    """A DOP/IGP name as typed, blanks collapsed ("Terra di Bari")."""
+    return " ".join((name or "").split())
+
+
 def partita_group_key(weighing) -> tuple:
-    """(is_organic, certification, certification_name) of a delivery: weighings with
-    different keys never share a partita, and the queue suggests one partita per (customer,
-    key). The name counts only with a certification, and blanks around it do not."""
+    """(is_organic, certification, certification_name) of a delivery, the name as typed: the name
+    counts only with a certification, and blanks around it do not."""
     certification = (weighing.certification or "").strip().lower()
-    name = (weighing.certification_name or "").strip() if certification else ""
+    name = _denomination(weighing.certification_name) if certification else ""
     return (bool(weighing.is_organic), certification, name)
+
+
+def group_identity(weighing) -> tuple:
+    """``partita_group_key`` whatever the case of the name: weighings with different identities never
+    share a partita, and the queue suggests one partita per (customer, identity)."""
+    is_organic, certification, name = partita_group_key(weighing)
+    return (is_organic, certification, name.casefold())
 
 
 def group_of(weighing) -> dict:
@@ -116,7 +127,7 @@ def group_of(weighing) -> dict:
 
 def matches_group(weighing, group) -> bool:
     """``group``: a dict with any of GROUP_FIELDS (the keys given must all match)."""
-    key = group_of(weighing)
+    key = dict(zip(GROUP_FIELDS, group_identity(weighing), strict=True))
     for field in GROUP_FIELDS:
         if field not in group:
             continue
@@ -126,7 +137,7 @@ def matches_group(weighing, group) -> bool:
         elif field == "certification":
             wanted = (wanted or "").strip().lower()
         else:
-            wanted = (wanted or "").strip() if key["certification"] else ""
+            wanted = _denomination(wanted).casefold() if key["certification"] else ""
         if key[field] != wanted:
             return False
     return True
@@ -139,7 +150,7 @@ def _locked(weighings):
 
 
 def _check_group(weighings):
-    keys = {partita_group_key(weighing) for weighing in weighings}
+    keys = {group_identity(weighing) for weighing in weighings}
     if len(keys) > 1:
         raise PartitaError(
             "Una partita non mescola olive biologiche e convenzionali, né olive DOP/IGP con altre: "

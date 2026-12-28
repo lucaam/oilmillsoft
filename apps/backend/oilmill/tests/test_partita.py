@@ -139,3 +139,19 @@ def test_the_partita_migration_moves_the_one_to_one_and_rolls_back():
         assert apps.get_model("oilmill", "Weighing").objects.filter(pk=second.pk).exists()  # no delivery lost
     finally:
         migrate(leaf)
+
+
+@pytest.mark.django_db
+def test_the_denomination_of_a_dop_is_one_group_whatever_its_case_and_spaces(client):
+    from oilmill.tests.adm2_helpers import login
+
+    customer = CustomerFactory()
+    typed = WeighingFactory(customer=customer, certification="dop", certification_name="Terra di Bari")
+    retyped = WeighingFactory(customer=customer, certification="dop", certification_name="  terra  DI bari ")
+
+    [suggestion] = login(client, UserProfile.ROLE_OFFICE).get("/api/v1/queue-tickets/suggestions/").json()
+    ticket = create_partita(customer, [typed, retyped], status=QueueTicket.STATUS_QUEUED)
+
+    assert suggestion["group"] == {"is_organic": False, "certification": "dop", "certification_name": "Terra di Bari"}
+    assert sorted(suggestion["weighing_ids"]) == sorted([typed.id, retyped.id])
+    assert ticket.weighings.count() == 2

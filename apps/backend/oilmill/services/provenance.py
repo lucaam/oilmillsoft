@@ -27,7 +27,7 @@ from ..models import Cultivar, QueueTicket, Weighing, WeighingParcel
 from ..permissions import ADMINS, STAFF, user_role
 from ..preconditions import check_version
 from .audit import record as audit
-from .partita import partita_group_key
+from .partita import group_identity
 from .weighings import LifecycleError, check_own_intake, lock_own_intake, own_intake_edited, provenance_snapshot
 
 MAX_PARCELS = 20
@@ -191,14 +191,14 @@ def update(pk, data, *, actor, expected_version=None):
             return weighing, False
         changed = [*fields, *(["parcels"] if current_parcels != new_parcels else [])]
         _own(check_own_intake, intake, changed)  # 409 weighing_has_intake: approved, paid or invoiced
-        old_key = partita_group_key(weighing)
+        old_key = group_identity(weighing)
         for field in fields:
             setattr(weighing, field, values[field])
         # a queued partita never mixes groups; a milled one (administrators only) was milled as
         # it was: its deliveries are corrected one by one, they can no longer leave it
-        if ticket is not None and ticket.status not in MILLED_STATUSES and partita_group_key(weighing) != old_key:
+        if ticket is not None and ticket.status not in MILLED_STATUSES and group_identity(weighing) != old_key:
             others = Weighing.objects.filter(queue_ticket=ticket).exclude(pk=weighing.pk)
-            if any(partita_group_key(other) != partita_group_key(weighing) for other in others):
+            if any(group_identity(other) != group_identity(weighing) for other in others):
                 raise ProvenanceError(
                     "La pesata è in una partita con olive di provenienza diversa (BIO o DOP/IGP): "
                     "toglila dalla partita prima di cambiarla.", 409, code="partita_mixed", queue_ticket_id=ticket.id,

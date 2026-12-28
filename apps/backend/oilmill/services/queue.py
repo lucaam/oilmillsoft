@@ -89,12 +89,12 @@ from .audit import record as audit
 from .common import iso
 from .numbering import next_position
 from .partita import (
-    GROUP_FIELDS,
     create_partita,
     customer_number_of,
+    group_identity,
+    group_of,
     is_third_party,
     matches_group,
-    partita_group_key,
     total_kg,
 )
 
@@ -719,11 +719,13 @@ def enqueue_request(customer, *, actor, weighing_ids=None, group=None):
                 if holder is not None:
                     raise already_enqueued(holder)
                 raise _nothing_to_enqueue()
-        keys = sorted({partita_group_key(w) for w in free})
-        if len(keys) > 1:
+        groups = {}
+        for weighing in free:
+            groups.setdefault(group_identity(weighing), group_of(weighing))
+        if len(groups) > 1:
             raise QueueError(
                 "Le pesate del cliente hanno provenienze diverse (biologico, DOP/IGP): indica il gruppo da accodare.", 400,
-                code="mixed_groups", groups=[dict(zip(GROUP_FIELDS, key, strict=True)) for key in keys],
+                code="mixed_groups", groups=[groups[key] for key in sorted(groups)],
             )
         return enqueue_weighings(customer, free, actor=actor)
 
@@ -856,7 +858,7 @@ def _restore_removed(payload, event, *, actor):
         free = _own_restorable(free)
     if removed_ids and not free:
         raise QueueError("Le pesate di questa partita sono già in un'altra partita: non c'è niente da ripristinare.", code="not_undoable")
-    if len({partita_group_key(weighing) for weighing in free}) > 1:
+    if len({group_identity(weighing) for weighing in free}) > 1:
         # provenance edited while the partita was out of the queue: a partita never mixes
         # organic with conventional olives, nor DOP/IGP with others (services.partita)
         raise QueueError("Le pesate di questa partita ora hanno provenienze diverse: accodale di nuovo separatamente.", code="not_undoable")
