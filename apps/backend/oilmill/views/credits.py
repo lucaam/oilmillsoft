@@ -53,6 +53,7 @@ from ..models import (
     Payment,
     PaymentAllocation,
     QueueTicket,
+    RetailSale,
 )
 from ..permissions import ADMINS, STAFF, roles_required
 from ..services import credits, pricing, reconciliation, thresholds
@@ -606,10 +607,11 @@ def _documents_queryset():
         Payment.objects.filter(fiscal_document=OuterRef("pk"), voided_at__isnull=True)
         .order_by().values("fiscal_document").annotate(total=Sum("amount")).values("total")
     )
-    sold = (
-        ByProductSale.objects.filter(fiscal_document=OuterRef("pk"), voided_at__isnull=True)
-        .order_by().values("fiscal_document").annotate(total=Sum("amount")).values("total")
-    )
+    # the by-product lines of a counter sale are paid with the counter sale, as the reconciliation counts them
+    byproducts = ByProductSale.objects.filter(fiscal_document=OuterRef("pk"), voided_at__isnull=True, retail_sale__isnull=True)
+    sold = byproducts.order_by().values("fiscal_document").annotate(total=Sum("amount")).values("total")
+    counter = RetailSale.objects.filter(fiscal_document=OuterRef("pk"), status=RetailSale.STATUS_CONFIRMED)
+    counter_sold = counter.order_by().values("fiscal_document").annotate(total=Sum("total_amount")).values("total")
     linked = (
         FiscalDocumentCredit.objects.filter(document=OuterRef("pk"))
         .order_by().values("document").annotate(total=Sum("amount")).values("total")
@@ -619,21 +621,24 @@ def _documents_queryset():
     return FiscalDocument.objects.select_related("customer", "confirmed_by", "einvoice").annotate(
         payments_amount=Coalesce(Subquery(paid, output_field=money_field), quantize(0), output_field=money_field),
         sales_amount=Coalesce(Subquery(sold, output_field=money_field), quantize(0), output_field=money_field),
+        retail_sales_amount=Coalesce(Subquery(counter_sold, output_field=money_field), quantize(0), output_field=money_field),
         linked_amount=Coalesce(Subquery(linked, output_field=money_field), quantize(0), output_field=money_field),
         payments_count=Coalesce(Subquery(
             Payment.objects.filter(fiscal_document=OuterRef("pk"), voided_at__isnull=True)
             .order_by().values("fiscal_document").annotate(n=Count("id")).values("n")
         ), 0),
         sales_count=Coalesce(Subquery(
-            ByProductSale.objects.filter(fiscal_document=OuterRef("pk"), voided_at__isnull=True)
-            .order_by().values("fiscal_document").annotate(n=Count("id")).values("n")
+            byproducts.order_by().values("fiscal_document").annotate(n=Count("id")).values("n")
+        ), 0),
+        retail_sales_count=Coalesce(Subquery(
+            counter.order_by().values("fiscal_document").annotate(n=Count("id")).values("n")
         ), 0),
         links_count=Coalesce(Subquery(
             FiscalDocumentCredit.objects.filter(document=OuterRef("pk"))
             .order_by().values("document").annotate(n=Count("id")).values("n")
         ), 0),
     ).annotate(
-        paid_amount=ExpressionWrapper(F("payments_amount") + F("sales_amount"), output_field=money_field),
+        paid_amount=ExpressionWrapper(F("payments_amount") + F("sales_amount") + F("retail_sales_amount"), output_field=money_field),
     )
 
 
@@ -666,6 +671,8 @@ def document_payload(document, *, detail=False):
         "linked_amount": text(getattr(document, "linked_amount", 0)),
         "payments_count": getattr(document, "payments_count", 0),
         "sales_count": getattr(document, "sales_count", 0),
+        "retail_sales_amount": text(getattr(document, "retail_sales_amount", 0)),
+        "retail_sales_count": getattr(document, "retail_sales_count", 0),
         "links_count": getattr(document, "links_count", 0),
         # wave G (WG-F): the cash register's document (kind, original, split by payment), whether
         # payments and partite may be linked to it, the e-invoice it is
@@ -686,7 +693,12 @@ def document_payload(document, *, detail=False):
         data["sales"] = [
             {"id": sale.id, "sold_on": sale.sold_on.isoformat(), "amount": text(sale.amount), "method": sale.method,
              "voided": sale.voided_at is not None}
-            for sale in document.byproduct_sales.order_by("id")
+            for sale in document.byproduct_sales.filter(retail_sale__isnull=True).order_by("id")
+        ]
+        data["retail_sales"] = [
+            {"id": sale.id, "sold_on": sale.sold_on.isoformat() if sale.sold_on else None, "amount": text(sale.total_amount),
+             "status": sale.status}
+            for sale in document.retail_sales.order_by("id")
         ]
         data["credits"] = [
             {"link_id": link.id, "credit_id": link.credit_id, "ticket_id": link.ticket_id,
@@ -722,8 +734,9 @@ class FiscalDocumentsView(APIView):
         if request.query_params.get("date_to"):
             queryset = queryset.filter(issued_on__lte=credits.parse_day(request.query_params["date_to"], "date_to",
                                                                         allow_future=True))
-        if flag(request, "unlinked"):  # nothing pays it (payments, by-product sales) nor links it
-            queryset = queryset.filter(voided_at__isnull=True, payments_count=0, sales_count=0, links_count=0)
+        if flag(request, "unlinked"):  # nothing pays it (payments, by-product and counter sales) nor links it
+            queryset = queryset.filter(voided_at__isnull=True, payments_count=0, sales_count=0, retail_sales_count=0,
+                                       links_count=0, einvoice__retail_sale__isnull=True)
         if (request.query_params.get("include_voided") or "").strip().lower() in {"0", "false", "no"}:
             queryset = queryset.filter(voided_at__isnull=True)
         if flag(request, "to_confirm"):  # C3: the "other" documents an administrator confirms

@@ -212,6 +212,21 @@ def test_the_list_filters_and_the_detail(office):
     assert detail["credits"][0]["credit_status"] == "open"
 
 
+def test_the_commercial_document_of_a_counter_sale_is_paid_by_the_sale(office):
+    from oilmill.tests import whr_helpers
+
+    run, _fmt, article, _item = whr_helpers.counter(units=5)
+    sale = whr_helpers.sold(run, article, 2, amount_cash="10.00", amount_electronic="14.00")
+    rows = {row["id"]: row for row in office.get("/api/v1/fiscal-documents/").json()["results"]}
+    row = rows[sale.fiscal_document_id]
+    assert (row["paid_amount"], row["retail_sales_amount"], row["retail_sales_count"]) == ("24.00", "24.00", 1)
+    unlinked = [row["id"] for row in office.get("/api/v1/fiscal-documents/?unlinked=1").json()["results"]]
+    assert sale.fiscal_document_id not in unlinked
+    detail = office.get(f"/api/v1/fiscal-documents/{sale.fiscal_document_id}/").json()
+    assert detail["retail_sales"] == [{"id": sale.id, "sold_on": sale.sold_on.isoformat(), "amount": "24.00",
+                                       "status": "confirmed"}]
+
+
 def test_the_list_costs_the_same_queries_with_1_and_20_documents(office):
     def queries():
         with CaptureQueriesContext(connection) as captured:
