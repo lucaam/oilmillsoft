@@ -903,6 +903,15 @@ def _live(intake):
     return intake
 
 
+def _purchase(intake):
+    # a member's contribution is valued and paid by the cooperative's settlement, the own harvest has no
+    # supplier: valued or paid here too, a contribution would be paid twice
+    if intake.kind != OI.KIND_PURCHASE:
+        raise PurchaseError(409, "intake_not_purchase", "Si valorizzano e si pagano solo le olive acquistate.",
+                            intake_id=intake.id, kind=intake.kind)
+    return intake
+
+
 def live_allocations(intake) -> Decimal:
     total = intake.allocations.filter(payment__voided_at__isnull=True).aggregate(total=Sum("amount"))["total"]
     return quantize(total or ZERO)
@@ -1226,7 +1235,7 @@ def price_intake(intake_id, data, *, actor):
     """The valuation of an intake (module doc): ``(intake, warnings)``."""
     data = data if isinstance(data, dict) else {}
     with transaction.atomic():
-        intake = _live(_locked_intake(intake_id))
+        intake = _purchase(_live(_locked_intake(intake_id)))
         if intake.price_status == OI.PRICE_APPROVED:
             raise PurchaseError(409, "price_approved_immutable", "La valorizzazione è approvata: si revoca e si rifà.",
                                 intake_id=intake.id)
@@ -1307,7 +1316,7 @@ def approve_intake(intake_id, *, actor):
     """The approval of a valuation (ADMINS): frozen from now on. 409 ``intake_not_priced``,
     ``price_approved_immutable`` (already approved)."""
     with transaction.atomic():
-        intake = _live(_locked_intake(intake_id))
+        intake = _purchase(_live(_locked_intake(intake_id)))
         if intake.price_status == OI.PRICE_APPROVED:
             raise PurchaseError(409, "price_approved_immutable", "La valorizzazione è già approvata.", intake_id=intake.id)
         if intake.price_status != OI.PRICE_PRICED or intake.amount is None:
@@ -1666,7 +1675,7 @@ def payable_of(target, *, policy, today, member_rate=None, paid_on=None):
     olives = isinstance(target, OliveIntake)
     if target.voided_at is not None or target.amount is None:
         return None
-    if olives and target.price_status != OI.PRICE_APPROVED:
+    if olives and (target.price_status != OI.PRICE_APPROVED or target.kind != OI.KIND_PURCHASE):
         return None
     delivered = local_day(target.received_at if olives else target.purchased_at)
     base = max(delivered, target.amount_fixed_on or delivered)
@@ -1701,7 +1710,8 @@ def payables(*, supplier_id=None, today=None, include_settled=False, include_mem
     ``include_members`` (WH-C code review M2: they are ``cooperative.settlement``'s, the ADMINS')."""
     today = today or timezone.localdate()
     policy = AdminPolicy.get_current()
-    intakes = OliveIntake.objects.filter(price_status=OI.PRICE_APPROVED, voided_at__isnull=True).select_related("contract")
+    intakes = OliveIntake.objects.filter(kind=OI.KIND_PURCHASE, price_status=OI.PRICE_APPROVED,
+                                         voided_at__isnull=True).select_related("contract")
     purchases = OilPurchase.objects.filter(amount__isnull=False, voided_at__isnull=True).select_related("contract")
     # WH-C: what the cooperative owes its members (a negative balance is the member's debt, never payable)
     settlements = MemberSettlement.objects.filter(voided_at__isnull=True, amount__gt=0).select_related(
@@ -1774,8 +1784,8 @@ def _plan(supplier, amount, entries, *, auto, policy, today, members=False, memb
         raise PurchaseError(403, "permission_denied", "Le liquidazioni dei soci si pagano con la liquidazione della "
                             "cooperativa.", capability="cooperative.settlement", member_settlement_id=settlement_ids[0])
     if entries is None and auto:
-        intake_ids = list(OliveIntake.objects.filter(supplier=supplier, price_status=OI.PRICE_APPROVED, voided_at__isnull=True)
-                          .values_list("id", flat=True))
+        intake_ids = list(OliveIntake.objects.filter(supplier=supplier, kind=OI.KIND_PURCHASE, price_status=OI.PRICE_APPROVED,
+                                                     voided_at__isnull=True).values_list("id", flat=True))
         purchase_ids = list(OilPurchase.objects.filter(supplier=supplier, amount__isnull=False, voided_at__isnull=True)
                             .values_list("id", flat=True))
         settlement_ids = list(MemberSettlement.objects.filter(member__customer=supplier, amount__gt=0, voided_at__isnull=True)
@@ -1826,6 +1836,8 @@ def _plan(supplier, amount, entries, *, auto, policy, today, members=False, memb
         if target.voided_at is not None:
             raise PurchaseError(409, "intake_voided" if kind == "intake" else "oil_purchase_voided", "Imputazione stornata.",
                                 **{f"{kind}_id": pk})
+        if kind == "intake":
+            _purchase(target)
         if kind == "intake" and target.price_status != OI.PRICE_APPROVED:
             raise PurchaseError(409, "intake_not_approved", "Si paga un'assunzione con la valorizzazione approvata.",
                                 intake_id=pk)

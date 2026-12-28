@@ -7,6 +7,7 @@ from datetime import date, datetime, timedelta
 from decimal import Decimal
 
 import pytest
+from django.apps import apps as django_apps
 from django.core.files.uploadedfile import SimpleUploadedFile
 
 from oilmill.models import (
@@ -688,6 +689,52 @@ def _approved(seller, kg="1250.000", price="0.8000"):
     intake = intake_of(own_weighing(seller, kg))
     purchases.price_intake(intake.id, {}, actor=office())
     return purchases.approve_intake(intake.id, actor=UserFactory(role="admin"))
+
+
+def _contribution():
+    """A member's delivery validated with the cooperative on: its intake, of kind ``contribution``."""
+    from oilmill.tests import whc_helpers
+
+    whc_helpers.SEED.seed(django_apps, None)
+    whc_helpers.FIX_SEED.seed(django_apps, None)
+    policy(cooperative_mode="on")
+    return whc_helpers.contribution(whc_helpers.member(), "2000.000")
+
+
+def test_a_contribution_and_the_own_harvest_are_never_valued_nor_approved_as_purchases(client):
+    contribution = _contribution()
+    harvest = intake_of(own_weighing(None, "300.000"))
+    assert (contribution.kind, harvest.kind) == ("contribution", "own_harvest")
+    _login(client, "office")
+    for intake in (contribution, harvest):
+        refused = _json(client, "post", f"/api/v1/purchases/intakes/{intake.id}/price/", {"unit_price": "0.8000"})
+        assert refused.status_code == 409, refused.content
+        assert (refused.json()["code"], refused.json()["intake_id"], refused.json()["kind"]) == (
+            "intake_not_purchase", intake.id, intake.kind)
+    _login(client, "admin")
+    refused = _json(client, "post", f"/api/v1/purchases/intakes/{contribution.id}/approve/")
+    assert (refused.status_code, refused.json()["code"]) == (409, "intake_not_purchase")
+    assert list(OliveIntake.objects.filter(pk__in=[contribution.id, harvest.id]).values_list("price_status", "amount")) == [
+        ("open", None), ("open", None)]
+    assert not AuditEvent.objects.filter(event_type__in=["purchase.intake_priced", "purchase.intake_approved"]).exists()
+
+
+def test_a_contribution_approved_before_is_never_a_payable_of_the_supplier():
+    contribution = _contribution()
+    # a contribution valued and approved from the intakes before the fix: the plan pays it, never the payables
+    OliveIntake.objects.filter(pk=contribution.pk).update(price_status="approved", amount=D("1600.00"), amount_fixed_on=TODAY,
+                                                         approved_at=NOW)
+    member_customer = contribution.supplier
+    assert purchases.payables(supplier_id=member_customer.id, include_members=True) == []
+    payment, warnings = purchases.record_supplier_payment(
+        {"supplier_id": member_customer.id, "amount": "100.00", "method": "pos"}, actor=office())
+    assert (payment.allocations.count(), warnings[0]["code"]) == (0, "payment_unallocated")
+    with pytest.raises(PurchaseError) as refused:
+        purchases.record_supplier_payment({"supplier_id": member_customer.id, "amount": "100.00", "method": "pos",
+                                           "allocations": [{"intake_id": contribution.id, "amount": "100.00"}]},
+                                          actor=office())
+    assert (refused.value.status, refused.value.code, refused.value.extra["intake_id"]) == (
+        409, "intake_not_purchase", contribution.id)
 
 
 def test_p10_the_self_invoice_of_an_exempt_producer():
