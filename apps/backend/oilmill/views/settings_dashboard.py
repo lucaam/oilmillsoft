@@ -450,7 +450,13 @@ class ScaleConfigurationView(APIView):
         config = ScaleConfiguration.get_current()
         serializer = ScaleConfigurationSerializer(config, data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
-        serializer.save()
+        before = {field: getattr(config, field) for field in serializer.validated_data}
+        with transaction.atomic():
+            serializer.save()
+            # where the weights come from: by name only, as settings.changed
+            changed = sorted(field for field, value in before.items() if getattr(config, field) != value)
+            if changed:
+                audit("scale_config.changed", {"fields": changed}, actor=request.user, target=config)
         return Response(serializer.data)
 
 
