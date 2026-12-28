@@ -1,0 +1,153 @@
+---
+id: UC-SOT-02
+titolo: Tenere il registro della sansa
+area: Sottoprodotti
+attori: [Ufficio, Amministrazione, Titolare]
+revisori: [Ufficio, Titolare]
+stato: da revisionare
+versione: 1
+aggiornato: 2026-12-28
+codice: 3d385a0
+---
+
+# UC-SOT-02 · Tenere il registro della sansa
+
+## In breve
+Ogni molitura produce sansa. Il gestionale la calcola con la percentuale dichiarata al SIAN, tiene la giacenza teorica, registra le uscite (sansificio, biogas, altri stabilimenti, rifiuto), la sansa che il cliente si porta via, gli inventari e i DDT. Uscite e inventari preparano le bozze del registro SIAN, che l'amministratore rivede e conferma.
+
+## Chi lo fa e quando
+- **Sistema**: registra la produzione teorica al completamento di ogni molitura.
+- **Ufficio** (anche amministratori e titolare): registra uscite, ritiri dei clienti, inventari ed emette i DDT, dalla pagina «Sottoprodotti», scheda «Sansa».
+- **Chi può rettificare** (all'inizio solo gli amministratori): giacenza iniziale, storni, annullamento degli inventari.
+- Durante la campagna; l'inventario quando si conta la sansa nel piazzale.
+
+## Prima di iniziare
+- Un amministratore ha indicato la «Percentuale di sansa dichiarata al SIAN» (Regole amministrative › Sottoprodotti), copiandola dall'anagrafica SIAN dello stabilimento. Senza, la scheda mostra «Manca la percentuale di sansa dichiarata al SIAN».
+- Il sansificio o la ditta che ritira è in anagrafica clienti, con partita IVA e codice soggetto SIAN.
+- I dati del frantoio (mittente dei DDT) sono completi nelle impostazioni (vedi [UC-ACC-04](../accesso/UC-ACC-04-dati-frantoio.md)).
+
+## Come si svolge
+1. Una molitura viene completata: nella scheda «Sansa» compare la «Produzione teorica» della partita.
+2. Quando la sansa esce, l'ufficio preme «Nuova uscita», sceglie la «Destinazione», scrive i kg, la data e la «Controparte».
+3. Il sistema mostra il codice SIAN proposto e registra l'uscita; nel registro SIAN nasce la bozza.
+4. Dall'uscita l'ufficio preme «Emetti DDT», controlla destinatario, causale e trasporto, e stampa il DDT.
+5. Quando si conta la sansa, l'ufficio registra l'«Inventario» con la giacenza fisica e, se c'è, il verbale.
+6. La differenza con la giacenza teorica diventa un calo o un supero, con la sua bozza SIAN.
+
+## Varianti
+| ID | Situazione | Che cosa cambia |
+|---|---|---|
+| V1 | Il cliente si porta via la sansa della sua partita | «Ritiro del cliente»: si sceglie la partita e i kg. Vale solo se la sansa di quella partita è del cliente. |
+| V2 | Sansa smaltita come rifiuto | Destinazione «Rifiuto»: servono codice EER, numero del FIR e il FIR. Nessun DDT: il documento è il FIR. |
+| V3 | Sansa portata in un altro stabilimento del frantoio o reimpiegata in azienda | Destinazioni «Altro stabilimento proprio» (G5) o «Reimpiego nell'impresa» (G9): senza controparte il DDT va alla sede propria. |
+| V4 | Prima campagna con il gestionale | Chi può rettificare registra la «Giacenza iniziale» con il motivo. |
+| V5 | Uscita sbagliata | Chi può rettificare la storna con il motivo; prima va annullato il DDT, se emesso. |
+| V6 | Sansa umida sparsa su un terreno | Si registra anche lo spandimento (vedi [UC-SOT-04](UC-SOT-04-spandimento.md)). |
+
+## Regole
+| ID | Regola | Tipo |
+|---|---|---|
+| R1 | Al completamento della molitura la produzione teorica = kg di olive della partita × «Percentuale di sansa dichiarata al SIAN» / 100, arrotondata al centesimo. | Calcolo · configurabile |
+| R2 | La produzione teorica ha la data del completamento e non crea righe nel registro SIAN: il SIAN calcola la sansa dalla percentuale dello stabilimento. | Automatico |
+| R3 | Se la percentuale manca al completamento, la molitura non registra sansa e non la recupera quando la percentuale viene indicata dopo. | Automatico |
+| R4 | Senza percentuale, uscite, ritiri dei clienti e inventari sono rifiutati. | Blocco |
+| R5 | Cambiare la percentuale non ricalcola le moliture già completate. | Calcolo |
+| R6 | Riaprire una molitura toglie la sua produzione teorica; al nuovo completamento si registra di nuovo. | Automatico |
+| R7 | La sansa del conto terzi è del frantoio o del cliente secondo «A chi resta la sansa del conto terzi» (all'inizio: frantoio). | Automatico · configurabile |
+| R8 | La sansa delle partite del conto proprio è sempre del frantoio. | Automatico |
+| R9 | Per una singola partita il sistema ammette una scelta diversa da quella generale, ma nessuna pagina permette di indicarla. | Blocco |
+| R10 | Se il proprietario della sansa di una partita cambia dopo il completamento, la produzione si storna e si registra di nuovo con il nuovo proprietario, con la data originale. | Calcolo |
+| R11 | Il proprietario non si cambia più se il cliente ha già ritirato sansa di quella partita. | Blocco |
+| R12 | Giacenza teorica = entrate − uscite, separata per il frantoio e per ogni cliente con sansa. La giacenza fisica si conosce solo con l'inventario. | Calcolo |
+| R13 | Codice SIAN proposto per destinazione: sansificio o ditta italiana G3, ditta estera G4, altro stabilimento proprio G5, biogas o compost di un'altra impresa G3, reimpiego nell'impresa G9, spandimento su terreni di terzi G3, rifiuto senza codice (lo sceglie l'amministratore). | Calcolo |
+| R14 | Le uscite G3 e G4 richiedono la controparte, scelta tra i clienti in anagrafica. | Blocco |
+| R15 | Partita IVA e codice soggetto SIAN della controparte non si controllano all'uscita ma alla conferma della bozza nel registro SIAN. | Blocco |
+| R16 | Un'uscita come rifiuto richiede codice EER (6 cifre, con l'asterisco se pericoloso), numero del FIR (fino a 40 caratteri) e il file del FIR, che resta nell'archivio protetto. | Blocco |
+| R17 | Le quantità sono in kg con due decimali e maggiori di zero, scritte a mano. La data può essere passata, mai futura. | Blocco |
+| R18 | Un'uscita oltre la giacenza teorica di quel momento si registra con un avviso; il registro SIAN blocca però la sua bozza finché non si conferma un supero (G7) da inventario. | Avviso |
+| R19 | Ogni uscita e ogni ritiro del cliente crea una bozza nel registro SIAN, da rivedere e confermare: mai inviata da sola. | Automatico |
+| R20 | Il ritiro del cliente vale solo per una partita la cui sansa è del cliente e già prodotta. La pagina propone solo le partite della campagna in corso. | Blocco |
+| R21 | La bozza della sansa del cliente nasce senza codice (TG3 o TG9 suggeriti): il codice lo sceglie l'amministratore prima di confermarla. | Automatico · scelta provvisoria |
+| R22 | Un ritiro oltre la sansa del cliente si registra con l'avviso. | Avviso |
+| R23 | La «Giacenza iniziale» della sansa la registra solo chi può rettificare, con un motivo da 10 a 200 caratteri; non crea righe SIAN. | Permesso · configurabile |
+| R24 | L'inventario confronta la giacenza fisica con quella teorica del frantoio alla fine del giorno della conta (adesso, se la conta è di oggi). Riguarda solo la sansa del frantoio. | Calcolo |
+| R25 | Fisica minore della teorica: un «Calo (inventario)» con bozza G6. Maggiore: un «Supero (inventario)» con bozza G7. Uguale: nessuna bozza. | Calcolo |
+| R26 | Annullare un inventario (chi può rettificare, con motivo) storna la differenza e annulla la sua bozza, o la rettifica se già inviata. | Permesso · configurabile |
+| R27 | Si stornano, una volta e con un motivo da 10 a 200 caratteri, solo uscite, ritiri e giacenze iniziali, e solo da chi può rettificare. La produzione si toglie riaprendo la molitura, calo e supero annullando l'inventario. | Blocco |
+| R28 | Un'uscita con un DDT emesso si storna solo dopo aver annullato il DDT. | Blocco |
+| R29 | Lo storno di un'uscita o di un ritiro annulla la sua bozza SIAN, o la rettifica se già inviata. | Automatico |
+| R30 | Il DDT si emette per uscite e ritiri non stornati, mai per un rifiuto; un'uscita ha un solo DDT emesso. | Blocco |
+| R31 | La data del DDT è oggi o passata fino a un anno; una data passata chiede un motivo. Non precede il giorno dell'uscita né l'ultimo DDT dell'anno. | Blocco |
+| R32 | Il destinatario è la controparte (il cliente, per un ritiro). G5 e G9 senza controparte vanno alla sede propria del frantoio; lo stabilimento di arrivo si scrive nelle note. | Calcolo |
+| R33 | Causale proposta, modificabile: «Vendita sansa vergine di oliva» (sansificio, ditta estera), «Cessione sansa vergine di oliva» (biogas o compost, spandimento di terzi), «Trasferimento sansa vergine di oliva tra sedi» (G5), «… per il reimpiego nell'impresa» (G9), «Restituzione sansa vergine di oliva della molitura conto terzi» (ritiro). | Calcolo |
+| R34 | I DDT della sansa usano la stessa numerazione annuale dei DDT dell'olio. | Calcolo |
+| R35 | Il DDT richiede i dati del frantoio come mittente e un nominativo del destinatario. | Blocco |
+| R36 | Con il «Valore della sansa» (€/t) indicato, se il valore della sansa lasciata al frantoio supera il 5 % del corrispettivo in denaro della partita il sistema prepara un avviso informativo, mai un blocco. Oggi la pagina non lo mostra. | Avviso · configurabile |
+| R37 | Lavorano sulla sansa ufficio, amministratori e titolare; tablet della molitura, mulettista e sola lettura no. | Permesso |
+
+## Esempio
+Percentuale dichiarata 40,00 %.
+
+| Fatto | Calcolo | Risultato |
+|---|---|---|
+| Partita di 1.000,00 kg completata | 1.000 × 40 / 100 | +400,00 kg di produzione teorica, nessuna bozza |
+| Inventario: teorica 5.000,00, fisica 4.700,00 | 4.700 − 5.000 | calo di 300,00 kg, bozza G6 |
+| Inventario: teorica 5.000,00, fisica 5.200,00 | 5.200 − 5.000 | supero di 200,00 kg, bozza G7 |
+| Valore 10,00 €/t, sansa 400 kg, corrispettivo 50,00 € | 0,4 t × 10 = 4,00 €; 5 % di 50 = 2,50 € | 4,00 > 2,50: avviso informativo |
+
+## Che cosa resta registrato
+- Ogni movimento con tipo, kg, data, proprietario, destinazione, controparte, EER e FIR, DDT, motivo, utente; gli storni collegati.
+- Gli inventari con la giacenza teorica e fisica, il verbale nell'archivio protetto e l'eventuale annullamento.
+- I DDT della sansa, con la loro numerazione e la copia congelata del documento.
+- Nel registro attività (pagina «Movimenti»): produzioni, uscite, ritiri, inventari, cambi di proprietà, storni (senza i nomi di controparti e trasportatori).
+- Nel registro SIAN: le bozze di uscite, ritiri e inventari.
+
+## Impostazioni che cambiano il comportamento
+| Impostazione (dove si trova) | Valore iniziale | Effetto |
+|---|---|---|
+| «Percentuale di sansa dichiarata al SIAN» (Regole amministrative › Sottoprodotti) | nessuno | Produzione teorica (R1); senza, tutto è fermo (R3, R4) |
+| «A chi resta la sansa del conto terzi» (Regole amministrative › Sottoprodotti) | frantoio | Proprietario della sansa (R7) |
+| «Valore della sansa» (Regole amministrative › Sottoprodotti) | nessuno | Avviso del 5 % (R36) |
+| «Possono rettificare» (Regole amministrative › Giacenze) | «Solo gli amministratori» | Giacenza iniziale, storni, annullamento inventari (R23, R26, R27) |
+
+## Casi d'uso collegati
+- [UC-MOL-04 · Registrare la molitura e l'olio prodotto](../molitura/UC-MOL-04-registrare-molitura.md): il completamento che produce la sansa.
+- [UC-SIA-01 · Preparare le registrazioni SIAN dagli eventi](../sian/UC-SIA-01-bozze-dagli-eventi.md) e [UC-SIA-02](../sian/UC-SIA-02-rivedere-confermare.md): le bozze G3…G9.
+- [UC-PRO-02 · Emettere un DDT](../prodotto/UC-PRO-02-ddt.md): numerazione e annullamento dei DDT.
+- [UC-SOT-01 · Produrre e vendere il nocciolino](UC-SOT-01-nocciolino.md), [UC-SOT-03 · Gestire le acque di vegetazione](UC-SOT-03-acque-vegetazione.md), [UC-SOT-04 · Pianificare e comunicare lo spandimento](UC-SOT-04-spandimento.md).
+
+## Domande per il frantoio
+| ID | Domanda | Per chi | Perché la chiediamo |
+|---|---|---|---|
+| D1 | Qual è la percentuale di sansa dichiarata nell'anagrafica SIAN dello stabilimento? | Amministrazione | Senza, la sansa non si registra (R3, R4). |
+| D2 | Di chi è la sansa del conto terzi? Ci sono clienti che la tengono? | Titolare | Oggi resta al frantoio (R7) e la scelta per partita non è nella pagina (R9). |
+| D3 | Capita che un cliente si porti via la sansa giorni dopo, magari dopo la fine della campagna? | Ufficio | Oggi la pagina propone solo le partite della campagna in corso (R20). |
+| D4 | Dove va di solito la sansa: sansificio, biogas, altri stabilimenti, terreni? | Titolare | Per controllare i codici proposti (R13). |
+| D5 | Finché l'ICQRF non risponde, va bene che la sansa del cliente nasca senza codice e la scelga l'amministratore? | Amministrazione | È la scelta provvisoria 17 (R21). |
+| D6 | Pesate la sansa in uscita sulla bilancia? Volete collegare la pesata all'uscita? | Pesatore, Ufficio | Oggi i kg si scrivono a mano (R17). |
+| D7 | La ricevuta di conferimento deve dire al cliente a chi resta la sansa? | Titolare | La specifica lo prevedeva, la ricevuta oggi non lo dice. |
+| D8 | Volete indicare il valore della sansa per l'avviso del 5 %? | Titolare, Amministrazione | Oggi l'avviso non si vede (R36). |
+| D9 | Avete moliture completate prima di indicare la percentuale? | Amministrazione | La loro sansa manca e non si recupera da sola (R3). |
+| D10 | La giacenza iniziale va lasciata solo a chi può rettificare, o anche all'ufficio come per le acque di vegetazione? | Titolare | Le due giacenze iniziali seguono oggi regole diverse (R23 e UC-SOT-03). |
+
+<!-- tecnico -->
+## Riferimenti tecnici
+- Servizio: `apps/backend/oilmill/services/pomace.py` (`on_milling_completed` → `completion_warnings`, `_record_production`, `on_milling_reopened`, `set_ownership`, `customer_keeps`, `record_exit`, `record_customer_return`, `record_opening_balance`, `reverse_movement`, `record_inventory`, `void_inventory`, `issue_ddt`, `summary`, `value_warning`). Codici di uscita in `DESTINATION_SUFFIX`, tutti `verified=False`.
+- DDT: `services/delivery_notes.py` `issue_pomace` (`POMACE_REASONS`, `OWN_SITE_DESTINATIONS`, `issue_day` con `MAX_BACK_DAYS`, serie `ddt:<anno>`).
+- Viste: `apps/backend/oilmill/views/pomace.py` (`pomace/summary/`, `pomace/exits/`, `pomace/customer-returns/`, `pomace/opening-balance/` con `[POMACE, ADJUST]` alla riga 299, `pomace/movements/{id}/reverse/`, `.../ddt/`, `pomace/inventories/`, `pomace/partite/`, `pomace/partite/{ticket_id}/` PATCH `customer_keeps_pomace`, righe 484-500). Permessi `capability("byproducts.pomace")` (STAFF) e `policy_roles("stock_adjustment_roles")`.
+- Codici: 400 `counterparty_required`, `fir_required`, `invalid_eer_code`, `kg_weighing_mismatch`; 409 `pomace_percent_missing`, `pomace_not_customer`, `partita_not_milled`, `pomace_already_moved`, `use_source_action`, `delivery_note_issued`, `movement_in_event`, `ddt_not_applicable`, `movement_in_ddt`, `ddt_before_exit`, `ddt_date_before_previous`, `mill_data_missing`, `recipient_data_missing`; avvisi `pomace_theoretical_negative`, `pomace_value_over_5pct`.
+- Impostazioni: `AdminPolicy.sian_pomace_percent` (null), `pomace_ownership_default` (`mill`), `pomace_value_per_tonne` (null); `QueueTicket.customer_keeps_pomace`.
+- UI: `apps/web-ui/src/features/pomace/PomaceTab.jsx`, `PomaceExitFlyout.jsx` (non invia `weighing_id` né `owner_id`), `PomaceForms.jsx` (riga 138: `partite?customer_keeps=true`), `PomacePolicyPanel.jsx`.
+- Test: `apps/backend/oilmill/tests/test_pomace.py`; E2E `tests/e2e/pomace.spec.js` (WGS-1…3, WGS-6).
+- Specifiche: `docs/specs/parere-ondata-g.md` §2.2, §2.4-§2.7 (S-01…S-06, S-15, S-16). Domande esterne: Q-ICQRF-6…10 (codici TG, rifiuto, recipiente), commercialista (aliquota e DDT della sansa, soglia del 5 %).
+
+## Differenze trovate
+| ID | Dove | Differenza | Proposta |
+|---|---|---|---|
+| X1 | R3 | Una molitura completata senza percentuale non avrà mai la sua produzione teorica: nessun ricalcolo quando la percentuale arriva. Resta solo riaprire la molitura o un supero G7. | Un'azione «Registra la sansa mancante» per le moliture completate senza produzione; da decidere con D9. |
+| X2 | R9 | Il servizio `set_ownership` e la PATCH `pomace/partite/{id}/` esistono, ma nessuna pagina li usa: con il default `mill` il «Ritiro del cliente» non propone mai partite. | Aggiungere la scelta per partita (scheda Sansa o dettaglio della partita); da decidere con D2. |
+| X3 | R36 | L'avviso `pomace_value_over_5pct` è calcolato solo in `partita_payload`, chiamato dalla UI con `customer_keeps=true`, dove non si applica mai; la UI non ha la traduzione. Inoltre `value_warning` somma anche le produzioni stornate (proprietà cambiata due volte). | Mostrarlo nella scheda Sansa o negli addebiti della partita; escludere le produzioni stornate (`reversed_by__isnull=True`). |
+| X4 | D7 | La specifica §2.2 punto 3 dice che la ricevuta di conferimento stampa la clausola sulla sansa: `services/receipts.py` non la stampa. | Aggiungerla alla ricevuta se D7 lo conferma. |
+| X5 | R17 | Il servizio accetta la pesata di uscita (`weighing_id`, S-02), la UI no; la pesata sarebbe comunque una pesata di olive senza partita. | Decidere con D6 se servono pesate di uscita distinte da quelle delle olive. |
+| X6 | R20 | `PartiteView` restituisce solo la campagna corrente: un ritiro dopo il 30/6 non è proponibile dalla UI. | Includere le partite con sansa del cliente ancora in giacenza; da decidere con D3. |
+| X7 | R23 | La giacenza iniziale della sansa chiede `stock_adjustment_roles`; quella delle acque (`vegetation-water/movements/`, `kind=opening_balance`) solo `byproducts.pomace` (STAFF). | Allineare le due regole; da decidere con D10. |

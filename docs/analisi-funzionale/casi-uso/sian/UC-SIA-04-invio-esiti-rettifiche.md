@@ -1,0 +1,133 @@
+---
+id: UC-SIA-04
+titolo: Inviare, registrare l'esito, rettificare e annullare
+area: Registro SIAN
+attori: [Amministrazione, Titolare]
+revisori: [Amministrazione]
+stato: da revisionare
+versione: 1
+aggiornato: 2026-12-28
+codice: 3d385a0
+---
+
+# UC-SIA-04 · Inviare, registrare l'esito, rettificare e annullare
+
+## In breve
+Le registrazioni confermate partono verso il SIAN in un file. Oggi il gestionale **non** parla direttamente con il SIAN e non ha ancora il tracciato ufficiale: genera un file provvisorio che l'amministrazione usa per inserire le operazioni a mano sul portale SIAN. Poi segna il file come caricato e registra l'esito di ogni riga, con il numero dell'operazione SIAN. Una riga inviata non si modifica più: si corregge con una **rettifica** o si cancella con un **annullamento**, collegati alla riga originale.
+
+## Chi lo fa e quando
+- **Amministratori e titolare** (i ruoli di «Chi conferma»): generano il file, lo scaricano, lo segnano caricato, importano l'esito, creano le rettifiche, registrano le operazioni fatte a mano sul portale.
+- **Ufficio**: vede gli invii e gli esiti, non li gestisce.
+- Ogni giorno o ogni pochi giorni, entro il termine di 6 giorni ([UC-SIA-05](UC-SIA-05-scadenze.md)).
+
+## Prima di iniziare
+- Righe «Confermata» nella scheda «Confermate» ([UC-SIA-02](UC-SIA-02-rivedere-confermare.md)).
+- L'accesso al portale SIAN del frantoio.
+
+## Come si svolge
+1. In «Confermate» si selezionano le righe e si preme «Genera file»; il sistema chiede conferma («Le righe passano a «Esportata» e da quel momento si correggono solo con una rettifica»).
+2. In «Invii ed esiti» compare l'invio, «Generato»: si preme «Scarica» e si ottiene il file.
+3. Si inseriscono le operazioni sul portale SIAN, poi si preme «Caricato sul portale».
+4. Quando il SIAN risponde, «Importa esito»: riga per riga («Acquisita», «Acquisita con errori», «Respinta», «In lavorazione», con il «Numero SIAN» e il messaggio) oppure caricando il file degli esiti.
+5. Le righe acquisite mostrano il numero SIAN nella scheda «Inviate».
+
+## Varianti
+| ID | Situazione | Che cosa cambia |
+|---|---|---|
+| V1 | Il SIAN respinge una riga | Nasce da sola una nuova revisione in bozza con il motivo «Respinta dal SIAN: …», da correggere e confermare di nuovo. |
+| V2 | Dopo l'invio cambia il fatto (per esempio l'olio viene corretto) | Nasce da sola una rettifica in bozza, con il motivo della correzione. |
+| V3 | Dopo l'invio il fatto sparisce (movimento stornato, consegna annullata, destinazione cambiata) | Nasce da solo l'annullamento in bozza, con le quantità dell'originale. |
+| V4 | Va corretto un documento o una nota di una riga inviata | «Rettifica» a mano dalla riga, poi si correggono documento e note nella nuova bozza. |
+| V5 | Un'operazione è stata scritta direttamente sul portale (per esempio durante un guasto) | «Registrata a mano» dalla riga, o «Registra a mano» dalla pagina, con il numero SIAN. |
+| V6 | Sul portale è stata fatta una classificazione o un'operazione generica che nel gestionale non c'è | «Registra a mano» › «Senza un fatto del gestionale» (T10, O0, T11, O1 o Z). |
+
+## Regole
+| ID | Regola | Tipo |
+|---|---|---|
+| R1 | Nel file vanno solo righe «Confermata», fino a 500 per volta: «Si esportano solo righe confermate». | Blocco |
+| R2 | Al momento del file i controlli dell'invio si ripetono ([UC-SIA-06](UC-SIA-06-controlli.md) R8, R9, R31): se una riga non li supera non nasce nessun file. | Blocco |
+| R3 | Le righe del file passano a «Esportata» e non si modificano più. | Automatico |
+| R4 | Il file è nel «Formato provvisorio, non ufficiale»: uno ZIP con un file di istruzioni, le operazioni, i soggetti e i recipienti. Non è il tracciato ufficiale del SIAN. | Automatico · configurabile |
+| R5 | Il nome del file contiene il codice dello stabilimento, data, ora e numero dell'invio, mai dati dei clienti. | Automatico |
+| R6 | Le righe del file sono in ordine di data e di numero di registrazione interno. | Calcolo |
+| R7 | Il file contiene nome, CUAA o codice fiscale e comune dei clienti conto terzi. | Registro |
+| R8 | Nel file escono senza il soggetto le righe che non sono di un cliente conto terzi: quelle del conto proprio (fornitore di A1-A3 e C0-C2, acquirente di S1-S3, deposito di S5) e le uscite di sansa del frantoio verso una ditta (G3, G4). La colonna del committente è sempre vuota. | Calcolo |
+| R9 | «Scarica» lo possono fare solo i ruoli di «Chi conferma»; ogni scaricamento resta nel registro attività. | Permesso |
+| R10 | Un file generato non si può ritirare: le sue righe restano «Esportata». | Blocco |
+| R11 | «Caricato sul portale» si segna una volta sola; da quel momento il ritardo si misura su quel giorno. | Blocco |
+| R12 | L'esito si importa solo dopo «Caricato sul portale»: «Segna prima l'invio come caricato sul portale». | Blocco |
+| R13 | Una riga «Acquisita» o «Acquisita con errori» ha sempre il numero dell'operazione SIAN. | Blocco |
+| R14 | «In lavorazione» non cambia nulla; l'esito si può importare di nuovo più tardi. | Automatico |
+| R15 | Il file degli esiti è al massimo di 2 MB e deve avere l'intestazione prevista. | Blocco |
+| R16 | L'importazione è tutta o niente: se una riga non è dell'invio, nulla cambia. | Blocco |
+| R17 | Una riga che ha già un esito non ne riceve uno diverso: «La riga ha già un esito diverso». | Blocco |
+| R18 | L'invio prende lo stato del file: «Acquisito», «Acquisito con errori», «Respinto» o «In lavorazione», dalle righe o come indicato. | Calcolo |
+| R19 | Una riga inviata non si modifica: «La riga è inviata: non si modifica, si corregge con una rettifica». | Blocco |
+| R20 | La «Rettifica» a mano si fa solo se il fatto c'è ancora: nasce una nuova revisione in bozza con i valori attuali del fatto. | Permesso |
+| R21 | La rettifica chiede un motivo da 10 a 300 caratteri. | Conferma |
+| R22 | C'è una sola revisione aperta per volta: «La riga ha già una revisione successiva». | Blocco |
+| R23 | Un annullamento non si chiede a mano finché il fatto esiste: si storna il fatto e l'annullamento nasce da solo. | Blocco |
+| R24 | L'annullamento porta le quantità della riga originale, mai 0 kg. | Calcolo |
+| R25 | Se il fatto torna come era già registrato, la rettifica ancora aperta si annulla da sola. | Automatico |
+| R26 | Se il fatto torna dopo un annullamento già inviato, nasce un nuovo inserimento. | Automatico |
+| R27 | Una rettifica fatta a mano si può confermare e inviare anche se nessun valore è cambiato. | Calcolo |
+| R28 | Rettifiche e annullamenti chiedono la conferma di due utenti diversi ([UC-SIA-02](UC-SIA-02-rivedere-confermare.md) R28). | Conferma · configurabile |
+| R29 | Rettifiche e annullamenti vanno nel file solo dopo che la riga originale è «Acquisita» con il numero SIAN; il file riporta quel numero. | Blocco |
+| R30 | «Registrata a mano» su un fatto: la riga aperta diventa «Acquisita» con il numero SIAN (al massimo 40 caratteri), la data (non futura, al massimo un anno fa) e il motivo. | Permesso |
+| R31 | Non si registra a mano una registrazione già inviata: «La registrazione è già inviata». | Blocco |
+| R32 | La registrazione a mano non passa dai controlli e non chiede la seconda conferma, anche con i quattro occhi accesi. | Permesso |
+| R33 | «Senza un fatto del gestionale» si registrano solo T10, O0 (classificazione), T11, O1 (cambio di categoria) e Z (operazione generica): T10 e T11 con il cliente, O0 e O1 senza; la Z con le note. | Blocco |
+| R34 | Queste righe contano nella giacenza del registro come le altre, e si annullano con una «Rettifica» di annullamento. | Calcolo |
+| R35 | Una registrazione già confermata si può mettere nel file e inviare anche se, nel frattempo, la correzione dell'olio della sua partita aspetta ancora la seconda conferma: il SIAN riceve il valore vecchio. | Automatico |
+
+## Esempio
+Il 20/11/2026 l'amministratore genera l'invio n. 7 con 3 righe e lo segna caricato il 21/11. Il SIAN acquisisce la T0A del cliente n. 123 (numero 2026/555) e respinge un T6 per la data. Il T6 torna come revisione 1 in bozza, «Respinta dal SIAN: data non valida».
+
+Il 25/11 l'olio della T0A viene corretto da 37,79 a 36,46 kg. Nasce la revisione 1 della T0A: «Rettifica», 36,46 kg, con il motivo della correzione. Serve un secondo amministratore (R28); nel file uscirà con il numero 2026/555 dell'originale (R29).
+
+## Che cosa resta registrato
+- **Nelle tabelle del registro, per sempre**: ogni invio con chi l'ha generato, caricato e chi ne ha importato l'esito, l'impronta del file e il file stesso; ogni riga con lo stato, il numero SIAN e il messaggio dell'esito; ogni revisione con il suo motivo e la riga che corregge; per le righe a mano il motivo nel messaggio dell'esito.
+- **Solo nel registro attività, per 30 giorni**: chi ha scaricato il file e quando, gli avvisi accettati e il motivo del ritardo alla conferma delle rettifiche, lo «Storico» della riga ([UC-CTR-03](../controllo/UC-CTR-03-registro-attivita.md)).
+
+## Impostazioni che cambiano il comportamento
+| Impostazione (dove si trova) | Valore iniziale | Effetto |
+|---|---|---|
+| «Formato del file» (Regole amministrative › Registro SIAN) | provvisorio (provisional_csv_v0) | R4 |
+| «Codice dello stabilimento» (stessa sezione) | vuoto: nel nome del file «stabilimento» | R5 |
+| «Chi conferma» (stessa sezione) | Amministratori | R9, R20, R30 |
+| «Quattro occhi sulle rettifiche di righe già inviate» (stessa sezione) | acceso | R28 |
+
+## Casi d'uso collegati
+- [UC-SIA-02 · Rivedere, correggere e confermare](UC-SIA-02-rivedere-confermare.md): il passo precedente.
+- [UC-SIA-05 · Scadenze](UC-SIA-05-scadenze.md): quando una riga è in ritardo.
+- [UC-PAG-06 · Riconciliazione](../pagamenti/UC-PAG-06-riconciliazione.md): «Registrata a mano» dai punti aperti della partita.
+- [UC-CTR-03 · Il registro attività](../controllo/UC-CTR-03-registro-attivita.md).
+
+## Domande per il frantoio
+| ID | Domanda | Per chi | Perché la chiediamo |
+|---|---|---|---|
+| D1 | Il file provvisorio vi basta per inserire le operazioni sul portale? Mancano colonne? | Amministrazione | Il tracciato ufficiale non c'è ancora (R4). |
+| D2 | Se generate un file per errore, che cosa volete poter fare? | Amministrazione | Oggi non si ritira (R10): l'unica via è segnarlo caricato e importare un esito. |
+| D3 | La registrazione a mano deve chiedere anche lei i controlli o la seconda conferma? | Titolare | Oggi una sola persona la registra senza controlli (R32). |
+| D4 | Per una rettifica fatta a mano, il sistema deve impedire l'invio se nulla è cambiato? | Amministrazione | Oggi parte lo stesso (R27). |
+
+<!-- tecnico -->
+## Riferimenti tecnici
+- Invio ed esito: `apps/backend/oilmill/services/sian/submissions.py` (`export`, `download`, `mark_uploaded`, `import_outcome`, `_file_status`, `_original_numbers`). Adattatore: `services/sian/adapters/provisional_csv_v0.py` (`OPERATION_COLUMNS`, `operation_row`, `file_name`, `parse_outcome`; `adapters/base.py`, registro `adapters/__init__.py`).
+- Rettifiche e manuali: `services/sian/review.py` (`rettifica`, `record_manual`, `record_manual_without_fact`, `MANUAL_CODES`), `services/sian/register.py` (`_revision`, `_gone`, `_present`).
+- Viste: `GET /api/v1/sian/submissions/` (STAFF), `POST` (policy); `GET …/{id}/file/` (policy, `Cache-Control: no-store`), `POST …/{id}/uploaded/`, `POST …/{id}/outcome/` (policy, multipart o JSON, 2 MB); `POST /api/v1/sian/operations/{id}/rettifica/` `{reason, action}` → 201; `POST /api/v1/sian/operations/manual/`. Errori: `not_confirmed`, `export_check_failed`, `adapter_unavailable`, `already_uploaded`, `not_uploaded`, `invalid_outcome_file`, `outcome_line_unknown`, `outcome_number_required`, `outcome_conflict`, `rettifica_requires_sent`, `rettifica_exists`, `source_missing`, `source_present`, `already_cancelled`, `already_sent`, `sian_number_required`, `concurrent_change`. Nessun endpoint per annullare un `SianSubmission`.
+- UI: `apps/web-ui/src/features/sian/SianSubmissionsTab.jsx`, `SianOutcomeModal.jsx`, `SianManualModal.jsx`, `SianOperationFlyout.jsx`.
+- Test: `apps/backend/oilmill/tests/test_sian_export.py` (P07), `test_sian_outcome.py` (P08), `test_sian_confirm.py` (rettifiche, manuali), `test_sian_drafts.py` (P03, P09); E2E `tests/e2e/sian.spec.js` ADM4-3, ADM4-4, ADM4-4b, ADM4-6.
+- Esterno: il tracciato S-AGE-ABAA-C3-11002 e le credenziali (piano-ripresa §5 e §7, ICQRF/AGEA).
+
+## Differenze trovate
+| ID | Dove | Differenza | Proposta |
+|---|---|---|---|
+| X1 | Registro | **Grave.** Restano in tabelle proprie invii, esiti, revisioni con `correction_reason` e `outcome_message` delle righe a mano; ma il motivo del ritardo e gli avvisi accettati alla conferma di una rettifica, i download del file (che contiene dati personali) e lo «Storico» della riga sono solo in `AuditEvent`, cancellati dopo 30 giorni (`audit_history_days=30`, task `purge-audit-events`). | Vedi [UC-SIA-02](UC-SIA-02-rivedere-confermare.md) X1 e UC-CTR-03: conservare gli eventi `sian.*` o portarli su tabelle proprie. |
+| X2 | R8 | `operation_row` (`adapters/provisional_csv_v0.py:175-178`) compila `cuaa_soggetto`, `codice_soggetto_sian` e `denominazione_soggetto` solo con `is_third_party`, e `export` (`submissions.py:79`) mette in `soggetti.csv` solo i clienti delle righe conto terzi. Ma A1-A3, C0-C2, S1-S5 (`sources.py:806`, `974`) e le G3/G4 del frantoio (`pomace_spec`, `sources.py:1384`: `customer_id` è la ditta, `is_third_party=False`) hanno la controparte in `customer` con `is_third_party=False`. `committente` è la costante `""` anche quando `principal_customer_id` c'è (triangolazione). Il controllo `subject_code` (`checks.py:407-430`) intanto pretende quei dati. | Esportare soggetto e committente per i `COUNTERPARTY_CODES` e i `POMACE_COUNTERPARTY_CODES`. |
+| X3 | R10 | Nessuna azione per ritirare un invio `generated` mai caricato (nessun endpoint, `views/sian.py:335-400`): le righe restano `exported` e, passata la loro scadenza, contano come scadute (`due_filter("overdue")`, `review.py:1091-1092`). | Da decidere con D2: un «ritira l'invio» con motivo che riporti le righe a `confirmed`. |
+| X4 | V1, R29 | Confermata dalla lettura del codice il 28/12/2026; manca il test. Se una rettifica `update` nasce mentre l'originale è `exported` e poi l'originale è respinto, `import_outcome` (`submissions.py:240-242`) chiama `sync`: la testa è la rettifica aperta, `last_sent` è None perché `rejected` non è tra i `SENT_STATUSES`, e `_present` (`register.py:531-555`) la lascia `update` (solo un `cancel` cambia azione). La revisione «Respinta dal SIAN» non nasce. All'invio `original_registered` (`checks.py:779-790`, `818-824`) non trova una riga registrata e la blocca sempre, con un messaggio che chiede di importare un esito già importato. Le uniche uscite sono «Registrata a mano», oppure «Scarta», che però lascia il fatto senza registrazione finché non cambia di nuovo. | In `_present`, con `registered` falso e testa `update`, trasformarla in `insert`. |
+| X5 | R32 | `record_manual` porta una bozza (anche `awaiting_second`) ad `accepted` senza `checks.run` e senza `needs_two`: aggira i quattro occhi. | Da decidere con D3. |
+| X6 | R27 | `review.rettifica` crea la revisione senza confrontare il payload con l'ultima inviata; l'annullamento automatico (R25) scatta solo quando il fatto cambia. | Rifiutare all'export una `update` con payload uguale all'originale, da decidere con D4. |
+| X7 | R24 | La specifica pacchetti §9.3 diceva annullamento con `oil_kg` 0; il codice segue il parere dell'ondata F (decisione 5): le quantità dell'originale. | Nessuna sul codice; correggere la specifica pacchetti. |
+| X8 | R35 | `export_checks` (`services/sian/checks.py:793`) controlla solo `source_unchanged`, `original_registered`, `stock_non_negative` ed `establishment_code`: `pending_correction` (riga 703) vale solo per la conferma. Una riga confermata prima della correzione esce con l'olio non corretto. Trovata dal verificatore indipendente il 28/12/2026. | Aggiungere `pending_correction` ai controlli dell'esportazione. |

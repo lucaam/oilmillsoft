@@ -1,0 +1,150 @@
+---
+id: UC-MOL-02
+titolo: Gestire la coda di molitura
+area: Coda e molitura
+attori: [Molitura, Ufficio]
+revisori: [Molitura, Ufficio, Titolare]
+stato: da revisionare
+versione: 1
+aggiornato: 2026-12-28
+codice: 3d385a0
+---
+
+# UC-MOL-02 · Gestire la coda di molitura
+
+## In breve
+La pagina «Coda Attiva» è una bacheca a quattro corsie: «In coda», «In molitura», «Pronte», «Ritirate». Ogni partita passa da una corsia all'altra con un pulsante. Il gestionale controlla la capienza, l'ordine e lo stato, stima gli orari e permette di annullare l'ultima operazione.
+
+## Chi lo fa e quando
+- **Molitura** (tablet della coda): avvia e completa le moliture, scrive l'olio.
+- **Ufficio** (anche amministratori e titolare): tutto quello che fa la molitura, più gli avvisi al cliente e le consegne.
+- Tutto il giorno, durante la campagna.
+
+## Prima di iniziare
+- Ci sono partite in coda (vedi [UC-MOL-01](UC-MOL-01-formare-partita.md)).
+- «Moliture contemporanee» e «Durata di una molitura» sono impostate.
+- Per l'avvio, il fascicolo del cliente è in regola o si conosce il motivo per partire senza (vedi [UC-OLI-04](../olio/UC-OLI-04-autoconsumo-fascicolo.md)).
+
+## Come si svolge
+1. Sulla card in «In coda» si preme «Avvia molitura»: la partita passa in «In molitura».
+2. La card in molitura mostra da quanti minuti è partita e la «fine stimata».
+3. Finita la molitura si preme «Completa…», si scrive l'olio, si sceglie la destinazione e si preme «Completa e salva» (vedi [UC-MOL-04](UC-MOL-04-registrare-molitura.md)).
+4. La partita passa in «Pronte».
+5. Quando il cliente prende l'olio si preme «Segna ritirata», oppure l'ufficio registra la consegna (vedi [UC-OLI-01](../olio/UC-OLI-01-consegnare-olio.md)). La partita passa in «Ritirate».
+
+In alternativa, «Avanza…» completa la partita in molitura da più tempo e avvia le successive, in un colpo solo. Le mosse all'indietro («Rimetti in coda», «Riapri molitura», «Annulla ritiro») stanno nel menu «Altro» della card.
+
+## Varianti
+| ID | Situazione | Che cosa cambia |
+|---|---|---|
+| V1 | Capienza piena | «Avvia molitura» è disattivato e sotto c'è scritto «Capienza piena 1/1». |
+| V2 | Cliente senza fascicolo oltre la soglia di autoconsumo | All'avvio il sistema chiede un motivo, avvisa o blocca (R5). |
+| V3 | Tablet senza rete | Avvio, completamento, ritiro, olio e accodamento restano sul tablet e partono dopo, con l'ora vera del fatto. «Avanza…», «Rimuovi dalla coda», gli avvisi e «Annulla» richiedono la rete (vedi [UC-ACC-03](../accesso/UC-ACC-03-lavorare-senza-rete.md)). |
+| V4 | Due tablet sulla stessa partita | Il secondo legge «Lo stato della partita è cambiato nel frattempo.»; se la mossa era la stessa, non succede nulla. |
+| V5 | Partita pronta non ritirata da più di 2 giorni | Esce dalla bacheca e passa nell'«Archivio», dove si può solo consultare (R26). |
+| V6 | Partita del frantoio (conto proprio) | Stesse mosse; la card dice «Conto proprio» e non ha addebiti, consegna né avvisi (vedi [UC-PRP-02](../conto-proprio/UC-PRP-02-molitura-conto-proprio.md)). |
+
+## Regole
+| ID | Regola | Tipo |
+|---|---|---|
+| R1 | Le sole mosse possibili sono: In coda → In molitura; In molitura → In coda o Pronta; Pronta → In molitura o Ritirata; Ritirata → Pronta. La card mostra solo i pulsanti delle mosse possibili. | Blocco |
+| R2 | «Avvia molitura» riesce solo se le partite in molitura sono meno delle «Moliture contemporanee». Altrimenti: «Capacità di molitura raggiunta.» | Blocco · configurabile |
+| R3 | Si può avviare qualsiasi partita in coda, non solo la prima. | Permesso |
+| R4 | All'avvio si registra l'ora di inizio della molitura. | Automatico |
+| R5 | All'avvio, per un cliente senza fascicolo oltre la soglia, vale «Oltre la soglia, all'avvio della molitura»: avvisa, chiede un motivo, oppure blocca. Il motivo si sceglie tra «Fascicolo in costituzione presso il CAA» (con la data della richiesta, non futura e non più vecchia di un anno), «Fascicolo verificato sul SIAN» e «Altro motivo», che vuole un testo da 10 a 200 caratteri. | Conferma · configurabile |
+| R6 | «Rimetti in coda» manda la partita in fondo alla coda, con lo stesso numero, e cancella l'ora di inizio. | Automatico |
+| R7 | «Rimetti in coda» non riesce se la molitura ha già olio («La molitura ha già l'olio registrato.») o se gli addebiti della partita sono chiusi. | Blocco |
+| R8 | «Completa…» registra l'ora di fine; l'olio si può scrivere subito o dopo («Completa senza olio»). | Automatico |
+| R9 | L'ora di fine non può precedere l'inizio: un completamento arrivato da un tablet senza rete con un'ora precedente viene rifiutato. | Blocco |
+| R10 | «Riapri molitura» riporta una partita pronta in molitura, con l'olio già scritto. Non riesce quando l'olio è bloccato (vedi [UC-MOL-04](UC-MOL-04-registrare-molitura.md) R22): «L'olio di questa molitura non si modifica più: serve la correzione dell'olio.» | Blocco · configurabile |
+| R11 | «Segna ritirata» con un saldo aperto avvisa; dal tablet si può bloccare con «Ritiro con saldo aperto» (vedi [UC-OLI-01](../olio/UC-OLI-01-consegnare-olio.md)). | Avviso · configurabile |
+| R12 | «Annulla ritiro» non compare se la consegna è registrata (si annulla la consegna) e non riesce se ci sono incassi sul credito del ritiro. | Blocco |
+| R13 | «Avanza…» completa la partita in molitura da più tempo, con l'olio e la destinazione se scritti, poi avvia le partite in coda nell'ordine della coda, fino alla capienza. | Automatico |
+| R14 | In «Avanza…» una partita fermata dalla regola del fascicolo resta in coda ed è elencata in «Partite non avviate»: lì non si può dare un motivo, la si avvia dalla sua card. | Automatico |
+| R15 | «Avanza…» richiede la rete e si rifiuta se nel frattempo un altro ha cambiato la coda: «La coda è già stata avanzata: ricarica la pagina.» | Blocco |
+| R16 | L'ordine della coda è l'ordine di ingresso: non c'è un comando per spostare una partita avanti o indietro. | Automatico |
+| R17 | La capienza è un solo numero per tutto il frantoio: la coda non sa su quale linea di lavorazione si molisce. | Automatico · configurabile |
+| R18 | L'avvio stimato di ogni partita in coda si calcola assegnando a ogni molitura la «Durata di una molitura», qualunque sia il peso della partita. | Calcolo · configurabile |
+| R19 | La durata media reale delle moliture si usa solo se «Durata di una molitura» è 0; senza moliture registrate vale 50 minuti. | Calcolo |
+| R20 | «Kg moliti all'ora» e «Kg moliti al giorno» si salvano ma non entrano in nessuna stima. | Calcolo |
+| R21 | La card in molitura mostra i minuti trascorsi, la «fine stimata» (inizio + «Durata di una molitura») e una barra di avanzamento. | Calcolo |
+| R22 | «Annulla», in alto nella pagina, annulla solo l'ultima operazione fatta da te in questa sessione: accodamento, rimozione, cambio di stato, olio scritto. | Automatico |
+| R23 | L'annullamento riesce solo se la partita è ancora come l'ha lasciata l'operazione; altrimenti: «Il ticket è cambiato dopo questa operazione: annullamento non applicabile.» | Blocco |
+| R24 | Con «Annulla» non si annullano «Avanza…», la consegna (ha un suo annullamento, vedi [UC-OLI-01](../olio/UC-OLI-01-consegnare-olio.md)) e un completamento con olio quando l'olio si blocca al completamento. | Blocco |
+| R25 | Dalla pagina «Movimenti» l'ufficio può annullare anche operazioni della coda più vecchie, alle stesse condizioni (R23). | Permesso |
+| R26 | Le partite pronte e ritirate restano sulla bacheca per 2 giorni dall'ultima modifica, poi passano nell'«Archivio», che è solo da consultare. | Automatico |
+| R27 | L'«Archivio» mostra le partite degli ultimi N giorni oppure le ultime N partite, secondo «Archivio: criterio». | Automatico · configurabile |
+| R28 | La bacheca si aggiorna da sola in tempo reale; se il collegamento in tempo reale manca, ogni 30 secondi («Aggiornamento ogni 30 s»). | Automatico |
+| R29 | Gestiscono la coda ufficio, amministratori, titolare e tablet della molitura. Mulettista e sola lettura non vedono la pagina. | Permesso |
+| R30 | Gli avvisi «olio pronto» li manda solo l'ufficio, da una partita pronta o ritirata («Avvisa il cliente via email», «Avvisa il cliente via SMS») o per tutte insieme («Avvisa i pronti»). Mai in automatico (vedi [UC-COM-02](../comunicazione/UC-COM-02-avvisi-cliente.md)). | Permesso |
+| R31 | Un'operazione fatta senza rete si accetta fino a 48 ore dopo il fatto e con al massimo 2 minuti di anticipo sull'ora del server. | Blocco |
+| R32 | Gli stati «Registrato» e «Accettato» esistono, con «Metti in coda» e «Segna come accettata», ma oggi nessuna partita nasce in quegli stati. | Automatico |
+
+## Esempio
+«Moliture contemporanee» = 1, «Durata di una molitura» = 50 minuti. Alle 10:00 la partita #11 è in molitura dalle 9:40; in coda ci sono #12, #13 e #14.
+
+| Partita | Card | Avvio stimato |
+|---|---|---|
+| #11 | «da 20 min · fine stimata 10:30» | — |
+| #12 | «avvio stimato 10:30» | 10:30 |
+| #13 | «avvio stimato 11:20» | 11:20 |
+| #14 | «avvio stimato 12:10» | 12:10 |
+
+In testata: «Capienza 1/1» e «Prossimo avvio ~10:30». Con «Moliture contemporanee» = 2 la #12 potrebbe partire subito, la #13 alle 10:30 e la #14 alle 10:50. Le stime non cambiano se la #12 ha 300 kg e la #13 ne ha 3.000 (R18).
+
+## Che cosa resta registrato
+- Per ogni molitura: ora di inizio e di fine.
+- Nel registro attività (pagina «Movimenti»): ogni cambio di stato con lo stato prima e dopo, la posizione, l'olio scritto e l'ora del fatto mandata dal tablet; ogni «Avanza…» con le partite completate e avviate; ogni annullamento; i motivi dati all'avvio senza fascicolo.
+
+## Impostazioni che cambiano il comportamento
+| Impostazione (dove si trova) | Valore iniziale | Effetto |
+|---|---|---|
+| «Moliture contemporanee» (Impostazioni › Molitura e tempi attesi) | 1 | Capienza (R2, R17) |
+| «Durata di una molitura» (Impostazioni › Molitura e tempi attesi) | 50 min | Stime (R18, R19, R21) |
+| «Archivio: criterio» e «Giorni di archivio da mostrare» (Impostazioni › Coda, archivio e storico) | «Ultimi N giorni», 30 | Archivio (R27) |
+| «Oltre la soglia, all'avvio della molitura» (Regole amministrative › Conformità) | «Chiedi un motivo, che va nell'audit» | Avvio senza fascicolo (R5) |
+| «Blocco della modifica libera» (Regole amministrative › Conformità) | «Al completamento della molitura» | Riapertura e annullamento (R10, R24) |
+| «Ritiro con saldo aperto» (Regole amministrative › Crediti e incassi) | «Solo avviso» | Ritiro dal tablet (R11) |
+
+## Casi d'uso collegati
+- [UC-MOL-01 · Formare la partita e metterla in coda](UC-MOL-01-formare-partita.md): come una partita entra in coda.
+- [UC-MOL-03 · Mostrare la coda ai clienti](UC-MOL-03-coda-pubblica.md): le stesse stime sulla TV.
+- [UC-MOL-04 · Registrare la molitura e l'olio prodotto](UC-MOL-04-registrare-molitura.md): il dialogo «Completa…».
+- [UC-OLI-01 · Consegnare l'olio al cliente](../olio/UC-OLI-01-consegnare-olio.md): consegna e ritiro.
+- [UC-OLI-04 · Controllare l'autoconsumo e il fascicolo](../olio/UC-OLI-04-autoconsumo-fascicolo.md): la regola dell'avvio.
+- [UC-CTR-03 · Il registro attività](../controllo/UC-CTR-03-registro-attivita.md): annullare da «Movimenti».
+
+## Domande per il frantoio
+| ID | Domanda | Per chi | Perché la chiediamo |
+|---|---|---|---|
+| D1 | Quante moliture fate nello stesso momento e su quante linee? Volete indicare la linea di ogni partita? | Molitura, Titolare | Oggi c'è un solo numero di capienza e la linea non si registra (R17). |
+| D2 | Seguite sempre l'ordine della coda? Vi serve spostare una partita avanti o indietro (urgenze, biologico a inizio giornata)? | Molitura, Ufficio | Oggi l'ordine non si cambia (R16) ma si può avviare qualsiasi partita (R3). |
+| D3 | Quanto dura una molitura da voi? Dipende dai kg? La stima deve usare i kg all'ora? | Molitura, Titolare | Oggi ogni molitura vale 50 minuti, anche con la media reale disponibile (R18-R20). |
+| D4 | Una partita pronta che il cliente non ritira per giorni: dove la cercate per consegnarla o avvisare il cliente? | Ufficio | Oggi dopo 2 giorni esce dalla bacheca e dall'archivio non si può fare nulla (R26). |
+| D5 | Usate «Avanza…» o i pulsanti delle singole card? | Molitura | Ha regole proprie (R13-R15) e non si può annullare (R24). |
+| D6 | Vi servono gli stati «Registrato» e «Accettato», per esempio per olive arrivate ma non ancora accettate? | Titolare | Oggi non si usano (R32). |
+| D7 | Annullare solo l'ultima operazione vi basta? | Molitura, Ufficio | Dal tablet si annulla solo l'ultima (R22); da «Movimenti» solo l'ufficio. |
+
+<!-- tecnico -->
+## Riferimenti tecnici
+- Stati e mosse: `services.queue.TRANSITIONS`, `allowed_transitions`, `transition`, `transitions_map` (`apps/backend/oilmill/services/queue.py`); `POST /api/v1/queue-tickets/{id}/set-status/` (`expect_status`, `occurred_at`, `override_reason`, `destination`, `tank_id`), `start-milling`, `GET /queue-tickets/transitions/`.
+- Capienza: `lock_capacity` (riga `AppConfiguration`, `milling_capacity` default 1), codice `capacity_full`. Avvio senza fascicolo: `compliance.guard_milling_start` (`AdminPolicy.self_use_policy` default `confirm`).
+- Avanza: `services.queue.advance`, `_start_queued`, `POST /queue-tickets/advance-queue/` (`expected_completed_id`, codici `already_advanced`, `stale_status`, `skipped`).
+- Annullamento: `services.queue.undo` (`UNDOABLE_EVENTS`; `queue.advance`, `queue.advanced`, `queue.delivered` esclusi), `POST /queue-tickets/undo/`; UI `lib/undoStore.js` (solo in memoria, un'azione), `pages/AuditPage.jsx` (`isUndoable`).
+- Stime: `services/insights.build_operations_insights` (`expected_milling_minutes` 50, `expected_weighing_to_queue_minutes` 15, `expected_queue_to_milling_minutes` 25 prevalgono sulle medie reali se diversi da 0; previsioni solo per le partite `queued`); `GET /api/v1/operations/insights/`. La Dashboard dice «sulla base delle operazioni recenti» (`dashboard.prediction_desc`).
+- Archivio: `QueueTicketViewSet._scoped_queryset` (`ARCHIVE_AFTER_DAYS = 2`, `archived_view_mode` `days`, `archived_view_limit` 30); UI `pages/queue/QueueArchive.jsx` (sola lettura).
+- Offline: `OFFLINE_MAX_AGE_HOURS` 48, `OCCURRED_AT_MAX_AHEAD` 2 minuti; `apps/web-ui/src/offline/operations.js`.
+- UI: `pages/QueuePage.jsx`, `pages/queue/TicketCard.jsx`, `queueModel.js`, `AdvanceDialog.jsx`, `useQueueData.js` (`POLL_MS` 30 s); avvisi `features/notifications/NotifyActions.jsx`, `QueueNoticeToolbar.jsx` (STAFF).
+- Tempo reale: segnale `broadcast_queue_event` (`signals.py`), gruppo `operations`; `services.queue.publish_ticket_updated`, `publish_ticket_removed`.
+- Test: `apps/backend/oilmill/tests/test_queue_service.py`, `test_queue_conflicts.py`, `test_queue_events.py`, `test_queue_hotfixes.py`, `test_milling_guard.py`; E2E `tests/e2e/queue-board.spec.js`, `queue-undo.spec.js`, `queues.spec.js`, `offline-queue.spec.js`.
+- Specifiche: `docs/specs/fase-2-ux-offline.md` §2.2 (bacheca a corsie) e §3.1 (offline); ROADMAP: «ETA sui kg/ora» e «undo come log di comandi» rinviati (`docs/piano-ripresa.md` §6).
+
+## Differenze trovate
+| ID | Dove | Differenza | Proposta |
+|---|---|---|---|
+| X1 | R26 | Lo scope `active` (`views/queue.py:87-93`) toglie dalla bacheca anche le partite `completed` con `updated_at` più vecchio di 2 giorni; l'archivio (`QueueArchive.jsx`) non ha azioni e consegna, «Segna ritirata» e avviso singolo esistono solo sulla card (`TicketCard.jsx`). Una partita pronta non ritirata quindi non si consegna, non si segna ritirata e non si riavvisa più dalla UI; «Avvisa i pronti» la include ancora solo se non ha mai avuto un avviso (`services/notices.bulk_candidates`, `services/notices.py:578`). La TV la mostra ancora «Pronto» (`views/profile_public.py:102`). | Archiviare solo le partite `collected`; da decidere con D4. |
+| X2 | R17 | `milling_capacity` non è legata alle linee (`ProcessingLine`) e `MillingBatch.line` non viene mai scritta (vedi [UC-MOL-04](UC-MOL-04-registrare-molitura.md) X3). | Scegliere la linea all'avvio e contare la capienza per linea; da decidere con D1. |
+| X3 | R18-R20 | Le stime usano i minuti fissi configurati (`expected_*_minutes`, 15/25/50) e mai le medie reali, mentre la Dashboard dice «sulla base delle operazioni recenti»; `expected_kg_per_hour` e `expected_kg_per_day` non sono usati. | Stima sui kg all'ora (ROADMAP), oppure media reale con il valore configurato solo come ripiego; da decidere con D3. |
+| X4 | R10 | `allowed_transitions` offre «Riapri molitura» (e la card offre «Modifica litri») anche quando `compliance.oil_edit_allowed` rifiuta: l'operatore vede l'errore solo dopo aver premuto. | Togliere da `allowed_transitions` le mosse che `oil_edit_allowed` rifiuterebbe. |
+| X5 | R22 | Dopo «Modifica litri» la pagina registra sempre l'annullamento (`batch_patch` in `QueuePage.submitOil`); con `oil_edit_lock=completion` la prima misura su una partita pronta blocca l'olio, quindi l'annullamento riceve sempre 409 `oil_locked`. | Registrare l'annullamento solo se l'olio resta modificabile. |
+| X6 | R32 | `registered` e `accepted` sono in `TRANSITIONS` ma nessun percorso crea partite in quegli stati. | Toglierli o usarli; da decidere con D6. |
