@@ -5,11 +5,9 @@ from rest_framework.response import Response
 
 from ..idempotency import CUSTOMER_PROJECTION, idempotent
 from ..models import Customer
-from ..permissions import FORKLIFT, STAFF, TABLET, roles_required
+from ..permissions import FORKLIFT, STAFF, TABLET, has_role, roles_required
 from ..preconditions import expected_version, with_etag
-from ..serializers import (
-    CustomerSerializer,
-)
+from ..serializers import STAFF_READER, CustomerSerializer
 from ..services import customers as customers_service
 from ..services.numbering import peek_customer_number
 from .common import (
@@ -17,13 +15,19 @@ from .common import (
     _parse_bool,
 )
 
+# The tablet and the forklift look customers up by number, name, place and badge only: never by tax
+# code, VAT number, phones or the data quality (GDPR art. 5 c. 1 lett. c); a query on those finds nobody.
+OPERATOR_FILTERS = ["customer_number", "city", "province"]
+OPERATOR_SEARCH = ["customer_number", "full_name", "first_name", "middle_name", "last_name", "city", "badge"]
+OPERATOR_ORDERING = ["customer_number", "full_name", "first_name", "last_name", "city", "province"]
+QUALITY_PARAMS = ("quick_filter", "needs_correction", "correction_code")
+
 
 class CustomerViewSet(viewsets.ModelViewSet):
     queryset = Customer.objects.all()
     serializer_class = CustomerSerializer
-    # Desk staff manage customers; tablet/forklift only look them up.
     permission_classes = [roles_required(*STAFF, read=(TABLET, FORKLIFT))]
-    filterset_fields = [
+    staff_filterset_fields = [
         "customer_number",
         "legacy_id",
         "legacy_code",
@@ -37,7 +41,7 @@ class CustomerViewSet(viewsets.ModelViewSet):
         "province",
         "country_code",
     ]
-    search_fields = [
+    staff_search_fields = [
         "customer_number",
         "full_name",
         "first_name",
@@ -55,7 +59,7 @@ class CustomerViewSet(viewsets.ModelViewSet):
         "city",
         "badge",
     ]
-    ordering_fields = [
+    staff_ordering_fields = [
         "customer_number",
         "full_name",
         "first_name",
@@ -68,11 +72,35 @@ class CustomerViewSet(viewsets.ModelViewSet):
     ]
     ordering = ["customer_number"]
 
+    def _reader_is_staff(self):
+        if not hasattr(self, "_staff"):
+            request = getattr(self, "request", None)
+            self._staff = request is not None and has_role(request.user, *STAFF)
+        return self._staff
+
+    def get_serializer_context(self):
+        return {**super().get_serializer_context(), STAFF_READER: self._reader_is_staff()}
+
+    @property
+    def filterset_fields(self):
+        return self.staff_filterset_fields if self._reader_is_staff() else OPERATOR_FILTERS
+
+    @property
+    def search_fields(self):
+        return self.staff_search_fields if self._reader_is_staff() else OPERATOR_SEARCH
+
+    @property
+    def ordering_fields(self):
+        return self.staff_ordering_fields if self._reader_is_staff() else OPERATOR_ORDERING
+
     def get_queryset(self):
         queryset = Customer.objects.all()
         request = getattr(self, "request", None)
         if request is None:
             return queryset
+        if not self._reader_is_staff():
+            personal = (set(self.staff_filterset_fields) - set(OPERATOR_FILTERS)).union(QUALITY_PARAMS)
+            return queryset.none() if personal & set(request.query_params) else queryset
 
         quick_filter = (request.query_params.get("quick_filter") or "").strip().lower()
         if quick_filter == "missing_fiscal":

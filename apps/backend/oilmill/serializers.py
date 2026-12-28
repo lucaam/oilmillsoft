@@ -248,6 +248,15 @@ class CustomerSerializer(serializers.ModelSerializer):
         }
 
     STAFF_ONLY = ("sian_subject_code", *EINVOICE_FIELDS, "is_olive_trader", "vat_regime")
+    # What the tablet and the forklift read, nested payloads included: who the customer is and where,
+    # nothing else (GDPR art. 5 c. 1 lett. c, minimisation). Any other field is the office's.
+    OPERATIONAL_FIELDS = ("id", "customer_number", "first_name", "middle_name", "last_name", "full_name", "city", "province")
+
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        if reader_is_staff(self):
+            return data
+        return {name: data[name] for name in self.OPERATIONAL_FIELDS}
 
     def get_fields(self):
         fields = super().get_fields()

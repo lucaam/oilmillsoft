@@ -10,7 +10,8 @@ from oilmill.customer_quality import (
 )
 from oilmill.istat_data import COUNTRY_CODES, ISTAT_COMMUNES, ITALIAN_PROVINCES
 from oilmill.models import Customer, UserProfile
-from oilmill.tests.factories import CustomerFactory, UserFactory
+from oilmill.serializers import CustomerSerializer
+from oilmill.tests.factories import CustomerFactory, UserFactory, WeighingFactory
 
 pytestmark = pytest.mark.django_db
 
@@ -160,3 +161,84 @@ def test_migration_0032_never_disables_the_last_superuser(django_user_model):
     assert root.is_active is True  # the only superuser keeps access
     assert UserProfile.objects.get(user=root).is_active is True  # and is shown as active
     assert clerk.is_active is False
+
+
+# --- the reduced form of the tablet and the forklift (GDPR art. 5 c. 1 lett. c) -----------------------
+
+OPERATIONAL = {"id", "customer_number", "first_name", "middle_name", "last_name", "full_name", "city", "province"}
+STAFF_ONLY = {
+    "legacy_id", "legacy_code", "tax_code", "vat_number", "phone", "mobile", "residence", "postal_code", "comune_code",
+    "country_code", "birth_date", "customer_type", "customer_flag", "is_member", "conferitore", "badge", "address",
+    "street_type", "street_name", "street_number", "street_snc", "email", "extra", "data_quality", "consent_email",
+    "consent_sms", "consent_updated_at", "preferred_language", "reminders_opt_out", "reminders_opt_out_at",
+    "sian_subject_code", "sdi_recipient_code", "pec", "fiscal_regime_code", "einvoice_checked_at", "is_olive_trader",
+    "vat_regime", "created_at", "version",
+}
+
+
+def _known_customer():
+    return CustomerFactory(customer_number="C0007", first_name="Anna", last_name="Defazio", full_name="Anna Defazio",
+                           city="Bitonto", province="BA", tax_code="DFZNNA60A41A893X", vat_number="", phone="0803710000",
+                           mobile="+393401234567", email="anna@example.com", badge="TESSERA-77", is_member=True)
+
+
+def test_every_field_of_a_customer_is_classified_for_the_operational_roles():
+    """A new field of the customer API is for the office until it is classified here."""
+    assert set(CustomerSerializer.OPERATIONAL_FIELDS) == OPERATIONAL
+    assert set(CustomerSerializer.Meta.fields) - {"quick_create"} == OPERATIONAL | STAFF_ONLY
+
+
+@pytest.mark.parametrize("role", [UserProfile.ROLE_TABLET, UserProfile.ROLE_FORKLIFT])
+def test_the_tablet_and_the_forklift_read_only_who_the_customer_is_and_where(client, role):
+    customer = _known_customer()
+    weighing = WeighingFactory(customer=customer, is_validated=False)
+    client.force_login(UserFactory(role=role))
+
+    (row,) = client.get("/api/v1/customers/").json()["results"]
+    detail = client.get(f"/api/v1/customers/{customer.id}/").json()
+
+    assert row == {"id": customer.id, "customer_number": "C0007", "first_name": "Anna", "middle_name": "",
+                   "last_name": "Defazio", "full_name": "Anna Defazio", "city": "Bitonto", "province": "BA"}
+    assert detail == row
+    if role == UserProfile.ROLE_FORKLIFT:  # nested in a weighing too
+        assert set(client.get(f"/api/v1/weighings/{weighing.id}/").json()["customer"]) == OPERATIONAL
+
+
+def test_the_office_reads_the_whole_customer(client):
+    customer = _known_customer()
+    client.force_login(UserFactory(role=UserProfile.ROLE_OFFICE))
+
+    (row,) = client.get("/api/v1/customers/").json()["results"]
+
+    assert set(row) == OPERATIONAL | STAFF_ONLY
+    assert (row["tax_code"], row["mobile"], row["id"]) == ("DFZNNA60A41A893X", "+393401234567", customer.id)
+
+
+@pytest.mark.parametrize("role", [UserProfile.ROLE_TABLET, UserProfile.ROLE_FORKLIFT])
+def test_the_operational_roles_never_find_a_customer_by_personal_data(client, role):
+    _known_customer()
+    CustomerFactory(customer_number="C0001", first_name="Bruno", last_name="Zaccaro", full_name="Bruno Zaccaro",
+                    city="Molfetta", province="BA")
+    client.force_login(UserFactory(role=role))
+
+    def numbers(query):
+        return [row["customer_number"] for row in client.get(f"/api/v1/customers/?{query}").json()["results"]]
+
+    for query in ("search=DFZNNA60A41A893X", "search=3401234567", "search=0803710000", "search=anna@example.com",
+                  "tax_code=DFZNNA60A41A893X", "phone=0803710000", "mobile=%2B393401234567", "is_member=true",
+                  "quick_filter=missing_email", "needs_correction=true", "correction_code=missing_email"):
+        assert numbers(query) == [], query
+    for query in ("search=C0007", "search=Defazio", "search=Bitonto", "search=TESSERA-77", "customer_number=C0007",
+                  "city=Bitonto"):
+        assert numbers(query) == ["C0007"], query
+    assert numbers("province=BA") == ["C0001", "C0007"]
+    assert numbers("ordering=-tax_code") == ["C0001", "C0007"]  # an ordering by personal data is ignored
+    assert numbers("ordering=-customer_number") == ["C0007", "C0001"]
+
+
+def test_the_office_still_finds_a_customer_by_tax_code_and_phone(client):
+    _known_customer()
+    client.force_login(UserFactory(role=UserProfile.ROLE_OFFICE))
+    for query in ("search=DFZNNA60A41A893X", "search=3401234567", "tax_code=DFZNNA60A41A893X", "is_member=true"):
+        assert [row["customer_number"] for row in client.get(f"/api/v1/customers/?{query}").json()["results"]] == [
+            "C0007"], query

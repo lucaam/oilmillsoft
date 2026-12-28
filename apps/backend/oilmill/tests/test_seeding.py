@@ -21,7 +21,7 @@ from oilmill.models import (
     UserProfile,
     Weighing,
 )
-from oilmill.serializers import CustomerSerializer
+from oilmill.serializers import STAFF_READER, CustomerSerializer
 from oilmill.tests.factories import CustomerFactory, UserFactory
 from oilmill_dev.seeding import E2E_FILLER_CUSTOMERS, E2E_SSO_EMAIL_USERS, E2E_USERS, seed_e2e
 
@@ -75,7 +75,7 @@ def _assert_e2e_dataset():
     quick = Customer.objects.get(customer_number="C0061")
     assert quick.first_name == "Rapido"
     assert quick.street_name == ""  # no address
-    assert CustomerSerializer(quick).data["data_quality"]["needs_correction"] is True
+    assert CustomerSerializer(quick, context={STAFF_READER: True}).data["data_quality"]["needs_correction"] is True
     roles = dict(UserProfile.objects.filter(user__username__startswith="e2e.").values_list("user__username", "role"))
     assert roles == {**dict(E2E_USERS), **{username: role for username, role, _ in E2E_SSO_EMAIL_USERS}}
     # the accounts of the SSO link tests carry the Dex users' emails and start unlinked
