@@ -7,9 +7,7 @@ import { REASON_MAX, REASON_MIN, attemptKeys, ownerLabel, signedText, stockError
 
 // The reversal of a wrong movement: the movement stays and one of the opposite direction is
 // added. No undo: a reversal is not reversed (409 not_reversible).
-// onDone(answer, warningsText) after the server accepted it. Subjects (built by ReasonModal):
-// 'tanks-reverse-modal', 'tanks-reverse-summary', 'tanks-reverse-reason', 'tanks-reverse-confirm',
-// 'tanks-reverse-error'.
+// onDone(answer, warningsText) after the server accepted it.
 export default function ReverseMovementModal({ movement, onCancel, onDone }) {
   const { t } = useTranslation()
   const keys = useRef(attemptKeys())
