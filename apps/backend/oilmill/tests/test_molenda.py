@@ -221,6 +221,19 @@ def test_p01_undo_brings_the_partita_back_and_reopens_the_charges(office, listed
     assert post(office, _url(ticket, "undo/")).json()["code"] == "no_delivery"
 
 
+def test_the_undo_leaves_closed_the_charges_closed_before_the_delivery(office, listed):
+    ticket, _batch = milled()
+    admin = login(Client(), R.ROLE_ADMIN)
+    pricing.close(ticket, admin.user)
+    _deliver(office, ticket, acknowledge=["molenda_without_tank"])
+    response = post(office, _url(ticket, "undo/"))
+    assert (response.status_code, response.json()["status"]) == (200, "completed")
+    ticket.refresh_from_db()
+    assert (ticket.status, ticket.charges_closed_by) == (Q.STATUS_COMPLETED, admin.user)
+    assert not AuditEvent.objects.filter(event_type="charges.reopened").exists()
+    assert not OilSettlement.objects.filter(ticket=ticket).exists()
+
+
 def test_p01_the_molenda_into_a_tank_is_kg_over_the_batch_density_within_the_capacity(office, listed):
     storage = tank(capacity_liters=D("4.00"))
     ticket, _batch = milled()

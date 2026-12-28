@@ -557,6 +557,7 @@ def record(ticket_id, *, actor, payment_mode, covered=None, molenda_kg=None, ove
         confirmed_reasons, structured = check_confirmations(result["warnings"], codes, reasons, items)
 
         closed = pricing.close(ticket, actor)
+        closed_here = not closed.get("already_applied")
         if len(closed["lines"]) != len(result["lines"]):  # never under these locks; defensive
             raise DeliveryError(409, "charges_changed", "Gli addebiti sono cambiati: ricarica la consegna.")
         covered_ids = [closed["lines"][index]["id"] for index in result["covered_indexes"]]
@@ -580,6 +581,7 @@ def record(ticket_id, *, actor, payment_mode, covered=None, molenda_kg=None, ove
             delivered_by=user,
             notes=notes or "",
             collected_before=ticket.status == QueueTicket.STATUS_COLLECTED,
+            charges_closed_by_delivery=closed_here,
             late_reason=late_text if late else "",
             delivered_at=moment if moment is not None else timezone.now(),
         )
@@ -638,9 +640,10 @@ def undo(ticket_id, *, actor):
         reversals = stock.reverse_all(movements, reason=stock.REASON_DELIVERY_UNDONE, actor=actor)
         snapshot = settlement_snapshot(settlement)
         collected_before = settlement.collected_before
+        reopen = settlement.charges_closed_by_delivery and ticket.charges_closed_at is not None
         PartitaCharge.objects.filter(ticket=ticket, settled_in_oil=True).update(settled_in_oil=False)
         settlement.delete()  # its movements stay, with the partita (settlement SET_NULL)
-        if ticket.charges_closed_at is not None:
+        if reopen:  # charges closed before the delivery stay closed: reopening them is the ADMINS'
             pricing.reopen(ticket, actor)
         if collected_before:
             # picked up before the delivery: it stays collected, with the provisional credit of a
