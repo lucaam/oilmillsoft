@@ -4,7 +4,7 @@
 import i18n from '../../i18n'
 import { ApiError, apiFetch, describeError, fetchAll } from '../../lib/api'
 import { downloadApiFile } from '../../lib/download'
-import { formatDateTime, millTimeNow, millToday } from '../../lib/format'
+import { apiDecimal, formatDateTime, millTimeNow, millToday } from '../../lib/format'
 
 export const REGISTERS_PATH = '/haccp/registers/'
 export const ENTRIES_PATH = '/haccp/entries/'
@@ -84,7 +84,7 @@ export function isFuture(day, clock, now = new Date()) {
 
 // A temperature as the API takes it (one decimal at most, "18,5" -> "18.5"), or null
 export function parseCelsius(value) {
-  const text = String(value ?? '').trim().replace(',', '.')
+  const text = apiDecimal(value)
   if (!/^-?\d{1,2}(\.\d)?$/.test(text)) return null
   return text
 }

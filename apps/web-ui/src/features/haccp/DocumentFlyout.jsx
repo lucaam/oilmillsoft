@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { FileInput, Group, NativeSelect, Stack, Text, TextInput, Textarea } from '@mantine/core'
 import { apiFetch } from '../../lib/api'
-import { millToday } from '../../lib/format'
+import { apiDecimal, millToday } from '../../lib/format'
 import { DateField, Notice } from '../../ui'
 import FormPanel from '../byproducts/FormPanel'
 import { DOCUMENTS_PATH, DOCUMENT_KINDS, KIND_REQUIRED, TRAINING_PATH, errorText, formBody, inForce } from './haccpApi'
@@ -49,7 +49,7 @@ export default function DocumentFlyout({ personal = false, documents = [], onClo
     setSubmitted(true)
     if (!valid || busy) return
     const body = Object.fromEntries(Object.entries(form).map(([key, value]) => [key, value.trim()]).filter(([, value]) => value !== ''))
-    if (body.hours) body.hours = body.hours.replace(',', '.')
+    if (body.hours) body.hours = apiDecimal(body.hours)
     if (!personal) body.kind = kind
     if (supersedes) body.supersedes_id = Number(supersedes)
     setBusy(true)

@@ -2,7 +2,7 @@
 // accepts and the arithmetic on decimal strings (never floats).
 import i18n from '../../i18n'
 import { ApiError, apiFetch, describeError } from '../../lib/api'
-import { formatEuro } from '../../lib/format'
+import { apiDecimal, formatEuro } from '../../lib/format'
 
 export const PRODUCTS_PATH = '/byproducts/'
 export const SALES_PATH = '/byproducts/sales/'
@@ -55,7 +55,7 @@ export function parseUnits(value) {
 
 // A weight in kg with at most 3 decimals ("20", "20,5"), as the API string, or null
 export function parseWeight(value) {
-  const text = String(value ?? '').trim().replace(',', '.')
+  const text = apiDecimal(value)
   if (!/^\d{1,5}(\.\d{1,3})?$/.test(text) || Number(text) <= 0) return null
   return text
 }

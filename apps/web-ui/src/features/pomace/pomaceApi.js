@@ -4,7 +4,7 @@
 import i18n from '../../i18n'
 import { ApiError, describeError } from '../../lib/api'
 import { downloadApiFile } from '../../lib/download'
-import { formatNumber } from '../../lib/format'
+import { apiDecimal, formatNumber } from '../../lib/format'
 
 export const POMACE = Object.freeze({
   summary: '/pomace/summary/',
@@ -90,7 +90,7 @@ export const warningsText = (warnings = []) => warnings
 // A non-negative decimal with at most `places` decimals ("12,5" → "12.5"), as the API string, or
 // null; `allowZero` for a count of nothing.
 export function parseDecimal(value, places, { allowZero = false, max = 1e9 } = {}) {
-  const text = String(value ?? '').trim().replace(',', '.')
+  const text = apiDecimal(value)
   const pattern = new RegExp(`^\\d{1,10}(\\.\\d{1,${places}})?$`)
   if (!pattern.test(text)) return null
   const number = Number(text)

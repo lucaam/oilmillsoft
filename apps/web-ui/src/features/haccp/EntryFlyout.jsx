@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { FileInput, Group, NativeSelect, Stack, Text, TextInput, Textarea } from '@mantine/core'
 import { apiFetch } from '../../lib/api'
-import { millTimeNow, millToday } from '../../lib/format'
+import { apiDecimal, millTimeNow, millToday } from '../../lib/format'
 import { DateField } from '../../ui'
 import FormPanel from '../byproducts/FormPanel'
 import { ENTRIES_PATH, OUTCOMES, errorText, fieldErrors, formBody, instantOf, isFuture, loadTanks, parseCelsius } from './haccpApi'
@@ -71,7 +71,7 @@ export default function EntryFlyout({ register, onClose, onSaved }) {
       const value = String(values[field.name] ?? '').trim()
       if (!value) continue
       if (field.type === 'integer') cleaned[field.name] = Number(value)
-      else if (field.type === 'decimal') cleaned[field.name] = value.replace(',', '.')
+      else if (field.type === 'decimal') cleaned[field.name] = apiDecimal(value)
       else cleaned[field.name] = value
     }
     const body = {
