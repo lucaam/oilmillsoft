@@ -168,12 +168,16 @@ Lo script:
    uscita (email, SMS, push) dello stack sono accesi (`ON`) o spenti (`off`);
 3. avvisa con `WARNING:` se il backup viene da un altro commit, o se la `OILMILL_SECRET_KEY` del
    file d'ambiente è diversa da quella del backup;
-4. ferma tutti i servizi attivi tranne Postgres e Redis;
-5. carica il dump in un database nuovo e, solo a caricamento finito, lo mette al posto di quello
+4. se lo lanci da un terminale, chiede di scrivere il nome del progetto
+   (`Type the project name '<progetto>' to restore into it:`): se il nome non coincide si ferma
+   con `not confirmed, nothing changed`, senza toccare nulla. Da cron o da uno script, cioè
+   senza terminale, non chiede;
+5. ferma tutti i servizi attivi tranne Postgres e Redis;
+6. carica il dump in un database nuovo e, solo a caricamento finito, lo mette al posto di quello
    corrente. Il database sostituito resta come `<POSTGRES_DB>_before_restore` (per esempio
    `oilmill_before_restore`) fino al ripristino successivo;
-6. sostituisce i caricamenti e, se lo stack ha l'override HTTPS, il volume `caddy_data`;
-7. riavvia i servizi che erano attivi, dispositivi compresi, più quelli di `COMPOSE_PROFILES`, e
+7. sostituisce i caricamenti e, se lo stack ha l'override HTTPS, il volume `caddy_data`;
+8. riavvia i servizi che erano attivi, dispositivi compresi, più quelli di `COMPOSE_PROFILES`, e
    scrive `restored from <file>`.
 
 Se il caricamento del dump fallisce, lo script cancella il database nuovo, riavvia i servizi e
