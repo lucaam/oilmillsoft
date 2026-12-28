@@ -6,6 +6,7 @@ A service refuses an operation by raising a ``DomainError`` subclass: the API an
 codes, amounts as strings), never personal data.
 """
 
+from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
 from rest_framework.views import exception_handler as drf_exception_handler
 
@@ -34,7 +35,15 @@ class DomainError(Exception):
 
 
 def exception_handler(exc, context):
-    """DRF's handler, with a ``DomainError`` answered as ``as_dict()`` with its status."""
+    """DRF's handler, with a ``DomainError`` answered as ``as_dict()`` with its status and a
+    ``code`` added to DRF's own errors (``not_found``, ``permission_denied``, ``throttled``...).
+    Validation errors keep their field messages as they are."""
     if isinstance(exc, DomainError):
         return Response(exc.as_dict(), status=exc.status)
-    return drf_exception_handler(exc, context)
+    response = drf_exception_handler(exc, context)
+    if response is None or isinstance(exc, ValidationError) or not isinstance(response.data, dict):
+        return response
+    detail = response.data.get("detail")
+    if detail is not None and "code" not in response.data:
+        response.data["code"] = getattr(detail, "code", None) or getattr(exc, "default_code", "error")
+    return response

@@ -62,7 +62,45 @@ def test_the_handler_answers_a_raised_domain_error_and_leaves_the_rest_to_drf():
     assert refused.status_code == 409
     assert refused.data == {"detail": "La partita ha olio.", "code": "has_oil", "batch_id": 5}
     missing = Refusing.as_view(error=NotFound("Non trovato."))(factory.get("/"))
-    assert missing.status_code == 404 and missing.data == {"detail": "Non trovato."}
+    assert missing.status_code == 404 and missing.data == {"detail": "Non trovato.", "code": "not_found"}
+
+
+def test_a_drf_error_raised_with_its_own_code_keeps_it():
+    gone = Refusing.as_view(error=NotFound("Calendario non trovato.", code="calendar_missing"))(factory.get("/"))
+    assert gone.data == {"detail": "Calendario non trovato.", "code": "calendar_missing"}
+
+
+def test_every_standard_drf_error_of_the_api_carries_its_code(client, monkeypatch):
+    from oilmill.throttling import LoginRateThrottle
+
+    anonymous = client.get("/api/v1/customers/")
+    assert (anonymous.status_code, anonymous.json()["code"]) == (403, "not_authenticated")
+    login(client, R.ROLE_VIEWER)
+    forbidden = post(client, "/api/v1/customers/", {"full_name": "Rossi"})
+    assert (forbidden.status_code, forbidden.json()["code"]) == (403, "permission_denied")
+    login(client, R.ROLE_OFFICE)
+    missing = client.get("/api/v1/customers/999999/")
+    assert (missing.status_code, missing.json()["code"]) == (404, "not_found")
+    not_allowed = post(client, "/api/v1/audit-events/")
+    assert (not_allowed.status_code, not_allowed.json()["code"]) == (405, "method_not_allowed")
+    malformed = client.post("/api/v1/auth/login/", "{rotto", content_type="application/json")
+    assert (malformed.status_code, malformed.json()["code"]) == (400, "parse_error")
+    unsupported = client.post("/api/v1/auth/login/", "utente", content_type="text/plain")
+    assert (unsupported.status_code, unsupported.json()["code"]) == (415, "unsupported_media_type")
+    monkeypatch.setattr(LoginRateThrottle, "rate", "1/min", raising=False)
+    client.logout()
+    post(client, "/api/v1/auth/login/", {"username": "nessuno", "password": "x"})
+    throttled = post(client, "/api/v1/auth/login/", {"username": "nessuno", "password": "x"})
+    assert (throttled.status_code, throttled.json()["code"]) == (429, "throttled")
+
+
+def test_the_field_errors_of_a_validation_stay_as_they_are(client):
+    login(client, R.ROLE_OFFICE)
+    response = post(client, "/api/v1/customers/", {"full_name": "Rossi", "tax_code": "abc"})
+    assert response.status_code == 400
+    body = response.json()
+    assert "code" not in body and "detail" not in body
+    assert isinstance(body["tax_code"], list)
 
 
 def test_a_refusal_raised_through_an_idempotent_write_is_stored_and_replayed(client):
