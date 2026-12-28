@@ -2,10 +2,15 @@ from __future__ import annotations
 
 import csv
 import io
+import re
 import shutil
 import subprocess
+from datetime import date, datetime
 
 from ingestion.models import CustomerRecord, ImportIssue
+
+# the Access table named on the command line (--accdb-table), interpolated in the SQL
+TABLE_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,63}")
 
 
 def _load_with_mdb_export(db_path: str, table_name: str) -> tuple[list[CustomerRecord], list[ImportIssue]]:
@@ -53,10 +58,27 @@ def _load_with_mdb_export(db_path: str, table_name: str) -> tuple[list[CustomerR
     return records, issues
 
 
+def _odbc_text(value) -> str:
+    """A column value as text, like the mdb-export path, in the form scripts/migrate_customers.py
+    parses from ``raw``: "" for NULL, 1/0 for booleans, day first for dates (parse_birth_date)."""
+    if value is None:
+        return ""
+    if isinstance(value, bool):
+        return "1" if value else "0"
+    if isinstance(value, datetime):
+        return value.strftime("%d/%m/%Y %H:%M:%S")
+    if isinstance(value, date):
+        return value.strftime("%d/%m/%Y 00:00:00")
+    return str(value)
+
+
 def _load_with_pyodbc(db_path: str, table_name: str) -> tuple[list[CustomerRecord], list[ImportIssue]]:
     records: list[CustomerRecord] = []
     issues: list[ImportIssue] = []
 
+    if not TABLE_NAME.fullmatch(table_name):
+        issues.append(ImportIssue(source="accdb", reason="invalid_table_name", raw_line=table_name))
+        return records, issues
     try:
         import pyodbc  # type: ignore
     except ImportError:
@@ -67,19 +89,26 @@ def _load_with_pyodbc(db_path: str, table_name: str) -> tuple[list[CustomerRecor
     try:
         with pyodbc.connect(conn_str) as conn:
             cursor = conn.cursor()
-            cursor.execute(f"SELECT CODICE, COGNOME, RESIDENZA, CODFISCALE, PARTITAIVA FROM {table_name}")
-            for row in cursor.fetchall():
-                code = str(row.CODICE).strip() if row.CODICE is not None else ""
+            # every column, as mdb-export: the migration reads city, phones, birth date... from raw
+            cursor.execute(f"SELECT * FROM {table_name}")
+            columns = [column[0] for column in cursor.description]
+            for index, values in enumerate(cursor.fetchall(), start=2):
+                row = {column: _odbc_text(value) for column, value in zip(columns, values, strict=True)}
+                code = row.get("CODICE", "").strip()
                 if not code:
+                    issues.append(
+                        ImportIssue(source="accdb", line_number=index, reason="missing_customer_code", raw_line=str(row))
+                    )
                     continue
                 records.append(
                     CustomerRecord(
                         source="accdb.tb1",
                         customer_code=code,
-                        full_name=str(row.COGNOME).strip() if row.COGNOME is not None else None,
-                        address=str(row.RESIDENZA).strip() if row.RESIDENZA is not None else None,
-                        tax_code=str(row.CODFISCALE).strip() if row.CODFISCALE is not None else None,
-                        vat_number=str(row.PARTITAIVA).strip() if row.PARTITAIVA is not None else None,
+                        full_name=row.get("COGNOME", "").strip() or None,
+                        address=row.get("RESIDENZA", "").strip() or None,
+                        tax_code=row.get("CODFISCALE", "").strip() or None,
+                        vat_number=row.get("PARTITAIVA", "").strip() or None,
+                        raw=row,
                     )
                 )
     except Exception as exc:  # pragma: no cover
