@@ -204,6 +204,11 @@ salvata." e la riga si apre.
 
 - **Una riga esportata non torna in bozza.** Dopo **Genera file** la conferma non si ritira più:
   si corregge solo con una rettifica.
+- **Le correzioni dell'olio in attesa non fermano il file.** La conferma di una riga è bloccata
+  finché una correzione dell'olio aspetta la seconda conferma, ma l'esportazione no: una riga
+  confermata prima della correzione esce con l'olio non ancora corretto. Prima di
+  **Genera file** controlla che non ci siano correzioni in attesa (in **Dashboard**,
+  "Correzioni da confermare"), e decidile prima.
 - **Un file generato non si ritira.** Non c'è un modo per annullare un file generato per errore e
   mai caricato: le sue righe restano **Esportata** e, passato il termine, contano tra le
   **Scadute** finché il file non è segnato **Caricato sul portale**. Genera il file solo quando

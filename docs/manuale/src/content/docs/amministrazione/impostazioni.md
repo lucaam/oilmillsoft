@@ -32,7 +32,7 @@ Un campo numerico lasciato vuoto viene rifiutato: non diventa 0.
 
 ## Pesate e tara
 
-Tara delle pesate che arrivano con il solo lordo, per esempio dalla bilancia o a mano. Il muletto manda sempre la propria tara (0 se non l'ha misurata): alle sue pesate la tara dei cassoni non si applica. Ogni cassone pesa la tara indicata. Se il numero di cassoni non è dato, fino al limite si conta un cassone; oltre, il lordo diviso il limite, arrotondato per eccesso.
+Tara delle pesate che arrivano con il solo lordo, per esempio dalla bilancia o a mano. Il muletto di norma manda la propria tara (0 se non l'ha misurata) e allora la tara dei cassoni non si applica; si applica solo se nella sua riga manca del tutto il campo della tara. Ogni cassone pesa la tara indicata. Se il numero di cassoni non è dato, fino al limite si conta un cassone; oltre, il lordo diviso il limite, arrotondato per eccesso.
 
 | Campo | Default | Effetto |
 |---|---|---|

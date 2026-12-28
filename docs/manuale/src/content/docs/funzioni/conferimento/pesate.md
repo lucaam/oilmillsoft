@@ -109,8 +109,9 @@ Cosa arriva:
 - **Lordo**: il peso letto dal dispositivo. Per il muletto è il valore che il terminale chiama
   "netto": il programma lo tratta come lordo.
 - **Tara**: quella misurata dal dispositivo. La bilancia, se non ne misura una, lascia calcolare
-  la tara dai cassoni come per la pesata manuale. Il muletto manda sempre la sua tara: se non l'ha
-  misurata manda 0 e il netto è uguale al lordo.
+  la tara dai cassoni come per la pesata manuale. Il muletto di norma manda la sua tara: se
+  non l'ha misurata manda 0 e il netto è uguale al lordo. Solo se nella riga del muletto manca
+  del tutto il campo della tara, il programma la calcola dai cassoni.
 - **Cliente**: la bilancia non lo manda, quindi la pesata arriva **Senza cliente**. Il muletto
   manda il codice digitato sul terminale: se corrisponde al numero di un cliente la pesata arriva
   già associata, altrimenti arriva **Senza cliente**.
