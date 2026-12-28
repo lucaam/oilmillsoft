@@ -925,4 +925,16 @@ describe('the forms that read before they write', { timeout: 20_000 }, () => {
     expect(within(modal).getByTestId('pomace-return-save')).toBeDisabled()
     expect(posts(calls)).toEqual([])
   })
+
+  it('a failed read of the book stock says so instead of waiting for ever; the count can still be recorded', async () => {
+    const calls = server(base({ 'GET /pomace/inventories/preview/': [{ detail: 'boom' }, 500], 'POST /pomace/inventories/': [{ id: 2 }, 201] }))
+    wrap(<PomaceTab user={office} />)
+    fireEvent.click(await screen.findByTestId('pomace-inventory-new'))
+    const modal = await screen.findByTestId('pomace-inventory-modal')
+    expect(await within(modal).findByText('Giacenza teorica non disponibile: la differenza la calcola il server.')).toBeInTheDocument()
+    expect(within(modal).getByTestId('pomace-inventory-book')).not.toHaveTextContent('…')
+    fireEvent.change(within(modal).getByTestId('pomace-inventory-physical'), { target: { value: '4700' } })
+    fireEvent.click(within(modal).getByTestId('pomace-inventory-save'))
+    await waitFor(() => expect(posts(calls)).toHaveLength(1))
+  })
 })

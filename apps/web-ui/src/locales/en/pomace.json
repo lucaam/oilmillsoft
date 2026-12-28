@@ -157,7 +157,8 @@
       "void_help": "The difference is reversed and its SIAN draft cancelled.",
       "voided": "Inventory voided",
       "voided_label": "Voided",
-      "void_failed": "Could not void the inventory."
+      "void_failed": "Could not void the inventory.",
+      "book_failed": "Theoretical stock unavailable: the server computes the difference."
     },
     "opening": {
       "new": "Opening balance",

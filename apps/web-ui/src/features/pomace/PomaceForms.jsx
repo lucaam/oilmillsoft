@@ -45,14 +45,18 @@ export function InventoryModal({ onClose, onSaved }) {
   const [notes, setNotes] = useState('')
   const [file, setFile] = useState(null)
   const [book, setBook] = useState(null)
+  const [bookFailed, setBookFailed] = useState(false)
   const { busy, error, submit, reset } = useSubmit(POMACE.inventories, onSaved)
   const amount = parseKg(physical, { allowZero: true })
 
   useEffect(() => {
     let active = true
     setBook(null)
-    // unread, the book shows "…": the server computes the difference anyway
-    apiFetch(`${POMACE.preview}?counted_on=${day}`).then((data) => { if (active) setBook(data.theoretical_kg) }).catch(() => {})
+    setBookFailed(false)
+    // unread, the count is still recorded: the server computes the difference anyway
+    apiFetch(`${POMACE.preview}?counted_on=${day}`)
+      .then((data) => { if (active) setBook(data.theoretical_kg) })
+      .catch(() => { if (active) setBookFailed(true) })
     return () => { active = false }
   }, [day])
 
@@ -64,7 +68,9 @@ export function InventoryModal({ onClose, onSaved }) {
       saveLabel={t('pomace.inventory.save')} onSave={save} onClose={onClose}>
       <Stack gap="sm">
         <DateField label={t('pomace.inventory.date')} value={day} max={millToday()} onChange={(value) => { reset(); setDay(value) }} data-test-subj="pomace-inventory-date" />
-        <Text size="sm" data-test-subj="pomace-inventory-book">{t('pomace.inventory.book', { kg: book === null ? '…' : formatKg(book) })}</Text>
+        <Text size="sm" data-test-subj="pomace-inventory-book">
+          {bookFailed ? t('pomace.inventory.book_failed') : t('pomace.inventory.book', { kg: book === null ? '…' : formatKg(book) })}
+        </Text>
         <DecimalInput label={t('pomace.inventory.physical')} required unit="kg" value={physical} error={physical !== '' && amount === null}
           onChange={(value) => { reset(); setPhysical(value) }} data-test-subj="pomace-inventory-physical" />
         {difference !== null && (

@@ -157,7 +157,8 @@
       "void_help": "La differenza viene stornata e la sua bozza SIAN annullata.",
       "voided": "Inventario annullato",
       "voided_label": "Annullato",
-      "void_failed": "Impossibile annullare l'inventario."
+      "void_failed": "Impossibile annullare l'inventario.",
+      "book_failed": "Giacenza teorica non disponibile: la differenza la calcola il server."
     },
     "opening": {
       "new": "Giacenza iniziale",
