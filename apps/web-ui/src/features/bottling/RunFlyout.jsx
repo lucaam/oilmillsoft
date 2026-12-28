@@ -312,9 +312,7 @@ export default function RunFlyout({ order, onClose, onSaved }) {
               tone="info"
               title={t('bottling.run.dop_title', { certification: certified.certification.toUpperCase(), name: certified.name || '—' })}
               data-test-subj="bottling-run-dop"
-            >
-              {t('bottling.run.dop_help')}
-            </Notice>
+            />
           )}
           <Switch
             label={t('bottling.run.labelled')}

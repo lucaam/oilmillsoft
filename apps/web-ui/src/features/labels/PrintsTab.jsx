@@ -357,8 +357,7 @@ export default function PrintsTab({ user }) {
 
   return (
     <Stack gap="md">
-      <Group justify="space-between" align="center" wrap="wrap">
-        <Text size="sm" c="dimmed" flex={1}>{t('labels.prints.description')}</Text>
+      <Group justify="flex-end">
         {printer && (
           <OnlineOnly>
             <Button leftSection={<IconPrinter size={16} />} onClick={() => setCreating(true)} data-test-subj="label-print-new">{t('labels.prints.new')}</Button>

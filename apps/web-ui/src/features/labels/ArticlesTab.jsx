@@ -357,8 +357,7 @@ export default function ArticlesTab({ user }) {
 
   return (
     <Stack gap="md">
-      <Group justify="space-between" align="center" wrap="wrap">
-        <Text size="sm" c="dimmed" flex={1}>{t('labels.articles.description')}</Text>
+      <Group justify="flex-end">
         {editable && (
           <OnlineOnly>
             <Button leftSection={<IconPlus size={16} />} onClick={() => setEditing('new')} disabled={formats.length === 0} data-test-subj="article-new">{t('labels.articles.new')}</Button>

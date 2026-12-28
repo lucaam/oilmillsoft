@@ -10,8 +10,7 @@ import DdtFlyout from '../DdtFlyout'
 import OrderFlyout from '../OrderFlyout'
 import RunFlyout from '../RunFlyout'
 
-// The TL, the DDT and the request's flyout (amministrazione-sian-pacchetti.md §8.5, §8.6 ADM3-2,
-// ADM3-3, ADM3-4; domain opinion §1).
+// The TL, the DDT and the request's drawer.
 const json = (body, status = 200) => ({ ok: status < 400, status, headers: new Headers(), json: async () => body, blob: async () => new Blob(['%PDF']) })
 const wrap = (ui) => renderUi(ui)
 // the toasts on screen (notify), oldest first
@@ -235,9 +234,8 @@ describe('OrderFlyout', { timeout: 30_000 }, () => {
   })
 })
 
-// The fix round of wave F: the categories of a milling, the oil awaiting classification confirmed
-// (M5), the DOP/IGP lot always labelled (M3), the TL2 of a TL1 lot (M4), the retry of a request.
-describe('RunFlyout, fix round of wave F', { timeout: 30_000 }, () => {
+// The categories of a milling, the oil awaiting classification confirmed, the DOP/IGP lot always labelled.
+describe('RunFlyout: category and labelling', { timeout: 30_000 }, () => {
   const DOP_TANK = { ...TANK, origins: [{ is_organic: false, certification: 'dop', certification_name: 'Terra di Bari' }], mixed_origin: null }
   const routes = (tank, answer, policy = POLICY) => ({
     'GET /admin-policy/bottling/': [200, policy],

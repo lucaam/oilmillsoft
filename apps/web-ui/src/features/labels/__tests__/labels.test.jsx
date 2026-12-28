@@ -14,7 +14,7 @@ import { eanValid, labelsErrorText, labelsWarningText, parseCount, sizeValue } f
 import { ApiError } from '../../../lib/api'
 import { renderUi } from '../../../test/renderUi'
 
-// WH-E (parere-ondata-h.md §4): the products page and its tabs, the policy panel of the labels,
+// The products page and its tabs, the policy panel of the labels,
 // the article form, the texts not seeded with their verification, the stock of the mill's lots,
 // the print with its preview and its warnings, the helpers.
 const office = { id: 3, role: 'office' }
@@ -174,7 +174,6 @@ describe('ProductsPage', () => {
     expect(screen.getByTestId('products-tab-articles')).toHaveAttribute('aria-selected', 'true')
     expect(await screen.findByTestId('article-row-EVO075')).toHaveTextContent('Olio del Frantoio')
     expect(screen.getByTestId('article-warnings-EVO075')).toHaveTextContent('Dichiarazione nutrizionale assente.')
-    expect(screen.queryByTestId('products-placeholder')).toBeNull()
   })
 })
 

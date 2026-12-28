@@ -8,9 +8,8 @@ import MillLegalDataPanel from '../MillLegalDataPanel'
 import OrderFormFlyout from '../OrderFormFlyout'
 import StockBottlingAction from '../StockBottlingAction'
 
-// The slots of ADM-3 (amministrazione-sian-pacchetti.md §8.5): the request from the deposit
-// (StockBottlingAction and its form), the policy panel of the administrative rules and the
-// mill's legal data in the settings.
+// What other pages mount: the request from the deposit (StockBottlingAction and its form), the
+// policy panel of the administrative rules and the mill's legal data in the settings.
 const customer = { id: 7, customer_number: 'C0007' }
 const balances = [{ tank_id: 3, code: 'T001', sian_code: 'S1', balance_kg: '490.00', balance_liters: '534.93' }]
 const FORMATS = [

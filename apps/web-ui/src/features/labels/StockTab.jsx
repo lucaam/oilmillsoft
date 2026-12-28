@@ -587,8 +587,7 @@ export default function StockTab({ user }) {
   const opened = live.find((lot) => lot.id === open)
   return (
     <Stack gap="md">
-      <Group justify="space-between" align="center" wrap="wrap">
-        <Text size="sm" c="dimmed" flex={1}>{t('labels.stock.description')}</Text>
+      <Group justify="flex-end">
         {editable && (
           <OnlineOnly>
             <Button leftSection={<IconPlus size={16} />} onClick={() => setCreating(true)} data-test-subj="fg-lot-new">{t('labels.stock.lot_new')}</Button>

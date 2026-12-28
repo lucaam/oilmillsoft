@@ -51,7 +51,7 @@ function TextFlyout({ kind, row, onClose, onSaved }) {
   return (
     <FormDrawer title={t(`labels.texts.${kind}_${editing ? 'edit' : 'new'}`)} size="sm" onClose={onClose} onSubmit={submit} busy={busy} footer={footer}
       data-test-subj="label-text-flyout">
-      <Notice tone="info" title={t('labels.texts.not_seeded')} data-test-subj="label-text-not-seeded" />
+      <Text size="sm" c="dimmed" data-test-subj="label-text-not-seeded">{t('labels.texts.not_seeded')}</Text>
       <ErrorAlert error={error} data-test-subj="label-text-error" />
       <NativeSelect
         label={t(`labels.texts.${kind}_code`)}
@@ -345,7 +345,7 @@ export default function TextsTab({ user }) {
 
   return (
     <Stack gap="md">
-      <Notice tone="info" title={t('labels.texts.description')} data-test-subj="label-texts-help" />
+      <Text size="sm" c="dimmed" data-test-subj="label-texts-help">{t('labels.texts.description')}</Text>
       <ErrorAlert error={error} data-test-subj="label-texts-error" />
       {section('category')}
       {section('origin')}

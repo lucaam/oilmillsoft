@@ -3,14 +3,12 @@ import { describeError } from '../../lib/api'
 import { formatNumber, toNumber } from '../../lib/format'
 import { codeValues, kgText, litersText, WARNING_NAMESPACES } from '../stock/stockFormat'
 
-// Pure helpers of the bottling on request (docs/specs/amministrazione-sian-pacchetti.md §8,
-// domain opinion amministrazione-parere-ondata-f.md §1). Quantities are the API's decimal
-// strings; the previews here (litres of the formats, the implied density, the next lot) use
+// Pure helpers of the bottling on request. Quantities are the API's decimal strings; the previews here (litres of the formats, the implied density, the next lot) use
 // exact integer arithmetic and the server's rounding (half up), and the server computes them
 // again on every write.
 
 // The categories of a TL: the codes of the server's oilmill/oil_categories.py, one vocabulary for
-// bottling and the SIAN register (domain review of wave F, M1). Extra virgin and virgin are
+// bottling and the SIAN register. Extra virgin and virgin are
 // packaged; "in attesa di classificazione" only once confirmed (`acknowledge:
 // ['tl_unclassified']`, a question for the ICQRF); the lampante never. Olive oil and
 // olive-pomace oil come from a refinery, never from a milling: not offered.

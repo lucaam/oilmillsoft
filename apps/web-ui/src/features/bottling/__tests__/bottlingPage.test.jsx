@@ -7,8 +7,7 @@ vi.mock('../../../lib/print', () => ({ openPdf: (blob, options) => printed.push(
 import BottlingPage from '../../../pages/BottlingPage'
 import { renderUi } from '../../../test/renderUi'
 
-// The page of the bottling (amministrazione-sian-pacchetti.md §8.5): the requests, the DDT and
-// the formats, by role.
+// The page of the bottling: the requests, the DDT and the formats, by role.
 const json = (body, status = 200) => ({ ok: status < 400, status, headers: new Headers(), json: async () => body, blob: async () => new Blob(['%PDF']) })
 const LAT5 = { id: 1, code: 'LAT5', name: 'Latta 5 L', kind: 'can', capacity_liters: '5.000', for_catering: false, is_active: true, packaged: true,
   max_liters: '5.00', in_use: true, position: 1, price_list_item_code: '' }
@@ -89,7 +88,7 @@ describe('BottlingPage', { timeout: 30_000 }, () => {
     fireEvent.click(within(modal).getByTestId('ddt-void-confirm'))
     await waitFor(() => expect(requests.some((request) => request.path === '/delivery-notes/3/void/')).toBe(true))
     expect(requests.find((request) => request.path === '/delivery-notes/3/void/').body).toEqual({ reason: 'Formati scambiati nel documento' })
-    // the void is a write the outbox may replay: its Idempotency-Key (security review of wave F, BASSO 6)
+    // the void is a write the outbox may replay: its Idempotency-Key
     expect(requests.find((request) => request.path === '/delivery-notes/3/void/').headers['Idempotency-Key']).toMatch(/^[0-9a-f-]{36}$/)
     await waitFor(() => expect(within(screen.getByTestId('ddt-row-2026-12')).queryByTestId('ddt-void')).toBeNull())
   })
@@ -134,13 +133,21 @@ describe('BottlingPage', { timeout: 30_000 }, () => {
     fireEvent.change(within(created).getByTestId('format-kind'), { target: { value: 'can' } })
     fireEvent.change(within(created).getByTestId('format-capacity'), { target: { value: '10' } })
     fireEvent.click(within(created).getByTestId('format-catering'))
-    expect(within(created).getByTestId('format-catering-note')).toHaveTextContent(/solo uso cucina/)
+    expect(within(created).getByTestId('format-catering-note')).toHaveTextContent(/Solo per la cucina/)
     fireEvent.click(within(created).getByTestId('format-save'))
     await waitFor(() => expect(requests.some((request) => request.method === 'POST')).toBe(true))
     expect(requests.find((request) => request.method === 'POST').body).toEqual({
       code: 'LAT10R', name: 'Latta 10 L ristorazione', kind: 'can', capacity_liters: '10', for_catering: true, is_active: true,
       price_list_item_code: '', position: 0,
     })
+  })
+
+  it('opens the tab of the address', async () => {
+    stub({ 'GET /delivery-notes/': page([NOTE]) })
+    renderUi(<BottlingPage user={{ role: 'office', policy_roles: {} }} />, { route: '/bottling?tab=ddt' })
+    expect(screen.getByTestId('bottling-tab-ddt')).toHaveAttribute('aria-selected', 'true')
+    expect(await screen.findByTestId('ddt-row-2026-12')).toBeInTheDocument()
+    expect(requests.some((request) => request.path === '/bottling/orders/')).toBe(false)
   })
 
   it('a failed load is an error with a retry, never an empty list', async () => {

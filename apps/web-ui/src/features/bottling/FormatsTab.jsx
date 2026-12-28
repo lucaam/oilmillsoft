@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Box, Button, Group, NativeSelect, Stack, Switch, Text, TextInput } from '@mantine/core'
+import { Box, Button, Group, NativeSelect, Stack, Switch, TextInput } from '@mantine/core'
 import { IconPencil, IconPlus, IconTrash } from '@tabler/icons-react'
 import { can } from '../../capabilities'
 import { apiFetch, fetchAll, onDataChanged } from '../../lib/api'
@@ -197,7 +197,7 @@ export default function FormatsTab({ user }) {
   }
 
   const columns = [
-    { field: 'position', name: '#', width: '4rem' },
+    { field: 'position', name: '#', width: '4rem', defaultHidden: true },
     { field: 'code', name: t('bottling.formats.code') },
     { field: 'name', name: t('bottling.formats.name') },
     { field: 'kind', name: t('bottling.formats.kind'), render: (kind) => t(`bottling.kinds.${kind}`, { defaultValue: kind }) },
@@ -246,8 +246,7 @@ export default function FormatsTab({ user }) {
 
   return (
     <Stack gap="md">
-      <Group justify="space-between" align="center" wrap="wrap">
-        <Text size="sm" c="dimmed" flex={1}>{t('bottling.formats.description')}</Text>
+      <Group justify="flex-end">
         {editable && (
           <OnlineOnly>
             <Button leftSection={<IconPlus size={16} />} onClick={() => setEditing('new')} data-test-subj="format-new">{t('bottling.formats.new')}</Button>

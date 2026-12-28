@@ -1,9 +1,8 @@
-import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import DdtTab from '../features/bottling/DdtTab'
 import FormatsTab from '../features/bottling/FormatsTab'
 import OrdersTab from '../features/bottling/OrdersTab'
-import { Page } from '../ui'
+import { Page, useTabParam } from '../ui'
 
 const TABS = Object.freeze(['orders', 'ddt', 'formats'])
 
@@ -11,7 +10,7 @@ const TABS = Object.freeze(['orders', 'ddt', 'formats'])
 // lots, the DDT, the formats. Reversing a TL follows can(user, 'stock.adjust').
 export default function BottlingPage({ user }) {
   const { t } = useTranslation()
-  const [tab, setTab] = useState(TABS[0])
+  const [tab, setTab] = useTabParam(TABS)
   return (
     <Page
       title={t('nav.bottling')}
