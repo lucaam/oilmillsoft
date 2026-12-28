@@ -59,7 +59,8 @@
       "invalid_policy": "Regole non valide: controlla i campi evidenziati.",
       "invalid_decimal": "Troppi decimali: al massimo 2.",
       "confirmation_required": "Conferma gli avvisi per procedere.",
-      "movement_in_ddt": "Il ritiro è in un DDT emesso: annulla prima il DDT."
+      "movement_in_ddt": "Il ritiro è in un DDT emesso: annulla prima il DDT.",
+      "invalid_category": "Categoria non valida."
     },
     "warnings": {
       "tank_multiple_owners": "La botte contiene olio di più proprietari.",
@@ -171,7 +172,9 @@
       "saved": "Giacenza iniziale di {{kg}} registrata",
       "failed": "Registrazione della giacenza iniziale non riuscita.",
       "liters": "Litri (facoltativi)",
-      "liters_help": "Se mancano, si calcolano dai kg con la densità."
+      "liters_help": "Se mancano, si calcolano dai kg con la densità.",
+      "category": "Categoria nel registro",
+      "category_help": "Quella che il registro SIAN aveva per quest'olio; se non la sai resta in attesa di classificazione."
     },
     "statement": {
       "campaign": "Campagna",

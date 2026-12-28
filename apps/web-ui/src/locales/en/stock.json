@@ -59,7 +59,8 @@
       "invalid_policy": "Invalid rules: check the highlighted fields.",
       "invalid_decimal": "Too many decimals: at most 2.",
       "confirmation_required": "Confirm the warnings to go on.",
-      "movement_in_ddt": "The withdrawal is in an issued delivery note: void the delivery note first."
+      "movement_in_ddt": "The withdrawal is in an issued delivery note: void the delivery note first.",
+      "invalid_category": "Invalid category."
     },
     "warnings": {
       "tank_multiple_owners": "The tank holds oil of several owners.",
@@ -171,7 +172,9 @@
       "saved": "Opening balance of {{kg}} recorded",
       "failed": "Could not record the opening balance.",
       "liters": "Litres (optional)",
-      "liters_help": "When missing, they are computed from the kg with the density."
+      "liters_help": "When missing, they are computed from the kg with the density.",
+      "category": "Category in the register",
+      "category_help": "The one the SIAN register had for this oil; if you do not know it, it stays awaiting classification."
     },
     "statement": {
       "campaign": "Campaign",

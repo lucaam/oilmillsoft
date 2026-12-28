@@ -29,7 +29,8 @@ import useSianTerm from './useSianTerm'
 //   transfer    oil of one owner from a tank to another, with the confirmation of its warnings
 //               (409 confirmation_required -> acknowledge)
 //   loss        a real loss (policy stock_adjustment_roles)
-//   opening     the opening balance of a tank (same policy)
+//   opening     the opening balance of a tank (same policy), with the category the register had
+//               for it (none said: "in attesa di classificazione")
 // The withdrawal, the transfer and the loss take their real date (sent as `occurred_on` when it
 // is not today). Every write has its Idempotency-Key; none has an undo (a movement is reversed).
 // Props: { kind, tanks? (loaded here when absent), customer? ({ id, customer_number }: a
@@ -42,6 +43,8 @@ const ENDPOINTS = Object.freeze({
   opening: '/stock/opening-balances/',
 })
 const MILL = 'mill'
+// the categories of an opening balance ('' : not said, the server keeps it "in attesa")
+const OPENING_CATEGORIES = Object.freeze(['', 'evo', 'virgin', 'lampante'])
 
 // the owners a tank holds oil of, as select options ("C0007 · 500,00 kg", "Frantoio · 3,78 kg")
 function ownerOptions(tank, t) {
@@ -75,6 +78,7 @@ export default function StockOperationFlyout({ kind, tanks: givenTanks, customer
     ownerKind: MILL,
     kg: '',
     liters: '',
+    category: '',
     date: today,
     time: '',
     doc: '',
@@ -149,6 +153,7 @@ export default function StockOperationFlyout({ kind, tanks: givenTanks, customer
       customer_id: form.ownerKind === MILL ? null : Number(form.customerId),
       kg,
       ...(liters ? { liters } : {}),
+      ...(form.category ? { category: form.category } : {}),
       reason: form.reason.trim(),
     }
   }
@@ -283,6 +288,17 @@ export default function StockOperationFlyout({ kind, tanks: givenTanks, customer
           error={form.liters.trim() !== '' && !liters ? t('stock.form.liters_invalid') : null}
           disabled={busy}
           data-test-subj={subj('liters')}
+        />
+      )}
+      {kind === 'opening' && (
+        <NativeSelect
+          label={t('stock.opening.category')}
+          description={t('stock.opening.category_help')}
+          value={form.category}
+          onChange={(event) => set('category')(event.currentTarget.value)}
+          data={OPENING_CATEGORIES.map((value) => ({ value, label: t(`quality.categories.${value || 'pending'}`) }))}
+          disabled={busy}
+          data-test-subj={subj('category')}
         />
       )}
       {dated && (

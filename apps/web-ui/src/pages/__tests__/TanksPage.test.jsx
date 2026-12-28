@@ -330,6 +330,19 @@ describe('TanksPage', { timeout: 30_000 }, () => {
     fireEvent.click(within(flyout).getByTestId('stock-opening-save'))
     await waitFor(() => expect(writes('/stock/opening-balances/')).toHaveLength(2))
     expect(writes('/stock/opening-balances/')[1].body).toEqual({ tank_id: 1, customer_id: 7, kg: '20', liters: '21.8', reason: 'Giacenza di avvio del cliente' })
+
+    // the category the register had for that oil, when it is known
+    fireEvent.click(screen.getByTestId('tanks-new-opening'))
+    flyout = await screen.findByTestId('stock-opening-flyout')
+    expect(within(flyout).getByTestId('stock-opening-category')).toHaveValue('')
+    expect(within(flyout).getByTestId('stock-opening-category')).toHaveTextContent('In attesa di classificazione')
+    fireEvent.change(within(flyout).getByTestId('stock-opening-tank'), { target: { value: '1' } })
+    fireEvent.change(within(flyout).getByTestId('stock-opening-kg'), { target: { value: '5' } })
+    fireEvent.change(within(flyout).getByTestId('stock-opening-category'), { target: { value: 'evo' } })
+    fireEvent.change(within(flyout).getByTestId('stock-opening-reason'), { target: { value: 'Giacenza di avvio classificata' } })
+    fireEvent.click(within(flyout).getByTestId('stock-opening-save'))
+    await waitFor(() => expect(writes('/stock/opening-balances/')).toHaveLength(3))
+    expect(writes('/stock/opening-balances/')[2].body).toEqual({ tank_id: 1, customer_id: null, kg: '5', category: 'evo', reason: 'Giacenza di avvio classificata' })
     expect(undoStore.getLastAction()).toBeNull()
   })
 
