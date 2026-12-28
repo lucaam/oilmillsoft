@@ -1,93 +1,9 @@
-"""The settlement of the cooperative's members (wave H, WH-C; docs/specs/parere-ondata-h.md §2.2 points
-4-6, §2.4, §2.5, with the fix round of docs/specs/revisione-dominio-ondata-h.md, "Cooperativa (WH-C)"): the
-settlement plans with their pools and lines, the advances and the balances, the payments to the members
-with the invoice on their behalf, the ristorni, the member's statement.
-
-**Plans** (``SettlementPlan``, ``cooperative.settlement``, ADMINS): one regular plan per campaign (409
-``plan_exists``), its pools (category × organic × certification, a method and the price the board
-deliberated: the software never computes the price as an accounting fact) and a line per live
-contribution of the campaign (``compute_plan``; the values are previewed while the plan is a draft):
-
-- ``per_kg_olives``: kg × €/kg;
-- ``per_yield``: the oil of the member's own partita (kg × its industrial yield, ``oil_kg / olives_kg``,
-  2 decimals) × €/kg of oil; 409 ``yield_missing`` before the milling, ``yield_not_individual`` for a
-  partita of several suppliers;
-- ``per_quality``: the same oil × €/kg × the coefficient of the pool's grid for the free acidity of the
-  partita's latest analysis (409 ``analysis_missing_for_price``, ``quality_out_of_grid``);
-- ``points``: kg × the grid's coefficient (1 without a grid) × € per point.
-
-A contribution goes to the pool of its organic flag, certification and category (the analysis'
-proposed category; a pool of category "" takes any): an organic contribution in a conventional pool asks
-a confirmation (``pool_mismatch``), a classified category without its pool is refused
-(``pool_category_mismatch``), none at all ``pool_missing``. The approval (409 ``confirmation_required``,
-``plan_empty``, the first refusal of the lines with ``errors``; ``plan_members_changed`` when a member came
-in while the customers were being locked: retry) freezes the lines: from then on 409
-``settlement_approved_immutable``; a correction is an adjustment plan (``create_adjustment``) whose lines
-are only the differences against the approved plans, a contribution voided since then a negative line
-(``contribution_voided``). The approval writes each member's balance (``MemberSettlement`` ``balance``: the
-value − the advances, a member with advances and no line too; negative it is the member's debt,
-``negative_balance``, with no invoice: the handling of the difference is to be verified). A contribution
-in an approved plan, or of a member with live advances, is never voided (409 ``intake_settled``,
-``check_intake_voidable`` from services.purchases).
-
-**Advances** (``create_advance``): flat or per kg contributed, against the member's estimate in the
-campaign's draft plan on the contributions it can value (info ``estimate_partial`` for the others; no
-estimate at all, no plan or nothing valued, asks a confirmation: ``advance_without_estimate``; 409
-``settlement_approved_immutable`` once approved, ``no_contributions``); above ``advance_max_ratio`` of the
-estimate (the advances so far included) it asks a confirmation (``advance_exceeds_estimate``). Voided
-while unpaid (409 ``settlement_paid``).
-
-**The VAT of the price** (``member_price_vat_mode``, to be verified with the commercialista; frozen on each
-settlement, ``vat_mode``: 409 ``vat_mode_mixed`` for a member whose live advances have the other one):
-``net`` (the default) the deliberated amount is a taxable, the member is owed amount × (1 + rate); ``gross``
-the amount includes the VAT. The rate (``member_rate``): an exempt member always the compensation rate
-``AGRI_COMPENSATION_OLIVES`` (art. 34 cc. 1 and 6), a member in the special regime the same while the
-cooperative is not ``ordinary`` (``cooperative_vat_regime``: ``unknown`` warns
-``cooperative_vat_regime_unknown``), else the product's rate given (``member_vat_rate``: info
-``vat_rate_unverified``), which an ordinary member always needs (with ``member_ordinary_effettuazione_unverified``,
-art. 34 c. 11); none for a private person (``member_invoice_not_due``); a flat-rate member is refused
-(``member_flat_rate_unsupported``: nature N2.2 is to be verified), an unknown regime too
-(``member_vat_regime_unknown``). The rate is frozen at the first payment that resolves it
-(``vat_terms``), with the taxable and what is owed (``payable_amount``); until then the payable previews it
-(``member_vat_rate_pending`` when it cannot). The invoices of the payments total the payments and their
-taxables the settled value (each settlement paid in full: the taxable out of the payment is exactly the
-settlement's; partial payments take it out each, at the cent).
-
-**Payments** (``SupplierPayment`` of WH-P, ``services.purchases.record_supplier_payment``, with the cash
-limit, 409 ``cash_limit``; only for the holders of ``cooperative.settlement``): ``on_member_payment`` runs
-in its transaction. With ``member_invoice_mode=cooperative_issues`` each payment is an operation effected
-(DPR 633/72 art. 34 c. 7, from 2027 TU IVA art. 133 c. 6) and gets a draft e-invoice on the member's behalf
-(``source=member_settlement``: TD01, SoggettoEmittente CC, the member the seller, series ``AS`` shared by
-the members, ``member_series_unverified``), one line per settlement paid, VAT included (the payment), the
-member's rate, ``ALI-COMP`` on every line of a member in the special regime (AdE guide v1.10 p. 41). An
-unverified datum never blocks a payment already made: without the draft the payment is recorded with
-``member_invoice_not_created {reason}`` and ``create_payment_invoice`` makes it later (its refusals stay
-409). With ``member_issues`` the member's own invoice is linked to each payment (``link_member_invoice``).
-``MEMBER_INVOICE_MISSING`` names every payment without its invoice 12 days (``INVOICE_ISSUE_DAYS``) after
-it. ``member_payment_terms_198``: a settlement due beyond the 30/60 days of D.Lgs. 198/2021 art. 4 from the
-first contribution (whether it applies to the contributions is to be verified). The void of a payment
-deletes its draft (409 ``payment_invoiced`` once generated: a credit note first).
-
-**Ristorni** (``Ristorno``): the meeting's resolution, its total and basis (``value`` of the approved
-plans, ``kg`` contributed, ``services`` the taxable of the member's partite), the part to capital. The
-allocation (automatic by the basis, the cents by the largest remainder, or given) never exceeds the
-resolution (409 ``ristorno_exceeds_resolution``) and names only the members active in the campaign (409
-``ristorno_member_not_eligible``). The approval writes the ``ristorno_capital`` share movements and the
-cash to pay (``MemberSettlement`` ``ristorno``); with ``ristorno_withholding`` the 12.50 % on the capital
-part of the members whose ``withholding_eligible`` was confirmed (``COOP_RISTORNO_WITHHOLDING_PERCENT``: DL
-63/2002 art. 6 c. 2, from 2027 TU imposte sui redditi art. 266 c. 2; without a rate no withholding);
-always the info ``ristorno_vat_unverified``, ``ristorno_capital_vat_unverified`` for a part to capital. A
-ristorno of the services is a price reduction, never an invoice on the member's behalf:
-``ristorno_service_credit_note`` proposes a TD04 by hand (to be verified); a payment of several settlements
-is split by their nature. The deduction's reference (``coop_ristorni_deduction``) follows the financial
-year (``social_year_start_month``) of the campaign.
-
-Lock order (docs/specs/amministrazione-sian-pacchetti.md §1.4): the customers FOR NO KEY UPDATE by id
-(``credits.lock_customer``), then the plan or the ristorno, the member, the settlements by id; a payment's
-void locks its e-invoices on the members' behalf first (``lock_payment_invoices``: the generation takes the
-draft's row before the customer), then the customer and the payment. The audit ``cooperative.*`` names
-ids, the member's number and amounts, never a name; ``cooperative.updated`` carries ids only.
-"""
+"""The settlement of the cooperative's members: the plans with their pools and lines (the price is the board's,
+never computed here), the advances and balances, the payments with the invoice on the member's behalf (DPR 633/72
+art. 34 c. 7, from 2027 TU IVA art. 133 c. 6), the ristorni with the optional 12.50 % withholding on the capital
+part (DL 63/2002 art. 6 c. 2, from 2027 D.Lgs. 117/2026), the member's statement. Lock order (§1.4): the customers
+FOR NO KEY UPDATE by id, then the plan or the ristorno, the member, the settlements by id; the void of a payment
+locks its e-invoices on the members' behalf before the customer. The audit names ids, numbers and amounts."""
 
 import logging
 from datetime import date, timedelta
@@ -167,8 +83,8 @@ KIND_TEXT = {MS.KIND_ADVANCE: "acconto di liquidazione", MS.KIND_BALANCE: "saldo
              MS.KIND_RISTORNO: "ristorno (maggior compenso)"}
 MEMBER_PRICE_NET = AdminPolicy.MEMBER_PRICE_NET
 MEMBER_PRICE_GROSS = AdminPolicy.MEMBER_PRICE_GROSS
-# the nature of what a settlement pays (domain review A-2): the olives contributed (an invoice on the
-# member's behalf) or a reduction of the price of the services bought (the ristorno of the services)
+# what a settlement pays: the olives contributed (an invoice on the member's behalf) or a reduction of the
+# price of the services bought (the ristorno of the services)
 CONTRIBUTION = "contribution"
 SERVICE = "service"
 
@@ -238,7 +154,7 @@ def pool_snapshot(pool) -> dict:
 
 
 def _pool_for(pools, intake, category):
-    """``(pool, warnings, error)`` of a contribution (module doc)."""
+    """``(pool, warnings, error)``: the pool of the contribution's organic flag, certification and category."""
     weighing = intake.weighing
     group = (weighing.is_organic, weighing.certification or "")
 
@@ -302,7 +218,7 @@ def coefficient_for(grid, acidity):
 
 
 def _line(intake, pool, facts, warnings):
-    """``(fields, error)``: the values of a contribution in ``pool`` (module doc)."""
+    """``(fields, error)``: the values of a contribution in ``pool`` by the pool's method."""
     from .purchases import industrial_yield
 
     kg = Decimal(intake.kg).quantize(GRAM)
@@ -352,10 +268,8 @@ def _chain(plan):
 
 
 def compute(plan, *, member_ids=None):
-    """``(lines, warnings, errors)`` of ``plan`` now: ``lines`` the unsaved SettlementLine rows, ``warnings``
-    the confirmations (``pool_mismatch``), ``errors`` the contributions that cannot be valued (their
-    codes). An adjustment keeps only the lines whose value changed, and takes back with a negative line the
-    value of a contribution the approved plans valued and that is no longer live (code review A1)."""
+    """``(lines, warnings, errors)`` of ``plan`` now; an adjustment keeps only the differences and takes back with a
+    negative line a contribution no longer live."""
     pools = list(plan.pools.order_by("id"))
     live = (OliveIntake.objects.filter(kind=OliveIntake.KIND_CONTRIBUTION, campaign=plan.campaign, voided_at__isnull=True)
             .select_related("weighing", "supplier__member").order_by("id"))
@@ -400,8 +314,7 @@ def compute(plan, *, member_ids=None):
 
 
 def _taken_back(plan, pools, base, *, exclude, member_ids=None):
-    """The negative lines of an adjustment for the contributions the approved plans valued that are no
-    longer live (voided, or no longer a contribution): 0 kg at this plan's prices, the value taken back."""
+    """The negative lines of an adjustment for the approved contributions that are no longer live."""
     gone = (OliveIntake.objects.filter(pk__in=[pk for pk, value in base.items() if value != 0]).exclude(pk__in=exclude)
             .select_related("weighing", "supplier__member").order_by("id"))
     if member_ids is not None:
@@ -526,9 +439,8 @@ def compute_plan(plan_id, *, actor):
 
 
 def _plan_customers(plan) -> list:
-    """The customers whose rows the approval of ``plan`` writes, by id: the members of the live contributions
-    of its campaign, those with live advances (a balance without lines, code review A1) and, for an
-    adjustment, those of the approved lines it may take back."""
+    """The customers whose rows the approval writes, by id: contributions, live advances, an adjustment's approved
+    lines."""
     customers = set(OliveIntake.objects.filter(kind=OliveIntake.KIND_CONTRIBUTION, campaign=plan.campaign,
                                                voided_at__isnull=True).values_list("supplier_id", flat=True))
     customers |= set(MemberSettlement.objects.filter(campaign=plan.campaign, kind=MS.KIND_ADVANCE, voided_at__isnull=True)
@@ -544,9 +456,8 @@ def lock_customers(customers):
 
 
 def check_customers(locked, found, **ids):
-    """Code review B1: the customers were read before their locks; one more under the locks (a contribution,
-    an advance or an allocation recorded in between) is a 409 to retry, never a row written without the
-    lock of its customer."""
+    """409 ``plan_members_changed`` for a customer that appeared between the read and the locks: never a row written
+    without its customer's lock."""
     missing = sorted(set(found) - set(locked))
     if missing:
         raise CooperativeError(409, "plan_members_changed", "Nel frattempo è cambiato un socio della liquidazione: riprova.",
@@ -561,8 +472,7 @@ def live_advances(member, campaign, *, exclude=None):
 
 
 def check_vat_mode(member, campaign, mode):
-    """A member's settlements of a campaign share the VAT mode of their price (409 ``vat_mode_mixed``: the
-    advances of the other mode are voided first, or the policy set back)."""
+    """409 ``vat_mode_mixed`` when the member's live settlements of the campaign have the other VAT mode."""
     other = list(MemberSettlement.objects.filter(member=member, campaign=campaign, voided_at__isnull=True)
                  .exclude(vat_mode=mode).values_list("id", flat=True)[:20])
     if other:
@@ -572,7 +482,7 @@ def check_vat_mode(member, campaign, mode):
 
 
 def approve_plan(plan_id, data, *, actor):
-    """The approval of a plan (module doc): ``(plan, warnings)``."""
+    """The lines frozen and each member's balance (value - advances) written: ``(plan, warnings)``."""
     data = data if isinstance(data, dict) else {}
     current = require_mode()
     found = P.objects.select_related("campaign", "adjusts").filter(pk=plan_id).first()
@@ -593,7 +503,7 @@ def approve_plan(plan_id, data, *, actor):
             totals.setdefault(line.member_id, [line.member, ZERO])
             totals[line.member_id][1] += line.value
         if plan.kind == P.KIND_REGULAR:
-            # code review A1: a member with live advances and no line gets its balance too (the member's debt)
+            # a member with live advances and no line gets its balance too (the member's debt)
             advanced = (Member.objects.filter(settlements__campaign=plan.campaign, settlements__kind=MS.KIND_ADVANCE,
                                               settlements__voided_at__isnull=True)
                         .exclude(pk__in=list(totals)).distinct().order_by("id"))
@@ -689,8 +599,7 @@ def regular_plan(campaign):
 
 
 def member_estimate(plan, member):
-    """``(estimate, errors)``: the member's value in ``plan`` now on the contributions it can value (domain
-    review M-5), None when it values none; ``errors`` the contributions it cannot value (their codes)."""
+    """``(estimate, errors)``: the member's value in ``plan`` on the contributions it can value, None when none."""
     lines, _warnings, errors = compute(plan, member_ids=[member.id])
     if not lines:
         return None, errors
@@ -714,7 +623,8 @@ def _contributed_kg(member, campaign) -> Decimal:
 
 
 def create_advance(data, *, actor):
-    """An advance to a member (module doc): ``(settlement, warnings)``."""
+    """An advance; above ``advance_max_ratio`` of the estimate, or without one, a confirmation: ``(settlement,
+    warnings)``."""
     data = data if isinstance(data, dict) else {}
     current = require_mode()
     member_id = parse_id(data.get("member_id"), "member_id")
@@ -755,7 +665,7 @@ def create_advance(data, *, actor):
             warnings.append({"code": "estimate_partial", "severity": "info", "estimate": text(estimate),
                              "errors": sorted({error["code"] for error in errors}), "intake_ids": [e["intake_id"] for e in errors]})
         if estimate is None:
-            # M-5: nothing to estimate on (no plan, or none of the contributions valued): a confirmation
+            # nothing to estimate on (no plan, or none of the contributions valued): a confirmation
             warnings.append({"code": "advance_without_estimate", "severity": "warning", "confirm": True,
                              "plan_id": plan.id if plan is not None else None, "amount": text(amount), "advances": text(before),
                              "errors": sorted({error["code"] for error in errors})})
@@ -779,19 +689,17 @@ def create_advance(data, *, actor):
     return settlement, warnings
 
 
-# --- the VAT of the operations on the member's behalf (domain review B-1, A-1, M-1, M-3, B-3) ------------------
+# --- the VAT of the operations on the member's behalf ----------------------------------------------------------
 
 
 def parse_member_rate(value):
-    """``member_vat_rate`` of a body: the product's rate (percent, above 0, 2 decimals) or None; 400
-    ``invalid_decimal`` for anything else (checked before the payment: a typo is not a missing datum)."""
+    """The product's rate of a body (percent, 2 decimals) or None; anything else a 400 before the payment."""
     return parse_decimal(value, "member_vat_rate", places=2, minimum=ZERO, maximum=Decimal("100"), required=False,
                          exclusive_minimum=True)
 
 
 def nature_of(settlement) -> str:
-    """``service`` for the cash of a ristorno on the services basis (a reduction of the price of the services
-    the member bought, never an invoice on its behalf: domain review A-2), else ``contribution``."""
+    """``service`` for the cash of a ristorno of the services (a price reduction), else ``contribution``."""
     if settlement.kind == MS.KIND_RISTORNO and settlement.ristorno_allocation_id:
         if settlement.ristorno_allocation.ristorno.basis == Ristorno.BASIS_SERVICES:
             return SERVICE
@@ -799,9 +707,8 @@ def nature_of(settlement) -> str:
 
 
 def member_rate(customer, day, *, given=None, current=None):
-    """``(rate, warnings, error)`` of an operation of the member ``customer`` on ``day`` (module doc): ``rate``
-    a Decimal (0 for a private person: no VAT, no invoice), None with ``error`` ``{code, ...}`` when it cannot
-    be resolved now (a datum to complete: the payment goes on, the invoice waits)."""
+    """``(rate, warnings, error)`` of the member's operation on ``day``: 0 for a private person, None with ``error``
+    while a datum is missing."""
     from .einvoicing.common import EInvoiceError
     from .einvoicing.drafts import compensation_rate
 
@@ -810,14 +717,14 @@ def member_rate(customer, day, *, given=None, current=None):
     if regime == Customer.VAT_REGIME_PRIVATE:
         return ZERO, [], None
     if regime == Customer.VAT_REGIME_FLAT_RATE:
-        # B-3: refused (the nature N2.2 of a flat-rate member is to be verified with the commercialista)
+        # the nature N2.2 of a flat-rate member is to be verified with the commercialista
         return None, [], {"code": "member_flat_rate_unsupported", "vat_regime": regime}
     if regime not in (*COMPENSATION_REGIMES, Customer.VAT_REGIME_ORDINARY):
         return None, [], {"code": "member_vat_regime_unknown", "vat_regime": regime}
     warnings = []
     if regime == Customer.VAT_REGIME_AGRI_SPECIAL and current.cooperative_vat_regime == AdminPolicy.COOP_VAT_UNKNOWN:
         warnings.append({"code": "cooperative_vat_regime_unknown", "severity": "warning"})
-    # A-1: the exempt member always at the compensation rate (cc. 1 and 6); the member in the special regime
+    # art. 34 cc. 1 and 6: the exempt member always at the compensation rate; the member in the special regime
     # only towards a cooperative in the special regime
     compensation = regime == Customer.VAT_REGIME_AGRI_EXEMPT or (
         regime == Customer.VAT_REGIME_AGRI_SPECIAL and current.cooperative_vat_regime != AdminPolicy.COOP_VAT_ORDINARY)
@@ -830,15 +737,14 @@ def member_rate(customer, day, *, given=None, current=None):
         return None, warnings, {"code": "vat_rate_required", "field": "member_vat_rate"}
     warnings.append({"code": "vat_rate_unverified", "severity": "info", "vat_rate": text(given)})
     if regime == Customer.VAT_REGIME_ORDINARY:
-        # M-3: is the operation of an ordinary member effected at the payment (art. 34 c. 11)? To be verified
+        # art. 34 c. 11: is the operation of an ordinary member effected at the payment? To be verified
         warnings.append({"code": "member_ordinary_effettuazione_unverified", "severity": "info"})
     return Decimal(given).quantize(CENT), warnings, None
 
 
 def vat_terms(settlement, *, day=None, given=None, current=None) -> dict:
-    """``{rate, taxable, payable, frozen, pending, warnings, error}`` of a settlement: its frozen VAT, else
-    the one of ``day`` (default today) previewed (module doc). ``payable`` is what the cooperative owes;
-    without a rate (``pending``) the amount itself, no VAT added."""
+    """``{rate, taxable, payable, frozen, pending, warnings, error}``: the settlement's frozen VAT, else the one of
+    ``day`` previewed."""
     from .einvoicing.amounts import scorporo, vat_on
 
     amount = quantize(settlement.amount)
@@ -882,8 +788,7 @@ def _first_delivery(settlement):
 
 
 def _terms_warning(settlement, current, today):
-    """``member_payment_terms_198`` (info, to be verified): due beyond the legal days from the first
-    contribution of the campaign."""
+    """``member_payment_terms_198`` (to be verified): due beyond the legal days from the first contribution."""
     from .purchases import legal_terms_days
 
     if settlement.kind == MS.KIND_RISTORNO:
@@ -903,10 +808,7 @@ def _terms_warning(settlement, current, today):
 
 
 def invoices_missing(settlement, current, today) -> list:
-    """``MEMBER_INVOICE_MISSING`` for every live payment of the settlement without its invoice
-    ``INVOICE_ISSUE_DAYS`` after it (domain review B-2): the member's own (``member_issues``) or the one on
-    its behalf (``cooperative_issues``, a payment recorded with ``member_invoice_not_created``). Never for
-    a private person nor a ristorno of the services (its TD04 is made by hand)."""
+    """``MEMBER_INVOICE_MISSING`` for each live payment still without its invoice ``INVOICE_ISSUE_DAYS`` after it."""
     if settlement.amount <= 0 or nature_of(settlement) == SERVICE:
         return []
     if settlement.member.customer.vat_regime == Customer.VAT_REGIME_PRIVATE:
@@ -932,10 +834,8 @@ def invoices_missing(settlement, current, today) -> list:
 
 
 def member_payable(settlement, *, current=None, today=None, given=None, day=None):
-    """The payable of a member's settlement in the shape of ``purchases.payable_of`` (``kind``
-    ``member_settlement``; ``amount`` what the cooperative owes, the VAT on the member's behalf included,
-    ``settled_value`` the amount as deliberated), or None when voided. ``given``/``day``: the product's rate
-    and the day of the payment being recorded (the VAT previewed with them)."""
+    """The payable of a settlement in the shape of ``purchases.payable_of``; ``given`` and ``day`` preview the VAT of a
+    payment."""
     if settlement.voided_at is not None:
         return None
     current = current or policy()
@@ -970,8 +870,7 @@ def member_payable(settlement, *, current=None, today=None, given=None, day=None
 
 
 def void_settlement(settlement_id, data, *, actor):
-    """Void an unpaid advance with a reason (a balance or a ristorno follows its approved plan: 409
-    ``settlement_approved_immutable``)."""
+    """Void an unpaid advance with a reason: a balance or a ristorno follows its approved plan."""
     data = data if isinstance(data, dict) else {}
     reason = reason_text(data.get("reason"), minimum=3)
     require_mode()
@@ -1005,9 +904,7 @@ def void_settlement(settlement_id, data, *, actor):
 
 
 def link_member_invoice(settlement_id, data, *, actor):
-    """The member's own invoice (``member_issues``) of the payments of a settlement: a supplier's document of
-    the member, linked to the payment ``supplier_payment_id`` or to every live payment without one
-    (domain review B-2: each payment is an operation)."""
+    """The member's own invoice (``member_issues``) linked to a payment of the settlement, or to each one without it."""
     data = data if isinstance(data, dict) else {}
     document_id = parse_id(data.get("document_id"), "document_id")
     payment_id = parse_id(data.get("supplier_payment_id"), "supplier_payment_id", required=False)
@@ -1040,8 +937,7 @@ def link_member_invoice(settlement_id, data, *, actor):
 
 
 def pay_settlement(settlement_id, data, *, actor):
-    """``POST /cooperative/settlements/{id}/pay/``: a ``SupplierPayment`` of this settlement (its residual
-    by default, the VAT on the member's behalf included): ``(payment, warnings)``."""
+    """A ``SupplierPayment`` of the settlement, its residual by default (the VAT on the member's behalf included)."""
     from . import purchases
 
     data = data if isinstance(data, dict) else {}
@@ -1080,9 +976,8 @@ def check_payable(settlement, supplier):
 
 
 def check_intake_voidable(intake):
-    """services.purchases' void of an intake (the supplier locked): a contribution valued by an approved plan,
-    or of a member with live advances in its campaign, stays (code review A1: its advance would drop out of
-    the balance, and no adjustment would take its value back): 409 ``intake_settled``."""
+    """409 ``intake_settled`` for a contribution in an approved plan or of a member with live advances: its value would
+    drop out of the balance."""
     if intake.kind != OliveIntake.KIND_CONTRIBUTION:
         return
     plans = sorted(set(SettlementLine.objects.filter(intake=intake, plan__status=P.STATUS_APPROVED).values_list("plan_id", flat=True)))
@@ -1103,8 +998,7 @@ def _invoice_body(payment, given):
 
 
 def _draft_of(payment, given, *, actor):
-    """The draft on the member's behalf of ``payment`` (its settlements' VAT frozen): ``(einvoice,
-    warnings)``; its refusals as the cooperative's errors."""
+    """``(einvoice, warnings)``: the draft on the member's behalf of ``payment``."""
     from .einvoicing import drafts
     from .einvoicing.common import EInvoiceError
 
@@ -1114,14 +1008,13 @@ def _draft_of(payment, given, *, actor):
     except EInvoiceError as exc:
         raise CooperativeError(exc.status, exc.code, str(exc), **exc.extra) from None
     result = [{"code": "member_invoice_draft", "severity": "info", "einvoice_id": einvoice.id}, *warnings]
-    # M-6: one series for every member (art. 34 c. 7): a series per member is a question for the commercialista
+    # art. 34 c. 7: one series for every member; a series per member is a question for the commercialista
     result.append({"code": "member_series_unverified", "severity": "info", "series": einvoice.series.code})
     return einvoice, result
 
 
 def _resolve(allocations, payment, given, current):
-    """The settlements of ``allocations`` (locked by the caller) with their VAT frozen when it resolves on the
-    payment's day: the warnings of the resolution, once each."""
+    """The settlements' VAT frozen when it resolves on the payment's day: their warnings, once each."""
     warnings, seen = [], set()
     for row in allocations:
         settlement = row.member_settlement
@@ -1137,10 +1030,8 @@ def _resolve(allocations, payment, given, current):
 
 
 def on_member_payment(payment, allocations, data, *, actor):
-    """services.purchases.record_supplier_payment, in its transaction (the settlements locked by its plan):
-    the allocations to members' settlements (``SupplierPaymentAllocation`` rows), their VAT frozen and the
-    invoice on the member's behalf. Returns the warnings; an unverified datum never refuses the payment
-    (domain review M-2: ``member_invoice_not_created {reason}``)."""
+    """Inside services.purchases.record_supplier_payment: the settlements' VAT and the invoice on the member's behalf; a
+    missing datum never refuses the payment."""
     allocations = [row for row in allocations if row.member_settlement_id]
     if not allocations:
         return []
@@ -1150,7 +1041,7 @@ def on_member_payment(payment, allocations, data, *, actor):
     goods = []
     for row in allocations:
         if nature_of(row.member_settlement) == SERVICE:
-            # A-2: a price reduction of the services: no invoice on the member's behalf, a TD04 by hand
+            # a price reduction of the services: no invoice on the member's behalf, a TD04 by hand
             result.append({"code": "ristorno_service_credit_note", "severity": "warning", "member_settlement_id":
                            row.member_settlement_id, "amount": text(row.amount),
                            "proposal": "nota di variazione TD04 sulle fatture dei servizi (da verificare)"})
@@ -1175,11 +1066,7 @@ def on_member_payment(payment, allocations, data, *, actor):
 
 
 def create_payment_invoice(payment_id, data, *, actor):
-    """``POST /cooperative/payments/{id}/member-invoice/`` ``{member_vat_rate?}`` (domain review M-2): the
-    invoice on the member's behalf of a payment recorded without it (``member_invoice_not_created``). Its
-    refusals are the draft's 409 (``compensation_rate_missing``, ``member_vat_regime_unknown``,
-    ``vat_rate_required``, ``member_flat_rate_unsupported``), 409 ``already_invoiced``, ``payment_voided``,
-    ``member_invoice_mode_member``, ``member_invoice_not_due``. ``(einvoice, warnings)``."""
+    """The invoice on the member's behalf of a payment recorded without it: ``(einvoice, warnings)``."""
     data = data if isinstance(data, dict) else {}
     current = require_mode()
     given = parse_member_rate(data.get("member_vat_rate"))
@@ -1221,10 +1108,8 @@ def create_payment_invoice(payment_id, data, *, actor):
 
 
 def member_invoice_lines(einvoice, data):
-    """The lines of an invoice on a member's behalf (``drafts._build_source``): one per allocation of the
-    payment ``supplier_payment_id`` to a member's settlement of the goods (module doc), the payment VAT
-    included. A draft's refresh never locks the payment (code review A3: the void of the payment holds it
-    and waits for the draft): it reads it."""
+    """One line per allocation of the payment, VAT included; a refresh reads the payment, never locks it (its void holds
+    it and waits for the draft)."""
     from .einvoicing.drafts import compensation_rate
     from .einvoicing.parties import latin
 
@@ -1256,7 +1141,7 @@ def member_invoice_lines(einvoice, data):
     given = parse_member_rate(data.get("member_vat_rate"))
     other = []
     if customer.vat_regime == Customer.VAT_REGIME_AGRI_SPECIAL:
-        # M-1: ALI-COMP on every line of a member in the special regime (AdE guide v1.10 p. 41)
+        # ALI-COMP on every line of a member in the special regime (AdE guide v1.10 p. 41)
         other = [{"type": "ALI-COMP", "text": "Aliquota di compensazione",
                   "number": str(compensation_rate(day, thresholds.AGRI_COMPENSATION_OLIVES))}]
     lines = []
@@ -1285,7 +1170,7 @@ def member_invoice_lines(einvoice, data):
             member_allocation=allocation, other_data=list(other),
         ))
     einvoice.customer = customer
-    # the payment includes the VAT (B-1): the invoice totals the payment and takes its VAT out
+    # the payment includes the VAT: the invoice totals the payment and takes its VAT out
     einvoice.prices_include_vat = True
     return lines
 
@@ -1297,10 +1182,8 @@ def payment_invoice_ids(payment_id) -> list:
 
 
 def lock_payment_invoices(payment_id) -> list:
-    """services.purchases.void_supplier_payment, before the customer: the payment's e-invoices on the
-    members' behalf locked by id (the generation takes the draft's row and then the customer, §1.4; the
-    void took the customer, the payment and then the draft, and the two went in deadlock: code review A3,
-    B5). Returns their ids."""
+    """The payment's e-invoices on the members' behalf locked by id before the customer, as their generation does (the
+    opposite order deadlocks)."""
     ids = payment_invoice_ids(payment_id)
     if ids:
         list(EInvoice.objects.select_for_update(of=("self",)).filter(pk__in=ids).order_by("id").values_list("id", flat=True))
@@ -1308,11 +1191,8 @@ def lock_payment_invoices(payment_id) -> list:
 
 
 def on_payment_voided(payment, *, actor, locked=()):
-    """services.purchases.void_supplier_payment (its e-invoices on the members' behalf locked first, then the
-    customer and the payment): the payment of a member's settlement needs ``cooperative.settlement`` (403);
-    its drafts are deleted, their status read under the lock (code review M1); a generated one refuses the
-    void (409 ``payment_invoiced``: a credit note first); an e-invoice born after the locks a 409 to retry
-    (``payment_changed``)."""
+    """Inside services.purchases.void_supplier_payment, the locks taken: ADMINS only (403), the drafts deleted, 409
+    ``payment_invoiced`` once generated."""
     from ..permissions import has_capability
 
     if not payment.allocations.filter(member_settlement__isnull=False).exists():
@@ -1352,17 +1232,15 @@ def ristorno_snapshot(ristorno) -> dict:
 
 
 def legal_note(day) -> str | None:
-    """The deduction's reference in force on ``day`` (C-10)."""
+    """The deduction's reference in force on ``day``."""
     from .einvoicing import tables
 
     return tables.legal_reference(tables.COOP_RISTORNI_DEDUCTION, day)
 
 
 def ristorno_legal_note(ristorno, current=None) -> str | None:
-    """The deduction's reference of a ristorno by the financial year it belongs to (domain review B-1: the
-    start of the cooperative's year, ``social_year_start_month``, that holds the campaign's start), never by
-    the date of the resolution. Which year the TU of 2027 starts from (its transitional rules were not read)
-    is to be verified."""
+    """The deduction's reference by the financial year of the ristorno's campaign, never by the resolution (the start
+    year of the TU of 2027 is to be verified)."""
     from .cooperative import social_year
 
     start, _end = social_year(ristorno.campaign.start_date, current)
@@ -1413,7 +1291,7 @@ def _services_values(campaign, members):
                                           charges_closed_at__isnull=False)
                .select_related("campaign", "customer").prefetch_related("weighings", "charges__item"))
     for ticket in tickets:
-        # domain review B-5: the services are split on their taxable, never on the gross
+        # the services are split on their taxable, never on the gross
         total = pricing.taxable_total(ticket, vat=vat, catalog=catalog, config=config)
         if total:
             member_id = by_customer[ticket.customer_id]
@@ -1436,8 +1314,7 @@ def bases(ristorno, members) -> dict:
 
 
 def split(total, weights) -> dict:
-    """``total`` split by ``weights`` (``{key: weight}``) at the cent, the remaining cents to the largest
-    remainders (ties by key): the parts always sum to ``total``."""
+    """``total`` split by ``weights`` at the cent, the remaining cents to the largest remainders (ties by key)."""
     whole = sum(weights.values(), ZERO)
     if whole <= 0:
         return {}
@@ -1458,8 +1335,7 @@ def _capital_part(amount, percent):
 
 
 def allocate_ristorno(ristorno_id, data, *, actor):
-    """The allocation of a draft ristorno: automatic by its basis, or ``allocations`` given
-    (``[{member_id, amount}]``): ``(ristorno, warnings)``."""
+    """The allocation of a draft ristorno, by its basis or given: ``(ristorno, warnings)``."""
     data = data if isinstance(data, dict) else {}
     require_mode()
     raw = data.get("allocations")
@@ -1515,7 +1391,7 @@ def allocate_ristorno(ristorno_id, data, *, actor):
 
 
 def withholding_due(day) -> date:
-    """The 16th of the month after the quarter of ``day`` (TU imposte sui redditi art. 266 c. 2)."""
+    """The 16th of the month after the quarter of ``day``: the last day to pay the withholding."""
     quarter_end = ((day.month - 1) // 3 + 1) * 3
     year, month = (day.year + 1, 1) if quarter_end == 12 else (day.year, quarter_end + 1)
     return date(year, month, 16)
@@ -1545,7 +1421,7 @@ def withholding_reference(day) -> dict | None:
 
 
 def approve_ristorno(ristorno_id, data, *, actor):
-    """The approval: the ristorni to capital and the cash to pay (module doc): ``(ristorno, warnings)``."""
+    """The capital, net of the withholding, and the cash to pay written: ``(ristorno, warnings)``."""
     data = data if isinstance(data, dict) else {}
     current = require_mode()
 
@@ -1556,7 +1432,7 @@ def approve_ristorno(ristorno_id, data, *, actor):
     with transaction.atomic():
         lock_customers(customers)
         ristorno = _draft_ristorno(ristorno_id)
-        # code review B1: an allocation written in between (its draft is not locked before the customers)
+        # an allocation written in between (the draft is not locked before the customers)
         check_customers(customers, customers_of(ristorno.id), ristorno_id=ristorno.id)
         allocations = list(ristorno.allocations.select_related("member__customer").order_by("member_id"))
         if not allocations:
@@ -1570,11 +1446,11 @@ def approve_ristorno(ristorno_id, data, *, actor):
                      "proposal": "maggior compenso con fattura per conto del socio; nota di variazione (TD04) per il socio "
                                  "del servizio"}]
         if services:
-            # A-2: a reduction of the price of the services bought, never an invoice on the member's behalf
+            # a reduction of the price of the services bought, never an invoice on the member's behalf
             warnings.append({"code": "ristorno_service_credit_note", "severity": "warning",
                              "proposal": "nota di variazione TD04 sulle fatture dei servizi, a mano (da verificare)"})
         if any(row.capital_amount > 0 for row in allocations):
-            # M-7: the VAT of the part to capital (and its withholding) is to be verified
+            # the VAT of the part to capital (and its withholding) is to be verified
             warnings.append({"code": "ristorno_capital_vat_unverified", "severity": "info",
                              "capital": text(sum((row.capital_amount for row in allocations), ZERO))})
         withholding = current.ristorno_withholding == AdminPolicy.ON
@@ -1586,7 +1462,7 @@ def approve_ristorno(ristorno_id, data, *, actor):
             except thresholds.ThresholdMissing:
                 warnings.append({"code": "ristorno_withholding_rate_missing", "severity": "warning",
                                  "threshold": WITHHOLDING_CODE, "resolution_date": ristorno.resolution_date.isoformat()})
-                withholding = False  # A-3: no rate, no withholding
+                withholding = False  # no rate, no withholding
         unconfirmed = sorted(row.member.number for row in allocations
                              if withholding and row.capital_amount > 0 and row.member.withholding_eligible is None)
         if unconfirmed:
@@ -1597,7 +1473,7 @@ def approve_ristorno(ristorno_id, data, *, actor):
         for allocation in allocations:
             member = allocation.member
             if allocation.capital_amount > 0:
-                # A-3: only the members whose eligibility was confirmed (natural persons, not entrepreneurs of art. 65
+                # only the members whose eligibility was confirmed (natural persons, not entrepreneurs of art. 65
                 # c. 1 TUIR), never by the VAT regime
                 if withholding and member.withholding_eligible is True:
                     allocation.withholding_amount = quantize(allocation.capital_amount * rate / 100)
@@ -1651,8 +1527,8 @@ def delete_ristorno(ristorno_id, *, actor):
 
 
 def statement(member, campaign) -> dict:
-    """The member's statement of a campaign (prospetto, §2.2 point 4): the contributions with their
-    values in the approved plans, the advances, balances and ristorni, the payments and their invoices."""
+    """The member's statement of a campaign: the contributions and their values, the settlements, the payments and their
+    invoices."""
     lines = (SettlementLine.objects.filter(member=member, plan__campaign=campaign, plan__status=P.STATUS_APPROVED)
              .select_related("pool", "plan", "intake").order_by("intake__received_at", "plan_id"))
     settlements = list(MemberSettlement.objects.filter(member=member, campaign=campaign, voided_at__isnull=True).order_by("due_on", "id"))

@@ -1,41 +1,8 @@
-"""WH-C, the cooperative: the members' book and shares, the commitments, the contributions, the
-settlements with their advances, the ristorni, the mutual prevalence (docs/specs/parere-ondata-h.md §2).
-The logic is in services.cooperative and services.cooperative_settlement.
-
-Included by config/urls.py under /api/v1/ before the router (FEATURE_URL_MODULES). Permissions are
-declarative (oilmill.permissions): ``cooperative.members`` and ``cooperative.settlement`` (ADMINS, also to
-read: the members' book and the settlements hold personal and economic data, never in the portal, the
-events or the audit); the members' deliveries and contributions ``purchases.write`` (STAFF: they are
-WH-P's olive intakes); the overview STAFF. Tablet, forklift, viewer and anonymous users get 403 (401
-without a session). Errors ``{detail, code, ...}``: 400 validation, 404, 409 rules and confirmations
-(``confirmation_required`` with ``warnings``; ``acknowledge`` with their codes and a ``reason`` confirms).
-Decimals are strings (kg 3 decimals, oil 2, prices 4, amounts 2). The writes accept ``Idempotency-Key``.
-Every write needs ``cooperative_mode=on`` (409 ``cooperative_mode_off``).
-
-- ``admin-policy/cooperative/`` GET (STAFF), PATCH (ADMINS, ``cooperative.policy``);
-- ``cooperative/overview/`` GET (STAFF): the mode and the defaults, the campaigns;
-- ``cooperative/members/`` GET (``status``, ``search``), POST (the admission); ``{id}/`` GET, PATCH;
-  ``{id}/exit/``, ``{id}/shares/`` POST; ``{id}/documents/{application|admission|exit}/`` GET
-  (``no-store``), POST (multipart ``file``); ``cooperative/share-movements/{id}/void/`` POST;
-- ``cooperative/commitments/`` GET (``campaign_id``, ``member_id``), POST; ``{id}/`` PATCH;
-- ``cooperative/weighings/{id}/delivery/`` POST ``{mode}`` and ``cooperative/contributions/`` GET
-  (``campaign_id``, ``member_id``), POST ``{weighing_id}`` (``purchases.write``; ``settled_value`` only for the
-  holders of ``cooperative.settlement``, code review M4);
-- ``cooperative/prevalence/`` GET (``campaign_id``);
-- ``cooperative/plans/`` GET (``campaign_id``), POST; ``{id}/`` GET, PATCH, DELETE; ``{id}/compute/``,
-  ``{id}/approve/``, ``{id}/adjustment/`` POST;
-- ``cooperative/advances/`` POST; ``cooperative/settlements/`` GET (``campaign_id``, ``member_id``,
-  ``kind``, ``include_voided``); ``{id}/`` GET; ``{id}/void/``, ``{id}/pay/``, ``{id}/member-invoice/`` POST;
-- ``cooperative/payments/{id}/member-invoice/`` POST ``{member_vat_rate?}``: the invoice on the member's behalf of a
-  payment recorded without it (domain review M-2);
-- ``cooperative/members/{id}/statement/`` GET (``campaign_id``; ``output=pdf``), ``no-store``;
-- ``cooperative/ristorni/`` GET (``campaign_id``), POST; ``{id}/`` GET, DELETE; ``{id}/allocate/``,
-  ``{id}/approve/`` POST.
-
-The payments are WH-P's ``supplier-payments/`` too, with ``allocations: [{member_settlement_id, amount}]`` (only for the
-holders of ``cooperative.settlement``: the office's payables, payments and automatic allocation leave them out, code
-review M2), and ``purchases/weighings/{id}/checks/`` says what the validation makes of a member's weighing.
-"""
+"""The cooperative's API (docs/specs/parere-ondata-h.md §2). The members' book and the settlements are the ADMINS'
+(``cooperative.members``, ``cooperative.settlement``: personal and economic data, never in the portal, the events or
+the audit), the members' deliveries and contributions ``purchases.write``, the overview STAFF. Every write needs
+``cooperative_mode=on`` and accepts ``Idempotency-Key``; a ``confirmation_required`` is confirmed with ``acknowledge``
+and a ``reason``. The payments to the members are also ``supplier-payments/``, for the ADMINS only."""
 
 import json
 
@@ -180,7 +147,7 @@ def contribution_payload(intake, *, values=None, show_value=True):
             "is_organic": weighing.is_organic, "certification": weighing.certification, "warnings": intake.warnings,
             "acknowledged": intake.acknowledged, "pending_confirmations": purchases.pending_confirmations(intake),
             "sian_key": intake.sian_key, "voided_at": iso(intake.voided_at), "void_reason": intake.void_reason,
-            # code review M4: what a contribution was settled at is the settlement's (the ADMINS')
+            # what a contribution was settled at is the settlements', the ADMINS'
             **({"settled_value": text((values or {}).get(intake.id))} if show_value else {})}
 
 
@@ -276,7 +243,7 @@ def ristorno_payload(ristorno, *, warnings=None, memo=None):
     allocations = list(ristorno.allocations.all())
     note_key, reference_key = ("note", ristorno.campaign_id), ("reference", ristorno.resolution_date)
     if note_key not in memo:
-        # domain review B-1: the financial year's, not the resolution's
+        # the financial year's, not the resolution's
         memo[note_key] = cooperative_settlement.ristorno_legal_note(ristorno)
     if reference_key not in memo:
         memo[reference_key] = cooperative_settlement.withholding_reference(ristorno.resolution_date)
@@ -308,7 +275,7 @@ def _one(queryset, pk, what):
 
 
 class OverviewView(APIView):
-    """GET (STAFF): the cooperative's mode and defaults, the current campaign and the ones with data."""
+    """The cooperative's mode and defaults, the current campaign and the latest ones."""
 
     permission_classes = [STAFF_READ]
 
@@ -332,7 +299,6 @@ class OverviewView(APIView):
 
 
 class MembersView(APIView):
-    """GET (``cooperative.members``) the book; POST the admission of a customer."""
 
     permission_classes = [MEMBERS]
 
@@ -365,7 +331,7 @@ class MemberDetailView(APIView):
 
 
 class MemberExitView(APIView):
-    """POST (``cooperative.members``): ``{status, exit_date, exit_cause, exit_resolution?, exit_resolution_date?}``."""
+    """POST ``{status, exit_date, exit_cause, exit_resolution?, exit_resolution_date?}``."""
 
     permission_classes = [MEMBERS]
 
@@ -376,7 +342,7 @@ class MemberExitView(APIView):
 
 
 class MemberSharesView(APIView):
-    """POST (``cooperative.members``): ``{kind, occurred_on?, shares?, amount?, reference?, acknowledge?, reason?}``."""
+    """POST ``{kind, occurred_on?, shares?, amount?, reference?, acknowledge?, reason?}``."""
 
     permission_classes = [MEMBERS]
 
@@ -396,7 +362,7 @@ class ShareMovementVoidView(APIView):
 
 
 class MemberDocumentView(ProtectedFileView):
-    """GET (``cooperative.members``, ``no-store``): a file of the book; POST (multipart ``file``)."""
+    """A file of the book: GET ``no-store``, POST multipart ``file``."""
 
     permission_classes = [MEMBERS]
 
@@ -411,8 +377,7 @@ class MemberDocumentView(ProtectedFileView):
 
 
 class MemberStatementView(APIView):
-    """GET (``cooperative.settlement``, ``no-store``): the member's statement of ``campaign_id`` (JSON, or
-    ``output=pdf``: DRF keeps ``format`` for its renderers)."""
+    """The member's statement of ``campaign_id``, ``no-store``: JSON, or ``output=pdf`` (DRF keeps ``format``)."""
 
     permission_classes = [SETTLEMENT]
 
@@ -464,7 +429,7 @@ class CommitmentDetailView(APIView):
 
 
 class WeighingDeliveryView(APIView):
-    """POST (``purchases.write``): ``{mode: contribution|service}`` of a member's delivery before its validation."""
+    """POST ``{mode: contribution|service}`` before the validation."""
 
     permission_classes = [DELIVERIES]
 
@@ -476,7 +441,7 @@ class WeighingDeliveryView(APIView):
 
 
 class ContributionsView(APIView):
-    """GET (``purchases.write``) the contributions of a campaign; POST ``{weighing_id}``."""
+    """POST ``{weighing_id}``; ``settled_value`` only for the holders of ``cooperative.settlement``."""
 
     permission_classes = [DELIVERIES]
 
@@ -499,8 +464,7 @@ class ContributionsView(APIView):
 
 
 class PrevalenceView(APIView):
-    """GET (``cooperative.settlement``; ``year``: the financial year starting in it, else the one of
-    ``campaign_id``, else of the current campaign)."""
+    """``year``: the financial year starting in it, else the one of ``campaign_id`` or of the current campaign."""
 
     permission_classes = [SETTLEMENT]
 
@@ -654,9 +618,7 @@ SettlementInvoiceView = _settlement_action("Invoice", _link, "POST ``{document_i
 
 
 class PaymentInvoiceView(APIView):
-    """POST (``cooperative.settlement``) ``{member_vat_rate?}``: the invoice on the member's behalf of a payment
-    recorded without it (``member_invoice_not_created``): 201 ``{einvoice_id, supplier_payment_id,
-    result_warnings}``; the draft's refusals 409 (domain review M-2)."""
+    """POST ``{member_vat_rate?}``: the invoice on the member's behalf of a payment recorded without it."""
 
     permission_classes = [SETTLEMENT]
 

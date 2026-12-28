@@ -1,68 +1,8 @@
-"""WH-B, the online booking of the milling (docs/specs/parere-ondata-h.md §3, decisions at the top: off
-by default; when on, confirmed through the contact's code, by the office while no channel is active).
-
-**Calendars and slots** (§3.2 point 1). A ``BookingCalendar`` per processing line: weekly hours in local
-time, slot length (60 min), kg limits, validity. A slot's capacity is ``capacity_t_per_8h × 1000 / 8 ×
-hours of the slot × booking_capacity_ratio`` (``slot_capacity``: 8.00 t/8 h, 60 min, 0.80 → 800 kg). A
-slot is closed by a ``BookingClosure`` of its calendar or of every line. Slots are materialised as
-``BookingSlot`` the first time a booking asks for them (``INSERT … ON CONFLICT DO NOTHING``, then
-``select_for_update``): the row the capacity is decided on.
-
-**Capacity** (§3.2 point 6, the concurrency invariant). The kilos of the bookings that hold a slot
-(confirmed, checked in, converted) plus the new ones never exceed its capacity ×
-``booking_overbooking_ratio``: decided under the slot's row lock, ``confirmed_kg`` recomputed under it.
-A request (public or office) is refused ``slot_full`` (409) when it would not fit even before its
-confirmation; the confirmation checks again. The office goes beyond with a reason
-(``slot_overbooked``, a warning). Lock order: a public request's contact (``lock_contacts``, advisory
-locks on its HMACs) and the system's lock of the day's codes (``lock_verifications``), then the slot,
-then the booking (then, at the check-in, the queue's own rows: weighings, ticket); the queue's hooks
-take the booking after the ticket with ``skip_locked`` (a new partita, the undo of a removal), so they
-never wait for a check-in in progress (which links the partita itself).
-
-**Confirmation** (§3.2 point 3, ``booking_confirmation``): ``verify_contact`` (a 6-digit code valid 10
-minutes, 5 attempts, only its hash kept; it works as ``manual`` while no SMS or e-mail channel can
-reach the contact, B-10), ``manual`` (the office confirms) or ``auto``. A contact with
-``booking_no_show_limit`` no-shows in the campaign is confirmed by the office, and the answer to the
-request never depends on it (the privacy review of wave H): in ``verify_contact`` after its code; in
-``auto`` the server holds the booking for the office (``is_held``: pending in the mode ``auto``, its
-kilos holding the slot, ``booking.requested`` and the warning ``booking_no_show_history``) while the
-public pages show it as any other contact's, confirmed (``public_status``); the office confirms it, or
-cancels it and the contact is told. The contact is matched through an HMAC with the server's secret
-(``contact_hmac``): the active bookings (3 at most per contact, counted under the contact's lock; the
-refusal answers as the throttle per IP, ``ContactThrottled``) and the no-shows, never the contact in
-clear. The verification codes have a daily cap, system-wide and per contact
-(``BOOKING_VERIFICATIONS_PER_DAY``, ``BOOKING_VERIFICATIONS_PER_CONTACT_PER_DAY``): above it no code
-leaves, the booking waits for the office (``manual``, ``booking.requested``, audit
-``booking.verification_capped`` with the scope).
-
-**Cancellation** (§3.2 point 4): the customer from the link until ``booking_cancel_cutoff_hours``
-before the slot (409 ``booking_cancel_cutoff``), the office always with a reason; a converted booking
-is not cancellable (409 ``booking_not_cancellable``). ``no_show`` by the task two hours after the end
-of the slot (``mark_no_shows``).
-
-**Check-in and queue** (§3.2 point 5): at the arrival (``booking.checkin``: the office and the tablet)
-the customer is linked (an existing one, or a new one created by the office); the partita is the
-customer's open one of the day without a booking, or the one enqueued at once with the customer's
-free validated deliveries; otherwise the booking stays ``checked_in`` and the first partita of the
-customer that day takes it (``on_partita_created``, called by services.queue); a check-in pressed again
-with nothing to change (``_unchanged_check_in``) takes no lock and writes nothing. The partita gets
-``QueueTicket.booking`` and the booking becomes ``converted`` (its contact is dropped: the customer
-holds it). With ``booking_queue_priority = slot_order`` the partita goes before the first waiting one
-that arrived after its slot began, or that holds a later slot; with ``none`` the order is the
-arrival's. A partita removed from the queue gives its booking back to ``checked_in``; its undo links
-it again.
-
-**Retention** (§3.2 point 9, ``purge_retention``): ``booking_retention_days`` after the slot, a booking
-never converted loses name, contact, HMACs, token and codes; state and kg stay for the statistics.
-
-**Privacy** (B-03, B-04, B-09): the public payloads are allow-listed in ``public_payloads``; the
-answer to a request is the same whether the contact is known or not; the audit ``booking.*`` carries
-ids, code, state and kg (the actor anonymous for the public), never a name or a contact; the events
-go to the ``staff`` group only, with ids and state.
-
-Every refusal is a ``BookingError`` with an HTTP status and a stable ``code`` (§3.4), warnings are
-``{code, ...}``.
-"""
+"""The online booking of the milling (docs/specs/parere-ondata-h.md §3; off by default): calendars and slots, the
+capacity decided under the slot's row lock, the public requests confirmed by the contact's code, by the office or at
+once, the check-in that links the partita, the no-shows and the retention. Lock order: the contact's advisory locks,
+the system's lock of the day's codes, the slot, the booking, then the queue's rows. Privacy: a contact is matched by
+its HMAC only, the answer never depends on its history, audit and events carry ids, code, state and kg."""
 
 import hashlib
 import logging
@@ -139,8 +79,7 @@ UNMATCHED_CUSTOMER = "booking_unmatched_customer"
 
 
 class BookingError(DomainError):
-    """A refused booking operation: HTTP ``status``, stable ``code`` (§3.4), ``extra`` (ids, states,
-    counters and seconds only: never a name or a contact)."""
+    """A refused booking operation; ``extra`` holds ids, states, counters and seconds, never a name or a contact."""
 
 
 def _invalid(errors, detail="Dati della prenotazione non validi."):
@@ -175,8 +114,8 @@ def _policy():
 
 
 def contact_hmac(kind: str, value: str) -> str:
-    """HMAC-SHA256 of a normalised contact with the server's secret (``SECRET_KEY``): matches the same
-    contact across bookings without keeping it in clear (a key rotation restarts the counts)."""
+    """HMAC-SHA256 of a normalised contact with ``SECRET_KEY``: the same contact matched without keeping it (a key
+    rotation restarts the counts)."""
     if not value:
         return ""
     return salted_hmac(f"oilmill.booking.contact.{kind}", value, algorithm="sha256").hexdigest()
@@ -255,8 +194,8 @@ def masked_contact(booking) -> str:
 
 
 def slot_capacity(line, slot_minutes, policy=None) -> Decimal | None:
-    """The kg a slot of ``slot_minutes`` offers on ``line``: ``capacity_t_per_8h × 1000 / 8 × hours ×
-    booking_capacity_ratio`` (3 decimals); None when the line has no capacity."""
+    """The kg of a slot: ``capacity_t_per_8h × 1000 / 8 × hours × booking_capacity_ratio``; None without the line's
+    capacity."""
     if line is None or line.capacity_t_per_8h is None:
         return None
     policy = policy or _policy()
@@ -272,8 +211,8 @@ def _parse_time(text):
 
 
 def parse_weekly_hours(value, slot_minutes) -> dict:
-    """``{"mon": [["08:00", "12:00"], ...], ...}`` checked: known days, ``HH:MM`` ranges in order, not
-    overlapping, each at least one slot long; ``ValueError`` with the message otherwise."""
+    """The weekly hours checked: known days, ``HH:MM`` ranges in order, not overlapping, each at least a slot long;
+    ``ValueError`` otherwise."""
     if not isinstance(value, dict):
         raise ValueError("Serve un oggetto con i giorni della settimana.")
     result = {}
@@ -308,8 +247,7 @@ def _aware(day, moment):
 
 
 def calendar_slots(calendar, day_from, day_to):
-    """``[(starts_at, ends_at)]`` of ``calendar`` between the two local dates (both included), within
-    its validity, in time order."""
+    """``[(starts_at, ends_at)]`` of ``calendar`` between two local dates (included), within its validity."""
     slots = []
     day = max(day_from, calendar.valid_from) if calendar.valid_from else day_from
     last = min(day_to, calendar.valid_to) if calendar.valid_to else day_to
@@ -351,8 +289,7 @@ def _slot_of(calendar, starts_at):
 
 
 def _materialize_and_lock(calendar, starts_at, ends_at):
-    """The ``BookingSlot`` row under its lock, created when missing (concurrent creations meet on the
-    unique index: one inserts, the other waits for it and then locks the same row)."""
+    """The ``BookingSlot`` row locked, created when missing: concurrent creations meet on the unique index."""
     BookingSlot.objects.bulk_create(
         [BookingSlot(calendar=calendar, line_id=calendar.line_id, starts_at=starts_at, ends_at=ends_at)],
         ignore_conflicts=True,
@@ -386,8 +323,7 @@ def limit_kg(slot, policy=None) -> Decimal:
 
 
 def _fits(slot, amount, policy, *, booking=None) -> bool:
-    """Whether ``amount`` more kilos fit the slot (``confirmed_kg`` read under its lock); ``booking``: the
-    one being confirmed, whose kilos the slot already holds when it is held (``is_held``)."""
+    """Whether ``amount`` more kilos fit the slot under its lock; a held ``booking``'s kilos are in it already."""
     already = booking.estimated_kg if booking is not None and is_held(booking) else 0
     return slot.confirmed_kg - already + amount <= limit_kg(slot, policy)
 
@@ -614,9 +550,8 @@ def _parse_moment(value, field, errors):
 
 
 def create_closure(data, *, actor):
-    """A closure of a calendar (``calendar_id``) or of every line (null): ``(closure, warnings)``, the
-    warning ``closure_has_bookings`` with the bookings still active inside it (the office cancels them,
-    with its reason: nothing is cancelled here)."""
+    """A closure of a calendar or of every line: ``(closure, warnings)``; the bookings inside it are only named, never
+    cancelled."""
     data = data if isinstance(data, dict) else {}
     errors = {}
     calendar = None
@@ -664,8 +599,7 @@ def delete_closure(closure_id, *, actor):
 
 
 def parse_range(day_from, day_to, *, default_days=7, max_days=MAX_RANGE_DAYS):
-    """``(from, to)`` local dates from the query (default: today and the next ``default_days``), at most
-    ``max_days`` apart; 400 ``invalid_range``."""
+    """``(from, to)`` local dates of a query (today and ``default_days`` by default), at most ``max_days`` apart."""
     today = timezone.localdate()
     try:
         start = parse_date(day_from) if day_from else today
@@ -678,9 +612,7 @@ def parse_range(day_from, day_to, *, default_days=7, max_days=MAX_RANGE_DAYS):
 
 
 def slot_rows(calendar, day_from, day_to, *, policy=None, now=None):
-    """The calendar's slots between two dates, materialised or not: ``[{starts_at, ends_at, slot,
-    capacity_kg, confirmed_kg, pending_kg, closed}]`` (the kilos of the materialised rows, the
-    capacity from the line and the policy now)."""
+    """The calendar's slots between two dates, materialised or not, with capacity, kilos and closures."""
     policy = policy or _policy()
     slots = calendar_slots(calendar, day_from, day_to)
     if not slots:
@@ -712,8 +644,7 @@ def slot_rows(calendar, day_from, day_to, *, policy=None, now=None):
 
 
 def public_availability(line_id, day_from, day_to, *, now=None):
-    """``[{starts_at, ends_at, availability}]`` of the bookable slots of the line (open, after the
-    notice, within the window): only a state per slot, never a count or kilos (B-03)."""
+    """The bookable slots of the line with a state each, never a count or kilos."""
     policy = _policy()
     calendar = active_calendar(line_id)
     if calendar is None:
@@ -803,7 +734,7 @@ def _contact(data, *, required):
 
 
 def _request_values(data, *, public):
-    """The fields of a request, checked: ``(calendar, starts, values)``; the refusals in §3.4 order."""
+    """The fields of a request checked: ``(calendar, starts, values)``."""
     data = data if isinstance(data, dict) else {}
     errors = {}
     line_id = data.get("line_id")
@@ -877,10 +808,7 @@ def reachable_channels(phone, email, config=None) -> list:
 
 
 def effective_mode(policy, *, phone, email, config=None) -> str:
-    """How a public request is confirmed: the policy's mode, ``manual`` for ``verify_contact`` without
-    a channel that reaches the contact (B-10). The contact's no-shows never change what the request is
-    answered (``request_public`` holds an ``auto`` booking for the office, ``verify`` looks at them after
-    the code)."""
+    """The policy's mode, ``manual`` for ``verify_contact`` without a channel that reaches the contact."""
     mode = policy.booking_confirmation
     if mode == MODE_VERIFY and not reachable_channels(phone, email, config):
         return MODE_MANUAL
@@ -888,11 +816,8 @@ def effective_mode(policy, *, phone, email, config=None) -> str:
 
 
 def is_held(booking) -> bool:
-    """A public request of ``auto`` that the server keeps for the office (the contact's no-shows reached
-    ``booking_no_show_limit``): pending with the mode ``auto``, the only pending booking in that mode.
-    The public pages answer it as a confirmed one (``public_status``: B-04, the history never shows), its
-    kilos hold the slot, the office confirms or cancels it (``booking.requested``, the warning
-    ``booking_no_show_history``)."""
+    """A public request of ``auto`` held for the office (its contact's no-shows reached the limit), answered and treated
+    as confirmed."""
     return booking.status == B.STATUS_PENDING and booking.confirmation_mode == MODE_AUTO
 
 
@@ -905,12 +830,11 @@ def _answered_confirmed(booking) -> bool:
 
 
 def public_status(booking) -> str:
-    """The state the public pages show: a held booking (``is_held``) is ``confirmed`` there, as for a
-    contact without no-shows."""
+    """The state of the public pages: a held booking is ``confirmed`` there."""
     return B.STATUS_CONFIRMED if is_held(booking) else booking.status
 
 
-# --- the contact's locks and the cap of the verification codes (privacy review of wave H) -------------
+# --- the contact's locks and the cap of the verification codes ---------------------------------------------
 
 # pg_advisory_xact_lock(int, int) classes: a contact (its HMAC), the day's codes of the whole system
 CONTACT_LOCK = 72_011
@@ -925,9 +849,7 @@ def _advisory_key(value: str) -> int:
 
 
 def lock_contacts(*hmacs):
-    """The contacts (their HMACs) locked for the transaction, by key: their active bookings and their
-    codes of the day are counted under these locks. Taken first, before the slot (and the system's lock
-    of the codes)."""
+    """The contacts' advisory locks by key, before the slot: their active bookings and codes are counted under them."""
     keys = sorted({_advisory_key(value) for value in hmacs if value})
     with connection.cursor() as cursor:
         for key in keys:
@@ -941,9 +863,7 @@ def lock_verifications():
 
 
 def verification_cap(phone_hmac, email_hmac) -> str | None:
-    """``"system"`` or ``"contact"`` when one more code today would pass ``BOOKING_VERIFICATIONS_PER_DAY``
-    (every contact) or ``BOOKING_VERIFICATIONS_PER_CONTACT_PER_DAY`` (this contact, by its HMACs), None
-    otherwise. Under ``lock_contacts`` and ``lock_verifications``."""
+    """``system`` or ``contact`` when one more code today passes that daily cap, else None."""
     from django.conf import settings
 
     today = BookingVerification.objects.filter(created_at__gte=_today_start())
@@ -960,8 +880,7 @@ def verification_cap(phone_hmac, email_hmac) -> str | None:
 
 
 def _to_office(booking, scope, *, actor):
-    """Above the cap of the codes: the booking waits for the office (``manual``), which gets the
-    ``booking.requested`` alert; the audit and the log say the scope, never the contact."""
+    """Above the cap of the codes the office confirms; the audit and the log say the scope, never the contact."""
     booking.confirmation_mode = MODE_MANUAL
     booking.save(update_fields=["confirmation_mode", "updated_at"])
     audit("booking.verification_capped", {"booking_id": booking.id, "code": booking.code, "status": booking.status,
@@ -971,8 +890,7 @@ def _to_office(booking, scope, *, actor):
 
 
 class ContactThrottled(BookingError):
-    """429 ``throttled`` of the contact's limit (``ACTIVE_PER_CONTACT`` active bookings): the public view
-    answers it exactly as its throttle per IP (views.booking), never saying why."""
+    """429 ``throttled`` of the contact's limit of active bookings, answered as the throttle per IP."""
 
     def __init__(self):
         super().__init__(429, "throttled", "Troppe richieste.")
@@ -1002,17 +920,8 @@ def publish(booking, *, actor=None):
 
 
 def request_public(data, *, actor, now=None):
-    """A request from the public page (``booking_enabled``): ``(booking, token)``. Refusals: 404
-    ``booking_disabled`` (off, or no information published), 400 ``invalid_booking``,
-    ``invalid_slot``, ``privacy_notice_required``, ``contact_required``, ``invalid_contact``,
-    ``slot_in_past``, ``booking_cutoff``, ``outside_booking_window``, ``kg_out_of_range``, 409
-    ``slot_closed``, ``slot_full``, 429 ``throttled`` (3 active bookings with the same contact, counted
-    under the contact's lock: ``ContactThrottled``, answered as the throttle per IP). The answer does not
-    depend on whether the contact is known (B-04), nor on its no-shows: in ``auto`` a contact with
-    ``booking_no_show_limit`` no-shows gets the answer of any other (confirmed), while the server holds
-    the booking for the office (``is_held``: ``booking.requested`` and the warning
-    ``booking_no_show_history``). In ``verify_contact`` above the day's cap of the codes
-    (``verification_cap``) the booking waits for the office (``manual``, ``booking.requested``)."""
+    """A request of the public page: ``(booking, token)``; the answer never depends on whether the contact is known nor
+    on its no-shows."""
     policy = _policy()
     notice = current_notice()
     if not policy.booking_enabled or notice is None:
@@ -1076,10 +985,8 @@ def request_public(data, *, actor, now=None):
 
 
 def create_by_office(data, *, actor, now=None):
-    """A booking typed by the office (``booking.manage``), for a customer or a contact: ``(booking,
-    token, warnings)``. ``confirm`` (default true) confirms it at once, beyond the capacity only with
-    ``overbook_reason`` (``slot_overbooked``); without it the booking waits for its confirmation
-    (``manual``). The window and the notice of the public page do not apply, a slot over does."""
+    """A booking of the office: ``(booking, token, warnings)``, confirmed at once unless ``confirm`` is false, beyond
+    the capacity only with ``overbook_reason``."""
     policy = _policy()
     now = now or timezone.now()
     data = data if isinstance(data, dict) else {}
@@ -1133,8 +1040,7 @@ def _slot_full(slot, policy, *, overbookable=False):
 
 
 def _confirm_locked(slot, booking, *, actor, policy, now, overbook_reason="", notify=True):
-    """Confirm ``booking`` under the slot's lock (held by the caller): 409 ``slot_full`` unless it fits
-    or the office gives ``overbook_reason`` (then the warning ``slot_overbooked``)."""
+    """Confirm under the slot's lock: 409 ``slot_full`` unless it fits or the office gives ``overbook_reason``."""
     from . import booking_notices
 
     warnings = []
@@ -1159,9 +1065,7 @@ def _confirm_locked(slot, booking, *, actor, policy, now, overbook_reason="", no
 
 
 def confirm(booking_id, *, actor, overbook_reason="", now=None):
-    """The office confirms a pending booking (``booking.manage``): ``(booking, warnings)``; 409
-    ``slot_full`` (with the slot's kilos: the office may go beyond with ``overbook_reason``),
-    ``booking_invalid_status``, 400 ``slot_in_past``. A confirmed booking is given back as it is."""
+    """The office confirms a pending booking: ``(booking, warnings)``; a confirmed one is given back as it is."""
     policy = _policy()
     now = now or timezone.now()
     reason = str(overbook_reason or "").strip()
@@ -1192,8 +1096,7 @@ def _latest_verification(booking, *, lock=False):
 
 
 def issue_verification_code(verification, now=None) -> str:
-    """A fresh code for ``verification`` (locked by the caller): its hash and expiry stored, the code
-    returned once (to the sending task only)."""
+    """A fresh code for ``verification`` (locked): only its hash stored, the code returned once to the sending task."""
     now = now or timezone.now()
     code = new_verification_code()
     verification.code_hash = make_password(code)
@@ -1205,11 +1108,8 @@ def issue_verification_code(verification, now=None) -> str:
 
 
 def verify(booking_id, code, *, actor, now=None):
-    """The contact's code (``verify_contact``): the booking, confirmed when the slot still fits, or left
-    to the office (``manual``) when the contact has too many no-shows or the slot filled up meanwhile
-    (then 409 ``slot_full``). Refusals: 400 ``verification_failed`` ``{attempts_left}`` (a wrong code;
-    ``expired: true`` for an old one), 429 ``verification_locked`` (5 wrong codes), 409
-    ``booking_invalid_status``. The attempts are committed before a refusal is raised."""
+    """The contact's code: the booking confirmed, or left to the office (no-shows, slot full); the attempts are
+    committed before a refusal."""
     candidate = str(code if code is not None and not isinstance(code, bool) else "").strip()
     if not re.fullmatch(rf"\d{{{VERIFICATION_DIGITS}}}", candidate):
         raise BookingError(400, "verification_failed", "Il codice è di 6 cifre.")
@@ -1268,9 +1168,7 @@ def verify(booking_id, code, *, actor, now=None):
 
 
 def resend_code(booking_id, *, actor, now=None):
-    """A new code for a booking waiting for its contact's code: the previous ones stop working; at most
-    3 codes per booking (429 ``throttled``). Above the day's cap of the codes (``verification_cap``) no
-    code leaves: the booking waits for the office (``manual``)."""
+    """A new code, the previous ones void: at most 3 per booking; above the day's cap the office confirms."""
     from . import booking_notices
 
     now = now or timezone.now()
@@ -1332,9 +1230,7 @@ def _cancel_locked(slot, booking, *, status, actor, reason, policy, now):
 
 
 def cancel_by_customer(booking_id, *, actor, now=None):
-    """From the management link: until ``booking_cancel_cutoff_hours`` before the slot (409
-    ``booking_cancel_cutoff`` ``{cancel_until}``); 409 ``booking_not_cancellable`` once checked in,
-    converted or absent. An already cancelled booking is given back as it is."""
+    """From the management link, until ``booking_cancel_cutoff_hours`` before the slot."""
     policy = _policy()
     now = now or timezone.now()
     with transaction.atomic():
@@ -1352,9 +1248,7 @@ def cancel_by_customer(booking_id, *, actor, now=None):
 
 
 def cancel_by_mill(booking_id, reason, *, actor, now=None):
-    """The office cancels (``booking.manage``), always with a reason (400 ``invalid_booking``): a
-    pending, confirmed or checked-in booking without a partita; 409 ``booking_not_cancellable`` for a
-    converted one."""
+    """The office cancels with a reason a booking not yet converted."""
     policy = _policy()
     now = now or timezone.now()
     reason = str(reason or "").strip()
@@ -1373,8 +1267,7 @@ def cancel_by_mill(booking_id, reason, *, actor, now=None):
 
 
 def reissue_link(booking_id, *, actor):
-    """A new management token (the old link stops working), given back once: for an office booking, or
-    a customer who lost the link."""
+    """A new management token, the old link void, given back once."""
     with transaction.atomic():
         _slot, booking = lock_booking(booking_id)
         if booking.anonymized_at is not None:
@@ -1395,9 +1288,8 @@ def _today_start():
 
 
 def _slot_order_position(ticket, booking):
-    """The queue position of a booked partita with ``slot_order``: right before the first waiting partita
-    that arrived after this booking's slot began, or that holds a later slot (ties in ``position`` keep
-    the older partita first: ``ordering = [position, id]``). None: its own place, at the end."""
+    """With ``slot_order`` the partita goes before the first waiting one that arrived after its slot began or holds a
+    later slot; None: at the end."""
     slot_start = booking.slot.starts_at
     waiting = (QueueTicket.objects.filter(status__in=WAITING).exclude(pk=ticket.pk)
                .select_related("booking__slot").order_by("position", "id"))
@@ -1435,9 +1327,8 @@ def _convert(booking, ticket, *, actor, policy=None, now=None):
 
 
 def on_partita_created(ticket, *, actor):
-    """Seam of services.queue (enqueue): the first partita of a customer the day of a check-in takes the
-    customer's checked-in booking (the earliest slot). The booking is taken with ``skip_locked``: one
-    locked by a check-in in progress is left to it (which links the partita itself)."""
+    """Inside services.queue's enqueue: the customer's checked-in booking of today takes the partita; ``skip_locked``
+    leaves one being checked in to its check-in."""
     if ticket.customer_id is None or ticket.booking_id is not None or ticket.account != QueueTicket.ACCOUNT_THIRD_PARTY:
         return None
     booking = (
@@ -1453,8 +1344,7 @@ def on_partita_created(ticket, *, actor):
 
 
 def on_partita_removed(ticket, *, actor):
-    """Seam of services.queue (removal, before the delete): the partita's booking goes back to
-    ``checked_in`` (its partita is gone); returns its id for the removal's payload (and its undo)."""
+    """Inside services.queue's removal: the booking back to ``checked_in``, its id for the undo."""
     if ticket.booking_id is None:
         return None
     booking = Booking.objects.select_for_update(of=("self",)).select_related("slot").filter(pk=ticket.booking_id).first()
@@ -1469,10 +1359,8 @@ def on_partita_removed(ticket, *, actor):
 
 
 def on_partita_restored(ticket, booking_id, *, actor):
-    """Seam of services.queue (the undo of a removal): the booking is linked again while it is still
-    checked in without a partita. Taken with ``skip_locked``, as ``on_partita_created``: the undo holds
-    the capacity and the weighings, a check-in in progress holds the booking and waits for those
-    weighings (it links the restored partita itself once the undo commits: ``already_enqueued``)."""
+    """Inside services.queue's undo: the booking linked again, with ``skip_locked`` as ``on_partita_created`` (a
+    check-in in progress links it itself)."""
     if not booking_id or ticket.customer_id is None:
         return None
     booking = (Booking.objects.select_for_update(of=("self",), skip_locked=True).select_related("slot")
@@ -1494,11 +1382,8 @@ def _open_partita(customer):
 
 
 def _attach_partita(booking, *, actor):
-    """The partita of a checked-in booking: the customer's open one of today without a booking, or one
-    enqueued now with the customer's free validated deliveries; ``(ticket, warning)``. An enqueue that
-    commits between the two reads (its partita not seen yet, its deliveries not free any more) took the
-    deliveries into a partita that its hook could not give this booking (not checked in yet when it
-    looked): that partita is read again (wave H fix round, the race of a check-in against an enqueue)."""
+    """The partita of a checked-in booking: the open one of today, or one enqueued now; an enqueue committed in between
+    is read again."""
     from . import queue
 
     customer = booking.customer
@@ -1522,8 +1407,7 @@ def _attach_partita(booking, *, actor):
 
 
 def _attachable(customer_id) -> bool:
-    """Whether a check-in of the customer's booking would link a partita now: the customer's open one of
-    today without a booking, or free validated deliveries to enqueue (read without locks)."""
+    """Whether a check-in would link a partita now (read without locks)."""
     if customer_id is None:
         return False
     if QueueTicket.objects.filter(customer_id=customer_id, account=QueueTicket.ACCOUNT_THIRD_PARTY, status__in=WAITING,
@@ -1535,10 +1419,8 @@ def _attachable(customer_id) -> bool:
 
 
 def _unchanged_check_in(booking_id, *, customer_id, new_customer, consent):
-    """The booking, when a check-in would change nothing: already checked in, the same customer (or none
-    given), no new customer, no consent, no partita to link (``_attachable``). Read without a lock, so
-    that a check-in pressed again takes none: neither the booking's (which the queue's hooks take with
-    ``skip_locked``) nor the weighings'. None otherwise (the check-in runs under its locks)."""
+    """The booking when a check-in would change nothing, read without locks so that pressing it again takes none; else
+    None."""
     if new_customer is not None or consent:
         return None
     row = Booking.objects.filter(pk=booking_id).values("status", "customer_id").first()
@@ -1550,12 +1432,7 @@ def _unchanged_check_in(booking_id, *, customer_id, new_customer, consent):
 
 
 def check_in(booking_id, *, actor, customer_id=None, new_customer=None, consent=None, now=None, context=None):
-    """The arrival of a booking (``booking.checkin``: the office and the tablet): ``(booking, ticket,
-    warnings)``. The customer is an existing one (``customer_id``), a new one (``new_customer``, the
-    fields of the customers' API: the office only, permissions.fields_require) or none yet
-    (``booking_unmatched_customer``). ``consent`` ``{consent_sms, consent_email}``: recorded on the
-    customer through services.notices.set_consent. A confirmed booking (or an absent one arriving late)
-    is checked in; 409 ``booking_invalid_status`` otherwise; a converted one is given back as it is."""
+    """The arrival of a booking: ``(booking, ticket, warnings)``; an existing customer, a new one or none yet."""
     from . import customers as customers_service
     from . import notices
 
@@ -1630,9 +1507,7 @@ def history_counts(bookings) -> dict:
 
 
 def booking_warnings(booking, *, history=None) -> list:
-    """The warnings of a booking for the office (§3.4): beyond the capacity, the contact's no-shows, the
-    fascicolo for an oil to sell, a check-in without a customer. ``history``: the no-shows when already
-    counted (``history_counts``)."""
+    """The office's warnings of a booking; ``history``: its no-shows already counted."""
     warnings = []
     if booking.overbooked_reason:
         warnings.append({"code": SLOT_OVERBOOKED})
@@ -1666,7 +1541,7 @@ def allowed_actions(booking) -> list:
 
 
 def stats(day_from, day_to):
-    """Counts and kg per state of the bookings whose slot is between two dates (anonymised ones too, B-08)."""
+    """Counts and kg per state of the bookings whose slot is between two dates, anonymised ones included."""
     start, end = parse_range(day_from, day_to, default_days=30, max_days=400)
     rows = (Booking.objects.filter(slot__starts_at__date__gte=start, slot__starts_at__date__lte=end)
             .values("status").annotate(count=Count("id"), total=Sum("estimated_kg")))
@@ -1681,8 +1556,8 @@ def stats(day_from, day_to):
 
 @shared_task
 def mark_no_shows(now=None):
-    """The confirmed bookings whose slot ended more than two hours ago become ``no_show`` (one at a time,
-    slot then booking under their locks). Returns how many."""
+    """The bookings answered as confirmed whose slot ended two hours ago become ``no_show``, one at a time under their
+    locks."""
     now = now or timezone.now()
     policy = _policy()
     marked = 0
@@ -1704,7 +1579,7 @@ def mark_no_shows(now=None):
 
 @shared_task
 def send_reminders(now=None):
-    """The day before: a ``booking_reminder`` to every confirmed booking of tomorrow without one yet."""
+    """The day before: a ``booking_reminder`` to every booking answered as confirmed for tomorrow, once."""
     from . import booking_notices
 
     now = now or timezone.now()
@@ -1728,9 +1603,8 @@ ANONYMIZED_FIELDS = {"contact_name": "", "contact_phone": "", "contact_email": "
 
 @shared_task
 def purge_retention(now=None):
-    """§3.2 point 9: the bookings never converted, ``booking_retention_days`` after their slot, lose name,
-    contact, HMACs, token and codes (state and kg stay); the converted ones with a customer lose the
-    contact. One audit ``booking.anonymized`` with the ids and the count (system actor)."""
+    """``booking_retention_days`` after its slot a booking never converted loses name, contact, HMACs, token and codes;
+    a converted one its contact."""
     now = now or timezone.now()
     policy = _policy()
     cutoff = now - timedelta(days=policy.booking_retention_days)
