@@ -133,7 +133,8 @@
       "kg": "Quantity",
       "sian_note": "The SIAN draft has no code: the administrator chooses it.",
       "save": "Record",
-      "save_failed": "Could not record the pickup."
+      "save_failed": "Could not record the pickup.",
+      "load_failed": "The partite could not be read: try again by reopening the return."
     },
     "inventory": {
       "new": "Inventory",

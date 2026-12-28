@@ -910,3 +910,19 @@ describe('the policy panels, their checks', { timeout: 20_000 }, () => {
     expect(await screen.findByTestId('policy-spreading-panel')).toBeInTheDocument()
   })
 })
+
+describe('the forms that read before they write', { timeout: 20_000 }, () => {
+  const base = (extra = {}) => ({ 'GET /pomace/summary/': summary(), 'GET /pomace/movements/': { results: [], count: 0 }, ...extra })
+
+  it('a failed read of the partite is an error, never "no partita of the customer"', async () => {
+    const calls = server(base({ 'GET /pomace/partite/': [{ detail: 'Partite non disponibili' }, 500] }))
+    wrap(<PomaceTab user={office} />)
+    fireEvent.click(await screen.findByTestId('pomace-return-new'))
+    const modal = await screen.findByTestId('pomace-return-modal')
+    expect(await within(modal).findByTestId('pomace-return-load-error')).toHaveTextContent('Partite non disponibili')
+    expect(within(modal).queryByTestId('pomace-return-none')).toBeNull()
+    fireEvent.change(within(modal).getByTestId('pomace-return-kg'), { target: { value: '10' } })
+    expect(within(modal).getByTestId('pomace-return-save')).toBeDisabled()
+    expect(posts(calls)).toEqual([])
+  })
+})

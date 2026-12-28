@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { FileInput, NativeSelect, Stack, Text, TextInput } from '@mantine/core'
 import { ApiError, apiFetch } from '../../lib/api'
 import { formatKg, millToday } from '../../lib/format'
-import { DateField, DecimalInput, Notice } from '../../ui'
+import { DateField, DecimalInput, ErrorAlert, Notice } from '../../ui'
 import FormPanel from '../byproducts/FormPanel'
 import { newIdempotencyKey } from '../credits/creditsApi'
 import { OWN_SITE_DESTINATIONS, POMACE, REASON_MIN, TRANSPORTS, errorText, movementPath, parseKg, subtractKg, writeBody } from './pomaceApi'
@@ -84,16 +84,20 @@ export function InventoryModal({ onClose, onSaved }) {
 export function ReturnModal({ onClose, onSaved }) {
   const { t } = useTranslation()
   const [partite, setPartite] = useState(null)
+  const [loadError, setLoadError] = useState('')
   const [ticketId, setTicketId] = useState('')
   const [kg, setKg] = useState('')
   const { busy, error, submit, reset } = useSubmit(POMACE.returns, onSaved)
   const amount = parseKg(kg)
 
   useEffect(() => {
+    let alive = true
     apiFetch(`${POMACE.partite}?customer_keeps=true&page_size=100`).then((data) => {
+      if (!alive) return
       setPartite(data.results)
       if (data.results[0]) setTicketId(String(data.results[0].ticket_id))
-    }).catch(() => setPartite([]))
+    }).catch((err) => { if (alive) setLoadError(errorText(err, 'pomace.return.load_failed')) })
+    return () => { alive = false }
   }, [])
 
   const selected = (partite || []).find((row) => String(row.ticket_id) === ticketId)
@@ -101,6 +105,7 @@ export function ReturnModal({ onClose, onSaved }) {
     <FormPanel title={t('pomace.return.title')} testSubj="pomace-return" busy={busy} error={error} disabled={!amount || !ticketId}
       saveLabel={t('pomace.return.save')} onSave={() => submit({ ticket_id: Number(ticketId), kg: amount }, 'pomace.return.save_failed')} onClose={onClose}>
       <Stack gap="sm">
+        <ErrorAlert error={loadError || null} data-test-subj="pomace-return-load-error" />
         {partite && !partite.length ? (
           <Notice tone="info" title={t('pomace.return.none')} data-test-subj="pomace-return-none" />
         ) : (

@@ -133,7 +133,8 @@
       "kg": "Quantità",
       "sian_note": "La bozza SIAN nasce senza codice: lo sceglie l'amministratore.",
       "save": "Registra",
-      "save_failed": "Impossibile registrare il ritiro."
+      "save_failed": "Impossibile registrare il ritiro.",
+      "load_failed": "Impossibile leggere le partite: riprova riaprendo il ritiro."
     },
     "inventory": {
       "new": "Inventario",
