@@ -893,6 +893,52 @@ def test_the_largest_remainder_split_always_sums_to_the_total():
     assert sum(parts.values()) == D("100.00") and sorted(parts.values()) == [D("33.33"), D("33.33"), D("33.34")]
 
 
+# --- the withholding on the ristorni to capital ------------------------------------------------------------------
+
+
+def _withheld_ristorno(joined, *, total="200.00", capital="50", resolution=TODAY):
+    ristorno = cooperative_settlement.create_ristorno(
+        {"resolution_date": resolution.isoformat(), "resolution_ref": "Assemblea", "total_amount": total, "basis": "kg",
+         "capital_percent": capital}, actor=admin())
+    cooperative_settlement.allocate_ristorno(ristorno.id, {}, actor=admin())
+    approved, _warnings = cooperative_settlement.approve_ristorno(ristorno.id, {}, actor=admin())
+    return approved
+
+
+def test_the_withholding_is_taken_from_the_capital_attributed_and_its_debt_shown(client):
+    policy(ristorno_withholding="on", member_invoice_mode="member_issues")
+    private = member(regime="private")
+    cooperative.update_member(private.id, {"withholding_eligible": True}, actor=admin())
+    contribution(private, "1000.000")
+    ristorno = _withheld_ristorno(private)
+    allocation = ristorno.allocations.get()
+    assert (allocation.capital_amount, allocation.withholding_amount, allocation.cash_amount) == (
+        D("100.00"), D("12.50"), D("100.00"))
+    # the member's capital grows by the net, the cash is paid in full
+    assert MemberShareMovement.objects.get(member=private, kind="ristorno_capital").amount == D("87.50")
+    assert cooperative.share_totals(private.share_movements.all())["subscribed"] == D("87.50")
+    assert MemberSettlement.objects.get(member=private, kind="ristorno").amount == D("100.00")
+    _login(client, "admin")
+    data = client.get(f"/api/v1/cooperative/ristorni/{ristorno.id}/").json()
+    assert (data["withholding_total"], data["withholding_due_on"]) == ("12.50", "2027-01-16")
+    assert data["allocations"][0]["capital_credited"] == "87.50"
+    approved = AuditEvent.objects.get(event_type="cooperative.ristorno_approved")
+    assert approved.payload["withholding_total"] == "12.50" and approved.payload["members"][0]["capital_credited"] == "87.50"
+
+
+def test_without_the_withholding_the_whole_capital_part_is_attributed(client):
+    policy(member_invoice_mode="member_issues")
+    private = member(regime="private")
+    cooperative.update_member(private.id, {"withholding_eligible": True}, actor=admin())
+    contribution(private, "1000.000")
+    ristorno = _withheld_ristorno(private)
+    assert MemberShareMovement.objects.get(member=private, kind="ristorno_capital").amount == D("100.00")
+    _login(client, "admin")
+    data = client.get(f"/api/v1/cooperative/ristorni/{ristorno.id}/").json()
+    assert (data["withholding_total"], data["withholding_due_on"]) == (None, None)
+    assert data["allocations"][0]["capital_credited"] == "100.00"
+
+
 # --- C-06: the prevalence -----------------------------------------------------------------------------------------
 
 

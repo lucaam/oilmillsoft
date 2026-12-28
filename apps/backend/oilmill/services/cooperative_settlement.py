@@ -1521,6 +1521,19 @@ def withholding_due(day) -> date:
     return date(year, month, 16)
 
 
+def capital_credited(allocation) -> Decimal:
+    return quantize(allocation.capital_amount - (allocation.withholding_amount or ZERO))
+
+
+def withholding_debt(ristorno, allocations) -> dict:
+    """What the cooperative owes the Erario for the ristorno: the withholdings and the day to pay them by."""
+    withheld = [row.withholding_amount for row in allocations if row.withholding_amount]
+    if not withheld:
+        return {"withholding_total": None, "withholding_due_on": None}
+    return {"withholding_total": text(sum(withheld, ZERO)),
+            "withholding_due_on": withholding_due(ristorno.resolution_date).isoformat()}
+
+
 def approve_ristorno(ristorno_id, data, *, actor):
     """The approval: the ristorni to capital and the cash to pay (module doc): ``(ristorno, warnings)``."""
     data = data if isinstance(data, dict) else {}
@@ -1573,14 +1586,15 @@ def approve_ristorno(ristorno_id, data, *, actor):
         for allocation in allocations:
             member = allocation.member
             if allocation.capital_amount > 0:
-                allocation.share_movement = MemberShareMovement.objects.create(
-                    member=member, kind=MemberShareMovement.KIND_RISTORNO_CAPITAL, occurred_on=ristorno.resolution_date,
-                    amount=allocation.capital_amount, reference=ristorno.resolution_ref[:64], created_by=user_or_none(actor),
-                )
                 # A-3: only the members whose eligibility was confirmed (natural persons, not entrepreneurs of art. 65
                 # c. 1 TUIR), never by the VAT regime
                 if withholding and member.withholding_eligible is True:
                     allocation.withholding_amount = quantize(allocation.capital_amount * rate / 100)
+                # DL 63/2002 art. 6 c. 2: withheld at the attribution to capital, which grows by the net
+                allocation.share_movement = MemberShareMovement.objects.create(
+                    member=member, kind=MemberShareMovement.KIND_RISTORNO_CAPITAL, occurred_on=ristorno.resolution_date,
+                    amount=capital_credited(allocation), reference=ristorno.resolution_ref[:64], created_by=user_or_none(actor),
+                )
             allocation.save(update_fields=["share_movement", "withholding_amount"])
             settlement = None
             if allocation.cash_amount > 0:
@@ -1594,15 +1608,17 @@ def approve_ristorno(ristorno_id, data, *, actor):
             rows.append({"member_id": member.id, "member_number": member.number, "amount": text(allocation.amount),
                          "capital": text(allocation.capital_amount), "cash": text(allocation.cash_amount),
                          "withholding": text(allocation.withholding_amount),
+                         "capital_credited": text(capital_credited(allocation)),
                          "settlement_id": settlement.id if settlement else None})
-        if withholding and rate is not None and any(row.withholding_amount for row in allocations):
-            warnings.append({"code": "ristorno_withholding_due", "severity": "info",
-                             "due_on": withholding_due(ristorno.resolution_date).isoformat(), "rate": text(rate)})
+        debt = withholding_debt(ristorno, allocations)
+        if debt["withholding_total"] is not None:
+            warnings.append({"code": "ristorno_withholding_due", "severity": "info", "due_on": debt["withholding_due_on"],
+                             "rate": text(rate), "amount": debt["withholding_total"]})
         ristorno.status, ristorno.approved_at, ristorno.approved_by = Ristorno.STATUS_APPROVED, timezone.now(), user_or_none(actor)
         ristorno.withholding = withholding
         ristorno.save(update_fields=["status", "approved_at", "approved_by", "withholding"])
         audit("cooperative.ristorno_approved", {**ristorno_snapshot(ristorno), "allocated": text(allocated), "members": rows,
-                                                "warnings": [warning["code"] for warning in warnings]},
+                                                **debt, "warnings": [warning["code"] for warning in warnings]},
               actor=actor, target=ristorno)
         publish(actor, ristorno_id=ristorno.id)
     return ristorno, warnings

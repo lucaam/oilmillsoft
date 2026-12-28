@@ -278,10 +278,12 @@ def ristorno_payload(ristorno, *, warnings=None):
         "approved_at": iso(ristorno.approved_at), "notes": ristorno.notes,
         # domain review B-1: the financial year's, not the resolution's
         "legal_note": cooperative_settlement.ristorno_legal_note(ristorno),
+        **cooperative_settlement.withholding_debt(ristorno, allocations),
         "allocated": text(sum((row.amount for row in allocations), 0)),
         "allocations": [{"id": row.id, "member": _member_ref(row.member), "basis_amount": kg_text(row.basis_amount),
                          "amount": text(row.amount), "capital_amount": text(row.capital_amount),
                          "cash_amount": text(row.cash_amount), "withholding_amount": text(row.withholding_amount),
+                         "capital_credited": text(cooperative_settlement.capital_credited(row)),
                          "share_movement_id": row.share_movement_id,
                          "settlement_id": getattr(getattr(row, "settlement", None), "id", None)} for row in allocations],
         **({"result_warnings": warnings} if warnings is not None else {}),
