@@ -9,7 +9,7 @@ import logging
 import re
 import secrets
 from datetime import datetime, time, timedelta
-from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
+from decimal import Decimal, InvalidOperation
 
 from celery import shared_task
 from django.contrib.auth.hashers import check_password, make_password
@@ -39,11 +39,10 @@ from ..models import (
 )
 from . import staff_alerts
 from .audit import record as audit
-from .common import iso
+from .common import MILLI, iso, quantize, text
 
 logger = logging.getLogger(__name__)
 
-KG = Decimal("0.001")
 B = Booking
 HOLDING = B.HOLDING_STATUSES
 ACTIVE = (B.STATUS_PENDING, B.STATUS_CONFIRMED)
@@ -97,14 +96,6 @@ def _invalid_status(booking, detail="La prenotazione non è in uno stato che lo 
 # --- small helpers ----------------------------------------------------------------------------
 
 
-def kg(value) -> Decimal:
-    return Decimal(value).quantize(KG, rounding=ROUND_HALF_UP)
-
-
-def kg_text(value) -> str | None:
-    return None if value is None else str(kg(value))
-
-
 def _actor(actor):
     return actor if getattr(actor, "is_authenticated", False) else None
 
@@ -139,25 +130,25 @@ def new_verification_code() -> str:
 
 def normalize_phone(raw) -> str:
     """``raw`` as ``+<digits>`` (E.164, Italian prefix when none is given), or ``ValueError``."""
-    text = re.sub(r"[\s\-./()]", "", str(raw or ""))
-    if text.startswith("00"):
-        text = "+" + text[2:]
-    elif not text.startswith("+"):
-        text = "+39" + text
-    if not PHONE_RE.fullmatch(text):
+    value = re.sub(r"[\s\-./()]", "", str(raw or ""))
+    if value.startswith("00"):
+        value = "+" + value[2:]
+    elif not value.startswith("+"):
+        value = "+39" + value
+    if not PHONE_RE.fullmatch(value):
         raise ValueError("phone")
-    return text
+    return value
 
 
 def normalize_email(raw) -> str:
-    text = str(raw or "").strip().lower()
+    value = str(raw or "").strip().lower()
     try:
-        validate_email(text)
+        validate_email(value)
     except ValidationError:
         raise ValueError("email") from None
-    if len(text) > 254:
+    if len(value) > 254:
         raise ValueError("email")
-    return text
+    return value
 
 
 def mask_phone(phone: str) -> str:
@@ -200,7 +191,8 @@ def slot_capacity(line, slot_minutes, policy=None) -> Decimal | None:
         return None
     policy = policy or _policy()
     hours = Decimal(slot_minutes) / Decimal(60)
-    return kg(Decimal(line.capacity_t_per_8h) * Decimal(1000) / Decimal(8) * hours * Decimal(policy.booking_capacity_ratio))
+    return quantize(Decimal(line.capacity_t_per_8h) * Decimal(1000) / Decimal(8) * hours
+                    * Decimal(policy.booking_capacity_ratio), MILLI)
 
 
 def _parse_time(text):
@@ -305,13 +297,13 @@ def _held_kg(slot_id, exclude=None) -> Decimal:
     rows = Booking.objects.filter(slot_id=slot_id).filter(Q(status__in=HOLDING) | HELD)
     if exclude is not None:
         rows = rows.exclude(pk=exclude)
-    return kg(rows.aggregate(total=Sum("estimated_kg"))["total"] or 0)
+    return quantize(rows.aggregate(total=Sum("estimated_kg"))["total"] or 0, MILLI)
 
 
 def refresh_slot(slot, policy=None):
     """Capacity from the line and the policy now, confirmed kg from the bookings (under the slot's lock)."""
     capacity = slot_capacity(slot.line, slot.calendar.slot_minutes, policy) or Decimal("0")
-    slot.capacity_kg = kg(capacity)
+    slot.capacity_kg = quantize(capacity, MILLI)
     slot.confirmed_kg = _held_kg(slot.pk)
     slot.save(update_fields=["capacity_kg", "confirmed_kg"])
     return slot
@@ -319,7 +311,7 @@ def refresh_slot(slot, policy=None):
 
 def limit_kg(slot, policy=None) -> Decimal:
     policy = policy or _policy()
-    return kg(Decimal(slot.capacity_kg) * Decimal(policy.booking_overbooking_ratio))
+    return quantize(Decimal(slot.capacity_kg) * Decimal(policy.booking_overbooking_ratio), MILLI)
 
 
 def _fits(slot, amount, policy, *, booking=None) -> bool:
@@ -331,7 +323,7 @@ def _fits(slot, amount, policy, *, booking=None) -> bool:
 def availability_of(capacity, confirmed, *, policy, min_kg=None) -> str:
     limit = Decimal(capacity) * Decimal(policy.booking_overbooking_ratio)
     remaining = limit - Decimal(confirmed)
-    least = Decimal(min_kg) if min_kg else KG
+    least = Decimal(min_kg) if min_kg else MILLI
     if capacity <= 0 or remaining < least:
         return FULL
     if remaining < Decimal(capacity) * LIMITED_SHARE:
@@ -374,7 +366,7 @@ def check_kg(calendar, amount):
     if amount <= 0 or (calendar.min_kg is not None and amount < calendar.min_kg) or (
             calendar.max_kg is not None and amount > calendar.max_kg):
         raise BookingError(400, "kg_out_of_range", "Quantità di olive fuori dai limiti della linea.",
-                           min_kg=kg_text(calendar.min_kg), max_kg=kg_text(calendar.max_kg))
+                           min_kg=text(calendar.min_kg, MILLI), max_kg=text(calendar.max_kg, MILLI))
 
 
 # --- privacy notices --------------------------------------------------------------------------
@@ -426,13 +418,13 @@ def _decimal_or_none(value, field, errors):
     if not number.is_finite() or number <= 0:
         errors[field] = "Serve un numero positivo."
         return None
-    if number != number.quantize(KG):
+    if number != number.quantize(MILLI):
         errors[field] = "Al massimo 3 decimali."
         return None
     if number >= Decimal("10000000"):
         errors[field] = "Valore troppo grande."
         return None
-    return kg(number)
+    return quantize(number, MILLI)
 
 
 def _date_or_none(value, field, errors):
@@ -636,8 +628,8 @@ def slot_rows(calendar, day_from, day_to, *, policy=None, now=None):
         row = stored.get(starts)
         rows.append({
             "starts_at": starts, "ends_at": ends, "slot": row, "capacity_kg": capacity,
-            "confirmed_kg": kg(row.confirmed_kg) if row else kg(0),
-            "pending_kg": kg(pending.get(starts) or 0), "bookings_count": counts.get(starts, 0),
+            "confirmed_kg": quantize(row.confirmed_kg, MILLI) if row else quantize(0, MILLI),
+            "pending_kg": quantize(pending.get(starts) or 0, MILLI), "bookings_count": counts.get(starts, 0),
             "closed": _closed(closures, starts, ends),
         })
     return rows
@@ -700,10 +692,10 @@ def _amount(data, errors):
     if not number.is_finite() or number >= Decimal("10000000"):
         errors["estimated_kg"] = "Serve una quantità in kg."
         return None
-    if number != number.quantize(KG):
+    if number != number.quantize(MILLI):
         errors["estimated_kg"] = "Al massimo 3 decimali."
         return None
-    return kg(number)
+    return quantize(number, MILLI)
 
 
 def _contact(data, *, required):
@@ -912,7 +904,7 @@ def _booking_ids(booking) -> dict:
     """What the audit and the events say of a booking: ids, code, state and kg, never a name or a contact."""
     return {"booking_id": booking.id, "code": booking.code, "status": booking.status, "slot_id": booking.slot_id,
             "line_id": booking.slot.line_id, "starts_at": iso(booking.slot.starts_at),
-            "estimated_kg": kg_text(booking.estimated_kg)}
+            "estimated_kg": text(booking.estimated_kg, MILLI)}
 
 
 def publish(booking, *, actor=None):
@@ -1034,7 +1026,7 @@ def create_by_office(data, *, actor, now=None):
 
 
 def _slot_full(slot, policy, *, overbookable=False):
-    extra = {"overbookable": True, "capacity_kg": kg_text(limit_kg(slot, policy)), "confirmed_kg": kg_text(slot.confirmed_kg)} \
+    extra = {"overbookable": True, "capacity_kg": text(limit_kg(slot, policy), MILLI), "confirmed_kg": text(slot.confirmed_kg, MILLI)} \
         if overbookable else {}
     return BookingError(409, "slot_full", "Lo slot non ha più posto per questa quantità.", **extra)
 
@@ -1050,15 +1042,15 @@ def _confirm_locked(slot, booking, *, actor, policy, now, overbook_reason="", no
             raise _slot_full(slot, policy, overbookable=_actor(actor) is not None)
         booking.overbooked_reason = overbook_reason
         already = booking.estimated_kg if is_held(booking) else 0
-        warnings.append({"code": SLOT_OVERBOOKED, "capacity_kg": kg_text(limit_kg(slot, policy)),
-                         "confirmed_kg": kg_text(slot.confirmed_kg - already + booking.estimated_kg)})
+        warnings.append({"code": SLOT_OVERBOOKED, "capacity_kg": text(limit_kg(slot, policy), MILLI),
+                         "confirmed_kg": text(slot.confirmed_kg - already + booking.estimated_kg, MILLI)})
     booking.status = B.STATUS_CONFIRMED
     booking.confirmed_at = now
     booking.confirmed_by = _actor(actor)
     booking.save(update_fields=["status", "confirmed_at", "confirmed_by", "overbooked_reason", "updated_at"])
     refresh_slot(slot, policy)
     audit("booking.confirmed", {**_booking_ids(booking), "overbooked": bool(booking.overbooked_reason),
-                                "confirmed_kg": kg_text(slot.confirmed_kg)}, actor=actor, target=booking)
+                                "confirmed_kg": text(slot.confirmed_kg, MILLI)}, actor=actor, target=booking)
     if notify:
         booking_notices.request(booking, booking_notices.EVENT_CONFIRMED, actor=actor)
     return warnings
@@ -1545,9 +1537,9 @@ def stats(day_from, day_to):
     start, end = parse_range(day_from, day_to, default_days=30, max_days=400)
     rows = (Booking.objects.filter(slot__starts_at__date__gte=start, slot__starts_at__date__lte=end)
             .values("status").annotate(count=Count("id"), total=Sum("estimated_kg")))
-    by_status = {row["status"]: {"count": row["count"], "kg": kg_text(row["total"] or 0)} for row in rows}
+    by_status = {row["status"]: {"count": row["count"], "kg": text(row["total"] or 0, MILLI)} for row in rows}
     total = sum((Decimal(item["kg"]) for item in by_status.values()), Decimal("0"))
-    return {"from": start.isoformat(), "to": end.isoformat(), "by_status": by_status, "total_kg": kg_text(total),
+    return {"from": start.isoformat(), "to": end.isoformat(), "by_status": by_status, "total_kg": text(total, MILLI),
             "count": sum(item["count"] for item in by_status.values())}
 
 

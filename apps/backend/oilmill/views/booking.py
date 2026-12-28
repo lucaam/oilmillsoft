@@ -34,16 +34,12 @@ from ..public_payloads import (
     public_absolute_url,
 )
 from ..services import booking as service
-from ..services.common import iso
+from ..services.common import MILLI, iso, quantize, text
 from ..throttling import PublicBookingRateThrottle, PublicBookingReadRateThrottle, PublicUnlockRateThrottle
 from .policy_sections import section_view
 
 MANAGE = capability("booking.manage")
 CHECKIN = capability("booking.checkin")
-
-
-def _kg(value):
-    return service.kg_text(value)
 
 
 def _ticket_of(booking):
@@ -92,11 +88,11 @@ def calendar_data(calendar, policy=None) -> dict:
         "is_active": calendar.is_active,
         "slot_minutes": calendar.slot_minutes,
         "weekly_hours": calendar.weekly_hours or {},
-        "min_kg": _kg(calendar.min_kg),
-        "max_kg": _kg(calendar.max_kg),
+        "min_kg": text(calendar.min_kg, MILLI),
+        "max_kg": text(calendar.max_kg, MILLI),
         "valid_from": calendar.valid_from.isoformat() if calendar.valid_from else None,
         "valid_to": calendar.valid_to.isoformat() if calendar.valid_to else None,
-        "slot_capacity_kg": _kg(capacity),
+        "slot_capacity_kg": text(capacity, MILLI),
         "updated_at": iso(calendar.updated_at),
     }
 
@@ -126,7 +122,7 @@ def booking_data(booking, *, staff, history=None) -> dict:
         "confirmation_mode": booking.confirmation_mode,
         "slot": {"id": slot.id, "line_id": slot.line_id, "line_code": slot.line.code, "line_name": slot.line.name,
                  "starts_at": iso(slot.starts_at), "ends_at": iso(slot.ends_at)},
-        "estimated_kg": _kg(booking.estimated_kg),
+        "estimated_kg": text(booking.estimated_kg, MILLI),
         "is_organic": booking.is_organic,
         "certification": booking.certification,
         "oil_destination": booking.oil_destination,
@@ -270,18 +266,18 @@ class SlotListView(APIView):
         results = []
         for calendar in calendars:
             for row in service.slot_rows(calendar, start, end, policy=policy, now=now):
-                limit = service.kg(Decimal(row["capacity_kg"]) * Decimal(policy.booking_overbooking_ratio))
+                limit = quantize(Decimal(row["capacity_kg"]) * Decimal(policy.booking_overbooking_ratio), MILLI)
                 results.append({
                     "line_id": calendar.line_id,
                     "calendar_id": calendar.id,
                     "slot_id": row["slot"].id if row["slot"] else None,
                     "starts_at": iso(row["starts_at"]),
                     "ends_at": iso(row["ends_at"]),
-                    "capacity_kg": _kg(row["capacity_kg"]),
-                    "limit_kg": _kg(limit),
-                    "confirmed_kg": _kg(row["confirmed_kg"]),
-                    "pending_kg": _kg(row["pending_kg"]),
-                    "remaining_kg": _kg(limit - row["confirmed_kg"]),
+                    "capacity_kg": text(row["capacity_kg"], MILLI),
+                    "limit_kg": text(limit, MILLI),
+                    "confirmed_kg": text(row["confirmed_kg"], MILLI),
+                    "pending_kg": text(row["pending_kg"], MILLI),
+                    "remaining_kg": text(limit - row["confirmed_kg"], MILLI),
                     "bookings_count": row["bookings_count"],
                     "closed": row["closed"],
                     "past": row["ends_at"] <= now,
