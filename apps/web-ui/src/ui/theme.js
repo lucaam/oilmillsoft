@@ -82,7 +82,8 @@ function sizeDefaults(size, iconSize) {
     Radio: { defaultProps: { size: size === TOUCH_SIZE ? 'md' : 'sm' } },
     Switch: { defaultProps: { size: size === TOUCH_SIZE ? 'lg' : 'sm' } },
     ActionIcon: { defaultProps: { size: iconSize } },
-    CloseButton: { defaultProps: { size: iconSize } },
+    // CloseButton has no input-* sizes: a number keeps the X small in a 48 px target
+    CloseButton: { defaultProps: size === TOUCH_SIZE ? { size: 48, iconSize: 22 } : {} },
     Pagination: { defaultProps: { size: size === TOUCH_SIZE ? 'lg' : 'sm' } },
     DateInput: withSize,
     DatePickerInput: withSize,
