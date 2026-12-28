@@ -149,3 +149,15 @@ def test_a_redis_that_cannot_be_used_never_holds_a_request(redis_down):
             assert seconds < 6, (case, what, seconds)
         if case == "refused":
             assert out["celery"][0] < 1, out
+
+
+def test_the_outbound_switch_also_turns_the_web_push_off():
+    probe = """
+        import json, os
+        from django.conf import settings
+        from oilmill.push_notifications import _vapid
+        print(json.dumps([settings.OUTBOUND_MESSAGES_ENABLED, _vapid()[0]]))
+    """
+    assert _run(probe, OILMILL_VAPID_PRIVATE_KEY="vapid-private") == [True, "vapid-private"]
+    # send_push_event and send_staff_push send nothing without the private key
+    assert _run(probe, OILMILL_VAPID_PRIVATE_KEY="vapid-private", OILMILL_OUTBOUND_MESSAGES_ENABLED="false") == [False, ""]

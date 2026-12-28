@@ -1029,6 +1029,8 @@ def _send_sms(config, recipient, body):
 def deliver(channel, config, recipient, subject, body) -> str:
     """Send with up to SEND_ATTEMPTS attempts on network errors: "" when sent, otherwise the
     error code."""
+    if not settings.OUTBOUND_MESSAGES_ENABLED:
+        return CHANNEL_DISABLED  # a restored copy or a test stack: nothing leaves (config.settings)
     for attempt in range(SEND_ATTEMPTS):
         try:
             if channel == EMAIL:

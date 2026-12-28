@@ -335,6 +335,21 @@ REST_FRAMEWORK = {
 BOOKING_VERIFICATIONS_PER_DAY = int(os.getenv("OILMILL_BOOKING_VERIFICATIONS_PER_DAY", "300"))
 BOOKING_VERIFICATIONS_PER_CONTACT_PER_DAY = int(os.getenv("OILMILL_BOOKING_VERIFICATIONS_PER_CONTACT_PER_DAY", "6"))
 
+# The address suggestions of the customer form send what the office types to Nominatim
+# (nominatim.openstreetmap.org, a third party). Off: views.reference.address_suggestions answers
+# 404/address_lookup_disabled and nothing leaves the server (docs/go-live.md, data to third parties).
+ADDRESS_LOOKUP_ENABLED = env_bool("OILMILL_ADDRESS_LOOKUP_ENABLED", True)
+
+# Messages that leave the server: the notices' e-mails and SMS (services.notices.deliver, the
+# bookings' too) and the web pushes. Off on a restored copy or a test stack: its database holds the
+# real customers' contacts and the real SMTP and SMS settings (docs/go-live.md §3). A notice is then
+# failed/channel_disabled, nothing is sent.
+OUTBOUND_MESSAGES_ENABLED = env_bool("OILMILL_OUTBOUND_MESSAGES_ENABLED", True)
+if not OUTBOUND_MESSAGES_ENABLED:
+    # without its private key the web push sends nothing (push_notifications._vapid reads it from
+    # the environment at every send, in the backend and in the worker)
+    os.environ.pop("OILMILL_VAPID_PRIVATE_KEY", None)
+
 # Wrong passwords in 15 minutes before the login refuses a username (oilmill.throttling):
 # per (username, client IP), and per username from any IP (``manage.py unlock_login``).
 LOGIN_MAX_FAILURES = int(os.getenv("OILMILL_LOGIN_MAX_FAILURES", "10"))

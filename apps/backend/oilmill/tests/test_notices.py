@@ -655,3 +655,20 @@ def test_no_contact_and_no_text_end_up_in_the_audit_or_the_notices(monkeypatch, 
     assert requested.payload["ticket_id"] == ticket.id
     assert requested.payload["channels"] == ["email", "sms"] and requested.payload["statuses"] == {"email": "queued", "sms": "queued"}
     assert requested.actor is not None
+
+
+def test_a_copy_with_the_outbound_messages_off_sends_nothing(office, sms, settings, monkeypatch, django_capture_on_commit_callbacks):
+    # docs/go-live.md §3: a restored copy holds the real contacts and the real SMTP/SMS settings
+    settings.OUTBOUND_MESSAGES_ENABLED = False
+    monkeypatch.setattr(notices, "get_connection", lambda **kwargs: pytest.fail("SMTP contacted"))
+    _enable()
+    results = _send(office, _ready(), ["email", "sms"], django_capture_on_commit_callbacks).json()["results"]
+    for channel in ("email", "sms"):
+        notification = CustomerNotification.objects.get(pk=results[channel]["notification_id"])
+        assert (notification.status, notification.error_code) == ("failed", "channel_disabled")
+    assert mail.outbox == [] and sms.calls == []
+
+    settings.OUTBOUND_MESSAGES_ENABLED = True  # the same request on the live stack leaves
+    result = _send(office, _ready(), ["sms"], django_capture_on_commit_callbacks).json()["results"]["sms"]
+    assert CustomerNotification.objects.get(pk=result["notification_id"]).status == "sent"
+    assert len(sms.calls) == 1
