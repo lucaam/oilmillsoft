@@ -13,7 +13,7 @@ test.describe('Pagina Amministrazione', () => {
     try {
       await page.goto('/#/admin')
       await page.locator('[data-test-subj="admin-tab-scale"]').click()
-      // the card's test subject is on the radio's wrapper (EuiRadio), the input is inside
+      // the radio's test subject is on its wrapper, the input is inside
       await page.locator('[data-test-subj="admin-transport-tcp_listen"] input[type="radio"]').check()
       await page.locator('[data-test-subj="admin-scale-port"]').fill(port)
       await page.locator('[data-test-subj="admin-scale-save"]').click()
@@ -60,10 +60,11 @@ test.describe('Pagina Amministrazione', () => {
       // the variables are rendered as code (the <Trans> markup is not printed as text)
       await expect(page.locator('[data-test-subj="sso-managed-by-env"] code')).toHaveText('OILMILL_OIDC_*')
       await expect(page.locator('[data-test-subj="sso-unavailable"]')).toHaveCount(0)
-      // settings loaded (this switch is disabled only while loading), SSO on
-      await expect(page.locator('[data-test-subj="admin-sso-allow-local"]')).toBeEnabled()
-      await expect(page.locator('[data-test-subj="admin-sso-enabled"]')).toBeEnabled()
-      await expect(page.locator('[data-test-subj="admin-sso-enabled"]')).toBeChecked()
+      // settings loaded (this checkbox is disabled only while loading), SSO on; the subject is on
+      // the checkbox's wrapper, the input inside
+      await expect(page.locator('[data-test-subj="admin-sso-allow-local"] input')).toBeEnabled()
+      await expect(page.locator('[data-test-subj="admin-sso-enabled"] input')).toBeEnabled()
+      await expect(page.locator('[data-test-subj="admin-sso-enabled"] input')).toBeChecked()
       await expect(page.locator('[data-test-subj="admin-sso-provider-url"]')).toHaveValue('http://sso:5556/dex')
       await expect(page.locator('[data-test-subj="admin-sso-client-secret"]')).toHaveValue('') // write-only
 

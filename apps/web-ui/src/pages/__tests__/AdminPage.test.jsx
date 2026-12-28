@@ -1,11 +1,6 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { EuiProvider } from '@elastic/eui'
-import { MemoryRouter } from 'react-router-dom'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { renderUi } from '../../test/renderUi'
 import { describe, expect, it, vi } from 'vitest'
-
-vi.mock('../../notifications/NotificationProvider', () => ({
-  useNotificationContext: () => ({ addToast: vi.fn() }),
-}))
 
 import AdminPage from '../AdminPage'
 
@@ -40,9 +35,7 @@ function mockApi() {
   return patches
 }
 
-const renderPage = (user = { role: 'superuser', sso_available: true }) => render(
-  <EuiProvider colorMode="light"><MemoryRouter initialEntries={['/administration']}><AdminPage user={user} /></MemoryRouter></EuiProvider>,
-)
+const renderPage = (user = { role: 'superuser', sso_available: true }) => renderUi(<AdminPage user={user} />, { route: '/administration' })
 
 async function openSsoTab(user = { role: 'superuser', sso_available: true }) {
   renderPage(user)
@@ -81,7 +74,8 @@ describe('AdminPage SSO tab', () => {
     mockApi()
     await openSsoTab({ role: 'superuser', sso_available: false })
     expect(screen.getByTestId('sso-unavailable')).toHaveTextContent('OILMILL_OIDC_ENABLED')
-    expect(screen.getByTestId('admin-sso-enabled')).toBeDisabled()
+    // the subject is on the checkbox's wrapper, the input inside
+    expect(within(screen.getByTestId('admin-sso-enabled')).getByRole('checkbox')).toBeDisabled()
   })
 })
 

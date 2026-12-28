@@ -1,11 +1,7 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { EuiProvider } from '@elastic/eui'
-import { MemoryRouter } from 'react-router-dom'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { renderUi } from '../../test/renderUi'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-vi.mock('../../notifications/NotificationProvider', () => ({
-  useNotificationContext: () => ({ addToast: vi.fn() }),
-}))
 
 import NotificationTemplatesPage from '../NotificationTemplatesPage'
 
@@ -33,9 +29,7 @@ beforeEach(() => {
   }))
 })
 
-const renderPage = () => render(
-  <EuiProvider colorMode="light"><MemoryRouter><NotificationTemplatesPage /></MemoryRouter></EuiProvider>,
-)
+const renderPage = () => renderUi(<NotificationTemplatesPage />)
 
 describe('NotificationTemplatesPage', { timeout: 20_000 }, () => {
   it('lists one row per event, channel and language, with its text and state', async () => {

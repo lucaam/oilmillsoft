@@ -1,21 +1,18 @@
-// The office's events of the `staff` websocket (docs/specs/amministrazione-sian-pacchetti.md
-// §7.3, §7.5): the toast of each type and where its link leads. Pure helpers of the
-// NotificationProvider and the NotificationPanel. Owner: WP-NOT.
+// The office's events of the `staff` websocket: the toast of each type and where its link
+// leads. Pure helpers of the NotificationProvider and the NotificationPanel.
 //
 // An event carries ids, states and counts only (realtime.slim_event): the texts are generic
 // ("Crediti scaduti: 3", "Correzione olio da confermare"), never a name or an amount, and what
 // the notification history keeps (localStorage) is narrower still: `storedStaffPayload`.
 
-// The SIAN registry is ADM-4's page (wave F: route `sian_registry`, path /sian_registry, spec
-// §2 F0 and §7.5), created by the wave F foundations: the SIAN deadlines lead there. A literal
-// path, since routes.jsx imports the pages and this module is under them;
-// staffAlerts.test.jsx ties it to the route.
+// The SIAN deadlines lead to the SIAN registry. A literal path, since routes.jsx imports the
+// pages and this module is under them; staffAlerts.test.jsx ties it to the route.
 const SIAN_REGISTRY_LINK = Object.freeze({ path: '/sian_registry' })
 
-// The HACCP documents (WG-H): the documents tab of the HACCP page, where their expiry shows
+// the documents tab of the HACCP page, where their expiry shows
 const HACCP_DOCUMENTS_LINK = Object.freeze({ path: '/haccp?tab=documents' })
 
-// WH-B: the bookings waiting for the office, in the list of the bookings page
+// the bookings waiting for the office, in the list of the bookings page
 const BOOKINGS_PENDING_LINK = Object.freeze({ path: '/bookings?tab=list&status=pending_verification' })
 
 // type -> { kind, link(payload) } (a link may be null: nothing to open); the texts are
@@ -31,13 +28,13 @@ const TOASTS = Object.freeze({
   'compliance.override': { kind: 'warning', link: (payload) => queueLink(payload) },
   'reconciliation.digest': { kind: 'warning', link: () => ({ path: '/reconciliation?tab=items' }) },
   'sian.due': { kind: 'warning', link: () => SIAN_REGISTRY_LINK },
-  // F5: the portal of a receipt locked by wrong PINs or birth dates; the office reissues the link
+  // the portal of a receipt locked by wrong PINs or birth dates; the office reissues the link
   // from the weighing (WeighingsPage highlights it)
   'portal.locked': { kind: 'warning', link: (payload) => weighingLink(payload) },
-  // WG-H: compliance documents expired or expiring (the payload names ids only, never a person)
+  // compliance documents expired or expiring (the payload names ids only, never a person)
   'haccp.document_expired': { kind: 'warning', link: () => HACCP_DOCUMENTS_LINK },
   'haccp.document_expiring': { kind: 'info', link: () => HACCP_DOCUMENTS_LINK },
-  // WH-B: a booking waiting for the office's confirmation (ids only, never who booked)
+  // a booking waiting for the office's confirmation (ids only, never who booked)
   'booking.requested': { kind: 'info', link: () => BOOKINGS_PENDING_LINK },
 })
 
@@ -112,8 +109,8 @@ export function staffLink(payload) {
 }
 
 // The counts of GET /staff-alerts/summary/, in the panel's order, with their links (null: the
-// count opens nothing). locked_links: the receipt links locked by wrong attempts (F5), reissued
-// from the weighings.
+// count opens nothing). locked_links: the receipt links locked by wrong attempts, reissued from
+// the weighings.
 export const SUMMARY_COUNTS = Object.freeze([
   { key: 'overdue_credits', link: { path: '/credits?status=overdue' } },
   { key: 'pending_corrections', link: { path: '/queue' } },

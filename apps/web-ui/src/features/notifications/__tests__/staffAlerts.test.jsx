@@ -1,11 +1,6 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { EuiProvider } from '@elastic/eui'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-
-const toasts = []
-vi.mock('../../../notifications/NotificationProvider', () => ({
-  useNotificationContext: () => ({ addToast: (toast) => toasts.push(toast) }),
-}))
+import { renderUi } from '../../../test/renderUi'
 
 import PaymentReminderAction from '../PaymentReminderAction'
 import StaffAlertsPolicyPanel from '../StaffAlertsPolicyPanel'
@@ -17,11 +12,10 @@ import { can } from '../../../capabilities'
 import { ConnectivityProvider } from '../../../offline/ConnectivityProvider'
 import { resetNetworkForTests } from '../../../offline/network'
 
-// WP-NOT (amministrazione-sian-pacchetti.md §7.3, §7.5): the manual payment reminder, the
-// `notifications` policy panel and the office's toast texts.
+// The manual payment reminder, the `notifications` policy panel and the office's toast texts.
 const office = { id: 3, role: 'office' }
 const admin = { id: 1, role: 'admin' }
-const wrap = (node) => render(<EuiProvider colorMode="light">{node}</EuiProvider>)
+const wrap = (node) => renderUi(node)
 // a channel of the reminder modal, by its label (a checkbox of any library)
 const channel = (label) => within(screen.getByTestId('reminder-modal')).getByLabelText(label)
 const json = (data, status = 200) => ({ ok: status < 400, status, headers: new Headers(), json: async () => data })
@@ -58,7 +52,6 @@ const ACCEPTED = {
 }
 
 afterEach(() => {
-  toasts.length = 0
   vi.unstubAllGlobals()
 })
 
@@ -67,13 +60,13 @@ describe('PaymentReminderAction', () => {
     vi.stubGlobal('fetch', vi.fn())
     const { container, rerender } = wrap(<PaymentReminderAction credits={[credit]} user={{ role: 'tablet' }} />)
     expect(container).toBeEmptyDOMElement()
-    rerender(<EuiProvider colorMode="light"><PaymentReminderAction credits={[]} user={office} /></EuiProvider>)
+    rerender(<PaymentReminderAction credits={[]} user={office} />)
     expect(container).toBeEmptyDOMElement()
-    rerender(<EuiProvider colorMode="light"><PaymentReminderAction credits={[credit]} user={office} /></EuiProvider>)
+    rerender(<PaymentReminderAction credits={[credit]} user={office} />)
     expect(screen.getByTestId('reminder-open')).toBeInTheDocument()
-    rerender(<EuiProvider colorMode="light"><PaymentReminderAction credits={[credit, { id: 5 }]} user={office} /></EuiProvider>)
+    rerender(<PaymentReminderAction credits={[credit, { id: 5 }]} user={office} />)
     expect(screen.getByTestId('reminder-bulk')).toHaveTextContent('(2)')
-    rerender(<EuiProvider colorMode="light"><PaymentReminderAction credits={[]} bulk user={office} /></EuiProvider>)
+    rerender(<PaymentReminderAction credits={[]} bulk user={office} />)
     expect(screen.getByTestId('reminder-bulk')).toBeDisabled()
     expect(fetch).not.toHaveBeenCalled()
   })
@@ -255,7 +248,7 @@ describe('StaffAlertsPolicyPanel', () => {
     const calls = routes({ 'GET /admin-policy/notifications/': POLICY })
     vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
     resetNetworkForTests()
-    render(<EuiProvider colorMode="light"><ConnectivityProvider user={admin}><StaffAlertsPolicyPanel user={admin} onSaved={vi.fn()} /></ConnectivityProvider></EuiProvider>)
+    renderUi(<ConnectivityProvider user={admin}><StaffAlertsPolicyPanel user={admin} onSaved={vi.fn()} /></ConnectivityProvider>)
     const interval = await screen.findByTestId('policy-notify-interval')
     fireEvent.change(interval, { target: { value: '10' } })
     expect(screen.getByTestId('policy-notify-save')).toBeDisabled()
@@ -271,7 +264,7 @@ describe('StaffAlertsPolicyPanel', () => {
     const { container, rerender } = wrap(<StaffAlertsPolicyPanel user={admin} onSaved={vi.fn()} />)
     expect(await screen.findByTestId('policy-notify-error')).toBeInTheDocument()
     expect(screen.getByTestId('policy-notify-retry')).toBeInTheDocument()
-    rerender(<EuiProvider colorMode="light"><StaffAlertsPolicyPanel user={{ role: 'tablet' }} onSaved={vi.fn()} /></EuiProvider>)
+    rerender(<StaffAlertsPolicyPanel user={{ role: 'tablet' }} onSaved={vi.fn()} />)
     expect(container).toBeEmptyDOMElement()
   })
 })

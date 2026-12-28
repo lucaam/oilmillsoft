@@ -1,11 +1,7 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { EuiProvider } from '@elastic/eui'
-import { MemoryRouter } from 'react-router-dom'
+import { fireEvent, screen, waitFor } from '@testing-library/react'
+import { renderUi } from '../../test/renderUi'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-vi.mock('../../notifications/NotificationProvider', () => ({
-  useNotificationContext: () => ({ addToast: vi.fn() }),
-}))
 
 import DebugPage from '../DebugPage'
 
@@ -24,9 +20,7 @@ beforeEach(() => {
   }))
 })
 
-const renderPage = () => render(
-  <EuiProvider colorMode="light"><MemoryRouter><DebugPage /></MemoryRouter></EuiProvider>,
-)
+const renderPage = () => renderUi(<DebugPage />)
 const confirmButton = () => screen.findByTestId('confirmModalConfirmButton')
 
 describe('DebugPage', { timeout: 20_000 }, () => {

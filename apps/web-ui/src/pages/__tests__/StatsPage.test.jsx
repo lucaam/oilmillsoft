@@ -1,6 +1,5 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { EuiProvider } from '@elastic/eui'
-import { MemoryRouter } from 'react-router-dom'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { renderUi } from '../../test/renderUi'
 import StatsPage, { trendData } from '../StatsPage'
 
 const insights = {
@@ -14,13 +13,7 @@ const insights = {
 }
 
 function renderPage() {
-  return render(
-    <EuiProvider colorMode="light">
-      <MemoryRouter initialEntries={['/stats']}>
-        <StatsPage />
-      </MemoryRouter>
-    </EuiProvider>,
-  )
+  return renderUi(<StatsPage />, { route: '/stats' })
 }
 
 describe('StatsPage', () => {

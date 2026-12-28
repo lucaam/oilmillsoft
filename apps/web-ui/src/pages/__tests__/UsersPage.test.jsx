@@ -1,15 +1,9 @@
-import { configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { EuiProvider } from '@elastic/eui'
-import { MemoryRouter } from 'react-router-dom'
+import { configure, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { renderUi } from '../../test/renderUi'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import undoStore from '../../lib/undoStore'
 
 configure({ asyncUtilTimeout: 10_000 })
-
-const toasts = []
-vi.mock('../../notifications/NotificationProvider', () => ({
-  useNotificationContext: () => ({ addToast: (toast) => toasts.push(toast) }),
-}))
 
 import UsersPage from '../UsersPage'
 
@@ -24,7 +18,6 @@ let patchResponse
 let fetchMock
 
 beforeEach(() => {
-  toasts.length = 0
   undoStore.setLastAction(null)
   patchResponse = { ok: true, status: 200, json: async () => ({ id: 2, role: 'tablet' }) }
   fetchMock = vi.fn(async (url, options = {}) => {
@@ -39,13 +32,7 @@ afterEach(() => {
   window.localStorage.clear()
 })
 
-const renderPage = (user = { role: 'admin', username: 'e2e.admin' }) => render(
-  <EuiProvider colorMode="light">
-    <MemoryRouter initialEntries={['/users']}>
-      <UsersPage user={user} />
-    </MemoryRouter>
-  </EuiProvider>,
-)
+const renderPage = (user = { role: 'admin', username: 'e2e.admin' }) => renderUi(<UsersPage user={user} />, { route: '/users' })
 
 const row = (username) => screen.findByTestId(`users-row-${username}`)
 // the ⋯ of a row: the shared table's menu, or EUI's collapsed actions

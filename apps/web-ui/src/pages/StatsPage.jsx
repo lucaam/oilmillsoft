@@ -1,30 +1,17 @@
-import { formatNumber, toNumber } from '../lib/format'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { AreaSeries, Axis, Chart, Settings } from '@elastic/charts'
-import {
-  EuiCallOut,
-  EuiDescriptionList,
-  EuiFlexGrid,
-  EuiFlexItem,
-  EuiPageTemplate,
-  EuiPanel,
-  EuiSkeletonRectangle,
-  EuiSkeletonText,
-  EuiSpacer,
-  EuiStat,
-  EuiTab,
-  EuiTabs,
-  EuiTitle,
-} from '@elastic/eui'
+import { Paper, SimpleGrid, Skeleton, Stack, Title } from '@mantine/core'
+import { AreaChart } from '@mantine/charts'
 import { apiFetch, describeError } from '../lib/api'
-import useChartBaseTheme from '../lib/useChartBaseTheme'
+import { formatNumber, toNumber } from '../lib/format'
+import { ErrorAlert, Page, useTabParam } from '../ui'
 import CampaignStatsTab from '../features/campaign-stats/CampaignStatsTab'
+import { Figures, StatTile } from '../features/campaign-stats/figures'
 
 const TRENDS = [
-  { id: 'period_weights', titleKey: 'stats.trend_weighed', yKey: 'kg' },
-  { id: 'period_milling', titleKey: 'stats.trend_milled', yKey: 'milling_kg' },
-  { id: 'period_oil', titleKey: 'stats.trend_oil', yKey: 'oil_liters' },
+  { id: 'period_weights', titleKey: 'stats.trend_weighed', yKey: 'kg', color: 'brand.6' },
+  { id: 'period_milling', titleKey: 'stats.trend_milled', yKey: 'milling_kg', color: 'secondary.6' },
+  { id: 'period_oil', titleKey: 'stats.trend_oil', yKey: 'oil_liters', color: 'highlight.7' },
 ]
 
 // The points of a trend chart: the API sends the y values (kg, milling_kg, oil_liters) as
@@ -34,34 +21,22 @@ export function trendData(rows, yKey) {
 }
 
 const TABS = ['operations', 'campaigns']
+const TAB_SUBJECTS = { operations: 'cstats-tab-operations', campaigns: 'cstats-tab' }
 
-// Two tabs: "Operations" (throughput, last 14 days, queue) and "Campaigns" (F7, WP-STAT).
+// Two tabs: Operations (throughput, the last 14 days, the queue) and Campaigns.
 export default function StatsPage() {
   const { t } = useTranslation()
-  const [tab, setTab] = useState('operations')
+  const [tab, setTab] = useTabParam(TABS)
   return (
-    <>
-      <EuiPageTemplate.Header
-        pageTitle={t('campaign_stats.page_title')}
-        description={tab === 'campaigns' ? t('campaign_stats.description') : t('stats.description')}
-      >
-        <EuiTabs size="m" bottomBorder={false}>
-          {TABS.map((id) => (
-            <EuiTab
-              key={id}
-              isSelected={tab === id}
-              onClick={() => setTab(id)}
-              data-test-subj={id === 'campaigns' ? 'cstats-tab' : 'cstats-tab-operations'}
-            >
-              {t(`campaign_stats.tab.${id}`)}
-            </EuiTab>
-          ))}
-        </EuiTabs>
-      </EuiPageTemplate.Header>
-      <EuiPageTemplate.Section>
-        {tab === 'campaigns' ? <CampaignStatsTab /> : <OperationsTab />}
-      </EuiPageTemplate.Section>
-    </>
+    <Page
+      title={t('campaign_stats.page_title')}
+      description={tab === 'campaigns' ? t('campaign_stats.description') : t('stats.description')}
+      tabs={TABS.map((id) => ({ value: id, label: t(`campaign_stats.tab.${id}`), 'data-test-subj': TAB_SUBJECTS[id] }))}
+      tab={tab}
+      onTabChange={setTab}
+    >
+      {tab === 'campaigns' ? <CampaignStatsTab /> : <OperationsTab />}
+    </Page>
   )
 }
 
@@ -69,13 +44,11 @@ function OperationsTab() {
   const { t } = useTranslation()
   const [insights, setInsights] = useState(null)
   const [error, setError] = useState('')
-  const chartBaseTheme = useChartBaseTheme()
 
   useEffect(() => {
     let mounted = true
     apiFetch('/operations/insights/')
       .then((data) => { if (mounted) setInsights(data) })
-      // a failure used to leave the page on its loading skeletons forever
       .catch((err) => { if (mounted) setError(describeError(err, t('stats.load_failed'))) })
     return () => { mounted = false }
   }, [t])
@@ -87,85 +60,48 @@ function OperationsTab() {
   const snapshot = insights?.queue_snapshot || {}
 
   return (
-    <>
-      {error && (
-        <>
-          <EuiCallOut color="danger" iconType="error" title={error} data-test-subj="stats-error" />
-          <EuiSpacer size="m" />
-        </>
-      )}
-      <EuiFlexGrid columns={3} gutterSize="m">
-        <EuiFlexItem>
-          <EuiPanel paddingSize="m" hasBorder>
-            <EuiStat title={kpiText(kpis.throughput_kg_per_hour_actual)} description={t('stats.kpi_kg_hour_actual')} titleColor="primary" isLoading={loading} />
-          </EuiPanel>
-        </EuiFlexItem>
-        <EuiFlexItem>
-          <EuiPanel paddingSize="m" hasBorder>
-            <EuiStat title={kpiText(kpis.throughput_liters_per_hour_actual)} description={t('stats.kpi_liters_hour_actual')} titleColor="accent" isLoading={loading} />
-          </EuiPanel>
-        </EuiFlexItem>
-        <EuiFlexItem>
-          <EuiPanel paddingSize="m" hasBorder>
-            <EuiStat title={kpiText(kpis.avg_milling_minutes_actual)} description={t('stats.kpi_avg_milling_minutes')} titleColor="default" isLoading={loading} />
-          </EuiPanel>
-        </EuiFlexItem>
-      </EuiFlexGrid>
+    <Stack gap="lg">
+      <ErrorAlert error={error} data-test-subj="stats-error" />
+      <SimpleGrid cols={{ base: 1, sm: 3 }}>
+        <StatTile title={t('stats.kpi_kg_hour_actual')} value={kpiText(kpis.throughput_kg_per_hour_actual)} loading={loading} />
+        <StatTile title={t('stats.kpi_liters_hour_actual')} value={kpiText(kpis.throughput_liters_per_hour_actual)} loading={loading} />
+        <StatTile title={t('stats.kpi_avg_milling_minutes')} value={kpiText(kpis.avg_milling_minutes_actual)} loading={loading} />
+      </SimpleGrid>
 
-      <EuiSpacer size="l" />
-
-      <EuiTitle size="s"><h2>{t('stats.trends_title')}</h2></EuiTitle>
-      <EuiSpacer size="m" />
-      <EuiFlexGrid columns={3} gutterSize="m">
+      <Title order={2} size="h4">{t('stats.trends_title')}</Title>
+      <SimpleGrid cols={{ base: 1, md: 3 }}>
         {TRENDS.map((trend, index) => (
-          <EuiFlexItem key={trend.id}>
-            <EuiPanel paddingSize="m" hasBorder>
-              <EuiTitle size="xxs"><h3>{t(trend.titleKey)}</h3></EuiTitle>
-              <EuiSpacer size="s" />
-              <EuiSkeletonRectangle
-                isLoading={loading}
-                width="100%"
-                height={240}
-                borderRadius="m"
-                contentAriaLabel={index === 0 ? t('stats.loading') : t(trend.titleKey)}
-              >
-                <Chart size={{ height: 240 }}>
-                  <Settings baseTheme={chartBaseTheme} />
-                  <AreaSeries
-                    id={trend.id}
-                    name={t(trend.titleKey)}
-                    // the API sends decimal strings: numbers only for the chart
-                    data={trendData(insights?.charts?.[trend.id], trend.yKey)}
-                    xAccessor="label"
-                    yAccessors={[trend.yKey]}
-                    xScaleType="ordinal"
-                  />
-                  <Axis id="x" position="bottom" />
-                  <Axis id="y" position="left" ticks={4} />
-                </Chart>
-              </EuiSkeletonRectangle>
-            </EuiPanel>
-          </EuiFlexItem>
+          <Paper key={trend.id} withBorder p="md">
+            <Title order={3} size="h6" mb="sm">{t(trend.titleKey)}</Title>
+            {loading ? (
+              <Skeleton h={240} aria-label={index === 0 ? t('stats.loading') : t(trend.titleKey)} />
+            ) : (
+              <AreaChart
+                h={240}
+                data={trendData(insights?.charts?.[trend.id], trend.yKey)}
+                dataKey="label"
+                series={[{ name: trend.yKey, label: t(trend.titleKey), color: trend.color }]}
+                valueFormatter={(value) => formatNumber(value, { maximumFractionDigits: 0 })}
+                withDots={false}
+                tickLine="y"
+              />
+            )}
+          </Paper>
         ))}
-      </EuiFlexGrid>
+      </SimpleGrid>
 
-      <EuiSpacer size="l" />
-
-      <EuiPanel paddingSize="m" hasBorder>
-        <EuiTitle size="s"><h2>{t('stats.queue_predictions')}</h2></EuiTitle>
-        <EuiSpacer size="m" />
-        <EuiSkeletonText lines={3} isLoading={loading}>
-          <EuiDescriptionList
-            type="column"
-            compressed
-            listItems={[
+      <Paper withBorder p="md">
+        <Title order={2} size="h4" mb="sm">{t('stats.queue_predictions')}</Title>
+        {loading ? <Skeleton h={40} /> : (
+          <Figures
+            items={[
               { title: t('stats.queued_now'), description: String(snapshot.queued ?? '—') },
               { title: t('stats.milling_now'), description: String(snapshot.milling ?? '—') },
               { title: t('stats.free_slots'), description: String(snapshot.free_milling_slots ?? '—') },
             ]}
           />
-        </EuiSkeletonText>
-      </EuiPanel>
-    </>
+        )}
+      </Paper>
+    </Stack>
   )
 }

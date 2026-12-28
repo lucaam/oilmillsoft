@@ -1,15 +1,9 @@
-import { configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { EuiProvider } from '@elastic/eui'
-import { MemoryRouter } from 'react-router-dom'
+import { configure, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { renderUi } from '../../test/renderUi'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import i18n from '../../i18n'
 
 configure({ asyncUtilTimeout: 10_000 })
-
-const toasts = []
-vi.mock('../../notifications/NotificationProvider', () => ({
-  useNotificationContext: () => ({ addToast: (toast) => toasts.push(toast) }),
-}))
 
 import AuditPage, { AUDIT_EVENT_TYPES, describeAuditEvent } from '../AuditPage'
 
@@ -21,7 +15,6 @@ const EVENTS = [
 
 let fetchMock
 beforeEach(() => {
-  toasts.length = 0
   fetchMock = vi.fn(async (url, options = {}) => {
     if (options.method === 'POST') return { ok: true, status: 200, json: async () => ({ detail: 'Inserimento in coda annullato.' }) }
     const type = new URL(url, 'http://test').searchParams.get('event_type')
@@ -30,13 +23,7 @@ beforeEach(() => {
   vi.stubGlobal('fetch', fetchMock)
 })
 
-const renderPage = (entry = '/audit') => render(
-  <EuiProvider colorMode="light">
-    <MemoryRouter initialEntries={[entry]}>
-      <AuditPage user={{ role: 'office', username: 'e2e.office' }} />
-    </MemoryRouter>
-  </EuiProvider>,
-)
+const renderPage = (entry = '/audit') => renderUi(<AuditPage user={{ role: 'office', username: 'e2e.office' }} />, { route: entry })
 
 const auditCalls = () => fetchMock.mock.calls.filter(([url, options]) => String(url).includes('/audit-events/') && (options?.method ?? 'GET') === 'GET')
 
@@ -73,11 +60,11 @@ describe('AuditPage', { timeout: 20_000 }, () => {
     const [url, options] = fetchMock.mock.calls.find(([, call]) => call?.method === 'POST')
     expect(url).toBe('/api/v1/queue-tickets/undo/')
     expect(JSON.parse(options.body)).toEqual({ event_id: 11 })
-    await waitFor(() => expect(toasts.some((toast) => toast.color === 'success')).toBe(true))
+    expect(await screen.findByTestId('toast')).toHaveAttribute('data-toast-color', 'green')
   })
 
   it('sends the event type of the address to the server and keeps every type among the options', async () => {
-    renderPage('/audit?audit.q=event_type%3Aqueue.enqueued')
+    renderPage('/audit?audit.f.event_type=queue.enqueued')
     await waitFor(() => expect(auditCalls().some(([url]) => url.includes('event_type=queue.enqueued'))).toBe(true))
     expect(await screen.findByTestId('audit-server-filter')).toHaveTextContent('Inserimento in coda')
     // the filtered list shows that type only, while the options stay the fixed list

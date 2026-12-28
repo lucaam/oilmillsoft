@@ -1,20 +1,15 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { EuiProvider } from '@elastic/eui'
+import { fireEvent, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-
-const toasts = []
-vi.mock('../../../notifications/NotificationProvider', () => ({
-  useNotificationContext: () => ({ addToast: (toast) => toasts.push(toast) }),
-}))
+import { renderUi } from '../../../test/renderUi'
 
 import RemindersOptOutPanel from '../RemindersOptOutPanel'
 import ConsentPanel from '../ConsentPanel'
 import undoStore from '../../../lib/undoStore'
 import { can } from '../../../capabilities'
 
-// Review of wave E, D1 (amministrazione-revisione-ondata-e.md): the customer's objection to the
-// payment reminders, in the customer's flyout after the notice consent.
-const wrap = (node) => render(<EuiProvider colorMode="light">{node}</EuiProvider>)
+// The customer's objection to the payment reminders, in the customer's drawer after the notice
+// consent.
+const wrap = (node) => renderUi(node)
 // the objection, by its label (a switch or a checkbox)
 const optOut = () => screen.getByLabelText('Il cliente si oppone ai riepiloghi di pagamento')
 const json = (data, status = 200) => ({ ok: status < 400, status, headers: new Headers(), json: async () => data })
@@ -35,7 +30,6 @@ function routes(table) {
 
 afterEach(() => {
   vi.unstubAllGlobals()
-  toasts.length = 0
   undoStore.clearLastAction()
 })
 
@@ -45,7 +39,7 @@ describe('RemindersOptOutPanel', () => {
     for (const role of ['office', 'admin', 'superuser']) expect(can({ role }, 'reminders.opt_out')).toBe(true)
     const { container, rerender } = wrap(<RemindersOptOutPanel customer={customer} user={{ role: 'tablet' }} />)
     expect(container).toBeEmptyDOMElement()
-    rerender(<EuiProvider colorMode="light"><RemindersOptOutPanel customer={{}} user={office} /></EuiProvider>)
+    rerender(<RemindersOptOutPanel customer={{}} user={office} />)
     expect(container).toBeEmptyDOMElement()
   })
 
@@ -62,7 +56,9 @@ describe('RemindersOptOutPanel', () => {
     expect(calls).toEqual([{ method: 'PUT', path: '/customers/3/reminders-opt-out/', body: { reminders_opt_out: true } }])
     expect(optOut()).toBeChecked()
     expect(screen.getByTestId('reminders-opt-out-updated')).not.toHaveTextContent('Mai modificata')
-    expect(toasts.at(-1)).toMatchObject({ color: 'success', title: 'Opposizione ai riepiloghi registrata' })
+    const toast = await screen.findByTestId('toast')
+    expect(toast).toHaveAttribute('data-toast-color', 'green')
+    expect(toast).toHaveTextContent('Opposizione ai riepiloghi registrata')
     expect(undoStore.getLastAction()).toMatchObject({
       page: 'customers', undo: { endpoint: '/customers/3/reminders-opt-out/', method: 'PUT', body: { reminders_opt_out: false } },
     })
@@ -73,8 +69,7 @@ describe('RemindersOptOutPanel', () => {
     const before = undoStore.getLastAction()
     wrap(<RemindersOptOutPanel customer={customer} user={office} onChanged={vi.fn()} />)
     fireEvent.click(optOut())
-    await waitFor(() => expect(toasts).toHaveLength(1))
-    expect(toasts[0].color).toBe('danger')
+    expect(await screen.findByTestId('toast')).toHaveAttribute('data-toast-color', 'red')
     expect(optOut()).not.toBeChecked()
     expect(undoStore.getLastAction()).toBe(before)
   })

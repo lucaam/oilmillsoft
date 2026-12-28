@@ -31,7 +31,7 @@ test.describe('Movimenti', () => {
         expect(Number(optionCount)).toBeGreaterThan(30)
         const fetched = page.waitForResponse((response) => response.url().includes('/api/v1/audit-events/') && response.url().includes('event_type=queue.enqueued'))
         // the list is virtualized: narrow it to the option first
-        await page.locator('.euiSelectableSearch').fill('Queued')
+        await page.locator('[data-test-subj="data-table-filter-search-event_type"]').fill('Queued')
         const option = listbox.getByRole('option').filter({ hasText: /Queued|Inserimento in coda/ })
         await expect(option).toHaveCount(1)
         await option.click()

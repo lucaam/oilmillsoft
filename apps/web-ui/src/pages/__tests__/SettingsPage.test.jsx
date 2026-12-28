@@ -1,12 +1,8 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { EuiProvider } from '@elastic/eui'
-import { MemoryRouter } from 'react-router-dom'
+import { fireEvent, screen, waitFor } from '@testing-library/react'
+import { renderUi } from '../../test/renderUi'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import undoStore from '../../lib/undoStore'
 
-vi.mock('../../notifications/NotificationProvider', () => ({
-  useNotificationContext: () => ({ addToast: vi.fn() }),
-}))
 // the panels of the bottling and e-invoicing packages: markers that record who mounts them
 vi.mock('../../features/bottling/MillLegalDataPanel', () => ({ default: () => <div data-test-subj="legal-panel-marker" /> }))
 vi.mock('../../features/einvoicing/MillEInvoiceDataPanel', () => ({ default: () => <div data-test-subj="einvoice-panel-marker" /> }))
@@ -71,13 +67,7 @@ const OFFICE = { role: 'office', username: 'e2e.office', notification_preference
 const TABLET = { role: 'tablet', username: 'e2e.tablet', notification_preferences: [] }
 
 const renderPage = (user = ADMIN, refreshUser = vi.fn()) => {
-  render(
-    <EuiProvider colorMode="light">
-      <MemoryRouter initialEntries={['/settings']}>
-        <SettingsPage user={user} refreshUser={refreshUser} />
-      </MemoryRouter>
-    </EuiProvider>,
-  )
+  renderUi(<SettingsPage user={user} refreshUser={refreshUser} />, { route: '/settings' })
   return refreshUser
 }
 const writes = (method, path) => calls.filter((call) => call.method === method && call.path === path)

@@ -1,6 +1,6 @@
-// Campaign statistics (F7): the pure helpers of the "Campaigns" tab of StatsPage. The API
-// sends decimals as strings ("499.750"): numbers only for charts and sorting (toNumber), text
-// only through src/lib/format.js.
+// Campaign statistics: the pure helpers of the "Campaigns" tab of StatsPage. The API sends
+// decimals as strings ("499.750"): numbers only for charts and sorting (toNumber), text only
+// through src/lib/format.js.
 import { formatEuro, formatKg, formatLiters, formatNumber, formatPercent, millToday, toNumber } from '../../lib/format'
 
 // The KPI tiles, in order: `format` turns the API value into text ("—" when there is none:
@@ -22,15 +22,15 @@ export const KPIS = [
   { key: 'revenue', format: orDash((value) => formatEuro(value)) },
 ]
 
-// The delta badge: null (no previous value) -> no badge; colors from the EUI theme.
+// The delta badge: null (no previous value) -> no badge; the StatusBadge tone and the direction.
 export function deltaBadge(delta) {
   const number = toNumber(delta)
   if (number === null) return null
   const sign = number > 0 ? '+' : ''
   return {
     text: `${sign}${formatPercent(delta, 1)}`,
-    color: number > 0 ? 'success' : number < 0 ? 'danger' : 'hollow',
-    iconType: number > 0 ? 'sortUp' : number < 0 ? 'sortDown' : undefined,
+    tone: number > 0 ? 'success' : number < 0 ? 'danger' : 'neutral',
+    direction: number > 0 ? 'up' : number < 0 ? 'down' : null,
   }
 }
 

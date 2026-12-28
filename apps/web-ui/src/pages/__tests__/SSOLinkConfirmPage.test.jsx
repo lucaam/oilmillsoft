@@ -1,6 +1,6 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { EuiProvider } from '@elastic/eui'
-import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { fireEvent, screen, waitFor } from '@testing-library/react'
+import { Route, Routes } from 'react-router-dom'
+import { renderUi } from '../../test/renderUi'
 import { describe, expect, it, vi } from 'vitest'
 import SSOLinkConfirmPage from '../SSOLinkConfirmPage'
 
@@ -20,15 +20,12 @@ function mockApi(routes) {
 }
 
 function renderPage(onAuthSuccess = vi.fn()) {
-  render(
-    <EuiProvider colorMode="light">
-      <MemoryRouter initialEntries={['/confirm-oidc-link']}>
-        <Routes>
-          <Route path="/confirm-oidc-link" element={<SSOLinkConfirmPage onAuthSuccess={onAuthSuccess} />} />
-          <Route path="/" element={<p data-test-subj="home">home</p>} />
-        </Routes>
-      </MemoryRouter>
-    </EuiProvider>,
+  renderUi(
+    <Routes>
+      <Route path="/confirm-oidc-link" element={<SSOLinkConfirmPage onAuthSuccess={onAuthSuccess} />} />
+      <Route path="/" element={<p data-test-subj="home">home</p>} />
+    </Routes>,
+    { route: '/confirm-oidc-link' },
   )
   return onAuthSuccess
 }

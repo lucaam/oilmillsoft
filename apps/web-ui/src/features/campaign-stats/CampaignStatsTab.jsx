@@ -1,32 +1,11 @@
-// F7: the "Campaigns" tab of StatsPage (docs/specs/fase-2-funzioni-competitor.md §4 F7). A
-// campaign against another one, also "at the same date": KPI tiles with the delta badge, the
-// running totals laid over each other by day of the campaign, and the tables per customer,
-// zone and cultivar with their CSV. STAFF only (the route and the API).
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Axis, Chart, LineSeries, Position, Settings } from '@elastic/charts'
-import {
-  EuiBadge,
-  EuiButton,
-  EuiButtonGroup,
-  EuiCallOut,
-  EuiFlexGrid,
-  EuiFlexGroup,
-  EuiFlexItem,
-  EuiFormRow,
-  EuiPanel,
-  EuiSkeletonRectangle,
-  EuiSpacer,
-  EuiStat,
-  EuiSuperSelect,
-  EuiSwitch,
-  EuiText,
-  EuiTitle,
-} from '@elastic/eui'
-import DataTable from '../../components/DataTable'
+import { Box, Button, Checkbox, Group, NativeSelect, Paper, SegmentedControl, SimpleGrid, Skeleton, Stack, Text, Title } from '@mantine/core'
+import { LineChart } from '@mantine/charts'
+import { IconArrowDownRight, IconArrowUpRight, IconDownload, IconRefresh } from '@tabler/icons-react'
 import { apiFetch, describeError } from '../../lib/api'
 import { formatKg, formatNumber, formatPercent, toCsv } from '../../lib/format'
-import useChartBaseTheme from '../../lib/useChartBaseTheme'
+import { DataTable, EmptyState, ErrorAlert, StatusBadge } from '../../ui'
 import {
   CHART_METRICS,
   KPIS,
@@ -40,10 +19,13 @@ import {
   todayAsOf,
   withSortValues,
 } from './campaignStats'
+import { StatTile } from './figures'
 
 const NO_COMPARE = 'none'
 const ZONE_KINDS = ['customer_comune', 'customer_province', 'origin_comune']
 const CUSTOMER_PAGE = 500 // the API's maximum per request
+// one colour of the theme per campaign laid over the others, never the chart's default palette
+const LINE_COLORS = ['brand.6', 'secondary.7', 'highlight.7']
 
 // Every customer row of the campaign, page after page (the table sorts and pages in the
 // browser, the CSV has them all): one that stopped delivering sorts last by kg and must not
@@ -62,8 +44,22 @@ export async function fetchCustomers(campaignId, asOf, params) {
   return { ...first, results }
 }
 
+// The lines of overlaySeries as the chart's rows: one per day of the campaign, a key per campaign.
+function overlayRows(lines) {
+  const byDay = new Map()
+  for (const line of lines) {
+    for (const point of line.data) {
+      const row = byDay.get(point.x) ?? { day: point.x }
+      row[line.label] = point.y
+      byDay.set(point.x, row)
+    }
+  }
+  return [...byDay.values()].sort((a, b) => a.day - b.day)
+}
+
 const kg = (value) => formatKg(value, 3)
 const percent = (value) => (value === null || value === undefined ? '—' : formatPercent(value, 2))
+const wholeNumber = (value) => formatNumber(value, { maximumFractionDigits: 0 })
 
 function download(filename, rows) {
   // ";" and decimal comma with a UTF-8 BOM (toCsv): Italian Excel opens it in columns
@@ -82,47 +78,39 @@ function KpiTile({ kpi, current, previous, delta, loading, compareLabel }) {
   const { t } = useTranslation()
   const badge = deltaBadge(delta)
   const value = current?.[kpi.key]
+  const DirectionIcon = badge?.direction === 'up' ? IconArrowUpRight : badge?.direction === 'down' ? IconArrowDownRight : null
   return (
-    <EuiPanel paddingSize="m" hasBorder data-test-subj={`cstats-kpi-${kpi.key}`} data-value={value ?? ''}>
-      <EuiStat
-        title={kpi.format(value)}
-        description={t(`campaign_stats.kpi.${kpi.key}`)}
-        titleSize="s"
-        isLoading={loading}
-      >
-        {previous && (
-          <EuiFlexGroup gutterSize="xs" alignItems="center" responsive={false} wrap>
-            <EuiFlexItem grow={false}>
-              {badge ? (
-                <EuiBadge color={badge.color} iconType={badge.iconType} data-test-subj={`cstats-kpi-${kpi.key}-delta`}>{badge.text}</EuiBadge>
-              ) : (
-                <EuiBadge color="hollow" data-test-subj={`cstats-kpi-${kpi.key}-delta`}>{t('campaign_stats.no_delta')}</EuiBadge>
-              )}
-            </EuiFlexItem>
-            <EuiFlexItem grow={false}>
-              <EuiText size="xs" color="subdued">
-                {t('campaign_stats.previous_value', { campaign: compareLabel, value: kpi.format(previous[kpi.key]) })}
-              </EuiText>
-            </EuiFlexItem>
-          </EuiFlexGroup>
-        )}
-      </EuiStat>
-    </EuiPanel>
+    <StatTile title={t(`campaign_stats.kpi.${kpi.key}`)} value={kpi.format(value)} loading={loading} testSubj={`cstats-kpi-${kpi.key}`} data-value={value ?? ''}>
+      {previous && (
+        <Group gap="xs" mt={4} wrap="wrap">
+          {badge ? (
+            <StatusBadge tone={badge.tone} leftSection={DirectionIcon ? <DirectionIcon size={12} /> : null} data-test-subj={`cstats-kpi-${kpi.key}-delta`}>{badge.text}</StatusBadge>
+          ) : (
+            <StatusBadge variant="outline" data-test-subj={`cstats-kpi-${kpi.key}-delta`}>{t('campaign_stats.no_delta')}</StatusBadge>
+          )}
+          <Text size="xs" c="dimmed">{t('campaign_stats.previous_value', { campaign: compareLabel, value: kpi.format(previous[kpi.key]) })}</Text>
+        </Group>
+      )}
+    </StatTile>
   )
 }
 
 function ExportButton({ table, onClick, disabled }) {
   const { t } = useTranslation()
   return (
-    <EuiButton size="s" iconType="exportAction" onClick={onClick} isDisabled={disabled} data-test-subj={`cstats-export-${table}`}>
-      {t('campaign_stats.export_csv')}
-    </EuiButton>
+    <Group justify="flex-end">
+      <Button variant="default" leftSection={<IconDownload size={16} />} onClick={onClick} disabled={disabled} data-test-subj={`cstats-export-${table}`}>
+        {t('campaign_stats.export_csv')}
+      </Button>
+    </Group>
   )
 }
 
+// A campaign against another one, also "at the same date": KPI tiles with the delta badge, the
+// running totals laid over each other by day of the campaign, and the tables per customer,
+// zone and cultivar with their CSV. STAFF only (the route and the API).
 export default function CampaignStatsTab() {
   const { t } = useTranslation()
-  const chartBaseTheme = useChartBaseTheme()
   const [campaigns, setCampaigns] = useState(null)
   const [campaignId, setCampaignId] = useState(null)
   const [compareId, setCompareId] = useState(NO_COMPARE)
@@ -207,22 +195,12 @@ export default function CampaignStatsTab() {
   const error = loadError ? describeError(loadError, t('campaign_stats.load_failed')) : ''
   const zonesErrorText = zonesError ? describeError(zonesError, t('campaign_stats.load_failed')) : ''
 
-  const campaignOptions = useMemo(() => (campaigns || []).map((campaign) => ({
-    value: campaign.id,
-    inputDisplay: campaign.label,
-    dropdownDisplay: campaign.is_current ? `${campaign.label} · ${t('campaign_stats.current')}` : campaign.label,
-    'data-test-subj': `cstats-campaign-option-${campaign.id}`,
-  })), [campaigns, t])
-  const compareOptions = useMemo(() => [
-    { value: NO_COMPARE, inputDisplay: t('campaign_stats.no_compare'), 'data-test-subj': 'cstats-compare-option-none' },
-    ...(campaigns || []).filter((campaign) => campaign.id !== campaignId).map((campaign) => ({
-      value: campaign.id, inputDisplay: campaign.label, 'data-test-subj': `cstats-compare-option-${campaign.id}`,
-    })),
-  ], [campaigns, campaignId, t])
+  const compareCampaigns = (campaigns || []).filter((campaign) => campaign.id !== campaignId)
 
   const [currentRow, previousRow] = comparison?.campaigns || []
   const compareLabel = previousRow?.label || ''
   const lines = overlaySeries(daily, metric)
+  const chartRows = overlayRows(lines)
 
   const customerItems = useMemo(() => withSortValues(customers?.results, [
     'weighed_kg', 'compare_weighed_kg', 'delta_kg', 'delta_percent', 'partite', 'oil_kg', 'yield_percent',
@@ -292,187 +270,184 @@ export default function CampaignStatsTab() {
   ))
 
   if (campaigns && campaigns.length === 0) {
-    return <EuiCallOut title={t('campaign_stats.no_campaigns')} iconType="iInCircle" data-test-subj="cstats-empty" />
+    return <EmptyState title={t('campaign_stats.no_campaigns')} data-test-subj="cstats-empty" />
   }
 
   return (
-    <div data-test-subj="cstats-panel">
-      <EuiFlexGroup gutterSize="m" alignItems="flexEnd" wrap>
-        <EuiFlexItem grow={false} style={{ minWidth: 200 }}>
-          <EuiFormRow label={t('campaign_stats.campaign')}>
-            <EuiSuperSelect
-              options={campaignOptions}
-              valueOfSelected={campaignId ?? undefined}
-              onChange={(value) => {
-                setCampaignId(value)
-                if (value === compare) setCompareId(previousCampaignId(campaigns, value) ?? NO_COMPARE)
-              }}
-              isLoading={!campaigns}
-              data-test-subj="cstats-campaign"
-            />
-          </EuiFormRow>
-        </EuiFlexItem>
-        <EuiFlexItem grow={false} style={{ minWidth: 200 }}>
-          <EuiFormRow label={t('campaign_stats.compare')}>
-            <EuiSuperSelect options={compareOptions} valueOfSelected={compareId} onChange={setCompareId} data-test-subj="cstats-compare" />
-          </EuiFormRow>
-        </EuiFlexItem>
-        <EuiFlexItem grow={false}>
-          <EuiFormRow hasEmptyLabelSpace>
-            <EuiSwitch
-              label={t('campaign_stats.same_date', { date: formatAsOf(todayAsOf()) })}
-              checked={sameDate}
-              onChange={(event) => setSameDate(event.target.checked)}
-              disabled={!compare}
-              data-test-subj="cstats-as-of"
-            />
-          </EuiFormRow>
-        </EuiFlexItem>
-      </EuiFlexGroup>
+    <Stack gap="lg" data-test-subj="cstats-panel">
+      <Group gap="md" align="flex-end" wrap="wrap">
+        <NativeSelect
+          label={t('campaign_stats.campaign')}
+          miw={200}
+          value={campaignId === null ? '' : String(campaignId)}
+          onChange={(event) => {
+            const value = Number(event.currentTarget.value)
+            setCampaignId(value)
+            if (value === compare) setCompareId(previousCampaignId(campaigns, value) ?? NO_COMPARE)
+          }}
+          disabled={!campaigns}
+          data-test-subj="cstats-campaign"
+        >
+          {campaignId === null && <option value="" disabled>{'—'}</option>}
+          {(campaigns || []).map((campaign) => (
+            <option key={campaign.id} value={String(campaign.id)} data-test-subj={`cstats-campaign-option-${campaign.id}`}>
+              {campaign.is_current ? `${campaign.label} · ${t('campaign_stats.current')}` : campaign.label}
+            </option>
+          ))}
+        </NativeSelect>
+        <NativeSelect
+          label={t('campaign_stats.compare')}
+          miw={200}
+          value={String(compareId)}
+          onChange={(event) => {
+            const { value } = event.currentTarget
+            setCompareId(value === NO_COMPARE ? NO_COMPARE : Number(value))
+          }}
+          data-test-subj="cstats-compare"
+        >
+          <option value={NO_COMPARE} data-test-subj="cstats-compare-option-none">{t('campaign_stats.no_compare')}</option>
+          {compareCampaigns.map((campaign) => (
+            <option key={campaign.id} value={String(campaign.id)} data-test-subj={`cstats-compare-option-${campaign.id}`}>{campaign.label}</option>
+          ))}
+        </NativeSelect>
+        <Checkbox
+          mb={8}
+          label={t('campaign_stats.same_date', { date: formatAsOf(todayAsOf()) })}
+          checked={sameDate}
+          onChange={(event) => setSameDate(event.currentTarget.checked)}
+          disabled={!compare}
+          wrapperProps={{ 'data-test-subj': 'cstats-as-of' }}
+        />
+      </Group>
 
-      <EuiSpacer size="m" />
       {error && (
-        <>
-          <EuiCallOut color="danger" iconType="error" title={error} data-test-subj="cstats-error">
-            <EuiButton size="s" color="danger" iconType="refresh" onClick={retry} data-test-subj="cstats-retry">{t('campaign_stats.retry')}</EuiButton>
-          </EuiCallOut>
-          <EuiSpacer size="m" />
-        </>
+        <ErrorAlert error={error} data-test-subj="cstats-error">
+          <Button mt="xs" size="xs" variant="outline" color="red" leftSection={<IconRefresh size={14} />} onClick={retry} data-test-subj="cstats-retry">{t('campaign_stats.retry')}</Button>
+        </ErrorAlert>
       )}
       {currentRow && (
-        <EuiText size="s" color="subdued" data-test-subj="cstats-period">
+        <Text size="sm" c="dimmed" data-test-subj="cstats-period">
           {t('campaign_stats.period', { campaign: currentRow.label, from: formatDay(currentRow.date_from), to: formatDay(currentRow.date_to) })}
           {previousRow ? ` · ${t('campaign_stats.period_compare', { campaign: previousRow.label, from: formatDay(previousRow.date_from), to: formatDay(previousRow.date_to) })}` : ''}
-        </EuiText>
+        </Text>
       )}
-      <EuiSpacer size="s" />
 
-      <EuiFlexGrid columns={4} gutterSize="m">
+      <SimpleGrid cols={{ base: 1, xs: 2, md: 4 }}>
         {KPIS.map((kpi) => (
-          <EuiFlexItem key={kpi.key}>
-            <KpiTile
-              kpi={kpi}
-              current={currentRow?.kpis}
-              previous={previousRow?.kpis}
-              delta={currentRow?.delta?.[kpi.key]}
-              loading={loading && !currentRow}
-              compareLabel={compareLabel}
-            />
-          </EuiFlexItem>
+          <KpiTile
+            key={kpi.key}
+            kpi={kpi}
+            current={currentRow?.kpis}
+            previous={previousRow?.kpis}
+            delta={currentRow?.delta?.[kpi.key]}
+            loading={loading && !currentRow}
+            compareLabel={compareLabel}
+          />
         ))}
-      </EuiFlexGrid>
+      </SimpleGrid>
 
-      <EuiSpacer size="l" />
-      <EuiPanel paddingSize="m" hasBorder>
-        <EuiFlexGroup alignItems="center" justifyContent="spaceBetween" wrap>
-          <EuiFlexItem grow={false}>
-            <EuiTitle size="xs"><h2>{t('campaign_stats.chart_title')}</h2></EuiTitle>
-          </EuiFlexItem>
-          <EuiFlexItem grow={false}>
-            <EuiButtonGroup
-              legend={t('campaign_stats.chart_metric')}
-              options={CHART_METRICS.map((id) => ({ id, label: t(`campaign_stats.metric.${id}`), 'data-test-subj': `cstats-chart-metric-${id}` }))}
-              idSelected={metric}
-              onChange={setMetric}
-              buttonSize="compressed"
-              data-test-subj="cstats-chart-metric"
+      <Paper withBorder p="md">
+        <Group justify="space-between" align="center" wrap="wrap" mb="sm">
+          <Title order={2} size="h5">{t('campaign_stats.chart_title')}</Title>
+          <SegmentedControl
+            aria-label={t('campaign_stats.chart_metric')}
+            size="xs"
+            data={CHART_METRICS.map((id) => ({ value: id, label: <span data-test-subj={`cstats-chart-metric-${id}`}>{t(`campaign_stats.metric.${id}`)}</span> }))}
+            value={metric}
+            onChange={setMetric}
+            data-test-subj="cstats-chart-metric"
+          />
+        </Group>
+        <Box data-test-subj="cstats-chart">
+          {loading && daily.length === 0 ? (
+            <Skeleton h={280} aria-label={t('campaign_stats.chart_title')} />
+          ) : (
+            <LineChart
+              h={280}
+              data={chartRows}
+              dataKey="day"
+              series={lines.map((line, index) => ({ name: line.label, color: LINE_COLORS[index % LINE_COLORS.length] }))}
+              withLegend={lines.length > 1}
+              legendProps={{ verticalAlign: 'bottom' }}
+              connectNulls
+              withDots={false}
+              curveType="linear"
+              xAxisProps={{ type: 'number', domain: ['dataMin', 'dataMax'], tickFormatter: wholeNumber }}
+              xAxisLabel={t('campaign_stats.day_of_campaign')}
+              yAxisLabel={t(`campaign_stats.metric_axis.${metric}`)}
+              valueFormatter={wholeNumber}
             />
-          </EuiFlexItem>
-        </EuiFlexGroup>
-        <EuiSpacer size="s" />
-        <div data-test-subj="cstats-chart">
-          <EuiSkeletonRectangle isLoading={loading && daily.length === 0} width="100%" height={280} borderRadius="m" contentAriaLabel={t('campaign_stats.chart_title')}>
-            <Chart size={{ height: 280 }}>
-              {/* the EUI chart theme (light/dark): its palette gives each campaign its color */}
-              <Settings baseTheme={chartBaseTheme} showLegend={lines.length > 1} legendPosition={Position.Bottom} />
-              {lines.map((line) => (
-                <LineSeries
-                  key={line.label}
-                  id={`cstats-line-${line.label}`}
-                  name={line.label}
-                  data={line.data}
-                  xAccessor="x"
-                  yAccessors={['y']}
-                  xScaleType="linear"
-                  yScaleType="linear"
-                />
-              ))}
-              <Axis id="x" position={Position.Bottom} title={t('campaign_stats.day_of_campaign')} tickFormat={(value) => formatNumber(value, { maximumFractionDigits: 0 })} />
-              <Axis id="y" position={Position.Left} ticks={4} title={t(`campaign_stats.metric_axis.${metric}`)} tickFormat={(value) => formatNumber(value, { maximumFractionDigits: 0 })} />
-            </Chart>
-          </EuiSkeletonRectangle>
-        </div>
-      </EuiPanel>
+          )}
+        </Box>
+      </Paper>
 
-      <EuiSpacer size="l" />
-      <EuiTitle size="xs"><h2>{t('campaign_stats.customers_title')}</h2></EuiTitle>
-      <EuiSpacer size="s" />
-      <div data-test-subj="cstats-customers">
-        <DataTable
-          tableId="cstats-customers"
-          items={customerItems}
-          columns={customerColumns}
-          itemId="customer_id"
-          rowHeader="customer_number"
-          loading={loading && !customers}
-          initialSort={{ field: 'weighed_kg_value', direction: 'desc' }}
-          toolbar={<ExportButton table="customers" onClick={exportCustomers} disabled={!customers?.results?.length} />}
-          noItemsMessage={t('campaign_stats.no_data')}
-          caption={t('campaign_stats.customers_title')}
-        />
-      </div>
+      <Stack gap="xs">
+        <Title order={2} size="h5">{t('campaign_stats.customers_title')}</Title>
+        <Box data-test-subj="cstats-customers">
+          <DataTable
+            tableId="cstats-customers"
+            items={customerItems}
+            columns={customerColumns}
+            itemId="customer_id"
+            rowHeader="customer_number"
+            loading={loading && !customers}
+            initialSort={{ field: 'weighed_kg_value', direction: 'desc' }}
+            toolbar={<ExportButton table="customers" onClick={exportCustomers} disabled={!customers?.results?.length} />}
+            noItemsMessage={t('campaign_stats.no_data')}
+            caption={t('campaign_stats.customers_title')}
+          />
+        </Box>
+      </Stack>
 
-      <EuiSpacer size="l" />
-      <EuiFlexGroup alignItems="center" justifyContent="spaceBetween" wrap>
-        <EuiFlexItem grow={false}>
-          <EuiTitle size="xs"><h2>{t('campaign_stats.zones_title')}</h2></EuiTitle>
-        </EuiFlexItem>
-        <EuiFlexItem grow={false}>
-          <EuiButtonGroup
-            legend={t('campaign_stats.zone_by')}
-            options={ZONE_KINDS.map((id) => ({ id, label: t(`campaign_stats.zone.${id}`), 'data-test-subj': `cstats-zone-by-${id}` }))}
-            idSelected={zoneBy}
+      <Stack gap="xs">
+        <Group justify="space-between" align="center" wrap="wrap">
+          <Title order={2} size="h5">{t('campaign_stats.zones_title')}</Title>
+          <SegmentedControl
+            aria-label={t('campaign_stats.zone_by')}
+            size="xs"
+            data={ZONE_KINDS.map((id) => ({ value: id, label: <span data-test-subj={`cstats-zone-by-${id}`}>{t(`campaign_stats.zone.${id}`)}</span> }))}
+            value={zoneBy}
             onChange={setZoneBy}
-            buttonSize="compressed"
             data-test-subj="cstats-zone-by"
           />
-        </EuiFlexItem>
-      </EuiFlexGroup>
-      <EuiSpacer size="s" />
-      <div data-test-subj="cstats-zones">
-        <DataTable
-          tableId="cstats-zones"
-          items={zoneItems}
-          columns={zoneColumns}
-          itemId="row_id"
-          rowHeader="zone_name"
-          loading={!zones && !zonesError}
-          error={zonesErrorText || undefined}
-          onRetry={retry}
-          toolbar={<ExportButton table="zones" onClick={exportZones} disabled={!zoneItems.length} />}
-          noItemsMessage={t('campaign_stats.no_data')}
-          caption={t('campaign_stats.zones_title')}
-        />
-      </div>
+        </Group>
+        <Box data-test-subj="cstats-zones">
+          <DataTable
+            tableId="cstats-zones"
+            items={zoneItems}
+            columns={zoneColumns}
+            itemId="row_id"
+            rowHeader="zone_name"
+            loading={!zones && !zonesError}
+            error={zonesErrorText || undefined}
+            onRetry={retry}
+            toolbar={<ExportButton table="zones" onClick={exportZones} disabled={!zoneItems.length} />}
+            noItemsMessage={t('campaign_stats.no_data')}
+            caption={t('campaign_stats.zones_title')}
+          />
+        </Box>
+      </Stack>
 
-      <EuiSpacer size="l" />
-      <EuiTitle size="xs"><h2>{t('campaign_stats.cultivars_title')}</h2></EuiTitle>
-      <EuiText size="xs" color="subdued"><p>{t('campaign_stats.cultivars_help')}</p></EuiText>
-      <EuiSpacer size="s" />
-      <div data-test-subj="cstats-cultivars">
-        <DataTable
-          tableId="cstats-cultivars"
-          items={cultivarItems}
-          columns={cultivarColumns}
-          itemId="row_id"
-          rowHeader="cultivar_name"
-          loading={loading && !cultivars}
-          toolbar={<ExportButton table="cultivars" onClick={exportCultivars} disabled={!cultivarItems.length} />}
-          noItemsMessage={t('campaign_stats.no_data')}
-          caption={t('campaign_stats.cultivars_title')}
-        />
-      </div>
-    </div>
+      <Stack gap="xs">
+        <div>
+          <Title order={2} size="h5">{t('campaign_stats.cultivars_title')}</Title>
+          <Text size="xs" c="dimmed">{t('campaign_stats.cultivars_help')}</Text>
+        </div>
+        <Box data-test-subj="cstats-cultivars">
+          <DataTable
+            tableId="cstats-cultivars"
+            items={cultivarItems}
+            columns={cultivarColumns}
+            itemId="row_id"
+            rowHeader="cultivar_name"
+            loading={loading && !cultivars}
+            toolbar={<ExportButton table="cultivars" onClick={exportCultivars} disabled={!cultivarItems.length} />}
+            noItemsMessage={t('campaign_stats.no_data')}
+            caption={t('campaign_stats.cultivars_title')}
+          />
+        </Box>
+      </Stack>
+    </Stack>
   )
 }
 

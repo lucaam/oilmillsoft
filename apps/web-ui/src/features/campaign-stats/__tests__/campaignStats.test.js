@@ -36,10 +36,10 @@ describe('campaign statistics helpers (F7)', () => {
 
   it('shows a delta badge only when there is a delta, colored by its sign', () => {
     expect(deltaBadge(null)).toBeNull()
-    expect(deltaBadge('12.50')).toMatchObject({ color: 'success', iconType: 'sortUp' })
+    expect(deltaBadge('12.50')).toMatchObject({ tone: 'success', direction: 'up' })
     expect(deltaBadge('12.50').text).toMatch(/^\+12[,.]5%$/)
-    expect(deltaBadge('-3.00')).toMatchObject({ color: 'danger', iconType: 'sortDown' })
-    expect(deltaBadge('0.00').color).toBe('hollow')
+    expect(deltaBadge('-3.00')).toMatchObject({ tone: 'danger', direction: 'down' })
+    expect(deltaBadge('0.00')).toMatchObject({ tone: 'neutral', direction: null })
   })
 
   it('lays the running totals over each other by day of the campaign, as numbers', () => {
