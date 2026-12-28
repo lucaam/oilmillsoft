@@ -37,7 +37,6 @@ from oilmill.tests.factories import (
     UserFactory,
 )
 from oilmill.tests.lock_helpers import interleave
-from oilmill.tests.whp_helpers import buyer as whp_buyer
 from oilmill.tests.whp_helpers import (
     NOW,
     TODAY,
@@ -50,6 +49,7 @@ from oilmill.tests.whp_helpers import (
     supplier,
     tank,
 )
+from oilmill.tests.whp_helpers import buyer as whp_buyer
 
 D = Decimal
 REFUSALS = (PurchaseError, StockError, credits.CreditError, queue_service.QueueError)

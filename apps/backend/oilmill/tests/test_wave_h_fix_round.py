@@ -43,7 +43,6 @@ from oilmill.services.weighings import LifecycleError
 from oilmill.tests import sian_helpers
 from oilmill.tests import whe_helpers as whe
 from oilmill.tests.factories import CustomerFactory, PaymentFactory, UserFactory, WeighingFactory
-from oilmill.tests.whp_helpers import buyer as whp_buyer
 from oilmill.tests.whp_helpers import (
     NOW,
     TODAY,
@@ -57,6 +56,7 @@ from oilmill.tests.whp_helpers import (
     supplier,
     tank,
 )
+from oilmill.tests.whp_helpers import buyer as whp_buyer
 
 D = Decimal
 pytestmark = pytest.mark.django_db
