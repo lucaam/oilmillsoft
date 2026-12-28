@@ -27,14 +27,21 @@
       "correction": "Oil correction",
       "reversal": "Reversal",
       "bottling_unload": "Bottling unload",
-      "emptying_load": "Packaged oil emptied back"
+      "emptying_load": "Packaged oil emptied back",
+      "own_milling_load": "Own milling load",
+      "purchase_load": "Oil purchase load",
+      "sold_to_mill_unload": "Oil sold to the mill",
+      "sale_unload": "Bulk sale unload"
     },
     "source_action": {
       "change_destination": "Correct it by changing the destination from the partita's card",
       "undo_delivery": "Correct it by undoing the delivery",
       "new_correction": "Correct it with a new oil correction",
       "reverse_bottling": "Correct it by reversing the bottling lot",
-      "reverse_finished_goods": "Corrected by reversing the emptying in the finished goods stock"
+      "reverse_finished_goods": "Corrected by reversing the emptying in the finished goods stock",
+      "reopen_milling": "Correct it by reopening the milling",
+      "void_oil_purchase": "Correct it by voiding the oil purchase",
+      "void_bulk_sale": "Correct it by voiding the bulk sale"
     },
     "errors": {
       "tank_required": "Choose the tank the oil goes into.",

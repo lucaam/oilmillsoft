@@ -15,7 +15,7 @@ import DestinationBadge from '../DestinationBadge'
 import CustomerStockPanel, { customerStockTab } from '../CustomerStockPanel'
 import StockPolicyPanel from '../StockPolicyPanel'
 import StockOperationFlyout from '../StockOperationFlyout'
-import { isLateDate, kgText, mixedOrigin, parseKg, signedText, stockErrorText, tankLabel } from '../stockFormat'
+import { isLateDate, kgText, kindGroup, mixedOrigin, parseKg, signedText, stockErrorText, tankLabel } from '../stockFormat'
 import i18n from '../../../i18n'
 import { ApiError } from '../../../lib/api'
 
@@ -69,6 +69,19 @@ describe('stock helpers', () => {
     expect(signedText('-10.00', 'L')).toBe('-10,00 L')
     expect(tankLabel({ code: 'T001', sian_code: 'S1' })).toBe('S1')
     expect(tankLabel({ code: 'T002', sian_code: '' })).toBe('T002')
+  })
+
+  it('names every movement kind and source action of the server, and files the own account under its chip', () => {
+    // services/stock.py DIRECTIONS and SOURCE_ACTIONS
+    const kinds = ['legacy', 'milling_load', 'molenda_unload', 'molenda_load', 'return_bulk', 'transfer_out', 'transfer_in', 'loss', 'opening_balance',
+      'correction', 'reversal', 'bottling_unload', 'emptying_load', 'own_milling_load', 'purchase_load', 'sold_to_mill_unload', 'sale_unload']
+    expect(kinds.filter((kind) => !i18n.exists(`stock.kinds.${kind}`, { lng: 'it' }) || !i18n.exists(`stock.kinds.${kind}`, { lng: 'en' }))).toEqual([])
+    const actions = ['change_destination', 'undo_delivery', 'new_correction', 'reverse_bottling', 'reverse_finished_goods', 'reopen_milling',
+      'void_oil_purchase', 'void_bulk_sale']
+    expect(actions.filter((action) => !i18n.exists(`stock.source_action.${action}`, { lng: 'it' }) || !i18n.exists(`stock.source_action.${action}`, { lng: 'en' }))).toEqual([])
+    expect(['own_milling_load', 'purchase_load', 'sold_to_mill_unload', 'sale_unload', 'emptying_load'].map(kindGroup))
+      .toEqual(['milling', 'own_account', 'own_account', 'own_account', 'bottling'])
+    expect(i18n.t('tanks.chip_own_account')).toBe('Conto proprio')
   })
 
   it('tells the SIAN term of the policy in the late reason, not always 6 days', () => {

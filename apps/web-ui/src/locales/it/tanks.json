@@ -82,6 +82,7 @@
     "status": "Stato",
     "save_tank": "Salva botte",
     "required": "Campo obbligatorio.",
-    "reverse_confirm": "Storna il movimento"
+    "reverse_confirm": "Storna il movimento",
+    "chip_own_account": "Conto proprio"
   }
 }

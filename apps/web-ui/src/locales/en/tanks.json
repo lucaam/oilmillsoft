@@ -82,6 +82,7 @@
     "status": "Status",
     "save_tank": "Save tank",
     "required": "Required.",
-    "reverse_confirm": "Reverse the movement"
+    "reverse_confirm": "Reverse the movement",
+    "chip_own_account": "Own account"
   }
 }

@@ -8,13 +8,15 @@ import { uuidv4 } from '../../offline/ids'
 
 // the chips of the movement lists: one per family of kinds
 export const KIND_GROUPS = Object.freeze({
-  milling: ['milling_load'],
+  milling: ['milling_load', 'own_milling_load'],
   molenda: ['molenda_unload', 'molenda_load'],
   withdrawals: ['return_bulk'],
   transfers: ['transfer_out', 'transfer_in'],
   losses: ['loss'],
   adjustments: ['opening_balance', 'correction', 'reversal', 'legacy'],
-  bottling: ['bottling_unload'],
+  bottling: ['bottling_unload', 'emptying_load'],
+  // the mill's own oil: bought, sold, or taken over from a customer
+  own_account: ['purchase_load', 'sold_to_mill_unload', 'sale_unload'],
 })
 export const kindGroup = (kind) => Object.keys(KIND_GROUPS).find((group) => KIND_GROUPS[group].includes(kind)) ?? 'adjustments'
 
