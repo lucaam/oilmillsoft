@@ -9,7 +9,7 @@ sidebar:
 
 Ogni acquisto del conto proprio ha un contratto, un documento fiscale e un pagamento. Il contratto fissa durata, quantità e prezzi. Il documento è la fattura del fornitore, oppure l'autofattura del frantoio per un produttore agricolo esonerato. Il pagamento va fatto entro il termine di legge, con il limite del contante.
 
-Dal menu apri **Acquisti** e scegli la scheda **Contratti**, **Documenti** o **Pagamenti**.
+Dal menu, in **Amministrazione**, apri **Acquisti** e scegli la scheda **Contratti**, **Documenti** o **Pagamenti**.
 
 ## Chi può fare cosa
 
@@ -108,7 +108,7 @@ Vale solo per i fornitori in **Regime ordinario**, **Produttore agricolo in regi
 Per il produttore agricolo esonerato la fattura la emette il frantoio, al posto suo.
 
 1. Fai approvare il prezzo dell'assunzione, oppure dai un prezzo all'acquisto di olio.
-2. Dal menu apri **Fatture elettroniche** e premi **Nuova fattura**.
+2. Dal menu, in **Clienti e vendite**, apri **Fatture elettroniche** e premi **Nuova fattura**.
 3. In **Che cosa fatturi** scegli **Autofattura acquisti**.
 4. Scegli il fornitore e le assunzioni approvate o gli acquisti di olio da autofatturare.
 5. Prosegui come per ogni fattura elettronica (vedi [Fatture elettroniche](/manuale/funzioni/vendite/fatture-elettroniche/)).

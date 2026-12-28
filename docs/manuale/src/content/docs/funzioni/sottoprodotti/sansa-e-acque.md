@@ -16,7 +16,7 @@ due registri, nella pagina [Sottoprodotti](/manuale/funzioni/sottoprodotti/sotto
 - **Acque di vegetazione**: i contenitori, le acque prodotte da ogni molitura, le uscite, i
   travasi e il tempo di stoccaggio. Le acque non hanno righe SIAN.
 
-Dal menu apri **Sottoprodotti**, poi la scheda **Sansa** o **Acque di vegetazione**. Lo
+Dal menu, in **Cantina e produzione**, apri **Sottoprodotti**, poi la scheda **Sansa** o **Acque di vegetazione**. Lo
 spandimento sui terreni ha una pagina sua: [Spandimento](/manuale/funzioni/sottoprodotti/spandimento/).
 
 ## Chi può fare cosa
@@ -295,7 +295,7 @@ molitura) e nemmeno uno spandimento (si annulla lo spandimento).
   oltre i limiti, su terreni esclusi, con additivi, oltre lo stoccaggio) acque e sanse umide
   vanno gestite come rifiuti, con codice EER, FIR e impianto autorizzato. È un parere da chiedere
   al consulente ambientale.
-- **Dati personali.** I nomi di controparti e trasportatori non entrano nei Movimenti.
+- **Dati personali.** I nomi di controparti e trasportatori non entrano nel Registro attività.
 
 ## Problemi frequenti
 

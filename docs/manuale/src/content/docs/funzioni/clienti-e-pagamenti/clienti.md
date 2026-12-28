@@ -10,7 +10,7 @@ sidebar:
 L'anagrafica dei clienti che portano olive al frantoio. Pesate, partite, crediti e documenti
 fiscali rimandano tutti a un cliente: un dato sbagliato qui finisce nella ricevuta, nella fattura
 e nel [registro SIAN](/manuale/funzioni/sian/registro/). La usa il personale d'ufficio.
-Dal menu apri **Clienti**.
+Dal menu, in **Clienti e vendite**, apri **Clienti**.
 
 <!-- screenshot: customers-elenco | /customers | office | Elenco dei clienti con i filtri sulla qualità dei dati -->
 
@@ -33,7 +33,7 @@ SIAN, i dati della fattura elettronica, i crediti o il regime IVA.
 
 ## Cercare un cliente
 
-1. Dal menu apri **Clienti**. L'elenco si carica intero e si aggiorna da solo quando un altro
+1. Dal menu, in **Clienti e vendite**, apri **Clienti**. L'elenco si carica intero e si aggiorna da solo quando un altro
    ufficio, la pesa o questo dispositivo cambiano un cliente.
 2. Scrivi nel campo **Cerca clienti** una parte del nome, del numero cliente o di un altro dato. La
    ricerca guarda anche le colonne nascoste, come **Codice fiscale** e **Partita IVA**.
@@ -46,7 +46,7 @@ pagina; il testo cercato no, perché può contenere dati personali.
 
 ## Creare un cliente
 
-1. Dal menu apri **Clienti** e premi **Nuovo cliente**.
+1. Dal menu, in **Clienti e vendite**, apri **Clienti** e premi **Nuovo cliente**.
 2. In **Anagrafica** lascia vuoto **Numero cliente**: il programma assegna il successivo e te lo
    mostra sotto il campo. Scrivi un numero solo se devi riprendere quello di un vecchio archivio
    (lettere, cifre, `.`, `-` e `_`, al massimo 32 caratteri).
@@ -261,8 +261,8 @@ richiede l'ora del primo acquisto dai produttori: le olive vanno conferite entro
 i dati di un cliente: una richiesta di accesso o di cancellazione si gestisce fuori dal programma,
 con il consulente privacy. Si elimina solo un cliente senza pesate, partite né documenti.
 
-**Registro delle modifiche.** Ogni creazione, modifica ed eliminazione resta nei
-[Movimenti](/manuale/funzioni/controllo/movimenti/) con chi l'ha fatta. Della modifica il registro
+**Registro delle modifiche.** Ogni creazione, modifica ed eliminazione resta nel
+[Registro attività](/manuale/funzioni/controllo/movimenti/) con chi l'ha fatta. Della modifica il registro
 tiene i nomi dei campi cambiati, mai i valori.
 
 ## Problemi frequenti

@@ -10,8 +10,8 @@ allo scarico. Registra e valida le pesate e le assegna al cliente, senza vedere 
 
 ## Cosa vedi quando entri
 
-Entri nella **Vista Tablet**, a schermo intero. Nel menu hai anche **Pesate**,
-**Vista Pubblica** e **Impostazioni**. Vedi [Vista tablet](/manuale/funzioni/conferimento/vista-tablet/).
+Entri nella **Vista tablet**, a schermo intero. Nel menu hai anche **Pesate**,
+**Vista pubblica** e **Impostazioni**. Vedi [Vista tablet](/manuale/funzioni/conferimento/vista-tablet/).
 
 <!-- screenshot: ruolo-mulettista-vista-tablet | /tablet_customers | forklift | La vista tablet allo scarico -->
 

@@ -63,7 +63,7 @@ quando il worker torna. Controlla entrambi con `logs --tail 50 worker beat`.
 
 ## Conservazione dello storico
 
-Gli eventi di audit (le azioni visibili in **Movimenti**) si cancellano ogni notte oltre la
+Gli eventi di audit (le azioni visibili nel **Registro attività**) si cancellano ogni notte oltre la
 conservazione impostata dal frantoio. Il valore si cambia dal menu **Impostazioni**, sezione
 **Coda, archivio e storico**, campo **Conservazione dello storico azioni** (in giorni; `0` =
 conserva tutto). Lo modificano Superuser e Amministratore

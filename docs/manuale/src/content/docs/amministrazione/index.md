@@ -34,7 +34,7 @@ La giornata tipo dei due ruoli è nelle guide [Amministratore](/manuale/ruoli/am
 | **Modelli di notifica** | `/notification_templates` | amministratori | [Modelli di notifica](/manuale/amministrazione/modelli-di-notifica/) |
 | **Configurazione** | `/administration` | Superuser | [Configurazione](/manuale/amministrazione/configurazione/) |
 | **Dashboard**, riquadro **Dispositivi** | `/dashboard` | personale d'ufficio | [Dispositivi](/manuale/amministrazione/dispositivi/) |
-| **Movimenti** | `/audit` | personale d'ufficio | [Movimenti](/manuale/funzioni/controllo/movimenti/) |
+| **Registro attività** | `/audit` | personale d'ufficio | [Registro attività](/manuale/funzioni/controllo/movimenti/) |
 
 Nessuna di queste pagine permette modifiche senza rete.
 
@@ -48,7 +48,7 @@ Il tecnico ha installato il server e creato il primo superuser con il codice del
 4. SSO, solo se il frantoio usa un provider di identità: in [Configurazione](/manuale/amministrazione/configurazione/#impostazioni-sso).
 5. Dati del frantoio: ragione sociale, sede, partita IVA e dati della fattura elettronica in [Impostazioni del frantoio](/manuale/amministrazione/impostazioni/#dati-del-frantoio-mittente-dei-ddt). Senza, DDT e fatture elettroniche non partono.
 6. Pesate e molitura: tara per cassone, peso massimo per cassone, moliture contemporanee, tempi attesi, densità dell'olio, in [Impostazioni del frantoio](/manuale/amministrazione/impostazioni/).
-7. Conservazione dei movimenti: decidi per quanti giorni tenere il registro delle attività (default 30) con il consulente: vedi [Movimenti](/manuale/funzioni/controllo/movimenti/#conservazione).
+7. Conservazione dei movimenti: decidi per quanti giorni tenere il registro delle attività (default 30) con il consulente: vedi [Registro attività](/manuale/funzioni/controllo/movimenti/#conservazione).
 8. Utenti: un account per persona, con il ruolo giusto. Tieni almeno due superuser, o uno con una password conservata al sicuro: vedi [Utenti e ruoli](/manuale/amministrazione/utenti/).
 9. Regole amministrative: passa le schede una per una. In particolare:
    - i [ruoli configurabili](/manuale/amministrazione/regole-amministrative/#i-ruoli-configurabili): chi corregge l'olio, chi rettifica, chi conferma il SIAN, chi chiude la riconciliazione, chi storna;

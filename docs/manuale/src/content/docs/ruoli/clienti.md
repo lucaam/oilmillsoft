@@ -11,7 +11,7 @@ spiegare ai clienti cosa possono fare.
 
 ## La TV della coda
 
-Sulla TV della sala la **Vista Pubblica** mostra le partite in molitura e quelle pronte, e conta
+Sulla TV della sala la **Vista pubblica** mostra le partite in molitura e quelle pronte, e conta
 quelle in coda. I nomi dei clienti non compaiono mai per intero. Vedi
 [Schermi pubblici](/manuale/funzioni/conferimento/schermi-pubblici/).
 

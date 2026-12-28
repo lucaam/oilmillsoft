@@ -18,7 +18,7 @@ quattro parti:
 - **Registro**: gli spandimenti fatti, giorno per giorno;
 - **Ordinanze**: le ordinanze del sindaco che sospendono lo spandimento o riducono i limiti.
 
-Dal menu apri **Sottoprodotti**, poi la scheda **Spandimento**. Le acque escono dai contenitori
+Dal menu, in **Cantina e produzione**, apri **Sottoprodotti**, poi la scheda **Spandimento**. Le acque escono dai contenitori
 descritti in [Sansa e acque di vegetazione](/manuale/funzioni/sottoprodotti/sansa-e-acque/).
 
 ## Chi può fare cosa
@@ -86,7 +86,7 @@ altre linee. Quale ciclo assegnargli è una domanda per il consulente ambientale
 
 La colonna **Esclusioni** mostra **Ammesso**, **Escluso (art. 5, lett. ...)** oppure **Verifica da
 ripetere** se la verifica ha più di un anno. Il catasto di un terreno con spandimenti non cambia.
-Catasto e titolare sono dati personali: li vede solo l'ufficio, mai i Movimenti.
+Catasto e titolare sono dati personali: li vede solo l'ufficio, mai il Registro attività.
 
 ## Preparare e inviare una comunicazione al sindaco
 

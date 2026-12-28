@@ -9,7 +9,7 @@ sidebar:
 
 La pagina **Regole amministrative** raccoglie le regole che l'ufficio applica: tetti, politiche, ruoli e termini. Per ogni area del programma decidi se una situazione dà un avviso, chiede una conferma con un motivo o blocca l'operazione, e chi può fare le operazioni delicate. La usano gli amministratori: **Superuser** e **Amministratore**.
 
-Dal menu apri **Regole amministrative**. La pagina è `/admin_policies`.
+Dal menu, in **Sistema**, apri **Regole amministrative**. La pagina è `/admin_policies`.
 
 <!-- screenshot: admin-policies-conformita | /admin_policies | admin | La scheda Conformità con le soglie di legge -->
 
@@ -34,7 +34,7 @@ L'ufficio non apre la pagina, ma il programma legge le regole per lui: per esemp
 
 Ogni scheda mostra chi l'ha modificata per ultimo e quando, per esempio "Ultima modifica ... di ...". Finché nessuno l'ha toccata compare "Valori predefiniti, mai modificati".
 
-La nuova regola vale dalla richiesta successiva, per tutti. Ogni salvataggio scrive nei [Movimenti](/manuale/funzioni/controllo/movimenti/) l'evento **Regole amministrative modificate** con la sezione e i valori prima e dopo. È l'unica storia delle regole e dura quanto la conservazione dei Movimenti (30 giorni di default): dopo, delle regole resta solo il valore attuale.
+La nuova regola vale dalla richiesta successiva, per tutti. Ogni salvataggio scrive nel [Registro attività](/manuale/funzioni/controllo/movimenti/) l'evento **Regole amministrative modificate** con la sezione e i valori prima e dopo. È l'unica storia delle regole e dura quanto la conservazione del Registro attività (30 giorni di default): dopo, delle regole resta solo il valore attuale.
 
 :::note
 Una regola del frantoio può essere più prudente della legge, mai meno. Per esempio il tetto di autoconsumo può abbassare la soglia di legge, non alzarla. I valori di legge sono le [Soglie normative](/manuale/amministrazione/soglie-normative/).
@@ -150,7 +150,7 @@ Chi conferma le registrazioni, i quattro occhi, i controlli e l'esportazione. Ne
 | Controlli | per controllo | I controlli di integrità sono fissi; gli altri si configurano come blocco o avviso. |
 | **Formato del file** | `provisional_csv_v0` | Il formato provvisorio, finché non arriva il tracciato ufficiale. |
 | **Codice dello stabilimento** | vuoto | Lettere, cifre, `-` `/` `_`; al massimo 20. |
-| **CUAA del frantoio** | vuoto | 16 caratteri (codice fiscale) o 11 cifre (partita IVA). Nei Movimenti resta solo «impostato». |
+| **CUAA del frantoio** | vuoto | 16 caratteri (codice fiscale) o 11 cifre (partita IVA). Nel Registro attività resta solo «impostato». |
 | **Origine predefinita** | 1 | La macro-area SIAN dell'olio senza provenienza indicata (1: Italia). |
 
 I codici delle operazioni SIAN non sono in questa scheda: li modifica solo il superuser dalla pagina del [Registro SIAN](/manuale/funzioni/sian/registro/).

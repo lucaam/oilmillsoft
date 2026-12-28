@@ -16,7 +16,7 @@ partita passa **In molitura** e finisce quando la completi. Il programma registr
 - la destinazione dell'olio: restituito subito al cliente oppure lasciato in una botte del frantoio.
 
 La registrano il personale d'ufficio e il **Tablet** in sala, dalle card della coda: dal menu apri
-**Coda Attiva**. Gli stati della partita e gli spostamenti tra le colonne sono descritti in
+**Coda**. Gli stati della partita e gli spostamenti tra le colonne sono descritti in
 [Coda](/manuale/funzioni/conferimento/coda/). Questa pagina descrive i dati della molitura.
 
 ## Chi può fare cosa

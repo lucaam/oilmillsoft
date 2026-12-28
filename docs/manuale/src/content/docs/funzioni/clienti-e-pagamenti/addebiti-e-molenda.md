@@ -13,7 +13,7 @@ stoccaggio, ore). I prezzi vengono dal [listino](/manuale/funzioni/clienti-e-pag
 Alla consegna dell'olio l'ufficio registra come il cliente paga: in denaro, oppure in parte in olio,
 con la molenda.
 
-Si lavora dalla scheda della partita in coda: dal menu apri **Coda Attiva**.
+Si lavora dalla scheda della partita in coda: dal menu apri **Coda**.
 
 <!-- screenshot: charges-flyout | /queue | office | Addebiti di una partita completata con il totale -->
 
@@ -35,7 +35,7 @@ del frantoio non hanno addebiti né consegna.
 
 ## Vedere gli addebiti di una partita
 
-1. Dal menu apri **Coda Attiva**.
+1. Dal menu, in **Lavorazione**, apri **Coda**.
 2. Sulla scheda della partita premi **Addebiti**. Il pulsante compare dalla molitura in poi (**In
    molitura**, **Completato**, **Ritirato**) e sulle partite tornate in coda che hanno ancora righe.
    Con gli addebiti chiusi il pulsante è **Addebiti (chiusi)**.
@@ -95,7 +95,7 @@ Solo gli amministratori.
 
 1. Apri gli addebiti chiusi e premi **Riapri addebiti**.
 2. Conferma: le righe automatiche vengono ricalcolate dal listino, quelle a mano restano.
-   Compare "Addebiti riaperti". La riapertura resta nei [Movimenti](/manuale/funzioni/controllo/movimenti/).
+   Compare "Addebiti riaperti". La riapertura resta nel [Registro attività](/manuale/funzioni/controllo/movimenti/).
 
 La riapertura è rifiutata:
 
@@ -110,7 +110,7 @@ La consegna registra l'olio restituito al cliente e come paga la molitura. Si re
 partita **Completato**, che diventa **Ritirato**, oppure su una partita già **Ritirato** senza
 consegna (il tablet l'ha segnata ritirata): in quel caso si registra soltanto.
 
-1. Dal menu apri **Coda Attiva** e premi **Consegna** sulla scheda della partita.
+1. Dal menu, in **Lavorazione**, apri **Coda** e premi **Consegna** sulla scheda della partita.
 2. Nella finestra **Consegna della partita** controlla **Olio prodotto (kg)**, **Olio prodotto
    (L)**, **Resa** e **Molenda del listino**. Se l'olio è in deposito nelle botti del frantoio
    compare **Olio in deposito nella botte** con la botte.

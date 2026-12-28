@@ -18,7 +18,7 @@ leggera, in quattro schede:
   MOCA, le tarature e gli attestati di formazione, con le scadenze;
 - **Temperature**: le letture della pasta in gramola e della sala di stoccaggio.
 
-Dal menu apri **HACCP**. La pagina serve al personale d'ufficio; gli attestati di formazione e le
+Dal menu, in **Cantina e produzione**, apri **HACCP**. La pagina serve al personale d'ufficio; gli attestati di formazione e le
 regole sono degli amministratori.
 
 :::caution

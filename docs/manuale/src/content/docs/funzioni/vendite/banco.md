@@ -11,7 +11,7 @@ La pagina **Banco** registra le vendite al banco dell'olio confezionato del fran
 sottoprodotti in listino, come il nocciolino. Lo scontrino, cioè il documento commerciale, lo emette
 il registratore telematico (RT): il programma prepara la vendita, impegna la merce e registra i dati
 del documento che il registratore ha stampato. La usa il personale d'ufficio, anche da un tablet o da
-uno schermo touch al banco. Dal menu apri **Banco**.
+uno schermo touch al banco. Dal menu, in **Clienti e vendite**, apri **Banco**.
 
 La pagina ha tre schede: **Vendita** (la vendita veloce), **Vendite** (le vendite di un giorno, con
 annulli, resi, documenti e fatture) e **Chiusura** (la chiusura giornaliera, le righe S0 del registro

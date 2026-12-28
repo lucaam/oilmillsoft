@@ -11,7 +11,7 @@ La prenotazione assegna a un cliente uno slot di molitura su una linea, con i kg
 pensa di portare. All'arrivo il **Tablet** o l'ufficio registrano l'arrivo e la prenotazione
 diventa la partita del cliente in coda. La prenotazione online, cioè la pagina pubblica dove i
 clienti prenotano da soli, è **spenta** finché un amministratore non la accende: anche da spenta
-l'ufficio registra le prenotazioni prese al telefono. Dal menu apri **Prenotazioni**.
+l'ufficio registra le prenotazioni prese al telefono. Dal menu, in **Lavorazione**, apri **Prenotazioni**.
 
 <!-- screenshot: bookings-giorno | /bookings | office | Scheda Giorno con gli slot della linea e le prenotazioni del giorno -->
 

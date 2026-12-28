@@ -22,7 +22,7 @@ Le righe che seguono (ritiri T6, confezionamento TL e le altre) prendono la nuov
 Per l'olio DOP/IGP del frantoio questa pagina spiega anche la certificazione dell'organismo
 di controllo (C9) e i campi DOP/IGP delle righe.
 
-Dal menu apri **Registro SIAN**, poi la scheda **Classificazioni** o **Certificazioni DOP/IGP**.
+Dal menu, in **Amministrazione**, apri **Registro SIAN**, poi la scheda **Classificazioni** o **Certificazioni DOP/IGP**.
 Dalla scheda di una botte, **Classificazioni SIAN** apre le classificazioni di quella botte.
 
 ## Chi può fare cosa

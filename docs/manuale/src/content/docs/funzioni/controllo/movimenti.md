@@ -1,5 +1,5 @@
 ---
-title: Movimenti (registro delle attività)
+title: Registro attività
 description: Il registro di chi ha fatto cosa e quando - cosa contiene, come cercare, come annullare un'operazione della coda, per quanto tempo si conserva e cosa non registra mai.
 sidebar:
   order: 4
@@ -7,9 +7,9 @@ sidebar:
 <!-- uc: UC-CTR-03 -->
 
 
-La pagina **Movimenti** è il registro delle attività del programma: ogni creazione, modifica, conferma, storno e cancellazione fatta da una persona, da un dispositivo o dal programma stesso, con l'operatore e l'ora. Serve a ricostruire una giornata, a capire chi ha cambiato un dato e ad annullare un'operazione sbagliata della coda. La usa il personale d'ufficio.
+La pagina **Registro attività** è il registro del programma: ogni creazione, modifica, conferma, storno e cancellazione fatta da una persona, da un dispositivo o dal programma stesso, con l'operatore e l'ora. Serve a ricostruire una giornata, a capire chi ha cambiato un dato e ad annullare un'operazione sbagliata della coda. La usa il personale d'ufficio.
 
-Dal menu apri **Movimenti**. La pagina è `/audit`.
+Dal menu, in **Sistema**, apri **Registro attività**. La pagina è `/audit`.
 
 <!-- screenshot: audit-elenco | /audit | office | Elenco dei movimenti con evento, tipo, operatore e data -->
 

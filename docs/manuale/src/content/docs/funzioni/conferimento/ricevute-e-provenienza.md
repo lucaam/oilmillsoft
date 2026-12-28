@@ -161,7 +161,7 @@ assegnato e il PIN è già sulla carta.
   1° luglio ha la ricevuta della campagna precedente e la partita della nuova (vedi
   [Campagna](/manuale/amministrazione/campagna/)).
 - I numeri possono avere buchi: se una pesata viene eliminata, la sua ricevuta sparisce con lei e
-  il numero resta solo nei [Movimenti](/manuale/funzioni/controllo/movimenti/), per i giorni della
+  il numero resta solo nel [Registro attività](/manuale/funzioni/controllo/movimenti/), per i giorni della
   loro conservazione (30 di default). Dopo, nulla dice più a quale pesata apparteneva il numero
   mancante.
 - Se la stampa non riesce, il numero non si consuma e il PIN non cambia.
@@ -179,8 +179,8 @@ scaduto, il programma ne crea uno nuovo.
 
 **Chi modifica la provenienza.** Chi registra le pesate, **Mulettista** compreso, finché la pesata
 non è validata. Dopo, il personale d'ufficio, finché la partita non entra in molitura. Dalla
-molitura in poi solo gli amministratori, e ogni modifica resta nei
-[Movimenti](/manuale/funzioni/controllo/movimenti/) con i dati prima e dopo. I messaggi sono
+molitura in poi solo gli amministratori, e ogni modifica resta nel
+[Registro attività](/manuale/funzioni/controllo/movimenti/) con i dati prima e dopo. I messaggi sono
 **Pesata validata: la provenienza la corregge l'ufficio.** e **La partita è già in molitura: la
 provenienza la corregge un amministratore.**
 

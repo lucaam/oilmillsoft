@@ -9,7 +9,7 @@ sidebar:
 
 Quando il frantoio compra olive, o lavora quelle dei suoi oliveti, le olive diventano sue alla convalida della pesata. Il programma registra un'**assunzione** di olive con la sua riga del registro SIAN. Poi le olive vanno in una partita del frantoio, si moliscono in una botte del frantoio e si pagano al prezzo approvato.
 
-Dal menu apri **Acquisti** e scegli la scheda **Assunzioni** o **Partite conto proprio**. Il conto della pesata si sceglie invece nella pagina **Pesate**.
+Dal menu, in **Amministrazione**, apri **Acquisti** e scegli la scheda **Assunzioni** o **Partite conto proprio**. Il conto della pesata si sceglie invece nella pagina **Pesate**.
 
 ## Chi può fare cosa
 
@@ -38,7 +38,7 @@ I passi 7 e 8 sono in [Contratti, documenti e pagamenti dei fornitori](/manuale/
 
 ## Segnare una pesata come conto proprio
 
-1. Dal menu apri **Pesate** e apri la pesata non ancora convalidata.
+1. Dal menu, in **Lavorazione**, apri **Pesate** e apri la pesata non ancora convalidata.
 2. Nella sezione **Conto della consegna**, in **Le olive sono**, scegli **Conto proprio**.
 3. Se il fornitore è un commerciante di olive, compila **Acquisto del commerciante dagli olivicoltori** con data e ora del suo primo acquisto.
 4. Premi **Salva il conto**. Il programma conferma "Pesata n. …: conto proprio".

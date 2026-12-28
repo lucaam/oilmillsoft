@@ -84,7 +84,7 @@ salvate restano quelle di prima. Controlla il log dopo ogni modifica.
 ## Configurare dalla scheda Impostazioni SSO
 
 1. Nel `.env` metti `OILMILL_OIDC_ENABLED=true` e lascia vuoto `OILMILL_OIDC_ISSUER`, poi applica con `up -d`.
-2. Entra come Superuser. Dal menu apri **Configurazione** e scegli la scheda **Impostazioni SSO**.
+2. Entra come Superuser. Dal menu, in **Sistema**, apri **Configurazione** e scegli la scheda **Impostazioni SSO**.
 3. Attiva **Abilita l'accesso SSO / OAuth**.
 4. Scrivi l'**Issuer del provider (URL)** e premi **Discovery**: il programma propone endpoint, claim dei gruppi e scope.
 5. Compila **Client ID**, **Client secret**, **URL di callback**, **Mappa gruppi → ruoli (JSON)** e **Ruolo di chi non è in nessun gruppo mappato**.
@@ -192,7 +192,7 @@ valore `iss` dei token e con quello della discovery (`<issuer>/.well-known/openi
 
 1. Entra con un utente per ogni ruolo mappato: ognuno arriva sulla sua pagina iniziale.
 2. Prova un utente senza gruppi mappati: con `OILMILL_OIDC_DEFAULT_ROLE` vuoto deve essere respinto.
-3. Dal menu apri **Movimenti** e controlla gli eventi `sso.login`, `sso.link`, `sso.refused`.
+3. Dal menu, in **Sistema**, apri **Registro attività** e controlla gli eventi `sso.login`, `sso.link`, `sso.refused`.
 
 Gli errori arrivano al browser come codice tradotto (per esempio **Il provider SSO deve usare https: chiedi all'amministratore.**);
 i dettagli sono solo nel log del backend (`logs backend | grep -i sso`).

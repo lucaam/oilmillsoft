@@ -9,7 +9,7 @@ sidebar:
 
 Il frantoio compra olio sfuso da un fornitore, oppure compra l'olio che un cliente ha in deposito o che ha appena molito. Vende poi l'olio sfuso delle sue botti a imprese, lo mette in deposito presso terzi o lo sposta in un'altra sede. Ogni operazione muove le botti del frantoio e prepara le righe del [registro SIAN](/manuale/funzioni/sian/registro/).
 
-Dal menu apri **Acquisti** e scegli la scheda **Acquisti di olio** o **Vendite di sfuso**.
+Dal menu, in **Amministrazione**, apri **Acquisti** e scegli la scheda **Acquisti di olio** o **Vendite di sfuso**.
 
 ## Chi può fare cosa
 
@@ -125,7 +125,7 @@ Se il destinatario non ha un indirizzo, il DDT si emette con l'avviso "Il destin
 
 ### Fatturare una vendita
 
-1. Dal menu apri **Fatture elettroniche** e premi **Nuova fattura**.
+1. Dal menu, in **Clienti e vendite**, apri **Fatture elettroniche** e premi **Nuova fattura**.
 2. In **Che cosa fatturi** scegli **Vendita di sfuso**.
 3. Scegli l'acquirente e le sue vendite da fatturare.
 4. Scegli il tipo: TD01, oppure TD24 con il DDT di ogni vendita.

@@ -15,7 +15,7 @@ Il programma manda ai clienti due messaggi, per email o per SMS:
 Partono solo quando l'ufficio li chiede: non c'è nessun invio automatico. Il testo viene dai
 [modelli di notifica](/manuale/amministrazione/modelli-di-notifica/), che un amministratore scrive
 per ogni canale e lingua; l'ufficio sceglie solo a chi e su quale canale. L'avviso «olio pronto»
-parte dalla coda (dal menu apri **Coda Attiva**), il riepilogo dai crediti (dal menu apri **Crediti
+parte dalla coda (dal menu apri **Coda**), il riepilogo dai crediti (dal menu apri **Crediti
 aperti**).
 
 I messaggi delle prenotazioni (codice, conferma, promemoria, annullamento) partono da soli verso il
@@ -52,7 +52,7 @@ recapiti si registrano nella scheda del [cliente](/manuale/funzioni/clienti-e-pa
 
 ## Avvisare un cliente che l'olio è pronto
 
-1. Dal menu apri **Coda Attiva** e trova la partita, nello stato **Completato** o **Ritirato**.
+1. Dal menu, in **Lavorazione**, apri **Coda** e trova la partita, nello stato **Completato** o **Ritirato**.
 2. Sulla scheda premi **Avvisa il cliente via email** oppure **Avvisa il cliente via SMS**. Se un
    pulsante è disattivato, il suo suggerimento dice perché (per esempio "Il cliente non ha dato il
    consenso per questo canale").
@@ -64,7 +64,7 @@ recapiti si registrano nella scheda del [cliente](/manuale/funzioni/clienti-e-pa
 
 ## Avvisare tutti i clienti con olio pronto
 
-1. Dal menu apri **Coda Attiva** e premi **Avvisa i pronti**.
+1. Dal menu, in **Lavorazione**, apri **Coda** e premi **Avvisa i pronti**.
 2. La finestra **Avvisa tutti i clienti con olio pronto** dice quante partite completate non hanno
    ancora un avviso inviato o in invio. Scegli i canali.
 3. Premi **Avvisa**. Il riepilogo dice quante partite, quanti avvisi sono in invio e quanti saltati,
@@ -75,7 +75,7 @@ invii in blocco nello stesso momento non mandano mai due avvisi alla stessa part
 
 ## Inviare un riepilogo di pagamento
 
-1. Dal menu apri **Crediti aperti**. Sulla riga del cliente premi **Invia riepilogo**, oppure
+1. Dal menu, in **Clienti e vendite**, apri **Crediti aperti**. Sulla riga del cliente premi **Invia riepilogo**, oppure
    seleziona più righe e premi **Invia riepilogo ai selezionati**. Lo stesso pulsante è nella
    scheda **Contabilità** del cliente.
 2. Nella finestra **Riepilogo di pagamento al cliente** scegli i **Canali**.

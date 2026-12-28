@@ -31,7 +31,7 @@ I ruoli **Tablet**, **Mulettista** e **Visualizzatore** non hanno accesso.
 
 ## I codici delle operazioni
 
-Dal menu apri **Registro SIAN**, poi la scheda **Codici**. La tabella elenca i codici della guida
+Dal menu, in **Amministrazione**, apri **Registro SIAN**, poi la scheda **Codici**. La tabella elenca i codici della guida
 SIAN v6 con le colonne **Codice**, **Descrizione**, **Unità**, **Richiede** (**botte**,
 **lotto**, **documento**, **categoria finale**), **Conto terzi**, **Validità**, **Verificato** e
 **Fonte**.
@@ -55,7 +55,7 @@ Lo fa solo il **Superuser**, dopo aver riscontrato il codice sulla specifica SIA
 5. Se serve, correggi la **Descrizione**.
 6. Premi **Salva**. Compare "Codice ... salvato."
 
-Ogni modifica resta nei [Movimenti](/manuale/funzioni/controllo/movimenti/). Gli altri ruoli
+Ogni modifica resta nel [Registro attività](/manuale/funzioni/controllo/movimenti/). Gli altri ruoli
 leggono "Solo il superutente modifica i codici."
 
 :::note
@@ -74,7 +74,7 @@ per esempio alle uscite di sansa verso una ditta (G3, G4) e alle controparti del
    massimo 20.
 3. Premi **Salva il codice**. Compare "Codice soggetto salvato."
 
-Per togliere il codice salva il campo vuoto. Nei Movimenti resta solo che un codice è impostato,
+Per togliere il codice salva il campo vuoto. Nel Registro attività resta solo che un codice è impostato,
 mai il suo valore.
 
 Il CUAA del cliente, cioè il codice fiscale o la partita IVA usati nel registro, è un'altra cosa:
@@ -98,7 +98,7 @@ Il file per il SIAN riporta la capacità in kg nel file `recipienti.csv`.
 
 Gli amministratori le impostano nelle
 [Regole amministrative](/manuale/amministrazione/regole-amministrative/), scheda **Registro SIAN**.
-Ogni modifica resta nei Movimenti.
+Ogni modifica resta nel Registro attività.
 
 | Regola | Default | Effetto |
 |---|---|---|
@@ -110,7 +110,7 @@ Ogni modifica resta nei Movimenti.
 | **Controlli** | Come in [Controlli del registro](/manuale/funzioni/sian/controlli/) | La gravità dei controlli configurabili: **Blocco** o **Avviso**. I controlli fissi non cambiano |
 | **Formato del file** | `provisional_csv_v0` | Il formato del file per il portale. Oggi c'è solo quello provvisorio |
 | **Codice dello stabilimento** | Vuoto | Lettere, cifre, `-`, `/`, `_`, al massimo 20. Va nel nome del file e nel file |
-| **CUAA del frantoio** | Vuoto | 16 caratteri (codice fiscale) o 11 cifre (partita IVA). Nei Movimenti resta solo "impostato" |
+| **CUAA del frantoio** | Vuoto | 16 caratteri (codice fiscale) o 11 cifre (partita IVA). Nel Registro attività resta solo "impostato" |
 | **Origine predefinita** | Macro-area 1 | La macro-area SIAN dell'olio senza una provenienza indicata |
 
 Il termine di registrazione non è una regola di questa scheda: viene dalla soglia normativa

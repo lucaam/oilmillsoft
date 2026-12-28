@@ -11,7 +11,7 @@ Ogni partita consegnata o ritirata ha il suo credito: quello che il cliente deve
 L'ufficio registra gli incassi (contanti, POS, bonifico, assegno) e per ognuno indica il documento
 fiscale. Il programma tiene il residuo, le scadenze e gli acconti, e segnala i limiti di legge.
 
-Dal menu apri **Crediti aperti**. La pagina ha due schede: **Crediti**, descritta qui, e **Documenti
+Dal menu, in **Clienti e vendite**, apri **Crediti aperti**. La pagina ha due schede: **Crediti**, descritta qui, e **Documenti
 fiscali**, descritta in [Documenti fiscali](/manuale/funzioni/vendite/documenti-fiscali/). Gli
 stessi dati del singolo cliente sono nella scheda **Contabilità** della sua
 [anagrafica](/manuale/funzioni/clienti-e-pagamenti/clienti/).
@@ -84,7 +84,7 @@ Puoi partire da tre punti:
 
 - **Crediti aperti**: **Registra incasso** sulla riga del cliente;
 - scheda **Contabilità** del cliente: **Registra incasso**;
-- **Coda Attiva**: **Registra incasso** sulla scheda di una partita **Ritirato**, quando il cliente
+- **Coda**: **Registra incasso** sulla scheda di una partita **Ritirato**, quando il cliente
   ha un residuo. L'imputazione è già su quella partita e l'importo proposto è il suo residuo.
 
 1. Nella finestra **Registra incasso** leggi il **Residuo del cliente**.

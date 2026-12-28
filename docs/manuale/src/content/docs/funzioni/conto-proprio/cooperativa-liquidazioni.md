@@ -9,7 +9,7 @@ sidebar:
 
 La liquidazione paga ai soci il valore delle olive conferite nella campagna. La scheda **Liquidazioni** contiene il piano con i prezzi deliberati dalla cooperativa, gli acconti, l'approvazione con i saldi, le rettifiche e l'elenco **Da pagare ai soci**, da cui si pagano acconti, saldi e ristorni. È solo degli amministratori: contiene dati economici dei soci.
 
-Dal menu apri **Soci**, poi la scheda **Liquidazioni**, e scegli la **Campagna**. Le funzioni della cooperativa devono essere accese: vedi [Cooperativa](/manuale/funzioni/conto-proprio/cooperativa/).
+Dal menu, in **Amministrazione**, apri **Soci**, poi la scheda **Liquidazioni**, e scegli la **Campagna**. Le funzioni della cooperativa devono essere accese: vedi [Cooperativa](/manuale/funzioni/conto-proprio/cooperativa/).
 
 Il percorso di una campagna:
 

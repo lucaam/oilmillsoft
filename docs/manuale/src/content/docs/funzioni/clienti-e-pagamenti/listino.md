@@ -13,7 +13,7 @@ contenitori), i prezzi dei sottoprodotti e il modo in cui il cliente può pagare
 olio ([molenda](/manuale/riferimento/glossario/)). Ogni listino ha una data di inizio: i prezzi
 nuovi si mettono in un listino nuovo, mai cambiando quello già usato.
 
-Dal menu apri **Listino**. Il personale d'ufficio lo consulta; solo gli amministratori lo
+Dal menu, in **Clienti e vendite**, apri **Listino**. Il personale d'ufficio lo consulta; solo gli amministratori lo
 modificano.
 
 <!-- screenshot: price-list-voci | /price_list | admin | Listino in vigore con le voci e il riquadro della molenda -->
@@ -48,7 +48,7 @@ molitura a zero.
 
 ## Creare un listino
 
-1. Dal menu apri **Listino** e premi **Nuovo listino**.
+1. Dal menu, in **Clienti e vendite**, apri **Listino** e premi **Nuovo listino**.
 2. Scrivi il **Nome** (per esempio "Campagna 2026/27") e la data in **Valido dal**.
 3. Se serve, aggiungi le **Note**, poi premi **Salva**. Il listino è vuoto: aggiungi le voci.
 

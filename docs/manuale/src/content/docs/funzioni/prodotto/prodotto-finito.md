@@ -17,7 +17,7 @@ Raccoglie quattro schede:
 Questa pagina descrive il magazzino. Articoli, testi, modelli e stampe sono in [Etichette](/manuale/funzioni/prodotto/etichette/).
 Le confezioni dei clienti (olio in deposito confezionato su richiesta) non entrano in questo magazzino: si gestiscono in [Confezionamento](/manuale/funzioni/prodotto/confezionamento/).
 
-Dal menu apri **Prodotto finito**, poi la scheda **Magazzino**.
+Dal menu, in **Cantina e produzione**, apri **Prodotto finito**, poi la scheda **Magazzino**.
 
 <!-- screenshot: products-magazzino | /products?tab=stock | office | Lotti del frantoio con la giacenza per formato -->
 

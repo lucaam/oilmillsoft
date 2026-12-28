@@ -22,13 +22,13 @@ Il tecnico scrive le chiavi nel file di configurazione del server: almeno 24 car
 
 Il dispositivo manda la chiave a ogni chiamata. Il programma conserva solo un'impronta della chiave, mai la chiave. Ogni token può scrivere solo le proprie pesate: il muletto non può inviare pesate "della bilancia" e viceversa, e nessun utente può spacciarsi per un dispositivo.
 
-Gli account dei dispositivi non compaiono in [Utenti e ruoli](/manuale/amministrazione/utenti/). Nei [Movimenti](/manuale/funzioni/controllo/movimenti/) le pesate arrivate dai dispositivi hanno come operatore `device-scale` o `device-forklift`.
+Gli account dei dispositivi non compaiono in [Utenti e ruoli](/manuale/amministrazione/utenti/). Nel [Registro attività](/manuale/funzioni/controllo/movimenti/) le pesate arrivate dai dispositivi hanno come operatore `device-scale` o `device-forklift`.
 
 ## Controllare il segnale di vita
 
 Il lettore della bilancia e quello del muletto mandano un segnale di vita ogni 5 minuti, anche quando non ci sono pesate. Le sonde aggiornano l'ultimo contatto quando inviano una lettura.
 
-Dal menu apri **Dashboard**. Il riquadro **Dispositivi** mostra ogni dispositivo con il nome e lo stato:
+Dal menu, in **Lavorazione**, apri **Dashboard**. Il riquadro **Dispositivi** mostra ogni dispositivo con il nome e lo stato:
 
 | Stato | Significato |
 |---|---|
@@ -54,7 +54,7 @@ Guarda il riquadro **Dispositivi** all'apertura, prima delle prime pesate. Una b
 
 ## Disattivare un dispositivo
 
-Se un token è stato copiato da chi non doveva, o un dispositivo va dismesso, il superuser lo disattiva dall'amministrazione tecnica di Django (`/admin/`, elenco dei token dei dispositivi), togliendo la spunta di attivo. Da quel momento il server rifiuta il dispositivo. La disattivazione e la riattivazione finiscono nei Movimenti.
+Se un token è stato copiato da chi non doveva, o un dispositivo va dismesso, il superuser lo disattiva dall'amministrazione tecnica di Django (`/admin/`, elenco dei token dei dispositivi), togliendo la spunta di attivo. Da quel momento il server rifiuta il dispositivo. La disattivazione e la riattivazione finiscono nel Registro attività.
 
 Un token disattivato resta disattivato anche ai riavvii successivi. Per sostituire una chiave compromessa, il tecnico ne scrive una nuova nella variabile e riavvia il programma; poi va riattivato il token dalla stessa pagina di Django. I token dei dispositivi non si eliminano: il registro delle attività li cita.
 

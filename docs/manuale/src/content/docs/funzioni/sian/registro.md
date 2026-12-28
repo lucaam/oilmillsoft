@@ -14,7 +14,7 @@ operazione ha il suo codice e va registrata entro 6 giorni.
 
 OilMillSoft prepara le registrazioni dalle operazioni di tutti i giorni. Ognuna nasce come
 **bozza**: una persona la rivede, la conferma con il proprio nome e poi la invia al portale.
-Nulla parte da solo: è una decisione del titolare. Dal menu apri **Registro SIAN**.
+Nulla parte da solo: è una decisione del titolare. Dal menu, in **Amministrazione**, apri **Registro SIAN**.
 
 La pagina serve al personale d'ufficio e agli amministratori. Il lavoro del registro è diviso
 in queste pagine:
@@ -132,7 +132,7 @@ apre già filtrato su una partita: il filtro compare come **Partita #...** e si 
 
 ## Rivedere e completare una bozza
 
-1. Dal menu apri **Registro SIAN**. Si apre la scheda **Da rivedere**.
+1. Dal menu, in **Amministrazione**, apri **Registro SIAN**. Si apre la scheda **Da rivedere**.
 2. Apri la riga. Trovi i campi che vengono dal fatto, in sola lettura, e la **Sorgente**.
 3. In **Campi modificabili** completa quello che serve:
    - **Tipo di documento**, **Numero del documento** e **Data del documento**: il giustificativo
@@ -159,7 +159,7 @@ di classificazione** e dai la categoria con la
 :::
 
 La modifica, con chi l'ha fatta e il motivo, resta solo nel registro delle attività: lo **Storico**
-della riga e i [Movimenti](/manuale/funzioni/controllo/movimenti/#conservazione) la conservano per i
+della riga e il [Registro attività](/manuale/funzioni/controllo/movimenti/#conservazione) la conservano per i
 giorni impostati (30 di default), poi si perde.
 
 I tipi di documento sono: **DDT del frantoio**, **DDT del cliente**, **Fattura**, **Documento
@@ -199,7 +199,7 @@ tolleranza.
    - **Escluse da un blocco**: righe che non si confermano finché non le correggi;
    - **Serve un altro utente**: righe di cui hai già dato la prima conferma;
    - **Avvisi da accettare**: spunta ogni avviso. Resta nello storico con il tuo nome, per i
-     giorni di conservazione dei Movimenti.
+     giorni di conservazione del Registro attività.
 5. Se una riga è oltre il termine, scegli il **Motivo della registrazione tardiva** e scrivi la
    **Spiegazione**, da 10 a 300 caratteri.
 6. Premi **Conferma**. Compare "Confermate: ...; in attesa della seconda conferma: ...".
@@ -232,8 +232,8 @@ bozza.
 3. Scrivi il **Motivo** e conferma.
 
 La riga torna **Bozza** e si modifica di nuovo. Il numero di registrazione interno resta nello
-storico. Chi aveva confermato, chi ha ritirato la conferma e il motivo restano solo nei
-[Movimenti](/manuale/funzioni/controllo/movimenti/#conservazione), per i giorni della loro
+storico. Chi aveva confermato, chi ha ritirato la conferma e il motivo restano solo nel
+[Registro attività](/manuale/funzioni/controllo/movimenti/#conservazione), per i giorni della loro
 conservazione. Una riga già esportata non si ritira: si corregge con una rettifica.
 
 ## Scartare una bozza

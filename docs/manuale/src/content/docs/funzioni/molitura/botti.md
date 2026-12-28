@@ -9,7 +9,7 @@ sidebar:
 
 La pagina delle botti mostra quanto olio c'è in ogni botte, di chi è e come si è mosso. Da qui
 l'ufficio registra i ritiri dal deposito e i travasi; gli amministratori registrano perdite e
-giacenze iniziali, stornano i movimenti sbagliati e ritirano le botti. Dal menu apri **Botti**: la
+giacenze iniziali, stornano i movimenti sbagliati e ritirano le botti. Dal menu, in **Cantina e produzione**, apri **Botti**: la
 pagina si intitola **Botti e serbatoi**.
 
 Ogni kg di olio in una botte ha un proprietario: un cliente oppure il frantoio. La giacenza di un

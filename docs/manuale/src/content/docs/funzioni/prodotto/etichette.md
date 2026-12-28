@@ -15,7 +15,7 @@ Le etichette dell'olio confezionato si preparano nella pagina **Prodotto finito*
 Il programma compone l'etichetta dai dati del lotto e dell'articolo. Rifiuta una dicitura che i dati del lotto non giustificano, per esempio "a freddo", biologico o DOP.
 Nessun testo di legge è precaricato: le diciture obbligatorie le inserisce il titolare con il consulente.
 
-Dal menu apri **Prodotto finito**.
+Dal menu, in **Cantina e produzione**, apri **Prodotto finito**.
 
 Il magazzino dei lotti del frantoio è descritto in [Prodotto finito](/manuale/funzioni/prodotto/prodotto-finito/).
 

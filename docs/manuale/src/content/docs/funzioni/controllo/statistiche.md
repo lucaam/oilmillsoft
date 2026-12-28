@@ -13,7 +13,7 @@ La pagina **Statistiche** ha due schede:
 - **Campagne**: i numeri di una [campagna](/manuale/riferimento/glossario/) SIAN (1/7–30/6) a
   confronto con un'altra, anche alla stessa data, con le tabelle per cliente, zona e cultivar.
 
-Dal menu apri **Statistiche**. La pagina è del personale d'ufficio e serve solo a leggere: non cambia
+Dal menu, in **Amministrazione**, apri **Statistiche**. La pagina è del personale d'ufficio e serve solo a leggere: non cambia
 niente.
 
 ## Chi può fare cosa

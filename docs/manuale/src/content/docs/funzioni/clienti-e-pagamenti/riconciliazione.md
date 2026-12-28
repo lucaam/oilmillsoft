@@ -13,7 +13,7 @@ dai documenti fiscali. Ogni differenza diventa un punto aperto, finché un'azion
 o qualcuno non lo chiude scrivendo il motivo.
 
 Il programma non corregge niente da solo e non lega il SIAN ai documenti fiscali: mostra le
-differenze, e l'ufficio le sistema. Dal menu apri **Riconciliazione**.
+differenze, e l'ufficio le sistema. Dal menu, in **Amministrazione**, apri **Riconciliazione**.
 
 <!-- screenshot: reconciliation-partite | /reconciliation | office | Riconciliazione per partita con i punti aperti -->
 
@@ -37,7 +37,7 @@ la registrazione a mano nel SIAN segue la regola di conferma del registro SIAN.
 
 ## La scheda Per partita
 
-1. Dal menu apri **Riconciliazione**. Si apre la scheda **Per partita**, sulla **Campagna corrente**.
+1. Dal menu, in **Amministrazione**, apri **Riconciliazione**. Si apre la scheda **Per partita**, sulla **Campagna corrente**.
 2. Scegli un'altra campagna, accendi **Solo con punti aperti**, filtra per tipo di punto o cerca con
    **Cerca partita o cliente**.
 
@@ -123,7 +123,7 @@ Un punto chiuso a mano non si riapre più per lo stesso oggetto. Se chiudi un **
 documento** e poi colleghi un documento che viene stornato, l'incasso resta senza documento e nessun
 punto lo segnala. Chiudi un incasso senza documento solo quando sai che non avrà mai un documento.
 ::: Chi chiude, quando e con quale motivo
-resta nei [Movimenti](/manuale/funzioni/controllo/movimenti/).
+resta nel [Registro attività](/manuale/funzioni/controllo/movimenti/).
 
 ## Ricalcolare i punti
 

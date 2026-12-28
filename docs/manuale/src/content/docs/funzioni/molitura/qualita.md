@@ -16,7 +16,7 @@ facoltative:
 - le temperature delle moliture e l'idoneità a «estratto a freddo» e «prima spremitura a freddo»;
 - il cartello delle botti.
 
-La usa il personale d'ufficio. Dal menu apri **Qualità**. La classificazione vera e propria (la riga
+La usa il personale d'ufficio. Dal menu, in **Cantina e produzione**, apri **Qualità**. La classificazione vera e propria (la riga
 T10 o O0 del registro) si registra dal [Registro SIAN](/manuale/funzioni/sian/registro/), scegliendo
 l'analisi registrata qui.
 

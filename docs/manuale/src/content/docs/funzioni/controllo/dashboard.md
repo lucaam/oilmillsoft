@@ -27,8 +27,8 @@ riesce, i numeri restano quelli di prima con l'avviso "Dati delle …, non aggio
 | Ricevere gli avvisi per l'ufficio | sì | sì | sì | — | — | — |
 | Cambiare le regole degli avvisi per l'ufficio | sì | sì | — | — | — | — |
 
-Gli altri ruoli entrano su un'altra pagina: il **Tablet** su **Coda Attiva**, il **Mulettista** su
-**Vista Tablet**, il **Visualizzatore** su **Impostazioni**. La dashboard contiene nomi di clienti:
+Gli altri ruoli entrano su un'altra pagina: il **Tablet** su **Coda**, il **Mulettista** su
+**Vista tablet**, il **Visualizzatore** su **Impostazioni**. La dashboard contiene nomi di clienti:
 non va mostrata al pubblico.
 
 ## Scegliere il periodo
@@ -130,10 +130,10 @@ propri. Arrivano come messaggi a comparsa e restano nel centro notifiche (vedi
 |---|---|---|
 | Crediti scaduti | ogni mattina, se ci sono crediti scaduti nuovi | **Crediti aperti** |
 | Incasso registrato | a ogni incasso | **Crediti aperti** |
-| Ritiro con saldo aperto | il tablet ha segnato ritirata una partita con un saldo da regolare | la partita in **Coda Attiva** |
-| Correzione olio da confermare, decisa, sulla soglia del fascicolo | a ogni passo della correzione dell'olio | la partita in **Coda Attiva** |
-| Correzioni in attesa | ogni mattina, correzioni da confermare da più di 24 ore | **Coda Attiva** |
-| Deroga sul fascicolo | una molitura o una molenda confermata senza fascicolo, con un motivo | la partita in **Coda Attiva** |
+| Ritiro con saldo aperto | il tablet ha segnato ritirata una partita con un saldo da regolare | la partita in **Coda** |
+| Correzione olio da confermare, decisa, sulla soglia del fascicolo | a ogni passo della correzione dell'olio | la partita in **Coda** |
+| Correzioni in attesa | ogni mattina, correzioni da confermare da più di 24 ore | **Coda** |
+| Deroga sul fascicolo | una molitura o una molenda confermata senza fascicolo, con un motivo | la partita in **Coda** |
 | Punti da riconciliare | ogni mattina, punti aperti da più di 3 giorni | **Riconciliazione**, scheda **Punti aperti** |
 | Scadenze SIAN | ogni mattina, registrazioni in scadenza o scadute | **Registro SIAN** |
 | Link di una ricevuta bloccato | troppi tentativi errati sul portale di una ricevuta | la pesata in **Pesate** |

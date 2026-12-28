@@ -13,7 +13,7 @@ fatture libere, le autofatture della [molenda](/manuale/riferimento/glossario/) 
 note di credito. Il programma genera il file XML e ne tiene le ricevute. L'invio al Sistema di
 Interscambio (SdI) lo fai tu, fuori dal programma. La usa il personale d'ufficio.
 
-Dal menu apri **Fatture elettroniche**.
+Dal menu, in **Clienti e vendite**, apri **Fatture elettroniche**.
 
 :::note
 Il programma non invia nulla allo SdI né a un intermediario. Scarichi il file XML, lo carichi tu sul
@@ -58,7 +58,7 @@ Senza questi dati il programma non genera la fattura e indica cosa manca.
 
 Li compila un amministratore, una volta sola. Vedi [Impostazioni](/manuale/amministrazione/impostazioni/).
 
-1. Dal menu apri **Impostazioni**.
+1. Dal menu, in **Sistema**, apri **Impostazioni**.
 2. Nella sezione **Dati del frantoio per la fattura elettronica** compila:
    - **Regime fiscale**: il codice RF della tabella in vigore, per esempio RF01 per il regime ordinario;
    - **Sede**: **Indirizzo**, **Numero civico**, **CAP** (cinque cifre), **Comune**, **Provincia** (due lettere), **Nazione**;
@@ -71,7 +71,7 @@ Ragione sociale e partita IVA vengono dai dati legali del frantoio, nella stessa
 
 ### Dati del cliente
 
-1. Dal menu apri **Clienti** e apri il cliente.
+1. Dal menu, in **Clienti e vendite**, apri **Clienti** e apri il cliente.
 2. Controlla l'anagrafica: nome o ragione sociale, codice fiscale o partita IVA, indirizzo, CAP,
    comune e provincia. Vedi [Clienti](/manuale/funzioni/clienti-e-pagamenti/clienti/).
 3. Apri la scheda **Fattura elettronica**. Il riquadro **Dati per la fattura elettronica** elenca i
@@ -121,7 +121,7 @@ riconciliazione **Molitura non certificata** ([Riconciliazione](/manuale/funzion
 
 ## Creare una bozza
 
-1. Dal menu apri **Fatture elettroniche**.
+1. Dal menu, in **Clienti e vendite**, apri **Fatture elettroniche**.
 2. Premi **Nuova fattura**.
 3. In **Che cosa fatturi** scegli l'origine (tabella sotto).
 4. Scegli il **Cliente**. Il programma elenca cosa puoi fatturargli.
@@ -259,7 +259,7 @@ fiscale e da un progressivo).
 ## Importare le ricevute dello SdI
 
 1. Dal portale scarica le ricevute delle fatture inviate: file XML, oppure firmati `.p7m`.
-2. Dal menu apri **Fatture elettroniche** e premi **Importa ricevute SdI**. Dalla singola fattura
+2. Dal menu, in **Clienti e vendite**, apri **Fatture elettroniche** e premi **Importa ricevute SdI**. Dalla singola fattura
    puoi usare **Importa ricevuta**: il programma rifiuta le ricevute di altre fatture.
 3. Scegli i file, al massimo 50 per volta, e premi il pulsante che li importa.
 4. Leggi l'esito di ogni file: il tipo di ricevuta, la fattura e il suo nuovo stato, oppure
@@ -355,7 +355,7 @@ trasmette i corrispettivi all'Agenzia delle Entrate. Il programma non trasmette 
 dati del documento stampato, perché certifichi partite e incassi. Le vendite al banco si registrano
 invece da [Banco](/manuale/funzioni/vendite/banco/).
 
-1. Dal menu apri **Fatture elettroniche** e premi **Documento commerciale RT**.
+1. Dal menu, in **Clienti e vendite**, apri **Fatture elettroniche** e premi **Documento commerciale RT**.
 2. Scegli il **Tipo**: **Vendita**, oppure **Annullo** o **Reso** (solo gli amministratori).
 3. Per un annullo o un reso scegli il **Documento originale**, il documento di vendita che annulli o
    rendi.

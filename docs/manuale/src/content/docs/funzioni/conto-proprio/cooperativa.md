@@ -9,7 +9,7 @@ sidebar:
 
 La pagina **Soci** raccoglie le funzioni del frantoio che lavora come cooperativa: il libro soci con le quote, i conferimenti delle olive dei soci, le liquidazioni con acconti e saldo, i ristorni e la prevalenza mutualistica. La usano gli amministratori; il personale d'ufficio vede solo i conferimenti.
 
-Dal menu apri **Soci**.
+Dal menu, in **Amministrazione**, apri **Soci**.
 
 Le funzioni sono spente di default: finché restano spente la pagina mostra solo l'avviso **Funzioni della cooperativa spente** e il frantoio lavora come impresa. Le pagine di dettaglio:
 
@@ -47,7 +47,7 @@ Ogni operazione della pagina richiede la connessione al server: nessuna si mette
 
 Serve un amministratore.
 
-1. Dal menu apri **Regole amministrative**.
+1. Dal menu, in **Sistema**, apri **Regole amministrative**.
 2. Apri la scheda **Cooperativa**.
 3. In **Funzioni della cooperativa** scegli **Accese**.
 4. Compila le altre regole (vedi [Le regole della cooperativa](#le-regole-della-cooperativa)), in particolare i valori dello statuto per le quote.

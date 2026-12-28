@@ -9,14 +9,14 @@ sidebar:
 
 I clienti seguono la lavorazione delle loro olive senza account, da quattro schermi:
 
-- la **Vista Pubblica**, sulla TV della sala;
+- la **Vista pubblica**, sulla TV della sala;
 - la pagina della pesata, che si apre inquadrando il QR della ricevuta o della TV;
 - lo sblocco del nome, che mostra il nome completo a chi conosce la data di nascita del cliente;
 - l'**Area cliente**, che si apre con il PIN stampato sulla copia cliente della ricevuta.
 
 Questa pagina serve a chi accende la TV e a chi spiega ai clienti cosa vedono. Le pagine pubbliche
 della prenotazione sono in [Prenotazioni](/manuale/funzioni/conferimento/prenotazioni/#la-prenotazione-online-dei-clienti).
-Dal menu apri **Vista Pubblica** per vedere la TV come la vedono i clienti.
+Dal menu, in **Lavorazione**, apri **Vista pubblica** per vedere la TV come la vedono i clienti.
 
 <!-- screenshot: public-queue-tv | /public_queue | anonimo | La Vista Pubblica sulla TV con le partite in molitura e pronte e i loro QR -->
 
@@ -24,14 +24,14 @@ Dal menu apri **Vista Pubblica** per vedere la TV come la vedono i clienti.
 
 | Azione | Superuser | Amministratore | Ufficio | Tablet | Mulettista | Visualizzatore |
 |---|---|---|---|---|---|---|
-| Aprire **Vista Pubblica** (anche senza accesso, sulla TV) | sì | sì | sì | sì | sì | sì |
+| Aprire **Vista pubblica** (anche senza accesso, sulla TV) | sì | sì | sì | sì | sì | sì |
 | **Rigenera link pubblico** di una pesata | sì | sì | sì | — | — | — |
 | Cambiare rotazione e numero di clienti della **Vista pubblica** | sì | sì | — | — | — | — |
 | Cambiare **Durata di una molitura** e **Moliture contemporanee**, da cui vengono i tempi stimati | sì | sì | — | — | — | — |
 
 Il cliente, senza account:
 
-- apre la **Vista Pubblica** e la pagina della pesata dal QR;
+- apre la **Vista pubblica** e la pagina della pesata dal QR;
 - vede il proprio nome completo se conosce la data di nascita registrata nella sua scheda;
 - apre l'**Area cliente** con il PIN della sua copia cliente.
 
@@ -67,7 +67,7 @@ appuntamenti.
 
 ### Accendere la TV
 
-1. Su un computer dell'ufficio apri **Vista Pubblica** dal menu e copia l'indirizzo dal browser.
+1. Su un computer dell'ufficio apri **Vista pubblica** dal menu e copia l'indirizzo dal browser.
 2. Sulla TV, o sul computer collegato alla TV, apri quell'indirizzo senza entrare con un
    utente: la Vista Pubblica non chiede l'accesso.
 3. Metti il browser a schermo intero.
@@ -136,7 +136,7 @@ completo si vede solo con la data di nascita.
 Il nome compare solo sul telefono di chi lo ha chiesto, mai sulla TV. Se la scheda del cliente non
 ha la data di nascita, la risposta è «Dati cliente non disponibili»: l'ufficio la aggiunge in
 [Clienti](/manuale/funzioni/clienti-e-pagamenti/clienti/). Ogni sblocco riuscito resta registrato
-nei [Movimenti](/manuale/funzioni/controllo/movimenti/).
+nel [Registro attività](/manuale/funzioni/controllo/movimenti/).
 
 ## L'Area cliente con il PIN
 

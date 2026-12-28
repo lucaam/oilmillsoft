@@ -129,7 +129,7 @@ già occupata da Caddy e `web` non riparte.
    certificato. Entra e salva qualcosa, per esempio una preferenza.
 3. Lo stato della connessione nella barra in alto non deve mostrare
    **Aggiornamenti in tempo reale non disponibili: i dati si aggiornano a intervalli.**
-4. Il QR della **Vista Pubblica** e delle ricevute deve aprire un indirizzo `https://`.
+4. Il QR della **Vista pubblica** e delle ricevute deve aprire un indirizzo `https://`.
 5. Il controllo di Django:
    ```sh
    docker compose -f docker-compose.prod.yml -f infra/https/compose.yml --env-file .env \

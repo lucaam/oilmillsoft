@@ -10,7 +10,7 @@ sidebar:
 La coda raccoglie le [partite](/manuale/riferimento/glossario/) da molire e le segue fino al
 ritiro dell'olio. Una partita è l'insieme delle pesate di **un solo cliente** che si moliscono
 insieme. La pagina la usano il personale d'ufficio e il **Tablet** in sala, che la trova come
-pagina iniziale. Dal menu apri **Coda Attiva**.
+pagina iniziale. Dal menu, in **Lavorazione**, apri **Coda**.
 
 <!-- screenshot: queue-bacheca | /queue | tablet | Bacheca della coda con le corsie In coda, In molitura, Pronte e Ritirate -->
 
@@ -18,7 +18,7 @@ pagina iniziale. Dal menu apri **Coda Attiva**.
 
 | Azione | Superuser | Amministratore | Ufficio | Tablet | Mulettista | Visualizzatore |
 |---|---|---|---|---|---|---|
-| Aprire **Coda Attiva** e l'**Archivio** | sì | sì | sì | sì | — | — |
+| Aprire **Coda** e l'**Archivio** | sì | sì | sì | sì | — | — |
 | Formare una partita (**Aggiungi partita**) | sì | sì | sì | sì | — | — |
 | Avviare, completare, segnare il ritiro, rimettere in coda, riaprire | sì | sì | sì | sì | — | — |
 | Far avanzare la coda (**Avanza…**) | sì | sì | sì | sì | — | — |

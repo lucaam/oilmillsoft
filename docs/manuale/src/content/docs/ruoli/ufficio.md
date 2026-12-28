@@ -14,12 +14,10 @@ fondo alla pagina.
 Entri nella **Dashboard**, con le cose da guardare oggi: scadenze SIAN, crediti scaduti,
 correzioni da confermare, stato dei dispositivi. Vedi [Dashboard](/manuale/funzioni/controllo/dashboard/).
 
-Nel menu hai tutte le pagine di lavoro: **Clienti**, **Pesate**, **Coda Attiva**,
-**Prenotazioni**, **Botti**, **Qualità**, **Confezionamento**, **Prodotto finito**,
-**Sottoprodotti**, **HACCP**, **Listino** (in lettura), **Crediti aperti**,
-**Fatture elettroniche**, **Banco**, **Riconciliazione**, **Registro SIAN**, **Autoconsumo**,
-**Acquisti**, **Soci**, **Statistiche**, **Ricavi Odierni**, **Movimenti**, le viste a schermo
-intero e **Impostazioni**.
+Nel menu hai tutte le pagine delle sezioni **Lavorazione**, **Clienti e vendite**,
+**Cantina e produzione** e **Amministrazione** (il **Listino** in sola lettura); della sezione
+**Sistema** hai **Registro attività** e **Impostazioni**. Le sezioni sono descritte in
+[Muoversi nel programma](/manuale/per-iniziare/interfaccia/#il-menu).
 
 ## La giornata tipo
 

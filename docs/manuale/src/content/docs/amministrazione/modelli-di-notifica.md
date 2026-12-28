@@ -9,7 +9,7 @@ sidebar:
 
 La pagina **Modelli di notifica** contiene i testi delle email e degli SMS che il programma manda ai clienti: uno per evento, canale e lingua. Gli amministratori, **Superuser** e **Amministratore**, li correggono e li provano su una partita vera prima di salvarli.
 
-Dal menu apri **Modelli di notifica**. La pagina è `/notification_templates`.
+Dal menu, in **Sistema**, apri **Modelli di notifica**. La pagina è `/notification_templates`.
 
 <!-- screenshot: notification-templates-elenco | /notification_templates | admin | Elenco dei modelli per evento, canale e lingua -->
 
@@ -87,7 +87,7 @@ I messaggi delle prenotazioni non hanno mai il nome del cliente né un link.
 - Link della partita: se il testo contiene `{portal_url}` e il tecnico non ha impostato l'indirizzo pubblico del frantoio (`OILMILL_PUBLIC_BASE_URL`), compare l'avviso che il link potrebbe non aprirsi dal telefono del cliente. Vedi [Variabili](/manuale/riferimento/variabili/).
 - Contante nei riepiloghi: per legge (D.Lgs. 231/2007 art. 49) non si propone il pagamento in contanti di un importo pari o superiore al limite. Usa `{payment_methods}` invece di scrivere i modi di pagare: il programma toglie il contante quando serve. Se il testo nomina comunque il contante ("contanti", "cash") e il totale aperto raggiunge il limite, il riepilogo viene saltato con "Il testo propone il contante oltre la soglia di legge".
 - Tono dei riepiloghi: l'oggetto e il testo sono neutri, un riepilogo e non un sollecito. Gli importi sono IVA inclusa.
-- Registro: ogni modifica scrive nei [Movimenti](/manuale/funzioni/controllo/movimenti/) l'evento del modello modificato, con il testo prima e dopo. Il testo dei messaggi inviati e il recapito del cliente non vengono mai registrati.
+- Registro: ogni modifica scrive nel [Registro attività](/manuale/funzioni/controllo/movimenti/) l'evento del modello modificato, con il testo prima e dopo. Il testo dei messaggi inviati e il recapito del cliente non vengono mai registrati.
 
 :::caution
 Non scrivere nei modelli dati personali fissi, come il numero di cellulare di un dipendente, né frasi che promettono prezzi o scadenze diversi da quelli del programma: il testo arriva a tutti i clienti.

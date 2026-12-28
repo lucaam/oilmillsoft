@@ -9,7 +9,7 @@ sidebar:
 
 La pagina **Impostazioni** ha due parti. Le **Preferenze personali** valgono per ogni utente e sono descritte in [Interfaccia](/manuale/per-iniziare/interfaccia/). Questa pagina descrive le altre sezioni, che valgono per tutto il frantoio e che vedono e modificano solo gli amministratori: **Superuser** e **Amministratore**.
 
-Dal menu apri **Impostazioni**. La pagina è `/settings`.
+Dal menu, in **Sistema**, apri **Impostazioni**. La pagina è `/settings`.
 
 <!-- screenshot: settings-operative | /settings | admin | Sezioni del frantoio nella pagina Impostazioni -->
 
@@ -79,10 +79,10 @@ Le partite pronte o ritirate da oltre 2 giorni finiscono nell'archivio della cod
 | **Accoda automaticamente le pesate validate** | spento | Le pesate validate entrano in coda da sole, nell'ordine di validazione. Spento: le mette in coda l'operatore. |
 | **Archivio: criterio** | **Ultimi N giorni** | Come limitare l'archivio della coda: **Ultimi N giorni** o **Ultime N partite**. |
 | **Giorni di archivio da mostrare** o **Partite archiviate da mostrare** | 30 | Il valore N del criterio. 0: l'archivio è vuoto. |
-| **Conservazione dello storico azioni** | 30 giorni | Dopo quanti giorni gli eventi del registro [Movimenti](/manuale/funzioni/controllo/movimenti/) vengono cancellati. 0 = conserva tutto. |
+| **Conservazione dello storico azioni** | 30 giorni | Dopo quanti giorni gli eventi del [Registro attività](/manuale/funzioni/controllo/movimenti/) vengono cancellati. 0 = conserva tutto. |
 
 :::caution
-La conservazione dello storico cancella davvero. Ogni notte alle 3:15 il programma elimina gli eventi più vecchi del numero di giorni indicato. Restano, perché hanno una tabella propria, le correzioni dell'olio, gli incassi stornati, le conferme SIAN attuali con chi le ha date, rettifiche, invii ed esiti. Si perdono invece le modifiche delle bozze SIAN con il motivo, gli avvisi accettati alla conferma e il motivo del ritardo con l'attestazione AGEA, le conferme ritirate, gli scaricamenti del file SIAN, le pesate eliminate con il numero della ricevuta, la storia di regole e soglie e i cambi di ruolo. Prima di lasciare il valore di 30 giorni decidi con il consulente per quanto tempo devi poter dire chi ha fatto cosa. Vedi [Movimenti](/manuale/funzioni/controllo/movimenti/#conservazione).
+La conservazione dello storico cancella davvero. Ogni notte alle 3:15 il programma elimina gli eventi più vecchi del numero di giorni indicato. Restano, perché hanno una tabella propria, le correzioni dell'olio, gli incassi stornati, le conferme SIAN attuali con chi le ha date, rettifiche, invii ed esiti. Si perdono invece le modifiche delle bozze SIAN con il motivo, gli avvisi accettati alla conferma e il motivo del ritardo con l'attestazione AGEA, le conferme ritirate, gli scaricamenti del file SIAN, le pesate eliminate con il numero della ricevuta, la storia di regole e soglie e i cambi di ruolo. Prima di lasciare il valore di 30 giorni decidi con il consulente per quanto tempo devi poter dire chi ha fatto cosa. Vedi [Registro attività](/manuale/funzioni/controllo/movimenti/#conservazione).
 :::
 
 ## Vista pubblica
@@ -124,11 +124,11 @@ Salva con **Salva i dati per la fattura elettronica**. Le regole della fatturazi
 
 ## Regole e controlli
 
-- Ogni salvataggio delle impostazioni operative e dei dati del frantoio scrive nei [Movimenti](/manuale/funzioni/controllo/movimenti/) l'evento delle impostazioni modificate con i soli nomi dei campi cambiati, mai i valori.
+- Ogni salvataggio delle impostazioni operative e dei dati del frantoio scrive nel [Registro attività](/manuale/funzioni/controllo/movimenti/) l'evento delle impostazioni modificate con i soli nomi dei campi cambiati, mai i valori.
 - Le impostazioni non si modificano senza rete.
 - Le regole che decidono avvisi, conferme e blocchi delle singole funzioni non sono qui: sono nelle [Regole amministrative](/manuale/amministrazione/regole-amministrative/).
 
-<!-- DA VERIFICARE: il salvataggio di Pesate e tara (PATCH /weighing-settings/, apps/backend/oilmill/views/settings_dashboard.py WeighingSettingsView) non scrive alcun evento nei Movimenti; segnalato come possibile mancanza. -->
+<!-- DA VERIFICARE: il salvataggio di Pesate e tara (PATCH /weighing-settings/, apps/backend/oilmill/views/settings_dashboard.py WeighingSettingsView) non scrive alcun evento nel Registro attività; segnalato come possibile mancanza. -->
 
 ## Problemi frequenti
 

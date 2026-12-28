@@ -10,7 +10,7 @@ sidebar:
 La pagina dei ricavi mostra, cliente per cliente, quanto vale la molitura di un periodo: i kg netti
 delle pesate validate per il prezzo al kg, più le altre righe delle partite (integrazioni al minimo,
 servizi, contenitori). Vale per un giorno o per qualsiasi periodo fino a 366 giorni, e si esporta in
-CSV per Excel. Dal menu apri **Ricavi Odierni**.
+CSV per Excel. Dal menu, in **Clienti e vendite**, apri **Ricavi di oggi**.
 
 Sono ricavi stimati: non dicono quanto il cliente ha pagato né cosa è stato certificato. Gli
 incassi del giorno sono in **Crediti aperti**, riquadro **Incassi di oggi** (vedi
@@ -27,7 +27,7 @@ incassi del giorno sono in **Crediti aperti**, riquadro **Incassi di oggi** (ved
 
 ## Scegliere il periodo
 
-1. Dal menu apri **Ricavi Odierni**. Si apre su oggi.
+1. Dal menu, in **Clienti e vendite**, apri **Ricavi di oggi**. Si apre su oggi.
 2. Premi **Oggi**, **Ieri** o **Settimana** (gli ultimi 7 giorni, oggi compreso), oppure scegli le
    date in **Dal** e **Al**.
 
@@ -96,7 +96,7 @@ pesate coinvolte: un amministratore riapre gli addebiti di quelle partite dalla 
 poi riprova.
 
 Il nuovo prezzo cambia la riga di molitura delle partite ancora aperte. Ogni pesata cambiata resta
-nei [Movimenti](/manuale/funzioni/controllo/movimenti/) con il prezzo di prima e quello nuovo.
+nel [Registro attività](/manuale/funzioni/controllo/movimenti/) con il prezzo di prima e quello nuovo.
 
 :::caution
 Il prezzo cambia tutte le pesate validate del cliente nel periodo scelto. Prima di applicarlo

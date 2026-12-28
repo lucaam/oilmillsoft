@@ -9,7 +9,7 @@ sidebar:
 
 Il libro soci elenca i soci della cooperativa con numero, categoria, stato, date di ammissione e uscita e capitale. Le quote registrano il capitale sottoscritto e versato di ogni socio. Lo tengono gli amministratori: sono dati personali ed economici, che il personale d'ufficio non vede nemmeno in lettura.
 
-Dal menu apri **Soci**, poi la scheda **Libro soci** o **Quote**. Le funzioni della cooperativa devono essere accese: vedi [Cooperativa](/manuale/funzioni/conto-proprio/cooperativa/).
+Dal menu, in **Amministrazione**, apri **Soci**, poi la scheda **Libro soci** o **Quote**. Le funzioni della cooperativa devono essere accese: vedi [Cooperativa](/manuale/funzioni/conto-proprio/cooperativa/).
 
 <!-- screenshot: cooperative-libro-soci | /cooperative?tab=members | admin | Il libro soci con numero, stato e capitale dei soci -->
 

@@ -9,7 +9,7 @@ sidebar:
 
 Il ristorno è la somma che l'assemblea della cooperativa delibera di restituire ai soci in proporzione agli scambi della campagna. La scheda **Ristorni** registra la delibera, la ripartisce tra i soci e, all'approvazione, scrive la parte a capitale nelle quote e la parte in denaro tra le voci da pagare. È solo degli amministratori.
 
-Dal menu apri **Soci**, poi la scheda **Ristorni**, e scegli la **Campagna**. Le funzioni della cooperativa devono essere accese: vedi [Cooperativa](/manuale/funzioni/conto-proprio/cooperativa/).
+Dal menu, in **Amministrazione**, apri **Soci**, poi la scheda **Ristorni**, e scegli la **Campagna**. Le funzioni della cooperativa devono essere accese: vedi [Cooperativa](/manuale/funzioni/conto-proprio/cooperativa/).
 
 <!-- screenshot: cooperative-ristorni | /cooperative?tab=ristorni | admin | Un ristorno ripartito tra i soci con la parte a capitale e la ritenuta -->
 

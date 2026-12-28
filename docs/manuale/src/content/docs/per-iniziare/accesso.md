@@ -15,12 +15,12 @@ tuo nome. Gli utenti li crea un amministratore: vedi [Utenti](/manuale/amministr
 
 ## Entrare con utente e password
 
-1. Apri l'indirizzo del programma. Compare **Accesso a OilMill**.
+1. Apri l'indirizzo del programma. Compare la pagina **Accedi**.
 2. Inserisci nome utente e password.
 3. Premi **Accedi**.
 
 Entri nella pagina iniziale del tuo ruolo: la **Dashboard** per l'ufficio e gli
-amministratori, la **Coda Attiva** per il tablet, la **Vista Tablet** per il mulettista, le
+amministratori, la **Coda** per il tablet, la **Vista tablet** per il mulettista, le
 **Impostazioni** per il visualizzatore.
 
 ## Entrare con l'SSO

@@ -9,7 +9,7 @@ sidebar:
 
 Nel conto proprio olive e olio diventano del frantoio. Le olive possono essere comprate oppure raccolte negli oliveti del frantoio. La pagina **Acquisti** raccoglie tutto il conto proprio: le olive assunte, le partite e le moliture del frantoio, l'olio sfuso comprato e venduto, i contratti, i documenti e i pagamenti dei fornitori. La usano il personale d'ufficio e gli amministratori.
 
-Dal menu apri **Acquisti**.
+Dal menu, in **Amministrazione**, apri **Acquisti**.
 
 <!-- screenshot: purchases-schede | /purchases?tab=intakes | admin | La pagina Acquisti con le sue schede -->
 

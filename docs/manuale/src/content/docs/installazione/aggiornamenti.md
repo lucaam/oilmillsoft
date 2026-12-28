@@ -60,7 +60,7 @@ Caddy tiene già occupata, e non riparte. Vedi
 ## Verificare
 
 - `docker compose ... ps`: `backend` `healthy`, gli altri `Up`.
-- Da un PC della LAN: accesso, una pagina con dati (**Pesate**, **Coda Attiva**), un salvataggio.
+- Da un PC della LAN: accesso, una pagina con dati (**Pesate**, **Coda**), un salvataggio.
 - Nella **Dashboard**, riquadro **Dispositivi**: bilancia e muletto visti da pochi minuti.
 - I log di `worker` e `beat` senza errori:
   ```sh

@@ -9,7 +9,7 @@ sidebar:
 
 Il [conferimento](/manuale/riferimento/glossario/) è la consegna con cui le olive del socio diventano della cooperativa. La scheda **Conferimenti** elenca quelli della campagna scelta; per gli amministratori mostra anche gli impegni di conferimento dei soci e la prevalenza mutualistica dell'esercizio sociale.
 
-Dal menu apri **Soci**, poi la scheda **Conferimenti**, e scegli la **Campagna**. Le funzioni della cooperativa devono essere accese: vedi [Cooperativa](/manuale/funzioni/conto-proprio/cooperativa/).
+Dal menu, in **Amministrazione**, apri **Soci**, poi la scheda **Conferimenti**, e scegli la **Campagna**. Le funzioni della cooperativa devono essere accese: vedi [Cooperativa](/manuale/funzioni/conto-proprio/cooperativa/).
 
 <!-- screenshot: cooperative-conferimenti | /cooperative?tab=contributions | admin | I conferimenti della campagna con la prevalenza e gli impegni dei soci -->
 

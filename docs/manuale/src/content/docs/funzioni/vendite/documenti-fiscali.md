@@ -14,7 +14,7 @@ tutti i documenti registrati e li collega agli incassi, alle partite e alle vend
 certificano. Le differenze diventano punti della
 [riconciliazione](/manuale/funzioni/clienti-e-pagamenti/riconciliazione/).
 
-Dal menu apri **Crediti aperti**, poi la scheda **Documenti fiscali**. La usa il personale
+Dal menu, in **Clienti e vendite**, apri **Crediti aperti**, poi la scheda **Documenti fiscali**. La usa il personale
 d'ufficio. Gli amministratori confermano gli "altri" documenti e stornano quelli sbagliati.
 
 <!-- screenshot: credits-documenti-fiscali | /credits | office | La scheda Documenti fiscali con l'elenco dei documenti e i filtri -->
@@ -189,7 +189,7 @@ controlla. Fino ad allora l'incasso che lo usa resta tra i punti **Incasso senza
 4. Conferma.
 
 Lo stato diventa **Confermato** e i punti di riconciliazione dei suoi incassi si chiudono. La
-conferma resta tra i [Movimenti](/manuale/funzioni/controllo/movimenti/) con il nome di chi l'ha
+conferma resta nel [Registro attività](/manuale/funzioni/controllo/movimenti/) con il nome di chi l'ha
 fatta. Puoi confermare anche dal punto della riconciliazione, con **Conferma documento**.
 
 ## Stornare un documento

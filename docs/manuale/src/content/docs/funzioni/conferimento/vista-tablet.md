@@ -7,7 +7,7 @@ sidebar:
 <!-- uc: UC-CON-01, UC-MOL-02 -->
 
 
-La **Vista Tablet Clienti** è l'elenco dei clienti pensato per lo scarico e la sala: si cerca un
+La **Vista tablet** è l'elenco dei clienti pensato per lo scarico e la sala: si cerca un
 cliente in pochi tocchi e, per chi registra le pesate, si apre la sua pesata. È la pagina iniziale
 del **Mulettista**; la usano anche il **Tablet** e il personale d'ufficio. Dal menu apri **Vista
 Tablet**.
@@ -18,7 +18,7 @@ Tablet**.
 
 | Azione | Superuser | Amministratore | Ufficio | Tablet | Mulettista | Visualizzatore |
 |---|---|---|---|---|---|---|
-| Aprire **Vista Tablet** e cercare i clienti | sì | sì | sì | sì | sì | — |
+| Aprire **Vista tablet** e cercare i clienti | sì | sì | sì | sì | sì | — |
 | **Nuova pesata** per un cliente | sì | sì | sì | — | sì | — |
 | Creare o modificare un cliente (pagina [Clienti](/manuale/funzioni/clienti-e-pagamenti/clienti/)) | sì | sì | sì | — | — | — |
 
@@ -62,7 +62,7 @@ riconoscerlo in coda.
 
 ## Lo schermo intero
 
-**Vista Tablet** e **Vista Pubblica** sono viste a schermo intero: al posto del menu normale hanno
+**Vista tablet** e **Vista pubblica** sono viste a schermo intero: al posto del menu normale hanno
 solo questi comandi:
 
 - **Indietro** e **Home**, che riporta alla pagina iniziale del ruolo;

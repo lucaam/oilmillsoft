@@ -10,7 +10,7 @@ sidebar:
 Il cliente lascia l'olio in [conto deposito](/manuale/riferimento/glossario/) nelle botti del
 frantoio e chiede di confezionarlo: per esempio 30 latte da 5 L. In questa pagina registri la
 richiesta, il confezionamento con il suo lotto e il documento di trasporto (DDT) con cui
-restituisci le confezioni. La usa il personale d'ufficio. Dal menu apri **Confezionamento**.
+restituisci le confezioni. La usa il personale d'ufficio. Dal menu, in **Cantina e produzione**, apri **Confezionamento**.
 
 Il percorso di una richiesta:
 
@@ -54,7 +54,7 @@ pagina.
 
 ### Dal conto deposito del cliente
 
-1. Dal menu apri **Clienti** e apri il cliente con **Modifica**.
+1. Dal menu, in **Clienti e vendite**, apri **Clienti** e apri il cliente con **Modifica**.
 2. Scegli la scheda **Conto deposito**: vedi la giacenza del cliente per botte.
 3. Premi **Confeziona**. Si apre **Nuova richiesta di confezionamento** con il cliente già
    indicato.

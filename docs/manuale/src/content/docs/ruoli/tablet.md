@@ -11,8 +11,8 @@ senza vedere prezzi, pagamenti e dati dell'ufficio.
 
 ## Cosa vedi quando entri
 
-Entri nella **Coda Attiva**. Nel menu hai anche **Prenotazioni**, **Vista Tablet**,
-**Vista Pubblica** e **Impostazioni**.
+Entri nella **Coda**. Nel menu hai anche **Prenotazioni**, **Vista tablet**,
+**Vista pubblica** e **Impostazioni**.
 
 Sul tablet conviene la **Modalità touch** (**Menu utente** → **Modalità touch**): pulsanti
 grandi e nessuna informazione nascosta nei tooltip. Vedi

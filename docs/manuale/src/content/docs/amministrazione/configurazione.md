@@ -9,7 +9,7 @@ sidebar:
 
 La pagina **Amministrazione** contiene la configurazione di sistema riservata al **Superuser**: nome e logo del frantoio, collegamento della bilancia, accesso SSO e canali email e SMS. Sono impostazioni che toccano la sicurezza e i collegamenti con l'esterno, per questo nemmeno l'**Amministratore** la vede.
 
-Dal menu apri **Configurazione**. La pagina è `/administration` e ha quattro schede: **Branding**, **Configurazione bilancia**, **Impostazioni SSO**, **Notifiche cliente**.
+Dal menu, in **Sistema**, apri **Configurazione**. La pagina è `/administration` e ha quattro schede: **Branding**, **Configurazione bilancia**, **Impostazioni SSO**, **Notifiche cliente**.
 
 <!-- screenshot: admin-configurazione | /administration | superuser | Le quattro schede della pagina di configurazione -->
 
@@ -140,7 +140,7 @@ Salva con **Salva notifiche cliente**. Un canale è attivo solo se è abilitato 
 
 ## Regole e controlli
 
-- Ogni salvataggio scrive nei [Movimenti](/manuale/funzioni/controllo/movimenti/) l'evento **Impostazioni modificate** con i soli nomi dei campi cambiati: mai i valori, mai i segreti.
+- Ogni salvataggio scrive nel [Registro attività](/manuale/funzioni/controllo/movimenti/) l'evento **Impostazioni modificate** con i soli nomi dei campi cambiati: mai i valori, mai i segreti.
 - Password, client secret e token non tornano mai dal server alla pagina.
 - I codici delle operazioni SIAN, anch'essi del solo superuser, non sono qui: sono nella pagina del [Registro SIAN](/manuale/funzioni/sian/registro/).
 

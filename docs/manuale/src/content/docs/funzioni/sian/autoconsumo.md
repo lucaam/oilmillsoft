@@ -15,7 +15,7 @@ cliente deve costituire il fascicolo tramite un CAA prima della molitura.
 La pagina **Autoconsumo** mostra, per ogni produttore e campagna, quanto olio ha ottenuto in
 questo frantoio, quanto ne ha molito altrove e quanto ne otterrà dalle olive già conferite. Al
 posto del file Excel tenuto a mano, il programma aggiorna i totali da solo e ferma la molitura
-secondo le regole del frantoio. Dal menu apri **Autoconsumo**.
+secondo le regole del frantoio. Dal menu, in **Amministrazione**, apri **Autoconsumo**.
 
 La usa il personale d'ufficio. Gli operatori della coda incontrano il controllo all'avvio della
 molitura; il mulettista può indicare il DDT del cliente sulle pesate.
@@ -197,7 +197,7 @@ l'avviso **Molenda senza fascicolo** lo anticipa. Vedi
 
 Se il cliente porta le olive con un proprio documento di trasporto, registralo sulla pesata.
 
-1. Dal menu apri **Pesate**.
+1. Dal menu, in **Lavorazione**, apri **Pesate**.
 2. Sulla pesata scegli **DDT del cliente**. Si apre **DDT del cliente, pesata n. ...**.
 3. Scrivi il **Numero del documento**, al massimo 40 caratteri.
 4. Indica la **Data del documento**: non futura, al massimo un anno fa, mai dopo il giorno della

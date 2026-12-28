@@ -37,8 +37,8 @@ Un account disattivato non entra e non fa nulla, qualunque sia il ruolo.
 | Ruolo | Pagina che si apre dopo l'accesso |
 |---|---|
 | Superuser, Amministratore, Ufficio | **Dashboard** |
-| Tablet | **Coda Attiva** |
-| Mulettista | **Vista Tablet** |
+| Tablet | **Coda** |
+| Mulettista | **Vista tablet** |
 | Visualizzatore | **Impostazioni** |
 
 Chi apre la **Dashboard** senza poterla vedere viene portato alla propria pagina iniziale.
@@ -62,13 +62,13 @@ S = Superuser, A = Amministratore, U = Ufficio, T = Tablet, M = Mulettista, V = 
 | **Prodotto finito** | `/products` | sì | sì | sì | — | — | — |
 | **Sottoprodotti** | `/byproducts` | sì | sì | sì | — | — | — |
 | **HACCP** | `/haccp` | sì | sì | sì | — | — | — |
-| **Coda Attiva** | `/queue` | sì | sì | sì | sì | — | — |
+| **Coda** | `/queue` | sì | sì | sì | sì | — | — |
 | **Prenotazioni** | `/bookings` | sì | sì | sì | sì | — | — |
-| **Movimenti** | `/audit` | sì | sì | sì | — | — | — |
-| **Vista Tablet** | `/tablet_customers` | sì | sì | sì | sì | sì | — |
-| **Vista Pubblica** | `/public_queue` | sì | sì | sì | sì | sì | sì |
+| **Registro attività** | `/audit` | sì | sì | sì | — | — | — |
+| **Vista tablet** | `/tablet_customers` | sì | sì | sì | sì | sì | — |
+| **Vista pubblica** | `/public_queue` | sì | sì | sì | sì | sì | sì |
 | **Impostazioni** | `/settings` | sì | sì | sì | sì | sì | sì |
-| **Ricavi Odierni** | `/revenue_today` | sì | sì | sì | — | — | — |
+| **Ricavi di oggi** | `/revenue_today` | sì | sì | sì | — | — | — |
 | **Listino** | `/price_list` | sì | sì | sì | — | — | — |
 | **Crediti aperti** | `/credits` | sì | sì | sì | — | — | — |
 | **Fatture elettroniche** | `/einvoices` | sì | sì | sì | — | — | — |
@@ -124,7 +124,7 @@ Ogni azione ha un nome tecnico (la "capability"), lo stesso nel programma e nel 
 | `charges.edit` | Addebiti della partita | personale d'ufficio |
 | `charges.reopen` | Riaprire gli addebiti chiusi | amministratori |
 | `delivery.record` | Consegna dell'olio, molenda, annullamento della consegna | personale d'ufficio |
-| `revenue.reprice` | Cambiare il prezzo delle pesate validate (**Ricavi Odierni**) | amministratori |
+| `revenue.reprice` | Cambiare il prezzo delle pesate validate (**Ricavi di oggi**) | amministratori |
 | `campaign_stats.read` | Statistiche per campagna | personale d'ufficio |
 
 ### Pagamenti, documenti e riconciliazione

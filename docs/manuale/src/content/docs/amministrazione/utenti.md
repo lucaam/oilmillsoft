@@ -9,7 +9,7 @@ sidebar:
 
 La pagina **Gestione Utenti** raccoglie gli account delle persone che lavorano con il programma. Ogni account ha un ruolo, che decide quali pagine vede e cosa può fare. La usano gli amministratori: **Superuser** e **Amministratore**.
 
-Dal menu apri **Utenti**. La pagina è `/users`.
+Dal menu, in **Sistema**, apri **Utenti**. La pagina è `/users`.
 
 <!-- screenshot: users-elenco | /users | admin | Elenco degli utenti con ruolo e stato -->
 
@@ -34,14 +34,14 @@ Un amministratore non vede **Superuser** tra i ruoli da assegnare né nel filtro
 | **Superuser** | il titolare: tutto quello che fa un amministratore, più la pagina **Configurazione**, i codici SIAN, le soglie di legge e gli altri superuser | **Dashboard** |
 | **Amministratore** | chi dirige l'ufficio: tutto l'ufficio, più listino, regole, utenti, annullamenti e rettifiche | **Dashboard** |
 | **Ufficio** | il personale d'ufficio: clienti, pesate, coda, molitura, pagamenti, documenti, registri | **Dashboard** |
-| **Tablet** | il tablet in sala: coda delle partite, prenotazioni, vista tablet | **Coda Attiva** |
-| **Mulettista** | chi scarica le olive: pesate e vista tablet dei clienti, senza prezzi | **Vista Tablet** |
+| **Tablet** | il tablet in sala: coda delle partite, prenotazioni, vista tablet | **Coda** |
+| **Mulettista** | chi scarica le olive: pesate e vista tablet dei clienti, senza prezzi | **Vista tablet** |
 | **Visualizzatore** | sola lettura: vista pubblica della coda e preferenze | **Impostazioni** |
 
 La tabella completa, pagina per pagina e azione per azione, è in [Permessi per ruolo](/manuale/riferimento/permessi/). Una parte delle azioni (correzione dell'olio, rettifiche delle giacenze, chiusura della riconciliazione, conferma del SIAN, storni) si può allargare dagli amministratori all'ufficio dalle [Regole amministrative](/manuale/amministrazione/regole-amministrative/#i-ruoli-configurabili).
 
 :::tip
-Un account per persona, anche per il tablet di sala se lo usa sempre la stessa persona. Il registro dei [Movimenti](/manuale/funzioni/controllo/movimenti/) scrive l'operatore con il suo username: un account condiviso non dice più chi ha fatto cosa.
+Un account per persona, anche per il tablet di sala se lo usa sempre la stessa persona. Il [Registro attività](/manuale/funzioni/controllo/movimenti/) scrive l'operatore con il suo username: un account condiviso non dice più chi ha fatto cosa.
 :::
 
 ## Creare un utente
@@ -75,7 +75,7 @@ Se la persona entra con l'SSO, il ruolo arriva dai gruppi del provider a ogni ac
 
 ## Disattivare e riattivare un account
 
-Disattiva l'account di chi non lavora più al frantoio o non deve entrare per un periodo. L'account resta, con il suo nome nei Movimenti e nei documenti.
+Disattiva l'account di chi non lavora più al frantoio o non deve entrare per un periodo. L'account resta, con il suo nome nel Registro attività e nei documenti.
 
 1. Sulla riga seleziona **Disattiva**.
 2. Conferma: "Disattivare l'utente ... ? Le sue sessioni vengono chiuse.".
@@ -145,7 +145,7 @@ Se è spenta **Consenti l'accesso locale (utente e password) quando l'SSO è att
 
 - Tentativi di accesso sbagliati: dopo 10 password sbagliate in 15 minuti per lo stesso username dallo stesso indirizzo, quell'indirizzo resta bloccato per quell'account fino alla fine dei 15 minuti. Dopo 50 da qualunque indirizzo l'account è bloccato per tutti, sempre per 15 minuti. Il messaggio è "Troppi tentativi di accesso: riprova tra qualche minuto.". Dalla pagina non si sblocca: il tecnico usa il comando `unlock_login`, vedi [Comandi](/manuale/riferimento/comandi/). Una password giusta azzera il conteggio.
 - Offline: la gestione degli utenti non funziona senza rete. I pulsanti restano disattivati con "Gestione utenti non disponibile offline".
-- Registro: ogni creazione, cambio di ruolo, attivazione, nuova password ed eliminazione finisce nei [Movimenti](/manuale/funzioni/controllo/movimenti/), con l'operatore. La password non viene mai registrata.
+- Registro: ogni creazione, cambio di ruolo, attivazione, nuova password ed eliminazione finisce nel [Registro attività](/manuale/funzioni/controllo/movimenti/), con l'operatore. La password non viene mai registrata.
 
 ## Problemi frequenti
 

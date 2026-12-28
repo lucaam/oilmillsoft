@@ -14,9 +14,19 @@ programma sta cambiando: qui trovi le funzioni, non la loro posizione sullo sche
 
 ## Il menu
 
-Il menu elenca solo le pagine che il tuo ruolo può aprire: due colleghi con ruoli diversi
-vedono menu diversi. Per esempio il **Mulettista** vede **Pesate**, **Vista Tablet**,
-**Vista Pubblica** e **Impostazioni**. L'elenco completo per ruolo è in
+Il menu è diviso in cinque sezioni ed elenca solo le pagine che il tuo ruolo può aprire: due
+colleghi con ruoli diversi vedono menu diversi.
+
+| Sezione | Pagine |
+|---|---|
+| **Lavorazione** | **Dashboard**, **Pesate**, **Coda**, **Prenotazioni**, **Vista tablet**, **Vista pubblica** |
+| **Clienti e vendite** | **Clienti**, **Crediti aperti**, **Fatture elettroniche**, **Banco**, **Listino**, **Ricavi di oggi** |
+| **Cantina e produzione** | **Botti**, **Qualità**, **Confezionamento**, **Prodotto finito**, **Sottoprodotti**, **HACCP** |
+| **Amministrazione** | **Registro SIAN**, **Riconciliazione**, **Autoconsumo**, **Acquisti**, **Soci**, **Statistiche** |
+| **Sistema** | **Utenti**, **Regole amministrative**, **Modelli di notifica**, **Registro attività**, **Impostazioni**, **Configurazione** |
+
+Nel manuale una pagina si apre così: "Dal menu, in **Lavorazione**, apri **Coda**." Per esempio il **Mulettista** vede **Pesate**, **Vista tablet**,
+**Vista pubblica** e **Impostazioni**. L'elenco completo per ruolo è in
 [Permessi per ruolo](/manuale/riferimento/permessi/).
 
 Sugli schermi piccoli il menu si apre con **Apri navigazione**; sul computer puoi nasconderlo
@@ -111,7 +121,7 @@ modificano solo gli amministratori: vedi [Impostazioni del frantoio](/manuale/am
 
 ## Le viste a schermo intero
 
-La **Vista Tablet** e la **Vista Pubblica** occupano tutto lo schermo, senza menu: sono fatte
+La **Vista tablet** e la **Vista pubblica** occupano tutto lo schermo, senza menu: sono fatte
 per i tablet e per la TV della sala. Vedi [Vista tablet](/manuale/funzioni/conferimento/vista-tablet/)
 e [Schermi pubblici](/manuale/funzioni/conferimento/schermi-pubblici/).
 
