@@ -1,10 +1,12 @@
 """DomainError and the API's exception handler (oilmill.errors), with the helpers of views/common
 that raise it."""
 
+import re
 import uuid
 
 import pytest
-from rest_framework.exceptions import NotFound
+from django.core.cache import cache
+from rest_framework.exceptions import NotFound, Throttled
 from rest_framework.request import Request
 from rest_framework.test import APIRequestFactory
 from rest_framework.views import APIView
@@ -87,11 +89,21 @@ def test_every_standard_drf_error_of_the_api_carries_its_code(client, monkeypatc
     assert (malformed.status_code, malformed.json()["code"]) == (400, "parse_error")
     unsupported = client.post("/api/v1/auth/login/", "utente", content_type="text/plain")
     assert (unsupported.status_code, unsupported.json()["code"]) == (415, "unsupported_media_type")
+    cache.clear()  # the requests above are in the login throttle's history
     monkeypatch.setattr(LoginRateThrottle, "rate", "1/min", raising=False)
     client.logout()
     post(client, "/api/v1/auth/login/", {"username": "nessuno", "password": "x"})
     throttled = post(client, "/api/v1/auth/login/", {"username": "nessuno", "password": "x"})
     assert (throttled.status_code, throttled.json()["code"]) == (429, "throttled")
+    assert re.fullmatch(r"Troppe richieste: riprova tra \d+ secondi\.", throttled.json()["detail"])
+
+
+def test_a_throttled_request_is_told_in_italian_when_to_retry():
+    for error, detail in ((Throttled(wait=59.2), "Troppe richieste: riprova tra 60 secondi."),
+                          (Throttled(wait=0.4), "Troppe richieste: riprova tra 1 secondo."),
+                          (Throttled(), "Troppe richieste: riprova più tardi.")):
+        response = Refusing.as_view(error=error)(factory.get("/"))
+        assert (response.status_code, response.data) == (429, {"detail": detail, "code": "throttled"})
 
 
 def test_the_field_errors_of_a_validation_stay_as_they_are(client):

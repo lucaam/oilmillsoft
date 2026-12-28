@@ -6,7 +6,9 @@ A service refuses an operation by raising a ``DomainError`` subclass: the API an
 codes, amounts as strings), never personal data.
 """
 
-from rest_framework.exceptions import ValidationError
+import math
+
+from rest_framework.exceptions import Throttled, ValidationError
 from rest_framework.response import Response
 from rest_framework.views import exception_handler as drf_exception_handler
 
@@ -46,4 +48,13 @@ def exception_handler(exc, context):
     detail = response.data.get("detail")
     if detail is not None and "code" not in response.data:
         response.data["code"] = getattr(detail, "code", None) or getattr(exc, "default_code", "error")
+    if isinstance(exc, Throttled):  # DRF's Italian text leaves the wait in English
+        response.data["detail"] = _throttled_detail(exc.wait)
     return response
+
+
+def _throttled_detail(wait):
+    if wait is None:
+        return "Troppe richieste: riprova più tardi."
+    seconds = max(1, math.ceil(wait))
+    return f"Troppe richieste: riprova tra {seconds} {'secondo' if seconds == 1 else 'secondi'}."
