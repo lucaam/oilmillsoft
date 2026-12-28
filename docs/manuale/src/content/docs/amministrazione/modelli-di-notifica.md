@@ -4,6 +4,8 @@ description: I testi delle email e degli SMS ai clienti (olio pronto, riepilogo 
 sidebar:
   order: 6
 ---
+<!-- uc: UC-COM-02 -->
+
 
 La pagina **Modelli di notifica** contiene i testi delle email e degli SMS che il programma manda ai clienti: uno per evento, canale e lingua. Gli amministratori, **Superuser** e **Amministratore**, li correggono e li provano su una partita vera prima di salvarli.
 
@@ -63,7 +65,7 @@ Solo questi segnaposto sono ammessi, e ognuno solo negli eventi indicati. I valo
 | `{oil_kg}`, `{oil_liters}` | L'olio prodotto in kg e in litri | olio pronto |
 | `{yield_percent}` | La resa in percentuale | olio pronto |
 | `{completed_at}` | Data e ora del completamento della molitura | olio pronto |
-| `{portal_url}` | Il link alla pagina della partita, quella del QR della ricevuta | olio pronto |
+| `{portal_url}` | Il link alla pagina della partita: quello del QR della ricevuta della prima pesata, che si apre con il PIN di quella ricevuta | olio pronto |
 | `{amount_due}` | L'importo da saldare della partita | riepilogo |
 | `{due_date}` | La scadenza | riepilogo |
 | `{open_total}` | Il totale aperto del cliente su tutte le partite | riepilogo |

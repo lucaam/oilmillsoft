@@ -4,6 +4,8 @@ description: Il piano di spandimento delle acque di vegetazione e delle sanse um
 sidebar:
   order: 3
 ---
+<!-- uc: UC-SOT-04 -->
+
 
 Le acque di vegetazione e le sanse umide si possono spandere sui terreni agricoli come
 ammendanti, alle condizioni della L. 574/1996: comunicazione al sindaco almeno 30 giorni prima,
@@ -60,7 +62,9 @@ pagina non si modificano.
 L'impianto dipende dalle linee di lavorazione attive e dal loro sistema di estrazione, indicato in
 [Qualità](/manuale/funzioni/molitura/qualita/): la pressa è un impianto a ciclo tradizionale, le
 centrifughe a ciclo continuo, entrambe un impianto misto. Senza il sistema di estrazione
-l'impianto è "non determinato".
+l'impianto è "non determinato". Il **Percolamento** non ha un ciclo: con una sola linea attiva a
+percolamento l'impianto è "non determinato" e ogni spandimento è rifiutato, anche delle acque delle
+altre linee. Quale ciclo assegnargli è una domanda per il consulente ambientale.
 
 <!-- screenshot: spandimento-regole | /byproducts?tab=spreading | office | Le regole in vigore e i terreni del piano di spandimento -->
 
@@ -132,7 +136,10 @@ con spandimenti registrati non si ritira: annulla prima gli spandimenti.
    - **Dichiaro che il terreno non è gelato, innevato, saturo d'acqua né inondato (lett. e)**.
 8. Premi **Salva**. Compare "Spandimento registrato", con gli eventuali avvisi.
 
-Le acque escono dal contenitore. **Esporta CSV** scarica il registro degli spandimenti.
+Le acque escono dal contenitore. Con **Nessun contenitore** lo spandimento si registra, ma le
+acque non escono da nessun contenitore: giacenza ed età delle vasche restano quelle di prima e il
+punto **Acque stoccate oltre 30 giorni** resta aperto. Per le acque del frantoio scegli sempre il
+contenitore di provenienza. **Esporta CSV** scarica il registro degli spandimenti.
 
 Le due dichiarazioni sono condizioni del giorno, non del terreno: vanno ripetute a ogni
 spandimento. Senza entrambe lo spandimento è rifiutato.
@@ -227,7 +234,9 @@ nuova.
 
 **"Le regole della regione non definiscono un limite per questo materiale e questo impianto."**
 Con le regole nazionali lo spandimento delle sanse umide non è ammesso; oppure l'impianto è "non
-determinato": indica il sistema di estrazione delle linee in Qualità.
+determinato": indica il sistema di estrazione delle linee in Qualità. Con una linea attiva a
+**Percolamento** l'impianto resta "non determinato" anche con il sistema indicato (vedi
+[Prima di iniziare: la regione](#prima-di-iniziare-la-regione)).
 
 **"Una comunicazione per comune: il terreno è di un altro comune."** Prepara una comunicazione
 separata per ogni comune.

@@ -4,6 +4,8 @@ description: Botti e serbatoi dell'olio, giacenze per proprietario, ritiri, trav
 sidebar:
   order: 2
 ---
+<!-- uc: UC-OLI-03 -->
+
 
 La pagina delle botti mostra quanto olio c'è in ogni botte, di chi è e come si è mosso. Da qui
 l'ufficio registra i ritiri dal deposito e i travasi; gli amministratori registrano perdite e

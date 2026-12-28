@@ -4,6 +4,8 @@ description: Creare e correggere l'anagrafica dei clienti, con i consensi agli a
 sidebar:
   order: 1
 ---
+<!-- uc: UC-CLI-01, UC-CLI-02, UC-CLI-04 -->
+
 
 L'anagrafica dei clienti che portano olive al frantoio. Pesate, partite, crediti e documenti
 fiscali rimandano tutti a un cliente: un dato sbagliato qui finisce nella ricevuta, nella fattura
@@ -68,6 +70,14 @@ pagina; il testo cercato no, perché può contenere dati personali.
 
 **Annulla** (l'annullamento dell'ultima azione, vedi [Interfaccia](/manuale/per-iniziare/interfaccia/))
 elimina il cliente appena creato, finché nessuno lo ha usato.
+
+:::caution
+Il numero automatico riparte dal più alto tra i numeri già usati, letto dalla prima sequenza di
+cifre di ogni numero. Un numero scritto a mano come «C-2026-7» vale 2026: il cliente creato dopo
+riceve 2027. Da quando il programma ha assegnato quel numero la numerazione non torna più indietro,
+nemmeno se correggi o elimini il cliente «C-2026-7». Nei numeri scritti a mano non mettere anni o
+altri codici: la prima sequenza di cifre deve essere il numero progressivo del cliente.
+:::
 
 :::note
 Chi registra le pesate, anche il **Mulettista**, può creare un cliente al volo con solo nome e
@@ -237,13 +247,19 @@ fiscale e della partita IVA. Il carattere di controllo sbagliato non blocca: il 
 **Da correggere**.
 
 **Doppioni.** Il programma non impedisce due clienti con lo stesso codice fiscale o la stessa
-partita IVA. Prima di creare un cliente cercalo per codice fiscale o partita IVA in **Cerca
-clienti**. Un cliente creato senza rete non diventa due clienti se la risposta del server si perde:
+partita IVA, e non unisce due clienti: le due schede restano separate, ognuna con le sue pesate,
+partite, crediti e documenti. Prima di creare un cliente cercalo per codice fiscale o partita IVA in
+**Cerca clienti**. Se un doppione c'è già, usa da lì in avanti una sola scheda; il doppione senza
+pesate, partite né documenti si elimina. Un cliente creato senza rete non diventa due clienti se la risposta del server si perde:
 l'invio ripetuto viene riconosciuto.
 
 **Commerciante di olive.** Per chi compra olive dai produttori e le conferisce, ogni consegna
 richiede l'ora del primo acquisto dai produttori: le olive vanno conferite entro sei ore (DM MASAF
 18/9/2024).
+
+**Richieste sui dati personali.** Il programma non anonimizza un cliente con storico e non esporta
+i dati di un cliente: una richiesta di accesso o di cancellazione si gestisce fuori dal programma,
+con il consulente privacy. Si elimina solo un cliente senza pesate, partite né documenti.
 
 **Registro delle modifiche.** Ogni creazione, modifica ed eliminazione resta nei
 [Movimenti](/manuale/funzioni/controllo/movimenti/) con chi l'ha fatta. Della modifica il registro
@@ -252,7 +268,12 @@ tiene i nomi dei campi cambiati, mai i valori.
 ## Problemi frequenti
 
 **"Un cliente con pesate non si può eliminare."** Il cliente ha pesate, partite o documenti.
-Lascialo in anagrafica; se è un doppione, correggi i dati dell'altro cliente.
+Lascialo in anagrafica. Se è un doppione, non c'è modo di unirlo all'altro: usa per il lavoro nuovo
+una sola delle due schede.
+
+**La numerazione automatica ha fatto un salto in avanti.** Qualcuno ha scritto a mano un numero
+cliente con un anno o un codice (per esempio «C-2026-7»): il numero automatico riparte da quelle
+cifre. Il salto non si annulla (vedi [Creare un cliente](#creare-un-cliente)).
 
 **"Il cliente … è cambiato nel frattempo: scegli i valori da tenere."** Un altro ufficio ha
 salvato lo stesso cliente mentre lo modificavi. Si apre da sola la finestra del conflitto: scegli

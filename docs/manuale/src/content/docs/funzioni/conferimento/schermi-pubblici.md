@@ -4,6 +4,8 @@ description: La TV della coda, la pagina della pesata aperta dal QR, lo sblocco 
 sidebar:
   order: 6
 ---
+<!-- uc: UC-MOL-03, UC-COM-01 -->
+
 
 I clienti seguono la lavorazione delle loro olive senza account, da quattro schermi:
 
@@ -193,6 +195,10 @@ telefono tiene solo un accesso valido 30 minuti.
 - un tentativo riuscito non azzera i contatori: li azzerano solo una nuova copia cliente (nuovo
   PIN) o la rigenerazione del link.
 
+Il QR della TV è lo stesso link della ricevuta della prima pesata della partita, con gli stessi
+contatori. Chiunque in sala lo inquadri e sbagli il PIN o la data di nascita consuma i tentativi di
+quella ricevuta e può bloccare l'accesso del cliente.
+
 A ogni blocco l'ufficio riceve la notifica **Link di una ricevuta bloccato** e rimedia con
 [Rigenera link pubblico](/manuale/funzioni/conferimento/ricevute-e-provenienza/#rigenerare-il-link-pubblico)
 e una nuova copia cliente.
@@ -226,6 +232,16 @@ una copia cliente, oppure il link è stato rigenerato dopo. Stampa la copia clie
 
 **«PIN non corretto».** Il cliente ha una ricevuta vecchia, ristampata dopo. Controlla che usi
 l'ultima copia cliente.
+
+**Il PIN giusto non funziona dal QR della TV o dal link del messaggio «olio pronto».** Ogni PIN vale
+solo sul link della sua pesata. La TV e il messaggio «olio pronto» aprono la prima pesata della
+partita: il PIN stampato sulla ricevuta di una pesata successiva lì è sbagliato, e i tentativi
+falliti contano sulla ricevuta della prima pesata. Il cliente inquadri il QR della ricevuta che
+porta quel PIN: l'area cliente mostra comunque tutta la partita.
+
+**La TV mostra «Pronto» per una partita che in coda non c'è più.** La partita è pronta da più di
+due giorni senza ritiro ed è finita nell'**Archivio** della coda, mentre la TV la mostra finché non è
+ritirata. Vedi [Coda](/manuale/funzioni/conferimento/coda/#la-bacheca).
 
 **La TV mostra «Dati non aggiornati».** Vedi [Rimettere la TV in funzione](#rimettere-la-tv-in-funzione).
 

@@ -4,6 +4,8 @@ description: I registri dell'autocontrollo, le non conformità con le azioni cor
 sidebar:
   order: 4
 ---
+<!-- uc: UC-QUA-04 -->
+
 
 Il frantoio è un'impresa alimentare: applica procedure basate sui principi [HACCP](/manuale/riferimento/glossario/), con documenti e
 registrazioni adeguati alla sua natura e alle sue dimensioni, conservati per un periodo adeguato

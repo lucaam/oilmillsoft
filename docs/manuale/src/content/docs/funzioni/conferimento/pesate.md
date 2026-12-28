@@ -4,6 +4,8 @@ description: Registrare le pesate delle olive a mano o dalla bilancia e dal mule
 sidebar:
   order: 1
 ---
+<!-- uc: UC-CON-01, UC-CON-02 -->
+
 
 Ogni conferimento di olive è una pesata: lordo, tara e netto, con il cliente e il momento in cui
 è stata fatta. Le pesate arrivano dalla bilancia, dal muletto o si registrano a mano; l'ufficio
@@ -130,6 +132,11 @@ elimina la pesata prima di validarla e registrala a mano.
 
 Il cliente si cambia solo finché la pesata non è validata e non è in una partita. Per cambiarlo
 dopo, annulla prima la validazione o togli la partita dalla coda.
+
+Il cambio di cliente non tocca il QR e il PIN della ricevuta. Se avevi già stampato la copia
+cliente per il cliente sbagliato, quel PIN apre ancora l'area cliente della pesata, ora del cliente
+giusto. Dopo il cambio usa **Rigenera link pubblico** e stampa una nuova copia cliente (vedi
+[Ricevute e provenienza](/manuale/funzioni/conferimento/ricevute-e-provenienza/#rigenerare-il-link-pubblico)).
 
 ## Validare una pesata
 

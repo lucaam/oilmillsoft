@@ -4,6 +4,8 @@ description: Il confronto per partita di olive, olio, SIAN, dovuto, incassato e 
 sidebar:
   order: 6
 ---
+<!-- uc: UC-PAG-06 -->
+
 
 La riconciliazione mette uno accanto all'altro, per ogni partita molita, quello che dovrebbe
 tornare: olive e olio misurati, olio registrato nel SIAN, importo dovuto, incassato e certificato
@@ -114,7 +116,13 @@ giusto così.
 2. Scrivi il **Motivo**, da 10 a 200 caratteri, senza dati personali, e conferma.
 
 Un punto chiuso resta chiuso anche alle scansioni successive. Se la stessa condizione ricompare dopo
-che il punto si era risolto da solo, si apre un punto nuovo. Chi chiude, quando e con quale motivo
+che il punto si era risolto da solo, si apre un punto nuovo.
+
+:::caution
+Un punto chiuso a mano non si riapre più per lo stesso oggetto. Se chiudi un **Incasso senza
+documento** e poi colleghi un documento che viene stornato, l'incasso resta senza documento e nessun
+punto lo segnala. Chiudi un incasso senza documento solo quando sai che non avrà mai un documento.
+::: Chi chiude, quando e con quale motivo
 resta nei [Movimenti](/manuale/funzioni/controllo/movimenti/).
 
 ## Ricalcolare i punti
@@ -170,9 +178,11 @@ certifica solo dopo la conferma di un amministratore (**Conferma documento**).
 
 **Non vedo il pulsante Chiudi.** Per regola chiudono i punti solo gli amministratori.
 
-**"Ci sono punti di riconciliazione aperti che bloccano la consegna."** Il cliente ha un punto
-aperto di un tipo impostato su **Blocca la consegna**: risolvilo o chiudilo, poi registra la
-consegna.
+**"Ci sono punti di riconciliazione aperti su questa partita: chiudili prima della consegna."** Il
+cliente ha un punto aperto di un tipo impostato su **Blocca la consegna**. Il messaggio dice «su
+questa partita», ma il blocco vale per tutti i punti aperti del cliente, anche di altre partite, di
+incassi o di documenti. Cerca in **Punti aperti** i punti del cliente, risolvili o chiudili, poi
+registra la consegna.
 
 ## Vedi anche
 

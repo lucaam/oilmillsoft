@@ -4,6 +4,8 @@ description: Collegare l'indicatore della bilancia al lettore socket-reader via 
 sidebar:
   order: 6
 ---
+<!-- uc: UC-ACC-05 -->
+
 
 Il servizio `socket-reader` (profilo `scale`) legge i frame dell'indicatore della bilancia
 (famiglia EGT/Extrim) e trasforma ogni carico in una [pesata](/manuale/riferimento/glossario/).

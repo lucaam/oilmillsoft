@@ -4,6 +4,8 @@ description: Registrare, collegare, confermare e stornare i documenti che certif
 sidebar:
   order: 1
 ---
+<!-- uc: UC-PAG-05 -->
+
 
 Ogni incasso del frantoio e ogni [partita](/manuale/riferimento/glossario/) consegnata vanno
 certificati da un documento fiscale. Può essere il documento commerciale stampato dal

@@ -4,6 +4,8 @@ description: Il conto proprio del frantoio, cioè olive e olio comprati, partite
 sidebar:
   order: 1
 ---
+<!-- uc: UC-PRP-01, UC-PRP-02, UC-PRP-03, UC-PRP-04, UC-PRP-05 -->
+
 
 Nel conto proprio olive e olio diventano del frantoio. Le olive possono essere comprate oppure raccolte negli oliveti del frantoio. La pagina **Acquisti** raccoglie tutto il conto proprio: le olive assunte, le partite e le moliture del frantoio, l'olio sfuso comprato e venduto, i contratti, i documenti e i pagamenti dei fornitori. La usano il personale d'ufficio e gli amministratori.
 

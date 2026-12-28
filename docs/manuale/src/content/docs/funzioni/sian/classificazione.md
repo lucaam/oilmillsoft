@@ -4,6 +4,8 @@ description: Registrare la categoria dell'olio dopo l'analisi (T10, O0, T11, O1)
 sidebar:
   order: 4
 ---
+<!-- uc: UC-SIA-03, UC-QUA-01 -->
+
 
 La molitura registra l'olio come **Olio in attesa di classificazione** (T0A e T0B: guida SIAN v6
 p. 77). Dopo l'analisi l'ufficio registra la categoria dell'olio di un proprietario in una botte:

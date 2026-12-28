@@ -4,6 +4,8 @@ description: Cosa si può fare quando la rete o il server non rispondono, come p
 sidebar:
   order: 4
 ---
+<!-- uc: UC-ACC-03 -->
+
 
 In frantoio la rete può cadere, soprattutto allo scarico e in sala. Il programma continua a
 funzionare per le operazioni di tutti i giorni: le salva sul dispositivo e le invia appena il

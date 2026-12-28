@@ -4,6 +4,8 @@ description: Tara delle cassette, capienza e tempi della molitura, prezzi di ris
 sidebar:
   order: 3
 ---
+<!-- uc: UC-ACC-04 -->
+
 
 La pagina **Impostazioni** ha due parti. Le **Preferenze personali** valgono per ogni utente e sono descritte in [Interfaccia](/manuale/per-iniziare/interfaccia/). Questa pagina descrive le altre sezioni, che valgono per tutto il frantoio e che vedono e modificano solo gli amministratori: **Superuser** e **Amministratore**.
 
@@ -66,7 +68,7 @@ Il SIAN usa i kg: i litri sono un dato di comodo calcolato con la densità. Il v
 | **Prezzo socio** | 0,00 €/kg | Prezzo di molitura di riserva per i clienti soci. |
 | **Prezzo non socio** | 0,00 €/kg | Prezzo di molitura di riserva per gli altri clienti. |
 
-Il prezzo della molitura viene dal [Listino](/manuale/funzioni/clienti-e-pagamenti/listino/): questi due valori si usano solo quando nel giorno della pesata non c'è un listino in vigore con una voce di molitura attiva. Il prezzo si fissa quando la pesata viene registrata, anche quelle della bilancia e del muletto, e alla validazione solo se la pesata è ancora senza prezzo: cambiare il cliente non lo ricalcola (vedi [Pesate](/manuale/funzioni/conferimento/pesate/)).
+Il prezzo della molitura viene dal [Listino](/manuale/funzioni/clienti-e-pagamenti/listino/): questi due valori si usano solo quando nel giorno della pesata non c'è un listino in vigore con una voce di molitura attiva. Con i valori di default quelle pesate hanno la molitura a 0,00 € e il programma non lo segnala. Il prezzo si fissa quando la pesata viene registrata, anche quelle della bilancia e del muletto, e alla validazione solo se la pesata è ancora senza prezzo: cambiare il cliente non lo ricalcola (vedi [Pesate](/manuale/funzioni/conferimento/pesate/)).
 
 ## Coda, archivio e storico
 
@@ -80,7 +82,7 @@ Le partite pronte o ritirate da oltre 2 giorni finiscono nell'archivio della cod
 | **Conservazione dello storico azioni** | 30 giorni | Dopo quanti giorni gli eventi del registro [Movimenti](/manuale/funzioni/controllo/movimenti/) vengono cancellati. 0 = conserva tutto. |
 
 :::caution
-La conservazione dello storico cancella davvero. Ogni notte alle 3:15 il programma elimina gli eventi più vecchi del numero di giorni indicato, compresi quelli di conferme SIAN, correzioni dell'olio, storni e cambi di ruolo. Prima di lasciare il valore di 30 giorni decidi con il consulente per quanto tempo devi poter dire chi ha fatto cosa. Vedi [Movimenti](/manuale/funzioni/controllo/movimenti/#conservazione).
+La conservazione dello storico cancella davvero. Ogni notte alle 3:15 il programma elimina gli eventi più vecchi del numero di giorni indicato. Restano, perché hanno una tabella propria, le correzioni dell'olio, gli incassi stornati, le conferme SIAN attuali con chi le ha date, rettifiche, invii ed esiti. Si perdono invece le modifiche delle bozze SIAN con il motivo, gli avvisi accettati alla conferma e il motivo del ritardo con l'attestazione AGEA, le conferme ritirate, gli scaricamenti del file SIAN, le pesate eliminate con il numero della ricevuta, la storia di regole e soglie e i cambi di ruolo. Prima di lasciare il valore di 30 giorni decidi con il consulente per quanto tempo devi poter dire chi ha fatto cosa. Vedi [Movimenti](/manuale/funzioni/controllo/movimenti/#conservazione).
 :::
 
 ## Vista pubblica

@@ -4,6 +4,8 @@ description: Comprare olio sfuso da un fornitore o da un cliente, vendere l'olio
 sidebar:
   order: 3
 ---
+<!-- uc: UC-PRP-03, UC-PRP-04 -->
+
 
 Il frantoio compra olio sfuso da un fornitore, oppure compra l'olio che un cliente ha in deposito o che ha appena molito. Vende poi l'olio sfuso delle sue botti a imprese, lo mette in deposito presso terzi o lo sposta in un'altra sede. Ogni operazione muove le botti del frantoio e prepara le righe del [registro SIAN](/manuale/funzioni/sian/registro/).
 

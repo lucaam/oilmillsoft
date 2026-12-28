@@ -4,6 +4,8 @@ description: Calendari delle linee, slot e chiusure, prenotazioni dell'ufficio e
 sidebar:
   order: 4
 ---
+<!-- uc: UC-CON-05, UC-CON-06 -->
+
 
 La prenotazione assegna a un cliente uno slot di molitura su una linea, con i kg di olive che
 pensa di portare. All'arrivo il **Tablet** o l'ufficio registrano l'arrivo e la prenotazione
@@ -266,10 +268,16 @@ massimo tre prenotazioni attive.
 
 **Assenze.** Due ore dopo la fine dello slot, una prenotazione confermata senza arrivo diventa
 **Assente**. Un contatto con troppe assenze nella campagna (regola **Assenze dopo cui conferma
-l'ufficio**) passa alla conferma dell'ufficio. Il cliente riceve la stessa risposta di chiunque
-altro; l'ufficio vede l'avviso **Questo contatto è risultato assente N volte in questa campagna.**
-In modalità **Automatica** la sua prenotazione resta trattenuta per l'ufficio, anche se al cliente
-risulta confermata: l'ufficio la conferma o la annulla.
+l'ufficio**) passa alla conferma dell'ufficio, che vede l'avviso **Questo contatto è risultato
+assente N volte in questa campagna.** Il cliente può accorgersene:
+
+- in modalità **Automatica** la pagina gli mostra la prenotazione confermata, ma finché l'ufficio
+  non la conferma non riceve il messaggio di conferma né il promemoria del giorno prima, e la
+  prenotazione non diventa mai **Assente**;
+- con **Codice al contatto**, dopo il codice giusto la pagina dice che la richiesta aspetta il
+  frantoio, mentre per gli altri la prenotazione risulta subito confermata.
+
+Conferma o annulla presto le prenotazioni trattenute.
 
 **Messaggi al contatto.** Il codice di verifica, la conferma, il promemoria del giorno prima
 (alle 17) e l'annullamento sono messaggi di servizio della prenotazione, mai pubblicitari. I testi

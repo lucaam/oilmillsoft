@@ -4,6 +4,8 @@ description: Formare le partite, seguirle nella bacheca dalla coda al ritiro, av
 sidebar:
   order: 3
 ---
+<!-- uc: UC-MOL-01, UC-MOL-02 -->
+
 
 La coda raccoglie le [partite](/manuale/riferimento/glossario/) da molire e le segue fino al
 ritiro dell'olio. Una partita è l'insieme delle pesate di **un solo cliente** che si moliscono
@@ -69,7 +71,14 @@ codice o nome…** (numero della partita, numero o nome del cliente) e **Azzera 
 La scheda **Archivio** elenca le partite completate o ritirate da più di due giorni, con i filtri
 **Pronte** e **Ritirate** e la ricerca. Quante ne mostra lo decidono le
 [Impostazioni](/manuale/amministrazione/impostazioni/) (**Archivio: criterio**, ultimi N giorni
-o ultime N partite).
+o ultime N partite). L'archivio è in sola lettura: le sue righe non hanno azioni.
+
+:::caution
+Anche una partita **Pronte** che nessuno ha segnato ritirata finisce nell'**Archivio** due giorni
+dopo la sua ultima modifica. Da lì non si registra la consegna, non si segna il ritiro e non si
+avvisa il cliente, mentre la TV continua a mostrarla **Pronto**. Segna il ritiro, o registra la
+consegna, entro due giorni dal completamento.
+:::
 
 ## La partita e il suo numero
 
@@ -171,6 +180,9 @@ di provenienza diversa), il rifiuto compare sul campo e la partita resta in moli
 
 Un saldo aperto non blocca il ritiro, salvo che le regole del frantoio blocchino il ritiro dal
 tablet: vedi [Pagamenti e crediti](/manuale/funzioni/clienti-e-pagamenti/pagamenti-e-crediti/).
+**Segna ritirata** non controlla nemmeno che l'olio sia registrato: una partita completata senza
+olio va registrata prima del ritiro (vedi
+[Completare senza olio](/manuale/funzioni/molitura/molitura/#completare-senza-olio)).
 Consegna dell'olio, molenda e incassi si registrano dalla card con i pulsanti dell'ufficio: vedi
 [Addebiti e molenda](/manuale/funzioni/clienti-e-pagamenti/addebiti-e-molenda/).
 
@@ -258,10 +270,13 @@ Il pulsante **Annulla** annulla l'ultima operazione accettata dal server
 | Partita accodata (suggerimento o inserimento manuale) | **Annulla l'inserimento della partita #N**: la toglie, finché è in coda |
 | Passaggio di stato | **Riporta la partita #N a «stato»**, finché la partita è ancora nello stato in cui l'hai lasciata |
 | Partita rimossa | **Rimetti in coda la partita #N**: torna con il suo numero, se è ancora libero, e le pesate ancora libere |
-| **Modifica litri** | **Ripristina l'olio della partita #N**, se nessuno l'ha cambiato nel frattempo |
+| **Modifica litri** | **Ripristina l'olio della partita #N**, se nessuno l'ha cambiato nel frattempo e l'olio non si è bloccato |
 
 Un completamento con l'olio registrato non si annulla quando l'olio si blocca al completamento:
-l'olio si cambia solo con la correzione. Se nel frattempo qualcuno ha cambiato la partita,
+l'olio si cambia solo con la correzione. Per lo stesso motivo, con la regola predefinita
+l'annullamento di **Modifica litri** è sempre rifiutato perché l'olio è bloccato: la prima misura
+su una partita **Pronte** blocca l'olio appena salvata. Per tornare al valore di prima usa la
+correzione dell'olio. Se nel frattempo qualcuno ha cambiato la partita,
 l'annullamento viene scartato con un messaggio.
 
 ## Senza rete
@@ -320,7 +335,8 @@ dalla coda e riaccoda dai suggerimenti.
 (con gli addebiti aperti), poi rimuovi la partita.
 
 **Una partita non è più sulla bacheca.** È stata completata o ritirata più di due giorni fa: è
-nell'**Archivio**.
+nell'**Archivio**. Se era ancora da ritirare, dall'archivio non si consegna e non si segna il
+ritiro, e la pagina non ha un modo per riportarla sulla bacheca (vedi [La bacheca](#la-bacheca)).
 
 **Compare «Dati delle 10:30, non aggiornati».** La pagina mostra la copia salvata sul
 dispositivo perché il server non risponde. Le operazioni restano possibili e partono al ritorno della rete.

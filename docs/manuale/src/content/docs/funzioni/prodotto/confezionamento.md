@@ -4,6 +4,8 @@ description: Confezionare su richiesta l'olio in deposito dei clienti, assegnare
 sidebar:
   order: 1
 ---
+<!-- uc: UC-PRO-01, UC-PRO-02 -->
+
 
 Il cliente lascia l'olio in [conto deposito](/manuale/riferimento/glossario/) nelle botti del
 frantoio e chiede di confezionarlo: per esempio 30 latte da 5 L. In questa pagina registri la
@@ -99,12 +101,14 @@ confezioni davvero ottenute.
    propone le quantità della richiesta.
 5. Controlla **Litri ottenuti** e **Densità implicita (kg/L)**.
 6. In **Data del confezionamento** lascia oggi o indica il giorno in cui hai confezionato.
-7. Scegli la **Categoria dell'olio**. Il programma propone **Olio extra vergine di oliva**:
-   cambiala se l'olio della botte è di un'altra categoria.
+7. Scegli la **Categoria dell'olio**. Il programma propone sempre **Olio extra vergine di oliva**,
+   senza guardare la categoria dell'olio del cliente nella botte: controllala in
+   [Qualità](/manuale/funzioni/molitura/qualita/), scheda **Botti**, e cambiala se è un'altra.
 8. Lascia acceso **Confezioni etichettate (TL)** se hai messo l'etichetta con il lotto su ogni
    confezione. Spegnilo se le confezioni restano senza etichetta (TL1).
-9. Se vuoi, compila **Da consumarsi preferibilmente entro**, **Campagna di raccolta**
-   (nella forma 2026/2027) e **Note**.
+9. Compila **Da consumarsi preferibilmente entro**: il modulo lo lascia vuoto, ma senza il lotto non
+   avrà mai l'etichetta (vedi [Termine minimo e campagna di raccolta](#termine-minimo-e-campagna-di-raccolta)).
+   Se vuoi, compila **Campagna di raccolta** (nella forma 2026/2027) e **Note**.
 10. Premi **Registra il confezionamento**.
 
 Compare "Lotto assegnato: L26-0007" con i litri e la densità. Il programma:
@@ -228,6 +232,14 @@ da restituire, le richieste che il DDT aveva chiuso si riaprono e il programma a
 registro SIAN. Un DDT di vendita di confezionato riporta le confezioni nel magazzino del
 prodotto finito.
 
+:::caution
+L'annullamento non controlla le fatture. Un DDT citato da una fattura differita (TD24) si annulla lo
+stesso: la fattura emessa resta con il riferimento a un DDT annullato, e una bozza che lo cita si
+emette ancora. Prima di annullare un DDT cerca in
+[Fatture elettroniche](/manuale/funzioni/vendite/fatture-elettroniche/) le fatture differite che lo
+citano e decidi con il commercialista come correggerle.
+:::
+
 ## Chiudere una richiesta
 
 Con la regola **Chiudi la richiesta al DDT che azzera l'ultimo lotto** accesa (default), la
@@ -326,8 +338,14 @@ partita IVA nessun DDT si emette.
   aperta all'ICQRF: conviene classificare prima l'olio (vedi
   [Qualità](/manuale/funzioni/molitura/qualita/) e il
   [Registro SIAN](/manuale/funzioni/sian/registro/)).
-- La categoria scelta deve essere quella dell'olio nella botte. Se è diversa, la bozza del TL
-  non supera il controllo di coerenza delle categorie nel registro SIAN. Il registro non guarda
+- La categoria del lotto è quella scelta al confezionamento e non cambia più, nemmeno quando la
+  botte viene classificata dopo. Un lotto confezionato in attesa resta in attesa: niente etichetta
+  completa, niente vendita al banco, e i DDT lo descrivono «Olio in attesa di classificazione».
+  Per cambiarla storna il confezionamento, finché il lotto non è in un DDT emesso, e registralo di
+  nuovo.
+- La categoria scelta deve essere quella dell'olio nella botte. Il programma non la confronta al
+  salvataggio: lotto ed etichette nascono con la categoria scelta, e la differenza emerge solo nel
+  registro SIAN, dove la bozza del TL non supera il controllo di coerenza delle categorie. Il registro non guarda
   l'ordine delle operazioni nello stesso giorno: un TL registrato il giorno di una
   classificazione prende già la nuova categoria. Conferma nel registro la classificazione (T10)
   prima del confezionamento.
@@ -369,6 +387,10 @@ partita IVA nessun DDT si emette.
 - **Da consumarsi preferibilmente entro** è il termine minimo di conservazione (TMC): lo fissa il
   confezionatore (L. 9/2013 art. 7 c. 3). Deve essere successivo al giorno del
   confezionamento. Un termine oltre il massimo delle regole delle etichette dà solo un avviso.
+- Per un lotto del cliente il modulo non propone la TMC e la accetta vuota, ma senza TMC
+  l'etichetta non si stampa, nemmeno quella di solo lotto e TMC. La TMC non si aggiunge dopo: si
+  rimedia solo stornando il confezionamento (finché il lotto non è in un DDT emesso) e registrandolo
+  di nuovo con la TMC.
 - La **Campagna di raccolta** è quella delle olive (per esempio 2026/2027) e può comparire in
   etichetta solo se tutto l'olio viene da quella raccolta (L. 9/2013 art. 7). È diversa dalla
   campagna SIAN, che va dal 1/7 al 30/6.

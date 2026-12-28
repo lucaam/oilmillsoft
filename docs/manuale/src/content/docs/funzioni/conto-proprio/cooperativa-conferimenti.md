@@ -4,6 +4,8 @@ description: Le olive conferite dai soci nella campagna, gli impegni di conferim
 sidebar:
   order: 12
 ---
+<!-- uc: UC-COO-02, UC-COO-04 -->
+
 
 Il [conferimento](/manuale/riferimento/glossario/) è la consegna con cui le olive del socio diventano della cooperativa. La scheda **Conferimenti** elenca quelli della campagna scelta; per gli amministratori mostra anche gli impegni di conferimento dei soci e la prevalenza mutualistica dell'esercizio sociale.
 
@@ -105,7 +107,12 @@ Il valore dei conferimenti c'è solo dopo l'approvazione del piano di liquidazio
 - **Registro SIAN.** Ogni conferimento è un A1 con il socio come controparte, poi il B3 della partita propria (guida rapida SIAN al registro olio v6, p. 63). Il servizio resta T0A/T0B.
 - **Fascicolo aziendale.** Per il conferimento il fascicolo del socio serve sempre: chi conferisce non produce olio per il proprio autoconsumo, quindi non vale l'esenzione dei 350 kg (L. 9/2013 art. 16, regola R1 dell'ondata E). Senza fascicolo valido nella campagna il conferimento chiede una conferma con motivo; non blocca.
 - **Prevalenza.** La prevalenza delle cooperative agricole è negli artt. 2512-2513 del codice civile (prodotti conferiti dai soci oltre il 50 % per quantità o valore), che la specifica non ha riletto: il calcolo è solo informativo e non blocca nulla. Se e come contare produzione propria, servizi ed esercizio è una domanda al commercialista.
+- **Il conferimento si paga con la liquidazione.** Il piano di liquidazione conta tutti i conferimenti della campagna.
 - **Impegni e termini.** Lo scostamento dall'impegno è solo un avviso. Il D.Lgs. 198/2021 (art. 4 lett. g) esclude dal divieto di rifiutare la conferma scritta i prodotti consegnati dal socio alla propria cooperativa, se lo statuto ha effetti analoghi; per i termini di pagamento non prevede eccezioni per le cooperative (vedi [Liquidazioni](/manuale/funzioni/conto-proprio/cooperativa-liquidazioni/)).
+
+:::caution
+In **Acquisti**, scheda **Assunzioni**, anche un conferimento offre **Valorizza** e **Approva il prezzo**. Un conferimento approvato lì entra nelle scadenze dei fornitori, si può pagare e autofatturare, e il piano di liquidazione lo conta lo stesso: il socio verrebbe pagato due volte. Non valorizzare né approvare i conferimenti in **Assunzioni**. Se uno è già approvato e non pagato, un amministratore preme **Revoca l'approvazione**; se è già pagato, verifica con il commercialista prima di approvare il piano.
+:::
 
 ## Problemi frequenti
 

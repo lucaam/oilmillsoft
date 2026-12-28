@@ -4,6 +4,8 @@ description: Il registro di chi ha fatto cosa e quando - cosa contiene, come cer
 sidebar:
   order: 4
 ---
+<!-- uc: UC-CTR-03 -->
+
 
 La pagina **Movimenti** è il registro delle attività del programma: ogni creazione, modifica, conferma, storno e cancellazione fatta da una persona, da un dispositivo o dal programma stesso, con l'operatore e l'ora. Serve a ricostruire una giornata, a capire chi ha cambiato un dato e ad annullare un'operazione sbagliata della coda. La usa il personale d'ufficio.
 
@@ -74,8 +76,24 @@ Gli eventi si conservano per il numero di giorni di **Conservazione dello storic
 - Il tecnico può lanciare la stessa pulizia a mano con il comando `purge_audit_events`: vedi [Comandi](/manuale/riferimento/comandi/).
 - Aprire la pagina non cancella mai nulla.
 
+Alcune informazioni hanno una tabella propria e restano anche dopo la cancellazione degli eventi:
+
+- le correzioni dell'olio, con chi le ha chieste e decise, quando e il motivo (lo **Storico delle correzioni** della molitura);
+- gli incassi stornati, con chi li ha stornati, quando e il motivo;
+- le registrazioni SIAN con la conferma attuale (chi l'ha data, quando, il numero di registrazione interno), le rettifiche con il loro motivo, gli invii e gli esiti;
+- le versioni delle soglie normative, con valore, fonte e data.
+
+Altre esistono solo in questo registro e si perdono dopo i giorni di conservazione:
+
+- le modifiche delle bozze SIAN, con il motivo;
+- gli avvisi accettati alla conferma SIAN e il motivo del ritardo, compreso il malfunzionamento attestato da AGEA;
+- le conferme SIAN ritirate o invalidate e chi le aveva date, e gli scaricamenti del file SIAN;
+- le pesate eliminate, con il numero della loro ricevuta;
+- la storia delle regole amministrative e delle soglie normative: chi le ha cambiate, quando e, per le versioni retroattive, il motivo;
+- i cambi di ruolo e di stato degli utenti, e ogni altro evento di questa pagina.
+
 :::caution
-Con il valore iniziale, dopo 30 giorni non si sa più chi ha confermato una registrazione SIAN, corretto l'olio o stornato un incasso: i dati restano, l'operatore e l'ora dell'operazione no. Decidi con il consulente per quanto tempo il frantoio deve poterlo dimostrare e imposta il numero di giorni, oppure 0. Gli eventi cancellati non si recuperano, se non da un backup.
+Con il valore iniziale di 30 giorni il frantoio non può più dimostrare, per esempio, perché una registrazione SIAN è stata fatta in ritardo o chi ha ritirato una conferma. Decidi con il consulente per quanto tempo devi poterlo dimostrare e imposta il numero di giorni, oppure 0. Gli eventi cancellati non si recuperano, se non da un backup.
 :::
 
 ## Cosa non contiene
@@ -92,7 +110,7 @@ Restano invece i motivi scritti dagli operatori, per esempio quello di una confe
 
 ## Problemi frequenti
 
-**Non trovo un evento di due mesi fa.** È oltre la conservazione ed è stato cancellato. Controlla il valore in [Impostazioni del frantoio](/manuale/amministrazione/impostazioni/#coda-archivio-e-storico).
+**Non trovo un evento di due mesi fa.** È oltre la conservazione ed è stato cancellato. Controlla il valore in [Impostazioni del frantoio](/manuale/amministrazione/impostazioni/#coda-archivio-e-storico). Cosa resta comunque nelle pagine delle funzioni è in [Conservazione](#conservazione).
 
 **Il filtro Operatore non elenca un collega.** L'elenco contiene solo gli operatori degli eventi caricati. Scegli prima un **Tipo evento**.
 

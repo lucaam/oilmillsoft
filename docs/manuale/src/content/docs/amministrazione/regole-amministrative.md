@@ -4,6 +4,8 @@ description: Le regole del frantoio per sezione (tetti, avvisi, conferme, blocch
 sidebar:
   order: 4
 ---
+<!-- uc: UC-CTR-04 -->
+
 
 La pagina **Regole amministrative** raccoglie le regole che l'ufficio applica: tetti, politiche, ruoli e termini. Per ogni area del programma decidi se una situazione dà un avviso, chiede una conferma con un motivo o blocca l'operazione, e chi può fare le operazioni delicate. La usano gli amministratori: **Superuser** e **Amministratore**.
 
@@ -32,7 +34,7 @@ L'ufficio non apre la pagina, ma il programma legge le regole per lui: per esemp
 
 Ogni scheda mostra chi l'ha modificata per ultimo e quando, per esempio "Ultima modifica ... di ...". Finché nessuno l'ha toccata compare "Valori predefiniti, mai modificati".
 
-La nuova regola vale dalla richiesta successiva, per tutti. Ogni salvataggio scrive nei [Movimenti](/manuale/funzioni/controllo/movimenti/) l'evento **Regole amministrative modificate** con la sezione e i valori prima e dopo.
+La nuova regola vale dalla richiesta successiva, per tutti. Ogni salvataggio scrive nei [Movimenti](/manuale/funzioni/controllo/movimenti/) l'evento **Regole amministrative modificate** con la sezione e i valori prima e dopo. È l'unica storia delle regole e dura quanto la conservazione dei Movimenti (30 giorni di default): dopo, delle regole resta solo il valore attuale.
 
 :::note
 Una regola del frantoio può essere più prudente della legge, mai meno. Per esempio il tetto di autoconsumo può abbassare la soglia di legge, non alzarla. I valori di legge sono le [Soglie normative](/manuale/amministrazione/soglie-normative/).
@@ -162,7 +164,7 @@ Due riquadri, **Sottoprodotti** e **Sansa**. Funzione: [Sottoprodotti](/manuale/
 | **Vendita di un articolo da verificare** | **Conferma dell'ufficio** | La vendita di un articolo non ancora verificato come sottoprodotto (art. 184-bis D.Lgs. 152/2006). Oppure **Avviso** o **Blocco**: con il blocco l'articolo si vende solo dopo la classificazione. |
 | **Percentuale di sansa dichiarata al SIAN** | vuoto | Dall'anagrafica SIAN dello stabilimento (guida SIAN v6 §6.2.6). Nessun valore predefinito: senza, le bozze della sansa non sono coerenti. |
 | **A chi resta la sansa del conto terzi** | al frantoio | La prassi, da confermare. Una partita può dire altrimenti. Se la sansa del conto terzi si registra con i codici G o TG è una domanda aperta all'ICQRF. |
-| **Valore della sansa** | vuoto | In €/t, facoltativo: con il valore compare un avviso informativo quando la sansa lasciata al frantoio supera il 5 % del corrispettivo (DPR 633/72 art. 11). Mai un blocco. |
+| **Valore della sansa** | vuoto | In €/t, facoltativo: serve all'avviso del 5 % del corrispettivo per la sansa lasciata al frantoio (DPR 633/72 art. 11), che oggi nessuna pagina mostra. Mai un blocco. |
 
 ## Qualità
 
@@ -180,7 +182,7 @@ Le analisi su cui si basa una classificazione, i controlli su laboratorio e pane
 | **Panel non riconosciuto** | **Chiedi una conferma** | Comitati di assaggio riconosciuti. Oppure **Solo avviso**. |
 | **Menzione «a freddo» sulle bozze** | **Suggerita** | La bozza delle moliture idonee la riceve; l'ufficio può sempre toglierla. Oppure **Mai dal sistema**. |
 | **Punti di misura che contano** | nessuno | Le letture che devono restare sotto i 27 °C; nessuno spuntato: tutte le letture della molitura. |
-| **Anni di conservazione** | 5 | Dei rapporti di prova, dalla fine della campagna (da verificare). |
+| **Anni di conservazione** | 5 | Dei rapporti di prova, dalla fine della campagna (da verificare). Oggi è solo un promemoria: nessun conteggio, nessun avviso, nessuna cancellazione. |
 | **Dichiarazione a freddo presentata il**, **Riferimento della dichiarazione**, **Dichiarazione ritirata il** | vuoti | La «Dichiarazione a freddo» del frantoio sul Portale dell'olio (DM 8077/2009 art. 8). Dal giorno del ritiro nessuna molitura è idonea. |
 
 ## Spandimento

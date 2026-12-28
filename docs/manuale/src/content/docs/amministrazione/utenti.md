@@ -4,6 +4,8 @@ description: Creare gli account delle persone, assegnare il ruolo, disattivare, 
 sidebar:
   order: 2
 ---
+<!-- uc: UC-ACC-02 -->
+
 
 La pagina **Gestione Utenti** raccoglie gli account delle persone che lavorano con il programma. Ogni account ha un ruolo, che decide quali pagine vede e cosa può fare. La usano gli amministratori: **Superuser** e **Amministratore**.
 
@@ -78,7 +80,7 @@ Disattiva l'account di chi non lavora più al frantoio o non deve entrare per un
 1. Sulla riga seleziona **Disattiva**.
 2. Conferma: "Disattivare l'utente ... ? Le sue sessioni vengono chiuse.".
 
-L'utente passa a **Disabilitato**. Non entra più, né con la password né con l'SSO, e le sessioni aperte su altri dispositivi si chiudono.
+L'utente passa a **Disabilitato**. Non entra più, né con la password né con l'SSO, e le sessioni aperte su altri dispositivi si chiudono. I dispositivi su cui aveva abilitato le notifiche continuano però a ricevere le notifiche push degli eventi operativi (nuovi clienti, pesate, partite): toglile dalle impostazioni del browser di quei dispositivi (vedi [Dashboard](/manuale/funzioni/controllo/dashboard/#avvisi-per-lufficio)).
 
 Per riattivarlo seleziona **Attiva** sulla stessa riga. Le regole sono quelle del cambio di ruolo: non puoi disattivare te stesso e deve restare almeno un superuser attivo.
 

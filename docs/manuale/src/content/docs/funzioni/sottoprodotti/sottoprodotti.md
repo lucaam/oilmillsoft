@@ -4,6 +4,8 @@ description: La pagina dei sottoprodotti e il nocciolino in sacchi, con articoli
 sidebar:
   order: 1
 ---
+<!-- uc: UC-SOT-01 -->
+
 
 Dalla molitura restano la sansa, le acque di vegetazione e, se il frantoio lo separa, il
 [nocciolino](/manuale/riferimento/glossario/). La pagina **Sottoprodotti** li raccoglie in sette schede:

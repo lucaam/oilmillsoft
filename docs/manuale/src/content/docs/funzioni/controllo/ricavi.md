@@ -4,6 +4,8 @@ description: I ricavi stimati per cliente di un giorno o di qualsiasi periodo fi
 sidebar:
   order: 3
 ---
+<!-- uc: UC-PAG-07 -->
+
 
 La pagina dei ricavi mostra, cliente per cliente, quanto vale la molitura di un periodo: i kg netti
 delle pesate validate per il prezzo al kg, più le altre righe delle partite (integrazioni al minimo,

@@ -4,6 +4,8 @@ description: Cosa verifica il programma su ogni riga SIAN prima della conferma e
 sidebar:
   order: 2
 ---
+<!-- uc: UC-SIA-06 -->
+
 
 Prima di confermare una riga del [registro SIAN](/manuale/funzioni/sian/registro/) il programma
 esegue una serie di controlli. Li vedi in tre momenti:
@@ -16,7 +18,8 @@ Ogni controllo è un **Blocco** o un **Avviso**:
 
 - un **Blocco** esclude la riga dalla conferma o dal file finché non la correggi;
 - un **Avviso** si accetta con una spunta nella conferma. L'accettazione resta nello storico
-  della riga con il tuo nome.
+  della riga con il tuo nome, per i giorni di conservazione dei
+  [Movimenti](/manuale/funzioni/controllo/movimenti/#conservazione) (30 di default).
 
 Nella riga ogni controllo fallito ha la sua spiegazione e, dove serve, il pulsante che lo
 risolve: **Imposta il codice soggetto**, **Usa il codice ...**, **Apri le botti**.
@@ -82,7 +85,9 @@ SIAN**, sezione **Controlli**.
 - **La registrazione tardiva.** Per accettare l'avviso **Termine di registrazione** scegli il
   **Motivo della registrazione tardiva**: **Malfunzionamento del SIAN attestato da AGEA** oppure
   **Altro motivo**, con una **Spiegazione** da 10 a 300 caratteri. Un malfunzionamento attestato
-  da AGEA esclude la responsabilità (guida SIAN v6 §7.1).
+  da AGEA esclude la responsabilità (guida SIAN v6 §7.1). Motivo e spiegazione restano solo nei
+  [Movimenti](/manuale/funzioni/controllo/movimenti/#conservazione), per i giorni della loro
+  conservazione: conserva l'attestazione di AGEA anche fuori dal programma.
 - **Le righe si controllano insieme.** Il controllo della giacenza legge le righe già inviate più
   quelle che stai confermando. Un T6 confermato da solo mentre la sua T0B è ancora in bozza è
   bloccato: il SIAN lo scarterebbe. Confermali insieme.

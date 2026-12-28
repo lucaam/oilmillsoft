@@ -4,6 +4,8 @@ description: Vendere al banco il prodotto finito del frantoio con il registrator
 sidebar:
   order: 3
 ---
+<!-- uc: UC-PRO-05, UC-FIS-02 -->
+
 
 La pagina **Banco** registra le vendite al banco dell'olio confezionato del frantoio e dei
 sottoprodotti in listino, come il nocciolino. Lo scontrino, cioè il documento commerciale, lo emette
@@ -272,6 +274,9 @@ vendite già confermate. I sottoprodotti non vanno nella S0.
 ### Pagamento e contante
 
 - Contanti, POS e non riscosso devono fare il totale della vendita, IVA inclusa.
+- **Non riscosso** non crea un credito del cliente né un punto di riconciliazione: l'importo non
+  compare in **Crediti aperti** e nessun riepilogo lo chiede. Tieni nota a parte di chi deve
+  pagarlo.
 - Il contante è vietato da 5.000 € in su, anche con più pagamenti frazionati (D.Lgs. 231/2007 art.
   49). La soglia è quella in vigore nelle [soglie normative](/manuale/amministrazione/soglie-normative/):
   una vendita con contanti pari o superiori è rifiutata.
@@ -289,7 +294,9 @@ vendite già confermate. I sottoprodotti non vanno nella S0.
   apertura. Il banco non propone le botti e il programma rifiuta ogni riga di sfuso.
 - L'olio in attesa di classificazione non si vende, nemmeno con una conferma: il lotto non
   compare e il programma lo rifiuta (guida SIAN v6 §7.7 p. 56; Reg. 2022/2104 art. 6). Il lampante
-  non si vende al consumatore.
+  non si vende al consumatore. La categoria di un lotto non cambia dopo il confezionamento: un lotto
+  confezionato in attesa resta invendibile al banco anche dopo la classificazione della botte (vedi
+  [Confezionamento](/manuale/funzioni/prodotto/confezionamento/#categoria-dellolio)).
 - Il prezzo è quello della voce del listino in vigore oggi, con la sua aliquota: senza prezzo o
   senza aliquota la vendita è rifiutata. Con un cliente socio vale il prezzo dei soci.
 - Un sottoprodotto classificato come rifiuto non si vende; uno non verificato (art. 184-bis D.Lgs.
@@ -315,6 +322,9 @@ vendite già confermate. I sottoprodotti non vanno nella S0.
 - Annullo e reso si fanno con il documento del registratore: l'annullo ha l'importo dell'originale,
   il reso al massimo quanto resta da rendere. Nessuno dei due può precedere il documento originale ed
   entrambi sono del cliente dell'originale.
+- Annullo e reso di una vendita al banco si registrano solo da questa pagina. Registrati da
+  **Fatture elettroniche** (**Documento commerciale RT**) annullano solo lo scontrino: la vendita
+  resta confermata, le confezioni non tornano in magazzino e la riga S0 del registro SIAN non cambia.
 - Il reso va in quarantena per default (regola **Il reso torna subito in vendita** spenta). Accesa, le
   confezioni rese tornano subito vendibili.
 - Il reso genera la C8 (carico per reso di confezionato dal consumatore) con il documento commerciale
