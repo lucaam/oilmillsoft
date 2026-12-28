@@ -491,7 +491,7 @@ def record_oil(batch_id, *, actor, oil_liters=None, oil_yield=None, oil_kg=None,
             batch.save(update_fields=fields)
             publish_ticket_updated(ticket, actor=actor, batch_id=batch.id)
         movements = []
-        if oil_given and ticket.status == Q.STATUS_COMPLETED:
+        if oil_given and ticket.status in (Q.STATUS_COMPLETED, Q.STATUS_COLLECTED):
             movements = list(stock.on_oil_recorded(batch, actor=actor) or [])
         if oil_given and batch.completed_at is not None:  # completed or collected: its SIAN draft (wave F)
             sian_hooks.on_oil_recorded(batch, actor=actor)

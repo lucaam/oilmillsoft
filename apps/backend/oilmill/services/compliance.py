@@ -980,8 +980,8 @@ def oil_edit_allowed(batch) -> tuple:
     if OilCorrection.objects.filter(batch_id=batch.pk, status=OilCorrection.STATUS_PENDING).exists():
         return False, "correction_pending"
     ticket = batch.ticket
-    if ticket.status == QueueTicket.STATUS_COLLECTED:
-        return False, "oil_locked"
+    if ticket.status == QueueTicket.STATUS_COLLECTED and _has_oil(batch):
+        return False, "oil_locked"  # picked up without oil, the milling still takes its first measure (its T0A/T0B)
     if OilSettlement.objects.filter(ticket_id=ticket.pk).exists():
         return False, "oil_locked"
     moved = TankMovement.objects.filter(milling_batch_id=batch.pk, reverses__isnull=True, reversed_by__isnull=True).exclude(

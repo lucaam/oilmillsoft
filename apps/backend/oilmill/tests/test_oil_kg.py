@@ -305,3 +305,27 @@ def test_migration_0049_gives_kilos_to_the_batches_recorded_in_litres():
         assert apps.get_model("oilmill", "MillingBatch").objects.get(pk=with_oil.pk).oil_liters == Decimal("41.25")
     finally:
         _migrate(leaf[0][1])
+
+
+# --- a partita picked up without oil, the yield out of range ----------------------------------------
+
+from django.utils import timezone  # noqa: E402
+
+from oilmill.models import SianOperation  # noqa: E402
+from oilmill.tests import sian_helpers  # noqa: E402
+
+
+def test_a_partita_picked_up_without_oil_still_gets_its_first_measure_and_its_sian_draft(client, monkeypatch):
+    sian_helpers.setup_time(monkeypatch)
+    _as(client)
+    batch = _batch(status=QueueTicket.STATUS_COMPLETED)
+    MillingBatch.objects.filter(pk=batch.pk).update(completed_at=timezone.now(), sian_mode=MillingBatch.SIAN_MODE_T0A)
+    queue_service.transition(batch.ticket_id, QueueTicket.STATUS_COLLECTED, actor=None)
+
+    response = _patch(client, batch, {"oil_kg": "48.00"})
+
+    assert response.status_code == 200, response.content
+    assert response.json()["oil_kg"] == "48.00"
+    assert SianOperation.objects.filter(source_key=f"batch:{batch.id}:T0A", oil_kg=Decimal("48.00")).exists()
+    # the oil is locked from then on, as after the pickup
+    assert _patch(client, batch, {"oil_kg": "50.00"}).json()["code"] == "oil_locked"
