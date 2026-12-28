@@ -30,6 +30,7 @@
   validating a validated weighing is "already applied", whatever the version.
 """
 
+import copy
 from datetime import timedelta
 from decimal import Decimal
 
@@ -153,11 +154,40 @@ def _leave_partita(weighing, *, actor, reason):
 
 
 def default_price(customer, day=None):
-    """Milling price per kg of a delivery of ``customer`` on ``day`` (local date, default
-    today): services.pricing decides (the price list, F3)."""
+    """Milling price per kg of a delivery of ``customer`` on ``day`` (local date, default today)."""
     from .pricing import default_milling_price
 
-    return default_milling_price(customer, day or timezone.localdate())
+    day = day or timezone.localdate()
+    return default_milling_price(_priced_as(customer, day), day)
+
+
+def _priced_as(customer, day):
+    """``customer`` as the price list sees it on ``day``: with the cooperative on, a member is who the
+    members' book says is active that day, not ``Customer.is_member``."""
+    from . import cooperative
+
+    if customer is None or not cooperative.is_on():
+        return customer
+    member = cooperative.member_of(customer.id)
+    priced = copy.copy(customer)  # never saved: only the price reads it
+    priced.is_member = member is not None and member.active_on(day)
+    return priced
+
+
+def _follow_the_list(weighing):
+    """An ``auto`` price set again from the customer and the day of ``weighing`` (unsaved): the changed
+    fields, and ``manual_price_kept`` when a price typed by hand differs from the list."""
+    if weighing.account == Weighing.ACCOUNT_OWN:  # the mill charges no milling of its own olives
+        return [], []
+    listed = default_price(weighing.customer, price_day(weighing))
+    if weighing.price_source == Weighing.PRICE_MANUAL and weighing.applied_price_per_kg is not None:
+        if weighing.applied_price_per_kg == listed:
+            return [], []
+        return [], [{"code": "manual_price_kept", "manual": str(weighing.applied_price_per_kg), "list": str(listed)}]
+    if weighing.applied_price_per_kg == listed:
+        return [], []
+    weighing.applied_price_per_kg = listed
+    return ["applied_price_per_kg"], []
 
 
 def price_day(weighing):
@@ -188,7 +218,12 @@ def edit(pk, changes, *, actor, expected_version=None):
     with transaction.atomic():
         weighing = _locked(pk)
         check_version(weighing, expected_version)
+        typed_price = "applied_price_per_kg" in changes and changes["applied_price_per_kg"] is not None
         changes = {field: value for field, value in changes.items() if getattr(weighing, field) != value}
+        if typed_price and weighing.price_source != Weighing.PRICE_MANUAL:
+            changes["price_source"] = Weighing.PRICE_MANUAL
+        elif "applied_price_per_kg" in changes and changes["applied_price_per_kg"] is None:
+            changes["price_source"] = Weighing.PRICE_AUTO  # cleared: the list applies again
         if not changes:
             return weighing
         if weighing.is_validated and user_role(actor) not in ADMINS:
@@ -210,10 +245,13 @@ def edit(pk, changes, *, actor, expected_version=None):
                 # open (its milling line is computed), never once they are closed
                 _charges_open(_partita_of(weighing))
 
-        before = _snapshot(weighing, changes)
+        follows = "customer" in changes and "price_source" not in changes
+        before = _snapshot(weighing, {*changes, *(["applied_price_per_kg"] if follows else [])})
         for field, value in changes.items():
             setattr(weighing, field, value)
         fields = set(changes)
+        if follows:
+            fields.update(_follow_the_list(weighing)[0])
         if {"net_kg", "tare_kg"} & fields:
             # gross - tare = net stays true; the gross is what was weighed, so it changes only
             # for legacy rows without one
@@ -293,8 +331,8 @@ def own_intake_edited(intake, weighing, fields, *, actor):
 
 
 def assign_customer(pk, customer, *, actor, expected_version=None):
-    """Give weighing ``pk`` its customer: 409 once validated or in a partita (the client
-    resolves those automatically or with a dialog), then the If-Match (412)."""
+    """Give weighing ``pk`` its customer, with the price of its list when the price is automatic:
+    ``(weighing, warnings)``. 409 once validated or in a partita, then the If-Match (412)."""
     with transaction.atomic():
         weighing = _locked(pk)
         if weighing.is_validated:
@@ -304,18 +342,20 @@ def assign_customer(pk, customer, *, actor, expected_version=None):
             raise LifecycleError("La pesata è in coda in una partita: toglila dalla coda prima di cambiare cliente.", 409,
                                  code="weighing_in_partita", queue_ticket_id=weighing.queue_ticket_id)
         check_version(weighing, expected_version)
-        before = _snapshot(weighing, ["customer"])
+        snapshot = ["applied_price_per_kg", "customer"]
+        before = _snapshot(weighing, snapshot)
         weighing.customer = customer
-        weighing.save(update_fields=["customer"])
+        fields, warnings = _follow_the_list(weighing)
+        weighing.save(update_fields=["customer", *fields])
         audit(
             "weighing.customer_assigned",
             {"weighing_id": weighing.id, "customer_number": customer.customer_number},
             actor=actor,
             target=weighing,
             before=before,
-            after=_snapshot(weighing, ["customer"]),
+            after=_snapshot(weighing, snapshot),
         )
-        return weighing
+        return weighing, warnings
 
 
 def validate(pk, *, actor, auto_enqueue=False, expected_version=None):
@@ -343,10 +383,8 @@ def validate(pk, *, actor, auto_enqueue=False, expected_version=None):
         weighing.is_validated = True
         weighing.validated_at = timezone.now()
         weighing.validated_by = actor if getattr(actor, "is_authenticated", False) else None
-        fields = ["is_validated", "validated_at", "validated_by"]
-        if weighing.applied_price_per_kg is None and not own:  # wave H: the mill charges no milling of its own olives
-            weighing.applied_price_per_kg = default_price(weighing.customer, price_day(weighing))
-            fields.append("applied_price_per_kg")
+        # the price is fixed from here on: an automatic one takes the list in force on the day weighed
+        fields = ["is_validated", "validated_at", "validated_by", *_follow_the_list(weighing)[0]]
         weighing.save(update_fields=fields)
         audit(
             "weighing.validated",

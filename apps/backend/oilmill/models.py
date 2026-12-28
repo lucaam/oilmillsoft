@@ -844,6 +844,12 @@ class Weighing(VersionedModel):
     # Applied milling price (€/kg, 4 decimals: 13.50 €/q.le is exactly 0.1350 €/kg), set at
     # validation from services.pricing. If null, fallback to app config price.
     applied_price_per_kg = models.DecimalField(max_digits=10, decimal_places=4, null=True, blank=True)
+    # "auto": the price list of the customer and the day, recomputed until the validation; "manual":
+    # typed by the office, never recomputed (services.weighings)
+    PRICE_AUTO = "auto"
+    PRICE_MANUAL = "manual"
+    PRICE_SOURCE_CHOICES = [(PRICE_AUTO, "Price list"), (PRICE_MANUAL, "Set by hand")]
+    price_source = models.CharField(max_length=6, choices=PRICE_SOURCE_CHOICES, default=PRICE_AUTO, db_default=PRICE_AUTO)
     tare_kg = models.DecimalField(max_digits=10, decimal_places=3, null=True, blank=True)
     movement_type = models.PositiveSmallIntegerField(default=1)
     raw = models.JSONField(default=dict)

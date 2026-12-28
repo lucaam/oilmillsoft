@@ -107,11 +107,7 @@ class WeighingViewSet(StaffSummariesViewMixin, viewsets.ModelViewSet):
         return super().create(request, *args, **kwargs)
 
     def perform_create(self, serializer):
-        data = serializer.validated_data
-        price = {}
-        if data.get("applied_price_per_kg") is None:  # priced in the INSERT: a new weighing is version 1
-            price["applied_price_per_kg"] = lifecycle.default_price(data.get("customer"), timezone.localtime(data["occurred_at"]).date())
-        serializer.save(source="manual", source_ref="", **price)
+        serializer.save(source="manual", source_ref="", **_price_of(serializer.validated_data))
 
     def _forbid_forklift_pricing(self, request, creating=False):
         """Forklift drivers record weights; prices belong to the office. On create an empty
@@ -181,12 +177,16 @@ class WeighingViewSet(StaffSummariesViewMixin, viewsets.ModelViewSet):
                     {"detail": "Fornire customer_id oppure create_customer.", "code": "customer_required"},
                     status=status.HTTP_400_BAD_REQUEST,
                 )
-            weighing, error = self._lifecycle(lifecycle.assign_customer, weighing.pk, customer, actor=request.user,
-                                              expected_version=version)
+            result, error = self._lifecycle(lifecycle.assign_customer, weighing.pk, customer, actor=request.user,
+                                            expected_version=version)
             if error:
                 transaction.set_rollback(True)
                 return error
-        return with_etag(Response(self._output(weighing)), weighing)
+        weighing, warnings = result
+        body = self._output(weighing)
+        if self.reader_is_staff():  # the warnings name prices: the office's only
+            body["warnings"] = warnings
+        return with_etag(Response(body), weighing)
 
     def destroy(self, request, *args, **kwargs):
         err = self._require_weighings_access(request)
@@ -205,11 +205,7 @@ class WeighingViewSet(StaffSummariesViewMixin, viewsets.ModelViewSet):
             return err
         serializer = WeighingManualCreateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        data = serializer.validated_data
-        price = {}
-        if data.get("applied_price_per_kg") is None:  # priced in the INSERT: a new weighing is version 1
-            price["applied_price_per_kg"] = lifecycle.default_price(data["customer"], timezone.localtime(data["occurred_at"]).date())
-        weighing = serializer.save(**price)
+        weighing = serializer.save(**_price_of(serializer.validated_data))
         return with_etag(Response(self._output(weighing), status=status.HTTP_201_CREATED), weighing)
 
     @action(detail=True, methods=["post"], url_path="validate")
@@ -271,6 +267,14 @@ class WeighingViewSet(StaffSummariesViewMixin, viewsets.ModelViewSet):
             {"queue_ticket_id": ticket.id, "queue_number": ticket.queue_number, "event_id": event.id if event else None},
             status=status.HTTP_201_CREATED,
         )
+
+def _price_of(data):
+    """The price of a new manual weighing, in the INSERT (a new weighing is version 1): typed, or the list's."""
+    if data.get("applied_price_per_kg") is not None:
+        return {"price_source": Weighing.PRICE_MANUAL}
+    day = timezone.localtime(data["occurred_at"]).date()
+    return {"applied_price_per_kg": lifecycle.default_price(data.get("customer"), day), "price_source": Weighing.PRICE_AUTO}
+
 
 class AuditEventsView(APIView):
     permission_classes = [roles_required(*STAFF)]

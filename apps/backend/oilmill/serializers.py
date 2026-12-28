@@ -867,7 +867,7 @@ class WeighingSerializer(StaffReaderMixin, serializers.ModelSerializer):
     compliance = serializers.SerializerMethodField()
     customer_credit = serializers.SerializerMethodField()
     # the milling price is the office's: the forklift records weights only
-    staff_only_fields = (*STAFF_ONLY_FIELDS, "applied_price_per_kg")
+    staff_only_fields = (*STAFF_ONLY_FIELDS, "applied_price_per_kg", "price_source")
 
     def get_customer_document(self, obj):
         date = obj.customer_document_date
@@ -925,6 +925,7 @@ class WeighingSerializer(StaffReaderMixin, serializers.ModelSerializer):
             "box_count",
             "net_kg",
             "applied_price_per_kg",
+            "price_source",
             "tare_kg",
             "movement_type",
             "raw",
@@ -951,7 +952,7 @@ class WeighingSerializer(StaffReaderMixin, serializers.ModelSerializer):
         # /ingest/ (a session could otherwise write "scale_device" records and their refs);
         # version: the If-Match of the writes (models.VersionedModel).
         read_only_fields = ["is_validated", "validated_at", "gross_kg", "box_count", "source", "source_ref", "raw", "version",
-                            "account", "trader_acquired_at"]
+                            "account", "trader_acquired_at", "price_source"]
 
 
 class KgField(serializers.DecimalField):

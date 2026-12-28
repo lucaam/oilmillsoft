@@ -50,7 +50,9 @@ def test_only_administrators_edit_a_validated_weighing_and_every_edit_is_audited
     weighing.refresh_from_db()
     assert weighing.applied_price_per_kg == Decimal("0.15")
     event = AuditEvent.objects.get(event_type="weighing.edited")
-    assert (event.actor, event.before, event.after) == (admin, {"applied_price_per_kg": "0.2000"}, {"applied_price_per_kg": "0.1500"})
+    # a price typed by the office is manual from then on: the list never moves it again
+    assert (event.actor, event.before, event.after) == (admin, {"applied_price_per_kg": "0.2000", "price_source": "auto"},
+                                                        {"applied_price_per_kg": "0.1500", "price_source": "manual"})
 
     # a price per quintal is exact per kg (13.50 €/q.le), more than 4 decimals is refused
     assert _patch(client, weighing, {"applied_price_per_kg": "0.1350"}).status_code == 200
