@@ -1,0 +1,51 @@
+---
+title: Mulettista
+description: "Il ruolo Mulettista allo scarico delle olive: le pesate dal muletto o a mano, il cliente, la validazione e la ricevuta."
+sidebar:
+  order: 3
+---
+
+Il ruolo **Mulettista** è per chi scarica le olive e le pesa, con il muletto o con un tablet
+allo scarico. Registra e valida le pesate e le assegna al cliente, senza vedere i prezzi.
+
+## Cosa vedi quando entri
+
+Entri nella **Vista Tablet**, a schermo intero. Nel menu hai anche **Pesate**,
+**Vista Pubblica** e **Impostazioni**. Vedi [Vista tablet](/manuale/funzioni/conferimento/vista-tablet/).
+
+<!-- screenshot: ruolo-mulettista-vista-tablet | /tablet_customers | forklift | La vista tablet allo scarico -->
+
+## La giornata tipo
+
+1. Scarica i cassoni del cliente. Se il muletto è collegato, ogni pesata arriva da sola in
+   **Pesate**; altrimenti registrala a mano con il lordo e il numero di cassoni. Vedi
+   [Pesate](/manuale/funzioni/conferimento/pesate/).
+2. Assegna la pesata al cliente. Se il cliente non c'è ancora, puoi crearlo al volo con nome e
+   cognome: l'ufficio completerà i suoi dati.
+3. Controlla il netto (lordo meno la tara dei cassoni) e valida la pesata.
+4. Se serve, stampa la ricevuta con il QR per il cliente e registra la provenienza delle olive.
+   Vedi [Ricevute e provenienza](/manuale/funzioni/conferimento/ricevute-e-provenienza/).
+5. Se le olive del cliente vanno molite da sole, metti in coda la pesata validata con
+   **Inserisci in coda**: crea una partita con quella sola pesata. Funziona solo con la rete. Se
+   il cliente ha portato più carichi da molire insieme, lascia che sia l'ufficio a formare la
+   partita. Vedi [Pesate](/manuale/funzioni/conferimento/pesate/).
+6. Se hai sbagliato una pesata o una validazione, chiama l'ufficio: per il Mulettista
+   **Annulla** vale solo per la provenienza, non per pesate, validazioni e messa in coda.
+
+## Se cade la rete
+
+Puoi continuare a registrare pesate a mano, assegnare il cliente e validare: tutto viene
+salvato sul dispositivo e inviato appena la rete torna. **Inserisci in coda** invece aspetta la
+rete. Non ricaricare la pagina finché sei
+offline. Vedi [Lavorare senza rete](/manuale/per-iniziare/senza-rete/).
+
+## Cosa non puoi fare
+
+- Vedere prezzi e importi.
+- Cancellare pesate o modificarne una già validata.
+- Annullare la validazione di una pesata.
+- Aprire la coda, formare partite con più pesate e seguire la molitura: lo fanno l'ufficio e il
+  tablet della sala.
+
+Per queste cose chiama l'ufficio. L'elenco completo è in
+[Permessi per ruolo](/manuale/riferimento/permessi/).

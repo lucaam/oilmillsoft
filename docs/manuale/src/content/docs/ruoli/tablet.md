@@ -1,0 +1,51 @@
+---
+title: Tablet
+description: "Il ruolo Tablet in sala molitura: la coda delle partite, la molitura, le prenotazioni e il check-in."
+sidebar:
+  order: 2
+---
+
+Il ruolo **Tablet** è pensato per il tablet della sala molitura, usato da chi segue le
+macchine. Serve a far avanzare le partite nella coda e a registrare i litri a fine molitura,
+senza vedere prezzi, pagamenti e dati dell'ufficio.
+
+## Cosa vedi quando entri
+
+Entri nella **Coda Attiva**. Nel menu hai anche **Prenotazioni**, **Vista Tablet**,
+**Vista Pubblica** e **Impostazioni**.
+
+Sul tablet conviene la **Modalità touch** (**Menu utente** → **Modalità touch**): pulsanti
+grandi e nessuna informazione nascosta nei tooltip. Vedi
+[Muoversi nel programma](/manuale/per-iniziare/interfaccia/#le-preferenze).
+
+<!-- screenshot: ruolo-tablet-coda | /queue | tablet | La coda attiva vista dal tablet -->
+
+## La giornata tipo
+
+1. All'inizio del turno entra con l'utente del tablet. Se il tablet è condiviso, ognuno usa
+   il proprio utente: le operazioni vengono registrate a nome di chi le fa.
+2. Quando arriva un cliente prenotato, fai il check-in: la prenotazione diventa una partita.
+   Vedi [Prenotazioni](/manuale/funzioni/conferimento/prenotazioni/).
+3. Metti in coda le pesate pronte e porta le partite **In molitura** quando entrano nelle
+   macchine. Vedi [Coda](/manuale/funzioni/conferimento/coda/).
+4. A fine molitura completa la partita con i litri prodotti e scegli dove va l'olio. Vedi
+   [Molitura](/manuale/funzioni/molitura/molitura/).
+5. Se hai sbagliato, usa **Annulla** subito: vedi
+   [Annullare l'ultima azione](/manuale/per-iniziare/interfaccia/#annullare-lultima-azione).
+6. A fine turno esci (**Menu utente** → **Esci**).
+
+## Se cade la rete
+
+La coda continua a funzionare: cambi di stato e litri vengono salvati sul tablet e inviati
+appena la rete torna. Non ricaricare la pagina e non chiudere la scheda finché sei offline.
+Vedi [Lavorare senza rete](/manuale/per-iniziare/senza-rete/).
+
+## Cosa non puoi fare
+
+- Vedere o modificare prezzi, addebiti, pagamenti e documenti.
+- Creare o modificare clienti e pesate.
+- Avvisare i clienti per email o SMS.
+- Gestire calendari e prenotazioni (le vedi e fai il check-in; il resto lo fa l'ufficio).
+
+Per queste cose chiama l'ufficio. L'elenco completo è in
+[Permessi per ruolo](/manuale/riferimento/permessi/).

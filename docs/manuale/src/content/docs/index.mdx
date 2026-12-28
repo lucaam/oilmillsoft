@@ -3,8 +3,54 @@ title: Manuale OilMillSoft
 description: Manuali d'uso, amministrazione e installazione del gestionale del frantoio.
 template: splash
 hero:
-  tagline: Pesate, coda, molitura, registri e documenti del frantoio. Il manuale è in preparazione.
+  tagline: Pesate, coda, molitura, registri e documenti del frantoio. Scegli da dove partire.
+  actions:
+    - text: Per iniziare
+      link: /manuale/per-iniziare/concetti/
+      icon: right-arrow
+    - text: Installazione
+      link: /manuale/installazione/
+      icon: setting
+      variant: minimal
 ---
 
-Il manuale per ruolo, l'amministrazione e l'installazione sono in preparazione. Nel frattempo
-la messa in produzione è descritta nel file `docs/go-live.md` del repository.
+import { Card, CardGrid, LinkCard } from '@astrojs/starlight/components'
+
+## Il tuo ruolo
+
+Ogni utente entra con un ruolo, che decide quali pagine vede e cosa può fare. Apri la guida del tuo.
+
+<CardGrid>
+  <LinkCard title="Ufficio" href="/manuale/ruoli/ufficio/" description="Clienti, pesate, coda, molitura, pagamenti e documenti di ogni giorno." />
+  <LinkCard title="Tablet" href="/manuale/ruoli/tablet/" description="La coda delle partite in sala, le prenotazioni e la vista tablet." />
+  <LinkCard title="Mulettista" href="/manuale/ruoli/mulettista/" description="Le pesate allo scarico delle olive, dal muletto o a mano." />
+  <LinkCard title="Amministratore" href="/manuale/ruoli/amministratore/" description="Tutto l'ufficio, più listino, regole, utenti, rettifiche e annullamenti." />
+  <LinkCard title="Superuser" href="/manuale/ruoli/superuser/" description="Il titolare: configurazione, codici SIAN, soglie e gli altri superuser." />
+  <LinkCard title="Visualizzatore" href="/manuale/ruoli/visualizzatore/" description="Sola lettura: la vista pubblica della coda e le preferenze." />
+</CardGrid>
+
+## Gli altri manuali
+
+<CardGrid>
+  <Card title="Funzioni" icon="open-book">
+    Una pagina per ogni operazione: dalla [pesata](/manuale/funzioni/conferimento/pesate/) al
+    [registro SIAN](/manuale/funzioni/sian/registro/), con chi può farla e i controlli del programma.
+  </Card>
+  <Card title="Amministrazione" icon="setting">
+    [Utenti e ruoli](/manuale/amministrazione/utenti/), impostazioni del frantoio, regole
+    amministrative, dispositivi, campagna.
+  </Card>
+  <Card title="Installazione ed esercizio" icon="laptop">
+    [Prima installazione](/manuale/installazione/prima-installazione/), HTTPS, bilancia e
+    muletto, backup e ripristino, aggiornamenti.
+  </Card>
+  <Card title="Riferimento" icon="information">
+    [Permessi per ruolo](/manuale/riferimento/permessi/), [glossario](/manuale/riferimento/glossario/),
+    variabili di configurazione.
+  </Card>
+</CardGrid>
+
+## I clienti del frantoio
+
+I clienti non hanno un account: vedono la coda sulla TV e, con il QR della ricevuta, lo stato
+della loro partita. Cosa vedono e cosa possono fare è in [Clienti e schermi pubblici](/manuale/ruoli/clienti/).

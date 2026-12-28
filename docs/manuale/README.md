@@ -18,6 +18,13 @@ npm run preview   # serve dist/ come in produzione
 In sviluppo la UI trova il manuale con `VITE_MANUAL_URL=http://localhost:4321/manuale/`.
 
 - Le pagine sono in `src/content/docs/`, una cartella per sezione; la barra laterale è in
-  `astro.config.mjs`.
+  `astro.config.mjs`:
+  - `per-iniziare/`: concetti, accesso, interfaccia, lavoro senza rete;
+  - `ruoli/`: una guida per ruolo (Ufficio, Tablet, Mulettista, Amministratore, Superuser,
+    Visualizzatore) e una per i clienti;
+  - `funzioni/<area>/`: una pagina per operazione, con permessi, passi, regole e problemi;
+  - `amministrazione/`, `installazione/`, `riferimento/` (permessi, variabili, comandi, glossario).
+- I commenti `<!-- DA VERIFICARE: ... -->` segnano i punti che chi ha scritto non ha potuto
+  verificare nel codice: `grep -rn "DA VERIFICARE" src/content/docs`.
 - Le regole di scrittura sono in [STILE.md](STILE.md).
 - Gli screenshot (`src/assets/screenshot/`) si generano dallo stack E2E: vedi STILE.md §8.

@@ -35,6 +35,9 @@ Docker, non conosce il frantoio.
   restano in inglese.
 - I termini di dominio sono quelli del glossario (`riferimento/glossario.md`). La prima volta
   che compaiono in una pagina, collegali al glossario se il lettore potrebbe non conoscerli.
+- Termini fissati, quando la UI ne usa più d'uno: "cassone" (non "cassetta"), "partita" (non
+  "ticket"), "pesata validata", "personale d'ufficio" (Superuser, Amministratore, Ufficio),
+  "amministratori" (Superuser e Amministratore).
 
 ## 3. Cosa citare e come
 
@@ -70,7 +73,7 @@ Il manuale descrive quello che il programma fa davvero oggi, sul ramo in cui scr
 - Se non riesci a verificare un punto, lascialo nel testo con un commento
   `<!-- DA VERIFICARE: cosa e dove hai guardato -->` e segnalalo a chi coordina.
 - La pagina **Debug** e l'app `oilmill_dev` esistono solo negli stack di sviluppo: non vanno
-  nei manuali utente.
+  nei manuali utente. Le pagine tecniche le citano solo per dire che in produzione non ci sono.
 
 ## 5. Struttura delle pagine
 
@@ -94,6 +97,10 @@ Pagina di funzione (`funzioni/`), in quest'ordine, togliendo le sezioni che non 
    atteso va nella stessa riga o subito dopo la lista.
 4. `## Regole e controlli`: cosa il programma impedisce o chiede, e perché.
 5. `## Problemi frequenti`: sintomo in grassetto, causa, rimedio.
+
+Nelle sezioni "Regole e controlli" e "Problemi frequenti" un grassetto a inizio paragrafo o
+voce di elenco, chiuso dal punto, è un titoletto ("**Il fascicolo è un avviso, non un
+blocco.**"), non un'etichetta della UI.
 6. `## Vedi anche`: link ad altre pagine.
 
 Guida per ruolo (`ruoli/`): cosa vede chi entra con quel ruolo (pagina iniziale, voci di
@@ -133,7 +140,10 @@ Al massimo due avvisi per sezione: se tutto è un avviso, nessuno lo è.
   `[Pesate](/manuale/funzioni/conferimento/pesate/)`. Ancore: `/manuale/.../pesate/#validare-una-pesata`
   (l'ancora è il titolo in minuscolo, con i trattini). Il build fallisce sui link rotti.
 - Verso file del repository (solo nell'installazione): il percorso tra backtick, senza link.
-- Nessun link a siti esterni nelle sezioni utente, tranne le fonti normative ufficiali.
+- Nessun link a siti esterni nelle sezioni utente (`per-iniziare`, `ruoli`, `funzioni`,
+  `amministrazione`, `riferimento/permessi`, `riferimento/glossario`), tranne le fonti normative
+  ufficiali. Le pagine tecniche (`installazione`, `riferimento/variabili`, `riferimento/comandi`)
+  citano indirizzi e URL tra backtick, come valori da scrivere, non come link.
 
 ## 8. Screenshot
 

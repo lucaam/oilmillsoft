@@ -1,0 +1,119 @@
+---
+title: Coda pubblica su internet
+description: La TV della coda, il QR per i clienti e come esporre su internet solo le pagine pubbliche con un proxy separato.
+sidebar:
+  order: 9
+---
+
+Sulla LAN le pagine pubbliche funzionano senza configurazioni in più. Questa pagina spiega come
+sono fatte e, se il titolare vuole che i clienti seguano la coda anche fuori dal frantoio, come
+esporre su internet **solo** quelle, con il proxy di esempio
+`infra/reverse-proxy/nginx.public-queue.conf.example`.
+
+## Le pagine pubbliche
+
+Non richiedono un account:
+
+| Pagina | Cosa mostra | API che usa |
+|---|---|---|
+| `/public_queue` | La coda per la TV, con un QR per ogni partita. Si aggiorna ogni 30 secondi. | `GET /api/v1/public-queue/` |
+| `/public/weighing?t=<token>` | Lo stato della partita di un cliente, aperta dal QR della TV o della ricevuta. | `/api/v1/public/links/<token>/...` |
+| `/public/unlock` | Lo sblocco del nome completo con la data di nascita. | `POST /api/v1/public/links/<token>/unlock/` |
+| `/public/booking`, `/public/booking/manage` | La prenotazione online, se accesa nelle [regole amministrative](/manuale/amministrazione/regole-amministrative/) (spenta per default). | `/api/v1/public/booking/...` |
+
+Le pagine pubbliche usano anche `GET /api/v1/app-settings/` per il nome e il logo del frantoio.
+I nomi dei clienti sono mascherati; il nome completo si vede solo con la data di nascita completa,
+e dopo 5 risposte sbagliate il link resta bloccato per un'ora. Cosa vedono i clienti è spiegato in
+[Clienti e schermi pubblici](/manuale/ruoli/clienti/) e in [Schermi pubblici](/manuale/funzioni/conferimento/schermi-pubblici/).
+
+## La TV della coda
+
+1. Sul PC o sul dispositivo collegato alla TV apri `http://<server>/public_queue` a schermo intero.
+2. Controlla che ogni partita in coda mostri il suo QR.
+3. Inquadra un QR con un telefono: deve aprire `OILMILL_PUBLIC_BASE_URL` seguito da `/public/weighing?t=...`.
+
+<!-- screenshot: tv-coda | /public_queue | viewer | Vista pubblica della coda sulla TV, con i QR delle partite -->
+
+Il QR contiene `OILMILL_PUBLIC_BASE_URL`. Se la variabile è vuota contiene l'indirizzo con cui la
+TV ha aperto la pagina: con `localhost` o con un IP che i telefoni dei clienti non raggiungono, il
+QR non serve. Le immagini dei QR restano nella cache del browser per un'ora: dopo un cambio
+dell'indirizzo ricarica la pagina della TV.
+
+Se il server non risponde, la TV mostra **Coda non disponibile** e riprova da sola; con i dati
+vecchi mostra **Dati non aggiornati**.
+
+## Esporre la coda su internet
+
+### Cosa fa il proxy di esempio
+
+Il file `infra/reverse-proxy/nginx.public-queue.conf.example` è un server nginx separato, che
+parla direttamente con i servizi `web` e `backend` sulla rete di Docker:
+
+| Percorso | Comportamento |
+|---|---|
+| `/admin`, `/ws`, `/healthz`, `/static` | 404 |
+| `/api/v1/public-queue/` | solo GET, verso il backend |
+| `/api/v1/public/` | verso il backend: pagine dei link, QR, sblocco, portale della ricevuta, prenotazione |
+| `/api/v1/app-settings/` | solo GET, verso il backend |
+| ogni altro `/api/` | 404 |
+| tutto il resto | l'interfaccia, dal servizio `web` |
+
+Le API pubbliche hanno un limite di 20 richieste al secondo per IP (con 20 di margine). Il proxy
+passa al backend l'IP del client in `X-Forwarded-For`: il backend ne legge uno solo
+(`OILMILL_NUM_PROXIES=1`), così i limiti per IP restano per cliente. Se metti un altro proxy
+davanti a questo, l'IP che arriva al backend diventa quello del proxy.
+
+Dall'esterno l'interfaccia si apre, ma l'accesso con utente e password non funziona: le API
+interne rispondono 404.
+
+### Passi
+
+1. Scegli il nome pubblico (per esempio `coda.example.it`) e fai puntare il DNS all'IP pubblico
+   del frantoio.
+2. Copia l'esempio in una cartella fuori dal repository:
+   ```sh
+   mkdir -p /opt/oilmill-public
+   cp /opt/oilmillsoft/infra/reverse-proxy/nginx.public-queue.conf.example /opt/oilmill-public/default.conf
+   ```
+3. Avvia nginx sulla rete dello stack (`oilmill_default`), su una porta diversa da quella di `web`:
+   ```sh
+   docker run -d --name oilmill-public --restart unless-stopped \
+     --network oilmill_default -p 8080:80 \
+     -v /opt/oilmill-public/default.conf:/etc/nginx/conf.d/default.conf:ro \
+     nginx:1.27-alpine
+   ```
+   <!-- DA VERIFICARE: il repository fornisce solo il file di configurazione; il comando docker run sopra (rete, porta, montaggio) non è nel repository e non è stato provato. -->
+4. Sul router inoltra la porta pubblica verso la porta 8080 del server. Non inoltrare mai la porta
+   di `web` (`OILMILL_HTTP_PORT`) né quella della bilancia.
+5. Aggiungi TLS per il nome pubblico. L'esempio ascolta solo in HTTP sulla porta 80.
+   <!-- DA VERIFICARE: come terminare TLS per il nome pubblico (certificato sul proxy pubblico o su un proxy davanti); l'esempio non lo include. -->
+6. Nel `.env`:
+   - aggiungi il nome pubblico a `OILMILL_ALLOWED_HOSTS`;
+   - metti in `OILMILL_PUBLIC_BASE_URL` l'indirizzo pubblico (`https://coda.example.it`): i QR
+     della TV e delle ricevute puntano lì.
+
+   Poi applica con `docker compose -f docker-compose.prod.yml --env-file .env up -d`.
+
+### Verificare
+
+Da una rete esterna (per esempio un telefono senza WiFi del frantoio):
+
+- `https://coda.example.it/public_queue` mostra la coda;
+- un QR della TV apre la pagina della partita;
+- `https://coda.example.it/api/v1/me/` risponde 404;
+- `https://coda.example.it/admin/` risponde 404.
+
+## Tornare indietro
+
+1. Togli l'inoltro della porta sul router.
+2. Ferma il proxy: `docker rm -f oilmill-public`.
+3. Rimetti in `OILMILL_PUBLIC_BASE_URL` l'indirizzo della LAN, togli il nome pubblico da
+   `OILMILL_ALLOWED_HOSTS` e applica con `up -d`.
+
+:::caution
+Le ricevute già stampate contengono il QR con l'indirizzo pubblico che valeva al momento della
+stampa: dopo il ritorno indietro quei QR non funzionano più fuori dalla LAN.
+:::
+
+Le regole di privacy delle pagine pubbliche sono in `docs/public-queue-and-privacy.md`.
+<!-- DA VERIFICARE: docs/public-queue-and-privacy.md descrive ancora lo sblocco con l'anno di nascita su /api/v1/public-queue/unlock/; il codice usa la data completa su /api/v1/public/links/<token>/unlock/. -->
