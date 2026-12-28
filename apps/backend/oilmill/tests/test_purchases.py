@@ -277,6 +277,22 @@ def test_p13_a_contract_shorter_than_twelve_months_needs_its_derogation(client):
                  {"end_date": "2027-02-28", "acknowledge": ["contract_duration_below_minimum"]}).status_code == 200
 
 
+def test_a_short_contract_without_a_derogation_covers_the_deliveries_up_to_its_conventional_end():
+    seller = supplier()
+    contract = _contract(seller, prices=[{"unit_price": "0.8000"}], start=date(2026, 9, 1), end=date(2026, 10, 31),
+                         acknowledge=["contract_duration_below_minimum"])
+    assert purchases.conventional_end(contract) == date(2027, 8, 31)
+    intake = intake_of(own_weighing(seller, "500.000"))  # delivered on 25/11/2026, after the end written
+    assert (intake.contract_id, [w["code"] for w in intake.warnings]) == (contract.id, [])
+    assert purchases.active_contract(seller.id, date(2027, 8, 31)) == contract
+    assert purchases.active_contract(seller.id, date(2027, 9, 1)) is None
+    # a motivated derogation keeps the end written
+    other = supplier()
+    _contract(other, prices=[{"unit_price": "0.8000"}], start=date(2026, 9, 1), end=date(2026, 10, 31),
+              derogation_reason="Stagionalità della campagna")
+    assert intake_of(own_weighing(other, "100.000")).contract_id is None
+
+
 def test_p13_a_delivery_before_the_signature_warns():
     seller = supplier()
     contract = _contract(seller, signed_on="2026-11-04", prices=[{"unit_price": "0.8000"}])
@@ -735,6 +751,18 @@ def test_a_contribution_approved_before_is_never_a_payable_of_the_supplier():
                                           actor=office())
     assert (refused.value.status, refused.value.code, refused.value.extra["intake_id"]) == (
         409, "intake_not_purchase", contribution.id)
+
+
+def test_the_approval_of_an_intake_in_a_document_of_the_supplier_is_not_revoked():
+    seller = supplier(regime="ordinary")
+    intake = _approved(seller, kg="500.000")
+    purchases.record_purchase_document({"supplier_id": seller.id, "number": "FT-12", "issued_on": TODAY.isoformat(),
+                                        "taxable_amount": "400.00", "vat_amount": "16.00", "total_amount": "416.00",
+                                        "intake_ids": [intake.id]}, actor=office())
+    with pytest.raises(PurchaseError) as refused:
+        purchases.revoke_approval(intake.id, {"reason": "Prezzo da rivedere con il fornitore"}, actor=UserFactory(role="admin"))
+    assert (refused.value.status, refused.value.code, refused.value.extra["intake_id"]) == (409, "intake_invoiced", intake.id)
+    assert OliveIntake.objects.get(pk=intake.pk).price_status == "approved"
 
 
 def test_p10_the_self_invoice_of_an_exempt_producer():

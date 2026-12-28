@@ -611,13 +611,22 @@ def attach_signed_file(contract_id, upload, *, actor):
     return contract
 
 
+def legal_end(contract):
+    """The last day of ``contract``: its end, or the conventional end of a short one without a derogation."""
+    try:
+        conventional = conventional_end(contract)
+    except PurchaseError:  # no AGRI_CONTRACT_MIN_MONTHS: the end written
+        conventional = None
+    return max(contract.end_date, conventional) if conventional else contract.end_date
+
+
 def active_contract(supplier_id, day, subject=C.SUBJECT_OLIVES):
     """The contract of ``supplier_id`` for ``subject`` covering ``day`` (the latest started), or None."""
     if supplier_id is None:
         return None
-    return (PurchaseContract.objects.filter(counterparty_id=supplier_id, subject=subject, voided_at__isnull=True,
-                                            start_date__lte=day, end_date__gte=day)
-            .order_by("-start_date", "-id").first())
+    started = (PurchaseContract.objects.filter(counterparty_id=supplier_id, subject=subject, voided_at__isnull=True,
+                                               start_date__lte=day).order_by("-start_date", "-id"))
+    return next((contract for contract in started if legal_end(contract) >= day), None)
 
 
 def price_rows(contract, day):
@@ -1038,7 +1047,7 @@ def on_weighing_edited(intake, weighing, fields, *, actor):
     policy = AdminPolicy.get_current()
     intake.kg, intake.received_at, intake.campaign = kg, weighing.occurred_at, Campaign.for_date(day)
     if intake.kind == OI.KIND_PURCHASE and (intake.contract is None or not (
-            intake.contract.start_date <= day <= intake.contract.end_date)):
+            intake.contract.start_date <= day <= legal_end(intake.contract))):
         intake.contract = active_contract(intake.supplier_id, day)
     if old_key.startswith("intake_day:") and intake.supplier_id is not None:
         from .sian import sources
@@ -1339,8 +1348,9 @@ def revoke_approval(intake_id, data, *, actor):
             raise PurchaseError(409, "intake_not_approved", "La valorizzazione non è approvata.", intake_id=intake.id)
         if live_allocations(intake) > 0:
             raise PurchaseError(409, "intake_paid", "L'assunzione ha pagamenti: storna prima i pagamenti.", intake_id=intake.id)
-        if live_self_invoice_lines(olive_intake=intake).exists():
-            raise PurchaseError(409, "intake_invoiced", "L'assunzione è in un'autofattura.", intake_id=intake.id)
+        if (live_self_invoice_lines(olive_intake=intake).exists()
+                or intake.document_links.filter(document__voided_at__isnull=True).exists()):
+            raise PurchaseError(409, "intake_invoiced", "L'assunzione è in una fattura o autofattura.", intake_id=intake.id)
         intake.price_status, intake.approved_at, intake.approved_by = OI.PRICE_PRICED, None, None
         intake.save(update_fields=["price_status", "approved_at", "approved_by"])
         audit("purchase.intake_approval_revoked", {"intake_id": intake.id, "reason": reason}, actor=actor, target=intake)
