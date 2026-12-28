@@ -103,7 +103,7 @@ class QueueTicketViewSet(StaffSummariesViewMixin, mixins.ListModelMixin, mixins.
                                       status=exc.status)
             return None, error_response(str(exc), "invalid_partita")
         except oil_service.OilError as exc:
-            return None, error_response(str(exc), "invalid_oil")
+            return None, _oil_error(exc)
 
     def _transition_response(self, request, pk, next_status, **kwargs):
         """``{status, ticket_id, event_id, already_applied, undoable}`` and the move's ``warnings``."""
@@ -136,8 +136,8 @@ class QueueTicketViewSet(StaffSummariesViewMixin, mixins.ListModelMixin, mixins.
             return error
         try:
             olives_kg = oil_service.parse_decimal(request.data.get("olives_kg"), "olives_kg") or Decimal("0")
-        except ValueError as exc:
-            return error_response(str(exc), "invalid_kg")
+        except oil_service.OilError as exc:
+            return _oil_error(exc, "invalid_kg")
         result, error = self._queue_call(queue_service.enqueue_manual, customer, olives_kg, actor=request.user)
         if error:
             return error
@@ -332,8 +332,8 @@ class QueueTicketViewSet(StaffSummariesViewMixin, mixins.ListModelMixin, mixins.
                      "line_id": _line_id_from(request.data)}
         except _BadRequest as exc:
             return exc.response()
-        except ValueError as exc:
-            return error_response(str(exc), "invalid_oil")
+        except oil_service.OilError as exc:
+            return _oil_error(exc)
         return self._transition_response(request, pk, next_status, expect_status=expect_status, occurred_at=occurred_at,
                                          allow_already_applied=True, **oil, **seams)
 
@@ -360,8 +360,8 @@ class QueueTicketViewSet(StaffSummariesViewMixin, mixins.ListModelMixin, mixins.
             destination = _destination_from(request.data)
         except _BadRequest as exc:
             return exc.response()
-        except ValueError as exc:
-            return error_response(str(exc), "invalid_oil")
+        except oil_service.OilError as exc:
+            return _oil_error(exc)
         # absent key: no check (older clients); null: nothing should complete; an id: that one
         expected = request.data.get("expected_completed_id", queue_service.ADVANCE_UNCHECKED)
         if expected not in (None, queue_service.ADVANCE_UNCHECKED):
@@ -383,6 +383,10 @@ class QueueTicketViewSet(StaffSummariesViewMixin, mixins.ListModelMixin, mixins.
 def _oil_inputs(request):
     """The oil of a request: ``oil_kg`` or ``oil_liters`` (not both), or the legacy ``oil_yield_l_per_kg``."""
     return oil_service.parse_inputs(request.data)
+
+
+def _oil_error(exc, code="invalid_oil"):
+    return error_response(str(exc), code, **({"field": exc.field} if exc.field else {}))
 
 
 class _BadRequest(ValueError):
@@ -544,8 +548,8 @@ class MillingBatchViewSet(viewsets.ModelViewSet):
         version = expected_version(request)
         try:
             oil = _oil_inputs(request)
-        except ValueError as exc:
-            return error_response(str(exc), "invalid_oil")
+        except oil_service.OilError as exc:
+            return _oil_error(exc)
         notes = request.data.get("notes")
         if notes is not None and not isinstance(notes, str):
             return error_response("Le note sono un testo.", "invalid_notes", field="notes")
@@ -553,7 +557,7 @@ class MillingBatchViewSet(viewsets.ModelViewSet):
             # the tank of a T0B milling follows the oil (services.stock: 409 stock_negative...)
             batch = queue_service.record_oil(batch.id, actor=request.user, notes=notes, expected_version=version, **oil)
         except oil_service.OilError as exc:
-            return error_response(str(exc), "invalid_oil")
+            return _oil_error(exc)
         return with_etag(Response({**self.get_serializer(batch).data, "warnings": batch.warnings}), batch)
 
     def update(self, request, *args, **kwargs):

@@ -24,7 +24,16 @@ FIELDS = ("oil_kg", "oil_liters", "oil_density_kg_per_l", "oil_measured_unit", "
 
 
 class OilError(ValueError):
-    """Invalid oil input (a 400 for the API); the message is user-facing."""
+    """Invalid oil input (a 400 for the API): a user-facing message and the ``field`` it is about."""
+
+    def __init__(self, message, field=None):
+        super().__init__(message)
+        self.field = field
+
+
+# the quantities by name, for messages a client may show without the field
+LABELS = {"oil_kg": "L'olio in kg", "oil_liters": "L'olio in litri", "oil_yield_l_per_kg": "La resa in litri per kg",
+          "olives_kg": "Il peso delle olive"}
 
 
 @dataclass(frozen=True)
@@ -54,20 +63,21 @@ def parse_decimal(value, field_name, quantum=CENT, max_value=MAX_QUANTITY):
     and within it (OilError otherwise)."""
     if value in (None, ""):
         return None
+    label = LABELS.get(field_name, "Il valore")
     if isinstance(value, bool):
-        raise OilError(f"{field_name} deve essere un numero.")
+        raise OilError(f"{label} deve essere un numero.", field_name)
     try:
         number = Decimal(str(value).strip())
     except (InvalidOperation, ValueError):
-        raise OilError(f"{field_name} deve essere un numero.") from None
+        raise OilError(f"{label} deve essere un numero.", field_name) from None
     if not number.is_finite() or number < 0:
-        raise OilError(f"{field_name} deve essere un numero maggiore o uguale a zero.")
+        raise OilError(f"{label} deve essere un numero maggiore o uguale a zero.", field_name)
     try:
         number = _quantize(number, quantum)
     except InvalidOperation:  # more digits than the decimal context (e.g. 1e30): far too big
-        raise OilError(f"{field_name} supera il valore massimo consentito ({max_value}).") from None
+        raise OilError(f"{label} supera il valore massimo consentito ({max_value}).", field_name) from None
     if number > max_value:
-        raise OilError(f"{field_name} supera il valore massimo consentito ({max_value}).")
+        raise OilError(f"{label} supera il valore massimo consentito ({max_value}).", field_name)
     return number
 
 
