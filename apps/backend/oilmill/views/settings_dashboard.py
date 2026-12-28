@@ -319,6 +319,7 @@ class AppSettingsView(APIView):
         public_data = {
             "mill_name": config.mill_name,
             "mill_logo_url": public_absolute_url(request, config.mill_logo.url) if config.mill_logo else "",
+            "brand_colors": config.brand_colors(),
             "oidc_enabled": sso_active(config),  # the kill switch wins over the stored flag
             "public_queue_carousel_enabled": config.public_queue_carousel_enabled,
             "public_queue_max_cards_per_page": config.public_queue_max_cards_per_page,
