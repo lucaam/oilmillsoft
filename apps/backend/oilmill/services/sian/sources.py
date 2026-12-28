@@ -912,8 +912,7 @@ def purchase_load_spec(movement, common, policy):
     else:
         document = ("see_notes", "", day)
         label = _partita_label(purchase.ticket) if purchase.ticket_id else ""
-        notes = (f"Carico di olio acquistato dal conto terzi (acquisto diretto del frantoio){', ' + label if label else ''}; "
-                 f"{INVOICE_PLACEHOLDER}.")
+        notes = f"Olio acquistato dal conto terzi{', ' + label if label else ''}; {INVOICE_PLACEHOLDER}."
     return _spec(movement_key(movement.id), code=code, document_type=document[0], document_number=document[1],
                  document_date=document[2], notes=notes[:1000], category=normalize_category(purchase.category),
                  category_mode="load", dop=_tank_dop(group, purchase.ticket),
@@ -1046,12 +1045,12 @@ def declass_spec(out_id, side, policy):
         group = merged(groups)
         owner_id, tank_id = owner_id, into.storage_tank_id
         kg = owners_before(into.storage_tank_id, into).get(owner_id)
-        where = f"per il travaso di olio di altra provenienza dalla botte {movement.storage_tank.code}"
+        where = f"per il travaso dalla botte {movement.storage_tank.code}"
     if not loses_certification(group, result) or kg is None or kg <= 0:
         return None
     third = owner_id is not None
     name = f"{group[1].upper()} {group[2]}".strip()
-    notes = f"Cambio di origine: olio {name} fuori dal circuito DOP/IGP {where} (guida SIAN v6 §11.2)."
+    notes = f"Cambio di origine: olio {name} fuori dal circuito DOP/IGP {where}."
     spec = _spec(declass_key(out_id, owner_id=ANY if side == "src" else owner_id), code="T11" if third else "N",
                  operation_date=day, moment=movement.moved_at, customer_id=owner_id, is_third_party=third, tank_id=tank_id,
                  tank_movement_id=movement.id, ticket_id=movement.ticket_id if side == "src" else None, oil_kg=kg,
@@ -1059,11 +1058,9 @@ def declass_spec(out_id, side, policy):
     return _derived(spec, tank_id, owner_id, policy, with_end=True)
 
 
-BIO_LOST_NOTE = (
-    "Perdita della qualifica biologica: l'olio biologico nella botte {tank} non è più biologico dopo il travaso di olio non "
-    "biologico dalla botte {source}. Codice da scegliere (suggerito {code}, cambio di qualifica dell'olio {whose}); se la "
-    "perdita è già registrata altrimenti, scarta la riga con il motivo."
-)
+BIO_LOST_NOTE = ("Olio della botte {tank} non più biologico dopo il travaso dalla botte {source}: codice da scegliere "
+                 "(suggerito {code}).")
+
 
 
 def bio_spec(out_id, owner_id, policy):
@@ -1097,8 +1094,7 @@ def bio_spec(out_id, owner_id, policy):
     end = (False, start[1], start[2])
     third = owner_id is not None
     suggested = "T11" if third else "O1"
-    notes = BIO_LOST_NOTE.format(tank=into.storage_tank.code, source=movement.storage_tank.code, code=suggested,
-                                 whose="di terzi" if third else "del frantoio")
+    notes = BIO_LOST_NOTE.format(tank=into.storage_tank.code, source=movement.storage_tank.code, code=suggested)
     spec = _spec(bio_key(out_id, owner_id), needs_code=True, suggested_code=suggested, operation_date=day,
                  moment=movement.moved_at, customer_id=owner_id, is_third_party=third, tank_id=into.storage_tank_id,
                  tank_movement_id=movement.id, oil_kg=kg, notes=notes[:1000], **_provenance(start, policy), **_end(end, policy))
@@ -1127,9 +1123,8 @@ def mix_spec(movement_id, policy):
     third = movement.owner_id is not None
     suggested = "T11" if third else ("N" if origin_change else "O1")
     qualification = ("biologico" if after[0] else "non biologico") + (f", {after[1].upper()} {after[2]}".rstrip() if after[1] else "")
-    notes = (f"Miscela di olio di provenienza diversa nella botte {movement.storage_tank.code}: dopo il carico l'olio è "
-             f"{qualification}. Codice da scegliere (olio di terzi: T11; olio del frantoio: N per l'origine, O1 per la "
-             "qualifica).")
+    notes = (f"Miscela nella botte {movement.storage_tank.code}, ora olio {qualification}: codice da scegliere "
+             "(terzi T11; frantoio N per l'origine, O1 per la qualifica).")
     spec = _spec(mix_key(movement.id), needs_code=True, suggested_code=suggested, operation_date=day, moment=movement.moved_at,
                  customer_id=movement.owner_id, is_third_party=third, tank_id=movement.storage_tank_id,
                  tank_movement_id=movement.id, ticket_id=movement.ticket_id, oil_kg=ledger.owner_balance_after(movement),
@@ -1325,12 +1320,13 @@ POMACE_DESTINATION_NOTES = {
     "pomace_plant": "Vendita o cessione di sansa a ditta italiana",
     "foreign_company": "Vendita o cessione di sansa a ditta estera",
     "own_establishment": "Trasferimento di sansa verso altro stabilimento proprio",
-    "biogas_third_party": "Cessione di sansa a impianto di biogas o compostaggio di altra impresa (G3, mai G9: guida v6 p. 74)",
+    # to another company's biogas plant: G3, never G9 (guida v6 p. 74)
+    "biogas_third_party": "Cessione di sansa a impianto di biogas o compostaggio di altra impresa",
     "own_reuse": "Sansa reimpiegata nell'impresa (energia, compost o spandimento)",
-    "spreading_third_party": "Cessione di sansa umida per lo spandimento su terreni di terzi (codice da verificare con l'ICQRF)",
-    "waste": "Sansa smaltita come rifiuto: codice da scegliere (domanda Q-ICQRF-8)",
+    "spreading_third_party": "Cessione di sansa umida per lo spandimento su terreni di terzi",
+    "waste": "Sansa smaltita come rifiuto: codice da scegliere",
 }
-CUSTOMER_POMACE_NOTE = "Sansa del conto terzi: codice da scegliere (TG3 o TG9, domanda Q-ICQRF-6)"
+CUSTOMER_POMACE_NOTE = "Sansa del conto terzi: codice da scegliere (TG3 o TG9)"
 
 
 def pomace_spec(movement_id, policy):
@@ -1395,9 +1391,8 @@ def pomace_inventory_spec(inventory_id, policy):
     if movement is None or PomaceMovement.objects.filter(reverses_id=movement.pk).exists():
         return None
     loss = movement.kind == PomaceMovement.KIND_LOSS
-    notes = (f"Inventario della sansa del {inventory.counted_on:%d/%m/%Y} (n. {inventory.pk}): giacenza teorica "
-             f"{quantize(inventory.theoretical_kg)} kg, fisica {quantize(inventory.physical_kg)} kg; "
-             f"{'perdite o cali' if loss else 'superi'} di sansa (guida v6 §8.12.3).")
+    notes = (f"Inventario della sansa del {inventory.counted_on:%d/%m/%Y} n. {inventory.pk}: teorica "
+             f"{quantize(inventory.theoretical_kg)} kg, fisica {quantize(inventory.physical_kg)} kg ({'calo' if loss else 'supero'}).")
     return _spec(pomace_inventory_key(inventory.pk), code="G6" if loss else "G7", operation_date=inventory.counted_on,
                  moment=movement.occurred_at, pomace_kg=quantize(movement.kg), category_mode="fixed", notes=notes[:1000])
 
@@ -1454,9 +1449,9 @@ FG_CODES = {"gift": "S6", "shop_transfer": "S9", "return": "C8", "emptying": "X"
 FG_NOTES = {
     "gift": "Omaggio di olio confezionato del lotto {lot}",
     "shop_transfer": "Uscita di olio confezionato del lotto {lot} verso un punto vendita aziendale: documento da indicare",
-    "return": "Reso di olio confezionato del lotto {lot}, in quarantena (rimessa in vendita da verificare, Q-H-ICQRF-7)",
+    "return": "Reso di olio confezionato del lotto {lot}, in quarantena",
     "emptying": "Svuotamento di olio confezionato del lotto {lot} in olio sfuso",
-    "breakage": "Rottura di olio confezionato del lotto {lot}: codice da scegliere (domanda F-ICQRF-3)",
+    "breakage": "Rottura di olio confezionato del lotto {lot}: codice da scegliere",
 }
 # the area of the buyer of a DDT of the mill's lot (services.countries): S1 Italy, S2 EU, S3 outside
 SALE_CODES = {"it": "S1", "eu": "S2", "extra_eu": "S3"}
@@ -1493,8 +1488,8 @@ def fg_movement_spec(movement_id, policy):
         fields.update(document_type="see_notes", document_date=day)
         if movement.retail_sale_id is not None:
             # wave H (WH-R, §5.2 point 6; guida v6 §8.11.1 p. 68): the consumer's return at the counter
-            fields["notes"] = (f"Reso di olio confezionato da consumatore finale, lotto {run.lot_code}, vendita al banco "
-                               f"n. {movement.retail_sale_id} (rimessa in vendita da verificare, Q-H-ICQRF-7)")[:1000]
+            fields["notes"] = (f"Reso del consumatore finale, lotto {run.lot_code}, vendita al banco n. {movement.retail_sale_id}, "
+                               "in quarantena")[:1000]
             # domain fix M-2 (p. 68: "vedi note" only when the commercial document of the return is
             # missing): the RT's return document, the movement's return line's
             document = _retail_return_document(movement)
@@ -1539,8 +1534,8 @@ def dop_cert_spec(certification_id, policy):
     if _before_start(day, policy):
         return None
     name = f"{item.certification.upper()} {item.certification_name}".strip()
-    notes = (f"Certificazione olio {name}: certificato n. {item.certificate_number} del {item.certificate_date:%d/%m/%Y}, "
-             f"organismo di controllo {item.certifying_body}; cambio di origine da atto a divenire DOP/IGP (13) a DOP/IGP (12).")
+    notes = (f"Certificato {name} n. {item.certificate_number} del {item.certificate_date:%d/%m/%Y} ({item.certifying_body}): "
+             "origine da 13 (atto a divenire) a 12.")
     spec = _spec(dop_cert_key(item.id), code="C9", operation_date=day, moment=item.certified_at, customer_id=None,
                  is_third_party=False, tank_id=item.tank_id, oil_kg=quantize(item.kg), certification=item.certification,
                  is_organic=bool(merged(groups_until(item.tank_id, Q(moved_at__lte=item.certified_at), owner_id=None))[0]),
