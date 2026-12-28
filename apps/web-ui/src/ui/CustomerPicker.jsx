@@ -97,6 +97,7 @@ export default function CustomerPicker({ value, onChange, label: fieldLabel, ...
   return (
     <Select
       label={fieldLabel}
+      role="combobox"
       searchable
       clearable
       filter={KEEP_ALL}

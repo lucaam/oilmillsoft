@@ -58,10 +58,12 @@ export default function FormDrawer({
   )
 
   return (
-    <Drawer.Root opened={opened} onClose={busy ? () => {} : onClose} position="right" size={width}>
+    // the column layout goes on the content through `styles`: a style prop on Drawer.Content also
+    // lands on its inner wrapper, which then opens on the left at the width of the content
+    <Drawer.Root opened={opened} onClose={busy ? () => {} : onClose} position="right" size={width} styles={{ content: { display: 'flex', flexDirection: 'column' } }}>
       <Drawer.Overlay />
       {/* the subject on the visible panel: the root has no box of its own */}
-      <Drawer.Content style={{ display: 'flex', flexDirection: 'column' }} data-test-subj={testSubj}>
+      <Drawer.Content data-test-subj={testSubj}>
         <Drawer.Header style={{ borderBottom: '1px solid var(--mantine-color-default-border)' }}>
           <Box miw={0}>
             <Drawer.Title fw={650} fz="lg">{title}</Drawer.Title>
