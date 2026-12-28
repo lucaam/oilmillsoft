@@ -260,10 +260,10 @@ def ristorno_payload(ristorno, *, warnings=None, memo=None):
     }
 
 
-def _one(queryset, pk, what):
+def _one(queryset, pk, detail):
     row = queryset.filter(pk=pk).first()
     if row is None:
-        raise PurchaseError(404, "not_found", f"{what} non trovato.")
+        raise PurchaseError(404, "not_found", detail)
     return row
 
 
@@ -318,7 +318,7 @@ class MemberDetailView(APIView):
     permission_classes = [MEMBERS]
 
     def get(self, request, pk):
-        return Response(member_payload(_one(_members(), pk, "Socio"), detail=True))
+        return Response(member_payload(_one(_members(), pk, "Socio non trovato."), detail=True))
 
     @idempotent(projection=("id", "number", "status"))
     def patch(self, request, pk):
@@ -379,7 +379,7 @@ class MemberStatementView(APIView):
 
     def get(self, request, pk):
         try:
-            member = _one(Member.objects.select_related("customer"), pk, "Socio")
+            member = _one(Member.objects.select_related("customer"), pk, "Socio non trovato.")
             campaign = _campaign(request)
         except DomainError as exc:  # PurchaseError, and int_param's 400
             return no_store(Response(exc.as_dict(), status=exc.status))
@@ -494,7 +494,7 @@ class PlanDetailView(APIView):
     permission_classes = [SETTLEMENT]
 
     def get(self, request, pk):
-        return Response(plan_payload(_one(_plans(), pk, "Piano")))
+        return Response(plan_payload(_one(_plans(), pk, "Piano non trovato.")))
 
     @idempotent(projection=("id", "status"))
     def patch(self, request, pk):
@@ -573,7 +573,7 @@ class SettlementDetailView(APIView):
     permission_classes = [SETTLEMENT]
 
     def get(self, request, pk):
-        return Response(settlement_payload(_one(_settlements(), pk, "Liquidazione")))
+        return Response(settlement_payload(_one(_settlements(), pk, "Liquidazione non trovata.")))
 
 
 def _settlement_action(name, call, doc, *, created=False):
@@ -654,7 +654,7 @@ class RistornoDetailView(APIView):
     permission_classes = [SETTLEMENT]
 
     def get(self, request, pk):
-        return Response(ristorno_payload(_one(_ristorni(), pk, "Ristorno")))
+        return Response(ristorno_payload(_one(_ristorni(), pk, "Ristorno non trovato.")))
 
     def delete(self, request, pk):
         cooperative_settlement.delete_ristorno(pk, actor=request.user)

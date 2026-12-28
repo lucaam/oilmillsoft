@@ -115,12 +115,12 @@ def social_year(day, current=None):
 def parse_count(value, field, *, required=False, maximum=MAX_SHARES):
     if value in (None, ""):
         if required:
-            raise CooperativeError(400, "invalid_value", f"Valore mancante ({field}).", field=field)
+            raise CooperativeError(400, "invalid_value", "Valore mancante.", field=field)
         return None
     if isinstance(value, str) and value.strip().isdigit():
         value = int(value.strip())
     if not isinstance(value, int) or isinstance(value, bool) or value < 1 or value > maximum:
-        raise CooperativeError(400, "invalid_value", f"Un numero intero positivo ({field}).", field=field)
+        raise CooperativeError(400, "invalid_value", "Serve un numero intero positivo.", field=field)
     return value
 
 
@@ -157,7 +157,7 @@ def member_of(customer_id):
 
 def _not_future(day, field):
     if day is not None and day > timezone.localdate():
-        raise CooperativeError(400, "invalid_date", f"La data non può essere futura ({field}).", field=field)
+        raise CooperativeError(400, "invalid_date", "La data non può essere futura.", field=field)
     return day
 
 
@@ -275,7 +275,8 @@ def update_member(member_id, data, *, actor):
     data = data if isinstance(data, dict) else {}
     unknown = sorted(set(data) - set(MEMBER_EDITABLE))
     if not data or unknown:
-        raise CooperativeError(400, "invalid_value", "Campi modificabili: " + ", ".join(MEMBER_EDITABLE) + ".", fields=unknown)
+        raise CooperativeError(400, "invalid_value", "Indica solo campi modificabili.", fields=unknown,
+                               allowed=list(MEMBER_EDITABLE))
     require_mode()
     with transaction.atomic():
         member = _locked_member(member_id)
@@ -298,7 +299,7 @@ def update_member(member_id, data, *, actor):
         if "withholding_eligible" in data:
             value = data.get("withholding_eligible")
             if value is not None and not isinstance(value, bool):
-                raise CooperativeError(400, "invalid_value", "withholding_eligible: vero, falso o null.",
+                raise CooperativeError(400, "invalid_value", "Indica vero, falso o nessun valore.",
                                        field="withholding_eligible")
             member.withholding_eligible = value
         exit_fields = {"exit_cause", "exit_resolution", "exit_resolution_date"} & set(data)
@@ -362,7 +363,7 @@ def attach_member_document(member_id, slot, upload, *, actor):
     from . import archive
 
     if slot not in DOCUMENT_SLOTS:
-        raise CooperativeError(400, "invalid_value", "Documento: application, admission o exit.", field="slot",
+        raise CooperativeError(400, "invalid_value", "Documento sconosciuto.", field="slot",
                                allowed=list(DOCUMENT_SLOTS))
     if upload is None:
         raise CooperativeError(400, "file_required", "Allega il file.", field="file")
@@ -545,6 +546,9 @@ def void_share_movement(movement_id, data, *, actor):
 # --- commitments --------------------------------------------------------------------------------------------
 
 
+COMMITMENT_EDITABLE = ("hectares", "expected_kg", "obligation", "delivery_mode", "notes")
+
+
 def _commitment_fields(data, commitment, *, creating):
     if creating or "hectares" in data:
         commitment.hectares = parse_decimal(data.get("hectares"), "hectares", places=2, minimum=ZERO,
@@ -587,10 +591,10 @@ def save_commitment(data, *, actor, commitment_id=None):
             _commitment_fields(data, commitment, creating=True)
             before = None
         else:
-            unknown = sorted(set(data) - {"hectares", "expected_kg", "obligation", "delivery_mode", "notes"})
+            unknown = sorted(set(data) - set(COMMITMENT_EDITABLE))
             if not data or unknown:
-                raise CooperativeError(400, "invalid_value", "Campi modificabili: hectares, expected_kg, obligation, "
-                                       "delivery_mode, notes.", fields=unknown)
+                raise CooperativeError(400, "invalid_value", "Indica solo campi modificabili.", fields=unknown,
+                                       allowed=list(COMMITMENT_EDITABLE))
             member_id = MemberCommitment.objects.filter(pk=commitment_id).values_list("member_id", flat=True).first()
             if member_id is None:
                 raise CooperativeError(404, "not_found", "Impegno non trovato.")

@@ -123,12 +123,12 @@ def parse_pools(raw):
             raise CooperativeError(400, "invalid_pool", "Comparto non valido.", field=f"pools.{index}")
         category = entry.get("category") or ""
         if category not in ("", *PRICED_CATEGORIES):
-            raise CooperativeError(400, "invalid_value", "Categoria: evo, virgin, lampante o nessuna.",
+            raise CooperativeError(400, "invalid_value", "Categoria non ammessa.",
                                    field=f"pools.{index}.category", allowed=["", *PRICED_CATEGORIES])
         certification = entry.get("certification") or ""
         if certification not in CERTIFICATIONS:
-            raise CooperativeError(400, "invalid_value", "Certificazione: dop, igp o nessuna.",
-                                   field=f"pools.{index}.certification")
+            raise CooperativeError(400, "invalid_value", "Certificazione non ammessa.",
+                                   field=f"pools.{index}.certification", allowed=list(CERTIFICATIONS))
         organic = parse_bool(entry.get("is_organic"), f"pools.{index}.is_organic")
         method = parse_choice(entry.get("method"), f"pools.{index}.method", POOL.METHOD_CHOICES)
         price = parse_decimal(entry.get("unit_price"), f"pools.{index}.unit_price", places=4, minimum=ZERO,
@@ -399,7 +399,8 @@ def update_plan(plan_id, data, *, actor):
     data = data if isinstance(data, dict) else {}
     unknown = sorted(set(data) - {"name", "notes", "pools"})
     if not data or unknown:
-        raise CooperativeError(400, "invalid_value", "Campi modificabili: name, notes, pools.", fields=unknown)
+        raise CooperativeError(400, "invalid_value", "Indica solo campi modificabili.", fields=unknown,
+                               allowed=["name", "notes", "pools"])
     require_mode()
     pools = parse_pools(data.get("pools")) if "pools" in data else None
     with transaction.atomic():
@@ -886,8 +887,8 @@ def void_settlement(settlement_id, data, *, actor):
             raise CooperativeError(409, "settlement_voided", "La liquidazione è già stornata.", settlement_id=settlement.id)
         if settlement.kind != MS.KIND_ADVANCE or (settlement.plan_id and settlement.plan.status == P.STATUS_APPROVED):
             # a balance, a ristorno, an advance of an approved plan (it is in the member's balance already)
-            raise CooperativeError(409, "settlement_approved_immutable", "Il saldo, il ristorno e gli acconti di un piano "
-                                   "approvato non si stornano: si corregge con una rettifica.", settlement_id=settlement.id)
+            raise CooperativeError(409, "settlement_approved_immutable", "Saldi, ristorni e acconti di un piano approvato non si "
+                                   "stornano: correggi con una rettifica.", settlement_id=settlement.id)
         if regular_plan(settlement.campaign) is not None and regular_plan(settlement.campaign).status == P.STATUS_APPROVED:
             raise CooperativeError(409, "settlement_approved_immutable", "Il piano della campagna è approvato: l'acconto è "
                                    "nel saldo del socio.", settlement_id=settlement.id)
@@ -980,8 +981,8 @@ def check_intake_voidable(intake):
     advances = sorted(MemberSettlement.objects.filter(member__customer_id=intake.supplier_id, campaign_id=intake.campaign_id,
                                                       kind=MS.KIND_ADVANCE, voided_at__isnull=True).values_list("id", flat=True))
     if plans or advances:
-        raise CooperativeError(409, "intake_settled", "Il conferimento è già liquidato (piano approvato) o il socio ha "
-                               "acconti nella campagna: stornali prima, o correggi con una rettifica.", intake_id=intake.id,
+        raise CooperativeError(409, "intake_settled", "Il conferimento è in un piano approvato o il socio ha acconti: "
+                               "correggi con una rettifica.", intake_id=intake.id,
                                plan_ids=plans, settlement_ids=advances)
 
 
@@ -1127,8 +1128,8 @@ def member_invoice_lines(einvoice, data):
                                    "member_settlement__ristorno_allocation__ristorno").order_by("id")
                    if nature_of(row.member_settlement) != SERVICE]
     if not allocations:
-        raise CooperativeError(400, "lines_required", "Il pagamento non paga liquidazioni di soci (un ristorno dei servizi "
-                               "si rettifica con una nota di variazione).", supplier_payment_id=payment.id)
+        raise CooperativeError(400, "lines_required", "Nessun conferimento da fatturare: il ristorno dei servizi va con "
+                               "una nota di variazione.", supplier_payment_id=payment.id)
     customer = payment.supplier
     member = getattr(customer, "member", None)
     if member is None:
