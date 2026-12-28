@@ -1,5 +1,5 @@
 from datetime import timedelta
-from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
+from decimal import Decimal
 from types import SimpleNamespace
 
 from django.db import transaction
@@ -135,7 +135,7 @@ class QueueTicketViewSet(StaffSummariesViewMixin, mixins.ListModelMixin, mixins.
         if error:
             return error
         try:
-            olives_kg = _optional_non_negative_decimal(request.data.get("olives_kg"), "olives_kg", "0.01", "99999999.99") or Decimal("0")
+            olives_kg = oil_service.parse_decimal(request.data.get("olives_kg"), "olives_kg") or Decimal("0")
         except ValueError as exc:
             return error_response(str(exc), "invalid_kg")
         result, error = self._queue_call(queue_service.enqueue_manual, customer, olives_kg, actor=request.user)
@@ -523,25 +523,6 @@ def _group_from(data):
             raise ValueError("La denominazione ha al massimo 120 caratteri.")
         group["certification_name"] = value.strip()
     return group or None
-
-
-def _optional_non_negative_decimal(value, field_name, quantum, max_value):
-    """Parse an optional user number: >= 0, below the column limit, quantized like the column."""
-    if value in (None, ""):
-        return None
-    try:
-        number = Decimal(str(value))
-    except (InvalidOperation, ValueError):
-        raise ValueError(f"{field_name} deve essere un numero.") from None
-    if not number.is_finite() or number < 0:
-        raise ValueError(f"{field_name} deve essere un numero maggiore o uguale a zero.")
-    try:
-        number = number.quantize(Decimal(quantum), rounding=ROUND_HALF_UP)
-    except InvalidOperation:  # more digits than the decimal context (e.g. 1e30): far too big
-        raise ValueError(f"{field_name} supera il valore massimo consentito ({max_value}).") from None
-    if number > Decimal(max_value):
-        raise ValueError(f"{field_name} supera il valore massimo consentito ({max_value}).")
-    return number
 
 
 class MillingBatchViewSet(viewsets.ModelViewSet):

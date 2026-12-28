@@ -58,13 +58,6 @@ _DASHBOARD_LITERS = Decimal("0.01")
 _DASHBOARD_PERCENT = Decimal("0.1")
 
 
-def _dashboard_decimal(value, quantum):
-    """A decimal string quantized HALF_UP ("499.750"); None stays None (no data)."""
-    if value is None:
-        return None
-    return str(Decimal(value).quantize(quantum, rounding=ROUND_HALF_UP))
-
-
 ACTIVE_STATUSES = (QueueTicket.STATUS_REGISTERED, QueueTicket.STATUS_ACCEPTED, QueueTicket.STATUS_QUEUED,
                    QueueTicket.STATUS_MILLING)
 DONE_STATUSES = (QueueTicket.STATUS_COMPLETED, QueueTicket.STATUS_COLLECTED)
@@ -146,7 +139,7 @@ def dashboard_summary(request):
             period_weights.append({
                 "date":  f"{today.isoformat()}T{h:02d}:00",
                 "label": f"{h:02d}:00",
-                "kg":    _dashboard_decimal(total_kg, _DASHBOARD_KG),
+                "kg":    text(total_kg, _DASHBOARD_KG),
             })
     else:
         # same definition as the revenue page and the statistics (services.analytics)
@@ -156,7 +149,7 @@ def dashboard_summary(request):
             period_weights.append({
                 "date":  day.isoformat(),
                 "label": day.strftime(bucket_fmt),
-                "kg":    _dashboard_decimal(by_day.get(day, Decimal("0")), _DASHBOARD_KG),
+                "kg":    text(by_day.get(day, Decimal("0")), _DASHBOARD_KG),
             })
 
     # ─── totals for the period ────────────────────────────────────
@@ -182,9 +175,9 @@ def dashboard_summary(request):
         {
             "tank":             tank.name,
             "code":             tank.code,
-            "liters":           _dashboard_decimal(liters, _DASHBOARD_LITERS),
-            "capacity_liters":  _dashboard_decimal(tank.capacity_liters, _DASHBOARD_LITERS),
-            "fill_percentage":  _dashboard_decimal(tank.fill_percentage or 0, _DASHBOARD_PERCENT),
+            "liters":           text(liters, _DASHBOARD_LITERS),
+            "capacity_liters":  text(tank.capacity_liters, _DASHBOARD_LITERS),
+            "fill_percentage":  text(tank.fill_percentage or 0, _DASHBOARD_PERCENT),
             "status":           tank.status,
         }
         for tank, liters in tank_liters
@@ -204,16 +197,16 @@ def dashboard_summary(request):
             **campaign_totals,
             "customers_total":   Customer.objects.count(),
             "queued_tickets":    queue_counts.get(QueueTicket.STATUS_QUEUED, 0),
-            "olive_kg_today":    _dashboard_decimal(olive_kg_today or 0, _DASHBOARD_KG),
+            "olive_kg_today":    text(olive_kg_today or 0, _DASHBOARD_KG),
             "storage_tanks":     StorageTank.objects.count(),
             "active_tanks":      sum(1 for _tank, liters in tank_liters if liters > 0),
-            "oil_in_tanks_total": _dashboard_decimal(oil_in_tanks_total, _DASHBOARD_LITERS),
+            "oil_in_tanks_total": text(oil_in_tanks_total, _DASHBOARD_LITERS),
         },
         "period_stats": {
-            "total_kg":  _dashboard_decimal(period_totals["total_kg"] or 0, _DASHBOARD_KG),
+            "total_kg":  text(period_totals["total_kg"] or 0, _DASHBOARD_KG),
             "count":     period_totals["count"] or 0,
-            "max_kg":    _dashboard_decimal(period_totals["max_kg"], _DASHBOARD_KG),
-            "min_kg":    _dashboard_decimal(period_totals["min_kg"], _DASHBOARD_KG),
+            "max_kg":    text(period_totals["max_kg"], _DASHBOARD_KG),
+            "min_kg":    text(period_totals["min_kg"], _DASHBOARD_KG),
         },
         "operations": operations,
         "charts": {
