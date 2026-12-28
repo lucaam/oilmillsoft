@@ -1,0 +1,351 @@
+---
+title: Coda
+description: Formare le partite, seguirle nella bacheca dalla coda al ritiro, avviare e completare la molitura, togliere una partita dalla coda e avvisare il cliente.
+sidebar:
+  order: 3
+---
+<!-- uc: UC-MOL-01, UC-MOL-02 -->
+
+
+La coda raccoglie le [partite](/manuale/riferimento/glossario/) da molire e le segue fino al
+ritiro dell'olio. Una partita è l'insieme delle pesate di **un solo cliente** che si moliscono
+insieme. La pagina la usano il personale d'ufficio e il **Tablet** in sala, che la trova come
+pagina iniziale. Dal menu apri **Coda Attiva**.
+
+<!-- screenshot: queue-bacheca | /queue | tablet | Bacheca della coda con le corsie In coda, In molitura, Pronte e Ritirate -->
+
+## Chi può fare cosa
+
+| Azione | Superuser | Amministratore | Ufficio | Tablet | Mulettista | Visualizzatore |
+|---|---|---|---|---|---|---|
+| Aprire **Coda Attiva** e l'**Archivio** | sì | sì | sì | sì | — | — |
+| Formare una partita (**Aggiungi partita**) | sì | sì | sì | sì | — | — |
+| Avviare, completare, segnare il ritiro, rimettere in coda, riaprire | sì | sì | sì | sì | — | — |
+| Far avanzare la coda (**Avanza…**) | sì | sì | sì | sì | — | — |
+| Registrare l'olio e la sua destinazione al completamento | sì | sì | sì | sì | — | — |
+| **Modifica litri** (prima che l'olio si blocchi) | sì | sì | sì | sì | — | — |
+| **Rimuovi dalla coda** | sì | sì | sì | sì | — | — |
+| Vedere le **Pesate della partita** | sì | sì | sì | — | — | — |
+| Avvisare il cliente via email o SMS, anche **Avvisa i pronti** | sì | sì | sì | — | — | — |
+| Addebiti, consegna e incassi dalla card | sì | sì | sì | — | — | — |
+| Correggere l'olio bloccato | sì | sì | se le [Regole amministrative](/manuale/amministrazione/regole-amministrative/) lo permettono | — | — | — |
+
+Il **Mulettista** mette in coda le proprie pesate dalla pagina
+[Pesate](/manuale/funzioni/conferimento/pesate/#mettere-una-pesata-in-coda), ma non apre la coda.
+
+## La bacheca
+
+La scheda **Bacheca** mostra le partite in quattro corsie, una per stato, ognuna con il
+conteggio.
+
+| Corsia | Partite | Cosa mostra la card | Azione principale |
+|---|---|---|---|
+| **In coda** | in attesa di molitura | kg di olive, **avvio stimato**, scadenza | **Avvia molitura** |
+| **In molitura** | in lavorazione | kg, minuti trascorsi (**da N min**), **fine stimata** | **Completa…** |
+| **Pronte** | molite, olio da ritirare | kg, **pronta dalle**, olio e resa, destinazione dell'olio | **Segna ritirata** |
+| **Ritirate** | ritirate negli ultimi due giorni | righe compatte, corsia chiusa (**Mostra**) | — |
+
+Ogni card ha il numero della partita (**#12**), il numero e il nome del cliente e l'azione
+principale della corsia. Le altre azioni sono in **Altro**. Le card mostrano
+anche:
+
+- la scadenza della molitura: **Scaduta**, **Scade oggi**, **Scade domani** o **Scade il**
+  seguito dalla data;
+- **BIO** e **DOP**/**IGP** con la denominazione: olive da molire separate;
+- **Conto proprio** per le partite del frantoio, senza cliente (vedi
+  [Acquisti](/manuale/funzioni/conto-proprio/acquisti/));
+- lo stato delle operazioni fatte senza rete: **In attesa di invio**, **Da risolvere**, **Non
+  applicata**.
+
+Nella pagina compaiono anche:
+
+- **Capienza** usata e totale: quante partite sono in molitura sul massimo delle **Moliture
+  contemporanee** impostate;
+- **Prossimo avvio ~** con l'ora stimata, se ci sono partite in coda;
+- **In tempo reale**, oppure **Aggiornamento ogni 30 s** se il collegamento in tempo reale non è
+  attivo; **Aggiornato alle** con l'ora.
+
+Per la bacheca ci sono il filtro **Scadute**, il filtro **In attesa di invio**, la ricerca **Cerca n.,
+codice o nome…** (numero della partita, numero o nome del cliente) e **Azzera filtri**.
+
+La scheda **Archivio** elenca le partite completate o ritirate da più di due giorni, con i filtri
+**Pronte** e **Ritirate** e la ricerca. Quante ne mostra lo decidono le
+[Impostazioni](/manuale/amministrazione/impostazioni/) (**Archivio: criterio**, ultimi N giorni
+o ultime N partite). L'archivio è in sola lettura: le sue righe non hanno azioni.
+
+:::caution
+Anche una partita **Pronte** che nessuno ha segnato ritirata finisce nell'**Archivio** due giorni
+dopo la sua ultima modifica. Da lì non si registra la consegna, non si segna il ritiro e non si
+avvisa il cliente, mentre la TV continua a mostrarla **Pronto**. Segna il ritiro, o registra la
+consegna, entro due giorni dal completamento.
+:::
+
+## La partita e il suo numero
+
+- Una partita raccoglie le pesate di **un solo cliente**, e solo pesate della stessa provenienza:
+  il biologico non si mescola con il convenzionale, il DOP o IGP non si mescola con altro olio.
+- Il numero si assegna alla creazione ed è progressivo nella campagna SIAN (1° luglio – 30
+  giugno): a ogni campagna la numerazione riparte da 1. Un numero non si riusa.
+- Una partita rimessa in coda dalla molitura tiene il suo numero e va in fondo alla coda.
+- I kg di olive della partita sono la somma dei netti delle sue pesate.
+
+## Formare una partita
+
+### Dai suggerimenti
+
+È il modo normale: unisce tutte le pesate validate del cliente.
+
+1. Premi **Aggiungi partita (N)**: N è il numero di suggerimenti.
+2. Nella scheda **Suggerimenti** trovi, dal più vecchio, un suggerimento per cliente: numero e
+   nome, quante pesate, i kg, la scadenza, le etichette **BIO** o **DOP**/**IGP**. Un cliente con
+   pesate di provenienza diversa ha un suggerimento per gruppo.
+3. Premi **Accoda** sul suggerimento. La partita entra in fondo alla corsia **In coda** con tutte
+   le pesate validate del cliente di quel gruppo.
+
+I suggerimenti mostrati sono al massimo 20. Se le pesate sono già finite in una partita, per
+esempio da un altro tablet, compare **Le pesate sono già nella partita #N.**
+
+### A mano, per olive pesate altrove
+
+1. Premi **Aggiungi partita** e apri **Inserimento manuale**.
+2. Scegli il **Cliente** e scrivi i **Kg olive** (più di zero, fino a due decimali).
+3. Premi **Inserisci**.
+
+La partita nasce senza pesate: i kg sono quelli scritti.
+
+### Da sola
+
+- dalla pagina **Pesate**, con **Inserisci in coda**: una partita con quella sola pesata (vedi
+  [Pesate](/manuale/funzioni/conferimento/pesate/#mettere-una-pesata-in-coda));
+- alla validazione, se nelle [Impostazioni](/manuale/amministrazione/impostazioni/) è attiva
+  **Accoda automaticamente le pesate validate**: ogni pesata validata diventa una partita a sé;
+- all'arrivo di un cliente prenotato, con **Registra arrivo**: vedi
+  [Prenotazioni](/manuale/funzioni/conferimento/prenotazioni/#registrare-larrivo).
+
+Una partita già creata non riceve altre pesate. Per aggiungere un carico arrivato dopo, finché la
+partita è in coda: togli la partita dalla coda, valida la nuova pesata e riaccoda dai
+suggerimenti. La nuova partita ha un nuovo numero e va in fondo alla coda.
+
+## Gli stati della partita
+
+```
+In coda ──Avvia molitura──▶ In molitura ──Completa…──▶ Pronte ──Segna ritirata──▶ Ritirate
+   ▲                            │    ▲                    │   ▲                     │
+   └──────Rimetti in coda───────┘    └──Riapri molitura───┘   └────Annulla ritiro───┘
+```
+
+| Da | A | Pulsante | Quando si può |
+|---|---|---|---|
+| **In coda** | **In molitura** | **Avvia molitura** | se c'è capienza |
+| **In molitura** | **Pronte** | **Completa…** | sempre, con o senza olio |
+| **In molitura** | **In coda** | **Rimetti in coda** (in **Altro**) | se non è registrato olio e gli addebiti non sono chiusi |
+| **Pronte** | **Ritirate** | **Segna ritirata** | sempre per il personale d'ufficio, con un avviso se c'è un saldo aperto; per il **Tablet** anche, salvo che la regola **Ritiro con saldo aperto** sia **Blocca il tablet** |
+| **Pronte** | **In molitura** | **Riapri molitura** (in **Altro**) | se l'olio non è bloccato |
+| **Ritirate** | **Pronte** | **Annulla ritiro** (in **Altro**) | se non c'è una consegna registrata e nessun incasso sul credito provvisorio |
+
+Il programma mostra solo i pulsanti che il server permette in quel momento. Le partite segnate
+**Da confermare** (stati **Registrato** e **Accettato**, che il programma oggi non crea più) si
+portano in coda con **Metti in coda**.
+
+## Avviare la molitura
+
+1. Sulla card in **In coda** premi **Avvia molitura**.
+2. Se il cliente deve avere il fascicolo aziendale e non risulta, il programma avvisa, chiede un
+   motivo o blocca, secondo le regole del frantoio: vedi
+   [Autoconsumo](/manuale/funzioni/sian/autoconsumo/).
+
+La partita passa in **In molitura** e l'ora di avvio è quella del momento. Con la capienza piena
+il pulsante è disattivato con la scritta **Capienza piena** e i numeri: completa prima una
+molitura in corso.
+
+## Completare la molitura
+
+1. Sulla card in **In molitura** premi **Completa…**. Si apre **Completa la partita #N**.
+2. Scrivi l'olio prodotto in **Litri di olio** oppure, scegliendo **kg**, in **Kg di olio**.
+3. In **Destinazione dell'olio** scegli **Restituzione immediata** oppure **In deposito** con la
+   **Botte**. Se non scegli, vale la destinazione predefinita che il campo indica.
+4. Premi **Completa e salva**. Se l'olio non è ancora misurato, premi **Completa senza olio** e
+   registralo dopo con **Modifica litri**.
+
+La partita passa in **Pronte**. Unità dell'olio, resa, densità, botti e correzioni sono spiegate in
+[Molitura](/manuale/funzioni/molitura/molitura/). Se la destinazione non va bene (botte piena, olio
+di provenienza diversa), il rifiuto compare sul campo e la partita resta in molitura.
+
+## Segnare il ritiro
+
+1. Sulla card in **Pronte** premi **Segna ritirata**.
+2. Se il cliente ha un saldo da pagare, il personale d'ufficio vede **Ritiro della partita N con
+   saldo aperto** con gli importi: premi **Ritira comunque** per proseguire. Sul **Tablet**
+   compare dopo il ritiro **Partita N: saldo da regolare in ufficio.**, senza importi.
+
+Un saldo aperto non blocca il ritiro, salvo che le regole del frantoio blocchino il ritiro dal
+tablet: vedi [Pagamenti e crediti](/manuale/funzioni/clienti-e-pagamenti/pagamenti-e-crediti/).
+**Segna ritirata** non controlla nemmeno che l'olio sia registrato: una partita completata senza
+olio va registrata prima del ritiro (vedi
+[Completare senza olio](/manuale/funzioni/molitura/molitura/#completare-senza-olio)).
+Consegna dell'olio, molenda e incassi si registrano dalla card con i pulsanti dell'ufficio: vedi
+[Addebiti e molenda](/manuale/funzioni/clienti-e-pagamenti/addebiti-e-molenda/).
+
+## Far avanzare la coda
+
+**Avanza…** fa due cose in un colpo: completa la molitura in corso da più tempo e avvia le partite
+in coda, nell'ordine, fino alla capienza. Serve solo con la rete.
+
+1. Premi **Avanza…**. Si apre **Avanza la molitura** con l'anteprima, per esempio **Completa #11
+   (C0004) e avvia #12 (C0003).**
+2. Se una partita si completa, puoi scrivere l'olio e la destinazione, come in **Completa…**.
+3. Premi **Avanza**.
+
+Se intanto un altro dispositivo ha già fatto avanzare la coda, il programma non completa una
+partita diversa da quella dell'anteprima: ricarica la pagina e riprova. Le partite che il
+controllo del fascicolo non lascia partire restano in coda e il riepilogo dice perché. Se su
+questo dispositivo ci sono operazioni non ancora inviate, l'anteprima lo segnala: mostra lo stato
+del server.
+
+## Rimettere in coda, riaprire, annullare il ritiro
+
+- **Rimetti in coda** (da **In molitura**): la partita torna in fondo alla coda con lo stesso
+  numero. Non si può se è già registrato dell'olio (va completata) o se gli addebiti della
+  partita sono chiusi.
+- **Riapri molitura** (da **Pronte**): la molitura riprende e l'olio registrato resta. Non si può
+  quando l'olio è bloccato: vedi [Regole e controlli](#regole-e-controlli).
+- **Annulla ritiro** (da **Ritirate**): la partita torna **Pronte** e il credito provvisorio del
+  ritiro si annulla. Non si può se è registrata la consegna (si annulla dalla consegna stessa) o se
+  sul credito ci sono già incassi.
+
+## Togliere una partita dalla coda
+
+1. Sulla card in **In coda** apri **Altro** e scegli **Rimuovi dalla coda**.
+2. Conferma in **Rimuovi partita**.
+
+La partita sparisce dalla coda e le sue pesate tornano tra i suggerimenti. Se la partita veniva da
+una prenotazione, la prenotazione torna **Arrivata**. Serve la rete.
+
+La rimozione è rifiutata quando:
+
+- la partita è già in molitura o oltre: rimettila prima in coda;
+- la partita ha olio registrato;
+- la partita ha addebiti registrati, o addebiti chiusi;
+- il cliente ha già ricevuto avvisi per questa partita;
+- la partita ha righe già inviate al [registro SIAN](/manuale/funzioni/sian/registro/).
+
+## Le pesate della partita
+
+Il personale d'ufficio apre in **Altro** la voce **Pesate della partita (N)**: data e ora, netto e
+stato di ogni pesata. Le pesate si correggono dalla pagina
+[Pesate](/manuale/funzioni/conferimento/pesate/).
+
+## Avvisare il cliente
+
+Sulle card **Pronte** e **Ritirate** il personale d'ufficio ha **Avvisa il cliente via email** e
+**Avvisa il cliente via SMS**: il messaggio «olio pronto per il ritiro» parte dopo la conferma.
+**Avvisa i pronti**, nella bacheca, avvisa in una volta tutte le partite completate che non
+hanno ancora un avviso inviato o in invio. Il programma salta, con il motivo, i clienti senza
+consenso o senza recapito e i canali spenti. I messaggi partono solo quando qualcuno preme il
+pulsante, mai da soli. Testi, consensi ed esiti sono in
+[Avvisi ai clienti](/manuale/funzioni/clienti-e-pagamenti/avvisi-ai-clienti/).
+
+## L'ordine della coda e i tempi stimati
+
+- L'ordine della corsia **In coda** è quello di arrivo in coda. Una partita rimessa in coda va in
+  fondo. L'annullamento di un passaggio di stato la riporta al posto che aveva.
+- Con la prenotazione online e la regola **Priorità in coda** su **Ordine degli slot**, la
+  partita di un cliente prenotato passa davanti a chi è arrivato dopo l'inizio del suo slot: vedi
+  [Prenotazioni](/manuale/funzioni/conferimento/prenotazioni/).
+- Avvio stimato e fine stimata si calcolano dalla **Durata di una molitura** e dalle
+  **Moliture contemporanee** delle [Impostazioni](/manuale/amministrazione/impostazioni/): ogni
+  partita in coda prende la prima linea che si libera e la tiene per una durata media. Sono
+  stime: una molitura più lunga o più corta sposta tutte le successive.
+
+Gli stessi tempi compaiono sulla TV e sulla pagina del QR: vedi
+[Schermi pubblici](/manuale/funzioni/conferimento/schermi-pubblici/).
+
+## Annullare l'ultima operazione
+
+Il pulsante **Annulla** annulla l'ultima operazione accettata dal server
+(vedi [Muoversi nel programma](/manuale/per-iniziare/interfaccia/)). Sulla coda:
+
+| Operazione | Cosa fa **Annulla** |
+|---|---|
+| Partita accodata (suggerimento o inserimento manuale) | **Annulla l'inserimento della partita #N**: la toglie, finché è in coda |
+| Passaggio di stato | **Riporta la partita #N a «stato»**, finché la partita è ancora nello stato in cui l'hai lasciata |
+| Partita rimossa | **Rimetti in coda la partita #N**: torna con il suo numero, se è ancora libero, e le pesate ancora libere |
+| **Modifica litri** | **Ripristina l'olio della partita #N**, se nessuno l'ha cambiato nel frattempo e l'olio non si è bloccato |
+
+Un completamento con l'olio registrato non si annulla quando l'olio si blocca al completamento:
+l'olio si cambia solo con la correzione. Per lo stesso motivo, con la regola predefinita
+l'annullamento di **Modifica litri** è sempre rifiutato perché l'olio è bloccato: la prima misura
+su una partita **Pronte** blocca l'olio appena salvata. Per tornare al valore di prima usa la
+correzione dell'olio. Se nel frattempo qualcuno ha cambiato la partita,
+l'annullamento viene scartato con un messaggio.
+
+## Senza rete
+
+Senza rete si possono accodare partite, cambiare stato alle partite (avviare, completare anche con
+l'olio, segnare il ritiro, rimettere in coda, riaprire) e modificare i litri: le operazioni restano
+sul dispositivo e partono quando il server risponde. Una partita accodata senza rete compare in
+fondo a **In coda** come **#—** con **Numero assegnato alla sincronizzazione**. Servono la rete
+**Avanza…**, **Rimuovi dalla coda**, **Pesate della partita** e gli avvisi al cliente. Vedi
+[Lavorare senza rete](/manuale/per-iniziare/senza-rete/).
+
+## Regole e controlli
+
+**Un cliente, una provenienza.** Una partita contiene pesate di un solo cliente. Le olive
+biologiche si moliscono separate dalle convenzionali, e quelle DOP o IGP separate dalle altre e
+tra denominazioni diverse: il programma non le mette mai nella stessa partita e lo rifiuta anche
+quando si cambia la provenienza di una pesata già in coda.
+
+**Scadenza della molitura.** La scadenza è il numero di **Giorni di scadenza della molitura**
+dopo la prima pesata validata della partita. Si imposta nelle
+[Impostazioni](/manuale/amministrazione/impostazioni/): il valore iniziale è 4, con 0 nessuna
+scadenza. Il filtro **Scadute** mostra le partite ancora da molire oltre la scadenza.
+
+**Capienza.** Non entrano in molitura più partite delle **Moliture contemporanee** impostate
+(valore iniziale 1). Il controllo vale anche quando due tablet avviano nello stesso momento: uno
+dei due riceve **Capacità di molitura raggiunta.**
+
+**Olio bloccato.** Con la regola predefinita l'olio di una molitura completata si blocca appena è
+registrato: **Modifica litri** e **Riapri molitura** sono rifiutati con **L'olio di questa
+molitura non si modifica più: serve la correzione dell'olio.** Chi può correggere l'olio passa
+direttamente alla correzione formale, con motivo e doppia verifica. Una molitura completata senza
+olio riceve comunque la prima misura. Dopo il ritiro o la consegna l'olio è sempre bloccato. Vedi
+[Molitura](/manuale/funzioni/molitura/molitura/) e
+[Regole amministrative](/manuale/amministrazione/regole-amministrative/).
+
+**Addebiti chiusi.** Quando gli addebiti di una partita sono chiusi, la partita non torna in coda
+e non si rimuove: un amministratore deve riaprirli prima.
+
+**Stato cambiato.** Ogni passaggio dice al server da quale stato parte. Se intanto un altro
+dispositivo ha mosso la partita, il passaggio è rifiutato con **Lo stato della partita è cambiato
+nel frattempo.** e la card mostra lo stato vero.
+
+## Problemi frequenti
+
+**Avvia molitura è disattivato, con «Capienza piena».** Tutte le linee sono occupate. Completa una
+molitura in corso, oppure chiedi a un amministratore di controllare **Moliture contemporanee**.
+
+**«Le pesate sono già nella partita #N.»** Un altro dispositivo ha accodato le stesse pesate
+prima di te. La partita c'è già: cercala con il numero.
+
+**Il cliente ha due partite invece di una.** Le pesate sono entrate in coda una alla volta (con
+**Inserisci in coda** o con l'accodamento automatico). Se sono ancora in coda, togli le partite
+dalla coda e riaccoda dai suggerimenti.
+
+**«La partita ha addebiti registrati…» alla rimozione.** Elimina prima le righe degli addebiti
+(con gli addebiti aperti), poi rimuovi la partita.
+
+**Una partita non è più sulla bacheca.** È stata completata o ritirata più di due giorni fa: è
+nell'**Archivio**. Se era ancora da ritirare, dall'archivio non si consegna e non si segna il
+ritiro, e la pagina non ha un modo per riportarla sulla bacheca (vedi [La bacheca](#la-bacheca)).
+
+**Compare «Dati delle 10:30, non aggiornati».** La pagina mostra la copia salvata sul
+dispositivo perché il server non risponde. Le operazioni restano possibili e partono al ritorno della rete.
+
+## Vedi anche
+
+- [Pesate](/manuale/funzioni/conferimento/pesate/)
+- [Molitura](/manuale/funzioni/molitura/molitura/)
+- [Prenotazioni](/manuale/funzioni/conferimento/prenotazioni/)
+- [Schermi pubblici](/manuale/funzioni/conferimento/schermi-pubblici/)
+- [Avvisi ai clienti](/manuale/funzioni/clienti-e-pagamenti/avvisi-ai-clienti/)
+- [Guida del Tablet](/manuale/ruoli/tablet/)

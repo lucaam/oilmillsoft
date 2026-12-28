@@ -1,0 +1,72 @@
+---
+title: Dispositivi
+description: Bilancia, muletto, sonde di temperatura visti dall'amministratore - i token, il segnale di vita sulla dashboard e cosa fare quando un dispositivo tace.
+sidebar:
+  order: 7
+---
+<!-- uc: UC-ACC-05 -->
+
+
+I dispositivi di campo mandano i dati al programma senza una persona davanti: il lettore della bilancia, il programma che legge i registri del muletto Extrim K54, le sonde di temperatura della molitura. Ognuno entra con un proprio token, non con un utente. Questa pagina dice come l'amministratore controlla che funzionino; l'installazione è in [Bilancia](/manuale/installazione/bilancia/) e [Muletto](/manuale/installazione/muletto/).
+
+## I dispositivi e i loro token
+
+| Dispositivo | Nome sulla dashboard | Variabile del token | Cosa può fare |
+|---|---|---|---|
+| Lettore della bilancia | `scale` | `OILMILL_SCALE_DEVICE_TOKEN` | Inviare le pesate della bilancia e leggere la propria configurazione |
+| Registri del muletto K54 | `forklift` | `OILMILL_FORKLIFT_DEVICE_TOKEN` | Inviare le pesate lette dai registri del muletto |
+| Sonde di temperatura | `temperature` | `OILMILL_TEMPERATURE_DEVICE_TOKEN` | Inviare le letture di temperatura delle moliture |
+| Integrazione impianti | `plant` | `OILMILL_PLANT_DEVICE_TOKEN` | Non ancora disponibile |
+
+Il tecnico scrive le chiavi nel file di configurazione del server: almeno 24 caratteri, diverse da quelle di sviluppo. A ogni avvio il programma crea o aggiorna il token di ogni dispositivo la cui variabile è impostata (comando `ensure_device_tokens`, vedi [Comandi](/manuale/riferimento/comandi/)). Un dispositivo senza variabile non ha un token e non compare.
+
+Il dispositivo manda la chiave a ogni chiamata. Il programma conserva solo un'impronta della chiave, mai la chiave. Ogni token può scrivere solo le proprie pesate: il muletto non può inviare pesate "della bilancia" e viceversa, e nessun utente può spacciarsi per un dispositivo.
+
+Gli account dei dispositivi non compaiono in [Utenti e ruoli](/manuale/amministrazione/utenti/). Nei [Movimenti](/manuale/funzioni/controllo/movimenti/) le pesate arrivate dai dispositivi hanno come operatore `device-scale` o `device-forklift`.
+
+## Controllare il segnale di vita
+
+Il lettore della bilancia e quello del muletto mandano un segnale di vita ogni 5 minuti, anche quando non ci sono pesate. Le sonde aggiornano l'ultimo contatto quando inviano una lettura.
+
+Dal menu apri **Dashboard**. Il riquadro **Dispositivi** mostra ogni dispositivo con il nome e lo stato:
+
+| Stato | Significato |
+|---|---|
+| "visto N min fa", entro 12 minuti | Il dispositivo risponde. |
+| "visto N min fa", oltre 12 minuti | Fermo: nessun contatto da più di 12 minuti: il dispositivo, la sua rete o il programma che lo legge sono fermi. |
+| "mai visto" | Il token esiste ma il dispositivo non si è mai collegato. |
+| "disattivato" | Il token è stato disattivato. |
+
+<!-- screenshot: dashboard-dispositivi | /dashboard | admin | Riquadro Dispositivi con lo stato della bilancia e del muletto -->
+
+La dashboard la vede il personale d'ufficio: **Superuser**, **Amministratore**, **Ufficio**.
+
+:::tip
+Guarda il riquadro **Dispositivi** all'apertura, prima delle prime pesate. Una bilancia ferma al mattino vuol dire pesate che non arriveranno.
+:::
+
+## Cosa fare quando un dispositivo è fermo
+
+1. Controlla che il dispositivo sia acceso e collegato alla rete (bilancia, PC del muletto).
+2. Per la bilancia, controlla in [Configurazione](/manuale/amministrazione/configurazione/#configurazione-bilancia) che la modalità di collegamento sia quella giusta.
+3. Chiedi al tecnico di guardare il servizio del lettore (`socket-reader` per la bilancia) e i suoi log: vedi [Risoluzione dei problemi](/manuale/installazione/risoluzione-problemi/).
+4. Nel frattempo registra le pesate a mano: vedi [Pesate](/manuale/funzioni/conferimento/pesate/).
+
+## Disattivare un dispositivo
+
+Se un token è stato copiato da chi non doveva, o un dispositivo va dismesso, il superuser lo disattiva dall'amministrazione tecnica di Django (`/admin/`, elenco dei token dei dispositivi), togliendo la spunta di attivo. Da quel momento il server rifiuta il dispositivo. La disattivazione e la riattivazione finiscono nei Movimenti.
+
+Un token disattivato resta disattivato anche ai riavvii successivi. Per sostituire una chiave compromessa, il tecnico ne scrive una nuova nella variabile e riavvia il programma; poi va riattivato il token dalla stessa pagina di Django. I token dei dispositivi non si eliminano: il registro delle attività li cita.
+
+<!-- DA VERIFICARE: disattivazione e riattivazione dei token avvengono solo dall'admin Django (apps/backend/oilmill/admin.py, DeviceTokenAdmin); nessuna pagina dell'app le offre. La capability plant.devices (WH-I) non ha ancora endpoint (apps/backend/oilmill/views/plant.py). -->
+
+:::note
+Non ancora disponibile: la gestione dei dispositivi dell'impianto (letture dai PLC dell'integrazione impianti) dalla pagina del programma.
+:::
+
+## Vedi anche
+
+- [Bilancia](/manuale/installazione/bilancia/)
+- [Muletto](/manuale/installazione/muletto/)
+- [Dashboard](/manuale/funzioni/controllo/dashboard/)
+- [Variabili](/manuale/riferimento/variabili/)

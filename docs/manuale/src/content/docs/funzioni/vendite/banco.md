@@ -1,0 +1,407 @@
+---
+title: Banco
+description: Vendere al banco il prodotto finito del frantoio con il registratore telematico, annulli, resi e chiusura giornaliera.
+sidebar:
+  order: 3
+---
+<!-- uc: UC-PRO-05, UC-FIS-02 -->
+
+
+La pagina **Banco** registra le vendite al banco dell'olio confezionato del frantoio e dei
+sottoprodotti in listino, come il nocciolino. Lo scontrino, cioè il documento commerciale, lo emette
+il registratore telematico (RT): il programma prepara la vendita, impegna la merce e registra i dati
+del documento che il registratore ha stampato. La usa il personale d'ufficio, anche da un tablet o da
+uno schermo touch al banco. Dal menu apri **Banco**.
+
+La pagina ha tre schede: **Vendita** (la vendita veloce), **Vendite** (le vendite di un giorno, con
+annulli, resi, documenti e fatture) e **Chiusura** (la chiusura giornaliera, le righe S0 del registro
+SIAN e i resi in quarantena).
+
+:::note
+Il programma non comunica con il registratore e non trasmette nulla all'Agenzia delle Entrate.
+Memorizzazione, chiusura giornaliera e invio dei corrispettivi li fa il registratore. Il programma
+usa l'adattatore manuale: tu riporti a mano matricola, numero, data e importo del documento stampato.
+:::
+
+## Chi può fare cosa
+
+| Azione | Superuser | Amministratore | Ufficio | Tablet, Mulettista, Visualizzatore |
+|---|---|---|---|---|
+| Aprire la pagina, vedere vendite, chiusure, S0 e quarantena | sì | sì | sì | no |
+| Prenotare e confermare una vendita, scartare una bozza | sì | sì | sì | no |
+| Registrare il documento commerciale emesso dopo la vendita | sì | sì | sì | no |
+| Preparare la fattura di una vendita | sì | sì | sì | no |
+| Registrare la chiusura giornaliera (Z) | sì | sì | sì | no |
+| Annullare una vendita, registrare un reso, rimettere in vendita un reso, annullare una chiusura | sì | sì | secondo la regola | no |
+| Cambiare le regole del banco | sì | sì | no | no |
+
+"Secondo la regola": decide la regola **Chi annulla e registra i resi** delle
+[Regole amministrative](/manuale/amministrazione/regole-amministrative/), scheda **Banco**. Il default
+è **Amministratori**; il titolare può scegliere **Ufficio e amministratori**.
+
+## Cosa serve per vendere
+
+Il banco mostra in **Prodotti in vendita** solo ciò che si può vendere oggi:
+
+- i lotti del frantoio (mai quelli di un cliente) etichettati e non stornati, con confezioni
+  disponibili nel magazzino del [prodotto finito](/manuale/funzioni/prodotto/prodotto-finito/);
+- un articolo del prodotto finito attivo, del formato e della categoria del lotto;
+- una voce del [listino](/manuale/funzioni/clienti-e-pagamenti/listino/) in vigore per l'articolo
+  (tipo prodotto finito) o per il sottoprodotto, con la sua aliquota IVA. Una voce senza aliquota non
+  compare: il programma non usa mai un'aliquota di default.
+
+Le confezioni disponibili sono già al netto di quelle impegnate dalle bozze aperte. I lotti sono in
+ordine di TMC, la più vicina per prima. Senza un listino in vigore il banco non ha prezzi e non vende.
+
+## Vendere al banco
+
+La vendita ha due fasi: la bozza impegna la merce, il documento del registratore la conferma.
+
+<!-- screenshot: retail-vendita | /retail?tab=sale | office | La vendita veloce: prodotti in vendita, righe, pagamento e bozza -->
+
+1. Apri la scheda **Vendita**.
+2. In **Prodotti in vendita** cerca l'articolo per nome, formato o lotto e premi **Aggiungi**. Ogni
+   pressione aggiunge una confezione; puoi anche scrivere il numero in **Pezzi**.
+3. Togli una riga sbagliata con **Togli**. Il totale appare in **Totale da incassare (IVA inclusa)**.
+4. Indica il pagamento: **Tutto in contanti**, **Tutto con il POS**, oppure dividi l'importo tra
+   **Contanti**, **Elettronico (POS)** e **Non riscosso**. Le tre parti devono fare il totale.
+5. Se il cliente chiede la fattura, sceglilo in **Cliente** e attiva **Il cliente chiede la fattura**.
+   Altrimenti lascia il campo vuoto: la vendita resta anonima.
+6. Premi **Prenota la giacenza**. Il programma crea la bozza e impegna le confezioni per 2 ore.
+7. Sul registratore emetti il documento commerciale dell'importo della bozza, con lo stesso
+   pagamento (contanti o carta sul POS collegato al registratore).
+8. Copia dal documento stampato **Matricola RT**, **Numero del documento** (come stampato,
+   chiusura-progressivo: `zzzz-nnnn`) e **Data del documento**. Controlla l'**Importo stampato**: il
+   programma lo propone uguale al totale della bozza.
+9. Premi **Conferma con il documento**.
+
+Il programma conferma la vendita, scarica le confezioni dal magazzino, aggiorna la riga S0 del lotto
+nel registro SIAN e registra il documento tra i
+[documenti fiscali](/manuale/funzioni/vendite/documenti-fiscali/). Se il cliente aveva chiesto la
+fattura, prepara anche la bozza della fattura (vedi
+[Chiedere la fattura](#chiedere-la-fattura)). Con **Nuova vendita** riparti da capo.
+
+:::tip
+Matricola e numero sono già proposti: il programma prende la matricola dell'ultimo documento
+registrato e il numero successivo. Confrontali sempre con lo scontrino prima di confermare.
+:::
+
+Se il programma chiede una conferma (per esempio i contanti di un cliente vicini alla soglia, o un
+sottoprodotto non verificato), leggi gli avvisi in **Da confermare prima di prenotare**, scrivi la
+**Nota** se è richiesta e premi **Confermo e prenoto**.
+
+### Scartare una bozza
+
+Se il cliente rinuncia prima dello scontrino, premi **Scarta la bozza**: le confezioni tornano
+disponibili e la vendita resta nell'elenco come **Scartata**. Una bozza si scarta anche dalla scheda
+**Vendite**.
+
+Una bozza non confermata entro 2 ore smette di impegnare la merce. Si può ancora confermare: il
+programma controlla di nuovo la giacenza e rifiuta se nel frattempo le confezioni sono finite.
+
+## Confermare senza il documento commerciale
+
+Usalo solo se il registratore non ha stampato il documento (carta finita, registratore guasto).
+
+1. Nella bozza premi **Documento da emettere**.
+2. Leggi l'avviso e premi **Conferma senza documento**.
+
+La vendita è confermata e la merce scaricata, ma nella scheda **Vendite** il documento risulta
+**Da emettere**. Si apre il punto di
+[riconciliazione](/manuale/funzioni/clienti-e-pagamenti/riconciliazione/) "Vendita al banco senza
+documento commerciale".
+
+### Registrare il documento emesso dopo
+
+1. Emetti lo scontrino dimenticato sul registratore.
+2. Nella scheda **Vendite** scegli il **Giorno** della vendita e premi **Registra documento** sulla
+   sua riga.
+3. Copia **Matricola RT**, **Numero del documento** e **Data del documento** e premi **Registra il
+   documento**.
+
+Il punto di riconciliazione si chiude da solo. La data del documento non può precedere la vendita.
+
+## Consultare le vendite del giorno
+
+<!-- screenshot: retail-vendite | /retail?tab=sales | admin | Le vendite di un giorno con documento, pagamento, stato e azioni -->
+
+Nella scheda **Vendite** scegli il **Giorno** e, se serve, lo **Stato**: **Bozza**, **Confermata**,
+**Annullata**, **Scartata**. Ogni riga mostra le confezioni (e quelle rese), il **Totale**, il
+**Pagamento** diviso tra contanti e POS, il numero del **Documento** e le azioni che il tuo ruolo può
+fare. Se la vendita ha un cliente, compare il suo numero, mai il nome.
+
+## Chiedere la fattura
+
+Una fattura si chiede in due modi:
+
+- **durante la vendita**: con **Cliente** e **Il cliente chiede la fattura** (passo 5). Alla
+  conferma il programma prepara una bozza di fattura TD01 intestata al cliente, che nella Causale
+  richiama il documento commerciale;
+- **dopo la vendita**: nella scheda **Vendite** premi **Fattura** sulla riga, scegli il **Cliente**
+  (se la vendita ne ha già uno resta quello) e premi **Prepara la fattura**.
+
+La bozza compare tra le [fatture elettroniche](/manuale/funzioni/vendite/fatture-elettroniche/), dove
+si controlla, si genera e si invia allo SdI. Una vendita ha al massimo una fattura. Il programma
+mostra due avvisi: la fattura chiesta dopo la vendita e il possibile doppio conteggio dei
+corrispettivi (vedi [Regole e controlli](#fattura-su-richiesta)).
+
+## Annullare una vendita
+
+L'annullo storna tutta la vendita. Serve la regola **Chi annulla e registra i resi**.
+
+1. Se la vendita ha il documento commerciale, emetti sul registratore il documento di annullo, dello
+   stesso importo dell'originale.
+2. Nella scheda **Vendite** premi **Annulla** sulla riga.
+3. Copia matricola, numero e data del documento di annullo (i campi compaiono solo se la vendita ha
+   il documento).
+4. Scrivi il **Motivo**, da 10 a 200 caratteri, senza dati personali.
+5. Premi **Annulla la vendita** e conferma.
+
+Le confezioni tornano in giacenza, la vendita diventa **Annullata** e la riga S0 del lotto si
+ricalcola: se era ancora in bozza scende, se era già stata inviata al SIAN riceve una rettifica. Il
+documento originale risulta annullato con il documento di annullo come rettificativo.
+
+Il programma rifiuta l'annullo:
+
+- di una vendita con un reso: registra il reso del resto;
+- di una vendita con una fattura elettronica: prima elimina la bozza della fattura, oppure, se è già
+  emessa, stornala con una nota di credito.
+
+## Registrare un reso
+
+Il reso restituisce una parte delle confezioni. Serve la regola **Chi annulla e registra i resi** e
+la vendita deve avere il suo documento commerciale.
+
+1. Emetti sul registratore il documento di reso.
+2. Nella scheda **Vendite** premi **Reso** sulla riga.
+3. Per ogni riga indica quante confezioni rientrano: il programma mostra quante sono ancora
+   **Rendibili**.
+4. Copia matricola, numero, data e **Importo stampato** del documento di reso.
+5. Scrivi il **Motivo** e premi **Registra il reso**.
+
+L'importo del reso è il prezzo pagato per le confezioni rese, in proporzione; le ultime confezioni di
+una riga prendono il resto dell'importo. Il rimborso va per default sullo stesso mezzo dell'originale
+(contanti, poi elettronico). Un reso parziale lascia valido il documento originale per la parte non
+resa; un reso che arriva all'intero importo lo annulla.
+
+Le confezioni rese vanno in **Resi in quarantena**, fuori dalla giacenza vendibile, e nel registro
+SIAN nasce una bozza C8 in litri con il lotto e il documento di reso. Un sottoprodotto non si rende:
+si annulla la vendita.
+
+## Rimettere in vendita un reso
+
+1. Apri la scheda **Chiusura** e scorri a **Resi in quarantena**.
+2. Premi **Rimetti in vendita** sul lotto e formato.
+3. Indica le **Confezioni** e il **Motivo**, poi conferma.
+
+Le confezioni escono dalla quarantena e tornano disponibili al banco. Serve la regola **Chi annulla e
+registra i resi**.
+
+:::caution
+Se il confezionato reso da un consumatore si possa rimettere in vendita è ancora una domanda
+all'ICQRF (Q-H-ICQRF-7). Finché non risponde, decidi caso per caso con il titolare.
+:::
+
+## Registrare la chiusura giornaliera
+
+A fine giornata il registratore stampa la chiusura giornaliera (Z) e invia i corrispettivi. I suoi
+totali vanno copiati nel programma, che li confronta con i documenti registrati.
+
+<!-- screenshot: retail-chiusura | /retail?tab=close | office | Il giorno del banco, la chiusura Z e il confronto con i documenti -->
+
+1. Esegui la chiusura giornaliera sul registratore.
+2. Apri la scheda **Chiusura** e controlla il **Giorno**.
+3. Leggi **Il giorno del banco**: **Vendite confermate**, quelle **Senza documento**, **Totale**,
+   **Contanti**, **Elettronico (POS)** e, per ogni registratore, i documenti e il netto del giorno.
+4. In **Chiusura giornaliera (Z)** inserisci **Matricola RT**, **Numero della chiusura** (quattro
+   cifre), **Totale**, **Contanti**, **Elettronico** e **Non riscosso**, come stampati. Contanti,
+   elettronico e non riscosso devono fare il totale.
+5. Premi **Registra la chiusura**.
+
+In **Chiusure del giorno** la colonna **Confronto con i documenti** mostra **Coincide** oppure
+**Differenza** con l'importo. Una differenza apre il punto di riconciliazione "Chiusura del
+registratore diversa dai documenti".
+
+Il confronto usa tutti i documenti commerciali registrati con quella matricola in quel giorno: le
+vendite, meno annulli e resi. Le vendite annullate con un documento di un altro giorno contano nel
+giorno della vendita; l'annullo conta nel suo.
+
+Per ogni registratore e giorno si registra una sola chiusura. Una chiusura sbagliata si annulla con
+**Annulla la chiusura** e il motivo (regola **Chi annulla e registra i resi**), poi si inserisce di
+nuovo.
+
+<!-- DA VERIFICARE: un documento commerciale registrato senza la divisione del pagamento (per esempio dai Documenti fiscali, collegato a un incasso di una partita) conta nel totale atteso ma non nei contanti né nell'elettronico: la chiusura può mostrare una differenza sui mezzi di pagamento anche con il totale giusto. Visto in apps/backend/oilmill/services/retail.py rt_day_totals (righe 1193-1211). -->
+
+## Le righe S0 del registro SIAN
+
+Ogni vendita confermata di olio confezionato entra nella S0 (vendita al consumatore) del suo lotto.
+La sezione **S0 del registro SIAN** della scheda **Chiusura** mostra le righe con **Periodo**,
+**Lotto**, **Litri**, **Data dell'operazione**, **Scadenza** e **Stato**.
+
+Con il periodo di default, settimanale per lotto, una riga somma i litri venduti dal lunedì alla
+domenica: la data dell'operazione è la domenica, la scadenza il sabato successivo. Le righe sono
+bozze del [registro SIAN](/manuale/funzioni/sian/registro/) e seguono la sua revisione e conferma.
+Una S0 datata a una domenica futura non si conferma.
+
+Il periodo si fissa riga per riga alla conferma della vendita: cambiare la regola non sposta le
+vendite già confermate. I sottoprodotti non vanno nella S0.
+
+## Regole e controlli
+
+### Documento commerciale e registratore
+
+- Il registratore memorizza ogni vendita, emette il documento commerciale, fa la chiusura giornaliera
+  e trasmette i corrispettivi all'Agenzia delle Entrate. Il documento commerciale sostituisce
+  scontrino e ricevuta; va memorizzato e consegnato non oltre l'ultimazione dell'operazione (D.Lgs.
+  127/2015 art. 2 c. 1 e c. 5; dal 1/1/2027 TU IVA, D.Lgs. 10/2026, art. 82).
+- Dal 1/1/2026 il POS è sempre collegato al registratore (D.Lgs. 127/2015 art. 2 c. 3; L. 207/2024
+  art. 1 c. 77; provvedimento AdE del 31/10/2025). La riconciliazione confronta la parte elettronica
+  del documento con i pagamenti POS: una differenza apre "Pagamento elettronico RT diverso dal POS".
+- Il programma usa l'adattatore manuale (regola **Adattatore del registratore telematico** nella
+  scheda **Fatturazione elettronica** delle Regole amministrative): l'operatore riporta i dati del
+  documento stampato. Modello e protocollo del registratore in uso sono una domanda aperta al
+  titolare; finché non risponde il programma non pilota il registratore.
+- Formati: matricola da 1 a 20 lettere maiuscole e cifre; numero `zzzz-nnnn`; numero della chiusura
+  di quattro cifre. La data non può essere futura.
+- L'importo del documento deve essere quello della vendita: un importo diverso è rifiutato. Lo stesso
+  documento (matricola, numero e data) non si registra due volte.
+- Una vendita confermata senza documento apre il punto "Vendita al banco senza documento
+  commerciale". Con la regola **Vendita senza documento del registratore** sul default **Punto di
+  riconciliazione di severità alta** il punto ha severità alta; con **Solo un avviso** ha severità
+  ordinaria. Lo scontrino dimenticato si sistema emettendolo sul registratore e registrandolo nel
+  programma: è una decisione del titolare.
+
+### Pagamento e contante
+
+- Contanti, POS e non riscosso devono fare il totale della vendita, IVA inclusa.
+- **Non riscosso** non crea un credito del cliente né un punto di riconciliazione: l'importo non
+  compare in **Crediti aperti** e nessun riepilogo lo chiede. Tieni nota a parte di chi deve
+  pagarlo.
+- Il contante è vietato da 5.000 € in su, anche con più pagamenti frazionati (D.Lgs. 231/2007 art.
+  49). La soglia è quella in vigore nelle [soglie normative](/manuale/amministrazione/soglie-normative/):
+  una vendita con contanti pari o superiori è rifiutata.
+- Se la vendita ha un cliente, il programma somma i suoi contanti degli ultimi giorni (la finestra
+  della regola dei crediti, 7 giorni di default), anche sulle partite: se arrivano alla soglia chiede
+  una conferma con una nota. Una vendita anonima non ha questo controllo.
+- Il frantoio deve accettare le carte di debito e di credito (DL 179/2012 art. 15).
+
+### Cosa si vende e cosa no
+
+- Solo il prodotto finito del frantoio: un lotto di un cliente, stornato o non etichettato è
+  rifiutato, come un articolo non attivo o di un altro formato o categoria.
+- **Lo sfuso non si vende mai al consumatore finale.** Il Reg. (UE) 2022/2104 art. 4 par. 1 vuole
+  l'olio per il consumatore in confezioni fino a 5 litri con una chiusura che si perde alla prima
+  apertura. Il banco non propone le botti e il programma rifiuta ogni riga di sfuso.
+- L'olio in attesa di classificazione non si vende, nemmeno con una conferma: il lotto non
+  compare e il programma lo rifiuta (guida SIAN v6 §7.7 p. 56; Reg. 2022/2104 art. 6). Il lampante
+  non si vende al consumatore. La categoria di un lotto non cambia dopo il confezionamento: un lotto
+  confezionato in attesa resta invendibile al banco anche dopo la classificazione della botte (vedi
+  [Confezionamento](/manuale/funzioni/prodotto/confezionamento/#categoria-dellolio)).
+- Il prezzo è quello della voce del listino in vigore oggi, con la sua aliquota: senza prezzo o
+  senza aliquota la vendita è rifiutata. Con un cliente socio vale il prezzo dei soci.
+- Un sottoprodotto classificato come rifiuto non si vende; uno non verificato (art. 184-bis D.Lgs.
+  152/2006) segue la regola dei sottoprodotti: blocco, conferma o avviso.
+- Due cassieri che vendono l'ultima confezione nello stesso momento: uno solo riesce, l'altro riceve
+  la giacenza insufficiente.
+
+<!-- DA VERIFICARE: con un cliente socio il prezzo dei soci è applicato dal server alla bozza, mentre la scheda Vendita mostra i prezzi del catalogo caricato senza cliente (prezzo dei non soci): se i due prezzi differiscono, la prenotazione può fallire con "Contanti, POS e non riscosso devono fare il totale". Visto in apps/web-ui/src/features/retail/SaleTab.jsx riga 139 e apps/backend/oilmill/services/retail.py _split e article_quote. -->
+
+### Fattura su richiesta
+
+- Nel commercio al minuto in locali aperti al pubblico la fattura non è obbligatoria se il cliente
+  non la chiede entro il momento dell'operazione (DPR 633/72 art. 22; dal 2027 TU IVA art. 81). La
+  fattura chiesta dopo la vendita dà l'avviso "Fattura chiesta dopo la vendita": verifica con il
+  commercialista.
+- Fattura e documento commerciale della stessa vendita: come non contare due volte i corrispettivi è
+  da verificare con il commercialista. Il programma lo segnala con un avviso.
+- Una fattura richiede il cliente. La fattura di una vendita anonima collega il cliente alla vendita;
+  il documento commerciale resta anonimo.
+
+### Annulli, resi e quarantena
+
+- Annullo e reso si fanno con il documento del registratore: l'annullo ha l'importo dell'originale,
+  il reso al massimo quanto resta da rendere. Nessuno dei due può precedere il documento originale ed
+  entrambi sono del cliente dell'originale.
+- Annullo e reso di una vendita al banco si registrano solo da questa pagina. Registrati da
+  **Fatture elettroniche** (**Documento commerciale RT**) annullano solo lo scontrino: la vendita
+  resta confermata, le confezioni non tornano in magazzino e la riga S0 del registro SIAN non cambia.
+- Il reso va in quarantena per default (regola **Il reso torna subito in vendita** spenta). Accesa, le
+  confezioni rese tornano subito vendibili.
+- Il reso genera la C8 (carico per reso di confezionato dal consumatore) con il documento commerciale
+  del reso (guida SIAN v6 §8.11.1 p. 68). Se il tipo di documento della C8 sia "documento
+  commerciale" è una domanda all'ICQRF (Q-H-ICQRF-14).
+- Motivi da 10 a 200 caratteri, senza dati personali: restano nel registro delle attività.
+
+### S0 nel registro SIAN
+
+- Le vendite al consumatore si registrano con la S0 per totale settimanale per lotto (dal lunedì
+  alla domenica), con la data della domenica e la registrazione entro il sabato successivo; in
+  alternativa per giorno e lotto o per singola vendita (guida SIAN v6 §7.1 p. 53). Il default
+  settimanale è una scelta dell'ondata H.
+- Categoria, origine e biologico della S0 vengono dal lotto.
+- Una settimana a cavallo del 30/6, fine della campagna SIAN, forse va divisa al 30/6: è una domanda
+  all'ICQRF (Q-H-ICQRF-15).
+
+### Dati personali
+
+Una vendita anonima non salva dati personali. Il cliente si collega solo per la fattura; nelle
+vendite, negli avvisi e nel registro delle attività compare il suo numero, mai il nome. Non scrivere
+dati personali in note e motivi.
+
+### Senza rete
+
+Prenotare, confermare, annullare, rendere e registrare la chiusura richiedono la connessione al
+server: senza rete i pulsanti non sono disponibili (vedi
+[Lavorare senza rete](/manuale/per-iniziare/senza-rete/)).
+
+### Regole del banco
+
+Le imposta un amministratore nelle
+[Regole amministrative](/manuale/amministrazione/regole-amministrative/), scheda **Banco**:
+
+| Regola | Default | Effetto |
+|---|---|---|
+| **Vendita senza documento del registratore** | **Punto di riconciliazione di severità alta** | La severità del punto aperto da una vendita confermata con il documento da emettere |
+| **Periodo della S0** | **Settimanale per lotto** | Oppure **Giornaliera per lotto** o **Per singola vendita** |
+| **Il reso torna subito in vendita** | spenta | Spenta: il reso va in quarantena |
+| **Chi annulla e registra i resi** | **Amministratori** | Annulli, resi, rimesse in vendita e annullo delle chiusure; oppure **Ufficio e amministratori** |
+
+## Problemi frequenti
+
+**Un articolo non compare tra i prodotti in vendita.** Manca una delle condizioni di
+[Cosa serve per vendere](#cosa-serve-per-vendere): lotto non etichettato o in attesa di
+classificazione, voce di listino assente o senza aliquota, confezioni finite o impegnate da una bozza.
+Controlla il lotto nel [prodotto finito](/manuale/funzioni/prodotto/prodotto-finito/) e la voce nel
+[listino](/manuale/funzioni/clienti-e-pagamenti/listino/).
+
+**"Il documento del registratore (…) non ha l'importo della vendita (…)."** Lo scontrino è stato emesso per un
+importo diverso dalla bozza. Annulla lo scontrino sul registratore ed emettine uno dell'importo giusto.
+
+**"Contanti non ammessi da 5.000,00 € in su."** Dividi il pagamento: la parte oltre la soglia con il
+POS.
+
+**"Esiste già un documento con questa matricola, numero e data."** Il numero è già stato registrato,
+di solito per una vendita precedente. Ricontrolla il numero stampato.
+
+**"La chiusura di questo registratore e giorno è già registrata."** Se quella registrata è sbagliata,
+annullala e inseriscila di nuovo.
+
+**Annulla e Reso non compaiono.** Il tuo ruolo non è nella regola **Chi annulla e registra i resi**:
+chiedi a un amministratore. **Reso** compare solo per una vendita con il documento commerciale e con
+confezioni ancora da rendere; **Annulla** non compare dopo un reso.
+
+**"La vendita ha una fattura elettronica".** Prima di annullare elimina la bozza della fattura, o
+stornala con una nota di credito, dalle
+[fatture elettroniche](/manuale/funzioni/vendite/fatture-elettroniche/).
+
+## Vedi anche
+
+- [Documenti fiscali](/manuale/funzioni/vendite/documenti-fiscali/)
+- [Fatture elettroniche](/manuale/funzioni/vendite/fatture-elettroniche/)
+- [Prodotto finito](/manuale/funzioni/prodotto/prodotto-finito/)
+- [Listino](/manuale/funzioni/clienti-e-pagamenti/listino/)
+- [Riconciliazione](/manuale/funzioni/clienti-e-pagamenti/riconciliazione/)
+- [Registro SIAN](/manuale/funzioni/sian/registro/)
+- [Sottoprodotti](/manuale/funzioni/sottoprodotti/sottoprodotti/)
+- [Regole amministrative](/manuale/amministrazione/regole-amministrative/)
+- [Glossario](/manuale/riferimento/glossario/)

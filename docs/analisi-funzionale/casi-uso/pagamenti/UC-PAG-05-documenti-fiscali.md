@@ -1,0 +1,127 @@
+---
+id: UC-PAG-05
+titolo: Registrare i documenti fiscali
+area: Prezzi, addebiti e pagamenti
+attori: [Ufficio, Amministrazione, Titolare]
+revisori: [Amministrazione, Ufficio]
+stato: da revisionare
+versione: 1
+aggiornato: 2026-12-28
+codice: 3d385a0
+---
+
+# UC-PAG-05 · Registrare i documenti fiscali
+
+## In breve
+Ogni incasso deve avere il suo documento fiscale: lo scontrino (documento commerciale) del registratore, una fattura, oppure un «altro» documento (autofattura, operazione esonerata…). Il gestionale **registra** i documenti già emessi, li **collega** agli incassi e alle partite e calcola quanto di ogni partita è **certificato**.
+
+Le fatture elettroniche emesse dal gestionale e i documenti del registratore telematico hanno i loro casi d'uso ([UC-FIS-01](../fatture/UC-FIS-01-fattura-elettronica.md), [UC-FIS-02](../fatture/UC-FIS-02-documento-commerciale-rt.md)) ma compaiono nella stessa lista.
+
+## Chi lo fa e quando
+- **Ufficio** (e amministratori): registra e collega i documenti, insieme all'incasso o dopo.
+- **Amministratori** (Amministrazione e Titolare): stornano un documento sbagliato e confermano i documenti «altro».
+
+## Prima di iniziare
+- Il documento emesso, con numero, data e importo; per lo scontrino anche la matricola del registratore.
+- Per collegarlo: l'incasso o la partita del cliente (con consegna o credito).
+
+## Come si svolge
+1. **Con l'incasso** ([UC-PAG-03](UC-PAG-03-incassi-crediti.md)): in «Documento fiscale» si scrivono numero, data, matricola e importo del documento commerciale o della fattura.
+2. **Dopo l'incasso**: nella scheda «Contabilità» del cliente, sull'incasso «senza documento», «Collega documento»: un documento nuovo o uno già registrato.
+3. **Da solo**: in «Crediti aperti», scheda «Documenti fiscali», «Nuovo documento»: «Tipo», «Numero», «Matricola del registratore», «Data», importo, «Cliente», «Collegamenti ai crediti»; poi «Salva documento».
+4. **Per una partita**: dalla riconciliazione, «Documento della partita» mostra «Da certificare … (molenda …), certificato …» e collega un documento con l'importo da certificare.
+5. La lista si filtra per tipo, «Senza collegamenti», «Solo da confermare» e si cerca per numero o cliente.
+6. Un amministratore usa «Storna» per un documento sbagliato e «Conferma» per un «altro» da confermare.
+
+## Varianti
+| ID | Situazione | Che cosa cambia |
+|---|---|---|
+| V1 | Partita pagata in parte con la molenda | Lo scontrino della consegna comprende anche il valore della molenda (R10). |
+| V2 | Fattura elettronica emessa dal gestionale | Si annulla solo con una nota di credito e le sue partite non si cambiano da qui. |
+| V3 | Annullo o reso del registratore, nota di credito, autofattura elettronica | Non certificano nulla e non si collegano. |
+| V4 | Scontrino del banco | È collegato alla vendita al banco ([UC-PRO-05](../prodotto/UC-PRO-05-vendita-banco.md)), non a un incasso. |
+
+## Regole
+| ID | Regola | Tipo |
+|---|---|---|
+| R1 | Il numero è obbligatorio (al massimo 40 caratteri), la matricola facoltativa (al massimo 20), la data non può essere futura. | Blocco |
+| R2 | L'importo è obbligatorio e maggiore di zero, tranne per un documento commerciale scritto con l'incasso: senza importo prende quello dell'incasso. | Blocco |
+| R3 | Per una fattura scritta con l'incasso l'importo è obbligatorio: «Indica l'importo della fattura.» | Blocco |
+| R4 | Non si registra un doppione: «Esiste già un documento con lo stesso tipo, matricola, numero e data.» Un documento stornato non conta. | Blocco |
+| R5 | Un documento non si modifica: si storna e se ne registra uno nuovo. | Blocco |
+| R6 | Un «Altro documento» richiede il «Sottotipo» (Autofattura, Operazione esonerata, Altro) e una nota di almeno 10 caratteri. | Blocco |
+| R7 | Un «Altro documento» di sottotipo «Altro» certifica solo dopo la «Conferma» di un amministratore; fino ad allora l'incasso resta «senza documento». | Conferma |
+| R8 | Autofattura e operazione esonerata certificano subito, senza conferma. | Calcolo |
+| R9 | Collegato a un incasso, il documento si collega alle stesse partite dell'incasso, per le stesse somme, entro il suo importo. | Automatico |
+| R10 | Se l'importo del documento lascia spazio, il collegamento comprende anche il valore della molenda di quelle partite ancora da certificare. | Automatico |
+| R11 | Un documento già registrato si collega a un incasso solo se è dello stesso cliente o senza cliente («Il documento è di un altro cliente.») e non è stornato («Il documento è stornato.»). | Blocco |
+| R12 | Un incasso ha un solo documento valido: «L'incasso ha già un documento fiscale.» | Blocco |
+| R13 | I collegamenti alle partite non superano l'importo del documento («I collegamenti superano l'importo del documento.») e una partita si collega una volta sola («Il documento è già collegato a questo credito.»). | Blocco |
+| R14 | Si collega solo una partita con una consegna o un credito: «La partita non ha né una consegna né un credito da certificare.» | Blocco |
+| R15 | Un documento senza cliente prende il cliente della prima partita a cui si collega, quando si registra con i collegamenti o si collega a una partita. Collegato a un incasso, invece, resta senza cliente. | Automatico |
+| R16 | Annulli e resi del registratore, note di credito e autofatture elettroniche non si collegano: «Il documento è una rettifica, un'autofattura, un annullo o un reso: …» | Blocco |
+| R17 | Una fattura elettronica non si storna da qui: «Una fattura elettronica si annulla con una nota di credito (TD04), dalle fatture elettroniche.» Le sue partite non si cambiano. | Blocco |
+| R18 | Una fattura elettronica certifica solo quando è consegnata al cliente o emessa senza consegna; generata e non ancora inviata, o scartata, non certifica. | Calcolo |
+| R19 | Solo gli amministratori stornano un documento, scegliendo «Errore di inserimento» o «Annullamento fiscale» e scrivendo un motivo di almeno 3 caratteri. | Permesso |
+| R20 | Per un «Annullamento fiscale» servono numero e data del documento rettificativo, non prima della data del documento e non futura. | Blocco |
+| R21 | Dopo lo storno gli incassi collegati restano «senza documento» e i collegamenti non certificano più. Il punto «Incasso senza documento» si apre di nuovo, tranne se era stato chiuso a mano ([UC-PAG-06](UC-PAG-06-riconciliazione.md) R17). | Automatico |
+| R22 | Stornare un incasso non storna il suo documento: il documento resta valido e collegato alle partite. | Automatico |
+| R23 | Collegare, togliere o stornare una fattura ricalcola la scadenza dei crediti di un'impresa ([UC-PAG-08](UC-PAG-08-scadenze-termini.md)). | Automatico |
+| R24 | Di una partita consegnata è «da certificare» il totale della consegna (denaro e molenda); «certificato» è la somma dei collegamenti dei documenti validi. | Calcolo |
+| R25 | Manca da certificare: il valore della molenda più gli incassi con documento, meno il certificato. Un incasso senza documento non conta qui: è già un punto aperto. | Calcolo |
+| R26 | Il ritardo di certificazione sono i giorni tra l'incasso (o la consegna, per la molenda) e la data del documento. | Calcolo |
+| R27 | Registrano e collegano ufficio e amministratori; stornano e confermano solo gli amministratori. | Permesso |
+| R28 | Nel registro attività restano creazione, collegamento, scollegamento, storno (con tipo e documento rettificativo) e conferma di ogni documento. | Registro |
+
+## Esempio
+Partita n. 20, consegna con totale 60,00 € IVA inclusa: 40,00 € pagati con la molenda, 20,00 € in contanti.
+
+| Scontrino registrato con l'incasso di 20,00 € | Certificato | Manca | Effetto |
+|---|---|---|---|
+| importo 60,00 € | 20,00 + 40,00 (molenda, R10) = 60,00 € | 0,00 € | nessun punto aperto |
+| importo 20,00 € | 20,00 € | 40,00 € | dal giorno dopo la consegna «Molitura non certificata» ([UC-PAG-06](UC-PAG-06-riconciliazione.md)) |
+
+## Che cosa resta registrato
+- Ogni documento con tipo, numero, matricola, data, importo, cliente, incassi e partite collegati, chi l'ha registrato; se stornato, quando, da chi, perché e il documento rettificativo; se confermato, da chi.
+- Nel registro attività («Movimenti») le operazioni di R28.
+
+## Impostazioni che cambiano il comportamento
+| Impostazione (dove si trova) | Valore iniziale | Effetto |
+|---|---|---|
+| «Documento fiscale dell'incasso» (Regole amministrative › Crediti e incassi) | Obbligatorio | se l'incasso deve avere un documento ([UC-PAG-03](UC-PAG-03-incassi-crediti.md)) |
+| «Giorni prima di «documento senza riscontro»» (Regole amministrative › Crediti e incassi) | 7 | [UC-PAG-06](UC-PAG-06-riconciliazione.md) |
+| «Giorni dopo la consegna prima di segnalare una molitura non certificata» (Regole amministrative › Crediti e incassi) | 1 | [UC-PAG-06](UC-PAG-06-riconciliazione.md) |
+
+## Casi d'uso collegati
+- [UC-PAG-03 · Registrare incassi e crediti](UC-PAG-03-incassi-crediti.md): il documento nasce con l'incasso.
+- [UC-PAG-06 · Riconciliare](UC-PAG-06-riconciliazione.md): incassi senza documento, documenti senza riscontro, moliture non certificate.
+- [UC-FIS-01 · Fattura elettronica](../fatture/UC-FIS-01-fattura-elettronica.md) e [UC-FIS-02 · Documenti del registratore](../fatture/UC-FIS-02-documento-commerciale-rt.md).
+- [UC-OLI-02 · Molenda](../olio/UC-OLI-02-molenda.md): il valore della molenda da certificare.
+
+## Domande per il frantoio
+| ID | Domanda | Per chi | Perché la chiediamo |
+|---|---|---|---|
+| D1 | Lo scontrino della consegna comprende anche il valore della molenda? | Amministrazione | Il sistema se lo aspetta (R10, R25): altrimenti la partita resta «non certificata». |
+| D2 | Usate documenti «altro» (autofatture, operazioni esonerate, altro)? In quali casi? | Amministrazione | Il sottotipo «Altro» deve essere confermato da un amministratore (R7). |
+| D3 | Quando si storna un incasso, il suo documento va stornato anche lui? | Amministrazione | Oggi resta valido e collegato (R22). |
+| D4 | Registrate documenti senza cliente, per esempio scontrini da abbinare dopo? | Ufficio | Si può (R15); dopo 7 giorni senza collegamenti diventano un punto aperto. |
+| D5 | Vi serve togliere il collegamento tra un documento e una partita? | Ufficio, Amministrazione | Il sistema lo sa fare ma la pagina non lo offre (vedi differenze). |
+
+<!-- tecnico -->
+## Riferimenti tecnici
+- Servizio: `apps/backend/oilmill/services/credits.py` (`_document_fields`, `_duplicate`, `_create_document`, `_link_document_to_credits`, `linkable`, `check_linkable`, `_existing_document`, `link_payment_document`, `create_document`, `_parse_links`, `_link_targets`, `void_document`, `confirm_document`, `_check_links_mutable`, `link_credit`, `unlink_credit`, `certification`, `certification_delay`).
+- Modello: `FiscalDocument` (`KIND_*`, `OTHER_KINDS_CERTIFYING`, `SOURCE_SDI`, `RT_*`, `needs_confirmation`, `certifies`, `certifying_q`, vincolo `uq_fiscal_document_active`), `FiscalDocumentCredit`, `RetailSale.fiscal_document`.
+- Viste: `apps/backend/oilmill/views/credits.py` (`_documents_queryset`, `document_payload`, `FiscalDocumentsView` con i filtri `unlinked` e `to_confirm`, `FiscalDocumentVoidView` e `FiscalDocumentConfirmView` ADMINS, `FiscalDocumentCreditsView`, `FiscalDocumentCreditDetailView`, `PaymentFiscalDocumentView`).
+- UI: `apps/web-ui/src/features/credits/FiscalDocumentsTab.jsx`, `OtherDocumentFields.jsx`, `LinkDocumentFlyout.jsx`, `PartitaDocumentFlyout.jsx`, `PaymentFlyout.jsx`, `VoidModal.jsx`; capability `fiscal_documents.write` (STAFF), `fiscal_documents.void` e `fiscal_documents.confirm` (ADMINS).
+- Test: `apps/backend/oilmill/tests/test_fiscal_documents.py`, `test_fiscal_review.py` (C1, C3, C4, C5); E2E `tests/e2e/credits.spec.js`.
+- Specifiche: `docs/specs/amministrazione-sian-pacchetti.md` §5.3; revisione C1-C5 in `docs/specs/amministrazione-revisione-ondata-e.md`; quale documento serve per acconti e saldi è da verificare col commercialista (pagamenti §4.4).
+
+## Differenze trovate
+| ID | Dove | Differenza | Proposta |
+|---|---|---|---|
+| X1 | V4 | La lista dei documenti conta come «Incassi collegati» solo incassi e vendite di sottoprodotti (`_documents_queryset`), non le vendite al banco (`RetailSale.fiscal_document`): lo scontrino di una vendita al banco di sole confezioni mostra 0,00 € ed esce con il filtro «Senza collegamenti», mentre la riconciliazione lo considera pagato (`detect_documents`). | Contare le vendite al banco confermate nel pagato, nei conteggi e nel filtro `unlinked`, come fa la riconciliazione. |
+| X2 | V4 | Lo stesso conteggio somma anche le righe di sottoprodotto di una vendita al banco (senza il filtro `retail_sale__isnull=True` usato in `detect_documents`). | Allineare i due conteggi. |
+| X3 | D5 | Il collegamento documento-partita si toglie solo dal server (`DELETE /fiscal-documents/{id}/credits/{link_id}/`): nessuna pagina lo offre. | Aggiungere «Scollega» nel dettaglio del documento. |
+| X4 | R1 | «Nuovo documento» mostra «Matricola del registratore» anche per fatture e documenti «altro». | Mostrarla solo per il documento commerciale. |
+| X5 | R22, D3 | Stornare un incasso lascia il suo documento valido e collegato: le partite restano «certificate» per un pagamento che non c'è più. | Proporre lo storno del documento insieme a quello dell'incasso, o avvisare; D3. |
+| X6 | R28 | `unlink_credit` non controlla se il documento è stornato: si possono togliere collegamenti da un documento già stornato. | Rifiutare come `link_credit` (409 `document_voided`). |

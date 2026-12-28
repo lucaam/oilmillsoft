@@ -1,0 +1,135 @@
+---
+id: UC-PAG-06
+titolo: Riconciliare molitura, incassi, documenti e SIAN
+area: Prezzi, addebiti e pagamenti
+attori: [Amministrazione, Titolare, Ufficio]
+revisori: [Amministrazione, Titolare]
+stato: da revisionare
+versione: 1
+aggiornato: 2026-12-28
+codice: 3d385a0
+---
+
+# UC-PAG-06 · Riconciliare molitura, incassi, documenti e SIAN
+
+## In breve
+La pagina «Riconciliazione» confronta, partita per partita, olive, olio, registro SIAN, dovuto, incassato e certificato, e raccoglie i **punti aperti**: le cose che non tornano, come un incasso senza documento o una molitura senza registrazione SIAN.
+
+Un punto si chiude **da solo** quando la causa sparisce (si collega il documento, si crea la bozza SIAN…), oppure **a mano** con un motivo. Il frantoio può decidere che certi punti blocchino la consegna dell'olio. Per scelta del titolare, **nessuna regola lega il SIAN agli scontrini**.
+
+## Chi lo fa e quando
+- **Amministratori** (Amministrazione e Titolare): controllano i punti, li risolvono o li chiudono con un motivo, impostano le regole. Ogni giorno durante la campagna e prima delle scadenze.
+- **Ufficio**: vede la pagina e risolve i punti con le azioni proposte (collegare un documento, registrarlo); li chiude solo se le regole lo permettono.
+
+## Prima di iniziare
+- Moliture completate, consegne, incassi e documenti registrati ([UC-PAG-03](UC-PAG-03-incassi-crediti.md), [UC-PAG-05](UC-PAG-05-documenti-fiscali.md)).
+- Le bozze SIAN delle moliture ([UC-SIA-01](../sian/UC-SIA-01-bozze-dagli-eventi.md)).
+
+## Come si svolge
+1. Si apre «Riconciliazione». La scheda «Per partita» mostra le partite con molitura completata nella campagna scelta: «Olive», «Olio», «SIAN», «Dovuto», «Incassato», «Certificato», «Da certificare», «Molenda», «Ritardo (gg)», «Punti aperti».
+2. La scheda «Punti aperti» elenca i punti con «Punto», «Oggetto», «Da» (giorni), «Stato» e le «Azioni» permesse.
+3. Si risolve un punto con l'azione proposta: «Collega documento», «Registra documento», «Documento della partita», «Crea bozza SIAN», «Apri riga SIAN», «Conferma documento», «Storna incasso»…
+4. Un punto che non richiede azioni si chiude con «Chiudi» e un motivo.
+5. Un amministratore può premere «Ricalcola ora»; «Esporta CSV» scarica la vista per partita.
+
+## Varianti
+| ID | Situazione | Che cosa cambia |
+|---|---|---|
+| V1 | Uno scontrino dimenticato | Si registra lo scontrino e si collega: il punto «Incasso senza documento» si chiude da solo. |
+| V2 | Un punto è impostato su «Blocca la consegna» | Finché il cliente ha un punto aperto di quel tipo, la consegna dell'olio è rifiutata (R19). |
+| V3 | Partita in conto proprio | Non compare: non ha crediti né documenti. |
+
+## Regole
+| ID | Regola | Tipo |
+|---|---|---|
+| R1 | «Incasso senza documento» si apre per un incasso non stornato senza documento, con il documento stornato, o con un «altro» ancora da confermare. | Automatico |
+| R2 | Un incasso con POS senza documento ha la gravità «Alta»: il registratore vede i pagamenti con carta. | Calcolo |
+| R3 | «Documento con importo diverso dagli incassi» si apre quando gli incassi e le vendite collegati a un documento superano il suo importo; un documento più alto degli incassi non lo apre. | Automatico |
+| R4 | «Documento senza riscontro» si apre per un documento senza incassi, vendite né partite collegati dopo 7 giorni dalla sua data. | Automatico · configurabile |
+| R5 | «Documento senza riscontro» si apre subito se il documento è collegato solo a crediti annullati, o gli restano solo vendite stornate. | Automatico |
+| R6 | «Molitura non certificata» si apre dal giorno dopo la consegna se il certificato è meno di quanto pagato in olio e in denaro con documento ([UC-PAG-05](UC-PAG-05-documenti-fiscali.md) R25). | Automatico · configurabile |
+| R7 | «Molitura senza registrazione SIAN» si apre per una molitura completata con olio che non ha nessuna riga SIAN non annullata; non riguarda le moliture prima dell'inizio del registro. | Automatico |
+| R8 | Basta una bozza SIAN, anche non confermata, perché «Molitura senza registrazione SIAN» non si apra. | Calcolo |
+| R9 | «SIAN diverso dall'olio misurato» si apre quando, dopo un invio, i kg registrati al SIAN sono diversi dai kg della molitura. | Automatico |
+| R10 | La pagina mostra anche i punti di altre attività (vendite senza documento, acque stoccate oltre 30 giorni, registratore e banco): sono descritti nei loro casi d'uso. | Automatico |
+| R11 | Nessun punto confronta il SIAN con gli scontrini o i documenti fiscali, e nessuna regola blocca il SIAN per i documenti o viceversa. | Automatico |
+| R12 | Un punto si risolve da solo quando la sua causa sparisce; se la causa torna dopo, si apre un punto nuovo. | Automatico |
+| R13 | I punti si ricalcolano a ogni operazione collegata e ogni mattina alle 6:45, per la campagna corrente e la precedente. | Automatico |
+| R14 | «Ricalcola ora» lo usano solo gli amministratori. | Permesso |
+| R15 | «Chiudi» chiede un motivo di almeno 10 caratteri: «Scrivi un motivo di almeno 10 caratteri.» | Conferma |
+| R16 | Chiudono i punti gli amministratori (iniziale) oppure anche l'ufficio, secondo «Chi chiude i punti». | Permesso · configurabile |
+| R17 | Un punto chiuso a mano non si riapre più per lo stesso oggetto, nemmeno se la causa sparisce e poi torna. | Automatico |
+| R18 | Anche «Incasso senza documento» si può chiudere a mano; l'incasso resta comunque segnato «senza documento» in «Crediti aperti» e negli incassi di oggi. | Permesso |
+| R19 | Per ogni tipo di punto si sceglie «Avviso» (iniziale) o «Blocca la consegna». Con il blocco la consegna di **qualunque** partita del cliente è rifiutata finché il cliente ha un punto aperto di quel tipo: «Ci sono punti di riconciliazione aperti su questa partita: chiudili prima della consegna.» Il messaggio dice «questa partita» anche quando il punto è di un'altra partita. | Blocco · configurabile |
+| R20 | I punti che non riguardano un cliente (acque di vegetazione, chiusure del registratore) non bloccano nulla, anche se impostati su «Blocca la consegna». | Calcolo |
+| R21 | Ogni mattina alle 7:30, con il «Riepilogo del mattino» attivo, l'ufficio riceve il numero dei punti aperti da più di 3 giorni. | Automatico · configurabile |
+| R22 | Le azioni mostrate sono solo quelle permesse: gli storni e la conferma dei documenti agli amministratori, le azioni SIAN secondo i permessi del registro. | Permesso |
+| R23 | «Dovuto» è il credito della partita; senza credito è una stima dagli addebiti («stima»); una consegna pagata tutta in olio ha dovuto zero. | Calcolo |
+| R24 | «SIAN» mostra i kg accettati, altrimenti quelli inviati, poi confermati, poi della bozza. | Calcolo |
+| R25 | Una partita compare nella campagna in cui la sua molitura è finita; il filtro «Solo con punti aperti» comprende anche i punti dei suoi incassi e documenti. | Calcolo |
+| R26 | «Esporta CSV» scarica al massimo 5.000 partite. | Blocco |
+| R27 | Leggono la pagina ufficio e amministratori; tablet, mulettista e sola lettura no. | Permesso |
+| R28 | Nel registro attività restano l'apertura, la risoluzione e la chiusura di ogni punto (con il motivo), ogni ricalcolo a mano e ogni esportazione. | Registro |
+
+## Che cosa propone ogni punto
+| Punto | Azioni |
+|---|---|
+| Incasso senza documento | «Collega documento», «Registra documento», «Storna incasso»; per un «altro» da confermare «Conferma documento»; «Chiudi» |
+| Documento con importo diverso dagli incassi | «Apri documento», «Storna documento», «Chiudi» |
+| Documento senza riscontro | «Collega a una partita», «Collega a un incasso», «Storna documento», «Chiudi» |
+| Molitura non certificata | «Documento della partita», «Chiudi» |
+| Molitura senza registrazione SIAN, SIAN diverso dall'olio misurato | «Crea bozza SIAN», «Apri riga SIAN», «Registrata a mano», «Chiudi» |
+
+## Esempio
+Partita n. 20 consegnata il 10/11 con 40,00 € di molenda e 20,00 € in contanti, scontrino di 20,00 € (vedi [UC-PAG-05](UC-PAG-05-documenti-fiscali.md)).
+- 10/11: nessun punto («Molitura non certificata» aspetta 1 giorno).
+- 11/11 alle 6:45: si apre «Molitura non certificata», «manca 40,00 €».
+- 14/11 alle 7:30: il punto è aperto da più di 3 giorni e entra nel riepilogo del mattino.
+- 15/11: l'ufficio collega con «Documento della partita» un documento di 40,00 €: il punto si risolve da solo.
+
+## Che cosa resta registrato
+- Ogni punto con tipo, oggetto, gravità, quando è nato, quando si è risolto o chi l'ha chiuso e perché.
+- Nel registro attività («Movimenti») le operazioni di R28.
+
+## Impostazioni che cambiano il comportamento
+| Impostazione (dove si trova) | Valore iniziale | Effetto |
+|---|---|---|
+| «Chi chiude i punti» (Regole amministrative › Crediti e incassi › Riconciliazione) | Amministratori | R16 |
+| Un «Avviso» o «Blocca la consegna» per ogni tipo di punto (stessa sezione) | Avviso per tutti | R19, R20 |
+| «Promemoria dei punti aperti (giorni)» (stessa sezione) | 3 | R21 |
+| «Giorni prima di «documento senza riscontro»» (stessa sezione) | 7 | R4 |
+| «Giorni dopo la consegna prima di segnalare una molitura non certificata» (stessa sezione) | 1 (0 = subito) | R6 |
+| «Riepilogo del mattino (7:30)» (Regole amministrative › Notifiche) | acceso | R21 |
+
+## Casi d'uso collegati
+- [UC-PAG-03 · Incassi e crediti](UC-PAG-03-incassi-crediti.md) e [UC-PAG-05 · Documenti fiscali](UC-PAG-05-documenti-fiscali.md): le cause dei punti fiscali.
+- [UC-SIA-01 · Bozze SIAN](../sian/UC-SIA-01-bozze-dagli-eventi.md) e [UC-SIA-05 · Scadenze SIAN](../sian/UC-SIA-05-scadenze.md): i punti SIAN e le bozze non confermate.
+- [UC-OLI-01 · Consegnare l'olio](../olio/UC-OLI-01-consegnare-olio.md): dove agisce il blocco della consegna.
+- [UC-SOT-03 · Acque di vegetazione](../sottoprodotti/UC-SOT-03-acque-vegetazione.md), [UC-PRO-05 · Banco](../prodotto/UC-PRO-05-vendita-banco.md): gli altri punti.
+
+## Domande per il frantoio
+| ID | Domanda | Per chi | Perché la chiediamo |
+|---|---|---|---|
+| D1 | Un incasso senza documento si deve poter chiudere a mano con un motivo, o deve restare aperto finché il documento non c'è? | Titolare | Avevate detto che restano punti aperti finché non sono risolti; oggi si possono chiudere e non si riaprono più (R17, R18). |
+| D2 | Chi deve poter chiudere i punti: solo gli amministratori o anche l'ufficio? | Titolare | Oggi solo gli amministratori (R16). |
+| D3 | Volete bloccare la consegna dell'olio per qualche tipo di punto? Per quale? | Titolare | Oggi nessun punto blocca (R19). |
+| D4 | Il blocco deve fermare solo la partita che ha il punto o tutte le partite del cliente? | Titolare | Oggi ferma tutte le partite del cliente (R19). |
+| D5 | 7 giorni per «Documento senza riscontro», 1 giorno per «Molitura non certificata», 3 giorni per il promemoria: vanno bene? | Amministrazione | Sono i valori iniziali (R4, R6, R21). |
+| D6 | Basta la bozza SIAN o il punto deve restare aperto finché la registrazione non è confermata? | Amministrazione | Oggi basta la bozza (R8); le bozze ferme si vedono nelle scadenze SIAN. |
+
+<!-- tecnico -->
+## Riferimenti tecnici
+- Servizio: `apps/backend/oilmill/services/reconciliation.py` (`CODES`, `ACTIONS`, `ADMIN_ACTIONS`, `severity_for`, `detect_payments`, `detect_documents`, `detect_milling`, `_sync` con `if pair in closed: continue`, `refresh`, `delivery_blockers` filtrato per `customer_id`, `open_items_older_than`, `apply_policy_severity`, `scan`, `nightly_scan` 06:45, `close_item` con `CLOSE_REASON_MIN_LENGTH = 10`, `actions_for`, `partite_queryset`, `partite_rows`); `services/reconciliation_sian.py` (`detect`: `MILLING_WITHOUT_SIAN` se nessuna riga non `cancelled`, `SIAN_OIL_MISMATCH` solo con righe inviate; `oil_registered`).
+- Altri rilevatori: `services/byproducts.detect_items`, `services/spreading.detect_items` (`customer_id: None`), `services/retail` (`RETAIL_WITHOUT_RT_DOCUMENT`, `RT_DAILY_TOTAL_MISMATCH`).
+- Viste: `apps/backend/oilmill/views/reconciliation.py` (`PartiteView`, `PartiteExportView` con `EXPORT_MAX_ROWS = 5000`, `ItemsView`, `ItemCloseView` con `policy_roles("reconciliation_close_roles")`, `ScanView` ADMINS). Politica in `views/credits.py` (`_validate_policy`: `reconciliation_item_policies` accetta ogni codice di `CODES`).
+- Blocco alla consegna: `services/molenda.record` (409 `reconciliation_open`). Promemoria: `services/staff_alerts.daily_digest` (07:30, `reconciliation.digest`).
+- UI: `apps/web-ui/src/pages/ReconciliationPage.jsx`, `features/credits/CreditsPolicyPanel.jsx` (elenca tutti gli `item_codes`); capability `reconciliation.read`, `reconciliation.close` (politica), `reconciliation.scan`. Errori di lettura del documento mostrati come vuoto: punto aperto noto (piano-ripresa §6).
+- Test: `apps/backend/oilmill/tests/test_reconciliation.py`, `test_sian_reconciliation.py`; E2E `tests/e2e/reconciliation.spec.js`.
+- Specifiche: `docs/specs/amministrazione-sian-pacchetti.md` §5.3 (tabella dei codici, gravità solo `block`/`warning`: il codice aggiunge `high`, revisione C6); decisione del titolare in `docs/piano-ripresa.md` §4 «Amministrazione e SIAN».
+
+## Differenze trovate
+| ID | Dove | Differenza | Proposta |
+|---|---|---|---|
+| X1 | R17, R18 | Il titolare ha deciso che gli incassi senza documento «restano punti aperti finché non vengono risolti» (piano-ripresa §4); il codice permette di chiuderli a mano e `_sync` non li riapre più per quell'incasso, anche se un documento collegato dopo viene stornato. | Togliere «Chiudi» da `PAYMENT_WITHOUT_DOCUMENT`, o riaprire il punto quando la causa torna dopo una chiusura; da decidere con D1. |
+| X2 | R20 | La pagina delle regole offre «Blocca la consegna» per ogni codice, anche per quelli senza cliente (acque, chiusure del registratore), che così non bloccano nulla. | Offrire il blocco solo per i codici con un cliente. |
+| X3 | R8 | Una bozza SIAN mai confermata chiude «Molitura senza registrazione SIAN»; la riconciliazione non distingue bozza e registrazione confermata. | Valutare con D6 se contare solo le righe confermate o inviate. |

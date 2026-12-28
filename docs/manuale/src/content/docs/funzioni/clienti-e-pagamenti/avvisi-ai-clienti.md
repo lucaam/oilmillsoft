@@ -1,0 +1,199 @@
+---
+title: Avvisi ai clienti
+description: L'avviso «olio pronto» e il riepilogo di pagamento per email e SMS, con consenso, opposizione, esiti e regole di privacy.
+sidebar:
+  order: 4
+---
+<!-- uc: UC-COM-02, UC-PAG-04 -->
+
+
+Il programma manda ai clienti due messaggi, per email o per SMS:
+
+- l'avviso «olio pronto», quando la partita è molita e l'olio si può ritirare;
+- il riepilogo di pagamento, con gli importi da saldare.
+
+Partono solo quando l'ufficio li chiede: non c'è nessun invio automatico. Il testo viene dai
+[modelli di notifica](/manuale/amministrazione/modelli-di-notifica/), che un amministratore scrive
+per ogni canale e lingua; l'ufficio sceglie solo a chi e su quale canale. L'avviso «olio pronto»
+parte dalla coda (dal menu apri **Coda Attiva**), il riepilogo dai crediti (dal menu apri **Crediti
+aperti**).
+
+I messaggi delle prenotazioni (codice, conferma, promemoria, annullamento) partono da soli verso il
+recapito di chi prenota: sono in [Prenotazioni](/manuale/funzioni/conferimento/prenotazioni/).
+
+## Chi può fare cosa
+
+| Azione | Superuser | Amministratore | Ufficio | Tablet | Mulettista | Visualizzatore |
+|---|---|---|---|---|---|---|
+| Inviare l'avviso «olio pronto», a una partita o a tutte le pronte | sì | sì | sì | — | — | — |
+| Inviare un riepilogo di pagamento | sì | sì | sì | — | — | — |
+| Registrare consenso, lingua e opposizione ai riepiloghi del cliente | sì | sì | sì | — | — | — |
+| Scrivere i testi dei modelli | sì | sì | — | — | — | — |
+| Cambiare le regole dei riepiloghi (intervallo, consenso) | sì | sì | — | — | — | — |
+| Abilitare i canali email e SMS ([Configurazione](/manuale/amministrazione/configurazione/)) | sì | — | — | — | — | — |
+
+Il **Tablet**, il **Mulettista** e il **Visualizzatore** non vedono né avvisi né riepiloghi, e non
+sanno se una partita è da pagare.
+
+## Cosa serve per inviare
+
+Per ogni canale il programma controlla, in quest'ordine:
+
+1. un modello attivo per il messaggio e il canale, nella lingua del cliente; se manca, quello in
+   italiano;
+2. il consenso del cliente per quel canale: sempre per l'avviso «olio pronto», per il riepilogo
+   solo se la regola lo chiede (vedi [Regole e controlli](#regole-e-controlli));
+3. il recapito: l'**Email** per l'email, il **Cellulare** per l'SMS (il telefono fisso non vale);
+4. il canale abilitato in [Configurazione](/manuale/amministrazione/configurazione/), con il server
+   di posta o il servizio SMS impostati.
+
+Se un controllo fallisce l'avviso non parte e resta **saltato**, con il motivo. Consenso, lingua e
+recapiti si registrano nella scheda del [cliente](/manuale/funzioni/clienti-e-pagamenti/clienti/#registrare-il-consenso-agli-avvisi).
+
+## Avvisare un cliente che l'olio è pronto
+
+1. Dal menu apri **Coda Attiva** e trova la partita, nello stato **Completato** o **Ritirato**.
+2. Sulla scheda premi **Avvisa il cliente via email** oppure **Avvisa il cliente via SMS**. Se un
+   pulsante è disattivato, il suo suggerimento dice perché (per esempio "Il cliente non ha dato il
+   consenso per questo canale").
+3. Conferma con **Invia**. Compare "Email in invio" o "SMS in invio".
+4. Il distintivo sulla scheda mostra l'esito: **in invio**, poi **inviato**, **non inviato** o
+   **saltato**.
+
+<!-- screenshot: notice-queue-card | /queue | office | Scheda di una partita completata con i pulsanti di avviso e l'esito -->
+
+## Avvisare tutti i clienti con olio pronto
+
+1. Dal menu apri **Coda Attiva** e premi **Avvisa i pronti**.
+2. La finestra **Avvisa tutti i clienti con olio pronto** dice quante partite completate non hanno
+   ancora un avviso inviato o in invio. Scegli i canali.
+3. Premi **Avvisa**. Il riepilogo dice quante partite, quanti avvisi sono in invio e quanti saltati,
+   con i motivi.
+
+Entrano solo le partite **Completato** del conto terzi senza un avviso già inviato o in invio. Due
+invii in blocco nello stesso momento non mandano mai due avvisi alla stessa partita.
+
+## Inviare un riepilogo di pagamento
+
+1. Dal menu apri **Crediti aperti**. Sulla riga del cliente premi **Invia riepilogo**, oppure
+   seleziona più righe e premi **Invia riepilogo ai selezionati**. Lo stesso pulsante è nella
+   scheda **Contabilità** del cliente.
+2. Nella finestra **Riepilogo di pagamento al cliente** scegli i **Canali**.
+3. Leggi l'**Anteprima**: è il messaggio che parte, nella lingua del cliente. Con più canali scegli
+   quale vedere in **Anteprima del canale**. Sotto c'è l'ultimo incasso registrato, oppure "Nessun
+   incasso registrato": controlla che il cliente non abbia già pagato.
+4. Se compare **Da verificare prima di inviare**, leggi gli avvisi (per esempio un SMS lungo che
+   verrà diviso in più messaggi).
+5. Premi **Invia**. Il risultato dice quanti riepiloghi sono in invio, oppure "Nessun riepilogo
+   inviato" con i motivi.
+
+Con più crediti selezionati parte un solo messaggio per cliente, sul credito più scaduto, con il
+totale da saldare; l'anteprima è quella del primo credito. Il riepilogo funziona solo con la rete
+e non si annulla: un messaggio inviato non torna indietro.
+
+Il messaggio contiene il nome del frantoio, numero di partita e campagna, l'importo da saldare,
+la scadenza, il totale aperto del cliente, il numero di partite aperte e i modi di pagamento.
+L'oggetto è neutro: non dice mai "sollecito".
+
+## Gli esiti
+
+| Esito | Significato |
+|---|---|
+| **in invio** | accettato e in coda di invio |
+| **inviato** | il server di posta o il servizio SMS lo ha preso |
+| **non inviato** | l'invio è fallito: server email non raggiungibile o invio rifiutato, servizio SMS che rifiuta o non risponde, coda di invio non raggiungibile, oppure "Avviso perso per strada (nessun esito in 15 minuti)" |
+| **saltato** | un controllo non è passato: nessun modello attivo, nessun consenso, nessun recapito, canale non abilitato, partita non ancora molita |
+
+Un riepilogo può anche essere rifiutato prima dei canali:
+
+| Motivo | Perché |
+|---|---|
+| Nessun importo da saldare | il credito è saldato o annullato |
+| Riepilogo già inviato al cliente di recente | è passato meno dell'intervallo minimo dall'ultimo |
+| Incasso registrato nelle ultime 24 ore: verificare prima di inviare | il cliente potrebbe aver appena pagato |
+| Il cliente si è opposto ai riepiloghi di pagamento | l'opposizione è registrata nella sua scheda |
+| Il testo propone il contante oltre la soglia di legge | il modello nomina il contante e il totale aperto è pari o sopra il limite |
+
+**"Esito incerto: controlla lo storico prima di riprovare"** o **"Esito non noto: controlla lo
+stato dell'avviso prima di ripremere"**: la rete si è interrotta durante l'invio. Premere di nuovo
+ripete la stessa richiesta, quindi il cliente non riceve due messaggi.
+
+## Regole e controlli
+
+**Nessun invio automatico.** Avvisi e riepiloghi partono solo a mano. Per i riepiloghi la scelta
+ha cinque ragioni, dalla specifica dei pagamenti: incassi in contanti, POS e olio si registrano a
+mano e spesso in ritardo, quindi un invio automatico raggiungerebbe chi ha già pagato; tra imprese
+la mora decorre senza intimazione (D.Lgs. 231/2002 art. 4 c. 1), quindi l'automatismo non aggiunge
+nulla; soci con pagamento a fine campagna e dilazioni concordate hanno saldi aperti legittimi;
+gli avvisi al cliente erano già solo manuali; in un frantoio di paese il sollecito è una scelta
+dell'ufficio.
+
+**Consenso all'avviso «olio pronto».** Parte spento per ogni cliente e l'avviso parte solo sui
+canali con il consenso. Per un avviso di servizio la base giuridica potrebbe essere il contratto e
+non il consenso: è una domanda aperta al consulente privacy. Il consenso registra comunque la
+preferenza di contatto del cliente.
+
+**Consenso ai riepiloghi.** Per default i riepiloghi non chiedono il consenso: si basano
+sull'esecuzione del contratto (GDPR art. 6 par. 1 lett. b) o sul legittimo interesse (lett. f),
+con l'informativa dell'art. 13; per il recupero crediti il provvedimento del Garante del 30/11/2005
+richiede l'informativa, non il consenso. La base giuridica dei riepiloghi a chi non ha dato il
+consenso agli avvisi resta una domanda aperta al consulente privacy. Un amministratore può
+accendere **Richiedi il consenso del cliente per i riepiloghi di pagamento**: allora partono solo
+sui canali con il consenso.
+
+**Opposizione.** Se il cliente si oppone ai riepiloghi, l'ufficio lo registra nella sua scheda e
+nessun riepilogo parte più, su nessun canale (vedi
+[Clienti](/manuale/funzioni/clienti-e-pagamenti/clienti/#registrare-lopposizione-ai-riepiloghi-di-pagamento)).
+
+**Esattezza.** Un riepilogo è rifiutato se il cliente ha un incasso registrato nelle ultime 24 ore,
+e l'anteprima mostra sempre l'ultimo incasso (GDPR art. 5 par. 1 lett. d). Allo stesso cliente non
+parte un secondo riepilogo prima dell'**Intervallo minimo tra due riepiloghi allo stesso cliente**,
+7 giorni per default (da 1 a 365).
+
+**Riservatezza.** Il riepilogo va solo al recapito del cliente, senza copie ad altri. L'oggetto non
+rivela il debito. Lo stato dei pagamenti non compare mai su TV, tablet o notifiche. Il registro
+delle attività tiene canale ed esito, mai il recapito né il testo.
+
+**Contante.** Quando il totale aperto del cliente è pari o superiore al limite del contante (5.000
+€, D.Lgs. 231/2007 art. 49, una [soglia normativa](/manuale/amministrazione/soglie-normative/)), i
+modi di pagamento del messaggio non propongono il contante. Un modello modificato che lo nomina lo
+stesso fa saltare il riepilogo. Gli importi sono IVA inclusa.
+
+**Lunghezza degli SMS.** Un SMS oltre 480 caratteri non è un errore: parte diviso in più messaggi, e
+anteprima e modello lo segnalano.
+
+**Link nei messaggi.** L'avviso «olio pronto» contiene il link della ricevuta della prima pesata
+della partita. Con più pesate, quel link si apre solo con il PIN della prima ricevuta: il PIN di una
+ricevuta successiva vale solo dal QR della sua ricevuta (vedi
+[Schermi pubblici](/manuale/funzioni/conferimento/schermi-pubblici/#problemi-frequenti)). Se
+l'indirizzo pubblico del frantoio (`OILMILL_PUBLIC_BASE_URL`) non è configurato, il modello avvisa
+che il link potrebbe non aprirsi dal telefono del cliente (vedi
+[Variabili](/manuale/riferimento/variabili/)).
+
+Le due regole dei riepiloghi sono in [Regole amministrative](/manuale/amministrazione/regole-amministrative/),
+sezione **Notifiche**.
+
+## Problemi frequenti
+
+**Il pulsante SMS è disattivato.** Il suggerimento dice il motivo. Di solito manca il consenso agli
+avvisi via SMS o il cellulare: registrali nella scheda del cliente.
+
+**"Canale non abilitato in Amministrazione".** Il canale è spento o senza server di posta o
+servizio SMS. Lo abilita un superuser in [Configurazione](/manuale/amministrazione/configurazione/).
+
+**"Nessun template attivo per questo canale".** Manca il modello attivo in italiano per quel
+messaggio e canale. Lo attiva un amministratore in [Modelli di notifica](/manuale/amministrazione/modelli-di-notifica/).
+
+**L'avviso resta "in invio" e poi diventa "non inviato".** Dopo 15 minuti senza esito l'avviso è
+considerato perso e non parte più in ritardo. Controlla che il servizio di invio sia attivo, poi
+riprova.
+
+**"Riepilogo già inviato al cliente di recente".** Aspetta l'intervallo minimo, oppure chiama il
+cliente.
+
+## Vedi anche
+
+- [Clienti](/manuale/funzioni/clienti-e-pagamenti/clienti/)
+- [Pagamenti e crediti](/manuale/funzioni/clienti-e-pagamenti/pagamenti-e-crediti/)
+- [Modelli di notifica](/manuale/amministrazione/modelli-di-notifica/)
+- [Coda](/manuale/funzioni/conferimento/coda/)

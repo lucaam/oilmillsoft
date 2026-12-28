@@ -1,0 +1,124 @@
+---
+id: UC-CLI-04
+titolo: Consensi e dati personali del cliente
+area: Clienti
+attori: [Ufficio, Titolare]
+revisori: [Titolare, Ufficio]
+stato: da revisionare
+versione: 1
+aggiornato: 2026-12-28
+codice: 3d385a0
+---
+
+# UC-CLI-04 · Consensi e dati personali del cliente
+
+## In breve
+Il frantoio conserva dati personali dei clienti: nome, codice fiscale, partita IVA, telefoni, email, indirizzo, data di nascita. Questo caso d'uso descrive i consensi che l'ufficio registra (avvisi via email e SMS, opposizione ai riepiloghi di pagamento), chi vede quali dati, che cosa non compare mai sugli schermi pubblici, e per quanto tempo i dati restano.
+
+## Chi lo fa e quando
+- **Ufficio** (anche amministratori e titolare): registra il consenso e l'opposizione quando il cliente li dà o li ritira, di solito al primo conferimento.
+- **Titolare** o **Amministrazione**: decide se i riepiloghi di pagamento richiedono il consenso.
+- Tutti gli altri ruoli vedono i dati secondo le regole qui sotto.
+
+## Prima di iniziare
+- Il cliente deve essere già salvato in anagrafica (vedi [UC-CLI-01](UC-CLI-01-registrare-cliente.md)): consenso e opposizione non si registrano su un cliente nuovo.
+
+## Come si svolge
+1. L'ufficio apre il cliente dalla pagina «Clienti».
+2. Nel riquadro «Avvisi al cliente» accende o spegne «Avvisi via email» e «Avvisi via SMS», sceglie la «Lingua dei messaggi» (Italiano o Inglese) e preme «Salva consenso».
+3. Sotto compare «Aggiornato il …» con la data e l'ora.
+4. Se il cliente non vuole ricevere i riepiloghi degli importi dovuti, l'ufficio spunta «Il cliente si oppone ai riepiloghi di pagamento».
+5. Se il cliente cambia idea, l'ufficio rifà gli stessi passi.
+
+## Varianti
+| ID | Situazione | Che cosa cambia |
+|---|---|---|
+| V1 | Il cliente chiede quali dati il frantoio ha su di lui | Non c'è una stampa unica: l'ufficio li legge nella scheda del cliente e nelle sue schede (R25). |
+| V2 | Il cliente chiede di cancellare i suoi dati | Si può eliminare il cliente solo se non ha niente collegato; altrimenti i dati restano (R23). |
+| V3 | Qualcuno con il QR della pesata vuole vedere il nome completo | Deve scrivere la data di nascita completa del cliente (R17). |
+
+## Regole
+| ID | Regola | Tipo |
+|---|---|---|
+| R1 | Consenso via email, consenso via SMS e lingua dei messaggi li registrano ufficio, amministratori e titolare. | Permesso |
+| R2 | Il consenso parte spento per ogni cliente, nuovo o già presente, finché l'ufficio non lo registra («Mai registrato»). | Automatico |
+| R3 | Senza il consenso su un canale, l'avviso «olio pronto» non parte su quel canale. | Blocco |
+| R4 | L'SMS va solo al «Cellulare», mai al «Telefono»; l'email all'«Email» del cliente. | Calcolo |
+| R5 | I riepiloghi di pagamento non chiedono il consenso finché «Richiedi il consenso del cliente per i riepiloghi di pagamento» è spento. All'inizio è spento. | Calcolo · configurabile |
+| R6 | Con l'opposizione registrata, l'ufficio non può inviare al cliente nessun riepilogo di pagamento, su nessun canale: «Il cliente si è opposto all'invio dei riepiloghi di pagamento.» | Blocco |
+| R7 | Un riepilogo chiesto prima dell'opposizione, ma non ancora partito, non parte più. | Automatico |
+| R8 | Il riepilogo va solo al recapito del cliente, mai in copia ad altri, con un oggetto neutro: mai la parola «sollecito». | Automatico |
+| R9 | Di ogni avviso o riepilogo restano esito, canale e lingua: il testo inviato e il recapito non si conservano. | Registro |
+| R10 | Ogni cambio di consenso, lingua o opposizione resta nel registro attività (pagina «Movimenti») («Movimenti») con chi l'ha fatto e quando. | Registro |
+| R11 | Ufficio, amministratori e titolare vedono tutta l'anagrafica. | Permesso |
+| R12 | Tablet della molitura e mulettista ricevono anche codice fiscale, partita IVA, telefoni, email, indirizzo e data di nascita dei clienti. | Permesso |
+| R13 | Nella «Vista Tablet» contatti e dati fiscali sono colonne nascoste all'inizio, ma si possono mostrare; la ricerca trova i clienti anche per codice fiscale, partita IVA e telefono. | Permesso |
+| R14 | Tablet e mulettista non ricevono codice SIAN, dati per la fattura elettronica, regime IVA, crediti e importi dovuti, avvisi di conformità. | Permesso |
+| R15 | Il visualizzatore non vede nessun dato dei clienti (vedi [UC-ACC-02](../accesso/UC-ACC-02-utenti-ruoli.md) R30). | Permesso |
+| R16 | Sul televisore della coda, sulla pagina del QR e nel portale del cliente il cliente compare solo con il numero e le iniziali, per esempio «M*** R***». Mai codice fiscale, partita IVA, telefono, email o indirizzo. | Automatico |
+| R17 | Sulla pagina del QR, chi scrive la data di nascita completa del cliente vede il nome completo. Dopo 5 date sbagliate la pagina si blocca per 1 ora; dopo 15 resta bloccata finché l'ufficio non rigenera il link o ristampa la ricevuta. | Blocco |
+| R18 | Un cliente senza data di nascita in anagrafica non può essere riconosciuto così: compare «Dati cliente non disponibili». | Blocco |
+| R19 | Ogni nome completo mostrato sulla pagina del QR resta nel registro attività (pagina «Movimenti»). | Registro |
+| R20 | Gli aggiornamenti in tempo reale tra le postazioni portano solo numero e codice del cliente, mai il nome o altri dati. | Automatico |
+| R21 | Nel registro attività (pagina «Movimenti»), di una modifica del cliente restano i nomi dei campi cambiati, mai i valori. | Registro |
+| R22 | La ricerca «Cerca indirizzo» manda il testo scritto a un servizio esterno su Internet (OpenStreetMap). Senza Internet non propone nulla e non mostra un messaggio. | Automatico |
+| R23 | Un cliente con pesate, partite o documenti non si può eliminare, e non c'è un modo per cancellare o rendere anonimi i suoi dati personali. | Blocco |
+| R24 | L'anagrafica non ha un termine di conservazione: i clienti restano finché qualcuno non li elimina. Le prenotazioni mai diventate partita invece si rendono anonime da sole (vedi [UC-CON-05](../conferimento/UC-CON-05-prenotare-molitura.md)). | Automatico |
+| R25 | Non c'è un'esportazione di tutti i dati di un cliente. | Blocco |
+| R26 | Il registro attività (pagina «Movimenti») si cancella da solo dopo il periodo di «Conservazione dello storico azioni» (vedi [UC-ACC-04](../accesso/UC-ACC-04-dati-frantoio.md)). | Automatico · configurabile |
+| R27 | Dal pannello tecnico il superuser può cambiare consenso e opposizione senza passare dai riquadri della scheda: la data «Aggiornato il …» non cambia. | Permesso |
+
+## Che cosa resta registrato
+- Nella scheda: lo stato del consenso per canale, la lingua, la data dell'ultima modifica; l'opposizione con la sua data («Ultima modifica …»).
+- Nel registro attività (pagina «Movimenti»): chi ha cambiato consenso, lingua o opposizione; i nomi completi mostrati sulla pagina del QR; gli avvisi e i riepiloghi chiesti, senza testo né recapito.
+
+## Impostazioni che cambiano il comportamento
+| Impostazione (dove si trova) | Valore iniziale | Effetto |
+|---|---|---|
+| «Richiedi il consenso del cliente per i riepiloghi di pagamento» (Regole amministrative › Notifiche) | spento | Acceso, i riepiloghi partono solo sui canali con il consenso (R5). |
+| «Intervallo minimo tra due riepiloghi allo stesso cliente» (Regole amministrative › Notifiche) | 7 giorni | Vedi [UC-PAG-04](../pagamenti/UC-PAG-04-solleciti.md). |
+| «Conservazione dello storico azioni» (Impostazioni › Coda, archivio e storico) | 30 giorni | Dopo, le voci del registro attività (pagina «Movimenti») si cancellano (R26). |
+
+## Casi d'uso collegati
+- [UC-CLI-01 · Registrare un cliente](UC-CLI-01-registrare-cliente.md): i dati raccolti.
+- [UC-COM-01 · Il portale del cliente dal QR](../comunicazione/UC-COM-01-portale-cliente.md): pagina del QR, PIN e sblocco del nome.
+- [UC-COM-02 · Avvisare il cliente](../comunicazione/UC-COM-02-avvisi-cliente.md): l'avviso «olio pronto».
+- [UC-PAG-04 · Sollecitare i pagamenti](../pagamenti/UC-PAG-04-solleciti.md): i riepiloghi di pagamento.
+- [UC-MOL-03 · Mostrare la coda ai clienti](../molitura/UC-MOL-03-coda-pubblica.md): il televisore della coda.
+- [UC-ACC-03 · Lavorare senza rete](../accesso/UC-ACC-03-lavorare-senza-rete.md): i dati dei clienti sul dispositivo (al massimo 24 ore).
+- [UC-CTR-03 · Il registro attività](../controllo/UC-CTR-03-registro-attivita.md): che cosa vi resta e per quanto.
+
+## Domande per il frantoio
+| ID | Domanda | Per chi | Perché la chiediamo |
+|---|---|---|---|
+| D1 | Come raccogliete oggi il consenso agli avvisi (modulo firmato, a voce)? Chi lo registra? | Ufficio | Il gestionale registra solo lo stato e la data (R2, R10), non il documento. |
+| D2 | Volete mandare i riepiloghi di pagamento anche a chi non ha dato il consenso agli avvisi? | Titolare | Oggi sì (R5): la scelta dipende anche dal parere del consulente privacy. |
+| D3 | Chi usa il tablet della molitura e il mulettista hanno bisogno di vedere codice fiscale, telefoni e indirizzo dei clienti? | Titolare, Molitura, Mulettista | Oggi li ricevono (R12, R13). |
+| D4 | Registrate la data di nascita dei clienti? Va bene che serva a mostrare il nome completo sulla pagina del QR? | Titolare, Ufficio | È l'unico uso della data di nascita oltre al controllo del codice fiscale (R17). |
+| D5 | Per quanto tempo volete tenere i dati di un cliente che non viene più al frantoio? | Titolare | Oggi restano per sempre (R24). |
+| D6 | Il computer del gestionale è collegato a Internet? Va bene che la ricerca dell'indirizzo usi un servizio esterno? | Titolare, Ufficio | Senza Internet la ricerca non funziona, e con Internet il testo scritto esce dal frantoio (R22). |
+| D7 | Vi è mai capitato che un cliente chiedesse di vedere o cancellare i suoi dati? | Titolare | Oggi non c'è un'esportazione (R25) né una cancellazione (R23). |
+
+<!-- tecnico -->
+## Riferimenti tecnici
+- Campi: `Customer.consent_email`, `consent_sms`, `consent_updated_at`, `preferred_language`, `reminders_opt_out`, `reminders_opt_out_at` (`models.py`, tutti `db_default`), in `read_only_fields` del `CustomerSerializer`.
+- Consenso: `CustomerConsentView` (`PUT /api/v1/customers/{id}/notification-consent/`, STAFF) in `views/notices.py` → `services/notices.set_consent`. Opposizione: `PUT /api/v1/customers/{id}/reminders-opt-out/` (STAFF) in `views/reminders.py` → `notices.set_reminders_opt_out` (audit `customer.reminders_opt_out_changed`). Controlli: `notices.check` (`no_template`, `no_consent`, `no_contact`, `channel_disabled`), `has_consent`, `contact_of` (SMS su `mobile`); riepiloghi in `request_reminders` (`REMINDERS_OPT_OUT`, `AdminPolicy.reminder_requires_consent` `db_default=False`, `reminder_min_interval_days` 7).
+- UI: `features/notifications/ConsentPanel.jsx`, `RemindersOptOutPanel.jsx`, `StaffAlertsPolicyPanel.jsx`; chiavi `notices.consent_*`, `notices.opt_out_*`, `staff_alerts.consent_*`.
+- Dati ai ruoli non STAFF: `CustomerViewSet` (`read=(TABLET, FORKLIFT)`), `CustomerSerializer.get_fields` toglie solo `STAFF_ONLY` (codice SIAN, FatturaPA, `is_olive_trader`, `vat_regime`); annidato in `WeighingSerializer` e `QueueTicketSerializer`. `TabletCustomersViewPage.jsx` (colonne `contact` e `tax` `defaultHidden`, punteggio di ricerca su `tax_code`, `vat_number`, `phone`, `mobile`).
+- Pubblico: `public_payloads.py` (`mask_customer_name`, allow-list), `views/profile_public.py` (`public_link_unlock`: data di nascita completa, `UNLOCK_MAX_FAILURES=5`, `UNLOCK_LOCKOUT` 1 h, `UNLOCK_MAX_TOTAL_FAILURES=15`, audit `public.unlock`, contatori condivisi col PIN di `services/portal`). Websocket: `signals.broadcast_customer_created` (`id`, `customer_number`, `actor_id`).
+- Audit: `services/customers` e `CustomerAdmin` (nomi dei campi); pulizia storica nella migrazione `0039_scrub_personal_data_from_audit`; cancellazione dopo `AppConfiguration.audit_history_days` (`tasks.purge_audit_events`).
+- Indirizzi: `views/reference.address_suggestions` (Nominatim `nominatim.openstreetmap.org`, `User-Agent: oilmillsoft/1.0`, timeout 3 s, ogni errore → lista vuota), autorizzato a ogni utente autenticato.
+- Anonimizzazione: solo per le prenotazioni (`AdminPolicy.booking_retention_days`, `services/booking.py`); nessuna per `Customer`.
+- Domande per i consulenti: base giuridica dei riepiloghi senza consenso (consulente privacy, `docs/piano-ripresa.md` §7, P-6).
+- Test: `apps/backend/oilmill/tests/test_notices.py`, `test_reminders.py`, `test_public_privacy.py`, `test_public_links.py`, `test_audit_scrub.py`, `test_audit_retention.py`; E2E `tests/e2e/notices.spec.js`, `public-unlock.spec.js`, `public-access.spec.js`, `tablet-customers.spec.js`.
+
+## Differenze trovate
+| ID | Dove | Differenza | Proposta |
+|---|---|---|---|
+| X1 | R12, R13 | `GET /customers/` (e il cliente annidato in pesate e partite) manda a tablet e mulettista codice fiscale, partita IVA, telefoni, email, indirizzo e data di nascita; la «Vista Tablet» li nasconde solo come colonne iniziali e li usa nella ricerca. Contrasta con la minimizzazione che `CLAUDE.md` chiede per i dati personali. | Proiezione ridotta per i non STAFF (numero, nome, comune), ricerca per CF solo sul server con corrispondenza esatta; da decidere con D3. Vedi [UC-ACC-02](../accesso/UC-ACC-02-utenti-ruoli.md) X8. |
+| X2 | R23, R24 | Nessuna cancellazione o anonimizzazione dei clienti con storico, né un termine di conservazione: esiste solo per le prenotazioni. | Un'anonimizzazione del cliente che conservi i dati richiesti da fisco e SIAN, con un termine configurabile; da decidere con D5 e il consulente privacy. |
+| X3 | R25 | Nessuna esportazione dei dati di un cliente per una richiesta di accesso. | Un'esportazione (PDF o JSON) della scheda e dei movimenti del cliente, per gli ADMINS, con audit. |
+| X4 | R27 | Il modello dice che consenso e opposizione si scrivono solo dai loro endpoint, che li registrano con data; `CustomerAdmin` li rende modificabili come ogni altro campo, senza aggiornare `consent_updated_at` né `reminders_opt_out_at`. | `readonly_fields` per consenso, opposizione, lingua e date in `CustomerAdmin`. |
+| X5 | R22 | `address_suggestions` invia a Nominatim l'indirizzo digitato dall'ufficio (dato personale) dal server on-prem, e ogni errore diventa una lista vuota senza messaggio (`lookup_failed` della UI non scatta). | Rendere la ricerca disattivabile in «Impostazioni» e restituire un errore riconoscibile quando il servizio non risponde; da decidere con D6. |
+| X6 | R17 | `docs/public-queue-and-privacy.md` descrive ancora lo sblocco del nome con l'anno di nascita (`POST /public-queue/unlock/`) e cita `views.py`; il codice usa la data completa su `POST /public/links/{token}/unlock/`. | Aggiornare il documento. |
+| X7 | R5 | I riepiloghi partono senza consenso per scelta in attesa del consulente privacy, ma la regola non è tra i «Default da confermare» di `docs/piano-ripresa.md` §4. | Aggiungerla alle scelte da confermare con il titolare (D2). |

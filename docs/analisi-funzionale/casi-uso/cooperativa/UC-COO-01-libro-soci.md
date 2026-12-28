@@ -1,0 +1,128 @@
+---
+id: UC-COO-01
+titolo: Libro soci e quote
+area: Cooperativa
+attori: [Amministrazione, Titolare]
+revisori: [Titolare, Amministrazione]
+stato: da revisionare
+versione: 1
+aggiornato: 2026-12-28
+codice: 3d385a0
+---
+
+# UC-COO-01 · Libro soci e quote
+
+## In breve
+Se il frantoio è una cooperativa, il gestionale tiene il **libro soci**: ammissioni con la delibera, uscite con data e causa, documenti, quote sottoscritte e versate, e gli **impegni di conferimento** di ogni socio per la campagna.
+
+Le funzioni della cooperativa sono **spente** finché un amministratore non le accende. Libro soci e quote contengono dati personali ed economici: li vedono solo amministratori e titolare.
+
+## Chi lo fa e quando
+- **Amministrazione, Titolare**: accendono la cooperativa, ammettono e fanno uscire i soci, registrano le quote e gli impegni.
+- All'ammissione di un socio, a ogni versamento o rimborso di quote, prima di ogni campagna per gli impegni.
+
+## Prima di iniziare
+- Il socio è già cliente in anagrafica ([UC-CLI-01](../clienti/UC-CLI-01-registrare-cliente.md)).
+- In «Regole amministrative» › «Cooperativa» la voce «Funzioni della cooperativa» è su «Accese», e sono indicati i valori dello statuto.
+
+## Come si svolge
+1. Un amministratore apre la pagina «Soci». Con la cooperativa spenta vede «Funzioni della cooperativa spente» e il collegamento «Apri le Regole amministrative».
+2. In «Libro soci» preme «Ammetti un socio»: cerca il cliente, indica categoria («Cooperatore» o «Sovventore»), «Data della domanda», «Delibera di ammissione» e la sua data, il numero di socio (vuoto: il prossimo libero), poi «Ammetti».
+3. Nella scheda del socio allega la domanda, la delibera e, all'uscita, il documento di uscita.
+4. In «Quote» registra sottoscrizione, versamento, rimborso o rivalutazione con «Registra».
+5. In «Conferimenti» › «Impegni di conferimento» crea l'impegno della campagna con «Nuovo impegno»: ettari, kg attesi, obbligo, modo di consegna.
+6. All'uscita, nella scheda del socio, indica la «Causa dell'uscita», la data, il «Motivo», la «Delibera» e preme «Registra l'uscita».
+
+## Varianti
+| ID | Situazione | Che cosa cambia |
+|---|---|---|
+| V1 | Numero dal libro soci cartaceo | Si scrive il numero: è accettato se non è mai stato usato. |
+| V2 | Socio deceduto | La delibera di uscita non è obbligatoria. |
+| V3 | Statuto senza valore nominale della quota | La sottoscrizione si registra con l'importo, senza numero di quote obbligatorio. |
+| V4 | Movimento di quote sbagliato | Si storna con un motivo; non si modifica. |
+
+## Regole
+| ID | Regola | Tipo |
+|---|---|---|
+| R1 | Le funzioni della cooperativa sono spente di default: ogni registrazione è rifiutata con «Le funzioni della cooperativa sono spente (Regole amministrative, Cooperativa).» | Blocco · configurabile · scelta provvisoria |
+| R2 | Con la cooperativa spenta le letture restano possibili: si vede ciò che è stato registrato. | Automatico |
+| R3 | Libro soci, quote e impegni li vedono e scrivono solo amministratori e titolare; l'ufficio vede solo la scheda «Conferimenti». | Permesso |
+| R4 | Un cliente entra nel libro una sola volta: «Il cliente è già nel libro soci (socio n. …).» | Blocco |
+| R5 | Il numero di socio non si riusa mai, nemmeno dopo l'uscita: «Il numero di socio … è già stato usato: non si riusa.» | Blocco |
+| R6 | Senza numero indicato il sistema assegna il successivo al più alto usato. | Automatico |
+| R7 | La delibera di ammissione è obbligatoria; domanda e delibera non possono essere successive all'ammissione. | Blocco |
+| R8 | Data di ammissione e data di uscita non possono essere nel futuro. | Blocco |
+| R9 | All'ammissione il cliente diventa «Socio» in anagrafica (prezzi da socio del listino); all'uscita smette di esserlo, subito. | Automatico |
+| R10 | Uscita: «Receduto», «Escluso» o «Deceduto», con data e motivo; la delibera serve tranne che per il decesso. | Blocco |
+| R11 | L'uscita è rifiutata se il socio ha conferimenti dalla data di uscita in poi: «Il socio ha conferimenti dopo la data di uscita.» | Blocco |
+| R12 | Un socio uscito non rientra: non si può riammettere. | Blocco |
+| R13 | Il socio è attivo dal giorno dell'ammissione fino al giorno prima dell'uscita. | Calcolo |
+| R14 | I documenti (domanda, delibera, uscita) vanno nell'archivio protetto; un nuovo file sostituisce il precedente; il documento di uscita solo per un socio uscito. | Automatico |
+| R15 | Sottoscrizione con il valore nominale dello statuto: importo = quote × valore nominale; un importo che non è un multiplo è rifiutato. | Blocco |
+| R16 | Il versamento non supera il capitale sottoscritto e non versato. | Blocco |
+| R17 | Il rimborso non supera il capitale versato né le quote del socio. | Blocco |
+| R18 | Sottoscrizione, versamento e rivalutazione richiedono un socio attivo alla data; il rimborso no. | Blocco |
+| R19 | Un capitale sottoscritto fuori dal minimo o dal massimo dello statuto chiede una conferma con motivo: «Capitale del socio … € fuori dai valori dello statuto.» | Conferma · configurabile |
+| R20 | Nessun valore di legge è precaricato per le quote: senza i valori dello statuto non c'è nessun controllo. | Automatico |
+| R21 | Il «Ristorno a capitale» nasce solo dall'approvazione di un ristorno e non si storna ([UC-COO-04](UC-COO-04-ristorni-prevalenza.md)). | Blocco |
+| R22 | Lo storno di un movimento chiede un motivo da 3 a 200 caratteri ed è rifiutato se poi i versamenti supererebbero le quote sottoscritte. | Blocco |
+| R23 | Un impegno per socio e per campagna: «Il socio ha già un impegno per la campagna.» | Blocco |
+| R24 | L'impegno indica ettari, kg attesi, obbligo («Tutta la produzione» o «Una quota») e consegna («Conferimento», «Servizio» o «Come le regole»). | Calcolo |
+| R25 | Se i kg conferiti restano sotto i kg attesi compare «Mancano … kg rispetto all'impegno.», definitivo dopo la fine della campagna. | Avviso |
+| R26 | Dalla pagina un impegno si crea ma non si modifica; nella scheda del socio si cambia solo la scelta sulla ritenuta. | Automatico |
+| R27 | Nel registro attività compaiono numero di socio e importi, mai nome o codice fiscale. | Registro |
+
+## Esempio
+Statuto: valore nominale 25,00 €, capitale minimo 250,00 €, massimo 5.000,00 €.
+- Sottoscrizione di 10 quote: 250,00 €. Con importo 260,00 €: rifiutata (non è un multiplo).
+- Versamento di 300,00 € su 250,00 € sottoscritti: rifiutato (supera il da versare).
+- Sottoscrizione di 4 quote (100,00 €) per un nuovo socio: chiede conferma (sotto il minimo).
+- Rimborso di 100,00 € a un socio attivo dopo un versamento di 250,00 €: chiede conferma, perché il sottoscritto scende a 150,00 €, sotto il minimo.
+
+## Che cosa resta registrato
+- Il socio con numero, categoria, stato, date, delibere e i tre documenti.
+- I movimenti delle quote con avvisi, conferme e storni; i totali sottoscritto, versato, da versare.
+- Gli impegni per campagna con i kg conferiti.
+- Nel registro attività (pagina «Movimenti»): ammissioni, uscite, documenti, movimenti, impegni.
+
+## Impostazioni che cambiano il comportamento
+| Impostazione (dove si trova) | Valore iniziale | Effetto |
+|---|---|---|
+| «Funzioni della cooperativa» (Regole amministrative › Cooperativa) | «Spente» | R1 |
+| «Valore nominale della quota» (Regole amministrative › Cooperativa) | vuoto | R15, V3 |
+| «Capitale minimo del socio», «Capitale massimo del socio» (Regole amministrative › Cooperativa) | vuoti | R19, R20 |
+
+## Casi d'uso collegati
+- [UC-COO-02 · Conferimenti dei soci](UC-COO-02-conferimenti-soci.md): che cosa diventa la consegna di un socio.
+- [UC-COO-04 · Ristorni e prevalenza](UC-COO-04-ristorni-prevalenza.md): i ristorni a capitale.
+- [UC-PAG-01 · Gestire il listino](../pagamenti/UC-PAG-01-listino.md): il prezzo da socio.
+- [UC-CLI-04 · Consensi e dati personali del cliente](../clienti/UC-CLI-04-consensi-privacy.md): i dati del socio.
+
+## Domande per il frantoio
+| ID | Domanda | Per chi | Perché la chiediamo |
+|---|---|---|---|
+| D1 | Il frantoio è una cooperativa? Va accesa la parte dei soci? | Titolare | Oggi è spenta (R1), scelta provvisoria. |
+| D2 | Che cosa dice lo statuto: valore della quota, capitale minimo e massimo? | Titolare, Amministrazione | Senza questi valori il sistema non controlla nulla (R20). |
+| D3 | Avete soci sovventori? Conferiscono olive? | Titolare | Il loro conferimento non è bloccato, solo segnalato ([UC-COO-02](UC-COO-02-conferimenti-soci.md)). |
+| D4 | «Socio» in anagrafica è oggi solo il prezzo da socio. Con il libro soci acceso deve valere solo il libro? | Titolare, Ufficio | L'interruttore «Socio» della scheda cliente si cambia ancora a mano (R9). |
+| D5 | Un socio uscito può essere riammesso? | Titolare | Oggi no (R12). |
+| D6 | Chi tiene il libro soci: solo l'amministrazione, o anche l'ufficio? | Titolare | Oggi solo amministratori e titolare (R3). |
+| D7 | Che cosa significava il campo «conferitore» del vecchio gestionale? | Ufficio | È rimasto in anagrafica e potrebbe servire per riempire il libro soci. |
+
+<!-- tecnico -->
+## Riferimenti tecnici
+- Servizio: `apps/backend/oilmill/services/cooperative.py` `require_mode` (409 `cooperative_mode_off`), `admit_member` (409 `member_exists`, `member_number_taken`; `numbering.allocate("member")`), `update_member` (`MEMBER_EDITABLE`), `exit_member` (409 `member_not_active`, `member_has_later_contributions`), `attach_member_document` (`member_document`), `record_share_movement` (400 `share_amount_mismatch`; 409 `share_payment_exceeds_subscribed`, `share_refund_exceeds_paid`), `statute_warnings`, `void_share_movement` (409 `share_movement_from_ristorno`), `save_commitment` (409 `commitment_exists`), `commitment_status`. Modello `Member.active_on`.
+- Viste: `views/cooperative.py` `cooperative/members/…`, `share-movements/{id}/void/`, `commitments/…` (`cooperative.members`, ADMINS anche in lettura), `overview/` (STAFF); documenti `no-store`.
+- Politiche: sezione `cooperative` di `AdminPolicy` (`cooperative_mode=off`, `share_nominal_value`, `share_value_min`, `share_value_max` null).
+- UI: `apps/web-ui/src/pages/CooperativePage.jsx`, `features/cooperative/MembersTab.jsx` (solo `withholding_eligible` con `updateMember`), `SharesTab.jsx`, `ContributionsTab.jsx` (impegni: `saveCommitment`; `updateCommitment` mai chiamato), `CooperativePolicyPanel.jsx`.
+- Anagrafica: `Customer.is_member` scritto da `admit_member`/`exit_member`, ma non in `read_only_fields` di `CustomerSerializer`: `pages/customers/CustomerForm.jsx` ha lo switch «Socio».
+- Test: `apps/backend/oilmill/tests/test_wave_h_cooperative.py` (C-01, C-08), `test_wave_h_cooperative_fix.py`, `test_wave_h_cooperative_races.py`; E2E `tests/e2e/cooperative.spec.js`.
+- Specifiche: `docs/specs/parere-ondata-h.md` §2.2 punti 2-3, C-08; `revisione-dominio-ondata-h.md` (WH-C, «nessuna riammissione del socio uscito», B-6). Scelta provvisoria 24. Artt. 2421, 2525, 2528, 2532-2533 c.c. non riletti.
+
+## Differenze trovate
+| ID | Dove | Differenza | Proposta |
+|---|---|---|---|
+| X1 | R9 | Il parere vuole che `Customer.is_member` lo scriva solo il servizio; il serializer lo lascia scrivere e la scheda cliente ha lo switch «Socio». Libro soci e prezzo da socio possono divergere: un cliente «Socio» senza libro ha il prezzo da socio ma i suoi conferimenti sono rifiutati (`not_a_member`). | Con la cooperativa accesa rendere `is_member` di sola lettura; da decidere con D4. |
+| X2 | R9 | All'ammissione con data passata il flag si accende solo ora: le pesate tra la data di ammissione e oggi restano a prezzo da non socio. | Da valutare con [UC-PAG-01](../pagamenti/UC-PAG-01-listino.md). |
+| X3 | R26 | Il servizio permette di modificare un impegno e categoria, delibere e note del socio (`PATCH`), ma la pagina non lo offre. | Aggiungere le modifiche alla pagina. |
+| X4 | Impostazioni | `GET /admin-policy/cooperative/` è STAFF, ma la pagina «Regole amministrative» è solo ADMINS: l'ufficio non vede le regole della cooperativa. | Come [UC-PRP-05](../conto-proprio/UC-PRP-05-pagare-fornitori.md) X5. |

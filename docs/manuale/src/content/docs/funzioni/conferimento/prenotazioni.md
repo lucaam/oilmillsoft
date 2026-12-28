@@ -1,0 +1,323 @@
+---
+title: Prenotazioni
+description: Calendari delle linee, slot e chiusure, prenotazioni dell'ufficio e dei clienti, conferma e annullamento, arrivo del cliente che diventa partita.
+sidebar:
+  order: 4
+---
+<!-- uc: UC-CON-05, UC-CON-06 -->
+
+
+La prenotazione assegna a un cliente uno slot di molitura su una linea, con i kg di olive che
+pensa di portare. All'arrivo il **Tablet** o l'ufficio registrano l'arrivo e la prenotazione
+diventa la partita del cliente in coda. La prenotazione online, cioè la pagina pubblica dove i
+clienti prenotano da soli, è **spenta** finché un amministratore non la accende: anche da spenta
+l'ufficio registra le prenotazioni prese al telefono. Dal menu apri **Prenotazioni**.
+
+<!-- screenshot: bookings-giorno | /bookings | office | Scheda Giorno con gli slot della linea e le prenotazioni del giorno -->
+
+## Chi può fare cosa
+
+| Azione | Superuser | Amministratore | Ufficio | Tablet | Mulettista | Visualizzatore |
+|---|---|---|---|---|---|---|
+| Aprire **Prenotazioni**, schede **Giorno** ed **Elenco** | sì | sì | sì | sì | — | — |
+| **Registra arrivo**, scegliendo un cliente esistente | sì | sì | sì | sì | — | — |
+| Registrare all'arrivo il consenso agli avvisi | sì | sì | sì | — | — | — |
+| Vedere telefono ed email di chi ha prenotato | sì | sì | sì | — | — | — |
+| **Nuova prenotazione** dall'ufficio | sì | sì | sì | — | — | — |
+| **Conferma**, **Annulla prenotazione**, **Nuovo link di gestione** | sì | sì | sì | — | — | — |
+| Schede **Calendari** e **Informativa** | sì | sì | sì | — | — | — |
+| Accendere la prenotazione online e cambiarne le regole | sì | sì | — | — | — | — |
+
+Il **Tablet** vede delle prenotazioni il nome di chi arriva, per riconoscerlo, mai telefono ed
+email. Le regole della prenotazione online sono nelle
+[Regole amministrative](/manuale/amministrazione/regole-amministrative/), sezione
+**Prenotazione online**.
+
+## Preparare i calendari
+
+Ogni linea di molitura ha il suo calendario. La linea deve avere la sua capacità in tonnellate
+ogni 8 ore, che si indica nella scheda della linea (vedi [Qualità](/manuale/funzioni/molitura/qualita/)).
+
+1. Apri la scheda **Calendari**. **Calendari delle linee** elenca le linee con **Capacità**,
+   **Slot**, **Orari** e **Stato**.
+2. Premi **Crea calendario** sulla linea (o **Modifica** se c'è già).
+3. Compila:
+   - **Durata dello slot (minuti)**: 60 se non scegli altro;
+   - **Kg minimi** e **Kg massimi** di una prenotazione;
+   - **Orari**: per ogni giorno le fasce, per esempio `08:00-12:00, 14:00-18:00`; un giorno vuoto è
+     chiuso;
+   - **Aperto dal** e **Aperto fino al**, se il calendario vale solo per un periodo;
+   - lo stato **Attivo** o **Spento**.
+4. Premi **Salva il calendario**.
+
+La capienza di ogni slot la calcola il programma: vedi [Regole e controlli](#regole-e-controlli).
+
+## Le chiusure
+
+Una chiusura toglie dalle prenotazioni un periodo: un guasto, una festa, una manutenzione.
+
+1. In **Calendari**, sezione **Chiusure**, premi **Aggiungi chiusura**.
+2. Scegli la **Linea** oppure **Tutte le linee**, poi **Dalle** e **Alle**.
+3. Scrivi il **Motivo (per l'ufficio)**: il cliente non lo vede.
+4. Salva.
+
+Se nel periodo ci sono prenotazioni attive compare **Nel periodo chiuso ci sono N prenotazioni
+attive: annullale con un motivo se serve.** La chiusura non le annulla da sola. **Elimina la
+chiusura** riapre il periodo.
+
+## L'informativa sulla privacy
+
+La prenotazione online non si accende senza un'informativa pubblicata. Il testo è del titolare,
+da scrivere con il consulente privacy: il programma non ne propone uno.
+
+1. Apri la scheda **Informativa** e premi **Nuova versione**.
+2. Scrivi **Titolo** e **Testo (italiano)**. **Testo (inglese)** è facoltativo: senza, la pagina in
+   inglese mostra il testo italiano.
+3. Premi **Pubblica la nuova versione**. Compare **Versione N pubblicata.**
+
+**Versioni pubblicate** elenca le versioni con la data. Chi prenota online deve dichiarare di aver
+letto la versione in vigore in quel momento, e la prenotazione ricorda quale.
+
+## La scheda Giorno
+
+Per il giorno e la linea scelti (**Tutte le linee**, oppure una linea) la scheda mostra:
+
+- **Slot**: per ogni slot **Chiuso**, oppure i kg confermati sul massimo (**N confermati su M**) e
+  quelli ancora **in attesa**;
+- **Prenotazioni del giorno**, in ordine di slot: codice, ora, linea, kg, nome, stato, avvisi e,
+  se c'è, il numero della partita.
+
+**Giorno precedente**, **Giorno successivo** e **Oggi** cambiano giorno. La scheda si aggiorna da
+sola ogni minuto e quando cambiano prenotazioni o coda. La pagina dice anche se
+la prenotazione online è spenta o accesa e quante prenotazioni attendono la conferma dell'ufficio.
+
+La scheda **Elenco** mostra tutte le prenotazioni con i filtri di stato e linea, **Dal** e **Al**, e
+la ricerca per codice, nome o cliente. Ogni riga si apre con **Dettagli**: dati della
+prenotazione, messaggi mandati al contatto (**Messaggio**, **Canale**, **Esito**, **Quando**) e i
+pulsanti delle azioni.
+
+## Registrare una prenotazione dall'ufficio
+
+Per un cliente che prenota al telefono o allo sportello.
+
+1. Nella scheda **Giorno** premi **Nuova prenotazione**.
+2. Scegli **Linea**, **Giorno** e **Slot**: ogni slot mostra i kg ancora liberi (**liberi N kg**).
+3. Scrivi le **Olive stimate (kg)**.
+4. In **Provenienza** indica **Biologico** e **DOP/IGP**, se servono: una partita non mescola olive
+   di provenienza diversa, e l'ufficio ne tiene conto.
+5. In **Destinazione dell'olio** scegli **Autoconsumo**, **Vendita** o **Non indicata**. Con
+   **Vendita** il programma ricorda che può servire il fascicolo aziendale prima della molitura.
+6. In **Cliente** scegli un cliente esistente, oppure scrivi **Nome** e **Telefono** o **Email** di
+   chi prenota. Scegli la **Lingua dei messaggi**.
+7. Lascia acceso **Conferma subito** per confermarla adesso; spento, la prenotazione resta **In
+   attesa di conferma**.
+8. Premi **Registra la prenotazione**. Compare **Prenotazione PR-XXXX registrata.** con il link di
+   gestione per il cliente: è mostrato solo ora, copialo se il cliente lo vuole.
+
+L'ufficio può prenotare anche fuori dalla finestra e dal preavviso della pagina pubblica, purché lo
+slot non sia già finito. Se lo slot è pieno vedi [Superare la capienza](#superare-la-capienza).
+
+## Confermare una prenotazione
+
+Le prenotazioni **In attesa di conferma** aspettano il codice del cliente o la conferma
+dell'ufficio. L'ufficio riceve la notifica **Prenotazione da confermare** quando una prenotazione
+ha bisogno di lui.
+
+1. Apri la prenotazione con **Dettagli**.
+2. Premi **Conferma**.
+
+Alla conferma il contatto riceve il messaggio di conferma, se è attivo un canale SMS o email.
+
+### Superare la capienza
+
+Se lo slot non ha più posto compare **Slot pieno: N confermati su M. Per confermare comunque serve
+un motivo.**
+
+1. Scrivi il **Motivo**.
+2. Premi **Conferma oltre la capienza**.
+
+La prenotazione porta l'avviso **Confermata oltre la capienza dello slot, con un motivo.**
+
+## Annullare una prenotazione
+
+1. Apri la prenotazione con **Dettagli** e premi **Annulla prenotazione**.
+2. Scrivi il **Motivo**: resta sulla prenotazione per l'ufficio.
+3. Premi **Annulla la prenotazione**.
+
+La prenotazione diventa **Annullata dal frantoio** e lo slot torna libero. Il contatto riceve
+l'avviso dell'annullamento solo se la prenotazione era stata confermata. Una prenotazione
+**Diventata partita** non si annulla: si toglie la partita dalla coda.
+
+## Dare un nuovo link di gestione
+
+Se il cliente ha perso il link della sua prenotazione:
+
+1. Apri la prenotazione con **Dettagli** e premi **Nuovo link di gestione**.
+2. Copia il link con **Copia** e mandalo al cliente.
+
+Il link precedente smette di funzionare.
+
+## Registrare l'arrivo
+
+Quando il cliente prenotato arriva in frantoio.
+
+1. Nella scheda **Giorno** premi **Registra arrivo** sulla prenotazione (o dai **Dettagli**). Si apre
+   **Arrivo della prenotazione PR-XXXX** con giorno, ora, linea, kg e nome.
+2. In **Cliente** cerca il cliente per numero o nome. Se è nuovo, l'ufficio lo crea prima da
+   [Clienti](/manuale/funzioni/clienti-e-pagamenti/clienti/). Puoi anche lasciarlo vuoto e
+   collegarlo dopo.
+3. Il personale d'ufficio può registrare qui il **Consenso agli avvisi** del cliente, **SMS** o
+   **Email**, se lo dà ora.
+4. Premi **Registra arrivo**.
+
+Il programma collega la prenotazione alla partita del cliente:
+
+- se il cliente ha già pesate validate non in coda, le mette in coda subito in una partita, e
+  compare **PR-XXXX: arrivata, in coda come partita n. N.**;
+- se il cliente ha già una partita in coda creata oggi, senza prenotazione, collega quella;
+- altrimenti compare **PR-XXXX: arrivata. La partita nascerà con la prima pesata del cliente.**:
+  la prima partita del cliente creata in giornata prende la prenotazione.
+
+La prenotazione passa da **Arrivata** a **Diventata partita**. Senza cliente resta **Arrivata** con
+l'avviso **Arrivo senza un cliente associato: collegalo appena possibile.**: premi di nuovo
+**Registra arrivo** e scegli il cliente. Se la partita viene tolta dalla coda, la prenotazione
+torna **Arrivata**.
+
+Un cliente segnato **Assente** che arriva in ritardo si registra allo stesso modo.
+
+## Gli stati della prenotazione
+
+| Stato | Quando | Azioni |
+|---|---|---|
+| **In attesa di conferma** | appena creata: aspetta il codice del contatto o l'ufficio | **Conferma**, **Annulla prenotazione** |
+| **Confermata** | confermata dal codice, dall'ufficio o in automatico | **Registra arrivo**, **Annulla prenotazione** |
+| **Arrivata** | arrivo registrato, partita non ancora collegata | **Registra arrivo**, **Annulla prenotazione** |
+| **Diventata partita** | collegata alla partita del cliente | — |
+| **Assente** | confermata, ma nessun arrivo entro due ore dalla fine dello slot | **Registra arrivo** |
+| **Annullata dal cliente** | annullata dal link di gestione | — |
+| **Annullata dal frantoio** | annullata dall'ufficio con un motivo | — |
+
+Il **Tablet** vede solo **Registra arrivo**.
+
+## La prenotazione online dei clienti
+
+Quando un amministratore la accende, il cliente prenota da solo dalla pagina pubblica di
+prenotazione del frantoio, senza account. L'indirizzo pubblico del frantoio lo configura chi
+installa il programma (vedi [Coda pubblica](/manuale/installazione/coda-pubblica/)).
+
+### Cosa fa il cliente
+
+1. Sceglie la **Linea** e il **Giorno**: la pagina dice fino a quanti giorni avanti si prenota e con
+   quante ore di preavviso.
+2. Sceglie lo **Slot**. Di ogni slot vede solo **Disponibile**, **Pochi posti** o **Completo**, mai i
+   kg o i nomi degli altri.
+3. Scrive le **Olive stimate (kg)** nei limiti della linea, la provenienza e la **Destinazione
+   dell'olio**. Con **Vendita** la pagina avvisa: «Se vendi l'olio, può servire il fascicolo
+   aziendale prima della molitura: portalo all'arrivo.»
+4. Scrive **Nome** e **Telefono** o **Email**. Codice fiscale e partita IVA non si chiedono: li
+   raccoglie l'ufficio all'arrivo.
+5. Spunta **Ho letto l'informativa sulla privacy (versione N)** e preme **Prenota**.
+
+Si apre la pagina **La tua prenotazione**, con il **Codice da dare all'arrivo** (per esempio
+`PR-7K3Q`), lo stato, lo slot e il contatto mascherato. Secondo le regole:
+
+- **Codice al contatto**: il cliente riceve un codice di 6 cifre, lo scrive entro 10 minuti e preme
+  **Conferma**; se non arriva, **Invia un nuovo codice**;
+- **Ufficio**: la pagina dice **La richiesta è arrivata al frantoio: riceverai la conferma.**;
+- **Automatica**: la prenotazione è confermata subito.
+
+Dalla stessa pagina il cliente annulla con **Annulla la prenotazione** fino al limite indicato in
+**Annullabile da qui fino al**. Dopo l'arrivo la pagina mostra la partita e il suo stato. Il link di
+questa pagina è l'unico accesso del cliente alla prenotazione: deve conservarlo.
+
+<!-- screenshot: public-booking | /public/booking | anonimo | Pagina pubblica di prenotazione con linea, giorno e slot -->
+
+## Regole e controlli
+
+**Capienza dello slot.** Il programma la calcola così: capacità della linea in t/8 h × 1000 / 8 ×
+ore dello slot × **Quota della capienza offerta alle prenotazioni**. La quota parte da 0,80: il
+resto resta a chi arriva senza prenotare. Esempio: linea da 8,00 t/8 h, slot di 60 minuti, quota
+0,80 → 800 kg per slot. Con 500 kg confermati entra ancora una prenotazione da 300 kg, una da 301
+kg è rifiutata con **Lo slot non ha più posto per questa quantità.** Contano i kg delle
+prenotazioni confermate, arrivate e diventate partita. La capienza si controlla anche quando due
+clienti prenotano gli ultimi kg nello stesso istante: uno dei due è rifiutato.
+
+**Sovraprenotazione.** Con **Sovraprenotazione ammessa** a 1,00 (il valore iniziale) i kg
+confermati non superano mai la capienza; con 1,10 la superano al massimo del 10 %. L'ufficio va
+oltre solo con un motivo.
+
+**Tempi della pagina pubblica.** Valori iniziali delle regole:
+
+| Regola | Valore iniziale | Effetto |
+|---|---|---|
+| **Finestra prenotabile (giorni)** | 14 | quanti giorni avanti si prenota |
+| **Preavviso minimo (ore)** | 12 | slot più vicini non si prenotano online |
+| **Annullamento dal link fino a (ore prima)** | 6 | dopo, il cliente annulla solo chiamando il frantoio |
+| **Assenze dopo cui conferma l'ufficio** | 2 | assenze nella campagna con lo stesso contatto |
+| **Priorità in coda** | **Ordine di arrivo** | con **Ordine degli slot** la partita prenotata passa davanti a chi è arrivato dopo l'inizio del suo slot |
+| **Conservazione (giorni dopo lo slot)** | 90 | poi le prenotazioni non diventate partita perdono nome e contatto |
+
+Le regole si cambiano nelle [Regole amministrative](/manuale/amministrazione/regole-amministrative/).
+La prenotazione online si accende solo dopo aver pubblicato l'informativa.
+
+**Conferma.** Con **Codice al contatto** serve un canale SMS o email attivo nell'amministrazione:
+senza canali la conferma passa all'ufficio. Il codice vale 10 minuti e cinque tentativi; il
+programma ne conserva solo un'impronta. Ogni giorno partono al massimo 300 codici in tutto e 6 per
+lo stesso contatto: oltre, la prenotazione aspetta la conferma dell'ufficio. Un contatto ha al
+massimo tre prenotazioni attive.
+
+**Assenze.** Due ore dopo la fine dello slot, una prenotazione confermata senza arrivo diventa
+**Assente**. Un contatto con troppe assenze nella campagna (regola **Assenze dopo cui conferma
+l'ufficio**) passa alla conferma dell'ufficio, che vede l'avviso **Questo contatto è risultato
+assente N volte in questa campagna.** Il cliente può accorgersene:
+
+- in modalità **Automatica** la pagina gli mostra la prenotazione confermata, ma finché l'ufficio
+  non la conferma non riceve il messaggio di conferma né il promemoria del giorno prima, e la
+  prenotazione non diventa mai **Assente**;
+- con **Codice al contatto**, dopo il codice giusto la pagina dice che la richiesta aspetta il
+  frantoio, mentre per gli altri la prenotazione risulta subito confermata.
+
+Conferma o annulla presto le prenotazioni trattenute.
+
+**Messaggi al contatto.** Il codice di verifica, la conferma, il promemoria del giorno prima
+(alle 17) e l'annullamento sono messaggi di servizio della prenotazione, mai pubblicitari. I testi
+sono nei [Modelli di notifica](/manuale/amministrazione/modelli-di-notifica/).
+<!-- DA VERIFICARE: la base giuridica dei messaggi di servizio (Reg. UE 2016/679 art. 6 par. 1 lett. b) è una domanda aperta al consulente privacy (docs/specs/parere-ondata-h.md §3.6). -->
+
+**Dati personali.** La pagina pubblica chiede solo nome e un recapito, mai codice fiscale o
+partita IVA. Telefono ed email li vede solo il personale d'ufficio. Quando la prenotazione diventa
+partita di un cliente in anagrafica, il programma cancella il contatto della prenotazione: da quel
+momento vale la scheda del cliente. Le prenotazioni mai diventate partita perdono nome e contatto
+dopo il periodo di **Conservazione**: restano stato e kg per le statistiche. Lo schermo pubblico
+della coda non mostra niente delle prenotazioni.
+
+**Limiti contro gli abusi.** La pagina pubblica accetta un numero limitato di richieste per
+dispositivo; oltre, risponde **Troppe richieste: riprova più tardi.**
+
+## Problemi frequenti
+
+**«La prenotazione online è spenta.»** È lo stato iniziale. L'ufficio può comunque registrare le
+prenotazioni. Per accenderla, un amministratore pubblica l'informativa e poi la accende nelle
+[Regole amministrative](/manuale/amministrazione/regole-amministrative/).
+
+**«La linea non ha una capacità (t/8 h)».** Indica la capacità nella scheda della linea, poi crea
+il calendario.
+
+**Il cliente dice che il codice non arriva.** Nessun canale SMS o email è attivo, il recapito è
+sbagliato, oppure il limite di codici del giorno è raggiunto. Conferma la prenotazione
+dall'ufficio.
+
+**«Troppo tardi per annullare dal link: contatta il frantoio.»** Il cliente ha superato il limite
+di annullamento. Annulla tu, con un motivo.
+
+**La prenotazione è Arrivata ma non diventa partita.** Il cliente non ha ancora pesate in coda, o
+non è collegato un cliente. Collega il cliente con **Registra arrivo** e metti in coda le sue
+pesate: la prima partita della giornata prende la prenotazione.
+
+## Vedi anche
+
+- [Coda](/manuale/funzioni/conferimento/coda/)
+- [Pesate](/manuale/funzioni/conferimento/pesate/)
+- [Regole amministrative](/manuale/amministrazione/regole-amministrative/)
+- [Avvisi ai clienti](/manuale/funzioni/clienti-e-pagamenti/avvisi-ai-clienti/)
+- [Guida del Tablet](/manuale/ruoli/tablet/)

@@ -1,0 +1,146 @@
+---
+id: UC-SOT-04
+titolo: Pianificare e comunicare lo spandimento
+area: Sottoprodotti
+attori: [Ufficio, Amministrazione, Titolare]
+revisori: [Titolare, Amministrazione]
+stato: da revisionare
+versione: 1
+aggiornato: 2026-12-28
+codice: 3d385a0
+---
+
+# UC-SOT-04 · Pianificare e comunicare lo spandimento
+
+## In breve
+Acque di vegetazione e sanse umide si possono spandere sui terreni agricoli (L. 574/1996) solo dopo una comunicazione al sindaco del comune, almeno 30 giorni prima, entro i limiti di m³ per ettaro all'anno e mai su terreni esclusi. Il gestionale tiene i terreni, le comunicazioni, il registro degli spandimenti e le ordinanze del sindaco, e rifiuta gli spandimenti fuori dalle regole.
+
+## Chi lo fa e quando
+- **Amministrazione o Titolare**: sceglie la regione le cui regole valgono.
+- **Ufficio** (anche amministratori e titolare): registra terreni, comunicazioni, spandimenti e ordinanze, dalla pagina «Sottoprodotti», scheda «Spandimento» («Terreni», «Comunicazioni», «Registro», «Ordinanze»).
+- **Chi può rettificare** (all'inizio solo gli amministratori): annulla spandimenti e revoca ordinanze.
+- Prima della campagna per le comunicazioni; durante e dopo, a ogni spandimento.
+
+## Prima di iniziare
+- In Regole amministrative › Spandimento è scelta la «Regione». Senza, la scheda mostra «Spandimento disattivato».
+- Le linee di lavorazione hanno il sistema di estrazione (Qualità › «Linee»): decide il tipo di impianto e quindi il limite.
+- I contenitori delle acque esistono (vedi [UC-SOT-03](UC-SOT-03-acque-vegetazione.md)).
+
+## Come si svolge
+1. L'ufficio registra i terreni con «Nuovo terreno»: catasto, superficie, SAU, titolare, titolo di possesso, esclusioni dell'art. 5 e data della loro verifica.
+2. Crea la comunicazione con «Nuova comunicazione»: comune, destinatario, periodo, terreni e m³ previsti per materiale.
+3. Allega la «Relazione tecnica» del professionista e scarica il «PDF» da firmare.
+4. Inviata la comunicazione al comune, preme «Inviata» e scrive data di invio e protocollo.
+5. Il giorno dello spandimento registra «Nuovo spandimento»: terreno, materiale, m³, contenitore, targa, chi lo esegue, e dichiara le condizioni del giorno.
+6. Il sistema controlla comunicazione, preavviso, limite e ordinanze; registra lo spandimento e toglie le acque dal contenitore.
+
+## Varianti
+| ID | Situazione | Che cosa cambia |
+|---|---|---|
+| V1 | Il sindaco sospende lo spandimento o riduce il limite | «Nuova ordinanza» per il comune: vale per tutti i terreni di quel comune finché scade o si revoca. |
+| V2 | La comunicazione non serve più | «Ritira» con il motivo, se non ha spandimenti registrati. |
+| V3 | Spandimento registrato per errore | Chi può rettificare lo annulla con il motivo: le acque tornano nel contenitore. |
+| V4 | Serve il registro per il comune | «Esporta CSV» del registro, per comune o per comunicazione. |
+
+## Regole
+| ID | Regola | Tipo |
+|---|---|---|
+| R1 | Senza «Regione» non si creano comunicazioni e non si registrano spandimenti («Lo spandimento è disattivato…»). Terreni e ordinanze si registrano lo stesso. | Blocco · configurabile |
+| R2 | Le regioni previste sono «Nazionale (L. 574/1996)» e «Campania». Le loro regole non sono verificate dal consulente ambientale e non si cambiano dalla pagina. | Automatico |
+| R3 | Limiti nazionali per le acque: 50 m³/ha/anno da impianto tradizionale (pressa), 80 da impianto continuo (centrifughe), 50 da impianto misto. Per le sanse umide nessun limite, quindi lo spandimento di sanse umide è rifiutato. | Calcolo |
+| R4 | Limiti della Campania: acque 50, 80 e 50; sanse umide 10 (tradizionale) e 15 (continuo); un impianto misto prende il più basso. | Calcolo |
+| R5 | Il limite delle acque di una regione non è mai più largo di quello nazionale. | Calcolo |
+| R6 | Il tipo di impianto viene dalle linee attive con il sistema indicato: pressa tradizionale, centrifughe continuo, entrambe misto. | Calcolo |
+| R7 | Se nessuna linea ha il sistema indicato, o una linea attiva è a percolamento, l'impianto è «non determinato» e ogni spandimento è rifiutato. | Blocco |
+| R8 | Un terreno ha comune (codice ISTAT di 6 cifre), foglio e particella obbligatori, superficie in ettari con quattro decimali, SAU non oltre la superficie. Lo stesso terreno attivo non si ripete. | Blocco |
+| R9 | Il catasto di un terreno con spandimenti non cambia: si crea un nuovo terreno. | Blocco |
+| R10 | Un terreno con un'esclusione dell'art. 5 (lettere a-e) non entra in una comunicazione e non riceve spandimenti. | Blocco |
+| R11 | Se le esclusioni non sono mai state verificate o la verifica ha più di un anno, lo spandimento avvisa «Le esclusioni del terreno sono state verificate più di un anno fa». | Avviso |
+| R12 | Una comunicazione è per un solo comune: i terreni di un altro comune sono rifiutati. Ogni terreno e materiale compare una volta, con i m³ previsti. | Blocco |
+| R13 | Il modello è AV1 la prima volta nel comune, AVS dopo una comunicazione già inviata lì; si può scegliere. | Automatico |
+| R14 | L'anno di spandimento della comunicazione: con le regole nazionali 365 giorni dall'inizio del periodo (fino alla fine del periodo, se più tardi); con la Campania dal 1/9 al 31/8. | Calcolo |
+| R15 | Si modifica solo una comunicazione in bozza. Una inviata si può solo ritirare, con un motivo da 10 a 200 caratteri, e solo senza spandimenti registrati. | Blocco |
+| R16 | Per segnarla «Inviata» servono i terreni; la data di invio è oggi o passata, il protocollo è facoltativo. | Blocco |
+| R17 | Senza relazione tecnica allegata il sistema chiede «Confermo l'invio senza la relazione tecnica allegata» prima di segnarla inviata. | Conferma · scelta provvisoria |
+| R18 | La relazione tecnica (file, professionista, iscrizione all'albo, data) resta nell'archivio protetto; si allega anche dopo l'invio, mai a una comunicazione ritirata. | Registro |
+| R19 | Il PDF della comunicazione è una bozza da firmare e inviare: il sistema non lo conserva e non lo invia. | Automatico |
+| R20 | Lo spandimento ha una data di oggi o passata e un terreno attivo; per registrarlo si dichiarano le due condizioni del giorno: nessuna coltura orticola in atto e terreno non gelato, innevato, saturo d'acqua né inondato. | Blocco |
+| R21 | Serve una comunicazione inviata per quel terreno e quel materiale il cui anno comprende il giorno; altrimenti è rifiutato («Manca una comunicazione inviata al sindaco…» o «…serve una nuova comunicazione al sindaco»). | Blocco |
+| R22 | La comunicazione deve essere stata inviata almeno 30 giorni prima (il valore più alto tra le regole della regione e la legge): prima è rifiutato con «si può spandere dal …». | Blocco |
+| R23 | Fuori dal periodo della comunicazione, ma dentro il suo anno, lo spandimento si registra con un avviso. | Avviso |
+| R24 | Oltre i m³ previsti dalla comunicazione per quel terreno, ma entro il limite, si registra con un avviso. | Avviso |
+| R25 | Gli spandimenti di un terreno nell'anno, per materiale, non superano limite × SAU (la superficie se manca la SAU): oltre è rifiutato, senza deroghe. | Blocco |
+| R26 | Con le regole nazionali l'anno è ogni periodo di 365 giorni che contiene lo spandimento, anche rispetto agli spandimenti successivi già registrati; con la Campania è l'anno dal 1/9. | Calcolo |
+| R27 | Dal 90 % del limite lo spandimento avvisa «Il terreno è vicino al limite dell'anno». | Avviso |
+| R28 | Acque e sanse umide sullo stesso terreno nello stesso anno: avviso (se i limiti si sommano è da verificare). | Avviso |
+| R29 | Finché la comunicazione non ha la relazione tecnica, ogni suo spandimento mostra l'avviso. | Avviso |
+| R30 | Le acque sparse escono dal contenitore scelto (è proposto il predefinito), mai sotto zero. Si può scegliere «Nessun contenitore»: allora nessun contenitore cala. | Calcolo |
+| R31 | Le sanse umide non vengono da un contenitore delle acque; dalla pagina lo spandimento non si collega all'uscita di sansa. | Blocco |
+| R32 | Un'ordinanza ha comune, numero, data, inizio e fine (o «fino alla revoca»); sospende lo spandimento o riduce il limite di acque o sanse umide, almeno una delle due cose. | Blocco |
+| R33 | Con una sospensione in vigore ogni spandimento nel comune è rifiutato; un limite ridotto più basso di quello delle regole prevale. Vale per tutti i terreni del comune. | Blocco |
+| R34 | L'ordinanza la registra l'ufficio; la revoca, con motivo, e l'annullamento di uno spandimento li fa solo chi può rettificare. | Permesso · configurabile |
+| R35 | Catasto e titolare dei terreni si vedono solo in ufficio, mai nel registro attività (pagina «Movimenti»). | Registro |
+| R36 | Regione e giorni dell'avviso li cambiano solo gli amministratori; tablet, mulettista e sola lettura non vedono la scheda. | Permesso |
+
+## Esempio
+Impianto continuo (centrifughe), regole nazionali: 80 m³/ha/anno. Terreno di 2,0000 ha di SAU: limite 160,000 m³ nell'anno.
+
+| Fatto | Risultato |
+|---|---|
+| Comunicazione inviata il 1/11/2026; spandimento il 30/11 | rifiutato: «si può spandere dal 01/12/2026» |
+| Spandimento del 1/12 di 100,000 m³ | registrato |
+| Spandimento di 60,000 m³ (totale 160,000) | registrato con l'avviso «vicino al limite» (dal 144,000) |
+| Altri 0,001 m³ | rifiutato: oltre il limite |
+| Con la Campania: 160 m³ ad agosto 2026 e 80 il 5/9/2026 | registrato: è un anno nuovo |
+| Lo stesso con le regole nazionali | rifiutato |
+
+## Che cosa resta registrato
+- Terreni, comunicazioni (stato, invio, protocollo, relazione tecnica, ritiro), spandimenti con le dichiarazioni del giorno, ordinanze e revoche.
+- Il movimento di uscita delle acque dal contenitore e, all'annullamento, il suo storno.
+- Nel registro attività (pagina «Movimenti»): identificativi, m³, codici e date, mai catasto o titolare.
+- Il CSV del registro con data, catasto, materiale, m³, comunicazione, protocollo, contenitore, trasporto, esecutore, annullamento e dichiarazioni.
+
+## Impostazioni che cambiano il comportamento
+| Impostazione (dove si trova) | Valore iniziale | Effetto |
+|---|---|---|
+| «Regione» (Regole amministrative › Spandimento) | «Nessuna (spandimento disattivato)» | Regole e limiti (R1-R5, R14, R26) |
+| «Sistema di estrazione» delle linee (Qualità › «Linee») | non indicato | Tipo di impianto e limite (R6, R7) |
+| «Possono rettificare» (Regole amministrative › Giacenze) | «Solo gli amministratori» | Revoca e annullamenti (R34) |
+
+## Casi d'uso collegati
+- [UC-SOT-03 · Gestire le acque di vegetazione](UC-SOT-03-acque-vegetazione.md): da dove escono le acque.
+- [UC-SOT-02 · Tenere il registro della sansa](UC-SOT-02-sansa.md): le uscite di sansa umida.
+- [UC-QUA-03 · Lotti e cartello della botte](../qualita/UC-QUA-03-lotti-cartello-botte.md): le linee e il loro sistema di estrazione.
+- [UC-CTR-05 · Archivio dei documenti](../controllo/UC-CTR-05-archivio-documenti.md): le relazioni tecniche.
+
+## Domande per il frantoio
+| ID | Domanda | Per chi | Perché la chiediamo |
+|---|---|---|---|
+| D1 | Spandete acque o sanse? Su terreni vostri o di terzi, in quale regione? | Titolare | Senza regione lo spandimento è spento (R1). |
+| D2 | Allegate una relazione tecnica a ogni comunicazione? | Titolare, Amministrazione | Oggi senza relazione serve una conferma (scelta provvisoria 20, R17). |
+| D3 | Spandete anche sanse umide? | Titolare | Con le regole nazionali sono sempre rifiutate (R3). |
+| D4 | Le acque sparse escono sempre da un vostro contenitore? | Titolare | Con «Nessun contenitore» la giacenza delle vasche non cala (R30). |
+| D5 | Avete una linea a percolamento? | Titolare | Oggi blocca ogni spandimento (R7). |
+| D6 | Le regole della vostra regione sono diverse da quelle nazionali o della Campania? | Titolare | Oggi non si possono cambiare dalla pagina (R2). |
+| D7 | Vi è capitata un'ordinanza del sindaco solo per alcuni terreni? | Titolare | Oggi un'ordinanza vale per tutto il comune (R33). |
+| D8 | Chi esegue lo spandimento: voi o un contoterzista? | Titolare | Si scrive come testo, con la targa (passo 5). |
+
+<!-- tecnico -->
+## Riferimenti tecnici
+- Servizio: `apps/backend/oilmill/services/spreading.py` (`rule_set_in_force`, `require_rule_set`, `plant_cycle`, `limit_detail` con `NATIONAL_CAP`, `lead_days`, `windows`, `check_limit`, `create_parcel`, `update_parcel`, `create_ordinance`, `revoke_ordinance`, `create_notice`, `update_notice`, `attach_report`, `send_notice`, `notice_year`, `withdraw_notice`, `record_event`, `_find_notice`, `_event_warnings`, `void_event`, `export_csv`, `render_pdf`). `NEAR_RATIO=0.90`, `STALE_CHECK_DAYS=365`.
+- Regole: `SpreadingRuleSet` seminato solo da `migrations/0091_g0_seed_pomace_codes_spreading.py` (`national`, `campania`, `verified=False`); nessuna API di scrittura e nessuna registrazione in `admin.py`. Soglie `SPREADING_AV_TRADITIONAL_M3_HA` 50, `SPREADING_AV_CONTINUOUS_M3_HA` 80, `SPREADING_NOTICE_LEAD_DAYS` 30.
+- Viste: `apps/backend/oilmill/views/spreading.py` (`spreading/status/`, `rule-sets/`, `parcels/`, `ordinances/`, `.../revoke/` con `ADJUST`, `notices/`, `.../send/`, `.../withdraw/`, `.../report/`, `.../pdf/`, `events/`, `events/export/`, `events/{id}/void/` con `ADJUST`, `admin-policy/spreading/`). Permessi `capability("spreading.write")` (STAFF), `spreading.policy` (ADMINS).
+- Codici: 409 `region_not_configured`, `limit_missing`, `parcel_excluded`, `spreading_suspended`, `notice_missing` (`reason=outside_notice_year`), `notice_too_recent`, `spreading_limit_exceeded`, `stock_negative`, `notice_not_draft`, `notice_has_events`, `confirmation_required` (`technical_report_missing`), `movement_in_event`; 400 `declaration_required`, `parcel_other_comune`, `duplicate_parcel`, `invalid_area`, `ordinance_empty`, `container_not_for_pomace`.
+- UI: `apps/web-ui/src/features/pomace/SpreadingTab.jsx`, `SpreadingForms.jsx` (`EventModal`: invia `container_id` solo se scelto, mai `pomace_movement_id`), `SpreadingPolicyPanel.jsx`.
+- Test: `apps/backend/oilmill/tests/test_spreading.py`; E2E `tests/e2e/pomace.spec.js` (WGS-5).
+- Specifiche: `docs/specs/parere-ondata-g.md` §2.3 punti 4-8, §2.5, §2.6 (S-08…S-13, S-16). Domande esterne (consulente ambientale): regione e norma vigente, limiti delle sanse umide, registro e documento di trasporto, somma di acque e sanse.
+
+## Differenze trovate
+| ID | Dove | Differenza | Proposta |
+|---|---|---|---|
+| X1 | R30 | Con «Nessun contenitore» lo spandimento di acque non crea il movimento di uscita: la giacenza e l'età delle vasche non cambiano e il punto dei 30 giorni resta aperto. La specifica §2.3 punto 7 prevede il contenitore di provenienza. | Rendere obbligatorio il contenitore per le acque del frantoio, o chiedere una conferma; da decidere con D4. |
+| X2 | R31 | `record_event` accetta `pomace_movement_id` e `pomace.reverse_movement` protegge le uscite usate (`movement_in_event`), ma la UI non invia mai il collegamento: sansa umida sparsa e uscita di sansa restano separate. | Far scegliere l'uscita G9 o G3 di sansa nel modulo dello spandimento. |
+| X3 | R2 | Le regole regionali esistono solo nella migrazione: nessuna API né admin per una nuova versione, mentre il testo «Le versioni le aggiorna il superuser» (`pomace.policy.rule_sets_help`) dice il contrario. | Una vista ADMINS o superuser per nuove versioni datate, come le soglie di legge; da decidere con D6. |
+| X4 | R7 | `CYCLE_OF_SYSTEM` non ha il percolamento: una sola linea a percolamento attiva rende `plant_cycle` None e blocca ogni spandimento, anche delle altre linee. | Decidere con il consulente ambientale il ciclo del percolamento; da verificare con D5. |
+| X5 | R22 | I testi `pomace.spreading.notice_help` e `byproducts.product.scope_note` dicono «almeno 30 giorni» fissi; il valore è `lead_days` (massimo tra regole della regione e soglia di legge). | Mostrare il preavviso letto da `spreading/status/`. |
+| X6 | R33 | Un'ordinanza vale per l'intero comune, non per singoli terreni (piano-ripresa §6). | Valutare con D7. |

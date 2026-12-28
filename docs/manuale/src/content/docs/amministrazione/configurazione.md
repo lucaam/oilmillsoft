@@ -1,0 +1,160 @@
+---
+title: Configurazione
+description: La pagina riservata al superuser - nome e logo del frantoio, collegamento della bilancia, accesso SSO, canali email e SMS per gli avvisi ai clienti.
+sidebar:
+  order: 9
+---
+<!-- uc: UC-ACC-04, UC-ACC-05 -->
+
+
+La pagina **Amministrazione** contiene la configurazione di sistema riservata al **Superuser**: nome e logo del frantoio, collegamento della bilancia, accesso SSO e canali email e SMS. Sono impostazioni che toccano la sicurezza e i collegamenti con l'esterno, per questo nemmeno l'**Amministratore** la vede.
+
+Dal menu apri **Configurazione**. La pagina è `/administration` e ha quattro schede: **Branding**, **Configurazione bilancia**, **Impostazioni SSO**, **Notifiche cliente**.
+
+<!-- screenshot: admin-configurazione | /administration | superuser | Le quattro schede della pagina di configurazione -->
+
+Chi apre la pagina senza essere superuser vede "Questa pagina è riservata al superuser.". Le altre impostazioni del frantoio, per gli amministratori, sono in [Impostazioni del frantoio](/manuale/amministrazione/impostazioni/).
+
+## Chi può fare cosa
+
+| Azione | Superuser | Amministratore | Altri ruoli |
+|---|---|---|---|
+| Aprire la pagina e modificare ogni scheda | sì | no | no |
+
+Il server riserva al superuser ogni campo dell'SSO e dei canali email e SMS, e la configurazione della bilancia. Nome e logo del frantoio li accetta anche da un amministratore, ma la pagina che li modifica è solo del superuser.
+
+Ogni scheda ha il suo pulsante di salvataggio e salva solo i propri campi. Nessuna scheda funziona senza rete.
+
+## Branding
+
+Nome e logo mostrati nella barra in alto, nella pagina di accesso, nelle viste pubbliche e nella dashboard. Il nome entra anche negli avvisi ai clienti con il segnaposto `{mill_name}`.
+
+| Campo | Default | Note |
+|---|---|---|
+| **Nome del frantoio** | OilMill | |
+| **Logo del frantoio** | nessuno | PNG, JPEG, WebP o GIF, massimo 2 MB. SVG e altri formati sono rifiutati con "Formato logo non ammesso: usare PNG, JPEG, WebP o GIF.". |
+
+Con un logo caricato compare il **Logo attuale**; **Rimuovi logo** lo toglie al salvataggio. Salva con **Salva branding**: compare "Branding del frantoio aggiornato." e la barra si aggiorna subito.
+
+Ragione sociale, partita IVA e dati fiscali del frantoio non sono qui: sono in [Impostazioni del frantoio](/manuale/amministrazione/impostazioni/#dati-del-frantoio-mittente-dei-ddt).
+
+## Configurazione bilancia
+
+Collegamento del lettore della bilancia (EGT / Extrim). Le modifiche valgono dal prossimo avvio del servizio del lettore. I dettagli tecnici del collegamento sono in [Bilancia](/manuale/installazione/bilancia/).
+
+**Modalità di collegamento**:
+
+| Modalità | Quando sceglierla |
+|---|---|
+| **Server TCP (push)** (default) | Il programma apre una porta e aspetta che la bilancia si colleghi. La modalità più comune: la bilancia va configurata per collegarsi all'IP del server. |
+| **Client TCP (pull)** | Il programma si collega all'IP della bilancia. Utile quando la bilancia ha un IP fisso (WiFi o LAN) e accetta connessioni in entrata. |
+| **Porta seriale (RS-232)** | Cavo seriale o adattatore USB-seriale. Il dispositivo (`/dev/ttyUSB0` su Linux, `COM1` su Windows) deve essere accessibile dal container. |
+
+**Parametri di collegamento**, secondo la modalità:
+
+| Campo | Default | Modalità |
+|---|---|---|
+| **Interfaccia di ascolto** | 0.0.0.0 (tutte le interfacce di rete) | Server TCP |
+| **Porta TCP** | 9001 | Server TCP e Client TCP |
+| **Indirizzo IP della bilancia** | vuoto | Client TCP |
+| **Porta seriale** | vuoto | Seriale |
+| **Baud rate** | 9600 | Seriale |
+| **Parità** | N — nessuna | Seriale |
+| **Bit di dati** | 8 | Seriale |
+| **Bit di stop** | 1 | Seriale |
+
+**Lettura dei frame**: il formato (RALL, PID, READ) si riconosce dalla lunghezza e un carico fermo produce una sola pesata. **Solo frame stabili (stability = ST)**, acceso di default, scarta le letture instabili o in sovraccarico.
+
+1. Imposta modalità e parametri.
+2. Seleziona **Salva configurazione bilancia**. Compare "Configurazione bilancia salvata".
+3. Chiedi al tecnico di riavviare il lettore della bilancia:
+
+```sh
+docker compose restart socket-reader
+```
+
+Finché il lettore non riparte, usa la configurazione vecchia.
+
+## Impostazioni SSO
+
+Provider OpenID Connect per l'accesso federato: le persone entrano con l'account dell'organizzazione invece che con la password del programma. L'SSO è spento di default. Come lo vive l'utente è in [Utenti e ruoli](/manuale/amministrazione/utenti/#accesso-con-sso); la registrazione presso il provider e le variabili sono in [SSO](/manuale/installazione/sso/).
+
+Due riquadri possono comparire in cima alla scheda:
+- **SSO disattivato per questa installazione**: il tecnico ha spento l'SSO con `OILMILL_OIDC_ENABLED`. La configurazione resta salvata ma non viene usata, e l'interruttore è disattivato.
+- **Impostazioni gestite dall'ambiente**: le variabili `OILMILL_OIDC_*` riscrivono queste impostazioni a ogni avvio del programma. Le modifiche fatte qui durano fino al prossimo riavvio: cambiale con il tecnico.
+
+| Campo | Default | Note |
+|---|---|---|
+| **Abilita l'accesso SSO / OAuth** | spento | Acceso, la pagina di accesso mostra **Accedi con SSO**. |
+| **Issuer del provider (URL)** | vuoto | L'URL dell'issuer, cioè il valore di "iss" nei token. Con **Discovery** il programma legge dal provider endpoint, claim dei gruppi e scope: controlla i campi e salva. Il provider deve usare https. |
+| **Client ID** | vuoto | Registrato presso il provider. |
+| **Client secret** | vuoto | Non viene mai mostrato: se è già salvato il campo dice "(impostato)". Lascialo vuoto per non modificarlo. |
+| **URL di callback** | vuoto | Va registrato così presso il provider. Vuoto: `/api/v1/auth/oidc/callback/` sull'indirizzo in uso. |
+| **Pagina dopo l'accesso** | `/` | |
+| **Claim dei gruppi** | `groups` | Il campo del token con i gruppi della persona. |
+| **Scope** | `openid email profile groups` | |
+| **Mappa gruppi → ruoli (JSON)** | `{}` | Chiavi: `superuser`, `admin`, `office`, `tablet`, `forklift`, `viewer`. Valori: i gruppi del provider, per esempio `{"office": ["oilmill-office"]}`. Il ruolo si aggiorna a ogni accesso; con più gruppi vale il ruolo più alto. Una mappa vuota non dà un ruolo a nessuno. |
+| **Ruolo di chi non è in nessun gruppo mappato** | **Nessuno: accesso negato** | Oppure **Visualizzatore**, **Mulettista**, **Tablet**, **Ufficio**. Mai amministratore o superuser: quei ruoli arrivano solo dai gruppi. |
+
+**Regole di accesso SSO**:
+
+| Campo | Default | Note |
+|---|---|---|
+| **Consenti l'accesso locale (utente e password) quando l'SSO è attivo** | acceso | Spento, entrano con la password solo i superuser (account di emergenza). |
+| **Crea automaticamente i nuovi utenti SSO (con il ruolo dei loro gruppi)** | acceso | Spento, chi non ha già un account viene rifiutato. |
+
+Un account esistente con la stessa email si collega solo con la sua password, e solo se il provider ha verificato l'email.
+
+Salva con **Salva impostazioni SSO**. Se la mappa non è un JSON valido compare "La mappa dei ruoli deve essere un JSON valido.".
+
+:::caution
+Prima di spegnere l'accesso locale, prova l'accesso SSO con un account per ruolo e verifica di avere un superuser con una password conosciuta. Se il provider non risponde, solo i superuser entrano.
+:::
+
+## Notifiche cliente
+
+I canali con cui l'ufficio manda gli avvisi ai clienti (olio pronto, riepiloghi di pagamento) e il programma i messaggi delle prenotazioni. I testi sono in [Modelli di notifica](/manuale/amministrazione/modelli-di-notifica/).
+
+**Email (SMTP)**:
+
+| Campo | Default |
+|---|---|
+| **Abilita email** | spento |
+| **Host** | vuoto |
+| **Porta** | 587 |
+| **Utente** | vuoto |
+| **Password** | vuoto; non viene mai mostrata, vuoto la lascia com'è |
+| **Email del mittente** | vuoto |
+| **Usa TLS** | acceso |
+
+**SMS**, tramite un servizio raggiunto con un webhook:
+
+| Campo | Default |
+|---|---|
+| **Abilita SMS** | spento |
+| **URL del webhook** | vuoto |
+| **Token di autenticazione** | vuoto; non viene mai mostrato, vuoto lo lascia com'è |
+| **Mittente** | vuoto |
+
+Salva con **Salva notifiche cliente**. Un canale è attivo solo se è abilitato e ha l'host (email) o l'URL del webhook (SMS). Finché non lo è, gli avvisi di quel canale vengono saltati con "Canale non abilitato in Amministrazione", e la prenotazione online con il codice al contatto è confermata dall'ufficio.
+
+## Regole e controlli
+
+- Ogni salvataggio scrive nei [Movimenti](/manuale/funzioni/controllo/movimenti/) l'evento **Impostazioni modificate** con i soli nomi dei campi cambiati: mai i valori, mai i segreti.
+- Password, client secret e token non tornano mai dal server alla pagina.
+- I codici delle operazioni SIAN, anch'essi del solo superuser, non sono qui: sono nella pagina del [Registro SIAN](/manuale/funzioni/sian/registro/).
+
+## Problemi frequenti
+
+**Le pesate dalla bilancia non arrivano dopo il cambio di modalità.** Il lettore non è stato riavviato, oppure la bilancia è configurata per l'altra modalità. Controlla il riquadro **Dispositivi** della dashboard: vedi [Dispositivi](/manuale/amministrazione/dispositivi/).
+
+**Le modifiche SSO spariscono dopo un riavvio.** Sono gestite dalle variabili `OILMILL_OIDC_*`: cambiale nel file di configurazione con il tecnico.
+
+**La Discovery non riesce.** L'URL non è l'issuer del provider, il provider non usa https o il server non lo raggiunge.
+
+## Vedi anche
+
+- [Utenti e ruoli](/manuale/amministrazione/utenti/)
+- [Dispositivi](/manuale/amministrazione/dispositivi/)
+- [SSO](/manuale/installazione/sso/)
+- [Bilancia](/manuale/installazione/bilancia/)

@@ -1,0 +1,164 @@
+---
+id: UC-OLI-01
+titolo: Consegnare l'olio al cliente
+area: Olio (ritiro, molenda, botti, autoconsumo)
+attori: [Ufficio, Molitura, Amministrazione]
+revisori: [Ufficio, Titolare]
+stato: da revisionare
+versione: 1
+aggiornato: 2026-12-28
+codice: 3d385a0
+---
+
+# UC-OLI-01 · Consegnare l'olio al cliente
+
+## In breve
+Finita la molitura, l'olio del cliente o si restituisce subito («Restituzione immediata») o resta in una botte del frantoio («In deposito»). La **consegna** registra come il cliente paga la molitura (in denaro o in olio, vedi [UC-OLI-02](UC-OLI-02-molenda.md)), quanto olio porta via e quanto lascia in deposito; chiude gli addebiti e fa diventare la partita «Ritirato».
+
+L'olio lasciato in deposito si ritira dopo, anche a più riprese, con il **ritiro dal deposito**. Esiste anche il semplice «Segna ritirata» della coda, che cambia lo stato della partita senza registrare la consegna.
+
+## Chi lo fa e quando
+- **Ufficio** (anche Amministrazione e Titolare): registra la consegna e i ritiri dal deposito, annulla una consegna sbagliata.
+- **Molitura** (tablet della coda): può solo «Segna ritirata»; non vede la consegna né gli importi.
+- Quando il cliente viene a prendere l'olio, dalla fine della molitura in poi.
+
+## Prima di iniziare
+- La partita è «Pronta», oppure già «Ritirato» ma senza consegna registrata.
+- Per pagare in olio: l'olio prodotto è registrato e il listino della partita ha la molenda.
+- Per l'olio in deposito: la botte e il cliente sono quelli della molitura (vedi [UC-OLI-03](UC-OLI-03-botti-giacenze.md)).
+- C'è la rete: senza rete «Consegna» e «Annulla consegna» non sono disponibili.
+
+## Come si svolge
+
+**Consegna della partita**
+1. In «Coda Attiva», sulla scheda della partita, l'ufficio preme «Consegna».
+2. La finestra «Consegna della partita #N» mostra «Olio prodotto (kg)», «Olio prodotto (L)», «Resa» e la «Molenda del listino». Per l'olio in deposito compare «Olio in deposito nella botte S1».
+3. L'ufficio sceglie il «Pagamento della molitura»: «In denaro» oppure «In olio (molenda)».
+4. Per l'olio in deposito indica l'«Olio ritirato ora»: il resto rimane in deposito («0 se il cliente non ritira nulla»).
+5. Se registra la consegna in un giorno successivo, indica la «Data della consegna».
+6. Il sistema mostra «Molenda», «Olio da restituire» (o «Olio ritirato»), «In deposito» e «Da pagare in denaro».
+7. Se ci sono avvisi da confermare, l'ufficio li conferma (alcuni con un motivo) e preme «Registra la consegna».
+8. La partita diventa «Ritirato» e la scheda mostra «Consegnata» oppure «Molenda N kg».
+
+**Ritiro dal deposito**
+1. Da «Botti» («Ritiro») o dalla scheda «Conto deposito» del cliente («Registra un ritiro»).
+2. Si scelgono cliente, botte e quantità (kg oppure litri); facoltativi «Data del ritiro», «Ora del ritiro», «Riferimento del documento» (per esempio il numero del DDT) e note.
+3. «Registra il ritiro»: il sistema mostra «Ritiro di N kg registrato: saldo …».
+
+**Annullare una consegna**
+1. Sulla scheda della partita «Ritirato» l'ufficio preme «Annulla consegna» e conferma.
+2. I movimenti delle botti della consegna vengono stornati, gli addebiti riaperti.
+
+## Varianti
+| ID | Situazione | Che cosa cambia |
+|---|---|---|
+| V1 | Restituzione immediata | Tutto l'olio meno la molenda si considera restituito alla consegna. Nessun movimento di botte per il cliente. |
+| V2 | Olio in deposito, ritiro parziale o nullo | Il resto rimane nella botte a nome del cliente; si ritira dopo con il ritiro dal deposito. |
+| V3 | La partita è già stata segnata «Ritirata» senza consegna | La consegna si registra lo stesso; la partita resta «Ritirato». |
+| V4 | Consegna o ritiro registrati giorni dopo | Si indica la data reale; oltre il termine SIAN serve il motivo (R15). |
+| V5 | Ritiro con DDT di restituzione | Il DDT si prepara dal confezionamento citando il ritiro (vedi [UC-PRO-02](../prodotto/UC-PRO-02-ddt.md)). |
+
+## Regole
+| ID | Regola | Tipo |
+|---|---|---|
+| R1 | La consegna si registra solo per una partita «Pronta» o «Ritirato» senza consegna. Altrimenti: «La consegna non è ammessa nello stato attuale della partita.» | Blocco |
+| R2 | Una partita ha una sola consegna: «La consegna di questa partita è già registrata.» | Blocco |
+| R3 | Solo le partite conto terzi hanno una consegna; quelle del conto proprio no. | Blocco |
+| R4 | Registrano e annullano la consegna l'ufficio, l'Amministrazione e il Titolare. Molitura, Mulettista e sola lettura no. | Permesso |
+| R5 | Se l'olio della partita ha una correzione in attesa della seconda conferma, la consegna è rifiutata finché la correzione non è confermata o annullata. | Blocco |
+| R6 | Se il cliente ha punti di riconciliazione aperti di un tipo impostato su «Blocca la consegna», la consegna è rifiutata. Contano i punti di **tutte** le partite del cliente, non solo di questa. Oggi nessun tipo blocca. | Blocco · configurabile |
+| R7 | Restituzione immediata: olio da restituire = olio prodotto − molenda. | Calcolo |
+| R8 | In deposito: «Olio ritirato ora» proposto = olio prodotto − molenda; «In deposito» = olio prodotto − molenda − olio ritirato. | Calcolo |
+| R9 | In deposito: molenda + olio ritirato non possono superare l'olio prodotto: «Il ritiro supera l'olio che resta dopo la molenda.» | Blocco |
+| R10 | In deposito: molenda e ritiro escono dalla giacenza del cliente in quella botte, che deve bastare anche contando l'olio di altre sue partite: «Giacenza del cliente insufficiente nella botte: disponibili N.» | Blocco |
+| R11 | La consegna chiude gli addebiti: dopo non cambiano più (vedi [UC-PAG-02](../pagamenti/UC-PAG-02-addebiti-partita.md)). | Automatico |
+| R12 | Una partita «Pronta» diventa «Ritirato» con la consegna. | Automatico |
+| R13 | «Da pagare in denaro» diventa il credito del cliente per la partita; con 0 non nasce un credito (vedi [UC-PAG-03](../pagamenti/UC-PAG-03-incassi-crediti.md)). | Automatico |
+| R14 | «Data della consegna» vuota vuol dire adesso. La data non può essere futura, né prima della fine della molitura, né più vecchia di un anno. Lo stesso giorno della molitura, l'ora non va mai prima della fine della molitura. | Blocco |
+| R15 | Una consegna o un ritiro datati oltre il termine SIAN (6 giorni; 7 con «Frantoio in zona senza banda larga») sono una registrazione tardiva: serve un motivo da 10 a 200 caratteri e resta l'avviso «Registrazione tardiva». | Conferma · configurabile |
+| R16 | Con l'olio in deposito la consegna registra un ritiro dalla botte (T6 nel SIAN) e, con la molenda, lo scarico della molenda (T6) e il carico nella botte del frantoio (C4). Sono bozze da rivedere (vedi [UC-SIA-01](../sian/UC-SIA-01-bozze-dagli-eventi.md)). | Automatico |
+| R17 | Alla restituzione immediata il sistema non prepara un DDT. | Automatico · scelta provvisoria |
+| R18 | Una partita con consegna non torna «Pronta» con «Annulla ritiro»: «La partita ha una consegna registrata: annulla la consegna per riportarla a pronta.» | Blocco |
+| R19 | «Annulla consegna» è rifiutato se il credito della consegna ha già incassi («Il credito della consegna ha già degli incassi: annullali prima.»), se il frantoio ha già usato l'olio della molenda (giacenza insufficiente) o se una fattura elettronica comprende gli addebiti. | Blocco |
+| R20 | «Annulla consegna» non cancella i movimenti delle botti: aggiunge movimenti opposti con il motivo «Annullamento consegna», riapre gli addebiti e riporta la partita «Pronta». La registrazione della consegna invece si elimina: i suoi dati restano solo nel registro attività (pagina «Movimenti»). | Automatico |
+| R21 | Se la partita era stata segnata «Ritirata» prima della consegna, dopo l'annullamento resta «Ritirato» e torna il credito provvisorio del ritiro. | Automatico |
+| R22 | L'annullamento riapre gli addebiti anche se l'ufficio li aveva chiusi a mano prima della consegna. | Automatico |
+| R23 | «Segna ritirata» (dal tablet o dall'ufficio) cambia solo lo stato: non muove olio. Con l'olio in deposito l'olio resta nella botte a nome del cliente. | Automatico |
+| R24 | «Segna ritirata» crea un credito provvisorio pari al totale degli addebiti della partita. | Automatico |
+| R25 | Ritiro con saldo aperto, ufficio: prima di «Segna ritirata» vede quanto resta da incassare (questa partita, altre partite, acconti) e conferma con «Ritira comunque». Non è mai bloccato. | Conferma |
+| R26 | Ritiro con saldo aperto, tablet: vede «Partita N: saldo da regolare in ufficio.» senza importi e l'ufficio riceve la notifica «Ritiro con saldo aperto». | Avviso · configurabile |
+| R27 | Con «Ritiro con saldo aperto» su «Blocca il tablet», il tablet non può segnare ritirata: «Saldo da regolare in ufficio prima del ritiro.» | Blocco · configurabile |
+| R28 | Il saldo aperto è quanto il cliente deve su tutte le sue partite, meno gli acconti non ancora imputati. | Calcolo |
+| R29 | Ritiro dal deposito: si indicano i kg oppure i litri, non entrambi. I litri diventano kg con la «Densità dell'olio» delle «Impostazioni» (0,916 kg/L). | Calcolo |
+| R30 | Ritiro dal deposito: non può superare la giacenza del cliente nella botte, né quel giorno né in qualunque momento successivo già registrato: «Giacenza insufficiente nella botte S1: disponibili N kg.» | Blocco |
+| R31 | Ritiro dal deposito: un giorno passato senza ora si registra alle 23:59 di quel giorno; valgono i limiti di data di R14 e R15. | Calcolo |
+| R32 | Il ritiro dal deposito lo registrano l'ufficio, l'Amministrazione e il Titolare. | Permesso |
+| R33 | Un ritiro sbagliato si storna con un motivo (vedi [UC-OLI-03](UC-OLI-03-botti-giacenze.md)); il ritiro fatto con la consegna si corregge solo annullando la consegna. | Blocco |
+| R34 | Un ritiro citato in un DDT emesso non si storna: «Il ritiro è in un DDT emesso: annulla prima il DDT.» | Blocco |
+| R35 | Si può ritirare olio anche da una botte ritirata (fuori uso). | Automatico |
+| R36 | «Annulla consegna» non controlla i DDT: se il ritiro fatto con la consegna è in un DDT emesso, la consegna si annulla lo stesso, l'olio torna in deposito e il DDT resta emesso. | Automatico |
+
+## Esempio
+Olio prodotto 37,79 kg in deposito nella botte S1, molenda al 10 %.
+
+| Voce | Calcolo | Risultato |
+|---|---|---|
+| Molenda | 37,79 × 10 % | 3,78 kg |
+| «Olio ritirato ora» proposto | 37,79 − 3,78 | 34,01 kg |
+| Il cliente ritira solo 10 kg | 37,79 − 3,78 − 10,00 | 24,01 kg «In deposito» |
+| Ritiro di 40 kg | 3,78 + 40 > 37,79 | rifiutato (R9) |
+
+## Che cosa resta registrato
+- La consegna: modo di pagamento, olio prodotto, molenda calcolata e applicata, olio restituito, olio in deposito, importi, data, chi l'ha registrata, motivo di un ritardo. Se la consegna si annulla, questi dati restano solo nel registro attività (pagina «Movimenti») (R20).
+- I movimenti delle botti (ritiro, molenda), mai cancellati: un annullamento aggiunge i movimenti opposti.
+- Nel registro attività (pagina «Movimenti»): «consegna registrata» e «consegna annullata», con avvisi confermati e motivi.
+- L'estratto del «Conto deposito» del cliente.
+
+## Impostazioni che cambiano il comportamento
+| Impostazione (dove si trova) | Valore iniziale | Effetto |
+|---|---|---|
+| «Ritiro con saldo aperto» (Regole amministrative › Crediti e incassi) | «Solo avviso» | R26, R27 |
+| Punti di riconciliazione su «Blocca la consegna» (Regole amministrative › Crediti e incassi) | nessuno | R6 |
+| «Frantoio in zona senza banda larga» (Regole amministrative › Giacenze) | No | Termine di 6 o 7 giorni (R15) |
+| «La molenda va sempre in una botte del frantoio» (Regole amministrative › Giacenze) | Sì | Vedi [UC-OLI-02](UC-OLI-02-molenda.md) |
+
+## Casi d'uso collegati
+- [UC-OLI-02 · Pagare la molitura in olio](UC-OLI-02-molenda.md): il pagamento in olio alla consegna.
+- [UC-OLI-03 · Gestire botti e giacenze](UC-OLI-03-botti-giacenze.md): deposito, storni, estratto.
+- [UC-MOL-04 · Registrare la molitura](../molitura/UC-MOL-04-registrare-molitura.md): la destinazione dell'olio si sceglie lì.
+- [UC-PAG-03 · Registrare incassi e crediti](../pagamenti/UC-PAG-03-incassi-crediti.md): il credito nato dalla consegna.
+- [UC-PRO-02 · Emettere un DDT](../prodotto/UC-PRO-02-ddt.md): DDT dei ritiri dal deposito.
+
+## Domande per il frantoio
+| ID | Domanda | Per chi | Perché la chiediamo |
+|---|---|---|---|
+| D1 | Quando il cliente porta via l'olio, l'ufficio registra sempre la «Consegna», o capita che si usi solo «Segna ritirata»? | Ufficio, Molitura | Con «Segna ritirata» l'olio in deposito resta nella botte a nome del cliente e la partita risulta ritirata (R23). |
+| D2 | Un punto di riconciliazione aperto deve bloccare tutte le consegne del cliente o solo quella della partita a cui si riferisce? | Titolare, Amministrazione | Oggi blocca tutte le partite del cliente (R6), mentre il messaggio parla di «questa partita». |
+| D3 | Annullando una consegna, gli addebiti chiusi a mano prima della consegna devono riaprirsi? | Amministrazione | Oggi si riaprono sempre e non resta traccia di quando erano stati chiusi (R22). |
+| D4 | Una consegna o un ritiro registrati fino a un anno dopo, con un motivo, vanno bene, o volete un limite più stretto? | Titolare, Amministrazione | Oggi il limite è un anno (R14, R15). |
+| D5 | Per le restituzioni immediate vi serve un DDT? | Titolare, Ufficio | Oggi non si prepara (R17): è una scelta provvisoria. |
+| D6 | I ritiri dal deposito li pesate in kg o li misurate in litri? | Ufficio | I litri si convertono con 0,916 kg/L (R29): i kg sono l'unità del SIAN. |
+| D7 | «Annulla consegna» deve poterlo fare tutto l'ufficio, o solo l'Amministrazione? | Titolare | Oggi lo fa tutto l'ufficio (R4). |
+
+<!-- tecnico -->
+## Riferimenti tecnici
+- Consegna e annullamento: `services/molenda.py` (`plan`, `preview`, `record`, `undo`, `delivery_moment`, `_check_deliverable`, `_movements`); viste `views/molenda.py` (`GET queue-tickets/{id}/delivery/preview/`, `POST queue-tickets/{id}/delivery/`, `POST .../delivery/undo/`), solo STAFF. Codici: `delivery_not_allowed`, `already_delivered`, `own_partita_not_supported`, `correction_pending`, `reconciliation_open`, `invalid_withdrawal`, `stock_negative`, `late_reason_required`, `invalid_date`, `credit_has_payments`, `charges_invoiced`.
+- Blocchi di riconciliazione: `services/reconciliation.delivery_blockers` filtra per `customer_id`, non per partita; politica `AdminPolicy.reconciliation_item_policies` (default `{}`).
+- Date: `services/stock.registration_moment` (`MAX_BACK_DAYS = 365`, `LATE_DAYS = 6` come ripiego), termine da `registration_days` (soglie `SIAN_REG_DAYS`, `SIAN_REG_DAYS_NO_BROADBAND`, politica `sian_no_broadband`).
+- Ritiro con saldo aperto: `services/credits.pickup_check`, `pickup_warnings` (politica `pickup_open_balance_policy`, `block_tablet` → 409 `open_balance` per i non STAFF), chiamato da `views/queue.py` set-status; UI `features/credits/usePickupGuard.jsx`. Credito provvisorio: `credits.on_collected`; definitivo: `credits.on_delivered`.
+- Ritiro dal deposito: `services/stock.withdraw` (`return_bulk`), vista `POST /api/v1/stock/withdrawals/` (STAFF); DDT: `_refuse_in_ddt` (409 `movement_in_ddt`).
+- Guardia `collected → completed` con consegna: `services/queue.transition` e `allowed_transitions`.
+- SIAN: `sian_hooks.on_delivery`, `on_delivery_undone`; codici in `services/sian/sources.py` (`return_bulk` e `molenda_unload` → T6, `molenda_load` → C4, molenda senza botte → C4 con `settlement_key`).
+- UI: `features/molenda/DeliveryButton.jsx`, `DeliveryModal.jsx` (namespace `molenda`); `features/stock/StockOperationFlyout.jsx`, `CustomerStockPanel.jsx`.
+- Test: `apps/backend/oilmill/tests/test_molenda.py`, `test_stock.py`, `test_review_stock.py`; E2E `tests/e2e/molenda.spec.js`, `stock.spec.js`.
+- Specifiche: `docs/specs/amministrazione-sian-pacchetti.md` §4.3 (F6+ADM-2), `docs/specs/fase-2-funzioni-competitor.md` F6, `docs/specs/fase-2-pagamenti-e-limiti.md` §2.8. DDT delle restituzioni T0A: scelta provvisoria 8 di `docs/piano-ripresa.md` §4.
+
+## Differenze trovate
+| ID | Dove | Differenza | Proposta |
+|---|---|---|---|
+| X1 | R14, R15, R31 | La specifica §4.3 ammette un ritiro al massimo 6 giorni indietro (400 `invalid_date`); il codice arriva a un anno con un motivo (decisione del 19/11/2026). Il messaggio `stock.errors.late_reason_required` dice sempre «oltre 6 giorni», anche quando il termine è 7 (`sian_no_broadband`). | Aggiornare la specifica; usare `{{days}}` nel messaggio, come già fa `stock.form.late_help`. D4. |
+| X2 | R6 | `delivery_blockers` blocca per cliente; il messaggio `molenda.errors.reconciliation_open` dice «su questa partita». | Filtrare per partita oppure correggere il messaggio, secondo D2. |
+| X3 | R22 | Punto aperto di `piano-ripresa.md` §6: `undo` chiama `pricing.reopen` se `charges_closed_at` è valorizzato, anche se gli addebiti erano chiusi prima della consegna; quel momento non è tracciato. | Salvare nella consegna se gli addebiti erano già chiusi e riaprirli solo se li ha chiusi la consegna. D3. |
+| X4 | R21 | La conferma `molenda.undo_confirm` dice sempre che la partita «torna "pronta"», anche quando resta «Ritirato» (`collected_before`). La specifica F6 prevede sempre il ritorno a `completed`. | Testo della conferma condizionato a `collected_before`. |
+| X5 | R23 | `Segna ritirata` su una partita T0B non avvisa che l'olio resta in deposito e non propone la consegna. | Avviso o proposta della consegna per le partite T0B, secondo D1. |
+| X6 | R36, R34 | Trovata nella verifica del 28/12/2026. `molenda.undo` storna i movimenti con `stock.reverse_all` (`services/molenda.py:642`), che non chiama `_refuse_in_ddt` (lo fa solo `stock.reverse`, `services/stock.py:751-752`); `delivery_notes.bulk_candidates` (`services/delivery_notes.py:656-663`) offre al DDT anche il `return_bulk` di una consegna. Un DDT emesso resta così valido per olio tornato in deposito. | Rifiutare l'annullamento con 409 `movement_in_ddt` se un `return_bulk` della consegna è in un DDT emesso, come per lo storno di un ritiro. |

@@ -1,0 +1,40 @@
+# HTTPS for the production stack: Caddy in front of the web container (README.md here).
+#   docker compose -f docker-compose.prod.yml -f infra/https/compose.yml --env-file .env up -d --build
+# The web container is no longer published: Caddy takes ports 80 and 443.
+services:
+  web:
+    ports: !reset []
+
+  caddy:
+    build:
+      context: ./infra/https
+      args:
+        CADDY_DNS_MODULE: ${OILMILL_CADDY_DNS_MODULE:-github.com/caddy-dns/cloudflare@v0.2.4}
+    image: oilmill-caddy:prod
+    restart: unless-stopped
+    ports:
+      - "${OILMILL_HTTP_PORT:-80}:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      OILMILL_TLS_MODE: ${OILMILL_TLS_MODE:?OILMILL_TLS_MODE must be acme_dns or internal}
+      OILMILL_DOMAIN: ${OILMILL_DOMAIN:?OILMILL_DOMAIN must be the name the devices open}
+      OILMILL_ACME_EMAIL: ${OILMILL_ACME_EMAIL:-}
+      OILMILL_DNS_PROVIDER: ${OILMILL_DNS_PROVIDER:-cloudflare}
+      OILMILL_DNS_API_TOKEN: ${OILMILL_DNS_API_TOKEN:-}
+    volumes:
+      # certificates and, in internal mode, the local CA: back this volume up
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - web
+
+  backend:
+    environment:
+      OILMILL_SECURE_PROXY_SSL_HEADER: "true"
+      OILMILL_SECURE_COOKIES: "true"
+      OILMILL_NUM_PROXIES: "2"
+
+volumes:
+  caddy_data:
+  caddy_config:

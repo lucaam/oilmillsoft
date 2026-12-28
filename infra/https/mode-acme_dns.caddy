@@ -1,0 +1,16 @@
+# Certificate from Let's Encrypt through the DNS-01 challenge: nothing to install on the
+# devices, the server never needs to be reachable from the internet. The provider module is
+# built into the image (CADDY_DNS_MODULE); this snippet is for Cloudflare, whose module takes
+# one API token with Zone.DNS edit rights. For another provider, replace the `dns` line with
+# the one its module documents (https://caddyserver.com/docs/modules/, "dns.providers").
+(oilmill_tls) {
+	tls {$OILMILL_ACME_EMAIL} {
+		dns {$OILMILL_DNS_PROVIDER} {env.OILMILL_DNS_API_TOKEN}
+		# public resolvers for the propagation check: the LAN DNS may answer the name locally
+		resolvers 1.1.1.1 9.9.9.9
+	}
+}
+
+(oilmill_http) {
+	redir https://{host}{uri} permanent
+}

@@ -1,0 +1,350 @@
+---
+title: Registro SIAN
+description: Le bozze del registro telematico degli oli, da dove nascono, come si rivedono e si confermano entro il termine.
+sidebar:
+  order: 1
+---
+<!-- uc: UC-SIA-01, UC-SIA-02, UC-SIA-05 -->
+
+
+Il registro telematico degli oli del SIAN (detto anche RTO) raccoglie ogni operazione su olive
+e olio: carichi, scarichi, travasi, confezionamento, vendite. Lo tiene il frantoio, anche per
+l'olio dei clienti [conto terzi](/manuale/riferimento/glossario/) (DM 23/12/2013 art. 5 c. 1). Le quantità sono in kg, ogni
+operazione ha il suo codice e va registrata entro 6 giorni.
+
+OilMillSoft prepara le registrazioni dalle operazioni di tutti i giorni. Ognuna nasce come
+**bozza**: una persona la rivede, la conferma con il proprio nome e poi la invia al portale.
+Nulla parte da solo: è una decisione del titolare. Dal menu apri **Registro SIAN**.
+
+La pagina serve al personale d'ufficio e agli amministratori. Il lavoro del registro è diviso
+in queste pagine:
+
+- questa pagina: come nascono le bozze, come si rivedono, si confermano e si tengono nei termini;
+- [Controlli del registro](/manuale/funzioni/sian/controlli/): cosa verifica il programma prima della
+  conferma e dell'invio;
+- [Invio ed esiti](/manuale/funzioni/sian/invio/): il file per il portale, l'esito, le rettifiche e
+  le registrazioni fatte a mano;
+- [Classificazione e certificazione](/manuale/funzioni/sian/classificazione/): la categoria dell'olio
+  dopo l'analisi e la certificazione DOP/IGP;
+- [Codici e anagrafiche](/manuale/funzioni/sian/codici/): i codici delle operazioni, il codice
+  soggetto dei clienti, la capacità delle botti;
+- [Autoconsumo](/manuale/funzioni/sian/autoconsumo/): il fascicolo aziendale e la soglia dei 350 kg.
+
+:::caution[Formato del file provvisorio]
+Il file che il programma genera usa il formato provvisorio `provisional_csv_v0`. Non è il
+tracciato ufficiale S-AGE-ABAA-C3-11002, che non è ancora disponibile. Serve per rivedere le
+righe e inserirle a mano sul portale SIAN. Il caricamento e l'esito restano a cura
+dell'amministrazione.
+:::
+
+<!-- screenshot: sian-da-rivedere | /sian_registry?tab=drafts | admin | La scheda Da rivedere, ordinata per scadenza -->
+
+## Chi può fare cosa
+
+I ruoli **Tablet**, **Mulettista** e **Visualizzatore** non vedono il registro.
+
+| Azione | **Superuser** | **Amministratore** | **Ufficio** |
+|---|---|---|---|
+| Vedere il registro e le scadenze in dashboard | Sì | Sì | Sì |
+| Verificare le righe (**Verifica**) | Sì | Sì | Sì |
+| Completare documento, note e gli altri campi modificabili di una bozza | Sì | Sì | Sì |
+| Impostare il codice soggetto SIAN di un cliente | Sì | Sì | Sì |
+| Classificare l'olio, registrare una certificazione DOP/IGP | Sì | Sì | Sì |
+| Confermare, ritirare la conferma, scartare, rettificare | Sì | Sì | Secondo la regola |
+| Generare e scaricare il file, segnarlo caricato, importare l'esito | Sì | Sì | Secondo la regola |
+| Registrare una riga inserita a mano sul portale | Sì | Sì | Secondo la regola |
+| Stornare una classificazione, annullare una certificazione | Sì | Sì | No |
+| Ricreare le bozze mancanti (**Ricrea bozze**) | Sì | Sì | No |
+| Cambiare le regole del registro | Sì | Sì | No |
+| Modificare i codici SIAN | Sì | No | No |
+
+"Secondo la regola": decide la regola **Chi conferma** delle
+[Regole amministrative](/manuale/amministrazione/regole-amministrative/), scheda **Registro SIAN**.
+Di default vale **Amministratori**; con **Amministratori e ufficio** anche il ruolo Ufficio
+conferma e invia. Chi non può confermare vede la scritta "La conferma e l'esportazione spettano
+ai ruoli delle regole SIAN."
+
+## Come nascono le bozze
+
+Ogni fatto del programma che va nel registro crea una bozza con il suo codice. Il fatto è la
+**Sorgente** della riga: dalla riga puoi aprirlo con **Apri**.
+
+| Fatto | Codice della bozza |
+|---|---|
+| Molitura completata, olio restituito subito al cliente | T0A, senza botte, con le olive della partita e tutto l'olio, [molenda](/manuale/riferimento/glossario/) compresa |
+| Molitura completata, olio messo in una botte del frantoio | T0B, con la botte |
+| Molenda di una T0A messa in una botte del frantoio | C4 del frantoio |
+| Molenda di una T0B | T6 di scarico al cliente, poi C4 di carico del frantoio |
+| Ritiro dell'olio sfuso del cliente | T6, con il DDT dello sfuso se c'è |
+| Perdita di olio | TP1 per l'olio di un cliente, SP per l'olio del frantoio |
+| Travaso | T12 per l'olio di un cliente, M1 per l'olio del frantoio |
+| Classificazione dell'olio dopo l'analisi | T10 o O0; T11 o O1 per un cambio di categoria |
+| Confezionamento | TL o TL1, con il lotto; TL2 per l'etichettatura di un lotto TL1 |
+| DDT di restituzione dell'olio confezionato | T9, una riga per lotto |
+| Uscite e inventari della sansa | G3, G4, G5, G9, G6, G7 (vedi [Sansa e acque di vegetazione](/manuale/funzioni/sottoprodotti/sansa-e-acque/)) |
+| Conto proprio: moliture, conferimenti, acquisti e vendite di sfuso | B3 (oppure B0 e B2), A1, A2, A3, AP, C0, C1, C2, S1-S5 (vedi [Acquisti](/manuale/funzioni/conto-proprio/acquisti/)) |
+| Vendite al banco e movimenti del prodotto finito del frantoio | S0, S6, S9, C8, X (vedi [Banco](/manuale/funzioni/vendite/banco/) e [Prodotto finito](/manuale/funzioni/prodotto/prodotto-finito/)) |
+| Certificazione dell'olio DOP/IGP del frantoio | C9 |
+
+Alcuni fatti creano una bozza senza codice: il badge **Codice da scegliere** lo segnala e
+il personale d'ufficio sceglie il codice prima della conferma. Succede per un travaso che fa perdere la
+qualifica biologica, per una miscela di provenienze confermata in una botte, per la sansa di un
+cliente o per una sansa smaltita come rifiuto. Il programma suggerisce un codice.
+
+Non hanno una riga propria il carico della molitura in botte e la correzione dell'olio in botte
+(li segue la T0B), lo scarico della botte per il confezionamento (lo registra il TL), le giacenze
+iniziali e i dati importati dal vecchio gestionale, che fanno da base al registro.
+
+### Quando il fatto cambia
+
+Le quantità, il soggetto, le botti e il lotto della riga vengono sempre dal fatto. Se il fatto
+cambia, la riga lo segue:
+
+- una **Bozza** prende i valori nuovi;
+- una riga **Confermata** o che **Attende la seconda conferma** torna **Bozza** con il badge
+  **Da rivedere**: va confermata di nuovo;
+- una riga già inviata non cambia: nasce una rettifica in bozza, collegata alla riga inviata
+  (vedi [Invio ed esiti](/manuale/funzioni/sian/invio/#rettifiche-e-annullamenti));
+- se il fatto sparisce (destinazione cambiata, consegna annullata, movimento o lotto stornato, DDT
+  annullato), una bozza diventa **Annullata**; una riga inviata riceve un annullamento in bozza.
+
+Se una molitura torna in coda, il programma cancella le sue righe mai inviate.
+
+## Le schede del registro
+
+| Scheda | Cosa mostra |
+|---|---|
+| **Da rivedere** | Le bozze e le righe che attendono la seconda conferma, ordinate per scadenza |
+| **Confermate** | Le righe confermate, pronte per il file |
+| **Inviate** | Le righe esportate, con l'esito del SIAN |
+| **Invii ed esiti** | I file generati, il caricamento e l'esito (vedi [Invio ed esiti](/manuale/funzioni/sian/invio/)) |
+| **Tutte** | Tutte le righe, con i filtri **Stato**, **Codice**, **Campagna**, **Scadenza**, **Cliente** e **Solo l'ultima revisione** |
+| **Classificazioni** | Le classificazioni dell'olio (vedi [Classificazione e certificazione](/manuale/funzioni/sian/classificazione/)) |
+| **Certificazioni DOP/IGP** | Le certificazioni dell'olio DOP/IGP del frantoio |
+| **Codici** | I codici delle operazioni (vedi [Codici e anagrafiche](/manuale/funzioni/sian/codici/)) |
+
+Gli stati di una riga sono: **Bozza**, **Attende la seconda conferma**, **Confermata**,
+**Esportata**, **Acquisita**, **Acquisita con errori**, **Respinta**, **Annullata**.
+
+Dalla [riconciliazione](/manuale/funzioni/clienti-e-pagamenti/riconciliazione/) il registro si
+apre già filtrato su una partita: il filtro compare come **Partita #...** e si toglie con
+**Togli il filtro**.
+
+## Rivedere e completare una bozza
+
+1. Dal menu apri **Registro SIAN**. Si apre la scheda **Da rivedere**.
+2. Apri la riga. Trovi i campi che vengono dal fatto, in sola lettura, e la **Sorgente**.
+3. In **Campi modificabili** completa quello che serve:
+   - **Tipo di documento**, **Numero del documento** e **Data del documento**: il giustificativo
+     dell'operazione. Con **Vedasi note** scrivi il riferimento nelle **Note**;
+   - **Note**, senza dati personali;
+   - **Codice dell'operazione**, solo per le righe con **Codice da scegliere**;
+   - **Data dell'operazione**, solo per T0A e T0B, tra la prima pesata e la fine della molitura;
+   - **Categoria**, solo per i carichi (T0A, T0B, C4, SS): di default è **Olio in attesa di
+     classificazione**;
+   - **Categoria finale**, per i travasi e i cambi di categoria;
+   - **Estratto a freddo** e **Prima spremitura a freddo**, solo per T0A e T0B (vedi
+     [Qualità](/manuale/funzioni/molitura/qualita/));
+   - i campi DOP/IGP, per l'olio DOP/IGP (vedi
+     [Classificazione e certificazione](/manuale/funzioni/sian/classificazione/#campi-dopigp-di-una-riga)).
+4. Scrivi il **Motivo**, da 10 a 300 caratteri.
+5. Premi **Salva le modifiche**. Compare "Modifiche salvate."
+
+:::caution
+La **Categoria** di una T0A o di una T0B si salva senza i controlli dell'analisi che valgono per la
+classificazione. Una T0B portata a extravergine fa risultare extravergine, nel registro e nelle
+operazioni che seguono (confezionamento compreso), un olio mai analizzato. Lascia **Olio in attesa
+di classificazione** e dai la categoria con la
+[classificazione](/manuale/funzioni/sian/classificazione/) (T10), che chiede l'analisi.
+:::
+
+La modifica, con chi l'ha fatta e il motivo, resta solo nel registro delle attività: lo **Storico**
+della riga e i [Movimenti](/manuale/funzioni/controllo/movimenti/#conservazione) la conservano per i
+giorni impostati (30 di default), poi si perde.
+
+I tipi di documento sono: **DDT del frantoio**, **DDT del cliente**, **Fattura**, **Documento
+commerciale**, **Nessun documento**, **Vedasi note**, **Certificato dell'organismo di controllo**.
+
+### Correggere un valore che viene dal fatto
+
+Quantità, soggetto, botti e lotto non si modificano nella riga: si correggono alla sorgente, e la
+bozza li riprende da sola.
+
+| Cosa è sbagliato | Dove si corregge |
+|---|---|
+| L'olio misurato | Con la correzione dell'olio della molitura (vedi [Molitura](/manuale/funzioni/molitura/molitura/)) |
+| Cliente o botti di un movimento | Storna il movimento e registralo di nuovo (vedi [Botti](/manuale/funzioni/molitura/botti/)) |
+| La provenienza | Nelle pesate della partita o nella botte |
+| Lotto o DDT | Storna il lotto o annulla il DDT (vedi [Confezionamento](/manuale/funzioni/prodotto/confezionamento/)) |
+| La data di un'operazione diversa da T0A e T0B | Nella data del fatto |
+| La categoria di uno scarico | Deriva dalla giacenza della botte: classifica l'olio o correggi il carico |
+
+Dopo una correzione la riga T0A o T0B mostra solo l'olio corretto: l'olio misurato al completamento
+e lo scostamento non compaiono sulla riga. Li trovi nello **Storico delle correzioni** della
+molitura (vedi [Molitura](/manuale/funzioni/molitura/molitura/#lo-storico)). La
+[riconciliazione](/manuale/funzioni/clienti-e-pagamenti/riconciliazione/) apre il punto **SIAN
+diverso dall'olio misurato** a ogni differenza tra l'olio inviato e quello della molitura, senza
+tolleranza.
+
+## Verificare e confermare le righe
+
+1. Nella scheda **Da rivedere** seleziona le righe. Il contatore **Righe selezionate** dice
+   quante sono.
+2. Premi **Verifica**. Il programma esegue i controlli e risponde con "Verifica: ... senza
+   problemi, ... con avvisi, ... con blocchi." La colonna **Controlli** mostra per ogni riga
+   **Controlli superati**, **Avvisi** o **Blocchi**.
+3. Premi **Conferma**. Si apre **Conferma delle registrazioni SIAN**, che ripete i controlli
+   sulle righe selezionate, insieme.
+4. Leggi il riepilogo:
+   - **Escluse da un blocco**: righe che non si confermano finché non le correggi;
+   - **Serve un altro utente**: righe di cui hai già dato la prima conferma;
+   - **Avvisi da accettare**: spunta ogni avviso. Resta nello storico con il tuo nome, per i
+     giorni di conservazione dei Movimenti.
+5. Se una riga è oltre il termine, scegli il **Motivo della registrazione tardiva** e scrivi la
+   **Spiegazione**, da 10 a 300 caratteri.
+6. Premi **Conferma**. Compare "Confermate: ...; in attesa della seconda conferma: ...".
+
+Le righe confermate prendono il **Numero di registrazione interno**, che non cambia più, e
+passano nella scheda **Confermate**. Da qui si genera il file: vedi
+[Invio ed esiti](/manuale/funzioni/sian/invio/).
+
+Conferma insieme le righe che dipendono l'una dall'altra, per esempio la T0B e il T6 della stessa
+botte: il controllo della giacenza le legge nell'ordine delle date. Cosa controlla il programma è
+in [Controlli del registro](/manuale/funzioni/sian/controlli/).
+
+### Con i quattro occhi
+
+Con la regola **Quattro occhi su ogni riga: un secondo utente conferma**, la prima conferma
+porta la riga a **Attende la seconda conferma**. Un secondo utente, diverso dal primo, la
+conferma di nuovo dalla scheda **Da rivedere**. Chi ha dato la prima conferma legge "Hai dato la
+prima conferma (...): la seconda la dà un altro utente." Di default la regola è spenta.
+
+Le rettifiche di righe già inviate chiedono sempre due utenti, finché è attiva la regola
+**Quattro occhi sulle rettifiche di righe già inviate** (attiva di default).
+
+## Ritirare una conferma
+
+Una riga **Confermata** o che **Attende la seconda conferma**, non ancora esportata, torna in
+bozza.
+
+1. Apri la riga.
+2. Premi **Ritira la conferma**.
+3. Scrivi il **Motivo** e conferma.
+
+La riga torna **Bozza** e si modifica di nuovo. Il numero di registrazione interno resta nello
+storico. Chi aveva confermato, chi ha ritirato la conferma e il motivo restano solo nei
+[Movimenti](/manuale/funzioni/controllo/movimenti/#conservazione), per i giorni della loro
+conservazione. Una riga già esportata non si ritira: si corregge con una rettifica.
+
+## Scartare una bozza
+
+Scarta una bozza quando il fatto non va registrato.
+
+1. Apri la bozza. Se è confermata, ritira prima la conferma.
+2. Premi **Scarta**.
+3. Scrivi il **Motivo** e conferma.
+
+La bozza diventa **Annullata**, con chi l'ha scartata e quando. **Ricrea bozze** non la riporta
+indietro.
+
+## Ricreare le bozze mancanti
+
+Se un fatto non ha la sua bozza (per esempio dopo aver anticipato l'**Inizio del registro**),
+gli amministratori la ricreano.
+
+1. Premi **Ricrea bozze**.
+2. In **Dal giorno** indica da quando cercare i fatti. Vuoto: tutti, dall'inizio del registro.
+3. Premi **Ricrea**.
+
+Compare "Bozze create: ...; già presenti: ...; saltate: ...". Le bozze che esistono già non
+cambiano; quelle scartate non tornano.
+
+## Le scadenze in dashboard
+
+La [dashboard](/manuale/funzioni/controllo/dashboard/) mostra al personale d'ufficio il riquadro
+**Registro SIAN** con due numeri:
+
+- **In scadenza (entro ... giorni)**: righe non ancora inviate che scadono entro i **Giorni di
+  preavviso** delle regole (2 di default);
+- **Scadute**: righe con il termine passato, non ancora inviate, oppure esportate in un file non
+  ancora segnato **Caricato sul portale**.
+
+**Mostra** apre la scheda **Tutte** filtrata su quelle righe; **Apri il registro** apre il
+registro.
+
+Ogni mattina alle 6:30 il programma ricalcola il controllo del termine delle righe già
+verificate.
+
+## Regole e controlli
+
+- **Termine.** Una registrazione scade il sesto giorno dopo la data dell'operazione, festivi
+  compresi: D+6 è nei termini, D+7 è in ritardo (DM 23/12/2013 art. 5 c. 4; guida SIAN v6 §7.1).
+  Per un frantoio in zona senza banda larga il termine è di 7 giorni (guida SIAN v6 §7.3): lo
+  attiva la regola **Frantoio in zona senza banda larga (7 giorni, guida SIAN §7.3)** nella
+  scheda **Giacenze** delle Regole amministrative. Il valore viene dalle
+  [soglie normative](/manuale/amministrazione/soglie-normative/): una legge nuova è una nuova
+  versione della soglia.
+- **Termine di una rettifica.** Una rettifica o un annullamento di una riga già acquisita scade
+  6 giorni dopo il giorno in cui nasce; la data dell'operazione resta quella del fatto.
+- **Ritardo.** Il ritardo si misura sul momento in cui il file è segnato **Caricato sul
+  portale**: una riga caricata e in attesa d'esito non è scaduta.
+- **Ordine cronologico.** Il registro va tenuto in ordine di data e coerente con le operazioni
+  svolte (DM 23/12/2013 art. 5 c. 4): il programma avvisa se ci sono bozze più vecchie non
+  inviate per la stessa botte e lo stesso proprietario.
+- **Un cliente per riga.** Le operazioni conto terzi si registrano per singolo cliente, senza
+  cumulare più clienti (guida SIAN v6 §8.13).
+- **Il cliente e il registro.** Il cliente che tiene l'olio per autoconsumo non registra nulla
+  (DM 23/12/2013 art. 5 c. 2); tiene un proprio registro se ritira lo sfuso per venderlo (guida
+  SIAN v6, p. 14). Vedi [Autoconsumo](/manuale/funzioni/sian/autoconsumo/).
+- **Unità.** Lo sfuso in kg, il confezionato in litri (guida SIAN v6 §8.17).
+- **Campagna.** Dal 1° luglio al 30 giugno, stabilita dalla data dell'operazione.
+- **Nessun legame con la cassa.** Nessun controllo del registro legge incassi, scontrini o
+  fatture: i due obblighi sono indipendenti (decisione del titolare).
+- **Inizio del registro.** Con la regola **Inizio del registro** non nascono bozze per i fatti
+  precedenti a quella data.
+- **Senza rete.** Conferme, scarti, file ed esiti richiedono la connessione al server (vedi
+  [Senza rete](/manuale/per-iniziare/senza-rete/)).
+- **Nessun annulla.** Le azioni del registro non hanno l'annulla: una conferma si ritira, una
+  riga inviata si rettifica.
+
+Le regole del registro (chi conferma, quattro occhi, giorni di preavviso, inizio del registro,
+gravità dei controlli, formato del file, codice dello stabilimento, CUAA del frantoio, origine
+predefinita) si impostano nelle
+[Regole amministrative](/manuale/amministrazione/regole-amministrative/), scheda **Registro SIAN**.
+
+:::tip
+Conferma la T0B e la classificazione (T10) prima del confezionamento (TL) o del ritiro (T6) dello
+stesso olio. Il programma non distingue l'ordine delle operazioni nello stesso giorno: un'uscita
+registrata il giorno di una classificazione prende già la nuova categoria.
+:::
+
+## Problemi frequenti
+
+**La conferma è esclusa da un blocco "Giacenza del registro non negativa".** Lo scarico (un T6, un
+TL) è confermato prima del suo carico. Seleziona anche la T0B o il carico della stessa botte e
+conferma le righe insieme.
+
+**"Si modifica solo una bozza: ritira prima la conferma."** Stai modificando una riga confermata.
+Premi **Ritira la conferma**, correggi e conferma di nuovo.
+
+**"Il campo ... deriva dalla sorgente."** Il valore viene dal fatto. Correggilo alla sorgente,
+come nella tabella di [Correggere un valore che viene dal fatto](#correggere-un-valore-che-viene-dal-fatto).
+
+**"La seconda conferma la dà un altro utente."** Con i quattro occhi la stessa persona non dà
+entrambe le conferme. Chiedi a un collega abilitato.
+
+**Una riga ha il badge "Da rivedere".** Il fatto è cambiato dopo la conferma. Controlla i valori
+nuovi, accetta l'avviso **Da rivedere dopo una modifica** e conferma di nuovo.
+
+**La coda non rimuove una partita: "La partita ha righe già inviate al registro SIAN".** Una
+partita con righe nel registro resta. Le righe inviate si correggono con una rettifica o un
+annullamento (vedi [Invio ed esiti](/manuale/funzioni/sian/invio/#rettifiche-e-annullamenti)).
+
+## Vedi anche
+
+- [Controlli del registro](/manuale/funzioni/sian/controlli/)
+- [Invio ed esiti](/manuale/funzioni/sian/invio/)
+- [Classificazione e certificazione](/manuale/funzioni/sian/classificazione/)
+- [Riconciliazione](/manuale/funzioni/clienti-e-pagamenti/riconciliazione/)
+- [Regole amministrative](/manuale/amministrazione/regole-amministrative/)
+- [Glossario](/manuale/riferimento/glossario/)

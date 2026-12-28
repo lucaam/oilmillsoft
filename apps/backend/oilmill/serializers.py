@@ -629,8 +629,35 @@ def _is_webp(header: bytes) -> bool:
     return header[:4] == b"RIFF" and header[8:12] == b"WEBP"
 
 
+BRAND_COLOR_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
+
+
+class BrandColorField(serializers.CharField):
+    """A brand colour of the settings: empty (the default palette) or ``#rrggbb``, saved in lower case."""
+
+    default_error_messages = {"invalid": "Colore non valido: usa il formato #rrggbb."}
+
+    def __init__(self, **kwargs):
+        kwargs.setdefault("required", False)
+        kwargs.setdefault("allow_blank", True)
+        super().__init__(**kwargs)
+
+    def to_internal_value(self, data):
+        value = super().to_internal_value(data)
+        if not BRAND_COLOR_RE.fullmatch(value):
+            self.fail("invalid")
+        return value.lower()
+
+
 class AppConfigurationSerializer(serializers.ModelSerializer):
     mill_logo_url = serializers.SerializerMethodField(read_only=True)
+    brand_color_primary = BrandColorField()
+    brand_color_secondary = BrandColorField()
+    brand_color_background = BrandColorField()
+    brand_color_highlight = BrandColorField()
+    brand_color_text = BrandColorField()
+    # the colours set only, as the public GET returns them: one key for every role
+    brand_colors = serializers.SerializerMethodField()
     oidc_client_secret_is_set = serializers.SerializerMethodField()
     # the SSO settings come from OILMILL_OIDC_* and are rewritten at every start
     sso_managed_by_env = serializers.SerializerMethodField()
@@ -646,6 +673,9 @@ class AppConfigurationSerializer(serializers.ModelSerializer):
 
             return public_absolute_url(request, obj.mill_logo.url)
         return obj.mill_logo.url
+
+    def get_brand_colors(self, obj):
+        return obj.brand_colors()
 
     def get_oidc_client_secret_is_set(self, obj):
         return bool(obj.oidc_client_secret)
@@ -748,6 +778,8 @@ class AppConfigurationSerializer(serializers.ModelSerializer):
             "mill_name",
             "mill_logo",
             "mill_logo_url",
+            *AppConfiguration.BRAND_COLOR_FIELDS.values(),
+            "brand_colors",
             "legal_name",
             "registered_office",
             "plant_address",

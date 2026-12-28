@@ -1135,6 +1135,19 @@ class AppConfiguration(models.Model):
 
     mill_name = models.CharField(max_length=120, default="OilMill")
     mill_logo = models.FileField(upload_to="branding/", blank=True, null=True)
+    # The brand colours, "#rrggbb" in lower case (AppConfigurationSerializer); empty: the UI's default palette
+    BRAND_COLOR_FIELDS = {
+        "primary": "brand_color_primary",
+        "secondary": "brand_color_secondary",
+        "background": "brand_color_background",
+        "highlight": "brand_color_highlight",
+        "text": "brand_color_text",
+    }
+    brand_color_primary = models.CharField(max_length=7, blank=True, default="", db_default="")
+    brand_color_secondary = models.CharField(max_length=7, blank=True, default="", db_default="")
+    brand_color_background = models.CharField(max_length=7, blank=True, default="", db_default="")
+    brand_color_highlight = models.CharField(max_length=7, blank=True, default="", db_default="")
+    brand_color_text = models.CharField(max_length=7, blank=True, default="", db_default="")
     # The mill's legal data, the sender of its documents (wave F, ADM-3: the DDT names the
     # "generalità del cedente", DPR 472/1996 art. 1 c. 3). Written by the administrators from the
     # settings; never in the public settings payload.
@@ -1293,6 +1306,10 @@ class AppConfiguration(models.Model):
         if config is None:
             config = cls.objects.create()
         return config
+
+    def brand_colors(self):
+        """The colours set, by their short name (``{"primary": "#a95a18"}``; ``{}``: the default palette)."""
+        return {name: getattr(self, field) for name, field in self.BRAND_COLOR_FIELDS.items() if getattr(self, field)}
 
 
 class AdminPolicy(models.Model):
