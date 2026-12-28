@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import {
   ActionIcon,
   Alert,
+  Anchor,
   Button,
   Checkbox,
   Grid,
@@ -24,6 +25,7 @@ import { formatDateTime, millToday } from '../../lib/format'
 import undoStore from '../../lib/undoStore'
 import OnlineOnly from '../../offline/OnlineOnly'
 import { DateField, ErrorAlert, FormDrawer } from '../../ui'
+import CultivarsModal from './CultivarsModal'
 import {
   CERTIFICATIONS,
   HARVEST_METHODS,
@@ -115,21 +117,26 @@ export default function ProvenanceFlyout({ weighing, user, onClose, onSaved }) {
   const [conflict, setConflict] = useState(false)
   const [saving, setSaving] = useState(false)
   const [touched, setTouched] = useState(false)
+  const [managing, setManaging] = useState(false)
+
+  // the active cultivars; an inactive one already on the weighing stays selectable
+  const readCultivars = async (current) => {
+    const list = await apiFetch('/cultivars/?active=1').catch(() => [])
+    const active = Array.isArray(list) ? list : []
+    return current?.id && !active.some((c) => c.id === current.id)
+      ? [...active, { id: current.id, name: current.name, is_active: false }]
+      : active
+  }
 
   const load = useCallback(async () => {
     setLoadError('')
     try {
       const body = await apiFetch(`/weighings/${weighing.id}/provenance/`)
       const [list, parcels] = await Promise.all([
-        apiFetch('/cultivars/?active=1').catch(() => []),
+        readCultivars({ id: body.cultivar_id, name: body.cultivar }),
         body.customer_id ? apiFetch(`/provenance/customer-parcels/?customer_id=${body.customer_id}`).catch(() => []) : Promise.resolve([]),
       ])
-      const active = Array.isArray(list) ? list : []
-      // an inactive cultivar already on the weighing stays selectable
-      const withCurrent = body.cultivar_id && !active.some((c) => c.id === body.cultivar_id)
-        ? [...active, { id: body.cultivar_id, name: body.cultivar, is_active: false }]
-        : active
-      setCultivars(withCurrent)
+      setCultivars(list)
       setSuggestions(Array.isArray(parcels) ? parcels : [])
       setLoaded(body)
       setForm(formFromApi(body))
@@ -143,6 +150,14 @@ export default function ProvenanceFlyout({ weighing, user, onClose, onSaved }) {
   useEffect(() => {
     load()
   }, [load])
+
+  // after the administrator changed the list: the form keeps what was typed
+  const cultivarsChanged = async () => {
+    const list = await readCultivars({ id: form?.cultivar_id, name: form?.cultivar })
+    setCultivars(list)
+    const chosen = list.find((c) => c.id === form?.cultivar_id)
+    if (form?.cultivar_id && chosen && chosen.name !== form.cultivar) update({ cultivar: chosen.name })
+  }
 
   const readOnly = loaded ? !loaded.can_edit : true
   const localErrors = useMemo(() => (form ? validateForm(form) : {}), [form])
@@ -297,6 +312,12 @@ export default function ProvenanceFlyout({ weighing, user, onClose, onSaved }) {
             error={fieldError('cultivar_id')}
             data-test-subj="prov-cultivar"
           />
+          {canCreateCultivar && (
+            <Anchor component="button" type="button" size="sm" mt={-8} onClick={() => setManaging(true)} data-test-subj="prov-cultivars-manage">
+              {t('provenance.cultivars.manage')}
+            </Anchor>
+          )}
+          {managing && <CultivarsModal onClose={() => setManaging(false)} onChanged={cultivarsChanged} />}
           <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="md">
             <DateField
               label={t('provenance.harvest_date')}

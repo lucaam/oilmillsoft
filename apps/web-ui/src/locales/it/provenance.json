@@ -61,6 +61,23 @@
     "save_invalid": "Controlla i campi evidenziati",
     "cancel": "Annulla",
     "close": "Chiudi",
-    "undo_description": "Provenienza della pesata {{id}}"
+    "undo_description": "Provenienza della pesata {{id}}",
+    "cultivars": {
+      "manage": "Gestisci le cultivar",
+      "title": "Cultivar",
+      "name": "Nome",
+      "rename": "Salva il nome",
+      "active": "Attiva: si può scegliere sulle pesate",
+      "delete": "Elimina",
+      "delete_confirm": "Eliminare «{{name}}»?",
+      "none": "Nessuna cultivar: aggiungila dalla provenienza di una pesata.",
+      "load_failed": "Impossibile caricare le cultivar.",
+      "save_failed": "Modifica della cultivar non riuscita.",
+      "delete_failed": "Eliminazione della cultivar non riuscita.",
+      "renamed": "Cultivar rinominata: {{name}}",
+      "activated": "Cultivar attivata: {{name}}",
+      "deactivated": "Cultivar disattivata: {{name}}",
+      "deleted": "Cultivar eliminata: {{name}}"
+    }
   }
 }
