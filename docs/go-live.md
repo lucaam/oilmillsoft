@@ -184,7 +184,7 @@ La prova gira sullo stesso server in un progetto compose separato, con volumi pr
    OILMILL_ENV_FILE=/srv/oilmill-restore-test/.env OILMILL_BACKUP_PASSPHRASE_FILE=/root/.oilmill-backup-pass \
      scripts/restore.sh /srv/backups/oilmill-AAAAMMGG-HHMMSS.tar.gpg --yes
    ```
-   Lo script deve dire `project 'oilmill-restoretest'` e `outgoing e-mails, SMS and pushes of this stack: off`: se dice altro, fermati.
+   Lo script deve dire `project 'oilmill-restoretest'` e `outgoing e-mails, SMS and pushes of this stack: off`. Da un terminale poi chiede di scrivere il nome del progetto prima di toccare i dati: se ha detto altro, non scriverlo e lo script si ferma senza cambiare nulla.
 3. Controlla da un browser `http://<server>:8081`: login, clienti, partite e documenti dell'ultimo giorno del backup. Aggiungi l'origine `http://<server>:8081` a `OILMILL_CSRF_TRUSTED_ORIGINS` del file della copia, se vuoi provare anche le scritture.
 4. Smonta la copia, con i suoi volumi. **Prima** controlla che i container elencati siano quelli `oilmill-restoretest-…`: `down -v` sul progetto sbagliato cancella la produzione.
    ```sh
@@ -194,18 +194,19 @@ La prova gira sullo stesso server in un progetto compose separato, con volumi pr
 
 ## 4. Aggiornamenti
 ```sh
+OILMILL_BACKUP_PASSPHRASE_FILE=/root/.oilmill-backup-pass scripts/backup.sh /srv/backups   # sempre prima di aggiornare, con il codice ancora vecchio
 git pull
-OILMILL_BACKUP_PASSPHRASE_FILE=/root/.oilmill-backup-pass scripts/backup.sh /srv/backups   # sempre prima di aggiornare
 docker compose up -d --build
 docker compose ps
 ```
+Il backup va fatto **prima** del `git pull`: `meta.txt` registra il commit, e deve essere quello dello schema salvato.
 - Con `COMPOSE_FILE` e `COMPOSE_PROFILES` nel `.env` si ricreano tutti i servizi, l'override HTTPS e i dispositivi compresi. Senza, vanno ripetuti a ogni comando tutti i `-f` e i `--profile`: lettore della bilancia e daemon del muletto, altrimenti, restano sul codice vecchio.
 - Le migrazioni si applicano all'avvio del backend; worker, beat e dispositivi ripartono solo dopo, a backend sano.
 - Per tenere le immagini della versione precedente, imposta prima un tag nuovo, per esempio `OILMILL_IMAGE_TAG=2027-01` nel `.env`: quelle col tag vecchio restano disponibili.
 
 Per tornare indietro:
-1. torna al commit precedente (`git checkout <tag>`), oppure al tag delle immagini precedenti;
-2. ricostruisci (`docker compose up -d --build`);
+1. torna al commit precedente (`git checkout <commit di meta.txt>`);
+2. se hai tenuto le immagini col tag vecchio, rimetti quel `OILMILL_IMAGE_TAG` nel `.env` e riavvia **senza** ricostruire (`docker compose up -d`); altrimenti ricostruisci dal commit vecchio (`docker compose up -d --build`);
 3. se una migrazione ha toccato i dati, ripristina il backup fatto prima dell'aggiornamento.
 
 ## 5. Esercizio
