@@ -389,7 +389,9 @@ export default function CustomersPage({ user }) {
       field: 'customer_number',
       name: t('customers.columns.number'),
       hideable: false,
-      sortable: (row) => naturalKey(row.customer_number),
+      // a customer not sent yet has no number: first, where the operator just saved it (an
+      // empty value would sort last)
+      sortable: (row) => (row.provisional ? '0' : naturalKey(row.customer_number)),
       // the card of a phone: "C0002 · Anna Maria De Luca" and the state of its sync
       render: (number, row) => (
         <Group gap="xs" wrap="wrap" component="span">

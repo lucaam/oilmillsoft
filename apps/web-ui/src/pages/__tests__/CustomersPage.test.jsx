@@ -378,6 +378,35 @@ describe('offline', { timeout: 60_000 }, () => {
   })
 })
 
+describe('a new customer offline', { timeout: 60_000 }, () => {
+  it('waits on the device as a provisional row at the top of the list, before the numbered ones', async () => {
+    const many = Array.from({ length: 40 }, (_, index) => ({ ...CUSTOMER, id: 100 + index, customer_number: `C${String(100 + index).padStart(4, '0')}` }))
+    installApi({ 'GET /customers/': () => json({ results: many, next: null }) })
+    renderUi(<ConnectivityProvider user={OFFICE}><CustomersPage user={OFFICE} /></ConnectivityProvider>)
+    await screen.findByTestId('customer-row-C0100')
+    fireEvent.click(screen.getByTestId('customers-new'))
+    const panel = await waitFor(() => {
+      expect(flyout()).not.toBeNull()
+      return flyout()
+    })
+    // offline once the form has read the next number (an answer would say the network is back)
+    await within(panel).findByText(/il prossimo è C0009/)
+    act(() => resetNetworkForTests({ browserOnline: false }))
+    expect(await within(panel).findByTestId('customer-form-offline')).toBeInTheDocument()
+    type(field(panel, 'last_name'), 'Rete')
+    type(field(panel, 'first_name'), 'Offline')
+    type(field(panel, 'tax_code'), 'BNCLCU80A01H501X')
+    type(field(panel, 'phone'), '021234567')
+    type(field(panel, 'street_name'), 'Garibaldi')
+    type(field(panel, 'street_number'), '7')
+    fireEvent.click(saveButton(panel))
+    await waitFor(() => expect(flyout()).toBeNull())
+    const provisional = await screen.findByTestId('customer-row-provisional')
+    expect(provisional).toHaveTextContent('Offline')
+    expect(writes()).toEqual([])
+  })
+})
+
 describe('deleting', { timeout: 60_000 }, () => {
   it('asks with the focus on "Annulla", deletes online, and registers no undo (UX-4)', async () => {
     routes['DELETE /customers/7/'] = () => ({ ok: true, status: 204, headers: headers(), json: async () => null })
