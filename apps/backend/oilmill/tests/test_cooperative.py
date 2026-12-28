@@ -966,6 +966,14 @@ def test_the_withholding_cites_the_rule_in_force_on_the_day_of_the_attribution(c
     assert overview["ristorno_withholding_reference"]["source_title"] == source
 
 
+def test_a_ristorno_is_never_created_without_the_date_of_its_resolution():
+    policy(ristorno_withholding="on")
+    refused = _refused(cooperative_settlement.create_ristorno, {"resolution_ref": "Assemblea", "total_amount": "100.00",
+                                                                "capital_percent": "100"}, actor=admin())
+    assert (refused.status, refused.code, refused.extra["field"]) == (400, "invalid_date", "resolution_date")
+    assert not Ristorno.objects.exists()
+
+
 @pytest.mark.parametrize(("own", "others", "reason"), [("300.00", "175.00", "qualified_participation"),
                                                        ("250.00", "187.50", "natural_person")])
 def test_a_member_holding_more_than_a_quarter_of_the_capital_is_not_proposed_for_the_withholding(client, own, others,
@@ -1012,6 +1020,23 @@ def test_the_ristorni_list_runs_the_same_queries_for_one_ristorno_and_for_many(c
     _withheld_ristorno(joined)
     _withheld_ristorno(joined, total="300.00")
     assert _queries(client, "/api/v1/cooperative/ristorni/") == one
+
+
+def test_with_the_void_open_to_the_staff_the_office_still_never_voids_a_members_payment(client):
+    policy(supplier_payment_void_roles="staff")
+    compensation(OLIVES_RATE, "6.40")
+    joined = member()
+    contribution(joined, "2000.000")
+    plan()
+    payment, _warnings = _pay(advance(joined, "1000.00"))
+    _login(client, "office")
+    body = {"void_kind": "entry_error", "reason": "Pagamento registrato per errore"}
+    refused = _json(client, "post", f"/api/v1/supplier-payments/{payment.id}/void/", body)
+    assert (refused.status_code, refused.json()["code"]) == (403, "permission_denied")
+    assert SupplierPayment.objects.get(pk=payment.id).voided_at is None
+    assert not AuditEvent.objects.filter(event_type="supplier_payment.voided").exists()
+    _login(client, "admin")
+    assert _json(client, "post", f"/api/v1/supplier-payments/{payment.id}/void/", body).status_code == 200
 
 
 # --- C-06: the prevalence -----------------------------------------------------------------------------------------
