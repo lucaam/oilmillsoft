@@ -326,7 +326,10 @@ REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": ["rest_framework.authentication.SessionAuthentication"],
     # a raised oilmill.errors.DomainError is answered {"detail", "code", **extra} with its status
     "EXCEPTION_HANDLER": "oilmill.errors.exception_handler",
+    # the anonymous reads of the public endpoints without a throttle of their own, per client IP
+    "DEFAULT_THROTTLE_CLASSES": ["oilmill.throttling.PublicReadRateThrottle"],
     "DEFAULT_THROTTLE_RATES": {
+        "public_read": os.getenv("OILMILL_THROTTLE_PUBLIC_READ", "120/min"),
         "login": os.getenv("OILMILL_THROTTLE_LOGIN", "10/min"),
         "public_unlock": os.getenv("OILMILL_THROTTLE_PUBLIC_UNLOCK", "10/min"),
         # SSO start and callback per client IP (oilmill.throttling.SSORateThrottle)

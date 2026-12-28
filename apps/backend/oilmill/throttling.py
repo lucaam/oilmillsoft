@@ -30,6 +30,7 @@ import unicodedata
 
 from django.conf import settings
 from django.core.cache import cache
+from rest_framework.permissions import SAFE_METHODS
 from rest_framework.throttling import SimpleRateThrottle
 
 logger = logging.getLogger(__name__)
@@ -64,6 +65,19 @@ class PublicBookingReadRateThrottle(ClientIPRateThrottle):
     per client IP (``OILMILL_THROTTLE_PUBLIC_BOOKING_READ``, 120 a minute)."""
 
     scope = "public_booking_read"
+
+
+class PublicReadRateThrottle(ClientIPRateThrottle):
+    """The default throttle (``DEFAULT_THROTTLE_CLASSES``): the anonymous reads of the endpoints without a
+    throttle of their own (public queue, receipts' links, branding, ISTAT) per client IP
+    (``OILMILL_THROTTLE_PUBLIC_READ``). Sessions and devices are not counted."""
+
+    scope = "public_read"
+
+    def get_cache_key(self, request, view):
+        if request.method not in SAFE_METHODS or request.user.is_authenticated:
+            return None
+        return super().get_cache_key(request, view)
 
 
 class SSORateThrottle(ClientIPRateThrottle):
