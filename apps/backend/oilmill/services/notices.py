@@ -298,14 +298,20 @@ def public_base_url() -> str:
 
 
 def portal_url(ticket, *, base_url=None, create=True) -> str:
-    """The public page of the partita's first delivery (its QR link), "" without one."""
+    """The public page of the partita's last customer copy (the link whose PIN the customer holds),
+    else of its first delivery; "" without one."""
     from ..models import PublicLink
     from .partita import first_weighing
 
-    weighing = first_weighing(ticket)
-    if weighing is None:
-        return ""
-    link = PublicLink.for_weighing(weighing) if create else PublicLink.objects.filter(weighing=weighing).first()
+    weighings = list(ticket.weighings.all())
+    printed = (PublicLink.objects.filter(weighing__in=weighings, pin_issued_at__isnull=False)
+               .select_related("weighing__queue_ticket").order_by("-pin_issued_at", "-id"))
+    link = next((item for item in printed if item.is_valid()), None)
+    if link is None:
+        weighing = first_weighing(ticket)
+        if weighing is None:
+            return ""
+        link = PublicLink.for_weighing(weighing) if create else PublicLink.objects.filter(weighing=weighing).first()
     if link is None or not link.is_valid():
         return ""
     base = public_base_url() if base_url is None else base_url.rstrip("/")
