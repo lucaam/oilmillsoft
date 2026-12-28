@@ -4,6 +4,8 @@ description: L'andamento della molitura degli ultimi 14 giorni e il confronto tr
 sidebar:
   order: 2
 ---
+<!-- uc: UC-CTR-02 -->
+
 
 La pagina **Statistiche** ha due schede:
 

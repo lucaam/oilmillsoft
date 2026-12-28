@@ -4,6 +4,8 @@ description: I valori di legge che il programma applica (contante, autoconsumo, 
 sidebar:
   order: 5
 ---
+<!-- uc: UC-CTR-04 -->
+
 
 Le soglie normative sono i valori fissati dalla legge che il programma usa nei controlli: il limite del contante, i 350 kg di autoconsumo senza fascicolo, i 6 giorni per la registrazione SIAN e gli altri dell'elenco sotto. Ogni soglia ha un valore, una fonte e una data da cui vale. Quando la legge cambia non si corregge il valore: si aggiunge una nuova versione con la sua data, così le operazioni passate restano controllate con il valore del loro giorno.
 
@@ -48,7 +50,7 @@ La versione in vigore in un giorno è quella con la data di inizio più recente 
 L'unità e il periodo vengono dalle versioni precedenti della stessa soglia: non si scelgono.
 
 :::caution
-Una versione con una data passata cambia i controlli da quel giorno in poi, anche per le operazioni già registrate che il programma ricontrolla (per esempio la posizione di autoconsumo di un cliente). Per questo chiede il motivo, che resta nei [Movimenti](/manuale/funzioni/controllo/movimenti/) insieme al segno «retroattiva».
+Una versione con una data passata cambia i controlli da quel giorno in poi, anche per le operazioni già registrate che il programma ricontrolla (per esempio la posizione di autoconsumo di un cliente). Per questo chiede il motivo, che resta nei [Movimenti](/manuale/funzioni/controllo/movimenti/#conservazione) insieme al segno «retroattiva», solo per i giorni della loro conservazione (30 di default): la versione resta, chi l'ha creata e perché no.
 :::
 
 Il programma rifiuta la versione quando:

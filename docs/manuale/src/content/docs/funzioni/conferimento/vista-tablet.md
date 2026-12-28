@@ -4,6 +4,8 @@ description: L'elenco dei clienti per il tablet e il muletto, con la ricerca, la
 sidebar:
   order: 5
 ---
+<!-- uc: UC-CON-01, UC-MOL-02 -->
+
 
 La **Vista Tablet Clienti** è l'elenco dei clienti pensato per lo scarico e la sala: si cerca un
 cliente in pochi tocchi e, per chi registra le pesate, si apre la sua pesata. È la pagina iniziale

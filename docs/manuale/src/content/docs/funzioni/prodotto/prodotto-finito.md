@@ -4,6 +4,8 @@ description: Confezionare l'olio del frantoio, tenere il magazzino delle confezi
 sidebar:
   order: 2
 ---
+<!-- uc: UC-PRO-04, UC-PRO-02 -->
+
 
 La pagina **Prodotto finito** serve per l'olio confezionato del frantoio, cioè l'olio di proprietà del frantoio e non dei clienti.
 Raccoglie quattro schede:
@@ -147,7 +149,7 @@ Lo storno registra il movimento opposto: il movimento originale resta, con il se
 - **Lotto L1.** Le confezioni non etichettate (L1) non escono dal frantoio finché non sono etichettate (guida SIAN v6, p. 81). Omaggio, punto vendita, vendita e banco sono rifiutati: "Le confezioni del lotto non sono etichettate: registra prima l'etichettatura." Rottura e svuotamento restano possibili.
 - **DOP/IGP sempre etichettato.** Un olio DOP/IGP non si confeziona come L1 (guida SIAN v6, p. 105): spegnere **Etichettato (L); spento: L1, da etichettare dopo** è rifiutato.
 - **Olio lampante.** Non si confeziona.
-- **In attesa di classificazione.** Si confeziona solo con una conferma, perché la regola è una domanda aperta all'ICQRF. Finché il lotto resta in attesa, la stampa dell'etichetta completa di un articolo è rifiutata.
+- **In attesa di classificazione.** Si confeziona solo con una conferma, perché la regola è una domanda aperta all'ICQRF. Il lotto resta in attesa per sempre: la sua categoria non segue la classificazione della botte fatta dopo. Quindi la stampa dell'etichetta completa di un articolo resta rifiutata, il banco non lo vende e i DDT lo descrivono «Olio in attesa di classificazione». Per un lotto del frantoio la pagina non offre lo storno: classifica l'olio prima di confezionarlo.
 - **TMC.** Non può precedere la data di confezionamento. Una TMC oltre i mesi di avviso delle regole (24 di default) dà solo un avviso: la L. 9/2013 art. 7 non fissa un massimo. I 18 mesi proposti sono una prassi, non un limite di legge.
 - **Campagna di raccolta.** Si scrive `AAAA/AAAA` con due anni consecutivi. È una tua dichiarazione: indicala solo se il lotto viene al 100 % da quella raccolta (L. 9/2013 art. 7 c. 3). È distinta dalla campagna SIAN, che va dal 1/7 al 30/6.
 - **Movimenti datati.** Un movimento non precede il confezionamento del lotto e non è nel futuro.

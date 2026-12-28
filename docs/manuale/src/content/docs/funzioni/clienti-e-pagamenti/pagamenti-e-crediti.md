@@ -4,6 +4,8 @@ description: I crediti delle partite, la registrazione degli incassi con il docu
 sidebar:
   order: 5
 ---
+<!-- uc: UC-PAG-03, UC-PAG-08, UC-PAG-04 -->
+
 
 Ogni partita consegnata o ritirata ha il suo credito: quello che il cliente deve, IVA inclusa.
 L'ufficio registra gli incassi (contanti, POS, bonifico, assegno) e per ognuno indica il documento
@@ -121,6 +123,10 @@ versato alla consegna delle olive. Quando la partita ha il suo credito:
 1. Apri la scheda **Contabilità** del cliente.
 2. Sull'incasso con l'acconto premi **Imputa acconto**. Il programma lo imputa ai crediti aperti più
    vecchi, senza mai superarne il residuo. Compare "Acconto imputato".
+
+L'acconto non si imputa da solo al credito che nasce dopo, alla consegna o al ritiro. Finché non
+premi **Imputa acconto** il credito resta aperto per intero: può risultare scaduto e finire nei
+riepiloghi di pagamento anche se l'acconto lo copre. Imputa l'acconto appena il credito c'è.
 
 ## Stornare un incasso
 
@@ -289,6 +295,10 @@ registra quello giusto.
 
 **Il credito di una partita ritirata è "provvisorio".** La partita è stata ritirata senza
 consegna. Registra la consegna dalla coda: il credito diventa definitivo.
+
+**Un credito risulta aperto, o scaduto, anche se il cliente aveva versato un acconto.** L'acconto non
+è stato imputato: il programma non lo fa da solo. Apri la scheda **Contabilità** del cliente e premi
+**Imputa acconto** (vedi [Imputare un acconto](#imputare-un-acconto)).
 
 ## Vedi anche
 

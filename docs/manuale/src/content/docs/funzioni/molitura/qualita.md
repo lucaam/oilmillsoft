@@ -4,6 +4,8 @@ description: Campioni, analisi e classificazione dell'olio, scadenze, temperatur
 sidebar:
   order: 3
 ---
+<!-- uc: UC-QUA-01, UC-QUA-02, UC-QUA-03 -->
+
 
 La pagina Qualità raccoglie quello che serve a classificare l'olio e a usare le menzioni
 facoltative:
@@ -79,7 +81,15 @@ da aggiornare**.
 
 Il cartello riporta il codice della botte, il codice SIAN e la capacità totale e, per ogni
 proprietario, numero cliente o **Frantoio**, categoria, origine, biologico e indicazioni facoltative
-(«a freddo», campagna di raccolta). Non riporta nomi. Il programma registra cosa è stato stampato: se
+(«a freddo», campagna di raccolta). Non riporta nomi.
+
+:::caution
+Per ogni proprietario il cartello riporta una sola categoria: quella con più kg. Se lo stesso
+proprietario ha nella botte olio di due categorie, per esempio extravergine e olio in attesa di
+classificazione, l'altra categoria non compare, mentre il cartello deve indicare la categoria del
+contenuto (art. 5-bis DM 23/12/2013). Classifica presto l'olio in attesa; finché la botte contiene
+più categorie dello stesso proprietario, completa a mano il cartello stampato.
+::: Il programma registra cosa è stato stampato: se
 dopo cambia qualcosa (una classificazione, un carico che cambia la qualifica, un travaso, la botte
 svuotata) il cartello torna **Da aggiornare** finché non lo ristampi.
 
@@ -409,7 +419,7 @@ gli amministratori impostano:
 | **Panel non riconosciuto** | **Solo avviso**, **Chiedi una conferma** | **Chiedi una conferma** |
 | **Menzione «a freddo» sulle bozze** | **Suggerita**, **Mai dal sistema** | **Suggerita** |
 | **Punti di misura che contano** | i punti; nessuno = tutte le letture | nessuno |
-| **Anni di conservazione** | da 1 a 30, dalla fine della campagna | 5 (da verificare) |
+| **Anni di conservazione** | da 1 a 30, dalla fine della campagna; oggi solo un promemoria: il programma non lo usa per conteggi o avvisi e non cancella nulla | 5 (da verificare) |
 | **Dichiarazione a freddo presentata il** | una data | vuoto |
 | **Riferimento della dichiarazione** | il numero o il protocollo del Portale dell'olio | vuoto |
 | **Dichiarazione ritirata il** | una data, non prima della presentazione | vuoto |

@@ -4,6 +4,8 @@ description: L'olio di ogni produttore verso la soglia del fascicolo aziendale, 
 sidebar:
   order: 6
 ---
+<!-- uc: UC-OLI-04 -->
+
 
 Un produttore che tiene tutto l'olio per sé e per la famiglia (autoconsumo) non ha bisogno del
 [fascicolo aziendale](/manuale/riferimento/glossario/) fino a 350 kg di olio per campagna

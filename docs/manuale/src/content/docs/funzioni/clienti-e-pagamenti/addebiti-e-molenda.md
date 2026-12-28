@@ -4,6 +4,8 @@ description: Le righe che una partita deve pagare, la loro chiusura e la consegn
 sidebar:
   order: 3
 ---
+<!-- uc: UC-PAG-02, UC-OLI-01, UC-OLI-02 -->
+
 
 Gli addebiti sono le righe che il cliente paga per una [partita](/manuale/riferimento/glossario/):
 la molitura, l'integrazione al minimo, i servizi automatici e le righe aggiunte a mano (latte,
@@ -115,7 +117,8 @@ consegna (il tablet l'ha segnata ritirata): in quel caso si registra soltanto.
 3. In **Pagamento della molitura** scegli **In denaro** oppure **In olio (molenda)**. Il pagamento
    in olio non si può scegliere senza olio prodotto o senza la molenda nel listino della partita.
 4. Con la molenda, in **Righe pagate in olio** controlla le righe che l'olio paga. Il resto si
-   paga in denaro.
+   paga in denaro. Con la molenda a percentuale o a quintale non togliere la molitura: vedi
+   [Regole e controlli](#regole-e-controlli).
 5. Per trattenere kg diversi da quelli calcolati spunta **Modifica i kg della molenda**, scrivi la
    **Molenda applicata** (sotto vedi quella calcolata) e il **Motivo della modifica**.
 6. In **Botte del frantoio per la molenda** scegli dove caricare l'olio della molenda. L'elenco
@@ -154,6 +157,10 @@ denaro** è 8,00 €.
 2. Conferma: i movimenti di botte della consegna vengono stornati, gli addebiti riaperti e la
    partita torna **Completato**. Se era già ritirata prima della consegna, resta **Ritirato**.
 
+L'annullamento riapre gli addebiti anche quando lo fa l'**Ufficio**, che altrimenti non può
+riaprirli, e anche se erano stati chiusi a mano prima della consegna. Dopo l'annullamento ricontrolla
+le righe e, se non vanno cambiate, chiudi di nuovo gli addebiti o registra subito la nuova consegna.
+
 I movimenti non si cancellano mai: si registra il movimento contrario, "Annullamento consegna".
 L'annullamento è rifiutato se:
 
@@ -169,6 +176,17 @@ importo convertito a un valore dell'olio, kg di olio per quintale di olive (vedi
 arrotondano al centesimo. La molenda modificata a mano va da 0 all'olio prodotto, con al massimo due
 decimali e un motivo. Se la molenda calcolata supera l'olio prodotto, il programma chiede di
 scrivere quella trattenuta, con il motivo.
+
+:::caution
+Con **Percentuale dell'olio** e **Kg di olio per quintale di olive** la molenda trattenuta non
+dipende da **Righe pagate in olio**: se togli una riga, per esempio la molitura, il cliente la paga
+in denaro e cede comunque tutta la molenda. Con questi modi lascia spuntate la molitura e
+l'integrazione al minimo. Con **Importo convertito a un valore dell'olio** e i prezzi del listino
+**IVA esclusa**, la molenda converte l'importo senza IVA delle righe pagate in olio, ma la consegna
+le considera pagate IVA compresa: l'IVA di quelle righe non la paga nessuno, né in olio né in
+denaro. In quel caso scrivi in **Molenda applicata** i kg calcolati sull'importo IVA inclusa, con il
+motivo, e verifica il trattamento con il commercialista.
+:::
 
 **Botte della molenda.** Per regola la molenda va sempre in una botte del frantoio: senza botte la
 consegna è rifiutata. Se un amministratore spegne la regola, la consegna passa con l'avviso
@@ -227,7 +245,9 @@ non ha un modo di molenda. Un amministratore lo imposta nel [listino](/manuale/f
 frantoio per la molenda**.
 
 **"Ci sono punti di riconciliazione aperti su questa partita: chiudili prima della consegna."**
-Risolvi o chiudi i punti del cliente in [Riconciliazione](/manuale/funzioni/clienti-e-pagamenti/riconciliazione/).
+Il blocco vale per tutti i punti aperti del cliente impostati su **Blocca la consegna**, anche se
+riguardano altre partite, incassi o documenti. Risolvi o chiudi i punti del cliente in
+[Riconciliazione](/manuale/funzioni/clienti-e-pagamenti/riconciliazione/).
 
 **"Il credito della consegna ha già degli incassi: annullali prima."** Un amministratore storna gli
 incassi della partita, poi si annulla la consegna.

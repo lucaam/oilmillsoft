@@ -4,6 +4,8 @@ description: Le bozze del registro telematico degli oli, da dove nascono, come s
 sidebar:
   order: 1
 ---
+<!-- uc: UC-SIA-01, UC-SIA-02, UC-SIA-05 -->
+
 
 Il registro telematico degli oli del SIAN (detto anche RTO) raccoglie ogni operazione su olive
 e olio: carichi, scarichi, travasi, confezionamento, vendite. Lo tiene il frantoio, anche per
@@ -148,6 +150,18 @@ apre già filtrato su una partita: il filtro compare come **Partita #...** e si 
 4. Scrivi il **Motivo**, da 10 a 300 caratteri.
 5. Premi **Salva le modifiche**. Compare "Modifiche salvate."
 
+:::caution
+La **Categoria** di una T0A o di una T0B si salva senza i controlli dell'analisi che valgono per la
+classificazione. Una T0B portata a extravergine fa risultare extravergine, nel registro e nelle
+operazioni che seguono (confezionamento compreso), un olio mai analizzato. Lascia **Olio in attesa
+di classificazione** e dai la categoria con la
+[classificazione](/manuale/funzioni/sian/classificazione/) (T10), che chiede l'analisi.
+:::
+
+La modifica, con chi l'ha fatta e il motivo, resta solo nel registro delle attività: lo **Storico**
+della riga e i [Movimenti](/manuale/funzioni/controllo/movimenti/#conservazione) la conservano per i
+giorni impostati (30 di default), poi si perde.
+
 I tipi di documento sono: **DDT del frantoio**, **DDT del cliente**, **Fattura**, **Documento
 commerciale**, **Nessun documento**, **Vedasi note**, **Certificato dell'organismo di controllo**.
 
@@ -165,6 +179,13 @@ bozza li riprende da sola.
 | La data di un'operazione diversa da T0A e T0B | Nella data del fatto |
 | La categoria di uno scarico | Deriva dalla giacenza della botte: classifica l'olio o correggi il carico |
 
+Dopo una correzione la riga T0A o T0B mostra solo l'olio corretto: l'olio misurato al completamento
+e lo scostamento non compaiono sulla riga. Li trovi nello **Storico delle correzioni** della
+molitura (vedi [Molitura](/manuale/funzioni/molitura/molitura/#lo-storico)). La
+[riconciliazione](/manuale/funzioni/clienti-e-pagamenti/riconciliazione/) apre il punto **SIAN
+diverso dall'olio misurato** a ogni differenza tra l'olio inviato e quello della molitura, senza
+tolleranza.
+
 ## Verificare e confermare le righe
 
 1. Nella scheda **Da rivedere** seleziona le righe. Il contatore **Righe selezionate** dice
@@ -177,7 +198,8 @@ bozza li riprende da sola.
 4. Leggi il riepilogo:
    - **Escluse da un blocco**: righe che non si confermano finché non le correggi;
    - **Serve un altro utente**: righe di cui hai già dato la prima conferma;
-   - **Avvisi da accettare**: spunta ogni avviso. Resta nello storico con il tuo nome.
+   - **Avvisi da accettare**: spunta ogni avviso. Resta nello storico con il tuo nome, per i
+     giorni di conservazione dei Movimenti.
 5. Se una riga è oltre il termine, scegli il **Motivo della registrazione tardiva** e scrivi la
    **Spiegazione**, da 10 a 300 caratteri.
 6. Premi **Conferma**. Compare "Confermate: ...; in attesa della seconda conferma: ...".
@@ -210,7 +232,9 @@ bozza.
 3. Scrivi il **Motivo** e conferma.
 
 La riga torna **Bozza** e si modifica di nuovo. Il numero di registrazione interno resta nello
-storico. Una riga già esportata non si ritira: si corregge con una rettifica.
+storico. Chi aveva confermato, chi ha ritirato la conferma e il motivo restano solo nei
+[Movimenti](/manuale/funzioni/controllo/movimenti/#conservazione), per i giorni della loro
+conservazione. Una riga già esportata non si ritira: si corregge con una rettifica.
 
 ## Scartare una bozza
 

@@ -4,6 +4,8 @@ description: L'avviso «olio pronto» e il riepilogo di pagamento per email e SM
 sidebar:
   order: 4
 ---
+<!-- uc: UC-COM-02, UC-PAG-04 -->
+
 
 Il programma manda ai clienti due messaggi, per email o per SMS:
 
@@ -160,7 +162,10 @@ stesso fa saltare il riepilogo. Gli importi sono IVA inclusa.
 **Lunghezza degli SMS.** Un SMS oltre 480 caratteri non è un errore: parte diviso in più messaggi, e
 anteprima e modello lo segnalano.
 
-**Link nei messaggi.** L'avviso «olio pronto» contiene il link al portale della ricevuta. Se
+**Link nei messaggi.** L'avviso «olio pronto» contiene il link della ricevuta della prima pesata
+della partita. Con più pesate, quel link si apre solo con il PIN della prima ricevuta: il PIN di una
+ricevuta successiva vale solo dal QR della sua ricevuta (vedi
+[Schermi pubblici](/manuale/funzioni/conferimento/schermi-pubblici/#problemi-frequenti)). Se
 l'indirizzo pubblico del frantoio (`OILMILL_PUBLIC_BASE_URL`) non è configurato, il modello avvisa
 che il link potrebbe non aprirsi dal telefono del cliente (vedi
 [Variabili](/manuale/riferimento/variabili/)).

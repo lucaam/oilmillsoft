@@ -4,6 +4,8 @@ description: Accendere le funzioni della cooperativa, capire conferimento e serv
 sidebar:
   order: 10
 ---
+<!-- uc: UC-COO-01, UC-COO-02, UC-COO-03, UC-COO-04 -->
+
 
 La pagina **Soci** raccoglie le funzioni del frantoio che lavora come cooperativa: il libro soci con le quote, i conferimenti delle olive dei soci, le liquidazioni con acconti e saldo, i ristorni e la prevalenza mutualistica. La usano gli amministratori; il personale d'ufficio vede solo i conferimenti.
 

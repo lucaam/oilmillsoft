@@ -4,6 +4,8 @@ description: Articoli del prodotto finito, testi di categoria e di origine, mode
 sidebar:
   order: 3
 ---
+<!-- uc: UC-PRO-03 -->
+
 
 Le etichette dell'olio confezionato si preparano nella pagina **Prodotto finito**, in tre schede:
 - **Articoli**: il prodotto venduto (formato, marchio, diciture);
@@ -180,8 +182,8 @@ Per stampare con i dati nuovi, fai una **Nuova stampa**.
 ### Dati obbligatori
 
 La stampa è rifiutata con "Mancano dati obbligatori dell'etichetta: ..." quando manca uno di questi dati:
-- **Campagna e TMC**: il lotto non ha la TMC;
-- **Categoria del lotto**: il lotto è "in attesa di classificazione";
+- **Campagna e TMC**: il lotto non ha la TMC. La TMC si indica solo al confezionamento e non si aggiunge dopo: un lotto senza TMC non avrà mai l'etichetta, salvo stornare il confezionamento e registrarlo di nuovo (vedi [Confezionamento](/manuale/funzioni/prodotto/confezionamento/#termine-minimo-e-campagna-di-raccolta));
+- **Categoria del lotto**: il lotto è "in attesa di classificazione". La categoria del lotto non si aggiorna quando la botte viene classificata: il lotto resta in attesa;
 - **Testo della categoria** o **Testo dell'origine**: nessun testo attivo per quel codice;
 - **Responsabile**: mancano ragione sociale e indirizzo del frantoio, oppure nome e indirizzo del cliente. Un lotto del frantoio non ha un cliente da indicare: usa **Il frantoio**;
 - **Condizioni di conservazione**: l'articolo non le ha (Reg. UE 2022/2104 art. 5 par. 1 e art. 7);
@@ -218,7 +220,7 @@ Una dicitura non sostenuta dai dati sarebbe una dichiarazione falsa: il programm
 ### TMC e campagna di raccolta
 
 - La TMC si stampa come "Da consumarsi preferibilmente entro il gg/mm/aaaa", oppure "entro fine mm/aaaa" (L. 9/2013 art. 7 c. 1).
-- La TMC la stabilisce il confezionatore sotto la propria responsabilità (art. 7 c. 3). Il programma propone la data di confezionamento più 18 mesi: è una prassi, non un limite di legge.
+- La TMC la stabilisce il confezionatore sotto la propria responsabilità (art. 7 c. 3). Per i lotti del frantoio il programma propone la data di confezionamento più 18 mesi: è una prassi, non un limite di legge. Per i lotti dei clienti il campo parte vuoto.
 - Oltre i mesi di avviso delle regole (24 di default) la stampa segnala "TMC a ... mesi". La legge non fissa un massimo, quindi non blocca.
 - Una TMC precedente al confezionamento è rifiutata.
 - Prima della TMC si stampa "Campagna di raccolta 2026/2027", solo se il lotto ha la campagna (art. 7 c. 3).

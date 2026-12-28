@@ -4,6 +4,8 @@ description: Accedere con utente e password o con l'SSO, il primo accesso, la se
 sidebar:
   order: 2
 ---
+<!-- uc: UC-ACC-01 -->
+
 
 Per usare il programma apri nel browser l'indirizzo del server del frantoio (te lo dà chi l'ha
 installato) ed entra con il tuo utente. Ognuno ha il proprio: ciò che fai viene registrato a

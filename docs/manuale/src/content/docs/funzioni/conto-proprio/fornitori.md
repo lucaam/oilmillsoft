@@ -4,6 +4,8 @@ description: I contratti scritti con i fornitori, le fatture ricevute, l'autofat
 sidebar:
   order: 4
 ---
+<!-- uc: UC-PRP-01, UC-PRP-05 -->
+
 
 Ogni acquisto del conto proprio ha un contratto, un documento fiscale e un pagamento. Il contratto fissa durata, quantità e prezzi. Il documento è la fattura del fornitore, oppure l'autofattura del frantoio per un produttore agricolo esonerato. Il pagamento va fatto entro il termine di legge, con il limite del contante.
 
@@ -130,7 +132,7 @@ L'elenco **Scadenze dei fornitori** mostra quanto il frantoio deve: per ogni sca
 
 Una scadenza nasce:
 
-- da un'assunzione con il prezzo **Approvata**;
+- da un'assunzione con il prezzo **Approvata**, compreso un **Conferimento del socio** approvato per errore in **Assunzioni**, che il socio riceve già con la liquidazione (vedi [Conferimenti dei soci](/manuale/funzioni/conto-proprio/cooperativa-conferimenti/#regole-e-controlli));
 - da un acquisto di olio con un importo;
 - per gli amministratori, anche da una liquidazione di un socio (vedi [Cooperativa](/manuale/funzioni/conto-proprio/cooperativa/)).
 

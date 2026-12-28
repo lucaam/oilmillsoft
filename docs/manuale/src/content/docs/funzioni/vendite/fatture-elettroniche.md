@@ -4,6 +4,8 @@ description: Preparare e generare le fatture FatturaPA, caricarle sullo SdI, imp
 sidebar:
   order: 2
 ---
+<!-- uc: UC-FIS-01, UC-FIS-03 -->
+
 
 La pagina **Fatture elettroniche** prepara le fatture FatturaPA del frantoio: le fatture delle
 [partite](/manuale/riferimento/glossario/), delle vendite di sottoprodotti e di olio sfuso, le
@@ -372,6 +374,14 @@ Regole dell'annullo e del reso:
   l'originale per la parte che resta, e il programma lo segnala;
 - non possono precedere il documento originale e sono del suo stesso cliente;
 - non certificano partite né incassi.
+
+:::caution
+Il programma non controlla se il documento originale è lo scontrino di una vendita al
+[banco](/manuale/funzioni/vendite/banco/). Un annullo o un reso registrato da qui annulla solo il
+documento: la vendita resta confermata, le confezioni e i sottoprodotti non tornano in magazzino e la
+riga S0 del registro SIAN non cambia. Annulli e resi delle vendite al banco si registrano solo dal
+banco.
+:::
 
 Il documento compare nella scheda **Documenti fiscali** di **Crediti aperti**. La riconciliazione
 confronta il pagamento elettronico con gli incassi POS collegati al documento (punto **Pagamento

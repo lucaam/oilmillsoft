@@ -4,6 +4,8 @@ description: Il daemon che segue il log del muletto Extrim K54 e ne invia le pes
 sidebar:
   order: 7
 ---
+<!-- uc: UC-ACC-05 -->
+
 
 Il servizio `forklift-daemon` (profilo `forklift`, immagine `oilmill-ingestion:prod`, codice in
 `services/ingestion`) segue il file di log del muletto Extrim K54 e invia ogni evento come

@@ -4,6 +4,8 @@ description: I listini datati della molitura e dei servizi, per soci e non soci,
 sidebar:
   order: 2
 ---
+<!-- uc: UC-PAG-01 -->
+
 
 Il listino è la fonte dei prezzi di molitura: il prezzo al kg di ogni pesata e le righe di addebito
 di ogni partita vengono da qui. Contiene anche i servizi (lavaggio, defogliazione, stoccaggio,
@@ -38,9 +40,11 @@ creata.
 Esempio: con un listino dal 1/10 e uno dal 1/12, una partita con la prima pesata il 30/11 usa il
 primo, anche se viene molita a dicembre.
 
-Il listino che vale oggi ha il distintivo **In vigore**. Se non esiste nessun listino, la molitura si
-paga al prezzo al kg delle [impostazioni](/manuale/amministrazione/impostazioni/), per soci e non
-soci, senza minimi e senza servizi.
+Il listino che vale oggi ha il distintivo **In vigore**. Se non esiste nessun listino, o se il
+listino in vigore non ha una voce di molitura attiva, la molitura si paga al prezzo al kg delle
+[impostazioni](/manuale/amministrazione/impostazioni/), per soci e non soci, senza minimi. Quel
+prezzo parte da 0,00 €: il programma non avvisa, e le pesate validate in quel periodo hanno la
+molitura a zero.
 
 ## Creare un listino
 
@@ -136,6 +140,10 @@ al centesimo.
 
 La molenda si può cambiare anche su un listino in uso: vale per le consegne registrate dopo.
 
+Con i prezzi **IVA esclusa** il modo **Importo convertito a un valore dell'olio** converte l'importo
+senza IVA: l'IVA delle righe pagate in olio resta scoperta. Vedi
+[Addebiti e molenda](/manuale/funzioni/clienti-e-pagamenti/addebiti-e-molenda/#regole-e-controlli).
+
 ## Regole e controlli
 
 **Listino in uso.** Quando gli addebiti chiusi di almeno una partita usano le voci di un listino,
@@ -191,6 +199,11 @@ invece di eliminarla.
 
 **Una pesata nuova ha il prezzo vecchio.** Guarda la data della pesata e la data **Valido dal** del
 nuovo listino: vale il listino iniziato entro il giorno della pesata.
+
+**Le pesate hanno il prezzo di molitura a 0,00 €.** Il listino in vigore il giorno della pesata non
+ha una voce di molitura attiva (o non c'è un listino), e il prezzo delle impostazioni è 0,00 €.
+Aggiungi o riattiva la voce **Molitura** nel listino; per le pesate già validate un amministratore
+applica il prezzo dai [ricavi](/manuale/funzioni/controllo/ricavi/).
 
 **I pulsanti di modifica non ci sono.** La pagina dice "Solo gli amministratori modificano il
 listino.", oppure sei senza rete.

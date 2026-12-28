@@ -4,6 +4,8 @@ description: La campagna SIAN dal 1° luglio al 30 giugno - numerazione delle pa
 sidebar:
   order: 8
 ---
+<!-- uc: UC-MOL-06 -->
+
 
 Il programma ragiona per [campagna](/manuale/riferimento/glossario/) olearia, come il registro SIAN: dal 1° luglio al 30 giugno dell'anno dopo. La campagna ha un'etichetta come 2026/27. È un concetto diverso dalla "campagna di raccolta" che si stampa in etichetta.
 
@@ -15,6 +17,7 @@ Ogni [partita](/manuale/riferimento/glossario/) riceve un numero progressivo nel
 
 - La partita prende la campagna e il numero quando nasce, e li tiene per sempre. Una partita rimessa in coda tiene il suo numero.
 - Una partita creata il 30 giugno e molita il 2 luglio resta della campagna vecchia, con il suo numero. L'olio invece conta nella campagna del giorno della molitura: lo vedi così nelle [Statistiche](/manuale/funzioni/controllo/statistiche/) e nel [Registro SIAN](/manuale/funzioni/sian/registro/), dove ogni registrazione appartiene alla campagna della data dell'operazione.
+- La ricevuta di conferimento prende invece la campagna del giorno della pesata. Una pesata del 30 giugno messa in partita il 1° luglio ha la ricevuta della campagna vecchia (per esempio 2025/26) e la partita della nuova (2026/27): il cliente trova due campagne diverse sulla ricevuta e nell'area cliente. Per evitarlo, metti in partita entro il 30 giugno le pesate di giugno. Vedi [Ricevute e provenienza](/manuale/funzioni/conferimento/ricevute-e-provenienza/#regole-e-controlli).
 - Il numero del cliente, invece, non dipende dalla campagna: è unico e non riparte.
 
 ## Cosa cambia al 1° luglio
@@ -32,7 +35,7 @@ La cooperativa ha un suo esercizio sociale, che di default inizia anch'esso a lu
 
 ## Prima del 30 giugno
 
-1. Completa o chiudi le partite che si possono chiudere: quelle che restano aperte passano alla campagna nuova con il numero vecchio, e questo può confondere chi legge la coda.
+1. Completa o chiudi le partite che si possono chiudere. Quelle che restano aperte tengono la campagna vecchia e il loro numero anche dopo il 1° luglio, accanto alle partite nuove che ripartono da 1: in coda ci possono essere due partite con lo stesso numero di campagne diverse, e questo può confondere chi legge la coda.
 2. Conferma le registrazioni SIAN di giugno entro il termine di 6 giorni dalla data dell'operazione: vedi [Registro SIAN](/manuale/funzioni/sian/registro/).
 3. Controlla i crediti aperti dei soci in scadenza a fine campagna: vedi [Pagamenti e crediti](/manuale/funzioni/clienti-e-pagamenti/pagamenti-e-crediti/).
 4. Esporta, se ti servono, i dati dell'autoconsumo della campagna: vedi [Autoconsumo](/manuale/funzioni/sian/autoconsumo/).

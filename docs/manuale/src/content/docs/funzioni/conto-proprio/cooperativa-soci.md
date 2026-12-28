@@ -4,6 +4,8 @@ description: Ammettere un socio, registrarne l'uscita, archiviare domanda e deli
 sidebar:
   order: 11
 ---
+<!-- uc: UC-COO-01 -->
+
 
 Il libro soci elenca i soci della cooperativa con numero, categoria, stato, date di ammissione e uscita e capitale. Le quote registrano il capitale sottoscritto e versato di ogni socio. Lo tengono gli amministratori: sono dati personali ed economici, che il personale d'ufficio non vede nemmeno in lettura.
 

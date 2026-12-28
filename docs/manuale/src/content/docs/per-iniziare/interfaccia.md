@@ -4,6 +4,8 @@ description: Il menu, la barra in alto, il pulsante Annulla, le notifiche, gli e
 sidebar:
   order: 3
 ---
+<!-- uc: UC-COM-03 -->
+
 
 Questa pagina descrive gli elementi che trovi in tutte le pagine. L'aspetto grafico del
 programma sta cambiando: qui trovi le funzioni, non la loro posizione sullo schermo.

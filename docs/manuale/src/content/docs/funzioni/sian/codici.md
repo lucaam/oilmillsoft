@@ -4,6 +4,8 @@ description: I codici delle operazioni SIAN, il codice soggetto dei clienti, la 
 sidebar:
   order: 5
 ---
+<!-- uc: UC-SIA-02 -->
+
 
 Il [registro SIAN](/manuale/funzioni/sian/registro/) usa tre gruppi di dati che non cambiano a
 ogni operazione:

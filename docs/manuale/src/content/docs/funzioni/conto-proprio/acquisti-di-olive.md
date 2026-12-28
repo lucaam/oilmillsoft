@@ -4,6 +4,8 @@ description: Pesate conto proprio, assunzioni di olive con la riga A1, partite e
 sidebar:
   order: 2
 ---
+<!-- uc: UC-PRP-01, UC-PRP-02 -->
+
 
 Quando il frantoio compra olive, o lavora quelle dei suoi oliveti, le olive diventano sue alla convalida della pesata. Il programma registra un'**assunzione** di olive con la sua riga del registro SIAN. Poi le olive vanno in una partita del frantoio, si moliscono in una botte del frantoio e si pagano al prezzo approvato.
 
@@ -146,6 +148,8 @@ Una botte riservata all'olio dei clienti accetta l'olio del frantoio con l'avvis
 ## Valorizzare un'assunzione
 
 La valorizzazione calcola quanto il frantoio deve al fornitore. Il modo del prezzo viene dal contratto; senza contratto il prezzo è a chilo di olive e lo scrivi tu.
+
+Non valorizzare né approvare le assunzioni di tipo **Conferimento del socio**: si pagano con la liquidazione della cooperativa. La pagina offre **Valorizza** e **Approva il prezzo** anche per loro, e un conferimento approvato qui si pagherebbe due volte (vedi [Conferimenti dei soci](/manuale/funzioni/conto-proprio/cooperativa-conferimenti/#regole-e-controlli)).
 
 | Modo del prezzo | Come si calcola | Esempio: 1.000,00 kg di olive, 180,00 kg di olio, resa 18,00 % |
 |---|---|---|

@@ -4,6 +4,8 @@ description: Generare il file delle righe SIAN confermate, caricarlo sul portale
 sidebar:
   order: 3
 ---
+<!-- uc: UC-SIA-04 -->
+
 
 Le righe confermate del [registro SIAN](/manuale/funzioni/sian/registro/) arrivano al SIAN in
 due passi, sempre fatti da una persona:
@@ -69,7 +71,7 @@ di nuovo quelle righe e riprova.
 2. Premi **Scarica**. Scarichi uno ZIP che contiene:
    - `LEGGIMI.txt`: il formato, lo stabilimento, la data di generazione e le impronte dei file;
    - `operazioni.csv`: una riga per registrazione, in ordine di data e di numero interno;
-   - `soggetti.csv`: i soggetti delle righe (anagrafica provvisoria);
+   - `soggetti.csv`: i clienti delle righe conto terzi (anagrafica provvisoria);
    - `recipienti.csv`: le botti, con la capacità in kg.
 3. Inserisci le registrazioni sul portale SIAN.
 4. Torna nella scheda e premi **Caricato sul portale**. Conferma: "Confermi di aver caricato il
@@ -78,6 +80,14 @@ di nuovo quelle righe e riprova.
 Lo stato del file passa da **Generato** a **Caricato sul portale**, con la data e chi l'ha
 segnato. Il nome dello ZIP contiene il codice dello stabilimento e la data, mai i dati di un
 cliente. Il pulsante **Righe** apre la scheda **Tutte** filtrata sulle righe del file.
+
+:::caution
+Nel file solo le righe conto terzi hanno il soggetto (CUAA, codice soggetto SIAN, denominazione).
+Le righe del conto proprio con una controparte (acquisti di olive e di olio, conferimenti dei soci,
+vendite di sfuso: A1, A2, A3, C0, C1, C2, S1, S2, S3, S5) escono senza soggetto e senza
+committente, e `soggetti.csv` non contiene quelle controparti. Quando le inserisci sul portale,
+prendi il soggetto dalla riga nel registro.
+:::
 
 :::note
 Segna il file come caricato lo stesso giorno in cui lo carichi. Finché non lo segni, le righe
@@ -194,6 +204,13 @@ salvata." e la riga si apre.
 
 - **Una riga esportata non torna in bozza.** Dopo **Genera file** la conferma non si ritira più:
   si corregge solo con una rettifica.
+- **Un file generato non si ritira.** Non c'è un modo per annullare un file generato per errore e
+  mai caricato: le sue righe restano **Esportata** e, passato il termine, contano tra le
+  **Scadute** finché il file non è segnato **Caricato sul portale**. Genera il file solo quando
+  stai per caricarlo.
+- **Gli scaricamenti del file** (che contiene CUAA e nomi dei clienti) restano nei
+  [Movimenti](/manuale/funzioni/controllo/movimenti/#conservazione) solo per i giorni della loro
+  conservazione. Invii, esiti e rettifiche con il loro motivo restano invece nel registro.
 - **Prima caricato, poi esito.** L'esito si importa solo su un file segnato **Caricato sul
   portale** ("Segna prima l'invio come caricato sul portale.").
 - **Numero SIAN obbligatorio.** Una riga acquisita ha sempre il numero dell'operazione SIAN,

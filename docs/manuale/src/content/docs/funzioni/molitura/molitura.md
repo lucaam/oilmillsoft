@@ -4,6 +4,8 @@ description: Registrare l'olio di una partita molita, la resa e la destinazione 
 sidebar:
   order: 1
 ---
+<!-- uc: UC-MOL-04, UC-MOL-05 -->
+
 
 La molitura è la lavorazione di una [partita](/manuale/riferimento/glossario/). Comincia quando la
 partita passa **In molitura** e finisce quando la completi. Il programma registra:
@@ -87,6 +89,14 @@ registrato** e il registro SIAN non riceve nessuna riga finché l'olio manca. Ap
 La prima misura di una molitura completata senza olio è ammessa anche con il blocco al completamento,
 finché la partita non è ritirata né consegnata.
 
+:::caution
+**Segna ritirata** non controlla l'olio: una partita completata senza olio si segna ritirata lo
+stesso. Da quel momento l'olio non si registra più, né con **Modifica litri** né con **Correggi
+olio**, e il registro SIAN non riceve mai la riga T0A o T0B della molitura. Registra l'olio prima
+del ritiro. Se è già successo, usa **Annulla ritiro** (si può finché non c'è una consegna né un
+incasso sul credito provvisorio), registra l'olio con **Modifica litri** e segna di nuovo il ritiro.
+:::
+
 ### Completare con Avanza
 
 **Avanza…** completa la partita che è in molitura da più tempo e avvia le partite in coda fino alla
@@ -131,7 +141,10 @@ Finché l'olio non è bloccato puoi modificarlo dalla coda:
 
 Con **In deposito** la botte segue la nuova quantità: il programma registra la differenza come
 **Correzione dell'olio**. Dopo il salvataggio puoi tornare al valore di prima con **Annulla ultima
-azione**, se nessuno ha cambiato l'olio nel frattempo.
+azione**, se nessuno ha cambiato l'olio nel frattempo e l'olio non si è bloccato. Con il blocco
+**Al completamento della molitura** (il default) la prima misura su una partita in **Pronte**
+blocca subito l'olio: l'annullamento viene rifiutato e il valore si cambia solo con **Correggi
+olio**.
 
 Quando l'olio è bloccato il programma risponde **L'olio di questa molitura non si modifica più: usa la
 correzione dell'olio.** A chi può correggere l'olio si apre direttamente la correzione, con il valore
@@ -204,8 +217,11 @@ Ogni riga nasce come bozza: chi ha il permesso della regola **Chi conferma** (pe
 - La **Resa attesa** è la percentuale di olio sulle olive sotto la quale la card mostra **Resa sotto
   l'attesa**. Vuota: nessun avviso. Densità e resa attesa le imposta un amministratore in
   [Impostazioni](/manuale/amministrazione/impostazioni/).
-- Una quantità sproporzionata rispetto ai kg di olive (per esempio litri scritti al posto dei
-  grammi) viene rifiutata.
+- Il programma non controlla se la resa è verosimile. Rifiuta l'olio solo oltre 999 litri per kg
+  di olive (per esempio grammi scritti al posto dei kg): una resa del 120 % si salva senza avvisi,
+  e sopra la **Resa attesa** non compare nessun avviso. Controlla la resa che compare sotto il campo
+  prima di salvare. Un valore sbagliato si cambia con **Modifica litri** finché l'olio non è
+  bloccato, poi con **Correggi olio**.
 
 ### Quando l'olio si blocca
 
@@ -323,7 +339,8 @@ prima confermare o annullare.
 
 **Il registro SIAN non ha la riga della molitura.**
 La molitura è stata completata senza olio. Registra l'olio con **Modifica litri**: la bozza nasce in
-quel momento.
+quel momento. Se la partita è già ritirata, prima usa **Annulla ritiro** (vedi
+[Completare senza olio](#completare-senza-olio)).
 
 ## Vedi anche
 

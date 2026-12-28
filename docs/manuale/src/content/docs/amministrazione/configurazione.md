@@ -4,6 +4,8 @@ description: La pagina riservata al superuser - nome e logo del frantoio, colleg
 sidebar:
   order: 9
 ---
+<!-- uc: UC-ACC-04, UC-ACC-05 -->
+
 
 La pagina **Amministrazione** contiene la configurazione di sistema riservata al **Superuser**: nome e logo del frantoio, collegamento della bilancia, accesso SSO e canali email e SMS. Sono impostazioni che toccano la sicurezza e i collegamenti con l'esterno, per questo nemmeno l'**Amministratore** la vede.
 

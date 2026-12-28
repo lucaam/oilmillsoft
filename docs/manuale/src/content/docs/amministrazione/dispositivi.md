@@ -4,6 +4,8 @@ description: Bilancia, muletto, sonde di temperatura visti dall'amministratore -
 sidebar:
   order: 7
 ---
+<!-- uc: UC-ACC-05 -->
+
 
 I dispositivi di campo mandano i dati al programma senza una persona davanti: il lettore della bilancia, il programma che legge i registri del muletto Extrim K54, le sonde di temperatura della molitura. Ognuno entra con un proprio token, non con un utente. Questa pagina dice come l'amministratore controlla che funzionino; l'installazione è in [Bilancia](/manuale/installazione/bilancia/) e [Muletto](/manuale/installazione/muletto/).
 

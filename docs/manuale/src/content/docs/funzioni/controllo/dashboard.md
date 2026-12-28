@@ -4,6 +4,8 @@ description: La pagina iniziale del personale d'ufficio, riquadro per riquadro, 
 sidebar:
   order: 1
 ---
+<!-- uc: UC-CTR-01, UC-COM-03 -->
+
 
 La **Dashboard Operativa** è la pagina che il personale d'ufficio vede appena entra: i numeri del
 giorno, la coda, le scadenze del [registro SIAN](/manuale/funzioni/sian/registro/), lo stato di
@@ -155,9 +157,17 @@ sopra zero, una volta al giorno. Un amministratore lo spegne con **Riepilogo del
 eventi dell'ufficio**: arrivano solo agli utenti dell'ufficio che hanno scelto l'evento, con un testo
 generico. Ognuno sceglie i propri eventi in **Preferenze notifiche**, nel centro notifiche.
 
+Gli eventi operativi seguono un'altra strada. Ogni dispositivo su cui qualcuno ha premuto
+**Abilita notifiche desktop** e permesso le notifiche riceve una notifica push generica (per
+esempio «Nuova pesata», con al più il numero del cliente) a ogni salvataggio di clienti, pesate e
+partite fatto da altri. Non contano la regola, le **Preferenze notifiche**, il
+ruolo (arrivano anche a tablet, mulettista e visualizzatore) né la disattivazione dell'account. Su
+un dispositivo che non deve riceverle non abilitare le notifiche, oppure toglile dalle impostazioni
+del browser.
+
 **Riservatezza.** Gli avvisi non contengono mai nomi, importi o recapiti: solo il tipo e i conteggi
 ("Crediti scaduti: 3"). I dettagli si leggono aprendo la pagina. Tablet, mulettista e visualizzatore
-non ricevono gli avvisi per l'ufficio.
+non ricevono gli avvisi per l'ufficio, ma ricevono le notifiche push degli eventi operativi.
 
 Le regole degli avvisi sono in [Regole amministrative](/manuale/amministrazione/regole-amministrative/),
 sezione **Notifiche**.

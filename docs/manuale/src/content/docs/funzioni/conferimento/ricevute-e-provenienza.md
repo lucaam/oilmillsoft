@@ -4,6 +4,8 @@ description: Stampare la ricevuta di conferimento con QR e PIN, rigenerare il li
 sidebar:
   order: 2
 ---
+<!-- uc: UC-CON-03, UC-CON-04 -->
+
 
 Dopo la pesata il cliente riceve una ricevuta di conferimento: un documento non fiscale con il
 QR della lavorazione e il PIN della sua area cliente. Sulla stessa pesata si registrano la
@@ -154,15 +156,22 @@ assegnato e il PIN è già sulla carta.
 
 - È un documento non fiscale.
 - Il numero si assegna alla prima stampa ed è progressivo nella campagna SIAN della data della
-  pesata: una pesata del 30 giugno stampata il 1° luglio resta nella campagna precedente.
+  pesata: una pesata del 30 giugno stampata il 1° luglio resta nella campagna precedente. La
+  partita invece prende la campagna del giorno in cui nasce: la stessa pesata messa in partita il
+  1° luglio ha la ricevuta della campagna precedente e la partita della nuova (vedi
+  [Campagna](/manuale/amministrazione/campagna/)).
 - I numeri possono avere buchi: se una pesata viene eliminata, la sua ricevuta sparisce con lei e
-  il numero resta solo nei [Movimenti](/manuale/funzioni/controllo/movimenti/).
+  il numero resta solo nei [Movimenti](/manuale/funzioni/controllo/movimenti/), per i giorni della
+  loro conservazione (30 di default). Dopo, nulla dice più a quale pesata apparteneva il numero
+  mancante.
 - Se la stampa non riesce, il numero non si consuma e il PIN non cambia.
 - Per una pesata conto proprio (olive del frantoio) si stampa solo la copia frantoio: il PIN apre
   l'area cliente, che quelle olive non hanno.
 
 **PIN.** È di sei cifre e generato a caso. Il programma ne conserva solo un'impronta, mai il PIN
-in chiaro: chi lo perde riceve una nuova copia cliente, con un nuovo PIN.
+in chiaro: chi lo perde riceve una nuova copia cliente, con un nuovo PIN. Il PIN non cambia quando
+cambia il cliente della pesata: dopo un cambio di cliente rigenera il link e stampa una nuova copia
+cliente (vedi [Pesate](/manuale/funzioni/conferimento/pesate/#associare-il-cliente)).
 
 **Durata del link.** Il link del QR vale finché l'olio non è ritirato e poi altri 30 giorni. Una
 pesata che non entra in nessuna partita lo ha valido 60 giorni. Stampando una ricevuta con il link

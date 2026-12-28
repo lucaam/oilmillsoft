@@ -4,6 +4,8 @@ description: Importare i clienti dal gestionale Access precedente con services/i
 sidebar:
   order: 10
 ---
+<!-- uc: UC-CLI-03 -->
+
 
 I clienti del gestionale precedente (un database Access `.accdb`) si importano una volta sola,
 prima di aprire la campagna, in due passi:
@@ -85,11 +87,21 @@ Lo script stampa `[OK] <numero cliente>` per ogni cliente creato e alla fine
 
 ## Cosa controlla lo script
 
-- **Nome.** Il nome completo viene scomposto in nome, secondo nome e cognome.
+- **Nome.** Il campo `COGNOME` («Cognome Nome») viene girato in «Nome Cognome» e poi diviso
+  dall'ultima parola: l'ultima parola diventa il cognome, la prima il nome, quelle in mezzo il
+  secondo nome. Cognomi doppi e cognomi con particelle staccate (De, Di, La) possono finire nei
+  campi sbagliati, e così le ditte senza una forma societaria in fondo. Se l'ultima parola è in
+  maiuscolo e ha al massimo 4 lettere (SRL, SNC, ma anche ANNA o LUCA in un nome tutto maiuscolo)
+  il nome intero va nel cognome, come per una ditta. Controlla i nomi nella prova a vuoto e
+  correggi dopo i clienti sbagliati in **Clienti**.
 - **Indirizzo.** La residenza viene scomposta in tipo di via, nome e numero civico.
 - **Codice fiscale e partita IVA.** Controllati con il carattere di controllo. Un valore non
   valido manda il cliente in `errors.json`; con `--force-invalid-fiscal` il valore viene omesso e
-  il cliente creato, con un avviso in `warnings.json`.
+  il cliente creato, con un avviso in `warnings.json`. Il controllo dello script è più stretto di
+  quello del programma: rifiuta i codici fiscali con omocodia (lettere al posto di alcune cifre) e
+  quelli di 11 cifre delle società, che il programma accetta. Con `--force-invalid-fiscal` anche
+  questi codici validi vengono omessi: leggi `errors.json` prima di usarlo e reinserisci a mano i
+  codici giusti.
 - **Telefoni.** Un numero non valido manda il cliente in `errors.json`; con
   `--force-invalid-phone` viene omesso, con un avviso.
 - **Provincia e paese.** Una provincia non valida viene omessa; un codice paese non valido
@@ -99,7 +111,8 @@ Lo script stampa `[OK] <numero cliente>` per ogni cliente creato e alla fine
   ha i dati fiscali il secondo viene creato, con un avviso.
 - **Doppioni sul server.** Il numero cliente è unico: un cliente già importato viene rifiutato
   dall'API e finisce in `errors.json`. Rilanciare l'import non crea doppioni.
-- **Email.** Non viene importata.
+- **Email.** Non viene importata. Per questo ogni cliente importato risulta **Da correggere**
+  finché l'ufficio non aggiunge email e cellulare.
 
 ## 4. Correggere e riprovare i rifiutati
 

@@ -4,6 +4,8 @@ description: Il piano di liquidazione della campagna con i prezzi deliberati, gl
 sidebar:
   order: 13
 ---
+<!-- uc: UC-COO-03 -->
+
 
 La liquidazione paga ai soci il valore delle olive conferite nella campagna. La scheda **Liquidazioni** contiene il piano con i prezzi deliberati dalla cooperativa, gli acconti, l'approvazione con i saldi, le rettifiche e l'elenco **Da pagare ai soci**, da cui si pagano acconti, saldi e ristorni. È solo degli amministratori: contiene dati economici dei soci.
 
@@ -70,6 +72,8 @@ Due comparti non possono avere la stessa categoria, certificazione e biologico.
 3. Per cambiare comparti o prezzi premi **Modifica i prezzi**, correggi e premi **Salva**. Il piano torna da calcolare: premi di nuovo **Calcola**.
 
 Il calcolo di una bozza è un'anteprima: i valori si fissano solo all'approvazione.
+
+Il piano conta tutti i conferimenti della campagna, anche quelli valorizzati o approvati per errore in **Acquisti**, scheda **Assunzioni**, che compaiono anche nelle scadenze dei fornitori. Prima di approvare controlla che nessun conferimento sia già stato pagato come assunzione (vedi [Conferimenti dei soci](/manuale/funzioni/conto-proprio/cooperativa-conferimenti/#regole-e-controlli)).
 
 ## Registrare un acconto
 

@@ -4,6 +4,8 @@ description: Il registro della sansa (produzione, uscite, ritiri, inventari, DDT
 sidebar:
   order: 2
 ---
+<!-- uc: UC-SOT-02, UC-SOT-03 -->
+
 
 La [sansa](/manuale/riferimento/glossario/) e le [acque di vegetazione](/manuale/riferimento/glossario/) sono i sottoprodotti di ogni molitura. Il programma ne tiene
 due registri, nella pagina [Sottoprodotti](/manuale/funzioni/sottoprodotti/sottoprodotti/):
@@ -50,11 +52,19 @@ scheda **Sottoprodotti**, campo **Percentuale di sansa dichiarata al SIAN**. Non
 predefinito: finché manca, la scheda mostra "Manca la percentuale di sansa dichiarata al SIAN",
 la produzione non si registra e le uscite sono rifiutate.
 
+:::caution
+Inserire la percentuale dopo non ricalcola le moliture già completate: restano senza produzione
+teorica di sansa. Si recuperano solo riaprendo la molitura e completandola di nuovo, quando l'olio
+non è bloccato (vedi [Molitura](/manuale/funzioni/molitura/molitura/#quando-lolio-si-blocca)),
+oppure con l'inventario della sansa, che registra la differenza come G7. Imposta la percentuale
+prima della prima molitura della campagna.
+:::
+
 Nella stessa scheda si impostano anche:
 
 - **A chi resta la sansa del conto terzi**: al frantoio (default) o al cliente;
-- **Valore della sansa**, in euro per tonnellata: facoltativo, serve all'avviso del 5 % (vedi
-  [Regole e controlli](#regole-e-controlli)).
+- **Valore della sansa**, in euro per tonnellata: facoltativo, previsto per l'avviso del 5 %, che
+  oggi non compare (vedi [Regole e controlli](#regole-e-controlli)).
 
 ### Il riepilogo della scheda
 
@@ -268,8 +278,9 @@ molitura) e nemmeno uno spandimento (si annulla lo spandimento).
   sansa delle partite T0A e T0B vada registrata con i codici G o TG è una domanda all'ICQRF.
 - **Il 5 % della sansa lasciata al frantoio.** La sansa lasciata al frantoio non si tassa a parte
   se vale non più del 5 % del corrispettivo in denaro (DPR 633/72 art. 11; dal 2027 TU IVA art.
-  30). Con il **Valore della sansa** impostato, la partita mostra un avviso informativo; non è mai
-  un blocco: decide il commercialista.
+  30). Il programma prevede un avviso informativo quando è impostato il **Valore della sansa**, ma
+  oggi nessuna pagina lo mostra: il confronto con il 5 % fallo con il commercialista, che comunque
+  decide.
 - **La sansa come rifiuto.** Servono il codice EER, il FIR (digitale per gli iscritti al RENTRI)
   e un trasportatore iscritto all'Albo. Il programma registra i riferimenti a mano: non è
   collegato al RENTRI. Quale codice SIAN usare è una domanda all'ICQRF.

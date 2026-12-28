@@ -4,6 +4,8 @@ description: Registrare il ristorno deliberato dall'assemblea, ripartirlo tra i 
 sidebar:
   order: 14
 ---
+<!-- uc: UC-COO-04 -->
+
 
 Il ristorno è la somma che l'assemblea della cooperativa delibera di restituire ai soci in proporzione agli scambi della campagna. La scheda **Ristorni** registra la delibera, la ripartisce tra i soci e, all'approvazione, scrive la parte a capitale nelle quote e la parte in denaro tra le voci da pagare. È solo degli amministratori.
 
@@ -65,6 +67,10 @@ Con la regola **Ritenuta sui ristorni a capitale** su **Sì**, all'approvazione 
 - Con la ritenuta compare la scadenza del versamento: "Ritenuta da versare entro il …", cioè il 16 del mese dopo il trimestre della delibera.
 
 La ritenuta compare nella colonna **Ritenuta** del riparto. Il versamento all'erario è fuori dal programma.
+
+:::caution
+Il programma calcola la ritenuta ma non la trattiene: il movimento **Ristorno a capitale** porta al capitale del socio tutta la parte a capitale e la parte in denaro resta intera. Come trattenere la ritenuta e registrarla lo decidi con il commercialista, fuori dal programma.
+:::
 
 ## Regole e controlli
 
