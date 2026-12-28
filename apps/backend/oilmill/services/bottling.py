@@ -57,7 +57,7 @@ numbers, kg, litres, codes and the reasons only, never a name.
 import calendar
 import logging
 import re
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 
 from django.db import IntegrityError, transaction
@@ -82,7 +82,7 @@ from ..models import (
 )
 from . import numbering, sian_hooks, staff_alerts, stock
 from .audit import record as audit
-from .common import CENT, MILLI, as_id, quantize, text
+from .common import CENT, MILLI, as_id, quantize, start_of, text
 
 logger = logging.getLogger(__name__)
 
@@ -1287,6 +1287,52 @@ def _nothing_to_label(run) -> bool:
     from . import finished_goods
 
     return finished_goods.units_in_stock(run.id, include_quarantine=True) <= 0
+
+
+# --- the classification of the oil of a lot "in attesa" ------------------------------------------
+
+ANY_OWNER = object()
+
+
+def reclassify_pending_lots(tank, category, *, actor, classified_at, owner=ANY_OWNER):
+    """The live lots of ``tank`` bottled "in attesa di classificazione" after its last load and up to
+    the day of ``classified_at`` take ``category`` (the classification of the tank's oil): their ids."""
+    category = oc.normalize(category)
+    if category == CATEGORY_PENDING or not oc.is_known(category):
+        return []
+    tank_id = _pk(tank)
+    day = classified_at if not isinstance(classified_at, datetime) else timezone.localtime(classified_at).date()
+    until = start_of(day + timedelta(days=1))
+    with transaction.atomic():
+        # 7, then 11: the caller (the classification) holds the tank already
+        stock.lock_tanks(tank_id)
+        # a lot bottled before a later load holds other oil than the one the analysis sampled
+        last_load = (TankMovement.objects.filter(storage_tank_id=tank_id, kind__in=stock.LOAD_KINDS, moved_at__lt=until,
+                                                 reversed_by__isnull=True)
+                     .order_by("-moved_at", "-id").values_list("moved_at", flat=True).first())
+        lots = BottlingRun.objects.filter(tank_id=tank_id, category=CATEGORY_PENDING, reversed_at__isnull=True,
+                                          performed_at__lt=until)
+        if last_load is not None:
+            lots = lots.filter(performed_at__gt=last_load)
+        if owner is not ANY_OWNER:
+            lots = lots.filter(owner_id=_pk(owner))
+        from . import finished_goods
+
+        locked = finished_goods.lock_runs(*lots.values_list("id", flat=True))
+        updated = []
+        for run in locked.values():
+            if run.category != CATEGORY_PENDING or run.reversed_at is not None:
+                continue
+            run.category = category
+            run.save(update_fields=["category"])
+            updated.append(run.id)
+            audit("bottling.lot_reclassified", {
+                "run_id": run.id, "lot_code": run.lot_code, "tank_id": tank_id, "category_from": CATEGORY_PENDING,
+                "category_to": category, "classified_on": day.isoformat(),
+            }, actor=actor, target=run, before={"category": CATEGORY_PENDING}, after={"category": category})
+        if updated:
+            staff_alerts.publish(EVENT, actor=actor, run_ids=updated)
+    return updated
 
 
 # --- the sign of an unlabelled lot (TL1) ----------------------------------------------------------

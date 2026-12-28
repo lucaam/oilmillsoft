@@ -174,3 +174,36 @@ def test_a_ddt_voided_racing_a_tl_of_its_request_from_its_bulk_tank_never_deadlo
     t6 = line(f"movement:{movement.id}")
     assert (t6.revision, t6.action, t6.document_type) == (1, "update", "")  # the document removed
     connection.close()
+
+
+# --- the classification of the lots "in attesa": the tank, then the lots ----------------------------
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("first", ["reclassify", "gift"])
+def test_the_reclassification_of_a_lot_racing_its_gift_never_deadlocks(monkeypatch, first):
+    """The reclassification holds the tank (the classification's lock) and then the lots; a gift holds
+    the lot only. Whoever is first, the gift that read the lot "in attesa" is refused and the lot ends
+    classified, with no deadlock."""
+    from oilmill.models import BottlingRun, FinishedGoodsMovement
+    from oilmill.services import finished_goods
+    from oilmill.tests.whe_helpers import mill_lot, mill_oil
+    from oilmill.tests.whr_helpers import reseed
+
+    setup_time(monkeypatch)
+    reseed()
+    admin = UserFactory(role="admin")
+    storage = mill_oil(category="pending")
+    run, _warnings, fmt = mill_lot(storage, kg="6.87", units=10, category="pending", acknowledge=["tl_unclassified"], actor=admin)
+    reclassify = ("reclassify", lambda: bottling.reclassify_pending_lots(storage.id, "evo", actor=admin, classified_at=TODAY),
+                  ((stock, "lock_tanks"),))
+    gift = ("gift", lambda: finished_goods.record_movement(run.id, fmt, kind="gift", units=1, occurred_at=None, actor=admin),
+            ((finished_goods, "lock_runs"),))
+    leader, follower = (reclassify, gift) if first == "reclassify" else (gift, reclassify)
+    result = interleave(monkeypatch, leader, follower, refusals=(bottling.BottlingError, finished_goods.FinishedGoodsError))
+    assert not result["errors"], result
+    assert result["overlap"] == "both_locked", result
+    assert result["outcomes"] == {"reclassify": "ok", "gift": "category_unclassified_sale"}
+    assert BottlingRun.objects.get(pk=run.id).category == "evo"
+    assert not FinishedGoodsMovement.objects.filter(run_id=run.id, kind="gift").exists()
+    connection.close()
