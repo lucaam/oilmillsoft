@@ -165,6 +165,18 @@ def test_the_bottling_policy_validates_its_fields_audits_and_previews_the_next_l
     assert event.before["packaged_max_liters"] == "5.00" and event.after["packaged_max_liters"] == "3.00"
 
 
+def test_the_decimals_of_the_bottling_policy_stop_at_their_bounds(admin):
+    for field, value in (("packaged_max_liters", "0.00"), ("packaged_max_liters_catering", "1000.00"),
+                         ("bottling_density_min", "0.0000"), ("bottling_density_max", "10.0000")):
+        refused = patch(admin, POLICY, {field: value})
+        assert refused.status_code == 400 and list(refused.json()["errors"]) == [field], (field, value)
+    saved = patch(admin, POLICY, {"packaged_max_liters": "0.01", "packaged_max_liters_catering": "999.99",
+                                  "bottling_density_max": "9.9999"})
+    assert saved.status_code == 200, saved.content
+    assert (saved.json()["packaged_max_liters"], saved.json()["packaged_max_liters_catering"], saved.json()["bottling_density_max"]) == (
+        "0.01", "999.99", "9.9999")
+
+
 @pytest.mark.parametrize("role", ROLES + (None,))
 def test_the_bottling_policy_by_role(client, role):
     login(client, role)
