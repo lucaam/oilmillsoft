@@ -159,8 +159,9 @@ describe('RetailPolicyPanel', () => {
     for (const field of ['retail_require_rt_document', 'retail_s0_period', 'retail_return_restock']) {
       expect(screen.getByTestId(`policy-retail-${field}`)).toBeInTheDocument()
     }
-    // bulk oil is never sold to a consumer (Reg. UE 2022/2104 art. 4): no rule to choose
+    // bulk oil is never sold to a consumer (Reg. UE 2022/2104 art. 4): no rule to choose, nor a word about it
     expect(screen.queryByTestId('policy-retail-retail_bulk_sale')).toBeNull()
+    expect(screen.getByTestId('policy-retail-panel')).not.toHaveTextContent(/sfuso/i)
   })
 
   it('shows the office the rules read only', async () => {

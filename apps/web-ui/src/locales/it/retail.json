@@ -187,7 +187,7 @@
     },
     "policy": {
       "title": "Vendita al banco",
-      "description": "Il documento del registratore, il periodo della S0, i resi, lo sfuso al consumatore e chi annulla una vendita.",
+      "description": "Il documento del registratore, il periodo della S0, i resi e chi annulla una vendita.",
       "read_only": "Solo gli amministratori modificano queste regole.",
       "load_failed": "Impossibile caricare le regole del banco",
       "save_failed": "Impossibile salvare le regole del banco",

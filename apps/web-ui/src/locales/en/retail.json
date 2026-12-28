@@ -187,7 +187,7 @@
     },
     "policy": {
       "title": "Counter sale",
-      "description": "The cash register's document, the S0 period, the returns, bulk oil to consumers and who voids a sale.",
+      "description": "The cash register's document, the S0 period, the returns and who voids a sale.",
       "read_only": "Only administrators change these rules.",
       "load_failed": "Could not load the counter rules",
       "save_failed": "Could not save the counter rules",
