@@ -14,30 +14,13 @@ from ..models import SpreadingEvent, SpreadingNotice, SpreadingOrdinance, Spread
 from ..permissions import STAFF, capability, policy_roles
 from ..services import spreading
 from ..services.common import day_iso, iso
-from ..services.pomace import PomaceError, m3_text
+from ..services.pomace import m3_text
 from .archive import ProtectedFileView, no_store
-from .common import paginate_rows
+from .common import form_body, int_param, paginate_rows
 from .policy_sections import section_view
 
 WRITE = capability("spreading.write")
 ADJUST = policy_roles("stock_adjustment_roles")
-
-
-def _body(request):
-    data = request.data
-    if hasattr(data, "getlist"):
-        return {key: data.get(key) for key in data.keys()}
-    return data if isinstance(data, dict) else {}
-
-
-def _int(request, name):
-    value = request.query_params.get(name)
-    if value in (None, ""):
-        return None
-    try:
-        return int(value)
-    except (TypeError, ValueError):
-        raise PomaceError(400, "invalid_parameter", f"Parametro non valido: {name}.", field=name) from None
 
 
 def _ha(value):
@@ -156,7 +139,7 @@ def _events():
 
 def _filtered_events(request):
     queryset = _events()
-    parcel_id, notice_id = _int(request, "parcel_id"), _int(request, "notice_id")
+    parcel_id, notice_id = int_param(request, "parcel_id"), int_param(request, "notice_id")
     if parcel_id is not None:
         queryset = queryset.filter(parcel_id=parcel_id)
     if notice_id is not None:
@@ -189,7 +172,7 @@ class RuleSetsView(APIView):
 
     @idempotent(projection=("id", "region", "valid_from"))
     def post(self, request):
-        rule_set = spreading.create_rule_set(_body(request), actor=request.user)
+        rule_set = spreading.create_rule_set(form_body(request), actor=request.user)
         return Response(spreading.rule_set_body(rule_set), status=status.HTTP_201_CREATED)
 
 
@@ -205,7 +188,7 @@ class ParcelsView(APIView):
 
     @idempotent(projection=("id", "is_active", "is_excluded"))
     def post(self, request):
-        parcel = spreading.create_parcel(_body(request), actor=request.user)
+        parcel = spreading.create_parcel(form_body(request), actor=request.user)
         return Response(parcel_payload(parcel, usage=True), status=status.HTTP_201_CREATED)
 
 
@@ -220,7 +203,7 @@ class ParcelDetailView(APIView):
 
     @idempotent(projection=("id", "is_active", "is_excluded"))
     def patch(self, request, pk):
-        parcel = spreading.update_parcel(pk, _body(request), actor=request.user)
+        parcel = spreading.update_parcel(pk, form_body(request), actor=request.user)
         return Response(parcel_payload(parcel, usage=True))
 
 
@@ -244,7 +227,7 @@ class OrdinancesView(APIView):
 
     @idempotent(projection=ORDINANCE_PROJECTION)
     def post(self, request):
-        ordinance = spreading.create_ordinance(_body(request), actor=request.user)
+        ordinance = spreading.create_ordinance(form_body(request), actor=request.user)
         return Response(spreading.ordinance_body(ordinance), status=status.HTTP_201_CREATED)
 
 
@@ -255,7 +238,7 @@ class OrdinanceRevokeView(APIView):
 
     @idempotent(projection=ORDINANCE_PROJECTION)
     def post(self, request, pk):
-        ordinance = spreading.revoke_ordinance(pk, _body(request), actor=request.user)
+        ordinance = spreading.revoke_ordinance(pk, form_body(request), actor=request.user)
         return Response(spreading.ordinance_body(ordinance))
 
 
@@ -277,7 +260,7 @@ class NoticesView(APIView):
 
     @idempotent(projection=NOTICE_PROJECTION)
     def post(self, request):
-        notice = spreading.create_notice(_body(request), actor=request.user)
+        notice = spreading.create_notice(form_body(request), actor=request.user)
         return Response(notice_payload(_notices().get(pk=notice.pk)), status=status.HTTP_201_CREATED)
 
 
@@ -292,7 +275,7 @@ class NoticeDetailView(APIView):
 
     @idempotent(projection=NOTICE_PROJECTION)
     def patch(self, request, pk):
-        notice = spreading.update_notice(pk, _body(request), actor=request.user)
+        notice = spreading.update_notice(pk, form_body(request), actor=request.user)
         return Response(notice_payload(_notices().get(pk=notice.pk)))
 
 
@@ -301,7 +284,7 @@ class NoticeSendView(APIView):
 
     @idempotent(projection=NOTICE_PROJECTION)
     def post(self, request, pk):
-        notice, warnings = spreading.send_notice(pk, _body(request), actor=request.user)
+        notice, warnings = spreading.send_notice(pk, form_body(request), actor=request.user)
         return Response({**notice_payload(_notices().get(pk=notice.pk)), "warnings": warnings})
 
 
@@ -310,7 +293,7 @@ class NoticeWithdrawView(APIView):
 
     @idempotent(projection=NOTICE_PROJECTION)
     def post(self, request, pk):
-        notice = spreading.withdraw_notice(pk, _body(request), actor=request.user)
+        notice = spreading.withdraw_notice(pk, form_body(request), actor=request.user)
         return Response(notice_payload(_notices().get(pk=notice.pk)))
 
 
@@ -325,7 +308,7 @@ class NoticeReportView(ProtectedFileView):
 
     @idempotent(projection=NOTICE_PROJECTION)
     def post(self, request, pk):
-        notice = spreading.attach_report(pk, _body(request), request.FILES, actor=request.user)
+        notice = spreading.attach_report(pk, form_body(request), request.FILES, actor=request.user)
         return Response(notice_payload(_notices().get(pk=notice.pk)))
 
 
@@ -351,7 +334,7 @@ class EventsView(APIView):
 
     @idempotent(projection=("id", "spread_on", "material", "m3", "notice", "warnings"))
     def post(self, request):
-        event, warnings = spreading.record_event(_body(request), actor=request.user)
+        event, warnings = spreading.record_event(form_body(request), actor=request.user)
         return Response(event_payload(_events().get(pk=event.pk), warnings=warnings), status=status.HTTP_201_CREATED)
 
 
@@ -360,7 +343,7 @@ class EventVoidView(APIView):
 
     @idempotent(projection=("id", "voided_at"))
     def post(self, request, pk):
-        event = spreading.void_event(pk, _body(request), actor=request.user)
+        event = spreading.void_event(pk, form_body(request), actor=request.user)
         return Response(event_payload(_events().get(pk=event.pk)))
 
 

@@ -1149,12 +1149,6 @@ def detect_items(container_ids=None) -> list:
     return findings
 
 
-def container_ids_with_water() -> list:
-    from . import vegetation_water
-
-    return sorted(set(vegetation_water.stocks()) | set(VegetationWaterContainer.objects.values_list("id", flat=True)))
-
-
 # --- the PDF of a notice ------------------------------------------------------------------------
 
 
