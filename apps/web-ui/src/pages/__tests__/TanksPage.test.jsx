@@ -15,6 +15,9 @@ vi.mock('../../notifications/NotificationProvider', () => ({
 vi.mock('../../components/CustomerComboBox', () => ({
   default: ({ onChange, 'data-test-subj': subj }) => <button type="button" data-test-subj={subj} onClick={() => onChange(7)}>pick</button>,
 }))
+vi.mock('../../ui/CustomerPicker', () => ({
+  default: ({ onChange, 'data-test-subj': subj }) => <button type="button" data-test-subj={subj} onClick={() => onChange(7)}>pick</button>,
+}))
 
 import TanksPage, { tankLevel } from '../TanksPage'
 
@@ -180,13 +183,13 @@ describe('TanksPage', { timeout: 30_000 }, () => {
     const modal = await screen.findByTestId('tanks-reverse-modal')
     expect(within(modal).getByTestId('tanks-reverse-summary')).toHaveTextContent('Ritiro di -5,00 kg nella botte S1 (C0007')
     fireEvent.change(within(modal).getByTestId('tanks-reverse-reason'), { target: { value: 'Errore' } })
-    fireEvent.click(within(modal).getByTestId('confirmModalConfirmButton'))
-    expect(await within(modal).findByText('Il motivo va da 10 a 200 caratteri.')).toBeInTheDocument()
+    fireEvent.click(within(modal).getByRole('button', { name: 'Storna' }))
+    await waitFor(() => expect(within(modal).getByTestId('tanks-reverse-reason')).toHaveAttribute('aria-invalid', 'true'))
     expect(writes('/reverse/')).toHaveLength(0)
 
     const tankReads = reads('/storage-tanks/').length
     fireEvent.change(within(modal).getByTestId('tanks-reverse-reason'), { target: { value: 'Ritiro registrato due volte' } })
-    fireEvent.click(within(modal).getByTestId('confirmModalConfirmButton'))
+    fireEvent.click(within(modal).getByRole('button', { name: 'Storna' }))
     await waitFor(() => expect(screen.queryByTestId('tanks-reverse-modal')).toBeNull())
     expect(writes('/reverse/')).toEqual([expect.objectContaining({ method: 'POST', body: { reason: 'Ritiro registrato due volte' }, key: expect.stringMatching(/^[0-9a-f-]{36}$/) })])
     expect(toasts.at(-1)).toMatchObject({ title: 'Movimento stornato', color: 'success' })
@@ -201,7 +204,7 @@ describe('TanksPage', { timeout: 30_000 }, () => {
     fireEvent.click(within(await within(detail).findByTestId('tanks-movement-row-34')).getByTestId('tanks-reverse-movement'))
     const modal = await screen.findByTestId('tanks-reverse-modal')
     fireEvent.change(within(modal).getByTestId('tanks-reverse-reason'), { target: { value: 'Ritiro registrato due volte' } })
-    fireEvent.click(within(modal).getByTestId('confirmModalConfirmButton'))
+    fireEvent.click(within(modal).getByRole('button', { name: 'Storna' }))
     expect(await within(modal).findByTestId('tanks-reverse-error')).toHaveTextContent('Giacenza insufficiente: disponibili 2,00 kg.')
   })
 
@@ -303,6 +306,52 @@ describe('TanksPage', { timeout: 30_000 }, () => {
 
     expect(await within(flyout).findByText(/maggiore di 0/)).toBeInTheDocument()
     expect(undoStore.getLastAction()).toBeNull()
+  })
+
+  it('records an opening balance of the mill, or of a customer, with its litres and reason', async () => {
+    answers['/stock/opening-balances/'] = json({ movement: { id: 41 }, warnings: [] }, 201)
+    renderPage(as('admin'))
+    await screen.findByTestId('tanks-row-T001')
+    fireEvent.click(screen.getByTestId('tanks-new-opening'))
+    let flyout = await screen.findByTestId('stock-opening-flyout')
+    // a retired tank receives no opening balance
+    expect(within(flyout).getByTestId('stock-opening-tank')).not.toHaveTextContent('T002')
+    fireEvent.change(within(flyout).getByTestId('stock-opening-tank'), { target: { value: '1' } })
+    fireEvent.change(within(flyout).getByTestId('stock-opening-kg'), { target: { value: '12.5' } })
+    fireEvent.change(within(flyout).getByTestId('stock-opening-reason'), { target: { value: 'Giacenza di avvio' } })
+    fireEvent.click(within(flyout).getByTestId('stock-opening-save'))
+    await waitFor(() => expect(screen.queryByTestId('stock-opening-flyout')).toBeNull())
+    expect(writes('/stock/opening-balances/')[0].body).toEqual({ tank_id: 1, customer_id: null, kg: '12.5', reason: 'Giacenza di avvio' })
+
+    fireEvent.click(screen.getByTestId('tanks-new-opening'))
+    flyout = await screen.findByTestId('stock-opening-flyout')
+    fireEvent.click(within(flyout).getByTestId('stock-opening-owner-customer'))
+    fireEvent.click(within(flyout).getByTestId('stock-opening-customer'))
+    fireEvent.change(within(flyout).getByTestId('stock-opening-tank'), { target: { value: '1' } })
+    fireEvent.change(within(flyout).getByTestId('stock-opening-kg'), { target: { value: '20' } })
+    fireEvent.change(within(flyout).getByTestId('stock-opening-liters'), { target: { value: '21.8' } })
+    fireEvent.change(within(flyout).getByTestId('stock-opening-reason'), { target: { value: 'Giacenza di avvio del cliente' } })
+    fireEvent.click(within(flyout).getByTestId('stock-opening-save'))
+    await waitFor(() => expect(writes('/stock/opening-balances/')).toHaveLength(2))
+    expect(writes('/stock/opening-balances/')[1].body).toEqual({ tank_id: 1, customer_id: 7, kg: '20', liters: '21.8', reason: 'Giacenza di avvio del cliente' })
+    expect(undoStore.getLastAction()).toBeNull()
+  })
+
+  it('sends a new tank once on a double click', async () => {
+    let release
+    answers['/storage-tanks/'] = new Promise((resolve) => { release = resolve })
+    renderPage()
+    await screen.findByTestId('tanks-row-T001')
+    fireEvent.click(screen.getByTestId('tanks-new'))
+    const flyout = await screen.findByTestId('tanks-form-flyout')
+    fireEvent.change(within(flyout).getByTestId('tanks-form-code'), { target: { value: 'T099' } })
+    fireEvent.change(within(flyout).getByTestId('tanks-form-name'), { target: { value: 'Botte E2E' } })
+    fireEvent.change(within(flyout).getByTestId('tanks-form-capacity'), { target: { value: '500' } })
+    fireEvent.click(screen.getByTestId('tanks-form-save'))
+    fireEvent.click(screen.getByTestId('tanks-form-save'))
+    release(json({ id: 99, code: 'T099' }, 201))
+    await waitFor(() => expect(screen.queryByTestId('tanks-form-flyout')).toBeNull())
+    expect(writes('/storage-tanks/')).toHaveLength(1)
   })
 
   it('shows a failed load as an error, not as "no tanks"', async () => {

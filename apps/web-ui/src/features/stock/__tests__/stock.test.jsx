@@ -450,6 +450,22 @@ describe('StockOperationFlyout', { timeout: 20_000 }, () => {
     expect(second.key).not.toBe(first.key)
   })
 
+  it('sends a withdrawal once on a double click, with one Idempotency-Key', async () => {
+    let release
+    stubFetch((url) => (url.includes('/admin-policy/stock/') ? SIAN_TERM() : new Promise((resolve) => { release = resolve })))
+    const onSaved = vi.fn()
+    wrap(<StockOperationFlyout kind="withdrawal" tanks={[STAFF_S1, STAFF_S2]} customer={customer} onClose={vi.fn()} onSaved={onSaved} />)
+    const flyout = screen.getByTestId('stock-withdrawal-flyout')
+    fireEvent.change(within(flyout).getByTestId('stock-withdrawal-tank'), { target: { value: '3' } })
+    fireEvent.change(within(flyout).getByTestId('stock-withdrawal-kg'), { target: { value: '10' } })
+    fireEvent.click(within(flyout).getByTestId('stock-withdrawal-save'))
+    fireEvent.click(within(flyout).getByTestId('stock-withdrawal-save'))
+    await waitFor(() => expect(writes('/stock/withdrawals/')).toHaveLength(1))
+    release(json({ movement: { id: 94 }, balance_kg: '490.00', warnings: [] }, 201))
+    await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1))
+    expect(writes('/stock/withdrawals/')).toHaveLength(1)
+  })
+
   it("records a loss of the mill's oil with its reason", async () => {
     stubFetch(() => json({ movement: { id: 93 }, warnings: [] }, 201))
     wrap(<StockOperationFlyout kind="loss" tanks={[STAFF_S1]} onClose={vi.fn()} onSaved={vi.fn()} />)
