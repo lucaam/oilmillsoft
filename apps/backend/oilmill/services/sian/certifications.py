@@ -23,7 +23,7 @@ def _text(data, field, limit):
     value = data.get(field)
     value = value.strip() if isinstance(value, str) else ""
     if not value or len(value) > limit or "\x00" in value:
-        raise SianError(400, "invalid_value", f"{field}: obbligatorio, al massimo {limit} caratteri.", field=field)
+        raise SianError(400, "invalid_value", f"Obbligatorio, al massimo {limit} caratteri.", field=field)
     return value
 
 
@@ -33,7 +33,7 @@ def _kg(value):
     except InvalidOperation:
         amount = None
     if amount is None or not amount.is_finite() or amount <= 0 or -amount.as_tuple().exponent > 2 or amount >= Decimal("1e8"):
-        raise SianError(400, "invalid_quantity", "kg: maggiori di zero, al massimo 2 decimali.", field="kg")
+        raise SianError(400, "invalid_quantity", "Indica i kg, maggiori di zero e con al massimo 2 decimali.", field="kg")
     return quantize(amount)
 
 
@@ -48,7 +48,7 @@ def _moment(value):
             raw = str(value).strip()
             moment = datetime.combine(date.fromisoformat(raw), datetime.min.time()) if len(raw) == 10 else datetime.fromisoformat(raw)
     except ValueError:
-        raise SianError(400, "invalid_date", "certified_at: AAAA-MM-GG o AAAA-MM-GGTHH:MM.", field="certified_at") from None
+        raise SianError(400, "invalid_date", "Data nel formato AAAA-MM-GG o AAAA-MM-GGTHH:MM.", field="certified_at") from None
     moment = moment if timezone.is_aware(moment) else timezone.make_aware(moment)
     if moment > now + timedelta(minutes=1):
         raise SianError(400, "invalid_date", "La certificazione non può essere futura.", field="certified_at")
@@ -115,7 +115,7 @@ def record(data, *, actor):
     data = data if isinstance(data, dict) else {}
     tank_id = data.get("tank_id")
     if isinstance(tank_id, bool) or not isinstance(tank_id, int) or tank_id <= 0:
-        raise SianError(400, "invalid_value", "tank_id: un id.", field="tank_id")
+        raise SianError(400, "invalid_value", "Indica la botte.", field="tank_id")
     kg = _kg(data.get("kg"))
     number = _text(data, "certificate_number", NUMBER_MAX)
     body = _text(data, "certifying_body", BODY_MAX)
@@ -189,12 +189,12 @@ def queryset(params):
     value = (params.get("tank_id") or "").strip()
     if value:
         if not value.isdigit():
-            raise SianError(400, "invalid_filters", "tank_id: un id.", field="tank_id")
+            raise SianError(400, "invalid_filters", "Botte non valida.", field="tank_id")
         items = items.filter(tank_id=int(value))
     active = (params.get("active") or "").strip()
     if active:
         if active not in ("true", "false"):
-            raise SianError(400, "invalid_filters", "active: true o false.", field="active")
+            raise SianError(400, "invalid_filters", "Valori ammessi: true, false.", field="active")
         items = items.filter(voided_at__isnull=active == "true")
     return items
 

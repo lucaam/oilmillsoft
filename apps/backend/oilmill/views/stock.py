@@ -81,7 +81,7 @@ def parse_moment(value, field="occurred_at"):
     except ValueError:
         parsed = None
     if parsed is None:
-        raise stock.StockError(400, "invalid_date", f"{field}: una data AAAA-MM-GG, con l'ora facoltativa (AAAA-MM-GGTHH:MM).",
+        raise stock.StockError(400, "invalid_date", "Data nel formato AAAA-MM-GG, con l'ora facoltativa (AAAA-MM-GGTHH:MM).",
                                field=field)
     return parsed
 
@@ -236,7 +236,7 @@ class MillingDestinationView(APIView):
         if raw_tank not in (None, ""):
             tank_id = as_id(raw_tank)
             if tank_id is None:
-                return error_response("tank_id: l'id di una botte.", "invalid_tank")
+                return error_response("Botte non valida.", "invalid_tank", field="tank_id")
         batch, movements, warnings = stock.change_destination(pk, sian_mode=sian_mode, tank_id=tank_id, actor=request.user,
                                                               acknowledge=acknowledged(data))
         batch = MillingBatch.objects.select_related("storage_tank", "ticket").get(pk=batch.pk)

@@ -23,17 +23,17 @@ ANALYSIS_MAX = 60
 def _id(value, field, *, required):
     if value in (None, ""):
         if required:
-            raise SianError(400, "invalid_value", f"{field}: un id.", field=field)
+            raise SianError(400, "invalid_value", "Indica un id valido.", field=field)
         return None
     if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
-        raise SianError(400, "invalid_value", f"{field}: un id.", field=field)
+        raise SianError(400, "invalid_value", "Indica un id valido.", field=field)
     return value
 
 
 def _category(value, field, *, allowed):
     category = normalize_category(value if isinstance(value, str) else "")
     if category not in allowed:
-        raise SianError(400, "invalid_category", f"{field}: una di {', '.join(allowed)}.", field=field, allowed=list(allowed))
+        raise SianError(400, "invalid_category", f"Categorie ammesse: {', '.join(allowed)}.", field=field, allowed=list(allowed))
     return category
 
 
@@ -76,7 +76,7 @@ def record(data, *, actor):
 
     day = parse_day(data.get("classified_on"), "classified_on", required=False) or timezone.localdate()
     if day < timezone.localdate() - timedelta(days=366):
-        raise SianError(400, "invalid_date", "classified_on: al massimo un anno fa.", field="classified_on")
+        raise SianError(400, "invalid_date", "La classificazione risale al massimo a un anno fa.", field="classified_on")
     policy = register.policy_now()
     if policy.sian_registry_start_date is not None and day < policy.sian_registry_start_date:
         raise SianError(400, "before_registry_start", "La data è prima dell'inizio del registro SIAN.", field="classified_on",
@@ -84,7 +84,7 @@ def record(data, *, actor):
     category_to = _category(data.get("category_to"), "category_to", allowed=TARGETS)
     analysis = data.get("analysis_ref") or ""
     if not isinstance(analysis, str) or len(analysis.strip()) > ANALYSIS_MAX or "\x00" in analysis:
-        raise SianError(400, "invalid_value", f"analysis_ref: al massimo {ANALYSIS_MAX} caratteri.", field="analysis_ref")
+        raise SianError(400, "invalid_value", f"Al massimo {ANALYSIS_MAX} caratteri.", field="analysis_ref")
     reason = clean_reason(data.get("reason"))
     with transaction.atomic():
         tanks = lock_tanks(tank_id)
@@ -159,17 +159,17 @@ def queryset(params):
         value = (params.get(name) or "").strip()
         if value:
             if not value.isdigit():
-                raise SianError(400, "invalid_filters", f"{name}: un id.", field=name)
+                raise SianError(400, "invalid_filters", "Indica un id valido.", field=name)
             items = items.filter(**{"tank_id" if name == "tank_id" else "owner_id": int(value)})
     owner = (params.get("owner") or "").strip()
     if owner:
         if owner != "mill":
-            raise SianError(400, "invalid_filters", "owner: mill.", field="owner")
+            raise SianError(400, "invalid_filters", "Valore ammesso: mill.", field="owner")
         items = items.filter(owner__isnull=True)
     active = (params.get("active") or "").strip()
     if active:
         if active not in ("true", "false"):
-            raise SianError(400, "invalid_filters", "active: true o false.", field="active")
+            raise SianError(400, "invalid_filters", "Valori ammessi: true, false.", field="active")
         items = items.filter(reversed_at__isnull=active == "true")
     return items
 

@@ -99,11 +99,10 @@ DEADLINE_REASON_CODES = ("sian_malfunction", "other")
 DOP_PRODUCTION_FIELDS = ("harvest_date", "harvest_time", "milling_date", "milling_time", "vintage")
 DOP_PACKAGED_FIELDS = ("vintage", "package_capacity_liters", "collar_series_from", "collar_series_to")
 DOP_MESSAGE = "Partita DOP/IGP: completare i campi."
-FASCICOLO_MESSAGE = (
-    "Il produttore non ha il fascicolo aziendale per la campagna. La registrazione resta dovuta: non "
-    "registrare sarebbe un'omessa registrazione. La L. 9/2013 art. 16 c. 3 sanziona però il frantoio che annota "
-    "olive od olio di un produttore senza fascicolo: verifica il fascicolo prima di inviare."
-)
+# a warning, never a block: not registering would be an omitted registration (DM 23/12/2013 art. 5
+# c. 4), while L. 9/2013 art. 16 c. 3 fines the mill registering a producer without the fascicolo
+FASCICOLO_MESSAGE = ("Il produttore non ha il fascicolo aziendale per la campagna: la registrazione resta dovuta, "
+                     "verifica il fascicolo prima di inviare.")
 
 
 def default_severity(code, line=None) -> str:
@@ -187,7 +186,8 @@ def _code_checks(results, line, suggestions):
     dop_forbidden = bool(line.certification) and code.code in DOP_FORBIDDEN_CODES and line.action != CANCEL
     if valid and dop_forbidden:
         valid = False
-        message = f"Il codice {code.code} non è utilizzabile per l'olio DOP/IGP (guida SIAN v6 §11.2)."
+        # guida SIAN v6 §11.2 pp. 104-105
+        message = f"Il codice {code.code} non è utilizzabile per l'olio DOP/IGP."
     # the stable code of the refusal of a code the DOP/IGP circuit forbids
     results.add(line, "code_valid", valid, message, operation_code=code.code,
                 valid_from=code.valid_from.isoformat(), valid_to=code.valid_to.isoformat() if code.valid_to else None,
@@ -292,8 +292,8 @@ def _category_checks(results, line, simulation_violations):
         "missing": "Indica la categoria dell'olio.",
         "unknown": "Categoria non riconosciuta.",
         "change_requires_code": "Un cambio di categoria richiede T10/T11 (terzi), O0/O1 (frantoio).",
-        "classification_from_pending": "La classificazione (T10, O0) attribuisce una categoria all'olio in attesa di classificazione; "
-                                       "un cambio di categoria (T11, O1) non torna «in attesa».",
+        "classification_from_pending": "La classificazione (T10, O0) parte dall'olio in attesa; un cambio di categoria (T11, O1) "
+                                       "non torna in attesa.",
         "not_in_stock": "Lo scarico non ha la categoria della giacenza che scarica.",
     }
     problems = list(dict.fromkeys(problems))

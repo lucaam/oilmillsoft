@@ -146,7 +146,7 @@ def mark_uploaded(pk, *, actor):
 def parse_json_lines(value):
     """The lines of a JSON outcome (400 ``invalid_outcome``)."""
     if not isinstance(value, list) or not value:
-        raise SianError(400, "invalid_outcome", "lines: un elenco di esiti per riga.", field="lines")
+        raise SianError(400, "invalid_outcome", "Indica gli esiti, uno per riga.", field="lines")
     lines = []
     for index, item in enumerate(value):
         if not isinstance(item, dict):
@@ -199,7 +199,7 @@ def import_outcome(pk, *, actor, lines=None, data=None, file_status=None):
         canonical = json.dumps([vars(line) for line in parsed], sort_keys=True, separators=(",", ":"))
         outcome_sha = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
     if file_status not in (None, "") and file_status not in FILE_OUTCOMES:
-        raise SianError(400, "invalid_outcome", f"file_status: uno di {', '.join(FILE_OUTCOMES)}.", field="file_status")
+        raise SianError(400, "invalid_outcome", f"Esiti del file ammessi: {', '.join(FILE_OUTCOMES)}.", field="file_status")
     seen = [line.operation_id for line in parsed]
     if len(seen) != len(set(seen)):
         raise SianError(400, "invalid_outcome_file", "Una riga compare più di una volta negli esiti.")

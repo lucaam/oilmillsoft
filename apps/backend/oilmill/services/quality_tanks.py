@@ -319,7 +319,7 @@ def tanks(params):
     value = (params.get("tank_id") or "").strip()
     if value:
         if not value.isdigit():
-            raise QualityError(400, "invalid_filters", "tank_id: un id.", field="tank_id")
+            raise QualityError(400, "invalid_filters", "Botte non valida.", field="tank_id")
         queryset = queryset.filter(pk=int(value))
     return queryset
 
@@ -358,7 +358,7 @@ def tank_views(items, *, params=None) -> list:
     wanted = (params.get("due_state") or "").strip()
     if wanted:
         if wanted not in ("overdue", "soon"):
-            raise QualityError(400, "invalid_filters", "due_state: overdue o soon.", field="due_state")
+            raise QualityError(400, "invalid_filters", "Valori ammessi: overdue, soon.", field="due_state")
         views = [view for view in views if any(owner["due_state"] == wanted for owner in view["owners"])]
     if (params.get("outdated") or "").strip() == "true":
         views = [view for view in views if view["sign"]["outdated"]]

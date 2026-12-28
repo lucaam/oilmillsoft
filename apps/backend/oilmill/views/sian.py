@@ -57,12 +57,12 @@ def _flag(value, field):
         return True
     if value in ("false", "0"):
         return False
-    raise SianError(400, "invalid_filters", f"{field}: true o false.", field=field)
+    raise SianError(400, "invalid_filters", "Valori ammessi: true, false.", field=field)
 
 
 def _int_param(value, field):
     if not (value or "").isdigit():
-        raise SianError(400, "invalid_filters", f"{field}: un id.", field=field)
+        raise SianError(400, "invalid_filters", "Indica un id valido.", field=field)
     return int(value)
 
 
@@ -74,7 +74,7 @@ def filtered_lines(params):
         wanted = [item.strip() for item in raw.split(",") if item.strip()]
         wrong = [item for item in wanted if item not in STATUSES]
         if wrong:
-            raise SianError(400, "invalid_filters", f"status: valori ammessi {', '.join(STATUSES)}.", field="status")
+            raise SianError(400, "invalid_filters", f"Stati ammessi: {', '.join(STATUSES)}.", field="status")
         queryset = queryset.filter(status__in=wanted)
     code = (params.get("code") or "").strip()
     if code:
@@ -100,7 +100,7 @@ def filtered_lines(params):
     ordering = (params.get("ordering") or "").strip()
     fields = [item.strip() for item in ordering.split(",") if item.strip()] if ordering else list(DEFAULT_ORDERING)
     if any(field.lstrip("-") not in ORDERING_FIELDS for field in fields):
-        raise SianError(400, "invalid_filters", f"ordering: campi ammessi {', '.join(ORDERING_FIELDS)}.", field="ordering")
+        raise SianError(400, "invalid_filters", f"Ordinamenti ammessi: {', '.join(ORDERING_FIELDS)}.", field="ordering")
     if "id" not in {field.lstrip("-") for field in fields}:
         fields.append("id")
     return queryset.order_by(*fields)
@@ -230,7 +230,7 @@ class SianRebuildView(APIView):
         since = parse_day(body.get("since"), "since", required=False, not_future=False)
         ticket_id = body.get("ticket_id")
         if ticket_id is not None and (isinstance(ticket_id, bool) or not isinstance(ticket_id, int) or ticket_id <= 0):
-            raise SianError(400, "invalid_value", "ticket_id: un id.", field="ticket_id")
+            raise SianError(400, "invalid_value", "Indica un id valido.", field="ticket_id")
         counts = register.rebuild(actor=request.user, since=since, ticket_id=ticket_id)
         review._reconcile(counts.pop("ticket_ids"), actor=request.user)
         return Response(counts, status=status.HTTP_202_ACCEPTED)

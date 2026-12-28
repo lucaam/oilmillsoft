@@ -187,7 +187,8 @@ def test_fascicolo_is_only_a_warning_with_the_explicit_message(admin):
     _ticket, batch = complete(customer=customer, kg="400.00", olives="2500.00", actor=admin)
     result = _results(batch_line(batch), admin)["fascicolo"]
     assert (result["passed"], result["severity"]) == (False, "warn")
-    assert "omessa registrazione" in result["message"] and "art. 16 c. 3" in result["message"]
+    assert result["message"] == ("Il produttore non ha il fascicolo aziendale per la campagna: la registrazione resta dovuta, "
+                                 "verifica il fascicolo prima di inviare.")
 
 
 def test_fascicolo_warns_when_the_legal_threshold_is_missing(admin):

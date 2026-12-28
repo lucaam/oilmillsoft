@@ -146,17 +146,17 @@ def parse_quantity(value, field="kg"):
     """A positive quantity from the API (string or number, at most 2 decimals), else 400
     ``invalid_quantity`` (``invalid_decimal`` with more decimals than the column)."""
     if value is None or value == "" or isinstance(value, bool):
-        raise StockError(400, "invalid_quantity", f"{field}: indica una quantità maggiore di zero.", field=field)
+        raise StockError(400, "invalid_quantity", "Indica una quantità maggiore di zero.", field=field)
     try:
         number = Decimal(str(value).strip().replace(",", "."))
     except (InvalidOperation, TypeError, ValueError):
-        raise StockError(400, "invalid_quantity", f"{field}: quantità non valida.", field=field) from None
+        raise StockError(400, "invalid_quantity", "Quantità non valida.", field=field) from None
     if not number.is_finite():
-        raise StockError(400, "invalid_quantity", f"{field}: quantità non valida.", field=field)
+        raise StockError(400, "invalid_quantity", "Quantità non valida.", field=field)
     if number != number.quantize(CENT):
-        raise StockError(400, "invalid_decimal", f"{field}: al massimo due decimali.", field=field)
+        raise StockError(400, "invalid_decimal", "Al massimo due decimali.", field=field)
     if number <= 0 or number > Decimal("99999999.99"):
-        raise StockError(400, "invalid_quantity", f"{field}: indica una quantità maggiore di zero.", field=field)
+        raise StockError(400, "invalid_quantity", "Indica una quantità maggiore di zero.", field=field)
     return number.quantize(CENT)
 
 
@@ -1002,7 +1002,7 @@ def registration_moment(when, reason, *, operation="withdrawal", not_before=None
     else:
         moment, day = timezone.make_aware(datetime.combine(when, time(23, 59, 59))), when
     if day > today or day < today - timedelta(days=MAX_BACK_DAYS):
-        raise StockError(400, "invalid_date", f"{subject}: la data non può essere futura né più vecchia di un anno.",
+        raise StockError(400, "invalid_date", "La data non può essere futura né più vecchia di un anno.",
                          field="occurred_on")
     if not_before is not None and moment < not_before:
         if timezone.localtime(not_before).date() > day:
