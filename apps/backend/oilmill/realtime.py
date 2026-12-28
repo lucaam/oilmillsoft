@@ -78,7 +78,7 @@ def slim_event(payload) -> dict:
 
 
 def publish_after_commit(groups, payload, push=False) -> None:
-    """Send ``payload`` to the socket ``groups`` ("operations", "customers", "staff") once the current
+    """Send ``payload`` to the socket ``groups`` ("operations", "staff") once the current
     transaction commits; with ``push`` also as a web push. Only ids and states (``slim_event``);
     a Redis or push outage is logged, never an error for the caller."""
     groups = (groups,) if isinstance(groups, str) else tuple(groups)

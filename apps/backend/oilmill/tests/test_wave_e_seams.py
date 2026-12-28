@@ -573,7 +573,7 @@ def test_queue_operations_publish_nothing_to_the_staff_group(tablet, sent, djang
     # wave F (ADM-4): the completion's SIAN draft is announced to the office, ids only
     staff = [payload for group, payload in sent if group == "staff"]
     assert all(payload["event"] == "sian.updated" and set(payload) <= {"event", "operation_ids", "actor_id"} for payload in staff)
-    assert {group for group, _payload in sent if group != "staff"} <= {"operations", "customers"}
+    assert {group for group, _payload in sent if group != "staff"} == {"operations"}
 
 
 def test_staff_alerts_publish_after_the_commit_ids_and_counts_only(sent, django_capture_on_commit_callbacks, monkeypatch):

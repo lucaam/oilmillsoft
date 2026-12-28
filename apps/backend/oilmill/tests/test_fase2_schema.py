@@ -493,13 +493,13 @@ def test_publish_after_commit_sends_ids_and_states_only_once_committed(monkeypat
                "full_name": "Mario Rossi", "mobile": "+39333", "detail": {"nested": 1}, "weighing_ids": [1, 2]}
 
     with django_capture_on_commit_callbacks(execute=False) as callbacks:
-        realtime.publish_after_commit(("operations", "customers"), payload)
+        realtime.publish_after_commit(("operations", "staff"), payload)
         assert sent == []  # nothing before the commit
     for callback in callbacks:
         callback()
 
     slim = {"event": "customer_notification.updated", "id": 5, "status": "sent", "ticket_id": 9, "weighing_ids": [1, 2]}
-    assert sent == [(group, {"type": "event_message", "payload": slim}) for group in ("operations", "customers")]
+    assert sent == [(group, {"type": "event_message", "payload": slim}) for group in ("operations", "staff")]
     assert pushed == []  # no push unless asked
 
     with django_capture_on_commit_callbacks(execute=True):

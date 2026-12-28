@@ -72,7 +72,7 @@ def broadcast_customer_created(sender, instance: Customer, created: bool, **kwar
     if user and getattr(user, "is_authenticated", False):
         payload["actor_id"] = user.id
 
-    _broadcast_after_commit(("customers", "operations"), payload)
+    _broadcast_after_commit(("operations",), payload)
 
 
 @receiver(post_save, sender=Weighing)

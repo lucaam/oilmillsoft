@@ -5,8 +5,7 @@ empty list means "the user switched every notification off".
 
 Two families (the mirror of apps/web-ui/src/notifications/notificationTypes.js):
 
-- ``OPERATIONS_TYPES``: the events of the ``operations`` and ``customers`` sockets, for every
-  role that may open them;
+- ``OPERATIONS_TYPES``: the events of the ``operations`` socket, for every role;
 - ``STAFF_TYPES``: the events of the ``staff`` socket (``services.staff_alerts``), for the STAFF
   roles only, never delivered to anyone else.
 
