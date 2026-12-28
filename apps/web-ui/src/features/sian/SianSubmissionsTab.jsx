@@ -177,7 +177,7 @@ export default function SianSubmissionsTab({ user, focusId, onShowLines, refresh
         <NativeSelect aria-label={t('sian.submissions.columns.status')} value={status} onChange={(event) => { setStatus(event.currentTarget.value); setPage(0) }}
           data={SUBMISSION_STATUSES.map((value) => ({ value, label: value ? t(`sian.submission_statuses.${value}`) : t('sian.filters.all_statuses') }))}
           data-test-subj="sian-submissions-filter-status" />
-        <Text size="xs" c="dimmed" style={{ flex: 1 }}>{t('sian.submissions.help')}</Text>
+        <Text size="xs" c="dimmed" flex={1}>{t('sian.submissions.help')}</Text>
       </Group>
       {error && (
         <ErrorAlert error={error} data-test-subj="sian-submissions-error">

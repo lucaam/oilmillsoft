@@ -150,7 +150,7 @@ export default function SianOutcomeModal({ submission, onDone, onCancel }) {
                       data={OUTCOMES.map((value) => ({ value, label: t(`sian.outcomes.${value}`) }))} data-test-subj={`sian-outcome-row-${row.id}-outcome`} />
                     <TextInput label={t('sian.outcome.number')} miw={180} maxLength={40} value={row.number} onChange={setRow(row.id, 'number')}
                       error={NUMBER_REQUIRED.has(row.outcome) && !row.number.trim() && Boolean(error)} data-test-subj={`sian-outcome-row-${row.id}-number`} />
-                    <TextInput label={t('sian.outcome.message')} style={{ flex: 1 }} miw={200} maxLength={500} value={row.message} onChange={setRow(row.id, 'message')}
+                    <TextInput label={t('sian.outcome.message')} flex={1} miw={200} maxLength={500} value={row.message} onChange={setRow(row.id, 'message')}
                       data-test-subj={`sian-outcome-row-${row.id}-message`} />
                   </Group>
                 </Paper>

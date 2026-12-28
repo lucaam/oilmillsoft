@@ -14,7 +14,7 @@ import { TankCapacityKgCell } from '../TankCapacityKg'
 import { renderUi } from '../../../test/renderUi'
 import { clearToasts, findToast } from './toasts'
 
-// ADM-4 (amministrazione-sian-pacchetti.md §9.5): the deadlines of the dashboard, the `sian`
+// The SIAN deadlines of the dashboard, the `sian`
 // section of the administrative rules, the submissions with the download, the upload and the
 // outcome, the codes of the superuser, the customer's subject code, the tank's capacity in kg and
 // the SIAN actions of the reconciliation.
@@ -374,7 +374,7 @@ describe('the SIAN in the reconciliation', () => {
   })
 
   it('follows the backend\'s narrowing: the manual entry by sian_confirm_roles, the draft by the administrators', async () => {
-    // the server lists the actions by role (fix round of wave F): the UI keeps the same rule
+    // the server lists the actions by role: the UI keeps the same rule
     server([[/^GET \/reconciliation\/items\//, { count: 1, page: 1, page_size: 25, results: [item('MILLING_WITHOUT_SIAN', { batch_id: 5, oil_kg: '48.00', source_key: 'batch:5:T0A' }, ['create_sian_draft', 'open_sian_line', 'record_manual_sian'])], sian_available: true }]])
     wrap(<ReconciliationPage user={{ ...office, policy_roles: { sian_confirm_roles: 'staff' } }} />, '/reconciliation?tab=items')
     const row = await screen.findByTestId('recon-item-row-90')

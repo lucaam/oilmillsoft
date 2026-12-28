@@ -7,8 +7,8 @@ import ReconciliationPage from '../ReconciliationPage'
 import { renderUi } from '../../test/renderUi'
 import { clearToasts, findToast } from '../../features/sian/__tests__/toasts'
 
-// The reconciliation (amministrazione-sian-pacchetti.md §5.5): the partite with olives, oil, the
-// SIAN column unavailable until wave F, due, paid and certified; the open items with the actions
+// The reconciliation: the partite with olives, oil, the SIAN column (unavailable without the
+// registry), due, paid and certified; the open items with the actions
 // the server allows and "Chiudi" only for can(user, 'reconciliation.close').
 const response = (body, status = 200) => ({ ok: status < 400, status, headers: new Headers(), json: async () => body })
 const row = { ticket_id: 3, queue_number: 41, campaign: { id: 1, label: '2026/27' }, customer: { id: 7, customer_number: 'F2REC01', full_name: 'Fase Collaudo A' },
@@ -62,7 +62,7 @@ describe('ReconciliationPage', () => {
   })
 
   it('opens the e-invoice a document is, and shows only the actions the server allows on it', async () => {
-    // wave G: an SdI document keeps the partite it bills and is voided by its credit note, so the
+    // an SdI document keeps the partite it bills and is voided by its credit note, so the
     // server lists neither link_credit nor void_document; the e-invoice opens from the row
     const sdi = { ...item(['link_payment', 'close']), code: 'DOCUMENT_UNMATCHED', subject_key: 'document:40', payment: null,
       document: { id: 40, kind: 'invoice', number: 'A/1', issued_on: '2026-11-18', amount: '104.00', voided: false, source: 'sdi', linkable: true, einvoice_id: 9 },

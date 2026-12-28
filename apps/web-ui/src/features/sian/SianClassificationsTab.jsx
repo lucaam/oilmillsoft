@@ -178,7 +178,7 @@ export default function SianClassificationsTab({ user, policy, params, setParams
           ]}
           data-test-subj="sian-classifications-owner" />
         {owner !== 'mill' && (
-          <Box miw={220} style={{ flex: 1 }}>
+          <Box miw={220} flex={1}>
             <CustomerPicker label={t('sian.filters.customer')} value={params.get('customer_id') ?? ''}
               onChange={(value) => setParams({ customer_id: value ? String(value) : null })} data-test-subj="sian-classifications-customer" />
           </Box>

@@ -10,7 +10,7 @@ import { DATA_CHANGED_EVENT } from '../../../lib/api'
 import { renderUi } from '../../../test/renderUi'
 import { clearToasts, findToast } from './toasts'
 
-// ADM-4 (amministrazione-sian-pacchetti.md §9.5, §9.6): the registry's lines by tab, the
+// The SIAN registry: the lines by tab, the
 // confirmation with the checks, the warnings to acknowledge, the deadline's reason and the four
 // eyes; the row's flyout with the derived fields, the edit with a reason, the actions of the
 // policy; the export of the confirmed lines; a failed read that never looks like "no lines".

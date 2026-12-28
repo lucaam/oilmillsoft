@@ -185,7 +185,7 @@ export default function SianRegistryPage({ user }) {
     >
       {/* the export layout is provisional until the official one (S-AGE-ABAA-C3-11002) exists */}
       <Group gap="xs" wrap="nowrap" c="yellow.9" data-test-subj="sian-provisional-notice">
-        <IconAlertTriangle size={16} aria-hidden style={{ flexShrink: 0 }} />
+        <IconAlertTriangle size={16} aria-hidden />
         <Text size="sm">
           {t('sian.provisional.notice')}
           {provisionalHelp && <>{' '}<Anchor href={provisionalHelp} target="_blank" rel="noopener" size="sm" data-test-subj="sian-provisional-help">{t('sian.provisional.how')}</Anchor></>}

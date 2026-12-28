@@ -17,8 +17,8 @@ import SianTankClassificationsLink from '../SianTankClassificationsLink'
 import { categoryText, parseDecimalInput, sianErrorText } from '../sianApi'
 import { clearToasts, findToast } from './toasts'
 
-// The fix round of wave F on the SIAN registry's frontend: the confirmation that re-ran its checks
-// on every reload of its line (E2E ADM4-2b), the classification of the oil (T10/O0, T11/O1), the
+// The SIAN registry: a confirmation that must not re-run its checks on every reload of its line,
+// the classification of the oil (T10/O0, T11/O1), the
 // manual entry without a fact, the DOP/IGP fields and the values at the end of a line, the revision
 // a line takes now (rettifica_actions), the new checks and refusals, the deadlines as the
 // dashboard counts them, the subject code the customer's API gives.
@@ -123,7 +123,7 @@ afterEach(async () => {
   await i18n.changeLanguage('it')
 })
 
-describe('the confirmation of a line reloaded by sian.updated (E2E ADM4-2b)', () => {
+describe('the confirmation of a line reloaded by sian.updated', () => {
   const checks = [
     { code: 'code_valid', severity: 'block', passed: true },
     { code: 'code_unverified', severity: 'warn', passed: false, operation_code: 'T0A' },
@@ -434,7 +434,7 @@ describe('the new fields of a line', () => {
     expect(screen.getByTestId('sian-op-origin-end')).toHaveTextContent('Macro-area 1')
   })
 
-  // WH-P: the "committente" of a triangulation of the own account, by its customer number (never a name)
+  // the "committente" of a triangulation of the own account, by its customer number (never a name)
   it('names the principal customer of a line by its number, or by its id from a backend that sends only that', { timeout: 20_000 }, async () => {
     server([
       [/^GET \/sian\/operations\/11\//, detail({ principal_customer_id: 9, principal_customer: { id: 9, customer_number: 'C0009' } })],
@@ -500,7 +500,7 @@ describe('the new fields of a line', () => {
   })
 })
 
-describe('the sources of the fix rounds', () => {
+describe('the sources of a line', () => {
   it('names the labelling of a TL1 lot (TL2) and opens the bottling', async () => {
     server([
       [/^GET \/sian\/operations\/11\//, detail({ source_key: 'run:9:TL2', code: { ...T0A, code: 'TL2', unit: 'l' }, oil_kg: null, oil_liters: '75.00',

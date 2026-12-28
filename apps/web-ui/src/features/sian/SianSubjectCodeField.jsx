@@ -68,7 +68,7 @@ export default function SianSubjectCodeField({ customer, user, hasCode, onChange
       {!embedded && <Title order={4}>{t('sian.subject.title')}</Title>}
       <Text size="xs" c="dimmed" data-test-subj="sian-subject-code-state">{state}</Text>
       <Group gap="sm" align="flex-end" wrap="nowrap">
-        <TextInput style={{ flex: 1 }} label={t('sian.subject.label')} description={t('sian.subject.help')} maxLength={20} value={value}
+        <TextInput flex={1} label={t('sian.subject.label')} description={t('sian.subject.help')} maxLength={20} value={value}
           error={invalid ? t('sian.subject.invalid') : undefined}
           onChange={(event) => { editing.current = true; setValue(event.currentTarget.value); setDone(false) }}
           data-test-subj="sian-subject-code-input" />

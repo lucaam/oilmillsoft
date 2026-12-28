@@ -238,8 +238,8 @@ describe('the quality route', () => {
   })
 })
 
-// ADM-4 filled the SIAN registry in (amministrazione-sian-pacchetti.md §9.5): the route opens its
-// page, with its title, its tabs and the notice that the export layout is provisional; it reads
+// The SIAN registry route opens its page, with its title, its tabs and the one-line notice that
+// the export layout is provisional; it reads
 // the lines, the codes, the SIAN policy and the campaigns, and writes nothing.
 describe('the SIAN registry route', () => {
   it('opens the registry with its tabs and reads only', async () => {

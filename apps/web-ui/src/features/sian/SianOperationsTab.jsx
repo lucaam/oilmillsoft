@@ -213,7 +213,7 @@ export default function SianOperationsTab({ tab, user, policy, codes, campaigns,
             data-test-subj="sian-filter-campaign" />
           <NativeSelect label={t('sian.filters.due')} value={params.get('due') ?? ''} onChange={(event) => setParam('due', event.currentTarget.value)}
             data={DUE_FILTERS.map((value) => ({ value, label: t(`sian.filters.due_${value || 'any'}`) }))} data-test-subj="sian-filter-due" />
-          <Box miw={220} style={{ flex: 1 }}>
+          <Box miw={220} flex={1}>
             <CustomerPicker label={t('sian.filters.customer')} value={params.get('customer_id') ?? ''}
               onChange={(value) => setParam('customer_id', value ? String(value) : '')} data-test-subj="sian-filter-customer" />
           </Box>

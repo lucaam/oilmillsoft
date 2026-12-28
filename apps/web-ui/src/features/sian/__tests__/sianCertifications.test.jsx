@@ -9,8 +9,8 @@ import SianCertificationsTab from '../SianCertificationsTab'
 import { CHECK_CODES, DOCUMENT_TYPES, paths } from '../sianApi'
 import { clearToasts, findToast } from './toasts'
 
-// The domain fix of wave H: the certifications of the mill's DOP/IGP oil (the C9, A-2) in the SIAN
-// registry and the fixed check `operation_in_future` (M-4).
+// The certifications of the mill's DOP/IGP oil (the C9) in the SIAN registry and the fixed check
+// `operation_in_future`.
 const office = { id: 3, role: 'office' }
 const admin = { id: 1, role: 'admin' }
 const response = (body, status = 200) => ({ ok: status < 400, status, headers: new Headers(), json: async () => body })

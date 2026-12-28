@@ -13,8 +13,7 @@ import {
   documentLabel, failedChecks, millDayPlus, millYesterday, operationsQuery, placeLabel, reasonState, sianErrorText, subjectLabel,
 } from '../sianApi'
 
-// ADM-4 (amministrazione-sian-pacchetti.md §9.5): the pure parts of the registry, the review of a
-// confirmation, the bodies of the writes.
+// The pure parts of the SIAN registry: the review of a confirmation, the bodies of the writes.
 const t = i18n.t.bind(i18n)
 const line = (fields = {}) => ({
   id: 11, status: 'draft', confirmed_by: null, customer: { id: 7, customer_number: 'F2ADM401', name: 'Fase Collaudo A' }, code: { code: 'T0A' },

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router-dom'
-import { Button, Group, List, Modal, NativeSelect, Skeleton, Stack, Switch, Text, TextInput, Title } from '@mantine/core'
+import { Box, Button, Group, List, Modal, NativeSelect, Skeleton, Stack, Switch, Text, TextInput, Title } from '@mantine/core'
 import { IconCircleCheck, IconFileExport, IconLock, IconRefresh, IconSearch } from '@tabler/icons-react'
 import { can } from '../capabilities'
 import SaleDocumentFlyout from '../features/byproducts/SaleDocumentFlyout'
@@ -133,7 +133,7 @@ function PartiteTab({ user }) {
         <NativeSelect aria-label={t('reconciliation.all_codes')}
           data={[{ value: '', label: t('reconciliation.all_codes') }, ...RECON_CODES.map((code) => ({ value: code, label: t(`reconciliation.codes.${code}`) }))]}
           value={filters.code} onChange={(event) => set('code', event.currentTarget.value)} data-test-subj="recon-filter-partite-code" />
-        <TextInput style={{ flex: 1 }} miw={200} leftSection={<IconSearch size={16} />} placeholder={t('reconciliation.search')} aria-label={t('reconciliation.search')}
+        <TextInput flex={1} miw={200} leftSection={<IconSearch size={16} />} placeholder={t('reconciliation.search')} aria-label={t('reconciliation.search')}
           type="search" value={filters.q} onChange={(event) => set('q', event.currentTarget.value)} data-test-subj="recon-filter-search" />
         <Button variant="default" leftSection={<IconFileExport size={16} />} onClick={exportCsv} data-test-subj="recon-export">{t('reconciliation.export')}</Button>
       </Group>
@@ -496,7 +496,7 @@ function ItemsTab({ user }) {
           value={filters.code} onChange={(event) => set('code', event.currentTarget.value)} data-test-subj="recon-filter-code" />
         <TextInput label={t('reconciliation.older_than')} w={160} type="number" min={0} value={filters.older}
           onChange={(event) => set('older', event.currentTarget.value)} data-test-subj="recon-filter-age" />
-        <div style={{ flex: 1 }} />
+        <Box flex={1} />
         {can(user, 'reconciliation.scan') && (
           <OnlineOnly>
             <Button variant="default" leftSection={<IconRefresh size={16} />} onClick={scan} data-test-subj="recon-scan">{t('reconciliation.scan')}</Button>
