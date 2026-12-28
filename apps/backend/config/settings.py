@@ -30,8 +30,15 @@ if not SECRET_KEY or SECRET_KEY in {"unsafe-dev-key", "dev-secret-key"}:
 # Old keys still accepted for sessions/signatures during a key rotation.
 SECRET_KEY_FALLBACKS = env_list("OILMILL_SECRET_KEY_FALLBACKS")
 
-# "backend" is the compose service name used by the scale reader and the ingestion daemon.
-ALLOWED_HOSTS = env_list("OILMILL_ALLOWED_HOSTS", "*" if DEBUG else "localhost,127.0.0.1,backend")
+# Always accepted besides OILMILL_ALLOWED_HOSTS: the loopback names of the container healthcheck
+# (http://127.0.0.1:8010/healthz in docker-compose.prod.yml) and "backend", the compose service name
+# the scale reader and the forklift daemon call. Django refuses an unknown Host with a 400 before any
+# view (CommonMiddleware), so a list with only the public names kept the backend "unhealthy" and
+# nothing that waits for it started. None of them is reachable from the LAN as an address.
+INTERNAL_HOSTS = ["localhost", "127.0.0.1", "[::1]", "backend"]
+ALLOWED_HOSTS = env_list("OILMILL_ALLOWED_HOSTS", "*" if DEBUG else ",".join(INTERNAL_HOSTS))
+if "*" not in ALLOWED_HOSTS:
+    ALLOWED_HOSTS += [host for host in INTERNAL_HOSTS if host not in ALLOWED_HOSTS]
 
 INSTALLED_APPS = [
     "django.contrib.admin",
