@@ -130,6 +130,22 @@ describe('SettingsPage, the mill settings', { timeout: 20_000 }, () => {
     expect(undoStore.getLastAction()).toBeNull()
   })
 
+  it('shows a refused field under it, and above the form that some fields are wrong', async () => {
+    answers['PATCH /app-settings/'] = () => json({ member_price_per_kg: ['Questo campo non può essere vuoto.'] }, 400)
+    renderPage()
+    const save = screen.getByTestId('settings-operational-save')
+    await waitFor(() => expect(save).toBeEnabled())
+    const price = screen.getByTestId('settings-member_price_per_kg')
+    fireEvent.change(price, { target: { value: '' } })
+    fireEvent.click(save)
+    await waitFor(() => expect(price).toHaveAttribute('aria-invalid', 'true'))
+    expect(screen.getByTestId('settings-operational-error')).toHaveTextContent('Alcuni valori non sono validi')
+    expect(screen.getByTestId('settings-operational-error')).not.toHaveTextContent('member_price_per_kg')
+    // typing again clears the field's error
+    fireEvent.change(price, { target: { value: '0.30' } })
+    expect(price).not.toHaveAttribute('aria-invalid', 'true')
+  })
+
   it('saves the tare of the weighings as text and registers the undo with the previous values', async () => {
     renderPage()
     const save = screen.getByTestId('settings-weighing-save')

@@ -31,7 +31,9 @@ test.describe('Impostazioni', () => {
     const saveResponse = page.waitForResponse((resp) => resp.url().includes('/api/v1/app-settings/') && resp.request().method() === 'PATCH')
     await page.locator('[data-test-subj="settings-operational-save"]').click()
     expect((await saveResponse).status()).toBe(400)
-    await expect(page.locator('body')).toContainText('member_price_per_kg')
+    // the server's refusal under its field
+    await expect(price).toHaveAttribute('aria-invalid', 'true')
+    await expect(page.locator('[data-test-subj="settings-operational-error"]')).toBeVisible()
     const after = await (await page.request.get('/api/v1/app-settings/')).json()
     expect(after.member_price_per_kg).toBe(stored.member_price_per_kg)
   })

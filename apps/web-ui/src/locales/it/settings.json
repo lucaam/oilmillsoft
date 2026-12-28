@@ -55,6 +55,7 @@
     "max_cards": "Massimo di clienti pronti per schermata",
     "max_cards_help": "Valore massimo: la griglia si adatta per tenere i QR leggibili dalla TV.",
     "carousel_seconds": "Intervallo di rotazione",
-    "operational_save": "Salva impostazioni operative"
+    "operational_save": "Salva impostazioni operative",
+    "fields_invalid": "Alcuni valori non sono validi: correggi i campi segnati."
   }
 }

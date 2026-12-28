@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button, Checkbox, Group, NativeSelect, Paper, SimpleGrid, Stack, Text, TextInput, Title } from '@mantine/core'
 import { can } from '../capabilities'
-import { apiFetch, describeError } from '../lib/api'
+import { ApiError, apiFetch, describeError } from '../lib/api'
 import { apiDecimal } from '../lib/format'
 import undoStore from '../lib/undoStore'
 import { notificationLabelKey, notificationTypesFor } from '../notifications/notificationTypes'
@@ -67,6 +67,12 @@ function toOperationalForm(data) {
   }))
 }
 
+// { field: message } of a DRF refusal ({ field: [messages] }), for the fields of this form
+function fieldErrorsOf(error, fields) {
+  const data = error instanceof ApiError && error.data && typeof error.data === 'object' ? error.data : {}
+  return Object.fromEntries(fields.filter((field) => data[field]).map((field) => [field, [].concat(data[field]).join(' ')]))
+}
+
 const autoCloseOf = (user) => (typeof user?.auto_close_fullscreen_views === 'boolean'
   ? user.auto_close_fullscreen_views
   : !['superuser', 'admin', 'office'].includes(user?.role))
@@ -111,6 +117,8 @@ export default function SettingsPage({ user, refreshUser }) {
   const [appLoading, setAppLoading] = useState(true)
   const [appSaving, setAppSaving] = useState(false)
   const [appError, setAppError] = useState('')
+  // the server's refusals of single fields, shown under them: { field: message }
+  const [appFieldErrors, setAppFieldErrors] = useState({})
 
   const [userPrefs, setUserPrefs] = useState(user?.notification_preferences || notificationTypesFor(user?.role))
   const [prefsSaving, setPrefsSaving] = useState(false)
@@ -201,6 +209,7 @@ export default function SettingsPage({ user, refreshUser }) {
   const handleAppSave = async (event) => {
     event.preventDefault()
     setAppError('')
+    setAppFieldErrors({})
     setAppSaving(true)
     const payload = Object.fromEntries(Object.entries(appSettings).map(([key, value]) => [key, toPayloadValue(key, value)]))
     try {
@@ -215,7 +224,10 @@ export default function SettingsPage({ user, refreshUser }) {
       invalidateOilSettings() // the queue's oil fields read the new density
       notify.success(t('settings.operational_saved'))
     } catch (err) {
-      setAppError(describeError(err, t('settings.operational_save_failed')))
+      const refused = fieldErrorsOf(err, Object.keys(OPERATIONAL_FIELDS))
+      setAppFieldErrors(refused)
+      // the fields say what is wrong; above the form, that some are, or what has no field
+      setAppError(Object.keys(refused).length ? t('settings.fields_invalid') : describeError(err, t('settings.operational_save_failed')))
     } finally {
       setAppSaving(false)
     }
@@ -239,9 +251,12 @@ export default function SettingsPage({ user, refreshUser }) {
     }
   }
 
-  const setApp = (key, value) => setAppSettings((previous) => ({ ...previous, [key]: value }))
+  const setApp = (key, value) => {
+    setAppSettings((previous) => ({ ...previous, [key]: value }))
+    setAppFieldErrors((previous) => (previous[key] ? { ...previous, [key]: undefined } : previous))
+  }
   const decimalField = (key, label, { unit, description, testSubj } = {}) => (
-    <DecimalInput label={label} description={description} unit={unit} value={appSettings[key]} onChange={(value) => setApp(key, value)} data-test-subj={testSubj ?? `settings-${key}`} />
+    <DecimalInput label={label} description={description} unit={unit} value={appSettings[key]} onChange={(value) => setApp(key, value)} error={appFieldErrors[key] || null} data-test-subj={testSubj ?? `settings-${key}`} />
   )
   const integerField = (key, label, { unit, description, min, max } = {}) => (
     <TextInput
@@ -256,6 +271,7 @@ export default function SettingsPage({ user, refreshUser }) {
       rightSectionWidth={unit ? 64 : undefined}
       value={appSettings[key]}
       onChange={(event) => setApp(key, event.currentTarget.value)}
+      error={appFieldErrors[key] || null}
       data-test-subj={`settings-${key}`}
     />
   )
@@ -353,6 +369,7 @@ export default function SettingsPage({ user, refreshUser }) {
                       label={t('settings.archived_mode')}
                       value={appSettings.archived_view_mode}
                       onChange={(event) => setApp('archived_view_mode', event.currentTarget.value)}
+                      error={appFieldErrors.archived_view_mode || null}
                       data={[
                         { value: 'days', label: t('settings.archived_mode_days') },
                         { value: 'count', label: t('settings.archived_mode_count') },

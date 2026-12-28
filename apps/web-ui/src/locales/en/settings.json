@@ -55,6 +55,7 @@
     "max_cards": "Maximum ready customers per screen",
     "max_cards_help": "Upper bound: the grid adapts to keep the QR codes readable from the TV.",
     "carousel_seconds": "Rotation interval",
-    "operational_save": "Save operational settings"
+    "operational_save": "Save operational settings",
+    "fields_invalid": "Some values are not valid: fix the marked fields."
   }
 }
