@@ -749,6 +749,28 @@ def set_weighing_delivery(weighing_id, data, *, actor):
     return weighing
 
 
+def on_account_set(weighing, *, actor):
+    """services.purchases.set_weighing_account, the weighing locked: a member's weighing set to third party is
+    the member's choice of the service; set back to own, its default decides again."""
+    member = member_of(weighing.customer_id)
+    if member is None:
+        return
+    if weighing.account == Weighing.ACCOUNT_THIRD_PARTY:
+        mode = SERVICE
+    elif weighing.member_delivery == SERVICE:
+        mode = ""
+    else:
+        return
+    if weighing.member_delivery == mode:
+        return
+    before = {"member_delivery": weighing.member_delivery}
+    weighing.member_delivery = mode
+    weighing.save(update_fields=["member_delivery"])
+    audit("cooperative.weighing_delivery_set", {"weighing_id": weighing.id, "member_id": member.id,
+                                                "member_number": member.number, "mode": mode or None, "source": "account"},
+          actor=actor, target=weighing, before=before, after={"member_delivery": mode})
+
+
 def on_weighing_validating(weighing, *, actor):
     """services.weighings.validate, the weighing locked and not yet validated: a contribution chosen is
     checked (409 ``cooperative_mode_off``, ``not_a_member``, ``member_not_active``); without a choice an

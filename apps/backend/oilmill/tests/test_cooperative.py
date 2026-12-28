@@ -307,6 +307,29 @@ def test_a_delivery_is_chosen_only_before_the_validation_and_out_of_a_partita():
     assert _refused(cooperative.set_weighing_delivery, weighing.id, {"mode": "elsewhere"}, actor=office()).code == "invalid_value"
 
 
+def test_the_third_party_account_chosen_for_a_members_weighing_is_its_service(client):
+    joined = member()
+    weighing = own_weighing(joined.customer, "800.000", validate=False)
+    _login(client, "office")
+    url = f"/api/v1/purchases/weighings/{weighing.id}/account/"
+    assert _json(client, "post", url, {"account": "third_party"}).status_code == 200
+    weighing.refresh_from_db()
+    assert (weighing.account, weighing.member_delivery) == ("third_party", "service")
+    chosen = AuditEvent.objects.get(event_type="cooperative.weighing_delivery_set", target_id=str(weighing.id))
+    assert (chosen.payload["mode"], chosen.payload["source"]) == ("service", "account")
+    validate(weighing)
+    weighing.refresh_from_db()
+    assert weighing.account == "third_party" and not OliveIntake.objects.filter(weighing=weighing).exists()
+    # back to own before the validation: the member's default decides again (a contribution)
+    other = third_party_weighing(joined.customer)
+    assert _json(client, "post", f"/api/v1/purchases/weighings/{other.id}/account/", {"account": "third_party"}).status_code == 200
+    assert _json(client, "post", f"/api/v1/purchases/weighings/{other.id}/account/", {"account": "own"}).status_code == 200
+    other.refresh_from_db()
+    assert (other.account, other.member_delivery) == ("own", "")
+    validate(other)
+    assert OliveIntake.objects.get(weighing=other).kind == "contribution"
+
+
 # --- commitments ----------------------------------------------------------------------------------------------
 
 
