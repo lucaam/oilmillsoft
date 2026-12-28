@@ -25,18 +25,9 @@ MAX = Decimal("99999999.99")
 
 
 class RtAdapter:
-    """The interface of a cash register adapter: ``record`` registers a document the till issued;
-    a driver may also ``issue`` it (a later package).
+    """The interface of a cash register adapter: ``record`` a document the till issued.
 
-    A driver that talks to
-    the till (``issues = True``) implements, with its I/O always **outside** the database transaction
-    and an idempotency key per sale (``RetailSale.idempotency_key``; before issuing again it asks
-    ``last_document``): ``issue(sale, *, idempotency_key) -> {serial, number, issued_on, amounts}``,
-    ``void(original)``, ``refund(original, lines)``, ``last_document()`` and ``status()``. The
-    ``manual`` adapter issues nothing (``issue``, ``void`` and ``refund`` stay NotImplemented): the
-    operator copies the till's document and the counter sale confirms it with ``record``; its
-    ``last_document`` is the last commercial document recorded (the counter suggests the next number),
-    its ``status`` says it issues nothing."""
+    A driver that issues (a later package) does its I/O outside the transaction, with the sale's idempotency key."""
 
     name = ""
     issues = False
@@ -65,12 +56,7 @@ RETAIL_SALE_FIELD = "retail_sale_id"
 
 
 def retail_branch(document, data, *, actor):
-    """The counter sale of a commercial document of the till:
-    with ``retail_sale_id`` the confirmation of a ``RetailSale`` in ``draft``, or the document of a sale
-    confirmed without it (services.retail.attach_document: the amount equal to the document's, 409
-    ``rt_amount_mismatch``; its ``retail_sale`` movements of the finished product, its by-products, its
-    S0; the sale closed), called by ``record`` in its transaction after the document is created.
-    Without ``retail_sale_id`` nothing (None); else the warnings of the counter."""
+    """The counter sale a commercial document confirms or documents (``retail_sale_id``), in ``record``'s transaction."""
     if data.get(RETAIL_SALE_FIELD) in (None, ""):
         return None
     from .. import retail  # at call time: services.retail calls this module
@@ -108,10 +94,7 @@ def _locked_original(document_id):
 
 
 def _customer_ids(customer_id, original_id, links):
-    """The customers a document will cite, read without a lock to lock them first: the one given,
-    else the original's (a void or a return), else those of the partite and credits a sale links
-    (``link_credit`` gives the document its partita's customer). Ids only; a link the caller
-    refuses later (400) is just not found here."""
+    """The customers a document will cite, read without a lock so that they are locked first."""
     if customer_id is not None:
         return {customer_id}
     if original_id is not None:
@@ -190,9 +173,7 @@ class ManualRtAdapter(RtAdapter):
         return {"adapter": self.name, "issues": self.issues, "connected": None}
 
     def last_document(self, rt_serial=None):
-        """The last commercial document of the till recorded (of ``rt_serial`` when given), None
-        without one: ``{rt_serial, number, issued_on}`` (the counter suggests the next
-        number)."""
+        """The last commercial document recorded (of ``rt_serial`` when given), or None."""
         queryset = FiscalDocument.objects.filter(kind=FiscalDocument.KIND_COMMERCIAL).exclude(rt_serial="").exclude(
             rt_document_kind="")
         if rt_serial:

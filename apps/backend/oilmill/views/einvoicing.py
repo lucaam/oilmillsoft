@@ -478,9 +478,8 @@ class ReceiptFileView(ProtectedFileView):
 
 
 class ReceiptsUploadView(APIView):
-    """POST (``einvoice.issue``, multipart): SdI receipts, one or more ``file``; ``einvoice_id``
-    optional. 201 ``{results: [{file, ok, receipt?, einvoice?, warnings?, error?}]}`` when at least
-    one was imported, else 400 with the same body (one file alone: its error)."""
+    """POST (``einvoice.issue``, multipart ``file``): SdI receipts; 201 when one was imported, else 400 with the
+    results."""
 
     permission_classes = [ISSUE]
 
@@ -536,9 +535,7 @@ class ExportZipView(APIView):
 
 
 class SeriesView(APIView):
-    """GET (STAFF): the numbering series, each with ``default_for``: the document types a new draft
-    takes it for when the office names no series (``drafts.default_types``, the rule of
-    ``drafts.series_for``; for a series of the self-invoices, their TD01)."""
+    """GET (STAFF): the series, each with ``default_for`` (the types a new draft takes it for)."""
 
     permission_classes = [roles_required(*STAFF)]
 
@@ -580,9 +577,7 @@ class CodeTablesView(APIView):
 
 
 class CandidatesView(APIView):
-    """GET (STAFF) ``?customer_id=&source=partita|self_invoice|bulk_sale|purchase``: what the customer can
-    be billed for (services.einvoicing.drafts.candidates). 400 ``invalid_parameter`` without the
-    customer, ``invalid_source``; 404 for a customer that does not exist."""
+    """GET (STAFF) ``?customer_id=&source=``: what the customer can be billed for."""
 
     permission_classes = [roles_required(*STAFF)]
 

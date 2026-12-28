@@ -93,9 +93,8 @@ def _locked(container_id, field="container_id"):
 
 
 def order_key(kind, direction, occurred_at, movement_id):
-    """The order of the movements in time, shared by ``ages`` and ``check_timeline``: by moment;
-    within a moment the water that arrives first, then what leaves, the arrival of a transfer last
-    (after its own departure, whose dates it carries)."""
+    """Time order of the movements for ``ages`` and ``check_timeline``: in a moment the arrivals first, a transfer's
+    arrival last."""
     rank = 2 if kind == VWM.KIND_TRANSFER_IN else (0 if direction == VWM.DIRECTION_IN else 1)
     return (occurred_at, rank, movement_id)
 
@@ -114,14 +113,8 @@ NEW_ID = 2 ** 62  # the movements about to be recorded come after every recorded
 
 
 def check_timeline(container, *, add=(), without=()):
-    """409 ``stock_negative`` when the water of ``container`` would go below zero at the first
-    changed moment or at any later one: ``add`` the movements about to be recorded ``(kind,
-    direction, m3, occurred_at)``, ``without`` the ids of the movements about to be reversed or
-    deleted. Over the live movements (``live_rows``) in time order (``order_key``), as ``ages``
-    reads them: what it allows, the FIFO always finds. The error names the moment of the lowest
-    stock (``at``, ``day``), the water the change takes away (``required_m3``: the outs added and
-    the ins removed, less the ins added), what it could take (``available_m3``) and the
-    ``shortfall_m3``. The caller holds the container's lock."""
+    """409 ``stock_negative`` when ``add`` and ``without`` take ``container`` below zero now or later; the caller holds
+    its lock."""
     without = set(without)
     rows, changed, required = [], [], ZERO
     for pk, _container, kind, direction, amount, occurred_at, _pair in live_rows(container.pk):

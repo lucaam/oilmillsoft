@@ -384,9 +384,7 @@ def _iso_day(instant):
 
 
 def registers_overview(*, now=None):
-    """Every register with its activity: ``{register_id: {"entries_count", "last_entry_at",
-    "ko_without_nc", "documents_count", "last_document_at", "non_conformities_open",
-    "last_activity_at", "stale"}}``."""
+    """Every register with its counts and last activity (``stale`` when inactive beyond its frequency)."""
     now = now or timezone.now()
     today = timezone.localdate(now)
     entries = {
@@ -1074,9 +1072,7 @@ def void_document(pk, body, *, actor, personal=False):
 
 
 def document_alerts(day=None) -> list:
-    """The documents in force expired (``document_expired``, ``valid_to`` before ``day``) or expiring
-    within ``haccp_expiry_warning_days`` (``document_expiring``) on ``day`` (default today, Europe/Rome):
-    ``[{"code", "document_id", "kind", "valid_to"}]``, ids and dates only, oldest first."""
+    """The documents in force expired or expiring on ``day``: codes, ids and dates only."""
     day = day or timezone.localdate()
     limit = day + timedelta(days=warning_days())
     documents = (in_force(ComplianceDocument.objects.filter(valid_to__isnull=False, valid_to__lte=limit))
@@ -1097,9 +1093,7 @@ def alert_ids(day=None) -> dict:
 
 
 def retention_report(day=None) -> dict:
-    """What is older than ``haccp_retention_years`` on ``day``: entries not held by an open
-    non-conformity, non-conformities closed, documents no longer in force. Counts only: the period
-    is a minimum (Reg. CE 852/2004 art. 5 par. 4) and nothing is deleted automatically."""
+    """What is past ``haccp_retention_years``: counts only, the period is a minimum (Reg. CE 852/2004 art. 5)."""
     day = day or timezone.localdate()
     years = AdminPolicy.get_current().haccp_retention_years
     cutoff = years_before(day, years)

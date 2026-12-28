@@ -274,9 +274,7 @@ def _audit_evaluation(batch, result, *, actor, cause):
 
 
 def on_milling_completed(batch, *, actor):
-    """The eligibility computed at the completion, before the SIAN draft reads it. Nothing is
-    published: the queue announces the completion (services.milling_hooks' contract), and the
-    quality page reloads on it."""
+    """The eligibility at the completion, before the SIAN draft reads it; the queue publishes the completion."""
     result = evaluate(batch)
     _save(batch, result["status"], result["max_c"], result["reasons"])
     _audit_evaluation(batch, result, actor=actor, cause="completed")
@@ -294,9 +292,7 @@ def on_milling_reopened(batch, *, actor):
 
 
 def recompute(batch_id, *, actor, cause="recomputed"):
-    """The eligibility of a completed milling again (a reading recorded or voided, a line or the
-    declaration changed): saved when it changed, then the T0A/T0B drafts and the tank of its T0B
-    follow. Returns the evaluation (None: no such milling)."""
+    """The eligibility of a completed milling again, then its T0A/T0B drafts and T0B tank (None: no such milling)."""
     from .stock import lock_tanks, refresh_cold_after
 
     with transaction.atomic():
@@ -532,9 +528,7 @@ def _same(reading, fields) -> bool:
 
 
 def ingest(records, *, actor):
-    """The readings of a probe (``Authorization: Device``, scope ``temperature``): ``{"created",
-    "duplicates", "conflicts", "invalid", "results": [{index, source_ref, status, id?, code?,
-    field?}]}``. Each record in its own savepoint; the millings touched recomputed afterwards, by id."""
+    """The readings of a probe, each in its own savepoint; the millings touched recomputed afterwards."""
     if not isinstance(records, list) or not records:
         raise QualityError(400, "invalid_value", "Indica un elenco di letture.", field="readings")
     if len(records) > INGEST_MAX:
@@ -703,9 +697,7 @@ def _incoming(kind, *, batch, pair_id, pair_moment, live):
 
 
 def cold_after_load(*, kind, tank_id, batch, pair, moment):
-    """``(cold_after, warnings)`` of a load into ``tank_id`` at ``moment`` (services.stock._move,
-    before writing it): the incoming oil's flags AND the oil there; ``cold_lost_mixing`` when a
-    flag is lost in the mix."""
+    """``(cold_after, warnings)`` of a load: the incoming oil's flags AND the tank's (``cold_lost_mixing``)."""
     from .stock import _pk
 
     pair_id = _pk(pair)

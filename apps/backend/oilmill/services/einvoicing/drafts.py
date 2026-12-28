@@ -129,9 +129,8 @@ def default_code(document_type, *, self_invoice):
 
 
 def default_series(rows, document_type, *, self_invoice):
-    """The default series of ``document_type`` among ``rows`` (series ordered by code): of the
-    active ones that number it for ``self_invoice``, the one of ``default_code``, else the base one
-    (``A``, ``AF`` for the self-invoices), else the first by code; None without any."""
+    """The default series of ``document_type`` among ``rows``: the active one of ``default_code``, else the base, else
+    the first."""
     usable = [row for row in rows if row.is_active and row.self_invoice == self_invoice
               and document_type in (row.document_types or [])]
     by_code = {row.code: row for row in usable}
@@ -141,9 +140,7 @@ def default_series(rows, document_type, *, self_invoice):
 
 
 def default_types(rows):
-    """``{code: [document types]}``: the types each series of ``rows`` (ordered by code) is the
-    default of for a new draft (``DRAFT_TYPES``, ``default_series``): ``GET /einvoices/series/``
-    names them as ``default_for``."""
+    """``{code: [document types]}`` each series is the default of for a new draft."""
     found = {}
     for self_invoice, kinds in DRAFT_TYPES.items():
         for kind in kinds:
@@ -177,9 +174,8 @@ def _default_series_id(document_type, *, self_invoice):
 
 
 def _header(data, einvoice, *, allow_type=True):
-    """The header fields of ``data`` on ``einvoice`` (not saved). A new ``document_type`` without
-    ``series``: the series follows the new type (its default) only while it is the previous type's
-    default, or when it does not number the new type; one the office chose stays."""
+    """The header fields on ``einvoice`` (not saved); a new type moves only the series and date left at the old
+    defaults."""
     type_changed = False
     previous_default = None
     if "document_type" in data:
@@ -243,16 +239,10 @@ def payment_days(ticket):
 
 
 def effettuazione(ticket):
-    """``(first, last)``: the days a partita's service is effected (DPR 633/72 art. 6
-    c. 3, from 2027 TU IVA art. 72): at its payments (``payment_days``), else the day of its
-    operation (``operation_date``). An immediate invoice (TD01) is dated ``last`` by default and
-    is late more than ``INVOICE_ISSUE_DAYS`` after ``first`` (every payment is an effettuazione
-    for its amount).
+    """``(first, last)`` days a partita's service is effected: its payments (DPR 633/72 art. 6 c. 3), else its operation.
 
-    For an unpaid service the ``operation_date`` fallback is a convenience (the default date, the
-    ``invoice_late`` term, ``date_after_effettuazione``), not the legal effettuazione: an invoice
-    issued before any payment effects the operation itself, at the invoice's date (art. 6 c. 4).
-    The Causale's "Data di effettuazione" (``issue.effettuazione_days``) states payments only."""
+    The operation is a fallback for the defaults, not the legal effettuazione: an invoice issued before any payment
+    effects the operation itself (art. 6 c. 4)."""
     days = payment_days(ticket)
     if not days:
         day = operation_date(ticket)
@@ -281,9 +271,7 @@ def _active_lines(ticket_ids, *, kinds, exclude=None):
 
 
 def invoiced_line(ticket_id):
-    """The first line of a live e-invoice (``live_invoices``, a draft too) that bills a charge of the
-    partita ``ticket_id``, or None: pricing.reopen refuses with 409 ``charges_invoiced`` (its
-    automatic charges are the lines' ``charge``, PROTECT)."""
+    """The first line of a live e-invoice that bills a charge of the partita, or None (pricing.reopen refuses then)."""
     return _active_lines([ticket_id], kinds=[EInvoiceLine.KIND_CHARGE]).order_by("einvoice_id", "line_number").first()
 
 
@@ -380,16 +368,7 @@ def _purchase_candidates(customer, limit):
 
 
 def candidates(customer, source, *, limit=CANDIDATES_LIMIT):
-    """What ``customer`` can be billed for, for the picker of a new draft, in a constant number of
-    queries: its partite from the milling on (``pricing.CHARGEABLE_STATUSES``), the newest first,
-    at most ``limit``; for ``self_invoice`` only those with a molenda delivered (``molenda_kg``).
-    Each: ``ticket_id``, ``queue_number``, ``campaign``, ``ticket_status``, ``charges_closed``, the
-    olives' ``olives_kg`` (3 decimals), the gross total of its charges ``charges_total``
-    (``pricing.gross_total``: the stored lines once closed, else computed now; None while a gross
-    is unknown), the live e-invoice that already bills it (``live_invoices``, a draft too:
-    ``einvoice_id``, ``einvoice_status``, ``einvoice_document_type``, ``einvoice_number_text``; None
-    when free) and, for ``partita``, what other documents certify of it (``certified``: an override
-    is needed above zero). Ids, numbers, states, kg and amounts only. 400 ``invalid_source``."""
+    """What ``customer`` can be billed for, for the picker of a new draft, in a constant number of queries."""
     if source not in CANDIDATE_SOURCES:
         raise EInvoiceError(400, "invalid_source", "Origine: partita, self_invoice, bulk_sale o purchase.", field="source",
                             allowed=list(CANDIDATE_SOURCES))
@@ -821,11 +800,8 @@ def _busy(exclude, **target):
 
 
 def _bulk_sale_lines(einvoice, data, *, policy):
-    """The lines of the bulk sales ``sale_ids`` of one buyer (their tanks' kg, prices and rates; for a
-    TD24 their DDT in DatiDDT): 400 ``sale_ids_required``, ``customer_mismatch``, ``price_missing``; 409
-    ``sale_voided``, ``not_a_sale``, ``ddt_required`` (TD24), ``already_invoiced``. With the policy
-    ``einvoice_ali_comp`` on, ``ALI-COMP`` and the compensation rate in AltriDatiGestionali (AdE guide
-    v1.10 pp. 41-42; 409 ``compensation_rate_missing`` without it)."""
+    """The lines of a buyer's bulk sales (with their DDT for a TD24, ``ALI-COMP`` under the policy
+    ``einvoice_ali_comp``)."""
     from ... import oil_categories
     from ...models import BulkOilSale, BulkOilSaleLine
 
@@ -878,12 +854,7 @@ def _bulk_sale_lines(einvoice, data, *, policy):
 
 
 def _purchase_lines(einvoice, data):
-    """The self-invoice (art. 34 c. 6, from 2027 TU IVA art. 133 c. 5) of the approved intakes
-    (``intake_ids``) and the priced oil purchases (``oil_purchase_ids``) of one exempt producer: TD01 in
-    the series AF, the producer the seller, at the compensation rates ``AGRI_COMPENSATION_OLIVES`` (the
-    olives) and ``AGRI_COMPENSATION_OLIVE_OIL`` (the oil); 409 ``self_invoice_not_exempt``,
-    ``intake_not_approved``, ``amount_missing``, ``already_invoiced``, ``compensation_rate_missing``;
-    400 ``customer_mismatch``."""
+    """The self-invoice (art. 34 c. 6 DPR 633/72, series AF) of an exempt producer's approved intakes and oil purchases."""
     from ...models import OilPurchase, OliveIntake
 
     existing_intakes = existing_purchases = None
@@ -1101,9 +1072,7 @@ def _line_tickets(lines):
 
 
 def last_of_series(einvoice, year):
-    """``(number_text, date)`` of the last document of ``einvoice``'s series in ``year``: its last
-    numbered e-invoice (by date, then number; never ``einvoice``), else the last one of the previous
-    program (``starts``); None without either. The dates of a series follow its numbers."""
+    """``(number_text, date)`` of the last document of the series in ``year``, the previous program's included, or None."""
     if einvoice.series_id is None:
         return None
     previous = (EInvoice.objects.filter(series_id=einvoice.series_id, year=year, number__isnull=False)
@@ -1129,12 +1098,7 @@ def is_immediate_of_partite(einvoice) -> bool:
 
 
 def default_immediate_date(einvoice, lines):
-    """A TD01's date for partite: its effettuazione
-    (``immediate_effettuazione``), or the date of the last numbered invoice of its series in that
-    year when that is later, so that the checks never refuse the default with
-    ``date_before_previous`` (``date_after_effettuazione`` says so, and the file states the
-    payments' effettuazione in its Causale); never after today; None without partite (the
-    generation day)."""
+    """A TD01's date: its effettuazione, or the last invoice of the series when later, so the default is never refused."""
     day = immediate_effettuazione(lines)
     if day is None:
         return None
@@ -1145,10 +1109,7 @@ def default_immediate_date(einvoice, lines):
 
 
 def date_after_effettuazione(einvoice, lines=None):
-    """The info warning ``date_after_effettuazione {effettuazione, previous_number, previous_date}``
-    of a TD01 of partite dated after its effettuazione because the last numbered invoice of its
-    series in that year is later (``default_immediate_date``), else None. ``invoice_late`` still
-    runs from the effettuazione."""
+    """The info warning of a TD01 dated after its effettuazione to follow its series, else None."""
     if not is_immediate_of_partite(einvoice) or einvoice.issued_on is None:
         return None
     if lines is None:

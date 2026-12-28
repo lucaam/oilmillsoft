@@ -124,9 +124,7 @@ def clean_reason(value, *, required=True, minimum=REASON_MIN, maximum=REASON_MAX
 
 
 def parse_moment(value, field="occurred_at"):
-    """The moment of a movement: absent → now; a day (``YYYY-MM-DD``: now if it is today, else
-    noon of that day, Europe/Rome) or a local moment (ISO 8601). Never in the future (400
-    ``invalid_date``)."""
+    """Absent: now; a day: now if today, else noon (Europe/Rome); a local moment. Never in the future."""
     now = timezone.now()
     if value in (None, ""):
         return now
@@ -228,9 +226,7 @@ def _kind_value(data):
 
 
 def _check_scope(name, kind):
-    """``other`` is only a solid by-product that is not waste: a name that declares sansa or vegetation water is refused (400
-    ``kind_not_solid_byproduct``), because they have their own SIAN codes and rules. The pit may
-    say it comes from the sansa."""
+    """Sansa and vegetation water have their own registers: an ``other`` article named so is refused."""
     if kind == ByProduct.KIND_OTHER and NOT_SOLID_BYPRODUCT.search(name or ""):
         raise ByProductError(
             400, "kind_not_solid_byproduct",
@@ -248,9 +244,7 @@ def _product_text(data, field, maximum, *, required):
 
 
 def _classification_values(data, current):
-    """``(classification, note)`` of a body that classifies, or None when it does not; any change
-    of the classification needs a note of 10 to 300 characters (400
-    ``classification_note_required``)."""
+    """``(classification, note)`` of a body that classifies, else None; a change needs its note."""
     if "classification" not in data:
         if "classification_note" in data:
             raise ByProductError(400, "invalid_product", "La nota accompagna la classificazione.", field="classification_note")
@@ -387,9 +381,7 @@ def _check_stock(product, units):
 
 
 def record_movement(product_id, data, *, actor):
-    """A production (STAFF) or an adjustment (policy ``stock_adjustment_roles``, with a reason) of
-    an article: ``{kind?, units, reason?, occurred_at?}``. 409 ``stock_negative``,
-    ``product_inactive`` (an inactive article only goes out)."""
+    """A production (STAFF) or an adjustment with a reason (the view checks ``stock_adjustment_roles``)."""
     data = data if isinstance(data, dict) else {}
     kind = data.get("kind")
     if kind in (None, ""):
@@ -425,9 +417,7 @@ def _reversal_of(movement, *, reason, actor):
 
 
 def reverse_movement(movement_id, data, *, actor):
-    """Reverse a movement recorded by hand (policy ``stock_adjustment_roles``, with a reason).
-    409 ``not_reversible`` (a reversal), ``use_source_action`` (a sale's: void the sale),
-    ``already_reversed``, ``stock_negative`` (a production whose bags are gone)."""
+    """Reverse a movement recorded by hand, once; a sale's movements are reversed by voiding the sale."""
     data = data if isinstance(data, dict) else {}
     reason = clean_reason(data.get("reason"))
     with transaction.atomic():
@@ -465,11 +455,8 @@ def _vat_included(policy=None) -> bool:
 
 
 def quote(product, customer, day, *, included=None):
-    """The price of ``product`` for ``customer`` (None: a passer-by, the non-member price) on
-    ``day``: ``{"item", "price_list", "unit_price", "vat_rate", "vat_included", "member"}``.
-    400 ``price_missing`` without an active ``by_product`` item of the article in the list in
-    force; 400 ``vat_rate_required`` when the item has no rate of its own (never the oil's
-    ``DEFAULT_VAT_RATE``)."""
+    """The price of ``product`` for ``customer`` (None: a passer-by, the non-member price) on ``day``, with its own VAT
+    rate."""
     price_list = pricing.applicable_price_list(day)
     item = None
     if price_list is not None:
@@ -583,9 +570,7 @@ def _optional_text(data, field, maximum):
 
 
 def record_sale(data, *, actor):
-    """A sale paid on the spot (POST /byproducts/sales/): ``{customer_id?, lines: [{product_id,
-    units}], method, sold_on?, reference?, notes?, fiscal_document? | fiscal_document_id? |
-    document_pending_reason?, acknowledge?}``. Returns ``(sale, warnings)``."""
+    """A sale paid on the spot with its fiscal document: ``(sale, warnings)``."""
     data = data if isinstance(data, dict) else {}
     customer_id = None
     if data.get("customer_id") not in (None, ""):
@@ -713,13 +698,7 @@ def record_sale(data, *, actor):
 
 
 def record_counter_sale(retail_sale, lines, *, document, actor):
-    """The by-product lines of a counter sale
-    confirmed (services.retail, which holds the customer, the counter sale and these articles' locks):
-    one ``ByProductSale`` linked to it (``retail_sale``), at the prices frozen in the counter's lines,
-    with the counter's commercial document (``document``; None: to be issued, the counter's
-    ``RETAIL_WITHOUT_RT_DOCUMENT`` covers it), its ``sale`` movements under the articles' stock (409
-    ``stock_negative``). The method is the counter's split: cash or the POS when the sale is paid with
-    one of them only, else ``other``. The sale."""
+    """The by-product lines of a confirmed counter sale as a ``ByProductSale``, under the locks the counter holds."""
     products = lock_products([line.byproduct_id for line in lines])
     for line in lines:
         _check_stock(products[line.byproduct_id], line.units)
@@ -838,11 +817,7 @@ def _cause(document_id, voided_at):
 
 
 def detect_items(sale_ids=None) -> list:
-    """The reconciliation provider of the sales (services.reconciliation): ``SALE_WITHOUT_DOCUMENT``
-    for every sale not voided without a document that certifies (none, voided, or an ``other``
-    one still to be confirmed). ``sale_ids``: only those sales (``refresh(sale=...)``, the sale
-    and the other sales of its document); None: all of them (the nightly scan). ``details``: ids,
-    the amount, the method and the cause."""
+    """The reconciliation provider: ``SALE_WITHOUT_DOCUMENT`` for each live sale without a certifying document."""
     # a sale of the counter has the counter's item (RETAIL_WITHOUT_RT_DOCUMENT)
     sales = ByProductSale.objects.filter(voided_at__isnull=True, retail_sale__isnull=True)
     if sale_ids is not None:

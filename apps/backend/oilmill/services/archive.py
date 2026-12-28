@@ -51,9 +51,7 @@ def max_bytes() -> int:
 
 
 def clean_filename(filename) -> str:
-    """A plain file name: the last path component, without control characters, quotes,
-    backslashes or semicolons, at most 200 characters (the extension kept); "file" when nothing is
-    left."""
+    """A plain file name (last component, no control characters, quotes or ``;``, 200 characters); "file" when empty."""
     name = str(filename or "").replace("\\", "/").rsplit("/", 1)[-1]
     name = " ".join(_UNSAFE.sub(" ", name).split()).strip(" .")
     if len(name) > MAX_NAME:

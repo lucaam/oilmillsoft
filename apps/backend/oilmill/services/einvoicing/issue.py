@@ -130,11 +130,7 @@ def _operations(einvoice):
 
 
 def _term_start(einvoice, issued_on):
-    """``(day, ticket_id)`` the 12 days of an immediate invoice run from: the first
-    effettuazione of its partite (``drafts.effettuazione``: a payment, the molenda's oil at the
-    delivery, else the operation), or the invoice's date when that is earlier (an invoice issued
-    before the payment effects the operation itself, art. 6 c. 4); ``ticket_id`` None for an
-    invoice without partite (its date)."""
+    """``(day, ticket_id)`` the 12 days run from: the first effettuazione of the partite, or the invoice's earlier date."""
     if einvoice.self_invoice:
         return issued_on, None
     lines = list(einvoice.lines.select_related("ticket").filter(kind=EInvoiceLine.KIND_CHARGE, ticket__isnull=False))
@@ -148,10 +144,7 @@ def _term_start(einvoice, issued_on):
 
 
 def purchase_term_start(einvoice):
-    """The day the 12 days of the self-invoice of a purchase run from: the
-    earliest among the deliveries of its olives (``OliveIntake.received_at``), its bulk oil bought
-    (``OilPurchase.purchased_at``) and the supplier payments allocated to them (``paid_on``, not voided: a
-    payment before the delivery effects the operation, art. 6 c. 4). None for any other invoice."""
+    """The day the 12 days of a purchase self-invoice run from: the first delivery or payment (art. 6 c. 4)."""
     if not einvoice.self_invoice or einvoice.source != EInvoice.SOURCE_PURCHASE:
         return None
     from ...models import SupplierPaymentAllocation
@@ -173,10 +166,7 @@ DATE_BEFORE_PREVIOUS = "La data precede quella dell'ultima fattura della serie: 
 
 
 def date_before_previous(einvoice, issued_on):
-    """``{previous_number, previous_date}`` of the last numbered e-invoice of ``einvoice``'s series in
-    the year of ``issued_on`` (by date, then number; never itself) when ``issued_on`` precedes it,
-    else None: the dates of a series follow its numbers. ``checks`` reads it without a lock, the
-    generation again under the series' counter."""
+    """``{previous_number, previous_date}`` when ``issued_on`` precedes the series' last document, else None."""
     previous = drafts.last_of_series(einvoice, issued_on.year)
     if previous is None or issued_on >= previous[1]:
         return None
@@ -341,12 +331,7 @@ def _causale(einvoice, day):
 
 
 def effettuazione_days(einvoice, *, day):
-    """The days the partite of a TD01 (not a self-invoice) were effected before or on its date
-    ``day``, sorted: only their payments (``drafts.payment_days``: the payments allocated to them,
-    and the molenda's oil at the delivery, a payment in kind). A service is effected at its payment
-    (art. 6 c. 3 DPR 633/72); an invoice issued before any payment effects the operation itself, at
-    the invoice's date (art. 6 c. 4): an unpaid partita gives no day (its ``operation_date`` is
-    not its effettuazione), nor does a payment after the invoice's date."""
+    """The payment days of a TD01's partite up to its date (art. 6 c. 3 DPR 633/72): an unpaid partita gives none."""
     if einvoice.document_type != EInvoice.TD01 or einvoice.self_invoice or day is None:
         return []
     lines = einvoice.lines.select_related("ticket").filter(kind=EInvoiceLine.KIND_CHARGE, ticket__isnull=False)
@@ -357,10 +342,7 @@ def effettuazione_days(einvoice, *, day):
 
 
 def effettuazione_text(einvoice, *, day):
-    """Art. 21 c. 2 lett. g-bis DPR 633/72: the date of the
-    effettuazione when it differs from the invoice's, in the Causale ("Data di effettuazione
-    dell'operazione: dd/mm/yyyy", the days of ``effettuazione_days``); None when every one is the
-    invoice's date, or no partita was paid before it (the invoice effects them, at its date)."""
+    """The Causale's date of effettuazione when it differs from the invoice's (art. 21 c. 2 lett. g-bis DPR 633/72)."""
     days = effettuazione_days(einvoice, day=day)
     if not days or days == [day]:
         return None
@@ -509,10 +491,7 @@ def _create_fiscal_document(einvoice, *, actor):
 
 
 def _lock_links(einvoice, *, link_payments):
-    """Lock what ``_link`` writes, in the order of §1.4: the payments it may document,
-    by id, then the credits of the partite, by id (as credits.void_payment and link_payment_document
-    do: never the credits before a payment). ``{"shares", "live", "credits", "payments"}``; the
-    partite are locked by the caller (their credits are cancelled only under their lock)."""
+    """Lock what ``_link`` writes in the order of §1.4: the payments by id, then the credits by id."""
     shares = _gross_by_ticket(einvoice)
     plan = {"shares": shares, "live": {}, "credits": {}, "payments": []}
     if not shares:
@@ -776,9 +755,7 @@ def _refresh_after(einvoice, *, actor):
 
 
 def receipt_file_name(filename, invoice_file_name, kind, *, signed):
-    """The name a receipt is archived under: the uploaded one (else ``<invoice>_<kind>.xml``) with
-    the extension of its content, ``.xml`` or, for a signed envelope, ``.xml.p7m``: the archive
-    refuses bytes that are not what the extension says (an envelope uploaded as ``.xml`` too)."""
+    """The archived name of a receipt, with the extension of its content (``.xml`` or ``.xml.p7m``)."""
     name = str(filename or "").strip() or f"{invoice_file_name.rsplit('.', 1)[0]}_{kind}.xml"
     if name.lower().endswith(".p7m"):
         name = name[:-4]
@@ -929,9 +906,7 @@ def retention_until(einvoice, policy=None):
 
 
 def customer_check(customer):
-    """What an e-invoice to ``customer`` would miss now: as the buyer, and as the seller of a
-    self-invoice when it is an exempt producer; its channel; when the office last checked them
-    (``einvoice_checked_at``). For the STAFF: it names the fields, never their values."""
+    """What an e-invoice to ``customer`` would miss now: field names, never their values."""
     _party, missing, warnings = parties.customer_party(customer)
     result = {
         "customer_id": customer.id,

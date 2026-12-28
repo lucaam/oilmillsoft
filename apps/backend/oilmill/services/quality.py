@@ -147,10 +147,7 @@ def lampante_note(values, limit):
 
 
 def _assess(values, limits) -> dict:
-    """The comparison of ``values`` with ``limits`` before the category is chosen (module doc): per
-    deciding category its status (``met``, ``unknown``, ``failed``), the values out of range, the
-    parameters missing, the warnings, the purity limits out of range per category, the lampante's
-    limits met."""
+    """``values`` against ``limits`` per deciding category (met, unknown, failed) with what is out, missing or warned."""
     status, out_of_range, missing, warnings, purity = {}, [], [], set(), {}
     for category in DECIDING:
         if not any(limit.verified and parameter not in PURITY for (parameter, limit_category), limit in limits.items()
@@ -888,9 +885,7 @@ def void_analysis(pk, *, reason, actor):
 
 
 def analyses(params):
-    """The analyses filtered by ``sample_id``, ``tank_id``, ``customer_id``, ``owner=mill``,
-    ``proposed_category``, ``usable=true`` (neither the analysis nor its sample voided),
-    ``voided`` (true/false/all, default all)."""
+    """The analyses filtered as the classification and the list ask (a partita's sample by its tank and customer too)."""
     items = analysis_queryset().order_by("-report_date", "-id")
     # a partita's sample has no tank nor owner of its own: its T0B tank and its customer (``_subject_matches``)
     lookups = (("sample_id", ("sample_id",)), ("tank_id", ("sample__tank_id", "sample__ticket__batch__storage_tank_id")),
@@ -1010,11 +1005,7 @@ def loads_after(sample, tank, day):
 
 
 def partita_mixing(sample, tank, day) -> dict | None:
-    """What makes a sample of a partita not represent the oil in its T0B tank on ``day`` (Reg.
-    UE 2022/2105 art. 5 par. 2): the oil already in the tank when the partita was loaded
-    (``stock_before_kg``, every owner) and the live loads into it after that, of any owner, up to the
-    end of ``day`` (``movement_ids``; the partita's own corrections do not count). None when the
-    partita's oil is alone in the tank, or its load is not found."""
+    """What makes a partita's sample not represent its T0B tank on ``day`` (Reg. UE 2022/2105 art. 5 par. 2), else None."""
     from django.db.models import Sum
 
     from .stock import LOAD_KINDS, SIGNED_KG
@@ -1038,10 +1029,7 @@ def partita_mixing(sample, tank, day) -> dict | None:
 
 
 def _category_refusal(proposal, category_to, analysis):
-    """The refusal of a category the analysis does not prove (module doc), None when it may stand:
-    a value out of the limits (``analysis_does_not_support``, never overridden), no panel
-    (``organoleptic_missing``), no limit in force; ``"parameter_missing"`` and the parameters when
-    only chemical parameters of the category are missing."""
+    """Why the analysis does not prove the category, else None; ``parameter_missing`` may be confirmed."""
     state = proposal["status"].get(category_to)
     if state in (None, "met"):
         return None
@@ -1203,9 +1191,7 @@ def on_milling_reopened(batch, *, actor):
 
 
 def retention_report(day=None) -> dict:
-    """The samples, analyses and certificates of the campaigns ended more than
-    ``quality_document_retention_years`` ago on ``day``: counts only, the period is a minimum and
-    nothing is deleted automatically."""
+    """The samples, analyses and certificates past ``quality_document_retention_years``: counts only."""
     day = day or timezone.localdate()
     years = AdminPolicy.get_current().quality_document_retention_years
     cutoff = years_before(day, years)

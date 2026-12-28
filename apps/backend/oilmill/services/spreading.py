@@ -141,9 +141,8 @@ def suspension_of(comune_code, day):
 
 
 def limit_detail(rule_set, material, cycle, *, on=None, comune_code=None):
-    """``(limit, ordinance_id)``: the limit in m³/ha/year of ``material`` from a plant of ``cycle``
-    (module doc), lowered by an ordinance of ``comune_code`` in force on ``on`` (its id, else
-    None); ``(None, None)`` without a limit."""
+    """``(limit, ordinance_id)`` in m³/ha/year of ``material`` for ``cycle``, lowered by an ordinance of
+    ``comune_code``."""
     if rule_set is None or cycle is None:
         return None, None
     values = [getattr(rule_set, field) for field in LIMIT_FIELDS[(material, cycle)]]
@@ -224,11 +223,7 @@ def used_in(parcel_id, material, start, end, *, exclude_id=None) -> Decimal:
 
 
 def check_limit(parcel, material, amount, day, rule_set, limit, *, cycle=None, ordinance_id=None):
-    """Raise 409 ``spreading_limit_exceeded`` when ``amount`` more on ``day`` breaks a window; the
-    usage of the tightest window otherwise ``(used_after, allowed, window)``. ``limit`` is the
-    limit of ``day``; a later window of a rolling year (it ends on a later spreading of the plot)
-    takes the limit in force on its last day, an ordinance of the plot's comune included
-    (``cycle`` given)."""
+    """409 ``spreading_limit_exceeded`` when ``amount`` on ``day`` breaks a window, else the tightest window's usage."""
     later = list(_events(parcel.pk, material).filter(spread_on__gt=day).values_list("spread_on", flat=True))
     worst = None
     for start, end in windows(rule_set, day, later):
@@ -369,10 +364,7 @@ def create_rule_set(data, *, actor):
 
 
 def parcel_usage(parcel, *, on=None, policy=None) -> dict:
-    """``{material: {limit_m3_ha, allowed_m3, used_m3, remaining_m3, window_from, window_to,
-    ordinance_id, suspended_by}}`` of a plot on a day (the window ending on it; the limit lowered by
-    an ordinance of its comune, ``suspended_by`` the ordinance that suspends the spreading), None
-    per material without a limit."""
+    """The usage of a plot on a day per material (None without a limit), the limit lowered by its comune's ordinances."""
     policy = policy or AdminPolicy.get_current()
     day = on or timezone.localdate()
     rule_set = rule_set_in_force(policy.spreading_region, on=day)
@@ -568,10 +560,7 @@ def _ordinance_values(data):
 
 
 def create_ordinance(data, *, actor):
-    """A mayor's ordinance (module doc): ``{comune_code, reference, issued_on, valid_from, valid_to?,
-    suspended?, av_limit_m3_ha?, wet_pomace_limit_m3_ha?, notes?}``; 400 ``ordinance_empty``
-    (neither a suspension nor a limit). The plots of the comune are locked first, as a spreading
-    locks its plot: a spreading recorded at the same time sees the ordinance or comes before it."""
+    """A mayor's ordinance; the comune's plots are locked first, as a spreading locks its plot."""
     data = data if isinstance(data, dict) else {}
     values = _ordinance_values(data)
     with transaction.atomic():
@@ -792,10 +781,7 @@ def _acknowledged(data) -> set:
 
 
 def send_notice(notice_id, data, *, actor):
-    """A draft sent: ``{sent_on?, protocol_number?, protocol_date?, acknowledge?}`` (``sent_on``
-    today by default, never in the future). Without the technical report (art. 3: every notice)
-    409 ``confirmation_required {warnings}`` until ``acknowledge`` names ``technical_report_missing``.
-    Returns ``(notice, warnings)``."""
+    """A draft sent: without the technical report it needs ``acknowledge`` (L. 574/1996 art. 3). ``(notice, warnings)``."""
     data = data if isinstance(data, dict) else {}
     today = timezone.localdate()
     sent_on = parse_day(data.get("sent_on"), "sent_on", default=today)
@@ -829,9 +815,7 @@ def send_notice(notice_id, data, *, actor):
 
 
 def notice_warnings(notice) -> list:
-    """``technical_report_missing`` for every notice without its report (art. 3: the national rule
-    wants the report of an agronomist, agricultural expert, agrotechnician or geologist with the
-    notice, AV1 or AVS alike)."""
+    """``technical_report_missing`` for a notice without its report (L. 574/1996 art. 3)."""
     warnings = []
     if not notice.report_file_id:
         warnings.append({"code": REPORT_MISSING, "severity": "warning", "notice_id": notice.pk})
@@ -839,9 +823,7 @@ def notice_warnings(notice) -> list:
 
 
 def notice_year(notice) -> tuple:
-    """``(first, last)`` day the notice covers: its spreading year, from ``year_start`` (never after
-    its period) to the end of the year that holds the last day of its period (a ``fixed`` year:
-    the day before the next start; ``rolling_365``: 365 days, or the end of the period if later)."""
+    """``(first, last)`` day the notice covers: its spreading year from ``year_start``."""
     rule_set = notice.rule_set
     first = min(notice.year_start, notice.period_from)
     if rule_set.year_mode == SpreadingRuleSet.YEAR_FIXED:
@@ -891,10 +873,7 @@ def _within_year(notice, day) -> bool:
 
 
 def _find_notice(notice_id, parcel, material, day):
-    """The sent notice of the plot for the material whose spreading year holds the day: the
-    one named, else the one whose period holds the day, else the latest sent whose year holds it;
-    409 ``notice_missing`` (``reason`` ``outside_notice_year`` when the plot's notice is of
-    another year). Within the year but outside the period: a warning of the event."""
+    """The sent notice of the plot and material whose year holds the day, else 409 ``notice_missing``."""
     covering = SpreadingNotice.objects.filter(status=SpreadingNotice.STATUS_SENT, plots__parcel=parcel,
                                               plots__material=material).select_related("rule_set").distinct()
     if notice_id not in (None, ""):
@@ -946,9 +925,7 @@ def _declarations(data):
 
 
 def record_event(data, *, actor):
-    """A spreading done (module doc): ``{spread_on?, parcel_id, material, m3, notice_id?,
-    container_id?, pomace_movement_id?, transport_document?, vehicle_plate?, performed_by_text?,
-    notes?, declared_no_vegetable_crops, declared_soil_suitable}``. Returns ``(event, warnings)``."""
+    """A spreading done: ``(event, warnings)``."""
     from . import vegetation_water
 
     data = data if isinstance(data, dict) else {}
@@ -1168,9 +1145,7 @@ def _number(value, places=3):
 
 
 def render_pdf(notice) -> bytes:
-    """The notice to the mayor (A4) with the contents of the Campania guide: part A (the mill: plant,
-    potential, estimates), part B (the plots: cadastre, areas, holder, title, planned m³), part C
-    (the containers), the technical report, the period. A draft to sign and send: never stored."""
+    """The notice to the mayor (A4, the Campania guide's parts A, B, C): a draft to sign, never stored."""
     from reportlab.lib.units import mm
 
     from . import pdf

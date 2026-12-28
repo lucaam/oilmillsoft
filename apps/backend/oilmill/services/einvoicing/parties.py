@@ -23,10 +23,7 @@ _CONTROLS = str.maketrans({code: " " for code in (*range(0x00, 0x20), *range(0x7
 
 
 def latin(value, maximum) -> str:
-    """``value`` within the FatturaPA's Latin types (Basic Latin and Latin-1 Supplement), the
-    control characters as spaces, the whitespace collapsed, at most ``maximum`` characters:
-    typographic quotes become plain ones, other letters lose their accents, what is left outside
-    becomes ``?``."""
+    """``value`` within the FatturaPA's Latin types: control characters as spaces, accents dropped, at most ``maximum``."""
     text = " ".join(str(value or "").translate(_CONTROLS).translate(_PUNCTUATION).split())
     out = []
     for char in text:

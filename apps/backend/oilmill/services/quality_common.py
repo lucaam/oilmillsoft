@@ -59,9 +59,7 @@ def parse_id(value, field, *, required=True):
 
 def parse_decimal(value, field, *, decimal_places, max_digits, minimum=None, maximum=None, required=False,
                   code="invalid_value"):
-    """A decimal from the API (``"0,80"``, ``"0.80"`` or a number): at most ``decimal_places``
-    decimals (400 ``invalid_decimal``), within ``minimum``…``maximum`` (400 ``code``), returned at
-    the column's decimals. None or "" is None unless ``required``."""
+    """A decimal (``"0,80"``, ``"0.80"`` or a number) at the column's decimals, within its bounds."""
     if value is None or value == "":
         if required:
             raise QualityError(400, code, "Valore obbligatorio.", field=field)
@@ -113,9 +111,7 @@ def parse_day(value, field, *, required=True, not_future=True, default=None):
 
 
 def parse_moment(value, field, *, required=False, default_now=True):
-    """A moment from the API: an ISO 8601 date and time (naive: Europe/Rome), or a day (today:
-    now; another day: noon); never in the future (two minutes of clock skew), never more than a
-    year back (400 ``invalid_date``). Absent: now (``default_now``) or None."""
+    """An ISO moment (naive: Europe/Rome) or a day (today: now, else noon), never future nor older than a year."""
     now = timezone.now()
     if value in (None, ""):
         if required:
