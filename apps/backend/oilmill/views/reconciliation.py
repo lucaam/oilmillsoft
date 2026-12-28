@@ -28,10 +28,9 @@ from ..services.audit import record as audit
 from ..services.common import iso, text
 from ..services.credits import CreditError, parse_day
 from ..spreadsheet import number_cell, text_cell
+from .common import paginate, paginate_rows
 from .credits import document_link_fields
 
-DEFAULT_PAGE_SIZE = 25
-MAX_PAGE_SIZE = 200
 EXPORT_MAX_ROWS = 5000
 BOM = "﻿"  # Excel opens a UTF-8 CSV with the right accents only with it
 ITEM_STATUSES = ("open", "resolved", "closed", "all")
@@ -45,12 +44,6 @@ def _int(request, name, *, default=None):
         return int(value)
     except (TypeError, ValueError):
         raise CreditError(400, "invalid_parameter", f"Parametro non valido: {name}.", field=name) from None
-
-
-def _paging(request):
-    page = max(1, _int(request, "page", default=1))
-    size = min(MAX_PAGE_SIZE, max(1, _int(request, "page_size", default=DEFAULT_PAGE_SIZE)))
-    return page, size
 
 
 def _filters(request):
@@ -87,21 +80,15 @@ class PartiteView(APIView):
 
     def get(self, request):
         filters = _filters(request)
-        page, size = _paging(request)
-        queryset = reconciliation.partite_queryset(**filters)
-        count = queryset.count()
-        start = (page - 1) * size
-        rows = reconciliation.partite_rows(queryset, offset=start, limit=size)
+        queryset = reconciliation.rows_queryset(reconciliation.partite_queryset(**filters))
+        response = paginate(self, request, queryset, reconciliation.partite_rows)
         campaign = filters["campaign"]
-        return Response({
-            "count": count,
-            "page": page,
-            "page_size": size,
-            "results": rows,
+        response.data.update({
             "sian_available": reconciliation_sian.AVAILABLE,
             "campaign": {"id": campaign.id, "label": campaign.label},
             "campaigns": [{"id": item.id, "label": item.label} for item in Campaign.objects.order_by("-start_date")],
         })
+        return response
 
 
 EXPORT_COLUMNS = (
@@ -139,7 +126,8 @@ class PartiteExportView(APIView):
 
     def get(self, request):
         filters = _filters(request)
-        rows = reconciliation.partite_rows(reconciliation.partite_queryset(**filters), limit=EXPORT_MAX_ROWS)
+        queryset = reconciliation.rows_queryset(reconciliation.partite_queryset(**filters))
+        rows = reconciliation.partite_rows(queryset[:EXPORT_MAX_ROWS])
         buffer = io.StringIO()
         writer = csv.writer(buffer, delimiter=";", lineterminator="\r\n")
         writer.writerow(EXPORT_COLUMNS)
@@ -224,7 +212,6 @@ class ItemsView(APIView):
             raise CreditError(400, "invalid_parameter", "Codice non valido.", field="code")
         customer_id = _int(request, "customer_id")
         older = _int(request, "older_than_days")
-        page, size = _paging(request)
         queryset = ReconciliationItem.objects.select_related("campaign", "customer", "ticket", "payment", "document",
                                                              "document__einvoice", "sale", "vegetation_water_container",
                                                              "retail_sale", "rt_daily_close", "closed_by")
@@ -237,16 +224,14 @@ class ItemsView(APIView):
         if older is not None:
             queryset = queryset.filter(detected_at__lt=timezone.now() - timedelta(days=max(0, older)))
         queryset = queryset.order_by("-detected_at", "-id")
-        count = queryset.count()
-        start = (page - 1) * size
         role = user_role(request.user)
         can_close = role in policy_role_set("reconciliation_close_roles")
         admin = role in ADMINS
         sian_confirm = role in policy_role_set("sian_confirm_roles")
-        rows = [_item_payload(item, can_close=can_close, admin=admin, sian_confirm=sian_confirm)
-                for item in queryset[start:start + size]]
-        return Response({"count": count, "page": page, "page_size": size, "results": rows,
-                         "sian_available": reconciliation_sian.AVAILABLE, "can_close": can_close})
+        response = paginate_rows(self, request, queryset, lambda item: _item_payload(
+            item, can_close=can_close, admin=admin, sian_confirm=sian_confirm))
+        response.data.update({"sian_available": reconciliation_sian.AVAILABLE, "can_close": can_close})
+        return response
 
 
 class ItemCloseView(APIView):

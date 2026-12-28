@@ -794,23 +794,27 @@ def _oil_kg(batch, density):
     return (liters * Decimal(batch.oil_density_kg_per_l or density)).quantize(CENT, rounding=ROUND_HALF_UP)
 
 
-def partite_rows(queryset, *, offset=0, limit=None):
-    """The rows of §5.3 for the partite of ``queryset`` (unsliced: the page is ``offset`` and
-    ``limit``), in a constant number of queries: olives, oil (corrected or not), the SIAN (or
-    ``{"available": false}``), the amount due (the credit, or the charges as an estimate), paid,
-    certified and the open items. Review C1, C2, C5: ``amount_to_certify`` (the delivery's gross
-    total, cash plus ``oil_value``), ``prices_include_vat`` and the certification delay
-    (``certification_delay_days``); all the amounts are gross."""
-    from . import credits as credits_service
-    from . import oil as oil_service
-    from . import pricing
-
-    page = (
+def rows_queryset(queryset):
+    """``queryset`` of partite with what ``partite_rows`` reads of each one."""
+    return (
         queryset.select_related("customer", "campaign", "batch")
         .annotate(first_weighing_at=Min("weighings__occurred_at"))
         .prefetch_related("weighings", Prefetch("charges", queryset=PartitaCharge.objects.select_related("item")))
     )
-    tickets = list(page[offset:offset + limit] if limit is not None else page[offset:])
+
+
+def partite_rows(tickets):
+    """The rows of §5.3 for ``tickets`` (of ``rows_queryset``), in a constant number of queries:
+    olives, oil (corrected or not), the SIAN (or ``{"available": false}``), the amount due (the
+    credit, or the charges as an estimate), paid, certified and the open items. Review C1, C2, C5:
+    ``amount_to_certify`` (the delivery's gross total, cash plus ``oil_value``),
+    ``prices_include_vat`` and the certification delay (``certification_delay_days``); all the
+    amounts are gross."""
+    from . import credits as credits_service
+    from . import oil as oil_service
+    from . import pricing
+
+    tickets = list(tickets)
     ids = [ticket.id for ticket in tickets]
     if not ids:
         return []

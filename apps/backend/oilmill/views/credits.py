@@ -61,10 +61,8 @@ from ..services.audit import record as audit
 from ..services.common import iso, quantize, text
 from ..services.credits import CreditError
 from ..spreadsheet import number_cell, text_cell
-from .common import flag, int_param
+from .common import flag, int_param, paginate, paginate_rows
 
-DEFAULT_PAGE_SIZE = 25
-MAX_PAGE_SIZE = 200
 PAYMENT_PROJECTION = (
     "id", "customer_id", "amount", "method", "received_on", "fiscal_document_id", "allocated", "unallocated", "warnings",
 )
@@ -73,28 +71,6 @@ DOCUMENT_PROJECTION = ("id", "kind", "number", "issued_on", "amount", "customer_
 # agreement notes are free texts that may name a person)
 CREDIT_PROJECTION = ("id", "ticket_id", "customer_id", "amount_due", "residual", "status", "due_date", "terms_basis")
 TERMS_PROJECTION = ("payment_terms_days", "vat_regime", "b2b", "kind")
-
-
-def _paging(request):
-    page = max(1, int_param(request, "page") or 1)
-    size = min(MAX_PAGE_SIZE, max(1, int_param(request, "page_size") or DEFAULT_PAGE_SIZE))
-    return page, size
-
-
-def _page(request, rows):
-    """Manual pagination of a list already in memory: ``{count, page, page_size, results}``."""
-    page, size = _paging(request)
-    start = (page - 1) * size
-    return {"count": len(rows), "page": page, "page_size": size, "results": rows[start:start + size]}
-
-
-def _page_queryset(request, queryset, serialize):
-    """The pagination of a queryset in the database (the count and one page of rows, whatever
-    the total): ``{count, page, page_size, results}``."""
-    page, size = _paging(request)
-    start = (page - 1) * size
-    return {"count": queryset.count(), "page": page, "page_size": size,
-            "results": [serialize(row) for row in queryset[start:start + size]]}
 
 
 def _campaign_param(request, *, default_current=False):
@@ -275,18 +251,15 @@ class CreditsView(APIView):
     permission_classes = [roles_required(*STAFF)]
 
     def get(self, request):
-        return Response(self._list(request))
-
-    def _list(self, request):
         rows = credit_rows(request)
-        body = _page(request, rows)
-        body["vat_included"] = True  # every amount is gross (review C2)
-        body["totals"] = {
+        response = paginate(self, request, rows, list)
+        response.data["vat_included"] = True  # every amount is gross (review C2)
+        response.data["totals"] = {  # of every row, not of the page
             "residual": text(sum((quantize(row["residual"]) for row in rows), quantize(0))),
             "overdue": text(sum((quantize(row["overdue_residual"]) for row in rows), quantize(0))),
             "customers_overdue": sum(1 for row in rows if row["overdue_days"] > 0),
         }
-        return body
+        return response
 
 
 def credit_rows(request):
@@ -526,7 +499,7 @@ class PaymentsView(APIView):
             queryset = queryset.filter(received_on=credits.parse_day(request.query_params["date"], "date", allow_future=True))
         if flag(request, "without_document"):
             queryset = _undocumented(queryset)
-        return Response(_page_queryset(request, queryset.order_by("-received_on", "-id"), payment_payload))
+        return paginate_rows(self, request, queryset.order_by("-received_on", "-id"), payment_payload)
 
     @idempotent(projection=PAYMENT_PROJECTION)
     def post(self, request):
@@ -746,7 +719,7 @@ class FiscalDocumentsView(APIView):
         if term:
             queryset = queryset.filter(Q(number__icontains=term) | Q(customer__customer_number__icontains=term)
                                        | Q(customer__full_name__icontains=term))
-        return Response(_page_queryset(request, queryset.order_by("-issued_on", "-id"), document_payload))
+        return paginate_rows(self, request, queryset.order_by("-issued_on", "-id"), document_payload)
 
     @idempotent(projection=DOCUMENT_PROJECTION)
     def post(self, request):

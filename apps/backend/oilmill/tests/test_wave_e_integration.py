@@ -292,9 +292,9 @@ def test_the_payments_are_listed_a_page_at_a_time_from_the_database(client):
     office = login(client, R.ROLE_OFFICE)
     with CaptureQueriesContext(connection) as queries:
         body = office.get("/api/v1/payments/", {"customer_id": customer.id, "page": 3, "page_size": 10}).json()
-    assert (body["count"], body["page"], len(body["results"])) == (25, 3, 5)
+    assert (body["count"], body["next"], len(body["results"])) == (25, None, 5)
     selects = [query["sql"] for query in queries.captured_queries if 'FROM "oilmill_payment"' in query["sql"]]
-    assert any("LIMIT 10 OFFSET 20" in sql for sql in selects)
+    assert any("LIMIT 5 OFFSET 20" in sql for sql in selects)  # the last page: its 5 rows, from the database
     assert not any("LIMIT 500" in sql for sql in selects)
 
 

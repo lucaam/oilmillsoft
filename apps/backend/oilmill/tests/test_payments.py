@@ -128,6 +128,16 @@ def test_ac12_the_cash_window_runs_before_and_after_the_day_of_the_payment(offic
                                                               (today + timedelta(days=7)).isoformat())
 
 
+def test_the_payments_list_has_the_standard_pagination(office):
+    customer = CustomerFactory()
+    for _ in range(3):
+        PaymentFactory(customer=customer, method="pos")
+    body = office.get("/api/v1/payments/", {"customer_id": customer.id, "page": 2, "page_size": 2}).json()
+    assert sorted(body) == ["count", "next", "previous", "results"]
+    assert (body["count"], len(body["results"]), body["next"]) == (3, 1, None)
+    assert body["previous"] == f"http://testserver/api/v1/payments/?customer_id={customer.id}&page_size=2"
+
+
 def test_ac12_cash_outside_the_window_is_not_suspect(office):
     customer = CustomerFactory()
     PaymentFactory(customer=customer, amount=D("3000.00"), received_on=timezone.localdate() - timedelta(days=8))

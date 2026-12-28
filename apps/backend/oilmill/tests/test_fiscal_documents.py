@@ -227,6 +227,16 @@ def test_the_commercial_document_of_a_counter_sale_is_paid_by_the_sale(office):
                                        "status": "confirmed"}]
 
 
+def test_the_documents_list_has_the_standard_pagination(office):
+    customer = CustomerFactory()
+    for _ in range(3):
+        FiscalDocumentFactory(customer=customer)
+    body = office.get("/api/v1/fiscal-documents/", {"customer_id": customer.id, "page_size": 2}).json()
+    assert sorted(body) == ["count", "next", "previous", "results"]
+    assert (body["count"], len(body["results"]), body["previous"]) == (3, 2, None)
+    assert body["next"] == f"http://testserver/api/v1/fiscal-documents/?customer_id={customer.id}&page=2&page_size=2"
+
+
 def test_the_list_costs_the_same_queries_with_1_and_20_documents(office):
     def queries():
         with CaptureQueriesContext(connection) as captured:

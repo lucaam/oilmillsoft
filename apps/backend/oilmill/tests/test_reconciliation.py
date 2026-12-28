@@ -221,6 +221,20 @@ def test_p09_an_estimate_without_a_credit_and_the_corrected_oil(client):
     assert row["amount_due"] == "37.50"  # 250 kg at the configured 0.15 €/kg
 
 
+def test_the_reconciliation_lists_have_the_standard_pagination(client):
+    office = login(client, R.ROLE_OFFICE)
+    for _ in range(3):
+        collected_partita()
+        _unmatched_document(CustomerFactory())
+    partite = office.get("/api/v1/reconciliation/partite/", {"page_size": 2}).json()
+    assert sorted(partite) == ["campaign", "campaigns", "count", "next", "previous", "results", "sian_available"]
+    assert (partite["count"], len(partite["results"]), partite["previous"]) == (3, 2, None)
+    assert partite["next"] == "http://testserver/api/v1/reconciliation/partite/?page=2&page_size=2"
+    items = office.get("/api/v1/reconciliation/items/", {"page": 2, "page_size": 2, "code": "DOCUMENT_UNMATCHED"}).json()
+    assert sorted(items) == ["can_close", "count", "next", "previous", "results", "sian_available"]
+    assert (items["count"], len(items["results"]), items["next"]) == (3, 1, None)
+
+
 def test_p09_the_same_queries_with_1_and_20_partite(client):
     office = login(client, R.ROLE_OFFICE)
 

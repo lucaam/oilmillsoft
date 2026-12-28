@@ -544,6 +544,16 @@ def test_the_credits_list_by_customer_with_filters(office):
     assert AuditEvent.objects.get(event_type="credits.exported").payload == {"rows": 2, "status": "with_residual", "campaign": None}
 
 
+def test_the_credits_list_has_the_standard_pagination_and_totals_of_every_page(office):
+    for amount in ("10.00", "20.00", "30.00"):
+        PartitaCreditFactory(amount_due=D(amount), due_date=timezone.localdate() + timedelta(days=4))
+    body = office.get("/api/v1/credits/", {"page": 2, "page_size": 2}).json()
+    assert sorted(body) == ["count", "next", "previous", "results", "totals", "vat_included"]
+    assert (body["count"], len(body["results"]), body["next"]) == (3, 1, None)
+    assert body["previous"] == "http://testserver/api/v1/credits/?page_size=2"
+    assert body["totals"] == {"residual": "60.00", "overdue": "0.00", "customers_overdue": 0}
+
+
 def test_the_credits_list_costs_the_same_queries_with_1_and_20_customers(office):
     def queries():
         with CaptureQueriesContext(connection) as captured:
