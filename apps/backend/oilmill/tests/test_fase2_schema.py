@@ -503,8 +503,8 @@ def test_publish_after_commit_sends_ids_and_states_only_once_committed(monkeypat
     assert pushed == []  # no push unless asked
 
     with django_capture_on_commit_callbacks(execute=True):
-        realtime.publish_after_commit("operations", {"event": "x", "id": 1}, push=True)
-    assert pushed == [{"event": "x", "id": 1}]
+        realtime.publish_after_commit("operations", {"event": "weighing.created", "id": 1}, push=True)
+    assert pushed == [{"event": "weighing.created", "id": 1}]
 
 
 def test_publish_after_commit_never_raises_when_redis_is_down(monkeypatch, django_capture_on_commit_callbacks):
@@ -513,7 +513,7 @@ def test_publish_after_commit_never_raises_when_redis_is_down(monkeypatch, djang
     monkeypatch.setattr(realtime, "get_channel_layer", lambda: _Layer([], fail=True))
     monkeypatch.setattr("oilmill.push_notifications.send_push_event", lambda payload: 1 / 0)
     with django_capture_on_commit_callbacks(execute=True) as callbacks:
-        realtime.publish_after_commit("operations", {"event": "x", "id": 1}, push=True)
+        realtime.publish_after_commit("operations", {"event": "weighing.created", "id": 1}, push=True)
     assert len(callbacks) == 1  # it ran, and swallowed both failures
 
 

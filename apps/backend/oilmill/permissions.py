@@ -29,6 +29,8 @@ QUEUE_OPERATORS = STAFF + (TABLET,)
 INTAKE = STAFF + (FORKLIFT,)
 CUSTOMER_READERS = STAFF + (TABLET, FORKLIFT)
 ALL_ROLES = STAFF + (TABLET, FORKLIFT, VIEWER)
+# the roles that receive web pushes: never the viewer
+PUSH_ROLES = STAFF + (TABLET, FORKLIFT)
 
 
 def user_role(user):
@@ -69,6 +71,20 @@ def roles_required(*roles, read=()):
         (RolePermission,),
         {"roles": tuple(roles), "read_roles": tuple(read)},
     )
+
+
+class PushRoles(RolePermission):
+    """Web push: subscribing and the test push are for ``PUSH_ROLES`` only. Every role may read
+    whether push is on (GET) and remove its own subscriptions (DELETE): a viewer learns that it
+    receives none and can drop a row it subscribed before."""
+
+    roles = PUSH_ROLES
+    read_roles = (VIEWER,)
+
+    def has_permission(self, request, view):
+        if request.method == "DELETE":
+            return user_role(request.user) is not None
+        return super().has_permission(request, view)
 
 
 # Wave G (docs/specs/parere-ondata-g.md §0, G0-7): the capabilities of the four packages, the server
