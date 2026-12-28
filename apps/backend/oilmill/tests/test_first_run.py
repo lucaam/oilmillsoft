@@ -112,7 +112,7 @@ def test_every_new_account_starts_with_its_roles_notifications(client):
     )
     assert response.status_code == 201, response.content
     assert User.objects.get(username="banco").profile.notification_preferences == [
-        "customer.created", "weighing.created", "weighing.updated",
+        "customer.created", "weighing.created", "weighing.updated", "queue.updated",  # queue.updated: "Partita 12 pronta"
     ]
     # an account made from the shell (createsuperuser)
     shell = User.objects.create_superuser("cli", "cli@example.com", "Frantoio-2026!")
