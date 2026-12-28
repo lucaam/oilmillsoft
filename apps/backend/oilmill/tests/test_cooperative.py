@@ -3,11 +3,13 @@ book and the shares, the commitments, the members' deliveries (contribution or s
 the advances and balances, the payments with the invoice on the member's behalf, the ristorni, the prevalence,
 the permissions by role and the privacy. Acceptance criteria C-01...C-10."""
 
+import importlib
 import json
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 
 import pytest
+from django.apps import apps as django_apps
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
@@ -38,6 +40,7 @@ from oilmill.services.weighings import LifecycleError
 from oilmill.tests import sian_helpers
 from oilmill.tests.factories import OilAnalysisFactory, OilSampleFactory, OliveIntakeFactory, UserFactory
 from oilmill.tests.whc_helpers import (
+    FIX_SEED,
     NOW,
     REASON,
     RESOLUTION,
@@ -1095,6 +1098,24 @@ def test_c10_the_references_of_the_invoice_on_behalf_and_of_the_ristorni_follow_
     draft = EInvoice.objects.get(pk=warnings[0]["einvoice_id"])
     assert "per conto del socio conferente (art. 34, c. 7, DPR 633/72)" in " ".join(issue._causale(draft, date(2026, 12, 31)))
     assert "(art. 133, c. 6, D.Lgs. 10/2026)" in " ".join(issue._causale(draft, date(2027, 1, 2)))
+
+
+def test_the_withholding_row_from_2021_names_the_qualified_participations_too():
+    notes = importlib.import_module("oilmill.migrations.0146_coop_withholding_qualified_notes")
+    row = RegulatoryThreshold.objects.get(code="COOP_RISTORNO_WITHHOLDING_PERCENT", valid_from=date(2021, 1, 1))
+    seeded = FIX_SEED.ROW["notes"]
+    RegulatoryThreshold.objects.filter(pk=row.pk).update(notes=seeded)
+    notes.forwards(django_apps, None)
+    row.refresh_from_db()
+    assert "esclusi gli imprenditori dell'art. 65 c. 1 TUIR e i titolari di partecipazioni qualificate (art. 67 c. 1 " \
+           "lett. c TUIR)" in row.notes
+    notes.backwards(django_apps, None)
+    row.refresh_from_db()
+    assert row.notes == seeded
+    # notes edited by hand are left alone
+    RegulatoryThreshold.objects.filter(pk=row.pk).update(notes="Note del commercialista")
+    notes.forwards(django_apps, None)
+    assert RegulatoryThreshold.objects.get(pk=row.pk).notes == "Note del commercialista"
 
 
 def test_the_member_invoice_passes_the_checks_of_the_generation_for_a_non_exempt_member():
