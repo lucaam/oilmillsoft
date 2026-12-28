@@ -16,6 +16,8 @@ from .partita import first_weighing
 KG = Decimal("0.001")
 LITERS = Decimal("0.01")
 RATE = Decimal("0.01")  # kg/h, kg/day and L/h, like AppConfiguration.expected_kg_per_hour
+MEASURED_MIN = 3  # millings measured before their average replaces the configured minutes
+MEASURED_RECENT = 20
 
 
 def _minutes_between(start_dt, end_dt):
@@ -32,6 +34,15 @@ def _avg_or_default(values, default_value):
     if not cleaned:
         return float(default_value)
     return round(sum(cleaned) / len(cleaned), 1)
+
+
+def _estimate(values, configured, default):
+    """``(minutes, source)``: the average of the latest measures once there are ``MEASURED_MIN`` of them,
+    else the configured minutes."""
+    recent = [value for value in values if value is not None][:MEASURED_RECENT]
+    if len(recent) >= MEASURED_MIN:
+        return round(sum(recent) / len(recent), 1), "measured"
+    return float(configured or default), "configured"
 
 
 def _rate(quantity, hours):
@@ -56,7 +67,9 @@ def build_operations_insights(now=None):
     first_delivery = {t.id: first_weighing(t) for t in tickets}
     batch_first_delivery = {b.id: first_weighing(b.ticket) for b in batches if b.ticket}
 
-    weighing_to_queue = [_minutes_between(first_delivery[t.id].occurred_at, t.created_at) for t in tickets if first_delivery[t.id]]
+    # latest first: the estimates average the recent operations
+    weighing_to_queue = [_minutes_between(first_delivery[t.id].occurred_at, t.created_at)
+                         for t in sorted(tickets, key=lambda t: t.created_at, reverse=True) if first_delivery[t.id]]
     queue_to_milling = [_minutes_between(b.ticket.created_at, b.started_at) for b in batches if b.ticket and b.started_at]
     milling_duration = [_minutes_between(b.started_at, b.completed_at) for b in batches if b.started_at and b.completed_at]
     total_cycle = [
@@ -70,9 +83,9 @@ def build_operations_insights(now=None):
     avg_queue_to_milling_actual = _avg_or_default(queue_to_milling, 25)
     avg_milling_minutes_actual = _avg_or_default(milling_duration, 50)
 
-    avg_weighing_to_queue = float(getattr(config, "expected_weighing_to_queue_minutes", avg_weighing_to_queue_actual) or avg_weighing_to_queue_actual)
-    avg_queue_to_milling = float(getattr(config, "expected_queue_to_milling_minutes", avg_queue_to_milling_actual) or avg_queue_to_milling_actual)
-    avg_milling_minutes = float(getattr(config, "expected_milling_minutes", avg_milling_minutes_actual) or avg_milling_minutes_actual)
+    avg_weighing_to_queue, weighing_to_queue_source = _estimate(weighing_to_queue, config.expected_weighing_to_queue_minutes, 15)
+    avg_queue_to_milling, queue_to_milling_source = _estimate(queue_to_milling, config.expected_queue_to_milling_minutes, 25)
+    avg_milling_minutes, milling_source = _estimate(milling_duration, config.expected_milling_minutes, 50)
     avg_cycle_minutes = _avg_or_default(total_cycle, avg_weighing_to_queue + avg_queue_to_milling + avg_milling_minutes)
 
     completed_with_duration = [
@@ -176,6 +189,8 @@ def build_operations_insights(now=None):
             "throughput_liters_per_hour_actual": throughput_lph_actual,
             "expected_kg_per_hour": decimal_text(getattr(config, "expected_kg_per_hour", 0), RATE),
             "expected_kg_per_day": decimal_text(getattr(config, "expected_kg_per_day", 0), RATE),
+            "estimates_source": {"weighing_to_queue": weighing_to_queue_source, "queue_to_milling": queue_to_milling_source,
+                                 "milling": milling_source},
         },
         "queue_snapshot": {
             "queued": len(queued_tickets),

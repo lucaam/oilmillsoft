@@ -545,3 +545,41 @@ def test_advance_never_writes_back_the_oil_recorded_while_it_waited():
     batch.refresh_from_db()
     assert batch.completed_at is not None
     assert (batch.oil_liters, batch.oil_kg, batch.oil_measured_unit) == (Decimal("41.25"), Decimal("37.79"), "l")
+
+
+# --- the estimates use the measured millings once there are enough ----------------------------------
+
+
+def _done(minutes, *, ago_hours=1):
+    end = timezone.now() - timedelta(hours=ago_hours)
+    ticket = QueueTicketFactory(status=QueueTicket.STATUS_COMPLETED)
+    MillingBatch.objects.create(ticket=ticket, started_at=end - timedelta(minutes=minutes), completed_at=end)
+
+
+def test_the_estimates_take_the_average_of_the_recent_millings_over_the_configured_minutes():
+    _capacity(1)
+    config = AppConfiguration.get_current()
+    config.expected_milling_minutes = 60
+    config.save()
+    for hours, minutes in ((1, 30), (3, 30), (5, 36)):
+        _done(minutes, ago_hours=hours)
+    waiting = QueueTicketFactory(status=QueueTicket.STATUS_QUEUED)
+    now = timezone.now()
+
+    insights = build_operations_insights(now=now)
+
+    assert (insights["kpis"]["avg_milling_minutes"], insights["kpis"]["estimates_source"]["milling"]) == (32.0, "measured")
+    [prediction] = [p for p in insights["predictions"] if p["ticket_id"] == waiting.id]
+    assert prediction["estimated_end_at"] == (now + timedelta(minutes=32)).isoformat()
+
+
+def test_with_few_measured_millings_the_estimates_keep_the_configured_minutes():
+    config = AppConfiguration.get_current()
+    config.expected_milling_minutes = 60
+    config.save()
+    _done(30)
+    _done(30, ago_hours=2)
+
+    kpis = build_operations_insights()["kpis"]
+
+    assert (kpis["avg_milling_minutes"], kpis["avg_milling_minutes_actual"], kpis["estimates_source"]["milling"]) == (60.0, 30.0, "configured")
