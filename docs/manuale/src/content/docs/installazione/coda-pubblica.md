@@ -28,7 +28,8 @@ e dopo 5 risposte sbagliate il link resta bloccato per un'ora. Cosa vedono i cli
 
 ## La TV della coda
 
-1. Sul PC o sul dispositivo collegato alla TV apri `http://<server>/public_queue` a schermo intero.
+1. Sul PC o sul dispositivo collegato alla TV apri `https://<server>/public_queue` (in HTTP
+   semplice `http://<server>/public_queue`) a schermo intero.
 2. Controlla che ogni partita in coda mostri il suo QR.
 3. Inquadra un QR con un telefono: deve aprire `OILMILL_PUBLIC_BASE_URL` seguito da `/public/weighing?t=...`.
 
@@ -59,9 +60,10 @@ parla direttamente con i servizi `web` e `backend` sulla rete di Docker:
 | tutto il resto | l'interfaccia, dal servizio `web` |
 
 Le API pubbliche hanno un limite di 20 richieste al secondo per IP (con 20 di margine). Il proxy
-passa al backend l'IP del client in `X-Forwarded-For`: il backend ne legge uno solo
-(`OILMILL_NUM_PROXIES=1`), così i limiti per IP restano per cliente. Se metti un altro proxy
-davanti a questo, l'IP che arriva al backend diventa quello del proxy.
+scrive in `X-Forwarded-For` solo l'IP del client, al posto di quello che riceve: con un solo
+indirizzo nell'header il backend usa quello, sia con `OILMILL_NUM_PROXIES=1` sia con il `2`
+dell'override HTTPS, così i limiti per IP restano per cliente. Se metti un altro proxy davanti a
+questo, l'IP che arriva al backend diventa quello del proxy.
 
 Dall'esterno l'interfaccia si apre, ma l'accesso con utente e password non funziona: le API
 interne rispondono 404.
@@ -92,7 +94,7 @@ interne rispondono 404.
    - metti in `OILMILL_PUBLIC_BASE_URL` l'indirizzo pubblico (`https://coda.example.it`): i QR
      della TV e delle ricevute puntano lì.
 
-   Poi applica con `docker compose -f docker-compose.prod.yml --env-file .env up -d`.
+   Poi applica con `docker compose up -d`.
 
 ### Verificare
 
@@ -108,7 +110,7 @@ Da una rete esterna (per esempio un telefono senza WiFi del frantoio):
 1. Togli l'inoltro della porta sul router.
 2. Ferma il proxy: `docker rm -f oilmill-public`.
 3. Rimetti in `OILMILL_PUBLIC_BASE_URL` l'indirizzo della LAN, togli il nome pubblico da
-   `OILMILL_ALLOWED_HOSTS` e applica con `up -d`.
+   `OILMILL_ALLOWED_HOSTS` e applica con `docker compose up -d`.
 
 :::caution
 Le ricevute già stampate contengono il QR con l'indirizzo pubblico che valeva al momento della
@@ -116,4 +118,3 @@ stampa: dopo il ritorno indietro quei QR non funzionano più fuori dalla LAN.
 :::
 
 Le regole di privacy delle pagine pubbliche sono in `docs/public-queue-and-privacy.md`.
-<!-- DA VERIFICARE: docs/public-queue-and-privacy.md descrive ancora lo sblocco con l'anno di nascita su /api/v1/public-queue/unlock/; il codice usa la data completa su /api/v1/public/links/<token>/unlock/. -->
