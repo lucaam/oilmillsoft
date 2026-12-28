@@ -10,6 +10,7 @@ import { invalidateOilSettings } from '../features/oil/oilSettings'
 import MillLegalDataPanel from '../features/bottling/MillLegalDataPanel'
 import MillEInvoiceDataPanel from '../features/einvoicing/MillEInvoiceDataPanel'
 import { DecimalInput, ErrorAlert, Page, notify } from '../ui'
+import BrandingSection from './settings/BrandingSection'
 
 const defaultSettings = {
   box_tare_kg: '5.500',
@@ -106,6 +107,7 @@ export default function SettingsPage({ user, refreshUser }) {
   const [appLoaded, setAppLoaded] = useState(false)
 
   const [appSettings, setAppSettings] = useState(OPERATIONAL_FIELDS)
+  const [appData, setAppData] = useState(null) // the GET /app-settings/ as it came: the branding's
   const [appLoading, setAppLoading] = useState(true)
   const [appSaving, setAppSaving] = useState(false)
   const [appError, setAppError] = useState('')
@@ -136,7 +138,9 @@ export default function SettingsPage({ user, refreshUser }) {
     setAppLoading(true)
     setAppError('')
     try {
-      setAppSettings(toOperationalForm(await apiFetch('/app-settings/')))
+      const data = await apiFetch('/app-settings/')
+      setAppData(data)
+      setAppSettings(toOperationalForm(data))
       setAppLoaded(true)
     } catch (err) {
       setAppError(describeError(err, t('settings.operational_load_failed')))
@@ -291,6 +295,10 @@ export default function SettingsPage({ user, refreshUser }) {
 
       {isMillSettingsAdmin && (
         <>
+          <Paper withBorder p="lg" maw={1100}>
+            <BrandingSection settings={appData ?? (appError && !appLoaded ? {} : null)} onSaved={setAppData} />
+          </Paper>
+
           <Paper withBorder p="lg" maw={1100}>
             <form onSubmit={handleSave} noValidate>
               <Stack gap="md">

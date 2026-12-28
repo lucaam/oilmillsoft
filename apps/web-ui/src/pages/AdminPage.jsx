@@ -1,15 +1,13 @@
 import { useEffect, useState } from 'react'
 import { Trans, useTranslation } from 'react-i18next'
-import { Button, Checkbox, Code, FileInput, Group, Image, NativeSelect, Paper, PasswordInput, Radio, Stack, Text, TextInput, Textarea, Title } from '@mantine/core'
-import { IconLock, IconSearch, IconTrash, IconUpload } from '@tabler/icons-react'
+import { Button, Checkbox, Code, Group, NativeSelect, Paper, PasswordInput, Radio, Stack, Text, TextInput, Textarea, Title } from '@mantine/core'
+import { IconLock, IconSearch } from '@tabler/icons-react'
 import { apiFetch, describeError } from '../lib/api'
 import { EmptyState, ErrorAlert, Notice, Page, notify, useTabParam } from '../ui'
+import BrandingSection from './settings/BrandingSection'
 
 // Labels in admin.scale.transport.<value>.{title,desc,hint}
 const TRANSPORT_OPTIONS = ['tcp_listen', 'tcp_connect', 'serial']
-
-// The backend accepts these logo formats only (no SVG: it could carry script).
-const LOGO_TYPES = 'image/png,image/jpeg,image/webp,image/gif'
 
 const defaultScale = {
   transport_mode: 'tcp_listen',
@@ -42,13 +40,6 @@ const defaultOidc = {
   oidc_default_role: '',
   // no built-in map: an empty one gives nobody a role (the old defaults were too permissive)
   oidc_role_map: '{}',
-}
-
-const defaultBranding = {
-  mill_name: 'OilMill',
-  mill_logo_url: '',
-  mill_logo_file: null,
-  clear_mill_logo: false,
 }
 
 const defaultNotifications = {
@@ -118,9 +109,9 @@ export default function AdminPage({ user }) {
   const [notificationsSaving, setNotificationsSaving] = useState(false)
   const [notificationsError, setNotificationsError] = useState('')
 
-  const [branding, setBranding] = useState(defaultBranding)
-  const [brandingSaving, setBrandingSaving] = useState(false)
-  const [brandingError, setBrandingError] = useState('')
+  // the GET /app-settings/ as it came, for the branding section; the load's failure
+  const [appData, setAppData] = useState(null)
+  const [loadError, setLoadError] = useState('')
 
   // Loaded once, when the page opens: a language switch (a new `t`) must not reload the forms
   // and discard unsaved edits.
@@ -135,12 +126,7 @@ export default function AdminPage({ user }) {
     setAppLoading(true)
     try {
       const d = await apiFetch('/app-settings/')
-      setBranding({
-        mill_name: d.mill_name || 'OilMill',
-        mill_logo_url: d.mill_logo_url || '',
-        mill_logo_file: null,
-        clear_mill_logo: false,
-      })
+      setAppData(d)
       setSecretsSet({
         oidc_client_secret: Boolean(d.oidc_client_secret_is_set),
         notification_smtp_password: Boolean(d.notification_smtp_password_is_set),
@@ -176,7 +162,7 @@ export default function AdminPage({ user }) {
         notification_sms_sender: d.notification_sms_sender || '',
       })
     } catch (e) {
-      setBrandingError(describeError(e, t('admin.load_failed')))
+      setLoadError(describeError(e, t('admin.load_failed')))
     } finally {
       setAppLoading(false)
     }
@@ -279,34 +265,6 @@ export default function AdminPage({ user }) {
     } catch (err) { setNotificationsError(describeError(err, t('admin.notifications.save_failed'))) } finally { setNotificationsSaving(false) }
   }
 
-  const handleBrandingSave = async (e) => {
-    e.preventDefault()
-    setBrandingError('')
-    setBrandingSaving(true)
-    try {
-      let body = { mill_name: branding.mill_name || 'OilMill' }
-      if (branding.mill_logo_file || branding.clear_mill_logo) {
-        body = new FormData()
-        body.append('mill_name', branding.mill_name || 'OilMill')
-        if (branding.mill_logo_file) body.append('mill_logo', branding.mill_logo_file)
-        if (branding.clear_mill_logo) body.append('clear_mill_logo', 'true')
-      }
-      const data = await apiFetch('/app-settings/', { method: 'PATCH', body })
-      setBranding({
-        mill_name: data.mill_name || 'OilMill',
-        mill_logo_url: data.mill_logo_url || '',
-        mill_logo_file: null,
-        clear_mill_logo: false,
-      })
-      window.dispatchEvent(new CustomEvent('oilmill:refresh-branding'))
-      notify.success(t('admin.branding.saved'))
-    } catch (err) {
-      setBrandingError(describeError(err, t('admin.branding.save_failed')))
-    } finally {
-      setBrandingSaving(false)
-    }
-  }
-
   if (!isAdmin) {
     return (
       <Page title={t('nav.admin')}>
@@ -320,39 +278,8 @@ export default function AdminPage({ user }) {
   const setNotificationField = (key) => (event) => setNotifications({ ...notifications, [key]: event.currentTarget.value })
   const secretProps = (field) => ({ placeholder: secretPlaceholder(field), description: secretHint(field) })
 
-  const brandingTab = (
-    <form onSubmit={handleBrandingSave} noValidate>
-      <Stack gap="md">
-        <ErrorAlert error={brandingError} data-test-subj="admin-branding-error" />
-        <Section title={t('admin.branding.title')} description={t('admin.branding.description')}>
-          <TextInput label={t('admin.branding.name')} value={branding.mill_name} onChange={(event) => setBranding({ ...branding, mill_name: event.currentTarget.value })} placeholder="OilMill" data-test-subj="admin-mill-name" />
-          <FileInput
-            label={t('admin.branding.logo')}
-            description={t('admin.branding.logo_help')}
-            placeholder={t('admin.branding.logo_prompt')}
-            accept={LOGO_TYPES}
-            leftSection={<IconUpload size={16} />}
-            clearable
-            value={branding.mill_logo_file}
-            onChange={(file) => setBranding({ ...branding, mill_logo_file: file || null, clear_mill_logo: false })}
-            fileInputProps={{ 'data-test-subj': 'admin-mill-logo' }}
-          />
-          {branding.mill_logo_url && !branding.clear_mill_logo && (
-            <Stack gap={4}>
-              <Text size="sm" fw={500}>{t('admin.branding.current_logo')}</Text>
-              <Group gap="md">
-                <Image src={branding.mill_logo_url} alt={t('admin.branding.logo')} h={64} w="auto" fit="contain" radius="sm" />
-                <Button variant="subtle" color="red" leftSection={<IconTrash size={16} />} onClick={() => setBranding({ ...branding, clear_mill_logo: true, mill_logo_file: null })} data-test-subj="admin-remove-logo">
-                  {t('admin.branding.remove_logo')}
-                </Button>
-              </Group>
-            </Stack>
-          )}
-        </Section>
-        <SaveBar loading={brandingSaving} label={t('admin.branding.save')} testSubj="admin-branding-save" />
-      </Stack>
-    </form>
-  )
+  // a failed read leaves the defaults to edit, as the other tabs do
+  const brandingTab = <BrandingSection settings={appData ?? (loadError ? {} : null)} onSaved={setAppData} />
 
   const scaleTab = (
     <form onSubmit={handleScaleSave} noValidate>
@@ -535,6 +462,7 @@ export default function AdminPage({ user }) {
       tab={tab}
       onTabChange={setTab}
     >
+      <ErrorAlert error={loadError} data-test-subj="admin-load-error" />
       <Paper withBorder p="lg" maw={1100}>{content}</Paper>
     </Page>
   )

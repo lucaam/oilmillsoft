@@ -152,6 +152,22 @@ describe('SettingsPage, the mill settings', { timeout: 20_000 }, () => {
     expect(screen.getByTestId('settings-operational-save')).toBeDisabled()
   })
 
+  it("lets an administrator rename the mill and tells the shell to reload its branding", async () => {
+    const refreshed = vi.fn()
+    window.addEventListener('oilmill:refresh-branding', refreshed)
+    try {
+      renderPage()
+      const name = await screen.findByTestId('admin-mill-name')
+      expect(name).toHaveValue('Frantoio')
+      fireEvent.change(name, { target: { value: 'Frantoio del Colle' } })
+      fireEvent.click(screen.getByTestId('admin-branding-save'))
+      await waitFor(() => expect(refreshed).toHaveBeenCalledTimes(1))
+      expect(writes('PATCH', '/app-settings/')).toEqual([{ method: 'PATCH', path: '/app-settings/', body: { mill_name: 'Frantoio del Colle' } }])
+    } finally {
+      window.removeEventListener('oilmill:refresh-branding', refreshed)
+    }
+  })
+
   it('mounts the legal and e-invoicing data of the mill for the administrators', async () => {
     renderPage()
     expect(await screen.findByTestId('legal-panel-marker')).toBeInTheDocument()
@@ -166,6 +182,7 @@ describe('SettingsPage, the personal preferences', { timeout: 20_000 }, () => {
     expect(screen.queryByTestId('settings-operational-save')).toBeNull()
     expect(screen.queryByTestId('settings-weighing-save')).toBeNull()
     expect(screen.queryByTestId('legal-panel-marker')).toBeNull()
+    expect(screen.queryByTestId('admin-mill-name')).toBeNull()
     expect(calls).toEqual([])
   })
 

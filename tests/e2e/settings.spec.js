@@ -37,6 +37,27 @@ test.describe('Impostazioni', () => {
   })
 })
 
+test.describe('Impostazioni: marchio', () => {
+  test("un amministratore rinomina il frantoio dalle impostazioni e la barra lo mostra", async ({ page }) => {
+    await loginAs(page, 'admin')
+    const stored = await (await page.request.get('/api/v1/app-settings/')).json()
+    const millName = `Frantoio E2E ${Date.now().toString().slice(-6)}`
+    try {
+      await page.goto('/settings')
+      const name = page.locator('[data-test-subj="admin-mill-name"]')
+      await expect(name).toHaveValue(stored.mill_name)
+      await name.fill(millName)
+      const saved = page.waitForResponse((response) => response.url().includes('/api/v1/app-settings/') && response.request().method() === 'PATCH')
+      await page.locator('[data-test-subj="admin-branding-save"]').click()
+      expect((await saved).status()).toBe(200)
+      await expect(page.locator('[data-test-subj="shell-brand"]')).toContainText(millName)
+    } finally {
+      const restored = await page.request.patch('/api/v1/app-settings/', { data: { mill_name: stored.mill_name }, headers: await csrfHeaders(page.request) })
+      expect(restored.ok(), 'restore the mill name').toBeTruthy()
+    }
+  })
+})
+
 // H3 – Tara per cassetta: impostando 6,000 l'anteprima della pesata manuale usa 6,000 a cassetta.
 // uses manual-weighing-tare-preview (conservato da WP6, vedi spec §5.3 WP4).
 test.describe('H3: Tara per cassetta', () => {

@@ -117,7 +117,8 @@ describe('AdminPage', { timeout: 20_000 }, () => {
     window.addEventListener('oilmill:refresh-branding', refreshed)
     try {
       renderPage()
-      const name = screen.getByTestId('admin-mill-name')
+      // the fields come with the stored values
+      const name = await screen.findByTestId('admin-mill-name')
       await waitFor(() => expect(name).toHaveValue('Frantoio'))
       fireEvent.change(name, { target: { value: 'Frantoio Nuovo' } })
       fireEvent.click(screen.getByTestId('admin-branding-save'))
@@ -133,7 +134,7 @@ describe('AdminPage', { timeout: 20_000 }, () => {
   it('sends a new logo as a file, with the name', async () => {
     const calls = server()
     renderPage()
-    await waitFor(() => expect(screen.getByTestId('admin-mill-name')).toHaveValue('Frantoio'))
+    expect(await screen.findByTestId('admin-mill-name')).toHaveValue('Frantoio')
     const logo = new File([new Uint8Array([137, 80, 78, 71])], 'logo.png', { type: 'image/png' })
     fireEvent.change(screen.getByTestId('admin-mill-logo'), { target: { files: [logo] } })
     fireEvent.click(screen.getByTestId('admin-branding-save'))
