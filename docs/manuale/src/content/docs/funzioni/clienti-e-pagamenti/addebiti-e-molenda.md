@@ -168,6 +168,11 @@ L'annullamento è rifiutato se:
 - il frantoio ha già usato l'olio della molenda e la botte andrebbe sotto zero;
 - gli addebiti sono in una fattura elettronica.
 
+L'annullamento invece passa anche se l'olio restituito con la consegna è già in un DDT emesso:
+il DDT resta valido per olio che è tornato in deposito. Prima di annullare la consegna controlla
+i DDT del cliente e, se ce n'è uno con quell'olio, annullalo prima (vedi
+[Confezionamento](/manuale/funzioni/prodotto/confezionamento/#emettere-un-ddt)).
+
 ## Regole e controlli
 
 **Calcolo della molenda.** Viene dal modo scelto nel listino della partita: percentuale dell'olio,
