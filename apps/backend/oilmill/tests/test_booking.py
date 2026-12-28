@@ -1181,6 +1181,42 @@ def test_a_held_booking_cancelled_by_the_mill_tells_its_contact_and_one_that_arr
     assert checked.status == B.STATUS_CHECKED_IN and {"code": "booking_no_show_history", "count": 2} in warnings
 
 
+@pytest.mark.django_db
+def test_a_held_booking_gets_the_confirmation_and_the_reminder_of_any_other_contact_once(
+        client, office, sms, django_capture_on_commit_callbacks):
+    _enable(confirmation="auto")
+    calendar = _calendar()
+    _absent_twice(calendar)
+    starts = _start(days=1, hour=22)  # tomorrow, beyond the 12 hours of notice whatever the time of the run
+    with django_capture_on_commit_callbacks(execute=True):
+        held = Booking.objects.get(code=_request(client, calendar, starts).json()["code"])
+        clean = Booking.objects.get(code=_request(client, calendar, starts, contact_phone=OTHER_PHONE).json()["code"])
+    assert service.is_held(held) and clean.status == B.STATUS_CONFIRMED
+    for booking in (held, clean):
+        assert list(booking.notifications.values_list("event", "status")) == [("booking_confirmed", "sent")]
+    with django_capture_on_commit_callbacks(execute=True):
+        assert service.send_reminders() == 2
+    assert held.notifications.filter(event="booking_reminder", status="sent").count() == 1
+    # the office confirms it later: the contact was already told, no second message
+    with django_capture_on_commit_callbacks(execute=True):
+        service.confirm(held.id, actor=office)
+    assert held.notifications.filter(event="booking_confirmed").count() == 1
+
+
+@pytest.mark.django_db
+def test_a_held_booking_nobody_arrives_for_becomes_absent(office):
+    notice = _enable(confirmation="auto")
+    calendar = _calendar()
+    starts = _start(days=-1)
+    held = _row(calendar, starts, B.STATUS_PENDING, estimated_kg=D("300"))
+    Booking.objects.filter(pk=held.pk).update(source=B.SOURCE_PUBLIC, confirmation_mode="auto", privacy_notice=notice,
+                                              privacy_acknowledged_at=starts - timedelta(days=2))
+    assert service.mark_no_shows(now=starts + timedelta(hours=3, minutes=1)) == 1
+    held.refresh_from_db()
+    assert (held.status, held.no_show_at) == (B.STATUS_NO_SHOW, starts + timedelta(hours=3, minutes=1))
+    assert AuditEvent.objects.filter(event_type="booking.no_show", target_id=str(held.id)).exists()
+
+
 # --- the limit of three active bookings answers as the throttle per IP ----------------------------
 
 

@@ -182,10 +182,12 @@ def _still_wanted(notification) -> bool:
         return False
     if event == EVENT_VERIFICATION:
         return booking.status == Booking.STATUS_PENDING and booking.confirmation_mode == "verify_contact"
+    from .booking import is_held
+
     if event == EVENT_CONFIRMED:
-        return booking.status in Booking.HOLDING_STATUSES
+        return booking.status in Booking.HOLDING_STATUSES or is_held(booking)
     if event == EVENT_REMINDER:
-        return booking.status == Booking.STATUS_CONFIRMED
+        return booking.status == Booking.STATUS_CONFIRMED or is_held(booking)
     return booking.status in (Booking.STATUS_CANCELLED_BY_CUSTOMER, Booking.STATUS_CANCELLED_BY_MILL)
 
 

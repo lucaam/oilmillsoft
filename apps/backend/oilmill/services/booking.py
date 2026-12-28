@@ -899,6 +899,11 @@ def is_held(booking) -> bool:
 HELD = Q(status=B.STATUS_PENDING, confirmation_mode=MODE_AUTO)
 
 
+def _answered_confirmed(booking) -> bool:
+    """Confirmed, or held and answered as confirmed: the contact gets its reminder and its no-show alike."""
+    return booking.status == B.STATUS_CONFIRMED or is_held(booking)
+
+
 def public_status(booking) -> str:
     """The state the public pages show: a held booking (``is_held``) is ``confirmed`` there, as for a
     contact without no-shows."""
@@ -1050,8 +1055,9 @@ def request_public(data, *, actor, now=None):
         from . import booking_notices
 
         if held:
-            # answered as confirmed (public_status), its kilos hold the slot, the office decides
+            # answered and told as confirmed (public_status), its kilos hold the slot, the office decides
             refresh_slot(slot, policy)
+            booking_notices.request(booking, booking_notices.EVENT_CONFIRMED, actor=actor)
             staff_alerts.publish("booking.requested", actor=actor, booking_id=booking.id, status=booking.status)
         elif mode == MODE_AUTO:
             _confirm_locked(slot, booking, actor=actor, policy=policy, now=now)
@@ -1126,7 +1132,7 @@ def _slot_full(slot, policy, *, overbookable=False):
     return BookingError(409, "slot_full", "Lo slot non ha più posto per questa quantità.", **extra)
 
 
-def _confirm_locked(slot, booking, *, actor, policy, now, overbook_reason=""):
+def _confirm_locked(slot, booking, *, actor, policy, now, overbook_reason="", notify=True):
     """Confirm ``booking`` under the slot's lock (held by the caller): 409 ``slot_full`` unless it fits
     or the office gives ``overbook_reason`` (then the warning ``slot_overbooked``)."""
     from . import booking_notices
@@ -1147,7 +1153,8 @@ def _confirm_locked(slot, booking, *, actor, policy, now, overbook_reason=""):
     refresh_slot(slot, policy)
     audit("booking.confirmed", {**_booking_ids(booking), "overbooked": bool(booking.overbooked_reason),
                                 "confirmed_kg": kg_text(slot.confirmed_kg)}, actor=actor, target=booking)
-    booking_notices.request(booking, booking_notices.EVENT_CONFIRMED, actor=actor)
+    if notify:
+        booking_notices.request(booking, booking_notices.EVENT_CONFIRMED, actor=actor)
     return warnings
 
 
@@ -1169,7 +1176,9 @@ def confirm(booking_id, *, actor, overbook_reason="", now=None):
         if slot.ends_at <= now:
             raise BookingError(400, "slot_in_past", "Lo slot è già terminato.")
         refresh_slot(slot, policy)
-        warnings = _confirm_locked(slot, booking, actor=actor, policy=policy, now=now, overbook_reason=reason)
+        # a held booking's contact was told it is confirmed with the answer to its request
+        warnings = _confirm_locked(slot, booking, actor=actor, policy=policy, now=now, overbook_reason=reason,
+                                   notify=not is_held(booking))
         publish(booking, actor=actor)
     return booking, warnings + booking_warnings(booking)
 
@@ -1677,11 +1686,11 @@ def mark_no_shows(now=None):
     now = now or timezone.now()
     policy = _policy()
     marked = 0
-    for booking_id in list(Booking.objects.filter(status=B.STATUS_CONFIRMED, slot__ends_at__lt=now - NO_SHOW_GRACE)
+    for booking_id in list(Booking.objects.filter(Q(status=B.STATUS_CONFIRMED) | HELD, slot__ends_at__lt=now - NO_SHOW_GRACE)
                            .order_by("id").values_list("id", flat=True)):
         with transaction.atomic():
             slot, booking = lock_booking(booking_id)
-            if booking.status != B.STATUS_CONFIRMED or slot.ends_at >= now - NO_SHOW_GRACE:
+            if not _answered_confirmed(booking) or slot.ends_at >= now - NO_SHOW_GRACE:
                 continue
             booking.status = B.STATUS_NO_SHOW
             booking.no_show_at = now
@@ -1702,11 +1711,11 @@ def send_reminders(now=None):
     tomorrow = timezone.localtime(now).date() + timedelta(days=1)
     reminded = booking_notices.notified_ids(booking_notices.EVENT_REMINDER)
     sent = 0
-    for booking_id in list(Booking.objects.filter(status=B.STATUS_CONFIRMED, slot__starts_at__date=tomorrow)
+    for booking_id in list(Booking.objects.filter(Q(status=B.STATUS_CONFIRMED) | HELD, slot__starts_at__date=tomorrow)
                            .exclude(pk__in=reminded).order_by("id").values_list("id", flat=True)):
         with transaction.atomic():
             booking = Booking.objects.select_for_update(of=("self",)).select_related("slot__line").filter(pk=booking_id).first()
-            if booking is None or booking.status != B.STATUS_CONFIRMED or booking_notices.already_notified(booking, booking_notices.EVENT_REMINDER):
+            if booking is None or not _answered_confirmed(booking) or booking_notices.already_notified(booking, booking_notices.EVENT_REMINDER):
                 continue
             booking_notices.request(booking, booking_notices.EVENT_REMINDER, actor=None)
             sent += 1
