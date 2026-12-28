@@ -193,3 +193,40 @@ def test_a_half_written_spool_line_does_not_swallow_the_next_weighing(tmp_path, 
     _capture(reader, 412.5, "scale:1:next")
     reader.deliver_pending()
     assert [r["source_ref"] for r in sent[0]] == ["scale:1:next"]
+
+
+def test_unrecognized_frames_warn_at_most_once_a_minute(monkeypatch, caplog):
+    # an indicator set to another format: only a debug line used to say no weighing was captured
+    now = [1000.0]
+    monkeypatch.setattr("oilmill.socket_reader_service.time.monotonic", lambda: now[0])
+    reader, sent = _reader()
+    with caplog.at_level("WARNING", logger="scale-reader"):
+        for second in range(5):
+            now[0] = 1000.0 + second
+            reader._on_frame("garbage-frame-from-the-indicator")
+        now[0] = 1061.0
+        reader._on_frame("garbage-frame-from-the-indicator")
+    warnings = [record.getMessage() for record in caplog.records if "Unrecognized frame" in record.getMessage()]
+    assert len(warnings) == 2
+    assert "1 since the last warning" in warnings[0] and "5 since the last warning" in warnings[1]
+    assert sent == []
+
+
+def test_in_listen_mode_the_container_port_wins_over_the_settings_page(monkeypatch):
+    # docker-compose.prod.yml publishes OILMILL_SCALE_PORT on the container's 9001: the settings
+    # page's port (here 5000) would listen where nothing is published
+    monkeypatch.setenv("SCALE_LISTEN_PORT", "9001")
+    cfg = _build_config({"transport_mode": "tcp_listen", "scale_port": 5000})
+    assert (cfg["listen_port"], cfg["scale_port"]) == (9001, 5000)  # scale_port stays the tcp_connect one
+    monkeypatch.delenv("SCALE_LISTEN_PORT")
+    assert _build_config({"scale_port": 5000})["listen_port"] == 5000  # outside a container: as before
+
+
+def test_without_a_scale_address_the_client_mode_connects_nowhere(monkeypatch):
+    # the production compose used to set SCALE_HOST=0.0.0.0, read here as the scale's address
+    monkeypatch.delenv("SCALE_HOST", raising=False)
+    cfg = _build_config({"transport_mode": "tcp_connect"})
+    assert cfg["scale_host"] == ""
+    reader, _ = _reader(**cfg)
+    monkeypatch.setattr("oilmill.socket_reader_service.socket.socket", lambda *a, **k: pytest.fail("connected"))
+    reader._tcp_connect()  # logs "scale_host not configured" and returns
