@@ -1,5 +1,16 @@
 {
   "pwa": {
+    "update": {
+      "title": "New version available",
+      "apply": "Update",
+      "sending": "Sending…"
+    },
+    "install": {
+      "action": "Install app",
+      "ios_title": "Install OilMill",
+      "ios_share": "Tap Share in the Safari toolbar.",
+      "ios_add": "Choose Add to Home Screen."
+    },
     "push": {
       "title": "Notifications on this device",
       "loading": "Checking…",
@@ -29,6 +40,12 @@
         "throttled": "Too many tests in a row. Try again in a minute.",
         "failed": "The notification action failed. Try again."
       }
+    },
+    "prompt": {
+      "title": "Notifications on this device",
+      "text": "Get OilMill alerts even when the app is closed.",
+      "enable": "Turn on",
+      "dismiss": "Not now"
     }
   }
 }

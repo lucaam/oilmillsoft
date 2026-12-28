@@ -12,6 +12,9 @@ import BrandMark from './BrandMark'
 import LegacyPage, { HEADER_HEIGHT } from './LegacyPage'
 import SyncBanner from '../offline/SyncBanner'
 import SyncIndicator from '../offline/SyncIndicator'
+import InstallMenuItem, { InstallHelpModal } from '../features/pwa/InstallMenuItem'
+import PushPrompt from '../features/pwa/PushPrompt'
+import UpdateBanner from '../features/pwa/UpdateBanner'
 import useLayoutMode, { TOUCH_MODES, isCompact, useBreakpoint, useTouchModePreference } from '../hooks/useLayoutMode'
 import ErrorAlert from '../ui/ErrorAlert'
 import { manualUrl } from '../helpLinks'
@@ -27,6 +30,7 @@ function UserMenu({ user, colorMode, toggleColorMode, onLanguageChange, onLogout
   const [touchMode, setTouchMode] = useTouchModePreference()
   const userName = user?.first_name || user?.username || ''
   return (
+    <>
     <Popover opened={open} onChange={setOpen} position="bottom-end" width={280} shadow="md">
       <Popover.Target>
         <ActionIcon variant="subtle" radius="xl" aria-label={t('shell.user_menu')} data-test-subj="shell-user-menu" onClick={() => setOpen((value) => !value)}>
@@ -60,6 +64,7 @@ function UserMenu({ user, colorMode, toggleColorMode, onLanguageChange, onLogout
           />
           <Switch label={t('shell.dark_mode')} data-test-subj="shell-dark-mode" checked={colorMode === 'dark'} onChange={toggleColorMode} />
           <Divider />
+          <InstallMenuItem onSelect={() => setOpen(false)} />
           <Anchor href={manualUrl()} target="_blank" rel="noopener" size="sm" data-test-subj="shell-help">
             <Group gap={6} wrap="nowrap"><IconHelpCircle size={16} />{t('ui.help')}</Group>
           </Anchor>
@@ -67,6 +72,8 @@ function UserMenu({ user, colorMode, toggleColorMode, onLanguageChange, onLogout
         </Stack>
       </Popover.Dropdown>
     </Popover>
+    <InstallHelpModal />
+    </>
   )
 }
 
@@ -146,6 +153,8 @@ export default function AppShell({
       )}
       <Shell.Main style={{ background: 'var(--app-page)', '--app-header-height': `${HEADER_HEIGHT}px` }}>
         <SyncBanner />
+        <UpdateBanner />
+        <PushPrompt user={user} />
         {error && <Box px={{ base: 'md', md: 'xl' }} pt="md"><ErrorAlert error={error} /></Box>}
         <Suspense fallback={<Center py="xl"><Loader /></Center>}>
           <LegacyPage><Outlet /></LegacyPage>
