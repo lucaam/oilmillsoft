@@ -1,0 +1,21 @@
+# HTTPS in front of the web container (nginx). OILMILL_TLS_MODE picks the certificate:
+#   acme_dns  Let's Encrypt through the DNS-01 challenge (mode-acme_dns.caddy)
+#   internal  Caddy's local CA; devices install its root from http://<domain>/oilmill-ca.crt
+# Caddy adds no security headers: CSP and the rest are nginx's, the manual's CSP included.
+{
+	# the container has no system trust store worth writing to
+	skip_install_trust
+}
+
+import mode-{$OILMILL_TLS_MODE}.caddy
+
+{$OILMILL_DOMAIN} {
+	import oilmill_tls
+	# X-Forwarded-For/-Proto/-Host are set by Caddy and passed on by nginx: the backend
+	# counts two proxies (OILMILL_NUM_PROXIES=2)
+	reverse_proxy web:80
+}
+
+http://{$OILMILL_DOMAIN} {
+	import oilmill_http
+}

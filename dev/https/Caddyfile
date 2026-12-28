@@ -1,0 +1,25 @@
+# Development over HTTPS on the LAN, to try the installable app and push on a phone or tablet
+# (localhost is already a secure context and needs none of this). Caddy's local CA; the root
+# certificate is served over plain HTTP at http://<host>:8081/oilmill-ca.crt.
+{
+	skip_install_trust
+	http_port 8081
+	https_port 8443
+}
+
+https://{$OILMILL_DEV_HOST}:8443 {
+	tls internal
+	reverse_proxy {$OILMILL_DEV_UPSTREAM}
+}
+
+http://{$OILMILL_DEV_HOST}:8081 {
+	handle /oilmill-ca.crt {
+		root * /data/caddy/pki/authorities/local
+		rewrite * /root.crt
+		header Content-Type application/x-x509-ca-cert
+		file_server
+	}
+	handle {
+		redir https://{host}:8443{uri}
+	}
+}

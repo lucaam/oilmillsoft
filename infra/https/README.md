@@ -1,0 +1,60 @@
+# HTTPS con Caddy
+
+Senza HTTPS, sulla LAN l'app non si installa, non riceve notifiche push e non si ricarica senza rete. Caddy si mette davanti al container `web` (nginx), ottiene e rinnova il certificato, e rimanda l'HTTP su HTTPS.
+
+```sh
+docker compose -f docker-compose.prod.yml -f infra/https/compose.yml --env-file .env up -d --build
+```
+
+Variabili in `.env` (blocco "HTTPS e notifiche push" di `.env.example`):
+
+| Variabile | Valore |
+|---|---|
+| `OILMILL_TLS_MODE` | `acme_dns` oppure `internal` |
+| `OILMILL_DOMAIN` | il nome che i dispositivi aprono, ad esempio `frantoio.example.it`. In `internal` anche un nome LAN o un IP |
+| `OILMILL_ACME_EMAIL` | solo `acme_dns`: indirizzo per gli avvisi di Let's Encrypt |
+| `OILMILL_DNS_PROVIDER`, `OILMILL_DNS_API_TOKEN` | solo `acme_dns`: provider DNS e token |
+| `OILMILL_CADDY_DNS_MODULE` | solo `acme_dns` con un provider diverso da Cloudflare: il modulo Caddy da compilare |
+
+Aggiorna di conseguenza `OILMILL_ALLOWED_HOSTS`, `OILMILL_CSRF_TRUSTED_ORIGINS=https://<dominio>` e `OILMILL_PUBLIC_BASE_URL=https://<dominio>`. L'override imposta da solo, per il backend, i cookie sicuri, l'header del proxy TLS e `OILMILL_NUM_PROXIES=2`.
+
+## Modalità `acme_dns`: dominio e Let's Encrypt
+Sui dispositivi non si installa nulla. Il server non deve essere raggiungibile da internet: Let's Encrypt verifica il dominio con un record DNS creato via API.
+
+1. Registra un dominio o un sottodominio e affidane il DNS a un provider con un modulo Caddy. Il default è Cloudflare, il cui token deve avere il permesso Zone › DNS › Edit sulla zona.
+2. Crea un record A dal nome a quello dell'IP LAN del server, ad esempio `frantoio.example.it → 192.168.1.10`. Se il router blocca le risposte DNS con IP privati (protezione dal DNS rebinding), aggiungi un'eccezione per il nome oppure un record locale nel DNS della LAN.
+3. Per un altro provider:
+   - imposta `OILMILL_CADDY_DNS_MODULE` (ad esempio `github.com/caddy-dns/ovh`) e `OILMILL_DNS_PROVIDER`;
+   - se il modulo vuole parametri diversi da un token, adatta la riga `dns` di `mode-acme_dns.caddy`.
+4. Il rinnovo è automatico e richiede internet in uscita.
+
+## Modalità `internal`: CA locale
+Niente dominio. Caddy crea una CA propria, e ogni dispositivo deve fidarsi del suo certificato radice.
+
+1. Avvia lo stack, poi su ogni dispositivo apri `http://<dominio>/oilmill-ca.crt`. È l'unica pagina servita in HTTP.
+2. Installa il certificato:
+   - **Android**: Impostazioni › Sicurezza › Crittografia e credenziali › Installa un certificato › Certificato CA. Il percorso cambia un po' da marca a marca.
+   - **iPhone e iPad**: apri il link in Safari e consenti il download del profilo. Poi Impostazioni › Profilo scaricato › Installa, e Impostazioni › Generali › Info › Impostazioni certificati, dove attivi la fiducia completa per "Caddy Local Authority".
+   - **Windows**: doppio clic sul file › Installa certificato › Computer locale › "Autorità di certificazione radice attendibili".
+   - **macOS**: apri il file in Accesso Portachiavi, poi imposta "Fidati sempre".
+3. La radice dura 10 anni e sta nel volume `caddy_data`. **Fai il backup del volume**: se lo perdi, va reinstallata una radice nuova su ogni dispositivo.
+
+## Notifiche push
+- Le notifiche passano dai servizi push di Google, Mozilla, Apple e Microsoft. Servono:
+  - internet in uscita dal container `worker` verso `fcm.googleapis.com`, `*.push.services.mozilla.com`, `*.push.apple.com` e `*.notify.windows.com`;
+  - internet sui dispositivi.
+- Genera le chiavi una sola volta:
+  ```sh
+  docker compose -f docker-compose.prod.yml run --rm backend python manage.py generate_vapid_keys
+  ```
+  Copia le due righe nel `.env`, imposta `OILMILL_VAPID_SUBJECT=mailto:<un indirizzo reale>` (Apple rifiuta `example.com`) e riavvia backend e worker. Se cambi le chiavi, i dispositivi si risottoscrivono al prossimo accesso.
+- iPhone e iPad ricevono notifiche solo con l'app aggiunta alla schermata Home (iOS 16.4 o successivo).
+
+## Verifica
+```sh
+curl -sI https://<dominio>/ | head -1                               # HTTP/2 200
+curl -sI https://<dominio>/sw.js | grep -i cache-control            # no-cache
+curl -s  https://<dominio>/manifest.webmanifest | head -c 200
+curl -sI http://<dominio>/queue | grep -i location                  # https://<dominio>/queue
+```
+In modalità `internal` aggiungi `--cacert oilmill-ca.crt`, oppure prova da un dispositivo che ha già installato la radice.

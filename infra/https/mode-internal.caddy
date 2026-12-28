@@ -1,0 +1,20 @@
+# Caddy's local CA: no domain and no internet needed for the certificate. The root (10 years)
+# must be installed and trusted on every device; it lives in the caddy_data volume, so losing
+# the volume means installing a new root everywhere.
+(oilmill_tls) {
+	tls internal
+}
+
+(oilmill_http) {
+	# the only page served over plain HTTP: the root certificate, before a device trusts it
+	handle /oilmill-ca.crt {
+		root * /data/caddy/pki/authorities/local
+		rewrite * /root.crt
+		header Content-Type application/x-x509-ca-cert
+		header Content-Disposition "attachment; filename=oilmill-ca.crt"
+		file_server
+	}
+	handle {
+		redir https://{host}{uri} permanent
+	}
+}
