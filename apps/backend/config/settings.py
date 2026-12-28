@@ -206,7 +206,9 @@ CHANNEL_LAYERS = {
                 {
                     "address": REDIS_URL,
                     "socket_timeout": 65,
-                    "socket_connect_timeout": 10,
+                    # the events are published from transaction.on_commit, inside the request: a
+                    # Redis host that does not answer costs about a second per group, not 10
+                    "socket_connect_timeout": 1,
                     "retry_on_timeout": True,
                     "health_check_interval": 30,
                     "socket_keepalive": True,
@@ -221,6 +223,19 @@ CHANNEL_LAYERS = {
 
 CELERY_BROKER_URL = REDIS_URL
 CELERY_RESULT_BACKEND = REDIS_URL
+# No code reads a task's result. Kept, each .delay() also subscribed to its result in Redis and,
+# with Redis down, that subscription retried for about 20 seconds inside the request.
+CELERY_TASK_IGNORE_RESULT = True
+# A broker that does not answer (Redis stopped, its host down or unreachable) must not hold a
+# request: a task queued in transaction.on_commit fails within a few seconds and is logged (a
+# notice becomes failed/broker_unavailable) instead of waiting for the system's TCP timeout and
+# kombu's retries (minutes with an unreachable host). The worker reconnects on its own.
+CELERY_BROKER_CONNECTION_TIMEOUT = 1
+CELERY_BROKER_TRANSPORT_OPTIONS = {
+    "socket_connect_timeout": 1, "socket_timeout": 3,
+    "max_retries": 1, "interval_start": 0, "interval_step": 0.5, "interval_max": 0.5,
+}
+CELERY_TASK_PUBLISH_RETRY_POLICY = {"max_retries": 1, "interval_start": 0, "interval_step": 0.5, "interval_max": 0.5}
 
 CELERY_TIMEZONE = TIME_ZONE
 CELERY_BEAT_SCHEDULE = {

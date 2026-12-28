@@ -369,7 +369,7 @@ def test_a_broker_that_cannot_be_reached_is_a_failed_notice_not_an_error(monkeyp
     def down(*args, **kwargs):
         raise ConnectionError("broker down")
 
-    monkeypatch.setattr(notices.send_notification_task, "delay", down)
+    monkeypatch.setattr(notices.send_notification_task, "apply_async", down)
     response = _send(office, _ready(), ["email"], django_capture_on_commit_callbacks)
     assert response.status_code == 202
     notification = CustomerNotification.objects.get(pk=response.json()["results"]["email"]["notification_id"])

@@ -5,10 +5,13 @@ case in a fresh interpreter: the settings read the environment once, at import.
 import json
 import os
 import secrets
+import socket
 import subprocess
 import sys
 import textwrap
+import threading
 
+import pytest
 from django.conf import settings
 
 # the host list of .env.example: the public name only (the internal names are always accepted)
@@ -64,3 +67,85 @@ def test_the_internal_hosts_are_added_once_and_a_wildcard_is_left_alone():
         from django.conf import settings
         print(json.dumps(settings.ALLOWED_HOSTS))
     """, OILMILL_ALLOWED_HOSTS="*") == ["*"]
+
+
+# A Redis that cannot be used, three ways: a closed port (its container stopped: refused at once), a
+# listener whose accept queue is full (an unreachable host: Linux drops the SYNs, the connection
+# never completes) and a listener that accepts and never answers (a stalled Redis).
+@pytest.fixture
+def redis_down():
+    opened = []
+
+    def listener(backlog):
+        server = socket.socket()
+        server.bind(("127.0.0.1", 0))
+        server.listen(backlog)
+        opened.append(server)
+        return server
+
+    probe = socket.socket()
+    probe.bind(("127.0.0.1", 0))
+    refused = probe.getsockname()[1]
+    probe.close()
+
+    unreachable = listener(0).getsockname()[1]
+    while True:  # fill the accept queue: the next connections hang
+        filler = socket.socket()
+        filler.settimeout(0.3)
+        opened.append(filler)
+        try:
+            filler.connect(("127.0.0.1", unreachable))
+        except OSError:
+            break
+
+    mute = listener(50)
+
+    def accept_forever():
+        while True:
+            try:
+                opened.append(mute.accept()[0])
+            except OSError:
+                return
+
+    threading.Thread(target=accept_forever, daemon=True).start()
+    yield {"refused": refused, "unreachable": unreachable, "stalled": mute.getsockname()[1]}
+    for sock in opened:
+        sock.close()
+
+
+DISPATCH = """
+    import json, time
+    from asgiref.sync import async_to_sync
+    from channels.layers import get_channel_layer
+    from oilmill.services.notices import send_notification_task
+
+    def timed(fn):
+        start = time.monotonic()
+        try:
+            fn()
+        except Exception as exc:
+            return [round(time.monotonic() - start, 1), type(exc).__name__]
+        return [round(time.monotonic() - start, 1), None]
+
+    out = {"celery": timed(lambda: send_notification_task.apply_async((0,), retry=False))}
+    if CHANNELS:
+        out["channels"] = timed(lambda: async_to_sync(get_channel_layer().group_send)("operations", {"type": "x"}))
+    print(json.dumps(out))
+"""
+
+
+def test_a_redis_that_cannot_be_used_never_holds_a_request(redis_down):
+    # The tasks and the realtime events are queued in transaction.on_commit, inside the request.
+    # Measured before the timeouts: closed port 19 s (each .delay() also subscribed to its result,
+    # retried 20 times), unreachable host minutes for a task (system TCP timeout, kombu retries) and
+    # 20 s per realtime group (10 s connect timeout, retried).
+    for case, port in redis_down.items():
+        # the realtime layer keeps 65 s of socket timeout for the websockets' 55 s blocking pop: a
+        # stalled Redis still holds a publish (docs/go-live.md, "Esercizio")
+        channels = case != "stalled"
+        out = _run(f"CHANNELS = {channels}\n" + textwrap.dedent(DISPATCH), OILMILL_REDIS_URL=f"redis://127.0.0.1:{port}/0")
+        for what, (seconds, error) in out.items():
+            assert error is not None, (case, what)  # an error the caller logs, never a hang
+            assert seconds < 6, (case, what, seconds)
+        if case == "refused":
+            assert out["celery"][0] < 1, out
