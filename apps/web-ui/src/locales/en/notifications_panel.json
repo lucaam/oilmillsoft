@@ -8,8 +8,6 @@
     "clear_all": "Clear all",
     "preferences_title": "Notification preferences",
     "preferences_desc": "Choose which events to receive and how desktop notifications should behave.",
-    "permission_status": "Desktop notification permission",
-    "enable_desktop": "Enable desktop notifications",
     "unread_count": "Unread: {{count}}",
     "total_count": "Total: {{count}}",
     "unread_tag": "UNREAD",

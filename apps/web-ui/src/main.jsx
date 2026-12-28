@@ -29,8 +29,10 @@ import PublicBookingPage from './features/booking/PublicBookingPage'
 import { ROUTES, canAccess, landingPathFor, pathFor, routeForPath } from './routes'
 import { apiFetch } from './lib/api'
 import { NotificationProvider } from './notifications/NotificationProvider'
-import { registerServiceWorker } from './serviceWorkerRegistration'
-import { unsubscribePush } from './notifications/pushSubscription'
+import { captureInstallPrompt } from './pwa/install'
+import { captureLaunchNotification } from './pwa/launch'
+import { unsubscribePush } from './pwa/push'
+import { registerPwa } from './pwa/register'
 import { useTranslation } from 'react-i18next'
 import { chooseLanguage } from './i18n'
 
@@ -250,6 +252,10 @@ function AppRoot() {
   )
 }
 
+// before React: the install prompt fires once and early, and the router would drop the query
+// of a window opened by a notification
+captureInstallPrompt()
+captureLaunchNotification()
 createRoot(document.getElementById('root')).render(<AppRoot />)
 
-registerServiceWorker()
+registerPwa()

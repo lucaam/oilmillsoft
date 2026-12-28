@@ -10,6 +10,8 @@ import BrandMark from './BrandMark'
 import LegacyPage, { HEADER_HEIGHT } from './LegacyPage'
 import SyncBanner from '../offline/SyncBanner'
 import SyncIndicator from '../offline/SyncIndicator'
+import PushPrompt from '../features/pwa/PushPrompt'
+import UpdateBanner from '../features/pwa/UpdateBanner'
 
 // 96 px tiles: the forklift driver taps them with gloves.
 function Tile({ icon: Icon, label, color, onClick, href, 'data-test-subj': testSubj }) {
@@ -107,6 +109,8 @@ export default function FullscreenLayout({ branding, landingPath, user, onLogout
       </Box>
       <Box component="main" pt={HEADER_HEIGHT} style={{ '--app-header-height': `${HEADER_HEIGHT}px` }}>
         <SyncBanner />
+        <UpdateBanner />
+        <PushPrompt user={user} />
         <Suspense fallback={<Center py="xl"><Loader /></Center>}>
           <LegacyPage><Outlet /></LegacyPage>
         </Suspense>
