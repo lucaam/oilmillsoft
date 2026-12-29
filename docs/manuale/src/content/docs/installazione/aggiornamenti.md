@@ -62,7 +62,7 @@ ricrea anche Caddy, il lettore della bilancia e il daemon del muletto.
 
 - `docker compose ps`: tutti i servizi `healthy`, tranne `socket-reader`, `forklift-daemon` e
   `caddy`, che risultano `Up`.
-- Da un PC della LAN: accesso, una pagina con dati (**Pesate**, **Coda Attiva**), un salvataggio.
+- Da un PC della LAN: accesso, una pagina con dati (**Pesate**, **Coda**), un salvataggio.
   nginx non lascia in cache `index.html`: una pagina ricaricata prende subito la versione nuova.
 - Nella **Dashboard**, riquadro **Dispositivi**: bilancia e muletto visti da pochi minuti.
 - I log di `worker` e `beat` senza errori:

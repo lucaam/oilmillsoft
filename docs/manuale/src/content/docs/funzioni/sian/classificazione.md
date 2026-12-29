@@ -22,7 +22,7 @@ Le righe che seguono (ritiri T6, confezionamento TL e le altre) prendono la nuov
 Per l'olio DOP/IGP del frantoio questa pagina spiega anche la certificazione dell'organismo
 di controllo (C9) e i campi DOP/IGP delle righe.
 
-Dal menu apri **Registro SIAN**, poi la scheda **Classificazioni** o **Certificazioni DOP/IGP**.
+Dal menu, in **Amministrazione**, apri **Registro SIAN**, poi la scheda **Classificazioni** o **Certificazioni DOP/IGP**.
 Dalla scheda di una botte, **Classificazioni SIAN** apre le classificazioni di quella botte.
 
 ## Chi può fare cosa
@@ -80,10 +80,11 @@ I dettagli sono in [Qualità](/manuale/funzioni/molitura/qualita/).
 
 Una classificazione sbagliata non si modifica: gli amministratori la stornano.
 
-1. Nella scheda **Classificazioni** trova la classificazione. Filtra per **Tutte le botti**,
-   **Qualsiasi proprietario** e **Stato** (**Tutte**, **Attive**, **Stornate**).
+1. Nella scheda **Classificazioni** trova la classificazione. Filtra per **Botte**,
+   **Proprietario** (**Qualsiasi proprietario** oppure **Frantoio (conto proprio)**), **Cliente** e
+   **Stato** (**Tutte**, **Attive**, **Stornate**). I filtri restano nell'indirizzo della pagina.
 2. Premi **Storna**.
-3. Scrivi il **Motivo** e conferma.
+3. Scrivi il **Motivo**, da 10 a 300 caratteri, e premi **Storna**.
 
 La classificazione resta nello storico come **Stornata**. La sua bozza si annulla; se la riga era
 già inviata, nasce un annullamento da confermare. Se serve, registra la classificazione giusta.
@@ -115,7 +116,7 @@ certificazione compare come **Botte ricaricata**. Gli altri stati sono **In vigo
 ### Annullare una certificazione
 
 1. Nella scheda **Certificazioni DOP/IGP** premi **Annulla** sulla certificazione.
-2. Scrivi il **Motivo** e conferma.
+2. Scrivi il **Motivo**, da 10 a 300 caratteri, e premi **Annulla**.
 
 La bozza C9 si annulla; una riga già inviata riceve l'annullamento. Non si annulla una
 certificazione da cui è stato confezionato un lotto certificato: storna prima il lotto.

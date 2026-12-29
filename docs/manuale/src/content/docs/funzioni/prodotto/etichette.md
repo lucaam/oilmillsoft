@@ -15,7 +15,7 @@ Le etichette dell'olio confezionato si preparano nella pagina **Prodotto finito*
 Il programma compone l'etichetta dai dati del lotto e dell'articolo. Rifiuta una dicitura che i dati del lotto non giustificano, per esempio "a freddo", biologico o DOP.
 Nessun testo di legge è precaricato: le diciture obbligatorie le inserisce il titolare con il consulente.
 
-Dal menu apri **Prodotto finito**.
+Dal menu, in **Cantina e produzione**, apri **Prodotto finito**.
 
 Il magazzino dei lotti del frantoio è descritto in [Prodotto finito](/manuale/funzioni/prodotto/prodotto-finito/).
 
@@ -99,7 +99,7 @@ Un modello già usato in una stampa non cambia più. Se ne modifichi misure o ca
 9. Compila la **Dichiarazione nutrizionale per 100 ml** (sotto).
 10. Scegli **Salva**. Compare **Articolo ... salvato.**
 
-**Modello predefinito** registra il modello abituale dell'articolo. In stampa il modello si sceglie comunque ogni volta.
+**Modello predefinito** registra il modello abituale dell'articolo: in stampa il programma lo propone appena scegli l'articolo, se il modello è ancora attivo.
 
 Un articolo non si cancella: per toglierlo dalle stampe spegni **Attivo**.
 
@@ -144,7 +144,7 @@ Il programma non propone mai valori predefiniti.
 2. In **Lotto** scegli il lotto. Ogni lotto indica se è del **frantoio** o di un **cliente**, con il numero del cliente.
 3. In **Articolo** scegli l'articolo. L'elenco mostra solo gli articoli attivi di un formato del lotto. Per un lotto di un cliente con le regole su **Solo lotto, campagna e TMC** l'articolo non serve.
 4. Se l'articolo dichiara l'acidità, compila **Valori massimi alla TMC del lotto** (sotto).
-5. In **Modello** scegli il modello.
+5. Controlla **Modello**: il programma propone il **Modello predefinito** dell'articolo, se è attivo. Scegline un altro se serve: un modello scelto a mano resta anche se poi cambi articolo.
 6. In **Confezioni** scrivi quante etichette servono. Vuoto: tutte le confezioni del formato nel lotto.
 7. In **Di scorta** aggiungi le etichette in più.
 8. In **TMC** scegli **entro il gg/mm/aaaa** o **entro fine mm/aaaa**.
@@ -247,14 +247,12 @@ Chi sia il responsabile dell'etichetta per l'olio dei clienti è una domanda ape
 | Manca l'indirizzo dello stabilimento | l'etichetta indica la sede legale; completa i dati del frantoio (D.Lgs. 145/2017, non riletto) |
 | Dichiarazione nutrizionale assente | l'articolo non ha valori né esenzione |
 | Esenzione dalla dichiarazione nutrizionale dichiarata | l'articolo dichiara l'esenzione (Reg. UE 1169/2011 allegato V punto 19, da verificare) |
-| Etichetta ambientale del formato assente | il formato non ha i dati dell'etichetta ambientale degli imballaggi (D.Lgs. 152/2006 art. 219 c. 5; se l'obbligo sia del frantoio è da verificare) |
-| Formato per la ristorazione senza chiusura antirabbocco | nei pubblici esercizi l'olio per la tavola va in confezioni con chiusura antimanomissione e antirabbocco (L. 9/2013 art. 7 c. 2) |
+| Etichetta ambientale del formato assente | il formato non ha i componenti dell'etichetta ambientale degli imballaggi (D.Lgs. 152/2006 art. 219 c. 5; se l'obbligo sia del frantoio è da verificare): compilali in **Etichetta ambientale** del formato |
+| Formato per la ristorazione senza chiusura antirabbocco | nei pubblici esercizi l'olio per la tavola va in confezioni con chiusura antimanomissione e antirabbocco (L. 9/2013 art. 7 c. 2): se la confezione ce l'ha, spunta **Chiusura antirabbocco** nel formato |
 | Termini organolettici: l'allegato II non è verificato | i termini si stampano, ma il loro elenco non è verificato |
 | Il pannello ... non entra nell'etichetta | il testo di un pannello è più alto dell'etichetta: allarga il modello o riduci i corpi |
 
-:::note[Non ancora disponibile]
-L'etichetta ambientale e la chiusura antirabbocco sono dati del formato, ma la scheda **Formati** di **Confezionamento** non permette ancora di inserirli: i due avvisi compaiono finché non si possono compilare.
-:::
+Etichetta ambientale e chiusura antirabbocco sono dati del formato: si compilano nella scheda **Formati** di Confezionamento (vedi [Gestire i formati](/manuale/funzioni/prodotto/confezionamento/#gestire-i-formati)). L'etichetta stampa i componenti dell'etichetta ambientale così come li hai scritti.
 
 ### Le regole del pannello Etichette
 
@@ -280,9 +278,7 @@ Nella scheda **Etichette** delle [Regole amministrative](/manuale/amministrazion
 
 **"Un valore massimo alla TMC è sotto quello dell'analisi del lotto".** Alza il valore massimo indicato: non può essere migliore di quello misurato.
 
-**La colonna Prezzo (non soci) dice "Nessun prezzo nel listino".** Il prezzo dell'articolo viene da una voce di prodotto finito del [Listino](/manuale/funzioni/clienti-e-pagamenti/listino/).
-
-<!-- DA VERIFICARE: la pagina Listino (apps/web-ui/src/pages/PriceListPage.jsx:56, ITEM_KINDS) non offre il tipo finished_product: oggi una voce di prezzo dell'articolo non si crea dalla UI, anche se il backend la accetta (PriceListItem.KIND_FINISHED_PRODUCT). -->
+**La colonna Prezzo (non soci) dice "Nessun prezzo nel listino".** Il prezzo dell'articolo viene da una voce di tipo **Prodotto finito** del listino in vigore, con l'articolo scelto in **Articolo del prodotto finito**. Chiedi a un amministratore di aggiungerla (vedi [Listino](/manuale/funzioni/clienti-e-pagamenti/listino/#prodotto-finito)).
 
 ## Vedi anche
 

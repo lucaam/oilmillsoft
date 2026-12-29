@@ -17,7 +17,6 @@ from .profile_public import (
     public_link_qr,
     public_link_unlock,
     public_queue,
-    push_subscription,
     send_customer_notification,
 )
 from .queue import (
@@ -63,7 +62,6 @@ __all__ = [
     "ISTATProvinceDetailView",
     "current_user",
     "public_queue",
-    "push_subscription",
     "send_customer_notification",
     "public_link_detail",
     "public_link_qr",

@@ -1,5 +1,6 @@
 """factory_boy factories shared by the backend test-suite."""
 
+import base64
 import hashlib
 from datetime import date, timedelta
 from decimal import ROUND_HALF_UP, Decimal
@@ -65,6 +66,7 @@ from oilmill.models import (
     ProcessingLine,
     ProductArticle,
     ProtectedFile,
+    PushSubscription,
     QueueTicket,
     ReconciliationItem,
     RegulatoryThreshold,
@@ -1172,3 +1174,24 @@ class FinishedGoodsMovementFactory(factory.django.DjangoModelFactory):
     kind = FinishedGoodsMovement.KIND_PRODUCTION
     direction = factory.LazyAttribute(lambda obj: FinishedGoodsMovement.DIRECTIONS.get(obj.kind, -1))
     occurred_at = factory.LazyFunction(lambda: timezone.now())
+
+
+def _base64url(raw: bytes) -> str:
+    return base64.urlsafe_b64encode(raw).rstrip(b"=").decode()
+
+
+# the keys a browser sends: an uncompressed P-256 point (65 bytes, 0x04 first) and a 16-byte secret
+PUSH_P256DH = _base64url(b"\x04" + bytes(range(1, 65)))
+PUSH_AUTH = _base64url(bytes(range(16)))
+
+
+class PushSubscriptionFactory(factory.django.DjangoModelFactory):
+    """A browser subscription on an allowed push service (FCM)."""
+
+    class Meta:
+        model = PushSubscription
+
+    user = factory.SubFactory(UserFactory, role=UserProfile.ROLE_OFFICE)
+    endpoint = factory.Sequence(lambda n: f"https://fcm.googleapis.com/fcm/send/device-{n}")
+    p256dh = PUSH_P256DH
+    auth = PUSH_AUTH

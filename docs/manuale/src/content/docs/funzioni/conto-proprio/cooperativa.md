@@ -9,7 +9,7 @@ sidebar:
 
 La pagina **Soci** raccoglie le funzioni del frantoio che lavora come cooperativa: il libro soci con le quote, i conferimenti delle olive dei soci, le liquidazioni con acconti e saldo, i ristorni e la prevalenza mutualistica. La usano gli amministratori; il personale d'ufficio vede solo i conferimenti.
 
-Dal menu apri **Soci**.
+Dal menu, in **Amministrazione**, apri **Soci**.
 
 Le funzioni sono spente di default: finché restano spente la pagina mostra solo l'avviso **Funzioni della cooperativa spente** e il frantoio lavora come impresa. Le pagine di dettaglio:
 
@@ -47,7 +47,7 @@ Ogni operazione della pagina richiede la connessione al server: nessuna si mette
 
 Serve un amministratore.
 
-1. Dal menu apri **Regole amministrative**.
+1. Dal menu, in **Sistema**, apri **Regole amministrative**.
 2. Apri la scheda **Cooperativa**.
 3. In **Funzioni della cooperativa** scegli **Accese**.
 4. Compila le altre regole (vedi [Le regole della cooperativa](#le-regole-della-cooperativa)), in particolare i valori dello statuto per le quote.
@@ -70,19 +70,29 @@ Un socio può consegnare le olive in due modi:
 
 Alla convalida della pesata il programma decide quale dei due, per un socio attivo nel giorno della pesata:
 
-1. vale la scelta fatta su quella pesata, se c'è: oggi la pagina **Pesate** non la offre, e scegliere conto terzi in **Le olive sono** non rende la consegna un servizio;
+1. vale la scelta fatta su quella pesata: **Conto terzi** in **Le olive sono**, salvato con **Salva il conto** prima della convalida, fa della consegna un servizio;
 2. altrimenti vale la **Consegna** dell'impegno del socio per la campagna (vedi [impegni](/manuale/funzioni/conto-proprio/cooperativa-conferimenti/#impegni-di-conferimento)), se non è **Come le regole**;
 3. altrimenti vale la regola **Consegna del socio di default** (di default **Conferimento**).
 
-Una pesata già messa in una partita, o di un socio non attivo nel giorno della pesata, non segue il default.
-
-Prima di convalidare, nella scheda della pesata la sezione **Controlli della consegna** dice in sola lettura cosa diventerà, per esempio "Socio n. 12: alla convalida sarà un conferimento (A1)", e da dove viene la scelta: **Scelta per questa pesata.**, **Dall'impegno del socio per la campagna.** oppure **Dalla regola della cooperativa: cambia il codice SIAN.** Controllalo prima di convalidare: la convalida fissa il codice SIAN della consegna.
-
-<!-- DA VERIFICARE: la scelta conferimento/servizio sulla singola pesata esiste solo nell'API (POST /cooperative/weighings/{id}/delivery/, apps/web-ui/src/features/cooperative/index.js); dalla UI di oggi si cambia solo con l'impegno di campagna o con la regola di default. -->
+Quando l'impegno o la regola dicono **Servizio**, una pesata salvata come **Conto proprio** diventa un acquisto del frantoio, non un conferimento. Una pesata già messa in una partita, o di un socio non attivo nel giorno della pesata, non segue il default.
 
 Un cliente che non è socio non conferisce mai: le sue olive comprate dal frantoio sono un acquisto, vedi [Acquisti](/manuale/funzioni/conto-proprio/acquisti/).
 
-<!-- screenshot: cooperative-controlli-pesata | /weighings | office | Controlli della consegna di un socio prima della convalida -->
+### Controllare prima della convalida
+
+Prima di convalidare, nella scheda della pesata la sezione **Conto della consegna** dice in sola lettura cosa diventerà, per esempio "Socio n. 12: alla convalida sarà un conferimento (A1).", e da dove viene la scelta: **Scelta per questa pesata.**, **Dall'impegno del socio per la campagna.** oppure **Dalla regola della cooperativa: cambia il codice SIAN.** Per un socio non attivo nel giorno della pesata aggiunge **Il socio non è attivo alla data della pesata.** Controllalo prima di convalidare: la convalida fissa il codice SIAN della consegna.
+
+### Scegliere il servizio per una pesata
+
+1. Dal menu, in **Lavorazione**, apri **Pesate** e apri la pesata del socio, non ancora convalidata e fuori da una partita.
+2. Nella sezione **Conto della consegna**, in **Le olive sono**, scegli **Conto terzi**.
+3. Premi **Salva il conto**, anche se **Conto terzi** era già scelto. Compare "Pesata n. …: conto terzi".
+
+La sezione dice ora "Socio n. …: alla convalida sarà un servizio conto terzi (T0A/T0B)." con **Scelta per questa pesata.** Per tornare alla scelta dell'impegno o della regola, scegli **Conto proprio** e premi **Salva il conto**.
+
+Su una singola pesata si sceglie solo il servizio: il conferimento viene dall'impegno o dalla regola.
+
+<!-- screenshot: cooperative-controlli-pesata | /weighings | office | Conto della consegna di un socio prima della convalida -->
 
 ## Le regole della cooperativa
 
@@ -96,7 +106,7 @@ Si trovano in **Regole amministrative**, scheda **Cooperativa**. Le modifica un 
 | **Valore nominale della quota** | vuoto | Dallo statuto; vuoto se non previsto. Con il valore, una sottoscrizione vale quote × valore nominale. |
 | **Capitale minimo del socio**, **Capitale massimo del socio** | vuoti | Dallo statuto: fuori dai limiti la registrazione delle quote chiede una conferma. Nessun valore di legge è precaricato. |
 | **Rapporto massimo degli acconti** | 0,80 | Quota del valore stimato oltre la quale un acconto chiede una conferma (0,80 = 80 %). |
-| **Ritenuta sui ristorni a capitale** | **No** | Applica la ritenuta facoltativa del 12,50 % alla parte a capitale dei ristorni dei soci persone fisiche. |
+| **Ritenuta sui ristorni a capitale** | **No** | Applica la ritenuta facoltativa alla parte a capitale dei ristorni, per i soci confermati nel libro soci. L'aliquota (12,50 %) è tra le soglie normative: su **Sì** sotto il campo compaiono l'aliquota in vigore, da quando vale e la sua fonte; su **No** compare «Facoltativa, sulla parte a capitale dei soci persone fisiche: accesa, mostra l'aliquota in vigore.». |
 | **Soglia di prevalenza** | 0,50 | Sotto questo rapporto tra conferimenti dei soci e prodotti acquisiti compare un avviso (0,50 = 50 %). |
 | **Mese di inizio dell'esercizio sociale** | 7 | Da 1 a 12, dal giorno 1: il periodo della prevalenza e della nota sulla deduzione dei ristorni. Il 7 fa coincidere l'esercizio con la campagna (1/7-30/6). |
 | **IVA del prezzo deliberato** | **Imponibile, IVA in aggiunta** | Se il prezzo che delibera la cooperativa è un imponibile (al socio si paga anche l'IVA) o è **IVA compresa** (la fattura la scorpora). |
@@ -117,7 +127,7 @@ Il programma controlla che il minimo non superi il massimo e che il valore nomin
 
 **Vedo solo la scheda Conferimenti.** Entri con il ruolo **Ufficio**: libro soci, quote, liquidazioni e ristorni sono degli amministratori.
 
-**La pesata di un socio è diventata un conferimento ma doveva essere un servizio.** Il socio non aveva un impegno con **Consegna** **Servizio** e la regola di default è **Conferimento**. Prima della convalida controlla **Controlli della consegna**. Dopo la convalida il codice SIAN è fissato: chiedi a un amministratore come correggere.
+**La pesata di un socio è diventata un conferimento ma doveva essere un servizio.** Sulla pesata non è stato salvato **Conto terzi**, il socio non aveva un impegno con **Consegna** **Servizio** e la regola di default è **Conferimento**. Prima della convalida salva **Conto terzi** sulla pesata (vedi [Scegliere il servizio per una pesata](#scegliere-il-servizio-per-una-pesata)). Dopo la convalida il codice SIAN è fissato: chiedi a un amministratore come correggere.
 <!-- DA VERIFICARE: come si corregge un conferimento convalidato al posto di un servizio (da A1 a T0A) è una domanda aperta all'ICQRF (docs/specs/revisione-dominio-ondata-h.md, "Domande"); non c'è una funzione dedicata. -->
 
 **"Non è un socio: la consegna si registra come acquisto."** Il cliente non è nel libro soci, oppure non è attivo alla data. Ammettilo prima, oppure registra la consegna come acquisto in [Acquisti](/manuale/funzioni/conto-proprio/acquisti/).

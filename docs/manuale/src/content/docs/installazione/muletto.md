@@ -74,7 +74,7 @@ ancora in scrittura viene letta al giro successivo. Esempio, preso dai test:
    ```
    All'avvio compare `[ingestion-daemon] start log=/data/forklift/extrim.log offset=0`.
 2. Fai una pesata con il muletto: compare `[ingestion-daemon] pushed batch created=1 ignored=0`.
-3. Dal menu apri **Pesate**: la pesata è nell'elenco, con il cliente se il codice è noto.
+3. Dal menu, in **Lavorazione**, apri **Pesate**: la pesata è nell'elenco, con il cliente se il codice è noto.
 4. Nella **Dashboard**, riquadro **Dispositivi**, il muletto risulta visto da pochi minuti. Il
    daemon invia un segnale ogni 5 minuti; dopo 12 minuti senza segnali la **Dashboard** mostra il muletto fermo.
 

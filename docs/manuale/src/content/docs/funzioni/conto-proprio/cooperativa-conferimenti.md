@@ -9,7 +9,7 @@ sidebar:
 
 Il [conferimento](/manuale/riferimento/glossario/) è la consegna con cui le olive del socio diventano della cooperativa. La scheda **Conferimenti** elenca quelli della campagna scelta; per gli amministratori mostra anche gli impegni di conferimento dei soci e la prevalenza mutualistica dell'esercizio sociale.
 
-Dal menu apri **Soci**, poi la scheda **Conferimenti**, e scegli la **Campagna**. Le funzioni della cooperativa devono essere accese: vedi [Cooperativa](/manuale/funzioni/conto-proprio/cooperativa/).
+Dal menu, in **Amministrazione**, apri **Soci**, poi la scheda **Conferimenti**, e scegli la **Campagna**. Le funzioni della cooperativa devono essere accese: vedi [Cooperativa](/manuale/funzioni/conto-proprio/cooperativa/).
 
 <!-- screenshot: cooperative-conferimenti | /cooperative?tab=contributions | admin | I conferimenti della campagna con la prevalenza e gli impegni dei soci -->
 
@@ -30,7 +30,7 @@ Dal menu apri **Soci**, poi la scheda **Conferimenti**, e scegli la **Campagna**
 Nella maggior parte dei casi non serve fare nulla in questa scheda: il conferimento nasce dalla pesata.
 
 1. Registra la [pesata](/manuale/funzioni/conferimento/pesate/) del socio come quella di ogni cliente.
-2. Prima della convalida controlla **Controlli della consegna**: deve dire "Socio n. …: alla convalida sarà un conferimento (A1)". Se dice servizio o acquisto, vedi [Conferimento o servizio](/manuale/funzioni/conto-proprio/cooperativa/#conferimento-o-servizio).
+2. Prima della convalida controlla la sezione **Conto della consegna** della pesata: deve dire "Socio n. …: alla convalida sarà un conferimento (A1).". Se dice servizio o acquisto, vedi [Conferimento o servizio](/manuale/funzioni/conto-proprio/cooperativa/#conferimento-o-servizio).
 3. Convalida la pesata. Le olive diventano del frantoio (conto proprio) e nasce l'assunzione di tipo **Conferimento del socio**, con la sua riga A1 nel [registro SIAN](/manuale/funzioni/sian/registro/) intestata al socio.
 4. Metti la pesata in una partita del frantoio e molila come le altre olive proprie: alla molitura il registro riceve il B3. Partite proprie e molitura sono descritte in [Acquisti](/manuale/funzioni/conto-proprio/acquisti/).
 
@@ -77,9 +77,9 @@ Un impegno dice, per un socio e una campagna, quanto il socio prevede di conferi
 
 L'elenco mostra per ogni impegno **Kg conferiti** e, se mancano kg rispetto ai **Kg attesi**, l'avviso "Mancano … kg rispetto all'impegno."
 
-La **Consegna** dell'impegno decide cosa diventano le pesate del socio nella campagna, quando la pesata non lo dice: è il modo di far molire in servizio un socio quando la regola di default è il conferimento, o il contrario.
+La **Consegna** dell'impegno decide cosa diventano le pesate del socio nella campagna, quando sulla pesata non è stato salvato **Conto terzi**: è il modo di far molire in servizio un socio quando la regola di default è il conferimento, o il contrario.
 
-<!-- DA VERIFICARE: un impegno non si modifica dalla pagina (nessun pulsante); il backend accetta PATCH /cooperative/commitments/{id}/ solo via API. Un secondo impegno per lo stesso socio e campagna è rifiutato con "Il socio ha già un impegno per la campagna." -->
+Un impegno registrato non si modifica dalla pagina, e un secondo impegno per lo stesso socio e la stessa campagna è rifiutato con "Il socio ha già un impegno per la campagna.". Controlla **Consegna** prima di premere **Salva**.
 
 ## Leggere la prevalenza mutualistica
 
@@ -111,7 +111,9 @@ Il valore dei conferimenti c'è solo dopo l'approvazione del piano di liquidazio
 - **Impegni e termini.** Lo scostamento dall'impegno è solo un avviso. Il D.Lgs. 198/2021 (art. 4 lett. g) esclude dal divieto di rifiutare la conferma scritta i prodotti consegnati dal socio alla propria cooperativa, se lo statuto ha effetti analoghi; per i termini di pagamento non prevede eccezioni per le cooperative (vedi [Liquidazioni](/manuale/funzioni/conto-proprio/cooperativa-liquidazioni/)).
 
 :::caution
-In **Acquisti**, scheda **Assunzioni**, anche un conferimento offre **Valorizza** e **Approva il prezzo**. Un conferimento approvato lì entra nelle scadenze dei fornitori, si può pagare e autofatturare, e il piano di liquidazione lo conta lo stesso: il socio verrebbe pagato due volte. Non valorizzare né approvare i conferimenti in **Assunzioni**. Se uno è già approvato e non pagato, un amministratore preme **Revoca l'approvazione**; se è già pagato, verifica con il commercialista prima di approvare il piano.
+In **Acquisti**, scheda **Assunzioni**, anche un conferimento offre **Valorizza** e **Approva il prezzo**. Non valorizzare né approvare i conferimenti lì: si pagano con la liquidazione.
+- Prima dell'approvazione del piano, un conferimento valorizzato in **Assunzioni** compare tra i conferimenti non liquidabili ("Socio n. …: il conferimento #… è già valorizzato come acquisto (…)") e il piano non si approva finché c'è. Se le olive non sono ancora in una partita e il socio non ha acconti, storna l'assunzione e registra di nuovo il conferimento con **Registra il conferimento**: torna **Da valorizzare**.
+- Dopo l'approvazione del piano, un conferimento approvato in **Assunzioni** entra nelle scadenze dei fornitori e si può pagare e autofatturare: il socio verrebbe pagato due volte. Se non è pagato, un amministratore preme **Revoca l'approvazione**; se è già pagato, verifica con il commercialista.
 :::
 
 ## Problemi frequenti
@@ -122,7 +124,7 @@ In **Acquisti**, scheda **Assunzioni**, anche un conferimento offre **Valorizza*
 
 **La prevalenza per valore è vuota.** Il piano di liquidazione della campagna non è ancora approvato.
 
-**La pesata di un socio è diventata un servizio, ma doveva essere un conferimento.** L'impegno del socio, o la regola di default, dice **Servizio**. Per le prossime pesate cambia la regola o registra l'impegno con **Conferimento**; per quella già convalidata chiedi all'amministratore.
+**La pesata di un socio è diventata un servizio, ma doveva essere un conferimento.** Sulla pesata è stato salvato **Conto terzi**, oppure l'impegno del socio o la regola di default dice **Servizio**. Prima della convalida, se è stato salvato **Conto terzi**, scegli **Conto proprio** e premi **Salva il conto**: torna a valere l'impegno o la regola. Se sono l'impegno o la regola a dire **Servizio**, registra l'impegno con **Conferimento**, se il socio non ne ha già uno per la campagna, oppure fai cambiare la regola. Per una pesata già convalidata chiedi all'amministratore.
 
 ## Vedi anche
 

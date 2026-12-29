@@ -23,8 +23,8 @@ partite sono numerate per campagna. Vedi [Campagna](/manuale/amministrazione/cam
 **Campagna di raccolta.** L'annata delle olive indicata in etichetta. Non coincide con la
 campagna SIAN. Vedi [Prodotto finito](/manuale/funzioni/prodotto/prodotto-finito/).
 
-**Cassone.** Il contenitore delle olive al conferimento (in alcuni messaggi del programma
-"cassetta"). Ogni cassone ha una tara in kg e un peso massimo, impostati dagli
+**Cassone.** Il contenitore delle olive al conferimento (sulla ricevuta stampata e nell'area
+cliente "cassetta"). Ogni cassone ha una tara in kg e un peso massimo, impostati dagli
 amministratori. Vedi [Pesate](/manuale/funzioni/conferimento/pesate/).
 
 **Conferimento.** La consegna delle olive al frantoio, registrata con una o più pesate.

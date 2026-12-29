@@ -462,9 +462,9 @@ def test_a_c4_follows_the_category_of_its_t0a_while_both_are_drafts(client, admi
     c4 = line(f"movement:{stock.TM.objects.get(kind=stock.TM.KIND_MOLENDA_LOAD).id}")
     assert c4.category == "pending"
     t0a = batch_line(batch)
-    assert patch(login(client, "office"), f"{OPS}{t0a.id}/", {"category": "evo", "reason": REASON}).status_code == 200
+    assert patch(login(client, "office"), f"{OPS}{t0a.id}/", {"category": "lampante", "reason": REASON}).status_code == 200
     c4.refresh_from_db()
-    assert c4.category == "evo"
+    assert c4.category == "lampante"
 
 
 def test_m1_the_policy_lists_the_shared_vocabulary(client):

@@ -1,18 +1,7 @@
-"""F6+ADM-2, stock per tank and owner (docs/specs/amministrazione-sian-pacchetti.md §4.4).
-
-Paths (under /api/v1/, before the router):
-- ``stock/withdrawals/`` (STAFF), ``stock/transfers/`` (STAFF), ``stock/losses/`` and
-  ``stock/opening-balances/`` (policy ``stock_adjustment_roles``): 201 ``{movement|movements,
-  warnings}``;
-- ``customers/{id}/stock-statement/`` (STAFF): the deposit of a customer in a campaign;
-- ``milling-batches/{id}/destination/`` (QUEUE_OPERATORS): GET, and PUT ``{sian_mode,
-  tank_id?, acknowledge?}`` (the undo of the UI is the opposite PUT);
-- ``admin-policy/stock/``: GET for the QUEUE_OPERATORS (the STAFF the whole section, the tablet
-  only the default destination of "Completa"), PATCH for the ADMINS, audited ``policy.changed``.
-The tanks and their movements are in views/tanks.py. Every write goes through services.stock
-(locks, checks, audit, SIAN hooks, staff events) and accepts an ``Idempotency-Key``. Errors
-``{detail, code, ...}``: 400 validation, 403 role, 404, 409 stock rules.
-"""
+"""The stock API: withdrawals, transfers, losses and opening balances, a customer's stock statement,
+the destination of a completed milling and the ``stock`` policy. Every write goes through
+services.stock and accepts an ``Idempotency-Key``; the tanks and their movements are in
+views/tanks.py."""
 
 from django.db import transaction
 from django.shortcuts import get_object_or_404
@@ -92,14 +81,14 @@ def parse_moment(value, field="occurred_at"):
     except ValueError:
         parsed = None
     if parsed is None:
-        raise stock.StockError(400, "invalid_date", f"{field}: una data AAAA-MM-GG, con l'ora facoltativa (AAAA-MM-GGTHH:MM).",
+        raise stock.StockError(400, "invalid_date", "Data nel formato AAAA-MM-GG, con l'ora facoltativa (AAAA-MM-GGTHH:MM).",
                                field=field)
     return parsed
 
 
 def _occurred(data):
-    """The real date of an operation of the deposit (B4): ``occurred_on``, or ``occurred_at`` (the
-    name of the withdrawal before the domain review)."""
+    """The real date of an operation of the deposit: ``occurred_on``, or ``occurred_at`` (the
+    withdrawal's older name)."""
     if data.get("occurred_on") not in (None, ""):
         return parse_moment(data.get("occurred_on"), "occurred_on")
     return parse_moment(data.get("occurred_at"))
@@ -109,7 +98,7 @@ class WithdrawalView(APIView):
     """POST ``{customer_id, tank_id, kg | liters, occurred_on? (or occurred_at: YYYY-MM-DD, or
     YYYY-MM-DDTHH:MM in local time), document_ref?, notes?, reason?}``: a withdrawal (T6) from the
     customer's deposit. A past day without a time is dated at the end of that day; a date more than
-    the SIAN term back (the threshold SIAN_REG_DAYS, B3) needs a ``reason`` and answers the
+    the SIAN term back (the threshold SIAN_REG_DAYS) needs a ``reason`` and answers the
     warning ``late_registration``."""
 
     permission_classes = [roles_required(*STAFF)]
@@ -133,7 +122,7 @@ class WithdrawalView(APIView):
 
 class TransferView(APIView):
     """POST ``{from_tank_id, to_tank_id, customer_id|null, kg | liters, reason, acknowledge?,
-    occurred_on?}``: ``occurred_on`` the real date (B4), the rule of the withdrawals."""
+    occurred_on?}``: ``occurred_on`` the real date, the rule of the withdrawals."""
 
     permission_classes = [roles_required(*STAFF)]
 
@@ -152,7 +141,7 @@ class TransferView(APIView):
 
 class LossView(APIView):
     """POST ``{tank_id, customer_id|null, kg, reason, occurred_on?}``: a real loss (TP1 for
-    third-party oil), ``occurred_on`` its real date (B4)."""
+    third-party oil), ``occurred_on`` its real date."""
 
     permission_classes = [policy_roles("stock_adjustment_roles")]
 
@@ -247,7 +236,7 @@ class MillingDestinationView(APIView):
         if raw_tank not in (None, ""):
             tank_id = as_id(raw_tank)
             if tank_id is None:
-                return error_response("tank_id: l'id di una botte.", "invalid_tank")
+                return error_response("Botte non valida.", "invalid_tank", field="tank_id")
         batch, movements, warnings = stock.change_destination(pk, sian_mode=sian_mode, tank_id=tank_id, actor=request.user,
                                                               acknowledge=acknowledged(data))
         batch = MillingBatch.objects.select_related("storage_tank", "ticket").get(pk=batch.pk)
@@ -255,7 +244,7 @@ class MillingDestinationView(APIView):
                          "warnings": warnings})
 
 
-# --- the "stock" section of the administrative policies (§1.3) ----------------------------------
+# --- the "stock" section of the administrative policies --------------------------------------
 
 SECTION = "stock"
 CHOICES = {
@@ -272,7 +261,7 @@ def _policy_data(policy):
     data = {field: getattr(policy, field) for field in AdminPolicy.SECTIONS[SECTION]}
     data["updated_at"] = policy.updated_at.isoformat() if policy.updated_at else None
     data["updated_by"] = policy.updated_by.username if policy.updated_by_id else None
-    # the SIAN term in force today with this policy (B3): the late registrations start after it
+    # the SIAN term in force today with this policy: the late registrations start after it
     data["sian_reg_days"] = stock.registration_days()
     return data
 

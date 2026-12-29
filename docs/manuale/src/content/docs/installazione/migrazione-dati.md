@@ -138,7 +138,7 @@ Lo script stampa `[OK] <numero cliente>` per ogni cliente creato e alla fine
 
 ## Verificare
 
-- Dal menu apri **Clienti**: il numero dei clienti deve corrispondere ai creati.
+- Dal menu, in **Clienti e vendite**, apri **Clienti**: il numero dei clienti deve corrispondere ai creati.
 - Controlla qualche cliente a campione contro il vecchio gestionale: nome, indirizzo, codice fiscale.
 - I problemi anagrafici rimasti sono segnalati nella pagina dei clienti senza bloccare il
   lavoro ([Clienti](/manuale/funzioni/clienti-e-pagamenti/clienti/)).

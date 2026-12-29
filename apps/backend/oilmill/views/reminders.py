@@ -1,31 +1,6 @@
-"""WP-NOT, staff notifications and manual reminders (docs/specs/amministrazione-sian-pacchetti.md §7.4).
-
-Paths: /credits/remind/[preview/], /credits/{id}/reminders/, /staff-alerts/summary/,
-/admin-policy/notifications/, /customers/{id}/reminders-opt-out/.
-
-Included by config/urls.py under /api/v1/ before the router (FEATURE_URL_MODULES): paths here
-are relative to it and must not overlap those of another module. Permissions are declarative
-(oilmill.permissions); the logic stays in services.notices (the reminders, F8's sending path)
-and services.staff_alerts (the panel's counts). Errors are ``{detail, code, ...}``.
-
-- ``POST /credits/remind/`` (STAFF) ``{credit_ids, channels}`` -> 202 ``{results, summary}``:
-  the outcome per credit and per channel (``services.notices.request_reminders``). When every
-  credit is refused for the same reason (``no_open_credit``, ``reminder_too_soon``,
-  ``recent_payment``) the answer is 409 with that code and the same body. Idempotent with
-  ``Idempotency-Key`` (ids, states and codes only are stored).
-- ``POST /credits/remind/preview/`` (STAFF) ``{credit_id, channel}`` -> ``{subject, body,
-  last_payment_at, last_payment, warnings, ...}``; 404, 409 ``no_open_credit``,
-  ``no_template``, ``template_invalid``.
-- ``GET /credits/{id}/reminders/`` (STAFF): the reminders of the credit, without text or contact.
-- ``GET /staff-alerts/summary/`` (STAFF): ``{overdue_credits, pending_corrections, open_items,
-  sian_due}``.
-- ``GET`` (STAFF), ``PATCH`` (ADMINS) ``/admin-policy/notifications/``: the section
-  ``notifications`` of the AdminPolicy; 400 ``invalid_policy`` with the errors per field; audit
-  ``policy.changed {section, before, after}``.
-- ``PUT /customers/{id}/reminders-opt-out/`` (STAFF) ``{reminders_opt_out: bool}`` -> ``{id,
-  customer_number, reminders_opt_out, reminders_opt_out_at, version}``: the customer's
-  objection to the reminders (review D1), audited ``customer.reminders_opt_out_changed``; a
-  customer who objected is refused ``reminders_opt_out``.
+"""Manual payment reminders and their preview, a credit's reminders, the office panel's counts, the
+notifications policy and the customer's objection to the reminders. When every credit of a request is
+refused for the same reason the answer is 409 with that code and the same body.
 """
 
 from django.db import transaction
@@ -41,10 +16,13 @@ from ..permissions import ADMINS, OFFICE, STAFF, roles_required
 from ..services import notices, staff_alerts
 from ..services.audit import record as audit
 from .common import error_response
+from .notices import parse_channels
 
 MAX_CREDITS = 200
-REFUSALS = (notices.NO_OPEN_CREDIT, notices.REMINDERS_OPT_OUT, notices.REMINDER_TOO_SOON, notices.RECENT_PAYMENT)
+REFUSALS = (notices.NO_OPEN_CREDIT, notices.REMINDERS_OPT_OUT, notices.REMINDER_TOO_SOON, notices.RECENT_PAYMENT,
+            notices.ADVANCES_COVER_THE_DEBT)
 REFUSAL_DETAILS = {
+    notices.ADVANCES_COVER_THE_DEBT: "Gli acconti del cliente coprono il debito: imputali invece di inviare il riepilogo.",
     notices.NO_OPEN_CREDIT: "Nessun credito aperto da sollecitare.",
     notices.REMINDERS_OPT_OUT: "Il cliente si è opposto all'invio dei riepiloghi di pagamento.",
     notices.REMINDER_TOO_SOON: "Al cliente è già stato inviato un riepilogo di recente.",
@@ -60,13 +38,6 @@ def _int(value):
     except (TypeError, ValueError):
         return None
     return number if number > 0 and str(number) == str(value).strip() else None
-
-
-def _channels(data):
-    channels = data.get("channels")
-    if not isinstance(channels, list) or not channels or any(channel not in notices.CHANNELS for channel in channels):
-        return None
-    return list(dict.fromkeys(channels))
 
 
 def _summary(results) -> dict:
@@ -103,7 +74,7 @@ class CreditRemindView(APIView):
         ids = list(dict.fromkeys(ids))
         if len(ids) > MAX_CREDITS:
             return error_response(f"Al massimo {MAX_CREDITS} crediti per volta.", "too_many_credits", max=MAX_CREDITS)
-        channels = _channels(request.data)
+        channels = parse_channels(request.data)
         if channels is None:
             return error_response("Selezionare almeno un canale tra email e sms.", "invalid_channels")
         results = notices.request_reminders(ids, channels, actor=request.user)
@@ -234,7 +205,7 @@ class NotificationsPolicyView(APIView):
 
 
 class CustomerRemindersOptOutView(APIView):
-    """The customer's objection to the payment reminders (D1)."""
+    """The customer's objection to the payment reminders."""
 
     permission_classes = [roles_required(*STAFF)]
 

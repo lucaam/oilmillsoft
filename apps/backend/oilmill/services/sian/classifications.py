@@ -1,35 +1,7 @@
-"""The classification of the oil in the register (fix round of wave F, A1; guida v6 §8.11.4 pp.
-69-70, §8.13.8 pp. 79-80).
-
-A milling registers its oil "in attesa di classificazione" (T0A/T0B, p. 77): after the analysis
-the office records the category of the oil of one owner in one tank, an ``OilClassification``.
-The fact gives the SIAN line ``classification:<id>`` (services.sian.sources): T10 for a
-customer's oil and O0 for the mill's when the oil was "in attesa"; T11 / O1 for a change of
-category of oil already classified (a declassification). The register view of the stock
-(``ledger``) moves the kg from the category at the start to the one at the end, so the unloads
-that follow (T6, TL...) take the new category and a TL of extra vergine passes
-``category_consistent``.
-
-- ``record(data, actor)`` (STAFF): the tank, the owner (``customer_id``, null: the mill), the day
-  (``classified_on``, default today, not in the future, not before ``sian_registry_start_date``),
-  ``category_to`` (extra vergine, vergine, lampante), ``category_from`` (default: the register's
-  category of that stock on that day), ``analysis_ref`` (optional), ``reason``. The kg are the
-  owner's stock in the tank at the end of that day (409 ``no_stock`` without any).
-- ``reverse(pk, reason, actor)`` (ADMINS): the fact reversed, never edited nor deleted; its draft
-  is cancelled, a line already sent gets a cancellation.
-
-Wave G (WG-Q, docs/specs/parere-ondata-g.md §1.2-§1.4): ``record`` also takes ``analysis_id`` (the
-analysis it rests on: its reference fills ``analysis_ref``, its test report is the document of the
-T10/O0 line), ``acknowledge`` and ``override_reason`` (the confirmations), and runs
-services.quality.classification_check under the tank's lock: 409 ``analysis_required``,
-``analysis_voided``, ``analysis_subject_mismatch``, ``analysis_predates_load``,
-``organoleptic_missing``, ``analysis_does_not_support``, ``confirmation_required {warnings}``; the
-informations (``classification_below_analysis``, ``analysis_stale``...) in the body's ``warnings``.
-
-Under the tank's lock (the stock read), then the SIAN rows by increasing id; audit
-``sian.classification_recorded`` / ``sian.classification_reversed`` with ids, codes, the customer
-number and kg, never a name; ``sian.updated`` after the commit.
-"""
+"""The classification of an owner's oil in a tank: T10/O0 when the oil was "in attesa", T11/O1 a
+change of category (guida SIAN v6 §8.11.4 pp. 69-70, §8.13.8 pp. 79-80). It rests on an analysis
+(services.quality.classification_check) and is reversed, never edited. Locks: the tank, then the
+lots, then the SIAN rows by increasing id (§1.4)."""
 
 from datetime import timedelta
 
@@ -51,17 +23,17 @@ ANALYSIS_MAX = 60
 def _id(value, field, *, required):
     if value in (None, ""):
         if required:
-            raise SianError(400, "invalid_value", f"{field}: un id.", field=field)
+            raise SianError(400, "invalid_value", "Indica un id valido.", field=field)
         return None
     if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
-        raise SianError(400, "invalid_value", f"{field}: un id.", field=field)
+        raise SianError(400, "invalid_value", "Indica un id valido.", field=field)
     return value
 
 
 def _category(value, field, *, allowed):
     category = normalize_category(value if isinstance(value, str) else "")
     if category not in allowed:
-        raise SianError(400, "invalid_category", f"{field}: una di {', '.join(allowed)}.", field=field, allowed=list(allowed))
+        raise SianError(400, "invalid_category", f"Categorie ammesse: {', '.join(allowed)}.", field=field, allowed=list(allowed))
     return category
 
 
@@ -94,6 +66,7 @@ def _sync(item, *, actor, reason):
 
 def record(data, *, actor):
     """A classification (module doc). Returns the ``OilClassification``."""
+    from .. import bottling
     from ..stock import balance, lock_tanks  # services.stock imports the hooks, which import this package
 
     data = data if isinstance(data, dict) else {}
@@ -103,7 +76,7 @@ def record(data, *, actor):
 
     day = parse_day(data.get("classified_on"), "classified_on", required=False) or timezone.localdate()
     if day < timezone.localdate() - timedelta(days=366):
-        raise SianError(400, "invalid_date", "classified_on: al massimo un anno fa.", field="classified_on")
+        raise SianError(400, "invalid_date", "La classificazione risale al massimo a un anno fa.", field="classified_on")
     policy = register.policy_now()
     if policy.sian_registry_start_date is not None and day < policy.sian_registry_start_date:
         raise SianError(400, "before_registry_start", "La data è prima dell'inizio del registro SIAN.", field="classified_on",
@@ -111,7 +84,7 @@ def record(data, *, actor):
     category_to = _category(data.get("category_to"), "category_to", allowed=TARGETS)
     analysis = data.get("analysis_ref") or ""
     if not isinstance(analysis, str) or len(analysis.strip()) > ANALYSIS_MAX or "\x00" in analysis:
-        raise SianError(400, "invalid_value", f"analysis_ref: al massimo {ANALYSIS_MAX} caratteri.", field="analysis_ref")
+        raise SianError(400, "invalid_value", f"Al massimo {ANALYSIS_MAX} caratteri.", field="analysis_ref")
     reason = clean_reason(data.get("reason"))
     with transaction.atomic():
         tanks = lock_tanks(tank_id)
@@ -146,6 +119,9 @@ def record(data, *, actor):
         )
         audit("sian.classification_recorded", {**audit_data(item), "reason": reason}, actor=actor, target=item,
               after=audit_data(item))
+        if category_from == oil_categories.PENDING:
+            # the lots before the SIAN rows (§1.4): their TL lines follow the lot's category
+            bottling.reclassify_pending_lots(tank, category_to, actor=actor, classified_at=item.classified_on)
         _sync(item, actor=actor, reason=f"Classificazione n. {item.id}: {reason}"[:300])
         quality.on_classified(item, check, actor=actor)
         item.quality_warnings = check.warnings
@@ -183,17 +159,17 @@ def queryset(params):
         value = (params.get(name) or "").strip()
         if value:
             if not value.isdigit():
-                raise SianError(400, "invalid_filters", f"{name}: un id.", field=name)
+                raise SianError(400, "invalid_filters", "Indica un id valido.", field=name)
             items = items.filter(**{"tank_id" if name == "tank_id" else "owner_id": int(value)})
     owner = (params.get("owner") or "").strip()
     if owner:
         if owner != "mill":
-            raise SianError(400, "invalid_filters", "owner: mill.", field="owner")
+            raise SianError(400, "invalid_filters", "Valore ammesso: mill.", field="owner")
         items = items.filter(owner__isnull=True)
     active = (params.get("active") or "").strip()
     if active:
         if active not in ("true", "false"):
-            raise SianError(400, "invalid_filters", "active: true o false.", field="active")
+            raise SianError(400, "invalid_filters", "Valori ammessi: true, false.", field="active")
         items = items.filter(reversed_at__isnull=active == "true")
     return items
 

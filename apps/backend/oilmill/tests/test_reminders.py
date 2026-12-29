@@ -486,6 +486,24 @@ def test_the_preview_shows_the_last_payment_and_what_would_stop_the_send(office)
     assert "200,00 €" in preview["body"]  # the residual
 
 
+def test_the_total_of_a_reminder_is_net_of_the_customers_advances(office, django_capture_on_commit_callbacks):
+    _enable()
+    credit = _credit()
+    advance = PaymentFactory(customer=credit.customer, amount=Decimal("50.00"), method="pos")
+    Payment.objects.filter(pk=advance.pk).update(recorded_at=timezone.now() - timedelta(days=3))
+    preview = _post(office, "/api/v1/credits/remind/preview/", {"credit_id": credit.id, "channel": "email"}).json()
+    assert preview["warnings"] == []
+    assert "importo 228,52 €" in preview["body"] and "In totale risultano da saldare 178,52 €" in preview["body"]
+
+    PaymentFactory(customer=credit.customer, amount=Decimal("178.52"), method="pos")
+    Payment.objects.update(recorded_at=timezone.now() - timedelta(days=3))
+    covered = _post(office, "/api/v1/credits/remind/preview/", {"credit_id": credit.id, "channel": "email"}).json()
+    assert [item["code"] for item in covered["warnings"]] == ["advances_cover_the_debt"]
+    response = _remind(office, [credit], ["email"], django_capture_on_commit_callbacks)
+    assert (response.status_code, response.json()["code"]) == (409, "advances_cover_the_debt")
+    assert not CustomerNotification.objects.exists() and not mail.outbox
+
+
 def test_the_preview_without_template_or_open_credit_is_a_409(office):
     credit = _credit()
     NotificationTemplate.objects.filter(event="payment_reminder", channel="sms").update(is_active=False)

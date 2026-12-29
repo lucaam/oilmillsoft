@@ -1,36 +1,18 @@
 """OpenID Connect single sign-on: authorization code with PKCE, on authlib.
 
-1. ``start_login``: authlib's Django client builds the authorization URL with ``state``,
-   ``nonce`` and a PKCE S256 challenge, and keeps them in this browser's session for
-   STATE_TTL_SECONDS (checked here: authlib stores the expiry but does not enforce it).
-2. ``complete_login``: the callback's ``state`` must be one this session issued, still fresh,
-   and authlib consumes it: a missing, unknown, expired or reused state is refused before any
-   token request. The code is exchanged with the PKCE verifier, then the ID token is
-   verified: JWKS signature (asymmetric algorithms only), ``iss`` (the public issuer), ``aud``
-   (our client), ``exp``/``iat`` and ``nonce``. Userinfo only fills the claims the ID token
-   lacks, for the same ``sub``.
-3. A person is identified by (issuer, sub) only (``SSOIdentity``). An unverified email is
-   ignored, whoever has it: never matched, linked or stored (the answer is the same whether
-   an account has that email or not). A verified email that belongs to existing accounts is
-   never enough either: the link takes that account's password (``confirm_link``, attempts
-   counted atomically in the cache), and nothing about the account, not even whether it is
-   disabled, is revealed before the password.
-4. The role comes from the groups claim at every login (``oidc_role_map``, the most
-   privileged match wins); no mapped group: ``oidc_default_role`` or a refusal. Superuser
-   only through a group mapped to it, and the last active superuser is never demoted. A
-   disabled account is never reactivated or logged in.
-5. An SSO session ends SSO_SESSION_HOURS after the login, activity or not: a person the
-   provider disabled is asked again, and refused, within that time.
-
-Every refusal is an ``SSOError`` whose code reaches the client (the UI translates it); the
-details go to the server log only. Audit without personal data (ids, issuer, outcome):
-``sso.login``, ``sso.link`` and ``sso.refused``.
-
-With debug off the provider must be https (loopback excepted) unless
-``OIDC_ALLOW_INSECURE_ISSUER`` opts in. Development only: ``OIDC_BACKCHANNEL_URL`` replaces
-the issuer's base URL in the backend's own calls (discovery, token, JWKS, userinfo) when the
-browser and the backend reach the provider at different addresses; the ``iss`` check keeps
-the public issuer. With debug off it is ignored.
+- ``state`` (one per session, fresh, consumed once), ``nonce`` and the PKCE verifier are checked before
+  and after the token request; the ID token's signature (JWKS, asymmetric only), ``iss``, ``aud``,
+  ``exp``/``iat`` and ``nonce`` are verified; userinfo only fills missing claims of the same ``sub``.
+- A person is (issuer, sub) only (``SSOIdentity``): an unverified email is ignored, a verified one that
+  matches an account needs that account's password to link (``confirm_link``), and nothing about the
+  account is revealed before it.
+- The role comes from the groups claim at every login (the most privileged match); a superuser only
+  through a group mapped to it, the last active superuser never demoted, a disabled account never
+  reactivated. An SSO session ends SSO_SESSION_HOURS after the login.
+- Every refusal is an ``SSOError`` whose code reaches the client; the audit (``sso.login``,
+  ``sso.link``, ``sso.refused``) has ids, issuer and outcome only. With debug off the provider must be
+  https unless ``OIDC_ALLOW_INSECURE_ISSUER``; ``OIDC_BACKCHANNEL_URL`` (development only) replaces the
+  issuer's base URL in the backend's own calls.
 """
 
 import hashlib

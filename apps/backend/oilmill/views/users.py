@@ -17,6 +17,7 @@ from ..serializers import (
     CreateUserSerializer,
     UserProfileSerializer,
 )
+from ..services import audit
 from .common import (
     _get_request_username,
     _has_any_role,
@@ -173,6 +174,7 @@ class UserManagementViewSet(viewsets.ViewSet):
         if profile.role == UserProfile.ROLE_SUPERUSER and _is_last_active_superuser(profile):
             return Response({"detail": "Deve restare almeno un superuser attivo."}, status=status.HTTP_400_BAD_REQUEST)
 
+        audit.refuse_deleting_history(profile.user)
         username, role, user_id = profile.user.username, profile.role, profile.user.id
         try:
             with transaction.atomic():

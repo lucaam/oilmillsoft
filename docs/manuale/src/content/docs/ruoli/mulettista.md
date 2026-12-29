@@ -10,8 +10,8 @@ allo scarico. Registra e valida le pesate e le assegna al cliente, senza vedere 
 
 ## Cosa vedi quando entri
 
-Entri nella **Vista Tablet**, a schermo intero. Nel menu hai anche **Pesate**,
-**Vista Pubblica** e **Impostazioni**. Vedi [Vista tablet](/manuale/funzioni/conferimento/vista-tablet/).
+Entri nella **Vista tablet**, a schermo intero. Nel menu hai anche **Pesate**,
+**Vista pubblica** e **Impostazioni**. Vedi [Vista tablet](/manuale/funzioni/conferimento/vista-tablet/).
 
 <!-- screenshot: ruolo-mulettista-vista-tablet | /tablet_customers | forklift | La vista tablet allo scarico -->
 
@@ -20,9 +20,12 @@ Entri nella **Vista Tablet**, a schermo intero. Nel menu hai anche **Pesate**,
 1. Scarica i cassoni del cliente. Se il muletto è collegato, ogni pesata arriva da sola in
    **Pesate**; altrimenti registrala a mano con il lordo e il numero di cassoni. Vedi
    [Pesate](/manuale/funzioni/conferimento/pesate/).
-2. Assegna la pesata al cliente. Se il cliente non c'è ancora, puoi crearlo al volo con nome e
-   cognome: l'ufficio completerà i suoi dati.
-3. Controlla il netto (lordo meno la tara dei cassoni) e valida la pesata.
+2. Assegna la pesata al cliente. Se hai digitato sul muletto un codice che non è in anagrafica,
+   la pesata arriva senza cliente e mostra il codice letto. Se il cliente non c'è ancora, puoi
+   crearlo al volo con nome e cognome: l'ufficio completerà i suoi dati.
+3. Controlla il netto (lordo meno la tara dei cassoni). Se la tara è sbagliata, correggila con
+   **Correggi i pesi** nella scheda della pesata: si può finché la pesata non è validata, e solo
+   con la rete. Poi valida la pesata.
 4. Se serve, stampa la ricevuta con il QR per il cliente e registra la provenienza delle olive.
    Vedi [Ricevute e provenienza](/manuale/funzioni/conferimento/ricevute-e-provenienza/).
 5. Se le olive del cliente vanno molite da sole, metti in coda la pesata validata con

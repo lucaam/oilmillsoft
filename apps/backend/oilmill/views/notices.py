@@ -1,13 +1,6 @@
-"""F8, "olio pronto" notices (WP-AVV): /notification-templates/..., /notifications/...,
-/customer-notifications/, /customers/{id}/notification-consent/.
-
-Included by config/urls.py under /api/v1/ before the router: paths here are relative to it.
-Permissions are declarative (oilmill.permissions). ``POST /notifications/customer/`` keeps its
-path in config/urls.py (``profile_public.send_customer_notification`` is this module's
-``CustomerNotificationSendView``). Errors are ``{detail, code}``; logic in services.notices.
-Wave H (H0-1): the notices of an own partita (conto proprio: no customer) answer 409
-``own_partita_not_supported``: the send, the list with its availability, the preview with its
-values; the bulk "notify every ready" leaves them out.
+"""Customer notices ("olio pronto"): templates, sends, the bulk notice of the ready partite and the
+customers' consents. An own partita (conto proprio) has no customer to write to: its notices answer
+409 ``own_partita_not_supported`` and the bulk notice leaves it out.
 """
 
 from django.db import transaction
@@ -173,7 +166,7 @@ class NotificationTemplatePreviewView(APIView):
         base_url = notices.public_base_url()
         ticket_id = request.data.get("ticket_id")
         if template.event in notices.BOOKING_EVENTS:
-            # wave H (WH-B): a booking's message has no partita to preview it on: the sample values
+            # a booking's message has no partita to preview it on: the sample values
             ticket_id = None
         if ticket_id not in (None, ""):
             ticket = (
@@ -206,7 +199,7 @@ DETAILS = {
 }
 
 
-def _parse_channels(data):
+def parse_channels(data):
     channels = data.get("channels")
     if not isinstance(channels, list) or not channels or any(channel not in notices.CHANNELS for channel in channels):
         return None
@@ -229,14 +222,14 @@ class CustomerNotificationSendView(APIView):
             return error_response("Corpo della richiesta non valido.", "invalid")
         if "subject" in request.data or "message" in request.data:
             return error_response("Oggetto e testo vengono dal template: non si inviano più con la richiesta.", "text_from_template")
-        channels = _parse_channels(request.data)
+        channels = parse_channels(request.data)
         if channels is None:
             return error_response("Selezionare almeno un canale tra email e sms.", "invalid_channels")
         ticket_id = _int_or_none(request.data.get("ticket_id"))
         ticket = QueueTicket.objects.filter(pk=ticket_id).only("id", "status", "account").first() if ticket_id else None
         if ticket is None:
             return error_response("Partita non trovata.", "not_found", status.HTTP_404_NOT_FOUND)
-        require_third_party(ticket)  # wave H (H0-1): 409 own_partita_not_supported, whatever its state
+        require_third_party(ticket)  # 409 own_partita_not_supported, whatever its state
         created = notices.request_notifications(ticket.id, channels, actor=request.user) if ticket.status in notices.READY_STATUSES else None
         if created is None:
             return error_response("L'avviso è disponibile solo per moliture completate.", "ticket_not_ready")
@@ -259,7 +252,7 @@ class OilReadyBulkView(APIView):
     permission_classes = [roles_required(*STAFF)]
 
     def post(self, request):
-        channels = _parse_channels(request.data) if isinstance(request.data, dict) else None
+        channels = parse_channels(request.data) if isinstance(request.data, dict) else None
         if channels is None:
             return error_response("Selezionare almeno un canale tra email e sms.", "invalid_channels")
         summary = notices.notify_ready(channels, actor=request.user)

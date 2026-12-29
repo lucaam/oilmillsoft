@@ -1,24 +1,8 @@
-"""Delivery receipt of a weighing, with the QR of its public page and the PIN of the portal
-(F4, docs/specs/fase-2-funzioni-competitor.md). Not a fiscal document.
-
-- ``print_receipt(weighing_id, *, actor, fmt, copy, lang)``: one print. The first one gives the
-  receipt its number in the campaign of the weighing's local date
-  (``numbering.allocate("receipt:<campaign>")``); reprints keep it and count. The customer
-  copy issues a new PIN (``services.pins``: only its hash is stored, the previous PIN stops
-  working, decision C-2); the mill copy leaves the PIN alone. Everything (number, counter,
-  PIN, audit ``receipt.printed`` and the PDF) happens in one transaction under the weighing's
-  row lock: a PDF that fails to render consumes no number and changes no PIN.
-- ``render_pdf(weighing, *, fmt, copy, lang, pin=None, masked=False) -> bytes``: the PDF alone,
-  without writes but the weighing's public link (created when missing, for the QR). Also used
-  by the customer portal (F5: ``copy="portal", masked=True``: masked name, never a PIN).
-
-The fonts, the page sizes, the logo and the paragraph and table styles come from services.pdf
-(F0), shared with the delivery notes of ADM-3.
-
-The PIN is returned in clear once, to the caller, and is never logged, audited or stored.
-
-Wave H (H0-1): the customer copy, the one with the PIN of the portal, of a weighing of account
-``own`` or in an own partita answers 409 ``own_partita_not_supported``; its mill copy prints.
+"""Delivery receipt of a weighing (not a fiscal document): numbered per campaign of the weighing's
+local date at the first print (reprints keep the number and count), with the QR of its public page;
+the customer copy issues a new PIN (only its hash is stored, the previous one stops working), the mill
+copy leaves it alone. A print happens under the weighing's row lock: a PDF that fails to render
+consumes no number and changes no PIN. The PIN is never logged, audited or stored in clear.
 """
 
 from dataclasses import dataclass
@@ -87,15 +71,14 @@ def check_options(fmt, copy, lang, *, copies=COPIES):
 
 
 def print_receipt(weighing_id, *, actor, fmt="t80", copy="customer", lang="it") -> PrintedReceipt:
-    """Print the receipt of a weighing (see the module doc). Raises ``Weighing.DoesNotExist``
-    and ``ReceiptError`` (409 ``customer_required`` for a weighing without a customer)."""
+    """One print (see the module doc); ``Weighing.DoesNotExist`` for an unknown id."""
     check_options(fmt, copy, lang)
     with transaction.atomic():
-        # lock order (spec §3.3): the weighing, then its receipt, the counter and the link
+        # lock order: the weighing, then its receipt, the counter and the link
         weighing = Weighing.objects.select_for_update().get(pk=weighing_id)
         if copy == "customer":
-            # H0-1: the PIN opens the customer portal, which the mill's own olives do not have (409
-            # own_partita_not_supported); the mill copy, without a PIN, stays (WH-P's purchase receipt)
+            # the PIN opens the customer portal, which the mill's own olives do not have; the mill
+            # copy, without a PIN, is the receipt of a purchase
             require_third_party_weighing(weighing)
         if weighing.customer_id is None:
             raise ReceiptError(
@@ -140,7 +123,7 @@ def print_receipt(weighing_id, *, actor, fmt="t80", copy="customer", lang="it") 
 
 
 def receipt_status(weighing) -> dict:
-    """``GET /weighings/{id}/receipt/``: the receipt so far (nulls before the first print)."""
+    """The receipt so far (nulls before the first print)."""
     receipt = DeliveryReceipt.objects.select_related("campaign").filter(weighing=weighing).first()
     link = PublicLink.objects.filter(weighing=weighing).only("pin_issued_at").first()
     return {
@@ -164,7 +147,7 @@ TEXT = {
         "date": "Data e ora",
         "customer": "Cliente",
         "gross": "Lordo",
-        "boxes": "Cassette",
+        "boxes": "Cassoni",
         "tare": "Tara",
         "net": "Netto",
         "source": "Fonte",
@@ -333,14 +316,9 @@ def _provenance_rows(weighing, text, lang):
 
 
 def render_pdf(weighing, *, fmt, copy, lang, pin=None, masked=False) -> bytes:
-    """The receipt of ``weighing`` as PDF bytes (A4, or thermal 80/58 mm as tall as the content).
-
-    ``copy``: "customer" (with the PIN box when ``pin`` is given), "mill" (no PIN, signature
-    line) or "portal" (F5: never a PIN). ``masked``: the customer's name masked as on the public
-    pages (the portal). Contains only: mill logo and name, number, campaign, date and time,
-    customer number and name, weights and crates with their source, the state, the alibi id
-    (scale weighings), the provenance, the partita number, the QR of the public page and the
-    PIN box, and "Not a fiscal document"."""
+    """The receipt as PDF bytes (or thermal 80/58 mm as tall as the content), without writes but
+    the weighing's public link for the QR. ``copy``: customer (with the PIN box), mill (signature
+    line) or portal (never a PIN); ``masked``: the customer's name as on the public pages."""
     from reportlab.lib import colors
     from reportlab.lib.enums import TA_CENTER
     from reportlab.lib.pagesizes import A4

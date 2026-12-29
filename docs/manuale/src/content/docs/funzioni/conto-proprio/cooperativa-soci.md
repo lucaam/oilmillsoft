@@ -9,7 +9,7 @@ sidebar:
 
 Il libro soci elenca i soci della cooperativa con numero, categoria, stato, date di ammissione e uscita e capitale. Le quote registrano il capitale sottoscritto e versato di ogni socio. Lo tengono gli amministratori: sono dati personali ed economici, che il personale d'ufficio non vede nemmeno in lettura.
 
-Dal menu apri **Soci**, poi la scheda **Libro soci** o **Quote**. Le funzioni della cooperativa devono essere accese: vedi [Cooperativa](/manuale/funzioni/conto-proprio/cooperativa/).
+Dal menu, in **Amministrazione**, apri **Soci**, poi la scheda **Libro soci** o **Quote**. Le funzioni della cooperativa devono essere accese: vedi [Cooperativa](/manuale/funzioni/conto-proprio/cooperativa/).
 
 <!-- screenshot: cooperative-libro-soci | /cooperative?tab=members | admin | Il libro soci con numero, stato e capitale dei soci -->
 
@@ -57,13 +57,16 @@ Un nuovo file sostituisce quello già archiviato nello stesso posto. I file stan
 
 La ritenuta facoltativa del 12,50 % sulla parte a capitale dei ristorni si applica solo ai soci per cui un amministratore ha confermato che si applica. Nella scheda del socio, sezione **Ritenuta sui ristorni a capitale**:
 
-1. Leggi la proposta del programma, ricavata da codice fiscale e regime IVA del cliente:
+1. Leggi la proposta del programma, ricavata da codice fiscale, regime IVA del cliente e quote del socio:
    - "Dai dati: persona fisica non imprenditore. Conferma la scelta.";
    - "Dai dati: produttore agricolo persona fisica, con reddito agrario sembra incluso (da verificare con il commercialista).";
    - "Dai dati: imprenditore (art. 65 c. 1 TUIR), escluso.";
    - "Dai dati: non è una persona fisica, escluso.";
+   - "Dai dati: partecipazione qualificata al capitale, escluso.": il socio ha sottoscritto più del 25 % del capitale sottoscritto da tutti i soci;
    - "Regime IVA non indicato: nessuna proposta.".
-2. Scegli **Si applica (persona fisica non imprenditore)**, **Non si applica** oppure lascia **Non confermata**. La scelta si salva subito.
+2. Scegli **Si applica (persona fisica non imprenditore)**, **Non si applica** oppure lascia **Non confermata**. La scelta si salva subito: compare **Scelta sulla ritenuta salvata**.
+
+La soglia del 25 % per la partecipazione qualificata in una cooperativa è da verificare con il commercialista. La proposta è solo un suggerimento: all'approvazione del ristorno conta la scelta confermata.
 
 Un socio **Non confermata** non subisce la ritenuta: all'approvazione del ristorno il programma lo segnala. Vedi [Ristorni](/manuale/funzioni/conto-proprio/cooperativa-ristorni/).
 
@@ -121,7 +124,7 @@ Un **Ristorno a capitale** non si storna e non si registra a mano: nasce dall'ap
 - **Sovventori.** La categoria **Sovventore** (L. 59/1992, non riletta) non è bloccata: se un sovventore conferisce, il conferimento riporta l'avviso "Il socio n. … è sovventore: il conferimento è da verificare."
 - **Dati personali.** Il libro soci non compare nel portale del cliente, negli eventi in tempo reale né nel registro delle attività, che riportano solo il numero di socio. I documenti si scaricano soltanto.
 - **Lo stato di socio del cliente.** Ammissione e uscita aggiornano **Socio** nell'anagrafica del cliente. Per i soci usa sempre il libro, non l'interruttore dell'anagrafica.
-<!-- DA VERIFICARE: l'interruttore "Socio" dell'anagrafica (CustomerForm.jsx:535) resta modificabile dall'ufficio e il serializer non lo rende di sola lettura (serializers.py, read_only_fields), mentre services/cooperative.py dice che lo scrive solo il servizio della cooperativa. Segnalato come discrepanza. -->
+<!-- DA VERIFICARE: l'interruttore "Socio" dell'anagrafica (apps/web-ui/src/pages/customers/CustomerForm.jsx:500, refactor/web-ui-int 9bdd59c) resta modificabile dall'ufficio e il serializer non lo rende di sola lettura (serializers.py, read_only_fields), mentre services/cooperative.py dice che lo scrive solo il servizio della cooperativa. Segnalato come discrepanza. -->
 
 ## Problemi frequenti
 

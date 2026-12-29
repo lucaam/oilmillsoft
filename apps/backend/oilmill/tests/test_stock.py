@@ -597,6 +597,7 @@ def test_the_statement_costs_the_same_queries_for_1_and_20_movements(office):
             assert office.get(url).status_code == 200
         return len(queries)
 
+    count()  # the first request creates the current campaign: not a cost of the statement
     one = count()
     for _ in range(19):
         stock.withdraw(customer=customer, tank=storage, kg=D("1.00"), actor=None)

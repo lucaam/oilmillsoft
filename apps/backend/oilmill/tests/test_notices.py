@@ -170,6 +170,26 @@ def test_a_template_with_a_placeholder_that_is_not_allowed_is_refused(client, bo
     assert preview.status_code == 400 and preview.json()["code"] == "invalid_placeholder"
 
 
+def test_the_oil_ready_link_is_the_one_of_the_last_customer_copy(settings):
+    from oilmill.services import receipts
+
+    settings.PUBLIC_BASE_URL = "https://coda.frantoio.example"
+    office = UserFactory(role=UserProfile.ROLE_OFFICE)
+    ticket = _ready()
+    first = ticket.weighings.get()
+    second = WeighingFactory(customer=ticket.customer, occurred_at=first.occurred_at + timedelta(hours=1))
+    QueueTicket.objects.get(pk=ticket.pk).weighings.add(second)
+    receipts.print_receipt(second.pk, actor=office)  # the customer copy of the second delivery
+    receipts.print_receipt(first.pk, actor=office, copy="mill")  # the first delivery's mill copy: no PIN
+    ticket = QueueTicket.objects.prefetch_related("weighings").get(pk=ticket.pk)
+    token = PublicLink.objects.get(weighing=second).token
+    assert notices.portal_url(ticket) == f"https://coda.frantoio.example/public/weighing?t={token}"
+    receipts.print_receipt(first.pk, actor=office)  # a later customer copy of the first one
+    ticket = QueueTicket.objects.prefetch_related("weighings").get(pk=ticket.pk)
+    token = PublicLink.objects.get(weighing=first).token
+    assert notices.portal_url(ticket) == f"https://coda.frantoio.example/public/weighing?t={token}"
+
+
 def test_a_new_template_needs_a_known_event_and_a_free_key(client):
     _login(client, UserProfile.ROLE_ADMIN)
     unknown = _post(client, "/api/v1/notification-templates/", {"event": "payment_due", "channel": "sms", "language": "it", "body": "x"})

@@ -15,8 +15,8 @@ partita passa **In molitura** e finisce quando la completi. Il programma registr
 - la resa;
 - la destinazione dell'olio: restituito subito al cliente oppure lasciato in una botte del frantoio.
 
-La registrano il personale d'ufficio e il **Tablet** in sala, dalle card della coda: dal menu apri
-**Coda Attiva**. Gli stati della partita e gli spostamenti tra le colonne sono descritti in
+La registrano il personale d'ufficio e il **Tablet** in sala, dalle card della coda: dal menu, in **Lavorazione**, apri
+**Coda**. Gli stati della partita e gli spostamenti tra le corsie sono descritti in
 [Coda](/manuale/funzioni/conferimento/coda/). Questa pagina descrive i dati della molitura.
 
 ## Chi può fare cosa
@@ -49,13 +49,14 @@ amministratori, oppure anche l'ufficio. Chi chiede una correzione non può confe
 | Destinazione | **Restituzione immediata** (T0A) oppure **In deposito** (T0B) con la botte. Per una partita del frantoio, una botte del frantoio. |
 | «A freddo» | L'idoneità alle menzioni «a freddo», calcolata al completamento dalle letture di temperatura: vedi [Qualità](/manuale/funzioni/molitura/qualita/#moliture-e-temperature). |
 
-Sulle card della colonna **Pronte** l'olio compare così: «52,40 L · 48,00 kg · resa 14,39 %». Una
+Sulle card della corsia **Pronte** l'olio compare così: «52,40 L · 48,00 kg · resa 14,39 %». Una
 molitura completata senza olio mostra **Olio non registrato**. Se la resa è sotto la resa attesa
-delle impostazioni, la card mostra **Resa sotto l'attesa**: è solo un avviso.
+delle impostazioni, la card mostra **Resa sotto l'attesa (…)** con la resa attesa: è solo un
+avviso.
 
 ## Completare la molitura
 
-1. Nella colonna **In molitura**, sulla card della partita, scegli **Completa…**. Si apre
+1. Nella corsia **In molitura**, sulla card della partita, scegli **Completa…**. Si apre
    **Completa la partita #N**, con il cliente e i kg di olive.
 2. Scegli l'unità in cui hai misurato l'olio: **L** o **kg**. Il dispositivo ricorda la scelta per
    le volte successive (di default i litri).
@@ -76,15 +77,17 @@ precedente della molitura (se era stata riaperta), altrimenti la **Destinazione 
 regole delle giacenze (di default **Restituzione immediata**).
 
 Senza rete la partita si completa lo stesso: l'operazione parte quando la rete torna e la card mostra
-**Olio in attesa di invio**. Vedi [Lavorare senza rete](/manuale/per-iniziare/senza-rete/).
+**Olio in attesa di invio: …** con la quantità. Vedi
+[Lavorare senza rete](/manuale/per-iniziare/senza-rete/).
 
 ### Completare senza olio
 
 Se l'olio non è ancora misurato, scegli **Completa senza olio**. La card mostra **Olio non
 registrato** e il registro SIAN non riceve nessuna riga finché l'olio manca. Appena hai la misura:
 
-1. Sulla card della partita apri il menu della card e scegli **Modifica litri**.
-2. Scrivi la quantità e scegli **Salva**.
+1. Sulla card della partita apri il menu della card e scegli **Modifica litri**. Si apre **Olio
+   della partita #N**.
+2. Scrivi la quantità e scegli **Salva l'olio**.
 
 La prima misura di una molitura completata senza olio è ammessa anche con il blocco al completamento,
 finché la partita non è ritirata né consegnata.
@@ -101,7 +104,7 @@ incasso sul credito provvisorio), registra l'olio con **Modifica litri** e segna
 
 **Avanza…** completa la partita che è in molitura da più tempo e avvia le partite in coda fino alla
 capienza. Nella finestra **Avanza la molitura** scrivi l'olio e la destinazione della partita che si
-completa, poi scegli **Avanza**. Funziona solo con la rete. Le partite che il controllo del fascicolo
+completa, poi scegli **Avanza la coda**. Funziona solo con la rete. Le partite che il controllo del fascicolo
 non lascia partire restano in coda e compaiono in **Partite non avviate**.
 
 ## Scegliere la destinazione
@@ -137,7 +140,7 @@ salvataggio puoi tornare alla destinazione di prima con **Annulla ultima azione*
 Finché l'olio non è bloccato puoi modificarlo dalla coda:
 
 1. Sulla card della partita apri il menu della card e scegli **Modifica litri**.
-2. Correggi la quantità in **Olio della partita #N** e scegli **Salva**.
+2. Correggi la quantità in **Olio della partita #N** e scegli **Salva l'olio**.
 
 Con **In deposito** la botte segue la nuova quantità: il programma registra la differenza come
 **Correzione dell'olio**. Dopo il salvataggio puoi tornare al valore di prima con **Annulla ultima
@@ -215,7 +218,7 @@ Ogni riga nasce come bozza: chi ha il permesso della regola **Chi conferma** (pe
   norma 0,9160 kg/L (guida SIAN v6 §8.17). La densità resta sulla molitura: cambiarla vale solo per
   le registrazioni successive.
 - La **Resa attesa** è la percentuale di olio sulle olive sotto la quale la card mostra **Resa sotto
-  l'attesa**. Vuota: nessun avviso. Densità e resa attesa le imposta un amministratore in
+  l'attesa (…)**. Vuota: nessun avviso. Densità e resa attesa le imposta un amministratore in
   [Impostazioni](/manuale/amministrazione/impostazioni/).
 - Il programma non controlla se la resa è verosimile. Rifiuta l'olio solo oltre 999 litri per kg
   di olive (per esempio grammi scritti al posto dei kg): una resa del 120 % si salva senza avvisi,

@@ -43,23 +43,17 @@ from oilmill.views import (
     public_link_qr,
     public_link_unlock,
     public_queue,
-    push_subscription,
     send_customer_notification,
     todays_customer_charges,
 )
 from oilmill.views.tanks import StorageTankViewSet, TankMovementViewSet
 
+# the modules of oilmill.views with their own urlpatterns, relative to /api/v1/
 FEATURE_URL_MODULES = (
     "provenance", "pricing", "receipts", "portal", "molenda", "campaign_stats", "notices",
-    # wave E (docs/specs/amministrazione-sian-pacchetti.md §2 E0): empty until their package fills them
     "compliance", "stock", "credits", "reconciliation", "reminders", "tanks",
-    # wave F (§2 F0): ADM-3, ADM-4, ADM-6, empty until their package fills them
     "bottling", "sian", "byproducts",
-    # wave G (docs/specs/parere-ondata-g.md §0): WG-Q, WG-S, WG-F, WG-H; only their policy section
-    # until their package fills them
     "quality", "pomace", "einvoicing", "haccp",
-    # wave H (docs/specs/parere-ondata-h.md §0): WH-P, WH-C, WH-B, WH-E, WH-R, WH-I; only their policy
-    # section until their package fills them
     "purchases", "cooperative", "booking", "labels", "retail", "plant",
 )
 
@@ -88,7 +82,7 @@ urlpatterns = [
     path("api/v1/auth/oidc/pending-link/", oidc_pending_link, name="oidc-pending-link"),
     path("api/v1/auth/oidc/confirm-link/", oidc_confirm_link, name="oidc-confirm-link"),
     path("api/v1/auth/oidc/reject-link/", oidc_reject_link, name="oidc-reject-link"),
-    path("api/v1/notifications/push/", push_subscription, name="push-subscription"),
+    path("api/v1/", include("oilmill.views.push")),
     path("api/v1/notifications/customer/", send_customer_notification, name="send-customer-notification"),
     path("api/v1/me/", current_user, name="current-user"),
     path("api/v1/dashboard/summary/", dashboard_summary, name="dashboard-summary"),
@@ -114,8 +108,7 @@ urlpatterns = [
     path("api/v1/weighing-settings/", WeighingSettingsView.as_view(), name="weighing-settings"),
     path("api/v1/admin/scale-config/", ScaleConfigurationView.as_view(), name="scale-config"),
     path("api/v1/devices/heartbeat/", DeviceHeartbeatView.as_view(), name="device-heartbeat"),
-    # Phase 2 features (docs/specs/fase-2-funzioni-competitor.md §3.2): each module owns its
-    # urlpatterns, relative to /api/v1/, matched before the router.
+    # matched before the router
     *(path("api/v1/", include(f"oilmill.views.{module}")) for module in FEATURE_URL_MODULES),
     # Development tools (debug reset and seed): only where the oilmill_dev app is installed,
     # never in production (config.settings, OILMILL_ENABLE_DEBUG_ENDPOINTS).

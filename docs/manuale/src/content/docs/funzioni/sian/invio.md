@@ -18,8 +18,9 @@ Non esiste un invio automatico: è una decisione del titolare. La guida SIAN dic
 caricamento di file "integra la tenuta on-line e non la sostituisce" (guida SIAN v6 §10.1):
 le righe vanno comunque verificate e rettificate sul portale quando serve.
 
-Dal menu apri **Registro SIAN**. Il lavoro di questa pagina si fa nelle schede **Confermate**,
-**Invii ed esiti** e **Inviate**.
+Dal menu, in **Amministrazione**, apri **Registro SIAN**. Il lavoro di questa pagina si fa nelle schede **Confermate**,
+**Invii ed esiti** e **Inviate**. Il link **Come si invia**, nella riga sul formato provvisorio in
+testa al registro, apre questa pagina.
 
 :::caution[Formato provvisorio]
 Il file usa il formato provvisorio `provisional_csv_v0` di OilMillSoft, non il tracciato
@@ -49,8 +50,8 @@ I ruoli **Tablet**, **Mulettista** e **Visualizzatore** non hanno accesso.
 1. Apri la scheda **Confermate**.
 2. Seleziona le righe da inviare.
 3. Premi **Genera file**. Il pulsante riporta il numero delle righe.
-4. Conferma. Il programma chiede: "Genera il file provvisorio delle righe selezionate (...)? Le
-   righe passano a «Esportata» e da quel momento si correggono solo con una rettifica."
+4. Si apre **Genera il file per il SIAN**, che chiede: "Generare il file con le righe selezionate
+   (...)? Dopo l'esportazione si correggono solo con una rettifica." Premi **Genera file**.
 
 Compare "Invio #... generato con ... righe: scaricalo, caricalo sul portale e segnalo come
 caricato." e si apre la scheda **Invii ed esiti** sul nuovo file. Le righe passano allo stato
@@ -146,7 +147,8 @@ Trovi la revisione nella scheda **Da rivedere**. Rivedila e confermala.
    - **Rettifica: la riga con i valori attuali della sorgente**, se il fatto c'è ancora;
    - **Annullamento: cancella la registrazione inviata (con le quantità dell'originale)**, se il
      fatto non c'è più.
-4. Scrivi il **Motivo** e conferma.
+4. Scrivi il **Motivo**, da 10 a 300 caratteri, e premi **Rettifica**. Compare "Rettifica creata in
+   bozza."
 
 Nasce una nuova revisione in bozza. Completa documento e note, poi confermala. Con la regola
 **Quattro occhi sulle rettifiche di righe già inviate** (attiva di default) la conferma richiede
@@ -213,8 +215,8 @@ salvata." e la riga si apre.
   mai caricato: le sue righe restano **Esportata** e, passato il termine, contano tra le
   **Scadute** finché il file non è segnato **Caricato sul portale**. Genera il file solo quando
   stai per caricarlo.
-- **Gli scaricamenti del file** (che contiene CUAA e nomi dei clienti) restano nei
-  [Movimenti](/manuale/funzioni/controllo/movimenti/#conservazione) solo per i giorni della loro
+- **Gli scaricamenti del file** (che contiene CUAA e nomi dei clienti) restano nel
+  [Registro attività](/manuale/funzioni/controllo/registro-attivita/#conservazione) solo per i giorni della loro
   conservazione. Invii, esiti e rettifiche con il loro motivo restano invece nel registro.
 - **Prima caricato, poi esito.** L'esito si importa solo su un file segnato **Caricato sul
   portale** ("Segna prima l'invio come caricato sul portale.").

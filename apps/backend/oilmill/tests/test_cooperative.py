@@ -1032,7 +1032,7 @@ def test_with_the_void_open_to_the_staff_the_office_still_never_voids_a_members_
     _login(client, "office")
     body = {"void_kind": "entry_error", "reason": "Pagamento registrato per errore"}
     refused = _json(client, "post", f"/api/v1/supplier-payments/{payment.id}/void/", body)
-    assert (refused.status_code, refused.json()["code"]) == (403, "permission_denied")
+    assert (refused.status_code, refused.json()["code"]) == (403, "member_settlement_admins_only")
     assert SupplierPayment.objects.get(pk=payment.id).voided_at is None
     assert not AuditEvent.objects.filter(event_type="supplier_payment.voided").exists()
     _login(client, "admin")

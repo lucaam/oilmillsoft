@@ -16,8 +16,9 @@ Non richiedono un account:
 
 | Pagina | Cosa mostra | API che usa |
 |---|---|---|
-| `/public_queue` | La coda per la TV, con un QR per ogni partita. Si aggiorna ogni 30 secondi. | `GET /api/v1/public-queue/` |
-| `/public/weighing?t=<token>` | Lo stato della partita di un cliente, aperta dal QR della TV o della ricevuta. | `/api/v1/public/links/<token>/...` |
+| `/public_queue` | La coda per la TV, con un QR per ogni partita in molitura o pronta. Si aggiorna ogni 30 secondi. | `GET /api/v1/public-queue/` |
+| `/public/partita?t=<token>` | La partita aperta dal QR della TV: stato, olive, cliente mascherato, tempi previsti. Senza PIN. | `GET /api/v1/public/partite/<token>/` (e `.../qr/`) |
+| `/public/weighing?t=<token>` | La pesata e la partita di un cliente, aperta dal QR della ricevuta o dal link dell'avviso «olio pronto»; con il PIN, l'area cliente. | `/api/v1/public/links/<token>/...` |
 | `/public/unlock` | Lo sblocco del nome completo con la data di nascita. | `POST /api/v1/public/links/<token>/unlock/` |
 | `/public/booking`, `/public/booking/manage` | La prenotazione online, se accesa nelle [regole amministrative](/manuale/amministrazione/regole-amministrative/) (spenta per default). | `/api/v1/public/booking/...` |
 
@@ -30,8 +31,8 @@ e dopo 5 risposte sbagliate il link resta bloccato per un'ora. Cosa vedono i cli
 
 1. Sul PC o sul dispositivo collegato alla TV apri `https://<server>/public_queue` (in HTTP
    semplice `http://<server>/public_queue`) a schermo intero.
-2. Controlla che ogni partita in coda mostri il suo QR.
-3. Inquadra un QR con un telefono: deve aprire `OILMILL_PUBLIC_BASE_URL` seguito da `/public/weighing?t=...`.
+2. Controlla che ogni partita in molitura o pronta mostri il suo QR.
+3. Inquadra un QR con un telefono: deve aprire `OILMILL_PUBLIC_BASE_URL` seguito da `/public/partita?t=...`.
 
 <!-- screenshot: tv-coda | /public_queue | viewer | Vista pubblica della coda sulla TV, con i QR delle partite -->
 

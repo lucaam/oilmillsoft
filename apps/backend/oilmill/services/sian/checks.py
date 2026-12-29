@@ -1,51 +1,7 @@
-"""The checks of the SIAN lines before the confirmation and the export (docs/specs/amministrazione-
-parere-ondata-f.md §2, "Controlli prima della conferma", which prevails; amministrazione-sian-
-pacchetti.md §9.3).
-
-Each check is ``block`` (the line is not confirmed) or ``warn`` (confirmed once acknowledged).
-The **fixed** ones are integrity checks and cannot be configured; the others follow
-``AdminPolicy.sian_check_policies`` (``{code: "block" | "warn"}``). A result is ``{"code",
-"severity", "passed", "message"?, ...details}`` with ids, kg, codes and dates only; only the checks
-that apply to the line are listed.
-
-| Code | Default | What |
-|---|---|---|
-| ``code_valid`` | block, fixed | the code exists and is valid on the date; a ``needs_code`` draft has its code; not a code forbidden for the DOP/IGP oil (T16, M2, TL1, TL2, SS...: guida v6 §11.2 pp. 104-105) |
-| ``campaign_from_date`` | block, fixed | the campaign is the one of ``operation_date`` |
-| ``operation_in_future`` | block, fixed | ``operation_date`` not after today (domain fix M-4: the weekly S0 dated the Sunday of a week not ended) |
-| ``unit_consistency`` | block, fixed | bulk codes in kg without litres; T9 in litres; TL in both; T0A without a tank; the pomace in ``pomace_kg`` with a G/TG code; a code ``kg_or_l`` (S1-S5, S7, S8, S10, C0-C3, C5: domain fix B-1) in kg with its tank or in litres with its lot |
-| ``quantity_positive`` | block, fixed | kg or litres > 0, but for a ``cancel`` |
-| ``lot_ddt_linked`` | block, fixed | TL/T9 with their lot; T9 with an issued DDT |
-| ``source_unchanged`` | block, fixed, at the export | the snapshot of the confirmation is what the source gives now |
-| ``original_registered`` | block, fixed, at the export | an update or a cancellation leaves once the line it corrects is accepted with its SIAN number |
-| ``needs_review`` | warn, fixed | the line changed after a confirmation: acknowledged as reviewed |
-| ``stock_non_negative`` | block | the register's stock of (tank, owner, category) never below zero (``ledger``); the pomace's per owner, day by day (wave G, ``_pomace_stock_checks``) |
-| ``category_consistent`` | block | a category on every line; an unload of the category in stock; a change of category with T10/T11 (terzi), O0/O1 (frantoio), or a transfer (T12, M1/M2 may change it: guida v6 pp. 69, 79); a classification from "in attesa" |
-| ``origin_required`` | block | the origin for EVO, virgin, pending (never for the lampante); DOP/IGP with 12, 13 or 14; the "origine specifica" for 2, 4, 6, 8, 10-14 (p. 55); also at the end of a transfer or a change |
-| ``tl_t9_balance`` | block | Σ T9 litres of a lot ≤ the litres of its TL |
-| ``subject_code`` | block | a third-party line with the customer's effective CUAA; a G3/G4 with the company's SIAN subject code (and CUAA, but for a foreign G4) |
-| ``tank_code`` | block | the tank (and the destination) with its SIAN code where the code needs one |
-| ``pending_correction`` | block | no oil correction waiting on the partita |
-| ``document_required`` | block for T9 and C9 (its certificate: domain fix A-2); warn for T6, C4, T0A, T0B | a document with its number, or "see the notes" with the notes; the molenda's T6 with the reference of the purchase invoice instead of its placeholder (guida v6 p. 82) |
-| ``dop_fields_required`` | warn | a DOP/IGP line with its specific fields (harvest and milling day and time, vintage; for the packaged oil capacity and collar series; the certificate once certified: §11.2 pp. 105-106) |
-| ``older_drafts_pending`` | warn | older drafts not sent for the same tank and owner (chronological order) |
-| ``chronological_order`` | warn | no line sent more recent for the same tank and owner |
-| ``deadline`` | warn | ``due_date`` not past; acknowledged with a reason (``sian_malfunction``: AGEA's attestation) |
-| ``density_range`` | warn | oil measured in litres (or a lot): density between 0.9000 and 0.9300 |
-| ``code_unverified`` | warn | a code not verified on the specification in force |
-| ``fascicolo`` | warn | the producer of a T0A/T0B without a fascicolo for the campaign (the message says why it is not a block) |
-| ``establishment_code`` | warn; block with an official adapter | the establishment code of the mill |
-| ``olive_stock_non_negative`` (WH-P) | block | the mill's olives in the register (per organic and certification, day by day) never below zero: B3, B0, A9-A13, A15 after their A1/A2/A3/AP |
-
-Wave H, WH-P (docs/specs/parere-ondata-h.md §1.4): the olive codes (A*, AP, B0) register ``olives_kg``
-only, B3 the olives and the oil (``unit_consistency``), no category for the olives; ``code_valid`` refuses
-the own account's codes of guida v6 p. 105 on DOP/IGP olives or oil (``problem: dop_code_not_allowed``);
-``subject_code`` asks the SIAN subject code of the counterparty of A1-A3, C0-C2, S1-S3, S5 (and the
-CUAA of the Italian A1, C0, S1); ``document_required`` warns for A1-A3, C0-C2 and S1-S5, the weighing
-receipt counting as a document (Q-H-ICQRF-2).
-
-Never a check on payments, fiscal documents or the fiscal reconciliation (principle 3).
-"""
+"""The checks of the SIAN lines before the confirmation and at the export (``CHECKS``): a ``block``
+stops the line, a ``warn`` passes once acknowledged; the fixed ones are integrity checks, the others
+follow ``AdminPolicy.sian_check_policies``. A result carries ids, kg, codes and dates only, and no
+check reads payments or fiscal documents (guida SIAN v6)."""
 
 from collections import defaultdict
 from decimal import Decimal
@@ -96,7 +52,7 @@ BY_CODE = "by_code"
 CHECKS = {
     "code_valid": (BLOCK, True),
     "campaign_from_date": (BLOCK, True),
-    # domain fix of wave H (M-4): an operation dated after today (an S0 of a week not ended yet)
+    # an operation dated after today (an S0 of a week not ended yet)
     "operation_in_future": (BLOCK, True),
     "unit_consistency": (BLOCK, True),
     "quantity_positive": (BLOCK, True),
@@ -105,7 +61,7 @@ CHECKS = {
     "original_registered": (BLOCK, True),
     "needs_review": (WARN, True),
     "stock_non_negative": (BLOCK, False),
-    # WH-P (docs/specs/parere-ondata-h.md §1.2 point 4): the mill's olives in the register
+    # the mill's olives in the register
     "olive_stock_non_negative": (BLOCK, False),
     "category_consistent": (BLOCK, False),
     "origin_required": (BLOCK, False),
@@ -125,17 +81,17 @@ CHECKS = {
 }
 CONFIGURABLE = tuple(code for code, (_default, fixed) in CHECKS.items() if not fixed)
 FIXED = tuple(code for code, (_default, fixed) in CHECKS.items() if fixed)
-# the domain fix of wave H (A-2): the C9 names the certificate of the control body (guida v6 p. 70, p. 108)
+# the C9 names the certificate of the control body (guida v6 p. 70, p. 108)
 DOCUMENT_BLOCK_CODES = frozenset({"T9", "C9"})
-# wave G (WG-S): the pomace exits with a transport document (G3, G4, G5 and their TG) warn too
+# the pomace exits with a transport document (G3, G4, G5 and their TG) warn too
 DOCUMENT_WARN_CODES = frozenset({"T6", "C4", "T0A", "T0B"}) | POMACE_DOCUMENT_CODES | frozenset({
-    # WH-P: the olives bought, the bulk oil bought and sold
+    # the olives bought, the bulk oil bought and sold
     "A1", "A2", "A3", "C0", "C1", "C2", "S1", "S2", "S3", "S4", "S5",
 })
 DENSITY_MIN, DENSITY_MAX = Decimal("0.9000"), Decimal("0.9300")
-# WH-P: the mill's weighing receipt is the document of an A1 until the invoice comes (Q-H-ICQRF-2)
+# the mill's weighing receipt is the document of an A1 until the invoice comes (to be verified with the ICQRF)
 REAL_DOCUMENTS = frozenset({"ddt", "customer_ddt", "invoice", "commercial", "receipt", "certificate"})
-# the codes that read the density of their milling (T0A/T0B; WH-P the own milling's B3 and B2)
+# the codes that read the density of their milling (T0A/T0B, the own milling's B3 and B2)
 MILLING_DENSITY_CODES = frozenset({"T0A", "T0B", "B3", "B1", "B2"})
 DEADLINE_REASON_CODES = ("sian_malfunction", "other")
 # the fields of the DOP/IGP oil the register expects by code (guida v6 §11.2 pp. 105-106: which
@@ -143,11 +99,10 @@ DEADLINE_REASON_CODES = ("sian_malfunction", "other")
 DOP_PRODUCTION_FIELDS = ("harvest_date", "harvest_time", "milling_date", "milling_time", "vintage")
 DOP_PACKAGED_FIELDS = ("vintage", "package_capacity_liters", "collar_series_from", "collar_series_to")
 DOP_MESSAGE = "Partita DOP/IGP: completare i campi."
-FASCICOLO_MESSAGE = (
-    "Il produttore non ha il fascicolo aziendale per la campagna. La registrazione resta dovuta: non "
-    "registrare sarebbe un'omessa registrazione. La L. 9/2013 art. 16 c. 3 sanziona però il frantoio che annota "
-    "olive od olio di un produttore senza fascicolo: verifica il fascicolo prima di inviare."
-)
+# a warning, never a block: not registering would be an omitted registration (DM 23/12/2013 art. 5
+# c. 4), while L. 9/2013 art. 16 c. 3 fines the mill registering a producer without the fascicolo
+FASCICOLO_MESSAGE = ("Il produttore non ha il fascicolo aziendale per la campagna: la registrazione resta dovuta, "
+                     "verifica il fascicolo prima di inviare.")
 
 
 def default_severity(code, line=None) -> str:
@@ -231,8 +186,9 @@ def _code_checks(results, line, suggestions):
     dop_forbidden = bool(line.certification) and code.code in DOP_FORBIDDEN_CODES and line.action != CANCEL
     if valid and dop_forbidden:
         valid = False
-        message = f"Il codice {code.code} non è utilizzabile per l'olio DOP/IGP (guida SIAN v6 §11.2)."
-    # WH-P (§1.4): the stable code of the refusal of a code the DOP/IGP circuit forbids
+        # guida SIAN v6 §11.2 pp. 104-105
+        message = f"Il codice {code.code} non è utilizzabile per l'olio DOP/IGP."
+    # the stable code of the refusal of a code the DOP/IGP circuit forbids
     results.add(line, "code_valid", valid, message, operation_code=code.code,
                 valid_from=code.valid_from.isoformat(), valid_to=code.valid_to.isoformat() if code.valid_to else None,
                 dop_forbidden=True if dop_forbidden else None, problem="dop_code_not_allowed" if dop_forbidden else None)
@@ -245,7 +201,7 @@ def _unit_checks(results, line):
     if code is None:
         return
     if is_pomace(line):
-        # wave G (WG-S): the pomace in kg in pomace_kg, never oil (G0-4)
+        # the pomace in kg in pomace_kg, never oil
         has_kg = line.pomace_kg is not None
         ok = has_kg and line.oil_kg is None and line.oil_liters is None and code.unit == "kg" and code.code in POMACE_CODES
         results.add(line, "unit_consistency", ok, "La sansa si registra in kg (pomace_kg) con un codice G o TG.",
@@ -254,7 +210,7 @@ def _unit_checks(results, line):
                     "Le quantità devono essere maggiori di zero.")
         return
     if code.code in OLIVE_CODES:
-        # WH-P: the olives in olives_kg, never oil; B3 the olives and the oil it gives (guida v6 §8.6.4)
+        # the olives in olives_kg, never oil; B3 the olives and the oil it gives (guida v6 §8.6.4)
         has_olives, has_kg, has_liters = line.olives_kg is not None, line.oil_kg is not None, line.oil_liters is not None
         ok = has_olives and not has_liters and (has_kg if code.code == "B3" else not has_kg)
         results.add(line, "unit_consistency", ok, "Le olive si registrano in kg (olives_kg); B3 anche con l'olio in kg.",
@@ -269,7 +225,7 @@ def _unit_checks(results, line):
     elif unit == "l":
         ok = has_liters and not has_kg
     elif unit == UNIT_KG_OR_LITERS:
-        # domain fix of wave H (B-1; guida v6 p. 61, §8.17): the bulk oil in kg or the packaged oil in litres
+        # the bulk oil in kg or the packaged oil in litres (guida v6 p. 61, §8.17)
         ok = has_kg != has_liters
     else:
         ok = has_kg and has_liters
@@ -289,7 +245,7 @@ def _unit_checks(results, line):
 
 
 def packaged_form(line) -> bool:
-    """Whether ``line`` of a code in kg or litres (``kg_or_l``, B-1) registers packaged oil: in litres
+    """Whether ``line`` of a code in kg or litres (``kg_or_l``) registers packaged oil: in litres
     with its lot, no tank (the bulk form is in kg with its tank)."""
     code = line.code if line.code_id else None
     return code is not None and code.unit == UNIT_KG_OR_LITERS and line.oil_liters is not None and line.oil_kg is None
@@ -336,8 +292,8 @@ def _category_checks(results, line, simulation_violations):
         "missing": "Indica la categoria dell'olio.",
         "unknown": "Categoria non riconosciuta.",
         "change_requires_code": "Un cambio di categoria richiede T10/T11 (terzi), O0/O1 (frantoio).",
-        "classification_from_pending": "La classificazione (T10, O0) attribuisce una categoria all'olio in attesa di classificazione; "
-                                       "un cambio di categoria (T11, O1) non torna «in attesa».",
+        "classification_from_pending": "La classificazione (T10, O0) parte dall'olio in attesa; un cambio di categoria (T11, O1) "
+                                       "non torna in attesa.",
         "not_in_stock": "Lo scarico non ha la categoria della giacenza che scarica.",
     }
     problems = list(dict.fromkeys(problems))
@@ -388,7 +344,7 @@ def _origin_check(results, line):
 
 
 def _dop_check(results, line):
-    """``dop_fields_required``: the DOP/IGP fields of a certified line (A3), warn by default."""
+    """``dop_fields_required``: the DOP/IGP fields of a certified line, warn by default."""
     if not line.certification or line.action == CANCEL:
         return
     code = ledger.code_of(line)
@@ -408,7 +364,7 @@ def _subject_check(results, line):
     from ..compliance import effective_cuaa
 
     if ledger.code_of(line) in POMACE_COUNTERPARTY_CODES and line.action != CANCEL:
-        # wave G (WG-S, S-02): a G3/G4 names the company with its CUAA (a G4's may be foreign) and
+        # a G3/G4 names the company with its CUAA (a G4's may be foreign) and
         # its SIAN subject code (ANAGFCTO)
         customer = line.customer if line.customer_id else None
         has_cuaa = bool(customer is not None and effective_cuaa(customer))
@@ -419,7 +375,7 @@ def _subject_check(results, line):
         return
     code = ledger.code_of(line)
     if code in COUNTERPARTY_CODES and line.action != CANCEL:
-        # WH-P: the supplier of the olives or of the oil, the buyer or the depositary of the oil sold, with
+        # the supplier of the olives or of the oil, the buyer or the depositary of the oil sold, with
         # its SIAN subject code (ANAGFCTO) and, for an Italian one (A1, C0, S1), its CUAA
         customer = line.customer if line.customer_id else None
         has_cuaa = bool(customer is not None and effective_cuaa(customer))
@@ -441,7 +397,7 @@ def _subject_check(results, line):
 def _tank_check(results, line):
     code = line.code if line.code_id else None
     if code is None or not code.requires_tank or packaged_form(line):
-        return  # B-1: the packaged form of a code in kg or litres has its lot, not a tank
+        return  # the packaged form of a code in kg or litres has its lot, not a tank
     missing = []
     if line.tank_id is None:
         missing.append("tank")
@@ -471,7 +427,7 @@ def _document_check(results, line):
                else "Indica il documento giustificativo con il numero.")
     placeholder = INVOICE_PLACEHOLDER in (line.notes or "")
     if ok and placeholder:
-        # M7: the molenda's T6 names the purchase invoice in its notes (guida v6 p. 82)
+        # the molenda's T6 names the purchase invoice in its notes (guida v6 p. 82)
         ok = False
         message = "Indica nelle note il riferimento alla fattura d'acquisto dell'olio ceduto."
     results.add(line, "document_required", ok, message, document_type=kind or None,
@@ -525,9 +481,9 @@ def _stock_checks(results, lines, policy, request_ids, *, export=False):
         for line_id in simulation.touched[(violation["tank_id"], violation["owner_id"])] & set(request_ids):
             by_line[line_id].append(violation)
     for line in lines:
-        if is_pomace(line):  # wave G: the pomace has its own stock (_pomace_stock_checks)
+        if is_pomace(line):  # the pomace has its own stock (_pomace_stock_checks)
             continue
-        if ledger.code_of(line) in OLIVE_ONLY_CODES:  # WH-P: the olives have theirs (_olive_stock_checks)
+        if ledger.code_of(line) in OLIVE_ONLY_CODES:  # the olives have theirs (_olive_stock_checks)
             continue
         if not ledger.effects(line) and line.action != CANCEL:
             continue
@@ -550,7 +506,7 @@ def _pomace_owner(line):
 
 
 def _pomace_stock_checks(results, lines, policy, request_ids, *, export=False):
-    """``stock_non_negative`` of the pomace (wave G, WG-S; S-06): the book stock of each owner day
+    """``stock_non_negative`` of the pomace: the book stock of each owner day
     by day, from the base (the production and the opening balances, which the SIAN computes from
     the percentage: no line of their own, services.pomace.register_base) and the effective lines
     sent, confirmed (not at the export) and of the request; within a day the loads (G7) before the
@@ -604,18 +560,18 @@ def _pomace_stock_checks(results, lines, policy, request_ids, *, export=False):
 
 def olive_group(line) -> tuple:
     """The stock of the mill's olives a line moves: organic and certification (the register view of
-    the olives, §1.2 point 4; the origin stays out: a B3 of a pooled partita blends the origins of
+    the olives; the origin stays out: a B3 of a pooled partita blends the origins of
     its A1s)."""
     return (bool(line.is_organic), line.certification or "")
 
 
 def _olive_stock_checks(results, lines, policy, request_ids, *, export=False):
-    """``olive_stock_non_negative`` (WH-P, docs/specs/parere-ondata-h.md §1.4): the mill's olives in
+    """``olive_stock_non_negative``: the mill's olives in
     the register, per ``olive_group``, day by day from the effective lines sent, confirmed (not at the
     export) and of the request, the loads (A1/A2/A3, AP...) before the unloads (B3, B0, A9-A13, A15)
     within a day. An unload, or the cancellation of a load, of the request fails when the olives are
     below zero at the end of its day or of any later one: a B3 confirmed without its A1 is refused,
-    with it it passes (P-04)."""
+    with it it passes."""
     wanted = [line for line in lines if ledger.code_of(line) in OLIVE_CODES and line.id in request_ids]
     if not wanted:
         return
@@ -748,14 +704,14 @@ def run(lines, *, policy, request_ids=None, today=None, official=False, suggesti
         results.add(line, "campaign_from_date", line.campaign.label == label, "La campagna non corrisponde alla data dell'operazione.",
                     campaign=line.campaign.label, expected=label if line.campaign.label != label else None)
         if line.action != CANCEL:
-            # M-4: a registration describes what happened: never a day after today (the weekly S0 is
+            # a registration describes what happened: never a day after today (the weekly S0 is
             # dated the Sunday of its week and is registered from that day on, guida v6 p. 72)
             results.add(line, "operation_in_future", line.operation_date <= today,
                         "La data dell'operazione è successiva a oggi: registra l'operazione da quel giorno.",
                         operation_date=line.operation_date.isoformat(), today=today.isoformat())
         _unit_checks(results, line)
         _lot_checks(results, line)
-        # WH-P: the olives have no category (B3's oil has)
+        # the olives have no category (B3's oil has)
         if ((ledger.code_of(line) not in ("", "Z") or line.needs_code) and not is_pomace(line)
                 and ledger.code_of(line) not in OLIVE_ONLY_CODES):
             _category_checks(results, line, stock_violations.get(line.id, []))
@@ -791,11 +747,8 @@ def _originals(lines) -> dict:
 
 
 def export_checks(lines, *, policy, official=False):
-    """The checks at the export (block only): ``source_unchanged`` (the snapshot of the confirmation
-    against the source now), ``original_registered`` (MEDIO 5: an update or a cancellation leaves
-    only once the line it corrects is registered with its SIAN number), ``stock_non_negative`` on
-    the lines sent plus those of the file, and ``establishment_code`` with an official adapter.
-    ``{line_id: [failed results]}``."""
+    """The blocking checks at the export, ``{line_id: [failed results]}``: the source unchanged since
+    the confirmation, the original of a revision registered, no oil correction pending, the stock."""
     from . import sources
     from .register import content, fresh_copy, same_content
 
@@ -824,6 +777,8 @@ def export_checks(lines, *, policy, official=False):
         if official:
             results.add(line, "establishment_code", bool(policy.sian_establishment_code),
                         "Manca il codice dello stabilimento nelle regole SIAN.")
+    # a line confirmed before an oil correction would leave with the oil the correction replaces
+    _correction_check(results, lines)
     if severity("stock_non_negative", policy) == BLOCK:
         _stock_checks(results, lines, policy, request_ids, export=True)
         _pomace_stock_checks(results, lines, policy, request_ids, export=True)

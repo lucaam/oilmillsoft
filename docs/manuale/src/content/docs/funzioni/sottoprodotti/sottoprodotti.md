@@ -18,7 +18,7 @@ Dalla molitura restano la sansa, le acque di vegetazione e, se il frantoio lo se
   [Spandimento](/manuale/funzioni/sottoprodotti/spandimento/).
 
 Il nocciolino in sacchi ha i suoi articoli, la sua giacenza e le sue vendite, sempre pagate al
-momento e collegate a un documento fiscale. Non entra nel registro SIAN. Dal menu apri
+momento e collegate a un documento fiscale. Non entra nel registro SIAN. Dal menu, in **Cantina e produzione**, apri
 **Sottoprodotti**.
 
 La pagina serve al personale d'ufficio; articoli, classificazione e annullo delle vendite sono
@@ -58,18 +58,20 @@ programma non propone un'aliquota: va decisa con il commercialista.
 2. Scrivi il **Codice** e il **Nome**, per esempio "Nocciolino sacco 20 kg".
 3. Scegli il **Tipo**: **Nocciolino** oppure **Altro sottoprodotto solido**.
 4. Indica il **Peso del sacco** in kg, al massimo con 3 decimali.
-5. Lascia **Attivo** su **Sì**.
+5. Lascia spuntato **Attivo**.
 6. Lascia la **Classificazione** su **Da verificare** finché non hai verificato le condizioni di
    legge (vedi sotto).
 7. Premi **Salva**. Compare "Articolo ... salvato."
 
 Codice e peso del sacco non cambiano più dopo il primo movimento ("Non cambia: l'articolo ha
-movimenti."). Un articolo non più in uso si mette **Attivo**: **No**.
+movimenti."). Per un articolo non più in uso premi **Modifica** e togli la spunta da **Attivo**:
+la colonna **Attivo** mostra **No** e l'articolo non si vende più.
 
 :::note
 Sansa e acque di vegetazione non si gestiscono come articoli: hanno i loro codici SIAN (G e TG) e,
-per lo spandimento, la comunicazione al sindaco almeno 30 giorni prima. Un articolo di tipo
-**Altro sottoprodotto solido** con il nome di sansa o acque è rifiutato.
+per lo spandimento, la comunicazione al sindaco con il preavviso delle regole regionali, mai meno
+di 30 giorni (L. 574/1996 art. 3). Un articolo di tipo **Altro sottoprodotto solido** con il nome
+di sansa o acque è rifiutato.
 :::
 
 ### Classificare un articolo
@@ -80,32 +82,35 @@ per lo spandimento, la comunicazione al sindaco almeno 30 giorni prima. Un artic
      dell'Allegato X;
    - **Rifiuto**, se non è un sottoprodotto: l'articolo non si vende più;
    - **Da verificare**, finché la verifica non è fatta.
-3. Scrivi la **Nota (scheda tecnica o parere)**: almeno 10 caratteri, con il riferimento alla
-   scheda tecnica o al parere del consulente.
+3. Scrivi la **Nota (scheda tecnica o parere)**: il campo compare quando cambi la
+   classificazione. Servono almeno 10 caratteri, con il riferimento alla scheda tecnica o al
+   parere del consulente.
 4. Premi **Salva**.
 
-L'articolo mostra "Classificato da ... il ...". Finché un articolo attivo è **Da verificare**, le
-schede del nocciolino mostrano l'avviso "Verifica le condizioni dell'art. 184-bis e la voce
-dell'Allegato X prima di venderlo come combustibile."
+L'articolo mostra "Classificato da ... il ..." con la nota. Finché un articolo attivo è **Da
+verificare**, le schede del nocciolino mostrano l'avviso "Prima di venderlo come combustibile
+verifica che sia un sottoprodotto (art. 184-bis)." con la riga "Da verificare: ...", che elenca i
+codici degli articoli.
 
 ## Registrare la produzione
 
 1. Nella scheda **Giacenza**, sull'articolo, premi **Produzione**. Si apre **Movimento di ...**.
-2. Indica i **Sacchi**, un numero intero. Il programma ricorda il peso di un sacco.
+2. Indica i **Sacchi**, un numero intero. Il programma ricorda il peso di un sacco e mostra i kg.
 3. Se la produzione è di un giorno passato, cambia la **Data**.
 4. Il **Motivo** è facoltativo.
 5. Premi **Registra**. Compare "Movimento registrato."
 
-La giacenza mostra i sacchi e i kg dell'articolo. La tabella **Movimenti** mostra i movimenti
-dell'articolo scelto: **Produzione**, **Vendita**, **Rettifica in entrata**, **Rettifica in
-uscita**, **Storno**.
+La giacenza mostra i sacchi e i kg di ogni articolo attivo. La tabella **Movimenti** mostra i
+movimenti dell'articolo scelto in **Articolo**: **Produzione**, **Vendita**, **Rettifica in
+entrata**, **Rettifica in uscita**, **Storno**.
 
 ## Rettificare la giacenza
 
 Se la conta dei sacchi non torna con la giacenza:
 
-1. Nella scheda **Giacenza** premi **Rettifica** sull'articolo.
-2. In **Movimento** scegli **Rettifica in entrata** o **Rettifica in uscita**.
+1. Nella scheda **Giacenza** premi **Rettifica** sull'articolo. Si apre **Movimento di ...**, con
+   **Rettifica in uscita** già scelta.
+2. In **Movimento** lascia **Rettifica in uscita** oppure scegli **Rettifica in entrata**.
 3. Indica i **Sacchi** e, se serve, la **Data**.
 4. Scrivi il **Motivo**, almeno 10 caratteri.
 5. Premi **Registra**.
@@ -117,9 +122,11 @@ La giacenza non scende mai sotto zero: una rettifica in uscita oltre la giacenza
 
 I movimenti non si modificano né si cancellano: un errore si storna.
 
-1. Nella tabella **Movimenti** premi **Storna** sul movimento sbagliato.
+1. Nella tabella **Movimenti** premi **Storna** sul movimento sbagliato. Si apre **Storno del
+   movimento**.
 2. Leggi il riepilogo: "... di ... sacchi di ...: lo storno registra il movimento opposto."
-3. Scrivi il **Motivo** e conferma.
+3. Scrivi il **Motivo**, almeno 10 caratteri, e conferma con **Storna**. Compare "Movimento
+   stornato."
 
 Il movimento resta, segnato **Stornato**, e nasce lo **Storno** opposto. Uno storno non si storna:
 registra un nuovo movimento. I movimenti di una vendita si stornano stornando la vendita.
@@ -131,8 +138,9 @@ La vendita è pagata al momento: la vendita a credito non è prevista.
 1. Nella scheda **Vendite** premi **Nuova vendita**.
 2. Scegli il **Cliente**, se c'è. Senza cliente vale il prezzo non soci; un cliente socio paga il
    prezzo soci.
-3. Scegli l'**Articolo** e indica i **Sacchi**. Il programma mostra il prezzo a sacco del listino
-   in vigore alla data della vendita, l'IVA, il **Totale** e di cui IVA.
+3. Scegli l'**Articolo** e indica i **Sacchi**. L'elenco mostra solo gli articoli attivi e non
+   classificati **Rifiuto**. Il programma mostra il prezzo a sacco del listino in vigore alla data
+   della vendita, l'IVA, il totale e di cui IVA.
 4. Controlla la **Data della vendita**.
 5. Scegli il **Metodo**: **Contanti**, **POS**, **Bonifico**, **Assegno** o **Altro**. Il
    **Riferimento** è facoltativo.
@@ -145,6 +153,8 @@ La vendita è pagata al momento: la vendita a credito non è prevista.
 
 Compare "Vendita di ... registrata." I sacchi escono dalla giacenza. Se il documento è da
 emettere compare anche "Senza documento fiscale: resta un punto aperto in Riconciliazione."
+Nell'elenco le vendite senza cliente compaiono come **Cliente di passaggio**; gli importi sono IVA
+inclusa.
 
 Il programma può chiedere una conferma prima di salvare, in **Conferma la vendita**:
 
@@ -171,7 +181,7 @@ Lo fanno gli amministratori, per una vendita sbagliata.
 
 1. Nella scheda **Vendite** premi **Storna** sulla vendita.
 2. Leggi "Vendita del ... di ...: i sacchi tornano in giacenza, il documento fiscale resta."
-3. Scrivi il **Motivo dello storno** e conferma.
+3. Scrivi il **Motivo dello storno**, almeno 3 caratteri, e conferma con **Storna**.
 
 La vendita compare **Stornata** e i sacchi tornano in giacenza. Il documento fiscale collegato
 resta: se non ha altro, apre un punto in riconciliazione. Per annullarlo segui
@@ -184,7 +194,7 @@ le vendite non stornate. Serve per un'eventuale registrazione manuale, se l'ICQR
 
 1. Indica **Dal** e **Al**. Di default è la campagna in corso fino a oggi.
 2. In **Raggruppa** scegli **Per mese** o **Per giorno**.
-3. Se serve, filtra il tipo di articolo.
+3. In **Tipo** lascia **Nocciolino**, oppure scegli **Altro sottoprodotto solido** o **Tutti**.
 
 La riga del totale riporta "Dal ... al ...: ... sacchi, ... kg, ...".
 

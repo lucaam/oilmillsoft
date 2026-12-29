@@ -10,7 +10,7 @@ sidebar:
 Dopo la pesata il cliente riceve una ricevuta di conferimento: un documento non fiscale con il
 QR della lavorazione e il PIN della sua area cliente. Sulla stessa pesata si registrano la
 provenienza delle olive e il documento di trasporto con cui il cliente le ha portate. Tutto si fa
-dalla pagina **Pesate**, dal menu della riga o dalla scheda della pesata. Dal menu apri
+dalla pagina **Pesate**, dal menu della riga o dalla scheda della pesata. Dal menu, in **Lavorazione**, apri
 **Pesate**.
 
 ## Chi può fare cosa
@@ -22,7 +22,7 @@ dalla pagina **Pesate**, dal menu della riga o dalla scheda della pesata. Dal me
 | **Provenienza** di una pesata non validata | sì | sì | sì | — | sì | — |
 | **Provenienza** di una pesata validata, con la partita non ancora in molitura | sì | sì | sì | — | — | — |
 | **Provenienza** dopo l'avvio della molitura | sì | sì | — | — | — | — |
-| Aggiungere una cultivar all'elenco | sì | sì | — | — | — | — |
+| Aggiungere, rinominare, disattivare ed eliminare le cultivar | sì | sì | — | — | — | — |
 
 Il **DDT del cliente** segue le stesse regole della provenienza: chi registra le pesate fino alla
 validazione, il personale d'ufficio fino all'avvio della molitura, poi solo gli amministratori. Il
@@ -38,9 +38,9 @@ Ricevuta, provenienza e DDT richiedono la rete.
 3. In **Copia** scegli:
    - **Copia cliente (con PIN)**: da dare al cliente;
    - **Copia frantoio (senza PIN)**: da archiviare, con lo spazio per la firma del conferente.
-4. Premi **Stampa**. Il PDF si apre per la stampa.
+4. Premi **Stampa ricevuta**. Il PDF si apre per la stampa.
 5. Per la copia cliente, il riquadro **Ricevuta n. N – campagna AAAA/AA** mostra anche il **PIN**:
-   è lo stesso stampato sulla ricevuta. Resta a video finché non chiudi la finestra.
+   è lo stesso stampato sulla ricevuta (**PIN:**). Resta a video finché non chiudi la finestra.
 
 Formato e **Apri la ricevuta dopo ogni pesata manuale** restano memorizzati su questo dispositivo.
 Con quest'ultima scelta attiva, dopo una pesata manuale la finestra della ricevuta si apre da
@@ -67,10 +67,11 @@ La ricevuta è nella lingua del cliente indicata nella sua scheda (italiano o in
 
 ## Ristampare la ricevuta
 
-Per una ricevuta persa riapri **Ricevuta** e premi **Ristampa** (o **Stampa**).
+Per una ricevuta persa riapri **Ricevuta** e premi **Stampa ricevuta**. Nella stessa finestra,
+dopo una stampa, il pulsante diventa **Ristampa**.
 
 - Il numero della ricevuta resta lo stesso.
-- Ogni **copia cliente** genera un **nuovo PIN**: il PIN della stampa precedente smette di
+- Ogni copia cliente genera un nuovo PIN: il PIN della stampa precedente smette di
   funzionare e i tentativi errati sul portale ripartono da zero.
 - La copia frantoio non cambia il PIN: **Copia frantoio: il PIN del cliente non cambia.**
 
@@ -81,14 +82,17 @@ averla consegnata, il PIN sulla carta del cliente non vale più.
 
 ## Rigenerare il link pubblico
 
-Il QR della ricevuta apre la pagina pubblica della pesata. Lo stesso link compare come QR sulla TV
-della sala, quindi chiunque può provarlo. Se qualcuno sbaglia più volte la data di nascita o il
-PIN, il link si blocca e il cliente non entra più. L'ufficio riceve la notifica **Link di una
-ricevuta bloccato**.
+Il QR della ricevuta apre la pagina pubblica della pesata. Se chi ha la ricevuta, o il link del
+messaggio «olio pronto», sbaglia più volte la data di nascita o il PIN, il link si blocca e il
+cliente non entra più. L'ufficio riceve la notifica **Link di una ricevuta bloccato**. Rigenera il
+link anche dopo aver cambiato il cliente di una pesata con la ricevuta già stampata.
+
+Il QR della TV è un altro link: apre solo la pagina della partita, senza PIN né data di nascita, e
+non blocca mai la ricevuta. La rigenerazione non lo cambia.
 
 1. Nel menu della pesata scegli **Rigenera link pubblico**.
 2. Compare **Link pubblico rigenerato**.
-3. Stampa una nuova **copia cliente** e dalla al cliente.
+3. Stampa una nuova **Copia cliente (con PIN)** e dalla al cliente.
 
 Dopo la rigenerazione il vecchio QR non funziona più, lo sblocco del nome riparte da zero e il PIN
 precedente è annullato: la nuova copia cliente porta il nuovo QR e un nuovo PIN. Cosa vede il
@@ -104,8 +108,8 @@ cultivar e alla ricevuta.
 1. Nel menu della pesata scegli **Provenienza**. L'etichetta **Da indicare** segnala le pesate
    senza provenienza; altrimenti l'azione mostra **BIO**, **DOP**/**IGP** e la cultivar.
    Dopo una pesata manuale la finestra si apre da sola.
-2. In **Cultivar** scegli la varietà. Se manca, un amministratore la scrive e preme Invio per
-   aggiungerla all'elenco (**Aggiungi la cultivar «nome»**).
+2. In **Cultivar** scegli la varietà: scrivi le prime lettere per cercarla. Se manca, un
+   amministratore la scrive per intero e sceglie **Aggiungi la cultivar «nome»**.
 3. Compila **Data di raccolta** e **Metodo di raccolta**: **A mano**, **Meccanica**, **Da terra**
    o **Non indicato**.
 4. Accendi **Biologico (BIO)** solo per olive certificate biologiche.
@@ -130,12 +134,33 @@ Ogni pesata può avere fino a 20 particelle: **Comune** (dall'elenco ISTAT), **S
 
 Le particelle non compaiono sulla ricevuta, sulla TV, sul portale del cliente né nelle notifiche.
 
+### Gestire l'elenco delle cultivar
+
+Gli amministratori correggono l'elenco delle cultivar dalla finestra della provenienza.
+
+1. Nella finestra **Provenienza della pesata** premi **Gestisci le cultivar**. Si apre
+   **Cultivar** con tutte le cultivar del frantoio.
+2. Per rinominare una cultivar correggi il **Nome** e premi **Salva il nome**. Compare **Cultivar
+   rinominata: …**. Il nuovo nome vale anche sulle pesate che l'hanno già.
+3. Per toglierla dalle scelte togli la spunta da **Attiva: si può scegliere sulle pesate**. La
+   cultivar resta sulle pesate che l'hanno; nella loro provenienza compare come **…
+   (disattivata)**.
+4. Per eliminarla premi **Elimina** e conferma **Eliminare «nome»?** con **Elimina**. Si eliminano
+   solo le cultivar che nessuna pesata usa.
+5. Premi **Chiudi**.
+
+Ogni modifica aggiorna subito il campo **Cultivar** della provenienza che hai aperto.
+
+Due cultivar non possono avere lo stesso nome, nemmeno con maiuscole diverse. Le modifiche
+richiedono la rete e restano nel [Registro attività](/manuale/funzioni/controllo/registro-attivita/).
+
 ## Il DDT del cliente
 
 Se il cliente porta le olive con un documento di trasporto, se ne registrano numero e data sulla
 pesata.
 
-1. Nel menu della pesata scegli **DDT del cliente** (o **DDT del cliente: numero**, se c'è già).
+1. Nel menu della pesata scegli **DDT del cliente** (o **DDT del cliente: …** con il numero, se
+   c'è già). Si apre **DDT del cliente, pesata n. N**.
 2. Scrivi il **Numero del documento** (al massimo 40 caratteri) e la **Data del documento**.
 3. Premi **Salva**.
 
@@ -161,7 +186,7 @@ assegnato e il PIN è già sulla carta.
   1° luglio ha la ricevuta della campagna precedente e la partita della nuova (vedi
   [Campagna](/manuale/amministrazione/campagna/)).
 - I numeri possono avere buchi: se una pesata viene eliminata, la sua ricevuta sparisce con lei e
-  il numero resta solo nei [Movimenti](/manuale/funzioni/controllo/movimenti/), per i giorni della
+  il numero resta solo nel [Registro attività](/manuale/funzioni/controllo/registro-attivita/), per i giorni della
   loro conservazione (30 di default). Dopo, nulla dice più a quale pesata apparteneva il numero
   mancante.
 - Se la stampa non riesce, il numero non si consuma e il PIN non cambia.
@@ -169,9 +194,13 @@ assegnato e il PIN è già sulla carta.
   l'area cliente, che quelle olive non hanno.
 
 **PIN.** È di sei cifre e generato a caso. Il programma ne conserva solo un'impronta, mai il PIN
-in chiaro: chi lo perde riceve una nuova copia cliente, con un nuovo PIN. Il PIN non cambia quando
-cambia il cliente della pesata: dopo un cambio di cliente rigenera il link e stampa una nuova copia
-cliente (vedi [Pesate](/manuale/funzioni/conferimento/pesate/#associare-il-cliente)).
+in chiaro: chi lo perde riceve una nuova copia cliente, con un nuovo PIN.
+
+**Cambio di cliente.** Se la ricevuta era già stampata, la copia va sostituita. Quando il
+programma riemette il link compare **Cliente cambiato: il QR della ricevuta già stampata non funziona
+più.**, con **Ristampa la copia per il cliente**. Se il messaggio non compare, il link non è stato
+riemesso: rigeneralo e poi ristampa la copia cliente (vedi
+[Pesate](/manuale/funzioni/conferimento/pesate/#dopo-un-cambio-di-cliente-con-la-ricevuta-già-stampata)).
 
 **Durata del link.** Il link del QR vale finché l'olio non è ritirato e poi altri 30 giorni. Una
 pesata che non entra in nessuna partita lo ha valido 60 giorni. Stampando una ricevuta con il link
@@ -179,8 +208,8 @@ scaduto, il programma ne crea uno nuovo.
 
 **Chi modifica la provenienza.** Chi registra le pesate, **Mulettista** compreso, finché la pesata
 non è validata. Dopo, il personale d'ufficio, finché la partita non entra in molitura. Dalla
-molitura in poi solo gli amministratori, e ogni modifica resta nei
-[Movimenti](/manuale/funzioni/controllo/movimenti/) con i dati prima e dopo. I messaggi sono
+molitura in poi solo gli amministratori, e ogni modifica resta nel
+[Registro attività](/manuale/funzioni/controllo/registro-attivita/) con i dati prima e dopo. I messaggi sono
 **Pesata validata: la provenienza la corregge l'ufficio.** e **La partita è già in molitura: la
 provenienza la corregge un amministratore.**
 
@@ -223,6 +252,13 @@ link. **Rigenera link pubblico** e stampa una nuova copia cliente.
 
 **La provenienza si apre in sola lettura.** La pesata è validata o la sua partita è in molitura:
 la modifica passa all'ufficio o a un amministratore.
+
+**«Cultivar già usata in alcune pesate: disattivala invece di eliminarla.»** La cultivar è sulla
+provenienza di almeno una pesata. Togli la spunta da **Attiva: si può scegliere sulle pesate**
+invece di eliminarla.
+
+**«Esiste già una cultivar con questo nome.»** Il nome è già nell'elenco, forse con maiuscole
+diverse. Usa la cultivar che c'è, oppure scegli un altro nome.
 
 **«La pesata è in una partita con olive di provenienza diversa…».** Togli la partita dalla coda,
 correggi la provenienza e riaccoda dai suggerimenti: le pesate di provenienza diversa formano

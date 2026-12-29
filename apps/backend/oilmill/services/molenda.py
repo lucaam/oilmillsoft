@@ -1,64 +1,8 @@
-"""The delivery of a partita's oil and the molenda (F6, docs/specs/fase-2-funzioni-competitor.md
-§4 F6, as extended by amministrazione-sian-pacchetti.md §4.3 "Consegna").
-
-At the delivery the office records how the charges are paid: in cash, or partly in oil (the
-molenda, a percentage of the oil, the covered amount at a value per kg, or kg of oil per quintal
-of olives (domain review B7), from the price list in force). The delivery closes the charges (``pricing.close``), marks the covered lines
-``settled_in_oil`` and moves a ``completed`` partita to ``collected`` in the same transaction
-(event ``queue.delivered``: the generic undo never reverses it). A partita ``collected``
-without a delivery gets one recorded only.
-
-The oil (ADM-2):
-- T0A (or a batch before wave E): everything goes back, minus the molenda; with ``tank_id`` the
-  molenda is loaded into the mill's tank (``molenda_load``, owner the mill). Without a tank:
-  the warning ``molenda_without_tank``, or 400 ``molenda_tank_required`` by policy.
-- T0B: ``molenda_unload`` from the customer's stock in the batch's tank, ``return_bulk`` of the
-  withdrawal (default oil − molenda), then ``molenda_load`` of the mill (into ``tank_id`` or the
-  same tank; with the ``block`` policy a tank that keeps another owner's oil is a 409
-  ``tank_multiple_owners``, already in the preview); what is left stays in deposit
-  (``oil_kept_in_stock_kg``).
-
-Warnings ``[{code, severity}]``: ADM-1's advisories (``compliance.advisories_for_oil_transfer``,
-when there is a molenda), ``molenda_without_tank``, the tank's ``tank_multiple_owners`` and
-``tank_mixed_origin``. One confirmation for every package, whatever the codes (the list is
-open-ended): those with severity ``warning`` (a missing severity counts as one) need it, those
-with ``info`` are only returned. 409 ``confirmation_required {warnings}`` (every warning to
-confirm) until the request repeats with each code in ``acknowledge: [codes]`` or in
-``confirmations: [{code, reason}]``; a warning with ``reason_required: true`` is confirmed only
-through ``confirmations`` with a reason of 10 to 200 characters (otherwise it comes back with
-``reason_invalid: true`` when one was given). The confirmed codes and their reasons go to the
-audit ``delivery.recorded``.
-
-Domain review of wave E:
-- A1: ADM-1's ``FASCICOLO_NO_SALE`` (a molenda from a producer whose CUAA group has no fascicolo
-  in the campaign of the milling) follows ``self_use_policy``: ``confirm`` (default) a structured
-  reason (``confirmations: [{code, reason_code, reason_date?, reason?}]``, ``reason_codes`` on the
-  warning) and the audit ``compliance.override`` with ``kind: molenda``; ``block`` a refusal (409
-  ``fascicolo_no_sale``); ``warn`` an acknowledgement;
-- B1: the molenda goes into a tank by default (``molenda_tank_required``);
-- B4: ``occurred_on``, the real date of a delivery registered later (never before the end of the
-  milling; past the SIAN term with ``late_reason`` and the warning ``late_registration``): the
-  settlement's ``delivered_at`` and its movements' date. A refusal (a ``DeliveryError``, ``StockError`` or a
-``compliance.ComplianceError`` from ADM-1's seam) is never confirmed. The open reconciliation
-points that block a delivery (``reconciliation.delivery_blockers``) refuse it with 409
-``reconciliation_open``.
-
-The undo (STAFF) runs in one transaction: ``credits.on_delivery_undone`` (409
-``credit_has_payments``), the reversal of every movement of the delivery ("Annullamento
-consegna": 409 ``stock_negative`` when the mill already used its molenda), the delivery deleted
-(its movements stay, with the partita), the charges reopened, the partita back to the state it
-had before the delivery: ``completed`` (event ``queue.delivery_undone``), or ``collected`` when it
-was picked up before (``OilSettlement.collected_before``), with the provisional credit of that
-pickup back (``credits.on_collected``). Movements are never deleted. A partita with an oil
-correction waiting for its second approval is not delivered (409 ``correction_pending``, also in
-the preview).
-
-Wave H (H0-1): a delivery exists for a third-party partita only: the preview, the record and the
-undo of an own partita answer 409 ``own_partita_not_supported`` (``partita.require_third_party``).
-
+"""The delivery of a partita's oil and how its charges are paid: in cash, or partly in oil (the
+molenda: a percentage of the oil, kg per quintal of olives, or the covered amount at a value per kg).
+The delivery closes the charges and moves the oil (T0A: back to the customer, the molenda to the mill's
+tank; T0B: the molenda and the withdrawal out of the deposit), its undo reverses every movement.
 Lock order (§1.4): capacity, weighings, ticket, batch, charges and delivery, tanks by id.
-Audit ``delivery.recorded`` / ``delivery.undone`` with ids, customer number, kg, amounts and
-codes (the override reason included, never the notes).
 """
 
 from decimal import Decimal
@@ -91,15 +35,14 @@ HUNDRED = Decimal("100")
 TM = TankMovement
 DELIVERABLE = (QueueTicket.STATUS_COMPLETED, QueueTicket.STATUS_COLLECTED)
 PAYMENT_MODES = (OilSettlement.PAYMENT_CASH, OilSettlement.PAYMENT_OIL)
-# percent mode: the molenda covers the milling lines, the minimum included (F6)
+# percent and quintal modes: the molenda covers the milling lines, the minimum included
 MILLING_LINE_KINDS = (pricing.KIND_MILLING_LINE, pricing.KIND_MINIMUM_LINE)
 MAX_OVERRIDE_REASON = 200
 MIN_CONFIRMATION_REASON = 10  # a warning with ``reason_required`` (the rule of the other confirmations)
 
 
 class DeliveryError(DomainError):
-    """A delivery refused: HTTP ``status``, a stable ``code`` and ``extra`` data (ids, kg,
-    amounts and codes only)."""
+    """A delivery refused (``extra``: ids, kg, amounts and codes only)."""
 
     default_detail = "Consegna non consentita."
 
@@ -110,16 +53,17 @@ def parse_kg(value, field):
     if value is None or value == "":
         return None
     code = "invalid_molenda" if field == "molenda_kg" else "invalid_withdrawal"
+    invalid = "Quantità non valida."
     if isinstance(value, bool):
-        raise DeliveryError(400, code, f"{field}: quantità non valida.", field=field)
+        raise DeliveryError(400, code, invalid, field=field)
     try:
         number = Decimal(str(value).strip().replace(",", "."))
     except (ArithmeticError, TypeError, ValueError):
-        raise DeliveryError(400, code, f"{field}: quantità non valida.", field=field) from None
+        raise DeliveryError(400, code, invalid, field=field) from None
     if not number.is_finite() or number < 0 or number > Decimal("99999999.99"):
-        raise DeliveryError(400, code, f"{field}: quantità non valida.", field=field)
+        raise DeliveryError(400, code, invalid, field=field)
     if number != number.quantize(CENT):
-        raise DeliveryError(400, "invalid_decimal", f"{field}: al massimo due decimali.", field=field)
+        raise DeliveryError(400, "invalid_decimal", "Al massimo due decimali.", field=field)
     return number.quantize(CENT)
 
 
@@ -150,7 +94,7 @@ def _keys_from(covered):
     if isinstance(covered, str):
         covered = [part for part in covered.split(",") if part.strip()]
     if not isinstance(covered, (list, tuple)):
-        raise DeliveryError(400, "invalid_covered", "covered_line_ids: un elenco di righe.")
+        raise DeliveryError(400, "invalid_covered", "Le righe pagate in olio vanno indicate in un elenco.")
     return [str(item).strip() for item in covered]
 
 
@@ -164,8 +108,7 @@ def _tank(tank_id):
 
 
 def _advisories(customer, batch):
-    """ADM-1's advisories of a molenda, on the CUAA group and the campaign of the milling (A1):
-    a refusal (``self_use_policy`` ``block``) is a ``compliance.ComplianceError``."""
+    """The compliance advisories of a molenda, on the CUAA group and the campaign of the milling."""
     campaign = compliance.batch_campaign(batch)
     return [
         {**advisory, "severity": advisory.get("severity") or "warning"}
@@ -175,13 +118,10 @@ def _advisories(customer, batch):
 
 def plan(ticket, batch, *, payment_mode, covered=None, molenda_kg=None, override_reason="", withdraw_kg=None,
          tank_id=None, summary=None, policy=None, occurred_at=None):
-    """What a delivery would record, without writing: lines with their key and ``covered``
-    flag, molenda (computed and applied), oil returned, kept in deposit, amounts, the target
-    tank of the molenda and the warnings. 400 ``DeliveryError`` for the validation.
-    ``occurred_at``: the real moment of a delivery registered later (B4): the T0B stock is the
-    one available from then on."""
+    """What a delivery would record, without writing; ``occurred_at`` (a delivery registered later)
+    is the moment whose T0B stock counts."""
     if payment_mode not in PAYMENT_MODES:
-        raise DeliveryError(400, "invalid_payment", "payment_mode: 'cash' (denaro) o 'oil' (molenda).")
+        raise DeliveryError(400, "invalid_payment", "Il pagamento è in denaro (cash) o in olio (oil).")
     policy = policy or AdminPolicy.get_current()
     summary = summary or pricing.summary(ticket)
     lines = summary["lines"]
@@ -206,13 +146,19 @@ def plan(ticket, batch, *, payment_mode, covered=None, molenda_kg=None, override
         if not available:
             raise DeliveryError(400, "molenda_unavailable", "Il listino applicabile non ha un modo di molenda.")
         wanted = _keys_from(covered)
-        if wanted is None:
-            covered_indexes = [index for index, line in enumerate(lines)
-                               if mode == PriceList.MOLENDA_VALUE or line["kind"] in MILLING_LINE_KINDS]  # percent, quintal
-        else:
+        covered_indexes = [index for index, line in enumerate(lines)
+                           if mode == PriceList.MOLENDA_VALUE or line["kind"] in MILLING_LINE_KINDS]
+        if wanted is not None:
             unknown = sorted(set(wanted) - set(keys))
             if unknown:
                 raise DeliveryError(400, "invalid_covered", "Righe coperte non valide per questa partita.", keys=unknown)
+            fixed = [keys[index] for index in covered_indexes]
+            if mode != PriceList.MOLENDA_VALUE and set(wanted) != set(fixed):
+                # the percent and the quintal molenda pay the milling whatever is chosen: another set of lines
+                # would have the customer pay the milling twice, or a service with no oil
+                raise DeliveryError(400, "covered_not_selectable",
+                                    "Con la molenda a percentuale o a quintale l'olio paga le righe della molitura.",
+                                    covered_keys=fixed)
             covered_indexes = [index for index, key in enumerate(keys) if key in wanted]
     covered_amount = sum((Decimal(lines[index]["amount"]) for index in covered_indexes), ZERO)
 
@@ -221,7 +167,7 @@ def plan(ticket, batch, *, payment_mode, covered=None, molenda_kg=None, override
         if mode == PriceList.MOLENDA_PERCENT:
             computed = quantize(oil_kg * rate / HUNDRED)
         elif mode == PriceList.MOLENDA_QUINTAL:
-            # B7: kg of oil per quintal (100 kg) of the olives milled
+            # kg of oil per quintal (100 kg) of the olives milled
             computed = quantize(Decimal(ticket.olives_kg or 0) * rate / HUNDRED)
         else:
             computed = quantize(covered_amount / rate)
@@ -312,6 +258,7 @@ def plan(ticket, batch, *, payment_mode, covered=None, molenda_kg=None, override
         "molenda_available": available and oil_kg is not None,
         "lines": [{**line, "key": key, "covered": index in covered_indexes} for index, (line, key) in enumerate(zip(lines, keys, strict=True))],
         "covered_indexes": covered_indexes,
+        "covered_selectable": mode == PriceList.MOLENDA_VALUE,
         "total": total,
         "covered_amount": covered_amount,
         "molenda_kg_computed": computed,
@@ -329,10 +276,8 @@ def plan(ticket, batch, *, payment_mode, covered=None, molenda_kg=None, override
 
 
 def gross_of_plan(result):
-    """The gross amounts of a delivery plan (review C2/D2, the rule of
-    ``pricing.delivery_amounts``): the plan's own amounts when every line's prices include VAT,
-    else the gross of the lines, the oil part being the covered ones. None where a gross is
-    unknown (prices without VAT and no rate)."""
+    """The gross amounts of a plan (as ``pricing.delivery_amounts``): None where a gross is unknown
+    (prices without VAT and no rate)."""
     lines = result["lines"]
     if not lines or all(line.get("vat_included", True) for line in lines):
         return {"prices_include_vat": True, "total_gross": result["total"],
@@ -349,24 +294,21 @@ def gross_of_plan(result):
 
 
 def parse_confirmations(acknowledge=(), confirmations=None):
-    """``(codes, reasons, items)`` of a request: the codes of ``acknowledge`` and of
-    ``confirmations`` (``[{code, reason?, reason_code?, reason_date?}]``), ``{code: reason}`` of
-    the confirmations with a reason (trimmed), and ``{code: {reason, reason_code, reason_date}}``
-    of every confirmation (the structured reasons of A8). 400 ``invalid_confirmations`` for a
-    malformed list or a reason above 200 characters."""
+    """``(codes, {code: reason}, {code: {reason, reason_code, reason_date}})`` of ``acknowledge`` and
+    ``confirmations``."""
     codes = {str(code) for code in (acknowledge or []) if isinstance(code, (str, int)) and not isinstance(code, bool)}
     reasons, items = {}, {}
     if confirmations in (None, ""):
         return codes, reasons, items
     if not isinstance(confirmations, (list, tuple)):
-        raise DeliveryError(400, "invalid_confirmations", "confirmations: un elenco di {code, reason}.")
+        raise DeliveryError(400, "invalid_confirmations", "Le conferme vanno indicate in un elenco di codici con il motivo.")
     for item in confirmations:
         code = item.get("code") if isinstance(item, dict) else None
         reason = item.get("reason", "") if isinstance(item, dict) else None
         extra = [item.get(name) for name in ("reason_code", "reason_date")] if isinstance(item, dict) else [None]
         if (not isinstance(code, str) or not code.strip() or not isinstance(reason, (str, type(None)))
                 or not all(isinstance(value, (str, type(None))) for value in extra)):
-            raise DeliveryError(400, "invalid_confirmations", "confirmations: un elenco di {code, reason}.")
+            raise DeliveryError(400, "invalid_confirmations", "Le conferme vanno indicate in un elenco di codici con il motivo.")
         reason = (reason or "").strip()
         if len(reason) > MAX_OVERRIDE_REASON:
             raise DeliveryError(400, "invalid_confirmations", f"Il motivo è al massimo di {MAX_OVERRIDE_REASON} caratteri.",
@@ -379,13 +321,8 @@ def parse_confirmations(acknowledge=(), confirmations=None):
 
 
 def check_confirmations(warnings, codes, reasons, items=None):
-    """The warnings of a delivery to confirm (severity other than ``info``), each checked
-    against the request: 409 ``confirmation_required`` with all of them while one is missing,
-    or lacks the reason it requires. A warning with ``reason_codes`` (ADM-1's
-    ``FASCICOLO_NO_SALE`` under the ``confirm`` policy) takes a structured reason
-    (``compliance.structured_reason``: ``reason_code`` and ``reason_date``, or a text of 10-200
-    characters). Returns ``({code: reason text}, {code: structured reason})`` of the confirmed
-    ones."""
+    """409 ``confirmation_required`` with every warning to confirm (severity not ``info``) while one is
+    missing or lacks its reason; else ``({code: reason text}, {code: structured reason})``."""
     items = items or {}
     to_confirm = [warning for warning in warnings if warning.get("severity") != "info"]
     listed, missing, given, structured = [], False, {}, {}
@@ -420,7 +357,7 @@ def check_confirmations(warnings, codes, reasons, items=None):
 
 
 def _check_deliverable(ticket):
-    require_third_party(ticket)  # H0-1: an own partita has no delivery
+    require_third_party(ticket)  # an own partita has no delivery
     if OilSettlement.objects.filter(ticket_id=ticket.id).exists():
         raise DeliveryError(409, "already_delivered", "La consegna di questa partita è già registrata.", ticket_id=ticket.id)
     if ticket.status not in DELIVERABLE:
@@ -429,16 +366,14 @@ def _check_deliverable(ticket):
     pending = OilCorrection.objects.filter(batch__ticket_id=ticket.id, status=OilCorrection.STATUS_PENDING).values_list(
         "id", flat=True).first()
     if pending is not None:
-        # the oil may still change (ADM-1): a delivery now would split it on a value that the second
+        # the oil may still change: a delivery now would split it on a value that the second
         # approval could make impossible to apply (stock_negative), and stay on the old one
-        raise DeliveryError(409, "correction_pending", "L'olio della partita ha una correzione in attesa di conferma: "
-                            "confermala o annullala prima della consegna.", correction_id=pending)
+        raise DeliveryError(409, "correction_pending", "Una correzione dell'olio attende la conferma: confermala o annullala prima della consegna.", correction_id=pending)
 
 
 def delivery_moment(batch, occurred_on, late_reason, *, check_reason=True):
-    """``(moment, late_reason, warnings)`` of a delivery dated ``occurred_on`` (B4): the rule of
-    the deposit's operations (``stock.registration_moment``), never before the end of the
-    milling; None stays now. The preview does not check the reason (``check_reason``)."""
+    """``(moment, late_reason, warnings)`` of a delivery dated ``occurred_on``, never before the end of
+    the milling (the rule of the deposit's operations)."""
     not_before = batch.completed_at if batch is not None else None
     return stock.registration_moment(occurred_on, late_reason, operation="delivery", not_before=not_before,
                                      check_reason=check_reason)
@@ -493,8 +428,7 @@ def settlement_snapshot(settlement):
 
 
 def _movements(result, settlement, ticket, batch, *, actor, acknowledge, occurred_at=None):
-    """The tank movements of a delivery (§4.3), all linked to it and to the partita, dated
-    ``occurred_at`` (the real moment of a delivery registered later, B4; None: now)."""
+    """The tank movements of a delivery, linked to it and to the partita, dated ``occurred_at``."""
     molenda = result["molenda_kg"]
     target = result["molenda_tank"]
     density = batch.oil_density_kg_per_l if batch is not None else None
@@ -528,11 +462,8 @@ def _movements(result, settlement, ticket, batch, *, actor, acknowledge, occurre
 
 def record(ticket_id, *, actor, payment_mode, covered=None, molenda_kg=None, override_reason="", tank_id=None,
            withdraw_kg=None, notes="", acknowledge=(), confirmations=None, occurred_on=None, late_reason=""):
-    """Record the delivery (§4.3): returns ``(settlement, movements, warnings)``. The warnings
-    are confirmed with ``acknowledge`` (codes) and ``confirmations`` (``[{code, reason,
-    reason_code, reason_date}]``, the only way for a warning with ``reason_required``): see the
-    module doc. ``occurred_on`` (B4): the real date (or moment) of a delivery registered later,
-    with ``late_reason`` past the SIAN term (``late_registration``)."""
+    """``(settlement, movements, warnings)``; ``occurred_on``: the real date of a delivery registered
+    later, with ``late_reason`` past the SIAN term."""
     codes, reasons, items = parse_confirmations(acknowledge, confirmations)
     acknowledge = sorted(codes)
     with transaction.atomic():
@@ -550,6 +481,7 @@ def record(ticket_id, *, actor, payment_mode, covered=None, molenda_kg=None, ove
         confirmed_reasons, structured = check_confirmations(result["warnings"], codes, reasons, items)
 
         closed = pricing.close(ticket, actor)
+        closed_here = not closed.get("already_applied")
         if len(closed["lines"]) != len(result["lines"]):  # never under these locks; defensive
             raise DeliveryError(409, "charges_changed", "Gli addebiti sono cambiati: ricarica la consegna.")
         covered_ids = [closed["lines"][index]["id"] for index in result["covered_indexes"]]
@@ -573,6 +505,7 @@ def record(ticket_id, *, actor, payment_mode, covered=None, molenda_kg=None, ove
             delivered_by=user,
             notes=notes or "",
             collected_before=ticket.status == QueueTicket.STATUS_COLLECTED,
+            charges_closed_by_delivery=closed_here,
             late_reason=late_text if late else "",
             delivered_at=moment if moment is not None else timezone.now(),
         )
@@ -591,7 +524,7 @@ def record(ticket_id, *, actor, payment_mode, covered=None, molenda_kg=None, ove
         reconciliation.refresh(ticket=ticket)
         for warning in result["warnings"]:
             if warning["code"] == compliance.FASCICOLO_NO_SALE and warning["code"] in structured:
-                # A1: the molenda of a producer without a fascicolo, confirmed with its reason
+                # the molenda of a producer without a fascicolo, confirmed with its reason
                 compliance.record_transfer_override(
                     ticket, structured[warning["code"]], kind="molenda", actor=actor, policy=warning.get("policy"),
                     settlement_id=settlement.id, molenda_kg=text(settlement.molenda_kg), campaign_id=warning.get("campaign_id"),
@@ -612,8 +545,7 @@ def record(ticket_id, *, actor, payment_mode, covered=None, molenda_kg=None, ove
 
 
 def undo(ticket_id, *, actor):
-    """Undo the delivery (§4.3): returns ``(ticket, reversals)``. 409 ``no_delivery``;
-    ``credit_has_payments`` (credits) and ``stock_negative`` leave the delivery as it is."""
+    """``(ticket, reversals)``: the partita back to the state it had before the delivery."""
     with transaction.atomic():
         ticket, _batch = _lock(ticket_id)
         require_third_party(ticket)
@@ -625,12 +557,16 @@ def undo(ticket_id, *, actor):
         credits.on_delivery_undone(ticket, actor=actor)
         movements = stock.live(TM.objects.filter(settlement=settlement))
         stock.lock_tanks(*(movement.storage_tank_id for movement in movements))
+        for movement in movements:
+            if movement.kind == TM.KIND_RETURN_BULK:
+                stock.refuse_in_ddt(movement)  # an issued DDT would carry oil back in deposit
         reversals = stock.reverse_all(movements, reason=stock.REASON_DELIVERY_UNDONE, actor=actor)
         snapshot = settlement_snapshot(settlement)
         collected_before = settlement.collected_before
+        reopen = settlement.charges_closed_by_delivery and ticket.charges_closed_at is not None
         PartitaCharge.objects.filter(ticket=ticket, settled_in_oil=True).update(settled_in_oil=False)
         settlement.delete()  # its movements stay, with the partita (settlement SET_NULL)
-        if ticket.charges_closed_at is not None:
+        if reopen:  # charges closed before the delivery stay closed: reopening them is the ADMINS'
             pricing.reopen(ticket, actor)
         if collected_before:
             # picked up before the delivery: it stays collected, with the provisional credit of a

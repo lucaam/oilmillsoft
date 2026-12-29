@@ -2,6 +2,7 @@
 P02, P03, P09, P10; amministrazione-parere-ondata-f.md §2: P15, P16, P17, P19, P20, P21, P22 and
 the table "Dagli eventi ai codici"). Time fixed on 25/11/2026 10:00 Europe/Rome; kg as strings."""
 
+import re
 from datetime import timedelta
 
 import pytest
@@ -308,6 +309,7 @@ def test_p20_a_transfer_into_a_tank_with_dop_oil_is_t11_on_the_dop_oil_then_t12(
     assert (t11.certification, t11.origin_code, t11.origin_specific) == ("dop", "13", "Terra di Bari")
     assert (t11.origin_code_end, t11.origin_specific_end, t11.category, t11.category_end) == ("1", "", "pending", "pending")
     assert t11.id < t12.id  # the change of origin comes first in the register
+    assert t11.notes == f"Cambio di origine: olio DOP Terra di Bari fuori dal circuito DOP/IGP per il travaso dalla botte {source.code}."
     assert not SianOperation.objects.filter(code__code__in=["T16", "M2"]).exists()
 
 
@@ -377,6 +379,8 @@ def test_a_confirmed_mix_is_a_draft_whose_code_is_chosen_by_hand(admin, client):
     assert (mix.certification, mix.origin_code, mix.origin_specific) == ("dop", "13", "Terra di Bari")
     assert (mix.origin_code_end, mix.origin_specific_end, mix.is_organic_end) == ("1", "", False)
     assert "T16" not in mix.notes and "T11" in mix.notes  # B1: T16 is never a code for the DOP/IGP oil
+    assert mix.notes == (f"Miscela nella botte {storage.code}, ora olio non biologico: codice da scegliere (terzi T11; frantoio N "
+                         "per l'origine, O1 per la qualifica).")
     from oilmill.services.sian import review
 
     (result,) = review.check([mix.id], actor=admin)
@@ -531,3 +535,14 @@ def test_two_hooks_of_the_same_fact_at_once_create_one_line(admin):
     changed = register.sync(spec["source_key"], actor=admin)
     assert [str(item.oil_kg) for item in changed] == ["40.00"]
     assert SianOperation.objects.filter(source_key=spec["source_key"]).count() == 1
+
+
+def test_the_notes_of_the_new_lines_are_short_and_cite_no_internal_question_nor_the_guide():
+    from oilmill.services.sian import sources
+
+    notes = [*sources.POMACE_DESTINATION_NOTES.values(), sources.CUSTOMER_POMACE_NOTE,
+             *(note.format(lot="L26-0001") for note in sources.FG_NOTES.values()),
+             sources.BIO_LOST_NOTE.format(tank="B1", source="B2", code="T11")]
+    for note in notes:
+        assert len(note) <= 120, note
+        assert not re.search(r"ICQRF|\bQ-|guida|§|\bp\. \d|domanda", note, re.IGNORECASE), note

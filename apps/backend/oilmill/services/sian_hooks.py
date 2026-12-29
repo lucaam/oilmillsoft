@@ -1,33 +1,7 @@
-"""Hooks towards the SIAN register (ADM-4, wave F; docs/specs/amministrazione-sian-pacchetti.md
-§1.5 and §9.3; amministrazione-parere-ondata-f.md §2, which prevails).
-
-Each hook names the source keys a fact touches and lets ``services.sian.register.sync`` bring
-their lines in line with it (a draft created or updated, a confirmation dropped, a revision or a
-cancellation of a line already sent): see services/sian/sources.py for what each fact registers.
-
-Contract of every hook:
-- called inside the caller's transaction, after its writes, with the actor explicit;
-- never raises for incomplete data (it creates the draft with the failed checks); it may raise
-  only for programming errors;
-- never publishes directly: ``staff_alerts.publish`` (``sian.updated {operation_ids}``).
-
-| Hook | Source keys |
-|---|---|
-| ``on_milling_completed``, ``on_oil_recorded``, ``on_oil_corrected``, ``on_destination_changed`` | ``batch:<id>:T0A`` and ``batch:<id>:T0B`` (only one exists: the destination's; none without oil); for an own partita (wave H) ``batch:<id>:B3``, ``B0``, ``B1``, ``B2`` (WH-P's specs) |
-| ``on_milling_reopened`` | the lines of the partita never sent are deleted (the partita may go back to the queue) |
-| ``on_tank_movement`` | ``movement:<id>`` (T6, TP1/SP, C4; a transfer on its out, once its in exists, after the ``declass:<out id>:*`` of the DOP/IGP oil it mixes and of the organic oil of the destination it makes not organic), ``mix:<id>``; nothing for ``milling_load``, ``correction``, ``opening_balance``, ``bottling_unload``, ``legacy`` |
-| ``on_movement_reversed`` | the same keys: the fact is gone |
-| ``on_delivery`` / ``on_delivery_undone`` | ``settlement:<id>:c4`` (the molenda without a tank); the movements have their own hooks |
-| ``on_bottling_run`` | ``run:<id>`` |
-| ``on_bottling_labelled`` | ``run:<id>:TL2`` (the TL2 of a TL1 lot) |
-| ``on_bottling_run_reversed`` | ``run:<id>`` and ``run:<id>:TL2`` |
-| ``on_finished_goods_movement`` (wave H, WH-E) | ``fg_movement:<id>`` of a movement of the finished product (and of its reversal: the original's key) |
-| ``on_retail_sale`` (wave H, WH-R) | ``retail:<run id>:<period>`` of the lots and S0 periods of a counter sale confirmed or voided |
-| ``on_delivery_note`` / ``on_delivery_note_voided`` | ``ddt:<id>:run:<run id>`` per lot, the ``run:<run id>:TL2`` of its lots labelled (the litres given back before the labelling), and the document of the T6 of its bulk lines; the ``pomace:<id>`` of the exit of a DDT of the pomace (wave G) |
-
-``due_counts(day)``: ``{"due_soon", "overdue"}`` (services.sian.review.due_counts); the task
-``deadline_refresh`` recomputes the ``deadline`` check of the open lines every morning.
-"""
+"""Hooks towards the SIAN register: each names the source keys a fact touches and lets
+``register.sync`` bring their lines in line (services/sian/sources.py says what each fact
+registers). Called inside the caller's transaction with an explicit actor; never raises for
+incomplete data (the draft carries the failed checks); publishes only through ``staff_alerts``."""
 
 import logging
 
@@ -45,7 +19,7 @@ def _sync(keys, *, actor, reason=""):
 
 
 def _batch_keys(batch):
-    """T0A/T0B of a third-party milling; B3, B0, B1, B2 of an own one (wave H, H0-5)."""
+    """T0A/T0B of a third-party milling; B3, B0, B1, B2 of an own one."""
     from .partita import is_third_party
     from .sian import register
 
@@ -77,15 +51,15 @@ def on_destination_changed(batch, *, actor):
 
 
 def on_oil_corrected(batch, correction, *, actor):
-    """The oil corrected (ADM-1): the draft follows; a line sent gets a revision with the
+    """The oil corrected: the draft follows; a line sent gets a revision with the
     correction's reason."""
     _sync(_batch_keys(batch), actor=actor, reason=f"Correzione dell'olio n. {correction.pk}: {correction.reason}"[:300])
     return None
 
 
 def on_oil_recorded(batch, *, actor):
-    """The oil of a completed milling recorded or changed before its lock (``queue.record_oil``,
-    F0): the T0A/T0B draft of ``batch:<id>`` follows the measured oil (P21)."""
+    """The oil of a completed milling recorded or changed before its lock (``queue.record_oil``):
+    the T0A/T0B draft of ``batch:<id>`` follows the measured oil."""
     _sync(_batch_keys(batch), actor=actor, reason="Olio della molitura registrato di nuovo")
     return None
 
@@ -136,7 +110,7 @@ def on_delivery_undone(ticket, *, actor):
     return None
 
 
-# --- wave F (F0): bottling and delivery notes (ADM-3) -------------------------------------------
+# --- bottling and delivery notes ----------------------------------------------------------------
 
 
 def on_bottling_run(run, *, actor):
@@ -148,8 +122,7 @@ def on_bottling_run(run, *, actor):
 
 
 def on_bottling_labelled(run, *, actor):
-    """A TL1 lot labelled later (``labelled_at`` set; domain review of wave F, M4): the TL2 of
-    guida v6 §8.13.9 p. 80, key ``run:<id>:TL2``, dated the day of the labelling (its deadline that
+    """A TL1 lot labelled later (``labelled_at`` set): the TL2 of guida v6 §8.13.9 p. 80, key ``run:<id>:TL2``, dated the day of the labelling (its deadline that
     day + the term). Nothing for a TL (labelled when packaged)."""
     from .sian import sources
 
@@ -168,10 +141,10 @@ def on_bottling_run_reversed(run, *, actor):
 
 
 def on_finished_goods_movement(movement, *, actor):
-    """Wave H (WH-E): a movement of the finished product of a lot of the mill recorded or reversed
+    """A movement of the finished product of a lot of the mill recorded or reversed
     (services.finished_goods): its ``fg_movement:<id>`` (S6 a gift, S9 a transfer to a shop, C8 a
     return, X an emptying, a breakage without a code); the wholesale has the DDT's key, the
-    production the lot's, the counter sale WH-R's S0."""
+    production the lot's, the counter sale its S0."""
     from .sian import sources
 
     reason = "Movimento del prodotto finito stornato" if _fg_reversed(movement) else "Movimento del prodotto finito"
@@ -180,7 +153,7 @@ def on_finished_goods_movement(movement, *, actor):
 
 
 def on_retail_sale(sale, *, actor):
-    """Wave H (WH-R): a counter sale confirmed or voided (services.retail): the S0 of each lot and
+    """A counter sale confirmed or voided (services.retail): the S0 of each lot and
     period of its lines (``retail:<run id>:<period>``) sums the litres of the counter again; a draft
     follows, a line already sent gets an ``update`` (or a cancellation when nothing is left)."""
     from .retail import s0_keys
@@ -214,7 +187,7 @@ def _note_keys(note):
 
 
 def _pomace_note_keys(note):
-    """Wave G (WG-S): the ``pomace:<id>`` of the exits a DDT of the pomace justifies."""
+    """The ``pomace:<id>`` of the exits a DDT of the pomace justifies."""
     from ..models import PomaceMovement
     from .sian import sources
 
@@ -223,7 +196,7 @@ def _pomace_note_keys(note):
 
 
 def _sale_note_keys(note):
-    """WH-P: the ``sale:<line id>`` of the tanks of a bulk sale its DDT (``oil_sale``) carries."""
+    """The ``sale:<line id>`` of the tanks of a bulk sale its DDT (``oil_sale``) carries."""
     from ..models import BulkOilSaleLine
     from .sian import sources
 
@@ -234,8 +207,8 @@ def _sale_note_keys(note):
 def on_delivery_note(note, *, actor):
     """A ``DeliveryNote`` issued: the T9 of each lot of its packaged lines, the TL2 of its lots
     labelled (a DDT dated before the labelling lowers its litres) and the justifying document of
-    the T6 of its bulk lines; for a DDT of the pomace (wave G), the document of its exit's line; for
-    a DDT of a bulk sale (WH-P), the document of its S lines."""
+    the T6 of its bulk lines; for a DDT of the pomace, the document of its exit's line; for a DDT of
+    a bulk sale, the document of its S lines."""
     t9, tl2, t6 = _note_keys(note)
     _sync(t9 + tl2 + t6 + _pomace_note_keys(note) + _sale_note_keys(note), actor=actor,
           reason=f"DDT {note.number}/{note.year} emesso")

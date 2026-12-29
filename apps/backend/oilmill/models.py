@@ -787,6 +787,11 @@ class AuditEvent(models.Model):
     ACTOR_DEVICE = "device"
     ACTOR_ANONYMOUS = "anonymous"  # public endpoints
     ACTOR_SYSTEM = "system"  # no request: tasks, commands, migrations
+    # technical events expire after AppConfiguration.audit_history_days; regulatory ones are never
+    # purged automatically (oilmill.audit_retention)
+    RETENTION_TECHNICAL = "technical"
+    RETENTION_REGULATORY = "regulatory"
+    RETENTION_CHOICES = [(RETENTION_TECHNICAL, "Technical"), (RETENTION_REGULATORY, "Regulatory")]
 
     event_type = models.CharField(max_length=64)
     payload = models.JSONField(default=dict)
@@ -800,12 +805,14 @@ class AuditEvent(models.Model):
     after = models.JSONField(null=True, blank=True)
     undoable = models.BooleanField(db_default=False, default=False)
     undone_at = models.DateTimeField(null=True, blank=True)
+    retention_class = models.CharField(max_length=16, choices=RETENTION_CHOICES, db_default=RETENTION_REGULATORY)
 
     class Meta:
         ordering = ["-created_at"]
         indexes = [
             models.Index(fields=["event_type", "created_at"], name="audit_event_type_created"),
             models.Index(fields=["target_type", "target_id", "created_at"], name="audit_target_created"),
+            models.Index(fields=["retention_class", "created_at"], name="audit_retention_created"),
         ]
 
 
@@ -1264,7 +1271,7 @@ class AppConfiguration(models.Model):
         blank=True,
         validators=[MinValueValidator(Decimal("0")), MaxValueValidator(Decimal("100"))],
     )
-    audit_history_days = models.PositiveSmallIntegerField(default=30)
+    audit_history_days = models.PositiveSmallIntegerField(default=400)  # technical audit events only
     ARCHIVE_VIEW_DAYS = "days"
     ARCHIVE_VIEW_COUNT = "count"
     ARCHIVE_VIEW_CHOICES = [(ARCHIVE_VIEW_DAYS, "Days"), (ARCHIVE_VIEW_COUNT, "Count")]
@@ -1512,6 +1519,11 @@ class AdminPolicy(models.Model):
     sian_default_origin_code = models.CharField(max_length=2, default="1", db_default="1")
     # a rettifica of a line already sent needs a second, different user
     sian_rettifica_four_eyes = models.BooleanField(default=True, db_default=True)
+    # the oil registered differing from the oil measured by more than this % shows "misurato ≠ registrato"
+    sian_measured_tolerance_percent = models.DecimalField(
+        max_digits=5, decimal_places=2, default=Decimal("0.00"), db_default=Decimal("0.00"),
+        validators=[MinValueValidator(Decimal("0.00")), MaxValueValidator(Decimal("100.00"))],
+    )
 
     # --- section "byproducts" (ADM-6, §10.3; wave F) ---
     BYPRODUCT_SALE_WARN = "warn"
@@ -1950,7 +1962,7 @@ class AdminPolicy(models.Model):
         "sian": (
             "sian_confirm_roles", "sian_four_eyes", "sian_due_warning_days", "sian_check_policies",
             "sian_export_adapter", "sian_establishment_code", "sian_operator_cuaa", "sian_registry_start_date",
-            "sian_default_origin_code", "sian_rettifica_four_eyes",
+            "sian_default_origin_code", "sian_rettifica_four_eyes", "sian_measured_tolerance_percent",
         ),
         # wave G (G0-3): byproducts with the pomace, then the new sections
         "byproducts": (
@@ -2407,6 +2419,8 @@ class OilSettlement(models.Model):
     # the partita was already collected (picked up without a delivery) when the delivery was
     # recorded: its undo leaves it collected (services.molenda.undo)
     collected_before = models.BooleanField(default=False, db_default=False)
+    # the delivery closed the charges (they were open): only then its undo reopens them
+    charges_closed_by_delivery = models.BooleanField(default=False, db_default=False)
 
     class Meta:
         constraints = [
