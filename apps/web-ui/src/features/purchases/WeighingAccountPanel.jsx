@@ -4,6 +4,8 @@ import { Button, Divider, Group, Input, Stack, Text, Title } from '@mantine/core
 import { can } from '../../capabilities'
 import OnlineOnly from '../../offline/OnlineOnly'
 import { DateField, ErrorAlert, Notice, StatusBadge, notify } from '../../ui'
+import { setWeighingDelivery } from '../cooperative/cooperativeApi'
+import { cooperativeErrorText } from '../cooperative/cooperativeModel'
 import { WarningsCallout } from './Warnings'
 import { errorText, loadWeighingChecks, paths, setWeighingAccount } from './purchasesApi'
 import { momentInput, momentText } from './purchasesModel'
@@ -11,6 +13,9 @@ import useWrite from './useWrite'
 
 const TRADER_CODES = new Set(['trader_time_missing', 'olive_trader_delivery_late'])
 const ACCOUNTS = Object.freeze(['third_party', 'own'])
+// a member's delivery chosen on the weighing: [mode, its subject]
+const DELIVERIES = Object.freeze([['contribution', 'weighing-member-delivery-contribution'], ['service', 'weighing-member-delivery-service']])
+const deliveryPath = (id) => `/cooperative/weighings/${id}/delivery/`
 
 // The account of a delivery in the weighing's detail, before its validation and outside a partita:
 // third party (the customer's olives) or own (the mill buys them, the validation records the intake).
@@ -86,6 +91,20 @@ export default function WeighingAccountPanel({ weighing, user, onChanged }) {
     onChanged?.(result.data)
   }
 
+  // a member's delivery as a contribution or a service, chosen on this weighing (its account follows)
+  const chooseDelivery = async (mode) => {
+    setError(null)
+    const result = await write.run(deliveryPath(weighing.id), { mode }, (idempotencyKey) => setWeighingDelivery(weighing.id, mode, { idempotencyKey }))
+    if (result.skipped) return
+    if (!result.ok) {
+      setError(cooperativeErrorText(t, result.error, 'purchases.weighing.delivery_failed'))
+      return
+    }
+    notify.success(t(`purchases.weighing.delivery_saved_${mode}`, { id: weighing.id }))
+    loadChecks()
+    onChanged?.(result.data)
+  }
+
   let lockedText = weighing.is_validated ? t('purchases.weighing.locked_validated') : t('purchases.weighing.locked_partita')
   if (weighing.trader_acquired_at) lockedText += ` · ${t('purchases.weighing.trader_at', { time: momentText(weighing.trader_acquired_at) })}`
   else if (oliveTrader) lockedText += ` · ${t('purchases.weighing.trader_at_missing')}`
@@ -130,6 +149,20 @@ export default function WeighingAccountPanel({ weighing, user, onChanged }) {
           data-test-subj="weighing-member-delivery" data-mode={delivery.mode}>
           {t(`purchases.weighing.member_delivery_source_${delivery.source}`)}{delivery.member_active === false ? ` ${t('purchases.weighing.member_delivery_inactive')}` : ''}
         </Notice>
+      )}
+      {delivery && editable && (
+        <Input.Wrapper label={t('purchases.weighing.member_delivery')} description={t('purchases.weighing.member_delivery_help')}>
+          <Button.Group role="group" aria-label={t('purchases.weighing.member_delivery')} mt={4} data-test-subj="weighing-member-delivery-choice">
+            {DELIVERIES.map(([mode, subject]) => (
+              <OnlineOnly key={mode} showReason={false}>
+                <Button flex={1} variant={delivery.mode === mode ? 'filled' : 'default'} aria-pressed={delivery.mode === mode}
+                  disabled={write.busy || (delivery.mode === mode && delivery.source === 'chosen')} onClick={() => chooseDelivery(mode)} data-test-subj={subject}>
+                  {t(`purchases.weighing.member_delivery_mode_${mode}`)}
+                </Button>
+              </OnlineOnly>
+            ))}
+          </Button.Group>
+        </Input.Wrapper>
       )}
       <ErrorAlert error={checks?.error} data-test-subj="weighing-checks-error" />
       <WarningsCallout warnings={warnings} title={t('purchases.weighing.checks')} testSubj="weighing-checks" />

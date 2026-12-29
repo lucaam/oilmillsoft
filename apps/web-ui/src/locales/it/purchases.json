@@ -266,7 +266,9 @@
       "void_failed": "Assunzione non stornata",
       "record": "Registra assunzione",
       "recorded": "Assunzione #{{id}} registrata",
-      "record_failed": "Assunzione non registrata"
+      "record_failed": "Assunzione non registrata",
+      "not_valued_contribution": "Il conferimento del socio si valorizza e si paga con la liquidazione della Cooperativa.",
+      "not_valued_own_harvest": "Le olive proprie non si valorizzano né si pagano."
     },
     "partite": {
       "own_title": "Partite conto proprio attive",
@@ -344,7 +346,9 @@
       "void_help": "I movimenti della botte si stornano. Non si storna un acquisto pagato o in una fattura.",
       "void_failed": "Acquisto non stornato",
       "voided": "Acquisto #{{id}} stornato",
-      "tanks_failed": "Impossibile caricare le botti."
+      "tanks_failed": "Impossibile caricare le botti.",
+      "purchased_at_field": "Data e ora dell'acquisto",
+      "purchased_at_help": "Vuota: adesso."
     },
     "sales": {
       "new": "Nuova vendita",
@@ -401,7 +405,9 @@
       "void_title": "Storna la vendita #{{id}}",
       "void_help": "I movimenti delle botti si stornano. Una vendita con il DDT emesso o in una fattura non si storna.",
       "void_failed": "Vendita non stornata",
-      "voided": "Vendita #{{id}} stornata"
+      "voided": "Vendita #{{id}} stornata",
+      "suggestion_external": "Fattura esterna (emessa fuori dal gestionale)",
+      "suggestion_external_help": "Emessa la fattura, registrala in Documenti fiscali › Nuovo documento."
     },
     "documents": {
       "new": "Nuovo documento",
@@ -519,7 +525,14 @@
       "member_delivery_source_commitment": "Dall'impegno del socio per la campagna.",
       "member_delivery_source_policy": "Dalla regola della cooperativa: cambia il codice SIAN.",
       "member_delivery_inactive": "Il socio non è attivo alla data della pesata.",
-      "member_account_help": "Per un socio, Conto terzi salvato prima della convalida fa della consegna un servizio."
+      "member_account_help": "Per un socio, Conto terzi salvato prima della convalida fa della consegna un servizio.",
+      "member_delivery": "Consegna del socio",
+      "member_delivery_help": "Scelta per questa pesata, prima della convalida: il conto segue.",
+      "member_delivery_mode_contribution": "Conferimento",
+      "member_delivery_mode_service": "Servizio",
+      "delivery_saved_contribution": "Pesata #{{id}}: conferimento alla cooperativa",
+      "delivery_saved_service": "Pesata #{{id}}: servizio conto terzi",
+      "delivery_failed": "Consegna del socio non salvata."
     },
     "policy": {
       "title": "Conto proprio",
@@ -597,7 +610,8 @@
           "admins": "Amministratori",
           "staff": "Ufficio e amministratori"
         }
-      }
+      },
+      "not_available": "Non ancora disponibile."
     },
     "errors": {
       "confirmation_required": "Conferma gli avvisi per proseguire.",
@@ -621,7 +635,7 @@
       "intake_in_partita": "Le olive sono in una partita in coda: toglile dalla partita prima.",
       "intake_in_use": "Le olive sono già state molite (B3): l'assunzione non si storna.",
       "intake_paid": "L'assunzione ha pagamenti: storna prima i pagamenti.",
-      "intake_invoiced": "L'assunzione è in una fattura o autofattura.",
+      "intake_invoiced": "L'assunzione è in una fattura, un'autofattura o un documento del fornitore: annullali prima.",
       "intake_voided": "L'assunzione è stornata.",
       "intake_not_priced": "Valorizza prima l'assunzione.",
       "intake_not_approved": "Si paga o si autofattura un'assunzione con il prezzo approvato.",
@@ -684,7 +698,9 @@
       "invalid_date": "Data non valida.",
       "permission_denied": "Le liquidazioni dei soci si pagano dalla Cooperativa (amministratori).",
       "sale_paid": "La vendita ha incassi imputati: togli prima le imputazioni.",
-      "member_settlement_admins_only": "Le liquidazioni dei soci si pagano dalla Cooperativa (amministratori)."
+      "member_settlement_admins_only": "Le liquidazioni dei soci si pagano dalla Cooperativa (amministratori).",
+      "intake_not_purchase": "Si valorizzano e si pagano solo le olive acquistate.",
+      "bulk_to_consumer_forbidden": "È un consumatore finale: l'olio sfuso non gli si vende."
     },
     "warnings": {
       "generic": "Avviso ({{code}})",
@@ -724,7 +740,8 @@
       "cooperative_vat_regime_unknown": "Regime IVA della cooperativa non indicato.",
       "ristorno_service_credit_note": "Ristorno dei servizi: nota di variazione TD04 a mano (da verificare).",
       "ristorno_vat_unverified": "Trattamento IVA del ristorno da verificare.",
-      "investor_contribution": "Conferimento di un socio sovventore: da verificare."
+      "investor_contribution": "Conferimento di un socio sovventore: da verificare.",
+      "bulk_buyer_not_oil_operator": "L'acquirente non risulta un operatore dell'olio: conferma che lo rivende o lo confeziona."
     },
     "tanks": {
       "reserved_third_party": "riservata all'olio dei clienti",

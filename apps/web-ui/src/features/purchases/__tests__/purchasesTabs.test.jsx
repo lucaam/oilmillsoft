@@ -3,7 +3,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { renderUi } from '../../../test/renderUi'
 
 vi.mock('../../../ui/CustomerPicker', () => ({
-  default: ({ onChange, 'data-test-subj': subj }) => <button type="button" data-test-subj={subj} onClick={() => onChange(7)}>pick</button>,
+  default: ({ onChange, error, 'data-test-subj': subj }) => (
+    <>
+      <button type="button" data-test-subj={subj} onClick={() => onChange(7)}>pick</button>
+      {error && <div data-test-subj={`${subj}-field-error`}>{error}</div>}
+    </>
+  ),
 }))
 
 import i18n from '../../../i18n'
@@ -166,6 +171,38 @@ describe('IntakesTab', () => {
   })
 })
 
+describe('the intakes that are not purchases', () => {
+  it.each([
+    ['contribution', 'Il conferimento del socio si valorizza e si paga con la liquidazione della Cooperativa.'],
+    ['own_harvest', 'Le olive proprie non si valorizzano né si pagano.'],
+  ])('offers neither the valuation nor the approval of an intake %s, never paid twice', async (kind, note) => {
+    server([['/purchases/contracts/', page([])],
+      ['/purchases/intakes/', page([intake({ kind, supplier: kind === 'own_harvest' ? null : SUPPLIER, price_status: 'priced', unit_price: '0.8000', amount: '1000.00' })])]])
+    wrap(<IntakesTab user={admin} />)
+    fireEvent.click(await screen.findByTestId('intake-open-11'))
+    const flyout = await screen.findByTestId('intake-flyout')
+    expect(within(flyout).getByTestId('intake-not-valued')).toHaveTextContent(note)
+    expect(within(flyout).queryByTestId('intake-price')).toBeNull()
+    expect(within(flyout).queryByTestId('intake-unit-price')).toBeNull()
+    expect(within(flyout).queryByTestId('intake-approve')).toBeNull()
+    expect(within(flyout).getByTestId('intake-void')).toBeInTheDocument()
+  })
+
+  it('values and approves the olives bought, and names the refusal of any other', async () => {
+    server([['/purchases/contracts/', page([])], ['/purchases/intakes/', page([intake({ price_status: 'priced', unit_price: '0.8000', amount: '1000.00' })])]])
+    wrap(<IntakesTab user={admin} />)
+    fireEvent.click(await screen.findByTestId('intake-open-11'))
+    const flyout = await screen.findByTestId('intake-flyout')
+    expect(within(flyout).getByTestId('intake-price')).toBeInTheDocument()
+    expect(within(flyout).getByTestId('intake-approve')).toBeInTheDocument()
+    expect(within(flyout).queryByTestId('intake-not-valued')).toBeNull()
+    const { ApiError } = await import('../../../lib/api')
+    const { errorText } = await import('../purchasesApi')
+    expect(errorText(new ApiError('x', 409, { code: 'intake_not_purchase', intake_id: 11, kind: 'contribution', detail: 'x' }), 'purchases.intakes.price_failed'))
+      .toBe('Si valorizzano e si pagano solo le olive acquistate.')
+  })
+})
+
 describe('ContractsTab', () => {
   it('sends only the changed fields of a contract, and reads the voided ones on request', async () => {
     const { writes, reads } = server([
@@ -284,6 +321,94 @@ describe('the voids of the bulk oil and of the documents', () => {
     fireEvent.change(within(modal).getByTestId('document-void-reason'), { target: { value: 'Dup' } })
     fireEvent.click(within(modal).getByTestId('document-void-confirm'))
     await waitFor(() => expect(writes).toEqual([{ method: 'POST', path: '/purchases/documents/2/void/', body: { reason: 'Dup' } }]))
+  })
+})
+
+describe('the day of an oil purchase', () => {
+  it('sends the day and time of the purchase when given, and puts its refusal under the field', async () => {
+    let attempt = 0
+    const { writes } = server([
+      [/^POST \/purchases\/oil-purchases\/$/, () => {
+        attempt += 1
+        return attempt === 1 ? [{ code: 'invalid_date', detail: 'La data non può essere futura (purchased_at).', field: 'purchased_at' }, 400]
+          : [{ id: 3, kg: '500.00', result_warnings: [] }, 201]
+      }],
+      ['/storage-tanks/', page([{ id: 5, code: 'P1', name: 'Botte 1' }])],
+      ['/purchases/contracts/', page([])],
+      ['/purchases/oil-purchases/', page([])],
+    ])
+    wrap(<OilPurchasesTab user={office} />)
+    fireEvent.click(await screen.findByTestId('oil-purchase-new'))
+    const flyout = await screen.findByTestId('oil-purchase-flyout')
+    fireEvent.click(within(flyout).getByTestId('oil-purchase-supplier'))
+    await waitFor(() => expect(within(flyout).getByRole('option', { name: 'P1 · Botte 1' })).toBeInTheDocument())
+    fireEvent.change(within(flyout).getByTestId('oil-purchase-tank'), { target: { value: '5' } })
+    fireEvent.change(within(flyout).getByTestId('oil-purchase-kg'), { target: { value: '500' } })
+    fireEvent.change(within(flyout).getByTestId('oil-purchase-purchased-at'), { target: { value: '2026-11-20T09:30' } })
+    fireEvent.click(within(flyout).getByTestId('oil-purchase-save'))
+    await waitFor(() => expect(writes).toHaveLength(1))
+    expect(writes[0].body).toMatchObject({ source: 'supplier', supplier_id: 7, tank_id: 5, kg: '500', purchased_at: '2026-11-20T09:30' })
+    const day = within(flyout).getByTestId('oil-purchase-purchased-at')
+    await waitFor(() => expect(day).toHaveAttribute('aria-invalid', 'true'))
+    expect(within(flyout).getByText('Data non valida.')).toBeInTheDocument()
+    expect(within(flyout).queryByTestId('oil-purchase-error')).toBeNull()
+    fireEvent.click(within(flyout).getByTestId('oil-purchase-save'))
+    await waitFor(() => expect(screen.queryByTestId('oil-purchase-flyout')).toBeNull())
+    expect(writes[1].body.purchased_at).toBe('2026-11-20T09:30')
+  })
+})
+
+describe('the trade rules of a bulk sale', () => {
+  const fill = async () => {
+    fireEvent.click(await screen.findByTestId('bulk-sale-new'))
+    const flyout = await screen.findByTestId('bulk-sale-flyout')
+    fireEvent.click(within(flyout).getByTestId('bulk-sale-buyer'))
+    await waitFor(() => expect(within(flyout).getByRole('option', { name: 'P1' })).toBeInTheDocument())
+    fireEvent.change(within(flyout).getByTestId('bulk-sale-line-0-tank'), { target: { value: '5' } })
+    fireEvent.change(within(flyout).getByTestId('bulk-sale-line-0-kg'), { target: { value: '100' } })
+    return flyout
+  }
+  const routes = (answer) => [[/^POST \/purchases\/bulk-sales\/$/, answer], ['/storage-tanks/', page([{ id: 5, code: 'P1', name: '' }])],
+    ['/purchases/contracts/', page([])], ['/purchases/bulk-sales/', page([])]]
+
+  it('puts the refusal of a final consumer under the buyer, not on the form', async () => {
+    server(routes([{ code: 'bulk_to_consumer_forbidden', detail: 'x', customer_id: 7, field: 'buyer_id' }, 409]))
+    wrap(<BulkSalesTab user={office} />)
+    const flyout = await fill()
+    fireEvent.click(within(flyout).getByTestId('bulk-sale-save'))
+    expect(await within(flyout).findByTestId('bulk-sale-buyer-field-error')).toHaveTextContent("È un consumatore finale: l'olio sfuso non gli si vende.")
+    expect(within(flyout).queryByTestId('bulk-sale-error')).toBeNull()
+  })
+
+  it('confirms with a reason a buyer that is not an oil operator', async () => {
+    let attempt = 0
+    const { writes } = server(routes(() => {
+      attempt += 1
+      return attempt === 1 ? [{ code: 'confirmation_required', detail: 'x', warnings: [{ code: 'bulk_buyer_not_oil_operator', severity: 'warning', confirm: true,
+        customer_id: 7 }] }, 409] : [{ ...SALE, result_warnings: [] }, 201]
+    }))
+    wrap(<BulkSalesTab user={office} />)
+    const flyout = await fill()
+    fireEvent.click(within(flyout).getByTestId('bulk-sale-save'))
+    expect(await within(flyout).findByTestId('bulk-sale-confirm-bulk_buyer_not_oil_operator')).toHaveTextContent("L'acquirente non risulta un operatore dell'olio")
+    fireEvent.change(within(flyout).getByTestId('bulk-sale-confirm-reason'), { target: { value: 'Rivenditore con deposito proprio' } })
+    fireEvent.click(within(flyout).getByTestId('bulk-sale-save'))
+    await waitFor(() => expect(writes).toHaveLength(2))
+    expect(writes[1].body).toMatchObject({ acknowledge: ['bulk_buyer_not_oil_operator'], reason: 'Rivenditore con deposito proprio' })
+  })
+
+  it('suggests an external invoice for a buyer abroad, recorded among the fiscal documents', async () => {
+    server(routes([{ ...SALE, result_warnings: [{ code: 'invoice_suggestion', severity: 'info', policy: 'ask', document_type: 'external_invoice',
+      td01_due: null, td24_due: null }] }, 201]))
+    wrap(<BulkSalesTab user={office} />)
+    const flyout = await fill()
+    fireEvent.change(within(flyout).getByTestId('bulk-sale-line-0-price'), { target: { value: '6,5' } })
+    fireEvent.change(within(flyout).getByTestId('bulk-sale-line-0-vat'), { target: { value: '0' } })
+    fireEvent.change(within(flyout).getByTestId('bulk-sale-line-0-nature'), { target: { value: 'N3.2' } })
+    fireEvent.click(within(flyout).getByTestId('bulk-sale-save'))
+    expect(await screen.findByTestId('bulk-sale-suggestion-type')).toHaveTextContent('Fattura esterna (emessa fuori dal gestionale)')
+    expect(screen.getByTestId('bulk-sale-suggestion-external')).toHaveTextContent('Documenti fiscali › Nuovo documento')
+    expect(screen.getByTestId('bulk-sale-suggestion')).not.toHaveTextContent('TD01 entro')
   })
 })
 

@@ -459,7 +459,14 @@
       "credit_option": "Partita {{number}} · {{campaign}} · residual {{residual}} · due {{due}}",
       "amount": "Amount to allocate",
       "invalid": "Choose the partita and type an amount above zero.",
-      "too_much": "At most {{available}}: what is left of the payment and of the partita's residual."
+      "too_much": "At most {{available}}: what is left of the payment and of the partita's residual.",
+      "sale_option": "Bulk sale #{{id}} · {{day}} · residual {{residual}}",
+      "group_credits": "Partite",
+      "group_sales": "Bulk oil sales",
+      "target": "Partita or bulk oil sale",
+      "help_sales": "The partita due the longest is proposed: choose another one or a bulk oil sale, or change the amount.",
+      "too_much_sale": "At most {{available}}: what is left of the payment and of the sale's residual.",
+      "sales_failed": "The customer's bulk oil sales could not be read: only the partite can be chosen."
     },
     "link_existing": {
       "open": "Link a document",

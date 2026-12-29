@@ -228,6 +228,39 @@ describe('the policy and the contributions', { timeout: 20_000 }, () => {
     expect(await screen.findByText("L'aliquota della ritenuta non è nelle soglie normative.")).toBeInTheDocument()
   })
 
+  it('reads the rate again after a failed read, on request or when the withholding is switched on again', async () => {
+    let calls = 0
+    server([['/admin-policy/cooperative/', POLICY], ['/cooperative/overview/', () => {
+      calls += 1
+      return calls === 2 ? { ...OVERVIEW, ristorno_withholding_reference: { source_title: 'TUIR art. 266', source_url: '', rate: '12.50',
+        valid_from: '2027-01-01', valid_to: null } } : [{ detail: 'Errore interno.' }, 500]
+    }]])
+    wrap(<CooperativePolicyPanel user={admin} onSaved={vi.fn()} />)
+    const select = await screen.findByTestId('policy-cooperative-ristorno_withholding')
+    fireEvent.change(select, { target: { value: 'on' } })
+    expect(await screen.findByTestId('policy-cooperative-withholding-reference-error')).toHaveTextContent("Impossibile leggere l'aliquota della ritenuta in vigore.")
+    fireEvent.click(screen.getByTestId('policy-cooperative-withholding-reference-error-retry'))
+    expect(await screen.findByTestId('policy-cooperative-withholding-reference')).toHaveTextContent('Aliquota 12,50% dal 01/01/2027')
+    expect(calls).toBe(2)
+    expect(screen.queryByTestId('policy-cooperative-withholding-reference-error')).toBeNull()
+  })
+
+  it('reads the rate again when the withholding is switched off and on after a failed read', async () => {
+    let calls = 0
+    server([['/admin-policy/cooperative/', POLICY], ['/cooperative/overview/', () => {
+      calls += 1
+      return calls === 2 ? { ...OVERVIEW, ristorno_withholding_reference: null } : [{ detail: 'Errore interno.' }, 500]
+    }]])
+    wrap(<CooperativePolicyPanel user={admin} onSaved={vi.fn()} />)
+    const select = await screen.findByTestId('policy-cooperative-ristorno_withholding')
+    fireEvent.change(select, { target: { value: 'on' } })
+    expect(await screen.findByTestId('policy-cooperative-withholding-reference-error')).toBeInTheDocument()
+    fireEvent.change(select, { target: { value: 'off' } })
+    fireEvent.change(select, { target: { value: 'on' } })
+    expect(await screen.findByText("L'aliquota della ritenuta non è nelle soglie normative.")).toBeInTheDocument()
+    expect(calls).toBe(2)
+  })
+
   it('shows the settled value of a contribution to the settlement only', async () => {
     const row = { id: 5, weighing_id: 3, member: REF, campaign: '2026/27', kg: '1000.000', received_at: '2026-11-20T10:00:00+01:00',
       receipt_number: 1, queue_ticket_id: null, warnings: [], pending_confirmations: [], settled_value: '1400.00' }

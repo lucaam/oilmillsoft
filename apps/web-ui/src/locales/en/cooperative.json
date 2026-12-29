@@ -223,7 +223,9 @@
       "delivery_mode": "Delivery",
       "obligation": "Obligation",
       "load_failed": "Could not load the commitments.",
-      "save_failed": "Commitment not saved."
+      "save_failed": "Commitment not saved.",
+      "edit": "Edit",
+      "edit_title": "Commitment of member no. {{number}}"
     },
     "obligations": {
       "all_production": "All the production",
