@@ -1,17 +1,6 @@
-// API module of the cooperative (WH-C, docs/specs/parere-ondata-h.md §2): its paths and reads,
-// always through lib/api.js (apiFetch checks res.ok, turns a DRF refusal into an ApiError with its
-// `code`, takes the caller's AbortSignal; fetchAll follows `next` on a paginated list).
-// - the policy section `cooperative` (GET STAFF, PATCH ADMINS: 400 `invalid_policy` with the errors
-//   per field);
-// - the overview (STAFF): the mode, the defaults, the campaigns;
-// - the members' book, the shares, the commitments (cooperative.members, ADMINS also to read);
-// - the contributions of a campaign (purchases.write, STAFF);
-// - the settlement plans, the advances and balances with their payments, the ristorni, the
-//   prevalence, the member's statement (cooperative.settlement, ADMINS); the invoice on the member's behalf
-//   of a payment recorded without it (`payments/<id>/member-invoice/`).
-// Every write needs cooperative_mode=on (409 `cooperative_mode_off`); a confirmation is 409
-// `confirmation_required` with `warnings`, sent again with `acknowledge` (their codes) and a
-// `reason`. No write is queued offline (lib/api refuses it).
+// The cooperative's API, always through lib/api.js. Every write needs cooperative_mode=on (409
+// `cooperative_mode_off`); a confirmation is 409 `confirmation_required` with `warnings`, sent again
+// with `acknowledge` (their codes) and a `reason`. No write is queued offline.
 import { apiFetch, fetchAll } from '../../lib/api'
 
 export const POLICY_SECTION = 'cooperative'

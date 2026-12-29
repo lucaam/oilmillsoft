@@ -2,9 +2,8 @@ import i18n from '../../i18n'
 import { describeError } from '../../lib/api'
 import { formatEuro, formatKg } from '../../lib/format'
 
-// Pure helpers of the cooperative (WH-C, docs/specs/parere-ondata-h.md §2). The server checks every
-// rule again (the ratio of an advance, the statute's share values, the pools, the resolution of a
-// ristorno): here only what the forms need to say before sending.
+// Pure helpers of the cooperative. The server checks every rule again: here only what the forms need
+// to say before sending.
 
 export const EXIT_STATUSES = Object.freeze(['withdrawn', 'excluded', 'deceased'])
 export const MEMBER_STATUSES = Object.freeze(['active', ...EXIT_STATUSES])

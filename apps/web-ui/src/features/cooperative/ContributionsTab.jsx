@@ -1,45 +1,20 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import {
-  EuiBadge,
-  EuiBasicTable,
-  EuiButton,
-  EuiButtonEmpty,
-  EuiCallOut,
-  EuiFieldText,
-  EuiFlexGroup,
-  EuiFlexItem,
-  EuiForm,
-  EuiFormRow,
-  EuiModal,
-  EuiModalBody,
-  EuiModalFooter,
-  EuiModalHeader,
-  EuiModalHeaderTitle,
-  EuiPanel,
-  EuiSelect,
-  EuiSpacer,
-  EuiStat,
-  EuiText,
-  EuiTitle,
-} from '@elastic/eui'
+import { Box, Button, Group, Modal, NativeSelect, Paper, SimpleGrid, Stack, Text, TextInput, Title } from '@mantine/core'
+import { IconPlus } from '@tabler/icons-react'
 import { can } from '../../capabilities'
 import { onDataChanged } from '../../lib/api'
 import { formatDateTime, formatPercent } from '../../lib/format'
-import { useNotificationContext } from '../../notifications/NotificationProvider'
 import OnlineOnly from '../../offline/OnlineOnly'
+import { DataTable, DecimalInput, ErrorAlert, Notice, StatusBadge, notify } from '../../ui'
 import { loadCommitments, loadContributions, loadMembers, loadPrevalence, recordContribution, saveCommitment } from './cooperativeApi'
 import { cooperativeErrorText, cooperativeWarningText, dayText, decimalValue, euro, kg } from './cooperativeModel'
 
-// The contributions of the campaign (WH-C §2.2 points 1, 3, 7): the members' deliveries that became the
-// cooperative's (OliveIntake `contribution`, with their A1 and later the B3 of WH-P: purchases.write,
-// STAFF) in `cooperative-contributions-table`, a validated own weighing recorded as a contribution
-// (`cooperative-contribution-weighing`, `cooperative-contribution-record`); for the ADMINS the members'
-// commitments (`cooperative-commitments`, `cooperative-commitment-new`) with their shortfall, and the
-// mutual prevalence (`cooperative-prevalence`, informative). Contract: { user, campaign }.
+// The contributions of the campaign: the members' deliveries that became the cooperative's (an olive
+// intake `contribution`, purchases.write), a validated own weighing recorded as a contribution; for the
+// ADMINS the members' commitments with their shortfall and the mutual prevalence (informative).
 export default function ContributionsTab({ user, campaign }) {
   const { t } = useTranslation()
-  const { addToast } = useNotificationContext()
   const [rows, setRows] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -77,12 +52,12 @@ export default function ContributionsTab({ user, campaign }) {
   const weighingId = /^\d{1,10}$/.test(weighing.trim()) ? Number(weighing.trim()) : null
   const record = async (event) => {
     event?.preventDefault?.()
-    if (!weighingId) return
+    if (!weighingId || recording) return
     setRecording(true)
     setError('')
     try {
       const intake = await recordContribution(weighingId)
-      addToast({ title: t('cooperative.contributions.recorded', { kg: kg(intake.kg) }), color: 'success' })
+      notify.success(t('cooperative.contributions.recorded', { kg: kg(intake.kg) }))
       setWeighing('')
       load()
     } catch (failure) {
@@ -94,63 +69,62 @@ export default function ContributionsTab({ user, campaign }) {
 
   const columns = [
     { field: 'received_at', name: t('cooperative.contributions.received_at'), render: (value) => formatDateTime(value) },
-    { field: 'member', name: t('cooperative.contributions.member'), render: (member) => (member ? `${member.number} - ${member.full_name}` : '—') },
-    { field: 'kg', name: t('cooperative.contributions.kg'), render: (value) => kg(value) },
+    { field: 'member', name: t('cooperative.contributions.member'), render: (member) => (member ? `${member.number} - ${member.full_name}` : '—'), sortable: (row) => row.member?.number ?? null },
+    { field: 'kg', name: t('cooperative.contributions.kg'), align: 'right', render: (value) => kg(value), dataType: 'number' },
     { field: 'receipt_number', name: t('cooperative.contributions.receipt'), render: (value) => value ?? '—' },
     { field: 'queue_ticket_id', name: t('cooperative.contributions.partita'), render: (value) => (value ? `#${value}` : t('cooperative.contributions.not_milled')) },
     {
-      field: 'pending_confirmations', name: t('cooperative.contributions.warnings'), render: (pending) => (pending?.length ? (
-        <EuiFlexGroup gutterSize="xs" wrap responsive={false}>
-          {pending.map((warning) => <EuiFlexItem grow={false} key={warning.code}><EuiBadge color="warning">{cooperativeWarningText(t, warning)}</EuiBadge></EuiFlexItem>)}
-        </EuiFlexGroup>
+      field: 'pending_confirmations', name: t('cooperative.contributions.warnings'), sortable: false, render: (pending) => (pending?.length ? (
+        <Group gap={4} wrap="wrap">
+          {pending.map((warning) => <StatusBadge key={warning.code} tone="warning">{cooperativeWarningText(t, warning)}</StatusBadge>)}
+        </Group>
       ) : '—'),
     },
     // what a contribution was settled at is the settlement's (cooperative.settlement): the others never get it
-    ...(can(user, 'cooperative.settlement') ? [{ field: 'settled_value', name: t('cooperative.contributions.settled'), render: euro }] : []),
+    ...(can(user, 'cooperative.settlement') ? [{ field: 'settled_value', name: t('cooperative.contributions.settled'), align: 'right', render: euro }] : []),
   ]
 
   return (
-    <>
-      <EuiText size="s" color="subdued"><p>{t('cooperative.contributions.description')}</p></EuiText>
-      <EuiSpacer size="m" />
-      <EuiForm component="form" onSubmit={record}>
-        <EuiFlexGroup gutterSize="s" alignItems="flexEnd" responsive={false} wrap>
-          <EuiFlexItem grow={false}>
-            <EuiFormRow label={t('cooperative.contributions.weighing')} helpText={t('cooperative.contributions.weighing_help')}>
-              <EuiFieldText value={weighing} inputMode="numeric" onChange={(event) => setWeighing(event.target.value)} data-test-subj="cooperative-contribution-weighing" />
-            </EuiFormRow>
-          </EuiFlexItem>
-          <EuiFlexItem grow={false}>
-            <EuiFormRow hasEmptyLabelSpace>
-              <OnlineOnly>
-                <EuiButton type="submit" isLoading={recording} isDisabled={!weighingId} data-test-subj="cooperative-contribution-record">
-                  {t('cooperative.contributions.record')}
-                </EuiButton>
-              </OnlineOnly>
-            </EuiFormRow>
-          </EuiFlexItem>
-        </EuiFlexGroup>
-      </EuiForm>
-      <EuiSpacer size="m" />
-      {error && <><EuiCallOut color="danger" iconType="error" title={error} data-test-subj="cooperative-contributions-error" /><EuiSpacer size="m" /></>}
-      <EuiBasicTable
-        tableCaption={t('cooperative.contributions.caption')}
+    <Stack gap="md">
+      <Text size="sm" c="dimmed">{t('cooperative.contributions.description')}</Text>
+      <form onSubmit={record} noValidate>
+        <Group gap="sm" align="flex-end" wrap="wrap">
+          <TextInput w={200} label={t('cooperative.contributions.weighing')} description={t('cooperative.contributions.weighing_help')} inputMode="numeric"
+            value={weighing} onChange={(event) => setWeighing(event.currentTarget.value)} data-test-subj="cooperative-contribution-weighing" />
+          <OnlineOnly>
+            <Button type="submit" variant="default" loading={recording} disabled={!weighingId} data-test-subj="cooperative-contribution-record">
+              {t('cooperative.contributions.record')}
+            </Button>
+          </OnlineOnly>
+        </Group>
+      </form>
+      <ErrorAlert error={error} data-test-subj="cooperative-contributions-error" />
+      <DataTable
+        tableId="cooperative-contributions"
         items={rows}
         columns={columns}
         loading={loading}
+        caption={t('cooperative.contributions.caption')}
         noItemsMessage={t('cooperative.contributions.empty')}
         rowProps={(row) => ({ 'data-test-subj': `cooperative-contribution-row-${row.id}` })}
         data-test-subj="cooperative-contributions-table"
       />
       {admin && (
         <>
-          <EuiSpacer size="l" />
           <Prevalence campaignId={campaignId} />
-          <EuiSpacer size="l" />
           <Commitments campaignId={campaignId} />
         </>
       )}
-    </>
+    </Stack>
+  )
+}
+
+function Stat({ label, value, testSubj }) {
+  return (
+    <Box data-test-subj={testSubj}>
+      <Text fw={700} size="lg">{value}</Text>
+      <Text size="xs" c="dimmed">{label}</Text>
+    </Box>
   )
 }
 
@@ -165,31 +139,34 @@ function Prevalence({ campaignId }) {
     })
     return () => request.abort()
   }, [campaignId, t])
+  const percent = (value) => (value ? formatPercent(value) : '—')
   return (
-    <EuiPanel hasBorder data-test-subj="cooperative-prevalence">
-      <EuiTitle size="xs"><h3>{t('cooperative.prevalence.title')}</h3></EuiTitle>
-      <EuiText size="xs" color="subdued"><p>{t('cooperative.prevalence.description')}</p></EuiText>
-      <EuiSpacer size="s" />
-      {error && <EuiCallOut color="danger" size="s" iconType="error" title={error} />}
-      {data && (
-        <>
-          <EuiFlexGroup responsive={false} wrap>
-            <EuiFlexItem grow={false}><EuiStat titleSize="s" title={data.kg_ratio_percent ? formatPercent(data.kg_ratio_percent) : '—'} description={t('cooperative.prevalence.by_kg')} data-test-subj="cooperative-prevalence-kg" /></EuiFlexItem>
-            <EuiFlexItem grow={false}><EuiStat titleSize="s" title={data.value_ratio_percent ? formatPercent(data.value_ratio_percent) : '—'} description={t('cooperative.prevalence.by_value')} data-test-subj="cooperative-prevalence-value" /></EuiFlexItem>
-            <EuiFlexItem grow={false}><EuiStat titleSize="s" title={kg(data.members_kg)} description={t('cooperative.prevalence.members_kg')} /></EuiFlexItem>
-            <EuiFlexItem grow={false}><EuiStat titleSize="s" title={kg(data.purchases_kg)} description={t('cooperative.prevalence.purchases_kg')} /></EuiFlexItem>
-            <EuiFlexItem grow={false}><EuiStat titleSize="s" title={kg(data.own_kg)} description={t('cooperative.prevalence.own_kg')} data-test-subj="cooperative-prevalence-own" /></EuiFlexItem>
-            <EuiFlexItem grow={false}><EuiStat titleSize="s" title={data.services_ratio_percent ? formatPercent(data.services_ratio_percent) : '—'} description={t('cooperative.prevalence.by_services')} data-test-subj="cooperative-prevalence-services" /></EuiFlexItem>
-            <EuiFlexItem grow={false}><EuiStat titleSize="s" title={data.weighted_ratio_percent ? formatPercent(data.weighted_ratio_percent) : '—'} description={t('cooperative.prevalence.weighted')} data-test-subj="cooperative-prevalence-weighted" /></EuiFlexItem>
-          </EuiFlexGroup>
-          <EuiText size="xs" color="subdued"><p data-test-subj="cooperative-prevalence-period">{t('cooperative.prevalence.period', { from: dayText(data.period_start), to: dayText(data.period_end) })}</p></EuiText>
-          {data.warnings.map((warning) => (
-            <EuiCallOut key={warning.basis} size="s" color="warning" iconType="warning" title={cooperativeWarningText(t, warning)}
-              data-test-subj={`cooperative-prevalence-warning-${warning.basis}`} />
-          ))}
-        </>
-      )}
-    </EuiPanel>
+    <Paper withBorder p="md" data-test-subj="cooperative-prevalence">
+      <Stack gap="sm">
+        <Stack gap={4}>
+          <Title order={3} size="h5">{t('cooperative.prevalence.title')}</Title>
+          <Text size="xs" c="dimmed">{t('cooperative.prevalence.description')}</Text>
+        </Stack>
+        <ErrorAlert error={error} />
+        {data && (
+          <>
+            <SimpleGrid cols={{ base: 2, sm: 4, lg: 7 }} spacing="md">
+              <Stat value={percent(data.kg_ratio_percent)} label={t('cooperative.prevalence.by_kg')} testSubj="cooperative-prevalence-kg" />
+              <Stat value={percent(data.value_ratio_percent)} label={t('cooperative.prevalence.by_value')} testSubj="cooperative-prevalence-value" />
+              <Stat value={kg(data.members_kg)} label={t('cooperative.prevalence.members_kg')} />
+              <Stat value={kg(data.purchases_kg)} label={t('cooperative.prevalence.purchases_kg')} />
+              <Stat value={kg(data.own_kg)} label={t('cooperative.prevalence.own_kg')} testSubj="cooperative-prevalence-own" />
+              <Stat value={percent(data.services_ratio_percent)} label={t('cooperative.prevalence.by_services')} testSubj="cooperative-prevalence-services" />
+              <Stat value={percent(data.weighted_ratio_percent)} label={t('cooperative.prevalence.weighted')} testSubj="cooperative-prevalence-weighted" />
+            </SimpleGrid>
+            <Text size="xs" c="dimmed" data-test-subj="cooperative-prevalence-period">{t('cooperative.prevalence.period', { from: dayText(data.period_start), to: dayText(data.period_end) })}</Text>
+            {data.warnings.map((warning) => (
+              <Notice key={warning.basis} tone="warning" title={cooperativeWarningText(t, warning)} data-test-subj={`cooperative-prevalence-warning-${warning.basis}`} />
+            ))}
+          </>
+        )}
+      </Stack>
+    </Paper>
   )
 }
 
@@ -207,32 +184,33 @@ function Commitments({ campaignId }) {
   }, [campaignId, t])
   useEffect(() => { load() }, [load])
   return (
-    <EuiPanel hasBorder data-test-subj="cooperative-commitments">
-      <EuiFlexGroup justifyContent="spaceBetween" alignItems="center" responsive={false}>
-        <EuiFlexItem><EuiTitle size="xs"><h3>{t('cooperative.commitments.title')}</h3></EuiTitle></EuiFlexItem>
-        <EuiFlexItem grow={false}>
+    <Paper withBorder p="md" data-test-subj="cooperative-commitments">
+      <Stack gap="sm">
+        <Group justify="space-between" align="center">
+          <Title order={3} size="h5">{t('cooperative.commitments.title')}</Title>
           <OnlineOnly>
-            <EuiButtonEmpty size="s" iconType="plus" onClick={() => setAdding(true)} data-test-subj="cooperative-commitment-new">{t('cooperative.commitments.new')}</EuiButtonEmpty>
+            <Button variant="subtle" leftSection={<IconPlus size={16} />} onClick={() => setAdding(true)} data-test-subj="cooperative-commitment-new">{t('cooperative.commitments.new')}</Button>
           </OnlineOnly>
-        </EuiFlexItem>
-      </EuiFlexGroup>
-      {error && <EuiCallOut color="danger" size="s" iconType="error" title={error} />}
-      <EuiBasicTable
-        tableCaption={t('cooperative.commitments.title')}
-        items={rows}
-        noItemsMessage={t('cooperative.commitments.empty')}
-        rowProps={(row) => ({ 'data-test-subj': `cooperative-commitment-row-${row.member.number}` })}
-        columns={[
-          { field: 'member', name: t('cooperative.contributions.member'), render: (member) => `${member.number} - ${member.full_name}` },
-          { field: 'hectares', name: t('cooperative.commitments.hectares'), render: (value) => value ?? '—' },
-          { field: 'expected_kg', name: t('cooperative.commitments.expected_kg'), render: (value) => kg(value) },
-          { field: 'delivered_kg', name: t('cooperative.commitments.delivered_kg'), render: (value) => kg(value) },
-          { field: 'effective_delivery_mode', name: t('cooperative.commitments.delivery_mode'), render: (mode) => t(`cooperative.delivery_modes.${mode}`) },
-          { field: 'warnings', name: t('cooperative.contributions.warnings'), render: (warnings) => warnings.map((warning) => cooperativeWarningText(t, warning)).join(' ') || '—' },
-        ]}
-      />
+        </Group>
+        <ErrorAlert error={error} />
+        <DataTable
+          items={rows}
+          searchable={false}
+          caption={t('cooperative.commitments.title')}
+          noItemsMessage={t('cooperative.commitments.empty')}
+          rowProps={(row) => ({ 'data-test-subj': `cooperative-commitment-row-${row.member.number}` })}
+          columns={[
+            { field: 'member', name: t('cooperative.contributions.member'), render: (member) => `${member.number} - ${member.full_name}` },
+            { field: 'hectares', name: t('cooperative.commitments.hectares'), align: 'right', render: (value) => value ?? '—' },
+            { field: 'expected_kg', name: t('cooperative.commitments.expected_kg'), align: 'right', render: (value) => kg(value) },
+            { field: 'delivered_kg', name: t('cooperative.commitments.delivered_kg'), align: 'right', render: (value) => kg(value) },
+            { field: 'effective_delivery_mode', name: t('cooperative.commitments.delivery_mode'), render: (mode) => t(`cooperative.delivery_modes.${mode}`) },
+            { field: 'warnings', name: t('cooperative.contributions.warnings'), render: (warnings) => warnings.map((warning) => cooperativeWarningText(t, warning)).join(' ') || '—' },
+          ]}
+        />
+      </Stack>
       {adding && <CommitmentModal campaignId={campaignId} onClose={() => setAdding(false)} onSaved={() => { setAdding(false); load() }} />}
-    </EuiPanel>
+    </Paper>
   )
 }
 
@@ -248,12 +226,12 @@ function CommitmentModal({ campaignId, onClose, onSaved }) {
       setForm((previous) => ({ ...previous, member_id: previous.member_id || String(list[0]?.id ?? '') }))
     }).catch(() => setMembers([]))
   }, [])
-  const set = (key) => (event) => setForm((previous) => ({ ...previous, [key]: event.target.value }))
+  const set = (key) => (value) => setForm((previous) => ({ ...previous, [key]: value }))
   const hectares = form.hectares.trim() === '' ? '' : decimalValue(form.hectares, 2)
   const expected = form.expected_kg.trim() === '' ? '' : decimalValue(form.expected_kg, 3)
   const valid = form.member_id && hectares !== null && expected !== null
   const save = async () => {
-    if (!valid) return
+    if (!valid || saving) return
     setSaving(true)
     setError('')
     try {
@@ -269,35 +247,27 @@ function CommitmentModal({ campaignId, onClose, onSaved }) {
     }
   }
   return (
-    <EuiModal onClose={onClose} data-test-subj="cooperative-commitment-modal">
-      <EuiModalHeader><EuiModalHeaderTitle>{t('cooperative.commitments.new')}</EuiModalHeaderTitle></EuiModalHeader>
-      <EuiModalBody>
-        <EuiFormRow label={t('cooperative.contributions.member')}>
-          <EuiSelect options={members.map((member) => ({ value: member.id, text: `${member.number} - ${member.customer.full_name}` }))} value={form.member_id}
-            onChange={set('member_id')} data-test-subj="cooperative-commitment-member" />
-        </EuiFormRow>
-        <EuiFormRow label={t('cooperative.commitments.hectares')} isInvalid={hectares === null}>
-          <EuiFieldText value={form.hectares} inputMode="decimal" onChange={set('hectares')} data-test-subj="cooperative-commitment-hectares" />
-        </EuiFormRow>
-        <EuiFormRow label={t('cooperative.commitments.expected_kg')} isInvalid={expected === null}>
-          <EuiFieldText value={form.expected_kg} inputMode="decimal" append="kg" onChange={set('expected_kg')} data-test-subj="cooperative-commitment-expected" />
-        </EuiFormRow>
-        <EuiFormRow label={t('cooperative.commitments.obligation')}>
-          <EuiSelect options={['all_production', 'quota'].map((value) => ({ value, text: t(`cooperative.obligations.${value}`) }))} value={form.obligation}
-            onChange={set('obligation')} data-test-subj="cooperative-commitment-obligation" />
-        </EuiFormRow>
-        <EuiFormRow label={t('cooperative.commitments.delivery_mode')}>
-          <EuiSelect options={['', 'contribution', 'service'].map((value) => ({ value, text: t(`cooperative.delivery_modes.${value || 'default'}`) }))}
-            value={form.delivery_mode} onChange={set('delivery_mode')} data-test-subj="cooperative-commitment-mode" />
-        </EuiFormRow>
-        {error && <><EuiSpacer size="m" /><EuiCallOut color="danger" iconType="error" title={error} data-test-subj="cooperative-commitment-error" /></>}
-      </EuiModalBody>
-      <EuiModalFooter>
-        <EuiButtonEmpty onClick={onClose} data-test-subj="cooperative-commitment-cancel">{t('cooperative.cancel')}</EuiButtonEmpty>
-        <OnlineOnly>
-          <EuiButton fill onClick={save} isLoading={saving} isDisabled={!valid} data-test-subj="cooperative-commitment-save">{t('cooperative.save')}</EuiButton>
-        </OnlineOnly>
-      </EuiModalFooter>
-    </EuiModal>
+    <Modal opened onClose={saving ? () => {} : onClose} title={t('cooperative.commitments.new')} attributes={{ content: { 'data-test-subj': 'cooperative-commitment-modal' } }}>
+      <Stack gap="md">
+        <NativeSelect label={t('cooperative.contributions.member')} data={members.map((member) => ({ value: String(member.id), label: `${member.number} - ${member.customer.full_name}` }))}
+          value={form.member_id} onChange={(event) => set('member_id')(event.currentTarget.value)} data-test-subj="cooperative-commitment-member" />
+        <DecimalInput label={t('cooperative.commitments.hectares')} error={hectares === null} value={form.hectares} onChange={set('hectares')}
+          data-test-subj="cooperative-commitment-hectares" />
+        <DecimalInput label={t('cooperative.commitments.expected_kg')} unit="kg" error={expected === null} value={form.expected_kg} onChange={set('expected_kg')}
+          data-test-subj="cooperative-commitment-expected" />
+        <NativeSelect label={t('cooperative.commitments.obligation')} data={['all_production', 'quota'].map((value) => ({ value, label: t(`cooperative.obligations.${value}`) }))}
+          value={form.obligation} onChange={(event) => set('obligation')(event.currentTarget.value)} data-test-subj="cooperative-commitment-obligation" />
+        <NativeSelect label={t('cooperative.commitments.delivery_mode')}
+          data={['', 'contribution', 'service'].map((value) => ({ value, label: t(`cooperative.delivery_modes.${value || 'default'}`) }))}
+          value={form.delivery_mode} onChange={(event) => set('delivery_mode')(event.currentTarget.value)} data-test-subj="cooperative-commitment-mode" />
+        <ErrorAlert error={error} data-test-subj="cooperative-commitment-error" />
+        <Group justify="flex-end" gap="sm">
+          <Button variant="default" onClick={onClose} disabled={saving} data-test-subj="cooperative-commitment-cancel">{t('cooperative.cancel')}</Button>
+          <OnlineOnly>
+            <Button onClick={save} loading={saving} disabled={!valid} data-test-subj="cooperative-commitment-save">{t('cooperative.save')}</Button>
+          </OnlineOnly>
+        </Group>
+      </Stack>
+    </Modal>
   )
 }

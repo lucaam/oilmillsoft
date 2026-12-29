@@ -1,8 +1,5 @@
-// Display and form helpers of the own account (WH-P): the API's decimal strings formatted with
-// lib/format.js (kg with 2 decimals, an intake's kg with 3, prices with 4, amounts with 2), the
-// parsing of typed decimals (a dot or a comma, never more decimals than the column: the text the
-// API takes, never a float), the own partita of the queue (account `own`, customer null) and the
-// counterparty of a row.
+// Display and form helpers of the own account: the API's decimal strings formatted, the typed
+// decimals parsed as the API takes them (never a float), the own partita of the queue.
 import { formatDateTime, formatEuro, formatNumber, formatPricePerKg, toNumber } from '../../lib/format'
 
 // kilos with their decimals fixed ("1250,00 kg"): a register reads like an account
@@ -37,7 +34,7 @@ export const supplierSortValue = (row) => row?.supplier?.customer_number ?? (row
 // field (a backend before it).
 export const reservedForCustomers = (tank) => tank?.reserved_for === 'third_party'
 
-// The own partita of the queue (H0-1): the mill's, without a customer.
+// The own partita of the queue: the mill's, without a customer.
 export const isOwnPartita = (ticket) => ticket?.account === 'own'
 
 // Who a partita is for, as the queue shows it: the customer's number, else "Conto proprio".
