@@ -45,8 +45,9 @@ export const WEIGHING_KEYS = Object.freeze([
 export const INSIGHT_SNAPSHOT_KEYS = Object.freeze([
   'queued', 'milling', 'milling_capacity', 'free_milling_slots', 'predicted_next_start_in_minutes',
 ])
+// `status`: a partita in milling has its real start, never the next start of the queue
 export const PREDICTION_KEYS = Object.freeze([
-  'ticket_id', 'queue_number', 'estimated_wait_minutes', 'estimated_start_at', 'estimated_end_at',
+  'ticket_id', 'queue_number', 'status', 'estimated_wait_minutes', 'estimated_start_at', 'estimated_end_at',
 ])
 export const SETTINGS_KEYS = Object.freeze([
   'box_tare_kg', 'single_box_weight_limit_kg', 'milling_capacity', 'mill_name', 'transitions',

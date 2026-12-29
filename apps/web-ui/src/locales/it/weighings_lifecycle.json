@@ -67,6 +67,18 @@
     "weights_invalid": "Peso non valido: al massimo 3 decimali.",
     "tare_over_gross": "La tara non può superare il peso lordo.",
     "net_positive": "Il netto deve essere maggiore di 0.",
-    "net_after": "Netto dopo la correzione"
+    "net_after": "Netto dopo la correzione",
+    "attached": "Pesata aggiunta alla partita #{{number}}",
+    "undo_attach": "Togli dalla partita #{{number}}",
+    "enqueue_choice_title": "In quale partita va la pesata {{id}}?",
+    "enqueue_choice_label": "Partita",
+    "enqueue_join": "Aggiungi alla partita #{{number}}",
+    "enqueue_same_day": "{{status}} · pesate dello stesso giorno",
+    "enqueue_other_day": "{{status}} · pesate di un altro giorno",
+    "enqueue_new": "Crea una partita nuova",
+    "enqueue_new_help": "Una partita a sé, molita separatamente.",
+    "enqueue_choose": "Scegli dove accodare la pesata.",
+    "manual_price_kept_title": "Prezzo scritto a mano mantenuto",
+    "manual_price_kept": "La pesata {{id}} resta a {{manual}}, il listino del cliente dice {{list}}: correggi il prezzo dal dettaglio se serve."
   }
 }

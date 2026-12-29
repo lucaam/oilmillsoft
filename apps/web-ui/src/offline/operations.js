@@ -51,6 +51,12 @@ const queueUndo = (result) => (result?.eventId
   ? { endpoint: '/queue-tickets/undo/', method: 'POST', body: { event_id: result.eventId } }
   : null)
 
+// Where an enqueue goes, as the server reads it: a new partita, or the partita to join.
+export const enqueueTarget = (target) => {
+  if (target === 'new') return { target: 'new' }
+  return Number.isInteger(target) && target > 0 ? { target_ticket_id: target } : {}
+}
+
 // oil_kg or oil_liters, never both (the backend refuses both, F1)
 const oilBody = (params) => (params.oilKg !== undefined && params.oilKg !== null ? { oil_kg: params.oilKg } : { oil_liters: params.oilLiters })
 
@@ -141,10 +147,11 @@ export const OPERATIONS = Object.freeze({
       if (!Array.isArray(ids) || ids.length === 0 || !ids.every((id) => Number.isInteger(id) && id > 0)) throw new OfflineError('missing_weighing_ids')
     },
     resource: (params) => `enqueue:customer:${params.customerId}`,
+    // `target`: 'new', or the id of a partita to join; without it the server's rule decides
     request: (params) => ({
       method: 'POST',
       path: '/queue-tickets/enqueue-weighings/',
-      body: { customer_id: params.customerId, weighing_ids: [...params.weighingIds], ...pickKeys(params.group, GROUP_FIELDS) },
+      body: { customer_id: params.customerId, weighing_ids: [...params.weighingIds], ...pickKeys(params.group, GROUP_FIELDS), ...enqueueTarget(params.target) },
     }),
     label: (params) => ({ key: 'offline.ops.enqueue_weighings', params: { customer: params.customerNumber ?? '—' } }),
     undo: queueUndo,

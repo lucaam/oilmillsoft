@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import UiProvider from '../../ui/UiProvider'
 import { cleanNotifications, notificationsStore } from '@mantine/notifications'
 import { MemoryRouter, useLocation } from 'react-router-dom'
@@ -434,6 +434,147 @@ describe('WeighingsPage', () => {
     const call = requests().find((request) => request.url.endsWith('/queue-tickets/enqueue-weighings/'))
     expect(call.body).toEqual({ customer_id: 41, weighing_ids: [12] })
     expect(toastTitles()).toContain('Pesata inserita in coda')
+  })
+
+  it('says when the weighing joined a partita already in the queue, and its undo takes it out of that partita', async () => {
+    const W12 = { ...WEIGHINGS[1], id: 12, version: 4, source_ref: 'e2e-W12', is_validated: true, validated_by_username: 'e2e.office' }
+    routes['GET /weighings/'] = { count: 1, next: null, results: [W12] }
+    routes['POST /queue-tickets/enqueue-weighings/'] = {
+      id: 7, queue_ticket_id: 7, queue_number: 3, status: 'queued', olives_kg: '793.500', weighing_ids: [11, 12], event_id: 88, attached: true,
+    }
+    renderPage()
+    fireEvent.click(within(await row('e2e-W12')).getByTestId('weighing-enqueue'))
+    await waitFor(() => expect(undoStore.getLastAction()).toMatchObject({
+      type: 'weighing_enqueue', description: 'Togli dalla partita #3', undo: { endpoint: '/queue-tickets/undo/', method: 'POST', body: { event_id: 88 } },
+    }))
+    expect(toastTitles()).toContain('Pesata aggiunta alla partita #3')
+    expect(toastTitles()).not.toContain('Pesata inserita in coda')
+  })
+
+  it("tells the forklift the partita its weighing joined, with no undo (the queue's undo is not its)", async () => {
+    const W12 = { ...WEIGHINGS[1], id: 12, version: 4, source_ref: 'e2e-W12', is_validated: true, validated_by_username: 'e2e.forklift' }
+    routes['GET /weighings/'] = { count: 1, next: null, results: [W12] }
+    routes['POST /weighings/12/enqueue/'] = { queue_ticket_id: 7, queue_number: 3, event_id: 88, attached: true }
+    renderPage({ user: FORKLIFT })
+    fireEvent.click(within(await row('e2e-W12')).getByTestId('weighing-enqueue'))
+    await waitFor(() => expect(toastTitles()).toContain('Pesata aggiunta alla partita #3'))
+    expect(undoStore.getLastAction()).toBeNull()
+  })
+
+  describe('the partita of an enqueue', () => {
+    const JOINABLE = [{ id: 7, queue_number: 3, status: 'queued', same_day: true }, { id: 8, queue_number: 5, status: 'queued', same_day: false }]
+    const W12 = { ...WEIGHINGS[1], id: 12, version: 4, source_ref: 'e2e-W12', is_validated: true, validated_by_username: 'e2e.office', joinable_partite: JOINABLE }
+    const optionInput = (modal, id) => within(within(modal).getByTestId(`weighing-enqueue-target-${id}`)).getByRole('radio')
+    const settingsRead = async () => {
+      await waitFor(() => expect(requests().some((request) => request.url.endsWith('/app-settings/'))).toBe(true))
+      await act(async () => {})
+    }
+    beforeEach(() => {
+      routes['GET /weighings/'] = { count: 1, next: null, results: [W12] }
+    })
+
+    it('offers the partite the weighing can join, the one of the same day chosen, and sends the choice', async () => {
+      routes['GET /app-settings/'] = { partita_join_mode: 'same_day' }
+      routes['POST /queue-tickets/enqueue-weighings/'] = { id: 7, queue_ticket_id: 7, queue_number: 3, status: 'queued', olives_kg: '793.500', weighing_ids: [11, 12], event_id: 88, attached: true }
+      renderPage()
+      const line = await row('e2e-W12')
+      await settingsRead()
+      fireEvent.click(within(line).getByTestId('weighing-enqueue'))
+      const modal = await screen.findByTestId('weighing-enqueue-modal')
+      expect(optionInput(modal, 7)).toBeChecked()
+      expect(within(modal).getByTestId('weighing-enqueue-target-7')).toHaveTextContent('In coda · pesate dello stesso giorno')
+      expect(within(modal).getByTestId('weighing-enqueue-target-8')).toHaveTextContent('Aggiungi alla partita #5')
+      expect(within(modal).getByTestId('weighing-enqueue-target-8')).toHaveTextContent('In coda · pesate di un altro giorno')
+      expect(requests().some((request) => request.url.endsWith('/enqueue-weighings/'))).toBe(false) // nothing before the choice
+
+      fireEvent.click(within(modal).getByTestId('weighing-enqueue-submit'))
+      await waitFor(() => expect(requests().some((request) => request.url.endsWith('/queue-tickets/enqueue-weighings/'))).toBe(true))
+      expect(screen.queryByTestId('weighing-enqueue-modal')).not.toBeInTheDocument()
+      const call = requests().find((request) => request.url.endsWith('/queue-tickets/enqueue-weighings/'))
+      expect(call.body).toEqual({ customer_id: 41, weighing_ids: [12], target_ticket_id: 7 })
+      await waitFor(() => expect(undoStore.getLastAction()).toMatchObject({ description: 'Togli dalla partita #3', undo: { body: { event_id: 88 } } }))
+    })
+
+    it('with "ask" chooses nothing in advance, and sends a new partita when asked', async () => {
+      routes['GET /app-settings/'] = { partita_join_mode: 'ask' }
+      routes['POST /queue-tickets/enqueue-weighings/'] = () => answer({ id: 9, queue_ticket_id: 9, queue_number: 9, status: 'queued', olives_kg: '383.500', weighing_ids: [12], event_id: 89, attached: false }, 201)
+      renderPage()
+      const line = await row('e2e-W12')
+      await settingsRead()
+      fireEvent.click(within(line).getByTestId('weighing-enqueue'))
+      const modal = await screen.findByTestId('weighing-enqueue-modal')
+      expect(optionInput(modal, 7)).not.toBeChecked()
+      expect(within(modal).getByTestId('weighing-enqueue-submit')).toBeDisabled()
+      expect(modal).toHaveTextContent('Scegli dove accodare la pesata.')
+
+      fireEvent.click(optionInput(modal, 'new'))
+      expect(within(modal).getByTestId('weighing-enqueue-submit')).toHaveTextContent('Crea una partita nuova')
+      fireEvent.click(within(modal).getByTestId('weighing-enqueue-submit'))
+      await waitFor(() => expect(undoStore.getLastAction()).toMatchObject({ description: 'Togli dalla coda la partita #9', undo: { body: { event_id: 89 } } }))
+      const call = requests().find((request) => request.url.endsWith('/queue-tickets/enqueue-weighings/'))
+      expect(call.body).toEqual({ customer_id: 41, weighing_ids: [12], target: 'new' })
+      expect(toastTitles()).toContain('Pesata inserita in coda')
+    })
+
+    it('sends nothing when the operator closes the choice', async () => {
+      renderPage()
+      fireEvent.click(within(await row('e2e-W12')).getByTestId('weighing-enqueue'))
+      const modal = await screen.findByTestId('weighing-enqueue-modal')
+      fireEvent.click(within(modal).getByTestId('weighing-enqueue-cancel'))
+      await waitFor(() => expect(screen.queryByTestId('weighing-enqueue-modal')).not.toBeInTheDocument())
+      expect(requests().some((request) => request.method === 'POST')).toBe(false)
+    })
+
+    it("sends the forklift's choice to the weighing's own enqueue", async () => {
+      routes['POST /weighings/12/enqueue/'] = { queue_ticket_id: 8, queue_number: 5, event_id: 90, attached: true }
+      renderPage({ user: FORKLIFT })
+      fireEvent.click(within(await row('e2e-W12')).getByTestId('weighing-enqueue'))
+      const modal = await screen.findByTestId('weighing-enqueue-modal')
+      fireEvent.click(optionInput(modal, 8))
+      fireEvent.click(within(modal).getByTestId('weighing-enqueue-submit'))
+      await waitFor(() => expect(toastTitles()).toContain('Pesata aggiunta alla partita #5'))
+      const call = requests().find((request) => request.url.endsWith('/weighings/12/enqueue/'))
+      expect(call.body).toEqual({ target_ticket_id: 8 })
+      // the office's settings are not the forklift's to read
+      expect(requests().some((request) => request.url.endsWith('/app-settings/'))).toBe(false)
+    })
+  })
+
+  describe('a price typed by hand that stays', () => {
+    const KEPT = [{ code: 'manual_price_kept', manual: '0.1000', list: '0.1200' }]
+    const toastOf = (title) => {
+      const { notifications, queue } = notificationsStore.getState()
+      return [...notifications, ...queue].find((toast) => toast.title === title)
+    }
+
+    it('warns the office after a change of customer, next to the done toast', async () => {
+      routes['POST /weighings/10/assign-customer/'] = { ...WEIGHINGS[1], version: 3, public_link_reissued: false, warnings: KEPT }
+      renderPage()
+      fireEvent.click(within(await row(10)).getByTestId('weighing-open-details'))
+      fireEvent.click(within(await screen.findByTestId('weighing-detail-flyout')).getByTestId('weighing-detail-change-customer'))
+      const modal = await screen.findByTestId('assign-customer-modal')
+      await within(modal).findByDisplayValue('C0041 - Cliente E2E 41')
+      fireEvent.click(within(modal).getByTestId('weighing-assign-submit'))
+      await waitFor(() => expect(toastTitles()).toContain('Prezzo scritto a mano mantenuto'))
+      expect(toastTitles()).toContain('Cliente C0041 associato')
+      expect(toastOf('Prezzo scritto a mano mantenuto').color).toBe('yellow')
+      expect(toastOf('Prezzo scritto a mano mantenuto').message).toMatch(/^La pesata 10 resta a 0,10\s€\/kg, il listino del cliente dice 0,12\s€\/kg: correggi il prezzo dal dettaglio se serve\.$/)
+    })
+
+    it('warns the office after a validation that kept it', async () => {
+      routes['POST /weighings/10/validate/'] = { ...WEIGHINGS[1], is_validated: true, version: 3, already_applied: false, warnings: KEPT }
+      renderPage()
+      fireEvent.click(within(await row(10)).getByTestId('weighing-validate'))
+      await waitFor(() => expect(toastTitles()).toContain('Prezzo scritto a mano mantenuto'))
+    })
+
+    it('says nothing when the server warns of nothing', async () => {
+      routes['POST /weighings/10/validate/'] = { ...WEIGHINGS[1], is_validated: true, version: 3, already_applied: false }
+      renderPage()
+      fireEvent.click(within(await row(10)).getByTestId('weighing-validate'))
+      await waitFor(() => expect(undoStore.getLastAction()).toMatchObject({ type: 'weighing_validate' }))
+      expect(toastTitles()).not.toContain('Prezzo scritto a mano mantenuto')
+    })
   })
 
   it('sends a manual tare with its confirmation and no crates', async () => {

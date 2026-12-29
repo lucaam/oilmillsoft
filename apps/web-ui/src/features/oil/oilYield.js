@@ -42,3 +42,14 @@ export function oilYieldText(t, liters, ticket, batch) {
 }
 
 export const hasOil = (batch) => (toNumber(batch?.oil_liters) ?? 0) > 0 || (toNumber(batch?.oil_kg) ?? 0) > 0
+
+// The text of the server's `yield_out_of_range` warning of a recorded oil (a typo to check,
+// never a refusal): the yield and the bound it passed. Null for any other warning.
+export function yieldWarningText(t, warning) {
+  if (warning?.code !== 'yield_out_of_range') return null
+  const below = warning.min_percent != null && toNumber(warning.yield_percent) < toNumber(warning.min_percent)
+  return t(below ? 'oil.warnings.yield_below' : 'oil.warnings.yield_above', {
+    yield: percentText(warning.yield_percent),
+    bound: percentText(below ? warning.min_percent : warning.max_percent),
+  })
+}

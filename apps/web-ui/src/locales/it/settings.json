@@ -37,7 +37,7 @@
     "member_price": "Prezzo socio",
     "non_member_price": "Prezzo non socio",
     "queue_title": "Coda, archivio e storico",
-    "queue_description": "Le partite chiuse da oltre 2 giorni finiscono nell'archivio della coda.",
+    "queue_description": "Le partite ritirate da oltre 2 giorni finiscono nell'archivio della coda.",
     "auto_enqueue": "Accoda automaticamente le pesate validate",
     "auto_enqueue_help": "Le pesate validate entrano in coda da sole, nell'ordine di validazione.",
     "archived_mode": "Archivio: criterio",
@@ -56,6 +56,14 @@
     "max_cards_help": "Valore massimo: la griglia si adatta per tenere i QR leggibili dalla TV.",
     "carousel_seconds": "Intervallo di rotazione",
     "operational_save": "Salva impostazioni operative",
-    "fields_invalid": "Alcuni valori non sono validi: correggi i campi segnati."
+    "fields_invalid": "Alcuni valori non sono validi: correggi i campi segnati.",
+    "partita_join_mode": "Pesate successive dello stesso cliente",
+    "partita_join_mode_help": "Se entrano nella sua partita ancora in coda, accodandole o con l'accodamento automatico.",
+    "partita_join_same_day": "Nella partita dello stesso giorno, da sole",
+    "partita_join_ask": "Chiedi all'operatore (l'accodamento automatico crea una partita nuova)",
+    "partita_join_never": "Sempre in una partita nuova",
+    "yield_warning_min": "Resa minima prevista",
+    "yield_warning_max": "Resa massima prevista",
+    "yield_warning_help": "Fuori da queste rese la registrazione dell'olio avvisa, senza bloccarla. Vuoto: nessun limite."
   }
 }

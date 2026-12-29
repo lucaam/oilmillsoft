@@ -63,7 +63,7 @@ const displayNameOf = (ticket, fallback, ownLabel = fallback) => (ticket.account
 
 // No unlock actions here: the TV is public. Customers unlock their own name on their phone
 // through the QR code (token link), never on the shared screen.
-function TicketCard({ ticket, position, pred, qrSize }) {
+function TicketCard({ ticket, position, pred, qrSize, now }) {
   const { t } = useTranslation()
   const statusKey = STATUS_TONE[ticket.status] ? ticket.status : 'queued'
   const startAt = pred?.estimated_start_at ? new Date(pred.estimated_start_at) : null
@@ -77,7 +77,8 @@ function TicketCard({ ticket, position, pred, qrSize }) {
     ...(displayCode ? [{ title: t('public_queue.customer_code'), description: displayCode }] : []),
     { title: t('public_queue.olives'), description: formatKg(ticket.olives_kg) },
     ...(ticket.status === 'queued' ? [{ title: t('public_queue.position'), description: String(position) }] : []),
-    ...(timeValue ? [{ title: timeLabel, description: formatTime(timeValue) }] : []),
+    // a milling longer than the estimate ends "a momenti", never at a time already past
+    ...(timeValue ? [{ title: timeLabel, description: ticket.status === 'milling' && timeValue <= now ? t('public_queue.ending_soon') : formatTime(timeValue) }] : []),
   ]
 
   return (
@@ -431,7 +432,7 @@ export default function PublicQueueViewPage() {
                         </Paper>
                       ))}
                       {!loading && readyTicketsPage.map((ticket, idx) => (
-                        <TicketCard key={ticket.id} ticket={ticket} position={idx + 1} pred={predMap.get(ticket.id)} qrSize={qrSize} />
+                        <TicketCard key={ticket.id} ticket={ticket} position={idx + 1} pred={predMap.get(ticket.id)} qrSize={qrSize} now={now} />
                       ))}
                     </SimpleGrid>
                   )}
@@ -460,6 +461,7 @@ export default function PublicQueueViewPage() {
                     {millingNow.length === 0 && <Text fz="lg">{t('public_queue.none_milling')}</Text>}
                     {millingNow.map((m) => {
                       const start = m.started_at ? new Date(m.started_at) : null
+                      const end = predMap.get(m.id)?.estimated_end_at ? new Date(predMap.get(m.id).estimated_end_at) : null
                       const elapsed = start ? Math.max(0, (now - start) / 60000) : 0
                       const pct = avgMilling > 0 ? Math.min(100, (elapsed / avgMilling) * 100) : 0
                       const code = m.customer?.customer_number ? ` • ${m.customer.customer_number}` : ''
@@ -470,6 +472,11 @@ export default function PublicQueueViewPage() {
                             <Text size="md">{t('public_queue.olives_kg', { kg: formatKg(m.olives_kg) })}</Text>
                             <Text size="md">{start ? t('public_queue.started_at', { time: formatTime(start) }) : t('public_queue.starting')}</Text>
                           </Group>
+                          {end && (
+                            <Text size="md" fw={700} data-test-subj="public-milling-end">
+                              {end > now ? t('public_queue.expected_end_at', { time: formatTime(end) }) : t('public_queue.expected_end_soon')}
+                            </Text>
+                          )}
                           <Progress value={pct} size="lg" color="yellow" aria-label={t('public_queue.status_milling')} />
                         </Stack>
                       )

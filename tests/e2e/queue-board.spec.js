@@ -254,11 +254,9 @@ test.describe('Bacheca della coda', () => {
     await expect(row).toContainText('C0001')
     await expect(row).toContainText(/13[.,]75 L/)
     await expect(board(page)).toHaveCount(0)
-    // the chips filter the server's archive
-    await page.locator('[data-test-subj="data-table-chip-completed"]').click()
-    await expect(row).toHaveCount(0)
-    await page.locator('[data-test-subj="data-table-chip-collected"]').click()
-    await expect(row).toBeVisible()
+    // the archive holds the collected partite only (a ready one stays on the board): no filter by state
+    expect(archived.every((item) => item.status === 'collected')).toBe(true)
+    await expect(page.locator('[data-test-subj="queue-archive-list"] [data-test-subj^="data-table-chip-"]')).toHaveCount(0)
     expect(await page.evaluate(() => window.localStorage.getItem('oilmill.archivedQueueTickets'))).toBeNull()
   })
 

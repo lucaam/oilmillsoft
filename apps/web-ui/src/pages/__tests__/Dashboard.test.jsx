@@ -1,4 +1,4 @@
-import { act, fireEvent, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DATA_CHANGED_EVENT, RESYNC_EVENT } from '../../lib/api'
 import { renderUi } from '../../test/renderUi'
@@ -15,14 +15,26 @@ vi.mock('../../features/sian/SianDeadlinesPanel', () => ({
 
 import Dashboard, { REFRESH_DELAY_MS } from '../Dashboard'
 
+const CURRENT = { id: 4, label: '2026/27', start_date: '2026-07-01', end_date: '2027-06-30', is_current: true }
+const CAMPAIGNS = [
+  { id: 4, label: '2026/27', is_current: true },
+  { id: 3, label: '2025/26', is_current: false },
+  { id: 2, label: '2024/25', is_current: false },
+]
 const summary = (weighings, oliveKg) => ({
   period: 'week',
+  campaign: CURRENT,
+  previous_campaign: { id: 3, label: '2025/26' },
   devices: [],
   totals: {
-    customers: 61,
+    customers: 18,
+    customers_total: 61,
     weighings,
     queued_tickets: 2,
     olive_kg_today: oliveKg,
+    oil_kg_total: '65.00',
+    oil_kg_third_party: '52.10',
+    oil_kg_own: '12.90',
     oil_liters_total: '70.95',
     storage_tanks: 2,
     active_tanks: 1,
@@ -39,10 +51,16 @@ const summary = (weighings, oliveKg) => ({
 
 let responses
 let fetchMock
+// the summaries asked so far (the campaigns of the selector are read once, apart)
+const summaryCalls = () => fetchMock.mock.calls.filter(([url]) => String(url).includes('/dashboard/summary/'))
 beforeEach(() => {
   deadlines.length = 0
   responses = [summary(8, '499.750'), summary(9, '623.250')]
-  fetchMock = vi.fn(async () => ({ ok: true, status: 200, json: async () => responses[Math.min(fetchMock.mock.calls.length - 1, responses.length - 1)] }))
+  fetchMock = vi.fn(async (url) => {
+    if (String(url).endsWith('/campaigns/')) return { ok: true, status: 200, json: async () => ({ results: CAMPAIGNS }) }
+    const body = responses[Math.min(summaryCalls().length - 1, responses.length - 1)]
+    return { ok: true, status: 200, json: async () => (typeof body === 'function' ? body(String(url)) : body) }
+  })
   vi.stubGlobal('fetch', fetchMock)
 })
 
@@ -59,7 +77,8 @@ describe('Dashboard', () => {
   it('shows the decimal strings of the API through format.js', async () => {
     renderPage()
     expect(await screen.findByTestId('dashboard-metric-olive-today-value')).toHaveTextContent('499,75 kg')
-    expect(screen.getByTestId('dashboard-metric-oil-produced-value')).toHaveTextContent('70,95 L')
+    expect(screen.getByTestId('dashboard-metric-oil-produced-value')).toHaveTextContent('65 kg')
+    expect(screen.getByTestId('dashboard-metric-oil-split')).toHaveTextContent('70,95 L · conto terzi 52,1 kg · conto proprio 12,9 kg')
     expect(screen.getByTestId('dashboard-metric-oil-in-tanks-value')).toHaveTextContent('41,25 L')
     expect(screen.getByTestId('dashboard-period-total')).toHaveTextContent('600 kg')
     // no weighing extremes in the payload: a dash, not "0 kg"
@@ -74,7 +93,7 @@ describe('Dashboard', () => {
     emit('weighing.updated')
     emit('queue.updated')
     await waitFor(() => expect(screen.getByTestId('dashboard-metric-weighings-value')).toHaveTextContent('9'), { timeout: REFRESH_DELAY_MS + 4000 })
-    expect(fetchMock).toHaveBeenCalledTimes(2)
+    expect(summaryCalls()).toHaveLength(2)
     expect(screen.getByTestId('dashboard-metric-olive-today-value')).toHaveTextContent('623,25 kg')
   })
 
@@ -83,12 +102,12 @@ describe('Dashboard', () => {
     await screen.findByTestId('dashboard-metric-weighings-value')
     emit('notification.sent')
     await new Promise((resolve) => setTimeout(resolve, REFRESH_DELAY_MS + 200))
-    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(summaryCalls()).toHaveLength(1)
 
     act(() => {
       window.dispatchEvent(new CustomEvent(RESYNC_EVENT, { detail: { source: 'websocket' } }))
     })
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2), { timeout: REFRESH_DELAY_MS + 4000 })
+    await waitFor(() => expect(summaryCalls()).toHaveLength(2), { timeout: REFRESH_DELAY_MS + 4000 })
   })
 
   it('refreshes every 60 s by itself, without events, and stops when it unmounts', async () => {
@@ -96,17 +115,17 @@ describe('Dashboard', () => {
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
     const { unmount } = renderPage()
     expect(await screen.findByTestId('dashboard-metric-weighings-value')).toHaveTextContent('8')
-    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(summaryCalls()).toHaveLength(1)
     act(() => { vi.advanceTimersByTime(59_999) })
-    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(summaryCalls()).toHaveLength(1)
     act(() => { vi.advanceTimersByTime(1) })
     await waitFor(() => expect(screen.getByTestId('dashboard-metric-weighings-value')).toHaveTextContent('9'))
-    expect(fetchMock).toHaveBeenCalledTimes(2)
+    expect(summaryCalls()).toHaveLength(2)
     act(() => { vi.advanceTimersByTime(60_000) })
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(3))
+    await waitFor(() => expect(summaryCalls()).toHaveLength(3))
     unmount()
     act(() => { vi.advanceTimersByTime(120_000) })
-    expect(fetchMock).toHaveBeenCalledTimes(3)
+    expect(summaryCalls()).toHaveLength(3)
   })
 
   it('formats the operations KPIs the same as numbers or as decimal strings', async () => {
@@ -143,13 +162,13 @@ describe('Dashboard period and devices', () => {
   it('reads the summary of the chosen period', async () => {
     renderPage()
     await screen.findByTestId('dashboard-metric-weighings-value')
-    expect(String(fetchMock.mock.calls[0][0])).toBe('/api/v1/dashboard/summary/?period=week')
+    expect(String(summaryCalls()[0][0])).toBe('/api/v1/dashboard/summary/?period=week')
     expect(screen.getByText('Pesate della settimana')).toBeInTheDocument()
     fireEvent.click(screen.getByText('Giorno'))
-    await waitFor(() => expect(String(fetchMock.mock.calls.at(-1)[0])).toBe('/api/v1/dashboard/summary/?period=day'))
+    await waitFor(() => expect(String(summaryCalls().at(-1)[0])).toBe('/api/v1/dashboard/summary/?period=day'))
   })
 
-  it('tells a silent, a disabled and a never seen device apart', async () => {
+  it('tells a silent, a revoked and a never seen device apart', async () => {
     responses = [{
       ...summary(8, '499.750'),
       devices: [
@@ -162,13 +181,80 @@ describe('Dashboard period and devices', () => {
     const devices = await screen.findByTestId('dashboard-devices')
     expect(devices).toHaveTextContent('Bilancia visto 3 min fa')
     expect(devices).toHaveTextContent('Muletto mai visto')
-    expect(devices).toHaveTextContent('Vecchia bilancia disattivato')
+    expect(devices).toHaveTextContent('Vecchia bilancia Revocato')
+    expect(within(devices).getAllByTestId('dashboard-device-revoked')).toHaveLength(1)
   })
 
   it('shows no devices block without devices', async () => {
     renderPage()
     await screen.findByTestId('dashboard-metric-weighings-value')
     expect(screen.queryByTestId('dashboard-devices')).toBeNull()
+  })
+})
+
+describe('Dashboard by campaign', () => {
+  it('says the campaign it counts and which numbers are of the campaign, which of now', async () => {
+    renderPage()
+    expect(await screen.findByTestId('dashboard-campaign-label')).toHaveTextContent('Campagna 2026/27, in corso')
+    expect(screen.getByTestId('dashboard-metric-customers')).toHaveTextContent('Clienti della campagna')
+    expect(screen.getByTestId('dashboard-metric-customers')).toHaveTextContent('su 61 in anagrafica')
+    expect(screen.getByTestId('dashboard-metric-customers-value')).toHaveTextContent('18')
+    expect(screen.getByTestId('dashboard-metric-weighings')).toHaveTextContent('Pesate della campagna')
+    expect(screen.getByTestId('dashboard-metric-oil-produced')).toHaveTextContent('Olio prodotto nella campagna')
+    expect(screen.getByTestId('dashboard-metric-olive-today')).toHaveTextContent('Olive pesate oggi')
+    expect(screen.getByTestId('dashboard-metric-queued')).toHaveTextContent('In coda ora')
+    expect(screen.getByText('Le partite in corso adesso; pronte e ritirate nella campagna 2026/27.')).toBeInTheDocument()
+  })
+
+  it('reads the campaign chosen in the selector', async () => {
+    responses = [summary(8, '499.750'), {
+      ...summary(140, '0.000'), campaign: { id: 2, label: '2024/25', start_date: '2024-07-01', end_date: '2025-06-30', is_current: false }, previous_campaign: null,
+    }]
+    renderPage()
+    const selector = await screen.findByTestId('dashboard-campaign')
+    await waitFor(() => expect([...selector.options].map((option) => option.textContent)).toEqual(['2026/27', '2025/26', '2024/25']))
+    expect(selector).toHaveValue('4')
+    fireEvent.change(selector, { target: { value: '2' } })
+    await waitFor(() => expect(String(summaryCalls().at(-1)[0])).toBe('/api/v1/dashboard/summary/?period=week&campaign=2'))
+    expect(await screen.findByText('Campagna 2024/25')).toBeInTheDocument()
+    expect(screen.getByTestId('dashboard-metric-weighings-value')).toHaveTextContent('140')
+  })
+
+  it('offers the previous campaign while the current one has nothing yet', async () => {
+    responses = [summary(0, '0.000'), { ...summary(312, '0.000'), campaign: { ...CURRENT, id: 3, label: '2025/26', is_current: false } }]
+    renderPage()
+    expect(await screen.findByTestId('dashboard-campaign-empty')).toHaveTextContent('Nessuna pesata ancora nella campagna 2026/27.')
+    fireEvent.click(screen.getByTestId('dashboard-previous-campaign'))
+    await waitFor(() => expect(String(summaryCalls().at(-1)[0])).toContain('campaign=3'))
+    await waitFor(() => expect(screen.queryByTestId('dashboard-campaign-empty')).toBeNull())
+  })
+
+  it.each([
+    [{ weighing_to_queue: 'configured', queue_to_milling: 'configured', milling: 'configured' }, 'Stime dai tempi attesi delle Impostazioni', false],
+    [{ weighing_to_queue: 'measured', queue_to_milling: 'measured', milling: 'measured' }, 'Stime dalla media delle ultime operazioni registrate.', false],
+    [{ weighing_to_queue: 'measured', queue_to_milling: 'configured', milling: 'measured' }, 'dove ce ne sono almeno 3', true],
+  ])('says where the estimates come from (%o)', async (sources, text, each) => {
+    responses = [{ ...summary(8, '499.750'), operations: { kpis: { estimates_source: sources }, queue_snapshot: {}, predictions: [] } }]
+    renderPage()
+    expect(await screen.findByTestId('dashboard-estimates-source')).toHaveTextContent(text)
+    if (each) {
+      expect(screen.getByTestId('dashboard-estimate-queue_to_milling')).toHaveTextContent('dalle Impostazioni')
+      expect(screen.getByTestId('dashboard-estimate-milling')).toHaveTextContent('media misurata')
+    } else {
+      expect(screen.queryByTestId('dashboard-estimate-milling')).toBeNull()
+    }
+  })
+
+  it('shows a partita in milling with its real start, no wait, and its expected end', async () => {
+    responses = [{ ...summary(8, '499.750'), operations: { kpis: {}, queue_snapshot: {}, predictions: [
+      { ticket_id: 13, queue_number: 9, status: 'milling', customer_name: 'Cliente C0023', estimated_wait_minutes: 0, estimated_start_at: '2026-11-13T09:00:00+01:00', estimated_end_at: '2026-11-13T09:50:00+01:00' },
+      { ticket_id: 12, queue_number: 8, status: 'queued', customer_name: 'Cliente C0022', estimated_wait_minutes: 20, estimated_start_at: '2026-11-13T09:50:00+01:00', estimated_end_at: '2026-11-13T10:40:00+01:00' },
+    ] } }]
+    renderPage()
+    const milling = (await screen.findAllByText('Cliente C0023'))[0].closest('tr')
+    expect(milling).toHaveTextContent('In molitura dalle 09:00')
+    expect(milling).toHaveTextContent('—')
+    expect(screen.getAllByText('Cliente C0022')[0].closest('tr')).toHaveTextContent('20,0 min')
   })
 })
 
@@ -182,8 +268,8 @@ describe('SIAN deadlines on the dashboard', () => {
     const chart = await screen.findByTestId('dashboard-period-total')
     expect(metric.compareDocumentPosition(slot) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(slot.compareDocumentPosition(chart) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    // it reads nothing through the dashboard: only the summary was requested
-    expect(fetchMock.mock.calls.map(([url]) => String(url)).every((url) => url.includes('/dashboard/summary/'))).toBe(true)
+    // it reads nothing through the dashboard: only the summary and the campaigns were requested
+    expect(fetchMock.mock.calls.map(([url]) => String(url)).every((url) => url.includes('/dashboard/summary/') || url.endsWith('/campaigns/'))).toBe(true)
   })
 
   it.each(['tablet', 'forklift', 'viewer'])('does not mount it for the %s', async (role) => {

@@ -44,6 +44,17 @@ describe('PublicWeighingPage', () => {
     expect(fetchMock.mock.calls[0][0]).toBe('/api/v1/public/links/token-abc/')
   })
 
+  it('shows a partita in milling since its real start, with the expected end, never as a start to come', async () => {
+    const milling = { ...link, weighing: { ...link.weighing, queue_status: 'milling' },
+      prediction: { ticket_id: 3, queue_number: 12, estimated_wait_minutes: 0, estimated_start_at: '2026-11-12T08:00:00Z', estimated_end_at: '2026-11-12T08:50:00Z' } }
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, status: 200, json: async () => milling }))
+    renderPage()
+    expect(await screen.findByText('dalle 09:00')).toBeInTheDocument()
+    expect(screen.getByText('Fine prevista')).toBeInTheDocument()
+    expect(screen.getByText('12/11/26, 09:50')).toBeInTheDocument()
+    expect(screen.queryByText('Inizio stimato')).not.toBeInTheDocument()
+  })
+
   it("explains an expired link with the backend's message and a proxy error with its own", async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 410, json: async () => ({ detail: 'Link scaduto.' }) }))
     const { unmount } = renderPage()

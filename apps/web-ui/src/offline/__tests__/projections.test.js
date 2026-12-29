@@ -91,10 +91,10 @@ describe('projections (fase-2-ux-offline.md §3.8)', () => {
     const [suggestion] = project('suggestions', [{ customer_id: 1, customer_number: 'C0001', full_name: 'Mario Rossi', total_kg: '499.750', first_validated: 'x', weighing_id: 3, weighings_count: 2, due_date: '2026-11-14', is_overdue: false, group: { is_organic: true, certification: '', certification_name: '', parcel: 'Mario' } }])
     expect(suggestion).toEqual({ customer_id: 1, customer_number: 'C0001', total_kg: '499.750', weighings_count: 2, weighing_ids: null, due_date: '2026-11-14', is_overdue: false, masked: 'M*** R***', group: { is_organic: true, certification: '', certification_name: '' } })
 
-    const insights = project('insights', { kpis: { avg_milling_minutes: 40, revenue: 100 }, queue_snapshot: { queued: 2, milling: 1, milling_capacity: 1, free_milling_slots: 0, predicted_next_start_in_minutes: 12, names: ['Mario'] }, predictions: [{ ticket_id: 10, queue_number: 12, customer_name: 'Mario Rossi', estimated_wait_minutes: 5, estimated_start_at: 'a', estimated_end_at: 'b' }], charts: { x: 1 } })
+    const insights = project('insights', { kpis: { avg_milling_minutes: 40, revenue: 100 }, queue_snapshot: { queued: 2, milling: 1, milling_capacity: 1, free_milling_slots: 0, predicted_next_start_in_minutes: 12, names: ['Mario'] }, predictions: [{ ticket_id: 10, queue_number: 12, status: 'queued', customer_name: 'Mario Rossi', estimated_wait_minutes: 5, estimated_start_at: 'a', estimated_end_at: 'b' }], charts: { x: 1 } })
     expect(Object.keys(insights).sort()).toEqual(['kpis', 'predictions', 'queue_snapshot'])
     expect(JSON.stringify(insights)).not.toMatch(PERSONAL)
-    expect(Object.keys(insights.predictions[0]).sort()).toEqual(['estimated_end_at', 'estimated_start_at', 'estimated_wait_minutes', 'queue_number', 'ticket_id'])
+    expect(Object.keys(insights.predictions[0]).sort()).toEqual(['estimated_end_at', 'estimated_start_at', 'estimated_wait_minutes', 'queue_number', 'status', 'ticket_id'])
 
     expect(project('customer_index', [MARIO, { id: null }])).toEqual([{ id: 1, customer_number: 'C0001' }])
     expect(project('settings', { box_tare_kg: '3.300', single_box_weight_limit_kg: '25', mill_name: 'Frantoio', smtp_password: 'x', member_price_per_kg: '0.15' })).toEqual({ box_tare_kg: '3.300', single_box_weight_limit_kg: '25', mill_name: 'Frantoio' })

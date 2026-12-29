@@ -94,6 +94,10 @@ export const canReissue = (perms, weighing) => perms.price && !weighing.provisio
 // (public_link_reissued): a receipt already printed then carries a QR that no longer works.
 export const linkReissued = (before, after) => Boolean(before?.receipt_number) && after?.public_link_reissued === true
 
+// The office's warnings about the price of an assignment or a validation: `manual_price_kept`, a
+// price typed by hand that stays while the customer's list says another.
+export const keptPrices = (data) => (data?.warnings || []).filter((warning) => warning?.code === 'manual_price_kept')
+
 export const canEditWeights = (perms, weighing) => perms.manage && !weighing.provisional && !weighing.sync && !isLocked(weighing)
   && (!weighing.is_validated || perms.editValidated)
 

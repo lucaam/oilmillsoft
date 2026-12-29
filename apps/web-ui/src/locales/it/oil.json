@@ -16,6 +16,10 @@
     "settings_density": "Densità dell'olio",
     "settings_density_help": "kg per litro, tra 0,8500 e 0,9500 (di norma 0,9160). Vale per le registrazioni successive: le moliture già registrate non cambiano.",
     "settings_expected_yield": "Resa attesa",
-    "settings_expected_yield_help": "Percentuale di olio sulle olive. Sotto questo valore la partita mostra «Resa sotto l'attesa». Vuoto: nessun avviso."
+    "settings_expected_yield_help": "Percentuale di olio sulle olive. Sotto questo valore la partita mostra «Resa sotto l'attesa». Vuoto: nessun avviso.",
+    "warnings": {
+      "yield_below": "Resa {{yield}}, sotto la minima prevista ({{bound}}): controlla l'olio registrato.",
+      "yield_above": "Resa {{yield}}, sopra la massima prevista ({{bound}}): controlla l'olio registrato."
+    }
   }
 }

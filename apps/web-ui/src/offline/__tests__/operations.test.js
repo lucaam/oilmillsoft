@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
-import { ApiError, NetworkError, OfflineError } from '../../lib/api'
+import i18n from '../../i18n'
+import { ApiError, NetworkError, OfflineError, describeError } from '../../lib/api'
 import { objectStore } from '../db'
 import { UUID_V4 } from '../ids'
 import { isBrowserOffline, resetNetworkForTests } from '../network'
@@ -361,5 +362,31 @@ describe('enqueue contract (WP1)', () => {
     await expect(submit('queue.enqueue_weighings', { customerId: 3, weighingIds: [11, 12], group: { is_organic: false } }, { user: tablet })).rejects.toMatchObject({ status: 400, code: 'nothing_to_enqueue' })
     expect(calls[0].body).toEqual({ customer_id: 3, weighing_ids: [11, 12], is_organic: false })
     expect(await outbox.all()).toEqual([])
+  })
+
+  it("carries the operator's partita, a new one or the one to join, and nothing for the server's rule", async () => {
+    const { submit, calls } = harness(() => ok({ id: 7, queue_number: 3, event_id: 9, attached: true }))
+    for (const target of ['new', 7, null]) {
+      await submit('queue.enqueue_weighings', { customerId: 3, weighingIds: [11], target }, { user: tablet })
+    }
+    expect(calls.map((call) => call.body)).toEqual([
+      { customer_id: 3, weighing_ids: [11], target: 'new' },
+      { customer_id: 3, weighing_ids: [11], target_ticket_id: 7 },
+      { customer_id: 3, weighing_ids: [11] },
+    ])
+  })
+
+  it('translates the refusals of a chosen partita or line and of the devices for a user who does not read Italian', async () => {
+    const codes = ['invalid_target', 'partita_without_weighings', 'partita_other_campaign', 'no_weighings', 'source_not_allowed', 'source_ref_required',
+      'invalid_line']
+    try {
+      await i18n.changeLanguage('en')
+      for (const code of codes) {
+        expect(i18n.exists(`offline.codes.${code}`, { lng: 'it' }), `it ${code}`).toBe(true)
+        expect(describeError(refusal(409, { detail: 'Dettaglio.', code }), 'Save failed.'), code).toBe(i18n.t(`offline.codes.${code}`))
+      }
+    } finally {
+      await i18n.changeLanguage('it')
+    }
   })
 })

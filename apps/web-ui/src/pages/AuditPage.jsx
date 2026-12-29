@@ -13,7 +13,7 @@ import { ConfirmModal, DataTable, Page, notify } from '../ui'
 // __tests__/fixtures/backend-audit-event-types.json and its test keep them in step.
 export const AUDIT_EVENT_TYPES = [
   'customer.created', 'customer.updated', 'customer.deleted', 'customer.consent_changed',
-  'customer.notification_requested', 'customer.payment_terms_changed', 'customer.reminders_opt_out_changed',
+  'customer.notification_requested', 'customer.payment_terms_changed', 'customer.reminders_opt_out_changed', 'customer.merged',
   'weighing.created', 'weighing.updated', 'weighing.edited', 'weighing.customer_assigned', 'weighing.validated',
   'weighing.invalidated', 'weighing.deleted', 'weighing.ingest_conflict', 'weighing.duplicate_removed',
   'weighing.provenance_changed', 'weighing.customer_document_changed',
@@ -21,6 +21,7 @@ export const AUDIT_EVENT_TYPES = [
   'receipt.printed',
   'queue.created', 'queue.updated', 'queue.enqueued', 'queue.status_changed', 'queue.removed', 'queue.edited',
   'queue.advance', 'queue.advanced', 'queue.undo.enqueued', 'queue.undo.status_changed', 'queue.undo.removed',
+  'queue.weighings_attached', 'queue.undo.weighings_attached',
   'queue.delivered', 'queue.delivery_undone',
   'milling.oil_recorded', 'milling.oil_corrected', 'milling.destination_changed',
   'compliance.milling_warned', 'compliance.override', 'compliance.exported', 'compliance.profile_changed',
@@ -29,7 +30,7 @@ export const AUDIT_EVENT_TYPES = [
   'delivery.recorded', 'delivery.undone', 'stock.movement_recorded',
   'packaging_format.created', 'packaging_format.updated', 'packaging_format.deleted',
   'bottling.order_created', 'bottling.order_updated', 'bottling.order_cancelled', 'bottling.order_closed',
-  'bottling.order_reopened', 'bottling.run_recorded', 'bottling.run_reversed', 'bottling.run_labelled', 'ddt.issued', 'ddt.voided',
+  'bottling.order_reopened', 'bottling.run_recorded', 'bottling.run_reversed', 'bottling.run_labelled', 'bottling.lot_reclassified', 'ddt.issued', 'ddt.voided',
   'ddt.printed',
   'credit.opened', 'credit.amount_changed', 'credit.due_date_changed', 'credit.cancelled', 'credit.reminder_requested',
   'payment.recorded', 'payment.allocated', 'payment.unallocated', 'payment.document_linked', 'payment.voided',
@@ -66,7 +67,7 @@ export const AUDIT_EVENT_TYPES = [
   'user.created', 'user.role_changed', 'user.active_changed', 'user.password_reset', 'user.deleted',
   'sso.login', 'sso.link', 'sso.refused', 'sso.unlinked', 'sso.configured',
   'device.activated', 'device.deactivated',
-  'settings.changed',
+  'settings.changed', 'settings.weighing_changed', 'scale_config.changed',
   'haccp.register_changed', 'haccp.entry_recorded', 'haccp.entry_voided',
   'haccp.nc_opened', 'haccp.nc_updated', 'haccp.nc_closed', 'haccp.nc_verified',
   'haccp.document_recorded', 'haccp.document_voided',
@@ -107,7 +108,7 @@ export const AUDIT_EVENT_TYPES = [
   'tank_movement.created', 'tank_movement.updated', 'tank_movement.deleted',
 ]
 // undone through /queue-tickets/undo/ (services.queue.UNDOABLE_EVENTS)
-const UNDOABLE_EVENTS = ['queue.enqueued', 'queue.status_changed', 'queue.removed']
+const UNDOABLE_EVENTS = ['queue.enqueued', 'queue.status_changed', 'queue.removed', 'queue.weighings_attached']
 const AUDIT_LIMIT = 120 // the latest events (of the chosen type, when one is chosen)
 const RELOAD_DELAY_MS = 1000
 // the server decides (an automatic removal or an event already undone is not undoable)
@@ -153,6 +154,10 @@ export function describeAuditEvent(event, t) {
       return t('audit.events.queue_undo_status_changed', { ticket: payload.ticket_id, status: statusText(t, payload.current_status) })
     case 'queue.undo.removed':
       return t('audit.events.queue_undo_removed', { ticket: payload.ticket_id })
+    case 'queue.weighings_attached':
+      return t('audit.events.queue_weighings_attached', { queue, number, count: payload.weighing_ids?.length || 0 })
+    case 'queue.undo.weighings_attached':
+      return t('audit.events.queue_undo_weighings_attached', { ticket: payload.ticket_id, count: payload.weighing_ids?.length || 0 })
     case 'user.created':
     case 'user.deleted':
     case 'user.password_reset':

@@ -63,6 +63,24 @@ describe('AuditPage', () => {
     expect(await screen.findByTestId('toast')).toHaveAttribute('data-toast-color', 'green')
   })
 
+  it('undoes the weighings added to a partita, which the queue undoes like its other events', async () => {
+    const attached = { id: 12, event_type: 'queue.weighings_attached', payload: { ticket_id: 5, queue_number: 7, customer_number: 'C0051', weighing_ids: [31, 32] },
+      created_at: '2026-11-13T08:10:00Z', actor_username: 'e2e.office', undoable: true }
+    fetchMock.mockImplementation(async (url, options = {}) => (options.method === 'POST'
+      ? { ok: true, status: 200, json: async () => ({ detail: 'Pesate tolte.' }) }
+      : { ok: true, status: 200, json: async () => [attached] }))
+    renderPage()
+    const row = await screen.findByTestId('audit-row-12')
+    expect(row).toHaveTextContent('2 pesate aggiunte alla partita #7 (C0051)')
+    expect(row).toHaveTextContent('Pesate aggiunte a una partita')
+    fireEvent.click(within(row).getByTestId('audit-undo'))
+    await waitFor(() => expect(fetchMock.mock.calls.some(([, options]) => options?.method === 'POST')).toBe(true))
+    const [url, options] = fetchMock.mock.calls.find(([, call]) => call?.method === 'POST')
+    expect(url).toBe('/api/v1/queue-tickets/undo/')
+    expect(JSON.parse(options.body)).toEqual({ event_id: 12 })
+    expect(describeAuditEvent({ event_type: 'queue.undo.weighings_attached', payload: { ticket_id: 5, weighing_ids: [31, 32] } }, t)).toBe('Tolte dal ticket #5 le 2 pesate aggiunte')
+  })
+
   it('sends the event type of the address to the server and keeps every type among the options', async () => {
     renderPage('/audit?audit.f.event_type=queue.enqueued')
     await waitFor(() => expect(auditCalls().some(([url]) => url.includes('event_type=queue.enqueued'))).toBe(true))

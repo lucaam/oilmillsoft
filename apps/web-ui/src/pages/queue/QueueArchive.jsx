@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { DataTable, StatusBadge } from '../../ui'
+import { DataTable } from '../../ui'
 import { describeError, fetchAll } from '../../lib/api'
 import { formatDateTime, formatKg } from '../../lib/format'
 import OilSummary from '../../features/oil/OilSummary'
 
-// The server's archive: the partite completed or collected more than two days ago
-// (scope=archived), with the chips "Pronte · Ritirate".
+// The server's archive: the partite collected more than two days ago (scope=archived); a ready
+// partita stays on the board until it is picked up.
 export default function QueueArchive() {
   const { t } = useTranslation()
   const [tickets, setTickets] = useState(null)
@@ -48,19 +48,9 @@ export default function QueueArchive() {
   const columns = useMemo(() => [
     { field: 'queue_number', name: '#', width: '5rem', render: (value) => `#${value}`, mobileOptions: { header: false, enlarge: true } },
     { field: 'customer_number', name: t('queue.board.archive_customer'), render: (value, row) => (row.customer_name ? `${value} · ${row.customer_name}` : value) },
-    {
-      field: 'status',
-      name: t('queue.status_column'),
-      render: (value) => <StatusBadge tone={value === 'collected' ? 'neutral' : 'success'}>{t(`queue.board.lane.${value}`)}</StatusBadge>,
-    },
     { field: 'olives_kg', name: t('queue.olives'), align: 'right', dataType: 'number', render: (value) => formatKg(value) },
     { id: 'oil', name: t('queue.board.archive_oil'), sortable: false, render: (row) => <OilSummary ticket={row} batch={row.batch} /> },
     { field: 'updated_at', name: t('queue.board.archive_updated'), dataType: 'date', render: (value) => formatDateTime(value) },
-  ], [t])
-
-  const quickFilters = useMemo(() => [
-    { id: 'completed', label: t('queue.board.lane.completed'), clause: 'status:completed' },
-    { id: 'collected', label: t('queue.board.lane.collected'), clause: 'status:collected' },
   ], [t])
 
   return (
@@ -69,7 +59,6 @@ export default function QueueArchive() {
         tableId="queue-archive"
         items={items}
         columns={columns}
-        quickFilters={quickFilters}
         loading={loading && tickets === null}
         error={error}
         onRetry={load}
