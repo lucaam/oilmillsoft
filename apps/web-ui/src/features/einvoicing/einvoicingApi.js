@@ -58,7 +58,7 @@ export const SOURCES = Object.freeze(['partita', 'byproduct_sale', 'free', 'self
 // the sources billed by the mill for its supplier (always a TD01 in a self-invoice series)
 export const SELF_BILLED_SOURCES = Object.freeze(['self_invoice', 'purchase'])
 // the invoice the cooperative issues on a member's behalf at a payment: made by the payment,
-// never from the new draft's flyout (the list's filter only)
+// never from the new draft's flyout; the list's filter only, for can(user, 'cooperative.settlement')
 export const MEMBER_SOURCES = Object.freeze(['member_settlement'])
 // the invoice a customer asks for a sale of the counter: made from the sale, never from the new draft's flyout
 export const RETAIL_SOURCES = Object.freeze(['retail_sale'])

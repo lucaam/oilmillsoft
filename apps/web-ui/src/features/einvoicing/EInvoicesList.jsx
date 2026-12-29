@@ -8,8 +8,8 @@ import { formatEuro } from '../../lib/format'
 import OnlineOnly from '../../offline/OnlineOnly'
 import { CustomerPicker, DateField, ErrorAlert, StatusBadge, notify } from '../../ui'
 import {
-  DOCUMENT_TYPES, EINVOICES_PATH, EXPORT_ZIP_PATH, LIST_SOURCES, PAGE_SIZE, STATUS_TONES, TABS, downloadFile, errorText, formatDay, loadSeries,
-  statusText,
+  DOCUMENT_TYPES, EINVOICES_PATH, EXPORT_ZIP_PATH, LIST_SOURCES, MEMBER_SOURCES, PAGE_SIZE, STATUS_TONES, TABS, downloadFile, errorText, formatDay,
+  loadSeries, statusText,
 } from './einvoicingApi'
 import RetryButton from './RetryButton'
 
@@ -39,6 +39,8 @@ export default function EInvoicesList({ user, tab, onOpen, reloadKey = 0 }) {
   const [exporting, setExporting] = useState(false)
   const controller = useRef(null)
   const canIssue = can(user, 'einvoice.issue')
+  // the server hides the invoices on a member's behalf from whoever does not settle the members
+  const sources = can(user, 'cooperative.settlement') ? LIST_SOURCES : LIST_SOURCES.filter((value) => !MEMBER_SOURCES.includes(value))
 
   useEffect(() => {
     const request = new AbortController()
@@ -150,7 +152,7 @@ export default function EInvoicesList({ user, tab, onOpen, reloadKey = 0 }) {
           data={[{ value: '', label: t('einvoicing.list.all_types') }, ...DOCUMENT_TYPES.map((value) => ({ value, label: `${value} · ${t(`einvoicing.document_types.${value}`)}` }))]}
           data-test-subj="einvoice-filter-type" />
         <NativeSelect label={t('einvoicing.list.source')} value={filters.source} onChange={(event) => set('source', event.currentTarget.value)}
-          data={[{ value: '', label: t('einvoicing.list.all_sources') }, ...LIST_SOURCES.map((value) => ({ value, label: t(`einvoicing.sources.${value}`) }))]}
+          data={[{ value: '', label: t('einvoicing.list.all_sources') }, ...sources.map((value) => ({ value, label: t(`einvoicing.sources.${value}`) }))]}
           data-test-subj="einvoice-filter-source" />
         <NativeSelect label={t('einvoicing.fields.series')} data={seriesOptions} value={filters.series} onChange={(event) => set('series', event.currentTarget.value)}
           data-test-subj="einvoice-filter-series" />

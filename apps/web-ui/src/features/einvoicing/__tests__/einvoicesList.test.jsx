@@ -77,6 +77,22 @@ describe('the e-invoices list', () => {
     expect(SOURCES).not.toContain('retail_sale')
   })
 
+  it('offers the invoices on a member\'s behalf only to the administrators, the ones the server shows them to', async () => {
+    const { lists } = server()
+    const { unmount } = renderUi(<EInvoicesList user={office} tab="all" onOpen={vi.fn()} />)
+    await screen.findByTestId('einvoice-row-5')
+    const officeOptions = within(screen.getByTestId('einvoice-filter-source')).getAllByRole('option').map((option) => option.value)
+    expect(officeOptions).not.toContain('member_settlement')
+    expect(officeOptions).toContain('retail_sale')
+    unmount()
+    renderUi(<EInvoicesList user={{ id: 1, role: 'admin' }} tab="all" onOpen={vi.fn()} />)
+    await screen.findByTestId('einvoice-row-5')
+    const filter = screen.getByTestId('einvoice-filter-source')
+    expect(within(filter).getByRole('option', { name: 'Per conto del socio' })).toHaveValue('member_settlement')
+    fireEvent.change(filter, { target: { value: 'member_settlement' } })
+    await waitFor(() => expect(lists().at(-1)).toMatchObject({ source: 'member_settlement' }))
+  })
+
   it('reads the list again on the e-invoices\' events only', async () => {
     const { lists } = server()
     renderUi(<EInvoicesList user={office} tab="all" onOpen={vi.fn()} />)

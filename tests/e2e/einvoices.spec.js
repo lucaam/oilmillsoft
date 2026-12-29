@@ -327,6 +327,18 @@ test.describe('Fatturazione elettronica', () => {
         await expect(statusOf(page)).toHaveText(/^(Annullata dopo lo scarto|Voided after the rejection)$/)
         await expect(flyout.locator('[data-test-subj="einvoice-discard"]')).toHaveCount(0)
       })
+
+      await test.step('The administrator filters the invoices on a member\'s behalf, which the server shows them', async () => {
+        await page.goto('/einvoices?tab=all')
+        const filter = page.locator('[data-test-subj="einvoice-filter-source"]')
+        await expect(filter.locator('option[value="member_settlement"]')).toHaveCount(1)
+        const byMembers = page.waitForResponse((response) => response.url().includes('/api/v1/einvoices/?')
+          && new URL(response.url()).searchParams.get('source') === 'member_settlement')
+        await filter.selectOption('member_settlement')
+        expect((await byMembers).status()).toBe(200)
+        const memberRows = (await (await page.request.get('/api/v1/einvoices/?source=member_settlement')).json()).results
+        expect(memberRows.filter((row) => row.source !== 'member_settlement')).toEqual([])
+      })
     })
   })
 
@@ -446,7 +458,7 @@ test.describe('Fatturazione elettronica', () => {
         await page.locator('[data-test-subj="einvoice-filter-search"]').fill(customer.customer_number)
       })
 
-      await test.step('The source filter narrows the list, the invoices on a member\'s behalf among its sources (WH-C)', async () => {
+      await test.step('The source filter narrows the list; the invoices on a member\'s behalf are not among the office\'s sources', async () => {
         const byFree = page.waitForResponse((response) => response.url().includes('/api/v1/einvoices/?')
           && new URL(response.url()).searchParams.get('source') === 'free')
         await page.locator('[data-test-subj="einvoice-filter-source"]').selectOption('free')
@@ -454,15 +466,10 @@ test.describe('Fatturazione elettronica', () => {
         // the list's content through the API: the page may drop a superseded answer's body
         const freeRows = (await (await page.request.get(`/api/v1/einvoices/?source=free&customer_id=${customer.id}`)).json()).results
         expect(freeRows.every((row) => row.source === 'free')).toBe(true)
-        // the invoices the cooperative issues on its members' behalf are a source of the list
-        await expect(page.locator('[data-test-subj="einvoice-filter-source"] option[value="member_settlement"]')).toHaveCount(1)
-        const byMembers = page.waitForResponse((response) => response.url().includes('/api/v1/einvoices/?')
-          && new URL(response.url()).searchParams.get('source') === 'member_settlement')
-        await page.locator('[data-test-subj="einvoice-filter-source"]').selectOption('member_settlement')
-        expect((await byMembers).status()).toBe(200)
-        const memberRows = (await (await page.request.get('/api/v1/einvoices/?source=member_settlement')).json()).results
-        expect(memberRows.filter((row) => row.source !== 'member_settlement')).toEqual([])
-        await expect(page.locator(`[data-test-subj="einvoice-row-${draft.id}"]`)).toHaveCount(0)
+        // the server shows the invoices on a member's behalf to the administrators only: no option the office would always find empty
+        await expect(page.locator('[data-test-subj="einvoice-filter-source"] option[value="free"]')).toHaveCount(1)
+        await expect(page.locator('[data-test-subj="einvoice-filter-source"] option[value="member_settlement"]')).toHaveCount(0)
+        expect((await (await page.request.get('/api/v1/einvoices/?source=member_settlement')).json()).results).toEqual([])
       })
     })
   })
