@@ -270,13 +270,13 @@ describe('NotificationProvider and push', () => {
     vi.stubGlobal('fetch', vi.fn(async () => json({ public_key: '', enabled: false })))
     // as main.jsx: the provider is there before the login, disabled
     const app = (user) => (
-      <EuiProvider colorMode="light">
+      <UiProvider env="test">
         <MemoryRouter initialEntries={['/dashboard']}>
           <NotificationProvider user={user} enabled={Boolean(user)}>
             <Routes><Route path="*" element={<Where />} /></Routes>
           </NotificationProvider>
         </MemoryRouter>
-      </EuiProvider>
+      </UiProvider>
     )
     const { rerender } = render(app(null))
     act(() => {

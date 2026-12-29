@@ -132,7 +132,7 @@ describe('BottlingPage: the lists', () => {
     show('admin')
     fireEvent.click(screen.getByTestId('bottling-tab-formats'))
     fireEvent.click(within(await screen.findByTestId('format-row-BOT025')).getByTestId('format-delete'))
-    // the confirmation's buttons keep the subjects of EUI's confirm modal in the shared ConfirmModal
+    // the shared ConfirmModal's buttons: confirmModalConfirmButton and confirmModalCancelButton
     expect(await screen.findByText('Eliminare il formato BOT025? Non è mai stato usato.')).toBeInTheDocument()
     expect(screen.getByTestId('confirmModalConfirmButton')).toHaveTextContent('Elimina')
     fireEvent.click(screen.getByTestId('confirmModalCancelButton'))

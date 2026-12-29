@@ -46,7 +46,10 @@ function AgreeDueModal({ credit, onConfirm, onClose }) {
       onConfirm={(reason) => onConfirm({ reason, date })}
       onClose={onClose}
     >
-      <DateField label={t('credits.columns.due_date')} value={date} onChange={setDate} required data-test-subj="credits-due-date" />
+      {({ submitted }) => (
+        <DateField label={t('credits.columns.due_date')} value={date} onChange={setDate} required
+          error={submitted && !date ? t('credits.account.due_date_required') : undefined} data-test-subj="credits-due-date" />
+      )}
     </ReasonModal>
   )
 }

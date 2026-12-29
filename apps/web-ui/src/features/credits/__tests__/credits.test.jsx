@@ -170,6 +170,9 @@ describe('the agreed due date of a credit', () => {
     fireEvent.change(screen.getByTestId('credits-due-date'), { target: { value: '' } })
     fireEvent.click(screen.getByTestId('credits-due-confirm'))
     expect(screen.getByTestId('credits-due-modal')).toBeInTheDocument()
+    // without a date the field says so: never a confirm that does nothing
+    expect(screen.getByTestId('credits-due-date')).toHaveAttribute('aria-invalid', 'true')
+    expect(screen.getByTestId('credits-due-modal')).toHaveTextContent('Indica la nuova scadenza.')
     fireEvent.change(screen.getByTestId('credits-due-date'), { target: { value: '2026-12-15' } })
     fireEvent.click(screen.getByTestId('credits-due-confirm'))
     expect(await screen.findByText('Scadenza concordata')).toBeInTheDocument()
