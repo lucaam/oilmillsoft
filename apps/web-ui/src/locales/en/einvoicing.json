@@ -399,7 +399,8 @@
       "fix_fields": "Fix the highlighted fields.",
       "date_from_original": "Not before {{date}}, the original document's date.",
       "customer_help_original": "The original document's customer: empty, it is taken from there.",
-      "originals_none": "No commercial document found"
+      "originals_none": "No commercial document found",
+      "date": "Document date"
     },
     "customer": {
       "tab": "E-invoice",

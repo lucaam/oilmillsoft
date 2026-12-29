@@ -1069,6 +1069,14 @@ describe('the commercial document of the RT', { timeout: 30_000 }, () => {
     expect(await within(second).findByTestId('einvoice-rt-error')).toHaveTextContent('Annullo e reso indicano il documento originale.')
   })
 
+  it('names its date the document\'s, not an invoice\'s', async () => {
+    server([])
+    wrap(<RtDocumentFlyout user={office} onClose={vi.fn()} />)
+    const rt = await screen.findByTestId('einvoice-rt')
+    expect(within(rt).getByLabelText('Data del documento')).toBe(within(rt).getByTestId('einvoice-rt-date'))
+    expect(within(rt).queryByLabelText('Data della fattura')).toBeNull()
+  })
+
   const SALE_DOCUMENT = {
     id: 70, kind: 'commercial', number: '0012-0034', rt_serial: 'RT1', issued_on: '2026-11-20', amount: '50.00', customer_id: 7, voided: false,
     rt_document_kind: 'sale', rt_original_id: null, amount_cash: '30.00', amount_electronic: '20.00', amount_not_collected: '0.00', linkable: true, einvoice_id: null,
