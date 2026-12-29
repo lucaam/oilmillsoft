@@ -1,5 +1,5 @@
 import { fireEvent, screen, waitFor } from '@testing-library/react'
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { renderUi } from '../../../test/renderUi'
 import PushDeviceCard from '../PushDeviceCard'
 import { ENABLED, ENDPOINT, IPHONE, KEY, json, pushBrowser, server } from './pushBrowser'
@@ -31,6 +31,31 @@ describe('PushDeviceCard', () => {
     await waitFor(async () => expect(await status()).toHaveAttribute('data-state', reason))
     expect(await status()).toHaveTextContent(text)
     expect(screen.queryByTestId('pwa-push-enable')).toBeNull()
+  })
+
+  describe('on a first visit, while the service worker fetches the app', () => {
+    afterEach(() => vi.useRealTimers())
+
+    it('waits for the worker instead of calling the browser unsupported', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true })
+      const registration = pushBrowser({ worker: 'installing' })
+      server(ENABLED)
+      renderUi(<PushDeviceCard />)
+      await vi.advanceTimersByTimeAsync(6000)
+      expect(await status()).toHaveAttribute('data-state', 'loading')
+      registration.activate()
+      await waitFor(async () => expect(await status()).toHaveAttribute('data-state', 'off'))
+      expect(screen.getByTestId('pwa-push-enable')).toBeInTheDocument()
+    })
+
+    it('calls it unsupported when no worker was registered', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true })
+      pushBrowser({ worker: 'none' })
+      server(ENABLED)
+      renderUi(<PushDeviceCard />)
+      await vi.advanceTimersByTimeAsync(6000)
+      await waitFor(async () => expect(await status()).toHaveAttribute('data-state', 'unsupported'))
+    })
   })
 
   it('turns push on: permission, subscription, saved on the server', async () => {

@@ -57,6 +57,13 @@ export async function pushRegistration(timeoutMs = READY_TIMEOUT_MS) {
   return (await Promise.race([navigator.serviceWorker.ready, sleep(timeoutMs)])) ?? null
 }
 
+// True while this page's service worker is still installing: on a first visit it fetches the
+// whole app before it becomes active, which can take longer than pushRegistration waits.
+export async function serviceWorkerInstalling() {
+  const registration = await navigator.serviceWorker?.getRegistration()
+  return Boolean(registration && !registration.active)
+}
+
 export async function currentSubscription(registration) {
   const target = registration ?? (await navigator.serviceWorker?.getRegistration())
   return (await target?.pushManager?.getSubscription()) ?? null
