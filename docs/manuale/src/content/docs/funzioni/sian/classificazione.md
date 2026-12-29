@@ -68,6 +68,14 @@ Compare "Classificazione registrata: ... kg, bozza ... nel registro." I kg sono 
 proprietario nella botte alla fine del giorno scelto. La bozza va rivista e confermata come le
 altre.
 
+Se nella botte restano lotti del proprietario confezionati «in attesa» prima dell'ultimo carico, il
+messaggio diventa un avviso e aggiunge **Un lotto imbottigliato prima dell'ultimo carico della botte
+resta in attesa di classificazione.** oppure **N lotti imbottigliati prima dell'ultimo carico della
+botte restano in attesa di classificazione.** Quei lotti contengono un olio diverso da quello
+analizzato: la classificazione non dà loro la categoria. Lo stesso testo segue il rifiuto "Il
+proprietario non ha olio in questa botte in quella data." quando un lotto ha preso tutto l'olio del
+proprietario.
+
 <!-- screenshot: sian-classifica | /sian_registry?tab=classifications | office | Il modulo Classifica l'olio con botte, proprietario e categoria -->
 
 ![Il modulo Classifica l'olio con botte, proprietario e categoria](../../../../assets/screenshot/sian-classifica.png)

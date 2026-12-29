@@ -35,7 +35,12 @@ from ..public_payloads import (
 )
 from ..services import booking as service
 from ..services.common import MILLI, as_id, iso, quantize, text
-from ..throttling import PublicBookingRateThrottle, PublicBookingReadRateThrottle, PublicUnlockRateThrottle
+from ..throttling import (
+    PublicBookingRateThrottle,
+    PublicBookingReadRateThrottle,
+    PublicUnlockRateThrottle,
+    ThrottleFirstMixin,
+)
 from .policy_sections import section_view
 
 MANAGE = capability("booking.manage")
@@ -396,21 +401,10 @@ class BookingStatsView(APIView):
 # --- public -----------------------------------------------------------------------------------
 
 
-class PublicBookingApiView(APIView):
+class PublicBookingApiView(ThrottleFirstMixin, APIView):
     """The public pages: anonymous, ``no-store``, every refusal with its ``code``."""
 
     authentication_classes = []
-
-    def initial(self, request, *args, **kwargs):
-        """DRF's ``initial`` with the throttles before the permissions: an unknown token is throttled as a known one."""
-        self.format_kwarg = self.get_format_suffix(**kwargs)
-        neg = self.perform_content_negotiation(request)
-        request.accepted_renderer, request.accepted_media_type = neg
-        version, scheme = self.determine_version(request, *args, **kwargs)
-        request.version, request.versioning_scheme = version, scheme
-        self.perform_authentication(request)
-        self.check_throttles(request)
-        self.check_permissions(request)
 
     def handle_exception(self, exc):
         if isinstance(exc, service.ContactThrottled):

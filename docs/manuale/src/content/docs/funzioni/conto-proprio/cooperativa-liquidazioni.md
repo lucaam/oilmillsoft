@@ -173,7 +173,7 @@ Nessuna fattura nasce per un socio **Privato** ("Socio privato: nessuna fattura 
 
 ### Creare la fattura dopo il pagamento
 
-Un dato mancante non blocca mai un pagamento già fatto: il pagamento si registra e il programma avvisa "Pagamento registrato senza la fattura per conto del socio: … Creala dopo dalla liquidazione." Le cause tipiche: la percentuale di compensazione mancante, il regime IVA del socio non indicato, l'aliquota del socio ordinario non indicata, il socio forfettario.
+Un dato mancante non blocca mai un pagamento già fatto: il pagamento si registra e il programma avvisa "Pagamento registrato senza la fattura per conto del socio: … Creala dopo dalla liquidazione." Le cause tipiche: la percentuale di compensazione mancante, il regime IVA del socio non indicato, l'aliquota del socio ordinario non indicata, il socio forfettario. Se la serie dei soci è disattivata, la causa è «La serie dei soci (AS) non è attiva: va attivata tra le serie delle fatture elettroniche.». Nessuna pagina del programma attiva le serie: chiedi all'assistenza.
 
 1. Completa il dato mancante: il regime IVA nell'anagrafica del cliente (vedi [Clienti](/manuale/funzioni/clienti-e-pagamenti/clienti/)), oppure la percentuale di compensazione (vedi [Impostare una percentuale di compensazione](/manuale/amministrazione/soglie-normative/#impostare-una-percentuale-di-compensazione)).
 2. Nella colonna **Fatture** premi **Crea la fattura del …** sul pagamento.
@@ -190,17 +190,17 @@ Per collegare la fattura del socio al suo pagamento:
 
 1. Registra la fattura ricevuta dal socio in **Acquisti**, scheda **Documenti**, con il socio come **Fornitore** (vedi [Registrare un documento ricevuto](/manuale/funzioni/conto-proprio/fornitori/#registrare-un-documento-ricevuto)).
 2. In **Da pagare ai soci**, colonna **Fatture**, premi **Collega la fattura del socio (…)** sul pagamento.
-3. In **Documento del socio** scegli la fattura. L'elenco propone i documenti non annullati del socio, con tipo, numero, data e totale, e il primo è già scelto. Se il socio non ha documenti, o li ha tutti annullati, compare "Nessun documento del socio: registralo in Acquisti, scheda Documenti." e **Collega la fattura** resta disattivato.
+3. In **Documento del socio** scegli la fattura. L'elenco propone i documenti non annullati del socio che non sono già collegati a un pagamento delle liquidazioni della campagna, con tipo, numero, data e totale, e il primo è già scelto. Se il socio non ha documenti da proporre compare "Nessun documento del socio: registralo in Acquisti, scheda Documenti." e **Collega la fattura** resta disattivato.
 4. Premi **Collega la fattura**. Compare **Fattura del socio collegata al pagamento.**
 
 La colonna **Fatture** mostra **Fattura del socio collegata** e l'avviso della fattura mancante sparisce.
 
-Una fattura del socio vale per un solo pagamento, e il suo totale deve essere l'importo del pagamento. L'elenco propone anche i documenti già collegati, ma il programma li rifiuta:
+Una fattura del socio vale per un solo pagamento, e il suo totale deve essere l'importo del pagamento. Il programma rifiuta:
 
-- un documento collegato a un altro pagamento: «Il documento è già collegato a un altro pagamento.»;
-- un documento con un totale diverso dall'importo del pagamento: «Il totale del documento non è quello del pagamento.».
+- un documento collegato a un altro pagamento, per esempio di un'altra campagna o collegato nel frattempo da un altro utente: «Il documento è già collegato a un altro pagamento: scegline un altro.»;
+- un documento con un totale diverso dall'importo del pagamento: «Il totale del documento (… €) non è quello del pagamento (… €).».
 
-<!-- DA VERIFICARE: scelta provvisoria (services/cooperative_settlement.py:931-939): il totale del documento si confronta con la somma delle imputazioni del pagamento alla voce; il modulo (SettlementsTab.jsx:696-703) propone tutti i documenti non annullati del socio, anche quelli già collegati. Da confermare con il titolare. -->
+<!-- DA VERIFICARE: scelta provvisoria (services/cooperative_settlement.py:931-939): il totale del documento si confronta con la somma delle imputazioni del pagamento alla voce. Il modulo toglie i documenti collegati ai pagamenti non stornati delle liquidazioni della campagna aperta (SettlementsTab.jsx:111-113, :683); il server controlla ogni pagamento non stornato (cooperative_settlement.py:931-935). Da confermare con il titolare. -->
 
 ## IVA della fattura per conto del socio
 
@@ -275,9 +275,9 @@ Da sapere finché non saranno risolti:
 
 **"Nel frattempo è cambiato un socio della liquidazione: riprova."** Un altro utente ha modificato i dati di un socio durante l'approvazione. Ripeti **Approva**.
 
-**"Il documento è già collegato a un altro pagamento."** La fattura del socio scelta è già la fattura di un altro versamento. Ogni versamento ha la sua fattura: chiedi al socio quella giusta, registrala in **Acquisti**, scheda **Documenti**, e collegala.
+**"Il documento è già collegato a un altro pagamento: scegline un altro."** La fattura del socio scelta è già la fattura di un altro versamento. Ogni versamento ha la sua fattura: chiedi al socio quella giusta, registrala in **Acquisti**, scheda **Documenti**, e collegala.
 
-**"Il totale del documento non è quello del pagamento."** Il totale della fattura del socio non è l'importo pagato con quel versamento. Controlla il documento registrato in **Acquisti**, scheda **Documenti**: se l'hai registrato male, annullalo e registralo di nuovo; se la fattura del socio è sbagliata, chiedine una corretta.
+**"Il totale del documento (… €) non è quello del pagamento (… €)."** Il totale della fattura del socio, il primo importo, non è l'importo pagato con quel versamento, il secondo. Controlla il documento registrato in **Acquisti**, scheda **Documenti**: se l'hai registrato male, annullalo e registralo di nuovo; se la fattura del socio è sbagliata, chiedine una corretta.
 
 ## Vedi anche
 

@@ -97,7 +97,7 @@ La scelta si salva subito. Compare "Pesata #…: conferimento alla cooperativa" 
 Dopo **Servizio**, per tornare a quello che dicono l'impegno o la regola, in **Le olive sono** scegli **Conto proprio** e premi **Salva il conto**.
 
 Se cambi il cliente della pesata, la scelta fatta per il cliente di prima si azzera: una pesata con **Conferimento** torna **Conto terzi**. Per il nuovo cliente valgono il suo impegno o la regola, come per una pesata senza scelta. Controlla di nuovo la sezione prima di convalidare.
-<!-- DA VERIFICARE: scelta provvisoria (services/cooperative.py:729-738, on_customer_changed): al cambio di cliente un conferimento scelto torna conto terzi. Da confermare con il titolare. -->
+<!-- DA VERIFICARE: scelta provvisoria (services/cooperative.py:726-735, on_customer_changed): al cambio di cliente un conferimento scelto torna conto terzi. Da confermare con il titolare. -->
 
 <!-- screenshot: cooperative-controlli-pesata | /weighings | office | Conto della consegna di un socio prima della convalida -->
 
@@ -126,8 +126,7 @@ Il programma controlla che il minimo non superi il massimo e che il valore nomin
 - **Il conferimento trasferisce la proprietà.** La guida SIAN (guida rapida al registro olio v6, p. 63) definisce il conferimento come la cessione delle olive al frantoio cooperativo, "che ne acquisisce la piena titolarità": le lavora come proprie e vende l'olio a proprio nome. Per questo è un A1 e poi un B3. Se invece la cooperativa molisce per il socio che riprende l'olio, è conto terzi (T0A/T0B).
 - **Le scritture richiedono le funzioni accese.** Le letture restano disponibili anche dopo averle spente; ogni scrittura viene rifiutata.
 - **Due scelte IVA sono del commercialista.** **IVA del prezzo deliberato** e **Regime IVA della cooperativa** sono marcate da verificare: i default (prezzo imponibile con l'IVA aggiunta e pagata al socio, regime non indicato) sono scelte provvisorie del titolare in attesa della risposta. Con **Non indicato** il programma applica la percentuale di compensazione al socio in regime speciale e lo segnala con **Regime IVA della cooperativa non indicato: si applica la compensazione, da verificare con il commercialista.** Dettagli in [Liquidazioni](/manuale/funzioni/conto-proprio/cooperativa-liquidazioni/#iva-della-fattura-per-conto-del-socio).
-- **I nomi dei soci non escono dalla pagina.** Registro delle attività ed eventi in tempo reale riportano numeri di socio, importi e codici, mai nomi o codici fiscali. Gli eventi della cooperativa nel [Registro attività](/manuale/funzioni/controllo/registro-attivita/) li vedono solo gli amministratori, anche quelli dei conferimenti che l'**Ufficio** registra.
-  <!-- DA VERIFICARE: scelta provvisoria (services/audit.py:127, famiglia cooperative solo con cooperative.members o cooperative.settlement, cioè ADMINS in permissions.py:98-99): l'ufficio non vede cooperative.contribution_recorded né cooperative.weighing_delivery_set, anche se legge i conferimenti. Da confermare con il titolare. -->
+- **I nomi dei soci non escono dalla pagina.** Registro delle attività ed eventi in tempo reale riportano numeri di socio, importi e codici, mai nomi o codici fiscali. Gli eventi della cooperativa nel [Registro attività](/manuale/funzioni/controllo/registro-attivita/) li vedono solo gli amministratori, tranne quelli dei conferimenti che anche l'**Ufficio** registra e legge: **Conferimento registrato** e **Conferimento o servizio scelto sulla pesata**. Liquidazioni, saldi, ristorni, ritenute e fatture dei soci restano degli amministratori.
 
 ## Problemi frequenti
 

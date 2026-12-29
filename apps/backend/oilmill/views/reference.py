@@ -24,14 +24,18 @@ NOMINATIM_SLOT = "nominatim:slot"
 NOMINATIM_WAIT_SECONDS = 1.5
 
 
-def _nominatim_slot() -> bool:
-    """The installation's one request of this second (shared cache; with Redis down, never)."""
+def _nominatim_slot() -> bool | None:
+    """The installation's one request of this second: False when none frees in time, None with Redis down."""
     deadline = time.monotonic() + NOMINATIM_WAIT_SECONDS
-    while not cache.add(NOMINATIM_SLOT, 1, timeout=1):
+    while True:
+        taken = cache.add(NOMINATIM_SLOT, 1, timeout=1)
+        if taken is None:
+            return None
+        if taken:
+            return True
         if time.monotonic() >= deadline:
             return False
         time.sleep(0.1)
-    return True
 
 
 def _fold_accents(value):
@@ -71,7 +75,12 @@ def address_suggestions(request):
     query = (request.query_params.get("q") or "").strip()
     if len(query) < 5:
         return Response([])
-    if not _nominatim_slot():
+    slot = _nominatim_slot()
+    if slot is None:
+        # nobody counts the one request per second of Nominatim's policy: none is sent
+        return Response({"detail": "Il servizio degli indirizzi non è disponibile: scrivi l'indirizzo a mano.",
+                         "code": "address_lookup_unavailable"}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
+    if not slot:
         return Response({"detail": "Troppe ricerche di indirizzi: riprova tra un secondo.", "code": "address_lookup_busy"},
                         status=status.HTTP_429_TOO_MANY_REQUESTS, headers={"Retry-After": "1"})
 

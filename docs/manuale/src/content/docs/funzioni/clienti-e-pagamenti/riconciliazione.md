@@ -57,6 +57,9 @@ Ogni riga è una partita con la molitura completata nella campagna:
 | **Ritardo (gg)** | i giorni tra l'incasso e il documento emesso dopo |
 | **Punti aperti** | i punti della partita, con la gravità |
 
+**Molitura**, **Olive**, **Da certificare** e **Ritardo (gg)** all'inizio non si vedono: aggiungile
+da **Colonne**. Il programma ricorda la scelta su quel dispositivo.
+
 Tutti gli importi sono IVA inclusa. **Esporta CSV** scarica le righe filtrate, ritardo compreso, per
 il commercialista.
 
@@ -70,7 +73,8 @@ mostra la prima pagina.
 2. Filtra per **Stato** (**Aperti**, **Risolti**, **Chiusi**, **Tutti**), per tipo di punto, oppure
    con **Aperti da più di giorni**.
 3. Leggi **Punto**, **Cliente**, **Oggetto** (l'incasso, il documento o la partita), **Da** (da
-   quanti giorni è aperto) e la gravità: **Avviso**, **Alta** o **Blocca la consegna**.
+   quanti giorni è aperto) e la gravità: **Avviso**, **Alta** o **Blocca la consegna**. La colonna
+   **Stato** all'inizio non si vede: aggiungila da **Colonne**.
 4. Premi l'azione proposta sulla riga. Quando la causa sparisce, il punto diventa **Risolti** da
    solo.
 

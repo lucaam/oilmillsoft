@@ -39,3 +39,19 @@ def test_the_public_reads_share_the_bucket_of_the_client_ip(client, two_a_minute
 def test_a_session_is_not_throttled_by_the_public_reads(client, two_a_minute):
     client.force_login(UserFactory(role=UserProfile.ROLE_OFFICE))
     assert {client.get("/api/v1/public-queue/").status_code for _ in range(4)} == {200}
+
+
+@pytest.mark.parametrize("suffix", ["", "qr/"])
+def test_the_tv_pages_count_a_forged_or_gone_token_in_the_public_reads(client, two_a_minute, suffix):
+    from oilmill.models import QueueTicket
+    from oilmill.services import portal
+    from oilmill.tests.factories import QueueTicketFactory, WeighingFactory
+
+    weighing = WeighingFactory()
+    ticket = QueueTicketFactory(customer=weighing.customer, weighings=[weighing], status=QueueTicket.STATUS_COLLECTED)
+    gone = portal.display_tokens([ticket])[ticket.id]
+    assert client.get(f"/api/v1/public/partite/{ticket.id}:forged/{suffix}").status_code == 404
+    assert client.get(f"/api/v1/public/partite/{gone}/{suffix}").status_code == 410
+    # the third request of the minute is over the limit whatever its token
+    refused = client.get(f"/api/v1/public/partite/{ticket.id}:forged/{suffix}")
+    assert (refused.status_code, refused.json()["code"]) == (429, "throttled")

@@ -120,15 +120,17 @@ mancava la percentuale: la loro sansa la registra un amministratore."
 L'elenco mostra solo le moliture della campagna in corso, e il programma registra solo la loro
 sansa: la produzione di una molitura di un'altra campagna cambierebbe il registro di una campagna
 chiusa. Se la campagna cambia mentre l'elenco è aperto, **Registra la sansa** risponde «La molitura è
-di un'altra campagna.».
+della campagna …: la sansa si registra solo per le moliture della campagna ….», con la campagna
+della molitura e quella in corso.
 
 ### Scegliere chi tiene la sansa di una partita
 
 La sezione **Chi tiene la sansa delle partite** elenca tutte le partite della campagna in corso che
 hanno già la produzione teorica, dalla più recente, con **Partita**, **Cliente**, **Prodotta**, **Ritirata** e **Sansa a**:
-**Cliente** o **Frantoio**, con "come da regola" quando la partita segue la regola. L'elenco
-mostra 25 partite per pagina: con più partite, sotto l'elenco scegli la pagina o cambia **Righe per
-pagina**. Se il cambio di pagina non riesce, l'elenco tiene le righe che vedi e mostra l'errore con
+**Cliente** o **Frantoio**, con "come da regola" quando la partita segue la regola. Per trovare
+una partita scrivi nel campo di ricerca, **Numero di partita o di cliente**, il numero della
+partita o il numero del cliente, esatti. L'elenco mostra 25 partite per pagina: con più partite,
+sotto l'elenco scegli la pagina o cambia **Righe per pagina**. Se il cambio di pagina non riesce, l'elenco tiene le righe che vedi e mostra l'errore con
 **Riprova**.
 
 1. Sulla partita premi **Cambia**. Si apre **Sansa della partita ...**.
@@ -328,19 +330,26 @@ molitura che ha la stima:
 La stima viene stornata e la misura prende la data della molitura, come dice la riga "La misura
 vale per la molitura del ...". La riga della misura riporta **misurata**.
 
-Per una molitura senza stima, o per correggere una misura già registrata:
+Per una molitura senza stima né misura:
 
 1. Premi **Nuovo movimento**.
 2. In **Tipo** scegli **Misura di una molitura**.
-3. Scegli la **Molitura**. L'elenco mostra le moliture completate tra le ultime 50 avviate, con
-   "Partita N", il giorno e, per il conto terzi, il numero del cliente.
+3. Scegli la **Molitura**. L'elenco mostra le moliture completate che non hanno ancora le loro
+   acque, al massimo le 50 avviate più di recente, con "Partita N", il giorno e, per il conto
+   terzi, il numero del cliente.
 4. Scegli il **Contenitore** in cui sono le acque.
 5. Indica il **Volume (m³)** e premi **Salva**. Compare "Movimento registrato".
 
-La misura prende la data della molitura: il modulo non chiede la data. Sostituisce la stima o la
-misura già registrate per quella molitura, anche se stanno in un altro contenitore: il programma le
-storna. La sostituzione è rifiutata se, senza la stima o la misura di prima, quel contenitore
-resterebbe senz'acqua in un giorno successivo, perché quelle acque sono già uscite.
+La misura prende la data della molitura: il modulo non chiede la data. La misura fatta dalla riga
+della stima sostituisce la stima, anche se la misura va in un altro contenitore: il programma la
+storna. La sostituzione è rifiutata se, senza la stima, quel contenitore resterebbe senz'acqua in
+un giorno successivo, perché quelle acque sono già uscite.
+
+Una misura già registrata non compare più tra le moliture da misurare. Per correggerla chiedi a un
+amministratore di stornarla (vedi [Stornare un movimento delle acque](#stornare-un-movimento-delle-acque)):
+la molitura torna nell'elenco di **Misura di una molitura** e registri la misura giusta.
+
+<!-- DA VERIFICARE: scelta provvisoria (sessione UI e backend, 29/12/2026): l'Ufficio potrà stornare la misura che ha registrato, con motivo, finché la molitura non è in un'operazione SIAN confermata o inviata; dopo, lo storno resta agli amministratori. Aggiornare quando arriva l'endpoint. -->
 
 ### Uscite, cali, giacenze iniziali e travasi
 

@@ -25,6 +25,21 @@ class ClientIPRateThrottle(SimpleRateThrottle):
         return self.cache_format % {"scope": self.scope, "ident": self.get_ident(request)}
 
 
+class ThrottleFirstMixin:
+    """DRF's ``initial`` with the throttles before the permissions, for the views whose credential is a token of the
+    URL: an unknown or expired token counts in the limit as a valid one."""
+
+    def initial(self, request, *args, **kwargs):
+        self.format_kwarg = self.get_format_suffix(**kwargs)
+        neg = self.perform_content_negotiation(request)
+        request.accepted_renderer, request.accepted_media_type = neg
+        version, scheme = self.determine_version(request, *args, **kwargs)
+        request.version, request.versioning_scheme = version, scheme
+        self.perform_authentication(request)
+        self.check_throttles(request)
+        self.check_permissions(request)
+
+
 class LoginRateThrottle(ClientIPRateThrottle):
     scope = "login"
 

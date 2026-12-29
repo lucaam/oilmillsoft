@@ -176,7 +176,7 @@ Scelto il lotto, il modulo della stampa mostra il riquadro **Dati del lotto …*
 
 TMC e valori restano sul lotto e valgono per le stampe successive. Se svuoti **TMC del lotto** e salvi, il lotto tiene la TMC di prima: il programma non la toglie mai.
 
-Dopo la prima stampa del lotto la TMC non cambia più: sotto **TMC del lotto** compare "Il lotto … ha già etichette stampate: la TMC non cambia più.". Anche una data che non segue il giorno del confezionamento compare sotto il campo, per esempio "La TMC non può precedere il confezionamento.". I valori massimi si cambiano anche dopo la prima stampa.
+Dopo la prima stampa del lotto la TMC non cambia più: **TMC del lotto** è in sola lettura e sotto il campo compare "Stampata con le prime etichette del lotto: non cambia più.". Se qualcuno stampa il lotto mentre hai il modulo aperto, il salvataggio è rifiutato e sotto il campo compare "Il lotto … ha già etichette stampate: la TMC non cambia più.". Anche una data che non segue il giorno del confezionamento compare sotto il campo, per esempio "La TMC non può precedere il confezionamento.". I valori massimi si cambiano anche dopo la prima stampa.
 
 ### Ristampare
 
@@ -286,7 +286,7 @@ Nella scheda **Etichette** delle [Regole amministrative](/manuale/amministrazion
 
 **"Un valore massimo alla TMC è sotto quello dell'analisi del lotto".** Alza il valore massimo indicato: non può essere migliore di quello misurato.
 
-**"Il lotto … ha già etichette stampate: la TMC non cambia più."** Compare sotto **TMC del lotto**. Il lotto ha già una stampa: la sua TMC resta quella stampata. Se è sbagliata, il lotto va stornato e confezionato di nuovo (vedi [Stornare un confezionamento](/manuale/funzioni/prodotto/confezionamento/#stornare-un-confezionamento) e [Stornare un lotto del frantoio](/manuale/funzioni/prodotto/prodotto-finito/#stornare-un-lotto-del-frantoio)).
+**"Il lotto … ha già etichette stampate: la TMC non cambia più."** Compare sotto **TMC del lotto** al salvataggio: il lotto è stato stampato dopo che hai aperto il modulo. Riaprilo: il campo è in sola lettura con "Stampata con le prime etichette del lotto: non cambia più.". La TMC resta quella stampata. Se è sbagliata, il lotto va stornato e confezionato di nuovo (vedi [Stornare un confezionamento](/manuale/funzioni/prodotto/confezionamento/#stornare-un-confezionamento) e [Stornare un lotto del frantoio](/manuale/funzioni/prodotto/prodotto-finito/#stornare-un-lotto-del-frantoio)).
 
 **La colonna Prezzo (non soci) dice "Nessun prezzo nel listino".** Il prezzo dell'articolo viene da una voce di tipo **Prodotto finito** del listino in vigore, con l'articolo scelto in **Articolo del prodotto finito**. Chiedi a un amministratore di aggiungerla (vedi [Listino](/manuale/funzioni/clienti-e-pagamenti/listino/#prodotto-finito)).
 

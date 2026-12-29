@@ -628,6 +628,30 @@ def test_a_check_in_whose_deliveries_join_an_existing_partita_converts_the_booki
     assert QueueTicket.objects.get(pk=partita.pk).booking_id == booking.id
 
 
+@pytest.mark.django_db
+def test_a_check_in_whose_deliveries_would_join_a_partita_of_another_booking_gets_a_partita_of_its_own(office):
+    _enable()
+    config = AppConfiguration.get_current()
+    config.partita_join_mode = AppConfiguration.JOIN_SAME_DAY
+    config.save()
+    customer = CustomerFactory()
+    calendar = _calendar()
+    hour = timezone.now().replace(minute=0, second=0, microsecond=0)
+    earlier = WeighingFactory(customer=customer, occurred_at=timezone.now() - timedelta(hours=2))
+    partita = QueueTicketFactory(customer=customer, weighings=[earlier])
+    other = _row(calendar, hour - timedelta(hours=2), B.STATUS_CONVERTED, customer=customer)
+    QueueTicket.objects.filter(pk=partita.pk).update(booking=other)
+    later = WeighingFactory(customer=customer, occurred_at=timezone.now() - timedelta(hours=1))  # same day as the partita
+    booking = _row(calendar, hour - timedelta(hours=1), B.STATUS_CONFIRMED, customer=customer)
+    _booking, ticket, _warnings = service.check_in(booking.id, actor=office)
+    booking.refresh_from_db()
+    # the booking never stays "arrived" without its partita: the deliveries go into a new one
+    assert (booking.status, ticket.id != partita.id, ticket.booking_id) == (B.STATUS_CONVERTED, True, booking.id)
+    assert list(QueueTicket.objects.get(pk=ticket.id).weighings.values_list("id", flat=True)) == [later.id]
+    assert (QueueTicket.objects.get(pk=partita.pk).booking_id, list(partita.weighings.values_list("id", flat=True))) == (
+        other.id, [earlier.id])
+
+
 # --- B-08: retention --------------------------------------------------------------------------
 
 

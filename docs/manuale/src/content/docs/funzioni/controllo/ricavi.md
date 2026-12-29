@@ -57,7 +57,8 @@ nel periodo hanno prezzi al kg diversi. Per restringere usa **Cerca clienti** e 
 Con **Raggruppa pesate** acceso, ogni cliente mostra il dettaglio, che chiudi con **Nascondi
 dettagli**; spento, lo apri con **Dettagli**. Il dettaglio ha:
 
-- le **Pesate**: **Ora pesata**, **Netto**, **Prezzo/kg** e **Importo** di ognuna;
+- le pesate, una per riga: **Ora pesata** se il periodo è di un giorno, **Data e ora** se è più
+  lungo, poi **Netto**, **Prezzo/kg** e **Importo**;
 - le **Righe di partita**: integrazioni al minimo, servizi automatici e righe a mano delle partite
   del cliente, con il distintivo **chiusa** se gli addebiti sono chiusi. Una partita senza pesate (kg
   inseriti a mano) ha qui anche la riga **Molitura**, con il distintivo **partita senza pesate**.

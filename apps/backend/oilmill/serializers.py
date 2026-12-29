@@ -479,6 +479,8 @@ class QueueTicketSerializer(StaffReaderMixin, serializers.ModelSerializer):
         return provenance_of(obj)
 
     def get_settlement(self, obj):
+        from .services.molenda import status_after_undo
+
         # the delivery is the office's: no debt status on the tablet (fase-2-pagamenti-e-limiti.md §2.9)
         if not self._reader_is_staff():
             return None
@@ -494,6 +496,8 @@ class QueueTicketSerializer(StaffReaderMixin, serializers.ModelSerializer):
             "delivered_at": serializers.DateTimeField().to_representation(settlement.delivered_at),
             # the undo of the delivery reopens the charges it closed
             "charges_closed_by_delivery": settlement.charges_closed_by_delivery,
+            # where the undo of the delivery leaves the partita, by the undo's own rule
+            "status_after_undo": status_after_undo(settlement),
         }
 
     def validate(self, attrs):

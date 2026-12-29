@@ -181,8 +181,9 @@ della sansa che si possono collegare:
 - con la destinazione **Reimpiego nell'impresa** o **Spandimento su terreni di terzi**;
 - non stornate;
 - non collegate a uno spandimento non annullato: l'uscita di uno spandimento annullato si sceglie
-  di nuovo;
-- tra le ultime 100 uscite registrate.
+  di nuovo.
+
+L'elenco mostra al massimo le 100 più recenti tra queste uscite.
 
 Ogni voce mostra il giorno, i kg e la destinazione. Lo spandimento non fa uscire la sansa dal suo
 registro: registra prima l'uscita nella scheda **Sansa** (vedi

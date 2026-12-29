@@ -66,7 +66,8 @@ diversa crea un listino nuovo o duplicalo.
 
 Le voci del listino scelto sono nella tabella **Voci**: **Codice**, **Nome**, **Tipo**, **Socio**,
 **Non socio**, **IVA** e, per la molitura, **Minimo**. Una voce automatica porta **Automatica**, una
-spenta **Non attiva**. Una voce senza aliquota propria mostra l'aliquota di default.
+spenta **Non attiva**. Una voce senza aliquota propria mostra nella colonna **IVA** l'aliquota
+predefinita, per esempio "predefinita (4 %)".
 
 1. Scegli il listino in **Listino** e premi **Nuova voce**. Per correggere una voce premi
    **Modifica** sulla sua riga.
@@ -77,7 +78,8 @@ spenta **Non attiva**. Una voce senza aliquota propria mostra l'aliquota di defa
    **al kg per mese**.
 5. Scrivi **Prezzo socio** e **Prezzo non socio**, fino a 4 decimali. Il programma usa l'uno o
    l'altro secondo il campo **Socio** del cliente.
-6. In **Aliquota IVA** lascia vuoto per usare l'aliquota di default, oppure scrivi quella della voce.
+6. In **Aliquota IVA** lascia vuoto per usare l'aliquota predefinita, oppure scrivi quella della voce.
+   Sotto il campo compare "Vuota: l'aliquota predefinita (… %)."
    Per un sottoprodotto e per un prodotto finito l'aliquota è obbligatoria: senza, **Salva** resta
    disattivato.
 7. Imposta gli altri campi del tipo scelto (sotto) e lascia accesa **Attiva**. **Posizione** decide
@@ -117,7 +119,7 @@ di una partita.
 
 - Scegli l'articolo in **Articolo del sottoprodotto**.
 - L'unità è sempre **al pezzo** (il sacco) e la voce non è mai automatica.
-- **Aliquota IVA** è obbligatoria: per un sottoprodotto non vale l'aliquota di default dell'olio.
+- **Aliquota IVA** è obbligatoria: per un sottoprodotto non vale l'aliquota predefinita dell'olio.
 - Un listino ha al massimo una voce attiva per articolo.
 
 ### Prodotto finito
@@ -129,7 +131,7 @@ banco non mette in vendita l'articolo.
 - Scegli l'articolo in **Articolo del prodotto finito**. L'elenco mostra gli articoli attivi,
   creati in [Etichette](/manuale/funzioni/prodotto/etichette/).
 - L'unità è sempre **al pezzo** (la confezione) e la voce non è mai automatica.
-- **Aliquota IVA** è obbligatoria: il banco non usa mai l'aliquota di default.
+- **Aliquota IVA** è obbligatoria: il banco non usa mai l'aliquota predefinita.
 - Un listino ha al massimo una voce attiva per articolo.
 
 Il banco vende al **Prezzo non socio**, oppure al **Prezzo socio** se la vendita ha un cliente
@@ -185,7 +187,8 @@ molitura attiva del listino in vigore il giorno della pesata, da socio o non soc
 listino dopo non cambia le pesate già validate: un nuovo prezzo su pesate già validate lo applica
 un amministratore dai [ricavi](/manuale/funzioni/controllo/ricavi/).
 
-**IVA.** La pagina indica come si leggono i prezzi, con l'aliquota di default:
+**IVA.** La pagina indica come si leggono i prezzi, con l'aliquota predefinita ("aliquota
+predefinita … %"):
 
 - **Prezzi IVA inclusa** (scelta di default): i prezzi sono gli importi che il cliente paga.
 - **Prezzi IVA esclusa**: crediti, incassi e portale del cliente usano l'importo IVA inclusa,
@@ -196,7 +199,7 @@ nella sezione **Crediti e incassi**, campo **Prezzi del listino**. Cambiarla val
 addebiti cambiano o si chiudono dopo: le partite già chiuse tengono l'IVA con cui sono state
 chiuse.
 
-L'aliquota di default è una [soglia normativa](/manuale/amministrazione/soglie-normative/)
+L'aliquota predefinita è una [soglia normativa](/manuale/amministrazione/soglie-normative/)
 (`DEFAULT_VAT_RATE`), oggi del 4 %: per la revisione di dominio è l'aliquota del bene prodotto,
 l'olio (DPR 633/72 art. 16 c. 3), ed è da confermare con il commercialista. Se manca, ogni voce
 deve avere la sua aliquota: la pagina lo dice sotto **Aliquota IVA**.

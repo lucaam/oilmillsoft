@@ -12,7 +12,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from ..idempotency import idempotent
-from ..models import AdminPolicy, SianOperation, SianOperationCode, SianSubmission
+from ..models import AdminPolicy, QueueTicket, SianOperation, SianOperationCode, SianSubmission
 from ..pagination import StandardPagination
 from ..permissions import ADMINS, STAFF, SUPERUSER, policy_roles, roles_required
 from ..services.sian import SianError, bodies, certifications, classifications, register, review, submissions
@@ -118,7 +118,13 @@ class SianOperationListView(APIView):
         page = paginator.paginate_queryset(queryset, request, view=self)
         heads = bodies.heads_of(page)
         context = _context(page)
-        return paginator.get_paginated_response([bodies.line_body(line, is_head=line.id in heads, **context) for line in page])
+        response = paginator.get_paginated_response([bodies.line_body(line, is_head=line.id in heads, **context) for line in page])
+        ticket_id = (request.query_params.get("ticket_id") or "").strip()
+        if ticket_id:
+            # the partita the list is scoped to, by its number: the address carries only its id
+            response.data["ticket"] = bodies.ticket_ref(
+                QueueTicket.objects.select_related("campaign").filter(pk=_int_param(ticket_id, "ticket_id")).first())
+        return response
 
 
 class SianOperationDetailView(APIView):

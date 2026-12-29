@@ -58,7 +58,7 @@ COPY_FIELDS = (
     "delivery_note_id", "ticket_id", "milling_batch_id", "tank_movement_id", "settlement_id", "olives_kg", "oil_kg",
     "oil_liters", "pomace_kg", "category", "category_end", "certification", "is_organic", "origin_code", "origin_specific",
     *END_FIELDS, "cold_extraction", "first_cold_pressing", *DOP_FIELDS, "document_type", "document_number", "document_date",
-    "notes", "needs_code",
+    "notes", "needs_code", "category_analysis_id",
     # the "committente" of a triangulation of the own account (guida v6 p. 83)
     "principal_customer_id",
 )
@@ -283,6 +283,8 @@ def apply_spec(line, spec, *, creating=False) -> set:
     elif mode == "fixed" or spec["category"]:
         # derived from the register's stock; "" (only the base, no category known): the office's
         line.category = normalize_category(spec["category"])
+    if line.category != old_category:
+        line.category_analysis_id = None  # it proved the category the office chose, not the source's
     if spec["category_end_follows"]:
         # a transfer or a mix keeps the category, unless the office changed the end where the code
         # allows it (T12, M1/M2 may change the category: guida v6 pp. 69, 79)

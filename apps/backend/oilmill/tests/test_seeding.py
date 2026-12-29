@@ -310,6 +310,19 @@ def test_seed_e2e_runs_again_after_a_test_certified_a_tank():
     assert StorageTank.objects.exists()
 
 
+def test_seed_e2e_runs_again_after_a_haccp_document_was_superseded():
+    from oilmill.models import ComplianceDocument
+    from oilmill.tests.factories import ComplianceDocumentFactory
+
+    seed_e2e(password="Secret123!")
+    newer = ComplianceDocumentFactory(version="4")
+    ComplianceDocumentFactory(superseded_at=timezone.now(), superseded_by=newer)
+
+    seed_e2e(password="Secret123!")
+
+    assert not ComplianceDocument.objects.exists()
+
+
 def test_the_wipe_deletes_whatever_protects_a_row_before_that_row():
     """Every PROTECT foreign key towards a model the wipe deletes is gone first: deleted before its
     target, set to null before it, or deleted with a parent (CASCADE) deleted before it."""
@@ -340,7 +353,16 @@ def test_the_wipe_deletes_whatever_protects_a_row_before_that_row():
                 continue
             target, name = field.related_model.__name__, model.__name__
             target_at = deleted_at(target)
-            if target_at is None or name == target:
+            if target_at is None:
+                continue
+            if name == target:
+                # a chain in one table: unlinked, or its referring rows deleted first, before the whole table
+                everything_at = first(rf"\b{name}\.objects\.all\(\)\.delete\(\)")
+                first_out = [at for at in (nulled_at(name, field.name), first(rf"while {name}\.objects"),
+                                           first(rf"\b{name}\.objects\.filter\({field.name}__isnull=False\)\.delete\(\)"))
+                             if at is not None]
+                if everything_at is not None and not any(at < everything_at for at in first_out):
+                    problems.append(f"{name}.{field.name} -> {target}")
                 continue
             gone = [at for at in (deleted_at(name), nulled_at(name, field.name)) if at is not None]
             gone += [

@@ -154,7 +154,7 @@ docker compose exec backend python manage.py purge_regulatory_audit --older-than
   con `<data>` il primo giorno che resta (`2016-01-01` con 10 nel 2026).
 - Con `--yes`: `Deleted <n> regulatory audit events before <data>.` La cancellazione scrive a sua
   volta l'evento di audit `audit.regulatory_purged`, normativo, con il numero di eventi cancellati,
-  gli anni e la data; nel **Registro attività** compare con operatore "—".
+  gli anni e la data; nel **Registro attività** compare come **Eventi normativi scaduti eliminati**, con operatore "—".
 - Il limite di 10 anni è quello dell'art. 2220 del Codice civile per le scritture contabili. Se e
   quando cancellare lo decide il titolare. Prima fai un backup: gli eventi cancellati si
   recuperano solo da lì.

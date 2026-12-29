@@ -191,6 +191,7 @@ def wipe_operational_data():
     HaccpEntry.objects.all().delete()  # PROTECT on tanks, non-conformities and files
     NonConformityVersion.objects.all().delete()  # a version PROTECTs its non-conformity
     NonConformity.objects.all().delete()  # its links to tanks, lots and partite with it
+    ComplianceDocument.objects.update(superseded_by=None, superseded_at=None)  # a newer one PROTECTs the one it superseded
     ComplianceDocument.objects.all().delete()
     MillingTemperatureReading.objects.all().delete()
     SianOperation.objects.update(corrects=None)  # a revision PROTECTs the line it corrects

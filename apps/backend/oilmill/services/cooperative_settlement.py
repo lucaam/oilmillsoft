@@ -992,9 +992,10 @@ def check_intake_voidable(intake):
     advances = sorted(MemberSettlement.objects.filter(member__customer_id=intake.supplier_id, campaign_id=intake.campaign_id,
                                                       kind=MS.KIND_ADVANCE, voided_at__isnull=True).values_list("id", flat=True))
     if plans or advances:
-        raise CooperativeError(409, "intake_settled", "Il conferimento è in un piano approvato o il socio ha acconti: "
-                               "non si storna più.", intake_id=intake.id,
-                               plan_ids=plans, settlement_ids=advances)
+        # an approved plan holds it for good; live advances only until they are voided
+        detail = ("Il conferimento è in un piano di liquidazione approvato: non si storna più." if plans else
+                  "Il socio ha acconti nella campagna: stornali prima, poi storna il conferimento.")
+        raise CooperativeError(409, "intake_settled", detail, intake_id=intake.id, plan_ids=plans, settlement_ids=advances)
 
 
 def _invoice_body(payment, given):
@@ -1002,8 +1003,8 @@ def _invoice_body(payment, given):
             "member_vat_rate": str(given) if given is not None else None, "issued_on": payment.paid_on.isoformat()}
     # numbered in its own series only, never another one's: a member's invoice outside AS would be seen by the office
     if not EInvoiceSeries.objects.filter(code=MEMBER_SERIES, is_active=True, self_invoice=True).exists():
-        raise CooperativeError(409, "member_series_missing", "La serie dei soci (AS) non è attiva: attivala prima della "
-                               "fattura per conto del socio.", series=MEMBER_SERIES)
+        raise CooperativeError(409, "member_series_missing", "La serie dei soci (AS) non è attiva: un amministratore la "
+                               "attiva tra le serie delle fatture elettroniche.", series=MEMBER_SERIES)
     body["series"] = MEMBER_SERIES
     return body
 

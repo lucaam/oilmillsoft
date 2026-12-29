@@ -126,7 +126,7 @@ La scheda **Partite conto proprio** mostra due elenchi:
 1. In **Assunzioni non in partita** seleziona le assunzioni da molire insieme.
 2. Premi **Crea partita conto proprio**.
 
-Il programma crea la partita in coda, senza cliente, e risponde "Partita #… creata". Per tornare indietro usa **Annulla** subito dopo, come per una partita messa in coda (vedi [Interfaccia](/manuale/per-iniziare/interfaccia/)).
+Il programma crea la partita in coda, senza cliente, e risponde "Partita n. … creata (…)", con i kg di olive. Per tornare indietro usa **Annulla** subito dopo, come per una partita messa in coda: l'azione da annullare è "Annulla l'inserimento della partita n. …" (vedi [Interfaccia](/manuale/per-iniziare/interfaccia/)).
 
 ### Aggiungere olive a una partita in coda
 
@@ -224,9 +224,9 @@ La riga A1 si annulla: se era già stata inviata al SIAN, il registro prepara la
 - le olive sono in una partita ancora in coda: "Le olive sono in una partita in coda: toglile dalla partita prima.";
 - le olive sono già state molite: "Le olive sono già state molite (B3): l'assunzione non si storna.";
 - l'assunzione ha pagamenti: "L'assunzione ha pagamenti: storna prima i pagamenti.";
-- il prezzo è approvato, per esempio perché un amministratore l'ha approvato mentre il dettaglio era aperto: "Revoca prima l'approvazione del prezzo.";
+- il prezzo è approvato, per esempio perché un amministratore l'ha approvato mentre il dettaglio era aperto: "Il prezzo dell'assunzione è approvato: revoca prima l'approvazione, poi stornala.";
 - l'assunzione è in un'autofattura o in un documento del fornitore: "L'assunzione è in un'autofattura o in un documento del fornitore: elimina la bozza, annulla l'autofattura scartata dallo SdI o annulla il documento del fornitore. Un'autofattura emessa non si rettifica nel programma." (vedi [Revocare l'approvazione](#revocare-lapprovazione));
-- per un **Conferimento del socio**, il conferimento è in un piano di liquidazione approvato ("Il conferimento è in un piano di liquidazione approvato: non si storna più.") o il socio ha acconti nella campagna ("Il socio ha acconti nella campagna: storna prima quelli non pagati in Soci › Liquidazioni."). Vedi [Stornare un conferimento](/manuale/funzioni/conto-proprio/cooperativa-conferimenti/#stornare-un-conferimento).
+- per un **Conferimento del socio**, il conferimento è in un piano di liquidazione approvato ("Il conferimento è in un piano di liquidazione approvato: non si storna più.") o il socio ha acconti nella campagna ("Il socio ha acconti nella campagna: chiedi a un amministratore di stornare quelli non pagati (Soci › Liquidazioni)."). Vedi [Stornare un conferimento](/manuale/funzioni/conto-proprio/cooperativa-conferimenti/#stornare-un-conferimento).
 
 Invalidare la pesata storna anche la sua assunzione, con gli stessi limiti: nella pagina **Pesate** l'invalidazione è rifiutata con il motivo. Per un'assunzione con il prezzo approvato il messaggio è "Revoca prima l'approvazione del prezzo.": fai revocare l'approvazione a un amministratore (vedi [Revocare l'approvazione](#revocare-lapprovazione)), poi invalida la pesata.
 

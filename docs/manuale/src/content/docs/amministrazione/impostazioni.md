@@ -112,13 +112,13 @@ della coda. Le partite pronte restano sulla bacheca finché non sono ritirate.
 **Pesate successive dello stesso cliente** vale per **Inserisci in coda** nella pagina Pesate,
 per **Accoda** nella coda e per l'accodamento automatico:
 
-- **Nella partita dello stesso giorno, da sole**: **Accoda** e l'accodamento automatico mettono le
-  pesate nella partita in coda del cliente con una pesata dello stesso giorno, se c'è, altrimenti in
-  una partita nuova. **Inserisci in coda** chiede all'operatore la partita, con quella dello stesso
-  giorno già scelta;
-- **Chiedi all'operatore (l'accodamento automatico crea una partita nuova)**: **Inserisci in coda**
-  chiede la partita e il personale d'ufficio non trova niente di già scelto; **Accoda** e
-  l'accodamento automatico creano sempre una partita nuova;
+- **Nella partita dello stesso giorno, da sole**: l'accodamento automatico mette le pesate nella
+  partita in coda del cliente con una pesata dello stesso giorno, se c'è, altrimenti in una partita
+  nuova. **Accoda** e **Inserisci in coda** chiedono all'operatore la partita, con quella dello
+  stesso giorno già scelta;
+- **Chiedi all'operatore (l'accodamento automatico crea una partita nuova)**: **Accoda** e
+  **Inserisci in coda** chiedono la partita, e nessuno, nemmeno il **Tablet** o il **Mulettista**,
+  trova niente di già scelto; l'accodamento automatico crea sempre una partita nuova;
 - **Sempre in una partita nuova**: ogni pesata accodata fa una partita nuova, senza domande.
 
 Quali partite possono ricevere una pesata (stessa provenienza, stessa campagna, prima della
@@ -177,7 +177,7 @@ Ogni modifica chiede un **Motivo**, da 10 a 300 caratteri, e si conferma con **S
 ## Regole e controlli
 
 - Ogni salvataggio del branding, delle impostazioni operative e dei dati del frantoio scrive nel [Registro attività](/manuale/funzioni/controllo/registro-attivita/) l'evento delle impostazioni modificate con i soli nomi dei campi cambiati, mai i valori.
-- Il salvataggio di **Pesate e tara** scrive un evento con i campi cambiati e i valori prima e dopo. Nel registro compare con il nome tecnico `settings.weighing_changed`.
+- Il salvataggio di **Pesate e tara** scrive un evento con i campi cambiati e i valori prima e dopo. Nel registro compare come **Impostazioni delle pesate modificate**, senza i valori.
 - La numerazione da un altro programma scrive eventi propri: **Progressivo d'invio allo SdI impostato** e **Punto di partenza della numerazione impostato**, anche per i DDT.
 - Le impostazioni non si modificano senza rete.
 - Le regole che decidono avvisi, conferme e blocchi delle singole funzioni non sono qui: sono nelle [Regole amministrative](/manuale/amministrazione/regole-amministrative/).

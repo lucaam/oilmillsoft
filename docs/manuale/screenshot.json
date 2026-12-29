@@ -1680,5 +1680,658 @@
         "attendi": "einvoice-rt-total"
       }
     ]
+  },
+  "queue-scelta-linea": {
+    "attendi": "queue-board",
+    "azioni": [
+      {
+        "fill": [
+          "queue-search",
+          "C0115"
+        ]
+      },
+      {
+        "click": "queue-action-milling"
+      },
+      {
+        "attendi": "queue-line-dialog"
+      },
+      {
+        "press": "Shift+Tab"
+      },
+      {
+        "press": "ArrowUp"
+      },
+      {
+        "press": "ArrowUp"
+      },
+      {
+        "hover": "queue-line-confirm"
+      }
+    ]
+  },
+  "bookings-giorno": {
+    "attendi": "bookings-day-slots",
+    "azioni": [
+      {
+        "attendi": "bookings-day-empty"
+      },
+      {
+        "click": "bookings-day-next"
+      },
+      {
+        "attendi": "bookings-day-slots"
+      }
+    ],
+    "pagina_intera": true
+  },
+  "public-booking": {
+    "attendi": "public-booking-line",
+    "azioni": [
+      {
+        "fill": [
+          "public-booking-day",
+          "2026-12-30"
+        ]
+      },
+      {
+        "attendi": "public-booking-slot-20:00"
+      },
+      {
+        "click": "public-booking-slot-16:00"
+      }
+    ]
+  },
+  "public-partita-qr-tv": {
+    "attendi": "public-partita-number",
+    "azioni": [
+      {
+        "attendi": "public-partita-status"
+      }
+    ]
+  },
+  "public-portal": {
+    "attendi": "portal-pin",
+    "azioni": [
+      {
+        "fill": [
+          "portal-pin",
+          "246810"
+        ]
+      },
+      {
+        "click": "portal-unlock"
+      },
+      {
+        "attendi": "portal-view"
+      },
+      {
+        "attendi": "portal-weighings"
+      }
+    ],
+    "pagina_intera": true
+  },
+  "purchases-partite": {
+    "attendi": "own-partita-row-7",
+    "azioni": [
+      {
+        "attendi": "own-free-row-10"
+      }
+    ]
+  },
+  "purchases-valorizzazione": {
+    "attendi": "intake-row-9",
+    "azioni": [
+      {
+        "click": "intake-open-9"
+      },
+      {
+        "attendi": "intake-flyout"
+      },
+      {
+        "click": "intake-price"
+      },
+      {
+        "attendi": "intake-lines"
+      },
+      {
+        "click": "toast-close"
+      },
+      {
+        "hover": "intake-lines"
+      }
+    ]
+  },
+  "cooperative-conferimenti": {
+    "attendi": "cooperative-contributions-table",
+    "azioni": [
+      {
+        "attendi": "cooperative-prevalence"
+      },
+      {
+        "attendi": "cooperative-commitment-row-1"
+      }
+    ],
+    "pagina_intera": true
+  },
+  "cooperative-liquidazioni": {
+    "attendi": "cooperative-plan",
+    "azioni": [
+      {
+        "attendi": "cooperative-plan-member-1"
+      },
+      {
+        "attendi": "cooperative-settlement-row-1"
+      }
+    ],
+    "pagina_intera": true
+  },
+  "cooperative-ristorni": {
+    "attendi": "cooperative-ristorno-1",
+    "azioni": [
+      {
+        "hover": "cooperative-ristorno-withholding-1"
+      }
+    ]
+  },
+  "cooperative-libro-soci": {
+    "attendi": "cooperative-member-row-4"
+  },
+  "cooperative-controlli-pesata": {
+    "attendi": "data-table-chip-validated",
+    "azioni": [
+      {
+        "click": "data-table-chip-validated"
+      },
+      {
+        "fill": [
+          "data-table-search",
+          "C0102"
+        ]
+      },
+      {
+        "attendi": "data-table-no-results"
+      },
+      {
+        "click": "data-table-chip-validated"
+      },
+      {
+        "attendi": "weighing-row-manuale-coop-M2-3"
+      },
+      {
+        "click": "weighing-open-details"
+      },
+      {
+        "attendi": "weighing-member-delivery"
+      },
+      {
+        "hover": "weighing-account-panel"
+      }
+    ]
+  },
+  "purchases-contratto": {
+    "attendi": "contract-row-1",
+    "azioni": [
+      {
+        "click": "contract-open-1"
+      },
+      {
+        "attendi": "contract-flyout"
+      },
+      {
+        "attendi": "contract-prices"
+      },
+      {
+        "hover": "contract-prices"
+      }
+    ]
+  },
+  "purchases-documenti": {
+    "attendi": "document-row-1",
+    "azioni": [
+      {
+        "attendi": "document-missing"
+      }
+    ]
+  },
+  "purchases-pagamenti": {
+    "attendi": "payables-table",
+    "azioni": [
+      {
+        "attendi": "payment-row-2"
+      }
+    ]
+  },
+  "purchases-vendita-sfuso": {
+    "attendi": "bulk-sale-row-1",
+    "azioni": [
+      {
+        "click": "bulk-sale-new"
+      },
+      {
+        "attendi": "bulk-sale-flyout"
+      },
+      {
+        "fill": [
+          "bulk-sale-line-0-kg",
+          "120"
+        ]
+      },
+      {
+        "fill": [
+          "bulk-sale-line-0-price",
+          "8,50"
+        ]
+      },
+      {
+        "fill": [
+          "bulk-sale-line-0-vat",
+          "4"
+        ]
+      },
+      {
+        "click": "bulk-sale-line-0-kg"
+      },
+      {
+        "press": "Shift+Tab"
+      },
+      {
+        "press": "T"
+      },
+      {
+        "press": "0"
+      },
+      {
+        "press": "1"
+      },
+      {
+        "press": "1"
+      },
+      {
+        "fill": [
+          "bulk-sale-buyer",
+          "C0111"
+        ]
+      },
+      {
+        "hover": "bulk-sale-buyer"
+      },
+      {
+        "hover": "bulk-sale-buyer"
+      },
+      {
+        "hover": "bulk-sale-buyer"
+      },
+      {
+        "hover": "bulk-sale-buyer"
+      },
+      {
+        "hover": "bulk-sale-buyer"
+      },
+      {
+        "hover": "bulk-sale-buyer"
+      },
+      {
+        "hover": "bulk-sale-buyer"
+      },
+      {
+        "hover": "bulk-sale-buyer"
+      },
+      {
+        "hover": "bulk-sale-buyer"
+      },
+      {
+        "hover": "bulk-sale-buyer"
+      },
+      {
+        "hover": "bulk-sale-buyer"
+      },
+      {
+        "hover": "bulk-sale-buyer"
+      },
+      {
+        "press": "ArrowDown"
+      },
+      {
+        "press": "Enter"
+      },
+      {
+        "click": "bulk-sale-save"
+      },
+      {
+        "attendi": "bulk-sale-suggestion"
+      },
+      {
+        "attendi": "bulk-sale-row-2"
+      },
+      {
+        "click": "toast-close"
+      }
+    ]
+  },
+  "stats-campagne": {
+    "attendi": "cstats-tab",
+    "azioni": [
+      {
+        "click": "cstats-tab"
+      },
+      {
+        "attendi": "cstats-panel"
+      },
+      {
+        "attendi": "cstats-as-of"
+      }
+    ]
+  },
+  "products-stampa": {
+    "attendi": "label-print-table",
+    "azioni": [
+      {
+        "click": "label-print-new"
+      },
+      {
+        "attendi": "label-print-flyout"
+      },
+      {
+        "hover": "label-print-lot"
+      },
+      {
+        "hover": "label-print-lot"
+      },
+      {
+        "hover": "label-print-lot"
+      },
+      {
+        "hover": "label-print-lot"
+      },
+      {
+        "hover": "label-print-lot"
+      },
+      {
+        "hover": "label-print-lot"
+      },
+      {
+        "hover": "label-print-lot"
+      },
+      {
+        "hover": "label-print-lot"
+      },
+      {
+        "hover": "label-print-lot"
+      },
+      {
+        "hover": "label-print-lot"
+      },
+      {
+        "click": "label-print-units"
+      },
+      {
+        "press": "Shift+Tab"
+      },
+      {
+        "press": "Shift+Tab"
+      },
+      {
+        "press": "Shift+Tab"
+      },
+      {
+        "press": "L"
+      },
+      {
+        "press": "2"
+      },
+      {
+        "press": "6"
+      },
+      {
+        "press": "-"
+      },
+      {
+        "press": "0"
+      },
+      {
+        "press": "0"
+      },
+      {
+        "press": "0"
+      },
+      {
+        "press": "1"
+      },
+      {
+        "attendi": "label-lot-tmc"
+      },
+      {
+        "press": "Tab"
+      },
+      {
+        "press": "E"
+      },
+      {
+        "press": "V"
+      },
+      {
+        "press": "O"
+      },
+      {
+        "click": "label-print-preview"
+      },
+      {
+        "attendi": "label-preview"
+      },
+      {
+        "hover": "label-preview"
+      }
+    ]
+  },
+  "products-magazzino": {
+    "attendi": "fg-lot-row-L26-0001",
+    "azioni": [
+      {
+        "attendi": "fg-lot-row-L26-0002"
+      }
+    ]
+  },
+  "retail-vendita": {
+    "attendi": "retail-add-1-1",
+    "azioni": [
+      {
+        "click": "retail-add-1-1"
+      },
+      {
+        "click": "retail-add-1-1"
+      },
+      {
+        "click": "retail-pay-all-cash"
+      },
+      {
+        "click": "retail-draft"
+      },
+      {
+        "attendi": "retail-draft-panel"
+      }
+    ]
+  },
+  "retail-vendite": {
+    "attendi": "retail-sale-status-1",
+    "azioni": [
+      {
+        "attendi": "retail-sale-status-2"
+      }
+    ]
+  },
+  "einvoices-elenco": {
+    "attendi": "einvoice-row-1",
+    "azioni": [
+      {
+        "attendi": "einvoice-row-2"
+      }
+    ]
+  },
+  "einvoices-sostitutiva": {
+    "attendi": "einvoice-row-3",
+    "azioni": [
+      {
+        "click": "einvoice-open"
+      },
+      {
+        "attendi": "einvoice-flyout"
+      },
+      {
+        "click": "einvoice-replace"
+      },
+      {
+        "attendi": "einvoice-new"
+      },
+      {
+        "attendi": "einvoice-new-replaces"
+      },
+      {
+        "hover": "einvoice-new-replaces"
+      }
+    ]
+  },
+  "sian-controlli-riga": {
+    "attendi": "sian-op-row-15",
+    "azioni": [
+      {
+        "click": "sian-op-open"
+      },
+      {
+        "attendi": "sian-op-check"
+      },
+      {
+        "click": "sian-op-check"
+      },
+      {
+        "attendi": "sian-op-checks"
+      },
+      {
+        "attendi": "sian-op-check-tank_code"
+      },
+      {
+        "hover": "sian-op-checks"
+      }
+    ]
+  },
+  "sian-invii": {
+    "attendi": "sian-submission-uploaded"
+  },
+  "autoconsumo-avvio": {
+    "viewport": "tablet",
+    "attendi": "queue-board",
+    "azioni": [
+      {
+        "fill": [
+          "queue-search",
+          "C0118"
+        ]
+      },
+      {
+        "click": "queue-action-milling"
+      },
+      {
+        "attendi": "queue-line-dialog"
+      },
+      {
+        "press": "Shift+Tab"
+      },
+      {
+        "press": "ArrowUp"
+      },
+      {
+        "press": "ArrowUp"
+      },
+      {
+        "click": "queue-line-confirm"
+      },
+      {
+        "attendi": "compliance-override-modal"
+      }
+    ]
+  },
+  "sansa-registro": {
+    "attendi": "pomace-movements",
+    "azioni": [
+      {
+        "attendi": "pomace-book-kg"
+      }
+    ]
+  },
+  "acque-contenitori": {
+    "attendi": "vegwater-container-AV2",
+    "azioni": [
+      {
+        "attendi": "vegwater-container-AV1"
+      }
+    ]
+  },
+  "sottoprodotti-giacenza": {
+    "attendi": "byprod-stock-card-NOC25",
+    "azioni": [
+      {
+        "attendi": "byprod-movements"
+      }
+    ]
+  },
+  "sottoprodotti-vendita": {
+    "attendi": "byprod-sale-add",
+    "azioni": [
+      {
+        "click": "byprod-sale-add"
+      },
+      {
+        "attendi": "byprod-sale-new"
+      },
+      {
+        "fill": [
+          "byprod-sale-units",
+          "4"
+        ]
+      },
+      {
+        "attendi": "byprod-sale-total"
+      }
+    ]
+  },
+  "spandimento-regole": {
+    "attendi": "spreading-rule-set",
+    "azioni": [
+      {
+        "attendi": "spreading-parcel-1"
+      },
+      {
+        "attendi": "spreading-parcel-2"
+      }
+    ]
+  },
+  "spandimento-nuovo": {
+    "attendi": "spreading-rule-set",
+    "azioni": [
+      {
+        "click": "spreading-subtab-events"
+      },
+      {
+        "click": "spreading-event-new"
+      },
+      {
+        "attendi": "spreading-event-modal"
+      },
+      {
+        "fill": [
+          "spreading-event-m3",
+          "20"
+        ]
+      },
+      {
+        "click": "spreading-event-declared_no_vegetable_crops"
+      },
+      {
+        "click": "spreading-event-declared_soil_suitable"
+      },
+      {
+        "hover": "spreading-event-declared_soil_suitable"
+      }
+    ]
   }
 }

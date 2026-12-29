@@ -105,7 +105,7 @@ Ogni azione ha un nome tecnico (la "capability"), lo stesso nel programma e nel 
 
 | Capability | Azione | Chi |
 |---|---|---|
-| `queue.manage` | Inserire in coda, cambiare stato, rimuovere, registrare i litri; la linea all'avvio la sceglie solo il personale d'ufficio (vedi sotto) | ufficio e Tablet |
+| `queue.manage` | Inserire in coda, cambiare stato, rimuovere, registrare i litri, scegliere la linea all'avvio con più linee attive | ufficio e Tablet |
 | `milling.destination` | Destinazione dell'olio a fine molitura (T0A o T0B, botte) | ufficio e Tablet |
 | `queue.notify_customer` | Avvisi email e SMS al cliente («olio pronto») | personale d'ufficio |
 | `booking.read` | Vedere calendari, slot e prenotazioni | ufficio e Tablet |
@@ -264,7 +264,7 @@ Oltre al ruolo, il server guarda lo stato del dato. Queste regole valgono anche 
 - Una pesata validata la modificano o eliminano solo gli amministratori: gli altri ricevono "Pesata validata: solo un amministratore può modificarla.". Il cliente di una pesata validata non si cambia.
 - Una pesata del conto proprio con un'assunzione di olive non si elimina: si invalida.
 - La validazione si annulla dall'ufficio entro 15 minuti dalla validazione; dopo, solo gli amministratori: "Annullare una validazione dopo 15 minuti spetta a un amministratore.". Una validazione senza ora registrata è solo degli amministratori.
-- Il Mulettista valida le pesate e le mette in coda. Se il cliente ha una partita in coda che può ricevere la pesata, sceglie lui la partita o una partita nuova: la partita dello stesso giorno è già scelta anche quando le Impostazioni dicono di chiedere all'operatore, perché il Mulettista non legge le impostazioni del frantoio.
+- Il Mulettista valida le pesate e le mette in coda. Se il cliente ha una partita in coda che può ricevere la pesata, sceglie lui la partita o una partita nuova: la partita dello stesso giorno è già scelta, salvo che le Impostazioni dicano di chiedere all'operatore.
 - Il server non manda i prezzi al Mulettista e rifiuta un prezzo scritto da lui.
 
 ### Provenienza e documento del cliente
@@ -282,7 +282,7 @@ Oltre al ruolo, il server guarda lo stato del dato. Queste regole valgono anche 
 
 ### Coda e ritiro
 - Il Tablet fa tutte le operazioni della coda, compresi la rimozione e l'annullamento.
-- Nella pagina **Coda** la linea della molitura la sceglie all'avvio solo il personale d'ufficio. Il Tablet avvia senza scegliere: vale la linea della prenotazione, se c'è.
+- Nella pagina **Coda**, con più linee attive, la linea la scelgono all'avvio il personale d'ufficio e il Tablet. **Avanza…** avvia senza chiedere: vale la linea della prenotazione, se c'è.
 - Una partita si rimuove dalla coda solo prima della molitura.
 - Con **Ritiro con saldo aperto** su **Blocca il tablet**, il Tablet non segna ritirata una partita con un importo da saldare; l'ufficio sì, con l'avviso.
 - Una partita già consegnata non torna da ritirata a pronta: si annulla prima la consegna.
@@ -305,10 +305,10 @@ Oltre al ruolo, il server guarda lo stato del dato. Queste regole valgono anche 
 - Deve restare sempre almeno un superuser attivo.
 
 ### Registro attività
-- L'Ufficio vede gli eventi di tutte le aree, tranne quelli della cooperativa (libro soci, quote, impegni e conferimenti dei soci, piani di liquidazione, acconti, ristorni), che vedono solo gli amministratori.
-- Chi non ha `cooperative.settlement` non vede nemmeno gli eventi di una fattura per conto di un socio, del suo documento fiscale, di un pagamento che liquida un socio, né un evento che nomina un socio o una sua liquidazione.
+- L'Ufficio vede gli eventi di tutte le aree, tranne quelli della cooperativa (libro soci, quote, impegni, piani di liquidazione, acconti, ristorni), che vedono solo gli amministratori. Dei conferimenti dei soci vede **Conferimento registrato** e **Conferimento o servizio scelto sulla pesata**, perché li registra e li legge con `purchases.write`.
+- Chi non ha `cooperative.settlement` non vede nemmeno gli eventi di una fattura per conto di un socio, del suo documento fiscale, di un pagamento che liquida un socio, né un altro evento che nomina un socio o una sua liquidazione.
 - Un'area nuova, che il programma non ha ancora assegnato, la vede solo il Superuser.
-- L'elenco dei tipi nel filtro **Tipo evento** li contiene tutti: per un tipo che il ruolo non vede la tabella resta vuota. Vedi [Registro attività](/manuale/funzioni/controllo/registro-attivita/#chi-può-fare-cosa).
+- Il filtro **Tipo evento** offre i tipi degli eventi già registrati che il ruolo vede, senza contare gli eventi tecnici oltre la conservazione. Se il programma non riesce a leggerli, offre l'elenco completo: per un tipo che il ruolo non vede la tabella resta vuota. Vedi [Registro attività](/manuale/funzioni/controllo/registro-attivita/#chi-può-fare-cosa).
 
 ### Dispositivi
 - Bilancia, muletto e sonde entrano con il proprio token e scrivono solo i propri dati: vedi [Dispositivi](/manuale/amministrazione/dispositivi/).
