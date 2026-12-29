@@ -205,6 +205,23 @@ describe('the daily close', () => {
     expect(screen.queryByTestId('retail-restock-11-7')).toBeNull()
   })
 
+  it('shows the documents without a payment split, on the register of the day and on the close compared with them', async () => {
+    const day = { ...DAY, registers: [{ rt_serial: '99MEY000001', documents: 3, total: '34.00', cash: '10.00', electronic: '14.00', not_collected: '0.00',
+      unsplit: '10.00', close: null }] }
+    const close = { ...CLOSE, total_amount: '34.00', comparison: { matches: true, documents: 3, expected_unsplit: '10.00', difference_total: '0.00',
+      expected_cash: '10.00', difference_cash: '10.00', expected_electronic: '14.00', difference_electronic: '0.00' } }
+    server([['/retail/day/', day], ['/retail/closes/', page([close, { ...close, id: 4, z_number: '0013', comparison: { ...close.comparison, expected_unsplit: '0.00' } }])],
+      ['/retail/s0/', page([])], ['/retail/quarantine/', { results: [] }]])
+    renderUi(<CloseTab user={office} />)
+    const register = await screen.findByTestId('retail-register-99MEY000001')
+    expect(register).toHaveTextContent('Registratore 99MEY000001: 3 documenti, netto 34,00 €')
+    expect(within(register).getByTestId('retail-register-unsplit-99MEY000001'))
+      .toHaveTextContent('10,00 € da documenti senza ripartizione: nella chiusura possono stare in contanti, elettronico o non riscosso.')
+    expect(await screen.findByTestId('retail-close-unsplit-3')).toHaveTextContent('10,00 € senza ripartizione')
+    expect(screen.getByTestId('retail-close-match-4')).toBeInTheDocument()
+    expect(screen.queryByTestId('retail-close-unsplit-4')).toBeNull()
+  })
+
   it('says when the day cannot be read', async () => {
     server([['/retail/day/', [{ detail: 'Errore del server' }, 500]], ['/retail/closes/', page([])], ['/retail/s0/', page([])],
       ['/retail/quarantine/', { results: [] }]])

@@ -248,6 +248,22 @@ test('WH-R-6: the document of a counter sale is voided and returned at the count
   await expect(page.locator(`[data-test-subj="retail-sale-row-${sale.id}"]`)).toBeVisible()
 })
 
+test('WH-R-7: a document of the register recorded without its payment split is shown on the day of the close', async ({ page }) => {
+  const office = await apiAs('office')
+  try {
+    // a commercial document of the register entered among the fiscal documents, without cash, electronic and not collected
+    await ok(await office.post('/api/v1/fiscal-documents/', { kind: 'commercial', number: nextNumber(), rt_serial: SERIAL, issued_on: millDay(), amount: '10.00' }),
+      'a document without its split')
+    const day = await ok(await office.get('/api/v1/retail/day/'), 'the counter day')
+    expect(day.registers.find((row) => row.rt_serial === SERIAL)).toMatchObject({ unsplit: '10.00' })
+  } finally {
+    await office.dispose()
+  }
+  await loginAs(page, 'office')
+  await page.goto('/retail?tab=close')
+  await expect(page.locator(`[data-test-subj="retail-register-unsplit-${SERIAL}"]`)).toContainText(/10[,.]00/)
+})
+
 async function expectTouchTarget(locator, what) {
   await locator.scrollIntoViewIfNeeded()
   await expect(locator, what).toBeInViewport()
