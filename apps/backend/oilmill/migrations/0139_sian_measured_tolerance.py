@@ -8,7 +8,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('oilmill', '0134_app_brand_colors'),
+        ('oilmill', '0138_audit_retention_data'),
     ]
 
     operations = [
