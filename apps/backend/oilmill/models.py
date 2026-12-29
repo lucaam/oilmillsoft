@@ -48,7 +48,7 @@ country_validator = RegexValidator(
     message="Country code must contain 2 uppercase letters.",
 )
 
-# wave G (G0-6, docs/specs/parere-ondata-g.md §3.3): the FatturaPA identifiers
+# FatturaPA identifiers
 sdi_recipient_code_validator = RegexValidator(
     regex=r"^[A-Z0-9]{7}$",
     message="Codice destinatario: 7 caratteri, lettere maiuscole e cifre.",
@@ -78,9 +78,8 @@ def validate_iban(value):
         raise ValidationError("IBAN non valido: le cifre di controllo non tornano.")
 
 
-# wave H (H0-1, H0-2; docs/specs/parere-ondata-h.md §0): whose the olives and the oil are. ``third_party``
-# (conto terzi, the default): the customer's, the mill mills for them; ``own`` (conto proprio, and the
-# cooperative that acquires the olives of its members): the mill's (guida v6 p. 63, "conferimento").
+# Whose the olives and the oil are: ``third_party`` (conto terzi) the customer's, ``own`` (conto
+# proprio, also the cooperative's) the mill's (guida SIAN v6 p. 63, "conferimento").
 ACCOUNT_THIRD_PARTY = "third_party"
 ACCOUNT_OWN = "own"
 ACCOUNT_CHOICES = [(ACCOUNT_THIRD_PARTY, "Third party (conto terzi)"), (ACCOUNT_OWN, "Own account (conto proprio)")]
@@ -88,9 +87,8 @@ ACCOUNT_CHOICES = [(ACCOUNT_THIRD_PARTY, "Third party (conto terzi)"), (ACCOUNT_
 
 class VersionedModel(models.Model):
     """``version`` grows on every save: the If-Match precondition of concurrent and offline
-    edits (docs/architecture.md, "Contratto offline"). The services compare it under
-    select_for_update(); a queryset ``.update()`` on these models must write
-    ``version=F("version") + 1`` itself. Read-only in the admin (oilmill.admin)."""
+    edits. The services compare it under select_for_update(); a queryset ``.update()`` on
+    these models must write ``version=F("version") + 1`` itself."""
 
     version = models.PositiveIntegerField(default=1, db_default=1)
 
@@ -150,25 +148,22 @@ class Customer(VersionedModel):
     street_snc = models.BooleanField(default=False)
     email = models.EmailField(blank=True)
     extra = models.JSONField(default=dict, blank=True)
-    # Consent to the notices (F8), per channel, and the language of the messages. Off for the
-    # existing customers until the office records it (decision C-4); written only through the
-    # dedicated consent endpoint, which audits it.
+    # Consent to the notices, per channel, and the language of the messages: off until the
+    # office records it, written only through the consent endpoint (audited).
     LANGUAGE_CHOICES = [("it", "Italiano"), ("en", "English")]
     consent_email = models.BooleanField(default=False, db_default=False)
     consent_sms = models.BooleanField(default=False, db_default=False)
     consent_updated_at = models.DateTimeField(null=True, blank=True)
     preferred_language = models.CharField(max_length=2, choices=LANGUAGE_CHOICES, default="it", db_default="it")
-    # CUAA of the producer when it differs from the tax code and the VAT number (ADM-1): the
+    # CUAA of the producer when it differs from the tax code and the VAT number: the
     # self-use threshold is per producer. Personal data: never in audit, events or exports.
     cuaa = models.CharField(max_length=16, blank=True, default="", db_default="")
-    # Payment terms and VAT regime (WP-PAG+ADM-5, fase-2-pagamenti-e-limiti.md §2.3), written by
-    # the credits package; an attribute only, no VAT is computed.
+    # Payment terms and VAT regime: an attribute only, no VAT is computed from it.
     VAT_REGIME_UNKNOWN = "unknown"
     VAT_REGIME_PRIVATE = "private"
     VAT_REGIME_ORDINARY = "ordinary"
     VAT_REGIME_AGRI_EXEMPT = "agri_exempt"
-    # the special regime of the agricultural producers who are not exempt (DPR 633/72 art. 34
-    # c. 1, review C7): the producer invoices its oil itself, no self-invoice by the mill
+    # DPR 633/72 art. 34 c. 1, producers not exempt: they invoice their oil, no self-invoice by the mill
     VAT_REGIME_AGRI_SPECIAL = "agri_special"
     VAT_REGIME_FLAT_RATE = "flat_rate"
     VAT_REGIME_CHOICES = [
@@ -185,19 +180,16 @@ class Customer(VersionedModel):
         max_length=16, choices=VAT_REGIME_CHOICES, default=VAT_REGIME_UNKNOWN, db_default=VAT_REGIME_UNKNOWN
     )
     vat_regime_checked_at = models.DateTimeField(null=True, blank=True)
-    # The customer objected to the payment reminders (review D1, GDPR art. 21): no reminder
-    # leaves while it is set. Written only through its endpoint, which audits it.
+    # GDPR art. 21: the customer objected to the payment reminders, none leaves while it is set.
+    # Written only through its endpoint (audited).
     reminders_opt_out = models.BooleanField(default=False, db_default=False)
     reminders_opt_out_at = models.DateTimeField(null=True, blank=True)
-    # The customer's subject code at the SIAN (ANAGFCTO, ADM-4), written only through its
+    # The customer's subject code at the SIAN (ANAGFCTO), written only through its
     # endpoint (``PUT /customers/{id}/sian-subject/``); not in the customer API's fields.
     sian_subject_code = models.CharField(max_length=20, blank=True, default="", db_default="")
-    # wave G (WG-F, G0-6, docs/specs/parere-ondata-g.md §3.3): the FatturaPA channel and regime: the
-    # recipient code (7 characters, "0000000" when there is none) or the PEC; the fiscal regime
-    # (RFxx) only when the customer is the seller (the self-invoice of art. 34 c. 6); when the
-    # office last checked them with the customer (written by WG-F's services, read-only in the
-    # API). For the STAFF only (CustomerSerializer.get_fields): never in public payloads, events
-    # or the audit
+    # FatturaPA channel: the recipient code ("0000000" when there is none) or the PEC; the fiscal
+    # regime (RFxx) only when the customer is the seller (self-invoice, DPR 633/72 art. 34 c. 6).
+    # Staff only (CustomerSerializer.get_fields): never in public payloads, events or the audit.
     sdi_recipient_code = models.CharField(
         max_length=7, blank=True, default="", db_default="", validators=[sdi_recipient_code_validator]
     )
@@ -206,9 +198,8 @@ class Customer(VersionedModel):
         max_length=4, blank=True, default="", db_default="", validators=[fiscal_regime_code_validator]
     )
     einvoice_checked_at = models.DateTimeField(null=True, blank=True)
-    # wave H (H0-2, §1.2 point 4): a trader of olives (commerciante, DM MASAF 18/9/2024): its deliveries
-    # are checked against the six hours from its own purchase (``Weighing.trader_acquired_at``), a
-    # warning only (the duty is the trader's). Written by WH-P's services
+    # An olive trader (DM MASAF 18/9/2024): its deliveries are checked against the six hours from
+    # its own purchase (``Weighing.trader_acquired_at``), a warning only
     is_olive_trader = models.BooleanField(default=False, db_default=False)
     # an operator of the oil trade without a SIAN code (a packer, a wholesaler): its purchase of bulk oil
     # needs no confirmation
@@ -244,7 +235,7 @@ class Campaign(models.Model):
     start_date = models.DateField()
     end_date = models.DateField()
     is_current = models.BooleanField(default=False)
-    # prudent (high) yield % of the campaign for the self-use forecast (ADM-1): never to the SIAN
+    # prudent (high) yield % of the campaign for the self-use forecast: never sent to the SIAN
     forecast_yield_percent = models.DecimalField(max_digits=5, decimal_places=2, null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
@@ -294,7 +285,7 @@ class Counter(models.Model):
     """Named monotonic counters (queue numbers per campaign, queue positions, customer numbers).
 
     Values are allocated by ``oilmill.services.numbering.allocate`` under a row lock, so
-    concurrent operations never get the same number (the old ``MAX()+1`` raced).
+    concurrent operations never get the same number.
     """
 
     key = models.CharField(max_length=64, unique=True)
@@ -329,11 +320,8 @@ class QueueTicket(models.Model):
         (STATUS_COLLECTED, "Collected"),
     ]
 
-    # wave H (H0-1): ``third_party`` partite belong to their customer (one customer, N weighings); an
-    # ``own`` partita is the mill's: no customer (``queue_ticket_account_customer``). Delivery and
-    # molenda, charges, credits, the portal, the receipt PIN, the notices and the customer's fascicolo
-    # are of the third-party partite only (``services.partita.is_third_party``: 409
-    # ``own_partita_not_supported``). Set at the creation by the services, never by the API
+    # A ``third_party`` partita belongs to its customer, an ``own`` one is the mill's and has no
+    # customer. Set by the services at the creation, never by the API.
     ACCOUNT_THIRD_PARTY = ACCOUNT_THIRD_PARTY
     ACCOUNT_OWN = ACCOUNT_OWN
     ACCOUNT_CHOICES = ACCOUNT_CHOICES
@@ -351,18 +339,14 @@ class QueueTicket(models.Model):
     position = models.PositiveBigIntegerField(db_index=True)
     olives_kg = models.DecimalField(max_digits=10, decimal_places=2, default=0)
     milling_due_date = models.DateTimeField(null=True, blank=True)
-    # Charges of the partita (F3, services.pricing): closed = the automatic lines are
+    # Charges of the partita (services.pricing): closed = the automatic lines are
     # materialized and no line changes until an administrator reopens them.
     charges_closed_at = models.DateTimeField(null=True, blank=True)
     charges_closed_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
-    # wave G (WG-S, docs/specs/parere-ondata-g.md §2.2): whether the customer keeps the pomace of the
-    # partita (its kg: the ``customer_return`` PomaceMovement); null: the policy
-    # ``pomace_ownership_default`` (the mill's, to be confirmed by the owner)
+    # whether the customer keeps the pomace of the partita (the ``customer_return`` PomaceMovement);
+    # null: the policy ``pomace_ownership_default``
     customer_keeps_pomace = models.BooleanField(null=True, blank=True)
-    # wave H (WH-B, docs/specs/parere-ondata-h.md §3.2 point 5): the booking the partita comes from,
-    # linked by services.booking when the partita of a checked-in booking is created (the booking
-    # becomes ``converted``); a removal of the partita gives the booking back to ``checked_in``.
-    # Read only in the API
+    # the booking the partita comes from, linked by services.booking; read-only in the API
     booking = models.OneToOneField(
         "Booking", on_delete=models.SET_NULL, null=True, blank=True, related_name="queue_ticket"
     )
@@ -373,7 +357,6 @@ class QueueTicket(models.Model):
         ordering = ["position", "id"]
         constraints = [
             models.UniqueConstraint(fields=["campaign", "queue_number"], name="uq_queue_number_per_campaign"),
-            # wave H (H0-1): a third-party partita has its customer, an own one has none
             models.CheckConstraint(
                 condition=models.Q(account=ACCOUNT_THIRD_PARTY, customer__isnull=False)
                 | models.Q(account=ACCOUNT_OWN, customer__isnull=True),
@@ -382,9 +365,8 @@ class QueueTicket(models.Model):
         ]
 
     def save(self, *args, **kwargs):
-        # New tickets get campaign, number and position from the locked counters, so every
-        # creation path is race-free (it used to be MAX(queue_number)+1 in five places).
-        # Allocation and INSERT share one transaction: a failed INSERT gives the numbers back.
+        # New tickets get campaign, number and position from the locked counters. Allocation and
+        # INSERT share one transaction: a failed INSERT gives the numbers back.
         if not self._state.adding:
             return super().save(*args, **kwargs)
         from django.db import transaction
@@ -404,10 +386,9 @@ class QueueTicket(models.Model):
 class MillingBatch(VersionedModel):
     """The milling of a partita and the oil it produced.
 
-    Oil (F1): kilograms are the legal unit (SIAN), the litres come from the density in force
-    when the oil was recorded, kept in ``oil_density_kg_per_l`` (changing the configuration
-    never recomputes a recorded batch); ``oil_measured_unit`` is the unit actually measured
-    ("" = no oil). Written only by ``oilmill.services.oil`` through the queue service.
+    Kilograms are the legal unit (SIAN); the litres come from the density in force when the oil
+    was recorded (``oil_density_kg_per_l``, never recomputed). ``oil_measured_unit`` is the unit
+    actually measured ("" = no oil). Written only by ``oilmill.services.oil``.
     """
 
     UNIT_KG = "kg"
@@ -425,13 +406,12 @@ class MillingBatch(VersionedModel):
     # olives kg) is computed (services.oil.yield_percent)
     oil_yield_l_per_kg = models.DecimalField(max_digits=6, decimal_places=3, null=True, blank=True)
     notes = models.TextField(blank=True)
-    # Destination of the oil at the completion (ADM-2, written by services.stock): T0A, given
-    # back at once, or T0B, stored in ``storage_tank``. "" = batches before wave E, read as T0A.
+    # Destination of the oil at the completion (services.stock): T0A, given back at once, or
+    # T0B, stored in ``storage_tank``. "" = older batches, read as T0A.
     SIAN_MODE_NONE = ""
     SIAN_MODE_T0A = "t0a"
     SIAN_MODE_T0B = "t0b"
-    # wave H (H0-4): the milling of an own partita (conto proprio), its oil into a tank of the mill
-    # (``own_milling_load``, the tank required as for T0B); registered with B3, or B0 + B1/B2 (WH-P)
+    # an own partita (conto proprio): its oil goes into a tank of the mill, required as for T0B
     SIAN_MODE_OWN = "own"
     SIAN_MODE_CHOICES = [
         (SIAN_MODE_NONE, "Not recorded"), (SIAN_MODE_T0A, "T0A"), (SIAN_MODE_T0B, "T0B"), (SIAN_MODE_OWN, "Own account"),
@@ -440,15 +420,12 @@ class MillingBatch(VersionedModel):
     storage_tank = models.ForeignKey(
         "StorageTank", on_delete=models.PROTECT, null=True, blank=True, related_name="milling_batches"
     )
-    # wave G (G0-2, docs/specs/parere-ondata-g.md §0): the line that milled it; null for the
-    # batches before wave G or when nobody said it (the services read ``ProcessingLine.for_batch``)
+    # the line that milled it; null when unknown (the services read ``ProcessingLine.for_batch``)
     line = models.ForeignKey(
         "ProcessingLine", on_delete=models.PROTECT, null=True, blank=True, related_name="milling_batches"
     )
-    # wave G (WG-Q, §1.2): whether the oil may carry an "a freddo" mention (Reg. UE 2022/2104
-    # art. 10 lett. a/b), computed by services.quality at the completion and at every new reading:
-    # the highest reading in the milling's window (°C, one decimal) and the reasons of a
-    # ``not_eligible`` (codes only, e.g. ``no_readings``, ``max_at_or_above``)
+    # Reg. UE 2022/2104 art. 10 lett. a/b: whether the oil may carry an "a freddo" mention, computed
+    # by services.quality; the highest reading in the milling's window (°C) and the reason codes
     COLD_UNKNOWN = "unknown"
     COLD_ELIGIBLE = "eligible"
     COLD_NOT_ELIGIBLE = "not_eligible"
@@ -458,8 +435,8 @@ class MillingBatch(VersionedModel):
     )
     cold_max_c = models.DecimalField(max_digits=4, decimal_places=1, null=True, blank=True)
     cold_reasons = models.JSONField(default=list, db_default=[], blank=True)
-    # WH-P (migration 0114): the codes of an own milling, chosen at its completion and kept
-    # (``own_milling_codes``; a DOP/IGP provenance is always ``b3``, guida v6 p. 64); "" for the others
+    # the SIAN codes of an own milling, chosen at its completion (DOP/IGP always ``b3``, guida v6
+    # p. 64); "" for the others
     OWN_CODES_B3 = "b3"
     OWN_CODES_B0_B2 = "b0_b2"
     OWN_CODES_CHOICES = [("", "Not an own milling"), (OWN_CODES_B3, "B3"), (OWN_CODES_B0_B2, "B0 and B2")]
@@ -470,11 +447,9 @@ class MillingBatch(VersionedModel):
             models.CheckConstraint(
                 condition=~models.Q(sian_mode="t0b") | models.Q(storage_tank__isnull=False), name="milling_batch_t0b_tank"
             ),
-            # wave H (H0-4): the oil of an own milling is always in a tank of the mill
             models.CheckConstraint(
                 condition=~models.Q(sian_mode="own") | models.Q(storage_tank__isnull=False), name="milling_batch_own_tank"
             ),
-            # wave G: an eligible milling has its highest reading
             models.CheckConstraint(
                 condition=~models.Q(cold_status="eligible") | models.Q(cold_max_c__isnull=False),
                 name="milling_batch_cold_eligible_has_max",
@@ -502,20 +477,16 @@ class StorageTank(models.Model):
     location = models.CharField(max_length=120, blank=True)
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default=STATUS_AVAILABLE)
     notes = models.TextField(blank=True)
-    # ADM-2: the code of the container at the SIAN (ANAGSILO); a retired tank takes no loads
+    # the container's code at the SIAN (ANAGSILO); a retired tank takes no loads
     sian_code = models.CharField(max_length=20, blank=True, default="", db_default="")
     retired_at = models.DateTimeField(null=True, blank=True)
-    # wave F (ADM-4): the capacity in kg the SIAN container registry (ANAGSILO) asks for
+    # the capacity in kg asked by the SIAN container registry (ANAGSILO)
     capacity_kg = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
-    # wave G (WG-Q, §1.2): the tank's sign (cartello, art. 5-bis DM 23/12/2013) as last printed: when
-    # and with what (code, capacity, category, origin, organic, optional mentions). A classification,
-    # a load that changes the qualification or a transfer makes it outdated until it is printed
-    # again. Codes and quantities only, never a name
+    # The tank's sign (cartello, DM 23/12/2013 art. 5-bis) as last printed, codes and quantities only,
+    # never a name; a change of the tank's qualification makes it outdated until printed again
     sign_printed_at = models.DateTimeField(null=True, blank=True)
     sign_snapshot = models.JSONField(null=True, blank=True)
-    # wave H (H0-4): whose oil the tank is meant for: ``any`` (default), ``own`` (the mill's) or
-    # ``third_party`` (the customers'); a load of the other kind is a confirmation
-    # (``tank_reserved_mismatch``, WH-P), never a block
+    # whose oil the tank is meant for; a load of the other kind asks for a confirmation, never blocks
     RESERVED_ANY = "any"
     RESERVED_OWN = ACCOUNT_OWN
     RESERVED_THIRD_PARTY = ACCOUNT_THIRD_PARTY
@@ -544,17 +515,9 @@ class StorageTank(models.Model):
 
 
 class TankMovement(models.Model):
-    """A movement of oil in a tank.
-
-    Wave E (ADM-2, §4.2) adds the owner (a customer, or null for the mill), the kilos, the
-    kind and the direction; ``stock.move`` becomes the only writer and the movements become
-    immutable (a mistake is reversed, never deleted). For the new kinds ``movement_type`` is
-    ``load`` (direction 1) or ``unload`` (−1) and ``liters`` is never negative.
-
-    ``legacy`` rows (Phase 1 and the generic API until ADM-2 replaces it) keep the sign in the
-    liters of an ``adjustment``; migration 0064 moved a negative adjustment's sign to
-    ``direction`` (liters in absolute value) and filled kilos, owner and partita from the
-    batch. ``signed_liters`` reads both forms."""
+    """A movement of oil in a tank, written only by ``services.stock.move`` and immutable (a
+    mistake is reversed, never deleted). ``owner`` null is the mill. Except for ``legacy`` rows,
+    ``liters`` is never negative and the sign is ``direction``; ``signed_liters`` reads both."""
 
     TYPE_LOAD = "load"
     TYPE_UNLOAD = "unload"
@@ -577,9 +540,8 @@ class TankMovement(models.Model):
     KIND_OPENING_BALANCE = "opening_balance"
     KIND_CORRECTION = "correction"
     KIND_REVERSAL = "reversal"
-    KIND_BOTTLING_UNLOAD = "bottling_unload"  # ADM-3 (wave F)
-    # wave H (H0-4, docs/specs/parere-ondata-h.md §0): the mill's own oil, each kind a fact with its code
-    # (written by WH-P's services through services.stock; ``owner`` null = the mill)
+    KIND_BOTTLING_UNLOAD = "bottling_unload"
+    # the mill's own oil (``owner`` null), each kind a fact with its SIAN code
     KIND_OWN_MILLING_LOAD = "own_milling_load"  # the oil of an own milling (B1/B2/B3)
     KIND_PURCHASE_LOAD = "purchase_load"  # bulk oil bought (C0/C1/C2 by the supplier's area)
     KIND_SOLD_TO_MILL_UNLOAD = "sold_to_mill_unload"  # a customer's oil bought by the mill (T6, or with the T0A)
@@ -589,9 +551,9 @@ class TankMovement(models.Model):
     KIND_OTHER_USE_UNLOAD = "other_use_unload"  # other internal uses (S7)
     KIND_CUSTOMER_RETURN_LOAD = "customer_return_load"  # bulk oil given back by a buyer (C7)
     KIND_SUPPLIER_RETURN_UNLOAD = "supplier_return_unload"  # bulk oil given back to the supplier (S10)
-    KIND_SURPLUS = "surplus"  # an inventory surplus (SS; the code was seeded by 0082, no movement made it)
-    # wave H (WH-E, §4.2 point 8): the packaged oil of a lot of the mill emptied back into a tank (X), the
-    # load of its ``FinishedGoodsMovement`` ``emptying``; reversed only through it
+    KIND_SURPLUS = "surplus"  # an inventory surplus (SS)
+    # packaged oil of a lot of the mill emptied back into a tank (X): the load of its
+    # ``FinishedGoodsMovement`` ``emptying``, reversed only through it
     KIND_EMPTYING_LOAD = "emptying_load"
     KIND_CHOICES = [
         (KIND_LEGACY, "Legacy"),
@@ -622,14 +584,13 @@ class TankMovement(models.Model):
     DIRECTION_OUT = -1
     DIRECTION_CHOICES = [(DIRECTION_IN, "In"), (DIRECTION_OUT, "Out")]
 
-    # PROTECT: deleting a tank used to delete its movements, i.e. the oil traceability.
+    # PROTECT: the movements are the oil traceability.
     storage_tank = models.ForeignKey(StorageTank, on_delete=models.PROTECT, related_name="movements")
     milling_batch = models.ForeignKey(MillingBatch, on_delete=models.SET_NULL, null=True, blank=True, related_name="tank_movements")
     movement_type = models.CharField(max_length=20, choices=MOVEMENT_CHOICES)
     liters = models.DecimalField(max_digits=10, decimal_places=2)
     moved_at = models.DateTimeField(default=timezone.now)
     notes = models.TextField(blank=True)
-    # 24 (wave H): ``supplier_return_unload`` has 22 characters
     kind = models.CharField(max_length=24, choices=KIND_CHOICES, default=KIND_LEGACY, db_default=KIND_LEGACY)
     direction = models.SmallIntegerField(choices=DIRECTION_CHOICES, default=DIRECTION_IN, db_default=DIRECTION_IN)
     owner = models.ForeignKey(Customer, on_delete=models.PROTECT, null=True, blank=True, related_name="tank_movements")  # null: the mill
@@ -643,23 +604,19 @@ class TankMovement(models.Model):
     pair = models.ForeignKey("self", on_delete=models.SET_NULL, null=True, blank=True, related_name="+")  # transfer out/in
     reason = models.CharField(max_length=200, blank=True, default="", db_default="")
     document_ref = models.CharField(max_length=60, blank=True, default="", db_default="")
-    # the provenance (F2) of oil that comes without a partita (a ``transfer_in``): the groups
+    # the provenance of oil that comes without a partita (a ``transfer_in``): the groups
     # ``[[is_organic, certification, certification_name], ...]`` of the owner's oil in the source
     # tank; null for the other movements, whose provenance is their partita's (services.stock)
     origin_keys = models.JSONField(null=True, blank=True)
-    # a load that mixed oil of different provenance in the tank (BIO, DOP/IGP with other oil,
-    # domain review B5): the qualification of the whole tank after it, ``[[is_organic,
-    # certification, certification_name]]`` (the most restrictive one: what every origin shares)
+    # after a load that mixed oil of different provenance (BIO, DOP/IGP with other oil): the
+    # qualification of the whole tank, ``[[is_organic, certification, certification_name]]``, the
+    # most restrictive one (what every origin shares)
     qualification_after = models.JSONField(null=True, blank=True)
-    # wave G (WG-Q, §1.2): the "a freddo" qualification of the destination tank after a load or a
-    # transfer, ``{"cold_extraction": bool, "first_cold_pressing": bool}``: a mix of oil that has it
-    # with oil that has not gives false (``cold_lost_mixing``). Null: not computed (the other
-    # movements and every movement before wave G). Kept apart from ``qualification_after``, whose
-    # shape does not change
+    # the "a freddo" qualification of the destination tank after a load or a transfer,
+    # ``{"cold_extraction": bool, "first_cold_pressing": bool}``; null: not computed
     cold_after = models.JSONField(null=True, blank=True)
-    # fix round of wave G (Q-4): the category the register had for the oil of an ``opening_balance``
-    # (oil_categories; "" not said: "in attesa", as the register's base without a category), so the
-    # classification deadlines know whether it still waits for one. Empty for the other kinds
+    # the register's category for the oil of an ``opening_balance`` ("" = not said, "in attesa"),
+    # read by the classification deadlines; empty for the other kinds
     opening_category = models.CharField(max_length=16, blank=True, default="", db_default="")
     created_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
     created_at = models.DateTimeField(default=timezone.now, db_default=Now())
@@ -687,8 +644,7 @@ class TankMovement(models.Model):
 
     @property
     def signed_liters(self):
-        """The litres with their sign: + loads, − unloads; an adjustment keeps the sign of its
-        litres (legacy) times its direction (0064 moved a negative sign there)."""
+        """The litres with their sign: + loads, − unloads, an adjustment times its direction."""
         if self.movement_type == self.TYPE_LOAD:
             return self.liters
         if self.movement_type == self.TYPE_UNLOAD:
@@ -697,8 +653,7 @@ class TankMovement(models.Model):
 
     @property
     def api_liters(self):
-        """The litres as the generic movements API shows them (before ADM-2): an adjustment
-        with its sign, loads and unloads as recorded."""
+        """The litres as the generic movements API shows them: an adjustment with its sign."""
         if self.movement_type == self.TYPE_ADJUSTMENT:
             return self.liters * self.direction
         return self.liters
@@ -748,15 +703,9 @@ class UserProfile(models.Model):
 class SSOIdentity(models.Model):
     """A person's identity at an OpenID Connect provider, linked to one local account.
 
-    Keyed by (issuer, subject): a ``sub`` is unique only within its issuer (OIDC Core
-    §2), so the pair is what identifies a person, never the email. Written only by
-    ``services.sso``: at the first SSO login of a new account, or once the person has proved
-    the local account's password (``confirm_link``). It replaces
-    ``UserProfile.oidc_subject`` (migration 0057), whose links came from the insecure flow of
-    Phase 1 and are not carried over.
-
-    ``user`` is CASCADE: the link means nothing without the account. One account may have
-    identities at more than one issuer (a provider migration).
+    Keyed by (issuer, subject), never by the email: a ``sub`` is unique only within its issuer
+    (OIDC Core §2). Written only by ``services.sso``. CASCADE: the link means nothing without the
+    account.
     """
 
     user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="sso_identities")
@@ -820,8 +769,7 @@ class AuditEvent(models.Model):
 
 
 class Cultivar(models.Model):
-    """Olive variety of a delivery (F2). Reference data seeded by migration 0051 and managed by
-    the administrators: a cultivar in use is deactivated, never deleted (PROTECT)."""
+    """Olive variety of a delivery: a cultivar in use is deactivated, never deleted (PROTECT)."""
 
     name = models.CharField(max_length=80, unique=True)
     is_active = models.BooleanField(default=True, db_default=True)
