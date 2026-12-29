@@ -127,7 +127,7 @@
       "started_warnings": "Partita n. {{number}} avviata con avvisi",
       "filters": "Filtri della bacheca",
       "lanes": "Corsie della bacheca",
-      "capacity_full_hint": "Le partite partono quando si libera una linea."
+      "capacity_full_hint": "Le partite in coda possono partire quando finisce una molitura."
     },
     "advance": "Avanza molitura",
     "advance_none": "Nessun ticket successivo in coda.",
