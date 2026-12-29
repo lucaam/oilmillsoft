@@ -737,6 +737,23 @@ def test_the_new_draft_of_the_partite_of_a_discarded_invoice_replaces_it(client,
     assert [row["id"] for row in client.get(f"{URL}{first.id}/").json()["replaced_by"]] == [second.id]
 
 
+def test_the_list_and_the_actions_say_which_discarded_invoice_is_still_to_replace(client, mill):
+    customer = h.company_customer()
+    first = _discarded(customer)
+    login(client, R.ROLE_OFFICE)
+
+    def row():
+        return next(item for item in client.get(URL).json()["results"] if item["id"] == first.id)
+
+    assert (row().get("replaceable"), row().get("replaced_by_id")) == (True, None)
+    assert "replace" in client.get(f"{URL}{first.id}/").json()["actions"]
+    lines = [{"description": "Molitura corretta", "unit_price": "10.40", "vat_rate": "4.00"}]
+    created = post(client, URL, {"source": "free", "customer_id": customer.id, "lines": lines, "replaces_id": first.id}).json()
+    assert (row()["replaceable"], row()["replaced_by_id"]) == (False, created["id"])
+    assert "replace" not in client.get(f"{URL}{first.id}/").json()["actions"]
+    assert "replace" not in client.get(f"{URL}{created['id']}/").json()["actions"]
+
+
 def test_a_discarded_invoice_is_replaced_only_by_a_document_of_its_kind(office, mill):
     customer = h.producer()
     first = _discarded(customer)  # an ordinary invoice

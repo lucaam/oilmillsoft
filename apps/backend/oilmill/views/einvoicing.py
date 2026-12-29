@@ -6,7 +6,7 @@ are only for ``cooperative.settlement``.
 
 from datetime import date
 
-from django.db.models import CharField, F, Q, Value
+from django.db.models import CharField, F, OuterRef, Q, Subquery, Value
 from django.db.models.functions import Cast, Concat
 from django.http import HttpResponse
 from django.urls import path
@@ -135,7 +135,27 @@ def _actions(einvoice, credit_notes=()):
         actions.append("credit_note")
     if issue.courtesy_copy_required(einvoice) and einvoice.courtesy_copy_done_at is None:
         actions.append("courtesy_copy")
+    if _replaceable(einvoice):
+        actions.append("replace")
     return actions
+
+
+def _live_replacement():
+    """The id of the replacement of an invoice that is not discarded itself (``drafts._replaced``)."""
+    return Subquery(EInvoice.objects.filter(replaces_id=OuterRef("pk")).exclude(status=EInvoice.STATUS_DISCARDED)
+                    .order_by("id").values("id")[:1])
+
+
+def _replaced_by_id(einvoice):
+    """The live replacement's id: the ``_queryset`` annotation (no query per row), else read."""
+    if hasattr(einvoice, "live_replacement_id"):
+        return einvoice.live_replacement_id
+    return EInvoice.objects.filter(pk=einvoice.pk).annotate(found=_live_replacement()).values_list("found", flat=True).first()
+
+
+def _replaceable(einvoice) -> bool:
+    """A discarded invoice without a live replacement: a new draft replaces it (``replaces_id``)."""
+    return einvoice.status == EInvoice.STATUS_DISCARDED and _replaced_by_id(einvoice) is None
 
 
 def _credited(einvoice):
@@ -171,6 +191,8 @@ def einvoice_brief(einvoice):
         "sdi_id": einvoice.sdi_id,
         "fiscal_document_id": einvoice.fiscal_document_id,
         "corrects_id": einvoice.corrects_id,
+        "replaced_by_id": _replaced_by_id(einvoice),
+        "replaceable": _replaceable(einvoice),
         # reversed by a certifying credit note (TD04): its partite and sale can be invoiced again
         "credited": _credited(einvoice),
         "created_at": iso(einvoice.created_at),
@@ -246,7 +268,7 @@ def _queryset(user):
     return visible(user).select_related(
         "customer", "series", "fiscal_document", "corrects__series", "replaces__series", "created_by", "generated_by",
         "sent_by", "discarded_by", "courtesy_copy_done_by",
-    ).annotate(is_credited=drafts.credited())
+    ).annotate(is_credited=drafts.credited(), live_replacement_id=_live_replacement())
 
 
 def _get(einvoice_id, user):
