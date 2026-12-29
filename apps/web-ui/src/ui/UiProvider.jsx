@@ -26,8 +26,9 @@ export default function UiProvider({ brandColors, colorScheme = 'light', env, ch
       withCssVariables={env !== 'test'}
       withGlobalClasses={env !== 'test'}
     >
-      {/* our own portal: in tests too the toasts stay out of the rendered container */}
-      {createPortal(<Notifications position="top-right" limit={4} zIndex={4000} />, document.body)}
+      {/* our own portal: in tests too the toasts stay out of the rendered container. Below the
+          shell's header (56 px): a toast never covers the undo, the bell or the user menu */}
+      {createPortal(<Notifications position="top-right" limit={4} zIndex={4000} styles={{ root: { top: 'calc(56px + var(--mantine-spacing-xs))' } }} />, document.body)}
       {children}
     </MantineProvider>
   )
