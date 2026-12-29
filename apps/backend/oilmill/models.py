@@ -5049,24 +5049,16 @@ class ByProductMovement(models.Model):
         return f"{self.product_id} {self.kind} {self.units * self.direction}"
 
 
-# --- wave H, WH-R: the counter sale with the cash register (docs/specs/parere-ondata-h.md §5,
-# migration 0129) ---------------------------------------------------------------------------------
+# --- The counter sale with the cash register (RT) ------------------------------------------------
 
 
 class RetailSale(models.Model):
-    """A sale at the counter (WH-R, §5.2 point 2; services.retail), in two phases: a ``draft`` books
-    the stock of its lines under the lots' lock until ``expires_at`` (``finished_goods.available``
-    leaves it out for every other exit); the confirmation records the commercial document of the
-    cash register (``fiscal_document``, ``rt.record`` with ``retail_sale_id``), writes the
-    ``retail_sale`` movements and its by-product sale, and dates the sale (``sold_on``, the day of the
-    document). A sale confirmed without the document (``rt_document_pending``, "emesso dopo") opens
-    ``RETAIL_WITHOUT_RT_DOCUMENT`` until the document is recorded. ``total_amount`` is what the
-    customer pays, VAT included (Σ the lines' ``amount_gross``); the split is what was collected
-    (cash, electronic through the POS, not collected) and adds up to it. ``customer``: null for an
-    anonymous sale, required only for an invoice (``invoice_requested``). Never deleted: a draft is
-    ``cancelled``, a confirmed sale ``voided`` (its movements reversed, the RT void in
-    ``void_document``) or returned (``RetailReturn``). ``idempotency_key``: the key of a future
-    driver that issues the document itself (``RtAdapter.issue``). No personal data."""
+    """A sale at the counter (services.retail), in two phases: a ``draft`` books the stock of its
+    lines under the lots' lock until ``expires_at``; the confirmation records the commercial
+    document of the cash register, writes the movements and dates the sale. ``total_amount`` is
+    what the customer pays, VAT included; the split is what was collected and adds up to it.
+    ``customer`` null: an anonymous sale. Never deleted: cancelled, voided or returned. No
+    personal data."""
 
     STATUS_DRAFT = "draft"
     STATUS_CONFIRMED = "confirmed"
@@ -5142,14 +5134,10 @@ class RetailSale(models.Model):
 
 
 class RetailSaleLine(models.Model):
-    """A line of a counter sale: an article of the finished product from a lot of the mill
-    (``finished_product``: article, lot and the article's format, ``liters`` = units × capacity) or a
-    by-product (``byproduct``: its own ``ByProductSale`` is written at the confirmation,
-    ``ByProductSale.retail_sale``). The price is frozen at the draft from the price list item
-    (``unit_price`` in the list's terms, ``vat_included``), with its explicit ``vat_rate`` and the
-    ``amount_gross`` the customer pays. ``s0_period``: the period of its S0 (``aaaa-Wss``,
-    ``aaaammgg`` or ``sale-<id>``, the policy ``retail_s0_period`` at the confirmation; services/sian
-    ``retail:<run id>:<period>``)."""
+    """A line of a counter sale: an article of a lot of the mill (``finished_product``) or a
+    by-product (``byproduct``, with its own ``ByProductSale``). The price is frozen at the draft from
+    the price list item, with its explicit ``vat_rate``. ``s0_period``: the period of its SIAN S0
+    (``aaaa-Wss``, ``aaaammgg`` or ``sale-<id>``)."""
 
     KIND_FINISHED_PRODUCT = "finished_product"
     KIND_BYPRODUCT = "byproduct"
@@ -5195,10 +5183,8 @@ class RetailSaleLine(models.Model):
 
 
 class RetailReturn(models.Model):
-    """A return of a confirmed counter sale by the consumer (§5.2 point 6): the RT's return document
-    (``fiscal_document``, ``rt_document_kind=return`` naming the sale's document), its lines with the
-    units given back and the ``return`` movements (C8, in quarantine unless ``restocked`` by the policy
-    ``retail_return_restock``)."""
+    """A return of a confirmed counter sale by the consumer: the RT's return document, its lines
+    with the units given back and the ``return`` movements (C8, in quarantine unless restocked)."""
 
     sale = models.ForeignKey(RetailSale, on_delete=models.PROTECT, related_name="returns")
     fiscal_document = models.OneToOneField(FiscalDocument, on_delete=models.PROTECT, related_name="retail_return")
@@ -5233,11 +5219,9 @@ class RetailReturnLine(models.Model):
 
 
 class RtDailyClose(models.Model):
-    """The daily close ("chiusura Z") of a cash register (§5.2 point 8): with the ``manual`` adapter the
-    operator copies its totals. ``z_number`` is the close's progressive (the ``zzzz`` of the day's
-    document numbers). services.retail compares it with the RT documents of that register and day
-    (sales less voids and returns): a difference opens ``RT_DAILY_TOTAL_MISMATCH`` (a warning). One
-    close per register and day; a mistake is voided with a reason and entered again."""
+    """The daily close ("chiusura Z") of a cash register, its totals copied by the operator.
+    services.retail compares it with the RT documents of that register and day: a difference is a
+    warning. One close per register and day; a mistake is voided with a reason and entered again."""
 
     closed_on = models.DateField()
     rt_serial = models.CharField(max_length=20)
@@ -5274,23 +5258,15 @@ class RtDailyClose(models.Model):
         return f"Chiusura {self.rt_serial} {self.z_number} del {self.closed_on}"
 
 
-# --- wave G, G0: the processing lines and the protected archive (docs/specs/parere-ondata-g.md §0,
-# migration 0088) ----------------------------------------------------------------------------------
+# --- Processing lines and the protected archive -----------------------------------------------------
 
 
 class ProcessingLine(models.Model):
-    """A processing line of the mill (wave G, G0-2). Its extraction system decides which "a freddo"
-    mention a milling may carry (Reg. UE 2022/2104 art. 10: ``press`` → "prima spremitura a freddo",
-    lett. a; a centrifuge or the percolation → "estratto a freddo", lett. b; never both) and the
-    spreading limit of its vegetation water (L. 574/1996 art. 2, traditional or continuous plant:
-    WG-S). ``""``: not said yet; the line seeded by migration 0089 waits for the owner, and gives
-    no "a freddo" flag. ``vegetation_water_m3_per_t`` and ``wet_pomace_kg_per_kg`` override the
-    estimates by system (services.pomace, §2.3); ``capacity_t_per_8h`` is the potential the
-    spreading notice asks for. A line in use is deactivated, never deleted (PROTECT from the
-    millings and the readings). ``plant_changed_at``: when the line was created or its extraction
-    system or capacity changed through services.quality_cold (fix round of wave G, Q-8: the notes or
-    the name are no variation of the plant); after the cold declaration it makes it outdated
-    (``cold_declaration_outdated``, WG-Q). Null: never changed since this field (the seeded line)."""
+    """A processing line of the mill. Its extraction system decides which "a freddo" mention a
+    milling may carry (Reg. UE 2022/2104 art. 10 lett. a/b, never both) and the spreading limit of
+    its vegetation water (L. 574/1996 art. 2); ``""``: not said yet, no "a freddo" flag. A line in
+    use is deactivated, never deleted (PROTECT). ``plant_changed_at``: the last change of system or
+    capacity, which makes the cold declaration outdated; null: never changed."""
 
     SYSTEM_UNSET = ""
     SYSTEM_PRESS = "press"
@@ -5353,13 +5329,10 @@ class ProcessingLine(models.Model):
 
 
 class ProtectedFile(models.Model):
-    """A file that may hold personal data, kept in the database (wave G, G0-8): quality
-    certificates, FatturaPA XML and SdI receipts, technical reports of the spreading, FIR,
-    inventory reports, HACCP attachments. Like ``SianSubmission.content`` it never lives under
-    MEDIA_ROOT (served without authentication). Written only by ``services.archive.store``
-    (which computes ``sha256`` and ``size_bytes``), immutable, served only by
-    ``services.archive.response`` (STAFF, ``Cache-Control: no-store``); PROTECT from the rows
-    that cite it. The filename may hold a name: never in the audit, in events or in exports."""
+    """A file that may hold personal data, kept in the database and never under MEDIA_ROOT.
+    Written only by ``services.archive.store``, immutable, served only by
+    ``services.archive.response`` (staff, ``Cache-Control: no-store``); PROTECT from the rows that
+    cite it. The filename may hold a name: never in the audit, in events or in exports."""
 
     KIND_QUALITY_CERTIFICATE = "quality_certificate"
     KIND_EINVOICE_XML = "einvoice_xml"
@@ -5369,12 +5342,12 @@ class ProtectedFile(models.Model):
     KIND_INVENTORY_REPORT = "inventory_report"
     KIND_HACCP_ATTACHMENT = "haccp_attachment"
     KIND_COMPLIANCE_DOCUMENT = "compliance_document"
-    # wave H (H0-9): signed purchase contracts (WH-P), members' applications and resolutions (WH-C), the
-    # suppliers' invoices and documents (WH-P): all with personal data
+    # signed purchase contracts, members' applications and resolutions, suppliers' documents: all
+    # with personal data
     KIND_CONTRACT = "contract"
     KIND_MEMBER_DOCUMENT = "member_document"
     KIND_PURCHASE_DOCUMENT = "purchase_document"
-    # domain fix of wave H (A-4): an image printed on a label (the EU organic logo, Reg. UE 2018/848 art. 33)
+    # an image printed on a label (the EU organic logo, Reg. UE 2018/848 art. 33)
     KIND_LABEL_ASSET = "label_asset"
     KIND_OTHER = "other"
     KIND_CHOICES = [
@@ -5414,14 +5387,13 @@ class ProtectedFile(models.Model):
         return f"File protetto {self.id} ({self.kind})"
 
 
-# --- wave G, WG-Q: quality, analyses and the "a freddo" (§1.2-§1.3, migration 0088) ---------------
+# --- Quality: laboratories, samples, analyses and the "a freddo" ----------------------------------
 
 
 class Laboratory(models.Model):
-    """A laboratory of the analyses (WG-Q, §1.2): its ISO/IEC 17025 accreditation (ACCREDIA in Italy),
-    the accredited tests and the expiry. A laboratory not accredited does not block the self-control
-    (to be verified with the ICQRF): the classification asks for a confirmation
-    (``lab_accreditation_check``). Deactivated, never deleted when in use (PROTECT)."""
+    """A laboratory of the analyses with its ISO/IEC 17025 accreditation. One not accredited does
+    not block the self-control (to be verified with the ICQRF): the classification asks for a
+    confirmation. Deactivated, never deleted when in use (PROTECT)."""
 
     name = models.CharField(max_length=120)
     accreditation_body = models.CharField(max_length=60, blank=True, default="", db_default="")
@@ -5440,10 +5412,8 @@ class Laboratory(models.Model):
 
 
 class TastingPanel(models.Model):
-    """A tasting panel of the organoleptic assessment (WG-Q, §1.2; Reg. UE 2022/2105 art. 10: panels
-    "recognised by the Member States", reviewed every year). ``recognition_ref``: the details of
-    the recognition (the MASAF list of the recognised panels); ``review_due_on``: the date of the
-    yearly review. Not recognised: a confirmation (``panel_recognition_check``)."""
+    """A tasting panel of the organoleptic assessment (Reg. UE 2022/2105 art. 10: panels
+    "recognised by the Member States", reviewed every year). Not recognised: a confirmation."""
 
     name = models.CharField(max_length=120)
     recognition_ref = models.CharField(max_length=120, blank=True, default="", db_default="")
@@ -5460,14 +5430,10 @@ class TastingPanel(models.Model):
 
 
 class OilSample(models.Model):
-    """A sample of oil (WG-Q, §1.2, good practice modelled on Reg. UE 2022/2105 art. 8): its code,
-    unique in the campaign (``numbering.allocate("sample:<campaign label>")``), when, of what (a tank
-    and its owner, null = the mill; or a partita, its milling, a lot), the kg it represents (the
-    stock at the sampling), where and how (default EN ISO 5555), the aliquots and seals, who took it,
-    the laboratory and the shipping date, the purpose. An official control records where the
-    aliquot left to the operator is kept (the counter-analysis, art. 11). Voided with a reason,
-    never deleted while an analysis cites it. ``sampled_by_text`` may name a person (an inspector):
-    never in the audit nor in events."""
+    """A sample of oil (good practice modelled on Reg. UE 2022/2105 art. 8), its code unique in the
+    campaign: of a tank and its owner (null = the mill), or of a partita, its milling, a lot. Voided
+    with a reason, never deleted while an analysis cites it. ``sampled_by_text`` may name a person
+    (an inspector): never in the audit nor in events."""
 
     PURPOSE_CLASSIFICATION = "classification"
     PURPOSE_SELF_CONTROL = "self_control"
@@ -5541,16 +5507,10 @@ class OilSample(models.Model):
 
 
 class OilAnalysis(models.Model):
-    """The results of an analysis of a sample (WG-Q, §1.2): the parameters of Reg. UE 2022/2104
-    annex I with the decimals of the limits (the comparison is with the rounded values of the test
-    report, art. 9 par. 5 of 2022/2105), the category the laboratory declares and the one
-    services.quality proposes (``proposed_category`` "" = not determinable, with the reasons, e.g.
-    ``organoleptic_missing``, ``purity_out_of_range``), the certificate in the protected archive.
-    Two analyses of the same sample may exist: the classification names the one it uses. Voided
-    with a reason (``analysis_in_use`` while a classification stands on it), never deleted.
-
-    ``k_ext`` is K268 or K270, which one in ``k_ext_wavelength``; ``extra_results`` holds the other
-    parameters (table B, not verified) as ``{name: "value as text"}``."""
+    """The results of an analysis of a sample: the parameters of Reg. UE 2022/2104 annex I with the
+    decimals of the limits (Reg. UE 2022/2105 art. 9 par. 5), the category the laboratory declares
+    and the one services.quality proposes ("" = not determinable). Voided with a reason, never
+    deleted. ``k_ext`` is K268 or K270 (``k_ext_wavelength``); ``extra_results``: ``{name: "value"}``."""
 
     K268 = "268"
     K270 = "270"
