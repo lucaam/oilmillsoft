@@ -190,10 +190,17 @@ Per collegare la fattura del socio al suo pagamento:
 
 1. Registra la fattura ricevuta dal socio in **Acquisti**, scheda **Documenti**, con il socio come **Fornitore** (vedi [Registrare un documento ricevuto](/manuale/funzioni/conto-proprio/fornitori/#registrare-un-documento-ricevuto)).
 2. In **Da pagare ai soci**, colonna **Fatture**, premi **Collega la fattura del socio (…)** sul pagamento.
-3. In **Documento del socio** scegli la fattura. L'elenco propone solo i documenti non annullati del socio, e il primo è già scelto. Se il socio non ha documenti, o li ha tutti annullati, compare "Nessun documento del socio: registralo in Acquisti, scheda Documenti." e **Collega la fattura** resta disattivato.
+3. In **Documento del socio** scegli la fattura. L'elenco propone i documenti non annullati del socio, con tipo, numero, data e totale, e il primo è già scelto. Se il socio non ha documenti, o li ha tutti annullati, compare "Nessun documento del socio: registralo in Acquisti, scheda Documenti." e **Collega la fattura** resta disattivato.
 4. Premi **Collega la fattura**. Compare **Fattura del socio collegata al pagamento.**
 
 La colonna **Fatture** mostra **Fattura del socio collegata** e l'avviso della fattura mancante sparisce.
+
+Una fattura del socio vale per un solo pagamento, e il suo totale deve essere l'importo del pagamento. L'elenco propone anche i documenti già collegati, ma il programma li rifiuta:
+
+- un documento collegato a un altro pagamento: «Il documento è già collegato a un altro pagamento.»;
+- un documento con un totale diverso dall'importo del pagamento: «Il totale del documento non è quello del pagamento.».
+
+<!-- DA VERIFICARE: scelta provvisoria (services/cooperative_settlement.py:931-939): il totale del documento si confronta con la somma delle imputazioni del pagamento alla voce; il modulo (SettlementsTab.jsx:696-703) propone tutti i documenti non annullati del socio, anche quelli già collegati. Da confermare con il titolare. -->
 
 ## IVA della fattura per conto del socio
 
@@ -267,6 +274,10 @@ Da sapere finché non saranno risolti:
 **"Il saldo è a debito del socio: non si paga."** Il saldo è negativo; il conguaglio è da gestire con il commercialista.
 
 **"Nel frattempo è cambiato un socio della liquidazione: riprova."** Un altro utente ha modificato i dati di un socio durante l'approvazione. Ripeti **Approva**.
+
+**"Il documento è già collegato a un altro pagamento."** La fattura del socio scelta è già la fattura di un altro versamento. Ogni versamento ha la sua fattura: chiedi al socio quella giusta, registrala in **Acquisti**, scheda **Documenti**, e collegala.
+
+**"Il totale del documento non è quello del pagamento."** Il totale della fattura del socio non è l'importo pagato con quel versamento. Controlla il documento registrato in **Acquisti**, scheda **Documenti**: se l'hai registrato male, annullalo e registralo di nuovo; se la fattura del socio è sbagliata, chiedine una corretta.
 
 ## Vedi anche
 

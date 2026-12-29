@@ -99,7 +99,7 @@ Le sessioni aperte con la vecchia password si chiudono: la persona deve entrare 
 1. Nel menu della riga seleziona **Elimina utente**.
 2. Si apre **Elimina utente**: "Eliminare l'utente ...?". Conferma con **Elimina**. Compare "Utente ... eliminato".
 
-Un account con operazioni da conservare non si elimina: si disattiva. Sono le operazioni che il [Registro attività](/manuale/funzioni/controllo/registro-attivita/#conservazione) tiene per sempre, per esempio pesate, incassi e consegne, e le conferme del registro SIAN: chi le ha fatte deve restare legato a quei dati. Al passo 2, in quel caso:
+Un account con operazioni da conservare non si elimina: si disattiva. Sono le operazioni che il [Registro attività](/manuale/funzioni/controllo/registro-attivita/#conservazione) conserva come normative, per esempio pesate, incassi e consegne, e le conferme del registro SIAN: chi le ha fatte deve restare legato a quei dati. Al passo 2, in quel caso:
 
 - se l'account è attivo, si apre **Utente da disattivare**: "... ha operazioni da conservare e non si può eliminare: disattivarlo? Le sue sessioni vengono chiuse.". Conferma con **Disattiva**;
 - se l'account è già disattivato, compare "L'utente ha operazioni da conservare: si disattiva, non si elimina." e l'account resta com'è.

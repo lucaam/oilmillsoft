@@ -112,7 +112,7 @@ Per il produttore agricolo esonerato la fattura la emette il frantoio, al posto 
 1. Fai approvare il prezzo dell'assunzione, oppure dai un prezzo all'acquisto di olio.
 2. Dal menu, in **Clienti e vendite**, apri **Fatture elettroniche** e premi **Nuova fattura**.
 3. In **Che cosa fatturi** scegli **Autofattura acquisti**.
-4. Scegli il fornitore e le assunzioni approvate o gli acquisti di olio da autofatturare.
+4. Scegli il fornitore e le assunzioni approvate o gli acquisti di olio da autofatturare. L'elenco propone solo le assunzioni di tipo **Acquisto**: un **Conferimento del socio** si paga con la liquidazione della cooperativa e le **Olive proprie** non si pagano.
 5. Prosegui come per ogni fattura elettronica (vedi [Fatture elettroniche](/manuale/funzioni/vendite/fatture-elettroniche/)).
 
 Il programma emette una TD01 nella serie delle autofatture, con l'IVA alle percentuali di compensazione di olive e olio. Le percentuali non sono precaricate: senza, l'autofattura è rifiutata con "Percentuale di compensazione da impostare: la inserisce un amministratore in Regole amministrative, scheda Conformità (Soglie di legge).". Le inserisce un amministratore, dopo aver sentito il commercialista: vedi [Impostare una percentuale di compensazione](/manuale/amministrazione/soglie-normative/#impostare-una-percentuale-di-compensazione).

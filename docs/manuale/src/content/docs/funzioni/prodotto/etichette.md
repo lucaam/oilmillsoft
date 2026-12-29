@@ -186,7 +186,7 @@ Per stampare con i dati nuovi, fai una **Nuova stampa**.
 
 La stampa è rifiutata con "Mancano dati obbligatori dell'etichetta: ..." quando manca uno di questi dati:
 - **Campagna e TMC**: il lotto non ha la TMC. Indicala in **TMC del lotto**, nel riquadro **Dati del lotto …** del modulo della stampa, e salvala (vedi [La TMC e i valori massimi del lotto](#la-tmc-e-i-valori-massimi-del-lotto));
-- **Categoria del lotto**: il lotto è "in attesa di classificazione". Prende la categoria quando classifichi l'olio della sua botte, se è stato confezionato dopo l'ultimo carico della botte e non oltre il giorno della classificazione (vedi [Prodotto finito](/manuale/funzioni/prodotto/prodotto-finito/#regole-e-controlli) e [Confezionamento](/manuale/funzioni/prodotto/confezionamento/#categoria-dellolio));
+- **Categoria del lotto**: il lotto è "in attesa di classificazione". Prende la categoria quando classifichi l'olio della sua botte, se è stato confezionato dopo l'ultimo carico della botte e non oltre il giorno della classificazione, e torna in attesa se quella classificazione viene stornata (vedi [Prodotto finito](/manuale/funzioni/prodotto/prodotto-finito/#regole-e-controlli) e [Confezionamento](/manuale/funzioni/prodotto/confezionamento/#categoria-dellolio));
 - **Testo della categoria** o **Testo dell'origine**: nessun testo attivo per quel codice;
 - **Responsabile**: mancano ragione sociale e indirizzo del frantoio, oppure nome e indirizzo del cliente. Un lotto del frantoio non ha un cliente da indicare: usa **Il frantoio**;
 - **Condizioni di conservazione**: l'articolo non le ha (Reg. UE 2022/2104 art. 5 par. 1 e art. 7);

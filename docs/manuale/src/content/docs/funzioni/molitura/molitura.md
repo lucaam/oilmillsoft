@@ -240,8 +240,8 @@ Ogni riga nasce come bozza: chi ha il permesso della regola **Chi conferma** (pe
   **Avanza…** alcune partite non partono, il riepilogo resta aperto con **Partite non avviate** e
   il testo della resa è nel riquadro **Avvisi**, con il numero e il proprietario della partita.
   Serve a trovare gli errori di battitura, per esempio litri scritti al posto dei kg.
-- Le due rese le cambia un amministratore. Un campo vuoto toglie quel limite: con tutti e due vuoti
-  il programma non controlla la resa.
+- Le due rese le cambia un amministratore. La minima non può superare la massima. Un campo vuoto
+  toglie quel limite: con tutti e due vuoti il programma non controlla la resa.
 - Il programma rifiuta l'olio solo oltre 999 litri per kg di olive (per esempio grammi scritti al
   posto dei kg). Controlla la resa che compare sotto il campo prima di salvare. Un valore sbagliato
   si cambia con **Modifica litri** finché l'olio non è bloccato, poi con **Correggi olio**.

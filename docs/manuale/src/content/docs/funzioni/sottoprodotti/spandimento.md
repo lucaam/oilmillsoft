@@ -180,7 +180,8 @@ della sansa che si possono collegare:
 
 - con la destinazione **Reimpiego nell'impresa** o **Spandimento su terreni di terzi**;
 - non stornate;
-- non collegate a un altro spandimento;
+- non collegate a uno spandimento non annullato: l'uscita di uno spandimento annullato si sceglie
+  di nuovo;
 - tra le ultime 100 uscite registrate.
 
 Ogni voce mostra il giorno, i kg e la destinazione. Lo spandimento non fa uscire la sansa dal suo
@@ -202,8 +203,8 @@ e vanno ripetute a ogni spandimento. Senza entrambe **Salva** resta disattivato.
 2. Scrivi il **Motivo**, almeno 10 caratteri, e conferma con **Annulla**.
 
 Compare "Spandimento annullato". Le acque tornano nel contenitore e lo spandimento resta nel
-registro come **Annullato**. Un'uscita di sansa collegata si può di nuovo stornare, ma non si
-collega a un altro spandimento.
+registro come **Annullato**, con la sua uscita di sansa. L'uscita torna libera: si può stornare,
+oppure collegare a un nuovo spandimento.
 
 ## Registrare un'ordinanza del sindaco
 
@@ -243,7 +244,7 @@ Il programma rifiuta lo spandimento quando:
 - il contenitore resterebbe senza acqua;
 - uno spandimento di sanse umide indica un contenitore delle acque;
 - l'uscita di sansa scelta è stornata, non è un'uscita per lo spandimento o è già collegata a un
-  altro spandimento, anche annullato;
+  altro spandimento non annullato;
 - mancano le dichiarazioni del giorno.
 
 Il programma avvisa soltanto quando:
@@ -306,10 +307,10 @@ separata per ogni comune.
 **"La comunicazione ha spandimenti registrati: annullali prima."** Annulla gli spandimenti, poi
 ritira la comunicazione.
 
-**"L'uscita di sansa è in uno spandimento registrato: va annullato prima."** L'uscita scelta era
-collegata a uno spandimento poi annullato: l'elenco la propone, ma un'uscita si collega a un solo
-spandimento, anche annullato. Scegli un'altra uscita oppure **Nessuna: non collegata al registro
-della sansa**.
+**"L'uscita di sansa è in uno spandimento registrato: va annullato prima."** Dopo l'apertura del
+modulo un altro spandimento ha preso la stessa uscita. Un'uscita si collega a un solo spandimento
+non annullato. Chiudi il modulo e riaprilo con **Nuovo spandimento**: l'elenco non la propone più.
+Scegli un'altra uscita oppure **Nessuna: non collegata al registro della sansa**.
 
 **"L'uscita di sansa è stata stornata."** L'uscita è stata stornata dopo l'apertura del modulo.
 Chiudi il modulo e riaprilo con **Nuovo spandimento**: l'elenco non la propone più.
