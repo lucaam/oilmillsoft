@@ -50,6 +50,29 @@ def test_omocodic_tax_code_is_valid_and_matches_the_person():
     assert tax_code_matches_person("RSSMRA80A01H50MM", "Mario", "Rossi", "1980-01-01")
 
 
+# the same cases as services/ingestion/tests/test_legacy_customers.py: the backend and the import never import each other, so the rule is
+# written twice and checked with one table (change both)
+TAX_CODE_CASES = [
+    ("RSSMRA80A01H501U", True),   # a person
+    ("rssmra80a01h501u", True),   # lower case
+    ("RSSMRA80A01H50MM", True),   # omocodia on one digit
+    ("RSSMRAUMALMHRMVX", True),   # omocodia on every digit
+    ("12345678903", True),        # a company's 11 digits
+    ("01234567897", True),
+    ("12345678901", False),       # wrong check digit
+    ("RSSMRA80A01H501A", False),  # wrong check character
+    ("1SSMRA80A01H501M", False),  # a digit in the surname, with its check character
+    ("RSSMRA80Z01H501Q", False),  # no month Z, with its check character
+    ("RSSMRA80A01H5O1I", False),  # O is not an omocodia letter, with its check character
+    ("RSSMRA80A01H501", False),   # 15 characters
+]
+
+
+@pytest.mark.parametrize(("code", "valid"), TAX_CODE_CASES)
+def test_the_tax_code_rule_is_the_import_s(code, valid):
+    assert is_valid_tax_code(code) is valid
+
+
 def test_company_with_numeric_tax_code_is_accepted(office_client):
     response = _post(office_client, {
         "full_name": "Frantoio Sociale Soc. Coop.", "tax_code": "12345678903", "vat_number": "12345678903",

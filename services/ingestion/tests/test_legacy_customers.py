@@ -5,6 +5,8 @@ import json
 import logging
 from types import SimpleNamespace
 
+import pytest
+
 from ingestion import legacy_customers as lc
 
 ROSSI = {
@@ -158,3 +160,26 @@ def test_the_numeric_fiscal_code_of_a_company_is_valid(capsys):
     assert errors == [] and payload["tax_code"] == "*********97"
     payloads, errors, _ = _dry_run(capsys, {**company, "CODFISCALE": "01234567890"})  # wrong check digit
     assert payloads == [] and errors[0]["validation_errors"] == ["Codice fiscale non valido: '01234567890'"]
+
+
+# the same cases as apps/backend/oilmill/tests/test_customers_registry.py: the backend and the import never import each other, so the rule is
+# written twice and checked with one table (change both)
+TAX_CODE_CASES = [
+    ("RSSMRA80A01H501U", True),   # a person
+    ("rssmra80a01h501u", True),   # lower case
+    ("RSSMRA80A01H50MM", True),   # omocodia on one digit
+    ("RSSMRAUMALMHRMVX", True),   # omocodia on every digit
+    ("12345678903", True),        # a company's 11 digits
+    ("01234567897", True),
+    ("12345678901", False),       # wrong check digit
+    ("RSSMRA80A01H501A", False),  # wrong check character
+    ("1SSMRA80A01H501M", False),  # a digit in the surname, with its check character
+    ("RSSMRA80Z01H501Q", False),  # no month Z, with its check character
+    ("RSSMRA80A01H5O1I", False),  # O is not an omocodia letter, with its check character
+    ("RSSMRA80A01H501", False),   # 15 characters
+]
+
+
+@pytest.mark.parametrize(("code", "valid"), TAX_CODE_CASES)
+def test_the_tax_code_rule_is_the_backend_s(code, valid):
+    assert lc.is_valid_codice_fiscale(code) is valid
