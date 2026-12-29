@@ -6879,6 +6879,9 @@ class EInvoice(models.Model):
         constraints = [
             models.UniqueConstraint(fields=["series", "year", "number"], condition=models.Q(number__isnull=False),
                                     name="uq_einvoice_number_per_series_year"),
+            # one live replacement of a discarded invoice (drafts._replaced holds the original's lock)
+            models.UniqueConstraint(fields=["replaces"], condition=models.Q(replaces__isnull=False) & ~models.Q(status="discarded"),
+                                    name="uq_einvoice_live_replacement"),
             models.CheckConstraint(condition=~models.Q(status="discarded") | models.Q(discarded_at__isnull=False),
                                    name="einvoice_discarded_at"),
             # a draft has no number; from the generation on it has its number, date, file and document

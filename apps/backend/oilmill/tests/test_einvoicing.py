@@ -737,6 +737,61 @@ def test_the_new_draft_of_the_partite_of_a_discarded_invoice_replaces_it(client,
     assert [row["id"] for row in client.get(f"{URL}{first.id}/").json()["replaced_by"]] == [second.id]
 
 
+def test_a_discarded_invoice_is_replaced_only_by_a_document_of_its_kind(office, mill):
+    customer = h.producer()
+    first = _discarded(customer)  # an ordinary invoice
+    h.compensation("6.40")
+    ticket = _molenda_partita(customer)
+    refused = _draft_api(office, {"source": "self_invoice", "ticket_id": ticket.id, "replaces_id": first.id})
+    assert (refused.status_code, refused.json().get("code"), refused.json().get("field")) == (
+        400, "replaces_kind_mismatch", "replaces_id")
+    lines = [{"description": "Molitura", "unit_price": "10.40", "vat_rate": "4.00"}]
+    original = h.generated(h.free_draft(customer, lines))
+    # a credit note is never replaced
+    EInvoice.objects.filter(pk=first.pk).update(document_type=EInvoice.TD04, corrects=original)
+    refused = _draft_api(office, {"source": "free", "customer_id": customer.id, "lines": lines, "replaces_id": first.id})
+    assert (refused.status_code, refused.json().get("code")) == (400, "replaces_kind_mismatch")
+
+
+def test_an_invoice_the_user_does_not_see_answers_as_one_that_does_not_exist(client, mill):
+    customer = h.company_customer()
+    lines = [{"description": "Molitura corretta", "unit_price": "10.40", "vat_rate": "4.00"}]
+    hidden = _discarded(customer)
+    live = h.generated(h.free_draft(customer, lines))
+    # both numbered in the members' series: an office user does not see them
+    EInvoice.objects.filter(pk__in=[hidden.pk, live.pk]).update(series=EInvoiceSeries.objects.get(code="AS"))
+    login(client, R.ROLE_OFFICE)
+    body = {"source": "free", "customer_id": customer.id, "lines": lines}
+    missing = post(client, URL, {**body, "replaces_id": 999999})
+    for invoice in (hidden, live):
+        refused = post(client, URL, {**body, "replaces_id": invoice.id})
+        assert (refused.status_code, refused.json()) == (missing.status_code, missing.json()) == (
+            400, {"detail": "Fattura da sostituire non trovata.", "code": "invalid_id", "field": "replaces_id"})
+    assert not EInvoice.objects.filter(replaces=hidden).exists()
+    login(client, R.ROLE_ADMIN)  # cooperative.settlement: it sees them
+    assert post(client, URL, {**body, "replaces_id": live.id}).json()["code"] == "replaces_not_discarded"
+    assert post(client, URL, {**body, "replaces_id": hidden.id}).status_code == 201
+
+
+@pytest.mark.django_db(transaction=True)
+def test_two_drafts_made_together_never_replace_the_same_invoice(monkeypatch):
+    from oilmill.services.einvoicing.common import EInvoiceError
+    from oilmill.tests.lock_helpers import interleave
+
+    h.reseed()
+    h.configure_mill()
+    customer = h.company_customer()
+    first = _discarded(customer)
+    body = {"source": "free", "customer_id": customer.id, "replaces_id": first.id,
+            "lines": [{"description": "Molitura corretta", "unit_price": "10.40", "vat_rate": "4.00"}]}
+    points = [(drafts, "_replaced")]
+    result = interleave(monkeypatch, ("first", lambda: drafts.create(dict(body), actor=None), points),
+                        ("second", lambda: drafts.create(dict(body), actor=None), points), refusals=(EInvoiceError,))
+    assert result["errors"] == [], result
+    assert (result["outcomes"], result["overlap"]) == ({"first": "ok", "second": "already_replaced"}, "follower_waiting")
+    assert EInvoice.objects.filter(replaces=first).count() == 1
+
+
 def test_a_draft_names_the_discarded_invoice_it_replaces(client, mill):
     customer = h.company_customer()
     first = _discarded(customer)

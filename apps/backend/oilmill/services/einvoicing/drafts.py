@@ -31,7 +31,7 @@ from ...models import (
     QueueTicket,
     UserProfile,
 )
-from ...permissions import CAPABILITIES
+from ...permissions import CAPABILITIES, has_capability
 from .. import credits, pricing, staff_alerts, thresholds
 from ..audit import record as audit
 from ..common import quantize, text, user_or_none
@@ -41,6 +41,7 @@ from .common import (
     GRAM,
     MAX_QUANTITY,
     MAX_UNIT_PRICE,
+    MEMBER_CAPABILITY,
     MEMBER_SERIES,
     PRICE_STEP,
     ZERO,
@@ -1013,7 +1014,7 @@ def create(data, *, actor):
             raise EInvoiceError(400, "lines_required", "Niente da fatturare: nessuna riga con un importo.")
         einvoice.series = series_for(data.get("series"), einvoice.document_type, self_invoice=einvoice.self_invoice,
                                      member=_for_member(einvoice))
-        einvoice.replaces = _replaced(data, einvoice, lines)
+        einvoice.replaces = _replaced(data, einvoice, lines, actor=actor)
         if einvoice.issued_on is None:
             einvoice.issued_on = default_date(einvoice, lines)
         lines, warnings = apply_amounts(einvoice, lines, policy)
@@ -1036,12 +1037,29 @@ def _not_replaced():
     return ~Exists(EInvoice.objects.filter(replaces_id=OuterRef("pk")).exclude(status=EInvoice.STATUS_DISCARDED))
 
 
-def _replaced(data, einvoice, lines):
-    """The discarded invoice the new draft replaces: ``replaces_id``, else the only discarded invoice of
+def _locked_original(pk):
+    # the original under its lock: two drafts made together never both replace it
+    return EInvoice.objects.select_for_update(of=("self",)).select_related("series").filter(pk=pk).first()
+
+
+def _hidden(original, actor) -> bool:
+    """An invoice on a member's behalf for one without cooperative.settlement (views.einvoicing.visible)."""
+    if has_capability(actor, MEMBER_CAPABILITY):
+        return False
+    return original.source == EInvoice.SOURCE_MEMBER_SETTLEMENT or original.series.code == MEMBER_SERIES
+
+
+def _live_replacement(original):
+    return EInvoice.objects.filter(replaces=original).exclude(status=EInvoice.STATUS_DISCARDED).first()
+
+
+def _replaced(data, einvoice, lines, *, actor):
+    """The discarded invoice the new draft replaces, locked: ``replaces_id``, else the only discarded invoice of
     the customer, not replaced yet, that billed the same operations; None."""
     if data.get("replaces_id") not in (None, ""):
-        original = EInvoice.objects.filter(pk=parse_id(data["replaces_id"], "replaces_id")).first()
-        if original is None:
+        original = _locked_original(parse_id(data["replaces_id"], "replaces_id"))
+        # one the user does not see answers as one that does not exist, before any other check (no hint it exists)
+        if original is None or _hidden(original, actor):
             raise EInvoiceError(400, "invalid_id", "Fattura da sostituire non trovata.", field="replaces_id")
         if original.status != EInvoice.STATUS_DISCARDED:
             raise EInvoiceError(409, "replaces_not_discarded", "Si sostituisce solo una fattura scartata.",
@@ -1049,7 +1067,11 @@ def _replaced(data, einvoice, lines):
         if original.customer_id != einvoice.customer_id:
             raise EInvoiceError(400, "replaces_customer_mismatch", "La fattura da sostituire è di un altro cliente.",
                                 field="replaces_id")
-        replacement = EInvoice.objects.filter(replaces=original).exclude(status=EInvoice.STATUS_DISCARDED).first()
+        if original.document_type == EInvoice.TD04 or original.self_invoice != einvoice.self_invoice:
+            raise EInvoiceError(400, "replaces_kind_mismatch",
+                                "Una fattura si sostituisce con un documento dello stesso tipo, mai una nota di credito.",
+                                field="replaces_id")
+        replacement = _live_replacement(original)
         if replacement is not None:
             raise EInvoiceError(409, "already_replaced", "La fattura scartata ha già una fattura che la sostituisce.",
                                 field="replaces_id", einvoice_id=replacement.id)
@@ -1064,9 +1086,15 @@ def _replaced(data, einvoice, lines):
             billed |= Q(**{field: getattr(einvoice, field)})
     if not billed:
         return None
-    found = list(EInvoice.objects.filter(billed, status=EInvoice.STATUS_DISCARDED, customer_id=einvoice.customer_id)
-                 .filter(_not_replaced()).distinct().order_by("id")[:2])
-    return found[0] if len(found) == 1 else None
+    candidates = EInvoice.objects.filter(billed, status=EInvoice.STATUS_DISCARDED, customer_id=einvoice.customer_id,
+                                         self_invoice=einvoice.self_invoice).exclude(document_type=EInvoice.TD04)
+    if not has_capability(actor, MEMBER_CAPABILITY):
+        candidates = candidates.exclude(source=EInvoice.SOURCE_MEMBER_SETTLEMENT).exclude(series__code=MEMBER_SERIES)
+    found = list(candidates.filter(_not_replaced()).distinct().order_by("id").values_list("id", flat=True)[:2])
+    if len(found) != 1:
+        return None
+    original = _locked_original(found[0])
+    return original if _live_replacement(original) is None else None
 
 
 def default_deferred_date(lines):

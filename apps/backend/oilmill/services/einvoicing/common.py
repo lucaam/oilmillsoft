@@ -24,6 +24,7 @@ REASON_MIN_LENGTH = 10
 REASON_MAX_LENGTH = 200
 # the series of the invoices on a member's behalf (art. 34 c. 7 DPR 633/72), seen only by cooperative.settlement
 MEMBER_SERIES = "AS"
+MEMBER_CAPABILITY = "cooperative.settlement"
 
 
 class EInvoiceError(DomainError):

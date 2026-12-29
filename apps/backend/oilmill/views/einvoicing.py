@@ -32,7 +32,7 @@ from ..services import archive
 from ..services.audit import record as audit
 from ..services.common import text, username
 from ..services.einvoicing import amounts, courtesy, drafts, issue, rt, starts, tables
-from ..services.einvoicing.common import MEMBER_SERIES, EInvoiceError, iso, price_text, quantity_text
+from ..services.einvoicing.common import MEMBER_CAPABILITY, MEMBER_SERIES, EInvoiceError, iso, price_text, quantity_text
 from .archive import ProtectedFileView, no_store
 from .common import int_param, paginate_rows, request_body
 from .credits import document_brief
@@ -44,7 +44,6 @@ EINVOICE_PROJECTION = ("id", "status", "document_type", "source", "series", "yea
                        "total_amount", "fiscal_document_id", "warnings", "linked_payment_ids")
 RT_PROJECTION = ("id", "kind", "rt_document_kind", "number", "issued_on", "amount", "warnings")
 LIST_STATUSES = {code for code, _label in EInvoice.STATUS_CHOICES}
-MEMBER_CAPABILITY = "cooperative.settlement"
 
 
 def _error(exc):
