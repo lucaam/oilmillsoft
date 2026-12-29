@@ -21,6 +21,8 @@ export const emptyForm = Object.freeze({
   // an olive trader, whose deliveries need the time of the first acquisition from the growers
   // (DM MASAF 18/9/2024); read and written by the STAFF
   is_olive_trader: false,
+  // an operator of the oil sector buys bulk oil without a SIAN code (STAFF)
+  is_oil_operator: false,
 })
 
 // Fields of the form, plus the two groups ("at least one of"): the keys of the errors.
@@ -123,6 +125,7 @@ export function buildPayload(form) {
     conferitore: text(form.conferitore).trim().toUpperCase(),
     is_member: Boolean(form.is_member),
     is_olive_trader: Boolean(form.is_olive_trader),
+    is_oil_operator: Boolean(form.is_oil_operator),
   }
   const number = text(form.customer_number).trim()
   if (number) payload.customer_number = number

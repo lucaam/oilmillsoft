@@ -261,6 +261,23 @@ describe('saving', () => {
     await waitFor(() => expect(undoStore.getLastAction()).toMatchObject({ undo: { body: { is_olive_trader: false } } }))
   })
 
+  // TRADE: the oil operator flag of CustomerSerializer (STAFF), a box sent as a changed field
+  it('marks a company as an oil operator with its box and sends only that field', async () => {
+    routes['GET /customers/'] = () => json({ results: [{ ...CUSTOMER, is_oil_operator: false }, COMPANY], next: null })
+    routes['PATCH /customers/7/'] = () => json({ ...CUSTOMER, is_oil_operator: true, version: 4 }, 200, { ETag: '"4"' })
+    renderPage()
+    const panel = await openEdit()
+    const operator = within(panel).getByRole('checkbox', { name: "Operatore dell'olio" })
+    expect(operator).toBe(field(panel, 'is_oil_operator'))
+    expect(within(panel).getByText('Può comprare olio sfuso anche senza codice SIAN.')).toBeInTheDocument()
+    expect(operator).not.toBeChecked()
+    fireEvent.click(operator)
+    fireEvent.click(saveButton(panel))
+    await waitFor(() => expect(writes()).toHaveLength(1))
+    expect(writes()[0]).toMatchObject({ method: 'PATCH', path: '/customers/7/', body: { is_oil_operator: true } })
+    expect(Object.keys(writes()[0].body)).toEqual(['is_oil_operator'])
+  })
+
   it('says what the record misses, apart from what is wrong, and nothing for a complete one', async () => {
     renderPage()
     const panel = await openEdit()
@@ -312,11 +329,12 @@ describe('saving', () => {
     expect(await screen.findByTestId('customer-merge-modal')).toHaveTextContent('Unisci un doppione a C0007')
   })
 
-  it('hides the olive trader switch from a customer the server sends without the field', async () => {
+  it('hides the olive trader and oil operator flags from a customer the server sends without their fields', async () => {
     renderPage()
     const panel = await openEdit()
     expect(field(panel, 'is_member')).not.toBeNull()
     expect(field(panel, 'is_olive_trader')).toBeNull()
+    expect(field(panel, 'is_oil_operator')).toBeNull()
   })
 
   it('a tax code of 15 characters stays in the form and nothing is sent (F2)', async () => {

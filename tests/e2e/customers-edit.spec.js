@@ -2,6 +2,7 @@ const { test, expect } = require('@playwright/test')
 const { apiAs, login } = require('./authHelper')
 const { dumpIndexedDb, goOffline, goOnline } = require('./helpers/offline')
 const { TEST_TAX_CODE, customerApi, form, formField, openEdit, recordWrites, reloadShowing, row, showRow, withCustomer } = require('./helpers/customers')
+const { api } = require('./helpers/fase2')
 
 // Editing a customer (fase-2-ux-offline.md §4.2): F2 from the flyout and from a cell, with the
 // rules checked before any request; E6 the undo of both; F4 a change made meanwhile by another
@@ -218,5 +219,24 @@ test.describe('Modifica dei clienti', () => {
         await office.dispose()
       }
     }, ['email'])
+  })
+
+  test('TRADE: la casella «Operatore dell\'olio» si salva da sola, come campo cambiato', async ({ page }) => {
+    // a customer of its own: the seed's are the other tests'
+    const customer = await api(page).createCustomer('F2OPR', VALID)
+    expect(customer.is_oil_operator).toBe(false)
+    await openEdit(page, customer.customer_number)
+    const box = formField(page, 'is_oil_operator')
+    await expect(box).not.toBeChecked()
+    await box.check()
+    const saved = page.waitForResponse(customerPatch(customer.id))
+    await page.locator('[data-test-subj="customer-form-save"]').click()
+    const response = await saved
+    expect(response.status(), await response.text()).toBe(200)
+    expect(response.request().postDataJSON()).toEqual({ is_oil_operator: true })
+    await expect(form(page)).toHaveCount(0)
+    expect(await customerApi(page.request).get(customer.id)).toMatchObject({ is_oil_operator: true })
+    await openEdit(page, customer.customer_number)
+    await expect(formField(page, 'is_oil_operator')).toBeChecked()
   })
 })
