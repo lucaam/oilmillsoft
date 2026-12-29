@@ -93,4 +93,11 @@ Riporta:
 - se hai spostato i file, dove.
 
 ## Lingua dei campi data
-I campi data nativi (`<input type="date">`) seguono la lingua dell'interfaccia del browser, non il `locale` del contesto: con solo `locale: 'it-IT'` escono come `mm/dd/yyyy`. Lo spec generato avvia il browser con `LANG=it_IT.UTF-8` e `LANGUAGE=it_IT:it` (`launchOptions.env`). Verificato il 2026-12-29 con Playwright 1.60: `--lang=it-IT` tra gli argomenti di lancio non basta, e `LANG` da solo nemmeno.
+I campi data nativi (`<input type="date">`) seguono la lingua dell'interfaccia del browser, non il `locale` del contesto: con solo `locale: 'it-IT'` escono come `mm/dd/yyyy`. Lo spec generato fa due cose:
+- avvia il browser con `LANG=it_IT.UTF-8` e `LANGUAGE=it_IT:it` (`launchOptions.env`);
+- usa il Chromium completo (`channel: 'chromium'`) invece della headless shell di default.
+
+Verificato il 2026-12-29 con Playwright 1.60:
+- `--lang=it-IT` tra gli argomenti di lancio non basta, e `LANG` da solo nemmeno;
+- con la headless shell un campo data compilato esce giusto (`29/12/2026`), ma un campo vuoto mostra `dd/mm/yyyy`;
+- con il Chromium completo un campo vuoto mostra `gg/mm/aaaa`.
