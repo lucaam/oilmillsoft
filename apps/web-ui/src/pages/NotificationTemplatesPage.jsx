@@ -87,6 +87,7 @@ export default function NotificationTemplatesPage({ user }) {
       help="notification_templates"
       actions={canCreate && (
         <Button
+          variant="filled"
           leftSection={<IconPlus size={16} />}
           disabled={loading || Boolean(error) || missing.length === 0}
           onClick={() => setEditing({ ...missing[0], subject: '', body: '', is_active: true, warnings: [] })}
@@ -233,7 +234,7 @@ function TemplateDrawer({ template: given, missing, titleOf, onClose, onSaved })
       footer={(
         <Group justify="flex-end" gap="sm">
           <Button variant="default" onClick={onClose} disabled={saving} data-test-subj="notice-template-cancel">{t('notices.cancel')}</Button>
-          <Button onClick={save} loading={saving} data-test-subj="notice-template-save">{t('notices.save')}</Button>
+          <Button variant="filled" onClick={save} loading={saving} data-test-subj="notice-template-save">{t('notices.save')}</Button>
         </Group>
       )}
     >

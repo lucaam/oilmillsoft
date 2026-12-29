@@ -444,7 +444,7 @@ export default function RevenueTodayPage({ user }) {
               <Group justify="flex-end" gap="sm">
                 <Button variant="default" onClick={closePrice} data-test-subj="revenue-price-cancel">{t('revenue_today.cancel')}</Button>
                 <OnlineOnly>
-                  <Button type="submit" loading={savingPrice} disabled={savingPrice || !priceValid} data-test-subj="revenue-price-save">
+                  <Button variant="filled" type="submit" loading={savingPrice} disabled={savingPrice || !priceValid} data-test-subj="revenue-price-save">
                     {t('revenue_today.apply_price')}
                   </Button>
                 </OnlineOnly>

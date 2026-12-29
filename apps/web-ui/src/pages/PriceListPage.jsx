@@ -104,7 +104,7 @@ function ListFormModal({ source, onClose, onSaved }) {
           <TextInput label={t('price_list.page.notes')} value={notes} onChange={(event) => setNotes(event.currentTarget.value)} data-test-subj="price-list-form-notes" />
           <Group justify="flex-end" gap="sm">
             <Button variant="default" onClick={onClose} disabled={busy} data-test-subj="price-list-form-cancel">{t('price_list.page.cancel')}</Button>
-            <Button type="submit" loading={busy} disabled={!valid} data-test-subj="price-list-form-save">{t('price_list.page.save')}</Button>
+            <Button variant="filled" type="submit" loading={busy} disabled={!valid} data-test-subj="price-list-form-save">{t('price_list.page.save')}</Button>
           </Group>
         </Stack>
       </form>
@@ -233,7 +233,7 @@ function ItemFlyout({ priceList, item, onClose, onSaved }) {
       ) : (
         <Button variant="default" onClick={onClose} data-test-subj="price-item-cancel">{t('price_list.page.cancel')}</Button>
       )}
-      <Button type="submit" form="price-item-form" loading={busy} disabled={!valid} data-test-subj="price-item-save">{t('price_list.page.save')}</Button>
+      <Button variant="filled" type="submit" form="price-item-form" loading={busy} disabled={!valid} data-test-subj="price-item-save">{t('price_list.page.save')}</Button>
     </Group>
   )
   const priceField = (field, label) => (
@@ -484,7 +484,7 @@ export default function PriceListPage({ user }) {
           {t('price_list.page.copy')}
         </Button>
       )}
-      <Button leftSection={<IconPlus size={16} />} onClick={() => setListForm({ source: null })} data-test-subj="price-list-new">{t('price_list.page.new')}</Button>
+      <Button variant="filled" leftSection={<IconPlus size={16} />} onClick={() => setListForm({ source: null })} data-test-subj="price-list-new">{t('price_list.page.new')}</Button>
     </>
   ) : null
 

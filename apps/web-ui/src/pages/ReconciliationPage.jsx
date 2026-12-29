@@ -299,7 +299,7 @@ function LinkTargetModal({ item, kind, onClose, onDone }) {
         <Group justify="flex-end" gap="sm">
           <Button variant="default" onClick={onClose} data-test-subj={`recon-link-${kind}-cancel`}>{t('credits.cancel')}</Button>
           <OnlineOnly>
-            <Button loading={busy} disabled={!selected} onClick={save} data-test-subj={`recon-link-${kind}-save`}>{t('reconciliation.link.save')}</Button>
+            <Button variant="filled" loading={busy} disabled={!selected} onClick={save} data-test-subj={`recon-link-${kind}-save`}>{t('reconciliation.link.save')}</Button>
           </OnlineOnly>
         </Group>
       </Stack>

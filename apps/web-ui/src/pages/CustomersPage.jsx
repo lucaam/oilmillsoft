@@ -477,7 +477,7 @@ export default function CustomersPage({ user }) {
             {t('customers.refresh')}
           </Button>
           {canManage && (
-            <Button leftSection={<IconPlus size={16} />} onClick={openCreate} data-test-subj="customers-new">{t('customers.form.new_customer')}</Button>
+            <Button variant="filled" leftSection={<IconPlus size={16} />} onClick={openCreate} data-test-subj="customers-new">{t('customers.form.new_customer')}</Button>
           )}
         </>
       )}

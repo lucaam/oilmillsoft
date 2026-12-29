@@ -274,7 +274,7 @@ export default function TanksPage({ user }) {
           {t(`tanks.new_${kind}`)}
         </Button>
       ))}
-      <Button leftSection={<IconPlus size={16} />} disabled={offline.disabled} onClick={openNewTank} data-test-subj="tanks-new">
+      <Button variant="filled" leftSection={<IconPlus size={16} />} disabled={offline.disabled} onClick={openNewTank} data-test-subj="tanks-new">
         {t('tanks.new_tank')}
       </Button>
     </>
@@ -283,7 +283,7 @@ export default function TanksPage({ user }) {
   const tankFooter = (
     <Group justify="flex-end" gap="sm">
       <Button variant="default" onClick={() => setFlyout(null)} disabled={saving} data-test-subj="tanks-form-cancel">{t('tanks.cancel')}</Button>
-      <Button onClick={handleCreateTank} loading={saving} disabled={offline.disabled} data-test-subj="tanks-form-save">{t('tanks.save_tank')}</Button>
+      <Button variant="filled" onClick={handleCreateTank} loading={saving} disabled={offline.disabled} data-test-subj="tanks-form-save">{t('tanks.save_tank')}</Button>
     </Group>
   )
 

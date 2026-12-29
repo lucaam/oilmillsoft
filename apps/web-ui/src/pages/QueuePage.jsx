@@ -622,7 +622,7 @@ export default function QueuePage({ user }) {
           {t('queue.board.advance_open')}
         </Button>
       </OnlineOnly>
-      <Button leftSection={<IconCirclePlus size={18} />} data-test-subj="queue-add-open" onClick={() => setAddOpen(true)}>
+      <Button variant="filled" leftSection={<IconCirclePlus size={18} />} data-test-subj="queue-add-open" onClick={() => setAddOpen(true)}>
         {t('queue.board.add_open', { count: visibleSuggestions.length })}
       </Button>
     </>

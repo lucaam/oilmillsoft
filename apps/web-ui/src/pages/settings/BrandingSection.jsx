@@ -118,7 +118,7 @@ function BrandingForm({ settings, onSaved }) {
         )}
         {withColors && <Colors colors={branding.colors} errors={fieldErrors} onChange={setColor} />}
         <Group justify="flex-end">
-          <Button type="submit" loading={saving} data-test-subj="admin-branding-save">{t('admin.branding.save')}</Button>
+          <Button variant="filled" type="submit" loading={saving} data-test-subj="admin-branding-save">{t('admin.branding.save')}</Button>
         </Group>
       </Stack>
     </form>

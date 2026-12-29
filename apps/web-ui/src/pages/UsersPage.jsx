@@ -325,7 +325,7 @@ export default function UsersPage({ user }) {
       help="users"
       actions={(
         <OnlineOnly>
-          <Button leftSection={<IconPlus size={16} />} onClick={() => { setShowCreate(true); setCreateError('') }} data-test-subj="users-new">
+          <Button variant="filled" leftSection={<IconPlus size={16} />} onClick={() => { setShowCreate(true); setCreateError('') }} data-test-subj="users-new">
             {t('users.new_user')}
           </Button>
         </OnlineOnly>
@@ -373,7 +373,7 @@ export default function UsersPage({ user }) {
             <Group justify="flex-end" gap="sm">
               <Button variant="default" onClick={closeCreate} disabled={saving} data-test-subj="users-create-cancel">{t('users.cancel')}</Button>
               <OnlineOnly>
-                <Button type="submit" form={CREATE_FORM_ID} loading={saving} data-test-subj="users-create-submit">{t('users.create_user')}</Button>
+                <Button variant="filled" type="submit" form={CREATE_FORM_ID} loading={saving} data-test-subj="users-create-submit">{t('users.create_user')}</Button>
               </OnlineOnly>
             </Group>
           )}
@@ -447,7 +447,7 @@ export default function UsersPage({ user }) {
             <Group justify="flex-end" gap="sm">
               <Button variant="default" onClick={closeRoleChange} data-test-subj="users-role-cancel">{t('users.cancel')}</Button>
               <OnlineOnly>
-                <Button disabled={!roleChanged || busy} loading={busy} onClick={handleRoleChange} data-test-subj="users-role-confirm">
+                <Button variant="filled" disabled={!roleChanged || busy} loading={busy} onClick={handleRoleChange} data-test-subj="users-role-confirm">
                   {t('users.confirm_role')}
                 </Button>
               </OnlineOnly>
@@ -479,7 +479,7 @@ export default function UsersPage({ user }) {
               <Group justify="flex-end" gap="sm">
                 <Button variant="default" onClick={closeReset} data-test-subj="users-reset-cancel">{t('users.cancel')}</Button>
                 <OnlineOnly>
-                  <Button type="submit" loading={busy} data-test-subj="users-reset-submit">{t('users.update_password')}</Button>
+                  <Button variant="filled" type="submit" loading={busy} data-test-subj="users-reset-submit">{t('users.update_password')}</Button>
                 </OnlineOnly>
               </Group>
             </Stack>

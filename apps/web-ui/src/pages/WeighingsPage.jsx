@@ -812,7 +812,7 @@ export default function WeighingsPage({ user }) {
         {t('weighings.refresh')}
       </Button>
       {perms.manage && (
-        <Button leftSection={<IconPlus size={16} />} onClick={() => setManual({ customerId: '' })} data-test-subj="manual-weighing-open">
+        <Button variant="filled" leftSection={<IconPlus size={16} />} onClick={() => setManual({ customerId: '' })} data-test-subj="manual-weighing-open">
           {t('weighings.manual_open')}
         </Button>
       )}

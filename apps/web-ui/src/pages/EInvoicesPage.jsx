@@ -56,7 +56,7 @@ export default function EInvoicesPage({ user }) {
         </Button>
       </OnlineOnly>
       <OnlineOnly showReason={false}>
-        <Button leftSection={<IconPlus size={16} />} onClick={() => setCreating({})} data-test-subj="einvoice-new-open">{t('einvoicing.page.new')}</Button>
+        <Button variant="filled" leftSection={<IconPlus size={16} />} onClick={() => setCreating({})} data-test-subj="einvoice-new-open">{t('einvoicing.page.new')}</Button>
       </OnlineOnly>
     </>
   ) : null

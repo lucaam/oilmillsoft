@@ -100,7 +100,7 @@ export default function WeightsEditor({ weighing, onSaved, onCancel }) {
           <Group gap="sm">
             <Button variant="default" onClick={onCancel} disabled={saving} data-test-subj="weighing-weights-cancel">{t('common.cancel')}</Button>
             <OnlineOnly>
-              <Button type="submit" leftSection={<IconDeviceFloppy size={16} />} loading={saving} disabled={!valid} data-test-subj="weighing-weights-save">
+              <Button variant="light" type="submit" leftSection={<IconDeviceFloppy size={16} />} loading={saving} disabled={!valid} data-test-subj="weighing-weights-save">
                 {t('weighings_lifecycle.weights_save')}
               </Button>
             </OnlineOnly>

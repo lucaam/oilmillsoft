@@ -98,7 +98,7 @@ function Section({ title, description, children }) {
 function SaveBar({ loading, disabled = false, label, testSubj }) {
   return (
     <Group justify="flex-end">
-      <Button type="submit" loading={loading} disabled={disabled} data-test-subj={testSubj}>{label}</Button>
+      <Button variant="filled" type="submit" loading={loading} disabled={disabled} data-test-subj={testSubj}>{label}</Button>
     </Group>
   )
 }

@@ -142,7 +142,7 @@ export default function ManualWeighingFlyout({ settings, initialCustomerId = '',
   const footer = (
     <Group justify="space-between" gap="sm" grow={big}>
       <Button variant="default" onClick={onClose} data-test-subj="manual-weighing-cancel">{t('common.cancel')}</Button>
-      <Button type="submit" form={FORM_ID} leftSection={<IconDeviceFloppy size={16} />} loading={busy || settings.loading} data-test-subj="manual-weighing-submit">
+      <Button variant="filled" type="submit" form={FORM_ID} leftSection={<IconDeviceFloppy size={16} />} loading={busy || settings.loading} data-test-subj="manual-weighing-submit">
         {t('weighings.manual_submit')}
       </Button>
     </Group>

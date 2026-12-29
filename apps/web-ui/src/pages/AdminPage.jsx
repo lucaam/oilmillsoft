@@ -76,7 +76,7 @@ function SaveBar({ loading, label, testSubj, children }) {
   return (
     <Group justify="flex-end" align="center" gap="md" wrap="wrap">
       {children}
-      <Button type="submit" loading={loading} data-test-subj={testSubj}>{label}</Button>
+      <Button variant="filled" type="submit" loading={loading} data-test-subj={testSubj}>{label}</Button>
     </Group>
   )
 }
