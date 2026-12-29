@@ -626,7 +626,7 @@ def test_a_tank_says_and_changes_what_oil_it_is_reserved_for(client):
 def test_the_sian_line_of_a_triangulation_names_its_principal_customer(client):
     p1 = tank()
     _buy(supplier("IT"), p1, "1000.00")
-    buyer, recipient = supplier("DE", regime="ordinary"), supplier("IT", regime="ordinary")
+    buyer, recipient = whp_buyer("DE"), whp_buyer("IT")
     sale = _sale(buyer, p1, "100.00", recipient_id=recipient.id)
     line = sian_helpers.line(sources.sale_key(sale.lines.get().id))
     _login(client, "office")
