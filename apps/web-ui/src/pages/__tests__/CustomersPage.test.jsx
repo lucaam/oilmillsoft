@@ -2,6 +2,7 @@ import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { renderUi } from '../../test/renderUi'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import undoStore from '../../lib/undoStore'
+import { earlierUndoIsBack, heldAnswer, registerEarlierUndo } from '../../test/undo'
 import { ConnectivityProvider } from '../../offline/ConnectivityProvider'
 import { objectStore } from '../../offline/db'
 import { resetNetworkForTests } from '../../offline/network'
@@ -373,6 +374,22 @@ describe('saving', () => {
     expect(post.body).toMatchObject({ last_name: 'Bianchi', first_name: 'Luca', tax_code: 'BNCLCU80A01H501X', street_number: '12' })
     for (const empty of ['email', 'mobile', 'birth_date', 'middle_name', 'customer_number']) expect(post.body).not.toHaveProperty(empty)
     expect(undoStore.getLastAction()).toMatchObject({ type: 'customer_create', description: 'Elimina il cliente C0009', undo: { endpoint: '/customers/9/', method: 'DELETE' } })
+  })
+
+  it('hides the undo before while an edit or a new customer is on its way, and gives it back when it is refused', async () => {
+    const refusal = () => json({ email: ['Inserisci un indirizzo email valido.'] }, 400)
+    const edit = heldAnswer()
+    routes['PATCH /customers/7/'] = () => edit.promise
+    registerEarlierUndo()
+    renderPage()
+    const panel = await openEdit()
+    type(field(panel, 'email'), 'mario@example.com')
+    fireEvent.click(saveButton(panel))
+    await waitFor(() => expect(writes()).toHaveLength(1))
+    expect(undoStore.getLastAction()).toBeNull()
+    await act(async () => edit.send(refusal()))
+    expect(await within(panel).findByTestId('customer-form-error')).toBeInTheDocument()
+    expect(earlierUndoIsBack()).toBe(true)
   })
 
   it('a refusal of the server stays in the form with the field, and leaves no undo', async () => {

@@ -1,6 +1,7 @@
 import { act, fireEvent, renderHook, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import undoStore from '../../../lib/undoStore'
+import { earlierUndoIsBack, heldAnswer, registerEarlierUndo } from '../../../test/undo'
 import { renderUi } from '../../../test/renderUi'
 import ProvenanceFlyout from '../ProvenanceFlyout'
 import QueueProvenanceBadges from '../QueueProvenanceBadges'
@@ -171,6 +172,19 @@ describe('ProvenanceFlyout', () => {
       endpoint: '/weighings/7/provenance/', method: 'PUT', ifMatch: 4,
       body: { cultivar_id: null, harvest_date: null, harvest_method: '', is_organic: false, certification: '', certification_name: '', parcels: [] },
     })
+  })
+
+  it('hides the undo before while the provenance is on its way, and gives it back when it is refused', async () => {
+    const answer = heldAnswer()
+    const reads = fetch.getMockImplementation()
+    fetch.mockImplementation((url, init = {}) => (String(url).includes('/weighings/7/provenance/') && init.method === 'PUT' ? answer.promise : reads(url, init)))
+    registerEarlierUndo()
+    show(<ProvenanceFlyout weighing={{ id: 7 }} user={{ role: 'office' }} onClose={vi.fn()} />)
+    fireEvent.click(await screen.findByTestId('prov-organic'))
+    fireEvent.click(screen.getByTestId('prov-save'))
+    await waitFor(() => expect(undoStore.getLastAction()).toBeNull())
+    answer.send(new Response(JSON.stringify({ detail: 'Provenienza non valida.', code: 'invalid_provenance' }), { status: 400, headers: { 'Content-Type': 'application/json' } }))
+    await waitFor(() => expect(earlierUndoIsBack()).toBe(true))
   })
 
   it('refuses locally a parcel without particella and never sends it', async () => {

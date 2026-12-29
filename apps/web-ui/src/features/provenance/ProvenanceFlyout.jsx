@@ -22,7 +22,7 @@ import { IconLock, IconPlus, IconRefresh, IconTrash } from '@tabler/icons-react'
 import { can } from '../../capabilities'
 import { ApiError, apiFetch, apiRequest, describeError } from '../../lib/api'
 import { formatDateTime, millToday } from '../../lib/format'
-import undoStore from '../../lib/undoStore'
+import undoStore, { withUndo } from '../../lib/undoStore'
 import OnlineOnly from '../../offline/OnlineOnly'
 import { DateField, ErrorAlert, FormDrawer, Notice } from '../../ui'
 import CultivarsModal from './CultivarsModal'
@@ -205,18 +205,21 @@ export default function ProvenanceFlyout({ weighing, user, onClose, onSaved }) {
     setSaveError('')
     const previous = payloadFromForm(formFromApi(loaded))
     try {
-      const { data } = await apiRequest(`/weighings/${weighing.id}/provenance/`, {
-        method: 'PUT', body: payloadFromForm(form), ifMatch: loaded.version,
+      const data = await withUndo(async () => {
+        const answer = (await apiRequest(`/weighings/${weighing.id}/provenance/`, {
+          method: 'PUT', body: payloadFromForm(form), ifMatch: loaded.version,
+        })).data
+        if (answer?.changed) {
+          // only after the server said ok: the header's undo puts the previous provenance back
+          undoStore.setLastAction({
+            type: 'provenance_put',
+            page: 'weighings',
+            description: t('provenance.undo_description', { id: weighing.id }),
+            undo: { endpoint: `/weighings/${weighing.id}/provenance/`, method: 'PUT', body: previous, ifMatch: answer.version },
+          })
+        }
+        return answer
       })
-      if (data?.changed) {
-        // only after the server said ok: the header's undo puts the previous provenance back
-        undoStore.setLastAction({
-          type: 'provenance_put',
-          page: 'weighings',
-          description: t('provenance.undo_description', { id: weighing.id }),
-          undo: { endpoint: `/weighings/${weighing.id}/provenance/`, method: 'PUT', body: previous, ifMatch: data.version },
-        })
-      }
       onSaved?.(data)
       onClose(true)
     } catch (error) {

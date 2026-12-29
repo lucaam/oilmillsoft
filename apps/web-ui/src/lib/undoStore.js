@@ -73,3 +73,15 @@ const undoStore = {
 }
 
 export default undoStore
+
+// An action that may register an undo after the server's answer: while it is on its way the undo
+// before is hidden, and it comes back if the action registers none (refused, cancelled, or
+// without an undo of its own). Resolves or rejects as `task` does.
+export async function withUndo(task) {
+  const restore = undoStore.suspend()
+  try {
+    return await task()
+  } finally {
+    restore()
+  }
+}

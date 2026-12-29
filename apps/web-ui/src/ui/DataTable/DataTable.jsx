@@ -59,6 +59,7 @@ function DataTableView({
   actions,
   bulkActions = NONE,
   selectable,
+  selection: chosen,
   toolbar,
   loading = false,
   skeletonRows = 8,
@@ -203,21 +204,25 @@ function DataTableView({
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  // --- selection: only with bulk actions, only of the rows the filters show ---
-  const selectionEnabled = (selectable ?? true) && bulkActions.length > 0
+  // --- selection: the page's (`selection`), or the table's for its bulk actions, of the rows the filters show ---
+  const selectionEnabled = Boolean(chosen) || ((selectable ?? true) && bulkActions.length > 0)
+  const chosenIds = chosen ? chosen.selected : selectedIds
   const selectedItems = useMemo(() => (
-    selectionEnabled && selectedIds.size ? sorted.filter((row) => selectedIds.has(idOf(row))) : NONE
-  ), [selectionEnabled, sorted, selectedIds, idOf])
+    !chosen && selectionEnabled && selectedIds.size ? sorted.filter((row) => selectedIds.has(idOf(row))) : NONE
+  ), [chosen, selectionEnabled, sorted, selectedIds, idOf])
   const clearSelection = useCallback(() => setSelectedIds(new Set()), [])
+  const changeSelection = (change) => (chosen ? chosen.onChange(change(chosen.selected)) : setSelectedIds(change))
   const selection = selectionEnabled ? {
-    selected: selectedIds,
-    onToggle: (id) => setSelectedIds((previous) => {
+    selected: chosenIds,
+    canSelect: chosen?.isSelectable ?? null,
+    notSelectableLabel: chosen?.notSelectableLabel ?? null,
+    onToggle: (id) => changeSelection((previous) => {
       const next = new Set(previous)
       if (next.has(id)) next.delete(id)
       else next.add(id)
       return next
     }),
-    onTogglePage: (ids) => setSelectedIds((previous) => {
+    onTogglePage: (ids) => changeSelection((previous) => {
       const next = new Set(previous)
       const all = ids.every((id) => next.has(id))
       ids.forEach((id) => (all ? next.delete(id) : next.add(id)))
@@ -495,6 +500,7 @@ function DataTableView({
           fittedSize={serverPages ? null : fittedSize}
           onPage={changePage}
           onPageSize={changePageSize}
+          testSubj={pagination?.testSubj}
         />
       )}
     </Stack>
@@ -528,8 +534,12 @@ function RoutedDataTable({ urlText, ...props }) {
 // width }, actions { name, icon, color, onClick, available, enabled }; onQueryChange gets
 // { text, chips, filters }.
 // A list the server pages: pagination={{ total, pageIndex, pageSize, onChange({ pageIndex,
-// pageSize }) }} with `items` the current page, and `sort` with onSortChange(sort) when the
-// server sorts (only the columns with `sortable` then sort).
+// pageSize }), testSubj? (the page buttons' prefix, data-table-page) }} with `items` the current
+// page, and `sort` with onSortChange(sort) when the server sorts (only the columns with
+// `sortable` then sort).
+// selection={{ selected (a Set of ids), onChange(Set), isSelectable(row), notSelectableLabel }}:
+// the page keeps the chosen rows for actions of its own (no bulkActions); a row isSelectable
+// refuses is shown disabled, with the label in a tooltip.
 // urlState: true (chips, filters, sort and page in the address) or { text: true } (the free
 // text too: never on lists with personal data). `data-test-subj` names the root (data-table).
 export default function DataTable({ urlState = false, ...props }) {

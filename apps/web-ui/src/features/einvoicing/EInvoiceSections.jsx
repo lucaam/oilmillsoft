@@ -1,9 +1,9 @@
 import { useTranslation } from 'react-i18next'
 import { Anchor, Box, Button, Group, List, Stack, Table, Text, TextInput, Title } from '@mantine/core'
 import { IconCircleCheck, IconDownload } from '@tabler/icons-react'
-import { formatDateTime, formatEuro } from '../../lib/format'
+import { formatDate, formatDateTime, formatEuro } from '../../lib/format'
 import { ErrorAlert, Notice, StatusBadge as Badge } from '../../ui'
-import { RECEIPT_TONES, STATUS_TONES, einvoiceLabel, formatDay, itemText, statusText, trimDecimal } from './einvoicingApi'
+import { RECEIPT_TONES, STATUS_TONES, einvoiceLabel, itemText, statusText, trimDecimal } from './einvoicingApi'
 
 // The read-only parts of the e-invoice's drawer: the checks, the lines, the VAT summary, the
 // transmissions and the SdI receipts, the linked documents.
@@ -265,7 +265,7 @@ export function LinksList({ einvoice, onOpen }) {
     const document = einvoice.fiscal_document
     rows.push(
       <List.Item key="fiscal" data-test-subj="einvoice-fiscal-document">
-        {t('einvoicing.links.fiscal_document', { number: document.number, date: formatDay(document.issued_on), amount: formatEuro(document.amount) })}{' '}
+        {t('einvoicing.links.fiscal_document', { number: document.number, date: formatDate(document.issued_on), amount: formatEuro(document.amount) })}{' '}
         <Badge size="sm" tone={document.voided ? 'neutral' : document.certifies ? 'success' : 'warning'}>
           {document.voided ? t('einvoicing.links.voided') : document.certifies ? t('einvoicing.links.certifies') : t('einvoicing.links.not_certifying')}
         </Badge>

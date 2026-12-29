@@ -318,6 +318,7 @@ export default function SianOperationsTab({ tab, user, policy, codes, campaigns,
       )}
 
       <SianOperationsTable
+        tableId={`sian-operations-${tab}`}
         items={items}
         total={data?.count ?? 0}
         loading={loading}
@@ -325,18 +326,17 @@ export default function SianOperationsTab({ tab, user, policy, codes, campaigns,
         pageSize={pageSize}
         onPage={(index, size) => { setPage(index); setPageSize(size) }}
         sort={sort}
-        onSort={(field, direction) => setSort({ field, direction })}
+        onSort={setSort}
         selectable={selectable}
         selectedIds={selectable ? selectedIds : null}
         onSelect={selectable ? setSelectedIds : null}
         onOpen={(line) => onOpen(line.id)}
         showChecks={tab !== 'sent'}
         showOutcome={tab === 'sent' || tab === 'all'}
+        outcomeView={tab === 'sent'}
         noItemsMessage={error
           ? t('sian.load_failed')
-          : loading && !data ? t('sian.loading') : (
-            <EmptyState compact icon={<IconFiles size={28} stroke={1.5} aria-hidden />} title={t(`sian.empty.${tab}`)} data-test-subj="sian-empty" />
-          )}
+          : <EmptyState compact icon={<IconFiles size={28} stroke={1.5} aria-hidden />} title={t(`sian.empty.${tab}`)} data-test-subj="sian-empty" />}
       />
 
       {askExport && (

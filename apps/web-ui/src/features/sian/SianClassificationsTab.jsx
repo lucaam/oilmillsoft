@@ -6,13 +6,11 @@ import { can } from '../../capabilities'
 import { apiFetch, onDataChanged } from '../../lib/api'
 import { formatDate, formatDateTime } from '../../lib/format'
 import OnlineOnly from '../../offline/OnlineOnly'
-import { CustomerPicker, EmptyState, ErrorAlert, ReasonModal, StatusBadge, notify } from '../../ui'
+import { CustomerPicker, DataTable, EmptyState, ErrorAlert, ReasonModal, StatusBadge, notify } from '../../ui'
 import useStockTanks from '../stock/useStockTanks'
-import ServerTable from './ServerTable'
 import SianClassifyFlyout from './SianClassifyFlyout'
 import { PAGE_SIZE, REASON_MAX, REASON_MIN, STATUS_TONES, categoryText, classificationsQuery, kgText, paths, sianErrorText, tankText, useIdempotentSend } from './sianApi'
 
-const PAGE_SIZES = [25, 50, 100]
 // the filters of the tab in the address (?tank_id= is the tank view's link)
 export const CLASSIFICATION_KEYS = Object.freeze(['tank_id', 'owner', 'active'])
 const ACTIVE_FILTERS = ['', 'true', 'false']
@@ -201,25 +199,17 @@ export default function SianClassificationsTab({ user, policy, params, setParams
         </ErrorAlert>
       )}
 
-      <ServerTable
+      <DataTable
         caption={t('sian.classifications.caption')}
         items={items}
-        total={data?.count ?? 0}
         columns={columns}
         loading={loading}
-        page={page}
-        pageSize={pageSize}
-        pageSizes={PAGE_SIZES}
-        onPage={(index, size) => {
-          setPage(index)
-          setPageSize(size)
-        }}
+        searchable={false}
+        pagination={{ total: data?.count ?? 0, pageIndex: page, pageSize, onChange: (next) => { setPage(next.pageIndex); setPageSize(next.pageSize) } }}
         rowProps={(item) => ({ 'data-test-subj': `sian-classification-row-${item.id}` })}
         noItemsMessage={error
           ? t('sian.classifications.load_failed')
-          : loading && !data ? t('sian.loading') : (
-            <EmptyState compact icon={<IconTag size={28} stroke={1.5} aria-hidden />} title={t('sian.classifications.empty')} data-test-subj="sian-classifications-empty" />
-          )}
+          : <EmptyState compact icon={<IconTag size={28} stroke={1.5} aria-hidden />} title={t('sian.classifications.empty')} data-test-subj="sian-classifications-empty" />}
         data-test-subj="sian-classifications"
       />
 

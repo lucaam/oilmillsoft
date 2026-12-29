@@ -4,7 +4,7 @@ import { useNavigate } from 'react-router-dom'
 import { Box, Button, Group, NativeSelect, Stack, Text, Title } from '@mantine/core'
 import { IconArrowMerge, IconArrowRight, IconCirclePlus } from '@tabler/icons-react'
 import { can } from '../../capabilities'
-import undoStore from '../../lib/undoStore'
+import undoStore, { withUndo } from '../../lib/undoStore'
 import { useOnlineOnly } from '../../offline/OnlineOnly'
 import { DataTable, ErrorAlert, StatusBadge, notify } from '../../ui'
 import { attachToOwnPartita, createOwnPartita, errorText, loadIntakes, loadOwnTickets, paths } from './purchasesApi'
@@ -33,7 +33,7 @@ export default function OwnPartiteTab({ user }) {
   const activeOnly = tickets.raw?.complete === false
   const queued = useMemo(() => own.filter((ticket) => ticket.status === 'queued'), [own])
 
-  const create = async (selected, clear) => {
+  const create = (selected, clear) => withUndo(async () => {
     setError(null)
     const body = { intake_ids: selected.map((item) => item.id) }
     const result = await write.run(paths.partite, body, (idempotencyKey) => createOwnPartita(body, { idempotencyKey }))
@@ -54,7 +54,7 @@ export default function OwnPartiteTab({ user }) {
     }
     free.reload()
     tickets.reload()
-  }
+  })
 
   const attach = async (selected, clear) => {
     if (!target) return

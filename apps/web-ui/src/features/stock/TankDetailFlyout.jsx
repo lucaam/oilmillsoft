@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Box, Button, Group, List, Progress, SimpleGrid, Stack, Text, Title } from '@mantine/core'
+import { Box, Button, Group, List, Progress, Stack, Text, Title } from '@mantine/core'
 import { IconAlertTriangle, IconArrowBackUp, IconRefresh } from '@tabler/icons-react'
 import { can } from '../../capabilities'
 import { apiFetch, describeError, nextPagePath } from '../../lib/api'
-import { formatDateTime, formatPercent, toNumber } from '../../lib/format'
+import { formatDate, formatDateTime, formatPercent, toNumber } from '../../lib/format'
 import { useOnlineOnly } from '../../offline/OnlineOnly'
-import { ConfirmModal, DataTable, ErrorAlert, FormDrawer, StatusBadge, notify } from '../../ui'
+import { ConfirmModal, DataTable, DetailList, ErrorAlert, FormDrawer, StatusBadge, notify } from '../../ui'
 import SianTankClassificationsLink from '../sian/SianTankClassificationsLink'
 import TankQualificationBadge, { originLabel } from './TankQualificationBadge'
 import ReverseMovementModal from './ReverseMovementModal'
@@ -142,7 +142,7 @@ export default function TankDetailFlyout({ tank, user, refreshKey = 0, onClose, 
     [t('tanks.material'), tank.material || '—'],
     [t('tanks.location'), tank.location || '—'],
     [t('tanks.notes'), tank.notes || '—'],
-  ]
+  ].map(([title, description]) => ({ title, description }))
   const footer = (
     <Group justify="space-between" gap="sm">
       <Button variant="default" onClick={onClose} data-test-subj="tanks-detail-close">{t('tanks.close')}</Button>
@@ -168,7 +168,7 @@ export default function TankDetailFlyout({ tank, user, refreshKey = 0, onClose, 
       {(retired || (tank.origins || []).length > 0) && (
         <Group gap="xs">
           {retired && (
-            <StatusBadge data-test-subj="tanks-detail-retired">{t('tanks.retired_since', { date: formatDateTime(tank.retired_at, { dateStyle: 'short' }) })}</StatusBadge>
+            <StatusBadge data-test-subj="tanks-detail-retired">{t('tanks.retired_since', { date: formatDate(tank.retired_at) })}</StatusBadge>
           )}
           <TankQualificationBadge tank={tank} />
         </Group>
@@ -182,14 +182,7 @@ export default function TankDetailFlyout({ tank, user, refreshKey = 0, onClose, 
           <Progress.Section value={fill} color={fillColor(fill)} aria-label={t('tanks.fill_aria', { tank: label })} />
         </Progress.Root>
       </Stack>
-      <SimpleGrid cols={2} spacing="xs" verticalSpacing={4} component="dl" m={0}>
-        {details.map(([title, value]) => (
-          <Box key={title} display="contents">
-            <Text component="dt" size="sm" c="dimmed">{title}</Text>
-            <Text component="dd" size="sm" m={0}>{value}</Text>
-          </Box>
-        ))}
-      </SimpleGrid>
+      <DetailList items={details} />
       {(tank.warnings || []).length > 0 && (
         <Box data-test-subj="tanks-detail-warnings">
           <Text size="sm" fw={600}>{t('tanks.warnings')}</Text>

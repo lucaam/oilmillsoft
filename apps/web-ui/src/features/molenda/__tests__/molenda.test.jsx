@@ -3,13 +3,13 @@ import UiProvider from '../../../ui/UiProvider'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('../../../notifications/NotificationProvider', async () => {
-  const { addToast } = await import('../../../pages/queue/__tests__/testToasts')
+  const { addToast } = await import('../../../test/toasts')
   return { useNotificationContext: () => ({ addToast }) }
 })
 
 import undoStore from '../../../lib/undoStore'
 import DeliveryButton from '../DeliveryButton'
-import { clearToasts, toastWith } from '../../../pages/queue/__tests__/testToasts'
+import { clearToasts, findToast } from '../../../test/toasts'
 
 const json = (body, status = 200) => ({ ok: status < 400, status, headers: new Headers(), json: async () => body })
 const as = (role) => ({ role, username: `e2e.${role}` })
@@ -173,7 +173,7 @@ describe('DeliveryButton', () => {
     expect(posts()).toHaveLength(1)
     expect(posts()[0].body).toEqual({ payment_mode: 'oil', tank_id: 5 })
     expect(posts()[0].key).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4/)
-    expect(await toastWith('Consegna della partita #12 registrata')).toHaveAttribute('data-toast-color', 'green')
+    expect(await findToast('Consegna della partita #12 registrata')).toHaveAttribute('data-toast-color', 'green')
     expect(undoStore.getLastAction()).toBeNull() // a delivery is undone on the card, never with the undo
     expect(screen.queryByTestId('delivery-modal')).toBeNull()
   })
@@ -433,7 +433,7 @@ describe('DeliveryButton', () => {
     fireEvent.click(screen.getByTestId('delivery-undo'))
     fireEvent.click(await screen.findByTestId('confirmModalConfirmButton'))
     await waitFor(() => expect(onChanged).toHaveBeenCalledTimes(1))
-    expect(await toastWith('Consegna della partita #12 annullata: la partita era già ritirata e resta ritirata')).toHaveAttribute('data-toast-color', 'green')
+    expect(await findToast('Consegna della partita #12 annullata: la partita era già ritirata e resta ritirata')).toHaveAttribute('data-toast-color', 'green')
   })
 
   it('says how much is allocated to the credit, an advance among it, when the undo is refused (409 credit_has_payments)', async () => {
@@ -444,7 +444,7 @@ describe('DeliveryButton', () => {
     wrap(<DeliveryButton ticket={settled} user={as('office')} onChanged={onChanged} />)
     fireEvent.click(screen.getByTestId('delivery-undo'))
     fireEvent.click(await screen.findByTestId('confirmModalConfirmButton'))
-    expect(await toastWith('Alla partita sono imputati 30,00\u00a0€ di incassi, anche acconti: togli le imputazioni dal conto del cliente, poi annulla la consegna.'))
+    expect(await findToast('Alla partita sono imputati 30,00\u00a0€ di incassi, anche acconti: togli le imputazioni dal conto del cliente, poi annulla la consegna.'))
       .toHaveAttribute('data-toast-color', 'red')
     expect(onChanged).not.toHaveBeenCalled()
   })
@@ -457,7 +457,7 @@ describe('DeliveryButton', () => {
     wrap(<DeliveryButton ticket={settled} user={as('office')} onChanged={onChanged} />)
     fireEvent.click(screen.getByTestId('delivery-undo'))
     fireEvent.click(await screen.findByTestId('confirmModalConfirmButton'))
-    expect(await toastWith('Il ritiro è nel DDT 12/2026 del 20/11/26: annulla prima il DDT in Confezionamento, poi la consegna.'))
+    expect(await findToast('Il ritiro è nel DDT 12/2026 del 20/11/26: annulla prima il DDT in Confezionamento, poi la consegna.'))
       .toHaveAttribute('data-toast-color', 'red')
     expect(requests.filter((request) => request.url.includes('/delivery-notes/')).map((request) => request.url.replace(/^.*\/api\/v1/, ''))).toEqual(['/delivery-notes/5/'])
     expect(onChanged).not.toHaveBeenCalled()
@@ -469,6 +469,6 @@ describe('DeliveryButton', () => {
     wrap(<DeliveryButton ticket={settled} user={as('office')} />)
     fireEvent.click(screen.getByTestId('delivery-undo'))
     fireEvent.click(await screen.findByTestId('confirmModalConfirmButton'))
-    expect(await toastWith('Il ritiro è in un DDT emesso: annulla prima il DDT.')).toHaveAttribute('data-toast-color', 'red')
+    expect(await findToast('Il ritiro è in un DDT emesso: annulla prima il DDT.')).toHaveAttribute('data-toast-color', 'red')
   })
 })

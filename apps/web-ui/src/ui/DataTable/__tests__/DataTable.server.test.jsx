@@ -150,6 +150,30 @@ function FallbackList({ rows, onPaging, ...props }) {
   )
 }
 
+describe('DataTable with server pages of its own name', () => {
+  it('names its pages after the list when asked, as the lists that had their own pager', () => {
+    const onPaging = vi.fn()
+    function Named() {
+      const [paging, setPaging] = useState({ pageIndex: 0, pageSize: 25 })
+      return (
+        <DataTable
+          columns={columns}
+          rowProps={rowProps}
+          items={ALL.slice(paging.pageIndex * 25, (paging.pageIndex + 1) * 25)}
+          pagination={{ total: ALL.length, ...paging, testSubj: 'tanks-page', onChange: (next) => { onPaging(next); setPaging(next) } }}
+        />
+      )
+    }
+    renderUi(<Named />)
+    expect(screen.queryByTestId('data-table-page-2')).toBeNull()
+    fireEvent.click(screen.getByTestId('tanks-page-next'))
+    expect(onPaging).toHaveBeenLastCalledWith({ pageIndex: 1, pageSize: 25 })
+    expect(screen.getByTestId('tanks-page-2')).toHaveAttribute('aria-current', 'page')
+    fireEvent.click(screen.getByTestId('tanks-page-previous'))
+    expect(shownIds()[0]).toBe(1)
+  })
+})
+
 describe('DataTable with a server that falls back to the first page', () => {
   const pastTheDebounce = () => act(() => new Promise((resolve) => { setTimeout(resolve, 350) }))
   const params = () => new URLSearchParams(screen.getByTestId('location').textContent)

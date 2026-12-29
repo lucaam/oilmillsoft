@@ -3,10 +3,10 @@ import { useTranslation } from 'react-i18next'
 import { Accordion, Box, Button, Divider, Group, MultiSelect, Paper, Skeleton, Stack, TagsInput, Text, TextInput, Textarea, Title } from '@mantine/core'
 import { can } from '../../capabilities'
 import { apiFetch } from '../../lib/api'
-import { formatDateTime, millTimeNow, millToday } from '../../lib/format'
+import { formatDate, formatDateTime, millTimeNow, millToday } from '../../lib/format'
 import OnlineOnly from '../../offline/OnlineOnly'
 import { DataTable, DateField, ErrorAlert, FormDrawer, Notice, StatusBadge } from '../../ui'
-import { NCS_PATH, OUTCOME_TONES, dayText, errorText, instantOf, isFuture, loadLots, loadTanks, ncLabel, ncPath } from './haccpApi'
+import { NCS_PATH, OUTCOME_TONES, errorText, instantOf, isFuture, loadLots, loadTanks, ncLabel, ncPath } from './haccpApi'
 
 const TEXT_MAX = 4000
 const TEXTS = Object.freeze(['description', 'immediate_action', 'cause', 'corrective_action'])
@@ -129,7 +129,7 @@ export default function NcFlyout({ user, ncId = null, proposal = null, onClose, 
 
   const traceColumns = [
     { name: t('haccp.ncs.trace.ddt'), render: (note) => `${note.number}/${note.year}` },
-    { field: 'issued_on', name: t('haccp.ncs.trace.issued_on'), render: (value) => dayText(value) },
+    { field: 'issued_on', name: t('haccp.ncs.trace.issued_on'), render: (value) => formatDate(value) },
     { name: t('haccp.ncs.trace.recipient'), render: (note) => `${note.customer.customer_number} · ${note.customer.full_name}` },
     { field: 'units', name: t('haccp.ncs.trace.units'), align: 'right' },
     { field: 'liters', name: t('haccp.ncs.trace.liters'), align: 'right', render: (value) => `${value} L` },

@@ -4,22 +4,9 @@ import { Box, Button, Checkbox, Group, NativeSelect, Paper, SegmentedControl, Si
 import { LineChart } from '@mantine/charts'
 import { IconArrowDownRight, IconArrowUpRight, IconDownload, IconRefresh } from '@tabler/icons-react'
 import { apiFetch, describeError } from '../../lib/api'
-import { formatKg, formatNumber, formatPercent, toCsv } from '../../lib/format'
-import { DataTable, EmptyState, ErrorAlert, StatusBadge } from '../../ui'
-import {
-  CHART_METRICS,
-  KPIS,
-  comparisonPath,
-  csvRows,
-  deltaBadge,
-  overlaySeries,
-  formatDay,
-  previousCampaignId,
-  statsPath,
-  todayAsOf,
-  withSortValues,
-} from './campaignStats'
-import { StatTile } from './figures'
+import { FOUR_DIGIT_YEAR, formatDate, formatKg, formatNumber, formatPercent, toCsv } from '../../lib/format'
+import { DataTable, EmptyState, ErrorAlert, StatTile, StatusBadge } from '../../ui'
+import { CHART_METRICS, KPIS, comparisonPath, csvRows, deltaBadge, overlaySeries, previousCampaignId, statsPath, todayAsOf, withSortValues } from './campaignStats'
 
 const NO_COMPARE = 'none'
 const ZONE_KINDS = ['customer_comune', 'customer_province', 'origin_comune']
@@ -334,8 +321,8 @@ export default function CampaignStatsTab() {
       )}
       {currentRow && (
         <Text size="sm" c="dimmed" data-test-subj="cstats-period">
-          {t('campaign_stats.period', { campaign: currentRow.label, from: formatDay(currentRow.date_from), to: formatDay(currentRow.date_to) })}
-          {previousRow ? ` · ${t('campaign_stats.period_compare', { campaign: previousRow.label, from: formatDay(previousRow.date_from), to: formatDay(previousRow.date_to) })}` : ''}
+          {t('campaign_stats.period', { campaign: currentRow.label, from: formatDate(currentRow.date_from, FOUR_DIGIT_YEAR), to: formatDate(currentRow.date_to, FOUR_DIGIT_YEAR) })}
+          {previousRow ? ` · ${t('campaign_stats.period_compare', { campaign: previousRow.label, from: formatDate(previousRow.date_from, FOUR_DIGIT_YEAR), to: formatDate(previousRow.date_to, FOUR_DIGIT_YEAR) })}` : ''}
         </Text>
       )}
 

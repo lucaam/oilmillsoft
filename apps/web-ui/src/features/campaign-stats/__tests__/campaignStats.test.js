@@ -4,7 +4,6 @@ import {
   comparisonPath,
   csvRows,
   deltaBadge,
-  formatDay,
   overlaySeries,
   previousCampaignId,
   statsPath,
@@ -68,11 +67,6 @@ describe('campaign statistics helpers', () => {
     )
     expect(rows).toEqual([['Codice', 'Kg', 'Resa'], ['0012', 1250.5, '']])
     expect(toCsv(rows)).toBe('﻿Codice;Kg;Resa\r\n0012;1250,5;')
-  })
-
-  it('formats a calendar day without a time zone', () => {
-    expect(formatDay('2026-07-01')).toBe('01/07/2026')
-    expect(formatDay(null)).toBe('—')
   })
 })
 

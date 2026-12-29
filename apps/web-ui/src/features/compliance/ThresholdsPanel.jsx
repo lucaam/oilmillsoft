@@ -4,12 +4,11 @@ import { IconPencil, IconPlus } from '@tabler/icons-react'
 import { useTranslation } from 'react-i18next'
 import { can } from '../../capabilities'
 import { apiFetch } from '../../lib/api'
-import { apiDecimal, millToday } from '../../lib/format'
+import { FOUR_DIGIT_YEAR, apiDecimal, formatDate, millToday } from '../../lib/format'
 import OnlineOnly from '../../offline/OnlineOnly'
 import { DataTable, DateField, DecimalInput, ErrorAlert, FormDrawer, StatusBadge, notify } from '../../ui'
 import { complianceErrorText, thresholdUnit, thresholdValue } from './complianceModel'
 
-const formatDay = (day) => (day ? day.split('-').reverse().join('/') : '—')
 // a start date in the past (a law already in force, recorded late) needs a reason for the audit
 const isPast = (day) => Boolean(day) && day < millToday()
 
@@ -119,7 +118,7 @@ function EditVersionFlyout({ row, onClose }) {
   return (
     <FormDrawer
       title={t('compliance.thresholds.edit_title', { code: t(`compliance.thresholds.codes.${row.code}`, { defaultValue: row.code }) })}
-      subtitle={t('compliance.thresholds.from', { date: formatDay(row.valid_from) })}
+      subtitle={t('compliance.thresholds.from', { date: formatDate(row.valid_from, FOUR_DIGIT_YEAR) })}
       size="sm"
       onClose={() => onClose(false)}
       busy={saving}
@@ -214,7 +213,7 @@ export default function ThresholdsPanel({ user, onSaved }) {
       name: t('compliance.thresholds.validity'),
       render: (validFrom, row) => {
         if (row.toSet) return '—'
-        return row.valid_to ? `${formatDay(validFrom)} – ${formatDay(row.valid_to)}` : t('compliance.thresholds.from', { date: formatDay(validFrom) })
+        return row.valid_to ? `${formatDate(validFrom, FOUR_DIGIT_YEAR)} – ${formatDate(row.valid_to, FOUR_DIGIT_YEAR)}` : t('compliance.thresholds.from', { date: formatDate(validFrom, FOUR_DIGIT_YEAR) })
       },
     },
     {

@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { Button, Checkbox, Group, List, NativeSelect, SimpleGrid, Skeleton, Stack, Text, TextInput, Textarea, Title } from '@mantine/core'
 import { IconPrinter } from '@tabler/icons-react'
 import { apiFetch, fetchAll } from '../../lib/api'
-import { formatDateTime, millToday } from '../../lib/format'
+import { formatDate, millToday } from '../../lib/format'
 import OnlineOnly from '../../offline/OnlineOnly'
 import { CustomerPicker, DateField, ErrorAlert, FormDrawer, Notice, notify } from '../../ui'
 import { attemptKeys, tankLabel } from '../stock/stockFormat'
@@ -212,7 +212,7 @@ export default function DdtFlyout({ customer = null, order = null, onClose, onIs
                 setChosenBulk((previous) => ({ ...previous, [movement.movement_id]: checked }))
               }}
               disabled={locked}
-              label={t('bottling.ddt.bulk_line', { kg: kgText(movement.kg), tank: tankLabel(movement.tank), date: formatDateTime(movement.moved_at, { dateStyle: 'short' }) })}
+              label={t('bottling.ddt.bulk_line', { kg: kgText(movement.kg), tank: tankLabel(movement.tank), date: formatDate(movement.moved_at) })}
               data-test-subj={`ddt-bulk-${movement.movement_id}`}
             />
           ))}

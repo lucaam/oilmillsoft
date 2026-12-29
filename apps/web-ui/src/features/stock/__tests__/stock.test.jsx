@@ -9,6 +9,7 @@ vi.mock('../../../notifications/NotificationProvider', () => ({
 }))
 
 import undoStore from '../../../lib/undoStore'
+import { earlierUndoIsBack, heldAnswer, registerEarlierUndo } from '../../../test/undo'
 import { millTimeNow, millToday } from '../../../lib/format'
 import MillingDestinationField from '../MillingDestinationField'
 import DestinationBadge from '../DestinationBadge'
@@ -266,6 +267,27 @@ describe('DestinationBadge', () => {
       undo: { endpoint: '/milling-batches/31/destination/', method: 'PUT', body: { sian_mode: 't0a' } },
     })
     expect(screen.queryByTestId('stock-destination-modal')).toBeNull()
+  })
+
+  it('hides the undo before while a destination is on its way, and gives it back when it is refused', async () => {
+    const answer = heldAnswer()
+    stubFetch((url, method) => {
+      if (method === 'PUT') return answer.promise
+      if (url.includes('/milling-batches/31/destination/')) return json({ batch_id: 31, sian_mode: 't0b', storage_tank: { id: 3, code: 'T001', sian_code: 'S1' }, locked: false, default_destination: 't0a' })
+      if (url.includes('/storage-tanks/')) return json([S1, S2])
+      return json({})
+    })
+    registerEarlierUndo()
+    wrap(<DestinationBadge ticket={completedTicket({ id: 31, sian_mode: 't0b', storage_tank: { id: 3, code: 'T001', sian_code: 'S1' } })} user={as('office')} onChanged={vi.fn()} />)
+    fireEvent.click(screen.getByTestId('stock-destination-badge'))
+    const modal = await screen.findByTestId('stock-destination-modal')
+    fireEvent.click(await within(modal).findByTestId('stock-destination-tank'))
+    fireEvent.click(await screen.findByTestId('stock-destination-tank-option-T002'))
+    fireEvent.click(within(modal).getByTestId('stock-destination-save'))
+    await waitFor(() => expect(undoStore.getLastAction()).toBeNull())
+    answer.send(json({ code: 'tank_capacity_exceeded', detail: 'Piena.', free_liters: '12.00', tank_id: 4 }, 409))
+    expect(await within(modal).findByText('La botte non ha posto: liberi 12,00 L.')).toBeInTheDocument()
+    expect(earlierUndoIsBack()).toBe(true)
   })
 
   it('says why a locked destination cannot change and registers nothing on a refusal', async () => {

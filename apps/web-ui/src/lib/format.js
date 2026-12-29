@@ -109,6 +109,9 @@ export function formatDate(value, options = { dateStyle: 'short' }) {
   return new Intl.DateTimeFormat(locale(), { timeZone: 'UTC', ...options }).format(new Date(Date.UTC(year, month - 1, date)))
 }
 
+// The year in full, "29/12/2026" (in Italian too), where a page shows it so: formatDate(day, FOUR_DIGIT_YEAR)
+export const FOUR_DIGIT_YEAR = Object.freeze({ day: '2-digit', month: '2-digit', year: 'numeric' })
+
 // The values a server's code text interpolates (a refusal's or a warning's data): the days and
 // moments in them read as dates, the rest stays as it is.
 const MOMENT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/

@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { Box, Button, Group, Paper, Skeleton, Stack, Text, ThemeIcon, Title, Tooltip } from '@mantine/core'
 import { IconAlertTriangle, IconFolderOpen, IconRefresh, IconX } from '@tabler/icons-react'
 import { onDataChanged } from '../../lib/api'
-import { formatDateTime } from '../../lib/format'
+import { formatDate } from '../../lib/format'
 import { DataTable, ErrorAlert, Notice, StatusBadge } from '../../ui'
 import EntriesPanel from './EntriesPanel'
 import { errorText, loadRegisters } from './haccpApi'
@@ -95,7 +95,7 @@ export default function RegistersTab({ user, onOpenTab }) {
     },
     {
       name: t('haccp.registers.columns.activity'),
-      render: (row) => `${activity(row)}${row.last_activity_at ? ` · ${formatDateTime(row.last_activity_at, { dateStyle: 'short' })}` : ''}`,
+      render: (row) => `${activity(row)}${row.last_activity_at ? ` · ${formatDate(row.last_activity_at)}` : ''}`,
     },
     {
       field: 'warnings',

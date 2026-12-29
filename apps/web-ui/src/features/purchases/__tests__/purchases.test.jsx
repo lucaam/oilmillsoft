@@ -10,6 +10,7 @@ vi.mock('../../../ui/CustomerPicker', () => ({
 import i18n from '../../../i18n'
 import { ApiError } from '../../../lib/api'
 import undoStore from '../../../lib/undoStore'
+import { earlierUndoIsBack, heldAnswer, registerEarlierUndo } from '../../../test/undo'
 import PurchasesPage from '../../../pages/PurchasesPage'
 import * as index from '..'
 import * as api from '../purchasesApi'
@@ -23,7 +24,7 @@ import OwnPartiteTab from '../OwnPartiteTab'
 import PaymentsTab from '../PaymentsTab'
 import WeighingAccountPanel from '../WeighingAccountPanel'
 import { centsOf, decimalInput, isOwnPartita, partitaOwnerText } from '../purchasesModel'
-import { expectNoToast, findToast } from '../../sian/__tests__/toasts'
+import { expectNoToast, findToast } from '../../../test/toasts'
 
 // The purchases page and its tabs (contracts, intakes, own partite, oil
 // purchases, bulk sales, suppliers' documents, payments and payables), the own-account policy, the
@@ -465,6 +466,23 @@ describe('OwnPartiteTab', () => {
     expect(screen.queryByTestId('own-partita-row-9')).toBeNull()
     expect(screen.getByTestId('own-partita-active-only')).toHaveTextContent('solo le partite attive')
     expect(reads).toContain('/queue-tickets/?scope=active')
+  })
+
+  it('hides the undo before while the own partita is on its way, and gives it back when it is refused', async () => {
+    const answer = heldAnswer()
+    server([
+      [/^POST \/purchases\/partite\/$/, () => ({ __raw: answer.promise })],
+      ['/queue-tickets/', []],
+      ['/purchases/intakes/', page([FREE])],
+    ])
+    registerEarlierUndo()
+    wrap(<OwnPartiteTab user={office} />)
+    fireEvent.click(await screen.findByTestId('checkboxSelectRow-21'))
+    fireEvent.click(screen.getByTestId('own-partita-create'))
+    await waitFor(() => expect(undoStore.getLastAction()).toBeNull())
+    answer.send(response({ code: 'own_partita_mixed_supplier', detail: 'x', supplier_ids: [3, 7] }, 409))
+    expect(await screen.findByTestId('own-partita-error')).toBeInTheDocument()
+    expect(earlierUndoIsBack()).toBe(true)
   })
 
   it('shows a refusal and registers no undo', async () => {

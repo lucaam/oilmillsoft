@@ -4,7 +4,7 @@ import { Box, Button, Group, Progress, Stack, Text } from '@mantine/core'
 import { IconEye, IconPlus } from '@tabler/icons-react'
 import { can } from '../../capabilities'
 import { fetchAll, onDataChanged } from '../../lib/api'
-import { formatDateTime, toNumber } from '../../lib/format'
+import { formatDate, toNumber } from '../../lib/format'
 import OnlineOnly from '../../offline/OnlineOnly'
 import { DataTable, EmptyState, StatusBadge, notify } from '../../ui'
 import { bottlingErrorText, customerLabel, litersText } from './bottlingModel'
@@ -60,7 +60,7 @@ export default function OrdersTab({ user, focusOrderId = null, onFocusClosed }) 
   const columns = [
     { field: 'id', name: '#', width: '4rem' },
     { field: 'customer_text', name: t('bottling.orders.customer') },
-    { field: 'requested_at', name: t('bottling.orders.requested_at'), dataType: 'date', render: (value) => formatDateTime(value, { dateStyle: 'short' }) },
+    { field: 'requested_at', name: t('bottling.orders.requested_at'), dataType: 'date', render: (value) => formatDate(value) },
     { field: 'status', name: t('bottling.orders.status'), render: (status) => <StatusBadge tone={STATUS_TONES[status]}>{t(`bottling.status.${status}`)}</StatusBadge> },
     { field: 'expected_number', name: t('bottling.orders.expected'), align: 'right', render: (_value, order) => litersText(order.expected_liters) },
     {

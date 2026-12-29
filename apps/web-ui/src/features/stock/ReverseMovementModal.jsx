@@ -1,7 +1,7 @@
 import { useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { apiFetch } from '../../lib/api'
-import { formatDateTime } from '../../lib/format'
+import { formatDate } from '../../lib/format'
 import { ReasonModal } from '../../ui'
 import { REASON_MAX, REASON_MIN, attemptKeys, ownerLabel, signedText, stockErrorText, tankLabel, warningText } from './stockFormat'
 
@@ -29,7 +29,7 @@ export default function ReverseMovementModal({ movement, onCancel, onDone }) {
     kg: signedText(movement.signed_kg),
     tank: tankLabel(movement.storage_tank),
     owner: ownerLabel(movement.owner, t),
-    date: formatDateTime(movement.moved_at, { dateStyle: 'short' }),
+    date: formatDate(movement.moved_at),
   })
 
   return (

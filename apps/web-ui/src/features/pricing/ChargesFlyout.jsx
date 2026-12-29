@@ -5,7 +5,7 @@ import { IconLock, IconLockOpen, IconPlus, IconTrash } from '@tabler/icons-react
 import { can } from '../../capabilities'
 import { formatDateTime } from '../../lib/format'
 import { apiFetch, describeError } from '../../lib/api'
-import undoStore from '../../lib/undoStore'
+import undoStore, { withUndo } from '../../lib/undoStore'
 import { useOnlineOnly } from '../../offline/OnlineOnly'
 import { ConfirmModal, DecimalInput, ErrorAlert, FormDrawer, Notice, StatusBadge, notify } from '../../ui'
 import EInvoiceLink from '../einvoicing/EInvoiceLink'
@@ -68,7 +68,7 @@ export default function ChargesFlyout({ ticket, user, onClose, onChanged }) {
   const parsedQuantity = parseQuantity(quantity)
   const item = (charges?.available_items || []).find((option) => String(option.id) === selectedId) ?? null
 
-  const addLine = async () => {
+  const addLine = () => withUndo(async () => {
     if (!item || !parsedQuantity) return
     const data = await run(
       () => apiFetch(base, { method: 'POST', body: { item_id: item.id, quantity: parsedQuantity, note: note.trim() } }),
@@ -86,7 +86,7 @@ export default function ChargesFlyout({ ticket, user, onClose, onChanged }) {
       setQuantity('')
       setNote('')
     }
-  }
+  })
 
   const removeLine = (line) => run(() => apiFetch(`${base}${line.id}/`, { method: 'DELETE' }), t('price_list.charges.removed'))
 

@@ -4,12 +4,12 @@ import { Button, Group, Modal, NativeSelect, Paper, Stack, Text, TextInput, Titl
 import { IconCirclePlus, IconList, IconX } from '@tabler/icons-react'
 import { can } from '../../capabilities'
 import { onDataChanged } from '../../lib/api'
-import { millToday } from '../../lib/format'
+import { FOUR_DIGIT_YEAR, formatDate, millToday } from '../../lib/format'
 import OnlineOnly, { useOnlineOnly } from '../../offline/OnlineOnly'
 import { DataTable, DateField, DecimalInput, ErrorAlert, ReasonModal, notify } from '../../ui'
 import ConfirmationFields from './ConfirmationFields'
 import { loadMember, loadMembers, recordShares, voidShareMovement } from './cooperativeApi'
-import { REASON_MAX, SHARE_KINDS, amountValue, confirmationWarnings, cooperativeErrorText, dayText, euro, reasonValid } from './cooperativeModel'
+import { REASON_MAX, SHARE_KINDS, amountValue, confirmationWarnings, cooperativeErrorText, euro, reasonValid } from './cooperativeModel'
 
 const VOID_REASON_MIN = 3
 
@@ -78,7 +78,7 @@ export default function SharesTab({ user, overview }) {
       onClick: (member) => setRecording(member), 'data-test-subj': (member) => `cooperative-shares-record-${member.number}` }] : []),
   ]
   const movementColumns = [
-    { field: 'occurred_on', name: t('cooperative.shares.date'), render: dayText },
+    { field: 'occurred_on', name: t('cooperative.shares.date'), render: (day) => formatDate(day, FOUR_DIGIT_YEAR) },
     { field: 'kind', name: t('cooperative.shares.kind'), render: (kind) => t(`cooperative.share_kinds.${kind}`) },
     { field: 'shares', name: t('cooperative.shares.count'), align: 'right', render: (value) => value ?? '—' },
     { field: 'amount', name: t('cooperative.shares.amount'), align: 'right', render: euro },

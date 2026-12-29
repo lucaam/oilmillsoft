@@ -4,9 +4,8 @@ import { Paper, SimpleGrid, Skeleton, Stack, Text, Title } from '@mantine/core'
 import { AreaChart } from '@mantine/charts'
 import { apiFetch, describeError } from '../lib/api'
 import { formatKg, formatNumber, toNumber } from '../lib/format'
-import { ErrorAlert, Page, useTabParam } from '../ui'
+import { ErrorAlert, Figures, Page, StatTile, useTabParam } from '../ui'
 import CampaignStatsTab from '../features/campaign-stats/CampaignStatsTab'
-import { Figures, StatTile } from '../features/campaign-stats/figures'
 
 const TRENDS = [
   { id: 'period_weights', titleKey: 'stats.trend_weighed', yKey: 'kg', color: 'brand.6' },

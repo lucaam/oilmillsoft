@@ -4,11 +4,11 @@ import { Box, Button, Group, Modal, NativeSelect, Paper, SimpleGrid, Stack, Text
 import { IconPencil, IconPlus } from '@tabler/icons-react'
 import { can } from '../../capabilities'
 import { onDataChanged } from '../../lib/api'
-import { formatDateTime, formatPercent } from '../../lib/format'
+import { FOUR_DIGIT_YEAR, formatDate, formatDateTime, formatPercent } from '../../lib/format'
 import OnlineOnly, { useOnlineOnly } from '../../offline/OnlineOnly'
 import { DataTable, DecimalInput, ErrorAlert, Notice, StatusBadge, notify } from '../../ui'
 import { loadCommitments, loadContributions, loadMembers, loadPrevalence, recordContribution, saveCommitment, updateCommitment } from './cooperativeApi'
-import { cooperativeErrorText, cooperativeWarningText, dayText, decimalValue, euro, fieldRefusal, kg } from './cooperativeModel'
+import { cooperativeErrorText, cooperativeWarningText, decimalValue, euro, fieldRefusal, kg } from './cooperativeModel'
 
 // The contributions of the campaign: the members' deliveries that became the cooperative's (an olive
 // intake `contribution`, purchases.write), a validated own weighing recorded as a contribution; for the
@@ -158,7 +158,7 @@ function Prevalence({ campaignId }) {
               <Stat value={percent(data.services_ratio_percent)} label={t('cooperative.prevalence.by_services')} testSubj="cooperative-prevalence-services" />
               <Stat value={percent(data.weighted_ratio_percent)} label={t('cooperative.prevalence.weighted')} testSubj="cooperative-prevalence-weighted" />
             </SimpleGrid>
-            <Text size="xs" c="dimmed" data-test-subj="cooperative-prevalence-period">{t('cooperative.prevalence.period', { from: dayText(data.period_start), to: dayText(data.period_end) })}</Text>
+            <Text size="xs" c="dimmed" data-test-subj="cooperative-prevalence-period">{t('cooperative.prevalence.period', { from: formatDate(data.period_start, FOUR_DIGIT_YEAR), to: formatDate(data.period_end, FOUR_DIGIT_YEAR) })}</Text>
             {data.warnings.map((warning) => (
               <Notice key={warning.basis} tone="warning" title={cooperativeWarningText(t, warning)} data-test-subj={`cooperative-prevalence-warning-${warning.basis}`} />
             ))}

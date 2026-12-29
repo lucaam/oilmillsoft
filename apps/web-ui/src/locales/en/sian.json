@@ -643,7 +643,6 @@
     "retry": "Retry",
     "cancel": "Cancel",
     "close": "Close",
-    "loading": "Loading…",
     "load_failed": "Loading the SIAN register failed.",
     "reason": "Reason",
     "reason_help": "From {{min}} to {{max}} characters.",

@@ -4,7 +4,7 @@ import { Button, Group, Modal, NativeSelect, PasswordInput, Radio, Stack, Text, 
 import { IconCircleCheck, IconCircleMinus, IconLock, IconPlus, IconTrash, IconUserShield } from '@tabler/icons-react'
 import { can } from '../capabilities'
 import { ApiError, apiFetch, describeError, fetchAll, onResync } from '../lib/api'
-import undoStore from '../lib/undoStore'
+import undoStore, { withUndo } from '../lib/undoStore'
 import OnlineOnly, { useOnlineOnly } from '../offline/OnlineOnly'
 import { ConfirmModal, DataTable, ErrorAlert, FormDrawer, Notice, Page, StatusBadge, notify } from '../ui'
 
@@ -109,11 +109,14 @@ export default function UsersPage({ user }) {
       setSaving(true)
       setCreateError('')
       try {
-        const data = await apiFetch('/users/', { method: 'POST', body: createForm })
-        // the undo exists only once the account does
-        if (data?.id) {
-          undoStore.setLastAction({ type: 'user_create', page: 'users', description: t('users.undo_create', { username: data.username }), undo: { endpoint: `/users/${data.id}/delete/`, method: 'DELETE' } })
-        }
+        const data = await withUndo(async () => {
+          const created = await apiFetch('/users/', { method: 'POST', body: createForm })
+          // the undo exists only once the account does
+          if (created?.id) {
+            undoStore.setLastAction({ type: 'user_create', page: 'users', description: t('users.undo_create', { username: created.username }), undo: { endpoint: `/users/${created.id}/delete/`, method: 'DELETE' } })
+          }
+          return created
+        })
         setCreateForm(emptyCreate)
         setShowCreate(false)
         notify.success(t('users.created'), data?.username)
@@ -140,8 +143,10 @@ export default function UsersPage({ user }) {
     const target = roleTarget
     if (!target || nextRole === target.role) return
     try {
-      await apiFetch(`/users/${target.id}/update-role/`, { method: 'PATCH', body: { role: nextRole } })
-      undoStore.setLastAction({ type: 'user_role_change', page: 'users', description: t('users.undo_role', { username: target.username, role: roleLabel(t, target.role) }), undo: { endpoint: `/users/${target.id}/update-role/`, method: 'PATCH', body: { role: target.role } } })
+      await withUndo(async () => {
+        await apiFetch(`/users/${target.id}/update-role/`, { method: 'PATCH', body: { role: nextRole } })
+        undoStore.setLastAction({ type: 'user_role_change', page: 'users', description: t('users.undo_role', { username: target.username, role: roleLabel(t, target.role) }), undo: { endpoint: `/users/${target.id}/update-role/`, method: 'PATCH', body: { role: target.role } } })
+      })
       notify.success(t('users.role_changed', { username: target.username, role: roleLabel(t, nextRole) }))
       setRoleTarget(null)
       await fetchUsers()
@@ -154,8 +159,10 @@ export default function UsersPage({ user }) {
   const toggleActive = (target) => exclusive(async () => {
     const activating = !target.is_active
     try {
-      await apiFetch(`/users/${target.id}/update-role/`, { method: 'PATCH', body: { is_active: activating } })
-      undoStore.setLastAction({ type: 'user_toggle_active', page: 'users', description: t(activating ? 'users.undo_activate' : 'users.undo_disable', { username: target.username }), undo: { endpoint: `/users/${target.id}/update-role/`, method: 'PATCH', body: { is_active: target.is_active } } })
+      await withUndo(async () => {
+        await apiFetch(`/users/${target.id}/update-role/`, { method: 'PATCH', body: { is_active: activating } })
+        undoStore.setLastAction({ type: 'user_toggle_active', page: 'users', description: t(activating ? 'users.undo_activate' : 'users.undo_disable', { username: target.username }), undo: { endpoint: `/users/${target.id}/update-role/`, method: 'PATCH', body: { is_active: target.is_active } } })
+      })
       notify.success(t(activating ? 'users.activated' : 'users.disabled', { username: target.username }))
     } catch (err) {
       notify.error(err, t('users.request_failed'))

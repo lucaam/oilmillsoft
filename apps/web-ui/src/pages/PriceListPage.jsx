@@ -6,7 +6,7 @@ import { can } from '../capabilities'
 import { loadArticles } from '../features/labels/labelsApi'
 import { AUTO_UNITS, KINDS, MILLING_UNITS, UNITS, parsePrice, unitPriceText } from '../features/pricing/pricingFormat'
 import { apiFetch, describeError } from '../lib/api'
-import { apiDecimal, formatDateTime, formatNumber, millToday } from '../lib/format'
+import { apiDecimal, formatDate, formatNumber, millToday } from '../lib/format'
 import { useOnlineOnly } from '../offline/OnlineOnly'
 import { ConfirmModal, DataTable, DateField, DecimalInput, EmptyState, ErrorAlert, FormDrawer, Notice, Page, StatusBadge, notify } from '../ui'
 
@@ -26,7 +26,6 @@ const ITEM_KINDS = Object.freeze([...KINDS, BY_PRODUCT, FINISHED_PRODUCT])
 const OUTSIDE_CHARGES = Object.freeze([BY_PRODUCT, FINISHED_PRODUCT])
 const kindLabel = (kind, t) => (kind === BY_PRODUCT ? t('price_list.kind_by_product') : t(`price_list.kinds.${kind}`))
 
-const formatDay = (value) => formatDateTime(`${value}T12:00:00`, { dateStyle: 'medium' })
 
 const EMPTY_ITEM = {
   kind: 'container',
@@ -514,7 +513,7 @@ export default function PriceListPage({ user }) {
               onChange={(event) => setSelectedId(Number(event.currentTarget.value))} data-test-subj="price-list-select">
               {lists.map((entry) => (
                 <option key={entry.id} value={String(entry.id)} data-test-subj={`price-list-option-${entry.id}`}>
-                  {`${t('price_list.page.option', { name: entry.name, date: formatDay(entry.valid_from) })}${entry.is_current ? ` · ${t('price_list.page.current')}` : ''}`}
+                  {`${t('price_list.page.option', { name: entry.name, date: formatDate(entry.valid_from, { dateStyle: 'medium' }) })}${entry.is_current ? ` · ${t('price_list.page.current')}` : ''}`}
                 </option>
               ))}
             </NativeSelect>

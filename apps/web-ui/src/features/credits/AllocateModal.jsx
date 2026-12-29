@@ -6,7 +6,6 @@ import { formatDate, formatEuro } from '../../lib/format'
 import OnlineOnly from '../../offline/OnlineOnly'
 import { DecimalInput, ErrorAlert, Notice } from '../../ui'
 import { loadBulkSales } from '../purchases/purchasesApi'
-import { dayText } from '../purchases/purchasesModel'
 import { compareAmounts, errorText, parseAmount } from './creditsApi'
 
 // the oldest first: by due date, then by the day the credit was opened
@@ -104,7 +103,7 @@ export default function AllocateModal({ payment, credits, submissions, onClose, 
   }))
   const saleOptions = sales.map((item) => ({
     value: saleKey(item),
-    label: t('credits.allocate.sale_option', { id: item.id, day: dayText(item.delivered_at), residual: formatEuro(item.residual) }),
+    label: t('credits.allocate.sale_option', { id: item.id, day: formatDate(item.delivered_at), residual: formatEuro(item.residual) }),
   }))
   // grouped only when there are sales: the partite alone stay a plain list
   const data = saleOptions.length

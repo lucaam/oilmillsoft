@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { Box, Button, Group, Paper, Stack, Tabs, Text } from '@mantine/core'
 import { IconCirclePlus, IconPlus } from '@tabler/icons-react'
 import { CustomerPicker, DecimalInput, EmptyState, ErrorAlert, FormDrawer, StatusBadge } from '../../ui'
-import { formatDateTime, formatKg } from '../../lib/format'
+import { formatDate, formatKg } from '../../lib/format'
 import QueueProvenanceBadges from '../../features/provenance/QueueProvenanceBadges'
 import { decimalText, isDecimalText, suggestionKey } from './queueModel'
 
@@ -89,8 +89,8 @@ export default function AddToQueueFlyout({
                       {suggestion.due_date && (
                         <StatusBadge tone={suggestion.is_overdue ? 'danger' : 'neutral'} variant={suggestion.is_overdue ? 'light' : 'outline'} data-test-subj="queue-suggestion-due">
                           {suggestion.is_overdue
-                            ? t('queue.board.suggestion_overdue', { date: formatDateTime(suggestion.due_date, { dateStyle: 'short' }) })
-                            : t('queue.board.suggestion_due', { date: formatDateTime(suggestion.due_date, { dateStyle: 'short' }) })}
+                            ? t('queue.board.suggestion_overdue', { date: formatDate(suggestion.due_date) })
+                            : t('queue.board.suggestion_due', { date: formatDate(suggestion.due_date) })}
                         </StatusBadge>
                       )}
                       <QueueProvenanceBadges provenance={suggestion.group} />

@@ -2,7 +2,7 @@ import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { Route, Routes, useLocation } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-vi.mock('../../../notifications/NotificationProvider', () => import('./toasts'))
+vi.mock('../../../notifications/NotificationProvider', () => import('../../../test/toasts'))
 
 import i18n from '../../../i18n'
 import { ApiError, DATA_CHANGED_EVENT, describeError } from '../../../lib/api'
@@ -15,7 +15,7 @@ import { patchBody } from '../SianOperationFlyout'
 import SianSubjectCodeField from '../SianSubjectCodeField'
 import SianTankClassificationsLink from '../SianTankClassificationsLink'
 import { categoryText, parseDecimalInput, sianErrorText } from '../sianApi'
-import { clearToasts, findToast } from './toasts'
+import { clearToasts, findToast } from '../../../test/toasts'
 
 // The SIAN registry: a confirmation that must not re-run its checks on every reload of its line,
 // the classification of the oil (T10/O0, T11/O1), the
@@ -222,6 +222,23 @@ describe('the classifications of the oil', () => {
     renderPage(office, '/sian_registry?tab=classifications')
     expect(await screen.findByTestId('sian-classifications-error')).toBeInTheDocument()
     expect(screen.queryByTestId('sian-classifications-empty')).toBeNull()
+  })
+
+  it('asks the server for the next page of the classifications, and for more rows per page from the first one', async () => {
+    const many = (from) => Array.from({ length: 25 }, (_, index) => ({ ...CLASSIFICATION, id: from + index }))
+    const { reads } = server([
+      [/^GET \/sian\/classifications\/\?/, ({ path }) => ({ count: 60, next: null, previous: null,
+        results: many(new URLSearchParams(path.split('?')[1]).get('page') === '2' ? 200 : 100) })],
+      ...COMMON,
+    ])
+    renderPage(office, '/sian_registry?tab=classifications')
+    await screen.findByTestId('sian-classification-row-100')
+    fireEvent.click(screen.getByRole('button', { name: 'Pagina 2' }))
+    expect(await screen.findByTestId('sian-classification-row-200')).toBeInTheDocument()
+    const last = () => Object.fromEntries(new URLSearchParams(reads.filter((path) => path.startsWith('/sian/classifications/?')).at(-1).split('?')[1]))
+    expect(last()).toMatchObject({ page: '2', page_size: '25' })
+    fireEvent.change(screen.getByLabelText('Righe per pagina'), { target: { value: '50' } })
+    await waitFor(() => expect(last()).toMatchObject({ page: '1', page_size: '50' }))
   })
 
   it('classifies the oil of a customer in a tank with an Idempotency-Key, and shows a refusal under the owner', async () => {

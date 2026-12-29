@@ -6,9 +6,8 @@ import { can } from '../../capabilities'
 import { ApiError } from '../../lib/api'
 import { formatDateTime, formatKg } from '../../lib/format'
 import OnlineOnly from '../../offline/OnlineOnly'
-import { DataTable, ErrorAlert, FormDrawer, Notice, ReasonModal, StatusBadge } from '../../ui'
+import { DataTable, DetailList, ErrorAlert, FormDrawer, Notice, ReasonModal, StatusBadge } from '../../ui'
 import CheckInModal from './CheckInModal'
-import DetailList from './DetailList'
 import {
   REASON_MAX,
   STATUS_TONES,
