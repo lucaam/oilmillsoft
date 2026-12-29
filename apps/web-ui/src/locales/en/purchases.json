@@ -405,7 +405,9 @@
       "void_title": "Void sale #{{id}}",
       "void_help": "The tank movements are reversed. A sale with an issued DDT or in an invoice cannot be voided.",
       "void_failed": "Sale not voided",
-      "voided": "Sale #{{id}} voided"
+      "voided": "Sale #{{id}} voided",
+      "suggestion_external": "External invoice (issued outside the management system)",
+      "suggestion_external_help": "Once issued, record it in Fiscal documents › New document."
     },
     "documents": {
       "new": "New document",
@@ -608,7 +610,8 @@
           "admins": "Administrators",
           "staff": "Office and administrators"
         }
-      }
+      },
+      "not_available": "Not available yet."
     },
     "errors": {
       "confirmation_required": "Confirm the warnings to go on.",
@@ -696,7 +699,8 @@
       "permission_denied": "The members' settlements are paid from the Cooperative (administrators).",
       "sale_paid": "The sale has payments allocated to it: remove the allocations first.",
       "member_settlement_admins_only": "The members' settlements are paid from the Cooperative (administrators).",
-      "intake_not_purchase": "Only the olives bought are valued and paid."
+      "intake_not_purchase": "Only the olives bought are valued and paid.",
+      "bulk_to_consumer_forbidden": "A final consumer: bulk oil is not sold to them."
     },
     "warnings": {
       "generic": "Warning ({{code}})",
@@ -736,7 +740,8 @@
       "cooperative_vat_regime_unknown": "The cooperative's VAT regime is not stated.",
       "ristorno_service_credit_note": "Ristorno of the services: a TD04 credit note by hand (to be verified).",
       "ristorno_vat_unverified": "VAT treatment of the ristorno to be verified.",
-      "investor_contribution": "Contribution of an investor member: to be verified."
+      "investor_contribution": "Contribution of an investor member: to be verified.",
+      "bulk_buyer_not_oil_operator": "The buyer is not an oil operator: confirm that it resells or bottles the oil."
     },
     "tanks": {
       "reserved_third_party": "reserved for customers' oil",

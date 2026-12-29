@@ -28,7 +28,8 @@ export const POLICY_CHOICES = Object.freeze({
   // the oil awaiting classification is never put on sale: block only
   bulk_sale_unclassified: ['block'],
   bulk_sale_invoice_mode: ['ask', 'td01', 'td24'],
-  self_invoice_deferred: ['off', 'on'],
+  // the deferred self-invoice is not taken by the server yet: off only
+  self_invoice_deferred: ['off'],
   einvoice_ali_comp: ['off', 'on'],
   supplier_payment_void_roles: ['admins', 'staff'],
 })

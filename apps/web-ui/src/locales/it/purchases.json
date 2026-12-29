@@ -405,7 +405,9 @@
       "void_title": "Storna la vendita #{{id}}",
       "void_help": "I movimenti delle botti si stornano. Una vendita con il DDT emesso o in una fattura non si storna.",
       "void_failed": "Vendita non stornata",
-      "voided": "Vendita #{{id}} stornata"
+      "voided": "Vendita #{{id}} stornata",
+      "suggestion_external": "Fattura esterna (emessa fuori dal gestionale)",
+      "suggestion_external_help": "Emessa la fattura, registrala in Documenti fiscali › Nuovo documento."
     },
     "documents": {
       "new": "Nuovo documento",
@@ -608,7 +610,8 @@
           "admins": "Amministratori",
           "staff": "Ufficio e amministratori"
         }
-      }
+      },
+      "not_available": "Non ancora disponibile."
     },
     "errors": {
       "confirmation_required": "Conferma gli avvisi per proseguire.",
@@ -696,7 +699,8 @@
       "permission_denied": "Le liquidazioni dei soci si pagano dalla Cooperativa (amministratori).",
       "sale_paid": "La vendita ha incassi imputati: togli prima le imputazioni.",
       "member_settlement_admins_only": "Le liquidazioni dei soci si pagano dalla Cooperativa (amministratori).",
-      "intake_not_purchase": "Si valorizzano e si pagano solo le olive acquistate."
+      "intake_not_purchase": "Si valorizzano e si pagano solo le olive acquistate.",
+      "bulk_to_consumer_forbidden": "È un consumatore finale: l'olio sfuso non gli si vende."
     },
     "warnings": {
       "generic": "Avviso ({{code}})",
@@ -736,7 +740,8 @@
       "cooperative_vat_regime_unknown": "Regime IVA della cooperativa non indicato.",
       "ristorno_service_credit_note": "Ristorno dei servizi: nota di variazione TD04 a mano (da verificare).",
       "ristorno_vat_unverified": "Trattamento IVA del ristorno da verificare.",
-      "investor_contribution": "Conferimento di un socio sovventore: da verificare."
+      "investor_contribution": "Conferimento di un socio sovventore: da verificare.",
+      "bulk_buyer_not_oil_operator": "L'acquirente non risulta un operatore dell'olio: conferma che lo rivende o lo confeziona."
     },
     "tanks": {
       "reserved_third_party": "riservata all'olio dei clienti",

@@ -197,6 +197,20 @@ describe('OwnAccountPolicyPanel', { timeout: 20_000 }, () => {
     expect(onSaved).toHaveBeenCalledTimes(1)
   })
 
+  it('keeps the deferred self-invoice off and disabled, never sent, while the server does not take it', async () => {
+    const { writes } = server([[/^PATCH \/admin-policy\/own_account\/$/, { ...POLICY, own_milling_codes: 'b0_b1_b2' }],
+      ['/admin-policy/own_account/', { ...POLICY, self_invoice_deferred: 'on' }]])
+    wrap(<OwnAccountPolicyPanel user={admin} />)
+    const deferred = await screen.findByTestId('policy-own-account-self_invoice_deferred')
+    expect(deferred).toBeDisabled()
+    expect(deferred).toHaveValue('off')
+    expect(screen.getByText('Non ancora disponibile.')).toBeInTheDocument()
+    fireEvent.change(screen.getByTestId('policy-own-account-own_milling_codes'), { target: { value: 'b0_b1_b2' } })
+    fireEvent.click(screen.getByTestId('policy-own-account-save'))
+    await waitFor(() => expect(writes).toHaveLength(1))
+    expect(writes[0].body).toEqual({ own_milling_codes: 'b0_b1_b2' })
+  })
+
   it('is read-only for the office and absent for the tablet and the viewer', async () => {
     server([['/admin-policy/own_account/', POLICY]])
     const { unmount } = wrap(<OwnAccountPolicyPanel user={office} />)

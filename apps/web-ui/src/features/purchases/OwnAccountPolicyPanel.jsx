@@ -14,6 +14,8 @@ import { POLICY_CHOICES, POLICY_FIELDS, errorText, loadPolicy, savePolicy } from
 // its field. onSaved() after a saved PATCH (the void roles are a policy role: the user is read again).
 const SWITCHES = Object.freeze(['perishable_olives'])
 const NUMBERS = Object.freeze({ supplier_payment_due_warning_days: { min: 1, max: 60 } })
+// fields shown at a fixed value, never sent: the server does not take another one yet
+const FIXED = Object.freeze({ self_invoice_deferred: 'off' })
 const asText = (value) => (value === null || value === undefined ? '' : String(value))
 
 const draftOf = (data) => Object.fromEntries(POLICY_FIELDS.map((field) => [field, SWITCHES.includes(field) ? Boolean(data[field]) : asText(data[field])]))
@@ -70,7 +72,7 @@ function Policy({ canWrite, onSaved }) {
   if (!saved || !draft) return <Loader data-test-subj="policy-own-account-loading" />
 
   const original = draftOf(saved)
-  const changed = POLICY_FIELDS.filter((field) => String(draft[field]) !== String(original[field]))
+  const changed = POLICY_FIELDS.filter((field) => !(field in FIXED) && String(draft[field]) !== String(original[field]))
   const invalid = POLICY_FIELDS.filter((field) => !valid(field, draft[field]))
   const set = (field, value) => setDraft((previous) => ({ ...previous, [field]: value }))
 
@@ -123,6 +125,12 @@ function Policy({ canWrite, onSaved }) {
     if (NUMBERS[field]) {
       return <TextInput key={field} {...common(field)} type="number" inputMode="numeric" min={NUMBERS[field].min} max={NUMBERS[field].max} step={1}
         value={draft[field]} onChange={(event) => set(field, event.currentTarget.value)} />
+    }
+    if (field in FIXED) {
+      return (
+        <NativeSelect key={field} {...common(field)} description={t('purchases.policy.not_available')} disabled value={FIXED[field]}
+          data={[{ value: FIXED[field], label: t(`purchases.policy.choices.${field}.${FIXED[field]}`) }]} />
+      )
     }
     return (
       <NativeSelect key={field} {...common(field)} value={draft[field]} onChange={(event) => set(field, event.currentTarget.value)}

@@ -3,7 +3,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { renderUi } from '../../../test/renderUi'
 
 vi.mock('../../../ui/CustomerPicker', () => ({
-  default: ({ onChange, 'data-test-subj': subj }) => <button type="button" data-test-subj={subj} onClick={() => onChange(7)}>pick</button>,
+  default: ({ onChange, error, 'data-test-subj': subj }) => (
+    <>
+      <button type="button" data-test-subj={subj} onClick={() => onChange(7)}>pick</button>
+      {error && <div data-test-subj={`${subj}-field-error`}>{error}</div>}
+    </>
+  ),
 }))
 
 import i18n from '../../../i18n'
@@ -350,6 +355,60 @@ describe('the day of an oil purchase', () => {
     fireEvent.click(within(flyout).getByTestId('oil-purchase-save'))
     await waitFor(() => expect(screen.queryByTestId('oil-purchase-flyout')).toBeNull())
     expect(writes[1].body.purchased_at).toBe('2026-11-20T09:30')
+  })
+})
+
+describe('the trade rules of a bulk sale', () => {
+  const fill = async () => {
+    fireEvent.click(await screen.findByTestId('bulk-sale-new'))
+    const flyout = await screen.findByTestId('bulk-sale-flyout')
+    fireEvent.click(within(flyout).getByTestId('bulk-sale-buyer'))
+    await waitFor(() => expect(within(flyout).getByRole('option', { name: 'P1' })).toBeInTheDocument())
+    fireEvent.change(within(flyout).getByTestId('bulk-sale-line-0-tank'), { target: { value: '5' } })
+    fireEvent.change(within(flyout).getByTestId('bulk-sale-line-0-kg'), { target: { value: '100' } })
+    return flyout
+  }
+  const routes = (answer) => [[/^POST \/purchases\/bulk-sales\/$/, answer], ['/storage-tanks/', page([{ id: 5, code: 'P1', name: '' }])],
+    ['/purchases/contracts/', page([])], ['/purchases/bulk-sales/', page([])]]
+
+  it('puts the refusal of a final consumer under the buyer, not on the form', async () => {
+    server(routes([{ code: 'bulk_to_consumer_forbidden', detail: 'x', customer_id: 7, field: 'buyer_id' }, 409]))
+    wrap(<BulkSalesTab user={office} />)
+    const flyout = await fill()
+    fireEvent.click(within(flyout).getByTestId('bulk-sale-save'))
+    expect(await within(flyout).findByTestId('bulk-sale-buyer-field-error')).toHaveTextContent("È un consumatore finale: l'olio sfuso non gli si vende.")
+    expect(within(flyout).queryByTestId('bulk-sale-error')).toBeNull()
+  })
+
+  it('confirms with a reason a buyer that is not an oil operator', async () => {
+    let attempt = 0
+    const { writes } = server(routes(() => {
+      attempt += 1
+      return attempt === 1 ? [{ code: 'confirmation_required', detail: 'x', warnings: [{ code: 'bulk_buyer_not_oil_operator', severity: 'warning', confirm: true,
+        customer_id: 7 }] }, 409] : [{ ...SALE, result_warnings: [] }, 201]
+    }))
+    wrap(<BulkSalesTab user={office} />)
+    const flyout = await fill()
+    fireEvent.click(within(flyout).getByTestId('bulk-sale-save'))
+    expect(await within(flyout).findByTestId('bulk-sale-confirm-bulk_buyer_not_oil_operator')).toHaveTextContent("L'acquirente non risulta un operatore dell'olio")
+    fireEvent.change(within(flyout).getByTestId('bulk-sale-confirm-reason'), { target: { value: 'Rivenditore con deposito proprio' } })
+    fireEvent.click(within(flyout).getByTestId('bulk-sale-save'))
+    await waitFor(() => expect(writes).toHaveLength(2))
+    expect(writes[1].body).toMatchObject({ acknowledge: ['bulk_buyer_not_oil_operator'], reason: 'Rivenditore con deposito proprio' })
+  })
+
+  it('suggests an external invoice for a buyer abroad, recorded among the fiscal documents', async () => {
+    server(routes([{ ...SALE, result_warnings: [{ code: 'invoice_suggestion', severity: 'info', policy: 'ask', document_type: 'external_invoice',
+      td01_due: null, td24_due: null }] }, 201]))
+    wrap(<BulkSalesTab user={office} />)
+    const flyout = await fill()
+    fireEvent.change(within(flyout).getByTestId('bulk-sale-line-0-price'), { target: { value: '6,5' } })
+    fireEvent.change(within(flyout).getByTestId('bulk-sale-line-0-vat'), { target: { value: '0' } })
+    fireEvent.change(within(flyout).getByTestId('bulk-sale-line-0-nature'), { target: { value: 'N3.2' } })
+    fireEvent.click(within(flyout).getByTestId('bulk-sale-save'))
+    expect(await screen.findByTestId('bulk-sale-suggestion-type')).toHaveTextContent('Fattura esterna (emessa fuori dal gestionale)')
+    expect(screen.getByTestId('bulk-sale-suggestion-external')).toHaveTextContent('Documenti fiscali › Nuovo documento')
+    expect(screen.getByTestId('bulk-sale-suggestion')).not.toHaveTextContent('TD01 entro')
   })
 })
 
