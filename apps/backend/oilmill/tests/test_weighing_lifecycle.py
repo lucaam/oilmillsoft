@@ -277,6 +277,31 @@ def test_editing_the_tare_derives_the_net_and_keeps_the_measured_gross(client):
     assert (weighing.gross_kg, weighing.tare_kg) == (Decimal("105.000"), Decimal("10.000"))
 
 
+@pytest.mark.parametrize("change", [{"tare_kg": "105.000"}, {"net_kg": "0.000"}])
+def test_a_correction_of_the_weights_never_leaves_a_net_of_zero(client, change):
+    _as(client, UserProfile.ROLE_OFFICE)
+    weighing = WeighingFactory(is_validated=False, source="manual", gross_kg=Decimal("105.000"), tare_kg=Decimal("5.000"),
+                               net_kg=Decimal("100.000"))
+    refused = _patch(client, weighing, change)
+    assert (refused.status_code, refused.json().get("code")) == (400, "invalid_weights")
+    weighing.refresh_from_db()
+    assert (weighing.tare_kg, weighing.net_kg) == (Decimal("5.000"), Decimal("100.000"))
+    assert not AuditEvent.objects.filter(event_type="weighing.edited").exists()
+
+
+def test_the_reason_of_a_correction_of_the_weights_is_in_its_audit(client):
+    _as(client, UserProfile.ROLE_OFFICE)
+    weighing = WeighingFactory(is_validated=False, source="manual", gross_kg=Decimal("105.000"), tare_kg=Decimal("5.000"),
+                               net_kg=Decimal("100.000"))
+    assert _patch(client, weighing, {"tare_kg": "15.000", "reason": "  Cassette ricontate allo scarico  "}).status_code == 200
+    event = AuditEvent.objects.get(event_type="weighing.edited")
+    assert (event.payload["reason"], event.payload["fields"]) == ("Cassette ricontate allo scarico", ["net_kg", "tare_kg"])
+    assert _patch(client, weighing, {"tare_kg": "10.000"}).status_code == 200  # the reason is optional
+    assert "reason" not in AuditEvent.objects.filter(event_type="weighing.edited").latest("id").payload
+    too_long = _patch(client, weighing, {"tare_kg": "12.000", "reason": "x" * 301})
+    assert (too_long.status_code, too_long.json().get("code"), too_long.json().get("field")) == (400, "invalid_reason", "reason")
+
+
 def test_weighings_can_be_searched_beyond_the_first_page(client):
     client.force_login(UserFactory(role=UserProfile.ROLE_OFFICE))
     old_customer = CustomerFactory(full_name="Oleificio Antico", customer_number="C9001")

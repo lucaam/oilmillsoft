@@ -25,6 +25,7 @@ VALIDATION_UNDO_WINDOW = timedelta(minutes=15)
 WEIGHT_FIELDS = frozenset({"gross_kg", "tare_kg", "net_kg"})
 # what the charges of the weighing's partita are computed on, besides the weights
 CHARGED_FIELDS = frozenset({"applied_price_per_kg"})
+REASON_MAX = 300
 # a member's delivery chosen for the previous customer, cleared at a change of customer before the price follows
 DELIVERY_CHOICE = ("account", "member_delivery")
 
@@ -184,8 +185,9 @@ def provenance_snapshot(weighing):
     }
 
 
-def edit(pk, changes, *, actor, expected_version=None):
-    """Apply already-validated ``changes`` to weighing ``pk`` under its lock."""
+def edit(pk, changes, *, actor, expected_version=None, reason=None):
+    """Apply already-validated ``changes`` to weighing ``pk`` under its lock; ``reason`` goes to the audit."""
+    reason = _reason(reason)
     with transaction.atomic():
         weighing = _locked(pk)
         check_version(weighing, expected_version)
@@ -248,6 +250,8 @@ def edit(pk, changes, *, actor, expected_version=None):
                     raise LifecycleError("Il netto non può superare il peso lordo.", code="invalid_weights")
                 weighing.tare_kg = weighing.gross_kg - weighing.net_kg
                 fields.add("tare_kg")
+            if weighing.net_kg <= 0:
+                raise LifecycleError("Il netto deve essere maggiore di zero.", code="invalid_weights")
         weighing.save(update_fields=sorted(fields))
         weighing.public_link_reissued = pins.customer_changed(weighing, previous_customer_id, actor=actor)
         if ticket is not None:
@@ -255,7 +259,8 @@ def edit(pk, changes, *, actor, expected_version=None):
             ticket.save(update_fields=["olives_kg", "updated_at"])
         audit(
             "weighing.edited",
-            {"weighing_id": weighing.id, "fields": sorted(fields), "validated": weighing.is_validated},
+            {"weighing_id": weighing.id, "fields": sorted(fields), "validated": weighing.is_validated,
+             **({"reason": reason} if reason else {})},
             actor=actor,
             target=weighing,
             before=before,
@@ -263,6 +268,15 @@ def edit(pk, changes, *, actor, expected_version=None):
         )
         own_intake_edited(intake, weighing, fields, actor=actor)
         return weighing
+
+
+def _reason(value):
+    """The optional reason of an edit (300 characters at most), None when not given."""
+    if value in (None, ""):
+        return None
+    if not isinstance(value, str) or len(value.strip()) > REASON_MAX:
+        raise LifecycleError(f"Il motivo è un testo di al massimo {REASON_MAX} caratteri.", code="invalid_reason", field="reason")
+    return value.strip() or None
 
 
 def lock_own_intake(weighing):

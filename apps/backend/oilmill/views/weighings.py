@@ -108,7 +108,7 @@ class WeighingViewSet(StaffSummariesViewMixin, mixins.ListModelMixin, mixins.Ret
         serializer.is_valid(raise_exception=True)
         # under a row lock, saving only the changed fields (see services.weighings)
         weighing, error = self._lifecycle(lifecycle.edit, serializer.instance.pk, dict(serializer.validated_data), actor=request.user,
-                                          expected_version=version)
+                                          expected_version=version, reason=request.data.get("reason"))
         if error:
             return error
         return with_etag(Response({**self.get_serializer(weighing).data, "public_link_reissued": weighing.public_link_reissued}),
