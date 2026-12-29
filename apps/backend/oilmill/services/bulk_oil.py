@@ -34,7 +34,7 @@ from ..models import (
     StorageTank,
     TankMovement,
 )
-from . import countries, credits, numbering, stock, thresholds
+from . import countries, credits, stock, thresholds
 from .audit import record as audit
 from .common import local_day, quantize, text, user_or_none
 from .einvoicing.drafts import live_invoices
