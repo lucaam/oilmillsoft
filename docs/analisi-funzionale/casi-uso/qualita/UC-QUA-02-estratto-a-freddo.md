@@ -5,9 +5,9 @@ area: Qualità e HACCP
 attori: [Ufficio, Amministrazione, Titolare, Molitura]
 revisori: [Titolare, Molitura]
 stato: da revisionare
-versione: 2
+versione: 3
 aggiornato: 2026-12-29
-codice: 0e683540
+codice: b5c45255
 ---
 
 # UC-QUA-02 · Dichiarare l'olio «estratto a freddo»
@@ -49,10 +49,10 @@ Le diciture «estratto a freddo» e «prima spremitura a freddo» si possono usa
 | R3 | La soglia è 27,0 °C con confronto stretto: una lettura di 27,0 °C rende la molitura non idonea. | Calcolo |
 | R4 | I punti di misura sono «Pasta in gramola», «Ingresso decanter», «Pressa», «Acqua di processo». Se «Punti di misura che contano» è vuoto, contano tutte le letture, acqua di processo compresa. | Calcolo · configurabile · scelta provvisoria |
 | R5 | I motivi di una molitura non idonea sono: «Linea non indicata», «Sistema di estrazione della linea non indicato», «Manca la «Dichiarazione a freddo»», «Nessuna lettura di temperatura», «Temperatura massima non inferiore a 27 °C», «Soglia dei 27 °C non definita». | Registro |
-| R6 | La linea della molitura è l'unica linea attiva del frantoio. Con più linee attive nessuna molitura ha la linea: tutte sono «Linea non indicata». | Automatico |
+| R6 | La linea della molitura è quella dell'orario prenotato, se la partita viene da una prenotazione; altrimenti l'unica linea attiva del frantoio. Con più linee attive una molitura senza prenotazione non ha la linea ed è «Linea non indicata»: nessuna pagina permette ancora di indicarla. | Automatico · cambiata il 29/12/2026 |
 | R7 | La «Linea 1» iniziale non ha il sistema di estrazione: finché non si indica, nessuna molitura è idonea. | Automatico |
 | R8 | Le letture a mano le registrano ufficio e amministratori, dalla pagina «Qualità»: gradi da −5 a 60 con un decimale, momento non futuro e non più vecchio di un anno. Il tablet della molitura no. | Permesso |
-| R9 | Con più linee attive la lettura a mano è rifiutata con «Indica la linea della lettura»: la pagina non chiede la linea. | Blocco |
+| R9 | Con più linee attive la lettura a mano di una molitura senza linea è rifiutata con «Indica la linea della lettura»: la pagina non chiede la linea. Su una molitura con la linea della prenotazione la lettura si registra. | Blocco · cambiata il 29/12/2026 |
 | R10 | Le letture delle sonde arrivano con un riferimento: lo stesso riferimento non si registra due volte; con valori diversi è un conflitto e la lettura già registrata non cambia. | Automatico |
 | R11 | Una lettura della sonda senza molitura va all'unica molitura in corso su quella linea in quell'istante; se non ce n'è una sola, resta senza molitura e non conta. | Automatico |
 | R12 | Una lettura fuori dalla durata della molitura si registra ma non conta. | Avviso |
@@ -106,13 +106,13 @@ Le diciture «estratto a freddo» e «prima spremitura a freddo» si possono usa
 | D2 | Avete presentato la «Dichiarazione a freddo» sul Portale dell'olio? In che data? | Titolare | Senza, nessuna molitura è idonea (R2). |
 | D3 | Avete sonde in gramola o nel decanter? Chi legge le temperature a mano, e dove le scrive? | Molitura | Oggi a mano scrive solo l'ufficio, non il tablet (R8). |
 | D4 | Anche la temperatura dell'acqua di processo deve restare sotto i 27 °C? | Titolare, Molitura | Oggi contano tutte le letture (scelta provvisoria 16, R4). |
-| D5 | Lavorate con più di una linea attiva nello stesso periodo? | Titolare | Oggi con più linee nessuna molitura è idonea (R6, R9). |
+| D5 | Il programma ora prende la linea dalla prenotazione della partita; senza prenotazione, con più linee attive, la molitura resta senza linea e non è idonea (R6, R9). Lavorate con più di una linea nello stesso periodo? Chi deve indicare la linea, e quando? | Titolare, Molitura | La modifica ha risposto in parte: il sistema accetta la linea all'avvio o al completamento della molitura, ma nessuna pagina la chiede ancora. |
 | D6 | Dopo un cambio della dichiarazione o della linea, volete che le moliture si ricalcolino da sole? | Titolare | Oggi serve «Ricalcola» su ognuna (R16). |
 
 <!-- tecnico -->
 ## Riferimenti tecnici
 - Servizio: `apps/backend/oilmill/services/quality_cold.py` (`flags_for_system`, `declaration_active`, `line_warnings`, `save_line`, `counted_points`, `window_readings`, `evaluate`, `on_milling_completed`, `on_milling_reopened`, `recompute`, `cold_spec`, `cold_flag_refusal`, `refresh_drafts`, `batch_at`, `_line` con 400 `line_required` alle righe 497-499, `parse_reading`, `record_reading`, `ingest`, `void_reading`, `tank_cold_state`, `cold_after_load`). Soglia `COLD_EXTRACTION_MAX_C` 27.0 (`migrations/0089_g0_seed_line_cold_quality_limits.py`, con la linea `L1` senza sistema).
-- Linea della molitura: `ProcessingLine.for_batch` (`models.py:5559`); `MillingBatch.line` non è scritta da nessun servizio né vista (`MillingBatchSerializer` in sola lettura, `MillingBatchAdmin` senza permessi di modifica).
+- Linea della molitura: `ProcessingLine.for_batch` (`models.py:5323`: la linea della molitura, altrimenti l'unica attiva, altrimenti None). `MillingBatch.line` è scritta da `services/queue.transition` e `_start_queued` con `queue._line(ticket, line_id)` (`services/queue.py:215`, commit 7a07237 e dbfa16f): il `line_id` di `POST /api/v1/queue-tickets/{id}/set-status/` all'avvio o al completamento (400 `invalid_line` se non attiva), altrimenti la linea di `ticket.booking.slot`, altrimenti None (l'unica linea attiva non si scrive). `MillingBatchSerializer` la espone come `line {id, code, name}`. Nessun file di `apps/web-ui/src` invia `line_id` a `set-status`. Test `test_queue_service.py` (`test_a_partita_of_a_booking_mills_on_the_line_of_its_slot`, `test_with_two_lines_the_start_names_the_line_and_the_milling_keeps_it`, `test_without_a_line_named_two_active_lines_leave_the_milling_without_one`).
 - Viste: `apps/backend/oilmill/views/quality.py` (`quality/millings/`, `.../evaluate/`, `quality/temperature-readings/`, `.../void/`, `quality/temperature-readings/ingest/` con `device_required("temperature")`). Sonde: `docs/ingest-contract.md` (token `OILMILL_TEMPERATURE_DEVICE_TOKEN`, massimo 500 letture per invio).
 - SIAN: `services/sian/review.py` usa `cold_flag_refusal` (409 `cold_not_supported`, `cold_declaration_missing`, `cold_flag_system_mismatch`).
 - UI: `apps/web-ui/src/features/quality/MillingsTab.jsx` (`readingBody` senza `line_id`), `LinesTab.jsx`, `QualityPolicyPanel.jsx`; capability `quality.write` = STAFF.
@@ -122,7 +122,7 @@ Le diciture «estratto a freddo» e «prima spremitura a freddo» si possono usa
 ## Differenze trovate
 | ID | Dove | Differenza | Proposta |
 |---|---|---|---|
-| X1 | R6, R9 | `MillingBatch.line` non viene mai assegnata: con più linee attive `for_batch` è None, ogni molitura è `line_missing` e la lettura a mano dalla UI è rifiutata con `line_required`. | Far indicare la linea all'avvio della molitura (coda o tablet) e nel modulo della lettura; da decidere con D5. |
+| X1 | R6, R9 | `MillingBatch.line` non viene mai assegnata: con più linee attive `for_batch` è None, ogni molitura è `line_missing` e la lettura a mano dalla UI è rifiutata con `line_required`. **In parte risolta in 7a07237 e dbfa16f il 29/12/2026**: la molitura registra la linea indicata all'avvio o al completamento, o quella della prenotazione (R6). Resta che nessuna pagina (coda, tablet) invia la linea e che `MillingsTab.readingBody` non ha `line_id`: con più linee attive una molitura senza prenotazione è ancora `line_missing` e la sua lettura a mano è rifiutata (R9). Inoltre l'unica linea attiva non si scrive: attivata una seconda linea, il ricalcolo di una molitura già completata la trova senza linea. | Far indicare la linea all'avvio della molitura (coda o tablet) e nel modulo della lettura; da decidere con D5. |
 | X2 | R16 | Cambiare dichiarazione, `cold_temperature_points` o una linea non chiama `recompute` (piano-ripresa §6). | Ricalcolare le moliture della campagna non ancora inviate al salvataggio delle regole; da decidere con D6. |
 | X3 | R8 | Il testo `haccp.temperatures.paste_help` dice «registrate in coda o dalle sonde», ma coda e tablet non registrano letture: `quality.write` è STAFF. **Risolta in 39ab7d5 il 29/12/2026**: il testo dice ora «Le letture delle moliture, in sola lettura.». Se il tablet della molitura debba registrare le letture resta da decidere con D3. | Correggere il testo, o dare la lettura al tablet se D3 lo chiede. |
 | X4 | R24 | Il ricalcolo aggiorna solo la botte T0B della molitura (piano-ripresa §6). | Propagare ai travasi successivi, se serve. |

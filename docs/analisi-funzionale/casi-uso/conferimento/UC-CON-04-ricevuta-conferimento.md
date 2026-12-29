@@ -5,9 +5,9 @@ area: Conferimento e pesate
 attori: [Pesatore, Mulettista, Ufficio]
 revisori: [Ufficio, Pesatore]
 stato: da revisionare
-versione: 3
+versione: 4
 aggiornato: 2026-12-29
-codice: 0e683540
+codice: b5c45255
 ---
 
 # UC-CON-04 · Stampare la ricevuta di conferimento
@@ -58,7 +58,7 @@ Per ogni pesata si stampa una ricevuta di conferimento, su carta termica o A4. N
 | R13 | La ricevuta riporta: logo e nome del frantoio, numero e campagna, data e ora, numero e nome completo del cliente, lordo, numero dei cassoni (scritto «Cassoni», come nella pagina delle pesate), tara, netto, fonte, stato, ID alibi della bilancia (se c'è), numero della partita (se è in coda), provenienza senza particelle, QR, PIN, «Documento non fiscale». | Registro · cambiata il 29/12/2026 |
 | R14 | Ogni stampa riporta i dati di quel momento: una ristampa dopo una correzione mostra i valori nuovi. | Automatico |
 | R15 | Con «Apri la ricevuta dopo ogni pesata manuale» (spento all'inizio, per dispositivo) la finestra si apre da sola dopo ogni pesata scritta a mano. | Automatico · configurabile |
-| R16 | Il QR apre la «Scheda pubblica della pesata», visibile a chiunque: data e ora, netto, tara, stato, numero in coda, orari previsti, numero del cliente e nome mascherato (per esempio «M*** R***»). | Automatico |
+| R16 | Il QR apre la «Scheda pubblica della pesata», visibile a chiunque: data e ora, netto, tara, stato, numero in coda, orari previsti («Inizio stimato», «Fine prevista»), numero del cliente e nome mascherato (per esempio «M*** R***»). Con la partita in molitura «Inizio stimato» è l'ora in cui la molitura è partita. | Automatico · cambiata il 29/12/2026 |
 | R17 | La TV della coda non mostra il QR della ricevuta: per ogni partita del conto terzi mostra un QR della partita, che apre una pagina con numero della partita, stato, kg di olive, codice cliente, nome mascherato e orari previsti, senza PIN e senza area cliente. Chi legge il QR della TV non può consumare i tentativi del PIN di nessuna ricevuta. | Automatico · cambiata il 29/12/2026 |
 | R18 | Con «Mostra il nome del cliente» e la data di nascita completa la scheda mostra il nome completo; serve che la data di nascita sia in anagrafica. | Automatico |
 | R19 | Ogni 5 tentativi sbagliati, di PIN o di data di nascita contati insieme, il QR si blocca per 1 ora: «Troppi tentativi: riprova più tardi.» | Blocco |
@@ -71,7 +71,7 @@ Per ogni pesata si stampa una ricevuta di conferimento, su carta termica o A4. N
 | R26 | Il PIN non resta scritto da nessuna parte nel gestionale: se il cliente lo perde, si ristampa la copia cliente. | Registro |
 | R27 | Ogni stampa resta nel registro con numero, campagna, copia, formato e numero di stampe; mai il PIN. | Registro |
 | R28 | Se si cambia il cliente della pesata dopo la stampa, il QR e il PIN già stampati smettono di funzionare: per il nuovo cliente si stampa una nuova copia cliente (vedi [UC-COM-01](../comunicazione/UC-COM-01-portale-cliente.md) R33). | Automatico · cambiata il 29/12/2026 |
-| R29 | Dopo un cambio di cliente la pagina non avvisa che la ricevuta già stampata non vale più e non propone di ristamparla: chi ha cambiato il cliente deve ricordarsi di stampare la nuova copia cliente. | Avviso |
+| R29 | Dopo «Cambia cliente» su una pesata con la ricevuta già stampata, la pagina avvisa «Cliente cambiato: il QR della ricevuta già stampata non funziona più.» con il pulsante «Ristampa la copia per il cliente». L'avviso resta finché non lo si chiude. | Avviso · cambiata il 29/12/2026 |
 
 ## Esempio
 Campagna 2026/27. La prima ricevuta stampata è la n. 1. Il 12/11 il mulettista stampa la copia cliente della pesata del cliente n. 123: ricevuta n. 57, PIN 482910. Il cliente la perde; il 13/11 l'ufficio ristampa la copia cliente: ancora n. 57, PIN nuovo 105733, il vecchio non entra più. La pesata n. 58 viene eliminata prima della stampa: la ricevuta successiva prende il 59 e il 58 resta un buco.
@@ -79,7 +79,7 @@ Campagna 2026/27. La prima ricevuta stampata è la n. 1. Il 12/11 il mulettista 
 ## Che cosa resta registrato
 - Sulla pesata: numero della ricevuta, quante volte è stata stampata e quando, quando è stato creato l'ultimo PIN.
 - Nel «Registro attività»: ogni stampa, ogni QR rigenerato, ogni sblocco del nome con la data di nascita, ogni accesso al portale e ogni blocco per tentativi sbagliati.
-- Le stampe restano sempre. QR rigenerati, sblocchi, accessi e blocchi si cancellano da soli dopo «Conservazione dello storico azioni» (Impostazioni › Coda, archivio e storico; 400 giorni all'inizio; con 0 non si cancellano mai).
+- Le stampe restano sempre. QR rigenerati, sblocchi, accessi e blocchi si cancellano da soli dopo «Conservazione degli eventi tecnici» (Impostazioni › Coda, archivio e storico; 400 giorni all'inizio; con 0 non si cancellano mai).
 
 ## Impostazioni che cambiano il comportamento
 | Impostazione (dove si trova) | Valore iniziale | Effetto |
@@ -103,7 +103,7 @@ Campagna 2026/27. La prima ricevuta stampata è la n. 1. Il 12/11 il mulettista 
 | D4 | Stampate la ricevuta prima della validazione? | Ufficio, Pesatore | È permesso e la ricevuta lo dice (R3), ma i pesi possono ancora cambiare. |
 | D5 | Quale formato usate di solito, e su quale stampante? | Pesatore, Ufficio | R4. |
 | D6 | 30 giorni dopo il ritiro e 60 giorni per una pesata mai in coda sono durate giuste per il QR? | Titolare | R24. |
-| D7 | Dopo un cambio di cliente volete che la pagina avvisi che la ricevuta stampata non vale più e proponga di ristampare la copia cliente? | Ufficio | Oggi non lo fa (R29): il QR e il PIN stampati smettono di funzionare senza che nessuno lo sappia (R28). |
+| D7 | Il programma ora fa così: dopo un cambio di cliente su una pesata con la ricevuta già stampata, la pagina avvisa che il QR stampato non funziona più e propone «Ristampa la copia per il cliente» (R29). Va bene? | Ufficio | Prima il QR e il PIN stampati smettevano di funzionare senza che nessuno lo sapesse (R28). |
 
 <!-- tecnico -->
 ## Riferimenti tecnici
@@ -112,7 +112,7 @@ Campagna 2026/27. La prima ricevuta stampata è la n. 1. Il 12/11 il mulettista 
 - Modelli: `DeliveryReceipt`, `PublicLink` (`VALID_AFTER_PICKUP_DAYS=30`, `VALID_WITHOUT_TICKET_DAYS=60`, `is_valid` usa `ticket.updated_at`, `reissue`) in `models.py`.
 - Pagina pubblica e sblocco: `views/profile_public.py` (`public_link_detail`, `public_link_unlock`, `UNLOCK_MAX_FAILURES=5`, `UNLOCK_LOCKOUT=1 h`, `UNLOCK_MAX_TOTAL_FAILURES=15`); PIN del portale `services/portal.unlock`, `record_lockout` (evento staff `portal.locked`); throttle `public_unlock` 10/min per IP del client (`PublicUnlockRateThrottle(ClientIPRateThrottle)` in `oilmill/throttling.py:50`, anche per il PIN in `views/portal.py:75`; `config/settings.py:296`). `print_receipt` riemette il link scaduto (`services/receipts.py:122-125`) e `reissue` azzera il PIN (`models.py:2297`).
 - QR della TV (R17): `services/portal.display_tokens` (id della partita firmato con `signing.Signer`, salt `oilmill.partita-display`, mai salvato) e `display_data` (404 `not_found`, 410 `link_gone` fuori da `DISPLAY_STATUSES`); viste `views/portal.PortalDisplayView`, `PortalDisplayQrView` (`GET /api/v1/public/partite/<token>/`, `.../qr/`); `views/profile_public.public_queue` dà `public_weighing_url = /public/partita?t=<token>`; pagina `pages/PublicPartitaPage.jsx` (aefa2b68). PIN, portale e sblocco accettano solo il token della ricevuta.
-- Cambio di cliente (R28): `services/pins.customer_changed` → `PublicLink.reissue`, audit `public_link.reissued` con `cause: customer_changed`. Invito alla ristampa (R29): `useReceiptActions.onCustomerChanged` (`receipts.reprint_title`, `receipts.reprint_customer`; 4b84d106), chiamato da `WeighingsPage.onAssigned` solo se `weighingModel.linkReissued` (f3e0212d) vede `public_link_reissued: true` nella risposta.
+- Cambio di cliente (R28): `services/pins.customer_changed` → `PublicLink.reissue`, audit `public_link.reissued` con `cause: customer_changed`; il risultato va in `weighing.public_link_reissued` (`services/weighings.edit` e `assign_customer`) e nella risposta di `assign-customer` e del PATCH (`views/weighings.py:114` e `:153`, dal merge di OPS-A e7fa7726; test `test_pins.py:208`). Invito alla ristampa (R29): `useReceiptActions.onCustomerChanged` (`receipts.reprint_title`, `receipts.reprint_customer`; 4b84d106, notifica con `autoClose: false`), chiamato da `WeighingsPage.onAssigned` se `weighingModel.linkReissued` (f3e0212d) vede un `receipt_number` prima e `public_link_reissued: true` nella risposta.
 - Conservazione (ce8cc93b): `public_link.reissued`, `public.unlock`, `public.portal_locked`, `public.portal_unlocked` sono tra i `TECHNICAL_EVENT_TYPES` di `oilmill/audit_retention.py` (`audit_history_days`, default 400); `receipt.printed` è regolatorio, mai cancellato.
 - UI: `apps/web-ui/src/features/receipts/useReceiptActions.jsx`, `receiptPrefs.js` (`DEFAULT_RECEIPT_PREFS = {format: 't80', autoOpen: false}`, `receiptLang`), `pages/PublicWeighingPage.jsx`, `pages/PublicUnlockPage.jsx`; capability `receipt.print` (INTAKE).
 - Test: `apps/backend/oilmill/tests/test_receipts.py`, `test_pins.py`, `test_public_links.py`, `test_portal.py`; E2E `tests/e2e/receipts.spec.js` (RIC-1..3), `public-unlock.spec.js`, `portal.spec.js`.
@@ -127,4 +127,5 @@ Campagna 2026/27. La prima ricevuta stampata è la n. 1. Il 12/11 il mulettista 
 | X4 | R13 | Terminologia mista: ricevuta «Cassette» (`receipts.TEXT`), `weighings_lifecycle.box_decrement`/`box_increment` («Una cassetta in meno/più»), `weighings_lifecycle.settings_unavailable` («Tara per cassetta…»), contro «Numero di cassoni», «Tara per cassone», «Peso massimo per un cassone». **Risolta in 4b00229 (PDF) e 2085d5cb (etichette) il 29/12/2026**: ovunque «cassone»; il PDF in inglese dice «Crates». Da confermare con D3. | Un solo termine in tutte le etichette e nel PDF; D3. |
 | X5 | R13 | `receipts.TEXT["sources"]` (`services/receipts.py:191`, usato a riga 310) traduce solo `scale_device`, `forklift.log` e `manual`: una pesata importata stampa il codice interno come fonte (`excel.lavoro`, `csv.pesate`, `accdb.tb1`). Il registro di riserva del muletto usa già `forklift.log` (`services/ingestion/ingestion/sources/forklift.py:120`). | Tradurre per prefisso come `sourceKey` della UI (bilancia, muletto, manuale, importazione). |
 | X6 | R24 | `PublicLink.is_valid` conta i 30 giorni da `ticket.updated_at`, non dal ritiro (`auto_now`): ogni salvataggio successivo della partita ritirata sposta in avanti la scadenza. | Contare dal momento del ritiro. |
-| X7 | R29 | Problema nuovo del rilascio: 4b84d106 e f3e0212d preparano l'invito alla ristampa dopo un cambio di cliente, ma lo mostrano solo se la risposta di `assign-customer` contiene `public_link_reissued: true` (`apps/web-ui/src/pages/weighings/weighingModel.js:95`, `pages/WeighingsPage.jsx:442`). Nessuna vista manda quel campo (`views/weighings.WeighingViewSet.assign_customer` risponde con `_output(weighing)`): `pins.customer_changed` rigenera il link (22cca4af) ma la pagina non lo sa, e l'invito non compare mai. | Mandare `public_link_reissued` nella risposta di `assign-customer` (e del PATCH del cliente) quando `customer_changed` rigenera il link, con un test di contratto; D7. |
+| X7 | R29 | Problema nuovo del rilascio: 4b84d106 e f3e0212d preparano l'invito alla ristampa dopo un cambio di cliente, ma lo mostrano solo se la risposta di `assign-customer` contiene `public_link_reissued: true` (`apps/web-ui/src/pages/weighings/weighingModel.js:95`, `pages/WeighingsPage.jsx:442`). Nessuna vista manda quel campo (`views/weighings.WeighingViewSet.assign_customer` risponde con `_output(weighing)`): `pins.customer_changed` rigenera il link (22cca4af) ma la pagina non lo sa, e l'invito non compare mai. **Risolta in e7fa7726 il 29/12/2026** (merge di OPS-A in integ/batch3): `assign-customer` e il PATCH mandano `public_link_reissued`, con un test di contratto; da confermare con D7. | Mandare `public_link_reissued` nella risposta di `assign-customer` (e del PATCH del cliente) quando `customer_changed` rigenera il link, con un test di contratto; D7. |
+| X8 | R16 | Problema nuovo del rilascio: da 5ae6bcc anche le partite in molitura hanno una previsione, con `estimated_start_at` = inizio reale. `PublicWeighingPage.jsx:73` la mostra come «Inizio stimato» (`public_queue.estimated_start`) anche a molitura iniziata, con un orario già passato; la pagina del QR della TV in molitura mostra solo la fine (1afa8aeb), questa no. | Come `PublicPartitaPage`: in molitura solo «Fine prevista». |

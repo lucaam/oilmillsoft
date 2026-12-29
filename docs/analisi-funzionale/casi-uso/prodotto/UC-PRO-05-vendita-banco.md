@@ -5,9 +5,9 @@ area: Confezionamento, etichette e vendita
 attori: [Banco, Ufficio, Amministrazione]
 revisori: [Banco, Amministrazione, Titolare]
 stato: da revisionare
-versione: 2
+versione: 3
 aggiornato: 2026-12-29
-codice: 0e683540
+codice: b5c45255
 ---
 
 # UC-PRO-05 · Vendere al banco
@@ -30,7 +30,7 @@ La vendita ha due tempi: la **bozza** prenota le confezioni, il **documento comm
 ## Come si svolge
 1. In «Banco» › «Vendita» si cercano gli articoli tra i «Prodotti in vendita» e si aggiungono con «Aggiungi», indicando i «Pezzi».
 2. Il sistema mostra il «Totale da incassare (IVA inclusa)». Si sceglie il pagamento: «Tutto in contanti», «Tutto con il POS» oppure «Contanti», «Elettronico (POS)» e «Non riscosso».
-3. Se il cliente vuole la fattura lo si sceglie in «Cliente» e si spunta «Il cliente chiede la fattura».
+3. Se il cliente vuole la fattura, o è un socio, lo si sceglie in «Cliente»: i prodotti mostrano i suoi prezzi e il pagamento torna «Tutto in contanti». Per la fattura si spunta «Il cliente chiede la fattura».
 4. Con «Prenota la giacenza» nasce la bozza: le confezioni restano prenotate per 2 ore.
 5. Si emette lo scontrino sul registratore e se ne copiano «Matricola RT», «Numero del documento» (per esempio 0042-0017) e «Importo stampato».
 6. Con «Conferma con il documento» la vendita è «Confermata»: le confezioni escono dal magazzino.
@@ -53,7 +53,7 @@ La vendita ha due tempi: la **bozza** prenota le confezioni, il **documento comm
 |---|---|---|
 | R1 | Al banco si vendono solo confezioni dei lotti del frantoio e sottoprodotti; i lotti dei clienti no. | Blocco |
 | R2 | Lo sfuso non si vende mai al consumatore: «Lo sfuso non si vende al consumatore finale (Reg. UE 2022/2104 art. 4).» | Blocco · scelta provvisoria |
-| R3 | Un lotto in attesa di classificazione non si vende mai, neppure con una conferma, e non compare tra i prodotti; l'olio lampante neppure. | Blocco · scelta provvisoria |
+| R3 | Un lotto in attesa di classificazione non si vende mai, neppure con una conferma, e non compare tra i prodotti; l'olio lampante neppure. Quando l'olio della sua botte viene classificato extra vergine o vergine, il lotto prende la categoria e si vende ([UC-PRO-01](UC-PRO-01-confezionamento.md) R21). | Blocco · scelta provvisoria · cambiata il 29/12/2026 |
 | R4 | Le confezioni di un lotto senza etichetta non si vendono: «Le confezioni del lotto non sono etichettate.» | Blocco |
 | R5 | L'articolo deve avere lo stesso formato e la stessa categoria del lotto. | Blocco |
 | R6 | I prodotti in vendita sono ordinati dal termine «da consumarsi preferibilmente entro» più vicino. | Calcolo |
@@ -62,11 +62,11 @@ La vendita ha due tempi: la **bozza** prenota le confezioni, il **documento comm
 | R9 | Una vendita ha da 1 a 30 righe; lo stesso lotto e formato, o lo stesso sottoprodotto, una volta sola. | Blocco |
 | R10 | Il prezzo è quello della voce del listino in vigore il giorno della bozza: senza voce «L'articolo non ha un prezzo nel listino in vigore.», senza aliquota «La voce di listino non ha la sua aliquota IVA.» | Blocco |
 | R11 | Il prezzo è da socio se il cliente scelto è socio, altrimenti da non socio; una vendita senza cliente è a prezzo da non socio. | Calcolo |
-| R12 | L'elenco dei prodotti mostra sempre i prezzi da non socio, anche dopo aver scelto un cliente socio. Con un socio il totale del sistema è diverso da quello mostrato e la bozza è rifiutata: «Contanti, POS e non riscosso devono fare il totale.» | Blocco |
+| R12 | Scelto un cliente, l'elenco dei prodotti si ricarica con i suoi prezzi (da socio per un socio) e il carrello li prende; il pagamento torna «Tutto in contanti». Finché i prezzi del cliente non sono arrivati la bozza non si prenota. | Calcolo · cambiata il 29/12/2026 |
 | R13 | Contanti, elettronico e non riscosso devono fare il totale; senza indicazioni è tutto in contanti. | Blocco |
 | R14 | Contanti da 5.000 € in su sono rifiutati: «Contanti non ammessi da … in su.» Il controllo si ripete alla conferma sui contanti del documento. | Blocco · configurabile |
 | R15 | Con un cliente indicato: se i suoi contanti nei 7 giorni prima e dopo, più questi, arrivano a 5.000 €, serve una conferma con una nota. | Conferma · configurabile |
-| R16 | Il «Non riscosso» si registra, ma non diventa un credito del cliente né un promemoria: nessuno lo segue dopo. | Automatico |
+| R16 | Una vendita confermata con un «Non riscosso» apre in «Riconciliazione» un punto con l'importo, di severità avviso, che porta alle vendite del banco. Resta aperto finché chi chiude i punti lo chiude a mano, dopo l'incasso; sparisce se la vendita si annulla. Non diventa un credito del cliente. Oggi la pagina «Riconciliazione» lo mostra senza un nome e il filtro per tipo non lo offre. | Automatico · cambiata il 29/12/2026 |
 | R17 | Il cliente è facoltativo; serve solo per la fattura: «Una fattura richiede il cliente.» Una vendita anonima non salva dati personali. | Blocco |
 | R18 | Un sottoprodotto classificato come rifiuto non si vende; uno non verificato come sottoprodotto segue la regola dei sottoprodotti (blocco, conferma o avviso). | Blocco · configurabile |
 | R19 | La conferma vuole matricola (da 1 a 20 lettere maiuscole e cifre), numero nella forma zzzz-nnnn e data del documento. Il sistema propone la matricola e il numero successivo all'ultimo documento. | Blocco |
@@ -74,7 +74,7 @@ La vendita ha due tempi: la **bozza** prenota le confezioni, il **documento comm
 | R21 | Il documento non può essere futuro né precedere il giorno della bozza; la vendita prende la data del documento. | Blocco |
 | R22 | La ripartizione del documento tra contanti, POS e non riscosso è quella della vendita, se non si scrive altro. | Calcolo |
 | R23 | «Conferma senza documento» è sempre possibile: apre «Vendita senza documento commerciale», di severità alta o solo avviso secondo le regole; si chiude da solo quando il documento viene registrato. | Avviso · configurabile |
-| R24 | Se il documento di una vendita viene annullato fuori dal banco e la vendita resta, si riapre «Vendita senza documento commerciale». | Automatico |
+| R24 | Annullo e reso del documento di una vendita si registrano dal banco: da «Documento commerciale RT» sono rifiutati ([UC-FIS-02](../fatture/UC-FIS-02-documento-commerciale-rt.md) R19). Se un amministratore annulla il documento da Crediti › documenti fiscali e la vendita resta, si riapre «Vendita senza documento commerciale». | Automatico · cambiata il 29/12/2026 |
 | R25 | Alla conferma le confezioni escono dal magazzino e la vendita entra nella S0 del suo periodo. | Automatico |
 | R26 | S0 settimanale per lotto (da lunedì a domenica): data la domenica, da registrare entro il sabato dopo. In alternativa una S0 per giorno e lotto, o per ogni vendita. | Calcolo · configurabile · scelta provvisoria |
 | R27 | Con la fattura chiesta nella vendita nasce una bozza di fattura che cita lo scontrino, con l'avviso «Fattura e documento commerciale della stessa vendita: come non contare due volte i corrispettivi è da verificare.» | Avviso |
@@ -95,7 +95,7 @@ La vendita ha due tempi: la **bozza** prenota le confezioni, il **documento comm
 | R42 | Una sola chiusura per registratore e giorno: «La chiusura di questo registratore e giorno è già registrata.» Numero della chiusura di 4 cifre; contanti, elettronico e non riscosso fanno il totale. | Blocco |
 | R43 | Totale atteso della chiusura = documenti di vendita del giorno − annulli e resi del giorno, per totale e per pagamento. | Calcolo |
 | R44 | Una differenza è solo un avviso («La chiusura differisce dai documenti del giorno di …») e apre un punto di riconciliazione. | Avviso |
-| R45 | Un documento commerciale registrato da Crediti senza ripartizione entra nel totale atteso ma non in contanti né in POS: la chiusura giusta mostra una differenza sui pagamenti. | Calcolo |
+| R45 | Un documento commerciale registrato da Crediti senza ripartizione dei pagamenti entra nel totale atteso. La chiusura torna se il totale è giusto e i pagamenti scritti superano quelli attesi proprio dell'importo di quei documenti, comunque diviso tra contanti, elettronico e non riscosso; se un pagamento è sotto l'atteso, la chiusura non torna. | Calcolo · cambiata il 29/12/2026 |
 | R46 | Vendono e registrano chiusure ufficio e amministratori; tablet della molitura, mulettista e sola lettura no. | Permesso |
 
 ## Esempio
@@ -104,7 +104,7 @@ Due bottiglie da 0,75 L del lotto L26-0004 a 12,00 € l'una: totale 24,00 €, 
 ## Che cosa resta registrato
 - La vendita con righe, lotti, prezzi, aliquote, pagamento, cliente se indicato, documento commerciale, stato, periodo della S0.
 - Resi con rimborso e documento; rimesse in vendita; chiusure con numero Z, totali e confronto.
-- Nel registro SIAN le bozze S0 e C8; nella riconciliazione i punti «Vendita senza documento commerciale» e chiusura diversa dai documenti.
+- Nel registro SIAN le bozze S0 e C8; nella riconciliazione i punti «Vendita senza documento commerciale», chiusura diversa dai documenti e non riscosso (R16).
 - Nel «Registro attività»: bozze, conferme, scarti, annulli, resi, rimesse in vendita, chiusure, con importi e motivi, senza nomi.
 
 ## Impostazioni che cambiano il comportamento
@@ -129,20 +129,20 @@ Due bottiglie da 0,75 L del lotto L26-0004 a 12,00 € l'una: totale 24,00 €, 
 |---|---|---|---|
 | D1 | Quale registratore telematico usate (marca e modello)? | Titolare | Oggi si copiano i dati a mano (R19); con il modello si può collegarlo. |
 | D2 | La S0 settimanale per lotto va bene, o preferite giornaliera o per vendita? | Amministrazione | È una scelta provvisoria (R26). |
-| D3 | Vendete a soci a prezzo da socio al banco? | Titolare, Banco | Oggi l'elenco mostra il prezzo da non socio e con un socio la vendita si blocca (R12). |
-| D4 | Al banco capita di non incassare subito? Chi segue poi quei soldi? | Banco, Titolare | Il «Non riscosso» oggi non diventa un credito (R16). |
+| D3 | Il programma ora fa così (R11, R12): scelto un socio, il banco mostra e fa pagare i prezzi da socio. Va bene? Vendete a soci a prezzo da socio al banco? | Titolare, Banco | Prima l'elenco mostrava il prezzo da non socio e con un socio la vendita si bloccava. |
+| D4 | Il programma ora fa così (R16): il «Non riscosso» apre un punto in «Riconciliazione» che si chiude a mano dopo l'incasso, senza diventare un credito del cliente. Va bene, o deve diventare un credito? Chi segue quei soldi? | Banco, Titolare | Prima nessuno lo seguiva. |
 | D5 | Chi deve poter annullare una vendita e registrare un reso: solo gli amministratori o anche l'ufficio? | Titolare | Oggi solo gli amministratori (R30). |
 | D6 | Le confezioni rese tornano in vendita dopo un controllo, o si scartano? | Titolare | Oggi vanno in quarantena (R40); l'ICQRF non ha ancora risposto. |
 | D7 | Un reso su una vendita già fatturata deve chiedere prima la nota di credito, come l'annullo? | Amministrazione | Oggi l'annullo la chiede, il reso no (R34, R35). |
-| D8 | Registrate scontrini anche da Crediti › documenti fiscali, per esempio per la molitura? | Amministrazione | Quei documenti falsano il confronto della chiusura sui pagamenti (R45). |
+| D8 | Il programma ora fa così (R45): uno scontrino registrato da Crediti › documenti fiscali, senza i pagamenti, conta nella chiusura su qualunque pagamento. Va bene? Ne registrate, per esempio per la molitura? | Amministrazione | Prima quei documenti facevano risultare sbagliata una chiusura giusta. |
 | D9 | Una vendita senza scontrino deve poter essere confermata, o va impedita? | Titolare | Oggi si conferma sempre e resta un punto aperto (R23). |
 
 <!-- tecnico -->
 ## Riferimenti tecnici
-- Servizio: `apps/backend/oilmill/services/retail.py` (`create_sale`, `_parse_lines` con `bulk_to_consumer_forbidden`, `_check_lot`, `_lot_category`, `article_quote`, `_split`, `check_cash`, `CASH_SPLIT`, `DRAFT_MINUTES=120`, `MAX_LINES=30`, `confirm`, `confirm_without_document`, `record_document`, `attach_document`, `_confirm`, `s0_period`, `period_day`, `_invoice_draft`, `request_invoice`, `invoice_lines`, `void`, `return_sale`, `_refund_of`, `_default_refund_split`, `restock`, `rt_day_totals`, `close_difference`, `record_close`, `void_close`, `day_summary`, `detect_sale_items`, `detect_close_items`). RT: `services/einvoicing/rt.py`. Prezzi: `pricing.item_price` (socio / non socio). Soglia `CASH_LIMIT` 5000 (migrazione `0061`), `cash_split_window_days` 7.
-- Viste: `apps/backend/oilmill/views/retail.py` (`retail.sell` STAFF; `VOID = policy_roles("retail_void_roles")` per annullo, reso, rimessa in vendita, annullo della chiusura; fattura con `einvoice.issue`; `CatalogueView` accetta `?customer_id=` per i prezzi).
+- Servizio: `apps/backend/oilmill/services/retail.py` (`create_sale`, `_parse_lines` con `bulk_to_consumer_forbidden`, `_check_lot`, `_lot_category`, `article_quote`, `_split`, `check_cash`, `CASH_SPLIT`, `DRAFT_MINUTES=120`, `MAX_LINES=30`, `confirm`, `confirm_without_document`, `record_document`, `attach_document`, `_confirm`, `s0_period`, `period_day`, `_invoice_draft`, `request_invoice`, `invoice_lines`, `void`, `return_sale`, `_refund_of`, `_default_refund_split`, `restock`, `rt_day_totals` (con `unsplit`, ddd59e5), `close_difference` (`expected_unsplit`, `_payments_match`), `record_close`, `void_close`, `day_summary`, `detect_sale_items` (anche `RETAIL_NOT_COLLECTED {retail_sale_id, amount, sold_on}`, avviso, azioni `open_retail_sale` e `close`, aca2b5b; `services/reconciliation.py:60`, `:92`), `detect_close_items`). RT: `services/einvoicing/rt.py`. Prezzi: `pricing.item_price` (socio / non socio). Soglia `CASH_LIMIT` 5000 (migrazione `0061`), `cash_split_window_days` 7.
+- Viste: `apps/backend/oilmill/views/retail.py` (`retail.sell` STAFF; `VOID = policy_roles("retail_void_roles")` per annullo, reso, rimessa in vendita, annullo della chiusura; fattura con `einvoice.issue`; `CatalogueView` accetta `?customer_id=` per i prezzi e risponde con `customer_id` e `price_basis` `member`/`non_member`, 9c20ad9; il catalogo non elenca mai un lotto `pending`, la cui categoria non è quella dell'articolo).
 - Politica: sezione `retail` (`retail_require_rt_document` require, `retail_s0_period` weekly, `retail_return_restock` false, `retail_void_roles` admins); `retail_bulk_sale` resta in `RETIRED_FIELDS`.
-- UI: `apps/web-ui/src/pages/RetailPage.jsx`, `features/retail/` (`SaleTab.jsx` chiama `loadCatalogue` senza cliente, `SalesTab.jsx`, `CloseTab.jsx`, `RetailPolicyPanel.jsx`, `retailModel.js` `splitOf`, `nextNumber`). Etichette `retail.*`.
+- UI: `apps/web-ui/src/pages/RetailPage.jsx`, `features/retail/` (`SaleTab.jsx` ricarica il catalogo con `loadCatalogue(customerId)` e prenota solo con `pricesReady`, 8a554ddf; `retailErrorText` dice `sale_category_pending` per `sale_category_not_retail` con categoria `pending`, 7e6c68c6, che ha tolto il badge di c5fee09b; `SalesTab.jsx`, `CloseTab.jsx`, `RetailPolicyPanel.jsx`, `retailModel.js` `splitOf`, `nextNumber`). Etichette `retail.*`.
 - SIAN: `sian_hooks.on_retail_sale` (`retail:<run id>:<periodo>`), C8 con `on_finished_goods_movement`; `services/sian/sources.py` `retail_spec`.
 - Test: `apps/backend/oilmill/tests/test_retail.py`, `test_rt_documents.py`, `test_finished_goods.py`; E2E `tests/e2e/retail.spec.js`.
 - Specifiche: `docs/specs/parere-ondata-h.md` §5 (WH-R); la revisione di dominio dell'ondata H ha rovesciato §5.2 punto 9 (sfuso al consumatore: da conferma a blocco, scelta provvisoria 23); scelte provvisorie 12, 22, 23, 27 in `docs/piano-ripresa.md` §4. Domande esterne: Q-H-ICQRF-7 (rimessa in vendita dei resi), S0 a cavallo del 30/6, C8 con il documento commerciale; commercialista: fattura chiesta dopo il documento commerciale (doppio conteggio).
@@ -150,9 +150,9 @@ Due bottiglie da 0,75 L del lotto L26-0004 a 12,00 € l'una: totale 24,00 €, 
 ## Differenze trovate
 | ID | Dove | Differenza | Proposta |
 |---|---|---|---|
-| X1 | R12 | `SaleTab` carica il catalogo senza `customer_id` e invia la ripartizione sul totale da non socio; `create_sale` prezza con `item_price(item, customer)`: con un socio il totale differisce e la bozza fallisce con `payment_split_mismatch`. | Ricaricare il catalogo con il cliente scelto (la vista lo supporta), o prezzare al banco sempre da non socio; da decidere con D3. |
-| X2 | R45 | `rt_day_totals` somma `amount_cash`/`amount_electronic` con `Coalesce(Sum)`: i documenti di `credits.create_document` (`rt_document_kind=""`, ripartizione nulla) entrano nel totale ma non nei pagamenti; la chiusura giusta mostra `RT_DAILY_TOTAL_MISMATCH` sui pagamenti (vedi UC-FIS-02 X3). | Considerare i documenti senza ripartizione a parte nel confronto, o imporre la ripartizione; da decidere con D8. |
-| X3 | R16 | `amount_not_collected` del banco non crea un `PartitaCredit` né un punto di riconciliazione. | Creare un credito o un punto per il non riscosso; da decidere con D4. |
+| X1 | R12 | `SaleTab` carica il catalogo senza `customer_id` e invia la ripartizione sul totale da non socio; `create_sale` prezza con `item_price(item, customer)`: con un socio il totale differisce e la bozza fallisce con `payment_split_mismatch`. **Risolta in 9c20ad9 e 8a554ddf il 29/12/2026**: R12, da confermare con D3. Il server dice di chi sono i prezzi (`price_basis`), la pagina ricarica il catalogo con il cliente scelto. | Ricaricare il catalogo con il cliente scelto (la vista lo supporta), o prezzare al banco sempre da non socio; da decidere con D3. |
+| X2 | R45 | `rt_day_totals` somma `amount_cash`/`amount_electronic` con `Coalesce(Sum)`: i documenti di `credits.create_document` (`rt_document_kind=""`, ripartizione nulla) entrano nel totale ma non nei pagamenti; la chiusura giusta mostra `RT_DAILY_TOTAL_MISMATCH` sui pagamenti (vedi UC-FIS-02 X3). **Risolta in ddd59e5 il 29/12/2026**: R45, da confermare con D8. Le due vie di registrazione restano (UC-FIS-02 X3). | Considerare i documenti senza ripartizione a parte nel confronto, o imporre la ripartizione; da decidere con D8. |
+| X3 | R16 | `amount_not_collected` del banco non crea un `PartitaCredit` né un punto di riconciliazione. **Risolta in aca2b5b il 29/12/2026**: R16, da confermare con D4. Scarto: un punto di riconciliazione `RETAIL_NOT_COLLECTED`, non un credito. Nato con aca2b5b: la UI non conosce il codice, che manca da `reconciliation.codes` (`locales/it/reconciliation.json`) e da `RECON_CODES` (`features/credits/creditsApi.js:21-25`): la pagina «Riconciliazione» mostra la chiave al posto del nome e il filtro per tipo non lo offre. | Creare un credito o un punto per il non riscosso; da decidere con D4. |
 | X4 | R35 | `void` rifiuta `sale_invoiced`, `return_sale` non guarda `live_invoices()`: un reso su una vendita fatturata lascia la fattura intera. | Chiedere la nota di credito anche per il reso; da decidere con D7. |
-| X5 | R3 | Il banco rifiuta l'olio in attesa, ma DDT di vendita, omaggi e trasferimenti no (UC-PRO-02 X1, UC-PRO-04 X2); e la categoria del lotto non si aggiorna dopo la classificazione (UC-PRO-01 X2): un lotto «in attesa» resta invendibile al banco per sempre. | Allineare i controlli a `retail._check_lot` e aggiornare la categoria del lotto. |
+| X5 | R3 | Il banco rifiuta l'olio in attesa, ma DDT di vendita, omaggi e trasferimenti no (UC-PRO-02 X1, UC-PRO-04 X2); e la categoria del lotto non si aggiorna dopo la classificazione (UC-PRO-01 X2): un lotto «in attesa» resta invendibile al banco per sempre. **Risolta in 15fc5ff e 38d0e73 il 29/12/2026**: DDT di vendita e omaggi rifiutano il `pending` (UC-PRO-02 X1, UC-PRO-04 X2) e la classificazione aggiorna la categoria dei lotti (UC-PRO-01 X2). Il punto vendita aziendale resta ammesso. | Allineare i controlli a `retail._check_lot` e aggiornare la categoria del lotto. |
 | X6 | — | `retail.policy.description` cita «lo sfuso al consumatore», che non è più un'impostazione (`RETIRED_FIELDS`); in `SalesTab.jsx:272` `t('retail.close')` è un gruppo di chiavi, non un testo, e il pulsante mostra l'errore di i18next; mancano `einvoicing.sources.retail_sale` e `labels.kinds.restock` (si vedono i codici grezzi) e `retail_sale` non è tra i filtri delle fatture. **Risolta in 0740beb5, 5f6a1e14, 48dab3de e c1a4c786 il 29/12/2026**: la descrizione delle regole non cita più lo sfuso, il pulsante dice «Chiudi» (`ui.close`), la fonte si chiama «Vendita al banco» ed è nel filtro «Origine», il movimento si chiama «Rimesso in vendita». | Correggere i testi e aggiungere le chiavi in `it` ed `en`. |

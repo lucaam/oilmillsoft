@@ -5,9 +5,9 @@ area: Conferimento e pesate
 attori: [Pesatore, Mulettista, Ufficio]
 revisori: [Pesatore, Mulettista, Ufficio, Titolare]
 stato: da revisionare
-versione: 2
+versione: 3
 aggiornato: 2026-12-29
-codice: 0e683540
+codice: b5c45255
 ---
 
 # UC-CON-01 · Registrare la pesata delle olive
@@ -75,15 +75,18 @@ La pesata può arrivare in tre modi: dalla **bilancia** collegata, dal **muletto
 | R11 | Dal muletto, una tara 0 nel registro significa «nessuna tara»: il netto è uguale al lordo e i cassoni non vengono calcolati. | Calcolo |
 | R12 | Dalla bilancia, se il display della bilancia riporta una tara la si usa; altrimenti si calcolano i cassoni come in R2 e R3. | Calcolo |
 | R13 | La bilancia cattura un carico al primo peso stabile da 2 kg in su, e ne cattura un altro solo dopo che la pedana è tornata sotto i 2 kg. Lo stesso carico lasciato sulla pedana non si registra due volte. | Automatico |
-| R14 | Il prezzo di molitura al kg si prende dal listino in vigore nel giorno della pesata (se non c'è un listino, dai prezzi di molitura delle impostazioni): prezzo da socio se il cliente è socio, altrimenti da non socio. Si fissa appena la pesata viene registrata, in tutti e tre i modi. | Calcolo |
+| R14 | Il prezzo di molitura al kg si prende dal listino in vigore nel giorno della pesata (se non c'è un listino, dai prezzi di molitura delle impostazioni): prezzo da socio se il cliente è socio, altrimenti da non socio. Si calcola appena la pesata viene registrata, in tutti e tre i modi, si ricalcola quando le si assegna il cliente e alla validazione; dopo la validazione resta fisso. | Calcolo · cambiata il 29/12/2026 |
 | R15 | Il mulettista non può scrivere né cambiare il prezzo. | Permesso |
 | R16 | Possono registrare pesate a mano l'ufficio, gli amministratori e il mulettista. Tablet della molitura e utenti in sola lettura no. | Permesso |
 | R17 | Un singolo carico sopra le 100 tonnellate viene rifiutato come errore del dispositivo. | Blocco |
 | R18 | Lordo, tara e netto si registrano al grammo. | Calcolo |
 | R19 | Una pesata appena registrata è sempre «Da validare»: non entra nei conteggi finché non viene validata. | Automatico |
-| R20 | Una pesata arrivata senza cliente prende il prezzo da non socio. Se poi le si assegna un cliente socio, il prezzo **non** viene ricalcolato: resta quello da non socio, anche dopo la validazione, a meno che l'ufficio non lo corregga a mano. | Calcolo |
-| R21 | Chi cambia «Tara per cassone» o «Peso massimo per un cassone» non resta scritto nel «Registro attività»: il nuovo valore vale subito per le pesate successive, senza traccia di chi l'ha cambiato e quando. | Registro |
+| R20 | Una pesata arrivata senza cliente prende per ora il prezzo da non socio. Quando le si assegna un cliente socio, il prezzo diventa quello da socio; alla validazione si ricalcola ancora con il listino del giorno della pesata. | Calcolo · cambiata il 29/12/2026 |
+| R21 | Chi cambia «Tara per cassone» o «Peso massimo per un cassone» resta scritto nel «Registro attività», con il valore prima e dopo. Il nuovo valore vale subito per le pesate successive. | Registro · cambiata il 29/12/2026 |
 | R22 | Finché una pesata del muletto resta senza cliente, il codice letto che non corrisponde a nessun cliente compare sulla sua riga («Il muletto ha letto il codice N, che non è in anagrafica»), nella sua scheda («Codice letto dal muletto») e nella finestra «Associa cliente». | Automatico |
+| R23 | Un prezzo scritto a mano dall'ufficio, alla creazione della pesata o con «Modifica prezzo», non si ricalcola mai: né quando si assegna il cliente, né alla validazione. | Calcolo |
+| R24 | Se a una pesata con il prezzo scritto a mano si assegna un cliente che a listino ha un prezzo diverso, il prezzo scritto a mano resta e la pagina «Pesate» non lo segnala. | Avviso |
+| R25 | Con le funzioni della cooperativa accese, per il prezzo è socio chi è socio attivo nel libro soci nel giorno della pesata, non chi ha la spunta di socio nella scheda del cliente. | Calcolo · configurabile |
 
 ## Esempio
 Valori iniziali: «Tara per cassone» 5,5 kg, «Peso massimo per un cassone» 150 kg.
@@ -99,15 +102,17 @@ Valori iniziali: «Tara per cassone» 5,5 kg, «Peso massimo per un cassone» 15
 - La pesata con data e ora, origine (bilancia, muletto, a mano, file), lordo, cassoni, tara, netto e prezzo.
 - Per le pesate dai dispositivi, il riferimento del carico (numero della bilancia e ora di cattura, oppure l'evento del muletto) e la riga originale ricevuta.
 - Un codice cliente del muletto che non corrisponde a nessun cliente, mostrato nella pagina «Pesate» finché la pesata non ha un cliente (R22).
-- Nel «Registro attività»: i carichi arrivati due volte con pesi diversi (V4).
+- Nel «Registro attività»: i carichi arrivati due volte con pesi diversi (V4); i cambi di «Tara per cassone» e «Peso massimo per un cassone», con chi li ha fatti, il valore prima e quello dopo (R21).
+- Sulla pesata: se il prezzo viene dal listino o è stato scritto a mano (R23).
 
 ## Impostazioni che cambiano il comportamento
 | Impostazione (dove si trova) | Valore iniziale | Effetto |
 |---|---|---|
 | «Tara per cassone» (Impostazioni › Pesate e tara) | 5,5 kg | Tara di ogni cassone (R2) |
 | «Peso massimo per un cassone» (Impostazioni › Pesate e tara) | 150 kg | Quanti cassoni si contano dal lordo (R3) |
+| «Funzioni della cooperativa» (Regole amministrative › Cooperativa) | «Spente» | Accese, il prezzo da socio segue il libro soci (R25) |
 
-Le cambiano solo gli amministratori; ufficio e mulettista le vedono.
+«Tara per cassone» e «Peso massimo per un cassone» le cambiano solo gli amministratori; ufficio e mulettista le vedono.
 
 ## Casi d'uso collegati
 - [UC-CON-02 · Validare, correggere o eliminare una pesata](UC-CON-02-validare-correggere-pesata.md): il passo successivo.
@@ -126,11 +131,13 @@ Le cambiano solo gli amministratori; ufficio e mulettista le vedono.
 | D5 | Il mulettista deve poter scrivere pesate a mano? | Titolare | Oggi può (R16); non può mettere il prezzo (R15). |
 | D6 | Per una tara scritta a mano basta la conferma, o volete che si scriva anche il motivo? | Titolare | Oggi basta la spunta (R4). |
 | D7 | Importate ancora pesate da fogli Excel o file CSV? | Ufficio | Un file salvato di nuovo, anche con una sola correzione, viene importato come nuovo e crea pesate doppie (V6). |
-| D8 | Quando l'ufficio assegna un socio a una pesata della bilancia, il prezzo deve diventare quello da socio? | Titolare, Ufficio | Oggi resta quello da non socio (R20): sembra un errore del programma, ma vogliamo la vostra conferma prima di cambiarlo. |
+| D8 | Il programma ora fa così: quando l'ufficio assegna un socio a una pesata della bilancia il prezzo diventa quello da socio, e alla validazione si ricalcola ancora con il listino del giorno della pesata; un prezzo scritto a mano non cambia mai (R14, R20, R23). Va bene? | Titolare, Ufficio | Prima restava il prezzo da non socio fissato dalla bilancia, anche dopo la validazione. |
+| D9 | Quando assegnate il cliente a una pesata con il prezzo scritto a mano, volete un avviso se il listino di quel cliente ha un prezzo diverso? | Ufficio | Oggi il prezzo scritto a mano resta senza avviso (R24). |
+| D10 | Il programma ora fa così: con le funzioni della cooperativa accese, il prezzo da socio vale per chi è socio attivo nel libro soci il giorno della pesata (R25). Va bene? | Titolare, Amministrazione | Prima contava solo la spunta di socio nella scheda del cliente. |
 
 <!-- tecnico -->
 ## Riferimenti tecnici
-- Creazione a mano: `WeighingViewSet.manual_create` e `create` in `apps/backend/oilmill/views/weighings.py`; validazione dei pesi in `WeighingManualCreateSerializer.validate` (`apps/backend/oilmill/serializers.py`). Prezzo di default: `services/weighings.default_price` → `services/pricing.default_milling_price`. Il mulettista: `_forbid_forklift_pricing`.
+- Creazione a mano: `WeighingViewSet.manual_create` (`POST /weighings/manual/`) in `apps/backend/oilmill/views/weighings.py`; `POST /weighings/` risponde 405 da bff052e; validazione dei pesi in `WeighingManualCreateSerializer.validate` (`apps/backend/oilmill/serializers.py`). Prezzo: `views/weighings._price_of` (prezzo scritto → `price_source=manual`, altrimenti listino e `auto`) e `services/weighings.default_price` → `_priced_as` (con la cooperativa accesa `cooperative.member_of(...).active_on(day)`) → `services/pricing.default_milling_price`. Il mulettista: `_forbid_forklift_pricing`.
 - Tara a cassoni: `WeighingConfiguration.box_count_for` e `calculate_tare` (`models.py`), default `box_tare_kg=5.500`, `single_box_weight_limit_kg=150.000`.
 - Dispositivi: contratto `docs/ingest-contract.md`; `IngestView` (`POST /api/v1/weighings/ingest/`), `WeighingIngestItemSerializer`, `services/ingest.py` (esiti `created/duplicate/conflict/invalid`, audit `weighing.ingest_conflict`, `raw.unmatched_customer_code`). Limite 100 t: `max_value=Decimal("100000")`.
 - Bilancia: `apps/backend/oilmill/socket_reader_service.py` (`WeightCapture`, `zero_band_kg=2.0`, spool `scale_spool`, invio ogni 30 s a blocchi di 50).
@@ -139,11 +146,14 @@ Le cambiano solo gli amministratori; ufficio e mulettista le vedono.
 - Import: `services/ingestion/ingestion/sources/excel.py` (`tare_kg=0`, riferimento con l'hash del file).
 - Permessi: `INTAKE` (`permissions.py`), capability `weighings.manage` e `weighings.price` (`apps/web-ui/src/capabilities.js`).
 - Test: `apps/backend/oilmill/tests/test_ingest_v2.py`, `test_weighing_lifecycle.py`, `test_weighing_price.py`; E2E `tests/e2e/weighings-manual.spec.js`, `weighings-flow.spec.js`, `offline-weighings.spec.js`.
-- Prezzo dei dispositivi: `services/ingest.py` calcola `applied_price_per_kg` con `pricing.default_milling_price(customer, …)` anche con `customer=None` (prezzo non socio, `pricing.item_price`); `services/weighings.assign_customer` non riprezza e `validate` conserva un prezzo già presente (R20, D8).
+- Prezzo automatico (dd708f7): `Weighing.price_source` (`auto`|`manual`, `db_default` `auto`, migrazione 0143 nel rilascio; solo STAFF nel serializer). `services/ingest.py` usa `weighings.default_price(customer, giorno)`, anche con `customer=None` (prezzo non socio, provvisorio); `services/weighings._follow_the_list` lo riprezza in `assign_customer`, in `edit` quando cambia il cliente e in `validate`; un prezzo `manual` resta e, se diverso dal listino, `assign_customer` restituisce `warnings: [{code: manual_price_kept, manual, list}]`, solo a STAFF (`views/weighings.py:153-156`). `edit` rende `manual` un prezzo scritto, `null` lo riporta ad `auto`. Nessuna pagina legge quei `warnings` (`pages/weighings/AssignCustomerModal.jsx`, `WeighingsPage.onAssigned`).
+- Tara (f2c4669): `WeighingSettingsView.patch` (`views/settings_dashboard.py:332`) scrive `settings.weighing_changed` con i campi cambiati, prima e dopo; nessuna etichetta in `locales/it/audit.json` né caso in `describeAuditEvent` (`pages/AuditPage.jsx:164`).
 - Specifiche: `docs/specs/fase-2-ux-offline.md` (WP5), decisione K54 in `docs/piano-ripresa.md` §4.
 
 ## Differenze trovate
 | ID | Dove | Differenza | Proposta |
 |---|---|---|---|
-| X1 | R20 | Il prezzo di una pesata da dispositivo è fissato senza cliente e non segue l'assegnazione di un socio. | Riprezzare in `assign_customer` se gli addebiti della partita sono aperti e il prezzo non è stato scritto a mano; da decidere con D8. |
-| X2 | R21 | `WeighingSettingsView.patch` (`views/settings_dashboard.py:286-291`) salva `WeighingConfiguration` senza `AuditEvent`, contro l'invariante «ogni mutazione scrive un AuditEvent». Segnalato anche dalla sessione del manuale (G3). | Scrivere `settings.weighing_changed` con prima/dopo e attore. |
+| X1 | R20 | Il prezzo di una pesata da dispositivo è fissato senza cliente e non segue l'assegnazione di un socio. **Risolta in dd708f7 il 29/12/2026.** Scarto dalla Proposta: il prezzo automatico si ricalcola all'assegnazione e anche alla validazione (R14, R20), con la cooperativa accesa decide il libro soci (R25), e un prezzo scritto a mano non si ricalcola mai (R23). Da confermare con D8 e D10. | Riprezzare in `assign_customer` se gli addebiti della partita sono aperti e il prezzo non è stato scritto a mano; da decidere con D8. |
+| X2 | R21 | `WeighingSettingsView.patch` (`views/settings_dashboard.py:286-291`) salva `WeighingConfiguration` senza `AuditEvent`, contro l'invariante «ogni mutazione scrive un AuditEvent». Segnalato anche dalla sessione del manuale (G3). **Risolta in f2c4669 il 29/12/2026.** | Scrivere `settings.weighing_changed` con prima/dopo e attore. |
+| X3 | R24 | Problema nuovo del rilascio: dd708f7 manda all'ufficio l'avviso `manual_price_kept` (prezzo scritto a mano e prezzo di listino del nuovo cliente) nella risposta di `assign-customer` (`views/weighings.py:153-156`), ma `AssignCustomerModal.jsx` e `WeighingsPage.onAssigned` non lo leggono: l'ufficio non lo vede mai. | Mostrarlo dopo «Associa cliente» con i due prezzi; D9. |
+| X4 | R21 | Problema nuovo del rilascio: la voce `settings.weighing_changed` di f2c4669 non ha un'etichetta in `locales/it/audit.json` né un caso in `describeAuditEvent` (`pages/AuditPage.jsx:164`), e manca dai tipi del filtro: il «Registro attività» la mostra con il nome tecnico e senza i valori. | Etichetta, descrizione con campi, prima e dopo, e tipo nel filtro. |

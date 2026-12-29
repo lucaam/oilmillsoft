@@ -5,9 +5,9 @@ area: Coda e molitura
 attori: [Amministrazione, Titolare, Ufficio]
 revisori: [Amministrazione, Titolare]
 stato: da revisionare
-versione: 1
+versione: 2
 aggiornato: 2026-12-29
-codice: 0e683540
+codice: b5c45255
 ---
 
 # UC-MOL-05 · Correggere l'olio dopo la molitura
@@ -48,7 +48,7 @@ La correzione aggiorna olio, resa, botte, registro SIAN e autoconsumo. Non cambi
 ## Regole
 | ID | Regola | Tipo |
 |---|---|---|
-| R1 | Si corregge solo l'olio di una partita «Pronta» o «Ritirata» con olio registrato. | Blocco |
+| R1 | Si corregge solo l'olio di una partita «Pronta» o «Ritirata» con olio registrato. Una partita ritirata senza olio non passa dalla correzione: riceve la prima misura con «Modifica litri» (vedi [UC-MOL-04](UC-MOL-04-registrare-molitura.md) R12). | Blocco · cambiata il 29/12/2026 |
 | R2 | Chiedono e confermano le correzioni i ruoli di «Chi corregge»: «Amministratori» (iniziale) oppure «Ufficio», che comprende anche gli amministratori. Tablet, mulettista e sola lettura mai. | Permesso · configurabile |
 | R3 | Il valore corretto è in kg o in litri e maggiore di zero; il motivo è obbligatorio, da 10 a 300 caratteri. | Blocco |
 | R4 | Un valore uguale a quello registrato è rifiutato: «L'olio indicato è uguale a quello registrato.» | Blocco |
@@ -113,6 +113,7 @@ Due correzioni piccole non aggirano la seconda conferma (C). Gli addebiti della 
 | D3 | Quanti utenti con ruolo di amministratore (titolare compreso) avete? | Titolare | Con uno solo, una correzione oltre il 2 % resta in attesa finché non la si annulla o non si dà la correzione anche all'ufficio (R2, R11). |
 | D4 | Se correggete l'olio dopo la consegna, molenda e olio restituito vanno ricalcolati? Volete almeno un avviso? | Amministrazione, Titolare | Oggi restano come erano, senza avviso (R21). |
 | D5 | Se il tablet scrive un valore sbagliato appena completata la partita, chi deve poterlo correggere: l'operatore stesso o solo l'amministrazione? | Titolare, Molitura | Oggi passa sempre dalla correzione formale (R24, scelta provvisoria). |
+| D6 | Il programma ora fa così: la prima misura di una partita ritirata senza olio si scrive con «Modifica litri», senza motivo né seconda conferma (R1). Va bene, o deve passare dalla correzione? | Titolare, Amministrazione | Prima una partita ritirata senza olio non poteva più averlo. |
 
 <!-- tecnico -->
 ## Riferimenti tecnici
@@ -129,6 +130,6 @@ Due correzioni piccole non aggirano la seconda conferma (C). Gli addebiti della 
 |---|---|---|---|
 | X1 | R21 | `_apply` restituisce `warnings: [{code: "settlement_unchanged"}]` per una partita consegnata, ma la UI (`OilCorrectionFlyout.jsx`) non lo mostra. | Mostrare l'avviso; il ricalcolo della consegna da decidere con D4. |
 | X2 | R11 | Con `oil_correction_roles=admins` (`ADMINS` = superuser e admin, `permissions.py:26`) e un solo utente con uno di questi ruoli, nessun altro può confermare (`approve_correction`, `four_eyes_same_user`, `services/compliance.py:1954`): la correzione resta in attesa finché chi l'ha chiesta non la annulla o «Chi corregge» non passa a «Ufficio». La pagina delle regole non lo segnala. | Segnalarlo nella pagina delle regole quando gli utenti di «Chi corregge» sono meno di due; da decidere con D3. |
-| X3 | R1 | La correzione richiede olio registrato (`_has_oil`): una partita ritirata senza olio non può più averlo (vedi [UC-MOL-04](UC-MOL-04-registrare-molitura.md) X1). | Ammettere la prima misura con la correzione formale. |
+| X3 | R1 | La correzione richiede olio registrato (`_has_oil`): una partita ritirata senza olio non può più averlo (vedi [UC-MOL-04](UC-MOL-04-registrare-molitura.md) X1). **Risolta in eb1d519 il 29/12/2026.** Scarto dalla Proposta: la prima misura passa da «Modifica litri» (`oil_edit_allowed` la ammette su una `collected` senza olio né consegna), non dalla correzione formale, quindi senza motivo né seconda conferma. Da confermare con D6. | Ammettere la prima misura con la correzione formale. |
 | X4 | R8, R9 | La specifica ADM-1 (§3) chiede la seconda conferma solo per «scostamento > soglia»; il codice usa anche il cumulato e l'attraversamento della soglia del fascicolo (revisione di ondata E, A2 e A3). Il codice segue la revisione. | Aggiornare la specifica ADM-1. |
 | X5 | R24 | La specifica ADM-1 dà `oil_edit_lock` db_default `delivery`; il codice `completion` (scelta provvisoria n. 2). | Confermare con D5 e con [UC-MOL-04](UC-MOL-04-registrare-molitura.md) D4. |

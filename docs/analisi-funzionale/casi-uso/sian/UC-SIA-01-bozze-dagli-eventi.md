@@ -5,9 +5,9 @@ area: Registro SIAN
 attori: [Sistema, Amministrazione, Ufficio]
 revisori: [Amministrazione]
 stato: da revisionare
-versione: 1
+versione: 2
 aggiornato: 2026-12-29
-codice: 0e683540
+codice: b5c45255
 ---
 
 # UC-SIA-01 · Preparare le registrazioni SIAN dagli eventi
@@ -38,7 +38,7 @@ Le bozze si trovano nella pagina «Registro SIAN», scheda «Da rivedere». L'am
 |---|---|---|
 | V1 | La molitura viene riaperta | Le bozze della partita mai inviate vengono cancellate; quelle già inviate restano e la molitura completata di nuovo le corregge, se serve. |
 | V2 | Si cambia la destinazione dell'olio da restituzione immediata a deposito (o il contrario, o un'altra botte) | La bozza della vecchia destinazione si annulla e nasce quella nuova. Se la vecchia era già inviata, nasce il suo annullamento ([UC-SIA-04](UC-SIA-04-invio-esiti-rettifiche.md)). |
-| V3 | La molitura è completata senza olio | Nessuna bozza. Nasce quando l'olio viene registrato. |
+| V3 | La molitura è completata senza olio | Nessuna bozza. Nasce quando l'olio viene registrato, anche se la partita è già stata ritirata (R40). |
 | V4 | Il fatto cambia dopo la conferma | La riga torna in bozza con «Da rivedere» e va confermata di nuovo ([UC-SIA-02](UC-SIA-02-rivedere-confermare.md)). |
 | V5 | Il fatto cambia dopo l'invio | Nasce da sola una rettifica collegata, in bozza ([UC-SIA-04](UC-SIA-04-invio-esiti-rettifiche.md)). |
 | V6 | Una partita non ha nessuna registrazione | Dalla «Riconciliazione» si possono creare le bozze di quella partita ([UC-PAG-06](../pagamenti/UC-PAG-06-riconciliazione.md)). |
@@ -86,6 +86,7 @@ Le bozze si trovano nella pagina «Registro SIAN», scheda «Da rivedere». L'am
 | R37 | «Ricrea bozze» lo usano solo amministratori e titolare, anche quando le regole lasciano confermare all'ufficio. | Permesso |
 | R38 | Nessuna registrazione parte da sola verso il SIAN. | Automatico |
 | R39 | Tutti i codici delle operazioni sono «Da verificare» sulla specifica SIAN in vigore: ogni bozza porta l'avviso «Codice non verificato». | Avviso |
+| R40 | Una partita ritirata senza olio accetta ancora la prima misura dell'olio: nasce la sua T0A o T0B. Da quel momento l'olio non si modifica più, come dopo ogni ritiro ([UC-MOL-04](../molitura/UC-MOL-04-registrare-molitura.md)). | Automatico |
 
 ## Esempio
 Il cliente n. 123 conferisce 333,50 kg di olive. La molitura finisce il 10/11/2026 con 41,25 litri di olio; l'olio va a casa subito e la molenda (3,80 kg) va nella botte M1 del frantoio.
@@ -133,6 +134,8 @@ La T0A porta tutti i 37,79 kg, molenda compresa (R3): il C4 registra poi che 3,8
 ## Riferimenti tecnici
 - Hook: `apps/backend/oilmill/services/sian_hooks.py` (tabella degli hook e delle chiavi). Tutti chiamano `services/sian/register.sync_keys` dentro la transazione del chiamante.
 - Fatti e codici: `services/sian/sources.py`, docstring con la tabella completa chiave → codice; `spec_for(source_key)`. T0A/T0B: `batch_spec` (`olives_kg=ticket.olives_kg`, `oil_kg=batch_oil_kg`, `category=oil_categories.DEFAULT`, documento da `_customer_document`, origine da `_provenance` con `sian_default_origin_code`). Molenda: `movement_spec` (`MOLENDA_T6_NOTE`, `INVOICE_PLACEHOLDER`), `settlement_spec` (C4 senza botte, solo con `molenda_tank_required=False`). Conto proprio: `own_batch_spec`, `intake_spec`, `intake_day_spec`, `purchase_load_spec`, `sold_to_mill_spec`, `sale_spec`. Banco: `retail_spec`. Prodotto finito: `fg_movement_spec` (`FG_CODES`). Sansa: `pomace_spec`, `pomace_inventory_spec`.
+- Partita ritirata senza olio (commit eb1d519): `services/compliance.oil_edit_allowed` dà `oil_locked` per una partita `collected` solo se `_has_oil(batch)`; la prima misura (`queue.record_oil`) carica la botte T0B (`stock.on_oil_recorded` anche da `collected`) e chiama `sian_hooks.on_oil_recorded`. Test `test_oil_kg.py::test_a_partita_picked_up_without_oil_still_gets_its_first_measure_and_its_sian_draft`.
+- Sorgente nella UI (commit 1b354f2): `SianOperationFlyout.sourcePath` apre `/products?tab=stock` («Prodotto finito» › «Magazzino») per i lotti del frantoio (L, L1, L2) e per i DDT (`source.kind === 'ddt'`, le vendite S1-S3), `/bottling` per i lotti dei clienti (TL, TL1, TL2).
 - Vita delle righe: `services/sian/register.py` (`sync`, `_present`, `_gone`, `apply_spec`: campi derivati vs campi dell'ufficio; `drop_unsent_for_ticket` alla riapertura; `rebuild` e `_fact_keys`). Destinazione: `services/stock.on_milling_completed`, `change_destination`; default `AdminPolicy.default_milling_destination="t0a"`.
 - Vista e permessi: `POST /api/v1/sian/operations/rebuild/` `{since?, ticket_id?}` → 202 (`SianRebuildView`, ADMINS); capability `sian.rebuild`. Blocco della coda: `services/queue.py` codice `sian_line_sent`.
 - Codici seminati con `verified=False`: migrazioni `0082_adm4_seed_operation_codes`, `0085`, `0091` (sansa), `0111` (conto proprio), `0133`.

@@ -1,8 +1,8 @@
 ---
 titolo: Regole configurabili
-versione: 2
+versione: 3
 aggiornato: 2026-12-29
-codice: 0e683540
+codice: b5c45255
 ---
 
 # Regole configurabili
@@ -152,7 +152,7 @@ Regole amministrative › «Registro SIAN». Nessuna registrazione parte senza l
 | SIC5 | «Quadratura TL/T9» | «Blocco» | «Blocco», «Avviso» | I litri restituiti di un lotto non superano quelli confezionati | UC-SIA-02, UC-PRO-01 |
 | SIC6 | «CUAA del soggetto» | «Blocco» | «Blocco», «Avviso» | Una riga conto terzi ha il CUAA del cliente | UC-SIA-02 |
 | SIC7 | «Codice SIAN della botte» | «Blocco» | «Blocco», «Avviso» | La botte ha il suo codice SIAN quando l'operazione lo richiede | UC-SIA-02, UC-OLI-03 |
-| SIC8 | «Nessuna correzione dell'olio in attesa» | «Blocco» | «Blocco», «Avviso» | La partita non ha una correzione dell'olio in attesa della seconda conferma | UC-SIA-02, UC-MOL-05 |
+| SIC8 | «Correzioni dell'olio della partita» | «Blocco» | «Blocco», «Avviso» | La partita non ha una correzione dell'olio in attesa della seconda conferma | UC-SIA-02, UC-MOL-05 |
 | SIC9 | «Documento giustificativo» | «Secondo il codice»: blocco per T9 e C9, avviso per le altre operazioni con documento | «Blocco», «Avviso» | L'operazione indica il documento con il numero | UC-SIA-02 |
 | SIC10 | «Campi DOP/IGP» | «Avviso» | «Blocco», «Avviso» | Una riga DOP/IGP ha i campi propri (date di raccolta e molitura, annata, serie dei contrassegni) | UC-SIA-02 |
 | SIC11 | «Bozze più vecchie non inviate» | «Avviso» | «Blocco», «Avviso» | Ci sono bozze più vecchie non inviate per la stessa botte e lo stesso proprietario | UC-SIA-02 |
@@ -233,7 +233,7 @@ Regole amministrative › «Conto proprio».
 | PRP5 | «Olive deperibili» | Sì | Sì, No | Sì: i fornitori si pagano entro 30 giorni; No: entro 60 (da verificare) | UC-PRP-05 |
 | PRP6 | «Vendita di olio in attesa di classificazione» | «Blocco» · scelta provvisoria (n. 22) | solo «Blocco» | L'olio in attesa di classificazione non si vende sfuso | UC-PRP-04 |
 | PRP7 | «Fattura della vendita di sfuso» | «Chiedi» | «Chiedi», «Fattura immediata (TD01)», «Fattura differita (TD24)» | La fattura proposta per una vendita di olio sfuso: chiedere ogni volta, immediata entro 12 giorni o differita con i DDT del mese | UC-PRP-04, UC-FIS-01 |
-| PRP8 | «Autofattura differita mensile» | No | Sì, No | Dovrebbe preparare un'autofattura mensile per i fornitori esonerati; oggi non ha nessun effetto (vedi N2) | UC-PRP-05 |
+| PRP8 | «Autofattura differita mensile» | No | solo No | Non si può accendere: il programma rifiuta «Sì» finché non saprà preparare le autofatture mensili per i fornitori esonerati (dal 29/12/2026, commit 5b5361aa; vedi N2) | UC-PRP-05 |
 | PRP9 | «ALI-COMP nelle fatture» | No | Sì, No | Acceso: le righe delle fatture riportano la dicitura del regime speciale (da verificare) | UC-FIS-01, UC-PRP-05 |
 | PRP10 | «Avviso di scadenza (giorni prima)» | 5 giorni | da 1 a 60 giorni | Un pagamento a un fornitore che scade entro questi giorni compare «in scadenza» | UC-PRP-05 |
 | PRP11 | «Chi storna un pagamento a un fornitore» | «Amministratori» | «Amministratori», «Ufficio e amministratori» | Chi può annullare un pagamento a un fornitore | UC-PRP-05 |
@@ -324,6 +324,8 @@ Impostazioni › «Molitura e tempi attesi». Solo Titolare e Amministrazione.
 | MOL7 | «Kg moliti al giorno» | 0 | da 0 in su | Oggi nessuna pagina lo usa (vedi N4) | UC-CTR-01 |
 | MOL8 | «Densità dell'olio» | 0,9160 kg/L | da 0,8500 a 0,9500 | Converte in kg i litri registrati da ora in poi; le moliture già registrate tengono la loro densità | UC-MOL-04, UC-OLI-03, UC-SIA-01 |
 | MOL9 | «Resa attesa» | vuoto: nessun avviso | da 0 a 100 % | Sotto questa resa la partita mostra «Resa sotto l'attesa»; nel conto proprio una resa lontana più di 5 punti dà un'informazione | UC-MOL-04, UC-PRP-02 |
+| MOL10 | (non presente nell'interfaccia) resa minima dell'avviso | 8 % · scelta provvisoria (parere di rilascio) | da 0 a 100 % | Sotto questa resa la molitura mostra un avviso, ma si salva lo stesso. Oggi si cambia solo dal tecnico. | UC-MOL-04 |
+| MOL11 | (non presente nell'interfaccia) resa massima dell'avviso | 30 % · scelta provvisoria (parere di rilascio) | da 0 a 100 % | Sopra questa resa la molitura mostra un avviso, ma si salva lo stesso. Oggi si cambia solo dal tecnico. | UC-MOL-04 |
 
 ## Prezzi di riserva della molitura (PRZ)
 Impostazioni › «Prezzi». I prezzi veri della molitura sono nel listino ([UC-PAG-01](casi-uso/pagamenti/UC-PAG-01-listino.md)).
@@ -341,7 +343,8 @@ Impostazioni › «Coda, archivio e storico».
 | ARC1 | «Accoda automaticamente le pesate validate» | No | Sì, No | Acceso: una pesata validata entra in coda da sola, nell'ordine di validazione | UC-CON-02, UC-MOL-01 |
 | ARC2 | «Archivio: criterio» | «Ultimi N giorni» | «Ultimi N giorni», «Ultime N partite» | Quali partite chiuse mostra l'archivio della coda | UC-MOL-02 |
 | ARC3 | «Giorni di archivio da mostrare» (o «Partite archiviate da mostrare») | 30 | da 0 in su | Quanti giorni, o quante partite, mostra l'archivio | UC-MOL-02 |
-| ARC4 | «Conservazione dello storico azioni» | 400 giorni (un'installazione che aveva 30 giorni passa a 400) | 0 (conserva tutto) o un numero di giorni | Ogni notte alle 3:15 il sistema **cancella** le sole voci **tecniche** del «Registro attività» più vecchie di questi giorni: i movimenti della coda, i link pubblici e il portale del cliente, le singole prenotazioni online, le richieste dell'avviso «olio pronto», il riepilogo giornaliero all'ufficio. Tutte le altre voci non si cancellano mai (vedi N1) | UC-CTR-03 |
+| ARC4 | «Conservazione degli eventi tecnici» | 400 giorni (un'installazione che aveva 30 giorni passa a 400) | 0 (conserva tutto) o un numero di giorni | Ogni notte alle 3:15 il sistema **cancella** le sole voci **tecniche** del «Registro attività» più vecchie di questi giorni: i movimenti della coda, i link pubblici e il portale del cliente, le singole prenotazioni online, le richieste dell'avviso «olio pronto», il riepilogo giornaliero all'ufficio. Tutte le altre voci non si cancellano mai (vedi N1) | UC-CTR-03 |
+| ARC5 | (non presente nell'interfaccia) come le pesate entrano in una partita | «Stesso giorno» · scelta provvisoria (parere di rilascio §1) | «Stesso giorno», «Chiedi», «Mai» | «Stesso giorno»: «Inserisci in coda» propone di aggiungere la pesata alla partita dello stesso cliente già in coda, e l'accodamento automatico la aggiunge solo se la partita ha una pesata dello stesso giorno. «Chiedi»: la pagina chiede sempre. «Mai»: ogni pesata fa una partita nuova. Oggi si cambia solo dal tecnico. | UC-MOL-01, UC-CON-02 |
 
 ## Vista pubblica della coda (CDA)
 Impostazioni › «Vista pubblica».
@@ -429,7 +432,7 @@ Comportamenti trovati leggendo il programma che il titolare deve conoscere prima
 
 | ID | Che cosa | Perché conta |
 |---|---|---|
-| N1 | «Conservazione dello storico azioni» (ARC4) vale solo per le voci tecniche, un elenco fisso (vedi [UC-CTR-03](casi-uso/controllo/UC-CTR-03-registro-attivita.md) R18). Le modifiche a queste regole, le correzioni dell'olio, le conferme SIAN, le pesate eliminate e gli annullamenti non si cancellano mai, qualunque sia il valore. Un utente che compare in queste voci non si elimina: si disattiva. | Prima si cancellava tutto dopo 30 giorni. Ora il registro dimostra chi ha fatto che cosa anche anni dopo; un tipo di voce nuovo si conserva finché qualcuno non lo mette tra quelli tecnici. |
+| N1 | «Conservazione degli eventi tecnici» (ARC4) vale solo per le voci tecniche, un elenco fisso (vedi [UC-CTR-03](casi-uso/controllo/UC-CTR-03-registro-attivita.md) R18). Le modifiche a queste regole, le correzioni dell'olio, le conferme SIAN, le pesate eliminate e gli annullamenti non si cancellano mai, qualunque sia il valore. Un utente che compare in queste voci non si elimina: si disattiva. | Prima si cancellava tutto dopo 30 giorni. Ora il registro dimostra chi ha fatto che cosa anche anni dopo; un tipo di voce nuovo si conserva finché qualcuno non lo mette tra quelli tecnici. |
 | N2 | «Autofattura differita mensile» (PRP8) si può accendere, ma nessuna funzione la legge: oggi non cambia nulla. | Chi la accende crede di avere l'autofattura mensile, che invece non viene preparata. |
 | N3 | Le impostazioni dell'integrazione con gli impianti (IMP1-IMP4) non hanno una scheda e nessuna funzione le usa. | Non vanno confermate ora: servono solo se si farà il collegamento con gli impianti. |
 | N4 | «Kg moliti all'ora» e «Kg moliti al giorno» (MOL6, MOL7) si salvano ma nessuna pagina li mostra né li usa nelle stime. | Si possono lasciare a 0; se volete una stima basata sui kg l'informazione va chiesta. |
@@ -548,7 +551,7 @@ Comportamenti trovati leggendo il programma che il titolare deve conoscere prima
 | PRP5 | `AdminPolicy.perishable_olives` | own_account | `services/purchases.py` |
 | PRP6 | `AdminPolicy.bulk_sale_unclassified` | own_account | `services/bulk_oil.py` |
 | PRP7 | `AdminPolicy.bulk_sale_invoice_mode` | own_account | `services/bulk_oil.py`, `einvoicing/drafts.py` |
-| PRP8 | `AdminPolicy.self_invoice_deferred` | own_account | nessuno (N2) |
+| PRP8 | `AdminPolicy.self_invoice_deferred` | own_account | nessuno (N2); il PATCH rifiuta `true` con 400 `invalid_policy` (5b5361aa, migrazioni 0144-0145) |
 | PRP9 | `AdminPolicy.einvoice_ali_comp` | own_account | `services/einvoicing/drafts.py` |
 | PRP10 | `AdminPolicy.supplier_payment_due_warning_days` | own_account | `services/purchases.py` |
 | PRP11 | `AdminPolicy.supplier_payment_void_roles` | own_account | `services/purchases.py`, `permissions.policy_roles` |
@@ -597,12 +600,15 @@ Comportamenti trovati leggendo il programma che il titolare deve conoscere prima
 | MOL7 | `AppConfiguration.expected_kg_per_day` | app-settings | `services/insights.py` (solo restituito, la UI non lo legge) |
 | MOL8 | `AppConfiguration.oil_density_kg_per_l` | app-settings | `services/oil.py`, `stock.py`, `tanks.py`, `molenda.py`, `compliance.py`, `sian/sources.py` |
 | MOL9 | `AppConfiguration.expected_yield_percent` | app-settings | tablet (dati pubblici a QUEUE_OPERATORS), `services/purchases.py` (`yield_out_of_range`) |
+| MOL10 | `AppConfiguration.yield_warning_min_percent` | app-settings (solo API) | `services/oil.py:156` |
+| MOL11 | `AppConfiguration.yield_warning_max_percent` | app-settings (solo API) | `services/oil.py:156` |
 | PRZ1 | `AppConfiguration.member_price_per_kg` | app-settings | `services/pricing._config_price`, `services/analytics.default_price` |
 | PRZ2 | `AppConfiguration.non_member_price_per_kg` | app-settings | `services/pricing._config_price`, `services/analytics.default_price` |
 | ARC1 | `AppConfiguration.auto_enqueue_validated_weighings` | app-settings | `views/weighings.py` (validate) |
 | ARC2 | `AppConfiguration.archived_view_mode` | app-settings | `views/queue.py` |
 | ARC3 | `AppConfiguration.archived_view_limit` | app-settings | `views/queue.py` |
 | ARC4 | `AppConfiguration.audit_history_days` (`default=400`, solo `AuditEvent.retention_class=technical`) | app-settings | `oilmill/audit_retention.py` (`TECHNICAL_EVENT_TYPES`, `within_retention`), task `purge_audit_events`, `views/weighings.AuditEventsView`, `views/queue.py` (cronologia) |
+| ARC5 | `AppConfiguration.partita_join_mode` | app-settings (solo API) | `services/queue.py` (riga 549), `views/weighings.py` |
 | CDA1 | `AppConfiguration.public_queue_carousel_enabled` | app-settings | UI vista pubblica |
 | CDA2 | `AppConfiguration.public_queue_max_cards_per_page` | app-settings | UI vista pubblica (1-100 solo lato UI) |
 | CDA3 | `AppConfiguration.public_queue_carousel_seconds` | app-settings | UI vista pubblica (1-300 solo lato UI) |

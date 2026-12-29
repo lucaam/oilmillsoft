@@ -5,9 +5,9 @@ area: Prezzi, addebiti e pagamenti
 attori: [Ufficio, Amministrazione, Titolare]
 revisori: [Amministrazione, Titolare, Ufficio]
 stato: da revisionare
-versione: 3
+versione: 4
 aggiornato: 2026-12-29
-codice: 0e683540
+codice: b5c45255
 ---
 
 # UC-PAG-04 · Sollecitare i pagamenti
@@ -67,7 +67,7 @@ Il sistema impedisce di inviarne troppi, di scriverlo subito dopo un pagamento, 
 | R19 | Inviano i riepiloghi e registrano l'opposizione l'ufficio e gli amministratori; le regole le cambiano solo gli amministratori. | Permesso |
 | R20 | Tablet, mulettista e sola lettura non vengono mai a sapere che una partita deve essere pagata. | Permesso |
 | R21 | Per ogni credito e canale restano chi ha chiesto il riepilogo, quando e con quale esito, mai il testo né il recapito; resta anche ogni cambio dell'opposizione del cliente. | Registro |
-| R22 | Se gli acconti non imputati coprono tutto il totale da saldare del cliente, il riepilogo non parte: «Gli acconti del cliente coprono il debito: imputali invece di inviare il riepilogo.» | Blocco · cambiata il 29/12/2026 |
+| R22 | Se gli acconti non imputati coprono tutto il totale da saldare del cliente, il riepilogo non parte. L'anteprima lo avvisa e l'esito lo dice come gli altri rifiuti: «Gli acconti del cliente coprono il debito: imputali alle partite invece di inviare il riepilogo». | Blocco · cambiata il 29/12/2026 |
 | R23 | «Riepiloghi inviati» mostra per ogni invio della partita quando, il canale, l'esito con il motivo di un mancato invio (per esempio «Manca il recapito del cliente per questo canale») e chi l'ha inviato; mai il testo né il recapito. Senza invii: «Nessun riepilogo inviato per questa partita.» | Registro · cambiata il 29/12/2026 |
 
 ## Esempio
@@ -112,13 +112,13 @@ Se il cliente avesse un acconto non imputato di 50,00 €, il totale da saldare 
 - Viste: `apps/backend/oilmill/views/reminders.py` (`CreditRemindView` con `MAX_CREDITS = 200` e 409 se tutti rifiutati per lo stesso motivo, `REFUSALS` con `advances_cover_the_debt` e il suo detail in `REFUSAL_DETAILS`, `CreditRemindPreviewView`, `CreditRemindersView`, `NotificationsPolicyView` con `INTERVAL_RANGE` 1-365, `CustomerRemindersOptOutView`).
 - Politica sezione `notifications`: `reminder_min_interval_days` 7, `reminder_requires_consent` False (base giuridica da confermare col consulente privacy, P-6 in piano-ripresa §7).
 - Modelli: `migrations/0067_not_seed_reminders.py`, `0078_fiscal_review_reminder_templates.py` (`{payment_methods}`, «IVA inclusa»).
-- UI: `apps/web-ui/src/features/notifications/PaymentReminderAction.jsx` (montato in `CreditsPage` e `CustomerAccountPanel`; senza `bulk` è un invio in blocco solo con crediti di più clienti, 8dd82ef0), `features/credits/ReminderHistoryModal.jsx` (`GET credits/{id}/reminders/`, 791f4f71), `RemindersOptOutPanel.jsx`, `StaffAlertsPolicyPanel.jsx`; capability `credits.remind`, `reminders.opt_out`.
+- UI: `apps/web-ui/src/features/notifications/PaymentReminderAction.jsx` (montato in `CreditsPage` e `CustomerAccountPanel`; senza `bulk` è un invio in blocco solo con crediti di più clienti, 8dd82ef0; `REFUSALS` con `advances_cover_the_debt` e testo `notices.reason.advances_cover_the_debt`, 1e8d6f72), `features/credits/ReminderHistoryModal.jsx` (`GET credits/{id}/reminders/`, 791f4f71), `RemindersOptOutPanel.jsx`, `StaffAlertsPolicyPanel.jsx`; capability `credits.remind`, `reminders.opt_out`.
 - Test: `apps/backend/oilmill/tests/test_reminders.py`; E2E `tests/e2e/notices.spec.js`.
 - Specifiche: `docs/specs/fase-2-pagamenti-e-limiti.md` §2.6; `docs/specs/amministrazione-sian-pacchetti.md` §7.3-§7.5; revisione D1 in `docs/specs/amministrazione-revisione-ondata-e.md`.
 
 ## Differenze trovate
 | ID | Dove | Differenza | Proposta |
 |---|---|---|---|
-| X1 | R9 | Il totale del riepilogo ignora gli acconti non imputati, mentre l'avviso del ritiro li toglie (`credits.pickup_warnings`): lo stesso cliente può leggere al ritiro un saldo e nel riepilogo un importo più alto. Con UC-PAG-03/X1 (acconti non imputati da soli) il caso è frequente. **Risolta in cee83a4 il 29/12/2026.** Scarto dalla Proposta: fa le due cose insieme, il totale è al netto degli acconti (R9) e un riepilogo che gli acconti coprono del tutto è rifiutato (R22). Da confermare con D4. Resta X3. | Togliere gli acconti dal totale, o rifiutare il riepilogo con acconti da imputare; da decidere con D4. |
+| X1 | R9 | Il totale del riepilogo ignora gli acconti non imputati, mentre l'avviso del ritiro li toglie (`credits.pickup_warnings`): lo stesso cliente può leggere al ritiro un saldo e nel riepilogo un importo più alto. Con UC-PAG-03/X1 (acconti non imputati da soli) il caso è frequente. **Risolta in cee83a4 il 29/12/2026.** Scarto dalla Proposta: fa le due cose insieme, il totale è al netto degli acconti (R9) e un riepilogo che gli acconti coprono del tutto è rifiutato (R22). Da confermare con D4. X3, rimasta aperta, è risolta in 1e8d6f72. | Togliere gli acconti dal totale, o rifiutare il riepilogo con acconti da imputare; da decidere con D4. |
 | X2 | R4 | Il pulsante gestisce come esito i rifiuti «nessun credito», «già inviato» e «incasso recente», ma non l'opposizione (`REFUSALS` in `PaymentReminderAction.jsx` senza `reminders_opt_out`): se tutti i crediti sono di clienti opposti, l'ufficio vede un errore d'invio e la pagina non si aggiorna. **Risolta in 94dec24a il 29/12/2026** (`PaymentReminderAction.jsx:15`). | Aggiungere `reminders_opt_out` a `REFUSALS`. |
-| X3 | R22 | Trovata nell'aggiornamento del 29/12/2026. La pagina non conosce `advances_cover_the_debt`: non è tra i `REFUSALS` di `PaymentReminderAction.jsx:15` né tra i testi `notices.reason` (`locales/it/notices.json`). Con un solo cliente coperto dagli acconti l'ufficio vede un errore d'invio invece dell'esito; nell'anteprima e nell'esito di più crediti compare «Invio non riuscito (advances_cover_the_debt)». | Aggiungere il codice a `REFUSALS` e un testo in `notices.reason`. |
+| X3 | R22 | Trovata nell'aggiornamento del 29/12/2026. La pagina non conosce `advances_cover_the_debt`: non è tra i `REFUSALS` di `PaymentReminderAction.jsx:15` né tra i testi `notices.reason` (`locales/it/notices.json`). Con un solo cliente coperto dagli acconti l'ufficio vede un errore d'invio invece dell'esito; nell'anteprima e nell'esito di più crediti compare «Invio non riuscito (advances_cover_the_debt)». **Risolta in 1e8d6f72 il 29/12/2026** (R22). | Aggiungere il codice a `REFUSALS` e un testo in `notices.reason`. |

@@ -5,9 +5,9 @@ area: Conferimento e pesate
 attori: [Cliente, Ufficio, Titolare]
 revisori: [Titolare, Ufficio]
 stato: da revisionare
-versione: 3
+versione: 4
 aggiornato: 2026-12-29
-codice: 0e683540
+codice: b5c45255
 ---
 
 # UC-CON-06 · Prenotare la molitura dalla pagina pubblica
@@ -56,7 +56,7 @@ Calendari, capienza, arrivo e collegamento alla partita sono in [UC-CON-05](UC-C
 | R7 | Si prenota con almeno 12 ore di preavviso e fino a 14 giorni avanti; gli slot chiusi o troppo vicini non compaiono. | Blocco · configurabile |
 | R8 | Servono il nome e un telefono o un'email: «Servono il nome e un telefono o un'email.» Codice fiscale e partita IVA non si chiedono: li raccoglie l'ufficio all'arrivo. | Blocco |
 | R9 | Un telefono senza prefisso è considerato italiano (+39); deve avere da 8 a 15 cifre. | Calcolo |
-| R10 | Al massimo 3 prenotazioni attive con lo stesso recapito e 10 richieste all'ora dallo stesso indirizzo di rete (lo stesso telefono, o tutti i telefoni della stessa rete Wi-Fi); oltre: «Troppe richieste: riprova più tardi.», senza dire quale limite. | Blocco |
+| R10 | Al massimo 3 prenotazioni attive con lo stesso recapito e 10 richieste all'ora dallo stesso indirizzo di rete (lo stesso telefono, o tutti i telefoni della stessa rete Wi-Fi); oltre: «Troppe richieste: riprova tra N minuti.», senza dire quale limite. | Blocco · cambiata il 29/12/2026 |
 | R11 | La risposta alla richiesta è uguale per un recapito già noto e per uno nuovo. | Automatico |
 | R12 | Sotto il modulo la pagina dice «Riceverai un codice per confermare la prenotazione.» se un canale SMS o email è attivo, altrimenti «La prenotazione sarà confermata dal frantoio.» | Avviso |
 | R13 | «Conferma» su «Codice al contatto» (all'inizio): parte un codice di 6 cifre per SMS, se c'è il telefono e l'SMS è attivo, altrimenti per email. | Automatico · configurabile · scelta provvisoria |
@@ -87,7 +87,7 @@ La persona prenota martedì 10/11 alle 15:00: può annullare dal link fino alle 
 ## Che cosa resta registrato
 - La prenotazione con la versione dell'informativa letta e il momento della presa visione.
 - I messaggi inviati (tipo, canale, esito), mai il testo o il recapito; i codici solo come impronta non leggibile.
-- Nel «Registro attività»: richiesta, codici sbagliati, conferme, annullamenti, anonimizzazioni, con codice, stato e kg. Queste voci si cancellano da sole dopo «Conservazione dello storico azioni» (Impostazioni › Coda, archivio e storico; 400 giorni all'inizio; con 0 non si cancellano mai).
+- Nel «Registro attività»: richiesta, codici sbagliati, conferme, annullamenti, anonimizzazioni, con codice, stato e kg. Queste voci si cancellano da sole dopo «Conservazione degli eventi tecnici» (Impostazioni › Coda, archivio e storico; 400 giorni all'inizio; con 0 non si cancellano mai).
 
 ## Impostazioni che cambiano il comportamento
 | Impostazione (dove si trova) | Valore iniziale | Effetto |
@@ -122,7 +122,7 @@ La persona prenota martedì 10/11 alle 15:00: può annullare dal link fino alle 
 - Servizio: `apps/backend/oilmill/services/booking.py` (`request_public`, `public_availability`, `availability_of` con `LIMITED_SHARE=0.25`, `check_time`, `_contact`, `normalize_phone` con `PHONE_RE`, `effective_mode`, `is_held`, `public_status`, `verify` con `VERIFICATION_TTL=10 min` e `VERIFICATION_ATTEMPTS=5`, `resend_code` con `VERIFICATION_CODES_PER_BOOKING=3`, `verification_cap`, `ACTIVE_PER_CONTACT=3`, `cancel_by_customer`, `publish_notice`, `purge_retention`, `send_reminders`, `_history`).
 - Messaggi: `services/booking_notices.py` (`EVENT_VERIFICATION`, `EVENT_CONFIRMED`, `EVENT_REMINDER`, `EVENT_CANCELLED`, `channel_for`; `_still_wanted` accetta una trattenuta per conferma e promemoria). Conferma da `_confirm_locked` e, per una trattenuta, da `request_public`; `confirm` di una trattenuta chiama `_confirm_locked(notify=False)`. `send_reminders` e `mark_no_shows` filtrano `Q(status=confirmed) | HELD` e ricontrollano con `_answered_confirmed`.
 - Viste e payload: `views/booking.py` (`PublicBookingView`, `PublicAvailabilityView`, `PublicBookingDetailView`, `PublicBookingVerifyView`, `PublicBookingResendView`, `PublicBookingCancelView`; `BookingEnabled`, `BookingTokenRequired`); `public_payloads.booking_info`, `booking_created`, `booking_public`, `booking_awaiting`.
-- Limiti: `config/settings.py` (`public_booking` 10/hour per IP del client, `PublicBookingRateThrottle(ClientIPRateThrottle)` in `oilmill/throttling.py:54`; `public_booking_read` 120/min, `public_unlock` 10/min, `BOOKING_VERIFICATIONS_PER_DAY=300`, `BOOKING_VERIFICATIONS_PER_CONTACT_PER_DAY=6`); controllo dell'informativa in `services/policy_sections._booking_checks`.
+- Limiti: `config/settings.py` (`public_booking` 10/hour per IP del client, `PublicBookingRateThrottle(ClientIPRateThrottle)` in `oilmill/throttling.py:54`; il limite per recapito risponde con lo stesso `Throttled` e `Retry-After` di un'ora, `views/booking.py:415-419`; la pagina dice l'attesa con `lib/api.throttledMessage`, `offline.throttled.*`, 94efb140, e `booking.errors.throttled` solo senza `Retry-After`; `public_booking_read` 120/min, `public_unlock` 10/min, `BOOKING_VERIFICATIONS_PER_DAY=300`, `BOOKING_VERIFICATIONS_PER_CONTACT_PER_DAY=6`); controllo dell'informativa in `services/policy_sections._booking_checks`.
 - Politica: sezione `booking` di `AdminPolicy` (default in `models.py`), vincolo `admin_policy_booking_limits`.
 - Conservazione del registro (ce8cc93b): gli eventi `booking.*` sono tra i `TECHNICAL_EVENT_TYPES` di `oilmill/audit_retention.py` (`audit_history_days`, default 400); `booking_calendar.*`, `booking_closure.*` e `privacy_notice.published` sono regolatori, mai cancellati.
 - UI: `apps/web-ui/src/features/booking/PublicBookingPage.jsx`, `PublicBookingManagePage.jsx`, `PrivacyNoticesTab.jsx`, `BookingPolicyPanel.jsx`.

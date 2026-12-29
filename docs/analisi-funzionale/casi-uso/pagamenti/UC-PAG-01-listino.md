@@ -5,9 +5,9 @@ area: Prezzi, addebiti e pagamenti
 attori: [Titolare, Amministrazione, Ufficio]
 revisori: [Titolare, Amministrazione]
 stato: da revisionare
-versione: 2
+versione: 3
 aggiornato: 2026-12-29
-codice: 0e683540
+codice: b5c45255
 ---
 
 # UC-PAG-01 · Gestire il listino
@@ -65,7 +65,7 @@ Dal listino vengono il prezzo di molitura delle pesate, le righe degli addebiti 
 | R15 | L'aliquota di una voce va da 0 a 100 %: «L'aliquota IVA va da 0 a 100.» | Blocco |
 | R16 | Si può passare a «IVA esclusa» solo se esiste un'aliquota di default valida oggi. | Blocco |
 | R17 | Cambiare tra IVA inclusa ed esclusa vale per le partite i cui addebiti si chiudono o cambiano dopo; le partite già chiuse restano come sono. | Automatico |
-| R18 | Una voce «Sottoprodotto» deve indicare l'articolo e una propria aliquota IVA: quella di default, dell'olio, non vale. | Blocco · scelta provvisoria |
+| R18 | Una voce «Sottoprodotto» deve indicare l'articolo e una propria aliquota IVA: quella di default, dell'olio, non vale. Senza aliquota: «Indica l'aliquota IVA della voce: per sottoprodotti e prodotti finiti non vale quella di default.» | Blocco · scelta provvisoria · cambiata il 29/12/2026 |
 | R19 | Una voce «Sottoprodotto» si prezza a pezzo (sacco) e non può essere automatica. | Blocco |
 | R20 | In un listino c'è al massimo una voce attiva per ciascun articolo di sottoprodotto: «Il listino ha già una voce attiva per questo articolo.» | Blocco |
 | R21 | Sottoprodotti e prodotto finito non diventano mai righe degli addebiti di una partita: si vendono con la loro vendita. | Automatico |
@@ -84,7 +84,7 @@ Dal listino vengono il prezzo di molitura delle pesate, le righe degli addebiti 
 | R34 | Solo gli amministratori creano, duplicano, modificano ed eliminano listini e voci; l'ufficio legge «Solo gli amministratori modificano il listino.» | Permesso |
 | R35 | Nel registro attività restano la creazione e l'eliminazione di un listino con tutte le sue voci, e ogni modifica di listino e voci con il prima e il dopo. | Registro |
 | R36 | Un listino si elimina se nessuna riga salvata lo usa. Le partite aperte che lo usavano solo per le righe calcolate (minimo, servizi) passano in silenzio al listino rimasto in vigore in quel giorno, senza avviso. | Automatico |
-| R37 | Una voce «Prodotto finito» deve indicare l'«Articolo del prodotto finito» («Scegli l'articolo del prodotto finito.») e una propria «Aliquota IVA»: quella di default non vale. | Blocco · cambiata il 29/12/2026 |
+| R37 | Una voce «Prodotto finito» deve indicare l'«Articolo del prodotto finito» («Scegli l'articolo del prodotto finito.») e una propria «Aliquota IVA»: quella di default non vale. Senza aliquota il messaggio è lo stesso dei sottoprodotti (R18). | Blocco · cambiata il 29/12/2026 |
 | R38 | Una voce «Prodotto finito» si prezza a pezzo (confezione) e non può essere automatica. | Blocco · cambiata il 29/12/2026 |
 | R39 | In un listino c'è al massimo una voce attiva per ciascun articolo del prodotto finito: «L'articolo ha già un prezzo attivo in questo listino.» | Blocco · cambiata il 29/12/2026 |
 
@@ -141,7 +141,7 @@ Listino «Campagna 2026/27», valido dal 01/10/2026, prezzi IVA inclusa.
 - Modelli: `PriceList` (`molenda_mode` percent/value/quintal), `PriceListItem` (vincoli `uq_price_list_item_code`, `uq_price_list_active_milling`), `AppConfiguration.member_price_per_kg`/`non_member_price_per_kg` (default 0, 2 decimali).
 - IVA: `AdminPolicy.price_list_vat_mode` (default `included`, sezione `credits`, validazione in `views/credits._validate_policy`); soglia `DEFAULT_VAT_RATE` 4 % dal 1973 (`migrations/0077_fiscal_review_seed_vat_rate.py`). Scelte provvisorie 1, 9 e 28 di `docs/piano-ripresa.md` §4; l'aliquota è una domanda per il commercialista (piano-ripresa §7).
 - Molenda alla consegna: `services/molenda.py` legge i parametri dal listino di `pricing.summary(ticket)["price_list"]`.
-- UI: `apps/web-ui/src/pages/PriceListPage.jsx` (`ITEM_KINDS` con `finished_product` e l'articolo da `loadArticles`, 9f94894; `OUTSIDE_CHARGES` e `itemEditable`: su un listino `in_use` «Nuova voce» offre solo sottoprodotto e prodotto finito e «Modifica» solo su quelle voci, cc9af54; `ListFormModal` solo nuovo/duplica, `MolendaPanel` scrivibile anche in uso; testo `price_list.page.vat_mode_help`); `features/pricing/pricingFormat.js`; capability `price_list.write` (ADMINS). Regole del prodotto finito: `pricing._check_article_item` (codici `product_article_*` in `price_list.by_product_errors`).
+- UI: `apps/web-ui/src/pages/PriceListPage.jsx` (`ITEM_KINDS` con `finished_product` e l'articolo da `loadArticles`, 9f94894; `OUTSIDE_CHARGES` e `itemEditable`: su un listino `in_use` «Nuova voce» offre solo sottoprodotto e prodotto finito e «Modifica» solo su quelle voci, cc9af54; `ListFormModal` solo nuovo/duplica, `MolendaPanel` scrivibile anche in uso; testo `price_list.page.vat_mode_help`); `features/pricing/pricingFormat.js`; capability `price_list.write` (ADMINS). Regole del prodotto finito: `pricing._check_article_item` (codici `product_article_*` in `price_list.by_product_errors`; `vat_rate_required` è comune ai due tipi e il suo testo li nomina entrambi, 2feecde9).
 - Test: `apps/backend/oilmill/tests/test_pricing.py`, `test_charges.py`; E2E `tests/e2e/price-list.spec.js`, `weighings-price.spec.js`.
 - Specifica: `docs/specs/fase-2-funzioni-competitor.md` F3; `docs/specs/parere-ondata-h.md` §5.2 (H0-10).
 

@@ -5,9 +5,9 @@ area: Cooperativa
 attori: [Amministrazione, Titolare]
 revisori: [Titolare, Amministrazione]
 stato: da revisionare
-versione: 1
+versione: 2
 aggiornato: 2026-12-29
-codice: 0e683540
+codice: b5c45255
 ---
 
 # UC-COO-01 · Libro soci e quote
@@ -30,7 +30,7 @@ Le funzioni della cooperativa sono **spente** finché un amministratore non le a
 2. In «Libro soci» preme «Ammetti un socio»: cerca il cliente, indica categoria («Cooperatore» o «Sovventore»), «Data della domanda», «Delibera di ammissione» e la sua data, il numero di socio (vuoto: il prossimo libero), poi «Ammetti».
 3. Nella scheda del socio allega la domanda, la delibera e, all'uscita, il documento di uscita.
 4. In «Quote» registra sottoscrizione, versamento, rimborso o rivalutazione con «Registra».
-5. In «Conferimenti» › «Impegni di conferimento» crea l'impegno della campagna con «Nuovo impegno»: ettari, kg attesi, obbligo, modo di consegna.
+5. In «Conferimenti» › «Impegni di conferimento» crea l'impegno della campagna con «Nuovo impegno»: ettari, kg attesi, obbligo, modo di consegna. Un impegno si cambia con «Modifica» sulla sua riga.
 6. All'uscita, nella scheda del socio, indica la «Causa dell'uscita», la data, il «Motivo», la «Delibera» e preme «Registra l'uscita».
 
 ## Varianti
@@ -52,7 +52,7 @@ Le funzioni della cooperativa sono **spente** finché un amministratore non le a
 | R6 | Senza numero indicato il sistema assegna il successivo al più alto usato. | Automatico |
 | R7 | La delibera di ammissione è obbligatoria; domanda e delibera non possono essere successive all'ammissione. | Blocco |
 | R8 | Data di ammissione e data di uscita non possono essere nel futuro. | Blocco |
-| R9 | All'ammissione il cliente diventa «Socio» in anagrafica (prezzi da socio del listino); all'uscita smette di esserlo, subito. | Automatico |
+| R9 | All'ammissione il cliente diventa «Socio» in anagrafica; all'uscita smette di esserlo, subito. Per il prezzo delle pesate vale R29. | Automatico · cambiata il 29/12/2026 |
 | R10 | Uscita: «Receduto», «Escluso» o «Deceduto», con data e motivo; la delibera serve tranne che per il decesso. | Blocco |
 | R11 | L'uscita è rifiutata se il socio ha conferimenti dalla data di uscita in poi: «Il socio ha conferimenti dopo la data di uscita.» | Blocco |
 | R12 | Un socio uscito non rientra: non si può riammettere. | Blocco |
@@ -69,8 +69,10 @@ Le funzioni della cooperativa sono **spente** finché un amministratore non le a
 | R23 | Un impegno per socio e per campagna: «Il socio ha già un impegno per la campagna.» | Blocco |
 | R24 | L'impegno indica ettari, kg attesi, obbligo («Tutta la produzione» o «Una quota») e consegna («Conferimento», «Servizio» o «Come le regole»). | Calcolo |
 | R25 | Se i kg conferiti restano sotto i kg attesi compare «Mancano … kg rispetto all'impegno.», definitivo dopo la fine della campagna. | Avviso |
-| R26 | Dalla pagina un impegno si crea ma non si modifica; nella scheda del socio si cambia solo la scelta sulla ritenuta. | Automatico |
+| R26 | Un impegno si cambia con «Modifica» sulla sua riga («Impegno del socio n. …»): ettari, kg attesi, obbligo e consegna, non il socio. Nella scheda del socio si cambia solo la scelta sulla ritenuta. | Automatico · cambiata il 29/12/2026 |
 | R27 | Nel registro attività compaiono numero di socio e importi, mai nome o codice fiscale. | Registro |
+| R28 | Con la cooperativa accesa lo stato di socio non si cambia dalla scheda del cliente: lo switch «Socio» è bloccato con «Con la cooperativa attiva lo stato di socio si cambia dal libro soci.», e il sistema rifiuta il cambio anche quando arriva da un salvataggio fatto senza rete. Con la cooperativa spenta l'ufficio lo cambia ancora a mano. | Blocco · configurabile · cambiata il 29/12/2026 |
+| R29 | Con la cooperativa accesa il prezzo da socio di una pesata lo decide il libro soci: se il cliente è socio attivo nel giorno della pesata (R13), prezzo da socio. Il prezzo del listino si ricalcola quando si assegna il cliente e alla validazione, se non è stato scritto a mano; dopo la validazione non cambia più. | Calcolo · configurabile · cambiata il 29/12/2026 |
 
 ## Esempio
 Statuto: valore nominale 25,00 €, capitale minimo 250,00 €, massimo 5.000,00 €.
@@ -104,7 +106,7 @@ Statuto: valore nominale 25,00 €, capitale minimo 250,00 €, massimo 5.000,00
 | D1 | Il frantoio è una cooperativa? Va accesa la parte dei soci? | Titolare | Oggi è spenta (R1), scelta provvisoria. |
 | D2 | Che cosa dice lo statuto: valore della quota, capitale minimo e massimo? | Titolare, Amministrazione | Senza questi valori il sistema non controlla nulla (R20). |
 | D3 | Avete soci sovventori? Conferiscono olive? | Titolare | Il loro conferimento non è bloccato, solo segnalato ([UC-COO-02](UC-COO-02-conferimenti-soci.md)). |
-| D4 | «Socio» in anagrafica è oggi solo il prezzo da socio. Con il libro soci acceso deve valere solo il libro? | Titolare, Ufficio | L'interruttore «Socio» della scheda cliente si cambia ancora a mano (R9). |
+| D4 | Il programma ora fa così: con la cooperativa accesa lo stato di socio lo decide solo il libro soci, e il prezzo da socio di una pesata segue il libro nel giorno della pesata (R28, R29). Va bene? | Titolare, Ufficio | Prima l'interruttore «Socio» della scheda cliente si cambiava a mano anche con il libro soci. |
 | D5 | Un socio uscito può essere riammesso? | Titolare | Oggi no (R12). |
 | D6 | Chi tiene il libro soci: solo l'amministrazione, o anche l'ufficio? | Titolare | Oggi solo amministratori e titolare (R3). |
 | D7 | Che cosa significava il campo «conferitore» del vecchio gestionale? | Ufficio | È rimasto in anagrafica e potrebbe servire per riempire il libro soci. |
@@ -114,15 +116,16 @@ Statuto: valore nominale 25,00 €, capitale minimo 250,00 €, massimo 5.000,00
 - Servizio: `apps/backend/oilmill/services/cooperative.py` `require_mode` (409 `cooperative_mode_off`), `admit_member` (409 `member_exists`, `member_number_taken`; `numbering.allocate("member")`), `update_member` (`MEMBER_EDITABLE`), `exit_member` (409 `member_not_active`, `member_has_later_contributions`), `attach_member_document` (`member_document`), `record_share_movement` (400 `share_amount_mismatch`; 409 `share_payment_exceeds_subscribed`, `share_refund_exceeds_paid`), `statute_warnings`, `void_share_movement` (409 `share_movement_from_ristorno`), `save_commitment` (409 `commitment_exists`), `commitment_status`. Modello `Member.active_on`.
 - Viste: `views/cooperative.py` `cooperative/members/…`, `share-movements/{id}/void/`, `commitments/…` (`cooperative.members`, ADMINS anche in lettura), `overview/` (STAFF); documenti `no-store`.
 - Politiche: sezione `cooperative` di `AdminPolicy` (`cooperative_mode=off`, `share_nominal_value`, `share_value_min`, `share_value_max` null).
-- UI: `apps/web-ui/src/pages/CooperativePage.jsx`, `features/cooperative/MembersTab.jsx` (solo `withholding_eligible` con `updateMember`), `SharesTab.jsx`, `ContributionsTab.jsx` (impegni: `saveCommitment`; `updateCommitment` mai chiamato), `CooperativePolicyPanel.jsx`.
-- Anagrafica: `Customer.is_member` scritto da `admit_member`/`exit_member`, ma non in `read_only_fields` di `CustomerSerializer`: `pages/customers/CustomerForm.jsx` ha lo switch «Socio».
+- UI: `apps/web-ui/src/pages/CooperativePage.jsx`, `features/cooperative/MembersTab.jsx` (solo `withholding_eligible` con `updateMember`), `SharesTab.jsx`, `ContributionsTab.jsx` (impegni: `saveCommitment`; da 7cc2198 `updateCommitment` con i soli campi cambiati, `cooperative-commitment-edit-<numero>`), `CooperativePolicyPanel.jsx`.
+- Anagrafica: `Customer.is_member` scritto da `admit_member`/`exit_member`, ma non in `read_only_fields` di `CustomerSerializer`: `pages/customers/CustomerForm.jsx` ha lo switch «Socio». Da c15f6fa `services/customers._refuse_membership_change` rifiuta in creazione e modifica un cambio di `is_member` con `cooperative_mode=on` (409 `member_book_managed`, `field: is_member`; lo stesso valore passa); da f03cf06 `CustomerForm.jsx` legge `loadOverview` (in linea, `customers.manage`) e blocca lo switch con `customers.form.is_member_book`; da 2f120f3 l'outbox tratta `member_book_managed` come rifiuto, non come conflitto.
+- Prezzo: da dd708f7 `services/weighings._priced_as` (con la cooperativa accesa `is_member` = `member_of(...).active_on(day)` del giorno della pesata) e `_follow_the_list` (prezzo `auto` ricalcolato all'assegnazione del cliente e alla validazione; `price_source=manual` mai).
 - Test: `apps/backend/oilmill/tests/test_cooperative.py` (C-01, C-08), `test_cooperative.py`, `test_cooperative.py`; E2E `tests/e2e/cooperative.spec.js`.
 - Specifiche: `docs/specs/parere-ondata-h.md` §2.2 punti 2-3, C-08; `revisione-dominio-ondata-h.md` (WH-C, «nessuna riammissione del socio uscito», B-6). Scelta provvisoria 24. Artt. 2421, 2525, 2528, 2532-2533 c.c. non riletti.
 
 ## Differenze trovate
 | ID | Dove | Differenza | Proposta |
 |---|---|---|---|
-| X1 | R9 | Il parere vuole che `Customer.is_member` lo scriva solo il servizio; il serializer lo lascia scrivere e la scheda cliente ha lo switch «Socio». Libro soci e prezzo da socio possono divergere: un cliente «Socio» senza libro ha il prezzo da socio ma i suoi conferimenti sono rifiutati (`not_a_member`). | Con la cooperativa accesa rendere `is_member` di sola lettura; da decidere con D4. |
-| X2 | R9 | All'ammissione con data passata il flag si accende solo ora: le pesate tra la data di ammissione e oggi restano a prezzo da non socio. | Da valutare con [UC-PAG-01](../pagamenti/UC-PAG-01-listino.md). |
-| X3 | R26 | Il servizio permette di modificare un impegno e categoria, delibere e note del socio (`PATCH`), ma la pagina non lo offre. | Aggiungere le modifiche alla pagina. |
+| X1 | R9 | Il parere vuole che `Customer.is_member` lo scriva solo il servizio; il serializer lo lascia scrivere e la scheda cliente ha lo switch «Socio». Libro soci e prezzo da socio possono divergere: un cliente «Socio» senza libro ha il prezzo da socio ma i suoi conferimenti sono rifiutati (`not_a_member`). **Risolta in c15f6fa il 29/12/2026** (la pagina in f03cf06 e 2f120f3): con la cooperativa accesa il cambio è rifiutato e lo switch è bloccato (R28); il prezzo da socio delle pesate segue il libro (dd708f7, R29). Da confermare con D4. | Con la cooperativa accesa rendere `is_member` di sola lettura; da decidere con D4. |
+| X2 | R9 | All'ammissione con data passata il flag si accende solo ora: le pesate tra la data di ammissione e oggi restano a prezzo da non socio. **In parte risolta in dd708f7 il 29/12/2026**: con la cooperativa accesa le pesate di quei giorni non ancora validate prendono il prezzo da socio all'assegnazione del cliente o alla validazione (R29); quelle già validate restano a prezzo da non socio. | Da valutare con [UC-PAG-01](../pagamenti/UC-PAG-01-listino.md). |
+| X3 | R26 | Il servizio permette di modificare un impegno e categoria, delibere e note del socio (`PATCH`), ma la pagina non lo offre. **In parte risolta in 7cc2198 il 29/12/2026**: l'impegno si cambia con «Modifica» (R26); categoria, delibere e note del socio no (`MembersTab.jsx:205` invia solo `withholding_eligible`). | Aggiungere le modifiche alla pagina. |
 | X4 | Impostazioni | `GET /admin-policy/cooperative/` è STAFF, ma la pagina «Regole amministrative» è solo ADMINS: l'ufficio non vede le regole della cooperativa. | Come [UC-PRP-05](../conto-proprio/UC-PRP-05-pagare-fornitori.md) X5. |

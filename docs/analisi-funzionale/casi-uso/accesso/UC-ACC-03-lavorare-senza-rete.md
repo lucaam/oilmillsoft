@@ -5,9 +5,9 @@ area: Accesso, ruoli e funzionamento senza rete
 attori: [Ufficio, Pesatore, Mulettista, Molitura]
 revisori: [Ufficio, Pesatore, Molitura]
 stato: da revisionare
-versione: 2
+versione: 3
 aggiornato: 2026-12-29
-codice: 0e683540
+codice: b5c45255
 ---
 
 # UC-ACC-03 · Lavorare senza rete
@@ -42,7 +42,7 @@ Le operazioni che toccano soldi, prezzi, cancellazioni, impostazioni e avvisi ai
 | V2 | Due tablet hanno avviato la stessa partita senza rete | Il secondo invio risulta «Già applicata»: nessun conflitto. |
 | V3 | Un altro dispositivo ha cambiato lo stato della partita | L'operazione è «Da risolvere». Si sceglie tra «Tieni la versione del server» (proposta per prima) e «Applica la mia», con la conseguenza scritta, per esempio «porta la partita da Pronta a In molitura». |
 | V4 | Due persone hanno modificato lo stesso cliente | Se hanno cambiato campi diversi, le modifiche si uniscono da sole. Se hanno cambiato lo stesso campo, si sceglie campo per campo tra «Mio» e «Server». |
-| V5 | Il sistema rifiuta l'operazione per una regola (dati non validi, fascicolo mancante, botte piena, olio già bloccato, saldo aperto per il tablet) | L'operazione diventa «Non riuscita». Si può «Modifica» (riapre il modulo già compilato) oppure «Scarta». |
+| V5 | Il sistema rifiuta l'operazione per una regola (dati non validi, fascicolo mancante, botte piena, olio già bloccato, saldo aperto per il tablet, «Socio» cambiato nella scheda con la cooperativa attiva) | L'operazione diventa «Non riuscita». Si può «Modifica» (riapre il modulo già compilato, con il motivo sotto il campo) oppure «Scarta». |
 | V6 | La sessione è scaduta mentre si era senza rete | Le operazioni vanno «In pausa: accedi di nuovo». Dopo il nuovo accesso della stessa persona ripartono. |
 | V7 | Si vuole uscire con operazioni ancora in attesa | Il sistema chiede: «Resta», «Elimina ed esci» oppure «Esci e conserva». Con «Esci e conserva» le operazioni partono al prossimo accesso della stessa persona. |
 | V8 | Un'altra persona entra sullo stesso dispositivo | Vede solo «n operazioni di un altro utente su questo dispositivo», senza dettagli. Non può inviarle. |
@@ -118,11 +118,11 @@ Il tablet della molitura perde la rete alle 10:00. Alle 10:05 l'operatore comple
 <!-- tecnico -->
 ## Riferimenti tecnici
 - Catalogo delle operazioni offline: `apps/web-ui/src/offline/operations.js` (`OPERATIONS`: `queue.set_status`, `queue.enqueue_weighings`, `queue.enqueue_manual`, `batch.record_oil`, `weighing.create_manual`, `weighing.assign_customer`, `weighing.validate`, `customer.create`, `customer.update`); `persistCapability` `offline.customer_ops` (STAFF) e `weighings.manage` (INTAKE) in `src/capabilities.js`.
-- Outbox: `apps/web-ui/src/offline/outbox.js` (`OUTBOX_LIMIT=500`, `MAX_ATTEMPTS=20`, `backoffMs` 2-60 s, `TTL_MS=48 h`, `PERSONAL_TTL_MS=24 h`, `OCCURRED_AT_MARGIN_MS=10 min`, `DONE_RETENTION_MS=10 min`, `classify`, `REFUSAL_CODES`, `expiryFor`, `retry`, `replace`, `discard`). Il contatore dei tentativi si azzera solo per gli elementi `pending` (`resync`); un `failed` resta tale.
+- Outbox: `apps/web-ui/src/offline/outbox.js` (`OUTBOX_LIMIT=500`, `MAX_ATTEMPTS=20`, `backoffMs` 2-60 s, `TTL_MS=48 h`, `PERSONAL_TTL_MS=24 h`, `OCCURRED_AT_MARGIN_MS=10 min`, `DONE_RETENTION_MS=10 min`, `classify`, `REFUSAL_CODES` (dal commit 2f120f35 anche `member_book_managed`, che prima apriva il `ConflictModal`), `expiryFor`, `retry`, `replace`, `discard`). Il contatore dei tentativi si azzera solo per gli elementi `pending` (`resync`); un `failed` resta tale.
 - Rifiuto locale delle scritture non `offlineCapable`: `refuseOffline` in `apps/web-ui/src/lib/api.js`; pulsanti: `offline/OnlineOnly.jsx`. Connettività e sonda ogni 10 s su `/auth/state/`: `offline/ConnectivityProvider.jsx`, `offline/network.js` (`isBrowserOffline`).
 - Conflitti: `offline/ConflictModal.jsx`, `applyMine`, `mergeFields`, `autoResolve` (412 sui clienti, fusione a tre vie con le impronte di `offline/fingerprint.js`).
 - Uscita: `offline/logoutGuard.js`, `offline/LogoutDialog.jsx` (`clearUser(..., { personalOnly: true })`). Cache: `offline/readCache.js` (`SNAPSHOT_TTL_MS=24 h`), `offline/projections.js`, `offline/sessionCache.js`; avvio con sessione da verificare in `hooks/useCurrentUser.js`.
-- Backend: `apps/backend/oilmill/idempotency.py` (`@idempotent`, `STORED`, `X-Outbox-User` → 409 `outbox_user_mismatch`, 422 `idempotency_key_reused`, 503 `idempotency_in_progress`), `preconditions.py` (412 `version_mismatch`, 400 `invalid_precondition`), finestra `occurred_at` in `views/queue.py:_occurred_at` (`OFFLINE_MAX_AGE_HOURS=48`, `OCCURRED_AT_MAX_AHEAD=2 min`), chiavi conservate `IDEMPOTENCY_TTL_HOURS=72` (`config/settings.py`). Audit `payload.client = {queued_at, op}`: `services/audit.py`.
+- Backend: `apps/backend/oilmill/idempotency.py` (`@idempotent`, `STORED`, `X-Outbox-User` → 409 `outbox_user_mismatch`, 422 `idempotency_key_reused`, 503 `idempotency_in_progress`, con il testo `offline.codes.idempotency_in_progress` per chi non usa l'italiano, 68c6ac0d), `preconditions.py` (412 `version_mismatch`, 400 `invalid_precondition`), finestra `occurred_at` in `views/queue.py:_occurred_at` (`OFFLINE_MAX_AGE_HOURS=48`, `OCCURRED_AT_MAX_AHEAD=2 min`), chiavi conservate `IDEMPOTENCY_TTL_HOURS=72` (`config/settings.py`). Audit `payload.client = {queued_at, op}`: `services/audit.py`.
 - Service worker (al commit 0e683540; commit cd447986, 79a30bcb): `apps/web-ui/src/sw/sw.js` (precache della app, navigazioni `NetworkFirst` con `networkTimeoutSeconds: 3` e `index.html` di riserva, pagine mai salvate; `NAVIGATION_DENYLIST` in `sw/navigation.js`; branding `StaleWhileRevalidate`), registrato da `pwa/register.js` (nessun `skipWaiting` automatico; `applyUpdate` aspetta `waitForIdleOutbox`; controllo degli aggiornamenti al ritorno sulla scheda e ogni ora). UI `features/pwa/UpdateBanner.jsx` (chiavi `pwa.update.*`). Il browser registra il service worker solo con HTTPS: decisione del titolare del 28/12/2026 (`docs/go-live.md` §2, «Offline con HTTPS»), che supera «niente HTTPS sulla LAN» di `docs/specs/fase-2-ux-offline.md`. Non c'è Background Sync: l'outbox parte solo a pagina aperta (R4).
 - Test: `apps/web-ui/src/offline/__tests__/` (`outbox*.test.js`, `operations.test.js`, `connectivity.test.jsx`, `projections.test.js`), `apps/backend/oilmill/tests/test_idempotency.py`, `test_preconditions.py`; E2E `tests/e2e/offline-core.spec.js`, `offline-queue.spec.js`, `offline-weighings.spec.js`, `offline-customers.spec.js`.
 - Specifica: `docs/specs/fase-2-ux-offline.md` §3.
