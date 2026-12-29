@@ -10,6 +10,17 @@ function include(name) {
   return !SELECTED || SELECTED.includes(name)
 }
 
+// PWA mode, only when E2E_PROJECTS names "pwa": the pwa projects need the PWA stack (Caddy,
+// production web-ui, push-sink), never part of a standard run; the standard "setup"
+// (http://web-ui:5176) is skipped because the dev server does not run there.
+const PWA_ONLY = Boolean(SELECTED && SELECTED.includes('pwa'))
+
+// The pwa projects run the full Chromium (channel 'chromium', the new headless mode): the
+// default headless shell has no notifications, so the permission stays denied and
+// showNotification fails. The certificate of the stack's local CA is accepted with
+// --ignore-certificate-errors, which keeps the origin a secure context for the service worker.
+const PWA_BROWSER = { channel: 'chromium', launchOptions: { args: ['--ignore-certificate-errors'] } }
+
 // Auth files written by the "setup" project (one per seeded role).
 const AUTH = (role) => `tests/e2e/.auth/${role}.json`
 
@@ -34,13 +45,15 @@ module.exports = defineConfig({
   },
   projects: [
     // ── Setup: log in once per role, write storage state files ─────────────────────────────
-    // Not present in fresh mode: there are no users to authenticate.
-    ...(FRESH ? [] : [{ name: 'setup', testMatch: /global\.setup\.js/ }]),
+    // Skipped in fresh mode (no users) and in pwa-only mode (web-ui:5176 not running).
+    // The pwa project has its own pwa-setup.
+    ...(FRESH || PWA_ONLY ? [] : [{ name: 'setup', testMatch: /global\.setup\.js/ }]),
 
     // ── Main suite: desktop 1440×900 ───────────────────────────────────────────────────────
     ...((!FRESH) && include('chromium') ? [{
       name: 'chromium',
-      testIgnore: [/global\.setup\.js/, /first-run-real\.spec\.js/],
+      // pwa/ specs need Caddy+HTTPS+SW: they never run in the standard projects.
+      testIgnore: [/global\.setup\.js/, /first-run-real\.spec\.js/, /\/pwa\//],
       dependencies: ['setup'],
       // Exclude @tablet/@phone tests: those are viewport-specific and run in the tablet/phone projects.
       grepInvert: /@tablet|@phone/,
@@ -57,7 +70,7 @@ module.exports = defineConfig({
     // Runs only tests whose title contains "@tablet".
     ...((!FRESH) && include('tablet') ? [{
       name: 'tablet',
-      testIgnore: [/global\.setup\.js/, /first-run-real\.spec\.js/],
+      testIgnore: [/global\.setup\.js/, /first-run-real\.spec\.js/, /\/pwa\//],
       dependencies: ['setup'],
       grep: /@tablet/,
       use: {
@@ -72,12 +85,49 @@ module.exports = defineConfig({
     // Runs only tests whose title contains "@phone".
     ...((!FRESH) && include('phone') ? [{
       name: 'phone',
-      testIgnore: [/global\.setup\.js/, /first-run-real\.spec\.js/],
+      testIgnore: [/global\.setup\.js/, /first-run-real\.spec\.js/, /\/pwa\//],
       dependencies: ['setup'],
       grep: /@phone/,
       use: {
         ...devices['Pixel 7'],
         storageState: AUTH('superuser'),
+      },
+    }] : []),
+
+    // ── PWA: production build behind Caddy (HTTPS, service workers) ────────────────────
+    // Requires the PWA stack overlay (dev/e2e/pwa.compose.yml).
+    // Run with: E2E_PROJECTS=pwa dev/e2e/run.sh
+    // The pwa-setup project writes auth files for https://pwa.e2e.
+    ...((!FRESH) && PWA_ONLY ? [{
+      name: 'pwa-setup',
+      testMatch: /pwa\/pwa\.setup\.js/,
+      use: {
+        ...devices['Desktop Chrome'],
+        viewport: { width: 1440, height: 900 },
+        baseURL: 'https://pwa.e2e',
+        // the API requests from Node do not know the stack's local CA
+        ignoreHTTPSErrors: true,
+        ...PWA_BROWSER,
+        serviceWorkers: 'allow',
+        storageState: { cookies: [], origins: [] },
+      },
+    }] : []),
+
+    ...((!FRESH) && PWA_ONLY ? [{
+      name: 'pwa',
+      testMatch: /pwa\/.*\.spec\.js/,
+      dependencies: ['pwa-setup'],
+      use: {
+        ...devices['Desktop Chrome'],
+        viewport: { width: 1440, height: 900 },
+        baseURL: 'https://pwa.e2e',
+        // the API requests from Node do not know the stack's local CA
+        ignoreHTTPSErrors: true,
+        ...PWA_BROWSER,
+        serviceWorkers: 'allow',
+        // pwa-setup writes auth files for https://pwa.e2e (different from the standard
+        // .auth/ files which are for http://web-ui:5176).
+        storageState: AUTH('pwa-admin'),
       },
     }] : []),
 

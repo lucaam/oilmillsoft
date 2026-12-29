@@ -1,0 +1,107 @@
+# PWA E2E overlay.  Included by dev/e2e/run.sh when E2E_PROJECTS contains "pwa":
+#   docker compose -p <project> -f docker-compose.yml -f dev/e2e/compose.yml -f dev/e2e/pwa.compose.yml
+#
+# Adds three services on top of the standard E2E stack:
+#   web-ui-prod  production nginx build (apps/web-ui/Dockerfile target prod)
+#   caddy        internal TLS in front of web-ui-prod; network alias pwa.e2e
+#   push-sink    fake push endpoint; records every POST, serves them on GET /log
+#
+# VAPID keys are fixed test-only values generated once and committed here.
+# They are NOT secrets (this is an isolated E2E stack, not production).
+# "OILMILL_DEBUG: true" is inherited from docker-compose.yml, so "http://" push
+# endpoints (push-sink) are accepted by check_endpoint().
+
+services:
+  backend:
+    environment:
+      # Test-only VAPID key pair (generated with manage.py generate_vapid_keys).
+      # Only used in this isolated E2E stack.  Production uses .env.
+      OILMILL_VAPID_PUBLIC_KEY: "BJu0cdQlvme1XCwvGihjL9XDHmYhwcGw1TdKSwm0DeFZfIoqi-OOkcMp0JsJIP57RWNpMkmooQ80X_4owalTmrk"
+      OILMILL_VAPID_PRIVATE_KEY: "3I95MrI2UTUrY3wEBx3QEzrVb1nYdjL1QaB6v0CMlPc"
+      OILMILL_VAPID_SUBJECT: "mailto:e2e@e2e.test"
+      # Allow the in-network push-sink (http:// is accepted only when DEBUG=true).
+      OILMILL_PUSH_ALLOWED_HOSTS: "push-sink"
+      # No throttle on test/subscribe requests from the same container IP.
+      OILMILL_THROTTLE_PUSH_TEST: "1000/min"
+      OILMILL_THROTTLE_PUSH_SUBSCRIBE: "1000/min"
+      # Caddy (1) + nginx (1) = 2 proxies; lets the backend read X-Forwarded-Proto: https.
+      OILMILL_NUM_PROXIES: "2"
+      OILMILL_SECURE_PROXY_SSL_HEADER: "true"
+      # Cookies are not marked Secure so they work without strict HTTPS everywhere in the stack.
+      OILMILL_SECURE_COOKIES: "false"
+      # Only the pwa.e2e origin needs to be trusted for CSRF in this overlay.
+      OILMILL_CSRF_TRUSTED_ORIGINS: "https://pwa.e2e"
+    volumes:
+      # collectstatic output: shared with web-ui-prod.
+      - e2e_static:/app/staticfiles
+
+  worker:
+    environment:
+      # The worker signs the outgoing push messages; it needs the same keys.
+      OILMILL_VAPID_PUBLIC_KEY: "BJu0cdQlvme1XCwvGihjL9XDHmYhwcGw1TdKSwm0DeFZfIoqi-OOkcMp0JsJIP57RWNpMkmooQ80X_4owalTmrk"
+      OILMILL_VAPID_PRIVATE_KEY: "3I95MrI2UTUrY3wEBx3QEzrVb1nYdjL1QaB6v0CMlPc"
+      OILMILL_VAPID_SUBJECT: "mailto:e2e@e2e.test"
+      OILMILL_PUSH_ALLOWED_HOSTS: "push-sink"
+
+  # Production front end: the built bundle behind nginx.
+  web-ui-prod:
+    build:
+      context: .
+      dockerfile: apps/web-ui/Dockerfile
+      target: prod
+    environment:
+      # 2 proxies: Caddy + nginx.  nginx trusts X-Forwarded-Proto from Caddy.
+      OILMILL_NUM_PROXIES: "2"
+    volumes:
+      - e2e_static:/srv/static:ro
+      - e2e_media:/srv/media:ro
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1/"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+  # Caddy: internal TLS (self-signed CA).  Playwright uses --ignore-certificate-errors.
+  caddy:
+    build:
+      context: ./infra/https
+    networks:
+      default:
+        aliases:
+          - pwa.e2e
+    volumes:
+      - caddy_data:/data
+      - caddy_config:/config
+      # Custom Caddyfile for E2E: proxies to web-ui-prod, not "web".
+      - ./dev/e2e/pwa-Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./infra/https/mode-internal.caddy:/etc/caddy/mode-internal.caddy:ro
+    depends_on:
+      web-ui-prod:
+        condition: service_healthy
+    healthcheck:
+      # Caddy's admin API (HTTP, always on port 2019) is available once configured.
+      test: ["CMD", "wget", "-q", "-O/dev/null", "http://127.0.0.1:2019/config/"]
+      interval: 10s
+      timeout: 5s
+      retries: 15
+      start_period: 20s
+
+  # Fake push receiver: accepts every POST and logs it.
+  # python:3.12-slim does not include wget; use Python's urllib for the healthcheck.
+  push-sink:
+    build:
+      context: ./dev/e2e/push-sink
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:9999/log')"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  e2e_static:
+  caddy_data:
+  caddy_config:

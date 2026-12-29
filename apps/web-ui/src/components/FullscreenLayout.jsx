@@ -2,7 +2,7 @@ import { Suspense, useState } from 'react'
 import { Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { Box, Button, Center, Group, Loader, Popover, SimpleGrid, Text, UnstyledButton } from '@mantine/core'
-import { IconChevronLeft, IconHome, IconLogout, IconMenu2 } from '@tabler/icons-react'
+import { IconChevronLeft, IconDownload, IconHome, IconLogout, IconMenu2 } from '@tabler/icons-react'
 import { ROUTES, canAccess, routeForPath } from '../routes'
 import { isCompact, useBreakpoint } from '../hooks/useLayoutMode'
 import UndoButton from './UndoButton'
@@ -10,6 +10,7 @@ import BrandMark from './BrandMark'
 import { HEADER_HEIGHT } from './headerHeight'
 import SyncBanner from '../offline/SyncBanner'
 import SyncIndicator from '../offline/SyncIndicator'
+import { InstallHelpModal, useInstallAction } from '../features/pwa/InstallMenuItem'
 import PushPrompt from '../features/pwa/PushPrompt'
 import UpdateBanner from '../features/pwa/UpdateBanner'
 
@@ -45,6 +46,8 @@ export default function FullscreenLayout({ branding, landingPath, user, onLogout
   const route = routeForPath(location.pathname)
   const compact = isCompact(useBreakpoint())
   const [menuOpen, setMenuOpen] = useState(false)
+  // the yard's devices live in these views: installing must be reachable here too
+  const install = useInstallAction()
   const pages = ROUTES.filter((item) => canAccess(item, user?.role, user) && item.path !== location.pathname)
 
   const goBack = () => (window.history.length > 1 ? navigate(-1) : navigate(landingPath))
@@ -58,6 +61,9 @@ export default function FullscreenLayout({ branding, landingPath, user, onLogout
     ...pages.map((item) => (
       <Tile key={item.id} icon={item.icon} label={t(`nav.${item.id}`)} href={item.path} data-test-subj={`fullscreen-nav-${item.id}`} onClick={fromMenu(() => navigate(item.path))} />
     )),
+    ...(install ? [
+      <Tile key="install" icon={IconDownload} label={t('pwa.install.action')} data-test-subj="fullscreen-install" onClick={fromMenu(install)} />,
+    ] : []),
     ...(compact ? [
       <Tile key="back" icon={IconChevronLeft} label={t('common.back')} data-test-subj="fullscreen-back" onClick={fromMenu(goBack)} />,
       <Tile key="home" icon={IconHome} label={t('common.home')} data-test-subj="fullscreen-home" onClick={fromMenu(goHome)} />,
@@ -109,6 +115,7 @@ export default function FullscreenLayout({ branding, landingPath, user, onLogout
       </Box>
       <Box component="main" pt={HEADER_HEIGHT} style={{ '--app-header-height': `${HEADER_HEIGHT}px` }}>
         <SyncBanner />
+        <InstallHelpModal />
         <UpdateBanner />
         <PushPrompt user={user} />
         <Suspense fallback={<Center py="xl"><Loader /></Center>}>
