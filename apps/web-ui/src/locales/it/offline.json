@@ -169,7 +169,21 @@
       "method_not_allowed": "Operazione non disponibile.",
       "throttled": "Troppe richieste: riprova tra poco.",
       "parse_error": "La richiesta non è valida.",
-      "unsupported_media_type": "Formato del file non accettato."
+      "unsupported_media_type": "Formato del file non accettato.",
+      "username_taken": "Nome utente già in uso.",
+      "invalid_role": "Ruolo non valido.",
+      "own_account": "Non puoi cambiare ruolo, disattivare o eliminare il tuo stesso account.",
+      "last_superuser": "È l'ultimo superuser: deve restarne almeno uno attivo.",
+      "invalid_password": "Password troppo debole o non valida.",
+      "user_in_use": "Utente collegato a dati che non si possono eliminare: disattivalo.",
+      "superuser_required": "Solo un superuser può dare o togliere il ruolo di superuser.",
+      "credentials_required": "Indica nome utente e password.",
+      "invalid_credentials": "Nome utente o password non corretti.",
+      "too_many_attempts": "Troppi tentativi: riprova più tardi.",
+      "sso_only": "Questo account accede solo con l'SSO.",
+      "bootstrap_closed": "Il primo accesso è già stato configurato: accedi con un account esistente.",
+      "invalid_setup_code": "Codice di configurazione non valido: lo trovi nel log del backend all'avvio.",
+      "bootstrap_failed": "Creazione del primo account non riuscita: riprova."
     },
     "errors": {
       "uncertain": "nessuna risposta in tempo: l'operazione potrebbe essere stata eseguita, controlla prima di riprovare",
