@@ -88,11 +88,9 @@ Le partite pronte o ritirate da oltre 2 giorni finiscono nell'archivio della cod
 | **Accoda automaticamente le pesate validate** | spento | Le pesate validate entrano in coda da sole, nell'ordine di validazione. Spento: le mette in coda l'operatore. |
 | **Archivio: criterio** | **Ultimi N giorni** | Come limitare l'archivio della coda: **Ultimi N giorni** o **Ultime N partite**. |
 | **Giorni di archivio da mostrare** o **Partite archiviate da mostrare** | 30 | Il valore N del criterio. 0: l'archivio è vuoto. |
-| **Conservazione dello storico azioni** | 30 giorni | Dopo quanti giorni gli eventi del [Registro attività](/manuale/funzioni/controllo/registro-attivita/) vengono cancellati, tutti. 0 = conserva tutto. |
+| **Conservazione dello storico azioni** | 400 giorni | Dopo quanti giorni si cancellano gli eventi tecnici del [Registro attività](/manuale/funzioni/controllo/registro-attivita/): spostamenti della coda, link pubblici delle ricevute, prenotazioni online, richieste di invio degli avvisi. Gli altri eventi non si cancellano mai. 0 = conserva tutto. |
 
-:::danger
-La conservazione cancella tutti gli eventi più vecchi del numero di giorni indicato, compresi quelli che servono a dimostrare un obbligo di legge: il programma non li distingue. Ogni notte alle 3:15 li elimina. Restano, perché hanno una tabella propria, le correzioni dell'olio, gli incassi stornati, le conferme SIAN attuali con chi le ha date, rettifiche, invii ed esiti. Si perdono invece le modifiche delle bozze SIAN con il motivo, gli avvisi accettati alla conferma e il motivo del ritardo con l'attestazione AGEA, le conferme ritirate, gli scaricamenti del file SIAN, le pesate eliminate con il numero della ricevuta, la storia di regole e soglie e i cambi di ruolo. Prima di lasciare il valore di 30 giorni decidi con il consulente per quanto tempo devi poter dire chi ha fatto cosa, oppure scrivi 0. Vedi [Registro attività](/manuale/funzioni/controllo/registro-attivita/#conservazione).
-:::
+Ogni notte alle 3:15 il programma cancella gli eventi tecnici più vecchi del numero di giorni indicato. Gli eventi che servono a dimostrare un obbligo di legge sono normativi e restano, qualunque sia il valore: registro SIAN, pesate eliminate, incassi e documenti, regole e soglie, utenti. L'elenco delle due classi è in [Registro attività](/manuale/funzioni/controllo/registro-attivita/#conservazione).
 
 ## Vista pubblica
 

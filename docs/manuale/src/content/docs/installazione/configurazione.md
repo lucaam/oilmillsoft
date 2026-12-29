@@ -158,11 +158,37 @@ la ignora e revoca un token dell'impianto emesso da una versione precedente. I d
 
 ## Notifiche push
 
-`OILMILL_VAPID_PUBLIC_KEY`, `OILMILL_VAPID_PRIVATE_KEY` e `OILMILL_VAPID_SUBJECT` abilitano le
-notifiche push del browser. Il browser le accetta solo in HTTPS: con l'installazione in HTTP
-lasciale vuote. In `OILMILL_VAPID_SUBJECT` metti un indirizzo vero, `mailto:<indirizzo>`: Apple
-rifiuta `example.com`.
-<!-- DA VERIFICARE: come generare la coppia di chiavi VAPID nel formato atteso. docs/go-live.md §2 e infra/https/README.md citano manage.py generate_vapid_keys, che nel checkout release/produzione (apps/backend/oilmill/management/commands/) non esiste; il backend usa pywebpush. -->
+Le notifiche push arrivano sui dispositivi solo con HTTPS (vedi [HTTPS](/manuale/installazione/https/))
+e solo con le chiavi VAPID nel `.env`. Cosa vedono gli utenti è in
+[Notifiche](/manuale/per-iniziare/notifiche/).
+
+1. Genera le chiavi, una volta sola:
+   ```sh
+   docker compose run --rm backend python manage.py generate_vapid_keys
+   ```
+   Il comando stampa le due righe `OILMILL_VAPID_PUBLIC_KEY=…` e `OILMILL_VAPID_PRIVATE_KEY=…`.
+2. Copiale nel `.env`. Servono tutte e due: con una sola le notifiche push restano spente.
+3. In `OILMILL_VAPID_SUBJECT` metti un contatto vero del frantoio, `mailto:<indirizzo>` o
+   `https://<dominio>`: il servizio push di Apple rifiuta i domini `example.*`.
+4. Riavvia backend e worker:
+   ```sh
+   docker compose up -d backend worker
+   ```
+5. Controlla con `docker compose exec backend python manage.py check`. L'avviso `oilmill.W001`
+   vuol dire che c'è una chiave sola, `oilmill.W002` che il contatto è un dominio di esempio.
+
+Il worker deve poter uscire su internet verso i servizi push: `fcm.googleapis.com`,
+`*.push.services.mozilla.com`, `*.push.apple.com`, `*.notify.windows.com`. Il server consegna solo a
+quelli di `OILMILL_PUSH_ALLOWED_HOSTS`, una difesa contro le richieste verso indirizzi arbitrari: di
+norma non si cambia. Anche i dispositivi devono raggiungere internet.
+
+:::caution
+La chiave privata resta segreta. Se cambi le chiavi, tutte le iscrizioni dei dispositivi decadono:
+gli utenti riaprono il programma e riattivano le notifiche.
+:::
+
+Con `OILMILL_OUTBOUND_MESSAGES_ENABLED=false` le notifiche push sono spente insieme a email e SMS,
+come serve nelle prove di ripristino.
 
 ## SSO
 

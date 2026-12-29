@@ -134,7 +134,10 @@ ha bisogno di lui.
 1. Apri la prenotazione con **Dettagli**.
 2. Premi **Conferma**.
 
-Alla conferma il contatto riceve il messaggio di conferma, se è attivo un canale SMS o email.
+Alla conferma il contatto riceve il messaggio di conferma, se è attivo un canale SMS o email. Una
+prenotazione trattenuta per l'ufficio con la conferma **Automatica** (vedi le assenze in
+[Regole e controlli](#regole-e-controlli)) ha già avuto il messaggio alla richiesta: la tua
+conferma non ne manda un secondo.
 
 ### Superare la capienza
 
@@ -153,7 +156,8 @@ La prenotazione porta l'avviso **Confermata oltre la capienza dello slot, con un
 3. Premi **Annulla la prenotazione**.
 
 La prenotazione diventa **Annullata dal frantoio** e lo slot torna libero. Il contatto riceve
-l'avviso dell'annullamento solo se la prenotazione era stata confermata. Una prenotazione
+l'avviso dell'annullamento solo se la prenotazione era stata confermata, oppure se era trattenuta
+per l'ufficio e la sua pagina la mostrava confermata. Una prenotazione
 **Diventata partita** non si annulla: si toglie la partita dalla coda.
 
 ## Dare un nuovo link di gestione
@@ -201,7 +205,7 @@ Un cliente segnato **Assente** che arriva in ritardo si registra allo stesso mod
 | **Confermata** | confermata dal codice, dall'ufficio o in automatico | **Registra arrivo**, **Annulla prenotazione** |
 | **Arrivata** | arrivo registrato, partita non ancora collegata | **Registra arrivo**, **Annulla prenotazione** |
 | **Diventata partita** | collegata alla partita del cliente | — |
-| **Assente** | confermata, ma nessun arrivo entro due ore dalla fine dello slot | **Registra arrivo** |
+| **Assente** | confermata, o trattenuta per l'ufficio con la conferma **Automatica**, ma nessun arrivo entro due ore dalla fine dello slot | **Registra arrivo** |
 | **Annullata dal cliente** | annullata dal link di gestione | — |
 | **Annullata dal frantoio** | annullata dall'ufficio con un motivo | — |
 
@@ -247,7 +251,8 @@ ore dello slot × **Quota della capienza offerta alle prenotazioni**. La quota p
 resto resta a chi arriva senza prenotare. Esempio: linea da 8,00 t/8 h, slot di 60 minuti, quota
 0,80 → 800 kg per slot. Con 500 kg confermati entra ancora una prenotazione da 300 kg, una da 301
 kg è rifiutata con **Lo slot non ha più posto per questa quantità.** Contano i kg delle
-prenotazioni confermate, arrivate e diventate partita. La capienza si controlla anche quando due
+prenotazioni confermate, arrivate e diventate partita, e di quelle trattenute per l'ufficio con la
+conferma **Automatica** (vedi le assenze, più sotto). La capienza si controlla anche quando due
 clienti prenotano gli ultimi kg nello stesso istante: uno dei due è rifiutato.
 
 **Sovraprenotazione.** Con **Sovraprenotazione ammessa** a 1,00 (il valore iniziale) i kg
@@ -277,11 +282,12 @@ massimo tre prenotazioni attive.
 **Assenze.** Due ore dopo la fine dello slot, una prenotazione confermata senza arrivo diventa
 **Assente**. Un contatto con troppe assenze nella campagna (regola **Assenze dopo cui conferma
 l'ufficio**) passa alla conferma dell'ufficio, che vede l'avviso **Questo contatto è risultato
-assente N volte in questa campagna.** Il cliente può accorgersene:
+assente N volte in questa campagna.** Cosa vede il cliente dipende dal modo di conferma:
 
-- in modalità **Automatica** la pagina gli mostra la prenotazione confermata, ma finché l'ufficio
-  non la conferma non riceve il messaggio di conferma né il promemoria del giorno prima, e la
-  prenotazione non diventa mai **Assente**;
+- in modalità **Automatica** non si accorge di nulla. La pagina gli mostra la prenotazione
+  confermata, riceve come gli altri il messaggio di conferma alla richiesta e il promemoria del
+  giorno prima, e senza arrivo la prenotazione diventa **Assente**. Per l'ufficio la prenotazione resta
+  **In attesa di conferma**, e i suoi kg occupano già lo slot;
 - con **Codice al contatto**, dopo il codice giusto la pagina dice che la richiesta aspetta il
   frantoio, mentre per gli altri la prenotazione risulta subito confermata.
 

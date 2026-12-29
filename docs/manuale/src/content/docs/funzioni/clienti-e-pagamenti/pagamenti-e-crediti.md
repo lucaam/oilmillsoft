@@ -42,7 +42,8 @@ incassi si registrano solo con la rete.
 
 - **Alla consegna dell'olio** (vedi [Addebiti e molenda](/manuale/funzioni/clienti-e-pagamenti/addebiti-e-molenda/#registrare-la-consegna)):
   il credito è la parte da pagare in denaro, IVA inclusa. Se la molenda copre tutto, non c'è
-  credito.
+  credito. Il programma vi imputa da solo gli acconti del cliente (vedi
+  [Imputare un acconto](#imputare-un-acconto)).
 - **Al ritiro senza consegna** (il tablet segna **Ritirato**): il credito è **provvisorio** e vale il
   totale degli addebiti. Segue gli addebiti quando si chiudono o si riaprono, e diventa definitivo
   quando l'ufficio registra la consegna.
@@ -160,9 +161,16 @@ passi per un'altra partita o vendita. **Imputa acconto** compare su ogni incasso
 imputata; se il cliente non ha né partite aperte né vendite di sfuso da incassare, la finestra dice
 «Nessuna partita aperta e nessuna vendita di sfuso da incassare.» e non si può confermare.
 
-L'acconto non si imputa da solo al credito che nasce dopo, alla consegna o al ritiro. Finché non
-lo imputi il credito resta aperto per intero: può risultare scaduto e finire nei riepiloghi di
-pagamento anche se l'acconto lo copre. Imputa l'acconto appena il credito c'è.
+Alla consegna dell'olio il programma imputa da solo al credito della consegna gli acconti del
+cliente non ancora imputati, dal più vecchio, fino al residuo. Un acconto in contanti si imputa
+solo se i contanti imputati alla partita restano sotto il limite del contante; altrimenti resta
+acconto. Al ritiro senza consegna no: il credito provvisorio resta aperto per intero e l'acconto si
+imputa alla consegna, così un ritiro segnato per errore si può ancora annullare.
+
+Un acconto che resta non imputato, per esempio un incasso lasciato come acconto dopo la consegna,
+lo imputi tu con i passi qui sopra. Finché non lo imputi il credito resta aperto per intero e può
+risultare scaduto. I riepiloghi di pagamento contano invece il totale al netto degli acconti (vedi
+[Avvisi ai clienti](/manuale/funzioni/clienti-e-pagamenti/avvisi-ai-clienti/#gli-esiti)).
 
 ### Togliere un'imputazione
 
@@ -354,7 +362,8 @@ registra quello giusto.
 consegna. Registra la consegna dalla coda: il credito diventa definitivo.
 
 **Un credito risulta aperto, o scaduto, anche se il cliente aveva versato un acconto.** L'acconto non
-è stato imputato: il programma non lo fa da solo. Apri la scheda **Contabilità** del cliente, premi
+è stato imputato. Il programma lo imputa in automatico soltanto alla consegna, e mai un acconto in
+contanti che porterebbe i contanti della partita al limite. Apri la scheda **Contabilità** del cliente, premi
 **Imputa acconto** e scegli quella partita (vedi [Imputare un acconto](#imputare-un-acconto)).
 
 **"Al massimo …: quanto resta dell'incasso e del residuo della partita."** L'importo supera la

@@ -158,7 +158,7 @@ Tablet, Mulettista e Visualizzatore non vedono mai importi né crediti.
 | `oil.correct` | Chiedere, approvare e rifiutare una correzione dell'olio misurato | Regola **Chi corregge** |
 | `stock.read` | Giacenze, movimenti delle botti, estratto del deposito del cliente | personale d'ufficio |
 | `stock.move` | Travasi e ritiri dal deposito | personale d'ufficio |
-| `stock.adjust` | Perdite, giacenze iniziali e storni di movimenti (anche di lotti, sottoprodotti, sansa, acque, spandimento, prodotto finito) | Regola **Possono rettificare** |
+| `stock.adjust` | Perdite, giacenze iniziali e storni di movimenti (anche di lotti, sottoprodotti, sansa, acque, spandimento, prodotto finito); la sansa delle moliture senza percentuale | Regola **Possono rettificare** |
 | `stock.admin` | Ritirare una botte, regole delle giacenze | amministratori |
 
 ### Confezionamento e prodotto finito
@@ -205,7 +205,7 @@ Tablet, Mulettista e Visualizzatore non vedono mai importi né crediti.
 |---|---|---|
 | `quality.read` | Campioni, analisi, letture di temperatura, scadenze | personale d'ufficio |
 | `quality.write` | Laboratori, panel, campioni, analisi, letture a mano, cartello della botte | personale d'ufficio |
-| `quality.policy` | Regole della qualità, linee di lavorazione | amministratori |
+| `quality.policy` | Regole della qualità, linee di lavorazione, rapporto di conservazione dei rapporti di prova | amministratori |
 | `haccp.write` | Voci dei registri, non conformità, documenti di conformità | personale d'ufficio |
 | `haccp.policy` | Regole HACCP, attivazione dei registri, riepilogo della conservazione | amministratori |
 | `haccp.training` | Attestati di formazione, anche solo per vederli | amministratori |
@@ -232,7 +232,7 @@ Tablet, Mulettista e Visualizzatore non vedono mai importi né crediti.
 | `supplier_payments.void` | Stornare un pagamento a un fornitore | Regola **Chi storna un pagamento a un fornitore**; se paga un socio, solo amministratori |
 | `own_account.policy` | Regole del conto proprio | amministratori |
 | `cooperative.members` | Libro soci, anche solo per vederlo | amministratori |
-| `cooperative.settlement` | Piani di liquidazione, acconti, approvazione, ristorni | amministratori |
+| `cooperative.settlement` | Piani di liquidazione, acconti, approvazione, ristorni; vedere le fatture «Per conto del socio» (serie AS) | amministratori |
 | `cooperative.policy` | Regole della cooperativa | amministratori |
 
 ### Notifiche e amministrazione
@@ -240,6 +240,7 @@ Tablet, Mulettista e Visualizzatore non vedono mai importi né crediti.
 | Capability | Azione | Chi |
 |---|---|---|
 | `staff_alerts.read` | Notifiche dell'ufficio | personale d'ufficio |
+| `notifications.push` | Ricevere le notifiche push su un dispositivo ([Notifiche](/manuale/per-iniziare/notifiche/)) | personale d'ufficio, Tablet e Mulettista; mai il Visualizzatore |
 | `notifications.policy` | Regole di notifiche e riepiloghi | amministratori |
 | `notice_templates.write` | Modelli di notifica: aggiungere quelli mancanti, modificare, accendere e spegnere | amministratori |
 | `settings.operational` | Sezioni del frantoio in **Impostazioni**, compresi nome, logo e colori | amministratori |

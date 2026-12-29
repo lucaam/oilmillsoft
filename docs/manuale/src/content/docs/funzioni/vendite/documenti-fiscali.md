@@ -31,7 +31,9 @@ d'ufficio. Gli amministratori confermano gli "altri" documenti e stornano quelli
 | Stornare un documento (**Storna**) | sì | sì | — | — | — | — |
 | Annullare una fattura elettronica con la nota di credito | sì | sì | — | — | — | — |
 
-Tablet, Mulettista e Visualizzatore non vedono importi, crediti né documenti. Il permesso di
+I documenti delle fatture per conto dei soci (serie AS) li vedono solo gli amministratori, come le
+liquidazioni della cooperativa: l'**Ufficio** non li trova nell'elenco. Tablet, Mulettista e
+Visualizzatore non vedono importi, crediti né documenti. Il permesso di
 registrare, collegare e scollegare è `fiscal_documents.write`, quello di confermare
 `fiscal_documents.confirm`, quello di stornare `fiscal_documents.void`: l'elenco completo è in
 [Permessi per ruolo](/manuale/riferimento/permessi/).
@@ -89,13 +91,14 @@ L'elenco mostra i documenti dal più recente. Per ogni documento vedi:
   storno e il documento rettificativo.
 
 Due colonne sono nascoste; per mostrarle premi **Colonne**:
-- **Incassi collegati**: la somma degli incassi e delle vendite di sottoprodotti pagati con il
-  documento;
+- **Incassi collegati**: la somma degli incassi, delle vendite di sottoprodotti e delle vendite al
+  banco confermate pagati con il documento;
 - **Collegato ai crediti**: la somma dei collegamenti alle partite.
 
 Per restringere l'elenco usa i filtri:
 - **Tutti i tipi**, oppure un tipo solo;
-- spunta **Senza collegamenti**: i documenti non stornati che nessun incasso, vendita o partita usa;
+- spunta **Senza collegamenti**: i documenti non stornati che nessun incasso, vendita di
+  sottoprodotti, vendita al banco o partita usa;
 - spunta **Solo da confermare**: gli altri documenti di sottotipo **Altro** che aspettano un
   amministratore;
 - **Cerca per numero o cliente**: numero del documento, numero o nome del cliente.
@@ -292,7 +295,8 @@ effettuata l'operazione per l'importo pagato: ogni incasso, acconti compresi, va
 Per questo **Registra incasso** chiede sempre il documento fiscale. Se il documento non c'è ancora
 scegli **Documento da emettere** e scrivi il motivo, almeno 10 caratteri: l'incasso si salva e si
 apre il punto **Incasso senza documento**. Non esiste un incasso "senza documento" come categoria
-normale: resta un punto aperto finché non colleghi il documento o qualcuno lo chiude con un motivo.
+normale: resta un punto aperto finché non colleghi il documento o non storni l'incasso, e non si
+chiude con un motivo.
 Uno scontrino dimenticato si sistema emettendolo e collegandolo all'incasso.
 
 La regola **Documento fiscale dell'incasso** nelle [Regole amministrative](/manuale/amministrazione/regole-amministrative/),
@@ -385,7 +389,8 @@ documento. Documenti e SIAN si confrontano solo nella riconciliazione.
 | **Molitura non certificata** | Il certificato di una partita consegnata è inferiore a quanto già pagato (molenda più contanti con documento), dal giorno dopo la consegna | **Documento della partita** |
 | **Vendita senza documento** | Una vendita di sottoprodotti non ha documento | **Collega documento** |
 
-Ogni punto si può anche chiudere con un motivo, da chi la regola **Chi chiude i punti** autorizza.
+Ogni punto, tranne **Incasso senza documento**, si può anche chiudere con un motivo, da chi la regola
+**Chi chiude i punti** autorizza.
 I punti del banco e del registratore sono spiegati in [Banco](/manuale/funzioni/vendite/banco/);
 il resto in [Riconciliazione](/manuale/funzioni/clienti-e-pagamenti/riconciliazione/).
 
@@ -435,12 +440,6 @@ La partita non è ancora stata consegnata né ritirata. Collega il documento dop
 **"Il documento rettificativo non può precedere il ..."**
 Nello storno con **Annullamento fiscale** la data del documento rettificativo è prima di quella
 del documento. Correggi la data.
-
-**Un documento del banco risulta tra quelli senza collegamenti.**
-Le colonne **Incassi collegati** e **Collegato ai crediti** e il filtro **Senza collegamenti**
-contano solo incassi, vendite di sottoprodotti e partite. Il documento commerciale di una vendita
-al banco di olio confezionato è certificato dalla vendita stessa: la riconciliazione non apre
-**Documento senza riscontro**. Controlla la vendita in [Banco](/manuale/funzioni/vendite/banco/).
 
 **Ho sbagliato l'importo di un documento.**
 Non si modifica. Chiedi a un amministratore di stornarlo con **Errore di inserimento**, registra

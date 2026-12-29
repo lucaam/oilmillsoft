@@ -168,30 +168,18 @@ dopo, annulla prima la validazione o togli la partita dalla coda.
 
 ### Dopo un cambio di cliente con la ricevuta già stampata
 
-Se la pesata aveva già una ricevuta stampata e passa a un altro cliente, la copia stampata va
-sostituita: il suo QR e il suo PIN aprirebbero l'area del nuovo cliente.
+Quando una pesata passa a un altro cliente, il programma riemette da solo il link della sua
+ricevuta. Il QR e il PIN della copia già stampata non funzionano più: non aprono né l'area del
+vecchio cliente né quella del nuovo. Il programma non mostra un avviso, e non serve
+**Rigenera link pubblico**: stampa subito una nuova copia cliente.
 
-Se compare il messaggio **Cliente cambiato: il QR della ricevuta già stampata non funziona più.**,
-il programma ha già riemesso il link: QR e PIN della copia stampata non funzionano più. Il messaggio
-resta finché non lo chiudi.
+1. Nel menu della pesata scegli **Ricevuta**.
+2. In **Copia** scegli **Copia cliente (con PIN)**.
+3. Premi **Stampa ricevuta** e consegna la nuova copia al cliente giusto. Porta il QR nuovo e un
+   nuovo PIN.
 
-1. Premi **Ristampa la copia per il cliente**. Si apre la finestra della ricevuta con
-   **Copia cliente (con PIN)**.
-2. Premi **Stampa ricevuta** e consegna la nuova copia al cliente giusto.
-
-Lo può fare anche il **Mulettista**: la ristampa porta già il link nuovo.
-
-Se il messaggio non compare, il link non è stato riemesso e la copia stampata funziona ancora.
-
-1. Nel menu della pesata scegli **Rigenera link pubblico**. Compare **Link pubblico rigenerato**.
-   Lo fa il personale d'ufficio: il **Mulettista** chiede all'ufficio.
-2. Stampa di nuovo la ricevuta, con **Copia cliente (con PIN)**, e consegnala al cliente giusto.
-
-Rispetta l'ordine: la rigenerazione annulla anche il PIN, quindi una copia stampata prima di
-rigenerare non si apre più. Vedi
-[Ricevute e provenienza](/manuale/funzioni/conferimento/ricevute-e-provenienza/#rigenerare-il-link-pubblico).
-
-<!-- DA VERIFICARE: il messaggio compare solo con public_link_reissued nella risposta (refactor/web-ui-int f3e0212), che arriva con refactor/be-money (22cca4a). Quando be-money è in release, togliere il caso "Se il messaggio non compare". -->
+Lo può fare anche il **Mulettista**. Vedi
+[Ricevute e provenienza](/manuale/funzioni/conferimento/ricevute-e-provenienza/#stampare-la-ricevuta-di-conferimento).
 
 ## Correggere i pesi
 

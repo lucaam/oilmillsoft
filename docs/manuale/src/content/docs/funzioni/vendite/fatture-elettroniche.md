@@ -47,9 +47,15 @@ La pagina è del personale d'ufficio: **Tablet**, **Mulettista** e **Visualizzat
 | Modificare i dati del frantoio per la fattura elettronica (**Impostazioni**) | sì | sì | no |
 | Riprendere la numerazione da un altro programma (**Impostazioni**) | sì | sì | no |
 | Modificare la regola **Fatturazione elettronica** (l'ufficio la legge soltanto) | sì | sì | no |
+| Vedere e gestire le fatture per conto dei soci della cooperativa (serie AS) | sì | sì | no |
 
 La nota di credito creata da un amministratore è una bozza: la genera, la invia e ne importa le
 ricevute anche l'**Ufficio**.
+
+Le fatture per conto dei soci riportano i dati economici dei soci, quindi l'**Ufficio** non le
+vede: non compaiono nell'elenco, nemmeno con il filtro **Origine** su **Per conto del socio** o
+con la serie AS, e una loro ricevuta dello SdI importata dall'ufficio è rifiutata come se la
+fattura non esistesse («Nessuna fattura generata con il file …»).
 
 ## Prima di iniziare: i dati per la fattura
 
@@ -216,7 +222,8 @@ Due origini non si scelgono qui: la fattura che il cliente chiede al banco (**Ve
 nasce dalla pagina [Banco](/manuale/funzioni/vendite/banco/#chiedere-la-fattura), quella per conto
 del socio (**Per conto del socio**) dal pagamento della liquidazione in
 [Cooperativa](/manuale/funzioni/conto-proprio/cooperativa/). Entrambe compaiono poi in questa
-pagina come le altre, e il filtro **Origine** le distingue.
+pagina come le altre, e il filtro **Origine** le distingue. Quelle per conto del socio le vedono
+solo gli amministratori.
 
 ### Quali partite si possono fatturare
 
@@ -307,6 +314,12 @@ credito. Se la generazione fallisce, il numero non è consumato.
 Il numero continua dall'ultimo documento della serie nell'anno, anche quello indicato per un altro
 programma: vedi [Riprendere la numerazione da un altro programma](#riprendere-la-numerazione-da-un-altro-programma).
 
+Con il punto di partenza la prima fattura della serie riceve il numero successivo a quello
+dichiarato, e la sua data non può precedere la data dichiarata. Il punto di partenza di una serie si
+imposta solo finché la serie non ha documenti in quell'anno; il progressivo dei file può solo
+aumentare. Il [Registro attività](/manuale/funzioni/controllo/registro-attivita/) riporta **Punto di
+partenza della numerazione delle fatture impostato** e **Progressivo d'invio allo SdI impostato**.
+
 Il file segue lo schema FatturaPA in vigore alla data della fattura: 1.2.3 fino al 10/1/2027, 1.2.4
 dall'11/1/2027.
 
@@ -395,11 +408,12 @@ Se la fattura non va reinviata, un amministratore la annulla:
 La fattura passa ad **Annullata dopo lo scarto**, il suo documento fiscale è stornato, le partite e
 la vendita tornano fatturabili. Le fatturi con una nuova bozza, che riceverà un nuovo numero.
 
-La nuova bozza dello stesso cliente che fattura le stesse partite o la stessa vendita sostituisce la
-fattura annullata. In **Documenti collegati** la nuova fattura riporta **Sostituisce:** e quella
-annullata **Sostituita da:**, ognuna con il link all'altra. Nel file la causale aggiunge «Emessa in
-sostituzione della fattura n. … del … scartata dallo SdI». Il collegamento non si fa per una fattura
-libera, né quando più fatture annullate dello stesso cliente fatturavano le stesse operazioni.
+La nuova bozza dello stesso cliente che fattura le stesse partite, le stesse vendite o gli stessi
+acquisti sostituisce la fattura annullata. In **Documenti collegati** la nuova fattura riporta
+**Sostituisce:** e quella annullata **Sostituita da:**, ognuna con il link all'altra. Nel file la
+causale aggiunge «Emessa in sostituzione della fattura n. … del … scartata dallo SdI». Il
+collegamento non si fa per una fattura libera, né quando più fatture annullate dello stesso cliente,
+non ancora sostituite, fatturavano le stesse operazioni.
 
 ## Annullare una fattura emessa con la nota di credito
 
@@ -494,8 +508,12 @@ elettronico RT diverso dal POS**).
 | Percentuale di compensazione dell'olio non definita | Vedi [Problemi frequenti](#problemi-frequenti) |
 | La partita è già certificata da un altro documento fiscale | Vedi [Fatturare una partita già certificata](#fatturare-una-partita-già-certificata) |
 | Le fatture alla pubblica amministrazione non sono gestite | Emetti la fattura fuori dal programma |
-| I clienti esteri non sono gestiti qui: registra la fattura come documento esterno in Documenti fiscali | Emetti la fattura fuori dal programma e registrala come **Fattura** in [Documenti fiscali](/manuale/funzioni/vendite/documenti-fiscali/#registrare-un-documento) |
+| I clienti esteri non sono gestiti qui: registra la fattura come documento esterno in Documenti fiscali | Emetti la fattura con il programma del commercialista o dell'intermediario, poi registrala in [Documenti fiscali](/manuale/funzioni/vendite/documenti-fiscali/#registrare-un-documento) con **Nuovo documento**, collegata alla vendita |
 | Il file della fattura non supera la validazione dello schema | Segnala l'errore all'assistenza |
+
+Il rifiuto per un cliente estero arriva prima della numerazione: non consuma né il numero della
+serie né il progressivo dei file. La scheda **Fattura elettronica** del cliente estero mostra lo
+stesso messaggio.
 
 Il programma controlla il file con le regole dello schema FatturaPA e con i controlli delle
 specifiche tecniche dell'Agenzia delle Entrate che si possono ripetere senza lo SdI. Non usa i file
@@ -593,8 +611,8 @@ Scarica di nuovo la ricevuta dal portale. Per un file firmato `.p7m` la ricevuta
 confronto, con un avviso.
 
 **La nuova fattura non dice che sostituisce quella annullata.** Il collegamento nasce solo quando la
-nuova bozza fattura le stesse partite o la stessa vendita dello stesso cliente, e una sola fattura
-annullata le fatturava. Una fattura libera non si collega. Vedi
+nuova bozza fattura le stesse partite, vendite o acquisti dello stesso cliente, e una sola fattura
+annullata e non ancora sostituita li fatturava. Una fattura libera non si collega. Vedi
 [Correggere una fattura scartata](#correggere-una-fattura-scartata).
 
 **Il pulsante Nota di credito non c'è.** La nota di credito si crea solo da una fattura consegnata o
