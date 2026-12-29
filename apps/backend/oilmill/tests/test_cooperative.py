@@ -1035,6 +1035,33 @@ def test_a_member_holding_more_than_a_quarter_of_the_capital_is_not_proposed_for
     assert client.get(f"/api/v1/cooperative/members/{holder.id}/").json()["withholding_proposal"]["reason"] == reason
 
 
+def test_a_withholding_confirmed_before_the_participation_became_qualified_is_confirmed_again_at_the_approval():
+    policy(ristorno_withholding="on", member_invoice_mode="member_issues")
+    holder = member(regime="private")
+    cooperative.update_member(holder.id, {"withholding_eligible": True}, actor=admin())  # "Si applica"
+    for row, amount in ((holder, "300.00"), *((member(regime="private"), "175.00") for _index in range(4))):
+        cooperative.record_share_movement(row.id, {"kind": "subscription", "amount": amount}, actor=admin())
+    assert cooperative.withholding_proposal(holder)["reason"] == "qualified_participation"
+    contribution(holder, "1000.000")
+    ristorno = cooperative_settlement.create_ristorno(
+        {"resolution_date": TODAY.isoformat(), "resolution_ref": "Assemblea", "total_amount": "200.00", "basis": "kg",
+         "capital_percent": "50"}, actor=admin())
+    cooperative_settlement.allocate_ristorno(ristorno.id, {}, actor=admin())
+    refused = _refused(cooperative_settlement.approve_ristorno, ristorno.id, {}, actor=admin())
+    assert (refused.status, refused.code) == (409, "confirmation_required")
+    assert [(warning["code"], warning["member_numbers"]) for warning in refused.extra["warnings"]] == [
+        ("withholding_qualified_participation", [holder.number])]
+    assert Ristorno.objects.get(pk=ristorno.id).status == "draft"
+    assert not MemberShareMovement.objects.filter(member=holder, kind="ristorno_capital").exists()
+    approved, _warnings = cooperative_settlement.approve_ristorno(
+        ristorno.id, {"acknowledge": ["withholding_qualified_participation"], "reason": "Ritenuta confermata dal commercialista"},
+        actor=admin())
+    assert approved.allocations.get().withholding_amount == D("12.50")
+    event = AuditEvent.objects.get(event_type="cooperative.ristorno_approved")
+    assert (event.payload["acknowledged"], event.payload["confirmation_reason"]) == (
+        ["withholding_qualified_participation"], "Ritenuta confermata dal commercialista")
+
+
 def _queries(client, url):
     with CaptureQueriesContext(connection) as queries:
         assert client.get(url).status_code == 200

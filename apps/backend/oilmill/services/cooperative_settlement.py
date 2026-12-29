@@ -48,6 +48,8 @@ from .cooperative import (
     policy,
     publish,
     require_mode,
+    subscribed_capital,
+    withholding_proposal,
 )
 from .purchases import (
     GRAM,
@@ -1464,6 +1466,14 @@ def approve_ristorno(ristorno_id, data, *, actor):
                              if withholding and row.capital_amount > 0 and row.member.withholding_eligible is None)
         if unconfirmed:
             warnings.append({"code": "withholding_eligibility_unconfirmed", "severity": "warning", "member_numbers": unconfirmed})
+        # a "Si applica" confirmed before the member's participation became qualified (art. 67 c. 1 lett. c TUIR):
+        # neither kept nor dropped silently, confirmed again with a reason (or changed in the member's record)
+        capital = subscribed_capital() if withholding else None
+        qualified = sorted(row.member.number for row in allocations
+                           if withholding and row.capital_amount > 0 and row.member.withholding_eligible is True
+                           and withholding_proposal(row.member, capital=capital)["reason"] == "qualified_participation")
+        codes, reason = _confirm(data, [{"code": "withholding_qualified_participation", "severity": "warning", "confirm": True,
+                                         "member_numbers": qualified}] if qualified else [])
         today = timezone.localdate()
         mode = current.member_price_vat_mode
         rows = []
@@ -1503,7 +1513,8 @@ def approve_ristorno(ristorno_id, data, *, actor):
         ristorno.save(update_fields=["status", "approved_at", "approved_by", "withholding"])
         audit("cooperative.ristorno_approved", {**ristorno_snapshot(ristorno), "allocated": text(allocated), "members": rows,
                                                 **debt, "withholding_source": source if withholding else None,
-                                                "warnings": [warning["code"] for warning in warnings]},
+                                                "warnings": [warning["code"] for warning in warnings],
+                                                **({"acknowledged": codes, "confirmation_reason": reason} if codes else {})},
               actor=actor, target=ristorno)
         publish(actor, ristorno_id=ristorno.id)
     return ristorno, warnings
