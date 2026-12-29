@@ -314,7 +314,7 @@
       "price_per_quality": "€/kg di olio",
       "price_points": "€ per punto",
       "grid": "Griglia dei coefficienti",
-      "grid_help": "Acidità massima = coefficiente, per fascia: «0.50=1.00; 0.80=0.95».",
+      "grid_help": "Acidità massima = coefficiente, per fascia: «0,50=1,00; 0,80=0,95».",
       "organic": "Biologico",
       "conventional": "Convenzionale",
       "remove_pool": "Togli il comparto",

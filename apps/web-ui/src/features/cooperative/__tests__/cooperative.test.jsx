@@ -84,7 +84,9 @@ describe('cooperative helpers', () => {
 
   it('builds the pools of a plan, with the grid of the method by quality', () => {
     expect(gridBands('0.50=1.00; 0.80=0.95')).toEqual([{ acidity_max: '0.50', coefficient: '1.00' }, { acidity_max: '0.80', coefficient: '0.95' }])
+    expect(gridBands(' 0,50 = 1,00 ;0,80=0.95')).toEqual([{ acidity_max: '0.50', coefficient: '1.00' }, { acidity_max: '0.80', coefficient: '0.95' }])
     expect(gridText([{ acidity_max: '0.50', coefficient: '1.0000' }])).toBe('0.50=1.0000')
+    expect(gridText([{ acidity_max: '0.50', coefficient: '1.0000' }, { acidity_max: '0.80', coefficient: '0.9500' }], ',')).toBe('0,50=1,0000; 0,80=0,9500')
     expect(poolsBody([{ category: 'evo', method: 'per_quality', unit_price: '8', quality_grid: gridBands('0.50=1.00') }])).toEqual([
       { category: 'evo', is_organic: false, certification: '', method: 'per_quality', unit_price: '8', quality_grid: [{ acidity_max: '0.50', coefficient: '1.00' }] }])
     expect(poolsBody([{ method: 'per_quality', unit_price: '8', quality_grid: [] }])).toBeNull()

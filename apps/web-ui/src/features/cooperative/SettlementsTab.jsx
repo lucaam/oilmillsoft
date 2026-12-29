@@ -4,7 +4,7 @@ import { ActionIcon, Button, Checkbox, Group, List, Modal, NativeSelect, Paper, 
 import { IconCash, IconFileText, IconLink, IconPlus, IconRefresh, IconTrash, IconX } from '@tabler/icons-react'
 import { onDataChanged } from '../../lib/api'
 import { downloadApiFile } from '../../lib/download'
-import { FOUR_DIGIT_YEAR, formatDate, formatPercent, formatPricePerKg, millToday } from '../../lib/format'
+import { FOUR_DIGIT_YEAR, apiDecimal, formatDate, formatPercent, formatPricePerKg, millToday } from '../../lib/format'
 import OnlineOnly, { useOnlineOnly } from '../../offline/OnlineOnly'
 import { DataTable, DateField, DecimalInput, ErrorAlert, ReasonModal, StatusBadge, notify } from '../../ui'
 import useWrite from '../purchases/useWrite'
@@ -40,18 +40,23 @@ const PAYMENT_WARNINGS = Object.freeze(['member_invoice_not_created', 'ristorno_
 const STATE_TONES = Object.freeze({ open: 'info', due_soon: 'warning', overdue: 'danger', settled: 'success', debit: 'warning' })
 const VOID_REASON_MIN = 3
 
-// "0.50=1.00; 0.80=0.95" ↔ [{acidity_max, coefficient}]
-export const gridText = (grid) => (grid || []).map((band) => `${band.acidity_max}=${band.coefficient}`).join('; ')
+// the decimal separator of the language, as DecimalInput shows it
+const separatorOf = (language) => (language?.startsWith('en') ? '.' : ',')
+// "0,50=1,00; 0,80=0,95" (the language's separator; a dot or a comma typed) ↔ [{acidity_max, coefficient}] with dots:
+// bands split on «;» and pairs on «=», so a comma inside a number is never ambiguous
+export const gridText = (grid, separator = '.') => (grid || [])
+  .map((band) => [band.acidity_max, band.coefficient].map((value) => String(value ?? '').replace('.', separator)).join('='))
+  .join('; ')
 export function gridBands(text) {
   const value = String(text ?? '').trim()
   if (!value) return []
   return value.split(';').map((part) => {
-    const [acidity, coefficient] = part.split('=').map((item) => (item ?? '').trim())
+    const [acidity, coefficient] = part.split('=').map((item) => apiDecimal(item))
     return { acidity_max: acidity, coefficient }
   })
 }
-const poolRows = (pools) => pools.map((pool) => ({ category: pool.category || '', is_organic: pool.is_organic, certification: pool.certification || '',
-  method: pool.method, unit_price: pool.unit_price, grid: gridText(pool.quality_grid) }))
+const poolRows = (pools, separator) => pools.map((pool) => ({ category: pool.category || '', is_organic: pool.is_organic, certification: pool.certification || '',
+  method: pool.method, unit_price: pool.unit_price, grid: gridText(pool.quality_grid, separator) }))
 const bodyOf = (rows) => poolsBody(rows.map((row) => ({ ...row, quality_grid: gridBands(row.grid) })))
 
 // The settlement of the campaign (cooperative.settlement: ADMINS): the plan with its pools and prices,
@@ -327,7 +332,7 @@ function PlanForm({ campaignId, onSaved }) {
 }
 
 function PlanView({ plan, onChanged }) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const [editing, setEditing] = useState(null)
   const [warnings, setWarnings] = useState(null)
   const [reason, setReason] = useState('')
@@ -438,7 +443,7 @@ function PlanView({ plan, onChanged }) {
             <>
               <OnlineOnly><Button variant="default" size="xs" onClick={compute} loading={busy === 'compute'} data-test-subj="cooperative-plan-compute">{t('cooperative.plans.compute')}</Button></OnlineOnly>
               <OnlineOnly>
-                <Button variant="default" size="xs" onClick={() => setEditing(poolRows(plan.pools))} disabled={Boolean(editing)} data-test-subj="cooperative-plan-prices">
+                <Button variant="default" size="xs" onClick={() => setEditing(poolRows(plan.pools, separatorOf(i18n.language)))} disabled={Boolean(editing)} data-test-subj="cooperative-plan-prices">
                   {t('cooperative.plans.edit_prices')}
                 </Button>
               </OnlineOnly>
