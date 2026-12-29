@@ -334,6 +334,7 @@
       "lot_data_title": "Data of lot {{lot}}",
       "best_before": "Lot best-before date",
       "best_before_help": "Changes until the lot's first print.",
+      "best_before_locked": "Printed by the lot's first labels: it no longer changes.",
       "counts_one": "{{count}} label, {{columns}} × {{rows}} per sheet.",
       "counts_other": "{{count}} labels, {{columns}} × {{rows}} per sheet."
     },
@@ -396,7 +397,8 @@
       "file_required": "Choose the logo's image.",
       "invalid_lot_data": "Invalid values.",
       "category_unclassified_sale": "Lot {{lot}} is awaiting classification: it is neither sold nor given away until it is classified.",
-      "lot_has_prints": "Lot {{lot}} already has printed labels: its best-before date no longer changes."
+      "lot_has_prints": "Lot {{lot}} already has printed labels: its best-before date no longer changes.",
+      "category_lampante_sale": "Lot {{lot}} is lampante oil: it is neither sold nor given away."
     },
     "warnings": {
       "label_text_unverified": "Texts to be verified: {{texts}}.",

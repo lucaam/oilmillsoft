@@ -1106,6 +1106,18 @@ describe('who keeps the pomace of a partita', () => {
     await waitFor(() => expect(calls.filter((call) => call.path === '/pomace/partite/').at(-1).url).toContain('page=2'))
   })
 
+  it('searches the partite on the server by queue or customer number, from the first page', async () => {
+    const calls = server(base({ 'GET /pomace/partite/': ({ url }) => (new URL(url, 'http://localhost').searchParams.get('search') === 'C0012'
+      ? { results: [partita()], count: 1 }
+      : { results: [partita(), partita({ ticket_id: 13, queue_number: 14, customer: null })], count: 2 }) }))
+    wrap(<PomaceTab user={office} />)
+    const table = await screen.findByTestId('pomace-partite')
+    await within(table).findByTestId('pomace-partita-row-13')
+    fireEvent.change(within(table).getByTestId('pomace-partite-search'), { target: { value: ' C0012 ' } })
+    await waitFor(() => expect(within(table).queryByTestId('pomace-partita-row-13')).toBeNull())
+    expect(calls.filter((call) => call.path === '/pomace/partite/').at(-1).url).toMatch(/\/pomace\/partite\/\?search=C0012&page=1&page_size=25$/)
+  })
+
   it('a failed page change keeps the rows and says it; a page gone past the last reads the first', async () => {
     const newest = Array.from({ length: 25 }, (_, index) => partita({ ticket_id: 100 + index, queue_number: 200 - index }))
     const first = { count: 26, next: 'http://localhost/api/v1/pomace/partite/?page=2&page_size=25', previous: null, results: newest }
@@ -1187,6 +1199,18 @@ describe('the millings completed without their pomace', () => {
     await waitFor(() => expect(screen.queryByTestId('pomace-missing')).toBeNull())
   })
 
+  it('says the milling is of another campaign, naming both', async () => {
+    server(base({ 'POST /pomace/missing-productions/': [{ detail: 'x', code: 'milling_other_campaign', milling_batch_id: 31,
+      campaign: '2025/26', current_campaign: '2026/27' }, 409] }))
+    wrap(<PomaceTab user={admin} />)
+    fireEvent.click(await screen.findByTestId('pomace-missing-record-31'))
+    const modal = await screen.findByTestId('pomace-missing-record-modal')
+    fireEvent.change(within(modal).getByTestId('pomace-missing-record-reason'), { target: { value: 'Percentuale indicata oggi' } })
+    fireEvent.click(within(modal).getByTestId('pomace-missing-record-confirm'))
+    expect(await within(modal).findByTestId('pomace-missing-record-error'))
+      .toHaveTextContent('La molitura è della campagna 2025/26: la sansa si registra solo per le moliture della campagna 2026/27.')
+  })
+
   it('a refusal stays in the dialog; without the percentage nothing is recorded; the office only reads', async () => {
     const calls = server(base({ 'POST /pomace/missing-productions/': [{ detail: 'x', code: 'production_exists', milling_batch_id: 31 }, 409] }))
     const { unmount } = wrap(<PomaceTab user={admin} />)
@@ -1243,11 +1267,10 @@ describe('a spreading of wet pomace and its exit', () => {
     'GET /spreading/status/': status({ limits: { vegetation_water: '80.000', wet_pomace: '50.000' } }), 'GET /spreading/parcels/': [parcel],
     'GET /spreading/notices/': { results: [sent], count: 1 }, 'GET /spreading/events/': { results: [], count: 0 },
     'GET /vegetation-water/containers/': [container()], 'GET /spreading/ordinances/': [],
-    'GET /pomace/movements/': { count: 4, results: [
+    // ?spreadable=1: the server's exits to the land, not reversed, in no live spreading
+    'GET /pomace/movements/': { count: 2, results: [
       movement({ id: 21, destination: 'own_reuse', code: 'G9', counterparty: null, kg: '300.00', occurred_at: '2026-11-24T10:00:00+01:00' }),
-      movement({ id: 22, destination: 'pomace_plant' }),
-      movement({ id: 23, destination: 'spreading_third_party', reversed_by_id: 30 }),
-      movement({ id: 24, destination: 'spreading_third_party', spreading_event_id: 41 }),
+      movement({ id: 25, destination: 'spreading_third_party', kg: '120.00' }),
     ] },
     'POST /spreading/events/': [{ id: 50, warnings: [] }, 201], ...extra,
   })
@@ -1265,9 +1288,9 @@ describe('a spreading of wet pomace and its exit', () => {
     expect(within(modal).queryByTestId('spreading-event-pomace-exit')).toBeNull() // the water's form
     fireEvent.change(within(modal).getByTestId('spreading-event-material'), { target: { value: 'wet_pomace' } })
     const exit = await within(modal).findByTestId('spreading-event-pomace-exit')
-    await waitFor(() => expect([...exit.querySelectorAll('option')].map((option) => option.value)).toEqual(['', '21']))
+    await waitFor(() => expect([...exit.querySelectorAll('option')].map((option) => option.value)).toEqual(['', '21', '25']))
     expect(exit).toHaveTextContent('300 kg · Reimpiego nell\'impresa')
-    expect(calls.some((call) => call.url.endsWith('/pomace/movements/?kind=exit&page_size=100'))).toBe(true)
+    expect(calls.some((call) => call.url.endsWith('/pomace/movements/?spreadable=1&page_size=100'))).toBe(true)
     expect(within(modal).queryByTestId('spreading-event-container')).toBeNull()
     fireEvent.change(exit, { target: { value: '21' } })
     fireEvent.change(within(modal).getByTestId('spreading-event-m3'), { target: { value: '5' } })
@@ -1302,9 +1325,10 @@ describe('the measure of a milling without an estimate', () => {
   it('records the water measured for a milling chosen in the form, dated by the milling', async () => {
     const calls = server({
       'GET /vegetation-water/containers/': [container()], 'GET /vegetation-water/movements/': { results: [], count: 0 },
+      // ?without_water_production=1: the completed millings without their water
       'GET /quality/millings/': { count: 2, results: [
         { batch_id: 4, ticket_id: 11, queue_number: 12, customer_number: 'C0012', started_at: '2026-11-20T08:00:00+01:00', completed_at: '2026-11-20T10:00:00+01:00' },
-        { batch_id: 5, ticket_id: 13, queue_number: 14, customer_number: 'C0014', started_at: '2026-11-25T08:00:00+01:00', completed_at: null },
+        { batch_id: 6, ticket_id: 15, queue_number: 16, customer_number: 'C0016', started_at: '2026-11-21T08:00:00+01:00', completed_at: '2026-11-21T10:00:00+01:00' },
       ] },
       'POST /vegetation-water/movements/': [{ id: 60, kind: 'production', measured: true, warnings: [] }, 201],
     })
@@ -1313,9 +1337,9 @@ describe('the measure of a milling without an estimate', () => {
     const modal = await screen.findByTestId('vegwater-movement-modal')
     fireEvent.change(within(modal).getByTestId('vegwater-movement-kind'), { target: { value: 'production' } })
     const milling = await within(modal).findByTestId('vegwater-movement-milling')
-    await waitFor(() => expect([...milling.querySelectorAll('option')].map((option) => option.value)).toEqual(['', '4']))
+    await waitFor(() => expect([...milling.querySelectorAll('option')].map((option) => option.value)).toEqual(['', '4', '6']))
     expect(milling).toHaveTextContent('Partita 12')
-    expect(calls.some((call) => call.url.endsWith('/quality/millings/?page_size=50'))).toBe(true)
+    expect(calls.some((call) => call.url.endsWith('/quality/millings/?without_water_production=1&page_size=50'))).toBe(true)
     expect(within(modal).queryByTestId('vegwater-movement-date')).toBeNull()
     fireEvent.change(within(modal).getByTestId('vegwater-movement-m3'), { target: { value: '2,5' } })
     expect(within(modal).getByTestId('vegwater-movement-save')).toBeDisabled() // the milling first

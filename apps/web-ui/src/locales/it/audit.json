@@ -338,7 +338,8 @@
       "queue_undo_weighings_attached": "Aggiunta di pesate annullata",
       "bottling_lot_reclassified": "Lotto confezionato riclassificato",
       "settings_weighing_changed": "Impostazioni delle pesate modificate",
-      "scale_config_changed": "Configurazione della bilancia modificata"
+      "scale_config_changed": "Configurazione della bilancia modificata",
+      "audit_regulatory_purged": "Eventi normativi scaduti eliminati"
     },
     "subtitle": "Chi ha fatto cosa e quando; alcune azioni della coda si annullano da qui.",
     "refresh": "Aggiorna",

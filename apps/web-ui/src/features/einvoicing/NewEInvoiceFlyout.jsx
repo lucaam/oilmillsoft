@@ -8,7 +8,7 @@ import OnlineOnly from '../../offline/OnlineOnly'
 import { CustomerPicker, DateField, DecimalInput, ErrorAlert, FormDrawer, StatusBadge } from '../../ui'
 import { newIdempotencyKey } from '../credits/creditsApi'
 import FreeLinesEditor, { emptyLine, validateLines } from './FreeLinesEditor'
-import { CANDIDATE_SOURCES, EINVOICES_PATH, INVOICE_TYPES, MEMBER_SOURCES, NOTES_MAX, PAYMENT_METHODS, REASON_MAX, REASON_MIN, SELF_BILLED_SOURCES, SOURCES, einvoiceLabel, errorDetails, errorText, isPositiveDecimal, loadBilledMarks, loadCandidates, loadCodeTables, loadReplaceable, loadSeries, parsePrice, paymentMethodText, statusText } from './einvoicingApi'
+import { CANDIDATE_SOURCES, EINVOICES_PATH, INVOICE_TYPES, MEMBER_SOURCES, NOTES_MAX, PAYMENT_METHODS, REASON_MAX, REASON_MIN, SELF_BILLED_SOURCES, SOURCES, einvoiceLabel, errorDetails, errorText, isPositiveDecimal, loadBilledMarks, loadCandidates, loadCodeTables, loadReplaceable, loadSeries, parsePrice, paymentMethodText, seriesForSource, statusText } from './einvoicingApi'
 import { loadBulkSales, loadIntakes, loadOilPurchases } from '../purchases/purchasesApi'
 
 // A new draft, from what it bills:
@@ -181,9 +181,9 @@ export default function NewEInvoiceFlyout({ user, onClose, onCreated, onOpen, in
 
   const seriesOptions = useMemo(() => [
     { value: '', label: t('einvoicing.new.default_series') },
-    ...series.filter((row) => row.is_active && row.self_invoice === selfBilled && (row.document_types ?? []).includes(type))
+    ...series.filter((row) => row.is_active && row.self_invoice === selfBilled && (row.document_types ?? []).includes(type) && seriesForSource(row, source))
       .map((row) => ({ value: row.code, label: row.description ? `${row.code} · ${row.description}` : row.code })),
-  ], [series, selfBilled, t, type])
+  ], [series, selfBilled, source, t, type])
 
   const bodyOf = () => {
     const body = {

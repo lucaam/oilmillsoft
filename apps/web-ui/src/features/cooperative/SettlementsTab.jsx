@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ActionIcon, Button, Checkbox, Group, List, Modal, NativeSelect, Paper, Stack, Text, TextInput, Title } from '@mantine/core'
 import { IconCash, IconFileText, IconLink, IconPlus, IconRefresh, IconTrash, IconX } from '@tabler/icons-react'
@@ -108,6 +108,9 @@ export default function SettlementsTab({ campaign, overview }) {
     }
   }, [load])
 
+  // the members' documents already linked to a live payment (409 member_invoice_in_use)
+  const linkedDocuments = useMemo(() => new Set(settlements.flatMap((row) => (row.payments ?? [])
+    .filter((payment) => !payment.voided && payment.member_document_id != null).map((payment) => payment.member_document_id))), [settlements])
   const regular = plans.find((plan) => plan.kind === 'regular')
   const adjustments = plans.filter((plan) => plan.kind === 'adjustment')
 
@@ -224,7 +227,7 @@ export default function SettlementsTab({ campaign, overview }) {
       {paying && <PayModal settlement={paying} invoiceMode={overview?.member_invoice_mode} onClose={() => setPaying(null)}
         onSaved={() => { setPaying(null); load() }} />}
       {invoicing && <PaymentInvoiceModal {...invoicing} onClose={() => setInvoicing(null)} onSaved={() => { setInvoicing(null); load() }} />}
-      {linking && <LinkInvoiceModal {...linking} onClose={() => setLinking(null)} onSaved={() => { setLinking(null); load() }} />}
+      {linking && <LinkInvoiceModal {...linking} linkedIds={linkedDocuments} onClose={() => setLinking(null)} onSaved={() => { setLinking(null); load() }} />}
       {voiding && (
         <ReasonModal title={t('cooperative.settlements.void_title')} testSubj="cooperative-settlement-void-modal" modalTestSubj="cooperative-settlement-void-modal"
           label={t('cooperative.confirm.reason')} confirmLabel={t('cooperative.void')} minLength={VOID_REASON_MIN} maxLength={REASON_MAX}
@@ -665,7 +668,7 @@ function PaymentInvoiceModal({ settlement, payment, onClose, onSaved }) {
 
 // The member's own invoice of a payment (member_invoice_mode member_issues): a document of the member as
 // a supplier, recorded in Acquisti > Documenti, linked to the payment; MEMBER_INVOICE_MISSING then closes.
-function LinkInvoiceModal({ settlement, payment, onClose, onSaved }) {
+function LinkInvoiceModal({ settlement, payment, linkedIds, onClose, onSaved }) {
   const { t } = useTranslation()
   const write = useWrite()
   const [documents, setDocuments] = useState(null)
@@ -677,7 +680,7 @@ function LinkInvoiceModal({ settlement, payment, onClose, onSaved }) {
     const request = new AbortController()
     loadDocuments({ supplier_id: customerId }, { signal: request.signal })
       .then((rows) => {
-        const live = rows.filter((item) => !item.voided_at)
+        const live = rows.filter((item) => !item.voided_at && !linkedIds.has(item.id))
         setDocuments(live)
         setDocumentId((previous) => previous || String(live[0]?.id ?? ''))
       })
@@ -687,6 +690,8 @@ function LinkInvoiceModal({ settlement, payment, onClose, onSaved }) {
         setError(cooperativeErrorText(t, failure, 'cooperative.settlements.documents_failed'))
       })
     return () => request.abort()
+    // the documents linked meanwhile are read with the settlements, not here
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [customerId, t])
 
   const save = async () => {

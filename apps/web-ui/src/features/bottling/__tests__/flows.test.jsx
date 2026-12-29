@@ -447,6 +447,37 @@ describe('RunFlyout: the origin of the lot', () => {
     expect(screen.queryByTestId('bottling-run-error')).toBeNull()
   })
 
+  it('sends the origin of the old default once the server asked for one (the rules changed meanwhile)', async () => {
+    let attempts = 0
+    stub({ ...routes(TANK, () => {
+      attempts += 1
+      return attempts === 1 ? [400, { detail: "Indica l'origine del lotto.", code: 'origin_required', field: 'origin_code' }] : saved({})
+    }) })
+    wrap(<RunFlyout order={ORDER} onClose={vi.fn()} onSaved={vi.fn()} />)
+    const origin = await screen.findByTestId('bottling-run-origin')
+    await waitFor(() => expect(screen.getByTestId('bottling-run-tank')).toHaveValue('3'))
+    fireEvent.change(screen.getByTestId('bottling-run-kg'), { target: { value: '137.40' } })
+    fireEvent.click(screen.getByTestId('bottling-run-save'))
+    await waitFor(() => expect(origin).toHaveAttribute('aria-invalid', 'true'))
+    // the default the form read ('1') is not the server's any more
+    fireEvent.change(origin, { target: { value: '1' } })
+    fireEvent.click(screen.getByTestId('bottling-run-save'))
+    await screen.findByTestId('bottling-run-lot')
+    expect(requests.filter((request) => request.method === 'POST').map((request) => request.body.origin_code)).toEqual([undefined, '1'])
+  })
+
+  it('says the origin is needed in the general error when the form has no origin to choose', async () => {
+    stub({ ...routes(TANK, [400, { detail: "Indica l'origine del lotto.", code: 'origin_required', field: 'origin_code' }]),
+      'GET /admin-policy/bottling/': [200, { ...ORIGINS, origin_codes: [] }] })
+    wrap(<RunFlyout order={ORDER} onClose={vi.fn()} onSaved={vi.fn()} />)
+    await screen.findByTestId('bottling-run-units-LAT5')
+    await waitFor(() => expect(screen.getByTestId('bottling-run-tank')).toHaveValue('3'))
+    expect(screen.queryByTestId('bottling-run-origin')).toBeNull()
+    fireEvent.change(screen.getByTestId('bottling-run-kg'), { target: { value: '137.40' } })
+    fireEvent.click(screen.getByTestId('bottling-run-save'))
+    expect(await screen.findByTestId('bottling-run-error')).toHaveTextContent("Scegli l'origine del lotto")
+  })
+
   it('has no choice for a tank of DOP/IGP oil: the server gives it its origin', async () => {
     stub(routes(DOP_TANK, saved))
     wrap(<RunFlyout order={ORDER} onClose={vi.fn()} onSaved={vi.fn()} />)

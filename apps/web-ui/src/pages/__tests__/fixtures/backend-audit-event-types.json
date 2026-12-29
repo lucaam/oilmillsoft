@@ -3,6 +3,7 @@
   "current": [
     "archive.downloaded",
     "archive.stored",
+    "audit.regulatory_purged",
     "booking.anonymized",
     "booking.cancelled",
     "booking.checked_in",

@@ -13,7 +13,7 @@ import LabelledModal from '../bottling/LabelledModal'
 import { attemptKeys, kgText, tankLabel } from '../stock/stockFormat'
 import useStockTanks from '../stock/useStockTanks'
 import { loadFormats, loadMillLots, loadMovements, loadTmcProposal, recordMillLot, recordMovement, recordSale, reverseMovement } from './labelsApi'
-import { CATEGORIES, OFFICE_KINDS, REASON_KINDS, SALE_KINDS, labelsErrorText, labelsWarningText, reasonValid, unclassified } from './labelsModel'
+import { CATEGORIES, OFFICE_KINDS, REASON_KINDS, SALE_KINDS, labelsErrorText, labelsWarningText, notForSale, reasonValid, unclassified } from './labelsModel'
 
 const KG = /^\d{1,7}([.,]\d{1,2})?$/
 
@@ -44,6 +44,8 @@ function MillLotFlyout({ onClose, onSaved }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(null)
   const [originError, setOriginError] = useState(null)
+  // after an origin_required the origin chosen is always sent: the rules may have changed meanwhile
+  const [originAsked, setOriginAsked] = useState(false)
   const [warnings, setWarnings] = useState([])
   const [pending, setPending] = useState(null)
   const keys = useRef(attemptKeys())
@@ -80,6 +82,7 @@ function MillLotFlyout({ onClose, onSaved }) {
   // the lot's origin is chosen from the rules: without them (still read, or failed) a tank without a
   // certification would get the rules' default from the server, possibly a DOP/IGP one
   const originKnown = certified || origins.length > 0
+  const originField = !certified && origins.length > 0
   const valid = form.tank_id !== '' && KG.test(form.bulk_kg.trim()) && lines.length > 0 && (!form.harvest_campaign || /^\d{4}\/\d{4}$/.test(form.harvest_campaign))
     && originKnown
 
@@ -91,7 +94,7 @@ function MillLotFlyout({ onClose, onSaved }) {
     const body = {
       tank_id: Number(form.tank_id), bulk_kg: apiDecimal(form.bulk_kg), category: form.category, labelled: form.labelled,
       best_before: form.best_before || null, harvest_campaign: form.harvest_campaign.trim(),
-      ...(!certified && origin && origin !== rulesDefault ? { origin_code: origin } : {}),
+      ...(!certified && origin && (originAsked || origin !== rulesDefault) ? { origin_code: origin } : {}),
       lines: lines.map((line) => ({ format_id: line.format.id, units: line.units })), acknowledge,
     }
     try {
@@ -104,8 +107,11 @@ function MillLotFlyout({ onClose, onSaved }) {
     } catch (failure) {
       keys.current.settle(failure)
       if (failure instanceof ApiError && failure.code === 'confirmation_required') setWarnings(failure.data?.warnings || [])
-      // the rules' DOP/IGP default the tank does not justify: the server asks for the origin
-      if (failure instanceof ApiError && failure.code === 'origin_required') setOriginError(labelsErrorText(t, failure, 'labels.stock.lot_failed'))
+      // the rules' DOP/IGP default the tank does not justify: the server asks for the origin, under
+      // its field when the form shows it
+      const asked = failure instanceof ApiError && failure.code === 'origin_required'
+      if (asked) setOriginAsked(true)
+      if (asked && originField) setOriginError(labelsErrorText(t, failure, 'labels.stock.lot_failed'))
       else setError(labelsErrorText(t, failure, 'labels.stock.lot_failed'))
     } finally {
       setBusy(false)
@@ -183,7 +189,7 @@ function MillLotFlyout({ onClose, onSaved }) {
             />
           </SimpleGrid>
           <ErrorAlert error={policyError} onRetry={() => setPolicyAttempt((value) => value + 1)} data-test-subj="mill-lot-origins-error" />
-          {!certified && origins.length > 0 && (
+          {originField && (
             <NativeSelect
               label={t('labels.stock.origin')}
               description={t('labels.stock.origin_help')}
@@ -261,7 +267,7 @@ function MovementFlyout({ lot, onClose, onSaved }) {
   const { t } = useTranslation()
   const { active: tanks } = useStockTanks()
   const formats = lot.stock.map((item) => item.format)
-  const kinds = [...OFFICE_KINDS, 'sale'].filter((kind) => !unclassified(lot) || !SALE_KINDS.includes(kind))
+  const kinds = [...OFFICE_KINDS, 'sale'].filter((kind) => !notForSale(lot) || !SALE_KINDS.includes(kind))
   const [form, setForm] = useState({ kind: kinds[0], format_id: String(formats[0]?.id ?? ''), units: '', reason: '', tank_id: '', customer_id: '',
     document_number: '', document_date: '' })
   const [busy, setBusy] = useState(false)

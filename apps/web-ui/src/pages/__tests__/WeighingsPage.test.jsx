@@ -142,6 +142,46 @@ describe('WeighingsPage', () => {
     expect(call.headers['Idempotency-Key']).toMatch(/^[0-9a-f-]{36}$/)
   })
 
+  describe('a validation the settings enqueue at once', () => {
+    it('says the partita it joined and registers the undo of that enqueue, only after the answer', async () => {
+      let release
+      routes['POST /weighings/10/validate/'] = () => new Promise((resolve) => {
+        release = () => resolve(answer({ ...WEIGHINGS[1], is_validated: true, version: 3, already_applied: false, warnings: [],
+          queue: { queue_ticket_id: 7, queue_number: 3, attached: true, event_id: 501 } }))
+      })
+      renderPage()
+      fireEvent.click(within(await row(10)).getByTestId('weighing-validate'))
+      await waitFor(() => expect(release).toBeTypeOf('function'))
+      expect(undoStore.getLastAction()).toBeNull()
+      release()
+      await waitFor(() => expect(toastTitles()).toContain('Pesata 10 validata e aggiunta alla partita n. 3'))
+      expect(undoStore.getLastAction()).toMatchObject({
+        type: 'weighing_enqueue',
+        description: 'Togli dalla partita n. 3',
+        undo: { endpoint: '/queue-tickets/undo/', method: 'POST', body: { event_id: 501 } },
+      })
+    })
+
+    it('says the new partita it made, with the undo that takes it out of the queue', async () => {
+      routes['POST /weighings/10/validate/'] = { ...WEIGHINGS[1], is_validated: true, version: 3, already_applied: false, warnings: [],
+        queue: { queue_ticket_id: 8, queue_number: 4, attached: false, event_id: 502 } }
+      renderPage()
+      fireEvent.click(within(await row(10)).getByTestId('weighing-validate'))
+      await waitFor(() => expect(toastTitles()).toContain('Pesata 10 validata e accodata nella partita n. 4'))
+      expect(undoStore.getLastAction()).toMatchObject({ description: 'Togli dalla coda la partita n. 4', undo: { body: { event_id: 502 } } })
+    })
+
+    it('gives the forklift the partita without an undo it could not run', async () => {
+      routes['POST /weighings/10/validate/'] = { ...WEIGHINGS[1], is_validated: true, version: 3, already_applied: false,
+        queue: { queue_ticket_id: 8, queue_number: 4, attached: false, event_id: 502 } }
+      routes['GET /auth/state/'] = { authenticated: true, user: FORKLIFT }
+      renderPage({ user: FORKLIFT })
+      fireEvent.click(within(await row(10)).getByTestId('weighing-validate'))
+      await waitFor(() => expect(toastTitles()).toContain('Pesata 10 validata e accodata nella partita n. 4'))
+      expect(undoStore.getLastAction()).toBeNull()
+    })
+  })
+
   it('registers no undo when the validation fails, and says why', async () => {
     routes['POST /weighings/10/validate/'] = () => answer({ detail: 'Impossibile validare', code: 'customer_required' }, 400)
     renderPage()
@@ -597,8 +637,18 @@ describe('WeighingsPage', () => {
       await waitFor(() => expect(toastTitles()).toContain('Pesata aggiunta alla partita n. 5'))
       const call = requests().find((request) => request.url.endsWith('/weighings/12/enqueue/'))
       expect(call.body).toEqual({ target_ticket_id: 8 })
-      // the office's settings are not the forklift's to read
-      expect(requests().some((request) => request.url.endsWith('/app-settings/'))).toBe(false)
+    })
+
+    it('chooses nothing in advance for the forklift either when the settings say to ask', async () => {
+      // partita_join_mode is the intake's to read too
+      routes['GET /app-settings/'] = { partita_join_mode: 'ask' }
+      renderPage({ user: FORKLIFT })
+      const line = await row('e2e-W12')
+      await settingsRead()
+      fireEvent.click(within(line).getByTestId('weighing-enqueue'))
+      const modal = await screen.findByTestId('weighing-enqueue-modal')
+      expect(optionInput(modal, 7)).not.toBeChecked()
+      expect(within(modal).getByTestId('weighing-enqueue-submit')).toBeDisabled()
     })
   })
 
@@ -620,14 +670,36 @@ describe('WeighingsPage', () => {
       await waitFor(() => expect(toastTitles()).toContain('Prezzo scritto a mano mantenuto'))
       expect(toastTitles()).toContain('Cliente C0041 associato')
       expect(toastOf('Prezzo scritto a mano mantenuto').color).toBe('yellow')
-      expect(toastOf('Prezzo scritto a mano mantenuto').message).toMatch(/^La pesata 10 resta a 0,10\s€\/kg, il listino del cliente dice 0,12\s€\/kg: correggi il prezzo dal dettaglio se serve\.$/)
+      expect(toastOf('Prezzo scritto a mano mantenuto').message).toMatch(/^La pesata 10 resta a 0,10\s€\/kg, il listino del cliente dice 0,12\s€\/kg\. Dal dettaglio puoi tornare al prezzo del listino\.$/)
     })
 
-    it('warns the office after a validation that kept it', async () => {
+    it('warns the office after a validation that kept it, and sends it to an administrator for the validated price', async () => {
       routes['POST /weighings/10/validate/'] = { ...WEIGHINGS[1], is_validated: true, version: 3, already_applied: false, warnings: KEPT }
       renderPage()
       fireEvent.click(within(await row(10)).getByTestId('weighing-validate'))
       await waitFor(() => expect(toastTitles()).toContain('Prezzo scritto a mano mantenuto'))
+      expect(toastOf('Prezzo scritto a mano mantenuto').message).toMatch(/0,12\s€\/kg\. Per tornare al prezzo del listino chiedi a un amministratore\.$/)
+    })
+
+    it('tells an administrator the list price is in the detail, also of a validated weighing', async () => {
+      routes['POST /weighings/10/validate/'] = { ...WEIGHINGS[1], is_validated: true, version: 3, already_applied: false, warnings: KEPT }
+      renderPage({ user: { id: 1, username: 'e2e.admin', role: 'admin' } })
+      fireEvent.click(within(await row(10)).getByTestId('weighing-validate'))
+      await waitFor(() => expect(toastTitles()).toContain('Prezzo scritto a mano mantenuto'))
+      expect(toastOf('Prezzo scritto a mano mantenuto').message).toMatch(/Dal dettaglio puoi tornare al prezzo del listino\.$/)
+    })
+
+    it('sums up the prices kept by a validation of the selected weighings', async () => {
+      const W12 = { ...WEIGHINGS[1], id: 12, version: 4, source_ref: 'e2e-W12' }
+      routes['GET /weighings/'] = { count: 2, next: null, results: [WEIGHINGS[1], W12] }
+      routes['POST /weighings/10/validate/'] = { ...WEIGHINGS[1], is_validated: true, version: 3, already_applied: false, warnings: KEPT }
+      routes['POST /weighings/12/validate/'] = { ...W12, is_validated: true, version: 5, already_applied: false, warnings: KEPT }
+      renderPage()
+      for (const id of [10, 'e2e-W12']) fireEvent.click(within(await row(id)).getByRole('checkbox'))
+      fireEvent.click(screen.getByTestId('weighings-bulk-validate'))
+      await waitFor(() => expect(toastTitles()).toContain('Prezzo scritto a mano mantenuto'))
+      expect(toastOf('Prezzo scritto a mano mantenuto').message)
+        .toBe('Le pesate 10, 12 restano con il prezzo scritto a mano, diverso dal listino del cliente. Per tornare al prezzo del listino chiedi a un amministratore.')
     })
 
     it('says nothing when the server warns of nothing', async () => {
@@ -726,6 +798,23 @@ describe('WeighingsPage', () => {
     expect(call.headers['If-Match']).toBe('"2"')
     await waitFor(() => expect(toastTitles()).toContain('Pesi corretti'))
     expect(within(detail).queryByTestId('weighing-weights-editor')).not.toBeInTheDocument()
+  })
+
+  it('sends the reason of a correction of the weights, and says under it when the server refuses it', async () => {
+    routes['PATCH /weighings/10/'] = () => answer({ detail: 'Il motivo è un testo di al massimo 300 caratteri.', code: 'invalid_reason', field: 'reason' }, 400)
+    renderPage()
+    fireEvent.click(within(await row(10)).getByTestId('weighing-open-details'))
+    const detail = await screen.findByTestId('weighing-detail-flyout')
+    fireEvent.click(within(detail).getByTestId('weighing-weights-edit'))
+    fireEvent.change(within(detail).getByTestId('weighing-weights-value'), { target: { value: '20' } })
+    const reason = within(detail).getByTestId('weighing-weights-reason')
+    expect(reason).toHaveAttribute('maxlength', '300')
+    fireEvent.change(reason, { target: { value: '  Cassoni pesati due volte  ' } })
+    fireEvent.click(within(detail).getByTestId('weighing-weights-save'))
+    await waitFor(() => expect(requests().some((request) => request.method === 'PATCH')).toBe(true))
+    expect(requests().find((request) => request.method === 'PATCH').body).toEqual({ tare_kg: '20', reason: 'Cassoni pesati due volte' })
+    expect(await within(detail).findByText('Il motivo è al massimo di 300 caratteri.')).toBeInTheDocument()
+    expect(within(detail).queryByTestId('weighing-weights-error')).not.toBeInTheDocument()
   })
 
   it('corrects the net of an old weighing without a gross, and never a validated one for the office', async () => {

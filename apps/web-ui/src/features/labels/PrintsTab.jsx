@@ -85,8 +85,10 @@ export function LotLabelDataPanel({ runId, maxima, onSaved }) {
   }, [runId, t])
   if (!data) return <ErrorAlert error={error} data-test-subj="label-lot-tmc-error" />
   const valid = !maxima || TMC_MAXIMA.every(({ field, places }) => maximumOk(form[field], places))
+  // printed by the lot's first label: read only from then on (409 lot_has_prints)
+  const tmcLocked = data.best_before_editable === false
   // a TMC is never taken away (the server wants one): an emptied date sends nothing
-  const changes = Object.fromEntries(['best_before', ...(maxima ? TMC_MAXIMA.map(({ field }) => field) : [])]
+  const changes = Object.fromEntries([...(tmcLocked ? [] : ['best_before']), ...(maxima ? TMC_MAXIMA.map(({ field }) => field) : [])]
     .filter((field) => String(form[field] ?? '') !== String(data[field] ?? '') && (field !== 'best_before' || form.best_before))
     .map((field) => [field, field === 'best_before' ? form.best_before : apiDecimal(form[field]) || null]))
   const save = async () => {
@@ -115,7 +117,8 @@ export function LotLabelDataPanel({ runId, maxima, onSaved }) {
         <DateField
           maw="14rem"
           label={t('labels.prints.best_before')}
-          description={t('labels.prints.best_before_help')}
+          description={tmcLocked ? t('labels.prints.best_before_locked') : t('labels.prints.best_before_help')}
+          readOnly={tmcLocked}
           value={form.best_before ?? ''}
           onChange={(value) => {
             setForm((previous) => ({ ...previous, best_before: value }))

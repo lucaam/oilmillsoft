@@ -136,7 +136,9 @@
       "line_booking": "Quella della prenotazione",
       "line_none": "Non indicata",
       "on_line": "linea {{line}}",
-      "end_soon": "fine a momenti"
+      "end_soon": "fine a momenti",
+      "enqueue_choice_title": "In quale partita vanno le pesate di {{customer}}?",
+      "enqueue_choose": "Scegli dove accodare le pesate."
     },
     "advance": "Avanza molitura",
     "advance_none": "Nessun ticket successivo in coda.",

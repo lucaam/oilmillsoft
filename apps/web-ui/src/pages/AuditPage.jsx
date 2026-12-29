@@ -8,8 +8,8 @@ import { useOnlineOnly } from '../offline/OnlineOnly'
 import { ConfirmModal, DataTable, Page, notify } from '../ui'
 
 // The audit trail's event types the backend writes (services, signals, views, admin, management
-// commands): a fixed list, so choosing one never shrinks the choice to the events loaded. A type
-// the list does not know yet is offered once seen. The list must match the backend's set:
+// commands), each with its label: the filter's choice when GET /audit-events/types/ (the types the
+// role reads) cannot be read. The list must match the backend's set:
 // __tests__/fixtures/backend-audit-event-types.json and its test keep them in step.
 export const AUDIT_EVENT_TYPES = [
   'customer.created', 'customer.updated', 'customer.deleted', 'customer.consent_changed',
@@ -103,6 +103,7 @@ export const AUDIT_EVENT_TYPES = [
   'cooperative.plan_computed', 'cooperative.plan_approved', 'cooperative.plan_deleted', 'cooperative.advance_recorded',
   'cooperative.settlement_voided', 'cooperative.member_invoice_linked', 'cooperative.member_invoice_created', 'cooperative.ristorno_created',
   'cooperative.ristorno_allocated', 'cooperative.ristorno_approved', 'cooperative.ristorno_deleted',
+  'audit.regulatory_purged',
   // no longer written, older events keep them
   'customer.notification_sent',
   'tank_movement.created', 'tank_movement.updated', 'tank_movement.deleted',
@@ -171,9 +172,9 @@ export function describeAuditEvent(event, t) {
   }
 }
 
-// The activity log: chip Undoable, filters Event type (the fixed list above, also sent to the
-// server: the latest 120 events of that type, not only those among the latest 120) and Operator;
-// Undo as the row's primary action, online only.
+// The activity log: chip Undoable, filters Event type (the types the role reads, from the server,
+// also sent to it: the latest 120 events of that type, not only those among the latest 120) and
+// Operator; Undo as the row's primary action, online only.
 export default function AuditPage() {
   const { t } = useTranslation()
   const offline = useOnlineOnly()
@@ -184,9 +185,11 @@ export default function AuditPage() {
   const [busyId, setBusyId] = useState(null)
   const [serverType, setServerType] = useState(null)
   const [confirmBulk, setConfirmBulk] = useState(null) // { events, clearSelection } while asking
-  // operators and unknown types seen in this visit: the options only grow
+  // operators and types seen in this visit: the options only grow
   const [seenOperators, setSeenOperators] = useState([])
   const [seenTypes, setSeenTypes] = useState([])
+  // the event types the role reads (GET /audit-events/types/); the fixed list when they cannot be read
+  const [types, setTypes] = useState(null)
   const controllerRef = useRef(null)
   const serverTypeRef = useRef(null)
   const busyRef = useRef(false)
@@ -209,9 +212,9 @@ export default function AuditPage() {
         const next = [...new Set([...previous, ...operators])].sort()
         return next.length === previous.length ? previous : next
       })
-      const unknown = list.map((event) => event.event_type).filter((type) => type && !AUDIT_EVENT_TYPES.includes(type))
+      const seen = list.map((event) => event.event_type).filter(Boolean)
       setSeenTypes((previous) => {
-        const next = [...new Set([...previous, ...unknown])].sort()
+        const next = [...new Set([...previous, ...seen])].sort()
         return next.length === previous.length ? previous : next
       })
     } catch (err) {
@@ -222,6 +225,14 @@ export default function AuditPage() {
       if (controllerRef.current === controller) setLoading(false)
     }
   }, [t])
+
+  useEffect(() => {
+    const controller = new AbortController()
+    apiFetch('/audit-events/types/', { signal: controller.signal })
+      .then((list) => setTypes(Array.isArray(list) ? list : AUDIT_EVENT_TYPES))
+      .catch((err) => { if (err?.name !== 'AbortError') setTypes(AUDIT_EVENT_TYPES) })
+    return () => controller.abort()
+  }, [])
 
   useEffect(() => {
     fetchEvents()
@@ -319,7 +330,8 @@ export default function AuditPage() {
     undoable_now: isUndoable(event),
   })), [events, t])
 
-  const typeOptions = useMemo(() => [...AUDIT_EVENT_TYPES, ...seenTypes].map((eventType) => ({ value: eventType, name: eventTypeLabel(t, eventType) })), [seenTypes, t])
+  const typeOptions = useMemo(() => [...new Set([...(types ?? []), ...seenTypes])]
+    .map((eventType) => ({ value: eventType, name: eventTypeLabel(t, eventType) })), [types, seenTypes, t])
   const operatorOptions = useMemo(() => seenOperators.map((operator) => ({ value: operator, name: operator })), [seenOperators])
 
   const columns = [

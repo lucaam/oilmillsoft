@@ -304,16 +304,16 @@ export default function FiscalDocumentsTab({ user }) {
       name: t('credits.fiscal.void'),
       available: (row) => !row.voided,
       render: (row) => {
-        // a counter sale's document: its fiscal cancellation is the counter's (it takes the goods
-        // back); here only the void of a document recorded wrong, the printed receipt being right
-        if (row.retail_sales_count > 0) {
+        // a counter sale's document, of any state of the sale: its fiscal cancellation is the
+        // counter's (409 use_source_action); here only the void of a document recorded wrong
+        if (row.retail_sale_id != null) {
           return (
             <Group gap={4} wrap="wrap">
               <OnlineOnly showReason={false}>
                 <Button variant="subtle" color="red" onClick={() => setVoiding({ ...row, counter: true })} data-test-subj="fiscal-void">{t('credits.fiscal.void')}</Button>
               </OnlineOnly>
               <Button variant="subtle" leftSection={<IconExternalLink size={16} />} title={t('credits.fiscal.counter_void_help')}
-                onClick={() => navigate(`/retail?tab=sales&date=${row.issued_on}`)} data-test-subj="fiscal-counter-void">
+                onClick={() => navigate(`/retail?tab=sales&date=${row.sold_on ?? row.issued_on}`)} data-test-subj="fiscal-counter-void">
                 {t('credits.fiscal.counter_void')}
               </Button>
             </Group>

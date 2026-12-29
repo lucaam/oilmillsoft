@@ -18,8 +18,9 @@ const AMOUNT_FIELDS = Object.freeze(['amount_cash', 'amount_electronic', 'amount
 const FIELD_ERRORS = Object.freeze(['issued_on', 'customer_id'])
 // an original is a sale of the cash register (a void or a return is never voided or returned)
 const isSale = (row) => !row?.rt_document_kind || row.rt_document_kind === 'sale'
-// the document of a counter sale: its void and its return are the counter's (409 use_source_action)
-const isCounterSale = (row) => row?.retail_sales_count > 0
+// the document of a counter sale, of any state of the sale: its void and its return are the
+// counter's (409 use_source_action)
+const isCounterSale = (row) => row?.retail_sale_id != null
 // the counter's sales of a document's day: the sale's own, else the document's
 const counterSalesPath = (row) => {
   const day = row?.sold_on ?? row?.issued_on

@@ -87,7 +87,7 @@
       "line_total": "Importo",
       "remove": "Togli",
       "done": "Vendita n. {{id}} confermata con il documento {{number}} ({{amount}}).",
-      "done_pending": "Vendita n. {{id}} confermata ({{amount}}): il documento commerciale è da registrare.",
+      "done_pending": "Vendita n. {{id}} confermata ({{amount}}): il documento commerciale è da emettere.",
       "new_sale": "Nuova vendita",
       "catalogue_title": "Prodotti in vendita",
       "price_list": "Prezzi del listino «{{name}}», IVA della voce di listino.",
@@ -269,7 +269,7 @@
       "sale_invoiced": "La vendita ha una fattura elettronica: eliminala (bozza) o stornala con una nota di credito prima.",
       "bulk_to_consumer_forbidden": "Lo sfuso non si vende al consumatore finale (Reg. UE 2022/2104 art. 4).",
       "category_unclassified_sale": "Il lotto {{lot_code}} è in attesa di classificazione: non si vende finché non è classificato.",
-      "sale_category_pending": "Il lotto è in attesa di classificazione: non si vende finché non è classificato."
+      "category_lampante_sale": "Il lotto {{lot_code}} è olio lampante: non si vende al banco."
     },
     "warnings": {
       "RETAIL_WITHOUT_RT_DOCUMENT": "Vendita senza documento commerciale: registralo appena emesso.",
@@ -278,8 +278,7 @@
       "partial_return": "Reso parziale: il documento originale resta valido per {{available}}.",
       "invoice_requested_after_sale": "Fattura chiesta dopo la vendita (art. 22 DPR 633/72): verifica con il commercialista.",
       "invoice_double_count_unverified": "Fattura e documento commerciale della stessa vendita: come non contare due volte i corrispettivi è da verificare.",
-      "sale_category_pending": "Il lotto {{lot_code}} è in attesa di classificazione.",
-      "cash_split_suspect": "I contanti dello stesso cliente nei {{window_days}} giorni prima e dopo oggi raggiungono la soglia ({{total}} su {{limit}}): conferma con una nota.",
+      "cash_split_suspect": "I contanti dello stesso cliente dal {{window_from}} al {{window_to}} raggiungono la soglia ({{total}} su {{limit}}): conferma con una nota.",
       "byproduct_unverified": "Il sottoprodotto non è verificato come tale (art. 184-bis)."
     }
   }

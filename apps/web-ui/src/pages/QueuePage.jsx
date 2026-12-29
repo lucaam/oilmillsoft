@@ -27,6 +27,8 @@ import QueueArchive from './queue/QueueArchive'
 import QueueBoard from './queue/QueueBoard'
 import LineDialog from './queue/LineDialog'
 import useQueueData, { useMillingLines } from './queue/useQueueData'
+import EnqueueTargetModal from './weighings/EnqueueTargetModal'
+import { usePartitaJoinMode } from './weighings/useWeighingsData'
 import { LANES, advancePreview, capacityOf, dueState, groupByLane, isDecimalText, matchesSearch, suggestionKey } from './queue/queueModel'
 
 // Device keys of the old page: the per-device archive (the server's archive replaced it) and the
@@ -144,6 +146,8 @@ export default function QueuePage({ user }) {
   // handledRefusal), until the outbox list no longer has it (submit removed it already)
   const [startRefusal, setStartRefusal] = useState(null)
   const millingLines = useMillingLines(user)
+  const joinMode = usePartitaJoinMode(can(user, 'queue.manage'))
+  const [targetFor, setTargetFor] = useState(null) // a suggestion whose partita the operator chooses
   const [lineChoice, setLineChoice] = useState(null) // { ticket, resolve }
 
   useEffect(() => {
@@ -494,9 +498,15 @@ export default function QueuePage({ user }) {
     () => data.suggestions.filter((suggestion) => !dismissed.has(suggestionKey(suggestion)) && !data.enqueuing.has(Number(suggestion.customer_id))),
     [data.suggestions, data.enqueuing, dismissed],
   )
-  const enqueueSuggestion = async (suggestion) => {
+  // `target`: 'new' or the id of a partita the operator chose; a suggestion its deliveries may add to
+  // a partita in the queue (joinable_partite) asks first
+  const enqueueSuggestion = async (suggestion, target) => {
     const key = suggestionKey(suggestion)
     if (suggestionBusy) return
+    if (target === undefined && suggestion.joinable_partite?.length) {
+      setTargetFor(suggestion)
+      return
+    }
     setSuggestionBusy(key)
     setSuggestionErrors((previous) => ({ ...previous, [key]: null }))
     try {
@@ -506,6 +516,7 @@ export default function QueuePage({ user }) {
           weighingIds: suggestion.weighing_ids,
           group: suggestion.group,
           customerNumber: suggestion.customer_number,
+          ...(target ? { target } : {}),
         }, { user })
         if (!result) return
         if (result.ok && result.alreadyApplied && result.data?.queue_number) {
@@ -714,6 +725,17 @@ export default function QueuePage({ user }) {
           onEnqueueManual={enqueueManual}
           onRetry={data.reload}
           onClose={() => setAddOpen(false)}
+        />
+      )}
+      {targetFor && (
+        <EnqueueTargetModal
+          suggestion={targetFor}
+          joinMode={joinMode}
+          onClose={() => setTargetFor(null)}
+          onConfirm={(target) => {
+            setTargetFor(null)
+            enqueueSuggestion(targetFor, target)
+          }}
         />
       )}
       {removing && (

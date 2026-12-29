@@ -103,6 +103,9 @@
       "movement_in_ddt": "The withdrawal is in delivery note {{ddt}} of {{date}}: void the delivery note in Bottling first, then the delivery."
     },
     "undo_confirm_reopen": "The delivery's tank movements are reversed, the charges reopened and the partita is \"ready\" again.",
-    "undo_confirm_keep": "The delivery's tank movements are reversed and the partita is \"ready\" again; the charges, closed before the delivery, stay closed."
+    "undo_confirm_keep": "The delivery's tank movements are reversed and the partita is \"ready\" again; the charges, closed before the delivery, stay closed.",
+    "undo_confirm_open": "The delivery's tank movements are reversed and the partita is \"ready\" again; the charges are open already.",
+    "undone_charges_reopened": "The charges the delivery closed are open again.",
+    "undone_charges_kept": "The charges, closed before the delivery, stay closed."
   }
 }

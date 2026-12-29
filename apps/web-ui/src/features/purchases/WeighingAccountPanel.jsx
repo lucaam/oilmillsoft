@@ -32,15 +32,21 @@ export default function WeighingAccountPanel({ weighing, user, onChanged }) {
   const original = momentInput(weighing?.trader_acquired_at)
   const [account, setAccount] = useState(current)
   const [traderTime, setTraderTime] = useState(original)
-  // the server's account and time, when the weighing comes back newer
-  const [synced, setSynced] = useState(`${current}|${original}`)
-  if (synced !== `${current}|${original}`) {
-    setSynced(`${current}|${original}`)
+  const [checks, setChecks] = useState(null)
+  const [delivery, setDelivery] = useState(null)
+  // the server's account and time, when the weighing comes back newer; after a change of customer
+  // (the server clears the previous member's choice) nothing chosen here nor the old checks stay
+  const customerId = weighing?.customer?.id ?? null
+  const [synced, setSynced] = useState({ customerId, key: `${current}|${original}` })
+  if (synced.customerId !== customerId || synced.key !== `${current}|${original}`) {
+    if (synced.customerId !== customerId) {
+      setChecks(null)
+      setDelivery(null)
+    }
+    setSynced({ customerId, key: `${current}|${original}` })
     setAccount(current)
     setTraderTime(original)
   }
-  const [checks, setChecks] = useState(null)
-  const [delivery, setDelivery] = useState(null)
   const [error, setError] = useState(null)
   const controller = useRef(null)
   const editable = allowed && !weighing.is_validated && !weighing.queue_ticket_id

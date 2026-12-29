@@ -334,6 +334,7 @@
       "lot_data_title": "Dati del lotto {{lot}}",
       "best_before": "TMC del lotto",
       "best_before_help": "Si cambia fino alla prima stampa del lotto.",
+      "best_before_locked": "Stampata con le prime etichette del lotto: non cambia più.",
       "counts_one": "{{count}} etichetta, {{columns}} × {{rows}} per foglio.",
       "counts_other": "{{count}} etichette, {{columns}} × {{rows}} per foglio."
     },
@@ -396,7 +397,8 @@
       "file_required": "Scegli l'immagine del logo.",
       "invalid_lot_data": "Valori non validi.",
       "category_unclassified_sale": "Il lotto {{lot}} è in attesa di classificazione: non si vende né si regala finché non è classificato.",
-      "lot_has_prints": "Il lotto {{lot}} ha già etichette stampate: la TMC non cambia più."
+      "lot_has_prints": "Il lotto {{lot}} ha già etichette stampate: la TMC non cambia più.",
+      "category_lampante_sale": "Il lotto {{lot}} è olio lampante: non si vende né si regala."
     },
     "warnings": {
       "label_text_unverified": "Testi da verificare: {{texts}}.",

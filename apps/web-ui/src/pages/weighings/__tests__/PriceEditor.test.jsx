@@ -7,6 +7,7 @@ import { renderUi } from '../../../test/renderUi'
 
 const toasts = () => notificationsStore.getState().notifications
 
+import undoStore from '../../../lib/undoStore'
 import PriceEditor from '../PriceEditor'
 import WeighingDetailFlyout from '../WeighingDetailFlyout'
 
@@ -59,6 +60,28 @@ describe('PriceEditor', () => {
     expect(options.headers['If-Match']).toBe('"4"')
     expect(JSON.parse(options.body)).toEqual({ applied_price_per_kg: '0.25' })
     expect(toasts().at(-1)).toMatchObject({ color: 'green', title: 'Prezzo salvato' })
+  })
+
+  it('sends the reason typed with the price, and empties it once saved', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(answer({ id: 5, version: 5 }))
+    vi.stubGlobal('fetch', fetchMock)
+    renderEditor('0.15')
+    fireEvent.change(screen.getByTestId('weighing-price'), { target: { value: '0.25' } })
+    fireEvent.change(screen.getByTestId('weighing-price-reason'), { target: { value: 'Accordo col cliente' } })
+    fireEvent.click(screen.getByTestId('weighing-price-save'))
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled())
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ applied_price_per_kg: '0.25', reason: 'Accordo col cliente' })
+    await waitFor(() => expect(screen.getByTestId('weighing-price-reason')).toHaveDisplayValue(''))
+  })
+
+  it('shows the refusal of the reason under its field', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(answer({ detail: 'Il motivo è un testo di al massimo 300 caratteri.', code: 'invalid_reason', field: 'reason' }, 400)))
+    renderEditor('0.15')
+    fireEvent.change(screen.getByTestId('weighing-price'), { target: { value: '0.25' } })
+    fireEvent.change(screen.getByTestId('weighing-price-reason'), { target: { value: 'x' } })
+    fireEvent.click(screen.getByTestId('weighing-price-save'))
+    expect(await screen.findByText('Il motivo è al massimo di 300 caratteri.')).toBeInTheDocument()
+    expect(screen.queryByTestId('weighing-price-error')).not.toBeInTheDocument()
   })
 
   it('says the weighing changed meanwhile (412) and has the page read it again', async () => {
@@ -146,6 +169,75 @@ describe('PriceEditor', () => {
       fireEvent.click(screen.getByTestId('weighing-price-save'))
       await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(2))
       expect(fetchMock.mock.calls.map(([, options]) => options.headers['If-Match'])).toEqual(['"4"', '"5"'])
+    })
+  })
+
+  describe('back to the list price', () => {
+    afterEach(() => undoStore.clearLastAction())
+
+    it('clears a price typed by hand with If-Match, shows the list\'s and registers the undo on the new version', async () => {
+      const fetchMock = vi.fn().mockResolvedValue(answer({ id: 5, version: 5, applied_price_per_kg: '0.1200', price_source: 'auto' }))
+      vi.stubGlobal('fetch', fetchMock)
+      const onSaved = vi.fn()
+      renderEditor('0.1000', { onSaved, change: { price_source: 'manual' } })
+      fireEvent.change(screen.getByTestId('weighing-price-reason'), { target: { value: 'Prezzo scritto per errore' } })
+      fireEvent.click(screen.getByTestId('weighing-price-list'))
+      await waitFor(() => expect(onSaved).toHaveBeenCalled())
+      const [url, options] = fetchMock.mock.calls[0]
+      expect(url).toBe('/api/v1/weighings/5/')
+      expect(options.method).toBe('PATCH')
+      expect(options.headers['If-Match']).toBe('"4"')
+      expect(JSON.parse(options.body)).toEqual({ applied_price_per_kg: null, reason: 'Prezzo scritto per errore' })
+      expect(screen.getByTestId('weighing-price')).toHaveDisplayValue('0,12')
+      expect(toasts().at(-1)).toMatchObject({ color: 'green', title: expect.stringMatching(/^Pesata 5: prezzo del listino 0,12\s€\/kg$/) })
+      expect(undoStore.getLastAction()).toMatchObject({
+        type: 'weighing_list_price',
+        page: 'weighings',
+        undo: { endpoint: '/weighings/5/', method: 'PATCH', body: { applied_price_per_kg: '0.1000' }, ifMatch: 5 },
+      })
+      expect(undoStore.getLastAction().description).toMatch(/^Rimetti alla pesata 5 il prezzo scritto a mano 0,10\s€\/kg$/)
+    })
+
+    it('saves an emptied price as the list\'s: an automatic one with no undo, one typed by hand with its undo', async () => {
+      const fetchMock = vi.fn().mockResolvedValue(answer({ id: 5, version: 5, applied_price_per_kg: '0.1200', price_source: 'auto' }))
+      vi.stubGlobal('fetch', fetchMock)
+      const auto = renderEditor('0.1200', { change: { price_source: 'auto' } })
+      fireEvent.change(screen.getByTestId('weighing-price'), { target: { value: '' } })
+      expect(screen.getByTestId('weighing-price-save')).toBeEnabled()
+      fireEvent.click(screen.getByTestId('weighing-price-save'))
+      await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1))
+      expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ applied_price_per_kg: null })
+      await waitFor(() => expect(screen.getByTestId('weighing-price')).toHaveDisplayValue('0,12'))
+      expect(undoStore.getLastAction()).toBeNull()
+      auto.unmount()
+
+      renderEditor('0.1000', { change: { price_source: 'manual' } })
+      fireEvent.change(screen.getByTestId('weighing-price'), { target: { value: '' } })
+      fireEvent.click(screen.getByTestId('weighing-price-save'))
+      await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2))
+      expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toEqual({ applied_price_per_kg: null })
+      await waitFor(() => expect(undoStore.getLastAction()).toMatchObject({ undo: { body: { applied_price_per_kg: '0.1000' }, ifMatch: 5 } }))
+    })
+
+    it('registers no undo when the server refuses it (charges closed)', async () => {
+      vi.stubGlobal('fetch', vi.fn().mockResolvedValue(answer({ detail: 'Gli addebiti della partita sono chiusi.', code: 'charges_closed' }, 409)))
+      renderEditor('0.1000', { change: { price_source: 'manual' } })
+      fireEvent.click(screen.getByTestId('weighing-price-list'))
+      expect(await screen.findByTestId('weighing-price-error')).toHaveTextContent('Gli addebiti della partita sono chiusi.')
+      expect(undoStore.getLastAction()).toBeNull()
+    })
+
+    it('is offered only for a saved price typed by hand, never on the mill\'s own olives nor while editing', () => {
+      const { unmount } = renderEditor('0.1200', { change: { price_source: 'auto' } })
+      expect(screen.queryByTestId('weighing-price-list')).toBeNull()
+      unmount()
+      const own = renderEditor('0.1000', { change: { price_source: 'manual', account: 'own' } })
+      expect(screen.queryByTestId('weighing-price-list')).toBeNull()
+      own.unmount()
+      renderEditor('0.1000', { change: { price_source: 'manual' } })
+      expect(screen.getByTestId('weighing-price-list')).toBeInTheDocument()
+      fireEvent.change(screen.getByTestId('weighing-price'), { target: { value: '0.11' } })
+      expect(screen.queryByTestId('weighing-price-list')).toBeNull()
     })
   })
 

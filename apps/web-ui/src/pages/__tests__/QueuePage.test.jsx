@@ -105,6 +105,8 @@ let weighingRows
 let writes
 // the active processing lines (GET /processing-lines/?active=true)
 let lines
+// the mill's rule for a delivery that may join a partita in the queue (GET /app-settings/)
+let joinMode
 const reply = (body, status = 200) => ({ ok: status < 400, status, headers: new Headers(), json: async () => body })
 
 beforeEach(() => {
@@ -128,6 +130,7 @@ beforeEach(() => {
   weighingRows = {}
   writes = []
   lines = []
+  joinMode = 'same_day'
   clearToasts()
   notification.focusTarget = null
   // a stable function, as the provider's useCallback
@@ -185,7 +188,7 @@ beforeEach(() => {
         { ticket_id: 12, queue_number: 8, status: 'queued', estimated_wait_minutes: 40, estimated_start_at: '2026-11-13T10:40:00+01:00', estimated_end_at: '2026-11-13T11:30:00+01:00' },
       ] })
     }
-    if (url.includes('/app-settings/')) return reply({ oil_density_kg_per_l: '0.9160', expected_yield_percent: null })
+    if (url.includes('/app-settings/')) return reply({ oil_density_kg_per_l: '0.9160', expected_yield_percent: null, partita_join_mode: joinMode })
     if (url.includes('/auth/state/')) return reply({ authenticated: true, user: USER })
     return reply({})
   }))
@@ -453,12 +456,17 @@ describe('QueuePage and the milling lines', () => {
     expect(screen.queryByTestId('queue-line-dialog')).toBeNull()
   })
 
-  it('reads no lines for the tablet', async () => {
-    lines = TWO_LINES
+  it('lets the tablet choose the line too, from the id, code and name it reads', async () => {
+    lines = TWO_LINES.map(({ id, code, name }) => ({ id, code, name }))
     const { card } = await renderQueue({ id: 7, role: 'tablet', username: 'e2e.tablet' })
+    await linesRead()
     fireEvent.click(within(card('C0022')).getByTestId('queue-action-milling'))
+    const dialog = await screen.findByTestId('queue-line-dialog')
+    expect(within(dialog).getByTestId('queue-line-option-2')).toHaveTextContent('L2 · Linea sinistra')
+    fireEvent.click(within(within(dialog).getByTestId('queue-line-option-2')).getByRole('radio'))
+    fireEvent.click(within(dialog).getByTestId('queue-line-confirm'))
     await waitFor(() => expect(statusRequests).toHaveLength(1))
-    expect(fetch.mock.calls.some(([url]) => String(url).includes('/processing-lines/'))).toBe(false)
+    expect(statusRequests[0].body).toMatchObject({ status: 'milling', line_id: 2 })
   })
 })
 
@@ -1027,6 +1035,57 @@ describe('QueuePage card menu, filters and the "Aggiungi partita" flyout', () =>
     fireEvent.click(within(await screen.findByTestId('queue-suggestion-card')).getByTestId('queue-suggestion-enqueue'))
     await findToast('2 pesate aggiunte alla partita n. 8')
     expect(undoStore.getLastAction()).toMatchObject({ type: 'enqueue', description: 'Togli dalla partita n. 8', undo: { body: { event_id: 702 } } })
+  })
+
+  describe('a suggestion whose deliveries may join a partita in the queue', () => {
+    const JOINABLE = {
+      customer_id: 22, customer_number: 'C0022', full_name: 'Cliente C0022', weighing_ids: [203, 204], weighings_count: 2,
+      total_kg: '361.000', group: { is_organic: false, certification: '' }, due_date: null, is_overdue: false,
+      joinable_partite: [{ id: 12, queue_number: 8, status: 'queued', same_day: true }, { id: 14, queue_number: 10, status: 'queued', same_day: false }],
+    }
+    const openChoice = async () => {
+      await renderQueue()
+      await waitFor(() => expect(screen.getByTestId('queue-add-open')).toHaveTextContent('Aggiungi partita (1)'))
+      await waitFor(() => expect(fetch.mock.calls.some(([url]) => String(url).includes('/app-settings/'))).toBe(true))
+      fireEvent.click(screen.getByTestId('queue-add-open'))
+      fireEvent.click(within(await screen.findByTestId('queue-suggestion-card')).getByTestId('queue-suggestion-enqueue'))
+      return screen.findByTestId('queue-suggestion-target-modal')
+    }
+    const radio = (modal, subject) => within(within(modal).getByTestId(subject)).getByRole('radio')
+
+    it('asks the partita first, the same day\'s chosen by the rule, and sends the one chosen', async () => {
+      suggestions = [JOINABLE]
+      enqueueAnswer = { status: 200, body: { queue_ticket_id: 14, queue_number: 10, event_id: 703, attached: true } }
+      const modal = await openChoice()
+      expect(modal).toHaveTextContent('In quale partita vanno le pesate di C0022?')
+      expect(writes).toHaveLength(0)
+      expect(radio(modal, 'queue-suggestion-target-12')).toBeChecked()
+      fireEvent.click(radio(modal, 'queue-suggestion-target-14'))
+      fireEvent.click(within(modal).getByTestId('queue-suggestion-target-submit'))
+      await waitFor(() => expect(writes).toHaveLength(1))
+      expect(writes[0].body).toMatchObject({ customer_id: 22, weighing_ids: [203, 204], target_ticket_id: 14 })
+      await waitFor(() => expect(undoStore.getLastAction()).toMatchObject({ description: 'Togli dalla partita n. 10', undo: { body: { event_id: 703 } } }))
+    })
+
+    it('chooses nothing in advance when the settings say to ask, and makes a new partita when asked', async () => {
+      suggestions = [JOINABLE]
+      joinMode = 'ask'
+      const modal = await openChoice()
+      expect(radio(modal, 'queue-suggestion-target-12')).not.toBeChecked()
+      expect(within(modal).getByTestId('queue-suggestion-target-submit')).toBeDisabled()
+      fireEvent.click(radio(modal, 'queue-suggestion-target-new'))
+      fireEvent.click(within(modal).getByTestId('queue-suggestion-target-submit'))
+      await waitFor(() => expect(writes).toHaveLength(1))
+      expect(writes[0].body).toMatchObject({ customer_id: 22, target: 'new' })
+    })
+
+    it('sends nothing when the operator closes the choice', async () => {
+      suggestions = [JOINABLE]
+      const modal = await openChoice()
+      fireEvent.click(within(modal).getByTestId('queue-suggestion-target-cancel'))
+      await waitFor(() => expect(screen.queryByTestId('queue-suggestion-target-modal')).toBeNull())
+      expect(writes).toHaveLength(0)
+    })
   })
 
   it('drops the earlier undo while a suggestion is enqueued, then registers the enqueue', async () => {

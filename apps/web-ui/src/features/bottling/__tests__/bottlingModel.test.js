@@ -82,6 +82,14 @@ describe('texts of the codes', () => {
     expect(bottlingWarningText(t, { code: 'something_new' })).toBe('Warning: something_new')
     await i18n.changeLanguage('it')
   })
+
+  it('names the lot a sale DDT refuses by its category', async () => {
+    await i18n.changeLanguage('it')
+    expect(bottlingErrorText(t, { code: 'category_lampante_sale', data: { run_id: 4, lot_code: 'L26-0004', category: 'lampante' } }, 'bottling.ddt.failed'))
+      .toBe('Il lotto L26-0004 è olio lampante: non si vende né si regala.')
+    expect(bottlingErrorText(t, { code: 'category_unclassified_sale', data: { run_id: 4, lot_code: 'L26-0004', category: 'pending' } }, 'bottling.ddt.failed'))
+      .toBe('Il lotto L26-0004 è in attesa di classificazione: non esce finché non è classificato.')
+  })
 })
 
 describe('categories and labelling', () => {
