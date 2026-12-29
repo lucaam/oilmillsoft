@@ -233,6 +233,19 @@ describe('SianRegistryPage: the lines to review', () => {
 })
 
 describe('SianRegistryPage: the flyout of a line', () => {
+  it('keeps a lot code on one line next to its tank', async () => {
+    server([
+      [/^GET \/sian\/operations\/\?/, page([line({ id: 11, tank: { id: 4, code: 'S1', sian_code: '' }, lot: { bottling_run_id: 9, lot_code: 'L26-0001' } })])],
+      ...COMMON,
+    ])
+    renderPage()
+    const row = await screen.findByTestId('sian-op-row-11')
+    expect(row).toHaveTextContent('S1 · L26-0001')
+    const lot = within(row).getByTestId('sian-op-lot-11')
+    expect(lot).toHaveTextContent(/^L26-0001$/)
+    expect(lot.className).toMatch(/code/)
+  })
+
   it('names the one day an operation may take once, as people read it', async () => {
     server([
       [/^GET \/sian\/operations\/11\//, detail({ date_bounds: ['2026-12-29', '2026-12-29'] })],

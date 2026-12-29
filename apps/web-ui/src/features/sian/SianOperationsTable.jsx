@@ -4,7 +4,8 @@ import { IconEye, IconListSearch } from '@tabler/icons-react'
 import { formatDate, formatPercent } from '../../lib/format'
 import { DataTable, StatusBadge } from '../../ui'
 import { ChecksHealth } from './SianChecks'
-import { DUE_TONES, STATUS_TONES, codeLabel, documentLabel, kgText, litersText, placeLabel, subjectLabel } from './sianApi'
+import { DUE_TONES, STATUS_TONES, codeLabel, documentLabel, kgText, litersText, placeLabel, subjectLabel, tanksLabel } from './sianApi'
+import classes from './SianOperationsTable.module.css'
 
 // The badge of a line's state, with what it means for the review (needs_review, a revision, a
 // manual entry, a cancellation by discard or because the fact is gone).
@@ -90,7 +91,15 @@ export default function SianOperationsTable({
       ),
     },
     { field: 'customer', name: t('sian.columns.subject'), width: '10rem', render: (_customer, line) => subjectLabel(line, t) },
-    { field: 'tank', name: t('sian.columns.place'), width: '9rem', render: (_tank, line) => placeLabel(line) },
+    {
+      field: 'tank', name: t('sian.columns.place'), width: '9rem',
+      render: (_tank, line) => (line.lot?.lot_code ? (
+        <span>
+          {tanksLabel(line) && `${tanksLabel(line)} · `}
+          <span className={classes.code} data-test-subj={`sian-op-lot-${line.id}`}>{line.lot.lot_code}</span>
+        </span>
+      ) : placeLabel(line)),
+    },
     { field: 'olives_kg', name: t('sian.columns.olives'), align: 'right', defaultHidden: true, render: (value) => kgText(value) },
     // a pomace line has its kg in pomace_kg, never oil
     {

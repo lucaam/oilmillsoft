@@ -213,9 +213,10 @@ export function tankText(tank) {
 }
 
 // Tank, destination and lot of a line in one cell: "S1 → S2", "S1 · L2611-03".
+export const tanksLabel = (line) => [tankText(line?.tank), tankText(line?.tank_to)].filter(Boolean).join(' → ')
+
 export function placeLabel(line) {
-  const tanks = [tankText(line?.tank), tankText(line?.tank_to)].filter(Boolean).join(' → ')
-  return [tanks, line?.lot?.lot_code].filter(Boolean).join(' · ') || '—'
+  return [tanksLabel(line), line?.lot?.lot_code].filter(Boolean).join(' · ') || '—'
 }
 
 export function documentLabel(line, t = i18n.t.bind(i18n)) {
