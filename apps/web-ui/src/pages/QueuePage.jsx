@@ -219,7 +219,10 @@ export default function QueuePage({ user }) {
     return next
   })
 
-  // The undo of the header, only after the server accepted (and applied) the operation.
+  // The undo of the header, only after the server accepted (and applied) the operation. A new
+  // operation drops the undo of the one before as it starts: while it is on its way "Annulla"
+  // would undo the older action, not this one.
+  const startUndoable = () => undoStore.clearLastAction()
   const registerUndo = (type, eventId, description) => {
     if (!eventId) return
     undoStore.setLastAction({ type, page: 'queue', description, undo: { endpoint: '/queue-tickets/undo/', method: 'POST', body: { event_id: Number(eventId) } } })
@@ -229,6 +232,7 @@ export default function QueuePage({ user }) {
   const runOnCard = async (ticket, operation) => {
     if (inFlight.current) return null
     inFlight.current = true
+    startUndoable()
     setBusyId(ticket.id)
     setError(ticket.id, null)
     try {
@@ -471,6 +475,7 @@ export default function QueuePage({ user }) {
     setSuggestionBusy(key)
     setSuggestionErrors((previous) => ({ ...previous, [key]: null }))
     try {
+      startUndoable()
       const result = await submit('queue.enqueue_weighings', {
         customerId: Number(suggestion.customer_id),
         weighingIds: suggestion.weighing_ids,
@@ -501,6 +506,7 @@ export default function QueuePage({ user }) {
     setManualBusy(true)
     setManualError(null)
     try {
+      startUndoable()
       const result = await submit('queue.enqueue_manual', {
         customerId,
         olivesKg: kg,

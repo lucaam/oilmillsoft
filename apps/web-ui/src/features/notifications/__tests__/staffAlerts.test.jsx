@@ -126,7 +126,7 @@ describe('PaymentReminderAction', () => {
     const results = await screen.findByTestId('reminder-results')
     expect(results).toHaveAttribute('data-state', 'none')
     expect(results).toHaveTextContent('Nessun riepilogo inviato')
-    expect(screen.getByTestId('reminder-result-channel_disabled')).toHaveTextContent('Canale non abilitato in Amministrazione: 1')
+    expect(screen.getByTestId('reminder-result-channel_disabled')).toHaveTextContent('Canale non abilitato in Configurazione: 1')
   })
 
   it('reads a 409 refusal as the outcome (sent too recently), not as a broken request', async () => {

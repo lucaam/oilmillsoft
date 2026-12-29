@@ -21,7 +21,7 @@ import { TAB_IDS } from '../features/einvoicing/einvoicingApi'
 export default function EInvoicesPage({ user }) {
   const { t } = useTranslation()
   const [params, setParams] = useSearchParams()
-  const [creating, setCreating] = useState(false)
+  const [creating, setCreating] = useState(null) // the new draft's initial values ({} for none), or null
   const [receipts, setReceipts] = useState(false)
   const [rt, setRt] = useState(false)
   const [warnings, setWarnings] = useState({}) // { [id]: warnings of the answer that opened it }
@@ -56,7 +56,7 @@ export default function EInvoicesPage({ user }) {
         </Button>
       </OnlineOnly>
       <OnlineOnly showReason={false}>
-        <Button leftSection={<IconPlus size={16} />} onClick={() => setCreating(true)} data-test-subj="einvoice-new-open">{t('einvoicing.page.new')}</Button>
+        <Button leftSection={<IconPlus size={16} />} onClick={() => setCreating({})} data-test-subj="einvoice-new-open">{t('einvoicing.page.new')}</Button>
       </OnlineOnly>
     </>
   ) : null
@@ -90,19 +90,24 @@ export default function EInvoicesPage({ user }) {
           onClose={close}
           onOpen={open}
           onChanged={reload}
+          onReplace={(discarded) => {
+            update({ einvoice: null })
+            setCreating({ source: discarded.source, customerId: discarded.customer_id, replacesId: discarded.id })
+          }}
         />
       )}
       {creating && (
         <NewEInvoiceFlyout
           user={user}
-          onClose={() => setCreating(false)}
+          initial={creating}
+          onClose={() => setCreating(null)}
           onOpen={(id) => {
             // the e-invoice that already bills a partita: in the tab "Tutte", whatever its state
-            setCreating(false)
+            setCreating(null)
             update({ tab: 'all', einvoice: id })
           }}
           onCreated={(draft) => {
-            setCreating(false)
+            setCreating(null)
             reload()
             if (tab !== 'drafts' && tab !== 'all') update({ tab: 'drafts', einvoice: draft.id })
             else update({ einvoice: draft.id })

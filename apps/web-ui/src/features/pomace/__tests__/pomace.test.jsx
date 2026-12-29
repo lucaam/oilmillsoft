@@ -70,7 +70,7 @@ function server(routes) {
     calls.push({ method, path, url: String(url), body, headers: init.headers })
     const answer = routes[`${method} ${path}`]
     if (answer === undefined) return json({ results: [], count: 0 })
-    const value = typeof answer === 'function' ? answer({ method, path, body }) : answer
+    const value = typeof answer === 'function' ? answer({ method, path, body, url: String(url) }) : answer
     if (value?.__raw) return value.__raw // a file: its own headers and blob
     return Array.isArray(value) && typeof value[1] === 'number' ? json(value[0], value[1]) : json(value)
   }))
@@ -492,12 +492,31 @@ describe('the pomace tab, its writes', () => {
     const modal = await screen.findByTestId('pomace-return-modal')
     await waitFor(() => expect(within(modal).getByTestId('pomace-return-partita')).toHaveTextContent('Partita 12 · C0012 Mario Bianchi'))
     expect(modal).toHaveTextContent('Prodotta 400 kg, già ritirata 50 kg.')
-    expect(calls.some((call) => call.url.includes('/pomace/partite/?customer_keeps=true&page_size=100'))).toBe(true)
+    expect(calls.some((call) => call.url.includes('/pomace/partite/?customer_keeps=true&page_size=200'))).toBe(true)
     fireEvent.change(within(modal).getByTestId('pomace-return-kg'), { target: { value: '100,5' } })
     fireEvent.click(within(modal).getByTestId('pomace-return-save'))
     await waitFor(() => expect(posts(calls)).toHaveLength(1))
     expect(posts(calls)[0]).toMatchObject({ path: '/pomace/customer-returns/', body: { ticket_id: 11, kg: '100.5' } })
     expect(await toastWith('Ritiro registrato')).toBeInTheDocument()
+  })
+
+  it('offers every partita whose customer keeps the pomace, following the pages of the server', async () => {
+    const partita = (ticketId, number) => ({ ticket_id: ticketId, queue_number: number, campaign: '2026/27',
+      customer: { id: 22, customer_number: 'C0012', full_name: 'Mario Bianchi' }, production_kg: '400.00', returned_kg: '0.00' })
+    const calls = server(base({ 'GET /pomace/partite/': ({ url }) => (new URL(url, 'http://localhost').searchParams.get('page') === '2'
+      ? { count: 2, next: null, previous: 'http://localhost/api/v1/pomace/partite/?customer_keeps=true&page_size=200', results: [partita(5, 6)] }
+      : { count: 2, next: 'http://localhost/api/v1/pomace/partite/?customer_keeps=true&page=2&page_size=200', previous: null, results: [partita(11, 12)] }),
+    'POST /pomace/customer-returns/': [movement({ id: 9, kind: 'customer_return', warnings: [] }), 201] }))
+    wrap(<PomaceTab user={office} />)
+    fireEvent.click(await screen.findByTestId('pomace-return-new'))
+    const modal = await screen.findByTestId('pomace-return-modal')
+    const select = within(modal).getByTestId('pomace-return-partita')
+    await waitFor(() => expect([...select.querySelectorAll('option')].map((option) => option.value)).toEqual(['11', '5']))
+    fireEvent.change(select, { target: { value: '5' } })
+    fireEvent.change(within(modal).getByTestId('pomace-return-kg'), { target: { value: '10' } })
+    fireEvent.click(within(modal).getByTestId('pomace-return-save'))
+    await waitFor(() => expect(posts(calls)).toHaveLength(1))
+    expect(posts(calls)[0]).toMatchObject({ path: '/pomace/customer-returns/', body: { ticket_id: 5, kg: '10' } })
   })
 
   it('without a partita of the customer says so and records nothing', async () => {
@@ -1032,7 +1051,7 @@ describe('who keeps the pomace of a partita', () => {
     expect(row).toHaveTextContent('C0012 · Mario Bianchi')
     expect(row).toHaveTextContent('400 kg')
     expect(within(row).getByTestId('pomace-partita-owner-11')).toHaveTextContent('Frantoio · come da regola')
-    expect(calls.some((call) => call.url.endsWith('/pomace/partite/?page_size=100'))).toBe(true)
+    expect(calls.some((call) => call.url.endsWith('/pomace/partite/?page=1&page_size=25'))).toBe(true)
     fireEvent.click(within(row).getByTestId('pomace-partita-owner-edit-11'))
     const modal = await screen.findByTestId('pomace-partita-owner-modal')
     expect(within(screen.getByTestId('pomace-partita-owner-choice-policy')).getByRole('radio')).toBeChecked()
@@ -1059,6 +1078,32 @@ describe('who keeps the pomace of a partita', () => {
     fireEvent.click(within(modal).getByTestId('confirmModalConfirmButton'))
     expect(await within(modal).findByTestId('pomace-partita-owner-modal-error')).toHaveTextContent('Il cliente ha già ritirato la sansa della partita.')
     expect(posts(calls)[0]).toMatchObject({ path: '/pomace/partite/11/', body: { customer_keeps_pomace: null } })
+  })
+
+  it('pages the partite on the server, so an older partita shows its warning and changes owner', async () => {
+    const newest = Array.from({ length: 25 }, (_, index) => partita({ ticket_id: 100 + index, queue_number: 200 - index }))
+    const older = partita({ ticket_id: 5, queue_number: 6,
+      warnings: [{ code: 'pomace_value_over_5pct', severity: 'info', ticket_id: 5, pomace_value: '40.00', cash_amount: '600.00' }] })
+    const calls = server(base({
+      'GET /pomace/partite/': ({ url }) => (new URL(url, 'http://localhost').searchParams.get('page') === '2'
+        ? { count: 26, next: null, previous: 'http://localhost/api/v1/pomace/partite/?page_size=25', results: [older] }
+        : { count: 26, next: 'http://localhost/api/v1/pomace/partite/?page=2&page_size=25', previous: null, results: newest }),
+      'PATCH /pomace/partite/5/': partita({ ticket_id: 5, queue_number: 6, customer_keeps_pomace: true, customer_keeps: true }),
+    }))
+    wrap(<PomaceTab user={office} />)
+    const table = await screen.findByTestId('pomace-partite')
+    await within(table).findByTestId('pomace-partita-row-100')
+    fireEvent.click(within(table).getByTestId('data-table-page-2'))
+    const row = await within(table).findByTestId('pomace-partita-row-5')
+    expect(within(row).getByTestId('pomace-partita-value-5')).toHaveAccessibleName(/oltre il 5 %/)
+    fireEvent.click(within(row).getByTestId('pomace-partita-owner-edit-5'))
+    const modal = await screen.findByTestId('pomace-partita-owner-modal')
+    fireEvent.click(within(screen.getByTestId('pomace-partita-owner-choice-customer')).getByRole('radio'))
+    fireEvent.click(within(modal).getByTestId('confirmModalConfirmButton'))
+    await waitFor(() => expect(posts(calls)).toHaveLength(1))
+    expect(posts(calls)[0]).toMatchObject({ method: 'PATCH', path: '/pomace/partite/5/', body: { customer_keeps_pomace: true } })
+    // the reload after the change stays on the page of the partita
+    await waitFor(() => expect(calls.filter((call) => call.path === '/pomace/partite/').at(-1).url).toContain('page=2'))
   })
 
   it('a failed read of the partite is an error with a retry, and the register still loads', async () => {

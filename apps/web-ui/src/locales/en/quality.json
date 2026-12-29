@@ -227,7 +227,20 @@
         "warn": "Warn only",
         "suggest": "Suggested",
         "off": "Never by the system"
-      }
+      },
+      "retention_report_title": "Documents past their retention",
+      "retention_report_help": "What is past the retention period, counts only.",
+      "retention_failed": "Could not read the retention summary.",
+      "retention_cutoff_one": "Campaigns ended over {{count}} year ago (before {{date}}):",
+      "retention_cutoff_other": "Campaigns ended over {{count}} years ago (before {{date}}):",
+      "retention_samples_one": "{{count}} sample",
+      "retention_samples_other": "{{count}} samples",
+      "retention_analyses_one": "{{count}} analysis",
+      "retention_analyses_other": "{{count}} analyses",
+      "retention_certificates_one": "{{count}} test report attached",
+      "retention_certificates_other": "{{count}} test reports attached",
+      "retention_none": "No sample or analysis is past the retention period.",
+      "retention_no_purge": "The software deletes nothing automatically."
     },
     "tanks": {
       "tank": "Tank",

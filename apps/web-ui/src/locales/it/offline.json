@@ -185,7 +185,8 @@
       "invalid_setup_code": "Codice di configurazione non valido: lo trovi nel log del backend all'avvio.",
       "bootstrap_failed": "Creazione del primo account non riuscita: riprova.",
       "credit_has_payments": "La partita ha incassi imputati: l'ufficio toglie prima le imputazioni.",
-      "link_gone": "Link scaduto o revocato: chiedi una nuova ricevuta all'ufficio."
+      "link_gone": "Link scaduto o revocato: chiedi una nuova ricevuta all'ufficio.",
+      "idempotency_in_progress": "La stessa richiesta è ancora in lavorazione: riprova tra qualche secondo."
     },
     "errors": {
       "uncertain": "nessuna risposta in tempo: l'operazione potrebbe essere stata eseguita, controlla prima di riprovare",

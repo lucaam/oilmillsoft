@@ -9,8 +9,9 @@ import { CustomerPicker, DateField, DecimalInput, ErrorAlert, FormDrawer, Status
 import { newIdempotencyKey } from '../credits/creditsApi'
 import FreeLinesEditor, { emptyLine, validateLines } from './FreeLinesEditor'
 import {
-  CANDIDATE_SOURCES, EINVOICES_PATH, INVOICE_TYPES, NOTES_MAX, PAYMENT_METHODS, REASON_MAX, REASON_MIN, SELF_BILLED_SOURCES, SOURCES, errorDetails,
-  errorText, formatDay, isPositiveDecimal, loadBilledMarks, loadCandidates, loadCodeTables, loadSeries, parsePrice, paymentMethodText, statusText,
+  CANDIDATE_SOURCES, EINVOICES_PATH, INVOICE_TYPES, MEMBER_SOURCES, NOTES_MAX, PAYMENT_METHODS, REASON_MAX, REASON_MIN, SELF_BILLED_SOURCES, SOURCES, einvoiceLabel,
+  errorDetails, errorText, formatDay, isPositiveDecimal, loadBilledMarks, loadCandidates, loadCodeTables, loadReplaceable, loadSeries, parsePrice,
+  paymentMethodText, statusText,
 } from './einvoicingApi'
 import { loadBulkSales, loadIntakes, loadOilPurchases } from '../purchases/purchasesApi'
 
@@ -28,14 +29,20 @@ import { loadBulkSales, loadIntakes, loadOilPurchases } from '../purchases/purch
 //   oil purchases, TD01 in the self-invoice series; for these two the candidates mark the rows
 //   already on a live e-invoice, as for the partite (a backend that does not list them leaves the
 //   rows unmarked).
-// Empty date and series: the server's defaults. Saved with an Idempotency-Key, online only; the
-// draft opens with its warnings: onCreated(draft).
-// Props: { user, onClose, onCreated, onOpen? (id: the e-invoice that already bills a partita) }
-export default function NewEInvoiceFlyout({ user, onClose, onCreated, onOpen }) {
+// Empty date and series: the server's defaults. The discarded invoice it replaces is optional:
+// without one the server links the only discarded invoice that billed the same operations.
+// Saved with an Idempotency-Key, online only; the draft opens with its warnings: onCreated(draft).
+// Props: { user, onClose, onCreated, onOpen? (id: the e-invoice that already bills a partita),
+// initial? ({ source, customerId, replacesId }: the replacement of a discarded invoice) }
+export default function NewEInvoiceFlyout({ user, onClose, onCreated, onOpen, initial = {} }) {
   const { t } = useTranslation()
   const sourceLabelId = useId()
-  const [source, setSource] = useState('partita')
-  const [customerId, setCustomerId] = useState('')
+  const [source, setSource] = useState(initial.source ?? 'partita')
+  const [customerId, setCustomerId] = useState(initial.customerId ? String(initial.customerId) : '')
+  const [replacesId, setReplacesId] = useState(initial.replacesId ? String(initial.replacesId) : '')
+  const [replaceable, setReplaceable] = useState(null) // the customer's discarded invoices a draft may replace
+  const [replaceableError, setReplaceableError] = useState('')
+  const [replaceableAttempt, setReplaceableAttempt] = useState(0)
   const [documentType, setDocumentType] = useState('TD01')
   const [issuedOn, setIssuedOn] = useState('')
   const [seriesCode, setSeriesCode] = useState('')
@@ -140,6 +147,23 @@ export default function NewEInvoiceFlyout({ user, onClose, onCreated, onOpen }) 
     return () => request.abort()
   }, [customerId, source])
 
+  useEffect(() => {
+    setReplaceable(null)
+    setReplaceableError('')
+    if (!customerId) return undefined
+    const request = new AbortController()
+    loadReplaceable(customerId, { signal: request.signal }).then(setReplaceable).catch((err) => {
+      if (err?.name !== 'AbortError') setReplaceableError(errorText(err, 'einvoicing.new.replaces_failed'))
+    })
+    return () => request.abort()
+  }, [customerId, replaceableAttempt])
+  // an invoice replaces one of its own kind: the mill's invoice another invoice, a self-invoice another
+  // self-invoice; a members' settlement (a self-invoice too) only through its own source, never here
+  const replaceOptions = (replaceable ?? []).filter((row) => Boolean(row.self_invoice) === selfBilled && !MEMBER_SOURCES.includes(row.source))
+  // while the list is read the choice stays as it came (the server checks it anyway)
+  const replacesChoice = replaceable === null || replaceOptions.some((row) => String(row.id) === replacesId) ? replacesId : ''
+  const replacesShown = !replaceableError && replaceOptions.length > 0
+
   // another source or customer: the refusal and the administrator's reason were about the other one
   useEffect(() => {
     setFailure(null)
@@ -174,6 +198,7 @@ export default function NewEInvoiceFlyout({ user, onClose, onCreated, onOpen }) 
       ...(notes.trim() ? { notes: notes.trim() } : {}),
       ...(paymentMethod ? { payment_method: paymentMethod } : {}),
       ...(paymentMethod && dueDate ? { payment_due_date: dueDate } : {}),
+      ...(replacesChoice ? { replaces_id: Number(replacesChoice) } : {}),
     }
     if (source === 'partita') return { ...body, ticket_ids: ticketIds, ...(overrideShown && override.trim() ? { override_reason: override.trim() } : {}) }
     if (source === 'self_invoice') return { ...body, ticket_id: ticketIds[0], ...(unitPrice.trim() ? { unit_price: parsePrice(unitPrice) } : {}) }
@@ -225,6 +250,7 @@ export default function NewEInvoiceFlyout({ user, onClose, onCreated, onOpen }) 
       if (err instanceof ApiError && err.code === 'already_certified' && canOverride) setAskOverride(true)
       setFailure({
         text: errorText(err, 'einvoicing.new.failed'), details: errorDetails(err), code: err?.code ?? null,
+        field: err instanceof ApiError ? err.data?.field ?? null : null,
         // already_invoiced: the e-invoice that bills it meanwhile (the candidates were read before)
         einvoiceId: err instanceof ApiError && Number.isInteger(err.data?.einvoice_id) ? err.data.einvoice_id : null,
       })
@@ -379,6 +405,29 @@ export default function NewEInvoiceFlyout({ user, onClose, onCreated, onOpen }) 
     )
   }
 
+  // the server's refusal of the chosen invoice goes under its field
+  const replacesRefusal = replacesShown && failure?.field === 'replaces_id' ? failure : null
+  const replacesField = () => {
+    if (replaceableError) {
+      return <ErrorAlert error={replaceableError} onRetry={() => setReplaceableAttempt((value) => value + 1)} data-test-subj="einvoice-new-replaces-error" />
+    }
+    if (!replacesShown) return null
+    return (
+      <Stack gap={4}>
+        <NativeSelect label={t('einvoicing.new.replaces')} description={t('einvoicing.new.replaces_help')} error={replacesRefusal?.text}
+          data={[{ value: '', label: t('einvoicing.new.replaces_none') }, ...replaceOptions.map((row) => ({
+            value: String(row.id), label: t('einvoicing.new.replaces_option', { type: row.document_type, number: einvoiceLabel(row), amount: formatEuro(row.total_amount) }),
+          }))]}
+          value={replacesChoice} onChange={(event) => { setReplacesId(event.currentTarget.value); setFailure(null) }} data-test-subj="einvoice-new-replaces" />
+        {replacesRefusal?.einvoiceId && onOpen && (
+          <Anchor component="button" type="button" size="sm" onClick={() => onOpen(replacesRefusal.einvoiceId)} data-test-subj="einvoice-new-replaces-open">
+            {t('einvoicing.detail.open_other')}
+          </Anchor>
+        )}
+      </Stack>
+    )
+  }
+
   const footer = (
     <Group justify="space-between">
       <Button variant="default" onClick={onClose} disabled={busy} data-test-subj="einvoice-new-cancel">{t('einvoicing.cancel')}</Button>
@@ -402,7 +451,8 @@ export default function NewEInvoiceFlyout({ user, onClose, onCreated, onOpen }) 
         </Group>
         <Text size="xs" c="dimmed">{t(`einvoicing.new.source_help.${source}`)}</Text>
       </Stack>
-      <CustomerPicker label={t('einvoicing.columns.customer')} value={customerId} onChange={(id) => setCustomerId(id ? String(id) : '')} data-test-subj="einvoice-new-customer" />
+      <CustomerPicker label={t('einvoicing.columns.customer')} value={customerId} data-test-subj="einvoice-new-customer"
+        onChange={(id) => { setCustomerId(id ? String(id) : ''); setReplacesId('') }} />
       {candidatesList()}
       {selfInvoice && ticketIds.length > 0 && (
         <DecimalInput label={t('einvoicing.new.unit_price')} description={t('einvoicing.new.unit_price_help')} unit="€/kg" value={unitPrice}
@@ -416,6 +466,7 @@ export default function NewEInvoiceFlyout({ user, onClose, onCreated, onOpen }) 
             errors={lineErrors} disabled={busy} />
         </>
       )}
+      {replacesField()}
       <Group gap="md" align="flex-start" wrap="wrap">
         {!selfBilled && (
           <NativeSelect miw={200} label={t('einvoicing.fields.document_type')} description={t(`einvoicing.document_type_help.${documentType}`)}
@@ -440,7 +491,7 @@ export default function NewEInvoiceFlyout({ user, onClose, onCreated, onOpen }) 
         <Textarea label={t('einvoicing.new.override')} description={`${t('einvoicing.new.override_help')} ${t('credits.no_personal_data')}`} autosize minRows={2}
           maxLength={REASON_MAX} value={override} onChange={(event) => setOverride(event.currentTarget.value)} data-test-subj="einvoice-new-override" />
       )}
-      {failure && (
+      {failure && !replacesRefusal && (
         <ErrorAlert error={failure.text} data-test-subj="einvoice-new-error">
           {failure.details?.length > 0 && <List size="sm" listStyleType="none">{failure.details.map((text, index) => <List.Item key={index}>{text}</List.Item>)}</List>}
           {failure.code === 'already_certified' && !canOverride && <Text size="sm">{t('einvoicing.new.override_admins')}</Text>}

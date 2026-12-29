@@ -129,6 +129,9 @@ test.describe('Prezzo delle pesate', () => {
     const line = row(page, 'e2e-W5')
     await openRowMenu(line)
     await page.getByRole('menuitem', { name: /Rigenera link pubblico|Reissue public link/ }).click()
+    const confirm = page.locator('[data-test-subj="confirm-modal"]')
+    await expect(confirm).toContainText(/il PIN viene cancellato|the PIN is deleted/)
+    await confirm.locator('[data-test-subj="confirmModalConfirmButton"]').click()
     await expect(page.locator('body')).toContainText(/Link pubblico rigenerato|Public link reissued/)
 
     const after = await tokenOf()

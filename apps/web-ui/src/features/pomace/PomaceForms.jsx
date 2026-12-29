@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { FileInput, NativeSelect, Stack, Text, TextInput } from '@mantine/core'
-import { ApiError, apiFetch } from '../../lib/api'
+import { ApiError, apiFetch, fetchAll } from '../../lib/api'
 import { formatKg, millToday } from '../../lib/format'
 import { DateField, DecimalInput, ErrorAlert, Notice } from '../../ui'
 import FormPanel from '../byproducts/FormPanel'
@@ -97,13 +97,12 @@ export function ReturnModal({ onClose, onSaved }) {
   const amount = parseKg(kg)
 
   useEffect(() => {
-    let alive = true
-    apiFetch(`${POMACE.partite}?customer_keeps=true&page_size=100`).then((data) => {
-      if (!alive) return
-      setPartite(data.results)
-      if (data.results[0]) setTicketId(String(data.results[0].ticket_id))
-    }).catch((err) => { if (alive) setLoadError(errorText(err, 'pomace.return.load_failed')) })
-    return () => { alive = false }
+    const request = new AbortController()
+    fetchAll(`${POMACE.partite}?customer_keeps=true`, { signal: request.signal }).then((rows) => {
+      setPartite(rows)
+      if (rows[0]) setTicketId(String(rows[0].ticket_id))
+    }).catch((err) => { if (err?.name !== 'AbortError') setLoadError(errorText(err, 'pomace.return.load_failed')) })
+    return () => request.abort()
   }, [])
 
   const selected = (partite || []).find((row) => String(row.ticket_id) === ticketId)

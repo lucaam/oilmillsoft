@@ -6,18 +6,19 @@ import { apiFetch, describeError } from '../../lib/api'
 import OnlineOnly from '../../offline/OnlineOnly'
 import { ErrorAlert, notify } from '../../ui'
 
-// One cultivar: rename, turn off (it stays on the weighings that have it), delete (only one
-// that no weighing uses: the server answers 409 cultivar_in_use otherwise).
+// One cultivar: rename (the new name shows on every weighing that has it, so it asks first), or
+// create a new one and turn this off; turn off (it stays on its weighings); delete (only one no
+// weighing uses). The server answers 409 cultivar_in_use to the rename or the delete of a used one.
 function CultivarRow({ cultivar, onChanged }) {
   const { t } = useTranslation()
   const [name, setName] = useState(cultivar.name)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(null)
-  const [confirming, setConfirming] = useState(false)
+  const [confirming, setConfirming] = useState(null) // 'rename' | 'delete'
   const clean = name.trim()
   const renamed = clean !== '' && clean !== cultivar.name
 
-  const run = async (request, fallbackKey, doneKey) => {
+  const run = async (request, fallbackKey, doneKey, inUseKey) => {
     setBusy(true)
     setError(null)
     try {
@@ -25,12 +26,21 @@ function CultivarRow({ cultivar, onChanged }) {
       notify.success(t(doneKey, { name: clean || cultivar.name }))
       await onChanged()
     } catch (failure) {
-      setError(describeError(failure, t(fallbackKey)))
+      setError(inUseKey && failure?.code === 'cultivar_in_use' ? t(inUseKey, { name: cultivar.name }) : describeError(failure, t(fallbackKey)))
     } finally {
       setBusy(false)
     }
   }
   const patch = (body) => apiFetch(`/cultivars/${cultivar.id}/`, { method: 'PATCH', body })
+  const replace = () => run(async () => {
+    await apiFetch('/cultivars/', { method: 'POST', body: { name: clean } })
+    try {
+      await patch({ is_active: false })
+    } catch (failure) {
+      await onChanged() // the new one exists: the list shows it
+      throw failure
+    }
+  }, 'provenance.cultivars.replace_failed', 'provenance.cultivars.replaced')
 
   return (
     <Stack gap={4} data-test-subj={`cultivar-row-${cultivar.id}`}>
@@ -41,15 +51,15 @@ function CultivarRow({ cultivar, onChanged }) {
           value={name}
           maxLength={80}
           onChange={(event) => setName(event.currentTarget.value)}
-          disabled={busy}
+          disabled={busy || confirming === 'rename'}
           data-test-subj={`cultivar-name-${cultivar.id}`}
         />
         <OnlineOnly showReason={false}>
           <ActionIcon
             variant="light"
             aria-label={t('provenance.cultivars.rename')}
-            disabled={!renamed || busy}
-            onClick={() => run(() => patch({ name: clean }), 'provenance.cultivars.save_failed', 'provenance.cultivars.renamed')}
+            disabled={!renamed || busy || confirming !== null}
+            onClick={() => setConfirming('rename')}
             data-test-subj={`cultivar-rename-${cultivar.id}`}
           >
             <IconDeviceFloppy size={18} />
@@ -60,18 +70,39 @@ function CultivarRow({ cultivar, onChanged }) {
             variant="subtle"
             color="red"
             aria-label={t('provenance.cultivars.delete')}
-            disabled={busy || confirming}
-            onClick={() => setConfirming(true)}
+            disabled={busy || confirming !== null}
+            onClick={() => setConfirming('delete')}
             data-test-subj={`cultivar-delete-${cultivar.id}`}
           >
             <IconTrash size={18} />
           </ActionIcon>
         </OnlineOnly>
       </Group>
-      {confirming && (
+      {confirming === 'rename' && (
+        <Stack gap="xs">
+          <Text size="sm" data-test-subj={`cultivar-rename-question-${cultivar.id}`}>{t('provenance.cultivars.rename_question', { name: cultivar.name })}</Text>
+          <Group gap="xs">
+            <Button size="xs" variant="default" onClick={() => { setConfirming(null); setError(null) }} disabled={busy} data-test-subj={`cultivar-rename-cancel-${cultivar.id}`}>
+              {t('common.cancel')}
+            </Button>
+            <Button size="xs" variant="light" loading={busy} onClick={replace} data-test-subj={`cultivar-replace-${cultivar.id}`}>
+              {t('provenance.cultivars.replace')}
+            </Button>
+            <Button
+              size="xs"
+              loading={busy}
+              onClick={() => run(() => patch({ name: clean }), 'provenance.cultivars.save_failed', 'provenance.cultivars.renamed', 'provenance.cultivars.rename_in_use')}
+              data-test-subj={`cultivar-rename-confirm-${cultivar.id}`}
+            >
+              {t('provenance.cultivars.rename_confirm')}
+            </Button>
+          </Group>
+        </Stack>
+      )}
+      {confirming === 'delete' && (
         <Group gap="xs">
           <Text size="sm">{t('provenance.cultivars.delete_confirm', { name: cultivar.name })}</Text>
-          <Button size="xs" variant="default" onClick={() => setConfirming(false)} disabled={busy} data-autofocus data-test-subj={`cultivar-delete-cancel-${cultivar.id}`}>
+          <Button size="xs" variant="default" onClick={() => setConfirming(null)} disabled={busy} data-autofocus data-test-subj={`cultivar-delete-cancel-${cultivar.id}`}>
             {t('common.cancel')}
           </Button>
           <Button
@@ -79,8 +110,9 @@ function CultivarRow({ cultivar, onChanged }) {
             color="red"
             loading={busy}
             onClick={async () => {
-              await run(() => apiFetch(`/cultivars/${cultivar.id}/`, { method: 'DELETE' }), 'provenance.cultivars.delete_failed', 'provenance.cultivars.deleted')
-              setConfirming(false)
+              await run(() => apiFetch(`/cultivars/${cultivar.id}/`, { method: 'DELETE' }), 'provenance.cultivars.delete_failed', 'provenance.cultivars.deleted',
+                'provenance.cultivars.delete_in_use')
+              setConfirming(null)
             }}
             data-test-subj={`cultivar-delete-confirm-${cultivar.id}`}
           >

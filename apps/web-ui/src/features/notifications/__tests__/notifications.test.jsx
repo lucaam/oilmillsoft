@@ -172,7 +172,7 @@ describe('NotifyActions', () => {
     fireEvent.click(await screen.findByTestId('confirmModalConfirmButton'))
     const toast = await screen.findByTestId('toast')
     expect(toast).toHaveTextContent('Avviso non inviato')
-    expect(toast).toHaveTextContent('Canale non abilitato in Amministrazione')
+    expect(toast).toHaveTextContent('Canale non abilitato in Configurazione')
     expect(toast).toHaveAttribute('data-toast-color', 'yellow')
   })
 

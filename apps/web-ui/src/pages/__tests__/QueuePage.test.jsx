@@ -136,6 +136,7 @@ beforeEach(() => {
       statusRequests.push({ id: Number(transition[1]), body: JSON.parse(options.body), key: options.headers?.['Idempotency-Key'] ?? null })
       if (statusAnswers.length > 0) {
         const answer = statusAnswers.shift()
+        if (answer.until) await answer.until
         return reply(answer.body, answer.status)
       }
       if (failStatus) return reply({ detail: 'boom' }, failStatus)
@@ -242,6 +243,20 @@ describe('QueuePage board', () => {
       undo: { endpoint: '/queue-tickets/undo/', method: 'POST', body: { event_id: 501 } },
     }))
     expect(millingStart.beforeStart).toHaveBeenCalledWith(expect.objectContaining({ id: 12, status: 'queued' }))
+  })
+
+  it('drops the undo of an earlier action as soon as a new one starts: "Annulla" never undoes the older one', async () => {
+    let answer
+    const until = new Promise((resolve) => { answer = resolve })
+    statusAnswers = [{ status: 200, until, body: { status: 'milling', ticket_id: 12, event_id: 502, already_applied: false } }]
+    undoStore.setLastAction({ type: 'enqueue', page: 'queue', description: 'Annulla l\'accodamento', undo: { endpoint: '/queue-tickets/undo/', method: 'POST', body: { event_id: 400 } } })
+    const { card } = await renderQueue()
+    fireEvent.click(within(card('C0022')).getByTestId('queue-action-milling'))
+    await waitFor(() => expect(statusRequests).toHaveLength(1))
+    // the start is on its way: the enqueue's undo is gone, and the start's is not there yet
+    expect(undoStore.getLastAction()).toBeNull()
+    answer()
+    await waitFor(() => expect(undoStore.getLastAction()).toMatchObject({ undo: { body: { event_id: 502 } } }))
   })
 
   it('shows a refused transition on its card and registers no undo', async () => {

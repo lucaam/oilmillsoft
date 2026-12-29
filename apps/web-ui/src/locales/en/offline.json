@@ -185,7 +185,8 @@
       "invalid_setup_code": "Invalid setup code: it is in the backend log at startup.",
       "bootstrap_failed": "The first account could not be created: try again.",
       "credit_has_payments": "The partita has payments allocated: the office removes the allocations first.",
-      "link_gone": "Link expired or revoked: ask the office for a new receipt."
+      "link_gone": "Link expired or revoked: ask the office for a new receipt.",
+      "idempotency_in_progress": "The same request is still being processed: try again in a few seconds."
     },
     "errors": {
       "uncertain": "no answer in time: the operation may have been applied, check before trying again",
