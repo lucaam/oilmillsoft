@@ -532,7 +532,7 @@ def test_the_feature_url_modules_are_included_before_the_router():
         assert str(resolvers[position].pattern) == "api/v1/"
         # the owner packages fill them (wave D onwards): a list of routes relative to /api/v1/
         assert isinstance(importlib.import_module(f"oilmill.views.{module}").urlpatterns, list)
-    # the modules of Phase 2 waves A-D; wave E adds its own (test_seams_credits_stock_compliance)
+    # the modules of Phase 2 waves A-D; wave E adds its own (test_hooks_credits_stock_compliance)
     assert set(urls.FEATURE_URL_MODULES) >= {"provenance", "pricing", "receipts", "portal", "molenda", "campaign_stats", "notices"}
 
 
