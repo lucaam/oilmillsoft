@@ -37,7 +37,7 @@
     "member_price": "Member price",
     "non_member_price": "Non-member price",
     "queue_title": "Queue, archive and history",
-    "queue_description": "Partite closed more than 2 days ago move to the queue archive.",
+    "queue_description": "Batches collected more than 2 days ago move to the queue archive.",
     "auto_enqueue": "Queue validated weighings automatically",
     "auto_enqueue_help": "Validated weighings enter the queue by themselves, in validation order.",
     "archived_mode": "Archive: rule",
@@ -56,6 +56,14 @@
     "max_cards_help": "Upper bound: the grid adapts to keep the QR codes readable from the TV.",
     "carousel_seconds": "Rotation interval",
     "operational_save": "Save operational settings",
-    "fields_invalid": "Some values are not valid: fix the marked fields."
+    "fields_invalid": "Some values are not valid: fix the marked fields.",
+    "partita_join_mode": "Later weighings of the same customer",
+    "partita_join_mode_help": "Whether they join the customer's batch still in the queue, when queued by hand or automatically.",
+    "partita_join_same_day": "Into the batch of the same day, by themselves",
+    "partita_join_ask": "Ask the operator (the automatic queuing makes a new batch)",
+    "partita_join_never": "Always into a new batch",
+    "yield_warning_min": "Lowest expected yield",
+    "yield_warning_max": "Highest expected yield",
+    "yield_warning_help": "Outside these yields recording the oil warns, without blocking it. Blank: no bound."
   }
 }

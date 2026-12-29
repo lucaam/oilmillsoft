@@ -31,13 +31,19 @@ const OPERATIONAL_FIELDS = {
   archived_view_mode: 'days',
   archived_view_limit: '30',
   auto_enqueue_validated_weighings: false,
+  partita_join_mode: 'same_day',
   public_queue_carousel_enabled: true,
   public_queue_max_cards_per_page: '12',
   public_queue_carousel_seconds: '15',
-  // kg per litre and the expected yield % (blank: none)
+  // kg per litre, the expected yield % and the bounds outside which a recorded oil warns (blank: none)
   oil_density_kg_per_l: '0.9160',
   expected_yield_percent: '',
+  yield_warning_min_percent: '',
+  yield_warning_max_percent: '',
 }
+// a blank one is a choice (no warning, no bound), not a blank to refuse
+const OPTIONAL_DECIMAL_FIELDS = ['expected_yield_percent', 'yield_warning_min_percent', 'yield_warning_max_percent']
+const JOIN_MODES = ['same_day', 'ask', 'never']
 // Kilos, euros and minutes are decimals: sent as the typed string (never a float), integers
 // as numbers. A blank field is sent blank so the server refuses it: it used to become 0
 // (e.g. a price of 0 €/kg or a milling capacity of 0).
@@ -52,8 +58,7 @@ const INTEGER_FIELDS = [
 ]
 
 function toPayloadValue(key, value) {
-  // no expected yield is a choice (no warning), not a blank to refuse
-  if (key === 'expected_yield_percent') return apiDecimal(value) === '' ? null : apiDecimal(value)
+  if (OPTIONAL_DECIMAL_FIELDS.includes(key)) return apiDecimal(value) === '' ? null : apiDecimal(value)
   if (DECIMAL_FIELDS.includes(key)) return apiDecimal(value)
   if (INTEGER_FIELDS.includes(key)) return apiDecimal(value) === '' ? '' : Number(apiDecimal(value))
   return value
@@ -345,6 +350,8 @@ export default function SettingsPage({ user, refreshUser }) {
                     {decimalField('expected_kg_per_day', t('settings.expected_kg_per_day'), { unit: t('settings.kg_per_day_unit') })}
                     {decimalField('oil_density_kg_per_l', t('oil.settings_density'), { unit: 'kg/L', description: t('oil.settings_density_help'), testSubj: 'settings-oil-density' })}
                     {decimalField('expected_yield_percent', t('oil.settings_expected_yield'), { unit: '%', description: t('oil.settings_expected_yield_help'), testSubj: 'settings-expected-yield' })}
+                    {decimalField('yield_warning_min_percent', t('settings.yield_warning_min'), { unit: '%', description: t('settings.yield_warning_help'), testSubj: 'settings-yield-warning-min' })}
+                    {decimalField('yield_warning_max_percent', t('settings.yield_warning_max'), { unit: '%', testSubj: 'settings-yield-warning-max' })}
                   </SimpleGrid>
                 </Section>
 
@@ -363,6 +370,15 @@ export default function SettingsPage({ user, refreshUser }) {
                     checked={appSettings.auto_enqueue_validated_weighings}
                     onChange={(event) => setApp('auto_enqueue_validated_weighings', event.currentTarget.checked)}
                     data-test-subj="settings-auto-enqueue"
+                  />
+                  <NativeSelect
+                    label={t('settings.partita_join_mode')}
+                    description={t('settings.partita_join_mode_help')}
+                    value={appSettings.partita_join_mode}
+                    onChange={(event) => setApp('partita_join_mode', event.currentTarget.value)}
+                    error={appFieldErrors.partita_join_mode || null}
+                    data={JOIN_MODES.map((mode) => ({ value: mode, label: t(`settings.partita_join_${mode}`) }))}
+                    data-test-subj="settings-partita-join-mode"
                   />
                   <SimpleGrid cols={{ base: 1, sm: 2 }}>
                     <NativeSelect

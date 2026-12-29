@@ -30,6 +30,9 @@ const APP_SETTINGS = {
   public_queue_carousel_seconds: 15,
   oil_density_kg_per_l: '0.9160',
   expected_yield_percent: null,
+  yield_warning_min_percent: '8.00',
+  yield_warning_max_percent: '30.00',
+  partita_join_mode: 'same_day',
 }
 const WEIGHING_SETTINGS = { id: 1, box_tare_kg: '5.500', single_box_weight_limit_kg: '150.000' }
 
@@ -109,12 +112,51 @@ describe('SettingsPage, the mill settings', () => {
       public_queue_carousel_seconds: 15,
       oil_density_kg_per_l: '0.9160',
       expected_yield_percent: null,
+      yield_warning_min_percent: '8.00',
+      yield_warning_max_percent: '30.00',
+      partita_join_mode: 'same_day',
     })
     await waitFor(() => expect(undoStore.getLastAction()).toMatchObject({
       type: 'appsettings_patch',
       page: 'settings',
       undo: { endpoint: '/app-settings/', method: 'PATCH', body: { milling_capacity: 2, member_price_per_kg: '0.30' } },
     }))
+  })
+
+  it('saves how later weighings join a partita and the yield bounds, a blank bound as none', async () => {
+    renderPage()
+    const save = screen.getByTestId('settings-operational-save')
+    await waitFor(() => expect(save).toBeEnabled())
+    const mode = screen.getByTestId('settings-partita-join-mode')
+    expect(mode).toHaveValue('same_day')
+    expect([...mode.options].map((option) => option.value)).toEqual(['same_day', 'ask', 'never'])
+    expect(screen.getByTestId('settings-yield-warning-min')).toHaveValue('8.00')
+    expect(screen.getByTestId('settings-yield-warning-max')).toHaveValue('30.00')
+
+    fireEvent.change(mode, { target: { value: 'ask' } })
+    fireEvent.change(screen.getByTestId('settings-yield-warning-min'), { target: { value: '9,5' } })
+    fireEvent.change(screen.getByTestId('settings-yield-warning-max'), { target: { value: '' } })
+    fireEvent.click(save)
+    await waitFor(() => expect(writes('PATCH', '/app-settings/')).toHaveLength(1))
+    expect(writes('PATCH', '/app-settings/')[0].body).toMatchObject({
+      partita_join_mode: 'ask', yield_warning_min_percent: '9.5', yield_warning_max_percent: null,
+    })
+    await waitFor(() => expect(undoStore.getLastAction()).toMatchObject({
+      undo: { body: { partita_join_mode: 'same_day', yield_warning_min_percent: '8.00', yield_warning_max_percent: '30.00' } },
+    }))
+  })
+
+  it('shows the refusal of a yield bound under it', async () => {
+    answers['PATCH /app-settings/'] = () => json({ yield_warning_max_percent: ['Assicurati che questo valore sia minore o uguale a 100.'] }, 400)
+    renderPage()
+    const save = screen.getByTestId('settings-operational-save')
+    await waitFor(() => expect(save).toBeEnabled())
+    const highest = screen.getByTestId('settings-yield-warning-max')
+    fireEvent.change(highest, { target: { value: '130' } })
+    fireEvent.click(save)
+    await waitFor(() => expect(highest).toHaveAttribute('aria-invalid', 'true'))
+    expect(screen.getByText(/minore o uguale a 100/)).toBeInTheDocument()
+    expect(screen.getByTestId('settings-yield-warning-min')).not.toHaveAttribute('aria-invalid', 'true')
   })
 
   it('sends a blank price blank, so the server refuses it, and shows the refusal', async () => {
