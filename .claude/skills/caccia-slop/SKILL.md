@@ -18,7 +18,7 @@ Ambito: `$ARGUMENTS` (primo argomento `backend` o `frontend`, poi i percorsi; se
 
 La misura è il costo per chi legge e mantiene, non il gusto.
 
-La skill **non modifica nulla**: produce un report. Le correzioni le fa `refactor-backend`, `frontend-mantine` o `migrazione-pagina`, con la skill `refactor-sicuro`.
+La skill **non modifica nulla**: produce un report. Le correzioni le fa `refactor-backend`, `frontend-mantine` o `refactor-frontend`, con la skill `refactor-sicuro`.
 
 ## Procedura
 1. **Misura** l'area con gli script, prima di leggere. I numeri servono a scegliere dove guardare e a confrontare prima e dopo:
@@ -49,7 +49,7 @@ La skill **non modifica nulla**: produce un report. Le correzioni le fa `refacto
 | B7 | Messaggi d'errore e `detail` prolissi, con citazioni normative | F7 | Slop React: `useEffect` per stato derivato o eventi, stato duplicato, `useMemo`/`useCallback` rituali, `catch` che ingoiano, `fetch` fuori da `src/lib/api.js`, `new Date()` sparso, `NumberInput` per quantità, `toFixed` per mostrare, testo senza `t()` |
 | B8 | Test che non verificano niente, che verificano l'implementazione, o file di test organizzati per storia (`test_wave_*`, `*_fix_round*`) | F8 | Codice morto JS: export non usati, file non importati, chiavi di traduzione non usate |
 | | | F9 | `data-test-subj` rimosso o rinominato: rompe il contratto con gli E2E (≈2.600 riferimenti). È sempre ALTO |
-| | | F10 | Pagina migrata che importa ancora `@elastic/eui`, o pagina che mescola le due librerie |
+| | | F10 | Import di `@elastic/eui`, `@emotion/*` o `moment`: dopo il pacchetto P10 del redesign devono restare zero; prima, una pagina migrata che li importa ancora |
 | | | F11 | Test vitest che non verificano niente: snapshot enormi, assert sull'implementazione, `findBy` con timeout allungati |
 
 ## Eccezioni da tenere (non sono slop)

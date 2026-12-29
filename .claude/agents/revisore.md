@@ -60,7 +60,7 @@ Cerchi bug reali, regressioni e violazioni delle invarianti; lo stile non è aff
     - undo solo dopo `ok`; testi con `t()` e chiavi in `it` ed `en`;
     - nessun doppio submit; cleanup di effetti, websocket e intervalli;
     - `data-test-subj` stabili;
-    - una pagina migrata a Mantine non importa `@elastic/eui`.
+    - nessun import di `@elastic/eui`, `@emotion/*` o `moment` (dopo il pacchetto P10 non esistono più; prima, una pagina migrata non li importa).
 13. **PWA e notifiche push**, solo se il diff tocca service worker, manifest, sottoscrizioni push o il loro invio:
     - il service worker non mette mai in cache né intercetta `/api/`, `/ws/`, `/admin/`, `/static/`, `/media/` (tranne `/media/branding/`), `/healthz` e `/manuale/`;
     - `skipWaiting` solo su conferma dell'utente e con la coda di invio offline ferma;
