@@ -1265,3 +1265,65 @@ describe('the measure of a milling without an estimate', { timeout: 20_000 }, ()
     expect(posts(calls)[0].body).toEqual({ container_id: 2, kind: 'production', m3: '2.5', milling_batch_id: 4 })
   })
 })
+
+describe('a new version of the spreading rules', { timeout: 20_000 }, () => {
+  const national = { id: 1, region: 'national', name: 'Nazionale L. 574/1996', valid_from: '1996-11-27', valid_to: null, av_traditional_m3_ha: '50.000',
+    av_continuous_m3_ha: '80.000', av_mixed_m3_ha: '50.000', wet_pomace_traditional_m3_ha: null, wet_pomace_continuous_m3_ha: null, notice_lead_days: 30,
+    storage_max_days: 30, year_mode: 'rolling_365', year_start_month: null, year_start_day: null, source_title: 'L. 574/1996',
+    source_url: 'https://www.normattiva.it/l574', verified: false, notes: 'Scelta prudente' }
+  const rules = { spreading_region: 'national', av_storage_warning_days: 25, updated_at: null, updated_by_username: null }
+
+  it('the administrator adds one from the region\'s latest, and the list reloads', async () => {
+    let reads = 0
+    const calls = server({
+      'GET /admin-policy/spreading/': rules,
+      'GET /spreading/rule-sets/': () => {
+        reads += 1
+        return reads === 1 ? [national] : [{ ...national, id: 2, valid_from: '2027-07-01', av_continuous_m3_ha: '60.000' }, { ...national, valid_to: '2027-06-30' }]
+      },
+      'POST /spreading/rule-sets/': [{ ...national, id: 2, valid_from: '2027-07-01', av_continuous_m3_ha: '60.000' }, 201],
+    })
+    wrap(<SpreadingPolicyPanel user={admin} />)
+    fireEvent.click(await screen.findByTestId('policy-spreading-version-new'))
+    const flyout = await screen.findByTestId('policy-spreading-version-flyout')
+    expect(within(flyout).getByTestId('policy-spreading-version-name')).toHaveValue('Nazionale L. 574/1996')
+    expect(within(flyout).getByTestId('policy-spreading-version-av_continuous_m3_ha')).toHaveValue('80.000')
+    expect(within(flyout).getByTestId('policy-spreading-version-save')).toBeDisabled() // the day first
+    fireEvent.change(within(flyout).getByTestId('policy-spreading-version-valid_from'), { target: { value: '2027-07-01' } })
+    fireEvent.change(within(flyout).getByTestId('policy-spreading-version-av_continuous_m3_ha'), { target: { value: '60' } })
+    expect(within(flyout).queryByTestId('policy-spreading-version-reason')).toBeNull()
+    fireEvent.click(within(flyout).getByTestId('policy-spreading-version-save'))
+    await waitFor(() => expect(posts(calls)).toHaveLength(1))
+    expect(posts(calls)[0]).toMatchObject({ method: 'POST', path: '/spreading/rule-sets/' })
+    expect(posts(calls)[0].headers['Idempotency-Key']).toMatch(/^[0-9a-f-]{36}$/)
+    expect(posts(calls)[0].body).toEqual({
+      region: 'national', name: 'Nazionale L. 574/1996', valid_from: '2027-07-01', notice_lead_days: 30, storage_max_days: 30,
+      av_traditional_m3_ha: '50.000', av_continuous_m3_ha: '60', av_mixed_m3_ha: '50.000', wet_pomace_traditional_m3_ha: null,
+      wet_pomace_continuous_m3_ha: null, year_mode: 'rolling_365', source_title: 'L. 574/1996', source_url: 'https://www.normattiva.it/l574', notes: '',
+    })
+    expect(await toastWith('Regole «Nazionale L. 574/1996» in vigore dal 2027-07-01')).toHaveAttribute('data-toast-color', 'green')
+    await waitFor(() => expect(screen.getByTestId('policy-spreading-rule-sets')).toHaveTextContent('2027-07-01'))
+    expect(reads).toBe(2)
+  })
+
+  it('a version from a past day needs a reason; a refused field shows under it; the office adds none', async () => {
+    const calls = server({
+      'GET /admin-policy/spreading/': rules, 'GET /spreading/rule-sets/': [national],
+      'POST /spreading/rule-sets/': [{ detail: 'x', code: 'rule_set_not_after_previous', field: 'valid_from', previous_valid_from: '1996-11-27' }, 409],
+    })
+    const { unmount } = wrap(<SpreadingPolicyPanel user={admin} />)
+    fireEvent.click(await screen.findByTestId('policy-spreading-version-new'))
+    const flyout = await screen.findByTestId('policy-spreading-version-flyout')
+    fireEvent.change(within(flyout).getByTestId('policy-spreading-version-valid_from'), { target: { value: '1990-01-01' } })
+    expect(within(flyout).getByTestId('policy-spreading-version-save')).toBeDisabled()
+    fireEvent.change(within(flyout).getByTestId('policy-spreading-version-reason'), { target: { value: 'Delibera ritrovata in archivio' } })
+    fireEvent.click(within(flyout).getByTestId('policy-spreading-version-save'))
+    expect(await within(flyout).findByText('La nuova versione deve iniziare dopo l\'ultima della regione (dal 1996-11-27).')).toBeInTheDocument()
+    expect(within(flyout).queryByTestId('policy-spreading-version-error')).toBeNull()
+    expect(posts(calls)[0].body).toMatchObject({ valid_from: '1990-01-01', reason: 'Delibera ritrovata in archivio' })
+    unmount()
+    wrap(<SpreadingPolicyPanel user={office} />)
+    expect(await screen.findByTestId('policy-spreading-rule-set-national')).toBeInTheDocument()
+    expect(screen.queryByTestId('policy-spreading-version-new')).toBeNull()
+  })
+})
