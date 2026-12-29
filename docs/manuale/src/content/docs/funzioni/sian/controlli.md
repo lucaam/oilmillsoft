@@ -18,11 +18,8 @@ Ogni controllo è un **Blocco** o un **Avviso**:
 
 - un **Blocco** esclude la riga dalla conferma o dal file finché non la correggi;
 - un **Avviso** si accetta con una spunta nella conferma. L'accettazione resta nello storico
-  della riga con il tuo nome, per i giorni di conservazione dei
-  [Movimenti](/manuale/funzioni/controllo/movimenti/#conservazione) (30 di default).
-
-Nella riga ogni controllo fallito ha la sua spiegazione e, dove serve, il pulsante che lo
-risolve: **Imposta il codice soggetto**, **Usa il codice ...**, **Apri le botti**.
+  della riga con il tuo nome, per i giorni di conservazione del
+  [Registro attività](/manuale/funzioni/controllo/registro-attivita/#conservazione) (30 di default).
 
 <!-- screenshot: sian-controlli-riga | /sian_registry?tab=drafts | admin | I controlli di una bozza con un blocco e un avviso -->
 
@@ -33,6 +30,21 @@ risolve: **Imposta il codice soggetto**, **Usa il codice ...**, **Apri le botti*
 | Eseguire i controlli (**Verifica**) | Sì | Sì | Sì |
 | Accettare gli avvisi alla conferma | Sì | Sì | Secondo la regola **Chi conferma** |
 | Cambiare la gravità dei controlli configurabili | Sì | Sì | No |
+
+## Leggere i controlli di una riga
+
+1. Apri la riga del registro. La sezione **Controlli** elenca i controlli dell'ultima verifica. Se
+   compare "Controlli non ancora eseguiti: premi «Verifica».", premi **Verifica**.
+2. Leggi i controlli non superati, in testa: ognuno ha la gravità (**Blocco** o **Avviso**), il nome,
+   il messaggio del programma e i dettagli, per esempio i kg mancanti o i giorni di ritardo.
+3. Per sapere cosa verifica un controllo, passa con il mouse sopra l'icona **Cosa verifica il
+   controllo** accanto al nome: la spiegazione compare in un riquadro.
+4. Se il controllo ha il pulsante che lo risolve, premilo: **Imposta il codice soggetto**, **Usa il
+   codice ...** oppure **Apri le botti**.
+
+Sotto, **Controlli superati: N** elenca i controlli passati. La stessa icona compare accanto a ogni
+avviso da accettare nella finestra di conferma. La spiegazione nell'icona è breve e senza le fonti:
+le fonti di ogni controllo sono nelle tabelle di questa pagina.
 
 ## Controlli fissi
 
@@ -85,8 +97,8 @@ SIAN**, sezione **Controlli**.
 - **La registrazione tardiva.** Per accettare l'avviso **Termine di registrazione** scegli il
   **Motivo della registrazione tardiva**: **Malfunzionamento del SIAN attestato da AGEA** oppure
   **Altro motivo**, con una **Spiegazione** da 10 a 300 caratteri. Un malfunzionamento attestato
-  da AGEA esclude la responsabilità (guida SIAN v6 §7.1). Motivo e spiegazione restano solo nei
-  [Movimenti](/manuale/funzioni/controllo/movimenti/#conservazione), per i giorni della loro
+  da AGEA esclude la responsabilità (guida SIAN v6 §7.1). Motivo e spiegazione restano solo nel
+  [Registro attività](/manuale/funzioni/controllo/registro-attivita/#conservazione), per i giorni della loro
   conservazione: conserva l'attestazione di AGEA anche fuori dal programma.
 - **Le righe si controllano insieme.** Il controllo della giacenza legge le righe già inviate più
   quelle che stai confermando. Un T6 confermato da solo mentre la sua T0B è ancora in bozza è

@@ -9,7 +9,7 @@ sidebar:
 
 La pagina **Regole amministrative** raccoglie le regole che l'ufficio applica: tetti, politiche, ruoli e termini. Per ogni area del programma decidi se una situazione dà un avviso, chiede una conferma con un motivo o blocca l'operazione, e chi può fare le operazioni delicate. La usano gli amministratori: **Superuser** e **Amministratore**.
 
-Dal menu apri **Regole amministrative**. La pagina è `/admin_policies`.
+Dal menu, in **Sistema**, apri **Regole amministrative**. La pagina è `/admin_policies`.
 
 <!-- screenshot: admin-policies-conformita | /admin_policies | admin | La scheda Conformità con le soglie di legge -->
 
@@ -34,7 +34,7 @@ L'ufficio non apre la pagina, ma il programma legge le regole per lui: per esemp
 
 Ogni scheda mostra chi l'ha modificata per ultimo e quando, per esempio "Ultima modifica ... di ...". Finché nessuno l'ha toccata compare "Valori predefiniti, mai modificati".
 
-La nuova regola vale dalla richiesta successiva, per tutti. Ogni salvataggio scrive nei [Movimenti](/manuale/funzioni/controllo/movimenti/) l'evento **Regole amministrative modificate** con la sezione e i valori prima e dopo. È l'unica storia delle regole e dura quanto la conservazione dei Movimenti (30 giorni di default): dopo, delle regole resta solo il valore attuale.
+La nuova regola vale dalla richiesta successiva, per tutti. Ogni salvataggio scrive nel [Registro attività](/manuale/funzioni/controllo/registro-attivita/) l'evento **Regole amministrative modificate** con la sezione e i valori prima e dopo. È l'unica storia delle regole e dura quanto la conservazione del Registro attività (30 giorni di default): dopo, delle regole resta solo il valore attuale.
 
 :::note
 Una regola del frantoio può essere più prudente della legge, mai meno. Per esempio il tetto di autoconsumo può abbassare la soglia di legge, non alzarla. I valori di legge sono le [Soglie normative](/manuale/amministrazione/soglie-normative/).
@@ -87,7 +87,7 @@ Le regole del deposito: la destinazione proposta a fine molitura, le botti con p
 | **Botti con più proprietari** | **Avvisa** | Oppure **Blocca**: una botte non riceve olio di un secondo proprietario. |
 | **Botti con olio di provenienza diversa (BIO, DOP/IGP)** | **Chiedi conferma** | Oppure **Avvisa soltanto**. |
 | **La molenda va sempre in una botte del frantoio** | acceso | Acceso, la molenda chiede una botte: senza, non avrebbe né movimento di giacenza né registrazione SIAN. |
-| **Frantoio in zona senza banda larga (7 giorni, guida SIAN §7.3)** | spento | Acceso, il termine di registrazione SIAN passa da 6 a 7 giorni. Oltre il termine la registrazione è tardiva e chiede un motivo. |
+| **Frantoio in zona senza banda larga (7 giorni)** (guida SIAN §7.3) | spento | Acceso, il termine di registrazione SIAN passa da 6 a 7 giorni. Oltre il termine la registrazione è tardiva e chiede un motivo. |
 | **Possono rettificare** | **Solo gli amministratori** | Vedi [I ruoli configurabili](#i-ruoli-configurabili). |
 
 ## Crediti e incassi
@@ -150,7 +150,7 @@ Chi conferma le registrazioni, i quattro occhi, i controlli e l'esportazione. Ne
 | Controlli | per controllo | I controlli di integrità sono fissi; gli altri si configurano come blocco o avviso. |
 | **Formato del file** | `provisional_csv_v0` | Il formato provvisorio, finché non arriva il tracciato ufficiale. |
 | **Codice dello stabilimento** | vuoto | Lettere, cifre, `-` `/` `_`; al massimo 20. |
-| **CUAA del frantoio** | vuoto | 16 caratteri (codice fiscale) o 11 cifre (partita IVA). Nei Movimenti resta solo «impostato». |
+| **CUAA del frantoio** | vuoto | 16 caratteri (codice fiscale) o 11 cifre (partita IVA). Nel Registro attività resta solo «impostato». |
 | **Origine predefinita** | 1 | La macro-area SIAN dell'olio senza provenienza indicata (1: Italia). |
 
 I codici delle operazioni SIAN non sono in questa scheda: li modifica solo il superuser dalla pagina del [Registro SIAN](/manuale/funzioni/sian/registro/).
@@ -164,7 +164,7 @@ Due riquadri, **Sottoprodotti** e **Sansa**. Funzione: [Sottoprodotti](/manuale/
 | **Vendita di un articolo da verificare** | **Conferma dell'ufficio** | La vendita di un articolo non ancora verificato come sottoprodotto (art. 184-bis D.Lgs. 152/2006). Oppure **Avviso** o **Blocco**: con il blocco l'articolo si vende solo dopo la classificazione. |
 | **Percentuale di sansa dichiarata al SIAN** | vuoto | Dall'anagrafica SIAN dello stabilimento (guida SIAN v6 §6.2.6). Nessun valore predefinito: senza, le bozze della sansa non sono coerenti. |
 | **A chi resta la sansa del conto terzi** | al frantoio | La prassi, da confermare. Una partita può dire altrimenti. Se la sansa del conto terzi si registra con i codici G o TG è una domanda aperta all'ICQRF. |
-| **Valore della sansa** | vuoto | In €/t, facoltativo: serve all'avviso del 5 % del corrispettivo per la sansa lasciata al frantoio (DPR 633/72 art. 11), che oggi nessuna pagina mostra. Mai un blocco. |
+| **Valore della sansa** | vuoto | In €/t, facoltativo: le partite che lasciano al frantoio sansa per più del 5 % del corrispettivo mostrano un avviso informativo (DPR 633/72 art. 11; vedi [Sansa e acque](/manuale/funzioni/sottoprodotti/sansa-e-acque/#lavviso-sul-valore-della-sansa)). Mai un blocco. |
 
 ## Qualità
 
@@ -187,14 +187,40 @@ Le analisi su cui si basa una classificazione, i controlli su laboratorio e pane
 
 ## Spandimento
 
-La regione le cui regole valgono per lo spandimento delle acque di vegetazione e delle sanse umide (L. 574/1996) e l'avviso sullo stoccaggio. Funzione: [Sansa e acque](/manuale/funzioni/sottoprodotti/sansa-e-acque/).
+La regione le cui regole valgono per lo spandimento delle acque di vegetazione e delle sanse umide (L. 574/1996) e l'avviso sullo stoccaggio. Funzione: [Spandimento](/manuale/funzioni/sottoprodotti/spandimento/) e [Sansa e acque](/manuale/funzioni/sottoprodotti/sansa-e-acque/).
 
 | Campo | Default | Cosa decide |
 |---|---|---|
 | **Regione** | **Nessuna (spandimento disattivato)** | Oppure **Nazionale (L. 574/1996)** o una regione con le sue regole. Senza regione lo spandimento è disattivato. |
-| **Avviso sulle acque stoccate dopo (giorni)** | 25 | Oltre il limite di stoccaggio (30 giorni) si apre il punto di riconciliazione. |
+| **Avviso sulle acque stoccate dopo (giorni)** | 25 | Oltre il limite di stoccaggio delle regole della regione, mai più di 30 giorni, si apre il punto di riconciliazione **Acque stoccate oltre il limite**. |
 
-Sotto c'è l'elenco **Regole per regione**, in sola lettura, con i limiti in m³/ha/anno. Le versioni le aggiorna il superuser.
+Sotto c'è l'elenco **Regole per regione**, con ogni versione delle regole: **Regole**, **In vigore dal**, **Limite delle acque** e **Limite delle sanse umide** in m³/ha all'anno, **Preavviso**, **Anno**, **Verificate** e **Note**.
+
+### Aggiungere una versione delle regole regionali
+
+Quando una regione cambia le sue regole, un amministratore aggiunge una versione con la data da cui vale. La versione in vigore finisce il giorno prima della nuova. Una versione salvata non si modifica e non si cancella.
+
+1. In **Regole per regione** premi **Nuova versione**. Si apre **Nuova versione delle regole**, con i valori dell'ultima versione della regione scelta.
+2. In **Regione** scegli la regione: l'elenco propone per nome quelle che hanno già regole, per esempio **Nazionale (L. 574/1996)** e **Campania**, e sotto il campo compare il nome della regione scelta. Scegliendone una il modulo riparte dalla sua ultima versione. Il campo contiene il codice della regione: per una regione nuova scrivi un codice nuovo, al massimo 32 caratteri; finché il programma non ha un nome per quel codice, l'elenco lo mostra così com'è.
+3. Indica la data **In vigore dal**, dopo l'inizio dell'ultima versione della stessa regione.
+4. Scrivi il **Nome** delle regole.
+5. Indica **Preavviso al sindaco (giorni)** e **Stoccaggio massimo delle acque (giorni)**, da 0 a 366.
+6. In **Limiti** indica i m³/ha all'anno: **Acque, ciclo tradizionale**, **Acque, ciclo continuo**, **Acque, ciclo misto**, **Sanse umide, ciclo tradizionale** e **Sanse umide, ciclo continuo**. Un limite vuoto vuol dire nessun limite: lo spandimento di quel materiale da quell'impianto è rifiutato.
+7. Scegli l'**Anno di spandimento**: **Qualsiasi 365 giorni**, oppure **Da un giorno fisso** con il **Giorno d'inizio** e il **Mese d'inizio**.
+8. In **Fonte** scrivi la **Norma o delibera** e l'**Indirizzo della fonte**, che inizia con `http://` o `https://`. Le **Note** sono facoltative.
+9. Se la data **In vigore dal** è passata, scrivi il **Motivo**, almeno 10 caratteri.
+10. Premi **Salva la versione**. Compare "Regole «…» in vigore dal …" e l'elenco si aggiorna.
+
+**Salva la versione** resta disattivato finché mancano la regione, la data, il nome, i giorni, la fonte o il suo indirizzo, il giorno e il mese d'inizio dell'anno fisso, o il motivo per una data passata.
+
+Le regole di una regione nuova valgono dopo che l'hai scelta in **Regione** e hai salvato la scheda. Ogni versione nuova nasce non verificata: **Verificate** dice **No** e, quando è in vigore, la scheda **Spandimento** dei Sottoprodotti mostra "Regole da verificare con il consulente ambientale.".
+
+Il programma applica comunque le [Soglie normative](/manuale/amministrazione/soglie-normative/) nazionali: il preavviso non scende sotto quello di legge, lo stoccaggio non lo supera e i limiti delle acque non superano quelli di legge.
+
+Il programma rifiuta la versione quando:
+- la data non è dopo l'inizio dell'ultima versione della regione: "La nuova versione deve iniziare dopo l'ultima della regione (dal …).";
+- l'indirizzo della fonte non inizia con `http://` o `https://`: il messaggio compare sotto **Indirizzo della fonte**;
+- i giorni non sono tra 0 e 366, o giorno e mese d'inizio dell'anno non formano una data.
 
 ## Fatturazione elettronica
 
@@ -215,7 +241,7 @@ Conservazione dei registri, promemoria delle scadenze e soglie della sala di sto
 |---|---|---|
 | **Conservazione dei registri (anni)** | 5 | Un minimo (Reg. CE 852/2004 art. 5): nulla si cancella da solo. Da verificare con il consulente o con l'ASL. |
 | **Promemoria prima della scadenza (giorni)** | 30 | I documenti che scadono entro questi giorni arrivano nelle notifiche dell'ufficio. |
-| **Sala: temperatura minima** e **massima** | vuoti | Soglie del frantoio, non di legge. Vuoto: nessun controllo. |
+| **Sala: temperatura minima** e **Sala: temperatura massima** | vuoti | Soglie del frantoio, non di legge. Vuoto: nessun controllo. |
 | **Registri attivi e frequenze** | per registro | Un registro attivo senza attività entro la frequenza mostra un avviso. Disattivare un registro obbligatorio chiede una conferma. |
 
 Il riquadro **Conservazione** conta cosa è oltre il periodo: è solo un conteggio, il programma non cancella nulla in automatico.
@@ -249,7 +275,7 @@ Le funzioni della cooperativa sono spente di default. Accese, la pagina **Soci**
 | **Valore nominale della quota**, **Capitale minimo del socio**, **Capitale massimo del socio** | vuoti | Dallo statuto; nessun valore di legge precaricato. Fuori dai limiti serve una conferma. |
 | **Rapporto massimo degli acconti** | 0,80 | Quota del valore stimato oltre la quale un acconto chiede una conferma. |
 | **Fattura del conferimento** | **La cooperativa per conto del socio** | Art. 34 c. 7 DPR 633/72 (dal 2027 art. 133 c. 6 TU IVA). Oppure **La emette il socio**. |
-| **Ritenuta sui ristorni a capitale** | **No** | Ritenuta facoltativa del 12,50 % sulla parte a capitale dei soci persone fisiche. |
+| **Ritenuta sui ristorni a capitale** | **No** | Ritenuta facoltativa sulla parte a capitale dei soci persone fisiche. La percentuale non si scrive qui: è la [soglia normativa](/manuale/amministrazione/soglie-normative/) in vigore oggi. Su **No** sotto il campo compare «Facoltativa, sulla parte a capitale dei soci persone fisiche: accesa, mostra l'aliquota in vigore.». Appena scegli **Sì**, anche prima di salvare, il programma legge l'aliquota e la mostra con la sua fonte, per esempio «Aliquota 12,50 % dal …: DL 63/2002 art. 6 c. 2 (verificato)», con il link **Fonte** se la soglia lo indica. Senza una soglia in vigore compare «L'aliquota della ritenuta non è nelle soglie normative.»; se la lettura non riesce, «Impossibile leggere l'aliquota della ritenuta in vigore.»: ricarica la pagina. |
 | **Soglia di prevalenza** | 0,50 | Sotto questo rapporto tra conferimenti dei soci e prodotti acquisiti compare un avviso. |
 | **IVA del prezzo deliberato** | **Imponibile, IVA in aggiunta** | Oppure **IVA compresa**. Da verificare con il commercialista. |
 | **Regime IVA della cooperativa** | **Non indicato** | Finché non è indicato si applica la compensazione, con un avviso. |

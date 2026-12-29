@@ -131,7 +131,7 @@ Queste variabili limitano gli abusi quando è accesa:
 
 | Variabile | Default | Effetto |
 |---|---|---|
-| `OILMILL_ADDRESS_LOOKUP_ENABLED` | `true` | Il suggerimento degli indirizzi della scheda cliente manda quello che l'ufficio digita a `nominatim.openstreetmap.org`. Con `false` non esce niente: dopo i primi 5 caratteri digitati, sotto **Cerca indirizzo** compare "Suggerimento degli indirizzi disattivato in questa installazione." e non arriva nessun suggerimento. |
+| `OILMILL_ADDRESS_LOOKUP_ENABLED` | `true` | Il suggerimento degli indirizzi della scheda cliente manda quello che l'ufficio digita a `nominatim.openstreetmap.org`. Con `false` non esce niente: al primo indirizzo cercato il campo **Cerca indirizzo** sparisce dalla scheda cliente e l'indirizzo si scrive nei suoi campi. |
 | `OILMILL_OUTBOUND_MESSAGES_ENABLED` | `true` | Email e SMS degli avvisi ai clienti e delle prenotazioni, e notifiche push. Con `false` non parte niente: ogni avviso risulta non inviato con il motivo **Canale non abilitato in Amministrazione**. Va a `false` su una copia ripristinata o su uno stack di prova, il cui database contiene i contatti veri dei clienti. |
 
 Decidi `OILMILL_ADDRESS_LOOKUP_ENABLED` con il titolare: è un dato che lascia il frantoio
@@ -188,7 +188,7 @@ rotazione dei log che Docker tiene per ogni container dello stack.
   [Variabili d'ambiente](/manuale/riferimento/variabili/#fissate-dal-compose).
 - **Impostazioni nel database.** Server di posta e servizio SMS, collegamento della bilancia,
   logo e dati del frantoio, conservazione dello storico, regole amministrative si configurano
-  dall'interfaccia: dal menu apri **Configurazione** o **Impostazioni**
+  dall'interfaccia: dal menu, in **Sistema**, apri **Configurazione** o **Impostazioni**
   ([Amministrazione](/manuale/amministrazione/)). L'SSO si può configurare in entrambi i modi.
 
 ## Applicare una modifica

@@ -100,7 +100,7 @@ Vedi [HTTPS](/manuale/installazione/https/).
 
 | Variabile | Obbligatoria | Default | Effetto |
 |---|---|---|---|
-| `OILMILL_ADDRESS_LOOKUP_ENABLED` | no | `true` | Suggerimento degli indirizzi della scheda cliente, con i dati digitati inviati a `nominatim.openstreetmap.org`. `false`: `GET /api/v1/address/suggestions/` risponde 404 con il codice `address_lookup_disabled`, non esce niente e la scheda mostra "Suggerimento degli indirizzi disattivato in questa installazione.". |
+| `OILMILL_ADDRESS_LOOKUP_ENABLED` | no | `true` | Suggerimento degli indirizzi della scheda cliente, con i dati digitati inviati a `nominatim.openstreetmap.org`. `false`: `GET /api/v1/address/suggestions/` risponde 404 con il codice `address_lookup_disabled`, non esce niente e nella scheda cliente il campo **Cerca indirizzo** sparisce: l'indirizzo si scrive nei suoi campi. |
 | `OILMILL_OUTBOUND_MESSAGES_ENABLED` | no | `true` | Email e SMS degli avvisi (partite e prenotazioni) e notifiche push. `false`: un avviso finisce non inviato con il codice `channel_disabled`, la chiave privata VAPID viene ignorata, non parte niente. Per le copie ripristinate e gli stack di prova. |
 
 ## Dispositivi

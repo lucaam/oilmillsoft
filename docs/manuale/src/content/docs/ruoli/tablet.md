@@ -11,8 +11,8 @@ senza vedere prezzi, pagamenti e dati dell'ufficio.
 
 ## Cosa vedi quando entri
 
-Entri nella **Coda Attiva**. Nel menu hai anche **Prenotazioni**, **Vista Tablet**,
-**Vista Pubblica** e **Impostazioni**.
+Entri nella **Coda**. Nel menu hai anche **Prenotazioni**, **Vista tablet**,
+**Vista pubblica** e **Impostazioni**.
 
 Sul tablet conviene la **Modalità touch** (**Menu utente** → **Modalità touch**): pulsanti
 grandi e nessuna informazione nascosta nei tooltip. Vedi
@@ -27,7 +27,9 @@ grandi e nessuna informazione nascosta nei tooltip. Vedi
 2. Quando arriva un cliente prenotato, fai il check-in: la prenotazione diventa una partita.
    Vedi [Prenotazioni](/manuale/funzioni/conferimento/prenotazioni/).
 3. Metti in coda le pesate pronte e porta le partite **In molitura** quando entrano nelle
-   macchine. Vedi [Coda](/manuale/funzioni/conferimento/coda/).
+   macchine. Ogni card ha un'azione principale, per esempio **Avvia molitura**; gli altri
+   passaggi sono nel menu della card. Con tutte le linee occupate la corsia **In coda** mostra
+   **Capienza piena N/M**. Vedi [Coda](/manuale/funzioni/conferimento/coda/).
 4. A fine molitura completa la partita con i litri prodotti e scegli dove va l'olio. Vedi
    [Molitura](/manuale/funzioni/molitura/molitura/).
 5. Se hai sbagliato, usa **Annulla** subito: vedi

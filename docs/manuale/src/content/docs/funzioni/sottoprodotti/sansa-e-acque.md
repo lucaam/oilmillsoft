@@ -16,7 +16,7 @@ due registri, nella pagina [Sottoprodotti](/manuale/funzioni/sottoprodotti/sotto
 - **Acque di vegetazione**: i contenitori, le acque prodotte da ogni molitura, le uscite, i
   travasi e il tempo di stoccaggio. Le acque non hanno righe SIAN.
 
-Dal menu apri **Sottoprodotti**, poi la scheda **Sansa** o **Acque di vegetazione**. Lo
+Dal menu, in **Cantina e produzione**, apri **Sottoprodotti**, poi la scheda **Sansa** o **Acque di vegetazione**. Lo
 spandimento sui terreni ha una pagina sua: [Spandimento](/manuale/funzioni/sottoprodotti/spandimento/).
 
 ## Chi può fare cosa
@@ -27,10 +27,12 @@ I ruoli **Tablet**, **Mulettista** e **Visualizzatore** non hanno accesso.
 |---|---|---|---|
 | Vedere i registri della sansa e delle acque | Sì | Sì | Sì |
 | Registrare uscite di sansa, ritiri del cliente, inventari, emettere il DDT della sansa | Sì | Sì | Sì |
-| Registrare la giacenza iniziale della sansa | Sì | Sì | Secondo la regola |
+| Scegliere chi tiene la sansa di una partita | Sì | Sì | Sì |
+| Registrare la giacenza iniziale della sansa e delle acque | Sì | Sì | Secondo la regola |
+| Registrare la sansa delle moliture completate senza percentuale | Sì | Sì | Secondo la regola |
 | Stornare un movimento di sansa, annullare un inventario | Sì | Sì | Secondo la regola |
 | Creare e modificare i contenitori delle acque | Sì | Sì | Sì |
-| Registrare misure, uscite, cali, giacenze iniziali e travasi delle acque | Sì | Sì | Sì |
+| Registrare misure, uscite, cali e travasi delle acque | Sì | Sì | Sì |
 | Stornare un movimento delle acque | Sì | Sì | Secondo la regola |
 | Confermare le bozze SIAN delle uscite di sansa | Sì | Sì | Secondo la regola **Chi conferma** |
 | Cambiare le regole della sansa | Sì | Sì | No |
@@ -52,26 +54,31 @@ scheda **Sottoprodotti**, campo **Percentuale di sansa dichiarata al SIAN**. Non
 predefinito: finché manca, la scheda mostra "Manca la percentuale di sansa dichiarata al SIAN",
 la produzione non si registra e le uscite sono rifiutate.
 
-:::caution
-Inserire la percentuale dopo non ricalcola le moliture già completate: restano senza produzione
-teorica di sansa. Si recuperano solo riaprendo la molitura e completandola di nuovo, quando l'olio
-non è bloccato (vedi [Molitura](/manuale/funzioni/molitura/molitura/#quando-lolio-si-blocca)),
-oppure con l'inventario della sansa, che registra la differenza come G7. Imposta la percentuale
-prima della prima molitura della campagna.
-:::
+Le moliture completate mentre la percentuale mancava restano senza sansa. Dopo aver impostato la
+percentuale, registra la loro sansa dalla scheda **Sansa** (vedi
+[Registrare la sansa delle moliture senza percentuale](#registrare-la-sansa-delle-moliture-senza-percentuale)).
 
 Nella stessa scheda si impostano anche:
 
-- **A chi resta la sansa del conto terzi**: al frantoio (default) o al cliente;
-- **Valore della sansa**, in euro per tonnellata: facoltativo, previsto per l'avviso del 5 %, che
-  oggi non compare (vedi [Regole e controlli](#regole-e-controlli)).
+- **A chi resta la sansa del conto terzi**: al **frantoio** (default) o al **cliente**. Una
+  singola partita può dire altrimenti (vedi
+  [Scegliere chi tiene la sansa di una partita](#scegliere-chi-tiene-la-sansa-di-una-partita));
+- **Valore della sansa**, in euro per tonnellata: facoltativo. Con il valore impostato, le partite
+  che lasciano al frantoio sansa per più del 5 % del corrispettivo lo segnalano (vedi
+  [L'avviso sul valore della sansa](#lavviso-sul-valore-della-sansa)).
 
 ### Il riepilogo della scheda
 
 La scheda **Sansa** mostra la **Giacenza teorica SIAN del frantoio**, la sansa **Prodotta nella
-campagna**, la **Percentuale dichiarata**, l'**Ultimo inventario** e la sansa dei clienti, poi i
-**Movimenti** e gli **Inventari**. Per ogni movimento la colonna **SIAN** dice lo stato
-della sua bozza nel registro.
+campagna**, la **Percentuale dichiarata** e l'**Ultimo inventario**. Sotto, una riga dice a chi
+resta per default la sansa del conto terzi e, se ce n'è, la riga "Sansa dei clienti: ..." riporta
+i kg di ogni cliente.
+
+Se nella campagna ci sono moliture completate senza la loro sansa, sotto il riepilogo compare
+l'elenco **N moliture senza la loro sansa** (vedi
+[Registrare la sansa delle moliture senza percentuale](#registrare-la-sansa-delle-moliture-senza-percentuale)).
+Seguono i **Movimenti**, gli **Inventari** e le partite in **Chi tiene la sansa delle partite**.
+Per ogni movimento la colonna **SIAN** dice lo stato della sua bozza nel registro.
 
 <!-- screenshot: sansa-registro | /byproducts?tab=pomace | office | Il registro della sansa con la giacenza teorica e i movimenti -->
 
@@ -83,15 +90,66 @@ dà 400,00 kg di sansa. La produzione non crea righe SIAN: i codici G1 e G2 non 
 produzione (guida SIAN v6 p. 74).
 
 La sansa di una partita conto terzi resta al frantoio o al cliente secondo la regola **A chi resta
-la sansa del conto terzi**.
-
-:::note
-Il programma prevede che la sansa di una singola partita resti al cliente anche quando la regola
-dice altrimenti, ma oggi la pagina non ha il comando per indicarlo: vale la regola per tutte le
-partite.
-:::
+la sansa del conto terzi**, salvo una scelta diversa sulla partita. La sansa di una partita conto
+proprio resta sempre al frantoio.
 
 Se una molitura torna in coda, la sua produzione teorica sparisce.
+
+### Registrare la sansa delle moliture senza percentuale
+
+Una molitura completata mentre mancava la percentuale non ha la sua produzione teorica. Finché ce
+n'è almeno una nella campagna in corso, sotto il riepilogo compare **N moliture senza la loro
+sansa** (con una sola: **N molitura senza la sua sansa**), con **Partita**, **Completata il**,
+**Olive** e **Sansa teorica**.
+
+1. Controlla che la percentuale sia impostata (vedi
+   [Prima di iniziare](#prima-di-iniziare-la-percentuale-di-sansa)). Senza, **Registra la sansa**
+   resta disattivato e **Sansa teorica** mostra "—".
+2. Sulla molitura premi **Registra la sansa**. Si apre **Sansa della partita N**.
+3. Scrivi il **Motivo**, da 10 a 200 caratteri.
+4. Premi **Registra la sansa**. Compare "Sansa della partita N registrata" e la molitura esce
+   dall'elenco.
+
+La produzione teorica prende la data del completamento della molitura e la percentuale di oggi.
+Va al frantoio o al cliente come ogni produzione: secondo la regola o la scelta della partita. Non
+crea righe SIAN.
+
+Il pulsante c'è solo per chi può rettificare. Gli altri vedono l'elenco con "Completate mentre
+mancava la percentuale: la loro sansa la registra un amministratore."
+
+### Scegliere chi tiene la sansa di una partita
+
+La sezione **Chi tiene la sansa delle partite** elenca le partite della campagna in corso che hanno
+già la produzione teorica, con **Partita**, **Cliente**, **Prodotta**, **Ritirata** e **Sansa a**:
+**Cliente** o **Frantoio**, con "come da regola" quando la partita segue la regola.
+
+1. Sulla partita premi **Cambia**. Si apre **Sansa della partita ...**.
+2. In **Sansa a** scegli **Al cliente**, **Al frantoio** oppure **Come la regola (...)**.
+3. Premi **Salva**. Compare "Sansa della partita ... aggiornata".
+
+La sansa già prodotta passa al nuovo proprietario: il programma storna la produzione teorica e la
+registra di nuovo, con gli stessi kg e la stessa data, a nome del nuovo proprietario. Le giacenze
+del frantoio e del cliente cambiano anche per i giorni passati.
+
+Le partite conto proprio non hanno **Cambia**. Una partita compare nell'elenco solo dopo il
+completamento della molitura, quando ha la sua produzione teorica. Dopo un ritiro del cliente il
+cambio è rifiutato: chi può rettificare storna prima il ritiro.
+
+### L'avviso sul valore della sansa
+
+In **Sansa a**, accanto a **Frantoio**, una partita può mostrare un'icona di informazione. Il
+suggerimento dice "Sansa lasciata al frantoio per …: oltre il 5 % del corrispettivo (…)." L'icona
+compare quando:
+
+- il **Valore della sansa** è impostato nelle Regole amministrative, scheda **Sottoprodotti**;
+- la sansa della partita resta al frantoio;
+- la partita ha il suo credito, cioè quello che il cliente paga in denaro, IVA inclusa (vedi
+  [Pagamenti e crediti](/manuale/funzioni/clienti-e-pagamenti/pagamenti-e-crediti/)): nasce alla
+  consegna o al ritiro;
+- i kg di sansa lasciati al frantoio, per il valore a tonnellata, superano il 5 % del credito.
+
+Per esempio, 4.000 kg di sansa a 20,00 €/t valgono 80,00 €. Con un credito di 1.200,00 € il 5 % è
+60,00 €: l'icona compare. L'avviso è solo informativo: non blocca nulla e non cambia il credito.
 
 ### Registrare un'uscita di sansa
 
@@ -113,14 +171,22 @@ Se una molitura torna in coda, la sua produzione teorica sparisce.
    e spandimento su terreni di terzi: una ditta con partita IVA e codice soggetto SIAN.
 5. Indica la **Data** e, se c'è, il **Trasportatore**.
 6. Per un **Rifiuto** indica il **Codice EER** (6 cifre, con l'asterisco se pericoloso, dal
-   consulente ambientale), il **Numero del FIR** e il file del **FIR**, che resta nell'archivio
-   protetto.
+   consulente ambientale), il **Numero del FIR** e il file del **FIR** (PDF, immagine o XML), che
+   resta nell'archivio protetto. Senza i tre dati **Registra** resta disattivato.
 7. Scrivi le **Note** se servono e premi **Registra**. Compare "Uscita registrata".
 
 Nasce la bozza SIAN dell'uscita, da rivedere e confermare nel registro: non parte mai da sola.
 Se l'uscita supera la giacenza teorica compare l'avviso "Uscita oltre la giacenza teorica (... kg):
-il registro SIAN la blocca finché non si conferma un supero (G7) con l'inventario." Registra
-l'inventario e conferma la G7 insieme alla G3.
+il registro SIAN la blocca fino a un inventario con supero." Registra l'inventario e conferma la
+G7 insieme alla G3.
+
+Nella colonna **Documento** un'uscita come rifiuto mostra "FIR ... · EER ...": l'icona **Scarica il
+FIR** salva il file sul computer.
+
+Le sanse umide sparse sui terreni escono con un'uscita **Reimpiego nell'impresa** o **Spandimento
+su terreni di terzi**. Registra prima l'uscita, poi lo spandimento, e collegali scegliendo l'uscita
+nello spandimento (vedi
+[Registrare uno spandimento](/manuale/funzioni/sottoprodotti/spandimento/#registrare-uno-spandimento)).
 
 ### Registrare la sansa ritirata dal cliente
 
@@ -129,7 +195,10 @@ Se la sansa della partita resta al cliente e il cliente la porta via:
 1. Premi **Ritiro del cliente**. Si apre **Sansa ritirata dal cliente**.
 2. Scegli la **Partita**: l'elenco mostra le partite della campagna con la sansa del cliente,
    con "Prodotta ..., già ritirata ...".
-3. Indica la **Quantità** e premi **Registra**.
+3. Indica la **Quantità** e premi **Registra**. Compare "Ritiro registrato".
+
+Se la partita non è nell'elenco, la sua sansa resta al frantoio: cambia prima chi la tiene (vedi
+[Scegliere chi tiene la sansa di una partita](#scegliere-chi-tiene-la-sansa-di-una-partita)).
 
 La bozza SIAN nasce senza codice: se serva TG3 o TG9 è una domanda aperta all'ICQRF.
 L'amministratore sceglie il codice prima di confermarla.
@@ -160,31 +229,41 @@ L'inventario confronta la sansa contata con la giacenza teorica e registra la di
 2. Indica il **Giorno della conta**. Il programma mostra la **Giacenza teorica** di quel giorno.
 3. Scrivi la **Giacenza fisica** in kg. Il programma mostra "Differenza di ... kg: bozza G6."
    (fisica sotto la teorica) o "bozza G7." (sopra), oppure "Nessuna differenza: nessuna bozza."
-4. Allega il **Verbale**, se c'è, e scrivi le **Note**.
+4. Allega il **Verbale** (PDF o immagine), se c'è, e scrivi le **Note**.
 5. Premi **Registra**. Compare "Inventario registrato".
 
 Per esempio, con una giacenza teorica di 5.000,00 kg e una fisica di 4.700,00 kg nasce una G6 di
-300,00 kg. Gli inventari compaiono nella tabella **Inventari** con **Teorica** e **Differenza**.
-**Annulla** storna la differenza e annulla la sua bozza SIAN, o la rettifica se già inviata.
+300,00 kg. Gli inventari compaiono nella tabella **Inventari** con **Teorica**, **Giacenza
+fisica** e **Differenza**. Sulla riga di un inventario con il verbale, l'icona **Scarica il
+verbale** salva il file sul computer. **Annulla** storna la differenza e annulla la sua bozza SIAN,
+o la rettifica se già inviata: lo fa chi può rettificare, con un motivo di almeno 10 caratteri.
 
 ### La giacenza iniziale
 
-Per partire con la sansa già presente in frantoio premi **Giacenza iniziale**, indica la
-**Quantità**, la **Data** e il **Motivo** (almeno 10 caratteri), poi **Registra**. Non crea righe
-SIAN.
+Per partire con la sansa già presente in frantoio:
+
+1. Premi **Giacenza iniziale**. Si apre **Giacenza iniziale di sansa**. Il pulsante c'è solo per
+   chi può rettificare.
+2. Indica la **Quantità** e la **Data**.
+3. Scrivi il **Motivo**, almeno 10 caratteri.
+4. Premi **Registra**. Compare "Giacenza iniziale registrata".
+
+La giacenza iniziale non crea righe SIAN.
 
 ### Stornare un movimento di sansa
 
-1. Sul movimento premi **Storna**.
-2. Scrivi il **Motivo** e conferma.
+1. Sul movimento premi **Storna**. Si apre **Storna il movimento**.
+2. Scrivi il **Motivo**, almeno 10 caratteri, e conferma con **Storna**.
 
 Lo storno registra il movimento opposto: la bozza SIAN dell'uscita viene annullata, o rettificata
-se già inviata. Alcuni movimenti si annullano dalla loro origine:
+se già inviata. Si stornano le uscite, i ritiri del cliente e le giacenze iniziali. Gli altri
+movimenti si annullano dalla loro origine:
 
 - la produzione teorica: rimettendo in coda la molitura;
 - la differenza di un inventario: annullando l'inventario;
 - un'uscita con un DDT emesso: annullando prima il DDT;
-- un'uscita di sanse umide usata in uno spandimento: annullando prima lo spandimento.
+- un'uscita collegata a uno spandimento: annullando prima lo spandimento. Al posto di **Storna**
+  la riga dice "In uno spandimento (n. …): si storna dopo averlo annullato."
 
 ## Le acque di vegetazione
 
@@ -199,11 +278,13 @@ Le acque si tengono in contenitori (silos, cisterne, vasche), in m³.
    comunicazione**.
 5. Spunta **Contenitore predefinito delle moliture** per il contenitore che riceve le acque di
    ogni molitura. Ce n'è al massimo uno: sceglierne un altro sposta la spunta.
-6. Premi **Salva**. Compare "Contenitore salvato".
+6. Lascia spuntato **Attivo**.
+7. Premi **Salva**. Compare "Contenitore salvato".
 
 La tabella mostra per ogni contenitore la **Giacenza**, il **Volume**, l'**Età** delle acque più
-vecchie e i badge **predefinito** e **Senza comunicazione di stoccaggio**. Un contenitore non si
-cancella: si disattiva. Il codice non cambia dopo il primo movimento.
+vecchie, **Attivo** e, accanto al codice, **predefinito** e **Senza comunicazione di stoccaggio**.
+Un contenitore non si cancella: premi **Modifica** e togli la spunta da **Attivo**. Un contenitore
+non attivo non riceve acque. Il codice non cambia dopo il primo movimento.
 
 ### Le acque di una molitura
 
@@ -220,36 +301,73 @@ un rapporto suo, vale quello del sistema di estrazione indicato in
 | Centrifuga a due fasi e mezzo | 0,65 |
 
 I valori vengono dalla guida tecnica della Regione Campania (2006) e sono solo una stima. Per la
-percolazione non c'è una stima. Senza rapporto o senza contenitore predefinito non si registra
-nulla.
+percolazione non c'è una stima. Senza rapporto o senza contenitore predefinito la stima non si
+registra: per quella molitura registra la misura con **Nuovo movimento** (vedi sotto). Imposta il
+contenitore predefinito prima delle moliture: una molitura rimessa in coda e completata di nuovo
+registra la stima con le impostazioni di quel momento.
 
-La misura, con il contalitri o il livello della vasca, prevale sulla stima. Sul movimento di
-produzione stimato premi **Misura**, indica il **Contenitore** e il **Volume (m³)** misurato e
-salva: la stima viene stornata e la misura prende la data della molitura.
+La misura, con il contalitri o il livello della vasca, prevale sulla stima. Per misurare una
+molitura che ha la stima:
+
+1. Nei **Movimenti delle acque**, sulla riga della molitura con il tipo **Produzione** e
+   **stimata**, premi **Misura**. Si apre **Misura della molitura (stima ...)**, con il contenitore
+   della stima.
+2. Indica il **Volume (m³)** misurato.
+3. Premi **Salva**. Compare "Movimento registrato".
+
+La stima viene stornata e la misura prende la data della molitura, come dice la riga "La misura
+vale per la molitura del ...". La riga della misura riporta **misurata**.
+
+Per una molitura senza stima, o per correggere una misura già registrata:
+
+1. Premi **Nuovo movimento**.
+2. In **Tipo** scegli **Misura di una molitura**.
+3. Scegli la **Molitura**. L'elenco mostra le moliture completate tra le ultime 50 avviate, con
+   "Partita N", il giorno e, per il conto terzi, il numero del cliente.
+4. Scegli il **Contenitore** in cui sono le acque.
+5. Indica il **Volume (m³)** e premi **Salva**. Compare "Movimento registrato".
+
+La misura prende la data della molitura: il modulo non chiede la data. Sostituisce la stima o la
+misura già registrate per quella molitura, anche se stanno in un altro contenitore: il programma le
+storna. La sostituzione è rifiutata se, senza la stima o la misura di prima, quel contenitore
+resterebbe senz'acqua in un giorno successivo, perché quelle acque sono già uscite.
 
 ### Uscite, cali, giacenze iniziali e travasi
 
 1. Premi **Nuovo movimento**.
-2. Scegli il **Contenitore** e il tipo: **Uscita come rifiuto**, **Calo** o **Giacenza
-   iniziale**.
+2. Scegli il **Contenitore** e il **Tipo**: **Uscita come rifiuto**, **Calo** oppure **Giacenza
+   iniziale**. La giacenza iniziale c'è solo per chi può rettificare. Per **Misura di una
+   molitura** vedi [Le acque di una molitura](#le-acque-di-una-molitura).
 3. Indica il **Volume (m³)** e la **Data**.
-4. Per un'uscita come rifiuto indica il codice EER, il numero del FIR, il file del FIR, la
-   controparte, il trasportatore e il **Documento di trasporto**.
+4. Per un'uscita come rifiuto indica il **Codice EER**, il **Numero del FIR** e il file del
+   **FIR**, obbligatori, poi, se ci sono, la **Controparte**, il **Trasportatore** e il **Documento
+   di trasporto**.
 5. Per un calo o una giacenza iniziale scrivi il **Motivo**, almeno 10 caratteri.
 6. Premi **Salva**. Compare "Movimento registrato".
 
-Per spostare acque da un contenitore all'altro premi **Travaso**, scegli **Da** e **A**, il volume
-e salva. Le acque sparse sui terreni escono con lo spandimento (vedi
-[Spandimento](/manuale/funzioni/sottoprodotti/spandimento/)).
+Per spostare acque da un contenitore all'altro:
+
+1. Premi **Travaso**. Il pulsante è attivo con almeno due contenitori.
+2. Scegli **Da** e **A**, due contenitori diversi.
+3. Indica il **Volume (m³)** e premi **Salva**. Compare "Travaso registrato".
+
+Le acque sparse sui terreni escono con lo spandimento (vedi
+[Spandimento](/manuale/funzioni/sottoprodotti/spandimento/)). Nella colonna **Documento**
+un'uscita come rifiuto mostra "FIR ... · EER ...", con l'icona **Scarica il FIR**.
 
 La giacenza di un contenitore non scende mai sotto zero, né il giorno del movimento né nei
 giorni successivi. Un'uscita con una data passata non può usare acque arrivate dopo.
 
 ### Il tempo di stoccaggio
 
-L'**Età** è quella delle acque più vecchie ancora nel contenitore: le prime entrate sono le prime
-uscite. Dopo i giorni dell'avviso (25 di default) il contenitore è segnalato. Oltre i 30 giorni
-compare **Acque stoccate oltre il limite** e si apre un punto in
+L'**Età** è quella delle acque più vecchie ancora nel contenitore, con il giorno da cui sono
+stoccate: le prime entrate sono le prime uscite. Sotto la tabella la riga "Età delle acque più
+vecchie: avviso da ... giorni, limite di ... giorni." riporta i due valori in vigore.
+
+Dai giorni dell'avviso (25 di default, **Avviso sulle acque stoccate dopo (giorni)** nelle Regole
+amministrative, scheda **Spandimento**) l'età del contenitore è segnalata. Oltre il limite di
+stoccaggio, 30 giorni con le regole in vigore, compare **Acque stoccate oltre il limite** con i
+codici dei contenitori e si apre un punto in
 [Riconciliazione](/manuale/funzioni/clienti-e-pagamenti/riconciliazione/): spandi le acque,
 smaltiscile o chiudi il punto con un motivo. Il programma non blocca nulla: il tempo passa
 comunque.
@@ -258,9 +376,13 @@ comunque.
 
 ### Stornare un movimento delle acque
 
-Premi **Storna** sul movimento, scrivi il **Motivo** e conferma. Lo storno registra il movimento
-opposto; un travaso si storna tutto. La stima di una molitura non si storna (si rimette in coda la
-molitura) e nemmeno uno spandimento (si annulla lo spandimento).
+1. Sul movimento premi **Storna**. Si apre **Storna il movimento**. Il pulsante c'è solo per chi
+   può rettificare.
+2. Scrivi il **Motivo**, almeno 10 caratteri, e conferma con **Storna**.
+
+Lo storno registra il movimento opposto; un travaso si storna tutto. La stima di una molitura non
+si storna (si rimette in coda la molitura) e nemmeno uno spandimento (si annulla lo spandimento).
+Lo storno di un'entrata è rifiutato se quelle acque sono già uscite dopo.
 
 ## Regole e controlli
 
@@ -278,9 +400,9 @@ molitura) e nemmeno uno spandimento (si annulla lo spandimento).
   sansa delle partite T0A e T0B vada registrata con i codici G o TG è una domanda all'ICQRF.
 - **Il 5 % della sansa lasciata al frantoio.** La sansa lasciata al frantoio non si tassa a parte
   se vale non più del 5 % del corrispettivo in denaro (DPR 633/72 art. 11; dal 2027 TU IVA art.
-  30). Il programma prevede un avviso informativo quando è impostato il **Valore della sansa**, ma
-  oggi nessuna pagina lo mostra: il confronto con il 5 % fallo con il commercialista, che comunque
-  decide.
+  30). Con il **Valore della sansa** impostato, la partita che supera il 5 % mostra un avviso
+  informativo (vedi [L'avviso sul valore della sansa](#lavviso-sul-valore-della-sansa)). Il
+  programma non blocca nulla: decide il commercialista.
 - **La sansa come rifiuto.** Servono il codice EER, il FIR (digitale per gli iscritti al RENTRI)
   e un trasportatore iscritto all'Albo. Il programma registra i riferimenti a mano: non è
   collegato al RENTRI. Quale codice SIAN usare è una domanda all'ICQRF.
@@ -290,12 +412,12 @@ molitura) e nemmeno uno spandimento (si annulla lo spandimento).
 - Lo stoccaggio delle acque dura al massimo 30 giorni, in silos, cisterne o vasche, previa
   comunicazione al sindaco del luogo di stoccaggio (L. 574/1996 art. 6). Un contenitore senza la
   comunicazione avvisa quando riceve acque: "Il contenitore non ha la comunicazione di stoccaggio
-  al sindaco (L. 574/1996 art. 6)."
+  al sindaco."
 - **Quando diventano rifiuti.** Fuori dalle condizioni della L. 574/1996 (senza comunicazione,
   oltre i limiti, su terreni esclusi, con additivi, oltre lo stoccaggio) acque e sanse umide
   vanno gestite come rifiuti, con codice EER, FIR e impianto autorizzato. È un parere da chiedere
   al consulente ambientale.
-- **Dati personali.** I nomi di controparti e trasportatori non entrano nei Movimenti.
+- **Dati personali.** I nomi di controparti e trasportatori non entrano nel Registro attività.
 
 ## Problemi frequenti
 
@@ -306,14 +428,28 @@ amministratore la indica nelle Regole amministrative, scheda **Sottoprodotti**.
 destinazione serve la controparte. Se la ditta non ha il codice soggetto, impostalo nella sua
 scheda (vedi [Codici e anagrafiche](/manuale/funzioni/sian/codici/)).
 
-**"Un rifiuto richiede codice EER, numero del FIR e il FIR."** Completa i tre dati e allega il
-file del FIR.
+**"Un rifiuto richiede codice EER, numero del FIR e il FIR. Mancano: ..."** Completa i dati
+indicati e allega il file del FIR.
+
+**"Il cliente ha già ritirato la sansa della partita."** La partita ha un ritiro del cliente: chi
+può rettificare storna prima il ritiro, poi cambia chi tiene la sansa.
+
+**Il ritiro del cliente dice "Nessuna partita con la sansa del cliente in questa campagna."**
+Nessuna partita della campagna ha la sansa al cliente. Cambia chi la tiene in **Chi tiene la sansa
+delle partite**, poi registra il ritiro.
 
 **"Annulla prima il DDT dell'uscita."** L'uscita ha un DDT emesso: annulla il DDT, poi storna
 l'uscita.
 
+**"La molitura ha già la sua sansa."** Un altro utente ha registrato la sansa della molitura nel
+frattempo, oppure la molitura è stata completata di nuovo. Chiudi la finestra: la sua produzione
+teorica c'è già.
+
 **"Il contenitore resterebbe senz'acqua il ...: disponibili ... m³."** Il movimento porterebbe la
 giacenza sotto zero quel giorno o in un giorno successivo. Controlla data e volume.
+
+**"Il contenitore non è attivo."** Le acque entrano solo in un contenitore attivo. Premi
+**Modifica** sul contenitore e spunta **Attivo**, oppure scegli un altro contenitore.
 
 **"Mancano i dati del frantoio (mittente) nelle impostazioni."** Il DDT richiede i dati del
 frantoio: un amministratore li completa in [Impostazioni](/manuale/amministrazione/impostazioni/).

@@ -9,7 +9,7 @@ sidebar:
 
 La liquidazione paga ai soci il valore delle olive conferite nella campagna. La scheda **Liquidazioni** contiene il piano con i prezzi deliberati dalla cooperativa, gli acconti, l'approvazione con i saldi, le rettifiche e l'elenco **Da pagare ai soci**, da cui si pagano acconti, saldi e ristorni. È solo degli amministratori: contiene dati economici dei soci.
 
-Dal menu apri **Soci**, poi la scheda **Liquidazioni**, e scegli la **Campagna**. Le funzioni della cooperativa devono essere accese: vedi [Cooperativa](/manuale/funzioni/conto-proprio/cooperativa/).
+Dal menu, in **Amministrazione**, apri **Soci**, poi la scheda **Liquidazioni**, e scegli la **Campagna**. Le funzioni della cooperativa devono essere accese: vedi [Cooperativa](/manuale/funzioni/conto-proprio/cooperativa/).
 
 Il percorso di una campagna:
 
@@ -29,7 +29,7 @@ Il percorso di una campagna:
 | Creare, calcolare e approvare il piano; creare una rettifica | sì | sì | no |
 | Registrare e stornare un acconto | sì | sì | no |
 | Pagare un acconto, un saldo o un ristorno | sì | sì | no |
-| Creare la fattura per conto del socio di un pagamento | sì | sì | no |
+| Creare la fattura per conto del socio di un pagamento, collegare la fattura emessa dal socio | sì | sì | no |
 | Scaricare il prospetto del socio | sì | sì | no |
 | Stornare un pagamento a un socio (in **Acquisti**, scheda **Pagamenti**) | sì | sì | no |
 
@@ -73,7 +73,7 @@ Due comparti non possono avere la stessa categoria, certificazione e biologico.
 
 Il calcolo di una bozza è un'anteprima: i valori si fissano solo all'approvazione.
 
-Il piano conta tutti i conferimenti della campagna, anche quelli valorizzati o approvati per errore in **Acquisti**, scheda **Assunzioni**, che compaiono anche nelle scadenze dei fornitori. Prima di approvare controlla che nessun conferimento sia già stato pagato come assunzione (vedi [Conferimenti dei soci](/manuale/funzioni/conto-proprio/cooperativa-conferimenti/#regole-e-controlli)).
+Il piano conta tutti i conferimenti della campagna ancora **Da valorizzare**. Un conferimento valorizzato o approvato in **Acquisti**, scheda **Assunzioni**, compare tra i conferimenti non liquidabili: "Socio n. …: il conferimento #… è già valorizzato come acquisto (…)". Finché c'è, il piano non si approva: vedi [Conferimenti dei soci](/manuale/funzioni/conto-proprio/cooperativa-conferimenti/#regole-e-controlli) per toglierlo.
 
 ## Registrare un acconto
 
@@ -134,12 +134,15 @@ L'elenco **Da pagare ai soci** mostra acconti, saldi e ristorni in denaro della 
 | Colonna | Contenuto |
 |---|---|
 | **Voce** | **Acconto**, **Saldo** o **Ristorno** |
+| **Socio** | numero e nome del socio |
 | **Importo** | il valore deliberato |
 | **Dovuto** | quanto paga la cooperativa, con l'aliquota dell'IVA per conto del socio, oppure **IVA da determinare** |
 | **Scadenza**, **Pagato**, **Residuo** | la data della voce, quanto è già pagato e quanto manca |
 | **Stato** | **Da pagare**, **Scaduto** (passata la scadenza), **Pagato**, **A debito del socio** |
-| **Fatture** | il numero della fattura per conto del socio di ogni pagamento, la bozza, oppure **Crea la fattura del …** |
+| **Fatture** | per ogni pagamento: il numero della fattura per conto del socio, la bozza, **Crea la fattura del …**; con **La emette il socio**, **Collega la fattura del socio (…)** oppure **Fattura del socio collegata** |
 | **Note** | avvisi: saldo a debito, fattura del socio mancante, termini di pagamento, IVA da determinare |
+
+**Scadenza** e **Pagato** non si vedono subito: aggiungile da **Colonne**.
 
 Per pagare:
 
@@ -183,7 +186,14 @@ Se il dato manca ancora, la bozza è rifiutata con la causa, per esempio **Manca
 
 Con **La emette il socio** la cooperativa non crea bozze. Il socio emette la propria fattura per ogni versamento; dopo 12 giorni da un versamento senza fattura collegata la voce mostra "Manca la fattura del socio per il pagamento del …".
 
-<!-- DA VERIFICARE: la UI non ha un comando per collegare la fattura del socio alla liquidazione; esiste solo l'API POST /cooperative/settlements/{id}/member-invoice/ (cooperativeApi.linkMemberInvoice, non usata da SettlementsTab.jsx). -->
+Per collegare la fattura del socio al suo pagamento:
+
+1. Registra la fattura ricevuta dal socio in **Acquisti**, scheda **Documenti**, con il socio come **Fornitore** (vedi [Registrare un documento ricevuto](/manuale/funzioni/conto-proprio/fornitori/#registrare-un-documento-ricevuto)).
+2. In **Da pagare ai soci**, colonna **Fatture**, premi **Collega la fattura del socio (…)** sul pagamento.
+3. In **Documento del socio** scegli la fattura. Se il socio non ha documenti compare "Nessun documento del socio: registralo in Acquisti, scheda Documenti.".
+4. Premi **Collega la fattura**. Compare **Fattura del socio collegata al pagamento.**
+
+La colonna **Fatture** mostra **Fattura del socio collegata** e l'avviso della fattura mancante sparisce. L'elenco offre solo i documenti non annullati del socio.
 
 ## IVA della fattura per conto del socio
 

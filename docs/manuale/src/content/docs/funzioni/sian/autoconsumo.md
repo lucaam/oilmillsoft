@@ -15,7 +15,7 @@ cliente deve costituire il fascicolo tramite un CAA prima della molitura.
 La pagina **Autoconsumo** mostra, per ogni produttore e campagna, quanto olio ha ottenuto in
 questo frantoio, quanto ne ha molito altrove e quanto ne otterrà dalle olive già conferite. Al
 posto del file Excel tenuto a mano, il programma aggiorna i totali da solo e ferma la molitura
-secondo le regole del frantoio. Dal menu apri **Autoconsumo**.
+secondo le regole del frantoio. Dal menu, in **Amministrazione**, apri **Autoconsumo**.
 
 La usa il personale d'ufficio. Gli operatori della coda incontrano il controllo all'avvio della
 molitura; il mulettista può indicare il DDT del cliente sulle pesate.
@@ -50,10 +50,14 @@ La tabella ha una riga per cliente della campagna:
 | **Caricato presso questo frantoio** | L'olio delle moliture completate nella campagna, in kg |
 | **Molito altrove** | L'olio dichiarato dal cliente per la campagna, molito in altri frantoi |
 | **Previsione** | L'olio atteso dalle olive già conferite e non ancora molite |
-| **Totale** | La somma delle tre colonne, con la barra verso la soglia |
+| **Totale** | Caricato, molito altrove e previsione sommati, con la barra verso la soglia |
 | **Residuo** | La soglia meno il totale; negativo oltre la soglia |
 | **Destinazione dell'olio**, **Fascicolo aziendale** | I dati del profilo del cliente |
 | **Altri avvisi** | Gli altri codici di conformità (vedi sotto) |
+
+Le colonne **Molito altrove**, **Residuo** e **Destinazione dell'olio** sono nascoste: il
+**Totale** comprende comunque l'olio molito altrove. Per mostrarle premi **Colonne** e scegli quelle
+che ti servono.
 
 Filtra per **Campagna**, **Stato**, **Fascicolo aziendale** e **Destinazione dell'olio**, oppure
 cerca con **Cerca per numero o nome**. **Esporta CSV** scarica le righe filtrate: il file non
@@ -107,7 +111,8 @@ Fallo alla prima pesata del cliente nella campagna.
 10. Premi **Salva il profilo**. Compare "Profilo salvato." oppure "Salvato, con avvisi."
 
 Il riquadro mostra il caricato, l'olio molito altrove, la previsione, il totale e la soglia, la
-barra **Verso la soglia** e, per chi vende l'olio, la barra **Verso le registrazioni mensili**.
+barra **Verso la soglia (residuo …)** e, per chi vende l'olio, la barra **Verso le registrazioni
+mensili (…)**.
 Con lo stato **Fascicolo richiesto** compare "Fascicolo richiesto prima della molitura". La nota
 della previsione dice quale resa prudente è stata usata e da dove viene ("Previsione con la resa
 prudente ..."). In **Avvisi e fonti** trovi gli avvisi e le soglie usate, con la loro fonte.
@@ -197,7 +202,7 @@ l'avviso **Molenda senza fascicolo** lo anticipa. Vedi
 
 Se il cliente porta le olive con un proprio documento di trasporto, registralo sulla pesata.
 
-1. Dal menu apri **Pesate**.
+1. Dal menu, in **Lavorazione**, apri **Pesate**.
 2. Sulla pesata scegli **DDT del cliente**. Si apre **DDT del cliente, pesata n. ...**.
 3. Scrivi il **Numero del documento**, al massimo 40 caratteri.
 4. Indica la **Data del documento**: non futura, al massimo un anno fa, mai dopo il giorno della

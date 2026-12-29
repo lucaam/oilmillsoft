@@ -10,7 +10,7 @@ sidebar:
 L'anagrafica dei clienti che portano olive al frantoio. Pesate, partite, crediti e documenti
 fiscali rimandano tutti a un cliente: un dato sbagliato qui finisce nella ricevuta, nella fattura
 e nel [registro SIAN](/manuale/funzioni/sian/registro/). La usa il personale d'ufficio.
-Dal menu apri **Clienti**.
+Dal menu, in **Clienti e vendite**, apri **Clienti**.
 
 <!-- screenshot: customers-elenco | /customers | office | Elenco dei clienti con i filtri sulla qualità dei dati -->
 
@@ -33,20 +33,22 @@ SIAN, i dati della fattura elettronica, i crediti o il regime IVA.
 
 ## Cercare un cliente
 
-1. Dal menu apri **Clienti**. L'elenco si carica intero e si aggiorna da solo quando un altro
+1. Dal menu, in **Clienti e vendite**, apri **Clienti**. L'elenco si carica intero e si aggiorna da solo quando un altro
    ufficio, la pesa o questo dispositivo cambiano un cliente.
 2. Scrivi nel campo **Cerca clienti** una parte del nome, del numero cliente o di un altro dato. La
    ricerca guarda anche le colonne nascoste, come **Codice fiscale** e **Partita IVA**.
 3. Restringi l'elenco con i filtri **Socio**, **Conferitore** e **Provincia**, o con uno dei filtri
    sulla qualità dei dati (vedi [Trovare i dati da correggere](#trovare-i-dati-da-correggere)).
 
-Codice fiscale, partita IVA, via, civico e CAP non sono tra le colonne visibili: per mostrarli usa
-la scelta delle colonne della tabella. Filtri, ordinamento e pagina restano nell'indirizzo della
-pagina; il testo cercato no, perché può contenere dati personali.
+Alcune colonne sono nascoste: **Ragione sociale**, **Codice fiscale**, **Partita IVA**,
+**Toponimo**, **Via**, **Civico**, **CAP**, **Provincia**, **Badge**, **Conferitore**, **Socio** e
+**Creato il**. Per mostrarle premi **Colonne** e scegli quelle che ti servono. Filtri, ordinamento e
+pagina restano nell'indirizzo della pagina; il testo cercato no, perché può contenere dati
+personali.
 
 ## Creare un cliente
 
-1. Dal menu apri **Clienti** e premi **Nuovo cliente**.
+1. Dal menu, in **Clienti e vendite**, apri **Clienti** e premi **Nuovo cliente**.
 2. In **Anagrafica** lascia vuoto **Numero cliente**: il programma assegna il successivo e te lo
    mostra sotto il campo. Scrivi un numero solo se devi riprendere quello di un vecchio archivio
    (lettere, cifre, `.`, `-` e `_`, al massimo 32 caratteri).
@@ -58,7 +60,8 @@ pagina; il testo cercato no, perché può contenere dati personali.
    **Cellulare** serve per gli SMS, l'**Email** per i messaggi di posta.
 6. In **Indirizzo postale** scegli il **Paese ISO**. Per l'Italia puoi scrivere in **Cerca
    indirizzo** (per esempio la via e il comune, "Via dell'Esempio 1, Comune di Prova") e scegliere la proposta: via, civico, comune,
-   provincia e CAP si compilano da soli.
+   provincia e CAP si compilano da soli. Se il tecnico ha spento i suggerimenti, il campo
+   **Cerca indirizzo** sparisce al primo tentativo: scrivi l'indirizzo nei suoi campi.
 7. Se non usi la ricerca, compila **Tipo via**, **Nome via** e **Numero civico**, oppure spunta
    **Senza numero civico (SNC)**. In **Comune / Città** scrivi almeno due lettere e scegli il
    comune: **Provincia ISTAT** e **Codice comune** si compilano dal comune.
@@ -167,19 +170,30 @@ I filtri sopra la tabella contano i clienti con dati mancanti:
 | **Senza email** | senza email |
 | **Da correggere** | con almeno uno dei problemi della tabella sotto |
 
-**Da correggere** raccoglie tutti i controlli che il programma fa sui dati già salvati:
+Per sapere cosa manca a un cliente:
 
-| Controllo | Quando scatta |
+1. Premi **Da correggere**. L'elenco mostra solo i clienti con almeno un problema.
+2. Premi **Modifica** sulla riga del cliente.
+3. Leggi il riquadro **Da completare o correggere**, in testa alla scheda **Anagrafica**: elenca i
+   problemi trovati, per esempio «cellulare, email».
+4. Correggi i campi e premi **Salva cliente**.
+
+<!-- screenshot: customers-da-correggere | /customers | office | Il riquadro Da completare o correggere nella scheda di un cliente con dati mancanti -->
+
+Quando il cliente non ha più problemi, il riquadro non compare più e il cliente esce da **Da
+correggere**. Il riquadro legge i dati salvati: cambia dopo il salvataggio, non mentre scrivi.
+
+| Nel riquadro | Quando compare |
 |---|---|
-| Dati fiscali | mancano sia il codice fiscale sia la partita IVA |
-| Codice fiscale italiano | il carattere di controllo non torna |
-| Partita IVA italiana | la cifra di controllo non torna |
-| Codice fiscale e nome | le lettere di cognome e nome, o la data di nascita se indicata, non corrispondono al codice fiscale di una persona |
-| Indirizzo | manca la via |
-| Nome | per una persona manca nome o cognome; per un'impresa la ragione sociale |
-| Cellulare, telefono, email | mancano (cellulare, email) o hanno un formato non valido |
-
-Il filtro non dice quale controllo è fallito: apri il cliente e confronta i dati con la tabella.
+| **codice fiscale o partita IVA** | mancano sia il codice fiscale sia la partita IVA |
+| **indirizzo** | manca la via |
+| **codice fiscale non valido** | per l'Italia, il carattere di controllo non torna |
+| **partita IVA non valida** | per l'Italia, la cifra di controllo non torna |
+| **nome e cognome non corrispondono al codice fiscale** | per una persona, le lettere di cognome e nome, o la data di nascita se indicata, non corrispondono al codice fiscale |
+| **nome**, **cognome** | per una persona manca il nome o il cognome |
+| **ragione sociale** | per un'impresa (con partita IVA, o con un codice fiscale di 11 cifre) manca la ragione sociale |
+| **cellulare**, **email** | mancano |
+| **cellulare non valido**, **email non valida**, **telefono non valido** | il numero o l'indirizzo hanno un formato non valido |
 
 :::note
 Un cliente senza email o senza cellulare è sempre **Da correggere**, anche se il resto è in
@@ -261,8 +275,8 @@ richiede l'ora del primo acquisto dai produttori: le olive vanno conferite entro
 i dati di un cliente: una richiesta di accesso o di cancellazione si gestisce fuori dal programma,
 con il consulente privacy. Si elimina solo un cliente senza pesate, partite né documenti.
 
-**Registro delle modifiche.** Ogni creazione, modifica ed eliminazione resta nei
-[Movimenti](/manuale/funzioni/controllo/movimenti/) con chi l'ha fatta. Della modifica il registro
+**Registro delle modifiche.** Ogni creazione, modifica ed eliminazione resta nel
+[Registro attività](/manuale/funzioni/controllo/registro-attivita/) con chi l'ha fatta. Della modifica il registro
 tiene i nomi dei campi cambiati, mai i valori.
 
 ## Problemi frequenti
@@ -282,8 +296,9 @@ campo per campo.
 **"Sei offline: il tuo ruolo non può salvare clienti su questo dispositivo."** Senza rete solo il
 personale d'ufficio salva clienti. Aspetta la rete.
 
-**Il cliente è in "Da correggere" ma i dati sembrano giusti.** Controlla che ci siano email e
-cellulare e che il codice fiscale corrisponda a cognome, nome e data di nascita (vedi
+**Il cliente è in "Da correggere" ma i dati sembrano giusti.** Apri il cliente con **Modifica** e
+leggi il riquadro **Da completare o correggere**: dice cosa manca. Di solito sono l'email o il
+cellulare, oppure il codice fiscale non corrisponde a cognome, nome e data di nascita (vedi
 [Trovare i dati da correggere](#trovare-i-dati-da-correggere)).
 
 **La ricerca del comune non propone nulla.** Senza rete non funziona; con la rete scrivi almeno due

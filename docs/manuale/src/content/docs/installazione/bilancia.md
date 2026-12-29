@@ -45,7 +45,7 @@ stabilità, alibi), PID (48: lordo e tara), READ (17: peso e stabilità).
    docker compose up -d
    ```
    Il backend registra la chiave e il lettore parte quando il backend è sano.
-3. Entra come Superuser. Dal menu apri **Configurazione** e scegli la scheda **Configurazione bilancia**.
+3. Entra come Superuser. Dal menu, in **Sistema**, apri **Configurazione** e scegli la scheda **Configurazione bilancia**.
 4. Scegli la **Modalità di collegamento** e compila i campi della tabella sopra.
 5. Lascia attivo **Solo frame stabili (stability = ST)**: scarta le letture instabili o in sovraccarico.
 6. Premi **Salva configurazione bilancia**.
@@ -113,7 +113,7 @@ poterlo aprire. Il compose ha solo un commento con le due righe che servono, `de
 2. Accendi o collega l'indicatore: compare `Scale connected from ('192.168.1.50', ...)`.
 3. Metti un carico sulla piattaforma e aspetta che sia fermo: compare
    `Ingest OK — created=1 duplicates=0 conflicts=0`.
-4. Dal menu apri **Pesate**: la pesata è nell'elenco, da assegnare a un cliente.
+4. Dal menu, in **Lavorazione**, apri **Pesate**: la pesata è nell'elenco, da assegnare a un cliente.
 5. Lascia il carico sulla piattaforma: non devono nascere altre pesate. Toglilo, rimettilo: nasce
    una seconda pesata.
 6. Nella **Dashboard**, riquadro **Dispositivi**, la bilancia risulta vista da pochi minuti.

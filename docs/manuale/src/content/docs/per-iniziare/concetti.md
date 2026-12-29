@@ -78,5 +78,5 @@ della ricevuta. Vedi [Clienti e schermi pubblici](/manuale/ruoli/clienti/).
 ## Ogni operazione lascia traccia
 
 Ogni modifica ai dati del frantoio registra chi l'ha fatta e quando. L'ufficio e gli
-amministratori lo consultano in [Movimenti](/manuale/funzioni/controllo/movimenti/). Per questo ognuno deve
+amministratori lo consultano nel [Registro attività](/manuale/funzioni/controllo/registro-attivita/). Per questo ognuno deve
 entrare con il proprio utente e non con quello di un collega.

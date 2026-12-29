@@ -189,12 +189,12 @@ creazione.
 
 Entra come Superuser e prepara i dati che il `.env` non contiene:
 
-- nome e logo del frantoio, bilancia, SSO, canali degli avvisi ai clienti: dal menu apri
+- bilancia, SSO, canali degli avvisi ai clienti (e anche nome, logo e colori del frantoio): dal menu, in **Sistema**, apri
   **Configurazione** ([Configurazione](/manuale/amministrazione/configurazione/));
 - dati legali e fiscali del frantoio (senza quelli non si emettono DDT e fatture elettroniche),
-  tara, prezzi, coda, conservazione dello storico, vista pubblica: dal menu apri
+  tara, prezzi, coda, conservazione dello storico, vista pubblica: dal menu, in **Sistema**, apri
   **Impostazioni** ([Impostazioni](/manuale/amministrazione/impostazioni/));
-- gli account del personale: dal menu apri **Utenti** ([Utenti](/manuale/amministrazione/utenti/));
+- gli account del personale: dal menu, in **Sistema**, apri **Utenti** ([Utenti](/manuale/amministrazione/utenti/));
 - la campagna ([Campagna](/manuale/amministrazione/campagna/)) e le
   [regole amministrative](/manuale/amministrazione/regole-amministrative/).
 

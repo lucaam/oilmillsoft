@@ -37,8 +37,8 @@ Un account disattivato non entra e non fa nulla, qualunque sia il ruolo.
 | Ruolo | Pagina che si apre dopo l'accesso |
 |---|---|
 | Superuser, Amministratore, Ufficio | **Dashboard** |
-| Tablet | **Coda Attiva** |
-| Mulettista | **Vista Tablet** |
+| Tablet | **Coda** |
+| Mulettista | **Vista tablet** |
 | Visualizzatore | **Impostazioni** |
 
 Chi apre la **Dashboard** senza poterla vedere viene portato alla propria pagina iniziale.
@@ -62,13 +62,13 @@ S = Superuser, A = Amministratore, U = Ufficio, T = Tablet, M = Mulettista, V = 
 | **Prodotto finito** | `/products` | sì | sì | sì | — | — | — |
 | **Sottoprodotti** | `/byproducts` | sì | sì | sì | — | — | — |
 | **HACCP** | `/haccp` | sì | sì | sì | — | — | — |
-| **Coda Attiva** | `/queue` | sì | sì | sì | sì | — | — |
+| **Coda** | `/queue` | sì | sì | sì | sì | — | — |
 | **Prenotazioni** | `/bookings` | sì | sì | sì | sì | — | — |
-| **Movimenti** | `/audit` | sì | sì | sì | — | — | — |
-| **Vista Tablet** | `/tablet_customers` | sì | sì | sì | sì | sì | — |
-| **Vista Pubblica** | `/public_queue` | sì | sì | sì | sì | sì | sì |
+| **Registro attività** | `/audit` | sì | sì | sì | — | — | — |
+| **Vista tablet** | `/tablet_customers` | sì | sì | sì | sì | sì | — |
+| **Vista pubblica** | `/public_queue` | sì | sì | sì | sì | sì | sì |
 | **Impostazioni** | `/settings` | sì | sì | sì | sì | sì | sì |
-| **Ricavi Odierni** | `/revenue_today` | sì | sì | sì | — | — | — |
+| **Ricavi di oggi** | `/revenue_today` | sì | sì | sì | — | — | — |
 | **Listino** | `/price_list` | sì | sì | sì | — | — | — |
 | **Crediti aperti** | `/credits` | sì | sì | sì | — | — | — |
 | **Fatture elettroniche** | `/einvoices` | sì | sì | sì | — | — | — |
@@ -92,9 +92,9 @@ Ogni azione ha un nome tecnico (la "capability"), lo stesso nel programma e nel 
 
 | Capability | Azione | Chi |
 |---|---|---|
-| `weighings.manage` | Registrare una pesata, assegnare il cliente, validarla, metterla in coda | ufficio e Mulettista |
+| `weighings.manage` | Registrare una pesata, assegnare il cliente, correggere i pesi di una pesata non validata, validarla, metterla in coda | ufficio e Mulettista |
 | `weighings.price` | Prezzi delle pesate, eliminazione di una pesata non validata, nuovo link QR della ricevuta | personale d'ufficio |
-| `weighings.edit_validated` | Modificare o eliminare una pesata validata | amministratori |
+| `weighings.edit_validated` | Correggere i pesi di una pesata validata (fino alla molitura) o eliminarla | amministratori |
 | `weighings.invalidate` | Annullare la validazione di una pesata | personale d'ufficio, poi solo amministratori (vedi sotto) |
 | `receipt.print` | Stampare la ricevuta della pesata | ufficio e Mulettista |
 | `provenance.edit` | Provenienza della pesata: cultivar, terreni, certificazioni | ufficio e Mulettista, ristretto per stato |
@@ -124,7 +124,7 @@ Ogni azione ha un nome tecnico (la "capability"), lo stesso nel programma e nel 
 | `charges.edit` | Addebiti della partita | personale d'ufficio |
 | `charges.reopen` | Riaprire gli addebiti chiusi | amministratori |
 | `delivery.record` | Consegna dell'olio, molenda, annullamento della consegna | personale d'ufficio |
-| `revenue.reprice` | Cambiare il prezzo delle pesate validate (**Ricavi Odierni**) | amministratori |
+| `revenue.reprice` | Cambiare il prezzo delle pesate validate (**Ricavi di oggi**) | amministratori |
 | `campaign_stats.read` | Statistiche per campagna | personale d'ufficio |
 
 ### Pagamenti, documenti e riconciliazione
@@ -132,12 +132,12 @@ Ogni azione ha un nome tecnico (la "capability"), lo stesso nel programma e nel 
 | Capability | Azione | Chi |
 |---|---|---|
 | `credits.read` | Vedere crediti e importi | personale d'ufficio |
-| `payments.write` | Registrare e imputare un incasso | personale d'ufficio |
+| `payments.write` | Registrare e imputare un incasso, imputare un acconto alla partita scelta, togliere un'imputazione | personale d'ufficio |
 | `payments.void` | Stornare un incasso | amministratori |
-| `credits.remind` | Inviare i riepiloghi di pagamento | personale d'ufficio |
+| `credits.remind` | Inviare i riepiloghi di pagamento e vedere quelli inviati | personale d'ufficio |
 | `credits.agree_due` | Scadenza concordata di un credito, con la nota | amministratori |
 | `credits.policy` | Regole di crediti e incassi | amministratori |
-| `fiscal_documents.write` | Registrare e collegare documenti fiscali | personale d'ufficio |
+| `fiscal_documents.write` | Registrare, collegare e scollegare documenti fiscali, anche dal credito di una partita (**Collega un documento**) | personale d'ufficio |
 | `fiscal_documents.void` | Annullare un documento fiscale | amministratori |
 | `fiscal_documents.confirm` | Confermare un documento di tipo «altro» | amministratori |
 | `reconciliation.read` | Vedere la riconciliazione | personale d'ufficio |
@@ -154,7 +154,7 @@ Tablet, Mulettista e Visualizzatore non vedono mai importi né crediti.
 | `compliance.write` | Aggiornare la posizione del cliente nella campagna | personale d'ufficio |
 | `compliance.policy` | Regole di conformità, resa della campagna, vedere le soglie di legge | amministratori |
 | `thresholds.create` | Nuova versione datata di una soglia di legge | amministratori |
-| `thresholds.write` | Correggere una versione di una soglia (solo dal server, nessuna pagina) | Superuser |
+| `thresholds.write` | Correggere una versione di una soglia | Superuser |
 | `oil.correct` | Chiedere, approvare e rifiutare una correzione dell'olio misurato | Regola **Chi corregge** |
 | `stock.read` | Giacenze, movimenti delle botti, estratto del deposito del cliente | personale d'ufficio |
 | `stock.move` | Travasi e ritiri dal deposito | personale d'ufficio |
@@ -241,8 +241,8 @@ Tablet, Mulettista e Visualizzatore non vedono mai importi né crediti.
 |---|---|---|
 | `staff_alerts.read` | Notifiche dell'ufficio | personale d'ufficio |
 | `notifications.policy` | Regole di notifiche e riepiloghi | amministratori |
-| `notice_templates.write` | Modelli di notifica | amministratori |
-| `settings.operational` | Sezioni del frantoio in **Impostazioni** | amministratori |
+| `notice_templates.write` | Modelli di notifica: aggiungere quelli mancanti, modificare, accendere e spegnere | amministratori |
+| `settings.operational` | Sezioni del frantoio in **Impostazioni**, compresi nome, logo e colori | amministratori |
 | `users.manage_superusers` | Creare, modificare ed eliminare i superuser, assegnare il ruolo **Superuser** | Superuser |
 
 ### Integrazione impianti
@@ -288,6 +288,7 @@ Oltre al ruolo, il server guarda lo stato del dato. Queste regole valgono anche 
 
 ### Account degli utenti
 - Nessuno cambia il proprio ruolo, si disattiva o si elimina.
+- Un account che ha già lavorato (pesate, incassi, registrazioni) non si elimina: si disattiva.
 - Deve restare sempre almeno un superuser attivo.
 
 ### Dispositivi

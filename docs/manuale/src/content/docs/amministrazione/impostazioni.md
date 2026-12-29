@@ -1,6 +1,6 @@
 ---
 title: Impostazioni del frantoio
-description: Tara delle cassette, capienza e tempi della molitura, prezzi di riserva, coda e archivio, conservazione dei movimenti, vista pubblica, dati legali e fiscali del frantoio.
+description: Nome, logo e colori, tara delle cassette, capienza e tempi della molitura, prezzi di riserva, coda e archivio, conservazione dei movimenti, vista pubblica, dati legali e fiscali del frantoio.
 sidebar:
   order: 3
 ---
@@ -9,7 +9,7 @@ sidebar:
 
 La pagina **Impostazioni** ha due parti. Le **Preferenze personali** valgono per ogni utente e sono descritte in [Interfaccia](/manuale/per-iniziare/interfaccia/). Questa pagina descrive le altre sezioni, che valgono per tutto il frantoio e che vedono e modificano solo gli amministratori: **Superuser** e **Amministratore**.
 
-Dal menu apri **Impostazioni**. La pagina è `/settings`.
+Dal menu, in **Sistema**, apri **Impostazioni**. La pagina è `/settings`.
 
 <!-- screenshot: settings-operative | /settings | admin | Sezioni del frantoio nella pagina Impostazioni -->
 
@@ -20,15 +20,24 @@ Dal menu apri **Impostazioni**. La pagina è `/settings`.
 | Preferenze personali | sì | sì | sì | sì |
 | Vedere e modificare le sezioni del frantoio | sì | sì | no | no |
 
-L'ufficio non vede le sezioni del frantoio, e il server rifiuta le sue modifiche con "Solo gli amministratori possono gestire le impostazioni operative.". Il nome e il logo del frantoio, i canali email e SMS e l'SSO sono in [Configurazione](/manuale/amministrazione/configurazione/), riservata al superuser.
+L'ufficio non vede le sezioni del frantoio, e il server rifiuta le sue modifiche con "Solo gli amministratori possono gestire le impostazioni operative.". La bilancia, i canali email e SMS e l'SSO sono in [Configurazione](/manuale/amministrazione/configurazione/), riservata al superuser.
 
 ## Come salvare
 
-Ogni riquadro ha il suo pulsante: **Salva** per le pesate, **Salva impostazioni operative** per molitura, prezzi, coda e vista pubblica, poi i pulsanti dei dati del frantoio. Un riquadro salva solo i propri campi.
+Ogni riquadro ha il suo pulsante: **Salva branding** per nome, logo e colori, **Salva** per le pesate, **Salva impostazioni operative** per molitura, prezzi, coda e vista pubblica, poi i pulsanti dei dati del frantoio. Un riquadro salva solo i propri campi.
 
 Il pulsante resta disattivato finché i valori non sono stati caricati dal server: così un caricamento non riuscito non sovrascrive i valori salvati con quelli vuoti. Dopo il salvataggio l'ultima azione si può annullare con **Ripristina le impostazioni delle pesate** o **Ripristina le impostazioni operative**, che rimettono i valori letti prima della modifica.
 
-Un campo numerico lasciato vuoto viene rifiutato: non diventa 0.
+Un campo numerico lasciato vuoto viene rifiutato: non diventa 0. Se il server rifiuta un valore delle impostazioni operative, il motivo compare sotto il campo e in testa al riquadro compare "Alcuni valori non sono validi: correggi i campi segnati.". Finché non lo correggi, nessun campo del riquadro viene salvato.
+
+## Branding del frantoio
+
+Nome, logo e colori del frantoio. Nome e logo compaiono nella barra in alto, nella pagina di accesso, nelle viste pubbliche e nella dashboard; i colori valgono per tutta l'interfaccia. È la stessa sezione della scheda **Branding** del superuser, descritta campo per campo in [Configurazione](/manuale/amministrazione/configurazione/#branding).
+
+1. Scrivi il **Nome del frantoio**.
+2. In **Logo del frantoio** scegli un'immagine PNG, JPEG, WebP o GIF, al massimo 2 MB. Per togliere il logo attuale premi **Rimuovi logo**.
+3. In **Colori** scrivi, se vuoi, i colori del frantoio nel formato `#rrggbb`. Un campo vuoto tiene il colore predefinito. Controlla l'**Anteprima**.
+4. Premi **Salva branding**. Compare "Branding del frantoio aggiornato." e la barra si aggiorna subito.
 
 ## Pesate e tara
 
@@ -54,7 +63,7 @@ Valori di base per le stime della coda (tempo di attesa sulla TV e sul QR) e per
 | **Durata di una molitura** | 50,0 min | Base delle stime di fine molitura. |
 | **Pesata → coda** | 15,0 min | Tempo atteso tra la pesata e l'ingresso in coda, per le stime. |
 | **Coda → molitura** | 25,0 min | Tempo atteso tra l'ingresso in coda e l'avvio, per le stime. |
-| **Kg moliti all'ora** | 0,00 kg/h | Ritmo atteso dell'impianto. Oggi è solo un valore di riferimento: nessuna pagina lo mostra e non entra nelle stime. |
+| **Kg moliti all'ora** | 0,00 kg/h | Ritmo atteso dell'impianto. La scheda **Operatività** delle [Statistiche](/manuale/funzioni/controllo/statistiche/#la-scheda-operatività) lo mostra accanto ai kg all'ora reali. Non entra nelle stime della coda. |
 | **Kg moliti al giorno** | 0,00 kg/giorno | Come sopra, per giorno. |
 | **Densità dell'olio** | 0,9160 kg/L | Conversione tra kg e litri dell'olio, tra 0,8500 e 0,9500. Vale per le registrazioni successive: le moliture già registrate tengono la densità con cui sono state registrate. |
 | **Resa attesa** | vuoto | Percentuale di olio sulle olive. Sotto questo valore la partita mostra «Resa sotto l'attesa». Vuoto: nessun avviso. |
@@ -79,10 +88,10 @@ Le partite pronte o ritirate da oltre 2 giorni finiscono nell'archivio della cod
 | **Accoda automaticamente le pesate validate** | spento | Le pesate validate entrano in coda da sole, nell'ordine di validazione. Spento: le mette in coda l'operatore. |
 | **Archivio: criterio** | **Ultimi N giorni** | Come limitare l'archivio della coda: **Ultimi N giorni** o **Ultime N partite**. |
 | **Giorni di archivio da mostrare** o **Partite archiviate da mostrare** | 30 | Il valore N del criterio. 0: l'archivio è vuoto. |
-| **Conservazione dello storico azioni** | 30 giorni | Dopo quanti giorni gli eventi del registro [Movimenti](/manuale/funzioni/controllo/movimenti/) vengono cancellati. 0 = conserva tutto. |
+| **Conservazione dello storico azioni** | 30 giorni | Dopo quanti giorni gli eventi del [Registro attività](/manuale/funzioni/controllo/registro-attivita/) vengono cancellati, tutti. 0 = conserva tutto. |
 
-:::caution
-La conservazione dello storico cancella davvero. Ogni notte alle 3:15 il programma elimina gli eventi più vecchi del numero di giorni indicato. Restano, perché hanno una tabella propria, le correzioni dell'olio, gli incassi stornati, le conferme SIAN attuali con chi le ha date, rettifiche, invii ed esiti. Si perdono invece le modifiche delle bozze SIAN con il motivo, gli avvisi accettati alla conferma e il motivo del ritardo con l'attestazione AGEA, le conferme ritirate, gli scaricamenti del file SIAN, le pesate eliminate con il numero della ricevuta, la storia di regole e soglie e i cambi di ruolo. Prima di lasciare il valore di 30 giorni decidi con il consulente per quanto tempo devi poter dire chi ha fatto cosa. Vedi [Movimenti](/manuale/funzioni/controllo/movimenti/#conservazione).
+:::danger
+La conservazione cancella tutti gli eventi più vecchi del numero di giorni indicato, compresi quelli che servono a dimostrare un obbligo di legge: il programma non li distingue. Ogni notte alle 3:15 li elimina. Restano, perché hanno una tabella propria, le correzioni dell'olio, gli incassi stornati, le conferme SIAN attuali con chi le ha date, rettifiche, invii ed esiti. Si perdono invece le modifiche delle bozze SIAN con il motivo, gli avvisi accettati alla conferma e il motivo del ritardo con l'attestazione AGEA, le conferme ritirate, gli scaricamenti del file SIAN, le pesate eliminate con il numero della ricevuta, la storia di regole e soglie e i cambi di ruolo. Prima di lasciare il valore di 30 giorni decidi con il consulente per quanto tempo devi poter dire chi ha fatto cosa, oppure scrivi 0. Vedi [Registro attività](/manuale/funzioni/controllo/registro-attivita/#conservazione).
 :::
 
 ## Vista pubblica
@@ -124,15 +133,15 @@ Salva con **Salva i dati per la fattura elettronica**. Le regole della fatturazi
 
 ## Regole e controlli
 
-- Ogni salvataggio delle impostazioni operative e dei dati del frantoio scrive nei [Movimenti](/manuale/funzioni/controllo/movimenti/) l'evento delle impostazioni modificate con i soli nomi dei campi cambiati, mai i valori.
+- Ogni salvataggio del branding, delle impostazioni operative e dei dati del frantoio scrive nel [Registro attività](/manuale/funzioni/controllo/registro-attivita/) l'evento delle impostazioni modificate con i soli nomi dei campi cambiati, mai i valori.
 - Le impostazioni non si modificano senza rete.
 - Le regole che decidono avvisi, conferme e blocchi delle singole funzioni non sono qui: sono nelle [Regole amministrative](/manuale/amministrazione/regole-amministrative/).
 
-<!-- DA VERIFICARE: il salvataggio di Pesate e tara (PATCH /weighing-settings/, apps/backend/oilmill/views/settings_dashboard.py WeighingSettingsView) non scrive alcun evento nei Movimenti; segnalato come possibile mancanza. -->
+<!-- DA VERIFICARE: il salvataggio di Pesate e tara (PATCH /weighing-settings/, apps/backend/oilmill/views/settings_dashboard.py WeighingSettingsView) non scrive alcun evento nel Registro attività; segnalato come possibile mancanza. -->
 
 ## Problemi frequenti
 
-**Il pulsante di salvataggio è disattivato.** I valori non sono stati caricati: c'è un errore in cima al riquadro. Ricarica la pagina.
+**Il pulsante di salvataggio è disattivato.** I valori non sono stati caricati: c'è un errore in cima al riquadro. Ricarica la pagina. Nei due riquadri dei dati del frantoio il pulsante resta disattivato anche finché non cambi un campo.
 
 **Una partita non parte e compare "Capacità di molitura raggiunta".** Ci sono già tante partite **In molitura** quante **Moliture contemporanee**. Completa una molitura o alza il valore.
 
@@ -143,6 +152,6 @@ Salva con **Salva i dati per la fattura elettronica**. Le regole della fatturazi
 ## Vedi anche
 
 - [Interfaccia](/manuale/per-iniziare/interfaccia/): preferenze personali e notifiche
-- [Configurazione](/manuale/amministrazione/configurazione/): nome, logo, bilancia, SSO, canali email e SMS
+- [Configurazione](/manuale/amministrazione/configurazione/): bilancia, SSO, canali email e SMS
 - [Regole amministrative](/manuale/amministrazione/regole-amministrative/)
 - [Coda](/manuale/funzioni/conferimento/coda/)

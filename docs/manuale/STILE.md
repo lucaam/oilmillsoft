@@ -42,11 +42,12 @@ Docker, non conosce il frantoio.
 ## 3. Cosa citare e come
 
 - **Etichette della UI** (voci di menu, schede, pulsanti, campi, messaggi): in grassetto ed
-  esattamente come in `apps/web-ui/src/locales/it/translation.json`. Cercale con `grep`, non
+  esattamente come nei file di `apps/web-ui/src/locales/it/` (uno per area, per esempio `weighings.json`). Cercale con `grep`, non
   inventarle e non tradurle dall'inglese. Se un'etichetta è costruita dal codice e non la
   trovi, descrivi l'azione senza grassetto.
-- **Menu**: scrivi "Dal menu apri **Pesate**." Il menu sarà diviso in gruppi (redesign in
-  corso): non citare il gruppo finché non è fissato.
+- **Menu**: scrivi "Dal menu, in **Lavorazione**, apri **Pesate**.", con la sezione e la voce
+  come in `nav_sections.json` e `nav.json`. Le sezioni sono in `apps/web-ui/src/routes.jsx`
+  (campo `section`).
 - **Pagine**: la route si scrive solo nel riferimento e nell'amministrazione, tra backtick
   (`/weighings`).
 - **Ruoli**: con i nomi della UI, in grassetto la prima volta in una pagina: **Superuser**,
@@ -169,5 +170,8 @@ Mai codici fiscali, partite IVA, telefoni o indirizzi veri, nemmeno presi dal se
 cd docs/manuale && npm run build   # fallisce su link rotti e frontmatter errato
 ```
 
-Controlla poi a mano: etichette in grassetto trovate in `translation.json`, ruoli e permessi
-uguali a `capabilities.js`, nessun `DA VERIFICARE` dimenticato senza segnalazione.
+Controlla poi a mano: etichette in grassetto trovate in `apps/web-ui/src/locales/it/`, ruoli e
+permessi uguali a `capabilities.js`, nessun `DA VERIFICARE` dimenticato senza segnalazione.
+Lo script della skill `verifica-manuale` fa gran parte di questi controlli: lancialo con
+`--codice` sul checkout che le pagine descrivono (la UI per le pagine utente, `release/produzione`
+per installazione e riferimento).

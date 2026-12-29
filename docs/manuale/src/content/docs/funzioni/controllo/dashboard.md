@@ -7,13 +7,13 @@ sidebar:
 <!-- uc: UC-CTR-01, UC-COM-03 -->
 
 
-La **Dashboard Operativa** è la pagina che il personale d'ufficio vede appena entra: i numeri del
+La **Dashboard** è la pagina che il personale d'ufficio vede appena entra: i numeri del
 giorno, la coda, le scadenze del [registro SIAN](/manuale/funzioni/sian/registro/), lo stato di
-bilancia e muletto, le previsioni della coda e il riempimento delle botti. Dal menu apri
+bilancia e muletto, le previsioni della coda e il riempimento delle botti. Dal menu, in **Lavorazione**, apri
 **Dashboard**.
 
 La pagina si aggiorna da sola quando cambiano pesate, partite o clienti, e comunque ogni minuto.
-In testa c'è l'ora dell'ultimo aggiornamento ("aggiornata alle …"). Se un aggiornamento non
+In testa c'è il saluto ("Benvenuto, …") con l'ora dell'ultimo aggiornamento ("aggiornata alle …"). Se un aggiornamento non
 riesce, i numeri restano quelli di prima con l'avviso "Dati delle …, non aggiornati.".
 
 <!-- screenshot: dashboard | /dashboard | office | Dashboard operativa con i riquadri e le scadenze SIAN -->
@@ -27,15 +27,15 @@ riesce, i numeri restano quelli di prima con l'avviso "Dati delle …, non aggio
 | Ricevere gli avvisi per l'ufficio | sì | sì | sì | — | — | — |
 | Cambiare le regole degli avvisi per l'ufficio | sì | sì | — | — | — | — |
 
-Gli altri ruoli entrano su un'altra pagina: il **Tablet** su **Coda Attiva**, il **Mulettista** su
-**Vista Tablet**, il **Visualizzatore** su **Impostazioni**. La dashboard contiene nomi di clienti:
+Gli altri ruoli entrano su un'altra pagina: il **Tablet** su **Coda**, il **Mulettista** su
+**Vista tablet**, il **Visualizzatore** su **Impostazioni**. La dashboard contiene nomi di clienti:
 non va mostrata al pubblico.
 
 ## Scegliere il periodo
 
 In testa scegli **Giorno**, **Settimana** (gli ultimi 7 giorni, oggi compreso) o **Mese** (gli ultimi
-30 giorni). Il periodo cambia solo il riquadro delle pesate del periodo; gli altri numeri non
-dipendono dal periodo.
+30 giorni). La pagina si apre sulla **Settimana**. Il periodo cambia solo il riquadro delle pesate
+del periodo; gli altri numeri non dipendono dal periodo.
 
 ## I riquadri dei totali
 
@@ -102,9 +102,11 @@ passate: **Ritirate** cresce sempre.
 
 ## Previsioni operative
 
+Il riquadro dice "Stime calcolate dai tempi attesi delle Impostazioni.":
+
 | Riquadro | Da dove viene |
 |---|---|
-| **Pesata → Coda**, **Coda → Inizio molitura**, **Durata molitura** | i tempi previsti nelle [impostazioni](/manuale/amministrazione/impostazioni/) del frantoio (per default 15, 25 e 50 minuti) |
+| **Pesata → Coda**, **Coda → Inizio molitura**, **Durata molitura** | i tempi previsti nelle [impostazioni](/manuale/amministrazione/impostazioni/#molitura-e-tempi-attesi) del frantoio (per default 15, 25 e 50 minuti) |
 | **Ciclo completo medio** | la media reale dalla prima pesata alla fine della molitura; senza moliture, la somma dei tre tempi previsti |
 | **Produttività media** | i litri all'ora reali delle moliture concluse |
 
@@ -112,8 +114,6 @@ Sotto, "Prossimo avvio molitura previsto tra N minuti" e la tabella delle prime 
 con **Attesa stimata**, **Inizio stimato** e **Fine stimata**. Il calcolo: ogni partita in coda,
 nell'ordine della coda, prende la prima linea di molitura che si libera e la tiene per la **Durata
 molitura**. Il numero di linee è quello delle impostazioni.
-
-<!-- DA VERIFICARE: services/insights.py usa expected_*_minutes di AppConfiguration (default 15/25/50, mai vuoti) al posto delle medie reali, mentre la UI dice "sulla base delle operazioni recenti". -->
 
 ## Riempimento botti
 
@@ -130,10 +130,10 @@ propri. Arrivano come messaggi a comparsa e restano nel centro notifiche (vedi
 |---|---|---|
 | Crediti scaduti | ogni mattina, se ci sono crediti scaduti nuovi | **Crediti aperti** |
 | Incasso registrato | a ogni incasso | **Crediti aperti** |
-| Ritiro con saldo aperto | il tablet ha segnato ritirata una partita con un saldo da regolare | la partita in **Coda Attiva** |
-| Correzione olio da confermare, decisa, sulla soglia del fascicolo | a ogni passo della correzione dell'olio | la partita in **Coda Attiva** |
-| Correzioni in attesa | ogni mattina, correzioni da confermare da più di 24 ore | **Coda Attiva** |
-| Deroga sul fascicolo | una molitura o una molenda confermata senza fascicolo, con un motivo | la partita in **Coda Attiva** |
+| Ritiro con saldo aperto | il tablet ha segnato ritirata una partita con un saldo da regolare | la partita in **Coda** |
+| Correzione olio da confermare, decisa, sulla soglia del fascicolo | a ogni passo della correzione dell'olio | la partita in **Coda** |
+| Correzioni in attesa | ogni mattina, correzioni da confermare da più di 24 ore | **Coda** |
+| Deroga sul fascicolo | una molitura o una molenda confermata senza fascicolo, con un motivo | la partita in **Coda** |
 | Punti da riconciliare | ogni mattina, punti aperti da più di 3 giorni | **Riconciliazione**, scheda **Punti aperti** |
 | Scadenze SIAN | ogni mattina, registrazioni in scadenza o scadute | **Registro SIAN** |
 | Link di una ricevuta bloccato | troppi tentativi errati sul portale di una ricevuta | la pesata in **Pesate** |
@@ -142,12 +142,8 @@ propri. Arrivano come messaggi a comparsa e restano nel centro notifiche (vedi
 
 In cima al centro notifiche il riquadro **Da guardare in ufficio** riassume i conteggi di adesso:
 **Crediti scaduti**, **Correzioni da confermare**, **Punti aperti**, **Scadenze SIAN**, **Link
-bloccati**, **Documenti HACCP**. Un conteggio sopra zero si apre con un clic sulla sua pagina.
-
-:::note
-"Crediti scaduti" apre **Crediti aperti** senza filtro: per vedere solo quelli scaduti scegli
-**Solo scaduti** in **Stato**.
-:::
+bloccati**, **Documenti HACCP**. Un conteggio sopra zero si apre con un clic sulla sua pagina: "Crediti scaduti", per esempio,
+apre **Crediti aperti** già filtrata su **Solo scaduti**.
 
 **Riepilogo del mattino.** Alle 7:30 il programma conta crediti scaduti, correzioni in attesa da più
 di un giorno, punti aperti e scadenze SIAN e documenti HACCP, e manda un avviso per ogni conteggio
@@ -157,8 +153,8 @@ sopra zero, una volta al giorno. Un amministratore lo spegne con **Riepilogo del
 eventi dell'ufficio**: arrivano solo agli utenti dell'ufficio che hanno scelto l'evento, con un testo
 generico. Ognuno sceglie i propri eventi in **Preferenze notifiche**, nel centro notifiche.
 
-Gli eventi operativi seguono un'altra strada. Ogni dispositivo su cui qualcuno ha premuto
-**Abilita notifiche desktop** e permesso le notifiche riceve una notifica push generica (per
+Gli eventi operativi seguono un'altra strada. Ogni dispositivo su cui qualcuno ha attivato
+le notifiche e le ha permesse nel browser riceve una notifica push generica (per
 esempio «Nuova pesata», con al più il numero del cliente) a ogni salvataggio di clienti, pesate e
 partite fatto da altri. Non contano la regola, le **Preferenze notifiche**, il
 ruolo (arrivano anche a tablet, mulettista e visualizzatore) né la disattivazione dell'account. Su

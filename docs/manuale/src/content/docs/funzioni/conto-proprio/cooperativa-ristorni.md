@@ -9,7 +9,7 @@ sidebar:
 
 Il ristorno è la somma che l'assemblea della cooperativa delibera di restituire ai soci in proporzione agli scambi della campagna. La scheda **Ristorni** registra la delibera, la ripartisce tra i soci e, all'approvazione, scrive la parte a capitale nelle quote e la parte in denaro tra le voci da pagare. È solo degli amministratori.
 
-Dal menu apri **Soci**, poi la scheda **Ristorni**, e scegli la **Campagna**. Le funzioni della cooperativa devono essere accese: vedi [Cooperativa](/manuale/funzioni/conto-proprio/cooperativa/).
+Dal menu, in **Amministrazione**, apri **Soci**, poi la scheda **Ristorni**, e scegli la **Campagna**. Le funzioni della cooperativa devono essere accese: vedi [Cooperativa](/manuale/funzioni/conto-proprio/cooperativa/).
 
 <!-- screenshot: cooperative-ristorni | /cooperative?tab=ristorni | admin | Un ristorno ripartito tra i soci con la parte a capitale e la ritenuta -->
 
@@ -38,7 +38,7 @@ Dal menu apri **Soci**, poi la scheda **Ristorni**, e scegli la **Campagna**. Le
 ## Ripartire il ristorno
 
 1. Nel ristorno in bozza premi **Ripartisci**. Compare **Ristorno ripartito.**
-2. Controlla la tabella **Riparto**: per ogni socio **Ristorno**, **A capitale**, **In denaro** e **Ritenuta** (calcolata all'approvazione).
+2. Controlla la tabella **Riparto**: per ogni socio **Ristorno**, **A capitale**, **In denaro**, **Ritenuta** e **A capitale, netto**. Ritenuta e capitale netto si calcolano all'approvazione.
 
 Il programma divide l'importo deliberato in proporzione alla base di ogni socio attivo nella campagna; i centesimi che avanzano vanno ai soci con il resto più alto, così la somma è esattamente l'importo deliberato. Se resta qualcosa da assegnare avvisa "Assegnati … € su … €."
 
@@ -48,7 +48,7 @@ Puoi ripartire di nuovo finché il ristorno è in bozza: il riparto precedente s
 
 1. Premi **Approva**. Compare **Ristorno approvato.** con gli avvisi.
 2. Per ogni socio il programma scrive:
-   - la parte a capitale come movimento **Ristorno a capitale** nelle quote, alla data della delibera (vedi [Libro soci e quote](/manuale/funzioni/conto-proprio/cooperativa-soci/));
+   - la parte a capitale, meno l'eventuale ritenuta, come movimento **Ristorno a capitale** nelle quote, alla data della delibera (vedi [Libro soci e quote](/manuale/funzioni/conto-proprio/cooperativa-soci/));
    - la parte in denaro come voce **Ristorno** in **Liquidazioni**, elenco **Da pagare ai soci**, con scadenza la data della delibera o, se è passata, il giorno dell'approvazione.
 3. Paga la parte in denaro dalla scheda **Liquidazioni**, come un saldo: vedi [Liquidazioni](/manuale/funzioni/conto-proprio/cooperativa-liquidazioni/#pagare-un-socio).
 
@@ -60,17 +60,15 @@ Il movimento **Ristorno a capitale** non si storna dalle quote. Controlla ripart
 
 ## La ritenuta sulla parte a capitale
 
-Con la regola **Ritenuta sui ristorni a capitale** su **Sì**, all'approvazione il programma calcola la ritenuta del 12,50 % sulla parte a capitale dei soci per cui nel libro soci è confermato **Si applica (persona fisica non imprenditore)** (vedi [Confermare la ritenuta](/manuale/funzioni/conto-proprio/cooperativa-soci/#confermare-la-ritenuta-sui-ristorni)).
+Con la regola **Ritenuta sui ristorni a capitale** su **Sì**, all'approvazione il programma trattiene la ritenuta dalla parte a capitale dei soci per cui nel libro soci è confermato **Si applica (persona fisica non imprenditore)** (vedi [Confermare la ritenuta](/manuale/funzioni/conto-proprio/cooperativa-soci/#confermare-la-ritenuta-sui-ristorni)). L'aliquota è quella delle [soglie normative](/manuale/amministrazione/soglie-normative/) in vigore alla data della delibera: 12,50 %.
+
+Esempio: parte a capitale di 400,00 €, ritenuta del 12,50 % = 50,00 €. Il movimento **Ristorno a capitale** del socio è di 350,00 €, la colonna **A capitale, netto**. La parte in denaro resta intera.
 
 - Ai soci ancora **Non confermata** la ritenuta non si applica e il programma lo dice: "Ritenuta non applicata ai soci n. …: conferma prima se sono persone fisiche non imprenditori."
 - Se manca l'aliquota in vigore alla data della delibera la ritenuta non si applica: "Manca l'aliquota della ritenuta alla data della delibera."
-- Con la ritenuta compare la scadenza del versamento: "Ritenuta da versare entro il …", cioè il 16 del mese dopo il trimestre della delibera.
+- Con la ritenuta l'approvazione avvisa "Ritenuta di … € da versare entro il … (…)", con la fonte dell'aliquota. La scadenza è il 16 del mese dopo il trimestre della delibera.
 
-La ritenuta compare nella colonna **Ritenuta** del riparto. Il versamento all'erario è fuori dal programma.
-
-:::caution
-Il programma calcola la ritenuta ma non la trattiene: il movimento **Ristorno a capitale** porta al capitale del socio tutta la parte a capitale e la parte in denaro resta intera. Come trattenere la ritenuta e registrarla lo decidi con il commercialista, fuori dal programma.
-:::
+Sul ristorno approvato restano "Ritenuta da versare: … entro il …." e la riga dell'aliquota usata, "Aliquota … dal …: …", con il collegamento **Fonte** al testo della norma, se le soglie normative lo indicano. Il versamento all'erario è fuori dal programma.
 
 ## Regole e controlli
 
@@ -82,7 +80,7 @@ Il programma calcola la ritenuta ma non la trattiene: il movimento **Ristorno a 
   - la parte in denaro di un ristorno sui servizi è una riduzione del prezzo dei servizi: nessuna fattura per conto del socio, e il programma propone di preparare a mano la nota di variazione TD04 ("Ristorno dei servizi: nessuna fattura per conto del socio; prepara a mano la nota di variazione TD04 (da verificare).");
   - la parte a capitale non ha fattura: "Parte a capitale (… €): trattamento IVA e ritenuta da verificare."
 - **Deduzione.** La nota "Deduzione: …" riporta la norma sulla deduzione dei ristorni per la cooperativa: l'art. 12 del DPR 601/1973 fino al 31/12/2026, l'art. 266 del TU imposte sui redditi (D.Lgs. 117/2026) dal 1/1/2027. Il programma la sceglie in base all'esercizio sociale della campagna, non alla data della delibera; da quale esercizio valga il TU (norme transitorie non lette) è da verificare.
-- **Ritenuta.** È facoltativa, si applica su delibera assembleare ai soci persone fisiche, esclusi gli imprenditori dell'art. 65 c. 1 TUIR: DL 63/2002 art. 6 c. 2 fino al 31/12/2026, art. 266 c. 2 del D.Lgs. 117/2026 dal 1/1/2027 (versamento entro il 16 del mese dopo il trimestre della delibera). L'aliquota del 12,50 % è tra le [soglie normative](/manuale/amministrazione/soglie-normative/), dal 2021. Se l'olivicoltore persona fisica con reddito agrario rientri tra i soci a cui si applica è da verificare con il commercialista. La specifica cita anche l'esclusione dei titolari di partecipazioni qualificate: il programma non la controlla, tienine conto quando confermi la ritenuta nel libro soci.
+- **Ritenuta.** È facoltativa, si applica su delibera assembleare ai soci persone fisiche, esclusi gli imprenditori dell'art. 65 c. 1 TUIR: DL 63/2002 art. 6 c. 2 fino al 31/12/2026, art. 266 c. 2 del D.Lgs. 117/2026 dal 1/1/2027 (versamento entro il 16 del mese dopo il trimestre della delibera). L'aliquota del 12,50 % è tra le [soglie normative](/manuale/amministrazione/soglie-normative/), dal 2021. Se l'olivicoltore persona fisica con reddito agrario rientri tra i soci a cui si applica è da verificare con il commercialista. L'art. 266 c. 2 esclude anche i titolari di partecipazioni qualificate: la proposta del libro soci li segnala, ma all'approvazione conta solo la scelta confermata.
 
 ## Problemi frequenti
 
@@ -90,7 +88,7 @@ Il programma calcola la ritenuta ma non la trattiene: il movimento **Ristorno a 
 
 **"Il socio n. … non era attivo nella campagna."** Il socio non era nel libro durante la campagna.
 
-**La colonna Ritenuta è a zero.** La regola **Ritenuta sui ristorni a capitale** è su **No**, la parte a capitale è zero, oppure la ritenuta del socio non è confermata nel libro soci.
+**La colonna Ritenuta è a zero.** La regola **Ritenuta sui ristorni a capitale** è su **No**, la parte a capitale è zero, la ritenuta del socio non è confermata nel libro soci, oppure manca l'aliquota in vigore alla data della delibera.
 
 ## Vedi anche
 
