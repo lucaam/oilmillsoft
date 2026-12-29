@@ -1620,6 +1620,8 @@ def unlink_credit(document_id, link_id, *, actor):
             raise CreditError(404, "not_found", "Collegamento non trovato.")
         credit = _locked_credits([link.credit_id])[link.credit_id] if link.credit_id else None
         document = _locked_document(document_id)
+        if document.voided_at is not None:
+            raise CreditError(409, "document_voided", "Il documento è stornato.", document_id=document.id)
         _check_links_mutable(document)
         amount = link.amount
         FiscalDocumentCredit.objects.filter(pk=link.pk).delete()
