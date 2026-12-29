@@ -85,8 +85,31 @@ function translated(t, code, namespace, data) {
 }
 
 // What to tell about a failed request: its code translated, else describeError.
+// The choices a refused value admits (400 invalid_value with `allowed`), as the form names them
+const CHOICE_KEYS = Object.freeze({
+  category: (value) => `cooperative.oil_categories.${value || 'any'}`,
+  certification: (value) => `cooperative.certifications.${value || 'none'}`,
+  method: (value) => `cooperative.methods.${value}`,
+  obligation: (value) => `cooperative.obligations.${value}`,
+  delivery_mode: (value) => `cooperative.delivery_modes.${value || 'default'}`,
+})
+export function allowedText(t, data) {
+  if (!Array.isArray(data?.allowed) || data.allowed.length === 0) return null
+  const key = CHOICE_KEYS[String(data.field ?? '').split('.').pop()]
+  const name = (value) => (key && i18n.exists(key(value)) ? t(key(value)) : String(value || '—'))
+  return t('cooperative.errors.allowed', { values: data.allowed.map(name).join(', ') })
+}
+
 export function cooperativeErrorText(t, error, fallbackKey) {
-  return translated(t, error?.code, 'cooperative.errors', error?.data) ?? describeError(error, t(fallbackKey))
+  const text = translated(t, error?.code, 'cooperative.errors', error?.data) ?? describeError(error, t(fallbackKey))
+  const allowed = error?.code === 'invalid_value' ? allowedText(t, error.data) : null
+  return allowed ? `${text} ${allowed}` : text
+}
+
+// A refusal about one field of a form ({ [field]: text }, the field as the server names it), else null
+export function fieldRefusal(t, error, fallbackKey) {
+  const field = error?.data?.field
+  return typeof field === 'string' && field ? { [field]: cooperativeErrorText(t, error, fallbackKey) } : null
 }
 
 // The source of the withholding's rate in force ({source_title, source_url, rate, valid_from, valid_to}) in a line

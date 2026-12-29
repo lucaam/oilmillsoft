@@ -8,7 +8,7 @@ import { formatDateTime, formatPercent } from '../../lib/format'
 import OnlineOnly from '../../offline/OnlineOnly'
 import { DataTable, DecimalInput, ErrorAlert, Notice, StatusBadge, notify } from '../../ui'
 import { loadCommitments, loadContributions, loadMembers, loadPrevalence, recordContribution, saveCommitment } from './cooperativeApi'
-import { cooperativeErrorText, cooperativeWarningText, dayText, decimalValue, euro, kg } from './cooperativeModel'
+import { cooperativeErrorText, cooperativeWarningText, dayText, decimalValue, euro, fieldRefusal, kg } from './cooperativeModel'
 
 // The contributions of the campaign: the members' deliveries that became the cooperative's (an olive
 // intake `contribution`, purchases.write), a validated own weighing recorded as a contribution; for the
@@ -218,6 +218,7 @@ function CommitmentModal({ campaignId, onClose, onSaved }) {
   const [members, setMembers] = useState([])
   const [form, setForm] = useState({ member_id: '', hectares: '', expected_kg: '', obligation: 'all_production', delivery_mode: '' })
   const [error, setError] = useState('')
+  const [fieldErrors, setFieldErrors] = useState({})
   const [saving, setSaving] = useState(false)
   useEffect(() => {
     loadMembers({ status: 'active' }).then((list) => {
@@ -225,7 +226,10 @@ function CommitmentModal({ campaignId, onClose, onSaved }) {
       setForm((previous) => ({ ...previous, member_id: previous.member_id || String(list[0]?.id ?? '') }))
     }).catch(() => setMembers([]))
   }, [])
-  const set = (key) => (value) => setForm((previous) => ({ ...previous, [key]: value }))
+  const set = (key) => (value) => {
+    setForm((previous) => ({ ...previous, [key]: value }))
+    setFieldErrors((previous) => ({ ...previous, [key]: null }))
+  }
   const hectares = form.hectares.trim() === '' ? '' : decimalValue(form.hectares, 2)
   const expected = form.expected_kg.trim() === '' ? '' : decimalValue(form.expected_kg, 3)
   const valid = form.member_id && hectares !== null && expected !== null
@@ -233,6 +237,7 @@ function CommitmentModal({ campaignId, onClose, onSaved }) {
     if (!valid || saving) return
     setSaving(true)
     setError('')
+    setFieldErrors({})
     try {
       const body = { member_id: Number(form.member_id), campaign_id: campaignId, obligation: form.obligation, delivery_mode: form.delivery_mode }
       if (hectares) body.hectares = hectares
@@ -240,7 +245,9 @@ function CommitmentModal({ campaignId, onClose, onSaved }) {
       await saveCommitment(body)
       onSaved()
     } catch (failure) {
-      setError(cooperativeErrorText(t, failure, 'cooperative.commitments.save_failed'))
+      const refusal = fieldRefusal(t, failure, 'cooperative.commitments.save_failed')
+      if (refusal && Object.keys(refusal)[0] in form) setFieldErrors(refusal)
+      else setError(cooperativeErrorText(t, failure, 'cooperative.commitments.save_failed'))
     } finally {
       setSaving(false)
     }
@@ -250,14 +257,16 @@ function CommitmentModal({ campaignId, onClose, onSaved }) {
       <Stack gap="md">
         <NativeSelect label={t('cooperative.contributions.member')} data={members.map((member) => ({ value: String(member.id), label: `${member.number} - ${member.customer.full_name}` }))}
           value={form.member_id} onChange={(event) => set('member_id')(event.currentTarget.value)} data-test-subj="cooperative-commitment-member" />
-        <DecimalInput label={t('cooperative.commitments.hectares')} error={hectares === null} value={form.hectares} onChange={set('hectares')}
+        <DecimalInput label={t('cooperative.commitments.hectares')} error={fieldErrors.hectares ?? (hectares === null)} value={form.hectares} onChange={set('hectares')}
           data-test-subj="cooperative-commitment-hectares" />
-        <DecimalInput label={t('cooperative.commitments.expected_kg')} unit="kg" error={expected === null} value={form.expected_kg} onChange={set('expected_kg')}
+        <DecimalInput label={t('cooperative.commitments.expected_kg')} unit="kg" error={fieldErrors.expected_kg ?? (expected === null)} value={form.expected_kg} onChange={set('expected_kg')}
           data-test-subj="cooperative-commitment-expected" />
         <NativeSelect label={t('cooperative.commitments.obligation')} data={['all_production', 'quota'].map((value) => ({ value, label: t(`cooperative.obligations.${value}`) }))}
+          error={fieldErrors.obligation ?? null}
           value={form.obligation} onChange={(event) => set('obligation')(event.currentTarget.value)} data-test-subj="cooperative-commitment-obligation" />
         <NativeSelect label={t('cooperative.commitments.delivery_mode')}
           data={['', 'contribution', 'service'].map((value) => ({ value, label: t(`cooperative.delivery_modes.${value || 'default'}`) }))}
+          error={fieldErrors.delivery_mode ?? null}
           value={form.delivery_mode} onChange={(event) => set('delivery_mode')(event.currentTarget.value)} data-test-subj="cooperative-commitment-mode" />
         <ErrorAlert error={error} data-test-subj="cooperative-commitment-error" />
         <Group justify="flex-end" gap="sm">

@@ -189,6 +189,26 @@ describe('ContributionsTab', () => {
   })
 })
 
+describe('the commitment of a member', () => {
+  it('puts a refused choice under its field, with the choices the server admits', async () => {
+    server([
+      [/^POST \/cooperative\/commitments\/$/, [{ code: 'invalid_value', detail: 'Valori ammessi (obligation).', field: 'obligation',
+        allowed: ['all_production', 'quota'] }, 400]],
+      ['/cooperative/contributions/', page([])],
+      ['/cooperative/prevalence/', { warnings: [] }],
+      ['/cooperative/commitments/', { results: [] }],
+      ['/cooperative/members/', page([MEMBER])],
+    ])
+    wrap(<ContributionsTab user={admin} campaign={CAMPAIGN} />)
+    fireEvent.click(await screen.findByTestId('cooperative-commitment-new'))
+    const modal = await screen.findByTestId('cooperative-commitment-modal')
+    await waitFor(() => expect(within(modal).getByRole('option', { name: '1 - Socio Uno' })).toBeInTheDocument())
+    fireEvent.click(within(modal).getByTestId('cooperative-commitment-save'))
+    expect(await within(modal).findByText('Valore non valido. Ammessi: Tutta la produzione, Una quota.')).toBeInTheDocument()
+    expect(within(modal).queryByTestId('cooperative-commitment-error')).toBeNull()
+  })
+})
+
 describe('MembersTab', () => {
   it('records the exit of a member with its cause and resolution', async () => {
     const { writes } = server([
@@ -329,6 +349,24 @@ describe('SettlementsTab', () => {
     await waitFor(() => expect(writes).toHaveLength(1))
     expect(await screen.findByTestId('cooperative-plan-approve-error-12')).toHaveTextContent(text)
     expect(screen.getByTestId('cooperative-plan-approve-errors')).toHaveTextContent('Il piano non si approva')
+    expect(screen.queryByTestId('cooperative-plan-error')).toBeNull()
+  })
+
+  it('puts a refused value of a pool under its field, with the choices the server admits', async () => {
+    const { writes } = server([
+      [/^PATCH \/cooperative\/plans\/2\/$/, [{ code: 'invalid_value', detail: 'Categoria non ammessa.', field: 'pools.0.category',
+        allowed: ['', 'evo', 'virgin', 'lampante'] }, 400]],
+      ['/cooperative/plans/', { campaign: CAMPAIGN, results: [PLAN] }],
+      ['/cooperative/settlements/', page([])],
+      ['/cooperative/members/', page([MEMBER])],
+    ])
+    wrap(<SettlementsTab user={admin} campaign={CAMPAIGN} overview={OVERVIEW} />)
+    fireEvent.click(await screen.findByTestId('cooperative-plan-prices'))
+    fireEvent.change(screen.getByTestId('cooperative-pool-0-price'), { target: { value: '1.1' } })
+    fireEvent.click(screen.getByTestId('cooperative-plan-prices-save'))
+    await waitFor(() => expect(writes).toHaveLength(1))
+    const pool = await screen.findByTestId('cooperative-pool-0')
+    expect(await within(pool).findByText('Valore non valido. Ammessi: Qualsiasi, Extra vergine, Vergine, Lampante.')).toBeInTheDocument()
     expect(screen.queryByTestId('cooperative-plan-error')).toBeNull()
   })
 

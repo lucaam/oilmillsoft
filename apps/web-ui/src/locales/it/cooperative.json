@@ -461,7 +461,8 @@
       "invalid_plan": "Il piano non è quello della campagna.",
       "lines_required": "Il pagamento non paga liquidazioni di conferimenti.",
       "member_invoice_not_due": "Socio privato: nessuna fattura per suo conto.",
-      "contribution_priced_as_purchase": "Socio n. {{member_number}}: il conferimento #{{intake_id}} è già valorizzato come acquisto ({{state}})."
+      "contribution_priced_as_purchase": "Socio n. {{member_number}}: il conferimento #{{intake_id}} è già valorizzato come acquisto ({{state}}).",
+      "allowed": "Ammessi: {{values}}."
     },
     "warnings": {
       "share_value_out_of_statute": "Capitale del socio {{subscribed}} € fuori dai valori dello statuto.",

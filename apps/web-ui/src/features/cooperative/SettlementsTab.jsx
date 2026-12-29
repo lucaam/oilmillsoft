@@ -40,6 +40,7 @@ import {
   dayText,
   decimalValue,
   euro,
+  fieldRefusal,
   kg,
   planErrorText,
   poolsBody,
@@ -236,7 +237,8 @@ export default function SettlementsTab({ campaign, overview }) {
   )
 }
 
-function PoolsEditor({ rows, onChange }) {
+// errors: { 'pools.<n>.<field>': text }, a refusal of the server under its field
+function PoolsEditor({ rows, onChange, errors = {} }) {
   const { t } = useTranslation()
   const set = (index, key) => (value) => onChange(rows.map((row, position) => (position === index ? { ...row, [key]: value } : row)))
   return (
@@ -245,10 +247,13 @@ function PoolsEditor({ rows, onChange }) {
         <Paper key={index} withBorder p="sm" data-test-subj={`cooperative-pool-${index}`}>
           <Group gap="sm" align="flex-end" wrap="wrap">
             <NativeSelect size="xs" label={t('cooperative.plans.category')} data={OIL_CATEGORIES.map((value) => ({ value, label: t(`cooperative.oil_categories.${value || 'any'}`) }))}
+              error={errors[`pools.${index}.category`] ?? null}
               value={row.category} onChange={(event) => set(index, 'category')(event.currentTarget.value)} data-test-subj={`cooperative-pool-${index}-category`} />
             <NativeSelect size="xs" label={t('cooperative.plans.certification')} data={CERTIFICATIONS.map((value) => ({ value, label: t(`cooperative.certifications.${value || 'none'}`) }))}
+              error={errors[`pools.${index}.certification`] ?? null}
               value={row.certification} onChange={(event) => set(index, 'certification')(event.currentTarget.value)} data-test-subj={`cooperative-pool-${index}-certification`} />
             <NativeSelect size="xs" label={t('cooperative.plans.method')} data={METHODS.map((value) => ({ value, label: t(`cooperative.methods.${value}`) }))}
+              error={errors[`pools.${index}.method`] ?? null}
               value={row.method} onChange={(event) => set(index, 'method')(event.currentTarget.value)} data-test-subj={`cooperative-pool-${index}-method`} />
             <DecimalInput size="xs" w={130} label={t(`cooperative.plans.price_${row.method}`)} unit="€" error={row.unit_price !== '' && !priceValue(row.unit_price)}
               value={row.unit_price} onChange={set(index, 'unit_price')} data-test-subj={`cooperative-pool-${index}-price`} />
@@ -280,6 +285,7 @@ function PlanForm({ campaignId, onSaved }) {
   const { t } = useTranslation()
   const [rows, setRows] = useState([{ ...NEW_POOL }])
   const [error, setError] = useState('')
+  const [poolErrors, setPoolErrors] = useState({})
   const [saving, setSaving] = useState(false)
   const pools = bodyOf(rows)
   const save = async (event) => {
@@ -287,11 +293,14 @@ function PlanForm({ campaignId, onSaved }) {
     if (!pools || saving) return
     setSaving(true)
     setError('')
+    setPoolErrors({})
     try {
       await createPlan({ campaign_id: campaignId, pools })
       onSaved()
     } catch (failure) {
-      setError(cooperativeErrorText(t, failure, 'cooperative.plans.save_failed'))
+      const refusal = fieldRefusal(t, failure, 'cooperative.plans.save_failed')
+      if (refusal && Object.keys(refusal)[0].startsWith('pools.')) setPoolErrors(refusal)
+      else setError(cooperativeErrorText(t, failure, 'cooperative.plans.save_failed'))
     } finally {
       setSaving(false)
     }
@@ -304,7 +313,7 @@ function PlanForm({ campaignId, onSaved }) {
             <Title order={3} size="h5">{t('cooperative.plans.new')}</Title>
             <Text size="xs" c="dimmed">{t('cooperative.plans.price_note')}</Text>
           </Stack>
-          <PoolsEditor rows={rows} onChange={setRows} />
+          <PoolsEditor rows={rows} onChange={(next) => { setRows(next); setPoolErrors({}) }} errors={poolErrors} />
           <ErrorAlert error={error} data-test-subj="cooperative-plan-form-error" />
           <Group>
             <OnlineOnly>
@@ -325,6 +334,7 @@ function PlanView({ plan, onChanged }) {
   const [error, setError] = useState('')
   // the contributions an approval left out (409 with `errors`: priced as purchases, out of the pools...)
   const [excluded, setExcluded] = useState([])
+  const [poolErrors, setPoolErrors] = useState({})
   const [busy, setBusy] = useState('')
   const draft = plan.status === 'draft'
   const run = async (name, call, successKey) => {
@@ -332,6 +342,7 @@ function PlanView({ plan, onChanged }) {
     setBusy(name)
     setError('')
     setExcluded([])
+    setPoolErrors({})
     try {
       const result = await call()
       if (successKey) notify.success(t(successKey))
@@ -339,8 +350,10 @@ function PlanView({ plan, onChanged }) {
     } catch (failure) {
       const pending = confirmationWarnings(failure)
       const errors = Array.isArray(failure?.data?.errors) ? failure.data.errors : []
+      const refusal = fieldRefusal(t, failure, 'cooperative.request_failed')
       if (pending && name === 'approve') setWarnings(pending)
       else if (name === 'approve' && errors.length > 0) setExcluded(errors)
+      else if (name === 'prices' && refusal && Object.keys(refusal)[0].startsWith('pools.')) setPoolErrors(refusal)
       else setError(cooperativeErrorText(t, failure, 'cooperative.request_failed'))
       return null
     } finally {
@@ -382,7 +395,7 @@ function PlanView({ plan, onChanged }) {
         </Group>
         {editing ? (
           <>
-            <PoolsEditor rows={editing} onChange={setEditing} />
+            <PoolsEditor rows={editing} onChange={(next) => { setEditing(next); setPoolErrors({}) }} errors={poolErrors} />
             <Group gap="sm">
               <Button variant="default" size="xs" onClick={() => setEditing(null)} data-test-subj="cooperative-plan-prices-cancel">{t('cooperative.cancel')}</Button>
               <OnlineOnly>
