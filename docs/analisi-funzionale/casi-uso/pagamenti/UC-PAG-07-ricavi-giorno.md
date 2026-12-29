@@ -5,9 +5,9 @@ area: Prezzi, addebiti e pagamenti
 attori: [Titolare, Ufficio, Amministrazione]
 revisori: [Titolare, Ufficio, Amministrazione]
 stato: da revisionare
-versione: 2
+versione: 3
 aggiornato: 2026-12-29
-codice: 0e683540
+codice: b5c45255
 ---
 
 # UC-PAG-07 · Controllare i ricavi del giorno
@@ -24,7 +24,7 @@ Un amministratore può cambiare da qui il prezzo al kg di tutte le pesate di un 
 
 ## Prima di iniziare
 - Pesate validate con il loro prezzo ([UC-CON-02](../conferimento/UC-CON-02-validare-correggere-pesata.md)).
-- Il listino, per le righe di partita ([UC-PAG-01](UC-PAG-01-listino.md)).
+- Il listino, per le righe di partita e per le pesate senza prezzo ([UC-PAG-01](UC-PAG-01-listino.md)).
 
 ## Come si svolge
 1. Si apre «Ricavi di oggi»: sotto il titolo compare «Ricavi stimati — data», con il numero dei clienti e i kg del periodo.
@@ -47,7 +47,7 @@ Un amministratore può cambiare da qui il prezzo al kg di tutte le pesate di un 
 |---|---|---|
 | R1 | Contano solo le pesate validate in conto terzi, con la data della pesata (ora italiana) nel periodo; le olive comprate dal frantoio no. | Calcolo |
 | R2 | Ogni pesata vale netto × prezzo al kg, arrotondato al centesimo pesata per pesata; il totale è la somma delle righe. | Calcolo |
-| R3 | Una pesata senza prezzo prende il «Prezzo socio» o «Prezzo non socio» di «Impostazioni» › «Prezzi», non il prezzo del listino. | Calcolo |
+| R3 | Una pesata senza prezzo prende, come negli addebiti, il prezzo di molitura del listino in vigore nel giorno della pesata, da socio o da non socio; senza listino o senza voce di molitura attiva, il «Prezzo socio» o «Prezzo non socio» di «Impostazioni» › «Prezzi». | Calcolo · cambiata il 29/12/2026 |
 | R4 | Le «Righe di partita» sono integrazione al minimo, servizi automatici e righe a mano delle partite con la prima pesata nel periodo; la riga di molitura no, perché è già nelle pesate. | Calcolo |
 | R5 | Per una partita senza pesate conta la data di creazione, e compare anche la riga di molitura se è maggiore di zero. | Calcolo |
 | R6 | Per le partite con addebiti aperti, anche ancora in coda, le righe di partita sono calcolate al momento: possono cambiare fino alla chiusura. | Calcolo |
@@ -84,7 +84,7 @@ Cliente «Rossi Mario», non socio a 0,15 €/kg, due pesate validate oggi.
 ## Impostazioni che cambiano il comportamento
 | Impostazione (dove si trova) | Valore iniziale | Effetto |
 |---|---|---|
-| «Prezzo socio», «Prezzo non socio» (Impostazioni › Prezzi) | 0,00 €/kg | R3 |
+| «Prezzo socio», «Prezzo non socio» (Impostazioni › Prezzi) | 0,00 €/kg | R3, solo senza listino o senza voce di molitura |
 | «Prezzi del listino» (Regole amministrative › Crediti e incassi) | IVA inclusa | R7 |
 
 ## Casi d'uso collegati
@@ -103,7 +103,7 @@ Cliente «Rossi Mario», non socio a 0,15 €/kg, due pesate validate oggi.
 
 <!-- tecnico -->
 ## Riferimenti tecnici
-- Servizio: `apps/backend/oilmill/services/analytics.py` (`validated_weighings`, `default_price` da `AppConfiguration`, `revenue_by_customer`, `totals`, `reprice`); righe di partita da `services/pricing.revenue_partita_lines` e `PriceCatalog`.
+- Servizio: `apps/backend/oilmill/services/analytics.py` (`validated_weighings`, `default_price` da `AppConfiguration`, `revenue_by_customer`, `_listed_price` con `PriceCatalog.on(price_day(weighing))` e `pricing.price_per_kg`, 7d3e33c, `totals`, `reprice`); righe di partita da `services/pricing.revenue_partita_lines` e `PriceCatalog`.
 - Viste: `apps/backend/oilmill/views/settings_dashboard.py` (`todays_customer_charges` STAFF, `TodaysCustomerChargeDetailView` PATCH ADMINS, `_revenue_range` con `MAX_RANGE_DAYS = 366`, prezzo `PRICE_STEP` 4 decimali, 0…999999,9999).
 - UI: `apps/web-ui/src/pages/RevenueTodayPage.jsx` (titolo `nav.revenue_today` e descrizione `revenue_today.description`, c3fae6ec; `revenueRow`, `averageDecimal` non pesata, `exportCsv` con `decimalCell` sulle stringhe dell'API, 509b5bf6), `features/pricing/RevenuePartitaLines.jsx`; capability `revenue.reprice` (ADMINS).
 - Test: `apps/backend/oilmill/tests/test_revenue_range.py`, `test_revenue_local_date.py`, `test_charges.py`; E2E `tests/e2e/revenue-today.spec.js`.
@@ -112,7 +112,7 @@ Cliente «Rossi Mario», non socio a 0,15 €/kg, due pesate validate oggi.
 ## Differenze trovate
 | ID | Dove | Differenza | Proposta |
 |---|---|---|---|
-| X1 | R3 | Per una pesata senza prezzo i ricavi usano il prezzo delle Impostazioni (`analytics.default_price`), mentre gli addebiti usano il listino del giorno (`pricing._weighing_price`): la stessa pesata può valere due importi diversi. | Usare `pricing.default_milling_price` anche nei ricavi. |
+| X1 | R3 | Per una pesata senza prezzo i ricavi usano il prezzo delle Impostazioni (`analytics.default_price`), mentre gli addebiti usano il listino del giorno (`pricing._weighing_price`): la stessa pesata può valere due importi diversi. **In parte risolta in 7d3e33c il 29/12/2026** (R3): resta una voce di molitura con prezzo 0, che gli addebiti usano e i ricavi sostituiscono con il prezzo delle Impostazioni (`_listed_price(...) or fallback`, `services/analytics.py:53`: uno zero `Decimal` è falso). | Usare `pricing.default_milling_price` anche nei ricavi. |
 | X2 | R7, D3 | Con prezzi IVA esclusa i ricavi sono netti senza dirlo, mentre crediti, incassi e portale sono lordi. | Indicare IVA inclusa o esclusa nella pagina, o mostrare il lordo; D3. |
 | X3 | R9 | «Prezzo medio» è una media semplice tra clienti: pochi kg pesano quanto molti. | Media pesata sui kg, se D2 la conferma. |
 | X4 | R16 | La riprezzatura non aggiorna il credito provvisorio delle partite ritirate con addebiti aperti (vedi UC-PAG-02/X4). | Come UC-PAG-02/X4. |

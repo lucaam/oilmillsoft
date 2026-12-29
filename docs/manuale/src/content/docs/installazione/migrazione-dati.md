@@ -127,7 +127,8 @@ Lo script stampa `[OK] <numero cliente>` per ogni cliente creato e alla fine
   dall'API e finisce in `errors.json`. Rilanciare l'import non crea doppioni.
 - **Email.** Viene dalla colonna `EMAIL`, `E_MAIL`, `E-MAIL` o `MAIL`, se la tabella ne ha una. Un
   indirizzo non valido, o più lungo di 254 caratteri, viene omesso con un avviso. Un cliente senza
-  email o senza cellulare risulta **Da correggere** finché l'ufficio non li aggiunge.
+  email o senza cellulare compare nei filtri **Senza email** e **Senza cellulare**, con il
+  riquadro **Da completare** nella scheda, finché l'ufficio non li aggiunge.
 
 ## 4. Correggere e riprovare i rifiutati
 

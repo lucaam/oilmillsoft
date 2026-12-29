@@ -14,6 +14,7 @@ Il manuale d'uso (`docs/manuale/`) spiega *come si usa* il gestionale. Questa an
 | `casi-uso/<area>/UC-….md` | Un caso d'uso per file |
 | [regole-configurabili.md](regole-configurabili.md) | Ogni impostazione delle «Regole amministrative», con il valore iniziale |
 | [domande-aperte.md](domande-aperte.md) | Tutte le domande dei casi d'uso, raccolte per persona (generato) |
+| [scelte-provvisorie.md](scelte-provvisorie.md) | Tutte le scelte fatte in attesa del titolare, con la domanda che le conferma (generato) |
 | [sintesi-differenze.md](sintesi-differenze.md) | I probabili errori più importanti, in ordine di gravità: da qui partono le decisioni e le correzioni |
 | [differenze-trovate.md](differenze-trovate.md) | Per chi sviluppa: i probabili errori e le differenze dalle specifiche trovati durante l'analisi (generato) |
 | [attori.md](attori.md) | Chi fa che cosa nel gestionale |
@@ -61,7 +62,7 @@ Preferite la carta? Premete **Stampa**: sul foglio escono le caselle da barrare 
 node docs/analisi-funzionale/strumenti/fascicolo.mjs              # tutti i fascicoli (domande e regole) in docs/analisi-funzionale/fascicoli/
 node docs/analisi-funzionale/strumenti/fascicolo.mjs --ruolo Ufficio
 node docs/analisi-funzionale/strumenti/fascicolo.mjs --controlla  # controlla modello, ID, collegamenti, termini tecnici
-node docs/analisi-funzionale/strumenti/fascicolo.mjs --riepiloghi # riscrive indice.md, domande-aperte.md e differenze-trovate.md
+node docs/analisi-funzionale/strumenti/fascicolo.mjs --riepiloghi # riscrive indice.md, domande-aperte.md, differenze-trovate.md e scelte-provvisorie.md
 ```
 Basta Node, senza installare nulla. I fascicoli sono generati e non si committano (`fascicoli/` è ignorata da git). Si distribuiscono copiando il file HTML, per esempio su una chiavetta o per email.
 
@@ -82,7 +83,7 @@ Basta Node, senza installare nulla. I fascicoli sono generati e non si committan
 
 ## Come è stata fatta e quanto è affidabile
 
-**Fonte.** I casi d'uso descrivono il **codice** del programma alla versione indicata nel campo `codice:`, non le specifiche né le intenzioni. Dal 29/12/2026 è il rilascio `release/produzione` al commit 0e683540, con la nuova interfaccia; la prima stesura del 28/12 descriveva 3d385a0. Dove il codice fa una cosa diversa da una specifica, da una decisione del titolare o da quello che la pagina promette, la differenza è scritta nella sezione tecnica, nella tabella «Differenze trovate».
+**Fonte.** I casi d'uso descrivono il **codice** del programma alla versione indicata nel campo `codice:`, non le specifiche né le intenzioni. Dal 29/12/2026 è il rilascio `release/produzione`, oggi al commit b5c45255, con la nuova interfaccia e i pacchetti di correzione del backend. La prima stesura del 28/12 descriveva 3d385a0. Dove il codice fa una cosa diversa da una specifica, da una decisione del titolare o da quello che la pagina promette, la differenza è scritta nella sezione tecnica, nella tabella «Differenze trovate».
 
 **Scrittura.** Ogni area è stata scritta leggendo servizi, viste, permessi, impostazioni e pagine, partendo da un caso d'uso pilota ([UC-CON-01](casi-uso/conferimento/UC-CON-01-registrare-pesata.md)) e dal [modello](modello-caso-uso.md).
 
@@ -105,7 +106,7 @@ La verifica ha anche corretto un errore ripetuto in tutti i file sul nome della 
 
 **Allineamento al rilascio (29/12/2026).** Dopo le correzioni del backend e il rifacimento dell'interfaccia, ogni caso d'uso è stato riletto sul rilascio:
 - prima le correzioni elencate dall'integratore;
-- poi i 189 commit di correzione e di funzione delle altre sessioni, area per area;
+- poi i commit di correzione e di funzione delle altre sessioni, area per area: 189 fino a 0e683540 e altri 127 fino a b5c45255;
 - infine, nel codice del rilascio, ogni differenza ancora aperta.
 
 Le regole cambiate sono marcate «cambiata il 29/12/2026» e sono evidenziate nei fascicoli. Le correzioni diverse dalla proposta hanno una domanda di conferma.

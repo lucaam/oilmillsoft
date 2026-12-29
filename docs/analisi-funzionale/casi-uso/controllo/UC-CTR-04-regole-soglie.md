@@ -5,9 +5,9 @@ area: Controllo e regole
 attori: [Titolare, Amministrazione]
 revisori: [Titolare, Amministrazione]
 stato: da revisionare
-versione: 2
+versione: 3
 aggiornato: 2026-12-29
-codice: 0e683540
+codice: b5c45255
 ---
 
 # UC-CTR-04 · Regole amministrative e soglie di legge
@@ -37,6 +37,11 @@ Accanto ci sono le **soglie di legge** (350 kg dell'autoconsumo, 5.000 € dei c
 2. «Nuova versione»: si sceglie la «Soglia», si scrivono «Valore», «In vigore dal», «Titolo della fonte», «Indirizzo della fonte», «Note».
 3. Con una data già passata si scrive anche il «Motivo della data passata».
 4. «Salva»: «Nuova versione salvata.».
+
+**Inserire una percentuale di compensazione** (la prima volta)
+1. Nella tabella «Soglie di legge» le due percentuali di compensazione compaiono per prime, con «Da impostare» e senza valore.
+2. «Imposta il valore» apre «Nuova versione» con quella soglia: «Valore», «In vigore dal», «Titolo della fonte» e «Indirizzo della fonte» (obbligatori), «Note».
+3. «Salva»: la percentuale diventa una soglia come le altre, con le sue versioni.
 
 **Correggere una versione** (solo con l'account principale)
 1. Nella tabella «Soglie di legge» si preme «Correggi» sulla versione.
@@ -72,14 +77,14 @@ Accanto ci sono le **soglie di legge** (350 kg dell'autoconsumo, 5.000 € dei c
 | R17 | Una versione con data passata cambia i controlli da quel giorno in poi: per esempio lo stato dell'autoconsumo della campagna in corso. Le operazioni già registrate non si rifanno. | Calcolo |
 | R18 | Il valore di una versione si corregge solo finché non è in vigore, e solo con l'account principale, con «Correggi» nella tabella «Soglie di legge». Per una versione già in vigore il «Valore» non si cambia: «Già in vigore: per un valore nuovo crea una nuova versione.» Fonte e note si correggono sempre. | Permesso · cambiata il 29/12/2026 |
 | R19 | Non esistono due versioni della stessa soglia con la stessa data: «Esiste già una versione di questa soglia con la stessa data.» Una versione non si elimina. | Blocco |
-| R20 | Si aggiungono versioni solo alle soglie che ne hanno già una: unità e periodo si copiano da quella. | Blocco |
+| R20 | Si aggiungono versioni solo alle soglie che ne hanno già una: unità e periodo si copiano da quella. Fanno eccezione le due percentuali di compensazione, che ricevono la prima versione da «Imposta il valore» (R24, R27). | Blocco · cambiata il 29/12/2026 |
 | R21 | Valore da 0 in su, al massimo 4 decimali. | Blocco |
 | R22 | Senza una soglia in vigore il sistema non usa mai uno zero: avvisa e, dove serve, applica la regola del frantoio (per esempio all'avvio della molitura, vedi [UC-OLI-04](../olio/UC-OLI-04-autoconsumo-fascicolo.md) R17). Per il termine SIAN usa 6 giorni. | Automatico |
 | R23 | Tutte le 27 soglie hanno un nome in italiano, nella tabella e nella scelta di «Nuova versione» (per esempio «Termine di registrazione SIAN senza banda larga»). | Avviso · cambiata il 29/12/2026 |
-| R24 | La «Percentuale di compensazione dell'olio d'oliva» e la «Percentuale di compensazione delle olive» (autofatture dei produttori agricoli) all'installazione non hanno nessuna versione. La pagina non le offre ancora tra le soglie di «Nuova versione»: finché non se ne inserisce una, le autofatture che le usano restano bloccate con «Percentuale di compensazione dell'olio non definita: si chiede al commercialista.» | Blocco · cambiata il 29/12/2026 |
+| R24 | La «Percentuale di compensazione dell'olio d'oliva» e la «Percentuale di compensazione delle olive» (autofatture dei produttori agricoli) all'installazione non hanno nessuna versione. La tabella le mostra per prime con «Da impostare», e chi aggiunge le versioni (R16) ha «Imposta il valore»; sono anche tra le soglie di «Nuova versione». Finché non se ne inserisce una, le autofatture che le usano restano bloccate con «Percentuale di compensazione da impostare: la inserisce un amministratore in Regole amministrative, scheda Conformità (Soglie di legge).» | Blocco · cambiata il 29/12/2026 |
 | R25 | Due soglie non sono usate da nessun controllo: il volume d'affari dei produttori esonerati (7.000 €) e i termini di pagamento tra imprese (30 giorni). | Avviso |
 | R26 | Una versione con la data di inizio già passata chiede il «Motivo della data passata», da 10 a 300 caratteri; il registro la segna come retroattiva. | Conferma |
-| R27 | Il sistema accetta la prima versione di una percentuale di compensazione solo dal Titolare e dall'Amministrazione, con «Titolo della fonte» e «Indirizzo della fonte» obbligatori e un valore maggiore di 0 e al massimo 100 («Una percentuale maggiore di 0 e al massimo 100.»); unità (percentuale) e periodo (per operazione) li mette lui. Oggi però nessuna pagina gliela invia (R24). | Permesso · cambiata il 29/12/2026 |
+| R27 | Il sistema accetta la prima versione di una percentuale di compensazione solo dal Titolare e dall'Amministrazione, con «Titolo della fonte» e «Indirizzo della fonte» obbligatori e un valore maggiore di 0 e al massimo 100 («Una percentuale maggiore di 0 e al massimo 100.»); unità (percentuale) e periodo (per operazione) li mette lui. Nella pagina i due campi della fonte sono segnati come obbligatori. | Permesso · cambiata il 29/12/2026 |
 
 ## Soglie di legge presenti all'installazione
 | Soglia (come appare) | Valore | Dal | Usata per |
@@ -114,7 +119,7 @@ La legge porta il termine SIAN da 6 a 3 giorni dal 1/3/2027. Il 10/2/2027 l'ammi
 ## Impostazioni che cambiano il comportamento
 | Impostazione (dove si trova) | Valore iniziale | Effetto |
 |---|---|---|
-| «Conservazione dello storico azioni» (Impostazioni › Coda, archivio e storico) | 400 giorni | Non vale per regole e soglie (R6) |
+| «Conservazione degli eventi tecnici» (Impostazioni › Coda, archivio e storico) | 400 giorni | Non vale per regole e soglie (R6) |
 | Tutte le regole (Regole amministrative) | vedi [Regole configurabili](../../regole-configurabili.md) | — |
 
 ## Casi d'uso collegati
@@ -131,16 +136,16 @@ La legge porta il termine SIAN da 6 a 3 giorni dal 1/3/2027. Il 10/2/2027 l'ammi
 | D2 | L'ufficio deve poter leggere le regole che applica (senza cambiarle)? | Titolare, Ufficio | Oggi non vede la pagina (R1). |
 | D3 | Il programma ora conserva per sempre la storia di chi ha cambiato regole e soglie (R6): va bene? | Titolare | Prima si cancellava dopo 30 giorni. |
 | D4 | Chi controlla le soglie di legge quando cambia una norma (voi, il commercialista, un consulente)? | Titolare, Amministrazione | Le soglie si aggiornano solo a mano (R16, R26). |
-| D5 | Fate autofatture per olio o olive di produttori agricoli esonerati? | Amministrazione | Senza le percentuali di compensazione restano bloccate, e oggi la pagina non permette ancora di inserirle (R24, R27). |
+| D5 | Fate autofatture per olio o olive di produttori agricoli esonerati? Chi vi dà le percentuali di compensazione da inserire, e con quale fonte? | Amministrazione | Finché un amministratore non le inserisce con «Imposta il valore», le autofatture restano bloccate (R24, R27). |
 
 <!-- tecnico -->
 ## Riferimenti tecnici
 - Regole: `AdminPolicy` in `models.py` (`SECTIONS`, `ROLE_FIELDS`, `RETIRED_FIELDS`; una riga sola, `updated_at` con `auto_now` e `updated_by` condivisi da tutte le sezioni). Sezioni servite da `services/policy_sections.py` + `views/policy_sections.section_view` (GET STAFF, PATCH ADMINS: byproducts, spreading, quality, einvoicing, haccp, own_account, cooperative, booking, labels, retail, plant) e da viste proprie (`views/compliance.py`, `views/stock.py`, `views/credits.py`, `views/reminders.py`, `services/bottling.py`, `services/sian/review.py`); tutte scrivono `policy.changed` solo se `before != after`, ma `policy_sections.update` salva sempre (aggiorna `updated_at`).
 - UI: `pages/AdminPoliciesPage.jsx` (route `admin_policies` con `roles: ADMINS` in `routes.jsx`; la sezione `plant` non è montata), pannelli `features/*/…PolicyPanel.jsx`; permessi configurabili: `permissions.policy_roles`, `capabilities.js` `POLICY_GROUPS`, `POLICY_DEFAULTS`.
 - Soglie: `RegulatoryThreshold` (`models.py`), `services/thresholds.py` (`in_force`, `value`, `ThresholdMissing`, `CODES`; `AGRI_COMPENSATION_OLIVE_OIL` e `AGRI_COMPENSATION_OLIVES` non in `CODES` e non seminate), `services/compliance.create_threshold` (ADMINS; `threshold_exists`, motivo per `valid_from` passato, audit `threshold.changed` con `retroactive`) e `update_threshold` (superuser; `threshold_in_force`); viste `views/compliance.py` `RegulatoryThresholdListView` (GET/POST ADMINS) e `RegulatoryThresholdDetailView` (PATCH `SUPERUSER`, GET `ADMIN`). `RegulatoryThreshold` non è nell'admin Django (`admin.py`). Semina: migrazioni `0061`, `0072`, `0077`, `0089`, `0091`, `0093`, `0112`, `0122`, `0124`.
-- UI soglie: `features/compliance/ThresholdsPanel.jsx` (il modulo offre solo i codici con righe; capability `thresholds.create` ADMINS; da 5d484e1 `thresholds.write` (superuser) dà l'azione «Correggi», `EditVersionFlyout`, che invia con `PATCH /regulatory-thresholds/{id}/` solo i campi cambiati e blocca il valore quando `editable_value` è falso); nomi `compliance.thresholds.codes.*` per tutti i 27 codici da a84b53a.
+- UI soglie: `features/compliance/ThresholdsPanel.jsx` (il modulo offre i codici con righe e, da 0669142, quelli di `to_set`; capability `thresholds.create` ADMINS; da 5d484e1 `thresholds.write` (superuser) dà l'azione «Correggi», `EditVersionFlyout`, che invia con `PATCH /regulatory-thresholds/{id}/` solo i campi cambiati e blocca il valore quando `editable_value` è falso); nomi `compliance.thresholds.codes.*` per tutti i 27 codici da a84b53a.
 - Conservazione dell'audit: `audit_retention.py` (`policy.changed` e `threshold.changed` non sono in `TECHNICAL_EVENT_TYPES`: `regulatory`, mai cancellati), task `purge_audit_events` (beat in `config/settings.py`), `AppConfiguration.audit_history_days = 400` (solo gli eventi tecnici). Commit ce8cc93.
-- Percentuali di compensazione (commit ac19302): `thresholds.UNSEEDED` (`AGRI_COMPENSATION_OLIVES`, `AGRI_COMPENSATION_OLIVE_OIL`: `PERCENT`, `operation`; `services/thresholds.py:93`), `create_threshold` (`services/compliance.py:1481-1509`: codice ammesso senza righe, valore in (0, 100], `source_title` e `source_url` obbligatori), `thresholds_to_set` (`services/compliance.py:1428`) e `to_set` nel GET di `RegulatoryThresholdListView`; 409 `compensation_rate_missing` in `services/einvoicing/drafts.py:563`. La UI non legge `to_set`: `features/compliance/ThresholdsPanel.jsx:176` ricava i codici di «Nuova versione» dalle righe esistenti.
+- Percentuali di compensazione (commit ac19302): `thresholds.UNSEEDED` (`AGRI_COMPENSATION_OLIVES`, `AGRI_COMPENSATION_OLIVE_OIL`: `PERCENT`, `operation`; `services/thresholds.py:93`), `create_threshold` (`services/compliance.py:1481-1509`: codice ammesso senza righe, valore in (0, 100], `source_title` e `source_url` obbligatori), `thresholds_to_set` (`services/compliance.py:1428`) e `to_set` nel GET di `RegulatoryThresholdListView`; 409 `compensation_rate_missing` in `services/einvoicing/drafts.py:563`. Da 0669142 `ThresholdsPanel.jsx` legge `to_set` (`:173`): righe `to-set-<code>` in testa (`:186`), stato `compliance.thresholds.to_set`, azione `compliance.thresholds.set` (`thresholds-set-<code>`, solo `thresholds.create`) che apre `NewVersionFlyout` con `code` e `sourced` (titolo e indirizzo della fonte `required`, `:80-81`). Da 763ba61 `einvoicing.codes.compensation_rate_missing` e `cooperative.errors.compensation_rate_missing` rimandano a «Soglie di legge».
 - Scadenze SIAN memorizzate: `services/sian/register.due_for` (al sync); `review.deadline_refresh` ricalcola solo il controllo, non `due_date`.
 - Test: `apps/backend/oilmill/tests/test_thresholds.py`, `test_policy_roles.py`, `test_compliance.py`; E2E `tests/e2e/admin-panel.spec.js`, `compliance.spec.js`.
 - Specifiche: `docs/specs/amministrazione-sian-pacchetti.md` §1.3 e §3.4; revisione A12 in `docs/specs/amministrazione-revisione-ondata-e.md`; scelta provvisoria 5 in `docs/piano-ripresa.md` §4. Le aliquote di compensazione sono una domanda al commercialista (§7).
@@ -150,7 +155,7 @@ La legge porta il termine SIAN da 6 a 3 giorni dal 1/3/2027. Il 10/2/2027 l'ammi
 |---|---|---|---|
 | X1 | R16, R26 | La specifica §3.4 riserva le soglie al superuser; il codice dà il POST agli ADMINS (revisione A12, scelta provvisoria 5) e lascia al superuser solo il PATCH. | Confermare con D1 e aggiornare la specifica. |
 | X2 | R1 | Le sezioni si leggono da STAFF lato server, ma la pagina è solo ADMINS: l'ufficio non vede le regole (anche `own_account` e `retail`, che lo riguardano). | Pagina in sola lettura per STAFF (i pannelli hanno già il testo `read_only`), secondo D2. |
-| X3 | R24 | `create_threshold` rifiuta un codice fuori da `CODES` senza righe, e le due aliquote di compensazione non sono in `CODES` né seminate: nessuna via (né UI né admin Django) per inserirle; le autofatture art. 34 c. 6 restano su `compensation_rate_missing`. **In parte risolta in ac19302**: il server accetta la prima versione delle due percentuali dagli ADMINS, con fonte obbligatoria e valore in (0, 100], e il GET le elenca in `to_set`; resta che la pagina non le offre (`ThresholdsPanel.jsx:176` costruisce la tendina dalle righe e non legge `to_set`). Il nuovo testo del server per `compensation_rate_missing` («… inseriscila in Soglie di legge.») non si vede: le pagine delle fatture e della cooperativa mostrano le proprie traduzioni del codice («… si chiede al commercialista.», `einvoicing.codes`, `cooperative.json:448`). | Aggiungerle a `CODES` con unità e periodo di default, o seminarle dopo la risposta del commercialista. |
+| X3 | R24 | `create_threshold` rifiuta un codice fuori da `CODES` senza righe, e le due aliquote di compensazione non sono in `CODES` né seminate: nessuna via (né UI né admin Django) per inserirle; le autofatture art. 34 c. 6 restano su `compensation_rate_missing`. **In parte risolta in ac19302**: il server accetta la prima versione delle due percentuali dagli ADMINS, con fonte obbligatoria e valore in (0, 100], e il GET le elenca in `to_set`; resta che la pagina non le offre (`ThresholdsPanel.jsx:176` costruisce la tendina dalle righe e non legge `to_set`). Il nuovo testo del server per `compensation_rate_missing` («… inseriscila in Soglie di legge.») non si vede: le pagine delle fatture e della cooperativa mostrano le proprie traduzioni del codice («… si chiede al commercialista.», `einvoicing.codes`, `cooperative.json:448`). **Risolta in 0669142 e 763ba61 il 29/12/2026**: la tabella elenca le due percentuali «Da impostare» con «Imposta il valore» e la fonte obbligatoria (R24, R27), e il rifiuto dell'autofattura rimanda a «Soglie di legge». | Aggiungerle a `CODES` con unità e periodo di default, o seminarle dopo la risposta del commercialista. |
 | X4 | R18 | Il PATCH del superuser non ha una pagina. **Risolta in 5d484e1 il 29/12/2026**: ogni versione della tabella ha «Correggi» per `thresholds.write` (superuser); il valore si cambia solo per le versioni non ancora in vigore, fonte e note sempre (R18). | Azione «Correggi» per le versioni future nel pannello, visibile solo al superuser. |
 | X5 | R23 | Solo 7 codici su 25 hanno `compliance.thresholds.codes.*`. **Risolta in a84b53a il 29/12/2026**: tutti i 27 codici hanno il nome italiano e inglese (R23). | Aggiungere i nomi italiani e inglesi mancanti. |
 | X6 | R25 | `AGRI_EXEMPT_TURNOVER` e `B2B_TERMS_DAYS` non sono letti da nessun servizio. | Toglierli dall'elenco o collegarli a un controllo. |

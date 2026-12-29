@@ -5,9 +5,9 @@ area: Conto proprio
 attori: [Ufficio, Amministrazione, Titolare]
 revisori: [Titolare, Amministrazione]
 stato: da revisionare
-versione: 2
+versione: 3
 aggiornato: 2026-12-29
-codice: 0e683540
+codice: b5c45255
 ---
 
 # UC-PRP-03 · Comprare olio sfuso
@@ -28,7 +28,7 @@ Il sistema registra il carico nella botte del frantoio, prepara la riga SIAN (C0
 
 ## Come si svolge
 1. L'ufficio apre «Acquisti» › «Acquisti di olio» › «Nuovo acquisto».
-2. Sceglie l'«Origine dell'acquisto»:
+2. Sceglie l'«Origine dell'acquisto», il venditore e, se l'olio è entrato in botte prima, la «Data e ora dell'acquisto» («Vuota: adesso.»):
    - «Da un fornitore»: fornitore, «Botte del frantoio», «Quantità», «Prezzo», «Contratto», «Categoria dichiarata», «Origine (macro-area)», «Biologico», «DOP/IGP», «DDT del fornitore» e «Data del DDT»;
    - «Olio in deposito di un cliente»: cliente, «Botte del cliente» e, se diversa, la «Botte del frantoio» (vuota: «La stessa botte»), quantità e prezzo;
    - «Olio di una molitura del cliente»: cliente, la «Partita del cliente» restituita subito, la botte del frantoio, quantità e prezzo.
@@ -67,11 +67,12 @@ Il sistema registra il carico nella botte del frantoio, prepara la riga SIAN (C0
 | R18 | Il contratto è facoltativo; se indicato deve essere un contratto di acquisto di olio della stessa controparte, non annullato. | Blocco |
 | R19 | Un acquisto di olio senza contratto scritto non dà nessun avviso (a differenza delle olive). | Avviso |
 | R20 | I prezzi del contratto di olio non si applicano: il prezzo si scrive su ogni acquisto. | Calcolo |
-| R21 | Data e ora dell'acquisto sono quelle del salvataggio: la pagina non permette di indicarne altre. | Automatico |
+| R21 | «Data e ora dell'acquisto» è il momento del carico nella botte, della riga SIAN e della campagna, e il giorno da cui partono i 60 giorni (R17); vuota, vale il momento del salvataggio. | Automatico · cambiata il 29/12/2026 |
 | R22 | Lo storno chiede un motivo da 10 a 200 caratteri ed è rifiutato se l'acquisto è pagato o in una fattura o autofattura. | Blocco |
 | R23 | Lo storno annulla i movimenti della botte (prima il carico del frantoio, poi lo scarico del cliente) e la riga SIAN. | Automatico |
 | R24 | Registrano e stornano gli acquisti l'ufficio e gli amministratori. | Permesso |
 | R25 | Documento della riga C: il DDT del fornitore, se indicato. Per l'olio di un cliente «vedasi note». | Automatico |
+| R26 | «Data e ora dell'acquisto» non può essere nel futuro (la scelta arriva fino a oggi): altrimenti, sotto il campo, «Data non valida.». | Blocco · cambiata il 29/12/2026 |
 
 ## Esempio
 Il cliente n. 123 ha 500,00 kg di olio in deposito nella botte S1. Il frantoio ne compra 200,00 kg a 7,5000 €/kg, nella stessa botte.
@@ -103,13 +104,13 @@ Il cliente n. 123 ha 500,00 kg di olio in deposito nella botte S1. Il frantoio n
 | D2 | Comprate olio dai vostri clienti, in deposito o appena molito? | Titolare | Sono i due percorsi di V2 e V3. |
 | D3 | Quando comprate parte dell'olio appena molito di un cliente, il cliente la porta via e ve la rivende, o resta in frantoio? | Ufficio, Titolare | Oggi il sistema registra la restituzione di tutto l'olio (T0A) e poi il vostro acquisto (V3). |
 | D4 | Fate contratti scritti per l'olio? Volete un avviso quando manca, come per le olive? | Titolare | Oggi nessun avviso (R19) e i prezzi del contratto non si usano (R20). |
-| D5 | Registrate l'acquisto quando l'olio entra in botte, o anche dopo? | Ufficio | La pagina usa sempre il momento del salvataggio (R21). |
+| D5 | Il programma ora fa così: un acquisto registrato dopo prende la «Data e ora dell'acquisto» indicata, e senza data vale il momento del salvataggio (R21, R26). Va bene? | Ufficio | Prima la pagina usava sempre il momento del salvataggio. |
 
 <!-- tecnico -->
 ## Riferimenti tecnici
 - Servizio: `apps/backend/oilmill/services/bulk_oil.py` `record_oil_purchase` → `_from_supplier` / `_from_customer`, `tank_mill_origins`, `last_mill_category`, `_reserved_warning` (conferma), `_confirmations`, `_contract`, `_finish_purchase`, `void_oil_purchase`. Movimenti `stock._move` con `KIND_PURCHASE_LOAD`, `KIND_SOLD_TO_MILL_UNLOAD`.
 - Errori: 400 `invalid_category`, `invalid_contract`, `invalid_ticket`; 409 `confirmation_required` (`origin_tank_mismatch`, `tank_reserved_mismatch`), `dop_code_not_allowed`, `stock_negative`, `not_t0a`, `contract_voided`, `contract_supplier_mismatch`, `oil_purchase_paid`, `oil_purchase_invoiced`; info `category_declared_unverified`.
-- Viste: `views/purchases.py` `purchases/oil-purchases/` GET/POST, `{id}/void/` (`purchases.write`). Il servizio accetta `purchased_at` (mai futuro oltre 2 minuti), che `OilPurchasesTab.jsx` non invia.
+- Viste: `views/purchases.py` `purchases/oil-purchases/` GET/POST, `{id}/void/` (`purchases.write`). Il servizio accetta `purchased_at` (`purchases.parse_moment`: un'ora senza fuso è locale, mai oltre 2 minuti nel futuro, 400 `invalid_date` con `field`), che da a28ea79 `OilPurchasesTab.jsx` invia dal campo `oil-purchase-purchased-at` (`DateField withTime`, `max` oggi alle 23:59) e mostra il rifiuto sotto il campo; vale per `purchased_at`, `occurred_at` del movimento, `campaign` e `amount_fixed_on`.
 - SIAN: `services/sian/sources.py` `purchase_load_spec` (`PURCHASE_CODES`), `sold_to_mill_spec` (T6, `PURCHASE_T6_NOTE`, `INVOICE_PLACEHOLDER`).
 - Scadenza: `services/purchases.py` `payable_of` (olio: `AGRI_PAYMENT_DAYS_NON_PERISHABLE` = 60).
 - UI: `features/purchases/OilPurchasesTab.jsx` (da 2a1e9b4 `source`, `origin_code` e `unit_price` hanno `defaultHidden`, lo stato stornato sta accanto al numero, `VoidedNumber`); etichette `purchases.oil.*`.
@@ -122,4 +123,4 @@ Il cliente n. 123 ha 500,00 kg di olio in deposito nella botte S1. Il frantoio n
 | X1 | R20 | Un contratto `bulk_oil` ha prezzi per data e modo del prezzo, ma `_from_supplier` e `_from_customer` usano solo `unit_price` del corpo: i prezzi del contratto non servono a nulla. | Proporre il prezzo del contratto in vigore il giorno dell'acquisto; da decidere con D4. |
 | X2 | R19 | Per le olive manca il contratto scritto dà `contract_missing` (politica `purchase_contract_required`); per l'olio no, anche se il D.Lgs. 198/2021 vale per tutti i prodotti agricoli e alimentari. | Applicare la stessa politica agli acquisti di olio. |
 | X3 | R8 | Botte riservata ai clienti: qui conferma, alla molitura del frantoio solo avviso ([UC-PRP-02](UC-PRP-02-molitura-conto-proprio.md) X2). | Allineare. |
-| X4 | R21 | L'interfaccia non ha il campo data e ora: un acquisto registrato il giorno dopo ha la data sbagliata nel registro SIAN e nella scadenza. | Aggiungere il campo (il servizio lo accetta già); da decidere con D5. |
+| X4 | R21 | L'interfaccia non ha il campo data e ora: un acquisto registrato il giorno dopo ha la data sbagliata nel registro SIAN e nella scadenza. **Risolta in a28ea79 il 29/12/2026**: «Data e ora dell'acquisto» nel modulo (R21, R26); da confermare con D5. | Aggiungere il campo (il servizio lo accetta già); da decidere con D5. |

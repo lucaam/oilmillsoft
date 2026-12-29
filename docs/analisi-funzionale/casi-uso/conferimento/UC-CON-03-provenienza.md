@@ -5,9 +5,9 @@ area: Conferimento e pesate
 attori: [Pesatore, Mulettista, Ufficio, Amministrazione]
 revisori: [Ufficio, Pesatore]
 stato: da revisionare
-versione: 2
+versione: 3
 aggiornato: 2026-12-29
-codice: 0e683540
+codice: b5c45255
 ---
 
 # UC-CON-03 · Indicare la provenienza delle olive
@@ -57,7 +57,7 @@ Per ogni pesata si può registrare da dove vengono le olive: cultivar, data e me
 | R12 | Olive raccolte più di 2 giorni prima della pesata: «Olive raccolte più di 2 giorni prima della pesata: verifica i tempi del disciplinare.» | Avviso |
 | R13 | DOP o IGP con raccolta «Da terra»: «Molti disciplinari DOP/IGP escludono le olive raccolte da terra.» | Avviso |
 | R14 | La denominazione (al massimo 120 caratteri) vale solo con DOP o IGP: con «Nessuna» si cancella. | Automatico |
-| R15 | Due pesate con denominazioni scritte in modo diverso, anche solo per una maiuscola («Terra di Bari» e «Terra Di Bari»), non stanno nella stessa partita. | Blocco |
+| R15 | Due denominazioni che differiscono solo per maiuscole o spazi («Terra di Bari», «Terra Di Bari», o con uno spazio in più) sono la stessa: le pesate stanno nella stessa partita e la coda propone un solo suggerimento, con il nome scritto nella prima pesata. Denominazioni scritte con parole diverse restano diverse. | Calcolo · cambiata il 29/12/2026 |
 | R16 | Una partita non mescola olive biologiche e convenzionali, né olive DOP/IGP con altre: «Una partita non mescola olive biologiche e convenzionali, né olive DOP/IGP con altre: accoda separatamente le pesate di provenienza diversa.» | Blocco |
 | R17 | Per una pesata già in una partita in coda, cambiare BIO o DOP/IGP in modo diverso dalle altre pesate è rifiutato: «La pesata è in una partita con olive di provenienza diversa (BIO o DOP/IGP): toglila dalla partita prima di cambiarla.» | Blocco |
 | R18 | Dopo l'inizio della molitura l'amministratore può cambiare BIO o DOP/IGP di una singola pesata anche se la partita diventa mista; la pesata resta nella partita. | Automatico |
@@ -70,13 +70,16 @@ Per ogni pesata si può registrare da dove vengono le olive: cultivar, data e me
 | R25 | Dopo il salvataggio l'annulla in alto («Provenienza della pesata N») rimette la provenienza di prima. | Automatico |
 | R26 | Ogni modifica resta nel registro con i valori prima e dopo, particelle comprese. | Registro |
 | R27 | Con «Gestisci le cultivar», sotto il campo «Cultivar», un amministratore rinomina una cultivar («Salva il nome»), la accende o la spegne («Attiva: si può scegliere sulle pesate») e la elimina dopo la conferma «Eliminare …?», con il nome della cultivar. | Permesso |
-| R28 | Rinominare una cultivar cambia il nome anche su tutte le pesate che l'hanno già, comprese quelle molite: ristampe della ricevuta, portale del cliente e statistiche mostrano il nome nuovo. Il sistema non avvisa e non chiede conferma. | Automatico |
+| R28 | Rinominare una cultivar, dopo la conferma (R29), cambia il nome anche su tutte le pesate che l'hanno già, comprese quelle molite: ristampe della ricevuta, portale del cliente e statistiche mostrano il nome nuovo. | Automatico · cambiata il 29/12/2026 |
+| R29 | «Salva il nome» chiede prima, per esempio per «Coratina»: «Il nome cambia anche sulle pesate che hanno già «Coratina», comprese quelle delle campagne passate. Per una cultivar diversa creane una nuova e disattiva questa.», con «Annulla», «Crea nuova e disattiva questa» e «Rinomina anche sulle pesate». | Conferma |
+| R30 | «Crea nuova e disattiva questa» crea una cultivar con il nome scritto e spegne quella vecchia, che resta sulle pesate che l'hanno già. Se la cultivar nuova nasce ma la vecchia non si spegne, la pagina lo dice: «Creata «…», ma «…» è ancora attiva: disattivala tu (…).» | Automatico |
 
 ## Esempio
 Pesata del 12/11 alle 9:30, cliente n. 123. Il mulettista indica Coratina, raccolta «Meccanica» il 9/11, «Biologico» acceso, nessuna DOP, particella Bari, foglio 12, particella 345.
 - Avviso: le olive sono state raccolte 3 giorni prima della pesata (R12). Si salva lo stesso.
 - La riga mostra «BIO» e «Coratina»; la ricevuta stampa cultivar, raccolta, metodo e «Biologico: sì».
 - Una seconda pesata dello stesso cliente, convenzionale, non entra nella stessa partita: si accoda a parte (R16).
+- Una pesata con «DOP» e «Terra di Bari» e una con «DOP» e «Terra Di Bari» dello stesso cliente stanno invece nella stessa partita (R15).
 
 ## Che cosa resta registrato
 - Sulla pesata: cultivar, data e metodo di raccolta, BIO, DOP/IGP con la denominazione, particelle.
@@ -96,15 +99,15 @@ Pesata del 12/11 alle 9:30, cliente n. 123. Il mulettista indica Coratina, racco
 | D2 | Dopo la molitura deve essere possibile cambiare BIO o DOP/IGP di una pesata? | Titolare | Oggi l'amministratore può, e la partita diventa mista senza avviso (R18). |
 | D3 | Chi compila la provenienza in pratica, e quando? Per alcune olive (BIO, DOP) deve diventare obbligatoria? | Pesatore, Ufficio | Oggi è tutta facoltativa (R1). |
 | D4 | L'elenco iniziale delle 22 cultivar è giusto per la vostra zona? | Titolare, Pesatore | R6. |
-| D5 | Le denominazioni DOP/IGP che lavorate sono poche? Preferite sceglierle da un elenco invece di scriverle? | Ufficio, Titolare | Una maiuscola diversa divide le partite (R15). |
-| D6 | Va bene che rinominare una cultivar cambi il nome anche sulle pesate già registrate e molite? Oppure una cultivar già usata si dovrebbe solo spegnere e crearne una nuova? | Titolare, Ufficio | Oggi il nome cambia ovunque, senza avviso (R28). |
+| D5 | Il programma ora fa così: due denominazioni che differiscono solo per maiuscole o spazi sono la stessa e le pesate stanno nella stessa partita (R15); un errore di battitura («Tera di Bari») le divide ancora. Va bene, o preferite scegliere le denominazioni da un elenco? | Ufficio, Titolare | Prima una maiuscola diversa divideva le partite. |
+| D6 | Il programma ora fa così: prima di rinominare una cultivar la pagina chiede conferma e propone di crearne una nuova spegnendo la vecchia (R29, R30); se si conferma, il nome cambia anche sulle pesate già registrate e molite (R28). Va bene, o una cultivar già usata non si deve poter rinominare? | Titolare, Ufficio | Prima il nome cambiava ovunque, senza avviso. |
 
 <!-- tecnico -->
 ## Riferimenti tecnici
 - Servizio: `apps/backend/oilmill/services/provenance.py` (`clean`, `_check_role`, `can_edit`, `update`, `customer_parcels`, `save_cultivar`, `delete_cultivar`; `MAX_PARCELS=20`, `CUSTOMER_PARCELS_LIMIT=50`, `PARCEL_LIMITS`, `MILLED_STATUSES`). Codici: `invalid_provenance`, `weighing_validated` (403), `partita_milling` (409), `partita_mixed` (409), `cultivar_in_use`, `duplicate_name`, `weighing_has_intake`.
 - Viste: `views/provenance.py` (`GET/PUT weighings/{id}/provenance/` INTAKE, `cultivars/` ADMINS con lettura CUSTOMER_READERS, `provenance/customer-parcels/`).
-- Gruppo della partita: `services/partita.partita_group_key` (`certification_name` solo `strip()`, senza normalizzare le maiuscole), `_check_group`, `provenance_of`.
-- UI: `apps/web-ui/src/features/provenance/ProvenanceFlyout.jsx` (`max={tomorrow}`, `offerCreate` con `provenance.cultivar_create`), `CultivarsModal.jsx` (PATCH `name`/`is_active` e DELETE `/cultivars/<pk>/`, 7c92bf70), `provenanceModel.js` (`warningsFor`, `HARVEST_WARNING_DAYS=2`, `validateForm`), `useProvenanceActions.jsx`, `QueueProvenanceBadges.jsx`; capability `provenance.edit` (INTAKE), `cultivars.write` (ADMINS).
+- Gruppo della partita: `services/partita.partita_group_key` (nome come scritto, spazi compattati da `_denomination`) e `group_identity` (lo stesso con `casefold()`, 0ed5aac), usato da `_check_group`, `matches_group`, `provenance.update` e dai suggerimenti della coda; `provenance_of`. Altre aree (`stock`, `purchases`, `bulk_oil`) confrontano ancora con `partita_group_key`.
+- UI: `apps/web-ui/src/features/provenance/ProvenanceFlyout.jsx` (`max={tomorrow}`, `offerCreate` con `provenance.cultivar_create`), `CultivarsModal.jsx` (PATCH `name`/`is_active` e DELETE `/cultivars/<pk>/`, 7c92bf70; conferma `provenance.cultivars.rename_question` e «Crea nuova e disattiva questa», POST `/cultivars/` poi PATCH `is_active: false`, 4e8efbe4, testo `replace_half_done` in ec0b74c7), `provenanceModel.js` (`warningsFor`, `HARVEST_WARNING_DAYS=2`, `validateForm`), `useProvenanceActions.jsx`, `QueueProvenanceBadges.jsx`; capability `provenance.edit` (INTAKE), `cultivars.write` (ADMINS).
 - Cultivar iniziali: migrazione `0051_seed_cultivars.py`.
 - Conto proprio: `services/weighings.lock_own_intake`, `check_own_intake`, `own_intake_edited` (WH-P).
 - Test: `apps/backend/oilmill/tests/test_provenance.py`; E2E `tests/e2e/provenance.spec.js` (PROV-1..4).
@@ -115,6 +118,6 @@ Pesata del 12/11 alle 9:30, cliente n. 123. Il mulettista indica Coratina, racco
 |---|---|---|---|
 | X1 | R10, R11 | `provenance.clean` accetta qualsiasi data ISO: futura o successiva alla pesata. Solo la UI limita il calendario a domani e segnala, senza bloccare. | Un controllo lato server (almeno: non futura); bloccare o no la data successiva alla pesata secondo D1. |
 | X2 | R18 | Con una partita resa mista da un amministratore, `partita.provenance_of` (badge della coda) mostra il gruppo della **prima** pesata, mentre il SIAN usa `sian/sources.merged` (BIO solo se tutte lo sono). Nessun avviso all'amministratore. | Avviso o conferma con motivo quando la correzione rende mista una partita molita; D2. |
-| X3 | R15 | `partita_group_key` confronta la denominazione con il solo `strip()`: «Terra di Bari» e «Terra Di Bari» sono gruppi diversi, quindi partite diverse e suggerimenti di coda separati. | Normalizzare (casefold, spazi) o usare un elenco di denominazioni; D5. |
+| X3 | R15 | `partita_group_key` confronta la denominazione con il solo `strip()`: «Terra di Bari» e «Terra Di Bari» sono gruppi diversi, quindi partite diverse e suggerimenti di coda separati. **Risolta in 0ed5aac il 29/12/2026**: maiuscole e spazi non contano (`group_identity`), senza un elenco di denominazioni; da confermare con D5. | Normalizzare (casefold, spazi) o usare un elenco di denominazioni; D5. |
 | X4 | R6, R9 | `provenance.clean` accetta anche una cultivar disattivata (non controlla `is_active`); solo la UI la nasconde. | Rifiutare una cultivar disattivata, salvo quella già sulla pesata. |
-| X5 | R27, R28 | Dal 29/12/2026 (7c92bf70) `CultivarsModal.jsx` espone il PATCH del nome già presente in `services/provenance.save_cultivar`, che non distingue una cultivar usata da una nuova: «Salva il nome» su una cultivar già sulle pesate cambia retroattivamente ricevute ristampate (`receipts._provenance_rows`), portale (`portal_weighing`) e statistiche per cultivar (`campaign_stats.cultivars`), senza avviso. Il SIAN non usa la cultivar. | Rinominare solo le cultivar non usate (le altre si spengono), oppure un avviso con il numero di pesate coinvolte; da decidere con D6. |
+| X5 | R27, R28 | Dal 29/12/2026 (7c92bf70) `CultivarsModal.jsx` espone il PATCH del nome già presente in `services/provenance.save_cultivar`, che non distingue una cultivar usata da una nuova: «Salva il nome» su una cultivar già sulle pesate cambia retroattivamente ricevute ristampate (`receipts._provenance_rows`), portale (`portal_weighing`) e statistiche per cultivar (`campaign_stats.cultivars`), senza avviso. Il SIAN non usa la cultivar. **In parte risolta in 4e8efbe4 il 29/12/2026**: la pagina chiede conferma e propone la cultivar nuova (R29, R30); resta che il server rinomina anche una cultivar usata (`save_cultivar`, `services/provenance.py:236-264`, non controlla le pesate), quindi il testo `provenance.cultivars.rename_in_use` della pagina aspetta un rifiuto 409 `cultivar_in_use` che non arriva mai. | Rinominare solo le cultivar non usate (le altre si spengono), oppure un avviso con il numero di pesate coinvolte; da decidere con D6. |

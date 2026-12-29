@@ -5,9 +5,9 @@ area: Registro SIAN
 attori: [Amministrazione, Titolare, Ufficio]
 revisori: [Amministrazione, Titolare]
 stato: da revisionare
-versione: 2
+versione: 3
 aggiornato: 2026-12-29
-codice: 0e683540
+codice: b5c45255
 ---
 
 # UC-SIA-06 · Controlli delle registrazioni SIAN prima della conferma e dell'invio
@@ -26,7 +26,7 @@ Prima di confermare una registrazione ([UC-SIA-02](UC-SIA-02-rivedere-confermare
 ## Come si svolge
 1. Si selezionano le righe e si preme «Verifica», oppure «Conferma».
 2. Per ogni riga il sistema riprende i dati dal fatto e fa i controlli che la riguardano, considerando insieme le righe selezionate.
-3. Ogni riga mostra «Controlli superati», «Avvisi: N» o «Blocchi: N»; aprendola si legge ogni controllo con la spiegazione e, dove c'è, l'azione per sistemarlo («Imposta il codice soggetto», «Usa il codice …», «Apri le botti»).
+3. Ogni riga mostra «Controlli superati», «Avvisi: N» o «Blocchi: N»; aprendola si legge ogni controllo con la spiegazione e, dove c'è, l'azione per sistemarlo («Imposta il codice soggetto», «Usa il codice …», «Apri le botti», «Apri la coda» per una correzione dell'olio in attesa).
 4. Alla conferma le righe con un blocco restano fuori; gli avvisi si spuntano.
 
 ## Regole
@@ -56,7 +56,7 @@ Controlli configurabili (Regole amministrative › Registro SIAN › «Controlli
 | R15 | «CUAA del soggetto»: un cliente conto terzi ha CUAA, codice fiscale o partita IVA. | Blocco · configurabile |
 | R16 | Per le controparti del conto proprio (fornitore di A1, A2, A3, C0, C1, C2; acquirente di S1, S2, S3; deposito di S5) e per la ditta che riceve la sansa (G3, G4) serve anche il «Codice soggetto» SIAN della scheda cliente; per le italiane anche il CUAA. | Blocco · configurabile |
 | R17 | «Codice SIAN della botte»: la botte, e quella di arrivo di un travaso, hanno il codice SIAN dove il codice dell'operazione lo richiede. | Blocco · configurabile |
-| R18 | «Nessuna correzione dell'olio in attesa»: nessuna correzione dell'olio della partita aspetta la seconda conferma. | Blocco · configurabile |
+| R18 | «Correzioni dell'olio della partita»: nessuna correzione dell'olio della partita aspetta la seconda conferma. | Blocco · configurabile |
 | R19 | «Documento giustificativo»: un documento con il numero, oppure «Vedasi note» con le note. È un blocco per T9 e C9, un avviso per T6, C4, T0A, T0B, acquisti, vendite e uscite di sansa con documento. | Blocco · Avviso · configurabile |
 | R20 | Il T6 della molenda non supera «Documento giustificativo» finché nelle note c'è ancora «riferimento alla fattura d'acquisto: da indicare». Essendo un avviso, si può accettare. | Avviso · configurabile |
 | R21 | «Campi DOP/IGP»: una riga DOP/IGP ha i suoi campi (raccolta, molitura, annata; per il confezionato capacità e contrassegni; il certificato dopo la certificazione). | Avviso · configurabile · scelta provvisoria |
@@ -76,7 +76,8 @@ Come si applicano:
 | R30 | Se «Termine di registrazione» è impostato come blocco, una registrazione tardiva non si può più confermare, nemmeno con il motivo. | Blocco · configurabile |
 | R31 | Al momento del file la giacenza si ricontrolla solo se «Giacenza del registro non negativa» è un blocco. | Calcolo · configurabile |
 | R32 | Modificano i controlli solo amministratori e titolare; l'ufficio li legge. Ogni modifica resta nel registro attività. | Permesso |
-| R33 | Al momento del file si ripete anche «Nessuna correzione dell'olio in attesa»: se è un blocco, come all'inizio, nessuna riga della partita va nel file finché una correzione del suo olio aspetta la seconda conferma ([UC-SIA-04](UC-SIA-04-invio-esiti-rettifiche.md) R35). | Blocco · configurabile |
+| R33 | Al momento del file si ripete anche «Correzioni dell'olio della partita»: se è un blocco, come all'inizio, nessuna riga della partita va nel file finché una correzione del suo olio aspetta la seconda conferma ([UC-SIA-04](UC-SIA-04-invio-esiti-rettifiche.md) R35). | Blocco · configurabile |
+| R34 | Prima ancora dei controlli: la vendita di olio sfuso a un privato o a un cliente senza partita IVA, anche come destinatario di una triangolazione, è rifiutata alla registrazione con «È un consumatore finale: l'olio sfuso non gli si vende.», e non nasce nessuna riga S1, S2 o S3 ([UC-PRP-04](../conto-proprio/UC-PRP-04-vendere-olio-sfuso.md)). | Blocco |
 
 ## Esempio
 Botte B2, cliente n. 123: la T0B di 500,00 kg del 3/11/2026 è ancora in bozza; il 5/11 il cliente ritira 200,00 kg (T6).
@@ -121,5 +122,5 @@ Botte B2, cliente n. 123: la T0B di 500,00 kg del 3/11/2026 è ancora in bozza; 
 |---|---|---|---|
 | X1 | R20 | Il parere dell'ondata F (§5) dice che il segnaposto della fattura «non supera il controllo del documento»; ma per il T6 `document_required` è `warn` (`default_severity` `BY_CODE`), quindi il segnaposto si accetta e finisce nel file. | Da decidere con D1: far fallire come blocco il caso `invoice_reference_missing` anche per il T6. |
 | X2 | R30 | `deadline` è configurabile a `block`: in `confirm` un blocco esclude la riga prima di guardare `deadline_reason`, quindi una tardiva non si conferma più (resta solo la registrazione a mano). | Da decidere con D2: togliere `deadline` dai configurabili o mantenerlo sempre accettabile con motivo. |
-| X3 | R16 | `record_bulk_sale` (`services/bulk_oil.py:510`) non verifica che l'acquirente non sia un consumatore finale (scelta provvisoria 23, Reg. UE 2022/2104 art. 4): l'unica barriera è `subject_code` sulla S1 (codice soggetto SIAN e CUAA), che si può impostare anche come avviso. | Controllo alla vendita in UC-PRP-04; qui segnalarlo. |
+| X3 | R16 | `record_bulk_sale` (`services/bulk_oil.py:510`) non verifica che l'acquirente non sia un consumatore finale (scelta provvisoria 23, Reg. UE 2022/2104 art. 4): l'unica barriera è `subject_code` sulla S1 (codice soggetto SIAN e CUAA), che si può impostare anche come avviso. **Risolta in e7e6ac5 il 29/12/2026**: per la destinazione vendita `bulk_oil._trade_warnings` (`services/bulk_oil.py:429`) rifiuta con 409 `bulk_to_consumer_forbidden` un acquirente o un destinatario con `vat_regime` privato o senza partita IVA, prima di toccare la botte (R34); con partita IVA ma senza `sian_subject_code` né `Customer.is_oil_operator` (migrazione 0141) chiede la conferma `bulk_buyer_not_oil_operator` con motivo. S4 e S5 non sono controllati; `is_oil_operator` non ha ancora un campo in nessuna pagina. | Controllo alla vendita in UC-PRP-04; qui segnalarlo. |
 | X4 | R25 | La densità del controllo è fissa (0,9000-0,9300), mentre il confezionamento usa `bottling_density_min/max` configurabili con gli stessi valori iniziali: cambiando quelle, i due controlli divergono. | Leggere l'intervallo dalla politica. |

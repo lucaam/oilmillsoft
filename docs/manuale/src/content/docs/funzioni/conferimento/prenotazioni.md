@@ -305,8 +305,11 @@ momento vale la scheda del cliente. Le prenotazioni mai diventate partita perdon
 dopo il periodo di **Conservazione**: restano stato e kg per le statistiche. Lo schermo pubblico
 della coda non mostra niente delle prenotazioni.
 
-**Limiti contro gli abusi.** La pagina pubblica accetta un numero limitato di richieste per
-dispositivo; oltre, risponde **Troppe richieste: riprova più tardi.**
+**Limiti contro gli abusi.** La pagina pubblica accetta, per default e dallo stesso indirizzo di
+rete, 10 richieste di prenotazione o reinvii del codice all'ora, 10 verifiche o annullamenti al
+minuto e 120 letture al minuto. Un contatto con tre prenotazioni attive riceve la stessa risposta.
+Oltre, la pagina dice quanto aspettare: "Troppe richieste: riprova tra … minuti." (o secondi).
+Senza l'indicazione dell'attesa compare **Troppe richieste: riprova più tardi.**
 
 ## Problemi frequenti
 

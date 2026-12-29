@@ -217,7 +217,8 @@ il documento (**DDT del cliente**) della T0A o T0B della partita nel
 Chi può cambiarlo dipende dallo stato della pesata: il mulettista e l'ufficio prima della
 validazione, l'ufficio dopo ("Pesata validata: il documento lo corregge l'ufficio."), solo gli
 amministratori con la partita in molitura ("La partita è già in molitura: il documento lo
-corregge un amministratore.").
+corregge un amministratore."). Quando il tuo ruolo non può più cambiarlo, la pesata non offre
+**DDT del cliente**.
 
 ## Regole e controlli
 

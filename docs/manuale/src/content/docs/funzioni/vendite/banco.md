@@ -82,7 +82,9 @@ Il programma conferma la vendita, scarica le confezioni dal magazzino, aggiorna 
 nel registro SIAN e registra il documento tra i
 [documenti fiscali](/manuale/funzioni/vendite/documenti-fiscali/). Se il cliente aveva chiesto la
 fattura, prepara anche la bozza della fattura (vedi
-[Chiedere la fattura](#chiedere-la-fattura)). Con **Nuova vendita** riparti da capo.
+[Chiedere la fattura](#chiedere-la-fattura)). Se una parte è **Non riscosso**, apre un punto della
+[riconciliazione](/manuale/funzioni/clienti-e-pagamenti/riconciliazione/) con l'importo da incassare
+(vedi [Pagamento e contante](#pagamento-e-contante)). Con **Nuova vendita** riparti da capo.
 
 :::tip
 Matricola e numero sono già proposti: il programma prende la matricola dell'ultimo documento
@@ -233,11 +235,16 @@ Il confronto usa tutti i documenti commerciali registrati con quella matricola i
 vendite, meno annulli e resi. Le vendite annullate con un documento di un altro giorno contano nel
 giorno della vendita; l'annullo conta nel suo.
 
+Un documento commerciale registrato senza la divisione del pagamento conta nel totale ma non in un
+mezzo di pagamento preciso. Sono così i documenti registrati con un incasso, con **Collega
+documento** o con **Nuovo documento** nei [documenti fiscali](/manuale/funzioni/vendite/documenti-fiscali/),
+e quelli delle vendite di sottoprodotti. Il confronto li accetta su contanti, elettronico o non
+riscosso: la chiusura coincide se il totale è giusto e nessuno dei tre importi della chiusura è sotto
+quello dei documenti con la divisione.
+
 Per ogni registratore e giorno si registra una sola chiusura. Una chiusura sbagliata si annulla con
 **Annulla la chiusura** e il motivo (regola **Chi annulla e registra i resi**), poi si inserisce di
 nuovo.
-
-<!-- DA VERIFICARE: un documento commerciale registrato senza la divisione del pagamento (per esempio dai Documenti fiscali, collegato a un incasso di una partita) conta nel totale atteso ma non nei contanti né nell'elettronico: la chiusura può mostrare una differenza sui mezzi di pagamento anche con il totale giusto. Visto in apps/backend/oilmill/services/retail.py rt_day_totals (righe 1164-1183): somma amount, amount_cash e amount_electronic dei documenti; non verificato se i documenti registrati dai Documenti fiscali hanno i mezzi di pagamento vuoti. -->
 
 ## Le righe S0 del registro SIAN
 
@@ -281,9 +288,13 @@ vendite già confermate. I sottoprodotti non vanno nella S0.
 ### Pagamento e contante
 
 - Contanti, POS e non riscosso devono fare il totale della vendita, IVA inclusa.
-- **Non riscosso** non crea un credito del cliente né un punto di riconciliazione: l'importo non
-  compare in **Crediti aperti** e nessun riepilogo lo chiede. Tieni nota a parte di chi deve
-  pagarlo.
+- **Non riscosso** non crea un credito del cliente: l'importo non compare in **Crediti aperti** e
+  nessun riepilogo lo chiede. Una vendita confermata con una parte non riscossa apre invece un punto
+  della [riconciliazione](/manuale/funzioni/clienti-e-pagamenti/riconciliazione/), di gravità
+  **Avviso** per default, con l'importo non riscosso. Il punto resta aperto finché non viene
+  chiuso con un motivo, da chi la regola **Chi chiude i punti** autorizza (per default gli
+  amministratori): chiudilo quando hai incassato. Se annulli la vendita, il punto si risolve da solo.
+  <!-- DA VERIFICARE: il punto RETAIL_NOT_COLLECTED (services/reconciliation.py:60, services/retail.py:1243-1245) non ha ancora un nome nella UI: manca reconciliation.codes.RETAIL_NOT_COLLECTED in locales/it/reconciliation.json e il codice non è in RECON_CODES (features/credits/creditsApi.js:21-25). Quando la UI lo aggiunge, scrivi il nome del punto in grassetto. -->
 - Il contante è vietato da 5.000 € in su, anche con più pagamenti frazionati (D.Lgs. 231/2007 art.
   49). La soglia è quella in vigore nelle [soglie normative](/manuale/amministrazione/soglie-normative/):
   una vendita con contanti pari o superiori è rifiutata.
@@ -302,9 +313,10 @@ vendite già confermate. I sottoprodotti non vanno nella S0.
 - L'olio in attesa di classificazione non si vende, nemmeno con una conferma: il lotto non
   compare e il programma lo rifiuta con «Il lotto è in attesa di classificazione: non si vende finché
   non è classificato.» (guida SIAN v6 §7.7 p. 56; Reg. 2022/2104 art. 6). Il lampante non si vende
-  al consumatore: «Questa categoria di olio non si vende al consumatore.». La categoria di un lotto non cambia dopo il confezionamento: un lotto
-  confezionato in attesa resta invendibile al banco anche dopo la classificazione della botte (vedi
-  [Confezionamento](/manuale/funzioni/prodotto/confezionamento/#categoria-dellolio)).
+  al consumatore: «Questa categoria di olio non si vende al consumatore.». Quando classifichi l'olio
+  della botte, il lotto prende la categoria e compare tra i prodotti in vendita, se è stato
+  confezionato dopo l'ultimo carico della botte e non oltre il giorno della classificazione (vedi
+  [Prodotto finito](/manuale/funzioni/prodotto/prodotto-finito/#regole-e-controlli)).
 - Il prezzo è quello della voce del listino in vigore oggi, con la sua aliquota: senza prezzo o
   senza aliquota la vendita è rifiutata. Vale il **Prezzo socio** se la vendita ha un cliente socio,
   il **Prezzo non socio** per gli altri clienti e per la vendita anonima. La scheda **Vendita** mostra
@@ -331,9 +343,10 @@ vendite già confermate. I sottoprodotti non vanno nella S0.
 - Annullo e reso si fanno con il documento del registratore: l'annullo ha l'importo dell'originale,
   il reso al massimo quanto resta da rendere. Nessuno dei due può precedere il documento originale ed
   entrambi sono del cliente dell'originale.
-- Annullo e reso di una vendita al banco si registrano solo da questa pagina. Registrati da
-  **Fatture elettroniche** (**Documento commerciale RT**) annullano solo lo scontrino: la vendita
-  resta confermata, le confezioni non tornano in magazzino e la riga S0 del registro SIAN non cambia.
+- Annullo e reso di una vendita al banco si registrano solo da questa pagina, che riporta la merce
+  in magazzino e aggiorna il registro SIAN (S0 o C8). Da **Fatture elettroniche** (**Documento commerciale
+  RT**) il programma rifiuta l'annullo o il reso dello scontrino di una vendita al banco: «Il
+  documento è di una vendita al banco: annullo e reso si registrano dal banco.».
 - Il reso va in quarantena per default (regola **Il reso torna subito in vendita** spenta). Accesa, le
   confezioni rese tornano subito vendibili.
 - Il reso genera la C8 (carico per reso di confezionato dal consumatore) con il documento commerciale
@@ -402,6 +415,15 @@ confezioni ancora da rendere; **Annulla** non compare dopo un reso.
 **"La vendita ha una fattura elettronica".** Prima di annullare elimina la bozza della fattura, o
 stornala con una nota di credito, dalle
 [fatture elettroniche](/manuale/funzioni/vendite/fatture-elettroniche/).
+
+**"Il documento è di una vendita al banco: annullo e reso si registrano dal banco."** Hai registrato
+l'annullo o il reso dello scontrino da **Fatture elettroniche**. Registralo da questa pagina, scheda
+**Vendite**, con **Annulla** o **Reso** sulla riga della vendita.
+
+**Un punto di riconciliazione per una vendita con il non riscosso.** La vendita ha una parte **Non
+riscosso**. Quando il cliente ha pagato, chiudi il punto con un motivo, o chiedilo a un
+amministratore (vedi
+[Chiudere un punto](/manuale/funzioni/clienti-e-pagamenti/riconciliazione/#chiudere-un-punto)).
 
 ## Vedi anche
 

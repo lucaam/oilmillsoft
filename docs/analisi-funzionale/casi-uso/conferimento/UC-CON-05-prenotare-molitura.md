@@ -5,9 +5,9 @@ area: Conferimento e pesate
 attori: [Ufficio, Molitura, Amministrazione, Titolare]
 revisori: [Titolare, Ufficio]
 stato: da revisionare
-versione: 3
+versione: 4
 aggiornato: 2026-12-29
-codice: 0e683540
+codice: b5c45255
 ---
 
 # UC-CON-05 · Prenotare la molitura
@@ -74,7 +74,7 @@ Questo caso d'uso descrive il lavoro dell'ufficio. La prenotazione fatta dal cli
 | R24 | «Registra arrivo» vale per una prenotazione confermata, già arrivata o «Assente» (cliente in ritardo); la prenotazione diventa «Arrivata». | Automatico |
 | R25 | All'arrivo si sceglie un cliente in anagrafica; un cliente nuovo si crea prima in «Clienti». Senza cliente l'arrivo si registra con l'avviso «Arrivo senza un cliente associato: collegalo appena possibile.» | Avviso |
 | R26 | Il consenso del cliente agli avvisi SMS o email si registra all'arrivo solo dall'ufficio, non dal tablet. | Permesso |
-| R27 | All'arrivo la prenotazione si collega alla partita del cliente ancora in attesa, creata oggi e senza prenotazione; se non c'è, le pesate validate e libere del cliente entrano in coda come partita nuova. | Automatico |
+| R27 | All'arrivo la prenotazione si collega alla partita del cliente ancora in attesa, creata oggi e senza prenotazione. Se non c'è, le pesate validate e libere del cliente entrano in coda con la regola di [UC-MOL-01](../molitura/UC-MOL-01-formare-partita.md) R22: di solito in una partita nuova, che si collega alla prenotazione; se invece entrano in una partita già in coda dello stesso giorno, la prenotazione resta «Arrivata». | Automatico · cambiata il 29/12/2026 |
 | R28 | Se il cliente non ha ancora pesate validate, la prenotazione aspetta: la prende la prima partita del cliente creata **lo stesso giorno** dell'arrivo. Il messaggio è «La partita nascerà con la prima pesata del cliente.» | Automatico |
 | R29 | Collegata alla partita, la prenotazione diventa «Diventata partita» e perde nome, telefono ed email di chi ha prenotato: restano sul cliente. | Automatico |
 | R30 | Con «Priorità in coda» su «Ordine di arrivo» (all'inizio) la partita prenotata entra in fondo, come le altre. | Calcolo · configurabile |
@@ -85,6 +85,7 @@ Questo caso d'uso descrive il lavoro dell'ufficio. La prenotazione fatta dal cli
 | R35 | Destinazione «Vendita»: «Olio destinato alla vendita: può servire il fascicolo aziendale prima della molitura.» | Avviso |
 | R36 | Una prenotazione dell'ufficio per un cliente, senza telefono o email scritti nella prenotazione, non riceve messaggi e non conta assenze. | Automatico |
 | R37 | BIO e DOP/IGP della prenotazione sono un'informazione per l'ufficio: non impediscono di collegarla a una partita di olive diverse. | Automatico |
+| R38 | La molitura di una partita collegata a una prenotazione registra la linea dello slot prenotato (vedi [UC-MOL-04](../molitura/UC-MOL-04-registrare-molitura.md) R21). | Automatico |
 
 ## Esempio
 Linea L1 con capacità 8,00 t/8 h, slot di 60 minuti, quota 0,80: capienza = 8,00 × 1000 ÷ 8 × 1 × 0,80 = **800 kg** per slot.
@@ -92,7 +93,7 @@ Lo slot delle 9:00 ha 500 kg confermati: una prenotazione di 300 kg entra (800 k
 
 ## Che cosa resta registrato
 - Sulla prenotazione: codice (per esempio «PR-7K3Q»), stato, chi l'ha confermata, annullata o registrata all'arrivo e quando, il motivo di annullamento o di superamento, la partita collegata, i messaggi inviati (tipo, canale, esito).
-- Nel «Registro attività»: ogni operazione con codice, stato e kg, mai nome o recapito. Queste voci si cancellano da sole dopo «Conservazione dello storico azioni» (Impostazioni › Coda, archivio e storico; 400 giorni all'inizio; con 0 non si cancellano mai).
+- Nel «Registro attività»: ogni operazione con codice, stato e kg, mai nome o recapito. Queste voci si cancellano da sole dopo «Conservazione degli eventi tecnici» (Impostazioni › Coda, archivio e storico; 400 giorni all'inizio; con 0 non si cancellano mai).
 - Le statistiche per stato con il totale dei kg, anche delle prenotazioni anonimizzate.
 
 ## Impostazioni che cambiano il comportamento
@@ -124,7 +125,7 @@ Lo slot delle 9:00 ha 500 kg confermati: una prenotazione di 300 kg entra (800 k
 <!-- tecnico -->
 ## Riferimenti tecnici
 - Servizio: `apps/backend/oilmill/services/booking.py` (`slot_capacity`, `parse_weekly_hours`, `calendar_slots`, `_materialize_and_lock`, `refresh_slot`, `_fits`, `create_calendar`, `update_calendar`, `create_closure`, `create_by_office`, `confirm`, `cancel_by_mill`, `reissue_link`, `check_in`, `_attach_partita`, `_open_partita`, `on_partita_created`, `on_partita_removed`, `on_partita_restored`, `_slot_order_position`, `mark_no_shows` con `NO_SHOW_GRACE = 2 h`, `booking_warnings`, `allowed_actions`, `stats`). Contatto dell'ufficio: `create_by_office` accetta nome, telefono o email (`services/booking.py:1099-1101`), come il pulsante del modulo (`NewBookingFlyout.jsx`, `contactGiven`).
-- Agganci della coda: `services/queue.enqueue_weighings`, `enqueue_manual`, `remove`, `_restore_removed`; `services/weighings._leave_partita`.
+- Agganci della coda: `services/queue.enqueue_weighings`, `enqueue_manual`, `remove`, `_restore_removed`; `services/weighings._leave_partita`. All'arrivo `_attach_partita` chiama `queue.enqueue_request` senza `target`: da ab5a453 vale `partita_join_mode`, e un'aggiunta a una partita esistente (`queue._join`) non chiama `on_partita_created`. Linea dello slot: `services/queue._line` (`ticket.booking.slot.line`, 7a07237 e dbfa16f).
 - Viste: `views/booking.py` (`booking.manage` STAFF con lettura del tablet, `booking.checkin` QUEUE_OPERATORS, `fields_require(STAFF, "new_customer", "consent")`). Codici: `calendar_exists`, `line_capacity_missing`, `invalid_calendar`, `slot_full` (con `overbookable`), `slot_closed`, `slot_in_past`, `kg_out_of_range`, `booking_not_cancellable`, `booking_invalid_status`.
 - Politica: sezione `booking` di `AdminPolicy` (`booking_capacity_ratio` 0.80, `booking_overbooking_ratio` 1.00, `booking_queue_priority` `none`); `BookingCalendar.slot_minutes` 60. Beat in `config/settings.py`: `booking-no-shows` ogni 30 min, `booking-reminders` alle 17:00, `booking-retention` alle 3:30.
 - UI: `apps/web-ui/src/pages/BookingsPage.jsx` (stato della prenotazione online accanto al titolo, 9d9a5b8a), `features/booking/` (`BookingDayTab`, `BookingListTab`, `CalendarsTab`, `NewBookingFlyout` con la casella `booking-new-confirm-now` (537d3c3e), `BookingFlyout`, `CheckInModal`, `BookingPolicyPanel`).
@@ -140,5 +141,6 @@ Lo slot delle 9:00 ha 500 kg confermati: una prenotazione di 300 kg entra (800 k
 | X3 | R36 | `create_by_office` calcola gli HMAC dal recapito scritto nella prenotazione: con il solo `customer_id` HMAC vuoti, quindi niente messaggi (`booking_notices.channel_for`) e niente conteggio delle assenze. | Usare il recapito del cliente (con il suo consenso) oppure dirlo nel modulo; D6. |
 | X4 | R4, R9 | Cambiare `slot_minutes` di un calendario con slot già materializzati: `_materialize_and_lock` riusa la riga `(line, starts_at)` esistente con la vecchia `ends_at`, mentre `refresh_slot` ricalcola la capienza con la nuova durata. | Rifiutare il cambio di durata con prenotazioni future, o ricreare gli slot. |
 | X5 | R37 | `check_in` e `_attach_partita` non confrontano `is_organic`/`certification` della prenotazione con le pesate (la specifica §3.2 punto 2: «l'ufficio ne tiene conto»). | Un avviso quando la partita collegata ha un gruppo di provenienza diverso. |
+| X6 | R27 | Problema nuovo del rilascio: all'arrivo `_attach_partita` (`services/booking.py:1368-1390`) accoda le pesate libere con `queue.enqueue_request`, che da ab5a453 può aggiungerle a una partita già in coda (`queue._join`, evento `queue.weighings_attached`) senza `booking.on_partita_created`: la prenotazione resta «Arrivata», senza partita, e `mark_no_shows` non la chiude. Succede se la partita dello stesso giorno ha già un'altra prenotazione o è nata un altro giorno. | Collegare la prenotazione alla partita che ha ricevuto le pesate, se non ne ha già una, oppure accodare con `target: "new"` all'arrivo. |
 
 Nota del 29/12/2026: R33 segue 6a0e8de (UC-CON-06 X1), che segna «Assente» anche le prenotazioni trattenute.

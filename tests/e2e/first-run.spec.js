@@ -40,5 +40,5 @@ test('con un account già esistente il primo avvio è chiuso anche con un codice
   })
   expect(refused.status()).toBe(403)
   // refused because people have accounts, not merely because of the code
-  expect((await refused.json()).detail).toContain('solo quando non esistono utenti')
+  expect((await refused.json()).code).toBe('bootstrap_closed')
 })

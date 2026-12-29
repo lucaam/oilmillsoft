@@ -5,9 +5,9 @@ area: Registro SIAN
 attori: [Amministrazione, Titolare]
 revisori: [Amministrazione]
 stato: da revisionare
-versione: 3
+versione: 4
 aggiornato: 2026-12-29
-codice: 0e683540
+codice: b5c45255
 ---
 
 # UC-SIA-04 · Inviare, registrare l'esito, rettificare e annullare
@@ -25,7 +25,7 @@ Le registrazioni confermate partono verso il SIAN in un file. Oggi il gestionale
 - L'accesso al portale SIAN del frantoio.
 
 ## Come si svolge
-1. In «Confermate» si selezionano le righe e si preme «Genera file»; il sistema chiede conferma («Generare il file con le righe selezionate (N)? Dopo l'esportazione si correggono solo con una rettifica.»).
+1. In «Confermate» si selezionano le righe e si preme «Genera file»; il sistema chiede conferma («Generare il file con le righe selezionate (N)? Dopo l'esportazione si correggono solo con una rettifica.»). Se una riga non supera i controlli dell'invio, il file non nasce e il messaggio dice quali righe e perché (R37).
 2. In «Invii ed esiti» compare l'invio, «Generato»: si preme «Scarica» e si ottiene il file.
 3. Si inseriscono le operazioni sul portale SIAN, poi si preme «Caricato sul portale».
 4. Quando il SIAN risponde, «Importa esito»: riga per riga («Acquisita», «Acquisita con errori», «Respinta», «In lavorazione», con il «Numero SIAN» e il messaggio) oppure caricando il file degli esiti.
@@ -78,8 +78,10 @@ Le registrazioni confermate partono verso il SIAN in un file. Oggi il gestionale
 | R32 | La registrazione a mano non passa dai controlli e non chiede la seconda conferma, anche con i quattro occhi accesi. | Permesso |
 | R33 | «Senza un fatto del gestionale» si registrano solo T10, O0 (classificazione), T11, O1 (cambio di categoria) e Z (operazione generica): T10 e T11 con il cliente, O0 e O1 senza; la Z con le note. | Blocco |
 | R34 | Queste righe contano nella giacenza del registro come le altre, e si annullano con una «Rettifica» di annullamento. | Calcolo |
-| R35 | Una registrazione confermata non va nel file se, nel frattempo, la correzione dell'olio della sua partita aspetta ancora la seconda conferma: con «Nessuna correzione dell'olio in attesa» a «Blocco», come all'inizio, il file non nasce («Alcune righe non superano i controlli dell'esportazione.») finché la correzione aspetta. Con «Avviso» la riga parte con il valore vecchio. | Blocco · configurabile · cambiata il 29/12/2026 |
+| R35 | Una registrazione confermata non va nel file se, nel frattempo, la correzione dell'olio della sua partita aspetta ancora la seconda conferma: con «Correzioni dell'olio della partita» a «Blocco», come all'inizio, il file non nasce («Alcune righe non superano i controlli dell'esportazione.») finché la correzione aspetta. Con «Avviso» la riga parte con il valore vecchio. | Blocco · configurabile · cambiata il 29/12/2026 |
 | R36 | In una vendita di olio sfuso consegnata a un destinatario diverso dall'acquirente (triangolazione), il soggetto è il destinatario e la colonna del committente riporta l'acquirente, con il suo codice soggetto SIAN o, se manca, con il suo CUAA; anche il committente è nell'elenco dei soggetti del file. Nelle altre righe il committente resta vuoto. | Calcolo · cambiata il 29/12/2026 |
+| R37 | Quando il file non nasce, il messaggio «Alcune righe non superano i controlli dell'esportazione.» elenca ogni riga esclusa (codice, soggetto, data e partita) con «Apri», e sotto ciascuna i controlli non superati con la loro spiegazione. | Blocco |
+| R38 | Per «Correzioni dell'olio della partita» la spiegazione è «Si conferma o si annulla dalla partita nella coda.», con «Apri la coda»; lo stesso nei controlli della riga ([UC-SIA-06](UC-SIA-06-controlli.md)). | Avviso |
 
 ## Esempio
 Il 20/11/2026 l'amministratore genera l'invio n. 7 con 3 righe e lo segna caricato il 21/11. Il SIAN acquisisce la T0A del cliente n. 123 (numero 2026/555) e respinge un T6 per la data. Il T6 torna come revisione 1 in bozza, «Respinta dal SIAN: data non valida».
@@ -97,7 +99,7 @@ Il 25/11 l'olio della T0A viene corretto da 37,79 a 36,46 kg. Nasce la revisione
 | «Codice dello stabilimento» (stessa sezione) | vuoto: nel nome del file «stabilimento» | R5 |
 | «Chi conferma» (stessa sezione) | Amministratori | R9, R20, R30 |
 | «Quattro occhi sulle rettifiche di righe già inviate» (stessa sezione) | acceso | R28 |
-| «Nessuna correzione dell'olio in attesa» (stessa sezione › Controlli) | «Blocco» | R35 |
+| «Correzioni dell'olio della partita» (stessa sezione › Controlli) | «Blocco» | R35 |
 
 ## Casi d'uso collegati
 - [UC-SIA-02 · Rivedere, correggere e confermare](UC-SIA-02-rivedere-confermare.md): il passo precedente.
@@ -118,8 +120,8 @@ Il 25/11 l'olio della T0A viene corretto da 37,79 a 36,46 kg. Nasce la revisione
 - Invio ed esito: `apps/backend/oilmill/services/sian/submissions.py` (`export`, `download`, `mark_uploaded`, `import_outcome`, `_file_status`, `_original_numbers`, `subjects_of`: i clienti con `sian.names_subject` più i `principal_customer`, commit 8bcde96 e 06c17ae). `services/sian/__init__.names_subject`: `is_third_party`, o codice in `COUNTERPARTY_CODES` (A1-A3, C0-C2, S1-S3, S5) o `POMACE_COUNTERPARTY_CODES` (G3, G4). Controlli dell'esportazione: `checks.export_checks` chiama `_correction_check` (`pending_correction`, con la severità della politica: blocco solo con `block`; commit 79f4f14). Adattatore: `services/sian/adapters/provisional_csv_v0.py` (`OPERATION_COLUMNS`, `operation_row` con soggetto per `names_subject` e `committente` = `principal.sian_subject_code` o `effective_cuaa(principal)`, `file_name`, `parse_outcome`; `adapters/base.py`, registro `adapters/__init__.py`).
 - Rettifiche e manuali: `services/sian/review.py` (`rettifica`, `record_manual`, `record_manual_without_fact`, `MANUAL_CODES`), `services/sian/register.py` (`_revision`, `_gone`, `_present`).
 - Viste: `GET /api/v1/sian/submissions/` (STAFF), `POST` (policy); `GET …/{id}/file/` (policy, `Cache-Control: no-store`), `POST …/{id}/uploaded/`, `POST …/{id}/outcome/` (policy, multipart o JSON, 2 MB); `POST /api/v1/sian/operations/{id}/rettifica/` `{reason, action}` → 201; `POST /api/v1/sian/operations/manual/`. Errori: `not_confirmed`, `export_check_failed`, `adapter_unavailable`, `already_uploaded`, `not_uploaded`, `invalid_outcome_file`, `outcome_line_unknown`, `outcome_number_required`, `outcome_conflict`, `rettifica_requires_sent`, `rettifica_exists`, `source_missing`, `source_present`, `already_cancelled`, `already_sent`, `sian_number_required`, `concurrent_change`. Nessun endpoint per annullare un `SianSubmission`.
-- UI: `apps/web-ui/src/features/sian/SianSubmissionsTab.jsx`, `SianOutcomeModal.jsx`, `SianManualModal.jsx`, `SianOperationFlyout.jsx`.
-- Test: `apps/backend/oilmill/tests/test_sian_export.py` (P07), `test_sian_outcome.py` (P08), `test_sian_confirm.py` (rettifiche, manuali), `test_sian_drafts.py` (P03, P09); E2E `tests/e2e/sian.spec.js` ADM4-3, ADM4-4, ADM4-4b, ADM4-6.
+- UI: `apps/web-ui/src/features/sian/SianSubmissionsTab.jsx`, `SianOutcomeModal.jsx`, `SianManualModal.jsx`, `SianOperationFlyout.jsx`. Rifiuto dell'invio (commit 2ea5bdb): `SianOperationsTab.ExportFailure` (`sian-export-failure-<id>`, `sian-export-open-line`, `sian-export-check-<code>` con il `message` del server in italiano e `checkDetail`), `sianApi.lineName`; `OpenQueueButton` (`sian-open-queue`, `QUEUE_PATH = '/queue'`) in `SianChecks.jsx` per `pending_correction`, anche in `ChecksList`; etichetta `sian.checks.pending_correction` «Correzioni dell'olio della partita».
+- Test: `apps/backend/oilmill/tests/test_sian_export.py` (P07), `test_sian_outcome.py` (P08), `test_sian_confirm.py` (rettifiche, manuali), `test_sian_drafts.py` (P03, P09); E2E `tests/e2e/sian.spec.js` ADM4-3, ADM4-3b (correzione in attesa all'invio), ADM4-4, ADM4-4b, ADM4-6.
 - Esterno: il tracciato S-AGE-ABAA-C3-11002 e le credenziali (piano-ripresa §5 e §7, ICQRF/AGEA).
 
 ## Differenze trovate

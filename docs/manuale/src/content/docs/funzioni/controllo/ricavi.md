@@ -61,7 +61,8 @@ dettagli**; spento, lo apri con **Dettagli**. Il dettaglio ha:
   inseriti a mano) ha qui anche la riga **Molitura**, con il distintivo **partita senza pesate**.
 
 L'**Importo** di un cliente è la somma degli importi delle pesate (kg netti × prezzo, al centesimo
-per pesata) più le righe di partita. Le righe di partita entrano nel periodo della loro partita: il
+per pesata) più le righe di partita. Una pesata validata senza prezzo vale il prezzo di molitura del
+listino del suo giorno, come negli addebiti. Le righe di partita entrano nel periodo della loro partita: il
 giorno della prima pesata, o della creazione per una partita senza pesate.
 
 La pagina si aggiorna da sola quando una pesata viene validata, cambiata di prezzo o eliminata.

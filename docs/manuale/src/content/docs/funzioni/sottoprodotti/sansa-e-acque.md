@@ -123,7 +123,8 @@ La sezione **Chi tiene la sansa delle partite** elenca tutte le partite della ca
 hanno già la produzione teorica, dalla più recente, con **Partita**, **Cliente**, **Prodotta**, **Ritirata** e **Sansa a**:
 **Cliente** o **Frantoio**, con "come da regola" quando la partita segue la regola. L'elenco
 mostra 25 partite per pagina: con più partite, sotto l'elenco scegli la pagina o cambia **Righe per
-pagina**.
+pagina**. Se il cambio di pagina non riesce, l'elenco tiene le righe che vedi e mostra l'errore con
+**Riprova**.
 
 1. Sulla partita premi **Cambia**. Si apre **Sansa della partita ...**.
 2. In **Sansa a** scegli **Al cliente**, **Al frantoio** oppure **Come la regola (...)**.

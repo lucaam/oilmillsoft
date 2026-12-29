@@ -123,8 +123,7 @@ Un **Ristorno a capitale** non si storna e non si registra a mano: nasce dall'ap
 - **Rivalutazione.** Il movimento esiste per l'aumento gratuito del capitale con utili (TU imposte sui redditi, D.Lgs. 117/2026, art. 264, dal 2027). Il trattamento di rimborsi e rivalutazioni è una domanda al commercialista.
 - **Sovventori.** La categoria **Sovventore** (L. 59/1992, non riletta) non è bloccata: se un sovventore conferisce, il conferimento riporta l'avviso "Il socio n. … è sovventore: il conferimento è da verificare."
 - **Dati personali.** Il libro soci non compare nel portale del cliente, negli eventi in tempo reale né nel registro delle attività, che riportano solo il numero di socio. I documenti si scaricano soltanto.
-- **Lo stato di socio del cliente.** Ammissione e uscita aggiornano **Socio** nell'anagrafica del cliente. Per i soci usa sempre il libro, non l'interruttore dell'anagrafica.
-<!-- DA VERIFICARE: l'interruttore "Socio" dell'anagrafica (apps/web-ui/src/pages/customers/CustomerForm.jsx:500, refactor/web-ui-int 9bdd59c) resta modificabile dall'ufficio e il serializer non lo rende di sola lettura (serializers.py, read_only_fields), mentre services/cooperative.py dice che lo scrive solo il servizio della cooperativa. Segnalato come discrepanza. -->
+- **Lo stato di socio del cliente.** Ammissione e uscita aggiornano **Socio** nell'anagrafica del cliente. Con le funzioni della cooperativa accese, l'interruttore **Socio** della scheda cliente è disattivato, con "Con la cooperativa attiva lo stato di socio si cambia dal libro soci.". Il server rifiuta con lo stesso messaggio un cambio arrivato in altro modo, per esempio salvato senza rete. Con la cooperativa spenta l'ufficio segna ancora **Socio** dalla scheda del cliente, per il prezzo dei soci del listino.
 
 ## Problemi frequenti
 

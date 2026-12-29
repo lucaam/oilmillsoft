@@ -95,6 +95,10 @@ Il programma conta le password sbagliate in 15 minuti e mostra
 
 Dalla pagina non si sblocca. Una password giusta azzera il conteggio.
 
+C'è anche un limite di 10 tentativi di accesso al minuto dallo stesso indirizzo di rete, giusti o
+sbagliati, per default. Oltre, la pagina dice quanto aspettare: "Troppe richieste: riprova tra …
+secondi.". Aspetta il tempo indicato e riprova.
+
 ## Uscire
 
 1. Apri il **Menu utente** (il tuo nome).

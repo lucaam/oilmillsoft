@@ -5,9 +5,9 @@ area: Coda e molitura
 attori: [Molitura, Ufficio]
 revisori: [Molitura, Ufficio, Titolare]
 stato: da revisionare
-versione: 2
+versione: 3
 aggiornato: 2026-12-29
-codice: 0e683540
+codice: b5c45255
 ---
 
 # UC-MOL-02 · Gestire la coda di molitura
@@ -37,11 +37,11 @@ In alternativa, «Avanza…» completa la partita in molitura da più tempo e av
 ## Varianti
 | ID | Situazione | Che cosa cambia |
 |---|---|---|
-| V1 | Capienza piena | «Avvia molitura» è disattivato su ogni card; la corsia «In coda» lo dice una volta sola: «Capienza piena 1/1», «Le partite partono quando si libera una linea.» |
+| V1 | Capienza piena | «Avvia molitura» è disattivato su ogni card; la corsia «In coda» lo dice una volta sola: «Capienza piena 1/1», «Le partite in coda possono partire quando finisce una molitura.» |
 | V2 | Cliente senza fascicolo oltre la soglia di autoconsumo | All'avvio il sistema chiede un motivo, avvisa o blocca (R5). |
 | V3 | Tablet senza rete | Avvio, completamento, ritiro, olio e accodamento restano sul tablet e partono dopo, con l'ora vera del fatto. «Avanza…», «Rimuovi dalla coda», gli avvisi e «Annulla» richiedono la rete (vedi [UC-ACC-03](../accesso/UC-ACC-03-lavorare-senza-rete.md)). |
 | V4 | Due tablet sulla stessa partita | Il secondo legge «Lo stato della partita è cambiato nel frattempo.»; se la mossa era la stessa, non succede nulla. |
-| V5 | Partita pronta non ritirata da più di 2 giorni | Esce dalla bacheca e passa nell'«Archivio», dove si può solo consultare (R26). |
+| V5 | Partita ritirata da più di 2 giorni | Esce dalla bacheca e passa nell'«Archivio», dove si può solo consultare (R26). Una partita pronta resta sulla bacheca finché non è ritirata. |
 | V6 | Partita del frantoio (conto proprio) | Stesse mosse; la card dice «Conto proprio» e non ha addebiti, consegna né avvisi (vedi [UC-PRP-02](../conto-proprio/UC-PRP-02-molitura-conto-proprio.md)). |
 
 ## Regole
@@ -63,25 +63,27 @@ In alternativa, «Avanza…» completa la partita in molitura da più tempo e av
 | R14 | In «Avanza…» una partita fermata dalla regola del fascicolo resta in coda ed è elencata in «Partite non avviate»: lì non si può dare un motivo, la si avvia dalla sua card. | Automatico |
 | R15 | «Avanza…» richiede la rete e si rifiuta se nel frattempo un altro ha cambiato la coda: «La coda è già stata avanzata: ricarica la pagina.» | Blocco |
 | R16 | L'ordine della coda è l'ordine di ingresso: non c'è un comando per spostare una partita avanti o indietro. | Automatico |
-| R17 | La capienza è un solo numero per tutto il frantoio: la coda non sa su quale linea di lavorazione si molisce. | Automatico · configurabile |
-| R18 | L'avvio stimato di ogni partita in coda si calcola assegnando a ogni molitura la «Durata di una molitura», qualunque sia il peso della partita. | Calcolo · configurabile |
-| R19 | La durata media reale delle moliture si usa solo se «Durata di una molitura» è 0; senza moliture registrate vale 50 minuti. | Calcolo |
+| R17 | La capienza è un solo numero per tutto il frantoio, qualunque sia il numero delle linee. La pagina non fa scegliere la linea all'avvio (vedi [UC-MOL-04](UC-MOL-04-registrare-molitura.md) R21). | Automatico · configurabile · cambiata il 29/12/2026 |
+| R18 | L'avvio stimato di ogni partita in coda si calcola assegnando a ogni molitura la durata stimata (R19), qualunque sia il peso della partita. | Calcolo · configurabile · cambiata il 29/12/2026 |
+| R19 | La durata stimata di una molitura è la media delle ultime 20 moliture concluse, appena ce ne sono almeno 3; prima vale «Durata di una molitura» (50 minuti se è 0). Allo stesso modo si stimano «Pesata → coda» e «Coda → molitura». | Calcolo · configurabile · cambiata il 29/12/2026 |
 | R20 | «Kg moliti all'ora» e «Kg moliti al giorno» si salvano ma non entrano in nessuna stima. | Calcolo |
-| R21 | La card in molitura mostra i minuti trascorsi, la «fine stimata» (inizio + «Durata di una molitura») e una barra di avanzamento. | Calcolo |
+| R21 | La card in molitura mostra i minuti trascorsi, la «fine stimata» (inizio + durata stimata, R19) e una barra di avanzamento. | Calcolo · cambiata il 29/12/2026 |
 | R22 | «Annulla», in alto nella pagina, annulla solo l'ultima operazione fatta da te in questa sessione: accodamento, rimozione, cambio di stato, olio scritto. | Automatico |
 | R23 | L'annullamento riesce solo se la partita è ancora come l'ha lasciata l'operazione; altrimenti: «Il ticket è cambiato dopo questa operazione: annullamento non applicabile.» | Blocco |
 | R24 | Con «Annulla» non si annullano «Avanza…», la consegna (ha un suo annullamento, vedi [UC-OLI-01](../olio/UC-OLI-01-consegnare-olio.md)) e un completamento con olio quando l'olio si blocca al completamento. | Blocco |
 | R25 | Dalla pagina «Registro attività» l'ufficio può annullare anche operazioni della coda più vecchie, alle stesse condizioni (R23). | Permesso |
-| R26 | Le partite pronte e ritirate restano sulla bacheca per 2 giorni dall'ultima modifica, poi passano nell'«Archivio», che è solo da consultare. | Automatico |
+| R26 | Le partite ritirate restano sulla bacheca per 2 giorni dall'ultima modifica, poi passano nell'«Archivio», che è solo da consultare. Le partite pronte restano sulla bacheca finché non sono ritirate. | Automatico · cambiata il 29/12/2026 |
 | R27 | L'«Archivio» mostra le partite degli ultimi N giorni oppure le ultime N partite, secondo «Archivio: criterio». | Automatico · configurabile |
 | R28 | La bacheca si aggiorna da sola in tempo reale; se il collegamento in tempo reale manca, ogni 30 secondi («Aggiornamento ogni 30 s»). | Automatico |
 | R29 | Gestiscono la coda ufficio, amministratori, titolare e tablet della molitura. Mulettista e sola lettura non vedono la pagina. | Permesso |
 | R30 | Gli avvisi «olio pronto» li manda solo l'ufficio, da una partita pronta o ritirata («Avvisa il cliente via email», «Avvisa il cliente via SMS») o per tutte insieme («Avvisa i pronti»). Mai in automatico (vedi [UC-COM-02](../comunicazione/UC-COM-02-avvisi-cliente.md)). | Permesso |
 | R31 | Un'operazione fatta senza rete si accetta fino a 48 ore dopo il fatto e con al massimo 2 minuti di anticipo sull'ora del server. | Blocco |
 | R32 | Gli stati «Registrato» e «Accettato» esistono, con «Metti in coda» e «Segna come accettata», ma oggi nessuna partita nasce in quegli stati. | Automatico |
+| R33 | Mentre un'operazione su una card, un accodamento o un'operazione su una pesata è in corso, «Annulla» non offre più l'operazione di prima: l'annullamento della nuova compare con la risposta. Se la nuova non riesce, o non si annulla, torna quello di prima. | Automatico |
+| R34 | In testata «Prossimo avvio ~…» è l'orario stimato più vicino tra le partite in coda e quelle in molitura: con una partita in molitura è l'ora in cui quella è partita, non il prossimo avvio. | Calcolo |
 
 ## Esempio
-«Moliture contemporanee» = 1, «Durata di una molitura» = 50 minuti. Alle 10:00 la partita #11 è in molitura dalle 9:40; in coda ci sono #12, #13 e #14.
+«Moliture contemporanee» = 1, «Durata di una molitura» = 50 minuti, meno di 3 moliture già concluse. Alle 10:00 la partita #11 è in molitura dalle 9:40; in coda ci sono #12, #13 e #14.
 
 | Partita | Card | Avvio stimato |
 |---|---|---|
@@ -90,23 +92,25 @@ In alternativa, «Avanza…» completa la partita in molitura da più tempo e av
 | #13 | «avvio stimato 11:20» | 11:20 |
 | #14 | «avvio stimato 12:10» | 12:10 |
 
-In testata: «Capienza 1/1» e «Prossimo avvio ~10:30». Con «Moliture contemporanee» = 2 la #12 potrebbe partire subito, la #13 alle 10:30 e la #14 alle 10:50. Le stime non cambiano se la #12 ha 300 kg e la #13 ne ha 3.000 (R18).
+In testata: «Capienza 1/1» e «Prossimo avvio ~9:40», cioè l'inizio della #11 e non le 10:30 della #12 (R34). Con «Moliture contemporanee» = 2 la #12 potrebbe partire subito, la #13 alle 10:30 e la #14 alle 10:50. Le stime non cambiano se la #12 ha 300 kg e la #13 ne ha 3.000 (R18).
+
+Dopo tre moliture concluse in 40, 45 e 50 minuti la durata stimata diventa (40 + 45 + 50) ÷ 3 = 45 minuti (R19): la #11 mostra «fine stimata 10:25», la #12 «avvio stimato 10:25», la #13 11:10 e la #14 11:55.
 
 ## Che cosa resta registrato
 - Per ogni molitura: ora di inizio e di fine.
 - Nel «Registro attività»: ogni cambio di stato con lo stato prima e dopo, la posizione, l'olio scritto e l'ora del fatto mandata dal tablet; ogni «Avanza…» con le partite completate e avviate; ogni annullamento; i motivi dati all'avvio senza fascicolo.
-- Le voci dei cambi di stato (anche con l'olio scritto al completamento), di «Avanza…» e degli annullamenti si cancellano da sole dopo «Conservazione dello storico azioni» (400 giorni all'inizio; con 0 non si cancellano mai). L'olio cambiato con «Modifica litri» e i motivi dell'avvio senza fascicolo restano sempre. Ora di inizio, ora di fine e olio restano comunque sulla molitura.
+- Le voci dei cambi di stato (anche con l'olio scritto al completamento), di «Avanza…» e degli annullamenti si cancellano da sole dopo «Conservazione degli eventi tecnici» (400 giorni all'inizio; con 0 non si cancellano mai). L'olio cambiato con «Modifica litri» e i motivi dell'avvio senza fascicolo restano sempre. Ora di inizio, ora di fine e olio restano comunque sulla molitura.
 
 ## Impostazioni che cambiano il comportamento
 | Impostazione (dove si trova) | Valore iniziale | Effetto |
 |---|---|---|
 | «Moliture contemporanee» (Impostazioni › Molitura e tempi attesi) | 1 | Capienza (R2, R17) |
-| «Durata di una molitura» (Impostazioni › Molitura e tempi attesi) | 50 min | Stime (R18, R19, R21) |
+| «Durata di una molitura» (Impostazioni › Molitura e tempi attesi) | 50 min | Stime finché le moliture concluse sono meno di 3 (R18, R19, R21) |
 | «Archivio: criterio» e «Giorni di archivio da mostrare» (Impostazioni › Coda, archivio e storico) | «Ultimi N giorni», 30 | Archivio (R27) |
 | «Oltre la soglia, all'avvio della molitura» (Regole amministrative › Conformità) | «Chiedi un motivo, che va nell'audit» | Avvio senza fascicolo (R5) |
 | «Blocco della modifica libera» (Regole amministrative › Conformità) | «Al completamento della molitura» | Riapertura e annullamento (R10, R24) |
 | «Ritiro con saldo aperto» (Regole amministrative › Crediti e incassi) | «Solo avviso» | Ritiro dal tablet (R11) |
-| «Conservazione dello storico azioni» (Impostazioni › Coda, archivio e storico) | 400 giorni | Dopo quanto si cancellano le voci della coda nel «Registro attività» e quanto indietro si annulla da lì (R25) |
+| «Conservazione degli eventi tecnici» (Impostazioni › Coda, archivio e storico) | 400 giorni | Dopo quanto si cancellano le voci della coda nel «Registro attività» e quanto indietro si annulla da lì (R25) |
 
 ## Casi d'uso collegati
 - [UC-MOL-01 · Formare la partita e metterla in coda](UC-MOL-01-formare-partita.md): come una partita entra in coda.
@@ -119,24 +123,24 @@ In testata: «Capienza 1/1» e «Prossimo avvio ~10:30». Con «Moliture contemp
 ## Domande per il frantoio
 | ID | Domanda | Per chi | Perché la chiediamo |
 |---|---|---|---|
-| D1 | Quante moliture fate nello stesso momento e su quante linee? Volete indicare la linea di ogni partita? | Molitura, Titolare | Oggi c'è un solo numero di capienza e la linea non si registra (R17). |
+| D1 | Quante moliture fate nello stesso momento e su quante linee? Volete indicare la linea di ogni partita? | Molitura, Titolare | Oggi c'è un solo numero di capienza e la pagina non fa indicare la linea (R17); il sistema registra solo quella dello slot di una prenotazione. |
 | D2 | Seguite sempre l'ordine della coda? Vi serve spostare una partita avanti o indietro (urgenze, biologico a inizio giornata)? | Molitura, Ufficio | Oggi l'ordine non si cambia (R16) ma si può avviare qualsiasi partita (R3). |
-| D3 | Quanto dura una molitura da voi? Dipende dai kg? La stima deve usare i kg all'ora? | Molitura, Titolare | Oggi ogni molitura vale 50 minuti, anche con la media reale disponibile (R18-R20). |
-| D4 | Una partita pronta che il cliente non ritira per giorni: dove la cercate per consegnarla o avvisare il cliente? | Ufficio | Oggi dopo 2 giorni esce dalla bacheca e dall'archivio non si può fare nulla (R26). |
+| D3 | Il programma ora fa così: dopo 3 moliture concluse stima con la media delle ultime 20, non più con «Durata di una molitura» (R19). Va bene? La durata dipende dai kg, e la stima deve usare i kg all'ora? | Molitura, Titolare | Prima ogni molitura valeva il tempo impostato, 50 minuti, anche con la media reale disponibile; i kg all'ora non si usano ancora (R20). |
+| D4 | Il programma ora fa così: una partita pronta resta sulla bacheca finché non è ritirata, e nell'«Archivio» vanno solo le ritirate da più di 2 giorni (R26). Va bene? | Ufficio | Prima dopo 2 giorni usciva dalla bacheca anche una partita pronta, e dall'archivio non si poteva consegnare né avvisare. |
 | D5 | Usate «Avanza…» o i pulsanti delle singole card? | Molitura | Ha regole proprie (R13-R15) e non si può annullare (R24). |
 | D6 | Vi servono gli stati «Registrato» e «Accettato», per esempio per olive arrivate ma non ancora accettate? | Titolare | Oggi non si usano (R32). |
 | D7 | Annullare solo l'ultima operazione vi basta? | Molitura, Ufficio | Dal tablet si annulla solo l'ultima (R22); dal «Registro attività» solo l'ufficio. |
 
 <!-- tecnico -->
 ## Riferimenti tecnici
-- Stati e mosse: `services.queue.TRANSITIONS`, `allowed_transitions`, `transition`, `transitions_map` (`apps/backend/oilmill/services/queue.py`); `POST /api/v1/queue-tickets/{id}/set-status/` (`expect_status`, `occurred_at`, `override_reason`, `destination`, `tank_id`), `start-milling`, `GET /queue-tickets/transitions/`.
+- Stati e mosse: `services.queue.TRANSITIONS`, `allowed_transitions`, `transition`, `transitions_map` (`apps/backend/oilmill/services/queue.py`); `POST /api/v1/queue-tickets/{id}/set-status/` (`expect_status`, `occurred_at`, `override_reason`, `destination`, `tank_id`, `line_id` da 7a07237), `GET /queue-tickets/transitions/`; `start-milling` risponde 404 da bff052e.
 - Capienza: `lock_capacity` (riga `AppConfiguration`, `milling_capacity` default 1), codice `capacity_full`. Avvio senza fascicolo: `compliance.guard_milling_start` (`AdminPolicy.self_use_policy` default `confirm`).
 - Avanza: `services.queue.advance`, `_start_queued`, `POST /queue-tickets/advance-queue/` (`expected_completed_id`, codici `already_advanced`, `stale_status`, `skipped`).
-- Annullamento: `services.queue.undo` (`UNDOABLE_EVENTS`; `queue.advance`, `queue.advanced`, `queue.delivered` esclusi), `POST /queue-tickets/undo/`; UI `lib/undoStore.js` (solo in memoria, un'azione), `pages/AuditPage.jsx` (`isUndoable`).
-- Stime: `services/insights.build_operations_insights` (`expected_milling_minutes` 50, `expected_weighing_to_queue_minutes` 15, `expected_queue_to_milling_minutes` 25 prevalgono sulle medie reali se diversi da 0; previsioni solo per le partite `queued`); `GET /api/v1/operations/insights/`. La Dashboard dice «sulla base delle operazioni recenti» (`dashboard.prediction_desc`).
-- Archivio: `QueueTicketViewSet._scoped_queryset` (`ARCHIVE_AFTER_DAYS = 2`, `archived_view_mode` `days`, `archived_view_limit` 30); UI `pages/queue/QueueArchive.jsx` (sola lettura).
+- Annullamento: `services.queue.undo` (`UNDOABLE_EVENTS`, da ab5a453 anche `queue.weighings_attached`; `queue.advance`, `queue.advanced`, `queue.delivered` esclusi), `POST /queue-tickets/undo/`; UI `lib/undoStore.js` (solo in memoria, un'azione; `suspend()` con il suo ripristino in `QueuePage.runOnCard`, `enqueueSuggestion` e nelle righe di `WeighingsPage`, efb88ad1 ed ec0b74c7), `pages/AuditPage.jsx` (`isUndoable`).
+- Stime: `services/insights.build_operations_insights` con `_estimate` (d3b10a1): media delle ultime `MEASURED_RECENT` = 20 misure appena sono almeno `MEASURED_MIN` = 3, altrimenti `expected_milling_minutes` 50, `expected_weighing_to_queue_minutes` 15, `expected_queue_to_milling_minutes` 25 (il default se 0); `kpis.estimates_source` `measured`|`configured`, che la UI non legge. Da 5ae6bcc anche le partite `milling` hanno una previsione (`estimated_start_at` = inizio reale, `estimated_end_at` = inizio + durata stimata, mai prima di adesso, `estimated_wait_minutes` 0) e ogni previsione ha `status`; `queue_snapshot.predicted_next_start_in_minutes` legge solo le `queued`. `GET /api/v1/operations/insights/`. Testata della coda: `QueuePage.jsx:560-561` (`nextStart` = il minimo `estimated_start_at` di tutte le previsioni); fine stimata della card: `TicketCard.jsx:88-89` (`batch.started_at` + `kpis.avg_milling_minutes`). La Dashboard dice «Stime calcolate dai tempi attesi delle Impostazioni.» (`dashboard.prediction_desc`).
+- Archivio: `QueueTicketViewSet._scoped_queryset` (`views/queue.py:80-93`; `ARCHIVE_AFTER_DAYS = 2`, da a9aa12a solo per le `collected`; `archived_view_mode` `days`, `archived_view_limit` 30); UI `pages/queue/QueueArchive.jsx` (sola lettura). Il testo delle impostazioni dice ancora «Le partite chiuse da oltre 2 giorni finiscono nell'archivio della coda.» (`settings.queue_description`).
 - Offline: `OFFLINE_MAX_AGE_HOURS` 48, `OCCURRED_AT_MAX_AHEAD` 2 minuti; `apps/web-ui/src/offline/operations.js`.
-- UI: `pages/QueuePage.jsx`, `pages/queue/TicketCard.jsx` (menu ⋯ `queue-card-menu`, `aria-label` `queue.board.more_for`; motivo della capienza piena come descrizione nascosta del pulsante, 9d9a5b8a), `QueueLane.jsx` (`queue-lane-capacity-full` con `queue.board.capacity_full_hint`), `queueModel.js`, `AdvanceDialog.jsx`, `useQueueData.js` (`POLL_MS` 30 s); avvisi `features/notifications/NotifyActions.jsx`, `QueueNoticeToolbar.jsx` (STAFF).
+- UI: `pages/QueuePage.jsx`, `pages/queue/TicketCard.jsx` (menu ⋯ `queue-card-menu`, `aria-label` `queue.board.more_for`; motivo della capienza piena come descrizione nascosta del pulsante, 9d9a5b8a), `QueueLane.jsx` (`queue-lane-capacity-full` con `queue.board.capacity_full_hint`, testo cambiato in 5141d598), `queueModel.js`, `AdvanceDialog.jsx`, `useQueueData.js` (`POLL_MS` 30 s); avvisi `features/notifications/NotifyActions.jsx`, `QueueNoticeToolbar.jsx` (STAFF).
 - Tempo reale: segnale `broadcast_queue_event` (`signals.py`), gruppo `operations`; `services.queue.publish_ticket_updated`, `publish_ticket_removed`.
 - Conservazione (ce8cc93b): `queue.created`, `queue.updated`, `queue.enqueued`, `queue.removed`, `queue.status_changed`, `queue.advance`, `queue.advanced`, `queue.undo.*` sono `TECHNICAL_EVENT_TYPES` (`oilmill/audit_retention.py`), cancellati da `purge_expired_audit_events` dopo `AppConfiguration.audit_history_days` (default 400, prima 30 per tutti gli eventi) e nascosti da `within_retention` in `QueueTicketViewSet` e `AuditEventsView`; `milling.oil_recorded` e `compliance.override` sono regolatori.
 - Test: `apps/backend/oilmill/tests/test_queue_service.py`, `test_queue_conflicts.py`, `test_queue_events.py`, `test_queue_service.py`, `test_milling_guard.py`; E2E `tests/e2e/queue-board.spec.js`, `queue-undo.spec.js`, `queues.spec.js`, `offline-queue.spec.js`.
@@ -145,10 +149,12 @@ In testata: «Capienza 1/1» e «Prossimo avvio ~10:30». Con «Moliture contemp
 ## Differenze trovate
 | ID | Dove | Differenza | Proposta |
 |---|---|---|---|
-| X1 | R26 | Lo scope `active` (`views/queue.py:87-93`) toglie dalla bacheca anche le partite `completed` con `updated_at` più vecchio di 2 giorni; l'archivio (`QueueArchive.jsx`) non ha azioni e consegna, «Segna ritirata» e avviso singolo esistono solo sulla card (`TicketCard.jsx`). Una partita pronta non ritirata quindi non si consegna, non si segna ritirata e non si riavvisa più dalla UI; «Avvisa i pronti» la include ancora solo se non ha mai avuto un avviso (`services/notices.bulk_candidates`, `services/notices.py:578`). La TV la mostra ancora «Pronto» (`views/profile_public.py:102`). | Archiviare solo le partite `collected`; da decidere con D4. |
-| X2 | R17 | `milling_capacity` non è legata alle linee (`ProcessingLine`) e `MillingBatch.line` non viene mai scritta (vedi [UC-MOL-04](UC-MOL-04-registrare-molitura.md) X3). Dal 29/12/2026 (9d9a5b8a) la corsia con la capienza piena dice «Le partite partono quando si libera una linea.» (`queue.board.capacity_full_hint`), come se la capienza fosse per linea. | Scegliere la linea all'avvio e contare la capienza per linea; da decidere con D1. |
-| X3 | R18-R20 | Le stime usano i minuti fissi configurati (`expected_*_minutes`, 15/25/50) e mai le medie reali, mentre la Dashboard dice «sulla base delle operazioni recenti»; `expected_kg_per_hour` e `expected_kg_per_day` non sono usati. | Stima sui kg all'ora (ROADMAP), oppure media reale con il valore configurato solo come ripiego; da decidere con D3. |
+| X1 | R26 | Lo scope `active` (`views/queue.py:87-93`) toglie dalla bacheca anche le partite `completed` con `updated_at` più vecchio di 2 giorni; l'archivio (`QueueArchive.jsx`) non ha azioni e consegna, «Segna ritirata» e avviso singolo esistono solo sulla card (`TicketCard.jsx`). Una partita pronta non ritirata quindi non si consegna, non si segna ritirata e non si riavvisa più dalla UI; «Avvisa i pronti» la include ancora solo se non ha mai avuto un avviso (`services/notices.bulk_candidates`, `services/notices.py:578`). La TV la mostra ancora «Pronto» (`views/profile_public.py:102`). **Risolta in a9aa12a il 29/12/2026**: nell'archivio vanno solo le partite ritirate (R26), come la TV; da confermare con D4. Resta il testo delle impostazioni «Le partite chiuse da oltre 2 giorni…» (`settings.queue_description`), che non dice «ritirate». | Archiviare solo le partite `collected`; da decidere con D4. |
+| X2 | R17 | `milling_capacity` non è legata alle linee (`ProcessingLine`) e `MillingBatch.line` non viene mai scritta (vedi [UC-MOL-04](UC-MOL-04-registrare-molitura.md) X3). Dal 29/12/2026 (9d9a5b8a) la corsia con la capienza piena dice «Le partite partono quando si libera una linea.» (`queue.board.capacity_full_hint`), come se la capienza fosse per linea. **In parte risolta in 5141d598 il 29/12/2026**: l'avviso dice «Le partite in coda possono partire quando finisce una molitura.»; la molitura registra la linea indicata o quella dello slot (7a07237, dbfa16f; vedi [UC-MOL-04](UC-MOL-04-registrare-molitura.md) X3). Resta la capienza unica, non per linea (non fatta in OPS-A), e la pagina non fa scegliere la linea all'avvio. | Scegliere la linea all'avvio e contare la capienza per linea; da decidere con D1. |
+| X3 | R18-R20 | Le stime usano i minuti fissi configurati (`expected_*_minutes`, 15/25/50) e mai le medie reali, mentre la Dashboard dice «sulla base delle operazioni recenti»; `expected_kg_per_hour` e `expected_kg_per_day` non sono usati. **Risolta in d3b10a1 il 29/12/2026**: media delle ultime 20 moliture dopo le prime 3, con il valore configurato come ripiego (la seconda opzione della Proposta); i kg all'ora restano fuori, D3. Per i testi vedi X9. | Stima sui kg all'ora (ROADMAP), oppure media reale con il valore configurato solo come ripiego; da decidere con D3. |
 | X4 | R10 | `allowed_transitions` offre «Riapri molitura» (e la card offre «Modifica litri») anche quando `compliance.oil_edit_allowed` rifiuta: l'operatore vede l'errore solo dopo aver premuto. | Togliere da `allowed_transitions` le mosse che `oil_edit_allowed` rifiuterebbe. |
 | X5 | R22 | Dopo «Modifica litri» la pagina registra sempre l'annullamento (`batch_patch` in `QueuePage.submitOil`); con `oil_edit_lock=completion` la prima misura su una partita pronta blocca l'olio, quindi l'annullamento riceve sempre 409 `oil_locked`. | Registrare l'annullamento solo se l'olio resta modificabile. |
 | X6 | R32 | `registered` e `accepted` sono in `TRANSITIONS` ma nessun percorso crea partite in quegli stati. | Toglierli o usarli; da decidere con D6. |
-| X7 | Che cosa resta registrato | Problema nuovo del rilascio: «Conservazione dello storico azioni» («0 = conserva tutto.», `settings.audit_history_help`) da ce8cc93b vale solo per gli eventi tecnici (`audit_retention.TECHNICAL_EVENT_TYPES`), ma la pagina delle impostazioni non lo dice: chi legge «0 = conserva tutto.» crede che con un altro valore si cancelli tutto il registro. | Dire nell'aiuto che riguarda le sole voci di coda, link pubblici, portale e prenotazioni, e che le altre restano sempre. |
+| X7 | Che cosa resta registrato | Problema nuovo del rilascio: «Conservazione degli eventi tecnici» («0 = conserva tutto.», `settings.audit_history_help`) da ce8cc93b vale solo per gli eventi tecnici (`audit_retention.TECHNICAL_EVENT_TYPES`), ma la pagina delle impostazioni non lo dice: chi legge «0 = conserva tutto.» crede che con un altro valore si cancelli tutto il registro. **Risolta in 78abb9f8 il 29/12/2026**: l'aiuto dice «Solo gli eventi tecnici: quelli da conservare per legge restano. 0 = conserva tutto.» | Dire nell'aiuto che riguarda le sole voci di coda, link pubblici, portale e prenotazioni, e che le altre restano sempre. |
+| X8 | R34 | Problema nuovo del rilascio: da 5ae6bcc le previsioni comprendono le partite in molitura, con `estimated_start_at` = inizio reale; `QueuePage.jsx:560-561` prende il più piccolo `estimated_start_at` di tutte le previsioni, quindi con una partita in molitura la testata dice «Prossimo avvio ~» con l'ora in cui quella è partita. | Leggere solo le previsioni con `status: queued`, oppure `queue_snapshot.predicted_next_start_in_minutes`. |
+| X9 | R19 | Problema nuovo del rilascio: da d3b10a1 le stime usano la media misurata dopo 3 moliture (`kpis.estimates_source`), ma la Dashboard dice «Stime calcolate dai tempi attesi delle Impostazioni.» (`dashboard.prediction_desc`, `locales/it/dashboard.json:30`) e le impostazioni presentano «Durata di una molitura» come base delle stime, senza dire che vale solo finché le moliture concluse sono meno di 3. | Testo scelto da `estimates_source` («dalle moliture registrate» o «dai tempi delle Impostazioni») e un aiuto sotto «Durata di una molitura». |

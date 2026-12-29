@@ -5,9 +5,9 @@ area: Clienti
 attori: [Titolare, Ufficio, Installatore]
 revisori: [Titolare, Ufficio]
 stato: da revisionare
-versione: 3
+versione: 4
 aggiornato: 2026-12-29
-codice: 0e683540
+codice: b5c45255
 ---
 
 # UC-CLI-03 · Importare i clienti dal gestionale precedente
@@ -76,10 +76,11 @@ Il trasferimento passa da due programmi che l'installatore lancia da un computer
 | R28 | Valgono poi i controlli del gestionale (vedi [UC-CLI-01](UC-CLI-01-registrare-cliente.md)): per esempio un cliente senza indirizzo, o una persona senza nome, viene rifiutato e finisce tra gli scartati. | Blocco |
 | R29 | Nella prova a vuoto codice fiscale, partita IVA, telefoni ed email compaiono nascosti, con visibili solo gli ultimi 2 caratteri. | Automatico · cambiata il 29/12/2026 |
 | R30 | Ogni cliente importato resta nel «Registro attività» come creato dall'account usato per l'import. | Registro |
-| R31 | Un cliente importato senza email, perché il vecchio archivio non l'aveva o non era valida, risulta «Da correggere» (R12, R32). | Calcolo · cambiata il 29/12/2026 |
+| R31 | Un cliente importato senza email o senza cellulare, perché il vecchio archivio non li aveva o non erano validi, non finisce per questo tra i «Da correggere»: la sua scheda mostra «Da completare» (R12, R32; vedi [UC-CLI-01](UC-CLI-01-registrare-cliente.md) R22). | Calcolo · cambiata il 29/12/2026 |
 | R32 | Un'email scritta male non si importa: il cliente entra senza email e nel file degli avvisi resta «Email non valida omessa». | Avviso · cambiata il 29/12/2026 |
 | R33 | Una ditta individuale (partita IVA e codice fiscale di persona) tiene il nome com'è scritto e in più ha nome e cognome divisi come una persona. | Calcolo · cambiata il 29/12/2026 |
 | R34 | Senza codice fiscale, o se le sue lettere non corrispondono, il cognome è la prima parola con le sue particelle e il resto è nome e secondo nome; se le divisioni possibili sono più d'una, nel file degli avvisi resta «Nome da verificare: cognome '…', nome '…'». | Avviso · cambiata il 29/12/2026 |
+| R35 | Con la cooperativa già attiva nel gestionale, un cliente con «SOCIO» a 1 viene rifiutato e finisce tra gli scartati con «Con la cooperativa attiva lo stato di socio si cambia dal libro soci.» (vedi [UC-CLI-01](UC-CLI-01-registrare-cliente.md) R25). Rilanciando gli scartati succede lo stesso. | Blocco |
 
 ## Esempio
 | Nel vecchio gestionale | Nome | Secondo nome | Cognome | Esito |
@@ -107,9 +108,9 @@ Il trasferimento passa da due programmi che l'installatore lancia da un computer
 |---|---|---|---|
 | D1 | Il programma ora divide il nome come «Cognome Nome», senza girarlo e senza guardare le maiuscole (R4, R8): nel vostro vecchio gestionale i nomi sono scritti tutti così? | Ufficio | Un nome scritto «Nome Cognome» verrebbe diviso al contrario. |
 | D2 | Il programma ora tiene le particelle con il cognome e, con due cognomi o un secondo nome, sceglie con il codice fiscale; senza codice fiscale lascia l'avviso «Nome da verificare» (R5, R6, R34). Va bene? | Ufficio | Per i clienti senza codice fiscale l'ufficio controlla i nomi dal file degli avvisi. |
-| D3 | Il programma ora importa l'email del vecchio archivio, se c'è, e tralascia quelle scritte male (R12, R32): va bene? | Ufficio | Senza email il cliente resta «Da correggere» (R31). |
+| D3 | Il programma ora importa l'email del vecchio archivio, se c'è, e tralascia quelle scritte male (R12, R32): va bene? | Ufficio | Senza email il cliente resta «Da completare» (R31). |
 | D4 | Ci sono clienti con telefoni stranieri o scritti con «+39»? | Ufficio | Oggi vengono scartati o importati senza numero (R14). |
-| D5 | Il campo «SOCIO» del vecchio gestionale è aggiornato? Tutti quelli segnati sono soci oggi? | Titolare | Da subito decide il prezzo da socio (R21). |
+| D5 | Il campo «SOCIO» del vecchio gestionale è aggiornato? Tutti quelli segnati sono soci oggi? Userete la cooperativa del gestionale (libro soci)? | Titolare | Da subito decide il prezzo da socio (R21); con la cooperativa già attiva quei clienti vengono scartati (R35). |
 | D6 | Che cosa vuol dire il campo «Conferitore» del vecchio gestionale, e che valori ha? | Ufficio | Oggi ogni valore diverso da «S» diventa «N» (R22). |
 | D7 | Preferite che un codice fiscale con il controllo sbagliato venga importato lo stesso (e poi corretto), invece di scartare il cliente o togliere il codice? | Ufficio, Titolare | Nella scheda il gestionale lo accetta e lo segnala (UC-CLI-01 R12); l'import invece lo scarta (R15). |
 | D8 | Ci sono omonimi veri, senza codice fiscale, che sono persone diverse? | Ufficio | Oggi il secondo viene scartato (R25). |
@@ -119,7 +120,7 @@ Il trasferimento passa da due programmi che l'installatore lancia da un computer
 ## Riferimenti tecnici
 - Esportazione: `services/ingestion/ingestion/sources/accdb.py` (`load_customers_from_accdb`, tabella `TB1`, colonna `CODICE`; con `mdb-export` mette tutte le colonne in `raw`, con `pyodbc` legge solo `CODICE, COGNOME, RESIDENZA, CODFISCALE, PARTITAIVA` a 3d385a0; dal commit 8b1f6b7a anche `pyodbc` legge tutte le colonne (`SELECT *`) e le mette in `raw` come testo); `python -m ingestion.main once --accdb … --out-dir …` scrive `customers.jsonl` (`ingestion/io.py`, `serialize_records`).
 - Import: `scripts/migrate_customers.py` lancia `services/ingestion/ingestion/legacy_customers.py` (`split_legacy_name` con `LEGAL_FORMS` e la ditta per P.IVA senza CF di persona o CF di 11 cifre, `split_person_name` con `PREFIXES`, `_surname_code`, `_name_code` e l'avviso «Nome da verificare» se `ambiguous`; `parse_address`, `parse_city`, `normalize_phone_mobile`, `PHONE_PATTERN`, `MOBILE_PATTERN`, `is_valid_codice_fiscale` con `PERSON_CODE_PATTERN` (omocodia) e il CF numerico controllato da `is_valid_partita_iva`, `validate_payload` con `MAX_LENGTHS["comune_code"]=3` e `EMAIL_PATTERN` (avviso «Email non valida omessa»), email da `EMAIL_COLUMNS`, `--force-invalid-phone`, `--force-invalid-fiscal`, `--retry-errors`, `--dry-run` con `mask_value` anche sull'email; doppioni per nome in `process_single_record` con `seen_names`); login di sessione su `/auth/login/` e `POST /api/v1/customers/`.
-- Runbook: `docs/go-live.md` §1 punto 6. Il gestionale applica `CustomerSerializer.validate` (persone con nome e cognome, indirizzo obbligatorio senza `quick_create`); `customer_type` e `customer_flag` finiscono in `extra`.
+- Runbook: `docs/go-live.md` §1 punto 6. Il gestionale applica `CustomerSerializer.validate` (persone con nome e cognome, indirizzo obbligatorio senza `quick_create`) e, dal commit c15f6fa, `services/customers._refuse_membership_change` (409 `member_book_managed` per `is_member: true` con `cooperative_mode=on`; `legacy_customers.py:471` manda sempre `is_member`, `create_customer` fa `raise_for_status` e la riga va in `errors.json` con `stage: api`); `customer_type` e `customer_flag` finiscono in `extra`. Qualità dopo l'import: `missing_email` e `missing_mobile` sono `warning` (commit ebc525d).
 - Test: `services/ingestion/tests/test_legacy_customers.py` (particelle, codice fiscale che sceglie tra secondo cognome e secondo nome, «Nome da verificare», maiuscole, ditta individuale, email importata, rinominata e non valida, omocodia, CF numerico); gli altri test di `services/ingestion/tests/` coprono il contratto v2, l'ACCDB e il demone.
 - Audit di novembre (`docs/audit/2026-11-stato-progetto.md`, «In `scripts/migrate_customers.py`»): `comune_code` a 3 caratteri, omocodia rifiutata, anni a 2 cifre come 19xx, email persa. Al commit 3d385a0 sono tutti ancora presenti; a 0e683540 omocodia ed email sono corrette (6153af3, 51a497f), `comune_code` a 3 caratteri e anni a 2 cifre restano.
 
@@ -135,3 +136,4 @@ Il trasferimento passa da due programmi che l'installatore lancia da un computer
 | X7 | R27 | La docstring dice «Duplicate detection based on tax code/VAT», ma il controllo è sul nome pulito: lo stesso codice fiscale con due grafie crea due clienti. | Controllare i doppioni anche su CF e P.IVA normalizzati, nel file e contro i clienti già presenti. |
 | X8 | — | Con il driver ODBC al posto di `mdb-tools` (`_load_with_pyodbc`) il campo `raw` resta vuoto e `migrate_customers.py` scarta ogni riga («Missing 'raw' object»), mentre `go-live.md` presenta le due vie come equivalenti. **Risolta in 8b1f6b7a il 29/12/2026**: anche con `pyodbc` tutte le colonne vanno in `raw` (`sources/accdb.py:93`, test in `services/ingestion/tests/test_accdb.py`). | Riempire `raw` anche con `pyodbc` (tutte le colonne) o togliere l'alternativa dal runbook. |
 | X9 | — | La ROADMAP (Fase 2) prevede l'import legacy «con confidence e riconciliazione»: oggi è uno script senza test, senza punteggio di affidabilità e senza confronto con i clienti già presenti. **In parte risolta in 09b3f6a5 e f0aed03b il 29/12/2026**: l'import è nel pacchetto `services/ingestion` (`ingestion/legacy_customers.py`, `scripts/migrate_customers.py` lo lancia) con i suoi test (`tests/test_legacy_customers.py`, ampliati da 51a497f e 6153af3). Restano il punteggio di affidabilità e il confronto con i clienti già presenti (R23, X7). | Test di `migrate_customers.py` sui casi di R4-R27 prima del go-live. |
+| X10 | R35 | Trovata nell'aggiornamento del 29/12/2026. Con `cooperative_mode=on` il server rifiuta ogni cliente creato con `is_member: true` (c15f6fa), e l'import lo manda per ogni riga con «SOCIO» a 1 (`services/ingestion/ingestion/legacy_customers.py:471`): tutti i soci del vecchio archivio finiscono tra gli scartati, e `--retry-errors` li riscarta. `docs/go-live.md` non lo dice. | Con la cooperativa attiva importare `is_member: false` con un avviso «da ammettere nel libro soci», oppure dire nel runbook di importare prima di accendere la cooperativa. |

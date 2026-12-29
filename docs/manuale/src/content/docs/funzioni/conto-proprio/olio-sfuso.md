@@ -100,15 +100,18 @@ I movimenti della botte si stornano e le righe del registro seguono. Non si stor
 7. In **Botti** compila una riga per botte del frantoio: **Botte**, **Quantità**, **Prezzo**, **IVA**. Con un'aliquota zero compila la **Natura IVA**. **Aggiungi una botte** aggiunge una riga.
 8. Premi **Salva**.
 
+In una **Vendita** l'acquirente e il destinatario della triangolazione devono essere imprese con la partita IVA. A un privato il programma risponde, sotto il campo, "È un consumatore finale: l'olio sfuso non gli si vende." (vedi [Regole e controlli](#regole-e-controlli)). A un'impresa senza il codice soggetto SIAN chiede una conferma: "L'acquirente non risulta un operatore dell'olio: conferma che lo rivende o lo confeziona.". Scrivi il **Motivo della conferma**, da 10 a 200 caratteri, e premi **Conferma e salva**.
+
 Il programma scarica le botti e prepara una riga S per botte. La categoria di ogni riga è quella dell'olio del frantoio nella botte, secondo il registro.
 
 Dopo una vendita il programma mostra **Fattura della vendita #…**:
 
 - con la regola **Chiedi**: "Scegli la fattura: immediata (TD01) o differita con i DDT del mese (TD24).";
 - con una regola fissa: "Fattura suggerita: TD01." oppure TD24;
-- in ogni caso i termini: "TD01 entro il …; TD24 entro il …".
+- in questi due casi anche i termini: "TD01 entro il …; TD24 entro il …";
+- per un acquirente con il **Paese** diverso dall'Italia, qualunque sia la regola: "Fattura esterna (emessa fuori dal gestionale)" e "Emessa la fattura, registrala in Documenti fiscali › Nuovo documento.", senza termini.
 
-La fattura non nasce da sola: emettila dalle fatture elettroniche (vedi [Fatturare una vendita](#fatturare-una-vendita)).
+La fattura non nasce da sola: emettila dalle fatture elettroniche, o per un acquirente estero fuori dal programma (vedi [Fatturare una vendita](#fatturare-una-vendita)).
 
 <!-- screenshot: purchases-vendita-sfuso | /purchases?tab=sales | office | Una vendita di olio sfuso con il suggerimento della fattura -->
 
@@ -120,7 +123,7 @@ La fattura non nasce da sola: emettila dalle fatture elettroniche (vedi [Fattura
 4. Indica il **Numero di colli** e, se servono, le note.
 5. Premi **Emetti DDT**.
 
-Il DDT prende il numero della serie dell'anno, la stessa dei DDT del confezionamento, e diventa il documento delle righe S del registro. Premi **Stampa DDT** per stamparlo. Il DDT si annulla come gli altri DDT del frantoio, dagli amministratori (vedi [Confezionamento](/manuale/funzioni/prodotto/confezionamento/)).
+Il DDT prende il numero della serie dell'anno, la stessa dei DDT del confezionamento, e diventa il documento delle righe S del registro. Premi **Stampa DDT** per stamparlo. Il DDT si annulla come gli altri DDT del frantoio, dagli amministratori, e non si annulla finché una fattura elettronica lo cita (vedi [Annullare un DDT](/manuale/funzioni/prodotto/confezionamento/#annullare-un-ddt)).
 
 Il programma rifiuta il DDT se:
 
@@ -138,6 +141,8 @@ Se il destinatario non ha un indirizzo, il DDT si emette con l'avviso "Il destin
 4. Scegli il tipo: TD01, oppure TD24 con il DDT di ogni vendita.
 
 Il resto del percorso è in [Fatture elettroniche](/manuale/funzioni/vendite/fatture-elettroniche/).
+
+Le fatture elettroniche ai clienti esteri non si emettono dal programma. Per un acquirente estero emetti la fattura con il programma del commercialista o dell'intermediario, poi registrala nella scheda **Documenti fiscali** di **Crediti aperti** con **Nuovo documento**, tipo **Fattura** (vedi [Registrare un documento](/manuale/funzioni/vendite/documenti-fiscali/#registrare-un-documento)). Collegala poi all'incasso dell'acquirente (vedi [Collegare un documento a un incasso](/manuale/funzioni/vendite/documenti-fiscali/#collegare-un-documento-a-un-incasso)): un documento senza collegamenti diventa, dopo i giorni della regola, un punto **Documento senza riscontro** della riconciliazione. Il DDT resta il documento della riga S2 o S3 del registro.
 
 ### Incassare una vendita
 
@@ -168,6 +173,8 @@ I movimenti delle botti si stornano e le righe del registro seguono. Il programm
 ## Regole e controlli
 
 - **Olio in attesa di classificazione**: non si vende mai. L'olio "in attesa di classificazione" vale solo per l'olio non ancora posto in commercio (guida SIAN v6 §7.7 p. 56). La vendita da una botte in attesa risponde "L'olio della botte è in attesa di classificazione: non si vende (guida SIAN v6 p. 56)." La regola **Vendita di olio in attesa di classificazione** ha solo il valore **Blocco**. Classifica prima l'olio nel [registro SIAN](/manuale/funzioni/sian/registro/).
+- **Sfuso mai al consumatore finale** (decisione del titolare): il Reg. (UE) 2022/2104 art. 4 par. 1 vuole l'olio per il consumatore in imballaggi fino a 5 litri con una chiusura che si perde alla prima apertura. In una **Vendita** il programma rifiuta un acquirente, o un destinatario della triangolazione, che ha il **Regime IVA** **Privato** oppure non ha la **Partita IVA**: "È un consumatore finale: l'olio sfuso non gli si vende.". Nessun olio esce dalla botte e nessuna riga va nel registro. **Deposito presso terzi** e **Altra sede** non hanno questo controllo. Il regime IVA si imposta nella scheda **Contabilità** del cliente (vedi [Termini di pagamento e regime IVA del cliente](/manuale/funzioni/clienti-e-pagamenti/pagamenti-e-crediti/#termini-di-pagamento-e-regime-iva-del-cliente)).
+- **Acquirente fuori dal commercio dell'olio**: un'impresa con la partita IVA ma senza il codice soggetto SIAN, come acquirente o come destinatario, chiede una conferma con il motivo, che resta nella vendita. Un cliente con il codice soggetto SIAN non la chiede (vedi [Impostare il codice soggetto SIAN](/manuale/funzioni/clienti-e-pagamenti/clienti/#impostare-il-codice-soggetto-sian)).
 - **Lampante**: si vende come le altre categorie, per esempio a una raffineria (S1).
 - **DOP/IGP da un Paese terzo**: il codice C2 non è ammesso per l'olio DOP/IGP (guida SIAN v6 §11.2): l'acquisto è rifiutato.
 - **Origine della botte** (guida SIAN v6 p. 56): l'olio introdotto in una botte prende la designazione della miscela di destinazione. Per questo un'origine diversa da quella della botte chiede una conferma e la riga C riporta l'origine proposta.
@@ -176,15 +183,16 @@ I movimenti delle botti si stornano e le righe del registro seguono. Il programm
 - **Triangolazione** (guida SIAN v6 p. 83): l'acquirente è il committente, il destinatario riceve la merce. Se il codice S1, S2 o S3 vada scelto sul paese dell'acquirente o del destinatario è una domanda aperta all'ICQRF (Q-H-ICQRF-17).
 - **Giacenza**: non si vende né si compra dal cliente più olio di quello in giacenza: "Quantità oltre la giacenza disponibile (…)."
 - **Incassi delle vendite**: si imputano solo alle vendite vere e proprie, non stornate e con un importo; un trasferimento in **Altra sede** o un **Deposito presso terzi** non si incassa. L'imputazione non supera il residuo della vendita, IVA inclusa, né la parte non imputata dell'incasso: "Al massimo …: quanto resta dell'incasso e del residuo della vendita." I contanti imputati alla stessa vendita restano sotto il limite di legge: oltre, "Contanti non ammessi da … in su: usa il POS o il bonifico." Se il programma non riesce a leggere le vendite del cliente, la finestra lo dice ("Impossibile leggere le vendite di sfuso del cliente: si imputa solo alle partite.") e propone solo le partite.
-
-:::danger
-Lo sfuso non si vende al consumatore finale: il Reg. (UE) 2022/2104 art. 4 par. 1 vuole l'olio per il consumatore in imballaggi fino a 5 litri con chiusura a perdere. Il programma lo blocca al [banco](/manuale/funzioni/vendite/banco/). Nella scheda **Vendite di sfuso** non controlla il tipo di acquirente: scegli solo imprese.
-:::
-
 ## Problemi frequenti
 
 **"Si compra così solo l'olio di una molitura restituito subito (T0A)."**
 La partita scelta ha l'olio in deposito, oppure la molitura non è completata. Per l'olio in deposito usa **Olio in deposito di un cliente**.
+
+**"È un consumatore finale: l'olio sfuso non gli si vende."**
+L'acquirente o il destinatario della triangolazione ha il regime IVA **Privato**, oppure non ha la partita IVA. Se è un'impresa, completa la partita IVA nell'anagrafica e il regime IVA nella scheda **Contabilità**; se è un privato, vendigli olio confezionato dal [banco](/manuale/funzioni/vendite/banco/).
+
+**"L'acquirente non risulta un operatore dell'olio: conferma che lo rivende o lo confeziona."**
+L'acquirente ha la partita IVA ma non il codice soggetto SIAN, per esempio un ristorante. Se lo rivende o lo confeziona, scrivi il **Motivo della conferma** e premi **Conferma e salva**.
 
 **"Indica l'aliquota IVA della riga."**
 In una vendita una riga con il prezzo richiede l'aliquota. Con l'aliquota zero serve anche la natura IVA.

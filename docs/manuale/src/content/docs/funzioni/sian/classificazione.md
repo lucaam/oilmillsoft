@@ -19,6 +19,11 @@ p. 77). Dopo l'analisi l'ufficio registra la categoria dell'olio di un proprieta
 
 Le righe che seguono (ritiri T6, confezionamento TL e le altre) prendono la nuova categoria.
 
+Una classificazione dall'olio in attesa (T10 o O0) dà la categoria anche ai lotti dello stesso
+proprietario confezionati «in attesa» da quella botte: quelli non stornati, confezionati dopo
+l'ultimo carico della botte e non oltre il giorno della classificazione. Un cambio di categoria (T11
+o O1) non tocca i lotti. Vedi [Confezionamento](/manuale/funzioni/prodotto/confezionamento/#categoria-dellolio).
+
 Per l'olio DOP/IGP del frantoio questa pagina spiega anche la certificazione dell'organismo
 di controllo (C9) e i campi DOP/IGP delle righe.
 
@@ -83,7 +88,9 @@ regola blocca non compare nella bozza, e l'olio resta in attesa di classificazio
 
 ## Stornare una classificazione
 
-Una classificazione sbagliata non si modifica: gli amministratori la stornano.
+Una classificazione sbagliata non si modifica: gli amministratori la stornano. Lo storno non
+riporta in attesa i lotti che avevano preso la categoria: se la classificazione era sbagliata,
+storna anche quei lotti e registrali di nuovo.
 
 1. Nella scheda **Classificazioni** trova la classificazione. Filtra per **Botte**,
    **Proprietario** (**Qualsiasi proprietario** oppure **Frantoio (conto proprio)**), **Cliente** e

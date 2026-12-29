@@ -5,9 +5,9 @@ area: Confezionamento, etichette e vendita
 attori: [Ufficio, Amministrazione, Titolare]
 revisori: [Titolare, Amministrazione]
 stato: da revisionare
-versione: 2
+versione: 3
 aggiornato: 2026-12-29
-codice: 0e683540
+codice: b5c45255
 ---
 
 # UC-PRO-03 · Preparare e stampare le etichette
@@ -24,7 +24,7 @@ Le diciture facoltative si stampano solo se il lotto le giustifica: altrimenti l
 
 ## Prima di iniziare
 - Il lotto esiste: confezionato per un cliente ([UC-PRO-01](UC-PRO-01-confezionamento.md)) o del frantoio ([UC-PRO-04](UC-PRO-04-magazzino-confezionato.md)).
-- Il lotto ha il termine minimo di conservazione (TMC): si indica solo al confezionamento.
+- Il lotto ha il termine minimo di conservazione (TMC): si indica al confezionamento (R47).
 - I dati del frantoio (ragione sociale, indirizzo dello stabilimento) sono compilati ([UC-ACC-04](../accesso/UC-ACC-04-dati-frantoio.md)).
 - Il formato ha la sua «Etichetta ambientale» e, se è per la ristorazione, la «Chiusura antirabbocco» (pagina «Confezionamento», scheda «Formati», R50).
 
@@ -69,7 +69,7 @@ Le diciture facoltative si stampano solo se il lotto le giustifica: altrimenti l
 | R14 | Nome, denominazione e quantità stanno sempre sul fronte. Il corpo di ogni campo va da 3 a 72 punti. | Blocco |
 | R15 | Un modello già stampato non cambia: la modifica crea la versione successiva e gli articoli passano a quella. Nome e attivazione si cambiano senza nuova versione. | Automatico |
 | R16 | Si stampa da un lotto non stornato. L'articolo deve avere un formato presente nel lotto e la stessa categoria del lotto. | Blocco |
-| R17 | Un lotto «in attesa di classificazione» non ha l'etichetta completa: manca la categoria. | Blocco |
+| R17 | Un lotto «in attesa di classificazione» non ha l'etichetta completa: manca la categoria. La prende quando l'olio della sua botte viene classificato ([UC-PRO-01](UC-PRO-01-confezionamento.md) R21). | Blocco · cambiata il 29/12/2026 |
 | R18 | Senza TMC del lotto, condizioni di conservazione o responsabile, la stampa è rifiutata con «Mancano dati obbligatori dell'etichetta: …». | Blocco |
 | R19 | Con responsabile «Il frantoio» si stampa «Confezionato da» con la ragione sociale e l'indirizzo dello stabilimento. Senza quell'indirizzo si usa la sede legale, con un avviso. | Calcolo |
 | R20 | Un lotto del frantoio non ha un cliente: un articolo con responsabile «Il cliente» o «per il cliente» non si stampa su quel lotto. | Blocco |
@@ -99,7 +99,7 @@ Le diciture facoltative si stampano solo se il lotto le giustifica: altrimenti l
 | R44 | Stampare le etichette di un lotto confezionato senza etichetta (L1, TL1) non registra l'etichettatura: va registrata a parte. | Automatico |
 | R45 | La TMC proposta è il giorno del confezionamento più 18 mesi, solo nel confezionamento dell'olio del frantoio. Nel confezionamento per un cliente il campo è vuoto e facoltativo. | Calcolo · configurabile · scelta provvisoria |
 | R46 | La TMC deve venire dopo il giorno del confezionamento: né prima, né lo stesso giorno. | Blocco |
-| R47 | La TMC di un lotto non si aggiunge né si cambia dopo il confezionamento. | Blocco |
+| R47 | Dopo il confezionamento la TMC di un lotto si aggiunge o si cambia solo finché il lotto non ha etichette stampate: «Il lotto … ha già etichette stampate: la TMC non cambia più.» Vale R46. Oggi però nessuna pagina lo offre: in pratica la TMC si indica solo al confezionamento. | Blocco · cambiata il 29/12/2026 |
 | R48 | Articoli, testi, modelli e stampe: ufficio e amministratori. Le regole delle etichette le cambiano solo gli amministratori. | Permesso |
 | R49 | In «Nuova stampa», scelto l'articolo, il sistema propone il suo modello predefinito, se è ancora attivo. Un modello scelto a mano resta anche se poi si cambia articolo. | Calcolo · cambiata il 29/12/2026 |
 | R50 | Nella scheda «Formati» un amministratore indica l'«Etichetta ambientale» (fino a 20 componenti, ognuno con «Componente» e «Codice del materiale» obbligatori e «Raccolta» facoltativa: si stampano in etichetta) e, per un formato per la ristorazione, la «Chiusura antirabbocco». Si cambiano anche su un formato già usato. Un componente senza nome o codice non si salva: «Ogni componente ha il nome e il codice del materiale.» Senza questi dati restano gli avvisi di R37. | Blocco · cambiata il 29/12/2026 |
@@ -138,7 +138,7 @@ Le diciture facoltative si stampano solo se il lotto le giustifica: altrimenti l
 | ID | Domanda | Per chi | Perché la chiediamo |
 |---|---|---|---|
 | D1 | 18 mesi dal confezionamento sono la TMC giusta per il vostro olio? | Titolare | È una prassi, non un obbligo di legge (R45). |
-| D2 | Volete che la TMC sia proposta e obbligatoria anche quando confezionate per un cliente? | Titolare, Ufficio | Oggi lì si può lasciare vuota e non si aggiunge più (R45, R47): quel lotto non avrà mai un'etichetta. |
+| D2 | Volete che la TMC sia proposta e obbligatoria anche quando confezionate per un cliente? Vi serve una pagina per aggiungerla dopo, prima della prima stampa? | Titolare, Ufficio | Oggi lì si può lasciare vuota (R45); il programma la accetterebbe dopo, finché il lotto non ha stampe, ma nessuna pagina lo permette (R47): senza TMC il lotto non ha un'etichetta. |
 | D3 | Un testo «Da verificare» deve bloccare la stampa, o basta l'avviso? | Titolare | Oggi basta l'avviso (R12). |
 | D4 | Chi scrive i testi di categoria e di origine, e chi li conferma? | Titolare | Il programma non ne propone nessuno (R8). |
 | D5 | Volete che il sistema proponga la campagna di raccolta dalla botte e vi fermi se la botte ha olio di più campagne? | Titolare, Ufficio | Oggi vale quella scritta a mano (R24) e l'etichetta la dichiara (R23, R26). |
@@ -153,7 +153,7 @@ Le diciture facoltative si stampano solo se il lotto le giustifica: altrimenti l
 
 <!-- tecnico -->
 ## Riferimenti tecnici
-- Servizio: `apps/backend/oilmill/services/labels.py` (`save_article`, `save_text`, `save_template`, `compose`, `_claims`, `acidity_lines`, `_organic_block`, `_fbo_lines`, `label_mode`, `create_print`, `print_pdf`, `render_pdf`, `update_lot_data`, `legibility`). TMC: `services/bottling.py` (`_best_before`, `tmc_proposal`, `tmc_warnings`, `add_months`).
+- Servizio: `apps/backend/oilmill/services/labels.py` (`save_article`, `save_text`, `save_template`, `compose`, `_claims`, `acidity_lines`, `_organic_block`, `_fbo_lines`, `label_mode`, `create_print`, `print_pdf`, `render_pdf`, `update_lot_data` con `best_before` tramite `_lot_best_before` (409 `lot_has_prints {run_id, lot_code}`, 400 `invalid_best_before`, `tmc_before_bottling`; dc2a6c2), `legibility`). TMC: `services/bottling.py` (`_best_before`, `tmc_proposal`, `tmc_warnings`, `add_months`).
 - Viste: `apps/backend/oilmill/views/labels.py` (`labels/articles/`, `labels/category-texts/`, `labels/origin-texts/`, `labels/templates/`, `labels/preview/`, `labels/prints/`, `labels/prints/{id}/pdf/`, `labels/lots/{id}/label-data/`, `labels/tmc-proposal/`, `admin-policy/labels/`). Validazione della sezione in `services/policy_sections.py` (`tmc_warning_months` ≥ `tmc_default_months`).
 - Codici di errore: `label_data_missing {fields}`, `article_format_mismatch`, `article_category_mismatch`, `article_inactive`, `category_not_packageable`, `cold_claim_not_supported`, `vintage_claim_not_supported`, `organic_claim_not_supported`, `dop_claim_not_certified`, `acidity_claim_incomplete`, `tmc_max_below_analysis`, `organoleptic_claim_not_supported`, `origin_not_front`, `origin_text_too_small`, `threshold_missing`, `template_superseded`, `tmc_before_bottling`; avvisi `label_text_unverified`, `text_below_1169_minimum`, `quantity_digits_below_minimum`, `fbo_plant_address_missing`, `fbo_is_customer`, `tmc_long`, `label_overflow`, `nutrition_missing`, `environmental_label_missing`, `catering_closure_missing`.
 - Leggibilità: soglia `LABEL_ORIGIN_MIN_X_HEIGHT_MM` 1,20 mm (migrazione `0112`), x-height di DejaVu Sans 0,5469 em → 6,22 pt (`test_e02_the_least_body_comes_from_the_font_x_height`). Corpi iniziali in `FIELDS` (origine 8,0 pt). `MAX_LABELS = 5000`; `ORGANIC_LOGO_HEIGHT_MM = 9.0`; `ORGANIC_PLACES` senza le origini 11 e 14.
@@ -166,7 +166,7 @@ Le diciture facoltative si stampano solo se il lotto le giustifica: altrimenti l
 ## Differenze trovate
 | ID | Dove | Differenza | Proposta |
 |---|---|---|---|
-| X1 | R45, R47 | Il confezionamento per un cliente non propone la TMC e la accetta vuota; nessuna funzione la aggiunge dopo. Senza TMC `compose` rifiuta anche l'etichetta `lot_only`: l'unica via è stornare il TL (possibile solo senza DDT) e rifarlo. | Proporre la TMC nel RunFlyout e/o permettere di aggiungerla finché il lotto non ha stampe; da decidere con D2. |
+| X1 | R45, R47 | Il confezionamento per un cliente non propone la TMC e la accetta vuota; nessuna funzione la aggiunge dopo. Senza TMC `compose` rifiuta anche l'etichetta `lot_only`: l'unica via è stornare il TL (possibile solo senza DDT) e rifarlo. **In parte risolta in dc2a6c2 il 29/12/2026**: `labels/lots/{id}/label-data/` accetta `best_before` finché il lotto non ha stampe (R47). Resta che nessuna pagina lo invia (`TmcMaximaPanel` in `PrintsTab.jsx` manda solo i valori massimi; la UI ha solo il testo di `lot_has_prints`, 26b8a2b7) e che il RunFlyout non propone la TMC (R45). Da decidere con D2. | Proporre la TMC nel RunFlyout e/o permettere di aggiungerla finché il lotto non ha stampe; da decidere con D2. |
 | X2 | R24 | `_harvest` accetta qualunque coppia di anni consecutivi. `quality_tanks._owner_view` calcola già la campagna della botte (solo se tutti i lotti sono di una campagna), ma il confezionamento non la usa né la confronta: la dicitura «a 100 %» (L. 9/2013 art. 7 c. 3) si basa solo sul dato scritto. | Proporre la campagna dalla botte e chiedere conferma se diversa; da decidere con D5. |
 | X3 | R43 | `print_pdf` rende lo snapshot senza guardare `reversed_at`: un lotto stornato si ristampa. | Rifiutare (409 `lot_reversed`) o avvisare alla ristampa; D11. |
 | X4 | R44 | La stampa di un lotto TL1/L1 non registra il TL2/L2 (`record_labelling`): l'utente può credere di aver etichettato. | Proporre l'etichettatura dopo la stampa di un lotto non etichettato; D10. |

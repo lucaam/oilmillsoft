@@ -5,9 +5,9 @@ area: Coda e molitura
 attori: [Titolare, Amministrazione, Ufficio]
 revisori: [Titolare, Amministrazione]
 stato: da revisionare
-versione: 2
+versione: 3
 aggiornato: 2026-12-29
-codice: 0e683540
+codice: b5c45255
 ---
 
 # UC-MOL-06 · Campagna e numerazione
@@ -66,10 +66,11 @@ Niente: la prima campagna nasce con la prima operazione che ne ha bisogno.
 | R24 | Il codice di una prenotazione (per esempio «PR-7K3Q») non è un progressivo: è scelto a caso, senza 0, O, 1 e I. | Automatico |
 | R25 | Due operazioni fatte nello stesso istante non prendono mai lo stesso numero. | Automatico |
 | R26 | Contano per campagna anche: limiti di autoconsumo, assenze delle prenotazioni, statistiche, previsione di resa. | Calcolo |
-| R27 | Per un anno e una serie di fatture elettroniche, oppure per i DDT di un anno, un amministratore può indicare con un motivo l'ultimo numero e la data emessi dal programma usato prima: la numerazione riprende dal numero successivo. La pagina per indicarlo non c'è ancora. | Calcolo · configurabile |
+| R27 | Per un anno e una serie di fatture elettroniche, oppure per i DDT di un anno, un amministratore indica con un motivo l'ultimo numero e la data emessi dal programma usato prima: la numerazione riprende dal numero successivo. Si fa in Impostazioni › «Dati del frantoio per la fattura elettronica» › «Numerazione da un altro programma» › «Riprendi la numerazione» › «Indica l'ultimo documento», con la rete. | Calcolo · configurabile · cambiata il 29/12/2026 |
 | R28 | Per i DDT conta solo il numero indicato in R27: la data dell'ultimo DDT del programma usato prima non si controlla. | Calcolo |
-| R29 | Il punto di partenza di R27 si indica solo prima del primo documento della serie in quell'anno: «La serie ha già documenti in quest'anno.» La data indicata deve essere dello stesso anno: «La data dell'ultimo documento è di un altro anno.» | Blocco |
-| R30 | Il progressivo dei file delle fatture inviati allo SdI non ricomincia mai; un amministratore può solo portarlo avanti, con un motivo: «Il progressivo può solo aumentare.» Anche per questo la pagina non c'è ancora. | Blocco |
+| R29 | Il punto di partenza di R27 si indica solo prima del primo documento della serie in quell'anno: dopo la pagina dice «La serie … ha già documenti nel …: il punto di partenza non si cambia più.» La data indicata deve essere dello stesso anno: «La data dell'ultima fattura deve cadere nell'anno della numerazione.», anche per i DDT. | Blocco · cambiata il 29/12/2026 |
+| R30 | Il progressivo dei file delle fatture inviati allo SdI non ricomincia mai; un amministratore può solo portarlo avanti, con un motivo, da «Riprendi la numerazione» › «Imposta l'ultimo progressivo», che mostra il nome del prossimo file. Un numero più basso è rifiutato: «Il progressivo di invio non torna indietro: indicane uno dopo N.» | Blocco · cambiata il 29/12/2026 |
+| R31 | Una partita contiene solo pesate della sua campagna: una pesata di un'altra campagna non entra in una partita già in coda e fa una partita nuova (vedi [UC-MOL-01](UC-MOL-01-formare-partita.md) R22). | Blocco |
 
 ## Esempio
 | Fatto | Data | Numero |
@@ -83,8 +84,8 @@ Niente: la prima campagna nasce con la prima operazione che ne ha bisogno.
 ## Che cosa resta registrato
 - Sulla partita: campagna e numero; sulla ricevuta: campagna, numero e stampe.
 - Nel «Registro attività»: la rimozione di una partita con il suo numero e la campagna, l'eliminazione di una pesata con il numero della sua ricevuta. I buchi nei numeri si spiegano da lì.
-- L'eliminazione di una pesata resta sempre; la rimozione di una partita si cancella da sola dopo «Conservazione dello storico azioni» (Impostazioni › Coda, archivio e storico; 400 giorni all'inizio; con 0 non si cancellano mai): dopo, il buco nei numeri delle partite non ha più una spiegazione nel registro.
-- Nel «Registro attività» restano anche il punto di partenza indicato per una serie («Punto di partenza della numerazione delle fatture impostato») e il progressivo dello SdI portato avanti («Progressivo d'invio allo SdI impostato»), con il motivo.
+- L'eliminazione di una pesata resta sempre; la rimozione di una partita si cancella da sola dopo «Conservazione degli eventi tecnici» (Impostazioni › Coda, archivio e storico; 400 giorni all'inizio; con 0 non si cancellano mai): dopo, il buco nei numeri delle partite non ha più una spiegazione nel registro.
+- Nel «Registro attività» restano anche il punto di partenza indicato per una serie («Punto di partenza della numerazione impostato») e il progressivo dello SdI portato avanti («Progressivo d'invio allo SdI impostato»), con il motivo.
 
 ## Impostazioni che cambiano il comportamento
 | Impostazione (dove si trova) | Valore iniziale | Effetto |
@@ -104,14 +105,14 @@ Niente: la prima campagna nasce con la prima operazione che ne ha bisogno.
 | D2 | Il lotto deve contenere l'anno solare (L27- a gennaio) o l'anno della campagna? | Titolare | Scelta provvisoria (R14). |
 | D3 | I buchi nei numeri delle partite e delle ricevute (partite tolte, pesate eliminate) vi creano problemi con i clienti o con i controlli? | Amministrazione, Ufficio | R7, R12. |
 | D4 | I contratti di acquisto vanno numerati per anno solare o per campagna? | Amministrazione | Oggi per anno solare (R19). |
-| D5 | Il primo anno con il gestionale continuerete le fatture e i DDT del programma di prima? Con quali serie, ultimo numero e data? | Amministrazione | La numerazione può riprendere da lì (R27), ma oggi non c'è una pagina per indicarlo. |
+| D5 | Il primo anno con il gestionale continuerete le fatture e i DDT del programma di prima? Con quali serie, ultimo numero e data? Il programma ora ha la pagina per indicarlo (R27, R30): vi è chiara? | Amministrazione | Prima il sistema lo permetteva, ma senza una pagina. |
 
 <!-- tecnico -->
 ## Riferimenti tecnici
 - Campagna: `Campaign` in `apps/backend/oilmill/models.py` (`bounds_for`, `for_date` con `get_or_create`, `current` che sposta `is_current`; vincolo `uq_single_current_campaign`).
 - Contatori: `Counter` e `services/numbering.py` (`allocate(key, floor)` con `select_for_update`, `queue_key = "queue:<label>"`, `next_position` globale `queue-position`, `next_customer_number` con `_customer_floor`).
-- Partita: `QueueTicket.save` (campagna `Campaign.current()`, `next_queue_number`, `next_position`; vincolo `uq_queue_number_per_campaign`); rimessa in coda `services/queue.transition` (`ticket.position = next_position()`); rimozione e annullo `queue.remove`, `_restore_removed` (numero ripristinato se libero).
-- Punto di partenza (R27-R30, f86b32ad): `Counter.start_number`, `start_date`, `start_reason`, `start_set_by`, `start_set_at` (migrazione 0148); `numbering.allocate` non scende mai sotto `start_number`; `services/einvoicing/starts.py` (`set_series_start`, serie `DDT` o una `EInvoiceSeries`, `MAX_START_NUMBER`, 409 `series_in_use`, 400 `start_date_outside_year`; `set_progressive`, 400 `progressive_not_increasing`); `drafts.last_of_series` usa `starts.last_declared` per `issue.date_before_previous`; `delivery_notes` non legge `start_date`. Viste `GET/PUT /api/v1/numbering/start/` e `/api/v1/numbering/progressive/` (`einvoicing.policy` = ADMINS, lettura STAFF); audit `einvoice.series_start_set`, `einvoice.progressive_set`.
+- Partita: `QueueTicket.save` (campagna `Campaign.current()`, `next_queue_number`, `next_position`; vincolo `uq_queue_number_per_campaign`); aggiunta di pesate solo della stessa campagna (`queue._same_day` e `_check_joinable`, 409 `partita_other_campaign`, ab5a453); rimessa in coda `services/queue.transition` (`ticket.position = next_position()`); rimozione e annullo `queue.remove`, `_restore_removed` (numero ripristinato se libero).
+- Punto di partenza (R27-R30, f86b32ad; pagina `features/einvoicing/NumberingDrawer.jsx` aperta da `MillEInvoiceDataPanel.jsx` con `einvoicing.policy`, dbd2bf1a, testi in 7e6c68c6 ed e42aa5a3; rifiuti tradotti da `einvoicing.errors.*`): `Counter.start_number`, `start_date`, `start_reason`, `start_set_by`, `start_set_at` (migrazione 0148); `numbering.allocate` non scende mai sotto `start_number`; `services/einvoicing/starts.py` (`set_series_start`, serie `DDT` o una `EInvoiceSeries`, `MAX_START_NUMBER`, 409 `series_in_use`, 400 `start_date_outside_year`; `set_progressive`, 400 `progressive_not_increasing`); `drafts.last_of_series` usa `starts.last_declared` per `issue.date_before_previous`; `delivery_notes` non legge `start_date`. Viste `GET/PUT /api/v1/numbering/start/` e `/api/v1/numbering/progressive/` (`einvoicing.policy` = ADMINS, lettura STAFF); audit `einvoice.series_start_set`, `einvoice.progressive_set`.
 - Conservazione (ce8cc93b): `queue.removed` è tra i `TECHNICAL_EVENT_TYPES` (`oilmill/audit_retention.py`, `audit_history_days` default 400), `weighing.deleted` è regolatorio.
 - Chiavi degli altri contatori: `receipt:<label>` (`services/receipts.py`, `services/purchases.ensure_receipt`), `sample:<label>` e `sample_code` (`services/quality.py`), `lot:<yy>` e `render_lot_code` (`services/bottling.py`, `AdminPolicy.lot_format` default `L{yy}-{nnnn}`), `ddt:<anno>` (`services/delivery_notes.py`, 409 `ddt_date_before_previous`), `einvoice:<serie>:<anno>` e `einvoice:progressive` (`services/einvoicing/issue.py`), `contract:<anno>` (`services/purchases.py`), `nonconformity:<anno>` (`services/haccp.py`), `member` (`services/cooperative.py`), `sian:registration` (`services/sian/register.py`), `privacy_notice:booking`; codice prenotazione `services/booking.new_code`.
 - Test: `apps/backend/oilmill/tests/test_campaign_numbering_audit.py`, `test_queue_service.py`, `test_receipts.py`.
@@ -122,4 +123,4 @@ Niente: la prima campagna nasce con la prima operazione che ne ha bisogno.
 |---|---|---|---|
 | X1 | R6, R11 | `QueueTicket.save` usa `Campaign.current()` (giorno della creazione), mentre `receipts.campaign_of` usa il giorno locale della pesata: a cavallo del 1° luglio la stessa consegna ha ricevuta 2025/26 e partita 2026/27. | Decidere con D1 quale data comanda e allineare. |
 | X2 | R19 | `create_contract` assegna `campaign = Campaign.for_date(start_date)` ma numera con `contract:<start_date.year>`: due contratti della stessa campagna (ottobre e febbraio) hanno numerazioni diverse, e due contratti n. 1 nella stessa campagna. | Confermare con D4 o numerare per campagna. |
-| X3 | R27, R28 | f86b32ad aggiunge `GET/PUT /api/v1/numbering/start/` e `/api/v1/numbering/progressive/`, ma nessuna pagina della web-ui li usa (c'è solo l'etichetta del registro `audit.einvoice_series_start_set`); e per i DDT `start_date` non entra nel controllo `ddt_date_before_previous` (`services/delivery_notes.py:350`), mentre per le fatture sì. | Una sezione in Regole amministrative per serie, anno, ultimo numero, data e motivo; usare la data dichiarata anche per il primo DDT dell'anno; D5. |
+| X3 | R27, R28 | f86b32ad aggiunge `GET/PUT /api/v1/numbering/start/` e `/api/v1/numbering/progressive/`, ma nessuna pagina della web-ui li usa (c'è solo l'etichetta del registro `audit.einvoice_series_start_set`); e per i DDT `start_date` non entra nel controllo `ddt_date_before_previous` (`services/delivery_notes.py:350`), mentre per le fatture sì. **In parte risolta in dbd2bf1a il 29/12/2026**: la pagina c'è («Riprendi la numerazione»). Resta il controllo della data per il primo DDT dell'anno (`services/delivery_notes.py:304-312`), e il rifiuto `start_date_outside_year` parla di «ultima fattura» anche per i DDT (`einvoicing.errors.start_date_outside_year`). | Una sezione in Regole amministrative per serie, anno, ultimo numero, data e motivo; usare la data dichiarata anche per il primo DDT dell'anno; D5. |

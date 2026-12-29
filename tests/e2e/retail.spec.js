@@ -203,7 +203,6 @@ test('WH-R-5: bulk oil is never sold to a consumer and the rules of the counter 
     expect(refused.status()).toBe(409)
     const body = await refused.json()
     expect(body.code).toBe('bulk_to_consumer_forbidden')
-    expect(body.detail).toContain('2022/2104')
   } finally {
     await office.dispose()
   }

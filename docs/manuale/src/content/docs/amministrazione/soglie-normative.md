@@ -19,6 +19,7 @@ Le soglie sono nella pagina **Regole amministrative**, scheda **Conformità**, r
 |---|---|---|---|---|---|---|
 | Vedere le soglie e le loro versioni | sì | sì | — | — | — | — |
 | Aggiungere una nuova versione datata (**Nuova versione**) | sì | sì | — | — | — | — |
+| Dare il primo valore a una percentuale **Da impostare** (**Imposta il valore**) | sì | sì | — | — | — | — |
 | Correggere fonte e note di una versione (**Correggi**) | sì | — | — | — | — | — |
 | Correggere il valore di una versione **Futura** (**Correggi**) | sì | — | — | — | — | — |
 
@@ -29,9 +30,9 @@ Il valore di una versione già in vigore, o superata, non si corregge: si crea u
 | Colonna | Contenuto |
 |---|---|
 | **Soglia** | Il nome della soglia. |
-| **Valore** | Il valore con l'unità: EUR, KG, DAYS (giorni), PERCENT, CELSIUS, M3_HA, HOURS, MONTHS, MM. |
-| **Validità** | "dal" la data di inizio, oppure l'intervallo quando la versione ha una fine. |
-| **Stato** | **In vigore**: la versione applicata oggi. **Futura**: inizia dopo oggi. **Superata**: sostituita da una versione più recente. |
+| **Valore** | Il valore con l'unità: EUR, KG, DAYS (giorni), PERCENT, CELSIUS, M3_HA, HOURS, MONTHS, MM. Per una soglia **Da impostare**, un trattino. |
+| **Validità** | "dal" la data di inizio, oppure l'intervallo quando la versione ha una fine. Per una soglia **Da impostare**, un trattino. |
+| **Stato** | **In vigore**: la versione applicata oggi. **Futura**: inizia dopo oggi. **Superata**: sostituita da una versione più recente. **Da impostare**: una soglia senza nessuna versione, in testa all'elenco (vedi [Impostare una percentuale di compensazione](#impostare-una-percentuale-di-compensazione)). |
 | **Fonte** | Il riferimento normativo, con il link alla fonte ufficiale quando c'è. |
 
 La versione in vigore in un giorno è quella con la data di inizio più recente non successiva a quel giorno. Il programma la cerca con la data dell'operazione: un incasso del 10 marzo usa il limite del contante in vigore il 10 marzo.
@@ -47,7 +48,7 @@ La versione in vigore in un giorno è quella con la data di inizio più recente 
 7. Seleziona **Salva**. Compare "Nuova versione salvata." e la tabella si aggiorna.
 
 L'unità e il periodo vengono dalle versioni precedenti della stessa soglia: non si scelgono.
-L'elenco **Soglia** propone solo le soglie che hanno già almeno una versione.
+L'elenco **Soglia** propone le soglie che hanno già almeno una versione e quelle **Da impostare**.
 
 :::caution
 Una versione con una data passata cambia i controlli da quel giorno in poi, anche per le operazioni già registrate che il programma ricontrolla (per esempio la posizione di autoconsumo di un cliente). Per questo chiede il motivo, che resta nel [Registro attività](/manuale/funzioni/controllo/registro-attivita/#conservazione) insieme al segno «retroattiva» e a chi ha creato la versione. Il registro non cancella mai questi eventi in automatico.
@@ -56,7 +57,20 @@ Una versione con una data passata cambia i controlli da quel giorno in poi, anch
 Il programma rifiuta la versione quando:
 - esiste già una versione della stessa soglia con la stessa data: "Esiste già una versione di questa soglia con la stessa data.";
 - manca il valore o la data, o il valore è negativo;
-- la data è passata e il motivo manca o è fuori dai 10-300 caratteri.
+- la data è passata e il motivo manca o è fuori dai 10-300 caratteri;
+- per una soglia **Da impostare**, il valore non è maggiore di 0 e al massimo 100, oppure mancano **Titolo della fonte** o **Indirizzo della fonte**.
+
+## Impostare una percentuale di compensazione
+
+Le percentuali di compensazione dell'olio (`AGRI_COMPENSATION_OLIVE_OIL`) e delle olive (`AGRI_COMPENSATION_OLIVES`) servono alle autofatture verso i produttori agricoli esonerati (DPR 633/72 art. 34 c. 6) e alle fatture per conto dei soci della cooperativa. All'installazione non hanno un valore: il valore lo indica il commercialista. Finché non ne hanno uno, compaiono in testa al riquadro con lo stato **Da impostare**.
+
+1. Sulla riga della percentuale premi **Imposta il valore**. Si apre **Nuova versione di una soglia**, con la **Soglia** già scelta.
+2. Scrivi il **Valore**: una percentuale maggiore di 0 e al massimo 100.
+3. Scegli la data **In vigore dal**. Se è già passata, scrivi il **Motivo della data passata**.
+4. Compila **Titolo della fonte** e **Indirizzo della fonte**: per queste due soglie sono obbligatori, perché il valore non viene dall'installazione e la fonte è il riscontro di chi lo controllerà.
+5. Seleziona **Salva**. Compare "Nuova versione salvata." e la riga diventa una versione come le altre.
+
+Finché nessuna versione è in vigore alla data del documento, l'autofattura si ferma con "Percentuale di compensazione da impostare: la inserisce un amministratore in Regole amministrative, scheda Conformità (Soglie di legge)." e la fattura per conto del socio con "Manca la percentuale di compensazione delle olive: la inserisce un amministratore in Regole amministrative, scheda Conformità (Soglie di legge).".
 
 ## Correggere una versione
 
@@ -111,9 +125,7 @@ Valori caricati all'installazione. Dove la fonte dice "da verificare", il valore
 
 <!-- DA VERIFICARE: AGRI_EXEMPT_TURNOVER e B2B_TERMS_DAYS non risultano usati da nessun controllo in apps/backend/oilmill/services/ (grep dei codici); la colonna "Cosa controlla" li descrive come riferimento. -->
 
-:::note
-Le percentuali di compensazione dell'olio (`AGRI_COMPENSATION_OLIVE_OIL`) e delle olive (`AGRI_COMPENSATION_OLIVES`), che servono alle autofatture verso i produttori agricoli esonerati (DPR 633/72 art. 34 c. 6), non hanno un valore caricato: le indica il commercialista. Finché mancano, l'autofattura si ferma con "Percentuale di compensazione dell'olio non definita: si chiede al commercialista." e la cooperativa con "Manca la percentuale di compensazione delle olive: la indica il commercialista.". Dalla pagina non si aggiungono ancora: l'elenco **Soglia** propone solo le soglie che hanno già una versione. Il server accetta la loro prima versione da un amministratore, con un valore maggiore di 0 e al massimo 100 e con **Titolo della fonte** e **Indirizzo della fonte** obbligatori: chiedi al tecnico di caricarla con i valori del commercialista.
-:::
+Le percentuali di compensazione non sono in questo elenco: vedi [Impostare una percentuale di compensazione](#impostare-una-percentuale-di-compensazione).
 
 Senza una soglia in vigore il programma non usa mai un valore di riserva: il controllo si ferma con l'errore "Soglia normativa ... non definita al ...". Per il contante vale la scelta prudente: senza soglia i riepiloghi di pagamento non propongono il contante.
 
