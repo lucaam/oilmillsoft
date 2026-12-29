@@ -313,7 +313,11 @@
       "recon_subject": "Container {{code}} · {{days}} days",
       "storage_notice_missing": "No storage notice",
       "measure_date": "The measure is of the milling of {{when}}.",
-      "date_help": "The stock cannot go below zero."
+      "date_help": "The stock cannot go below zero.",
+      "milling_measure": "Measure of a milling",
+      "milling": "Milling",
+      "milling_help": "Without an estimate too: the measure counts at the date of the milling and replaces the estimate, if any.",
+      "millings_failed": "The millings could not be read."
     },
     "spreading": {
       "load_failed": "Could not load the spreading plan.",

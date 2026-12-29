@@ -313,7 +313,11 @@
       "recon_subject": "Contenitore {{code}} · {{days}} giorni",
       "storage_notice_missing": "Senza comunicazione di stoccaggio",
       "measure_date": "La misura vale per la molitura del {{when}}.",
-      "date_help": "La giacenza non può scendere sotto zero."
+      "date_help": "La giacenza non può scendere sotto zero.",
+      "milling_measure": "Misura di una molitura",
+      "milling": "Molitura",
+      "milling_help": "Anche senza stima: la misura vale alla data della molitura e sostituisce la stima, se c'è.",
+      "millings_failed": "Impossibile leggere le moliture."
     },
     "spreading": {
       "load_failed": "Impossibile caricare il piano di spandimento.",

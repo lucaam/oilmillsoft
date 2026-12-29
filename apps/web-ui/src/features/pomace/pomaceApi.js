@@ -22,6 +22,7 @@ export const movementPath = (id) => `${POMACE.movements}${id}/`
 export const WATER = Object.freeze({
   containers: '/vegetation-water/containers/',
   movements: '/vegetation-water/movements/',
+  millings: '/quality/millings/',
   transfers: '/vegetation-water/transfers/',
 })
 export const SPREADING = Object.freeze({
@@ -45,7 +46,8 @@ export const DESTINATION_CODES = Object.freeze({
   pomace_plant: 'G3', foreign_company: 'G4', own_establishment: 'G5', biogas_third_party: 'G3', own_reuse: 'G9',
   spreading_third_party: 'G3', waste: null,
 })
-export const WATER_KINDS = Object.freeze(['waste_exit', 'loss', 'opening_balance'])
+// recorded by hand; `production` is the measure of a milling, also one without an estimate
+export const WATER_KINDS = Object.freeze(['waste_exit', 'production', 'loss', 'opening_balance'])
 export const REASON_KINDS = Object.freeze(['loss', 'opening_balance'])
 export const MATERIALS = Object.freeze(['vegetation_water', 'wet_pomace'])
 export const EXCLUSIONS = Object.freeze([

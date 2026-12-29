@@ -1086,12 +1086,12 @@ describe('the opening balance of the water', { timeout: 20_000 }, () => {
     const { unmount } = wrap(<VegetationWaterTab user={office} />)
     fireEvent.click(await screen.findByTestId('vegwater-movement-new'))
     await screen.findByTestId('vegwater-movement-modal')
-    expect(kinds()).toEqual(['waste_exit', 'loss'])
+    expect(kinds()).toEqual(['waste_exit', 'production', 'loss'])
     unmount()
     wrap(<VegetationWaterTab user={admin} />)
     fireEvent.click(await screen.findByTestId('vegwater-movement-new'))
     await screen.findByTestId('vegwater-movement-modal')
-    expect(kinds()).toEqual(['waste_exit', 'loss', 'opening_balance'])
+    expect(kinds()).toEqual(['waste_exit', 'production', 'loss', 'opening_balance'])
   })
 })
 
@@ -1235,5 +1235,33 @@ describe('a spreading of wet pomace and its exit', { timeout: 20_000 }, () => {
     expect(posts(calls)[0].body.container_id).toBeUndefined()
     expect(posts(calls)[0].body.pomace_movement_id).toBeUndefined()
     expect(calls.some((call) => call.path === '/pomace/movements/')).toBe(false)
+  })
+})
+
+describe('the measure of a milling without an estimate', { timeout: 20_000 }, () => {
+  it('records the water measured for a milling chosen in the form, dated by the milling', async () => {
+    const calls = server({
+      'GET /vegetation-water/containers/': [container()], 'GET /vegetation-water/movements/': { results: [], count: 0 },
+      'GET /quality/millings/': { count: 2, results: [
+        { batch_id: 4, ticket_id: 11, queue_number: 12, customer_number: 'C0012', started_at: '2026-11-20T08:00:00+01:00', completed_at: '2026-11-20T10:00:00+01:00' },
+        { batch_id: 5, ticket_id: 13, queue_number: 14, customer_number: 'C0014', started_at: '2026-11-25T08:00:00+01:00', completed_at: null },
+      ] },
+      'POST /vegetation-water/movements/': [{ id: 60, kind: 'production', measured: true, warnings: [] }, 201],
+    })
+    wrap(<VegetationWaterTab user={office} />)
+    fireEvent.click(await screen.findByTestId('vegwater-movement-new'))
+    const modal = await screen.findByTestId('vegwater-movement-modal')
+    fireEvent.change(within(modal).getByTestId('vegwater-movement-kind'), { target: { value: 'production' } })
+    const milling = await within(modal).findByTestId('vegwater-movement-milling')
+    await waitFor(() => expect([...milling.querySelectorAll('option')].map((option) => option.value)).toEqual(['', '4']))
+    expect(milling).toHaveTextContent('Partita 12')
+    expect(calls.some((call) => call.url.endsWith('/quality/millings/?page_size=50'))).toBe(true)
+    expect(within(modal).queryByTestId('vegwater-movement-date')).toBeNull()
+    fireEvent.change(within(modal).getByTestId('vegwater-movement-m3'), { target: { value: '2,5' } })
+    expect(within(modal).getByTestId('vegwater-movement-save')).toBeDisabled() // the milling first
+    fireEvent.change(milling, { target: { value: '4' } })
+    fireEvent.click(within(modal).getByTestId('vegwater-movement-save'))
+    await waitFor(() => expect(posts(calls)).toHaveLength(1))
+    expect(posts(calls)[0].body).toEqual({ container_id: 2, kind: 'production', m3: '2.5', milling_batch_id: 4 })
   })
 })
