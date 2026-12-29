@@ -34,7 +34,7 @@ L'ufficio non apre la pagina, ma il programma legge le regole per lui: per esemp
 2. Cambia i valori. Sotto i campi c'è la spiegazione della regola e, dove serve, la norma.
 3. Salva con il pulsante della scheda (**Salva le regole** o **Salva**). Compare "Regole salvate.", oppure l'errore accanto al campo sbagliato.
 
-Ogni scheda mostra chi l'ha modificata per ultimo e quando, per esempio "Ultima modifica ... di ...". Finché nessuno l'ha toccata compare "Valori predefiniti, mai modificati".
+Ogni scheda mostra chi l'ha modificata per ultimo e quando, per esempio "Ultima modifica ... di ...", oppure solo "Ultima modifica ..." se l'autore non è noto. Finché nessuno l'ha toccata compare "Valori predefiniti, mai modificati".
 
 La nuova regola vale dalla richiesta successiva, per tutti. Ogni salvataggio scrive nel [Registro attività](/manuale/funzioni/controllo/registro-attivita/) l'evento **Regole amministrative modificate** con la sezione e i valori prima e dopo. È l'unica storia delle regole, e il Registro attività non la cancella mai in automatico (vedi [Conservazione](/manuale/funzioni/controllo/registro-attivita/#conservazione)).
 
@@ -101,7 +101,7 @@ Termini di pagamento, documento di ogni incasso, ritiro con saldo aperto, IVA de
 | **Scadenza dei soci** | **A fine campagna** | Oppure **Come gli altri clienti** o **Dopo N giorni**. |
 | **Giorni per i soci** | vuoto | Il valore N di **Dopo N giorni**. |
 | **Ritiro con saldo aperto** | **Solo avviso** | Oppure **Blocca il tablet**: il tablet non segna ritirata una partita con un residuo; l'ufficio sì, con l'avviso. |
-| **Finestra dei contanti frazionati (giorni)** | 7 | Più incassi, vendite di sottoprodotti e vendite al banco in contanti dello stesso cliente in questi giorni, prima e dopo il giorno dell'operazione, che raggiungono il limite del contante chiedono una conferma con una nota. L'avviso dell'incasso dice il periodo contato, «dal … al …»; quelli del banco e dei sottoprodotti dicono «nei … giorni prima e dopo». |
+| **Finestra dei contanti frazionati (giorni)** | 7 | Più incassi, vendite di sottoprodotti e vendite al banco in contanti dello stesso cliente in questi giorni, prima e dopo il giorno dell'operazione, che raggiungono il limite del contante chiedono una conferma con una nota. Gli avvisi dell'incasso, del banco e dei sottoprodotti dicono il periodo contato, «dal … al …». |
 | **Documento fiscale dell'incasso** | **Obbligatorio** | Oppure **Avviso**. Un incasso senza documento apre comunque il punto «Incasso senza documento». |
 | **Prezzi del listino** | **IVA inclusa** | Oppure **IVA esclusa**: crediti, incassi e documenti usano il lordo con l'aliquota di ogni voce. Il cambio vale dalle partite i cui addebiti cambiano o si chiudono dopo. |
 | **Chi chiude i punti** | **Amministratori** | Vedi [I ruoli configurabili](#i-ruoli-configurabili). |
@@ -149,10 +149,10 @@ Chi conferma le registrazioni, i quattro occhi, le scadenze, la tolleranza dell'
 | **Inizio del registro** | vuoto | Nessuna bozza per i fatti precedenti. Vuoto: tutti. |
 | **Tolleranza** (riquadro **Olio misurato**) | 0 % | Da 0 a 100, al massimo 2 decimali. Dopo una correzione dell'olio la riga del registro mostra **misurato ≠ registrato** se lo scostamento dall'olio misurato supera la tolleranza. Con 0 ogni correzione mostra il segnale. Serve solo a segnalare: non blocca la conferma né il file. Vedi [Olio misurato e olio registrato](/manuale/funzioni/sian/registro/#olio-misurato-e-olio-registrato). |
 | Controlli | per controllo | I controlli di integrità sono fissi; gli altri si configurano come blocco o avviso. |
-| **Formato del file** | `provisional_csv_v0` | Il formato provvisorio, finché non arriva il tracciato ufficiale. |
+| **Formato del file** | **CSV per la revisione e l'inserimento a mano**, segnato **Provvisorio** | Il formato provvisorio, finché non arriva il tracciato ufficiale. Nella scheda **Invii ed esiti** compare con il codice `provisional_csv_v0`. |
 | **Codice dello stabilimento** | vuoto | Lettere, cifre, `-` `/` `_`; al massimo 20. |
 | **CUAA del frantoio** | vuoto | 16 caratteri (codice fiscale) o 11 cifre (partita IVA). Nel Registro attività resta solo «impostato». |
-| **Origine predefinita** | 1 | La macro-area SIAN dell'olio senza provenienza indicata (1: Italia). Nel confezionamento dei lotti dei clienti e dei lotti del frantoio è l'origine proposta per il lotto di una botte senza certificazione DOP/IGP, salvo che sia 12, 13 o 14: allora il modulo propone la prima delle altre origini (vedi [Confezionamento](/manuale/funzioni/prodotto/confezionamento/#biologico-e-dopigp) e [Prodotto finito](/manuale/funzioni/prodotto/prodotto-finito/#confezionare-lolio-del-frantoio)). Il programma non dà mai in silenzio un'origine 12, 13 o 14 a un lotto di una botte senza certificazione: se il modulo era aperto quando hai cambiato l'origine predefinita, la registrazione del lotto è rifiutata e chiede l'origine sotto il campo. |
+| **Origine predefinita** | 1 | La macro-area SIAN dell'olio senza provenienza indicata (1: Italia). Nel confezionamento dei lotti dei clienti e dei lotti del frantoio è l'origine proposta per il lotto di una botte senza certificazione DOP/IGP, salvo che sia 12, 13 o 14: allora il modulo propone la prima delle altre origini (vedi [Confezionamento](/manuale/funzioni/prodotto/confezionamento/#biologico-e-dopigp) e [Prodotto finito](/manuale/funzioni/prodotto/prodotto-finito/#confezionare-lolio-del-frantoio)). Il programma non dà mai in silenzio un'origine 12, 13 o 14 a un lotto di una botte senza certificazione: se il modulo era aperto quando hai cambiato l'origine predefinita, la registrazione del lotto è rifiutata e chiede di scegliere l'origine; la registrazione successiva invia quella scelta. |
 
 <!-- DA VERIFICARE: scelta provvisoria (services/bottling.py:827-831, 400 origin_required): un'origine predefinita DOP/IGP su una botte senza certificazione non si applica e il lotto chiede l'origine. Da confermare con il titolare. -->
 

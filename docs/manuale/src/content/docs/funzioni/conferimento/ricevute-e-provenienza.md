@@ -147,27 +147,29 @@ Gli amministratori correggono l'elenco delle cultivar dalla finestra della prove
 1. Nella finestra **Provenienza della pesata** premi **Gestisci le cultivar**. Si apre
    **Cultivar** con tutte le cultivar del frantoio.
 2. Per cambiare il nome di una cultivar correggi il **Nome** e premi **Salva il nome**. Sotto la
-   riga compare la domanda: "Il nome cambia anche sulle pesate che hanno già «nome», comprese
-   quelle delle campagne passate. Per una cultivar diversa creane una nuova e disattiva questa."
-3. Scegli una delle tre risposte:
-   - **Rinomina anche sulle pesate**, per correggere un errore di scrittura in una cultivar che
-     nessuna pesata e nessun contratto d'acquisto usano ancora. Compare **Cultivar rinominata:
-     …**. Se la cultivar è già usata il nome non cambia: sotto la riga compare "«…» è già usata in
-     alcune pesate: il nome non si cambia. Crea una cultivar nuova e disattiva questa." e la
-     domanda resta aperta, con le altre due risposte;
-   - **Crea nuova e disattiva questa**, per una cultivar diversa o per correggere il nome di una
-     cultivar già usata. Il programma aggiunge una cultivar con il nuovo nome e toglie la spunta da
-     quella di prima. Compare **Cultivar creata:
-     …. La precedente è disattivata.** Le pesate già registrate tengono la cultivar di prima. Se
-     la nuova nasce ma la vecchia non si disattiva, sotto la riga compare "Creata «…», ma «…» è
-     ancora attiva: disattivala tu (…).": togli tu la spunta come al passo 4;
+   riga compare una domanda, diversa secondo che la cultivar sia già usata o no.
+3. Per una cultivar che nessuna pesata e nessun contratto d'acquisto usano, la domanda è "Il nome
+   cambia anche sulle pesate che hanno già «…», comprese quelle delle campagne passate. Per una
+   cultivar diversa creane una nuova e disattiva questa." Scegli una delle tre risposte:
+   - **Rinomina anche sulle pesate**, per correggere un errore di scrittura. Compare **Cultivar
+     rinominata: …**;
+   - **Crea nuova e disattiva questa**, per una cultivar diversa (vedi sotto);
    - **Annulla**, per lasciare tutto com'è. Il programma non salva niente.
-4. Per toglierla dalle scelte togli la spunta da **Attiva: si può scegliere sulle pesate**. La
+4. Per una cultivar già usata da una pesata o da un contratto d'acquisto il nome non si cambia, e
+   la domanda è "«…» è già usata in alcune pesate: il nome non si cambia. Crea una cultivar nuova
+   e disattiva questa." Scegli una delle due risposte:
+   - **Crea nuova e disattiva questa**: il programma aggiunge una cultivar con il nuovo nome e
+     toglie la spunta da quella di prima. Compare **Cultivar creata: …. La precedente è
+     disattivata.** Le pesate già registrate tengono la cultivar di prima. Se la nuova nasce ma la
+     vecchia non si disattiva, sotto la riga compare "Creata «…», ma «…» è ancora attiva:
+     disattivala tu (…).": togli tu la spunta come al passo 5;
+   - **Annulla**, per lasciare tutto com'è.
+5. Per toglierla dalle scelte togli la spunta da **Attiva: si può scegliere sulle pesate**. La
    cultivar resta sulle pesate che l'hanno; nella loro provenienza compare come **…
    (disattivata)**.
-5. Per eliminarla premi **Elimina** e conferma **Eliminare «nome»?** con **Elimina**. Si eliminano
-   solo le cultivar che nessuna pesata e nessun contratto d'acquisto usano.
-6. Premi **Chiudi**.
+6. Per eliminarla premi **Elimina** e conferma **Eliminare «…»?** con **Elimina**. Il pulsante c'è
+   solo sulle cultivar che nessuna pesata e nessun contratto d'acquisto usano.
+7. Premi **Chiudi**.
 
 Finché la domanda è aperta il **Nome** non si modifica. Ogni modifica aggiorna subito il campo
 **Cultivar** della provenienza che hai aperto.
@@ -198,9 +200,9 @@ lettura. Per correggerlo chiedi a chi ha il ruolo per farlo.
 
 ## Annullare l'ultima operazione
 
-Il pulsante **Annulla** riporta indietro l'ultimo salvataggio di
-**Provenienza della pesata N** e di **DDT della pesata n. N**, se nessuno ha cambiato la pesata nel
-frattempo. La stampa della ricevuta e la rigenerazione del link non si annullano: il numero resta
+Il pulsante **Annulla** riporta indietro l'ultimo salvataggio della provenienza
+(**Ripristina la provenienza della pesata N**) e del DDT del cliente (**Ripristina il DDT della
+pesata n. N**), se nessuno ha cambiato la pesata nel frattempo. La stampa della ricevuta e la rigenerazione del link non si annullano: il numero resta
 assegnato e il PIN è già sulla carta.
 
 ## Regole e controlli

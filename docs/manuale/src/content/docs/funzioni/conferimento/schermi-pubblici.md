@@ -152,7 +152,7 @@ della ricevuta.
   resta con i dati dell'ultima lettura riuscita, fatta all'ora indicata. L'avviso sparisce alla
   prima lettura che riesce: la pagina riprova da sola ogni 30 secondi.
 
-<!-- screenshot: public-partita-qr-tv | /public/partita | anonimo | La pagina della partita aperta dal QR della TV: numero, stato, kg e cliente mascherato -->
+<!-- screenshot: public-partita-qr-tv | /public/partita?t=11:XeMyXf93GQqB47JbydJjlcNASI62GGgpZ3hUar5KqXM | anonimo | La pagina della partita aperta dal QR della TV: numero, stato, kg e cliente mascherato -->
 
 ## La pagina della pesata dal QR della ricevuta
 
@@ -223,7 +223,7 @@ dell'ultima ricevuta.** e il cliente riscrive il PIN. **Esci** chiude l'accesso 
 
 Le partite conto proprio del frantoio non hanno area cliente.
 
-<!-- screenshot: public-portal | /public/weighing | anonimo | Area cliente aperta con il PIN: stato della partita, olio, pesate e addebiti -->
+<!-- screenshot: public-portal | /public/weighing?t=ManualeAreaCliente2026 | anonimo | Area cliente aperta con il PIN: stato della partita, olio, pesate e addebiti -->
 
 ## Cosa non compare mai
 

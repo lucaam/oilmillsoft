@@ -22,7 +22,7 @@ Ogni controllo è un **Blocco** o un **Avviso**:
   [Registro attività](/manuale/funzioni/controllo/registro-attivita/#conservazione) non la cancella
   mai in automatico.
 
-<!-- screenshot: sian-controlli-riga | /sian_registry?tab=drafts | admin | I controlli di una bozza con un blocco e un avviso -->
+<!-- screenshot: sian-controlli-riga | /sian_registry?tab=drafts&ticket_id=8 | admin | I controlli di una bozza con un blocco e un avviso -->
 
 ## Chi può fare cosa
 

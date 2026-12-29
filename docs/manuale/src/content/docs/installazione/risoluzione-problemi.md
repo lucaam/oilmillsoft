@@ -187,8 +187,8 @@ Il dispositivo non chiama il server da più di 12 minuti, o non l'ha mai chiamat
 - **mai visto** per un dispositivo che non hai: svuota la sua variabile nel `.env` e applica con
   `docker compose up -d`; il backend lo revoca e risulta **Revocato**
   ([Configurazione](/manuale/installazione/configurazione/#cambiare-o-revocare-la-chiave-di-un-dispositivo)).
-- `plant` **Revocato**: è il token dell'integrazione impianti di una versione precedente,
-  revocato all'avvio perché la funzione non è ancora disponibile. Non serve fare nulla.
+- **Impianto** **Revocato**: è il token dell'integrazione impianti (`plant`) di una versione
+  precedente, revocato all'avvio perché la funzione non è ancora disponibile. Non serve fare nulla.
 
 ## Tempo reale e schermi
 

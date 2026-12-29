@@ -37,13 +37,14 @@ Nel menu hai tutte le pagine delle sezioni **Lavorazione**, **Clienti e vendite*
 2. Le olive vengono pesate dalla bilancia o dal muletto, oppure registri la pesata a mano.
    Assegna ogni pesata al cliente e validala: vedi [Pesate](/manuale/funzioni/conferimento/pesate/).
    Se dopo **Valida** compare **Prezzo scritto a mano mantenuto**, la pesata ha un prezzo scritto a
-   mano diverso dal listino del cliente. Se è sbagliato, annulla la validazione entro 15 minuti e
-   correggilo, oppure chiedi a un amministratore.
+   mano diverso dal listino del cliente. Se deve valere il listino, annulla la validazione entro 15
+   minuti e premi **Torna al prezzo del listino** nella scheda della pesata, oppure chiedi a un
+   amministratore. Vedi [Tornare al prezzo del listino](/manuale/funzioni/conferimento/pesate/#tornare-al-prezzo-del-listino).
 3. Stampa la ricevuta con il QR: il cliente lo usa per seguire la sua partita. Vedi
    [Ricevute e provenienza](/manuale/funzioni/conferimento/ricevute-e-provenienza/).
-4. Metti in coda le pesate del cliente con **Inserisci in coda**. Se il cliente ha già in coda una
-   partita che può riceverle, il programma chiede in quale partita va la pesata, oppure se crearne
-   una nuova.
+4. Metti in coda le pesate del cliente con **Inserisci in coda**, oppure dalla coda con **Accoda**.
+   Se il cliente ha già in coda una partita che può riceverle, il programma chiede in quale partita
+   vanno, oppure se crearne una nuova.
    Vedi [Mettere una pesata in coda](/manuale/funzioni/conferimento/pesate/#mettere-una-pesata-in-coda)
    e [Coda](/manuale/funzioni/conferimento/coda/).
 

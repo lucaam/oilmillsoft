@@ -23,8 +23,8 @@ Dal menu, in **Amministrazione**, apri **Registro SIAN**. Il lavoro di questa pa
 testa al registro, apre questa pagina.
 
 :::caution[Formato provvisorio]
-Il file usa il formato provvisorio `provisional_csv_v0` di OilMillSoft, non il tracciato
-ufficiale S-AGE-ABAA-C3-11002. Serve a rivedere le righe e a inserirle sul portale. Nella scheda
+Il file usa il formato provvisorio di OilMillSoft, **CSV per la revisione e l'inserimento a
+mano** (codice `provisional_csv_v0`), non il tracciato ufficiale S-AGE-ABAA-C3-11002. Serve a rivedere le righe e a inserirle sul portale. Nella scheda
 **Invii ed esiti** ogni file con questo formato ha il badge **Provvisorio**.
 :::
 

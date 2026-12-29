@@ -1,6 +1,6 @@
 ---
 title: Muoversi nel programma
-description: Il menu, la barra in alto, il pulsante Annulla, le notifiche, gli elenchi con filtri e le preferenze personali.
+description: Il menu, la barra in alto, il pulsante Annulla, le notifiche, gli elenchi con filtri e colonne, i campi dei numeri e le preferenze personali.
 sidebar:
   order: 3
 ---
@@ -57,17 +57,20 @@ usando. Il manuale funziona anche senza internet, perché lo serve il server del
 Il pulsante **Annulla** riporta indietro l'ultima operazione che hai fatto, per esempio una
 partita spostata di stato per errore o una pesata validata sul cliente sbagliato.
 
-1. Premi **Annulla**: il pulsante dice cosa annulla.
-2. Conferma con **Annulla questa azione**.
+1. Guarda il pulsante: al posto di **Annulla** dice cosa annulla, per esempio **Annulla
+   l'inserimento della partita n. N** o **Elimina la pesata N**. Se non c'è niente da annullare
+   dice **Annulla** ed è disattivato.
+2. Premi il pulsante. Sul computer l'annullamento parte subito.
+3. Sul telefono, e in modalità touch quando la scritta non ci sta, il pulsante dice solo **Annulla**
+   e apre **Annulla ultima azione** con la descrizione: conferma con **Annulla questa azione**.
 
 Compare **Azione annullata** e la pagina si aggiorna.
 
 Regole:
 
 - si annulla solo l'ultima azione, e solo dopo che il server l'ha accettata;
-- nella **Coda** e nelle **Pesate**, mentre un'azione nuova è in corso, **Annulla** è disattivato.
-  Se quell'azione non va a buon fine o non si può annullare, **Annulla** torna sull'azione di
-  prima;
+- mentre un'azione nuova che si può annullare è in corso, **Annulla** è disattivato. Se quell'azione
+  non va a buon fine o non si può annullare, **Annulla** torna sull'azione di prima;
 - l'azione da annullare resta in memoria finché la pagina è aperta: se ricarichi la pagina o
   cambia l'utente, non è più annullabile;
 - se nel frattempo un collega ha modificato lo stesso dato, l'annullamento viene scartato
@@ -97,8 +100,20 @@ funzioni:
 
 - la **ricerca** e i **Filtri rapidi**; **Azzera filtri** li toglie tutti;
 - il conteggio degli elementi, o "N di M" quando c'è un filtro;
-- l'ordinamento per colonna e le pagine;
+- l'ordinamento per colonna e le pagine, con **Righe per pagina**;
 - **Colonne**, per scegliere quali colonne mostrare.
+
+Alcuni elenchi tengono nascoste all'inizio le colonne meno usate, per esempio **Olive**, **Litri** e
+**Documento** nel [Registro SIAN](/manuale/funzioni/sian/registro/#le-schede-del-registro): le
+mostri con **Colonne**. La scelta delle colonne resta su questo dispositivo, elenco per elenco.
+
+La tabella occupa la larghezza della pagina e manda a capo i testi lunghi; numeri, importi e date
+restano su una riga. Se la tabella non ci sta, per esempio su uno schermo stretto o in un pannello,
+scorre di lato: le azioni della riga restano visibili sul bordo destro.
+
+Sul telefono, e in modalità touch sugli schermi sotto i 992 px, l'elenco diventa una pila di
+schede: ogni riga è una scheda, con il titolo in alto, gli stati e poi le altre colonne con il loro
+nome. **Colonne** diventa un'icona.
 
 Filtri, ordinamento e pagina restano nell'indirizzo della pagina: se ricarichi o torni
 indietro ritrovi l'elenco com'era, e puoi mandare il link a un collega. Il testo libero
@@ -106,6 +121,17 @@ cercato negli elenchi con dati personali, come i clienti, non finisce nell'indir
 
 Se l'elenco non si carica compare **Impossibile caricare l'elenco** con **Riprova**. Se i dati
 non sono aggiornati, l'elenco lo dice con l'ora dell'ultimo aggiornamento.
+
+## I campi dei numeri e delle date
+
+- Nei campi di kg, litri, euro e percentuali i decimali si scrivono con la virgola, per esempio
+  5,500. Se scrivi il punto, il campo lo trasforma in virgola. Il campo ignora lettere e
+  separatori in più.
+- Un numero incollato da un foglio di calcolo o da un estratto conto, come 1.234,56 o 1 234,56,
+  diventa 1234,56: con due separatori diversi, l'ultimo è quello dei decimali e gli altri si
+  tolgono. Lo stesso separatore ripetuto, come in 1.234.567, separa solo le migliaia.
+- I campi delle date usano il calendario del browser, che segue la lingua del browser: con un
+  browser in inglese l'ora può comparire con AM e PM.
 
 ## Le preferenze
 

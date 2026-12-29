@@ -51,7 +51,8 @@ Prima di farlo considera che queste operazioni cambiano dati già usati in regis
 
 - Controlla nel [Registro attività](/manuale/funzioni/controllo/registro-attivita/) le operazioni sensibili:
   correzioni, annulli, modifiche di pesate validate. Gli eventi della cooperativa, delle fatture
-  per conto dei soci e dei pagamenti ai soci li vedete solo tu e il Superuser, non l'ufficio.
+  per conto dei soci e dei pagamenti ai soci li vedete solo tu e il Superuser, non l'ufficio, che
+  vede solo quelli dei conferimenti.
 - Verifica che il [Registro SIAN](/manuale/funzioni/sian/registro/) non abbia registrazioni
   scadute e che la [Riconciliazione](/manuale/funzioni/clienti-e-pagamenti/riconciliazione/)
   non abbia punti aperti da giorni.

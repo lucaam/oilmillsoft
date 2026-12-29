@@ -118,7 +118,8 @@ poterlo aprire. Il compose ha solo un commento con le due righe che servono, `de
 4. Dal menu, in **Lavorazione**, apri **Pesate**: la pesata è nell'elenco, da assegnare a un cliente.
 5. Lascia il carico sulla piattaforma: non devono nascere altre pesate. Toglilo, rimettilo: nasce
    una seconda pesata.
-6. Nella **Dashboard**, riquadro **Dispositivi**, la bilancia risulta vista da pochi minuti.
+6. Nella **Dashboard**, riquadro **Dispositivi**, la riga **Bilancia** dice "visto N min fa", con
+   pochi minuti.
 
 ## Come funziona la cattura
 
@@ -178,7 +179,7 @@ manuali se servono.
      ```
   2. Nel `.env` togli `scale` da `COMPOSE_PROFILES` e svuota `OILMILL_SCALE_DEVICE_TOKEN`.
   3. Applica con `docker compose up -d`: il backend riparte e revoca la chiave, e nel riquadro
-     **Dispositivi** della **Dashboard** il dispositivo `scale` risulta **Revocato**
+     **Dispositivi** della **Dashboard** la **Bilancia** risulta **Revocato**
      ([Configurazione](/manuale/installazione/configurazione/#cambiare-o-revocare-la-chiave-di-un-dispositivo)).
 - **Tornare alla configurazione precedente:** rimetti i valori nella scheda **Configurazione bilancia** e riavvia `socket-reader`.
 

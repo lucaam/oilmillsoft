@@ -112,10 +112,10 @@ Usalo solo se il registratore non ha stampato il documento (carta finita, regist
 1. Nella bozza premi **Documento da emettere**.
 2. Leggi l'avviso e premi **Conferma senza documento**.
 
-La vendita è confermata e la merce scaricata, ma nella scheda **Vendite** il documento risulta
-**Da emettere**. Si apre il punto di
-[riconciliazione](/manuale/funzioni/clienti-e-pagamenti/riconciliazione/) "Vendita al banco senza
-documento commerciale".
+La vendita è confermata e la merce scaricata: compare "Vendita n. … confermata (…): il documento
+commerciale è da emettere.", e nella scheda **Vendite** il documento risulta **Da emettere**. Si
+apre il punto di [riconciliazione](/manuale/funzioni/clienti-e-pagamenti/riconciliazione/)
+"Vendita al banco senza documento commerciale".
 
 ### Registrare il documento emesso dopo
 
@@ -139,10 +139,9 @@ fare. Se la vendita ha un cliente, compare il suo numero, mai il nome.
 Altre pagine aprono questa scheda già su un giorno. **Apri le vendite del banco**, nei punti della
 [riconciliazione](/manuale/funzioni/clienti-e-pagamenti/riconciliazione/) e nel
 [documento commerciale del registratore](/manuale/funzioni/vendite/fatture-elettroniche/#registrare-un-documento-commerciale-del-registratore-telematico),
-la apre sul giorno della vendita. **Annulla dal banco**, nei
+la apre sul giorno della vendita. Anche **Annulla dal banco**, nei
 [documenti fiscali](/manuale/funzioni/vendite/documenti-fiscali/#stornare-un-documento), la apre sul
-giorno del documento: se il documento è stato registrato dopo la vendita, scegli il **Giorno** della
-vendita.
+giorno della vendita, pure quando il documento è stato registrato in un giorno successivo.
 
 Dopo un'azione (documento, fattura, reso, annullo) la scheda mostra l'esito e gli avvisi del
 programma. Leggili e premi **Chiudi**.
@@ -317,9 +316,9 @@ vendite già confermate. I sottoprodotti non vanno nella S0.
 - Se la vendita ha un cliente, il programma somma i suoi contanti nei 7 giorni prima e dopo oggi
   (regola **Finestra dei contanti frazionati (giorni)**): incassi, vendite di sottoprodotti e altre
   vendite al banco. Se con questa vendita arrivano alla soglia, chiede una conferma con una nota:
-  "I contanti dello stesso cliente nei … giorni prima e dopo oggi raggiungono la soglia (… su …):
-  conferma con una nota.". Il primo importo è la somma dei contanti, il secondo la soglia. Una
-  vendita anonima non ha questo controllo.
+  "I contanti dello stesso cliente dal … al … raggiungono la soglia (… su …): conferma con una
+  nota.". Le due date sono il primo e l'ultimo giorno della finestra; il primo importo è la somma
+  dei contanti, il secondo la soglia. Una vendita anonima non ha questo controllo.
 - Il frantoio deve accettare le carte di debito e di credito (DL 179/2012 art. 15).
 
 ### Cosa si vende e cosa no
@@ -339,7 +338,7 @@ vendite già confermate. I sottoprodotti non vanno nella S0.
   [Prodotto finito](/manuale/funzioni/prodotto/prodotto-finito/#regole-e-controlli)).
 - Il lampante non si vende al banco. Un lotto in attesa che la classificazione della botte rende
   lampante non compare tra i prodotti in vendita; se era già in una bozza, la conferma è rifiutata
-  con «Il lotto … è olio lampante: non si vende né si regala.».
+  con «Il lotto … è olio lampante: non si vende al banco.».
   <!-- DA VERIFICARE: scelta provvisoria (services/finished_goods.py:193-196, require_classified): il lampante bloccato su vendita con DDT, omaggio e banco; il codice non cita una norma, da confermare con il titolare e con l'esperto di dominio. -->
 - Il prezzo è quello della voce del listino in vigore oggi, con la sua aliquota: senza prezzo o
   senza aliquota la vendita è rifiutata. Vale il **Prezzo socio** se la vendita ha un cliente socio,
@@ -374,7 +373,7 @@ vendite già confermate. I sottoprodotti non vanno nella S0.
   [Fatture elettroniche](/manuale/funzioni/vendite/fatture-elettroniche/#registrare-un-documento-commerciale-del-registratore-telematico)).
   Nei [documenti fiscali](/manuale/funzioni/vendite/documenti-fiscali/#stornare-un-documento) il suo
   documento ha **Annulla dal banco**, e **Storna** solo per un documento registrato male: la vendita
-  torna «documento da registrare» e si registra di nuovo con **Registra documento**.
+  torna con il documento **Da emettere** e si registra di nuovo con **Registra documento**.
 - Il reso va in quarantena per default (regola **Il reso torna subito in vendita** spenta). Accesa, le
   confezioni rese tornano subito vendibili.
 - Il reso genera la C8 (carico per reso di confezionato dal consumatore) con il documento commerciale
@@ -452,7 +451,7 @@ vendita. Premi **Annulla** sulla riga della vendita. Per un reso il messaggio è
 vendita al banco n. …: registra il reso dal Banco, che registra anche il documento di reso.": premi
 **Reso** sulla riga.
 
-**«Il lotto … è olio lampante: non si vende né si regala.» alla conferma.** Dopo la prenotazione
+**«Il lotto … è olio lampante: non si vende al banco.» alla conferma.** Dopo la prenotazione
 la classificazione della botte ha reso lampante l'olio del lotto. Scarta la bozza con **Scarta la
 bozza** e prepara una nuova vendita senza quel lotto. Con «Il lotto … è in attesa di
 classificazione: non si vende finché non è classificato.» la classificazione del lotto è stata

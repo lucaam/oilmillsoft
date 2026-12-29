@@ -29,7 +29,7 @@ niente.
 |---|---|
 | **Kg / ora (reale)** | i kg di olive moliti per ora di molitura, su tutte le moliture concluse. Sotto, il ritmo atteso delle impostazioni: "Attesi: …/h, … al giorno", oppure "Valori attesi non impostati nelle Impostazioni" se **Kg moliti all'ora** e **Kg moliti al giorno** sono a zero |
 | **Litri / ora (reale)** | i litri di olio prodotti per ora di molitura |
-| **Tempo medio molitura (min)** | la durata media reale di una molitura, sulle ultime 20 moliture concluse. Con meno di 3 moliture concluse mostra la **Durata di una molitura** delle impostazioni, e sotto "Dalle Impostazioni, fino a 3 moliture completate" |
+| **Tempo medio molitura (min)** | la durata media reale di una molitura, sulle ultime 20 moliture concluse, con sotto quante sono: "Su una molitura misurata" o "Su N moliture misurate". Senza moliture concluse mostra "—". Con meno di 3 moliture concluse sotto compare anche "Le stime della coda usano N min dalle Impostazioni, fino a 3 moliture completate" |
 
 **Andamento degli ultimi 14 giorni** ha tre grafici, giorno per giorno:
 
@@ -42,11 +42,12 @@ liberi** restano: le linee di molitura delle [impostazioni](/manuale/amministraz
 meno quelle occupate.
 
 **Kg / ora (reale)** e **Litri / ora (reale)** contano tutte le moliture concluse. **Tempo medio
-molitura (min)** è reale dalla terza molitura conclusa e conta le ultime 20, come le previsioni
-della [dashboard](/manuale/funzioni/controllo/dashboard/#previsioni-operative) e della coda: è lo
-stesso valore della **Durata molitura** della dashboard. Con meno di 3 moliture concluse tutti e
-due mostrano la **Durata di una molitura** delle impostazioni. La dashboard scrive sotto
-**Previsioni operative** se le sue stime vengono dalla media misurata o dai tempi delle
+molitura (min)** è sempre la media misurata, delle ultime 20 moliture concluse, anche quando sono
+meno di 3. Le previsioni della [dashboard](/manuale/funzioni/controllo/dashboard/#previsioni-operative)
+e della coda usano la stessa media solo dalla terza molitura conclusa: da lì il riquadro ha lo stesso
+valore della **Durata molitura** della dashboard. Prima la dashboard e la coda usano la **Durata di
+una molitura** delle impostazioni, e il riquadro lo dice con il numero di minuti. La dashboard
+scrive sotto **Previsioni operative** se le sue stime vengono dalla media misurata o dai tempi delle
 impostazioni. Il ritmo atteso si imposta in
 [Impostazioni del frantoio](/manuale/amministrazione/impostazioni/#molitura-e-tempi-attesi).
 
@@ -129,10 +130,13 @@ la campagna intera.
 **"Non è stato possibile caricare le statistiche di campagna."** Il server non ha risposto. Premi
 **Riprova**: rilegge anche l'elenco delle campagne, se non era stato letto.
 
-**Sotto Tempo medio molitura (min) compare "Dalle Impostazioni, fino a 3 moliture completate".**
-Le moliture concluse sono meno di 3: il riquadro mostra la **Durata di una molitura** delle
-[impostazioni](/manuale/amministrazione/impostazioni/#molitura-e-tempi-attesi), non un tempo
-misurato. Dalla terza molitura conclusa mostra la media reale.
+**Sotto Tempo medio molitura (min) compare "Le stime della coda usano … min dalle Impostazioni,
+fino a 3 moliture completate".** Le moliture concluse sono meno di 3. Il riquadro mostra la media
+delle moliture misurate, ma le stime della coda e della dashboard usano ancora la **Durata di una
+molitura** delle [impostazioni](/manuale/amministrazione/impostazioni/#molitura-e-tempi-attesi).
+Dalla terza molitura conclusa usano la media reale e la riga sparisce.
+
+**Tempo medio molitura (min) mostra "—".** Non c'è ancora una molitura conclusa da misurare.
 
 **Il tablet non apre la pagina.** Le statistiche sono solo per il personale d'ufficio.
 

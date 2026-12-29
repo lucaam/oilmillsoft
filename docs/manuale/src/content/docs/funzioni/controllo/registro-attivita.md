@@ -24,18 +24,20 @@ Dal menu, in **Sistema**, apri **Registro attività**.
 | Annullare un evento della coda | sì | sì | sì | — | — | — |
 | Cambiare per quanto tempo si conservano gli eventi tecnici | sì | sì | — | — | — | — |
 
-Chi ha il ruolo **Ufficio** vede gli eventi di tutte le aree tranne quelli della cooperativa: libro soci, quote, impegni e conferimenti dei soci, piani di liquidazione, acconti, ristorni. Non vede nemmeno gli eventi delle fatture emesse per conto di un socio, dei loro documenti fiscali e dei pagamenti che liquidano un socio. Questi eventi li vedono solo gli amministratori.
+Chi ha il ruolo **Ufficio** vede gli eventi di tutte le aree tranne quelli della cooperativa: libro soci, quote, impegni, piani di liquidazione, acconti, ristorni. Dei conferimenti dei soci vede **Conferimento registrato** e **Conferimento o servizio scelto sulla pesata**. Non vede gli eventi delle fatture emesse per conto di un socio, dei loro documenti fiscali e dei pagamenti che liquidano un socio. Gli altri eventi della cooperativa li vedono solo gli amministratori.
 
 ## Cosa registra
 
-Ogni riga è un evento, con quattro colonne:
+Ogni riga è un evento. All'apertura la tabella mostra tre colonne:
 
 | Colonna | Contenuto |
 |---|---|
-| **Evento** | La descrizione: per esempio "Cliente modificato 345" o "Partita #12: In coda → In molitura". Per gli eventi senza una descrizione propria, il nome del tipo. |
-| **Tipo** | Il tipo di evento, per esempio **Regole amministrative modificate**. |
+| **Evento** | La descrizione: per esempio "Cliente modificato 345" o "Partita n. 12: In coda → In molitura". Sotto la descrizione, in piccolo, il tipo di evento, per esempio **Cambio di stato**, quando la descrizione non comincia già con il tipo. Per gli eventi senza una descrizione propria, il nome del tipo. |
 | **Operatore** | Lo username di chi ha agito, o del dispositivo (`device-scale`, `device-forklift`). "—" per le operazioni del programma stesso (attività notturne, avvio) e per quelle anonime delle pagine pubbliche. |
 | **Data** | Giorno e ora, all'ora italiana. |
+
+La colonna **Tipo**, con il tipo di evento, per esempio **Regole amministrative modificate**, è
+nascosta: la mostri con **Colonne** (vedi [Gli elenchi](/manuale/per-iniziare/interfaccia/#gli-elenchi)).
 
 Il registro copre tutte le aree. Tra gli eventi più utili:
 - clienti: creazione, modifica, consenso agli avvisi, termini di pagamento, unione di due schede doppie (**Clienti doppi uniti**);
@@ -54,7 +56,7 @@ Sulla pagina compaiono gli ultimi 120 eventi che il tuo ruolo può vedere. Gli a
 ## Cercare un evento
 
 - **Cerca eventi**: filtra le righe caricate per testo, per esempio il numero del cliente o della partita.
-- **Tipo evento**: scegli un tipo dall'elenco. Il filtro chiede al server gli ultimi 120 eventi di quel tipo, non solo quelli già sulla pagina: sopra la tabella compare "Ultimi 120 eventi di tipo «...»". L'elenco contiene tutti i tipi del programma, anche quelli che il tuo ruolo non vede: per questi la tabella resta vuota, con "Nessun movimento trovato.".
+- **Tipo evento**: scegli un tipo dall'elenco. Il filtro chiede al server gli ultimi 120 eventi di quel tipo, non solo quelli già sulla pagina: sopra la tabella compare "Ultimi 120 eventi di tipo «...»". L'elenco contiene i tipi degli eventi che il registro conserva e che il tuo ruolo può vedere: un tipo senza eventi, o di eventi che il tuo ruolo non vede, non c'è. Se il server non risponde, l'elenco offre tutti i tipi del programma.
 - **Operatore**: filtra per username tra gli operatori degli eventi caricati.
 - **Annullabili**: mostra solo gli eventi della coda che si possono ancora annullare.
 - **Aggiorna**: ricarica l'elenco. La pagina si aggiorna anche da sola quando cambiano clienti, pesate o coda.
@@ -76,7 +78,7 @@ Le altre operazioni si correggono dalla pagina della loro funzione (storno, nuov
 
 ### Annullare l'aggiunta di pesate a una partita
 
-Quando una pesata validata entra in una partita del cliente non ancora in molitura, invece che in una partita nuova, il registro scrive **Pesate aggiunte a una partita**, con la descrizione "N pesate aggiunte alla partita #N (…)". Succede sia quando la accoda un operatore sia con l'accodamento automatico.
+Quando una pesata validata entra in una partita del cliente non ancora in molitura, invece che in una partita nuova, il registro scrive **Pesate aggiunte a una partita**, con la descrizione "N pesate aggiunte alla partita n. N (…)". Succede sia quando la accoda un operatore sia con l'accodamento automatico.
 
 1. Trova l'evento **Pesate aggiunte a una partita**.
 2. Seleziona **Annulla** sulla riga. Compare "Evento annullato".
@@ -119,7 +121,7 @@ Gli eventi normativi si cancellano solo a mano, dal server, con il comando `purg
 - Il comando conta gli anni solari interi: con 10 anni, nel 2026 cancella gli eventi fino al 31 dicembre 2015, e quelli del 2016 restano.
 - Non accetta meno di 10 anni, il termine di conservazione delle scritture contabili (art. 2220 del Codice civile).
 - Prima dice quanti eventi cancellerebbe, senza toccarli; li cancella solo se il tecnico conferma.
-- La pulizia lascia nel registro un evento `audit.regulatory_purged`, con operatore "—".
+- La pulizia lascia nel registro l'evento **Eventi normativi scaduti eliminati**, con operatore "—".
 
 ## Cosa non contiene
 
@@ -139,7 +141,7 @@ Restano invece i motivi scritti dagli operatori, per esempio quello di una confe
 
 **Il filtro Operatore non elenca un collega.** L'elenco contiene solo gli operatori degli eventi caricati. Scegli prima un **Tipo evento**.
 
-**Scelgo un tipo della cooperativa e compare "Nessun movimento trovato.".** Con il ruolo **Ufficio** gli eventi della cooperativa, delle fatture per conto dei soci e dei pagamenti ai soci non si vedono, anche se il tipo è nell'elenco. Chiedi a un amministratore.
+**Il filtro Tipo evento non elenca il tipo che cerco.** Il registro non ha eventi di quel tipo che il tuo ruolo può vedere: non sono mai successi, sono eventi tecnici già cancellati (vedi [Conservazione](#conservazione)), oppure sono della cooperativa, delle fatture per conto dei soci o dei pagamenti ai soci, che il ruolo **Ufficio** non vede. In questo caso chiedi a un amministratore.
 
 **Annulla risponde con un errore.** La partita è cambiata dopo l'evento: un altro operatore l'ha già spostata. Correggi dalla [Coda](/manuale/funzioni/conferimento/coda/).
 
