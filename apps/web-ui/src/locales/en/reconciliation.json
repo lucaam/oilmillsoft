@@ -103,7 +103,9 @@
       "credits": "Credits",
       "credit": "Partita {{number}}: {{amount}}",
       "load_failed": "Could not load the document.",
-      "title": "Document"
+      "title": "Document",
+      "retail_sales": "Counter sales",
+      "retail_sale": "Sale no. {{id}} · {{date}} · {{amount}}"
     },
     "link": {
       "load_failed": "Cannot read the customer's credits and payments.",
@@ -126,7 +128,8 @@
       "invalid_parameter": "Invalid filter.",
       "invalid_campaign": "Campaign not found.",
       "reason_too_long": "The reason exceeds 200 characters.",
-      "not_found": "Item not found."
+      "not_found": "Item not found.",
+      "item_not_closable": "This item is closed only by resolving it: link or record the payment's document, or void the payment."
     },
     "severities": {
       "warning": "Warning",

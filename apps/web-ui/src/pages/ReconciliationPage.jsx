@@ -14,7 +14,7 @@ import EInvoiceLink from '../features/einvoicing/EInvoiceLink'
 import {
   RECON_CODES, REASON_MIN, documentLabel, downloadCsv, errorText, fetchCounted, loadAccount, parseAmount, useSubmissionKeys,
 } from '../features/credits/creditsApi'
-import { apiFetch, onDataChanged } from '../lib/api'
+import { apiFetch, fetchPage, onDataChanged } from '../lib/api'
 import { formatEuro, formatKg } from '../lib/format'
 import OnlineOnly from '../offline/OnlineOnly'
 import { ConfirmModal, DecimalInput, EmptyState, ErrorAlert, FormDrawer, Page, ReasonModal, StatusBadge, notify, useTabParam } from '../ui'
@@ -51,11 +51,12 @@ function PartiteTab({ user }) {
 
   const load = useCallback(async () => {
     setLoading(true)
-    const query = params()
-    query.set('page', String(page + 1))
-    query.set('page_size', String(PAGE_SIZE))
+    const query = params().toString()
     try {
-      setData(await apiFetch(`/reconciliation/partite/?${query}`))
+      const answer = await fetchPage(`/reconciliation/partite/${query ? `?${query}` : ''}`, { page: page + 1, pageSize: PAGE_SIZE })
+      setData(answer)
+      // the list shrank under the page shown: its first page came instead
+      if (answer.page !== page + 1) setPage(answer.page - 1)
       setError('')
     } catch (err) {
       setError(errorText(err, 'reconciliation.load_failed', 'reconciliation'))
@@ -194,11 +195,24 @@ function DocumentFlyout({ documentId, onClose }) {
           )}
           <Title order={4} size="h6">{t('reconciliation.document.payments')}</Title>
           <List size="sm">{document.payments.map((payment) => <List.Item key={payment.id}>{payment.received_on} · {t(`credits.methods.${payment.method}`)} · {formatEuro(payment.amount)}{payment.voided ? ` (${t('credits.voided')})` : ''}</List.Item>)}</List>
-          {/* the by-product sales it pays count in its paid amount */}
+          {/* the by-product and the counter sales it pays count in its paid amount */}
           {document.sales?.length > 0 && (
             <>
               <Title order={4} size="h6">{t('reconciliation.document.sales')}</Title>
               <List size="sm" data-test-subj="recon-document-sales">{document.sales.map((sale) => <List.Item key={sale.id}>{sale.sold_on} · {t(`credits.methods.${sale.method}`)} · {formatEuro(sale.amount)}{sale.voided ? ` (${t('credits.voided')})` : ''}</List.Item>)}</List>
+            </>
+          )}
+          {document.retail_sales?.length > 0 && (
+            <>
+              <Title order={4} size="h6">{t('reconciliation.document.retail_sales')}</Title>
+              <List size="sm" data-test-subj="recon-document-retail-sales">
+                {document.retail_sales.map((sale) => (
+                  <List.Item key={sale.id}>
+                    {t('reconciliation.document.retail_sale', { id: sale.id, date: sale.sold_on ?? '—', amount: formatEuro(sale.amount) })}
+                    {sale.status !== 'confirmed' ? ` (${t(`retail.statuses.${sale.status}`)})` : ''}
+                  </List.Item>
+                ))}
+              </List>
             </>
           )}
           <Title order={4} size="h6">{t('reconciliation.document.credits')}</Title>
@@ -317,11 +331,13 @@ function ItemsTab({ user }) {
 
   const load = useCallback(async () => {
     setLoading(true)
-    const query = new URLSearchParams({ status: filters.status, page: String(page + 1), page_size: String(PAGE_SIZE) })
+    const query = new URLSearchParams({ status: filters.status })
     if (filters.code) query.set('code', filters.code)
     if (String(filters.older).trim()) query.set('older_than_days', String(filters.older).trim())
     try {
-      setData(await apiFetch(`/reconciliation/items/?${query}`))
+      const answer = await fetchPage(`/reconciliation/items/?${query}`, { page: page + 1, pageSize: PAGE_SIZE })
+      setData(answer)
+      if (answer.page !== page + 1) setPage(answer.page - 1)
       setError('')
     } catch (err) {
       setError(errorText(err, 'reconciliation.load_failed', 'reconciliation'))
@@ -348,6 +364,8 @@ function ItemsTab({ user }) {
         method: 'POST', body: { reason }, idempotencyKey,
       }))
     } catch (err) {
+      // a payment without its document is closed only by resolving it: the row loses "Chiudi"
+      if (err?.code === 'item_not_closable') load()
       throw errorText(err, 'reconciliation.close_failed', 'reconciliation')
     }
     done(t('reconciliation.closed'))
