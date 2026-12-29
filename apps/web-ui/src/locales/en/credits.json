@@ -396,7 +396,8 @@
       "document_confirmed": "The document is already confirmed.",
       "einvoice_credit_note_required": "An e-invoice is voided by a credit note (TD04), from the e-invoices.",
       "document_not_linkable": "The document is a correction, a self-invoice, a void or a return: it certifies no payments, partite or sales.",
-      "einvoice_links_immutable": "The partite of an e-invoice are those it bills: they change only with a credit note and a new invoice."
+      "einvoice_links_immutable": "The partite of an e-invoice are those it bills: they change only with a credit note and a new invoice.",
+      "use_source_action": "The document belongs to counter sale no. {{retail_sale_id}}: its fiscal cancellation is recorded at the Counter."
     },
     "void": {
       "kind": "Kind of void",

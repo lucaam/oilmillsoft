@@ -396,7 +396,8 @@
       "document_confirmed": "Il documento è già confermato.",
       "einvoice_credit_note_required": "Una fattura elettronica si annulla con una nota di credito (TD04), dalle fatture elettroniche.",
       "document_not_linkable": "Il documento è una rettifica, un'autofattura, un annullo o un reso: non certifica incassi, partite né vendite.",
-      "einvoice_links_immutable": "Le partite di una fattura elettronica sono quelle che fattura: si cambiano con una nota di credito e una nuova fattura."
+      "einvoice_links_immutable": "Le partite di una fattura elettronica sono quelle che fattura: si cambiano con una nota di credito e una nuova fattura.",
+      "use_source_action": "Il documento è della vendita al banco n. {{retail_sale_id}}: l'annullamento fiscale si registra dal Banco."
     },
     "void": {
       "kind": "Tipo di storno",

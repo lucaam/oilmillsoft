@@ -30,3 +30,17 @@ describe('the credits lists', () => {
     expect(reads.every((path) => path.includes('page_size=200'))).toBe(true)
   })
 })
+
+describe('the refusals of a document', () => {
+  it('sends the fiscal cancellation of a counter sale\'s document to the counter, in the user\'s language', async () => {
+    const { ApiError } = await import('../../../lib/api')
+    const { errorText } = await import('../creditsApi')
+    const { default: i18n } = await import('../../../i18n')
+    const refused = new ApiError('Il documento è di una vendita al banco: annullo e reso si registrano dal banco.', 409,
+      { code: 'use_source_action', document_id: 11, retail_sale_id: 31, sold_on: '2026-11-18', action: 'void_retail_sale' })
+    await i18n.changeLanguage('en')
+    expect(errorText(refused, 'credits.fiscal.void_failed')).toBe('The document belongs to counter sale no. 31: its fiscal cancellation is recorded at the Counter.')
+    await i18n.changeLanguage('it')
+    expect(errorText(refused, 'credits.fiscal.void_failed')).toBe("Il documento è della vendita al banco n. 31: l'annullamento fiscale si registra dal Banco.")
+  })
+})

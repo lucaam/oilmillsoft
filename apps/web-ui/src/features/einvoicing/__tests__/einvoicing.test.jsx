@@ -1296,7 +1296,8 @@ describe('the commercial document of the RT', () => {
   })
 
   it('never offers a counter sale\'s document as an original, and points to the counter on the sale\'s day', async () => {
-    const counter = { ...SALE_DOCUMENT, id: 72, number: '0012-0036', retail_sales_count: 1, issued_on: '2026-11-19', sold_on: '2026-11-18' }
+    // a voided sale's document is still the counter's: retail_sale_id, not the confirmed sales counted
+    const counter = { ...SALE_DOCUMENT, id: 72, number: '0012-0036', retail_sales_count: 0, retail_sale_id: 21, issued_on: '2026-11-19', sold_on: '2026-11-18' }
     server([[/^GET \/fiscal-documents\/\?/, { count: 2, results: [SALE_DOCUMENT, counter] }]])
     wrap(<RtDocumentFlyout user={admin} onClose={vi.fn()} />)
     const rt = await screen.findByTestId('einvoice-rt')

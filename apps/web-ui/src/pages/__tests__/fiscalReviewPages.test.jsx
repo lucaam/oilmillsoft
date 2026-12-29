@@ -163,9 +163,10 @@ describe('FiscalDocumentsTab (C3, C4)', () => {
   })
 
   it('voids a counter sale\'s document here only as an entry error; its fiscal cancellation goes to the counter', async () => {
+    // the sale is voided (no confirmed sale counts it): still the counter's, as the server says with retail_sale_id
     const counter = { ...other, id: 11, kind: 'commercial', other_kind: '', number: '0012-0040', rt_serial: 'RT1', needs_confirmation: false,
-      certifies: true, retail_sales_count: 1, retail_sales_amount: '18.00' }
-    server([[/^GET \/fiscal-documents\/\?/, { count: 2, results: [counter, { ...counter, id: 12, number: '0012-0041', retail_sales_count: 0 }] }]])
+      certifies: true, retail_sales_count: 0, retail_sales_amount: '0.00', retail_sale_id: 31, issued_on: '2026-11-19', sold_on: '2026-11-18' }
+    server([[/^GET \/fiscal-documents\/\?/, { count: 2, results: [counter, { ...counter, id: 12, number: '0012-0041', retail_sale_id: null, sold_on: null }] }]])
     render(
       <UiProvider env="test">
         <MemoryRouter initialEntries={['/credits']}>
