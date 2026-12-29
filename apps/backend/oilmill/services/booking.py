@@ -1390,7 +1390,12 @@ def _attach_partita(booking, *, actor):
                 return _convert(booking, held, actor=actor), None
         return None, {"code": exc.code}
     booking.refresh_from_db()
-    return (ticket, None) if booking.status == B.STATUS_CONVERTED else (None, None)
+    if booking.status == B.STATUS_CONVERTED:
+        return ticket, None
+    # the deliveries joined an existing partita (same day): the booking follows it, as it follows a new one
+    joined = QueueTicket.objects.select_for_update(of=("self",)).filter(pk=ticket.pk, booking__isnull=True,
+                                                                         status__in=WAITING).first()
+    return (_convert(booking, joined, actor=actor), None) if joined is not None else (None, None)
 
 
 def _attachable(customer_id) -> bool:
