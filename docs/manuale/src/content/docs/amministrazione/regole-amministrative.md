@@ -138,7 +138,7 @@ Formato del lotto, limiti del confezionato, densità del TL e chiusura delle ric
 
 ## Registro SIAN
 
-Chi conferma le registrazioni, i quattro occhi, i controlli e l'esportazione. Nessuna registrazione parte senza la conferma di chi ha il permesso della regola **Chi conferma** (per default gli amministratori). Funzione: [Registro SIAN](/manuale/funzioni/sian/registro/).
+Chi conferma le registrazioni, i quattro occhi, le scadenze, la tolleranza dell'olio misurato, i controlli e l'esportazione. Nessuna registrazione parte senza la conferma di chi ha il permesso della regola **Chi conferma** (per default gli amministratori). Funzione: [Registro SIAN](/manuale/funzioni/sian/registro/).
 
 | Campo | Default | Cosa decide |
 |---|---|---|
@@ -147,6 +147,7 @@ Chi conferma le registrazioni, i quattro occhi, i controlli e l'esportazione. Ne
 | **Quattro occhi sulle rettifiche di righe già inviate** | acceso | |
 | **Giorni di preavviso** | 2 | Da 0 a 30: le righe che scadono entro questi giorni sono «in scadenza». Il termine di registrazione è quello della soglia di legge (6 giorni, o 7 senza banda larga). |
 | **Inizio del registro** | vuoto | Nessuna bozza per i fatti precedenti. Vuoto: tutti. |
+| **Tolleranza** (riquadro **Olio misurato**) | 0 % | Da 0 a 100, al massimo 2 decimali. Dopo una correzione dell'olio la riga del registro mostra **misurato ≠ registrato** se lo scostamento dall'olio misurato supera la tolleranza. Con 0 ogni correzione mostra il segnale. Serve solo a segnalare: non blocca la conferma né il file. Vedi [Olio misurato e olio registrato](/manuale/funzioni/sian/registro/#olio-misurato-e-olio-registrato). |
 | Controlli | per controllo | I controlli di integrità sono fissi; gli altri si configurano come blocco o avviso. |
 | **Formato del file** | `provisional_csv_v0` | Il formato provvisorio, finché non arriva il tracciato ufficiale. |
 | **Codice dello stabilimento** | vuoto | Lettere, cifre, `-` `/` `_`; al massimo 20. |

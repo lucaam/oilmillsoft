@@ -41,7 +41,7 @@ Ogni controllo è un **Blocco** o un **Avviso**:
 3. Per sapere cosa verifica un controllo, passa con il mouse sopra l'icona **Cosa verifica il
    controllo** accanto al nome: la spiegazione compare in un riquadro.
 4. Se il controllo ha il pulsante che lo risolve, premilo: **Imposta il codice soggetto**, **Usa il
-   codice ...** oppure **Apri le botti**.
+   codice ...**, **Apri le botti** oppure **Apri la coda**.
 
 Sotto, **Controlli superati: N** elenca i controlli passati. La stessa icona compare accanto a ogni
 avviso da accettare nella finestra di conferma. La spiegazione nell'icona è breve e senza le fonti:
@@ -78,7 +78,7 @@ SIAN**, sezione **Controlli**.
 | **Quadratura TL/T9** | Blocco | I litri restituiti con i T9 di un lotto non superano i litri confezionati del suo TL |
 | **CUAA del soggetto** | Blocco | Il cliente conto terzi ha un CUAA effettivo (CUAA, codice fiscale o partita IVA). Una G3 o G4 della sansa ha il codice soggetto SIAN della ditta. Le controparti del conto proprio (A1-A3, C0-C2, S1-S3, S5) hanno il codice soggetto |
 | **Codice SIAN della botte** | Blocco | La botte, e quella di destinazione, ha il codice SIAN dove il codice dell'operazione la richiede |
-| **Nessuna correzione dell'olio in attesa** | Blocco | Sulla partita non c'è una correzione dell'olio in attesa della seconda conferma. Si ripete all'esportazione |
+| **Correzioni dell'olio della partita** | Blocco | Sulla partita non c'è una correzione dell'olio in attesa della seconda conferma. Si ripete all'esportazione. Se non è superato, il controllo dice "Si conferma o si annulla dalla partita nella coda." e ha **Apri la coda** |
 | **Documento giustificativo** | Secondo il codice | Il documento con il numero, oppure **Vedasi note** con le note. Blocco per il T9 e il C9; avviso per T6, C4, T0A, T0B, per le uscite di sansa con documento di trasporto e per gli acquisti e le vendite del conto proprio. Il T6 della molenda vuole nelle note il riferimento alla fattura d'acquisto (guida SIAN v6 p. 82) |
 | **Campi DOP/IGP** | Avviso | Una partita DOP/IGP ha i suoi campi: data e ora della raccolta e della molitura, annata; per il confezionato capacità e serie dei contrassegni; il certificato una volta certificata (guida SIAN v6 §11.2). Quali siano obbligatori dipende dal disciplinare: per questo è un avviso |
 | **Bozze più vecchie non inviate** | Avviso | Ci sono bozze più vecchie non inviate per la stessa botte e lo stesso proprietario: il registro va tenuto in ordine cronologico (DM 23/12/2013 art. 5 c. 4) |
@@ -124,9 +124,12 @@ indica il codice SIAN della botte (vedi [Botti](/manuale/funzioni/molitura/botti
 **Codice da scegliere**. Scegli il **Codice dell'operazione** nei campi modificabili, oppure premi
 **Usa il codice ...** per il codice suggerito, e salva con il motivo.
 
-**Blocco "Nessuna correzione dell'olio in attesa".** Sulla partita c'è una correzione dell'olio
-in attesa: un secondo utente la conferma o la respinge, poi la riga si conferma o entra nel file
-(vedi [Molitura](/manuale/funzioni/molitura/molitura/)).
+**Blocco "Correzioni dell'olio della partita": "Una correzione dell'olio della partita è in attesa
+di approvazione."** Sulla partita c'è una correzione dell'olio in attesa della seconda conferma.
+Premi **Apri la coda**: sulla card della partita un secondo utente conferma o respinge la
+correzione, oppure chi l'ha chiesta la annulla (vedi
+[Molitura](/manuale/funzioni/molitura/molitura/#confermare-o-respingere-una-correzione)). Poi premi
+di nuovo **Verifica** e conferma la riga, oppure genera di nuovo il file.
 
 **Avviso "Documento giustificativo" sul T6 della molenda: "Nelle note manca il riferimento alla
 fattura d'acquisto dell'olio ceduto".** Scrivi nelle **Note** numero e data della fattura

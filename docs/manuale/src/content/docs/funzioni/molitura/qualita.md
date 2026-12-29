@@ -413,8 +413,8 @@ gli amministratori impostano:
 
 | Campo | Valori | Default |
 |---|---|---|
-| **Extra vergine e vergine senza analisi** | **Blocca**, **Chiedi una conferma** | **Blocca**. Vale per la classificazione e anche per la categoria scritta in una bozza SIAN di T0A, T0B o C4 (vedi [Registro SIAN](/manuale/funzioni/sian/registro/)) |
-| **Lampante senza analisi** | **Blocca**, **Chiedi una conferma** | **Chiedi una conferma** |
+| **Extra vergine e vergine senza analisi** | **Blocca**, **Chiedi una conferma** | **Blocca**. Vale per la classificazione e anche per la categoria di una bozza SIAN di T0A, T0B o C4: con **Blocca** la bozza non offre l'extravergine e il vergine, e l'olio resta in attesa di classificazione (vedi [Registro SIAN](/manuale/funzioni/sian/registro/#la-categoria-dellolio-molito)) |
+| **Lampante senza analisi** | **Blocca**, **Chiedi una conferma** | **Chiedi una conferma**. Con **Blocca** anche la bozza SIAN di T0A, T0B o C4 non offre il lampante |
 | **Campione della botte precedente a un carico** | **Blocca**, **Chiedi una conferma** | **Blocca** |
 | **Campione della partita in una botte con altri carichi** | **Blocca**, **Chiedi una conferma** | **Chiedi una conferma** |
 | **Parametro chimico mancante nell'analisi** | **Blocca**, **Chiedi una conferma** | **Chiedi una conferma** |
