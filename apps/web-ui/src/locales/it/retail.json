@@ -114,7 +114,8 @@
       "discard": "Scarta la bozza",
       "pending_title": "Confermare senza il documento commerciale?",
       "pending_confirm": "Conferma senza documento",
-      "pending_body": "Finché non registri il documento commerciale la vendita resta tra i punti da riconciliare."
+      "pending_body": "Finché non registri il documento commerciale la vendita resta tra i punti da riconciliare.",
+      "category_pending": "In attesa di classificazione"
     },
     "sales": {
       "load_failed": "Impossibile caricare le vendite",
@@ -263,7 +264,8 @@
       "product_is_waste": "Il sottoprodotto è classificato come rifiuto.",
       "product_unverified": "Il sottoprodotto non è verificato (art. 184-bis).",
       "sale_invoiced": "La vendita ha una fattura elettronica: eliminala (bozza) o stornala con una nota di credito prima.",
-      "bulk_to_consumer_forbidden": "Lo sfuso non si vende al consumatore finale (Reg. UE 2022/2104 art. 4)."
+      "bulk_to_consumer_forbidden": "Lo sfuso non si vende al consumatore finale (Reg. UE 2022/2104 art. 4).",
+      "category_unclassified_sale": "Il lotto {{lot_code}} è in attesa di classificazione: non si vende finché non è classificato."
     },
     "warnings": {
       "RETAIL_WITHOUT_RT_DOCUMENT": "Vendita senza documento commerciale: registralo appena emesso.",

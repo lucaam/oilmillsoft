@@ -114,7 +114,8 @@
       "discard": "Discard the draft",
       "pending_title": "Confirm without the commercial document?",
       "pending_confirm": "Confirm without document",
-      "pending_body": "Until you record the commercial document the sale stays among the items to reconcile."
+      "pending_body": "Until you record the commercial document the sale stays among the items to reconcile.",
+      "category_pending": "Awaiting classification"
     },
     "sales": {
       "load_failed": "Could not load the sales",
@@ -263,7 +264,8 @@
       "product_is_waste": "The by-product is classified as waste.",
       "product_unverified": "The by-product is not verified (art. 184-bis).",
       "sale_invoiced": "The sale has an e-invoice: delete it (a draft) or reverse it with a credit note first.",
-      "bulk_to_consumer_forbidden": "Bulk oil is not sold to the final consumer (Reg. EU 2022/2104 art. 4)."
+      "bulk_to_consumer_forbidden": "Bulk oil is not sold to the final consumer (Reg. EU 2022/2104 art. 4).",
+      "category_unclassified_sale": "Lot {{lot_code}} is awaiting classification: it is not sold until it is classified."
     },
     "warnings": {
       "RETAIL_WITHOUT_RT_DOCUMENT": "Sale without a commercial document: record it as soon as it is issued.",

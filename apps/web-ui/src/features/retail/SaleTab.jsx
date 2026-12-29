@@ -28,6 +28,8 @@ import RetryButton from '../einvoicing/RetryButton'
 
 // the price of a line as the server computes it (lineCents): unit price, rate, VAT included
 const priceOf = (row) => ({ unit_gross: row.unit_gross, unit_price: row.unit_price, vat_rate: row.vat_rate, vat_included: row.vat_included })
+// a lot still to classify is never sold to a consumer (its returns still are taken back)
+const unclassified = (row) => row.run?.category === 'pending'
 
 // The warnings of an answer of the counter, to read before going on: they stay until the next step.
 export function Warnings({ warnings, testSubj, title }) {
@@ -156,6 +158,7 @@ export default function SaleTab({ user }) {
   const needsNote = toConfirm.some((warning) => warning.code === 'cash_split_suspect')
 
   const add = (row) => {
+    if (unclassified(row)) return
     const price = priceOf(row)
     const entry = row.byproduct
       ? { byproduct_id: row.byproduct.id, label: row.byproduct.name, ...price, available: row.available_units }
@@ -253,7 +256,7 @@ export default function SaleTab({ user }) {
   }
 
   const addButton = (row) => (
-    <ActionIcon variant="light" aria-label={t('retail.sale.add')} onClick={() => add(row)} disabled={Boolean(draft)} data-test-subj={`retail-add-${row.key}`}>
+    <ActionIcon variant="light" aria-label={t('retail.sale.add')} onClick={() => add(row)} disabled={Boolean(draft) || unclassified(row)} data-test-subj={`retail-add-${row.key}`}>
       <IconPlus size={20} />
     </ActionIcon>
   )
@@ -262,6 +265,7 @@ export default function SaleTab({ user }) {
       <Group gap={6} wrap="wrap" data-test-subj={`retail-product-${row.key}`}>
         <Text size="sm" fw={700}>{article.name}</Text>
         {article.format?.code && <StatusBadge variant="outline" size="sm">{article.format.code}</StatusBadge>}
+        {unclassified(row) && <StatusBadge tone="warning" size="sm">{t('retail.sale.category_pending')}</StatusBadge>}
       </Group>
     ) },
     { field: 'run', name: t('retail.sale.lot'), render: (run) => `${run.lot_code}${run.best_before ? ` · ${t('retail.sale.tmc', { date: formatDateTime(run.best_before, { dateStyle: 'short' }) })}` : ''}` },

@@ -6,11 +6,14 @@ vi.mock('../../../ui/CustomerPicker', () => ({
   default: ({ onChange, disabled, 'data-test-subj': subj }) => <button type="button" disabled={disabled} data-test-subj={subj} onClick={() => onChange(7)}>pick</button>,
 }))
 
+import i18n from '../../../i18n'
+import { ApiError } from '../../../lib/api'
 import { renderUi } from '../../../test/renderUi'
 import SaleTab from '../SaleTab'
+import { retailErrorText } from '../retailModel'
 
 // A sale of the counter is priced for its customer: a member pays the member's price, which the
-// catalogue gives for the customer chosen.
+// catalogue gives for the customer chosen; a lot still to classify is never sold.
 const office = { id: 3, role: 'office' }
 const response = (body, status = 200) => ({ ok: status < 400, status, headers: new Headers(), json: async () => body })
 const ARTICLE = { id: 4, code: 'EVO075', name: 'Olio del Frantoio', category: 'evo', format: { id: 7, code: 'BOT075' } }
@@ -58,5 +61,25 @@ describe('a sale to a member', () => {
     expect(requests.find((request) => request.method === 'POST').body).toMatchObject({
       lines: [{ article_id: 4, run_id: 11, units: 2 }], customer_id: 7, amount_cash: '20.00', amount_electronic: '0.00', amount_not_collected: '0.00',
     })
+  })
+})
+
+describe('a lot still to classify', () => {
+  it('is shown as such and cannot be added', async () => {
+    server([
+      [/^GET \/retail\/catalogue\/$/, catalogue([row(12, { ...RUN, id: 12, lot_code: 'L26-0005', category: 'pending' }), row(12)])],
+      [/^GET \/retail\/rt-status\//, { last_document: null }],
+    ])
+    renderUi(<SaleTab user={office} />)
+    expect(await screen.findByTestId('retail-product-4-12')).toHaveTextContent('In attesa di classificazione')
+    expect(screen.getByTestId('retail-add-4-12')).toBeDisabled()
+    expect(screen.getByTestId('retail-add-4-11')).not.toBeDisabled()
+    expect(screen.getByTestId('retail-product-4-11')).not.toHaveTextContent('In attesa di classificazione')
+  })
+
+  it('is refused by the server with its own words', async () => {
+    await i18n.changeLanguage('it')
+    const error = new ApiError('Il lotto è in attesa di classificazione.', 409, { code: 'category_unclassified_sale', lot_code: 'L26-0005' })
+    expect(retailErrorText(i18n.t, error, 'retail.sale.draft_failed')).toBe('Il lotto L26-0005 è in attesa di classificazione: non si vende finché non è classificato.')
   })
 })
