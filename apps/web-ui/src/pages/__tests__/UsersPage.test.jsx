@@ -33,8 +33,8 @@ afterEach(() => {
 const renderPage = (user = { role: 'admin', username: 'e2e.admin' }) => renderUi(<UsersPage user={user} />, { route: '/users' })
 
 const row = (username) => screen.findByTestId(`users-row-${username}`)
-// the ⋯ of a row: the shared table's menu, or EUI's collapsed actions
-const openRowMenu = (target) => fireEvent.click(within(target).getAllByTestId(/^(data-table-row-menu|euiCollapsedItemActionsButton)$/)[0])
+// the ⋯ of a row
+const openRowMenu = (target) => fireEvent.click(within(target).getAllByTestId('data-table-row-menu')[0])
 
 describe('UsersPage', () => {
   it('changes a role only from the modal, after naming the change, and registers the undo after the answer', async () => {

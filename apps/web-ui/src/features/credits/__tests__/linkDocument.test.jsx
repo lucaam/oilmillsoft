@@ -74,7 +74,7 @@ describe('LinkDocumentFlyout', () => {
     open({ onLinked })
     fireEvent.click(screen.getByLabelText('Collega documento esistente'))
     const combo = await screen.findByTestId('recon-link-existing')
-    fireEvent.click(combo.querySelector('[data-test-subj="comboBoxToggleListButton"]') || combo)
+    fireEvent.click(combo)
     fireEvent.click(await screen.findByText(/FT 9/))
     fireEvent.click(screen.getByTestId('recon-link-save'))
     expect(await screen.findByTestId('recon-link-error')).toHaveTextContent('Documento già usato.')

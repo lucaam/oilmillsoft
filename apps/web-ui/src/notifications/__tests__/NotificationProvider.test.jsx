@@ -137,7 +137,7 @@ describe('NotificationProvider staff channel (/ws/staff/)', () => {
       { event: 'oil_correction.requested', channel: 'staff', id: 5, batch_id: 31, ticket_id: 11, status: 'pending', actor_id: 9 },
       { event: 'credit.overdue', channel: 'staff', count: 3 },
     ])
-    expect(document.querySelector('.euiToast')).toBeNull()
+    expect(document.querySelector('[data-test-subj="toast"]')).toBeNull()
     expect(container.querySelector('[data-test-subj="child"]')).toBeInTheDocument()
     changed.stop()
     unmount()
@@ -271,7 +271,7 @@ describe('NotificationProvider office toasts (WP-NOT)', () => {
     send({ event: 'oil_correction.requested', id: 5, batch_id: 31, ticket_id: 11 })
     send({ event: 'credit.updated', id: 4 })
     send({ event: 'credit.overdue', count: 2, actor_id: 3 })
-    expect(document.querySelector('.euiToast')).toBeNull()
+    expect(document.querySelector('[data-test-subj="toast"]')).toBeNull()
     expect(changed).toEqual(['oil_correction.requested', 'credit.updated', 'credit.overdue']) // the pages still refresh
     window.removeEventListener(DATA_CHANGED_EVENT, listener)
     unmount()
