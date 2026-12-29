@@ -3,11 +3,11 @@
 
 from django.http import HttpResponse
 from django.utils.http import content_disposition_header
-from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from ..permissions import STAFF, roles_required
 from ..services import archive
+from .common import error_response
 
 
 def no_store(response):
@@ -36,5 +36,5 @@ class ProtectedFileView(APIView):
     def get(self, request, **kwargs):
         protected_file = self.get_file(request, **kwargs)
         if protected_file is None:
-            return no_store(Response({"detail": "File non trovato.", "code": "not_found"}, status=404))
+            return no_store(error_response("File non trovato.", code="not_found", http_status=404))
         return file_response(protected_file, actor=request.user)

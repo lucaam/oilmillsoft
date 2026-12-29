@@ -16,7 +16,7 @@ from rest_framework.views import APIView
 from ..idempotency import idempotent
 from ..models import Campaign, ReconciliationItem
 from ..permissions import ADMINS, STAFF, policy_role_set, policy_roles, roles_required, user_role
-from ..services import reconciliation, reconciliation_sian
+from ..services import reconciliation
 from ..services.audit import record as audit
 from ..services.common import iso, text
 from ..services.credits import CreditError, parse_day
@@ -77,7 +77,7 @@ class PartiteView(APIView):
         response = paginate(self, request, queryset, reconciliation.partite_rows)
         campaign = filters["campaign"]
         response.data.update({
-            "sian_available": reconciliation_sian.AVAILABLE,
+            "sian_available": True,
             "campaign": {"id": campaign.id, "label": campaign.label},
             "campaigns": [{"id": item.id, "label": item.label} for item in Campaign.objects.order_by("-start_date")],
         })
@@ -222,7 +222,7 @@ class ItemsView(APIView):
         sian_confirm = role in policy_role_set("sian_confirm_roles")
         response = paginate_rows(self, request, queryset, lambda item: _item_payload(
             item, can_close=can_close, admin=admin, sian_confirm=sian_confirm))
-        response.data.update({"sian_available": reconciliation_sian.AVAILABLE, "can_close": can_close})
+        response.data.update({"sian_available": True, "can_close": can_close})
         return response
 
 

@@ -128,8 +128,7 @@ class QueueTicketViewSet(StaffSummariesViewMixin, mixins.ListModelMixin, mixins.
             return None, Response(exc.as_dict(), status=exc.status)
         except PartitaError as exc:
             if exc.status != status.HTTP_400_BAD_REQUEST:  # a conflict (charges_closed)
-                return None, Response({"detail": str(exc), "code": exc.code, "queue_ticket_id": exc.queue_ticket_id},
-                                      status=exc.status)
+                return None, error_response(str(exc), code=exc.code, http_status=exc.status, queue_ticket_id=exc.queue_ticket_id)
             return None, error_response(str(exc), "invalid_partita")
         except oil_service.OilError as exc:
             return None, _oil_error(exc)
@@ -262,7 +261,7 @@ class QueueTicketViewSet(StaffSummariesViewMixin, mixins.ListModelMixin, mixins.
                 return error_response("La partita indicata non è valida.", "invalid_request", field="ticket_id")
             event = queue_service.latest_undoable_event(ticket_id)
             if event is None:
-                return Response({"detail": "Nessun evento coda annullabile trovato per questo ticket.", "code": "not_found"}, status=status.HTTP_404_NOT_FOUND)
+                return error_response("Nessun evento coda annullabile trovato per questo ticket.", code="not_found", http_status=status.HTTP_404_NOT_FOUND)
             event_id = event.id
         detail, error = self._queue_call(queue_service.undo, event_id, actor=request.user)
         return error or Response({"detail": detail})

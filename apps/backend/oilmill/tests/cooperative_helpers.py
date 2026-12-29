@@ -10,9 +10,9 @@ from django.apps import apps as django_apps
 
 from oilmill.models import OliveIntake
 from oilmill.services import cooperative, cooperative_settlement, weighings
-from oilmill.tests import whp_helpers
+from oilmill.tests import own_account_helpers
 from oilmill.tests.factories import UserFactory, WeighingFactory
-from oilmill.tests.whp_helpers import NOW, TODAY, own_weighing, policy, supplier
+from oilmill.tests.own_account_helpers import NOW, TODAY, own_weighing, policy, supplier
 
 D = Decimal
 SEED = importlib.import_module("oilmill.migrations.0122_whc_seed_member_series_withholding")
@@ -23,7 +23,7 @@ ADMITTED = TODAY - timedelta(days=200)
 
 
 def setup(monkeypatch, *, mode="on"):
-    whp_helpers.setup(monkeypatch)
+    own_account_helpers.setup(monkeypatch)
     SEED.seed(django_apps, None)
     FIX_SEED.seed(django_apps, None)
     policy(cooperative_mode=mode)

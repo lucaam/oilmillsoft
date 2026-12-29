@@ -287,17 +287,22 @@ originale.
 
 Per questo, nella riga del documento di una vendita al banco confermata, accanto a **Storna** c'è
 **Annulla dal banco**. Il pulsante apre la scheda **Vendite** del Banco sul giorno del documento:
-lì annulla la vendita con **Annulla**, o registra il reso con **Reso**, sulla sua riga. Passandoci
-sopra il puntatore compare "Il documento è di una vendita al banco: annullo e reso si registrano dal
-Banco, che riprende anche la merce.".
+lì annulla la vendita con **Annulla**, o registra il reso con **Reso**, sulla sua riga. Se il
+documento è stato registrato in un giorno successivo alla vendita, la vendita non è in quell'elenco:
+scegli il **Giorno** della vendita. Passandoci sopra il puntatore compare "Il documento è di una
+vendita al banco: annullo e reso si registrano dal Banco, che riprende anche la merce.".
 
 **Storna** su quel documento serve solo per un documento registrato male: la finestra offre solo
 **Errore di inserimento** e dice "Solo per un documento registrato male: lo scontrino stampato resta
 valido e la vendita torna «documento da registrare». Per annullare la vendita usa «Annulla dal
-banco».". Dopo lo storno registra il documento giusto dal Banco con **Registra documento** (vedi
-[Banco](/manuale/funzioni/vendite/banco/)).
+banco».". Dopo lo storno la vendita resta confermata, con le sue confezioni scaricate e la sua riga
+S0, e nella scheda **Vendite** del Banco torna ad avere **Registra documento**: registra da lì il
+documento giusto (vedi
+[Registrare il documento emesso dopo](/manuale/funzioni/vendite/banco/#registrare-il-documento-emesso-dopo)).
+Anche il server accetta per quel documento solo l'errore di inserimento: l'annullamento fiscale di
+una vendita al banco si fa dal Banco.
 
-<!-- DA VERIFICARE: «Storna» sugli scontrini del banco solo per un errore di inserimento è una scelta provvisoria dell'integratore (refactor/web-ui-int a01a370f), da confermare con il titolare. -->
+<!-- DA VERIFICARE: scelta provvisoria, del coordinatore e non del titolare: sul documento di una vendita al banco «Storna» offre solo l'errore di inserimento (UI, FiscalDocumentsTab.jsx:395) e il server rifiuta l'annullamento fiscale con 409 use_source_action, mentre l'errore di inserimento rimette la vendita «documento da registrare» (services/credits.py:1507-1544). Da confermare con il titolare. -->
 
 <!-- screenshot: credits-storno-documento | /credits?tab=documents | admin | La finestra di storno di un documento con il tipo di storno e il documento rettificativo -->
 
@@ -336,7 +341,7 @@ aperta al commercialista.
 
 ### Fattura, documento commerciale, esonero
 
-Le specifiche del programma riportano queste regole:
+Il programma segue queste regole:
 - **Fattura**: va emessa entro 12 giorni dall'effettuazione. Per i servizi resi nello stesso mese
   allo stesso cliente si può emettere una sola fattura differita entro il 15 del mese successivo (DPR 633/72
   art. 21 c. 4; dal 1/1/2027 TU IVA art. 72). Tra soggetti stabiliti in Italia la fattura è
@@ -348,8 +353,8 @@ Le specifiche del programma riportano queste regole:
   entrate con il registratore telematico (D.Lgs. 127/2015 art. 2; dal 1/1/2027 TU IVA art. 82). Il
   programma non trasmette nulla: lo fa il registratore. Se la molitura per i privati rientri in
   questo caso, o richieda la fattura, è una domanda aperta al commercialista.
-- **Operazione esonerata**: le specifiche citano gli esoneri dall'obbligo di certificazione del
-  DPR 696/1996 art. 2 come domanda al commercialista. Usa il sottotipo solo per i casi che il
+- **Operazione esonerata**: gli esoneri dall'obbligo di certificazione del DPR 696/1996 art. 2
+  sono una domanda al commercialista. Usa il sottotipo solo per i casi che il
   commercialista ti ha indicato.
   <!-- DA VERIFICARE: nessuna specifica dice quali operazioni vanno registrate con il sottotipo "Operazione esonerata" (amministrazione-revisione-ondata-e.md C3 lo introduce senza esempi; amministrazione-parere-ondata-f.md cita il DPR 696/1996 art. 2 solo per il nocciolino). -->
 - **Produttori agricoli esonerati**: un produttore agricolo con un volume d'affari dell'anno
@@ -421,7 +426,7 @@ gli amministratori decidono anche:
 
 ### Da confermare col commercialista
 
-Le specifiche lasciano aperte queste domande, che il titolare deve girare al commercialista:
+Restano aperte queste domande, che il titolare deve girare al commercialista:
 - molitura per i privati: fattura elettronica o documento commerciale (art. 22);
 - aliquota IVA della molitura: il programma usa il 4 % come default, l'aliquota dell'olio;
 - molenda come permuta: valore normale, documenti, autofattura dell'esonerato;

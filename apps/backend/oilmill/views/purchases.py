@@ -3,7 +3,7 @@ partite, bulk oil bought and sold, suppliers' documents and payments. The staff 
 counterparty; the audit and the events never do.
 """
 
-from datetime import date, timedelta
+from datetime import timedelta
 from decimal import Decimal
 
 from django.db.models import DecimalField, OuterRef, Q, Subquery, Sum, Value
@@ -30,9 +30,9 @@ from ..models import (
 from ..permissions import STAFF, capability, has_capability, policy_roles
 from ..services import bulk_oil, cooperative, credits, purchases
 from ..services.common import day_iso, iso, local_day, start_of, text
-from ..services.purchases import PurchaseError, kg_text, price_text
+from ..services.purchases import kg_text, price_text
 from .archive import ProtectedFileView
-from .common import file_ref, flag, form_body, int_param, paginate_rows, row_or_404
+from .common import date_param, file_ref, flag, form_body, int_param, paginate_rows, row_or_404
 from .policy_sections import section_view
 
 WRITE = capability("purchases.write")
@@ -44,16 +44,6 @@ JSON_FIELDS = frozenset({"intake_ids", "oil_purchase_ids"})
 def _upload(request):
     files = getattr(request, "FILES", None)
     return files.get("file") if files else None
-
-
-def _date_param(request, name):
-    value = request.query_params.get(name)
-    if value in (None, ""):
-        return None
-    try:
-        return date.fromisoformat(value)
-    except ValueError:
-        raise PurchaseError(400, "invalid_date", f"Data non valida (AAAA-MM-GG): {name}.", field=name) from None
 
 
 def _party(customer):
@@ -268,7 +258,7 @@ class ContractsView(APIView):
         subject = request.query_params.get("subject")
         if subject:
             queryset = queryset.filter(subject=subject)
-        active_on = _date_param(request, "active_on")
+        active_on = date_param(request, "active_on")
         if active_on:
             queryset = queryset.filter(start_date__lte=active_on, end_date__gte=active_on)
         if not flag(request, "include_voided"):
@@ -379,7 +369,7 @@ class IntakesView(APIView):
             queryset = queryset.filter(weighing__queue_ticket_id=ticket)
         if flag(request, "free"):
             queryset = queryset.filter(weighing__queue_ticket__isnull=True)
-        date_from, date_to = _date_param(request, "date_from"), _date_param(request, "date_to")
+        date_from, date_to = date_param(request, "date_from"), date_param(request, "date_to")
         if date_from:
             queryset = queryset.filter(received_at__gte=start_of(date_from))
         if date_to:

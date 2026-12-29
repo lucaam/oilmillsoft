@@ -13,6 +13,7 @@ from django.utils import timezone
 
 from oilmill.models import AuditEvent, OilClassification
 from oilmill.services import quality
+from oilmill.services.quality_common import QualityError
 from oilmill.services.sian import SianError, classifications
 from oilmill.tests import quality_helpers as qh
 from oilmill.tests import sian_helpers as sh
@@ -323,7 +324,7 @@ def test_q3_a_partita_loaded_on_oil_already_in_the_tank_is_not_representative():
     analysis, _w = quality.create_analysis({"sample_id": sample.id, "report_number": "80/26", "report_date": sh.TODAY.isoformat(),
                                             "laboratory_id": LaboratoryFactory().id, "panel_id": TastingPanelFactory().id,
                                             **qh.EVO_AT_LIMIT}, actor=None)
-    with pytest.raises(SianError) as asked:
+    with pytest.raises(QualityError) as asked:
         classifications.record(body(tank, customer, analysis_id=analysis.id), actor=None)
     assert asked.value.code == "confirmation_required"
     (warning,) = asked.value.extra["warnings"]

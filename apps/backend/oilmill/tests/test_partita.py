@@ -148,9 +148,9 @@ from datetime import datetime, time  # noqa: E402
 from oilmill.models import AppConfiguration, AuditEvent, Campaign  # noqa: E402
 from oilmill.services import queue as queue_service  # noqa: E402
 from oilmill.services import weighings as weighings_service  # noqa: E402
-from oilmill.tests.adm2_helpers import login, post  # noqa: E402
 from oilmill.tests.factories import SianOperationFactory  # noqa: E402
 from oilmill.tests.lock_helpers import interleave  # noqa: E402
+from oilmill.tests.stock_helpers import login, post  # noqa: E402
 
 D = Decimal
 Q = QueueTicket

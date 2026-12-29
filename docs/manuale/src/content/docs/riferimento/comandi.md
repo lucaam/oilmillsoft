@@ -36,6 +36,7 @@ I sorgenti sono in `apps/backend/oilmill/management/commands/`.
 | `generate_vapid_keys` | `generate_vapid_keys` | Stampa una coppia nuova di chiavi VAPID per le notifiche push, come le due righe del `.env`. |
 | `first_run_setup` | `first_run_setup` | Finché non esiste un account di persona, stampa il codice per creare il primo superuser. Gira a ogni avvio. |
 | `purge_audit_events` | `purge_audit_events` | Cancella gli eventi di audit tecnici oltre la conservazione impostata. |
+| `purge_regulatory_audit` | `purge_regulatory_audit --older-than-years N [--yes]` | Conta, e con `--yes` cancella, gli eventi di audit normativi più vecchi di N anni solari interi, con N almeno 10. |
 | `unlock_login` | `unlock_login <username>` | Azzera il contatore generale delle password sbagliate di un utente. |
 | `weighing_duplicates` | `weighing_duplicates [--resolve] [--scale-window SECONDI]` | Elenca le pesate doppie; con `--resolve` cancella le copie sicure. |
 
@@ -132,6 +133,31 @@ Gli eventi normativi non li tocca. Con `0`:
 `Retention unlimited (audit_history_days=0): nothing purged.`; altrimenti
 `Purged <n> technical audit events older than <data>`. Lo stesso lavoro lo fa ogni notte alle 3:15
 il servizio `beat`.
+
+### purge_regulatory_audit
+
+Gli eventi normativi non hanno una pulizia automatica. Questo comando li cancella a mano, solo
+quelli di almeno 10 anni solari interi prima ([quali sono](/manuale/funzioni/controllo/registro-attivita/#conservazione)).
+Gli eventi tecnici non li tocca.
+
+```sh
+docker compose exec backend python manage.py purge_regulatory_audit --older-than-years 10
+docker compose exec backend python manage.py purge_regulatory_audit --older-than-years 10 --yes
+```
+
+| Opzione | Default | Effetto |
+|---|---|---|
+| `--older-than-years N` | nessuno: obbligatoria | Quanti anni solari interi tenere prima dell'anno in corso: si cancellano gli eventi fino al 31/12 dell'anno in corso − N − 1. Con 10 nel 2026, gli eventi fino al 31/12/2015. Sotto 10 il comando si ferma con `--older-than-years must be at least 10.` |
+| `--yes` | spento | Cancella gli eventi. Senza, li conta e non cancella nulla. |
+
+- Senza `--yes`: `<n> regulatory audit events before <data>: none deleted (add --yes to delete them).`,
+  con `<data>` il primo giorno che resta (`2016-01-01` con 10 nel 2026).
+- Con `--yes`: `Deleted <n> regulatory audit events before <data>.` La cancellazione scrive a sua
+  volta l'evento di audit `audit.regulatory_purged`, normativo, con il numero di eventi cancellati,
+  gli anni e la data; nel **Registro attività** compare con operatore "—".
+- Il limite di 10 anni è quello dell'art. 2220 del Codice civile per le scritture contabili. Se e
+  quando cancellare lo decide il titolare. Prima fai un backup: gli eventi cancellati si
+  recuperano solo da lì.
 
 ### unlock_login
 
@@ -280,5 +306,5 @@ opzioni hanno un default da variabile d'ambiente, impostata dal compose
 | `--backend-url` | `BACKEND_URL` | `http://backend:8010` |
 | `--state-file` | `INGEST_STATE_FILE` | `./data/state/forklift_offset.json` |
 | `--poll-seconds` | `INGEST_POLL_SECONDS` | `2` |
-| `--batch-size` | `INGEST_BATCH_SIZE` | `100` |
+| `--batch-size` | `INGEST_BATCH_SIZE` | `100`; da 1 a 500, un valore più alto vale 500 |
 | (chiave del dispositivo) | `INGEST_DEVICE_TOKEN` | nessuno: obbligatoria |

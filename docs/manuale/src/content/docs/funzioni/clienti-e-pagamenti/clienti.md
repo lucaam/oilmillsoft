@@ -207,7 +207,7 @@ riquadri leggono i dati salvati: cambiano dopo il salvataggio, non mentre scrivi
 |---|---|---|
 | **codice fiscale o partita IVA** | **Da correggere** | mancano sia il codice fiscale sia la partita IVA |
 | **indirizzo** | **Da correggere** | manca la via |
-| **codice fiscale non valido** | **Da correggere** | per l'Italia, il carattere di controllo non torna |
+| **codice fiscale non valido** | **Da correggere** | per l'Italia, il codice di una persona non ha lettere e cifre al loro posto (per esempio la lettera del mese) o il carattere di controllo non torna; quello di 11 cifre di una società non ha la cifra di controllo giusta |
 | **partita IVA non valida** | **Da correggere** | per l'Italia, la cifra di controllo non torna |
 | **nome e cognome non corrispondono al codice fiscale** | **Da correggere** | per una persona, le lettere di cognome e nome, o la data di nascita se indicata, non corrispondono al codice fiscale |
 | **nome**, **cognome** | **Da correggere** | per una persona manca il nome o il cognome |
@@ -324,8 +324,8 @@ cooperativa spenta lo segna l'ufficio dalla scheda del cliente: serve per il pre
 [listino](/manuale/funzioni/clienti-e-pagamenti/listino/).
 
 **Caratteri di controllo.** Al salvataggio il programma controlla solo la lunghezza del codice
-fiscale e della partita IVA. Il carattere di controllo sbagliato non blocca: il cliente finisce in
-**Da correggere**.
+fiscale e della partita IVA. Un codice fiscale con lettere e cifre fuori posto o con il carattere di
+controllo sbagliato non blocca: il cliente finisce in **Da correggere**.
 
 **Doppioni.** Il programma non impedisce due clienti con lo stesso codice fiscale o la stessa
 partita IVA. Prima di creare un cliente cercalo per codice fiscale o partita IVA in **Cerca

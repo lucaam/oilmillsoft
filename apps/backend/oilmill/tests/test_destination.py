@@ -11,8 +11,8 @@ from django.utils import timezone
 from oilmill.models import AppConfiguration, AuditEvent, MillingBatch, TankMovement
 from oilmill.services import queue as queue_service
 from oilmill.services import sian_hooks, stock
-from oilmill.tests.adm2_helpers import ROLES, D, Q, R, balance, login, milled, patch, post, put, t0b, tank
 from oilmill.tests.factories import AdminPolicyFactory, OilCorrectionFactory, OilSettlementFactory, QueueTicketFactory
+from oilmill.tests.stock_helpers import ROLES, D, Q, R, balance, login, milled, patch, post, put, t0b, tank
 
 pytestmark = pytest.mark.django_db
 TM = TankMovement
@@ -21,7 +21,7 @@ TM = TankMovement
 @pytest.fixture(autouse=True)
 def oil_editable_until_the_delivery():
     """These criteria reopen completed millings and edit their oil: the policy ``delivery`` (since
-    the domain review, A4, the default locks the oil at the completion, test_review_compliance.py)."""
+    the domain review, A4, the default locks the oil at the completion, test_compliance_guards.py)."""
     AdminPolicyFactory(oil_edit_lock="delivery")
 
 

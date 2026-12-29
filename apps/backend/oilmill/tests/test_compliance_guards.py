@@ -29,7 +29,7 @@ from oilmill.models import (
     UserProfile,
 )
 from oilmill.services import compliance
-from oilmill.tests import adm2_helpers
+from oilmill.tests import stock_helpers
 from oilmill.tests.factories import (
     AdminPolicyFactory,
     CustomerCampaignProfileFactory,
@@ -112,10 +112,10 @@ def _deliver(client, ticket, **body):
 
 
 def test_a1_the_molenda_without_a_fascicolo_is_confirmed_only_with_a_structured_reason(events):
-    adm2_helpers.price_list()  # molenda at 10 %
-    storage = adm2_helpers.tank()
+    stock_helpers.price_list()  # molenda at 10 %
+    storage = stock_helpers.tank()
     customer = producer(P.FASCICOLO_ABSENT, tax_code=TAX_CODE)
-    ticket, _batch = adm2_helpers.milled(customer=customer)
+    ticket, _batch = stock_helpers.milled(customer=customer)
     office = login(R.ROLE_OFFICE)
 
     asked = _deliver(office, ticket, tank_id=storage.id, acknowledge=["FASCICOLO_NO_SALE"])
@@ -151,9 +151,9 @@ def test_a1_the_molenda_without_a_fascicolo_is_confirmed_only_with_a_structured_
 
 def test_a1_with_the_block_policy_the_molenda_is_refused_and_cash_still_delivers():
     AdminPolicyFactory(self_use_policy=AdminPolicy.SELF_USE_BLOCK)
-    adm2_helpers.price_list()
-    storage = adm2_helpers.tank()
-    ticket, _batch = adm2_helpers.milled(customer=producer(P.FASCICOLO_UNKNOWN))
+    stock_helpers.price_list()
+    storage = stock_helpers.tank()
+    ticket, _batch = stock_helpers.milled(customer=producer(P.FASCICOLO_UNKNOWN))
     office = login(R.ROLE_OFFICE)
     preview = office.get(f"/api/v1/queue-tickets/{ticket.id}/delivery/preview/", {"payment": "oil", "tank_id": storage.id})
     assert (preview.status_code, preview.json()["code"], preview.json()["overridable"]) == (409, "fascicolo_no_sale", False)
@@ -167,9 +167,9 @@ def test_a1_with_the_block_policy_the_molenda_is_refused_and_cash_still_delivers
 
 def test_a1_with_the_warn_policy_an_acknowledgement_is_enough():
     AdminPolicyFactory(self_use_policy=AdminPolicy.SELF_USE_WARN)
-    adm2_helpers.price_list()
-    storage = adm2_helpers.tank()
-    ticket, _batch = adm2_helpers.milled(customer=producer(P.FASCICOLO_ABSENT))
+    stock_helpers.price_list()
+    storage = stock_helpers.tank()
+    ticket, _batch = stock_helpers.milled(customer=producer(P.FASCICOLO_ABSENT))
     office = login(R.ROLE_OFFICE)
     asked = _deliver(office, ticket, tank_id=storage.id)
     (warning,) = [item for item in asked.json()["warnings"] if item["code"] == "FASCICOLO_NO_SALE"]
@@ -201,7 +201,7 @@ def test_a1_the_milling_start_warns_when_the_price_list_has_a_molenda():
     without = QueueTicketFactory(customer=producer(P.FASCICOLO_ABSENT), status=Q.STATUS_QUEUED, olives_kg=D("100.00"))
     first = start(tablet, without)
     assert first.status_code == 200 and "warnings" not in first.json()  # no price list, no molenda
-    adm2_helpers.price_list()
+    stock_helpers.price_list()
     ticket = QueueTicketFactory(customer=producer(P.FASCICOLO_ABSENT), status=Q.STATUS_QUEUED, olives_kg=D("100.00"))
     response = start(tablet, ticket)
     assert response.status_code == 200, response.content
@@ -213,7 +213,7 @@ def test_a1_the_milling_start_warns_when_the_price_list_has_a_molenda():
 
 
 def test_a1_advance_queue_lists_the_molenda_warning_of_a_started_partita():
-    adm2_helpers.price_list()
+    stock_helpers.price_list()
     ticket = QueueTicketFactory(customer=producer(P.FASCICOLO_ABSENT), status=Q.STATUS_QUEUED, olives_kg=D("100.00"))
     body = post(login(R.ROLE_TABLET), "/api/v1/queue-tickets/advance-queue/").json()
     assert body["started_ids"] == [ticket.id]

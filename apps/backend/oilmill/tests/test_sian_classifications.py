@@ -39,7 +39,7 @@ def test_a_classification_hands_the_new_category_to_the_lots_bottled_in_attesa_f
 
 
 def _pending_mill_lot(storage, fmt=None, *, days_ago):
-    from oilmill.tests.whe_helpers import mill_lot
+    from oilmill.tests.label_helpers import mill_lot
 
     run, _warnings, fmt = mill_lot(storage, kg="6.87", units=10, fmt=fmt, category="pending", acknowledge=["tl_unclassified"],
                                    performed_at=timezone.now() - timedelta(days=days_ago))
@@ -47,7 +47,7 @@ def _pending_mill_lot(storage, fmt=None, *, days_ago):
 
 
 def test_the_reversal_of_a_classification_puts_its_lots_back_in_attesa():
-    from oilmill.tests.whe_helpers import mill_oil
+    from oilmill.tests.label_helpers import mill_oil
 
     admin = UserFactory(role="admin")
     storage = mill_oil(category="pending", days=30)

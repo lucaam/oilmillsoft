@@ -1017,7 +1017,7 @@ def _draft_of(payment, given, *, actor):
     try:
         with transaction.atomic():
             einvoice, warnings = drafts.create(_invoice_body(payment, given), actor=actor)
-    except EInvoiceError as exc:
+    except EInvoiceError as exc:  # a PurchaseError: on_member_payment answers it with a warning
         raise CooperativeError(exc.status, exc.code, str(exc), **exc.extra) from None
     result = [{"code": "member_invoice_draft", "severity": "info", "einvoice_id": einvoice.id}, *warnings]
     # art. 34 c. 7: one series for every member; a series per member is a question for the commercialista

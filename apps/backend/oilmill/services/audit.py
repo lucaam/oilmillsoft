@@ -126,6 +126,12 @@ AUDIT_FAMILIES = {
     # the members' book and their settlements are the ADMINS' (GDPR art. 5 c. 1 lett. c)
     "cooperative": ("cooperative.members", "cooperative.settlement"),
 }
+# Event types read with the capability that reads their resource, whatever their family: who reads the contributions
+# (/cooperative/contributions/, purchases.write) reads their events, with the member the page already shows
+AUDIT_EVENT_TYPES = {
+    "cooperative.contribution_recorded": ("purchases.write",),
+    "cooperative.weighing_delivery_set": ("purchases.write",),
+}
 # the payload keys that name a member or a settlement: the event is hidden as the cooperative's, whatever its family
 MEMBER_KEYS = ["member_id", "member_ids", "member_number", "member_numbers", "member_settlement_id",
                "member_settlement_ids"]
@@ -136,8 +142,9 @@ def _keys(queryset, field="id"):
 
 
 def visible_events(user, queryset=None):
-    """The audit events ``user`` reads: those of its families, never those of an invoice on a member's behalf, of its
-    fiscal document, of a payment to a member or naming a member without ``sees_member_invoices``."""
+    """The audit events ``user`` reads: those of its families and of ``AUDIT_EVENT_TYPES``; without
+    ``sees_member_invoices`` never those of an invoice on a member's behalf, of its fiscal document, of a payment to a
+    member or naming a member outside ``AUDIT_EVENT_TYPES``."""
     queryset = AuditEvent.objects.all() if queryset is None else queryset
     if has_role(user, SUPERUSER):
         return queryset
@@ -145,9 +152,16 @@ def visible_events(user, queryset=None):
     for family, capabilities in AUDIT_FAMILIES.items():
         if capabilities is None or any(has_capability(user, name) for name in capabilities):
             families |= Q(event_type__startswith=f"{family}.")
+    readable = [event_type for event_type, capabilities in AUDIT_EVENT_TYPES.items()
+                if any(has_capability(user, name) for name in capabilities)]
+    if readable:
+        families |= Q(event_type__in=readable)
     queryset = queryset.filter(families)
     if sees_member_invoices(user):
         return queryset
+    naming = Q(payload__has_any_keys=MEMBER_KEYS)
+    if readable:
+        naming &= ~Q(event_type__in=readable)
     invoices = EInvoice.objects.filter(source=EInvoice.SOURCE_MEMBER_SETTLEMENT)
     payments = SupplierPayment.objects.filter(allocations__member_settlement__isnull=False)
     return (queryset
@@ -155,4 +169,4 @@ def visible_events(user, queryset=None):
             .exclude(target_type="fiscaldocument", target_id__in=_keys(invoices.filter(fiscal_document__isnull=False),
                                                                       "fiscal_document_id"))
             .exclude(target_type="supplierpayment", target_id__in=_keys(payments))
-            .exclude(payload__has_any_keys=MEMBER_KEYS))
+            .exclude(naming))

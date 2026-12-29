@@ -60,6 +60,8 @@ Un conferimento si storna come assunzione, in **Acquisti**, scheda **Assunzioni*
 
 Nel secondo caso storna prima gli acconti non pagati in [Liquidazioni](/manuale/funzioni/conto-proprio/cooperativa-liquidazioni/), poi storna il conferimento.
 
+Anche l'invalidazione della pesata storna il conferimento, con gli stessi blocchi. Nella pagina **Pesate** i due casi della cooperativa hanno un solo messaggio: «Il conferimento è in un piano approvato o il socio ha acconti: non si storna più.». Controlla in [Liquidazioni](/manuale/funzioni/conto-proprio/cooperativa-liquidazioni/) se il piano della campagna è approvato o se il socio ha acconti.
+
 :::caution
 Oggi un conferimento entrato in un piano approvato non si corregge più: non si storna e nessuna rettifica lo esclude. Controlla kg e socio prima di approvare il piano.
 :::
@@ -115,7 +117,7 @@ Il valore dei conferimenti c'è solo dopo l'approvazione del piano di liquidazio
 
 - **Chi conferisce.** Conferisce solo un socio del libro attivo alla data della consegna. Per un non socio il programma risponde **Non è un socio: la consegna si registra come acquisto.**; per un socio uscito **Il socio non è attivo alla data.** (specifica WH-C, §2.2 punto 1).
 - **Registro SIAN.** Ogni conferimento è un A1 con il socio come controparte, poi il B3 della partita propria (guida rapida SIAN al registro olio v6, p. 63). Il servizio resta T0A/T0B.
-- **Fascicolo aziendale.** Per il conferimento il fascicolo del socio serve sempre: chi conferisce non produce olio per il proprio autoconsumo, quindi non vale l'esenzione dei 350 kg (L. 9/2013 art. 16, regola R1 dell'ondata E). Senza fascicolo valido nella campagna il conferimento chiede una conferma con motivo; non blocca.
+- **Fascicolo aziendale.** Per il conferimento il fascicolo del socio serve sempre: chi conferisce non produce olio per il proprio autoconsumo, quindi non vale l'esenzione dei 350 kg (L. 9/2013 art. 16). Senza fascicolo valido nella campagna il conferimento chiede una conferma con motivo; non blocca.
 - **Prevalenza.** La prevalenza delle cooperative agricole è negli artt. 2512-2513 del codice civile (prodotti conferiti dai soci oltre il 50 % per quantità o valore), che la specifica non ha riletto: il calcolo è solo informativo e non blocca nulla. Se e come contare produzione propria, servizi ed esercizio è una domanda al commercialista.
 - **Il conferimento si paga con la liquidazione.** Il piano di liquidazione conta tutti i conferimenti della campagna. In **Acquisti**, scheda **Assunzioni**, un conferimento non si valorizza e non si approva: il dettaglio dice "Il conferimento del socio si valorizza e si paga con la liquidazione della Cooperativa." e offre solo la conferma degli avvisi e **Storna**. Il conferimento non diventa mai una scadenza del fornitore e non si paga dalla scheda **Pagamenti** di **Acquisti**. Così il socio non viene pagato due volte.
 - **Impegni e termini.** Lo scostamento dall'impegno è solo un avviso. Il D.Lgs. 198/2021 (art. 4 lett. g) esclude dal divieto di rifiutare la conferma scritta i prodotti consegnati dal socio alla propria cooperativa, se lo statuto ha effetti analoghi; per i termini di pagamento non prevede eccezioni per le cooperative (vedi [Liquidazioni](/manuale/funzioni/conto-proprio/cooperativa-liquidazioni/)).

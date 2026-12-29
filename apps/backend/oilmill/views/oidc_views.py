@@ -1,10 +1,6 @@
-"""OIDC endpoints; the flow is in services.sso.
-
-With the installation's kill switch off (OILMILL_OIDC_ENABLED) every endpoint answers 404,
-and the login steps also while SSO is not enabled in the settings. The browser steps (start
-and callback) always end with a redirect to the UI: ``/?sso_error=<code>`` on a refusal, the
-link page when an existing account must be proved first. Clients only ever get an error
-code and its message, never an exception's text.
+"""OIDC endpoints (the flow is in services.sso): 404 with the kill switch off (OILMILL_OIDC_ENABLED), the
+login steps also while SSO is not enabled. Start and callback end with a redirect to the UI
+(``/?sso_error=<code>``, or the link page); clients get an error code and its message, never an exception's text.
 """
 
 import functools
@@ -23,7 +19,7 @@ from ..permissions import SUPERUSER, roles_required
 from ..serializers import UserProfileSerializer
 from ..services import sso
 from ..throttling import LoginRateThrottle, SSORateThrottle
-from .common import _get_or_create_profile
+from .common import _get_or_create_profile, error_response
 
 LINK_PAGE = "/confirm-oidc-link"
 
@@ -124,7 +120,7 @@ def oidc_confirm_link(request):
         user = sso.confirm_link(request, password if isinstance(password, str) else "", config)
     except sso.SSOError as error:
         sso.record_refusal(request, error, config)
-        return Response({"detail": error.message, "code": error.code}, status=error.status)
+        return error_response(error.message, code=error.code, http_status=error.status)
     return Response({"user": UserProfileSerializer(_get_or_create_profile(user)).data})
 
 
@@ -148,5 +144,5 @@ def oidc_discover(request):
     try:
         result = sso.discover(request.data.get("provider_url"), request, config)
     except sso.SSOError as error:
-        return Response({"detail": error.message, "code": error.code}, status=400)
+        return error_response(error.message, code=error.code, http_status=400)
     return Response(result)

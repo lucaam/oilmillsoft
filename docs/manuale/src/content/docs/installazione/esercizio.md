@@ -53,6 +53,27 @@ L'override HTTPS non imposta la rotazione per `caddy`, che usa le impostazioni d
 (`/etc/docker/daemon.json`).
 :::
 
+### Log di accesso e token
+
+I link delle ricevute, delle partite e delle prenotazioni portano un token nell'indirizzo: chi lo
+conosce apre la pagina o annulla la prenotazione. Per questo i log di accesso non lo scrivono:
+
+- il log di accesso è quello di nginx, nel servizio `web`. Non scrive le query string (`?t=…`, il
+  `code` del rientro dall'SSO), scrive come `***` il token dei percorsi pubblici
+  (`/api/v1/public/links/***/qr/`) e scrive il referer senza query string:
+  ```sh
+  docker compose logs -f web
+  ```
+- Daphne, il server del backend, non scrive un log di accesso (`--access-log /dev/null` in
+  `docker-compose.prod.yml` e nell'immagine): le richieste riuscite non compaiono nel log del
+  backend. Django vi scrive solo le risposte di errore (4xx e 5xx), con il percorso senza query
+  string, per esempio `Not Found: /api/v1/…`. Il percorso di un link pubblico contiene il suo
+  token: tratta anche il log del backend come riservato;
+- Caddy (`infra/https`) non tiene un log di accesso. Un proxy che aggiungi tu davanti a nginx non
+  deve scrivere in chiaro query string e percorsi pubblici.
+
+Per capire se una richiesta è arrivata, guarda quindi il log di `web`, non quello del backend.
+
 ## Compiti periodici
 
 Il servizio `beat` lancia questi compiti, eseguiti dal `worker`. Gli orari sono di Roma.
@@ -80,25 +101,42 @@ dipende dal tipo di evento e si scrive con l'evento:
 
 - eventi tecnici: i tipi dell'elenco chiuso `TECHNICAL_EVENT_TYPES` in
   `apps/backend/oilmill/audit_retention.py` (coda, link pubblici delle ricevute, prenotazioni,
-  richieste di invio degli avvisi, riepilogo giornaliero). Ogni notte si cancellano quelli oltre la
+  richieste di invio degli avvisi, riepilogo giornaliero). Un evento della coda che registra i chili
+  o i litri dell'olio di una molitura è normativo. Ogni notte si cancellano quelli oltre la
   conservazione impostata dal frantoio: dal menu **Impostazioni**, sezione **Coda, archivio e
   storico**, campo **Conservazione degli eventi tecnici** (in giorni; default 400; `0` = conserva
   tutto). Lo modificano Superuser e Amministratore
   ([Impostazioni](/manuale/amministrazione/impostazioni/));
 - eventi normativi: tutti gli altri tipi, compreso un tipo nuovo che non è nell'elenco. Non si
-  cancellano mai in automatico.
+  cancellano mai in automatico: solo a mano, con `purge_regulatory_audit`, e solo quelli di almeno
+  10 anni solari interi prima.
 
 Cosa resta e cosa si perde è elencato in
 [Registro delle attività](/manuale/funzioni/controllo/registro-attivita/#conservazione). La
 migrazione `0138_audit_retention_data` porta a 400 il vecchio valore predefinito di 30 giorni; un
-altro valore scelto dal frantoio resta. I backup conservano gli eventi cancellati finché tieni quei
-backup.
+altro valore scelto dal frantoio resta. La migrazione `0148_audit_queue_oil_regulatory` rende
+normativi gli eventi della coda già scritti che registrano l'olio (cambi di stato, avanzamenti e
+loro annullamenti), così la pulizia notturna non li cancella. I backup conservano gli eventi
+cancellati finché tieni quei backup.
 
-Per lanciare la pulizia a mano, con il valore impostato:
+Per lanciare la pulizia degli eventi tecnici a mano, con il valore impostato:
 
 ```sh
 docker compose exec backend python manage.py purge_audit_events
 ```
+
+Per gli eventi normativi, quando il titolare lo decide, prima conta quelli che si
+cancellerebbero, poi cancellali con `--yes`:
+
+```sh
+docker compose exec backend python manage.py purge_regulatory_audit --older-than-years 10
+docker compose exec backend python manage.py purge_regulatory_audit --older-than-years 10 --yes
+```
+
+Con 10 nel 2026 si cancellano gli eventi fino al 31/12/2015; il comando non accetta meno di 10
+anni. Fai prima un backup. La pulizia resta nel registro come evento `audit.regulatory_purged`, con
+il numero di eventi e la data. Uscite e opzioni in
+[Comandi](/manuale/riferimento/comandi/#purge_regulatory_audit).
 
 ## Dispositivi
 

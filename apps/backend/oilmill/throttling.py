@@ -121,7 +121,7 @@ def _keys(username: str, ip: str):
 # "boss"). Each attempt is reserved before the password check (SET NX EX + INCR in one MULTI): parallel
 # guesses cannot all pass a check-then-act test, and a key never lives without its TTL.
 def _limits():
-    return int(getattr(settings, "LOGIN_MAX_FAILURES_TOTAL", 50)), int(getattr(settings, "LOGIN_MAX_FAILURES", 10))
+    return int(settings.LOGIN_MAX_FAILURES_TOTAL), int(settings.LOGIN_MAX_FAILURES)
 
 
 def count_attempt(key: str, window_seconds: int) -> int:

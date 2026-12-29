@@ -213,10 +213,10 @@ def test_the_list_filters_and_the_detail(office):
 
 
 def test_the_commercial_document_of_a_counter_sale_is_paid_by_the_sale(office):
-    from oilmill.tests import whr_helpers
+    from oilmill.tests import retail_helpers
 
-    run, _fmt, article, _item = whr_helpers.counter(units=5)
-    sale = whr_helpers.sold(run, article, 2, amount_cash="10.00", amount_electronic="14.00")
+    run, _fmt, article, _item = retail_helpers.counter(units=5)
+    sale = retail_helpers.sold(run, article, 2, amount_cash="10.00", amount_electronic="14.00")
     rows = {row["id"]: row for row in office.get("/api/v1/fiscal-documents/").json()["results"]}
     row = rows[sale.fiscal_document_id]
     assert (row["paid_amount"], row["retail_sales_amount"], row["retail_sales_count"]) == ("24.00", "24.00", 1)

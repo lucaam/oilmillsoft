@@ -137,7 +137,12 @@ ancora in scrittura viene letta al giro successivo. Esempio, preso dai test:
   secondi.
 - **Righe rifiutate.** Se il backend rifiuta un blocco come errato (400 o 422), il daemon reinvia
   le righe una per una e mette quelle rifiutate in `/data/state/forklift_offset.deadletter.jsonl`,
-  senza bloccare le altre.
+  senza bloccare le altre. Ogni riga del file ha il motivo, per esempio `HTTP 400: …` con il
+  messaggio del backend.
+- **Limiti di un blocco.** Il backend accetta al massimo 500 pesate per richiesta
+  (`too_many_records`) e 16 KB di dati grezzi per pesata (`raw_too_large`, «I dati grezzi di una
+  pesata superano 16 KB.»). Il daemon manda blocchi di 100 righe (`INGEST_BATCH_SIZE`), mai più di
+  500 anche con un valore più alto. Una riga del log oltre i 16 KB finisce tra le righe rifiutate.
 
 Per controllare:
 

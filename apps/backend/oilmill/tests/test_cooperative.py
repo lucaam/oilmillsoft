@@ -41,8 +41,7 @@ from oilmill.services.einvoicing import issue, tables
 from oilmill.services.purchases import PurchaseError
 from oilmill.services.weighings import LifecycleError
 from oilmill.tests import sian_helpers
-from oilmill.tests.factories import OilAnalysisFactory, OilSampleFactory, OliveIntakeFactory, UserFactory
-from oilmill.tests.whc_helpers import (
+from oilmill.tests.cooperative_helpers import (
     FIX_SEED,
     NOW,
     REASON,
@@ -58,7 +57,8 @@ from oilmill.tests.whc_helpers import (
     third_party_weighing,
     validate,
 )
-from oilmill.tests.whp_helpers import compensation, mill, own_partita, own_weighing, policy, supplier, tank
+from oilmill.tests.factories import OilAnalysisFactory, OilSampleFactory, OliveIntakeFactory, UserFactory
+from oilmill.tests.own_account_helpers import compensation, mill, own_partita, own_weighing, policy, supplier, tank
 
 D = Decimal
 pytestmark = pytest.mark.django_db
@@ -1685,7 +1685,7 @@ def test_an_advance_without_a_plan_asks_a_confirmation_one_on_part_of_the_contri
     confirmed = advance(joined, "100.00", acknowledge=["advance_without_estimate"], reason=REASON)
     assert (confirmed.plan_id, confirmed.estimate_value, confirmed.acknowledged) == (None, None, ["advance_without_estimate"])
     # a plan that values one contribution of two (per yield: the second is not milled)
-    from oilmill.tests.whp_helpers import mill, own_partita, tank
+    from oilmill.tests.own_account_helpers import mill, own_partita, tank
 
     milled = contribution(joined, "2000.000")
     mill(own_partita([milled.weighing]), tank(), oil_kg="350.00")

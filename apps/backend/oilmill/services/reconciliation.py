@@ -35,7 +35,7 @@ from ..models import (
 )
 from . import byproducts, reconciliation_sian, staff_alerts
 from .audit import record as audit
-from .common import CENT, text
+from .common import CENT, text, user_or_none
 
 logger = logging.getLogger(__name__)
 
@@ -92,7 +92,6 @@ ACTIONS = {
     RETAIL_NOT_COLLECTED: ("open_retail_sale", "close"),
 }
 ADMIN_ACTIONS = frozenset({"void_payment", "void_document", "confirm_document"})
-SIAN_ACTIONS = frozenset({"create_sian_draft", "open_sian_line", "record_manual_sian"})
 # the actions a document's kind refuses, never offered: no link to a document that
 # certifies nothing (credits.linkable False: an RT void or return, a TD04, a self-invoice; 409
 # document_not_linkable); the partite of an e-invoice of the SdI are those it bills and only its
@@ -578,10 +577,9 @@ def scan(*, actor=None, today=None):
         opened += result[0]
         resolved += result[1]
         ticket_ids = set(open_items.filter(ticket__isnull=False, code__in=TICKET_CODES).values_list("ticket_id", flat=True))
-        if reconciliation_sian.AVAILABLE:
-            ticket_ids |= set(QueueTicket.objects.filter(
-                batch__completed_at__date__gte=previous.start_date, batch__completed_at__date__lte=current.end_date
-            ).values_list("id", flat=True))
+        ticket_ids |= set(QueueTicket.objects.filter(
+            batch__completed_at__date__gte=previous.start_date, batch__completed_at__date__lte=current.end_date
+        ).values_list("id", flat=True))
         if ticket_ids:
             tickets = QueueTicket.objects.filter(pk__in=ticket_ids).select_related("customer", "batch")
             result = _sync(_ticket_subjects(ticket_ids), TICKET_CODES, detect_tickets(tickets), actor=actor, policy=policy)
@@ -620,7 +618,7 @@ def scan(*, actor=None, today=None):
             resolved += result[1]
         still_open = ReconciliationItem.objects.filter(status=ReconciliationItem.STATUS_OPEN).count()
     return {"opened": opened, "resolved": resolved, "open": still_open,
-            "campaign_ids": [previous.id, current.id], "sian_available": reconciliation_sian.AVAILABLE}
+            "campaign_ids": [previous.id, current.id], "sian_available": True}
 
 
 @shared_task
@@ -653,7 +651,7 @@ def close_item(item_id, reason, *, actor):
             raise ReconciliationError(409, "item_not_closable", "Questo punto si chiude solo risolvendolo.", item_code=item.code)
         item.status = ReconciliationItem.STATUS_CLOSED
         item.closed_at = timezone.now()
-        item.closed_by = actor if getattr(actor, "pk", None) else None
+        item.closed_by = user_or_none(actor)
         item.close_reason = reason
         item.save(update_fields=["status", "closed_at", "closed_by", "close_reason"])
         audit("reconciliation.item_closed",
@@ -702,8 +700,6 @@ def actions_for(item, *, can_close, admin, sian_confirm=False):
         if action == "close" and not can_close:
             continue
         if action in ADMIN_ACTIONS and not admin:
-            continue
-        if action in SIAN_ACTIONS and not reconciliation_sian.AVAILABLE:
             continue
         if action == "create_sian_draft" and not admin:
             continue
@@ -766,7 +762,7 @@ def rows_queryset(queryset):
 def partite_rows(tickets):
     """The rows of §5.3 for ``tickets`` (of ``rows_queryset``), in a constant number of queries:
     olives, oil (corrected or not), the SIAN (or ``{"available": false}``), the amount due (the
-    credit, or the charges as an estimate), paid, certified and the open items. Review C1, C2, C5:
+    credit, or the charges as an estimate), paid, certified and the open items:
     ``amount_to_certify`` (the delivery's gross total, cash plus ``oil_value``),
     ``prices_include_vat`` and the certification delay (``certification_delay_days``); all the
     amounts are gross."""
@@ -788,7 +784,7 @@ def partite_rows(tickets):
     corrected = set(OilCorrection.objects.filter(
         batch__ticket_id__in=ids, status=OilCorrection.STATUS_APPLIED
     ).values_list("batch__ticket_id", flat=True))
-    sian = reconciliation_sian.oil_registered(ids) if reconciliation_sian.AVAILABLE else {}
+    sian = reconciliation_sian.oil_registered(ids)
     payments_of = {}
     for payment_id, ticket_id in PaymentAllocation.objects.filter(credit__ticket_id__in=ids).values_list(
         "payment_id", "credit__ticket_id"
@@ -841,7 +837,7 @@ def partite_rows(tickets):
             "olives_kg": text(ticket.olives_kg),
             "oil_kg": text(_oil_kg(batch, density)),
             "oil_corrected": ticket.id in corrected,
-            "sian": sian.get(ticket.id, {"available": True}) if reconciliation_sian.AVAILABLE else {"available": False},
+            "sian": sian.get(ticket.id, {"available": True}),
             "credit_id": credit.id if live_credit else None,
             "credit_status": credit.status if credit is not None else None,
             "amount_due": text(amount_due),

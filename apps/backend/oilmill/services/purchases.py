@@ -524,10 +524,7 @@ def attach_signed_file(contract_id, upload, *, actor):
         contract = _locked_contract(contract_id)
         if contract.voided_at is not None:
             raise PurchaseError(409, "contract_voided", "Il contratto è annullato.", contract_id=contract.id)
-        try:
-            stored = archive.store(upload, kind="contract", filename=getattr(upload, "name", ""), actor=actor)
-        except archive.ArchiveError as exc:
-            raise PurchaseError(exc.status, exc.code, str(exc), **exc.extra) from None
+        stored = archive.store(upload, kind="contract", filename=getattr(upload, "name", ""), actor=actor)
         contract.signed_file = stored
         contract.save(update_fields=["signed_file", "updated_at"])
         audit("purchase.contract_file_attached", {"contract_id": contract.id, "file_id": stored.id}, actor=actor, target=contract)
@@ -1459,10 +1456,7 @@ def record_purchase_document(data, *, actor, upload=None):
                                 issued_on=issued_on.isoformat())
         stored = None
         if upload is not None:
-            try:
-                stored = archive.store(upload, kind="purchase_document", filename=getattr(upload, "name", ""), actor=actor)
-            except archive.ArchiveError as exc:
-                raise PurchaseError(exc.status, exc.code, str(exc), **exc.extra) from None
+            stored = archive.store(upload, kind="purchase_document", filename=getattr(upload, "name", ""), actor=actor)
         document = PurchaseDocument.objects.create(
             supplier=supplier, document_type=document_type, number=number, issued_on=issued_on, received_on=received_on,
             taxable_amount=taxable, vat_amount=vat, total_amount=total, file=stored, notes=notes, created_by=user_or_none(actor),

@@ -15,6 +15,7 @@ from ..models import (
     AppConfiguration,
     UserProfile,
 )
+from ..notification_prefs import default_preferences_for
 from ..serializers import (
     UserProfileSerializer,
 )
@@ -25,7 +26,6 @@ from ..throttling import LoginRateThrottle, clear_login_failures, client_ip, res
 
 User = get_user_model()
 from .common import (
-    _get_default_preferences_for_role,
     _get_or_create_profile,
     error_response,
 )
@@ -153,7 +153,7 @@ def bootstrap_first_user(request):
                 defaults={
                     "role": UserProfile.ROLE_SUPERUSER,
                     "is_active": True,
-                    "notification_preferences": _get_default_preferences_for_role(UserProfile.ROLE_SUPERUSER),
+                    "notification_preferences": default_preferences_for(UserProfile.ROLE_SUPERUSER),
                 },
             )
             if not created:

@@ -41,7 +41,6 @@ from oilmill.models import (
 )
 from oilmill.services import credits, pricing, reconciliation, staff_alerts, stock, thresholds
 from oilmill.services.credits import CreditError
-from oilmill.tests.adm2_helpers import balance, milled, price_list, tank
 from oilmill.tests.credit_helpers import commercial, login, patch, post
 from oilmill.tests.factories import (
     AdminPolicyFactory,
@@ -55,6 +54,7 @@ from oilmill.tests.factories import (
     UserFactory,
     WeighingFactory,
 )
+from oilmill.tests.stock_helpers import balance, milled, price_list, tank
 
 pytestmark = pytest.mark.django_db
 D = Decimal

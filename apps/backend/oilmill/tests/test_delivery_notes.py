@@ -17,7 +17,7 @@ from django.utils import timezone
 
 from oilmill.models import AuditEvent, BottlingOrder, Counter, DeliveryNote, IdempotencyKey, TankMovement
 from oilmill.services import bottling, delivery_notes, sian_hooks, stock
-from oilmill.tests.adm3_helpers import (
+from oilmill.tests.bottling_helpers import (
     ADMINS,
     DDT,
     ROLES,
@@ -164,13 +164,13 @@ def test_a_ddt_cited_by_a_live_e_invoice_is_not_voided(monkeypatch, admin):
     from oilmill.models import AdminPolicy
     from oilmill.services import bulk_oil
     from oilmill.services.einvoicing import drafts
-    from oilmill.tests import whp_helpers
+    from oilmill.tests import own_account_helpers
 
-    whp_helpers.setup(monkeypatch)
-    storage = whp_helpers.tank()
-    bulk_oil.record_oil_purchase({"supplier_id": whp_helpers.supplier().id, "tank_id": storage.id, "kg": "500.00",
+    own_account_helpers.setup(monkeypatch)
+    storage = own_account_helpers.tank()
+    bulk_oil.record_oil_purchase({"supplier_id": own_account_helpers.supplier().id, "tank_id": storage.id, "kg": "500.00",
                                   "category": "evo"}, actor=admin.user)
-    buyer = whp_helpers.buyer(sdi_recipient_code="ABC1234")
+    buyer = own_account_helpers.buyer(sdi_recipient_code="ABC1234")
     sale, _warnings = bulk_oil.record_bulk_sale({"buyer_id": buyer.id, "lines": [
         {"tank_id": storage.id, "kg": "100.00", "unit_price": "8.0000", "vat_rate": "4.00"}]}, actor=admin.user)
     note, _warnings = bulk_oil.issue_sale_note(sale.id, {}, actor=admin.user)
