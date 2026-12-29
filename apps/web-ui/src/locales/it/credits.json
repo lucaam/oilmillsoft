@@ -48,7 +48,7 @@
       "residual": "Residuo da incassare: {{amount}}"
     },
     "warnings": {
-      "cash_split_suspect": "Contanti dello stesso cliente negli ultimi {{days}} giorni: {{total}}, la soglia è {{limit}}. Un pagamento frazionato ad arte resta vietato.",
+      "cash_split_suspect": "Contanti dello stesso cliente dal {{from}} al {{to}}: {{total}}, la soglia è {{limit}}. Un pagamento frazionato ad arte resta vietato.",
       "PAYMENT_WITHOUT_DOCUMENT": "Senza documento ({{count}})",
       "FASCICOLO_REQUIRED": "Fascicolo da verificare",
       "FASCICOLO_NEAR_LIMIT": "Vicino alla soglia di autoconsumo",

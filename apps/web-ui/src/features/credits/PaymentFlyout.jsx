@@ -3,7 +3,7 @@ import { Alert, Button, Divider, Group, NativeSelect, Radio, Select, Skeleton, S
 import { IconAlertTriangle, IconInfoCircle } from '@tabler/icons-react'
 import { useTranslation } from 'react-i18next'
 import { ApiError, apiFetch } from '../../lib/api'
-import { formatEuro, millToday } from '../../lib/format'
+import { formatDateTime, formatEuro, millToday } from '../../lib/format'
 import OnlineOnly from '../../offline/OnlineOnly'
 import { DateField, DecimalInput, ErrorAlert, FormDrawer, notify } from '../../ui'
 import {
@@ -32,6 +32,7 @@ import {
 const DOCUMENT_MODES = ['commercial', 'invoice', 'existing', 'pending']
 const CASH_LIMIT_CODES = new Set(['cash_limit'])
 const DOCUMENT_ERROR_CODES = new Set(['fiscal_document_required', 'document_reason_required', 'document_amount_required', 'invalid_document', 'document_not_found'])
+const dayText = (day) => (day ? formatDateTime(`${day}T12:00:00`, { dateStyle: 'short' }) : '—')
 
 export default function PaymentFlyout({ customer, presetCreditId = null, presetTicketId = null, onClose, onSaved }) {
   const { t } = useTranslation()
@@ -328,7 +329,7 @@ export default function PaymentFlyout({ customer, presetCreditId = null, presetT
                 {confirmation.map((warning) => (
                   <Text key={warning.code} size="sm">
                     {t(`credits.warnings.${warning.code}`, {
-                      total: formatEuro(warning.total), limit: formatEuro(warning.limit), days: warning.window_days,
+                      total: formatEuro(warning.total), limit: formatEuro(warning.limit), from: dayText(warning.window_from), to: dayText(warning.window_to),
                       defaultValue: warning.code,
                     })}
                   </Text>

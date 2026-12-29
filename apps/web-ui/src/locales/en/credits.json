@@ -48,7 +48,7 @@
       "residual": "Residual to collect: {{amount}}"
     },
     "warnings": {
-      "cash_split_suspect": "Cash of the same customer in the last {{days}} days: {{total}}, the limit is {{limit}}. An artificially split payment is still forbidden.",
+      "cash_split_suspect": "Cash of the same customer from {{from}} to {{to}}: {{total}}, the limit is {{limit}}. An artificially split payment is still forbidden.",
       "PAYMENT_WITHOUT_DOCUMENT": "Without document ({{count}})",
       "FASCICOLO_REQUIRED": "Farm file to check",
       "FASCICOLO_NEAR_LIMIT": "Close to the self-use threshold",
