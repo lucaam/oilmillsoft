@@ -375,6 +375,22 @@ def test_the_cultivar_role_matrix(client, role):
     assert Cultivar.objects.filter(pk=used.pk).exists()
 
 
+def test_a_cultivar_in_use_keeps_its_name(client):
+    _as(client, R.ROLE_ADMIN)
+    used = CultivarFactory(name="Coratina")
+    WeighingFactory(cultivar=used)
+    refused = _send(client, "patch", f"/api/v1/cultivars/{used.id}/", {"name": "Coratina di Andria"})
+    assert (refused.status_code, refused.json().get("code")) == (409, "cultivar_in_use")
+    assert Cultivar.objects.get(pk=used.pk).name == "Coratina"
+    assert not AuditEvent.objects.filter(event_type="cultivar.updated").exists()
+    # it is deactivated, and a new one is made
+    assert _send(client, "patch", f"/api/v1/cultivars/{used.id}/", {"is_active": False}).status_code == 200
+    assert _send(client, "patch", f"/api/v1/cultivars/{used.id}/", {"name": "Coratina", "is_active": True}).status_code == 200
+    assert _send(client, "post", "/api/v1/cultivars/", {"name": "Coratina di Andria"}).status_code == 201
+    free = CultivarFactory(name="Libera")
+    assert _send(client, "patch", f"/api/v1/cultivars/{free.id}/", {"name": "Libera rinominata"}).json()["name"] == "Libera rinominata"
+
+
 def test_cultivars_are_created_deactivated_and_deleted_with_audit(client):
     admin = _as(client, R.ROLE_ADMIN)
     created = _send(client, "post", "/api/v1/cultivars/", {"name": "  Ogliarola salentina "})

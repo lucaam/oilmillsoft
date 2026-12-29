@@ -11,7 +11,7 @@ from django.db import IntegrityError, transaction
 from django.db.models import Max, ProtectedError
 
 from ..istat_data import ISTAT_COMMUNES
-from ..models import Cultivar, QueueTicket, Weighing, WeighingParcel
+from ..models import Cultivar, PurchaseContractPrice, QueueTicket, Weighing, WeighingParcel
 from ..permissions import ADMINS, STAFF, user_role
 from ..preconditions import check_version
 from .audit import record as audit
@@ -233,13 +233,22 @@ def _cultivar_snapshot(cultivar):
     return {"name": cultivar.name, "is_active": cultivar.is_active}
 
 
+def _in_use(cultivar) -> bool:
+    return (Weighing.objects.filter(cultivar=cultivar).exists() or cultivar.purchase_contracts.exists()
+            or PurchaseContractPrice.objects.filter(cultivar=cultivar).exists())
+
+
 def save_cultivar(cultivar, *, name=None, is_active=None, actor):
     """Create (``cultivar`` None) or change a cultivar; 409 ``duplicate_name`` on a taken name
-    (case-insensitive)."""
+    (case-insensitive), ``cultivar_in_use`` on a new name of a cultivar in use."""
     with transaction.atomic():
         creating = cultivar is None
         if not creating:
             cultivar = Cultivar.objects.select_for_update().get(pk=cultivar.pk)
+            # the deliveries, the reprints, the portal and the statistics read the name: it never changes under them
+            if name is not None and name != cultivar.name and _in_use(cultivar):
+                raise ProvenanceError("Cultivar già usata: disattivala e creane una nuova con il nome giusto.", 409,
+                                      code="cultivar_in_use")
         before = None if creating else _cultivar_snapshot(cultivar)
         if name is not None:
             taken = Cultivar.objects.filter(name__iexact=name)
@@ -268,14 +277,14 @@ def delete_cultivar(cultivar, *, actor):
     """409 ``cultivar_in_use`` when a delivery uses it: deactivate it instead."""
     with transaction.atomic():
         cultivar = Cultivar.objects.select_for_update().get(pk=cultivar.pk)
-        if Weighing.objects.filter(cultivar=cultivar).exists():
-            raise ProvenanceError("Cultivar già usata in alcune pesate: disattivala invece di eliminarla.", 409,
+        if _in_use(cultivar):
+            raise ProvenanceError("Cultivar già usata: disattivala invece di eliminarla.", 409,
                                   code="cultivar_in_use")
         snapshot, cultivar_id = _cultivar_snapshot(cultivar), cultivar.id
         try:
             with transaction.atomic():
                 cultivar.delete()
         except (ProtectedError, IntegrityError):  # given to a delivery meanwhile
-            raise ProvenanceError("Cultivar già usata in alcune pesate: disattivala invece di eliminarla.", 409,
+            raise ProvenanceError("Cultivar già usata: disattivala invece di eliminarla.", 409,
                                   code="cultivar_in_use") from None
         audit("cultivar.deleted", {"cultivar_id": cultivar_id}, actor=actor, before=snapshot)
