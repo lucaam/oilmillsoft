@@ -34,6 +34,7 @@ I ruoli **Tablet**, **Mulettista** e **Visualizzatore** non hanno accesso.
 | Registrare un'ordinanza del sindaco | Sì | Sì | Sì |
 | Annullare uno spandimento, revocare un'ordinanza | Sì | Sì | Secondo la regola |
 | Scegliere la regione e i giorni dell'avviso sulle acque | Sì | Sì | No |
+| Aggiungere una versione delle regole regionali | Sì | Sì | No |
 
 "Secondo la regola": la regola **Possono rettificare** delle Regole amministrative, scheda
 **Giacenze** (default **Solo gli amministratori**).
@@ -42,8 +43,9 @@ I ruoli **Tablet**, **Mulettista** e **Visualizzatore** non hanno accesso.
 
 Le regole dello spandimento sono regionali. Un amministratore sceglie la **Regione** nelle
 [Regole amministrative](/manuale/amministrazione/regole-amministrative/), scheda
-**Spandimento**: **Nazionale (L. 574/1996)** oppure **Campania**. Non c'è un valore predefinito:
-senza regione la scheda mostra **Spandimento disattivato** e nessuno spandimento si registra.
+**Spandimento**: **Nazionale (L. 574/1996)**, **Campania** o un'altra regione che un amministratore
+ha aggiunto. Non c'è un valore predefinito: senza regione la scheda mostra **Spandimento
+disattivato** e nessuno spandimento si registra.
 
 La scheda mostra le regole in vigore: il nome delle **Regole**, l'**Impianto** del
 frantoio, il **Limite delle acque** e il **Limite delle sanse umide** in m³ per ettaro e per
@@ -60,8 +62,10 @@ Per entrambe il preavviso è di 30 giorni e lo stoccaggio massimo delle acque di
 nazionale: lo stesso numero vale nella comunicazione e nel controllo dello spandimento. Le regole
 non sono ancora verificate dal consulente ambientale e la scheda lo ricorda con "Regole da
 verificare con il consulente ambientale.": valgono come scelta prudente. Gli amministratori le
-leggono nelle Regole amministrative, sezione **Regole per regione**; dalla pagina non si
-modificano.
+leggono nelle Regole amministrative, sezione **Regole per regione**. Quando una regione cambia le
+sue regole aggiungono una **Nuova versione**, con la data da cui vale (vedi
+[Aggiungere una versione delle regole regionali](/manuale/amministrazione/regole-amministrative/#aggiungere-una-versione-delle-regole-regionali)).
+Dalla scheda **Spandimento** dei Sottoprodotti le regole non si modificano.
 
 L'impianto dipende dalle linee di lavorazione attive e dal loro sistema di estrazione, indicato in
 [Qualità](/manuale/funzioni/molitura/qualita/): la pressa è un impianto a ciclo tradizionale, le
@@ -156,28 +160,38 @@ spandimenti registrati non si ritira: annulla prima gli spandimenti.
 4. Lascia la **Comunicazione** su **Automatica**: il programma usa la comunicazione inviata del
    terreno per quel materiale e per l'anno di spandimento della data. Scegline una solo se ce n'è
    più di una.
-5. Per le acque controlla il **Contenitore** da cui escono: di default è il contenitore
-   predefinito delle moliture.
+5. Per le acque scegli il **Contenitore** da cui escono: di default è il contenitore predefinito
+   delle moliture. Per le sanse umide scegli invece l'**Uscita di sansa** da cui vengono (vedi
+   sotto).
 6. Indica, se ci sono, il **Documento di trasporto**, la **Targa** e chi lo ha **Eseguito da**.
 7. In **Condizioni del giorno (art. 5 lett. c ed e)** spunta le due dichiarazioni:
    - **Dichiaro che sul terreno non ci sono colture orticole in atto (lett. c)**;
    - **Dichiaro che il terreno non è gelato, innevato, saturo d'acqua né inondato (lett. e)**.
 8. Premi **Salva**. Compare "Spandimento registrato", con gli eventuali avvisi.
 
-Le acque escono dal contenitore. Con **Nessun contenitore** lo spandimento si registra, ma le
-acque non escono da nessun contenitore: giacenza ed età delle vasche restano quelle di prima e il
-punto **Acque stoccate oltre 30 giorni** resta aperto. Per le acque del frantoio scegli sempre il
-contenitore di provenienza. **Esporta CSV** scarica il registro degli spandimenti.
+Lo spandimento delle acque scarica il contenitore scelto. **Nessun contenitore: non scarica le
+acque da una vasca** registra lo spandimento sul terreno senza toccare i contenitori: giacenza ed
+età delle vasche restano quelle di prima e il punto **Acque stoccate oltre il limite** resta
+aperto. **Esporta CSV** scarica il registro degli spandimenti.
+
+Le sanse umide non vengono dai contenitori delle acque: con il materiale **Sanse umide** il modulo
+non mostra il **Contenitore**. Mostra invece l'**Uscita di sansa**, con le uscite del registro
+della sansa che si possono collegare:
+
+- con la destinazione **Reimpiego nell'impresa** o **Spandimento su terreni di terzi**;
+- non stornate;
+- non collegate a un altro spandimento;
+- tra le ultime 100 uscite registrate.
+
+Ogni voce mostra il giorno, i kg e la destinazione. Lo spandimento non fa uscire la sansa dal suo
+registro: registra prima l'uscita nella scheda **Sansa** (vedi
+[Registrare un'uscita di sansa](/manuale/funzioni/sottoprodotti/sansa-e-acque/#registrare-unuscita-di-sansa)),
+poi sceglila qui. Con **Nessuna: non collegata al registro della sansa** lo spandimento si
+registra senza collegamento. Finché lo spandimento non è annullato, l'uscita collegata non si
+storna.
 
 Le due dichiarazioni sono condizioni del giorno, non del terreno: non sono mai spuntate in anticipo
 e vanno ripetute a ogni spandimento. Senza entrambe **Salva** resta disattivato.
-
-:::note
-Uno spandimento di sanse umide registra i m³ sul terreno, ma non fa uscire la sansa dal suo
-registro. Registra anche l'uscita nella scheda **Sansa** (vedi
-[Registrare un'uscita di sansa](/manuale/funzioni/sottoprodotti/sansa-e-acque/#registrare-unuscita-di-sansa)):
-dalla pagina i due movimenti non si collegano.
-:::
 
 <!-- screenshot: spandimento-nuovo | /byproducts?tab=spreading | office | Un nuovo spandimento con le dichiarazioni del giorno -->
 
@@ -188,7 +202,8 @@ dalla pagina i due movimenti non si collegano.
 2. Scrivi il **Motivo**, almeno 10 caratteri, e conferma con **Annulla**.
 
 Compare "Spandimento annullato". Le acque tornano nel contenitore e lo spandimento resta nel
-registro come **Annullato**.
+registro come **Annullato**. Un'uscita di sansa collegata si può di nuovo stornare, ma non si
+collega a un altro spandimento.
 
 ## Registrare un'ordinanza del sindaco
 
@@ -226,6 +241,9 @@ Il programma rifiuta lo spandimento quando:
 - il terreno ha un'esclusione dell'art. 5;
 - un'ordinanza del sindaco sospende lo spandimento nel comune;
 - il contenitore resterebbe senza acqua;
+- uno spandimento di sanse umide indica un contenitore delle acque;
+- l'uscita di sansa scelta è stornata, non è un'uscita per lo spandimento o è già collegata a un
+  altro spandimento, anche annullato;
 - mancano le dichiarazioni del giorno.
 
 Il programma avvisa soltanto quando:
@@ -287,6 +305,14 @@ separata per ogni comune.
 
 **"La comunicazione ha spandimenti registrati: annullali prima."** Annulla gli spandimenti, poi
 ritira la comunicazione.
+
+**"L'uscita di sansa è in uno spandimento registrato: va annullato prima."** L'uscita scelta era
+collegata a uno spandimento poi annullato: l'elenco la propone, ma un'uscita si collega a un solo
+spandimento, anche annullato. Scegli un'altra uscita oppure **Nessuna: non collegata al registro
+della sansa**.
+
+**"L'uscita di sansa è stata stornata."** L'uscita è stata stornata dopo l'apertura del modulo.
+Chiudi il modulo e riaprilo con **Nuovo spandimento**: l'elenco non la propone più.
 
 ## Vedi anche
 

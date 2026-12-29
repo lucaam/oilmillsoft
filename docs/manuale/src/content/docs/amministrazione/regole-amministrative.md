@@ -164,7 +164,7 @@ Due riquadri, **Sottoprodotti** e **Sansa**. Funzione: [Sottoprodotti](/manuale/
 | **Vendita di un articolo da verificare** | **Conferma dell'ufficio** | La vendita di un articolo non ancora verificato come sottoprodotto (art. 184-bis D.Lgs. 152/2006). Oppure **Avviso** o **Blocco**: con il blocco l'articolo si vende solo dopo la classificazione. |
 | **Percentuale di sansa dichiarata al SIAN** | vuoto | Dall'anagrafica SIAN dello stabilimento (guida SIAN v6 §6.2.6). Nessun valore predefinito: senza, le bozze della sansa non sono coerenti. |
 | **A chi resta la sansa del conto terzi** | al frantoio | La prassi, da confermare. Una partita può dire altrimenti. Se la sansa del conto terzi si registra con i codici G o TG è una domanda aperta all'ICQRF. |
-| **Valore della sansa** | vuoto | In €/t, facoltativo: serve all'avviso del 5 % del corrispettivo per la sansa lasciata al frantoio (DPR 633/72 art. 11), che oggi nessuna pagina mostra. Mai un blocco. |
+| **Valore della sansa** | vuoto | In €/t, facoltativo: le partite che lasciano al frantoio sansa per più del 5 % del corrispettivo mostrano un avviso informativo (DPR 633/72 art. 11; vedi [Sansa e acque](/manuale/funzioni/sottoprodotti/sansa-e-acque/#lavviso-sul-valore-della-sansa)). Mai un blocco. |
 
 ## Qualità
 
@@ -187,14 +187,40 @@ Le analisi su cui si basa una classificazione, i controlli su laboratorio e pane
 
 ## Spandimento
 
-La regione le cui regole valgono per lo spandimento delle acque di vegetazione e delle sanse umide (L. 574/1996) e l'avviso sullo stoccaggio. Funzione: [Sansa e acque](/manuale/funzioni/sottoprodotti/sansa-e-acque/).
+La regione le cui regole valgono per lo spandimento delle acque di vegetazione e delle sanse umide (L. 574/1996) e l'avviso sullo stoccaggio. Funzione: [Spandimento](/manuale/funzioni/sottoprodotti/spandimento/) e [Sansa e acque](/manuale/funzioni/sottoprodotti/sansa-e-acque/).
 
 | Campo | Default | Cosa decide |
 |---|---|---|
 | **Regione** | **Nessuna (spandimento disattivato)** | Oppure **Nazionale (L. 574/1996)** o una regione con le sue regole. Senza regione lo spandimento è disattivato. |
-| **Avviso sulle acque stoccate dopo (giorni)** | 25 | Oltre il limite di stoccaggio (30 giorni) si apre il punto di riconciliazione. |
+| **Avviso sulle acque stoccate dopo (giorni)** | 25 | Oltre il limite di stoccaggio delle regole della regione, mai più di 30 giorni, si apre il punto di riconciliazione **Acque stoccate oltre il limite**. |
 
-Sotto c'è l'elenco **Regole per regione**, in sola lettura, con i limiti in m³/ha/anno. Le versioni le aggiorna il superuser.
+Sotto c'è l'elenco **Regole per regione**, con ogni versione delle regole: **Regole**, **In vigore dal**, **Limite delle acque** e **Limite delle sanse umide** in m³/ha all'anno, **Preavviso**, **Anno**, **Verificate** e **Note**.
+
+### Aggiungere una versione delle regole regionali
+
+Quando una regione cambia le sue regole, un amministratore aggiunge una versione con la data da cui vale. La versione in vigore finisce il giorno prima della nuova. Una versione salvata non si modifica e non si cancella.
+
+1. In **Regole per regione** premi **Nuova versione**. Si apre **Nuova versione delle regole**, con i valori dell'ultima versione della regione scelta.
+2. In **Regione** scegli la regione. L'elenco mostra i codici delle regioni che hanno già regole, per esempio `national` e `campania`: scegliendone un'altra il modulo riparte dalla sua ultima versione. Per una regione nuova scrivi il suo nome, al massimo 32 caratteri: compare così nell'elenco **Regione** della scheda.
+3. Indica la data **In vigore dal**, dopo l'inizio dell'ultima versione della stessa regione.
+4. Scrivi il **Nome** delle regole.
+5. Indica **Preavviso al sindaco (giorni)** e **Stoccaggio massimo delle acque (giorni)**, da 0 a 366.
+6. In **Limiti** indica i m³/ha all'anno: **Acque, ciclo tradizionale**, **Acque, ciclo continuo**, **Acque, ciclo misto**, **Sanse umide, ciclo tradizionale** e **Sanse umide, ciclo continuo**. Un limite vuoto vuol dire nessun limite: lo spandimento di quel materiale da quell'impianto è rifiutato.
+7. Scegli l'**Anno di spandimento**: **Qualsiasi 365 giorni**, oppure **Da un giorno fisso** con il **Giorno d'inizio** e il **Mese d'inizio**.
+8. In **Fonte** scrivi la **Norma o delibera** e l'**Indirizzo della fonte**, che inizia con `http://` o `https://`. Le **Note** sono facoltative.
+9. Se la data **In vigore dal** è passata, scrivi il **Motivo**, almeno 10 caratteri.
+10. Premi **Salva la versione**. Compare "Regole «…» in vigore dal …" e l'elenco si aggiorna.
+
+**Salva la versione** resta disattivato finché mancano la regione, la data, il nome, i giorni, la fonte o il suo indirizzo, il giorno e il mese d'inizio dell'anno fisso, o il motivo per una data passata.
+
+Le regole di una regione nuova valgono dopo che l'hai scelta in **Regione** e hai salvato la scheda. Ogni versione nuova nasce non verificata: **Verificate** dice **No** e, quando è in vigore, la scheda **Spandimento** dei Sottoprodotti mostra "Regole da verificare con il consulente ambientale.".
+
+Il programma applica comunque le [Soglie normative](/manuale/amministrazione/soglie-normative/) nazionali: il preavviso non scende sotto quello di legge, lo stoccaggio non lo supera e i limiti delle acque non superano quelli di legge.
+
+Il programma rifiuta la versione quando:
+- la data non è dopo l'inizio dell'ultima versione della regione: "La nuova versione deve iniziare dopo l'ultima della regione (dal …).";
+- l'indirizzo della fonte non inizia con `http://` o `https://`: il messaggio compare sotto **Indirizzo della fonte**;
+- i giorni non sono tra 0 e 366, o giorno e mese d'inizio dell'anno non formano una data.
 
 ## Fatturazione elettronica
 

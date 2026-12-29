@@ -84,7 +84,7 @@ il commercialista.
 | **Pagamento elettronico RT diverso dal POS** | la parte elettronica di uno scontrino è diversa dagli incassi POS registrati con lui | **Apri documento**, **Chiudi** |
 | **Vendita al banco senza documento commerciale** | una vendita al banco confermata senza lo scontrino | **Apri le vendite del banco**, **Chiudi** |
 | **Chiusura del registratore diversa dai documenti** | la chiusura giornaliera non corrisponde agli scontrini del registratore e del giorno | **Apri la chiusura del banco**, **Chiudi** |
-| **Acque stoccate oltre 30 giorni** | le acque di vegetazione di un contenitore sono stoccate oltre i 30 giorni (L. 574/1996 art. 6) | **Apri le acque di vegetazione**, **Chiudi** |
+| **Acque stoccate oltre il limite** | le acque di vegetazione di un contenitore sono stoccate oltre il limite delle regole della regione, mai più di 30 giorni (L. 574/1996 art. 6) | **Apri le acque di vegetazione**, **Chiudi** |
 
 Ogni riga mostra solo le azioni che il tuo ruolo può usare. Un documento che non certifica niente
 (un annullo o un reso del registratore, una nota di credito, un'autofattura) non offre i
