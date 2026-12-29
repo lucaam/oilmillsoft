@@ -43,7 +43,9 @@ export function DueBadge({ line }) {
       {line.due_date}
     </StatusBadge>
   )
-  const help = t(`sian.due_states.${line.due_state}`, { defaultValue: '' })
+  // an exported line is due (soon or overdue) until its file is uploaded
+  const state = line.status === 'exported' && ['soon', 'overdue'].includes(line.due_state) ? `${line.due_state}_exported` : line.due_state
+  const help = t(`sian.due_states.${state}`, { defaultValue: '' })
   // the tooltip needs an element that takes its ref: StatusBadge does not
   return help ? <Tooltip label={help} multiline maw={280}><span tabIndex={0}>{badge}</span></Tooltip> : badge
 }

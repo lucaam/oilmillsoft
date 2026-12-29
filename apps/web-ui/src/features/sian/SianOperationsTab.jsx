@@ -37,8 +37,8 @@ export function scopeFilters(params) {
 // The server filters of the "all" tab from the address (?status=&code=&campaign=&customer_id=
 // &ticket_id=&submission_id=&due=&heads=): only ids, codes and states, never personal data. The
 // deadline (?due=overdue|soon, the dashboard's links) is the server's ?due_state=, the same rule
-// as the dashboard's counts (the open lines due in the warning days; the overdue ones still open,
-// or exported in a file not yet uploaded).
+// as the dashboard's counts and the line's badge (the lines still open or exported in a file not
+// uploaded yet, due in the warning days or overdue).
 export function allFilters(params) {
   const filters = {}
   for (const key of ['status', 'code', 'campaign', 'customer_id', 'ticket_id', 'submission_id']) {

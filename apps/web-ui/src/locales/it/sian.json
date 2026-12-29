@@ -31,7 +31,9 @@
       "overdue": "Scaduta: il termine di registrazione è passato.",
       "soon": "In scadenza entro i giorni di preavviso.",
       "ok": "Nei termini.",
-      "late": "Caricata dopo il termine."
+      "late": "Caricata dopo il termine.",
+      "soon_exported": "In scadenza: il file è esportato ma non ancora caricato sul portale.",
+      "overdue_exported": "Scaduta: il file è esportato ma non ancora caricato sul portale."
     },
     "checks_state": {
       "block": "Blocchi: {{count}}",

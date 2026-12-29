@@ -31,7 +31,9 @@
       "overdue": "Overdue: the registration deadline has passed.",
       "soon": "Due within the warning days.",
       "ok": "Within the deadline.",
-      "late": "Uploaded after the deadline."
+      "late": "Uploaded after the deadline.",
+      "soon_exported": "Due soon: the file is exported but not uploaded to the portal yet.",
+      "overdue_exported": "Overdue: the file is exported but not uploaded to the portal yet."
     },
     "checks_state": {
       "block": "Blocks: {{count}}",

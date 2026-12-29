@@ -550,6 +550,21 @@ describe('SianRegistryPage: the oil measured next to the registered one', () => 
   })
 })
 
+describe('SianRegistryPage: the deadline of a line exported and not uploaded', () => {
+  it('says on the deadline of a line exported and not uploaded that its file waits for the upload', async () => {
+    server([
+      [/^GET \/sian\/operations\/\?/, page([line({ status: 'exported', due_state: 'soon', submission: { id: 3, status: 'generated', uploaded_at: null }, actions: [] })])],
+      ...COMMON,
+    ])
+    renderPage(admin, '/sian_registry?tab=sent')
+    const badge = await within(await screen.findByTestId('sian-op-row-11')).findByTestId('sian-due-badge')
+    expect(badge).toHaveAttribute('data-due-state', 'soon')
+    // the tooltip's target is the focusable span around the badge
+    fireEvent.mouseEnter(badge.parentElement)
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('In scadenza: il file è esportato ma non ancora caricato sul portale.')
+  })
+})
+
 describe('SianRegistryPage: tabs, filters and the header actions', () => {
   const readsOf = (reads, prefix) => reads.filter((path) => path.startsWith(prefix)).map((path) => Object.fromEntries(new URLSearchParams(path.split('?')[1])))
 
