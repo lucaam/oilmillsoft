@@ -39,7 +39,7 @@ from oilmill.tests.factories import (
     UserFactory,
     WeighingFactory,
 )
-from oilmill.tests.whp_helpers import (
+from oilmill.tests.own_account_helpers import (
     NOW,
     REASON,
     ROME,
@@ -762,12 +762,12 @@ def _approved(seller, kg="1250.000", price="0.8000"):
 
 def _contribution():
     """A member's delivery validated with the cooperative on: its intake, of kind ``contribution``."""
-    from oilmill.tests import whc_helpers
+    from oilmill.tests import cooperative_helpers
 
-    whc_helpers.SEED.seed(django_apps, None)
-    whc_helpers.FIX_SEED.seed(django_apps, None)
+    cooperative_helpers.SEED.seed(django_apps, None)
+    cooperative_helpers.FIX_SEED.seed(django_apps, None)
     policy(cooperative_mode="on")
-    return whc_helpers.contribution(whc_helpers.member(), "2000.000")
+    return cooperative_helpers.contribution(cooperative_helpers.member(), "2000.000")
 
 
 def test_a_contribution_and_the_own_harvest_are_never_valued_nor_approved_as_purchases(client):

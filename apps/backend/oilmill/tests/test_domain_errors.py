@@ -15,10 +15,10 @@ from oilmill.errors import DomainError
 from oilmill.models import BottlingOrder, IdempotencyKey
 from oilmill.services.bottling import BottlingError
 from oilmill.services.queue import QueueError
-from oilmill.tests import whc_helpers
-from oilmill.tests.adm2_helpers import R, login, post
-from oilmill.tests.adm3_helpers import TL_ORDERS
+from oilmill.tests import cooperative_helpers
+from oilmill.tests.bottling_helpers import TL_ORDERS
 from oilmill.tests.factories import CustomerFactory
+from oilmill.tests.stock_helpers import R, login, post
 from oilmill.views.common import flag, id_param, int_param
 
 pytestmark = pytest.mark.django_db
@@ -137,8 +137,8 @@ def test_a_domain_error_raised_by_a_view_outside_any_try_is_a_400_not_a_500(clie
 
 
 def test_a_bad_campaign_of_the_member_statement_is_a_400_that_is_not_cached(client, monkeypatch):
-    whc_helpers.setup(monkeypatch)
-    joined = whc_helpers.member()
+    cooperative_helpers.setup(monkeypatch)
+    joined = cooperative_helpers.member()
     login(client, R.ROLE_ADMIN)
     response = client.get(f"/api/v1/cooperative/members/{joined.id}/statement/", {"campaign_id": "abc"})
     assert response.status_code == 400 and response["Cache-Control"] == "no-store"

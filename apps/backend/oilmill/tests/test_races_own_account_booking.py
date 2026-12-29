@@ -26,9 +26,9 @@ from oilmill.services import queue as queue_service
 from oilmill.services.purchases import PurchaseError
 from oilmill.tests.factories import CustomerFactory, UserFactory, WeighingFactory
 from oilmill.tests.lock_helpers import interleave
+from oilmill.tests.own_account_helpers import buyer as whp_buyer
+from oilmill.tests.own_account_helpers import intake_of, office, own_partita, own_weighing, setup, supplier, tank
 from oilmill.tests.test_booking import ANON, _body, _calendar, _enable, _held, _start
-from oilmill.tests.whp_helpers import buyer as whp_buyer
-from oilmill.tests.whp_helpers import intake_of, office, own_partita, own_weighing, setup, supplier, tank
 
 D = Decimal
 B = Booking

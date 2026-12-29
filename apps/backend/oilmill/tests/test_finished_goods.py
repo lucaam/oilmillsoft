@@ -26,9 +26,9 @@ from oilmill.models import (
 )
 from oilmill.services import bottling, delivery_notes, finished_goods, stock
 from oilmill.services.sian import sources
-from oilmill.tests.adm3_helpers import ROLES, STAFF, criteria_lot, ddt, login, post
+from oilmill.tests.bottling_helpers import ROLES, STAFF, criteria_lot, ddt, login, post
 from oilmill.tests.factories import CustomerFactory, UserFactory
-from oilmill.tests.whe_helpers import (
+from oilmill.tests.label_helpers import (
     LOTS,
     MOVEMENTS,
     SALES,

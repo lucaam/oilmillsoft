@@ -24,8 +24,7 @@ from oilmill.models import (
     TankMovement,
 )
 from oilmill.services import bottling, sian_hooks, stock
-from oilmill.tests.adm2_helpers import t0b
-from oilmill.tests.adm3_helpers import (
+from oilmill.tests.bottling_helpers import (
     ADMINS,
     FORMATS,
     POLICY,
@@ -58,6 +57,7 @@ from oilmill.tests.factories import (
     UserFactory,
     WeighingFactory,
 )
+from oilmill.tests.stock_helpers import t0b
 
 pytestmark = pytest.mark.django_db
 TM = TankMovement
@@ -985,7 +985,7 @@ def test_m4_the_labelling_by_role(client, role):
 
 
 def _pending_mill_lot(storage, fmt=None, *, days_ago, actor=None):
-    from oilmill.tests.whe_helpers import mill_lot
+    from oilmill.tests.label_helpers import mill_lot
 
     run, _warnings, fmt = mill_lot(storage, kg="6.87", units=10, fmt=fmt, category="pending", acknowledge=["tl_unclassified"],
                                    performed_at=timezone.now() - timedelta(days=days_ago), actor=actor)
@@ -995,7 +995,7 @@ def _pending_mill_lot(storage, fmt=None, *, days_ago, actor=None):
 def test_the_classification_of_a_tank_gives_its_category_to_the_lots_bottled_from_its_oil(django_capture_on_commit_callbacks,
                                                                                        monkeypatch):
     from oilmill.services import finished_goods
-    from oilmill.tests.whe_helpers import mill_oil
+    from oilmill.tests.label_helpers import mill_oil
 
     published = []
     monkeypatch.setattr("oilmill.services.staff_alerts.realtime.publish_after_commit",

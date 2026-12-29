@@ -4,7 +4,7 @@ list and gross amounts, C3 "other" documents, C4 voids with their fiscal counter
 certification delay, C6 POS severity, C7 the special agricultural regime, D1 reminders opt-out
 and cash, D2 the portal's gross amounts.
 
-The partita of the molenda tests is the one of the F6 criteria (adm2_helpers): 275.00 kg of a
+The partita of the molenda tests is the one of the F6 criteria (stock_helpers): 275.00 kg of a
 non-member at 0.20 €/kg (55.00 €) plus two 5 L tins (8.00 €), 63.00 € in all; the list's
 molenda at 9.00 €/kg covers the milling line (55.00 €, 6.11 kg) and the tins are paid in cash.
 """
@@ -42,7 +42,7 @@ from oilmill.models import (
     RegulatoryThreshold,
 )
 from oilmill.services import compliance, credits, notices, pricing, reconciliation, thresholds
-from oilmill.tests import adm2_helpers
+from oilmill.tests import stock_helpers
 from oilmill.tests.credit_helpers import (
     ROLES,
     STAFF_ROLES,
@@ -95,11 +95,11 @@ def _producer(**fields):
 def _molenda_delivery(client, *, customer=None, covered=("auto-0",), tins="2"):
     """The partita of the module doc delivered with the molenda on ``covered`` (the milling
     line by default) into a tank of the mill: ``(ticket, settlement)``."""
-    listed = adm2_helpers.price_list(mode=PriceList.MOLENDA_VALUE)
-    ticket, _batch = adm2_helpers.milled(customer=customer or _producer())
+    listed = stock_helpers.price_list(mode=PriceList.MOLENDA_VALUE)
+    ticket, _batch = stock_helpers.milled(customer=customer or _producer())
     if tins:
         pricing.add_line(ticket, listed.items.get(code="LAT5").id, tins, actor=None)
-    mill_tank = adm2_helpers.tank(code="M1")
+    mill_tank = stock_helpers.tank(code="M1")
     response = post(client, f"/api/v1/queue-tickets/{ticket.id}/delivery/",
                     {"payment_mode": "oil", "covered_line_ids": list(covered), "tank_id": mill_tank.id})
     assert response.status_code == 201, response.content
@@ -205,7 +205,7 @@ def test_c1_a_partita_paid_only_with_the_molenda_links_its_document_without_a_cr
 
 
 def test_c1_a_partita_without_delivery_nor_credit_has_nothing_to_certify(office):
-    ticket, _batch = adm2_helpers.milled(customer=_producer())
+    ticket, _batch = stock_helpers.milled(customer=_producer())
     document = FiscalDocumentFactory(customer=ticket.customer, amount=D("10.00"))
     refused = post(office, f"/api/v1/fiscal-documents/{document.id}/credits/", {"ticket_id": ticket.id, "amount": "10.00"})
     assert (refused.status_code, refused.json()["code"], refused.json()["ticket_id"]) == (400, "nothing_to_certify", ticket.id)
@@ -347,9 +347,9 @@ def test_c2_prices_without_vat_make_gross_credits(office):
 
 def test_c2_an_item_rate_wins_over_the_default_and_the_closing_freezes_it(office):
     AdminPolicyFactory(price_list_vat_mode=AdminPolicy.VAT_EXCLUDED)
-    listed = adm2_helpers.price_list()
+    listed = stock_helpers.price_list()
     PriceListItem.objects.filter(price_list=listed, code="LAT5").update(vat_rate=D("22.00"))
-    ticket, _batch = adm2_helpers.milled(customer=_producer())
+    ticket, _batch = stock_helpers.milled(customer=_producer())
     pricing.add_line(ticket, listed.items.get(code="LAT5").id, "2", actor=None)
     summary = pricing.summary(ticket)
     assert [(line["amount"], line["vat_rate"], line["amount_gross"]) for line in summary["lines"]] == [
@@ -377,10 +377,10 @@ def test_c2_an_item_rate_wins_over_the_default_and_the_closing_freezes_it(office
 ])
 def test_c2_the_delivery_preview_says_what_the_customer_pays_gross(office, mode, expected):
     AdminPolicyFactory(price_list_vat_mode=mode)
-    listed = adm2_helpers.price_list(mode=PriceList.MOLENDA_VALUE)
-    ticket, _batch = adm2_helpers.milled(customer=_producer())
+    listed = stock_helpers.price_list(mode=PriceList.MOLENDA_VALUE)
+    ticket, _batch = stock_helpers.milled(customer=_producer())
     pricing.add_line(ticket, listed.items.get(code="LAT5").id, "2", actor=None)
-    mill_tank = adm2_helpers.tank(code="M1")
+    mill_tank = stock_helpers.tank(code="M1")
     preview = office.get(f"/api/v1/queue-tickets/{ticket.id}/delivery/preview/",
                          {"payment": "oil", "covered": "auto-0", "tank_id": mill_tank.id}).json()
     assert (preview["total"], preview["amount_settled_in_oil"], preview["amount_due_cash"]) == ("63.00", "55.00", "8.00")
@@ -397,8 +397,8 @@ def test_c2_the_delivery_preview_says_what_the_customer_pays_gross(office, mode,
 
 def test_c2_without_a_rate_the_preview_says_the_gross_is_unknown_instead_of_guessing_it(office):
     AdminPolicyFactory(price_list_vat_mode=AdminPolicy.VAT_EXCLUDED)
-    adm2_helpers.price_list(mode=PriceList.MOLENDA_VALUE)
-    ticket, _batch = adm2_helpers.milled(customer=_producer())
+    stock_helpers.price_list(mode=PriceList.MOLENDA_VALUE)
+    ticket, _batch = stock_helpers.milled(customer=_producer())
     RegulatoryThreshold.objects.filter(code=thresholds.DEFAULT_VAT_RATE).delete()
     answer = office.get(f"/api/v1/queue-tickets/{ticket.id}/delivery/preview/", {"payment": "cash"})
     assert answer.status_code == 200, answer.content
@@ -434,7 +434,7 @@ def test_c2_the_delivery_credit_is_the_gross_of_the_cash_lines(office):
 def test_c2_without_a_default_rate_a_gross_amount_is_never_guessed(office):
     AdminPolicyFactory(price_list_vat_mode=AdminPolicy.VAT_EXCLUDED)
     RegulatoryThreshold.objects.filter(code=thresholds.DEFAULT_VAT_RATE).delete()
-    ticket = adm2_helpers.milled(customer=CustomerFactory())[0]
+    ticket = stock_helpers.milled(customer=CustomerFactory())[0]
     assert pricing.summary(ticket)["total_gross"] is None
     with pytest.raises(credits.CreditError) as refused:
         credits.on_collected(ticket, actor=None)
@@ -472,7 +472,7 @@ def test_c2_the_policy_section_and_its_validation(client):
 
 def test_c2_the_price_list_item_rate_is_validated_and_shown(client):
     admin = login(client, R.ROLE_ADMIN)
-    listed = adm2_helpers.price_list()
+    listed = stock_helpers.price_list()
     item = listed.items.get(code="LAT5")
     url = f"/api/v1/price-lists/{listed.id}/items/{item.id}/"
     assert patch(admin, url, {"vat_rate": "101"}).status_code == 400

@@ -17,8 +17,8 @@ from oilmill import tasks
 from oilmill.audit_retention import purge_expired_audit_events
 from oilmill.models import AppConfiguration, AuditEvent, SianOperation, UserProfile
 from oilmill.services import audit
-from oilmill.tests.adm2_helpers import R, login
 from oilmill.tests.factories import SianOperationFactory, UserFactory
+from oilmill.tests.stock_helpers import R, login
 
 pytestmark = pytest.mark.django_db
 

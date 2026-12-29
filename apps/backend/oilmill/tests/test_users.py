@@ -6,8 +6,8 @@ import pytest
 from django.contrib.auth import get_user_model
 
 from oilmill.models import AuditEvent, UserProfile
-from oilmill.tests.adm2_helpers import login
 from oilmill.tests.factories import UserFactory
+from oilmill.tests.stock_helpers import login
 
 pytestmark = pytest.mark.django_db
 R = UserProfile

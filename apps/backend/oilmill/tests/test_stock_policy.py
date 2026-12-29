@@ -24,7 +24,6 @@ from oilmill.models import (
     UserProfile,
 )
 from oilmill.services import stock
-from oilmill.tests.adm2_helpers import D, Q, R, balance, login, milled, post, price_list, t0b, tank
 from oilmill.tests.factories import (
     AdminPolicyFactory,
     CustomerCampaignProfileFactory,
@@ -33,6 +32,7 @@ from oilmill.tests.factories import (
     UserFactory,
     WeighingFactory,
 )
+from oilmill.tests.stock_helpers import D, Q, R, balance, login, milled, post, price_list, t0b, tank
 
 pytestmark = pytest.mark.django_db
 ROME = ZoneInfo("Europe/Rome")

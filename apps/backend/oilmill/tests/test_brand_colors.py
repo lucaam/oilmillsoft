@@ -11,8 +11,8 @@ from django.db.migrations.executor import MigrationExecutor
 from rest_framework.test import APIClient
 
 from oilmill.models import AppConfiguration, AuditEvent
-from oilmill.tests.adm2_helpers import ROLES, R, login, patch
 from oilmill.tests.factories import UserFactory
+from oilmill.tests.stock_helpers import ROLES, R, login, patch
 
 URL = "/api/v1/app-settings/"
 FIELDS = ("brand_color_primary", "brand_color_secondary", "brand_color_background", "brand_color_highlight",

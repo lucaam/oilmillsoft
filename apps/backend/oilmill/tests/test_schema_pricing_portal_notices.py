@@ -85,7 +85,7 @@ def _refused(model_create):
 def test_the_reference_data_is_seeded_and_unique():
     assert Cultivar.objects.count() == SEEDED_CULTIVARS
     assert Cultivar.objects.filter(name="Coratina", is_active=True).exists()
-    # the F8 templates (0056); wave E seeds the payment_reminder ones too (0067, test_wave_e_schema)
+    # the F8 templates (0056); wave E seeds the payment_reminder ones too (0067, test_schema_credits_stock_compliance)
     oil_ready = NotificationTemplate.objects.filter(event="oil_ready")
     templates = set(oil_ready.values_list("event", "channel", "language"))
     assert templates == {("oil_ready", channel, language) for channel in ("email", "sms") for language in ("it", "en")}
@@ -532,7 +532,7 @@ def test_the_feature_url_modules_are_included_before_the_router():
         assert str(resolvers[position].pattern) == "api/v1/"
         # the owner packages fill them (wave D onwards): a list of routes relative to /api/v1/
         assert isinstance(importlib.import_module(f"oilmill.views.{module}").urlpatterns, list)
-    # the modules of Phase 2 waves A-D; wave E adds its own (test_wave_e_seams)
+    # the modules of Phase 2 waves A-D; wave E adds its own (test_seams_credits_stock_compliance)
     assert set(urls.FEATURE_URL_MODULES) >= {"provenance", "pricing", "receipts", "portal", "molenda", "campaign_stats", "notices"}
 
 

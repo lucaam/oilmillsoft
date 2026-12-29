@@ -21,7 +21,7 @@ from oilmill.models import AdminPolicy, SupplierPaymentAllocation
 from oilmill.services import purchases
 from oilmill.services.einvoicing import drafts, issue
 from oilmill.tests.factories import UserFactory
-from oilmill.tests.whp_helpers import compensation, intake_of, office, own_weighing, setup, supplier
+from oilmill.tests.own_account_helpers import compensation, intake_of, office, own_weighing, setup, supplier
 
 pytestmark = pytest.mark.django_db
 D = Decimal

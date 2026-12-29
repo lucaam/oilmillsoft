@@ -18,7 +18,6 @@ from oilmill.models import (
 )
 from oilmill.services import credits
 from oilmill.services import customers as customers_service
-from oilmill.tests.adm2_helpers import login, post
 from oilmill.tests.factories import (
     CustomerCampaignProfileFactory,
     CustomerFactory,
@@ -28,6 +27,7 @@ from oilmill.tests.factories import (
     WeighingFactory,
 )
 from oilmill.tests.lock_helpers import interleave
+from oilmill.tests.stock_helpers import login, post
 
 R = UserProfile
 

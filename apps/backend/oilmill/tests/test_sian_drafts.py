@@ -11,7 +11,6 @@ from oilmill.models import AdminPolicy, AuditEvent, MillingBatch, OilCorrection,
 from oilmill.services import compliance, molenda, sian_hooks, stock
 from oilmill.services import queue as queue_service
 from oilmill.services.sian import register
-from oilmill.tests.adm2_helpers import price_list
 from oilmill.tests.factories import (
     BottlingRunFactory,
     BottlingRunLineFactory,
@@ -35,6 +34,7 @@ from oilmill.tests.sian_helpers import (
     setup_time,
     tank,
 )
+from oilmill.tests.stock_helpers import price_list
 
 pytestmark = pytest.mark.django_db
 TM = TankMovement
@@ -488,7 +488,7 @@ def test_the_lines_sent_stay_when_the_milling_is_reopened(admin):
 
 
 def _old_milling(days_ago, kg="40.00"):
-    from oilmill.tests.adm2_helpers import milled
+    from oilmill.tests.stock_helpers import milled
 
     ticket, batch = milled(customer=producer(), kg=kg)
     moment = NOW - timedelta(days=days_ago)

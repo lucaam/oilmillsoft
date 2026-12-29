@@ -178,10 +178,10 @@ def test_the_wave_g_sections_of_the_policy():
     assert set(AdminPolicy.SECTIONS) == {
         "compliance", "stock", "credits", "notifications", "bottling", "sian", "byproducts", "spreading", "quality",
         "einvoicing", "haccp",
-        # wave H (H0-7): test_wave_h_schema
+        # wave H (H0-7): test_schema_own_account_cooperative_retail
         "own_account", "cooperative", "booking", "labels", "retail", "plant",
     }
-    # no field in two sections, and no new configurable role field in wave G (wave H's: test_wave_h_schema)
+    # no field in two sections, and no new configurable role field in wave G (wave H's: test_schema_own_account_cooperative_retail)
     names = [name for fields in AdminPolicy.SECTIONS.values() for name in fields]
     assert len(names) == len(set(names))
     assert AdminPolicy.ROLE_FIELDS[:4] == (
@@ -318,7 +318,7 @@ def test_the_wave_g_capabilities():
         "einvoice.issue": STAFF, "einvoice.void": ADMINS, "haccp.write": STAFF, "haccp.training": ADMINS,
         "quality.policy": ADMINS, "spreading.policy": ADMINS, "einvoicing.policy": ADMINS, "haccp.policy": ADMINS,
     }
-    assert {name: CAPABILITIES[name] for name in wave_g} == wave_g  # wave H adds its own (test_wave_h_schema)
+    assert {name: CAPABILITIES[name] for name in wave_g} == wave_g  # wave H adds its own (test_schema_own_account_cooperative_retail)
     users = {role: UserFactory(role=role) for role in ("superuser", "admin", "office", "tablet", "forklift", "viewer")}
     for name, roles in wave_g.items():
         permission = capability(name)

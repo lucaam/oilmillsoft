@@ -22,7 +22,7 @@ from oilmill.models import (
     VegetationWaterMovement,
 )
 from oilmill.services import reconciliation, vegetation_water
-from oilmill.tests import wgs_helpers as h
+from oilmill.tests import pomace_helpers as h
 from oilmill.tests.factories import AdminPolicyFactory, ProcessingLineFactory, VegetationWaterContainerFactory
 
 pytestmark = pytest.mark.django_db

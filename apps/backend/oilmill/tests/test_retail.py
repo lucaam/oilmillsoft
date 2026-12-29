@@ -32,13 +32,13 @@ from oilmill.models import (
 from oilmill.services import credits, finished_goods, reconciliation, retail
 from oilmill.services.einvoicing import rt
 from oilmill.services.sian import sources
-from oilmill.tests import whr_helpers as h
-from oilmill.tests.adm2_helpers import ROLES, login
-from oilmill.tests.adm3_helpers import STAFF, can, criteria_lot
+from oilmill.tests import retail_helpers as h
+from oilmill.tests.bottling_helpers import STAFF, can, criteria_lot
 from oilmill.tests.factories import CustomerFactory, UserFactory
 from oilmill.tests.lock_helpers import interleave
+from oilmill.tests.retail_helpers import D, R, line, office_user
 from oilmill.tests.sian_helpers import mark_sent
-from oilmill.tests.whr_helpers import D, R, line, office_user
+from oilmill.tests.stock_helpers import ROLES, login
 
 pytestmark = pytest.mark.django_db
 FGM = FinishedGoodsMovement

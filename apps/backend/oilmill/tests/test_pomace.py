@@ -32,8 +32,8 @@ from oilmill.models import (
 from oilmill.services import delivery_notes, pdf, pomace
 from oilmill.services import queue as queue_service
 from oilmill.services.sian import review
-from oilmill.tests import wgs_helpers as h
-from oilmill.tests.adm3_helpers import mill_data
+from oilmill.tests import pomace_helpers as h
+from oilmill.tests.bottling_helpers import mill_data
 from oilmill.tests.factories import (
     CustomerFactory,
     PomaceInventoryFactory,

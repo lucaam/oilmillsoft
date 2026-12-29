@@ -351,7 +351,7 @@ def test_q4_an_opening_balance_takes_its_registered_category(client):
 def test_q4_the_molenda_carries_the_lots_of_the_customer_or_the_milling(monkeypatch):
     from oilmill.models import TankMovement
     from oilmill.services import molenda
-    from oilmill.tests.adm2_helpers import price_list
+    from oilmill.tests.stock_helpers import price_list
 
     price_list()
     admin = UserFactory(role="admin")

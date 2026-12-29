@@ -16,8 +16,8 @@ from oilmill.services.purchases import PurchaseError
 from oilmill.services.sian import checks, sources
 from oilmill.tests import sian_helpers
 from oilmill.tests.factories import OilAnalysisFactory, OilSampleFactory, UserFactory
-from oilmill.tests.whp_helpers import REASON, TODAY, compensation, office, policy, setup, supplier, tank
-from oilmill.tests.whp_helpers import buyer as purchase_buyer
+from oilmill.tests.own_account_helpers import REASON, TODAY, compensation, office, policy, setup, supplier, tank
+from oilmill.tests.own_account_helpers import buyer as purchase_buyer
 
 D = Decimal
 pytestmark = pytest.mark.django_db

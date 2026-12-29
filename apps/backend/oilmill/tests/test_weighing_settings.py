@@ -8,7 +8,7 @@ from django.db import close_old_connections, connection, transaction
 
 from oilmill.models import AppConfiguration, AuditEvent, ScaleConfiguration, UserProfile, WeighingConfiguration
 from oilmill.tests import lock_helpers
-from oilmill.tests.adm2_helpers import login, patch
+from oilmill.tests.stock_helpers import login, patch
 
 pytestmark = pytest.mark.django_db
 URL = "/api/v1/weighing-settings/"

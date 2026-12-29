@@ -5,7 +5,7 @@ finished goods, the policy sections own_account, cooperative, booking, labels, r
 API by role, the capabilities and the device scope, the countries, the seeds of 0111 and 0112 and the
 migrations back to 0109 with the guard of 0110, the dev wipe, and the seams that stay neutral until
 WH-P, WH-B, WH-C, WH-E, WH-R and WH-I fill them. The guard ``own_partita_not_supported``:
-test_wave_h_own_partita.py."""
+test_own_partita.py."""
 
 import importlib
 from datetime import date, timedelta

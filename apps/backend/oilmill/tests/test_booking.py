@@ -1425,7 +1425,7 @@ def test_a_check_in_pressed_again_with_nothing_to_change_writes_nothing(office):
 
 @pytest.mark.django_db
 def test_a_check_in_links_the_partita_an_enqueue_made_between_its_two_reads(office, monkeypatch):
-    """The race of a check-in against an enqueue (test_wave_h_fix_races): the partita not seen by the first
+    """The race of a check-in against an enqueue (test_races_own_account_booking): the partita not seen by the first
     read, its deliveries not free any more at the second; its hook saw the booking not checked in yet."""
     from oilmill.services import queue as queue_service
     from oilmill.tests.factories import QueueTicketFactory
