@@ -207,6 +207,42 @@ describe('UsersPage', { timeout: 20_000 }, () => {
     expect(undoStore.getLastAction()).toBeNull()
   })
 
+  it('offers to disable an account the server keeps for its regulatory history, instead of deleting it', async () => {
+    fetchMock.mockImplementation(async (url, options = {}) => {
+      if (options.method === 'DELETE') return { ok: false, status: 409, json: async () => ({ detail: "L'utente ha operazioni da conservare: disattivalo invece di eliminarlo.", code: 'user_has_regulatory_history', suggested_action: 'deactivate' }) }
+      if (options.method === 'PATCH') return { ok: true, status: 200, json: async () => ({ id: 2, is_active: false }) }
+      return { ok: true, status: 200, json: async () => USERS }
+    })
+    renderPage()
+    openRowMenu(await row('mario.office'))
+    fireEvent.click(await screen.findByTestId('users-delete'))
+    fireEvent.click(await screen.findByTestId('confirmModalConfirmButton'))
+    // the refusal becomes the offer to disable
+    expect(await screen.findByText('mario.office ha operazioni da conservare e non si può eliminare: disattivarlo? Le sue sessioni vengono chiuse.')).toBeInTheDocument()
+    expect(fetchMock.mock.calls.some(([, options]) => options?.method === 'PATCH')).toBe(false)
+    fireEvent.click(screen.getByTestId('confirmModalConfirmButton'))
+    await waitFor(() => expect(fetchMock.mock.calls.some(([, options]) => options?.method === 'PATCH')).toBe(true))
+    const [url, options] = fetchMock.mock.calls.find(([, call]) => call?.method === 'PATCH')
+    expect(url).toBe('/api/v1/users/2/update-role/')
+    expect(JSON.parse(options.body)).toEqual({ is_active: false })
+  })
+
+  it('lists the accounts of a bulk delete that are kept for their history as to disable', async () => {
+    fetchMock.mockImplementation(async (url, options = {}) => {
+      if (options.method === 'DELETE' && url.includes('/users/2/')) return { ok: false, status: 409, json: async () => ({ detail: "L'utente ha operazioni da conservare: disattivalo invece di eliminarlo.", code: 'user_has_regulatory_history', suggested_action: 'deactivate' }) }
+      if (options.method === 'DELETE') return { ok: true, status: 204, json: async () => ({}) }
+      return { ok: true, status: 200, json: async () => USERS }
+    })
+    renderPage()
+    for (const username of ['mario.office', 'old.viewer']) fireEvent.click(within(await row(username)).getByRole('checkbox'))
+    fireEvent.click(screen.getByTestId('users-bulk-delete'))
+    fireEvent.click(await screen.findByTestId('confirmModalConfirmButton'))
+    const toast = await screen.findByTestId('toast')
+    expect(toast).toHaveAttribute('data-toast-color', 'yellow')
+    expect(toast).toHaveTextContent('Da disattivare, con operazioni da conservare: mario.office')
+    expect(screen.queryAllByTestId('toast').some((item) => item.getAttribute('data-toast-color') === 'red')).toBe(false)
+  })
+
   it('disables an account after the confirmation and registers the undo that activates it again', async () => {
     renderPage()
     openRowMenu(await row('mario.office'))

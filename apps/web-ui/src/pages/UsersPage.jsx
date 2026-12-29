@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { Button, Group, Modal, NativeSelect, PasswordInput, Radio, Stack, Text, TextInput } from '@mantine/core'
 import { IconCircleCheck, IconCircleMinus, IconLock, IconPlus, IconTrash, IconUserShield } from '@tabler/icons-react'
 import { can } from '../capabilities'
-import { apiFetch, describeError, fetchAll, onResync } from '../lib/api'
+import { ApiError, apiFetch, describeError, fetchAll, onResync } from '../lib/api'
 import undoStore from '../lib/undoStore'
 import OnlineOnly, { useOnlineOnly } from '../offline/OnlineOnly'
 import { ConfirmModal, DataTable, ErrorAlert, FormDrawer, Notice, Page, StatusBadge, notify } from '../ui'
@@ -21,6 +21,9 @@ const emptyCreate = {
   role: 'viewer',
 }
 const CREATE_FORM_ID = 'create-user-form'
+// the server keeps an account with operations to preserve: it offers to disable it instead
+const KEPT_FOR_HISTORY = 'user_has_regulatory_history'
+const keptForHistory = (error) => error instanceof ApiError && error.code === KEPT_FOR_HISTORY
 const RESET_FORM_ID = 'reset-password-form'
 
 // Users: chips Active / Disabled, filter Role, one primary action per row (Change role, in a
@@ -47,7 +50,7 @@ export default function UsersPage({ user }) {
   const [resetTarget, setResetTarget] = useState(null)
   const [resetPassword, setResetPassword] = useState('')
   const [resetError, setResetError] = useState('')
-  // { kind: 'disable' | 'delete', target } or { kind: 'bulk', targets, clearSelection } while asking
+  // { kind: 'disable' | 'delete' | 'keep', target } or { kind: 'bulk', targets, clearSelection } while asking
   const [confirming, setConfirming] = useState(null)
   const [busy, setBusy] = useState(false)
   const busyRef = useRef(false)
@@ -168,7 +171,9 @@ export default function UsersPage({ user }) {
       await apiFetch(`/users/${target.id}/delete/`, { method: 'DELETE' })
       notify.success(t('users.deleted', { username: target.username }))
     } catch (err) {
-      notify.error(err, t('users.request_failed'))
+      if (keptForHistory(err) && target.is_active) setConfirming({ kind: 'keep', target })
+      else if (keptForHistory(err)) notify.info(t('users.codes.user_has_regulatory_history'), target.username)
+      else notify.error(err, t('users.request_failed'))
     } finally {
       await fetchUsers()
     }
@@ -191,7 +196,11 @@ export default function UsersPage({ user }) {
   const bulkDelete = (deletable, clearSelection) => exclusive(async () => {
     // every deletion is checked: a refused one (the last superuser, one already gone) is reported
     const results = await Promise.allSettled(deletable.map((target) => apiFetch(`/users/${target.id}/delete/`, { method: 'DELETE' })))
-    const failed = results.filter((result) => result.status === 'rejected')
+    const kept = deletable.filter((_target, index) => results[index].status === 'rejected' && keptForHistory(results[index].reason))
+    const failed = results.filter((result) => result.status === 'rejected' && !keptForHistory(result.reason))
+    if (kept.length > 0) {
+      notify.warning(t('users.bulk_keep', { count: kept.length, usernames: kept.map((target) => target.username).join(', ') }))
+    }
     if (failed.length > 0) {
       notify.error(t('users.bulk_failed', { count: failed.length }), null, { message: describeError(failed[0].reason, t('users.request_failed')) })
     }
@@ -202,7 +211,7 @@ export default function UsersPage({ user }) {
   const confirmQuestion = () => {
     const question = confirming
     setConfirming(null)
-    if (question.kind === 'disable') return toggleActive(question.target)
+    if (question.kind === 'disable' || question.kind === 'keep') return toggleActive(question.target)
     if (question.kind === 'delete') return deleteUser(question.target)
     return bulkDelete(question.targets, question.clearSelection)
   }
@@ -474,14 +483,14 @@ export default function UsersPage({ user }) {
       {confirming && (
         <ConfirmModal
           danger
-          title={{ disable: t('users.disable_title'), delete: t('users.delete_user_title'), bulk: t('users.bulk_title') }[confirming.kind]}
-          confirmLabel={confirming.kind === 'disable' ? t('users.disable') : t('users.delete')}
+          title={{ disable: t('users.disable_title'), keep: t('users.keep_title'), delete: t('users.delete_user_title'), bulk: t('users.bulk_title') }[confirming.kind]}
+          confirmLabel={['disable', 'keep'].includes(confirming.kind) ? t('users.disable') : t('users.delete')}
           onConfirm={confirmQuestion}
           onClose={() => setConfirming(null)}
         >
           {confirming.kind === 'bulk'
             ? t('users.bulk_confirm', { count: confirming.targets.length })
-            : t(confirming.kind === 'disable' ? 'users.disable_confirm' : 'users.delete_confirm', { username: confirming.target.username })}
+            : t({ disable: 'users.disable_confirm', keep: 'users.keep_confirm', delete: 'users.delete_confirm' }[confirming.kind], { username: confirming.target.username })}
         </ConfirmModal>
       )}
     </Page>
