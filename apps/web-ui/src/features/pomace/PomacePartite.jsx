@@ -23,6 +23,8 @@ export default function PomacePartite({ user, defaultOwner, onChanged }) {
   const { t } = useTranslation()
   const submissions = useSubmissionKeys()
   const [paging, setPaging] = useState({ pageIndex: 0, pageSize: PAGE_SIZE })
+  // a queue number or a customer number, searched on the server
+  const [search, setSearch] = useState('')
   const [data, setData] = useState(null) // a page: { count, results }
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -33,7 +35,8 @@ export default function PomacePartite({ user, defaultOwner, onChanged }) {
   const load = useCallback(async (signal) => {
     setLoading(true)
     try {
-      const answer = await fetchPage(POMACE.partite, { page: paging.pageIndex + 1, pageSize: paging.pageSize, signal })
+      const path = search ? `${POMACE.partite}?${new URLSearchParams({ search })}` : POMACE.partite
+      const answer = await fetchPage(path, { page: paging.pageIndex + 1, pageSize: paging.pageSize, signal })
       setData(answer)
       setError('')
       if (answer.page !== paging.pageIndex + 1) setPaging((previous) => ({ ...previous, pageIndex: answer.page - 1 })) // the page asked is gone
@@ -43,7 +46,7 @@ export default function PomacePartite({ user, defaultOwner, onChanged }) {
     } finally {
       if (!signal?.aborted) setLoading(false)
     }
-  }, [paging])
+  }, [paging, search])
 
   // one read at a time: a newer one (another page, a data change) aborts the one before, whose late
   // answer would show the page left
@@ -136,7 +139,9 @@ export default function PomacePartite({ user, defaultOwner, onChanged }) {
         </ErrorAlert>
       ) : (
         <Box data-test-subj="pomace-partite">
-          <DataTable items={partite ?? []} columns={columns} actions={actions} itemId="ticket_id" loading={loading} searchable={false}
+          <DataTable items={partite ?? []} columns={columns} actions={actions} itemId="ticket_id" loading={loading}
+            searchProps={{ placeholder: t('pomace.partite.search'), 'aria-label': t('pomace.partite.search'), 'data-test-subj': 'pomace-partite-search' }}
+            onQueryChange={({ text }) => setSearch(text.trim())}
             error={error || undefined} onRetry={read}
             pagination={{ total: data?.count ?? 0, pageIndex: paging.pageIndex, pageSize: paging.pageSize, onChange: setPaging }}
             stickyHeader={false} caption={t('pomace.partite.title')} noItemsMessage={t('pomace.partite.empty')}

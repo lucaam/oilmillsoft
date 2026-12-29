@@ -261,7 +261,8 @@
       "source_required": "Indica la fonte.",
       "invalid_days": "Numero di giorni non valido: da 0 a 366.",
       "invalid_year_mode": "Anno di spandimento non valido.",
-      "invalid_year_start": "Giorno e mese d'inizio dell'anno non validi."
+      "invalid_year_start": "Giorno e mese d'inizio dell'anno non validi.",
+      "milling_other_campaign": "La molitura è della campagna {{campaign}}: la sansa si registra solo per le moliture della campagna {{current_campaign}}."
     },
     "water": {
       "load_failed": "Impossibile caricare le acque di vegetazione.",
@@ -595,7 +596,8 @@
       "saved": "Sansa della partita {{number}} aggiornata",
       "save_failed": "Impossibile cambiare chi tiene la sansa.",
       "load_failed": "Impossibile caricare le partite.",
-      "empty": "Nessuna partita con la sansa prodotta in questa campagna."
+      "empty": "Nessuna partita con la sansa prodotta in questa campagna.",
+      "search": "Numero di partita o di cliente"
     },
     "missing": {
       "title_one": "{{count}} molitura senza la sua sansa",

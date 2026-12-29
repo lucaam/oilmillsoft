@@ -261,7 +261,8 @@
       "source_required": "Give the source.",
       "invalid_days": "Invalid number of days: 0 to 366.",
       "invalid_year_mode": "Invalid spreading year.",
-      "invalid_year_start": "Invalid start day and month of the year."
+      "invalid_year_start": "Invalid start day and month of the year.",
+      "milling_other_campaign": "The milling is of campaign {{campaign}}: the pomace is recorded only for the millings of campaign {{current_campaign}}."
     },
     "water": {
       "load_failed": "Could not load the vegetation water.",
@@ -595,7 +596,8 @@
       "saved": "Pomace of partita {{number}} updated",
       "save_failed": "Who keeps the pomace could not be changed.",
       "load_failed": "The partite could not be loaded.",
-      "empty": "No partita with pomace produced this campaign."
+      "empty": "No partita with pomace produced this campaign.",
+      "search": "Partita or customer number"
     },
     "missing": {
       "title_one": "{{count}} milling without its pomace",

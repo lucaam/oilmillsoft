@@ -8,7 +8,7 @@ import { CustomerPicker, DateField, DecimalInput, Notice } from '../../ui'
 import FormPanel from '../byproducts/FormPanel'
 import { newIdempotencyKey } from '../credits/creditsApi'
 import {
-  DECLARATIONS, EXCLUSIONS, MATERIALS, POMACE, PROFESSIONALS, REPORT_MISSING, SPREADING, SPREADING_EXIT_DESTINATIONS, TENURES, cadastre, errorText,
+  DECLARATIONS, EXCLUSIONS, MATERIALS, POMACE, PROFESSIONALS, REPORT_MISSING, SPREADING, TENURES, cadastre, errorText,
   m3Text, parseHa, parseM3, writeBody,
 } from './pomaceApi'
 
@@ -264,15 +264,14 @@ export function EventModal({ parcels, notices, containers, onClose, onSaved }) {
     reset()
     setDeclared((previous) => ({ ...previous, [field]: checked }))
   }
-  // wet pomace: the exits of the pomace register to its own plots or to a third party's, not
-  // reversed and in no other spreading, read when the material is chosen
+  // wet pomace: the exits of the pomace register a spreading may take (to its own plots or to a third
+  // party's, not reversed, in no other spreading: the server's ?spreadable), read when the material is chosen
   useEffect(() => {
     if (water || pomaceExits) return undefined
     let alive = true
-    apiFetch(`${POMACE.movements}?kind=exit&page_size=100`)
+    apiFetch(`${POMACE.movements}?spreadable=1&page_size=100`)
       .then((data) => {
-        if (!alive) return
-        setPomaceExits((data.results ?? []).filter((row) => SPREADING_EXIT_DESTINATIONS.includes(row.destination) && !row.reversed_by_id && !row.spreading_event_id))
+        if (alive) setPomaceExits(data.results ?? [])
       })
       .catch((err) => { if (alive) setPomaceExitsError(errorText(err, 'pomace.spreading.pomace_exits_failed')) })
     return () => { alive = false }
