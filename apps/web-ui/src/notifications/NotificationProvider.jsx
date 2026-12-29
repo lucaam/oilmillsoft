@@ -5,10 +5,14 @@ import { ApiError, DATA_CHANGED_EVENT, RESYNC_EVENT, apiFetch } from '../lib/api
 import { formatKg } from '../lib/format'
 import { setRealtime } from '../offline/network'
 import NotificationPanel from '../components/NotificationPanel'
-import { EuiGlobalToastList } from '@elastic/eui'
+import { notifications as toasts } from '@mantine/notifications'
 import { useTranslation } from 'react-i18next'
 import { useInRouterContext, useNavigate } from 'react-router-dom'
 import { isStaffToastType, staffLink, staffToast, storedStaffPayload } from '../features/notifications/staffEvents'
+import { notificationLink } from '../features/pwa/notificationLinks'
+import useNotificationClicks from '../features/pwa/useNotificationClicks'
+import { clearAppBadge, setAppBadge } from '../pwa/badge'
+import { currentSubscription, getPushConfig, resyncPush } from '../pwa/push'
 import { NOTIFICATION_TYPES, defaultPreferencesFor, notificationTypesFor } from './notificationTypes'
 import { absoluteSocketUrl, openRealtimeSocket } from './realtimeSocket'
 
@@ -45,14 +49,8 @@ function removeLegacyNotificationHistory() {
 const MAX_STORED_NOTIFICATIONS = 100
 const MAX_VISIBLE_TOASTS = 4
 const TOAST_LIFETIME_MS = 10000
-const TOAST_COLORS = { success: 'success', error: 'danger', warning: 'warning', info: 'primary' }
-const TOAST_ICONS = { success: 'checkCircleFill', error: 'error', warning: 'warning', info: 'info' }
-
-function decodeBase64Url(value) {
-  const padding = '='.repeat((4 - (value.length % 4)) % 4)
-  const base64 = (value + padding).replace(/-/g, '+').replace(/_/g, '/')
-  return Uint8Array.from(window.atob(base64), (character) => character.charCodeAt(0))
-}
+// notification types and addToast colours -> theme colours
+const TOAST_COLORS = { success: 'green', error: 'red', danger: 'red', warning: 'yellow', info: 'blue', primary: 'blue' }
 
 // The router's navigate for the links of the office's toasts (their paths carry a query, which
 // the focus target cannot): rendered only inside a router, so the provider works without one.
@@ -72,7 +70,6 @@ export function NotificationProvider({ children, user, enabled = true }) {
   // a new customer opens where the role works: the office's registry (search + highlight),
   // the tablet/forklift's customers view
   const customerPage = ['superuser', 'admin', 'office'].includes(user?.role) ? 'customers' : 'tablet_customers'
-  const [permission, setPermission] = useState('default')
   // the types of notificationTypes.js this role may choose
   const notificationTypes = useMemo(() => typeMapFor(user?.role), [user?.role])
   const [preferences, setPreferences] = useState(() => [...NOTIFICATION_TYPES])
@@ -90,7 +87,7 @@ export function NotificationProvider({ children, user, enabled = true }) {
   const togglePreference = useCallback((type) => {
     changePreferences((prev) => (prev.includes(type) ? prev.filter((item) => item !== type) : [...prev, type]))
   }, [changePreferences])
-  const [appToasts, setAppToasts] = useState([])
+  const shownToasts = useRef(new Set())
   const { t } = useTranslation()
   // The websockets outlive the renders: they hand every event to the latest handler (current
   // role, language and callbacks), assigned below.
@@ -99,20 +96,20 @@ export function NotificationProvider({ children, user, enabled = true }) {
   const inRouter = useInRouterContext()
   const navigateRef = useRef(null)
   // A staff link: the focus target (the page highlights what it names), then the path.
-  const openLink = useCallback((link) => {
+  const openLink = useCallback((link, { replace = false } = {}) => {
     if (!link?.path) return
     if (link.focus) setFocusTarget(link.focus)
-    if (navigateRef.current) navigateRef.current(link.path)
+    if (navigateRef.current) navigateRef.current(link.path, { replace })
+    else if (replace) window.location.replace(link.path)
     else window.location.assign(link.path)
   }, [])
+  useNotificationClicks({ user: enabled ? user : null, openLink })
 
   // Transient feedback (save results, errors) that is not stored in the notification history.
-  const addToast = useCallback(({ title, text, color = 'success', iconType }) => {
-    const id = `app-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
-    const icon = iconType || TOAST_ICONS[{ danger: 'error', success: 'success', warning: 'warning' }[color] || 'info']
-    setAppToasts((prev) => [...prev, { id, title, text, color, iconType: icon, isAppToast: true }])
+  const addToast = useCallback(({ title, text, color = 'success' }) => {
+    const toastColor = TOAST_COLORS[color] || 'blue'
+    toasts.show({ title, message: text ?? null, color: toastColor, withBorder: true, autoClose: TOAST_LIFETIME_MS, 'data-test-subj': 'toast', 'data-toast-color': toastColor, closeButtonProps: { 'data-test-subj': 'toast-close' } })
   }, [])
-  const removeAppToast = (id) => setAppToasts((prev) => prev.filter((toast) => toast.id !== id))
 
   const notificationsStorageKey = user?.id
     ? `${NOTIFICATIONS_STORAGE_KEY}:${user.id}`
@@ -149,12 +146,18 @@ export function NotificationProvider({ children, user, enabled = true }) {
       setNotifications([])
       setPanelOpen(false)
       setFocusTarget(null)
-      return
-    }
-    if (typeof window !== 'undefined' && 'Notification' in window) {
-      setPermission(Notification.permission)
     }
   }, [enabled])
+
+  // After the login and at start-up with a valid session: this device's push subscription goes to
+  // the user signed in now.
+  const pushSession = enabled && can(user, 'notifications.push') && Boolean(user?.id) && !user?.session_unverified
+  useEffect(() => {
+    if (!pushSession) return
+    getPushConfig()
+      .then(({ enabled: pushEnabled, publicKey }) => (pushEnabled ? resyncPush(publicKey) : null))
+      .catch((error) => console.warn('[NotificationProvider] push resync failed', error))
+  }, [pushSession, user?.id])
 
   useEffect(() => {
     if (!enabled) return
@@ -335,43 +338,24 @@ export function NotificationProvider({ children, user, enabled = true }) {
         .slice(0, MAX_STORED_NOTIFICATIONS)
     })
 
+    // with a push subscription on this device the push brings the system notification
     if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'granted') {
-      try {
-        navigator.serviceWorker?.ready.then((registration) => registration.showNotification(title, {
-          body: message,
-          tag: id,
-          renotify: true,
-          data: { eventType, payload },
-        })).catch(() => new Notification(title, { body: message, tag: id, renotify: true }))
-      } catch (error) {
-        console.error('Web Notification failed', error)
-      }
+      currentSubscription()
+        .catch(() => null) // unknown: the socket's notification shows
+        .then((subscription) => {
+          if (subscription) return
+          return navigator.serviceWorker?.ready.then((registration) => registration.showNotification(title, {
+            body: message,
+            tag: id,
+            renotify: true,
+            data: { eventType, payload },
+          })).catch(() => new Notification(title, { body: message, tag: id, renotify: true }))
+        })
+        .catch((error) => console.error('Web Notification failed', error))
     }
 
     return id
   }, [markAsRead, openPanel])
-
-  const userId = user?.id
-  const requestPermission = useCallback(async () => {
-    if (typeof window === 'undefined' || !('Notification' in window)) {
-      return 'unsupported'
-    }
-    const result = await Notification.requestPermission()
-    setPermission(result)
-    if (result === 'granted' && 'serviceWorker' in navigator && 'PushManager' in window && userId) {
-      try {
-        const { public_key: publicKey } = (await apiFetch('/notifications/push/')) || {}
-        if (publicKey) {
-          const registration = await navigator.serviceWorker.ready
-          const subscription = await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: decodeBase64Url(publicKey) })
-          await apiFetch('/notifications/push/', { method: 'POST', body: { subscription: subscription.toJSON() } })
-        }
-      } catch (error) {
-        console.warn('[NotificationProvider] push subscription failed', error)
-      }
-    }
-    return result
-  }, [userId])
 
   // Events of the staff channel: the pages' refetch signal (onDataChanged with the event's
   // prefix), with its ids; then, for the office's types of §7.3 the user chose, a toast with a
@@ -419,6 +403,10 @@ export function NotificationProvider({ children, user, enabled = true }) {
       return
     }
 
+    // weighings and queue: the page this role may open, or no click at all
+    const link = notificationLink(payload.event, payload, user)
+    const openOperationalLink = link ? () => openLink(link) : null
+
     switch (payload.event) {
       case 'customer.created': {
         notify({
@@ -454,7 +442,7 @@ export function NotificationProvider({ children, user, enabled = true }) {
             : t('notification_events.messages.weighing_created_generic', { kg: formatKg(payload.net_kg) }),
           payload,
           eventType: payload.event,
-          onClick: () => setFocusTarget({ type: 'weighing', page: 'weighings', id: payload.id }),
+          onClick: openOperationalLink,
           openPanelOnClick: false,
         })
         break
@@ -468,7 +456,7 @@ export function NotificationProvider({ children, user, enabled = true }) {
             : t('notification_events.messages.weighing_updated_generic', { id: payload.id, kg: formatKg(payload.net_kg) }),
           payload,
           eventType: payload.event,
-          onClick: () => setFocusTarget({ type: 'weighing', page: 'weighings', id: payload.id }),
+          onClick: openOperationalLink,
           openPanelOnClick: false,
         })
         break
@@ -480,7 +468,7 @@ export function NotificationProvider({ children, user, enabled = true }) {
           message: t('notification_events.messages.queue_created', { queue_number: payload.queue_number, number: payload.customer_number }),
           payload,
           eventType: payload.event,
-          onClick: () => setFocusTarget({ type: 'queue', page: 'queue', id: payload.id }),
+          onClick: openOperationalLink,
           openPanelOnClick: false,
         })
         break
@@ -492,7 +480,7 @@ export function NotificationProvider({ children, user, enabled = true }) {
           message: t('notification_events.messages.queue_updated', { queue_number: payload.queue_number, status: payload.status }),
           payload,
           eventType: payload.event,
-          onClick: () => setFocusTarget({ type: 'queue', page: 'queue', id: payload.id }),
+          onClick: openOperationalLink,
           openPanelOnClick: false,
         })
         break
@@ -519,25 +507,61 @@ export function NotificationProvider({ children, user, enabled = true }) {
       openLink(staffLink({ ...payload, event: notification.eventType }))
       return
     }
-    const targets = {
-      'customer.created': customerPage,
-      'customer.updated': customerPage,
-      'weighing.created': 'weighings',
-      'weighing.updated': 'weighings',
-      'queue.created': 'queue',
-      'queue.updated': 'queue',
-    }
-    const page = targets[notification.eventType]
-    if (page && payload.id) {
-      setFocusTarget({ type: notification.eventType.startsWith('customer') ? 'customer' : notification.eventType.startsWith('weighing') ? 'weighing' : 'queue', page, id: payload.id })
-    }
     setPanelOpen(false)
-  }, [customerPage, markAsRead, openLink])
+    const link = notificationLink(notification.eventType, payload, user)
+    if (link) {
+      openLink(link)
+      return
+    }
+    const customerEvent = ['customer.created', 'customer.updated'].includes(notification.eventType)
+    if (customerEvent && payload.id) setFocusTarget({ type: 'customer', page: customerPage, id: payload.id })
+  }, [customerPage, markAsRead, openLink, user])
 
   const openPanelLink = useCallback((link) => {
     setPanelOpen(false)
     openLink(link)
   }, [openLink])
+
+  // The history's visible entries as toasts; a toast closed by hand or by time is hidden in it.
+  useEffect(() => {
+    const visible = enabled ? notifications.filter((item) => item.toastVisible) : []
+    const visibleIds = new Set(visible.map((item) => item.id))
+    for (const id of shownToasts.current) {
+      if (!visibleIds.has(id)) {
+        shownToasts.current.delete(id)
+        toasts.hide(id)
+      }
+    }
+    for (const notification of visible) {
+      if (shownToasts.current.has(notification.id)) continue
+      shownToasts.current.add(notification.id)
+      const color = TOAST_COLORS[notification.type] || 'blue'
+      toasts.show({
+        id: notification.id,
+        title: notification.title,
+        message: notification.message,
+        color,
+        withBorder: true,
+        autoClose: TOAST_LIFETIME_MS,
+        onClose: () => hideToast(notification.id),
+        onClick: (event) => {
+          if (event?.target?.closest?.('button')) return
+          notification.onClick?.()
+          hideToast(notification.id)
+        },
+        style: { cursor: 'pointer' },
+        'data-test-subj': 'toast',
+        'data-toast-color': color,
+        closeButtonProps: { 'data-test-subj': 'toast-close' },
+      })
+    }
+  }, [enabled, notifications, hideToast])
+
+  const unreadCount = notifications.filter((item) => !item.read).length
+  useEffect(() => {
+    if (enabled) setAppBadge(unreadCount)
+    else clearAppBadge()
+  }, [enabled, unreadCount])
 
   const contextValue = useMemo(
     () => ({
@@ -559,41 +583,19 @@ export function NotificationProvider({ children, user, enabled = true }) {
       focusTarget,
       setFocusTarget,
       clearFocusTarget,
-      notificationPermission: permission,
-      requestPermission,
-      unreadCount: notifications.filter((item) => !item.read).length,
+      unreadCount,
       activateNotification,
     }),
     [
-      notifications, preferences, notificationTypes, panelOpen, focusTarget, permission, notify, addToast, hideToast, removeNotification,
+      notifications, preferences, notificationTypes, panelOpen, focusTarget, notify, addToast, hideToast, removeNotification,
       markAsRead, markAsUnread, markAllRead, clearAllNotifications, togglePreference, openPanel, closePanel,
-      clearFocusTarget, requestPermission, activateNotification,
+      clearFocusTarget, unreadCount, activateNotification,
     ]
   )
 
   return (
     <NotificationContext.Provider value={contextValue}>
       {children}
-      <EuiGlobalToastList
-        side="right"
-        toastLifeTimeMs={TOAST_LIFETIME_MS}
-        dismissToast={(toast) => (toast.isAppToast ? removeAppToast(toast.id) : hideToast(toast.id))}
-        toasts={[
-          ...appToasts,
-          ...(enabled ? notifications.filter((item) => item.toastVisible).map((notification) => ({
-            id: notification.id,
-            title: notification.title,
-            color: TOAST_COLORS[notification.type] || 'primary',
-            iconType: TOAST_ICONS[notification.type] || 'info',
-            text: <p>{notification.message}</p>,
-            onClick: (event) => {
-              if (event?.target?.closest?.('button')) return
-              notification.onClick?.()
-              hideToast(notification.id)
-            },
-          })) : []),
-        ]}
-      />
       {enabled && inRouter && <RouterBridge navigateRef={navigateRef} />}
       {enabled && (
         <>
@@ -618,8 +620,6 @@ export function NotificationProvider({ children, user, enabled = true }) {
             }}
             onActivateNotification={activateNotification}
             onClose={closePanel}
-            notificationPermission={permission}
-            onRequestPermission={requestPermission}
           />
         </>
       )}

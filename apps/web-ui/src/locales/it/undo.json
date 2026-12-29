@@ -1,0 +1,18 @@
+{
+  "undo": {
+    "label_offline_short": "Annulla: offline",
+    "offline_short": "Le attese si scartano dal pannello",
+    "label": "Annulla",
+    "label_action": "Annulla: {{description}}",
+    "label_offline": "Annulla: non disponibile offline",
+    "title": "Annulla ultima azione",
+    "undoing": "Annullamento…",
+    "nothing": "Nessuna azione da annullare.",
+    "offline": "Senza rete non si può annullare. Un'operazione ancora in attesa si scarta dal pannello delle operazioni in sospeso.",
+    "confirm": "Annulla questa azione",
+    "done": "Azione annullata",
+    "generic": "l'ultima operazione",
+    "failed": "Annullamento non riuscito.",
+    "stale": "Annullamento scartato: i dati sono stati modificati da qualcun altro dopo la tua azione."
+  }
+}

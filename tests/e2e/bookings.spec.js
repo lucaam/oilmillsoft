@@ -2,7 +2,7 @@ const { test, expect, request: playwrightRequest } = require('@playwright/test')
 const { ADMIN, apiAs, apiLogin, loginAs, withSetting } = require('./authHelper')
 const { anonymousContext, api } = require('./helpers/fase2')
 const { ticketCard } = require('./helpers/queue')
-const { expectTouchTarget, pickCustomer } = require('./helpers/weighings')
+const { expectTouchTarget } = require('./helpers/weighings')
 
 // WH-B, the online booking of the milling (docs/specs/parere-ondata-h.md §3): the office creates a
 // booking and confirms it; the tablet checks a booking in and its partita lands in the queue; with
@@ -75,6 +75,12 @@ async function nextSlot(client, line) {
   throw new Error('no slot today or tomorrow')
 }
 
+// A customer in a CustomerPicker (the subject is on its input): search by number, pick the option.
+async function pickCustomer(page, container, subject, customerNumber) {
+  await container.locator(`[data-test-subj="${subject}"]`).fill(customerNumber)
+  await page.getByRole('listbox').getByRole('option', { name: new RegExp(customerNumber) }).click()
+}
+
 async function officeBooking(client, line, fields) {
   return ok(await client.post('/booking/bookings/', { line_id: line.id, estimated_kg: '300', confirm: true, ...fields }), 'office booking')
 }
@@ -119,8 +125,8 @@ test.describe('Prenotazioni', () => {
     await expect(nineOfDay, 'the 09:00 slot of the day chosen').toHaveCount(1)
     await slotSelect.selectOption(await nineOfDay.getAttribute('value'))
     await flyout.locator('[data-test-subj="booking-new-kg"]').fill('300')
-    await pickCustomer(page, flyout, customer.customer_number, { picker: 'booking-new-customer' })
-    await flyout.locator('[data-test-subj="booking-new-confirm-now"]').click() // waits for the office's confirmation
+    await pickCustomer(page, flyout, 'booking-new-customer', customer.customer_number)
+    await flyout.locator('[data-test-subj="booking-new-confirm-now"] input').uncheck() // waits for the office's confirmation
     const created = page.waitForResponse((response) => response.url().endsWith('/api/v1/booking/bookings/') && response.request().method() === 'POST')
     await flyout.locator('[data-test-subj="booking-new-save"]').click()
     const booking = await (await created).json()
@@ -146,10 +152,11 @@ test.describe('Prenotazioni', () => {
     await page.locator('[data-test-subj="admin-policies-tab-booking"]').click()
     const panel = page.locator('[data-test-subj="policy-booking-panel"]')
     await expect(panel).toBeVisible()
-    const enabled = panel.locator('[data-test-subj="policy-booking-booking_enabled"]')
-    if ((await enabled.getAttribute('aria-checked')) !== 'true') await enabled.click()
+    const enabled = panel.locator('[data-test-subj="policy-booking-booking_enabled"] input')
+    if (!(await enabled.isChecked())) await enabled.click()
     await panel.locator('[data-test-subj="policy-booking-save"]').click()
-    await expect(panel.locator('[data-test-subj="policy-booking-saved"]')).toBeVisible()
+    // the confirmation is a toast
+    await expect(page.locator('[data-test-subj="policy-booking-saved"]')).toBeVisible()
 
     // the seeded superuser changes the SMS channel (the mill's settings) and reads the code (the
     // development tools), from a context of its own
@@ -169,7 +176,7 @@ test.describe('Prenotazioni', () => {
           await pub.locator('[data-test-subj="public-booking-name"]').fill('Visitatore Prova')
           await pub.locator('[data-test-subj="public-booking-phone"]').fill('+39 333 999 8877')
           await expect(pub.locator('[data-test-subj="public-booking-submit"]')).toBeDisabled()
-          await pub.locator('[data-test-subj="public-booking-privacy"]').check()
+          await pub.locator('[data-test-subj="public-booking-privacy"] input').check()
           const requested = pub.waitForResponse((response) => response.url().endsWith('/api/v1/public/booking/') && response.request().method() === 'POST')
           await pub.locator('[data-test-subj="public-booking-submit"]').click()
           const answer = await requested
@@ -228,7 +235,9 @@ test.describe('Prenotazioni', () => {
     const detail = await openFromList(page, booking.code)
     await detail.locator('[data-test-subj="booking-flyout-cancel"]').click()
     const modal = page.locator('[data-test-subj="booking-cancel-modal"]')
-    await expect(modal.locator('[data-test-subj="booking-cancel-confirm"]')).toBeDisabled()
+    // without a reason the cancellation asks for one and sends nothing
+    await modal.locator('[data-test-subj="booking-cancel-confirm"]').click()
+    await expect(modal.locator('[data-test-subj="booking-cancel-reason"]')).toHaveAttribute('aria-invalid', 'true')
     await modal.locator('[data-test-subj="booking-cancel-reason"]').fill('Cliente al telefono: rinvia')
     await modal.locator('[data-test-subj="booking-cancel-confirm"]').click()
     await expect(detail.locator('[data-test-subj="booking-flyout-status"]')).toHaveAttribute('data-status', 'cancelled_by_mill')

@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import { EuiProvider } from '@elastic/eui'
 import { describe, expect, it, vi } from 'vitest'
 import TicketCard from '../TicketCard'
@@ -89,3 +89,87 @@ describe('TicketCard of an own partita', () => {
     expect(screen.getByTestId('delivery-open')).toBeInTheDocument()
   })
 })
+
+describe('TicketCard of a partita on the board', () => {
+  const base = (status, extra = {}) => ({
+    id: 12, queue_number: 8, position: 8, status, olives_kg: '333.50', customer: { id: 22, customer_number: 'C0022', full_name: 'Cliente C0022' },
+    allowed_transitions: status === 'queued' ? ['milling'] : ['queued', 'completed'], batch: null, weighings: [], ...extra,
+  })
+  const NOW = new Date('2026-11-13T09:30:00+01:00')
+
+  it('shows how long a milling has run and when it should end', () => {
+    renderCard({ ticket: base('milling', { batch: { id: 33, started_at: '2026-11-13T09:00:00+01:00' } }), avgMillingMinutes: '50.00', now: NOW })
+    expect(screen.getByTestId('queue-card-details')).toHaveTextContent('333,5 kg · da 30 min · fine stimata 09:50')
+    expect(screen.getByTestId('queue-action-completed')).toHaveTextContent('Completa…')
+  })
+
+  it('asks to resolve a conflict instead of moving the partita', () => {
+    const onAction = vi.fn()
+    const ticket = base('queued', { sync: { state: 'conflict', opId: 'op-2', item: { id: 'op-2', type: 'queue.set_status' } } })
+    renderCard({ ticket, onAction })
+    expect(screen.getByTestId('queue-card-conflict')).toHaveTextContent('Da risolvere')
+    expect(screen.queryByTestId('queue-action-milling')).toBeNull()
+    fireEvent.click(screen.getByTestId('queue-card-resolve'))
+    expect(onAction).toHaveBeenCalledWith('resolve', ticket, undefined)
+  })
+
+  it('offers a retry now and a discard while the server answers with an error', () => {
+    const onAction = vi.fn()
+    const ticket = base('queued', { sync: { state: 'pending', opId: 'op-3', item: { id: 'op-3', lastError: { status: 503 } } } })
+    renderCard({ ticket, onAction })
+    expect(screen.getByTestId('queue-card-pending')).toHaveTextContent('In attesa di invio')
+    expect(screen.getByTestId('queue-card-error')).toHaveTextContent('HTTP 503')
+    fireEvent.click(screen.getByTestId('queue-card-retry'))
+    fireEvent.click(screen.getByTestId('queue-card-discard'))
+    expect(onAction.mock.calls.map(([kind]) => kind)).toEqual(['retry-op', 'discard-op'])
+  })
+
+  it("keeps its own error with a retry and a close, and the move's busy state", () => {
+    const retry = vi.fn()
+    const onDismissError = vi.fn()
+    const ticket = base('queued')
+    renderCard({ ticket, busy: true, error: { message: 'Cambio di stato non riuscito.', retry }, onDismissError })
+    expect(screen.getByTestId('queue-action-milling')).toBeDisabled()
+    const error = screen.getByTestId('queue-card-error')
+    expect(error).toHaveTextContent('Cambio di stato non riuscito.')
+    fireEvent.click(within(error).getByTestId('queue-card-retry'))
+    fireEvent.click(within(error).getByTestId('queue-card-error-dismiss'))
+    expect(retry).toHaveBeenCalledTimes(1)
+    expect(onDismissError).toHaveBeenCalledWith(ticket)
+  })
+
+  it('shows the oil still waiting to be sent from this device', () => {
+    renderCard({ ticket: base('milling', { batch: { id: 33, started_at: '2026-11-13T09:00:00+01:00' }, pendingOil: { unit: 'l', value: '41.25' } }), now: NOW })
+    expect(screen.getByTestId('queue-card-pending-oil')).toHaveTextContent('41,25 L')
+  })
+
+  it('names the partita a number still to come on a provisional card, with no action', () => {
+    renderCard({ ticket: { ...base('queued'), id: 'op:9', provisional: true, queue_number: null, allowed_transitions: [], sync: { state: 'pending', opId: 'op-9', item: { id: 'op-9' } } } })
+    expect(screen.getByTestId('queue-ticket-card')).toHaveTextContent('#—')
+    expect(screen.getByTestId('queue-ticket-card')).toHaveTextContent('Numero assegnato alla sincronizzazione')
+    expect(screen.getByTestId('queue-ticket-card')).not.toHaveAttribute('data-ticket-id')
+    expect(screen.queryAllByTestId(/^queue-action-/)).toEqual([])
+    expect(screen.queryByTestId('queue-card-menu')).toBeNull()
+  })
+
+  it('shows the regulatory warnings that matter as badges, the informative ones as one icon', () => {
+    const compliance = [
+      { code: 'FASCICOLO_REQUIRED', severity: 'danger', total_kg: '400.00', threshold_kg: '350.00' },
+      { code: 'COMPLIANCE_PROFILE_MISSING', severity: 'info' },
+    ]
+    renderCard({ ticket: base('queued', { compliance }) })
+    expect(screen.getByTestId('compliance-badge-FASCICOLO_REQUIRED')).toBeInTheDocument()
+    expect(screen.queryByTestId('compliance-badge-COMPLIANCE_PROFILE_MISSING')).toBeNull()
+    expect(screen.getByTestId('queue-card-compliance-info')).toHaveAttribute('aria-label', 'Profilo da completare')
+  })
+
+  it('keeps the reason of a start blocked by the capacity as the description of its button', () => {
+    renderCard({ ticket: base('queued'), capacity: { used: 1, total: 1, full: true } })
+    const button = screen.getByTestId('queue-action-milling')
+    expect(button).toBeDisabled()
+    const reason = screen.getByTestId('queue-action-reason')
+    expect(reason).toHaveTextContent('Capienza piena 1/1')
+    expect(button).toHaveAttribute('aria-describedby', reason.id)
+  })
+})
+

@@ -87,7 +87,7 @@ test.describe('Modifica dei clienti', () => {
           const response = await saved
           expect(response.request().headers()['if-match']).toBe(`"${customer.version}"`)
           expect(response.request().postDataJSON()).toEqual({ mobile: '+393337654321' })
-          await expect(page.locator('.euiToast').last()).toContainText(/Cliente aggiornato|Customer updated/)
+          await expect(page.locator('[data-test-subj="toast"]').last()).toContainText(/Cliente aggiornato|Customer updated/)
           await reloadShowing(page, 'C0047')
           await expect(row(page, 'C0047').locator('[data-test-subj="customer-inline-mobile"]')).toContainText('+393337654321')
         })

@@ -1,40 +1,21 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import {
-  EuiBadge,
-  EuiBasicTable,
-  EuiButton,
-  EuiCallOut,
-  EuiDescriptionList,
-  EuiFlexGroup,
-  EuiFlexItem,
-  EuiFormRow,
-  EuiPanel,
-  EuiSelect,
-  EuiSkeletonText,
-  EuiSpacer,
-  EuiStat,
-  EuiText,
-} from '@elastic/eui'
+import { Box, Button, Group, NativeSelect, Paper, Skeleton, Stack, Table, Text, Title } from '@mantine/core'
+import { IconPackageExport, IconRefresh } from '@tabler/icons-react'
 import { can } from '../../capabilities'
-import useLayoutMode, { TOUCH_TARGET } from '../../hooks/useLayoutMode'
 import { apiFetch, describeError, onDataChanged } from '../../lib/api'
 import { formatDateTime } from '../../lib/format'
+import { DataTable, ErrorAlert, StatusBadge } from '../../ui'
 import StockOperationFlyout from './StockOperationFlyout'
 import { kgText, litersText, signedText, tankLabel } from './stockFormat'
-// wave F (amministrazione-sian-pacchetti.md §2 F0, §8.5): the bottling request from the deposit
 import StockBottlingAction from '../bottling/StockBottlingAction'
 
-// The "Conto deposito" tab of the customer edit flyout (docs/specs/amministrazione-sian-
-// pacchetti.md §4.3 "Estratto del conto deposito", §4.5): campaign selector (`stock-campaign`),
-// the balance in total (`stock-balance-total`) and per tank (`stock-balance-<tankCode>`), the
-// statement `stock-statement` (rows `stock-statement-row-<movementId>`, ascending, with the
-// tank's running balance), its totals, and `stock-statement-withdraw` (the withdrawal flyout
-// with the customer filled in). Owner: F6+ADM-2.
+// The "Conto deposito" tab of the customer edit drawer: the campaign, the balance in total and
+// per tank, the statement with the tank's running balance, its totals, and the withdrawal with
+// the customer filled in.
 //   customerStockTab({ user, customer }) -> { id, labelKey, 'data-test-subj' } | null
-//     the staff (can(user, 'stock.read')), on a saved customer. It comes after the
-//     "Contabilità" and "Conformità" tabs.
-//   <CustomerStockPanel customer user onChanged />: the content of the tab while it is selected.
+//     the staff (can(user, 'stock.read')), on a saved customer
+//   <CustomerStockPanel customer user />: the content of the tab while it is selected.
 export function customerStockTab({ user, customer } = {}) {
   if (!customer?.id || !can(user, 'stock.read')) return null
   return { id: 'stock', labelKey: 'stock.tab', 'data-test-subj': 'stock-tab' }
@@ -44,9 +25,17 @@ const TOTALS = ['opening_kg', 'loaded_kg', 'transfers_kg', 'molenda_kg', 'withdr
 const SIGNED_TOTALS = new Set(['transfers_kg', 'adjustments_kg'])
 const NO_TANKS = Object.freeze([])
 
+function Balance({ value, description, loading, strong = false, 'data-test-subj': testSubj }) {
+  return (
+    <Paper withBorder p="xs" miw={140} data-test-subj={testSubj} aria-busy={loading || undefined}>
+      <Text fw={650} size={strong ? 'lg' : 'md'} opacity={loading ? 0.5 : 1}>{value}</Text>
+      <Text size="xs" c="dimmed">{description}</Text>
+    </Paper>
+  )
+}
+
 export default function CustomerStockPanel({ customer, user }) {
   const { t } = useTranslation()
-  const { touch } = useLayoutMode()
   const [campaigns, setCampaigns] = useState(null)
   const [campaignsError, setCampaignsError] = useState(null)
   const [campaignId, setCampaignId] = useState('') // '': the current campaign, the server's default
@@ -55,7 +44,6 @@ export default function CustomerStockPanel({ customer, user }) {
   const [error, setError] = useState(null)
   const [withdrawing, setWithdrawing] = useState(false)
   const controller = useRef(null)
-  const target = touch ? TOUCH_TARGET : undefined
   const customerId = customer?.id
 
   const load = useCallback(async () => {
@@ -101,7 +89,7 @@ export default function CustomerStockPanel({ customer, user }) {
   const shownCampaign = campaignId || (statement?.campaign?.id != null ? String(statement.campaign.id) : '')
   const campaignOptions = useMemo(() => {
     const list = campaigns ?? (statement?.campaign ? [statement.campaign] : [])
-    return list.map((campaign) => ({ value: String(campaign.id), text: campaign.label }))
+    return list.map((campaign) => ({ value: String(campaign.id), label: campaign.label }))
   }, [campaigns, statement])
 
   const movements = useMemo(() => statement?.movements ?? [], [statement])
@@ -112,12 +100,10 @@ export default function CustomerStockPanel({ customer, user }) {
       field: 'kind',
       name: t('stock.statement.kind'),
       render: (kind, movement) => (
-        <EuiFlexGroup gutterSize="xs" alignItems="center" wrap responsive={false}>
-          <EuiFlexItem grow={false}>{t(`stock.kinds.${kind}`, { defaultValue: kind })}</EuiFlexItem>
-          {movement.reversed_by_id && (
-            <EuiFlexItem grow={false}><EuiBadge color="warning" data-test-subj="stock-statement-reversed">{t('stock.reversed')}</EuiBadge></EuiFlexItem>
-          )}
-        </EuiFlexGroup>
+        <Group gap={4} wrap="wrap">
+          <span>{t(`stock.kinds.${kind}`, { defaultValue: kind })}</span>
+          {movement.reversed_by_id && <StatusBadge tone="warning" data-test-subj="stock-statement-reversed">{t('stock.reversed')}</StatusBadge>}
+        </Group>
       ),
     },
     { field: 'signed_kg', name: t('stock.statement.kg'), align: 'right', render: (value) => signedText(value) },
@@ -127,86 +113,74 @@ export default function CustomerStockPanel({ customer, user }) {
 
   const totals = statement?.totals ?? {}
   return (
-    <div data-test-subj="stock-panel">
-      <EuiFlexGroup gutterSize="m" alignItems="flexEnd" wrap responsive={false}>
-        <EuiFlexItem css={{ minWidth: 200 }}>
-          <EuiFormRow label={t('stock.statement.campaign')} fullWidth helpText={campaignsError ?? undefined}>
-            <EuiSelect
-              fullWidth
-              options={campaignOptions}
-              value={shownCampaign}
-              hasNoInitialSelection={!shownCampaign}
-              onChange={(event) => setCampaignId(event.target.value)}
-              disabled={campaignOptions.length === 0}
-              data-test-subj="stock-campaign"
-            />
-          </EuiFormRow>
-        </EuiFlexItem>
+    <Stack gap="md" data-test-subj="stock-panel">
+      <Group gap="md" align="flex-end" wrap="wrap">
+        <NativeSelect
+          label={t('stock.statement.campaign')}
+          miw={200}
+          data={[...(shownCampaign ? [] : [{ value: '', label: '', disabled: true }]), ...campaignOptions]}
+          value={shownCampaign}
+          onChange={(event) => setCampaignId(event.currentTarget.value)}
+          disabled={campaignOptions.length === 0}
+          description={campaignsError ?? undefined}
+          data-test-subj="stock-campaign"
+        />
         {can(user, 'stock.move') && (
-          <EuiFlexItem grow={false}>
-            <EuiButton iconType="exportAction" onClick={() => setWithdrawing(true)} css={target} isDisabled={!statement} data-test-subj="stock-statement-withdraw">
-              {t('stock.statement.withdraw')}
-            </EuiButton>
-          </EuiFlexItem>
+          <Button variant="default" leftSection={<IconPackageExport size={16} />} onClick={() => setWithdrawing(true)} disabled={!statement} data-test-subj="stock-statement-withdraw">
+            {t('stock.statement.withdraw')}
+          </Button>
         )}
         <StockBottlingAction customer={customer} user={user} balances={statement?.tanks ?? NO_TANKS} onChanged={load} />
-      </EuiFlexGroup>
-      <EuiSpacer size="m" />
+      </Group>
       {error && (
-        <>
-          <EuiCallOut color="danger" iconType="error" size="s" title={error} data-test-subj="stock-statement-error">
-            <EuiButton size="s" color="danger" iconType="refresh" onClick={load} css={target} data-test-subj="stock-statement-retry">{t('stock.retry')}</EuiButton>
-          </EuiCallOut>
-          <EuiSpacer size="m" />
-        </>
+        <ErrorAlert error={error} data-test-subj="stock-statement-error">
+          <Button mt="xs" size="xs" variant="outline" color="red" leftSection={<IconRefresh size={14} />} onClick={load} data-test-subj="stock-statement-retry">
+            {t('stock.retry')}
+          </Button>
+        </ErrorAlert>
       )}
-      {!statement && loading && !error && <EuiSkeletonText lines={5} />}
+      {!statement && loading && !error && <Skeleton height={120} />}
       {statement && (
         <>
-          <EuiFlexGroup gutterSize="m" wrap responsive={false}>
-            <EuiFlexItem grow={false} css={{ minWidth: 160 }}>
-              <EuiPanel hasBorder paddingSize="s">
-                <EuiStat title={kgText(statement.balance_kg)} description={t('stock.statement.balance_total')} titleSize="s" isLoading={loading} data-test-subj="stock-balance-total" />
-              </EuiPanel>
-            </EuiFlexItem>
+          <Group gap="md" wrap="wrap" align="stretch">
+            <Balance value={kgText(statement.balance_kg)} description={t('stock.statement.balance_total')} loading={loading} strong data-test-subj="stock-balance-total" />
             {(statement.tanks || []).map((tank) => (
-              <EuiFlexItem grow={false} key={tank.tank_id} css={{ minWidth: 140 }}>
-                <EuiPanel hasBorder paddingSize="s">
-                  <EuiStat
-                    title={kgText(tank.balance_kg)}
-                    description={t('stock.statement.balance_tank', { tank: tankLabel(tank), liters: litersText(tank.balance_liters) })}
-                    titleSize="xs"
-                    isLoading={loading}
-                    data-test-subj={`stock-balance-${tank.code}`}
-                  />
-                </EuiPanel>
-              </EuiFlexItem>
+              <Balance
+                key={tank.tank_id}
+                value={kgText(tank.balance_kg)}
+                description={t('stock.statement.balance_tank', { tank: tankLabel(tank), liters: litersText(tank.balance_liters) })}
+                loading={loading}
+                data-test-subj={`stock-balance-${tank.code}`}
+              />
             ))}
-          </EuiFlexGroup>
-          <EuiSpacer size="m" />
-          <EuiBasicTable
-            tableCaption={t('stock.statement.caption', { campaign: statement.campaign?.label ?? '' })}
-            items={movements}
-            columns={columns}
-            itemId="id"
-            rowProps={(movement) => ({ 'data-test-subj': `stock-statement-row-${movement.id}` })}
-            noItemsMessage={t('stock.statement.empty')}
-            loading={loading}
-            responsiveBreakpoint="s"
-            data-test-subj="stock-statement"
-          />
-          <EuiSpacer size="m" />
-          <EuiText size="s"><h4>{t('stock.statement.totals')}</h4></EuiText>
-          <EuiSpacer size="xs" />
-          <EuiDescriptionList
-            type="column"
-            compressed
-            data-test-subj="stock-statement-totals"
-            listItems={[
-              ...TOTALS.map((key) => ({ title: t(`stock.totals.${key}`), description: SIGNED_TOTALS.has(key) ? signedText(totals[key]) : kgText(totals[key]) })),
-              { title: <strong>{t('stock.totals.balance_kg')}</strong>, description: <strong>{kgText(totals.balance_kg ?? statement.balance_kg)}</strong> },
-            ]}
-          />
+          </Group>
+          <Box data-test-subj="stock-statement">
+            <DataTable
+              items={movements}
+              columns={columns}
+              searchable={false}
+              stickyHeader={false}
+              loading={loading}
+              caption={t('stock.statement.caption', { campaign: statement.campaign?.label ?? '' })}
+              rowProps={(movement) => ({ 'data-test-subj': `stock-statement-row-${movement.id}` })}
+              noItemsMessage={t('stock.statement.empty')}
+            />
+          </Box>
+          <Title order={4} size="h6">{t('stock.statement.totals')}</Title>
+          <Table variant="vertical" layout="fixed" withTableBorder maw={480} data-test-subj="stock-statement-totals">
+            <Table.Tbody>
+              {TOTALS.map((key) => (
+                <Table.Tr key={key}>
+                  <Table.Th>{t(`stock.totals.${key}`)}</Table.Th>
+                  <Table.Td ta="right">{SIGNED_TOTALS.has(key) ? signedText(totals[key]) : kgText(totals[key])}</Table.Td>
+                </Table.Tr>
+              ))}
+              <Table.Tr>
+                <Table.Th fw={700}>{t('stock.totals.balance_kg')}</Table.Th>
+                <Table.Td ta="right" fw={700}>{kgText(totals.balance_kg ?? statement.balance_kg)}</Table.Td>
+              </Table.Tr>
+            </Table.Tbody>
+          </Table>
         </>
       )}
       {withdrawing && (
@@ -218,6 +192,6 @@ export default function CustomerStockPanel({ customer, user }) {
           onSaved={() => load()}
         />
       )}
-    </div>
+    </Stack>
   )
 }

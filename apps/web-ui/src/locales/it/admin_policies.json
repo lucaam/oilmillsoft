@@ -1,0 +1,22 @@
+{
+  "admin_policies": {
+    "description": "Tetti, politiche, ruoli e termini che l'ufficio applica; ogni modifica va nel Registro attività.",
+    "tabs": {
+      "compliance": "Conformità",
+      "stock": "Giacenze",
+      "credits": "Crediti e incassi",
+      "notifications": "Notifiche",
+      "bottling": "Confezionamento",
+      "sian": "Registro SIAN",
+      "quality": "Qualità",
+      "spreading": "Spandimento",
+      "einvoicing": "Fatturazione elettronica",
+      "haccp": "HACCP",
+      "own_account": "Conto proprio",
+      "cooperative": "Cooperativa",
+      "booking": "Prenotazioni",
+      "labels": "Etichette",
+      "retail": "Banco"
+    }
+  }
+}

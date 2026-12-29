@@ -1,5 +1,5 @@
-// Saving a customer, from the form and from a cell (docs/specs/fase-2-ux-offline.md §3.1,
-// §3.3, §3.8): the same operations online and offline, through the outbox.
+// Saving a customer, from the form and from a cell: the same operations online and offline,
+// through the outbox.
 //   const { create, update, busy } = useCustomerSave(user)
 //   await create(payload)                   -> customer.create (Idempotency-Key: a lost answer is
 //                                              never a second customer)
@@ -15,12 +15,11 @@
 import { useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
 import undoStore from '../../lib/undoStore'
-import { useNotificationContext } from '../../notifications/NotificationProvider'
 import { useOfflineOperation } from '../../offline/useOfflineOperation'
+import { notify } from '../../ui'
 
 export default function useCustomerSave(user) {
   const { t } = useTranslation()
-  const { addToast } = useNotificationContext()
   const { submit, busy } = useOfflineOperation()
 
   const create = useCallback(async (fields) => {
@@ -37,12 +36,12 @@ export default function useCustomerSave(user) {
           undo: { endpoint: `/customers/${created.id}/`, method: 'DELETE' },
         })
       }
-      addToast({ title: t('customers.saved.created', { number: created.customer_number ?? '' }), color: 'success' })
+      notify.success(t('customers.saved.created', { number: created.customer_number ?? '' }))
     } else if (result.queued) {
-      addToast({ title: t('customers.sync.queued_create'), text: t('customers.sync.queued_text'), color: 'warning' })
+      notify.warning(t('customers.sync.queued_create'), t('customers.sync.queued_text'))
     }
     return result
-  }, [submit, user, t, addToast])
+  }, [submit, user, t])
 
   const update = useCallback(async (original, changes, base) => {
     const number = original.customer_number || '—'
@@ -64,14 +63,14 @@ export default function useCustomerSave(user) {
         description: t('customers.undo_edit', { number }),
         undo: { endpoint: `/customers/${original.id}/`, method: 'PATCH', body: { ...base }, ifMatch: result.data?.version ?? null },
       })
-      addToast({ title: t('customers.saved.updated', { number }), color: 'success' })
+      notify.success(t('customers.saved.updated', { number }))
     } else if (result.queued) {
-      addToast({ title: t('customers.sync.queued_update', { number }), text: t('customers.sync.queued_text'), color: 'warning' })
+      notify.warning(t('customers.sync.queued_update', { number }), t('customers.sync.queued_text'))
     } else if (result.conflict) {
-      addToast({ title: t('customers.sync.conflict', { number }), color: 'warning' })
+      notify.warning(t('customers.sync.conflict', { number }))
     }
     return result
-  }, [submit, user, t, addToast])
+  }, [submit, user, t])
 
   return { create, update, busy }
 }

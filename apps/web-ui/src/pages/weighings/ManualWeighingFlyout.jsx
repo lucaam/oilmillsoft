@@ -1,47 +1,22 @@
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import moment from 'moment'
-import 'moment/locale/it'
-import {
-  EuiButton,
-  EuiButtonEmpty,
-  EuiButtonGroup,
-  EuiButtonIcon,
-  EuiCallOut,
-  EuiCheckbox,
-  EuiDatePicker,
-  EuiFieldNumber,
-  EuiFieldText,
-  EuiFlexGrid,
-  EuiFlexGroup,
-  EuiFlexItem,
-  EuiFlyout,
-  EuiFlyoutBody,
-  EuiFlyoutFooter,
-  EuiFlyoutHeader,
-  EuiForm,
-  EuiFormRow,
-  EuiSelect,
-  EuiSpacer,
-  EuiStat,
-  EuiTitle,
-} from '@elastic/eui'
-import CustomerComboBox from '../../components/CustomerComboBox'
-import useLayoutMode, { TOUCH_TARGET } from '../../hooks/useLayoutMode'
+import { ActionIcon, Box, Button, Checkbox, Group, NativeSelect, Paper, SimpleGrid, Stack, Text, TextInput } from '@mantine/core'
+import { IconAlertTriangle, IconDeviceFloppy, IconMinus, IconPlus } from '@tabler/icons-react'
+import useLayoutMode from '../../hooks/useLayoutMode'
 import { describeError } from '../../lib/api'
-import { formatNumber } from '../../lib/format'
+import { formatWeight } from '../../lib/format'
 import { useOfflineOperation } from '../../offline/useOfflineOperation'
 import { useConnectivity } from '../../offline/ConnectivityProvider'
 import { recall } from '../../offline/sessionCache'
+import { CustomerPicker, DateField, DecimalInput, ErrorAlert, FormDrawer } from '../../ui'
 import { decimalInput, defaultTare, isDecimal, sameKg, weighingPreview } from './weighingMath'
-
-// the Italian locale only registers the month names: dates are formatted per picker instance
-moment.locale('en')
+import { millLocalNow, millLocalOf, millLocalToIso } from './weighingModel'
 
 const MAX_BOXES = 999
+const FORM_ID = 'manual-weighing-form'
 const emptyForm = (customerId = '') => ({
   customer_id: customerId ? String(customerId) : '',
-  occurred_at: moment(),
+  occurred_at: millLocalNow(),
   gross_kg: '',
   tare_mode: 'crates',
   box_count: '',
@@ -55,7 +30,7 @@ export function formFromBody(body = {}) {
   const manual = body.tare_kg !== undefined && body.tare_kg !== null
   return {
     ...emptyForm(body.customer_id),
-    occurred_at: body.occurred_at ? moment(body.occurred_at) : moment(),
+    occurred_at: body.occurred_at ? millLocalOf(body.occurred_at) : millLocalNow(),
     gross_kg: body.gross_kg ?? '',
     tare_mode: manual ? 'manual' : 'crates',
     box_count: body.box_count ? String(body.box_count) : '',
@@ -65,14 +40,14 @@ export function formFromBody(body = {}) {
   }
 }
 
-// What weighings/manual receives: kilos as decimal strings, never a price (§3.1), the time of
-// the weighing with its offset. Crates only when the operator counted them (otherwise the
-// backend derives them from the gross weight).
+// What weighings/manual receives: kilos as decimal strings, never a price, the time of the
+// weighing with its offset. Crates only when the operator counted them (otherwise the backend
+// derives them from the gross weight).
 export function manualWeighingFields(form) {
   const boxes = Number.parseInt(form.box_count, 10)
   const fields = {
     customer_id: Number(form.customer_id),
-    occurred_at: moment.isMoment(form.occurred_at) ? form.occurred_at.format() : form.occurred_at,
+    occurred_at: millLocalToIso(form.occurred_at),
     gross_kg: decimalInput(form.gross_kg),
     movement_type: Number(form.movement_type),
   }
@@ -85,22 +60,24 @@ export function manualWeighingFields(form) {
   return fields
 }
 
-// The manual weighing (docs/specs/fase-2-ux-offline.md §2.4 "Muletto, nuova pesata su touch"):
-// customer, gross, crates with − and +, the tare computed read-only, the net, "Save". Full width
-// on touch and phone, large fields, no autoFocus (it would open the keyboard). It goes through
-// submit('weighing.create_manual'): online it is sent at once, offline it waits on the device.
-//   onDone({ ok, queued, data, opId, fields }) after the server or the outbox took it.
+// The manual weighing: customer, gross, crates with − and +, the tare computed read-only, the
+// net, "Save". Full width on touch and phone, no autoFocus (it would open the keyboard). It goes
+// through submit('weighing.create_manual'): online it is sent at once, offline it waits on the
+// device.
+//   onDone({ ok, queued, data, opId, fields, customerNumber }) after the server or the outbox took it.
 export default function ManualWeighingFlyout({ settings, initialCustomerId = '', initialForm = null, onClose, onDone }) {
-  const { t, i18n } = useTranslation()
+  const { t } = useTranslation()
   const { touch, layout } = useLayoutMode()
   const { submit, busy } = useOfflineOperation()
   const { online } = useConnectivity()
   const [form, setForm] = useState(() => initialForm ?? emptyForm(initialCustomerId))
-  const [error, setError] = useState('')
+  const [problem, setProblem] = useState(null) // { field, message } of the check before sending
+  const [error, setError] = useState(null) // a refusal of the server
   const big = touch || layout === 'phone'
   const set = (change) => {
     setForm((previous) => ({ ...previous, ...change }))
-    setError('')
+    setProblem(null)
+    setError(null)
   }
 
   const parsedBoxes = Number.parseInt(form.box_count, 10)
@@ -117,27 +94,27 @@ export default function ManualWeighingFlyout({ settings, initialCustomerId = '',
 
   const stepBoxes = (delta) => set({ box_count: String(Math.min(MAX_BOXES, Math.max(1, shownBoxes + delta))) })
 
-  const validate = () => {
-    if (!form.customer_id) return t('weighings.customer_required')
-    if (!form.occurred_at || (moment.isMoment(form.occurred_at) && !form.occurred_at.isValid())) return t('weighings.date_required')
-    if (!isDecimal(form.gross_kg, 3, { positive: true })) return t('weighings.gross_required')
+  const check = () => {
+    if (!form.customer_id) return { field: 'customer', message: t('weighings.customer_required') }
+    if (!millLocalToIso(form.occurred_at)) return { field: 'date', message: t('weighings.date_required') }
+    if (!isDecimal(form.gross_kg, 3, { positive: true })) return { field: 'gross', message: t('weighings.gross_required') }
     if (form.tare_mode === 'manual') {
-      if (!isDecimal(form.tare_kg, 3)) return t('weighings_lifecycle.tare_required')
+      if (!isDecimal(form.tare_kg, 3)) return { field: 'tare', message: t('weighings_lifecycle.tare_required') }
       // offline the device says what the server would answer (online the server decides)
       const typed = decimalInput(form.tare_kg)
       if (!online && !form.tare_confirmed && !sameKg(typed, defaultTare(decimalInput(form.gross_kg), settings.boxTareKg, settings.limitKg))) {
-        return t('weighings_lifecycle.tare_confirm_required')
+        return { field: 'confirm', message: t('weighings_lifecycle.tare_confirm_required') }
       }
     }
-    return ''
+    return null
   }
 
   const save = async (event) => {
     event?.preventDefault()
     if (busy) return
-    const problem = validate()
-    if (problem) {
-      setError(problem)
+    const found = check()
+    if (found) {
+      setProblem(found)
       return
     }
     const fields = manualWeighingFields(form)
@@ -152,217 +129,154 @@ export default function ManualWeighingFlyout({ settings, initialCustomerId = '',
     }
   }
 
-  const pickerLocale = i18n.language === 'it' ? 'it' : 'en'
-  const touchCss = big ? TOUCH_TARGET : undefined
-  // EUI fixes the height of its controls: in touch mode they grow to the touch target
-  const formCss = big ? {
-    '.euiFormControlLayout, .euiFieldText, .euiFieldNumber, .euiSelect, .euiDatePicker': { minHeight: 48, height: 48 },
-    '.euiComboBox__inputWrap': { minHeight: 48 },
-  } : undefined
+  const errorOf = (field) => (problem?.field === field ? problem.message : null)
+  const tareModes = [
+    { id: 'crates', label: t('weighings.tare_by_crates') },
+    { id: 'manual', label: t('weighings.tare_manual') },
+  ]
+
+  const footer = (
+    <Group justify="space-between" gap="sm" grow={big}>
+      <Button variant="default" onClick={onClose} data-test-subj="manual-weighing-cancel">{t('common.cancel')}</Button>
+      <Button type="submit" form={FORM_ID} leftSection={<IconDeviceFloppy size={16} />} loading={busy || settings.loading} data-test-subj="manual-weighing-submit">
+        {t('weighings.manual_submit')}
+      </Button>
+    </Group>
+  )
 
   return (
-    <EuiFlyout
-      onClose={onClose}
-      size={big ? '100%' : 'm'}
-      maxWidth={big ? false : undefined}
-      ownFocus
-      aria-labelledby="manual-weighing-title"
-      data-test-subj="manual-weighing-flyout"
-    >
-      <EuiFlyoutHeader hasBorder>
-        <EuiTitle size="m"><h2 id="manual-weighing-title">{t('weighings.manual_title')}</h2></EuiTitle>
-      </EuiFlyoutHeader>
-      <EuiFlyoutBody>
-        {settings.failed && (
-          <>
-            <EuiCallOut size="s" color="warning" iconType="warning" title={t('weighings_lifecycle.settings_unavailable')} data-test-subj="manual-weighing-settings-warning" />
-            <EuiSpacer size="m" />
-          </>
-        )}
-        <EuiForm component="form" id="manual-weighing-form" onSubmit={save} isInvalid={Boolean(error)} error={error} css={formCss}>
-          <EuiFormRow label={t('weighings.customer')} fullWidth>
-            <CustomerComboBox
-              value={form.customer_id}
-              onChange={(id) => set({ customer_id: id ? String(id) : '' })}
-              data-test-subj="manual-weighing-customer"
-              aria-label={t('weighings.customer')}
+    <FormDrawer title={t('weighings.manual_title')} size={big ? '100%' : 'md'} onClose={onClose} footer={footer} data-test-subj="manual-weighing-flyout">
+      <form id={FORM_ID} onSubmit={save} noValidate>
+        <Stack gap="md">
+          <CustomerPicker
+            label={t('weighings.customer')}
+            withAsterisk
+            value={form.customer_id}
+            onChange={(id) => set({ customer_id: id ? String(id) : '' })}
+            error={errorOf('customer')}
+            data-test-subj="manual-weighing-customer"
+          />
+          <SimpleGrid cols={big ? 1 : 2} spacing="md">
+            <DecimalInput
+              label={t('weighings.gross')}
+              withAsterisk
+              unit="kg"
+              value={form.gross_kg}
+              onChange={(value) => set({ gross_kg: value })}
+              placeholder="400"
+              error={errorOf('gross')}
+              data-test-subj="manual-weighing-gross"
             />
-          </EuiFormRow>
-          <EuiFlexGrid columns={big ? 1 : 2} gutterSize="m">
-            <EuiFlexItem>
-              <EuiFormRow label={t('weighings.gross')} fullWidth>
-                <EuiFieldNumber
-                  fullWidth
-                  append="kg"
-                  min={0.001}
-                  step={0.001}
-                  inputMode="decimal"
-                  value={form.gross_kg}
-                  onChange={(event) => set({ gross_kg: event.target.value })}
-                  placeholder="400"
-                  data-test-subj="manual-weighing-gross"
-                />
-              </EuiFormRow>
-            </EuiFlexItem>
-            <EuiFlexItem>
-              <EuiFormRow label={t('weighings.date_time')} fullWidth>
-                <EuiDatePicker
-                  fullWidth
-                  showTimeSelect
-                  selected={form.occurred_at}
-                  onChange={(date) => set({ occurred_at: date })}
-                  dateFormat="DD/MM/YYYY HH:mm"
-                  timeFormat="HH:mm"
-                  locale={pickerLocale}
-                  data-test-subj="manual-weighing-date"
-                />
-              </EuiFormRow>
-            </EuiFlexItem>
-          </EuiFlexGrid>
-          <EuiFormRow label={t('weighings.tare_method')} fullWidth>
-            <EuiButtonGroup
-              legend={t('weighings.tare_method')}
-              isFullWidth
-              buttonSize={big ? 'm' : 's'}
-              idSelected={form.tare_mode}
-              onChange={(id) => set({ tare_mode: id, tare_confirmed: false })}
-              options={[
-                { id: 'crates', label: t('weighings.tare_by_crates'), 'data-test-subj': 'manual-weighing-tare-mode-crates' },
-                { id: 'manual', label: t('weighings.tare_manual'), 'data-test-subj': 'manual-weighing-tare-mode-manual' },
-              ]}
-              data-test-subj="manual-weighing-tare-mode"
-              css={big ? { '.euiButtonGroupButton': TOUCH_TARGET } : undefined}
+            <DateField
+              withTime
+              label={t('weighings.date_time')}
+              withAsterisk
+              value={form.occurred_at}
+              onChange={(value) => set({ occurred_at: value })}
+              error={errorOf('date')}
+              data-test-subj="manual-weighing-date"
             />
-          </EuiFormRow>
+          </SimpleGrid>
+          <Box>
+            <Text component="span" size="sm" fw={500} id="manual-weighing-tare-method">{t('weighings.tare_method')}</Text>
+            <Button.Group role="group" aria-labelledby="manual-weighing-tare-method" mt={4} data-test-subj="manual-weighing-tare-mode">
+              {tareModes.map((mode) => (
+                <Button
+                  key={mode.id}
+                  flex={1}
+                  variant={form.tare_mode === mode.id ? 'filled' : 'default'}
+                  aria-pressed={form.tare_mode === mode.id}
+                  onClick={() => set({ tare_mode: mode.id, tare_confirmed: false })}
+                  data-test-subj={`manual-weighing-tare-mode-${mode.id}`}
+                >
+                  {mode.label}
+                </Button>
+              ))}
+            </Button.Group>
+            {settings.failed && (
+              <Group gap={4} mt={4} wrap="nowrap" c="yellow.8" data-test-subj="manual-weighing-settings-warning">
+                <IconAlertTriangle size={14} />
+                <Text size="xs" inherit>{t('weighings_lifecycle.settings_unavailable')}</Text>
+              </Group>
+            )}
+          </Box>
           {form.tare_mode === 'crates' ? (
-            <EuiFlexGrid columns={big ? 1 : 2} gutterSize="m">
-              <EuiFlexItem>
-                <EuiFormRow label={t('weighings.box_count')} fullWidth helpText={userBoxes ? undefined : t('weighings.box_count_auto', { count: shownBoxes })}>
-                  <EuiFieldNumber
-                    fullWidth
-                    min={1}
-                    max={MAX_BOXES}
-                    step={1}
+            <SimpleGrid cols={big ? 1 : 2} spacing="md">
+              <Stack gap={4}>
+                <Group gap="xs" align="flex-end" wrap="nowrap">
+                  <ActionIcon
+                    variant="default"
+                    aria-label={t('weighings_lifecycle.box_decrement')}
+                    disabled={shownBoxes <= 1}
+                    onClick={() => stepBoxes(-1)}
+                    data-test-subj="manual-weighing-box-decrement"
+                  >
+                    <IconMinus size={18} />
+                  </ActionIcon>
+                  <TextInput
+                    flex={1}
+                    label={t('weighings.box_count')}
                     inputMode="numeric"
                     value={form.box_count}
                     placeholder={String(shownBoxes)}
-                    onChange={(event) => set({ box_count: event.target.value })}
+                    onChange={(event) => set({ box_count: event.currentTarget.value.replace(/\D/g, '').slice(0, 3) })}
                     data-test-subj="manual-weighing-box-count"
-                    prepend={(
-                      <EuiButtonIcon
-                        iconType="minus"
-                        display="base"
-                        size={big ? 'm' : 's'}
-                        aria-label={t('weighings_lifecycle.box_decrement')}
-                        isDisabled={shownBoxes <= 1}
-                        onClick={() => stepBoxes(-1)}
-                        data-test-subj="manual-weighing-box-decrement"
-                        css={touchCss}
-                      />
-                    )}
-                    append={(
-                      <EuiButtonIcon
-                        iconType="plus"
-                        display="base"
-                        size={big ? 'm' : 's'}
-                        aria-label={t('weighings_lifecycle.box_increment')}
-                        isDisabled={shownBoxes >= MAX_BOXES}
-                        onClick={() => stepBoxes(1)}
-                        data-test-subj="manual-weighing-box-increment"
-                        css={touchCss}
-                      />
-                    )}
                   />
-                </EuiFormRow>
-              </EuiFlexItem>
-              <EuiFlexItem>
-                <EuiFormRow label={t('weighings.computed_tare')} fullWidth>
-                  <EuiFieldText fullWidth append="kg" value={preview.tare} readOnly data-test-subj="manual-weighing-tare-preview" />
-                </EuiFormRow>
-              </EuiFlexItem>
-            </EuiFlexGrid>
+                  <ActionIcon
+                    variant="default"
+                    aria-label={t('weighings_lifecycle.box_increment')}
+                    disabled={shownBoxes >= MAX_BOXES}
+                    onClick={() => stepBoxes(1)}
+                    data-test-subj="manual-weighing-box-increment"
+                  >
+                    <IconPlus size={18} />
+                  </ActionIcon>
+                </Group>
+                {!userBoxes && <Text size="xs" c="dimmed">{t('weighings.box_count_auto', { count: shownBoxes })}</Text>}
+              </Stack>
+              <TextInput label={t('weighings.computed_tare')} rightSection="kg" value={preview.tare} readOnly data-test-subj="manual-weighing-tare-preview" />
+            </SimpleGrid>
           ) : (
-            <EuiFlexGrid columns={big ? 1 : 2} gutterSize="m">
-              <EuiFlexItem>
-                <EuiFormRow label={t('weighings.manual_tare')} fullWidth>
-                  <EuiFieldNumber
-                    fullWidth
-                    append="kg"
-                    min={0}
-                    step={0.001}
-                    inputMode="decimal"
-                    value={form.tare_kg}
-                    placeholder={defaultTare(decimalInput(form.gross_kg), settings.boxTareKg, settings.limitKg) || settings.boxTareKg}
-                    onChange={(event) => set({ tare_kg: event.target.value, tare_confirmed: false })}
-                    data-test-subj="manual-weighing-tare"
-                  />
-                </EuiFormRow>
-              </EuiFlexItem>
-              <EuiFlexItem>
-                <EuiFormRow label=" " fullWidth hasEmptyLabelSpace={!big}>
-                  <EuiCheckbox
-                    id="manual-weighing-tare-confirmed"
-                    checked={form.tare_confirmed}
-                    onChange={(event) => set({ tare_confirmed: event.target.checked })}
-                    label={t('weighings.tare_confirm')}
-                    data-test-subj="manual-weighing-tare-confirmed"
-                    css={big ? { minHeight: 48, alignItems: 'center' } : undefined}
-                  />
-                </EuiFormRow>
-              </EuiFlexItem>
-            </EuiFlexGrid>
-          )}
-          <EuiSpacer size="m" />
-          <EuiFlexGrid columns={big ? 1 : 2} gutterSize="m">
-            <EuiFlexItem>
-              <EuiStat
-                titleSize={big ? 'l' : 'm'}
-                title={preview.net ? `${formatNumber(preview.net, { minimumFractionDigits: 3, maximumFractionDigits: 3 })} kg` : '—'}
-                description={t('weighings.net_preview')}
-                reverse
-                data-test-subj="manual-weighing-net-preview"
-                data-net-kg={preview.net}
+            <SimpleGrid cols={big ? 1 : 2} spacing="md">
+              <DecimalInput
+                label={t('weighings.manual_tare')}
+                withAsterisk
+                unit="kg"
+                value={form.tare_kg}
+                placeholder={defaultTare(decimalInput(form.gross_kg), settings.boxTareKg, settings.limitKg) || settings.boxTareKg}
+                onChange={(value) => set({ tare_kg: value, tare_confirmed: false })}
+                error={errorOf('tare')}
+                data-test-subj="manual-weighing-tare"
               />
-            </EuiFlexItem>
-            <EuiFlexItem>
-              <EuiFormRow label={t('weighings.movement_type')} fullWidth>
-                <EuiSelect
-                  fullWidth
-                  value={form.movement_type}
-                  onChange={(event) => set({ movement_type: event.target.value })}
-                  options={[
-                    { value: '1', text: t('weighings.type_entry') },
-                    { value: '2', text: t('weighings.type_exit') },
-                  ]}
-                  data-test-subj="manual-weighing-movement-type"
-                />
-              </EuiFormRow>
-            </EuiFlexItem>
-          </EuiFlexGrid>
-        </EuiForm>
-      </EuiFlyoutBody>
-      <EuiFlyoutFooter>
-        <EuiFlexGroup justifyContent="spaceBetween" gutterSize="m" responsive={false} direction={big ? 'columnReverse' : 'row'}>
-          <EuiFlexItem grow={big}>
-            <EuiButtonEmpty size={big ? 'm' : 's'} onClick={onClose} data-test-subj="manual-weighing-cancel" css={touchCss}>{t('common.cancel')}</EuiButtonEmpty>
-          </EuiFlexItem>
-          <EuiFlexItem grow={big}>
-            <EuiButton
-              type="submit"
-              form="manual-weighing-form"
-              fill
-              fullWidth={big}
-              size={big ? 'm' : 's'}
-              iconType="save"
-              isLoading={busy || settings.loading}
-              data-test-subj="manual-weighing-submit"
-              css={touchCss}
-            >
-              {t('weighings.manual_submit')}
-            </EuiButton>
-          </EuiFlexItem>
-        </EuiFlexGroup>
-      </EuiFlyoutFooter>
-    </EuiFlyout>
+              <Checkbox
+                mt={big ? 0 : 'xl'}
+                label={t('weighings.tare_confirm')}
+                checked={form.tare_confirmed}
+                onChange={(event) => set({ tare_confirmed: event.currentTarget.checked })}
+                error={errorOf('confirm')}
+                data-test-subj="manual-weighing-tare-confirmed"
+              />
+            </SimpleGrid>
+          )}
+          <SimpleGrid cols={big ? 1 : 2} spacing="md">
+            <Paper withBorder p="sm" data-test-subj="manual-weighing-net-preview" data-net-kg={preview.net}>
+              <Text size="xs" c="dimmed">{t('weighings.net_preview')}</Text>
+              <Text size="xl" fw={700}>{preview.net ? `${formatWeight(preview.net)} kg` : '—'}</Text>
+            </Paper>
+            <NativeSelect
+              label={t('weighings.movement_type')}
+              value={form.movement_type}
+              onChange={(event) => set({ movement_type: event.currentTarget.value })}
+              data={[
+                { value: '1', label: t('weighings.type_entry') },
+                { value: '2', label: t('weighings.type_exit') },
+              ]}
+              data-test-subj="manual-weighing-movement-type"
+            />
+          </SimpleGrid>
+          <ErrorAlert error={error} data-test-subj="manual-weighing-error" />
+        </Stack>
+      </form>
+    </FormDrawer>
   )
 }

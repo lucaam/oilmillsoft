@@ -203,11 +203,11 @@ test.describe.serial('Crediti: revisione fiscale', () => {
     await page.goto('/customers')
     const form = await openEdit(page, customer.customer_number)
     const optOut = form.locator('[data-test-subj="reminders-opt-out-switch"]')
-    await expect(optOut).toHaveAttribute('aria-checked', 'false')
+    await expect(optOut).not.toBeChecked()
     const saved = page.waitForResponse((response) => response.url().endsWith(`/customers/${customer.id}/reminders-opt-out/`))
     await optOut.click()
     expect((await saved).status()).toBe(200)
-    await expect(optOut).toHaveAttribute('aria-checked', 'true')
+    await expect(optOut).toBeChecked()
     await expect(form.locator('[data-test-subj="reminders-opt-out-updated"]')).not.toContainText(/Mai modificata|Never changed/)
 
     const refused = await c.client.post('/credits/remind/', { credit_ids: [credit.id], channels: ['email'] })

@@ -1,20 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import {
-  EuiBasicTable,
-  EuiButton,
-  EuiButtonEmpty,
-  EuiCallOut,
-  EuiLoadingSpinner,
-  EuiModal,
-  EuiModalBody,
-  EuiModalFooter,
-  EuiModalHeader,
-  EuiModalHeaderTitle,
-  EuiRadioGroup,
-  EuiSpacer,
-  EuiText,
-} from '@elastic/eui'
+import { Button, Center, Group, Loader, Modal, Radio, Stack, Table, Text } from '@mantine/core'
+import ErrorAlert from '../ui/ErrorAlert'
 import i18n from '../i18n'
 import { RESYNC_EVENT, apiFetch, describeError, errorCodeMessage } from '../lib/api'
 import { formatKg, formatLiters, formatTime } from '../lib/format'
@@ -120,9 +107,9 @@ export default function ConflictModal({ opId, onClose }) {
 
   if (item === undefined) {
     return (
-      <EuiModal key="loading" onClose={close} data-test-subj="conflict-modal" aria-label={t('offline.conflict.loading')}>
-        <EuiModalBody><EuiLoadingSpinner size="l" /></EuiModalBody>
-      </EuiModal>
+      <Modal key="loading" opened onClose={close} withCloseButton={false} attributes={{ content: { 'data-test-subj': 'conflict-modal', 'aria-label': t('offline.conflict.loading') } }}>
+        <Center py="lg"><Loader /></Center>
+      </Modal>
     )
   }
 
@@ -161,108 +148,96 @@ export default function ConflictModal({ opId, onClose }) {
     : []
 
   return (
-    <EuiModal
-      // a new modal, not the loading one: initialFocus applies when it mounts
+    // a new modal, not the loading one: the initial focus applies when it mounts
+    <Modal
       key="content"
+      opened
       onClose={close}
-      data-test-subj="conflict-modal"
-      initialFocus={kind === 'customer' ? '[data-test-subj=conflict-cancel]' : '#conflict-choice-server'}
-      aria-labelledby="conflict-modal-title"
-      maxWidth={720}
+      size="lg"
+      attributes={{ content: { 'data-test-subj': 'conflict-modal' } }}
+      title={item ? t('offline.conflict.title', { object: operationObject(item) }) : t('offline.conflict.gone_title')}
     >
-      <EuiModalHeader>
-        <EuiModalHeaderTitle id="conflict-modal-title">
-          {item ? t('offline.conflict.title', { object: operationObject(item) }) : t('offline.conflict.gone_title')}
-        </EuiModalHeaderTitle>
-      </EuiModalHeader>
-      <EuiModalBody>
+      <Stack gap="md">
         {!item ? (
-          <EuiText size="s"><p>{t('offline.conflict.gone')}</p></EuiText>
+          <Text size="sm">{t('offline.conflict.gone')}</Text>
         ) : (
           <>
-            <EuiText size="s">
-              <p data-test-subj="conflict-mine">{t('offline.conflict.mine', { time: formatTime(item.createdAt), operation: operationText(t, item) })}</p>
-              {server === undefined && <p><EuiLoadingSpinner size="s" /> {t('offline.conflict.loading')}</p>}
-              {server && kind !== 'customer' && <p data-test-subj="conflict-server">{serverText(t, kind, server)}</p>}
-              {reason && <p>{reason}</p>}
-            </EuiText>
-            {loadError && (
-              <>
-                <EuiSpacer size="s" />
-                <EuiCallOut color="danger" iconType="error" size="s" title={loadError} data-test-subj="conflict-load-error" />
-              </>
-            )}
-            <EuiSpacer size="m" />
+            <Stack gap={4}>
+              <Text size="sm" data-test-subj="conflict-mine">{t('offline.conflict.mine', { time: formatTime(item.createdAt), operation: operationText(t, item) })}</Text>
+              {server === undefined && <Group gap="xs"><Loader size="xs" /><Text size="sm">{t('offline.conflict.loading')}</Text></Group>}
+              {server && kind !== 'customer' && <Text size="sm" data-test-subj="conflict-server">{serverText(t, kind, server)}</Text>}
+              {reason && <Text size="sm">{reason}</Text>}
+            </Stack>
+            <ErrorAlert error={loadError} data-test-subj="conflict-load-error" />
             {kind === 'customer' && server ? (
               <>
                 {customerRows.length > 0 && (
-                  <EuiBasicTable
-                    data-test-subj="conflict-fields"
-                    tableCaption={t('offline.conflict.fields_caption')}
-                    items={customerRows}
-                    itemId="field"
-                    columns={[
-                      { field: 'field', name: t('offline.conflict.columns.field'), render: (field) => fieldLabel(t, field) },
-                      { field: 'mine', name: t('offline.conflict.columns.mine'), render: show },
-                      { field: 'server', name: t('offline.conflict.columns.server'), render: show },
-                      {
-                        name: t('offline.conflict.columns.choice'),
-                        render: ({ field }) => (
-                          <EuiRadioGroup
-                            compressed
-                            name={`conflict-field-${field}`}
-                            idSelected={`conflict-field-${field}-${fieldChoices[field]}`}
-                            onChange={(id) => setFieldChoices((current) => ({ ...current, [field]: id.endsWith('-mine') ? 'mine' : 'server' }))}
-                            options={[
-                              { id: `conflict-field-${field}-mine`, label: t('offline.conflict.choice_mine'), 'data-test-subj': `conflict-field-${field}-mine` },
-                              { id: `conflict-field-${field}-server`, label: t('offline.conflict.choice_server'), 'data-test-subj': `conflict-field-${field}-server` },
-                            ]}
-                          />
-                        ),
-                      },
-                    ]}
-                  />
+                  <Table data-test-subj="conflict-fields" verticalSpacing="xs">
+                    <Table.Caption>{t('offline.conflict.fields_caption')}</Table.Caption>
+                    <Table.Thead>
+                      <Table.Tr>
+                        <Table.Th>{t('offline.conflict.columns.field')}</Table.Th>
+                        <Table.Th>{t('offline.conflict.columns.mine')}</Table.Th>
+                        <Table.Th>{t('offline.conflict.columns.server')}</Table.Th>
+                        <Table.Th>{t('offline.conflict.columns.choice')}</Table.Th>
+                      </Table.Tr>
+                    </Table.Thead>
+                    <Table.Tbody>
+                      {customerRows.map(({ field, mine, server: current }) => (
+                        <Table.Tr key={field}>
+                          <Table.Td>{fieldLabel(t, field)}</Table.Td>
+                          <Table.Td>{show(mine)}</Table.Td>
+                          <Table.Td>{show(current)}</Table.Td>
+                          <Table.Td>
+                            <Radio.Group
+                              name={`conflict-field-${field}`}
+                              value={fieldChoices[field]}
+                              onChange={(value) => setFieldChoices((choices) => ({ ...choices, [field]: value }))}
+                            >
+                              <Group gap="sm">
+                                <Radio value="mine" label={t('offline.conflict.choice_mine')} wrapperProps={{ 'data-test-subj': `conflict-field-${field}-mine` }} />
+                                <Radio value="server" label={t('offline.conflict.choice_server')} wrapperProps={{ 'data-test-subj': `conflict-field-${field}-server` }} />
+                              </Group>
+                            </Radio.Group>
+                          </Table.Td>
+                        </Table.Tr>
+                      ))}
+                    </Table.Tbody>
+                  </Table>
                 )}
                 {merge.auto.length > 0 && (
-                  <EuiText size="s" data-test-subj="conflict-auto-fields">
-                    <p>{t('offline.conflict.auto_fields', { fields: merge.auto.map((field) => fieldLabel(t, field)).join(', ') })}</p>
-                  </EuiText>
+                  <Text size="sm" data-test-subj="conflict-auto-fields">
+                    {t('offline.conflict.auto_fields', { fields: merge.auto.map((field) => fieldLabel(t, field)).join(', ') })}
+                  </Text>
                 )}
               </>
             ) : (
-              <EuiRadioGroup
-                name="conflict-choice"
-                idSelected={`conflict-choice-${choice}`}
-                onChange={(id) => setChoice(id === 'conflict-choice-mine' ? 'mine' : 'server')}
-                options={[
-                  { id: 'conflict-choice-server', label: t('offline.conflict.keep_server'), 'data-test-subj': 'conflict-keep-server' },
-                  {
-                    id: 'conflict-choice-mine',
-                    label: mineChange ? t('offline.conflict.apply_mine', { consequence: consequence(t, item, server, mineChange) }) : t('offline.conflict.apply_mine_unavailable'),
-                    disabled: !mineChange,
-                    'data-test-subj': 'conflict-apply-mine',
-                  },
-                ]}
-              />
+              <Radio.Group name="conflict-choice" value={choice} onChange={setChoice}>
+                <Stack gap="xs">
+                  <Radio value="server" id="conflict-choice-server" data-autofocus label={t('offline.conflict.keep_server')} wrapperProps={{ 'data-test-subj': 'conflict-keep-server' }} />
+                  <Radio
+                    value="mine"
+                    id="conflict-choice-mine"
+                    disabled={!mineChange}
+                    label={mineChange ? t('offline.conflict.apply_mine', { consequence: consequence(t, item, server, mineChange) }) : t('offline.conflict.apply_mine_unavailable')}
+                    wrapperProps={{ 'data-test-subj': 'conflict-apply-mine' }}
+                  />
+                </Stack>
+              </Radio.Group>
             )}
-            {error && (
-              <>
-                <EuiSpacer size="m" />
-                <EuiCallOut color="danger" iconType="error" size="s" title={error} data-test-subj="conflict-error" />
-              </>
-            )}
+            <ErrorAlert error={error} data-test-subj="conflict-error" />
           </>
         )}
-      </EuiModalBody>
-      <EuiModalFooter>
-        <EuiButtonEmpty data-test-subj="conflict-cancel" onClick={close}>{t('offline.conflict.cancel')}</EuiButtonEmpty>
-        {item && (
-          <EuiButton fill data-test-subj="conflict-confirm" isLoading={busy} isDisabled={server === undefined} onClick={confirm}>
-            {t('offline.conflict.confirm')}
-          </EuiButton>
-        )}
-      </EuiModalFooter>
-    </EuiModal>
+        <Group justify="flex-end" gap="sm">
+          <Button variant="default" data-autofocus={kind === 'customer' || !item ? true : undefined} data-test-subj="conflict-cancel" onClick={close}>{t('offline.conflict.cancel')}</Button>
+          {item && (
+            <Button data-test-subj="conflict-confirm" loading={busy} disabled={server === undefined} onClick={confirm}>
+              {t('offline.conflict.confirm')}
+            </Button>
+          )}
+        </Group>
+      </Stack>
+    </Modal>
   )
 }
 

@@ -88,7 +88,8 @@ test.describe('WH-C: cooperativa', () => {
       await panel.locator('[data-test-subj="policy-cooperative-cooperative_mode"]').selectOption('on')
       await panel.locator('[data-test-subj="policy-cooperative-share_nominal_value"]').fill('25.00')
       await panel.locator('[data-test-subj="policy-cooperative-save"]').click()
-      await expect(panel.locator('[data-test-subj="policy-cooperative-saved"]')).toBeVisible()
+      // the confirmation is a toast, outside the panel
+      await expect(page.locator('[data-test-subj="policy-cooperative-saved"]')).toBeVisible()
     })
 
     await test.step('The admission, with the board resolution', async () => {
@@ -334,7 +335,7 @@ test.describe('WH-C: cooperativa', () => {
       expect(codes).toContain('member_invoice_not_created')
       await expect(modal).toHaveCount(0)
       // the toasts of the payment (the draft not made) cover the row's button
-      await expect(page.locator('.euiToast', { hasText: /senza la fattura per conto del socio|without the invoice on the member/ })).toBeVisible()
+      await expect(page.locator('[data-test-subj="toast"]', { hasText: /senza la fattura per conto del socio|without the invoice on the member/ })).toBeVisible()
       await dismissToasts(page)
       await row.locator('[data-test-subj^="cooperative-payment-invoice-"]').click()
       const invoice = page.locator('[data-test-subj="cooperative-payment-invoice-modal"]')

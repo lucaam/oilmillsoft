@@ -1,0 +1,66 @@
+{
+  "dashboard": {
+    "updated_at": "aggiornata alle {{time}}",
+    "stale": "Dati delle {{time}}, non aggiornati.",
+    "per_hour": "{{value}}/h",
+    "chart_kg": "kg",
+    "statuses": {
+      "registered": "Registrate",
+      "accepted": "Accettate",
+      "queued": "In coda",
+      "milling": "In molitura",
+      "completed": "Pronte",
+      "collected": "Ritirate"
+    },
+    "welcome": "Benvenuto, {{name}}",
+    "period_day": "Giorno",
+    "period_week": "Settimana",
+    "period_month": "Mese",
+    "weights_heading_day": "Pesate del giorno",
+    "weights_heading_week": "Pesate della settimana",
+    "weights_heading_month": "Pesate del mese",
+    "stats_total": "Totale",
+    "stats_max": "Massimo",
+    "stats_min": "Minimo",
+    "stats_count": "Conteggio",
+    "queue_by_status": "Coda per stato",
+    "tanks_fill": "Riempimento botti",
+    "storage_tanks": "{{count}} botti",
+    "prediction_title": "Previsioni operative",
+    "prediction_desc": "Stime calcolate dai tempi attesi delle Impostazioni.",
+    "next_start": "Prossimo avvio molitura previsto tra {{minutes}} minuti",
+    "metrics": {
+      "customers": "Clienti",
+      "weighings": "Pesate",
+      "queued": "In coda",
+      "olive_today": "Olive oggi",
+      "oil_produced": "Olio prodotto",
+      "oil_in_tanks": "Olio in botte",
+      "active_tanks": "{{count}} botti attive"
+    },
+    "prediction_metrics": {
+      "weighing_to_queue": "Pesata → Coda",
+      "queue_to_milling": "Coda → Inizio molitura",
+      "milling_duration": "Durata molitura",
+      "total_cycle": "Ciclo completo medio",
+      "avg_throughput": "Produttività media"
+    },
+    "table": {
+      "queue": "Coda",
+      "customer": "Cliente",
+      "estimated_wait": "Attesa stimata",
+      "estimated_start": "Inizio stimato",
+      "estimated_end": "Fine stimata",
+      "tank": "Botte",
+      "liters": "Litri"
+    },
+    "devices": {
+      "title": "Dispositivi",
+      "last_seen": "visto {{minutes}} min fa",
+      "never_seen": "mai visto",
+      "disabled": "disattivato"
+    },
+    "load_failed": "Impossibile caricare la dashboard.",
+    "period": "Periodo"
+  }
+}

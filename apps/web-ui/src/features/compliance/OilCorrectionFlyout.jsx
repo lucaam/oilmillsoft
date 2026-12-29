@@ -1,53 +1,27 @@
 import { useCallback, useEffect, useState } from 'react'
+import { Button, Group, Loader, Paper, SimpleGrid, Stack, Text, Textarea, Title } from '@mantine/core'
 import { useTranslation } from 'react-i18next'
-import {
-  EuiBadge,
-  EuiBasicTable,
-  EuiButton,
-  EuiButtonEmpty,
-  EuiButtonGroup,
-  EuiCallOut,
-  EuiDescriptionList,
-  EuiFieldNumber,
-  EuiFlexGroup,
-  EuiFlexItem,
-  EuiFlyout,
-  EuiFlyoutBody,
-  EuiFlyoutHeader,
-  EuiFormRow,
-  EuiLoadingSpinner,
-  EuiSpacer,
-  EuiText,
-  EuiTextArea,
-  EuiTitle,
-} from '@elastic/eui'
 import { can } from '../../capabilities'
-import useLayoutMode, { TOUCH_TARGET } from '../../hooks/useLayoutMode'
 import { apiFetch } from '../../lib/api'
-import { formatDateTime, formatKg, formatLiters, formatNumber, formatPercent, toNumber } from '../../lib/format'
+import { apiDecimal, formatDateTime, formatKg, formatLiters, formatNumber, formatPercent, toNumber } from '../../lib/format'
 import OnlineOnly from '../../offline/OnlineOnly'
+import { DataTable, DecimalInput, ErrorAlert, FormDrawer, StatusBadge, notify } from '../../ui'
 import { partitaOwnerText } from '../purchases/purchasesModel'
 import { CORRECTION_REASON, batchKg, complianceErrorText, correctionPreview, reasonState } from './complianceModel'
 import { reloadPendingCorrections } from './pendingCorrections'
 
-const STATUS_COLOR = { pending: 'warning', applied: 'success', rejected: 'danger', cancelled: 'default' }
+const STATUS_TONE = { pending: 'warning', applied: 'success', rejected: 'danger', cancelled: 'neutral' }
 
-// The correction of the measured oil of one milling (docs/specs/amministrazione-sian-pacchetti.md
-// §3.3 "Correzione dell'olio misurato", §3.5): the current values, the corrected value in L or kg
-// with a reason, the deviation previewed here (the server computes the real one with the batch's
-// density), the pending correction with its approval, rejection or cancellation, and the history.
-// Online only, no undo: a correction is corrected by another correction. `onClose(changed)`.
-// Domain review of wave E: the four eyes look at the step and at the deviation from the oil
-// measured at the completion (A2, `cumulative_deviation_percent` from the first applied
-// correction's `baseline_kg`), and a correction across the fascicolo threshold of a producer
-// without one always waits for them (A3, `crosses_fascicolo_threshold`, shown on the pending one).
+// The correction of the measured oil of one milling: the current values, the corrected value in
+// L or kg with a reason, the deviation previewed here (the server computes the real one with the
+// batch's density), the pending correction with its approval, rejection or cancellation, and the
+// history. Online only, no undo: a correction is corrected by another one. `onClose(changed)`.
+// The four eyes look at the step and at the deviation from the oil measured at the completion
+// (`cumulative_deviation_percent`, from the first applied correction's `baseline_kg`).
 // `initial` ({ unit, value }): the oil typed in the queue's edit, refused because the oil is
-// locked after the completion (A4), carried over here.
+// locked after the completion, carried over here.
 export default function OilCorrectionFlyout({ ticket, user, onClose, initial = null }) {
   const { t } = useTranslation()
-  const { touch, layout } = useLayoutMode()
-  const big = touch || layout === 'phone'
-  const target = big ? TOUCH_TARGET : undefined
   const batch = ticket.batch || {}
   const canCorrect = can(user, 'oil.correct')
 
@@ -60,7 +34,6 @@ export default function OilCorrectionFlyout({ ticket, user, onClose, initial = n
   const [touched, setTouched] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const [notice, setNotice] = useState(null) // { color, text }
   const [rejecting, setRejecting] = useState(false)
   const [rejectReason, setRejectReason] = useState('')
   const [changed, setChanged] = useState(false)
@@ -77,6 +50,7 @@ export default function OilCorrectionFlyout({ ticket, user, onClose, initial = n
 
   useEffect(() => {
     load()
+    // without the policy the preview does not say whether a second approval is needed
     apiFetch('/admin-policy/compliance/')
       .then((policy) => setFourEyes(policy?.oil_correction_four_eyes_percent ?? null))
       .catch(() => setFourEyes(undefined))
@@ -86,7 +60,7 @@ export default function OilCorrectionFlyout({ ticket, user, onClose, initial = n
   const density = toNumber(batch.oil_density_kg_per_l) || 0.916
   const beforeKg = batchKg(batch, density)
   const preview = correctionPreview({ value, unit, density, beforeKg })
-  // A2: the oil measured at the completion, from the first applied correction (else the oil now)
+  // the oil measured at the completion, from the first applied correction (else the oil now)
   const firstApplied = (history || []).filter((item) => item.status === 'applied').sort((a, b) => a.id - b.id)[0]
   const baselineKg = toNumber(firstApplied?.baseline_kg ?? firstApplied?.before_kg) || beforeKg
   const cumulative = preview && baselineKg > 0 ? correctionPreview({ value, unit, density, beforeKg: baselineKg })?.deviation : null
@@ -95,9 +69,10 @@ export default function OilCorrectionFlyout({ ticket, user, onClose, initial = n
   const valueInvalid = touched && !preview
   const worst = Math.max(preview?.deviation ?? 0, cumulative ?? 0)
   const needsSecond = preview && fourEyes != null && worst > toNumber(fourEyes)
+  const reasonError = (check) => t(`compliance.reason_${check === 'empty' ? 'short' : check}`, CORRECTION_REASON)
 
-  const done = (text, color = 'success') => {
-    setNotice({ text, color })
+  const done = (show, text) => {
+    show(text, null, { 'data-test-subj': 'oilcorr-notice' })
     setChanged(true)
     reloadPendingCorrections()
     load()
@@ -109,7 +84,7 @@ export default function OilCorrectionFlyout({ ticket, user, onClose, initial = n
     setBusy(true)
     setError('')
     try {
-      const body = { reason: reason.trim(), ...(unit === 'kg' ? { oil_kg: String(value).replace(',', '.') } : { oil_liters: String(value).replace(',', '.') }) }
+      const body = { reason: reason.trim(), ...(unit === 'kg' ? { oil_kg: apiDecimal(value) } : { oil_liters: apiDecimal(value) }) }
       const data = await apiFetch(`/milling-batches/${batch.id}/oil-corrections/`, { method: 'POST', body })
       setValue('')
       setReason('')
@@ -119,7 +94,7 @@ export default function OilCorrectionFlyout({ ticket, user, onClose, initial = n
         onClose(true, data)
         return
       }
-      done(t('compliance.correction.requested'), 'warning')
+      done(notify.warning, t('compliance.correction.requested'))
     } catch (submitError) {
       setError(complianceErrorText(t, submitError, 'compliance.correction.failed'))
     } finally {
@@ -139,7 +114,7 @@ export default function OilCorrectionFlyout({ ticket, user, onClose, initial = n
       }
       setRejecting(false)
       setRejectReason('')
-      done(t(`compliance.correction.${action === 'reject' ? 'rejected' : 'cancelled'}`), 'primary')
+      done(notify.info, t(`compliance.correction.${action === 'reject' ? 'rejected' : 'cancelled'}`))
     } catch (decideError) {
       setError(complianceErrorText(t, decideError, 'compliance.correction.failed'))
     } finally {
@@ -153,7 +128,7 @@ export default function OilCorrectionFlyout({ ticket, user, onClose, initial = n
     { field: 'requested_at', name: t('compliance.correction.when'), render: (when) => formatDateTime(when) },
     { field: 'before_liters', name: t('compliance.correction.before'), render: (_v, item) => amount(item.before_kg, item.before_liters) },
     { field: 'after_liters', name: t('compliance.correction.after'), render: (_v, item) => amount(item.after_kg, item.after_liters) },
-    { field: 'deviation_percent', name: t('compliance.correction.deviation'), render: (deviation) => formatPercent(deviation, 2) },
+    { field: 'deviation_percent', name: t('compliance.correction.deviation'), align: 'right', render: (deviation) => formatPercent(deviation, 2) },
     {
       field: 'cumulative_deviation_percent',
       name: t('compliance.correction.cumulative_short'),
@@ -167,7 +142,9 @@ export default function OilCorrectionFlyout({ ticket, user, onClose, initial = n
     {
       field: 'status',
       name: t('compliance.correction.status_label'),
-      render: (state, item) => <EuiBadge color={STATUS_COLOR[state] ?? 'default'} data-test-subj={`oilcorr-history-status-${item.id}`}>{t(`compliance.correction.status.${state}`)}</EuiBadge>,
+      render: (state, item) => (
+        <StatusBadge tone={STATUS_TONE[state] ?? 'neutral'} data-test-subj={`oilcorr-history-status-${item.id}`}>{t(`compliance.correction.status.${state}`)}</StatusBadge>
+      ),
     },
     {
       field: 'requested_by_username',
@@ -176,181 +153,169 @@ export default function OilCorrectionFlyout({ ticket, user, onClose, initial = n
     },
     { field: 'reason', name: t('compliance.correction.reason'), truncateText: true },
   ]
+  const current = [
+    [t('compliance.correction.current'), amount(beforeKg, batch.oil_liters)],
+    [t('compliance.correction.measured_unit'), batch.oil_measured_unit === 'kg' ? 'kg' : 'L'],
+    [t('compliance.correction.density'), formatNumber(density, { minimumFractionDigits: 4, maximumFractionDigits: 4 })],
+  ]
 
   return (
-    <EuiFlyout onClose={() => onClose(changed)} size={big ? '100%' : 'm'} maxWidth={big ? false : undefined} ownFocus
-      aria-labelledby="oilcorr-flyout-title" data-test-subj="oilcorr-flyout">
-      <EuiFlyoutHeader hasBorder>
-        <EuiTitle size="m"><h2 id="oilcorr-flyout-title">{t('compliance.correction.title')}</h2></EuiTitle>
-        <EuiText size="s" color="subdued">
-          {t('compliance.correction.subtitle', { number: ticket.queue_number, customer: partitaOwnerText(t, ticket, '') })}
-        </EuiText>
-      </EuiFlyoutHeader>
-      <EuiFlyoutBody>
-        <EuiDescriptionList type="column" compressed data-test-subj="oilcorr-current" listItems={[
-          { title: t('compliance.correction.current'), description: amount(beforeKg, batch.oil_liters) },
-          { title: t('compliance.correction.measured_unit'), description: batch.oil_measured_unit === 'kg' ? 'kg' : 'L' },
-          { title: t('compliance.correction.density'), description: formatNumber(density, { minimumFractionDigits: 4, maximumFractionDigits: 4 }) },
-        ]} />
-        <EuiSpacer size="m" />
-        {notice && (
-          <>
-            <EuiCallOut color={notice.color} iconType="check" title={notice.text} size="s" data-test-subj="oilcorr-notice" />
-            <EuiSpacer size="m" />
-          </>
-        )}
-        {error && (
-          <>
-            <EuiCallOut color="danger" iconType="error" title={error} size="s" data-test-subj="oilcorr-error" />
-            <EuiSpacer size="m" />
-          </>
-        )}
-        {loadError && <EuiCallOut color="danger" iconType="error" title={loadError} data-test-subj="oilcorr-load-error" />}
-        {!loadError && history === null && <EuiLoadingSpinner size="l" data-test-subj="oilcorr-loading" />}
+    <FormDrawer
+      title={t('compliance.correction.title')}
+      subtitle={t('compliance.correction.subtitle', { number: ticket.queue_number, customer: partitaOwnerText(t, ticket, '') })}
+      size="lg"
+      onClose={() => onClose(changed)}
+      data-test-subj="oilcorr-flyout"
+    >
+      <SimpleGrid component="dl" cols={3} spacing="sm" m={0} data-test-subj="oilcorr-current">
+        {current.map(([label, text]) => (
+          <div key={label}>
+            <Text component="dt" size="xs" c="dimmed">{label}</Text>
+            <Text component="dd" size="sm" fw={500} m={0}>{text}</Text>
+          </div>
+        ))}
+      </SimpleGrid>
+      <ErrorAlert error={error} data-test-subj="oilcorr-error" />
+      <ErrorAlert error={loadError} data-test-subj="oilcorr-load-error" />
+      {!loadError && history === null && <Loader size="md" data-test-subj="oilcorr-loading" />}
 
-        {pending && (
-          <>
-            <EuiCallOut color="warning" iconType="clock" title={t('compliance.correction.pending_title')} data-test-subj="oilcorr-pending">
-              <p>
-                {t('compliance.correction.pending_body', {
-                  before: amount(pending.before_kg, pending.before_liters), after: amount(pending.after_kg, pending.after_liters),
-                  deviation: formatPercent(pending.deviation_percent, 2), user: pending.requested_by_username,
-                })}
-              </p>
-              <p><em>{pending.reason}</em></p>
-              {pending.cumulative_deviation_percent != null && pending.cumulative_deviation_percent !== pending.deviation_percent && (
-                <p data-test-subj="oilcorr-pending-cumulative">
-                  {t('compliance.correction.cumulative', { deviation: formatPercent(pending.cumulative_deviation_percent, 2) })}
-                </p>
-              )}
-              {pending.crosses_fascicolo_threshold && (
-                <p data-test-subj="oilcorr-crosses-threshold"><strong>{t('compliance.correction.crosses_threshold')}</strong></p>
-              )}
-              {rejecting ? (
-                <>
-                  <EuiFormRow label={t('compliance.correction.reject_reason')} helpText={t('compliance.no_personal_data')}
-                    isInvalid={rejectReason !== '' && rejectCheck !== 'ok'}
-                    error={rejectReason !== '' && rejectCheck !== 'ok' ? t(`compliance.reason_${rejectCheck === 'empty' ? 'short' : rejectCheck}`, CORRECTION_REASON) : undefined}
-                    fullWidth>
-                    <EuiTextArea value={rejectReason} onChange={(event) => setRejectReason(event.target.value)} rows={2} fullWidth
-                      data-test-subj="oilcorr-reject-reason" />
-                  </EuiFormRow>
-                  <EuiSpacer size="s" />
-                  <EuiFlexGroup gutterSize="s" responsive={false} wrap>
-                    <EuiFlexItem grow={false}>
-                      <EuiButton color="danger" size="s" isLoading={busy} isDisabled={rejectCheck !== 'ok'} css={target}
-                        onClick={() => decide('reject', { reason: rejectReason.trim() })} data-test-subj="oilcorr-reject-confirm">
-                        {t('compliance.correction.reject')}
-                      </EuiButton>
-                    </EuiFlexItem>
-                    <EuiFlexItem grow={false}>
-                      <EuiButtonEmpty size="s" onClick={() => setRejecting(false)} css={target} data-test-subj="oilcorr-reject-cancel">
-                        {t('compliance.correction.back')}
-                      </EuiButtonEmpty>
-                    </EuiFlexItem>
-                  </EuiFlexGroup>
-                </>
-              ) : (
-                <EuiFlexGroup gutterSize="s" responsive={false} wrap>
-                  {pending.can_approve && (
-                    <EuiFlexItem grow={false}>
-                      <OnlineOnly>
-                        <EuiButton fill size="s" isLoading={busy} onClick={() => decide('approve')} css={target} data-test-subj="oilcorr-approve">
-                          {t('compliance.correction.approve')}
-                        </EuiButton>
-                      </OnlineOnly>
-                    </EuiFlexItem>
-                  )}
-                  {pending.can_approve && (
-                    <EuiFlexItem grow={false}>
-                      <EuiButton color="danger" size="s" isDisabled={busy} onClick={() => setRejecting(true)} css={target} data-test-subj="oilcorr-reject">
-                        {t('compliance.correction.reject')}
-                      </EuiButton>
-                    </EuiFlexItem>
-                  )}
-                  {pending.can_cancel && (
-                    <EuiFlexItem grow={false}>
-                      <EuiButtonEmpty size="s" isDisabled={busy} onClick={() => decide('cancel')} css={target} data-test-subj="oilcorr-cancel">
-                        {t('compliance.correction.cancel')}
-                      </EuiButtonEmpty>
-                    </EuiFlexItem>
-                  )}
-                </EuiFlexGroup>
-              )}
-              {!pending.can_approve && !pending.can_cancel && (
-                <EuiText size="xs" color="subdued"><p>{t('compliance.correction.pending_other')}</p></EuiText>
-              )}
-            </EuiCallOut>
-            <EuiSpacer size="m" />
-          </>
-        )}
+      {pending && (
+        <Paper withBorder p="md" data-test-subj="oilcorr-pending">
+          <Stack gap="sm">
+            <Group gap="xs">
+              <StatusBadge tone="warning">{t('compliance.correction.status.pending')}</StatusBadge>
+              <Text fw={600}>{t('compliance.correction.pending_title')}</Text>
+            </Group>
+            <Text size="sm">
+              {t('compliance.correction.pending_body', {
+                before: amount(pending.before_kg, pending.before_liters), after: amount(pending.after_kg, pending.after_liters),
+                deviation: formatPercent(pending.deviation_percent, 2), user: pending.requested_by_username,
+              })}
+            </Text>
+            <Text size="sm" fs="italic">{pending.reason}</Text>
+            {pending.cumulative_deviation_percent != null && pending.cumulative_deviation_percent !== pending.deviation_percent && (
+              <Text size="sm" data-test-subj="oilcorr-pending-cumulative">
+                {t('compliance.correction.cumulative', { deviation: formatPercent(pending.cumulative_deviation_percent, 2) })}
+              </Text>
+            )}
+            {pending.crosses_fascicolo_threshold && (
+              <Text size="sm" fw={700} data-test-subj="oilcorr-crosses-threshold">{t('compliance.correction.crosses_threshold')}</Text>
+            )}
+            {rejecting ? (
+              <>
+                <Textarea
+                  label={t('compliance.correction.reject_reason')}
+                  description={t('compliance.no_personal_data')}
+                  value={rejectReason}
+                  onChange={(event) => setRejectReason(event.currentTarget.value)}
+                  error={rejectReason !== '' && rejectCheck !== 'ok' ? reasonError(rejectCheck) : undefined}
+                  autosize
+                  minRows={2}
+                  data-test-subj="oilcorr-reject-reason"
+                />
+                <Group gap="sm">
+                  <Button color="red" loading={busy} disabled={rejectCheck !== 'ok'}
+                    onClick={() => decide('reject', { reason: rejectReason.trim() })} data-test-subj="oilcorr-reject-confirm">
+                    {t('compliance.correction.reject')}
+                  </Button>
+                  <Button variant="default" onClick={() => setRejecting(false)} data-test-subj="oilcorr-reject-cancel">
+                    {t('compliance.correction.back')}
+                  </Button>
+                </Group>
+              </>
+            ) : (
+              <Group gap="sm">
+                {pending.can_approve && (
+                  <OnlineOnly>
+                    <Button loading={busy} onClick={() => decide('approve')} data-test-subj="oilcorr-approve">
+                      {t('compliance.correction.approve')}
+                    </Button>
+                  </OnlineOnly>
+                )}
+                {pending.can_approve && (
+                  <Button color="red" variant="light" disabled={busy} onClick={() => setRejecting(true)} data-test-subj="oilcorr-reject">
+                    {t('compliance.correction.reject')}
+                  </Button>
+                )}
+                {pending.can_cancel && (
+                  <Button variant="default" disabled={busy} onClick={() => decide('cancel')} data-test-subj="oilcorr-cancel">
+                    {t('compliance.correction.cancel')}
+                  </Button>
+                )}
+              </Group>
+            )}
+            {!pending.can_approve && !pending.can_cancel && (
+              <Text size="xs" c="dimmed">{t('compliance.correction.pending_other')}</Text>
+            )}
+          </Stack>
+        </Paper>
+      )}
 
-        {history !== null && !pending && canCorrect && (
-          <>
-            <EuiFormRow label={t('compliance.correction.unit')} fullWidth>
-              <EuiButtonGroup
-                legend={t('compliance.correction.unit')}
-                options={[
-                  { id: 'l', label: 'L', 'data-test-subj': 'oilcorr-unit-l' },
-                  { id: 'kg', label: 'kg', 'data-test-subj': 'oilcorr-unit-kg' },
-                ]}
-                idSelected={unit}
-                onChange={(id) => setUnit(id)}
-                buttonSize={big ? 'm' : 's'}
-                data-test-subj="oilcorr-unit"
-              />
-            </EuiFormRow>
-            <EuiFormRow label={t('compliance.correction.value', { unit: unit === 'kg' ? 'kg' : 'L' })} isInvalid={valueInvalid}
-              error={valueInvalid ? t('compliance.correction.value_invalid') : undefined} fullWidth>
-              <EuiFieldNumber value={value} min={0} step={0.01} onChange={(event) => setValue(event.target.value)} isInvalid={valueInvalid}
-                fullWidth data-test-subj="oilcorr-value" />
-            </EuiFormRow>
-            <EuiText size="s" data-test-subj="oilcorr-deviation">
-              <p>
-                {preview
-                  ? t('compliance.correction.preview', {
-                    amount: amount(preview.kg, preview.liters),
-                    deviation: preview.deviation != null ? formatPercent(preview.deviation, 2) : '—',
-                  })
-                  : t('compliance.correction.preview_empty')}
-                {preview && cumulative != null && firstApplied
-                  ? ` ${t('compliance.correction.cumulative', { deviation: formatPercent(cumulative, 2) })}`
-                  : ''}
-                {needsSecond ? ` ${t('compliance.correction.needs_second', { threshold: formatPercent(fourEyes, 2) })}` : ''}
-              </p>
-            </EuiText>
-            <EuiSpacer size="s" />
-            <EuiFormRow label={t('compliance.correction.reason')} helpText={t('compliance.no_personal_data')} isInvalid={reasonInvalid}
-              error={reasonInvalid ? t(`compliance.reason_${reasonCheck === 'empty' ? 'short' : reasonCheck}`, CORRECTION_REASON) : undefined} fullWidth>
-              <EuiTextArea value={reason} onChange={(event) => setReason(event.target.value)} rows={3} fullWidth isInvalid={reasonInvalid}
-                data-test-subj="oilcorr-reason" />
-            </EuiFormRow>
-            <EuiSpacer size="s" />
+      {history !== null && !pending && canCorrect && (
+        <Stack gap="sm">
+          <div>
+            <Text component="div" size="sm" fw={500} mb={4}>{t('compliance.correction.unit')}</Text>
+            <Button.Group data-test-subj="oilcorr-unit">
+              {[['l', 'L'], ['kg', 'kg']].map(([id, label]) => (
+                <Button key={id} variant={unit === id ? 'filled' : 'default'} aria-pressed={unit === id} onClick={() => setUnit(id)} data-test-subj={`oilcorr-unit-${id}`}>
+                  {label}
+                </Button>
+              ))}
+            </Button.Group>
+          </div>
+          <DecimalInput
+            label={t('compliance.correction.value', { unit: unit === 'kg' ? 'kg' : 'L' })}
+            value={value}
+            onChange={setValue}
+            unit={unit === 'kg' ? 'kg' : 'L'}
+            error={valueInvalid ? t('compliance.correction.value_invalid') : undefined}
+            data-test-subj="oilcorr-value"
+          />
+          <Text size="sm" data-test-subj="oilcorr-deviation">
+            {preview
+              ? t('compliance.correction.preview', {
+                amount: amount(preview.kg, preview.liters),
+                deviation: preview.deviation != null ? formatPercent(preview.deviation, 2) : '—',
+              })
+              : t('compliance.correction.preview_empty')}
+            {preview && cumulative != null && firstApplied
+              ? ` ${t('compliance.correction.cumulative', { deviation: formatPercent(cumulative, 2) })}`
+              : ''}
+            {needsSecond ? ` ${t('compliance.correction.needs_second', { threshold: formatPercent(fourEyes, 2) })}` : ''}
+          </Text>
+          <Textarea
+            label={t('compliance.correction.reason')}
+            description={t('compliance.no_personal_data')}
+            value={reason}
+            onChange={(event) => setReason(event.currentTarget.value)}
+            error={reasonInvalid ? reasonError(reasonCheck) : undefined}
+            autosize
+            minRows={3}
+            data-test-subj="oilcorr-reason"
+          />
+          <Group>
             <OnlineOnly>
-              <EuiButton fill isLoading={busy} onClick={submit} css={target} data-test-subj="oilcorr-submit">
+              <Button loading={busy} onClick={submit} data-test-subj="oilcorr-submit">
                 {t('compliance.correction.submit')}
-              </EuiButton>
+              </Button>
             </OnlineOnly>
-            <EuiSpacer size="l" />
-          </>
-        )}
+          </Group>
+        </Stack>
+      )}
 
-        {history !== null && (
-          <>
-            <EuiTitle size="xs"><h3>{t('compliance.correction.history')}</h3></EuiTitle>
-            <EuiSpacer size="s" />
-            <div data-test-subj="oilcorr-history">
-              <EuiBasicTable
-                items={history}
-                columns={columns}
-                rowProps={(item) => ({ 'data-test-subj': `oilcorr-history-row-${item.id}` })}
-                noItemsMessage={t('compliance.correction.history_empty')}
-                tableCaption={t('compliance.correction.history')}
-              />
-            </div>
-          </>
-        )}
-      </EuiFlyoutBody>
-    </EuiFlyout>
+      {history !== null && (
+        <Stack gap="xs" data-test-subj="oilcorr-history">
+          <Title order={3} size="h5">{t('compliance.correction.history')}</Title>
+          <DataTable
+            items={history}
+            columns={columns}
+            searchable={false}
+            caption={t('compliance.correction.history')}
+            rowProps={(item) => ({ 'data-test-subj': `oilcorr-history-row-${item.id}` })}
+            noItemsMessage={t('compliance.correction.history_empty')}
+          />
+        </Stack>
+      )}
+    </FormDrawer>
   )
 }

@@ -1,5 +1,5 @@
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { EuiProvider } from '@elastic/eui'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { renderUi } from '../../../test/renderUi'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import i18n from '../../../i18n'
 
@@ -34,7 +34,7 @@ const delivered = {
   }],
   oil: { oil_kg: '37.79', oil_liters: '41.25', yield_percent: '15.12', completed_at: '2026-11-12T15:00:00+01:00' },
   charges: {
-    // review C2/D2: gross amounts, the list's prices without VAT here (4 % on the milling, 22 % on the tins)
+    // gross amounts, the list's prices without VAT here (4 % on the milling, 22 % on the tins)
     lines: [
       { description: 'Molitura', unit: 'kg', quantity: '250.000', unit_price: '0.2000', amount: '50.00', settled_in_oil: true, vat_rate: '4.00', amount_gross: '52.00' },
       { description: 'Latta da 5 L', unit: 'piece', quantity: '3.000', unit_price: '4.0000', amount: '12.00', settled_in_oil: false, vat_rate: '22.00', amount_gross: '14.64' },
@@ -67,7 +67,7 @@ const json = (status, body) => ({
 })
 
 function renderPortal() {
-  return render(<EuiProvider colorMode="light"><CustomerPortal token={TOKEN} /></EuiProvider>)
+  return renderUi(<CustomerPortal token={TOKEN} />, { router: false })
 }
 
 const headerOf = (call, name) => new Headers(call[1]?.headers).get(name)
@@ -196,7 +196,7 @@ describe('CustomerPortal', () => {
     expect(readPortalKey(TOKEN)).toBeNull()
     expect(screen.queryByTestId('portal-view')).not.toBeInTheDocument()
 
-    // the invalid field must not block the next submit (EUI's native custom validity)
+    // the invalid field must not block the next submit
     fireEvent.change(screen.getByTestId('portal-pin'), { target: { value: '123456' } })
     fireEvent.click(screen.getByTestId('portal-unlock'))
     expect(await screen.findByTestId('portal-view')).toBeInTheDocument()

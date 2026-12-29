@@ -1,31 +1,11 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import {
-  EuiBadge,
-  EuiBasicTable,
-  EuiButton,
-  EuiButtonEmpty,
-  EuiCallOut,
-  EuiFieldText,
-  EuiFlexGroup,
-  EuiFlexItem,
-  EuiFlyout,
-  EuiFlyoutBody,
-  EuiFlyoutFooter,
-  EuiFlyoutHeader,
-  EuiForm,
-  EuiFormRow,
-  EuiSpacer,
-  EuiSwitch,
-  EuiText,
-  EuiTextArea,
-  EuiTitle,
-} from '@elastic/eui'
+import { Box, Button, Group, Stack, Switch, Text, Textarea, TextInput, Title } from '@mantine/core'
+import { IconPencil, IconPlus } from '@tabler/icons-react'
 import { can } from '../../capabilities'
-import useLayoutMode, { TOUCH_TARGET } from '../../hooks/useLayoutMode'
 import { apiFetch } from '../../lib/api'
-import { useNotificationContext } from '../../notifications/NotificationProvider'
 import OnlineOnly from '../../offline/OnlineOnly'
+import { DataTable, DateField, ErrorAlert, FormDrawer, StatusBadge, notify } from '../../ui'
 import { useIdempotentSend } from '../sian/sianApi'
 import { paths, qualityErrorText } from './qualityApi'
 
@@ -55,13 +35,10 @@ export function registryChanges(kind, item, form) {
   return changes
 }
 
-// A laboratory (ISO/IEC 17025 accreditation, ACCREDIA in Italy) or a tasting panel (recognised
-// by the MASAF, with its yearly review), created or changed (`quality-<kind>-flyout`, fields
-// `quality-<kind>-<field>`, `quality-<kind>-save`); never deleted, deactivated.
+// A laboratory (ISO/IEC 17025 accreditation) or a tasting panel (recognised by the MASAF, with
+// its yearly review), created or changed; never deleted, deactivated.
 function RegistryFlyout({ kind, item, onClose, onDone }) {
   const { t } = useTranslation()
-  const { touch } = useLayoutMode()
-  const target = touch ? TOUCH_TARGET : undefined
   const spec = KINDS[kind]
   const [form, setForm] = useState(() => ({
     ...Object.fromEntries(spec.fields.map(([field]) => [field, item?.[field] ?? ''])), is_active: item?.is_active ?? true,
@@ -71,6 +48,7 @@ function RegistryFlyout({ kind, item, onClose, onDone }) {
   const sender = useIdempotentSend()
   const changes = registryChanges(kind, item, form)
   const valid = form.name.trim().length > 0 && Object.keys(changes).length > 0
+  const set = (field) => (value) => setForm((previous) => ({ ...previous, [field]: value }))
 
   const submit = async (event) => {
     event?.preventDefault?.()
@@ -89,56 +67,41 @@ function RegistryFlyout({ kind, item, onClose, onDone }) {
     }
   }
 
+  const footer = (
+    <Group justify="flex-end" gap="sm">
+      <Button variant="default" onClick={onClose} disabled={busy} data-test-subj={`quality-${kind}-cancel`}>{t('quality.cancel')}</Button>
+      <OnlineOnly>
+        <Button loading={busy} disabled={!valid} onClick={submit} data-test-subj={`quality-${kind}-save`}>{t(`quality.registries.${kind}.save`)}</Button>
+      </OnlineOnly>
+    </Group>
+  )
+
   return (
-    <EuiFlyout onClose={onClose} size="s" ownFocus aria-labelledby={`quality-${kind}-title`} data-test-subj={`quality-${kind}-flyout`}>
-      <EuiFlyoutHeader hasBorder>
-        <EuiTitle size="s"><h2 id={`quality-${kind}-title`}>{t(`quality.registries.${kind}.${item ? 'edit_title' : 'new_title'}`)}</h2></EuiTitle>
-      </EuiFlyoutHeader>
-      <EuiFlyoutBody>
-        <EuiText size="s"><p>{t(`quality.registries.${kind}.help`)}</p></EuiText>
-        <EuiSpacer size="m" />
-        <EuiForm component="form" onSubmit={submit}>
-          {spec.fields.map(([field, type, max]) => (
-            <EuiFormRow key={field} fullWidth label={t(`quality.registries.${kind}.fields.${field}`)}>
-              {type === 'area' ? (
-                <EuiTextArea fullWidth rows={2} maxLength={max} value={form[field]} onChange={(event) => setForm((previous) => ({ ...previous, [field]: event.target.value }))}
-                  data-test-subj={`quality-${kind}-${field.replaceAll('_', '-')}`} />
-              ) : (
-                <EuiFieldText fullWidth type={type === 'date' ? 'date' : 'text'} maxLength={max} value={form[field]}
-                  onChange={(event) => setForm((previous) => ({ ...previous, [field]: event.target.value }))} data-test-subj={`quality-${kind}-${field.replaceAll('_', '-')}`} />
-              )}
-            </EuiFormRow>
-          ))}
-          {item && (
-            <EuiFormRow fullWidth>
-              <EuiSwitch label={t('quality.registries.active')} checked={form.is_active} onChange={(event) => setForm((previous) => ({ ...previous, is_active: event.target.checked }))}
-                data-test-subj={`quality-${kind}-active`} />
-            </EuiFormRow>
-          )}
-          {error && <EuiCallOut size="s" color="danger" iconType="error" title={error} data-test-subj={`quality-${kind}-error`} />}
-        </EuiForm>
-      </EuiFlyoutBody>
-      <EuiFlyoutFooter>
-        <EuiFlexGroup justifyContent="spaceBetween" responsive={false}>
-          <EuiFlexItem grow={false}>
-            <EuiButtonEmpty onClick={onClose} css={target} data-test-subj={`quality-${kind}-cancel`}>{t('quality.cancel')}</EuiButtonEmpty>
-          </EuiFlexItem>
-          <EuiFlexItem grow={false}>
-            <OnlineOnly>
-              <EuiButton fill isLoading={busy} isDisabled={!valid} onClick={submit} css={target} data-test-subj={`quality-${kind}-save`}>{t('quality.save')}</EuiButton>
-            </OnlineOnly>
-          </EuiFlexItem>
-        </EuiFlexGroup>
-      </EuiFlyoutFooter>
-    </EuiFlyout>
+    <FormDrawer title={t(`quality.registries.${kind}.${item ? 'edit_title' : 'new_title'}`)} size="sm" onClose={onClose} onSubmit={submit} busy={busy}
+      footer={footer} data-test-subj={`quality-${kind}-flyout`}>
+      <Text size="sm">{t(`quality.registries.${kind}.help`)}</Text>
+      {spec.fields.map(([field, type, max]) => {
+        const props = {
+          label: t(`quality.registries.${kind}.fields.${field}`),
+          'data-test-subj': `quality-${kind}-${field.replaceAll('_', '-')}`,
+        }
+        if (type === 'date') return <DateField key={field} {...props} value={form[field]} onChange={set(field)} />
+        if (type === 'area') {
+          return <Textarea key={field} {...props} autosize minRows={2} maxLength={max} value={form[field]} onChange={(event) => set(field)(event.currentTarget.value)} />
+        }
+        return <TextInput key={field} {...props} maxLength={max} value={form[field]} onChange={(event) => set(field)(event.currentTarget.value)} />
+      })}
+      {item && (
+        <Switch label={t('quality.registries.active')} checked={form.is_active} onChange={(event) => set('is_active')(event.currentTarget.checked)}
+          data-test-subj={`quality-${kind}-active`} />
+      )}
+      <ErrorAlert error={error} data-test-subj={`quality-${kind}-error`} />
+    </FormDrawer>
   )
 }
 
 function Registry({ kind, items, user, onChanged }) {
   const { t } = useTranslation()
-  const { addToast } = useNotificationContext()
-  const { touch } = useLayoutMode()
-  const target = touch ? TOUCH_TARGET : undefined
   const [editing, setEditing] = useState(null)
   const spec = KINDS[kind]
   const canWrite = can(user, 'quality.write')
@@ -152,67 +115,64 @@ function Registry({ kind, items, user, onChanged }) {
     {
       field: 'state', name: t('quality.registries.state'),
       render: (state, item) => (
-        <EuiFlexGroup gutterSize="xs" responsive={false}>
-          <EuiFlexItem grow={false}>
-            <EuiBadge color={state === spec.good ? 'success' : 'warning'} data-test-subj={`quality-${kind}-state-${item.id}`}>{t(`quality.${spec.states}.${state}`)}</EuiBadge>
-          </EuiFlexItem>
-          {!item.is_active && <EuiFlexItem grow={false}><EuiBadge color="default">{t('quality.registries.inactive')}</EuiBadge></EuiFlexItem>}
-        </EuiFlexGroup>
+        <Group gap={4} wrap="wrap">
+          <StatusBadge tone={state === spec.good ? 'success' : 'warning'} data-test-subj={`quality-${kind}-state-${item.id}`}>{t(`quality.${spec.states}.${state}`)}</StatusBadge>
+          {!item.is_active && <StatusBadge>{t('quality.registries.inactive')}</StatusBadge>}
+        </Group>
       ),
     },
     {
       name: t('quality.actions'),
       render: (item) => (canWrite ? (
-        <EuiButtonEmpty size="s" iconType="pencil" onClick={() => setEditing(item)} css={target} data-test-subj={`quality-${kind}-edit-${item.id}`}>{t('quality.edit')}</EuiButtonEmpty>
+        <Button variant="subtle" size="xs" leftSection={<IconPencil size={14} />} onClick={() => setEditing(item)} data-test-subj={`quality-${kind}-edit-${item.id}`}>
+          {t('quality.edit')}
+        </Button>
       ) : null),
     },
   ]
   return (
-    <div data-test-subj={`quality-${kind}s`}>
-      <EuiFlexGroup alignItems="center" responsive={false}>
-        <EuiFlexItem><EuiTitle size="xs"><h3>{t(`quality.registries.${kind}.title`)}</h3></EuiTitle></EuiFlexItem>
+    <Stack gap="xs" data-test-subj={`quality-${kind}s`}>
+      <Group justify="space-between" align="center">
+        <Title order={3} size="h5">{t(`quality.registries.${kind}.title`)}</Title>
         {canWrite && (
-          <EuiFlexItem grow={false}>
-            <OnlineOnly>
-              <EuiButton size="s" iconType="plusInCircle" onClick={() => setEditing('new')} css={target} data-test-subj={`quality-${kind}-new`}>
-                {t(`quality.registries.${kind}.new`)}
-              </EuiButton>
-            </OnlineOnly>
-          </EuiFlexItem>
+          <OnlineOnly>
+            <Button variant="default" leftSection={<IconPlus size={16} />} onClick={() => setEditing('new')} data-test-subj={`quality-${kind}-new`}>
+              {t(`quality.registries.${kind}.new`)}
+            </Button>
+          </OnlineOnly>
         )}
-      </EuiFlexGroup>
-      <EuiSpacer size="s" />
-      <EuiBasicTable tableCaption={t(`quality.registries.${kind}.title`)} items={items} columns={columns} noItemsMessage={t(`quality.registries.${kind}.empty`)}
-        rowProps={(item) => ({ 'data-test-subj': `quality-${kind}-row-${item.id}` })} data-test-subj={`quality-${kind}s-table`} />
+      </Group>
+      <Box data-test-subj={`quality-${kind}s-table`}>
+        <DataTable
+          items={items}
+          columns={columns}
+          searchable={false}
+          caption={t(`quality.registries.${kind}.title`)}
+          noItemsMessage={t(`quality.registries.${kind}.empty`)}
+          rowProps={(item) => ({ 'data-test-subj': `quality-${kind}-row-${item.id}` })}
+        />
+      </Box>
       {editing && (
         <RegistryFlyout kind={kind} item={editing === 'new' ? null : editing} onClose={() => setEditing(null)} onDone={(row) => {
           setEditing(null)
-          addToast({ title: t(`quality.registries.${kind}.saved`, { name: row.name }), color: 'success' })
+          notify.success(t(`quality.registries.${kind}.saved`, { name: row.name }))
           onChanged()
         }} />
       )}
-    </div>
+    </Stack>
   )
 }
 
-// The tab "Laboratori e panel" (`quality-tab-registries`; §1.2): the laboratories with their
-// accreditation (`quality-laboratory-state-<id>`: accredited, expired, not accredited) and the
-// tasting panels with their recognition (`quality-panel-state-<id>`); created and changed with
+// The tab "Laboratori e panel": the laboratories with their accreditation (accredited, expired,
+// not accredited) and the tasting panels with their recognition; created and changed with
 // can(user, 'quality.write'). A laboratory not accredited or a panel not recognised does not stop
 // the self-control: the classification asks a confirmation (policy).
-// Props: { user, laboratories, panels, error, onChanged }
 export default function RegistriesTab({ user, laboratories = [], panels = [], error = '', onChanged }) {
   return (
-    <div data-test-subj="quality-registries">
-      {error && (
-        <>
-          <EuiCallOut color="danger" iconType="error" size="s" title={error} data-test-subj="quality-registries-error" />
-          <EuiSpacer size="m" />
-        </>
-      )}
+    <Stack gap="xl" data-test-subj="quality-registries">
+      <ErrorAlert error={error} data-test-subj="quality-registries-error" />
       <Registry kind="laboratory" items={laboratories} user={user} onChanged={onChanged} />
-      <EuiSpacer size="xl" />
       <Registry kind="panel" items={panels} user={user} onChanged={onChanged} />
-    </div>
+    </Stack>
   )
 }

@@ -1,18 +1,19 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { EuiProvider } from '@elastic/eui'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const toasts = []
-vi.mock('../../../notifications/NotificationProvider', () => ({
-  useNotificationContext: () => ({ addToast: (toast) => toasts.push(toast) }),
-}))
-// the picker searches the customers on the server: a button that picks C0007 is enough here
+// the pickers search the customers on the server: a button that picks C0007 is enough here
 vi.mock('../../../components/CustomerComboBox', () => ({
   default: ({ onChange, 'data-test-subj': subj }) => <button type="button" data-test-subj={subj} onClick={() => onChange(7)}>pick</button>,
 }))
+vi.mock('../../../ui/CustomerPicker', () => ({
+  default: ({ onChange, error, 'data-test-subj': subj }) => (
+    <><button type="button" data-test-subj={subj} onClick={() => onChange(7)}>pick</button>{error && <span>{error}</span>}</>
+  ),
+}))
 
 import EInvoicesPage from '../../../pages/EInvoicesPage'
+import UiProvider from '../../../ui/UiProvider'
 import i18n from '../../../i18n'
 import { ROUTES } from '../../../routes'
 import CustomerEInvoicePanel, { customerEInvoiceTab } from '../CustomerEInvoicePanel'
@@ -23,13 +24,13 @@ import { linesFromDraft, validateLines } from '../FreeLinesEditor'
 import {
   codeText, decimalText, divideDecimal, errorDetails, invoicedCharges, isPositiveDecimal, itemText, parsePrice, parseQuantity, parseRate,
 } from '../einvoicingApi'
+import { notifications } from '@mantine/notifications'
 import { ApiError } from '../../../lib/api'
 
-// WG-F (docs/specs/parere-ondata-g.md §3): the e-invoices page with its tabs and lists, the draft
-// flyout (checks, header, lines, generation), a generated invoice (XML, sent by hand, receipts), the
-// administrators' credit note, the new drafts of every source, the SdI receipts' upload, the RT
-// document, the customer's and the mill's FatturaPA data, the e-invoicing policy, the texts of the
-// refusals and the warnings of §3.9.
+// The e-invoices page with its tabs and lists, the draft's drawer (checks, header, lines,
+// generation), a generated invoice (XML, sent by hand, receipts), the administrators' credit
+// note, the new drafts of every source, the SdI receipts' upload, the RT document, the customer's
+// and the mill's FatturaPA data, the e-invoicing policy, the texts of the refusals and warnings.
 const office = { id: 3, role: 'office' }
 const admin = { id: 1, role: 'admin' }
 const tablet = { id: 4, role: 'tablet' }
@@ -43,11 +44,11 @@ function Location() {
   return <span data-test-subj="location">{`${location.pathname}${location.search}`}</span>
 }
 const wrap = (node, path = '/einvoices') => render(
-  <EuiProvider colorMode="light">
+  <UiProvider env="test">
     <MemoryRouter initialEntries={[path]}>
       <Routes><Route path="*" element={<>{node}<Location /></>} /></Routes>
     </MemoryRouter>
-  </EuiProvider>,
+  </UiProvider>,
 )
 
 // a fetch answering by "METHOD path?query" (regex) or path prefix; `writes` collects the writes
@@ -105,11 +106,11 @@ const GENERATED = detail({
   retention: { years: 10, until: '2036-11-25', legal_preservation: 'external' },
   actions: ['download', 'mark_sent', 'import_receipt', 'pdf'], checks: undefined,
 })
-// `default_for` (wave G): the types a new draft takes the series for, by the server's rule
+// `default_for`: the types a new draft takes the series for, by the server's rule
 const SERIES = [
   { code: 'A', description: 'Fatture', self_invoice: false, document_types: ['TD01', 'TD02', 'TD04', 'TD24'], is_active: true, default_for: ['TD01'] },
   { code: 'AF', description: 'Autofatture', self_invoice: true, document_types: ['TD01'], is_active: true, default_for: ['TD01'] },
-  // wave G (migration 0108): the deferred invoices' own series
+  // the deferred invoices' own series
   { code: 'D', description: 'Fatture differite (TD24)', self_invoice: false, document_types: ['TD24'], is_active: true, default_for: ['TD24'] },
 ]
 const TABLES = {
@@ -120,8 +121,9 @@ const TABLES = {
 }
 
 beforeEach(() => {
-  toasts.length = 0
   i18n.changeLanguage('it')
+  // the toasts of the earlier tests: Mantine keeps them in one store
+  notifications.clean()
 })
 afterEach(() => {
   vi.unstubAllGlobals()
@@ -142,7 +144,7 @@ describe('e-invoicing helpers', () => {
     expect(divideDecimal('104.00', '0')).toBeNull()
   })
 
-  it('translate the refusals and the warnings of §3.9 with their data, never the server detail', () => {
+  it('translate the refusals and the warnings with their data, never the server detail', () => {
     expect(codeText('customer_data_incomplete', { fields: ['postal_code', 'province'] })).toBe('Dati del cliente incompleti: mancano CAP, Provincia.')
     expect(codeText('invoice_late', { days: 13, term_days: 12, effettuazione: '2026-11-10' })).toBe('Fattura in ritardo: 13 giorni dall\'effettuazione del 10/11/26, il termine è 12.')
     expect(codeText('deferred_late', { deadline: '2026-12-15' })).toBe('Fattura differita in ritardo: il termine era il 15/12/26.')
@@ -155,7 +157,7 @@ describe('e-invoicing helpers', () => {
     expect(codeText('mill_fiscal_data_missing', { fields: ['fiscal_regime_code', 'seat_postal_code'] })).toBe('The mill\'s fiscal data miss in the settings: Tax regime, Seat postal code.')
   })
 
-  it('translate the codes of the fix round with their new data (wave G)', () => {
+  it('translate the codes with the data they name', () => {
     // invoice_late names its effettuazione, and the partita by its queue number among the lines
     const late = { code: 'invoice_late', severity: 'warning', days: 14, term_days: 12, effettuazione: '2026-11-10', ticket_id: 31 }
     expect(itemText(late, { lines: [LINE] })).toBe('Fattura in ritardo: 14 giorni dall\'effettuazione della partita 12 del 10/11/26, il termine è 12.')
@@ -173,7 +175,7 @@ describe('e-invoicing helpers', () => {
     expect(codeText('charges_invoiced', { einvoice_id: 9, einvoice_status: 'draft' })).toContain('in una fattura elettronica (Bozza)')
     expect(codeText('date_before_original', { field: 'issued_on', original_date: '2026-11-20' })).toBe('Annullo e reso non possono precedere il documento originale del 20/11/26.')
     expect(codeText('rt_customer_mismatch', { field: 'customer_id', rt_original_id: 4 })).toContain('di un altro cliente')
-    // the checks name the last invoice of the series a draft's date precedes (wave G)
+    // the checks name the last invoice of the series a draft's date precedes
     expect(codeText('date_before_previous', { field: 'issued_on', previous_number: 'A/3', previous_date: '2026-11-20' }))
       .toBe('La data precede quella dell\'ultima fattura della serie (A/3 del 20/11/26): scegli una data da quel giorno in poi, o un\'altra serie.')
     // the fiscal document's own codes come from credits.errors
@@ -185,6 +187,16 @@ describe('e-invoicing helpers', () => {
     expect([isPositiveDecimal('0.00'), isPositiveDecimal(null), isPositiveDecimal('0.01'), isPositiveDecimal('104.00')]).toEqual([false, false, true, true])
     i18n.changeLanguage('en')
     expect(codeText('charges_invoiced', { einvoice_status: 'delivered' })).toContain('on an e-invoice (Delivered)')
+  })
+
+  it('translate the numbering and replacement refusals, and point a foreign customer to the fiscal documents', () => {
+    expect(codeText('progressive_not_increasing')).toBe("Il progressivo di invio non torna indietro: indicane uno più alto dell'ultimo usato.")
+    expect(codeText('already_replaced')).toBe("La fattura scartata è già sostituita da un'altra.")
+    expect(codeText('foreign_customer_not_supported')).toContain('documento esterno in Documenti fiscali')
+    for (const code of ['invalid_year', 'invalid_number', 'start_date_outside_year', 'invalid_progressive', 'replaces_customer_mismatch', 'series_in_use',
+      'replaces_not_discarded']) {
+      expect(codeText(code), code).toBeTruthy()
+    }
   })
 
   it('read and validate the free lines: gross ones keep their total, a zero rate needs its nature', () => {
@@ -210,7 +222,7 @@ describe('e-invoicing helpers', () => {
 describe('EInvoicesPage', { timeout: 30_000 }, () => {
   it('is the route of the staff, with its tabs, the manual notice and the drafts first', async () => {
     const route = ROUTES.find((item) => item.id === 'einvoices')
-    expect(route.Component).toBe(EInvoicesPage)
+    expect((await route.Component.load()).default).toBe(EInvoicesPage)
     const { reads } = server([
       [/^GET \/einvoices\/series\//, SERIES],
       [/^GET \/einvoices\/\?/, page([BRIEF])],
@@ -219,16 +231,16 @@ describe('EInvoicesPage', { timeout: 30_000 }, () => {
     expect(within(screen.getByTestId('einvoice-page')).getByRole('heading', { name: 'Fatture elettroniche', level: 1 })).toBeInTheDocument()
     expect(['drafts', 'issued', 'rejected', 'all'].map((id) => screen.getByTestId(`einvoice-tab-${id}`).textContent))
       .toEqual(['Bozze', 'Emesse e inviate', 'Esiti e scarti', 'Tutte'])
-    expect(screen.getByTestId('einvoice-manual-notice')).toHaveTextContent('non invia nulla')
+    expect(screen.getByTestId('einvoice-manual-notice')).toHaveTextContent('Invio manuale allo SdI')
     const row = await screen.findByTestId('einvoice-row-5')
     expect(row).toHaveTextContent('Bozza n. 5')
     expect(row).toHaveTextContent('C0007 · Oleificio Cliente S.r.l.')
     expect(within(row).getByTestId('einvoice-row-total')).toHaveTextContent('104,00')
     expect(within(row).getByTestId('einvoice-row-status')).toHaveTextContent('Bozza')
-    expect(reads()).toContain('/einvoices/?page=1&page_size=25&status=draft')
+    expect(reads()).toContain('/einvoices/?status=draft&page=1&page_size=25')
 
     fireEvent.click(screen.getByTestId('einvoice-tab-issued'))
-    await waitFor(() => expect(reads()).toContain('/einvoices/?page=1&page_size=25&status=generated%2Csent%2Cdelivered%2Cissued_not_delivered'))
+    await waitFor(() => expect(reads()).toContain('/einvoices/?status=generated%2Csent%2Cdelivered%2Cissued_not_delivered&page=1&page_size=25'))
     expect(screen.getByTestId('location')).toHaveTextContent('/einvoices?tab=issued')
     fireEvent.click(screen.getByTestId('einvoice-filter-courtesy'))
     await waitFor(() => expect(reads().some((path) => path.includes('courtesy_copy=pending'))).toBe(true))
@@ -245,13 +257,13 @@ describe('EInvoicesPage', { timeout: 30_000 }, () => {
     ])
     wrap(<EInvoicesPage user={office} />, '/einvoices?tab=all')
     await screen.findByTestId('einvoice-row-5')
-    fireEvent.click(within(screen.getByTestId('einvoice-table')).getByTestId('pagination-button-next'))
+    fireEvent.click(within(screen.getByTestId('einvoice-table')).getByTestId('einvoice-pagination-next'))
     await waitFor(() => expect(reads()).toContain('/einvoices/?page=2&page_size=25'))
     fireEvent.change(screen.getByTestId('einvoice-filter-search'), { target: { value: 'A/' } })
     fireEvent.change(screen.getByTestId('einvoice-filter-search'), { target: { value: ' A/12 ' } })
-    await waitFor(() => expect(reads()).toContain('/einvoices/?page=1&page_size=25&q=A%2F12'))
+    await waitFor(() => expect(reads()).toContain('/einvoices/?q=A%2F12&page=1&page_size=25'))
     // one request for the whole word, never one per keystroke
-    expect(reads().filter((path) => path.includes('q='))).toEqual(['/einvoices/?page=1&page_size=25&q=A%2F12'])
+    expect(reads().filter((path) => path.includes('q='))).toEqual(['/einvoices/?q=A%2F12&page=1&page_size=25'])
     expect(await screen.findByText('Nessuna fattura trovata per «A/12».')).toBeInTheDocument()
     // a new tab clears the search
     fireEvent.click(screen.getByTestId('einvoice-tab-drafts'))
@@ -299,7 +311,7 @@ describe('EInvoicesPage', { timeout: 30_000 }, () => {
     fireEvent.click(screen.getByTestId('einvoice-export-zip'))
     await waitFor(() => expect(click).toHaveBeenCalled())
     expect(writes[0]).toMatchObject({ method: 'POST', path: '/einvoices/export-zip/', body: { ids: [5] } })
-    expect(toasts.map((toast) => toast.title)).toContain('Archivio IT01234567897_00002.zip scaricato con 1 fattura.')
+    expect(await screen.findByText('Archivio IT01234567897_00002.zip scaricato con 1 fattura.')).toBeInTheDocument()
   })
 })
 
@@ -347,7 +359,7 @@ describe('the draft flyout', { timeout: 30_000 }, () => {
     expect(writes[1].headers['Idempotency-Key']).toBeTruthy()
     // the outcome in the flyout: a toast would cover its footer
     expect(await within(flyout).findByTestId('einvoice-action-done')).toHaveTextContent('Fattura A/1 generata, collegata a 1 incasso.')
-    expect(toasts).toEqual([])
+    expect(screen.queryByTestId('toast')).toBeNull()
     expect(within(flyout).getByTestId('einvoice-status')).toHaveTextContent('Generata')
     expect(within(flyout).getByTestId('einvoice-warnings')).toHaveTextContent('Fattura in ritardo: 13 giorni')
     expect(within(flyout).getByTestId('einvoice-file-name')).toHaveTextContent('IT01234567897_00001.xml')
@@ -417,7 +429,7 @@ describe('the draft flyout', { timeout: 30_000 }, () => {
     expect(within(flyout).getByTestId('einvoice-form-series')).toHaveTextContent('Predefinita del tipo (D), scelta al salvataggio')
     // the date is shown as it is: the server moves it only while it is the previous type's default
     expect(within(flyout).getByTestId('einvoice-form-date')).toHaveValue('2026-11-20')
-    expect(flyout).toHaveTextContent('Al salvataggio: se è la data predefinita del tipo precedente diventa quella del nuovo tipo, altrimenti resta questa')
+    expect(flyout).toHaveTextContent('Se non ne scrivi una, al salvataggio prende la data del nuovo tipo.')
     // back to TD01: the draft's own series and date again
     fireEvent.change(within(flyout).getByTestId('einvoice-form-type'), { target: { value: 'TD01' } })
     expect(within(flyout).getByTestId('einvoice-form-series')).toHaveValue('A')
@@ -635,7 +647,7 @@ describe('a generated e-invoice', { timeout: 30_000 }, () => {
     const modal = await screen.findByTestId('einvoice-credit-note-modal')
     fireEvent.change(within(modal).getByTestId('einvoice-credit-note-reason'), { target: { value: 'corto' } })
     fireEvent.click(within(modal).getByTestId('einvoice-credit-note-confirm'))
-    expect(await within(modal).findByTestId('einvoice-credit-note-error')).toBeInTheDocument()
+    expect(await within(modal).findByText('Da 10 a 200 caratteri.')).toBeInTheDocument()
     expect(writes).toEqual([])
     fireEvent.change(within(modal).getByTestId('einvoice-credit-note-reason'), { target: { value: 'Prezzo della molitura errato' } })
     fireEvent.click(within(modal).getByTestId('einvoice-credit-note-confirm'))
@@ -680,7 +692,7 @@ describe('a generated e-invoice', { timeout: 30_000 }, () => {
 })
 
 describe('a new draft', { timeout: 30_000 }, () => {
-  // GET /einvoices/candidates/ (wave G): what the server says the customer can be billed for
+  // GET /einvoices/candidates/: what the server says the customer can be billed for
   // each with its olives' kg and the gross of its charges (computed so far while open)
   const candidate = (fields) => ({
     ticket_id: 31, queue_number: 12, campaign: '2026/27', ticket_status: 'collected', charges_closed: true, olives_kg: '520.000',
@@ -877,6 +889,30 @@ describe('a new draft', { timeout: 30_000 }, () => {
     expect(within(flyout).queryByTestId('einvoice-new-override')).toBeNull()
   })
 
+  it('picks the source with a button each, and a by-product sale by its radio', async () => {
+    const SALE = { id: 61, sold_on: '2026-11-20', amount: '35.00', kg: '500.00', voided_at: null }
+    const { writes } = server(routes([
+      [/^GET \/byproducts\/sales\/\?customer_id=7&without_document=1&page_size=100$/, { count: 1, page: 1, page_size: 100, results: [SALE] }],
+      [/^POST \/einvoices\/$/, [{ ...detail({ source: 'byproduct_sale' }), warnings: [] }, 201]],
+    ]))
+    wrap(<EInvoicesPage user={office} />)
+    fireEvent.click(screen.getByTestId('einvoice-new-open'))
+    const flyout = await screen.findByTestId('einvoice-new')
+    const source = within(flyout).getByTestId('einvoice-new-source-byproduct_sale')
+    expect(source.tagName).toBe('BUTTON')
+    expect(within(flyout).getByTestId('einvoice-new-source-partita')).toHaveAttribute('aria-pressed', 'true')
+    fireEvent.click(source)
+    expect(source).toHaveAttribute('aria-pressed', 'true')
+    fireEvent.click(within(flyout).getByTestId('einvoice-new-customer'))
+    // the radio's subject on its root, as EUI's: the input and the label inside it
+    const sale = await within(flyout).findByTestId('einvoice-new-sale-61')
+    expect(sale.tagName).toBe('DIV')
+    fireEvent.click(within(sale).getByRole('radio'))
+    fireEvent.click(within(flyout).getByTestId('einvoice-new-save'))
+    await waitFor(() => expect(writes).toHaveLength(1))
+    expect(writes[0].body).toEqual({ source: 'byproduct_sale', document_type: 'TD01', sale_id: 61 })
+  })
+
   it('takes free lines, gross by default, with the nature of a zero rate', async () => {
     const { writes } = server(routes([[/^POST \/einvoices\/$/, [{ ...detail({ source: 'free' }), warnings: [] }, 201]], [/^GET \/delivery-notes\//, page([])]]))
     wrap(<EInvoicesPage user={office} />)
@@ -927,7 +963,7 @@ describe('the lists that only fill a select', { timeout: 30_000 }, () => {
     const { unmount } = wrap(<RtDocumentFlyout user={admin} onClose={vi.fn()} />)
     const rt = (await screen.findAllByTestId('einvoice-rt')).at(-1)
     fireEvent.click(within(rt).getByTestId('einvoice-rt-kind-return'))
-    fireEvent.focus(within(rt).getByTestId('comboBoxSearchInput'))
+    fireEvent.focus(within(rt).getByTestId('einvoice-rt-original'))
     expect(await within(rt).findByText(/Impossibile cercare i documenti commerciali\. \(HTTP 500\)/)).toBeInTheDocument()
     unmount()
   })
@@ -976,7 +1012,7 @@ describe('the SdI receipts from the page', { timeout: 30_000 }, () => {
     const modal = await screen.findByTestId('einvoice-receipts-modal')
     const input = within(modal).getByTestId('einvoice-receipts-file')
     expect(input.getAttribute('accept').split(',')).toEqual(expect.arrayContaining(['.xml', '.p7m']))
-    expect(modal).toHaveTextContent('file XML o firmati .p7m')
+    expect(modal).toHaveTextContent('Ricevute XML o .p7m')
     const files = ['IT01234567897_00001_RC_001.xml.p7m', 'doctype.xml', 'senza-hash.xml', 'busta.xml']
       .map((name) => new File(['x'], name))
     fireEvent.change(input, { target: { files } })
@@ -1018,7 +1054,7 @@ describe('the commercial document of the RT', { timeout: 30_000 }, () => {
     })
     expect(writes[0].headers['Idempotency-Key']).toBeTruthy()
     await waitFor(() => expect(onClose).toHaveBeenCalled())
-    expect(toasts.map((toast) => toast.title)).toContain('Documento commerciale 0012-0034 registrato.')
+    expect(await screen.findByText('Documento commerciale 0012-0034 registrato.')).toBeInTheDocument()
     unmount()
 
     server([])
@@ -1042,7 +1078,7 @@ describe('the commercial document of the RT', { timeout: 30_000 }, () => {
   // the original among the sales of the search (a void is never an original), picked in the combo box
   async function pickOriginal(rt) {
     fireEvent.click(within(rt).getByTestId('einvoice-rt-kind-void'))
-    fireEvent.focus(within(rt).getByTestId('comboBoxSearchInput'))
+    fireEvent.focus(within(rt).getByTestId('einvoice-rt-original'))
     const option = await screen.findByRole('option', { name: /0012-0034/ })
     expect(screen.queryByRole('option', { name: /0012-0035/ })).toBeNull()
     fireEvent.click(option)
@@ -1187,7 +1223,7 @@ describe('the mill\'s FatturaPA data and the e-invoicing policy', { timeout: 30_
 
   it('is not shown to the office', () => {
     const { fetchMock } = server([])
-    const { container } = render(<EuiProvider colorMode="light"><MillEInvoiceDataPanel user={office} /></EuiProvider>)
+    const { container } = render(<UiProvider env="test"><MillEInvoiceDataPanel user={office} /></UiProvider>)
     expect(container).toBeEmptyDOMElement()
     expect(fetchMock).not.toHaveBeenCalled()
   })

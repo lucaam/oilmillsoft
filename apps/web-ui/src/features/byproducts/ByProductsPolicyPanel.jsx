@@ -1,37 +1,18 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import {
-  EuiButton,
-  EuiCallOut,
-  EuiFlexGroup,
-  EuiFlexItem,
-  EuiForm,
-  EuiFormRow,
-  EuiLoadingSpinner,
-  EuiPanel,
-  EuiRadioGroup,
-  EuiSpacer,
-  EuiText,
-  EuiTitle,
-} from '@elastic/eui'
+import { Button, Group, Paper, Radio, Skeleton, Stack, Text, Title } from '@mantine/core'
+import { IconLock, IconRefresh } from '@tabler/icons-react'
 import { can } from '../../capabilities'
 import { ApiError, apiFetch, describeError } from '../../lib/api'
 import { formatDateTime } from '../../lib/format'
 import OnlineOnly, { useOnlineOnly } from '../../offline/OnlineOnly'
+import { ErrorAlert, notify } from '../../ui'
 import { POLICY_PATH, UNVERIFIED_POLICIES } from './byproductsApi'
 
-// The `byproducts` section of the administrative rules (docs/specs/amministrazione-sian-
-// pacchetti.md §1.3, §10.3; domain opinion of wave F §3): what the sale of an article not
-// verified as a by-product (art. 184-bis) does: `warn` (an informative warning), `confirm` (the
-// default: the office confirms it) or `block` (`policy-byprod-unverified-<value>`,
-// `policy-byprod-save`). Owner: ADM-6.
-// Contract: { user, onSaved }
-//   it reads GET /admin-policy/byproducts/ (STAFF) and saves with PATCH (ADMINS: the
-//   package's administrators' capability, byproducts.classify), through lib/api.js, with its
-//   own loading, error and saved states (400 `invalid_policy` with the errors per field);
-//   onSaved()  after a PATCH the server accepted.
-// The content of the tab `admin-policies-tab-byproducts` of AdminPoliciesPage. No undo: the
-// audit (policy.changed) keeps the previous value.
+// The `byproducts` section of the administrative rules: what the sale of an article not verified
+// as a by-product does (`warn`, `confirm` the default, `block`). Read by the STAFF, saved with a
+// PATCH by the ADMINS (byproducts.classify); onSaved() after a PATCH the server accepted. The
+// audit keeps the previous value: no undo.
 export default function ByProductsPolicyPanel({ user, onSaved }) {
   if (!can(user, 'byproducts.read')) return null
   return <Policy canWrite={can(user, 'byproducts.classify')} onSaved={onSaved} />
@@ -46,7 +27,6 @@ function Policy({ canWrite, onSaved }) {
   const [saveError, setSaveError] = useState('')
   const [fieldError, setFieldError] = useState('')
   const [saving, setSaving] = useState(false)
-  const [justSaved, setJustSaved] = useState(false)
   const mounted = useRef(true)
 
   const load = useCallback(async () => {
@@ -69,26 +49,27 @@ function Policy({ canWrite, onSaved }) {
 
   if (loadError && !saved) {
     return (
-      <EuiCallOut color="danger" iconType="error" title={loadError} data-test-subj="policy-byprod-error">
-        <EuiButton size="s" onClick={load} data-test-subj="policy-byprod-retry">{t('byproducts.retry')}</EuiButton>
-      </EuiCallOut>
+      <ErrorAlert error={loadError} data-test-subj="policy-byprod-error">
+        <Button mt="xs" size="xs" variant="outline" color="red" leftSection={<IconRefresh size={14} />} onClick={load} data-test-subj="policy-byprod-retry">
+          {t('byproducts.retry')}
+        </Button>
+      </ErrorAlert>
     )
   }
-  if (!saved) return <EuiLoadingSpinner size="l" data-test-subj="policy-byprod-loading" />
+  if (!saved) return <Stack gap="xs" data-test-subj="policy-byprod-loading">{[0, 1, 2].map((row) => <Skeleton key={row} height={12} radius="sm" />)}</Stack>
 
   const dirty = value !== saved.byproduct_unverified_sale
   const save = async (event) => {
     event?.preventDefault?.()
-    if (!dirty || !canWrite || offline.disabled) return
+    if (!dirty || !canWrite || offline.disabled || saving) return
     setSaving(true)
     setSaveError('')
     setFieldError('')
-    setJustSaved(false)
     try {
       const data = await apiFetch(POLICY_PATH, { method: 'PATCH', body: { byproduct_unverified_sale: value } })
       setSaved(data)
       setValue(data.byproduct_unverified_sale)
-      setJustSaved(true)
+      notify.success(t('byproducts.policy.saved'), null, { 'data-test-subj': 'policy-byprod-saved' })
       onSaved?.()
     } catch (err) {
       if (err instanceof ApiError && err.code === 'invalid_policy') setFieldError(err.data?.errors?.byproduct_unverified_sale ?? '')
@@ -98,67 +79,42 @@ function Policy({ canWrite, onSaved }) {
     }
   }
 
-  const options = UNVERIFIED_POLICIES.map((option) => ({
-    id: `policy-byprod-unverified-${option}`,
-    label: t(`byproducts.policy.unverified_${option}`),
-    'data-test-subj': `policy-byprod-unverified-${option}`,
-  }))
-
   return (
-    <EuiPanel hasBorder paddingSize="l" data-test-subj="policy-byprod-panel">
-      <EuiTitle size="s"><h2>{t('byproducts.policy.title')}</h2></EuiTitle>
-      <EuiText size="s" color="subdued"><p>{t('byproducts.policy.description')}</p></EuiText>
-      <EuiSpacer size="m" />
-      {!canWrite && (
-        <>
-          <EuiCallOut size="s" iconType="lock" title={t('byproducts.policy.read_only')} data-test-subj="policy-byprod-read-only" />
-          <EuiSpacer size="m" />
-        </>
-      )}
-      <EuiForm component="form" onSubmit={save}>
-        <EuiFormRow label={t('byproducts.policy.unverified_label')} helpText={t('byproducts.policy.unverified_help')}
-          isInvalid={Boolean(fieldError)} error={fieldError || undefined}>
-          <EuiRadioGroup
-            options={options}
-            idSelected={`policy-byprod-unverified-${value}`}
-            onChange={(id) => { setValue(id.replace('policy-byprod-unverified-', '')); setJustSaved(false) }}
-            disabled={!canWrite}
-            name="policy-byprod-unverified"
-            data-test-subj="policy-byprod-unverified"
-          />
-        </EuiFormRow>
-        {justSaved && (
-          <>
-            <EuiSpacer size="m" />
-            <EuiCallOut size="s" color="success" iconType="check" title={t('byproducts.policy.saved')} data-test-subj="policy-byprod-saved" />
-          </>
-        )}
-        {saveError && (
-          <>
-            <EuiSpacer size="m" />
-            <EuiCallOut color="danger" iconType="error" title={saveError} data-test-subj="policy-byprod-save-error" />
-          </>
-        )}
-        <EuiSpacer size="m" />
-        <EuiFlexGroup justifyContent="spaceBetween" alignItems="center" responsive={false} wrap>
-          <EuiFlexItem grow={false}>
-            <EuiText size="xs" color="subdued" data-test-subj="policy-byprod-updated">
+    <Paper withBorder p="md" data-test-subj="policy-byprod-panel">
+      <Title order={2} size="h4">{t('byproducts.policy.title')}</Title>
+      <Text size="sm" c="dimmed" mt={4} mb="md">{t('byproducts.policy.description')}</Text>
+      <form onSubmit={save} noValidate>
+        <Stack gap="md">
+          {!canWrite && (
+            <Group gap={6} c="dimmed" data-test-subj="policy-byprod-read-only">
+              <IconLock size={14} aria-hidden />
+              <Text size="sm">{t('byproducts.policy.read_only')}</Text>
+            </Group>
+          )}
+          <Radio.Group label={t('byproducts.policy.unverified_label')} description={t('byproducts.policy.unverified_help')} value={value}
+            onChange={setValue} error={fieldError || undefined} name="policy-byprod-unverified" data-test-subj="policy-byprod-unverified">
+            <Stack gap="xs" mt="xs">
+              {UNVERIFIED_POLICIES.map((option) => (
+                <Radio key={option} value={option} label={t(`byproducts.policy.unverified_${option}`)} disabled={!canWrite}
+                  wrapperProps={{ 'data-test-subj': `policy-byprod-unverified-${option}` }} />
+              ))}
+            </Stack>
+          </Radio.Group>
+          <ErrorAlert error={saveError || null} data-test-subj="policy-byprod-save-error" />
+          <Group justify="space-between" align="center" wrap="wrap">
+            <Text size="xs" c="dimmed" data-test-subj="policy-byprod-updated">
               {saved.updated_by_username
                 ? t('byproducts.policy.updated', { when: formatDateTime(saved.updated_at), who: saved.updated_by_username })
                 : t('byproducts.policy.never_updated')}
-            </EuiText>
-          </EuiFlexItem>
-          {canWrite && (
-            <EuiFlexItem grow={false}>
+            </Text>
+            {canWrite && (
               <OnlineOnly>
-                <EuiButton type="submit" fill isLoading={saving} isDisabled={!dirty} data-test-subj="policy-byprod-save">
-                  {t('byproducts.policy.save')}
-                </EuiButton>
+                <Button type="submit" loading={saving} disabled={!dirty} data-test-subj="policy-byprod-save">{t('byproducts.policy.save')}</Button>
               </OnlineOnly>
-            </EuiFlexItem>
-          )}
-        </EuiFlexGroup>
-      </EuiForm>
-    </EuiPanel>
+            )}
+          </Group>
+        </Stack>
+      </form>
+    </Paper>
   )
 }

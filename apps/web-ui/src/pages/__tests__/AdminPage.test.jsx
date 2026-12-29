@@ -1,10 +1,6 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { EuiProvider } from '@elastic/eui'
+import { fireEvent, screen, waitFor } from '@testing-library/react'
+import { renderUi } from '../../test/renderUi'
 import { describe, expect, it, vi } from 'vitest'
-
-vi.mock('../../notifications/NotificationProvider', () => ({
-  useNotificationContext: () => ({ addToast: vi.fn() }),
-}))
 
 import AdminPage from '../AdminPage'
 
@@ -39,8 +35,10 @@ function mockApi() {
   return patches
 }
 
+const renderPage = (user = { role: 'superuser', sso_available: true }) => renderUi(<AdminPage user={user} />, { route: '/administration' })
+
 async function openSsoTab(user = { role: 'superuser', sso_available: true }) {
-  render(<EuiProvider colorMode="light"><AdminPage user={user} /></EuiProvider>)
+  renderPage(user)
   fireEvent.click(screen.getByTestId('admin-tab-sso'))
   await waitFor(() => expect(screen.getByTestId('admin-sso-default-role')).toHaveValue('viewer'))
 }
@@ -77,5 +75,92 @@ describe('AdminPage SSO tab', () => {
     await openSsoTab({ role: 'superuser', sso_available: false })
     expect(screen.getByTestId('sso-unavailable')).toHaveTextContent('OILMILL_OIDC_ENABLED')
     expect(screen.getByTestId('admin-sso-enabled')).toBeDisabled()
+  })
+})
+
+const SCALE = { transport_mode: 'tcp_listen', scale_host: '', scale_port: 9001, listen_host: '0.0.0.0', serial_port: '', baudrate: 9600, parity: 'N', data_bits: 8, stop_bits: '1', only_stable: true }
+
+// The server by method and path, every request recorded; any other request fails the test.
+function server(overrides = {}) {
+  const calls = []
+  const answers = {
+    'GET /app-settings/': () => ({ ok: true, status: 200, json: async () => SETTINGS }),
+    'GET /admin/scale-config/': () => ({ ok: true, status: 200, json: async () => SCALE }),
+    'PATCH /app-settings/': () => ({ ok: true, status: 200, json: async () => ({ ...SETTINGS, mill_name: 'Frantoio Nuovo', mill_logo_url: '' }) }),
+    'PATCH /admin/scale-config/': () => ({ ok: true, status: 200, json: async () => SCALE }),
+    ...overrides,
+  }
+  vi.stubGlobal('fetch', vi.fn(async (url, init = {}) => {
+    const path = String(url).replace(/^.*\/api\/v1/, '')
+    const method = init.method || 'GET'
+    calls.push({ method, path, body: init.body })
+    const answer = answers[`${method} ${path}`]
+    if (!answer) throw new Error(`richiesta non prevista: ${method} ${path}`)
+    return answer()
+  }))
+  return calls
+}
+
+describe('AdminPage', () => {
+  it('is for the superuser only: anyone else sees the restriction and nothing is read', () => {
+    const calls = server()
+    renderPage({ role: 'admin' })
+    expect(screen.queryByTestId('admin-tab-branding')).toBeNull()
+    expect(screen.queryByTestId('admin-mill-name')).toBeNull()
+    expect(calls).toEqual([])
+  })
+
+  it('saves the name of the mill as JSON and tells the shell to reload the branding', async () => {
+    const calls = server()
+    const refreshed = vi.fn()
+    window.addEventListener('oilmill:refresh-branding', refreshed)
+    try {
+      renderPage()
+      // the fields come with the stored values
+      const name = await screen.findByTestId('admin-mill-name')
+      await waitFor(() => expect(name).toHaveValue('Frantoio'))
+      fireEvent.change(name, { target: { value: 'Frantoio Nuovo' } })
+      fireEvent.click(screen.getByTestId('admin-branding-save'))
+      await waitFor(() => expect(refreshed).toHaveBeenCalledTimes(1))
+      const patch = calls.find((call) => call.method === 'PATCH')
+      expect(patch.path).toBe('/app-settings/')
+      expect(JSON.parse(patch.body)).toEqual({ mill_name: 'Frantoio Nuovo' })
+    } finally {
+      window.removeEventListener('oilmill:refresh-branding', refreshed)
+    }
+  })
+
+  it('sends a new logo as a file, with the name', async () => {
+    const calls = server()
+    renderPage()
+    expect(await screen.findByTestId('admin-mill-name')).toHaveValue('Frantoio')
+    const logo = new File([new Uint8Array([137, 80, 78, 71])], 'logo.png', { type: 'image/png' })
+    fireEvent.change(screen.getByTestId('admin-mill-logo'), { target: { files: [logo] } })
+    fireEvent.click(screen.getByTestId('admin-branding-save'))
+    await waitFor(() => expect(calls.some((call) => call.method === 'PATCH')).toBe(true))
+    const body = calls.find((call) => call.method === 'PATCH').body
+    expect(body).toBeInstanceOf(FormData)
+    expect(body.get('mill_name')).toBe('Frantoio')
+    expect(body.get('mill_logo')).toBe(logo)
+  })
+
+  it('saves the scale with its numbers as numbers', async () => {
+    const calls = server()
+    renderPage()
+    fireEvent.click(screen.getByTestId('admin-tab-scale'))
+    const port = await screen.findByTestId('admin-scale-port')
+    await waitFor(() => expect(port.value).toBe('9001'))
+    fireEvent.change(port, { target: { value: '9123' } })
+    fireEvent.click(screen.getByTestId('admin-scale-save'))
+    await waitFor(() => expect(calls.some((call) => call.method === 'PATCH')).toBe(true))
+    const patch = calls.find((call) => call.method === 'PATCH')
+    expect(patch.path).toBe('/admin/scale-config/')
+    expect(JSON.parse(patch.body)).toEqual({ ...SCALE, scale_port: 9123 })
+  })
+
+  it('shows a failed read of the settings', async () => {
+    server({ 'GET /app-settings/': () => ({ ok: false, status: 503, json: async () => ({ detail: 'Servizio non disponibile.' }) }) })
+    renderPage()
+    expect(await screen.findByText(/Servizio non disponibile/)).toBeInTheDocument()
   })
 })

@@ -1,26 +1,14 @@
 import { useState } from 'react'
+import { Button, Group, Modal, Stack, Text, Textarea } from '@mantine/core'
 import { useTranslation } from 'react-i18next'
-import {
-  EuiButton,
-  EuiButtonEmpty,
-  EuiCallOut,
-  EuiFieldText,
-  EuiFormRow,
-  EuiModal,
-  EuiModalBody,
-  EuiModalFooter,
-  EuiModalHeader,
-  EuiModalHeaderTitle,
-  EuiSpacer,
-  EuiText,
-  EuiTextArea,
-} from '@elastic/eui'
 import OnlineOnly from '../../offline/OnlineOnly'
+import { DateField, ErrorAlert } from '../../ui'
 
-// A confirmation with a free reason (voids, closing a reconciliation item, an agreed due date):
-// the reason has at least `minLength` characters and never personal data. With `withDate` it
-// asks a date too. `onConfirm({ reason, date })` returns a Promise: its error (a message) shows
-// in the modal, which stays open; on success the caller closes it.
+// A confirmation with a free reason of at least `minLength` characters, and with `withDate` a date
+// too, for the pages that still call it with this contract (by-products, pomace, e-invoices,
+// reconciliation); new code uses ReasonModal of src/ui. `onConfirm({ reason, date })` returns a
+// Promise: its error (a message) shows in the modal, which stays open; on success the caller
+// closes it. Every use is a write: the confirmation is online only.
 // Props: { title, description?, label, minLength, confirmText, danger?, withDate?, dateLabel?,
 //          initialDate?, testSubj, onConfirm, onCancel }
 export default function ReasonModal({
@@ -32,9 +20,9 @@ export default function ReasonModal({
   const [date, setDate] = useState(initialDate)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
-  const short = reason.trim().length < minLength
   const confirm = async () => {
-    if (short || (withDate && !date)) {
+    if (busy) return
+    if (reason.trim().length < minLength || (withDate && !date)) {
       setError(t('credits.reason_short', { min: minLength }))
       return
     }
@@ -49,30 +37,31 @@ export default function ReasonModal({
     }
   }
   return (
-    <EuiModal onClose={onCancel} data-test-subj={`${testSubj}-modal`}>
-      <EuiModalHeader><EuiModalHeaderTitle>{title}</EuiModalHeaderTitle></EuiModalHeader>
-      <EuiModalBody>
-        {description && <EuiText size="s"><p>{description}</p></EuiText>}
-        <EuiSpacer size="s" />
-        {withDate && (
-          <EuiFormRow label={dateLabel}>
-            <EuiFieldText type="date" value={date} onChange={(event) => setDate(event.target.value)} data-test-subj={`${testSubj}-date`} />
-          </EuiFormRow>
-        )}
-        <EuiFormRow label={label} helpText={`${t('credits.reason_min', { min: minLength })} ${t('credits.no_personal_data')}`}>
-          <EuiTextArea rows={3} maxLength={200} value={reason} onChange={(event) => setReason(event.target.value)} data-test-subj={`${testSubj}-reason`} />
-        </EuiFormRow>
-        {error && <EuiCallOut color="danger" size="s" title={error} data-test-subj={`${testSubj}-error`} />}
-      </EuiModalBody>
-      <EuiModalFooter>
-        <EuiButtonEmpty onClick={onCancel} data-test-subj={`${testSubj}-cancel`}>{t('credits.cancel')}</EuiButtonEmpty>
-        {/* every use is a write (voids, agreed due dates, closings): online only */}
-        <OnlineOnly>
-          <EuiButton fill color={danger ? 'danger' : 'primary'} isLoading={busy} onClick={confirm} data-test-subj={`${testSubj}-confirm`}>
-            {confirmText}
-          </EuiButton>
-        </OnlineOnly>
-      </EuiModalFooter>
-    </EuiModal>
+    <Modal opened onClose={busy ? () => {} : onCancel} title={title} attributes={{ content: { 'data-test-subj': `${testSubj}-modal` } }}>
+      <Stack gap="md">
+        {description && <Text size="sm">{description}</Text>}
+        {withDate && <DateField label={dateLabel} value={date} onChange={setDate} data-test-subj={`${testSubj}-date`} />}
+        <Textarea
+          label={label}
+          description={`${t('credits.reason_min', { min: minLength })} ${t('credits.no_personal_data')}`}
+          autosize
+          minRows={3}
+          maxLength={200}
+          value={reason}
+          onChange={(event) => setReason(event.currentTarget.value)}
+          data-autofocus
+          data-test-subj={`${testSubj}-reason`}
+        />
+        <ErrorAlert error={error} data-test-subj={`${testSubj}-error`} />
+        <Group justify="flex-end" gap="sm">
+          <Button variant="default" onClick={onCancel} disabled={busy} data-test-subj={`${testSubj}-cancel`}>{t('credits.cancel')}</Button>
+          <OnlineOnly>
+            <Button color={danger ? 'red' : undefined} loading={busy} onClick={confirm} data-test-subj={`${testSubj}-confirm`}>
+              {confirmText}
+            </Button>
+          </OnlineOnly>
+        </Group>
+      </Stack>
+    </Modal>
   )
 }

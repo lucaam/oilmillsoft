@@ -12,7 +12,7 @@ import {
   withSortValues,
 } from '../campaignStats'
 
-describe('campaign statistics helpers (F7)', () => {
+describe('campaign statistics helpers', () => {
   it('builds the API paths with as_of only when it is set', () => {
     expect(comparisonPath(3, 2, '11-12')).toBe('/stats/campaigns/?ids=3%2C2&as_of=11-12')
     expect(comparisonPath(3, null, '')).toBe('/stats/campaigns/?ids=3')
@@ -36,10 +36,10 @@ describe('campaign statistics helpers (F7)', () => {
 
   it('shows a delta badge only when there is a delta, colored by its sign', () => {
     expect(deltaBadge(null)).toBeNull()
-    expect(deltaBadge('12.50')).toMatchObject({ color: 'success', iconType: 'sortUp' })
+    expect(deltaBadge('12.50')).toMatchObject({ tone: 'success', direction: 'up' })
     expect(deltaBadge('12.50').text).toMatch(/^\+12[,.]5%$/)
-    expect(deltaBadge('-3.00')).toMatchObject({ color: 'danger', iconType: 'sortDown' })
-    expect(deltaBadge('0.00').color).toBe('hollow')
+    expect(deltaBadge('-3.00')).toMatchObject({ tone: 'danger', direction: 'down' })
+    expect(deltaBadge('0.00')).toMatchObject({ tone: 'neutral', direction: null })
   })
 
   it('lays the running totals over each other by day of the campaign, as numbers', () => {
@@ -76,7 +76,7 @@ describe('campaign statistics helpers (F7)', () => {
   })
 })
 
-describe('fetchCustomers (F7)', () => {
+describe('fetchCustomers', () => {
   it('reads every page up to the count, so no customer falls off the table or the CSV', async () => {
     const { fetchCustomers } = await import('../CampaignStatsTab')
     const rows = Array.from({ length: 501 }, (_, index) => ({ customer_id: index + 1 }))

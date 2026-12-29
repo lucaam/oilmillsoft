@@ -1,0 +1,69 @@
+{
+  "revenue_today": {
+    "weighing_time": "Ora pesata",
+    "weighing_kg": "Netto",
+    "no_weighings": "Nessuna pesata",
+    "mixed_prices": "Prezzi diversi",
+    "edit_price": "Modifica prezzo",
+    "price_offline": "Modifica del prezzo non disponibile offline",
+    "hide_details": "Nascondi dettagli",
+    "period": "Periodo",
+    "periods": {
+      "today": "Oggi",
+      "yesterday": "Ieri",
+      "week": "Settimana"
+    },
+    "range_invalid": "La data iniziale deve precedere la finale, per al massimo {{days}} giorni.",
+    "none_in_period": "Nessun ricavo nel periodo",
+    "edit_price_for": "Prezzo al kg di {{customer}}",
+    "edit_price_scope": "Vale per le pesate validate del periodo {{period}}: {{count}} pesate, {{kg}}.",
+    "price_hint": "Fino a 4 decimali (13,50 € al quintale = 0,135 €/kg).",
+    "price_invalid": "Inserisci un prezzo valido, con al massimo 4 decimali.",
+    "price_preview": "Nuovo importo delle pesate: {{amount}}",
+    "apply_price": "Applica il prezzo",
+    "title": "Ricavi stimati — {{date}}",
+    "group_weighings": "Raggruppa pesate",
+    "export_csv": "Esporta CSV",
+    "customer": "Cliente",
+    "total_kg": "Totale kg",
+    "price_per_kg": "Prezzo/kg",
+    "amount": "Importo",
+    "cancel": "Annulla",
+    "details": "Dettagli",
+    "weighings": "Pesate",
+    "quick_filters": {
+      "missing_price": "Senza prezzo/kg",
+      "has_weighings": "Con pesate"
+    },
+    "date_from": "Dal",
+    "date_to": "Al",
+    "load_error": "Impossibile caricare i ricavi",
+    "stats": {
+      "total": "Totale stimato",
+      "olives": "Olive pesate (validate)",
+      "with_price": "Clienti con prezzo",
+      "avg_price": "Prezzo medio"
+    },
+    "csv": {
+      "customer_number": "codice cliente",
+      "customer": "cliente",
+      "total_kg": "kg",
+      "price_per_kg": "prezzo €/kg",
+      "amount": "importo €"
+    },
+    "price_updated": "Prezzo aggiornato",
+    "price_update_failed": "Aggiornamento del prezzo non riuscito.",
+    "unnamed_customer": "Cliente senza nome",
+    "customer_code": "Codice {{code}}",
+    "no_customer_code": "Codice non disponibile",
+    "caption": "Ricavi per cliente",
+    "search": "Cerca clienti",
+    "reprice_blocked_title": "Prezzo non cambiato: alcune partite hanno gli addebiti chiusi",
+    "reprice_blocked_text": "Il prezzo vale per tutte le pesate del periodo o per nessuna: riapri prima gli addebiti di queste partite dalla coda.",
+    "reprice_blocked_partite": "Partite: {{list}}",
+    "reprice_blocked_weighings": "Pesate: {{list}}",
+    "reprice_blocked_partita": "n. {{number}}",
+    "reprice_blocked_partita_id": "id {{id}}",
+    "description": "Ricavi stimati — {{date}} · {{customers}} clienti, {{kg}}"
+  }
+}

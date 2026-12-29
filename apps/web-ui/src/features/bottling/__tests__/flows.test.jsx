@@ -1,21 +1,23 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { EuiProvider } from '@elastic/eui'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const toasts = vi.hoisted(() => [])
-vi.mock('../../../notifications/NotificationProvider', () => ({ useNotificationContext: () => ({ addToast: (toast) => toasts.push(toast) }) }))
 const printed = vi.hoisted(() => [])
 vi.mock('../../../lib/print', () => ({ openPdf: (blob, options) => printed.push(options) }))
 
 import { millToday } from '../../../lib/format'
+import { renderUi } from '../../../test/renderUi'
 import DdtFlyout from '../DdtFlyout'
 import OrderFlyout from '../OrderFlyout'
 import RunFlyout from '../RunFlyout'
 
-// The TL, the DDT and the request's flyout (amministrazione-sian-pacchetti.md §8.5, §8.6 ADM3-2,
-// ADM3-3, ADM3-4; domain opinion §1).
+// The TL, the DDT and the request's drawer.
 const json = (body, status = 200) => ({ ok: status < 400, status, headers: new Headers(), json: async () => body, blob: async () => new Blob(['%PDF']) })
-const wrap = (ui) => render(<EuiProvider colorMode="light">{ui}</EuiProvider>)
+const wrap = (ui) => renderUi(ui)
+// the toasts on screen (notify), oldest first
+const shownToasts = () => [...document.querySelectorAll('[data-toast-color]')].map((node) => ({ color: node.getAttribute('data-toast-color'), text: node.textContent }))
+const expectToast = (text, color = 'green') => waitFor(() => expect(shownToasts()).toContainEqual({
+  color, text: text instanceof RegExp ? expect.stringMatching(text) : expect.stringContaining(text),
+}))
 const LAT5 = { id: 1, code: 'LAT5', name: 'Latta 5 L', kind: 'can', capacity_liters: '5.000', for_catering: false, is_active: true, packaged: true }
 const BOT1 = { id: 2, code: 'BOT100', name: 'Bottiglia 1 L', kind: 'bottle', capacity_liters: '1.000', for_catering: false, is_active: true, packaged: true }
 const POLICY = { bottling_density_min: '0.9000', bottling_density_max: '0.9300', bottling_default_labelled: true, sian_reg_days: 6 }
@@ -53,7 +55,6 @@ function stub(routes) {
 const page = (results) => [200, { count: results.length, next: null, results }]
 
 beforeEach(() => {
-  toasts.length = 0
   printed.length = 0
 })
 afterEach(() => {
@@ -233,9 +234,8 @@ describe('OrderFlyout', { timeout: 30_000 }, () => {
   })
 })
 
-// The fix round of wave F: the categories of a milling, the oil awaiting classification confirmed
-// (M5), the DOP/IGP lot always labelled (M3), the TL2 of a TL1 lot (M4), the retry of a request.
-describe('RunFlyout, fix round of wave F', { timeout: 30_000 }, () => {
+// The categories of a milling, the oil awaiting classification confirmed, the DOP/IGP lot always labelled.
+describe('RunFlyout: category and labelling', { timeout: 30_000 }, () => {
   const DOP_TANK = { ...TANK, origins: [{ is_organic: false, certification: 'dop', certification_name: 'Terra di Bari' }], mixed_origin: null }
   const routes = (tank, answer, policy = POLICY) => ({
     'GET /admin-policy/bottling/': [200, policy],
@@ -325,7 +325,7 @@ describe('OrderFlyout, the TL2 of a TL1 lot', { timeout: 30_000 }, () => {
     const sent = requests.find((request) => request.path === '/bottling/runs/9/labelled/')
     expect(sent.body).toEqual({ labelled_on: millToday() })
     expect(sent.headers['Idempotency-Key']).toMatch(/^[0-9a-f-]{36}$/)
-    expect(toasts.at(-1)).toMatchObject({ color: 'success' })
+    await expectToast('Etichettatura del lotto L26-0007 registrata.')
     const after = await screen.findByTestId('bottling-lot-labelled')
     expect(after).toHaveTextContent(/25\/11\/(20)?26/)
     expect(screen.queryByTestId('bottling-run-sign')).toBeNull()
@@ -366,5 +366,110 @@ describe('OrderFlyout, the TL2 of a TL1 lot', { timeout: 30_000 }, () => {
     const retry = await screen.findByTestId('bottling-order-retry')
     fireEvent.click(retry)
     await waitFor(() => expect(requests.filter((request) => request.path === '/bottling/orders/41/').length).toBe(2))
+  })
+})
+
+describe('RunFlyout: the origin of the lot', { timeout: 30_000 }, () => {
+  const ORIGINS = { ...POLICY, default_origin_code: '1', origin_codes: ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12', '13', '14'] }
+  const DOP_TANK = { ...TANK, origins: [{ is_organic: false, certification: 'dop', certification_name: 'Terra di Bari' }], mixed_origin: null }
+  const routes = (tank, answer) => ({
+    'GET /admin-policy/bottling/': [200, ORIGINS],
+    'GET /packaging-formats/': page([LAT5, BOT1]),
+    'GET /storage-tanks/': page([tank, OTHER_TANK]),
+    'POST /bottling/orders/41/runs/': answer,
+  })
+  const saved = (body) => [201, { run: { ...RUN, ...body }, lot_code: 'L26-0007', warnings: [] }]
+
+  it('proposes the default origin of the rules and sends it only when it changes', async () => {
+    stub(routes(TANK, saved))
+    wrap(<RunFlyout order={ORDER} onClose={vi.fn()} onSaved={vi.fn()} />)
+    const origin = await screen.findByTestId('bottling-run-origin')
+    expect(origin).toHaveValue('1')
+    // the DOP/IGP origins are the lots of a DOP/IGP tank only
+    expect(within(origin).getAllByRole('option').map((option) => option.value)).toEqual(['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11'])
+    expect(within(origin).getByRole('option', { name: '1 - Italia' })).toBeInTheDocument()
+    await waitFor(() => expect(screen.getByTestId('bottling-run-tank')).toHaveValue('3'))
+    fireEvent.change(screen.getByTestId('bottling-run-kg'), { target: { value: '137.40' } })
+    fireEvent.change(origin, { target: { value: '5' } })
+    fireEvent.click(screen.getByTestId('bottling-run-save'))
+    await screen.findByTestId('bottling-run-lot')
+    expect(requests.find((request) => request.method === 'POST').body).toMatchObject({ origin_code: '5', category: 'evo' })
+  })
+
+  it('leaves the default to the server', async () => {
+    stub(routes(TANK, saved))
+    wrap(<RunFlyout order={ORDER} onClose={vi.fn()} onSaved={vi.fn()} />)
+    await screen.findByTestId('bottling-run-origin')
+    await waitFor(() => expect(screen.getByTestId('bottling-run-tank')).toHaveValue('3'))
+    fireEvent.change(screen.getByTestId('bottling-run-kg'), { target: { value: '137.40' } })
+    fireEvent.click(screen.getByTestId('bottling-run-save'))
+    await screen.findByTestId('bottling-run-lot')
+    expect(requests.find((request) => request.method === 'POST').body).not.toHaveProperty('origin_code')
+  })
+
+  it('has no choice for a tank of DOP/IGP oil: the server gives it its origin', async () => {
+    stub(routes(DOP_TANK, saved))
+    wrap(<RunFlyout order={ORDER} onClose={vi.fn()} onSaved={vi.fn()} />)
+    await screen.findByTestId('bottling-run-units-LAT5')
+    await waitFor(() => expect(screen.getByTestId('bottling-run-tank')).toHaveValue('3'))
+    expect(screen.getByTestId('bottling-run-dop')).toBeInTheDocument()
+    expect(screen.queryByTestId('bottling-run-origin')).toBeNull()
+    fireEvent.change(screen.getByTestId('bottling-run-kg'), { target: { value: '137.40' } })
+    fireEvent.click(screen.getByTestId('bottling-run-save'))
+    await screen.findByTestId('bottling-run-lot')
+    expect(requests.find((request) => request.method === 'POST').body).not.toHaveProperty('origin_code')
+  })
+})
+
+describe('RunFlyout: the category of the register', { timeout: 30_000 }, () => {
+  const view = (category) => [200, { tank: { id: 3, code: 'T001' }, owners: [
+    { customer: { id: 8, customer_number: 'C0008' }, category: 'evo' },
+    { customer: { id: 7, customer_number: 'C0007' }, category },
+  ] }]
+  const routes = (register) => ({
+    'GET /admin-policy/bottling/': [200, POLICY],
+    'GET /packaging-formats/': page([LAT5, BOT1]),
+    'GET /storage-tanks/': page([TANK, OTHER_TANK]),
+    'GET /quality/tanks/3/': register,
+    'POST /bottling/orders/41/runs/': (body) => [201, { run: { ...RUN, ...body }, lot_code: 'L26-0007', warnings: [] }],
+  })
+
+  it("proposes the category of the customer's oil in the tank, as the register has it", async () => {
+    stub(routes(view('virgin')))
+    wrap(<RunFlyout order={ORDER} onClose={vi.fn()} onSaved={vi.fn()} />)
+    await screen.findByTestId('bottling-run-units-LAT5')
+    const category = screen.getByTestId('bottling-run-category')
+    await waitFor(() => expect(category).toHaveValue('virgin'))
+    expect(screen.getByText('Nel registro SIAN: Olio di oliva vergine')).toBeInTheDocument()
+    fireEvent.change(screen.getByTestId('bottling-run-kg'), { target: { value: '137.40' } })
+    fireEvent.click(screen.getByTestId('bottling-run-save'))
+    await screen.findByTestId('bottling-run-lot')
+    expect(requests.find((request) => request.method === 'POST').body).toMatchObject({ category: 'virgin' })
+  })
+
+  it('keeps the category the office chose', async () => {
+    stub(routes(view('virgin')))
+    wrap(<RunFlyout order={ORDER} onClose={vi.fn()} onSaved={vi.fn()} />)
+    await screen.findByTestId('bottling-run-units-LAT5')
+    fireEvent.change(screen.getByTestId('bottling-run-category'), { target: { value: 'pending' } })
+    await screen.findByText('Nel registro SIAN: Olio di oliva vergine')
+    expect(screen.getByTestId('bottling-run-category')).toHaveValue('pending')
+  })
+
+  it('never proposes the lampante, and says what the register has', async () => {
+    stub(routes(view('lampante')))
+    wrap(<RunFlyout order={ORDER} onClose={vi.fn()} onSaved={vi.fn()} />)
+    await screen.findByTestId('bottling-run-units-LAT5')
+    expect(await screen.findByText('Nel registro SIAN: Olio di oliva lampante')).toBeInTheDocument()
+    expect(screen.getByTestId('bottling-run-category')).toHaveValue('evo')
+  })
+
+  it('without the register the office chooses: extra virgin, no hint', async () => {
+    stub(routes([403, { detail: 'Non consentito.' }]))
+    wrap(<RunFlyout order={ORDER} onClose={vi.fn()} onSaved={vi.fn()} />)
+    await screen.findByTestId('bottling-run-units-LAT5')
+    await waitFor(() => expect(requests.some((request) => request.path === '/quality/tanks/3/')).toBe(true))
+    expect(screen.getByTestId('bottling-run-category')).toHaveValue('evo')
+    expect(screen.queryByText(/Nel registro SIAN/)).toBeNull()
   })
 })

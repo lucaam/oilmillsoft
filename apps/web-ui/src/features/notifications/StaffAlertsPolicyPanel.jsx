@@ -1,35 +1,18 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import {
-  EuiButton,
-  EuiCallOut,
-  EuiFieldNumber,
-  EuiFlexGroup,
-  EuiFlexItem,
-  EuiForm,
-  EuiFormRow,
-  EuiLoadingSpinner,
-  EuiPanel,
-  EuiSpacer,
-  EuiSwitch,
-  EuiText,
-  EuiTitle,
-} from '@elastic/eui'
+import { Button, Center, Checkbox, Group, Loader, Paper, Stack, Text, TextInput, Title } from '@mantine/core'
+import { IconLock, IconRefresh } from '@tabler/icons-react'
 import { ApiError, apiFetch, describeError } from '../../lib/api'
 import { formatDateTime } from '../../lib/format'
 import { can } from '../../capabilities'
 import OnlineOnly, { useOnlineOnly } from '../../offline/OnlineOnly'
+import { ErrorAlert, notify } from '../../ui'
 
-// The `notifications` section of the administrative rules (docs/specs/amministrazione-sian-
-// pacchetti.md §1.3, §7.2, §7.5): minimum interval between reminders, consent required, push of
-// the staff events, daily digest (`policy-notify-interval`, `policy-notify-consent`,
-// `policy-notify-push`, `policy-notify-digest`, `policy-notify-save`). Owner: WP-NOT.
-// Contract: { user, onSaved }
-//   it reads GET /admin-policy/notifications/ (STAFF) and saves with PATCH (ADMINS), through
-//   lib/api.js, with its own loading, error and saved states;
-//   onSaved()  after a PATCH the server accepted.
-// The content of the tab `admin-policies-tab-notifications` of AdminPoliciesPage. No undo: the
-// audit (policy.changed) keeps the previous values.
+// The `notifications` section of the administrative rules: the minimum interval between two
+// reminders, the consent they need, the push of the office's events and the morning digest.
+// Read by the STAFF (GET /admin-policy/notifications/), saved by the ADMINS (PATCH, only the
+// changed fields); onSaved() after a save the server accepted. No undo: the audit
+// (policy.changed) keeps the previous values.
 const SWITCHES = Object.freeze([
   { field: 'reminder_requires_consent', subj: 'policy-notify-consent', key: 'consent' },
   { field: 'push_staff_events', subj: 'policy-notify-push', key: 'push' },
@@ -59,7 +42,6 @@ export default function StaffAlertsPolicyPanel({ user, onSaved }) {
 function Policy({ canWrite, onSaved }) {
   const { t } = useTranslation()
   const offline = useOnlineOnly()
-  const [justSaved, setJustSaved] = useState(false)
   const [saved, setSaved] = useState(null) // the policy as the server has it
   const [form, setForm] = useState(null)
   const [loadError, setLoadError] = useState('')
@@ -88,12 +70,12 @@ function Policy({ canWrite, onSaved }) {
 
   if (loadError && !form) {
     return (
-      <EuiCallOut color="danger" iconType="error" title={loadError} data-test-subj="policy-notify-error">
-        <EuiButton size="s" onClick={load} data-test-subj="policy-notify-retry">{t('staff_alerts.retry')}</EuiButton>
-      </EuiCallOut>
+      <ErrorAlert error={loadError} data-test-subj="policy-notify-error">
+        <Button mt="xs" variant="default" leftSection={<IconRefresh size={16} />} onClick={load} data-test-subj="policy-notify-retry">{t('staff_alerts.retry')}</Button>
+      </ErrorAlert>
     )
   }
-  if (!form) return <EuiLoadingSpinner size="l" data-test-subj="policy-notify-loading" />
+  if (!form) return <Center py="xl"><Loader data-test-subj="policy-notify-loading" /></Center>
 
   const original = formOf(saved)
   const dirty = FIELDS.some((field) => form[field] !== original[field])
@@ -101,7 +83,6 @@ function Policy({ canWrite, onSaved }) {
   const set = (field, value) => {
     setForm((previous) => ({ ...previous, [field]: value }))
     setErrors((previous) => ({ ...previous, [field]: undefined }))
-    setJustSaved(false)
   }
 
   const save = async (event) => {
@@ -115,13 +96,12 @@ function Policy({ canWrite, onSaved }) {
     }
     setSaving(true)
     setSaveError('')
-    setJustSaved(false)
     try {
       const data = await apiFetch('/admin-policy/notifications/', { method: 'PATCH', body })
       setSaved(data)
       setForm(formOf(data))
       setErrors({})
-      setJustSaved(true)
+      notify.success(t('staff_alerts.saved'), null, { 'data-test-subj': 'policy-notify-saved' })
       onSaved?.()
     } catch (err) {
       if (err instanceof ApiError && err.code === 'invalid_policy' && err.data?.errors) setErrors(err.data.errors)
@@ -133,78 +113,64 @@ function Policy({ canWrite, onSaved }) {
 
   const intervalError = errors.reminder_min_interval_days || (!intervalOk ? t('staff_alerts.interval_invalid', INTERVAL) : '')
   return (
-    <EuiPanel hasBorder paddingSize="l" data-test-subj="policy-notify-panel">
-      <EuiTitle size="s"><h2>{t('staff_alerts.policy_title')}</h2></EuiTitle>
-      <EuiText size="s" color="subdued"><p>{t('staff_alerts.policy_description')}</p></EuiText>
-      <EuiSpacer size="m" />
-      {!canWrite && (
-        <>
-          <EuiCallOut size="s" iconType="lock" title={t('staff_alerts.read_only')} data-test-subj="policy-notify-read-only" />
-          <EuiSpacer size="m" />
-        </>
-      )}
-      <EuiForm component="form" onSubmit={save}>
-        <EuiFormRow
-          label={t('staff_alerts.interval_label')}
-          helpText={t('staff_alerts.interval_help')}
-          isInvalid={Boolean(intervalError)}
-          error={intervalError}
-        >
-          <EuiFieldNumber
+    <Paper withBorder p="lg" data-test-subj="policy-notify-panel">
+      <form onSubmit={save} noValidate>
+        <Stack gap="md">
+          <div>
+            <Title order={2} size="h4">{t('staff_alerts.policy_title')}</Title>
+            <Text size="sm" c="dimmed">{t('staff_alerts.policy_description')}</Text>
+          </div>
+          {!canWrite && (
+            <Group gap={6} c="dimmed" data-test-subj="policy-notify-read-only">
+              <IconLock size={16} />
+              <Text size="sm">{t('staff_alerts.read_only')}</Text>
+            </Group>
+          )}
+          <TextInput
+            type="number"
             min={INTERVAL.min}
             max={INTERVAL.max}
             step={1}
-            append={t('staff_alerts.interval_unit')}
+            label={t('staff_alerts.interval_label')}
+            description={t('staff_alerts.interval_help')}
+            rightSection={<Text size="xs" c="dimmed">{t('staff_alerts.interval_unit')}</Text>}
+            rightSectionWidth={64}
             value={form.reminder_min_interval_days}
-            onChange={(event) => set('reminder_min_interval_days', event.target.value)}
-            isInvalid={Boolean(intervalError)}
+            onChange={(event) => set('reminder_min_interval_days', event.currentTarget.value)}
+            error={intervalError || null}
             disabled={!canWrite}
+            maw={360}
             data-test-subj="policy-notify-interval"
           />
-        </EuiFormRow>
-        {SWITCHES.map(({ field, subj, key }) => (
-          <EuiFormRow key={field} helpText={t(`staff_alerts.${key}_help`)} isInvalid={Boolean(errors[field])} error={errors[field]}>
-            <EuiSwitch
+          {SWITCHES.map(({ field, subj, key }) => (
+            <Checkbox
+              key={field}
               label={t(`staff_alerts.${key}_label`)}
+              description={t(`staff_alerts.${key}_help`)}
+              error={errors[field] || null}
               checked={form[field]}
-              onChange={(event) => set(field, event.target.checked)}
+              onChange={(event) => set(field, event.currentTarget.checked)}
               disabled={!canWrite}
               data-test-subj={subj}
             />
-          </EuiFormRow>
-        ))}
-        {justSaved && (
-          <>
-            <EuiSpacer size="m" />
-            <EuiCallOut size="s" color="success" iconType="check" title={t('staff_alerts.saved')} data-test-subj="policy-notify-saved" />
-          </>
-        )}
-        {saveError && (
-          <>
-            <EuiSpacer size="m" />
-            <EuiCallOut color="danger" iconType="error" title={saveError} data-test-subj="policy-notify-save-error" />
-          </>
-        )}
-        <EuiSpacer size="m" />
-        <EuiFlexGroup justifyContent="spaceBetween" alignItems="center" responsive={false} wrap>
-          <EuiFlexItem grow={false}>
-            <EuiText size="xs" color="subdued" data-test-subj="policy-notify-updated">
+          ))}
+          <ErrorAlert error={saveError} data-test-subj="policy-notify-save-error" />
+          <Group justify="space-between" align="center" wrap="wrap">
+            <Text size="xs" c="dimmed" data-test-subj="policy-notify-updated">
               {saved?.updated_by_username
                 ? t('staff_alerts.updated', { when: formatDateTime(saved.updated_at), who: saved.updated_by_username })
                 : t('staff_alerts.never_updated')}
-            </EuiText>
-          </EuiFlexItem>
-          {canWrite && (
-            <EuiFlexItem grow={false}>
+            </Text>
+            {canWrite && (
               <OnlineOnly>
-                <EuiButton type="submit" fill isLoading={saving} isDisabled={!dirty || !intervalOk} data-test-subj="policy-notify-save">
+                <Button type="submit" loading={saving} disabled={!dirty || !intervalOk} data-test-subj="policy-notify-save">
                   {t('staff_alerts.save')}
-                </EuiButton>
+                </Button>
               </OnlineOnly>
-            </EuiFlexItem>
-          )}
-        </EuiFlexGroup>
-      </EuiForm>
-    </EuiPanel>
+            )}
+          </Group>
+        </Stack>
+      </form>
+    </Paper>
   )
 }

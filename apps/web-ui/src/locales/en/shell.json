@@ -1,0 +1,16 @@
+{
+  "shell": {
+    "touch_mode": "Touch mode",
+    "touch_mode_auto": "Automatic",
+    "touch_mode_on": "Always on",
+    "touch_mode_off": "Off",
+    "touch_mode_help": "Large buttons and nothing hidden in tooltips. Applies to this device only.",
+    "open_navigation": "Open navigation",
+    "close_navigation": "Close navigation",
+    "show_navigation": "Show navigation",
+    "hide_navigation": "Hide navigation",
+    "user_menu": "User menu",
+    "language": "Language",
+    "dark_mode": "Dark mode"
+  }
+}

@@ -1,5 +1,5 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { EuiProvider } from '@elastic/eui'
+import { fireEvent, screen, waitFor } from '@testing-library/react'
+import { renderUi } from '../../../test/renderUi'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 const toasts = []
@@ -16,7 +16,7 @@ import i18n from '../../../i18n'
 // Review of wave E, package D2 (amministrazione-revisione-ondata-e.md): the void with its fiscal
 // counterpart (C4), the "other" documents (C3), the document of a delivered partita (C1), no
 // payment in oil (B2), the special agricultural regime (C7).
-const wrap = (node) => render(<EuiProvider colorMode="light">{node}</EuiProvider>)
+const wrap = (node) => renderUi(node)
 const response = (body, status = 200) => ({ ok: status < 400, status, headers: new Headers(), json: async () => body })
 
 function server(routes) {
@@ -98,7 +98,7 @@ describe('OtherDocumentFields', () => {
     expect(screen.queryByTestId('fiscal-needs-confirmation')).toBeNull()
     fireEvent.change(screen.getByTestId('fiscal-other-kind'), { target: { value: 'other' } })
     expect(onChange).toHaveBeenCalledWith({ otherKind: 'other' })
-    rerender(<EuiProvider colorMode="light"><OtherDocumentFields otherKind="other" notes="" onChange={onChange} testSubj="fiscal" /></EuiProvider>)
+    rerender(<OtherDocumentFields otherKind="other" notes="" onChange={onChange} testSubj="fiscal" />)
     expect(screen.getByTestId('fiscal-needs-confirmation')).toHaveTextContent('conferma di un amministratore')
   })
 })

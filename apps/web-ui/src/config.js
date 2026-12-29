@@ -15,9 +15,8 @@ export function getApiConfig() {
         healthz: '/healthz',
       },
       websocket: {
-        customers: '/ws/customers/',
         operations: '/ws/operations/',
-        staff: '/ws/staff/', // STAFF only (amministrazione-sian-pacchetti.md §1.4)
+        staff: '/ws/staff/', // STAFF only
       },
     }
   }
@@ -30,7 +29,6 @@ export function getApiConfig() {
       healthz: `${apiProto}://${apiHost}/healthz`,
     },
     websocket: {
-      customers: `${wsProto}://${apiHost}/ws/customers/`,
       operations: `${wsProto}://${apiHost}/ws/operations/`,
       staff: `${wsProto}://${apiHost}/ws/staff/`,
     },

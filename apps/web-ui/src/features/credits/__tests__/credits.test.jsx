@@ -1,6 +1,7 @@
-import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react'
-import { EuiProvider } from '@elastic/eui'
+import { act, fireEvent, renderHook, screen, waitFor } from '@testing-library/react'
+import { renderUi } from '../../../test/renderUi'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { notifications } from '@mantine/notifications'
 
 const toasts = []
 vi.mock('../../../notifications/NotificationProvider', () => ({
@@ -20,7 +21,7 @@ import { resetNetworkForTests } from '../../../offline/network'
 
 // WP-PAG+ADM-5 (amministrazione-sian-pacchetti.md §5.5, fase-2-pagamenti-e-limiti.md §2.8): the
 // credit slots of weighings, queue and customers, the payment flyout and the policy panel.
-const wrap = (node) => render(<EuiProvider colorMode="light">{node}</EuiProvider>)
+const wrap = (node) => renderUi(node)
 const office = { role: 'office' }
 const admin = { role: 'admin' }
 const tablet = { role: 'tablet' }
@@ -64,6 +65,8 @@ function server(routes) {
 
 afterEach(() => {
   toasts.length = 0
+  // the toasts live in Mantine's store, which outlives a test
+  notifications.clean()
 })
 
 describe('credit helpers', () => {
@@ -82,11 +85,11 @@ describe('CreditBadge', () => {
   it('shows overdue and open credits to the office only', () => {
     const { rerender, container } = wrap(<CreditBadge credit={overdue} user={office} context="weighing" />)
     expect(screen.getByTestId('weighing-credit-badge')).toHaveTextContent('Scaduto da 12 gg')
-    rerender(<EuiProvider colorMode="light"><CreditBadge credit={{ state: 'open', residual: '27.00', overdue_days: 0 }} user={office} context="queue" /></EuiProvider>)
+    rerender(<CreditBadge credit={{ state: 'open', residual: '27.00', overdue_days: 0 }} user={office} context="queue" />)
     expect(screen.getByTestId('queue-credit-badge')).toHaveTextContent('Aperto')
-    rerender(<EuiProvider colorMode="light"><CreditBadge credit={overdue} user={tablet} context="weighing" /></EuiProvider>)
+    rerender(<CreditBadge credit={overdue} user={tablet} context="weighing" />)
     expect(container).toBeEmptyDOMElement()
-    rerender(<EuiProvider colorMode="light"><CreditBadge credit={null} user={office} context="weighing" /></EuiProvider>)
+    rerender(<CreditBadge credit={null} user={office} context="weighing" />)
     expect(container).toBeEmptyDOMElement()
   })
 
@@ -103,10 +106,10 @@ describe('RecordPaymentButton and the account tab', () => {
     const { container, rerender } = wrap(<RecordPaymentButton ticket={collected} user={tablet} onChanged={vi.fn()} />)
     expect(container).toBeEmptyDOMElement()
     for (const ticket of [{ ...collected, status: 'completed' }, { ...collected, customer_credit: null }]) {
-      rerender(<EuiProvider colorMode="light"><RecordPaymentButton ticket={ticket} user={office} onChanged={vi.fn()} /></EuiProvider>)
+      rerender(<RecordPaymentButton ticket={ticket} user={office} onChanged={vi.fn()} />)
       expect(container).toBeEmptyDOMElement()
     }
-    rerender(<EuiProvider colorMode="light"><RecordPaymentButton ticket={collected} user={office} onChanged={vi.fn()} /></EuiProvider>)
+    rerender(<RecordPaymentButton ticket={collected} user={office} onChanged={vi.fn()} />)
     expect(screen.getByTestId('credits-record-payment')).toHaveTextContent('Registra incasso')
     expect(customerAccountTab({ user: office, customer })).toEqual({ id: 'account', labelKey: 'credits.account_tab', 'data-test-subj': 'credits-account-tab' })
     expect(customerAccountTab({ user: tablet, customer })).toBeNull()
@@ -122,7 +125,7 @@ describe('RecordPaymentButton and the account tab', () => {
     expect(screen.getByTestId('credits-account-allocate-5')).toBeInTheDocument()
     expect(screen.queryByTestId('credits-account-void-5')).toBeNull()
     expect(screen.queryByTestId('credits-agree-due-11')).toBeNull()
-    rerender(<EuiProvider colorMode="light"><CustomerAccountPanel customer={customer} user={admin} onChanged={vi.fn()} /></EuiProvider>)
+    rerender(<CustomerAccountPanel customer={customer} user={admin} onChanged={vi.fn()} />)
     expect(await screen.findByTestId('credits-account-void-5')).toBeInTheDocument()
     expect(screen.getByTestId('credits-agree-due-11')).toBeInTheDocument()
   })
@@ -146,6 +149,188 @@ describe('the money writes of the account panel carry an Idempotency-Key', () =>
     await waitFor(() => expect(writes.map((write) => `${write.method} ${write.path}`)).toContain('PATCH /customers/7/payment-terms/'))
     for (const write of writes) expect(write.headers?.['Idempotency-Key'], write.path).toMatch(/^[0-9a-f-]{36}$/)
     expect(writes.find((write) => write.path === '/credits/11/').body).toEqual({ due_date: '2026-12-15', agreement_note: 'Accordo telefonico con il cliente' })
+  })
+})
+
+describe('the allocation of an advance to a partita the user chooses', () => {
+  const later = { ...credit, id: 12, ticket_id: 4, queue_number: 52, residual: '30.00', amount_due: '30.00', due_date: '2026-12-20', overdue_days: 0,
+    created_at: '2026-12-01T10:00:00+01:00' }
+  const advance = { id: 5, customer_id: 7, received_on: '2026-12-18', amount: '50.00', method: 'pos', has_document: true, voided_at: null,
+    fiscal_document: { id: 9, kind: 'commercial', number: '0012-0001', issued_on: '2026-12-18', amount: '50.00', voided: false },
+    recorded_by_username: 'office', allocated: '0.00', unallocated: '50.00', allocations: [] }
+  const panel = () => wrap(<CustomerAccountPanel customer={customer} user={office} onChanged={vi.fn()} />)
+
+  it('proposes the oldest credit with what fits, and sends the partita and the amount chosen', async () => {
+    const { fetchMock, writes } = server([
+      [/^POST \/payments\/5\/allocations\/$/, [{ ...advance, allocation_ids: [80] }, 201]],
+      ['/customers/7/account/', account({ credits: [later, credit], payments: [advance] })],
+    ])
+    panel()
+    fireEvent.click(await screen.findByTestId('credits-account-allocate-5'))
+    expect(await screen.findByTestId('credits-allocate-modal')).toHaveTextContent("Imputa l'acconto di 50,00 €")
+    expect(screen.getByTestId('credits-allocate-credit')).toHaveValue('11') // due 2026-11-10, before 12's 2026-12-20
+    expect(screen.getByTestId('credits-allocate-amount')).toHaveValue('50.00')
+    fireEvent.change(screen.getByTestId('credits-allocate-credit'), { target: { value: '12' } })
+    expect(screen.getByTestId('credits-allocate-amount')).toHaveValue('30.00') // the residual of 52 is smaller
+    fireEvent.change(screen.getByTestId('credits-allocate-amount'), { target: { value: '20' } })
+    expect(writes).toEqual([])
+    fireEvent.click(screen.getByTestId('credits-allocate-confirm'))
+    await waitFor(() => expect(writes).toHaveLength(1))
+    expect(writes[0]).toMatchObject({ method: 'POST', path: '/payments/5/allocations/', body: { credit_id: 12, amount: '20.00' } })
+    expect(writes[0].headers['Idempotency-Key']).toMatch(/^[0-9a-f-]{36}$/)
+    expect(await screen.findByTestId('toast')).toHaveTextContent('Acconto imputato')
+    await waitFor(() => expect(screen.queryByTestId('credits-allocate-modal')).toBeNull())
+    await waitFor(() => expect(fetchMock.mock.calls.filter(([url]) => String(url).includes('/customers/7/account/'))).toHaveLength(2))
+  })
+
+  it('refuses more than the residual before any request, and says the refusal of the server', async () => {
+    const { writes } = server([
+      [/^POST \/payments\/5\/allocations\/$/, [{ detail: 'Contanti', code: 'cash_limit', limit: '5000.00' }, 400]],
+      ['/customers/7/account/', account({ credits: [credit, later], payments: [advance] })],
+    ])
+    panel()
+    fireEvent.click(await screen.findByTestId('credits-account-allocate-5'))
+    fireEvent.change(await screen.findByTestId('credits-allocate-credit'), { target: { value: '12' } })
+    fireEvent.change(screen.getByTestId('credits-allocate-amount'), { target: { value: '40' } })
+    fireEvent.click(screen.getByTestId('credits-allocate-confirm'))
+    expect(await screen.findByTestId('credits-allocate-error')).toHaveTextContent('Al massimo 30,00 €')
+    expect(writes).toEqual([])
+    fireEvent.change(screen.getByTestId('credits-allocate-amount'), { target: { value: '30' } })
+    fireEvent.click(screen.getByTestId('credits-allocate-confirm'))
+    expect(await screen.findByTestId('credits-allocate-error')).toHaveTextContent('5000,00')
+    expect(screen.getByTestId('credits-allocate-modal')).toBeInTheDocument()
+  })
+})
+
+describe('a recorded document linked from the credit', () => {
+  const doc = (fields) => ({ kind: 'invoice', other_kind: '', number: 'FT 1', rt_serial: '', issued_on: '2026-12-10', amount: '104.00', linked_amount: '0.00',
+    voided: false, linkable: true, einvoice_id: null, customer_id: 7, ...fields })
+  const linkedCredit = { ...credit, documents: [{ link_id: 90, amount: '20.00', id: 9, kind: 'commercial', number: '0012-0001', issued_on: '2026-11-18', voided: false }] }
+  const documents = { count: 5, page: 1, page_size: 200, results: [
+    doc({ id: 9, kind: 'commercial', number: '0012-0001' }), // already linked to this partita
+    doc({ id: 20, number: 'A/5', einvoice_id: 5 }), // an e-invoice keeps the partite it bills
+    doc({ id: 21, number: 'NC 1', linkable: false }), // a credit note certifies nothing
+    doc({ id: 22, number: 'FT 22', linked_amount: '4.00' }),
+    doc({ id: 23, number: 'FT 23', amount: '50.00', linked_amount: '50.00' }), // nothing left to link
+  ] }
+  const panel = () => wrap(<CustomerAccountPanel customer={customer} user={office} onChanged={vi.fn()} />)
+
+  it('offers only the documents with an amount left, and links one with the amount chosen', async () => {
+    const { fetchMock, writes } = server([
+      [/^POST \/fiscal-documents\/22\/credits\/$/, [{ ...documents.results[3], linked_amount: '64.00', link_id: 95 }, 201]],
+      [/^GET \/fiscal-documents\/\?for_customer=7/, documents],
+      ['/customers/7/account/', account({ credits: [linkedCredit] })],
+    ])
+    panel()
+    fireEvent.click(await screen.findByTestId('credits-account-link-existing-11'))
+    const modal = await screen.findByTestId('credits-link-existing-modal')
+    expect(modal).toHaveTextContent('Collega un documento alla partita 41')
+    const select = await screen.findByTestId('credits-link-existing-document')
+    expect([...select.querySelectorAll('option')].map((option) => option.value)).toEqual(['22'])
+    expect(select).toHaveTextContent('da collegare 100,00 €')
+    expect(screen.getByTestId('credits-link-existing-amount')).toHaveValue('100.00')
+    fireEvent.change(screen.getByTestId('credits-link-existing-amount'), { target: { value: '101' } })
+    fireEvent.click(screen.getByTestId('credits-link-existing-confirm'))
+    expect(await screen.findByTestId('credits-link-existing-error')).toHaveTextContent('Al massimo 100,00 €')
+    expect(writes).toEqual([])
+    fireEvent.change(screen.getByTestId('credits-link-existing-amount'), { target: { value: '60' } })
+    fireEvent.click(screen.getByTestId('credits-link-existing-confirm'))
+    await waitFor(() => expect(writes).toHaveLength(1))
+    expect(writes[0]).toMatchObject({ method: 'POST', path: '/fiscal-documents/22/credits/', body: { credit_id: 11, amount: '60.00' } })
+    expect(writes[0].headers['Idempotency-Key']).toMatch(/^[0-9a-f-]{36}$/)
+    expect(await screen.findByTestId('toast')).toHaveTextContent('Documento collegato alla partita')
+    await waitFor(() => expect(fetchMock.mock.calls.filter(([url]) => String(url).includes('/customers/7/account/'))).toHaveLength(2))
+  })
+
+  it('says when no document is left to link, and the refusal of the server', async () => {
+    server([[/^GET \/fiscal-documents\/\?for_customer=7/, { ...documents, results: documents.results.filter((item) => item.id !== 22) }],
+      ['/customers/7/account/', account({ credits: [linkedCredit] })]])
+    const { unmount } = panel()
+    fireEvent.click(await screen.findByTestId('credits-account-link-existing-11'))
+    expect(await screen.findByTestId('credits-link-existing-empty')).toHaveTextContent('Nessun documento del cliente')
+    expect(screen.queryByTestId('credits-link-existing-confirm')).toBeNull()
+    unmount()
+    server([
+      [/^POST \/fiscal-documents\/22\/credits\/$/, [{ detail: '', code: 'link_exceeds_document', available: '10.00' }, 400]],
+      [/^GET \/fiscal-documents\/\?for_customer=7/, documents],
+      ['/customers/7/account/', account({ credits: [linkedCredit] })],
+    ])
+    panel()
+    fireEvent.click(await screen.findByTestId('credits-account-link-existing-11'))
+    fireEvent.click(await screen.findByTestId('credits-link-existing-confirm'))
+    expect(await screen.findByTestId('credits-link-existing-error')).toHaveTextContent("I collegamenti superano l'importo del documento.")
+    expect(screen.getByTestId('credits-link-existing-modal')).toBeInTheDocument()
+  })
+})
+
+describe('the undo of an allocation and of a document link', () => {
+  const allocated = { id: 5, customer_id: 7, received_on: '2026-11-18', amount: '20.00', method: 'pos', has_document: true, voided_at: null,
+    fiscal_document: { id: 9, kind: 'commercial', number: '0012-0001', issued_on: '2026-11-18', amount: '20.00', voided: false },
+    recorded_by_username: 'office', allocated: '20.00', unallocated: '0.00',
+    allocations: [{ id: 70, payment_id: 5, credit_id: 11, ticket_id: 3, queue_number: 41, bulk_sale_id: null, amount: '20.00' }] }
+  const linked = { ...credit, documents: [{ link_id: 90, amount: '20.00', id: 9, kind: 'commercial', number: '0012-0001', issued_on: '2026-11-18', voided: false }] }
+
+  it('removes an allocation after the confirmation, with a key, and reads the account again', async () => {
+    const { fetchMock, writes } = server([
+      [/^DELETE \/payments\/5\/allocations\/70\/$/, { ...allocated, allocations: [], unallocated: '20.00' }],
+      ['/customers/7/account/', account({ credits: [linked], payments: [allocated] })],
+    ])
+    wrap(<CustomerAccountPanel customer={customer} user={office} onChanged={vi.fn()} />)
+    expect(await screen.findByTestId('credits-account-payment-5')).toHaveTextContent('Partita 41 · 20,00')
+    fireEvent.click(screen.getByTestId('credits-account-unallocate-70'))
+    expect(await screen.findByTestId('credits-unallocate-modal')).toHaveTextContent('Togliere 20,00 € dalla partita 41?')
+    expect(writes).toEqual([])
+    fireEvent.click(screen.getByTestId('confirmModalConfirmButton'))
+    await waitFor(() => expect(writes).toHaveLength(1))
+    expect(writes[0]).toMatchObject({ method: 'DELETE', path: '/payments/5/allocations/70/' })
+    expect(writes[0].headers['Idempotency-Key']).toMatch(/^[0-9a-f-]{36}$/)
+    expect(await screen.findByTestId('toast')).toHaveTextContent('Imputazione tolta')
+    await waitFor(() => expect(fetchMock.mock.calls.filter(([url]) => String(url).includes('/customers/7/account/'))).toHaveLength(2))
+  })
+
+  it('unlinks a document from the partita, and says a refusal', async () => {
+    const { writes } = server([
+      [/^DELETE \/fiscal-documents\/9\/credits\/90\/$/, [{ detail: '', code: 'einvoice_links_immutable' }, 409]],
+      ['/customers/7/account/', account({ credits: [linked], payments: [] })],
+    ])
+    wrap(<CustomerAccountPanel customer={customer} user={office} onChanged={vi.fn()} />)
+    fireEvent.click(await screen.findByTestId('credits-account-unlink-90'))
+    fireEvent.click(await screen.findByTestId('confirmModalConfirmButton'))
+    await waitFor(() => expect(writes).toEqual([expect.objectContaining({ method: 'DELETE', path: '/fiscal-documents/9/credits/90/' })]))
+    const toast = await screen.findByTestId('toast')
+    expect(toast).toHaveAttribute('data-toast-color', 'red')
+    expect(toast).toHaveTextContent('nota di credito')
+  })
+})
+
+describe('the summaries sent about a credit', () => {
+  it('lists when, how and with which outcome, without text or contact', async () => {
+    server([
+      ['/credits/11/reminders/', { credit_id: 11, results: [
+        { id: 3, ticket_id: 3, channel: 'email', language: 'it', status: 'sent', error_code: '', created_at: '2026-11-20T09:15:00+01:00', sent_at: '2026-11-20T09:15:05+01:00', requested_by_username: 'e2e.office' },
+        { id: 4, ticket_id: 3, channel: 'sms', language: 'it', status: 'failed', error_code: 'no_contact', created_at: '2026-11-22T10:00:00+01:00', sent_at: null, requested_by_username: 'e2e.office' },
+      ] }],
+      ['/customers/7/account/', account()],
+    ])
+    wrap(<CustomerAccountPanel customer={customer} user={office} onChanged={vi.fn()} />)
+    fireEvent.click(await screen.findByTestId('credits-account-reminders-11'))
+    const modal = await screen.findByTestId('credits-reminders-modal')
+    expect(modal).toHaveTextContent('Riepiloghi della partita 41')
+    expect(await screen.findByTestId('credits-reminder-3')).toHaveTextContent('Email')
+    expect(screen.getByTestId('credits-reminder-3')).toHaveTextContent('inviato')
+    expect(screen.getByTestId('credits-reminder-4')).toHaveTextContent('Manca il recapito del cliente per questo canale')
+  })
+
+  it('says when there is none, and when the read fails', async () => {
+    server([['/credits/11/reminders/', { credit_id: 11, results: [] }], ['/customers/7/account/', account()]])
+    const { unmount } = wrap(<CustomerAccountPanel customer={customer} user={office} onChanged={vi.fn()} />)
+    fireEvent.click(await screen.findByTestId('credits-account-reminders-11'))
+    expect(await screen.findByText('Nessun riepilogo inviato per questa partita.')).toBeInTheDocument()
+    unmount()
+    server([['/credits/11/reminders/', [{ detail: 'Errore del server' }, 500]], ['/customers/7/account/', account()]])
+    wrap(<CustomerAccountPanel customer={customer} user={office} onChanged={vi.fn()} />)
+    fireEvent.click(await screen.findByTestId('credits-account-reminders-11'))
+    expect(await screen.findByTestId('credits-reminders-error')).toHaveTextContent('Errore del server')
   })
 })
 
@@ -227,7 +412,10 @@ describe('PaymentFlyout', () => {
       allocations: [{ credit_id: 11, amount: '228.52' }], auto_allocate: false })
     expect(body.fiscal_document).toBeUndefined()
     expect(headers['Idempotency-Key']).toMatch(/^[0-9a-f-]{36}$/)
-    await waitFor(() => expect(toasts.at(-1)).toMatchObject({ color: 'warning' }))
+    // a payment without its document is a warning, not a plain success
+    const toast = await screen.findByTestId('toast')
+    expect(toast).toHaveAttribute('data-toast-color', 'yellow')
+    expect(toast).toHaveTextContent('228,52')
   })
 
   it('shows the cash limit refusal', async () => {
@@ -291,7 +479,7 @@ describe('the money actions offline', () => {
     // the browser says offline (every answer reads navigator.onLine again)
     vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
     resetNetworkForTests()
-    return render(<EuiProvider colorMode="light"><ConnectivityProvider user={{ id: 2, ...admin }}>{node}</ConnectivityProvider></EuiProvider>)
+    return renderUi(<ConnectivityProvider user={{ id: 2, ...admin }}>{node}</ConnectivityProvider>)
   }
   const payment = { id: 5, customer_id: 7, received_on: '2026-11-18', amount: '50.00', method: 'cash', fiscal_document: null, has_document: false,
     document_pending_reason: 'Registratore guasto oggi', recorded_by_username: 'office', voided_at: null, allocated: '0.00', unallocated: '50.00', allocations: [] }

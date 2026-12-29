@@ -2,6 +2,7 @@ import { act, render, screen } from '@testing-library/react'
 import { EuiProvider } from '@elastic/eui'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import useLayoutMode, {
+  breakpointFor,
   TOUCH_MODE_STORAGE_KEY,
   TOUCH_TARGET,
   layoutModeFor,
@@ -11,7 +12,7 @@ import useLayoutMode, {
 } from '../useLayoutMode'
 
 describe('layoutModeFor', () => {
-  // EUI breakpoints: xs 0, s 575, m 768, l 992, xl 1200
+  // breakpoints: xs 0, s 575, m 768, l 992, xl 1200
   it.each([
     ['xs', false, { layout: 'phone', touch: false, cards: true, lanes: 'tabs' }],
     ['s', true, { layout: 'phone', touch: true, cards: true, lanes: 'tabs' }],
@@ -78,33 +79,30 @@ const mode = () => screen.getByTestId('mode').textContent
 const setWidth = (width) => Object.defineProperty(window, 'innerWidth', { configurable: true, writable: true, value: width })
 
 describe('useLayoutMode', () => {
+  it.each([[574, 'xs'], [575, 's'], [767, 's'], [768, 'm'], [991, 'm'], [992, 'l'], [1199, 'l'], [1200, 'xl']])('width %i is breakpoint %s', (width, breakpoint) => {
+    expect(breakpointFor(width)).toBe(breakpoint)
+  })
+
   const initialWidth = window.innerWidth
   afterEach(() => {
     window.localStorage.clear()
     setWidth(initialWidth)
   })
 
-  it('reads the EUI breakpoint and the pointer, and follows their changes', () => {
-    // EUI throttles resizes (one every 50 ms, no trailing call): the clock is moved by hand
-    vi.useFakeTimers({ toFake: ['Date'] })
-    try {
-      setWidth(1280)
-      const pointer = coarsePointer(false)
-      renderProbe()
-      expect(mode()).toBe('desktop false false columns')
+  it('reads the width and the pointer, and follows their changes', () => {
+    setWidth(1280)
+    const pointer = coarsePointer(false)
+    renderProbe()
+    expect(mode()).toBe('desktop false false columns')
 
-      act(() => pointer.change(true)) // a touch screen: the 10" tablet in the milling area
-      expect(mode()).toBe('tablet true false columns')
+    act(() => pointer.change(true)) // a touch screen: the 10" tablet in the milling area
+    expect(mode()).toBe('tablet true false columns')
 
-      act(() => {
-        vi.setSystemTime(Date.now() + 100)
-        setWidth(800) // the same tablet held upright
-        window.dispatchEvent(new Event('resize'))
-      })
-      expect(mode()).toBe('tablet true true tabs')
-    } finally {
-      vi.useRealTimers()
-    }
+    act(() => {
+      setWidth(800) // the same tablet held upright
+      window.dispatchEvent(new Event('resize'))
+    })
+    expect(mode()).toBe('tablet true true tabs')
   })
 
   it('follows the preference chosen on this device', () => {

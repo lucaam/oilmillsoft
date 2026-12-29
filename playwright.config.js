@@ -25,6 +25,8 @@ module.exports = defineConfig({
   reporter: [['list'], ['html', { open: 'never' }]],
   use: {
     baseURL: process.env.PLAYWRIGHT_BASE_URL || 'http://127.0.0.1:5176',
+    // getByTestId('x') reads the app's data-test-subj
+    testIdAttribute: 'data-test-subj',
     headless: true,
     // Traces are kept on failure (retries=0, so the only run is always the "first").
     trace: 'retain-on-failure',

@@ -1,36 +1,14 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import {
-  EuiBadge,
-  EuiBasicTable,
-  EuiButton,
-  EuiButtonEmpty,
-  EuiButtonIcon,
-  EuiCallOut,
-  EuiFieldNumber,
-  EuiFieldText,
-  EuiFlexGroup,
-  EuiFlexItem,
-  EuiFlyout,
-  EuiFlyoutBody,
-  EuiFlyoutFooter,
-  EuiFlyoutHeader,
-  EuiForm,
-  EuiFormRow,
-  EuiPanel,
-  EuiSelect,
-  EuiSpacer,
-  EuiSwitch,
-  EuiText,
-  EuiTitle,
-} from '@elastic/eui'
-import { formatDateTime, formatKg } from '../../lib/format'
+import { ActionIcon, Alert, Button, Group, Input, NativeSelect, Paper, SimpleGrid, Stack, Switch, Text, TextInput, Title } from '@mantine/core'
+import { IconAlertTriangle, IconPencil, IconTrash } from '@tabler/icons-react'
+import { apiDecimal, formatDateTime, formatKg } from '../../lib/format'
 import OnlineOnly from '../../offline/OnlineOnly'
+import { DataTable, DateField, DecimalInput, ErrorAlert, FormDrawer, StatusBadge } from '../../ui'
 import {
   WEEKDAYS,
   createCalendar,
   createClosure,
-  decimalInput,
   deleteClosure,
   errorText,
   loadCalendars,
@@ -40,13 +18,12 @@ import {
   updateCalendar,
 } from './bookingApi'
 
-// The calendars of the lines and the closures (WH-B §3.2 point 1; booking.manage, the office): a
-// calendar per line with its weekly hours ("08:00-12:00, 14:00-18:00" per day), the slot length,
-// the kilos a booking may ask for and the dates it is open, active or not; its slot's capacity is
-// computed by the server from the line's t/8 h and the policy's share (a line without capacity is
-// refused, `line_capacity_missing`). A closure (of a line, or of all) makes its slots unbookable; one
-// over active bookings warns with them (`closure_has_bookings`): the office cancels them with its
-// reason. Subjects `bookings-calendar-*`, `bookings-closure-*`.
+const CALENDAR_FORM = 'bookings-calendar-form'
+
+// The calendars of the lines and the closures: a calendar per line with its weekly hours, the
+// slot length, the kilos a booking may ask for and the dates it is open, active or not (the
+// server computes a slot's capacity from the line's capacity and the policy's share). A closure
+// (of a line, or of all) makes its slots unbookable; one over active bookings says how many.
 export default function CalendarsTab({ overview, onChanged }) {
   const { t } = useTranslation()
   const [calendars, setCalendars] = useState([])
@@ -54,7 +31,7 @@ export default function CalendarsTab({ overview, onChanged }) {
   const [error, setError] = useState('')
   const [editing, setEditing] = useState(null)
   const mounted = useRef(true)
-  const lines = overview?.lines || []
+  const lines = overview?.lines
 
   const load = useCallback(async () => {
     setError('')
@@ -80,39 +57,46 @@ export default function CalendarsTab({ overview, onChanged }) {
     onChanged?.()
   }
 
-  const byLine = Object.fromEntries(calendars.map((calendar) => [calendar.line_id, calendar]))
-  const rows = lines.map((line) => ({ line, calendar: byLine[line.id] || null }))
+  const rows = useMemo(() => {
+    const byLine = Object.fromEntries(calendars.map((calendar) => [calendar.line_id, calendar]))
+    return (lines || []).map((line) => ({ id: line.id, line, calendar: byLine[line.id] || null }))
+  }, [calendars, lines])
   const columns = [
-    { name: t('booking.fields.line'), render: ({ line }) => `${line.code} - ${line.name}` },
-    { name: t('booking.calendars.capacity'), render: ({ line }) => (line.capacity_t_per_8h ? t('booking.calendars.capacity_value', { value: line.capacity_t_per_8h }) : t('booking.calendars.no_capacity')) },
-    { name: t('booking.calendars.slot'), render: ({ calendar }) => (calendar ? t('booking.calendars.slot_value', { minutes: calendar.slot_minutes, kg: formatKg(calendar.slot_capacity_kg, 0) }) : '—') },
-    { name: t('booking.calendars.hours'), render: ({ calendar }) => (calendar ? WEEKDAYS.filter((day) => calendar.weekly_hours[day]?.length).map((day) => t(`booking.weekdays.${day}`)).join(', ') || '—' : '—') },
-    { name: t('booking.calendars.state'), render: ({ calendar }) => (calendar
-      ? <EuiBadge color={calendar.is_active ? 'success' : 'default'}>{calendar.is_active ? t('booking.calendars.active') : t('booking.calendars.inactive')}</EuiBadge>
-      : <EuiBadge color="hollow">{t('booking.calendars.none')}</EuiBadge>) },
+    { id: 'line', name: t('booking.fields.line'), render: ({ line }) => `${line.code} - ${line.name}` },
+    { id: 'capacity', name: t('booking.calendars.capacity'), render: ({ line }) => (line.capacity_t_per_8h ? t('booking.calendars.capacity_value', { value: line.capacity_t_per_8h }) : t('booking.calendars.no_capacity')) },
+    { id: 'slot', name: t('booking.calendars.slot'), render: ({ calendar }) => (calendar ? t('booking.calendars.slot_value', { minutes: calendar.slot_minutes, kg: formatKg(calendar.slot_capacity_kg, 0) }) : '—') },
+    { id: 'hours', name: t('booking.calendars.hours'), render: ({ calendar }) => (calendar ? WEEKDAYS.filter((day) => calendar.weekly_hours[day]?.length).map((day) => t(`booking.weekdays.${day}`)).join(', ') || '—' : '—') },
     {
+      id: 'state',
+      name: t('booking.calendars.state'),
+      render: ({ calendar }) => (calendar
+        ? <StatusBadge tone={calendar.is_active ? 'success' : 'neutral'}>{calendar.is_active ? t('booking.calendars.active') : t('booking.calendars.inactive')}</StatusBadge>
+        : <StatusBadge variant="outline">{t('booking.calendars.none')}</StatusBadge>),
+    },
+    {
+      id: 'edit',
       name: '',
       render: ({ line, calendar }) => (
         <OnlineOnly showReason={false}>
-          <EuiButtonEmpty size="s" iconType="pencil" onClick={() => setEditing({ line, calendar })} data-test-subj={`bookings-calendar-edit-${line.code}`}>
+          <Button variant="subtle" leftSection={<IconPencil size={16} />} onClick={() => setEditing({ line, calendar })} data-test-subj={`bookings-calendar-edit-${line.code}`}>
             {calendar ? t('booking.calendars.edit') : t('booking.calendars.create')}
-          </EuiButtonEmpty>
+          </Button>
         </OnlineOnly>
       ),
     },
   ]
 
   return (
-    <div data-test-subj="bookings-calendars">
-      {error && <><EuiCallOut color="danger" iconType="error" title={error} data-test-subj="bookings-calendars-error" /><EuiSpacer size="m" /></>}
-      <EuiTitle size="xs"><h3>{t('booking.calendars.title')}</h3></EuiTitle>
-      <EuiText size="s" color="subdued"><p>{t('booking.calendars.description')}</p></EuiText>
-      <EuiSpacer size="s" />
-      <EuiBasicTable items={rows} columns={columns} rowProps={({ line }) => ({ 'data-test-subj': `bookings-calendar-row-${line.code}` })} />
-      <EuiSpacer size="l" />
+    <Stack gap="lg" data-test-subj="bookings-calendars">
+      <ErrorAlert error={error} data-test-subj="bookings-calendars-error" />
+      <Stack gap="xs">
+        <Title order={3} size="h5">{t('booking.calendars.title')}</Title>
+        <Text size="sm" c="dimmed">{t('booking.calendars.description')}</Text>
+        <DataTable items={rows} columns={columns} searchable={false} rowProps={({ line }) => ({ 'data-test-subj': `bookings-calendar-row-${line.code}` })} />
+      </Stack>
       <Closures calendars={calendars} closures={closures} onChanged={load} />
       {editing && <CalendarFlyout line={editing.line} calendar={editing.calendar} onClose={() => setEditing(null)} onSaved={saved} />}
-    </div>
+    </Stack>
   )
 }
 
@@ -138,7 +122,7 @@ function CalendarFlyout({ line, calendar, onClose, onSaved }) {
     const weekly = Object.fromEntries(WEEKDAYS.map((day) => [day, textToRanges(hours[day])]).filter(([, ranges]) => ranges.length))
     const body = {
       is_active: active, slot_minutes: Number(minutes), weekly_hours: weekly,
-      min_kg: decimalInput(minKg) || null, max_kg: decimalInput(maxKg) || null, valid_from: validFrom || null, valid_to: validTo || null,
+      min_kg: apiDecimal(minKg) || null, max_kg: apiDecimal(maxKg) || null, valid_from: validFrom || null, valid_to: validTo || null,
     }
     try {
       if (calendar) await updateCalendar(calendar.id, body)
@@ -151,76 +135,68 @@ function CalendarFlyout({ line, calendar, onClose, onSaved }) {
     }
   }
 
+  const footer = (
+    <Group justify="flex-end" gap="sm">
+      <Button variant="default" onClick={onClose} data-test-subj="bookings-calendar-close">{t('booking.close')}</Button>
+      <OnlineOnly>
+        <Button type="submit" form={CALENDAR_FORM} loading={busy} data-test-subj="bookings-calendar-save">{t('booking.calendars.save')}</Button>
+      </OnlineOnly>
+    </Group>
+  )
+
   return (
-    <EuiFlyout onClose={onClose} size="m" ownFocus aria-labelledby="bookings-calendar-title" data-test-subj="bookings-calendar-flyout">
-      <EuiFlyoutHeader hasBorder>
-        <EuiTitle size="m"><h2 id="bookings-calendar-title">{t('booking.calendars.flyout_title', { line: `${line.code} - ${line.name}` })}</h2></EuiTitle>
-      </EuiFlyoutHeader>
-      <EuiFlyoutBody>
-        {!line.capacity_t_per_8h && (
-          <><EuiCallOut size="s" color="warning" iconType="warning" title={t('booking.errors.line_capacity_missing')} data-test-subj="bookings-calendar-no-capacity" /><EuiSpacer size="m" /></>
-        )}
-        <EuiForm component="form" id="bookings-calendar-form" onSubmit={submit}>
-          <EuiFormRow>
-            <EuiSwitch label={t('booking.calendars.active')} checked={active} onChange={(event) => setActive(event.target.checked)} data-test-subj="bookings-calendar-active" />
-          </EuiFormRow>
-          <EuiFormRow label={t('booking.calendars.slot_minutes')} isInvalid={Boolean(fieldErrors.slot_minutes)} error={fieldErrors.slot_minutes}>
-            <EuiFieldNumber min={15} max={480} step={15} value={minutes} onChange={(event) => setMinutes(event.target.value)} data-test-subj="bookings-calendar-slot_minutes" />
-          </EuiFormRow>
-          <EuiFormRow label={t('booking.calendars.hours')} helpText={t('booking.calendars.hours_help')} fullWidth
-            isInvalid={Boolean(fieldErrors.weekly_hours)} error={fieldErrors.weekly_hours}>
-            <EuiPanel paddingSize="s" color="subdued">
-              {WEEKDAYS.map((day) => (
-                <EuiFormRow key={day} label={t(`booking.weekdays.${day}`)} display="columnCompressed" fullWidth>
-                  <EuiFieldText compressed fullWidth placeholder="08:00-12:00, 14:00-18:00" value={hours[day]}
-                    onChange={(event) => setHours((previous) => ({ ...previous, [day]: event.target.value }))} data-test-subj={`bookings-calendar-hours-${day}`} />
-                </EuiFormRow>
-              ))}
-            </EuiPanel>
-          </EuiFormRow>
-          <EuiFlexGroup gutterSize="m">
-            <EuiFlexItem>
-              <EuiFormRow label={t('booking.calendars.min_kg')} isInvalid={Boolean(fieldErrors.min_kg)} error={fieldErrors.min_kg}>
-                <EuiFieldNumber min={0} value={minKg} onChange={(event) => setMinKg(event.target.value)} data-test-subj="bookings-calendar-min_kg" />
-              </EuiFormRow>
-            </EuiFlexItem>
-            <EuiFlexItem>
-              <EuiFormRow label={t('booking.calendars.max_kg')} isInvalid={Boolean(fieldErrors.max_kg)} error={fieldErrors.max_kg}>
-                <EuiFieldNumber min={0} value={maxKg} onChange={(event) => setMaxKg(event.target.value)} data-test-subj="bookings-calendar-max_kg" />
-              </EuiFormRow>
-            </EuiFlexItem>
-          </EuiFlexGroup>
-          <EuiFlexGroup gutterSize="m">
-            <EuiFlexItem>
-              <EuiFormRow label={t('booking.calendars.valid_from')} isInvalid={Boolean(fieldErrors.valid_from)} error={fieldErrors.valid_from}>
-                <EuiFieldText type="date" value={validFrom} onChange={(event) => setValidFrom(event.target.value)} data-test-subj="bookings-calendar-valid_from" />
-              </EuiFormRow>
-            </EuiFlexItem>
-            <EuiFlexItem>
-              <EuiFormRow label={t('booking.calendars.valid_to')} isInvalid={Boolean(fieldErrors.valid_to)} error={fieldErrors.valid_to}>
-                <EuiFieldText type="date" value={validTo} onChange={(event) => setValidTo(event.target.value)} data-test-subj="bookings-calendar-valid_to" />
-              </EuiFormRow>
-            </EuiFlexItem>
-          </EuiFlexGroup>
-        </EuiForm>
-        {error && <><EuiSpacer size="m" /><EuiCallOut size="s" color="danger" iconType="error" title={error} data-test-subj="bookings-calendar-error" /></>}
-      </EuiFlyoutBody>
-      <EuiFlyoutFooter>
-        <EuiFlexGroup justifyContent="flexEnd" gutterSize="s" responsive={false}>
-          <EuiFlexItem grow={false}><EuiButtonEmpty onClick={onClose} data-test-subj="bookings-calendar-close">{t('booking.close')}</EuiButtonEmpty></EuiFlexItem>
-          <EuiFlexItem grow={false}>
-            <OnlineOnly>
-              <EuiButton type="submit" form="bookings-calendar-form" fill isLoading={busy} data-test-subj="bookings-calendar-save">{t('booking.calendars.save')}</EuiButton>
-            </OnlineOnly>
-          </EuiFlexItem>
-        </EuiFlexGroup>
-      </EuiFlyoutFooter>
-    </EuiFlyout>
+    <FormDrawer title={t('booking.calendars.flyout_title', { line: `${line.code} - ${line.name}` })} onClose={onClose} footer={footer} data-test-subj="bookings-calendar-flyout">
+      <form id={CALENDAR_FORM} onSubmit={submit} noValidate>
+        <Stack gap="md">
+          {!line.capacity_t_per_8h && (
+            <Alert color="yellow" icon={<IconAlertTriangle size={18} />} title={t('booking.errors.line_capacity_missing')} data-test-subj="bookings-calendar-no-capacity" />
+          )}
+          <Switch label={t('booking.calendars.active')} checked={active} onChange={(event) => setActive(event.currentTarget.checked)} data-test-subj="bookings-calendar-active" />
+          <TextInput
+            label={t('booking.calendars.slot_minutes')}
+            inputMode="numeric"
+            value={minutes}
+            onChange={(event) => setMinutes(event.currentTarget.value)}
+            error={fieldErrors.slot_minutes}
+            data-test-subj="bookings-calendar-slot_minutes"
+          />
+          <Input.Wrapper label={t('booking.calendars.hours')} description={t('booking.calendars.hours_help')} error={fieldErrors.weekly_hours}>
+            <Paper bg="var(--app-page)" p="xs" mt={4}>
+              <Stack gap={6}>
+                {WEEKDAYS.map((day) => (
+                  <Group key={day} gap="sm" wrap="nowrap">
+                    <Text size="sm" w="7rem">{t(`booking.weekdays.${day}`)}</Text>
+                    <TextInput
+                      flex={1}
+                      aria-label={t(`booking.weekdays.${day}`)}
+                      placeholder="08:00-12:00, 14:00-18:00"
+                      value={hours[day]}
+                      onChange={(event) => {
+                        const value = event.currentTarget.value
+                        setHours((previous) => ({ ...previous, [day]: value }))
+                      }}
+                      data-test-subj={`bookings-calendar-hours-${day}`}
+                    />
+                  </Group>
+                ))}
+              </Stack>
+            </Paper>
+          </Input.Wrapper>
+          <SimpleGrid cols={{ base: 1, xs: 2 }} spacing="md">
+            <DecimalInput label={t('booking.calendars.min_kg')} unit="kg" value={minKg} onChange={setMinKg} error={fieldErrors.min_kg} data-test-subj="bookings-calendar-min_kg" />
+            <DecimalInput label={t('booking.calendars.max_kg')} unit="kg" value={maxKg} onChange={setMaxKg} error={fieldErrors.max_kg} data-test-subj="bookings-calendar-max_kg" />
+            <DateField label={t('booking.calendars.valid_from')} value={validFrom} onChange={setValidFrom} error={fieldErrors.valid_from} data-test-subj="bookings-calendar-valid_from" />
+            <DateField label={t('booking.calendars.valid_to')} value={validTo} onChange={setValidTo} error={fieldErrors.valid_to} data-test-subj="bookings-calendar-valid_to" />
+          </SimpleGrid>
+          <ErrorAlert error={error} data-test-subj="bookings-calendar-error" />
+        </Stack>
+      </form>
+    </FormDrawer>
   )
 }
 
-// a <input type="datetime-local"> value ("2026-11-29T08:00") as an ISO instant of the mill (the
-// server reads a naive time as the mill's)
+// a <input type="datetime-local"> value ("2026-11-29T08:00") as a time of the mill (the server
+// reads a naive time as the mill's)
 const localInput = (value) => (value ? `${value}:00` : '')
 
 function Closures({ calendars, closures, onChanged }) {
@@ -265,58 +241,46 @@ function Closures({ calendars, closures, onChanged }) {
 
   const lineOf = (id) => calendars.find((calendar) => calendar.id === id)
   const columns = [
-    { name: t('booking.fields.line'), render: (row) => (row.calendar_id ? `${lineOf(row.calendar_id)?.line_code ?? ''}` : t('booking.closures.all_lines')) },
+    { id: 'line', name: t('booking.fields.line'), render: (row) => (row.calendar_id ? `${lineOf(row.calendar_id)?.line_code ?? ''}` : t('booking.closures.all_lines')) },
     { field: 'starts_at', name: t('booking.closures.starts_at'), render: (value) => formatDateTime(value) },
     { field: 'ends_at', name: t('booking.closures.ends_at'), render: (value) => formatDateTime(value) },
     { field: 'reason', name: t('booking.closures.reason'), render: (value) => value || '—' },
     {
+      id: 'delete',
       name: '',
       render: (row) => (
         <OnlineOnly showReason={false}>
-          <EuiButtonIcon iconType="trash" color="danger" aria-label={t('booking.closures.delete')} onClick={() => remove(row)} data-test-subj={`bookings-closure-delete-${row.id}`} />
+          <ActionIcon variant="subtle" color="red" aria-label={t('booking.closures.delete')} onClick={() => remove(row)} data-test-subj={`bookings-closure-delete-${row.id}`}>
+            <IconTrash size={18} />
+          </ActionIcon>
         </OnlineOnly>
       ),
     },
   ]
 
   return (
-    <div data-test-subj="bookings-closures">
-      <EuiTitle size="xs"><h3>{t('booking.closures.title')}</h3></EuiTitle>
-      <EuiSpacer size="s" />
-      <EuiForm component="form" onSubmit={add}>
-        <EuiFlexGroup gutterSize="m" alignItems="flexEnd" wrap>
-          <EuiFlexItem grow={false}>
-            <EuiFormRow label={t('booking.fields.line')}>
-              <EuiSelect value={calendarId} onChange={(event) => setCalendarId(event.target.value)} data-test-subj="bookings-closure-calendar"
-                options={[{ value: '', text: t('booking.closures.all_lines') }, ...calendars.map((calendar) => ({ value: String(calendar.id), text: `${calendar.line_code} - ${calendar.line_name}` }))]} />
-            </EuiFormRow>
-          </EuiFlexItem>
-          <EuiFlexItem grow={false}>
-            <EuiFormRow label={t('booking.closures.starts_at')}>
-              <EuiFieldText type="datetime-local" value={startsAt} onChange={(event) => setStartsAt(event.target.value)} data-test-subj="bookings-closure-starts" />
-            </EuiFormRow>
-          </EuiFlexItem>
-          <EuiFlexItem grow={false}>
-            <EuiFormRow label={t('booking.closures.ends_at')}>
-              <EuiFieldText type="datetime-local" value={endsAt} onChange={(event) => setEndsAt(event.target.value)} data-test-subj="bookings-closure-ends" />
-            </EuiFormRow>
-          </EuiFlexItem>
-          <EuiFlexItem>
-            <EuiFormRow label={t('booking.closures.reason')}>
-              <EuiFieldText maxLength={200} value={reason} onChange={(event) => setReason(event.target.value)} data-test-subj="bookings-closure-reason" />
-            </EuiFormRow>
-          </EuiFlexItem>
-          <EuiFlexItem grow={false}>
-            <OnlineOnly>
-              <EuiButton type="submit" isLoading={busy} isDisabled={!startsAt || !endsAt} data-test-subj="bookings-closure-add">{t('booking.closures.add')}</EuiButton>
-            </OnlineOnly>
-          </EuiFlexItem>
-        </EuiFlexGroup>
-      </EuiForm>
-      {warning && <><EuiSpacer size="s" /><EuiCallOut size="s" color="warning" iconType="warning" title={t('booking.warnings.closure_has_bookings', { count: warning.count })} data-test-subj="bookings-closure-warning" /></>}
-      {error && <><EuiSpacer size="s" /><EuiCallOut size="s" color="danger" iconType="error" title={error} data-test-subj="bookings-closure-error" /></>}
-      <EuiSpacer size="s" />
-      <EuiBasicTable items={closures} columns={columns} noItemsMessage={t('booking.closures.empty')} rowProps={(row) => ({ 'data-test-subj': `bookings-closure-row-${row.id}` })} />
-    </div>
+    <Stack gap="xs" data-test-subj="bookings-closures">
+      <Title order={3} size="h5">{t('booking.closures.title')}</Title>
+      <form onSubmit={add} noValidate>
+        <Group gap="sm" align="flex-end" wrap="wrap">
+          <NativeSelect
+            label={t('booking.fields.line')}
+            value={calendarId}
+            onChange={(event) => setCalendarId(event.currentTarget.value)}
+            data={[{ value: '', label: t('booking.closures.all_lines') }, ...calendars.map((calendar) => ({ value: String(calendar.id), label: `${calendar.line_code} - ${calendar.line_name}` }))]}
+            data-test-subj="bookings-closure-calendar"
+          />
+          <DateField withTime label={t('booking.closures.starts_at')} value={startsAt} onChange={setStartsAt} data-test-subj="bookings-closure-starts" />
+          <DateField withTime label={t('booking.closures.ends_at')} value={endsAt} onChange={setEndsAt} data-test-subj="bookings-closure-ends" />
+          <TextInput flex="1 1 12rem" label={t('booking.closures.reason')} maxLength={200} value={reason} onChange={(event) => setReason(event.currentTarget.value)} data-test-subj="bookings-closure-reason" />
+          <OnlineOnly>
+            <Button type="submit" variant="default" loading={busy} disabled={!startsAt || !endsAt} data-test-subj="bookings-closure-add">{t('booking.closures.add')}</Button>
+          </OnlineOnly>
+        </Group>
+      </form>
+      {warning && <Alert color="yellow" icon={<IconAlertTriangle size={18} />} title={t('booking.warnings.closure_has_bookings', { count: warning.count })} data-test-subj="bookings-closure-warning" />}
+      <ErrorAlert error={error} data-test-subj="bookings-closure-error" />
+      <DataTable items={closures} columns={columns} searchable={false} noItemsMessage={t('booking.closures.empty')} rowProps={(row) => ({ 'data-test-subj': `bookings-closure-row-${row.id}` })} />
+    </Stack>
   )
 }

@@ -1,0 +1,31 @@
+{
+  "receipts": {
+    "action": "Receipt",
+    "action_description": "Print the delivery receipt with QR code and PIN",
+    "title": "Delivery receipt",
+    "weighing": "Customer {{customer}} · net {{net}}",
+    "format": "Format",
+    "format_t80": "Thermal 80 mm",
+    "format_t58": "Thermal 58 mm",
+    "format_a4": "A4",
+    "copy": "Copy",
+    "copy_customer": "Customer copy (with PIN)",
+    "copy_mill": "Mill copy (no PIN)",
+    "copy_customer_help": "Issues a new PIN: the one of an earlier print stops working.",
+    "copy_mill_help": "For the archive, with the grower's signature. The PIN does not change.",
+    "auto_open": "Open the receipt after every manual weighing",
+    "print": "Print receipt",
+    "reprint": "Reprint",
+    "close": "Close",
+    "print_failed": "The receipt could not be printed",
+    "printed_title": "Receipt no. {{number}} – campaign {{campaign}}",
+    "number_label": "Number {{number}}",
+    "pin_label": "PIN:",
+    "pin_help": "The customer uses it to see the batch behind the QR code.",
+    "pin_unchanged": "Mill copy: the customer's PIN does not change.",
+    "toast_title": "Weighing recorded: print the receipt?",
+    "toast_print": "Print receipt",
+    "reprint_title": "Customer changed: the QR of the receipt already printed no longer works.",
+    "reprint_customer": "Reprint the customer copy"
+  }
+}

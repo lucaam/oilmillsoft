@@ -1,47 +1,24 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import {
-  EuiButton,
-  EuiCallOut,
-  EuiCheckboxGroup,
-  EuiDescribedFormGroup,
-  EuiFieldNumber,
-  EuiFieldText,
-  EuiForm,
-  EuiFormRow,
-  EuiPanel,
-  EuiSelect,
-  EuiSkeletonText,
-  EuiSpacer,
-  EuiText,
-  EuiTitle,
-} from '@elastic/eui'
+import { Button, Checkbox, Group, NativeSelect, Paper, Skeleton, Stack, Text, TextInput, Title } from '@mantine/core'
+import { IconLock, IconRefresh } from '@tabler/icons-react'
 import { can } from '../../capabilities'
-import useLayoutMode, { TOUCH_TARGET } from '../../hooks/useLayoutMode'
 import { apiFetch } from '../../lib/api'
 import { formatDateTime, millToday } from '../../lib/format'
 import { useOnlineOnly } from '../../offline/OnlineOnly'
+import { DateField, ErrorAlert, notify } from '../../ui'
 import { POINTS, paths, qualityErrorText } from './qualityApi'
 
-// The `quality` section of the administrative rules (docs/specs/parere-ondata-g.md §0 G0-3, §1.3
-// "Politiche"): the analysis a classification requires (`classification_analysis_required`:
-// block for extra vergine and vergine; `..._lampante`: confirm with a reason), a sample taken
-// before a later load (`analysis_sample_after_last_load`), a sample of a partita for a tank with
-// other loads (`analysis_representativeness`) and a chemical parameter missing
-// (`analysis_parameters_required`: block or confirm), the age of an analysis that warns
-// (`analysis_max_age_days`, empty: never), the checks of the laboratory's accreditation and of the
-// panel's recognition (warn or confirm), the "a freddo" suggestion on the T0A/T0B drafts
-// (`cold_flag_mode`), the points whose readings count (`cold_temperature_points`, checkboxes
-// `policy-quality-cold-temperature-points-<point>`; none ticked: every reading), the retention of
-// the documents, and the mill's "Dichiarazione a freddo"
-// (presented on, reference, withdrawn on: DM 8077/2009 art. 8). `policy-quality-<field>`,
-// `policy-quality-save`. Owner: WG-Q.
-// Contract: { user, onSaved }
-//   it reads GET /admin-policy/quality/ (STAFF) and saves with PATCH (can(user, 'quality.policy'),
-//   ADMINS; read-only otherwise), through lib/api.js, with its own loading, error and saved
-//   states; 400 `invalid_policy` with `errors: {field: message}` shows each message on its field;
-//   onSaved()  after a PATCH the server accepted.
-// The PATCH sends only the fields that changed (the audit says what changed).
+// The `quality` section of the administrative rules: the analysis a classification requires
+// (block or confirm with a reason), a sample taken before a later load, a sample of a partita for
+// a tank with other loads, a chemical parameter missing, the age of an analysis that warns
+// (empty: never), the checks of the laboratory's accreditation and of the panel's recognition,
+// the "a freddo" suggestion on the T0A/T0B drafts, the points whose readings count (none ticked:
+// every reading), the retention of the documents and the mill's "Dichiarazione a freddo"
+// (presented on, reference, withdrawn on: DM 8077/2009 art. 8).
+// Read by GET /admin-policy/quality/ (STAFF), saved with a PATCH of the fields that changed by
+// can(user, 'quality.policy') (ADMINS); read-only otherwise. 400 `invalid_policy` with
+// `errors: {field: message}` shows each message on its field. onSaved() after a saved PATCH.
 const SELECTS = Object.freeze({
   classification_analysis_required: ['block', 'confirm'],
   classification_analysis_required_lampante: ['block', 'confirm'],
@@ -94,9 +71,18 @@ const fieldError = (errors, field) => {
   return Array.isArray(value) ? value.join(' ') : String(value)
 }
 
+function Section({ title, description, children }) {
+  return (
+    <Stack gap="xs">
+      <Title order={3} size="h5">{title}</Title>
+      {description && <Text size="sm" c="dimmed">{description}</Text>}
+      {children}
+    </Stack>
+  )
+}
+
 export default function QualityPolicyPanel({ user, onSaved }) {
   const { t } = useTranslation()
-  const { touch } = useLayoutMode()
   const offline = useOnlineOnly()
   const editable = can(user, 'quality.policy')
   const [policy, setPolicy] = useState(null)
@@ -105,9 +91,7 @@ export default function QualityPolicyPanel({ user, onSaved }) {
   const [busy, setBusy] = useState(false)
   const [saveError, setSaveError] = useState(null)
   const [fieldErrors, setFieldErrors] = useState({})
-  const [saved, setSaved] = useState(false)
   const busyRef = useRef(false)
-  const target = touch ? TOUCH_TARGET : undefined
 
   const load = useCallback(async (signal) => {
     setLoadError(null)
@@ -130,7 +114,6 @@ export default function QualityPolicyPanel({ user, onSaved }) {
   const set = (field) => (value) => {
     setForm((previous) => ({ ...previous, [field]: value }))
     setFieldErrors((previous) => ({ ...previous, [field]: null }))
-    setSaved(false)
     setSaveError(null)
   }
 
@@ -148,7 +131,7 @@ export default function QualityPolicyPanel({ user, onSaved }) {
       const data = await apiFetch(paths.policy, { method: 'PATCH', body: changes })
       setPolicy(data)
       setForm(pick(data))
-      setSaved(true)
+      notify.success(t('quality.policy.saved'), null, { 'data-test-subj': 'policy-quality-saved' })
       onSaved?.()
     } catch (failure) {
       const errors = failure?.data?.errors
@@ -161,108 +144,100 @@ export default function QualityPolicyPanel({ user, onSaved }) {
   }
 
   const disabled = !editable || busy
-  const row = (field, control) => (
-    <EuiFormRow key={field} label={t(`quality.policy.fields.${field}`)} helpText={t(`quality.policy.help.${field}`)} fullWidth
-      isInvalid={Boolean(fieldError(fieldErrors, field))} error={fieldError(fieldErrors, field) ?? undefined}>
-      {control}
-    </EuiFormRow>
+  const field = (name) => ({
+    label: t(`quality.policy.fields.${name}`),
+    description: t(`quality.policy.help.${name}`),
+    error: fieldError(fieldErrors, name),
+    disabled,
+    'data-test-subj': SUBJ(name),
+  })
+  const select = (name) => (
+    <NativeSelect key={name} {...field(name)} value={form[name]} onChange={(event) => set(name)(event.currentTarget.value)}
+      data={SELECTS[name].map((value) => ({ value, label: t(`quality.policy.values.${value}`) }))} />
   )
-  const select = (field) => row(field, (
-    <EuiSelect fullWidth value={form[field]} onChange={(event) => set(field)(event.target.value)} disabled={disabled}
-      options={SELECTS[field].map((value) => ({ value, text: t(`quality.policy.values.${value}`) }))} data-test-subj={SUBJ(field)} />
-  ))
-  const number = (field, min, max) => row(field, (
-    <EuiFieldNumber fullWidth min={min} max={max} step={1} value={form[field]} onChange={(event) => set(field)(event.target.value)}
-      disabled={disabled} data-test-subj={SUBJ(field)} />
-  ))
-  const day = (field) => row(field, (
-    <EuiFieldText fullWidth type="date" max={millToday()} value={form[field]} onChange={(event) => set(field)(event.target.value)}
-      disabled={disabled} data-test-subj={SUBJ(field)} />
-  ))
+  const number = (name, min, max) => (
+    <TextInput key={name} {...field(name)} type="number" min={min} max={max} step={1} value={form[name]} onChange={(event) => set(name)(event.currentTarget.value)} />
+  )
+  const day = (name) => <DateField key={name} {...field(name)} max={millToday()} value={form[name]} onChange={set(name)} />
   // a list of codes: none ticked is every one (the help says it)
-  const list = (field, labelKey) => row(field, (
-    <EuiCheckboxGroup disabled={disabled} data-test-subj={SUBJ(field)}
-      options={LISTS[field].map((code) => ({ id: `${SUBJ(field)}-${code}`, label: t(`${labelKey}.${code}`), 'data-test-subj': `${SUBJ(field)}-${code.replaceAll('_', '-')}` }))}
-      idToSelectedMap={Object.fromEntries(LISTS[field].map((code) => [`${SUBJ(field)}-${code}`, form[field].includes(code)]))}
-      onChange={(id) => {
-        const code = id.slice(SUBJ(field).length + 1)
-        set(field)(form[field].includes(code) ? form[field].filter((item) => item !== code) : ordered(field, [...form[field], code]))
-      }} />
-  ))
+  const list = (name, labelKey) => {
+    const { disabled: off, ...props } = field(name)
+    return (
+      <Checkbox.Group key={name} {...props} value={form[name]} onChange={(values) => set(name)(ordered(name, values))}>
+        <Stack gap={6} mt={4}>
+          {LISTS[name].map((code) => (
+            <Checkbox key={code} value={code} label={t(`${labelKey}.${code}`)} disabled={off} data-test-subj={`${SUBJ(name)}-${code.replaceAll('_', '-')}`} />
+          ))}
+        </Stack>
+      </Checkbox.Group>
+    )
+  }
 
   return (
-    <EuiPanel hasBorder data-test-subj="policy-quality">
-      <EuiTitle size="s"><h2>{t('quality.policy.title')}</h2></EuiTitle>
-      <EuiSpacer size="xs" />
-      <EuiText size="s" color="subdued"><p>{t('quality.policy.description')}</p></EuiText>
-      <EuiSpacer size="m" />
-      {loadError && (
-        <EuiCallOut color="danger" iconType="error" size="s" title={loadError} data-test-subj="policy-quality-error">
-          <EuiButton size="s" color="danger" iconType="refresh" onClick={() => load()} css={target} data-test-subj="policy-quality-retry">{t('quality.retry')}</EuiButton>
-        </EuiCallOut>
-      )}
-      {!form && !loadError && <EuiSkeletonText lines={4} data-test-subj="policy-quality-loading" />}
-      {form && (
-        <EuiForm component="form" onSubmit={save} noValidate>
-          {!editable && (
-            <>
-              <EuiCallOut size="s" iconType="lock" title={t('quality.policy.read_only')} data-test-subj="policy-quality-readonly" />
-              <EuiSpacer size="m" />
-            </>
-          )}
-          <EuiDescribedFormGroup fullWidth title={<h3>{t('quality.policy.analysis_title')}</h3>} description={t('quality.policy.analysis_help')}>
-            {select('classification_analysis_required')}
-            {select('classification_analysis_required_lampante')}
-            {select('analysis_sample_after_last_load')}
-            {select('analysis_representativeness')}
-            {select('analysis_parameters_required')}
-            {number('analysis_max_age_days', 1, 730)}
-          </EuiDescribedFormGroup>
-          <EuiDescribedFormGroup fullWidth title={<h3>{t('quality.policy.checks_title')}</h3>} description={t('quality.policy.checks_help')}>
-            {select('lab_accreditation_check')}
-            {select('panel_recognition_check')}
-          </EuiDescribedFormGroup>
-          <EuiDescribedFormGroup fullWidth title={<h3>{t('quality.policy.cold_title')}</h3>} description={t('quality.policy.cold_help')}>
-            {select('cold_flag_mode')}
-            {list('cold_temperature_points', 'quality.points')}
-            {day('cold_declaration_submitted_on')}
-            {row('cold_declaration_ref', (
-              <EuiFieldText fullWidth maxLength={60} value={form.cold_declaration_ref} onChange={(event) => set('cold_declaration_ref')(event.target.value)}
-                disabled={disabled} data-test-subj={SUBJ('cold_declaration_ref')} />
-            ))}
-            {day('cold_declaration_withdrawn_on')}
-          </EuiDescribedFormGroup>
-          <EuiDescribedFormGroup fullWidth title={<h3>{t('quality.policy.retention_title')}</h3>} description={t('quality.policy.retention_help')}>
-            {number('quality_document_retention_years', 1, 30)}
-          </EuiDescribedFormGroup>
-          {saveError && (
-            <>
-              <EuiCallOut color="danger" iconType="error" size="s" title={saveError} data-test-subj="policy-quality-save-error" />
-              <EuiSpacer size="s" />
-            </>
-          )}
-          {saved && (
-            <>
-              <EuiCallOut color="success" iconType="check" size="s" title={t('quality.policy.saved')} data-test-subj="policy-quality-saved" />
-              <EuiSpacer size="s" />
-            </>
-          )}
-          {policy?.updated_at && (
-            <EuiText size="xs" color="subdued" data-test-subj="policy-quality-updated">
-              <p>{t('quality.policy.updated', { date: formatDateTime(policy.updated_at), user: policy.updated_by_username || '—' })}</p>
-            </EuiText>
-          )}
-          {editable && (
-            <>
-              <EuiSpacer size="m" />
-              <EuiButton type="submit" fill isLoading={busy} isDisabled={!dirty || offline.disabled} css={target} data-test-subj="policy-quality-save">
-                {t('quality.policy.save')}
-              </EuiButton>
-              {offline.reason && <EuiText size="xs" color="subdued"><p>{offline.reason}</p></EuiText>}
-            </>
-          )}
-        </EuiForm>
-      )}
-    </EuiPanel>
+    <Paper withBorder p="lg" data-test-subj="policy-quality">
+      <Stack gap="md">
+        <div>
+          <Title order={2} size="h4">{t('quality.policy.title')}</Title>
+          <Text size="sm" c="dimmed">{t('quality.policy.description')}</Text>
+        </div>
+        {loadError && (
+          <ErrorAlert error={loadError} data-test-subj="policy-quality-error">
+            <Button mt="xs" size="xs" variant="outline" color="red" leftSection={<IconRefresh size={14} />} onClick={() => load()} data-test-subj="policy-quality-retry">
+              {t('quality.retry')}
+            </Button>
+          </ErrorAlert>
+        )}
+        {!form && !loadError && <Skeleton height={160} data-test-subj="policy-quality-loading" />}
+        {form && (
+          <form onSubmit={save} noValidate>
+            <Stack gap="lg">
+              {!editable && (
+                <Group gap="xs" data-test-subj="policy-quality-readonly">
+                  <IconLock size={16} aria-hidden />
+                  <Text size="sm">{t('quality.policy.read_only')}</Text>
+                </Group>
+              )}
+              <Section title={t('quality.policy.analysis_title')} description={t('quality.policy.analysis_help')}>
+                {select('classification_analysis_required')}
+                {select('classification_analysis_required_lampante')}
+                {select('analysis_sample_after_last_load')}
+                {select('analysis_representativeness')}
+                {select('analysis_parameters_required')}
+                {number('analysis_max_age_days', 1, 730)}
+              </Section>
+              <Section title={t('quality.policy.checks_title')} description={t('quality.policy.checks_help')}>
+                {select('lab_accreditation_check')}
+                {select('panel_recognition_check')}
+              </Section>
+              <Section title={t('quality.policy.cold_title')} description={t('quality.policy.cold_help')}>
+                {select('cold_flag_mode')}
+                {list('cold_temperature_points', 'quality.points')}
+                {day('cold_declaration_submitted_on')}
+                <TextInput {...field('cold_declaration_ref')} maxLength={60} value={form.cold_declaration_ref}
+                  onChange={(event) => set('cold_declaration_ref')(event.currentTarget.value)} />
+                {day('cold_declaration_withdrawn_on')}
+              </Section>
+              <Section title={t('quality.policy.retention_title')} description={t('quality.policy.retention_help')}>
+                {number('quality_document_retention_years', 1, 30)}
+              </Section>
+              <ErrorAlert error={saveError} data-test-subj="policy-quality-save-error" />
+              {policy?.updated_at && (
+                <Text size="xs" c="dimmed" data-test-subj="policy-quality-updated">
+                  {t('quality.policy.updated', { date: formatDateTime(policy.updated_at), user: policy.updated_by_username || '—' })}
+                </Text>
+              )}
+              {editable && (
+                <Stack gap={4} align="flex-start">
+                  <Button type="submit" loading={busy} disabled={!dirty || offline.disabled} data-test-subj="policy-quality-save">
+                    {t('quality.policy.save')}
+                  </Button>
+                  {offline.reason && <Text size="xs" c="dimmed">{offline.reason}</Text>}
+                </Stack>
+              )}
+            </Stack>
+          </form>
+        )}
+      </Stack>
+    </Paper>
   )
 }

@@ -1,0 +1,34 @@
+{
+  "login": {
+    "title": "Sign in",
+    "first_run": "First run: create the first user, who becomes the superuser.",
+    "prompt": "Sign in with your credentials",
+    "sso": "Sign in with SSO",
+    "password_new": "Password (at least 8 characters)",
+    "wait": "Please wait...",
+    "submit": "Log in",
+    "create_first": "Create the first user",
+    "back_to_sso": "Back to SSO sign-in",
+    "local": "Sign in with a local account",
+    "failed": "Sign-in failed",
+    "setup_code": "Setup code",
+    "setup_code_help": "Printed by the backend at startup: docker compose logs backend",
+    "sso_error_title": "SSO sign-in failed",
+    "sso_errors": {
+      "not_configured": "SSO is not configured: ask the administrator.",
+      "provider_unreachable": "The SSO provider does not answer: try again shortly.",
+      "provider_error": "The SSO provider did not complete the sign-in: try again.",
+      "state_invalid": "The sign-in request expired or is not valid: try again.",
+      "token_invalid": "The SSO provider sent an invalid token: access denied.",
+      "account_disabled": "Your account is disabled: ask the administrator.",
+      "no_role": "Your SSO account has no role in OilMill: ask the administrator to add you to a group.",
+      "email_in_use": "An OilMill account already uses this email and cannot be linked from here: ask the administrator.",
+      "not_provisioned": "Your SSO account is not enabled in OilMill: ask the administrator.",
+      "link_expired": "The link expired: sign in with SSO again.",
+      "wrong_password": "Wrong password.",
+      "too_many_attempts": "Too many attempts: try again later.",
+      "unknown": "SSO sign-in failed: try again.",
+      "insecure_provider": "The SSO provider must use https: ask the administrator."
+    }
+  }
+}

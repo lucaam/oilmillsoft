@@ -1,4 +1,4 @@
-// The customer form's model (docs/specs/fase-2-ux-offline.md WP7): the empty form, the form of
+// The customer form's model: the empty form, the form of
 // an existing customer, the client-side rules (the same the backend applies, so a wrong tax
 // code or phone never leaves the page) and the request body. Pure functions: the form, the
 // cells of the table and the outbox editor share them.
@@ -18,8 +18,8 @@ export const emptyForm = Object.freeze({
   residence: '',
   city: '', postal_code: '', province: '', comune_code: '', country_code: 'IT',
   badge: '', conferitore: '', is_member: false,
-  // WH-P: an olive trader (commerciante di olive) whose deliveries need the time of the first
-  // acquisition from the growers (DM MASAF 18/9/2024); read and written by the STAFF
+  // an olive trader, whose deliveries need the time of the first acquisition from the growers
+  // (DM MASAF 18/9/2024); read and written by the STAFF
   is_olive_trader: false,
 })
 

@@ -17,7 +17,7 @@ test.describe('Impostazioni', () => {
     const sent = response.request().postDataJSON()
     expect(typeof sent.member_price_per_kg).toBe('string')
     expect(typeof sent.milling_capacity).toBe('number')
-    await expect(page.locator('.euiToast')).toContainText(/Impostazioni operative salvate|Operational settings saved/)
+    await expect(page.locator('[data-test-subj="toast"]')).toContainText(/Impostazioni operative salvate|Operational settings saved/)
   })
 
   test('un campo lasciato vuoto non diventa zero', async ({ page }) => {
@@ -31,9 +31,58 @@ test.describe('Impostazioni', () => {
     const saveResponse = page.waitForResponse((resp) => resp.url().includes('/api/v1/app-settings/') && resp.request().method() === 'PATCH')
     await page.locator('[data-test-subj="settings-operational-save"]').click()
     expect((await saveResponse).status()).toBe(400)
-    await expect(page.locator('body')).toContainText('member_price_per_kg')
+    // the server's refusal under its field
+    await expect(price).toHaveAttribute('aria-invalid', 'true')
+    await expect(page.locator('[data-test-subj="settings-operational-error"]')).toBeVisible()
     const after = await (await page.request.get('/api/v1/app-settings/')).json()
     expect(after.member_price_per_kg).toBe(stored.member_price_per_kg)
+  })
+})
+
+test.describe('Impostazioni: marchio', () => {
+  test("un amministratore rinomina il frantoio dalle impostazioni e la barra lo mostra", async ({ page }) => {
+    await loginAs(page, 'admin')
+    const stored = await (await page.request.get('/api/v1/app-settings/')).json()
+    const millName = `Frantoio E2E ${Date.now().toString().slice(-6)}`
+    try {
+      await page.goto('/settings')
+      const name = page.locator('[data-test-subj="admin-mill-name"]')
+      await expect(name).toHaveValue(stored.mill_name)
+      await name.fill(millName)
+      const saved = page.waitForResponse((response) => response.url().includes('/api/v1/app-settings/') && response.request().method() === 'PATCH')
+      await page.locator('[data-test-subj="admin-branding-save"]').click()
+      expect((await saved).status()).toBe(200)
+      await expect(page.locator('[data-test-subj="shell-brand"]')).toContainText(millName)
+    } finally {
+      const restored = await page.request.patch('/api/v1/app-settings/', { data: { mill_name: stored.mill_name }, headers: await csrfHeaders(page.request) })
+      expect(restored.ok(), 'restore the mill name').toBeTruthy()
+    }
+  })
+})
+
+test.describe('Impostazioni: colori del marchio', () => {
+  test("un amministratore cambia il primario: l'avviso di contrasto, il salvataggio e il tema che lo usa", async ({ page }) => {
+    await loginAs(page, 'admin')
+    const stored = await (await page.request.get('/api/v1/app-settings/')).json()
+    try {
+      await page.goto('/settings')
+      const primary = page.locator('[data-test-subj="branding-color-primary"]')
+      await primary.fill('#888888')
+      await expect(page.locator('[data-test-subj="branding-contrast-warning"]')).toBeVisible()
+      await primary.fill('#7a3e10')
+      await expect(page.locator('[data-test-subj="branding-contrast-warning"]')).toHaveCount(0)
+      const saved = page.waitForResponse((response) => response.url().includes('/api/v1/app-settings/') && response.request().method() === 'PATCH')
+      await page.locator('[data-test-subj="admin-branding-save"]').click()
+      const response = await saved
+      expect(response.status()).toBe(200)
+      expect(response.request().postDataJSON()).toMatchObject({ brand_color_primary: '#7a3e10' })
+      expect((await response.json()).brand_colors).toMatchObject({ primary: '#7a3e10' })
+      // the shell reloads the branding and the theme takes the colour
+      await expect.poll(() => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--mantine-color-brand-6').trim())).toBe('#7a3e10')
+    } finally {
+      const restored = await page.request.patch('/api/v1/app-settings/', { data: { brand_color_primary: stored.brand_color_primary ?? '' }, headers: await csrfHeaders(page.request) })
+      expect(restored.ok(), 'restore the primary colour').toBeTruthy()
+    }
   })
 })
 
@@ -56,7 +105,7 @@ test.describe('H3: Tara per cassetta', () => {
         const saveResp = page.waitForResponse((r) => r.url().includes('/api/v1/weighing-settings/') && r.request().method() === 'PATCH')
         await page.locator('[data-test-subj="settings-weighing-save"]').click()
         expect((await saveResp).status()).toBe(200)
-        await expect(page.locator('.euiToast')).toContainText(/salvate|saved/i)
+        await expect(page.locator('[data-test-subj="toast"]')).toContainText(/salvate|saved/i)
       })
 
       await test.step('Weighing preview uses 6.000 per crate', async () => {
@@ -129,7 +178,7 @@ test.describe('E8: undo delle impostazioni', () => {
         const saveResp = page.waitForResponse((r) => r.url().includes('/api/v1/app-settings/') && r.request().method() === 'PATCH')
         await page.locator('[data-test-subj="settings-operational-save"]').click()
         expect((await saveResp).status()).toBe(200)
-        await expect(page.locator('.euiToast')).toContainText(/salvate|saved/i)
+        await expect(page.locator('[data-test-subj="toast"]')).toContainText(/salvate|saved/i)
       })
 
       await test.step('Undo restores the previous milling_capacity', async () => {

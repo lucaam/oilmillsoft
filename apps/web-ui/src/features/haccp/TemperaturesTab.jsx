@@ -1,30 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import {
-  EuiBadge,
-  EuiBasicTable,
-  EuiCallOut,
-  EuiFieldText,
-  EuiFlexGroup,
-  EuiFlexItem,
-  EuiFormRow,
-  EuiHorizontalRule,
-  EuiSkeletonText,
-  EuiSpacer,
-  EuiText,
-  EuiTitle,
-} from '@elastic/eui'
+import { Box, Divider, Group, Skeleton, Stack, Text, Title } from '@mantine/core'
 import { apiFetch, onDataChanged } from '../../lib/api'
 import { formatDateTime } from '../../lib/format'
-import { ENTRIES_PATH, OUTCOME_COLORS, POLICY_PATH, TEMPERATURES_PATH, celsiusText, errorText, loadRegisters } from './haccpApi'
+import { DataTable, DateField, ErrorAlert, Notice, StatusBadge } from '../../ui'
+import { ENTRIES_PATH, OUTCOME_TONES, POLICY_PATH, TEMPERATURES_PATH, celsiusText, errorText, loadRegisters } from './haccpApi'
 
-// The tab "Temperature" (parere-ondata-g.md §4.2): the paste in the malaxer and the other points
-// of the millings (`haccp-temperatures-table`, rows `haccp-temperature-row-<id>`, read only: the
-// readings are WG-Q's, recorded on the queue or by the probes), the "a freddo" limit in force
-// (`haccp-cold-limit`, strict: a reading at the limit is not "a freddo") and, below, the storage
-// room's entries of the `temperature` register (`haccp-room-table`) with the mill's own thresholds
-// (`haccp-room-thresholds`, no legal value), or `haccp-room-inactive` while the register is off.
-// Props: { user }
+// The paste in the malaxer and the other points of the millings (read only: recorded on the queue
+// or by the probes), the "a freddo" limit in force (strict: a reading at the limit is not "a
+// freddo") and the storage room's entries with the mill's own thresholds (no legal value).
 export default function TemperaturesTab() {
   const { t } = useTranslation()
   const [readings, setReadings] = useState(null)
@@ -68,8 +52,8 @@ export default function TemperaturesTab() {
     }
   }, [load])
 
-  if (error && !readings) return <EuiCallOut color="danger" iconType="error" title={error} data-test-subj="haccp-temperatures-error" />
-  if (!readings) return <EuiSkeletonText lines={6} />
+  if (error && !readings) return <ErrorAlert error={error} data-test-subj="haccp-temperatures-error" />
+  if (!readings) return <Stack gap="xs">{[0, 1, 2, 3, 4, 5].map((row) => <Skeleton key={row} height={14} radius="sm" />)}</Stack>
 
   const columns = [
     { field: 'measured_at', name: t('haccp.temperatures.columns.measured_at'), render: (value) => formatDateTime(value) },
@@ -82,8 +66,9 @@ export default function TemperaturesTab() {
     {
       field: 'celsius',
       name: t('haccp.temperatures.columns.celsius'),
+      align: 'right',
       render: (value, reading) => (
-        <EuiBadge color={reading.at_or_above_cold_limit ? 'warning' : 'hollow'} data-test-subj="haccp-temperature-value">{celsiusText(value)}</EuiBadge>
+        <StatusBadge tone={reading.at_or_above_cold_limit ? 'warning' : 'neutral'} data-test-subj="haccp-temperature-value">{celsiusText(value)}</StatusBadge>
       ),
     },
     { field: 'source', name: t('haccp.temperatures.columns.source'), render: (source) => t(`haccp.temperatures.sources.${source}`, { defaultValue: source }) },
@@ -91,69 +76,48 @@ export default function TemperaturesTab() {
   const roomColumns = [
     { field: 'occurred_at', name: t('haccp.entries.columns.occurred_at'), render: (value) => formatDateTime(value) },
     { field: 'area', name: t('haccp.area.temperature') },
-    { name: t('haccp.temperatures.columns.celsius'), render: (entry) => celsiusText(entry.values?.celsius) },
+    { name: t('haccp.temperatures.columns.celsius'), align: 'right', render: (entry) => celsiusText(entry.values?.celsius) },
     {
       field: 'outcome',
       name: t('haccp.entries.columns.outcome'),
-      render: (outcome) => (outcome ? <EuiBadge color={OUTCOME_COLORS[outcome] ?? 'hollow'}>{t(`haccp.outcomes.${outcome}`)}</EuiBadge> : '—'),
+      render: (outcome) => (outcome ? <StatusBadge tone={OUTCOME_TONES[outcome] ?? 'neutral'}>{t(`haccp.outcomes.${outcome}`)}</StatusBadge> : '—'),
     },
   ]
   const low = policy?.haccp_storage_min_celsius
   const high = policy?.haccp_storage_max_celsius
 
   return (
-    <>
-      <EuiTitle size="xs"><h3>{t('haccp.temperatures.paste_title')}</h3></EuiTitle>
-      <EuiText size="s" color="subdued">
-        <p>{t('haccp.temperatures.paste_help')}</p>
-        <p data-test-subj="haccp-cold-limit">
+    <Stack gap="md">
+      <Stack gap={4}>
+        <Title order={3} size="h4">{t('haccp.temperatures.paste_title')}</Title>
+        <Text size="sm" c="dimmed">{t('haccp.temperatures.paste_help')}</Text>
+        <Text size="sm" c="dimmed" data-test-subj="haccp-cold-limit">
           {readings.cold_max_c ? t('haccp.temperatures.cold_limit', { value: celsiusText(readings.cold_max_c) }) : t('haccp.temperatures.cold_limit_missing')}
-        </p>
-      </EuiText>
-      <EuiSpacer size="s" />
-      <EuiFlexGroup gutterSize="m" responsive={false} wrap>
-        <EuiFlexItem grow={false}>
-          <EuiFormRow label={t('haccp.temperatures.from')}>
-            <EuiFieldText type="date" value={dateFrom} onChange={(event) => setDateFrom(event.target.value)} data-test-subj="haccp-temperatures-from" />
-          </EuiFormRow>
-        </EuiFlexItem>
-        <EuiFlexItem grow={false}>
-          <EuiFormRow label={t('haccp.temperatures.to')}>
-            <EuiFieldText type="date" value={dateTo} onChange={(event) => setDateTo(event.target.value)} data-test-subj="haccp-temperatures-to" />
-          </EuiFormRow>
-        </EuiFlexItem>
-      </EuiFlexGroup>
-      <EuiSpacer size="m" />
-      <EuiBasicTable
-        items={readings.results}
-        columns={columns}
-        noItemsMessage={<span data-test-subj="haccp-temperatures-empty">{t('haccp.temperatures.empty')}</span>}
-        rowProps={(reading) => ({ 'data-test-subj': `haccp-temperature-row-${reading.id}` })}
-        data-test-subj="haccp-temperatures-table"
-      />
-      <EuiHorizontalRule margin="l" />
-      <EuiTitle size="xs"><h3>{t('haccp.temperatures.room_title')}</h3></EuiTitle>
-      <EuiText size="s" color="subdued">
-        <p data-test-subj="haccp-room-thresholds">
+        </Text>
+      </Stack>
+      <Group gap="sm" align="flex-end" wrap="wrap">
+        <DateField label={t('haccp.temperatures.from')} value={dateFrom} onChange={setDateFrom} data-test-subj="haccp-temperatures-from" />
+        <DateField label={t('haccp.temperatures.to')} value={dateTo} onChange={setDateTo} data-test-subj="haccp-temperatures-to" />
+      </Group>
+      <Box data-test-subj="haccp-temperatures-table">
+        <DataTable items={readings.results} columns={columns} searchable={false} stickyHeader={false} caption={t('haccp.temperatures.paste_title')}
+          noItemsMessage={<Text size="sm" c="dimmed" ta="center" data-test-subj="haccp-temperatures-empty">{t('haccp.temperatures.empty')}</Text>}
+          rowProps={(reading) => ({ 'data-test-subj': `haccp-temperature-row-${reading.id}` })} />
+      </Box>
+      <Divider />
+      <Stack gap={4}>
+        <Title order={3} size="h4">{t('haccp.temperatures.room_title')}</Title>
+        <Text size="sm" c="dimmed" data-test-subj="haccp-room-thresholds">
           {low || high
             ? t('haccp.temperatures.room_thresholds', { low: low ? celsiusText(low) : '—', high: high ? celsiusText(high) : '—' })
             : t('haccp.temperatures.room_no_thresholds')}
-        </p>
-      </EuiText>
-      <EuiSpacer size="s" />
-      {register && !register.is_active && (
-        <>
-          <EuiCallOut size="s" color="warning" iconType="lock" title={t('haccp.temperatures.room_inactive')} data-test-subj="haccp-room-inactive" />
-          <EuiSpacer size="s" />
-        </>
-      )}
-      <EuiBasicTable
-        items={room?.results ?? []}
-        columns={roomColumns}
-        noItemsMessage={t('haccp.entries.empty')}
-        rowProps={(entry) => ({ 'data-test-subj': `haccp-room-row-${entry.id}` })}
-        data-test-subj="haccp-room-table"
-      />
-    </>
+        </Text>
+      </Stack>
+      {register && !register.is_active && <Notice title={t('haccp.temperatures.room_inactive')} data-test-subj="haccp-room-inactive" />}
+      <Box data-test-subj="haccp-room-table">
+        <DataTable items={room?.results ?? []} columns={roomColumns} searchable={false} stickyHeader={false} caption={t('haccp.temperatures.room_title')}
+          noItemsMessage={t('haccp.entries.empty')} rowProps={(entry) => ({ 'data-test-subj': `haccp-room-row-${entry.id}` })} />
+      </Box>
+    </Stack>
   )
 }

@@ -1,6 +1,6 @@
-import { fireEvent, render, screen } from '@testing-library/react'
-import { EuiProvider } from '@elastic/eui'
+import { fireEvent, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { renderUi } from '../../test/renderUi'
 import PublicWeighingPage from '../PublicWeighingPage'
 
 const link = {
@@ -22,7 +22,7 @@ const link = {
 
 function renderPage(search = '?t=token-abc') {
   window.history.replaceState(null, '', `/public/weighing${search}`)
-  return render(<EuiProvider colorMode="light"><PublicWeighingPage /></EuiProvider>)
+  return renderUi(<PublicWeighingPage />, { router: false })
 }
 
 afterEach(() => {

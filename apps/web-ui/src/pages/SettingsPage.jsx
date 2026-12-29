@@ -1,31 +1,16 @@
-import React, { useState, useEffect } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import {
-  EuiButton,
-  EuiCallOut,
-  EuiDescribedFormGroup,
-  EuiFieldNumber,
-  EuiFlexGroup,
-  EuiFlexItem,
-  EuiForm,
-  EuiFormRow,
-  EuiPageTemplate,
-  EuiPanel,
-  EuiSelect,
-  EuiSpacer,
-  EuiSwitch,
-} from '@elastic/eui'
-import { apiFetch, describeError } from '../lib/api'
+import { Button, Checkbox, Group, NativeSelect, Paper, SimpleGrid, Stack, Text, TextInput, Title } from '@mantine/core'
+import { can } from '../capabilities'
+import { ApiError, apiFetch, describeError } from '../lib/api'
+import { apiDecimal } from '../lib/format'
 import undoStore from '../lib/undoStore'
-import { useNotificationContext } from '../notifications/NotificationProvider'
-// the one list of the notification types (and their labels in notification_events.titles),
-// filtered by role: WP-NOT adds its staff types there, never here
 import { notificationLabelKey, notificationTypesFor } from '../notifications/notificationTypes'
 import { invalidateOilSettings } from '../features/oil/oilSettings'
-// wave F (ADM-3): the mill's legal data, the sender of the DDT
 import MillLegalDataPanel from '../features/bottling/MillLegalDataPanel'
-// wave G (WG-F): the mill's FatturaPA data (regime, seat, REA, IBAN, its channel)
 import MillEInvoiceDataPanel from '../features/einvoicing/MillEInvoiceDataPanel'
+import { DecimalInput, ErrorAlert, Page, notify } from '../ui'
+import BrandingSection from './settings/BrandingSection'
 
 const defaultSettings = {
   box_tare_kg: '5.500',
@@ -49,7 +34,7 @@ const OPERATIONAL_FIELDS = {
   public_queue_carousel_enabled: true,
   public_queue_max_cards_per_page: '12',
   public_queue_carousel_seconds: '15',
-  // F1 (fase-2-funzioni-competitor.md): kg per litre and the expected yield % (blank: none)
+  // kg per litre and the expected yield % (blank: none)
   oil_density_kg_per_l: '0.9160',
   expected_yield_percent: '',
 }
@@ -66,13 +51,11 @@ const INTEGER_FIELDS = [
   'public_queue_max_cards_per_page', 'public_queue_carousel_seconds',
 ]
 
-const decimalText = (value) => String(value ?? '').trim().replace(',', '.')
-
 function toPayloadValue(key, value) {
   // no expected yield is a choice (no warning), not a blank to refuse
-  if (key === 'expected_yield_percent') return decimalText(value) === '' ? null : decimalText(value)
-  if (DECIMAL_FIELDS.includes(key)) return decimalText(value)
-  if (INTEGER_FIELDS.includes(key)) return decimalText(value) === '' ? '' : Number(decimalText(value))
+  if (key === 'expected_yield_percent') return apiDecimal(value) === '' ? null : apiDecimal(value)
+  if (DECIMAL_FIELDS.includes(key)) return apiDecimal(value)
+  if (INTEGER_FIELDS.includes(key)) return apiDecimal(value) === '' ? '' : Number(apiDecimal(value))
   return value
 }
 
@@ -84,25 +67,41 @@ function toOperationalForm(data) {
   }))
 }
 
-function getDefaultAutoCloseFullscreenViewsForRole(role) {
-  return !['superuser', 'admin', 'office'].includes(role)
+// { field: message } of a DRF refusal ({ field: [messages] }), for the fields of this form
+function fieldErrorsOf(error, fields) {
+  const data = error instanceof ApiError && error.data && typeof error.data === 'object' ? error.data : {}
+  return Object.fromEntries(fields.filter((field) => data[field]).map((field) => [field, [].concat(data[field]).join(' ')]))
 }
 
-function SaveBar({ isLoading, isDisabled = false, label, testSubj }) {
+const autoCloseOf = (user) => (typeof user?.auto_close_fullscreen_views === 'boolean'
+  ? user.auto_close_fullscreen_views
+  : !['superuser', 'admin', 'office'].includes(user?.role))
+
+// A titled group of fields, with its line of description.
+function Section({ title, description, children }) {
   return (
-    <EuiFlexGroup justifyContent="flexEnd">
-      <EuiFlexItem grow={false}>
-        <EuiButton type="submit" fill isLoading={isLoading} isDisabled={isDisabled} data-test-subj={testSubj}>{label}</EuiButton>
-      </EuiFlexItem>
-    </EuiFlexGroup>
+    <Stack gap="sm">
+      <div>
+        <Title order={3} size="h5">{title}</Title>
+        {description && <Text size="sm" c="dimmed">{description}</Text>}
+      </div>
+      {children}
+    </Stack>
+  )
+}
+
+function SaveBar({ loading, disabled = false, label, testSubj }) {
+  return (
+    <Group justify="flex-end">
+      <Button type="submit" loading={loading} disabled={disabled} data-test-subj={testSubj}>{label}</Button>
+    </Group>
   )
 }
 
 export default function SettingsPage({ user, refreshUser }) {
   const { t } = useTranslation()
-  const { addToast } = useNotificationContext()
-  // Operational settings are saved by the backend only for superuser/admin (office got a 403).
-  const isMillSettingsAdmin = ['superuser', 'admin'].includes(user?.role)
+  // the mill's settings are the administrators' (the server refuses the others' PATCH)
+  const isMillSettingsAdmin = can(user, 'settings.operational')
 
   const [settings, setSettings] = useState(defaultSettings)
   const [loading, setLoading] = useState(true)
@@ -114,36 +113,19 @@ export default function SettingsPage({ user, refreshUser }) {
   const [appLoaded, setAppLoaded] = useState(false)
 
   const [appSettings, setAppSettings] = useState(OPERATIONAL_FIELDS)
+  const [appData, setAppData] = useState(null) // the GET /app-settings/ as it came: the branding's
   const [appLoading, setAppLoading] = useState(true)
   const [appSaving, setAppSaving] = useState(false)
   const [appError, setAppError] = useState('')
+  // the server's refusals of single fields, shown under them: { field: message }
+  const [appFieldErrors, setAppFieldErrors] = useState({})
 
   const [userPrefs, setUserPrefs] = useState(user?.notification_preferences || notificationTypesFor(user?.role))
   const [prefsSaving, setPrefsSaving] = useState(false)
   const [prefsError, setPrefsError] = useState('')
-  const [autoCloseFullscreenViews, setAutoCloseFullscreenViews] = useState(
-    typeof user?.auto_close_fullscreen_views === 'boolean'
-      ? user.auto_close_fullscreen_views
-      : getDefaultAutoCloseFullscreenViewsForRole(user?.role),
-  )
+  const [autoCloseFullscreenViews, setAutoCloseFullscreenViews] = useState(() => autoCloseOf(user))
 
-  useEffect(() => {
-    if (isMillSettingsAdmin) {
-      fetchSettings()
-      fetchAppSettings()
-    } else {
-      setLoading(false)
-      setAppLoading(false)
-    }
-    setUserPrefs(user?.notification_preferences || notificationTypesFor(user?.role))
-    setAutoCloseFullscreenViews(
-      typeof user?.auto_close_fullscreen_views === 'boolean'
-        ? user.auto_close_fullscreen_views
-        : getDefaultAutoCloseFullscreenViewsForRole(user?.role),
-    )
-  }, [isMillSettingsAdmin, user?.notification_preferences, user?.auto_close_fullscreen_views, user?.role])
-
-  const fetchSettings = async () => {
+  const fetchSettings = useCallback(async () => {
     setLoading(true)
     setError('')
     try {
@@ -158,33 +140,55 @@ export default function SettingsPage({ user, refreshUser }) {
     } finally {
       setLoading(false)
     }
-  }
+  }, [t])
 
-  const fetchAppSettings = async () => {
+  const fetchAppSettings = useCallback(async () => {
     setAppLoading(true)
     setAppError('')
     try {
-      setAppSettings(toOperationalForm(await apiFetch('/app-settings/')))
+      const data = await apiFetch('/app-settings/')
+      setAppData(data)
+      setAppSettings(toOperationalForm(data))
       setAppLoaded(true)
     } catch (err) {
       setAppError(describeError(err, t('settings.operational_load_failed')))
     } finally {
       setAppLoading(false)
     }
-  }
+  }, [t])
 
-  const handleSave = async (e) => {
-    e.preventDefault()
+  // the mill's settings, read once for the administrators: a language switch keeps the edits
+  useEffect(() => {
+    if (isMillSettingsAdmin) {
+      fetchSettings()
+      fetchAppSettings()
+    } else {
+      setLoading(false)
+      setAppLoading(false)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isMillSettingsAdmin])
+
+  // the user reloaded after a save (or elsewhere): the preferences follow it
+  useEffect(() => {
+    setUserPrefs(user?.notification_preferences || notificationTypesFor(user?.role))
+    setAutoCloseFullscreenViews(autoCloseOf(user))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user?.notification_preferences, user?.auto_close_fullscreen_views, user?.role])
+
+  const handleSave = async (event) => {
+    event.preventDefault()
     setError('')
     setSaving(true)
     try {
-      // the values to go back to, read just before the change (another office may have saved)
+      // the values to go back to, read just before the change (another office may have saved);
+      // without them the save goes ahead with no undo
       const prev = await apiFetch('/weighing-settings/').catch(() => null)
       const data = await apiFetch('/weighing-settings/', {
         method: 'PATCH',
         body: {
-          box_tare_kg: decimalText(settings.box_tare_kg),
-          single_box_weight_limit_kg: decimalText(settings.single_box_weight_limit_kg),
+          box_tare_kg: apiDecimal(settings.box_tare_kg),
+          single_box_weight_limit_kg: apiDecimal(settings.single_box_weight_limit_kg),
         },
       })
       if (prev) {
@@ -194,7 +198,7 @@ export default function SettingsPage({ user, refreshUser }) {
         box_tare_kg: data?.box_tare_kg?.toString() ?? settings.box_tare_kg,
         single_box_weight_limit_kg: data?.single_box_weight_limit_kg?.toString() ?? settings.single_box_weight_limit_kg,
       })
-      addToast({ title: t('settings.weighing_saved'), color: 'success' })
+      notify.success(t('settings.weighing_saved'))
     } catch (err) {
       setError(describeError(err, t('settings.weighing_save_failed')))
     } finally {
@@ -202,12 +206,14 @@ export default function SettingsPage({ user, refreshUser }) {
     }
   }
 
-  const handleAppSave = async (e) => {
-    e.preventDefault()
+  const handleAppSave = async (event) => {
+    event.preventDefault()
     setAppError('')
+    setAppFieldErrors({})
     setAppSaving(true)
     const payload = Object.fromEntries(Object.entries(appSettings).map(([key, value]) => [key, toPayloadValue(key, value)]))
     try {
+      // as for the weighings: the undo needs the values read just before
       const prev = await apiFetch('/app-settings/').catch(() => null)
       const data = await apiFetch('/app-settings/', { method: 'PATCH', body: payload })
       if (prev) {
@@ -216,16 +222,19 @@ export default function SettingsPage({ user, refreshUser }) {
       }
       setAppSettings(toOperationalForm(data))
       invalidateOilSettings() // the queue's oil fields read the new density
-      addToast({ title: t('settings.operational_saved'), color: 'success' })
+      notify.success(t('settings.operational_saved'))
     } catch (err) {
-      setAppError(describeError(err, t('settings.operational_save_failed')))
+      const refused = fieldErrorsOf(err, Object.keys(OPERATIONAL_FIELDS))
+      setAppFieldErrors(refused)
+      // the fields say what is wrong; above the form, that some are, or what has no field
+      setAppError(Object.keys(refused).length ? t('settings.fields_invalid') : describeError(err, t('settings.operational_save_failed')))
     } finally {
       setAppSaving(false)
     }
   }
 
-  const handleSaveUserPrefs = async (e) => {
-    e.preventDefault()
+  const handleSaveUserPrefs = async (event) => {
+    event.preventDefault()
     setPrefsError('')
     setPrefsSaving(true)
     try {
@@ -233,7 +242,7 @@ export default function SettingsPage({ user, refreshUser }) {
         method: 'PATCH',
         body: { notification_preferences: userPrefs, auto_close_fullscreen_views: autoCloseFullscreenViews },
       })
-      addToast({ title: t('settings.prefs_saved'), color: 'success' })
+      notify.success(t('settings.prefs_saved'))
       if (typeof refreshUser === 'function') await refreshUser()
     } catch (err) {
       setPrefsError(describeError(err, t('settings.prefs_save_failed')))
@@ -242,150 +251,159 @@ export default function SettingsPage({ user, refreshUser }) {
     }
   }
 
-  const setApp = (key) => (event) => setAppSettings({ ...appSettings, [key]: event.target.value })
-  const numberField = (key, label, { helpText, ...props } = {}) => (
-    <EuiFormRow label={label} fullWidth helpText={helpText}>
-      <EuiFieldNumber fullWidth data-test-subj={`settings-${key}`} isLoading={appLoading} value={appSettings[key]} onChange={setApp(key)} {...props} />
-    </EuiFormRow>
+  const setApp = (key, value) => {
+    setAppSettings((previous) => ({ ...previous, [key]: value }))
+    setAppFieldErrors((previous) => (previous[key] ? { ...previous, [key]: undefined } : previous))
+  }
+  const decimalField = (key, label, { unit, description, testSubj } = {}) => (
+    <DecimalInput label={label} description={description} unit={unit} value={appSettings[key]} onChange={(value) => setApp(key, value)} error={appFieldErrors[key] || null} data-test-subj={testSubj ?? `settings-${key}`} />
   )
+  const integerField = (key, label, { unit, description, min, max } = {}) => (
+    <TextInput
+      type="number"
+      inputMode="numeric"
+      step={1}
+      min={min}
+      max={max}
+      label={label}
+      description={description}
+      rightSection={unit ? <Text size="xs" c="dimmed">{unit}</Text> : null}
+      rightSectionWidth={unit ? 64 : undefined}
+      value={appSettings[key]}
+      onChange={(event) => setApp(key, event.currentTarget.value)}
+      error={appFieldErrors[key] || null}
+      data-test-subj={`settings-${key}`}
+    />
+  )
+  const togglePref = (type) => setUserPrefs((previous) => (previous.includes(type) ? previous.filter((item) => item !== type) : [...previous, type]))
 
   return (
-    <>
-      <EuiPageTemplate.Header pageTitle={t('nav.settings')} />
-      <EuiPageTemplate.Section restrictWidth={1100}>
-        <EuiPanel hasBorder paddingSize="l">
-          <EuiForm component="form" onSubmit={handleSaveUserPrefs} isInvalid={Boolean(prefsError)} error={prefsError}>
-            <EuiDescribedFormGroup
-              fullWidth
-              title={<h2>{t('settings.prefs_title')}</h2>}
-              description={t('settings.prefs_description')}
-            >
-              <EuiFormRow fullWidth helpText={t('settings.autoclose_help')}>
-                <EuiSwitch
-                  data-test-subj="settings-autoclose"
-                  label={t('settings.autoclose')}
-                  checked={autoCloseFullscreenViews}
-                  onChange={(e) => setAutoCloseFullscreenViews(e.target.checked)}
-                />
-              </EuiFormRow>
-              <EuiFormRow label={t('settings.notifications')} fullWidth>
-                <EuiFlexGroup direction="column" gutterSize="s">
-                  {notificationTypesFor(user?.role).map((type) => (
-                    <EuiFlexItem key={type} grow={false}>
-                      <EuiSwitch
-                        compressed
-                        data-test-subj={`settings-notify-${type}`}
-                        label={t(notificationLabelKey(type))}
-                        checked={userPrefs.includes(type)}
-                        onChange={() => setUserPrefs((prev) => (prev.includes(type) ? prev.filter((p) => p !== type) : [...prev, type]))}
-                      />
-                    </EuiFlexItem>
-                  ))}
-                </EuiFlexGroup>
-              </EuiFormRow>
-            </EuiDescribedFormGroup>
-            <SaveBar isLoading={prefsSaving} label={t('settings.prefs_save')} testSubj="settings-prefs-save" />
-          </EuiForm>
-        </EuiPanel>
+    <Page title={t('nav.settings')} help="settings">
+      <Paper withBorder p="lg" maw={1100}>
+        <form onSubmit={handleSaveUserPrefs} noValidate>
+          <Stack gap="md">
+            <Section title={t('settings.prefs_title')} description={t('settings.prefs_description')}>
+              <Checkbox
+                label={t('settings.autoclose')}
+                description={t('settings.autoclose_help')}
+                checked={autoCloseFullscreenViews}
+                onChange={(event) => setAutoCloseFullscreenViews(event.currentTarget.checked)}
+                data-test-subj="settings-autoclose"
+              />
+              <Text size="sm" fw={500}>{t('settings.notifications')}</Text>
+              <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="xs">
+                {notificationTypesFor(user?.role).map((type) => (
+                  <Checkbox
+                    key={type}
+                    label={t(notificationLabelKey(type))}
+                    checked={userPrefs.includes(type)}
+                    onChange={() => togglePref(type)}
+                    data-test-subj={`settings-notify-${type}`}
+                  />
+                ))}
+              </SimpleGrid>
+            </Section>
+            <ErrorAlert error={prefsError} data-test-subj="settings-prefs-error" />
+            <SaveBar loading={prefsSaving} label={t('settings.prefs_save')} testSubj="settings-prefs-save" />
+          </Stack>
+        </form>
+      </Paper>
 
-        {isMillSettingsAdmin && (
-          <>
-            <EuiSpacer size="l" />
-            <EuiPanel hasBorder paddingSize="l">
-              <EuiForm component="form" onSubmit={handleSave}>
-                {error && <><EuiCallOut color="danger" iconType="error" title={error} /><EuiSpacer size="m" /></>}
-                <EuiDescribedFormGroup
-                  fullWidth
-                  title={<h2>{t('settings.weighing_title')}</h2>}
-                  description={t('settings.weighing_description')}
-                >
-                  <EuiFormRow label={t('settings.box_tare')} fullWidth>
-                    <EuiFieldNumber fullWidth append="kg" data-test-subj="settings-box-tare" isLoading={loading} step={0.001} min={0} value={settings.box_tare_kg} onChange={(e) => setSettings({ ...settings, box_tare_kg: e.target.value })} />
-                  </EuiFormRow>
-                  <EuiFormRow label={t('settings.box_limit')} fullWidth>
-                    <EuiFieldNumber fullWidth append="kg" data-test-subj="settings-box-limit" isLoading={loading} step={0.001} min={0} value={settings.single_box_weight_limit_kg} onChange={(e) => setSettings({ ...settings, single_box_weight_limit_kg: e.target.value })} />
-                  </EuiFormRow>
-                </EuiDescribedFormGroup>
-                <SaveBar isLoading={saving} isDisabled={loading || !weighingLoaded} label={t('settings.save')} testSubj="settings-weighing-save" />
-              </EuiForm>
-            </EuiPanel>
+      {isMillSettingsAdmin && (
+        <>
+          <Paper withBorder p="lg" maw={1100}>
+            <BrandingSection settings={appData ?? (appError && !appLoaded ? {} : null)} onSaved={setAppData} />
+          </Paper>
 
-            <EuiSpacer size="l" />
-            <EuiPanel hasBorder paddingSize="l">
-              <EuiForm component="form" onSubmit={handleAppSave}>
-                {appError && <><EuiCallOut color="danger" iconType="error" title={appError} /><EuiSpacer size="m" /></>}
-                <EuiDescribedFormGroup
-                  fullWidth
-                  title={<h2>{t('settings.milling_title')}</h2>}
-                  description={t('settings.milling_description')}
-                >
-                  {numberField('milling_due_days', t('settings.milling_due_days'), { min: 0, helpText: t('settings.milling_due_days_help') })}
-                  {numberField('milling_capacity', t('settings.milling_capacity'), { min: 1 })}
-                  {numberField('expected_milling_minutes', t('settings.expected_milling_minutes'), { step: 0.1, min: 0, append: 'min' })}
-                  {numberField('expected_weighing_to_queue_minutes', t('settings.expected_weighing_to_queue'), { step: 0.1, min: 0, append: 'min' })}
-                  {numberField('expected_queue_to_milling_minutes', t('settings.expected_queue_to_milling'), { step: 0.1, min: 0, append: 'min' })}
-                  {numberField('expected_kg_per_hour', t('settings.expected_kg_per_hour'), { step: 0.01, min: 0, append: 'kg/h' })}
-                  {numberField('expected_kg_per_day', t('settings.expected_kg_per_day'), { step: 0.01, min: 0, append: t('settings.kg_per_day_unit') })}
-                  {numberField('oil_density_kg_per_l', t('oil.settings_density'), { step: 0.0001, min: 0.85, max: 0.95, append: 'kg/L', inputMode: 'decimal', 'data-test-subj': 'settings-oil-density', helpText: t('oil.settings_density_help') })}
-                  {numberField('expected_yield_percent', t('oil.settings_expected_yield'), { step: 0.01, min: 0, max: 100, append: '%', inputMode: 'decimal', 'data-test-subj': 'settings-expected-yield', helpText: t('oil.settings_expected_yield_help') })}
-                </EuiDescribedFormGroup>
+          <Paper withBorder p="lg" maw={1100}>
+            <form onSubmit={handleSave} noValidate>
+              <Stack gap="md">
+                <ErrorAlert error={error} data-test-subj="settings-weighing-error" />
+                <Section title={t('settings.weighing_title')} description={t('settings.weighing_description')}>
+                  <SimpleGrid cols={{ base: 1, sm: 2 }}>
+                    <DecimalInput label={t('settings.box_tare')} unit="kg" value={settings.box_tare_kg} onChange={(value) => setSettings({ ...settings, box_tare_kg: value })} data-test-subj="settings-box-tare" />
+                    <DecimalInput label={t('settings.box_limit')} unit="kg" value={settings.single_box_weight_limit_kg} onChange={(value) => setSettings({ ...settings, single_box_weight_limit_kg: value })} data-test-subj="settings-box-limit" />
+                  </SimpleGrid>
+                </Section>
+                <SaveBar loading={saving} disabled={loading || !weighingLoaded} label={t('settings.save')} testSubj="settings-weighing-save" />
+              </Stack>
+            </form>
+          </Paper>
 
-                <EuiDescribedFormGroup fullWidth title={<h2>{t('settings.prices_title')}</h2>} description={t('settings.prices_description')}>
-                  {numberField('member_price_per_kg', t('settings.member_price'), { step: 0.01, min: 0, append: '€/kg' })}
-                  {numberField('non_member_price_per_kg', t('settings.non_member_price'), { step: 0.01, min: 0, append: '€/kg' })}
-                </EuiDescribedFormGroup>
+          <Paper withBorder p="lg" maw={1100}>
+            <form onSubmit={handleAppSave} noValidate>
+              <Stack gap="xl">
+                <ErrorAlert error={appError} data-test-subj="settings-operational-error" />
+                <Section title={t('settings.milling_title')} description={t('settings.milling_description')}>
+                  <SimpleGrid cols={{ base: 1, sm: 2 }}>
+                    {integerField('milling_due_days', t('settings.milling_due_days'), { min: 0, description: t('settings.milling_due_days_help') })}
+                    {integerField('milling_capacity', t('settings.milling_capacity'), { min: 1 })}
+                    {decimalField('expected_milling_minutes', t('settings.expected_milling_minutes'), { unit: 'min' })}
+                    {decimalField('expected_weighing_to_queue_minutes', t('settings.expected_weighing_to_queue'), { unit: 'min' })}
+                    {decimalField('expected_queue_to_milling_minutes', t('settings.expected_queue_to_milling'), { unit: 'min' })}
+                    {decimalField('expected_kg_per_hour', t('settings.expected_kg_per_hour'), { unit: 'kg/h' })}
+                    {decimalField('expected_kg_per_day', t('settings.expected_kg_per_day'), { unit: t('settings.kg_per_day_unit') })}
+                    {decimalField('oil_density_kg_per_l', t('oil.settings_density'), { unit: 'kg/L', description: t('oil.settings_density_help'), testSubj: 'settings-oil-density' })}
+                    {decimalField('expected_yield_percent', t('oil.settings_expected_yield'), { unit: '%', description: t('oil.settings_expected_yield_help'), testSubj: 'settings-expected-yield' })}
+                  </SimpleGrid>
+                </Section>
 
-                <EuiDescribedFormGroup fullWidth title={<h2>{t('settings.queue_title')}</h2>} description={t('settings.queue_description')}>
-                  <EuiFormRow fullWidth helpText={t('settings.auto_enqueue_help')}>
-                    <EuiSwitch
-                      data-test-subj="settings-auto-enqueue"
-                      label={t('settings.auto_enqueue')}
-                      disabled={appLoading}
-                      checked={appSettings.auto_enqueue_validated_weighings}
-                      onChange={(e) => setAppSettings({ ...appSettings, auto_enqueue_validated_weighings: e.target.checked })}
-                    />
-                  </EuiFormRow>
-                  <EuiFormRow label={t('settings.archived_mode')} fullWidth>
-                    <EuiSelect
-                      fullWidth
-                      data-test-subj="settings-archived-mode"
-                      isLoading={appLoading}
+                <Section title={t('settings.prices_title')} description={t('settings.prices_description')}>
+                  <SimpleGrid cols={{ base: 1, sm: 2 }}>
+                    {decimalField('member_price_per_kg', t('settings.member_price'), { unit: '€/kg' })}
+                    {decimalField('non_member_price_per_kg', t('settings.non_member_price'), { unit: '€/kg' })}
+                  </SimpleGrid>
+                </Section>
+
+                <Section title={t('settings.queue_title')} description={t('settings.queue_description')}>
+                  <Checkbox
+                    label={t('settings.auto_enqueue')}
+                    description={t('settings.auto_enqueue_help')}
+                    disabled={appLoading}
+                    checked={appSettings.auto_enqueue_validated_weighings}
+                    onChange={(event) => setApp('auto_enqueue_validated_weighings', event.currentTarget.checked)}
+                    data-test-subj="settings-auto-enqueue"
+                  />
+                  <SimpleGrid cols={{ base: 1, sm: 2 }}>
+                    <NativeSelect
+                      label={t('settings.archived_mode')}
                       value={appSettings.archived_view_mode}
-                      onChange={setApp('archived_view_mode')}
-                      options={[
-                        { value: 'days', text: t('settings.archived_mode_days') },
-                        { value: 'count', text: t('settings.archived_mode_count') },
+                      onChange={(event) => setApp('archived_view_mode', event.currentTarget.value)}
+                      error={appFieldErrors.archived_view_mode || null}
+                      data={[
+                        { value: 'days', label: t('settings.archived_mode_days') },
+                        { value: 'count', label: t('settings.archived_mode_count') },
                       ]}
+                      data-test-subj="settings-archived-mode"
                     />
-                  </EuiFormRow>
-                  {numberField('archived_view_limit', appSettings.archived_view_mode === 'count' ? t('settings.archived_limit_count') : t('settings.archived_limit_days'), { step: 1, min: 0 })}
-                  {numberField('audit_history_days', t('settings.audit_history_days'), { step: 1, min: 0, append: t('settings.days_unit'), helpText: t('settings.audit_history_help') })}
-                </EuiDescribedFormGroup>
+                    {integerField('archived_view_limit', appSettings.archived_view_mode === 'count' ? t('settings.archived_limit_count') : t('settings.archived_limit_days'), { min: 0 })}
+                    {integerField('audit_history_days', t('settings.audit_history_days'), { min: 0, unit: t('settings.days_unit'), description: t('settings.audit_history_help') })}
+                  </SimpleGrid>
+                </Section>
 
-                <EuiDescribedFormGroup fullWidth title={<h2>{t('settings.public_title')}</h2>} description={t('settings.public_description')}>
-                  <EuiFormRow fullWidth helpText={t('settings.carousel_help')}>
-                    <EuiSwitch
-                      data-test-subj="settings-carousel"
-                      label={t('settings.carousel')}
-                      disabled={appLoading}
-                      checked={appSettings.public_queue_carousel_enabled}
-                      onChange={(e) => setAppSettings({ ...appSettings, public_queue_carousel_enabled: e.target.checked })}
-                    />
-                  </EuiFormRow>
-                  {numberField('public_queue_max_cards_per_page', t('settings.max_cards'), { step: 1, min: 1, max: 100, helpText: t('settings.max_cards_help') })}
-                  {numberField('public_queue_carousel_seconds', t('settings.carousel_seconds'), { step: 1, min: 1, max: 300, append: 's' })}
-                </EuiDescribedFormGroup>
-                <SaveBar isLoading={appSaving} isDisabled={appLoading || !appLoaded} label={t('settings.operational_save')} testSubj="settings-operational-save" />
-              </EuiForm>
-            </EuiPanel>
+                <Section title={t('settings.public_title')} description={t('settings.public_description')}>
+                  <Checkbox
+                    label={t('settings.carousel')}
+                    description={t('settings.carousel_help')}
+                    disabled={appLoading}
+                    checked={appSettings.public_queue_carousel_enabled}
+                    onChange={(event) => setApp('public_queue_carousel_enabled', event.currentTarget.checked)}
+                    data-test-subj="settings-carousel"
+                  />
+                  <SimpleGrid cols={{ base: 1, sm: 2 }}>
+                    {integerField('public_queue_max_cards_per_page', t('settings.max_cards'), { min: 1, max: 100, description: t('settings.max_cards_help') })}
+                    {integerField('public_queue_carousel_seconds', t('settings.carousel_seconds'), { min: 1, max: 300, unit: 's' })}
+                  </SimpleGrid>
+                </Section>
+                <SaveBar loading={appSaving} disabled={appLoading || !appLoaded} label={t('settings.operational_save')} testSubj="settings-operational-save" />
+              </Stack>
+            </form>
+          </Paper>
 
-            <EuiSpacer size="l" />
-            <MillLegalDataPanel user={user} />
-            <EuiSpacer size="l" />
-            <MillEInvoiceDataPanel user={user} />
-          </>
-        )}
-      </EuiPageTemplate.Section>
-    </>
+          <MillLegalDataPanel user={user} />
+          <MillEInvoiceDataPanel user={user} />
+        </>
+      )}
+    </Page>
   )
 }

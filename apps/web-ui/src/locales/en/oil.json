@@ -1,0 +1,21 @@
+{
+  "oil": {
+    "equivalent": "equal to {{value}}",
+    "equivalent_estimated": "about {{value}} (density {{density}} kg/L)",
+    "yield_percent": "yield {{value}}",
+    "help_empty": "The other unit and the yield follow.",
+    "unit_legend": "Oil unit",
+    "unit_liters": "L",
+    "unit_kg": "kg",
+    "field_liters": "Oil litres",
+    "field_kg": "Oil kg",
+    "placeholder_liters": "Enter the litres",
+    "placeholder_kg": "Enter the kg",
+    "not_recorded": "Oil not recorded",
+    "yield_below": "Yield below the expected one ({{value}})",
+    "settings_density": "Oil density",
+    "settings_density_help": "kg per litre, between 0.8500 and 0.9500 (usually 0.9160). It applies to the next recordings: millings already recorded do not change.",
+    "settings_expected_yield": "Expected yield",
+    "settings_expected_yield_help": "Oil on olives, in %. Below it the batch shows “Yield below the expected one”. Empty: no warning."
+  }
+}

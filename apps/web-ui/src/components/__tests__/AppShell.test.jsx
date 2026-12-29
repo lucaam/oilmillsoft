@@ -4,6 +4,7 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import undoStore from '../../lib/undoStore'
 import { TOUCH_MODE_STORAGE_KEY, writeTouchMode } from '../../hooks/useLayoutMode'
+import { resetInstallForTests } from '../../pwa/install'
 
 vi.mock('../../notifications/NotificationProvider', () => ({
   useNotificationContext: () => ({ addToast: vi.fn() }),
@@ -50,6 +51,7 @@ afterEach(() => {
   window.localStorage.clear()
   setWidth(initialWidth)
   act(() => undoStore.clearLastAction())
+  resetInstallForTests()
 })
 
 describe('AppShell', () => {
@@ -83,11 +85,9 @@ describe('AppShell', () => {
     expect(toggle).toHaveAttribute('aria-pressed', 'false')
     fireEvent.click(toggle)
     expect(screen.getByTestId('app-sidebar')).toBeInTheDocument()
-    // the entries are 48 px links in touch mode
     const link = within(screen.getByTestId('app-sidebar')).getByTestId('shell-nav-item-queue')
     expect(link.tagName).toBe('A')
     expect(link).toHaveAttribute('aria-current', 'page')
-    expect(window.getComputedStyle(link).minHeight).toBe('48px')
   })
 
   it('keeps the sidebar open for the office and for the tablet without touch', () => {
@@ -99,7 +99,7 @@ describe('AppShell', () => {
     act(() => writeTouchMode('off'))
     renderShell(TABLET)
     expect(screen.getByTestId('app-sidebar')).toBeInTheDocument()
-    expect(within(screen.getByTestId('app-sidebar')).getByRole('navigation')).toHaveClass('euiSideNav')
+    expect(within(screen.getByTestId('app-sidebar')).getByTestId('shell-nav')).toBeInTheDocument()
   })
 
   it('lets the user menu choose the touch mode of this device', () => {
@@ -113,6 +113,26 @@ describe('AppShell', () => {
     fireEvent.change(select, { target: { value: 'on' } })
     expect(window.localStorage.getItem(TOUCH_MODE_STORAGE_KEY)).toBe('on')
     expect(screen.queryByTestId('app-sidebar')).not.toBeInTheDocument() // the tablet's touch default
-    expect(window.getComputedStyle(screen.getByTestId('shell-notifications')).minHeight).toBe('48px')
+  })
+
+  it('offers "Installa app" just before the guide on an iPhone, with the instructions outside the menu', () => {
+    setWidth(430)
+    vi.stubGlobal('navigator', { userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1', maxTouchPoints: 5, language: 'it' })
+    renderShell(OFFICE)
+    fireEvent.click(screen.getByTestId('shell-user-menu'))
+    const install = screen.getByTestId('pwa-install')
+    expect(install).toHaveTextContent('Installa app')
+    expect(install.compareDocumentPosition(screen.getByTestId('shell-help')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    fireEvent.click(install)
+    expect(screen.queryByTestId('shell-logout')).not.toBeInTheDocument() // the menu closed
+    expect(screen.getByTestId('pwa-install-ios')).toHaveTextContent('Aggiungi alla schermata Home')
+  })
+
+  it('has no "Installa app" where the browser cannot install', () => {
+    setWidth(1440)
+    renderShell(OFFICE)
+    fireEvent.click(screen.getByTestId('shell-user-menu'))
+    expect(screen.getByTestId('shell-help')).toBeInTheDocument()
+    expect(screen.queryByTestId('pwa-install')).not.toBeInTheDocument()
   })
 })

@@ -1,0 +1,22 @@
+{
+  "common": {
+    "no_data": "No data",
+    "select_customer": "Select customer",
+    "all_states": "All states",
+    "sort_by_code": "By customer code",
+    "sort_by_name": "By name",
+    "no_data_available": "No data available",
+    "close_notification": "Close notification",
+    "back": "Back",
+    "home": "Home",
+    "menu": "Menu",
+    "navigation": "Navigation",
+    "actions": "Actions",
+    "search": "Search...",
+    "no_items": "No items",
+    "confirm": "Confirm",
+    "cancel": "Cancel",
+    "warning": "Warning",
+    "error_status": "Error {{status}}"
+  }
+}

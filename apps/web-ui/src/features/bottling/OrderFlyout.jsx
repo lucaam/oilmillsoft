@@ -1,58 +1,101 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import {
-  EuiBadge,
-  EuiBasicTable,
-  EuiButton,
-  EuiButtonEmpty,
-  EuiCallOut,
-  EuiDescriptionList,
-  EuiFlexGroup,
-  EuiFlexItem,
-  EuiFlyout,
-  EuiFlyoutBody,
-  EuiFlyoutFooter,
-  EuiFlyoutHeader,
-  EuiPanel,
-  EuiProgress,
-  EuiSkeletonText,
-  EuiSpacer,
-  EuiText,
-  EuiTitle,
-} from '@elastic/eui'
+import { Box, Button, Group, List, Paper, Progress, SimpleGrid, Skeleton, Stack, Table, Text, Title, VisuallyHidden } from '@mantine/core'
+import { IconArrowBackUp, IconCirclePlus, IconFileText, IconPencil, IconRefresh, IconTag, IconTruckDelivery } from '@tabler/icons-react'
 import { can } from '../../capabilities'
-import useLayoutMode, { TOUCH_TARGET } from '../../hooks/useLayoutMode'
 import { apiFetch, onDataChanged } from '../../lib/api'
-import { formatDateTime } from '../../lib/format'
-import { useNotificationContext } from '../../notifications/NotificationProvider'
+import { formatDateTime, toNumber } from '../../lib/format'
 import OnlineOnly from '../../offline/OnlineOnly'
+import { ErrorAlert, FormDrawer, ReasonModal, StatusBadge, notify } from '../../ui'
 import { attemptKeys, tankLabel } from '../stock/stockFormat'
 import { bottlingErrorText, capacityText, customerLabel, densityText, kgText, litersText } from './bottlingModel'
 import DdtFlyout from './DdtFlyout'
 import { printSign } from './ddtPrint'
 import LabelledModal from './LabelledModal'
 import OrderFormFlyout, { warningsText } from './OrderFormFlyout'
-import ReasonModal from './ReasonModal'
 import RunFlyout from './RunFlyout'
 
-export const STATUS_COLORS = Object.freeze({ open: 'primary', closed: 'success', cancelled: 'default' })
+export const STATUS_TONES = Object.freeze({ open: 'info', closed: 'success', cancelled: 'neutral' })
 
-// The flyout of a request (`bottling-order-flyout`, docs/specs/amministrazione-sian-pacchetti.md
-// §8.5): its lines (`bottling-order-line-<formatCode>`) and expected litres
-// (`bottling-expected-liters`), the litres given back (`bottling-order-progress`), its lots
-// (`bottling-lot-row-<lotCode>`) with the balance per format, the reversal of a TL
-// (`bottling-run-reverse`, can(user, 'stock.adjust')), the sign of a TL1 (`bottling-run-sign`)
-// until its TL2, "etichettato il" of a TL1 (`bottling-run-labelled`, can(user, 'bottling.write'),
-// the lot then shows `bottling-lot-labelled`);
-// "Registra confezionamento" (`bottling-run-new`), "Emetti DDT" (`ddt-new`), close
-// (`bottling-order-close`: 409 liters_mismatch with the lots left), cancel
-// (`bottling-order-cancel`, with a reason) and the edit of the lines without TL
-// (`bottling-order-edit`). Props: { orderId, user, onClose, onChanged }.
+function Detail({ label, children }) {
+  return (
+    <div>
+      <Text size="xs" c="dimmed">{label}</Text>
+      <Text size="sm">{children}</Text>
+    </div>
+  )
+}
+
+// The lots of a request with their balance per format and the actions on each: the reversal of
+// a TL (can(user, 'stock.adjust')), the sign of a TL1 until its TL2, "etichettato il" of a TL1.
+function Lot({ run, user, onSign, onLabel, onReverse }) {
+  const { t } = useTranslation()
+  return (
+    <Paper withBorder p="sm" data-test-subj={`bottling-lot-row-${run.lot_code}`}>
+      <Stack gap={6}>
+        <Group gap="xs" wrap="wrap">
+          <Text component="strong" fw={700} data-test-subj="bottling-lot-code">{run.lot_code}</Text>
+          <StatusBadge variant="outline">{run.operation}</StatusBadge>
+          {run.is_organic && <StatusBadge tone="success">{t('bottling.lots.organic')}</StatusBadge>}
+          {run.certification && (
+            <StatusBadge tone="secondary" data-test-subj="bottling-lot-certification">
+              {t('bottling.lots.certified', { certification: run.certification.toUpperCase(), name: run.certification_name || '' }).trim()}
+            </StatusBadge>
+          )}
+          {run.labelled_at && (
+            <StatusBadge tone="success" leftSection={<IconTag size={12} />} data-test-subj="bottling-lot-labelled">
+              {t('bottling.lots.labelled_on', { date: formatDateTime(run.labelled_at, { dateStyle: 'short' }) })}
+            </StatusBadge>
+          )}
+          {run.reversed_at && <StatusBadge tone="warning" data-test-subj="bottling-lot-reversed">{t('bottling.lots.reversed')}</StatusBadge>}
+          {!run.reversed_at && !run.open && <StatusBadge tone="success">{t('bottling.lots.returned')}</StatusBadge>}
+        </Group>
+        <Text size="xs" c="dimmed">
+          {t('bottling.lots.summary', {
+            date: formatDateTime(run.performed_at, { dateStyle: 'short' }), tank: tankLabel(run.tank), kg: kgText(run.bulk_kg),
+            liters: litersText(run.liters_obtained), density: densityText(run.density_implied), category: t(`bottling.categories.${run.category}`, { defaultValue: run.category }),
+          })}
+        </Text>
+        <List size="sm">
+          {run.lines.map((line) => (
+            <List.Item key={line.format.id} data-test-subj={`bottling-lot-line-${run.lot_code}-${line.format.code}`}>
+              {t('bottling.lots.line', { format: line.format.name, units: line.units, available: line.available_units, liters: litersText(line.liters) })}
+            </List.Item>
+          ))}
+        </List>
+        <Text size="xs" data-test-subj="bottling-lot-residual">{t('bottling.lots.residual', { liters: litersText(run.residual_liters) })}</Text>
+        <Group gap="xs" wrap="wrap">
+          {run.sign_available && (
+            <Button variant="subtle" size="xs" leftSection={<IconFileText size={14} />} onClick={() => onSign(run)} data-test-subj="bottling-run-sign">
+              {t('bottling.lots.sign')}
+            </Button>
+          )}
+          {run.labellable && can(user, 'bottling.write') && (
+            <OnlineOnly>
+              <Button variant="subtle" size="xs" leftSection={<IconTag size={14} />} onClick={() => onLabel(run)} data-test-subj="bottling-run-labelled">
+                {t('bottling.lots.label')}
+              </Button>
+            </OnlineOnly>
+          )}
+          {run.reversible && can(user, 'stock.adjust') && (
+            <OnlineOnly>
+              <Button variant="subtle" size="xs" color="red" leftSection={<IconArrowBackUp size={14} />} onClick={() => onReverse(run)} data-test-subj="bottling-run-reverse">
+                {t('bottling.lots.reverse')}
+              </Button>
+            </OnlineOnly>
+          )}
+        </Group>
+      </Stack>
+    </Paper>
+  )
+}
+
+// The drawer of a request: its lines and expected litres, the litres given back, its lots, and
+// the actions of the role: register a TL, issue a DDT, close (409 liters_mismatch with the lots
+// left), cancel with a reason (no lot yet), edit the lines (no TL yet).
+// Props: { orderId, user, onClose, onChanged }.
 export default function OrderFlyout({ orderId, user, onClose, onChanged }) {
   const { t } = useTranslation()
-  const { addToast } = useNotificationContext()
-  const { touch } = useLayoutMode()
-  const target = touch ? TOUCH_TARGET : undefined
   const [order, setOrder] = useState(null)
   const [loadError, setLoadError] = useState(null)
   const [mode, setMode] = useState('detail')
@@ -107,7 +150,7 @@ export default function OrderFlyout({ orderId, user, onClose, onChanged }) {
     setActionError(null)
     try {
       await post(`/bottling/orders/${orderId}/close/`, {}, 'bottling.order.close_failed')
-      addToast({ title: t('bottling.order.closed_ok', { id: orderId }), color: 'success' })
+      notify.success(t('bottling.order.closed_ok', { id: orderId }))
       changed()
     } catch (message) {
       setActionError(message)
@@ -120,7 +163,7 @@ export default function OrderFlyout({ orderId, user, onClose, onChanged }) {
     try {
       await printSign(run)
     } catch (failure) {
-      addToast({ title: bottlingErrorText(t, failure, 'bottling.lots.sign_failed'), color: 'danger' })
+      notify.error(bottlingErrorText(t, failure, 'bottling.lots.sign_failed'))
     }
   }
 
@@ -133,7 +176,7 @@ export default function OrderFlyout({ orderId, user, onClose, onChanged }) {
   if (mode === 'edit' && order) {
     return (
       <OrderFormFlyout order={order} onClose={() => setMode('detail')} onSaved={(_saved, warnings) => {
-        addToast({ title: t('bottling.form.saved_edit', { id: order.id }), text: warningsText(t, warnings) || undefined, color: 'success' })
+        notify.success(t('bottling.form.saved_edit', { id: order.id }), warningsText(t, warnings) || undefined)
         changed()
       }} />
     )
@@ -142,198 +185,147 @@ export default function OrderFlyout({ orderId, user, onClose, onChanged }) {
   const open = order?.status === 'open'
   const live = (order?.runs || []).filter((run) => !run.reversed_at)
   const openLots = live.filter((run) => run.open)
-  const expected = Number(order?.expected_liters || 0)
-  const returned = Number(order?.returned_liters || 0)
-  const lineColumns = [
-    { field: 'format', name: t('bottling.order.format'), render: (fmt) => `${fmt.name} (${capacityText(fmt.capacity_liters)})` },
-    { field: 'quantity', name: t('bottling.order.quantity'), align: 'right' },
-    { field: 'liters', name: t('bottling.order.liters'), align: 'right', render: (value) => litersText(value) },
-  ]
+  const expected = toNumber(order?.expected_liters) ?? 0
+  const returned = toNumber(order?.returned_liters) ?? 0
+  const writer = can(user, 'bottling.write')
+
+  const footer = order ? (
+    <Group justify="flex-end" gap="sm" wrap="wrap">
+      {open && order.can_edit_lines && writer && (
+        <OnlineOnly>
+          <Button variant="subtle" leftSection={<IconPencil size={16} />} onClick={() => setMode('edit')} data-test-subj="bottling-order-edit">{t('bottling.order.edit')}</Button>
+        </OnlineOnly>
+      )}
+      {open && live.length === 0 && writer && (
+        <OnlineOnly>
+          <Button variant="subtle" color="red" onClick={() => setModal({ kind: 'cancel' })} data-test-subj="bottling-order-cancel">{t('bottling.order.cancel')}</Button>
+        </OnlineOnly>
+      )}
+      {open && live.length > 0 && writer && (
+        <OnlineOnly>
+          <Button variant="default" onClick={close} loading={closing} data-test-subj="bottling-order-close">{t('bottling.order.close')}</Button>
+        </OnlineOnly>
+      )}
+      {openLots.length > 0 && can(user, 'ddt.issue') && (
+        <OnlineOnly>
+          <Button variant="default" leftSection={<IconTruckDelivery size={16} />} onClick={() => setMode('ddt')} data-test-subj="ddt-new">{t('bottling.ddt.new')}</Button>
+        </OnlineOnly>
+      )}
+      {open && writer && (
+        <OnlineOnly>
+          <Button leftSection={<IconCirclePlus size={16} />} onClick={() => setMode('run')} data-test-subj="bottling-run-new">{t('bottling.run.new')}</Button>
+        </OnlineOnly>
+      )}
+    </Group>
+  ) : null
+
+  const title = (
+    <Group gap="sm" wrap="wrap">
+      <span>{t('bottling.order.title', { id: orderId })}</span>
+      {order && <StatusBadge tone={STATUS_TONES[order.status]} data-test-subj="bottling-order-status">{t(`bottling.status.${order.status}`)}</StatusBadge>}
+    </Group>
+  )
 
   return (
-    <EuiFlyout onClose={onClose} size="m" ownFocus aria-labelledby="bottling-order-title" data-test-subj="bottling-order-flyout">
-      <EuiFlyoutHeader hasBorder>
-        <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false} wrap>
-          <EuiFlexItem grow={false}>
-            <EuiTitle size="m"><h2 id="bottling-order-title">{t('bottling.order.title', { id: orderId })}</h2></EuiTitle>
-          </EuiFlexItem>
-          {order && (
-            <EuiFlexItem grow={false}>
-              <EuiBadge color={STATUS_COLORS[order.status] ?? 'default'} data-test-subj="bottling-order-status">{t(`bottling.status.${order.status}`)}</EuiBadge>
-            </EuiFlexItem>
-          )}
-        </EuiFlexGroup>
-        {order && <EuiText size="s" color="subdued"><p>{customerLabel(order.customer)} · {formatDateTime(order.requested_at, { dateStyle: 'short' })}</p></EuiText>}
-      </EuiFlyoutHeader>
-      <EuiFlyoutBody>
-        {loadError && (
-          <EuiCallOut color="danger" iconType="error" size="s" title={loadError} data-test-subj="bottling-order-load-error">
-            <EuiButton size="s" color="danger" iconType="refresh" onClick={load} css={target} data-test-subj="bottling-order-retry">{t('bottling.retry')}</EuiButton>
-          </EuiCallOut>
-        )}
-        {!order && !loadError && <EuiSkeletonText lines={6} />}
-        {order && (
-          <>
-            <EuiBasicTable
-              tableCaption={t('bottling.order.lines')}
-              items={order.lines}
-              columns={lineColumns}
-              rowProps={(line) => ({ 'data-test-subj': `bottling-order-line-${line.format.code}` })}
-              responsiveBreakpoint="s"
-            />
-            <EuiSpacer size="s" />
-            <EuiDescriptionList type="column" compressed listItems={[
-              { title: t('bottling.order.expected_liters'), description: <span data-test-subj="bottling-expected-liters">{litersText(order.expected_liters)}</span> },
-              { title: t('bottling.order.bottled_liters'), description: litersText(order.bottled_liters) },
-              { title: t('bottling.order.returned_liters'), description: <span data-test-subj="bottling-returned-liters">{litersText(order.returned_liters)}</span> },
-              { title: t('bottling.order.preferred_tank'), description: order.preferred_tank ? tankLabel(order.preferred_tank) : '—' },
-              ...(order.notes ? [{ title: t('bottling.form.notes'), description: order.notes }] : []),
-              ...(order.cancel_reason ? [{ title: t('bottling.order.cancel_reason'), description: order.cancel_reason }] : []),
-            ]} />
-            <EuiSpacer size="s" />
-            <EuiProgress value={Math.min(returned, expected || returned)} max={expected || returned || 1} size="m" color="success"
-              label={t('bottling.order.progress')} valueText={`${litersText(order.returned_liters)} / ${litersText(order.expected_liters)}`}
-              data-test-subj="bottling-order-progress" />
-            <EuiSpacer size="l" />
-            <EuiTitle size="xs"><h3>{t('bottling.lots.title')}</h3></EuiTitle>
-            <EuiSpacer size="s" />
-            {order.runs.length === 0 && <EuiText size="s" color="subdued" data-test-subj="bottling-lots-empty"><p>{t('bottling.lots.empty')}</p></EuiText>}
-            {order.runs.map((run) => (
-              <EuiPanel key={run.id} hasBorder paddingSize="s" data-test-subj={`bottling-lot-row-${run.lot_code}`}>
-                <EuiFlexGroup gutterSize="s" alignItems="center" wrap responsive={false}>
-                  <EuiFlexItem grow={false}><strong data-test-subj="bottling-lot-code">{run.lot_code}</strong></EuiFlexItem>
-                  <EuiFlexItem grow={false}><EuiBadge color="hollow">{run.operation}</EuiBadge></EuiFlexItem>
-                  {run.is_organic && <EuiFlexItem grow={false}><EuiBadge color="success">{t('bottling.lots.organic')}</EuiBadge></EuiFlexItem>}
-                  {run.certification && (
-                    <EuiFlexItem grow={false}>
-                      <EuiBadge color="accent" data-test-subj="bottling-lot-certification">
-                        {t('bottling.lots.certified', { certification: run.certification.toUpperCase(), name: run.certification_name || '' }).trim()}
-                      </EuiBadge>
-                    </EuiFlexItem>
-                  )}
-                  {run.labelled_at && (
-                    <EuiFlexItem grow={false}>
-                      <EuiBadge color="success" iconType="tag" data-test-subj="bottling-lot-labelled">
-                        {t('bottling.lots.labelled_on', { date: formatDateTime(run.labelled_at, { dateStyle: 'short' }) })}
-                      </EuiBadge>
-                    </EuiFlexItem>
-                  )}
-                  {run.reversed_at && <EuiFlexItem grow={false}><EuiBadge color="warning" data-test-subj="bottling-lot-reversed">{t('bottling.lots.reversed')}</EuiBadge></EuiFlexItem>}
-                  {!run.reversed_at && !run.open && <EuiFlexItem grow={false}><EuiBadge color="success">{t('bottling.lots.returned')}</EuiBadge></EuiFlexItem>}
-                </EuiFlexGroup>
-                <EuiText size="xs" color="subdued">
-                  <p>{t('bottling.lots.summary', {
-                    date: formatDateTime(run.performed_at, { dateStyle: 'short' }), tank: tankLabel(run.tank), kg: kgText(run.bulk_kg),
-                    liters: litersText(run.liters_obtained), density: densityText(run.density_implied), category: t(`bottling.categories.${run.category}`, { defaultValue: run.category }),
-                  })}</p>
-                </EuiText>
-                <EuiSpacer size="xs" />
-                <EuiText size="s">
-                  <ul>
-                    {run.lines.map((line) => (
-                      <li key={line.format.id} data-test-subj={`bottling-lot-line-${run.lot_code}-${line.format.code}`}>
-                        {t('bottling.lots.line', { format: line.format.name, units: line.units, available: line.available_units, liters: litersText(line.liters) })}
-                      </li>
-                    ))}
-                  </ul>
-                </EuiText>
-                <EuiText size="xs"><p data-test-subj="bottling-lot-residual">{t('bottling.lots.residual', { liters: litersText(run.residual_liters) })}</p></EuiText>
-                <EuiFlexGroup gutterSize="s" responsive={false} wrap>
-                  {run.sign_available && (
-                    <EuiFlexItem grow={false}>
-                      <EuiButtonEmpty size="s" iconType="document" onClick={() => sign(run)} css={target} data-test-subj="bottling-run-sign">{t('bottling.lots.sign')}</EuiButtonEmpty>
-                    </EuiFlexItem>
-                  )}
-                  {run.labellable && can(user, 'bottling.write') && (
-                    <EuiFlexItem grow={false}>
-                      <OnlineOnly>
-                        <EuiButtonEmpty size="s" iconType="tag" onClick={() => setModal({ kind: 'labelled', run })} css={target}
-                          data-test-subj="bottling-run-labelled">
-                          {t('bottling.lots.label')}
-                        </EuiButtonEmpty>
-                      </OnlineOnly>
-                    </EuiFlexItem>
-                  )}
-                  {run.reversible && can(user, 'stock.adjust') && (
-                    <EuiFlexItem grow={false}>
-                      <OnlineOnly>
-                        <EuiButtonEmpty size="s" color="danger" iconType="editorUndo" onClick={() => setModal({ kind: 'reverse', run })} css={target}
-                          data-test-subj="bottling-run-reverse">
-                          {t('bottling.lots.reverse')}
-                        </EuiButtonEmpty>
-                      </OnlineOnly>
-                    </EuiFlexItem>
-                  )}
-                </EuiFlexGroup>
-              </EuiPanel>
-            ))}
-            {actionError && (
-              <>
-                <EuiSpacer size="s" />
-                <EuiCallOut size="s" color="danger" iconType="error" title={actionError} data-test-subj="bottling-order-action-error" />
-              </>
-            )}
-          </>
-        )}
-      </EuiFlyoutBody>
+    <FormDrawer
+      title={title}
+      subtitle={order ? `${customerLabel(order.customer)} · ${formatDateTime(order.requested_at, { dateStyle: 'short' })}` : null}
+      onClose={onClose}
+      footer={footer}
+      data-test-subj="bottling-order-flyout"
+    >
+      {loadError && (
+        <ErrorAlert error={loadError} data-test-subj="bottling-order-load-error">
+          <Button mt="xs" size="xs" variant="outline" color="red" leftSection={<IconRefresh size={14} />} onClick={load} data-test-subj="bottling-order-retry">
+            {t('bottling.retry')}
+          </Button>
+        </ErrorAlert>
+      )}
+      {!order && !loadError && <Skeleton height={200} />}
       {order && (
-        <EuiFlyoutFooter>
-          <EuiFlexGroup gutterSize="s" wrap responsive={false} justifyContent="flexEnd">
-            {open && order.can_edit_lines && can(user, 'bottling.write') && (
-              <EuiFlexItem grow={false}>
-                <OnlineOnly><EuiButtonEmpty iconType="pencil" onClick={() => setMode('edit')} css={target} data-test-subj="bottling-order-edit">{t('bottling.order.edit')}</EuiButtonEmpty></OnlineOnly>
-              </EuiFlexItem>
-            )}
-            {open && live.length === 0 && can(user, 'bottling.write') && (
-              <EuiFlexItem grow={false}>
-                <OnlineOnly><EuiButtonEmpty color="danger" onClick={() => setModal({ kind: 'cancel' })} css={target} data-test-subj="bottling-order-cancel">{t('bottling.order.cancel')}</EuiButtonEmpty></OnlineOnly>
-              </EuiFlexItem>
-            )}
-            {open && live.length > 0 && can(user, 'bottling.write') && (
-              <EuiFlexItem grow={false}>
-                <OnlineOnly><EuiButton onClick={close} isLoading={closing} css={target} data-test-subj="bottling-order-close">{t('bottling.order.close')}</EuiButton></OnlineOnly>
-              </EuiFlexItem>
-            )}
-            {openLots.length > 0 && can(user, 'ddt.issue') && (
-              <EuiFlexItem grow={false}>
-                <OnlineOnly><EuiButton iconType="exportAction" onClick={() => setMode('ddt')} css={target} data-test-subj="ddt-new">{t('bottling.ddt.new')}</EuiButton></OnlineOnly>
-              </EuiFlexItem>
-            )}
-            {open && can(user, 'bottling.write') && (
-              <EuiFlexItem grow={false}>
-                <OnlineOnly><EuiButton fill iconType="plusInCircle" onClick={() => setMode('run')} css={target} data-test-subj="bottling-run-new">{t('bottling.run.new')}</EuiButton></OnlineOnly>
-              </EuiFlexItem>
-            )}
-          </EuiFlexGroup>
-        </EuiFlyoutFooter>
+        <>
+          <Table>
+            <caption><VisuallyHidden>{t('bottling.order.lines')}</VisuallyHidden></caption>
+            <Table.Thead>
+              <Table.Tr>
+                <Table.Th>{t('bottling.order.format')}</Table.Th>
+                <Table.Th ta="right">{t('bottling.order.quantity')}</Table.Th>
+                <Table.Th ta="right">{t('bottling.order.liters')}</Table.Th>
+              </Table.Tr>
+            </Table.Thead>
+            <Table.Tbody>
+              {order.lines.map((line) => (
+                <Table.Tr key={line.id ?? line.format.id} data-test-subj={`bottling-order-line-${line.format.code}`}>
+                  <Table.Td>{`${line.format.name} (${capacityText(line.format.capacity_liters)})`}</Table.Td>
+                  <Table.Td ta="right">{line.quantity}</Table.Td>
+                  <Table.Td ta="right">{litersText(line.liters)}</Table.Td>
+                </Table.Tr>
+              ))}
+            </Table.Tbody>
+          </Table>
+          <SimpleGrid cols={2} spacing="sm">
+            <Detail label={t('bottling.order.expected_liters')}><span data-test-subj="bottling-expected-liters">{litersText(order.expected_liters)}</span></Detail>
+            <Detail label={t('bottling.order.bottled_liters')}>{litersText(order.bottled_liters)}</Detail>
+            <Detail label={t('bottling.order.returned_liters')}><span data-test-subj="bottling-returned-liters">{litersText(order.returned_liters)}</span></Detail>
+            <Detail label={t('bottling.order.preferred_tank')}>{order.preferred_tank ? tankLabel(order.preferred_tank) : '—'}</Detail>
+            {order.notes && <Detail label={t('bottling.form.notes')}>{order.notes}</Detail>}
+            {order.cancel_reason && <Detail label={t('bottling.order.cancel_reason')}>{order.cancel_reason}</Detail>}
+          </SimpleGrid>
+          <Box data-test-subj="bottling-order-progress">
+            <Group justify="space-between" gap="xs">
+              <Text size="xs" c="dimmed">{t('bottling.order.progress')}</Text>
+              <Text size="xs">{`${litersText(order.returned_liters)} / ${litersText(order.expected_liters)}`}</Text>
+            </Group>
+            <Progress value={expected > 0 ? Math.min(100, (returned / expected) * 100) : 0} color="green" aria-label={t('bottling.order.progress')} />
+          </Box>
+          <Stack gap="xs">
+            <Title order={4}>{t('bottling.lots.title')}</Title>
+            {order.runs.length === 0 && <Text size="sm" c="dimmed" data-test-subj="bottling-lots-empty">{t('bottling.lots.empty')}</Text>}
+            {order.runs.map((run) => (
+              <Lot key={run.id} run={run} user={user} onSign={sign} onLabel={(item) => setModal({ kind: 'labelled', run: item })}
+                onReverse={(item) => setModal({ kind: 'reverse', run: item })} />
+            ))}
+          </Stack>
+          <ErrorAlert error={actionError} data-test-subj="bottling-order-action-error" />
+        </>
       )}
       {modal?.kind === 'cancel' && (
-        <ReasonModal subject="bottling-order-cancel" title={t('bottling.order.cancel_title', { id: orderId })} message={t('bottling.order.cancel_text')}
-          confirmText={t('bottling.order.cancel')} onClose={() => setModal(null)}
+        <ReasonModal
+          testSubj="bottling-order-cancel"
+          title={t('bottling.order.cancel_title', { id: orderId })}
+          description={t('bottling.order.cancel_text')}
+          confirmLabel={t('bottling.order.cancel')}
+          onClose={() => setModal(null)}
           onConfirm={async (reason) => {
             await post(`/bottling/orders/${orderId}/cancel/`, { reason }, 'bottling.order.cancel_failed')
             setModal(null)
-            addToast({ title: t('bottling.order.cancelled_ok', { id: orderId }), color: 'success' })
+            notify.success(t('bottling.order.cancelled_ok', { id: orderId }))
             changed()
-          }} />
+          }}
+        />
       )}
       {modal?.kind === 'labelled' && (
         <LabelledModal run={modal.run} onClose={() => setModal(null)} onDone={() => {
-          addToast({ title: t('bottling.lots.labelled_ok', { lot: modal.run.lot_code }), color: 'success' })
+          notify.success(t('bottling.lots.labelled_ok', { lot: modal.run.lot_code }))
           setModal(null)
           changed()
         }} />
       )}
       {modal?.kind === 'reverse' && (
-        <ReasonModal subject="bottling-run-reverse" title={t('bottling.lots.reverse_title', { lot: modal.run.lot_code })} message={t('bottling.lots.reverse_text')}
-          confirmText={t('bottling.lots.reverse')} onClose={() => setModal(null)}
+        <ReasonModal
+          testSubj="bottling-run-reverse"
+          title={t('bottling.lots.reverse_title', { lot: modal.run.lot_code })}
+          description={t('bottling.lots.reverse_text')}
+          confirmLabel={t('bottling.lots.reverse')}
+          onClose={() => setModal(null)}
           onConfirm={async (reason) => {
             await post(`/bottling/runs/${modal.run.id}/reverse/`, { reason }, 'bottling.lots.reverse_failed')
-            addToast({ title: t('bottling.lots.reversed_ok', { lot: modal.run.lot_code }), color: 'success' })
+            notify.success(t('bottling.lots.reversed_ok', { lot: modal.run.lot_code }))
             setModal(null)
             changed()
-          }} />
+          }}
+        />
       )}
-    </EuiFlyout>
+    </FormDrawer>
   )
 }

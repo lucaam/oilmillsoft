@@ -17,7 +17,7 @@ import { matchesSearch } from '../../../pages/queue/queueModel'
 import NewEInvoiceFlyout from '../../einvoicing/NewEInvoiceFlyout'
 import { checkDetail, checkLabel } from '../../sian/SianChecks'
 
-// WH-P in the shared pages (parere-ondata-h.md §1): the completion of an own partita into a tank of
+// The own account in the shared pages: the completion of an own partita into a tank of
 // the mill, its name in the dialogs and the board's search, the new e-invoice sources (bulk sale,
 // purchase self-invoice), the SIAN olive stock check.
 const office = { id: 3, role: 'office' }

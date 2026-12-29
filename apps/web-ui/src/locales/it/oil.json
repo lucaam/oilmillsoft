@@ -1,0 +1,21 @@
+{
+  "oil": {
+    "equivalent": "pari a {{value}}",
+    "equivalent_estimated": "circa {{value}} (densità {{density}} kg/L)",
+    "yield_percent": "resa {{value}}",
+    "help_empty": "L'altra unità e la resa si calcolano da sole.",
+    "unit_legend": "Unità dell'olio",
+    "unit_liters": "L",
+    "unit_kg": "kg",
+    "field_liters": "Litri di olio",
+    "field_kg": "Kg di olio",
+    "placeholder_liters": "Inserisci i litri",
+    "placeholder_kg": "Inserisci i kg",
+    "not_recorded": "Olio non registrato",
+    "yield_below": "Resa sotto l'attesa ({{value}})",
+    "settings_density": "Densità dell'olio",
+    "settings_density_help": "kg per litro, tra 0,8500 e 0,9500 (di norma 0,9160). Vale per le registrazioni successive: le moliture già registrate non cambiano.",
+    "settings_expected_yield": "Resa attesa",
+    "settings_expected_yield_help": "Percentuale di olio sulle olive. Sotto questo valore la partita mostra «Resa sotto l'attesa». Vuoto: nessun avviso."
+  }
+}

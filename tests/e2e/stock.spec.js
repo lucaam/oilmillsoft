@@ -3,7 +3,6 @@ const { apiAs, loginAs } = require('./authHelper')
 const { openEdit } = require('./helpers/customers')
 const { queueApi, ticketCard, withAdminCapacity } = require('./helpers/queue')
 const { kgPattern, stockApi } = require('./helpers/stock')
-const { pickCustomer } = require('./helpers/weighings')
 
 // ADM-2 (docs/specs/amministrazione-sian-pacchetti.md §4.6): the T0B destination of a milling,
 // the stock per tank and owner, withdrawals that never go below zero, reversals with a reason
@@ -88,7 +87,9 @@ test.describe.serial('Giacenze, ritiri, storni, conto deposito', () => {
     await page.locator('[data-test-subj="tanks-new-withdrawal"]').click()
     const flyout = page.locator('[data-test-subj="stock-withdrawal-flyout"]')
     await expect(flyout).toBeVisible()
-    await pickCustomer(page, flyout, customer.customer_number, { picker: 'stock-withdrawal-customer' })
+    // CustomerPicker: the subject is on its input, the options are listed by the server's search
+    await flyout.locator('[data-test-subj="stock-withdrawal-customer"]').fill(customer.customer_number)
+    await page.getByRole('listbox').getByRole('option', { name: new RegExp(customer.customer_number) }).click()
     await flyout.locator('[data-test-subj="stock-withdrawal-tank"]').selectOption(String(tank.id))
     await flyout.locator('[data-test-subj="stock-withdrawal-kg"]').fill('501')
     await flyout.locator('[data-test-subj="stock-withdrawal-doc"]').fill('DDT 77')
@@ -123,7 +124,7 @@ test.describe.serial('Giacenze, ritiri, storni, conto deposito', () => {
     await expect(confirm).toBeVisible()
     await confirm.locator('[data-test-subj="tanks-reverse-reason"]').fill('Ritiro registrato per errore')
     const reversed = page.waitForResponse((response) => response.url().endsWith(`/tank-movements/${withdrawal.id}/reverse/`))
-    await page.locator('[data-test-subj="confirmModalConfirmButton"]').click()
+    await confirm.locator('[data-test-subj="tanks-reverse-confirm"]').click()
     expect((await reversed).status()).toBe(201)
     await expect(row.locator('[data-test-subj="tanks-movement-reversed"]')).toBeVisible()
     await expect(row.locator('[data-test-subj="tanks-reverse-movement"]')).toHaveCount(0)

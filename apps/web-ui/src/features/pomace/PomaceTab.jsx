@@ -1,52 +1,27 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import {
-  EuiBadge,
-  EuiBasicTable,
-  EuiButton,
-  EuiButtonEmpty,
-  EuiCallOut,
-  EuiFlexGroup,
-  EuiFlexItem,
-  EuiPanel,
-  EuiSkeletonText,
-  EuiSpacer,
-  EuiStat,
-  EuiText,
-  EuiTitle,
-} from '@elastic/eui'
+import { ActionIcon, Box, Button, Group, Pagination, Paper, SimpleGrid, Skeleton, Stack, Text, Title, Tooltip } from '@mantine/core'
+import { IconDownload, IconPrinter, IconRefresh, IconTruckDelivery } from '@tabler/icons-react'
 import { can } from '../../capabilities'
-import { apiFetch, onDataChanged } from '../../lib/api'
+import { apiFetch, fetchPage, onDataChanged } from '../../lib/api'
 import { formatDateTime, formatKg } from '../../lib/format'
-import { useNotificationContext } from '../../notifications/NotificationProvider'
 import OnlineOnly from '../../offline/OnlineOnly'
+import { DataTable, ErrorAlert, Notice, ReasonModal, StatusBadge, notify } from '../../ui'
 import { printDdt } from '../bottling/ddtPrint'
-import ReasonModal from '../credits/ReasonModal'
 import { useSubmissionKeys } from '../credits/creditsApi'
 import PomaceExitFlyout from './PomaceExitFlyout'
+import PomaceMissing from './PomaceMissing'
+import PomacePartite from './PomacePartite'
 import { DdtModal, InventoryModal, OpeningModal, ReturnModal } from './PomaceForms'
-import { PAGE_SIZE, POMACE, REASON_MIN, errorText, movementPath } from './pomaceApi'
+import { PAGE_SIZE, POMACE, REASON_MIN, downloadFile, errorText, movementPath, warningsText } from './pomaceApi'
 
-// The "Sansa" tab of the by-products page (docs/specs/parere-ondata-g.md §2.2, §2.4-§2.6; the
-// orchestrator's decision: next to the pit, on /byproducts?tab=pomace): the pomace register.
-// - the head (`pomace-summary`): the percentage declared to the SIAN (without it the callout
-//   `pomace-percent-missing`: no production and every exit refused, `pomace_percent_missing`),
-//   the book stock of the mill (`pomace-book-kg`), the production of the campaign, the last
-//   inventory and the customers' pomace;
-// - the actions, with can(user, 'byproducts.pomace'): a new exit (`pomace-exit-new`, the flyout
-//   with destination, kg, counterparty, FIR of a waste), the pomace a customer takes
-//   (`pomace-return-new`), an inventory (`pomace-inventory-new`, G6/G7); the opening balance
-//   (`pomace-opening-new`) with can(user, 'stock.adjust');
-// - the movements (`pomace-movements`, rows `pomace-movement-row-<id>`) with their code, the SIAN
-//   draft (`pomace-sian-<id>`: never sent from here, the administrator confirms it in the SIAN
-//   register), the DDT (`pomace-ddt-<id>` issues it, `pomace-ddt-print-<id>` prints it) and the
-//   reversal (`pomace-reverse-<id>`, stock.adjust, with a reason);
-// - the inventories (`pomace-inventories`) with their void (`pomace-inventory-void-<id>`).
-// Contract: { user }; its own data through lib/api.js, reloads on onDataChanged(['pomace.']).
-// The writes are online only; no undo (movements are reversed, never deleted).
+// The pomace register: the percentage declared to the SIAN (without it no production is recorded
+// and every exit is refused), the book stock, the exits, the customers' returns and the
+// inventories (byproducts.pomace), the opening balance and the reversals (stock.adjust). The
+// SIAN drafts are never sent from here: the administrator confirms them in the SIAN register.
+// Movements are reversed, never deleted: no undo. The `pomace.` events reload.
 export default function PomaceTab({ user }) {
   const { t } = useTranslation()
-  const { addToast } = useNotificationContext()
   const submissions = useSubmissionKeys()
   const [summary, setSummary] = useState(null)
   const [movements, setMovements] = useState(null)
@@ -63,12 +38,13 @@ export default function PomaceTab({ user }) {
     try {
       const [head, list, counts] = await Promise.all([
         apiFetch(POMACE.summary),
-        apiFetch(`${POMACE.movements}?page=${page + 1}&page_size=${PAGE_SIZE}`),
+        fetchPage(POMACE.movements, { page: page + 1, pageSize: PAGE_SIZE }),
         apiFetch(`${POMACE.inventories}?page_size=10`),
       ])
       setSummary(head)
       setMovements(list.results)
       setCount(list.count)
+      if (list.page !== page + 1) setPage(list.page - 1) // the page asked is gone: the first came
       setInventories(counts.results)
     } catch (err) {
       setError(errorText(err, 'pomace.load_failed'))
@@ -80,51 +56,63 @@ export default function PomaceTab({ user }) {
 
   const done = (message, warnings = []) => {
     setDialog(null)
-    addToast({ title: message, color: warnings.length ? 'warning' : 'success',
-      text: warnings.map((warning) => t(`pomace.warnings.${warning.code}`, { ...warning, defaultValue: warning.code })).join(' ') })
+    if (warnings.length) notify.warning(message, warningsText(warnings))
+    else notify.success(message)
     load()
   }
 
-  const reverse = async ({ reason }) => {
+  const reverse = async (reason) => {
     const movement = dialog.movement
     try {
       await submissions.send(`reverse:${movement.id}`, (idempotencyKey) => apiFetch(`${movementPath(movement.id)}reverse/`, {
         method: 'POST', body: { reason }, idempotencyKey,
       }))
     } catch (err) {
-      throw new Error(errorText(err, 'pomace.reverse_failed'))
+      throw errorText(err, 'pomace.reverse_failed')
     }
     done(t('pomace.reversed'))
   }
 
-  const voidInventory = async ({ reason }) => {
+  const voidInventory = async (reason) => {
     const inventory = dialog.inventory
     try {
       await submissions.send(`void:${inventory.id}`, (idempotencyKey) => apiFetch(`${POMACE.inventories}${inventory.id}/void/`, {
         method: 'POST', body: { reason }, idempotencyKey,
       }))
     } catch (err) {
-      throw new Error(errorText(err, 'pomace.inventory.void_failed'))
+      throw errorText(err, 'pomace.inventory.void_failed')
     }
     done(t('pomace.inventory.voided'))
+  }
+
+  const download = async (path, fallbackName) => {
+    try {
+      await downloadFile(path, fallbackName)
+    } catch (err) {
+      notify.error(errorText(err, 'pomace.download_failed'))
+    }
   }
 
   const print = async (movement) => {
     try {
       await printDdt(movement.delivery_note)
     } catch (err) {
-      addToast({ title: errorText(err, 'pomace.ddt.print_failed'), color: 'danger' })
+      notify.error(errorText(err, 'pomace.ddt.print_failed'))
     }
   }
 
   if (error && !summary) {
     return (
-      <EuiCallOut color="danger" iconType="error" title={error} data-test-subj="pomace-load-error">
-        <EuiButton size="s" onClick={load} data-test-subj="pomace-retry">{t('pomace.retry')}</EuiButton>
-      </EuiCallOut>
+      <ErrorAlert error={error} data-test-subj="pomace-load-error">
+        <Button mt="xs" size="xs" variant="outline" color="red" leftSection={<IconRefresh size={14} />} onClick={load} data-test-subj="pomace-retry">
+          {t('pomace.retry')}
+        </Button>
+      </ErrorAlert>
     )
   }
-  if (!summary || !movements) return <EuiSkeletonText lines={6} data-test-subj="pomace-loading" />
+  if (!summary || !movements) {
+    return <Stack gap="xs" data-test-subj="pomace-loading">{[0, 1, 2, 3, 4, 5].map((row) => <Skeleton key={row} height={14} radius="sm" />)}</Stack>
+  }
 
   const columns = [
     { field: 'occurred_at', name: t('pomace.columns.date'), render: (value) => formatDateTime(value) },
@@ -141,67 +129,89 @@ export default function PomaceTab({ user }) {
       || (movement.ticket ? t('pomace.partita', { number: movement.ticket.queue_number }) : '—')) },
     {
       name: t('pomace.columns.sian'),
-      render: (movement) => (movement.sian ? (
-        <EuiBadge color={movement.sian.needs_code ? 'warning' : 'hollow'} data-test-subj={`pomace-sian-${movement.id}`}>
-          {movement.sian.code || t('pomace.sian.needs_code')} · {t(`pomace.sian.status.${movement.sian.status}`, { defaultValue: movement.sian.status })}
-        </EuiBadge>
-      ) : (movement.kind === 'theoretical_production' ? <EuiText size="xs" color="subdued">{t('pomace.sian.none')}</EuiText> : '—')),
+      render: (movement) => {
+        if (movement.sian) {
+          return (
+            <StatusBadge tone={movement.sian.needs_code ? 'warning' : 'neutral'} data-test-subj={`pomace-sian-${movement.id}`}>
+              {movement.sian.code || t('pomace.sian.needs_code')} · {t(`pomace.sian.status.${movement.sian.status}`, { defaultValue: movement.sian.status })}
+            </StatusBadge>
+          )
+        }
+        return movement.kind === 'theoretical_production' ? <Text size="xs" c="dimmed">{t('pomace.sian.none')}</Text> : '—'
+      },
     },
     {
       name: t('pomace.columns.document'),
       render: (movement) => {
         if (movement.delivery_note) {
           return (
-            <EuiFlexGroup gutterSize="xs" responsive={false} alignItems="center">
-              <EuiFlexItem grow={false}>
-                <EuiText size="xs" data-test-subj={`pomace-ddt-label-${movement.id}`}>
-                  {t('pomace.ddt.label', { label: movement.delivery_note.label })}{movement.delivery_note.status === 'voided' ? ` (${t('pomace.ddt.voided')})` : ''}
-                </EuiText>
-              </EuiFlexItem>
+            <Group gap={4} wrap="nowrap">
+              <Text size="xs" data-test-subj={`pomace-ddt-label-${movement.id}`}>
+                {t('pomace.ddt.label', { label: movement.delivery_note.label })}{movement.delivery_note.status === 'voided' ? ` (${t('pomace.ddt.voided')})` : ''}
+              </Text>
               {movement.delivery_note.status === 'issued' && (
-                <EuiFlexItem grow={false}>
-                  <EuiButtonEmpty size="xs" iconType="document" onClick={() => print(movement)} data-test-subj={`pomace-ddt-print-${movement.id}`}>
-                    {t('pomace.ddt.print')}
-                  </EuiButtonEmpty>
-                </EuiFlexItem>
+                <Button size="compact-xs" variant="subtle" leftSection={<IconPrinter size={14} />} onClick={() => print(movement)}
+                  data-test-subj={`pomace-ddt-print-${movement.id}`}>
+                  {t('pomace.ddt.print')}
+                </Button>
               )}
-            </EuiFlexGroup>
+            </Group>
           )
         }
-        if (movement.fir_number) return <EuiText size="xs">{t('pomace.fir_label', { number: movement.fir_number, eer: movement.eer_code })}</EuiText>
+        if (movement.fir_number) {
+          return (
+            <Group gap={4} wrap="nowrap">
+              <Text size="xs">{t('pomace.fir_label', { number: movement.fir_number, eer: movement.eer_code })}</Text>
+              {movement.has_fir && (
+                <Tooltip label={t('pomace.download_fir')}>
+                  <ActionIcon size="sm" variant="subtle" aria-label={t('pomace.download_fir')} onClick={() => download(`${movementPath(movement.id)}fir/`, `fir-${movement.id}`)}
+                    data-test-subj={`pomace-fir-download-${movement.id}`}>
+                    <IconDownload size={16} />
+                  </ActionIcon>
+                </Tooltip>
+              )}
+            </Group>
+          )
+        }
         return '—'
       },
     },
+  ]
+  const actions = [
     {
-      name: t('pomace.columns.actions'),
+      name: t('pomace.ddt.issue'),
+      available: (movement) => canWrite && movement.ddt_allowed,
       render: (movement) => (
-        <EuiFlexGroup gutterSize="xs" responsive={false} wrap>
-          {canWrite && movement.ddt_allowed && (
-            <EuiFlexItem grow={false}>
-              <OnlineOnly showReason={false}>
-                <EuiButtonEmpty size="xs" onClick={() => setDialog({ name: 'ddt', movement })} data-test-subj={`pomace-ddt-${movement.id}`}>
-                  {t('pomace.ddt.issue')}
-                </EuiButtonEmpty>
-              </OnlineOnly>
-            </EuiFlexItem>
-          )}
-          {canAdjust && movement.reversible && (
-            <EuiFlexItem grow={false}>
-              <OnlineOnly showReason={false}>
-                <EuiButtonEmpty size="xs" color="danger" onClick={() => setDialog({ name: 'reverse', movement })} data-test-subj={`pomace-reverse-${movement.id}`}>
-                  {t('pomace.reverse')}
-                </EuiButtonEmpty>
-              </OnlineOnly>
-            </EuiFlexItem>
-          )}
-          {movement.reversed_by_id && <EuiFlexItem grow={false}><EuiText size="xs" color="subdued">{t('pomace.reversed_label')}</EuiText></EuiFlexItem>}
-          {/* a wet pomace spread on a plot: reversed only after voiding its spreading */}
-          {movement.spreading_event_id && (
-            <EuiFlexItem grow={false}>
-              <EuiText size="xs" color="subdued" data-test-subj={`pomace-in-event-${movement.id}`}>{t('pomace.in_spreading_event', { id: movement.spreading_event_id })}</EuiText>
-            </EuiFlexItem>
-          )}
-        </EuiFlexGroup>
+        <OnlineOnly showReason={false}>
+          <Button size="xs" variant="subtle" leftSection={<IconTruckDelivery size={14} />} onClick={() => setDialog({ name: 'ddt', movement })}
+            data-test-subj={`pomace-ddt-${movement.id}`}>
+            {t('pomace.ddt.issue')}
+          </Button>
+        </OnlineOnly>
+      ),
+    },
+    {
+      name: t('pomace.reverse'),
+      available: (movement) => canAdjust && movement.reversible,
+      render: (movement) => (
+        <OnlineOnly showReason={false}>
+          <Button size="xs" variant="subtle" color="red" onClick={() => setDialog({ name: 'reverse', movement })} data-test-subj={`pomace-reverse-${movement.id}`}>
+            {t('pomace.reverse')}
+          </Button>
+        </OnlineOnly>
+      ),
+    },
+    {
+      name: t('pomace.reversed_label'),
+      available: (movement) => Boolean(movement.reversed_by_id),
+      render: () => <Text size="xs" c="dimmed">{t('pomace.reversed_label')}</Text>,
+    },
+    {
+      // a wet pomace spread on a plot: reversed only after voiding its spreading
+      name: t('pomace.in_spreading_event', { id: '' }),
+      available: (movement) => Boolean(movement.spreading_event_id),
+      render: (movement) => (
+        <Text size="xs" c="dimmed" data-test-subj={`pomace-in-event-${movement.id}`}>{t('pomace.in_spreading_event', { id: movement.spreading_event_id })}</Text>
       ),
     },
   ]
@@ -213,103 +223,135 @@ export default function PomaceTab({ user }) {
     { field: 'difference_kg', name: t('pomace.inventory.difference'), align: 'right', render: (value, item) => (
       <span data-test-subj={`pomace-inventory-difference-${item.id}`}>{formatKg(value)}{item.code ? ` · ${item.code}` : ''}</span>
     ) },
-    { name: t('pomace.columns.actions'), render: (item) => (item.voided_at ? <EuiText size="xs" color="subdued">{t('pomace.inventory.voided_label')}</EuiText> : (
-      canAdjust ? (
-        <OnlineOnly showReason={false}>
-          <EuiButtonEmpty size="xs" color="danger" onClick={() => setDialog({ name: 'void', inventory: item })} data-test-subj={`pomace-inventory-void-${item.id}`}>
-            {t('pomace.inventory.void')}
-          </EuiButtonEmpty>
-        </OnlineOnly>
-      ) : null
-    )) },
   ]
+  const inventoryActions = [
+    {
+      name: t('pomace.inventory.download_report'),
+      available: (item) => Boolean(item.has_report),
+      render: (item) => (
+        <Tooltip label={t('pomace.inventory.download_report')}>
+          <ActionIcon variant="subtle" aria-label={t('pomace.inventory.download_report')}
+            onClick={() => download(`${POMACE.inventories}${item.id}/report/`, `verbale-inventario-${item.id}`)} data-test-subj={`pomace-inventory-report-download-${item.id}`}>
+            <IconDownload size={18} />
+          </ActionIcon>
+        </Tooltip>
+      ),
+    },
+    {
+      name: t('pomace.inventory.void'),
+      available: (item) => !item.voided_at && canAdjust,
+      render: (item) => (
+        <OnlineOnly showReason={false}>
+          <Button size="xs" variant="subtle" color="red" onClick={() => setDialog({ name: 'void', inventory: item })} data-test-subj={`pomace-inventory-void-${item.id}`}>
+            {t('pomace.inventory.void')}
+          </Button>
+        </OnlineOnly>
+      ),
+    },
+    {
+      name: t('pomace.inventory.voided_label'),
+      available: (item) => Boolean(item.voided_at),
+      render: () => <Text size="xs" c="dimmed">{t('pomace.inventory.voided_label')}</Text>,
+    },
+  ]
+  const pages = Math.ceil(count / PAGE_SIZE)
 
   return (
-    <div data-test-subj="pomace-tab">
+    <Stack gap="lg" data-test-subj="pomace-tab">
       {!summary.percent_configured && (
-        <>
-          <EuiCallOut color="warning" iconType="warning" title={t('pomace.percent_missing')} data-test-subj="pomace-percent-missing">
-            <p>{t('pomace.percent_missing_help')}</p>
-          </EuiCallOut>
-          <EuiSpacer size="m" />
-        </>
+        <Notice title={t('pomace.percent_missing')} data-test-subj="pomace-percent-missing">{t('pomace.percent_missing_help')}</Notice>
       )}
-      <EuiPanel hasBorder paddingSize="m" data-test-subj="pomace-summary">
-        <EuiFlexGroup wrap responsive gutterSize="l">
-          <EuiFlexItem>
-            <EuiStat title={<span data-test-subj="pomace-book-kg">{formatKg(summary.mill_book_kg)}</span>} description={t('pomace.book')} titleSize="m" />
-          </EuiFlexItem>
-          <EuiFlexItem>
-            <EuiStat title={formatKg(summary.campaign_production_kg)} description={t('pomace.production')} titleSize="s" />
-          </EuiFlexItem>
-          <EuiFlexItem>
-            <EuiStat title={summary.sian_pomace_percent ? `${summary.sian_pomace_percent} %` : '—'} description={t('pomace.percent')} titleSize="s"
-              data-test-subj="pomace-percent" />
-          </EuiFlexItem>
-          <EuiFlexItem>
-            <EuiStat title={summary.last_inventory ? summary.last_inventory.counted_on : '—'} description={t('pomace.last_inventory')} titleSize="s" />
-          </EuiFlexItem>
-        </EuiFlexGroup>
-        <EuiText size="xs" color="subdued">
-          <p>{t('pomace.owner_default', { owner: t(`pomace.owners.${summary.pomace_ownership_default}`) })} {t('pomace.sian_note')}</p>
-        </EuiText>
+      <Paper withBorder p="md" data-test-subj="pomace-summary">
+        <SimpleGrid cols={{ base: 2, md: 4 }} spacing="md">
+          <Box>
+            <Text size="xs" c="dimmed">{t('pomace.book')}</Text>
+            <Text fz="xl" fw={700} data-test-subj="pomace-book-kg">{formatKg(summary.mill_book_kg)}</Text>
+          </Box>
+          <Box>
+            <Text size="xs" c="dimmed">{t('pomace.production')}</Text>
+            <Text fz="lg" fw={600}>{formatKg(summary.campaign_production_kg)}</Text>
+          </Box>
+          <Box data-test-subj="pomace-percent">
+            <Text size="xs" c="dimmed">{t('pomace.percent')}</Text>
+            <Text fz="lg" fw={600}>{summary.sian_pomace_percent ? `${summary.sian_pomace_percent} %` : '—'}</Text>
+          </Box>
+          <Box>
+            <Text size="xs" c="dimmed">{t('pomace.last_inventory')}</Text>
+            <Text fz="lg" fw={600}>{summary.last_inventory ? summary.last_inventory.counted_on : '—'}</Text>
+          </Box>
+        </SimpleGrid>
+        <Text size="xs" c="dimmed" mt="sm">
+          {t('pomace.owner_default', { owner: t(`pomace.owners.${summary.pomace_ownership_default}`) })} {t('pomace.sian_note')}
+        </Text>
         {summary.customers.length > 0 && (
-          <EuiText size="xs" data-test-subj="pomace-customers">
-            <p>{t('pomace.customers_stock', { list: summary.customers.map((row) => `${row.customer_number}: ${formatKg(row.book_kg)}`).join(', ') })}</p>
-          </EuiText>
+          <Text size="xs" mt={4} data-test-subj="pomace-customers">
+            {t('pomace.customers_stock', { list: summary.customers.map((row) => `${row.customer_number}: ${formatKg(row.book_kg)}`).join(', ') })}
+          </Text>
         )}
-        <EuiSpacer size="s" />
-        <EuiFlexGroup gutterSize="s" responsive={false} wrap>
+        <Group gap="sm" mt="md" wrap="wrap">
           {canWrite && (
             <>
-              <EuiFlexItem grow={false}>
-                <OnlineOnly showReason={false}>
-                  <EuiButton size="s" fill iconType="exit" onClick={() => setDialog({ name: 'exit' })} isDisabled={!summary.percent_configured}
-                    data-test-subj="pomace-exit-new">{t('pomace.exit.new')}</EuiButton>
-                </OnlineOnly>
-              </EuiFlexItem>
-              <EuiFlexItem grow={false}>
-                <OnlineOnly showReason={false}>
-                  <EuiButton size="s" onClick={() => setDialog({ name: 'return' })} isDisabled={!summary.percent_configured}
-                    data-test-subj="pomace-return-new">{t('pomace.return.new')}</EuiButton>
-                </OnlineOnly>
-              </EuiFlexItem>
-              <EuiFlexItem grow={false}>
-                <OnlineOnly showReason={false}>
-                  <EuiButton size="s" onClick={() => setDialog({ name: 'inventory' })} isDisabled={!summary.percent_configured}
-                    data-test-subj="pomace-inventory-new">{t('pomace.inventory.new')}</EuiButton>
-                </OnlineOnly>
-              </EuiFlexItem>
+              <OnlineOnly showReason={false}>
+                <Button onClick={() => setDialog({ name: 'exit' })} disabled={!summary.percent_configured} data-test-subj="pomace-exit-new">{t('pomace.exit.new')}</Button>
+              </OnlineOnly>
+              <OnlineOnly showReason={false}>
+                <Button variant="default" onClick={() => setDialog({ name: 'return' })} disabled={!summary.percent_configured} data-test-subj="pomace-return-new">
+                  {t('pomace.return.new')}
+                </Button>
+              </OnlineOnly>
+              <OnlineOnly showReason={false}>
+                <Button variant="default" onClick={() => setDialog({ name: 'inventory' })} disabled={!summary.percent_configured} data-test-subj="pomace-inventory-new">
+                  {t('pomace.inventory.new')}
+                </Button>
+              </OnlineOnly>
             </>
           )}
           {canAdjust && (
-            <EuiFlexItem grow={false}>
-              <OnlineOnly showReason={false}>
-                <EuiButtonEmpty size="s" onClick={() => setDialog({ name: 'opening' })} data-test-subj="pomace-opening-new">{t('pomace.opening.new')}</EuiButtonEmpty>
-              </OnlineOnly>
-            </EuiFlexItem>
+            <OnlineOnly showReason={false}>
+              <Button variant="subtle" onClick={() => setDialog({ name: 'opening' })} data-test-subj="pomace-opening-new">{t('pomace.opening.new')}</Button>
+            </OnlineOnly>
           )}
-        </EuiFlexGroup>
-      </EuiPanel>
-      <EuiSpacer size="l" />
-      <EuiTitle size="xs"><h3>{t('pomace.movements')}</h3></EuiTitle>
-      <EuiSpacer size="s" />
-      <EuiBasicTable
-        items={movements}
-        columns={columns}
-        rowProps={(movement) => ({ 'data-test-subj': `pomace-movement-row-${movement.id}` })}
-        noItemsMessage={t('pomace.no_movements')}
-        pagination={{ pageIndex: page, pageSize: PAGE_SIZE, totalItemCount: count, showPerPageOptions: false }}
-        onChange={({ page: next }) => setPage(next.index)}
-        data-test-subj="pomace-movements"
-      />
-      <EuiSpacer size="l" />
-      <EuiTitle size="xs"><h3>{t('pomace.inventories')}</h3></EuiTitle>
-      <EuiSpacer size="s" />
-      <EuiBasicTable items={inventories} columns={inventoryColumns} noItemsMessage={t('pomace.inventory.none')}
-        rowProps={(item) => ({ 'data-test-subj': `pomace-inventory-row-${item.id}` })} data-test-subj="pomace-inventories" />
+        </Group>
+      </Paper>
+      <PomaceMissing user={user} percentConfigured={summary.percent_configured} onChanged={load} />
+      <Stack gap="sm">
+        <Title order={3} size="h4">{t('pomace.movements')}</Title>
+        <Box data-test-subj="pomace-movements">
+          <DataTable
+            items={movements}
+            columns={columns}
+            actions={actions}
+            searchable={false}
+            stickyHeader={false}
+            caption={t('pomace.movements')}
+            noItemsMessage={t('pomace.no_movements')}
+            rowProps={(movement) => ({ 'data-test-subj': `pomace-movement-row-${movement.id}` })}
+          />
+        </Box>
+        {pages > 1 && (
+          <Group justify="flex-end">
+            <Pagination total={pages} value={page + 1} onChange={(next) => setPage(next - 1)} data-test-subj="pomace-movements-pages" />
+          </Group>
+        )}
+      </Stack>
+      <Stack gap="sm">
+        <Title order={3} size="h4">{t('pomace.inventories')}</Title>
+        <Box data-test-subj="pomace-inventories">
+          <DataTable
+            items={inventories}
+            columns={inventoryColumns}
+            actions={inventoryActions}
+            searchable={false}
+            stickyHeader={false}
+            caption={t('pomace.inventories')}
+            noItemsMessage={t('pomace.inventory.none')}
+            rowProps={(item) => ({ 'data-test-subj': `pomace-inventory-row-${item.id}` })}
+          />
+        </Box>
+      </Stack>
+      <PomacePartite user={user} defaultOwner={summary.pomace_ownership_default} onChanged={load} />
       {dialog?.name === 'exit' && (
-        <PomaceExitFlyout summary={summary} onClose={() => setDialog(null)} onSaved={(movement) => done(t('pomace.exit.saved'), movement.warnings)} />
+        <PomaceExitFlyout onClose={() => setDialog(null)} onSaved={(movement) => done(t('pomace.exit.saved'), movement.warnings)} />
       )}
       {dialog?.name === 'return' && <ReturnModal onClose={() => setDialog(null)} onSaved={(movement) => done(t('pomace.return.saved'), movement.warnings)} />}
       {dialog?.name === 'inventory' && <InventoryModal onClose={() => setDialog(null)} onSaved={() => done(t('pomace.inventory.saved'))} />}
@@ -319,13 +361,13 @@ export default function PomaceTab({ user }) {
       )}
       {dialog?.name === 'reverse' && (
         <ReasonModal title={t('pomace.reverse_title')} description={t('pomace.reverse_help')} label={t('pomace.reason')} minLength={REASON_MIN}
-          confirmText={t('pomace.reverse')} danger testSubj="pomace-reverse" onConfirm={reverse} onCancel={() => setDialog(null)} />
+          confirmLabel={t('pomace.reverse')} testSubj="pomace-reverse" onConfirm={reverse} onClose={() => setDialog(null)} />
       )}
       {dialog?.name === 'void' && (
         <ReasonModal title={t('pomace.inventory.void_title')} description={t('pomace.inventory.void_help')} label={t('pomace.reason')}
-          minLength={REASON_MIN} confirmText={t('pomace.inventory.void')} danger testSubj="pomace-inventory-void" onConfirm={voidInventory}
-          onCancel={() => setDialog(null)} />
+          minLength={REASON_MIN} confirmLabel={t('pomace.inventory.void')} testSubj="pomace-inventory-void" onConfirm={voidInventory}
+          onClose={() => setDialog(null)} />
       )}
-    </div>
+    </Stack>
   )
 }

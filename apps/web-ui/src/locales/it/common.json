@@ -1,0 +1,22 @@
+{
+  "common": {
+    "no_data": "No data",
+    "select_customer": "Seleziona cliente",
+    "all_states": "Tutti gli stati",
+    "sort_by_code": "Per codice cliente",
+    "sort_by_name": "Per nome",
+    "no_data_available": "Nessun dato disponibile",
+    "close_notification": "Chiudi notifica",
+    "back": "Indietro",
+    "home": "Home",
+    "menu": "Menu",
+    "navigation": "Navigazione",
+    "actions": "Azioni",
+    "search": "Cerca...",
+    "no_items": "Nessun elemento",
+    "confirm": "Conferma",
+    "cancel": "Annulla",
+    "warning": "Attenzione",
+    "error_status": "Errore {{status}}"
+  }
+}

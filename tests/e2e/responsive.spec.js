@@ -35,7 +35,7 @@ test.describe('Tablet in molitura @tablet', () => {
   test("@tablet in orizzontale la sidebar è chiusa, l'annulla è nell'header e i bersagli sono da 48 px", async ({ page }) => {
     await loginAs(page, 'tablet')
     await page.goto('/queue')
-    await expect(page.getByRole('heading', { level: 1 })).toContainText(/Active Queue|Coda Attiva/)
+    await expect(page.getByRole('heading', { level: 1 })).toContainText(/^(Coda|Queue)$/)
     expect(await isCoarsePointer(page)).toBe(true) // touch mode comes from the screen, no setting
 
     await test.step('The board gets the whole width; the undo needs no menu', async () => {
@@ -91,7 +91,7 @@ test.describe('Tablet in molitura @tablet', () => {
     expect(await page.evaluate(() => window.localStorage.getItem('oilmill-touch-mode'))).toBe('off')
 
     await page.reload()
-    await expect(page.getByRole('heading', { level: 1 })).toContainText(/Active Queue|Coda Attiva/)
+    await expect(page.getByRole('heading', { level: 1 })).toContainText(/^(Coda|Queue)$/)
     await expect(sidebar).toBeVisible()
 
     await page.locator('[data-test-subj="shell-user-menu"]').tap()
@@ -115,7 +115,7 @@ test.describe('Tablet in molitura @tablet', () => {
     await expect(undoButton).toBeEnabled()
     await expectTouchTarget(undoButton, 'undo')
     // the tablet header gives the label 16rem: "Undo: Restore the weighing settings" is cut
-    const cut = await undoButton.locator('.euiButtonEmpty__text').evaluate((text) => text.scrollWidth > text.clientWidth + 1)
+    const cut = await undoButton.locator('[data-test-subj="undo-label"]').evaluate((text) => text.scrollWidth > text.clientWidth + 1)
     expect(cut, 'the label is truncated on this tablet').toBe(true)
 
     const patches = []
@@ -137,7 +137,7 @@ test.describe('Tablet in molitura @tablet', () => {
     await page.setViewportSize({ width: 800, height: 1280 })
     await loginAs(page, 'tablet')
     await page.goto('/queue')
-    await expect(page.getByRole('heading', { level: 1 })).toContainText(/Active Queue|Coda Attiva/)
+    await expect(page.getByRole('heading', { level: 1 })).toContainText(/^(Coda|Queue)$/)
     for (const subj of ['shell-nav-toggle', 'undo-button', 'shell-notifications', 'shell-user-menu']) {
       await expectTouchTarget(page.locator(`[data-test-subj="${subj}"]`), subj)
     }

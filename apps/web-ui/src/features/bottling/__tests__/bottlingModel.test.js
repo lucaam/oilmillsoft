@@ -16,8 +16,7 @@ import {
   tankCertification,
 } from '../bottlingModel'
 
-// The previews of the TL and the policy (amministrazione-sian-pacchetti.md §8.3, §8.6 ADM3-P02,
-// P03; domain opinion §1, decision 3): litres = units x capacity at the cent, never kg / density;
+// The previews of the TL and the policy: litres = units x capacity at the cent, never kg / density;
 // the density with 4 decimals; the lot format with the year and the progressive.
 describe('litres and density', () => {
   it('gives 150.00 L and 0.9160 for 29 cans of 5 L and 5 bottles of 1 L with 137.40 kg (ADM3-P02)', () => {
@@ -73,7 +72,7 @@ describe('texts of the codes', () => {
     expect(bottlingErrorText(t, { code: 'ddt_date_before_previous', data: { previous_number: 11, previous_issued_on: '2026-11-20' } }, 'bottling.ddt.failed'))
       .toBe('Delivery note no. 11 is dated 20/11/2026: the date cannot come before it.')
     expect(bottlingErrorText(t, { code: 'mill_data_missing', data: { fields: ['legal_name', 'vat_number'] } }, 'bottling.ddt.failed'))
-      .toBe('The mill data is missing (Company name, VAT number): complete it in the Settings.')
+      .toBe('The mill data is missing (Company name, VAT number): an administrator completes it in the Settings.')
     expect(bottlingErrorText(t, { code: 'tank_capacity_exceeded', data: { free_liters: '3.00' } }, 'bottling.ddt.failed')).toMatch(/3[.,]00 L/)
     expect(bottlingWarningText(t, { code: 'density_out_of_range', density: '0.9400', min: '0.9000', max: '0.9300' }))
       .toBe('Density 0.9400 outside the range 0.9000-0.9300.')
@@ -83,7 +82,7 @@ describe('texts of the codes', () => {
   })
 })
 
-describe('the fix round of wave F', () => {
+describe('categories and labelling', () => {
   const t = i18n.t.bind(i18n)
 
   it('offers the categories of a milling, the lampante not packageable, the oil awaiting classification to confirm', () => {

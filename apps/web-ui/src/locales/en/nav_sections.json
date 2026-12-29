@@ -1,0 +1,9 @@
+{
+  "nav_sections": {
+    "operations": "Milling",
+    "sales": "Customers and sales",
+    "production": "Cellar and production",
+    "office": "Office",
+    "system": "System"
+  }
+}

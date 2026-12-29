@@ -13,7 +13,7 @@ const cardOf = (page, text) => page.locator('[data-test-subj="queue-ticket-card"
 test.describe('Coda molitura', () => {
   test('mostra le partite del seed nelle loro corsie, con numero e cliente', async ({ page }) => {
     await page.goto('/queue')
-    await expect(page.getByRole('heading', { level: 1 })).toContainText(/Coda Attiva|Active Queue/i)
+    await expect(page.getByRole('heading', { level: 1 })).toContainText(/^(Coda|Queue)$/)
 
     await expect(lane(page, 'queued').locator('[data-test-subj="queue-ticket-card"]').filter({ hasText: "Giuseppe D'Angelo" })).toContainText('#1')
     await expect(lane(page, 'milling').locator('[data-test-subj="queue-ticket-card"]').filter({ hasText: 'Società Agricola Olivi del Sud' })).toContainText('#2')
@@ -82,7 +82,7 @@ test.describe('Coda molitura', () => {
       await expect(suggestion).toContainText(/2 (pesate|weighings)/)
       await suggestion.locator('[data-test-subj="queue-suggestion-enqueue"]').dblclick() // a double click still makes one partita
       await expect(suggestion).toHaveCount(0)
-      await flyout.locator('[data-test-subj="euiFlyoutCloseButton"]').click()
+      await flyout.locator('[data-test-subj="drawer-close"]').click()
 
       const card = cardOf(page, 'Cliente E2E 14')
       await expect(card).toHaveCount(1)

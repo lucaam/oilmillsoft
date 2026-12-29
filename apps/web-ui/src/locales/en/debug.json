@@ -1,0 +1,20 @@
+{
+  "debug": {
+    "reset_complete": "Operation completed",
+    "description": "Only superusers can open this section.",
+    "confirm_destructive": "Are you sure? This operation changes the database massively.",
+    "confirm_destructive_title": "Destructive operation",
+    "continue": "Continue",
+    "final_confirm": "Do you confirm?",
+    "final_confirm_title": "Final confirmation",
+    "run": "Run",
+    "failed": "The operation failed.",
+    "reset_title": "Clean the production database",
+    "reset_body": "Deletes every operational record: the system stays empty, ready for production.",
+    "reset_button": "Clean the production DB",
+    "seed_title": "Extended test data",
+    "seed_body": "Recreates many customers, weighings validated over past months, the queue, millings and tanks.",
+    "seed_button": "Load the extended test data",
+    "error": "Error"
+  }
+}

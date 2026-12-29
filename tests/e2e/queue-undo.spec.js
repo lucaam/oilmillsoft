@@ -52,7 +52,7 @@ test.describe('Annulla delle operazioni di coda', () => {
           await suggestion.locator('[data-test-subj="queue-suggestion-enqueue"]').click()
           const ticket = await (await created).json()
           await expect(suggestion).toHaveCount(0)
-          await flyout.locator('[data-test-subj="euiFlyoutCloseButton"]').click()
+          await flyout.locator('[data-test-subj="drawer-close"]').click()
           await expect(ticketCard(page, ticket)).toBeVisible()
           await undoLast(page, `#${ticket.queue_number}`)
           expect((await page.request.get(`/api/v1/queue-tickets/${ticket.id}/`)).status()).toBe(404)
@@ -65,7 +65,7 @@ test.describe('Annulla delle operazioni di coda', () => {
           await flyout.locator('[data-test-subj="queue-suggestion-card"]').filter({ hasText: 'C0039' }).locator('[data-test-subj="queue-suggestion-enqueue"]').click()
           const answer = await (await created).json()
           ticketId = answer.id
-          await flyout.locator('[data-test-subj="euiFlyoutCloseButton"]').click()
+          await flyout.locator('[data-test-subj="drawer-close"]').click()
           return q.ticket(answer.id)
         })
         const card = ticketCard(page, ticket)
@@ -163,13 +163,13 @@ test.describe('Annulla delle operazioni di coda', () => {
         await page.goto('/queue')
         const flyout = await openAddFlyout(page)
         await flyout.locator('[data-test-subj="queue-add-tab-manual"]').click()
-        await flyout.getByRole('combobox').first().fill('C0040')
+        await flyout.locator('[data-test-subj="queue-quick-enqueue-customer"]').fill('C0040')
         await page.getByRole('listbox').getByRole('option', { name: /C0040/ }).click()
         await flyout.locator('[data-test-subj="queue-quick-enqueue-kg"]').fill('77')
         const created = page.waitForResponse((response) => response.url().includes('/api/v1/queue-tickets/enqueue-customer/'))
         await flyout.locator('[data-test-subj="queue-quick-enqueue-submit"]').click()
         ticket = await (await created).json()
-        await flyout.locator('[data-test-subj="euiFlyoutCloseButton"]').click()
+        await flyout.locator('[data-test-subj="drawer-close"]').click()
         await expect(undoButton(page)).toBeEnabled()
 
         // the office starts the milling from another device
@@ -185,7 +185,7 @@ test.describe('Annulla delle operazioni di coda', () => {
         await undoButton(page).click()
         expect((await refused).status()).toBe(409)
         // the backend's Italian detail, or the translation of its code (stale_status) in English
-        await expect(page.locator('.euiToast').filter({ hasText: /non è più in coda|cambiato nel frattempo|changed in the meantime|no longer|annullamento non riuscito|undo failed/i })).toBeVisible()
+        await expect(page.locator('[data-test-subj="toast"]').filter({ hasText: /non è più in coda|cambiato nel frattempo|changed in the meantime|no longer|annullamento non riuscito|undo failed/i })).toBeVisible()
         await expect(undoButton(page)).toBeDisabled()
         expect(await q.ticketStatus(ticket.id)).toBe('milling')
       } finally {

@@ -5,10 +5,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 // the whole queue page renders in the second block: slow in jsdom when the suite runs in parallel
 configure({ asyncUtilTimeout: 10_000 })
 
-const toasts = []
-vi.mock('../../../notifications/NotificationProvider', () => ({
-  useNotificationContext: () => ({ addToast: (toast) => toasts.push(toast) }),
-}))
+vi.mock('../../../notifications/NotificationProvider', async () => {
+  const { addToast } = await import('./testToasts')
+  return { useNotificationContext: () => ({ addToast }) }
+})
 vi.mock('../../../features/credits/usePickupGuard', () => ({ default: () => ({ beforePickup: async () => ({ proceed: true }), afterPickup: () => {}, element: null }) }))
 vi.mock('../../../features/compliance/useMillingStartGuard', () => ({ default: () => ({ beforeStart: async () => ({ proceed: true }), onStartRefused: async () => ({ retry: false }), element: null }) }))
 // The ADM-2 slot as a marker that records its props and reports a T0B choice on a click.
@@ -29,6 +29,7 @@ import AdvanceDialog from '../AdvanceDialog'
 import QueuePage from '../../QueuePage'
 import { ConnectivityProvider } from '../../../offline/ConnectivityProvider'
 import { resetOilSettingsForTests } from '../../../features/oil/oilSettings'
+import { clearToasts } from './testToasts'
 
 const customer = (number) => ({ id: Number(number.slice(1)), customer_number: number, full_name: `Cliente ${number}`, email: '', mobile: '' })
 const ticket = (id, number, status, code, extra = {}) => ({
@@ -42,7 +43,7 @@ const wrap = (node) => render(<EuiProvider colorMode="light">{node}</EuiProvider
 
 beforeEach(() => {
   fieldProps.length = 0
-  toasts.length = 0
+  clearToasts()
   resetOilSettingsForTests()
   window.localStorage.clear()
 })

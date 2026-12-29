@@ -87,7 +87,7 @@ test.describe('Public Access And Layout', () => {
     // ?lang= pins the TV language whatever the browser's: the E2E browser is English
     await page.goto('/#/public_queue?lang=it')
     await expect(page.locator('[data-test-subj="public-ticket-card"]').first()).toContainText('Codice cliente')
-    await expect(page.locator('body')).toContainText('Stato lavorazione')
+    await expect(page.locator('body')).toContainText('Stato della molitura')
 
     // not remembered: without the parameter the screen follows the browser again, and
     // <html lang> follows the language (index.html says "it")

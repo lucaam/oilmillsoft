@@ -1,0 +1,20 @@
+{
+  "stats": {
+    "loading": "Caricamento statistiche...",
+    "kpi_kg_hour_actual": "Kg / ora (reale)",
+    "kpi_liters_hour_actual": "Litri / ora (reale)",
+    "kpi_avg_milling_minutes": "Tempo medio molitura (min)",
+    "queue_predictions": "Coda e previsioni",
+    "queued_now": "In coda",
+    "milling_now": "In molitura",
+    "free_slots": "Slot liberi",
+    "description": "Capacità di molitura, ultimi 14 giorni e coda.",
+    "trends_title": "Andamento degli ultimi 14 giorni",
+    "trend_weighed": "Kg pesati",
+    "trend_milled": "Kg moliti",
+    "trend_oil": "Litri prodotti",
+    "load_failed": "Impossibile caricare le statistiche.",
+    "expected_throughput": "Attesi: {{hour}}/h, {{day}} al giorno",
+    "expected_unset": "Valori attesi non impostati nelle Impostazioni"
+  }
+}

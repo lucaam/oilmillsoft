@@ -115,7 +115,7 @@ describe('the fiscal documents and the e-invoices', () => {
     wrap(<PartitaDocumentFlyout ticket={{ id: 31, queue_number: 12 }} customer={customer} details={{ missing: '104.00' }} onClose={vi.fn()} />)
     const flyout = await screen.findByTestId('recon-partita-document-flyout')
     fireEvent.click(within(flyout).getByLabelText('Documento già registrato'))
-    fireEvent.click(within(flyout).getByTestId('comboBoxToggleListButton'))
+    fireEvent.click(within(flyout).getByTestId('recon-partita-existing'))
     expect(await screen.findByRole('option', { name: /M-7/ })).toBeInTheDocument()
     expect(screen.queryByRole('option', { name: /A\/5/ })).toBeNull()
     expect(screen.queryByRole('option', { name: /0012-0035/ })).toBeNull()

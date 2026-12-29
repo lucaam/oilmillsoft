@@ -44,7 +44,7 @@ test.describe.serial('Addebiti di partita', () => {
     await expect(flyout.locator('[data-test-subj="charges-vat-included"]')).toContainText(/di cui IVA|of which VAT/)
     await expect(flyout.locator('[data-test-subj="charges-total-gross"]')).toHaveCount(0)
 
-    await flyout.locator('[data-test-subj="charges-item"] [data-test-subj="comboBoxSearchInput"]').fill('Latta')
+    await flyout.locator('[data-test-subj="charges-item"]').fill('Latta')
     await page.locator('[data-test-subj="charges-item-option-LAT5"]').click()
     await flyout.locator('[data-test-subj="charges-qty"]').fill('2')
     const added = page.waitForResponse((response) => response.request().method() === 'POST' && response.url().endsWith(`/queue-tickets/${ticket.id}/charges/`))

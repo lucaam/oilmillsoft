@@ -2,11 +2,12 @@ import { fireEvent, render, screen, within } from '@testing-library/react'
 import { EuiProvider } from '@elastic/eui'
 import { MemoryRouter } from 'react-router-dom'
 import { describe, expect, it, vi } from 'vitest'
-import { CAPABILITIES, ROUTES, can, canAccess, landingPathFor } from '../routes'
+import { CAPABILITIES, ROUTES, SECTIONS, can, canAccess, landingPathFor } from '../routes'
 import * as capabilities from '../capabilities'
-import Navigation from '../components/Navigation'
-import itLocale from '../locales/it/translation.json'
-import enLocale from '../locales/en/translation.json'
+import { messages } from '../locales'
+
+const itLocale = messages('it')
+const enLocale = messages('en')
 
 // the panels of the administrative rules toast through the provider (CreditsPolicyPanel)
 vi.mock('../notifications/NotificationProvider', async (importOriginal) => ({
@@ -18,6 +19,8 @@ const route = (id) => ROUTES.find((item) => item.id === id)
 const ROLES = ['superuser', 'admin', 'office', 'tablet', 'forklift', 'viewer']
 const as = (role) => ({ role, username: `e2e.${role}` })
 const allowed = (id) => ROLES.filter((role) => canAccess(route(id), role))
+// the page module a route loads
+const pageOf = async (id) => (await route(id).Component.load()).default
 
 describe('routes.canAccess', () => {
   it('allows a route only to the listed roles', () => {
@@ -73,73 +76,41 @@ describe('routes.canAccess', () => {
     }
   })
 
-  // parere-ondata-g.md §0 and the orchestrator's decisions: quality, e-invoices and HACCP have a
-  // page each (pomace, vegetation water and spreading are tabs of the by-products page)
-  it('opens quality, e-invoices and HACCP to the staff only, each in its place in the menu', () => {
-    expect(route('quality').path).toBe('/quality')
-    expect(route('einvoices').path).toBe('/einvoices')
-    expect(route('haccp').path).toBe('/haccp')
-    for (const id of ['quality', 'einvoices', 'haccp']) {
+  it('opens quality, e-invoices, HACCP and the own-account pages to the staff, the bookings to the tablet too', () => {
+    for (const id of ['quality', 'einvoices', 'haccp', 'purchases', 'cooperative', 'products', 'retail']) {
       expect(allowed(id), id).toEqual(['superuser', 'admin', 'office'])
       expect(route(id).fullscreen, id).toBeFalsy()
       expect(route(id).requires, id).toBeUndefined()
     }
-    const ids = ROUTES.map((item) => item.id)
-    const after = (id) => ids[ids.indexOf(id) + 1]
-    expect(after('tanks')).toBe('quality')
-    expect(after('byproducts')).toBe('haccp')
-    expect(after('credits')).toBe('einvoices')
-    expect(after('einvoices')).toBe('retail') // wave H: the counter, then the reconciliation
+    expect(allowed('bookings')).toEqual(['superuser', 'admin', 'office', 'tablet'])
   })
 
-  // parere-ondata-h.md §0 and the orchestrator's decisions: five pages of wave H (the plant one,
-  // WH-I, is optional and has none yet), each next to the entry it relates to
-  it('opens the five wave H pages to the staff and the bookings to the tablet too, each in its place in the menu', () => {
-    const PAGES = { purchases: '/purchases', cooperative: '/cooperative', bookings: '/bookings', products: '/products', retail: '/retail' }
-    for (const [id, path] of Object.entries(PAGES)) {
-      expect(route(id).path, id).toBe(path)
-      expect(allowed(id), id).toEqual(id === 'bookings' ? ['superuser', 'admin', 'office', 'tablet'] : ['superuser', 'admin', 'office'])
-      expect(route(id).fullscreen, id).toBeFalsy()
-      expect(route(id).requires, id).toBeUndefined()
-    }
-    expect(route('plant')).toBeUndefined()
-    const ids = ROUTES.map((item) => item.id)
-    const after = (id) => ids[ids.indexOf(id) + 1]
-    // the own account and the members next to the customers
-    expect(after('customers')).toBe('purchases')
-    expect(after('purchases')).toBe('cooperative')
-    expect(after('cooperative')).toBe('self_use')
-    // the finished product after the bottling
-    expect(after('bottling')).toBe('products')
-    expect(after('products')).toBe('byproducts')
-    // the bookings after the queue
-    expect(after('queue')).toBe('bookings')
-    expect(after('bookings')).toBe('audit')
-    // the counter after the e-invoices
-    expect(after('retail')).toBe('reconciliation')
+  it('puts every page in one section of the menu, the sections in order', () => {
+    expect(ROUTES.every((item) => SECTIONS.includes(item.section))).toBe(true)
+    const order = ROUTES.map((item) => SECTIONS.indexOf(item.section))
+    expect(order).toEqual([...order].sort((x, y) => x - y))
   })
 
-  it('shows the tablet the bookings only among the wave H pages, the forklift and the viewer none', () => {
-    const WAVE_H = ['purchases', 'cooperative', 'bookings', 'products', 'retail']
+  it('gives the office its menu by section', () => {
+    const office = as('office')
+    const menu = Object.fromEntries(SECTIONS.map((section) => [
+      section,
+      ROUTES.filter((item) => item.section === section && canAccess(item, 'office', office)).map((item) => item.id),
+    ]))
+    expect(menu).toEqual({
+      operations: ['dashboard', 'weighings', 'queue', 'bookings', 'tablet_customers', 'public_queue'],
+      sales: ['customers', 'credits', 'einvoices', 'retail', 'price_list', 'revenue_today'],
+      production: ['tanks', 'quality', 'bottling', 'products', 'byproducts', 'haccp'],
+      office: ['sian_registry', 'reconciliation', 'self_use', 'purchases', 'cooperative', 'stats'],
+      system: ['audit', 'settings'],
+    })
+  })
+
+  it('shows the tablet, the forklift and the viewer only their few pages', () => {
     const menu = (role) => ROUTES.filter((item) => canAccess(item, role, as(role))).map((item) => item.id)
-    const waveH = (role) => menu(role).filter((id) => WAVE_H.includes(id))
-    for (const role of ['superuser', 'admin', 'office']) expect(waveH(role), role).toEqual(['purchases', 'cooperative', 'products', 'bookings', 'retail'])
-    expect(waveH('tablet')).toEqual(['bookings'])
-    expect(waveH('forklift')).toEqual([])
-    expect(waveH('viewer')).toEqual([])
     expect(menu('tablet')).toEqual(['queue', 'bookings', 'tablet_customers', 'public_queue', 'settings'])
-  })
-
-  it.each([
-    ['office', ['Acquisti', 'Soci', 'Prodotto finito', 'Prenotazioni', 'Banco']],
-    ['tablet', ['Prenotazioni']],
-    ['forklift', []],
-    ['viewer', []],
-  ])('draws the wave H entries of the %s in the menu', (role, labels) => {
-    render(<EuiProvider colorMode="light"><MemoryRouter><Navigation currentPage="settings" user={as(role)} /></MemoryRouter></EuiProvider>)
-    const names = screen.getAllByRole('link').map((link) => link.textContent)
-    const waveH = ['Acquisti', 'Soci', 'Prenotazioni', 'Prodotto finito', 'Banco']
-    expect(names.filter((name) => waveH.includes(name))).toEqual(labels)
+    expect(menu('forklift')).toEqual(['weighings', 'tablet_customers', 'public_queue', 'settings'])
+    expect(menu('viewer')).toEqual(['public_queue', 'settings'])
   })
 
   it('has a menu label in Italian and English for every route', () => {
@@ -173,14 +144,8 @@ describe('routes and capabilities', () => {
   })
 })
 
-// Wave F (amministrazione-sian-pacchetti.md §2 F0): ADM-3, ADM-4 and ADM-6 filled their pages in;
-// each has its own tests (features/bottling, features/sian, features/byproducts). No placeholder left.
 
-// Wave G (parere-ondata-g.md §0): WG-Q, WG-H and WG-F filled their pages in (features/quality,
-// features/haccp and features/einvoicing have their tests). No placeholder left.
 
-// Wave H (parere-ondata-h.md §0): WH-P, WH-B, WH-C, WH-E and WH-R filled their pages in (features/purchases,
-// features/booking, features/cooperative, features/labels and features/retail have their tests). No placeholder left.
 
 // WH-P filled the purchases in (parere-ondata-h.md §1): the route opens the page on the intakes, with
 // a tab per part of the own account for the office, and reads only the intakes.
@@ -189,7 +154,7 @@ describe('the purchases route', () => {
     const json = (body) => ({ ok: true, status: 200, headers: new Headers(), json: async () => body })
     const fetchMock = vi.fn(async () => json({ count: 0, next: null, previous: null, results: [] }))
     vi.stubGlobal('fetch', fetchMock)
-    const { Component } = route('purchases')
+    const Component = await pageOf('purchases')
     render(<EuiProvider colorMode="light"><MemoryRouter initialEntries={['/purchases']}><Component user={as('office')} refreshUser={vi.fn()} /></MemoryRouter></EuiProvider>)
     expect(within(screen.getByTestId('purchases-page')).getByRole('heading', { name: 'Acquisti', level: 1 })).toBeInTheDocument()
     expect(screen.getAllByTestId(/^purchases-tab-/).map((tab) => tab.getAttribute('data-test-subj')))
@@ -209,7 +174,7 @@ describe('the cooperative route', () => {
       member_invoice_mode: 'cooperative_issues', advance_max_ratio: '0.80', campaign: { id: 1, label: '2026/27' },
       campaigns: [{ id: 1, label: '2026/27' }] }))
     vi.stubGlobal('fetch', fetchMock)
-    const { Component } = route('cooperative')
+    const Component = await pageOf('cooperative')
     render(<EuiProvider colorMode="light"><MemoryRouter initialEntries={['/cooperative']}><Component user={as(role)} refreshUser={vi.fn()} /></MemoryRouter></EuiProvider>)
     expect(within(screen.getByTestId('cooperative-page')).getByRole('heading', { name: 'Soci', level: 1 })).toBeInTheDocument()
     expect(await screen.findByTestId('cooperative-off')).toBeInTheDocument()
@@ -238,7 +203,7 @@ describe('the bookings route', () => {
       return json({ count: 0, next: null, previous: null, results: [] })
     })
     vi.stubGlobal('fetch', fetchMock)
-    const { Component } = route('bookings')
+    const Component = await pageOf('bookings')
     render(<EuiProvider colorMode="light"><MemoryRouter initialEntries={['/bookings']}><Component user={as(role)} refreshUser={vi.fn()} /></MemoryRouter></EuiProvider>)
     expect(within(screen.getByTestId('bookings-page')).getByRole('heading', { name: 'Prenotazioni', level: 1 })).toBeInTheDocument()
     expect(await screen.findByTestId('bookings-off')).toBeInTheDocument()
@@ -261,7 +226,7 @@ describe('the quality route', () => {
       return json([])
     })
     vi.stubGlobal('fetch', fetchMock)
-    const { Component } = route('quality')
+    const Component = await pageOf('quality')
     render(<EuiProvider colorMode="light"><MemoryRouter initialEntries={['/quality']}><Component user={as('office')} refreshUser={vi.fn()} /></MemoryRouter></EuiProvider>)
     expect(within(screen.getByTestId('quality-page')).getByRole('heading', { name: 'Qualità', level: 1 })).toBeInTheDocument()
     expect(['tanks', 'samples', 'analyses', 'millings', 'registries', 'lines'].map((id) => screen.getByTestId(`quality-tab-${id}`).textContent))
@@ -273,8 +238,8 @@ describe('the quality route', () => {
   })
 })
 
-// ADM-4 filled the SIAN registry in (amministrazione-sian-pacchetti.md §9.5): the route opens its
-// page, with its title, its tabs and the notice that the export layout is provisional; it reads
+// The SIAN registry route opens its page, with its title, its tabs and the one-line notice that
+// the export layout is provisional; it reads
 // the lines, the codes, the SIAN policy and the campaigns, and writes nothing.
 describe('the SIAN registry route', () => {
   it('opens the registry with its tabs and reads only', async () => {
@@ -286,10 +251,11 @@ describe('the SIAN registry route', () => {
       return json({ results: [] })
     })
     vi.stubGlobal('fetch', fetchMock)
-    const { Component } = route('sian_registry')
+    const Component = await pageOf('sian_registry')
     render(<EuiProvider colorMode="light"><MemoryRouter initialEntries={['/sian_registry']}><Component user={as('office')} refreshUser={vi.fn()} /></MemoryRouter></EuiProvider>)
     expect(within(screen.getByTestId('sian-page')).getByRole('heading', { name: 'Registro SIAN', level: 1 })).toBeInTheDocument()
-    expect(screen.getByTestId('sian-provisional-notice')).toHaveTextContent('S-AGE-ABAA-C3-11002')
+    expect(screen.getByTestId('sian-provisional-notice')).toHaveTextContent('Il file d\'invio è in formato provvisorio')
+    expect(screen.getByTestId('sian-provisional-help')).toHaveAttribute('href', expect.stringContaining('funzioni/sian/invio/'))
     expect(['drafts', 'confirmed', 'sent', 'submissions', 'all', 'codes'].map((id) => screen.getByTestId(`sian-tab-${id}`).textContent))
       .toEqual(['Da rivedere', 'Confermate', 'Inviate', 'Invii ed esiti', 'Tutte', 'Codici'])
     expect(await screen.findByTestId('sian-empty')).toHaveTextContent('Nessuna bozza da rivedere')
@@ -410,14 +376,14 @@ describe('AdminPoliciesPage (amministrazione-sian-pacchetti.md §1.3)', { timeou
   // the API path of a request, without the base and the query
   const pathOf = (url) => new URL(String(url), 'http://test').pathname.replace(/^\/api\/v1/, '')
 
-  function renderPolicies(role) {
+  async function renderPolicies(role) {
     const fetchMock = vi.fn(async (url, init = {}) => {
       const body = (init.method ?? 'GET') === 'GET' ? ANSWERS[pathOf(url)] : undefined
       return body ? json(body) : json({ detail: 'unexpected' }, 404)
     })
     vi.stubGlobal('fetch', fetchMock)
-    const { Component } = route('admin_policies')
-    render(<EuiProvider colorMode="light"><Component user={as(role)} refreshUser={vi.fn()} /></EuiProvider>)
+    const Component = await pageOf('admin_policies')
+    render(<EuiProvider colorMode="light"><MemoryRouter initialEntries={['/admin_policies']}><Component user={as(role)} refreshUser={vi.fn()} /></MemoryRouter></EuiProvider>)
     return () => fetchMock.mock.calls.map(([url, init = {}]) => `${init.method ?? 'GET'} ${pathOf(url)}`)
   }
   const open = (id) => {
@@ -432,7 +398,7 @@ describe('AdminPoliciesPage (amministrazione-sian-pacchetti.md §1.3)', { timeou
   })
 
   it.each(['admin', 'superuser'])('shows the %s a tab per section, each loading the panel of its package', async (role) => {
-    const requests = renderPolicies(role)
+    const requests = await renderPolicies(role)
     expect(screen.getByRole('heading', { name: 'Regole amministrative' })).toBeInTheDocument()
     const tabs = [
       'compliance', 'stock', 'credits', 'notifications', 'bottling', 'sian', 'byproducts', 'quality', 'spreading', 'einvoicing', 'haccp',

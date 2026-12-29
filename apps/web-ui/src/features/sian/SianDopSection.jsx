@@ -1,16 +1,8 @@
 import { useTranslation } from 'react-i18next'
-import {
-  EuiDescriptionList,
-  EuiFieldNumber,
-  EuiFieldText,
-  EuiFlexGrid,
-  EuiFlexItem,
-  EuiFormRow,
-  EuiSpacer,
-  EuiText,
-  EuiTitle,
-} from '@elastic/eui'
+import { SimpleGrid, Stack, Text, TextInput, Title } from '@mantine/core'
+import { DateField, DecimalInput } from '../../ui'
 import { formatNumber, millToday } from '../../lib/format'
+import FieldList from './FieldList'
 import { DOP_FIELDS, DOP_FIELD_NAMES, parseDecimalInput } from './sianApi'
 
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/
@@ -55,11 +47,10 @@ const shown = (field, value) => {
   return String(value)
 }
 
-// The DOP/IGP section of a SIAN line's flyout (`sian-op-dop`; guida v6 §11.2 pp. 105-106; fix
-// round A3): harvest and milling day and time, vintage, collar series, package capacity and
-// certificate. Read-only (`sian-op-dop-values`) unless the draft lists them in editable_fields:
-// then one input each (`sian-op-dop-<field>`), saved with the flyout's PATCH and its reason.
-// Props: { line, form, editable (Set), set(field)(value), errorOn, error }
+// The DOP/IGP section of a SIAN line's flyout (`sian-op-dop`): harvest and milling day and time,
+// vintage, collar series, package capacity and certificate. Read-only (`sian-op-dop-values`)
+// unless the draft lists them in editable_fields: then one input each (`sian-op-dop-<field>`),
+// saved with the flyout's PATCH and its reason.
 export default function SianDopSection({ line, form, editable, set, errorOn, error }) {
   const { t } = useTranslation()
   const editing = DOP_FIELD_NAMES.filter((name) => editable.has(name))
@@ -71,40 +62,32 @@ export default function SianDopSection({ line, form, editable, set, errorOn, err
 
   const control = (field) => {
     const common = {
-      fullWidth: true,
+      label: label(field.name),
       value: form?.[field.name] ?? '',
-      isInvalid: errorOn === field.name,
-      onChange: (event) => set(field.name)(event.target.value),
+      error: errorOn === field.name ? error : undefined,
+      description: field.type === 'time' ? t('sian.flyout.dop_time_help') : field.type === 'liters' ? t('sian.flyout.dop_liters_help') : undefined,
       'data-test-subj': `sian-op-dop-${field.name}`,
     }
-    if (field.type === 'date') return <EuiFieldText {...common} type="date" max={today} />
-    if (field.type === 'time') return <EuiFieldText {...common} type="time" step={60} placeholder="HH:MM" />
-    if (field.type === 'year') return <EuiFieldNumber {...common} min={2000} max={Number(today.slice(0, 4)) + 1} step={1} />
-    if (field.type === 'liters') return <EuiFieldText {...common} inputMode="decimal" placeholder="0,750" append="L" />
-    return <EuiFieldText {...common} maxLength={field.max} />
+    const onText = (event) => set(field.name)(event.currentTarget.value)
+    if (field.type === 'date') return <DateField {...common} max={today} onChange={set(field.name)} />
+    if (field.type === 'time') return <TextInput {...common} type="time" step={60} placeholder="HH:MM" onChange={onText} />
+    if (field.type === 'year') return <TextInput {...common} type="number" min={2000} max={Number(today.slice(0, 4)) + 1} step={1} onChange={onText} />
+    if (field.type === 'liters') return <DecimalInput {...common} unit="L" placeholder="0,750" onChange={set(field.name)} />
+    return <TextInput {...common} maxLength={field.max} onChange={onText} />
   }
 
   return (
-    <div data-test-subj="sian-op-dop">
-      <EuiSpacer size="m" />
-      <EuiTitle size="xxs"><h4>{t('sian.flyout.dop_title', { certification: (line?.certification || 'DOP/IGP').toUpperCase() })}</h4></EuiTitle>
-      <EuiText size="xs" color="subdued"><p>{t('sian.flyout.dop_help')}</p></EuiText>
-      <EuiSpacer size="s" />
+    <Stack gap="xs" mt="md" data-test-subj="sian-op-dop">
+      <Title order={4}>{t('sian.flyout.dop_title', { certification: (line?.certification || 'DOP/IGP').toUpperCase() })}</Title>
+      <Text size="xs" c="dimmed">{t('sian.flyout.dop_help')}</Text>
       {editing.length > 0 && form ? (
-        <EuiFlexGrid columns={2} gutterSize="s">
-          {DOP_FIELDS.filter((field) => editable.has(field.name)).map((field) => (
-            <EuiFlexItem key={field.name}>
-              <EuiFormRow fullWidth label={label(field.name)} isInvalid={errorOn === field.name} error={errorOn === field.name ? error : undefined}
-                helpText={field.type === 'time' ? t('sian.flyout.dop_time_help') : field.type === 'liters' ? t('sian.flyout.dop_liters_help') : undefined}>
-                {control(field)}
-              </EuiFormRow>
-            </EuiFlexItem>
-          ))}
-        </EuiFlexGrid>
+        <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="sm">
+          {DOP_FIELDS.filter((field) => editable.has(field.name)).map((field) => <div key={field.name}>{control(field)}</div>)}
+        </SimpleGrid>
       ) : (
-        <EuiDescriptionList compressed type="responsiveColumn" data-test-subj="sian-op-dop-values"
-          listItems={DOP_FIELDS.map((field) => ({ title: label(field.name), description: shown(field, values[field.name]) }))} />
+        <FieldList data-test-subj="sian-op-dop-values"
+          items={DOP_FIELDS.map((field) => ({ title: label(field.name), description: shown(field, values[field.name]) }))} />
       )}
-    </div>
+    </Stack>
   )
 }

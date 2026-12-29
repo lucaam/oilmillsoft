@@ -1,55 +1,37 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import {
-  EuiButton,
-  EuiButtonEmpty,
-  EuiCallOut,
-  EuiCheckboxGroup,
-  EuiFormRow,
-  EuiLoadingSpinner,
-  EuiModal,
-  EuiModalBody,
-  EuiModalFooter,
-  EuiModalHeader,
-  EuiModalHeaderTitle,
-  EuiPanel,
-  EuiSelect,
-  EuiSpacer,
-  EuiText,
-  EuiTitle,
-} from '@elastic/eui'
+import { Button, Checkbox, Group, List, Loader, Modal, NativeSelect, Paper, Stack, Text, Title } from '@mantine/core'
+import { IconMail } from '@tabler/icons-react'
 import { ApiError, NetworkError, apiFetch, describeError } from '../../lib/api'
 import { formatDateTime, formatEuro } from '../../lib/format'
 import { uuidv4 } from '../../offline/ids'
 import OnlineOnly from '../../offline/OnlineOnly'
 import { can } from '../../capabilities'
+import { ErrorAlert, Notice } from '../../ui'
 import { CHANNELS, reasonKey, reasonsList } from './noticeText'
 
-// the 409 of POST /credits/remind/: every credit refused for this same reason
-const REFUSALS = Object.freeze(['no_open_credit', 'reminder_too_soon', 'recent_payment'])
+// the 409 of POST /credits/remind/: every credit refused for this same reason (the customer's
+// objection to the reminders among them)
+const REFUSALS = Object.freeze(['no_open_credit', 'reminder_too_soon', 'recent_payment', 'reminders_opt_out'])
 
-// A reminder of open credits to the customer (docs/specs/amministrazione-sian-pacchetti.md §7.3,
-// §7.5): `reminder-open` (one credit) or `reminder-bulk` (the selected ones), the EuiModal
-// `reminder-modal` with the channels (`reminder-channels`), the preview with the last payment
-// (`reminder-preview`, POST /credits/remind/preview/), `reminder-send` (POST /credits/remind/)
-// and the outcomes by reason (`reminder-results`). Owner: WP-NOT.
+// A reminder of open credits to the customer: `reminder-open` (one credit) or `reminder-bulk`
+// (the selected ones), the modal with the channels, the preview with the last payment (POST
+// /credits/remind/preview/), the send (POST /credits/remind/) and the outcomes by reason.
 // Contract: { credits, user, onSent, bulk? }
 //   credits  the credits to remind: [{ id, customer_id, residual, ... }] of the credits API
-//            (one for the row action, several for the bulk action)
-//   onSent   after the server answered (202, or 409 when every credit was refused): the page
-//            reloads the credits
-//   bulk     optional: true for the toolbar of the selected credits (`reminder-bulk`, disabled
-//            with no selection); without it, more than one credit means bulk
-// Mounted by WP-PAG+ADM-5 in CreditsPage (row and bulk) and in CustomerAccountPanel, which
-// import it and never modify it. A button (and its modal), or null: it decides its own
-// visibility (can(user, 'credits.remind')). Online only (lib/api refuses the write offline); no
-// undo: a message cannot be unsent. The server sends always and only by hand: one message per
-// customer, about the most overdue credit, to the customer's own contact, with a neutral
-// subject; it refuses a credit reminded in the last days or with a payment of the last 24 hours.
+//   onSent   after the server answered (202, or 409 when every credit was refused)
+//   bulk     true for the toolbar of the selected credits (disabled with no selection); without
+//            it, credits of more than one customer mean bulk: the open credits of one customer (its
+//            row, its account) are one summary
+// A button (and its modal), or null: it decides its own visibility (can(user, 'credits.remind')).
+// Online only; no undo: a message cannot be unsent. The server sends one message per customer,
+// about the most overdue credit, to the customer's own contact, with a neutral subject; it
+// refuses a credit reminded in the last days or with a payment of the last 24 hours.
 export default function PaymentReminderAction({ credits, user, onSent, bulk }) {
   if (!can(user, 'credits.remind')) return null
   const list = (Array.isArray(credits) ? credits : []).filter((credit) => Number.isInteger(credit?.id))
-  const isBulk = typeof bulk === 'boolean' ? bulk : list.length > 1
+  const customers = new Set(list.map((credit) => credit.customer_id ?? `credit-${credit.id}`))
+  const isBulk = typeof bulk === 'boolean' ? bulk : customers.size > 1
   if (!isBulk && list.length === 0) return null
   return <Reminder credits={list} bulk={isBulk} onSent={onSent} />
 }
@@ -62,15 +44,15 @@ function Reminder({ credits, bulk, onSent }) {
     <>
       {bulk ? (
         <OnlineOnly>
-          <EuiButton size="s" iconType="email" onClick={() => setOpen(true)} isDisabled={credits.length === 0} data-test-subj="reminder-bulk">
+          <Button variant="default" leftSection={<IconMail size={16} />} onClick={() => setOpen(true)} disabled={credits.length === 0} data-test-subj="reminder-bulk">
             {label}
-          </EuiButton>
+          </Button>
         </OnlineOnly>
       ) : (
         <OnlineOnly showReason={false}>
-          <EuiButtonEmpty size="xs" iconType="email" onClick={() => setOpen(true)} data-test-subj="reminder-open">
+          <Button variant="subtle" size="compact-sm" leftSection={<IconMail size={14} />} onClick={() => setOpen(true)} data-test-subj="reminder-open">
             {label}
-          </EuiButtonEmpty>
+          </Button>
         </OnlineOnly>
       )}
       {open && <ReminderModal credits={credits} bulk={bulk} onClose={() => setOpen(false)} onSent={onSent} />}
@@ -159,100 +141,90 @@ function ReminderModal({ credits, bulk, onClose, onSent }) {
   const queued = summary?.queued ?? 0
   const notSent = (summary?.refused ?? 0) + (summary?.skipped ?? 0)
   const resultState = !summary ? null : queued === 0 ? 'none' : notSent > 0 ? 'partial' : 'sent'
-  const resultColor = { none: 'danger', partial: 'warning', sent: 'success' }[resultState]
+  const reasons = reasonsList(summary?.by_reason)
+  const reasonItems = reasons.length > 0 && (
+    <List size="sm">
+      {reasons.map(({ code, count }) => (
+        <List.Item key={code} data-test-subj={`reminder-result-${code}`}>{reasonText(code)}: {count}</List.Item>
+      ))}
+    </List>
+  )
 
   return (
-    <EuiModal onClose={onClose} aria-labelledby="reminder-modal-title" data-test-subj="reminder-modal" style={{ width: 640 }}>
-      <EuiModalHeader>
-        <EuiModalHeaderTitle id="reminder-modal-title">
-          {bulk ? t('notices.reminder_bulk_title', { count: credits.length }) : t('notices.reminder_title')}
-        </EuiModalHeaderTitle>
-      </EuiModalHeader>
-      <EuiModalBody>
-        <EuiText size="s" color="subdued">
-          <p>{bulk ? t('notices.reminder_bulk_intro') : t('notices.reminder_intro')}</p>
-        </EuiText>
-        <EuiSpacer size="m" />
-        <EuiFormRow label={t('notices.reminder_channels')} isInvalid={selected.length === 0} error={t('notices.reminder_no_channel')}>
-          <EuiCheckboxGroup
-            options={CHANNELS.map((channel) => ({
-              id: `reminder-channel-${channel}`,
-              label: t(`notices.channel.${channel}`),
-              'data-test-subj': `reminder-channel-${channel}`,
-            }))}
-            idToSelectedMap={Object.fromEntries(CHANNELS.map((channel) => [`reminder-channel-${channel}`, Boolean(channels[channel])]))}
-            onChange={(id) => {
-              const channel = id.replace('reminder-channel-', '')
-              setChannels((previous) => ({ ...previous, [channel]: !previous[channel] }))
-            }}
-            disabled={Boolean(summary) || sending}
-            data-test-subj="reminder-channels"
-          />
-        </EuiFormRow>
+    <Modal
+      opened
+      onClose={onClose}
+      size="lg"
+      title={bulk ? t('notices.reminder_bulk_title', { count: credits.length }) : t('notices.reminder_title')}
+      attributes={{ content: { 'data-test-subj': 'reminder-modal' } }}
+    >
+      <Stack gap="md">
+        <Text size="sm" c="dimmed">{bulk ? t('notices.reminder_bulk_intro') : t('notices.reminder_intro')}</Text>
+        <Checkbox.Group
+          label={t('notices.reminder_channels')}
+          value={selected}
+          onChange={(values) => setChannels(Object.fromEntries(CHANNELS.map((channel) => [channel, values.includes(channel)])))}
+          error={selected.length === 0 ? t('notices.reminder_no_channel') : null}
+          data-test-subj="reminder-channels"
+        >
+          <Group gap="lg" mt="xs">
+            {CHANNELS.map((channel) => (
+              <Checkbox
+                key={channel}
+                value={channel}
+                label={t(`notices.channel.${channel}`)}
+                disabled={Boolean(summary) || sending}
+                data-test-subj={`reminder-channel-${channel}`}
+              />
+            ))}
+          </Group>
+        </Checkbox.Group>
         {selected.length > 1 && (
-          <EuiFormRow label={t('notices.reminder_preview_channel')}>
-            <EuiSelect
-              compressed
-              options={selected.map((channel) => ({ value: channel, text: t(`notices.channel.${channel}`) }))}
-              value={shownChannel}
-              onChange={(event) => setPreviewChannel(event.target.value)}
-              data-test-subj="reminder-preview-channel"
-            />
-          </EuiFormRow>
+          <NativeSelect
+            label={t('notices.reminder_preview_channel')}
+            data={selected.map((channel) => ({ value: channel, label: t(`notices.channel.${channel}`) }))}
+            value={shownChannel}
+            onChange={(event) => setPreviewChannel(event.currentTarget.value)}
+            data-test-subj="reminder-preview-channel"
+          />
         )}
-        <EuiSpacer size="m" />
         <Preview preview={preview} channel={shownChannel} reasonText={reasonText} />
-        {failure && (
-          <>
-            <EuiSpacer size="m" />
-            <EuiCallOut color="danger" iconType="error" title={failure} data-test-subj="reminder-error" />
-          </>
+        <ErrorAlert error={failure} data-test-subj="reminder-error" />
+        {resultState === 'none' && (
+          <ErrorAlert error={t('notices.reminder_results_none')} data-test-subj="reminder-results" data-state={resultState}>
+            {reasonItems}
+          </ErrorAlert>
         )}
-        {summary && (
-          <>
-            <EuiSpacer size="m" />
-            <EuiCallOut
-              color={resultColor}
-              iconType={resultState === 'sent' ? 'checkInCircleFilled' : resultState === 'partial' ? 'warning' : 'error'}
-              title={resultState === 'none'
-                ? t('notices.reminder_results_none')
-                : t('notices.reminder_results_sent', { queued, credits: summary.credits })}
-              data-test-subj="reminder-results"
-              data-state={resultState}
-            >
-              {reasonsList(summary.by_reason).length > 0 && (
-                <EuiText size="s">
-                  <ul>
-                    {reasonsList(summary.by_reason).map(({ code, count }) => (
-                      <li key={code} data-test-subj={`reminder-result-${code}`}>{reasonText(code)}: {count}</li>
-                    ))}
-                  </ul>
-                </EuiText>
-              )}
-            </EuiCallOut>
-          </>
+        {(resultState === 'partial' || resultState === 'sent') && (
+          <Notice
+            tone={resultState === 'sent' ? 'success' : 'warning'}
+            title={t('notices.reminder_results_sent', { queued, credits: summary.credits })}
+            data-test-subj="reminder-results"
+            data-state={resultState}
+          >
+            {reasonItems}
+          </Notice>
         )}
-      </EuiModalBody>
-      <EuiModalFooter>
-        <EuiButtonEmpty onClick={onClose} data-test-subj="reminder-cancel">
-          {summary ? t('notices.reminder_close') : t('notices.reminder_cancel')}
-        </EuiButtonEmpty>
-        {!summary && (
-          <OnlineOnly>
-            <EuiButton
-              fill
-              iconType="email"
-              onClick={send}
-              isLoading={sending}
-              isDisabled={selected.length === 0 || credits.length === 0}
-              data-test-subj="reminder-send"
-            >
-              {t('notices.reminder_send')}
-            </EuiButton>
-          </OnlineOnly>
-        )}
-      </EuiModalFooter>
-    </EuiModal>
+        <Group justify="flex-end" gap="sm">
+          <Button variant="default" onClick={onClose} data-test-subj="reminder-cancel">
+            {summary ? t('notices.reminder_close') : t('notices.reminder_cancel')}
+          </Button>
+          {!summary && (
+            <OnlineOnly>
+              <Button
+                leftSection={<IconMail size={16} />}
+                onClick={send}
+                loading={sending}
+                disabled={selected.length === 0 || credits.length === 0}
+                data-test-subj="reminder-send"
+              >
+                {t('notices.reminder_send')}
+              </Button>
+            </OnlineOnly>
+          )}
+        </Group>
+      </Stack>
+    </Modal>
   )
 }
 
@@ -263,16 +235,20 @@ function Preview({ preview, channel, reasonText }) {
   if (!channel || preview.state === 'idle') return null
   if (preview.state === 'loading') {
     return (
-      <EuiPanel hasBorder paddingSize="m" data-test-subj="reminder-preview" data-state="loading">
-        <EuiLoadingSpinner size="m" />
-      </EuiPanel>
+      <Paper withBorder p="md" data-test-subj="reminder-preview" data-state="loading">
+        <Loader size="sm" />
+      </Paper>
     )
   }
   if (preview.state === 'error') {
     return (
-      <EuiCallOut color="danger" iconType="error" title={t('notices.reminder_preview_failed')} data-test-subj="reminder-preview" data-state="error" data-code={preview.code || undefined}>
-        <p>{preview.code && preview.code !== 'not_found' ? reasonText(preview.code) : preview.error}</p>
-      </EuiCallOut>
+      <ErrorAlert
+        title={t('notices.reminder_preview_failed')}
+        error={preview.code && preview.code !== 'not_found' ? reasonText(preview.code) : preview.error}
+        data-test-subj="reminder-preview"
+        data-state="error"
+        data-code={preview.code || undefined}
+      />
     )
   }
   const data = preview.data || {}
@@ -280,35 +256,28 @@ function Preview({ preview, channel, reasonText }) {
   const warnings = Array.isArray(data.warnings) ? data.warnings : []
   return (
     <>
-      <EuiPanel hasBorder paddingSize="m" data-test-subj="reminder-preview" data-state="ok" data-channel={data.channel}>
-        <EuiTitle size="xxs"><h4>{t('notices.reminder_preview')}</h4></EuiTitle>
-        <EuiSpacer size="s" />
-        {data.subject && (
-          <EuiText size="s"><p data-test-subj="reminder-preview-subject"><strong>{data.subject}</strong></p></EuiText>
-        )}
-        <EuiText size="s"><p style={{ whiteSpace: 'pre-wrap' }} data-test-subj="reminder-preview-body">{data.body}</p></EuiText>
-        <EuiSpacer size="s" />
-        <EuiText size="xs" color="subdued">
-          <p data-test-subj="reminder-last-payment">
+      <Paper withBorder p="md" data-test-subj="reminder-preview" data-state="ok" data-channel={data.channel}>
+        <Stack gap="xs">
+          <Title order={4} size="h6">{t('notices.reminder_preview')}</Title>
+          {data.subject && <Text size="sm" fw={600} data-test-subj="reminder-preview-subject">{data.subject}</Text>}
+          <Text size="sm" style={{ whiteSpace: 'pre-wrap' }} data-test-subj="reminder-preview-body">{data.body}</Text>
+          <Text size="xs" c="dimmed" data-test-subj="reminder-last-payment">
             {payment
               ? t('notices.reminder_last_payment', { when: formatDateTime(data.last_payment_at), amount: formatEuro(payment.amount) })
               : t('notices.reminder_no_payment')}
-          </p>
-        </EuiText>
-      </EuiPanel>
+          </Text>
+        </Stack>
+      </Paper>
       {warnings.length > 0 && (
-        <>
-          <EuiSpacer size="s" />
-          <EuiCallOut size="s" color="warning" iconType="warning" title={t('notices.reminder_warning_title')} data-test-subj="reminder-preview-warnings">
-            <ul>
-              {warnings.map((warning) => (
-                <li key={warning.code} data-test-subj={`reminder-preview-warning-${warning.code}`}>
-                  {warning.code === 'sms_too_long' ? t('notices.reminder_sms_too_long', { length: warning.length }) : reasonText(warning.code)}
-                </li>
-              ))}
-            </ul>
-          </EuiCallOut>
-        </>
+        <Notice tone="warning" title={t('notices.reminder_warning_title')} data-test-subj="reminder-preview-warnings">
+          <List size="sm">
+            {warnings.map((warning) => (
+              <List.Item key={warning.code} data-test-subj={`reminder-preview-warning-${warning.code}`}>
+                {warning.code === 'sms_too_long' ? t('notices.reminder_sms_too_long', { length: warning.length }) : reasonText(warning.code)}
+              </List.Item>
+            ))}
+          </List>
+        </Notice>
       )}
     </>
   )

@@ -1,0 +1,155 @@
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+
+vi.mock('../../notifications/NotificationProvider', () => ({
+  useNotificationContext: () => ({ addToast: vi.fn() }),
+}))
+
+import { renderUi } from '../../test/renderUi'
+import CreditsPage from '../CreditsPage'
+
+const office = { id: 5, role: 'office' }
+const response = (body, status = 200) => ({ ok: status < 400, status, headers: new Headers({ 'Content-Type': 'application/json' }), json: async () => body })
+
+const openCredit = { id: 11, ticket_id: 3, queue_number: 41, customer_id: 7, residual: '228.52', overdue_days: 12, status: 'open' }
+const rossi = {
+  customer: { id: 7, customer_number: 'F2PAG01', full_name: 'Mario Rossi', is_member: true, kind: 'person' },
+  open_partite: 1, charged: '228.52', paid: '0.00', residual: '228.52', advances: '0.00', oldest_due_date: '2026-11-10', overdue_days: 12,
+  last_payment_on: null, warnings: [], open_credits: [openCredit],
+}
+const bianchi = {
+  customer: { id: 8, customer_number: 'F2PAG02', full_name: 'Luca Bianchi', is_member: false, kind: 'company' },
+  open_partite: 1, charged: '50.00', paid: '20.00', residual: '30.00', advances: '0.00', oldest_due_date: '2026-12-20', overdue_days: 0,
+  last_payment_on: '2026-12-01', warnings: [], open_credits: [{ ...openCredit, id: 12, customer_id: 8, residual: '30.00', overdue_days: 0 }],
+}
+const account = {
+  customer: { ...rossi.customer }, campaign: null, campaigns: [{ id: 1, label: '2026/27' }],
+  totals: { charged: '228.52', paid: '0.00', residual: '228.52', overdue: '228.52', advances: '0.00' },
+  credits: [], payments: [], terms: { payment_terms_days: null, payment_terms_agreement: '', vat_regime: 'unknown', b2b: false, kind: 'person' },
+}
+
+// The server as the credits view answers: the status and the search filter the rows, the
+// totals are those of the rows that pass. Every request is recorded with its query.
+let requests
+function server({ rows = [rossi, bianchi], fail = false } = {}) {
+  requests = []
+  vi.stubGlobal('fetch', vi.fn(async (url, init = {}) => {
+    const [path, search = ''] = String(url).replace(/^.*\/api\/v1/, '').split('?')
+    const query = new URLSearchParams(search)
+    const method = init.method || 'GET'
+    requests.push({ method, path, query })
+    if (method === 'GET' && path === '/campaigns/') return response({ results: [{ id: 1, label: '2026/27' }] })
+    if (method === 'GET' && path === '/credits/cash-summary/') return response({ total: '50.00', methods: [{ method: 'cash', count: 2, amount: '50.00' }], undocumented: '0.00' })
+    if (method === 'GET' && path === '/credits/') {
+      if (fail) return response({ detail: 'Archivio dei crediti non raggiungibile' }, 500)
+      const term = (query.get('q') || '').toLowerCase()
+      const status = query.get('status')
+      const shown = rows
+        .filter((row) => status !== 'overdue' || row.overdue_days > 0)
+        .filter((row) => !term || `${row.customer.customer_number} ${row.customer.full_name}`.toLowerCase().includes(term))
+      return response({
+        count: shown.length, page: 1, page_size: 25, results: shown,
+        totals: { residual: shown.reduce((sum, row) => sum + Number(row.residual), 0).toFixed(2), overdue: '228.52', customers_overdue: 1 },
+      })
+    }
+    if (method === 'GET' && path === '/customers/7/account/') return response(account)
+    if (method === 'GET' && path === '/admin-policy/credits/') return response({ payment_document_policy: 'require' })
+    if (method === 'GET' && path === '/fiscal-documents/') return response({ count: 0, page: 1, page_size: 25, results: [] })
+    throw new Error(`richiesta non prevista: ${method} ${path}`)
+  }))
+}
+const creditReads = () => requests.filter((request) => request.method === 'GET' && request.path === '/credits/')
+
+const renderPage = (route = '/credits') => renderUi(<CreditsPage user={office} />, { route })
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+})
+
+describe('CreditsPage', { timeout: 30_000 }, () => {
+  it('lists one row per customer with its residual, the overdue days and the totals', async () => {
+    server()
+    renderPage()
+    const row = await screen.findByTestId('credits-row-7')
+    expect(row).toHaveTextContent('F2PAG01')
+    expect(row).toHaveTextContent('Mario Rossi')
+    expect(within(row).getByTestId('credits-row-residual')).toHaveTextContent('228,52 €')
+    expect(row).toHaveTextContent('Scaduto da 12 gg')
+    expect(screen.getByTestId('credits-row-8')).not.toHaveTextContent('Scaduto')
+    await waitFor(() => expect(screen.getByTestId('credits-stat-residual')).toHaveTextContent('258,52 €'))
+    expect(screen.getByTestId('credits-stat-today')).toHaveTextContent('50,00 €')
+    expect(creditReads()[0].query.get('status')).toBe('with_residual')
+  })
+
+  it('asks the server for the chosen status and shows only what it returns', async () => {
+    server()
+    renderPage()
+    await screen.findByTestId('credits-row-8')
+    fireEvent.change(screen.getByTestId('credits-filter-status'), { target: { value: 'overdue' } })
+    await waitFor(() => expect(creditReads().at(-1).query.get('status')).toBe('overdue'))
+    await waitFor(() => expect(screen.queryByTestId('credits-row-8')).toBeNull())
+    expect(screen.getByTestId('credits-row-7')).toBeInTheDocument()
+  })
+
+  it('finds a customer by number', async () => {
+    server()
+    renderPage()
+    await screen.findByTestId('credits-row-8')
+    fireEvent.change(screen.getByTestId('credits-filter-search'), { target: { value: 'F2PAG02' } })
+    await waitFor(() => expect(screen.queryByTestId('credits-row-7')).toBeNull())
+    expect(screen.getByTestId('credits-row-8')).toBeInTheDocument()
+  })
+
+  it('an empty list says there is no open credit; a failed read is an error, not an empty list', async () => {
+    server({ rows: [] })
+    const { unmount } = renderPage()
+    expect(await screen.findByTestId('credits-empty')).toHaveTextContent('Nessun credito aperto')
+    unmount()
+    server({ fail: true })
+    renderPage()
+    expect(await screen.findByTestId('credits-load-error')).toHaveTextContent('Archivio dei crediti non raggiungibile')
+    expect(screen.queryByTestId('credits-empty')).toBeNull()
+  })
+
+  it('opens the payment of a row and the account of a customer', async () => {
+    server()
+    renderPage()
+    const row = await screen.findByTestId('credits-row-7')
+    fireEvent.click(within(row).getByTestId('credits-register-payment'))
+    expect(await screen.findByTestId('payment-flyout')).toBeInTheDocument()
+    expect(await screen.findByTestId('payment-residual')).toHaveTextContent('228,52')
+    fireEvent.click(screen.getByTestId('payment-cancel'))
+    await waitFor(() => expect(screen.queryByTestId('payment-flyout')).toBeNull())
+
+    fireEvent.click(screen.getByTestId('credits-row-expand-7'))
+    expect(await screen.findByTestId('credits-account')).toBeInTheDocument()
+    expect(screen.getByTestId('credits-account-residual')).toHaveTextContent('228,52')
+  })
+
+  it('opens with the filters of the link, as the alert of the overdue credits sends them', async () => {
+    server()
+    renderPage('/credits?status=overdue&member=maybe')
+    await screen.findByTestId('credits-row-7')
+    expect(creditReads()[0].query.get('status')).toBe('overdue')
+    expect(creditReads()[0].query.has('member')).toBe(false) // a value the filter does not have is left out
+    expect(screen.queryByTestId('credits-row-8')).toBeNull()
+    expect(screen.getByTestId('credits-filter-status')).toHaveValue('overdue')
+  })
+
+  it('opens the documents tab from the address', async () => {
+    server()
+    renderPage('/credits?tab=documents')
+    expect(await screen.findByTestId('fiscal-documents')).toBeInTheDocument()
+    expect(creditReads()).toEqual([])
+  })
+
+  it('shows the fiscal documents in their tab', async () => {
+    server()
+    renderPage()
+    await screen.findByTestId('credits-row-7')
+    fireEvent.click(screen.getByTestId('credits-tab-documents'))
+    expect(await screen.findByTestId('fiscal-documents')).toBeInTheDocument()
+    await waitFor(() => expect(requests.some((request) => request.path === '/fiscal-documents/')).toBe(true))
+    expect(screen.queryByTestId('credits-row-7')).toBeNull()
+  })
+})

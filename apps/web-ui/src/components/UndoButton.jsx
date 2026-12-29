@@ -1,40 +1,20 @@
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import {
-  EuiButton,
-  EuiButtonEmpty,
-  EuiFlexGroup,
-  EuiFlexItem,
-  EuiPopover,
-  EuiPopoverTitle,
-  EuiSpacer,
-  EuiText,
-  EuiToolTip,
-} from '@elastic/eui'
+import { Button, Popover, Stack, Text, Tooltip } from '@mantine/core'
+import { IconArrowBackUp } from '@tabler/icons-react'
 import undoStore from '../lib/undoStore'
 import { apiFetch, describeError } from '../lib/api'
 import { useNotificationContext } from '../notifications/NotificationProvider'
 import { useConnectivity } from '../offline/ConnectivityProvider'
-import useLayoutMode, { TOUCH_TARGET } from '../hooks/useLayoutMode'
+import useLayoutMode from '../hooks/useLayoutMode'
 
-// The single "Annulla ultima azione" of the app (docs/specs/fase-2-ux-offline.md §2.4, UX-4),
-// in the header of AppShell and FullscreenLayout, on every page and in every layout.
-//
-// Pages register what it undoes only after the server accepted their action:
+// The one "undo the last action" of the app, in the header on every page. Pages register it
+// only after the server accepted their action:
 //   undoStore.setLastAction({ type, page, description, undo: { endpoint, method, body, ifMatch } })
-// `ifMatch` (the version the action left) makes the undo conditional: a 412 means the record
-// changed since, and the undo is dropped with its own message (nothing is overwritten).
-// `description` says what the undo does ("Elimina il cliente C0012") and the operator always
-// reads all of it before the undo runs:
-//   - mouse: in the button, all of it in the tooltip; one click undoes;
-//   - touch: in the button; one tap undoes when it fits, otherwise the tap opens a popover with
-//     the whole description and the confirmation;
-//   - phone: no room in the header, always the popover.
-// `page` is the route id of the page that registered it: after the undo only that page reloads.
-//
-// Disabled when there is nothing to undo and offline (useConnectivity), with the reason written
-// in the button (no hover on touch): an operation still waiting is discarded from the outbox
-// panel, not undone on the server.
+// With `ifMatch` a 412 means the record changed since: the undo is dropped, nothing overwritten.
+// The operator reads the whole description before undoing: in the tooltip with a mouse, in a
+// popover on a phone or when the label is cut on a touch screen. Disabled offline, with the
+// reason written in the button (no hover on touch).
 
 // The request that undoes `action`, then the toast and the reload of the page that shows the
 // undone data. Refused (4xx: the record changed or is gone): dropped and explained. Network
@@ -68,7 +48,8 @@ export async function undoAction(action, { online = true, currentPage, addToast,
   }
 }
 
-// the button's text cut with an ellipsis (measured when tapped: fonts, width and text change)
+const ELLIPSIS = { display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }
+
 const isTruncated = (element) => Boolean(element) && element.scrollWidth - element.clientWidth > 1
 
 export default function UndoButton({ currentPage }) {
@@ -83,7 +64,7 @@ export default function UndoButton({ currentPage }) {
 
   useEffect(() => {
     const unsubscribe = undoStore.subscribe(setLastAction)
-    setLastAction(undoStore.getLastAction()) // registered between the first render and now
+    setLastAction(undoStore.getLastAction())
     return unsubscribe
   }, [])
 
@@ -92,9 +73,7 @@ export default function UndoButton({ currentPage }) {
   const offline = online === false
   const disabled = !available || offline || busy
   const description = lastAction?.description || t('undo.generic')
-  // nothing to undo or offline: the popover would have nothing to confirm
   const showConfirm = confirmOpen && !disabled
-  // offline on touch: the reason is written under the label (there is no tooltip to read)
   const offlineReason = offline && available && (touch || phone)
 
   const runUndo = async () => {
@@ -122,57 +101,43 @@ export default function UndoButton({ currentPage }) {
   else if (offline) hint = t('undo.offline')
 
   const button = (
-    <EuiButtonEmpty
-      size="m"
-      iconType="undo"
-      color={disabled ? 'text' : 'primary'}
+    <Button
+      variant="subtle"
+      color={disabled ? 'gray' : undefined}
+      leftSection={<IconArrowBackUp size={18} />}
       data-test-subj="undo-button"
-      isDisabled={disabled}
-      isLoading={busy}
+      disabled={disabled}
+      loading={busy}
       aria-expanded={phone || touch ? showConfirm : undefined}
       onClick={onClick}
-      textProps={offlineReason ? false : { ref: labelRef }}
-      // the description is truncated, never hidden: tooltip (mouse) or popover (touch)
-      css={[touch && TOUCH_TARGET, { maxWidth: phone ? undefined : layout === 'desktop' ? '28rem' : '16rem' }]}
+      maw={phone ? undefined : layout === 'desktop' ? '28rem' : '16rem'}
+      styles={{ inner: { minWidth: 0 }, label: { minWidth: 0 } }}
     >
       {offlineReason ? (
-        <EuiFlexGroup component="span" direction="column" gutterSize="none" alignItems="flexStart" responsive={false}>
-          <EuiFlexItem component="span" className="eui-textTruncate">{label}</EuiFlexItem>
-          <EuiFlexItem component="span" className="eui-textTruncate">
-            <EuiText component="span" size="xs" color="subdued" data-test-subj="undo-offline-reason">{t('undo.offline_short')}</EuiText>
-          </EuiFlexItem>
-        </EuiFlexGroup>
-      ) : label}
-    </EuiButtonEmpty>
+        <Stack gap={0} align="flex-start" component="span">
+          <span>{label}</span>
+          <Text component="span" size="xs" c="dimmed" data-test-subj="undo-offline-reason">{t('undo.offline_short')}</Text>
+        </Stack>
+      ) : <span ref={labelRef} style={ELLIPSIS} data-test-subj="undo-label">{label}</span>}
+    </Button>
   )
 
   if (phone || touch) {
     return (
-      <EuiPopover
-        button={button}
-        isOpen={showConfirm}
-        closePopover={() => setConfirmOpen(false)}
-        anchorPosition="downRight"
-        panelPaddingSize="m"
-        aria-label={t('undo.title')}
-        panelProps={{ 'data-test-subj': 'undo-popover' }}
-      >
-        <EuiPopoverTitle>{t('undo.title')}</EuiPopoverTitle>
-        <EuiText size="s"><p data-test-subj="undo-description">{description}</p></EuiText>
-        <EuiSpacer size="m" />
-        <EuiButton
-          fill
-          fullWidth
-          iconType="undo"
-          data-test-subj="undo-confirm"
-          isLoading={busy}
-          onClick={runUndo}
-          css={touch ? TOUCH_TARGET : undefined}
-        >
-          {t('undo.confirm')}
-        </EuiButton>
-      </EuiPopover>
+      <Popover opened={showConfirm} onChange={setConfirmOpen} position="bottom-end" width={300} shadow="md" withArrow>
+        <Popover.Target>{button}</Popover.Target>
+        <Popover.Dropdown data-test-subj="undo-popover" aria-label={t('undo.title')}>
+          <Stack gap="sm">
+            <Text fw={600}>{t('undo.title')}</Text>
+            <Text size="sm" data-test-subj="undo-description">{description}</Text>
+            <Button fullWidth leftSection={<IconArrowBackUp size={18} />} data-test-subj="undo-confirm" loading={busy} onClick={runUndo}>
+              {t('undo.confirm')}
+            </Button>
+          </Stack>
+        </Popover.Dropdown>
+      </Popover>
     )
   }
-  return <EuiToolTip position="bottom" content={hint}>{button}</EuiToolTip>
+  // a disabled button gets no mouse events: the tooltip listens on the wrapper
+  return <Tooltip label={hint} position="bottom"><span style={{ display: 'inline-flex', minWidth: 0 }}>{button}</span></Tooltip>
 }

@@ -1,7 +1,5 @@
 import { describe, expect, it } from 'vitest'
 import i18n from '../../../i18n'
-import enLocale from '../../../locales/en/translation.json'
-import itLocale from '../../../locales/it/translation.json'
 import { DERIVED_FIELDS, EDIT_FIELDS, customerChanges, fieldChange, outboxCustomers, withPendingChanges } from '../customerConflictFields'
 import {
   FORM_FIELDS,
@@ -12,6 +10,10 @@ import {
   validateCustomer,
   validateField,
 } from '../customerValidation'
+import { messages } from '../../../locales'
+
+const itLocale = messages('it')
+const enLocale = messages('en')
 
 const t = i18n.t.bind(i18n)
 

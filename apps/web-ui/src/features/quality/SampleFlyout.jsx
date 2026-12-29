@@ -1,35 +1,20 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import {
-  EuiButton,
-  EuiButtonEmpty,
-  EuiCallOut,
-  EuiFieldNumber,
-  EuiFieldText,
-  EuiFlexGroup,
-  EuiFlexItem,
-  EuiFlyout,
-  EuiFlyoutBody,
-  EuiFlyoutFooter,
-  EuiFlyoutHeader,
-  EuiForm,
-  EuiFormRow,
-  EuiSelect,
-  EuiSpacer,
-  EuiText,
-  EuiTextArea,
-  EuiTitle,
-} from '@elastic/eui'
-import useLayoutMode, { TOUCH_TARGET } from '../../hooks/useLayoutMode'
+import { Button, Group, Loader, NativeSelect, SimpleGrid, Textarea, TextInput } from '@mantine/core'
 import { apiFetch, fetchAll } from '../../lib/api'
 import { formatKg, millToday } from '../../lib/format'
 import OnlineOnly from '../../offline/OnlineOnly'
+import { DateField, DecimalInput, ErrorAlert, FormDrawer } from '../../ui'
 import useStockTanks from '../stock/useStockTanks'
 import { useIdempotentSend } from '../sian/sianApi'
 import { PURPOSES, decimalText, paths, qualityErrorText } from './qualityApi'
 
 const MILL = 'mill'
 const SUBJECTS = Object.freeze(['tank', 'partita', 'lot'])
+// the fields a refusal of the server can name: its message goes under the field
+const FIELDS = Object.freeze(['tank_id', 'owner', 'customer_id', 'ticket_id', 'bottling_run_id', 'sampled_at', 'purpose', 'operator_aliquot_location',
+  'laboratory_id', 'sent_to_lab_on', 'aliquot_count', 'represented_kg', 'method', 'seal_numbers', 'sampling_point', 'sampled_by_text'])
+const unchosen = (value, label) => (value ? [] : [{ value: '', label, disabled: true }])
 
 // The body of a new sample (POST /quality/samples/) from the form, null while incomplete: the
 // subject (a tank and its owner, a partita or a lot), when (local day and time), the purpose,
@@ -73,20 +58,13 @@ export function sampleBody(form) {
   return body
 }
 
-// "Nuovo campione" (`quality-sample-flyout`; §1.2 "Campionamento", good practice of Reg. UE
-// 2022/2105 art. 8): the subject (`quality-sample-subject`: tank `quality-sample-tank` with its
-// owner `quality-sample-owner`, partita `quality-sample-ticket`, lot `quality-sample-lot`), day and
-// time (`quality-sample-day`, `quality-sample-time`), purpose (`quality-sample-purpose`), laboratory
-// and shipping day (`quality-sample-laboratory`, `quality-sample-sent`), method, aliquots, seals,
-// point, who took it, the operator's aliquot (`quality-sample-aliquot-location`, an official
-// control), kg represented, notes. POST /quality/samples/ (can(user, 'quality.write'),
-// Idempotency-Key): the code of the campaign comes back (`onDone(sample)`); 400/409 on their field
-// or in `quality-sample-error`. No undo: a sample is voided.
-// Props: { laboratories, initialTankId?, onClose, onDone }
+// "Nuovo campione": the subject (a tank with its owner, a partita, a lot), day and time, purpose,
+// laboratory and shipping day, method, aliquots, seals, point, who took it, the operator's aliquot
+// (an official control), kg represented, notes. POST /quality/samples/ with an Idempotency-Key:
+// the code of the campaign comes back (`onDone(sample)`); a refusal on its field or above the
+// buttons. No undo: a sample is voided.
 export default function SampleFlyout({ laboratories = [], initialTankId = '', onClose, onDone }) {
   const { t } = useTranslation()
-  const { touch } = useLayoutMode()
-  const target = touch ? TOUCH_TARGET : undefined
   const { tanks, loading: tanksLoading } = useStockTanks()
   const [millings, setMillings] = useState([])
   const [lots, setLots] = useState([])
@@ -98,15 +76,24 @@ export default function SampleFlyout({ laboratories = [], initialTankId = '', on
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [errorOn, setErrorOn] = useState(null)
+  const [choicesError, setChoicesError] = useState('')
   const sender = useIdempotentSend()
 
+  // the partite and the lots to choose from, read when that subject is chosen; a failed read says
+  // so, never an empty choice
   useEffect(() => {
     const controller = new AbortController()
+    const failed = (fallbackKey) => (err) => {
+      if (err?.name !== 'AbortError') setChoicesError(qualityErrorText(err, fallbackKey))
+    }
+    setChoicesError('')
     if (form.subject === 'partita' && millings.length === 0) {
-      apiFetch(`${paths.millings}?page_size=100`, { signal: controller.signal }).then((data) => setMillings(data?.results ?? [])).catch(() => {})
+      apiFetch(`${paths.millings}?page_size=100`, { signal: controller.signal }).then((data) => setMillings(data?.results ?? []))
+        .catch(failed('quality.samples.millings_failed'))
     }
     if (form.subject === 'lot' && lots.length === 0) {
-      fetchAll('/bottling/lots/?open=1', { signal: controller.signal }).then((data) => setLots(Array.isArray(data) ? data : [])).catch(() => {})
+      fetchAll('/bottling/lots/?open=1', { signal: controller.signal }).then((data) => setLots(Array.isArray(data) ? data : []))
+        .catch(failed('quality.samples.lots_failed'))
     }
     return () => controller.abort()
   }, [form.subject, millings.length, lots.length])
@@ -116,6 +103,7 @@ export default function SampleFlyout({ laboratories = [], initialTankId = '', on
     setError('')
     setErrorOn(null)
   }
+  const fromEvent = (name) => (event) => set(name)(event.currentTarget.value)
   const tank = tanks.find((item) => String(item.id) === form.tank_id) ?? null
   const owners = useMemo(() => (tank?.owners ?? []).filter((owner) => Number(owner.kg) > 0), [tank])
   const body = sampleBody(form)
@@ -136,135 +124,80 @@ export default function SampleFlyout({ laboratories = [], initialTankId = '', on
     }
   }
 
-  const rowError = (name) => (errorOn === name ? error : undefined)
+  const rowError = (name) => (errorOn === name ? error : null)
   const text = (name, max, subj) => (
-    <EuiFormRow fullWidth label={t(`quality.samples.fields.${name}`)} isInvalid={errorOn === name} error={rowError(name)}>
-      <EuiFieldText fullWidth maxLength={max} value={form[name]} onChange={(event) => set(name)(event.target.value)} data-test-subj={subj} />
-    </EuiFormRow>
+    <TextInput label={t(`quality.samples.fields.${name}`)} maxLength={max} value={form[name]} onChange={fromEvent(name)} error={rowError(name)} data-test-subj={subj} />
   )
+  const footer = (
+    <Group justify="flex-end" gap="sm">
+      <Button variant="default" onClick={onClose} disabled={busy} data-test-subj="quality-sample-cancel">{t('quality.cancel')}</Button>
+      <OnlineOnly>
+        <Button loading={busy} disabled={busy || !body} onClick={submit} data-test-subj="quality-sample-save">{t('quality.samples.save')}</Button>
+      </OnlineOnly>
+    </Group>
+  )
+
   return (
-    <EuiFlyout onClose={onClose} size="m" ownFocus aria-labelledby="quality-sample-title" data-test-subj="quality-sample-flyout">
-      <EuiFlyoutHeader hasBorder>
-        <EuiTitle size="s"><h2 id="quality-sample-title">{t('quality.samples.new_title')}</h2></EuiTitle>
-      </EuiFlyoutHeader>
-      <EuiFlyoutBody>
-        <EuiText size="s"><p>{t('quality.samples.new_help')}</p></EuiText>
-        <EuiSpacer size="m" />
-        <EuiForm component="form" onSubmit={submit}>
-          <EuiFormRow fullWidth label={t('quality.samples.fields.subject')}>
-            <EuiSelect fullWidth value={form.subject} onChange={(event) => set('subject')(event.target.value)}
-              options={SUBJECTS.map((value) => ({ value, text: t(`quality.samples.subjects.${value}`) }))} data-test-subj="quality-sample-subject" />
-          </EuiFormRow>
-          {form.subject === 'tank' && (
-            <>
-              <EuiFormRow fullWidth label={t('quality.samples.fields.tank')} isInvalid={errorOn === 'tank_id'} error={rowError('tank_id')}>
-                <EuiSelect fullWidth hasNoInitialSelection={!form.tank_id} isLoading={tanksLoading} value={form.tank_id}
-                  onChange={(event) => set('tank_id')(event.target.value)}
-                  options={tanks.map((item) => ({ value: String(item.id), text: `${item.code}${item.name ? ` · ${item.name}` : ''}` }))}
-                  data-test-subj="quality-sample-tank" />
-              </EuiFormRow>
-              <EuiFormRow fullWidth label={t('quality.samples.fields.owner')} helpText={t('quality.samples.owner_help')}
-                isInvalid={errorOn === 'owner' || errorOn === 'customer_id'} error={rowError('owner') ?? rowError('customer_id')}>
-                <EuiSelect fullWidth value={form.owner} isDisabled={!form.tank_id} onChange={(event) => set('owner')(event.target.value)}
-                  options={[{ value: '', text: '—' }, ...owners.map((owner) => ({
-                    value: owner.customer_id == null ? MILL : String(owner.customer_id),
-                    text: `${owner.customer_id == null ? t('quality.mill') : owner.customer_number} · ${formatKg(owner.kg)}`,
-                  }))]}
-                  data-test-subj="quality-sample-owner" />
-              </EuiFormRow>
-            </>
-          )}
-          {form.subject === 'partita' && (
-            <EuiFormRow fullWidth label={t('quality.samples.fields.ticket')} isInvalid={errorOn === 'ticket_id'} error={rowError('ticket_id')}>
-              <EuiSelect fullWidth hasNoInitialSelection={!form.ticket_id} value={form.ticket_id} onChange={(event) => set('ticket_id')(event.target.value)}
-                options={millings.map((item) => ({ value: String(item.ticket_id), text: t('quality.samples.ticket_option', { number: item.queue_number, customer: item.customer_number ?? '—' }) }))}
-                data-test-subj="quality-sample-ticket" />
-            </EuiFormRow>
-          )}
-          {form.subject === 'lot' && (
-            <EuiFormRow fullWidth label={t('quality.samples.fields.lot')} isInvalid={errorOn === 'bottling_run_id'} error={rowError('bottling_run_id')}>
-              <EuiSelect fullWidth hasNoInitialSelection={!form.bottling_run_id} value={form.bottling_run_id}
-                onChange={(event) => set('bottling_run_id')(event.target.value)}
-                options={lots.map((item) => ({ value: String(item.id), text: item.lot_code }))} data-test-subj="quality-sample-lot" />
-            </EuiFormRow>
-          )}
-          <EuiFlexGroup gutterSize="s" responsive={false}>
-            <EuiFlexItem>
-              <EuiFormRow label={t('quality.samples.fields.day')} isInvalid={errorOn === 'sampled_at'} error={rowError('sampled_at')}>
-                <EuiFieldText type="date" max={millToday()} value={form.day} onChange={(event) => set('day')(event.target.value)} data-test-subj="quality-sample-day" />
-              </EuiFormRow>
-            </EuiFlexItem>
-            <EuiFlexItem>
-              <EuiFormRow label={t('quality.samples.fields.time')} helpText={t('quality.samples.time_help')}>
-                <EuiFieldText type="time" value={form.time} onChange={(event) => set('time')(event.target.value)} data-test-subj="quality-sample-time" />
-              </EuiFormRow>
-            </EuiFlexItem>
-          </EuiFlexGroup>
-          <EuiFormRow fullWidth label={t('quality.samples.fields.purpose')} isInvalid={errorOn === 'purpose'} error={rowError('purpose')}>
-            <EuiSelect fullWidth value={form.purpose} onChange={(event) => set('purpose')(event.target.value)}
-              options={PURPOSES.map((value) => ({ value, text: t(`quality.purposes.${value}`) }))} data-test-subj="quality-sample-purpose" />
-          </EuiFormRow>
-          {form.purpose === 'official_control' && (
-            <EuiFormRow fullWidth label={t('quality.samples.fields.operator_aliquot_location')} helpText={t('quality.samples.aliquot_help')}
-              isInvalid={errorOn === 'operator_aliquot_location'} error={rowError('operator_aliquot_location')}>
-              <EuiFieldText fullWidth maxLength={200} value={form.operator_aliquot_location} onChange={(event) => set('operator_aliquot_location')(event.target.value)}
-                data-test-subj="quality-sample-aliquot-location" />
-            </EuiFormRow>
-          )}
-          <EuiFlexGroup gutterSize="s" responsive={false}>
-            <EuiFlexItem>
-              <EuiFormRow label={t('quality.samples.fields.laboratory')} isInvalid={errorOn === 'laboratory_id'} error={rowError('laboratory_id')}>
-                <EuiSelect value={form.laboratory_id} onChange={(event) => set('laboratory_id')(event.target.value)}
-                  options={[{ value: '', text: '—' }, ...laboratories.filter((item) => item.is_active).map((item) => ({ value: String(item.id), text: item.name }))]}
-                  data-test-subj="quality-sample-laboratory" />
-              </EuiFormRow>
-            </EuiFlexItem>
-            <EuiFlexItem>
-              <EuiFormRow label={t('quality.samples.fields.sent_to_lab_on')} isInvalid={errorOn === 'sent_to_lab_on'} error={rowError('sent_to_lab_on')}>
-                <EuiFieldText type="date" max={millToday()} value={form.sent_to_lab_on} onChange={(event) => set('sent_to_lab_on')(event.target.value)}
-                  data-test-subj="quality-sample-sent" />
-              </EuiFormRow>
-            </EuiFlexItem>
-          </EuiFlexGroup>
-          <EuiFlexGroup gutterSize="s" responsive={false}>
-            <EuiFlexItem>
-              <EuiFormRow label={t('quality.samples.fields.aliquot_count')} isInvalid={errorOn === 'aliquot_count'} error={rowError('aliquot_count')}>
-                <EuiFieldNumber min={1} max={20} value={form.aliquot_count} onChange={(event) => set('aliquot_count')(event.target.value)} data-test-subj="quality-sample-aliquots" />
-              </EuiFormRow>
-            </EuiFlexItem>
-            <EuiFlexItem>
-              <EuiFormRow label={t('quality.samples.fields.represented_kg')} helpText={t('quality.samples.kg_help')} isInvalid={errorOn === 'represented_kg'} error={rowError('represented_kg')}>
-                <EuiFieldText value={form.represented_kg} onChange={(event) => set('represented_kg')(event.target.value)} data-test-subj="quality-sample-kg" />
-              </EuiFormRow>
-            </EuiFlexItem>
-          </EuiFlexGroup>
-          {text('method', 60, 'quality-sample-method')}
-          {text('seal_numbers', 200, 'quality-sample-seals')}
-          {text('sampling_point', 120, 'quality-sample-point')}
-          {text('sampled_by_text', 120, 'quality-sample-by')}
-          <EuiFormRow fullWidth label={t('quality.samples.fields.notes')}>
-            <EuiTextArea fullWidth rows={2} maxLength={2000} value={form.notes} onChange={(event) => set('notes')(event.target.value)} data-test-subj="quality-sample-notes" />
-          </EuiFormRow>
-          {error && !['tank_id', 'owner', 'customer_id', 'ticket_id', 'bottling_run_id', 'sampled_at', 'purpose', 'operator_aliquot_location', 'laboratory_id',
-            'sent_to_lab_on', 'aliquot_count', 'represented_kg', 'method', 'seal_numbers', 'sampling_point', 'sampled_by_text'].includes(errorOn) && (
-            <EuiCallOut size="s" color="danger" iconType="error" title={error} data-test-subj="quality-sample-error" />
-          )}
-        </EuiForm>
-      </EuiFlyoutBody>
-      <EuiFlyoutFooter>
-        <EuiFlexGroup justifyContent="spaceBetween" responsive={false}>
-          <EuiFlexItem grow={false}>
-            <EuiButtonEmpty onClick={onClose} css={target} data-test-subj="quality-sample-cancel">{t('quality.cancel')}</EuiButtonEmpty>
-          </EuiFlexItem>
-          <EuiFlexItem grow={false}>
-            <OnlineOnly>
-              <EuiButton fill isLoading={busy} isDisabled={busy || !body} onClick={submit} css={target} data-test-subj="quality-sample-save">
-                {t('quality.samples.save')}
-              </EuiButton>
-            </OnlineOnly>
-          </EuiFlexItem>
-        </EuiFlexGroup>
-      </EuiFlyoutFooter>
-    </EuiFlyout>
+    <FormDrawer title={t('quality.samples.new_title')} onClose={onClose} onSubmit={submit} busy={busy} footer={footer} data-test-subj="quality-sample-flyout">
+      <NativeSelect label={t('quality.samples.fields.subject')} value={form.subject} onChange={fromEvent('subject')}
+        data={SUBJECTS.map((value) => ({ value, label: t(`quality.samples.subjects.${value}`) }))} data-test-subj="quality-sample-subject" />
+      {form.subject === 'tank' && (
+        <>
+          <NativeSelect label={t('quality.samples.fields.tank')} value={form.tank_id} onChange={fromEvent('tank_id')}
+            data={[...unchosen(form.tank_id, t('quality.choose')), ...tanks.map((item) => ({ value: String(item.id), label: `${item.code}${item.name ? ` · ${item.name}` : ''}` }))]}
+            rightSection={tanksLoading ? <Loader size="xs" /> : undefined} error={rowError('tank_id')} data-test-subj="quality-sample-tank" />
+          <NativeSelect label={t('quality.samples.fields.owner')} description={t('quality.samples.owner_help')} value={form.owner} disabled={!form.tank_id}
+            onChange={fromEvent('owner')}
+            data={[{ value: '', label: '—' }, ...owners.map((owner) => ({
+              value: owner.customer_id == null ? MILL : String(owner.customer_id),
+              label: `${owner.customer_id == null ? t('quality.mill') : owner.customer_number} · ${formatKg(owner.kg)}`,
+            }))]}
+            error={rowError('owner') ?? rowError('customer_id')} data-test-subj="quality-sample-owner" />
+        </>
+      )}
+      {form.subject === 'partita' && (
+        <NativeSelect label={t('quality.samples.fields.ticket')} value={form.ticket_id} onChange={fromEvent('ticket_id')}
+          data={[...unchosen(form.ticket_id, t('quality.choose')), ...millings.map((item) => ({ value: String(item.ticket_id), label: t('quality.samples.ticket_option', { number: item.queue_number, customer: item.customer_number ?? '—' }) }))]}
+          error={rowError('ticket_id')} data-test-subj="quality-sample-ticket" />
+      )}
+      {form.subject === 'lot' && (
+        <NativeSelect label={t('quality.samples.fields.lot')} value={form.bottling_run_id} onChange={fromEvent('bottling_run_id')}
+          data={[...unchosen(form.bottling_run_id, t('quality.choose')), ...lots.map((item) => ({ value: String(item.id), label: item.lot_code }))]}
+          error={rowError('bottling_run_id')} data-test-subj="quality-sample-lot" />
+      )}
+      <ErrorAlert error={form.subject === 'tank' ? '' : choicesError} data-test-subj="quality-sample-choices-error" />
+      <SimpleGrid cols={2} spacing="sm">
+        <DateField label={t('quality.samples.fields.day')} max={millToday()} value={form.day} onChange={set('day')} error={rowError('sampled_at')} data-test-subj="quality-sample-day" />
+        <TextInput type="time" label={t('quality.samples.fields.time')} description={t('quality.samples.time_help')} value={form.time} onChange={fromEvent('time')}
+          data-test-subj="quality-sample-time" />
+      </SimpleGrid>
+      <NativeSelect label={t('quality.samples.fields.purpose')} value={form.purpose} onChange={fromEvent('purpose')}
+        data={PURPOSES.map((value) => ({ value, label: t(`quality.purposes.${value}`) }))} error={rowError('purpose')} data-test-subj="quality-sample-purpose" />
+      {form.purpose === 'official_control' && (
+        <TextInput label={t('quality.samples.fields.operator_aliquot_location')} description={t('quality.samples.aliquot_help')} maxLength={200}
+          value={form.operator_aliquot_location} onChange={fromEvent('operator_aliquot_location')} error={rowError('operator_aliquot_location')}
+          data-test-subj="quality-sample-aliquot-location" />
+      )}
+      <SimpleGrid cols={2} spacing="sm">
+        <NativeSelect label={t('quality.samples.fields.laboratory')} value={form.laboratory_id} onChange={fromEvent('laboratory_id')}
+          data={[{ value: '', label: '—' }, ...laboratories.filter((item) => item.is_active).map((item) => ({ value: String(item.id), label: item.name }))]}
+          error={rowError('laboratory_id')} data-test-subj="quality-sample-laboratory" />
+        <DateField label={t('quality.samples.fields.sent_to_lab_on')} max={millToday()} value={form.sent_to_lab_on} onChange={set('sent_to_lab_on')}
+          error={rowError('sent_to_lab_on')} data-test-subj="quality-sample-sent" />
+      </SimpleGrid>
+      <SimpleGrid cols={2} spacing="sm">
+        <TextInput type="number" min={1} max={20} label={t('quality.samples.fields.aliquot_count')} value={form.aliquot_count} onChange={fromEvent('aliquot_count')}
+          error={rowError('aliquot_count')} data-test-subj="quality-sample-aliquots" />
+        <DecimalInput label={t('quality.samples.fields.represented_kg')} description={t('quality.samples.kg_help')} unit="kg" value={form.represented_kg}
+          onChange={set('represented_kg')} error={rowError('represented_kg')} data-test-subj="quality-sample-kg" />
+      </SimpleGrid>
+      {text('method', 60, 'quality-sample-method')}
+      {text('seal_numbers', 200, 'quality-sample-seals')}
+      {text('sampling_point', 120, 'quality-sample-point')}
+      {text('sampled_by_text', 120, 'quality-sample-by')}
+      <Textarea label={t('quality.samples.fields.notes')} autosize minRows={2} maxLength={2000} value={form.notes} onChange={fromEvent('notes')}
+        data-test-subj="quality-sample-notes" />
+      {error && !FIELDS.includes(errorOn) && <ErrorAlert error={error} data-test-subj="quality-sample-error" />}
+    </FormDrawer>
   )
 }

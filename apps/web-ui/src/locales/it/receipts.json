@@ -1,0 +1,31 @@
+{
+  "receipts": {
+    "action": "Ricevuta",
+    "action_description": "Stampa la ricevuta di conferimento con QR e PIN",
+    "title": "Ricevuta di conferimento",
+    "weighing": "Cliente {{customer}} · netto {{net}}",
+    "format": "Formato",
+    "format_t80": "Termica 80 mm",
+    "format_t58": "Termica 58 mm",
+    "format_a4": "A4",
+    "copy": "Copia",
+    "copy_customer": "Copia cliente (con PIN)",
+    "copy_mill": "Copia frantoio (senza PIN)",
+    "copy_customer_help": "Genera un nuovo PIN: quello di una stampa precedente non vale più.",
+    "copy_mill_help": "Da archiviare, con la firma del conferente. Il PIN non cambia.",
+    "auto_open": "Apri la ricevuta dopo ogni pesata manuale",
+    "print": "Stampa ricevuta",
+    "reprint": "Ristampa",
+    "close": "Chiudi",
+    "print_failed": "Stampa della ricevuta non riuscita",
+    "printed_title": "Ricevuta n. {{number}} – campagna {{campaign}}",
+    "number_label": "Numero {{number}}",
+    "pin_label": "PIN:",
+    "pin_help": "Serve al cliente per vedere la partita dal QR.",
+    "pin_unchanged": "Copia frantoio: il PIN del cliente non cambia.",
+    "toast_title": "Pesata registrata: vuoi la ricevuta?",
+    "toast_print": "Stampa ricevuta",
+    "reprint_title": "Cliente cambiato: il QR della ricevuta già stampata non funziona più.",
+    "reprint_customer": "Ristampa la copia per il cliente"
+  }
+}

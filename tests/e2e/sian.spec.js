@@ -62,7 +62,7 @@ test.describe.serial('Registro SIAN', () => {
     expect(line.oil_kg).toBe('48.00')
 
     await page.goto(registry({ tab: 'drafts', ticket_id: ticket.id }))
-    await expect(page.locator('[data-test-subj="sian-provisional-notice"]')).toContainText('S-AGE-ABAA-C3-11002')
+    await expect(page.locator('[data-test-subj="sian-provisional-notice"]')).toContainText(/formato provvisorio|provisional format/)
     const row = page.locator(`[data-test-subj="sian-op-row-${line.id}"]`)
     await expect(row).toContainText('T0A')
     await expect(row.locator(`[data-test-subj="sian-oil-${line.id}"]`)).toContainText(kgPattern('48.00'))

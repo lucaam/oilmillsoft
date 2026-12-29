@@ -1,23 +1,23 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useSearchParams } from 'react-router-dom'
+import { Anchor, Button, Group, Stack, Text } from '@mantine/core'
 import {
-  EuiBadge,
-  EuiButton,
-  EuiButtonGroup,
-  EuiCallOut,
-  EuiFlexGroup,
-  EuiFlexItem,
-  EuiLink,
-  EuiPageTemplate,
-  EuiSpacer,
-  EuiText,
-} from '@elastic/eui'
-import DataTable from '../components/DataTable'
-import useDialog from '../hooks/useDialog'
-import useLayoutMode, { TOUCH_TARGET } from '../hooks/useLayoutMode'
+  IconAlertTriangle,
+  IconArrowRight,
+  IconCheck,
+  IconCurrencyEuro,
+  IconEye,
+  IconListDetails,
+  IconLogout,
+  IconPlus,
+  IconRefresh,
+  IconTrash,
+  IconUser,
+  IconX,
+} from '@tabler/icons-react'
 import { apiFetch, describeError } from '../lib/api'
-import { formatDateTime, formatEuro, formatNumber, formatPricePerKg, formatTime } from '../lib/format'
+import { formatDateTime, formatEuro, formatPricePerKg, formatTime, formatWeight } from '../lib/format'
 import undoStore from '../lib/undoStore'
 import { useNotificationContext } from '../notifications/NotificationProvider'
 import { useConnectivity } from '../offline/ConnectivityProvider'
@@ -26,9 +26,7 @@ import { registerOutboxEditor } from '../offline/operations'
 import { getOutbox } from '../offline/runtime'
 import { recall } from '../offline/sessionCache'
 import { useOfflineOperation } from '../offline/useOfflineOperation'
-// Phase 2 slots (fase-2-funzioni-competitor.md §5.5, fase-2-pagamenti-e-limiti.md §2.8): filled
-// by their packages without editing this page. Where each one is mounted is written at the
-// mount.
+import { ConfirmModal, DataTable, EmptyState, ErrorAlert, Page, StatusBadge, notify } from '../ui'
 import useReceiptActions from '../features/receipts/useReceiptActions'
 import useProvenanceActions from '../features/provenance/useProvenanceActions'
 import useCustomerDocumentActions from '../features/compliance/useCustomerDocumentActions'
@@ -36,7 +34,7 @@ import CreditBadge from '../features/credits/CreditBadge'
 import ComplianceBadges from '../features/compliance/ComplianceBadges'
 import AssignCustomerModal from './weighings/AssignCustomerModal'
 import ManualWeighingFlyout, { formFromBody } from './weighings/ManualWeighingFlyout'
-import { StatusBadge, SyncBadge } from './weighings/WeighingBadges'
+import { SyncBadge, WeighingStatusBadge } from './weighings/WeighingBadges'
 import WeighingDetailFlyout from './weighings/WeighingDetailFlyout'
 import WeighingAccountPanel from '../features/purchases/WeighingAccountPanel'
 import useWeighingsData, { MAX_ROWS, useWeighingSettings } from './weighings/useWeighingsData'
@@ -53,16 +51,19 @@ import {
   canValidate,
   decorateWeighing,
   groupPendingOperations,
+  linkReissued,
   normalizePeriod,
   permissionsFor,
   provisionalWeighing,
 } from './weighings/weighingModel'
 
-const kg = (value) => (value === null || value === undefined || value === '' ? '—' : formatNumber(value, { minimumFractionDigits: 3, maximumFractionDigits: 3 }))
+const kg = (value) => (value === null || value === undefined || value === '' ? '—' : formatWeight(value))
 const SOURCES = ['manual', 'scale', 'forklift', 'import']
+// the row a notification points at
+const HIGHLIGHT = { background: 'var(--mantine-primary-color-light)' }
 
 // The customer of a row: number and name (masked when the data come from the device's cache),
-// the weighing's number, and the Phase 2 badges of the customer.
+// the weighing's number, and the customer's credit and compliance badges.
 function CustomerCell({ weighing, user, onOpen }) {
   const { t } = useTranslation()
   const label = weighing.customer
@@ -71,76 +72,75 @@ function CustomerCell({ weighing, user, onOpen }) {
       ? t('weighings_lifecycle.pending_customer', { customer: weighing.pending_customer })
       : t('weighings.status_no_customer')
   return (
-    <EuiFlexGroup direction="column" gutterSize="xs" responsive={false}>
-      <EuiFlexItem grow={false}>
-        <EuiText size="s" color={weighing.customer || weighing.pending_customer ? undefined : 'danger'}>
-          <EuiLink onClick={() => onOpen(weighing)} data-test-subj="weighing-open-details" color={weighing.customer ? 'primary' : 'danger'}>
-            <strong>{label}</strong>
-          </EuiLink>
-        </EuiText>
-      </EuiFlexItem>
-      {weighing.customer && !weighing.provisional && (
-        <EuiFlexItem grow={false}>
-          {/* Slot WP-PAG (features/credits/CreditBadge): { credit, user, context: 'weighing' },
-              `customer_credit` of the row (STAFF only); an inline badge or null. */}
-          <CreditBadge credit={weighing.customer_credit} user={user} context="weighing" />
-          {/* Slot WP-LIM (features/compliance/ComplianceBadges): { compliance, user, context:
-              'weighing' }, `compliance` of the row (STAFF only); inline badges or null. */}
-          <ComplianceBadges compliance={weighing.compliance} user={user} context="weighing" />
-        </EuiFlexItem>
+    <Stack gap={2} align="flex-start">
+      <Anchor
+        component="button"
+        type="button"
+        size="sm"
+        fw={700}
+        ta="left"
+        c={weighing.customer || weighing.pending_customer ? undefined : 'red'}
+        onClick={() => onOpen(weighing)}
+        data-test-subj="weighing-open-details"
+      >
+        {label}
+      </Anchor>
+      {!weighing.customer && weighing.raw?.unmatched_customer_code && (
+        <Text size="xs" c="red" data-test-subj="weighing-unmatched-code">
+          {t('weighings_lifecycle.unmatched_code', { code: weighing.raw.unmatched_customer_code })}
+        </Text>
       )}
-      <EuiFlexItem grow={false}>
-        <EuiText size="xs" color="subdued">
+      {weighing.customer && !weighing.provisional && (
+        <Group gap={4} wrap="wrap">
+          <CreditBadge credit={weighing.customer_credit} user={user} context="weighing" />
+          {/* the warnings in the row; the informative codes (a profile to complete) in the detail */}
+          <ComplianceBadges compliance={weighing.compliance?.filter((code) => code?.severity !== 'info')} user={user} context="weighing" />
+        </Group>
+      )}
+      <Group gap={4} wrap="nowrap">
+        <Text size="xs" c="dimmed">
           {weighing.provisional ? t('weighings_lifecycle.provisional_number') : t('weighings.weighing_number', { id: weighing.id })}
-          {/* WH-P: the mill's own olives (bought), never the customer's */}
-          {weighing.account === 'own' && <> <EuiBadge color="accent" data-test-subj="weighing-own-badge">{t('purchases.account.own')}</EuiBadge></>}
-        </EuiText>
-      </EuiFlexItem>
-    </EuiFlexGroup>
+        </Text>
+        {/* the mill's own olives (bought), never the customer's */}
+        {weighing.account === 'own' && <StatusBadge tone="secondary" size="xs" data-test-subj="weighing-own-badge">{t('purchases.account.own')}</StatusBadge>}
+      </Group>
+    </Stack>
   )
 }
 
 function StatusCell({ weighing }) {
   const { t } = useTranslation()
   return (
-    <EuiFlexGroup direction="column" gutterSize="xs" alignItems="flexStart" responsive={false}>
-      <EuiFlexItem grow={false}><StatusBadge weighing={weighing} /></EuiFlexItem>
+    <Stack gap={2} align="flex-start">
+      <WeighingStatusBadge weighing={weighing} />
       {weighing.is_validated && weighing.validated_by_username && (
-        <EuiFlexItem grow={false}><EuiText size="xs">{t('weighings.validated_by', { username: weighing.validated_by_username })}</EuiText></EuiFlexItem>
+        <Text size="xs">{t('weighings.validated_by', { username: weighing.validated_by_username })}</Text>
       )}
       {weighing.queue_ticket_id && (
-        <EuiFlexItem grow={false}>
-          <EuiText size="xs" color="subdued" data-test-subj="weighing-partita">
-            {t('weighings_lifecycle.partita', {
-              number: weighing.queue_ticket_number ?? weighing.queue_ticket_id,
-              status: weighing.queue_ticket_status ? t(`offline.queue_status.${weighing.queue_ticket_status}`) : '—',
-            })}
-          </EuiText>
-        </EuiFlexItem>
+        <Text size="xs" c="dimmed" data-test-subj="weighing-partita">
+          {t('weighings_lifecycle.partita', {
+            number: weighing.queue_ticket_number ?? weighing.queue_ticket_id,
+            status: weighing.queue_ticket_status ? t(`offline.queue_status.${weighing.queue_ticket_status}`) : '—',
+          })}
+        </Text>
       )}
-      {weighing.sync && <EuiFlexItem grow={false}><SyncBadge state={weighing.sync} /></EuiFlexItem>}
-    </EuiFlexGroup>
+      {weighing.sync && <SyncBadge state={weighing.sync} />}
+    </Stack>
   )
 }
 
-// Weighings (docs/specs/fase-2-ux-offline.md §2.3 "Pesate", §2.4, §3.1, §3.7):
-// - one list: chips To validate · Without customer · Validated · Queued (with counts), the
-//   period read on the server (Today / 7 days / All), the free text on the server, Source and
-//   Movement as filters; one primary action per row by state (Assign customer → Validate →
-//   Queue), the others in ⋯;
-// - the customer is assigned in a modal, the price edited in the detail flyout (If-Match);
-// - creating, assigning and validating go through submit() and work offline: the rows show
-//   what is waiting on this device, a weighing created offline has a provisional row that can
-//   be validated before it is sent. Deletions, prices, the QR link, invalidating and taking a
-//   partita out of the queue are online only, with the reason written;
-// - /weighings?new=1&customer_id=<id> opens the manual weighing for that customer (the tablet
-//   view of the customers links here);
-// - the undo of the header is registered only after the server accepted the action.
+// The weighings: chips To validate · Without customer · Validated · Queued, the period read on
+// the server (Today / 7 days / All), the free text on the server, Source and Movement as
+// filters, one primary action per row by state (Assign customer → Validate → Queue), the others
+// in ⋯. Creating, assigning and validating go through submit() and work offline: the rows show
+// what waits on this device, and a weighing created offline has a provisional row that can be
+// validated before it is sent. Deletions, prices, the QR link, invalidating and taking a
+// partita out of the queue are online only.
+// /weighings?new=1&customer_id=<id> opens the manual weighing for that customer (the tablet
+// view of the customers links here). The undo is registered only after the server accepted.
 export default function WeighingsPage({ user }) {
   const { t } = useTranslation()
-  const { confirm, dialog } = useDialog()
-  const { addToast, focusTarget, clearFocusTarget } = useNotificationContext()
-  const { touch } = useLayoutMode()
+  const { focusTarget, clearFocusTarget } = useNotificationContext()
   const { items: outboxItems, resolveConflict, openOutbox } = useConnectivity()
   const { disabled: offline, reason: offlineReason } = useOnlineOnly()
   const rowOperation = useOfflineOperation()
@@ -158,7 +158,18 @@ export default function WeighingsPage({ user }) {
   const [busyId, setBusyId] = useState(null)
   const [actionError, setActionError] = useState('')
   const [highlightedId, setHighlightedId] = useState(null)
-  const touchCss = touch ? TOUCH_TARGET : undefined
+  // the confirmation on screen: confirm() resolves true or false when it closes
+  const [dialog, setDialog] = useState(null)
+  const answerDialog = useRef(null)
+  const confirm = (message, { title, confirmText, danger = false }) => new Promise((resolve) => {
+    answerDialog.current = resolve
+    setDialog({ message, title, confirmText, danger })
+  })
+  const closeDialog = (ok) => {
+    setDialog(null)
+    answerDialog.current?.(ok)
+    answerDialog.current = null
+  }
 
   // --- the link of the tablet view: /weighings?new=1&customer_id=<id> ---
   const wantsNew = searchParams.get('new') === '1'
@@ -236,18 +247,12 @@ export default function WeighingsPage({ user }) {
   const detail = detailId === null ? null : rows.find((row) => String(row.id) === String(detailId)) ?? null
   const openDetail = useCallback((weighing) => setDetailId(weighing.id), [])
 
-  // --- Phase 2 slots: their row actions, their modal or flyout, and the weighing just created ---
-  // Slot WP-RIC (features/receipts/useReceiptActions), WP-PROV
-  // (features/provenance/useProvenanceActions) and ADM-1 (features/compliance/
-  // useCustomerDocumentActions, the customer's DDT): ({ user, onChanged }) -> { actions, element,
-  // onWeighingCreated }. `actions` are appended to the row actions (⋯), `element` is rendered at
-  // the end of the page, `onWeighingCreated(weighing)` runs after a manual weighing the server
-  // accepted: provenance first, then the customer's document, then the receipt (which prints
-  // the provenance).
-  // Only for a creation answered while the operator is here: a manual weighing created OFFLINE
-  // (queued in the outbox) never calls it, not even when the outbox sends it later. Its modal
-  // would open by surprise, maybe on another page or for another operator's moment; the slot
-  // offers the same through its row actions (provenance, receipt) once the weighing is listed.
+  // --- the features of a weighing: receipt, provenance, the customer's document ---
+  // ({ user, onChanged }) -> { actions, element, onWeighingCreated }: their actions go in the
+  // row's ⋯ and in the detail, their element at the end of the page. onWeighingCreated runs
+  // only for a manual weighing answered while the operator is here (provenance, then the
+  // document, then the receipt that prints the provenance): one created offline would open a
+  // modal by surprise later, so it gets the same from the row actions once it is listed.
   const receiptActions = useReceiptActions({ user, onChanged: reload })
   const provenanceActions = useProvenanceActions({ user, onChanged: reload })
   const customerDocumentActions = useCustomerDocumentActions({ user, onChanged: reload })
@@ -284,7 +289,7 @@ export default function WeighingsPage({ user }) {
   const afterSubmit = async (result, onOk) => {
     if (!result) return
     if (result.ok) onOk?.(result)
-    else if (result.queued) addToast({ title: t('weighings_lifecycle.queued_toast'), color: 'warning', iconType: 'clock' })
+    else if (result.queued) notify.warning(t('weighings_lifecycle.queued_toast'))
     await reload({ quiet: true })
   }
 
@@ -314,11 +319,11 @@ export default function WeighingsPage({ user }) {
     if (!perms.queue) {
       // the forklift: the weighing's own action, online only (the queue is not its)
       await apiFetch(`/weighings/${weighing.id}/enqueue/`, { method: 'POST' })
-      addToast({ title: t('weighings_lifecycle.enqueued'), color: 'success' })
+      notify.success(t('weighings_lifecycle.enqueued'))
       await reload({ quiet: true })
       return
     }
-    // after a validation still waiting on this device, never before it (§3.3)
+    // after a validation still waiting on this device, never before it
     const dependsOn = (weighing.syncItems || []).filter((item) => item.type === 'weighing.validate').map((item) => item.id)
     const result = await rowOperation.submit('queue.enqueue_weighings', {
       customerId: weighing.customer.id,
@@ -326,7 +331,7 @@ export default function WeighingsPage({ user }) {
       weighingIds: [weighing.id],
     }, { dependsOn })
     await afterSubmit(result, ({ data: answer }) => {
-      addToast({ title: t('weighings_lifecycle.enqueued'), color: 'success' })
+      notify.success(t('weighings_lifecycle.enqueued'))
       if (answer?.event_id) {
         undoStore.setLastAction({
           type: 'weighing_enqueue',
@@ -388,7 +393,7 @@ export default function WeighingsPage({ user }) {
   // public TV): a new link clears it. The old QR stops working.
   const reissue = (weighing) => runAction(weighing, 'weighings_reissue.error', async () => {
     await apiFetch(`/weighings/${weighing.id}/reissue-public-link/`, { method: 'POST' })
-    addToast({ title: t('weighings_reissue.done'), color: 'success' })
+    notify.success(t('weighings_reissue.done'))
     await reload({ quiet: true })
   })
 
@@ -410,7 +415,7 @@ export default function WeighingsPage({ user }) {
     if (replaced) getOutbox().discard(replaced).catch(() => undefined)
     if (result.ok && result.data?.id) {
       const id = result.data.id
-      // the undo deletes it: the office's (the forklift never deletes, §1 roles)
+      // the undo deletes it: the office's (the forklift never deletes)
       if (perms.price) {
         undoStore.setLastAction({
           type: 'weighing_create',
@@ -420,37 +425,40 @@ export default function WeighingsPage({ user }) {
           undo: { endpoint: `/weighings/${id}/`, method: 'DELETE' },
         })
       }
-      addToast({ title: t('weighings_lifecycle.created', { id }), color: 'success' })
+      notify.success(t('weighings_lifecycle.created', { id }))
       // not awaited: the list refreshes while a flyout or a modal of a feature stays open
       announceWeighingCreated(result.data)
     } else if (result.queued) {
-      addToast({ title: t('weighings_lifecycle.queued_toast'), color: 'warning', iconType: 'clock' })
+      notify.warning(t('weighings_lifecycle.queued_toast'))
     }
     await reload({ quiet: true })
   }
 
   const onAssigned = async (result) => {
+    const before = assignFor
     setAssignFor(null)
-    if (result?.ok) addToast({ title: t('weighings_lifecycle.assigned', { customer: result.customerNumber ?? result.data?.customer?.customer_number ?? '—' }), color: 'success' })
-    else if (result?.queued) addToast({ title: t('weighings_lifecycle.queued_toast'), color: 'warning', iconType: 'clock' })
+    if (result?.ok) {
+      notify.success(t('weighings_lifecycle.assigned', { customer: result.customerNumber ?? result.data?.customer?.customer_number ?? '—' }))
+      if (linkReissued(before, result.data)) receiptActions.onCustomerChanged(result.data)
+    } else if (result?.queued) notify.warning(t('weighings_lifecycle.queued_toast'))
     await reload({ quiet: true })
   }
 
-  // --- the one primary action of a row, by state (§2.3): Assign customer → Validate → Queue ---
+  // --- the one primary action of a row, by state: Assign customer → Validate → Queue ---
   const busyRow = (weighing) => busyId !== null && String(busyId) === String(weighing.id)
   const primaryFor = (weighing) => {
     const conflict = (weighing.syncItems || []).find((item) => (item.displayState ?? item.state) === 'conflict')
     if (conflict) {
-      return { id: 'resolve', name: t('weighings_lifecycle.resolve'), icon: 'warning', color: 'danger', onClick: () => resolveConflict(conflict.id), 'data-test-subj': 'weighing-resolve' }
+      return { id: 'resolve', name: t('weighings_lifecycle.resolve'), icon: IconAlertTriangle, color: 'red', onClick: () => resolveConflict(conflict.id), 'data-test-subj': 'weighing-resolve' }
     }
     if (weighing.sync === 'failed') {
-      return { id: 'outbox', name: t('weighings_lifecycle.open_outbox'), icon: 'list', color: 'danger', onClick: () => openOutbox(), 'data-test-subj': 'weighing-open-outbox' }
+      return { id: 'outbox', name: t('weighings_lifecycle.open_outbox'), icon: IconListDetails, color: 'red', onClick: () => openOutbox(), 'data-test-subj': 'weighing-open-outbox' }
     }
     if (!weighing.customer && !weighing.pending_customer && canAssign(perms, weighing)) {
-      return { id: 'assign', name: t('weighings.assign_customer'), icon: 'user', onClick: () => setAssignFor(weighing), 'data-test-subj': 'weighing-assign' }
+      return { id: 'assign', name: t('weighings.assign_customer'), icon: IconUser, onClick: () => setAssignFor(weighing), 'data-test-subj': 'weighing-assign' }
     }
     if (canValidate(perms, weighing)) {
-      return { id: 'validate', name: t('weighings.validate'), icon: 'check', color: 'success', onClick: () => validate(weighing), 'data-test-subj': 'weighing-validate' }
+      return { id: 'validate', name: t('weighings.validate'), icon: IconCheck, color: 'green', onClick: () => validate(weighing), 'data-test-subj': 'weighing-validate' }
     }
     // never while an assign_customer of this weighing waits (pending_customer): see canEnqueue
     if (canEnqueue(perms, weighing) || (perms.queue && weighing.pending_validation && !weighing.provisional && !weighing.queue_ticket_id && weighing.customer && !weighing.pending_customer)) {
@@ -459,7 +467,7 @@ export default function WeighingsPage({ user }) {
       return {
         id: 'enqueue',
         name: onlineOnly && offline ? `${t('weighings.enqueue')} (${offlineReason})` : t('weighings.enqueue'),
-        icon: 'sortRight',
+        icon: IconArrowRight,
         onClick: () => enqueue(weighing),
         onlineOnly,
         'data-test-subj': 'weighing-enqueue',
@@ -481,64 +489,58 @@ export default function WeighingsPage({ user }) {
   // online only: disabled without the server, the reason in the label (no tooltip on touch)
   const onlineLabel = (label) => (offline ? `${label} (${offlineReason})` : label)
   const idle = (weighing) => !busyRow(weighing)
+  // each action once: its label key, icon and colour, and whether it needs the server
+  const SECONDARY = {
+    'change-customer': { labelKey: 'weighings.change_customer', icon: IconUser },
+    'edit-price': { labelKey: 'weighings_lifecycle.edit_price', icon: IconCurrencyEuro, onlineOnly: true },
+    unqueue: { labelKey: 'weighings.unqueue', icon: IconLogout, color: 'yellow', onlineOnly: true },
+    invalidate: { labelKey: 'weighings.invalidate', icon: IconX, color: 'yellow', onlineOnly: true },
+    'reissue-public-link': { labelKey: 'weighings_reissue.action', icon: IconRefresh, onlineOnly: true },
+    delete: { labelKey: 'weighings.delete', icon: IconTrash, color: 'red', onlineOnly: true },
+  }
+  const secondary = (id, onClick) => ({ id, label: t(SECONDARY[id].labelKey), icon: SECONDARY[id].icon, color: SECONDARY[id].color, onlineOnly: SECONDARY[id].onlineOnly, onClick })
   const secondaryFor = (weighing) => [
-    canAssign(perms, weighing) && (weighing.customer || weighing.pending_customer)
-      && { id: 'change-customer', label: t('weighings.change_customer'), icon: 'user', onClick: () => setAssignFor(weighing) },
-    canEditPrice(perms, weighing) && { id: 'edit-price', label: t('weighings_lifecycle.edit_price'), icon: 'money', onlineOnly: true, onClick: () => openDetail(weighing) },
-    canUnqueue(perms, weighing) && { id: 'unqueue', label: t('weighings.unqueue'), icon: 'logOut', color: 'warning', onlineOnly: true, onClick: () => unqueue(weighing) },
-    canInvalidate(perms, weighing) && { id: 'invalidate', label: t('weighings.invalidate'), icon: 'cross', color: 'warning', onlineOnly: true, onClick: () => invalidate(weighing) },
-    canReissue(perms, weighing) && { id: 'reissue-public-link', label: t('weighings_reissue.action'), icon: 'refresh', onlineOnly: true, onClick: () => reissue(weighing) },
-    canDelete(perms, weighing) && { id: 'delete', label: t('weighings.delete'), icon: 'trash', color: 'danger', onlineOnly: true, onClick: () => remove(weighing) },
+    canAssign(perms, weighing) && (weighing.customer || weighing.pending_customer) && secondary('change-customer', () => setAssignFor(weighing)),
+    canEditPrice(perms, weighing) && secondary('edit-price', () => openDetail(weighing)),
+    canUnqueue(perms, weighing) && secondary('unqueue', () => unqueue(weighing)),
+    canInvalidate(perms, weighing) && secondary('invalidate', () => invalidate(weighing)),
+    canReissue(perms, weighing) && secondary('reissue-public-link', () => reissue(weighing)),
+    canDelete(perms, weighing) && secondary('delete', () => remove(weighing)),
   ].filter(Boolean)
 
-  const secondaryIds = ['change-customer', 'edit-price', 'unqueue', 'invalidate', 'reissue-public-link', 'delete']
-  // label and EUI icon of each action: names EUI knows (an unknown one, such as the old
-  // `currency` or `exit`, is drawn as a broken <img> and fails the table's prop types)
-  const ACTION_TEXT = {
-    'change-customer': ['weighings.change_customer', 'user'],
-    'edit-price': ['weighings_lifecycle.edit_price', 'money'],
-    unqueue: ['weighings.unqueue', 'logOut'],
-    invalidate: ['weighings.invalidate', 'cross'],
-    'reissue-public-link': ['weighings_reissue.action', 'refresh'],
-    delete: ['weighings.delete', 'trash'],
-  }
-  const ONLINE_ONLY = new Set(['edit-price', 'unqueue', 'invalidate', 'reissue-public-link', 'delete'])
-  const COLORS = { unqueue: 'warning', invalidate: 'warning', delete: 'danger' }
   const find = (weighing, id) => secondaryFor(weighing).find((action) => action.id === id)
   const rowActions = [
     {
       name: t('weighings_lifecycle.details'),
       description: t('weighings_lifecycle.details_description'),
       type: 'button',
-      icon: 'inspect',
+      icon: IconEye,
       'data-test-subj': 'weighing-details',
       onClick: (weighing) => openDetail(weighing),
     },
-    ...secondaryIds.map((id) => {
-      const [labelKey, icon] = ACTION_TEXT[id]
+    ...Object.entries(SECONDARY).map(([id, { labelKey, icon, color, onlineOnly }]) => {
       const label = t(labelKey)
       return {
-        name: ONLINE_ONLY.has(id) ? onlineLabel(label) : label,
+        name: onlineOnly ? onlineLabel(label) : label,
         description: id === 'reissue-public-link' ? t('weighings_reissue.description') : label,
         type: 'button',
         icon,
-        color: COLORS[id],
+        color,
         'data-test-subj': `weighing-${id}`,
         available: (weighing) => Boolean(find(weighing, id)),
-        enabled: (weighing) => idle(weighing) && !(ONLINE_ONLY.has(id) && offline),
+        enabled: (weighing) => idle(weighing) && !(onlineOnly && offline),
         onClick: (weighing) => find(weighing, id)?.onClick(),
       }
     }),
-    // Slot actions (WP-RIC, WP-PROV, ADM-1): each decides its own availability
+    // each feature decides its own availability
     ...receiptActions.actions,
     ...provenanceActions.actions,
     ...customerDocumentActions.actions,
   ]
 
-  // The slot actions (WP-RIC receipt, WP-PROV provenance, ADM-1 customer's document) in the
-  // detail flyout: the same EuiTableActions the row offers, as labelled buttons with their own
-  // data-test-subj (`receipt-open`, `prov-open`, `custdoc-open`). Their modal or flyout replaces the detail (one flyout at a
-  // time, no focus trap over another), like when they are opened from the row.
+  // The features' actions in the detail drawer, as labelled buttons with their own subjects
+  // (`receipt-open`, `prov-open`, `custdoc-open`). Their modal or drawer replaces the detail:
+  // one at a time, no focus trap over another.
   const slotActions = [...receiptActions.actions, ...provenanceActions.actions, ...customerDocumentActions.actions]
   const ofRow = (field, weighing) => (typeof field === 'function' ? field(weighing) : field)
   const slotDetailActions = (weighing) => slotActions
@@ -549,7 +551,7 @@ export default function WeighingsPage({ user }) {
         id: testSubj || `slot-${index}`,
         testSubj,
         label: ofRow(action.name, weighing),
-        icon: ofRow(action.icon, weighing),
+        icon: action.icon, // a component: never called with the row
         color: ofRow(action.color, weighing),
         isDisabled: !idle(weighing) || (action.enabled ? !action.enabled(weighing) : false),
         onClick: () => {
@@ -559,14 +561,14 @@ export default function WeighingsPage({ user }) {
       }
     })
 
-  // the detail flyout: the primary action and the others as labelled buttons
+  // the detail drawer: the primary action and the others as labelled buttons
   const detailActions = detail ? [
     ...(() => {
       const primary = primaryFor(detail)
       return primary ? [{ id: primary.id, label: primary.name, icon: primary.icon, color: primary.color, primary: true, onClick: primary.onClick, onlineOnly: primary.onlineOnly, isLoading: busyRow(detail), isDisabled: !idle(detail) }] : []
     })(),
     ...secondaryFor(detail)
-      .filter((action) => action.id !== 'edit-price') // the editor is in the flyout itself
+      .filter((action) => action.id !== 'edit-price') // the editor is in the drawer itself
       .map((action) => ({ ...action, isDisabled: !idle(detail) })),
     ...slotDetailActions(detail),
   ] : []
@@ -574,13 +576,13 @@ export default function WeighingsPage({ user }) {
   // --- bulk actions ---
   const reportFailures = (failures, titleKey) => {
     if (failures.length === 0) return
-    addToast({ title: t(titleKey, { count: failures.length }), text: describeError(failures[0], t('weighings.request_failed')), color: 'danger' })
+    notify.error(t(titleKey, { count: failures.length }), null, { message: describeError(failures[0], t('weighings.request_failed')) })
   }
 
   const bulkValidate = async (selected, clearSelection) => {
     const targets = selected.filter((weighing) => canValidate(perms, weighing))
     if (targets.length === 0) {
-      addToast({ title: t('weighings.bulk_validate_title'), text: t('weighings.bulk_validate_none'), color: 'warning' })
+      notify.warning(t('weighings.bulk_validate_title'), t('weighings.bulk_validate_none'))
       return
     }
     // one after the other: the validations of a mill never raced each other on the server
@@ -595,19 +597,19 @@ export default function WeighingsPage({ user }) {
       }
     }
     reportFailures(failures, 'weighings.bulk_validate_failed')
-    if (queued > 0) addToast({ title: t('weighings_lifecycle.bulk_queued', { count: queued }), color: 'warning', iconType: 'clock' })
+    if (queued > 0) notify.warning(t('weighings_lifecycle.bulk_queued', { count: queued }))
     clearSelection()
     await reload({ quiet: true })
   }
 
   const bulkDelete = async (selected, clearSelection) => {
     if (offline) {
-      addToast({ title: t('weighings.bulk_delete'), text: offlineReason, color: 'warning' })
+      notify.warning(t('weighings.bulk_delete'), offlineReason)
       return
     }
     const targets = selected.filter((weighing) => canDelete(perms, weighing))
     if (targets.length === 0) {
-      addToast({ title: t('weighings.bulk_delete_title'), text: t('weighings_lifecycle.bulk_delete_none'), color: 'warning' })
+      notify.warning(t('weighings.bulk_delete_title'), t('weighings_lifecycle.bulk_delete_none'))
       return
     }
     const ok = await confirm(t('weighings.bulk_delete_confirm', { count: targets.length }), { title: t('weighings.bulk_delete_title'), confirmText: t('weighings.delete'), danger: true })
@@ -626,8 +628,8 @@ export default function WeighingsPage({ user }) {
   }
 
   const bulkActions = perms.manage ? [
-    { name: t('weighings.bulk_validate'), icon: 'check', color: 'success', 'data-test-subj': 'weighings-bulk-validate', onClick: bulkValidate },
-    ...(perms.price ? [{ name: t('weighings.bulk_delete'), icon: 'trash', color: 'danger', 'data-test-subj': 'weighings-bulk-delete', onClick: bulkDelete, disabled: offline, disabledReason: offlineReason }] : []),
+    { name: t('weighings.bulk_validate'), icon: IconCheck, color: 'green', 'data-test-subj': 'weighings-bulk-validate', onClick: bulkValidate },
+    ...(perms.price ? [{ name: t('weighings.bulk_delete'), icon: IconTrash, color: 'red', 'data-test-subj': 'weighings-bulk-delete', onClick: bulkDelete, disabled: offline, disabledReason: offlineReason }] : []),
   ] : []
 
   // --- chips, filters, columns ---
@@ -675,12 +677,13 @@ export default function WeighingsPage({ user }) {
     },
     { field: 'occurred_at', name: t('weighings.occurred_at'), dataType: 'date', render: (value) => formatDateTime(value) },
     { field: 'net_kg', name: t('weighings.net_kg'), dataType: 'number', align: 'right', render: (value) => kg(value) },
-    { field: 'tare_kg', name: t('weighings.tare_kg'), dataType: 'number', align: 'right', render: (value) => kg(value) },
-    { field: 'gross_kg', name: t('weighings_lifecycle.gross_kg'), dataType: 'number', align: 'right', defaultHidden: true, render: (value) => kg(value) },
-    { field: 'box_count', name: t('weighings.box_count'), dataType: 'number', align: 'right', defaultHidden: true, render: (value) => value ?? '—' },
-    { field: 'source_key', name: t('weighings.source'), render: (value) => (value ? t(`public_weighing.source_${value}`) : '—') },
-    { field: 'movement_key', name: t('weighings.movement_type'), defaultHidden: true, render: (value) => t(value === 'exit' ? 'weighings.type_exit' : 'weighings.type_entry') },
-    // prices are the office's: the forklift never sees them (§1 roles)
+    // the phone's card keeps customer, time, net, price and status: the rest is in the detail
+    { field: 'tare_kg', name: t('weighings.tare_kg'), dataType: 'number', align: 'right', mobileOptions: { show: false }, render: (value) => kg(value) },
+    { field: 'gross_kg', name: t('weighings_lifecycle.gross_kg'), dataType: 'number', align: 'right', defaultHidden: true, mobileOptions: { show: false }, render: (value) => kg(value) },
+    { field: 'box_count', name: t('weighings.box_count'), dataType: 'number', align: 'right', defaultHidden: true, mobileOptions: { show: false }, render: (value) => value ?? '—' },
+    { field: 'source_key', name: t('weighings.source'), mobileOptions: { show: false }, render: (value) => (value ? t(`public_weighing.source_${value}`) : '—') },
+    { field: 'movement_key', name: t('weighings.movement_type'), defaultHidden: true, mobileOptions: { show: false }, render: (value) => t(value === 'exit' ? 'weighings.type_exit' : 'weighings.type_entry') },
+    // prices are the office's: the forklift never sees them
     ...(perms.price ? [{
       field: 'price_value',
       name: t('weighings.price_column'),
@@ -688,118 +691,112 @@ export default function WeighingsPage({ user }) {
       align: 'right',
       render: (_value, weighing) => {
         if (weighing.provisional) return '—'
+        const editable = canEditPrice(perms, weighing)
+        if (weighing.applied_price_per_kg == null) {
+          return editable
+            ? <Anchor component="button" type="button" size="sm" onClick={() => openDetail(weighing)} data-test-subj="weighing-price-open">{t('weighings.price_missing')}</Anchor>
+            : <Text span c="dimmed" data-test-subj="weighing-price-text">—</Text>
+        }
         const text = (
           <>
             {formatPricePerKg(weighing.applied_price_per_kg)}
-            {weighing.amount && <><br /><EuiText size="xs" color="subdued" component="span">{formatEuro(weighing.amount)}</EuiText></>}
+            {weighing.amount && <Text span display="block" size="xs" c="dimmed">{formatEuro(weighing.amount)}</Text>}
           </>
         )
-        return canEditPrice(perms, weighing)
-          ? <EuiLink onClick={() => openDetail(weighing)} data-test-subj="weighing-price-open">{text}</EuiLink>
-          : <span data-test-subj="weighing-price-text">{text}</span>
+        return editable
+          ? <Anchor component="button" type="button" size="sm" ta="right" onClick={() => openDetail(weighing)} data-test-subj="weighing-price-open">{text}</Anchor>
+          : <Text span size="sm" data-test-subj="weighing-price-text">{text}</Text>
       },
     }] : []),
-    { field: 'status_label', name: t('weighings.status'), hideable: false, render: (_value, weighing) => <StatusCell weighing={weighing} /> },
+    { field: 'status_label', name: t('weighings.status'), hideable: false, mobileOptions: { header: false }, render: (_value, weighing) => <StatusCell weighing={weighing} /> },
   ]
 
   // --- header and toolbar ---
   const periodToolbar = (
-    <EuiFlexGroup gutterSize="s" alignItems="center" wrap responsive={false}>
-      <EuiFlexItem grow={false}>
-        <EuiButtonGroup
-          legend={t('weighings_lifecycle.period')}
-          buttonSize={touch ? 'm' : 's'}
-          idSelected={period}
-          onChange={setPeriod}
-          options={PERIODS.map((id) => ({ id, label: t(`weighings_lifecycle.period_${id}`), 'data-test-subj': `weighings-period-${id}` }))}
-          data-test-subj="weighings-period"
-          css={touch ? { '.euiButtonGroupButton': TOUCH_TARGET } : undefined}
-        />
-      </EuiFlexItem>
+    <Group gap="sm" wrap="wrap">
+      <Button.Group role="group" aria-label={t('weighings_lifecycle.period')} data-test-subj="weighings-period">
+        {PERIODS.map((id) => (
+          <Button
+            key={id}
+            variant={period === id ? 'filled' : 'default'}
+            aria-pressed={period === id}
+            onClick={() => setPeriod(id)}
+            data-test-subj={`weighings-period-${id}`}
+          >
+            {t(`weighings_lifecycle.period_${id}`)}
+          </Button>
+        ))}
+      </Button.Group>
       {data.truncated && (
-        <EuiFlexItem grow={false}>
-          <EuiText size="xs" color="subdued" data-test-subj="weighings-truncated">
-            {t('weighings_lifecycle.truncated', { shown: MAX_ROWS, total: data.total })}
-          </EuiText>
-        </EuiFlexItem>
+        <Text size="xs" c="dimmed" data-test-subj="weighings-truncated">
+          {t('weighings_lifecycle.truncated', { shown: MAX_ROWS, total: data.total })}
+        </Text>
       )}
-    </EuiFlexGroup>
+    </Group>
   )
 
   const description = data.lastUpdated
     ? t('weighings_lifecycle.summary', { count: rows.length, time: formatTime(data.lastUpdated) })
     : t('weighings_lifecycle.summary_loading')
 
-  return (
+  const actions = (
     <>
-      {dialog}
-      <EuiPageTemplate.Header
-        pageTitle={t('nav.weighings')}
-        description={description}
-        rightSideItems={[
-          ...(perms.manage ? [(
-            <EuiButton
-              key="manual"
-              fill
-              iconType="plus"
-              size={touch ? 'm' : 's'}
-              onClick={() => setManual({ customerId: '' })}
-              data-test-subj="manual-weighing-open"
-              css={touchCss}
-            >
-              {t('weighings.manual_open')}
-            </EuiButton>
-          )] : []),
-          <EuiButton
-            key="refresh"
-            iconType="refresh"
-            size={touch ? 'm' : 's'}
-            onClick={() => reload()}
-            isLoading={data.loading}
-            data-test-subj="weighings-refresh"
-            css={touchCss}
-          >
-            {t('weighings.refresh')}
-          </EuiButton>,
-        ]}
-      />
+      <Button variant="default" leftSection={<IconRefresh size={16} />} onClick={() => reload()} loading={data.loading} data-test-subj="weighings-refresh">
+        {t('weighings.refresh')}
+      </Button>
+      {perms.manage && (
+        <Button leftSection={<IconPlus size={16} />} onClick={() => setManual({ customerId: '' })} data-test-subj="manual-weighing-open">
+          {t('weighings.manual_open')}
+        </Button>
+      )}
+    </>
+  )
 
-      <EuiPageTemplate.Section>
-        {actionError && (
-          <>
-            <EuiCallOut color="danger" iconType="error" title={actionError} onDismiss={() => setActionError('')} data-test-subj="weighings-error" />
-            <EuiSpacer size="m" />
-          </>
+  return (
+    <Page title={t('nav.weighings')} description={description} actions={actions} help="weighings">
+      {dialog && (
+        <ConfirmModal title={dialog.title} confirmLabel={dialog.confirmText} danger={dialog.danger} onConfirm={() => closeDialog(true)} onClose={() => closeDialog(false)}>
+          {dialog.message}
+        </ConfirmModal>
+      )}
+      {actionError && (
+        <ErrorAlert error={actionError} withCloseButton onClose={() => setActionError('')} data-test-subj="weighings-error" />
+      )}
+      <DataTable
+        tableId="weighings"
+        urlState
+        searchMode="server"
+        onQueryChange={({ text }) => setSearch(text.trim())}
+        searchProps={{ placeholder: t('weighings.search'), 'aria-label': t('weighings.search') }}
+        toolbar={periodToolbar}
+        quickFilters={quickFilters}
+        filters={filters}
+        loading={data.loading}
+        error={data.error ? describeError(data.error, t('weighings.load_failed')) : null}
+        onRetry={() => reload()}
+        stale={data.savedAt}
+        items={rows}
+        columns={columns}
+        primaryAction={tablePrimaryAction}
+        actions={rowActions}
+        bulkActions={bulkActions}
+        rowHeader="customer_label"
+        caption={t('weighings.caption')}
+        initialSort={{ field: 'occurred_at', direction: 'desc' }}
+        noItemsMessage={period === 'all' ? t('weighings.none') : (
+          <EmptyState
+            compact
+            title={t('weighings_lifecycle.none_in_period')}
+            action={<Button variant="light" onClick={() => setPeriod('all')} data-test-subj="weighings-empty-all">{t('weighings_lifecycle.show_all')}</Button>}
+            data-test-subj="weighings-empty"
+          />
         )}
-        <DataTable
-          tableId="weighings"
-          urlState
-          searchMode="server"
-          onQueryChange={({ text }) => setSearch(text.trim())}
-          searchProps={{ placeholder: t('weighings.search'), 'aria-label': t('weighings.search') }}
-          toolbar={periodToolbar}
-          quickFilters={quickFilters}
-          filters={filters}
-          loading={data.loading}
-          error={data.error ? describeError(data.error, t('weighings.load_failed')) : null}
-          onRetry={() => reload()}
-          stale={data.savedAt}
-          items={rows}
-          columns={columns}
-          primaryAction={tablePrimaryAction}
-          actions={rowActions}
-          bulkActions={bulkActions}
-          rowHeader="customer_label"
-          caption={t('weighings.caption')}
-          initialSort={{ field: 'occurred_at', direction: 'desc' }}
-          noItemsMessage={t(period === 'all' ? 'weighings.none' : 'weighings_lifecycle.none_in_period')}
-          rowProps={(weighing) => ({
-            'data-weighing-id': weighing.id,
-            'data-test-subj': weighing.provisional ? `weighing-row-pending-${weighing.opId}` : `weighing-row-${weighing.source_ref || weighing.id}`,
-            isSelected: highlightedId !== null && String(highlightedId) === String(weighing.id),
-          })}
-        />
-      </EuiPageTemplate.Section>
+        rowProps={(weighing) => ({
+          'data-weighing-id': weighing.id,
+          'data-test-subj': weighing.provisional ? `weighing-row-pending-${weighing.opId}` : `weighing-row-${weighing.source_ref || weighing.id}`,
+          style: highlightedId !== null && String(highlightedId) === String(weighing.id) ? HIGHLIGHT : undefined,
+        })}
+      />
 
       {manual && perms.manage && (
         <ManualWeighingFlyout
@@ -820,15 +817,16 @@ export default function WeighingsPage({ user }) {
           actions={detailActions}
           onClose={() => setDetailId(null)}
           onPriceSaved={() => reload({ quiet: true })}
+          onWeightsSaved={() => reload({ quiet: true })}
         >
-          {/* WH-P WeighingAccountPanel { weighing, user, onChanged }: own or third party, before the validation (purchases.write), or null */}
+          {detail.customer && !detail.provisional && <ComplianceBadges compliance={detail.compliance} user={user} context="weighing" />}
+          {/* own olives or third party's, before the validation (purchases.write), or nothing */}
           <WeighingAccountPanel weighing={detail} user={user} onChanged={() => reload({ quiet: true })} />
         </WeighingDetailFlyout>
       )}
-      {/* Slot elements (WP-RIC modal, WP-PROV flyout, ADM-1 modal): rendered at the end of the page */}
       {receiptActions.element}
       {provenanceActions.element}
       {customerDocumentActions.element}
-    </>
+    </Page>
   )
 }

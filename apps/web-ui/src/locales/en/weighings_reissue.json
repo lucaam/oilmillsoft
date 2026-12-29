@@ -1,0 +1,8 @@
+{
+  "weighings_reissue": {
+    "action": "Reissue public link",
+    "description": "New QR code: the old one stops working",
+    "done": "Public link reissued",
+    "error": "Could not reissue the public link"
+  }
+}

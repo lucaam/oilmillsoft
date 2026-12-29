@@ -1,31 +1,24 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { EuiBadge, EuiButton, EuiButtonEmpty, EuiEmptyPrompt, EuiFlexGroup, EuiFlexItem, EuiSpacer } from '@elastic/eui'
-import DataTable from '../../components/DataTable'
+import { Box, Button, Group, Stack } from '@mantine/core'
+import { IconPrinter, IconTruckDelivery, IconX } from '@tabler/icons-react'
 import { can } from '../../capabilities'
-import useLayoutMode, { TOUCH_TARGET } from '../../hooks/useLayoutMode'
 import { apiFetch, fetchAll, onDataChanged } from '../../lib/api'
-import { formatDateTime } from '../../lib/format'
-import { useNotificationContext } from '../../notifications/NotificationProvider'
+import { formatDateTime, toNumber } from '../../lib/format'
 import OnlineOnly from '../../offline/OnlineOnly'
+import { DataTable, ReasonModal, StatusBadge, notify } from '../../ui'
 import { attemptKeys } from '../stock/stockFormat'
 import { bottlingErrorText, kgText, litersText } from './bottlingModel'
 import DdtFlyout from './DdtFlyout'
 import { printDdt } from './ddtPrint'
-import ReasonModal from './ReasonModal'
 
-const NOTE_COLORS = Object.freeze({ issued: 'success', voided: 'danger' })
+const NOTE_TONES = Object.freeze({ issued: 'success', voided: 'danger' })
 
-// "DDT" (`bottling-tab-ddt`, docs/specs/amministrazione-sian-pacchetti.md §8.5): the delivery
-// notes (`ddt-table`, rows `ddt-row-<year>-<number>`), "Nuovo DDT" (`ddt-new`, can(user,
-// 'ddt.issue')), the print of each (`ddt-print`, a new print every time: `print_count`) and the
-// void (`ddt-void`, can(user, 'ddt.void'), with a reason and its Idempotency-Key: its lots get
-// their balance back and the requests they had closed reopen).
+// The delivery notes, a new one (can(user, 'ddt.issue')), the print of each (a new print every
+// time: `print_count`) and the void (can(user, 'ddt.void'), with a reason and its
+// Idempotency-Key: its lots get their balance back and the requests they had closed reopen).
 export default function DdtTab({ user }) {
   const { t } = useTranslation()
-  const { addToast } = useNotificationContext()
-  const { touch } = useLayoutMode()
-  const target = touch ? TOUCH_TARGET : undefined
   const [notes, setNotes] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
@@ -66,9 +59,23 @@ export default function DdtTab({ user }) {
       await printDdt(note)
       load()
     } catch (failure) {
-      addToast({ title: bottlingErrorText(t, failure, 'bottling.ddt.print_failed'), color: 'danger' })
+      notify.error(bottlingErrorText(t, failure, 'bottling.ddt.print_failed'))
     } finally {
       setPrinting(null)
+    }
+  }
+
+  const voidNote = async (reason) => {
+    const path = `/delivery-notes/${voiding.id}/void/`
+    try {
+      const answer = await apiFetch(path, { method: 'POST', body: { reason }, idempotencyKey: keys.current.keyFor({ path, reason }) })
+      keys.current.settle()
+      notify.success(t('bottling.ddt.voided_ok', { label: voiding.label, count: (answer?.reopened_order_ids || []).length }))
+      setVoiding(null)
+      load()
+    } catch (failure) {
+      keys.current.settle(failure)
+      throw bottlingErrorText(t, failure, 'bottling.ddt.void_failed')
     }
   }
 
@@ -85,49 +92,50 @@ export default function DdtTab({ user }) {
     { field: 'customer_text', name: t('bottling.ddt.customer') },
     { field: 'lots_text', name: t('bottling.ddt.lots') },
     {
-      field: 'total_liters', name: t('bottling.ddt.quantity'), sortable: false,
-      render: (value, note) => [Number(value) > 0 ? litersText(value) : null, Number(note.total_kg) > 0 ? kgText(note.total_kg) : null].filter(Boolean).join(' · '),
+      field: 'total_liters', name: t('bottling.ddt.quantity'), sortable: false, align: 'right',
+      render: (value, note) => [toNumber(value) > 0 ? litersText(value) : null, toNumber(note.total_kg) > 0 ? kgText(note.total_kg) : null].filter(Boolean).join(' · '),
     },
-    { field: 'status', name: t('bottling.ddt.status'), render: (status) => <EuiBadge color={NOTE_COLORS[status] ?? 'default'}>{t(`bottling.ddt_status.${status}`)}</EuiBadge> },
+    { field: 'status', name: t('bottling.ddt.status'), render: (status) => <StatusBadge tone={NOTE_TONES[status]}>{t(`bottling.ddt_status.${status}`)}</StatusBadge> },
     { field: 'print_count', name: t('bottling.ddt.prints'), align: 'right' },
+  ]
+
+  // both in the row: the E2E print and void a DDT from it
+  const actions = [
     {
-      field: 'id', name: t('bottling.ddt.actions'), sortable: false,
-      render: (_id, note) => (
-        <EuiFlexGroup gutterSize="xs" responsive={false} wrap>
-          <EuiFlexItem grow={false}>
-            <OnlineOnly showReason={false}>
-              <EuiButtonEmpty size="s" iconType="document" onClick={() => print(note)} isLoading={printing === note.id} css={target} data-test-subj="ddt-print">
-                {t('bottling.ddt.print')}
-              </EuiButtonEmpty>
-            </OnlineOnly>
-          </EuiFlexItem>
-          {note.status === 'issued' && can(user, 'ddt.void') && (
-            <EuiFlexItem grow={false}>
-              <OnlineOnly showReason={false}>
-                <EuiButtonEmpty size="s" color="danger" iconType="cross" onClick={() => setVoiding(note)} css={target} data-test-subj="ddt-void">
-                  {t('bottling.ddt.void')}
-                </EuiButtonEmpty>
-              </OnlineOnly>
-            </EuiFlexItem>
-          )}
-        </EuiFlexGroup>
+      name: t('bottling.ddt.print'),
+      isPrimary: true,
+      render: (note) => (
+        <OnlineOnly showReason={false}>
+          <Button variant="subtle" size="xs" leftSection={<IconPrinter size={14} />} onClick={() => print(note)} loading={printing === note.id} data-test-subj="ddt-print">
+            {t('bottling.ddt.print')}
+          </Button>
+        </OnlineOnly>
+      ),
+    },
+    {
+      name: t('bottling.ddt.void'),
+      isPrimary: true,
+      available: (note) => note.status === 'issued' && can(user, 'ddt.void'),
+      render: (note) => (
+        <OnlineOnly showReason={false}>
+          <Button variant="subtle" size="xs" color="red" leftSection={<IconX size={14} />} onClick={() => setVoiding(note)} data-test-subj="ddt-void">
+            {t('bottling.ddt.void')}
+          </Button>
+        </OnlineOnly>
       ),
     },
   ]
 
   return (
-    <>
-      <EuiFlexGroup justifyContent="flexEnd" responsive={false}>
-        {can(user, 'ddt.issue') && (
-          <EuiFlexItem grow={false}>
-            <OnlineOnly>
-              <EuiButton fill iconType="plus" onClick={() => setIssuing(true)} css={target} data-test-subj="ddt-new">{t('bottling.ddt.new')}</EuiButton>
-            </OnlineOnly>
-          </EuiFlexItem>
-        )}
-      </EuiFlexGroup>
-      <EuiSpacer size="m" />
-      <div data-test-subj="ddt-table">
+    <Stack gap="md">
+      {can(user, 'ddt.issue') && (
+        <Group justify="flex-end">
+          <OnlineOnly>
+            <Button leftSection={<IconTruckDelivery size={16} />} onClick={() => setIssuing(true)} data-test-subj="ddt-new">{t('bottling.ddt.new')}</Button>
+          </OnlineOnly>
+        </Group>
+      )}
+      <Box data-test-subj="ddt-table">
         <DataTable
           tableId="bottling-ddt"
           loading={loading && notes.length === 0}
@@ -135,33 +143,27 @@ export default function DdtTab({ user }) {
           onRetry={load}
           items={items}
           columns={columns}
+          actions={actions}
           quickFilters={['issued', 'voided'].map((status) => ({ id: status, label: t(`bottling.ddt_status.${status}`), clause: `status:${status}` }))}
           rowHeader="customer_text"
           caption={t('bottling.ddt.caption')}
           searchProps={{ placeholder: t('bottling.ddt.search') }}
           initialSort={{ field: 'sort_key', direction: 'desc' }}
-          noItemsMessage={<EuiEmptyPrompt iconType="document" title={<h2>{t('bottling.ddt.empty')}</h2>} />}
+          noItemsMessage={t('bottling.ddt.empty')}
           rowProps={(note) => ({ 'data-test-subj': `ddt-row-${note.year}-${note.number}` })}
         />
-      </div>
+      </Box>
       {issuing && <DdtFlyout onClose={() => setIssuing(false)} onIssued={() => load()} />}
       {voiding && (
-        <ReasonModal subject="ddt-void" title={t('bottling.ddt.void_title', { label: voiding.label })} message={t('bottling.ddt.void_text')}
-          confirmText={t('bottling.ddt.void')} onClose={() => setVoiding(null)}
-          onConfirm={async (reason) => {
-            const path = `/delivery-notes/${voiding.id}/void/`
-            try {
-              const answer = await apiFetch(path, { method: 'POST', body: { reason }, idempotencyKey: keys.current.keyFor({ path, reason }) })
-              keys.current.settle()
-              addToast({ title: t('bottling.ddt.voided_ok', { label: voiding.label, count: (answer?.reopened_order_ids || []).length }), color: 'success' })
-              setVoiding(null)
-              load()
-            } catch (failure) {
-              keys.current.settle(failure)
-              throw bottlingErrorText(t, failure, 'bottling.ddt.void_failed')
-            }
-          }} />
+        <ReasonModal
+          testSubj="ddt-void"
+          title={t('bottling.ddt.void_title', { label: voiding.label })}
+          description={t('bottling.ddt.void_text')}
+          confirmLabel={t('bottling.ddt.void')}
+          onClose={() => setVoiding(null)}
+          onConfirm={voidNote}
+        />
       )}
-    </>
+    </Stack>
   )
 }

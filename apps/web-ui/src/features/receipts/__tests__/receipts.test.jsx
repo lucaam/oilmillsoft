@@ -1,11 +1,13 @@
 import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react'
-import { EuiProvider } from '@elastic/eui'
+import { cleanNotifications, notificationsStore } from '@mantine/notifications'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import UiProvider from '../../../ui/UiProvider'
 
-const toasts = []
-vi.mock('../../../notifications/NotificationProvider', () => ({
-  useNotificationContext: () => ({ addToast: (toast) => toasts.push(toast) }),
-}))
+// the toasts shown so far (every mount of the harness has its own toast list on screen)
+const toasts = () => {
+  const { notifications, queue } = notificationsStore.getState()
+  return [...notifications, ...queue]
+}
 const openPdf = vi.fn()
 vi.mock('../../../lib/print', () => ({ openPdf: (...args) => openPdf(...args) }))
 
@@ -26,7 +28,7 @@ const weighing = { id: 7, net_kg: '250.000', customer: { id: 3, customer_number:
 function Harness({ user = office, onChanged = () => {}, onReady }) {
   const receipt = useReceiptActions({ user, onChanged })
   onReady(receipt)
-  return <EuiProvider colorMode="light">{receipt.element}</EuiProvider>
+  return <UiProvider env="test">{receipt.element}</UiProvider>
 }
 
 function mount(props = {}) {
@@ -47,7 +49,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
-  toasts.length = 0
+  cleanNotifications()
   openPdf.mockReset()
   vi.unstubAllGlobals()
 })
@@ -122,7 +124,8 @@ describe('useReceiptActions', () => {
     vi.stubGlobal('fetch', fetchMock)
     const view = mount()
     act(() => view.receipt().actions[0].onClick(weighing))
-    fireEvent.click((await screen.findByTestId('receipt-copy-mill')).querySelector('input'))
+    await screen.findByTestId('receipt-modal')
+    fireEvent.click(screen.getByLabelText('Copia frantoio (senza PIN)'))
     fireEvent.click(screen.getByTestId('receipt-print'))
     expect(await screen.findByTestId('receipt-pin')).toBeInTheDocument()
     expect(screen.queryByTestId('receipt-pin-value')).not.toBeInTheDocument()
@@ -147,17 +150,33 @@ describe('useReceiptActions', () => {
   it('after a manual weighing offers a toast, or opens the modal with auto-open', async () => {
     const view = mount()
     act(() => view.receipt().onWeighingCreated(weighing))
-    expect(toasts).toHaveLength(1)
+    expect(toasts()).toHaveLength(1)
+    expect(toasts()[0].title).toBe('Pesata registrata: vuoi la ricevuta?')
     expect(screen.queryByTestId('receipt-modal')).not.toBeInTheDocument()
 
     writeReceiptPrefs({ autoOpen: true })
     const auto = mount()
     act(() => auto.receipt().onWeighingCreated(weighing))
     expect(await screen.findByTestId('receipt-modal')).toBeInTheDocument()
-    expect(toasts).toHaveLength(1)
+    expect(toasts()).toHaveLength(1)
 
     const viewer = mount({ user: { role: 'viewer' } })
     act(() => viewer.receipt().onWeighingCreated(weighing))
-    expect(toasts).toHaveLength(1)
+    expect(toasts()).toHaveLength(1)
+  })
+
+  it('after a change of customer a toast that stays offers the new customer\'s copy, even with auto-open', async () => {
+    writeReceiptPrefs({ autoOpen: true })
+    const view = mount()
+    act(() => view.receipt().onCustomerChanged(weighing))
+    expect(toasts()).toHaveLength(1)
+    expect(toasts()[0].title).toBe('Cliente cambiato: il QR della ricevuta già stampata non funziona più.')
+    expect(toasts()[0].autoClose).toBe(false)
+    expect(screen.queryByTestId('receipt-modal')).not.toBeInTheDocument()
+
+    const viewer = mount({ user: { role: 'viewer' } })
+    act(() => viewer.receipt().onCustomerChanged(weighing))
+    act(() => view.receipt().onCustomerChanged({ ...weighing, customer: null }))
+    expect(toasts()).toHaveLength(1)
   })
 })

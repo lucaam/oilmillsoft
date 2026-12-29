@@ -24,8 +24,6 @@ function renderPanel({ role = 'office', notifications = [], types = { 'queue.upd
         onRemoveNotification={vi.fn()}
         onToggleRead={vi.fn()}
         onClose={vi.fn()}
-        notificationPermission="default"
-        onRequestPermission={vi.fn()}
         {...props}
       />
     </EuiProvider>,
@@ -86,6 +84,26 @@ describe('NotificationPanel', () => {
     await waitFor(() => expect(screen.getByTestId('staff-alert-summary')).toHaveAttribute('data-state', 'error'))
     expect(screen.getByTestId('staff-alert-summary')).toHaveTextContent('Conteggi non disponibili')
     expect(screen.getByTestId('notification-item')).toHaveAttribute('data-event', 'oil_correction.requested')
+  })
+
+  it('has one title, the label of the dialog', () => {
+    renderPanel()
+    const title = screen.getByRole('heading', { name: 'Centro notifiche' })
+    expect(screen.getAllByRole('heading', { name: 'Centro notifiche' })).toHaveLength(1)
+    expect(title).toHaveAttribute('id', 'notifications-panel-title')
+    expect(screen.getByRole('dialog')).toHaveAttribute('aria-labelledby', 'notifications-panel-title')
+  })
+
+  it.each(['superuser', 'admin', 'office', 'tablet', 'forklift'])('has the push card of this device among the preferences for %s', (role) => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(json(SUMMARY)))
+    renderPanel({ role })
+    expect(screen.getByTestId('pwa-push-card')).toHaveTextContent('Notifiche su questo dispositivo')
+  })
+
+  it('has no push card for the viewer, who never receives pushes', () => {
+    vi.stubGlobal('fetch', vi.fn())
+    renderPanel({ role: 'viewer' })
+    expect(screen.queryByTestId('pwa-push-card')).toBeNull()
   })
 
   it('labels the office types among the preferences', () => {

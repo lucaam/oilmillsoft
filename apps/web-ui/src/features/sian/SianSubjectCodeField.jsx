@@ -1,32 +1,23 @@
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import {
-  EuiButton,
-  EuiCallOut,
-  EuiFieldText,
-  EuiFlexGroup,
-  EuiFlexItem,
-  EuiFormRow,
-  EuiPanel,
-  EuiSpacer,
-  EuiText,
-  EuiTitle,
-} from '@elastic/eui'
+import { Alert, Button, Group, Paper, Stack, Text, TextInput, Title } from '@mantine/core'
+import { IconCheck } from '@tabler/icons-react'
 import { can } from '../../capabilities'
 import { apiFetch } from '../../lib/api'
 import { useOnlineOnly } from '../../offline/OnlineOnly'
+import { ErrorAlert } from '../../ui'
 import { paths, sianErrorText } from './sianApi'
 
 const SUBJECT_CODE = /^[A-Za-z0-9]{0,20}$/
 
-// The customer's subject code at the SIAN (ANAGFCTO, §9.2 `Customer.sian_subject_code`): letters
+// The customer's subject code at the SIAN (ANAGFCTO, `Customer.sian_subject_code`): letters
 // and digits, at most 20; empty clears it. PUT /customers/{id}/sian-subject/ (STAFF,
 // can(user, 'sian.edit')); the audit keeps only whether a code is set. Mounted in the customer's
 // flyout (existing customers) and in the flyout of a SIAN line (the `subject_code` check).
 // The customer's API gives the code to the office (read-only `sian_subject_code`, STAFF only):
 // the current code is shown, and follows a reload of the customer while the input is not being
 // edited; without it (a SIAN line's customer) `hasCode` (`customer.has_subject_code`) says whether
-// one is set. Props: { customer, user, hasCode?, onChanged?, embedded? (no panel of its own) }
+// one is set. `embedded`: no panel of its own.
 export default function SianSubjectCodeField({ customer, user, hasCode, onChanged, embedded = false }) {
   const { t } = useTranslation()
   const offline = useOnlineOnly()
@@ -73,40 +64,23 @@ export default function SianSubjectCodeField({ customer, user, hasCode, onChange
     : hasCode === true ? t('sian.subject.set') : hasCode === false ? t('sian.subject.none') : t('sian.subject.unknown')
 
   const content = (
-    <>
-      {!embedded && (
-        <>
-          <EuiTitle size="xxs"><h4>{t('sian.subject.title')}</h4></EuiTitle>
-          <EuiSpacer size="xs" />
-        </>
-      )}
-      <EuiText size="xs" color="subdued"><p data-test-subj="sian-subject-code-state">{state}</p></EuiText>
-      <EuiFlexGroup gutterSize="s" alignItems="flexEnd" responsive={false}>
-        <EuiFlexItem>
-          <EuiFormRow fullWidth label={t('sian.subject.label')} helpText={t('sian.subject.help')} isInvalid={invalid}
-            error={invalid ? t('sian.subject.invalid') : undefined}>
-            <EuiFieldText fullWidth maxLength={20} value={value} isInvalid={invalid} onChange={(event) => { editing.current = true; setValue(event.target.value); setDone(false) }}
-              data-test-subj="sian-subject-code-input" />
-          </EuiFormRow>
-        </EuiFlexItem>
-        <EuiFlexItem grow={false}>
-          <EuiFormRow hasEmptyLabelSpace>
-            <EuiButton isLoading={busy} isDisabled={busy || invalid || unchanged || offline.disabled} onClick={save} data-test-subj="sian-subject-code-save">
-              {t('sian.subject.save')}
-            </EuiButton>
-          </EuiFormRow>
-        </EuiFlexItem>
-      </EuiFlexGroup>
-      {offline.reason && <EuiText size="xs" color="subdued"><p>{offline.reason}</p></EuiText>}
-      {error && <EuiCallOut size="s" color="danger" iconType="error" title={error} data-test-subj="sian-subject-code-error" />}
-      {done && <EuiCallOut size="s" color="success" iconType="check" title={t('sian.subject.saved')} data-test-subj="sian-subject-code-saved" />}
-    </>
+    <Stack gap="xs">
+      {!embedded && <Title order={4}>{t('sian.subject.title')}</Title>}
+      <Text size="xs" c="dimmed" data-test-subj="sian-subject-code-state">{state}</Text>
+      <Group gap="sm" align="flex-end" wrap="nowrap">
+        <TextInput flex={1} label={t('sian.subject.label')} description={t('sian.subject.help')} maxLength={20} value={value}
+          error={invalid ? t('sian.subject.invalid') : undefined}
+          onChange={(event) => { editing.current = true; setValue(event.currentTarget.value); setDone(false) }}
+          data-test-subj="sian-subject-code-input" />
+        <Button loading={busy} disabled={busy || invalid || unchanged || offline.disabled} onClick={save} data-test-subj="sian-subject-code-save">
+          {t('sian.subject.save')}
+        </Button>
+      </Group>
+      {offline.reason && <Text size="xs" c="dimmed">{offline.reason}</Text>}
+      <ErrorAlert error={error} data-test-subj="sian-subject-code-error" />
+      {done && <Alert color="green" icon={<IconCheck size={18} />} title={t('sian.subject.saved')} data-test-subj="sian-subject-code-saved" />}
+    </Stack>
   )
   if (embedded) return <div data-test-subj="sian-subject-code">{content}</div>
-  return (
-    <>
-      <EuiSpacer size="m" />
-      <EuiPanel hasBorder paddingSize="m" data-test-subj="sian-subject-code">{content}</EuiPanel>
-    </>
-  )
+  return <Paper withBorder p="md" mt="md" data-test-subj="sian-subject-code">{content}</Paper>
 }

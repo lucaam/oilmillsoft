@@ -26,7 +26,7 @@ test.describe('SSO login with Dex', () => {
       expect((await authState(page)).user).toMatchObject({ username: 'sso.office', role: 'office', email: 'office@oilmill.test' })
       await expectNav(
         page,
-        [/^Customers$|^Clienti$/i, /^Weighings$|^Pesate$/i, /Active Queue|Coda Attiva/i, /^Settings$|^Impostazioni$/i],
+        [/^Customers$|^Clienti$/i, /^Weighings$|^Pesate$/i, /^Queue$|^Coda$/i, /^Settings$|^Impostazioni$/i],
         [/^Users$|^Utenti$/i, /^Administration$|^Configurazione$/i],
       )
     })
@@ -44,7 +44,7 @@ test.describe('SSO login with Dex', () => {
 
     await expect(page).toHaveURL(/\/queue$/)
     expect((await authState(page)).user).toMatchObject({ username: 'sso.tablet', role: 'tablet' })
-    await expectNav(page, [/Active Queue|Coda Attiva/i, /Tablet View|Vista Tablet/i], [/^Weighings$|^Pesate$/i, /^Stats$|^Statistiche$/i])
+    await expectNav(page, [/^Queue$|^Coda$/i, /Tablet View|Vista Tablet/i], [/^Weighings$|^Pesate$/i, /^Stats$|^Statistiche$/i])
   })
 
   test('chi non è in nessun gruppo mappato viene respinto con un messaggio', async ({ page }) => {

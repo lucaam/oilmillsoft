@@ -1,12 +1,10 @@
-// The molenda of a price list in kg of oil per quintal of olives (docs/specs/amministrazione-
-// revisione-ondata-e.md B7): the mode, its value (0-60) and the PATCH of the list.
+// The molenda of a price list in kg of oil per quintal of olives: the mode, its value (0-60) and
+// the PATCH of the list.
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { EuiProvider } from '@elastic/eui'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-vi.mock('../../notifications/NotificationProvider', () => ({ useNotificationContext: () => ({ addToast: () => {} }) }))
-
 import { ConnectivityProvider } from '../../offline/ConnectivityProvider'
+import UiProvider from '../../ui/UiProvider'
 import PriceListPage from '../PriceListPage'
 
 const json = (body, status = 200) => ({ ok: status < 400, status, headers: new Headers(), json: async () => body })
@@ -30,14 +28,14 @@ beforeEach(() => {
 })
 afterEach(() => vi.unstubAllGlobals())
 
-describe('PriceListPage, the molenda per quintal (B7)', { timeout: 20_000 }, () => {
+describe('PriceListPage, the molenda per quintal', { timeout: 20_000 }, () => {
   it('saves the mode and the kg of oil per quintal', async () => {
     render(
-      <EuiProvider colorMode="light">
+      <UiProvider env="test">
         <ConnectivityProvider user={ADMIN}>
           <PriceListPage user={ADMIN} />
         </ConnectivityProvider>
-      </EuiProvider>,
+      </UiProvider>,
     )
     const panel = await screen.findByTestId('price-molenda-panel')
     fireEvent.click(within(within(panel).getByTestId('price-molenda-mode-quintal')).getByRole('radio'))

@@ -3,7 +3,7 @@ import { describeError } from '../../lib/api'
 import { toNumber } from '../../lib/format'
 import { bottlingValues } from '../bottling/bottlingModel'
 
-// Pure helpers of the finished product and its labels (WH-E, docs/specs/parere-ondata-h.md §4).
+// Pure helpers of the finished product and its labels.
 // The server composes every label and checks every rule again at the print; here only what the
 // forms need to say before sending.
 
@@ -22,7 +22,7 @@ export const FIELDS = Object.freeze([
 ])
 export const FRONT_FIXED = Object.freeze(['name', 'denomination', 'quantity'])
 export const PAGES = Object.freeze(['a4', 'roll'])
-// the movements of the office (the wholesale has its DDT, the counter sale WH-R)
+// the movements of the office (the wholesale has its DDT, the counter sale its own page)
 export const OFFICE_KINDS = Object.freeze(['gift', 'shop_transfer', 'emptying', 'breakage', 'return'])
 export const REASON_KINDS = Object.freeze(['emptying', 'breakage', 'return'])
 export const REASON_MIN = 10
@@ -69,7 +69,7 @@ export function mmValue(text, low, high) {
   return number >= low && number <= high ? value : null
 }
 
-// Whether a body is below the least one of the origin (the server's legibility, §4.2 point 5).
+// Whether a body is below the least one of the origin (the server's legibility).
 export const belowMinimum = (size, minimum) => {
   const value = toNumber(size)
   const least = toNumber(minimum)
@@ -92,7 +92,6 @@ export function labelValues(data, t) {
   if (data.warning_months != null) values.warning_months = data.warning_months
   if (data.returnable_units != null) values.units = data.returnable_units
   if (data.panel) values.panel = t(`labels.templates.panel_${data.panel}`, { defaultValue: data.panel })
-  // the domain fix of wave H: the figures of the quantity (M-7) and a maximum at the TMC below the analysis (A-5)
   if (data.digit_height_mm) values.digit_height = data.digit_height_mm
   if (data.min_digit_mm) values.min_digit = data.min_digit_mm
   if (typeof data.field === 'string') values.field = t(`labels.fields_names.${data.field}`, { defaultValue: data.field })

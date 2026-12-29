@@ -60,7 +60,7 @@ test.describe('Shell and Admin Flows', () => {
       await page.getByRole('button', { name: /Segna tutte come lette|Mark all as read/i }).click()
       await page.getByRole('button', { name: /Svuota tutto|Clear all/i }).click()
       await expect(page.locator('body')).toContainText(/Nessuna notifica|No notifications/i)
-      await page.getByRole('button', { name: /Close this dialog/i }).click()
+      await page.locator('[data-test-subj="notifications-panel"] [data-test-subj="drawer-close"]').click()
     })
 
     await test.step('The undo is in the header and says what it undoes; the sidebar has none', async () => {
@@ -70,7 +70,7 @@ test.describe('Shell and Admin Flows', () => {
       await expect(sidebar.locator('[data-test-subj="undo-button"]')).toHaveCount(0)
       await expect(page.locator('[data-test-subj="undo-button"]')).toHaveCount(1)
       const undoBox = await undoButton.boundingBox()
-      const headerBox = await page.locator('.euiHeader').first().boundingBox()
+      const headerBox = await page.locator('[data-test-subj="shell-header"]').first().boundingBox()
       expect(undoBox.y).toBeGreaterThanOrEqual(headerBox.y)
       expect(undoBox.y + undoBox.height).toBeLessThanOrEqual(headerBox.y + headerBox.height + 1)
       await expect(page.getByRole('button', { name: /Notifiche|Notifications/i })).toBeVisible()
@@ -132,7 +132,7 @@ test.describe('Shell and Admin Flows', () => {
       const refused = page.waitForResponse((response) => response.url().includes('/api/v1/weighing-settings/') && response.request().method() === 'PATCH')
       await save.click()
       expect((await refused).status()).toBe(500)
-      await expect(page.locator('.euiCallOut--danger')).toContainText('HTTP 500')
+      await expect(page.locator('[data-test-subj="settings-weighing-error"]')).toContainText('HTTP 500')
       await expect(undoButton).toBeDisabled()
       await page.unroute('**/api/v1/weighing-settings/')
     })
@@ -185,10 +185,10 @@ test.describe('Shell and Admin Flows', () => {
 
     const routeChecks = [
       { route: '/#/stats', text: /Statistiche|Statistics|Operational Statistics/i },
-      { route: '/#/audit', text: /Movimenti|Audit/i },
-      { route: '/#/tablet_customers', text: /Vista Tablet Clienti|Tablet Customers View/i },
+      { route: '/#/audit', text: /Registro attività|Activity log/i },
+      { route: '/#/tablet_customers', text: /Vista tablet|Tablet view/i },
       { route: '/#/revenue_today', text: /Ricavi stimati|Estimated revenue/i },
-      { route: '/#/debug', text: /Debug panel|Pannello debug/i },
+      { route: '/#/debug', text: /Pulisci il database di produzione|Clean the production database/i },
     ]
 
     for (const check of routeChecks) {
@@ -215,7 +215,7 @@ test.describe('Shell and Admin Flows', () => {
     await expect(page.locator('body')).toContainText(/Impostazioni SSO|SSO settings/i)
 
     await page.goto('/#/tablet_customers')
-    await expect(page.locator('body')).toContainText(/Tablet Customers View|Vista Tablet Clienti/i)
+    await expect(page.locator('body')).toContainText(/Tablet view|Vista tablet/i)
     await expect(page.locator('body')).toContainText(/Search|Cerca/i)
 
     await page.goto('/#/tanks')
@@ -227,7 +227,7 @@ test.describe('Shell and Admin Flows', () => {
     await page.setViewportSize({ width: 1280, height: 640 })
     await page.goto('/#/dashboard')
 
-    const nav = page.locator('nav.euiSideNav')
+    const nav = page.locator('[data-test-subj="shell-nav"]')
     await nav.evaluate((element) => {
       element.scrollIntoView({ block: 'end' })
     })

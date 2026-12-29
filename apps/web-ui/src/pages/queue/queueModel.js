@@ -1,4 +1,4 @@
-// The queue board as data (docs/specs/fase-2-ux-offline.md §2.2): which lane a partita is in,
+// The queue board as data: which lane a partita is in,
 // its one primary action, the moves of its "⋯" menu, the capacity, the preview of "Avanza…"
 // and the optimistic state of the operations still waiting on this device. Pure functions:
 // no React, no requests (tested in __tests__/queueModel.test.js).
@@ -130,8 +130,8 @@ const normalize = (text) => String(text ?? '')
   .toLowerCase()
   .trim()
 
-// The board's search: number (#12 or 12), customer code or name, every word; an own partita (WH-P,
-// no customer) by `ownLabel` ("Conto proprio").
+// The board's search: number (#12 or 12), customer code or name, every word; an own partita (no
+// customer) by `ownLabel` ("Conto proprio").
 export function matchesSearch(ticket, query, ownLabel = '') {
   const words = normalize(query).replace(/#/g, ' ').split(/\s+/).filter(Boolean)
   if (words.length === 0) return true

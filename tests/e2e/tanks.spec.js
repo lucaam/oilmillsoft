@@ -98,7 +98,7 @@ test.describe('Botti e serbatoi', () => {
     await recent.locator('[data-test-subj="data-table-chip-adjustments"]').click()
     await expect(row).toBeVisible()
     // the chip is in the address: a reload keeps it
-    await expect(page).toHaveURL(/tank-movements-recent\.q=kind_group/)
+    await expect(page).toHaveURL(/tank-movements-recent\.chips=adjustments/)
     await page.reload()
     await expect(recent.locator('[data-test-subj="data-table-chip-adjustments"]')).toHaveAttribute('aria-pressed', 'true')
 
@@ -109,7 +109,7 @@ test.describe('Botti e serbatoi', () => {
     await inDetail.locator('[data-test-subj="tanks-reverse-movement"]').click()
     await page.locator('[data-test-subj="tanks-reverse-reason"]').fill('Giacenza iniziale inserita per errore')
     const reversed = page.waitForResponse((response) => response.url().endsWith(`/tank-movements/${movement.id}/reverse/`))
-    await page.locator('[data-test-subj="confirmModalConfirmButton"]').click()
+    await page.locator('[data-test-subj="tanks-reverse-confirm"]').click()
     expect((await reversed).status()).toBe(201)
     await expect(inDetail.locator('[data-test-subj="tanks-movement-reversed"]')).toBeVisible()
     await expect(page.locator('[data-test-subj="tanks-delete-movement"]')).toHaveCount(0)
@@ -155,8 +155,8 @@ test.describe('Botti e serbatoi', () => {
     await page.locator('[data-test-subj="tanks-table"] [data-test-subj="data-table-search"]').fill(tank.code)
     await expect(page.locator('[data-test-subj="tanks-table"]')).toContainText(tank.code)
     const table = page.locator('[data-test-subj="tanks-recent-movements"] [data-test-subj="data-table"]')
-    await expect(table.locator('.euiTableHeaderMobile')).toBeVisible()
-    await expect(table.locator(`tbody tr[data-test-subj="tanks-recent-row-${movement.id}"]`)).toContainText(kgPattern('7.50'))
+    await expect(table.locator('[data-test-subj="data-table-cards"]')).toBeVisible()
+    await expect(table.locator(`[data-test-subj="tanks-recent-row-${movement.id}"]`)).toContainText(kgPattern('7.50'))
     await expect(page.locator('[data-test-subj="tanks-delete-movement"]')).toHaveCount(0)
     await expectNoHorizontalScroll(page)
   })
