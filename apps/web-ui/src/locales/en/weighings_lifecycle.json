@@ -99,6 +99,10 @@
     "manual_price_kept_bulk_one": "Weighing {{ids}} keeps its hand-typed price, other than the customer's list.",
     "manual_price_kept_bulk_other": "Weighings {{ids}} keep their hand-typed prices, other than the customer's list.",
     "summary_one": "{{count}} weighing · updated at {{time}}",
-    "summary_other": "{{count}} weighings · updated at {{time}}"
+    "summary_other": "{{count}} weighings · updated at {{time}}",
+    "partita_number": "#{{number}}",
+    "bulk_enqueued_one": "Batch in the queue: {{numbers}}",
+    "bulk_enqueued_other": "Batches in the queue: {{numbers}}",
+    "bulk_enqueued_undo": "Each enqueue can be undone from the Activity log."
   }
 }

@@ -26,6 +26,7 @@ import { enqueueTarget, registerOutboxEditor } from '../offline/operations'
 import { getOutbox } from '../offline/runtime'
 import { recall } from '../offline/sessionCache'
 import { useOfflineOperation } from '../offline/useOfflineOperation'
+import { ROUTES, canAccess } from '../routes'
 import { ConfirmModal, DataTable, EmptyState, ErrorAlert, Page, StatusBadge, notify } from '../ui'
 import useReceiptActions from '../features/receipts/useReceiptActions'
 import useProvenanceActions from '../features/provenance/useProvenanceActions'
@@ -61,6 +62,7 @@ import {
 
 const kg = (value) => (value === null || value === undefined || value === '' ? '—' : formatWeight(value))
 const SOURCES = ['manual', 'scale', 'forklift', 'import']
+const AUDIT_ROUTE = ROUTES.find((route) => route.id === 'audit')
 // the row a notification points at
 const HIGHLIGHT = { background: 'var(--mantine-primary-color-light)' }
 
@@ -649,18 +651,30 @@ export default function WeighingsPage({ user }) {
     // one after the other: the validations of a mill never raced each other on the server
     const failures = []
     const kept = []
+    // the partite the settings' automatic enqueue made or joined, by id
+    const partite = new Map()
     let queued = 0
     for (const weighing of targets) {
       try {
         const result = await bulkOperation.submit('weighing.validate', weighingRef(weighing))
         if (result?.queued) queued += 1
         if (result?.ok && keptPrices(result.data).length > 0) kept.push(result.data)
+        const enqueued = result?.ok ? result.data?.queue : null
+        if (enqueued?.queue_ticket_id != null) partite.set(enqueued.queue_ticket_id, enqueued.queue_number ?? '—')
       } catch (error) {
         failures.push(error)
       }
     }
     reportFailures(failures, 'weighings.bulk_validate_failed')
     if (queued > 0) notify.warning(t('weighings_lifecycle.bulk_queued', { count: queued }))
+    // no undo of its own: N enqueues are N events, each undone from the activity log
+    if (partite.size > 0) {
+      const numbers = [...partite.values()].map((number) => t('weighings_lifecycle.partita_number', { number })).join(', ')
+      notify.success(
+        t('weighings_lifecycle.bulk_enqueued', { count: partite.size, numbers }),
+        perms.queue && canAccess(AUDIT_ROUTE, user?.role, user) ? t('weighings_lifecycle.bulk_enqueued_undo') : null,
+      )
+    }
     if (kept.length > 0) {
       notify.warning(t('weighings_lifecycle.manual_price_kept_title'),
         `${t('weighings_lifecycle.manual_price_kept_bulk', { count: kept.length, ids: kept.map((weighing) => weighing.id).join(', ') })} ${keptPriceFix(kept[0])}`)
