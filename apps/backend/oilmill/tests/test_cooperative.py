@@ -1377,7 +1377,8 @@ def test_a_contribution_with_live_advances_or_in_an_approved_plan_is_never_voide
     settlement = advance(joined, "500.00")
     refused = _refused(purchases.void_intake, intake.id, VOID, actor=office())
     assert (refused.status, refused.code, refused.extra["settlement_ids"]) == (409, "intake_settled", [settlement.id])
-    assert str(refused) == "Il conferimento è in un piano approvato o il socio ha acconti: non si storna più."
+    # only the advances hold it: the detail says what to do
+    assert str(refused) == "Il socio ha acconti nella campagna: stornali prima, poi storna il conferimento."
     # the weighing's invalidation goes through the same check
     assert OliveIntake.objects.get(pk=intake.id).voided_at is None
     cooperative_settlement.void_settlement(settlement.id, {"reason": "Errore"}, actor=admin())
@@ -1389,6 +1390,7 @@ def test_a_contribution_with_live_advances_or_in_an_approved_plan_is_never_voide
     approved, _w = cooperative_settlement.approve_plan(cooperative_settlement.regular_plan(valued.campaign).id, {}, actor=admin())
     refused = _refused(purchases.void_intake, valued.id, VOID, actor=office())
     assert (refused.code, refused.extra["plan_ids"]) == ("intake_settled", [approved.id])
+    assert str(refused) == "Il conferimento è in un piano di liquidazione approvato: non si storna più."
 
 
 def test_a_member_with_advances_and_no_line_gets_its_balance():

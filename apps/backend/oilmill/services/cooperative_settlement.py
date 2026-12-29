@@ -992,9 +992,10 @@ def check_intake_voidable(intake):
     advances = sorted(MemberSettlement.objects.filter(member__customer_id=intake.supplier_id, campaign_id=intake.campaign_id,
                                                       kind=MS.KIND_ADVANCE, voided_at__isnull=True).values_list("id", flat=True))
     if plans or advances:
-        raise CooperativeError(409, "intake_settled", "Il conferimento è in un piano approvato o il socio ha acconti: "
-                               "non si storna più.", intake_id=intake.id,
-                               plan_ids=plans, settlement_ids=advances)
+        # an approved plan holds it for good; live advances only until they are voided
+        detail = ("Il conferimento è in un piano di liquidazione approvato: non si storna più." if plans else
+                  "Il socio ha acconti nella campagna: stornali prima, poi storna il conferimento.")
+        raise CooperativeError(409, "intake_settled", detail, intake_id=intake.id, plan_ids=plans, settlement_ids=advances)
 
 
 def _invoice_body(payment, given):
