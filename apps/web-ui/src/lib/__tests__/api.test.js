@@ -262,6 +262,11 @@ describe('a throttled request (429)', () => {
     }
   })
 
+  it('reads a Retry-After given as an HTTP date', async () => {
+    const inTwoMinutes = new Date(Date.now() + 120_000).toUTCString()
+    expect(describeError(await throttled({ 'Retry-After': inTwoMinutes }, null), 'x')).toBe('Troppe richieste: riprova tra 2 minuti.')
+  })
+
   it('keeps the other texts without a wait', async () => {
     expect(describeError(await throttled({}), 'x')).toBe('Troppe richieste: riprova tra 42 secondi.')
     expect(describeError(await throttled({}, null), 'Prenotazione non riuscita.')).toBe('Prenotazione non riuscita. (HTTP 429)')

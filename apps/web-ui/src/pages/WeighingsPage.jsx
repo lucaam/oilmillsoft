@@ -272,9 +272,9 @@ export default function WeighingsPage({ user }) {
   const runAction = async (weighing, fallbackKey, task) => {
     if (busyRef.current) return
     busyRef.current = true
-    // a new action drops the undo of the one before: while it is on its way "Annulla" would undo
-    // the older action (the action registers its own undo after the answer)
-    undoStore.clearLastAction()
+    // while the action is on its way "Annulla" must not undo the one before; that one comes back
+    // if this action registers no undo of its own (cancelled, refused, or without undo)
+    const restoreUndo = undoStore.suspend()
     setBusyId(weighing.id)
     setActionError('')
     try {
@@ -282,6 +282,7 @@ export default function WeighingsPage({ user }) {
     } catch (error) {
       setActionError(describeError(error, t(fallbackKey)))
     } finally {
+      restoreUndo()
       busyRef.current = false
       setBusyId(null)
     }

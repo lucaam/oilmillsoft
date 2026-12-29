@@ -26,7 +26,8 @@ function CultivarRow({ cultivar, onChanged }) {
       notify.success(t(doneKey, { name: clean || cultivar.name }))
       await onChanged()
     } catch (failure) {
-      setError(inUseKey && failure?.code === 'cultivar_in_use' ? t(inUseKey, { name: cultivar.name }) : describeError(failure, t(fallbackKey)))
+      setError(failure?.halfDone
+        ?? (inUseKey && failure?.code === 'cultivar_in_use' ? t(inUseKey, { name: cultivar.name }) : describeError(failure, t(fallbackKey))))
     } finally {
       setBusy(false)
     }
@@ -38,7 +39,10 @@ function CultivarRow({ cultivar, onChanged }) {
       await patch({ is_active: false })
     } catch (failure) {
       await onChanged() // the new one exists: the list shows it
-      throw failure
+      // the new one was created: only the old one is still active, and that is said
+      throw Object.assign(new Error('replace_half_done'), {
+        halfDone: t('provenance.cultivars.replace_half_done', { name: clean, old: cultivar.name, reason: describeError(failure, t('provenance.cultivars.save_failed')) }),
+      })
     }
   }, 'provenance.cultivars.replace_failed', 'provenance.cultivars.replaced')
 

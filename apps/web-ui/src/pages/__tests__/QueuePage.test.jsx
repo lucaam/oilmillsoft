@@ -92,6 +92,8 @@ let advanceRequests
 let failInsights
 // answers of set-status before the normal one: [{ status, body }], one per request
 let statusAnswers
+// a promise the enqueue's answer waits for (null: it answers at once)
+let enqueueUntil
 // the same for advance-queue and for the PATCH of a milling's oil ("Modifica litri")
 let advanceAnswers
 let batchAnswers
@@ -115,6 +117,7 @@ beforeEach(() => {
   advanceRequests = []
   failInsights = false
   statusAnswers = []
+  enqueueUntil = null
   advanceAnswers = []
   batchAnswers = []
   suggestions = []
@@ -156,6 +159,7 @@ beforeEach(() => {
     }
     if (/\/queue-tickets\/(\d+)\/remove\/$/.test(url) || /\/enqueue-(weighings|customer)\/$/.test(url)) {
       writes.push({ path: url.replace(/^.*\/api\/v1/, ''), method: options.method, body: options.body ? JSON.parse(options.body) : null })
+      if (enqueueUntil) await enqueueUntil
       if (url.endsWith('/remove/')) return reply({ event_id: 601 })
       return reply({ ticket_id: 50, queue_number: 15, event_id: 701, already_applied: false }, 201)
     }
@@ -257,6 +261,16 @@ describe('QueuePage board', () => {
     expect(undoStore.getLastAction()).toBeNull()
     answer()
     await waitFor(() => expect(undoStore.getLastAction()).toMatchObject({ undo: { body: { event_id: 502 } } }))
+  })
+
+  it('gives the earlier undo back when the new action registers none (refused, cancelled)', async () => {
+    statusAnswers = [{ status: 409, body: { detail: 'Stato cambiato', code: 'stale_status', current_status: 'milling' } }]
+    const earlier = { type: 'enqueue', page: 'queue', description: 'Annulla l\'accodamento', undo: { endpoint: '/queue-tickets/undo/', method: 'POST', body: { event_id: 400 } } }
+    undoStore.setLastAction(earlier)
+    const { card } = await renderQueue()
+    fireEvent.click(within(card('C0022')).getByTestId('queue-action-milling'))
+    await waitFor(() => expect(statusRequests).toHaveLength(1))
+    await waitFor(() => expect(undoStore.getLastAction()).toMatchObject({ undo: { body: { event_id: 400 } } }))
   })
 
   it('shows a refused transition on its card and registers no undo', async () => {
@@ -844,6 +858,22 @@ describe('QueuePage card menu, filters and the "Aggiungi partita" flyout', () =>
     await waitFor(() => expect(undoStore.getLastAction()).toMatchObject({
       type: 'enqueue', description: "Annulla l'inserimento della partita #15", undo: { body: { event_id: 701 } },
     }))
+  })
+
+  it('drops the earlier undo while a suggestion is enqueued, then registers the enqueue', async () => {
+    suggestions = [{ customer_id: 30, customer_number: 'C0030', full_name: 'Cliente C0030', weighing_ids: [201], weighings_count: 1,
+      total_kg: '100.000', group: { is_organic: false, certification: '' }, due_date: null, is_overdue: false }]
+    let answer
+    enqueueUntil = new Promise((resolve) => { answer = resolve })
+    undoStore.setLastAction({ type: 'status_change', page: 'queue', description: 'Annulla', undo: { endpoint: '/queue-tickets/undo/', method: 'POST', body: { event_id: 400 } } })
+    await renderQueue()
+    await waitFor(() => expect(screen.getByTestId('queue-add-open')).toHaveTextContent('Aggiungi partita (1)'))
+    fireEvent.click(screen.getByTestId('queue-add-open'))
+    fireEvent.click(within(await screen.findByTestId('queue-suggestion-card')).getByTestId('queue-suggestion-enqueue'))
+    await waitFor(() => expect(writes).toHaveLength(1))
+    expect(undoStore.getLastAction()).toBeNull()
+    answer()
+    await waitFor(() => expect(undoStore.getLastAction()).toMatchObject({ type: 'enqueue', undo: { body: { event_id: 701 } } }))
   })
 
   it('enqueues a partita typed by hand with its kilos as a decimal string', async () => {

@@ -149,6 +149,22 @@ describe('WeighingsPage', () => {
     expect(undoStore.getLastAction()).toBeNull()
   })
 
+  it('hides the earlier undo while a validation is on its way, and gives it back when it is refused', async () => {
+    const earlier = { type: 'weighing_enqueue', page: 'weighings', description: 'Annulla', undo: { endpoint: '/queue-tickets/undo/', method: 'POST', body: { event_id: 400 } } }
+    undoStore.setLastAction(earlier)
+    let release
+    routes['POST /weighings/10/validate/'] = () => new Promise((resolve) => {
+      release = () => resolve(answer({ detail: 'Impossibile validare', code: 'customer_required' }, 400))
+    })
+    renderPage()
+    fireEvent.click(within(await row(10)).getByTestId('weighing-validate'))
+    await waitFor(() => expect(release).toBeTypeOf('function'))
+    expect(undoStore.getLastAction()).toBeNull()
+    release()
+    expect(await screen.findByTestId('weighings-error')).toHaveTextContent('Impossibile validare')
+    expect(undoStore.getLastAction()).toMatchObject({ undo: { body: { event_id: 400 } } })
+  })
+
   it('keeps the rows when a reload fails, with the error and a retry: never "no weighings"', async () => {
     renderPage()
     await row('e2e-W9')

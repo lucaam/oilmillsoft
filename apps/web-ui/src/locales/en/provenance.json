@@ -84,7 +84,8 @@
       "replaced": "Cultivar created: {{name}}. The previous one is turned off.",
       "replace_failed": "The new cultivar could not be created.",
       "rename_in_use": "«{{name}}» is already used on some weighings: its name cannot change. Create a new cultivar and turn this one off.",
-      "delete_in_use": "«{{name}}» is already used on some weighings: turn it off instead of deleting it."
+      "delete_in_use": "«{{name}}» is already used on some weighings: turn it off instead of deleting it.",
+      "replace_half_done": "\"{{name}}\" was created, but \"{{old}}\" is still active: turn it off yourself ({{reason}})."
     }
   }
 }

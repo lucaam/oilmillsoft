@@ -1106,6 +1106,25 @@ describe('who keeps the pomace of a partita', () => {
     await waitFor(() => expect(calls.filter((call) => call.path === '/pomace/partite/').at(-1).url).toContain('page=2'))
   })
 
+  it('a failed page change keeps the rows and says it; a page gone past the last reads the first', async () => {
+    const newest = Array.from({ length: 25 }, (_, index) => partita({ ticket_id: 100 + index, queue_number: 200 - index }))
+    const first = { count: 26, next: 'http://localhost/api/v1/pomace/partite/?page=2&page_size=25', previous: null, results: newest }
+    let second = [{ detail: 'boom' }, 500]
+    const calls = server(base({ 'GET /pomace/partite/': ({ url }) => (new URL(url, 'http://localhost').searchParams.get('page') === '2' ? second : first) }))
+    wrap(<PomaceTab user={office} />)
+    const table = await screen.findByTestId('pomace-partite')
+    await within(table).findByTestId('pomace-partita-row-100')
+    fireEvent.click(within(table).getByTestId('data-table-page-2'))
+    expect(await within(table).findByTestId('data-table-error')).toHaveTextContent('boom')
+    // the page asked is gone (a partita deleted meanwhile): the first page, and the pager follows
+    second = [{ detail: 'Pagina non valida.' }, 404]
+    fireEvent.click(within(table).getByTestId('data-table-retry'))
+    await waitFor(() => expect(within(table).queryByTestId('data-table-error')).toBeNull())
+    expect(within(table).getByTestId('pomace-partita-row-100')).toBeInTheDocument()
+    await waitFor(() => expect(calls.filter((call) => call.path === '/pomace/partite/').at(-1).url).toContain('page=1'))
+    await waitFor(() => expect(within(table).getByTestId('data-table-page-1')).toHaveAttribute('aria-current', 'page'))
+  })
+
   it('a failed read of the partite is an error with a retry, and the register still loads', async () => {
     let reads = 0
     server(base({ 'GET /pomace/partite/': () => {

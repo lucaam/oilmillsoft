@@ -408,19 +408,19 @@ describe('RunFlyout: the origin of the lot', () => {
     expect(requests.find((request) => request.method === 'POST').body).not.toHaveProperty('origin_code')
   })
 
-  it('shows a DOP/IGP default of the rules as it is, and still leaves it to the server', async () => {
+  it('never offers a DOP/IGP default of the rules for a tank without certification: it proposes and sends another', async () => {
     stub({ ...routes(TANK, saved), 'GET /admin-policy/bottling/': [200, { ...ORIGINS, default_origin_code: '13' }] })
     wrap(<RunFlyout order={ORDER} onClose={vi.fn()} onSaved={vi.fn()} />)
     const origin = await screen.findByTestId('bottling-run-origin')
-    await waitFor(() => expect(origin).toHaveValue('13'))
-    expect(origin.selectedOptions[0]).toHaveTextContent('13 - atto a divenire DOP/IGP (Italia)')
-    // the other DOP/IGP origins stay to the lots of a DOP/IGP tank
-    expect(within(origin).getAllByRole('option').map((option) => option.value)).toEqual(['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '13'])
+    await waitFor(() => expect(origin).toHaveValue('1'))
+    // the DOP/IGP origins stay to the lots of a DOP/IGP tank
+    expect(within(origin).getAllByRole('option').map((option) => option.value)).toEqual(['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11'])
     await waitFor(() => expect(screen.getByTestId('bottling-run-tank')).toHaveValue('3'))
     fireEvent.change(screen.getByTestId('bottling-run-kg'), { target: { value: '137.40' } })
     fireEvent.click(screen.getByTestId('bottling-run-save'))
     await screen.findByTestId('bottling-run-lot')
-    expect(requests.find((request) => request.method === 'POST').body).not.toHaveProperty('origin_code')
+    // sent: without it the server would give the lot its DOP/IGP default
+    expect(requests.find((request) => request.method === 'POST').body).toMatchObject({ origin_code: '1' })
   })
 
   it('sends the origin chosen instead of a DOP/IGP default of the rules', async () => {

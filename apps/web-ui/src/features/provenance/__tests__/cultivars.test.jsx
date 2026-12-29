@@ -108,6 +108,21 @@ describe('the cultivars of the mill', () => {
     expect(onChanged).toHaveBeenCalledTimes(1)
   })
 
+  it('says the new cultivar was created and the old one stays active when turning it off fails', async () => {
+    const real = fetch
+    vi.stubGlobal('fetch', vi.fn((url, init = {}) => {
+      const body = init.body ? JSON.parse(init.body) : {}
+      if ((init.method || 'GET') === 'PATCH' && String(url).endsWith('/cultivars/1/') && 'is_active' in body) return Promise.resolve(new Response(null, { status: 502 }))
+      return real(url, init)
+    }))
+    renderUi(<CultivarsModal onClose={vi.fn()} onChanged={vi.fn()} />, { router: false })
+    fireEvent.change(await screen.findByTestId('cultivar-name-1'), { target: { value: 'Coratina tardiva' } })
+    fireEvent.click(screen.getByTestId('cultivar-rename-1'))
+    fireEvent.click(screen.getByTestId('cultivar-rename-confirm-1'))
+    fireEvent.click(await screen.findByTestId('cultivar-replace-1'))
+    expect(await screen.findByTestId('cultivar-error-1')).toHaveTextContent('Creata «Coratina tardiva», ma «Coratina» è ancora attiva: disattivala tu')
+  })
+
   it('translates the refusal of a used cultivar for an English user', async () => {
     await i18n.changeLanguage('en')
     try {

@@ -84,7 +84,8 @@
       "replaced": "Cultivar creata: {{name}}. La precedente è disattivata.",
       "replace_failed": "Creazione della cultivar nuova non riuscita.",
       "rename_in_use": "«{{name}}» è già usata in alcune pesate: il nome non si cambia. Crea una cultivar nuova e disattiva questa.",
-      "delete_in_use": "«{{name}}» è già usata in alcune pesate: disattivala invece di eliminarla."
+      "delete_in_use": "«{{name}}» è già usata in alcune pesate: disattivala invece di eliminarla.",
+      "replace_half_done": "Creata «{{name}}», ma «{{old}}» è ancora attiva: disattivala tu ({{reason}})."
     }
   }
 }

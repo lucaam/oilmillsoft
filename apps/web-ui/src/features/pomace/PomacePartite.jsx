@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Box, Button, Group, Radio, Stack, Text, ThemeIcon, Title, Tooltip } from '@mantine/core'
 import { IconInfoCircle, IconRefresh } from '@tabler/icons-react'
@@ -45,12 +45,20 @@ export default function PomacePartite({ user, defaultOwner, onChanged }) {
     }
   }, [paging])
 
-  useEffect(() => {
+  // one read at a time: a newer one (another page, a data change) aborts the one before, whose late
+  // answer would show the page left
+  const current = useRef(null)
+  const read = useCallback(() => {
+    current.current?.abort()
     const request = new AbortController()
+    current.current = request
     load(request.signal)
-    return () => request.abort()
   }, [load])
-  useEffect(() => onDataChanged(['pomace.'], () => load()), [load])
+  useEffect(() => {
+    read()
+    return () => current.current?.abort()
+  }, [read])
+  useEffect(() => onDataChanged(['pomace.'], read), [read])
 
   const save = async () => {
     const { partita, choice } = editing
@@ -68,7 +76,7 @@ export default function PomacePartite({ user, defaultOwner, onChanged }) {
     }
     setEditing(null)
     notify.success(t('pomace.partite.saved', { number: partita.queue_number }))
-    load()
+    read()
     onChanged?.()
   }
 
@@ -122,13 +130,14 @@ export default function PomacePartite({ user, defaultOwner, onChanged }) {
       <Title order={3} size="h4">{t('pomace.partite.title')}</Title>
       {error && !partite ? (
         <ErrorAlert error={error} data-test-subj="pomace-partite-error">
-          <Button mt="xs" size="xs" variant="outline" color="red" leftSection={<IconRefresh size={14} />} onClick={() => load()} data-test-subj="pomace-partite-retry">
+          <Button mt="xs" size="xs" variant="outline" color="red" leftSection={<IconRefresh size={14} />} onClick={read} data-test-subj="pomace-partite-retry">
             {t('pomace.retry')}
           </Button>
         </ErrorAlert>
       ) : (
         <Box data-test-subj="pomace-partite">
           <DataTable items={partite ?? []} columns={columns} actions={actions} itemId="ticket_id" loading={loading} searchable={false}
+            error={error || undefined} onRetry={read}
             pagination={{ total: data?.count ?? 0, pageIndex: paging.pageIndex, pageSize: paging.pageSize, onChange: setPaging }}
             stickyHeader={false} caption={t('pomace.partite.title')} noItemsMessage={t('pomace.partite.empty')}
             rowProps={(row) => ({ 'data-test-subj': `pomace-partita-row-${row.ticket_id}` })} />
