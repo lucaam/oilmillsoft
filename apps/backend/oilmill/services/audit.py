@@ -78,7 +78,7 @@ def record(event_type, payload=None, *, actor=_FROM_REQUEST, target=None, before
                 payload["client"] = client
             return AuditEvent.objects.create(
                 event_type=event_type,
-                retention_class=retention_class(event_type),
+                retention_class=retention_class(event_type, payload),
                 payload=payload,
                 before=before,
                 after=after,

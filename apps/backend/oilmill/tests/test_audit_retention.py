@@ -2,10 +2,12 @@
 ``audit_history_days`` (default 400), the regulatory ones are never purged automatically; an
 account named by regulatory history is deactivated, not deleted."""
 
+import importlib
 from datetime import datetime, timedelta
 from io import StringIO
 
 import pytest
+from django.apps import apps as django_apps
 from django.core.management import CommandError, call_command
 from django.db import connection
 from django.db.migrations.executor import MigrationExecutor
@@ -51,6 +53,31 @@ def test_the_technical_event_types_are_a_closed_list():
         "booking.checked_in", "booking.converted", "booking.reverted", "booking.no_show", "booking.anonymized",
         "customer.notification_requested", "staff.digest_sent",
     }
+
+
+def test_the_queue_events_that_write_the_oil_are_regulatory(monkeypatch):
+    from oilmill.tests import sian_helpers
+
+    sian_helpers.setup_time(monkeypatch)
+    ticket, _batch = sian_helpers.complete(kg="48.00")
+    completed = AuditEvent.objects.filter(event_type="queue.status_changed", target_id=str(ticket.id)).latest("id")
+    assert (completed.payload["oil_kg"], completed.retention_class) == ("48.00", "regulatory")
+    moved = audit.record("queue.status_changed", {"ticket_id": ticket.id, "oil_kg": None, "oil_liters": None}, actor=None)
+    assert moved.retention_class == "technical"
+    assert audit.record("queue.advanced", {"ticket_id": ticket.id, "oil_liters": "52.40"}, actor=None).retention_class == "regulatory"
+
+
+def test_the_data_migration_keeps_the_oil_written_in_the_queue_events():
+    migration = importlib.import_module("oilmill.migrations.0147_audit_queue_oil_regulatory")
+    oil = AuditEvent.objects.create(event_type="queue.advanced", payload={"oil_kg": "48.00", "oil_liters": None},
+                                    retention_class="technical")
+    plain = AuditEvent.objects.create(event_type="queue.status_changed", payload={"oil_kg": None, "oil_liters": None},
+                                      retention_class="technical")
+    migration.forward(django_apps, None)
+    assert set(AuditEvent.objects.filter(pk__in=[oil.pk, plain.pk]).values_list("pk", "retention_class")) == {
+        (oil.pk, "regulatory"), (plain.pk, "technical")}
+    migration.backward(django_apps, None)
+    assert AuditEvent.objects.get(pk=oil.pk).retention_class == "technical"
 
 
 def test_the_class_is_decided_by_the_event_type_when_the_event_is_written():

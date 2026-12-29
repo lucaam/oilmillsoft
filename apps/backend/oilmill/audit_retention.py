@@ -31,8 +31,14 @@ TECHNICAL_EVENT_TYPES = frozenset({
 })
 
 
-def retention_class(event_type) -> str:
-    return AuditEvent.RETENTION_TECHNICAL if event_type in TECHNICAL_EVENT_TYPES else AuditEvent.RETENTION_REGULATORY
+# a technical type that writes the oil of a milling (its completion, the advance) keeps it as "Modifica litri" does
+OIL_KEYS = ("oil_kg", "oil_liters", "oil_yield")
+
+
+def retention_class(event_type, payload=None) -> str:
+    writes_oil = any((payload or {}).get(key) is not None for key in OIL_KEYS)
+    technical = event_type in TECHNICAL_EVENT_TYPES and not writes_oil
+    return AuditEvent.RETENTION_TECHNICAL if technical else AuditEvent.RETENTION_REGULATORY
 
 
 def retention_cutoff(now=None):
