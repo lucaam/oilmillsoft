@@ -175,6 +175,29 @@ def series_for(code, document_type, *, self_invoice, member=False):
     return series
 
 
+def set_series_active(code, data, *, actor):
+    """The members' series switched on or off by its holders, with a reason: the series."""
+    data = data if isinstance(data, dict) else {}
+    if code != MEMBER_SERIES:
+        # the members' series is seeded "da verificare" with the commercialista; the others are the numbering's
+        raise EInvoiceError(409, "series_not_editable", "Da qui si attiva solo la serie dei soci (AS).", series=code)
+    active = data.get("is_active")
+    if not isinstance(active, bool):
+        raise EInvoiceError(400, "invalid_value", "Vero o falso.", field="is_active")
+    reason = reason_text(data.get("reason"))
+    with transaction.atomic():
+        series = EInvoiceSeries.objects.select_for_update().filter(code=code).first()
+        if series is None:
+            raise EInvoiceError(404, "not_found", "Serie non trovata.")
+        before = {"is_active": series.is_active}
+        series.is_active = active
+        series.save(update_fields=["is_active"])
+        # the cooperative's family: the members' series is read by cooperative.settlement only
+        audit("cooperative.member_series_changed", {"series": code, "is_active": active, "reason": reason}, actor=actor,
+              target=series, before=before, after={"is_active": active})
+    return series
+
+
 def _for_member(einvoice) -> bool:
     return einvoice.source == EInvoice.SOURCE_MEMBER_SETTLEMENT
 

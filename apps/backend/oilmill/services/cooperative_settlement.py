@@ -1003,8 +1003,8 @@ def _invoice_body(payment, given):
             "member_vat_rate": str(given) if given is not None else None, "issued_on": payment.paid_on.isoformat()}
     # numbered in its own series only, never another one's: a member's invoice outside AS would be seen by the office
     if not EInvoiceSeries.objects.filter(code=MEMBER_SERIES, is_active=True, self_invoice=True).exists():
-        raise CooperativeError(409, "member_series_missing", "La serie dei soci (AS) non è attiva: attivala prima della "
-                               "fattura per conto del socio.", series=MEMBER_SERIES)
+        raise CooperativeError(409, "member_series_missing", "La serie dei soci (AS) non è attiva: un amministratore la "
+                               "attiva tra le serie delle fatture elettroniche.", series=MEMBER_SERIES)
     body["series"] = MEMBER_SERIES
     return body
 

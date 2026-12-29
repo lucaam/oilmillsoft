@@ -635,10 +635,35 @@ def test_without_the_series_AS_the_payment_is_recorded_and_its_invoice_refused()
     assert SupplierPayment.objects.filter(pk=payment.id).exists() and not EInvoice.objects.exists()
     refused = _refused(cooperative_settlement.create_payment_invoice, payment.id, {}, actor=admin())
     assert (refused.status, refused.code, refused.extra["series"]) == (409, "member_series_missing", "AS")
+    assert str(refused) == "La serie dei soci (AS) non è attiva: un amministratore la attiva tra le serie delle fatture elettroniche."
     assert not EInvoice.objects.exists()
     EInvoiceSeries.objects.filter(code="AS").update(is_active=True)
     einvoice, _warnings = cooperative_settlement.create_payment_invoice(payment.id, {}, actor=admin())
     assert (einvoice.series.code, einvoice.source) == ("AS", "member_settlement")
+
+
+def test_the_admins_switch_the_series_AS_on_with_a_reason(client):
+    EInvoiceSeries.objects.filter(code="AS").update(is_active=False)
+    url = "/api/v1/einvoices/series/AS/"
+    body = {"is_active": True, "reason": "Serie verificata con il commercialista"}
+    _login(client, "office")
+    assert _json(client, "patch", url, body).status_code == 403
+    _login(client, "admin")
+    assert _json(client, "patch", url, {"is_active": True}).json()["code"] == "reason_required"
+    assert _json(client, "patch", url, {**body, "is_active": "yes"}).json()["code"] == "invalid_value"
+    other = EInvoiceSeries.objects.exclude(code="AS").order_by("code").first()
+    refused = _json(client, "patch", f"/api/v1/einvoices/series/{other.code}/", body)
+    assert (refused.status_code, refused.json()["code"]) == (409, "series_not_editable")
+    assert not EInvoiceSeries.objects.get(code="AS").is_active
+    assert not AuditEvent.objects.filter(event_type="cooperative.member_series_changed").exists()
+    switched = _json(client, "patch", url, body)
+    assert switched.status_code == 200, switched.content
+    assert (switched.json()["code"], switched.json()["is_active"], switched.json()["member_settlement"]) == ("AS", True, True)
+    assert EInvoiceSeries.objects.get(code="AS").is_active
+    event = AuditEvent.objects.get(event_type="cooperative.member_series_changed")
+    assert (event.payload, event.before, event.after) == (
+        {"series": "AS", "is_active": True, "reason": "Serie verificata con il commercialista"}, {"is_active": False},
+        {"is_active": True})
 
 
 def test_the_vat_regime_of_the_member_decides_the_invoice():
