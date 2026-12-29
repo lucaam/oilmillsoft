@@ -516,7 +516,7 @@ describe('AdminPoliciesPage (amministrazione-sian-pacchetti.md §1.3)', () => {
     // cooperative (WH-C): the mode, off, editable by the ADMINS
     const cooperative = open('cooperative')
     expect(await within(cooperative).findByTestId('policy-cooperative-cooperative_mode')).toHaveValue('off')
-    expect(within(cooperative).getByTestId('policy-cooperative-advance_max_ratio')).toHaveValue('0.80')
+    expect(within(cooperative).getByTestId('policy-cooperative-advance_max_ratio')).toHaveValue('0,80')
     expect(within(cooperative).getByTestId('policy-cooperative-cooperative_mode')).not.toBeDisabled()
     expect(within(cooperative).getByTestId('policy-cooperative-save')).toBeInTheDocument()
 

@@ -233,6 +233,11 @@ describe('ReconciliationPage (C1, C3, C5, C6)', () => {
     server([[/^GET \/reconciliation\/partite\//, { count: 1, page: 1, page_size: 25, results: [partita], sian_available: false, campaign: { id: 1, label: '2026/27' }, campaigns: [] }]])
     wrap(<ReconciliationPage user={office} />)
     const row = await screen.findByTestId('recon-partita-row-3')
+    // hidden by default: the column chooser shows them
+    expect(within(row).queryByTestId('recon-cell-to-certify')).toBeNull()
+    fireEvent.click(within(screen.getByTestId('recon-partite-table')).getByTestId('data-table-columns'))
+    fireEvent.click(screen.getByTestId('data-table-column-amount_to_certify'))
+    fireEvent.click(screen.getByTestId('data-table-column-certification_delay_days'))
     expect(within(row).getByTestId('recon-cell-to-certify')).toHaveTextContent('63,00')
     expect(within(row).getByTestId('recon-cell-oil-value')).toHaveTextContent('55,00')
     expect(within(row).getByTestId('recon-cell-certified')).toHaveTextContent('manca 55,00')
@@ -256,7 +261,7 @@ describe('ReconciliationPage (C1, C3, C5, C6)', () => {
 
     fireEvent.click(within(millingRow).getByTestId('recon-action-link_partita_document'))
     const flyout = await screen.findByTestId('recon-partita-document-flyout')
-    expect(within(flyout).getByTestId('recon-partita-link-amount')).toHaveValue('55.00')
+    expect(within(flyout).getByTestId('recon-partita-link-amount')).toHaveValue('55,00')
     fireEvent.click(within(flyout).getByTestId('recon-partita-cancel'))
 
     fireEvent.click(within(posRow).getByTestId('recon-action-confirm_document'))

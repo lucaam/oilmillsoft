@@ -19,7 +19,6 @@
     "close": "Chiudi",
     "print_failed": "Stampa della ricevuta non riuscita",
     "printed_title": "Ricevuta n. {{number}} – campagna {{campaign}}",
-    "number_label": "Numero {{number}}",
     "pin_label": "PIN:",
     "pin_help": "Serve al cliente per vedere la partita dal QR.",
     "pin_unchanged": "Copia frantoio: il PIN del cliente non cambia.",

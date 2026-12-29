@@ -76,7 +76,7 @@ export default function MovementModal({ product, kind: initialKind = 'production
         <Textarea label={t('byproducts.movement.reason')} required={adjustment} autosize minRows={2} maxLength={200} value={reason}
           description={`${adjustment ? t('byproducts.reason_min', { min: REASON_MIN }) : t('byproducts.optional')} ${t('credits.no_personal_data')}`}
           onChange={(event) => changed(setReason)(event.currentTarget.value)} data-test-subj="byprod-movement-reason" />
-        {kind === 'adjustment_out' && <Text size="xs" c="dimmed">{t('byproducts.movement.available', { units: product.stock_units })}</Text>}
+        {kind === 'adjustment_out' && <Text size="xs" c="dimmed">{t('byproducts.movement.available', { count: product.stock_units })}</Text>}
       </Stack>
     </FormPanel>
   )

@@ -93,12 +93,12 @@ export default function UndoButton({ currentPage }) {
     else runUndo()
   }
 
-  let label = t('undo.label_action', { description })
+  let label = description
   if (busy) label = t('undo.undoing')
   else if (!available) label = t('undo.label')
   else if (offline) label = phone ? t('undo.label_offline_short') : t('undo.label_offline')
   else if (phone) label = t('undo.label')
-  let hint = t('undo.label_action', { description })
+  let hint = description
   if (!available) hint = t('undo.nothing')
   else if (offline) hint = t('undo.offline')
 

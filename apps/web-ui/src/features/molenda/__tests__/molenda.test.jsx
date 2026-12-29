@@ -173,7 +173,7 @@ describe('DeliveryButton', () => {
     expect(posts()).toHaveLength(1)
     expect(posts()[0].body).toEqual({ payment_mode: 'oil', tank_id: 5 })
     expect(posts()[0].key).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4/)
-    expect(await findToast('Consegna della partita #12 registrata')).toHaveAttribute('data-toast-color', 'green')
+    expect(await findToast('Consegna della partita n. 12 registrata')).toHaveAttribute('data-toast-color', 'green')
     expect(undoStore.getLastAction()).toBeNull() // a delivery is undone on the card, never with the undo
     expect(screen.queryByTestId('delivery-modal')).toBeNull()
   })
@@ -231,7 +231,7 @@ describe('DeliveryButton', () => {
     fireEvent.click(radio(modal, 'delivery-payment-oil'))
     await waitFor(() => expect(within(modal).getByTestId('delivery-override')).toBeEnabled())
     fireEvent.click(within(modal).getByTestId('delivery-override'))
-    expect(within(modal).getByTestId('delivery-override-kg')).toHaveDisplayValue('3.78')
+    expect(within(modal).getByTestId('delivery-override-kg')).toHaveDisplayValue('3,78')
     fireEvent.change(within(modal).getByTestId('delivery-override-kg'), { target: { value: '4' } })
     await waitFor(() => expect(previews().at(-1)).toBe('?payment=oil&molenda_kg=4'))
     await waitFor(() => expect(statText(modal, 'delivery-molenda-kg')).toContain('4,00 kg'))
@@ -250,7 +250,7 @@ describe('DeliveryButton', () => {
     expect(within(modal).getByTestId('delivery-deposit-callout')).toHaveTextContent('Olio in deposito nella botte S1')
     fireEvent.click(radio(modal, 'delivery-payment-oil'))
     // the default withdrawal is the oil minus the molenda
-    await waitFor(() => expect(within(modal).getByTestId('delivery-withdraw-kg')).toHaveDisplayValue('34.01'))
+    await waitFor(() => expect(within(modal).getByTestId('delivery-withdraw-kg')).toHaveDisplayValue('34,01'))
     expect(within(modal).getByTestId('delivery-tank')).toHaveTextContent('La stessa botte (S1)')
     fireEvent.change(within(modal).getByTestId('delivery-withdraw-kg'), { target: { value: '10' } })
     await waitFor(() => expect(statText(modal, 'delivery-kept-kg')).toContain('24,01 kg'))
@@ -433,7 +433,7 @@ describe('DeliveryButton', () => {
     fireEvent.click(screen.getByTestId('delivery-undo'))
     fireEvent.click(await screen.findByTestId('confirmModalConfirmButton'))
     await waitFor(() => expect(onChanged).toHaveBeenCalledTimes(1))
-    expect(await findToast('Consegna della partita #12 annullata: la partita era già ritirata e resta ritirata')).toHaveAttribute('data-toast-color', 'green')
+    expect(await findToast('Consegna della partita n. 12 annullata: la partita era già ritirata e resta ritirata')).toHaveAttribute('data-toast-color', 'green')
   })
 
   it('says how much is allocated to the credit, an advance among it, when the undo is refused (409 credit_has_payments)', async () => {

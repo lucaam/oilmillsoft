@@ -196,7 +196,7 @@ describe('ReconciliationPage: the open items', () => {
     fireEvent.change(screen.getByTestId('recon-filter-age'), { target: { value: '7' } })
     await waitFor(() => expect(queryOf(reads.at(-1))).toEqual({ status: 'closed', code: 'PAYMENT_WITHOUT_DOCUMENT', older_than_days: '7', page: '1', page_size: '25' }))
     fireEvent.click(screen.getByTestId('recon-scan'))
-    await findToast('Ricalcolo: 2 nuovi, 1 risolti, 5 aperti', 'green')
+    await findToast('Ricalcolo: nuovi 2, risolti 1, aperti 5', 'green')
     expect(writes).toEqual([{ path: '/reconciliation/scan/', body: null, key: null }])
   })
 

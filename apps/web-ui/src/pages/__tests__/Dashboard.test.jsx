@@ -172,8 +172,8 @@ describe('Dashboard period and devices', () => {
     responses = [{
       ...summary(8, '499.750'),
       devices: [
-        { name: 'Bilancia', is_active: true, stale: false, minutes_since_last_seen: 3 },
-        { name: 'Muletto', is_active: true, stale: true, minutes_since_last_seen: null },
+        { name: 'scale', is_active: true, stale: false, minutes_since_last_seen: 3 },
+        { name: 'forklift', is_active: true, stale: true, minutes_since_last_seen: null },
         { name: 'Vecchia bilancia', is_active: false, stale: true, minutes_since_last_seen: 900 },
       ],
     }]

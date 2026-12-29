@@ -105,6 +105,9 @@ describe('useReceiptActions', () => {
 
     expect(await screen.findByTestId('receipt-pin-value')).toHaveTextContent('123456')
     expect(screen.getByTestId('receipt-number')).toHaveAttribute('data-number', '4')
+    // the number once, in the title
+    expect(screen.getByTestId('receipt-number')).toHaveTextContent(/^Ricevuta n\. 4 – campagna 2026\/27$/)
+    expect(screen.getByTestId('receipt-pin')).not.toHaveTextContent('Numero')
     const [url, init] = fetchMock.mock.calls[0]
     expect(url).toMatch(/\/weighings\/7\/receipt\/$/)
     expect(JSON.parse(init.body)).toEqual({ format: 't58', copy: 'customer', lang: 'en' })

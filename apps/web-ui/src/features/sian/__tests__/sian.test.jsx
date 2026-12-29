@@ -138,6 +138,18 @@ describe('SianPolicyPanel', () => {
     expect(onSaved).not.toHaveBeenCalled()
   })
 
+  it('says who changed the rules last, and only the date without an author', async () => {
+    server([[/^GET \/admin-policy\/sian\//, POLICY]])
+    const { unmount } = wrap(<SianPolicyPanel user={admin} />)
+    expect(await screen.findByTestId('policy-sian-updated')).toHaveTextContent(/da e2e\.admin$/)
+    unmount()
+    server([[/^GET \/admin-policy\/sian\//, { ...POLICY, updated_by: null }]])
+    wrap(<SianPolicyPanel user={admin} />)
+    const updated = await screen.findByTestId('policy-sian-updated')
+    expect(updated).toHaveTextContent(/^Ultima modifica il /)
+    expect(updated).not.toHaveTextContent('—')
+  })
+
   it('is read-only for the office', async () => {
     server([[/^GET \/admin-policy\/sian\//, POLICY]])
     wrap(<SianPolicyPanel user={office} />)
@@ -154,7 +166,7 @@ describe('SianPolicyPanel', () => {
     ])
     wrap(<SianPolicyPanel user={admin} />)
     const input = await screen.findByTestId('policy-sian-measured-tolerance')
-    expect(input).toHaveValue('0.00')
+    expect(input).toHaveValue('0,00')
     fireEvent.change(input, { target: { value: '1,5' } })
     fireEvent.click(screen.getByTestId('policy-sian-save'))
     expect(await screen.findByTestId('policy-sian-saved')).toBeInTheDocument()

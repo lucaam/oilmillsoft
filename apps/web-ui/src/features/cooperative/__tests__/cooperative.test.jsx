@@ -239,7 +239,7 @@ describe('the settlements tab', () => {
     wrap(<SettlementsTab user={admin} campaign={CAMPAIGN} overview={OVERVIEW} />)
     fireEvent.click(await screen.findByTestId('cooperative-settlement-pay-15'))
     const modal = await screen.findByTestId('cooperative-pay-modal')
-    expect(within(modal).getByTestId('cooperative-pay-amount')).toHaveValue('2000.00')
+    expect(within(modal).getByTestId('cooperative-pay-amount')).toHaveValue('2000,00')
     fireEvent.click(within(modal).getByTestId('cooperative-pay-save'))
     await waitFor(() => expect(writes).toHaveLength(1))
     expect(writes[0].body).toMatchObject({ method: 'bank_transfer', amount: '2000.00' })

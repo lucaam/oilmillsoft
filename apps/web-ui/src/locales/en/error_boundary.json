@@ -6,6 +6,7 @@
     "title": "An unexpected error occurred",
     "body": "This screen cannot be displayed. Reload the page; if the problem persists, contact support.",
     "reload": "Reload page",
-    "auto_reload": "Reloading automatically in {{seconds}} seconds…"
+    "auto_reload_one": "Reloading automatically in {{count}} second…",
+    "auto_reload_other": "Reloading automatically in {{count}} seconds…"
   }
 }

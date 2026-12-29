@@ -193,7 +193,7 @@ describe('the counter page', () => {
     fireEvent.change(screen.getByTestId('retail-cart-units-4-11'), { target: { value: '2' } })
     expect(screen.getByTestId('retail-total')).toHaveTextContent('24,00')
     fireEvent.change(screen.getByTestId('retail-pay-cash'), { target: { value: '10.00' } })
-    expect(screen.getByTestId('retail-pay-electronic')).toHaveValue('14.00')
+    expect(screen.getByTestId('retail-pay-electronic')).toHaveValue('14,00')
     fireEvent.click(screen.getByTestId('retail-draft'))
     expect(await screen.findByTestId('retail-draft-panel')).toHaveTextContent('Bozza n. 21')
     expect(writes[0].body).toMatchObject({ lines: [{ article_id: 4, run_id: 11, units: 2 }], amount_cash: '10.00', amount_electronic: '14.00',
@@ -201,7 +201,7 @@ describe('the counter page', () => {
     // the serial and the next number come from the last document recorded
     expect(screen.getByTestId('retail-rt-serial')).toHaveValue('99MEY000001')
     expect(screen.getByTestId('retail-rt-number')).toHaveValue('0012-0034')
-    expect(screen.getByTestId('retail-rt-amount')).toHaveValue('24.00')
+    expect(screen.getByTestId('retail-rt-amount')).toHaveValue('24,00')
     fireEvent.click(screen.getByTestId('retail-confirm'))
     expect(await screen.findByTestId('retail-sale-done')).toHaveTextContent('0012-0034')
     expect(writes[1].path).toBe('/retail/sales/21/confirm/')

@@ -271,7 +271,6 @@
       "stock": "Giacenza",
       "volume": "Volume",
       "age": "Età",
-      "age_days": "{{days}} giorni (dal {{since}})",
       "active": "Attivo",
       "edit": "Modifica",
       "container": "Contenitore",
@@ -323,7 +322,9 @@
       "milling_measure": "Misura di una molitura",
       "milling": "Molitura",
       "milling_help": "Anche senza stima: la misura vale alla data della molitura e sostituisce la stima, se c'è.",
-      "millings_failed": "Impossibile leggere le moliture."
+      "millings_failed": "Impossibile leggere le moliture.",
+      "age_days_one": "{{count}} giorno (dal {{since}})",
+      "age_days_other": "{{count}} giorni (dal {{since}})"
     },
     "spreading": {
       "load_failed": "Impossibile caricare il piano di spandimento.",

@@ -44,8 +44,9 @@
     },
     "badge": {
       "open": "Open",
-      "overdue": "Overdue {{count}} days",
-      "residual": "Residual to collect: {{amount}}"
+      "residual": "Residual to collect: {{amount}}",
+      "overdue_one": "Overdue {{count}} day",
+      "overdue_other": "Overdue {{count}} days"
     },
     "warnings": {
       "cash_split_suspect": "Cash of the same customer from {{from}} to {{to}}: {{total}}, the limit is {{limit}}. An artificially split payment is still forbidden.",
@@ -445,7 +446,8 @@
       "title": "Certification",
       "summary": "To certify {{total}}, of which molenda {{oil}}; certified {{certified}}",
       "missing": "Still to certify {{amount}}",
-      "delay": "Certified {{days}} days late"
+      "delay_one": "Certified {{count}} day late",
+      "delay_other": "Certified {{count}} days late"
     },
     "reminders": {
       "open": "Summaries sent",

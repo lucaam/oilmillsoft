@@ -206,7 +206,7 @@ describe('QueueNoticeToolbar', () => {
     fireEvent.click(within(screen.getByTestId('notice-bulk-modal')).getByLabelText('Email')) // SMS only
     fireEvent.click(screen.getByTestId('confirmModalConfirmButton'))
     const summary = await screen.findByTestId('notice-bulk-summary')
-    expect(summary).toHaveTextContent('3 partite: 2 avvisi in invio, 1 saltati')
+    expect(summary).toHaveTextContent('3 partite · avvisi in invio: 2, saltati: 1')
     expect(screen.getByTestId('notice-bulk-reason-no_consent')).toHaveTextContent('consenso per questo canale: 1')
     expect(calls.find((call) => call.method === 'POST').body).toEqual({ channels: ['sms'] })
     expect(onChanged).toHaveBeenCalled()

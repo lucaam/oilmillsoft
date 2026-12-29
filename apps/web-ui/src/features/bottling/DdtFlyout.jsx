@@ -192,7 +192,7 @@ export default function DdtFlyout({ customer = null, order = null, onClose, onIs
                   setUnits((previous) => ({ ...previous, [key]: value }))
                   setError(null)
                 }}
-                error={bad ? t('bottling.ddt.units_invalid', { units: line.available_units }) : null}
+                error={bad ? t('bottling.ddt.units_invalid', { count: line.available_units }) : null}
                 disabled={locked}
                 data-test-subj={`ddt-line-${lot.lot_code}-${line.format.code}`}
               />
@@ -221,7 +221,7 @@ export default function DdtFlyout({ customer = null, order = null, onClose, onIs
       {submitted && chosenLines.length + bulkLines.length === 0 && (
         <Text size="sm" c="red" data-test-subj="ddt-lines-required">{t('bottling.ddt.lines_required')}</Text>
       )}
-      <Text size="sm" fw={500} data-test-subj="ddt-total">{t('bottling.ddt.total', { liters: litersText(totalLiters), lines: chosenLines.length + bulkLines.length })}</Text>
+      <Text size="sm" fw={500} data-test-subj="ddt-total">{t('bottling.ddt.total', { liters: litersText(totalLiters), count: chosenLines.length + bulkLines.length })}</Text>
       <SimpleGrid cols={{ base: 1, xs: 2 }} spacing="sm">
         <DateField
           label={t('bottling.ddt.date')}

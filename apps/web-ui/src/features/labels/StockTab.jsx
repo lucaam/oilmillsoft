@@ -383,7 +383,7 @@ function MovementFlyout({ lot, onClose, onSaved }) {
             disabled={busy}
             data-test-subj="fg-movement-return-customer"
           />
-          <SimpleGrid cols={{ base: 1, xs: 2 }} spacing="sm">
+          <SimpleGrid type="container" cols={{ base: 1, '24rem': 2 }} spacing="sm">
             <TextInput
               label={t('labels.stock.document_number')}
               maxLength={40}

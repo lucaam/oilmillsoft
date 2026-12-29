@@ -271,7 +271,6 @@
       "stock": "Stock",
       "volume": "Volume",
       "age": "Age",
-      "age_days": "{{days}} days (since {{since}})",
       "active": "Active",
       "edit": "Edit",
       "container": "Container",
@@ -323,7 +322,9 @@
       "milling_measure": "Measure of a milling",
       "milling": "Milling",
       "milling_help": "Without an estimate too: the measure counts at the date of the milling and replaces the estimate, if any.",
-      "millings_failed": "The millings could not be read."
+      "millings_failed": "The millings could not be read.",
+      "age_days_one": "{{count}} day (since {{since}})",
+      "age_days_other": "{{count}} days (since {{since}})"
     },
     "spreading": {
       "load_failed": "Could not load the spreading plan.",

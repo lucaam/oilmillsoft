@@ -123,7 +123,6 @@
       "load_failed": "Could not load the sales",
       "number": "Sale",
       "lines": "Lines",
-      "returned": "{{units}} returned",
       "total": "Total",
       "payment": "Payment",
       "split": "Cash {{cash}} · POS {{electronic}}",
@@ -165,7 +164,9 @@
       "invoice_customer_help": "The customer the invoice is made out to.",
       "invoice_save": "Prepare the invoice",
       "invoice_failed": "Could not prepare the invoice",
-      "invoice_done": "Invoice draft of sale no. {{id}} ready among the e-invoices."
+      "invoice_done": "Invoice draft of sale no. {{id}} ready among the e-invoices.",
+      "returned_one": "{{count}} returned",
+      "returned_other": "{{count}} returned"
     },
     "s0": {
       "title": "S0 of the SIAN register",

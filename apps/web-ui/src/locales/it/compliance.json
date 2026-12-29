@@ -111,7 +111,7 @@
     "panel": {
       "load_failed": "Impossibile caricare la conformità del cliente.",
       "save_failed": "Salvataggio del profilo non riuscito.",
-      "undo": "Profilo di {{number}} ({{campaign}})",
+      "undo": "Ripristina il profilo di {{number}} ({{campaign}})",
       "profile": "Profilo della campagna {{campaign}}",
       "saved": "Profilo salvato.",
       "saved_with_warnings": "Salvato, con avvisi.",
@@ -197,7 +197,7 @@
       "cancel": "Annulla",
       "save": "Salva",
       "save_failed": "Salvataggio del documento non riuscito.",
-      "undo": "DDT della pesata n. {{id}}",
+      "undo": "Ripristina il DDT della pesata n. {{id}}",
       "date_early": "Il documento precede la pesata di {{days}} giorni: verificane la data."
     },
     "policy": {
@@ -220,7 +220,6 @@
         "block": "Blocca"
       },
       "forecast_title": "Resa prudente",
-      "forecast_description": "Serve solo alla previsione e non va mai al SIAN. Storico del frantoio: {{history}} su {{count}} moliture.",
       "no_history": "non disponibile",
       "forecast_mode": "Modalità",
       "forecast_modes": {
@@ -250,7 +249,9 @@
       "previous_weighings": "Pesate di fine campagna precedente",
       "previous_weighings_help": "Le pesate validate non ancora in partita degli ultimi giorni della campagna precedente entrano nella previsione (0: nessuna).",
       "days": "giorni",
-      "oil_lock_help": "«Al completamento»: dopo il completamento l'olio cambia solo con la correzione formale (motivo, storico, quattro occhi)."
+      "oil_lock_help": "«Al completamento»: dopo il completamento l'olio cambia solo con la correzione formale (motivo, storico, quattro occhi).",
+      "forecast_description_one": "Serve solo alla previsione e non va mai al SIAN. Storico del frantoio: {{history}} su {{count}} molitura.",
+      "forecast_description_other": "Serve solo alla previsione e non va mai al SIAN. Storico del frantoio: {{history}} su {{count}} moliture."
     },
     "thresholds": {
       "title": "Soglie di legge",

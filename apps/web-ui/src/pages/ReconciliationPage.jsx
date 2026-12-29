@@ -82,8 +82,8 @@ function PartiteTab({ user }) {
   const columns = [
     { field: 'queue_number', name: t('reconciliation.columns.partita'), render: (number, row) => `${number} · ${row.campaign.label}` },
     { field: 'customer', name: t('reconciliation.columns.customer'), render: (customer) => `${customer.customer_number} · ${customer.full_name}` },
-    { field: 'milling_date', name: t('reconciliation.columns.milling_date'), render: (day) => formatDate(day) },
-    { field: 'olives_kg', name: t('reconciliation.columns.olives'), render: (value) => formatKg(value) },
+    { field: 'milling_date', name: t('reconciliation.columns.milling_date'), defaultHidden: true, render: (day) => formatDate(day) },
+    { field: 'olives_kg', name: t('reconciliation.columns.olives'), defaultHidden: true, render: (value) => formatKg(value) },
     { field: 'oil_kg', name: t('reconciliation.columns.oil'), render: (value, row) => (
       <>{value ? formatKg(value) : '—'}{row.oil_corrected && <> <StatusBadge tone="secondary" data-test-subj="recon-badge-corrected">{t('reconciliation.corrected')}</StatusBadge></>}</>
     ) },
@@ -94,7 +94,7 @@ function PartiteTab({ user }) {
       <span data-test-subj="recon-cell-due">{formatEuro(value)}{row.amount_estimated && <> <StatusBadge variant="outline">{t('reconciliation.estimate')}</StatusBadge></>}</span>
     ) },
     { field: 'paid', name: t('reconciliation.columns.paid'), render: (value) => <span data-test-subj="recon-cell-paid">{formatEuro(value)}</span> },
-    { field: 'amount_to_certify', name: t('reconciliation.columns.to_certify'), render: (value, row) => (
+    { field: 'amount_to_certify', name: t('reconciliation.columns.to_certify'), defaultHidden: true, render: (value, row) => (
       <span data-test-subj="recon-cell-to-certify">
         {value == null ? '—' : formatEuro(value)}
         {Number(row.oil_value) > 0 && (
@@ -108,7 +108,7 @@ function PartiteTab({ user }) {
         {Number(row.certification_missing) > 0 && <> <StatusBadge tone="warning">{t('reconciliation.missing', { amount: formatEuro(row.certification_missing) })}</StatusBadge></>}
       </span>
     ) },
-    { field: 'certification_delay_days', name: t('reconciliation.columns.delay'), render: (days) => (
+    { field: 'certification_delay_days', name: t('reconciliation.columns.delay'), defaultHidden: true, render: (days) => (
       <span data-test-subj="recon-cell-delay">{days > 0 ? t('reconciliation.delay_days', { days }) : '—'}</span>
     ) },
     { field: 'items', name: t('reconciliation.columns.items'), render: (items) => (
@@ -139,6 +139,7 @@ function PartiteTab({ user }) {
       <Text size="xs" c="dimmed" data-test-subj="recon-vat-note">{t('reconciliation.vat_included')}</Text>
       <ErrorAlert error={error} onRetry={load} data-test-subj="recon-partite-error" />
       <DataTable
+        tableId="reconciliation-partite"
         items={data?.results || []}
         columns={columns}
         loading={loading}
@@ -488,7 +489,7 @@ function ItemsTab({ user }) {
     { field: 'customer', name: t('reconciliation.columns.customer'), render: (customer) => (customer ? `${customer.customer_number} · ${customer.full_name}` : '—') },
     // an e-invoice changes its partite, and is voided, only with its credit note: the server
     // offers neither here, and it opens from the row
-    { name: t('reconciliation.columns.subject'), render: (item) => (
+    { id: 'subject', name: t('reconciliation.columns.subject'), render: (item) => (
       <>
         {subject(item)}
         {item.document?.einvoice_id && (
@@ -497,10 +498,10 @@ function ItemsTab({ user }) {
       </>
     ) },
     { field: 'age_days', name: t('reconciliation.columns.age'), render: (days) => t('reconciliation.age', { count: days }) },
-    { field: 'status', name: t('reconciliation.columns.status'), render: (value, item) => (
+    { field: 'status', name: t('reconciliation.columns.status'), defaultHidden: true, render: (value, item) => (
       <span title={item.close_reason || undefined}>{t(`reconciliation.statuses.${value}`)}</span>
     ) },
-    { name: t('reconciliation.columns.actions'), render: (item) => actionButtons(item) },
+    { id: 'actions', name: t('reconciliation.columns.actions'), hideable: false, render: (item) => actionButtons(item) },
   ]
 
   const rows = data?.results || []
@@ -527,6 +528,7 @@ function ItemsTab({ user }) {
         <EmptyState icon={<IconCircleCheck size={40} stroke={1.5} aria-hidden />} title={t('reconciliation.empty')} data-test-subj="recon-empty" />
       ) : (
         <DataTable
+          tableId="reconciliation-items"
           items={rows}
           columns={columns}
           loading={loading}

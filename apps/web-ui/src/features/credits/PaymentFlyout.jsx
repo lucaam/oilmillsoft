@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Button, Divider, Group, NativeSelect, Radio, Select, Skeleton, Stack, Text, TextInput, Textarea, Title, Tooltip } from '@mantine/core'
+import { Button, Divider, Group, NativeSelect, Radio, Select, SimpleGrid, Skeleton, Stack, Text, TextInput, Textarea, Title, Tooltip } from '@mantine/core'
 import { useTranslation } from 'react-i18next'
 import { ApiError, apiFetch } from '../../lib/api'
 import { formatDate, formatEuro, millToday } from '../../lib/format'
@@ -291,7 +291,7 @@ export default function PaymentFlyout({ customer, presetCreditId = null, presetT
             </Stack>
           </Radio.Group>
           {(documentMode === 'commercial' || documentMode === 'invoice') && (
-            <Group grow align="flex-start" wrap="wrap">
+            <SimpleGrid cols={{ base: 1, xs: 2 }} spacing="sm">
               <TextInput label={t('credits.payment.document_number')} value={documentNumber} maxLength={40}
                 onChange={(event) => setDocumentNumber(event.currentTarget.value)} data-test-subj="payment-document-number" />
               <DateField label={t('credits.payment.document_date')} value={documentDate} max={millToday()} onChange={setDocumentDate}
@@ -302,7 +302,7 @@ export default function PaymentFlyout({ customer, presetCreditId = null, presetT
               )}
               <DecimalInput label={t('credits.payment.document_amount')} description={documentMode === 'commercial' ? t('credits.payment.document_amount_help') : undefined}
                 value={documentAmount} unit="€" onChange={setDocumentAmount} data-test-subj="payment-document-amount" />
-            </Group>
+            </SimpleGrid>
           )}
           {documentMode === 'existing' && (
             <Select label={t('credits.payment.document_existing')} data={documentOptions} value={existing} onChange={setExisting} searchable
