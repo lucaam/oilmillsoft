@@ -9,7 +9,7 @@ Riferimento della skill `caccia-slop` per `apps/backend` e `services/ingestion`.
 - Un candidato senza l'evidenza richiesta non è un rilievo.
 
 I comandi si lanciano dalla root del checkout. `P=apps/backend/oilmill`.
-I numeri tra parentesi sono stati misurati su `3d385a0`. Servono come ordine di grandezza: rimisura sempre prima di riferire.
+I numeri tra parentesi sono stati misurati su `3d385a0`. Servono come ordine di grandezza: rimisura sempre prima di riferire. Anche gli esempi `file:line` sono di `3d385a0`: la pulizia del backend di dicembre 2026 ne ha tolti molti (classi d'errore riunite in `oilmill/errors.py`, `_error` delle view, codice morto). Usali come esempi del tipo di slop, non come elenco da ritrovare. Un esempio che non esiste più non è un rilievo.
 
 ## Decisioni già prese (pulizia del backend, dicembre 2026)
 Valgono finché il coordinatore non le cambia. Leggile come vincoli del lavoro, non come suggerimenti.

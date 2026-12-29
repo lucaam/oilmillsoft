@@ -295,7 +295,8 @@ const inSentence = (text) => {
 // is not a label it is a warning, not an error.
 function checkLabel(raw, rel, lineNo, { leadIn = false, installation = false, symptoms = false } = {}) {
   const inner = raw.replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/[*_`]/g, '').replace(/^[«"“](.*)[»"”]$/u, '$1') // quotes around the whole label only
-  const re = wildcard(inner.replace(/\s+/g, ' ').trim())
+  // trailing punctuation off, as normalizeLabel does for the values (a trailing "…" is a placeholder: kept)
+  const re = wildcard(inner.replace(/\s+/g, ' ').trim().replace(/\s*[.:;,!?]+$/u, ''))
   if (re && (matchesWildcard(re, uniqueLabels) || matchesWildcard(re, backendMessages))) return
   const label = normalizeLabel(inner)
   if (!label || label.length === 1) return

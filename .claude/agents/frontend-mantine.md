@@ -41,11 +41,12 @@ Il frontend usa **Mantine** con il design system di `src/ui/`. La migrazione da 
   |---|---|
   | `UiProvider` | provider di Mantine con il tema del marchio e la variante touch (anche nei test al posto di `EuiProvider`) |
   | `Page`, `useTabParam` | titolo, una riga di descrizione, azioni, schede nell'URL, link "Guida" |
-  | `DataTable/` (il vecchio `src/components/DataTable.jsx` di EUI esiste solo nei checkout prima di P10) | tabelle: testo libero più chip e filtri separati; `onQueryChange` riceve `{ text, chips, filters }`; i chip si definiscono con clause (`'status_key:unvalidated'`, `'is:missing_email'`) |
+  | `DataTable` (cartella `src/ui/DataTable/`: tabella sul desktop, card sul telefono con `CardList`, barra, paginazione, azioni di riga; il vecchio `src/components/DataTable.jsx` di EUI esiste solo nei checkout prima di P10) | tabelle: testo libero più chip e filtri separati; `onQueryChange` riceve `{ text, chips, filters }`; i chip si definiscono con clause (`'status_key:unvalidated'`, `'is:missing_email'`) |
   | `FormDrawer` | form laterali (al posto di `EuiFlyout`) |
   | `ConfirmModal` | conferme |
   | `ReasonModal` | motivazioni |
   | `ErrorAlert` | errori |
+  | `Notice` | ciò che l'utente deve sapere o confermare prima di agire: conflitto di versione, record in sola lettura, avviso da accettare (`tone`: warning, info, success). Non per errori (`ErrorAlert`) né per esiti (`notify`) |
   | `notify` | successi (toast) |
   | `EmptyState` | stati vuoti |
   | `StatusBadge` | stati |
@@ -54,8 +55,9 @@ Il frontend usa **Mantine** con il design system di `src/ui/`. La migrazione da 
   | `CustomerPicker` | scelta del cliente con ricerca lato server |
   | `Leaf` | il motivo di foglie d'olivo, con misura: login, stati vuoti, TV |
   | `buildTheme`, `brandColors`, `DEFAULT_BRAND_COLORS`, `contrastRatio` | tema dai colori configurati dagli amministratori e controllo del contrasto |
+  | `iconNode` | disegna un'icona di Tabler o un nodo React alla misura data, per le azioni della `DataTable` |
 
-  L'elenco viene dal barrel a `523f52c` (branch `refactor/web-ui`). Se il barrel del tuo checkout è diverso, vale il barrel.
+  L'elenco viene dal barrel di `main` a `9ab82e71`, dopo il merge del redesign. Se il barrel del tuo checkout è diverso, vale il barrel.
 - **Niente EUI.** Il pacchetto P10 del redesign (`refactor/web-ui-p10-eui-out`) toglie EUI, Emotion e `moment` dalla web-ui e da `package.json`. Nei checkout che lo contengono, un import di `@elastic/eui`, `@emotion/*` o `moment` non compila. Nei checkout precedenti, una pagina migrata non importa `@elastic/eui`; su una pagina non ancora migrata fai solo correzioni minime con i suoi componenti EUI. La migrazione di una pagina è un lavoro intero (`refactor-frontend`).
 - **Stili**:
   - solo props di stile di Mantine, tema (`src/ui/theme.js`) e, raramente, CSS module;
