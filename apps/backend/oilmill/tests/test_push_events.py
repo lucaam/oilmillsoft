@@ -30,6 +30,7 @@ PUSHED_ROLES = STAFF | {R.ROLE_TABLET, R.ROLE_FORKLIFT}
 
 WEIGHING = {"event": "weighing.created", "id": 40, "customer_number": "T00042"}
 QUEUE_READY = {"event": "queue.updated", "id": 12, "queue_number": 7, "status": "completed", "previous_status": "milling"}
+QUEUE_CREATED = {"event": "queue.created", "id": 12, "queue_number": 7, "status": "queued", "previous_status": None}
 CORRECTION = {"event": "oil_correction.requested", "id": 5, "batch_id": 8, "ticket_id": 13}
 
 
@@ -57,8 +58,9 @@ def _population(event):
 @pytest.mark.parametrize(("payload", "roles"), [
     (WEIGHING, PUSHED_ROLES),
     (QUEUE_READY, PUSHED_ROLES),
+    (QUEUE_CREATED, PUSHED_ROLES),
     (CORRECTION, STAFF),
-], ids=["weighing", "queue", "staff"])
+], ids=["weighing", "queue", "queue_created", "staff"])
 def test_the_recipients_by_role_preference_and_actor(push, payload, roles, actor_role):
     users = _population(payload["event"])
     actor = users[f"{actor_role}-yes"][2]
@@ -85,7 +87,7 @@ EXCLUDED = {
 
 
 @pytest.mark.parametrize("case", list(EXCLUDED))
-@pytest.mark.parametrize("payload", [WEIGHING, QUEUE_READY], ids=["weighing", "queue"])
+@pytest.mark.parametrize("payload", [WEIGHING, QUEUE_READY, QUEUE_CREATED], ids=["weighing", "queue", "queue_created"])
 def test_an_operational_event_skips_who_may_not_receive_it(push, payload, case):
     event = payload["event"]
     subscribed("control", R.ROLE_FORKLIFT, [event])
@@ -120,10 +122,9 @@ def test_the_staff_events_never_reach_tablet_forklift_or_viewer(push):
         assert push.calls == []
 
 
-def test_tablet_and_forklift_start_with_the_queue_updates():
+def test_tablet_and_forklift_start_with_the_queue_events():
     for role in (R.ROLE_TABLET, R.ROLE_FORKLIFT):
-        assert "queue.updated" in notification_prefs.default_preferences_for(role)
-        assert "weighing.created" in notification_prefs.default_preferences_for(role)
+        assert {"queue.created", "queue.updated", "weighing.created"} <= set(notification_prefs.default_preferences_for(role))
     assert notification_prefs.default_preferences_for(R.ROLE_VIEWER) == []
 
 
@@ -140,10 +141,14 @@ def everyone(push):
 
 def test_the_events_that_are_pushed_and_their_texts(everyone):
     assert push_notifications.send_push_event(WEIGHING) == 5
+    assert push_notifications.send_push_event(QUEUE_CREATED) == 5
     assert push_notifications.send_push_event(QUEUE_READY) == 5
-    weighing, ready = everyone.messages()[0], everyone.messages()[-1]
+    weighing, created, ready = everyone.messages()[0], everyone.messages()[5], everyone.messages()[-1]
     assert weighing == {"title": "Nuova pesata", "body": "Cliente T00042", "tag": "weighing.created",
                         "data": {"event": "weighing.created", "id": 40, "weighing_id": 40}}
+    # the same tag for every state of a partita: the newer notification replaces the older one
+    assert created == {"title": "Partita 7 in coda", "body": "Apri la coda di OilMill.", "tag": "queue.updated.12",
+                       "data": {"event": "queue.created", "id": 12, "ticket_id": 12, "status": "queued"}}
     assert ready == {"title": "Partita 7 pronta", "body": "Apri la coda di OilMill.", "tag": "queue.updated.12",
                      "data": {"event": "queue.updated", "id": 12, "ticket_id": 12, "status": "completed"}}
 
@@ -162,7 +167,10 @@ def test_a_partita_that_reaches_a_state_of_the_tablet_is_pushed(everyone, status
     {"event": "customer.updated", "id": 3, "customer_number": "T00001"},
     {"event": "weighing.updated", "id": 40, "customer_number": "T00042"},
     {"event": "weighing.deleted", "id": 40},
-    {"event": "queue.created", "id": 12, "queue_number": 7, "status": "queued", "previous_status": None},
+    # a partita born in another state: its move into the queue is pushed later, as queue.updated
+    {**QUEUE_CREATED, "status": "registered"},
+    {**QUEUE_CREATED, "status": "accepted"},
+    {**QUEUE_CREATED, "queue_number": None},
     {"event": "queue.removed", "id": 12, "queue_number": 7},
     # a save that leaves the state as it was, or with no stored state to compare
     {**QUEUE_READY, "previous_status": "completed"},
@@ -195,6 +203,39 @@ def test_without_both_vapid_keys_nothing_is_sent(everyone, monkeypatch):
 
 def _titles(push):
     return [message["title"] for message in push.messages()]
+
+
+def _received(push):
+    """(recipient, title, event) of every push, in the order they were sent."""
+    return [(endpoint.rsplit("/", 1)[1], message["title"], message["data"]["event"]) for endpoint, message, _kwargs in push.calls]
+
+
+def test_a_partita_born_queued_is_pushed_once(push, django_capture_on_commit_callbacks):
+    """queue.created in the queue notifies who chose queue.created, once even when the same
+    transaction saves the partita again; never the viewer. (The actor: the matrix above and the
+    API test below.)"""
+    subscribed("office", R.ROLE_OFFICE, ["queue.created"])
+    subscribed("tablet", R.ROLE_TABLET, ["queue.created"])
+    subscribed("forklift", R.ROLE_FORKLIFT, ["queue.updated"])  # chose the moves only
+    subscribed("viewer", R.ROLE_VIEWER, ["queue.created", "queue.updated"])
+    with django_capture_on_commit_callbacks(execute=True):
+        ticket = QueueTicketFactory(status=QueueTicket.STATUS_QUEUED)
+        ticket.olives_kg = Decimal("310.00")
+        ticket.save(update_fields=["olives_kg", "updated_at"])
+        ticket.save()  # still queued: no queue.updated
+    title = f"Partita {ticket.queue_number} in coda"
+    assert _received(push) == [("office", title, "queue.created"), ("tablet", title, "queue.created")]
+
+
+def test_a_partita_born_registered_is_pushed_when_it_enters_the_queue(push, django_capture_on_commit_callbacks):
+    subscribed("tablet", R.ROLE_TABLET, ["queue.created", "queue.updated"])
+    with django_capture_on_commit_callbacks(execute=True):
+        ticket = QueueTicketFactory(status=QueueTicket.STATUS_REGISTERED)
+    assert push.calls == []
+    with django_capture_on_commit_callbacks(execute=True):
+        ticket.status = QueueTicket.STATUS_QUEUED
+        ticket.save()
+    assert _received(push) == [("tablet", f"Partita {ticket.queue_number} in coda", "queue.updated")]
 
 
 def test_only_a_real_change_of_state_is_pushed(push, django_capture_on_commit_callbacks):
@@ -247,15 +288,16 @@ def _post(client, url, body=None):
 
 
 def test_the_queue_of_the_tablet_end_to_end(client, push, django_capture_on_commit_callbacks):
-    """Through the API: the enqueue is no push (queue.created), the start, the completion and a
-    return to the queue are, the pickup is not; the tablet that acts gets none of them."""
+    """Through the API: the enqueue (queue.created), the start, the completion and a return to the
+    queue are pushed, the pickup is not; the tablet that acts gets none of them, a forklift that
+    chose only the moves gets no enqueue."""
     THRESHOLDS.seed_thresholds(django_apps, None)  # the start's guard reads them; a transactional test may have flushed them
     config = AppConfiguration.get_current()
     config.milling_capacity = 2
     config.save()
-    actor = subscribed("acting-tablet", R.ROLE_TABLET, ["queue.updated"])
-    subscribed("other-tablet", R.ROLE_TABLET, ["queue.updated"])
-    subscribed("forklift", R.ROLE_FORKLIFT, ["weighing.created"])  # did not choose the queue
+    actor = subscribed("acting-tablet", R.ROLE_TABLET, ["queue.created", "queue.updated"])
+    subscribed("other-tablet", R.ROLE_TABLET, ["queue.created", "queue.updated"])
+    subscribed("forklift", R.ROLE_FORKLIFT, ["queue.updated"])  # the moves, not the enqueue
     customer = CustomerFactory()
     WeighingFactory(customer=customer)
     client.force_login(actor)
@@ -268,7 +310,9 @@ def test_the_queue_of_the_tablet_end_to_end(client, push, django_capture_on_comm
         created = _post(client, "/api/v1/queue-tickets/enqueue-weighings/", {"customer_id": customer.id})
         assert created.status_code in (200, 201), created.content
     ticket = QueueTicket.objects.get(pk=created.json()["id"])
-    assert push.calls == []
+    number = ticket.queue_number
+    assert _received(push) == [("other-tablet", f"Partita {number} in coda", "queue.created")]
+    push.calls.clear()
 
     with django_capture_on_commit_callbacks(execute=True):
         status(ticket.id, "milling")
@@ -276,10 +320,9 @@ def test_the_queue_of_the_tablet_end_to_end(client, push, django_capture_on_comm
         status(ticket.id, "milling")
         status(ticket.id, "completed", oil_liters="41.25")
         status(ticket.id, "collected")
-    number = ticket.queue_number
-    assert _titles(push) == [f"Partita {number} in molitura", f"Partita {number} in coda", f"Partita {number} in molitura",
-                             f"Partita {number} pronta"]
-    assert set(names(push)) == {"other-tablet"}
+    titles = [f"Partita {number} in molitura", f"Partita {number} in coda", f"Partita {number} in molitura",
+              f"Partita {number} pronta"]
+    assert _received(push) == [(name, title, "queue.updated") for title in titles for name in ("other-tablet", "forklift")]
     assert {message["data"]["ticket_id"] for message in push.messages()} == {ticket.id}
 
 

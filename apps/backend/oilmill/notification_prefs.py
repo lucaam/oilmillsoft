@@ -52,8 +52,8 @@ DEFAULT_PREFERENCES = {
     UserProfile.ROLE_SUPERUSER: NOTIFICATION_TYPES,
     UserProfile.ROLE_ADMIN: NOTIFICATION_TYPES,
     UserProfile.ROLE_OFFICE: NOTIFICATION_TYPES,
-    UserProfile.ROLE_TABLET: ["customer.created", "weighing.created", "weighing.updated", "queue.updated"],
-    UserProfile.ROLE_FORKLIFT: ["weighing.created", "weighing.updated", "queue.updated"],
+    UserProfile.ROLE_TABLET: ["customer.created", "weighing.created", "weighing.updated", "queue.created", "queue.updated"],
+    UserProfile.ROLE_FORKLIFT: ["weighing.created", "weighing.updated", "queue.created", "queue.updated"],
     # a viewer cannot open customers: a "new customer" toast would lead nowhere
     UserProfile.ROLE_VIEWER: [],
 }

@@ -10,9 +10,9 @@ capability ``notifications.push`` (never the viewer), the event among the types 
 among their preferences; the actor is left out.
 
 - ``send_push_event(payload)``: the operational events that are pushed (``operations_message``):
-  ``weighing.created``, and ``queue.updated`` when the status really moved to ``queued``,
-  ``milling`` or ``completed`` (the signal adds the status stored before the save,
-  ``previous_status``). Every other event stays on the socket.
+  ``weighing.created``; ``queue.created`` of a partita born ``queued``; ``queue.updated`` when the
+  status really moved to ``queued``, ``milling`` or ``completed`` (the signal adds the status
+  stored before the save, ``previous_status``). Every other event stays on the socket.
 - ``send_staff_push(payload)``: an office event (``STAFF_PUSH_TEXTS``), queued by
   ``services.staff_alerts.publish`` while ``AdminPolicy.push_staff_events`` is on.
 - ``send_test_push(user, endpoint)``: the test push of the user's devices, from the request.
@@ -72,7 +72,7 @@ STAFF_PUSH_DATA_KEYS = ("event", "id", "ticket_id", "batch_id", "weighing_id", "
 # the office events that ask somebody to act: delivered at once (Urgency: high)
 URGENT_EVENTS = frozenset({"oil_correction.requested", "oil_correction.threshold_crossed", "compliance.override", "portal.locked"})
 
-# the title of a partita that reached one of these states (``queue.updated``)
+# the title of a partita born queued (``queue.created``) or that reached one of these states (``queue.updated``)
 QUEUE_PUSH_TITLES = {
     "queued": "Partita {queue_number} in coda",
     "milling": "Partita {queue_number} in molitura",
@@ -348,14 +348,19 @@ def operations_message(payload):
         number = _code(payload.get("customer_number"))
         return {"title": "Nuova pesata", "body": f"Cliente {number}" if number else "Apri le pesate di OilMill.",
                 "tag": event, "data": {"event": event, "id": ident, "weighing_id": ident}}
-    if event == "queue.updated":
+    if event in ("queue.created", "queue.updated"):
         status = payload.get("status")
-        previous = payload.get("previous_status")
         number = _code(payload.get("queue_number"))
-        if status not in QUEUE_PUSH_TITLES or previous is None or previous == status or number is None:
+        if event == "queue.created":
+            pushed = status == "queued"
+        else:
+            previous = payload.get("previous_status")
+            pushed = status in QUEUE_PUSH_TITLES and previous is not None and previous != status
+        if not pushed or number is None:
             return None
+        # one tag per partita: its next state replaces the notification of the previous one
         return {"title": QUEUE_PUSH_TITLES[status].format(queue_number=number), "body": QUEUE_PUSH_BODY,
-                "tag": f"{event}.{ident}", "data": {"event": event, "id": ident, "ticket_id": ident, "status": status}}
+                "tag": f"queue.updated.{ident}", "data": {"event": event, "id": ident, "ticket_id": ident, "status": status}}
     return None
 
 

@@ -110,7 +110,8 @@ def remember_the_stored_status(sender, instance: QueueTicket, update_fields=None
 @receiver(post_save, sender=QueueTicket)
 def broadcast_queue_event(sender, instance: QueueTicket, created: bool, **kwargs):
     """``queue.created``/``queue.updated`` on the socket at every save; the push gets the status
-    stored before the save too (``previous_status``), so only a real change of state is pushed."""
+    stored before the save too (``previous_status``), so only a partita born queued or a real
+    change of state is pushed."""
     payload = {
         "event": "queue.created" if created else "queue.updated",
         "id": instance.id,
