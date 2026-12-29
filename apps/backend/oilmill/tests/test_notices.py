@@ -170,6 +170,26 @@ def test_a_template_with_a_placeholder_that_is_not_allowed_is_refused(client, bo
     assert preview.status_code == 400 and preview.json()["code"] == "invalid_placeholder"
 
 
+def test_the_oil_ready_link_is_the_one_of_the_last_customer_copy(settings):
+    from oilmill.services import receipts
+
+    settings.PUBLIC_BASE_URL = "https://coda.frantoio.example"
+    office = UserFactory(role=UserProfile.ROLE_OFFICE)
+    ticket = _ready()
+    first = ticket.weighings.get()
+    second = WeighingFactory(customer=ticket.customer, occurred_at=first.occurred_at + timedelta(hours=1))
+    QueueTicket.objects.get(pk=ticket.pk).weighings.add(second)
+    receipts.print_receipt(second.pk, actor=office)  # the customer copy of the second delivery
+    receipts.print_receipt(first.pk, actor=office, copy="mill")  # the first delivery's mill copy: no PIN
+    ticket = QueueTicket.objects.prefetch_related("weighings").get(pk=ticket.pk)
+    token = PublicLink.objects.get(weighing=second).token
+    assert notices.portal_url(ticket) == f"https://coda.frantoio.example/public/weighing?t={token}"
+    receipts.print_receipt(first.pk, actor=office)  # a later customer copy of the first one
+    ticket = QueueTicket.objects.prefetch_related("weighings").get(pk=ticket.pk)
+    token = PublicLink.objects.get(weighing=first).token
+    assert notices.portal_url(ticket) == f"https://coda.frantoio.example/public/weighing?t={token}"
+
+
 def test_a_new_template_needs_a_known_event_and_a_free_key(client):
     _login(client, UserProfile.ROLE_ADMIN)
     unknown = _post(client, "/api/v1/notification-templates/", {"event": "payment_due", "channel": "sms", "language": "it", "body": "x"})
@@ -369,7 +389,7 @@ def test_a_broker_that_cannot_be_reached_is_a_failed_notice_not_an_error(monkeyp
     def down(*args, **kwargs):
         raise ConnectionError("broker down")
 
-    monkeypatch.setattr(notices.send_notification_task, "delay", down)
+    monkeypatch.setattr(notices.send_notification_task, "apply_async", down)
     response = _send(office, _ready(), ["email"], django_capture_on_commit_callbacks)
     assert response.status_code == 202
     notification = CustomerNotification.objects.get(pk=response.json()["results"]["email"]["notification_id"])
@@ -655,3 +675,20 @@ def test_no_contact_and_no_text_end_up_in_the_audit_or_the_notices(monkeypatch, 
     assert requested.payload["ticket_id"] == ticket.id
     assert requested.payload["channels"] == ["email", "sms"] and requested.payload["statuses"] == {"email": "queued", "sms": "queued"}
     assert requested.actor is not None
+
+
+def test_a_copy_with_the_outbound_messages_off_sends_nothing(office, sms, settings, monkeypatch, django_capture_on_commit_callbacks):
+    # docs/go-live.md §3: a restored copy holds the real contacts and the real SMTP/SMS settings
+    settings.OUTBOUND_MESSAGES_ENABLED = False
+    monkeypatch.setattr(notices, "get_connection", lambda **kwargs: pytest.fail("SMTP contacted"))
+    _enable()
+    results = _send(office, _ready(), ["email", "sms"], django_capture_on_commit_callbacks).json()["results"]
+    for channel in ("email", "sms"):
+        notification = CustomerNotification.objects.get(pk=results[channel]["notification_id"])
+        assert (notification.status, notification.error_code) == ("failed", "channel_disabled")
+    assert mail.outbox == [] and sms.calls == []
+
+    settings.OUTBOUND_MESSAGES_ENABLED = True  # the same request on the live stack leaves
+    result = _send(office, _ready(), ["sms"], django_capture_on_commit_callbacks).json()["results"]["sms"]
+    assert CustomerNotification.objects.get(pk=result["notification_id"]).status == "sent"
+    assert len(sms.calls) == 1

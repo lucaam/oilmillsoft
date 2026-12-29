@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { EuiProvider } from '@elastic/eui'
+import UiProvider from '../../ui/UiProvider'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import undoStore from '../../lib/undoStore'
 import i18n from '../../i18n'
@@ -25,7 +25,7 @@ const setWidth = (width) => Object.defineProperty(window, 'innerWidth', { config
 const initialWidth = window.innerWidth
 
 function renderButton(currentPage = 'customers') {
-  return render(<EuiProvider colorMode="light"><UndoButton currentPage={currentPage} /></EuiProvider>)
+  return render(<UiProvider env="test"><UndoButton currentPage={currentPage} /></UiProvider>)
 }
 
 const okResponse = () => ({ ok: true, status: 200, json: async () => ({}) })
@@ -109,7 +109,7 @@ describe('UndoButton', () => {
     expect(undoStore.getLastAction()?.description).toBe('second')
   })
 
-  it('says what it undoes in the button, and is disabled with nothing to undo', () => {
+  it('says what it undoes in the button, and is disabled with nothing to undo', async () => {
     renderButton()
     const button = screen.getByTestId('undo-button')
     expect(button).toBeDisabled()
@@ -117,7 +117,9 @@ describe('UndoButton', () => {
     act(() => undoStore.setLastAction(action()))
     expect(button).toBeEnabled()
     expect(button).toHaveTextContent('Annulla: Ripristina cliente C0001')
-    expect(button.parentElement).toHaveClass('euiToolTipAnchor') // with a mouse, the full text on hover
+    // with a mouse, the whole text on hover (the label may be cut)
+    fireEvent.mouseEnter(button.parentElement)
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('Annulla: Ripristina cliente C0001')
   })
 
   it('is disabled offline and says so', () => {
@@ -211,14 +213,15 @@ describe('UndoButton', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1)
   })
 
-  it('in touch mode has no tooltip-only information and 48 px targets', () => {
+  it('in touch mode has no tooltip-only information', () => {
     act(() => writeTouchMode('on'))
     act(() => undoStore.setLastAction(action()))
     renderButton()
     const button = screen.getByTestId('undo-button')
     expect(button).toHaveTextContent('Annulla: Ripristina cliente C0001')
-    expect(button.parentElement).not.toHaveClass('euiToolTipAnchor')
-    expect(window.getComputedStyle(button).minHeight).toBe('48px')
+    // no hover on a touch screen: nothing is said only in a tooltip (the 48 px targets are E2E's)
+    fireEvent.mouseEnter(button)
+    expect(screen.queryByRole('tooltip')).not.toBeInTheDocument()
   })
 
   it('in touch mode undoes with one tap when the description fits', async () => {
@@ -242,7 +245,7 @@ describe('UndoButton', () => {
     renderButton()
     const button = screen.getByTestId('undo-button')
     // jsdom lays nothing out: the label as the browser measures it, cut by the ellipsis
-    const text = button.querySelector('.euiButtonEmpty__text')
+    const text = screen.getByTestId('undo-label')
     Object.defineProperty(text, 'scrollWidth', { configurable: true, value: 420 })
     Object.defineProperty(text, 'clientWidth', { configurable: true, value: 210 })
     fireEvent.click(button)

@@ -3,7 +3,7 @@ const { loginAs } = require('./authHelper')
 
 // Wave H foundations (parere-ondata-h.md §0, with the orchestrator's decisions at the top): the five
 // new menu entries with their placeholder pages, by role (WH-P, WH-C, WH-B, WH-E and WH-R fill them
-// in), each next to the entry it relates to; the five new sections of "Regole amministrative",
+// in), each in its menu section after the entry it relates to; the five new sections of "Regole amministrative",
 // each holding the panel of its package (empty until the package fills it in). The plant section
 // (WH-I, optional) stays hidden until WH-I. The pages are for the staff; the bookings for the
 // tablet too; the forklift and the viewer are denied them all.
@@ -18,15 +18,15 @@ const COOPERATIVE = /^(Soci|Members)$/
 const BOOKINGS = /^(Prenotazioni|Bookings)$/
 const PRODUCTS = /^(Prodotto finito|Finished products)$/
 const RETAIL = /^(Banco|Counter)$/
-// [menu label, path, placeholder, the entry it follows in the menu]: one line each, as each
-// package replaces its own placeholder with the root of its page
+// [menu label, path, placeholder, the entry it follows in its menu section]: one line each, as
+// each package replaces its own placeholder with the root of its page
 const PAGES = [
   // WH-P, WH-C, WH-E and WH-B filled their pages in (purchases.spec.js, cooperative.spec.js, products.spec.js,
   // bookings.spec.js): their roots
-  [PURCHASES, '/purchases', 'purchases-page', /^(Clienti|Customers)$/],
+  [PURCHASES, '/purchases', 'purchases-page', /^(Autoconsumo|Self-use)$/],
   [COOPERATIVE, '/cooperative', 'cooperative-page', PURCHASES],
   [PRODUCTS, '/products', 'products-page', /^(Confezionamento|Bottling)$/],
-  [BOOKINGS, '/bookings', 'bookings-page', /^(Coda Attiva|Active Queue)$/],
+  [BOOKINGS, '/bookings', 'bookings-page', /^(Coda|Queue)$/],
   // WH-R filled the counter in (retail.spec.js): its root, with the page title
   [RETAIL, '/retail', 'retail-page', /^(Fatture elettroniche|E-invoices)$/],
 ]

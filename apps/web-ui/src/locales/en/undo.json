@@ -1,0 +1,18 @@
+{
+  "undo": {
+    "label_offline_short": "Undo: offline",
+    "offline_short": "Discard pending ones from the panel",
+    "label": "Undo",
+    "label_action": "Undo: {{description}}",
+    "label_offline": "Undo: not available offline",
+    "title": "Undo last action",
+    "undoing": "Undoing…",
+    "nothing": "Nothing to undo.",
+    "offline": "Without a network nothing can be undone. An operation still waiting is discarded from the pending operations panel.",
+    "confirm": "Undo this action",
+    "done": "Action undone",
+    "generic": "the last operation",
+    "failed": "The undo failed.",
+    "stale": "Undo discarded: someone else changed the data after your action."
+  }
+}

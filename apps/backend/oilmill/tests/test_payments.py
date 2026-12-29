@@ -102,8 +102,10 @@ def test_ac12_cash_split_over_two_partite_asks_a_confirmation_with_a_note(office
     assert asked.status_code == 409
     data = asked.json()
     assert data["code"] == "confirmation_required"
+    today = timezone.localdate()
     assert data["warnings"] == [{"code": "cash_split_suspect", "severity": "warning", "total": "5500.00", "limit": "5000.00",
-                                 "window_days": 7}]
+                                 "window_days": 7, "window_from": (today - timedelta(days=7)).isoformat(),
+                                 "window_to": (today + timedelta(days=7)).isoformat()}]
     assert Payment.objects.count() == 1
 
     no_note = pay(office, customer, "2500.00", acknowledge=["cash_split_suspect"], **body)
@@ -113,6 +115,27 @@ def test_ac12_cash_split_over_two_partite_asks_a_confirmation_with_a_note(office
     assert confirmed.status_code == 201
     event = AuditEvent.objects.filter(event_type="payment.recorded").latest("id")
     assert event.payload["acknowledged"] == ["cash_split_suspect"] and event.actor == office.user
+
+
+def test_ac12_the_cash_window_runs_before_and_after_the_day_of_the_payment(office):
+    customer = CustomerFactory()
+    today = timezone.localdate()
+    PaymentFactory(customer=customer, amount=D("3000.00"), received_on=today + timedelta(days=7))  # recorded ahead
+    asked = pay(office, customer, "2500.00")
+    assert (asked.status_code, asked.json()["code"]) == (409, "confirmation_required")
+    (warning,) = asked.json()["warnings"]
+    assert (warning["window_from"], warning["window_to"]) == ((today - timedelta(days=7)).isoformat(),
+                                                              (today + timedelta(days=7)).isoformat())
+
+
+def test_the_payments_list_has_the_standard_pagination(office):
+    customer = CustomerFactory()
+    for _ in range(3):
+        PaymentFactory(customer=customer, method="pos")
+    body = office.get("/api/v1/payments/", {"customer_id": customer.id, "page": 2, "page_size": 2}).json()
+    assert sorted(body) == ["count", "next", "previous", "results"]
+    assert (body["count"], len(body["results"]), body["next"]) == (3, 1, None)
+    assert body["previous"] == f"http://testserver/api/v1/payments/?customer_id={customer.id}&page_size=2"
 
 
 def test_ac12_cash_outside_the_window_is_not_suspect(office):
@@ -135,7 +158,9 @@ def test_ac12_the_customers_cash_sales_of_by_products_count_in_the_window(office
     asked = pay(office, customer, "2400.00")
     assert (asked.status_code, asked.json()["code"]) == (409, "confirmation_required")
     assert asked.json()["warnings"] == [{"code": "cash_split_suspect", "severity": "warning", "total": "5000.00",
-                                         "limit": "5000.00", "window_days": 7}]
+                                         "limit": "5000.00", "window_days": 7,
+                                         "window_from": (today - timedelta(days=7)).isoformat(),
+                                         "window_to": (today + timedelta(days=7)).isoformat()}]
     assert not Payment.objects.exists()
     assert pay(office, customer, "2399.99").status_code == 201
 

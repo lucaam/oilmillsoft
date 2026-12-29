@@ -1,16 +1,5 @@
-"""PIN of the delivery receipt and key of the customer portal (F4, F5;
-docs/specs/fase-2-funzioni-competitor.md).
-
-- ``issue_pin(link)``: a new random 6-digit PIN for the weighing's public link. Only its hash
-  is stored (``make_password``), the previous PIN stops working and the unlock attempt
-  counters restart. The caller prints it on the customer copy; it is never logged, audited or
-  stored in clear.
-- ``check_pin(link, pin)``: the PIN against the stored hash (constant time). Counting the
-  wrong attempts (``unlock_failures``, shared with the birth-date unlock) is the portal's job.
-- ``portal_key(link)`` / ``verify_portal_key(link, key)``: what the portal gets after a
-  correct PIN. A TimestampSigner value with its own salt over the link (id and token) and the
-  PIN (issue time and hash), valid PORTAL_KEY_MAX_AGE: a new PIN (a reprint) or a reissued
-  link (``PublicLink.reissue``) invalidates every key given before.
+"""The receipt's PIN and the portal key: only the PIN's hash is stored, and a new PIN (a reprint) or a
+reissued link ends the previous PIN and every key given for it. The PIN is never logged or audited.
 """
 
 import hashlib
@@ -83,3 +72,19 @@ def verify_portal_key(link, key) -> bool:
     except signing.BadSignature:  # SignatureExpired included
         return False
     return constant_time_compare(value, _fingerprint(link))
+
+
+def customer_changed(weighing, previous_customer_id, *, actor):
+    """The weighing passed from a customer to another: its link is reissued, so the QR and the PIN
+    printed for the previous customer no longer open the new one's partita (caller holds the weighing).
+    True when a link was reissued: the copy printed for the customer must be printed again."""
+    from . import audit
+
+    if previous_customer_id is None or previous_customer_id == weighing.customer_id:
+        return False
+    link = PublicLink.objects.select_for_update().filter(weighing=weighing).first()
+    if link is None:
+        return False
+    link.reissue()
+    audit.record("public_link.reissued", {"weighing_id": weighing.pk, "cause": "customer_changed"}, actor=actor, target=link)
+    return True

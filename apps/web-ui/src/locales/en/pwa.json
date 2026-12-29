@@ -1,0 +1,52 @@
+{
+  "pwa": {
+    "update": {
+      "title": "New version available",
+      "apply": "Update",
+      "sending": "Sending…"
+    },
+    "install": {
+      "action": "Install app",
+      "ios_title": "Install OilMill",
+      "ios_share": "Tap Share in the Safari toolbar.",
+      "ios_add": "Choose Add to Home Screen."
+    },
+    "push": {
+      "title": "Notifications on this device",
+      "loading": "Checking…",
+      "status": {
+        "on": "On for this device.",
+        "off": "Off for this device.",
+        "insecure": "A secure connection (HTTPS) is required.",
+        "ios_not_installed": "Add OilMill to the Home Screen and open it from there.",
+        "unsupported": "This browser cannot receive push notifications.",
+        "server_disabled": "Push notifications are not enabled on the server.",
+        "denied": "Blocked in the browser: allow them in the site settings."
+      },
+      "enable": "Turn on",
+      "disable": "Turn off",
+      "test": "Send test",
+      "enabled": "Notifications on for this device",
+      "disabled": "Notifications off for this device",
+      "permission_not_granted": "Permission not granted: notifications stay off.",
+      "test_sent": "Test notification sent",
+      "test_not_sent": "The test notification was not sent. Turn notifications off and on again.",
+      "errors": {
+        "push_endpoint_not_allowed": "This browser's push service is not among those the server allows.",
+        "push_subscription_invalid": "The browser returned an invalid subscription. Try again.",
+        "push_subscription_conflict": "This device is registered by another user: turn notifications on again.",
+        "push_no_subscription": "The server does not know this device: turn notifications off and on again.",
+        "push_not_configured": "Push notifications are not configured on the server.",
+        "forbidden": "Your role does not receive push notifications.",
+        "throttled": "Too many requests in a row. Try again in a minute.",
+        "failed": "The notification action failed. Try again."
+      }
+    },
+    "prompt": {
+      "title": "Notifications on this device",
+      "text": "Get OilMill alerts even when the app is closed.",
+      "enable": "Turn on",
+      "dismiss": "Not now"
+    }
+  }
+}

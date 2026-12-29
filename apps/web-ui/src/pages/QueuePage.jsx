@@ -1,37 +1,18 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import {
-  EuiBadge,
-  EuiButton,
-  EuiButtonEmpty,
-  EuiCallOut,
-  EuiFieldSearch,
-  EuiFilterButton,
-  EuiFilterGroup,
-  EuiFlexGroup,
-  EuiFlexItem,
-  EuiHealth,
-  EuiPageTemplate,
-  EuiPanel,
-  EuiSkeletonText,
-  EuiSkeletonTitle,
-  EuiSpacer,
-  EuiText,
-} from '@elastic/eui'
+import { Badge, Button, Group, Paper, SimpleGrid, Skeleton, Stack, Text, TextInput } from '@mantine/core'
+import { IconCirclePlus, IconPlayerPlay, IconRefresh, IconSearch } from '@tabler/icons-react'
 import { can } from '../capabilities'
 import undoStore from '../lib/undoStore'
 import { apiFetch, describeError, errorCodeMessage } from '../lib/api'
 import { formatTime } from '../lib/format'
-import useDialog from '../hooks/useDialog'
-import useLayoutMode, { TOUCH_TARGET } from '../hooks/useLayoutMode'
+import { ConfirmModal, ErrorAlert, Page, StatusBadge, notify } from '../ui'
 import { useNotificationContext } from '../notifications/NotificationProvider'
 import { useConnectivity } from '../offline/ConnectivityProvider'
 import OnlineOnly from '../offline/OnlineOnly'
 import { getOutbox } from '../offline/runtime'
 import { recall } from '../offline/sessionCache'
 import { useOfflineOperation } from '../offline/useOfflineOperation'
-// Phase 2 slots of the page (fase-2-funzioni-competitor.md §5.5, fase-2-pagamenti-e-limiti.md
-// §2.8 and R1); the card's own slots are mounted in pages/queue/TicketCard.jsx.
 import QueueNoticeToolbar from '../features/notifications/QueueNoticeToolbar'
 import usePickupGuard from '../features/credits/usePickupGuard'
 import useMillingStartGuard from '../features/compliance/useMillingStartGuard'
@@ -46,14 +27,15 @@ import QueueBoard from './queue/QueueBoard'
 import useQueueData from './queue/useQueueData'
 import { LANES, advancePreview, capacityOf, dueState, groupByLane, isDecimalText, matchesSearch, suggestionKey } from './queue/queueModel'
 
-// Device keys of the old page: the per-device archive (decision UX-3, the server's archive
-// stays) and the "large buttons" switch (the touch mode of the shell replaced it).
+// Device keys of the old page: the per-device archive (the server's archive replaced it) and the
+// "large buttons" switch (the touch mode of the shell replaced it).
 const LEGACY_KEYS = ['oilmill.archivedQueueTickets', 'oilmill-queue-large-buttons']
 const TICK_MS = 30_000
 // how long the card a notification points to stays highlighted (as the weighings' rows)
 const FOCUS_MS = 6000
-const SEARCH = { minWidth: '12rem' }
-const TOUCH_SEARCH = { ...SEARCH, '.euiFormControlLayout, .euiFieldSearch': { height: 48 } }
+// a toast of the queue by the colour its outcome had
+const TOASTS = { success: notify.success, warning: notify.warning, primary: notify.info }
+const toast = ({ title, text, color }) => (TOASTS[color] ?? notify.info)(title, text)
 
 // A feature's guard before a transition: { proceed, body }. A guard that fails never blocks.
 async function askGuard(guard, ticket) {
@@ -78,8 +60,7 @@ async function askAfterRefusal(onRefused, ticket, response) {
     return null
   }
 }
-// the guard's refusals a reason may overcome: the fascicolo, and the legal threshold not
-// configured (domain review A6)
+// the guard's refusals a reason may overcome: the fascicolo, and the legal threshold not configured
 const START_REFUSALS = new Set(['fascicolo_required', 'threshold_missing'])
 const isStartRefusal = (error) => error?.status === 409 && START_REFUSALS.has(error?.code)
 const refusalCode = (ticket) => {
@@ -93,15 +74,11 @@ const REFUSAL_LINGER_MS = 2000
 
 const oilParams = (oil) => (oil ? (oil.unit === 'kg' ? { oilKg: oil.value } : { oilLiters: oil.value }) : {})
 const oilBody = (oil) => (oil ? (oil.unit === 'kg' ? { oil_kg: oil.value } : { oil_liters: oil.value }) : {})
-// The milling destination of "Completa" (ADM-2 MillingDestinationField): only the fields the
-// slot filled, so with no choice the request stays as before Phase 2.
+// The milling destination of "Completa": only the fields chosen, none without a choice.
 const destinationBody = (destination) => Object.fromEntries(
   ['destination', 'tank_id'].filter((key) => destination?.[key] != null && destination[key] !== '').map((key) => [key, destination[key]]),
 )
-// refusals about the destination, shown on its field (§4.4: 400 tank_required; 409
-// tank_retired, tank_capacity_exceeded, stock_negative, tank_multiple_owners, and
-// tank_mixed_origin under the confirm policy: a completion has no confirmation)
-// WH-P: an own partita's tank of the mill (400 tank_required, invalid_tank, invalid_destination)
+// refusals about the destination (also an own partita's tank of the mill), shown on its field
 const DESTINATION_ERRORS = new Set([
   'tank_required', 'tank_retired', 'tank_capacity_exceeded', 'stock_negative', 'tank_multiple_owners', 'tank_mixed_origin', 'invalid_tank',
   'invalid_destination',
@@ -116,31 +93,27 @@ function previousOil(batch) {
   return { oil_liters: '0' }
 }
 
-// The queue (docs/specs/fase-2-ux-offline.md §2.2): a board of four lanes with one primary
-// action per card, "Aggiungi partita" in a flyout, the server's archive in its own tab. Every
-// operation of §3.1 that works offline goes through submit() (offline/operations.js): an answer
-// registers the single undo of the header, an operation waiting on this device shows on its
-// card, a conflict opens the ConflictModal. Deletions and "Avanza…" are online only. Errors
-// show on the card that caused them; the page's callout is only for a board that did not load.
+// The queue: a board of four lanes with one primary action per card, "Aggiungi partita" in a
+// side panel, the server's archive in its own tab. Every operation that works offline goes
+// through submit() (offline/operations.js): an answer registers the single undo of the header,
+// an operation waiting on this device shows on its card, a conflict opens the ConflictModal.
+// Removals and "Avanza…" are online only. Errors show on the card that caused them; the page's
+// error is only for a board that did not load.
 export default function QueuePage({ user }) {
   const { t } = useTranslation()
-  const { confirm, dialog } = useDialog()
-  const { addToast, focusTarget, clearFocusTarget } = useNotificationContext()
+  const { focusTarget, clearFocusTarget } = useNotificationContext()
   const { realtime, resolveConflict } = useConnectivity()
   const { submit } = useOfflineOperation()
-  const { touch } = useLayoutMode()
   // asked before the transitions to "collected" and "milling" (they render their own warnings)
-  // §2.8 usePickupGuard({ user }) -> { beforePickup(ticket), afterPickup(ticket, response), element }
   const pickupGuard = usePickupGuard({ user })
-  // ADM-1 useMillingStartGuard({ user }) -> { beforeStart(ticket) -> { proceed, body },
-  // onStartRefused(ticket, response) -> { retry, body }, element }: on a 409 fascicolo_required
-  // the page asks it, and with `retry` sends the start again with `body` (the override reason)
+  // before a start, and again on a 409 fascicolo_required: with `retry` the start goes again
+  // with the guard's body (the override reason)
   const millingStartGuard = useMillingStartGuard({ user })
   const data = useQueueData({ user })
   const canManage = can(user, 'queue.manage')
-  const target = touch ? TOUCH_TARGET : undefined
 
   const [tab, setTab] = useState('board')
+  const [removing, setRemoving] = useState(null)
   const [search, setSearch] = useState('')
   const [chip, setChip] = useState(null)
   const [errors, setErrors] = useState({})
@@ -197,9 +170,9 @@ export default function QueuePage({ user }) {
     return () => window.clearTimeout(timer)
   }, [startRefusal, refusalLingers])
 
-  // A staff notification about a partita (features/notifications/staffEvents.js, focus target
-  // { type: 'queue', id }): the board shows it (filters reset, its lane open), highlights its
-  // card and scrolls to it. A partita no longer on the board (archived, removed) is only cleared.
+  // A staff notification about a partita (focus target { type: 'queue', id }): the board shows
+  // it (filters reset, its lane open), highlights its card and scrolls to it. A partita no longer
+  // on the board (archived, removed) is only cleared.
   const focusId = focusTarget?.type === 'queue' && Number.isInteger(focusTarget.id) ? focusTarget.id : null
   let focusState = null
   if (focusId !== null) {
@@ -229,12 +202,10 @@ export default function QueuePage({ user }) {
     }
   }, [focusId, focusState, clearFocusTarget])
 
-  // a refusal: the queue's stable codes, then the stock's (ADM-2: tank_capacity_exceeded,
-  // stock_negative...), else the server's message
+  // a refusal: the queue's stable codes, then the stock's, else the server's message
   const errorText = (err, fallbackKey) => errorCodeMessage(err?.code) ?? codeText(t, err?.code, ['stock.errors'], err?.data)
     ?? describeError(err, t(fallbackKey))
-  // the stock warnings of a completion (set-status, advance-queue: tank_multiple_owners...),
-  // "#9: …" for the advance, which names the partita of each
+  // the stock warnings of a completion, "#9: …" for the advance, which names the partita of each
   const warningsText = (warnings, numberOf = null) => (warnings || []).map((warning) => {
     const text = warningText(t, warning)
     const number = numberOf?.(warning.ticket_id)
@@ -248,7 +219,10 @@ export default function QueuePage({ user }) {
     return next
   })
 
-  // The undo of the header, only after the server accepted (and applied) the operation.
+  // The undo of the header, only after the server accepted (and applied) the operation. A new
+  // operation drops the undo of the one before as it starts: while it is on its way "Annulla"
+  // would undo the older action, not this one.
+  const startUndoable = () => undoStore.suspend()
   const registerUndo = (type, eventId, description) => {
     if (!eventId) return
     undoStore.setLastAction({ type, page: 'queue', description, undo: { endpoint: '/queue-tickets/undo/', method: 'POST', body: { event_id: Number(eventId) } } })
@@ -258,11 +232,13 @@ export default function QueuePage({ user }) {
   const runOnCard = async (ticket, operation) => {
     if (inFlight.current) return null
     inFlight.current = true
+    const restoreUndo = startUndoable()
     setBusyId(ticket.id)
     setError(ticket.id, null)
     try {
       return await operation()
     } finally {
+      restoreUndo()
       inFlight.current = false
       setBusyId(null)
     }
@@ -279,8 +255,8 @@ export default function QueuePage({ user }) {
       ...oilParams(oil),
       ...(extra && Object.keys(extra).length > 0 ? { extra } : {}),
     }, { user })
-    // a completion whose oil the policy locks is not undoable (domain review A4): its oil changes
-    // through the formal correction only
+    // a completion whose oil the policy locks is not undoable: its oil changes through the formal
+    // correction only
     if (result?.ok && !result.alreadyApplied && result.data?.undoable !== false) {
       registerUndo('status_change', result.data?.event_id, t('queue.undo_status', { number: ticket.queue_number, status: t(`queue.status.${ticket.status}`) }))
     }
@@ -291,9 +267,8 @@ export default function QueuePage({ user }) {
   const move = (ticket, status) => runOnCard(ticket, async () => {
     try {
       if (status === 'milling') {
-        // ADM-1: starting the milling of a customer without a fascicolo may need a reason. The
-        // guard asks before, and again when the server refuses (409 fascicolo_required); the
-        // partita stays in the queue when the operator gives up or the policy blocks.
+        // a customer without a fascicolo may need a reason: the guard asks before, and again when
+        // the server refuses; the partita stays queued when the operator gives up
         const { proceed, body } = await askGuard(millingStartGuard.beforeStart, ticket)
         if (!proceed) return null
         let extra = body
@@ -303,11 +278,10 @@ export default function QueuePage({ user }) {
           for (let attempt = 0; ; attempt += 1) {
             try {
               const started = await transition(ticket, status, { extra })
-              // the start went ahead with warnings (A1: a molenda in the price list of a producer
-              // without a fascicolo; the guard's warn policy...)
+              // the start went ahead with warnings (a molenda of a producer without a fascicolo...)
               const startWarnings = started?.ok ? started.data?.warnings || [] : []
               if (startWarnings.length > 0) {
-                addToast({
+                toast({
                   title: t('queue.board.started_warnings', { number: ticket.queue_number }),
                   text: warningsText(startWarnings),
                   color: warningsColor(startWarnings),
@@ -327,7 +301,7 @@ export default function QueuePage({ user }) {
         }
       }
       if (status === 'collected') {
-        // §2.8: the pickup with an open balance warns, and never blocks (decision P-3)
+        // the pickup with an open balance warns, and never blocks
         const { proceed } = await askGuard(pickupGuard.beforePickup, ticket)
         if (!proceed) return null
         const result = await transition(ticket, status)
@@ -347,9 +321,8 @@ export default function QueuePage({ user }) {
     }
   })
 
-  const remove = async (ticket) => {
-    if (!(await confirm(t('queue.remove_confirm'), { title: t('queue.remove_title'), confirmText: t('queue.remove'), danger: true }))) return
-    await runOnCard(ticket, async () => {
+  // after the confirmation: a refusal shows on the card, as any other
+  const remove = (ticket) => runOnCard(ticket, async () => {
       try {
         const answer = await apiFetch(`/queue-tickets/${ticket.id}/remove/`, { method: 'POST' })
         registerUndo('remove', answer?.event_id, t('queue.undo_remove', { number: ticket.queue_number }))
@@ -359,7 +332,6 @@ export default function QueuePage({ user }) {
         data.reload()
       }
     })
-  }
 
   const onCardAction = (kind, ticket, extra) => {
     if (kind === 'move') return move(ticket, extra)
@@ -369,7 +341,7 @@ export default function QueuePage({ user }) {
       setOilDialog({ mode: kind === 'complete' ? 'complete' : 'edit', ticketId: ticket.id })
       return null
     }
-    if (kind === 'remove') return remove(ticket)
+    if (kind === 'remove') return setRemoving(ticket)
     if (kind === 'weighings') return setWeighingsOf(ticket)
     if (kind === 'resolve') return resolveConflict(ticket.sync?.opId)
     if (kind === 'retry-op' && ticket.sync?.opId) return getOutbox().retry(ticket.sync.opId).then(() => getOutbox().flush({ resetBackoff: true }))
@@ -391,7 +363,7 @@ export default function QueuePage({ user }) {
         const result = await transition(ticket, 'completed', { oil, extra: destinationBody(destination) })
         const warnings = result?.ok ? result.data?.warnings || [] : []
         if (warnings.length > 0) {
-          addToast({
+          toast({
             title: t('queue.board.completed_warnings', { number: ticket.queue_number }),
             text: warningsText(warnings),
             color: warningsColor(warnings),
@@ -420,14 +392,14 @@ export default function QueuePage({ user }) {
         if (result) setOilDialog(null)
       }
     } catch (err) {
-      // A4: the oil locked after the completion changes only through the formal correction, which
+      // the oil locked after the completion changes only through the formal correction, which
       // opens with the value typed here (for who may correct it)
       if (oilDialog.mode === 'edit' && err?.code === 'oil_locked' && can(user, 'oil.correct')) {
         setOilDialog(null)
         setCorrection({ ticketId: ticket.id, initial: oil ? { unit: oil.unit === 'kg' ? 'kg' : 'l', value: String(oil.value) } : null })
         return
       }
-      // the oil of a completed T0B milling moves its tank too (ADM-2): its refusals say so
+      // the oil of a completed T0B milling moves its tank too: its refusals say so
       const message = (oilDialog.mode === 'edit' ? codeText(t, err?.code, ['queue.board.oil_refusals'], err?.data) : null)
         ?? errorText(err, oilDialog.mode === 'complete' ? 'queue.status_failed' : 'queue.liters_save_failed')
       if (oilDialog.mode === 'complete' && DESTINATION_ERRORS.has(err?.code)) setDestinationError(message)
@@ -457,7 +429,7 @@ export default function QueuePage({ user }) {
     try {
       const answer = await apiFetch('/queue-tickets/advance-queue/', {
         method: 'POST',
-        // the destination (ADM-2) of the partita it completes, in the same body as its oil
+        // the destination of the partita it completes, in the same body as its oil
         body: { expected_completed_id: completed ? completed.id : null, ...oilBody(oil), ...(completed ? destinationBody(destination) : {}) },
       })
       const numberOf = (ticketId) => data.tickets.find((item) => item.id === ticketId)?.queue_number
@@ -471,7 +443,7 @@ export default function QueuePage({ user }) {
         if (started.length > 0) title = t('queue.board.advance_started', { numbers: started.map((value) => `#${value}`).join(', ') })
         else if (answer?.completed_id) title = t('queue.advance_completed', { queue: answer.completed_queue_number })
         const warnings = answer?.warnings || []
-        addToast({
+        toast({
           title,
           ...(warnings.length > 0 ? { text: warningsText(warnings, numberOf) } : {}),
           color: warnings.length > 0 ? warningsColor(warnings) : (started.length > 0 || answer?.completed_id ? 'success' : 'primary'),
@@ -503,6 +475,7 @@ export default function QueuePage({ user }) {
     if (suggestionBusy) return
     setSuggestionBusy(key)
     setSuggestionErrors((previous) => ({ ...previous, [key]: null }))
+    const restoreUndo = startUndoable()
     try {
       const result = await submit('queue.enqueue_weighings', {
         customerId: Number(suggestion.customer_id),
@@ -512,7 +485,7 @@ export default function QueuePage({ user }) {
       }, { user })
       if (!result) return
       if (result.ok && result.alreadyApplied && result.data?.queue_number) {
-        addToast({ title: t('queue.board.already_enqueued', { number: result.data.queue_number }), color: 'primary' })
+        notify.info(t('queue.board.already_enqueued', { number: result.data.queue_number }))
       } else if (result.ok) {
         registerUndo('enqueue', result.data?.event_id, t('queue.undo_enqueue', { number: result.data?.queue_number }))
       }
@@ -521,6 +494,7 @@ export default function QueuePage({ user }) {
     } catch (err) {
       setSuggestionErrors((previous) => ({ ...previous, [key]: errorText(err, 'queue.enqueue_failed') }))
     } finally {
+      restoreUndo()
       setSuggestionBusy(null)
     }
   }
@@ -533,6 +507,7 @@ export default function QueuePage({ user }) {
     }
     setManualBusy(true)
     setManualError(null)
+    const restoreUndo = startUndoable()
     try {
       const result = await submit('queue.enqueue_manual', {
         customerId,
@@ -547,6 +522,7 @@ export default function QueuePage({ user }) {
       setManualError(errorText(err, 'queue.enqueue_failed'))
       return false
     } finally {
+      restoreUndo()
       setManualBusy(false)
     }
   }
@@ -585,136 +561,121 @@ export default function QueuePage({ user }) {
     ? (data.insights?.predictions || []).map((item) => item.estimated_start_at).filter(Boolean).sort()[0] ?? null
     : null
   const description = (
-    <EuiFlexGroup gutterSize="s" alignItems="center" wrap responsive={false} data-test-subj="queue-summary">
+    <Group component="span" gap="xs" align="center" wrap="wrap" data-test-subj="queue-summary">
       {capacity.total !== null && (
-        <EuiFlexItem grow={false}>
-          <EuiBadge color={capacity.full ? 'warning' : 'hollow'} data-test-subj="queue-capacity">
-            {t('queue.board.capacity', { used: capacity.used, total: capacity.total })}
-          </EuiBadge>
-        </EuiFlexItem>
+        <StatusBadge component="span" tone={capacity.full ? 'warning' : 'neutral'} variant={capacity.full ? 'light' : 'outline'} data-test-subj="queue-capacity">
+          {t('queue.board.capacity', { used: capacity.used, total: capacity.total })}
+        </StatusBadge>
       )}
-      {nextStart && <EuiFlexItem grow={false}><EuiText size="s" data-test-subj="queue-next-start">{t('queue.board.next_start', { time: formatTime(nextStart) })}</EuiText></EuiFlexItem>}
-      {data.insightsError && !data.insights && <EuiFlexItem grow={false}><EuiText size="s" color="subdued" data-test-subj="queue-insights-unavailable">{t('queue.board.insights_unavailable')}</EuiText></EuiFlexItem>}
-      {data.fromCache && data.savedAt && <EuiFlexItem grow={false}><EuiBadge color="warning" data-test-subj="queue-stale">{t('queue.board.cached', { time: formatTime(data.savedAt) })}</EuiBadge></EuiFlexItem>}
-      {!data.fromCache && data.loadedAt && <EuiFlexItem grow={false}><EuiText size="s" color="subdued" data-test-subj="queue-updated">{t('queue.board.updated', { time: formatTime(data.loadedAt) })}</EuiText></EuiFlexItem>}
-      {data.refreshError && (
-        <EuiFlexItem grow={false}>
-          <EuiText size="s" color="danger" data-test-subj="queue-refresh-failed">{t('queue.board.refresh_failed')}</EuiText>
-        </EuiFlexItem>
-      )}
-      <EuiFlexItem grow={false}>
-        <EuiHealth color={realtime === 'live' ? 'success' : 'warning'} data-test-subj="queue-realtime">
-          {realtime === 'live' ? t('queue.board.realtime_live') : t('queue.board.realtime_polling')}
-        </EuiHealth>
-      </EuiFlexItem>
-    </EuiFlexGroup>
+      {nextStart && <Text span size="sm" c="var(--mantine-color-text)" data-test-subj="queue-next-start">{t('queue.board.next_start', { time: formatTime(nextStart) })}</Text>}
+      {data.insightsError && !data.insights && <Text span size="sm" c="dimmed" data-test-subj="queue-insights-unavailable">{t('queue.board.insights_unavailable')}</Text>}
+      {data.fromCache && data.savedAt && <StatusBadge component="span" tone="warning" data-test-subj="queue-stale">{t('queue.board.cached', { time: formatTime(data.savedAt) })}</StatusBadge>}
+      {!data.fromCache && data.loadedAt && <Text span size="sm" c="dimmed" data-test-subj="queue-updated">{t('queue.board.updated', { time: formatTime(data.loadedAt) })}</Text>}
+      {data.refreshError && <Text span size="sm" c="red" data-test-subj="queue-refresh-failed">{t('queue.board.refresh_failed')}</Text>}
+      <StatusBadge component="span" variant="dot" tone={realtime === 'live' ? 'success' : 'warning'} data-test-subj="queue-realtime">
+        {realtime === 'live' ? t('queue.board.realtime_live') : t('queue.board.realtime_polling')}
+      </StatusBadge>
+    </Group>
   )
 
-  const rightSideItems = canManage ? [
-    <EuiButton key="add" fill iconType="plusInCircle" size="m" data-test-subj="queue-add-open" onClick={() => setAddOpen(true)} css={target}>
-      {t('queue.board.add_open', { count: visibleSuggestions.length })}
-    </EuiButton>,
-    // online only (§3.1): it depends on the global order and the capacity
-    <OnlineOnly key="advance">
-      <EuiButton iconType="play" size="m" data-test-subj="queue-advance" isLoading={advanceBusy} isDisabled={!data.loadedAt} onClick={openAdvance} css={target}>
-        {t('queue.board.advance_open')}
-      </EuiButton>
-    </OnlineOnly>,
-  ] : undefined
+  const actions = canManage ? (
+    <>
+      {/* online only: it depends on the global order and the capacity */}
+      <OnlineOnly>
+        <Button variant="default" leftSection={<IconPlayerPlay size={18} />} data-test-subj="queue-advance" loading={advanceBusy} disabled={!data.loadedAt} onClick={openAdvance}>
+          {t('queue.board.advance_open')}
+        </Button>
+      </OnlineOnly>
+      <Button leftSection={<IconCirclePlus size={18} />} data-test-subj="queue-add-open" onClick={() => setAddOpen(true)}>
+        {t('queue.board.add_open', { count: visibleSuggestions.length })}
+      </Button>
+    </>
+  ) : null
+
+  const filterChip = (id, label, count) => {
+    const active = chip === id
+    return (
+      <Button
+        radius="xl"
+        variant={active ? 'filled' : 'default'}
+        aria-pressed={active}
+        onClick={() => setChip((current) => (current === id ? null : id))}
+        rightSection={<Badge component="span" size="sm" circle={count < 10} variant={active ? 'white' : 'light'}>{count}</Badge>}
+        data-test-subj={`queue-filter-${id}`}
+      >
+        {label}
+      </Button>
+    )
+  }
 
   let board
   if (data.loading && data.tickets.length === 0) {
     board = (
-      <EuiFlexGroup gutterSize="s" responsive={false} data-test-subj="queue-loading">
+      <SimpleGrid cols={4} spacing="xs" data-test-subj="queue-loading">
         {LANES.map((lane) => (
-          <EuiFlexItem key={lane}>
-            <EuiPanel color="subdued" paddingSize="s" hasShadow={false}>
-              <EuiSkeletonTitle size="xs" />
-              <EuiSpacer size="s" />
-              <EuiSkeletonText lines={4} size="s" />
-            </EuiPanel>
-          </EuiFlexItem>
+          <Paper key={lane} bg="var(--app-page)" p="xs">
+            <Stack gap="xs">
+              <Skeleton height={16} width="50%" />
+              <Skeleton height={64} />
+              <Skeleton height={64} />
+            </Stack>
+          </Paper>
         ))}
-      </EuiFlexGroup>
+      </SimpleGrid>
     )
   } else if (data.error) {
     board = (
-      <EuiCallOut color="danger" iconType="error" title={describeError(data.error, t('queue.load_failed'))} data-test-subj="queue-error">
-        <EuiButton size="s" iconType="refresh" onClick={data.reload} data-test-subj="queue-retry" css={target}>{t('queue.board.retry')}</EuiButton>
-      </EuiCallOut>
+      <ErrorAlert error={data.error} fallback={t('queue.load_failed')} data-test-subj="queue-error">
+        <Button mt="xs" variant="default" leftSection={<IconRefresh size={16} />} onClick={data.reload} data-test-subj="queue-retry">{t('queue.board.retry')}</Button>
+      </ErrorAlert>
     )
   } else {
     board = (
-      <>
-        <EuiFlexGroup gutterSize="s" alignItems="center" wrap responsive={false}>
-          <EuiFlexItem grow={false}>
-            <EuiFilterGroup>
-              <EuiFilterButton
-                isToggle
-                isSelected={chip === 'overdue'}
-                hasActiveFilters={chip === 'overdue'}
-                numFilters={overdueCount}
-                onClick={() => setChip((current) => (current === 'overdue' ? null : 'overdue'))}
-                data-test-subj="queue-filter-overdue"
-                css={target}
-              >
-                {t('queue.board.filter_overdue')}
-              </EuiFilterButton>
-              <EuiFilterButton
-                isToggle
-                isSelected={chip === 'pending'}
-                hasActiveFilters={chip === 'pending'}
-                numFilters={pendingCount}
-                onClick={() => setChip((current) => (current === 'pending' ? null : 'pending'))}
-                data-test-subj="queue-filter-pending"
-                css={target}
-              >
-                {t('queue.board.filter_pending')}
-              </EuiFilterButton>
-            </EuiFilterGroup>
-          </EuiFlexItem>
-          {/* EUI gives the box and its layout a fixed 40 px height: 48 px on touch */}
-          <EuiFlexItem css={touch ? TOUCH_SEARCH : SEARCH}>
-            <EuiFieldSearch
-              fullWidth
-              placeholder={t('queue.board.search_placeholder')}
-              aria-label={t('queue.board.search_placeholder')}
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
-              data-test-subj="queue-search"
-            />
-          </EuiFlexItem>
+      <Stack gap="sm">
+        <Group gap="xs" align="center" wrap="wrap">
+          <Group gap={6} role="group" aria-label={t('queue.board.filters')}>
+            {filterChip('overdue', t('queue.board.filter_overdue'), overdueCount)}
+            {filterChip('pending', t('queue.board.filter_pending'), pendingCount)}
+          </Group>
+          <TextInput
+            flex="1 1 12rem"
+            miw="12rem"
+            leftSection={<IconSearch size={16} />}
+            placeholder={t('queue.board.search_placeholder')}
+            aria-label={t('queue.board.search_placeholder')}
+            inputMode="search"
+            autoComplete="off"
+            value={search}
+            onChange={(event) => setSearch(event.currentTarget.value)}
+            data-test-subj="queue-search"
+          />
           {(search || chip) && (
-            <EuiFlexItem grow={false}>
-              <EuiButtonEmpty size="s" onClick={() => { setSearch(''); setChip(null) }} data-test-subj="queue-filter-reset" css={target}>
-                {t('queue.board.filter_reset')}
-              </EuiButtonEmpty>
-            </EuiFlexItem>
+            <Button variant="subtle" onClick={() => { setSearch(''); setChip(null) }} data-test-subj="queue-filter-reset">
+              {t('queue.board.filter_reset')}
+            </Button>
           )}
-        </EuiFlexGroup>
-        {/* F8 QueueNoticeToolbar { user, onChanged }: "notify every ready partita", a block with its own spacing, or nothing */}
+        </Group>
+        {/* "notify every ready partita": a block of its own, or nothing */}
         <QueueNoticeToolbar user={user} onChanged={data.reload} />
-        <EuiSpacer size="s" />
         <QueueBoard lanes={lanes} capacity={capacity} cardProps={cardProps} focusId={highlightedId} />
-      </>
+      </Stack>
     )
   }
 
   return (
-    <>
-      {dialog}
-      <EuiPageTemplate.Header
-        pageTitle={t('queue.title')}
-        description={description}
-        rightSideItems={rightSideItems}
-        tabs={[
-          { label: t('queue.board.tab_board'), isSelected: tab === 'board', onClick: () => setTab('board'), 'data-test-subj': 'queue-tab-board', css: target },
-          { label: t('queue.board.tab_archive'), isSelected: tab === 'archive', onClick: () => setTab('archive'), 'data-test-subj': 'queue-tab-archive', css: target },
-        ]}
-      />
-      <EuiPageTemplate.Section paddingSize={touch ? 's' : 'm'}>
-        {tab === 'board' ? board : <QueueArchive />}
-      </EuiPageTemplate.Section>
+    <Page
+      title={t('nav.queue')}
+      description={description}
+      actions={actions}
+      tabs={[
+        { value: 'board', label: t('queue.board.tab_board'), 'data-test-subj': 'queue-tab-board' },
+        { value: 'archive', label: t('queue.board.tab_archive'), 'data-test-subj': 'queue-tab-archive' },
+      ]}
+      tab={tab}
+      onTabChange={setTab}
+      help="queue"
+    >
+      {tab === 'board' ? board : <QueueArchive />}
       {addOpen && (
         <AddToQueueFlyout
           suggestions={visibleSuggestions}
@@ -729,6 +690,21 @@ export default function QueuePage({ user }) {
           onRetry={data.reload}
           onClose={() => setAddOpen(false)}
         />
+      )}
+      {removing && (
+        <ConfirmModal
+          title={t('queue.remove_title')}
+          confirmLabel={t('queue.remove')}
+          danger
+          onlineOnly
+          onConfirm={() => {
+            setRemoving(null)
+            remove(removing)
+          }}
+          onClose={() => setRemoving(null)}
+        >
+          {t('queue.remove_confirm')}
+        </ConfirmModal>
       )}
       {oilDialog && dialogTicket && (
         <CompleteDialog
@@ -770,6 +746,6 @@ export default function QueuePage({ user }) {
       )}
       {pickupGuard.element}
       {millingStartGuard.element}
-    </>
+    </Page>
   )
 }

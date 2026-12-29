@@ -1,27 +1,14 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import {
-  EuiButton,
-  EuiButtonEmpty,
-  EuiButtonIcon,
-  EuiCallOut,
-  EuiFieldText,
-  EuiFlexGroup,
-  EuiFlexItem,
-  EuiFormRow,
-  EuiModal,
-  EuiModalBody,
-  EuiModalFooter,
-  EuiModalHeader,
-  EuiModalHeaderTitle,
-  EuiText,
-} from '@elastic/eui'
+import { ActionIcon, Button, Group, Modal, Stack, Text } from '@mantine/core'
+import { IconPencil } from '@tabler/icons-react'
 import { can } from '../../capabilities'
 import { apiFetch } from '../../lib/api'
 import OnlineOnly, { useOnlineOnly } from '../../offline/OnlineOnly'
+import { DecimalInput, ErrorAlert } from '../../ui'
 import { kgText, sianErrorText } from './sianApi'
 
-// The capacity in kg of a tank (ADM-4: the SIAN container registry ANAGSILO asks for it;
+// The capacity in kg of a tank (the SIAN container registry ANAGSILO asks for it;
 // StorageTank.capacity_kg, null when not set), written by the STAFF on the tanks page, never on the
 // tablet's form. A decimal with at most 2 decimals, greater than zero.
 
@@ -56,45 +43,41 @@ function CapacityModal({ tank, onClose, onSaved }) {
     }
   }
   return (
-    <EuiModal onClose={onClose} data-test-subj="sian-tank-capacity-modal">
-      <EuiModalHeader><EuiModalHeaderTitle>{t('sian.tanks.capacity_title', { tank: tank.code })}</EuiModalHeaderTitle></EuiModalHeader>
-      <EuiModalBody>
-        <EuiText size="s"><p>{t('sian.tanks.capacity_help')}</p></EuiText>
-        <EuiFormRow label={t('sian.tanks.capacity_kg')} isInvalid={parsed === undefined} error={parsed === undefined ? t('sian.tanks.capacity_invalid') : undefined}>
-          <EuiFieldText inputMode="decimal" append="kg" value={value} isInvalid={parsed === undefined} onChange={(event) => setValue(event.target.value)}
-            data-test-subj="sian-tank-capacity-input" />
-        </EuiFormRow>
-        {error && <EuiCallOut size="s" color="danger" iconType="error" title={error} data-test-subj="sian-tank-capacity-error" />}
-      </EuiModalBody>
-      <EuiModalFooter>
-        <EuiButtonEmpty onClick={onClose} data-test-subj="sian-tank-capacity-cancel">{t('sian.cancel')}</EuiButtonEmpty>
-        <OnlineOnly>
-          <EuiButton fill isLoading={busy} isDisabled={busy || parsed === undefined || unchanged} onClick={save} data-test-subj="sian-tank-capacity-save">
-            {t('sian.tanks.save')}
-          </EuiButton>
-        </OnlineOnly>
-      </EuiModalFooter>
-    </EuiModal>
+    <Modal opened onClose={onClose} title={t('sian.tanks.capacity_title', { tank: tank.code })} attributes={{ content: { 'data-test-subj': 'sian-tank-capacity-modal' } }}>
+      <Stack gap="sm">
+        <Text size="sm">{t('sian.tanks.capacity_help')}</Text>
+        <DecimalInput label={t('sian.tanks.capacity_kg')} unit="kg" value={value} onChange={setValue}
+          error={parsed === undefined ? t('sian.tanks.capacity_invalid') : undefined} data-test-subj="sian-tank-capacity-input" />
+        <ErrorAlert error={error} data-test-subj="sian-tank-capacity-error" />
+        <Group justify="flex-end" gap="sm">
+          <Button variant="default" onClick={onClose} data-test-subj="sian-tank-capacity-cancel">{t('sian.cancel')}</Button>
+          <OnlineOnly>
+            <Button loading={busy} disabled={busy || parsed === undefined || unchanged} onClick={save} data-test-subj="sian-tank-capacity-save">
+              {t('sian.tanks.save')}
+            </Button>
+          </OnlineOnly>
+        </Group>
+      </Stack>
+    </Modal>
   )
 }
 
 // The cell of the tanks list (`tanks-capacity-kg-<code>`): the capacity in kg and, for the STAFF
 // (can(user, 'sian.edit')), the pencil that changes it (`tanks-capacity-kg-edit`).
-// Props: { tank, user, onSaved(tank) }
 export function TankCapacityKgCell({ tank, user, onSaved }) {
   const { t } = useTranslation()
   const offline = useOnlineOnly()
   const [open, setOpen] = useState(false)
   return (
-    <EuiFlexGroup gutterSize="xs" alignItems="center" justifyContent="flexEnd" responsive={false}>
-      <EuiFlexItem grow={false}><span data-test-subj={`tanks-capacity-kg-${tank.code}`}>{kgText(tank.capacity_kg)}</span></EuiFlexItem>
+    <Group gap={4} justify="flex-end" wrap="nowrap">
+      <span data-test-subj={`tanks-capacity-kg-${tank.code}`}>{kgText(tank.capacity_kg)}</span>
       {can(user, 'sian.edit') && (
-        <EuiFlexItem grow={false}>
-          <EuiButtonIcon iconType="pencil" size="xs" isDisabled={offline.disabled} aria-label={t('sian.tanks.capacity_edit', { tank: tank.code })}
-            onClick={() => setOpen(true)} data-test-subj="tanks-capacity-kg-edit" />
-        </EuiFlexItem>
+        <ActionIcon variant="subtle" size="sm" disabled={offline.disabled} aria-label={t('sian.tanks.capacity_edit', { tank: tank.code })}
+          onClick={() => setOpen(true)} data-test-subj="tanks-capacity-kg-edit">
+          <IconPencil size={14} />
+        </ActionIcon>
       )}
       {open && <CapacityModal tank={tank} onClose={() => setOpen(false)} onSaved={(saved) => { setOpen(false); onSaved?.(saved) }} />}
-    </EuiFlexGroup>
+    </Group>
   )
 }

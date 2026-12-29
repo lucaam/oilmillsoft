@@ -1,40 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import {
-  EuiBadge,
-  EuiButton,
-  EuiButtonEmpty,
-  EuiCallOut,
-  EuiFieldPassword,
-  EuiFieldText,
-  EuiFlexGroup,
-  EuiFlexItem,
-  EuiFlyout,
-  EuiFlyoutBody,
-  EuiFlyoutFooter,
-  EuiFlyoutHeader,
-  EuiForm,
-  EuiFormRow,
-  EuiModal,
-  EuiModalBody,
-  EuiModalFooter,
-  EuiModalHeader,
-  EuiModalHeaderTitle,
-  EuiPageTemplate,
-  EuiRadioGroup,
-  EuiSelect,
-  EuiSpacer,
-  EuiText,
-  EuiTitle,
-} from '@elastic/eui'
+import { Button, Group, Modal, NativeSelect, PasswordInput, Radio, Stack, Text, TextInput } from '@mantine/core'
+import { IconCircleCheck, IconCircleMinus, IconLock, IconPlus, IconTrash, IconUserShield } from '@tabler/icons-react'
 import { can } from '../capabilities'
-import DataTable from '../components/DataTable'
-import useDialog from '../hooks/useDialog'
-import useLayoutMode, { TOUCH_TARGET } from '../hooks/useLayoutMode'
-import { apiFetch, describeError, fetchAll, onResync } from '../lib/api'
+import { ApiError, apiFetch, describeError, fetchAll, onResync } from '../lib/api'
 import undoStore from '../lib/undoStore'
-import { useNotificationContext } from '../notifications/NotificationProvider'
 import OnlineOnly, { useOnlineOnly } from '../offline/OnlineOnly'
+import { ConfirmModal, DataTable, ErrorAlert, FormDrawer, Notice, Page, StatusBadge, notify } from '../ui'
 
 // Roles in the order of the matrix (CLAUDE.md "Ruoli"); the labels are the shared role_* keys.
 export const ROLES = ['superuser', 'admin', 'office', 'tablet', 'forklift', 'viewer']
@@ -48,17 +20,18 @@ const emptyCreate = {
   email: '',
   role: 'viewer',
 }
+const CREATE_FORM_ID = 'create-user-form'
+// the server keeps an account with operations to preserve: it offers to disable it instead
+const KEPT_FOR_HISTORY = 'user_has_regulatory_history'
+const keptForHistory = (error) => error instanceof ApiError && error.code === KEPT_FOR_HISTORY
+const RESET_FORM_ID = 'reset-password-form'
 
-// Users (docs/specs/fase-2-ux-offline.md §2.3, WP8): chips Active / Disabled, filter Role, one
-// primary action per row (Change role, in a modal that names the change before applying it),
-// the rest in ⋯ (reset password, activate or disable, delete) and the bulk delete. Nothing in a
-// row changes an account at the first tap: no select, no clickable badge.
-// User management is never offline (§3.1): those actions are disabled with the reason.
+// Users: chips Active / Disabled, filter Role, one primary action per row (Change role, in a
+// modal that names the change before applying it), the rest in ⋯ (reset password, activate or
+// disable, delete) and the bulk delete. Nothing in a row changes an account at the first tap.
+// User management is never offline: those actions are disabled with the reason.
 export default function UsersPage({ user }) {
   const { t } = useTranslation()
-  const { confirm, alert, dialog } = useDialog()
-  const { addToast } = useNotificationContext()
-  const { touch } = useLayoutMode()
   const offline = useOnlineOnly()
   // an administrator neither sees nor grants the superuser role (the server refuses it too)
   const managesSuperusers = can(user, 'users.manage_superusers')
@@ -77,6 +50,8 @@ export default function UsersPage({ user }) {
   const [resetTarget, setResetTarget] = useState(null)
   const [resetPassword, setResetPassword] = useState('')
   const [resetError, setResetError] = useState('')
+  // { kind: 'disable' | 'delete' | 'keep', target } or { kind: 'bulk', targets, clearSelection } while asking
+  const [confirming, setConfirming] = useState(null)
   const [busy, setBusy] = useState(false)
   const busyRef = useRef(false)
 
@@ -109,6 +84,9 @@ export default function UsersPage({ user }) {
       setBusy(false)
     }
   }
+  const ask = (question) => {
+    if (!busyRef.current) setConfirming(question)
+  }
 
   const isSelf = (target) => target.username === user?.username
   const canManageUser = (target) => managesSuperusers || target.role !== 'superuser'
@@ -138,7 +116,7 @@ export default function UsersPage({ user }) {
         }
         setCreateForm(emptyCreate)
         setShowCreate(false)
-        addToast({ title: t('users.created'), text: data?.username, color: 'success' })
+        notify.success(t('users.created'), data?.username)
         await fetchUsers()
       } catch (err) {
         setCreateError(describeError(err, t('users.create_failed')))
@@ -164,7 +142,7 @@ export default function UsersPage({ user }) {
     try {
       await apiFetch(`/users/${target.id}/update-role/`, { method: 'PATCH', body: { role: nextRole } })
       undoStore.setLastAction({ type: 'user_role_change', page: 'users', description: t('users.undo_role', { username: target.username, role: roleLabel(t, target.role) }), undo: { endpoint: `/users/${target.id}/update-role/`, method: 'PATCH', body: { role: target.role } } })
-      addToast({ title: t('users.role_changed', { username: target.username, role: roleLabel(t, nextRole) }), color: 'success' })
+      notify.success(t('users.role_changed', { username: target.username, role: roleLabel(t, nextRole) }))
       setRoleTarget(null)
       await fetchUsers()
     } catch (err) {
@@ -173,53 +151,70 @@ export default function UsersPage({ user }) {
     }
   })
 
-  const handleToggleActive = (target) => exclusive(async () => {
+  const toggleActive = (target) => exclusive(async () => {
     const activating = !target.is_active
-    if (!activating && !(await confirm(t('users.disable_confirm', { username: target.username }), { title: t('users.disable_title'), confirmText: t('users.disable'), danger: true }))) return
     try {
       await apiFetch(`/users/${target.id}/update-role/`, { method: 'PATCH', body: { is_active: activating } })
       undoStore.setLastAction({ type: 'user_toggle_active', page: 'users', description: t(activating ? 'users.undo_activate' : 'users.undo_disable', { username: target.username }), undo: { endpoint: `/users/${target.id}/update-role/`, method: 'PATCH', body: { is_active: target.is_active } } })
-      addToast({ title: t(activating ? 'users.activated' : 'users.disabled', { username: target.username }), color: 'success' })
+      notify.success(t(activating ? 'users.activated' : 'users.disabled', { username: target.username }))
     } catch (err) {
-      addToast({ title: describeError(err, t('users.request_failed')), color: 'danger' })
+      notify.error(err, t('users.request_failed'))
     } finally {
       await fetchUsers()
     }
   })
+  const handleToggleActive = (target) => (target.is_active ? ask({ kind: 'disable', target }) : toggleActive(target))
 
-  const handleDelete = (target) => exclusive(async () => {
-    if (!(await confirm(t('users.delete_confirm', { username: target.username }), { title: t('users.delete_user_title'), confirmText: t('users.delete'), danger: true }))) return
+  const deleteUser = (target) => exclusive(async () => {
     try {
       // no undo for deletions: a deleted account cannot be recreated without its password
       await apiFetch(`/users/${target.id}/delete/`, { method: 'DELETE' })
-      addToast({ title: t('users.deleted', { username: target.username }), color: 'success' })
+      notify.success(t('users.deleted', { username: target.username }))
     } catch (err) {
-      addToast({ title: describeError(err, t('users.request_failed')), color: 'danger' })
+      if (keptForHistory(err) && target.is_active) setConfirming({ kind: 'keep', target })
+      else if (keptForHistory(err)) notify.info(t('users.codes.user_has_regulatory_history'), target.username)
+      else notify.error(err, t('users.request_failed'))
     } finally {
       await fetchUsers()
     }
   })
 
-  const handleBulkDelete = (selected, clearSelection) => exclusive(async () => {
+  const handleBulkDelete = (selected, clearSelection) => {
+    if (busyRef.current) return
     if (offline.disabled) {
-      addToast({ title: t('users.offline_reason'), color: 'warning' })
+      notify.warning(t('users.offline_reason'))
       return
     }
     const deletable = selected.filter((target) => !isSelf(target) && canManageUser(target))
     if (deletable.length === 0) {
-      await alert(t('users.bulk_none'), { title: t('users.bulk_none_title') })
+      notify.warning(t('users.bulk_none_title'), t('users.bulk_none'))
       return
     }
-    if (!(await confirm(t('users.bulk_confirm', { count: deletable.length }), { title: t('users.bulk_title'), confirmText: t('users.delete'), danger: true }))) return
+    ask({ kind: 'bulk', targets: deletable, clearSelection })
+  }
+
+  const bulkDelete = (deletable, clearSelection) => exclusive(async () => {
     // every deletion is checked: a refused one (the last superuser, one already gone) is reported
     const results = await Promise.allSettled(deletable.map((target) => apiFetch(`/users/${target.id}/delete/`, { method: 'DELETE' })))
-    const failed = results.filter((result) => result.status === 'rejected')
+    const kept = deletable.filter((_target, index) => results[index].status === 'rejected' && keptForHistory(results[index].reason))
+    const failed = results.filter((result) => result.status === 'rejected' && !keptForHistory(result.reason))
+    if (kept.length > 0) {
+      notify.warning(t('users.bulk_keep', { count: kept.length, usernames: kept.map((target) => target.username).join(', ') }))
+    }
     if (failed.length > 0) {
-      addToast({ title: t('users.bulk_failed', { count: failed.length }), text: describeError(failed[0].reason, t('users.request_failed')), color: 'danger' })
+      notify.error(t('users.bulk_failed', { count: failed.length }), null, { message: describeError(failed[0].reason, t('users.request_failed')) })
     }
     clearSelection()
     await fetchUsers()
   })
+
+  const confirmQuestion = () => {
+    const question = confirming
+    setConfirming(null)
+    if (question.kind === 'disable' || question.kind === 'keep') return toggleActive(question.target)
+    if (question.kind === 'delete') return deleteUser(question.target)
+    return bulkDelete(question.targets, question.clearSelection)
+  }
 
   const handleResetPassword = (event) => {
     event.preventDefault()
@@ -227,7 +222,7 @@ export default function UsersPage({ user }) {
       setResetError('')
       try {
         await apiFetch(`/users/${resetTarget.id}/reset-password/`, { method: 'POST', body: { password: resetPassword } })
-        addToast({ title: t('users.password_updated', { username: resetTarget.username }), color: 'success' })
+        notify.success(t('users.password_updated', { username: resetTarget.username }))
         setResetTarget(null)
         setResetPassword('')
       } catch (err) {
@@ -243,21 +238,21 @@ export default function UsersPage({ user }) {
       hideable: false,
       mobileOptions: { header: false, enlarge: true },
       render: (username, target) => (
-        <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false} wrap>
-          <EuiFlexItem grow={false}><strong>{username}</strong></EuiFlexItem>
-          {isSelf(target) && <EuiFlexItem grow={false}><EuiBadge color="hollow" data-test-subj="users-you">{t('users.you')}</EuiBadge></EuiFlexItem>}
-        </EuiFlexGroup>
+        <Group gap="xs" wrap="wrap">
+          <Text fw={600} size="sm">{username}</Text>
+          {isSelf(target) && <StatusBadge variant="outline" data-test-subj="users-you">{t('users.you')}</StatusBadge>}
+        </Group>
       ),
     },
     { id: 'full_name', field: 'full_name', name: t('users.name_col'), render: (value, target) => value || target.email || '—' },
     { id: 'email', field: 'email', name: t('users.email'), defaultHidden: true, render: (value) => value || '—' },
-    { id: 'role', field: 'role_label', name: t('users.role_col'), render: (_value, target) => <EuiBadge color="hollow" data-test-subj="users-role">{target.role_label}</EuiBadge> },
+    { id: 'role', field: 'role_label', name: t('users.role_col'), render: (_value, target) => <Text size="sm" span data-test-subj="users-role">{target.role_label}</Text> },
     {
       id: 'is_active',
       field: 'is_active',
       name: t('users.active_col'),
       render: (value) => (
-        <EuiBadge color={value ? 'success' : 'danger'} data-test-subj="users-status">{value ? t('users.active_label') : t('users.disabled_label')}</EuiBadge>
+        <StatusBadge tone={value ? 'success' : 'danger'} data-test-subj="users-status">{value ? t('users.active_label') : t('users.disabled_label')}</StatusBadge>
       ),
     },
   ]
@@ -267,8 +262,7 @@ export default function UsersPage({ user }) {
     {
       name: t('users.reset_password'),
       description: offlineText ?? t('users.reset_password'),
-      icon: 'lock',
-      type: 'icon',
+      icon: IconLock,
       'data-test-subj': 'users-reset-password',
       enabled: (target) => !offline.disabled && !busy && canManageUser(target),
       onClick: (target) => { setResetTarget(target); setResetPassword(''); setResetError('') },
@@ -276,8 +270,7 @@ export default function UsersPage({ user }) {
     {
       name: t('users.disable'),
       description: offlineText ?? t('users.disable_hint'),
-      icon: 'minusInCircle',
-      type: 'icon',
+      icon: IconCircleMinus,
       'data-test-subj': 'users-deactivate',
       available: (target) => Boolean(target.is_active),
       // the server refuses disabling oneself: never offered
@@ -287,8 +280,7 @@ export default function UsersPage({ user }) {
     {
       name: t('users.activate'),
       description: offlineText ?? t('users.activate_hint'),
-      icon: 'checkInCircleFilled',
-      type: 'icon',
+      icon: IconCircleCheck,
       'data-test-subj': 'users-activate',
       available: (target) => !target.is_active,
       enabled: (target) => !offline.disabled && !busy && canManageUser(target),
@@ -297,18 +289,17 @@ export default function UsersPage({ user }) {
     {
       name: t('users.delete_user_title'),
       description: offlineText ?? t('users.delete_user_title'),
-      icon: 'trash',
-      type: 'icon',
+      icon: IconTrash,
       color: 'danger',
       'data-test-subj': 'users-delete',
       enabled: (target) => !offline.disabled && !busy && !isSelf(target) && canManageUser(target),
-      onClick: handleDelete,
+      onClick: (target) => ask({ kind: 'delete', target }),
     },
   ]
 
   const primaryAction = (target) => ({
     name: t('users.change_role'),
-    icon: 'usersRolesApp',
+    icon: IconUserShield,
     color: 'text',
     // oneself (the server refuses it), a superuser for an administrator, or offline
     isDisabled: offline.disabled || busy || isSelf(target) || !canManageUser(target),
@@ -318,197 +309,190 @@ export default function UsersPage({ user }) {
 
   const closeCreate = () => { setShowCreate(false); setCreateForm(emptyCreate); setCreateError('') }
   const closeReset = () => { setResetTarget(null); setResetPassword(''); setResetError('') }
-  const buttonCss = touch ? TOUCH_TARGET : undefined
   const roleChanged = roleTarget && nextRole && nextRole !== roleTarget.role
+  const setCreate = (field) => (event) => setCreateForm({ ...createForm, [field]: event.currentTarget.value })
 
   return (
-    <>
-      {dialog}
-      <EuiPageTemplate.Header
-        pageTitle={t('users.title')}
-        rightSideItems={[
-          <OnlineOnly key="new">
-            <EuiButton fill iconType="plus" data-test-subj="users-new" size={touch ? 'm' : 's'} css={buttonCss} onClick={() => { setShowCreate(true); setCreateError('') }}>
-              {t('users.new_user')}
-            </EuiButton>
-          </OnlineOnly>,
+    <Page
+      title={t('nav.users')}
+      help="users"
+      actions={(
+        <OnlineOnly>
+          <Button leftSection={<IconPlus size={16} />} onClick={() => { setShowCreate(true); setCreateError('') }} data-test-subj="users-new">
+            {t('users.new_user')}
+          </Button>
+        </OnlineOnly>
+      )}
+    >
+      {offlineText && <Text size="sm" c="dimmed" data-test-subj="users-offline-reason">{offlineText}</Text>}
+      <DataTable
+        tableId="users"
+        urlState
+        loading={loading}
+        error={loadError || undefined}
+        onRetry={fetchUsers}
+        items={items}
+        columns={columns}
+        actions={actions}
+        primaryAction={primaryAction}
+        quickFilters={[
+          { id: 'active', label: t('users.chip_active'), clause: 'is:active' },
+          { id: 'disabled', label: t('users.chip_disabled'), clause: 'is:disabled' },
         ]}
+        filters={[{
+          type: 'field_value_selection',
+          field: 'role',
+          name: t('users.role_col'),
+          multiSelect: false,
+          options: grantableRoles.map((role) => ({ value: role, name: roleLabel(t, role) })),
+        }]}
+        rowHeader="username"
+        caption={t('users.caption')}
+        searchProps={{ placeholder: t('users.search') }}
+        noItemsMessage={t('users.none')}
+        initialSort={{ field: 'username', direction: 'asc' }}
+        rowProps={(target) => ({ 'data-test-subj': `users-row-${target.username}` })}
+        bulkActions={[{ name: t('users.delete_selected'), icon: IconTrash, color: 'danger', 'data-test-subj': 'users-bulk-delete', onClick: handleBulkDelete, disabled: offline.disabled, disabledReason: offline.reason }]}
       />
-      <EuiPageTemplate.Section>
-        {offlineText && (
-          <>
-            <EuiText size="s" color="subdued" data-test-subj="users-offline-reason"><p>{offlineText}</p></EuiText>
-            <EuiSpacer size="s" />
-          </>
-        )}
-        <DataTable
-          tableId="users"
-          urlState
-          loading={loading}
-          error={loadError || undefined}
-          onRetry={fetchUsers}
-          items={items}
-          columns={columns}
-          actions={actions}
-          primaryAction={primaryAction}
-          quickFilters={[
-            { id: 'active', label: t('users.chip_active'), clause: 'is:active' },
-            { id: 'disabled', label: t('users.chip_disabled'), clause: 'is:disabled' },
-          ]}
-          filters={[{
-            type: 'field_value_selection',
-            field: 'role',
-            name: t('users.role_col'),
-            multiSelect: false,
-            options: grantableRoles.map((role) => ({ value: role, name: roleLabel(t, role) })),
-          }]}
-          rowHeader="username"
-          caption={t('users.caption')}
-          searchProps={{ placeholder: t('users.search') }}
-          noItemsMessage={t('users.none')}
-          initialSort={{ field: 'username', direction: 'asc' }}
-          rowProps={(target) => ({ 'data-test-subj': `users-row-${target.username}` })}
-          bulkActions={[{ name: t('users.delete_selected'), icon: 'trash', color: 'danger', 'data-test-subj': 'users-bulk-delete', onClick: handleBulkDelete, disabled: offline.disabled, disabledReason: offline.reason }]}
-        />
-      </EuiPageTemplate.Section>
 
       {showCreate && (
-        <EuiFlyout onClose={closeCreate} size="s" ownFocus aria-labelledby="create-user-title" data-test-subj="users-create-flyout">
-          <EuiFlyoutHeader hasBorder>
-            <EuiTitle size="m"><h2 id="create-user-title">{t('users.create_new')}</h2></EuiTitle>
-          </EuiFlyoutHeader>
-          <EuiFlyoutBody>
-            <EuiForm component="form" id="create-user-form" onSubmit={handleCreate} isInvalid={Boolean(createError)} error={createError}>
-              <EuiFormRow label={t('users.username')} fullWidth>
-                <EuiFieldText
-                  fullWidth
-                  required
-                  data-test-subj="users-create-username"
-                  value={createForm.username}
-                  onChange={(e) => setCreateForm({ ...createForm, username: e.target.value.trim() })}
-                  placeholder={t('users.username_placeholder')}
-                  autoComplete="off"
-                />
-              </EuiFormRow>
-              <EuiFormRow label={t('users.password')} helpText={t('users.password_hint')} fullWidth>
-                <EuiFieldPassword
-                  fullWidth
-                  required
-                  data-test-subj="users-create-password"
-                  type="dual"
-                  value={createForm.password}
-                  onChange={(e) => setCreateForm({ ...createForm, password: e.target.value })}
-                  autoComplete="new-password"
-                />
-              </EuiFormRow>
-              <EuiFormRow label={t('users.role')} fullWidth>
-                <EuiSelect
-                  fullWidth
-                  data-test-subj="users-create-role"
-                  value={createForm.role}
-                  onChange={(e) => setCreateForm({ ...createForm, role: e.target.value })}
-                  options={grantableRoles.map((role) => ({ value: role, text: roleLabel(t, role) }))}
-                />
-              </EuiFormRow>
-              <EuiFormRow label={t('users.first_name')} fullWidth>
-                <EuiFieldText fullWidth data-test-subj="users-create-first-name" value={createForm.first_name} onChange={(e) => setCreateForm({ ...createForm, first_name: e.target.value })} />
-              </EuiFormRow>
-              <EuiFormRow label={t('users.last_name')} fullWidth>
-                <EuiFieldText fullWidth data-test-subj="users-create-last-name" value={createForm.last_name} onChange={(e) => setCreateForm({ ...createForm, last_name: e.target.value })} />
-              </EuiFormRow>
-              <EuiFormRow label={t('users.email')} fullWidth>
-                <EuiFieldText fullWidth type="email" inputMode="email" data-test-subj="users-create-email" value={createForm.email} onChange={(e) => setCreateForm({ ...createForm, email: e.target.value })} />
-              </EuiFormRow>
-            </EuiForm>
-          </EuiFlyoutBody>
-          <EuiFlyoutFooter>
-            <EuiFlexGroup justifyContent="spaceBetween" responsive={false}>
-              <EuiFlexItem grow={false}><EuiButtonEmpty data-test-subj="users-create-cancel" css={buttonCss} onClick={closeCreate}>{t('users.cancel')}</EuiButtonEmpty></EuiFlexItem>
-              <EuiFlexItem grow={false}>
-                <OnlineOnly>
-                  <EuiButton type="submit" form="create-user-form" fill isLoading={saving} isDisabled={saving} css={buttonCss} data-test-subj="users-create-submit">{t('users.create_user')}</EuiButton>
-                </OnlineOnly>
-              </EuiFlexItem>
-            </EuiFlexGroup>
-          </EuiFlyoutFooter>
-        </EuiFlyout>
+        <FormDrawer
+          title={t('users.new_user')}
+          size="sm"
+          onClose={closeCreate}
+          busy={saving}
+          data-test-subj="users-create-flyout"
+          footer={(
+            <Group justify="flex-end" gap="sm">
+              <Button variant="default" onClick={closeCreate} disabled={saving} data-test-subj="users-create-cancel">{t('users.cancel')}</Button>
+              <OnlineOnly>
+                <Button type="submit" form={CREATE_FORM_ID} loading={saving} data-test-subj="users-create-submit">{t('users.create_user')}</Button>
+              </OnlineOnly>
+            </Group>
+          )}
+        >
+          <form id={CREATE_FORM_ID} onSubmit={handleCreate} noValidate>
+            <Stack gap="md">
+              <ErrorAlert error={createError} data-test-subj="users-create-error" />
+              <TextInput
+                label={t('users.username')}
+                required
+                value={createForm.username}
+                onChange={(event) => setCreateForm({ ...createForm, username: event.currentTarget.value.trim() })}
+                placeholder={t('users.username_placeholder')}
+                autoComplete="off"
+                data-test-subj="users-create-username"
+              />
+              <PasswordInput
+                label={t('users.password')}
+                description={t('users.password_hint')}
+                required
+                value={createForm.password}
+                onChange={setCreate('password')}
+                autoComplete="new-password"
+                data-test-subj="users-create-password"
+              />
+              <NativeSelect
+                label={t('users.role')}
+                value={createForm.role}
+                onChange={setCreate('role')}
+                data={grantableRoles.map((role) => ({ value: role, label: roleLabel(t, role) }))}
+                data-test-subj="users-create-role"
+              />
+              <TextInput label={t('users.first_name')} value={createForm.first_name} onChange={setCreate('first_name')} data-test-subj="users-create-first-name" />
+              <TextInput label={t('users.last_name')} value={createForm.last_name} onChange={setCreate('last_name')} data-test-subj="users-create-last-name" />
+              <TextInput label={t('users.email')} type="email" inputMode="email" value={createForm.email} onChange={setCreate('email')} data-test-subj="users-create-email" />
+            </Stack>
+          </form>
+        </FormDrawer>
       )}
 
       {roleTarget && (
-        <EuiModal onClose={closeRoleChange} maxWidth={520} data-test-subj="users-role-modal" aria-labelledby="users-role-title">
-          <EuiModalHeader>
-            <EuiModalHeaderTitle id="users-role-title">{t('users.change_role_for', { username: roleTarget.username })}</EuiModalHeaderTitle>
-          </EuiModalHeader>
-          <EuiModalBody>
-            <EuiText size="s"><p>{t('users.current_role', { role: roleLabel(t, roleTarget.role) })}</p></EuiText>
-            <EuiSpacer size="m" />
-            <EuiRadioGroup
+        <Modal
+          opened
+          onClose={closeRoleChange}
+          title={t('users.change_role_for', { username: roleTarget.username })}
+          attributes={{ content: { 'data-test-subj': 'users-role-modal' } }}
+        >
+          <Stack gap="md">
+            <Text size="sm">{t('users.current_role', { role: roleLabel(t, roleTarget.role) })}</Text>
+            <Radio.Group
               name="users-role"
-              legend={{ children: t('users.new_role') }}
+              label={t('users.new_role')}
+              value={nextRole}
+              onChange={(value) => { setNextRole(value); setRoleError('') }}
               data-test-subj="users-role-options"
-              idSelected={`users-role-${nextRole}`}
-              onChange={(id) => { setNextRole(id.replace('users-role-', '')); setRoleError('') }}
-              options={grantableRoles.map((role) => ({
-                id: `users-role-${role}`,
-                label: roleLabel(t, role),
-                'data-test-subj': `users-role-${role}`,
-                css: touch ? { minHeight: 48, alignItems: 'center' } : undefined,
-              }))}
-            />
+            >
+              <Stack gap="xs" mt="xs">
+                {grantableRoles.map((role) => (
+                  <Radio key={role} value={role} label={roleLabel(t, role)} wrapperProps={{ 'data-test-subj': `users-role-${role}` }} />
+                ))}
+              </Stack>
+            </Radio.Group>
             {roleChanged && (
-              <>
-                <EuiSpacer size="m" />
-                <EuiCallOut size="s" color="warning" iconType="usersRolesApp" data-test-subj="users-role-summary"
-                  title={t('users.role_change_summary', { username: roleTarget.username, from: roleLabel(t, roleTarget.role), to: roleLabel(t, nextRole) })}
-                />
-              </>
+              <Notice
+                tone="warning"
+                title={t('users.role_change_summary', { username: roleTarget.username, from: roleLabel(t, roleTarget.role), to: roleLabel(t, nextRole) })}
+                data-test-subj="users-role-summary"
+              />
             )}
-            {roleError && (
-              <>
-                <EuiSpacer size="m" />
-                <EuiCallOut size="s" color="danger" iconType="error" title={roleError} data-test-subj="users-role-error" />
-              </>
-            )}
-          </EuiModalBody>
-          <EuiModalFooter>
-            <EuiButtonEmpty data-test-subj="users-role-cancel" css={buttonCss} onClick={closeRoleChange}>{t('users.cancel')}</EuiButtonEmpty>
-            <OnlineOnly>
-              <EuiButton fill css={buttonCss} isDisabled={!roleChanged || busy} isLoading={busy} onClick={handleRoleChange} data-test-subj="users-role-confirm">
-                {t('users.confirm_role')}
-              </EuiButton>
-            </OnlineOnly>
-          </EuiModalFooter>
-        </EuiModal>
+            <ErrorAlert error={roleError} data-test-subj="users-role-error" />
+            <Group justify="flex-end" gap="sm">
+              <Button variant="default" onClick={closeRoleChange} data-test-subj="users-role-cancel">{t('users.cancel')}</Button>
+              <OnlineOnly>
+                <Button disabled={!roleChanged || busy} loading={busy} onClick={handleRoleChange} data-test-subj="users-role-confirm">
+                  {t('users.confirm_role')}
+                </Button>
+              </OnlineOnly>
+            </Group>
+          </Stack>
+        </Modal>
       )}
 
       {resetTarget && (
-        <EuiModal onClose={closeReset} maxWidth={480} data-test-subj="users-reset-modal" aria-labelledby="users-reset-title">
-          <EuiModalHeader>
-            <EuiModalHeaderTitle id="users-reset-title">{t('users.reset_password_for', { username: resetTarget.username })}</EuiModalHeaderTitle>
-          </EuiModalHeader>
-          <EuiModalBody>
-            <EuiForm component="form" id="reset-password-form" onSubmit={handleResetPassword}>
-              <EuiFormRow label={t('users.new_password_placeholder')} helpText={t('users.password_hint')} isInvalid={Boolean(resetError)} error={resetError} fullWidth>
-                <EuiFieldPassword
-                  fullWidth
-                  required
-                  type="dual"
-                  data-test-subj="users-reset-new-password"
-                  value={resetPassword}
-                  onChange={(e) => setResetPassword(e.target.value)}
-                  autoComplete="new-password"
-                />
-              </EuiFormRow>
-            </EuiForm>
-          </EuiModalBody>
-          <EuiModalFooter>
-            <EuiButtonEmpty data-test-subj="users-reset-cancel" css={buttonCss} onClick={closeReset}>{t('users.cancel')}</EuiButtonEmpty>
-            <OnlineOnly>
-              <EuiButton type="submit" form="reset-password-form" fill css={buttonCss} isLoading={busy} isDisabled={busy} data-test-subj="users-reset-submit">{t('users.update_password')}</EuiButton>
-            </OnlineOnly>
-          </EuiModalFooter>
-        </EuiModal>
+        <Modal
+          opened
+          onClose={closeReset}
+          title={t('users.reset_password_for', { username: resetTarget.username })}
+          attributes={{ content: { 'data-test-subj': 'users-reset-modal' } }}
+        >
+          <form id={RESET_FORM_ID} onSubmit={handleResetPassword} noValidate>
+            <Stack gap="md">
+              <PasswordInput
+                label={t('users.new_password_placeholder')}
+                description={t('users.password_hint')}
+                required
+                error={resetError || null}
+                value={resetPassword}
+                onChange={(event) => setResetPassword(event.currentTarget.value)}
+                autoComplete="new-password"
+                data-autofocus
+                data-test-subj="users-reset-new-password"
+              />
+              <Group justify="flex-end" gap="sm">
+                <Button variant="default" onClick={closeReset} data-test-subj="users-reset-cancel">{t('users.cancel')}</Button>
+                <OnlineOnly>
+                  <Button type="submit" loading={busy} data-test-subj="users-reset-submit">{t('users.update_password')}</Button>
+                </OnlineOnly>
+              </Group>
+            </Stack>
+          </form>
+        </Modal>
       )}
-    </>
+
+      {confirming && (
+        <ConfirmModal
+          danger
+          title={{ disable: t('users.disable_title'), keep: t('users.keep_title'), delete: t('users.delete_user_title'), bulk: t('users.bulk_title') }[confirming.kind]}
+          confirmLabel={['disable', 'keep'].includes(confirming.kind) ? t('users.disable') : t('users.delete')}
+          onConfirm={confirmQuestion}
+          onClose={() => setConfirming(null)}
+        >
+          {confirming.kind === 'bulk'
+            ? t('users.bulk_confirm', { count: confirming.targets.length })
+            : t({ disable: 'users.disable_confirm', keep: 'users.keep_confirm', delete: 'users.delete_confirm' }[confirming.kind], { username: confirming.target.username })}
+        </ConfirmModal>
+      )}
+    </Page>
   )
 }

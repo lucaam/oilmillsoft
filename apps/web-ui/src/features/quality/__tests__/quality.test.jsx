@@ -1,14 +1,13 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { EuiProvider } from '@elastic/eui'
-import { MemoryRouter } from 'react-router-dom'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { notifications } from '@mantine/notifications'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const toasts = []
 vi.mock('../../../notifications/NotificationProvider', () => ({
-  useNotificationContext: () => ({ addToast: (toast) => toasts.push(toast) }),
+  useNotificationContext: () => ({ addToast: () => {} }),
 }))
 
 import i18n from '../../../i18n'
+import { renderUi } from '../../../test/renderUi'
 import { ApiError } from '../../../lib/api'
 import QualityPage from '../../../pages/QualityPage'
 import { analysisBody } from '../AnalysisFlyout'
@@ -24,12 +23,16 @@ import {
   analysisHint, celsiusText, classificationQuality, decimalText, isQualityRefusal, parameterBody, qualityErrorText,
 } from '../qualityApi'
 
-// WG-Q (parere-ondata-g.md §1): the quality's forms and their bodies, the policy panel, the quality
-// page with its tabs, the analysis and the confirmations of a classification.
+// The quality's forms and their bodies, the policy panel, the quality page with its tabs, the
+// analysis and the confirmations of a classification.
 const admin = { role: 'admin', username: 'e2e.admin' }
 const office = { role: 'office', username: 'e2e.office' }
 const response = (body, status = 200) => ({ ok: status < 400, status, headers: new Headers(), json: async () => body })
 const page = (results) => ({ count: results.length, next: null, previous: null, results })
+
+// the toasts on screen (notify), oldest first
+const shownToasts = () => [...document.querySelectorAll('[data-toast-color]')].map((node) => ({ color: node.getAttribute('data-toast-color'), text: node.textContent }))
+const expectToast = (text, color = 'green') => waitFor(() => expect(shownToasts()).toContainEqual({ color, text: expect.stringContaining(text) }))
 
 function server(routes) {
   const writes = []
@@ -75,11 +78,11 @@ const TANK_VIEW = {
 }
 
 beforeEach(async () => {
-  toasts.length = 0
   await i18n.changeLanguage('it')
 })
 afterEach(() => {
   vi.unstubAllGlobals()
+  notifications.clean()
 })
 
 describe('quality bodies', () => {
@@ -195,7 +198,7 @@ describe('the quality policy panel', () => {
         : { ...POLICY, cold_declaration_submitted_on: '2026-10-01', cold_declaration_ref: 'DICH-1' })],
     ])
     const onSaved = vi.fn()
-    render(<EuiProvider colorMode="light"><QualityPolicyPanel user={admin} onSaved={onSaved} /></EuiProvider>)
+    renderUi(<QualityPolicyPanel user={admin} onSaved={onSaved} />)
     const day = await screen.findByTestId('policy-quality-cold-declaration-submitted-on')
     expect(screen.getByTestId('policy-quality-save')).toBeDisabled()
     fireEvent.change(day, { target: { value: '2026-10-01' } })
@@ -219,7 +222,7 @@ describe('the quality policy panel', () => {
       [/^GET \/admin-policy\/quality\/$/, POLICY],
       [/^PATCH \/admin-policy\/quality\/$/, ({ init }) => ({ ...POLICY, ...JSON.parse(init.body) })],
     ])
-    render(<EuiProvider colorMode="light"><QualityPolicyPanel user={admin} onSaved={vi.fn()} /></EuiProvider>)
+    renderUi(<QualityPolicyPanel user={admin} onSaved={vi.fn()} />)
     const points = await screen.findByTestId('policy-quality-cold-temperature-points')
     fireEvent.click(within(points).getByLabelText('Acqua di processo'))
     fireEvent.click(within(points).getByLabelText('Pasta in gramola'))
@@ -235,7 +238,7 @@ describe('the quality policy panel', () => {
 
   it('is read-only for the office', async () => {
     const { writes } = server([[/^GET \/admin-policy\/quality\/$/, POLICY]])
-    render(<EuiProvider colorMode="light"><QualityPolicyPanel user={office} onSaved={vi.fn()} /></EuiProvider>)
+    renderUi(<QualityPolicyPanel user={office} onSaved={vi.fn()} />)
     expect(await screen.findByTestId('policy-quality-readonly')).toBeInTheDocument()
     expect(screen.getByTestId('policy-quality-cold-flag-mode')).toBeDisabled()
     expect(screen.queryByTestId('policy-quality-save')).toBeNull()
@@ -244,16 +247,90 @@ describe('the quality policy panel', () => {
 
   it('shows a failed read as an error with a retry, never as the defaults', async () => {
     server([[/^GET \/admin-policy\/quality\/$/, [{ detail: 'Errore' }, 500]]])
-    render(<EuiProvider colorMode="light"><QualityPolicyPanel user={admin} onSaved={vi.fn()} /></EuiProvider>)
+    renderUi(<QualityPolicyPanel user={admin} onSaved={vi.fn()} />)
     expect(await screen.findByTestId('policy-quality-error')).toBeInTheDocument()
     expect(screen.queryByTestId('policy-quality-save')).toBeNull()
   })
+
+  // GET /quality/retention/ (ADMINS): the samples of the campaigns ended before the cutoff, their analyses and test reports
+  const REPORT = { retention_years: 5, cutoff: '2021-11-25', samples: 1, analyses: 2, certificates: 1, automatic_purge: false }
+  const items = (node) => within(node).getAllByRole('listitem').map((item) => item.textContent)
+
+  it('shows the administrators the quality documents past their retention, read again once the years are saved', async () => {
+    const { reads, writes } = server([
+      [/^GET \/admin-policy\/quality\/$/, POLICY],
+      [/^PATCH \/admin-policy\/quality\/$/, ({ init }) => ({ ...POLICY, ...JSON.parse(init.body) })],
+      [/^GET \/quality\/retention\/$/, () => (writes.length ? { ...REPORT, retention_years: 1, cutoff: '2025-11-25', samples: 4, analyses: 1 } : REPORT)],
+    ])
+    renderUi(<QualityPolicyPanel user={admin} onSaved={vi.fn()} />)
+    const report = await screen.findByTestId('policy-quality-retention')
+    expect(await within(report).findByTestId('policy-quality-retention-cutoff')).toHaveTextContent('Campagne finite da oltre 5 anni (prima del 25/11/21):')
+    expect(items(within(report).getByTestId('policy-quality-retention-counts'))).toEqual(['1 campione', '2 analisi', '1 rapporto di prova allegato'])
+    expect(report).toHaveTextContent('Il gestionale non cancella nulla in automatico.')
+    fireEvent.change(screen.getByTestId('policy-quality-quality-document-retention-years'), { target: { value: '1' } })
+    fireEvent.click(screen.getByTestId('policy-quality-save'))
+    expect(await screen.findByTestId('policy-quality-saved')).toBeInTheDocument()
+    expect(writes[0].body).toEqual({ quality_document_retention_years: 1 })
+    await waitFor(() => expect(within(report).getByTestId('policy-quality-retention-cutoff')).toHaveTextContent('Campagne finite da oltre 1 anno (prima del 25/11/25):'))
+    expect(items(within(report).getByTestId('policy-quality-retention-counts'))).toEqual(['4 campioni', '1 analisi', '1 rapporto di prova allegato'])
+    expect(reads.filter((path) => path === '/quality/retention/')).toHaveLength(2)
+  })
+
+  it('says when nothing is past the retention, and never asks the office for the report', async () => {
+    const { reads } = server([
+      [/^GET \/admin-policy\/quality\/$/, POLICY],
+      [/^GET \/quality\/retention\/$/, { ...REPORT, samples: 0, analyses: 0, certificates: 0 }],
+    ])
+    const { unmount } = renderUi(<QualityPolicyPanel user={admin} onSaved={vi.fn()} />)
+    expect(await screen.findByTestId('policy-quality-retention-none')).toHaveTextContent('Nessun campione né analisi oltre il periodo di conservazione.')
+    expect(screen.queryByTestId('policy-quality-retention-counts')).toBeNull()
+    unmount()
+    reads.length = 0
+    renderUi(<QualityPolicyPanel user={office} onSaved={vi.fn()} />)
+    expect(await screen.findByTestId('policy-quality-readonly')).toBeInTheDocument()
+    expect(screen.queryByTestId('policy-quality-retention')).toBeNull()
+    expect(reads).not.toContain('/quality/retention/')
+  })
+
+  it('shows a failed read of the report as an error with a retry, never as nothing past the retention', async () => {
+    let attempts = 0
+    server([
+      [/^GET \/admin-policy\/quality\/$/, POLICY],
+      [/^GET \/quality\/retention\/$/, () => {
+        attempts += 1
+        return attempts === 1 ? [{ detail: 'Errore interno.' }, 500] : REPORT
+      }],
+    ])
+    renderUi(<QualityPolicyPanel user={admin} onSaved={vi.fn()} />)
+    expect(await screen.findByTestId('policy-quality-retention-error')).toHaveTextContent('Errore interno.')
+    expect(screen.queryByTestId('policy-quality-retention-none')).toBeNull()
+    expect(screen.queryByTestId('policy-quality-retention-counts')).toBeNull()
+    fireEvent.click(screen.getByTestId('policy-quality-retention-error-retry'))
+    expect(await screen.findByTestId('policy-quality-retention-counts')).toHaveTextContent('2 analisi')
+    expect(screen.queryByTestId('policy-quality-retention-error')).toBeNull()
+  })
+
+  it('shows the server\'s refusal of the retention years on the field, and keeps the report as it was', async () => {
+    const { reads } = server([
+      [/^GET \/admin-policy\/quality\/$/, POLICY],
+      [/^PATCH \/admin-policy\/quality\/$/, [{ detail: 'Regole della qualità non valide.', code: 'invalid_policy',
+        errors: { quality_document_retention_years: 'Assicurati che questo valore sia minore o uguale a 30.' } }, 400]],
+      [/^GET \/quality\/retention\/$/, REPORT],
+    ])
+    renderUi(<QualityPolicyPanel user={admin} onSaved={vi.fn()} />)
+    await screen.findByTestId('policy-quality-retention-counts')
+    const years = screen.getByTestId('policy-quality-quality-document-retention-years')
+    fireEvent.change(years, { target: { value: '31' } })
+    fireEvent.click(screen.getByTestId('policy-quality-save'))
+    // Mantine names the error in the field's description
+    await waitFor(() => expect(years).toHaveAccessibleDescription(expect.stringContaining('Assicurati che questo valore sia minore o uguale a 30.')))
+    expect(screen.getByTestId('policy-quality-retention-counts')).toHaveTextContent('2 analisi')
+    expect(reads.filter((path) => path === '/quality/retention/')).toHaveLength(1)
+  })
 })
 
-describe('the quality page', { timeout: 20_000 }, () => {
-  const renderPage = (user, path = '/quality') => render(
-    <EuiProvider colorMode="light"><MemoryRouter initialEntries={[path]}><QualityPage user={user} /></MemoryRouter></EuiProvider>,
-  )
+describe('the quality page', () => {
+  const renderPage = (user, path = '/quality') => renderUi(<QualityPage user={user} />, { route: path })
 
   it('opens on the tanks with their deadline and sign, and prints a sign', async () => {
     const opened = vi.fn(() => ({}))
@@ -277,7 +354,7 @@ describe('the quality page', { timeout: 20_000 }, () => {
     fireEvent.click(within(row).getByTestId('quality-tank-sign-4'))
     await waitFor(() => expect(opened).toHaveBeenCalled())
     expect(writes.map((write) => `${write.method} ${write.path}`)).toEqual(['POST /quality/tanks/4/sign/'])
-    expect(toasts.at(-1)).toMatchObject({ color: 'success' })
+    await expectToast('Cartello della botte S1 stampato.')
   })
 
   it('shows a failed read of the tanks as an error, never as no tank', async () => {
@@ -315,7 +392,7 @@ describe('the quality page', { timeout: 20_000 }, () => {
     expect(writes[0]).toMatchObject({ method: 'POST', path: '/quality/samples/', body: { tank_id: 4, customer_id: 7, purpose: 'classification', laboratory_id: 2 } })
     expect(writes[0].headers['Idempotency-Key']).toMatch(/^[0-9a-f-]{36}$/)
     expect(await screen.findByTestId('quality-sample-row-C26-0001')).toBeInTheDocument()
-    expect(toasts.at(-1)).toMatchObject({ title: 'Campione C26-0001 registrato.' })
+    await expectToast('Campione C26-0001 registrato.')
   })
 
   // the certificate is a file of the protected archive: a blob: URL has the app's origin, so it is
@@ -346,7 +423,7 @@ describe('the quality page', { timeout: 20_000 }, () => {
       expect(reads).toContain('/quality/analyses/9/certificate/')
       expect(open).not.toHaveBeenCalled()
       expect(made[0].type).toBe('application/octet-stream')
-      expect(toasts).toEqual([])
+      expect(shownToasts()).toEqual([])
     } finally {
       open.mockRestore()
       click.mockRestore()
@@ -381,20 +458,20 @@ describe('the analysis of a classification', () => {
   it('lists the analyses of the tank and owner, warns above the proposal and asks the confirmations', async () => {
     const { reads } = server([[/^GET \/quality\/analyses\/\?/, page([ANALYSIS])]])
     const onChange = vi.fn()
-    const { rerender } = render(
-      <EuiProvider colorMode="light">
+    const { rerender } = renderUi(
+      <>
         <ClassificationQualitySection tankId="4" customerId={7} categoryTo="evo" value={{ ...EMPTY_QUALITY, analysisId: '9' }} onChange={onChange} />
-      </EuiProvider>,
+      </>,
     )
     expect(await screen.findByTestId('sian-classify-analysis-above')).toHaveTextContent('Vergine')
     expect(reads[0]).toMatch(/^\/quality\/analyses\/\?tank_id=4&usable=true&customer_id=7/)
     fireEvent.change(screen.getByTestId('sian-classify-analysis-id'), { target: { value: '' } })
     expect(onChange).toHaveBeenLastCalledWith(EMPTY_QUALITY)
     rerender(
-      <EuiProvider colorMode="light">
+      <>
         <ClassificationQualitySection tankId="4" customerId={7} categoryTo="lampante" value={EMPTY_QUALITY} onChange={onChange}
           confirmation={[{ code: 'analysis_missing', severity: 'warning', reason_required: true, category: 'lampante' }]} />
-      </EuiProvider>,
+      </>,
     )
     const confirmation = await screen.findByTestId('sian-classify-confirmation')
     fireEvent.click(within(confirmation).getByTestId('sian-classify-ack-analysis_missing'))

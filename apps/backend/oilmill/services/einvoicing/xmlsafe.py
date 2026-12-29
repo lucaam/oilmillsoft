@@ -1,20 +1,5 @@
-"""The XML the e-invoicing reads (WG-F fix round, security review): the SdI receipts
-(services.einvoicing.receipts) and the FatturaPA files checked before they are stored
-(services.einvoicing.schema).
-
-``parse(data) -> Element``: the root ``ElementTree.Element`` of ``data`` (bytes), or
-``XmlRefused(reason)``:
-
-- ``encoding``: the file is not UTF-8 (a UTF-16 or UTF-32 byte order mark, NUL bytes at the start,
-  or an XML declaration naming another encoding): the SdI files are UTF-8, and refusing the others
-  leaves nothing to guess from the bytes;
-- ``doctype``: a DOCTYPE, an entity or notation declaration, an external entity, wherever it
-  stands (after a comment of any length too): the expat parser's handlers raise as soon as they
-  meet one, as defusedxml does, so no entity is ever declared nor expanded (without a DTD only the
-  five predefined entities and the character references exist);
-- ``syntax``: not well-formed XML.
-
-Only the standard library (``xml.parsers.expat``): no dependency added.
+"""The XML the e-invoicing reads, parsed with expat refusing any DOCTYPE, entity or encoding but UTF-8
+(as defusedxml does), with the standard library only.
 """
 
 import xml.etree.ElementTree as ET

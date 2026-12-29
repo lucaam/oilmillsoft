@@ -1,0 +1,99 @@
+{
+  "notification_events": {
+    "staff": {
+      "credit_overdue": {
+        "title": "Crediti scaduti",
+        "message": "Nuovi crediti scaduti: {{count}}"
+      },
+      "payment_recorded": {
+        "title": "Incasso registrato",
+        "message": "Un nuovo incasso è stato registrato"
+      },
+      "pickup_open_balance": {
+        "title": "Ritiro con saldo aperto",
+        "message": "Una partita è stata ritirata con un saldo da regolare"
+      },
+      "oil_correction_requested": {
+        "title": "Correzione olio da confermare",
+        "message": "Una correzione dell'olio attende la seconda conferma"
+      },
+      "oil_correction_decided": {
+        "title": "Correzione olio decisa",
+        "message_applied": "La correzione dell'olio è stata applicata",
+        "message_rejected": "La correzione dell'olio è stata respinta",
+        "message_cancelled": "La correzione dell'olio è stata annullata",
+        "message_other": "La correzione dell'olio è stata decisa"
+      },
+      "oil_correction_reminder": {
+        "title": "Correzioni in attesa",
+        "message": "Correzioni da confermare da più di 24 ore: {{count}}"
+      },
+      "compliance_override": {
+        "title": "Deroga sul fascicolo",
+        "message": "Una molitura o una molenda è stata confermata senza fascicolo, con un motivo"
+      },
+      "reconciliation_digest": {
+        "title": "Punti da riconciliare",
+        "message": "Punti aperti da più giorni: {{count}}"
+      },
+      "sian_due": {
+        "title": "Scadenze SIAN",
+        "message": "Registrazioni SIAN in scadenza o scadute: {{count}}"
+      },
+      "portal_locked": {
+        "title": "Link di una ricevuta bloccato",
+        "message_locked": "Troppi tentativi errati sul portale di una ricevuta: bloccato per un'ora. Dalla pesata puoi rigenerare il link.",
+        "message_disabled": "Il link di una ricevuta è disattivato dopo troppi tentativi errati: rigeneralo dalla pesata."
+      },
+      "oil_correction_threshold_crossed": {
+        "title": "Correzione olio sulla soglia del fascicolo",
+        "message": "Una correzione dell'olio attraversa la soglia del fascicolo: serve la seconda conferma"
+      },
+      "haccp_document_expired": {
+        "title": "Documenti HACCP scaduti",
+        "message": "Documenti dell'autocontrollo scaduti: {{count}}"
+      },
+      "haccp_document_expiring": {
+        "title": "Documenti HACCP in scadenza",
+        "message": "Documenti dell'autocontrollo in scadenza: {{count}}"
+      },
+      "booking_requested": {
+        "title": "Prenotazione da confermare",
+        "message": "Una prenotazione attende la conferma dell'ufficio"
+      }
+    },
+    "titles": {
+      "portal_locked": "Link delle ricevute bloccati",
+      "credit_overdue": "Crediti scaduti",
+      "payment_recorded": "Incassi registrati",
+      "pickup_open_balance": "Ritiri con saldo aperto",
+      "oil_correction_requested": "Correzioni da confermare",
+      "oil_correction_decided": "Correzioni decise",
+      "oil_correction_reminder": "Correzioni in attesa da più di un giorno",
+      "compliance_override": "Deroghe sul fascicolo (molitura o molenda)",
+      "reconciliation_digest": "Punti da riconciliare",
+      "sian_due": "Scadenze SIAN",
+      "customer_created": "Nuovo cliente",
+      "customer_updated": "Cliente aggiornato",
+      "weighing_created": "Nuova pesata",
+      "weighing_updated": "Pesata aggiornata",
+      "queue_created": "Nuovo ticket coda",
+      "queue_updated": "Aggiornamento coda",
+      "oil_correction_threshold_crossed": "Correzioni sulla soglia del fascicolo",
+      "haccp_document_expired": "Documenti HACCP scaduti",
+      "haccp_document_expiring": "Documenti HACCP in scadenza",
+      "booking_requested": "Prenotazioni da confermare"
+    },
+    "messages": {
+      "customer_created_generic": "Cliente #{{number}} aggiunto",
+      "customer_updated_generic": "Cliente #{{number}} aggiornato",
+      "weighing_created_with_number": "Nuova pesata per cliente {{number}}: {{kg}}",
+      "weighing_created_generic": "Nuova pesata registrata: {{kg}}",
+      "weighing_updated_with_number": "Pesata aggiornata per cliente {{number}} (#{{id}}): {{kg}}",
+      "weighing_updated_generic": "Pesata #{{id}} aggiornata: {{kg}}",
+      "queue_created": "Ticket #{{queue_number}} creato per cliente {{number}}",
+      "queue_updated": "Ticket #{{queue_number}} aggiornato: {{status}}",
+      "new_notification": "Nuova notifica"
+    }
+  }
+}

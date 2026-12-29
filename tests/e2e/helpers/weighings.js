@@ -85,9 +85,12 @@ async function openManualWeighing(page) {
   return flyout
 }
 
-// A customer in a CustomerComboBox (the manual flyout, the assign modal): search by number.
+// A customer in a CustomerPicker, searched by number: the subject on its input, or on its
+// wrapper (`wrapperProps`) with the input a combobox inside.
 async function pickCustomer(page, container, customerNumber, { picker } = {}) {
-  const box = picker ? container.locator(`[data-test-subj="${picker}"]`).getByRole('combobox') : container.getByRole('combobox').first()
+  const box = picker
+    ? container.locator(`[data-test-subj="${picker}"]`).getByRole('combobox').or(container.locator(`input[data-test-subj="${picker}"]`)).first()
+    : container.getByRole('combobox').or(container.locator('input[aria-haspopup="listbox"]')).first()
   await box.fill(customerNumber)
   // option names include search-highlight markers, so match on the customer code
   await page.getByRole('listbox').getByRole('option', { name: new RegExp(customerNumber) }).click()
@@ -113,7 +116,7 @@ async function closeCreationFollowUps(page) {
     await modal.locator('[data-test-subj="receipt-close"]').click()
     await expect(modal).toHaveCount(0)
   } else {
-    await page.locator('.euiToast', { has: print }).locator('[data-test-subj="toastCloseButton"]').click()
+    await page.locator('[data-test-subj="toast"]', { has: print }).locator('[data-test-subj="toast-close"]').click()
     await expect(print).toHaveCount(0)
   }
 }

@@ -1,29 +1,25 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { EuiButton, EuiFieldText, EuiFlexGroup, EuiFlexItem, EuiFormRow, EuiText } from '@elastic/eui'
+import { Button, Group, Stack } from '@mantine/core'
+import { IconDeviceFloppy } from '@tabler/icons-react'
 import { apiFetch, describeError, errorCodeMessage } from '../../lib/api'
 import { lineAmount, priceText } from '../../lib/format'
-import useLayoutMode, { TOUCH_TARGET } from '../../hooks/useLayoutMode'
-import { useNotificationContext } from '../../notifications/NotificationProvider'
 import OnlineOnly, { useOnlineOnly } from '../../offline/OnlineOnly'
+import { DecimalInput, ErrorAlert, notify } from '../../ui'
 import { decimalInput, isDecimal, pricePerKgFromTotal } from './weighingMath'
 
-// The price of a weighing (docs/specs/fase-2-ux-offline.md §2.3, §3.1, §3.4), in the detail
-// flyout: out of the table cell, where it squeezed the row. The price per kg and the total move
-// together, in decimal strings: the total is price × net at the cent, half up (format.js
-// lineAmount, the backend's rounding); a typed total gives the price with 4 decimals.
-// Saving is online only (prices reflect the server's state), with If-Match on the version the
-// operator saw: a weighing changed meanwhile answers 412 and nothing is overwritten.
-// A new version from the server (a save, another device, the live refresh) starts an untouched
-// editor again from the server's price; an edit in progress stays, with the version it was typed
-// on, so its save answers 412 instead of the refresh silently throwing the typed price away.
-// `onConflict(message)`: who shows the 412. The flyout does, above the editor, so the message
-// stays while the reload that follows brings the new version. Without it the editor shows the
-// message itself (`weighing-price-error`). After a 412 the editor starts again from the server.
+// The price of a weighing, in the detail drawer. The price per kg and the total move together,
+// in decimal strings: the total is price × net at the cent, half up (format.js lineAmount, the
+// backend's rounding); a typed total gives the price with 4 decimals. Saving is online only,
+// with If-Match on the version the operator saw: a weighing changed meanwhile answers 412 and
+// nothing is overwritten.
+// A new version from the server (a save, another device, the live refresh) moves an untouched
+// editor to the server's price; an edit in progress stays, with the version it was typed on, so
+// its save answers 412 instead of the refresh throwing the typed price away.
+// `onConflict(message)`: who shows the 412 (the drawer, so the message outlives the reload);
+// without it the editor shows it (`weighing-price-error`). After a 412 it starts from the server.
 export default function PriceEditor({ weighing, onSaved, onConflict }) {
   const { t } = useTranslation()
-  const { addToast } = useNotificationContext()
-  const { touch } = useLayoutMode()
   const { disabled: offline } = useOnlineOnly()
   const netKg = weighing.net_kg
   const hasNet = isDecimal(netKg, 3, { positive: true })
@@ -82,7 +78,7 @@ export default function PriceEditor({ weighing, onSaved, onConflict }) {
       // the saved price is the new base: the reload that follows starts the editor from it. Without
       // a version in the answer, the last one known: at worst a 412, never a save without If-Match
       setBase({ price, version: saved?.version ?? latest.current.version ?? base.version })
-      addToast({ title: t('weighings.price_saved'), color: 'success' })
+      notify.success(t('weighings.price_saved'))
       onConflict?.(null)
       onSaved?.()
     } catch (saveError) {
@@ -99,63 +95,48 @@ export default function PriceEditor({ weighing, onSaved, onConflict }) {
     }
   }
 
-  const field = touch ? TOUCH_TARGET : undefined
   return (
-    <EuiFlexGroup direction="column" gutterSize="s" data-test-subj="weighing-price-editor">
-      <EuiFlexItem>
-        <EuiFlexGroup gutterSize="s" wrap responsive={false}>
-          <EuiFlexItem css={{ minWidth: '10rem' }}>
-            <EuiFormRow label={t('weighings.price_per_kg')} isInvalid={price !== '' && !priceValid} error={t('weighings_lifecycle.price_invalid')}>
-              <EuiFieldText
-                inputMode="decimal"
-                append="€/kg"
-                value={price}
-                isInvalid={price !== '' && !priceValid}
-                disabled={offline}
-                onChange={(event) => onPrice(event.target.value)}
-                data-test-subj="weighing-price"
-                css={field}
-              />
-            </EuiFormRow>
-          </EuiFlexItem>
-          <EuiFlexItem css={{ minWidth: '10rem' }}>
-            <EuiFormRow label={t('weighings.total')} helpText={hasNet ? undefined : t('weighings_lifecycle.total_needs_net')} isInvalid={!totalValid} error={t('weighings_lifecycle.total_invalid')}>
-              <EuiFieldText
-                inputMode="decimal"
-                append="€"
-                value={total}
-                isInvalid={!totalValid}
-                disabled={offline || !hasNet}
-                placeholder={t('weighings.total_placeholder')}
-                onChange={(event) => onTotal(event.target.value)}
-                data-test-subj="weighing-total"
-                css={field}
-              />
-            </EuiFormRow>
-          </EuiFlexItem>
-        </EuiFlexGroup>
-      </EuiFlexItem>
-      {error && (
-        <EuiFlexItem>
-          <EuiText size="s" color="danger" data-test-subj="weighing-price-error"><p>{error}</p></EuiText>
-        </EuiFlexItem>
-      )}
-      <EuiFlexItem grow={false}>
+    <Stack gap="sm" data-test-subj="weighing-price-editor">
+      <Group gap="sm" align="flex-start" wrap="wrap">
+        <DecimalInput
+          miw="10rem"
+          flex={1}
+          label={t('weighings.price_per_kg')}
+          unit="€/kg"
+          value={price}
+          error={price !== '' && !priceValid ? t('weighings_lifecycle.price_invalid') : null}
+          disabled={offline}
+          onChange={onPrice}
+          data-test-subj="weighing-price"
+        />
+        <DecimalInput
+          miw="10rem"
+          flex={1}
+          label={t('weighings.total')}
+          description={hasNet ? undefined : t('weighings_lifecycle.total_needs_net')}
+          unit="€"
+          value={total}
+          error={totalValid ? null : t('weighings_lifecycle.total_invalid')}
+          disabled={offline || !hasNet}
+          placeholder={t('weighings.total_placeholder')}
+          onChange={onTotal}
+          data-test-subj="weighing-total"
+        />
+      </Group>
+      <ErrorAlert error={error} data-test-subj="weighing-price-error" />
+      <div>
         <OnlineOnly>
-          <EuiButton
-            size={touch ? 'm' : 's'}
-            fill
-            iconType="save"
+          <Button
+            leftSection={<IconDeviceFloppy size={16} />}
             onClick={save}
-            isLoading={saving}
-            isDisabled={!priceValid || saving}
+            loading={saving}
+            disabled={!priceValid || saving}
             data-test-subj="weighing-price-save"
-            css={field}
           >
             {t('weighings_lifecycle.price_save')}
-          </EuiButton>
+          </Button>
         </OnlineOnly>
-      </EuiFlexItem>
-    </EuiFlexGroup>
+      </div>
+    </Stack>
   )
 }

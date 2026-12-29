@@ -1,0 +1,16 @@
+{
+  "public_unlock": {
+    "title": "Unlock public name",
+    "intro": "Enter your date of birth to see the full name.",
+    "invalid_link_title": "Invalid link",
+    "invalid_link_body": "Open this page from your ticket's QR code.",
+    "birth_date_label": "Date of birth",
+    "submit": "Verify and unlock",
+    "open_queue": "Open public queue",
+    "missing_token": "Invalid link: the QR code is missing.",
+    "missing_date": "Enter your date of birth.",
+    "request_error": "The request failed.",
+    "unlocked": "Name unlocked",
+    "name_label": "Name"
+  }
+}

@@ -1,17 +1,6 @@
-"""ADM-1, customer position, self-use threshold and oil corrections
-(docs/specs/amministrazione-sian-pacchetti.md §3.4).
-
-Paths: /compliance/self-use/[export.csv], /customers/{id}/compliance/,
-/weighings/{id}/customer-document/, /milling-batches/{id}/oil-corrections/,
-/oil-corrections/[{id}/approve|reject|cancel/], /admin-policy/compliance/,
-/compliance/campaigns/{id}/, /regulatory-thresholds/[{id}/].
-
-Included by config/urls.py under /api/v1/ before the router (FEATURE_URL_MODULES): paths here
-are relative to it and do not overlap those of another module. Permissions are declarative
-(oilmill.permissions: ``roles_required``, ``policy_roles``); the rules stay in
-services.compliance, whose refusals are ``{"detail", "code", **extra}`` with their status.
-Everything here is for the office: names appear only in the "Autoconsumo" rows (the office's
-own list), never a CF, CUAA or VAT number except the CUAA of the customer's own form.
+"""Customer position, self-use threshold, oil corrections, the compliance policy, the campaign's yield
+and the legal thresholds. Everything is for the office: names appear only in its own self-use list,
+never a CF, CUAA or VAT number except the CUAA of the customer's own form.
 """
 
 import csv
@@ -42,7 +31,7 @@ from ..permissions import (
 )
 from ..preconditions import expected_version, with_etag
 from ..services import compliance as service
-from ..services import stock, thresholds
+from ..services import thresholds
 from ..spreadsheet import number_cell, text_cell
 
 CORRECTION_PROJECTION = ("applied", "correction_id", "status")
@@ -52,14 +41,6 @@ CSV_HEADER = (
     "Previsione kg", "Totale kg", "Soglia kg", "Residuo kg", "Stato", "Codici",
 )
 STATUS_LABELS = {"green": "verde", "yellow": "giallo", "red": "rosso"}
-
-
-# the refusals of the service, and of the stock hook a correction calls (409 stock_negative)
-REFUSALS = (service.ComplianceError, stock.StockError)
-
-
-def _error(exc):
-    return Response(exc.as_dict(), status=exc.status)
 
 
 def _missing_threshold(exc):
@@ -98,8 +79,6 @@ class SelfUseView(APIView):
         try:
             filters = service.self_use_filters(request.query_params)
             ctx, unfiltered, positions = service.self_use_positions(filters)
-        except service.ComplianceError as exc:
-            return _error(exc)
         except thresholds.ThresholdMissing as exc:
             return _missing_threshold(exc)
         paginator = SelfUsePagination()
@@ -134,8 +113,6 @@ class SelfUseExportView(APIView):
         try:
             filters = service.self_use_filters(request.query_params)
             ctx, _unfiltered, positions = service.self_use_positions(filters)
-        except service.ComplianceError as exc:
-            return _error(exc)
         except thresholds.ThresholdMissing as exc:
             return _missing_threshold(exc)
         buffer = io.StringIO()
@@ -146,7 +123,7 @@ class SelfUseExportView(APIView):
                 _csv_text(position.customer_number),
                 _csv_text(position.display_name),
                 position.group_size,
-                # A12: the group's totals repeat on every member; the group is named by its first
+                # the group's totals repeat on every member; the group is named by its first
                 # member's customer number (never the CUAA)
                 _csv_text(position.group_key),
                 position.oil_destination,
@@ -184,8 +161,6 @@ class CustomerComplianceView(APIView):
         customer = get_object_or_404(Customer, pk=pk)
         try:
             return Response(service.customer_compliance(customer, campaign=_campaign_param(request)))
-        except service.ComplianceError as exc:
-            return _error(exc)
         except thresholds.ThresholdMissing as exc:
             return _missing_threshold(exc)
 
@@ -195,8 +170,6 @@ class CustomerComplianceView(APIView):
             campaign = _campaign_param(request)
             customer, warnings = service.update_profile(pk, request.data, campaign=campaign, actor=request.user)
             return Response(service.customer_compliance(customer, campaign=campaign, warnings=warnings))
-        except service.ComplianceError as exc:
-            return _error(exc)
         except thresholds.ThresholdMissing as exc:
             return _missing_threshold(exc)
 
@@ -216,11 +189,8 @@ class WeighingCustomerDocumentView(APIView):
         from ..models import Weighing
 
         get_object_or_404(Weighing, pk=pk)
-        try:
-            weighing, changed, warnings = service.update_customer_document(pk, request.data, actor=request.user,
-                                                                           expected_version=expected_version(request))
-        except service.ComplianceError as exc:
-            return _error(exc)
+        weighing, changed, warnings = service.update_customer_document(pk, request.data, actor=request.user,
+                                                                       expected_version=expected_version(request))
         return with_etag(Response(service.customer_document_body(weighing, changed=changed, warnings=warnings)), weighing)
 
 
@@ -250,10 +220,7 @@ class BatchOilCorrectionsView(APIView):
     @idempotent(projection=lambda data: {"applied": data.get("applied"), "correction_id": (data.get("correction") or {}).get("id"),
                                          "status": (data.get("correction") or {}).get("status")})
     def post(self, request, pk):
-        try:
-            correction, applied, warnings = service.request_correction(pk, request.data, actor=request.user)
-        except REFUSALS as exc:  # a stock refusal rolled everything back
-            return _error(exc)
+        correction, applied, warnings = service.request_correction(pk, request.data, actor=request.user)
         return Response({"correction": _correction(correction.id, request), "applied": applied, "warnings": warnings},
                         status=status.HTTP_201_CREATED)
 
@@ -292,10 +259,7 @@ class OilCorrectionApproveView(APIView):
 
     @idempotent(projection=CORRECTION_PROJECTION)
     def post(self, request, pk):
-        try:
-            correction, warnings = service.approve_correction(pk, actor=request.user)
-        except REFUSALS as exc:
-            return _error(exc)
+        correction, warnings = service.approve_correction(pk, actor=request.user)
         return Response({"correction": _correction(correction.id, request), "applied": True, "warnings": warnings,
                          "correction_id": correction.id, "status": correction.status})
 
@@ -305,10 +269,7 @@ class OilCorrectionRejectView(APIView):
 
     @idempotent(projection=CORRECTION_PROJECTION)
     def post(self, request, pk):
-        try:
-            correction = service.reject_correction(pk, request.data, actor=request.user)
-        except service.ComplianceError as exc:
-            return _error(exc)
+        correction = service.reject_correction(pk, request.data, actor=request.user)
         return Response({"correction": _correction(correction.id, request), "applied": False,
                          "correction_id": correction.id, "status": correction.status})
 
@@ -320,10 +281,7 @@ class OilCorrectionCancelView(APIView):
 
     @idempotent(projection=CORRECTION_PROJECTION)
     def post(self, request, pk):
-        try:
-            correction = service.cancel_correction(pk, request.data, actor=request.user)
-        except service.ComplianceError as exc:
-            return _error(exc)
+        correction = service.cancel_correction(pk, request.data, actor=request.user)
         return Response({"correction": _correction(correction.id, request), "applied": False,
                          "correction_id": correction.id, "status": correction.status})
 
@@ -348,8 +306,6 @@ class CompliancePolicyView(APIView):
         try:
             policy, warnings = service.update_policy(request.data, actor=request.user)
             return Response({**service.policy_body(policy), "warnings": warnings})
-        except service.ComplianceError as exc:
-            return _error(exc)
         except thresholds.ThresholdMissing as exc:
             return _missing_threshold(exc)
 
@@ -360,28 +316,22 @@ class ComplianceCampaignView(APIView):
     permission_classes = [roles_required(*ADMINS)]
 
     def patch(self, request, pk):
-        try:
-            campaign, warnings = service.update_campaign_yield(pk, request.data, actor=request.user)
-        except service.ComplianceError as exc:
-            return _error(exc)
+        campaign, warnings = service.update_campaign_yield(pk, request.data, actor=request.user)
         return Response({**service.campaign_body(campaign, Campaign.current()), "warnings": warnings})
 
 
 class RegulatoryThresholdListView(APIView):
-    """GET (ADMINS): every version with its source and validity (``in_force``: the one applied
-    today). POST (ADMINS, domain review A12): a new dated version, a past ``valid_from`` only with
-    a ``reason``; audit ``threshold.changed``. The PATCH of a version stays the superuser's."""
+    """Every version with its source and validity, and the known codes still to set; POST a new dated
+    version (a past ``valid_from`` only with a reason). The PATCH of a version is the superuser's."""
 
     permission_classes = [roles_required(*ADMINS)]
 
     def get(self, request):
-        return Response({"results": service.thresholds_body(), "today": timezone.localdate().isoformat()})
+        return Response({"results": service.thresholds_body(), "to_set": service.thresholds_to_set(),
+                         "today": timezone.localdate().isoformat()})
 
     def post(self, request):
-        try:
-            row = service.create_threshold(request.data, actor=request.user)
-        except service.ComplianceError as exc:
-            return _error(exc)
+        row = service.create_threshold(request.data, actor=request.user)
         return Response(service.threshold_body(row), status=status.HTTP_201_CREATED)
 
 
@@ -397,10 +347,7 @@ class RegulatoryThresholdDetailView(APIView):
         return Response(service.threshold_body(get_object_or_404(RegulatoryThreshold, pk=pk)))
 
     def patch(self, request, pk):
-        try:
-            row = service.update_threshold(pk, request.data, actor=request.user)
-        except service.ComplianceError as exc:
-            return _error(exc)
+        row = service.update_threshold(pk, request.data, actor=request.user)
         return Response(service.threshold_body(row))
 
 

@@ -242,7 +242,7 @@ def test_the_ids_asked_for_are_enqueued_and_the_taken_ones_ignored(tablet):
     unrelated = WeighingFactory(customer=customer)  # free, but not asked for
     holder, _event = queue_service.enqueue_weighings(customer, [taken], actor=None)
 
-    response = _post(tablet, ENQUEUE, {"customer_id": customer.id, "weighing_ids": [taken.id, w1.id, w2.id]})
+    response = _post(tablet, ENQUEUE, {"customer_id": customer.id, "weighing_ids": [taken.id, w1.id, w2.id], "target": "new"})
 
     assert response.status_code == 201, response.content
     assert sorted(response.json()["weighing_ids"]) == sorted([w1.id, w2.id])
@@ -369,7 +369,7 @@ def test_the_race_with_another_device_is_decided_under_the_locks(monkeypatch, se
         try:
             client = Client()
             client.force_login(user)
-            responses[name] = _post(client, ENQUEUE, {"customer_id": customer.id, "weighing_ids": ids})
+            responses[name] = _post(client, ENQUEUE, {"customer_id": customer.id, "weighing_ids": ids, "target": "new"})
         finally:
             connection.close()
 
@@ -413,7 +413,7 @@ def test_every_suggestion_carries_all_its_weighing_ids(tablet):
     assert by_group[False]["weighings_count"] == 3
     assert by_group[True]["weighing_ids"] == [organic.id]
 
-    response = _post(tablet, ENQUEUE, {"customer_id": customer.id, "weighing_ids": by_group[False]["weighing_ids"]})
+    response = _post(tablet, ENQUEUE, {"customer_id": customer.id, "weighing_ids": by_group[False]["weighing_ids"], "target": "new"})
     assert response.status_code == 201 and sorted(response.json()["weighing_ids"]) == sorted(w.id for w in plain)
     assert Weighing.objects.get(pk=organic.pk).queue_ticket_id is None
 

@@ -1,14 +1,16 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router-dom'
-import { EuiPageTemplate, EuiText } from '@elastic/eui'
+import { IconScale } from '@tabler/icons-react'
 import { can } from '../capabilities'
-import DataTable from '../components/DataTable'
 import { describeError, fetchAll, onDataChanged } from '../lib/api'
 import { formatTime } from '../lib/format'
 import { useNotificationContext } from '../notifications/NotificationProvider'
+import { DataTable, Page } from '../ui'
 
 const RELOAD_DELAY_MS = 300
+// the row a notification points at
+const HIGHLIGHT = { background: 'var(--mantine-primary-color-light)' }
 const FALLBACK_RELOAD_MS = 60_000
 
 export function normalizeText(value) {
@@ -29,18 +31,15 @@ function scoreField(fieldValue, token, { exact = 0, starts = 0, includes = 0 } =
   return 0
 }
 
-// Relevance of a customer for the typed words: the code first, then the name, the tax data,
-// the phones and the place (a customer matching more words ranks higher).
+// Relevance of a customer for the typed words: the code first, then the name and the place (a
+// customer matching more words ranks higher). The tablet and the forklift receive no tax data nor
+// contacts: who the customer is and where, nothing else.
 export function scoreCustomer(customer, tokens) {
   if (tokens.length === 0) return 0
   let score = 0
   for (const token of tokens) {
     score += scoreField(customer.customer_number, token, { exact: 140, starts: 110, includes: 85 })
     score += scoreField(customer.full_name, token, { exact: 120, starts: 95, includes: 70 })
-    score += scoreField(customer.tax_code, token, { exact: 100, starts: 85, includes: 60 })
-    score += scoreField(customer.vat_number, token, { exact: 100, starts: 85, includes: 60 })
-    score += scoreField(customer.phone, token, { exact: 70, starts: 60, includes: 40 })
-    score += scoreField(customer.mobile, token, { exact: 70, starts: 60, includes: 40 })
     score += scoreField(customer.city, token, { exact: 55, starts: 45, includes: 30 })
     score += scoreField(customer.province, token, { exact: 45, starts: 40, includes: 25 })
   }
@@ -61,11 +60,10 @@ export function rankCustomers(customers, text) {
     .map((item) => item.customer)
 }
 
-// The customers on the forklift's and the tablet's screen (docs/specs/fase-2-ux-offline.md
-// §2.3, WP8): the shared list with the search inside it (searchMode 'external': the relevance
-// stays here), filter Province, sorting from the columns, contacts and tax data hidden by
-// default. Whoever records weighings gets "New weighing" on each customer: it opens the manual
-// weighing with the customer set (/weighings?new=1&customer_id=<id>, WP6).
+// The customers on the forklift's and the tablet's screen: the search ranks by relevance here
+// (searchMode 'external'). Whoever records
+// weighings gets "New weighing" on each customer: the manual weighing with the customer set
+// (/weighings?new=1&customer_id=<id>).
 export default function TabletCustomersViewPage({ user }) {
   const { t } = useTranslation()
   const navigate = useNavigate()
@@ -92,8 +90,7 @@ export default function TabletCustomersViewPage({ user }) {
         setLastUpdated(new Date())
         setError('')
       } catch (loadError) {
-        // the tablet kept "loading" forever when the first load failed; a failed reload keeps
-        // the list it had, marked with its time
+        // a failed reload keeps the list it had, marked with its time
         if (loadError.name !== 'AbortError') setError(describeError(loadError, t('tablet_customers.load_failed')))
       } finally {
         if (!controller.signal.aborted) setLoading(false)
@@ -138,8 +135,6 @@ export default function TabletCustomersViewPage({ user }) {
 
   const customerItems = useMemo(() => rankCustomers(customers, query).map((customer) => ({
     ...customer,
-    contact: customer.mobile || customer.phone || '',
-    tax: customer.tax_code || customer.vat_number || '',
     place: [customer.city, customer.province].filter(Boolean).join(' '),
   })), [customers, query])
 
@@ -151,20 +146,17 @@ export default function TabletCustomersViewPage({ user }) {
     { field: 'customer_number', name: t('tablet_customers.headers.code'), hideable: false, mobileOptions: { header: false } },
     { field: 'full_name', name: t('tablet_customers.headers.customer'), hideable: false, mobileOptions: { header: false, enlarge: true } },
     { id: 'place', field: 'place', name: t('tablet_customers.headers.city_province'), render: (value) => value || '—' },
-    // personal data off the screen unless asked for (a tablet in the yard is seen by many)
-    { id: 'contact', field: 'contact', name: t('tablet_customers.headers.contacts'), defaultHidden: true, render: (value) => value || '—' },
-    { id: 'tax', field: 'tax', name: t('tablet_customers.headers.tax'), defaultHidden: true, render: (value) => value || '—' },
   ]
 
   const primaryAction = canWeigh ? (customer) => ({
     name: t('tablet_customers.new_weighing'),
-    icon: 'scale',
+    icon: IconScale,
     onClick: () => navigate(`/weighings?new=1&customer_id=${encodeURIComponent(customer.id)}`),
     'data-test-subj': 'tablet-customers-new-weighing',
   }) : undefined
 
   const description = (
-    <EuiText size="s" color="subdued" component="span">
+    <>
       {t('tablet_customers.subtitle')}
       {' · '}
       <span data-test-subj="tablet-customers-updated">
@@ -172,41 +164,39 @@ export default function TabletCustomersViewPage({ user }) {
           ? t('tablet_customers.last_updated', { time: formatTime(lastUpdated, { seconds: true }) })
           : t('tablet_customers.initial_loading')}
       </span>
-    </EuiText>
+    </>
   )
 
   return (
-    <>
-      <EuiPageTemplate.Header pageTitle={t('tablet_customers.title')} description={description} />
-      <EuiPageTemplate.Section>
-        <DataTable
-          tableId="tablet-customers"
-          urlState
-          loading={loading}
-          error={error ? <span data-test-subj="tablet-customers-error">{error}</span> : undefined}
-          onRetry={() => { setLoading(true); setReloadKey((key) => key + 1) }}
-          stale={error && customers.length > 0 ? lastUpdated : undefined}
-          items={customerItems}
-          columns={columns}
-          searchMode="external"
-          onQueryChange={onQueryChange}
-          searchProps={{
-            placeholder: t('tablet_customers.search_placeholder'),
-            'aria-label': t('tablet_customers.search_label'),
-            'data-test-subj': 'tablet-customers-search',
-          }}
-          filters={[{ type: 'field_value_selection', field: 'province', name: t('tablet_customers.province'), multiSelect: false, searchThreshold: 8, options: provinceOptions }]}
-          primaryAction={primaryAction}
-          rowHeader="full_name"
-          caption={t('tablet_customers.caption')}
-          noItemsMessage={t('tablet_customers.none')}
-          rowProps={(customer) => ({
-            'data-customer-id': customer.id,
-            'data-test-subj': `tablet-customers-row-${customer.customer_number}`,
-            isSelected: highlightedCustomerId === customer.id,
-          })}
-        />
-      </EuiPageTemplate.Section>
-    </>
+    <Page title={t('nav.tablet_customers')} description={description} help="tablet_customers">
+      <DataTable
+        tableId="tablet-customers"
+        urlState
+        loading={loading}
+        error={error ? <span data-test-subj="tablet-customers-error">{error}</span> : undefined}
+        onRetry={() => { setLoading(true); setReloadKey((key) => key + 1) }}
+        stale={error && customers.length > 0 ? lastUpdated : undefined}
+        items={customerItems}
+        columns={columns}
+        searchMode="external"
+        onQueryChange={onQueryChange}
+        searchProps={{
+          placeholder: t('tablet_customers.search_placeholder'),
+          'aria-label': t('tablet_customers.search_label'),
+          'data-test-subj': 'tablet-customers-search',
+        }}
+        filters={[{ type: 'field_value_selection', field: 'province', name: t('tablet_customers.province'), multiSelect: false, options: provinceOptions }]}
+        primaryAction={primaryAction}
+        rowHeader="full_name"
+        caption={t('tablet_customers.caption')}
+        noItemsMessage={t('tablet_customers.none')}
+        rowProps={(customer) => ({
+          'data-customer-id': customer.id,
+          'data-test-subj': `tablet-customers-row-${customer.customer_number}`,
+          'data-highlighted': highlightedCustomerId === customer.id || undefined,
+          style: highlightedCustomerId === customer.id ? HIGHLIGHT : undefined,
+        })}
+      />
+    </Page>
   )
 }

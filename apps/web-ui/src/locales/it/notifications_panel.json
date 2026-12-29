@@ -1,0 +1,18 @@
+{
+  "notifications_panel": {
+    "staff_summary_title": "Da guardare in ufficio",
+    "title": "Centro notifiche",
+    "description": "Le notifiche rimangono qui finché non le elimini o le segni come lette.",
+    "no_notifications": "Nessuna notifica. Le nuove notifiche appariranno qui.",
+    "mark_all": "Segna tutte come lette",
+    "clear_all": "Svuota tutto",
+    "preferences_title": "Preferenze notifiche",
+    "preferences_desc": "Scegli quali eventi ricevere e come gestire le notifiche desktop.",
+    "unread_count": "Non lette: {{count}}",
+    "total_count": "Totali: {{count}}",
+    "unread_tag": "NON LETTA",
+    "mark_read": "Segna come letta",
+    "mark_unread": "Segna come non letta",
+    "delete": "Elimina"
+  }
+}

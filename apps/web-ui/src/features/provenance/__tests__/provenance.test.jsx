@@ -1,7 +1,7 @@
-import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react'
-import { EuiProvider } from '@elastic/eui'
+import { act, fireEvent, renderHook, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import undoStore from '../../../lib/undoStore'
+import { renderUi } from '../../../test/renderUi'
 import ProvenanceFlyout from '../ProvenanceFlyout'
 import QueueProvenanceBadges from '../QueueProvenanceBadges'
 import useProvenanceActions from '../useProvenanceActions'
@@ -15,7 +15,7 @@ import {
   warningsFor,
 } from '../provenanceModel'
 
-const wrap = (ui) => <EuiProvider colorMode="light">{ui}</EuiProvider>
+const show = (ui) => renderUi(ui, { router: false })
 const parcel = (foglio, particella, extra = {}) => ({ comune_code: '072006', comune_name: 'Bari', sezione: '', foglio, particella, ...extra })
 
 describe('provenance model', () => {
@@ -67,13 +67,13 @@ describe('provenance model', () => {
 
 describe('QueueProvenanceBadges', () => {
   it('shows organic and DOP on a partita or a suggestion group, nothing for conventional olives', () => {
-    render(wrap(
+    show(
       <>
         <QueueProvenanceBadges provenance={{ is_organic: true, certification: 'dop', certification_name: 'Terra di Bari', cultivars: ['Coratina'] }} />
         <QueueProvenanceBadges provenance={{ is_organic: false, certification: '', certification_name: '' }} />
         <QueueProvenanceBadges provenance={undefined} />
       </>,
-    ))
+    )
     expect(screen.getAllByTestId('prov-badge-organic')).toHaveLength(1)
     expect(screen.getByTestId('prov-badge-organic')).toHaveTextContent('BIO')
     expect(screen.getByTestId('prov-badge-cert')).toHaveTextContent('DOP Terra di Bari')
@@ -98,11 +98,11 @@ describe('useProvenanceActions', () => {
   it('shows the badges of the row, or that the provenance is missing', () => {
     const { result } = renderHook(() => useProvenanceActions({ user: { role: 'office' } }))
     const [action] = result.current.actions
-    const { unmount } = render(wrap(action.name({ id: 1, provenance: { cultivar: 'Coratina', is_organic: true, certification: '' } })))
+    const { unmount } = show(action.name({ id: 1, provenance: { cultivar: 'Coratina', is_organic: true, certification: '' } }))
     expect(screen.getByTestId('prov-badge-organic')).toBeInTheDocument()
     expect(screen.getByTestId('prov-badge-cultivar')).toHaveTextContent('Coratina')
     unmount()
-    render(wrap(action.name({ id: 2, provenance: { cultivar: null, is_organic: false, certification: '', parcels_count: 0 } })))
+    show(action.name({ id: 2, provenance: { cultivar: null, is_organic: false, certification: '', parcels_count: 0 } }))
     expect(screen.getByTestId('prov-badge-missing')).toBeInTheDocument()
   })
 
@@ -153,7 +153,7 @@ describe('ProvenanceFlyout', () => {
 
   it('adds a suggested parcel, turns organic on, saves with If-Match and registers the undo after ok', async () => {
     const onClose = vi.fn()
-    render(wrap(<ProvenanceFlyout weighing={{ id: 7, occurred_at: '2026-11-10T09:00:00Z' }} user={{ role: 'forklift' }} onClose={onClose} />))
+    show(<ProvenanceFlyout weighing={{ id: 7, occurred_at: '2026-11-10T09:00:00Z' }} user={{ role: 'forklift' }} onClose={onClose} />)
     await screen.findByTestId('prov-organic')
     expect(calls.map((c) => c.url).some((u) => u.includes('customer_id=11'))).toBe(true)
 
@@ -175,7 +175,7 @@ describe('ProvenanceFlyout', () => {
 
   it('refuses locally a parcel without particella and never sends it', async () => {
     const onClose = vi.fn()
-    render(wrap(<ProvenanceFlyout weighing={{ id: 7 }} user={{ role: 'office' }} onClose={onClose} />))
+    show(<ProvenanceFlyout weighing={{ id: 7 }} user={{ role: 'office' }} onClose={onClose} />)
     fireEvent.click(await screen.findByTestId('prov-parcel-add'))
     fireEvent.change(screen.getByTestId('prov-parcel-foglio-0'), { target: { value: '12' } })
     fireEvent.click(screen.getByTestId('prov-save'))
@@ -191,7 +191,7 @@ describe('ProvenanceFlyout', () => {
       if (path.includes('/weighings/7/provenance/')) return respond({ ...body, is_validated: true, can_edit: false })
       return respond([])
     })
-    render(wrap(<ProvenanceFlyout weighing={{ id: 7 }} user={{ role: 'forklift' }} onClose={vi.fn()} />))
+    show(<ProvenanceFlyout weighing={{ id: 7 }} user={{ role: 'forklift' }} onClose={vi.fn()} />)
     expect(await screen.findByTestId('prov-read-only')).toHaveTextContent(/ufficio/)
     expect(screen.queryByTestId('prov-save')).toBeNull()
   })

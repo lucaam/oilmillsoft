@@ -1,28 +1,18 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
+import { Box, Button, Center, Paper, PasswordInput, Skeleton, Stack, Text, Title } from '@mantine/core'
+import { IconLink } from '@tabler/icons-react'
 import { apiFetch, describeError } from '../lib/api'
-import {
-  EuiButton,
-  EuiButtonEmpty,
-  EuiCallOut,
-  EuiFieldPassword,
-  EuiForm,
-  EuiFormRow,
-  EuiPageTemplate,
-  EuiSkeletonText,
-  EuiSpacer,
-} from '@elastic/eui'
+import { ErrorAlert } from '../ui'
 
 // Refusals after which the pending link is gone: only "back to sign-in" is left.
 // (account_disabled comes only after the right password: the backend never tells it before)
 const FINAL_CODES = new Set(['link_expired', 'too_many_attempts', 'email_in_use', 'no_role', 'account_disabled'])
 
-/**
- * /confirm-oidc-link: the SSO identity has the (verified) email of an existing account. It is
- * linked only with that account's password; the page never learns which account it is
- * (the backend returns neither its username nor its email).
- */
+// /confirm-oidc-link: the SSO identity has the (verified) email of an existing account. It is
+// linked only with that account's password; the page never learns which account it is (the
+// backend returns neither its username nor its email).
 export default function SSOLinkConfirmPage({ onAuthSuccess }) {
   const { t } = useTranslation()
   const navigate = useNavigate()
@@ -41,7 +31,7 @@ export default function SSOLinkConfirmPage({ onAuthSuccess }) {
         else setLoading(false)
       })
       .catch((err) => {
-        // 404: SSO switched off (OILMILL_OIDC_ENABLED) — nothing to confirm here
+        // 404: SSO switched off (OILMILL_OIDC_ENABLED), nothing to confirm here
         if (err?.status === 404) navigate('/', { replace: true })
         else {
           setError(describeError(err, t('sso_link.load_failed')))
@@ -52,7 +42,8 @@ export default function SSOLinkConfirmPage({ onAuthSuccess }) {
 
   const messageFor = (err) => {
     const code = err?.data?.code
-    return code ? t(`login.sso_errors.${code}`, { defaultValue: describeError(err, t('sso_link.link_failed')) }) : describeError(err, t('sso_link.link_failed'))
+    const fallback = describeError(err, t('sso_link.link_failed'))
+    return code ? t(`login.sso_errors.${code}`, { defaultValue: fallback }) : fallback
   }
 
   const handleConfirm = async (event) => {
@@ -86,50 +77,48 @@ export default function SSOLinkConfirmPage({ onAuthSuccess }) {
   }
 
   return (
-    <EuiPageTemplate panelled={false} minHeight="100vh">
-      <EuiPageTemplate.EmptyPrompt
-        color="plain"
-        hasBorder
-        iconType="link"
-        title={<h1>{t('sso_link.title')}</h1>}
-        body={(
-          <EuiSkeletonText lines={4} isLoading={loading} contentAriaLabel={t('sso_link.title')}>
-            <p>{t('sso_link.body')}</p>
-            {error && (
-              <>
-                <EuiCallOut color="danger" iconType="error" size="s" title={error} data-test-subj="sso-link-error" />
-                <EuiSpacer size="m" />
-              </>
-            )}
-            {finished ? (
-              <EuiButton fill data-test-subj="sso-link-back" onClick={goHome}>{t('sso_link.back_to_login')}</EuiButton>
-            ) : (
-              <EuiForm component="form" onSubmit={handleConfirm}>
-                <EuiFormRow label={t('sso_link.password')} fullWidth>
-                  <EuiFieldPassword
-                    fullWidth
-                    type="dual"
-                    name="password"
-                    autoComplete="current-password"
-                    required
-                    data-test-subj="sso-link-password"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                  />
-                </EuiFormRow>
-                <EuiSpacer size="m" />
-                <EuiButton type="submit" fill fullWidth isLoading={submitting} isDisabled={!password} data-test-subj="sso-link-confirm">
-                  {t('sso_link.confirm')}
-                </EuiButton>
-                <EuiSpacer size="s" />
-                <EuiButtonEmpty size="s" isDisabled={submitting} data-test-subj="sso-link-cancel" onClick={handleCancel}>
-                  {t('sso_link.cancel')}
-                </EuiButtonEmpty>
-              </EuiForm>
-            )}
-          </EuiSkeletonText>
-        )}
-      />
-    </EuiPageTemplate>
+    <Center mih="100vh" p="md" bg="var(--app-page)">
+      <Paper withBorder shadow="sm" radius="lg" p="xl" w="100%" maw={460}>
+        <Stack gap="md">
+          <Box c="brand"><IconLink size={32} aria-hidden /></Box>
+          <Title order={1} size="h2">{t('sso_link.title')}</Title>
+          {loading ? (
+            <Stack gap="xs" aria-label={t('sso_link.title')} aria-busy>
+              <Skeleton h={12} />
+              <Skeleton h={12} />
+              <Skeleton h={12} w="70%" />
+            </Stack>
+          ) : (
+            <>
+              <Text size="sm">{t('sso_link.body')}</Text>
+              <ErrorAlert error={error} data-test-subj="sso-link-error" />
+              {finished ? (
+                <Button onClick={goHome} data-test-subj="sso-link-back">{t('sso_link.back_to_login')}</Button>
+              ) : (
+                <form onSubmit={handleConfirm}>
+                  <Stack gap="sm">
+                    <PasswordInput
+                      label={t('sso_link.password')}
+                      name="password"
+                      autoComplete="current-password"
+                      required
+                      value={password}
+                      onChange={(event) => setPassword(event.currentTarget.value)}
+                      data-test-subj="sso-link-password"
+                    />
+                    <Button type="submit" fullWidth loading={submitting} disabled={!password} data-test-subj="sso-link-confirm">
+                      {t('sso_link.confirm')}
+                    </Button>
+                    <Button variant="subtle" disabled={submitting} onClick={handleCancel} data-test-subj="sso-link-cancel">
+                      {t('sso_link.cancel')}
+                    </Button>
+                  </Stack>
+                </form>
+              )}
+            </>
+          )}
+        </Stack>
+      </Paper>
+    </Center>
   )
 }

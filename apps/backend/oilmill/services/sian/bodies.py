@@ -8,7 +8,8 @@ from decimal import Decimal
 from django.db.models import Count, Max, Q
 from django.utils import timezone
 
-from ...models import AuditEvent, SianOperation
+from ...models import AuditEvent, OilCorrection, SianOperation
+from ..common import day_iso, iso, quantize, text, username
 from . import (
     ACCEPTED,
     ACCEPTED_WITH_ERRORS,
@@ -29,20 +30,7 @@ from . import (
     ledger,
     register,
     sources,
-    text,
 )
-
-
-def _iso(moment):
-    return timezone.localtime(moment).isoformat() if moment else None
-
-
-def _day(day):
-    return day.isoformat() if day else None
-
-
-def _username(user):
-    return user.get_username() if user is not None else None
 
 
 def due_state(line, *, today, warning_days) -> str:
@@ -119,15 +107,40 @@ def code_body(code) -> dict:
         "id": code.id, "code": code.code, "description": code.description, "unit": code.unit,
         "requires_tank": code.requires_tank, "requires_lot": code.requires_lot, "requires_document": code.requires_document,
         "requires_category_end": code.requires_category_end, "third_party": code.third_party,
-        "valid_from": _day(code.valid_from), "valid_to": _day(code.valid_to), "verified": code.verified, "source": code.source,
+        "valid_from": day_iso(code.valid_from), "valid_to": day_iso(code.valid_to), "verified": code.verified, "source": code.source,
     }
+
+
+def measured_kg(lines) -> dict:
+    """``{milling batch id: oil measured at the completion}`` of the batches of ``lines`` whose oil
+    was corrected (one query): the first applied correction's baseline."""
+    batch_ids = {line.milling_batch_id for line in lines if line.milling_batch_id and line.oil_kg is not None}
+    if not batch_ids:
+        return {}
+    found = {}
+    rows = (OilCorrection.objects.filter(batch_id__in=batch_ids, status=OilCorrection.STATUS_APPLIED).order_by("batch_id", "id")
+            .values_list("batch_id", "baseline_kg", "before_kg"))
+    for batch_id, baseline, before in rows:
+        found.setdefault(batch_id, baseline if baseline is not None else before)
+    return found
+
+
+def measured_body(line, measured, tolerance):
+    """The oil measured next to the one registered, or None when they are the same (no correction)."""
+    kg = measured.get(line.milling_batch_id) if line.milling_batch_id and line.oil_kg is not None else None
+    if kg is None or kg <= 0:
+        return None
+    deviation = Decimal(line.oil_kg) - Decimal(kg)
+    percent = quantize(deviation / Decimal(kg) * 100)
+    return {"oil_kg": text(kg), "deviation_kg": text(deviation), "deviation_percent": str(percent),
+            "tolerance_percent": str(tolerance), "beyond_tolerance": abs(percent) > tolerance}
 
 
 def _tank(tank):
     return {"id": tank.id, "code": tank.code, "name": tank.name, "sian_code": tank.sian_code} if tank is not None else None
 
 
-def line_body(line, *, today, warning_days, is_head=True, detail=False) -> dict:
+def line_body(line, *, today, warning_days, tolerance, measured, is_head=True, detail=False) -> dict:
     customer = line.customer if line.customer_id else None
     principal = line.principal_customer if line.principal_customer_id else None
     run = line.bottling_run if line.bottling_run_id else None
@@ -145,21 +158,21 @@ def line_body(line, *, today, warning_days, is_head=True, detail=False) -> dict:
         "is_head": is_head,
         "code": code_body(line.code) if line.code_id else None,
         "needs_code": line.needs_code,
-        "operation_date": _day(line.operation_date),
-        "due_date": _day(line.due_date),
+        "operation_date": day_iso(line.operation_date),
+        "due_date": day_iso(line.due_date),
         "due_state": due_state(line, today=today, warning_days=warning_days),
         "campaign": {"id": line.campaign_id, "label": line.campaign.label},
         "is_third_party": line.is_third_party,
         "customer": {"id": customer.id, "customer_number": customer.customer_number, "name": customer.full_name,
                      "has_subject_code": bool(customer.sian_subject_code)} if customer is not None else None,
-        # WH-P: the "committente" of a triangulation of the own account (guida v6 p. 83): id and number (the
+        # the "committente" of a triangulation of the own account (guida v6 p. 83): id and number (the
         # STAFF's page; its name is in the customer's page, never here)
         "principal_customer_id": line.principal_customer_id,
         "principal_customer": {"id": principal.id, "customer_number": principal.customer_number} if principal is not None else None,
         "tank": _tank(line.tank if line.tank_id else None),
         "tank_to": _tank(line.tank_to if line.tank_to_id else None),
         "lot": {"bottling_run_id": run.id, "lot_code": run.lot_code} if run is not None else None,
-        "delivery_note": {"id": note.id, "number": note.number, "year": note.year, "issued_on": _day(note.issued_on),
+        "delivery_note": {"id": note.id, "number": note.number, "year": note.year, "issued_on": day_iso(note.issued_on),
                           "status": note.status} if note is not None else None,
         "ticket": {"id": ticket.id, "queue_number": ticket.queue_number, "campaign": ticket.campaign.label} if ticket else None,
         "milling_batch_id": line.milling_batch_id,
@@ -168,7 +181,8 @@ def line_body(line, *, today, warning_days, is_head=True, detail=False) -> dict:
         "olives_kg": text(line.olives_kg),
         "oil_kg": text(line.oil_kg),
         "oil_liters": text(line.oil_liters),
-        "pomace_kg": text(line.pomace_kg),  # wave G: the G*/TG* lines (WG-S)
+        "measured": measured_body(line, measured, tolerance),
+        "pomace_kg": text(line.pomace_kg),  # the G*/TG* lines
         "is_pomace": is_pomace(line),
         "category": line.category,
         "category_end": line.category_end,
@@ -182,16 +196,16 @@ def line_body(line, *, today, warning_days, is_head=True, detail=False) -> dict:
         "cold_extraction": line.cold_extraction,
         "first_cold_pressing": line.first_cold_pressing,
         "dop": {
-            "harvest_date": _day(line.harvest_date), "harvest_time": _time(line.harvest_time),
-            "milling_date": _day(line.milling_date), "milling_time": _time(line.milling_time), "vintage": line.vintage,
+            "harvest_date": day_iso(line.harvest_date), "harvest_time": _time(line.harvest_time),
+            "milling_date": day_iso(line.milling_date), "milling_time": _time(line.milling_time), "vintage": line.vintage,
             "collar_series_from": line.collar_series_from, "collar_series_to": line.collar_series_to,
             "package_capacity_liters": None if line.package_capacity_liters is None
             else str(Decimal(line.package_capacity_liters).quantize(Decimal("0.001"))),
-            "certificate_date": _day(line.certificate_date), "certificate_number": line.certificate_number,
+            "certificate_date": day_iso(line.certificate_date), "certificate_number": line.certificate_number,
         },
         "document_type": line.document_type,
         "document_number": line.document_number,
-        "document_date": _day(line.document_date),
+        "document_date": day_iso(line.document_date),
         "notes": line.notes,
         "corrects_id": line.corrects_id,
         "correction_reason": line.correction_reason,
@@ -199,29 +213,29 @@ def line_body(line, *, today, warning_days, is_head=True, detail=False) -> dict:
         "check_results": results,
         "checks_summary": checks.summary(results),
         "registration_seq": line.registration_seq,
-        "confirmed_by": _username(line.confirmed_by) if line.confirmed_by_id else None,
-        "confirmed_at": _iso(line.confirmed_at),
-        "second_confirmed_by": _username(line.second_confirmed_by) if line.second_confirmed_by_id else None,
-        "second_confirmed_at": _iso(line.second_confirmed_at),
-        "submission": {"id": submission.id, "status": submission.status, "uploaded_at": _iso(submission.uploaded_at)}
+        "confirmed_by": username(line.confirmed_by) if line.confirmed_by_id else None,
+        "confirmed_at": iso(line.confirmed_at),
+        "second_confirmed_by": username(line.second_confirmed_by) if line.second_confirmed_by_id else None,
+        "second_confirmed_at": iso(line.second_confirmed_at),
+        "submission": {"id": submission.id, "status": submission.status, "uploaded_at": iso(submission.uploaded_at)}
         if submission is not None else None,
         "sian_operation_number": line.sian_operation_number,
         "outcome_message": line.outcome_message,
-        "outcome_at": _iso(line.outcome_at),
+        "outcome_at": iso(line.outcome_at),
         "manual_entry": line.manual_entry,
         "discarded": discarded,
         "cancel_kind": ("discarded" if discarded else "source_removed") if line.status == CANCELLED else None,
         "editable_fields": editable_fields(line),
         "actions": actions_of(line, is_head=is_head),
-        "created_by": _username(line.created_by) if line.created_by_id else None,
-        "created_at": _iso(line.created_at),
-        "updated_at": _iso(line.updated_at),
+        "created_by": username(line.created_by) if line.created_by_id else None,
+        "created_at": iso(line.created_at),
+        "updated_at": iso(line.updated_at),
     }
     if detail:
         spec = sources.spec_for(line.source_key)
         body["editable_fields"] = editable_fields(line, spec=spec if line.status == DRAFT else None)
         if spec is not None and line.status == DRAFT:
-            body["date_bounds"] = [_day(spec["date_bounds"][0]), _day(spec["date_bounds"][1])] if spec["date_bounds"] else None
+            body["date_bounds"] = [day_iso(spec["date_bounds"][0]), day_iso(spec["date_bounds"][1])] if spec["date_bounds"] else None
             body["suggested_code"] = spec["suggested_code"] or None
         # the fact is still in the system: a line sent is corrected (update), a cancellation would
         # be undone by the next sync (409 source_present); gone: it is cancelled
@@ -232,11 +246,11 @@ def line_body(line, *, today, warning_days, is_head=True, detail=False) -> dict:
             {"id": row.id, "revision": row.revision, "action": row.action, "status": row.status, "oil_kg": text(row.oil_kg),
              "oil_liters": text(row.oil_liters), "olives_kg": text(row.olives_kg), "pomace_kg": text(row.pomace_kg),
              "sian_operation_number": row.sian_operation_number, "correction_reason": row.correction_reason,
-             "submission_id": row.submission_id, "created_at": _iso(row.created_at)}
+             "submission_id": row.submission_id, "created_at": iso(row.created_at)}
             for row in SianOperation.objects.filter(source_key=line.source_key).order_by("revision")
         ]
         body["history"] = [
-            {"event_type": event.event_type, "created_at": _iso(event.created_at), "actor": event.actor_username or None,
+            {"event_type": event.event_type, "created_at": iso(event.created_at), "actor": event.actor_username or None,
              "reason": (event.payload or {}).get("reason"), "status": (event.after or {}).get("status")}
             for event in AuditEvent.objects.filter(target_type="sianoperation", target_id=str(line.id)).order_by("created_at", "id")
         ]
@@ -252,7 +266,7 @@ def source_body(line) -> dict:
     if groups.get("movement"):
         movement = line.tank_movement if line.tank_movement_id else None
         return {"kind": "movement", "movement_id": int(groups["movement"]), "movement_kind": movement.kind if movement else None,
-                "moved_at": _iso(movement.moved_at) if movement else None, "ticket_id": line.ticket_id}
+                "moved_at": iso(movement.moved_at) if movement else None, "ticket_id": line.ticket_id}
     if groups.get("mix"):
         return {"kind": "mix", "movement_id": int(groups["mix"]), "ticket_id": line.ticket_id}
     if groups.get("run"):
@@ -273,7 +287,7 @@ def source_body(line) -> dict:
         return {"kind": "classification", "classification_id": int(groups["classification"]), "tank_id": line.tank_id}
     if groups.get("manual"):
         return {"kind": "manual"}
-    if groups.get("pomace"):  # wave G (WG-S): a pomace exit or return
+    if groups.get("pomace"):  # a pomace exit or return
         return {"kind": "pomace", "movement_id": int(groups["pomace"])}
     if groups.get("pomace_inventory"):
         return {"kind": "pomace_inventory", "inventory_id": int(groups["pomace_inventory"])}
@@ -299,12 +313,12 @@ def submission_body(submission, *, detail=False) -> dict:
         "filename": submission.filename,
         "sha256": submission.sha256,
         "line_count": submission.line_count,
-        "created_at": _iso(submission.created_at),
-        "created_by": _username(submission.created_by) if submission.created_by_id else None,
-        "uploaded_at": _iso(submission.uploaded_at),
-        "uploaded_by": _username(submission.uploaded_by) if submission.uploaded_by_id else None,
-        "outcome_imported_at": _iso(submission.outcome_imported_at),
-        "outcome_imported_by": _username(submission.outcome_imported_by) if submission.outcome_imported_by_id else None,
+        "created_at": iso(submission.created_at),
+        "created_by": username(submission.created_by) if submission.created_by_id else None,
+        "uploaded_at": iso(submission.uploaded_at),
+        "uploaded_by": username(submission.uploaded_by) if submission.uploaded_by_id else None,
+        "outcome_imported_at": iso(submission.outcome_imported_at),
+        "outcome_imported_by": username(submission.outcome_imported_by) if submission.outcome_imported_by_id else None,
         "outcome_status": submission.outcome_status,
         "outcome_sha256": submission.outcome_sha256,
         "counts": {status: getattr(submission, f"{status}_count", None)

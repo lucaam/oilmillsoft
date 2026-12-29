@@ -1,14 +1,15 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router-dom'
-import { EuiBadge, EuiButtonEmpty, EuiFlexGroup, EuiFlexItem, EuiToolTip } from '@elastic/eui'
+import { Button, Group, Tooltip } from '@mantine/core'
+import { IconExternalLink } from '@tabler/icons-react'
 import { can } from '../../capabilities'
 import { apiFetch } from '../../lib/api'
+import { StatusBadge } from '../../ui'
 import SianManualModal from './SianManualModal'
-import { STATUS_COLORS, kgText, paths, sianErrorText } from './sianApi'
+import { STATUS_TONES, kgText, paths, sianErrorText } from './sianApi'
 
-// The SIAN side of the reconciliation (§5.5, §9.3 "Riconciliazione", §9.5): the registry's
-// column of a partita and the actions of the items MILLING_WITHOUT_SIAN and SIAN_OIL_MISMATCH.
+// The SIAN side of the reconciliation: the registry's column of a partita and the actions of the items MILLING_WITHOUT_SIAN and SIAN_OIL_MISMATCH.
 // No rule ties the SIAN to the fiscal documents: these only point at the registry.
 export const SIAN_RECON_ACTIONS = Object.freeze(['create_sian_draft', 'open_sian_line', 'record_manual_sian'])
 const ACTION_CAPABILITY = Object.freeze({ create_sian_draft: 'sian.rebuild', open_sian_line: 'sian.read', record_manual_sian: 'sian.confirm' })
@@ -39,32 +40,28 @@ export function SianReconCell({ sian, available, ticketId, user }) {
   const navigate = useNavigate()
   if (!available || sian?.available === false) {
     return (
-      <EuiToolTip content={t('reconciliation.sian_unavailable')} anchorProps={{ 'data-test-subj': 'recon-sian-unavailable' }}>
-        <span tabIndex={0}>—</span>
-      </EuiToolTip>
+      <Tooltip label={t('reconciliation.sian_unavailable')}>
+        <span tabIndex={0} data-test-subj="recon-sian-unavailable">—</span>
+      </Tooltip>
     )
   }
   const value = sianKg(sian)
   return (
-    <EuiFlexGroup gutterSize="xs" alignItems="center" responsive={false} wrap data-test-subj="recon-cell-sian">
-      <EuiFlexItem grow={false}><span data-test-subj="recon-sian-kg">{value ? kgText(value.kg) : '—'}</span></EuiFlexItem>
-      <EuiFlexItem grow={false}>
-        {sian?.status ? (
-          <EuiBadge color={STATUS_COLORS[sian.status] ?? 'default'} data-test-subj="recon-sian-status" data-status={sian.status}>
-            {t(`sian.statuses.${sian.status}`, { defaultValue: sian.status })}
-          </EuiBadge>
-        ) : (
-          <EuiBadge color="danger" data-test-subj="recon-sian-status" data-status="none">{t('reconciliation.sian_none')}</EuiBadge>
-        )}
-      </EuiFlexItem>
-      {can(user, 'sian.read') && (sian?.operation_id || ticketId) && (
-        <EuiFlexItem grow={false}>
-          <EuiButtonEmpty size="xs" iconType="popout" onClick={() => navigate(registryLink({ ticketId, operationId: sian?.operation_id }))} data-test-subj="recon-sian-open">
-            {t('reconciliation.sian_open')}
-          </EuiButtonEmpty>
-        </EuiFlexItem>
+    <Group gap="xs" wrap="wrap" data-test-subj="recon-cell-sian">
+      <span data-test-subj="recon-sian-kg">{value ? kgText(value.kg) : '—'}</span>
+      {sian?.status ? (
+        <StatusBadge tone={STATUS_TONES[sian.status] ?? 'neutral'} data-test-subj="recon-sian-status" data-status={sian.status}>
+          {t(`sian.statuses.${sian.status}`, { defaultValue: sian.status })}
+        </StatusBadge>
+      ) : (
+        <StatusBadge tone="danger" data-test-subj="recon-sian-status" data-status="none">{t('reconciliation.sian_none')}</StatusBadge>
       )}
-    </EuiFlexGroup>
+      {can(user, 'sian.read') && (sian?.operation_id || ticketId) && (
+        <Button variant="subtle" size="xs" leftSection={<IconExternalLink size={14} />} onClick={() => navigate(registryLink({ ticketId, operationId: sian?.operation_id }))} data-test-subj="recon-sian-open">
+          {t('reconciliation.sian_open')}
+        </Button>
+      )}
+    </Group>
   )
 }
 

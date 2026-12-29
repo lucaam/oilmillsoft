@@ -1,50 +1,5 @@
-"""WH-E, the finished product and its labels: articles, category and origin texts, templates, prints,
-the lots of the mill and their stock (docs/specs/parere-ondata-h.md §4).
-
-Included by config/urls.py under /api/v1/ before the router (FEATURE_URL_MODULES): the paths are
-relative to it, under ``labels/`` and ``finished-goods/``. Permissions are declarative
-(oilmill.permissions); the rules are in services.labels, services.finished_goods,
-services.bottling (``record_mill_run``) and services.delivery_notes (``issue_product_sale``); errors
-``{detail, code, ...}`` (400 validation, 403 role, 404, 409 rules).
-
-Labels (``labels.write`` STAFF; the prints ``labels.print`` STAFF):
-
-- ``labels/articles/`` GET (``?active=1``), POST; ``labels/articles/{id}/`` GET, PATCH: the articles with
-  their format, template, the warnings of their label and their ``finished_product`` price items;
-- ``labels/category-texts/`` and ``labels/origin-texts/`` GET, POST; ``…/{id}/`` PATCH (``verified``:
-  ADMINS);
-- ``labels/templates/`` GET (``?active=1``), POST; ``labels/templates/{id}/`` GET, PATCH (a template
-  printed changes into a new version: the answer is the new one);
-- ``labels/articles/{id}/organic-logo/`` GET (STAFF, ``no-store``), POST (multipart ``file``, PNG or JPEG):
-  the EU organic logo of the article (domain fix of wave H, A-4);
-- ``labels/lots/{run_id}/label-data/`` GET, PATCH: the maximum values at the TMC of a lot (A-5);
-- ``labels/legibility/`` GET: the font's x-height, the threshold and the least body of the origin;
-- ``labels/tmc-proposal/`` GET (``?performed_on=``): the TMC proposed by the policy;
-- ``labels/preview/`` POST ``{run_id, article_id?, template_id?, format_id?, units?, spare?,
-  best_before_style?}``: ``{content, warnings, counts}``, nothing saved;
-- ``labels/prints/`` GET (``?run_id=``), POST (same body): 201 ``{print, warnings}``;
-  ``labels/prints/{id}/`` GET; ``labels/prints/{id}/pdf/`` POST: ``application/pdf`` from the frozen
-  snapshot (a reprint is identical), ``Cache-Control: no-store``, ``nosniff``.
-
-Finished goods (the reads STAFF, the writes ``labels.write``, the reversal policy
-``stock_adjustment_roles``):
-
-- ``finished-goods/lots/`` GET (``?open=1``: with units in stock; ``?run_id=``): the lots of the mill
-  with their stock per format; POST: a lot of the mill, the body of a TL (``tank_id``, ``bulk_kg``,
-  ``lines``, ``category``, ``labelled``, ``best_before``, ``harvest_campaign``, ``origin_code``,
-  ``performed_at``, ``reason``, ``acknowledge``) → 201 ``{run, lot_code, warnings}``;
-- ``finished-goods/stock/`` GET (``?article_id=&format_id=``): the stock per lot and format with
-  units, the units in quarantine and the litres (what WH-R sells from);
-- ``finished-goods/movements/`` GET (``?run_id=&kind=``), POST ``{run_id, format_id, kind, units,
-  occurred_at?, reason?, tank_id?, kg?, category_end?}`` (``gift``, ``shop_transfer``, ``emptying``,
-  ``breakage``, ``return``) → 201 ``{movement, warnings}``;
-  ``finished-goods/movements/{id}/reverse/`` POST ``{reason}``;
-- ``finished-goods/sales/`` POST ``{customer_id, lines: [{run_id, format_id, units}], issued_on?,
-  backdate_reason?, reason?, transport_by?, carrier_name?, packages_count?, notes?}``: the DDT
-  ``product_sale`` → 201 ``{note, warnings}`` (then the DDT's own endpoints: PDF, void).
-
-- ``admin-policy/labels/`` GET (STAFF), PATCH (ADMINS, ``labels.policy``): ``tmc_default_months``,
-  ``tmc_warning_months``, ``third_party_label_mode``.
+"""The endpoints of the labels (articles, texts, templates, previews and prints) and of the mill's
+finished goods (lots, stock, movements, sales with a DDT): services.labels, services.finished_goods.
 """
 
 from django.http import HttpResponse
@@ -56,6 +11,7 @@ from rest_framework import status
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from .. import oil_categories as oc
 from ..idempotency import idempotent
 from ..models import (
     AdminPolicy,
@@ -68,59 +24,20 @@ from ..models import (
     PriceListItem,
     ProductArticle,
 )
-from ..pagination import StandardPagination
 from ..permissions import ADMINS, STAFF, capability, fields_require, policy_roles, roles_required
-from ..services import bottling, delivery_notes, finished_goods, labels, stock
-from ..services.bottling import BottlingError, text
-from ..services.finished_goods import FinishedGoodsError
+from ..services import bottling, delivery_notes, finished_goods, labels
+from ..services.common import iso, text, username
 from ..services.labels import LabelError
 from . import bottling as bottling_views
 from .archive import ProtectedFileView
+from .common import acknowledged, flag, id_param, paginate, request_body
 from .policy_sections import section_view
 
-ERRORS = (LabelError, FinishedGoodsError, BottlingError, stock.StockError)
 FGM = FinishedGoodsMovement
 
 
-def _error(exc):
-    return Response(exc.as_dict(), status=exc.status)
-
-
-def _body(request):
-    return request.data if isinstance(request.data, dict) else {}
-
-
-def _datetime(value):
-    return timezone.localtime(value).isoformat() if value else None
-
-
-def _username(user):
-    return user.username if user else None
-
-
-def _flag(request, name):
-    return (request.query_params.get(name) or "").strip().lower() in {"1", "true", "yes"}
-
-
-def _id_param(request, name):
-    raw = request.query_params.get(name)
-    if raw in (None, ""):
-        return None
-    value = bottling.as_id(raw)
-    if value is None:
-        raise LabelError(400, "invalid_parameter", f"{name}: un id.", field=name)
-    return value
-
-
-def _paginate(view, request, queryset, serialize):
-    paginator = StandardPagination()
-    page = paginator.paginate_queryset(queryset, request, view=view)
-    return paginator.get_paginated_response(serialize(page))
-
-
 def without_snapshot(data):
-    """What ``@idempotent`` keeps of an answer: no snapshot nor content (they may name the food
-    business operator), no free text (the client reads the record again)."""
+    """What ``@idempotent`` keeps of an answer: no snapshot nor content (they may name the operator), no free text."""
     return bottling_views.without_personal({key: value for key, value in data.items() if key not in ("content",)}) if isinstance(
         data, dict) else data
 
@@ -163,7 +80,7 @@ def article_payload(article, prices):
         "code": article.code,
         "name": article.name,
         "category": article.category,
-        "category_label": bottling.CATEGORIES.get(article.category, ""),
+        "category_label": oc.LABELS.get(article.category, ""),
         "format": bottling_views.format_ref(article.format),
         "is_active": article.is_active,
         "brand": article.brand,
@@ -176,7 +93,7 @@ def article_payload(article, prices):
         "organoleptic_terms": article.organoleptic_terms,
         "claim_organic": article.claim_organic,
         "organic_control_code": article.organic_control_code,
-        # domain fix A-4: the EU organic logo's file (downloaded from ``labels/articles/{id}/organic-logo/``)
+        # the EU organic logo's file (downloaded from ``labels/articles/{id}/organic-logo/``)
         "organic_logo": ({"id": article.organic_logo.id, "content_type": article.organic_logo.content_type,
                           "size_bytes": article.organic_logo.size_bytes} if article.organic_logo_id else None),
         "claim_dop": article.claim_dop,
@@ -184,10 +101,10 @@ def article_payload(article, prices):
         "nutrition": article.nutrition or {},
         "nutrition_exempt_reason": article.nutrition_exempt_reason,
         "template": template_ref(article.template),
-        "created_at": _datetime(article.created_at),
-        "updated_at": _datetime(article.updated_at),
+        "created_at": iso(article.created_at),
+        "updated_at": iso(article.updated_at),
         "warnings": labels.article_warnings(article),
-        # the finished_product items of the price lists in force (WH-R sells at these prices)
+        # the finished_product items of the price lists in force (the counter sells at these prices)
         "prices": prices.get(article.id, []),
     }
 
@@ -210,18 +127,15 @@ class ArticlesView(APIView):
 
     def get(self, request):
         queryset = _articles()
-        if _flag(request, "active"):
+        if flag(request, "active"):
             queryset = queryset.filter(is_active=True)
         category = request.query_params.get("category")
         if category:
             queryset = queryset.filter(category=category)
-        return _paginate(self, request, queryset, articles_payload)
+        return paginate(self, request, queryset, articles_payload)
 
     def post(self, request):
-        try:
-            article = labels.save_article(_body(request), actor=request.user)
-        except ERRORS as exc:
-            return _error(exc)
+        article = labels.save_article(request_body(request), actor=request.user)
         return Response(articles_payload([_articles().get(pk=article.pk)])[0], status=status.HTTP_201_CREATED)
 
 
@@ -232,16 +146,12 @@ class ArticleDetailView(APIView):
         return Response(articles_payload([get_object_or_404(_articles(), pk=pk)])[0])
 
     def patch(self, request, pk):
-        try:
-            article = labels.save_article(_body(request), actor=request.user, pk=pk)
-        except ERRORS as exc:
-            return _error(exc)
+        article = labels.save_article(request_body(request), actor=request.user, pk=pk)
         return Response(articles_payload([_articles().get(pk=article.pk)])[0])
 
 
 class ArticleLogoView(ProtectedFileView):
-    """GET (STAFF, ``no-store``): the EU organic logo of an article; POST (``labels.write``, multipart
-    ``file``, PNG or JPEG): 201 the article (domain fix A-4)."""
+    """The EU organic logo of an article: GET (STAFF, ``no-store``), POST (``labels.write``, PNG or JPEG)."""
 
     def get_permissions(self):
         if self.request.method == "POST":
@@ -254,17 +164,12 @@ class ArticleLogoView(ProtectedFileView):
 
     def post(self, request, pk):
         files = getattr(request, "FILES", None)
-        try:
-            labels.attach_organic_logo(pk, files.get("file") if files else None, actor=request.user)
-        except ERRORS as exc:
-            return _error(exc)
+        labels.attach_organic_logo(pk, files.get("file") if files else None, actor=request.user)
         return Response(articles_payload([_articles().get(pk=pk)])[0], status=status.HTTP_201_CREATED)
 
 
 class LotLabelDataView(APIView):
-    """GET, PATCH (``labels.write``) ``{tmc_max_acidity, tmc_max_peroxides, tmc_max_waxes, tmc_max_k232,
-    tmc_max_k270}``: the maximum values at the TMC of a lot that a label with the acidity prints (domain fix
-    A-5), with the lot's analysis for comparison."""
+    """The label data of a lot (its TMC, the maximum values at the TMC) with the lot's analysis to compare."""
 
     permission_classes = [capability("labels.write")]
 
@@ -280,10 +185,7 @@ class LotLabelDataView(APIView):
         return Response(self._payload(get_object_or_404(BottlingRun, pk=pk)))
 
     def patch(self, request, pk):
-        try:
-            run = labels.update_lot_data(pk, _body(request), actor=request.user)
-        except ERRORS as exc:
-            return _error(exc)
+        run = labels.update_lot_data(pk, request_body(request), actor=request.user)
         return Response(self._payload(run))
 
 
@@ -299,14 +201,14 @@ def text_payload(kind, row):
         "text": row.text,
         "source": row.source,
         "verified": row.verified,
-        "verified_at": _datetime(row.verified_at),
-        "verified_by": _username(row.verified_by),
+        "verified_at": iso(row.verified_at),
+        "verified_by": username(row.verified_by),
         "is_active": row.is_active,
-        "created_at": _datetime(row.created_at),
-        "updated_at": _datetime(row.updated_at),
+        "created_at": iso(row.created_at),
+        "updated_at": iso(row.updated_at),
     }
     if kind == "category":
-        data["category_label"] = bottling.CATEGORIES.get(row.category, "")
+        data["category_label"] = oc.LABELS.get(row.category, "")
     else:
         data["origin_label"] = bottling.ORIGIN_LABELS.get(row.origin_code, row.origin_code)
     return data
@@ -320,15 +222,12 @@ def text_views(kind, model):
 
         def get(self, request):
             queryset = model.objects.select_related("verified_by").order_by(labels.TEXT_MODELS[kind][1], "-is_active", "-id")
-            if _flag(request, "active"):
+            if flag(request, "active"):
                 queryset = queryset.filter(is_active=True)
             return Response([text_payload(kind, row) for row in queryset])
 
         def post(self, request):
-            try:
-                row = labels.save_text(kind, _body(request), actor=request.user)
-            except ERRORS as exc:
-                return _error(exc)
+            row = labels.save_text(kind, request_body(request), actor=request.user)
             return Response(text_payload(kind, row), status=status.HTTP_201_CREATED)
 
     class TextDetailView(APIView):
@@ -338,10 +237,7 @@ def text_views(kind, model):
             return Response(text_payload(kind, get_object_or_404(model, pk=pk)))
 
         def patch(self, request, pk):
-            try:
-                row = labels.save_text(kind, _body(request), actor=request.user, pk=pk)
-            except ERRORS as exc:
-                return _error(exc)
+            row = labels.save_text(kind, request_body(request), actor=request.user, pk=pk)
             return Response(text_payload(kind, model.objects.select_related("verified_by").get(pk=row.pk)))
 
     TextsView.__name__ = f"{kind.title()}TextsView"
@@ -369,7 +265,7 @@ def template_payload(template):
         "columns": columns,
         "rows": rows,
         "printed": template.prints.exists(),
-        "created_at": _datetime(template.created_at),
+        "created_at": iso(template.created_at),
     }
 
 
@@ -380,15 +276,12 @@ class TemplatesView(APIView):
 
     def get(self, request):
         queryset = LabelTemplate.objects.order_by("code", "-version")
-        if _flag(request, "active"):
+        if flag(request, "active"):
             queryset = queryset.filter(is_active=True)
         return Response([template_payload(template) for template in queryset])
 
     def post(self, request):
-        try:
-            template = labels.save_template(_body(request), actor=request.user)
-        except ERRORS as exc:
-            return _error(exc)
+        template = labels.save_template(request_body(request), actor=request.user)
         return Response(template_payload(template), status=status.HTTP_201_CREATED)
 
 
@@ -399,10 +292,7 @@ class TemplateDetailView(APIView):
         return Response(template_payload(get_object_or_404(LabelTemplate, pk=pk)))
 
     def patch(self, request, pk):
-        try:
-            template = labels.save_template(_body(request), actor=request.user, pk=pk)
-        except ERRORS as exc:
-            return _error(exc)
+        template = labels.save_template(request_body(request), actor=request.user, pk=pk)
         return Response(template_payload(template))
 
 
@@ -412,10 +302,7 @@ class LegibilityView(APIView):
     permission_classes = [roles_required(*STAFF)]
 
     def get(self, request):
-        try:
-            return Response(labels.legibility())
-        except LabelError as exc:
-            return _error(exc)
+        return Response(labels.legibility())
 
 
 class TmcProposalView(APIView):
@@ -424,10 +311,7 @@ class TmcProposalView(APIView):
     permission_classes = [roles_required(*STAFF)]
 
     def get(self, request):
-        try:
-            day = labels.parse_day(request.query_params.get("performed_on"), "performed_on") or timezone.localdate()
-        except LabelError as exc:
-            return _error(exc)
+        day = labels.parse_day(request.query_params.get("performed_on"), "performed_on") or timezone.localdate()
         policy = AdminPolicy.get_current()
         return Response({"performed_on": day.isoformat(), "best_before": bottling.tmc_proposal(day, policy).isoformat(),
                          "tmc_default_months": policy.tmc_default_months, "tmc_warning_months": policy.tmc_warning_months,
@@ -453,9 +337,9 @@ def print_payload(label_print, *, content=True):
         "labels": label_print.units + label_print.spare,
         "warnings": label_print.warnings,
         "print_count": label_print.print_count,
-        "printed_by": _username(label_print.printed_by),
-        "printed_at": _datetime(label_print.printed_at),
-        "last_printed_at": _datetime(label_print.last_printed_at),
+        "printed_by": username(label_print.printed_by),
+        "printed_at": iso(label_print.printed_at),
+        "last_printed_at": iso(label_print.last_printed_at),
     }
     if content:
         data["content"] = label_print.snapshot
@@ -472,10 +356,7 @@ class PreviewView(APIView):
     permission_classes = [capability("labels.print")]
 
     def post(self, request):
-        try:
-            content, warnings, counts = labels.preview(_body(request))
-        except ERRORS as exc:
-            return _error(exc)
+        content, warnings, counts = labels.preview(request_body(request))
         return Response({"content": content, "warnings": warnings, "counts": {**counts, "grid": list(counts["grid"])}})
 
 
@@ -485,21 +366,15 @@ class PrintsView(APIView):
     permission_classes = [capability("labels.print")]
 
     def get(self, request):
-        try:
-            queryset = _prints().order_by("-printed_at", "-id")
-            run_id = _id_param(request, "run_id")
-            if run_id is not None:
-                queryset = queryset.filter(run_id=run_id)
-        except LabelError as exc:
-            return _error(exc)
-        return _paginate(self, request, queryset, lambda page: [print_payload(item, content=False) for item in page])
+        queryset = _prints().order_by("-printed_at", "-id")
+        run_id = id_param(request, "run_id")
+        if run_id is not None:
+            queryset = queryset.filter(run_id=run_id)
+        return paginate(self, request, queryset, lambda page: [print_payload(item, content=False) for item in page])
 
     @idempotent(projection=_strip_print)
     def post(self, request):
-        try:
-            label_print, warnings = labels.create_print(_body(request), actor=request.user)
-        except ERRORS as exc:
-            return _error(exc)
+        label_print, warnings = labels.create_print(request_body(request), actor=request.user)
         return Response({"print": print_payload(_prints().get(pk=label_print.pk)), "warnings": warnings},
                         status=status.HTTP_201_CREATED)
 
@@ -517,10 +392,7 @@ class PrintPdfView(APIView):
     permission_classes = [capability("labels.print")]
 
     def post(self, request, pk):
-        try:
-            label_print, document = labels.print_pdf(pk, actor=request.user)
-        except LabelError as exc:
-            return _error(exc)
+        label_print, document = labels.print_pdf(pk, actor=request.user)
         filename = f"etichette-{label_print.run.lot_code.replace('/', '-')}-{label_print.id}.pdf"
         response = HttpResponse(document, content_type="application/pdf")
         response["Content-Disposition"] = content_disposition_header(False, filename)
@@ -565,55 +437,45 @@ class MillLotsView(APIView):
     permission_classes = [capability("labels.write")]
 
     def get(self, request):
-        try:
-            queryset = _mill_lots()
-            run_id = _id_param(request, "run_id")
-            if run_id is not None:
-                queryset = queryset.filter(pk=run_id)
-            if _flag(request, "open"):
-                with_stock = [run_id for run_id, units in finished_goods.stocks(queryset.filter(reversed_at__isnull=True)
-                                                                                .values_list("id", flat=True)).items()
-                              if sum(units["available"].values()) + sum(units["quarantine"].values()) > 0]
-                queryset = queryset.filter(pk__in=with_stock)
-        except LabelError as exc:
-            return _error(exc)
-        return _paginate(self, request, queryset, mill_lots_payload)
+        queryset = _mill_lots()
+        run_id = id_param(request, "run_id")
+        if run_id is not None:
+            queryset = queryset.filter(pk=run_id)
+        if flag(request, "open"):
+            with_stock = [run_id for run_id, units in finished_goods.stocks(queryset.filter(reversed_at__isnull=True)
+                                                                            .values_list("id", flat=True)).items()
+                          if sum(units["available"].values()) + sum(units["quarantine"].values()) > 0]
+            queryset = queryset.filter(pk__in=with_stock)
+        return paginate(self, request, queryset, mill_lots_payload)
 
     @idempotent(projection=bottling_views.without_personal)
     def post(self, request):
-        data = _body(request)
-        try:
-            run, warnings = bottling.record_mill_run(
-                tank_id=data.get("tank_id"), bulk_kg=data.get("bulk_kg"), lines=data.get("lines"),
-                performed_at=bottling_views.parse_moment(data.get("performed_at")), category=data.get("category"),
-                labelled=data.get("labelled"), best_before=data.get("best_before"), harvest_campaign=data.get("harvest_campaign"),
-                origin_code=data.get("origin_code"), notes=data.get("notes"), reason=data.get("reason"),
-                acknowledge=bottling_views._acknowledge(data), actor=request.user,
-            )
-        except ERRORS as exc:
-            return _error(exc)
+        data = request_body(request)
+        run, warnings = bottling.record_mill_run(
+            tank_id=data.get("tank_id"), bulk_kg=data.get("bulk_kg"), lines=data.get("lines"),
+            performed_at=bottling_views.parse_moment(data.get("performed_at")), category=data.get("category"),
+            labelled=data.get("labelled"), best_before=data.get("best_before"), harvest_campaign=data.get("harvest_campaign"),
+            origin_code=data.get("origin_code"), notes=data.get("notes"), reason=data.get("reason"),
+            acknowledge=acknowledged(data), actor=request.user,
+        )
         run = _mill_lots().get(pk=run.pk)
         return Response({"run": mill_lots_payload([run])[0], "lot_code": run.lot_code, "warnings": warnings},
                         status=status.HTTP_201_CREATED)
 
 
 class StockView(APIView):
-    """GET (STAFF, ``?article_id=&format_id=``): the stock of the mill's packaged oil per lot and
-    format, the lots with units (available or in quarantine) only, oldest TMC first."""
+    """The stock of the mill's packaged oil per lot and format, oldest TMC first."""
 
     permission_classes = [roles_required(*STAFF)]
 
     def get(self, request):
-        try:
-            format_id = _id_param(request, "format_id")
-            article_id = _id_param(request, "article_id")
-        except LabelError as exc:
-            return _error(exc)
+        format_id = id_param(request, "format_id")
+        article_id = id_param(request, "article_id")
         article = None
         if article_id is not None:
             article = ProductArticle.objects.filter(pk=article_id).first()
             if article is None:
-                return _error(LabelError(400, "invalid_parameter", "Articolo non trovato.", field="article_id"))
+                raise LabelError(400, "invalid_parameter", "Articolo non trovato.", field="article_id")
             format_id = article.format_id
         runs = list(BottlingRun.objects.filter(owner__isnull=True, reversed_at__isnull=True).prefetch_related("lines__format")
                     .order_by("best_before", "performed_at", "id"))
@@ -650,7 +512,7 @@ def movement_payload(movement):
         "direction": movement.direction,
         "units": movement.units,
         "liters": text(movement.liters),
-        "occurred_at": _datetime(movement.occurred_at),
+        "occurred_at": iso(movement.occurred_at),
         "quarantine": movement.quarantine,
         "delivery_note": {"id": movement.delivery_note_id, "label": f"{movement.delivery_note.number}/{movement.delivery_note.year}"}
         if movement.delivery_note_id else None,
@@ -660,10 +522,10 @@ def movement_payload(movement):
         "kg": text(load.kg) if load is not None else None,
         "category_end": movement.category_end,
         "reason": movement.reason,
-        "created_by": _username(movement.created_by),
-        # wave H (WH-R): a return at the counter is reversed by its sale, never from here
+        "created_by": username(movement.created_by),
+        # a return at the counter is reversed by its sale, never from here
         "retail_sale_id": movement.retail_sale_id,
-        # domain fix M-2: the wholesale customer of a return (number only) and its transport document
+        # the wholesale customer of a return (number only) and its transport document
         "counterparty": ({"id": movement.counterparty_id, "customer_number": movement.counterparty.customer_number}
                          if movement.counterparty_id else None),
         "document_number": movement.document_number,
@@ -690,24 +552,18 @@ class MovementsView(APIView):
     permission_classes = [capability("labels.write")]
 
     def get(self, request):
-        try:
-            queryset = _movements().order_by("-occurred_at", "-id")
-            run_id = _id_param(request, "run_id")
-            if run_id is not None:
-                queryset = queryset.filter(run_id=run_id)
-            kind = request.query_params.get("kind")
-            if kind:
-                queryset = queryset.filter(kind=kind)
-        except LabelError as exc:
-            return _error(exc)
-        return _paginate(self, request, queryset, lambda page: [movement_payload(item) for item in page])
+        queryset = _movements().order_by("-occurred_at", "-id")
+        run_id = id_param(request, "run_id")
+        if run_id is not None:
+            queryset = queryset.filter(run_id=run_id)
+        kind = request.query_params.get("kind")
+        if kind:
+            queryset = queryset.filter(kind=kind)
+        return paginate(self, request, queryset, lambda page: [movement_payload(item) for item in page])
 
     @idempotent(projection=bottling_views.without_personal)
     def post(self, request):
-        try:
-            movement, warnings = finished_goods.record(_body(request), actor=request.user)
-        except ERRORS as exc:
-            return _error(exc)
+        movement, warnings = finished_goods.record(request_body(request), actor=request.user)
         return Response({"movement": movement_payload(_movements().get(pk=movement.pk)), "warnings": warnings},
                         status=status.HTTP_201_CREATED)
 
@@ -719,10 +575,7 @@ class MovementReverseView(APIView):
 
     @idempotent(projection=bottling_views.without_personal)
     def post(self, request, pk):
-        try:
-            reversal = finished_goods.reverse_movement(pk, _body(request), actor=request.user)
-        except ERRORS as exc:
-            return _error(exc)
+        reversal = finished_goods.reverse_movement(pk, request_body(request), actor=request.user)
         return Response({"movement": movement_payload(_movements().get(pk=pk)),
                          "reversal": movement_payload(_movements().get(pk=reversal.pk))})
 
@@ -734,16 +587,13 @@ class SalesView(bottling_views.NoStoreMixin, APIView):
 
     @idempotent(projection=bottling_views.without_personal)
     def post(self, request):
-        data = _body(request)
-        try:
-            note, warnings = delivery_notes.issue_product_sale(
-                customer=data.get("customer_id"), lines=data.get("lines"), issued_on=data.get("issued_on"),
-                backdate_reason=data.get("backdate_reason"), reason=data.get("reason"), transport_by=data.get("transport_by"),
-                carrier_name=data.get("carrier_name"), packages_count=data.get("packages_count"), notes=data.get("notes"),
-                actor=request.user,
-            )
-        except ERRORS as exc:
-            return _error(exc)
+        data = request_body(request)
+        note, warnings = delivery_notes.issue_product_sale(
+            customer=data.get("customer_id"), lines=data.get("lines"), issued_on=data.get("issued_on"),
+            backdate_reason=data.get("backdate_reason"), reason=data.get("reason"), transport_by=data.get("transport_by"),
+            carrier_name=data.get("carrier_name"), packages_count=data.get("packages_count"), notes=data.get("notes"),
+            actor=request.user,
+        )
         note = bottling_views._note_queryset().get(pk=note.pk)
         return Response({"note": bottling_views.note_payload(note, detail=True), "warnings": warnings}, status=status.HTTP_201_CREATED)
 

@@ -1,42 +1,20 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import {
-  EuiButton,
-  EuiButtonEmpty,
-  EuiCallOut,
-  EuiFieldNumber,
-  EuiFieldText,
-  EuiFilePicker,
-  EuiFlexGroup,
-  EuiFlexItem,
-  EuiFlyout,
-  EuiFlyoutBody,
-  EuiFlyoutFooter,
-  EuiFlyoutHeader,
-  EuiForm,
-  EuiFormRow,
-  EuiSelect,
-  EuiSpacer,
-  EuiText,
-  EuiTextArea,
-  EuiTitle,
-} from '@elastic/eui'
+import { FileInput, Group, NativeSelect, Stack, Text, TextInput, Textarea } from '@mantine/core'
 import { apiFetch } from '../../lib/api'
-import { millTimeNow, millToday } from '../../lib/format'
-import OnlineOnly from '../../offline/OnlineOnly'
+import { apiDecimal, millTimeNow, millToday } from '../../lib/format'
+import { DateField } from '../../ui'
+import FormPanel from '../byproducts/FormPanel'
 import { ENTRIES_PATH, OUTCOMES, errorText, fieldErrors, formBody, instantOf, isFuture, loadTanks, parseCelsius } from './haccpApi'
 
 const NOTES_MAX = 2000
 const SHORT_MAX = 120
 
-// A new entry of `register` (haccp.write): the day and time of the mill (never in the future:
-// `future_date`), the area or equipment (required where the register says so), a tank, the values
-// of the register's own `fields` (`haccp-entry-field-<name>`: texts, numbers, choices, dates, a lot
-// code; the temperature with one decimal), the outcome (`haccp-entry-outcome`, required where the
-// opinion lists an "esito"; the storage room's is computed from the thresholds when left empty),
-// the operator, the notes and an attachment (`haccp-entry-attachment`, sent as multipart to the
-// protected archive). The server's errors per field land on their rows (`invalid_values`).
-// Props: { register, onClose, onSaved(entry with warnings and nc_proposal) }
+// A new entry of `register` (haccp.write): the day and time of the mill (never in the future), the
+// area or equipment, a tank, the values of the register's own fields (the temperature with one
+// decimal), the outcome (the storage room's is computed from the thresholds when left empty), the
+// operator, the notes and an attachment sent as multipart to the protected archive. The server's
+// errors per field land on their fields. Props: { register, onClose, onSaved(entry) }
 export default function EntryFlyout({ register, onClose, onSaved }) {
   const { t } = useTranslation()
   const fields = useMemo(() => register.fields ?? [], [register.fields])
@@ -57,6 +35,7 @@ export default function EntryFlyout({ register, onClose, onSaved }) {
 
   useEffect(() => {
     let alive = true
+    // unread, the tank stays optional and empty
     loadTanks().then((rows) => { if (alive) setTanks(rows.filter((tank) => !tank.retired_at)) }).catch(() => {})
     return () => { alive = false }
   }, [])
@@ -84,8 +63,7 @@ export default function EntryFlyout({ register, onClose, onSaved }) {
   const outcomeMissing = register.outcome_required && !outcome
   const valid = !future && !dateMissing && !areaMissing && !outcomeMissing && Object.keys(localErrors).length === 0
 
-  const save = async (event) => {
-    event?.preventDefault?.()
+  const save = async () => {
     setSubmitted(true)
     if (!valid || busy) return
     const cleaned = {}
@@ -93,7 +71,7 @@ export default function EntryFlyout({ register, onClose, onSaved }) {
       const value = String(values[field.name] ?? '').trim()
       if (!value) continue
       if (field.type === 'integer') cleaned[field.name] = Number(value)
-      else if (field.type === 'decimal') cleaned[field.name] = value.replace(',', '.')
+      else if (field.type === 'decimal') cleaned[field.name] = apiDecimal(value)
       else cleaned[field.name] = value
     }
     const body = {
@@ -121,97 +99,55 @@ export default function EntryFlyout({ register, onClose, onSaved }) {
 
   const fieldError = (name) => serverErrors[name] || (submitted ? localErrors[name] : undefined)
   const input = (field) => {
-    const value = values[field.name] ?? ''
-    const common = { fullWidth: true, value, isInvalid: Boolean(fieldError(field.name)), 'data-test-subj': `haccp-entry-field-${field.name}` }
+    const common = {
+      label: t(`haccp.fields.${field.name}`),
+      required: field.required,
+      description: t(`haccp.field_help.${field.name}`, { defaultValue: '' }) || undefined,
+      value: values[field.name] ?? '',
+      error: fieldError(field.name),
+      onChange: (event) => setValue(field.name)(event.currentTarget.value),
+      'data-test-subj': `haccp-entry-field-${field.name}`,
+    }
     if (field.type === 'choice') {
-      return (
-        <EuiSelect {...common} hasNoInitialSelection={!value} onChange={(event) => setValue(field.name)(event.target.value)}
-          options={[{ value: '', text: '—' }, ...field.choices.map((choice) => ({ value: choice, text: t(`haccp.choices.${field.name}.${choice}`) }))]} />
-      )
+      return <NativeSelect key={field.name} {...common} data={[{ value: '', label: '—' }, ...field.choices.map((choice) => ({ value: choice, label: t(`haccp.choices.${field.name}.${choice}`) }))]} />
     }
-    if (field.type === 'integer') {
-      return <EuiFieldNumber {...common} min={field.min} max={field.max} step={1} onChange={(event) => setValue(field.name)(event.target.value)} />
-    }
-    if (field.type === 'date') return <EuiFieldText {...common} type="date" onChange={(event) => setValue(field.name)(event.target.value)} />
+    if (field.type === 'integer') return <TextInput key={field.name} {...common} type="number" min={field.min} max={field.max} step={1} />
+    if (field.type === 'date') return <TextInput key={field.name} {...common} type="date" />
     return (
-      <EuiFieldText {...common} maxLength={field.max_length} inputMode={field.type === 'decimal' ? 'decimal' : undefined}
-        append={field.name === 'celsius' ? '°C' : undefined} onChange={(event) => setValue(field.name)(event.target.value)} />
+      <TextInput key={field.name} {...common} maxLength={field.max_length} inputMode={field.type === 'decimal' ? 'decimal' : undefined}
+        rightSection={field.name === 'celsius' ? '°C' : undefined} />
     )
   }
 
   return (
-    <EuiFlyout onClose={onClose} size="m" ownFocus aria-labelledby="haccp-entry-title" data-test-subj="haccp-entry-flyout">
-      <EuiFlyoutHeader hasBorder>
-        <EuiTitle size="m"><h2 id="haccp-entry-title">{t('haccp.entry.title', { register: register.name })}</h2></EuiTitle>
-      </EuiFlyoutHeader>
-      <EuiFlyoutBody>
-        <EuiForm component="form" id="haccp-entry-form" onSubmit={save} noValidate>
-          <EuiFlexGroup gutterSize="m">
-            <EuiFlexItem>
-              <EuiFormRow label={t('haccp.entry.date')} isInvalid={submitted && (future || dateMissing)}
-                error={submitted && future ? t('haccp.errors.future_date') : submitted && dateMissing ? t('haccp.entry.required') : undefined}>
-                <EuiFieldText type="date" max={millToday()} value={day} onChange={(event) => setDay(event.target.value)} data-test-subj="haccp-entry-date" />
-              </EuiFormRow>
-            </EuiFlexItem>
-            <EuiFlexItem>
-              <EuiFormRow label={t('haccp.entry.time')}>
-                <EuiFieldText type="time" value={clock} onChange={(event) => setClock(event.target.value)} data-test-subj="haccp-entry-time" />
-              </EuiFormRow>
-            </EuiFlexItem>
-          </EuiFlexGroup>
-          <EuiFormRow fullWidth label={t(`haccp.area.${register.code}`, { defaultValue: t('haccp.area.default') })}
-            isInvalid={submitted && areaMissing} error={submitted && areaMissing ? t('haccp.entry.required') : undefined}>
-            <EuiFieldText fullWidth maxLength={SHORT_MAX} value={area} onChange={(event) => setArea(event.target.value)} data-test-subj="haccp-entry-area" />
-          </EuiFormRow>
-          <EuiFormRow fullWidth label={t('haccp.entry.tank')} helpText={t('haccp.entry.tank_help')}>
-            <EuiSelect fullWidth value={tankId} onChange={(event) => setTankId(event.target.value)} data-test-subj="haccp-entry-tank"
-              options={[{ value: '', text: '—' }, ...tanks.map((tank) => ({ value: String(tank.id), text: `${tank.code} · ${tank.name}` }))]} />
-          </EuiFormRow>
-          {fields.map((field) => (
-            <EuiFormRow key={field.name} fullWidth label={`${t(`haccp.fields.${field.name}`)}${field.required ? ' *' : ''}`}
-              helpText={t(`haccp.field_help.${field.name}`, { defaultValue: '' }) || undefined}
-              isInvalid={Boolean(fieldError(field.name))} error={fieldError(field.name)}>
-              {input(field)}
-            </EuiFormRow>
-          ))}
-          <EuiFormRow fullWidth label={`${t('haccp.entry.outcome')}${register.outcome_required ? ' *' : ''}`}
-            helpText={register.code === 'temperature' ? t('haccp.entry.outcome_from_thresholds') : undefined}
-            isInvalid={submitted && outcomeMissing} error={submitted && outcomeMissing ? t('haccp.errors.outcome_required') : undefined}>
-            <EuiSelect fullWidth value={outcome} onChange={(event) => setOutcome(event.target.value)} data-test-subj="haccp-entry-outcome"
-              options={[{ value: '', text: '—' }, ...OUTCOMES.map((value) => ({ value, text: t(`haccp.outcomes.${value}`) }))]} />
-          </EuiFormRow>
-          <EuiFormRow fullWidth label={t('haccp.entry.operator')} helpText={t('haccp.entry.operator_help')}>
-            <EuiFieldText fullWidth maxLength={SHORT_MAX} value={operator} onChange={(event) => setOperator(event.target.value)} data-test-subj="haccp-entry-operator" />
-          </EuiFormRow>
-          <EuiFormRow fullWidth label={t('haccp.entry.notes')}>
-            <EuiTextArea fullWidth rows={3} maxLength={NOTES_MAX} value={notes} onChange={(event) => setNotes(event.target.value)} data-test-subj="haccp-entry-notes" />
-          </EuiFormRow>
-          <EuiFormRow fullWidth label={t('haccp.entry.attachment')} helpText={t('haccp.entry.attachment_help')}>
-            <EuiFilePicker fullWidth accept=".pdf,.png,.jpg,.jpeg,.csv,.txt,.xml,.zip,.p7m" initialPromptText={t('haccp.entry.attachment_prompt')}
-              onChange={(files) => setFile(files?.[0] ?? null)} data-test-subj="haccp-entry-attachment" />
-          </EuiFormRow>
-        </EuiForm>
-        {error && (
-          <>
-            <EuiSpacer size="m" />
-            <EuiCallOut color="danger" iconType="error" title={error} data-test-subj="haccp-entry-error" />
-          </>
-        )}
-        <EuiSpacer size="s" />
-        <EuiText size="xs" color="subdued"><p>{t('haccp.entry.immutable')}</p></EuiText>
-      </EuiFlyoutBody>
-      <EuiFlyoutFooter>
-        <EuiFlexGroup justifyContent="spaceBetween" responsive={false}>
-          <EuiFlexItem grow={false}>
-            <EuiButtonEmpty onClick={onClose} isDisabled={busy} data-test-subj="haccp-entry-cancel">{t('haccp.cancel')}</EuiButtonEmpty>
-          </EuiFlexItem>
-          <EuiFlexItem grow={false}>
-            <OnlineOnly>
-              <EuiButton type="submit" form="haccp-entry-form" fill isLoading={busy} data-test-subj="haccp-entry-save">{t('haccp.entry.save')}</EuiButton>
-            </OnlineOnly>
-          </EuiFlexItem>
-        </EuiFlexGroup>
-      </EuiFlyoutFooter>
-    </EuiFlyout>
+    <FormPanel title={t('haccp.entry.title', { register: register.name })} size="md" testSubj="haccp-entry" panelTestSubj="haccp-entry-flyout"
+      busy={busy} error={error} saveLabel={t('haccp.entry.save')} onSave={save} onClose={onClose} submitOnEnter>
+      <Stack gap="sm">
+        <Group grow align="flex-start" gap="sm">
+          <DateField label={t('haccp.entry.date')} required max={millToday()} value={day} onChange={setDay}
+            error={submitted && future ? t('haccp.errors.future_date') : submitted && dateMissing ? t('haccp.entry.required') : undefined}
+            data-test-subj="haccp-entry-date" />
+          <TextInput type="time" label={t('haccp.entry.time')} value={clock} onChange={(event) => setClock(event.currentTarget.value)} data-test-subj="haccp-entry-time" />
+        </Group>
+        <TextInput label={t(`haccp.area.${register.code}`, { defaultValue: t('haccp.area.default') })} required={register.area_required} maxLength={SHORT_MAX}
+          value={area} error={submitted && areaMissing ? t('haccp.entry.required') : undefined} onChange={(event) => setArea(event.currentTarget.value)}
+          data-test-subj="haccp-entry-area" />
+        <NativeSelect label={t('haccp.entry.tank')} description={t('haccp.entry.tank_help')} value={tankId} onChange={(event) => setTankId(event.currentTarget.value)}
+          data={[{ value: '', label: '—' }, ...tanks.map((tank) => ({ value: String(tank.id), label: `${tank.code} · ${tank.name}` }))]} data-test-subj="haccp-entry-tank" />
+        {fields.map(input)}
+        <NativeSelect label={t('haccp.entry.outcome')} required={register.outcome_required} value={outcome} onChange={(event) => setOutcome(event.currentTarget.value)}
+          description={register.code === 'temperature' ? t('haccp.entry.outcome_from_thresholds') : undefined}
+          error={submitted && outcomeMissing ? t('haccp.errors.outcome_required') : undefined}
+          data={[{ value: '', label: '—' }, ...OUTCOMES.map((value) => ({ value, label: t(`haccp.outcomes.${value}`) }))]} data-test-subj="haccp-entry-outcome" />
+        <TextInput label={t('haccp.entry.operator')} description={t('haccp.entry.operator_help')} maxLength={SHORT_MAX} value={operator}
+          onChange={(event) => setOperator(event.currentTarget.value)} data-test-subj="haccp-entry-operator" />
+        <Textarea label={t('haccp.entry.notes')} autosize minRows={3} maxLength={NOTES_MAX} value={notes} onChange={(event) => setNotes(event.currentTarget.value)}
+          data-test-subj="haccp-entry-notes" />
+        <FileInput label={t('haccp.entry.attachment')} description={t('haccp.entry.attachment_help')} placeholder={t('haccp.entry.attachment_prompt')}
+          accept=".pdf,.png,.jpg,.jpeg,.csv,.txt,.xml,.zip,.p7m" clearable value={file} onChange={(next) => setFile(next ?? null)}
+          fileInputProps={{ 'data-test-subj': 'haccp-entry-attachment' }} />
+        <Text size="xs" c="dimmed">{t('haccp.entry.immutable')}</Text>
+      </Stack>
+    </FormPanel>
   )
 }

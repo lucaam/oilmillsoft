@@ -1,45 +1,21 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import {
-  EuiButton,
-  EuiCallOut,
-  EuiFieldNumber,
-  EuiFlexGroup,
-  EuiFlexItem,
-  EuiForm,
-  EuiFormRow,
-  EuiLoadingSpinner,
-  EuiPanel,
-  EuiSelect,
-  EuiSpacer,
-  EuiSwitch,
-  EuiText,
-  EuiTitle,
-} from '@elastic/eui'
+import { Button, Checkbox, Group, Loader, NativeSelect, Paper, Stack, Text, TextInput, Title } from '@mantine/core'
+import { IconLock } from '@tabler/icons-react'
 import { can } from '../../capabilities'
 import { ApiError } from '../../lib/api'
 import { formatDateTime } from '../../lib/format'
 import OnlineOnly, { useOnlineOnly } from '../../offline/OnlineOnly'
+import { ErrorAlert, notify } from '../../ui'
 import { POLICY_CHOICES, POLICY_FIELDS, errorText, loadPolicy, savePolicy } from './purchasesApi'
 
-// The `own_account` section of the administrative rules (docs/specs/parere-ondata-h.md §0 H0-7,
-// §1.3 "Politiche"): the pooling of an own partita (`own_milling_pooling`, per_supplier), the codes
-// of the own milling (`own_milling_codes`, b3), the A1 aggregation (`a1_aggregation`,
-// per_weighing), a delivery without a contract (`purchase_contract_required`, confirm), the
-// perishable olives (`perishable_olives`, true: 30 days), a bulk sale of unclassified oil
-// (`bulk_sale_unclassified`, block), the invoice of a bulk sale (`bulk_sale_invoice_mode`, ask),
-// the deferred self-invoice (`self_invoice_deferred`, off), ALI-COMP (`einvoice_ali_comp`, off),
-// the warning days before a supplier payment is due (`supplier_payment_due_warning_days`, 5) and
-// who voids a supplier payment (`supplier_payment_void_roles`, admins: a policy role, so onSaved
-// reloads the user) (`policy-own-account-<field>`, `policy-own-account-save`). Owner: WH-P.
-// Contract: { user, onSaved }
-//   it reads GET /admin-policy/own_account/ (STAFF, purchasesApi.loadPolicy) and saves with PATCH
-//   (can(user, 'own_account.policy'), ADMINS, purchasesApi.savePolicy) the changed fields only,
-//   with its own loading, error and saved states (400 `invalid_policy` with the errors per field);
-//   onSaved()  after a PATCH the server accepted.
-// The content of the tab `admin-policies-tab-own_account` of AdminPoliciesPage.
+// The `own_account` section of the administrative rules, read by the STAFF (GET), saved by the ADMINS
+// (own_account.policy) with a PATCH of the changed fields; 400 `invalid_policy` puts each message on
+// its field. onSaved() after a saved PATCH (the void roles are a policy role: the user is read again).
 const SWITCHES = Object.freeze(['perishable_olives'])
 const NUMBERS = Object.freeze({ supplier_payment_due_warning_days: { min: 1, max: 60 } })
+// fields shown at a fixed value, never sent: the server does not take another one yet
+const FIXED = Object.freeze({ self_invoice_deferred: 'off' })
 const asText = (value) => (value === null || value === undefined ? '' : String(value))
 
 const draftOf = (data) => Object.fromEntries(POLICY_FIELDS.map((field) => [field, SWITCHES.includes(field) ? Boolean(data[field]) : asText(data[field])]))
@@ -52,7 +28,6 @@ function valid(field, value) {
 }
 
 export default function OwnAccountPolicyPanel({ user, onSaved }) {
-  // the section is read by the STAFF (GET), written by the ADMINS
   if (!can(user, 'purchases.write')) return null
   return <Policy canWrite={can(user, 'own_account.policy')} onSaved={onSaved} />
 }
@@ -66,7 +41,6 @@ function Policy({ canWrite, onSaved }) {
   const [saveError, setSaveError] = useState('')
   const [fieldErrors, setFieldErrors] = useState({})
   const [saving, setSaving] = useState(false)
-  const [justSaved, setJustSaved] = useState(false)
   const mounted = useRef(true)
   const savingRef = useRef(false)
 
@@ -90,20 +64,17 @@ function Policy({ canWrite, onSaved }) {
 
   if (loadError && !saved) {
     return (
-      <EuiCallOut color="danger" iconType="error" title={loadError} data-test-subj="policy-own-account-error">
-        <EuiButton size="s" onClick={load} data-test-subj="policy-own-account-retry">{t('purchases.common.retry')}</EuiButton>
-      </EuiCallOut>
+      <ErrorAlert error={loadError} data-test-subj="policy-own-account-error">
+        <Button mt="xs" size="xs" variant="outline" color="red" onClick={load} data-test-subj="policy-own-account-retry">{t('purchases.common.retry')}</Button>
+      </ErrorAlert>
     )
   }
-  if (!saved || !draft) return <EuiLoadingSpinner size="l" data-test-subj="policy-own-account-loading" />
+  if (!saved || !draft) return <Loader data-test-subj="policy-own-account-loading" />
 
   const original = draftOf(saved)
-  const changed = POLICY_FIELDS.filter((field) => String(draft[field]) !== String(original[field]))
+  const changed = POLICY_FIELDS.filter((field) => !(field in FIXED) && String(draft[field]) !== String(original[field]))
   const invalid = POLICY_FIELDS.filter((field) => !valid(field, draft[field]))
-  const set = (field, value) => {
-    setDraft((previous) => ({ ...previous, [field]: value }))
-    setJustSaved(false)
-  }
+  const set = (field, value) => setDraft((previous) => ({ ...previous, [field]: value }))
 
   const save = async (event) => {
     event?.preventDefault?.()
@@ -112,13 +83,12 @@ function Policy({ canWrite, onSaved }) {
     setSaving(true)
     setSaveError('')
     setFieldErrors({})
-    setJustSaved(false)
     try {
       const data = await savePolicy(Object.fromEntries(changed.map((field) => [field, apiValue(field, draft[field])])))
       if (!mounted.current) return
       setSaved(data)
       setDraft(draftOf(data))
-      setJustSaved(true)
+      notify.success(t('purchases.policy.saved'), null, { 'data-test-subj': 'policy-own-account-saved' })
       onSaved?.()
     } catch (err) {
       if (err instanceof ApiError && err.code === 'invalid_policy') setFieldErrors(err.data?.errors ?? {})
@@ -132,67 +102,74 @@ function Policy({ canWrite, onSaved }) {
   const fieldError = (field) => {
     const server = fieldErrors[field]
     if (server) return Array.isArray(server) ? server.join(' ') : String(server)
-    return !valid(field, draft[field]) ? t('purchases.common.invalid_value') : undefined
+    return !valid(field, draft[field]) ? t('purchases.common.invalid_value') : null
   }
-  const row = (field, control) => (
-    <EuiFormRow key={field} label={t(`purchases.policy.fields.${field}`)} helpText={t(`purchases.policy.help.${field}`)}
-      isInvalid={Boolean(fieldError(field))} error={fieldError(field)} fullWidth>
-      {control}
-    </EuiFormRow>
-  )
+  const common = (field) => ({
+    label: t(`purchases.policy.fields.${field}`),
+    description: t(`purchases.policy.help.${field}`),
+    error: fieldError(field),
+    disabled: !canWrite,
+    'data-test-subj': `policy-own-account-${field}`,
+  })
+  const control = (field) => {
+    if (SWITCHES.includes(field)) {
+      const { label, description, error, ...rest } = common(field)
+      return (
+        <Stack key={field} gap={4}>
+          <Text size="sm" fw={500}>{label}</Text>
+          <Checkbox {...rest} label={draft[field] ? t('purchases.policy.on') : t('purchases.policy.off')} description={description} error={error}
+            checked={draft[field]} onChange={(event) => set(field, event.currentTarget.checked)} />
+        </Stack>
+      )
+    }
+    if (NUMBERS[field]) {
+      return <TextInput key={field} {...common(field)} type="number" inputMode="numeric" min={NUMBERS[field].min} max={NUMBERS[field].max} step={1}
+        value={draft[field]} onChange={(event) => set(field, event.currentTarget.value)} />
+    }
+    if (field in FIXED) {
+      return (
+        <NativeSelect key={field} {...common(field)} description={t('purchases.policy.not_available')} disabled value={FIXED[field]}
+          data={[{ value: FIXED[field], label: t(`purchases.policy.choices.${field}.${FIXED[field]}`) }]} />
+      )
+    }
+    return (
+      <NativeSelect key={field} {...common(field)} value={draft[field]} onChange={(event) => set(field, event.currentTarget.value)}
+        data={POLICY_CHOICES[field].map((value) => ({ value, label: t(`purchases.policy.choices.${field}.${value}`) }))} />
+    )
+  }
 
   return (
-    <EuiPanel hasBorder paddingSize="l" data-test-subj="policy-own-account-panel">
-      <EuiTitle size="s"><h2>{t('purchases.policy.title')}</h2></EuiTitle>
-      <EuiText size="s" color="subdued"><p>{t('purchases.policy.description')}</p></EuiText>
-      <EuiSpacer size="m" />
-      {!canWrite && (
-        <>
-          <EuiCallOut size="s" iconType="lock" title={t('purchases.policy.read_only')} data-test-subj="policy-own-account-read-only" />
-          <EuiSpacer size="m" />
-        </>
-      )}
-      <EuiForm component="form" onSubmit={save}>
-        {POLICY_FIELDS.map((field) => {
-          if (SWITCHES.includes(field)) {
-            return row(field, (
-              <EuiSwitch label={draft[field] ? t('purchases.policy.on') : t('purchases.policy.off')} checked={draft[field]} disabled={!canWrite}
-                onChange={(event) => set(field, event.target.checked)} data-test-subj={`policy-own-account-${field}`} />
-            ))
-          }
-          if (NUMBERS[field]) {
-            return row(field, (
-              <EuiFieldNumber fullWidth min={NUMBERS[field].min} max={NUMBERS[field].max} step={1} value={draft[field]} disabled={!canWrite}
-                isInvalid={Boolean(fieldError(field))} onChange={(event) => set(field, event.target.value)} data-test-subj={`policy-own-account-${field}`} />
-            ))
-          }
-          return row(field, (
-            <EuiSelect fullWidth value={draft[field]} disabled={!canWrite}
-              options={POLICY_CHOICES[field].map((value) => ({ value, text: t(`purchases.policy.choices.${field}.${value}`) }))}
-              onChange={(event) => set(field, event.target.value)} data-test-subj={`policy-own-account-${field}`} />
-          ))
-        })}
-        {justSaved && <><EuiSpacer size="m" /><EuiCallOut size="s" color="success" iconType="check" title={t('purchases.policy.saved')} data-test-subj="policy-own-account-saved" /></>}
-        {saveError && <><EuiSpacer size="m" /><EuiCallOut color="danger" iconType="error" title={saveError} data-test-subj="policy-own-account-save-error" /></>}
-        <EuiSpacer size="m" />
-        <EuiFlexGroup justifyContent="spaceBetween" alignItems="center" responsive={false} wrap>
-          <EuiFlexItem grow={false}>
-            <EuiText size="xs" color="subdued">
+    <Paper withBorder p="lg" data-test-subj="policy-own-account-panel">
+      <form onSubmit={save} noValidate>
+        <Stack gap="md">
+          <div>
+            <Title order={2} size="h4">{t('purchases.policy.title')}</Title>
+            <Text size="sm" c="dimmed">{t('purchases.policy.description')}</Text>
+          </div>
+          {!canWrite && (
+            <Group gap="xs" data-test-subj="policy-own-account-read-only">
+              <IconLock size={16} aria-hidden />
+              <Text size="sm">{t('purchases.policy.read_only')}</Text>
+            </Group>
+          )}
+          {POLICY_FIELDS.map(control)}
+          <ErrorAlert error={saveError} data-test-subj="policy-own-account-save-error" />
+          <Group justify="space-between" align="center">
+            <Text size="xs" c="dimmed">
               {saved.updated_by_username
                 ? t('purchases.policy.updated', { when: formatDateTime(saved.updated_at), who: saved.updated_by_username })
                 : t('purchases.policy.never_updated')}
-            </EuiText>
-          </EuiFlexItem>
-          {canWrite && (
-            <EuiFlexItem grow={false}>
+            </Text>
+            {canWrite && (
               <OnlineOnly>
-                <EuiButton type="submit" fill isLoading={saving} isDisabled={!changed.length || invalid.length > 0}
-                  data-test-subj="policy-own-account-save">{t('purchases.policy.save')}</EuiButton>
+                <Button type="submit" loading={saving} disabled={!changed.length || invalid.length > 0} data-test-subj="policy-own-account-save">
+                  {t('purchases.policy.save')}
+                </Button>
               </OnlineOnly>
-            </EuiFlexItem>
-          )}
-        </EuiFlexGroup>
-      </EuiForm>
-    </EuiPanel>
+            )}
+          </Group>
+        </Stack>
+      </form>
+    </Paper>
   )
 }

@@ -1,12 +1,9 @@
-// Shared helpers of the e-invoicing package (WG-F, docs/specs/parere-ondata-g.md §3): the API
-// paths, the closed lists (states, document types, sources, payment methods, RT kinds), the text
-// of a refusal or a warning (`einvoicing.codes.<code>` with its data, else describeError), the
-// decimal strings of the forms (never floats: unit prices 8 decimals, quantities 3, rates 2,
-// amounts 2) and the downloads of the protected files (through the blob helper of lib/api.js).
+// The e-invoices' API paths and closed lists, the texts of their codes, the decimal strings of
+// the forms (never floats: unit prices 8 decimals, quantities 3, rates 2, amounts 2).
 import i18n from '../../i18n'
-import { ApiError, apiFetch, describeError } from '../../lib/api'
+import { ApiError, apiFetch, describeError, fetchAll } from '../../lib/api'
 import { downloadApiFile } from '../../lib/download'
-import { formatDateTime, formatEuro } from '../../lib/format'
+import { apiDecimal, formatDateTime, formatEuro } from '../../lib/format'
 
 export const EINVOICES_PATH = '/einvoices/'
 export const SERIES_PATH = '/einvoices/series/'
@@ -16,11 +13,15 @@ export const EXPORT_ZIP_PATH = '/einvoices/export-zip/'
 export const RT_DOCUMENTS_PATH = '/rt-documents/'
 export const POLICY_PATH = '/admin-policy/einvoicing/'
 export const CANDIDATES_PATH = '/einvoices/candidates/'
+// where the numbering continues from another program: a series' last document in a year, the SdI files' progressive
+export const NUMBERING_START_PATH = '/numbering/start/'
+export const NUMBERING_PROGRESSIVE_PATH = '/numbering/progressive/'
+// the delivery notes' numbering, declared like a series of the e-invoices
+export const DDT_SERIES = 'DDT'
 // the sources a new draft picks its partite for (GET /einvoices/candidates/)
 export const CANDIDATE_SOURCES = Object.freeze(['partita', 'self_invoice'])
-// WH-P: the sources whose rows (the buyer's bulk sales, the supplier's intakes and oil purchases)
-// come from the purchases' lists, each marked with the live e-invoice the candidates name for it
-// (GET /einvoices/candidates/?source=bulk_sale|purchase)
+// the sources whose rows come from the purchases' lists, marked with the live e-invoice the
+// candidates name for each (GET /einvoices/candidates/?source=bulk_sale|purchase)
 export const MARKED_SOURCES = Object.freeze(['bulk_sale', 'purchase'])
 
 export const einvoicePath = (id) => `${EINVOICES_PATH}${id}/`
@@ -35,9 +36,10 @@ export const candidatesPath = (customerId, source) => `${CANDIDATES_PATH}?${new 
 export const einvoicePagePath = (id) => `/einvoices?tab=all&einvoice=${id}`
 
 export const STATUSES = Object.freeze(['draft', 'generated', 'sent', 'delivered', 'issued_not_delivered', 'rejected', 'discarded'])
-export const STATUS_COLORS = Object.freeze({
-  draft: 'hollow', generated: 'primary', sent: 'accent', delivered: 'success', issued_not_delivered: 'warning',
-  rejected: 'danger', discarded: 'default',
+// the tone of each state's badge (StatusBadge)
+export const STATUS_TONES = Object.freeze({
+  draft: 'neutral', generated: 'info', sent: 'brand', delivered: 'success', issued_not_delivered: 'warning',
+  rejected: 'danger', discarded: 'neutral',
 })
 // the tabs of the page and the states each lists (`all`: no filter)
 export const TABS = Object.freeze({
@@ -50,19 +52,23 @@ export const TAB_IDS = Object.freeze(Object.keys(TABS))
 // TD01 immediate, TD24 deferred (the self-invoice is always a TD01), TD04 the credit note
 export const DOCUMENT_TYPES = Object.freeze(['TD01', 'TD24', 'TD04'])
 export const INVOICE_TYPES = Object.freeze(['TD01', 'TD24'])
-// WH-P: `bulk_sale` (the bulk oil sold to a buyer, TD01 or TD24 with its DDT) and `purchase` (the
-// self-invoice of an exempt producer's approved intakes and priced oil purchases, TD01 series AF)
+// `bulk_sale`: the bulk oil sold to a buyer (TD01, or TD24 with its DDT); `purchase`: the
+// self-invoice of an exempt producer's approved intakes and priced oil purchases (TD01, series AF)
 export const SOURCES = Object.freeze(['partita', 'byproduct_sale', 'free', 'self_invoice', 'bulk_sale', 'purchase'])
 // the sources billed by the mill for its supplier (always a TD01 in a self-invoice series)
 export const SELF_BILLED_SOURCES = Object.freeze(['self_invoice', 'purchase'])
-// WH-C: `member_settlement`, the invoice the cooperative issues on a member's behalf at a payment (made by the
-// payment, never from the new draft's flyout: the list's filter only)
+// the invoice the cooperative issues on a member's behalf at a payment: made by the payment,
+// never from the new draft's flyout; the list's filter only, for can(user, 'cooperative.settlement')
 export const MEMBER_SOURCES = Object.freeze(['member_settlement'])
-export const LIST_SOURCES = Object.freeze([...SOURCES, ...MEMBER_SOURCES, 'credit_note'])
+// their series, by its code as the server knows it (services/cooperative_settlement.MEMBER_SERIES)
+export const MEMBER_SERIES = 'AS'
+// the invoice a customer asks for a sale of the counter: made from the sale, never from the new draft's flyout
+export const RETAIL_SOURCES = Object.freeze(['retail_sale'])
+export const LIST_SOURCES = Object.freeze([...SOURCES, ...MEMBER_SOURCES, ...RETAIL_SOURCES, 'credit_note'])
 export const PAYMENT_METHODS = Object.freeze(Array.from({ length: 23 }, (_, index) => `MP${String(index + 1).padStart(2, '0')}`))
 export const RT_KINDS = Object.freeze(['sale', 'void', 'return'])
 export const RECEIPT_KINDS = Object.freeze(['RC', 'MC', 'NS'])
-export const RECEIPT_COLORS = Object.freeze({ RC: 'success', MC: 'warning', NS: 'danger' })
+export const RECEIPT_TONES = Object.freeze({ RC: 'success', MC: 'warning', NS: 'danger' })
 export const REASON_MIN = 10
 export const REASON_MAX = 200
 export const NOTES_MAX = 1000
@@ -80,12 +86,12 @@ export const isEmail = (value) => EMAIL_RE.test(String(value ?? '').trim())
 export const loadSeries = (options) => apiFetch(SERIES_PATH, options)
 export const loadCodeTables = (day, options) => apiFetch(`${CODE_TABLES_PATH}${day ? `?date=${day}` : ''}`, options)
 export const loadPolicy = (options) => apiFetch(POLICY_PATH, options)
-// what a customer can be billed for (wave G): its partite, newest first, each with the live
-// e-invoice that already bills it ({customer_id, customer_number, source, limit, results})
+// what a customer can be billed for: its partite, newest first, each with the live e-invoice that
+// already bills it ({customer_id, customer_number, source, limit, results})
 export const loadCandidates = (customerId, source, options) => apiFetch(candidatesPath(customerId, source), options)
 
-// The live e-invoice of each row of the candidates of a source (WH-P: `bulk_sale`, `purchase`), by
-// the key of the row it bills ('sale:<id>', 'intake:<id>', 'oil:<id>'): { einvoice_id,
+// The live e-invoice of each row of the candidates of a source (`bulk_sale`, `purchase`), by the
+// key of the row it bills ('sale:<id>', 'intake:<id>', 'oil:<id>'): { einvoice_id,
 // einvoice_status, einvoice_document_type, einvoice_number_text }. A row names what it bills as
 // `sale_id` (or `bulk_sale_id`), `intake_id` or `oil_purchase_id`, else `id` with its `target` or
 // `kind`; a row without `einvoice_id` is free and is left out.
@@ -129,10 +135,24 @@ export async function loadBilledMarks(customerId, source, options) {
   }
 }
 
+// A discarded invoice no live invoice replaces yet: a new draft may name it as `replaces_id` (the
+// server refuses the others: replaces_not_discarded, already_replaced)
+export const isReplaceable = (einvoice) => einvoice?.status === 'discarded'
+  && !(einvoice.replaced_by ?? []).some((row) => row.status !== 'discarded')
+
+// The customer's discarded invoices a new draft may replace, never a credit note (a new draft is
+// not one). The list does not name the replacements, so each invoice is read.
+export async function loadReplaceable(customerId, { signal } = {}) {
+  const query = new URLSearchParams({ status: 'discarded', customer_id: String(customerId) })
+  const rows = (await fetchAll(`${EINVOICES_PATH}?${query}`, { signal })).filter((row) => row.document_type !== 'TD04')
+  const details = await Promise.all(rows.map((row) => apiFetch(einvoicePath(row.id), { signal })))
+  return details.filter(isReplaceable)
+}
+
 // "0.00" and "" are not positive, "0.01" is: a decimal string compared without floats
 export const isPositiveDecimal = (value) => /^\d+(\.\d+)?$/.test(String(value ?? '')) && /[1-9]/.test(String(value))
 
-// A refusal 409 charges_invoiced (POST charges/reopen/ and delivery/undo/, wave G): the e-invoice
+// A refusal 409 charges_invoiced (POST charges/reopen/ and delivery/undo/): the e-invoice
 // that bills the charges, {einvoiceId, status}, or null for any other error
 export function invoicedCharges(error) {
   if (!(error instanceof ApiError) || error.code !== 'charges_invoiced') return null
@@ -244,7 +264,7 @@ export function errorDetails(error) {
 
 // "12,5" -> "12.5": a non-negative decimal of at most `places` decimals, or null
 export function decimalText(value, places) {
-  const text = String(value ?? '').trim().replace(',', '.')
+  const text = apiDecimal(value)
   const pattern = new RegExp(`^\\d+(\\.\\d{1,${places}})?$`)
   if (!pattern.test(text)) return null
   const [whole, fraction] = text.split('.')

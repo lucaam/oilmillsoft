@@ -1,49 +1,22 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import {
-  EuiAccordion,
-  EuiBadge,
-  EuiBasicTable,
-  EuiButton,
-  EuiButtonEmpty,
-  EuiCallOut,
-  EuiComboBox,
-  EuiFieldText,
-  EuiFlexGroup,
-  EuiFlexItem,
-  EuiFlyout,
-  EuiFlyoutBody,
-  EuiFlyoutFooter,
-  EuiFlyoutHeader,
-  EuiForm,
-  EuiFormRow,
-  EuiHorizontalRule,
-  EuiPanel,
-  EuiSkeletonText,
-  EuiSpacer,
-  EuiText,
-  EuiTextArea,
-  EuiTitle,
-} from '@elastic/eui'
+import { Accordion, Box, Button, Divider, Group, MultiSelect, Paper, Skeleton, Stack, TagsInput, Text, TextInput, Textarea, Title } from '@mantine/core'
 import { can } from '../../capabilities'
 import { apiFetch } from '../../lib/api'
 import { formatDateTime, millTimeNow, millToday } from '../../lib/format'
 import OnlineOnly from '../../offline/OnlineOnly'
-import { NCS_PATH, OUTCOME_COLORS, dayText, errorText, instantOf, isFuture, loadLots, loadTanks, ncLabel, ncPath } from './haccpApi'
+import { DataTable, DateField, ErrorAlert, FormDrawer, Notice, StatusBadge } from '../../ui'
+import { NCS_PATH, OUTCOME_TONES, dayText, errorText, instantOf, isFuture, loadLots, loadTanks, ncLabel, ncPath } from './haccpApi'
 
 const TEXT_MAX = 4000
 const TEXTS = Object.freeze(['description', 'immediate_action', 'cause', 'corrective_action'])
+const textSubject = (name) => `haccp-nc-${name.replace('_action', '').replace('_', '-')}`
 
-// A non-conformity (haccp.write; parere-ondata-g.md §4.2): new (`proposal` pre-fills it from a KO
-// entry, H-01: description, instant, tank, lot and the entry) or the existing `ncId`. What
-// happened, the immediate action, the cause, the corrective action (`haccp-nc-<field>`), the
-// tanks (`haccp-nc-tanks`), lots (`haccp-nc-lots`) and partite of the opening's campaign by number
-// (`haccp-nc-tickets`). Edited while open (`haccp-nc-save`); closed only with its corrective action
-// (`haccp-nc-close`: 400 `corrective_action_required`, H-02), then verified once
-// (`haccp-nc-verification`, `haccp-nc-verify`). The versions of its texts, newest first
-// (`haccp-nc-history`, `haccp-nc-version-<n>`, H-2: the texts and what changed, never who). The DDT
-// that gave its lots back and their recipients (`haccp-nc-trace`, rows `haccp-nc-ddt-<id>`, H-04).
-// Props: { user, ncId?, proposal?, onClose, onSaved(nc) }
+// A non-conformity (haccp.write): new (`proposal` pre-fills it from a KO entry) or the existing
+// `ncId`. What happened, the immediate action, the cause, the corrective action, the tanks, lots
+// and partite of the opening's campaign by number. Edited while open; closed only with its
+// corrective action, then verified once. The versions of its texts, newest first (never who), and
+// the DDT that gave its lots back with their recipients. Props: { user, ncId?, proposal?, onClose, onSaved(nc) }
 export default function NcFlyout({ user, ncId = null, proposal = null, onClose, onSaved }) {
   const { t } = useTranslation()
   const canWrite = can(user, 'haccp.write')
@@ -79,6 +52,7 @@ export default function NcFlyout({ user, ncId = null, proposal = null, onClose, 
     if (ncId) {
       apiFetch(ncPath(ncId)).then((data) => { if (alive) fill(data) }).catch((err) => { if (alive) setLoadError(errorText(err, 'haccp.ncs.load_failed')) })
     }
+    // unread, the tanks and lots offer only what the non-conformity already names
     loadTanks().then((rows) => { if (alive) setTanks(rows) }).catch(() => {})
     loadLots().then((rows) => { if (alive) setLots(rows) }).catch(() => {})
     return () => { alive = false }
@@ -86,21 +60,38 @@ export default function NcFlyout({ user, ncId = null, proposal = null, onClose, 
 
   const open = !nc || nc.status === 'open'
   const editable = canWrite && open
-  const set = (name) => (event) => setForm((previous) => ({ ...previous, [name]: event.target.value }))
+  const set = (name) => (event) => setForm((previous) => ({ ...previous, [name]: event.currentTarget.value }))
   const future = !nc && isFuture(day, clock)
   const descriptionMissing = !form.description.trim()
 
-  const tankOptions = tanks.map((tank) => ({ label: `${tank.code} · ${tank.name}`, value: tank.id }))
-  const lotOptions = [...lots.map((lot) => ({ label: lot.lot_code, value: lot.id })),
-    ...(nc?.lots ?? []).filter((lot) => !lots.some((row) => row.id === lot.id)).map((lot) => ({ label: lot.lot_code, value: lot.id }))]
-  const ticketOptions = [
-    ...(nc?.tickets ?? []).map((ticket) => ({ label: t('haccp.ncs.ticket', { number: ticket.queue_number, campaign: ticket.campaign }), value: `id:${ticket.id}` })),
-  ]
+  const tankOptions = tanks.map((tank) => ({ label: `${tank.code} · ${tank.name}`, value: String(tank.id) }))
+  const lotOptions = [...lots.map((lot) => ({ label: lot.lot_code, value: String(lot.id) })),
+    ...(nc?.lots ?? []).filter((lot) => !lots.some((row) => row.id === lot.id)).map((lot) => ({ label: lot.lot_code, value: String(lot.id) }))]
+  // the partite: the ones the non-conformity names, and the numbers typed in (of the opening's campaign)
+  const ticketLabel = (ticket) => t('haccp.ncs.ticket', { number: ticket.queue_number, campaign: ticket.campaign })
+  const ticketsByLabel = new Map([
+    ...(nc?.tickets ?? []).map((ticket) => [ticketLabel(ticket), { id: ticket.id }]),
+    ...ticketNumbers.map((number) => [t('haccp.ncs.ticket_number', { number }), { number }]),
+  ])
   const selectedTickets = [
-    ...ticketOptions.filter((option) => ticketIds.includes(Number(option.value.slice(3)))),
-    ...ticketNumbers.map((number) => ({ label: t('haccp.ncs.ticket_number', { number }), value: `n:${number}` })),
+    ...(nc?.tickets ?? []).filter((ticket) => ticketIds.includes(ticket.id)).map(ticketLabel),
+    ...ticketNumbers.map((number) => t('haccp.ncs.ticket_number', { number })),
   ]
-  const byValue = (options, values) => options.filter((option) => values.includes(option.value))
+  const changeTickets = (labels) => {
+    const ids = []
+    const numbers = []
+    for (const label of labels) {
+      const known = ticketsByLabel.get(label)
+      if (known?.id) ids.push(known.id)
+      else if (known?.number) numbers.push(known.number)
+      else {
+        const number = Number(String(label).trim())
+        if (Number.isInteger(number) && number > 0 && !numbers.includes(number)) numbers.push(number)
+      }
+    }
+    setTicketIds(ids)
+    setTicketNumbers(numbers)
+  }
 
   const body = () => ({
     ...Object.fromEntries(TEXTS.map((name) => [name, form[name].trim()])),
@@ -112,6 +103,7 @@ export default function NcFlyout({ user, ncId = null, proposal = null, onClose, 
   })
 
   const run = async (request) => {
+    if (busy) return
     setBusy(true)
     setError('')
     try {
@@ -125,8 +117,7 @@ export default function NcFlyout({ user, ncId = null, proposal = null, onClose, 
     }
   }
 
-  const save = (event) => {
-    event?.preventDefault?.()
+  const save = () => {
     setSubmitted(true)
     if (descriptionMissing || future || busy) return
     run(() => (nc
@@ -136,227 +127,163 @@ export default function NcFlyout({ user, ncId = null, proposal = null, onClose, 
   const close = () => run(() => apiFetch(`${ncPath(nc.id)}close/`, { method: 'POST', body: { corrective_action: form.corrective_action.trim() } }))
   const verify = () => run(() => apiFetch(`${ncPath(nc.id)}verify/`, { method: 'POST', body: { verification: verification.trim() } }))
 
-  const text = (name, rows = 3) => (
-    <EuiFormRow fullWidth key={name} label={`${t(`haccp.ncs.fields.${name}`)}${name === 'description' ? ' *' : ''}`}
-      helpText={name === 'corrective_action' ? t('haccp.ncs.corrective_help') : undefined}
-      isInvalid={name === 'description' && submitted && descriptionMissing}
-      error={name === 'description' && submitted && descriptionMissing ? t('haccp.entry.required') : undefined}>
-      <EuiTextArea fullWidth rows={rows} maxLength={TEXT_MAX} value={form[name]} onChange={set(name)} readOnly={!editable}
-        data-test-subj={`haccp-nc-${name.replace('_action', '').replace('_', '-')}`} />
-    </EuiFormRow>
-  )
-
   const traceColumns = [
     { name: t('haccp.ncs.trace.ddt'), render: (note) => `${note.number}/${note.year}` },
     { field: 'issued_on', name: t('haccp.ncs.trace.issued_on'), render: (value) => dayText(value) },
     { name: t('haccp.ncs.trace.recipient'), render: (note) => `${note.customer.customer_number} · ${note.customer.full_name}` },
-    { field: 'units', name: t('haccp.ncs.trace.units') },
-    { field: 'liters', name: t('haccp.ncs.trace.liters'), render: (value) => `${value} L` },
+    { field: 'units', name: t('haccp.ncs.trace.units'), align: 'right' },
+    { field: 'liters', name: t('haccp.ncs.trace.liters'), align: 'right', render: (value) => `${value} L` },
     {
       field: 'status',
       name: t('haccp.ncs.trace.status'),
-      render: (value) => <EuiBadge color={value === 'issued' ? 'success' : 'default'}>{t(`haccp.ncs.trace.status_${value}`, { defaultValue: value })}</EuiBadge>,
+      render: (value) => <StatusBadge tone={value === 'issued' ? 'success' : 'neutral'}>{t(`haccp.ncs.trace.status_${value}`, { defaultValue: value })}</StatusBadge>,
     },
   ]
 
+  const footer = (
+    <Group justify="space-between" gap="sm" wrap="wrap">
+      <Button variant="default" onClick={onClose} disabled={busy} data-test-subj="haccp-nc-cancel">{t('haccp.close')}</Button>
+      <Group gap="sm" wrap="wrap">
+        {nc && editable && (
+          <OnlineOnly>
+            <Button variant="light" color="green" onClick={close} loading={busy} data-test-subj="haccp-nc-close">{t('haccp.ncs.close')}</Button>
+          </OnlineOnly>
+        )}
+        {nc && nc.status === 'closed' && !nc.verified_at && canWrite && (
+          <OnlineOnly>
+            <Button onClick={verify} loading={busy} disabled={!verification.trim()} data-test-subj="haccp-nc-verify">{t('haccp.ncs.verify')}</Button>
+          </OnlineOnly>
+        )}
+        {editable && (
+          <OnlineOnly>
+            <Button onClick={save} loading={busy} data-test-subj="haccp-nc-save">{nc ? t('haccp.ncs.save') : t('haccp.ncs.open')}</Button>
+          </OnlineOnly>
+        )}
+      </Group>
+    </Group>
+  )
+
   return (
-    <EuiFlyout onClose={onClose} size="m" ownFocus aria-labelledby="haccp-nc-title" data-test-subj="haccp-nc-flyout">
-      <EuiFlyoutHeader hasBorder>
-        <EuiFlexGroup alignItems="center" gutterSize="s" responsive={false}>
-          <EuiFlexItem grow={false}>
-            <EuiTitle size="m">
-              <h2 id="haccp-nc-title" data-test-subj="haccp-nc-title">
-                {nc ? t('haccp.ncs.title', { label: ncLabel(nc) }) : t('haccp.ncs.new_title')}
-              </h2>
-            </EuiTitle>
-          </EuiFlexItem>
-          {nc && (
-            <EuiFlexItem grow={false}>
-              <EuiBadge color={nc.status === 'open' ? 'warning' : 'success'} data-test-subj="haccp-nc-status">{t(`haccp.ncs.status_${nc.status}`)}</EuiBadge>
-            </EuiFlexItem>
+    <FormDrawer
+      title={<span data-test-subj="haccp-nc-title">{nc ? t('haccp.ncs.title', { label: ncLabel(nc) }) : t('haccp.ncs.new_title')}</span>}
+      size="md"
+      onClose={onClose}
+      busy={busy}
+      footer={footer}
+      data-test-subj="haccp-nc-flyout"
+    >
+      {nc && (
+        <Group gap="xs">
+          <StatusBadge tone={nc.status === 'open' ? 'warning' : 'success'} data-test-subj="haccp-nc-status">{t(`haccp.ncs.status_${nc.status}`)}</StatusBadge>
+          {nc.verified_at && <StatusBadge tone="success" data-test-subj="haccp-nc-verified">{t('haccp.ncs.verified')}</StatusBadge>}
+        </Group>
+      )}
+      <ErrorAlert error={loadError || null} data-test-subj="haccp-nc-load-error" />
+      {ncId && !nc && !loadError && <Stack gap="xs">{[0, 1, 2, 3, 4, 5].map((row) => <Skeleton key={row} height={14} radius="sm" />)}</Stack>}
+      {(!ncId || nc) && (
+        <Stack gap="sm">
+          {proposal && !nc && (
+            <Notice tone="info" title={t('haccp.ncs.from_proposal', { count: proposal.entry_ids?.length ?? 0 })} data-test-subj="haccp-nc-proposal" />
           )}
-          {nc?.verified_at && (
-            <EuiFlexItem grow={false}><EuiBadge color="success" data-test-subj="haccp-nc-verified">{t('haccp.ncs.verified')}</EuiBadge></EuiFlexItem>
+          {nc ? (
+            <Stack gap={2} data-test-subj="haccp-nc-opened">
+              <Text size="xs" c="dimmed">{t('haccp.ncs.opened', { when: formatDateTime(nc.opened_at), who: nc.opened_by || '—' })}</Text>
+              {nc.closed_at && <Text size="xs" c="dimmed">{t('haccp.ncs.closed', { when: formatDateTime(nc.closed_at), who: nc.closed_by || '—' })}</Text>}
+            </Stack>
+          ) : (
+            <Group grow align="flex-start" gap="sm">
+              <DateField label={t('haccp.ncs.opened_on')} max={millToday()} value={day} onChange={setDay}
+                error={submitted && future ? t('haccp.errors.future_date') : undefined} data-test-subj="haccp-nc-date" />
+              <TextInput type="time" label={t('haccp.entry.time')} value={clock} onChange={(event) => setClock(event.currentTarget.value)} data-test-subj="haccp-nc-time" />
+            </Group>
           )}
-        </EuiFlexGroup>
-      </EuiFlyoutHeader>
-      <EuiFlyoutBody>
-        {loadError && <EuiCallOut color="danger" iconType="error" title={loadError} data-test-subj="haccp-nc-load-error" />}
-        {ncId && !nc && !loadError && <EuiSkeletonText lines={6} />}
-        {(!ncId || nc) && (
-          <EuiForm component="form" id="haccp-nc-form" onSubmit={save} noValidate>
-            {proposal && !nc && (
-              <>
-                <EuiCallOut size="s" iconType="iInCircle" title={t('haccp.ncs.from_proposal', { count: proposal.entry_ids?.length ?? 0 })}
-                  data-test-subj="haccp-nc-proposal" />
-                <EuiSpacer size="m" />
-              </>
-            )}
-            {nc ? (
-              <EuiText size="xs" color="subdued" data-test-subj="haccp-nc-opened">
-                <p>{t('haccp.ncs.opened', { when: formatDateTime(nc.opened_at), who: nc.opened_by || '—' })}</p>
-                {nc.closed_at && <p>{t('haccp.ncs.closed', { when: formatDateTime(nc.closed_at), who: nc.closed_by || '—' })}</p>}
-              </EuiText>
-            ) : (
-              <EuiFlexGroup gutterSize="m">
-                <EuiFlexItem>
-                  <EuiFormRow label={t('haccp.ncs.opened_on')} isInvalid={submitted && future} error={submitted && future ? t('haccp.errors.future_date') : undefined}>
-                    <EuiFieldText type="date" max={millToday()} value={day} onChange={(event) => setDay(event.target.value)} data-test-subj="haccp-nc-date" />
-                  </EuiFormRow>
-                </EuiFlexItem>
-                <EuiFlexItem>
-                  <EuiFormRow label={t('haccp.entry.time')}>
-                    <EuiFieldText type="time" value={clock} onChange={(event) => setClock(event.target.value)} data-test-subj="haccp-nc-time" />
-                  </EuiFormRow>
-                </EuiFlexItem>
-              </EuiFlexGroup>
-            )}
-            <EuiSpacer size="s" />
-            {TEXTS.map((name) => text(name, name === 'description' ? 4 : 3))}
-            <EuiFormRow fullWidth label={t('haccp.ncs.fields.tanks')}>
-              <EuiComboBox fullWidth isDisabled={!editable} options={tankOptions} selectedOptions={byValue(tankOptions, tankIds)}
-                onChange={(selected) => setTankIds(selected.map((option) => option.value))} data-test-subj="haccp-nc-tanks" />
-            </EuiFormRow>
-            <EuiFormRow fullWidth label={t('haccp.ncs.fields.lots')}>
-              <EuiComboBox fullWidth isDisabled={!editable} options={lotOptions} selectedOptions={byValue(lotOptions, lotIds)}
-                onChange={(selected) => setLotIds(selected.map((option) => option.value))} data-test-subj="haccp-nc-lots" />
-            </EuiFormRow>
-            <EuiFormRow fullWidth label={t('haccp.ncs.fields.tickets')} helpText={t('haccp.ncs.tickets_help')}>
-              <EuiComboBox fullWidth isDisabled={!editable} options={ticketOptions} selectedOptions={selectedTickets} noSuggestions={ticketOptions.length === 0}
-                onCreateOption={(value) => {
-                  const number = Number(String(value).trim())
-                  if (Number.isInteger(number) && number > 0 && !ticketNumbers.includes(number)) setTicketNumbers([...ticketNumbers, number])
-                }}
-                customOptionText={t('haccp.ncs.ticket_add')}
-                onChange={(selected) => {
-                  setTicketIds(selected.filter((option) => option.value.startsWith('id:')).map((option) => Number(option.value.slice(3))))
-                  setTicketNumbers(selected.filter((option) => option.value.startsWith('n:')).map((option) => Number(option.value.slice(2))))
-                }}
-                data-test-subj="haccp-nc-tickets" />
-            </EuiFormRow>
-          </EuiForm>
-        )}
+          {TEXTS.map((name) => (
+            <Textarea key={name} label={t(`haccp.ncs.fields.${name}`)} required={name === 'description'} autosize minRows={name === 'description' ? 4 : 3}
+              maxLength={TEXT_MAX} value={form[name]} onChange={set(name)} readOnly={!editable}
+              description={name === 'corrective_action' ? t('haccp.ncs.corrective_help') : undefined}
+              error={name === 'description' && submitted && descriptionMissing ? t('haccp.entry.required') : undefined}
+              data-test-subj={textSubject(name)} />
+          ))}
+          <MultiSelect label={t('haccp.ncs.fields.tanks')} searchable disabled={!editable} data={tankOptions} value={tankIds.map(String)}
+            onChange={(values) => setTankIds(values.map(Number))} wrapperProps={{ 'data-test-subj': 'haccp-nc-tanks' }} data-test-subj="haccp-nc-tanks-search" />
+          <MultiSelect label={t('haccp.ncs.fields.lots')} searchable disabled={!editable} data={lotOptions} value={lotIds.map(String)}
+            onChange={(values) => setLotIds(values.map(Number))} wrapperProps={{ 'data-test-subj': 'haccp-nc-lots' }} data-test-subj="haccp-nc-lots-search" />
+          <TagsInput label={t('haccp.ncs.fields.tickets')} description={t('haccp.ncs.tickets_help')} disabled={!editable} data={[...ticketsByLabel.keys()]}
+            value={selectedTickets} onChange={changeTickets} wrapperProps={{ 'data-test-subj': 'haccp-nc-tickets' }} data-test-subj="haccp-nc-tickets-search" />
+        </Stack>
+      )}
 
-        {nc && nc.entries?.length > 0 && (
-          <>
-            <EuiHorizontalRule margin="m" />
-            <EuiTitle size="xs"><h3>{t('haccp.ncs.entries_title')}</h3></EuiTitle>
-            <EuiSpacer size="s" />
-            {nc.entries.map((entry) => (
-              <EuiText size="xs" key={entry.id} data-test-subj={`haccp-nc-entry-${entry.id}`}>
-                <p>
-                  {formatDateTime(entry.occurred_at)} · {entry.register_name}{entry.area ? ` · ${entry.area}` : ''}{' '}
-                  {entry.outcome && <EuiBadge color={OUTCOME_COLORS[entry.outcome] ?? 'hollow'}>{t(`haccp.outcomes.${entry.outcome}`)}</EuiBadge>}
-                  {entry.voided && <EuiBadge color="default">{t('haccp.entries.voided')}</EuiBadge>}
-                </p>
-              </EuiText>
-            ))}
-          </>
-        )}
+      {nc && nc.entries?.length > 0 && (
+        <Stack gap="xs">
+          <Divider />
+          <Title order={4}>{t('haccp.ncs.entries_title')}</Title>
+          {nc.entries.map((entry) => (
+            <Group key={entry.id} gap={6} wrap="wrap" data-test-subj={`haccp-nc-entry-${entry.id}`}>
+              <Text size="xs">{formatDateTime(entry.occurred_at)} · {entry.register_name}{entry.area ? ` · ${entry.area}` : ''}</Text>
+              {entry.outcome && <StatusBadge tone={OUTCOME_TONES[entry.outcome] ?? 'neutral'}>{t(`haccp.outcomes.${entry.outcome}`)}</StatusBadge>}
+              {entry.voided && <StatusBadge>{t('haccp.entries.voided')}</StatusBadge>}
+            </Group>
+          ))}
+        </Stack>
+      )}
 
-        {nc && nc.history?.length > 1 && (
-          <>
-            <EuiHorizontalRule margin="m" />
-            <EuiAccordion id={`haccp-nc-history-${nc.id}`} buttonContent={t('haccp.ncs.history.title', { count: nc.history.length })}
-              data-test-subj="haccp-nc-history">
-              <EuiSpacer size="s" />
-              {[...nc.history].reverse().map((version) => (
-                <EuiPanel key={version.version} hasBorder paddingSize="s" data-test-subj={`haccp-nc-version-${version.version}`}>
-                  <EuiText size="xs">
-                    <p>
-                      <strong>{t('haccp.ncs.history.version', { version: version.version })}</strong>
+      {nc && nc.history?.length > 1 && (
+        <Accordion variant="contained" data-test-subj="haccp-nc-history">
+          <Accordion.Item value="history">
+            <Accordion.Control>{t('haccp.ncs.history.title', { count: nc.history.length })}</Accordion.Control>
+            <Accordion.Panel>
+              <Stack gap="xs">
+                {[...nc.history].reverse().map((version) => (
+                  <Paper key={version.version} withBorder p="xs" data-test-subj={`haccp-nc-version-${version.version}`}>
+                    <Text size="xs">
+                      <Text span size="xs" fw={700}>{t('haccp.ncs.history.version', { version: version.version })}</Text>
                       {' · '}{t(`haccp.ncs.history.events.${version.event}`)}{' · '}{formatDateTime(version.recorded_at)}
-                    </p>
+                    </Text>
                     {version.changed_fields.length > 0 && (
-                      <p>{t('haccp.ncs.history.changed', { fields: version.changed_fields.map((field) => t(`haccp.ncs.fields.${field}`)).join(', ') })}</p>
+                      <Text size="xs">{t('haccp.ncs.history.changed', { fields: version.changed_fields.map((field) => t(`haccp.ncs.fields.${field}`)).join(', ') })}</Text>
                     )}
                     {TEXTS.filter((field) => version[field]).map((field) => (
-                      <p key={field}><strong>{t(`haccp.ncs.fields.${field}`)}</strong>: {version[field]}</p>
+                      <Text key={field} size="xs"><Text span size="xs" fw={700}>{t(`haccp.ncs.fields.${field}`)}</Text>: {version[field]}</Text>
                     ))}
-                  </EuiText>
-                  <EuiSpacer size="xs" />
-                </EuiPanel>
-              ))}
-            </EuiAccordion>
-          </>
-        )}
+                  </Paper>
+                ))}
+              </Stack>
+            </Accordion.Panel>
+          </Accordion.Item>
+        </Accordion>
+      )}
 
-        {nc && nc.traceability?.length > 0 && (
-          <div data-test-subj="haccp-nc-trace">
-            <EuiHorizontalRule margin="m" />
-            <EuiTitle size="xs"><h3>{t('haccp.ncs.trace.title')}</h3></EuiTitle>
-            <EuiText size="xs" color="subdued"><p>{t('haccp.ncs.trace.help')}</p></EuiText>
-            {nc.traceability.map((item) => (
-              <div key={item.lot_id} data-test-subj={`haccp-nc-trace-${item.lot_code}`}>
-                <EuiSpacer size="s" />
-                <EuiText size="s"><strong>{t('haccp.ncs.trace.lot', { code: item.lot_code })}</strong></EuiText>
-                <EuiBasicTable items={item.delivery_notes} columns={traceColumns} noItemsMessage={t('haccp.ncs.trace.none')}
-                  rowProps={(note) => ({ 'data-test-subj': `haccp-nc-ddt-${note.id}` })} />
-              </div>
-            ))}
-          </div>
-        )}
+      {nc && nc.traceability?.length > 0 && (
+        <Stack gap="xs" data-test-subj="haccp-nc-trace">
+          <Divider />
+          <Title order={4}>{t('haccp.ncs.trace.title')}</Title>
+          <Text size="xs" c="dimmed">{t('haccp.ncs.trace.help')}</Text>
+          {nc.traceability.map((item) => (
+            <Box key={item.lot_id} data-test-subj={`haccp-nc-trace-${item.lot_code}`}>
+              <Text size="sm" fw={700}>{t('haccp.ncs.trace.lot', { code: item.lot_code })}</Text>
+              <DataTable items={item.delivery_notes} columns={traceColumns} searchable={false} stickyHeader={false}
+                noItemsMessage={t('haccp.ncs.trace.none')} rowProps={(note) => ({ 'data-test-subj': `haccp-nc-ddt-${note.id}` })} />
+            </Box>
+          ))}
+        </Stack>
+      )}
 
-        {nc && nc.status === 'closed' && (
-          <>
-            <EuiHorizontalRule margin="m" />
-            {nc.verified_at ? (
-              <EuiText size="s" data-test-subj="haccp-nc-verification-text">
-                <p><strong>{t('haccp.ncs.fields.verification')}</strong>: {nc.verification}</p>
-                <p>{t('haccp.ncs.verified_by', { when: formatDateTime(nc.verified_at), who: nc.verified_by || '—' })}</p>
-              </EuiText>
-            ) : canWrite && (
-              <EuiFormRow fullWidth label={t('haccp.ncs.fields.verification')} helpText={t('haccp.ncs.verification_help')}>
-                <EuiTextArea fullWidth rows={2} maxLength={TEXT_MAX} value={verification} onChange={(event) => setVerification(event.target.value)}
-                  data-test-subj="haccp-nc-verification" />
-              </EuiFormRow>
-            )}
-          </>
-        )}
+      {nc && nc.status === 'closed' && (
+        <>
+          <Divider />
+          {nc.verified_at ? (
+            <Stack gap={2} data-test-subj="haccp-nc-verification-text">
+              <Text size="sm"><Text span fw={700}>{t('haccp.ncs.fields.verification')}</Text>: {nc.verification}</Text>
+              <Text size="sm">{t('haccp.ncs.verified_by', { when: formatDateTime(nc.verified_at), who: nc.verified_by || '—' })}</Text>
+            </Stack>
+          ) : canWrite && (
+            <Textarea label={t('haccp.ncs.fields.verification')} description={t('haccp.ncs.verification_help')} autosize minRows={2} maxLength={TEXT_MAX}
+              value={verification} onChange={(event) => setVerification(event.currentTarget.value)} data-test-subj="haccp-nc-verification" />
+          )}
+        </>
+      )}
 
-        {error && (
-          <>
-            <EuiSpacer size="m" />
-            <EuiCallOut color="danger" iconType="error" title={error} data-test-subj="haccp-nc-error" />
-          </>
-        )}
-      </EuiFlyoutBody>
-      <EuiFlyoutFooter>
-        <EuiFlexGroup justifyContent="spaceBetween" responsive={false} wrap>
-          <EuiFlexItem grow={false}>
-            <EuiButtonEmpty onClick={onClose} isDisabled={busy} data-test-subj="haccp-nc-cancel">{t('haccp.close')}</EuiButtonEmpty>
-          </EuiFlexItem>
-          <EuiFlexItem grow={false}>
-            <EuiFlexGroup gutterSize="s" responsive={false}>
-              {nc && editable && (
-                <EuiFlexItem grow={false}>
-                  <OnlineOnly>
-                    <EuiButton color="success" onClick={close} isLoading={busy} data-test-subj="haccp-nc-close">{t('haccp.ncs.close')}</EuiButton>
-                  </OnlineOnly>
-                </EuiFlexItem>
-              )}
-              {nc && nc.status === 'closed' && !nc.verified_at && canWrite && (
-                <EuiFlexItem grow={false}>
-                  <OnlineOnly>
-                    <EuiButton onClick={verify} isLoading={busy} isDisabled={!verification.trim()} data-test-subj="haccp-nc-verify">
-                      {t('haccp.ncs.verify')}
-                    </EuiButton>
-                  </OnlineOnly>
-                </EuiFlexItem>
-              )}
-              {editable && (
-                <EuiFlexItem grow={false}>
-                  <OnlineOnly>
-                    <EuiButton type="submit" form="haccp-nc-form" fill isLoading={busy} data-test-subj="haccp-nc-save">
-                      {nc ? t('haccp.ncs.save') : t('haccp.ncs.open')}
-                    </EuiButton>
-                  </OnlineOnly>
-                </EuiFlexItem>
-              )}
-            </EuiFlexGroup>
-          </EuiFlexItem>
-        </EuiFlexGroup>
-      </EuiFlyoutFooter>
-    </EuiFlyout>
+      <ErrorAlert error={error || null} data-test-subj="haccp-nc-error" />
+    </FormDrawer>
   )
 }

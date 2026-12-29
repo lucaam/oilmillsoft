@@ -1,42 +1,21 @@
-"""Customer portal reached from the receipt's QR (F5: docs/specs/fase-2-funzioni-competitor.md
-§4 F5, amministrazione-sian-pacchetti.md §6).
-
-The QR of the receipt (and of the TV) opens ``/public/weighing?t=<token>``: anybody sees the
-masked page of the weighing; the PIN printed on the customer copy opens the portal of its
-partita (``views.portal``).
-
-- ``unlock(link, pin, *, actor)``: the PIN against the link (``services.pins``). The attempts
-  count on the counters of the birth-date unlock (``PublicLink.unlock_failures`` and
-  ``unlock_locked_until``, as ``views.profile_public``): every 5th wrong answer locks the link
-  for an hour; 15 disable it until the office reissues the link or prints a new customer copy
-  (a new PIN restarts the counters; a correct PIN does not, see ``_attempt``). A correct PIN returns
-  ``{portal_key, expires_in}`` (``pins.portal_key``, 30 minutes) and writes
-  ``public.portal_unlocked`` with the anonymous actor; a lockout writes ``public.portal_locked``.
-  Refusals raise ``PortalError``: 400 ``invalid_pin`` (not 6 digits, not counted), 403
-  ``pin_invalid`` ``{attempts_left}``, 409 ``no_pin``, 429 ``pin_locked`` ``{retry_after}`` or
-  ``{disabled: true}``.
-- ``portal_data(link, *, request)``: the allow-listed payload (``public_payloads.portal_*``):
-  branding, partita, customer (number and masked name), receipt, weighings, oil, charges,
-  delivery. Only the partita of the link's customer: never another customer's data, never the
-  credit, payments, fiscal documents, compliance, corrections or tanks.
-- ``receipt_pdf(link, *, fmt, lang)``: the receipt's portal copy (masked name, never a PIN).
-
-The PIN and the portal key are never logged, audited or stored in clear.
-
-Wave H (H0-1): the portal is the customers': for a weighing of account ``own`` or in an own partita
-(conto proprio) ``unlock`` (before counting the attempt), ``portal_data`` and ``receipt_pdf`` answer
-409 ``own_partita_not_supported`` (``partita.require_third_party_weighing``).
+"""Customer portal from the receipt's QR: the PIN printed on the customer copy opens the partita of its
+weighing with a signed key valid 30 minutes. Wrong PINs and birth dates count together on the link:
+every 5th locks it for an hour, the 15th disables it until a new copy or a reissued link. Only the link's
+partita, never another customer's data, credit, payments or documents; the PIN and the key are never
+logged, audited or stored in clear.
 """
 
 import math
 from datetime import timedelta
 
+from django.core import signing
 from django.core.cache import cache
 from django.core.exceptions import ObjectDoesNotExist
 from django.db import transaction
 from django.db.models import Prefetch, Q
 from django.utils import timezone
 
+from ..errors import DomainError
 from ..models import AppConfiguration, DeliveryReceipt, PartitaCharge, PublicLink, QueueTicket, Weighing
 from ..public_payloads import (
     PORTAL_ETA_FIELDS,
@@ -65,24 +44,17 @@ WAITING_STATUSES = (
     QueueTicket.STATUS_QUEUED,
     QueueTicket.STATUS_MILLING,
 )
+# the partite the TV shows, whose QR opens their page
+DISPLAY_STATUSES = WAITING_STATUSES + (QueueTicket.STATUS_COMPLETED,)
+DISPLAY_SALT = "oilmill.partita-display"
 DEFAULT_RECEIPT_FORMAT = "a4"
 ETA_CACHE_KEY = "portal:public-etas"
 ETA_CACHE_SECONDS = 15
 
 
-class PortalError(Exception):
+class PortalError(DomainError):
     """A refused portal request: ``{"detail", "code", **extra}`` with ``status`` (extra: only
     counters and seconds, never personal data)."""
-
-    def __init__(self, status, code, detail, **extra):
-        super().__init__(detail)
-        self.status = status
-        self.code = code
-        self.detail = detail
-        self.extra = extra
-
-    def as_data(self) -> dict:
-        return {"detail": self.detail, "code": self.code, **self.extra}
 
 
 def _pin_text(pin):
@@ -97,7 +69,7 @@ def unlock(link, pin, *, actor) -> dict:
     """``{portal_key, expires_in}`` for the link's current PIN; ``PortalError`` otherwise (see
     the module doc). The counters change under the link's row lock and are committed before
     a refusal is raised."""
-    require_third_party_weighing(link.weighing)  # H0-1: never an attempt counted on the mill's own olives
+    require_third_party_weighing(link.weighing)  # never an attempt counted on the mill's own olives
     candidate = _pin_text(pin)
     if candidate is None:
         raise PortalError(400, "invalid_pin", "Il PIN è di 6 cifre: lo trovi sulla ricevuta.")
@@ -274,3 +246,35 @@ def receipt_pdf(link, *, fmt=DEFAULT_RECEIPT_FORMAT, lang="it"):
     else:
         filename = "ricevuta.pdf"
     return pdf, filename
+
+
+# --- the QR of the TV ---------------------------------------------------------------------------------
+# Never a receipt's link: whoever reads the TV must not reach the PIN or the birth-date unlock of a
+# customer, whose wrong answers would lock them. The token is the partita's id signed (not guessable).
+
+
+def display_tokens(tickets) -> dict:
+    """``{ticket_id: token}`` of the TV's QR of the third-party ``tickets``."""
+    signer = signing.Signer(salt=DISPLAY_SALT)
+    return {ticket.id: signer.sign(str(ticket.id)) for ticket in tickets}
+
+
+def display_data(token, *, request) -> dict:
+    """The page of the TV's QR: the partita as the TV shows it (number, state, kilos, ETA, customer
+    number and masked name). 404 ``not_found`` for a token not made here, 410 ``link_gone`` once
+    the partita left the TV."""
+    try:
+        ticket_id = int(signing.Signer(salt=DISPLAY_SALT).unsign(str(token)))
+    except (signing.BadSignature, ValueError):
+        raise PortalError(404, "not_found", "Link non trovato.") from None
+    ticket = QueueTicket.objects.select_related("customer", "campaign").filter(
+        pk=ticket_id, account=QueueTicket.ACCOUNT_THIRD_PARTY).first()
+    if ticket is None:
+        raise PortalError(404, "not_found", "Link non trovato.")
+    if ticket.status not in DISPLAY_STATUSES:
+        raise PortalError(410, "link_gone", "Link scaduto o revocato.")
+    return {
+        "branding": portal_branding(request, AppConfiguration.get_current()),
+        "partita": portal_partita(ticket, _prediction(ticket)),
+        "customer": portal_customer(ticket.customer),
+    }

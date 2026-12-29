@@ -1,34 +1,33 @@
 import { useCallback, useMemo, useRef, useState } from 'react'
+import { Stack, Text } from '@mantine/core'
+import { IconInfoCircle } from '@tabler/icons-react'
 import { useTranslation } from 'react-i18next'
-import { EuiCallOut, EuiConfirmModal, EuiText } from '@elastic/eui'
 import { can } from '../../capabilities'
 import { apiFetch } from '../../lib/api'
 import { formatEuro } from '../../lib/format'
+import { ConfirmModal, Notice } from '../../ui'
 
-// The pickup of a partita with an open balance (docs/specs/fase-2-pagamenti-e-limiti.md §2.8,
-// §2.9). Owner: WP-PAG. The queue asks it around every transition to "collected".
-// Contract: ({ user }) -> { beforePickup(ticket), afterPickup(ticket, response), element }
-//   beforePickup  -> Promise<{ proceed }>, before the request. The STAFF read what the pickup
-//                 leaves open (GET /credits/pickup-check/{id}/) and, with a residual, confirm an
-//                 EuiConfirmModal with the amount (`pickup-open-balance-modal`). The owner
-//                 decided that an open balance never blocks the pickup (fase-2-piano.md, P-3):
-//                 proceed is false only when the operator cancels that warning; a failed read
-//                 lets the pickup go ahead.
-//   afterPickup   with the set-status response, whose `warnings` carry `open_balance`: for the
-//                 others (the tablet) an EuiCallOut "Saldo da regolare in ufficio" without any
-//                 amount (`pickup-open-balance-callout`). Under the policy `block_tablet` the
-//                 server refuses the tablet's pickup (409 open_balance): the card shows it.
-//   element       the modal or callout, rendered by the page (or null).
+// The pickup of a partita with an open balance; the queue asks it around every transition to
+// "collected". ({ user }) -> { beforePickup(ticket), afterPickup(ticket, response), element }
+//   beforePickup  -> Promise<{ proceed }>: the STAFF read what the pickup leaves open
+//                 (GET /credits/pickup-check/{id}/) and, with a residual, confirm it with the amount
+//                 (`pickup-open-balance-modal`). An open balance never blocks the pickup (owner's
+//                 decision): proceed is false only when the operator cancels; a failed read lets it go.
+//   afterPickup   with the set-status response, whose `warnings` carry `open_balance`: the others
+//                 (the tablet) read "Saldo da regolare in ufficio" without any amount
+//                 (`pickup-open-balance-callout`). Under `block_tablet` the server refuses the
+//                 tablet's pickup (409 open_balance) and the card shows it.
+//   element       the modal or the notice, rendered by the page (or null)
 // The returned object is stable while nothing is shown.
 export default function usePickupGuard({ user } = {}) {
   const { t } = useTranslation()
   const staff = can(user, 'credits.read')
-  const [modal, setModal] = useState(null) // { ticket, check, resolve }
+  const [modal, setModal] = useState(null) // { ticket, check }
   const [callout, setCallout] = useState(null) // { number }
   const resolveRef = useRef(null)
 
   const beforePickup = useCallback(async (ticket) => {
-    // WH-P: an own partita has no customer and no credit (the check answers own_partita_not_supported)
+    // an own partita has no customer and no credit (the check answers own_partita_not_supported)
     if (!staff || !ticket?.id || ticket.account === 'own') return { proceed: true }
     let check
     try {
@@ -60,38 +59,32 @@ export default function usePickupGuard({ user } = {}) {
     if (modal) {
       const { ticket, check } = modal
       return (
-        <EuiConfirmModal
+        <ConfirmModal
           title={t('credits.pickup.title', { number: ticket.queue_number ?? ticket.id })}
-          onCancel={() => answer(false)}
+          confirmLabel={t('credits.pickup.confirm')}
+          cancelLabel={t('credits.cancel')}
           onConfirm={() => answer(true)}
-          cancelButtonText={t('credits.cancel')}
-          confirmButtonText={t('credits.pickup.confirm')}
-          buttonColor="warning"
+          onClose={() => answer(false)}
           data-test-subj="pickup-open-balance-modal"
         >
-          <EuiText size="s">
-            <p data-test-subj="pickup-open-balance-amount">{t('credits.pickup.residual', { amount: formatEuro(check.residual) })}</p>
+          <Stack gap="xs">
+            <Text size="sm" data-test-subj="pickup-open-balance-amount">{t('credits.pickup.residual', { amount: formatEuro(check.residual) })}</Text>
             {Number(check.partita_amount) > 0 && (
-              <p>
+              <Text size="sm">
                 {t(check.partita_estimated ? 'credits.pickup.partita_estimated' : 'credits.pickup.partita', { amount: formatEuro(check.partita_amount) })}
-              </p>
+              </Text>
             )}
-            {Number(check.other_residual) > 0 && <p>{t('credits.pickup.other', { amount: formatEuro(check.other_residual) })}</p>}
-            {Number(check.advances) > 0 && <p>{t('credits.pickup.advances', { amount: formatEuro(check.advances) })}</p>}
-            <p>{t('credits.pickup.never_blocks')}</p>
-          </EuiText>
-        </EuiConfirmModal>
+            {Number(check.other_residual) > 0 && <Text size="sm">{t('credits.pickup.other', { amount: formatEuro(check.other_residual) })}</Text>}
+            {Number(check.advances) > 0 && <Text size="sm">{t('credits.pickup.advances', { amount: formatEuro(check.advances) })}</Text>}
+            <Text size="sm" c="dimmed">{t('credits.pickup.never_blocks')}</Text>
+          </Stack>
+        </ConfirmModal>
       )
     }
     if (callout) {
       return (
-        <EuiCallOut
-          color="warning"
-          iconType="iInCircle"
-          title={t('credits.pickup.tablet_callout', { number: callout.number })}
-          onDismiss={() => setCallout(null)}
-          data-test-subj="pickup-open-balance-callout"
-        />
+        <Notice tone="warning" icon={<IconInfoCircle size={18} />} withCloseButton closeButtonLabel={t('ui.close')} onClose={() => setCallout(null)}
+          title={t('credits.pickup.tablet_callout', { number: callout.number })} data-test-subj="pickup-open-balance-callout" />
       )
     }
     return null

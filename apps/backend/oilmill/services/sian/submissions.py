@@ -1,21 +1,6 @@
-"""The file of the confirmed SIAN lines and its outcome (docs/specs/amministrazione-sian-
-pacchetti.md §9.3 "Invio in due passi"; amministrazione-parere-ondata-f.md §2 decision 8 and the
-deadlines).
-
-1. ``export(ids)``: lines ``confirmed`` only (409 ``not_confirmed``), checked again at the export
-   (``source_unchanged``, the register's stock of the lines sent plus those of the file: 409
-   ``export_check_failed``), rendered by the adapter of the policy into ``SianSubmission.content``
-   with its sha256 (never under MEDIA); the lines become ``exported``. Audit ``sian.exported``
-   without the content.
-2. ``download`` (audit ``sian.file_downloaded``), ``mark_uploaded`` (the file was loaded on the
-   portal by hand: ``uploaded_at`` is what the lateness is measured on).
-3. ``import_outcome``: the adapter's outcome file, or the lines in JSON ``[{operation_id, outcome,
-   sian_operation_number?, message?}]`` with ``outcome`` ``accepted``, ``accepted_with_errors``,
-   ``rejected`` or ``processing`` (nothing changes). Atomic: a line that is not in the file is a
-   400 ``outcome_line_unknown`` and nothing changes. A rejected line gets a new revision in draft
-   (``register.sync``). The file's own outcome (``outcome_status``): ``acquired``,
-   ``acquired_with_errors``, ``rejected``, ``processing``.
-"""
+"""The file of the confirmed SIAN lines and its outcome: ``export`` checks the lines again and stores
+the adapter's file in the database (never under MEDIA), ``mark_uploaded`` records the manual upload
+(the lateness is measured on it), ``import_outcome`` is atomic and gives a rejected line a new draft."""
 
 import hashlib
 import json
@@ -25,9 +10,21 @@ from django.utils import timezone
 
 from ...models import SianOperation, SianSubmission
 from ..audit import record as audit
-from . import ACCEPTED, ACCEPTED_WITH_ERRORS, CONFIRMED, EXPORTED, REJECTED, SianError, adapters, checks, register
+from ..common import user_or_none
+from . import (
+    ACCEPTED,
+    ACCEPTED_WITH_ERRORS,
+    CONFIRMED,
+    EXPORTED,
+    REJECTED,
+    SianError,
+    adapters,
+    checks,
+    names_subject,
+    register,
+)
 from .adapters import OutcomeFileInvalid, OutcomeLine
-from .review import _reconcile, _user, lines_for_update, parse_ids
+from .review import _reconcile, lines_for_update, parse_ids
 
 FILE_OUTCOMES = tuple(value for value, _label in SianSubmission.OUTCOME_CHOICES if value)
 LINE_OUTCOMES = ("accepted", "accepted_with_errors", "rejected", "processing")
@@ -49,6 +46,13 @@ def _original_numbers(lines):
         if earlier:
             numbers[line.id] = max(earlier)[1]
     return numbers
+
+
+def subjects_of(lines) -> list:
+    """The customers the file names (``soggetti.csv``), by customer number."""
+    named = {line.customer.pk: line.customer for line in lines if line.customer_id and names_subject(line)}
+    named.update({line.principal_customer.pk: line.principal_customer for line in lines if line.principal_customer_id})
+    return sorted(named.values(), key=lambda customer: customer.customer_number)
 
 
 def export(ids, *, actor):
@@ -76,13 +80,12 @@ def export(ids, *, actor):
         numbers = _original_numbers(ordered)
         for line in ordered:
             line.original_sian_number = numbers.get(line.id, "")
-        subjects = sorted({line.customer.pk: line.customer for line in ordered if line.customer_id and line.is_third_party}.values(),
-                          key=lambda customer: customer.customer_number)
+        subjects = subjects_of(ordered)
         tanks = sorted({tank.pk: tank for line in ordered for tank in (line.tank, line.tank_to) if tank is not None}.values(),
                        key=lambda tank: tank.code)
         submission = SianSubmission.objects.create(
             adapter=adapter.code, adapter_version=adapter.version, content=b"", filename="", sha256="", line_count=len(ordered),
-            created_by=_user(actor),
+            created_by=user_or_none(actor),
         )
         filename, data, _content_type = adapter.render(submission, ordered, subjects, tanks, policy=policy)
         submission.content = data
@@ -132,7 +135,7 @@ def mark_uploaded(pk, *, actor):
                             current_status=submission.status)
         submission.status = SianSubmission.STATUS_UPLOADED
         submission.uploaded_at = timezone.now()
-        submission.uploaded_by = _user(actor)
+        submission.uploaded_by = user_or_none(actor)
         submission.save(update_fields=["status", "uploaded_at", "uploaded_by"])
         operation_ids = list(submission.operations.values_list("id", flat=True))
         audit("sian.uploaded", {"submission_id": submission.id, "line_count": submission.line_count}, actor=actor, target=submission)
@@ -143,7 +146,7 @@ def mark_uploaded(pk, *, actor):
 def parse_json_lines(value):
     """The lines of a JSON outcome (400 ``invalid_outcome``)."""
     if not isinstance(value, list) or not value:
-        raise SianError(400, "invalid_outcome", "lines: un elenco di esiti per riga.", field="lines")
+        raise SianError(400, "invalid_outcome", "Indica gli esiti, uno per riga.", field="lines")
     lines = []
     for index, item in enumerate(value):
         if not isinstance(item, dict):
@@ -196,7 +199,7 @@ def import_outcome(pk, *, actor, lines=None, data=None, file_status=None):
         canonical = json.dumps([vars(line) for line in parsed], sort_keys=True, separators=(",", ":"))
         outcome_sha = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
     if file_status not in (None, "") and file_status not in FILE_OUTCOMES:
-        raise SianError(400, "invalid_outcome", f"file_status: uno di {', '.join(FILE_OUTCOMES)}.", field="file_status")
+        raise SianError(400, "invalid_outcome", f"Esiti del file ammessi: {', '.join(FILE_OUTCOMES)}.", field="file_status")
     seen = [line.operation_id for line in parsed]
     if len(seen) != len(set(seen)):
         raise SianError(400, "invalid_outcome_file", "Una riga compare più di una volta negli esiti.")
@@ -242,7 +245,7 @@ def import_outcome(pk, *, actor, lines=None, data=None, file_status=None):
                 revisions.extend(line.id for line in register.sync(operation.source_key, actor=actor, reason=reason[:300]))
         submission.status = SianSubmission.STATUS_OUTCOME_IMPORTED
         submission.outcome_imported_at = now
-        submission.outcome_imported_by = _user(actor)
+        submission.outcome_imported_by = user_or_none(actor)
         submission.outcome_sha256 = outcome_sha
         submission.outcome_status = file_status or _file_status(operations)
         submission.save(update_fields=["status", "outcome_imported_at", "outcome_imported_by", "outcome_sha256", "outcome_status"])

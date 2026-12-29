@@ -1,5 +1,5 @@
-import { fireEvent, render, screen, within } from '@testing-library/react'
-import { EuiProvider } from '@elastic/eui'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { renderUi } from '../../test/renderUi'
 import StatsPage, { trendData } from '../StatsPage'
 
 const insights = {
@@ -13,11 +13,7 @@ const insights = {
 }
 
 function renderPage() {
-  return render(
-    <EuiProvider colorMode="light">
-      <StatsPage />
-    </EuiProvider>,
-  )
+  return renderUi(<StatsPage />, { route: '/stats' })
 }
 
 describe('StatsPage', () => {
@@ -33,6 +29,20 @@ describe('StatsPage', () => {
     expect(screen.getByText('47')).toBeInTheDocument()
     expect(screen.getByText('7')).toBeInTheDocument()
     expect(screen.getByText('3')).toBeInTheDocument()
+  })
+
+  it('shows the expected throughput of the settings next to the actual one', async () => {
+    const expected = { ...insights, kpis: { ...insights.kpis, expected_kg_per_hour: '800.00', expected_kg_per_day: '12500.00' } }
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => expected }))
+    renderPage()
+    expect(await screen.findByTestId('stats-expected-throughput')).toHaveTextContent('Attesi: 800 kg/h, 12.500 kg al giorno')
+  })
+
+  it('says when the expected throughput is not set', async () => {
+    const unset = { ...insights, kpis: { ...insights.kpis, expected_kg_per_hour: '0.00', expected_kg_per_day: '0.00' } }
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => unset }))
+    renderPage()
+    expect(await screen.findByTestId('stats-expected-throughput')).toHaveTextContent('Valori attesi non impostati')
   })
 
   it('formats the KPIs the same when they come as decimal strings', async () => {
@@ -93,5 +103,61 @@ describe('StatsPage', () => {
     expect(await within(screen.getByTestId('cstats-customers')).findByText('C0101')).toBeInTheDocument()
     expect(await within(screen.getByTestId('cstats-zones')).findByText(/Non indicato|Not indicated/)).toBeInTheDocument()
     expect(await within(screen.getByTestId('cstats-cultivars')).findByText(/Miscela|Blend/)).toBeInTheDocument()
-  }, 15000)
+  })
+
+  it('says when there is no campaign yet', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (url) => ({ ok: true, status: 200, headers: new Headers(), json: async () => (String(url).endsWith('/campaigns/') ? { results: [] } : insights) })))
+    renderPage()
+    fireEvent.click(screen.getByTestId('cstats-tab'))
+    expect(await screen.findByTestId('cstats-empty')).toHaveTextContent('Nessuna campagna')
+  })
+
+  it('shows a failed read of the campaign figures with a retry that reads them again', async () => {
+    let kpiReads = 0
+    vi.stubGlobal('fetch', vi.fn(async (url) => {
+      const path = String(url)
+      const answer = (body, status = 200) => ({ ok: status < 400, status, headers: new Headers(), json: async () => body })
+      if (path.endsWith('/campaigns/')) return answer({ results: [{ id: 5, label: '2026/27', is_current: true }] })
+      if (path.includes('/stats/campaigns/?')) {
+        kpiReads += 1
+        return kpiReads === 1 ? answer({ detail: 'Statistiche non disponibili.' }, 503) : answer({ campaigns: [{ id: 5, label: '2026/27', date_from: '2026-07-01', date_to: '2026-11-13', kpis: { weighed_kg: '10.000' }, delta: null }] })
+      }
+      if (path.includes('/daily/')) return answer({ campaign: { id: 5, label: '2026/27' }, days: [] })
+      if (path.includes('/customers/')) return answer({ count: 0, results: [], compare: null })
+      if (path.includes('/zones/') || path.includes('/cultivars/')) return answer({ results: [] })
+      return answer(insights)
+    }))
+    renderPage()
+    fireEvent.click(screen.getByTestId('cstats-tab'))
+    expect(await screen.findByTestId('cstats-error')).toHaveTextContent('Statistiche non disponibili.')
+    fireEvent.click(screen.getByTestId('cstats-retry'))
+    await waitFor(() => expect(screen.queryByTestId('cstats-error')).toBeNull())
+    expect(kpiReads).toBe(2)
+    expect(screen.getByTestId('cstats-kpi-weighed_kg')).toHaveAttribute('data-value', '10.000')
+    expect(screen.getByTestId('cstats-period')).toHaveTextContent('13/11/2026')
+  })
+
+  it('reads the campaigns again when their first read failed and the retry is pressed', async () => {
+    let campaignReads = 0
+    vi.stubGlobal('fetch', vi.fn(async (url) => {
+      const path = String(url)
+      const answer = (body, status = 200) => ({ ok: status < 400, status, headers: new Headers(), json: async () => body })
+      if (path.endsWith('/campaigns/')) {
+        campaignReads += 1
+        return campaignReads === 1 ? answer({ detail: 'Campagne non disponibili.' }, 503) : answer({ results: [{ id: 5, label: '2026/27', is_current: true }] })
+      }
+      if (path.includes('/stats/campaigns/?')) return answer({ campaigns: [{ id: 5, label: '2026/27', date_from: '2026-07-01', date_to: '2026-11-13', kpis: { weighed_kg: '10.000' }, delta: null }] })
+      if (path.includes('/daily/')) return answer({ campaign: { id: 5, label: '2026/27' }, days: [] })
+      if (path.includes('/customers/')) return answer({ count: 0, results: [], compare: null })
+      if (path.includes('/zones/') || path.includes('/cultivars/')) return answer({ results: [] })
+      return answer(insights)
+    }))
+    renderPage()
+    fireEvent.click(screen.getByTestId('cstats-tab'))
+    expect(await screen.findByTestId('cstats-error')).toHaveTextContent('Campagne non disponibili.')
+    fireEvent.click(screen.getByTestId('cstats-retry'))
+    await waitFor(() => expect(screen.getByTestId('cstats-kpi-weighed_kg')).toHaveAttribute('data-value', '10.000'))
+    expect(campaignReads).toBe(2)
+    expect(screen.queryByTestId('cstats-error')).toBeNull()
+  })
 })

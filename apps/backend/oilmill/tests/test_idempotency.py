@@ -181,7 +181,8 @@ def test_without_the_header_nothing_changes(office):
 @pytest.mark.parametrize("value", ["not-a-uuid", "6ba7b810-9dad-11d1-80b4-00c04fd430c8", "12345"])
 def test_a_key_that_is_not_a_uuid_v4_is_a_400(office, value):
     response = _send(office, "post", "/api/v1/customers/", PERSONAL, key=value)
-    assert response.status_code == 400 and response.json()["code"] == "idempotency_key_invalid"
+    assert response.status_code == 400
+    assert response.json() == {"detail": "Idempotency-Key non valida: serve un UUID v4.", "code": "idempotency_key_invalid"}
     assert not Customer.objects.filter(last_name="Abbracciavento").exists()
     assert not IdempotencyKey.objects.exists()
 
@@ -478,7 +479,7 @@ def test_the_stored_enqueue_has_ids_numbers_and_kg_only(tablet):
     key = _key()
     assert _send(tablet, "post", "/api/v1/queue-tickets/enqueue-weighings/", {"customer_id": customer.id}, key=key).status_code == 201
     stored = IdempotencyKey.objects.get(key=key).response_body
-    assert set(stored) == {"id", "queue_ticket_id", "queue_number", "status", "olives_kg", "weighing_ids", "event_id"}
+    assert set(stored) == {"id", "queue_ticket_id", "queue_number", "status", "olives_kg", "weighing_ids", "event_id", "attached"}
 
 
 # --- concurrency ------------------------------------------------------------------------------------

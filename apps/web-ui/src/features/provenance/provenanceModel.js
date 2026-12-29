@@ -1,7 +1,6 @@
-// Pure helpers of the provenance flyout (docs/specs/fase-2-funzioni-competitor.md F2): the
-// form from the API body, the PUT body from the form, the checks the server also makes, and
-// the non-blocking warnings of the expert's opinion (DOP/IGP olives picked up from the ground,
-// olives harvested days before the weighing). No personal data here: parcels are cadastral
+// Pure helpers of the provenance drawer: the form from the API body, the PUT body from the
+// form, the checks the server also makes, and the warnings that never block (DOP/IGP olives
+// picked up from the ground, olives harvested days before the weighing). Parcels are cadastral
 // references, never stored on the device.
 
 export const MAX_PARCELS = 20

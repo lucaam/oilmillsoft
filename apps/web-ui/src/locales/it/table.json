@@ -1,0 +1,30 @@
+{
+  "table": {
+    "quick_filters": "Filtri rapidi",
+    "count_one": "{{count}} elemento",
+    "count_other": "{{count}} elementi",
+    "count_filtered": "{{shown}} di {{total}}",
+    "reset": "Azzera filtri",
+    "remove_filter": "Togli il filtro {{filter}}",
+    "no_results": "Nessun risultato con questi filtri",
+    "load_error": "Impossibile caricare l'elenco",
+    "retry": "Riprova",
+    "stale": "Dati delle {{time}}",
+    "primary_action": "Azione principale",
+    "columns": "Colonne",
+    "choose_columns": "Scegli le colonne da mostrare",
+    "search_clear": "Svuota la ricerca",
+    "row_actions": "Altre azioni",
+    "select_all": "Seleziona le righe della pagina",
+    "select_row": "Seleziona la riga",
+    "rows_per_page": "Righe per pagina",
+    "page_size_auto": "Automatico ({{rows}})",
+    "pagination": "Pagine dell'elenco",
+    "page": "Pagina {{page}}",
+    "previous_page": "Pagina precedente",
+    "next_page": "Pagina successiva",
+    "filter_search": "Cerca un valore",
+    "filter_none": "Nessun valore",
+    "refreshing": "Aggiornamento in corso"
+  }
+}

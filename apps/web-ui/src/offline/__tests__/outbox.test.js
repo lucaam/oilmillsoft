@@ -95,7 +95,7 @@ describe('classify (fase-2-ux-offline.md §3.6)', () => {
   it.each([
     'fascicolo_required', 'oil_locked', 'correction_pending',
     'tank_retired', 'tank_capacity_exceeded', 'stock_negative', 'tank_multiple_owners',
-    'open_balance',
+    'open_balance', 'member_book_managed',
   ])('409 %s is a refusal of wave E, never a conflict', (code) => {
     expect(classify({ status: 409, data: { code, detail: 'Rifiutata.' } })).toEqual({ state: 'failed', status: 409, code, retriable: false })
   })

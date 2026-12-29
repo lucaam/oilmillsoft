@@ -1,0 +1,160 @@
+"""The customers of the legacy registry (``customers.jsonl``) turned into the payloads of
+``POST /api/v1/customers/`` by ingestion.legacy_customers (scripts/migrate_customers.py), in dry run."""
+
+import json
+import logging
+from types import SimpleNamespace
+
+from ingestion import legacy_customers as lc
+
+ROSSI = {
+    "CODICE": "1042", "COGNOME": "Rossi Mario", "RESIDENZA": "C/DA Maiorana 12", "CITTA": "70043 Monopoli (BA)",
+    "SIGLA": "BA", "TELEFONO": "080 1234567", "CELLULARE": "333 1234567", "DATANASCITA": "07/03/1961 00:00:00",
+    "CODFISCALE": "RSSMRA61C07F376A", "PARTITAIVA": "", "SOCIO": "1", "CONFERITORE": "S", "COMUNE": "", "STATO": "IT",
+}
+
+
+def _dry_run(capsys, *records, force_phone=False, force_fiscal=False):
+    """(printed payloads, errors, warnings) of a dry run over ``records`` (raw rows of TB1)."""
+    args = SimpleNamespace(dry_run=True, force_invalid_phone=force_phone, force_invalid_fiscal=force_fiscal,
+                           session=None, backend_url="http://backend.invalid/api/v1")
+    errors, warnings, seen = [], [], {}
+    for line, raw in enumerate(records, start=1):
+        lc.process_single_record({"raw": raw}, raw["CODICE"], line, seen, args, logging.getLogger("test"), errors, warnings)
+    printed = capsys.readouterr().out
+    decoder, payloads, index = json.JSONDecoder(), [], 0
+    while index < len(printed):
+        if printed[index].isspace():
+            index += 1
+            continue
+        payload, index = decoder.raw_decode(printed, index)
+        payloads.append(payload)
+    return payloads, errors, warnings
+
+
+def test_a_person_of_the_registry_becomes_a_masked_payload(capsys):
+    (payload,), errors, warnings = _dry_run(capsys, ROSSI)
+    assert (errors, warnings) == ([], [])
+    assert payload == {
+        "customer_number": "1042", "full_name": "Mario Rossi", "first_name": "Mario", "middle_name": "",
+        "last_name": "Rossi", "street_type": "CONTRADA", "street_name": "Maiorana", "street_number": "12",
+        "address": "Contrada Maiorana 12", "residence": "Monopoli", "city": "Monopoli", "province": "BA",
+        "comune_code": "", "country_code": "IT", "birth_date": "1961-03-07", "customer_type": None,
+        "customer_flag": None, "is_member": True, "conferitore": "S", "badge": "", "email": "",
+        # the dry run masks the identifiers: only the last two characters
+        "tax_code": "**************6A", "vat_number": "", "phone": "********67", "mobile": "********67",
+    }
+
+
+def test_a_company_keeps_its_name_as_written(capsys):
+    company = {**ROSSI, "CODICE": "7", "COGNOME": "Oleificio Verdi SRL", "CODFISCALE": "", "PARTITAIVA": "01234567897"}
+    (payload,), errors, _ = _dry_run(capsys, company)
+    assert errors == []
+    assert (payload["full_name"], payload["first_name"], payload["last_name"]) == (
+        "Oleificio Verdi SRL", "", "Oleificio Verdi SRL")
+    assert payload["vat_number"] == "*********97"
+
+
+def test_an_invalid_phone_refuses_the_customer_unless_forced(capsys):
+    wrong = {**ROSSI, "TELEFONO": "080 12", "CELLULARE": ""}
+    payloads, errors, _ = _dry_run(capsys, wrong)
+    assert payloads == [] and errors[0]["validation_errors"] == ["Telefono non valido: '08012'"]
+    (payload,), errors, warnings = _dry_run(capsys, wrong, force_phone=True)
+    assert errors == [] and payload["phone"] == ""
+    assert [warning["warning"] for warning in warnings] == ["Telefono non valido omesso: '08012'"]
+
+
+def test_an_invalid_tax_code_refuses_the_customer_or_is_dropped_when_forced(capsys):
+    wrong = {**ROSSI, "CODFISCALE": "RSSMRA61C07F376B"}
+    payloads, errors, _ = _dry_run(capsys, wrong)
+    assert payloads == [] and errors[0]["validation_errors"] == ["Codice fiscale non valido: 'RSSMRA61C07F376B'"]
+    (payload,), errors, _ = _dry_run(capsys, wrong, force_fiscal=True)
+    assert errors == [] and payload["tax_code"] == ""
+
+
+def test_two_rows_with_the_same_name_and_no_fiscal_data_are_told_apart_by_nobody(capsys):
+    first = {**ROSSI, "CODFISCALE": ""}
+    payloads, errors, _ = _dry_run(capsys, first, {**first, "CODICE": "1043"})
+    assert [payload["customer_number"] for payload in payloads] == ["1042"]
+    assert errors[0]["stage"] == "duplicate" and errors[0]["customer_code"] == "1043"
+
+
+# --- the names: "Cognome Nome" split as written (UC-CLI-03 X2) -------------------------------------
+
+
+def _names(capsys, name, **columns):
+    (payload,), errors, warnings = _dry_run(capsys, {**ROSSI, "COGNOME": name, "CODFISCALE": "", **columns})
+    assert errors == []
+    names = (payload["first_name"], payload["middle_name"], payload["last_name"], payload["full_name"])
+    return names, [warning["warning"] for warning in warnings]
+
+
+def test_a_surname_with_a_detached_particle_stays_whole(capsys):
+    assert _names(capsys, "De Luca Mario")[0] == ("Mario", "", "De Luca", "Mario De Luca")
+    assert _names(capsys, "Lo Russo Giuseppe Antonio")[0] == ("Giuseppe", "Antonio", "Lo Russo",
+                                                              "Giuseppe Antonio Lo Russo")
+    assert _names(capsys, "De La Cruz Maria")[0] == ("Maria", "", "De La Cruz", "Maria De La Cruz")
+    assert _names(capsys, "D' Angelo Maria")[0] == ("Maria", "", "D'Angelo", "Maria D'Angelo")
+    assert _names(capsys, "D'Angelo Maria")[0] == ("Maria", "", "D'Angelo", "Maria D'Angelo")
+
+
+def test_the_tax_code_tells_a_second_surname_from_a_second_name(capsys):
+    # RSS NNA: surname Rossi Bianchi, name Anna (Bianchi Anna as names would give BCH)
+    names, warnings = _names(capsys, "Rossi Bianchi Anna", CODFISCALE="RSSNNA80A41A662R")
+    assert (names, warnings) == (("Anna", "", "Rossi Bianchi", "Anna Rossi Bianchi"), [])
+    # BNC NMR: surname Bianchi, names Anna Maria (Bianchi Anna as surname would give MRA)
+    names, warnings = _names(capsys, "Bianchi Anna Maria", CODFISCALE="BNCNMR80A41A662M")
+    assert (names, warnings) == (("Anna", "Maria", "Bianchi", "Anna Maria Bianchi"), [])
+
+
+def test_a_split_the_tax_code_cannot_confirm_is_a_warning_of_the_dry_run(capsys):
+    names, warnings = _names(capsys, "Rossi Bianchi Anna")
+    assert names == ("Bianchi", "Anna", "Rossi", "Bianchi Anna Rossi")
+    assert warnings == ["Nome da verificare: cognome 'Rossi', nome 'Bianchi Anna'"]
+
+
+def test_a_person_written_in_capitals_is_not_taken_for_a_company(capsys):
+    assert _names(capsys, "ROSSI UGO")[0] == ("UGO", "", "ROSSI", "UGO ROSSI")
+
+
+def test_a_sole_trader_keeps_the_name_as_written_and_the_split_names(capsys):
+    names, _ = _names(capsys, "Rossi Mario", CODFISCALE="RSSMRA61C07F376A", PARTITAIVA="12345678903")
+    assert names == ("Mario", "", "Rossi", "Rossi Mario")
+
+
+# --- the e-mail (UC-CLI-03 X4) ----------------------------------------------------------------------
+
+
+def test_the_email_of_the_registry_is_imported_and_masked_in_the_dry_run(capsys):
+    (payload,), errors, _ = _dry_run(capsys, {**ROSSI, "EMAIL": " Mario.Rossi@example.it "})
+    assert errors == [] and payload["email"] == "********************it"
+
+
+def test_the_email_column_may_have_another_name(capsys, monkeypatch):
+    sent = []
+    monkeypatch.setattr(lc, "masked_payload", lambda payload: sent.append(payload) or payload)
+    _dry_run(capsys, {**ROSSI, "E_MAIL": "mario.rossi@example.it"})
+    assert sent[0]["email"] == "mario.rossi@example.it"
+
+
+def test_an_invalid_email_is_dropped_with_a_warning(capsys):
+    (payload,), errors, warnings = _dry_run(capsys, {**ROSSI, "EMAIL": "mario.rossi@"})
+    assert errors == [] and payload["email"] == ""
+    assert [warning["warning"] for warning in warnings] == ["Email non valida omessa: 'mario.rossi@'"]
+
+
+# --- the fiscal code (UC-CLI-03 X1) -----------------------------------------------------------------
+
+
+def test_an_omocode_fiscal_code_is_valid(capsys):
+    # F376 with the last digit as a letter (6 -> S): the fiscal code of a person with a homonym
+    (payload,), errors, _ = _dry_run(capsys, {**ROSSI, "CODFISCALE": "RSSMRA61C07F37SX"})
+    assert errors == [] and payload["tax_code"] == "**************SX"
+
+
+def test_the_numeric_fiscal_code_of_a_company_is_valid(capsys):
+    company = {**ROSSI, "COGNOME": "Oleificio Verdi SRL", "CODFISCALE": "01234567897", "PARTITAIVA": "01234567897"}
+    (payload,), errors, _ = _dry_run(capsys, company)
+    assert errors == [] and payload["tax_code"] == "*********97"
+    payloads, errors, _ = _dry_run(capsys, {**company, "CODFISCALE": "01234567890"})  # wrong check digit
+    assert payloads == [] and errors[0]["validation_errors"] == ["Codice fiscale non valido: '01234567890'"]

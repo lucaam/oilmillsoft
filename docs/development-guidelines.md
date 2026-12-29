@@ -72,3 +72,15 @@ Scopo: fornire regole chiare per lo sviluppo dei modelli Django, dello schema DB
   - [ ] Test E2E aggiunti/aggiornati (se frontend coinvolto)
   - [ ] Build frontend verificata
   ```
+
+9) PWA, service worker e notifiche push
+Riferimento: [specs/pwa-notifiche.md](specs/pwa-notifiche.md), che riporta la decisione del titolare del 2026-12-28: HTTPS sulla LAN con Caddy, che supera "offline senza HTTPS" del 2026-11-12.
+- Il service worker (`apps/web-ui/src/sw/`, servito come `/sw.js`) mette in precache solo l'app shell. Non intercetta né mette in cache `/api/`, `/ws/`, `/admin/`, `/static/`, `/media/` (tranne `/media/branding/`), `/healthz` e `/manuale/`. I dati offline stanno solo nella cache di lettura minimizzata in IndexedDB.
+- Niente `skipWaiting` automatico. La nuova versione parte quando l'utente conferma "Aggiorna", e solo con l'outbox ferma.
+- `/sw.js`, `/index.html` e `/manifest.webmanifest` sono serviti con `Cache-Control: no-cache`; `/assets/` è immutabile.
+- Il permesso di notifica si chiede solo dentro un gesto dell'utente, come prima istruzione del gestore, senza `await` di rete prima. La sottoscrizione del browser è l'unica fonte: niente copie in `localStorage` o IndexedDB.
+- Ogni push mostra una notifica, silenziosa se l'app è in primo piano. Il clic apre solo percorsi dello stesso dominio, e il link si risolve con la stessa mappa dei toast.
+- Payload push: titolo e testo generici decisi dal server, più evento, id, stato e conteggio. Mai nomi, CF, P.IVA, telefoni, indirizzi o importi.
+- Il server salva solo endpoint `https://` sulla porta 443 con l'host nell'allowlist `OILMILL_PUSH_ALLOWED_HOSTS`, mai un URL arbitrario (SSRF). Invia solo da Celery, dopo il commit, con timeout e TTL. 404 e 410 cancellano la sottoscrizione.
+- Un nuovo evento push si aggiunge in `oilmill/push_notifications.py` (testo, destinatari, urgenza) e nella mappa dei link del frontend. Ha test sui destinatari per ruolo: `viewer` mai, l'attore mai, solo chi ha l'evento tra le preferenze.
+- Test: vitest per `src/pwa/` e per i gestori del service worker su un worker finto; E2E nel progetto Playwright `pwa`, sulla build di produzione in HTTPS.

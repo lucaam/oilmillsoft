@@ -1,58 +1,33 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import {
-  EuiBadge,
-  EuiBasicTable,
-  EuiButton,
-  EuiButtonEmpty,
-  EuiCallOut,
-  EuiConfirmModal,
-  EuiFieldText,
-  EuiFlexGroup,
-  EuiFlexItem,
-  EuiFlyout,
-  EuiFlyoutBody,
-  EuiFlyoutFooter,
-  EuiFlyoutHeader,
-  EuiFormRow,
-  EuiSelect,
-  EuiSpacer,
-  EuiText,
-  EuiTextArea,
-  EuiTitle,
-} from '@elastic/eui'
-import CustomerComboBox from '../../components/CustomerComboBox'
+import { Box, Button, Group, NativeSelect, Stack, Text, TextInput, Textarea } from '@mantine/core'
 import { can } from '../../capabilities'
-import useLayoutMode, { TOUCH_TARGET } from '../../hooks/useLayoutMode'
 import { onDataChanged } from '../../lib/api'
 import { formatEuro, formatTime, millToday } from '../../lib/format'
 import OnlineOnly from '../../offline/OnlineOnly'
+import { ConfirmModal, CustomerPicker, DataTable, DateField, ErrorAlert, FormDrawer, Notice, StatusBadge } from '../../ui'
 import { attemptKeys } from '../stock/stockFormat'
 import { cancelSale, loadSales, recordDocument, requestInvoice, returnSale, voidSale } from './retailApi'
 import { REASON_MAX, SALE_STATUSES, lineLabel, parseUnits, reasonValid, retailErrorText } from './retailModel'
 import { RtDocumentFields, Warnings, rtBody, rtValid } from './SaleTab'
 
-const STATUS_COLORS = Object.freeze({ draft: 'hollow', confirmed: 'success', voided: 'danger', cancelled: 'default' })
+const STATUS_TONES = Object.freeze({ draft: 'neutral', confirmed: 'success', voided: 'danger', cancelled: 'neutral' })
 const emptyDocument = () => ({ rt_serial: '', number: '', issued_on: millToday(), amount: '' })
 
 function ReasonField({ value, onChange, testSubj, disabled }) {
   const { t } = useTranslation()
   const invalid = value !== '' && !reasonValid(value)
   return (
-    <EuiFormRow label={t('retail.reason')} helpText={t('retail.no_personal_data')} isInvalid={invalid} error={invalid ? t('retail.reason_invalid') : undefined} fullWidth>
-      <EuiTextArea fullWidth rows={2} maxLength={REASON_MAX} value={value} disabled={disabled} onChange={(event) => onChange(event.target.value)} data-test-subj={testSubj} />
-    </EuiFormRow>
+    <Textarea label={t('retail.reason')} description={t('retail.no_personal_data')} autosize minRows={2} maxLength={REASON_MAX} value={value} disabled={disabled}
+      error={invalid ? t('retail.reason_invalid') : null} onChange={(event) => onChange(event.currentTarget.value)} data-test-subj={testSubj} />
   )
 }
 
-// The flyout of an action on a sale (`retail-<action>-flyout`): the void with the RT's void document,
-// the return of some units with the RT's return document, the document of a sale confirmed without
-// it, the invoice asked by a customer. A void asks a confirmation (`retail-void-modal`, the focus on
-// "Annulla").
+// The drawer of an action on a sale (`retail-<action>-flyout`): the void with the RT's void
+// document, the return of some units with the RT's return document, the document of a sale
+// confirmed without it, the invoice asked by a customer. A void asks a confirmation first.
 function SaleActionFlyout({ action, sale, onClose, onDone }) {
   const { t } = useTranslation()
-  const { touch } = useLayoutMode()
-  const target = touch ? TOUCH_TARGET : undefined
   const [document, setDocument] = useState(emptyDocument)
   const [reason, setReason] = useState('')
   const [units, setUnits] = useState({})
@@ -96,76 +71,64 @@ function SaleActionFlyout({ action, sale, onClose, onDone }) {
     }
   }
 
+  const footer = (
+    <Group justify="space-between">
+      <Button variant="default" onClick={onClose} data-test-subj={`retail-${action}-close`}>{t('retail.cancel')}</Button>
+      <OnlineOnly>
+        <Button color={action === 'void' ? 'red' : undefined} loading={busy} disabled={!valid}
+          onClick={() => (action === 'void' ? setModal(true) : send())} data-test-subj={`retail-${action}-save`}>
+          {t(`retail.sales.${action}_save`)}
+        </Button>
+      </OnlineOnly>
+    </Group>
+  )
+
   return (
-    <EuiFlyout onClose={onClose} size="m" ownFocus aria-labelledby="retail-action-title" data-test-subj={`retail-${action}-flyout`}>
-      <EuiFlyoutHeader hasBorder>
-        <EuiTitle size="m"><h2 id="retail-action-title">{t(`retail.sales.${action}_title`, { id: sale.id })}</h2></EuiTitle>
-        <EuiText size="s" color="subdued"><p>{t(`retail.sales.${action}_help`)}</p></EuiText>
-      </EuiFlyoutHeader>
-      <EuiFlyoutBody>
-        {action === 'return' && (
-          <>
-            {productLines.map((line) => (
-              <EuiFormRow key={line.id} label={lineLabel(line)} helpText={t('retail.sales.returnable', { units: line.units - line.returned_units })}>
-                <EuiFieldText inputMode="numeric" value={units[line.id] ?? ''} disabled={busy} onChange={(event) => setUnits({ ...units, [line.id]: event.target.value })}
-                  isInvalid={units[line.id] && (parseUnits(units[line.id]) === null || parseUnits(units[line.id]) > line.units - line.returned_units)}
-                  data-test-subj={`retail-return-units-${line.id}`} />
-              </EuiFormRow>
-            ))}
-            <EuiSpacer size="m" />
-          </>
-        )}
+    <>
+      <FormDrawer title={t(`retail.sales.${action}_title`, { id: sale.id })} subtitle={t(`retail.sales.${action}_help`)} size="md" onClose={onClose}
+        footer={footer} data-test-subj={`retail-${action}-flyout`}>
+        {action === 'return' && productLines.map((line) => {
+          const value = units[line.id] ?? ''
+          const parsed = parseUnits(value)
+          return (
+            <TextInput key={line.id} label={lineLabel(line)} description={t('retail.sales.returnable', { units: line.units - line.returned_units })} inputMode="numeric"
+              value={value} disabled={busy} error={Boolean(value) && (parsed === null || parsed > line.units - line.returned_units)}
+              onChange={(event) => {
+                const { value: typed } = event.currentTarget
+                setUnits((previous) => ({ ...previous, [line.id]: typed }))
+              }}
+              data-test-subj={`retail-return-units-${line.id}`} />
+          )
+        })}
         {(action === 'return' || action === 'document' || (action === 'void' && hasDocument)) && (
-          <>
-            <EuiText size="s"><p>{t(`retail.sales.${action}_document`)}</p></EuiText>
-            <EuiSpacer size="s" />
+          <Stack gap="xs">
+            <Text size="sm">{t(`retail.sales.${action}_document`)}</Text>
             <RtDocumentFields value={document} onChange={setDocument} prefix={`retail-${action}`} disabled={busy} withAmount={action === 'return'} />
-            <EuiSpacer size="m" />
-          </>
+          </Stack>
         )}
         {(action === 'void' || action === 'return') && <ReasonField value={reason} onChange={setReason} testSubj={`retail-${action}-reason`} disabled={busy} />}
         {action === 'invoice' && (
-          <EuiFormRow label={t('retail.sale.customer')} helpText={t('retail.sales.invoice_customer_help')} fullWidth>
-            <CustomerComboBox value={customerId} isDisabled={busy || Boolean(sale.customer)}
-              onChange={(value) => setCustomerId(value === '' || value == null ? null : Number(value))} data-test-subj="retail-invoice-customer" />
-          </EuiFormRow>
+          <CustomerPicker label={t('retail.sale.customer')} description={t('retail.sales.invoice_customer_help')} value={customerId ?? ''}
+            disabled={busy || Boolean(sale.customer)} onChange={(value) => setCustomerId(value === '' || value == null ? null : Number(value))}
+            data-test-subj="retail-invoice-customer" />
         )}
-        {error && <><EuiSpacer size="m" /><EuiCallOut color="danger" iconType="error" title={error} data-test-subj={`retail-${action}-failed`} /></>}
-      </EuiFlyoutBody>
-      <EuiFlyoutFooter>
-        <EuiFlexGroup justifyContent="spaceBetween" responsive={false}>
-          <EuiFlexItem grow={false}>
-            <EuiButtonEmpty onClick={onClose} css={target} data-test-subj={`retail-${action}-close`}>{t('retail.cancel')}</EuiButtonEmpty>
-          </EuiFlexItem>
-          <EuiFlexItem grow={false}>
-            <OnlineOnly>
-              <EuiButton fill color={action === 'void' ? 'danger' : 'primary'} css={target} isLoading={busy} isDisabled={!valid}
-                onClick={() => (action === 'void' ? setModal(true) : send())} data-test-subj={`retail-${action}-save`}>
-                {t(`retail.sales.${action}_save`)}
-              </EuiButton>
-            </OnlineOnly>
-          </EuiFlexItem>
-        </EuiFlexGroup>
-      </EuiFlyoutFooter>
+        <ErrorAlert error={error} data-test-subj={`retail-${action}-failed`} />
+      </FormDrawer>
       {modal && (
-        <EuiConfirmModal title={t('retail.sales.void_confirm_title', { id: sale.id })} onCancel={() => setModal(false)} onConfirm={send}
-          cancelButtonText={t('retail.cancel')} confirmButtonText={t('retail.sales.void_save')} buttonColor="danger" defaultFocusedButton="cancel"
-          data-test-subj="retail-void-modal">
-          <EuiText size="s"><p>{t('retail.sales.void_confirm_body', { amount: formatEuro(sale.total_amount) })}</p></EuiText>
-        </EuiConfirmModal>
+        <ConfirmModal title={t('retail.sales.void_confirm_title', { id: sale.id })} confirmLabel={t('retail.sales.void_save')} cancelLabel={t('retail.cancel')} danger
+          onClose={() => setModal(false)} onConfirm={send} data-test-subj="retail-void-modal">
+          {t('retail.sales.void_confirm_body', { amount: formatEuro(sale.total_amount) })}
+        </ConfirmModal>
       )}
-    </EuiFlyout>
+    </>
   )
 }
 
-// The sales of a day (`retail-sales-tab`): drafts, confirmed, voided, with their document (or
-// "da emettere"), the payment split and the actions the user may do: the document recorded later, the
-// invoice, the return and the void (can(user, 'retail.void'): the policy retail_void_roles), a draft
-// discarded.
+// The sales of a day: drafts, confirmed, voided, with their document (or "da emettere"), the
+// payment split and the actions the user may do: the document recorded later, the invoice, the
+// return and the void (can(user, 'retail.void'), the policy retail_void_roles), a draft discarded.
 export default function SalesTab({ user }) {
   const { t } = useTranslation()
-  const { touch } = useLayoutMode()
-  const target = touch ? TOUCH_TARGET : undefined
   const canVoid = can(user, 'retail.void')
   const canInvoice = can(user, 'einvoice.issue')
   const [day, setDay] = useState(millToday())
@@ -203,80 +166,67 @@ export default function SalesTab({ user }) {
     }
   }
 
+  const actionButton = (sale, name, label, { color } = {}) => (
+    <Button key={name} variant="subtle" size="compact-sm" color={color} onClick={() => (name === 'cancel' ? discard(sale) : setAction({ name, sale }))}
+      data-test-subj={`retail-sale-${name}-${sale.id}`}>
+      {label}
+    </Button>
+  )
   const columns = [
-    { field: 'id', name: t('retail.sales.number'), width: '90px', render: (id, sale) => <span data-test-subj={`retail-sale-row-${id}`}>{`#${id}`}{sale.customer ? ` · ${sale.customer.customer_number}` : ''}</span> },
-    { field: 'created_at', name: t('retail.sales.time'), width: '80px', render: (value, sale) => formatTime(sale.confirmed_at || value) },
+    { field: 'id', name: t('retail.sales.number'), render: (id, sale) => (
+      <div>
+        <Text size="sm" fw={600} data-test-subj={`retail-sale-row-${id}`}>{`#${id}`}{sale.customer ? ` · ${sale.customer.customer_number}` : ''}</Text>
+        <Text size="xs" c="dimmed">{formatTime(sale.confirmed_at || sale.created_at)}</Text>
+      </div>
+    ) },
     { field: 'lines', name: t('retail.sales.lines'), render: (lines) => lines.map((line) => `${line.units}× ${lineLabel(line)}${line.returned_units ? ` (${t('retail.sales.returned', { units: line.returned_units })})` : ''}`).join('; ') },
-    { field: 'total_amount', name: t('retail.sales.total'), width: '100px', render: (value) => formatEuro(value) },
+    { field: 'total_amount', name: t('retail.sales.total'), align: 'right', render: (value) => formatEuro(value) },
     { field: 'amount_cash', name: t('retail.sales.payment'), render: (_value, sale) => t('retail.sales.split', {
       cash: formatEuro(sale.amount_cash), electronic: formatEuro(sale.amount_electronic) }) },
     { field: 'fiscal_document', name: t('retail.sales.document'), render: (document, sale) => {
-      if (sale.rt_document_pending) return <EuiBadge color="warning" data-test-subj={`retail-sale-pending-${sale.id}`}>{t('retail.sales.document_pending')}</EuiBadge>
+      if (sale.rt_document_pending) return <StatusBadge tone="warning" data-test-subj={`retail-sale-pending-${sale.id}`}>{t('retail.sales.document_pending')}</StatusBadge>
       if (!document) return '—'
       return <span data-test-subj={`retail-sale-document-number-${sale.id}`}>{document.number}{document.voided ? ` (${t('retail.sales.document_voided')})` : ''}</span>
     } },
-    { field: 'status', name: t('retail.sales.status'), width: '110px', render: (value, sale) => (
-      <EuiBadge color={STATUS_COLORS[value]} data-test-subj={`retail-sale-status-${sale.id}`}>{t(`retail.statuses.${value}`)}</EuiBadge>
+    { field: 'status', name: t('retail.sales.status'), render: (value, sale) => (
+      <StatusBadge tone={STATUS_TONES[value]} data-test-subj={`retail-sale-status-${sale.id}`}>{t(`retail.statuses.${value}`)}</StatusBadge>
     ) },
-    { name: t('retail.sales.actions'), render: (sale) => (
-      <EuiFlexGroup gutterSize="xs" wrap responsive={false}>
-        {sale.status === 'draft' && (
-          <EuiFlexItem grow={false}>
-            <EuiButtonEmpty size="s" color="danger" css={target} onClick={() => discard(sale)} data-test-subj={`retail-sale-cancel-${sale.id}`}>{t('retail.sale.discard')}</EuiButtonEmpty>
-          </EuiFlexItem>
-        )}
-        {sale.status === 'confirmed' && sale.rt_document_pending && (
-          <EuiFlexItem grow={false}>
-            <EuiButtonEmpty size="s" css={target} onClick={() => setAction({ name: 'document', sale })} data-test-subj={`retail-sale-document-${sale.id}`}>{t('retail.sales.document_action')}</EuiButtonEmpty>
-          </EuiFlexItem>
-        )}
-        {sale.status === 'confirmed' && canInvoice && !sale.einvoice && (
-          <EuiFlexItem grow={false}>
-            <EuiButtonEmpty size="s" css={target} onClick={() => setAction({ name: 'invoice', sale })} data-test-subj={`retail-sale-invoice-${sale.id}`}>{t('retail.sales.invoice_action')}</EuiButtonEmpty>
-          </EuiFlexItem>
-        )}
-        {sale.status === 'confirmed' && canVoid && sale.fiscal_document && !sale.fiscal_document.voided && sale.lines.some((line) => line.kind === 'finished_product' && line.units > line.returned_units) && (
-          <EuiFlexItem grow={false}>
-            <EuiButtonEmpty size="s" css={target} onClick={() => setAction({ name: 'return', sale })} data-test-subj={`retail-sale-return-${sale.id}`}>{t('retail.sales.return_action')}</EuiButtonEmpty>
-          </EuiFlexItem>
-        )}
-        {sale.status === 'confirmed' && canVoid && sale.returns.length === 0 && (
-          <EuiFlexItem grow={false}>
-            <EuiButtonEmpty size="s" color="danger" css={target} onClick={() => setAction({ name: 'void', sale })} data-test-subj={`retail-sale-void-${sale.id}`}>{t('retail.sales.void_action')}</EuiButtonEmpty>
-          </EuiFlexItem>
-        )}
-      </EuiFlexGroup>
+    { id: 'actions', name: t('retail.sales.actions'), hideable: false, render: (sale) => (
+      <Group gap={4} wrap="wrap">
+        {sale.status === 'draft' && actionButton(sale, 'cancel', t('retail.sale.discard'), { color: 'red' })}
+        {sale.status === 'confirmed' && sale.rt_document_pending && actionButton(sale, 'document', t('retail.sales.document_action'))}
+        {sale.status === 'confirmed' && canInvoice && !sale.einvoice && actionButton(sale, 'invoice', t('retail.sales.invoice_action'))}
+        {sale.status === 'confirmed' && canVoid && sale.fiscal_document && !sale.fiscal_document.voided
+          && sale.lines.some((line) => line.kind === 'finished_product' && line.units > line.returned_units) && actionButton(sale, 'return', t('retail.sales.return_action'))}
+        {sale.status === 'confirmed' && canVoid && sale.returns.length === 0 && actionButton(sale, 'void', t('retail.sales.void_action'), { color: 'red' })}
+      </Group>
     ) },
   ]
 
   return (
-    <div data-test-subj="retail-sales-tab">
-      <EuiFlexGroup gutterSize="m" wrap alignItems="flexEnd">
-        <EuiFlexItem grow={false}>
-          <EuiFormRow label={t('retail.sales.day')}>
-            <EuiFieldText type="date" max={millToday()} value={day} onChange={(event) => setDay(event.target.value)} data-test-subj="retail-sales-date" />
-          </EuiFormRow>
-        </EuiFlexItem>
-        <EuiFlexItem grow={false}>
-          <EuiFormRow label={t('retail.sales.status')}>
-            <EuiSelect value={status} onChange={(event) => setStatus(event.target.value)} data-test-subj="retail-sales-status"
-              options={[{ value: '', text: t('retail.sales.all_statuses') }, ...SALE_STATUSES.map((value) => ({ value, text: t(`retail.statuses.${value}`) }))]} />
-          </EuiFormRow>
-        </EuiFlexItem>
-      </EuiFlexGroup>
-      <EuiSpacer size="m" />
+    <Stack gap="md" data-test-subj="retail-sales-tab">
+      <Group gap="md" align="flex-end" wrap="wrap">
+        <DateField label={t('retail.sales.day')} max={millToday()} value={day} onChange={setDay} data-test-subj="retail-sales-date" />
+        <NativeSelect label={t('retail.sales.status')} value={status} onChange={(event) => setStatus(event.currentTarget.value)} data-test-subj="retail-sales-status"
+          data={[{ value: '', label: t('retail.sales.all_statuses') }, ...SALE_STATUSES.map((value) => ({ value, label: t(`retail.statuses.${value}`) }))]} />
+      </Group>
       {result && (
-        <>
-          <EuiCallOut color="success" iconType="check" title={t(`retail.sales.${result.action}_done`, { id: result.id })} data-test-subj="retail-sales-done">
+        <Notice tone="success" title={t(`retail.sales.${result.action}_done`, { id: result.id })} data-test-subj="retail-sales-done">
+          <Stack gap="xs">
             <Warnings warnings={result.warnings} testSubj="retail-sales-done-warnings" />
-            <EuiButtonEmpty size="s" onClick={() => setResult(null)} data-test-subj="retail-sales-done-close">{t('retail.close')}</EuiButtonEmpty>
-          </EuiCallOut>
-          <EuiSpacer size="m" />
-        </>
+            <Group>
+              <Button variant="subtle" size="compact-sm" onClick={() => setResult(null)} data-test-subj="retail-sales-done-close">{t('ui.close')}</Button>
+            </Group>
+          </Stack>
+        </Notice>
       )}
-      {error && <><EuiCallOut color="danger" iconType="error" title={error} data-test-subj="retail-sales-error" /><EuiSpacer size="m" /></>}
-      <EuiBasicTable items={sales || []} itemId="id" columns={columns} tableLayout="auto" responsiveBreakpoint="m"
-        noItemsMessage={sales ? t('retail.sales.empty') : t('retail.loading')} data-test-subj="retail-sales-table" />
+      <ErrorAlert error={error} data-test-subj="retail-sales-error" />
+      {/* a failed read is never "no sales": without an answer the list is not drawn */}
+      {(sales || !error) && (
+        <Box data-test-subj="retail-sales-table">
+          <DataTable items={sales || []} itemId="id" columns={columns} loading={sales === null} searchable={false} noItemsMessage={t('retail.sales.empty')} />
+        </Box>
+      )}
       {action && (
         <SaleActionFlyout action={action.name} sale={action.sale} onClose={() => setAction(null)}
           onDone={(answer) => {
@@ -285,6 +235,6 @@ export default function SalesTab({ user }) {
             load()
           }} />
       )}
-    </div>
+    </Stack>
   )
 }

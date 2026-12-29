@@ -4,8 +4,8 @@
 // policy of the previous campaign's weighings (A9), the thresholds the ADMINS add with a past
 // date and a reason (A12), the CUAA group and the carried fascicolo of the Compliance tab (A5,
 // A8) and the customer's document older than the weighing (A10).
-import { act, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react'
-import { EuiProvider } from '@elastic/eui'
+import { act, fireEvent, renderHook, screen, waitFor, within } from '@testing-library/react'
+import { renderUi } from '../../../test/renderUi'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import CompliancePolicyPanel from '../CompliancePolicyPanel'
 import CustomerCompliancePanel from '../CustomerCompliancePanel'
@@ -15,7 +15,7 @@ import useCustomerDocumentActions from '../useCustomerDocumentActions'
 import useMillingStartGuard from '../useMillingStartGuard'
 import { REASON_CODES, structuredReasonBody, structuredReasonState } from '../complianceModel'
 
-const wrap = (ui) => <EuiProvider colorMode="light">{ui}</EuiProvider>
+const wrap = (ui) => ui
 const respond = (data, status = 200) => Promise.resolve(new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } }))
 const ADMIN = { role: 'admin', policy_roles: { oil_correction_roles: 'admins' } }
 
@@ -64,7 +64,7 @@ describe('the structured reasons (A8)', () => {
   })
 })
 
-describe('useMillingStartGuard with the structured reasons', { timeout: 20_000 }, () => {
+describe('useMillingStartGuard with the structured reasons', () => {
   const ticket = { id: 4, queue_number: 12, status: 'queued', customer: { customer_number: 'F2ADM101' } }
   function Host({ onReady }) {
     const guard = useMillingStartGuard({ user: { role: 'tablet' } })
@@ -74,7 +74,7 @@ describe('useMillingStartGuard with the structured reasons', { timeout: 20_000 }
 
   it('sends the code and the day of a fascicolo being set up at the CAA', async () => {
     let guard
-    render(<Host onReady={(value) => { guard = value }} />)
+    renderUi(<Host onReady={(value) => { guard = value }} />)
     let answer
     act(() => {
       answer = guard.onStartRefused(ticket, { code: 'fascicolo_required', reason_required: true, overridable: true, total_kg: '430.00',
@@ -95,7 +95,7 @@ describe('useMillingStartGuard with the structured reasons', { timeout: 20_000 }
 
   it('takes the SIAN check without a date', async () => {
     let guard
-    render(<Host onReady={(value) => { guard = value }} />)
+    renderUi(<Host onReady={(value) => { guard = value }} />)
     let answer
     act(() => { answer = guard.onStartRefused(ticket, { code: 'fascicolo_required', reason_required: true, overridable: true }) })
     const modal = await screen.findByTestId('compliance-override-modal')
@@ -107,7 +107,7 @@ describe('useMillingStartGuard with the structured reasons', { timeout: 20_000 }
 
   it('asks a reason when the legal threshold is missing (A6)', async () => {
     let guard
-    render(<Host onReady={(value) => { guard = value }} />)
+    renderUi(<Host onReady={(value) => { guard = value }} />)
     let answer
     act(() => {
       answer = guard.onStartRefused(ticket, { code: 'threshold_missing', reason_required: true, overridable: true, threshold: 'FASCICOLO_SELF_USE_MAX', policy: 'confirm' })
@@ -120,7 +120,7 @@ describe('useMillingStartGuard with the structured reasons', { timeout: 20_000 }
   })
 })
 
-describe('OilCorrectionFlyout (A2, A3)', { timeout: 20_000 }, () => {
+describe('OilCorrectionFlyout (A2, A3)', () => {
   const ticket = { id: 5, queue_number: 7, status: 'completed', customer: { customer_number: 'F2ADM102' },
     batch: { id: 8, oil_kg: '37.30', oil_liters: '40.72', oil_density_kg_per_l: '0.9160', oil_measured_unit: 'kg' } }
 
@@ -132,11 +132,11 @@ describe('OilCorrectionFlyout (A2, A3)', { timeout: 20_000 }, () => {
       [(path) => path.includes('/oil-corrections/?batch_id=8'), { results: [applied] }],
       [(path) => path.endsWith('/admin-policy/compliance/'), { oil_correction_four_eyes_percent: '2.00' }],
     ])
-    render(wrap(<OilCorrectionFlyout ticket={ticket} user={ADMIN} onClose={vi.fn()} initial={{ unit: 'kg', value: '36.80' }} />))
+    renderUi(wrap(<OilCorrectionFlyout ticket={ticket} user={ADMIN} onClose={vi.fn()} initial={{ unit: 'kg', value: '36.80' }} />))
     const preview = await screen.findByTestId('oilcorr-deviation')
     await waitFor(() => expect(preview).toHaveTextContent('1,34'))
     expect(preview).toHaveTextContent('2,62') // from 37.79: the second user is needed
-    expect(screen.getByTestId('oilcorr-value')).toHaveValue(36.8)
+    expect(screen.getByTestId('oilcorr-value')).toHaveValue('36.80')
     expect(screen.getByTestId('oilcorr-history-cumulative-1')).toHaveTextContent('1,30')
   })
 
@@ -149,12 +149,12 @@ describe('OilCorrectionFlyout (A2, A3)', { timeout: 20_000 }, () => {
       [(path) => path.includes('/oil-corrections/?batch_id=8'), { results: [pending] }],
       [(path) => path.endsWith('/admin-policy/compliance/'), { oil_correction_four_eyes_percent: '2.00' }],
     ])
-    render(wrap(<OilCorrectionFlyout ticket={ticket} user={ADMIN} onClose={vi.fn()} />))
+    renderUi(wrap(<OilCorrectionFlyout ticket={ticket} user={ADMIN} onClose={vi.fn()} />))
     expect(await screen.findByTestId('oilcorr-crosses-threshold')).toBeInTheDocument()
   })
 })
 
-describe('the administrative panels of the review', { timeout: 20_000 }, () => {
+describe('the administrative panels of the review', () => {
   it('saves the days of the previous campaign\'s weighings as a number (A9)', async () => {
     const policy = { self_use_cap_kg: null, self_use_prewarning_ratio: '0.80', self_use_policy: 'confirm', forecast_yield_mode: 'history',
       forecast_yield_percent: null, forecast_yield_fallback_percent: '20.00', oil_correction_roles: 'admins',
@@ -164,9 +164,9 @@ describe('the administrative panels of the review', { timeout: 20_000 }, () => {
       [(path, method) => path.endsWith('/admin-policy/compliance/') && method === 'PATCH', (path, init) => respond({ ...policy, ...JSON.parse(init.body), warnings: [] })],
       [(path) => path.endsWith('/admin-policy/compliance/'), policy],
     ])
-    render(wrap(<CompliancePolicyPanel user={ADMIN} onSaved={vi.fn()} />))
+    renderUi(wrap(<CompliancePolicyPanel user={ADMIN} onSaved={vi.fn()} />))
     const field = await screen.findByTestId('policy-forecast-previous-days')
-    expect(field).toHaveValue(30)
+    expect(field).toHaveValue('30')
     fireEvent.change(field, { target: { value: '45' } })
     fireEvent.click(screen.getByTestId('policy-compliance-save'))
     await waitFor(() => expect(calls.some((call) => call.method === 'PATCH')).toBe(true))
@@ -180,13 +180,13 @@ describe('the administrative panels of the review', { timeout: 20_000 }, () => {
       [(path, method) => path.endsWith('/regulatory-thresholds/') && method === 'POST', { ...rows[0], id: 2 }],
       [(path) => path.endsWith('/regulatory-thresholds/'), { results: rows }],
     ])
-    render(wrap(<ThresholdsPanel user={ADMIN} onSaved={vi.fn()} />))
+    renderUi(wrap(<ThresholdsPanel user={ADMIN} onSaved={vi.fn()} />))
     fireEvent.click(await screen.findByTestId('thresholds-new'))
     const flyout = await screen.findByTestId('thresholds-new-flyout')
     expect(within(flyout).queryByTestId('thresholds-new-reason')).toBeNull()
     fireEvent.change(within(flyout).getByTestId('thresholds-new-value'), { target: { value: '4000' } })
     const day = within(flyout).getByTestId('thresholds-new-valid-from')
-    fireEvent.change(day.tagName === 'INPUT' ? day : day.querySelector('input'), { target: { value: '01/01/2025' } })
+    fireEvent.change(day, { target: { value: '2025-01-01' } }) // the native date input takes the ISO day
     const reason = await within(flyout).findByTestId('thresholds-new-reason')
     fireEvent.change(reason, { target: { value: 'Norma pubblicata e registrata in ritardo' } })
     fireEvent.click(within(flyout).getByTestId('thresholds-save'))
@@ -196,7 +196,7 @@ describe('the administrative panels of the review', { timeout: 20_000 }, () => {
   })
 })
 
-describe('the Compliance tab and the customer document (A5, A8, A10)', { timeout: 20_000 }, () => {
+describe('the Compliance tab and the customer document (A5, A8, A10)', () => {
   const body = {
     customer_id: 9, customer_number: 'F2ADM101', cuaa: '', cuaa_source: 'tax_code',
     campaign: { id: 3, label: '2026/27', is_current: true }, campaigns: [{ id: 3, label: '2026/27', is_current: true }],
@@ -218,7 +218,7 @@ describe('the Compliance tab and the customer document (A5, A8, A10)', { timeout
 
   it('shows the group of the CUAA and the fascicolo to confirm again', async () => {
     stubApi([[(path) => path.includes('/customers/9/compliance/'), body]])
-    render(wrap(<CustomerCompliancePanel customer={{ id: 9, customer_number: 'F2ADM101' }} user={{ role: 'office' }} onChanged={vi.fn()} />))
+    renderUi(wrap(<CustomerCompliancePanel customer={{ id: 9, customer_number: 'F2ADM101' }} user={{ role: 'office' }} onChanged={vi.fn()} />))
     expect(await screen.findByTestId('compliance-reconfirm-callout')).toBeInTheDocument()
     expect(screen.getByTestId('compliance-group-member-10')).toHaveTextContent('F2ADM102')
     expect(screen.getByTestId('compliance-group-member-9')).toHaveTextContent('400')
@@ -236,7 +236,7 @@ describe('the Compliance tab and the customer document (A5, A8, A10)', { timeout
     const onChanged = vi.fn()
     const { result } = renderHook(() => useCustomerDocumentActions({ user: { role: 'office' }, onChanged }))
     act(() => result.current.actions[0].onClick({ id: 5, version: 3, occurred_at: '2026-11-16T09:00:00+01:00', customer_document: { number: '', date: null } }))
-    const { rerender } = render(wrap(result.current.element))
+    const { rerender } = renderUi(wrap(result.current.element))
     fireEvent.change(screen.getByTestId('custdoc-number'), { target: { value: 'DDT 7' } })
     fireEvent.click(screen.getByTestId('custdoc-save'))
     expect(await screen.findByTestId('custdoc-warning-early')).toHaveTextContent('5')

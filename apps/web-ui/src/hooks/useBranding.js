@@ -1,12 +1,11 @@
 import { useEffect, useState } from 'react'
 import { apiFetch } from '../lib/api'
 
-// The mill's name and logo for the shell's header (/app-settings/), read at start and again on
-// `oilmill:refresh-branding` (AdminPage after a save). Only the latest read counts: the read of
-// the start, still on its way when an administrator saves a new logo, used to land after the
-// read of the save and put the old logo back (admin-page.spec.js, the logo upload).
+// The mill's name, logo and colours (/app-settings/), read at start and again on
+// `oilmill:refresh-branding` (after an administrator saves them). Only the latest read counts:
+// the start's read, still on its way during a save, used to put the old logo back.
 export const BRANDING_REFRESH_EVENT = 'oilmill:refresh-branding'
-export const DEFAULT_BRANDING = Object.freeze({ mill_name: 'OilMill', mill_logo_url: '' })
+export const DEFAULT_BRANDING = Object.freeze({ mill_name: 'OilMill', mill_logo_url: '', brand_colors: {} })
 
 export default function useBranding() {
   const [branding, setBranding] = useState(DEFAULT_BRANDING)
@@ -18,7 +17,7 @@ export default function useBranding() {
       const request = ++latest
       try {
         const data = await apiFetch('/app-settings/')
-        if (alive && request === latest) setBranding({ mill_name: data?.mill_name || 'OilMill', mill_logo_url: data?.mill_logo_url || '' })
+        if (alive && request === latest) setBranding({ mill_name: data?.mill_name || 'OilMill', mill_logo_url: data?.mill_logo_url || '', brand_colors: data?.brand_colors || {} })
       } catch (loadError) {
         // the header keeps the name and logo it shows (the default at start)
         if (alive && request === latest) console.error(loadError)

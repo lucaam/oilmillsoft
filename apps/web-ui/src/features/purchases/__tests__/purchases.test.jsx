@@ -1,14 +1,9 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { EuiProvider } from '@elastic/eui'
-import { MemoryRouter } from 'react-router-dom'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { renderUi } from '../../../test/renderUi'
 
-const toasts = []
-vi.mock('../../../notifications/NotificationProvider', () => ({
-  useNotificationContext: () => ({ addToast: (toast) => toasts.push(toast) }),
-}))
 // the picker searches the customers on the server: a button that picks the customer 7 is enough here
-vi.mock('../../../components/CustomerComboBox', () => ({
+vi.mock('../../../ui/CustomerPicker', () => ({
   default: ({ onChange, 'data-test-subj': subj }) => <button type="button" data-test-subj={subj} onClick={() => onChange(7)}>pick</button>,
 }))
 
@@ -28,15 +23,16 @@ import OwnPartiteTab from '../OwnPartiteTab'
 import PaymentsTab from '../PaymentsTab'
 import WeighingAccountPanel from '../WeighingAccountPanel'
 import { centsOf, decimalInput, isOwnPartita, partitaOwnerText } from '../purchasesModel'
+import { expectNoToast, findToast } from '../../sian/__tests__/toasts'
 
-// WH-P (parere-ondata-h.md §1): the purchases page and its tabs (contracts, intakes, own partite, oil
+// The purchases page and its tabs (contracts, intakes, own partite, oil
 // purchases, bulk sales, suppliers' documents, payments and payables), the own-account policy, the
 // account of a weighing, the API module and its texts of the codes.
 const office = { id: 3, role: 'office', policy_roles: { supplier_payment_void_roles: 'admins' } }
 const admin = { id: 1, role: 'admin', policy_roles: { supplier_payment_void_roles: 'admins' } }
 const response = (body, status = 200) => ({ ok: status < 400, status, headers: new Headers(), json: async () => body, blob: async () => new Blob(['x']) })
 const page = (results) => ({ count: results.length, next: null, previous: null, results })
-const wrap = (node, path = '/purchases') => render(<EuiProvider colorMode="light"><MemoryRouter initialEntries={[path]}>{node}</MemoryRouter></EuiProvider>)
+const wrap = (node, path = '/purchases') => renderUi(node, { route: path })
 const t = i18n.getFixedT('it')
 
 // routes: [[pattern, answer]]: a string matches a GET whose path starts with it, a RegExp "METHOD path?query"
@@ -96,7 +92,6 @@ const PRICED = intake({
 })
 
 afterEach(() => {
-  toasts.length = 0
   undoStore.clearLastAction()
   vi.unstubAllGlobals()
   restoreDownloads()
@@ -184,7 +179,7 @@ describe('own-account API and slots', () => {
   })
 })
 
-describe('OwnAccountPolicyPanel', { timeout: 20_000 }, () => {
+describe('OwnAccountPolicyPanel', () => {
   it('saves only the changed fields for an administrator, and onSaved runs after the answer', async () => {
     const { writes } = server([[/^PATCH \/admin-policy\/own_account\/$/, { ...POLICY, own_milling_codes: 'b0_b1_b2', updated_by_username: 'admin' }],
       ['/admin-policy/own_account/', POLICY]])
@@ -200,6 +195,20 @@ describe('OwnAccountPolicyPanel', { timeout: 20_000 }, () => {
     expect(await screen.findByTestId('policy-own-account-saved')).toBeInTheDocument()
     expect(writes).toEqual([expect.objectContaining({ body: { own_milling_codes: 'b0_b1_b2' } })])
     expect(onSaved).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps the deferred self-invoice off and disabled, never sent, while the server does not take it', async () => {
+    const { writes } = server([[/^PATCH \/admin-policy\/own_account\/$/, { ...POLICY, own_milling_codes: 'b0_b1_b2' }],
+      ['/admin-policy/own_account/', { ...POLICY, self_invoice_deferred: 'on' }]])
+    wrap(<OwnAccountPolicyPanel user={admin} />)
+    const deferred = await screen.findByTestId('policy-own-account-self_invoice_deferred')
+    expect(deferred).toBeDisabled()
+    expect(deferred).toHaveValue('off')
+    expect(screen.getByText('Non ancora disponibile.')).toBeInTheDocument()
+    fireEvent.change(screen.getByTestId('policy-own-account-own_milling_codes'), { target: { value: 'b0_b1_b2' } })
+    fireEvent.click(screen.getByTestId('policy-own-account-save'))
+    await waitFor(() => expect(writes).toHaveLength(1))
+    expect(writes[0].body).toEqual({ own_milling_codes: 'b0_b1_b2' })
   })
 
   it('is read-only for the office and absent for the tablet and the viewer', async () => {
@@ -224,7 +233,7 @@ describe('OwnAccountPolicyPanel', { timeout: 20_000 }, () => {
   })
 })
 
-describe('PurchasesPage', { timeout: 20_000 }, () => {
+describe('PurchasesPage', () => {
   it('gives the office a tab per part of the own account, from ?tab=', async () => {
     server([['/purchases/contracts/', page([CONTRACT])]])
     wrap(<PurchasesPage user={office} />, '/purchases?tab=contracts')
@@ -235,9 +244,9 @@ describe('PurchasesPage', { timeout: 20_000 }, () => {
   })
 })
 
-describe('ContractsTab', { timeout: 20_000 }, () => {
+describe('ContractsTab', () => {
   it('creates a contract with its first price; a short one without derogation asks the legal length, then saves it', async () => {
-    // the domain fix of wave H (B-6, D.Lgs. 198/2021 art. 3 c. 4): a confirmation, not a refusal
+    // a confirmation, not a refusal: by law the contract lasts the minimum anyway
     let attempt = 0
     const asked = { code: 'contract_duration_below_minimum', severity: 'warning', days: 123, minimum_months: 12,
       conventional_end_date: '2027-09-30', derogation: false, confirm: true }
@@ -269,8 +278,7 @@ describe('ContractsTab', { timeout: 20_000 }, () => {
     await waitFor(() => expect(screen.queryByTestId('contract-flyout')).toBeNull())
     expect(writes[1].body.acknowledge).toEqual(['contract_duration_below_minimum'])
     expect(writes[1].headers['Idempotency-Key']).not.toBe(writes[0].headers['Idempotency-Key'])
-    expect(toasts.at(-1)).toMatchObject({ title: 'Contratto 2/2026 salvato', color: 'success' })
-    expect(toasts.at(-1).text).toContain('sotto i 12 mesi di legge')
+    expect(await findToast('Contratto 2/2026 salvato', 'green')).toHaveTextContent('sotto i 12 mesi di legge')
   })
 
   it('a motivated derogation needs no confirmation', async () => {
@@ -306,7 +314,9 @@ describe('ContractsTab', { timeout: 20_000 }, () => {
     expect(writes[0]).toMatchObject({ path: '/purchases/contracts/4/prices/', body: { kind: 'base', unit_price: '0.85' } })
     fireEvent.click(within(flyout).getByTestId('contract-void'))
     const modal = await screen.findByTestId('contract-void-modal')
-    await waitFor(() => expect(within(modal).getByTestId('contract-void-cancel')).toHaveFocus())
+    // the focus in the modal, never on the void: Enter or a stray tap keeps the contract
+    await waitFor(() => expect(modal).toContainElement(document.activeElement))
+    expect(within(modal).getByTestId('contract-void-confirm')).not.toHaveFocus()
     fireEvent.change(within(modal).getByTestId('contract-void-reason'), { target: { value: 'Contratto sostituito' } })
     fireEvent.click(within(modal).getByTestId('contract-void-confirm'))
     expect(await within(modal).findByTestId('contract-void-error')).toHaveTextContent('Il contratto è usato da assunzioni, acquisti o vendite.')
@@ -344,7 +354,7 @@ describe('ContractsTab', { timeout: 20_000 }, () => {
   })
 })
 
-describe('IntakesTab', { timeout: 20_000 }, () => {
+describe('IntakesTab', () => {
   it('confirms the warnings with a reason, values the intake and shows its lines; the office never approves', async () => {
     let current = intake()
     const { writes } = server([
@@ -391,7 +401,7 @@ describe('IntakesTab', { timeout: 20_000 }, () => {
     fireEvent.click(await screen.findByTestId('intake-open-11'))
     fireEvent.click(await screen.findByTestId('intake-approve'))
     await waitFor(() => expect(writes).toEqual([expect.objectContaining({ path: '/purchases/intakes/11/approve/', body: {} })]))
-    expect(toasts.at(-1)).toMatchObject({ title: "Prezzo dell'assunzione #11 approvato" })
+    await findToast("Prezzo dell'assunzione #11 approvato", 'green')
   })
 
   it('says when the intakes cannot be read, never "no intakes"', async () => {
@@ -402,7 +412,7 @@ describe('IntakesTab', { timeout: 20_000 }, () => {
   })
 })
 
-describe('OwnPartiteTab', { timeout: 20_000 }, () => {
+describe('OwnPartiteTab', () => {
   const FREE = intake({ id: 21, pending_confirmations: [] })
   const OWN_TICKET = { id: 40, queue_number: 21, status: 'queued', account: 'own', customer: null, olives_kg: '1250.00', weighings: [101], batch: null }
 
@@ -471,7 +481,7 @@ describe('OwnPartiteTab', { timeout: 20_000 }, () => {
   })
 })
 
-describe('OilPurchasesTab', { timeout: 20_000 }, () => {
+describe('OilPurchasesTab', () => {
   it('asks the confirmation of the warnings and sends the purchase again with them and a reason', async () => {
     let attempt = 0
     const { writes } = server([
@@ -544,7 +554,7 @@ describe('OilPurchasesTab', { timeout: 20_000 }, () => {
   })
 })
 
-describe('BulkSalesTab', { timeout: 20_000 }, () => {
+describe('BulkSalesTab', () => {
   const SALE = {
     id: 8, destination: 'sale', buyer: SUPPLIER, recipient: null, contract_id: null, campaign: '2026/27', delivered_at: '2026-11-26T09:00:00+01:00',
     taxable_amount: '32500.00', vat_amount: '1300.00', total_amount: '33800.00', delivery_note: null,
@@ -613,7 +623,7 @@ describe('BulkSalesTab', { timeout: 20_000 }, () => {
   })
 })
 
-describe('DocumentsTab', { timeout: 20_000 }, () => {
+describe('DocumentsTab', () => {
   it('checks that the total is taxable plus VAT and lists the deliveries still without a document', async () => {
     const { writes } = server([
       [/^POST \/purchases\/documents\/$/, [{ id: 2, number: 'F-12', result_warnings: [] }, 201]],
@@ -660,7 +670,7 @@ describe('DocumentsTab', { timeout: 20_000 }, () => {
     // the object URL is of a copy typed as a download: a navigation to it could only save it
     expect(downloads.made[0].type).toBe('application/octet-stream')
     await waitFor(() => expect(screen.getByTestId('document-download-2')).not.toBeDisabled())
-    expect(toasts).toEqual([])
+    expectNoToast()
   })
 
   it('says when the file cannot be downloaded', async () => {
@@ -672,7 +682,7 @@ describe('DocumentsTab', { timeout: 20_000 }, () => {
     ])
     wrap(<DocumentsTab user={office} />)
     fireEvent.click(await screen.findByTestId('document-download-2'))
-    await waitFor(() => expect(toasts.at(-1)).toMatchObject({ color: 'danger', title: 'Non trovato.' }))
+    await findToast('Non trovato.', 'red')
     expect(downloads.saved).toEqual([])
     expect(downloads.open).not.toHaveBeenCalled()
   })
@@ -693,7 +703,7 @@ describe('DocumentsTab', { timeout: 20_000 }, () => {
   })
 })
 
-describe('PaymentsTab', { timeout: 20_000 }, () => {
+describe('PaymentsTab', () => {
   const PAYABLE = { kind: 'intake', id: 11, supplier_id: 7, amount: '1000.00', paid: '0.00', residual: '1000.00', delivered_on: '2026-11-03',
     amount_fixed_on: '2026-11-05', base_date: '2026-11-05', terms_days: 30, due_date: '2026-12-05', state: 'due_soon',
     warnings: [{ code: 'supplier_payment_due_soon', severity: 'info', due_date: '2026-12-05', days_left: 3 }] }
@@ -759,7 +769,8 @@ describe('PaymentsTab', { timeout: 20_000 }, () => {
     expect(writes[0].body).toMatchObject({ auto_allocate: false, allocations: [{ intake_id: 11, amount: '1000.00' }] })
     fireEvent.click(await screen.findByTestId('payment-void-6'))
     const modal = await screen.findByTestId('payment-void-modal')
-    await waitFor(() => expect(within(modal).getByTestId('payment-void-cancel')).toHaveFocus())
+    await waitFor(() => expect(modal).toContainElement(document.activeElement))
+    expect(within(modal).getByTestId('payment-void-confirm')).not.toHaveFocus()
     fireEvent.change(within(modal).getByTestId('payment-void-reason'), { target: { value: 'Bonifico doppio' } })
     fireEvent.click(within(modal).getByTestId('payment-void-confirm'))
     expect(await within(modal).findByTestId('payment-void-error')).toBeInTheDocument() // the kind first
@@ -770,7 +781,7 @@ describe('PaymentsTab', { timeout: 20_000 }, () => {
   })
 })
 
-describe('WeighingAccountPanel', { timeout: 20_000 }, () => {
+describe('WeighingAccountPanel', () => {
   const weighing = (fields = {}) => ({ id: 101, account: 'third_party', trader_acquired_at: null, is_validated: false, queue_ticket_id: null, version: 3, ...fields })
 
   it('switches a weighing to the own account before its validation and shows the trader checks', async () => {

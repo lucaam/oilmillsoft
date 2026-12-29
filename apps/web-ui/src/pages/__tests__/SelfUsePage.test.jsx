@@ -1,8 +1,7 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { MemoryRouter } from 'react-router-dom'
-import { EuiProvider } from '@elastic/eui'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import SelfUsePage from '../SelfUsePage'
+import { renderUi } from '../../test/renderUi'
 
 vi.mock('../../features/compliance/CustomerCompliancePanel', () => ({
   default: ({ customer }) => <div data-test-subj="compliance-panel-stub">{customer.customer_number}</div>,
@@ -21,7 +20,7 @@ const page = (results) => ({
   threshold_kg: '350.00', legal_threshold_kg: '350.00', prewarning_kg: '280.00', monthly_reg_max_kg: '700.00', stats: { red: 1, yellow: 0, green: 1 },
 })
 
-describe('SelfUsePage', { timeout: 20_000 }, () => {
+describe('SelfUsePage', () => {
   it('lists the customers, filters on the server and opens a customer', async () => {
     const calls = []
     vi.stubGlobal('fetch', vi.fn((url) => {
@@ -29,7 +28,7 @@ describe('SelfUsePage', { timeout: 20_000 }, () => {
       if (String(url).includes('status=red')) return respond(page([row(9, 'F2ADM101', 'red', { group_size: 2 })]))
       return respond(page([row(9, 'F2ADM101', 'red', { group_size: 2 }), row(10, 'F2ADM103', 'green', { fascicolo_ok: true, total_kg: '100.00' })]))
     }))
-    render(<EuiProvider colorMode="light"><MemoryRouter><SelfUsePage user={{ role: 'office' }} /></MemoryRouter></EuiProvider>)
+    renderUi(<SelfUsePage user={{ role: 'office' }} />)
     expect(await screen.findByTestId('selfuse-status-9')).toHaveTextContent('Fascicolo richiesto')
     expect(screen.getByTestId('selfuse-status-10')).toHaveTextContent('Fascicolo presente')
     expect(screen.getByTestId('selfuse-same-cuaa-9')).toBeInTheDocument()
@@ -56,12 +55,50 @@ describe('SelfUsePage', { timeout: 20_000 }, () => {
     URL.createObjectURL = vi.fn(() => 'blob:csv')
     URL.revokeObjectURL = vi.fn()
     const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
-    render(<EuiProvider colorMode="light"><MemoryRouter><SelfUsePage user={{ role: 'office' }} /></MemoryRouter></EuiProvider>)
+    renderUi(<SelfUsePage user={{ role: 'office' }} />)
     await screen.findByTestId('selfuse-row-9')
     fireEvent.change(screen.getByTestId('selfuse-filter-fascicolo'), { target: { value: 'absent' } })
     await waitFor(() => expect(calls.some((call) => call.includes('fascicolo=absent'))).toBe(true))
     fireEvent.click(screen.getByTestId('selfuse-export'))
     await waitFor(() => expect(click).toHaveBeenCalled())
     expect(calls.find((call) => call.includes('export.csv'))).toContain('/compliance/self-use/export.csv?fascicolo=absent')
+  })
+})
+
+describe('SelfUsePage: what fails', () => {
+  it('tells a failed read from "no customer", and reloads with "Riprova"', async () => {
+    let fail = true
+    vi.stubGlobal('fetch', vi.fn(() => (fail ? respond({ detail: 'Servizio non disponibile' }, 503) : respond(page([])))))
+    renderUi(<SelfUsePage user={{ role: 'office' }} />)
+    expect(await screen.findByText('Servizio non disponibile')).toBeInTheDocument()
+    expect(screen.queryByText('Nessun cliente per questi filtri.')).toBeNull()
+    fail = false
+    fireEvent.click(screen.getByRole('button', { name: 'Riprova' }))
+    expect(await screen.findByText('Nessun cliente per questi filtri.')).toBeInTheDocument()
+    expect(screen.queryByText('Servizio non disponibile')).toBeNull()
+  })
+
+  it('says when the export failed', async () => {
+    vi.stubGlobal('fetch', vi.fn((url) => (String(url).includes('export.csv') ? respond({ detail: 'Errore interno' }, 500) : respond(page([row(9, 'F2ADM101', 'red')])))))
+    renderUi(<SelfUsePage user={{ role: 'office' }} />)
+    await screen.findByTestId('selfuse-row-9')
+    fireEvent.click(screen.getByTestId('selfuse-export'))
+    expect(await screen.findByTestId('selfuse-export-error')).toHaveTextContent('Errore interno')
+    expect(screen.getByTestId('selfuse-row-9')).toBeInTheDocument()
+  })
+
+  it('changes the campaign on the server and shows the counts of each status', async () => {
+    const calls = []
+    vi.stubGlobal('fetch', vi.fn((url) => {
+      calls.push(String(url))
+      return respond(page([row(9, 'F2ADM101', 'red')]))
+    }))
+    renderUi(<SelfUsePage user={{ role: 'office' }} />)
+    await screen.findByTestId('selfuse-row-9')
+    expect(screen.getByTestId('selfuse-stats-red')).toHaveTextContent('1')
+    expect(screen.getByTestId('selfuse-stats-green')).toHaveTextContent('1')
+    expect(screen.getByTestId('selfuse-filter-status-red')).toHaveTextContent('1')
+    fireEvent.change(screen.getByTestId('selfuse-filter-destination'), { target: { value: 'sale_own' } })
+    await waitFor(() => expect(calls.at(-1)).toContain('destination=sale_own'))
   })
 })

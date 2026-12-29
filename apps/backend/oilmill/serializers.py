@@ -6,7 +6,7 @@ from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework import serializers
 
-from .customer_quality import customer_quality_issues
+from .customer_quality import data_quality
 from .models import (
     AppConfiguration,
     Customer,
@@ -29,21 +29,19 @@ NUMERIC_TAX_CODE_RE = re.compile(r"^[0-9]{11}$")  # codice fiscale of companies/
 VAT_NUMBER_RE = re.compile(r"^[0-9]{11}$")
 CUSTOMER_TYPE_PERSON = 1
 CUSTOMER_TYPE_COMPANY = 2
-# wave G (G0-6, docs/specs/parere-ondata-g.md §3.3): the customer's FatturaPA fields, for the STAFF only
+# the customer's FatturaPA fields, for the STAFF only
 EINVOICE_FIELDS = ("sdi_recipient_code", "pec", "fiscal_regime_code", "einvoice_checked_at")
-# and the mill's (AppConfiguration), in the settings for the STAFF, written by the administrators
+# the mill's, with its seat (Sede)
 MILL_EINVOICE_FIELDS = (
     "fiscal_regime_code", "rea_office", "rea_number", "share_capital", "sole_shareholder", "liquidation_status", "iban",
     "sdi_recipient_code", "pec",
-    # WG-F: the seat (Sede) of the mill in the FatturaPA's fields
     "seat_address", "seat_street_number", "seat_postal_code", "seat_city", "seat_province", "seat_country_code",
 )
 
 
 class CustomerSerializer(serializers.ModelSerializer):
     data_quality = serializers.SerializerMethodField(read_only=True)
-    # Desk/weighing-area quick creation: the address may be completed later
-    # (the record is flagged by data_quality instead of storing a fake address).
+    # the quick creation (desk, weighing area): the address is completed later, data_quality flags it
     quick_create = serializers.BooleanField(write_only=True, required=False, default=False)
 
     def to_internal_value(self, data):
@@ -84,8 +82,7 @@ class CustomerSerializer(serializers.ModelSerializer):
         if isinstance(value, str):
             mutable["vat_number"] = value.replace(" ", "")
 
-        # wave G (G0-6): the FatturaPA codes in upper case without spaces, the PEC trimmed; then the
-        # model's validators (7 characters [A-Z0-9], RFxx, an e-mail address)
+        # the FatturaPA codes in upper case without spaces, before the model's validators
         for key in ("sdi_recipient_code", "fiscal_regime_code"):
             value = mutable.get(key)
             if isinstance(value, str):
@@ -100,7 +97,7 @@ class CustomerSerializer(serializers.ModelSerializer):
         if not value:
             return value
         if not re.fullmatch(r"[A-Za-z0-9._-]{1,32}", value):
-            raise serializers.ValidationError("Numero cliente: ammessi solo lettere, cifre, '.', '-' e '_' (max 32).")
+            raise serializers.ValidationError("Ammessi solo lettere, cifre, '.', '-' e '_' (massimo 32).")
         return value
 
     def _is_italian(self, data):
@@ -122,9 +119,9 @@ class CustomerSerializer(serializers.ModelSerializer):
                 errors["vat_number"] = "Partita IVA non valida: servono 11 cifre."
         else:
             if tax_code and not tax_code.isalnum():
-                errors["tax_code"] = "Identificativo fiscale: solo lettere e cifre."
+                errors["tax_code"] = "Solo lettere e cifre."
             if vat_number and not vat_number.isalnum():
-                errors["vat_number"] = "Partita IVA: solo lettere e cifre."
+                errors["vat_number"] = "Solo lettere e cifre."
         if errors:
             raise serializers.ValidationError(errors)
 
@@ -132,14 +129,14 @@ class CustomerSerializer(serializers.ModelSerializer):
         if not value:
             return value
         if len(value) > 6 or not value.isalnum():
-            raise serializers.ValidationError("Codice comune: massimo 6 caratteri alfanumerici.")
+            raise serializers.ValidationError("Massimo 6 caratteri alfanumerici.")
         return value
 
     def validate_conferitore(self, value):
         if not value:
             return value
         if value not in {"S", "N", "Y"}:
-            raise serializers.ValidationError("Conferitore deve essere S, N o Y.")
+            raise serializers.ValidationError("Valori ammessi: S, N o Y.")
         return value
 
     MERGED_FIELDS = (
@@ -223,7 +220,7 @@ class CustomerSerializer(serializers.ModelSerializer):
                 raise serializers.ValidationError({"full_name": "Ragione sociale richiesta per le società."})
         elif not str(merged.get("first_name") or "").strip() or not str(merged.get("last_name") or "").strip():
             raise serializers.ValidationError(
-                {"non_field_errors": "Per le persone fisiche sono obbligatori 'first_name' e 'last_name'."}
+                {"non_field_errors": "Per le persone fisiche servono nome e cognome."}
             )
 
         if not quick_create:
@@ -232,32 +229,32 @@ class CustomerSerializer(serializers.ModelSerializer):
             address_field = (merged.get("address") or "").strip()
             if not street_name and not address_field:
                 raise serializers.ValidationError(
-                    {"address": "Indirizzo mancante: fornire via e numero civico (o SNC) oppure l'indirizzo."}
+                    {"address": "Manca l'indirizzo: indica via e numero civico (o SNC)."}
                 )
             # the number is checked on the structured fields as soon as they change (the address
             # rebuilt without it used to satisfy the check)
             if street_name and not has_number and (street_fields_changed or not address_field):
                 raise serializers.ValidationError(
-                    {"address": "Indirizzo incompleto: indicare il numero civico oppure SNC."}
+                    {"address": "Manca il numero civico: indicalo oppure scegli SNC."}
                 )
 
         return data
 
     def get_data_quality(self, obj):
-        issues = customer_quality_issues(obj)
-        return {
-            "needs_correction": len(issues) > 0,
-            "issues": sorted(set(issues)),
-        }
+        return data_quality(obj)
 
-    # wave H (WH-P): whether the customer is an olive trader (the six hours of DM 18/9/2024, written by
-    # the office) and its VAT regime (read-only here: written by ``PUT /customers/{id}/payment-terms/``)
-    STAFF_ONLY = ("sian_subject_code", *EINVOICE_FIELDS, "is_olive_trader", "vat_regime")
+    STAFF_ONLY = ("sian_subject_code", *EINVOICE_FIELDS, "is_olive_trader", "is_oil_operator", "vat_regime")
+    # What the tablet and the forklift read, nested payloads included: who the customer is and where,
+    # nothing else (GDPR art. 5 c. 1 lett. c, minimisation). Any other field is the office's.
+    OPERATIONAL_FIELDS = ("id", "customer_number", "first_name", "middle_name", "last_name", "full_name", "city", "province")
+
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        if reader_is_staff(self):
+            return data
+        return {name: data[name] for name in self.OPERATIONAL_FIELDS}
 
     def get_fields(self):
-        """The SIAN subject code, the FatturaPA fields (wave G), the olive trader and the VAT regime
-        (wave H) for the office (STAFF) only: never for the tablet, the forklift or a nested payload
-        read by them (the queue of the tablet)."""
         fields = super().get_fields()
         if not reader_is_staff(self):
             for name in self.STAFF_ONLY:
@@ -309,16 +306,13 @@ class CustomerSerializer(serializers.ModelSerializer):
             "sian_subject_code",
             *EINVOICE_FIELDS,
             "is_olive_trader",
+            "is_oil_operator",
             "vat_regime",
             "created_at",
             "version",
         ]
-        # notice consent (F8) and the objection to the reminders (review D1): written only by their
-        # own endpoints, which audit them; version: the If-Match of an edit
-        # (models.VersionedModel), never written by a client; the SIAN subject code (ADM-4) only
-        # by PUT /customers/{id}/sian-subject/, and read by the office only (get_fields); the
-        # FatturaPA fields (wave G) written by the office in the customer's edit, read by it only,
-        # ``einvoice_checked_at`` set by WG-F's services
+        # consents, objection to the reminders, SIAN subject code and VAT regime have their own
+        # audited endpoints; version is the If-Match of an edit
         read_only_fields = [
             "consent_email", "consent_sms", "consent_updated_at", "preferred_language", "reminders_opt_out",
             "reminders_opt_out_at", "sian_subject_code", "einvoice_checked_at", "vat_regime", "version",
@@ -332,14 +326,13 @@ class CustomerSerializer(serializers.ModelSerializer):
         }
 
 
-# Wave E seams (docs/specs/amministrazione-sian-pacchetti.md §2 E0): the per-customer badges of
-# compliance (ADM-1) and credits (WP-PAG+ADM-5) on weighings and partite, for the office only.
-# The views compute the maps once per page (``staff_summaries_context``) and the serializers
-# read them from their context; for anyone else the fields are left out of the body.
+# The per-customer badges of compliance and credits on weighings and partite, for the office only:
+# the views compute them once per page (``staff_summaries_context``), the serializers read the context.
 STAFF_READER = "staff_reader"
 COMPLIANCE_BADGES = "compliance_badges"
 CREDIT_SUMMARIES = "credit_summaries"
 STAFF_ONLY_FIELDS = ("compliance", "customer_credit")
+JOINABLE_PARTITE = "joinable_partite"
 
 
 def staff_summaries_context(request, customer_ids, *, staff=None) -> dict:
@@ -351,6 +344,8 @@ def staff_summaries_context(request, customer_ids, *, staff=None) -> dict:
 
         staff = request is not None and has_role(request.user, *STAFF)
     context = {STAFF_READER: bool(staff)}
+    if request is not None:
+        context["request"] = request
     if staff:
         from .services import compliance, credits
 
@@ -416,10 +411,12 @@ class StaffReaderMixin:
     def _reader_is_staff(self):
         return reader_is_staff(self)
 
+    staff_only_fields = STAFF_ONLY_FIELDS
+
     def get_fields(self):
         fields = super().get_fields()
         if not self._reader_is_staff():
-            for name in STAFF_ONLY_FIELDS:
+            for name in self.staff_only_fields:
                 fields.pop(name, None)
         return fields
 
@@ -433,24 +430,19 @@ class StaffReaderMixin:
 class QueueTicketSerializer(StaffReaderMixin, serializers.ModelSerializer):
     customer = CustomerSerializer(read_only=True)
     campaign = serializers.SlugRelatedField(slug_field="label", read_only=True)
-    # The deliveries milled in this partita (attached through oilmill.services.partita).
     weighings = serializers.PrimaryKeyRelatedField(many=True, read_only=True)
     batch = serializers.SerializerMethodField()
     # the moves the UI may offer (services.queue.TRANSITIONS); status changes only through them
     allowed_transitions = serializers.SerializerMethodField()
-    # Phase 2, read-only: the group of its deliveries and their cultivars (F2), when the
-    # charges were closed (F3), the oil delivery (F6)
     provenance = serializers.SerializerMethodField()
     charges_closed_at = serializers.DateTimeField(read_only=True)
-    # F3: charge lines exist or the charges are closed (no amounts: every queue operator sees it)
+    # charge lines exist or the charges are closed (no amounts: every queue operator sees it)
     has_charges = serializers.SerializerMethodField()
     settlement = serializers.SerializerMethodField()
-    # wave E, STAFF only (StaffReaderMixin): [{code, severity}] (ADM-1) and
-    # {state, residual, overdue_days} or null (WP-PAG+ADM-5) of the partita's customer
+    # office only (StaffReaderMixin): the badges and the credit of the partita's customer
     compliance = serializers.SerializerMethodField()
     customer_credit = serializers.SerializerMethodField()
-    # wave H (WH-B), read-only: the booking the partita comes from (code and slot), linked by
-    # services.booking; null for a partita that arrived without one
+    # the booking the partita comes from (code and slot), null without one
     booking = serializers.SerializerMethodField()
 
     def get_booking(self, obj):
@@ -487,9 +479,7 @@ class QueueTicketSerializer(StaffReaderMixin, serializers.ModelSerializer):
         return provenance_of(obj)
 
     def get_settlement(self, obj):
-        # F6: no access to the delivery outside the office (tablet, forklift, viewer), and no
-        # debt status on the tablet (fase-2-pagamenti-e-limiti.md §2.9): null, as without one.
-        # allowed_transitions already leaves out the moves a delivery forbids.
+        # the delivery is the office's: no debt status on the tablet (fase-2-pagamenti-e-limiti.md §2.9)
         if not self._reader_is_staff():
             return None
         try:
@@ -505,10 +495,10 @@ class QueueTicketSerializer(StaffReaderMixin, serializers.ModelSerializer):
         }
 
     def validate(self, attrs):
-        # A partita with deliveries: its customer is theirs and its kilos are their total.
+        # a partita with deliveries: its customer is theirs and its kilos are their total
         instance = self.instance
         if instance is not None and instance.account == QueueTicket.ACCOUNT_OWN and "customer" in attrs:
-            # wave H (H0-1): the mill's own partita has no customer (queue_ticket_account_customer)
+            # the mill's own partita has no customer (queue_ticket_account_customer)
             raise serializers.ValidationError({"customer_id": "Una partita conto proprio non ha un cliente."})
         if instance is not None and instance.weighings.exists():
             if "customer" in attrs and attrs["customer"] != instance.customer:
@@ -544,9 +534,8 @@ class QueueTicketSerializer(StaffReaderMixin, serializers.ModelSerializer):
             "created_at",
             "updated_at",
         ]
-        # Allocated by services.numbering (per-campaign counter / global position): a client
-        # must never pick them, or it could collide with the unique (campaign, number). The
-        # account is set by the services that create the partita (wave H).
+        # numbers and positions come from services.numbering (a client's could collide with the unique
+        # (campaign, number)); the account from the services that create the partita
         read_only_fields = ["queue_number", "position", "campaign", "status", "account"]
 
 
@@ -555,14 +544,13 @@ def _decimal_text(value):
 
 
 class MillingBatchSerializer(serializers.ModelSerializer):
-    """A milling and its oil (F1), read-only: the oil is written through the queue service
-    (PATCH /milling-batches/{id}/, set-status, advance-queue), never by this serializer.
-    Kilos, litres, density, yield % (oil kg / olives kg, computed) and L/kg as strings."""
+    """A milling and its oil, read-only (the queue service writes the oil); quantities as strings."""
 
     yield_percent = serializers.SerializerMethodField()
-    # ADM-2 (wave E): where the oil went at the completion, "" (before wave E, read as T0A),
-    # "t0a" or "t0b", and the T0B tank as {id, code, sian_code} (select_related by the views)
+    # the tank of a T0B (or own) milling as {id, code, sian_code}
     storage_tank = serializers.SerializerMethodField()
+    # the line that milled it ({id, code, name}), named at the start or the completion
+    line = serializers.SerializerMethodField()
 
     def get_yield_percent(self, obj):
         from .services.oil import yield_percent
@@ -574,6 +562,11 @@ class MillingBatchSerializer(serializers.ModelSerializer):
             return None
         tank = obj.storage_tank
         return {"id": tank.id, "code": tank.code, "sian_code": tank.sian_code}
+
+    def get_line(self, obj):
+        if obj.line_id is None:
+            return None
+        return {"id": obj.line.id, "code": obj.line.code, "name": obj.line.name}
 
     class Meta:
         model = MillingBatch
@@ -590,6 +583,7 @@ class MillingBatchSerializer(serializers.ModelSerializer):
             "notes",
             "sian_mode",
             "storage_tank",
+            "line",
             "version",  # If-Match of PATCH /milling-batches/{id}/
         ]
         read_only_fields = fields
@@ -629,8 +623,35 @@ def _is_webp(header: bytes) -> bool:
     return header[:4] == b"RIFF" and header[8:12] == b"WEBP"
 
 
+BRAND_COLOR_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
+
+
+class BrandColorField(serializers.CharField):
+    """A brand colour of the settings: empty (the default palette) or ``#rrggbb``, saved in lower case."""
+
+    default_error_messages = {"invalid": "Colore non valido: usa il formato #rrggbb."}
+
+    def __init__(self, **kwargs):
+        kwargs.setdefault("required", False)
+        kwargs.setdefault("allow_blank", True)
+        super().__init__(**kwargs)
+
+    def to_internal_value(self, data):
+        value = super().to_internal_value(data)
+        if not BRAND_COLOR_RE.fullmatch(value):
+            self.fail("invalid")
+        return value.lower()
+
+
 class AppConfigurationSerializer(serializers.ModelSerializer):
     mill_logo_url = serializers.SerializerMethodField(read_only=True)
+    brand_color_primary = BrandColorField()
+    brand_color_secondary = BrandColorField()
+    brand_color_background = BrandColorField()
+    brand_color_highlight = BrandColorField()
+    brand_color_text = BrandColorField()
+    # the colours set only, as the public GET returns them: one key for every role
+    brand_colors = serializers.SerializerMethodField()
     oidc_client_secret_is_set = serializers.SerializerMethodField()
     # the SSO settings come from OILMILL_OIDC_* and are rewritten at every start
     sso_managed_by_env = serializers.SerializerMethodField()
@@ -647,6 +668,9 @@ class AppConfigurationSerializer(serializers.ModelSerializer):
             return public_absolute_url(request, obj.mill_logo.url)
         return obj.mill_logo.url
 
+    def get_brand_colors(self, obj):
+        return obj.brand_colors()
+
     def get_oidc_client_secret_is_set(self, obj):
         return bool(obj.oidc_client_secret)
 
@@ -655,9 +679,9 @@ class AppConfigurationSerializer(serializers.ModelSerializer):
 
     def validate_oidc_provider_url(self, value):
         if sso.transport_error(sso.issuer_of(value)):
+            # in clear text anyone on the network could forge the tokens
             raise serializers.ValidationError(
-                "Con il debug spento il provider SSO deve usare https: in chiaro chiunque in rete può "
-                "falsificare i token (per una LAN fidata: OILMILL_OIDC_ALLOW_INSECURE_ISSUER=true)."
+                "Il provider SSO deve usare https (su una LAN fidata: OILMILL_OIDC_ALLOW_INSECURE_ISSUER=true)."
             )
         return value
 
@@ -679,7 +703,7 @@ class AppConfigurationSerializer(serializers.ModelSerializer):
         except ValueError as exc:
             raise serializers.ValidationError(str(exc)) from None
 
-    # the mill's legal data (wave F, the sender of the DDT): an Italian VAT number and tax code
+    # the mill's legal data (the sender of the DDT): an Italian VAT number and tax code
     def validate_vat_number(self, value):
         value = (value or "").replace(" ", "")
         if value and not VAT_NUMBER_RE.fullmatch(value):
@@ -695,8 +719,7 @@ class AppConfigurationSerializer(serializers.ModelSerializer):
         return value
 
     def to_internal_value(self, data):
-        # wave G (G0-6): the mill's FatturaPA codes and IBAN in upper case without spaces, before the
-        # model's validators (RFxx, the REA office's province, the IBAN's mod-97, 7 characters)
+        # the mill's FatturaPA codes and IBAN in upper case without spaces, before the model's validators
         if hasattr(data, "get"):
             cleaned = {key: data.get(key).replace(" ", "").upper()
                        for key in ("fiscal_regime_code", "rea_office", "iban", "sdi_recipient_code", "seat_province",
@@ -748,6 +771,8 @@ class AppConfigurationSerializer(serializers.ModelSerializer):
             "mill_name",
             "mill_logo",
             "mill_logo_url",
+            *AppConfiguration.BRAND_COLOR_FIELDS.values(),
+            "brand_colors",
             "legal_name",
             "registered_office",
             "plant_address",
@@ -778,10 +803,13 @@ class AppConfigurationSerializer(serializers.ModelSerializer):
             "non_member_price_per_kg",
             "oil_density_kg_per_l",
             "expected_yield_percent",
+            "yield_warning_min_percent",
+            "yield_warning_max_percent",
             "audit_history_days",
             "archived_view_mode",
             "archived_view_limit",
             "auto_enqueue_validated_weighings",
+            "partita_join_mode",
             "public_queue_carousel_enabled",
             "public_queue_max_cards_per_page",
             "public_queue_carousel_seconds",
@@ -806,16 +834,11 @@ class AppConfigurationSerializer(serializers.ModelSerializer):
         }
 
 
-PRICE_PER_KG = {"max_digits": 10, "decimal_places": 4}  # Weighing.applied_price_per_kg (F3: €/q.le / 100)
+PRICE_PER_KG = {"max_digits": 10, "decimal_places": 4}  # Weighing.applied_price_per_kg (€/q.le / 100)
 
 
 class WeighingSerializer(StaffReaderMixin, serializers.ModelSerializer):
-    """A weighing for the authenticated intake and office pages (never a public endpoint:
-    the public pages use public_payloads). Phase 2, read-only: the provenance summary (F2;
-    the parcels themselves only through the provenance endpoint), the receipt number (F4)
-    and the token of the weighing's public link, once one exists (the QR of the receipt).
-    Wave E, read-only: the customer's transport document (R12, written by its endpoint) and,
-    for the STAFF only, the customer's ``compliance`` badges and ``customer_credit``."""
+    """A weighing for the intake and office pages, never public; the price and the summaries for the office only."""
 
     customer = CustomerSerializer(read_only=True)
     customer_id = serializers.PrimaryKeyRelatedField(
@@ -830,12 +853,40 @@ class WeighingSerializer(StaffReaderMixin, serializers.ModelSerializer):
     receipt_number = serializers.SerializerMethodField()
     public_token = serializers.SerializerMethodField()
     customer_document = serializers.SerializerMethodField()
+    # whether the reader may write the customer's document now (the rules of its PUT)
+    customer_document_editable = serializers.SerializerMethodField()
     compliance = serializers.SerializerMethodField()
     customer_credit = serializers.SerializerMethodField()
+    # [{id, queue_number, status, same_day}] or null: computed for the page by the view (services.queue)
+    joinable_partite = serializers.SerializerMethodField()
+    # the milling price is the office's: the forklift records weights only
+    staff_only_fields = (*STAFF_ONLY_FIELDS, "applied_price_per_kg", "price_source")
+
+    def get_joinable_partite(self, obj):
+        joinable = self.context.get(JOINABLE_PARTITE)
+        if joinable is None:
+            from .services.queue import joinable_partite
+
+            joinable = joinable_partite([obj])
+        return joinable.get(obj.id)
 
     def get_customer_document(self, obj):
         date = obj.customer_document_date
         return {"number": obj.customer_document_number, "date": date.isoformat() if date else None}
+
+    def get_customer_document_editable(self, obj):
+        from .services.compliance import customer_document_editable
+
+        return customer_document_editable(obj, self._reader_role())
+
+    def _reader_role(self):
+        """The reader's role, once per serializer (with many=True one child serializes every row)."""
+        if not hasattr(self, "_role"):
+            from .permissions import user_role
+
+            request = self.context.get("request")
+            self._role = user_role(request.user) if request is not None else None
+        return self._role
 
     def get_provenance(self, obj):
         return {
@@ -889,6 +940,7 @@ class WeighingSerializer(StaffReaderMixin, serializers.ModelSerializer):
             "box_count",
             "net_kg",
             "applied_price_per_kg",
+            "price_source",
             "tare_kg",
             "movement_type",
             "raw",
@@ -902,10 +954,11 @@ class WeighingSerializer(StaffReaderMixin, serializers.ModelSerializer):
             "receipt_number",
             "public_token",
             "customer_document",
+            "customer_document_editable",
             "compliance",
             "customer_credit",
-            # wave H (H0-2), read-only: "third_party" or "own" (set by the own account's services), and
-            # when an olive trader acquired the olives (the six hours of DM 18/9/2024, WH-P)
+            "joinable_partite",
+            # "third_party" or "own", and when an olive trader acquired the olives (DM 18/9/2024: six hours)
             "account",
             "trader_acquired_at",
             "created_at",
@@ -915,7 +968,7 @@ class WeighingSerializer(StaffReaderMixin, serializers.ModelSerializer):
         # /ingest/ (a session could otherwise write "scale_device" records and their refs);
         # version: the If-Match of the writes (models.VersionedModel).
         read_only_fields = ["is_validated", "validated_at", "gross_kg", "box_count", "source", "source_ref", "raw", "version",
-                            "account", "trader_acquired_at"]
+                            "account", "trader_acquired_at", "price_source"]
 
 
 class KgField(serializers.DecimalField):
@@ -1078,7 +1131,7 @@ class UserProfileSerializer(serializers.ModelSerializer):
     last_name = serializers.CharField(source="user.last_name", read_only=True)
     is_superuser = serializers.BooleanField(source="user.is_superuser", read_only=True)
     auto_close_fullscreen_views = serializers.SerializerMethodField()
-    # wave E (§1.3): {field: "admins"|"staff"} of the configurable role fields, for can()
+    # {field: "admins"|"staff"} of the configurable role fields, for the UI's can()
     policy_roles = serializers.SerializerMethodField()
 
     def get_auto_close_fullscreen_views(self, obj):

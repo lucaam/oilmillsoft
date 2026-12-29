@@ -1,28 +1,13 @@
 import { useTranslation } from 'react-i18next'
-import {
-  EuiBadge,
-  EuiBasicTable,
-  EuiButton,
-  EuiButtonEmpty,
-  EuiCallOut,
-  EuiDescriptionList,
-  EuiFlexGroup,
-  EuiFlexItem,
-  EuiPanel,
-  EuiSkeletonText,
-  EuiSpacer,
-  EuiStat,
-  EuiStepsHorizontal,
-  EuiText,
-  EuiTitle,
-} from '@elastic/eui'
+import { Box, Button, Group, Paper, SimpleGrid, Skeleton, Stack, Table, Text, ThemeIcon, Title } from '@mantine/core'
+import { IconCheck, IconDownload, IconLogout } from '@tabler/icons-react'
 import { formatDateTime, formatEuro, formatKg, formatLiters, formatNumber, formatPercent } from '../../lib/format'
+import { ErrorAlert, StatusBadge } from '../../ui'
 
 // The steps of a partita as the customer sees them: delivered, in the queue, milling, ready,
 // collected (QueueTicket statuses; registered and accepted count as "in the queue").
 export const PORTAL_STEPS = ['weighed', 'queued', 'milling', 'completed', 'collected']
 const STEP_OF_STATUS = { registered: 1, accepted: 1, queued: 1, milling: 2, completed: 3, collected: 4 }
-const noop = () => {}
 
 // 'complete' | 'current' | 'incomplete' for each step: the delivery is always done; the step of
 // the status is the current one, except "collected", which ends the partita.
@@ -36,112 +21,152 @@ export function stepStatuses(status) {
 
 const dateOnly = (value) => formatDateTime(value, { dateStyle: 'short' })
 
+// label/value pairs
+function Details({ items, testSubj }) {
+  return (
+    <SimpleGrid component="dl" cols={{ base: 1, sm: 2 }} spacing="xs" verticalSpacing={4} m={0} data-test-subj={testSubj}>
+      {items.map((item) => (
+        <Box key={item.title}>
+          <Text component="dt" size="xs" c="dimmed">{item.title}</Text>
+          <Text component="dd" size="sm" m={0}>{item.description}</Text>
+        </Box>
+      ))}
+    </SimpleGrid>
+  )
+}
+
+function Stat({ title, value, testSubj }) {
+  return (
+    <Box data-test-subj={testSubj}>
+      <Text size="xl" fw={700} lh={1.2}>{value}</Text>
+      <Text size="xs" c="dimmed">{title}</Text>
+    </Box>
+  )
+}
+
 function Section({ title, children, testSubj }) {
   return (
-    <>
-      <EuiSpacer size="l" />
-      <EuiTitle size="xs"><h3>{title}</h3></EuiTitle>
-      <EuiSpacer size="s" />
-      <div data-test-subj={testSubj}>{children}</div>
-    </>
+    <Stack gap="xs">
+      <Title order={3} size="h5">{title}</Title>
+      <Box data-test-subj={testSubj}>{children}</Box>
+    </Stack>
+  )
+}
+
+function Steps({ status }) {
+  const { t } = useTranslation()
+  const statuses = stepStatuses(status)
+  return (
+    <Group role="list" gap="md" wrap="wrap" data-test-subj="portal-steps" data-status={status ?? 'weighed'}>
+      {PORTAL_STEPS.map((step, index) => {
+        const state = statuses[index]
+        return (
+          <Group role="listitem" key={step} gap={6} wrap="nowrap" data-test-subj={`portal-step-${step}`} data-step-status={state} aria-current={state === 'current' ? 'step' : undefined}>
+            <ThemeIcon size="sm" radius="xl" variant={state === 'incomplete' ? 'default' : 'filled'} color={state === 'current' ? 'brand' : 'secondary'}>
+              {state === 'complete' ? <IconCheck size={12} /> : <Text span size="xs">{index + 1}</Text>}
+            </ThemeIcon>
+            <Text size="sm" fw={state === 'current' ? 700 : 400} c={state === 'incomplete' ? 'dimmed' : undefined}>{t(`portal.steps.${step}`)}</Text>
+          </Group>
+        )
+      })}
+    </Group>
   )
 }
 
 function Provenance({ weighing }) {
   const { t } = useTranslation()
   const parts = []
-  if (weighing.cultivar) parts.push(<EuiBadge key="cultivar" color="hollow">{weighing.cultivar}</EuiBadge>)
-  if (weighing.is_organic) parts.push(<EuiBadge key="organic" color="success">{t('portal.organic')}</EuiBadge>)
+  if (weighing.cultivar) parts.push(<StatusBadge key="cultivar" tone="neutral" variant="outline">{weighing.cultivar}</StatusBadge>)
+  if (weighing.is_organic) parts.push(<StatusBadge key="organic" tone="success">{t('portal.organic')}</StatusBadge>)
   if (weighing.certification) {
     const name = weighing.certification_name ? ` ${weighing.certification_name}` : ''
-    parts.push(<EuiBadge key="certification" color="accent">{`${weighing.certification.toUpperCase()}${name}`}</EuiBadge>)
+    parts.push(<StatusBadge key="certification" tone="secondary">{`${weighing.certification.toUpperCase()}${name}`}</StatusBadge>)
   }
   if (weighing.harvest_date) {
-    parts.push(<EuiText key="harvest" size="xs" color="subdued">{t('portal.harvested', { date: dateOnly(weighing.harvest_date) })}</EuiText>)
+    parts.push(<Text key="harvest" size="xs" c="dimmed">{t('portal.harvested', { date: dateOnly(weighing.harvest_date) })}</Text>)
   }
-  return parts.length ? <span>{parts}</span> : '—'
+  return parts.length ? <Group gap={4} wrap="wrap">{parts}</Group> : '—'
 }
 
 function Weighings({ weighings }) {
   const { t } = useTranslation()
-  const columns = [
-    { field: 'occurred_at', name: t('portal.col.date'), render: (value) => formatDateTime(value) },
-    { field: 'gross_kg', name: t('portal.col.gross'), align: 'right', render: (value) => (value == null ? '—' : formatKg(value, 3)) },
-    { field: 'box_count', name: t('portal.col.boxes'), align: 'right', render: (value) => (value ?? '—') },
-    { field: 'tare_kg', name: t('portal.col.tare'), align: 'right', render: (value) => formatKg(value, 3) },
-    { field: 'net_kg', name: t('portal.col.net'), align: 'right', render: (value) => <strong>{formatKg(value, 3)}</strong> },
-    { field: 'cultivar', name: t('portal.col.provenance'), render: (_, weighing) => <Provenance weighing={weighing} /> },
-    {
-      field: 'is_validated',
-      name: t('portal.col.status'),
-      render: (value) => <EuiBadge color={value ? 'success' : 'warning'}>{value ? t('portal.validated') : t('portal.to_validate')}</EuiBadge>,
-    },
-  ]
   return (
-    <EuiBasicTable
-      items={weighings}
-      columns={columns}
-      tableCaption={t('portal.weighings_title')}
-      rowProps={() => ({ 'data-test-subj': 'portal-weighing-row' })}
-      data-test-subj="portal-weighings"
-    />
+    <Table.ScrollContainer minWidth={640}>
+      <Table data-test-subj="portal-weighings">
+        <Table.Caption>{t('portal.weighings_title')}</Table.Caption>
+        <Table.Thead>
+          <Table.Tr>
+            <Table.Th>{t('portal.col.date')}</Table.Th>
+            <Table.Th ta="right">{t('portal.col.gross')}</Table.Th>
+            <Table.Th ta="right">{t('portal.col.boxes')}</Table.Th>
+            <Table.Th ta="right">{t('portal.col.tare')}</Table.Th>
+            <Table.Th ta="right">{t('portal.col.net')}</Table.Th>
+            <Table.Th>{t('portal.col.provenance')}</Table.Th>
+            <Table.Th>{t('portal.col.status')}</Table.Th>
+          </Table.Tr>
+        </Table.Thead>
+        <Table.Tbody>
+          {weighings.map((weighing, index) => (
+            <Table.Tr key={`${weighing.occurred_at}-${index}`} data-test-subj="portal-weighing-row">
+              <Table.Td>{formatDateTime(weighing.occurred_at)}</Table.Td>
+              <Table.Td ta="right">{weighing.gross_kg == null ? '—' : formatKg(weighing.gross_kg, 3)}</Table.Td>
+              <Table.Td ta="right">{weighing.box_count ?? '—'}</Table.Td>
+              <Table.Td ta="right">{formatKg(weighing.tare_kg, 3)}</Table.Td>
+              <Table.Td ta="right"><Text span inherit fw={700}>{formatKg(weighing.net_kg, 3)}</Text></Table.Td>
+              <Table.Td><Provenance weighing={weighing} /></Table.Td>
+              <Table.Td>
+                <StatusBadge tone={weighing.is_validated ? 'success' : 'warning'}>{weighing.is_validated ? t('portal.validated') : t('portal.to_validate')}</StatusBadge>
+              </Table.Td>
+            </Table.Tr>
+          ))}
+        </Table.Tbody>
+      </Table>
+    </Table.ScrollContainer>
   )
 }
 
 function Charges({ charges }) {
   const { t } = useTranslation()
-  const columns = [
-    {
-      field: 'description',
-      name: t('portal.charges_col.description'),
-      render: (value, line) => (
-        <span>
-          {value}
-          {line.settled_in_oil && <> <EuiBadge color="primary">{t('portal.paid_in_oil')}</EuiBadge></>}
-        </span>
-      ),
-    },
-    {
-      field: 'quantity',
-      name: t('portal.charges_col.quantity'),
-      align: 'right',
-      render: (value, line) => `${formatNumber(value, { maximumFractionDigits: 3 })} ${t(`portal.units.${line.unit}`, { defaultValue: line.unit })}`,
-    },
-    {
-      field: 'unit_price',
-      // review C2/D2: the unit prices read as the price list says (with or without VAT)
-      name: charges.prices_include_vat === false ? t('portal.charges_col.unit_price_net') : t('portal.charges_col.unit_price'),
-      align: 'right',
-      render: (value) => formatEuro(value, { maximumFractionDigits: 4 }),
-    },
-    {
-      field: 'amount_gross',
-      name: t('portal.charges_col.amount_gross'),
-      align: 'right',
-      render: (value, line) => formatEuro(value ?? line.amount),
-    },
-  ]
   return (
-    <>
-      <EuiBasicTable items={charges.lines} columns={columns} tableCaption={t('portal.charges_title')} data-test-subj="portal-charges-table" />
-      <EuiSpacer size="s" />
-      <EuiFlexGroup gutterSize="s" alignItems="center" justifyContent="flexEnd" responsive={false} wrap>
-        <EuiFlexItem grow={false}>
-          <EuiBadge color={charges.closed ? 'success' : 'warning'} data-test-subj="portal-charges-state">
-            {charges.closed ? t('portal.charges_closed') : t('portal.charges_open')}
-          </EuiBadge>
-        </EuiFlexItem>
-        <EuiFlexItem grow={false}>
-          <EuiText size="s"><strong data-test-subj="portal-charges-total">{t('portal.charges_total_gross', { amount: formatEuro(charges.total) })}</strong></EuiText>
-        </EuiFlexItem>
-      </EuiFlexGroup>
-      <EuiText size="xs" color="subdued" textAlign="right" data-test-subj="portal-vat-note">
-        <p>
-          {charges.vat_amount != null ? `${t('portal.vat_amount', { amount: formatEuro(charges.vat_amount) })} · ` : ''}
-          {charges.prices_include_vat === false ? t('portal.prices_exclude_vat') : t('portal.prices_include_vat')}
-        </p>
-      </EuiText>
-    </>
+    <Stack gap="xs">
+      <Table.ScrollContainer minWidth={520}>
+        <Table data-test-subj="portal-charges-table">
+          <Table.Caption>{t('portal.charges_title')}</Table.Caption>
+          <Table.Thead>
+            <Table.Tr>
+              <Table.Th>{t('portal.charges_col.description')}</Table.Th>
+              <Table.Th ta="right">{t('portal.charges_col.quantity')}</Table.Th>
+              {/* the unit prices read as the price list says, with or without VAT */}
+              <Table.Th ta="right">{charges.prices_include_vat === false ? t('portal.charges_col.unit_price_net') : t('portal.charges_col.unit_price')}</Table.Th>
+              <Table.Th ta="right">{t('portal.charges_col.amount_gross')}</Table.Th>
+            </Table.Tr>
+          </Table.Thead>
+          <Table.Tbody>
+            {charges.lines.map((line, index) => (
+              <Table.Tr key={`${line.description}-${index}`}>
+                <Table.Td>
+                  {line.description}
+                  {line.settled_in_oil && <> <StatusBadge tone="info">{t('portal.paid_in_oil')}</StatusBadge></>}
+                </Table.Td>
+                <Table.Td ta="right">{`${formatNumber(line.quantity, { maximumFractionDigits: 3 })} ${t(`portal.units.${line.unit}`, { defaultValue: line.unit })}`}</Table.Td>
+                <Table.Td ta="right">{formatEuro(line.unit_price, { maximumFractionDigits: 4 })}</Table.Td>
+                <Table.Td ta="right">{formatEuro(line.amount_gross ?? line.amount)}</Table.Td>
+              </Table.Tr>
+            ))}
+          </Table.Tbody>
+        </Table>
+      </Table.ScrollContainer>
+      <Group gap="sm" justify="flex-end" wrap="wrap">
+        <StatusBadge tone={charges.closed ? 'success' : 'warning'} data-test-subj="portal-charges-state">
+          {charges.closed ? t('portal.charges_closed') : t('portal.charges_open')}
+        </StatusBadge>
+        <Text size="sm" fw={700} data-test-subj="portal-charges-total">{t('portal.charges_total_gross', { amount: formatEuro(charges.total) })}</Text>
+      </Group>
+      <Text size="xs" c="dimmed" ta="right" data-test-subj="portal-vat-note">
+        {charges.vat_amount != null ? `${t('portal.vat_amount', { amount: formatEuro(charges.vat_amount) })} · ` : ''}
+        {charges.prices_include_vat === false ? t('portal.prices_exclude_vat') : t('portal.prices_include_vat')}
+      </Text>
+    </Stack>
   )
 }
 
@@ -155,54 +180,34 @@ function Delivery({ delivery }) {
     { title: t('portal.amount_due_cash_gross'), description: delivery.amount_due_cash == null ? '—' : formatEuro(delivery.amount_due_cash) },
   ]
   return (
-    <EuiPanel hasBorder paddingSize="m">
-      <EuiBadge color={deposit ? 'accent' : 'success'} data-test-subj="portal-destination" data-destination={delivery.destination}>
-        {t(`portal.destination.${deposit ? 'deposit' : 'immediate'}`)}
-      </EuiBadge>
-      <EuiSpacer size="m" />
-      <EuiFlexGroup gutterSize="l" wrap>
-        <EuiFlexItem>
-          <EuiDescriptionList type="responsiveColumn" compressed listItems={items} data-test-subj="portal-delivery-details" />
-        </EuiFlexItem>
-        {deposit && (
-          <EuiFlexItem grow={false}>
-            <EuiStat
-              title={formatKg(delivery.oil_kept_in_stock_kg)}
-              description={t('portal.kept_kg')}
-              titleColor="accent"
-              titleSize="m"
-              data-test-subj="portal-kept-kg"
-            />
-          </EuiFlexItem>
-        )}
-      </EuiFlexGroup>
-    </EuiPanel>
+    <Paper withBorder p="md">
+      <Stack gap="sm">
+        <Group>
+          <StatusBadge tone={deposit ? 'secondary' : 'success'} data-test-subj="portal-destination" data-destination={delivery.destination}>
+            {t(`portal.destination.${deposit ? 'deposit' : 'immediate'}`)}
+          </StatusBadge>
+        </Group>
+        <Group gap="xl" align="flex-start" wrap="wrap">
+          <Box flex={1} miw={240}><Details items={items} testSubj="portal-delivery-details" /></Box>
+          {deposit && <Stat title={t('portal.kept_kg')} value={formatKg(delivery.oil_kept_in_stock_kg)} testSubj="portal-kept-kg" />}
+        </Group>
+      </Stack>
+    </Paper>
   )
 }
 
 function Oil({ oil }) {
   const { t } = useTranslation()
-  if (!oil) return <EuiText size="s" color="subdued" data-test-subj="portal-no-oil"><p>{t('portal.no_oil')}</p></EuiText>
+  if (!oil) return <Text size="sm" c="dimmed" data-test-subj="portal-no-oil">{t('portal.no_oil')}</Text>
   return (
-    <>
-      <EuiFlexGroup gutterSize="m" wrap responsive={false}>
-        <EuiFlexItem grow={false}>
-          <EuiStat title={oil.oil_kg == null ? '—' : formatKg(oil.oil_kg)} description={t('portal.oil_kg')} titleSize="m" data-test-subj="portal-oil-kg" />
-        </EuiFlexItem>
-        <EuiFlexItem grow={false}>
-          <EuiStat title={formatLiters(oil.oil_liters)} description={t('portal.oil_liters')} titleSize="m" data-test-subj="portal-oil-liters" />
-        </EuiFlexItem>
-        <EuiFlexItem grow={false}>
-          <EuiStat
-            title={oil.yield_percent == null ? '—' : formatPercent(oil.yield_percent, 2)}
-            description={t('portal.yield')}
-            titleSize="m"
-            data-test-subj="portal-oil-yield"
-          />
-        </EuiFlexItem>
-      </EuiFlexGroup>
-      {oil.completed_at && <EuiText size="xs" color="subdued"><p>{t('portal.completed_at', { date: formatDateTime(oil.completed_at) })}</p></EuiText>}
-    </>
+    <Stack gap="xs">
+      <Group gap="xl" wrap="wrap">
+        <Stat title={t('portal.oil_kg')} value={oil.oil_kg == null ? '—' : formatKg(oil.oil_kg)} testSubj="portal-oil-kg" />
+        <Stat title={t('portal.oil_liters')} value={formatLiters(oil.oil_liters)} testSubj="portal-oil-liters" />
+        <Stat title={t('portal.yield')} value={oil.yield_percent == null ? '—' : formatPercent(oil.yield_percent, 2)} testSubj="portal-oil-yield" />
+      </Group>
+      {oil.completed_at && <Text size="xs" c="dimmed">{t('portal.completed_at', { date: formatDateTime(oil.completed_at) })}</Text>}
+    </Stack>
   )
 }
 
@@ -212,13 +217,6 @@ function Oil({ oil }) {
 export default function PortalDetails({ data, loading = false, error = null, downloading = false, onLogout, onReceipt }) {
   const { t } = useTranslation()
   const partita = data?.partita ?? null
-  const statuses = stepStatuses(partita?.status)
-  const steps = PORTAL_STEPS.map((step, index) => ({
-    title: t(`portal.steps.${step}`),
-    status: statuses[index],
-    onClick: noop,
-    'data-test-subj': `portal-step-${step}`,
-  }))
   const eta = partita?.eta
   const etaItems = [
     ...(eta?.estimated_start_at ? [{ title: t('portal.eta_start'), description: formatDateTime(eta.estimated_start_at) }] : []),
@@ -226,73 +224,49 @@ export default function PortalDetails({ data, loading = false, error = null, dow
   ]
 
   return (
-    <EuiPanel hasBorder paddingSize="m" data-test-subj="portal-view">
-      <EuiFlexGroup gutterSize="m" alignItems="center" justifyContent="spaceBetween" wrap responsive={false}>
-        <EuiFlexItem grow={false}>
-          <EuiTitle size="s">
-            <h2 data-test-subj="portal-title">
+    <Paper withBorder p="md" data-test-subj="portal-view">
+      <Stack gap="lg">
+        <Group justify="space-between" align="flex-start" gap="md" wrap="wrap">
+          <Box>
+            <Title order={2} size="h4" data-test-subj="portal-title">
               {partita ? t('portal.partita_title', { number: partita.queue_number, campaign: partita.campaign }) : t('portal.title')}
-            </h2>
-          </EuiTitle>
-          {data?.customer && (
-            <EuiText size="s" color="subdued" data-test-subj="portal-customer">
-              {`${data.customer.customer_number} – ${data.customer.masked}`}
-            </EuiText>
-          )}
-          {data?.receipt && (
-            <EuiText size="xs" color="subdued">{t('portal.receipt_label', { number: data.receipt.number, campaign: data.receipt.campaign })}</EuiText>
-          )}
-        </EuiFlexItem>
-        <EuiFlexItem grow={false}>
-          <EuiFlexGroup gutterSize="s" responsive={false} wrap>
-            <EuiFlexItem grow={false}>
-              <EuiButton iconType="download" size="s" onClick={onReceipt} isLoading={downloading} isDisabled={!data} data-test-subj="portal-receipt">
-                {t('portal.receipt')}
-              </EuiButton>
-            </EuiFlexItem>
-            <EuiFlexItem grow={false}>
-              <EuiButtonEmpty iconType="exit" size="s" onClick={onLogout} data-test-subj="portal-logout">{t('portal.logout')}</EuiButtonEmpty>
-            </EuiFlexItem>
-          </EuiFlexGroup>
-        </EuiFlexItem>
-      </EuiFlexGroup>
+            </Title>
+            {data?.customer && (
+              <Text size="sm" c="dimmed" data-test-subj="portal-customer">{`${data.customer.customer_number} – ${data.customer.masked}`}</Text>
+            )}
+            {data?.receipt && (
+              <Text size="xs" c="dimmed">{t('portal.receipt_label', { number: data.receipt.number, campaign: data.receipt.campaign })}</Text>
+            )}
+          </Box>
+          <Group gap="sm">
+            <Button variant="default" leftSection={<IconLogout size={16} />} onClick={onLogout} data-test-subj="portal-logout">{t('portal.logout')}</Button>
+            <Button leftSection={<IconDownload size={16} />} onClick={onReceipt} loading={downloading} disabled={!data} data-test-subj="portal-receipt">
+              {t('portal.receipt')}
+            </Button>
+          </Group>
+        </Group>
 
-      {error && (
-        <>
-          <EuiSpacer size="m" />
-          <EuiCallOut color="danger" iconType="error" size="s" title={error.message} data-test-subj="portal-error" data-code={error.code || undefined} />
-        </>
-      )}
+        {error && <ErrorAlert error={error.message} data-test-subj="portal-error" data-code={error.code || undefined} />}
 
-      <EuiSkeletonText lines={6} isLoading={loading && !data}>
+        {loading && !data && <Skeleton height={120} />}
         {data && (
           <>
-            <EuiSpacer size="m" />
-            <EuiStepsHorizontal steps={steps} size="s" data-test-subj="portal-steps" data-status={partita?.status ?? 'weighed'} />
-            {!partita && <EuiText size="s" color="subdued"><p>{t('portal.no_partita')}</p></EuiText>}
-            {etaItems.length > 0 && (
-              <>
-                <EuiSpacer size="s" />
-                <EuiDescriptionList type="responsiveColumn" compressed listItems={etaItems} data-test-subj="portal-eta" />
-              </>
-            )}
-
+            <Steps status={partita?.status} />
+            {!partita && <Text size="sm" c="dimmed">{t('portal.no_partita')}</Text>}
+            {etaItems.length > 0 && <Details items={etaItems} testSubj="portal-eta" />}
             {partita && (
               <Section title={t('portal.oil_title')} testSubj="portal-oil">
                 <Oil oil={data.oil} />
               </Section>
             )}
-
             <Section title={t('portal.weighings_title')} testSubj="portal-weighings-section">
               <Weighings weighings={data.weighings || []} />
             </Section>
-
             {data.charges && (
               <Section title={t('portal.charges_title')} testSubj="portal-charges">
                 <Charges charges={data.charges} />
               </Section>
             )}
-
             {data.delivery && (
               <Section title={t('portal.delivery_title')} testSubj="portal-delivery">
                 <Delivery delivery={data.delivery} />
@@ -300,7 +274,7 @@ export default function PortalDetails({ data, loading = false, error = null, dow
             )}
           </>
         )}
-      </EuiSkeletonText>
-    </EuiPanel>
+      </Stack>
+    </Paper>
   )
 }

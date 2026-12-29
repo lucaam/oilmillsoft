@@ -1,54 +1,9 @@
-"""By-products: the olive pit (nocciolino) in bags, its stock and its sales (ADM-6, wave F;
-docs/specs/amministrazione-sian-pacchetti.md §10.3, with the domain opinion of wave F §3,
-amministrazione-parere-ondata-f.md, which prevails).
+"""By-products: the olive pit (nocciolino) in bags, its stock and its sales paid on the spot.
 
-Articles (``ByProduct``, ADMINS): code, name, ``kind`` (only solid by-products that are not
-waste: the pit, or another one; sansa and vegetation water have their own SIAN codes and rules
-and never come here: an ``other`` article whose name declares them is 400
-``kind_not_solid_byproduct``), the weight of a unit (a bag: 3 decimals, fixed once the article has
-movements) and its ``classification``. Until an administrator classifies it ``by_product``,
-with a note that points to the technical sheet or the opinion (D.Lgs. 152/2006 art. 184-bis,
-Allegato X), it is ``unverified``: the sale follows the policy ``byproduct_unverified_sale``
-(``warn``: an informative warning; ``confirm``, the default: 409 ``confirmation_required``
-with ``byproduct_unverified``, then 201 with ``acknowledge``; ``block``: 409
-``product_unverified``). ``waste`` never sells (409 ``product_is_waste``).
-
-Stock: Σ units × direction of the article's movements, never below zero, checked under the
-article's lock (409 ``stock_negative {product_id, available_units}``). Movements are immutable:
-a mistake is reversed (``reversal``, once: 409 ``already_reversed``; a reversal is never
-reversed, 409 ``not_reversible``; the movements of a sale are reversed by voiding the sale, 409
-``use_source_action``). The production is the STAFF's; adjustments and reversals follow the
-policy ``stock_adjustment_roles`` and need a reason (the views' permissions).
-
-Sale (``record_sale``), paid on the spot (never on credit), in one transaction:
-1. the lines, each priced from the ``by_product`` item of the article in the price list in force
-   on ``sold_on`` (member or non-member price; a passer-by without a customer pays the
-   non-member one): 400 ``price_missing`` without one; the item has its own VAT rate (400
-   ``vat_rate_required`` otherwise: ``DEFAULT_VAT_RATE`` is the oil's rate, never the pit's).
-   The line follows ``AdminPolicy.price_list_vat_mode`` and keeps its rate, whether its prices
-   include it and its gross (review of wave E, C2); the sale's amount is the gross total;
-2. the cash limit on the gross (``CASH_LIMIT`` in force on ``sold_on``, 400 ``cash_limit`` at or
-   above it) and, for a known customer, the split suspect: the customer's cash payments and
-   cash sales within ``cash_split_window_days`` reaching the limit ask a confirmation with a
-   note (409 ``confirmation_required`` with ``cash_split_suspect``; D.Lgs. 231/2007 art. 49,
-   "anche frazionato");
-3. the fiscal document as for the payments: a new one, an existing one or the reason it is still
-   to be issued (400 ``fiscal_document_required`` under the policy ``require``); an invoice
-   needs the customer (400 ``customer_required_for_invoice``);
-4. the ``sale`` movements, under the articles' locks;
-5. ``reconciliation.refresh(sale=..., document=...)``: a sale without a document that certifies
-   is the item ``SALE_WITHOUT_DOCUMENT`` (``detect_items``), resolved when the document is
-   linked (``link_document``).
-Voiding (ADMINS, with a reason): ``reversal`` movements for its ``sale`` movements and
-``voided_at``; its document stays, and without anything else opens ``DOCUMENT_UNMATCHED``.
-
-Lock order (§1.4): the customer (``credits.lock_customer``, FOR NO KEY UPDATE), the articles by
-id, the sale, the fiscal document, the reconciliation items. Every write records its audit with
-the actor (ids, the customer number, kg, units, amounts, codes and the reasons: never a name)
-and publishes ``byproducts.updated`` with ids only to the ``staff`` group after the commit. The
-by-products never enter the SIAN register (an open question for the ICQRF: the pit may be a
-movement of sansa). ``sales_report`` gives the kg of pit sold per period, for a manual G*
-registration should the ICQRF ask for one.
+An article sells only once classified ``by_product`` (D.Lgs. 152/2006 art. 184-bis); the cash limit and
+the split suspect follow D.Lgs. 231/2007 art. 49. By-products never enter the SIAN register.
+Lock order (§1.4): the customer (``credits.lock_customer``), the articles by id, the sale, the fiscal
+document, the reconciliation items. Audit and events with ids, numbers and amounts, never a name.
 """
 
 import re
@@ -61,6 +16,7 @@ from django.db.models.functions import Coalesce, TruncDay, TruncMonth
 from django.utils import timezone
 from django.utils.dateparse import parse_date, parse_datetime
 
+from ..errors import DomainError
 from ..models import (
     AdminPolicy,
     ByProduct,
@@ -74,9 +30,9 @@ from ..models import (
 )
 from . import credits, pricing, staff_alerts, thresholds
 from .audit import record as audit
+from .common import as_id, quantize, text, user_or_none
 
 BM = ByProductMovement
-CENT = Decimal("0.01")
 GRAM = Decimal("0.001")
 ZERO = Decimal("0.00")
 MAX_UNITS = 100_000
@@ -107,30 +63,14 @@ REPORT_KINDS = ("nocciolino", "other", "all")
 NOT_SOLID_BYPRODUCT = re.compile(r"\bsans[ae]\b|\bacqu[ae]\s+di\s+vegetazione\b", re.IGNORECASE)
 
 
-class ByProductError(Exception):
+class ByProductError(DomainError):
     """A refused by-product operation: HTTP ``status``, a stable ``code`` and ``extra`` data (ids,
     units, kg and amounts as strings). The views answer ``{"detail", "code", **extra}``."""
 
-    def __init__(self, status, code, detail=None, **extra):
-        super().__init__(detail or "Operazione sui sottoprodotti non consentita.")
-        self.status = status
-        self.code = code
-        self.extra = extra
-
-    def as_dict(self):
-        return {"detail": str(self), "code": self.code, **self.extra}
+    default_detail = "Operazione sui sottoprodotti non consentita."
 
 
 # --- values -------------------------------------------------------------------------------------
-
-
-def money(value) -> Decimal:
-    return Decimal(value).quantize(CENT, rounding=ROUND_HALF_UP)
-
-
-def text(value):
-    """An amount or kg as the API string (2 decimals), None as None."""
-    return None if value is None else str(money(value))
 
 
 def weight_text(value):
@@ -139,25 +79,12 @@ def weight_text(value):
 
 def kg_of(units, unit_weight) -> Decimal:
     """The kg of ``units`` units of ``unit_weight`` kg, at the cent (HALF_UP)."""
-    return money(Decimal(units) * Decimal(unit_weight))
-
-
-def _user(actor):
-    return actor if getattr(actor, "pk", None) else None
-
-
-def _id(value):
-    """A positive integer id (an int or its digits), else None."""
-    if isinstance(value, bool):
-        return None
-    if isinstance(value, str) and value.strip().isdigit():
-        value = int(value.strip())
-    return value if isinstance(value, int) and value > 0 else None
+    return quantize(Decimal(units) * Decimal(unit_weight))
 
 
 def parse_units(value, field="units") -> int:
     """A whole number of units from 1 to ``MAX_UNITS`` (400 ``invalid_units``)."""
-    units = _id(value)
+    units = as_id(value)
     if units is None or units > MAX_UNITS:
         raise ByProductError(400, "invalid_units", f"Indica un numero intero di sacchi da 1 a {MAX_UNITS}.", field=field)
     return units
@@ -197,9 +124,7 @@ def clean_reason(value, *, required=True, minimum=REASON_MIN, maximum=REASON_MAX
 
 
 def parse_moment(value, field="occurred_at"):
-    """The moment of a movement: absent → now; a day (``YYYY-MM-DD``: now if it is today, else
-    noon of that day, Europe/Rome) or a local moment (ISO 8601). Never in the future (400
-    ``invalid_date``)."""
+    """Absent: now; a day: now if today, else noon (Europe/Rome); a local moment. Never in the future."""
     now = timezone.now()
     if value in (None, ""):
         return now
@@ -269,7 +194,7 @@ def balance(product_id) -> tuple[int, Decimal]:
         kg=Sum(Case(When(direction=BM.DIRECTION_OUT, then=-F("kg")), default=F("kg"),
                     output_field=DecimalField(max_digits=14, decimal_places=2))),
     )
-    return int(rows["units"] or 0), money(rows["kg"] or ZERO)
+    return int(rows["units"] or 0), quantize(rows["kg"] or ZERO)
 
 
 def lock_products(product_ids):
@@ -301,15 +226,11 @@ def _kind_value(data):
 
 
 def _check_scope(name, kind):
-    """``other`` is only a solid by-product that is not waste (domain opinion of wave F §3,
-    decision 4): a name that declares sansa or vegetation water is refused (400
-    ``kind_not_solid_byproduct``), because they have their own SIAN codes and rules. The pit may
-    say it comes from the sansa."""
+    """Sansa and vegetation water have their own registers: an ``other`` article named so is refused."""
     if kind == ByProduct.KIND_OTHER and NOT_SOLID_BYPRODUCT.search(name or ""):
         raise ByProductError(
             400, "kind_not_solid_byproduct",
-            "Sansa e acque di vegetazione non sono sottoprodotti solidi di questo registro: hanno i loro codici SIAN "
-            "(G*/TG*) e le loro regole, anche per lo spandimento.",
+            "Sansa e acque di vegetazione hanno i loro codici SIAN (G*/TG*): non sono articoli dei sottoprodotti.",
             field="name",
         )
 
@@ -318,14 +239,12 @@ def _product_text(data, field, maximum, *, required):
     value = data.get(field)
     value = value.strip() if isinstance(value, str) else ""
     if (required and not value) or len(value) > maximum:
-        raise ByProductError(400, "invalid_product", f"{field}: da 1 a {maximum} caratteri.", field=field)
+        raise ByProductError(400, "invalid_product", f"Da 1 a {maximum} caratteri.", field=field)
     return value
 
 
 def _classification_values(data, current):
-    """``(classification, note)`` of a body that classifies, or None when it does not; any change
-    of the classification needs a note of 10 to 300 characters (400
-    ``classification_note_required``)."""
+    """``(classification, note)`` of a body that classifies, else None; a change needs its note."""
     if "classification" not in data:
         if "classification_note" in data:
             raise ByProductError(400, "invalid_product", "La nota accompagna la classificazione.", field="classification_note")
@@ -343,7 +262,7 @@ def _classification_values(data, current):
 def _classify(product, classification, note, *, actor, before):
     product.classification = classification
     product.classification_note = note
-    product.classified_by = _user(actor)
+    product.classified_by = user_or_none(actor)
     product.classified_at = timezone.now()
     product.save(update_fields=["classification", "classification_note", "classified_by", "classified_at"])
     audit("byproduct.classified",
@@ -362,7 +281,7 @@ def create_product(data, *, actor):
     weight = parse_weight(data.get("unit_weight_kg"))
     is_active = data.get("is_active", True)
     if not isinstance(is_active, bool):
-        raise ByProductError(400, "invalid_product", "is_active: vero o falso.", field="is_active")
+        raise ByProductError(400, "invalid_product", "Indica vero o falso.", field="is_active")
     classification = _classification_values(data, ByProduct.CLASSIFICATION_UNVERIFIED)
     with transaction.atomic():
         if ByProduct.objects.filter(code__iexact=code).exists():
@@ -402,7 +321,7 @@ def update_product(product_id, data, *, actor):
             _check_scope(product.name, product.kind)
         if "is_active" in data:
             if not isinstance(data["is_active"], bool):
-                raise ByProductError(400, "invalid_product", "is_active: vero o falso.", field="is_active")
+                raise ByProductError(400, "invalid_product", "Indica vero o falso.", field="is_active")
             product.is_active = data["is_active"]
             fields.append("is_active")
         in_use = BM.objects.filter(product=product).exists() or ByProductSaleLine.objects.filter(product=product).exists()
@@ -462,14 +381,12 @@ def _check_stock(product, units):
 
 
 def record_movement(product_id, data, *, actor):
-    """A production (STAFF) or an adjustment (policy ``stock_adjustment_roles``, with a reason) of
-    an article: ``{kind?, units, reason?, occurred_at?}``. 409 ``stock_negative``,
-    ``product_inactive`` (an inactive article only goes out)."""
+    """A production (STAFF) or an adjustment with a reason (the view checks ``stock_adjustment_roles``)."""
     data = data if isinstance(data, dict) else {}
     kind = data.get("kind")
     if kind in (None, ""):
         kind = BM.KIND_PRODUCTION
-    # a list or an object is a 400, never the TypeError of the dict lookup (security review, BASSO 9)
+    # a list or an object is a 400, never the TypeError of the dict lookup
     if not credits.is_choice(kind, MANUAL_KINDS):
         raise ByProductError(400, "invalid_kind", "Movimento: produzione, rettifica in entrata o in uscita.", field="kind")
     units = parse_units(data.get("units"))
@@ -484,7 +401,7 @@ def record_movement(product_id, data, *, actor):
             _check_stock(product, units)
         movement = BM.objects.create(
             product=product, kind=kind, direction=direction, units=units, kg=kg_of(units, product.unit_weight_kg),
-            occurred_at=occurred_at, reason=reason, created_by=_user(actor),
+            occurred_at=occurred_at, reason=reason, created_by=user_or_none(actor),
         )
         audit("byproduct.movement_recorded", _movement_audit(movement, product), actor=actor, target=movement)
         _publish(actor, product_id=product.id, movement_id=movement.id)
@@ -495,14 +412,12 @@ def _reversal_of(movement, *, reason, actor):
     return BM.objects.create(
         product_id=movement.product_id, kind=BM.KIND_REVERSAL, direction=-movement.direction, units=movement.units,
         kg=movement.kg, occurred_at=timezone.now(), reason=reason, sale_id=movement.sale_id, reverses=movement,
-        created_by=_user(actor),
+        created_by=user_or_none(actor),
     )
 
 
 def reverse_movement(movement_id, data, *, actor):
-    """Reverse a movement recorded by hand (policy ``stock_adjustment_roles``, with a reason).
-    409 ``not_reversible`` (a reversal), ``use_source_action`` (a sale's: void the sale),
-    ``already_reversed``, ``stock_negative`` (a production whose bags are gone)."""
+    """Reverse a movement recorded by hand, once; a sale's movements are reversed by voiding the sale."""
     data = data if isinstance(data, dict) else {}
     reason = clean_reason(data.get("reason"))
     with transaction.atomic():
@@ -540,11 +455,8 @@ def _vat_included(policy=None) -> bool:
 
 
 def quote(product, customer, day, *, included=None):
-    """The price of ``product`` for ``customer`` (None: a passer-by, the non-member price) on
-    ``day``: ``{"item", "price_list", "unit_price", "vat_rate", "vat_included", "member"}``.
-    400 ``price_missing`` without an active ``by_product`` item of the article in the list in
-    force; 400 ``vat_rate_required`` when the item has no rate of its own (never the oil's
-    ``DEFAULT_VAT_RATE``)."""
+    """The price of ``product`` for ``customer`` (None: a passer-by, the non-member price) on ``day``, with its own VAT
+    rate."""
     price_list = pricing.applicable_price_list(day)
     item = None
     if price_list is not None:
@@ -569,9 +481,9 @@ def quote(product, customer, day, *, included=None):
 def line_amounts(price, units):
     """``(amount, gross, vat)`` of ``units`` at a quote: the amount at the cent (HALF_UP), in the
     list's terms; the gross and the VAT from the line's rate (``pricing.vat_of``)."""
-    amount = money(Decimal(units) * price["unit_price"])
+    amount = quantize(Decimal(units) * price["unit_price"])
     gross, vat = pricing.vat_of(amount, price["vat_rate"], price["vat_included"])
-    return amount, money(gross), money(vat)
+    return amount, quantize(gross), quantize(vat)
 
 
 # --- sales --------------------------------------------------------------------------------------
@@ -585,7 +497,7 @@ def _parse_lines(raw):
     for entry in raw:
         if not isinstance(entry, dict):
             raise ByProductError(400, "invalid_lines", "Riga non valida.", field="lines")
-        product_id = _id(entry.get("product_id"))
+        product_id = as_id(entry.get("product_id"))
         if product_id is None:
             raise ByProductError(400, "invalid_product", "Riga senza articolo.", field="lines.product_id")
         lines.append((product_id, parse_units(entry.get("units"), "lines.units")))
@@ -639,7 +551,7 @@ def _new_document(fields, *, customer, amount, actor, cause):
 
 def _cash_limit(day) -> Decimal:
     try:
-        return money(thresholds.value(thresholds.CASH_LIMIT, on=day))
+        return quantize(thresholds.value(thresholds.CASH_LIMIT, on=day))
     except thresholds.ThresholdMissing as exc:
         raise ByProductError(409, "threshold_missing", str(exc), threshold=thresholds.CASH_LIMIT) from None
 
@@ -653,18 +565,16 @@ def _optional_text(data, field, maximum):
     value = data.get(field)
     value = value.strip() if isinstance(value, str) else ""
     if len(value) > maximum:
-        raise ByProductError(400, f"invalid_{field}", f"{field}: al massimo {maximum} caratteri.", field=field)
+        raise ByProductError(400, f"invalid_{field}", f"Al massimo {maximum} caratteri.", field=field)
     return value
 
 
 def record_sale(data, *, actor):
-    """A sale paid on the spot (POST /byproducts/sales/): ``{customer_id?, lines: [{product_id,
-    units}], method, sold_on?, reference?, notes?, fiscal_document? | fiscal_document_id? |
-    document_pending_reason?, acknowledge?}``. Returns ``(sale, warnings)``."""
+    """A sale paid on the spot with its fiscal document: ``(sale, warnings)``."""
     data = data if isinstance(data, dict) else {}
     customer_id = None
     if data.get("customer_id") not in (None, ""):
-        customer_id = _id(data.get("customer_id"))
+        customer_id = as_id(data.get("customer_id"))
         if customer_id is None:
             raise ByProductError(400, "invalid_customer", "Cliente non trovato.", field="customer_id")
     method = data.get("method")
@@ -706,8 +616,9 @@ def record_sale(data, *, actor):
                                      product_id=product.id)
             if product.classification == ByProduct.CLASSIFICATION_UNVERIFIED:
                 if policy.byproduct_unverified_sale == AdminPolicy.BYPRODUCT_SALE_BLOCK:
+                    # D.Lgs. 152/2006 art. 184-bis: a by-product until classified so
                     raise ByProductError(409, "product_unverified",
-                                         f"{product.code} non è verificato come sottoprodotto (art. 184-bis): vendita bloccata.",
+                                         f"{product.code} non è verificato come sottoprodotto: vendita bloccata.",
                                          product_id=product.id)
                 warning = {"code": UNVERIFIED_WARNING, "severity": "warning", "product_id": product.id}
                 if policy.byproduct_unverified_sale == AdminPolicy.BYPRODUCT_SALE_CONFIRM:
@@ -717,7 +628,7 @@ def record_sale(data, *, actor):
             price = quote(product, customer, sold_on, included=included)
             amount, gross, _vat = line_amounts(price, units)
             priced.append((product, units, price, amount, gross))
-        total = money(sum((gross for *_rest, gross in priced), ZERO))
+        total = quantize(sum((gross for *_rest, gross in priced), ZERO))
         if total <= 0 or total > MAX_AMOUNT:
             raise ByProductError(400, "invalid_amount", "L'importo della vendita deve essere maggiore di zero.",
                                  amount=text(total))
@@ -736,7 +647,7 @@ def record_sale(data, *, actor):
         if limit is not None and customer is not None:
             window = policy.cash_split_window_days
             # one window with the payments (credits.cash_in_window): a payment counts the sales too
-            cumulated = money(credits.cash_in_window(customer, sold_on, window) + total)
+            cumulated = quantize(credits.cash_in_window(customer, sold_on, window) + total)
             if cumulated >= limit:
                 to_confirm.append({"code": CASH_SPLIT_WARNING, "severity": "warning", "total": text(cumulated),
                                    "limit": text(limit), "window_days": window})
@@ -750,7 +661,7 @@ def record_sale(data, *, actor):
         sale = ByProductSale.objects.create(
             campaign=Campaign.for_date(sold_on), sold_on=sold_on, customer=customer, method=method, amount=total,
             reference=reference, fiscal_document=document, notes=notes,
-            document_pending_reason=document_value if choice == "pending" else "", created_by=_user(actor),
+            document_pending_reason=document_value if choice == "pending" else "", created_by=user_or_none(actor),
         )
         moment = timezone.now() if sold_on == timezone.localdate() else timezone.make_aware(datetime.combine(sold_on, time(12, 0)))
         audit_lines = []
@@ -762,7 +673,7 @@ def record_sale(data, *, actor):
             )
             movement = BM.objects.create(
                 product=product, kind=BM.KIND_SALE, direction=BM.DIRECTION_OUT, units=units,
-                kg=kg_of(units, product.unit_weight_kg), occurred_at=moment, sale=sale, created_by=_user(actor),
+                kg=kg_of(units, product.unit_weight_kg), occurred_at=moment, sale=sale, created_by=user_or_none(actor),
             )
             audit_lines.append({
                 "line_id": line.id, "product_id": product.id, "code": product.code, "units": units, "kg": text(movement.kg),
@@ -787,13 +698,7 @@ def record_sale(data, *, actor):
 
 
 def record_counter_sale(retail_sale, lines, *, document, actor):
-    """Wave H (WH-R, docs/specs/parere-ondata-h.md §5.2 point 1): the by-product lines of a counter sale
-    confirmed (services.retail, which holds the customer, the counter sale and these articles' locks):
-    one ``ByProductSale`` linked to it (``retail_sale``), at the prices frozen in the counter's lines,
-    with the counter's commercial document (``document``; None: to be issued, the counter's
-    ``RETAIL_WITHOUT_RT_DOCUMENT`` covers it), its ``sale`` movements under the articles' stock (409
-    ``stock_negative``). The method is the counter's split: cash or the POS when the sale is paid with
-    one of them only, else ``other``. The sale."""
+    """The by-product lines of a confirmed counter sale as a ``ByProductSale``, under the locks the counter holds."""
     products = lock_products([line.byproduct_id for line in lines])
     for line in lines:
         _check_stock(products[line.byproduct_id], line.units)
@@ -803,11 +708,11 @@ def record_counter_sale(retail_sale, lines, *, document, actor):
         method = Payment.METHOD_POS
     else:
         method = Payment.METHOD_OTHER
-    total = money(sum((line.amount_gross for line in lines), ZERO))
+    total = quantize(sum((line.amount_gross for line in lines), ZERO))
     sold_on = retail_sale.sold_on
     sale = ByProductSale.objects.create(
         campaign=Campaign.for_date(sold_on), sold_on=sold_on, customer=retail_sale.customer, method=method, amount=total,
-        fiscal_document=document, retail_sale=retail_sale, created_by=_user(actor),
+        fiscal_document=document, retail_sale=retail_sale, created_by=user_or_none(actor),
         document_pending_reason="" if document is not None else f"Documento commerciale della vendita al banco n. {retail_sale.id} da emettere",
     )
     moment = timezone.now() if sold_on == timezone.localdate() else timezone.make_aware(datetime.combine(sold_on, time(12, 0)))
@@ -819,7 +724,7 @@ def record_counter_sale(retail_sale, lines, *, document, actor):
             vat_included=line.vat_included, amount_gross=line.amount_gross, price_list_item=line.price_list_item,
         )
         movement = BM.objects.create(product=product, kind=BM.KIND_SALE, direction=BM.DIRECTION_OUT, units=line.units,
-                                     kg=kg_of(line.units, product.unit_weight_kg), occurred_at=moment, sale=sale, created_by=_user(actor))
+                                     kg=kg_of(line.units, product.unit_weight_kg), occurred_at=moment, sale=sale, created_by=user_or_none(actor))
         audit_lines.append({"line_id": sale_line.id, "product_id": product.id, "code": product.code, "units": line.units,
                             "kg": text(movement.kg), "amount_gross": text(line.amount_gross), "movement_id": movement.id})
     audit("byproduct.sale_recorded", {
@@ -889,7 +794,7 @@ def void_sale(sale_id, data, *, actor):
         reversals = [_reversal_of(movement, reason=reason, actor=actor) for movement in movements
                      if movement.id not in reversed_ids]
         sale.voided_at = timezone.now()
-        sale.voided_by = _user(actor)
+        sale.voided_by = user_or_none(actor)
         sale.void_reason = reason
         sale.save(update_fields=["voided_at", "voided_by", "void_reason"])
         audit("byproduct.sale_voided", {
@@ -902,7 +807,7 @@ def void_sale(sale_id, data, *, actor):
     return sale
 
 
-# --- reconciliation (§1.5) ----------------------------------------------------------------------
+# --- reconciliation -----------------------------------------------------------------------------
 
 
 def _cause(document_id, voided_at):
@@ -912,12 +817,8 @@ def _cause(document_id, voided_at):
 
 
 def detect_items(sale_ids=None) -> list:
-    """The reconciliation provider of the sales (services.reconciliation): ``SALE_WITHOUT_DOCUMENT``
-    for every sale not voided without a document that certifies (none, voided, or an ``other``
-    one still to be confirmed). ``sale_ids``: only those sales (``refresh(sale=...)``, the sale
-    and the other sales of its document); None: all of them (the nightly scan). ``details``: ids,
-    the amount, the method and the cause."""
-    # wave H (WH-R): a sale of the counter has the counter's item (RETAIL_WITHOUT_RT_DOCUMENT)
+    """The reconciliation provider: ``SALE_WITHOUT_DOCUMENT`` for each live sale without a certifying document."""
+    # a sale of the counter has the counter's item (RETAIL_WITHOUT_RT_DOCUMENT)
     sales = ByProductSale.objects.filter(voided_at__isnull=True, retail_sale__isnull=True)
     if sale_ids is not None:
         sales = sales.filter(pk__in=list(sale_ids))

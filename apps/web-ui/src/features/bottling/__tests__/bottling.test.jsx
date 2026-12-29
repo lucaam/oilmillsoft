@@ -1,19 +1,15 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { EuiProvider } from '@elastic/eui'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const toasts = vi.hoisted(() => [])
-vi.mock('../../../notifications/NotificationProvider', () => ({ useNotificationContext: () => ({ addToast: (toast) => toasts.push(toast) }) }))
-
 import undoStore from '../../../lib/undoStore'
+import { renderUi } from '../../../test/renderUi'
 import BottlingPolicyPanel from '../BottlingPolicyPanel'
 import MillLegalDataPanel from '../MillLegalDataPanel'
 import OrderFormFlyout from '../OrderFormFlyout'
 import StockBottlingAction from '../StockBottlingAction'
 
-// The slots of ADM-3 (amministrazione-sian-pacchetti.md §8.5): the request from the deposit
-// (StockBottlingAction and its form), the policy panel of the administrative rules and the
-// mill's legal data in the settings.
+// What other pages mount: the request from the deposit (StockBottlingAction and its form), the
+// policy panel of the administrative rules and the mill's legal data in the settings.
 const customer = { id: 7, customer_number: 'C0007' }
 const balances = [{ tank_id: 3, code: 'T001', sian_code: 'S1', balance_kg: '490.00', balance_liters: '534.93' }]
 const FORMATS = [
@@ -27,7 +23,12 @@ const POLICY = {
   next_lot: { year: 2026, number: 7, code: 'L26-0007' }, sian_reg_days: 6,
 }
 const json = (body, status = 200) => ({ ok: status < 400, status, headers: new Headers(), json: async () => body })
-const wrap = (ui) => render(<EuiProvider colorMode="light">{ui}</EuiProvider>)
+const wrap = (ui) => renderUi(ui)
+// the toasts on screen (notify), oldest first
+const shownToasts = () => [...document.querySelectorAll('[data-toast-color]')].map((node) => ({ color: node.getAttribute('data-toast-color'), text: node.textContent }))
+const expectToast = (text, color = 'green') => waitFor(() => expect(shownToasts()).toContainEqual({
+  color, text: text instanceof RegExp ? expect.stringMatching(text) : expect.stringContaining(text),
+}))
 let requests
 
 function stub(routes) {
@@ -45,14 +46,13 @@ function stub(routes) {
 }
 
 beforeEach(() => {
-  toasts.length = 0
   undoStore.clearLastAction()
 })
 afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-describe('StockBottlingAction (the request from the deposit)', { timeout: 20_000 }, () => {
+describe('StockBottlingAction (the request from the deposit)', () => {
   it.each(['tablet', 'forklift', 'viewer'])('is not offered to the %s', (role) => {
     stub({})
     const { container } = wrap(<StockBottlingAction customer={customer} user={{ role }} balances={balances} onChanged={vi.fn()} />)
@@ -81,8 +81,7 @@ describe('StockBottlingAction (the request from the deposit)', { timeout: 20_000
     const sent = requests.find((request) => request.method === 'POST')
     expect(sent.body).toEqual({ customer_id: 7, lines: [{ format_id: 1, quantity: 30 }], preferred_tank_id: 3, notes: '' })
     expect(sent.headers['Idempotency-Key']).toMatch(/^[0-9a-f-]{36}$/)
-    expect(toasts.at(-1)).toMatchObject({ color: 'success' })
-    expect(toasts.at(-1).text).toMatch(/deposito|deposit/)
+    await expectToast(/Richiesta n\. 41 registrata\..*deposito/)
     expect(screen.queryByTestId('bottling-order-form')).toBeNull()
   })
 
@@ -100,7 +99,7 @@ describe('StockBottlingAction (the request from the deposit)', { timeout: 20_000
   })
 })
 
-describe('OrderFormFlyout (edit of the lines)', { timeout: 20_000 }, () => {
+describe('OrderFormFlyout (edit of the lines)', () => {
   it('saves the lines of a request without TL and registers the undo only after the ok', async () => {
     const order = {
       id: 41, customer, preferred_tank: null, notes: '', status: 'open', can_edit_lines: true,
@@ -128,7 +127,7 @@ describe('OrderFormFlyout (edit of the lines)', { timeout: 20_000 }, () => {
   })
 })
 
-describe('BottlingPolicyPanel', { timeout: 20_000 }, () => {
+describe('BottlingPolicyPanel', () => {
   it('shows the next lot, refuses a format without the year and sends only what changed', async () => {
     stub({
       'GET /admin-policy/bottling/': [200, POLICY],
@@ -180,7 +179,7 @@ describe('BottlingPolicyPanel', { timeout: 20_000 }, () => {
   })
 })
 
-describe('MillLegalDataPanel (the sender of the DDT)', { timeout: 20_000 }, () => {
+describe('MillLegalDataPanel (the sender of the DDT)', () => {
   const SETTINGS = { mill_name: 'OilMill', legal_name: '', registered_office: '', plant_address: '', vat_number: '', tax_code: '' }
 
   it('is for the administrators only', () => {

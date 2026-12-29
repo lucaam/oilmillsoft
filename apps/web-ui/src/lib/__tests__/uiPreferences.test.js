@@ -6,7 +6,7 @@ afterEach(() => window.localStorage.clear())
 describe('the saved colour mode', () => {
   it.each([
     ['dark', 'dark'], ['light', 'light'],
-    // values the app never writes, which made EuiProvider throw: always the default
+    // values the app never writes: always the default
     ['system', 'light'], ['auto', 'light'], ['', 'light'], ['DARK', 'light'], ['inverse', 'light'],
   ])('%j reads as %j', (saved, expected) => {
     window.localStorage.setItem(COLOR_MODE_STORAGE_KEY, saved)

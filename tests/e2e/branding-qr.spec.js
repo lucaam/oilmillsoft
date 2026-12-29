@@ -2,6 +2,7 @@ const { test, expect } = require('@playwright/test')
 const fs = require('fs')
 const path = require('path')
 const { login, logout, createUser } = require('./authHelper')
+const { api } = require('./helpers/fase2')
 
 // Raster only: SVG/HTML logos are rejected by the backend (they could run script).
 const logoPath = path.join(__dirname, 'fixtures', 'mill-logo.png')
@@ -44,22 +45,47 @@ test.describe('Branding and QR flows', () => {
       })
       expect(response.ok()).toBeTruthy()
       await page.reload({ waitUntil: 'networkidle' })
-      await expect(page.locator('.euiHeaderLogo')).toContainText(millName)
+      await expect(page.locator('[data-test-subj="shell-brand"]')).toContainText(millName)
     })
 
     await test.step('Public queue shows branding and visible local QR images', async () => {
       await page.goto('/#/public_queue')
       await expect(page.locator('body')).toContainText(millName)
       // The E2E seed always contains a ticket ready for pickup (Zoë Ünal, #3).
-      const qrImage = page.locator('img[alt*="QR ticket"]').first()
+      const qrImage = page.locator('[data-test-subj="public-ticket-qr"]').first()
       await expect(qrImage).toBeVisible()
-      await expect(qrImage).toHaveAttribute('src', /\/api\/v1\/public\/links\/[\w-]{20,}\/qr\//)
+      // the partita's own QR, never a receipt's link
+      await expect(qrImage).toHaveAttribute('src', /\/api\/v1\/public\/partite\/[^/]+\/qr\//)
     })
 
-    await test.step('Public weighing page opens from the QR token link', async () => {
+    await test.step("The TV's QR opens the page of its partita, which no receipt's PIN or portal accepts", async () => {
       const queue = await (await page.request.get('/api/v1/public-queue/')).json()
-      const token = queue.queue.find((ticket) => ticket.public_token)?.public_token
-      expect(token).toBeTruthy()
+      const ticket = queue.queue.find((item) => item.public_token)
+      expect(ticket).toBeTruthy()
+      expect(ticket.public_qr_url).toBe(`/api/v1/public/partite/${ticket.public_token}/qr/`)
+      const qr = await page.request.get(ticket.public_qr_url)
+      expect(qr.ok()).toBeTruthy()
+      expect(qr.headers()['content-type']).toContain('image/svg+xml')
+      // the address the QR encodes
+      const target = new URL(ticket.public_weighing_url)
+      expect(target.pathname).toBe('/public/partita')
+      expect(target.searchParams.get('t')).toBe(ticket.public_token)
+      expect((await page.request.get(`/api/v1/public/links/${encodeURIComponent(ticket.public_token)}/`)).status()).toBe(404)
+
+      await page.goto(`${target.pathname}${target.search}`)
+      await expect(page.locator('[data-test-subj="public-partita"]')).toContainText(millName)
+      await expect(page.locator('[data-test-subj="public-partita-number"]')).toHaveText(`#${ticket.queue_number}`)
+      await expect(page.locator('[data-test-subj="public-partita-status"]')).toHaveAttribute('data-status', ticket.status)
+      await expect(page.locator('body')).toContainText(ticket.customer.masked)
+    })
+
+    await test.step("A receipt's link opens the public weighing page", async () => {
+      // the seed prints no receipt: the link the office gives the customer ("Rigenera link pubblico")
+      const client = api(page)
+      const weighings = await client.getJson('/weighings/?page_size=200')
+      const weighing = (weighings.results ?? weighings).find((item) => item.queue_ticket_id)
+      expect(weighing, 'a weighing in a partita').toBeTruthy()
+      const token = await client.reissuePublicToken(weighing)
       await page.goto(`/public/weighing?t=${token}`)
       await expect(page.locator('body')).toContainText(/Scheda pubblica della pesata|Public weighing sheet/)
       // the stats' labels and the kilos formatted for people

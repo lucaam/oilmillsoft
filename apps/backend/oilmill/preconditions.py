@@ -43,10 +43,6 @@ class InvalidPrecondition(APIException):
     default_code = "invalid_precondition"
     default_detail = 'If-Match non valido: atteso il numero di versione, ad esempio "7".'
 
-    def __init__(self):
-        super().__init__()
-        self.detail = {"detail": ErrorDetail(self.default_detail, code=self.default_code), "code": self.default_code}
-
 
 def parse_if_match(value):
     """The version of an If-Match value; None when absent or ``*``."""

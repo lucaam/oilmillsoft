@@ -1,49 +1,37 @@
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import {
-  EuiBadge,
-  EuiButton,
-  EuiButtonEmpty,
-  EuiCallOut,
-  EuiConfirmModal,
-  EuiFlexGroup,
-  EuiFlexItem,
-  EuiFlyout,
-  EuiFlyoutBody,
-  EuiFlyoutFooter,
-  EuiFlyoutHeader,
-  EuiSpacer,
-  EuiText,
-  EuiTitle,
-  useIsWithinBreakpoints,
-} from '@elastic/eui'
-import DataTable from '../components/DataTable'
+import { Button, Group, Paper, Stack, Text } from '@mantine/core'
+import { IconArrowBackUp, IconUsers } from '@tabler/icons-react'
+import { Notice } from '../ui'
 import { apiFetch, describeError, errorCodeMessage } from '../lib/api'
 import { formatTime } from '../lib/format'
+import ConfirmModal from '../ui/ConfirmModal'
+import EmptyState from '../ui/EmptyState'
+import ErrorAlert from '../ui/ErrorAlert'
+import FormDrawer from '../ui/FormDrawer'
+import StatusBadge from '../ui/StatusBadge'
 import { useConnectivity } from './ConnectivityProvider'
 import { operationObject, operationText } from './labels'
 import { outboxEditorFor, undoFor } from './operations'
 import { getOutbox } from './runtime'
 
-const STATE_COLORS = {
+const STATE_TONES = {
   pending: 'warning',
-  sending: 'primary',
-  blocked: 'default',
+  sending: 'info',
+  blocked: 'neutral',
   paused: 'warning',
   conflict: 'danger',
   failed: 'danger',
-  expired: 'default',
+  expired: 'neutral',
   done: 'success',
 }
 
-// The operations of this user on this device (docs/specs/fase-2-ux-offline.md §3.7): what
-// waits, what has to be resolved, what failed, and what was sent in the last 10 minutes.
-// Objects are numbers and codes (#12, P-182, C0012), never names. Other users' operations
-// are only counted.
+// The operations of this user on this device: what waits, what has to be resolved, what failed,
+// and what was sent in the last 10 minutes. Objects are numbers and codes (#12, P-182, C0012),
+// never names; other users' operations are only counted.
 export default function OutboxFlyout({ onClose, onResolve }) {
   const { t } = useTranslation()
   const { items, otherUsers, online } = useConnectivity()
-  const phone = useIsWithinBreakpoints(['xs', 's'])
   const [confirming, setConfirming] = useState(null)
   const [busyId, setBusyId] = useState(null)
   const [error, setError] = useState(null)
@@ -81,9 +69,9 @@ export default function OutboxFlyout({ onClose, onResolve }) {
     const state = item.displayState || item.state
     const already = state === 'done' && item.result?.alreadyApplied
     return (
-      <EuiBadge color={STATE_COLORS[state] || 'default'} data-test-subj={`outbox-state-${state}`}>
+      <StatusBadge tone={STATE_TONES[state] || 'neutral'} data-test-subj={`outbox-state-${state}`}>
         {already ? t('offline.outbox.states.already') : t(`offline.outbox.states.${state}`)}
-      </EuiBadge>
+      </StatusBadge>
     )
   }
 
@@ -98,118 +86,85 @@ export default function OutboxFlyout({ onClose, onResolve }) {
     const editor = outboxEditorFor(item.type)
     const buttons = []
     if (state === 'conflict') {
-      buttons.push(<EuiButton key="resolve" size="s" color="danger" fill data-test-subj="outbox-resolve" onClick={() => onResolve(item.id)}>{t('offline.outbox.resolve')}</EuiButton>)
+      buttons.push(<Button key="resolve" size="xs" color="red" data-test-subj="outbox-resolve" onClick={() => onResolve(item.id)}>{t('offline.outbox.resolve')}</Button>)
     }
     // expired: not with personal data (deleted) nor with the time of the fact (too old for the server)
     const resendable = state === 'expired' && !item.personal && item.request?.body && !('occurred_at' in item.request.body)
     if ((state === 'failed' && item.retriable) || resendable) {
       buttons.push(
-        <EuiButton key="retry" size="s" data-test-subj="outbox-retry" isLoading={busy} onClick={() => (state === 'expired' ? setConfirming({ kind: 'resend', item }) : retry(item))}>
+        <Button key="retry" size="xs" variant="light" data-test-subj="outbox-retry" loading={busy} onClick={() => (state === 'expired' ? setConfirming({ kind: 'resend', item }) : retry(item))}>
           {state === 'expired' ? t('offline.outbox.resend') : t('offline.outbox.retry')}
-        </EuiButton>,
+        </Button>,
       )
     }
     if (state === 'failed' && editor && item.request?.body) {
-      buttons.push(<EuiButton key="edit" size="s" data-test-subj="outbox-edit" onClick={() => { onClose(); editor(item) }}>{t('offline.outbox.edit')}</EuiButton>)
+      buttons.push(<Button key="edit" size="xs" variant="light" data-test-subj="outbox-edit" onClick={() => { onClose(); editor(item) }}>{t('offline.outbox.edit')}</Button>)
     }
     if (state === 'done' && undoFor(item)) {
-      buttons.push(<EuiButton key="undo" size="s" iconType="undo" data-test-subj="outbox-undo" isLoading={busy} isDisabled={!online} onClick={() => undo(item)}>{t('offline.outbox.undo')}</EuiButton>)
+      buttons.push(<Button key="undo" size="xs" variant="light" leftSection={<IconArrowBackUp size={14} />} data-test-subj="outbox-undo" loading={busy} disabled={!online} onClick={() => undo(item)}>{t('offline.outbox.undo')}</Button>)
     }
     if (state === 'done' && item.undone) {
-      buttons.push(<EuiText key="undone" size="xs" color="subdued">{t('offline.outbox.undone')}</EuiText>)
+      buttons.push(<Text key="undone" size="xs" c="dimmed">{t('offline.outbox.undone')}</Text>)
     }
     if (state !== 'done' && state !== 'sending') {
-      buttons.push(<EuiButtonEmpty key="discard" size="s" color="danger" data-test-subj="outbox-discard" onClick={() => setConfirming({ kind: 'discard', item })}>{t('offline.outbox.discard')}</EuiButtonEmpty>)
+      buttons.push(<Button key="discard" size="xs" variant="subtle" color="red" data-test-subj="outbox-discard" onClick={() => setConfirming({ kind: 'discard', item })}>{t('offline.outbox.discard')}</Button>)
     }
-    return <EuiFlexGroup gutterSize="s" responsive={false} wrap>{buttons.map((button) => <EuiFlexItem grow={false} key={button.key}>{button}</EuiFlexItem>)}</EuiFlexGroup>
+    return buttons.length ? <Group gap="xs" mt="xs">{buttons}</Group> : null
   }
-
-  const columns = [
-    {
-      id: 'operation',
-      name: t('offline.outbox.columns.operation'),
-      hideable: false,
-      render: (item) => (
-        <div>
-          <EuiText size="s"><span>{operationText(t, item)}</span></EuiText>
-          {reason(item) && <EuiText size="xs" color="danger"><span>{reason(item)}</span></EuiText>}
-        </div>
-      ),
-    },
-    { id: 'object', name: t('offline.outbox.columns.object'), render: (item) => operationObject(item) },
-    { id: 'created', field: 'createdAt', name: t('offline.outbox.columns.created'), render: (value) => formatTime(value) },
-    { id: 'state', name: t('offline.outbox.columns.state'), hideable: false, render: (item) => stateBadge(item) },
-    { id: 'actions', name: t('offline.outbox.columns.actions'), hideable: false, render: (item) => actions(item) },
-  ]
 
   const confirmItem = confirming?.item
   return (
-    <EuiFlyout
+    <FormDrawer
+      title={<span id="outbox-flyout-title">{t('offline.outbox.title')}</span>}
+      subtitle={t('offline.outbox.intro')}
       onClose={onClose}
+      footer={<Group justify="flex-end"><Button variant="default" data-test-subj="outbox-close" onClick={onClose}>{t('offline.outbox.close')}</Button></Group>}
       data-test-subj="outbox-flyout"
-      size={phone ? 'fill' : 'm'}
-      ownFocus
-      aria-labelledby="outbox-flyout-title"
     >
-      <EuiFlyoutHeader hasBorder>
-        <EuiTitle size="m"><h2 id="outbox-flyout-title">{t('offline.outbox.title')}</h2></EuiTitle>
-        <EuiSpacer size="s" />
-        <EuiText size="s" color="subdued"><p>{t('offline.outbox.intro')}</p></EuiText>
-      </EuiFlyoutHeader>
-      <EuiFlyoutBody>
-        {error && (
-          <>
-            <EuiCallOut color="danger" iconType="error" size="s" title={error} data-test-subj="outbox-error" />
-            <EuiSpacer size="m" />
-          </>
-        )}
-        {otherUsers > 0 && (
-          <>
-            <EuiCallOut color="primary" iconType="user" size="s" title={t('offline.indicator.other_users', { count: otherUsers })} data-test-subj="outbox-other-users" />
-            <EuiSpacer size="m" />
-          </>
-        )}
-        <DataTable
-          tableId="outbox"
-          items={rows}
-          columns={columns}
-          itemId="id"
-          searchable={false}
-          selectable={false}
-          stickyHeader={false}
-          caption={t('offline.outbox.title')}
-          noItemsMessage={t('offline.outbox.empty')}
-        />
-      </EuiFlyoutBody>
-      <EuiFlyoutFooter>
-        <EuiFlexGroup justifyContent="flexEnd" responsive={false}>
-          <EuiFlexItem grow={false}>
-            <EuiButton data-test-subj="outbox-close" onClick={onClose}>{t('offline.outbox.close')}</EuiButton>
-          </EuiFlexItem>
-        </EuiFlexGroup>
-      </EuiFlyoutFooter>
+      <ErrorAlert error={error} data-test-subj="outbox-error" />
+      {otherUsers > 0 && (
+        <Notice tone="info" icon={<IconUsers size={18} />} title={t('offline.indicator.other_users', { count: otherUsers })} data-test-subj="outbox-other-users" />
+      )}
+      {rows.length === 0 ? (
+        <EmptyState compact title={t('offline.outbox.empty')} />
+      ) : (
+        <Stack gap="xs" component="ul" aria-label={t('offline.outbox.title')} style={{ listStyle: 'none', padding: 0, margin: 0 }}>
+          {rows.map((item) => (
+            <Paper key={item.id} component="li" withBorder p="sm" data-test-subj="outbox-item" data-state={item.displayState || item.state}>
+              <Group justify="space-between" align="flex-start" wrap="nowrap" gap="sm">
+                <div style={{ minWidth: 0 }}>
+                  <Text size="sm" fw={500}>{operationText(t, item)}</Text>
+                  <Text size="xs" c="dimmed">{[operationObject(item), formatTime(item.createdAt)].filter(Boolean).join(' · ')}</Text>
+                  {reason(item) && <Text size="xs" c="red">{reason(item)}</Text>}
+                </div>
+                {stateBadge(item)}
+              </Group>
+              {actions(item)}
+            </Paper>
+          ))}
+        </Stack>
+      )}
       {confirming && (
-        <EuiConfirmModal
+        <ConfirmModal
           data-test-subj={`outbox-${confirming.kind}-confirm`}
           title={t(`offline.outbox.${confirming.kind}_title`)}
-          onCancel={() => setConfirming(null)}
+          onClose={() => setConfirming(null)}
           onConfirm={() => {
             const { kind } = confirming
             setConfirming(null)
             if (kind === 'discard') act(confirmItem.id, () => getOutbox().discard(confirmItem.id))
             else retry(confirmItem)
           }}
-          cancelButtonText={t('offline.outbox.cancel')}
-          confirmButtonText={t(`offline.outbox.${confirming.kind}`)}
-          buttonColor={confirming.kind === 'discard' ? 'danger' : 'primary'}
-          defaultFocusedButton="cancel"
+          cancelLabel={t('offline.outbox.cancel')}
+          confirmLabel={t(`offline.outbox.${confirming.kind}`)}
+          danger={confirming.kind === 'discard'}
         >
-          <EuiText size="s">
-            <p>{operationText(t, confirmItem)}</p>
-            <p>{t(`offline.outbox.${confirming.kind}_text`)}</p>
-          </EuiText>
-        </EuiConfirmModal>
+          <Stack gap={4}>
+            <Text size="sm">{operationText(t, confirmItem)}</Text>
+            <Text size="sm">{t(`offline.outbox.${confirming.kind}_text`)}</Text>
+          </Stack>
+        </ConfirmModal>
       )}
-    </EuiFlyout>
+    </FormDrawer>
   )
 }

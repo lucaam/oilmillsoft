@@ -1,41 +1,24 @@
 import { useCallback, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router-dom'
-import {
-  EuiBadge,
-  EuiButtonEmpty,
-  EuiCallOut,
-  EuiFlexGroup,
-  EuiFlexItem,
-  EuiFormRow,
-  EuiSelect,
-  EuiSpacer,
-  EuiText,
-  EuiTitle,
-} from '@elastic/eui'
+import { Box, Button, Group, NativeSelect, Stack, Text, Title } from '@mantine/core'
+import { IconArrowMerge, IconArrowRight, IconCirclePlus } from '@tabler/icons-react'
 import { can } from '../../capabilities'
-import DataTable from '../../components/DataTable'
 import undoStore from '../../lib/undoStore'
-import { useNotificationContext } from '../../notifications/NotificationProvider'
 import { useOnlineOnly } from '../../offline/OnlineOnly'
+import { DataTable, ErrorAlert, StatusBadge, notify } from '../../ui'
 import { attachToOwnPartita, createOwnPartita, errorText, loadIntakes, loadOwnTickets, paths } from './purchasesApi'
 import { intakeKgText, kgText, momentText, partyText } from './purchasesModel'
 import useList from './useList'
 import useWrite from './useWrite'
 
-// "Partite conto proprio" (`purchases-tab-partite`): the own partite (account `own`, no customer:
-// `own-partita-table`, rows `own-partita-row-<id>`), the completed and collected ones too
-// (GET /queue-tickets/?account=own; a backend without the filter gives the active ones only, and
-// `own-partita-active-only` says so), the newest first, with their state, olives and tank,
-// and the intakes not yet in a partita (`own-free-table`, rows `own-free-row-<id>`): the selected
-// ones become a new own partita (`own-partita-create`, purchases.write; one supplier per partita
-// with the policy per_supplier: 409 own_partita_mixed_supplier) or join a queued one
-// (`own-partita-target`, `own-partita-attach`). The creation registers the queue's undo (the event
-// `queue.enqueued` of the answer) after an ok answer only. The milling, its tank and its B3 are
-// the queue's (the board's "Completa").
+// "Partite conto proprio": the own partite (account `own`, no customer), the completed and collected
+// ones too (a backend without the account filter gives the active ones only, and the tab says so),
+// newest first; the intakes not yet in a partita, which become a new own partita (one supplier per
+// partita with the policy per_supplier: 409 own_partita_mixed_supplier) or join a queued one. The
+// creation registers the queue's undo after an ok answer only. The milling is the queue's.
 export default function OwnPartiteTab({ user }) {
   const { t } = useTranslation()
-  const { addToast } = useNotificationContext()
   const navigate = useNavigate()
   const offline = useOnlineOnly()
   const write = useWrite()
@@ -61,8 +44,8 @@ export default function OwnPartiteTab({ user }) {
     }
     clear?.()
     const number = result.data?.queue_number
-    addToast({ title: t('purchases.partite.created', { number, kg: kgText(result.data?.olives_kg) }), color: 'success' })
-    // the queue's undo of the enqueue (services.queue.UNDOABLE_EVENTS), only after an ok answer
+    notify.success(t('purchases.partite.created', { number, kg: kgText(result.data?.olives_kg) }))
+    // the queue's undo of the enqueue, only after an ok answer
     if (result.data?.event_id) {
       undoStore.setLastAction({
         type: 'queue.enqueued', page: 'purchases', description: t('purchases.partite.undo', { number }),
@@ -84,7 +67,7 @@ export default function OwnPartiteTab({ user }) {
       return
     }
     clear?.()
-    addToast({ title: t('purchases.partite.attached', { number: result.data?.queue_number, kg: kgText(result.data?.olives_kg) }), color: 'success' })
+    notify.success(t('purchases.partite.attached', { number: result.data?.queue_number, kg: kgText(result.data?.olives_kg) }))
     free.reload()
     tickets.reload()
   }
@@ -92,8 +75,8 @@ export default function OwnPartiteTab({ user }) {
   const ownColumns = [
     { field: 'queue_number', name: t('purchases.partite.number'), render: (value) => `#${value ?? '—'}` },
     { field: 'status', name: t('purchases.partite.status'), render: (status) => t(`queue.status.${status}`, { defaultValue: status }) },
-    { field: 'olives_kg', name: t('purchases.partite.olives'), render: (value) => kgText(value) },
-    { field: 'weighings', name: t('purchases.partite.weighings'), render: (weighings) => (weighings || []).length, sortable: (item) => (item.weighings || []).length },
+    { field: 'olives_kg', name: t('purchases.partite.olives'), align: 'right', render: (value) => kgText(value) },
+    { field: 'weighings', name: t('purchases.partite.weighings'), align: 'right', render: (weighings) => (weighings || []).length, sortable: (item) => (item.weighings || []).length },
     { field: 'batch', name: t('purchases.partite.tank'), sortable: false, render: (batch) => batch?.storage_tank?.code ?? '—' },
     { field: 'created_at', name: t('purchases.partite.created_at'), render: momentText },
   ]
@@ -101,82 +84,82 @@ export default function OwnPartiteTab({ user }) {
     { field: 'id', name: t('purchases.intakes.number'), render: (id) => `#${id}` },
     { field: 'received_at', name: t('purchases.intakes.received_at'), render: momentText },
     { field: 'supplier', name: t('purchases.common.supplier'), render: (supplier, item) => (supplier ? partyText(supplier) : t(`purchases.intake_kinds.${item.kind}`)), sortable: (item) => item.supplier?.customer_number ?? '' },
-    { field: 'kg', name: t('purchases.intakes.kg'), render: intakeKgText },
+    { field: 'kg', name: t('purchases.intakes.kg'), align: 'right', render: intakeKgText },
     {
       field: 'is_organic', name: t('purchases.partite.provenance'), sortable: false,
       render: (organic, item) => (
-        <EuiFlexGroup gutterSize="xs" responsive={false} wrap>
-          {organic && <EuiFlexItem grow={false}><EuiBadge color="success">{t('purchases.partite.organic')}</EuiBadge></EuiFlexItem>}
-          {item.certification && <EuiFlexItem grow={false}><EuiBadge color="accent">{item.certification.toUpperCase()}</EuiBadge></EuiFlexItem>}
-        </EuiFlexGroup>
+        <Group gap={4} wrap="wrap">
+          {organic && <StatusBadge tone="success">{t('purchases.partite.organic')}</StatusBadge>}
+          {item.certification && <StatusBadge tone="secondary">{item.certification.toUpperCase()}</StatusBadge>}
+        </Group>
       ),
     },
   ]
   const bulkActions = canWrite ? [
     {
-      name: t('purchases.partite.create'), icon: 'plusInCircle', 'data-test-subj': 'own-partita-create', onClick: create,
+      name: t('purchases.partite.create'), icon: IconCirclePlus, 'data-test-subj': 'own-partita-create', onClick: create,
       disabled: offline.disabled || write.busy, disabledReason: offline.disabled ? offline.reason : null,
     },
     ...(queued.length > 0 ? [{
-      name: t('purchases.partite.attach'), icon: 'merge', 'data-test-subj': 'own-partita-attach', onClick: attach,
+      name: t('purchases.partite.attach'), icon: IconArrowMerge, 'data-test-subj': 'own-partita-attach', onClick: attach,
       disabled: offline.disabled || write.busy || !target, disabledReason: offline.disabled ? offline.reason : (!target ? t('purchases.partite.choose_target') : null),
     }] : []),
   ] : []
 
   return (
-    <>
-      <EuiText size="s" color="subdued"><p>{t('purchases.partite.description')}</p></EuiText>
-      <EuiSpacer size="m" />
-      <EuiTitle size="xs"><h3>{t('purchases.partite.own_title')}</h3></EuiTitle>
-      {activeOnly && <EuiText size="xs" color="subdued"><p data-test-subj="own-partita-active-only">{t('purchases.partite.active_only')}</p></EuiText>}
-      <EuiSpacer size="s" />
-      <div data-test-subj="own-partita-table">
-        <DataTable
-          tableId="purchases-own-partite"
-          loading={tickets.loading && !tickets.loaded}
-          error={tickets.error && own.length === 0 ? errorText(tickets.error, 'purchases.partite.load_failed') : undefined}
-          onRetry={tickets.reload}
-          items={own}
-          columns={ownColumns}
-          rowHeader="queue_number"
-          searchable={false}
-          caption={t('purchases.partite.own_title')}
-          noItemsMessage={t('purchases.partite.none')}
-          rowProps={(item) => ({ 'data-test-subj': `own-partita-row-${item.id}` })}
-        />
-      </div>
-      <EuiButtonEmpty size="s" flush="left" iconType="sortRight" onClick={() => navigate('/queue')} data-test-subj="own-partita-queue-link">{t('purchases.partite.to_queue')}</EuiButtonEmpty>
-      <EuiSpacer size="l" />
-      <EuiFlexGroup justifyContent="spaceBetween" alignItems="flexEnd" wrap responsive={false}>
-        <EuiFlexItem grow={false}><EuiTitle size="xs"><h3>{t('purchases.partite.free_title')}</h3></EuiTitle></EuiFlexItem>
-        {canWrite && queued.length > 0 && (
-          <EuiFlexItem grow={false} style={{ minWidth: 220 }}>
-            <EuiFormRow label={t('purchases.partite.target')}>
-              <EuiSelect value={target} onChange={(event) => setTarget(event.target.value)} data-test-subj="own-partita-target"
-                options={[{ value: '', text: t('purchases.partite.choose_target') },
-                  ...queued.map((ticket) => ({ value: String(ticket.id), text: `#${ticket.queue_number} · ${kgText(ticket.olives_kg)}` }))]} />
-            </EuiFormRow>
-          </EuiFlexItem>
-        )}
-      </EuiFlexGroup>
-      <EuiSpacer size="s" />
-      {error && <><EuiCallOut size="s" color="danger" iconType="error" title={error} data-test-subj="own-partita-error" /><EuiSpacer size="s" /></>}
-      <div data-test-subj="own-free-table">
-        <DataTable
-          tableId="purchases-own-free"
-          loading={free.loading && !free.loaded}
-          error={free.error && free.items.length === 0 ? errorText(free.error, 'purchases.intakes.load_failed') : undefined}
-          onRetry={free.reload}
-          items={free.items}
-          columns={freeColumns}
-          rowHeader="id"
-          bulkActions={bulkActions}
-          caption={t('purchases.partite.free_title')}
-          searchProps={{ placeholder: t('purchases.intakes.search') }}
-          noItemsMessage={t('purchases.partite.no_free')}
-          rowProps={(item) => ({ 'data-test-subj': `own-free-row-${item.id}` })}
-        />
-      </div>
-    </>
+    <Stack gap="md">
+      <Stack gap="xs">
+        <Title order={3} size="h5">{t('purchases.partite.own_title')}</Title>
+        {activeOnly && <Text size="xs" c="dimmed" data-test-subj="own-partita-active-only">{t('purchases.partite.active_only')}</Text>}
+        <Box data-test-subj="own-partita-table">
+          <DataTable
+            tableId="purchases-own-partite"
+            loading={tickets.loading && !tickets.loaded}
+            error={tickets.error && own.length === 0 ? errorText(tickets.error, 'purchases.partite.load_failed') : undefined}
+            onRetry={tickets.reload}
+            items={own}
+            columns={ownColumns}
+            rowHeader="queue_number"
+            searchable={false}
+            caption={t('purchases.partite.own_title')}
+            noItemsMessage={t('purchases.partite.none')}
+            rowProps={(item) => ({ 'data-test-subj': `own-partita-row-${item.id}` })}
+          />
+        </Box>
+        <Group>
+          <Button variant="subtle" rightSection={<IconArrowRight size={16} />} onClick={() => navigate('/queue')} data-test-subj="own-partita-queue-link">
+            {t('purchases.partite.to_queue')}
+          </Button>
+        </Group>
+      </Stack>
+      <Stack gap="xs">
+        <Group justify="space-between" align="flex-end" wrap="wrap">
+          <Title order={3} size="h5">{t('purchases.partite.free_title')}</Title>
+          {canWrite && queued.length > 0 && (
+            <NativeSelect miw={220} label={t('purchases.partite.target')} value={target} onChange={(event) => setTarget(event.currentTarget.value)}
+              data-test-subj="own-partita-target"
+              data={[{ value: '', label: t('purchases.partite.choose_target') },
+                ...queued.map((ticket) => ({ value: String(ticket.id), label: `#${ticket.queue_number} · ${kgText(ticket.olives_kg)}` }))]} />
+          )}
+        </Group>
+        <ErrorAlert error={error} data-test-subj="own-partita-error" />
+        <Box data-test-subj="own-free-table">
+          <DataTable
+            tableId="purchases-own-free"
+            loading={free.loading && !free.loaded}
+            error={free.error && free.items.length === 0 ? errorText(free.error, 'purchases.intakes.load_failed') : undefined}
+            onRetry={free.reload}
+            items={free.items}
+            columns={freeColumns}
+            rowHeader="id"
+            bulkActions={bulkActions}
+            caption={t('purchases.partite.free_title')}
+            searchProps={{ placeholder: t('purchases.intakes.search') }}
+            noItemsMessage={t('purchases.partite.no_free')}
+            rowProps={(item) => ({ 'data-test-subj': `own-free-row-${item.id}` })}
+          />
+        </Box>
+      </Stack>
+    </Stack>
   )
 }

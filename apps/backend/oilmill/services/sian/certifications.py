@@ -1,29 +1,6 @@
-"""The certification of the mill's DOP/IGP oil (domain fix of wave H, A-2; guida v6 §8.11.5 p. 70,
-§11.2 pp. 104-108).
-
-The milling gives DOP/IGP oil "atto a divenire" (origin "13"); when the control body certifies it,
-the C9 "Certificazione olio DOP/IGP" changes its origin to "12" (DOP/IGP) with the certificate's
-reference as its document. Only certified oil is packaged and sold to the consumer as DOP/IGP (p.
-107), so the label's DOP/IGP statement (services.labels.dop_certified) rests on this fact.
-
-A ``DopCertification`` certifies the mill's oil in one tank from ``certified_at`` until the tank's
-next load: oil loaded later (even "atto a divenire" of the same denomination) makes the tank "atto a
-divenire" again (p. 107: the oil a mix gives takes only the origin "13").
-
-- ``record(data, actor)`` (STAFF): ``{tank_id, kg, certificate_number, certificate_date,
-  certifying_body, certified_at?}``. ``certified_at`` not in the future (default now) and not before
-  the certificate's date nor ``sian_registry_start_date``; the mill's oil in the tank then is of one
-  DOP/IGP provenance (409 ``certification_not_dop``, ``tank_mixed_origin``) and has at least ``kg``
-  (409 ``certification_exceeds_stock``). Its SIAN line is ``dop_cert:<id>`` (C9, origin "12").
-- ``void(pk, reason, actor)`` (ADMINS): never edited nor deleted; 409 ``certification_in_use`` when a
-  lot was bottled as certified from it, ``already_voided``.
-- ``certification_at(tank_id, moment, ...)``: the live certification of the tank's oil at ``moment``
-  (after its last load); ``run_certification(run)``: the one a lot was bottled under.
-
-Under the tank's lock (§1.4: the tank, then the SIAN rows); audit ``sian.certification_recorded`` /
-``sian.certification_voided`` with ids, kg, codes and the certificate's number and date (no personal
-data: the certifying body is a company and stays out of the audit); ``sian.updated`` after the commit.
-"""
+"""The certification of the mill's DOP/IGP oil: the C9 turns the origin "13" (atto a divenire) into
+"12" for the mill's oil of one tank, from ``certified_at`` until the tank's next load (guida SIAN v6
+§8.11.5 p. 70, §11.2 pp. 104-108). Locks: the tank, then the SIAN rows (§1.4)."""
 
 from datetime import date, datetime, timedelta
 from decimal import Decimal, InvalidOperation
@@ -34,22 +11,19 @@ from django.utils import timezone
 
 from ...models import BottlingRun, DopCertification, SianOperation, TankMovement
 from ..audit import record as audit
-from . import SianError, clean_reason, quantize, register, sources, text
+from ..common import iso, text, user_or_none
+from . import SianError, clean_reason, quantize, register, sources
 
 TM = TankMovement
 NUMBER_MAX, BODY_MAX = 40, 120
 RELATED = ("tank", "created_by", "voided_by")
 
 
-def _user(actor):
-    return actor if getattr(actor, "pk", None) else None
-
-
 def _text(data, field, limit):
     value = data.get(field)
     value = value.strip() if isinstance(value, str) else ""
     if not value or len(value) > limit or "\x00" in value:
-        raise SianError(400, "invalid_value", f"{field}: obbligatorio, al massimo {limit} caratteri.", field=field)
+        raise SianError(400, "invalid_value", f"Obbligatorio, al massimo {limit} caratteri.", field=field)
     return value
 
 
@@ -59,7 +33,7 @@ def _kg(value):
     except InvalidOperation:
         amount = None
     if amount is None or not amount.is_finite() or amount <= 0 or -amount.as_tuple().exponent > 2 or amount >= Decimal("1e8"):
-        raise SianError(400, "invalid_quantity", "kg: maggiori di zero, al massimo 2 decimali.", field="kg")
+        raise SianError(400, "invalid_quantity", "Indica i kg, maggiori di zero e con al massimo 2 decimali.", field="kg")
     return quantize(amount)
 
 
@@ -74,7 +48,7 @@ def _moment(value):
             raw = str(value).strip()
             moment = datetime.combine(date.fromisoformat(raw), datetime.min.time()) if len(raw) == 10 else datetime.fromisoformat(raw)
     except ValueError:
-        raise SianError(400, "invalid_date", "certified_at: AAAA-MM-GG o AAAA-MM-GGTHH:MM.", field="certified_at") from None
+        raise SianError(400, "invalid_date", "Data nel formato AAAA-MM-GG o AAAA-MM-GGTHH:MM.", field="certified_at") from None
     moment = moment if timezone.is_aware(moment) else timezone.make_aware(moment)
     if moment > now + timedelta(minutes=1):
         raise SianError(400, "invalid_date", "La certificazione non può essere futura.", field="certified_at")
@@ -113,7 +87,7 @@ def certification_at(tank_id, moment, *, certification=None, name=None):
 
 def run_certification(run):
     """The certification a lot of DOP/IGP oil was bottled under (its tank's at the bottling, of the lot's
-    provenance), else None (A-2: the C9 after the tank's last load and before the bottling)."""
+    provenance), else None (the C9 after the tank's last load and before the bottling)."""
     if run is None or not run.certification:
         return None
     moment = run.tank_movement.moved_at if run.tank_movement_id else run.performed_at
@@ -141,7 +115,7 @@ def record(data, *, actor):
     data = data if isinstance(data, dict) else {}
     tank_id = data.get("tank_id")
     if isinstance(tank_id, bool) or not isinstance(tank_id, int) or tank_id <= 0:
-        raise SianError(400, "invalid_value", "tank_id: un id.", field="tank_id")
+        raise SianError(400, "invalid_value", "Indica la botte.", field="tank_id")
     kg = _kg(data.get("kg"))
     number = _text(data, "certificate_number", NUMBER_MAX)
     body = _text(data, "certifying_body", BODY_MAX)
@@ -174,7 +148,7 @@ def record(data, *, actor):
                             tank_id=tank.id, available_kg=text(max(stock_kg, Decimal("0"))))
         item = DopCertification.objects.create(
             tank=tank, certified_at=moment, kg=kg, certification=group[1], certification_name=(group[2] or "")[:120],
-            certificate_number=number, certificate_date=certificate_date, certifying_body=body, created_by=_user(actor),
+            certificate_number=number, certificate_date=certificate_date, certifying_body=body, created_by=user_or_none(actor),
         )
         audit("sian.certification_recorded", audit_data(item), actor=actor, target=item, after=audit_data(item))
         _sync(item, actor=actor, reason=f"Certificazione DOP/IGP n. {item.id}")
@@ -201,7 +175,7 @@ def void(pk, *, reason, actor):
             raise SianError(409, "certification_in_use", "Un lotto è stato confezionato come certificato: storna prima il lotto.",
                             certification_id=item.id, run_ids=used[:20])
         before = audit_data(item)
-        item.voided_at, item.voided_by, item.void_reason = timezone.now(), _user(actor), reason
+        item.voided_at, item.voided_by, item.void_reason = timezone.now(), user_or_none(actor), reason
         item.save(update_fields=["voided_at", "voided_by", "void_reason"])
         audit("sian.certification_voided", {**audit_data(item), "reason": reason}, actor=actor, target=item, before=before,
               after=audit_data(item))
@@ -215,18 +189,14 @@ def queryset(params):
     value = (params.get("tank_id") or "").strip()
     if value:
         if not value.isdigit():
-            raise SianError(400, "invalid_filters", "tank_id: un id.", field="tank_id")
+            raise SianError(400, "invalid_filters", "Botte non valida.", field="tank_id")
         items = items.filter(tank_id=int(value))
     active = (params.get("active") or "").strip()
     if active:
         if active not in ("true", "false"):
-            raise SianError(400, "invalid_filters", "active: true o false.", field="active")
+            raise SianError(400, "invalid_filters", "Valori ammessi: true, false.", field="active")
         items = items.filter(voided_at__isnull=active == "true")
     return items
-
-
-def _iso(moment):
-    return timezone.localtime(moment).isoformat() if moment else None
 
 
 def body(item, *, lines=None) -> dict:
@@ -240,7 +210,7 @@ def body(item, *, lines=None) -> dict:
     return {
         "id": item.id,
         "tank": {"id": item.tank.id, "code": item.tank.code, "name": item.tank.name, "sian_code": item.tank.sian_code},
-        "certified_at": _iso(item.certified_at),
+        "certified_at": iso(item.certified_at),
         "kg": text(item.kg),
         "certification": item.certification,
         "certification_name": item.certification_name,
@@ -250,11 +220,11 @@ def body(item, *, lines=None) -> dict:
         # in force now: the tank's oil is still the oil certified (no load after it)
         "in_force": item.voided_at is None and current is not None and current.id == item.id,
         "voided": item.voided_at is not None,
-        "voided_at": _iso(item.voided_at),
+        "voided_at": iso(item.voided_at),
         "voided_by": item.voided_by.get_username() if item.voided_by_id else None,
         "void_reason": item.void_reason,
         "created_by": item.created_by.get_username() if item.created_by_id else None,
-        "created_at": _iso(item.created_at),
+        "created_at": iso(item.created_at),
         "source_key": key,
         "operation": {"id": head.id, "code": head.code.code if head.code_id else None, "status": head.status,
                       "revision": head.revision, "action": head.action} if head is not None else None,

@@ -1,30 +1,8 @@
-"""The protected archive of the files that may hold personal data (wave G, G0-8;
-docs/specs/parere-ondata-g.md §0): quality certificates, FatturaPA XML and SdI receipts, technical
-reports of the spreading, FIR, inventory reports, HACCP attachments and compliance documents.
+"""The protected archive of the files that may hold personal data (certificates, FatturaPA XML and
+receipts, technical reports, FIR, HACCP attachments): bytes in the database, never under MEDIA_ROOT.
 
-Like ``SianSubmission.content`` the bytes live in the database (``ProtectedFile.content``), never
-under MEDIA_ROOT, which config/urls.py serves to anyone. The packages never write a
-``ProtectedFile`` themselves:
-
-- ``store(content, *, kind, filename, actor, content_type=None) -> ProtectedFile``: in the caller's
-  transaction; the bytes (``bytes``, ``bytearray``, ``memoryview``, an uploaded or an open file)
-  up to ``max_bytes()``, the ``sha256`` and the size computed here, the file name reduced to a
-  plain name. Only the extensions of ``CONTENT_TYPES``, and only when the bytes are what the
-  extension says (``sniff``: the PDF, PNG, JPEG, ZIP, PKCS#7 signatures, an XML that opens with
-  ``<``, a text without NUL bytes); a name without an extension takes the one of its bytes. The
-  content type stored is the extension's, never the one the client declared (security review of
-  wave G, MEDIO 2). Audit ``archive.stored`` with id, kind, size and hash: never the file name,
-  which may hold a person's name. 400 ``file_empty``, ``file_too_large``, ``invalid_kind``,
-  ``invalid_file``, ``file_type_not_allowed`` (with ``allowed``), ``file_content_mismatch``
-  (``ArchiveError``).
-- ``download(protected_file, *, actor) -> (filename, bytes, content_type)``: what a download
-  serves, audited ``archive.downloaded`` (id, kind, hash).
-
-The HTTP side is in oilmill/views/archive.py: ``file_response`` (an attachment, ``Cache-Control:
-no-store``, ``X-Content-Type-Options: nosniff``) and ``ProtectedFileView``, the STAFF base of the
-packages' download views. A ``ProtectedFile`` is immutable and PROTECTed by the rows that cite it;
-how long it is kept is the packages' retention policy (``quality_document_retention_years``,
-``einvoice_retention_years``, ``haccp_retention_years``).
+``store`` accepts only the extensions of ``CONTENT_TYPES`` whose bytes are what they say; the audit
+keeps id, kind, size and hash, never the file name.
 """
 
 import hashlib
@@ -33,6 +11,7 @@ import re
 
 from django.conf import settings
 
+from ..errors import DomainError
 from ..models import ProtectedFile
 from .audit import record as audit
 
@@ -58,18 +37,11 @@ _BOMS = (b"\xef\xbb\xbf", b"\xff\xfe", b"\xfe\xff")
 _UNSAFE = re.compile(r"[\x00-\x1f\x7f\"\\;]+")
 
 
-class ArchiveError(Exception):
+class ArchiveError(DomainError):
     """A file refused by the archive: HTTP ``status`` and a stable ``code``; the views answer
     ``{"detail", "code", **extra}``."""
 
-    def __init__(self, status, code, detail=None, **extra):
-        super().__init__(detail or "File non accettato.")
-        self.status = status
-        self.code = code
-        self.extra = extra
-
-    def as_dict(self):
-        return {"detail": str(self), "code": self.code, **self.extra}
+    default_detail = "File non accettato."
 
 
 def max_bytes() -> int:
@@ -79,9 +51,7 @@ def max_bytes() -> int:
 
 
 def clean_filename(filename) -> str:
-    """A plain file name: the last path component, without control characters, quotes,
-    backslashes or semicolons, at most 200 characters (the extension kept); "file" when nothing is
-    left."""
+    """A plain file name (last component, no control characters, quotes or ``;``, 200 characters); "file" when empty."""
     name = str(filename or "").replace("\\", "/").rsplit("/", 1)[-1]
     name = " ".join(_UNSAFE.sub(" ", name).split()).strip(" .")
     if len(name) > MAX_NAME:

@@ -21,7 +21,7 @@ from oilmill.models import (
     UserProfile,
     Weighing,
 )
-from oilmill.serializers import CustomerSerializer
+from oilmill.serializers import STAFF_READER, CustomerSerializer
 from oilmill.tests.factories import CustomerFactory, UserFactory
 from oilmill_dev.seeding import E2E_FILLER_CUSTOMERS, E2E_SSO_EMAIL_USERS, E2E_USERS, seed_e2e
 
@@ -75,7 +75,7 @@ def _assert_e2e_dataset():
     quick = Customer.objects.get(customer_number="C0061")
     assert quick.first_name == "Rapido"
     assert quick.street_name == ""  # no address
-    assert CustomerSerializer(quick).data["data_quality"]["needs_correction"] is True
+    assert CustomerSerializer(quick, context={STAFF_READER: True}).data["data_quality"]["needs_correction"] is True
     roles = dict(UserProfile.objects.filter(user__username__startswith="e2e.").values_list("user__username", "role"))
     assert roles == {**dict(E2E_USERS), **{username: role for username, role, _ in E2E_SSO_EMAIL_USERS}}
     # the accounts of the SSO link tests carry the Dex users' emails and start unlinked
@@ -260,3 +260,64 @@ def test_ensure_superuser_does_not_label_the_account_as_e2e():
     call_command("ensure_superuser", username="owner", password="Owner123!")
     user = UserProfile.objects.get(user__username="owner").user
     assert (user.first_name, user.last_name) == ("", "")
+
+
+def test_seed_e2e_runs_again_after_a_test_certified_a_tank():
+    # an E2E stack kept running reseeds over the rows the previous run left, a C9 among them
+    from oilmill.models import DopCertification
+
+    seed_e2e(password="Secret123!")
+    tank = StorageTank.objects.first()
+    DopCertification.objects.create(
+        tank=tank, certified_at=timezone.now(), kg=Decimal("100.00"), certification="dop",
+        certification_name="Terra di Bari", certificate_number="C9-1", certificate_date=timezone.localdate(),
+        certifying_body="Ente di controllo",
+    )
+
+    seed_e2e(password="Secret123!")
+
+    assert not DopCertification.objects.exists()
+    assert StorageTank.objects.exists()
+
+
+def test_the_wipe_deletes_whatever_protects_a_row_before_that_row():
+    """Every PROTECT foreign key towards a model the wipe deletes is gone first: deleted before its
+    target, set to null before it, or deleted with a parent (CASCADE) deleted before it."""
+    import inspect
+    import re
+
+    from django.apps import apps
+    from django.db import models as dj
+
+    from oilmill_dev import seeding
+
+    source = inspect.getsource(seeding.wipe_operational_data)
+
+    def first(pattern):
+        match = re.search(pattern, source, re.M)
+        return match.start() if match else None
+
+    def deleted_at(name):
+        return first(rf"\b{name}\.objects\.(?:all|filter)\([^)]*\)\.delete\(\)|while {name}\.objects")
+
+    def nulled_at(name, field):
+        return first(rf"\b{name}\.objects\.(?:filter\([^)]*\)\.)?update\([^)]*\b{field}=None")
+
+    problems = []
+    for model in apps.get_app_config("oilmill").get_models():
+        for field in model._meta.get_fields():
+            if not (isinstance(field, dj.ForeignKey) and field.remote_field.on_delete is dj.PROTECT):
+                continue
+            target, name = field.related_model.__name__, model.__name__
+            target_at = deleted_at(target)
+            if target_at is None or name == target:
+                continue
+            gone = [at for at in (deleted_at(name), nulled_at(name, field.name)) if at is not None]
+            gone += [
+                deleted_at(parent.related_model.__name__) for parent in model._meta.get_fields()
+                if isinstance(parent, dj.ForeignKey) and parent.remote_field.on_delete is dj.CASCADE
+                and deleted_at(parent.related_model.__name__) is not None
+            ]
+            if not any(at < target_at for at in gone):
+                problems.append(f"{name}.{field.name} -> {target}")
+    assert problems == []

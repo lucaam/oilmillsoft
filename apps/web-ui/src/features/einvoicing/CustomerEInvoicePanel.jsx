@@ -1,47 +1,39 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import {
-  EuiBadge,
-  EuiButton,
-  EuiCallOut,
-  EuiDescriptionList,
-  EuiFieldText,
-  EuiFlexGroup,
-  EuiFlexItem,
-  EuiForm,
-  EuiFormRow,
-  EuiPanel,
-  EuiSelect,
-  EuiSkeletonText,
-  EuiSpacer,
-  EuiText,
-  EuiTitle,
-} from '@elastic/eui'
+import { Box, Button, Group, List, NativeSelect, Paper, SimpleGrid, Skeleton, Stack, Text, TextInput, Title } from '@mantine/core'
+import { IconAlertTriangle, IconCheck, IconCircleCheck } from '@tabler/icons-react'
 import { can } from '../../capabilities'
-import useLayoutMode, { TOUCH_TARGET } from '../../hooks/useLayoutMode'
 import { ApiError, apiFetch } from '../../lib/api'
 import { formatDateTime, millToday } from '../../lib/format'
 import { useOnlineOnly } from '../../offline/OnlineOnly'
+import { ErrorAlert, StatusBadge } from '../../ui'
 import { useSubmissionKeys } from '../credits/creditsApi'
 import { CUSTOMER_FIELDS, FISCAL_REGIME_RE, SDI_CODE_RE, customerCheckPath, errorText, fieldText, isEmail, itemText, loadCodeTables } from './einvoicingApi'
+import RetryButton from './RetryButton'
 
-// The tab "Fattura elettronica" of the flyout of an existing customer (docs/specs/parere-ondata-g.md
-// §3.3; CustomerForm's slot): the customer's FatturaPA data for the office.
+// The tab "Fattura elettronica" of the drawer of an existing customer: its FatturaPA data.
 //   customerEInvoiceTab({ user, customer }) -> { id, labelKey, 'data-test-subj' } | null
 //     for can(user, 'einvoice.issue') on a customer the server knows.
 //   <CustomerEInvoicePanel customer user onChanged />:
-//   - the check (GET /einvoices/customers/{id}/check/, `einvoice-customer-check`): the fields an
-//     e-invoice to the customer misses (by name, never their values), as the buyer and, for an
-//     exempt producer, as the seller of a self-invoice; the check digits (warnings); the channel
-//     (recipient code, else the PEC, else 0000000 and the courtesy copy); a public administration
-//     or a foreign customer, not handled; when the office last checked them with the customer, and
-//     "Verificato con il cliente" (`einvoice-customer-checked`, POST);
-//   - the recipient code (7 characters, `einvoice-customer-sdi_recipient_code`), the PEC
-//     (`einvoice-customer-pec`) and the fiscal regime of an exempt producer
-//     (`einvoice-customer-fiscal_regime_code`), saved with PATCH /customers/{id}/ (If-Match of
-//     the customer's version, Idempotency-Key; `einvoice-customer-save`): a change made meanwhile
-//     elsewhere is never overwritten (412: reload, `einvoice-customer-stale`). onChanged() after a
-//     save, so the customers' list reloads.
+//   - the check: the fields an e-invoice to the customer misses (by name, never their values), as
+//     the buyer and, for an exempt producer, as the seller of a self-invoice; the channel; a
+//     public administration or a foreign customer, not handled; when the office last checked them
+//     with the customer;
+//   - the recipient code, the PEC and the fiscal regime of an exempt producer, saved with PATCH
+//     /customers/{id}/ (If-Match of its version): a change made meanwhile elsewhere is never
+//     overwritten (412: reload). onChanged() after a save, so the customers' list reloads.
+
+// a line of the check: what is complete, or what is missing
+function CheckLine({ ok, text, testSubj }) {
+  const Icon = ok ? IconCircleCheck : IconAlertTriangle
+  return (
+    <Group gap={6} wrap="nowrap" align="flex-start" c={ok ? 'green.8' : 'yellow.9'} data-test-subj={testSubj}>
+      <Box flex="none" lh={0}><Icon size={18} aria-hidden /></Box>
+      <Text size="sm">{text}</Text>
+    </Group>
+  )
+}
+
 export function customerEInvoiceTab({ user, customer } = {}) {
   if (!can(user, 'einvoice.issue') || !Number.isInteger(customer?.id) || customer?.provisional) return null
   return { id: 'einvoice', labelKey: 'einvoicing.customer.tab', 'data-test-subj': 'einvoice-customer-tab' }
@@ -63,9 +55,7 @@ function fieldError(field, value, t) {
 
 export default function CustomerEInvoicePanel({ customer, user, onChanged }) {
   const { t } = useTranslation()
-  const { touch } = useLayoutMode()
   const offline = useOnlineOnly()
-  const target = touch ? TOUCH_TARGET : undefined
   const submissions = useSubmissionKeys()
   const [record, setRecord] = useState(null) // the customer as the server has it now (version, fields)
   const [form, setForm] = useState(null)
@@ -74,7 +64,7 @@ export default function CustomerEInvoicePanel({ customer, user, onChanged }) {
   const [loadError, setLoadError] = useState('')
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
-  const [notice, setNotice] = useState('') // the outcome, here: a toast would cover the flyout's footer
+  const [notice, setNotice] = useState('') // the outcome stays here: a toast would cover the flyout's footer
   const [stale, setStale] = useState(false)
   const [serverErrors, setServerErrors] = useState({})
   const busyRef = useRef('')
@@ -102,19 +92,20 @@ export default function CustomerEInvoicePanel({ customer, user, onChanged }) {
     if (!customerId) return undefined
     const controller = new AbortController()
     load(controller.signal)
-    loadCodeTables(millToday(), { signal: controller.signal }).then((tables) => setRegimes(tables?.fiscal_regimes ?? [])).catch(() => setRegimes([]))
+    // the regimes in force only name the select's options: without them the code stays as it is
+    loadCodeTables(millToday(), { signal: controller.signal }).then((tables) => setRegimes(tables?.fiscal_regimes ?? [])).catch((err) => {
+      if (err?.name !== 'AbortError') setRegimes([])
+    })
     return () => controller.abort()
   }, [customerId, load])
 
   if (!customerId) return null
   if (loadError && !record) {
-    return (
-      <EuiCallOut color="danger" iconType="error" title={loadError} data-test-subj="einvoice-customer-error">
-        <EuiButton size="s" onClick={() => load()} data-test-subj="einvoice-customer-retry">{t('einvoicing.retry')}</EuiButton>
-      </EuiCallOut>
-    )
+    return <ErrorAlert error={loadError} data-test-subj="einvoice-customer-error">
+        <RetryButton onClick={() => load()} testSubj="einvoice-customer-retry" label={t('einvoicing.retry')} />
+      </ErrorAlert>
   }
-  if (!record || !form || !check) return <EuiSkeletonText lines={5} />
+  if (!record || !form || !check) return <Stack gap="xs">{[0, 1, 2, 3, 4].map((row) => <Skeleton key={row} height={14} />)}</Stack>
 
   const changes = Object.fromEntries(CUSTOMER_FIELDS.filter((field) => normalize(field, form[field]) !== (record[field] ?? ''))
     .map((field) => [field, normalize(field, form[field])]))
@@ -169,7 +160,8 @@ export default function CustomerEInvoicePanel({ customer, user, onChanged }) {
   }
 
   const set = (field) => (event) => {
-    setForm((previous) => ({ ...previous, [field]: event.target.value }))
+    const { value } = event.currentTarget
+    setForm((previous) => ({ ...previous, [field]: value }))
     setServerErrors((previous) => ({ ...previous, [field]: undefined }))
     setError('')
   }
@@ -178,108 +170,90 @@ export default function CustomerEInvoicePanel({ customer, user, onChanged }) {
   const missing = check.buyer?.missing ?? []
   const sellerMissing = check.seller?.missing ?? []
   const channel = check.channel ?? {}
-  const regimeOptions = [{ value: '', text: '—' }, ...regimes.map((row) => ({ value: row.code, text: `${row.code} · ${row.description}` }))]
-  if (form.fiscal_regime_code && !regimes.some((row) => row.code === form.fiscal_regime_code)) regimeOptions.push({ value: form.fiscal_regime_code, text: form.fiscal_regime_code })
+  const regimeOptions = [{ value: '', label: '—' }, ...regimes.map((row) => ({ value: row.code, label: `${row.code} · ${row.description}` }))]
+  if (form.fiscal_regime_code && !regimes.some((row) => row.code === form.fiscal_regime_code)) regimeOptions.push({ value: form.fiscal_regime_code, label: form.fiscal_regime_code })
 
   return (
-    <div data-test-subj="einvoice-customer-panel">
-      <EuiPanel hasBorder paddingSize="m" data-test-subj="einvoice-customer-check">
-        <EuiTitle size="xxs"><h3>{t('einvoicing.customer.check_title')}</h3></EuiTitle>
-        <EuiSpacer size="s" />
-        {(check.public_administration || check.foreign) && (
-          <>
-            <EuiCallOut size="s" color="danger" iconType="error" data-test-subj="einvoice-customer-unsupported"
-              title={check.public_administration ? t('einvoicing.codes.pa_not_supported') : t('einvoicing.codes.foreign_customer_not_supported')} />
-            <EuiSpacer size="s" />
-          </>
-        )}
-        {missing.length > 0 ? (
-          <EuiCallOut size="s" color="warning" iconType="warning" data-test-subj="einvoice-customer-missing"
-            title={t('einvoicing.customer.missing', { fields: missing.map(fieldText).join(', ') })} />
-        ) : (
-          <EuiCallOut size="s" color="success" iconType="check" data-test-subj="einvoice-customer-complete" title={t('einvoicing.customer.complete')} />
-        )}
-        {exempt && (
-          <>
-            <EuiSpacer size="s" />
-            <EuiCallOut size="s" color={sellerMissing.length ? 'warning' : 'success'} iconType={sellerMissing.length ? 'warning' : 'check'} data-test-subj="einvoice-customer-seller"
-              title={sellerMissing.length
-                ? t('einvoicing.customer.seller_missing', { fields: sellerMissing.map(fieldText).join(', ') })
-                : t('einvoicing.customer.seller_complete')} />
-          </>
-        )}
-        {(check.buyer?.warnings ?? []).length > 0 && (
-          <EuiText size="s" color="warning"><ul data-test-subj="einvoice-customer-warnings">{check.buyer.warnings.map((item, index) => <li key={`${item.code}-${index}`}>{itemText(item)}</li>)}</ul></EuiText>
-        )}
-        <EuiSpacer size="s" />
-        <EuiDescriptionList compressed type="column" listItems={[
-          {
-            title: t('einvoicing.detail.channel'),
-            description: (
-              <span data-test-subj="einvoice-customer-channel">
-                {channel.pec ? t('einvoicing.detail.channel_pec', { code: channel.recipient_code, pec: channel.pec }) : t('einvoicing.detail.channel_code', { code: channel.recipient_code })}
-                {channel.courtesy_copy && <> <EuiBadge color="warning">{t('einvoicing.customer.courtesy_copy')}</EuiBadge></>}
-              </span>
-            ),
-          },
-          {
-            title: t('einvoicing.customer.checked_at'),
-            description: <span data-test-subj="einvoice-customer-checked-at">{check.einvoice_checked_at ? formatDateTime(check.einvoice_checked_at) : t('einvoicing.customer.never_checked')}</span>,
-          },
-        ]} />
-        {canWrite && (
-          <>
-            <EuiSpacer size="s" />
-            <EuiButton size="s" iconType="check" isLoading={busy === 'checked'} isDisabled={Boolean(busy) || offline.disabled} onClick={markChecked} css={target}
-              data-test-subj="einvoice-customer-checked">
-              {t('einvoicing.customer.mark_checked')}
-            </EuiButton>
-          </>
-        )}
-      </EuiPanel>
-      <EuiSpacer size="m" />
-      <EuiForm component="form" onSubmit={save} noValidate>
-        <EuiFormRow fullWidth label={t('einvoicing.fields.sdi_recipient_code')} helpText={t('einvoicing.customer.code_help')}
-          isInvalid={Boolean(message('sdi_recipient_code'))} error={message('sdi_recipient_code') || undefined}>
-          <EuiFieldText fullWidth maxLength={7} value={form.sdi_recipient_code} disabled={!canWrite || Boolean(busy)} isInvalid={Boolean(message('sdi_recipient_code'))}
+    <Stack gap="md" data-test-subj="einvoice-customer-panel">
+      <Paper withBorder p="md" data-test-subj="einvoice-customer-check">
+        <Stack gap="sm">
+          <Title order={4} size="h6">{t('einvoicing.customer.check_title')}</Title>
+          {(check.public_administration || check.foreign) && (
+            <ErrorAlert error={check.public_administration ? t('einvoicing.codes.pa_not_supported') : t('einvoicing.codes.foreign_customer_not_supported')}
+              data-test-subj="einvoice-customer-unsupported" />
+          )}
+          {missing.length > 0
+            ? <CheckLine ok={false} text={t('einvoicing.customer.missing', { fields: missing.map(fieldText).join(', ') })} testSubj="einvoice-customer-missing" />
+            : <CheckLine ok text={t('einvoicing.customer.complete')} testSubj="einvoice-customer-complete" />}
+          {exempt && (
+            <CheckLine ok={sellerMissing.length === 0} testSubj="einvoice-customer-seller"
+              text={sellerMissing.length ? t('einvoicing.customer.seller_missing', { fields: sellerMissing.map(fieldText).join(', ') }) : t('einvoicing.customer.seller_complete')} />
+          )}
+          {(check.buyer?.warnings ?? []).length > 0 && (
+            <List size="sm" c="yellow.9" data-test-subj="einvoice-customer-warnings">
+              {check.buyer.warnings.map((item, index) => <List.Item key={`${item.code}-${index}`}>{itemText(item)}</List.Item>)}
+            </List>
+          )}
+          <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="xs">
+            <div>
+              <Text size="xs" c="dimmed">{t('einvoicing.detail.channel')}</Text>
+              <Group gap={6} wrap="wrap" data-test-subj="einvoice-customer-channel">
+                <Text size="sm">
+                  {channel.pec ? t('einvoicing.detail.channel_pec', { code: channel.recipient_code, pec: channel.pec }) : t('einvoicing.detail.channel_code', { code: channel.recipient_code })}
+                </Text>
+                {channel.courtesy_copy && <StatusBadge tone="warning" size="sm">{t('einvoicing.customer.courtesy_copy')}</StatusBadge>}
+              </Group>
+            </div>
+            <div>
+              <Text size="xs" c="dimmed">{t('einvoicing.customer.checked_at')}</Text>
+              <Text size="sm" data-test-subj="einvoice-customer-checked-at">
+                {check.einvoice_checked_at ? formatDateTime(check.einvoice_checked_at) : t('einvoicing.customer.never_checked')}
+              </Text>
+            </div>
+          </SimpleGrid>
+          {canWrite && (
+            <Group>
+              <Button variant="default" leftSection={<IconCheck size={16} />} loading={busy === 'checked'} disabled={Boolean(busy) || offline.disabled}
+                onClick={markChecked} data-test-subj="einvoice-customer-checked">
+                {t('einvoicing.customer.mark_checked')}
+              </Button>
+            </Group>
+          )}
+        </Stack>
+      </Paper>
+      <form onSubmit={save} noValidate>
+        <Stack gap="sm">
+          <TextInput label={t('einvoicing.fields.sdi_recipient_code')} description={t('einvoicing.customer.code_help')} maxLength={7}
+            value={form.sdi_recipient_code} disabled={!canWrite || Boolean(busy)} error={message('sdi_recipient_code')}
             onChange={set('sdi_recipient_code')} data-test-subj="einvoice-customer-sdi_recipient_code" />
-        </EuiFormRow>
-        <EuiFormRow fullWidth label={t('einvoicing.fields.pec')} helpText={t('einvoicing.customer.pec_help')}
-          isInvalid={Boolean(message('pec'))} error={message('pec') || undefined}>
-          <EuiFieldText fullWidth type="email" inputMode="email" maxLength={254} value={form.pec} disabled={!canWrite || Boolean(busy)} isInvalid={Boolean(message('pec'))}
-            onChange={set('pec')} data-test-subj="einvoice-customer-pec" />
-        </EuiFormRow>
-        <EuiFormRow fullWidth label={t('einvoicing.fields.fiscal_regime_code')} helpText={t('einvoicing.customer.regime_help')}
-          isInvalid={Boolean(message('fiscal_regime_code'))} error={message('fiscal_regime_code') || undefined}>
-          <EuiSelect fullWidth options={regimeOptions} value={form.fiscal_regime_code} disabled={!canWrite || Boolean(busy)}
+          <TextInput label={t('einvoicing.fields.pec')} description={t('einvoicing.customer.pec_help')} type="email" inputMode="email" maxLength={254}
+            value={form.pec} disabled={!canWrite || Boolean(busy)} error={message('pec')} onChange={set('pec')} data-test-subj="einvoice-customer-pec" />
+          <NativeSelect label={t('einvoicing.fields.fiscal_regime_code')} description={t('einvoicing.customer.regime_help')} data={regimeOptions}
+            value={form.fiscal_regime_code} disabled={!canWrite || Boolean(busy)} error={message('fiscal_regime_code')}
             onChange={set('fiscal_regime_code')} data-test-subj="einvoice-customer-fiscal_regime_code" />
-        </EuiFormRow>
-        {!exempt && form.fiscal_regime_code && <EuiText size="xs" color="subdued"><p>{t('einvoicing.customer.regime_not_needed')}</p></EuiText>}
-        {stale && (
-          <>
-            <EuiSpacer size="s" />
-            <EuiCallOut size="s" color="warning" iconType="refresh" title={t('einvoicing.customer.stale')} data-test-subj="einvoice-customer-stale">
-              <EuiButton size="s" onClick={() => load()} data-test-subj="einvoice-customer-reload">{t('einvoicing.customer.reload')}</EuiButton>
-            </EuiCallOut>
-          </>
-        )}
-        {error && !stale && <><EuiSpacer size="s" /><EuiCallOut size="s" color="danger" iconType="error" title={error} data-test-subj="einvoice-customer-save-error" /></>}
-        {notice && <><EuiSpacer size="s" /><EuiCallOut size="s" color="success" iconType="check" title={notice} data-test-subj="einvoice-customer-done" /></>}
-        {canWrite && (
-          <>
-            <EuiSpacer size="m" />
-            <EuiFlexGroup justifyContent="flexEnd" responsive={false}>
-              <EuiFlexItem grow={false}>
-                <EuiButton type="submit" fill isLoading={busy === 'save'} isDisabled={!dirty || invalid || Boolean(busy) || offline.disabled} css={target}
-                  data-test-subj="einvoice-customer-save">
-                  {t('einvoicing.customer.save')}
-                </EuiButton>
-              </EuiFlexItem>
-            </EuiFlexGroup>
-            {offline.reason && <EuiText size="xs" color="subdued"><p>{offline.reason}</p></EuiText>}
-          </>
-        )}
-      </EuiForm>
-    </div>
+          {!exempt && form.fiscal_regime_code && <Text size="xs" c="dimmed">{t('einvoicing.customer.regime_not_needed')}</Text>}
+          {stale && (
+            <ErrorAlert error={t('einvoicing.customer.stale')} data-test-subj="einvoice-customer-stale">
+              <Button size="xs" variant="outline" color="red" mt="xs" onClick={() => load()} data-test-subj="einvoice-customer-reload">{t('einvoicing.customer.reload')}</Button>
+            </ErrorAlert>
+          )}
+          {!stale && <ErrorAlert error={error} data-test-subj="einvoice-customer-save-error" />}
+          {notice && (
+            <Group gap={6} c="green.8" data-test-subj="einvoice-customer-done">
+              <IconCircleCheck size={18} aria-hidden />
+              <Text size="sm">{notice}</Text>
+            </Group>
+          )}
+          {canWrite && (
+            <Stack gap={4} align="flex-end">
+              <Button type="submit" loading={busy === 'save'} disabled={!dirty || invalid || Boolean(busy) || offline.disabled} data-test-subj="einvoice-customer-save">
+                {t('einvoicing.customer.save')}
+              </Button>
+              {offline.reason && <Text size="xs" c="dimmed">{offline.reason}</Text>}
+            </Stack>
+          )}
+        </Stack>
+      </form>
+    </Stack>
   )
 }

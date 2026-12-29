@@ -1,61 +1,37 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { Anchor, Box, Button, Group, Loader, NativeSelect, Paper, Stack, Text, TextInput, Textarea, Title } from '@mantine/core'
+import { IconPencil, IconPlus } from '@tabler/icons-react'
 import { useTranslation } from 'react-i18next'
-import moment from 'moment'
-import {
-  EuiBadge,
-  EuiBasicTable,
-  EuiButton,
-  EuiButtonEmpty,
-  EuiCallOut,
-  EuiDatePicker,
-  EuiFieldNumber,
-  EuiFieldText,
-  EuiFlexGroup,
-  EuiFlexItem,
-  EuiFlyout,
-  EuiFlyoutBody,
-  EuiFlyoutFooter,
-  EuiFlyoutHeader,
-  EuiFormRow,
-  EuiLink,
-  EuiLoadingSpinner,
-  EuiPanel,
-  EuiSelect,
-  EuiSpacer,
-  EuiText,
-  EuiTextArea,
-  EuiTitle,
-} from '@elastic/eui'
 import { can } from '../../capabilities'
-import useLayoutMode, { TOUCH_TARGET } from '../../hooks/useLayoutMode'
 import { apiFetch } from '../../lib/api'
+import { apiDecimal, millToday } from '../../lib/format'
 import OnlineOnly from '../../offline/OnlineOnly'
+import { DataTable, DateField, DecimalInput, ErrorAlert, FormDrawer, StatusBadge, notify } from '../../ui'
 import { complianceErrorText } from './complianceModel'
 
-const DATE_FORMAT = 'YYYY-MM-DD'
-const formatDay = (day) => (day ? moment(day, DATE_FORMAT).format('DD/MM/YYYY') : '—')
+const formatDay = (day) => (day ? day.split('-').reverse().join('/') : '—')
+// a start date in the past (a law already in force, recorded late) needs a reason for the audit
+const isPast = (day) => Boolean(day) && day < millToday()
 
-// A new dated version of a legal threshold (ADMINS, domain review A12): code, value, start date
-// and source; a start date in the past (a law already in force, recorded late) needs a reason
-// (`thresholds-new-reason`, 10-300 characters), which goes to the audit.
-const isPast = (day) => Boolean(day) && day < moment().format(DATE_FORMAT)
-
-function NewVersionFlyout({ codes, onClose }) {
+// A new dated version of a legal threshold (ADMINS): code, value, start date and source. A code
+// still to set (`sourced`: no value was ever verified for it) takes its first version with the
+// source's title and address.
+function NewVersionFlyout({ codes, code = codes[0] ?? '', sourced = [], onClose }) {
   const { t } = useTranslation()
-  const { touch } = useLayoutMode()
-  const target = touch ? TOUCH_TARGET : undefined
-  const [form, setForm] = useState({ code: codes[0] ?? '', value: '', valid_from: null, source_title: '', source_url: '', notes: '', reason: '' })
+  const [form, setForm] = useState({ code, value: '', valid_from: null, source_title: '', source_url: '', notes: '', reason: '' })
+  const sourceRequired = sourced.includes(form.code)
   const [errors, setErrors] = useState({})
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
   const set = (field, value) => setForm((previous) => ({ ...previous, [field]: value }))
   const save = async () => {
+    if (saving) return
     setSaving(true)
     setError('')
     setErrors({})
     try {
       const { reason, ...fields } = form
-      const body = { ...fields, value: String(form.value).replace(',', '.'), ...(isPast(form.valid_from) ? { reason: reason.trim() } : {}) }
+      const body = { ...fields, value: apiDecimal(form.value), ...(isPast(form.valid_from) ? { reason: reason.trim() } : {}) }
       await apiFetch('/regulatory-thresholds/', { method: 'POST', body })
       onClose(true)
     } catch (saveError) {
@@ -65,92 +41,136 @@ function NewVersionFlyout({ codes, onClose }) {
       setSaving(false)
     }
   }
+  const text = (field, label, extra = {}) => (
+    <TextInput label={label} value={form[field]} error={errors[field]} onChange={(event) => set(field, event.currentTarget.value)}
+      data-test-subj={`thresholds-new-${field.replace('_', '-')}`} {...extra} />
+  )
   return (
-    <EuiFlyout onClose={() => onClose(false)} size="s" ownFocus aria-labelledby="thresholds-new-title" data-test-subj="thresholds-new-flyout">
-      <EuiFlyoutHeader hasBorder>
-        <EuiTitle size="s"><h2 id="thresholds-new-title">{t('compliance.thresholds.new_title')}</h2></EuiTitle>
-        <EuiText size="xs" color="subdued"><p>{t('compliance.thresholds.new_help')}</p></EuiText>
-      </EuiFlyoutHeader>
-      <EuiFlyoutBody>
-        {error && (
-          <>
-            <EuiCallOut color="danger" iconType="error" size="s" title={error} data-test-subj="thresholds-new-error" />
-            <EuiSpacer size="m" />
-          </>
-        )}
-        <EuiFormRow label={t('compliance.thresholds.code')} isInvalid={Boolean(errors.code)} error={errors.code} fullWidth>
-          <EuiSelect options={codes.map((code) => ({ value: code, text: t(`compliance.thresholds.codes.${code}`, { defaultValue: code }) }))}
-            value={form.code} onChange={(event) => set('code', event.target.value)} fullWidth data-test-subj="thresholds-new-code" />
-        </EuiFormRow>
-        <EuiFormRow label={t('compliance.thresholds.value')} isInvalid={Boolean(errors.value)} error={errors.value} fullWidth>
-          <EuiFieldNumber value={form.value} min={0} step={0.0001} onChange={(event) => set('value', event.target.value)} fullWidth
-            data-test-subj="thresholds-new-value" />
-        </EuiFormRow>
-        <EuiFormRow label={t('compliance.thresholds.valid_from_label')} isInvalid={Boolean(errors.valid_from)} error={errors.valid_from} fullWidth>
-          <EuiDatePicker selected={form.valid_from ? moment(form.valid_from, DATE_FORMAT) : null} dateFormat="DD/MM/YYYY"
-            onChange={(date) => set('valid_from', date ? date.format(DATE_FORMAT) : null)} fullWidth data-test-subj="thresholds-new-valid-from" />
-        </EuiFormRow>
-        {isPast(form.valid_from) && (
-          <EuiFormRow label={t('compliance.thresholds.reason')} helpText={t('compliance.thresholds.reason_help')}
-            isInvalid={Boolean(errors.reason)} error={errors.reason} fullWidth>
-            <EuiTextArea value={form.reason} rows={2} maxLength={350} onChange={(event) => set('reason', event.target.value)} fullWidth
-              isInvalid={Boolean(errors.reason)} data-test-subj="thresholds-new-reason" />
-          </EuiFormRow>
-        )}
-        <EuiFormRow label={t('compliance.thresholds.source_title')} isInvalid={Boolean(errors.source_title)} error={errors.source_title} fullWidth>
-          <EuiFieldText value={form.source_title} maxLength={200} onChange={(event) => set('source_title', event.target.value)} fullWidth
-            data-test-subj="thresholds-new-source-title" />
-        </EuiFormRow>
-        <EuiFormRow label={t('compliance.thresholds.source_url')} isInvalid={Boolean(errors.source_url)} error={errors.source_url} fullWidth>
-          <EuiFieldText value={form.source_url} maxLength={500} onChange={(event) => set('source_url', event.target.value)} fullWidth
-            data-test-subj="thresholds-new-source-url" />
-        </EuiFormRow>
-        <EuiFormRow label={t('compliance.thresholds.notes')} isInvalid={Boolean(errors.notes)} error={errors.notes} fullWidth>
-          <EuiTextArea value={form.notes} rows={2} onChange={(event) => set('notes', event.target.value)} fullWidth data-test-subj="thresholds-new-notes" />
-        </EuiFormRow>
-      </EuiFlyoutBody>
-      <EuiFlyoutFooter>
-        <EuiFlexGroup justifyContent="spaceBetween" responsive={false}>
-          <EuiFlexItem grow={false}>
-            <EuiButtonEmpty onClick={() => onClose(false)} css={target} data-test-subj="thresholds-new-cancel">{t('compliance.thresholds.cancel')}</EuiButtonEmpty>
-          </EuiFlexItem>
-          <EuiFlexItem grow={false}>
-            <EuiButton fill isLoading={saving} onClick={save} css={target} data-test-subj="thresholds-save">{t('compliance.thresholds.save')}</EuiButton>
-          </EuiFlexItem>
-        </EuiFlexGroup>
-      </EuiFlyoutFooter>
-    </EuiFlyout>
+    <FormDrawer
+      title={t('compliance.thresholds.new_title')}
+      subtitle={t('compliance.thresholds.new_help')}
+      size="sm"
+      onClose={() => onClose(false)}
+      busy={saving}
+      footer={(
+        <Group justify="flex-end" gap="sm">
+          <Button variant="default" onClick={() => onClose(false)} disabled={saving} data-test-subj="thresholds-new-cancel">{t('compliance.thresholds.cancel')}</Button>
+          <Button loading={saving} onClick={save} data-test-subj="thresholds-save">{t('compliance.thresholds.save')}</Button>
+        </Group>
+      )}
+      data-test-subj="thresholds-new-flyout"
+    >
+      <ErrorAlert error={error} data-test-subj="thresholds-new-error" />
+      <NativeSelect
+        label={t('compliance.thresholds.code')}
+        data={codes.map((code) => ({ value: code, label: t(`compliance.thresholds.codes.${code}`, { defaultValue: code }) }))}
+        value={form.code}
+        error={errors.code}
+        onChange={(event) => set('code', event.currentTarget.value)}
+        data-test-subj="thresholds-new-code"
+      />
+      <DecimalInput label={t('compliance.thresholds.value')} value={form.value} error={errors.value} onChange={(value) => set('value', value)}
+        data-test-subj="thresholds-new-value" />
+      <DateField label={t('compliance.thresholds.valid_from_label')} value={form.valid_from || ''} error={errors.valid_from}
+        onChange={(day) => set('valid_from', day || null)} data-test-subj="thresholds-new-valid-from" />
+      {isPast(form.valid_from) && (
+        <Textarea label={t('compliance.thresholds.reason')} description={t('compliance.thresholds.reason_help')} value={form.reason} maxLength={350}
+          autosize minRows={2} error={errors.reason} onChange={(event) => set('reason', event.currentTarget.value)} data-test-subj="thresholds-new-reason" />
+      )}
+      {text('source_title', t('compliance.thresholds.source_title'), { maxLength: 200, required: sourceRequired })}
+      {text('source_url', t('compliance.thresholds.source_url'), { maxLength: 500, required: sourceRequired })}
+      <Textarea label={t('compliance.thresholds.notes')} value={form.notes} autosize minRows={2} error={errors.notes}
+        onChange={(event) => set('notes', event.currentTarget.value)} data-test-subj="thresholds-new-notes" />
+    </FormDrawer>
   )
 }
 
-// The legal thresholds (RegulatoryThreshold: docs/specs/amministrazione-sian-pacchetti.md §1.3,
-// §3.4, §3.5): `thresholds-table` with the version in force of each code as `thresholds-row-<code>`
-// (the other versions `thresholds-row-<code>-<id>`), value, unit, validity and source; "New
-// version" (`thresholds-new`, an EuiFlyout) for the ADMINS (can(user, 'thresholds.create'), domain
-// review A12; the PATCH of a version stays the superuser's, 'thresholds.write').
-// A policy may be stricter than these values, never looser. Owner: ADM-1.
-// Contract: { user, onSaved }
-//   it reads GET /regulatory-thresholds/ (ADMINS) through lib/api.js, with its own loading,
-//   empty and error states;
-//   onSaved()  after a new version the server accepted.
-// The content of the tab `admin-policies-tab-compliance` of AdminPoliciesPage, after the
+const EDIT_FIELDS = ['value', 'source_title', 'source_url', 'notes']
+
+// The correction of a version by the superuser (PATCH): the value only while it is not in force
+// yet (else 409 threshold_in_force), the source and the notes always; only the changed fields go.
+function EditVersionFlyout({ row, onClose }) {
+  const { t } = useTranslation()
+  const original = Object.fromEntries(EDIT_FIELDS.map((field) => [field, String(row[field] ?? '')]))
+  const [form, setForm] = useState(original)
+  const [errors, setErrors] = useState({})
+  const [error, setError] = useState('')
+  const [saving, setSaving] = useState(false)
+  const set = (field, value) => {
+    setForm((previous) => ({ ...previous, [field]: value }))
+    setErrors((previous) => ({ ...previous, [field]: undefined }))
+  }
+  const changed = EDIT_FIELDS.filter((field) => form[field].trim() !== original[field].trim())
+  const save = async () => {
+    if (saving || changed.length === 0) return
+    setSaving(true)
+    setError('')
+    try {
+      const body = Object.fromEntries(changed.map((field) => [field, field === 'value' ? apiDecimal(form.value) : form[field].trim()]))
+      await apiFetch(`/regulatory-thresholds/${row.id}/`, { method: 'PATCH', body })
+      onClose(true)
+    } catch (saveError) {
+      if (saveError?.data?.errors) setErrors(saveError.data.errors)
+      setError(complianceErrorText(t, saveError, 'compliance.thresholds.edit_failed'))
+    } finally {
+      setSaving(false)
+    }
+  }
+  return (
+    <FormDrawer
+      title={t('compliance.thresholds.edit_title', { code: t(`compliance.thresholds.codes.${row.code}`, { defaultValue: row.code }) })}
+      subtitle={t('compliance.thresholds.from', { date: formatDay(row.valid_from) })}
+      size="sm"
+      onClose={() => onClose(false)}
+      busy={saving}
+      footer={(
+        <Group justify="flex-end" gap="sm">
+          <Button variant="default" onClick={() => onClose(false)} disabled={saving} data-test-subj="thresholds-edit-cancel">{t('compliance.thresholds.cancel')}</Button>
+          <OnlineOnly>
+            <Button loading={saving} disabled={changed.length === 0} onClick={save} data-test-subj="thresholds-edit-save">{t('compliance.thresholds.save')}</Button>
+          </OnlineOnly>
+        </Group>
+      )}
+      data-test-subj="thresholds-edit-flyout"
+    >
+      <ErrorAlert error={error} data-test-subj="thresholds-edit-error" />
+      <DecimalInput label={t('compliance.thresholds.value')} value={form.value} unit={row.unit} disabled={!row.editable_value}
+        description={row.editable_value ? undefined : t('compliance.thresholds.value_locked')} error={errors.value}
+        onChange={(value) => set('value', value)} data-test-subj="thresholds-edit-value" />
+      <TextInput label={t('compliance.thresholds.source_title')} value={form.source_title} maxLength={200} error={errors.source_title}
+        onChange={(event) => set('source_title', event.currentTarget.value)} data-test-subj="thresholds-edit-source-title" />
+      <TextInput label={t('compliance.thresholds.source_url')} value={form.source_url} maxLength={500} error={errors.source_url}
+        onChange={(event) => set('source_url', event.currentTarget.value)} data-test-subj="thresholds-edit-source-url" />
+      <Textarea label={t('compliance.thresholds.notes')} value={form.notes} autosize minRows={2} error={errors.notes}
+        onChange={(event) => set('notes', event.currentTarget.value)} data-test-subj="thresholds-edit-notes" />
+    </FormDrawer>
+  )
+}
+
+// The legal thresholds: the version in force of each code (`thresholds-row-<code>`, the others
+// `thresholds-row-<code>-<id>`) with value, unit, validity and source; first the codes the law
+// names without a value we could seed (the compensation rates), "to set", with their first
+// version; "New version" (`thresholds-new`) for can(user, 'thresholds.create'). A policy may be
+// stricter than these values, never looser. A tab of AdminPoliciesPage, after the
 // CompliancePolicyPanel.
+//   onSaved()  after a new version the server accepted
 export default function ThresholdsPanel({ user, onSaved }) {
   const { t } = useTranslation()
-  const { touch } = useLayoutMode()
-  const target = touch ? TOUCH_TARGET : undefined
   const readable = can(user, 'compliance.policy')
   const writable = can(user, 'thresholds.create')
+  const correctable = can(user, 'thresholds.write')
   const [rows, setRows] = useState(null)
+  const [toSet, setToSet] = useState([])
   const [error, setError] = useState('')
-  const [adding, setAdding] = useState(false)
-  const [notice, setNotice] = useState(false)
+  const [adding, setAdding] = useState(null) // { code? }: the flyout of a new version
+  const [editing, setEditing] = useState(null)
 
   const load = useCallback(async () => {
     setError('')
     try {
       const body = await apiFetch('/regulatory-thresholds/')
       setRows(Array.isArray(body) ? body : (body?.results ?? []))
+      setToSet(body?.to_set ?? [])
     } catch (loadError) {
       setError(complianceErrorText(t, loadError, 'compliance.thresholds.load_failed'))
     }
@@ -160,83 +180,117 @@ export default function ThresholdsPanel({ user, onSaved }) {
     if (readable) load()
   }, [load, readable])
 
-  const codes = useMemo(() => [...new Set((rows || []).map((row) => row.code))], [rows])
+  const toSetCodes = useMemo(() => toSet.map((item) => item.code), [toSet])
+  const codes = useMemo(() => [...new Set([...(rows || []).map((row) => row.code), ...toSetCodes])], [rows, toSetCodes])
+  const items = useMemo(() => [
+    ...toSet.map((item) => ({ ...item, id: `to-set-${item.code}`, toSet: true })),
+    ...(rows || []),
+  ], [rows, toSet])
   if (!readable) return null
 
+  const actions = [
+    ...(writable && toSet.length > 0 ? [{
+      name: t('compliance.thresholds.set'),
+      icon: IconPlus,
+      isPrimary: true,
+      available: (row) => Boolean(row.toSet),
+      'data-test-subj': (row) => `thresholds-set-${row.code}`,
+      onClick: (row) => setAdding({ code: row.code }),
+    }] : []),
+    ...(correctable ? [{
+      name: t('compliance.thresholds.edit'),
+      icon: IconPencil,
+      isPrimary: true,
+      available: (row) => !row.toSet,
+      'data-test-subj': (row) => `thresholds-edit-${row.id}`,
+      onClick: (row) => setEditing(row),
+    }] : []),
+  ]
   const columns = [
     { field: 'code', name: t('compliance.thresholds.code'), render: (code) => t(`compliance.thresholds.codes.${code}`, { defaultValue: code }) },
-    { field: 'value', name: t('compliance.thresholds.value'), render: (value, row) => `${value} ${row.unit}` },
+    { field: 'value', name: t('compliance.thresholds.value'), align: 'right', render: (value, row) => (row.toSet ? '—' : `${value} ${row.unit}`) },
     {
       field: 'valid_from',
       name: t('compliance.thresholds.validity'),
-      render: (validFrom, row) => (row.valid_to ? `${formatDay(validFrom)} – ${formatDay(row.valid_to)}` : t('compliance.thresholds.from', { date: formatDay(validFrom) })),
+      render: (validFrom, row) => {
+        if (row.toSet) return '—'
+        return row.valid_to ? `${formatDay(validFrom)} – ${formatDay(row.valid_to)}` : t('compliance.thresholds.from', { date: formatDay(validFrom) })
+      },
     },
     {
       field: 'in_force',
       name: t('compliance.thresholds.state'),
-      render: (inForce, row) => (inForce
-        ? <EuiBadge color="success">{t('compliance.thresholds.in_force')}</EuiBadge>
-        : <EuiBadge color={row.editable_value ? 'primary' : 'hollow'}>{t(row.editable_value ? 'compliance.thresholds.future' : 'compliance.thresholds.past')}</EuiBadge>),
+      render: (inForce, row) => {
+        if (row.toSet) return <StatusBadge tone="warning" data-test-subj={`thresholds-to-set-${row.code}`}>{t('compliance.thresholds.to_set')}</StatusBadge>
+        if (inForce) return <StatusBadge tone="success">{t('compliance.thresholds.in_force')}</StatusBadge>
+        return <StatusBadge tone={row.editable_value ? 'info' : 'neutral'}>{t(row.editable_value ? 'compliance.thresholds.future' : 'compliance.thresholds.past')}</StatusBadge>
+      },
     },
     {
       field: 'source_title',
       name: t('compliance.thresholds.source'),
       render: (title, row) => (row.source_url
-        ? <EuiLink href={row.source_url} target="_blank" external data-test-subj={`thresholds-source-link-${row.id}`}>{title || row.source_url}</EuiLink>
+        ? <Anchor href={row.source_url} target="_blank" rel="noopener noreferrer" size="sm" data-test-subj={`thresholds-source-link-${row.id}`}>{title || row.source_url}</Anchor>
         : (title || '—')),
     },
   ]
 
   return (
-    <EuiPanel hasBorder data-test-subj="thresholds-panel">
-      <EuiFlexGroup alignItems="center" justifyContent="spaceBetween" responsive={false} wrap>
-        <EuiFlexItem grow={false}>
-          <EuiTitle size="s"><h2>{t('compliance.thresholds.title')}</h2></EuiTitle>
-        </EuiFlexItem>
-        {writable && (
-          <EuiFlexItem grow={false}>
+    <Paper withBorder p="md" data-test-subj="thresholds-panel">
+      <Stack gap="md">
+        <Group justify="space-between" align="flex-start">
+          <Box>
+            <Title order={2} size="h4">{t('compliance.thresholds.title')}</Title>
+            <Text size="sm" c="dimmed">{t('compliance.thresholds.description')}</Text>
+          </Box>
+          {writable && (
             <OnlineOnly>
-              <EuiButton iconType="plusInCircle" onClick={() => setAdding(true)} isDisabled={rows === null} css={target} data-test-subj="thresholds-new">
+              <Button leftSection={<IconPlus size={16} />} onClick={() => setAdding({})} disabled={rows === null} data-test-subj="thresholds-new">
                 {t('compliance.thresholds.new')}
-              </EuiButton>
+              </Button>
             </OnlineOnly>
-          </EuiFlexItem>
+          )}
+        </Group>
+        {error && (
+          <ErrorAlert error={error} data-test-subj="thresholds-error">
+            <Button mt="xs" size="xs" variant="outline" color="red" onClick={load} data-test-subj="thresholds-retry">{t('compliance.retry')}</Button>
+          </ErrorAlert>
         )}
-      </EuiFlexGroup>
-      <EuiText size="s" color="subdued"><p>{t('compliance.thresholds.description')}</p></EuiText>
-      <EuiSpacer size="m" />
-      {notice && (
-        <>
-          <EuiCallOut color="success" iconType="check" size="s" title={t('compliance.thresholds.saved')} data-test-subj="thresholds-saved" />
-          <EuiSpacer size="s" />
-        </>
-      )}
-      {error && (
-        <EuiCallOut color="danger" iconType="error" title={error} data-test-subj="thresholds-error">
-          <EuiButton size="s" onClick={load} data-test-subj="thresholds-retry">{t('compliance.retry')}</EuiButton>
-        </EuiCallOut>
-      )}
-      {!error && rows === null && <EuiLoadingSpinner size="l" data-test-subj="thresholds-loading" />}
-      {rows !== null && (
-        <EuiBasicTable
-          items={rows}
-          columns={columns}
-          rowProps={(row) => ({ 'data-test-subj': row.in_force ? `thresholds-row-${row.code}` : `thresholds-row-${row.code}-${row.id}` })}
-          noItemsMessage={t('compliance.thresholds.empty')}
-          tableCaption={t('compliance.thresholds.title')}
-          data-test-subj="thresholds-table"
-        />
-      )}
-      {adding && (
-        <NewVersionFlyout codes={codes} onClose={(saved) => {
-          setAdding(false)
+        {!error && rows === null && <Loader size="md" data-test-subj="thresholds-loading" />}
+        {rows !== null && (
+          <Box data-test-subj="thresholds-table">
+            <DataTable
+              items={items}
+              columns={columns}
+              searchable={false}
+              caption={t('compliance.thresholds.title')}
+              actions={actions.length > 0 ? actions : undefined}
+              rowProps={(row) => ({ 'data-test-subj': row.in_force || row.toSet ? `thresholds-row-${row.code}` : `thresholds-row-${row.code}-${row.id}` })}
+              noItemsMessage={t('compliance.thresholds.empty')}
+            />
+          </Box>
+        )}
+      </Stack>
+      {editing && (
+        <EditVersionFlyout row={editing} onClose={(saved) => {
+          setEditing(null)
           if (saved) {
-            setNotice(true)
+            notify.success(t('compliance.thresholds.edited'))
             load()
             onSaved?.()
           }
         }} />
       )}
-    </EuiPanel>
+      {adding && (
+        <NewVersionFlyout codes={codes} code={adding.code} sourced={toSetCodes} onClose={(saved) => {
+          setAdding(null)
+          if (saved) {
+            notify.success(t('compliance.thresholds.saved'), null, { 'data-test-subj': 'thresholds-saved' })
+            load()
+            onSaved?.()
+          }
+        }} />
+      )}
+    </Paper>
   )
 }

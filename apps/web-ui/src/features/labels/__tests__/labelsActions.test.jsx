@@ -1,0 +1,461 @@
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+const printed = vi.hoisted(() => [])
+vi.mock('../../../lib/print', () => ({ openPdf: (blob, options) => printed.push(options) }))
+// the customer pickers search the server: a button that picks the customer 7 is enough here
+vi.mock('../../../ui/CustomerPicker', () => ({
+  default: ({ onChange, 'data-test-subj': subj }) => <button type="button" data-test-subj={subj} onClick={() => onChange(7)}>pick</button>,
+}))
+
+import { renderUi } from '../../../test/renderUi'
+import ArticlesTab from '../ArticlesTab'
+import LabelsPolicyPanel from '../LabelsPolicyPanel'
+import PrintsTab from '../PrintsTab'
+import StockTab from '../StockTab'
+import TextsTab from '../TextsTab'
+
+// What the finished-product tabs do beyond their main flows: the failed reads, the empty lists, a
+// text and a template saved, an article edited, a lot of the mill recorded, a sale with its DDT,
+// the reversal of a movement, a print and its reprint. Every request is expected: an unexpected
+// one fails the test.
+const office = { id: 3, role: 'office' }
+const admin = { id: 1, role: 'admin' }
+const json = (body, status = 200) => ({ ok: status < 400, status, headers: new Headers(), json: async () => body, blob: async () => new Blob(['%PDF']) })
+const page = (results) => [200, { count: results.length, next: null, previous: null, results }]
+const FORMAT = { id: 7, code: 'BOT075', name: 'Bottiglia 0,75 L', kind: 'bottle', capacity_liters: '0.750', for_catering: false, is_active: true }
+const ARTICLE = {
+  id: 4, code: 'EVO075', name: 'Olio del Frantoio', category: 'evo', format: FORMAT, is_active: true, brand: '', ean: '',
+  storage_text: 'Conservare al fresco', fbo_mode: 'mill', claim_cold: false, claim_vintage: false, claim_acidity: false, organoleptic_terms: '',
+  claim_organic: false, organic_control_code: '', organic_logo: null, claim_dop: false, nutrition_basis: '', nutrition: {}, nutrition_exempt_reason: '',
+  template: null, warnings: [], prices: [],
+}
+const TEMPLATE = { id: 2, code: 'STD', name: 'Standard', version: 1, is_active: true, page: 'a4', width_mm: '70.0', height_mm: '50.0', margin_mm: '3.0',
+  fields: {}, supersedes_id: null, columns: 2, rows: 5, printed: false }
+const LOT = {
+  id: 11, lot_code: 'L26-0012', mill_lot: true, customer: null, operation: 'L', performed_on: '2026-11-20', category: 'evo', best_before: '2028-05-20',
+  cold_extraction: false, first_cold_pressing: false, reversed_at: null, lines: [{ format: FORMAT, units: 120, available_units: 110 }],
+  stock: [{ format: FORMAT, produced_units: 120, available_units: 110, quarantine_units: 0 }],
+}
+const MILL_TANK = { id: 5, code: 'T005', sian_code: 'S5', name: 'Botte del frantoio', retired_at: null, owners: [{ customer_id: null, customer_number: null, kg: '200.00', liters: '218.34' }] }
+const PRINT = { id: 21, printed_at: '2026-11-25T10:00:00+01:00', lot_code: 'L26-0012', article: { id: 4, code: 'EVO075' }, mode: 'full',
+  template: { id: 2, code: 'STD', version: 1 }, labels: 20, units: 20, spare: 0, print_count: 1, warnings: [] }
+let requests
+let unexpected
+
+// the API of a test: `routes` by "METHOD /path"; anything else is recorded as unexpected
+function serve(routes) {
+  requests = []
+  unexpected = []
+  vi.stubGlobal('fetch', vi.fn(async (url, options = {}) => {
+    const method = options.method || 'GET'
+    const parsed = new URL(String(url), 'http://test')
+    const path = parsed.pathname.replace(/^\/api\/v1/, '')
+    const body = options.body ? JSON.parse(options.body) : undefined
+    requests.push({ method, path, query: parsed.search, body, headers: options.headers || {} })
+    const handler = routes[`${method} ${path}`]
+    if (!handler) {
+      unexpected.push(`${method} ${path}`)
+      return json({ detail: 'not mocked' }, 404)
+    }
+    const [status, answer] = typeof handler === 'function' ? handler(body) : handler
+    return json(answer, status)
+  }))
+}
+const writes = (method, path) => requests.filter((request) => request.method === method && request.path === path)
+// the toasts on screen
+const toastTexts = () => [...document.querySelectorAll('[data-toast-color]')].map((node) => node.textContent)
+const expectToast = (text) => waitFor(() => expect(toastTexts().some((value) => value.includes(text))).toBe(true))
+const wrap = (node) => renderUi(node, { route: '/products' })
+
+beforeEach(() => {
+  printed.length = 0
+})
+afterEach(() => {
+  expect(unexpected).toEqual([])
+  vi.unstubAllGlobals()
+})
+
+describe('the failed reads and the empty lists', () => {
+  it('the articles: a failed read is an error, never an empty list', async () => {
+    serve({ 'GET /labels/articles/': [500, { detail: 'Errore del server' }], 'GET /packaging-formats/': page([FORMAT]), 'GET /labels/templates/': [200, [TEMPLATE]] })
+    wrap(<ArticlesTab user={office} />)
+    expect(await screen.findByText(/Errore del server/)).toBeInTheDocument()
+    expect(screen.queryByText('Nessun articolo.')).toBeNull()
+  })
+
+  it('the texts: a failed read is an error', async () => {
+    serve({
+      'GET /labels/category-texts/': [500, { detail: 'Errore del server' }], 'GET /labels/origin-texts/': [200, []],
+      'GET /labels/templates/': [200, []], 'GET /labels/legibility/': [200, { min_body_pt: '6.22', threshold_mm: '1.20', x_height_em: '0.5469' }],
+    })
+    wrap(<TextsTab user={office} />)
+    expect(await screen.findByTestId('label-texts-error')).toHaveTextContent('Errore del server')
+  })
+
+  it('the stock and the prints: an empty list says so', async () => {
+    serve({ 'GET /finished-goods/lots/': page([]) })
+    const { unmount } = wrap(<StockTab user={office} />)
+    expect(await screen.findByText('Nessun lotto del frantoio.')).toBeInTheDocument()
+    unmount()
+    serve({ 'GET /labels/prints/': page([]) })
+    wrap(<PrintsTab user={office} />)
+    expect(await screen.findByText('Nessuna stampa.')).toBeInTheDocument()
+  })
+
+  it('the policy: a failed read says so, with a retry', async () => {
+    let answer = [500, { detail: 'Errore del server' }]
+    serve({ 'GET /admin-policy/labels/': () => answer })
+    wrap(<LabelsPolicyPanel user={admin} onSaved={vi.fn()} />)
+    expect(await screen.findByTestId('policy-labels-error')).toHaveTextContent('Errore del server')
+    expect(screen.queryByTestId('policy-labels-save')).toBeNull()
+    answer = [200, { tmc_default_months: 18, tmc_warning_months: 24, third_party_label_mode: 'lot_only', label_quantity_min_digit_mm: null,
+      updated_at: null, updated_by_username: null }]
+    fireEvent.click(screen.getByTestId('policy-labels-retry'))
+    expect(await screen.findByTestId('policy-labels-tmc_default_months')).toHaveValue(18)
+  })
+})
+
+describe('ArticlesTab: an article edited', () => {
+  it('sends every field of the article with the change', async () => {
+    serve({
+      'GET /labels/articles/': page([ARTICLE]), 'GET /packaging-formats/': page([FORMAT]), 'GET /labels/templates/': [200, [TEMPLATE]],
+      'PATCH /labels/articles/4/': (body) => [200, { ...ARTICLE, ...body }],
+    })
+    wrap(<ArticlesTab user={office} />)
+    fireEvent.click(within(await screen.findByTestId('article-row-EVO075')).getByTestId('article-edit'))
+    const flyout = await screen.findByTestId('article-flyout')
+    fireEvent.change(within(flyout).getByTestId('article-brand'), { target: { value: 'Frantoio Rossi' } })
+    fireEvent.change(within(flyout).getByTestId('article-template'), { target: { value: '2' } })
+    fireEvent.click(within(flyout).getByTestId('article-save'))
+    await waitFor(() => expect(writes('PATCH', '/labels/articles/4/')).toHaveLength(1))
+    expect(writes('PATCH', '/labels/articles/4/')[0].body).toEqual({
+      code: 'EVO075', name: 'Olio del Frantoio', category: 'evo', format_id: 7, brand: 'Frantoio Rossi', ean: '', storage_text: 'Conservare al fresco',
+      fbo_mode: 'mill', organoleptic_terms: '', organic_control_code: '', nutrition_basis: '', nutrition: {}, nutrition_exempt_reason: '',
+      template_id: 2, is_active: true, claim_cold: false, claim_vintage: false, claim_acidity: false, claim_organic: false, claim_dop: false,
+    })
+    await expectToast('Articolo EVO075 salvato.')
+    await waitFor(() => expect(screen.queryByTestId('article-flyout')).toBeNull())
+  })
+})
+
+describe('TextsTab: a text and a template saved', () => {
+  const routes = (extra = {}) => ({
+    'GET /labels/category-texts/': [200, []], 'GET /labels/origin-texts/': [200, []], 'GET /labels/templates/': [200, []],
+    'GET /labels/legibility/': [200, { min_body_pt: '6.22', threshold_mm: '1.20', x_height_em: '0.5469' }],
+    ...extra,
+  })
+
+  it('records an origin text with its source', async () => {
+    serve(routes({ 'POST /labels/origin-texts/': (body) => [201, { id: 3, verified: false, ...body }] }))
+    wrap(<TextsTab user={office} />)
+    fireEvent.click(await screen.findByTestId('label-text-new-origin'))
+    const flyout = await screen.findByTestId('label-text-flyout')
+    expect(within(flyout).getByTestId('label-text-save')).toBeDisabled()
+    fireEvent.change(within(flyout).getByTestId('label-text-code'), { target: { value: '5' } })
+    fireEvent.change(within(flyout).getByTestId('label-text-text'), { target: { value: ' Miscela di oli di oliva originari dell\'Unione europea ' } })
+    fireEvent.change(within(flyout).getByTestId('label-text-source'), { target: { value: 'Reg. UE 2022/2104' } })
+    fireEvent.click(within(flyout).getByTestId('label-text-save'))
+    await waitFor(() => expect(writes('POST', '/labels/origin-texts/')).toHaveLength(1))
+    expect(writes('POST', '/labels/origin-texts/')[0].body).toEqual({
+      text: 'Miscela di oli di oliva originari dell\'Unione europea', source: 'Reg. UE 2022/2104', is_active: true, origin_code: '5',
+    })
+    await expectToast('Testo salvato.')
+  })
+
+  it('records a template with its size and the panel of each field', async () => {
+    serve(routes({ 'POST /labels/templates/': (body) => [201, { id: 5, version: 1, ...body }] }))
+    wrap(<TextsTab user={office} />)
+    fireEvent.click(await screen.findByTestId('label-template-new'))
+    const flyout = await screen.findByTestId('label-template-flyout')
+    fireEvent.change(within(flyout).getByTestId('label-template-code'), { target: { value: 'rot' } })
+    fireEvent.change(within(flyout).getByTestId('label-template-name'), { target: { value: 'Rotolo piccolo' } })
+    fireEvent.change(within(flyout).getByTestId('label-template-page'), { target: { value: 'roll' } })
+    fireEvent.change(within(flyout).getByTestId('label-template-width_mm'), { target: { value: '60,5' } })
+    fireEvent.change(within(flyout).getByTestId('label-template-field-lot-size'), { target: { value: '8' } })
+    fireEvent.change(within(flyout).getByTestId('label-template-field-ean-panel'), { target: { value: 'front' } })
+    fireEvent.click(within(flyout).getByTestId('label-template-save'))
+    await waitFor(() => expect(writes('POST', '/labels/templates/')).toHaveLength(1))
+    const { body } = writes('POST', '/labels/templates/')[0]
+    expect(body).toMatchObject({ code: 'ROT', name: 'Rotolo piccolo', page: 'roll', width_mm: '60.5', height_mm: '50.0', margin_mm: '3.0' })
+    expect(body.fields).toMatchObject({
+      name: { panel: 'front' }, origin: { panel: 'front' }, lot: { panel: 'back', size_pt: '8' }, ean: { panel: 'front' }, storage: { panel: 'back' },
+    })
+    expect(Object.keys(body.fields)).toHaveLength(15)
+    await expectToast('Modello ROT v1 salvato.')
+  })
+})
+
+describe('StockTab: the lots of the mill', () => {
+  it('records a lot from the oil of the mill with the TMC proposed', async () => {
+    let lots = []
+    serve({
+      'GET /finished-goods/lots/': () => page(lots),
+      'GET /storage-tanks/': page([MILL_TANK]),
+      'GET /packaging-formats/': page([FORMAT]),
+      'GET /labels/tmc-proposal/': [200, { best_before: '2028-05-20', months: 18 }],
+      'POST /finished-goods/lots/': () => {
+        lots = [{ ...LOT, lot_code: 'L26-0013', id: 12 }]
+        return [201, { lot_code: 'L26-0013', run: { ...LOT, id: 12, lot_code: 'L26-0013' }, warnings: [] }]
+      },
+    })
+    wrap(<StockTab user={office} />)
+    await screen.findByText('Nessun lotto del frantoio.')
+    fireEvent.click(screen.getByTestId('fg-lot-new'))
+    const flyout = await screen.findByTestId('mill-lot-flyout')
+    await waitFor(() => expect(within(flyout).getByTestId('mill-lot-best-before')).toHaveValue('2028-05-20'))
+    await waitFor(() => expect(within(flyout).getByTestId('mill-lot-tank').querySelectorAll('option').length).toBeGreaterThan(0))
+    fireEvent.change(within(flyout).getByTestId('mill-lot-tank'), { target: { value: '5' } })
+    fireEvent.change(within(flyout).getByTestId('mill-lot-kg'), { target: { value: '82,44' } })
+    fireEvent.change(await within(flyout).findByTestId('mill-lot-units-BOT075'), { target: { value: '120' } })
+    expect(within(flyout).getByTestId('mill-lot-liters')).toHaveTextContent(/90,00 L/)
+    fireEvent.click(within(flyout).getByTestId('mill-lot-save'))
+    await waitFor(() => expect(writes('POST', '/finished-goods/lots/')).toHaveLength(1))
+    expect(writes('POST', '/finished-goods/lots/')[0].body).toEqual({
+      tank_id: 5, bulk_kg: '82.44', category: 'evo', labelled: true, best_before: '2028-05-20', harvest_campaign: '',
+      lines: [{ format_id: 7, units: 120 }], acknowledge: [],
+    })
+    expect(writes('POST', '/finished-goods/lots/')[0].headers['Idempotency-Key']).toMatch(/^[0-9a-f-]{36}$/)
+    await expectToast('Lotto L26-0013 registrato.')
+    expect(await screen.findByTestId('fg-lot-row-L26-0013')).toBeInTheDocument()
+    expect(screen.queryByTestId('mill-lot-flyout')).toBeNull()
+  })
+
+  it('sells a lot with a DDT to the customer chosen', async () => {
+    serve({
+      'GET /finished-goods/lots/': page([LOT]), 'GET /storage-tanks/': page([]),
+      'POST /finished-goods/sales/': [201, { note: { id: 8, label: '13/2026', year: 2026, number: 13 } }],
+    })
+    wrap(<StockTab user={office} />)
+    fireEvent.click(within(await screen.findByTestId('fg-lot-row-L26-0012')).getByTestId('fg-lot-move'))
+    const flyout = await screen.findByTestId('fg-movement-flyout')
+    fireEvent.change(within(flyout).getByTestId('fg-movement-kind'), { target: { value: 'sale' } })
+    fireEvent.change(within(flyout).getByTestId('fg-movement-units'), { target: { value: '5' } })
+    expect(within(flyout).getByTestId('fg-movement-save')).toBeDisabled() // the buyer first
+    fireEvent.click(within(flyout).getByTestId('fg-movement-customer'))
+    fireEvent.click(within(flyout).getByTestId('fg-movement-save'))
+    await waitFor(() => expect(writes('POST', '/finished-goods/sales/')).toHaveLength(1))
+    expect(writes('POST', '/finished-goods/sales/')[0].body).toEqual({ customer_id: 7, lines: [{ run_id: 11, format_id: 7, units: 5 }] })
+    await expectToast('DDT 13/2026 emesso.')
+  })
+
+  it('names every kind of movement, the restock of a return too', async () => {
+    const movement = (id, kind, direction, quarantine = false) => ({ id, occurred_at: '2026-11-25T10:00:00+01:00', kind, format: FORMAT, units: 2,
+      direction, liters: '1.50', tank: null, kg: null, delivery_note: null, quarantine, reversed: false, reversible: false })
+    serve({
+      'GET /finished-goods/lots/': page([LOT]),
+      'GET /finished-goods/movements/': page([movement(5, 'return', 1, true), movement(6, 'restock', -1, true), movement(7, 'restock', 1)]),
+    })
+    wrap(<StockTab user={office} />)
+    fireEvent.click(within(await screen.findByTestId('fg-lot-row-L26-0012')).getByTestId('fg-lot-history'))
+    const history = await screen.findByTestId('fg-movements-L26-0012')
+    expect(await within(history).findByTestId('fg-movement-row-6')).toHaveTextContent('Rimesso in vendita')
+    expect(within(history).getByTestId('fg-movement-row-7')).toHaveTextContent('Rimesso in vendita')
+    expect(history).not.toHaveTextContent('restock')
+  })
+
+  it('labels, signs and reverses a lot of the mill bottled without labels (L1)', async () => {
+    const L1 = { ...LOT, operation: 'L1', labelled: false, labelled_at: null, labellable: true, sign_available: true, reversible: true }
+    let lot = L1
+    serve({
+      'GET /finished-goods/lots/': () => page([lot]),
+      'GET /admin-policy/bottling/': [200, { sian_reg_days: 6 }],
+      'POST /bottling/runs/11/labelled/': () => {
+        lot = { ...L1, labelled_at: '2026-11-25T10:00:00+01:00', labellable: false, sign_available: false }
+        return [200, { run: lot, warnings: [] }]
+      },
+      'GET /bottling/runs/11/sign/': [200, {}],
+      'POST /bottling/runs/11/reverse/': [409, { detail: 'Il lotto ha movimenti del magazzino: stornali prima.', code: 'lot_has_movements' }],
+    })
+    wrap(<StockTab user={admin} />)
+    const row = await screen.findByTestId('fg-lot-row-L26-0012')
+    fireEvent.click(within(row).getByTestId('data-table-row-menu'))
+    fireEvent.click(screen.getByTestId('fg-lot-sign'))
+    await waitFor(() => expect(printed).toEqual([{ filename: 'cartello-L26-0012.pdf' }]))
+
+    fireEvent.click(within(row).getByTestId('data-table-row-menu'))
+    fireEvent.click(screen.getByTestId('fg-lot-reverse'))
+    const reverse = await screen.findByTestId('fg-lot-reverse-modal')
+    fireEvent.change(within(reverse).getByTestId('fg-lot-reverse-reason'), { target: { value: 'Lotto registrato due volte' } })
+    fireEvent.click(within(reverse).getByTestId('fg-lot-reverse-confirm'))
+    expect(await within(reverse).findByTestId('fg-lot-reverse-error')).toHaveTextContent('Il lotto ha movimenti del magazzino: stornali prima.')
+    expect(writes('POST', '/bottling/runs/11/reverse/')[0].body).toEqual({ reason: 'Lotto registrato due volte' })
+    fireEvent.click(within(reverse).getByTestId('fg-lot-reverse-cancel'))
+    await waitFor(() => expect(screen.queryByTestId('fg-lot-reverse-modal')).toBeNull())
+
+    fireEvent.click(within(row).getByTestId('data-table-row-menu'))
+    fireEvent.click(screen.getByTestId('fg-lot-labelled'))
+    const modal = await screen.findByTestId('bottling-run-labelled-modal')
+    fireEvent.click(within(modal).getByTestId('bottling-run-labelled-confirm'))
+    await waitFor(() => expect(writes('POST', '/bottling/runs/11/labelled/')).toHaveLength(1))
+    expect(writes('POST', '/bottling/runs/11/labelled/')[0].headers['Idempotency-Key']).toMatch(/^[0-9a-f-]{36}$/)
+    await expectToast('Etichettatura del lotto L26-0012 registrata.')
+    expect(await within(await screen.findByTestId('fg-lot-row-L26-0012')).findByTestId('fg-lot-labelled-on')).toHaveTextContent(/25\/11/)
+  })
+
+  it('offers nothing of the kind to the viewer, nor on a labelled lot', async () => {
+    serve({ 'GET /finished-goods/lots/': page([{ ...LOT, labellable: false, sign_available: false, reversible: true }]) })
+    wrap(<StockTab user={office} />)
+    const row = await screen.findByTestId('fg-lot-row-L26-0012')
+    expect(within(row).queryByTestId('data-table-row-menu')).toBeNull() // the office does not reverse (stock_adjustment_roles: admins)
+  })
+
+  it('marks a lot awaiting classification, never sold nor given away', async () => {
+    const PENDING = { ...LOT, category: 'pending' }
+    serve({
+      'GET /finished-goods/lots/': page([PENDING, { ...LOT, id: 12, lot_code: 'L26-0013' }]), 'GET /storage-tanks/': page([]),
+      'POST /finished-goods/movements/': [201, { movement: { id: 3 }, warnings: [] }],
+    })
+    wrap(<StockTab user={office} />)
+    const row = await screen.findByTestId('fg-lot-row-L26-0012')
+    expect(within(row).getByTestId('fg-lot-unclassified')).toHaveTextContent('In attesa di classificazione')
+    expect(within(screen.getByTestId('fg-lot-row-L26-0013')).queryByTestId('fg-lot-unclassified')).toBeNull()
+    fireEvent.click(within(row).getByTestId('fg-lot-move'))
+    const flyout = await screen.findByTestId('fg-movement-flyout')
+    const kind = within(flyout).getByTestId('fg-movement-kind')
+    expect(within(kind).getAllByRole('option').map((option) => option.value)).toEqual(['shop_transfer', 'emptying', 'breakage', 'return'])
+    expect(kind).toHaveValue('shop_transfer')
+    fireEvent.change(within(flyout).getByTestId('fg-movement-units'), { target: { value: '4' } })
+    fireEvent.click(within(flyout).getByTestId('fg-movement-save'))
+    await waitFor(() => expect(writes('POST', '/finished-goods/movements/')).toHaveLength(1))
+    expect(writes('POST', '/finished-goods/movements/')[0].body).toMatchObject({ run_id: 11, kind: 'shop_transfer', units: 4 })
+  })
+
+  it('says which lot the server refuses to sell while awaiting classification', async () => {
+    serve({
+      'GET /finished-goods/lots/': page([LOT]), 'GET /storage-tanks/': page([]),
+      'POST /finished-goods/movements/': [409, { detail: 'Il lotto L26-0012 è in attesa di classificazione: non si vende.', code: 'category_unclassified_sale',
+        run_id: 11, lot_code: 'L26-0012', category: 'pending', index: 0 }],
+    })
+    wrap(<StockTab user={office} />)
+    fireEvent.click(within(await screen.findByTestId('fg-lot-row-L26-0012')).getByTestId('fg-lot-move'))
+    const flyout = await screen.findByTestId('fg-movement-flyout')
+    fireEvent.change(within(flyout).getByTestId('fg-movement-units'), { target: { value: '2' } })
+    fireEvent.click(within(flyout).getByTestId('fg-movement-save'))
+    expect(await within(flyout).findByTestId('fg-movement-error'))
+      .toHaveTextContent('Il lotto L26-0012 è in attesa di classificazione: non si vende né si regala finché non è classificato.')
+  })
+
+  it('tells the warnings of the DDT of a sale', async () => {
+    serve({
+      'GET /finished-goods/lots/': page([LOT]), 'GET /storage-tanks/': page([]),
+      'POST /finished-goods/sales/': [201, { note: { id: 8, label: '13/2026', year: 2026, number: 13 }, warnings: [{ code: 'recipient_address_missing', severity: 'warning' }] }],
+    })
+    wrap(<StockTab user={office} />)
+    fireEvent.click(within(await screen.findByTestId('fg-lot-row-L26-0012')).getByTestId('fg-lot-move'))
+    const flyout = await screen.findByTestId('fg-movement-flyout')
+    fireEvent.change(within(flyout).getByTestId('fg-movement-kind'), { target: { value: 'sale' } })
+    fireEvent.change(within(flyout).getByTestId('fg-movement-units'), { target: { value: '5' } })
+    fireEvent.click(within(flyout).getByTestId('fg-movement-customer'))
+    fireEvent.click(within(flyout).getByTestId('fg-movement-save'))
+    await expectToast('DDT 13/2026 emesso.')
+    await expectToast('Il cliente non ha un indirizzo: il DDT lo riporta vuoto.')
+  })
+
+  it('reverses a movement of a lot with its reason', async () => {
+    const MOVEMENT = { id: 3, occurred_at: '2026-11-25T10:00:00+01:00', kind: 'gift', format: FORMAT, units: 10, direction: -1, liters: '7.50',
+      tank: null, kg: null, delivery_note: null, quarantine: false, reversed: false, reversible: true }
+    serve({
+      'GET /finished-goods/lots/': page([LOT]), 'GET /finished-goods/movements/': page([MOVEMENT]),
+      'POST /finished-goods/movements/3/reverse/': [200, { movement: { ...MOVEMENT, id: 4, kind: 'reversal' } }],
+    })
+    wrap(<StockTab user={admin} />)
+    fireEvent.click(within(await screen.findByTestId('fg-lot-row-L26-0012')).getByTestId('fg-lot-history'))
+    const history = await screen.findByTestId('fg-movements-L26-0012')
+    fireEvent.click(within(await within(history).findByTestId('fg-movement-row-3')).getByTestId('fg-movement-reverse'))
+    fireEvent.change(await screen.findByTestId('fg-movement-reverse-reason'), { target: { value: 'Omaggio registrato due volte' } })
+    fireEvent.click(screen.getByTestId('fg-movement-reverse-confirm'))
+    await waitFor(() => expect(writes('POST', '/finished-goods/movements/3/reverse/')).toHaveLength(1))
+    expect(writes('POST', '/finished-goods/movements/3/reverse/')[0].body).toEqual({ reason: 'Omaggio registrato due volte' })
+    await expectToast('Movimento stornato.')
+  })
+})
+
+describe('PrintsTab: a print and its reprint', () => {
+  const PREVIEW = { content: { mode: 'full', lot_code: 'L26-0012', panels: { front: [{ field: 'lot', lines: ['L26-0012'], size_pt: '7.0', bold: false }], back: [] } },
+    warnings: [], counts: { units: 20, spare: 2, labels: 22, grid: [2, 5] } }
+
+  it('freezes the print with its key, opens the PDF and lists it', async () => {
+    let prints = []
+    serve({
+      'GET /labels/prints/': () => page(prints), 'GET /bottling/lots/': page([LOT]), 'GET /labels/articles/': page([ARTICLE]), 'GET /labels/templates/': [200, [TEMPLATE]],
+      'POST /labels/preview/': [200, PREVIEW],
+      'POST /labels/prints/': () => {
+        prints = [PRINT]
+        return [201, { print: PRINT, warnings: [] }]
+      },
+      'POST /labels/prints/21/pdf/': [200, {}],
+    })
+    wrap(<PrintsTab user={office} />)
+    await screen.findByText('Nessuna stampa.')
+    fireEvent.click(screen.getByTestId('label-print-new'))
+    const flyout = await screen.findByTestId('label-print-flyout')
+    await waitFor(() => expect(within(flyout).getByTestId('label-print-lot').querySelectorAll('option').length).toBeGreaterThan(0))
+    fireEvent.change(within(flyout).getByTestId('label-print-lot'), { target: { value: '11' } })
+    fireEvent.change(within(flyout).getByTestId('label-print-article'), { target: { value: '4' } })
+    fireEvent.change(within(flyout).getByTestId('label-print-template'), { target: { value: '2' } })
+    fireEvent.change(within(flyout).getByTestId('label-print-units'), { target: { value: '20' } })
+    fireEvent.change(within(flyout).getByTestId('label-print-spare'), { target: { value: '2' } })
+    fireEvent.click(within(flyout).getByTestId('label-print-preview'))
+    expect(await within(flyout).findByTestId('label-print-counts')).toHaveTextContent('22 etichette, 2 × 5 per foglio.')
+    fireEvent.click(within(flyout).getByTestId('label-print-save'))
+    await waitFor(() => expect(writes('POST', '/labels/prints/')).toHaveLength(1))
+    const [sent] = writes('POST', '/labels/prints/')
+    expect(sent.body).toEqual({ run_id: 11, template_id: 2, best_before_style: 'day', spare: 2, article_id: 4, units: 20 })
+    expect(sent.headers['Idempotency-Key']).toMatch(/^[0-9a-f-]{36}$/)
+    await waitFor(() => expect(printed).toEqual([{ filename: 'etichette-L26-0012-21.pdf' }]))
+    await expectToast('Etichette del lotto L26-0012 stampate.')
+    expect(await screen.findByTestId('label-print-row-21')).toHaveTextContent('L26-0012')
+    expect(screen.queryByTestId('label-print-flyout')).toBeNull()
+  })
+
+  it("proposes the article's template", async () => {
+    serve({
+      'GET /labels/prints/': page([]), 'GET /bottling/lots/': page([LOT]), 'GET /labels/templates/': [200, [TEMPLATE, { ...TEMPLATE, id: 3, code: 'ROT' }]],
+      'GET /labels/articles/': page([{ ...ARTICLE, template: { id: 3, code: 'ROT', version: 1 } }]),
+      'POST /labels/preview/': [200, PREVIEW],
+    })
+    wrap(<PrintsTab user={office} />)
+    fireEvent.click(await screen.findByTestId('label-print-new'))
+    const flyout = await screen.findByTestId('label-print-flyout')
+    await waitFor(() => expect(within(flyout).getByTestId('label-print-lot').querySelectorAll('option').length).toBeGreaterThan(1))
+    fireEvent.change(within(flyout).getByTestId('label-print-lot'), { target: { value: '11' } })
+    expect(within(flyout).getByTestId('label-print-template')).toHaveValue('')
+    fireEvent.change(within(flyout).getByTestId('label-print-article'), { target: { value: '4' } })
+    expect(within(flyout).getByTestId('label-print-template')).toHaveValue('3')
+    fireEvent.click(within(flyout).getByTestId('label-print-preview'))
+    await within(flyout).findByTestId('label-print-counts')
+    expect(writes('POST', '/labels/preview/')[0].body).toMatchObject({ run_id: 11, article_id: 4, template_id: 3 })
+    // a template chosen by hand stays
+    fireEvent.change(within(flyout).getByTestId('label-print-template'), { target: { value: '2' } })
+    fireEvent.change(within(flyout).getByTestId('label-print-article'), { target: { value: '' } })
+    fireEvent.change(within(flyout).getByTestId('label-print-article'), { target: { value: '4' } })
+    expect(within(flyout).getByTestId('label-print-template')).toHaveValue('2')
+  })
+
+  it('never prints on Enter before the preview', async () => {
+    serve({
+      'GET /labels/prints/': page([]), 'GET /bottling/lots/': page([LOT]), 'GET /labels/articles/': page([ARTICLE]), 'GET /labels/templates/': [200, [TEMPLATE]],
+      'POST /labels/preview/': [200, PREVIEW],
+    })
+    wrap(<PrintsTab user={office} />)
+    fireEvent.click(await screen.findByTestId('label-print-new'))
+    const flyout = await screen.findByTestId('label-print-flyout')
+    await waitFor(() => expect(within(flyout).getByTestId('label-print-lot').querySelectorAll('option').length).toBeGreaterThan(1))
+    fireEvent.change(within(flyout).getByTestId('label-print-lot'), { target: { value: '11' } })
+    fireEvent.change(within(flyout).getByTestId('label-print-template'), { target: { value: '2' } })
+    // Enter in a field submits the drawer's form
+    fireEvent.submit(within(flyout).getByTestId('label-print-units').closest('form'))
+    fireEvent.click(within(flyout).getByTestId('label-print-preview'))
+    await within(flyout).findByTestId('label-print-counts')
+    expect(writes('POST', '/labels/prints/')).toHaveLength(0)
+  })
+
+  it('reprints the frozen snapshot from its row', async () => {
+    serve({ 'GET /labels/prints/': page([PRINT]), 'POST /labels/prints/21/pdf/': [200, {}] })
+    wrap(<PrintsTab user={office} />)
+    fireEvent.click(within(await screen.findByTestId('label-print-row-21')).getByTestId('label-print-reprint'))
+    await waitFor(() => expect(printed).toEqual([{ filename: 'etichette-L26-0012-21.pdf' }]))
+    expect(writes('POST', '/labels/prints/21/pdf/')).toHaveLength(1)
+  })
+})

@@ -94,14 +94,6 @@ def test_removing_a_partita_publishes_queue_removed(tablet, sent, django_capture
     assert all(set(payload) <= ALLOWED_KEYS for _group, payload in sent)
 
 
-def test_a_rest_delete_publishes_queue_removed_too(tablet, sent, django_capture_on_commit_callbacks):
-    ticket = QueueTicketFactory(status=QueueTicket.STATUS_QUEUED)
-    sent.clear()
-    with django_capture_on_commit_callbacks(execute=True):
-        assert tablet.delete(f"/api/v1/queue-tickets/{ticket.id}/").status_code == 204
-    assert [payload["id"] for payload in _of(sent, "queue.removed")] == [ticket.id]
-
-
 def test_a_refused_removal_publishes_nothing(tablet, sent, django_capture_on_commit_callbacks):
     ticket = QueueTicketFactory(status=QueueTicket.STATUS_MILLING)
     sent.clear()

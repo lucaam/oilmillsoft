@@ -1,6 +1,6 @@
-"""WP-NOT, the push of the office's events (push_notifications.send_staff_push, through
-services.staff_alerts.publish; docs/specs/amministrazione-sian-pacchetti.md §7.3, §7.6 NOT-P03,
-payments §4.1 AC-42 and AC-43). No push service is ever reached: pywebpush.webpush is mocked."""
+"""The push of the office's events (push_notifications.send_staff_push, through
+services.staff_alerts.publish): only the STAFF who chose the event, generic texts, ids and counts.
+No push service is ever reached: pywebpush.webpush is mocked."""
 
 import json
 
@@ -9,7 +9,8 @@ import pytest
 from oilmill import notification_prefs, push_notifications
 from oilmill.models import PushSubscription, UserProfile
 from oilmill.services import staff_alerts
-from oilmill.tests.factories import AdminPolicyFactory, UserFactory
+from oilmill.tests import push_helpers
+from oilmill.tests.factories import AdminPolicyFactory
 
 pytestmark = pytest.mark.django_db
 
@@ -20,37 +21,24 @@ EVENT = "oil_correction.requested"
 @pytest.fixture
 def webpush(monkeypatch):
     """The push service, mocked: the (endpoint, message) of every push sent."""
-    import pywebpush
-
-    sent = []
-
-    def fake(subscription_info, data, **kwargs):
-        sent.append((subscription_info["endpoint"], json.loads(data)))
-
-    monkeypatch.setenv("OILMILL_VAPID_PRIVATE_KEY", "test-key")
-    monkeypatch.setattr(pywebpush, "webpush", fake)
-    return sent
+    return push_helpers.install(monkeypatch).sent
 
 
-def _subscribed(name, role, preferences=None, *, active=True):
-    user = UserFactory(username=name, role=role)
-    if preferences is not None:
-        UserProfile.objects.filter(user=user).update(notification_preferences=preferences)
-    if not active:
-        type(user).objects.filter(pk=user.pk).update(is_active=False)
-    PushSubscription.objects.create(user=user, endpoint=f"https://push.example.com/{name}", p256dh="k", auth="a")
-    return user
+_subscribed = push_helpers.subscribed
 
 
 def _subscriptions():
-    """An office and an admin with the preference, an office without it, a forklift and a
-    tablet that chose it anyway, and a disabled office account."""
+    """An office and an admin with the preference, an office without it, a forklift, a tablet
+    and a viewer that chose it anyway, a disabled office account and an office whose profile is
+    disabled."""
     _subscribed("office-yes", R.ROLE_OFFICE, [EVENT])
     _subscribed("admin-yes", R.ROLE_ADMIN, notification_prefs.NOTIFICATION_TYPES)
     _subscribed("office-no", R.ROLE_OFFICE, ["queue.updated"])
     _subscribed("forklift", R.ROLE_FORKLIFT, [EVENT, "weighing.created"])
     _subscribed("tablet", R.ROLE_TABLET, [EVENT])
+    _subscribed("viewer", R.ROLE_VIEWER, notification_prefs.NOTIFICATION_TYPES)
     _subscribed("office-off", R.ROLE_OFFICE, [EVENT], active=False)
+    _subscribed("office-profile-off", R.ROLE_OFFICE, [EVENT], profile_active=False)
 
 
 def _endpoints(webpush):
@@ -111,14 +99,15 @@ def test_the_actor_gets_no_push_of_its_own_action(webpush):
     assert _endpoints(webpush) == ["office-other"]
 
 
-def test_the_operational_push_never_sends_an_office_event_to_everyone(webpush):
+def test_the_operational_push_never_sends_an_office_event(webpush):
     _subscriptions()
     push_notifications.send_push_event({"event": EVENT, "id": 5})
     push_notifications.send_push_event({"event": "credit.overdue", "count": 3})
     assert webpush == []
-    # the operational events go on as before: every subscription
-    push_notifications.send_push_event({"event": "customer.created", "id": 7, "customer_number": "C0001"})
-    assert len(webpush) == PushSubscription.objects.count()
+    # an operational event reaches only who chose it: of these, the admin and the forklift (the
+    # viewer chose it too, and gets nothing)
+    push_notifications.send_push_event({"event": "weighing.created", "id": 7, "customer_number": "C0001"})
+    assert _endpoints(webpush) == ["admin-yes", "forklift"]
 
 
 def test_an_event_that_is_not_an_office_one_or_no_key_sends_nothing(webpush, monkeypatch):
@@ -130,17 +119,9 @@ def test_an_event_that_is_not_an_office_one_or_no_key_sends_nothing(webpush, mon
 
 
 def test_a_gone_subscription_is_deleted(monkeypatch):
-    import pywebpush
-
-    class Gone:
-        status_code = 410
-
-    def fake(subscription_info, data, **kwargs):
-        raise pywebpush.WebPushException("gone", response=Gone())
-
-    monkeypatch.setenv("OILMILL_VAPID_PRIVATE_KEY", "test-key")
-    monkeypatch.setattr(pywebpush, "webpush", fake)
-    _subscribed("office-yes", R.ROLE_OFFICE, [EVENT])
+    service = push_helpers.install(monkeypatch)
+    user = _subscribed("office-yes", R.ROLE_OFFICE, [EVENT])
+    service.answers[push_helpers.subscription_of(user).endpoint] = push_helpers.refused(410)
     assert push_notifications.send_staff_push({"event": EVENT, "id": 1}) == 0
     assert not PushSubscription.objects.exists()
 

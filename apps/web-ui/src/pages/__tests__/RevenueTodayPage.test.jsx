@@ -1,19 +1,14 @@
-import { configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { EuiProvider } from '@elastic/eui'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-configure({ asyncUtilTimeout: 10_000 })
-
-const toasts = []
-vi.mock('../../notifications/NotificationProvider', () => ({
-  useNotificationContext: () => ({ addToast: (toast) => toasts.push(toast) }),
-}))
-// the F3 slot stays mounted in the customer's details, with the row's partita lines
+// the partita lines stay mounted in the customer's details, with the row's lines
 const { partitaLines } = vi.hoisted(() => ({ partitaLines: vi.fn(() => null) }))
 vi.mock('../../features/pricing/RevenuePartitaLines', () => ({ default: partitaLines }))
 
+import { notifications } from '@mantine/notifications'
 import RevenueTodayPage, { periodRange, revenueRow, shiftDay } from '../RevenueTodayPage'
+import UiProvider from '../../ui/UiProvider'
 
 const MARIO = {
   customer_id: 1,
@@ -41,7 +36,8 @@ const ANNA = {
 
 let fetchMock
 beforeEach(() => {
-  toasts.length = 0
+  // the toasts of the earlier tests: Mantine keeps them in one store
+  notifications.clean()
   partitaLines.mockClear()
   fetchMock = vi.fn(async (url, options = {}) => {
     if (options.method === 'PATCH') return { ok: true, status: 200, json: async () => ({ ...MARIO }) }
@@ -51,11 +47,11 @@ beforeEach(() => {
 })
 
 const renderPage = (role = 'admin', entry = '/revenue_today?date_from=2026-11-13&date_to=2026-11-13') => render(
-  <EuiProvider colorMode="light">
+  <UiProvider env="test">
     <MemoryRouter initialEntries={[entry]}>
       <RevenueTodayPage user={{ role, username: `e2e.${role}` }} />
     </MemoryRouter>
-  </EuiProvider>,
+  </UiProvider>,
 )
 
 describe('revenue rows and periods', () => {
@@ -84,7 +80,7 @@ describe('revenue rows and periods', () => {
   })
 })
 
-describe('RevenueTodayPage', { timeout: 20_000 }, () => {
+describe('RevenueTodayPage', () => {
   it('asks the server for the period in the address and formats the API strings', async () => {
     renderPage()
     const row = await screen.findByTestId('revenue-row-C0001')
@@ -93,9 +89,16 @@ describe('RevenueTodayPage', { timeout: 20_000 }, () => {
     expect(row).toHaveTextContent('0,15 €/kg')
     expect(row).toHaveTextContent('74,97 €')
     expect(screen.getByTestId('revenue-stat-total')).toHaveTextContent('74,97 €')
-    // the details start open (grouped weighings), with the F3 slot under the weighings
+    // the details start open (grouped weighings), with the partita lines under the weighings
     expect(screen.getAllByTestId('revenue-details-panel')).toHaveLength(2)
     expect(partitaLines.mock.calls.some(([props]) => props.lines === MARIO.partita_lines)).toBe(true)
+  })
+
+  it('is titled as its menu entry, the period and its totals in the line under it', async () => {
+    renderPage()
+    await screen.findByTestId('revenue-row-C0001')
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(/^Ricavi di oggi$/)
+    expect(screen.getByTestId('page-description')).toHaveTextContent('Ricavi stimati — 13/11/2026 · 2 clienti, 697,8 kg')
   })
 
   it('a period preset reloads the revenue of that period', async () => {
@@ -151,7 +154,7 @@ describe('RevenueTodayPage', { timeout: 20_000 }, () => {
     expect(within(blocked).getByTestId('revenue-price-blocked-weighings')).toHaveTextContent('Pesate: 1, 2')
     // the modal stays, nothing was repriced, and no success toast
     expect(screen.getByTestId('revenue-price-modal')).toBeInTheDocument()
-    expect(toasts).toEqual([])
+    expect(screen.queryByTestId('toast')).toBeNull()
     expect(fetchMock.mock.calls.filter(([url]) => String(url).includes('/queue-tickets/'))).toHaveLength(1)
   })
 

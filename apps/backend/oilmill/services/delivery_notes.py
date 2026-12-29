@@ -1,49 +1,12 @@
-"""Delivery notes (DDT) giving a customer's oil back, packaged by lot or bulk (ADM-3, wave F;
-docs/specs/amministrazione-sian-pacchetti.md §8.3; domain opinion docs/specs/amministrazione-
-parere-ondata-f.md §1, decisions 6-8 and 10; DPR 472/1996 art. 1 c. 3, DPR 441/1997 art. 1).
-
-- **Issue** (``issue``): lines ``packaged`` (``run_id``, ``format_id``, ``units``; the litres
-  from the format) or ``bulk`` (``movement_id`` of a ``return_bulk`` of the customer, with its
-  kg). Every line is the customer's (400 ``ddt_customer_mismatch``); the units within the lot's
-  balance per format (409 ``ddt_exceeds_lot {run_id, format_id, available_units}``); a reversed
-  lot 409 ``lot_reversed``; a bulk movement in another issued DDT 409 ``movement_in_ddt``, and a
-  DDT dated before its withdrawal 400 ``ddt_before_withdrawal``. A lot's goods are described
-  with the guide's wording of its category, organic and "atto a divenire DOP/IGP <name>".
-- **Sender and recipient**: "Mittente (frantoio)" from the mill's legal data
-  (``AppConfiguration``: without the name, the registered office or the VAT number 409
-  ``mill_data_missing``) and "Destinatario (proprietario dell'olio)": a return, not a sale. The
-  reason (``causale``) is the request's or the default "Restituzione olio ottenuto da
-  lavorazione conto terzi", "… in conto deposito" for the oil of a deposit (T0B: every DDT of
-  this wave). Sender, recipient, carrier and the lines' descriptions are frozen in ``snapshot``
-  at the issue: a reprint never changes when an address changes later. Without the plant's
-  address the place of departure is the registered office: the issue warns
-  ``plant_address_missing`` (info), right only if the plant is there.
-- **Date and number**: ``issued_on`` today by default, never in the future; a past date needs a
-  ``backdate_reason`` (400 ``backdate_reason_required``) and warns ``ddt_backdated {days}``;
-  never before a lot's bottling day. The number is ``numbering.allocate("ddt:<year>")`` of the
-  year of ``issued_on``, taken last; then a date earlier than the previous DDT of that year is a
-  409 ``ddt_date_before_previous`` (numbers and dates stay in step, also across the new year:
-  the counter row serialises the issues of a year, so the check sees every earlier one).
-- **Immutable**: a DDT is never edited; a mistake is voided (ADMINS, with a reason; the number is
-  never reused) and a new one issued. Voiding reopens the requests its lots had closed.
-- **Copies**: two pages, "Copia frantoio" and "Copia cliente"; a third "Copia vettore" when the
-  carrier transports (to be confirmed with the accountant). Each print increments
-  ``print_count``; the PDF is never stored. A catering format adds the note "solo uso cucina",
-  and at the table a tamper-evident closure that prevents the reuse (L. 9/2013 art. 7 c. 2).
-
-Wave G (WG-S): ``issue_pomace``, the DDT of a pomace exit (kind ``pomace``, one ``pomace`` line with
-its kg and weighing, the recipient the counterparty), in the same series per year; voided and
-printed as the others (the PDF names the "Destinatario"). A G5 or G9 exit without a counterparty
-goes to the mill's own site (``customer`` null, the recipient ``own_site_recipient``: S-8).
-
-Lock order (§1.4): the tanks of the lots and of the bulk withdrawals (``bottling.lock_for_ddt``,
-as a TL and its reversal: the SIAN lines the hooks write reference them, and the deferred foreign
-keys are checked at the commit), the requests of the lots, the lots, the bulk movements' rows, the
-DDT, then the counter. The SIAN hooks (``on_delivery_note``: the T9 of each lot and
-the document of the T6 of the bulk lines; ``on_delivery_note_voided``) run after the writes;
-``bottling.updated`` goes to the staff group once committed; the audit (``ddt.issued``,
-``ddt.voided``, ``ddt.printed``) never names the customer.
+"""Delivery notes (DDT): a customer's oil given back, packaged by lot or bulk, the sale of the mill's
+packages and the exits of the pomace, in one series per year. Immutable once issued: a mistake is voided
+(its number is never reused) and issued again. DPR 472/1996 art. 1 c. 3, DPR 441/1997 art. 1; the
+catering note of L. 9/2013 art. 7 c. 2.
 """
+
+# Lock order (docs/specs/amministrazione-sian-pacchetti.md §1.4): the tanks of the lots and of the bulk
+# withdrawals (the SIAN lines reference them and the foreign keys are checked at the commit), the
+# requests, the lots, the bulk movements, the DDT, then the counter.
 
 import logging
 from datetime import date, datetime, timedelta
@@ -56,10 +19,11 @@ from django.db import transaction
 from django.db.models import F, Max
 from django.utils import timezone
 
-from ..models import AppConfiguration, BottlingRun, DeliveryNote, DeliveryNoteLine, TankMovement
+from ..models import AppConfiguration, BottlingRun, DeliveryNote, DeliveryNoteLine, EInvoiceLine, TankMovement
 from . import bottling, numbering, pdf, sian_hooks, staff_alerts, stock
 from .audit import record as audit
-from .bottling import BottlingError, as_id, text
+from .bottling import BottlingError
+from .common import MILLI, as_id, text, user_or_none
 
 logger = logging.getLogger(__name__)
 
@@ -88,9 +52,7 @@ EVENT = bottling.EVENT
 
 
 def default_reason(*, deposit=True) -> str:
-    """The default causale (domain opinion §1, decision 6): the oil of a deposit (T0B) "…in conto
-    deposito"; the plain one is for a return without deposit (a DDT of a T0A return, not in this
-    wave)."""
+    """The default causale: "… in conto deposito" for the oil of a deposit (T0B), the plain one otherwise."""
     return REASON_DEPOSIT if deposit else REASON_PROCESSING
 
 
@@ -114,12 +76,11 @@ def parse_day(value, field="issued_on"):
     try:
         return date.fromisoformat(str(value).strip())
     except ValueError:
-        raise BottlingError(400, "invalid_date", f"{field}: una data AAAA-MM-GG.", field=field) from None
+        raise BottlingError(400, "invalid_date", "Indica una data AAAA-MM-GG.", field=field) from None
 
 
 def issue_day(value, backdate_reason) -> tuple:
-    """``(issued_on, backdate_reason, warnings)``: today by default, never in the future nor more
-    than a year back; a past day with a reason (10 to 200 characters) and ``ddt_backdated``."""
+    """``(issued_on, backdate_reason, warnings)``: today by default, never future nor over a year back; a past day with a reason."""
     today = timezone.localdate()
     day = parse_day(value) or today
     if day > today:
@@ -158,8 +119,7 @@ def _packages(value):
 
 
 def _raw_lines(raw):
-    """``(packaged, bulk)`` of the body's lines: ``[(index, run_id, format_id, units)]`` and
-    ``[(index, movement_id)]``; 400 ``lines_required``, ``invalid_line``, ``duplicate_line``."""
+    """``(packaged, bulk)`` of the body's lines: ``[(index, run_id, format_id, units)]``, ``[(index, movement_id)]``."""
     if not isinstance(raw, list) or not raw:
         raise BottlingError(400, "lines_required", "Indica almeno una riga.")
     packaged, bulk, seen = [], [], set()
@@ -217,8 +177,7 @@ def sender(config) -> dict:
 
 
 def describe_run(run, fmt) -> str:
-    """"Olio extra vergine di oliva, biologico, atto a divenire DOP/IGP Terra di Bari - Latta 5 L (5 L)":
-    nature and quality of the goods."""
+    """The nature and quality of a lot's goods: "Olio extra vergine di oliva, biologico, … - Latta 5 L (5 L)"."""
     return f"{bottling.designation(run)} - {fmt.name} ({bottling.capacity_text(fmt.capacity_liters)} L)"
 
 
@@ -231,7 +190,7 @@ def _snapshot(note, config, customer, packaged, bulk, *, backdate):
     lines = []
     for run, fmt, units, line_l in packaged:
         lines.append({"kind": "packaged", "run_id": run.id, "lot_code": run.lot_code, "format_code": fmt.code,
-                      "format_name": fmt.name, "capacity_liters": text(fmt.capacity_liters, bottling.MILLI), "units": units,
+                      "format_name": fmt.name, "capacity_liters": text(fmt.capacity_liters, MILLI), "units": units,
                       "liters": text(line_l), "category": run.category, "is_organic": run.is_organic,
                       "certification": run.certification, "certification_name": run.certification_name,
                       "for_catering": fmt.for_catering, "description": describe_run(run, fmt)})
@@ -354,7 +313,7 @@ def issue(*, customer, lines, issued_on=None, backdate_reason="", reason=None, t
         note = DeliveryNote(
             year=year, number=number, issued_on=day, customer=customer, reason=causale, transport_by=transport_by,
             carrier_name=carrier_name, packages_count=packages_count, notes=notes,
-            issued_by=actor if getattr(actor, "pk", None) else None,
+            issued_by=user_or_none(actor),
         )
         backdate = {"days": warnings[0]["days"], "reason": backdate_reason} if warnings else None
         note.snapshot = _snapshot(note, config, customer, packaged, bulk, backdate=backdate)
@@ -383,22 +342,15 @@ def issue(*, customer, lines, issued_on=None, backdate_reason="", reason=None, t
     return note, warnings, closed
 
 
-# --- wave H (WH-E): the sale of packaged oil of the mill's own lots --------------------------------
+# --- the sale of packaged oil of the mill's own lots ----------------------------------------------
 
 PRODUCT_SALE_RECIPIENT_TITLE = "Destinatario (acquirente)"
 
 
 def issue_product_sale(*, customer, lines, issued_on=None, backdate_reason="", reason=None, transport_by=None, carrier_name="",
                        packages_count=None, notes="", actor):
-    """The DDT ``product_sale`` of packages of the mill's own lots sold to ``customer`` (WH-E,
-    docs/specs/parere-ondata-h.md §4.2 point 8): ``(note, warnings)``. Lines ``[{run_id, format_id,
-    units}]`` of lots of the mill only (409 ``lot_not_of_mill``), labelled (409 ``lot_unlabelled``),
-    within their stock in the warehouse (409 ``lot_stock_negative {run_id, format_id,
-    available_units}``); the rules of ``issue`` for the date, the transport, the mill's data, the
-    recipient and the number (the same series per year). The causale "Vendita olio confezionato" by
-    default. Each line leaves the warehouse with a ``wholesale`` movement naming the DDT; the SIAN
-    line is its ``ddt:<id>:run:<run id>`` (S1/S2/S3 by the buyer's area, never a T9). Locks: the
-    tanks of the lots, the lots, the counter."""
+    """The DDT ``product_sale`` of packages of the mill's own lots: ``(note, warnings)``. Each line leaves
+    the warehouse as a ``wholesale``; locks: the tanks of the lots, the lots, the counter."""
     from . import finished_goods
 
     customer = bottling.customer_of(customer)
@@ -433,6 +385,7 @@ def issue_product_sale(*, customer, lines, issued_on=None, backdate_reason="", r
                 raise BottlingError(400, "invalid_run", "Lotto non trovato.", index=index, run_id=run_id)
             try:
                 finished_goods.require_mill_lot(run)
+                finished_goods.require_classified(run)
             except finished_goods.FinishedGoodsError as exc:
                 raise BottlingError(exc.status, exc.code, str(exc), index=index, **exc.extra) from None
             if day < run.performed_on:
@@ -455,7 +408,7 @@ def issue_product_sale(*, customer, lines, issued_on=None, backdate_reason="", r
         note = DeliveryNote(
             kind=DeliveryNote.KIND_PRODUCT_SALE, year=year, number=number, issued_on=day, customer=customer, reason=causale,
             transport_by=transport_by, carrier_name=carrier_name, packages_count=packages_count, notes=notes,
-            issued_by=actor if getattr(actor, "pk", None) else None,
+            issued_by=user_or_none(actor),
         )
         backdate = {"days": warnings[0]["days"], "reason": backdate_reason} if warnings else None
         note.snapshot = {**_snapshot(note, config, customer, packaged, [], backdate=backdate),
@@ -488,9 +441,7 @@ def issue_product_sale(*, customer, lines, issued_on=None, backdate_reason="", r
 
 
 def void(note_id, *, reason, actor):
-    """Void an issued DDT (ADMINS, the view's), with a reason: its number is never reused, its
-    lots get their balance back and the requests they had closed reopen. 409 ``already_voided``.
-    Audit ``ddt.voided``."""
+    """Void an issued DDT with a reason: its number is never reused, its lots get their balance back."""
     reason = stock.clean_reason(reason)
     found = DeliveryNote.objects.filter(pk=note_id).first()
     if found is None:
@@ -505,18 +456,26 @@ def void(note_id, *, reason, actor):
         note = DeliveryNote.objects.select_for_update(of=("self",)).select_related("customer").get(pk=note_id)
         if note.status != DeliveryNote.STATUS_ISSUED:
             raise BottlingError(409, "already_voided", "Il DDT è già annullato.", note_id=note.id)
+        # a deferred invoice (TD24) rests on the DDT it cites: a credit note TD04 frees it
+        from .einvoicing.drafts import live_invoices
+
+        invoice = (EInvoiceLine.objects.filter(delivery_note=note, einvoice__in=live_invoices())
+                   .values_list("einvoice_id", flat=True).first())
+        if invoice is not None:
+            raise BottlingError(409, "ddt_invoiced", "Il DDT è in una fattura elettronica: elimina la bozza o stornala con una "
+                                "nota di credito prima.", note_id=note.id, einvoice_id=invoice)
         note.status = DeliveryNote.STATUS_VOIDED
         note.voided_at = timezone.now()
-        note.voided_by = actor if getattr(actor, "pk", None) else None
+        note.voided_by = user_or_none(actor)
         note.void_reason = reason
         note.save(update_fields=["status", "voided_at", "voided_by", "void_reason"])
-        if note.kind == DeliveryNote.KIND_PRODUCT_SALE:  # wave H (WH-E): its packages back to the warehouse
+        if note.kind == DeliveryNote.KIND_PRODUCT_SALE:  # its packages back to the warehouse
             from . import finished_goods
 
             finished_goods.on_sale_voided(note, reason=reason, actor=actor)
         sian_hooks.on_delivery_note_voided(note, actor=actor)
         reopened = bottling.reopen(order_ids, actor=actor, note_id=note.id)
-        if note.kind == DeliveryNote.KIND_POMACE:  # wave G (WG-S): the pomace tab reloads
+        if note.kind == DeliveryNote.KIND_POMACE:  # the pomace tab reloads
             staff_alerts.publish("pomace.updated", actor=actor, note_id=note.id)
         audit("ddt.voided", {"note_id": note.id, "year": note.year, "number": note.number,
                              "customer_number": note.customer.customer_number if note.customer_id else None, "reason": reason,
@@ -526,7 +485,7 @@ def void(note_id, *, reason, actor):
     return note, reopened
 
 
-# --- wave G (WG-S): the DDT of the pomace ------------------------------------------------------------
+# --- the DDT of the pomace --------------------------------------------------------------------------
 
 POMACE_REASONS = {
     "pomace_plant": DeliveryNote.POMACE_SALE_REASON,
@@ -540,15 +499,13 @@ POMACE_RETURN_REASON = "Restituzione sansa vergine di oliva della molitura conto
 POMACE_DESCRIPTION = "Sansa vergine di oliva"
 RECIPIENT_TITLE = "Destinatario"
 # G5 (another establishment of the mill) and G9 (a reuse in the mill's company): without a
-# counterparty the DDT goes to the mill's own site (the domain review, S-8)
+# counterparty the DDT goes to the mill's own site
 OWN_SITE_DESTINATIONS = frozenset({"own_establishment", "own_reuse"})
 OWN_SITE_LABEL = "Sede propria del mittente"
 
 
 def own_site_recipient(config) -> dict:
-    """The mill itself as the recipient of a DDT of the pomace to its own site (S-8): its legal
-    name and the plant's address (else the registered office); no customer number. The place of
-    destination, when it is another establishment, goes in the notes of the DDT."""
+    """The mill as the recipient of a DDT of the pomace to its own site: its name and the plant's address."""
     return {"customer_number": None, "name": config.legal_name.strip(),
             "address": (config.plant_address or "").strip() or (config.registered_office or "").strip(), "city": "",
             "country": "", "own_site": True}
@@ -556,15 +513,8 @@ def own_site_recipient(config) -> dict:
 
 def issue_pomace(movement_id, *, issued_on=None, backdate_reason="", reason=None, transport_by=None, carrier_name="",
                  packages_count=None, notes="", actor):
-    """The DDT of a pomace exit or return (WG-S, docs/specs/parere-ondata-g.md §2.2, §2.4): a
-    ``DeliveryNote`` of kind ``pomace`` with one ``pomace`` line (the kg and the exit weighing) to
-    the counterparty (the customer for a return), numbered in the same series per year as the oil's
-    (``ddt:<year>``, to be verified with the commercialista), the causale by destination ("Vendita
-    sansa vergine di oliva", "Cessione…", "Trasferimento… tra sedi"). The rules of ``issue`` for
-    the date, the transport, the mill's data and the number; 409 ``ddt_not_applicable`` (a
-    production, an inventory difference, a reversed movement, a waste: its FIR is the document),
-    ``movement_in_ddt``, ``counterparty_required``; 400 ``ddt_before_exit``. The SIAN line of the
-    exit (``pomace:<id>``) takes the DDT as its document. ``(note, warnings)``."""
+    """The DDT of a pomace exit or return, in the series of the oil's (to be verified with the accountant):
+    ``(note, warnings)``; the SIAN line of the exit takes it as its document."""
     from ..models import PomaceMovement
 
     PM = PomaceMovement
@@ -595,7 +545,7 @@ def issue_pomace(movement_id, *, issued_on=None, backdate_reason="", reason=None
             raise BottlingError(400, "ddt_before_exit", f"Il DDT non può precedere l'uscita del {exit_day:%d/%m/%Y}.",
                                 field="issued_on", not_before=exit_day.isoformat())
         customer = movement.counterparty if movement.kind == PM.KIND_EXIT else movement.owner
-        # S-8: a G5 transfer to another site of the mill, or a G9 reuse in its company, without a
+        # a G5 transfer to another site of the mill, or a G9 reuse in its company, without a
         # counterparty goes to the mill itself: the recipient is the mill's own site
         own_site = customer is None and movement.kind == PM.KIND_EXIT and movement.destination in OWN_SITE_DESTINATIONS
         if customer is None and not own_site:
@@ -616,7 +566,7 @@ def issue_pomace(movement_id, *, issued_on=None, backdate_reason="", reason=None
         note = DeliveryNote(
             kind=DeliveryNote.KIND_POMACE, year=year, number=number, issued_on=day, customer=customer, reason=causale,
             transport_by=transport_by, carrier_name=carrier_name, packages_count=packages_count, notes=notes,
-            issued_by=actor if getattr(actor, "pk", None) else None,
+            issued_by=user_or_none(actor),
         )
         backdate = {"days": warnings[0]["days"], "reason": backdate_reason} if warnings else None
         kg_text = text(movement.kg)
@@ -654,8 +604,7 @@ def issue_pomace(movement_id, *, issued_on=None, backdate_reason="", reason=None
 
 
 def bulk_candidates(customer):
-    """The ``return_bulk`` movements of ``customer`` a DDT may still carry: not reversed, in no
-    issued DDT (newest first)."""
+    """The live ``return_bulk`` movements of ``customer`` in no issued DDT, newest first."""
     customer = bottling.customer_of(customer)
     return list(
         TankMovement.objects.filter(owner=customer, kind=TankMovement.KIND_RETURN_BULK, reversed_by__isnull=True)
@@ -668,8 +617,7 @@ def bulk_candidates(customer):
 
 
 def print_note(note_id, *, actor):
-    """One print of a DDT: ``(note, pdf bytes)``. ``print_count`` + 1 and the audit ``ddt.printed``
-    (ids and numbers only); the PDF is rendered from the snapshot and never stored."""
+    """One print of a DDT from its snapshot (never stored): ``(note, pdf bytes)``."""
     with transaction.atomic():
         note = DeliveryNote.objects.select_for_update().filter(pk=note_id).first()
         if note is None:
@@ -703,7 +651,7 @@ def _party_rows(snapshot):
              OWN_SITE_LABEL if to.get("own_site") else f"Cliente n. {to.get('customer_number')}"]
     left = [item for item in left if item]
     right = [item for item in right if item]
-    # wave G (WG-S): the DDT of the pomace names a recipient, not the owner of the oil
+    # the DDT of the pomace names a recipient, not the owner of the oil
     title = snapshot.get("recipient_title") or "Destinatario (proprietario dell'olio)"
     return [("Mittente (frantoio)", title)] + [
         (a or "", b or "") for a, b in zip_longest(left, right)
@@ -719,8 +667,7 @@ NEXT_PAGE_ROWS = 40
 
 
 def render_pdf(note) -> bytes:
-    """The DDT's PDF (A4), one copy per page group ("Copia frantoio", "Copia cliente", "Copia
-    vettore" with a carrier), from ``note.snapshot`` only: what was issued, as it was."""
+    """The DDT's PDF (A4), one copy per page group, from ``note.snapshot`` only: what was issued, as it was."""
     from reportlab.lib.units import mm
 
     snapshot = note.snapshot or {}

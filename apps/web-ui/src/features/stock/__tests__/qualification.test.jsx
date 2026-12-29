@@ -1,9 +1,8 @@
-// The domain review of wave E on the ADM-2 side (docs/specs/amministrazione-revisione-ondata-e.md):
-// the qualification of the oil in a tank and the mix that gave it to the whole tank (B5), the SIAN
-// term of the stock policy (B3) and the real date of transfers and losses (B4).
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { EuiProvider } from '@elastic/eui'
+// The qualification of the oil in a tank and the mix that gave it to the whole tank, the SIAN term
+// of the stock policy and the real date of transfers and losses.
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { renderUi } from '../../../test/renderUi'
 
 vi.mock('../../../notifications/NotificationProvider', () => ({ useNotificationContext: () => ({ addToast: () => {} }) }))
 
@@ -11,10 +10,10 @@ import StockOperationFlyout from '../StockOperationFlyout'
 import StockPolicyPanel from '../StockPolicyPanel'
 import TankQualificationBadge, { originLabel } from '../TankQualificationBadge'
 
-const wrap = (ui) => render(<EuiProvider colorMode="light">{ui}</EuiProvider>)
+const wrap = (ui) => renderUi(ui)
 const t = (key) => ({ 'stock.qualification.organic': 'BIO', 'stock.qualification.conventional': 'Convenzionale' }[key] ?? key)
 
-describe('TankQualificationBadge (B5)', () => {
+describe('TankQualificationBadge', () => {
   it('names each provenance', () => {
     expect(originLabel(t, { is_organic: true, certification: '', certification_name: '' })).toBe('BIO')
     expect(originLabel(t, { is_organic: true, certification: 'dop', certification_name: 'Terra di Bari' })).toBe('BIO · DOP Terra di Bari')
@@ -24,24 +23,16 @@ describe('TankQualificationBadge (B5)', () => {
   it('shows the origins of the tank and the mix that changed them', () => {
     const { container, rerender } = wrap(<TankQualificationBadge tank={{ id: 3, origins: [] }} />)
     expect(container.querySelector('[data-test-subj^="stock-qualification-"]')).toBeNull()
-    rerender(
-      <EuiProvider colorMode="light">
-        <TankQualificationBadge tank={{ id: 3, origins: [{ is_organic: false, certification: '', certification_name: '' }], mixed_origin: { movement_id: 41 } }} />
-      </EuiProvider>,
-    )
+    rerender(<TankQualificationBadge tank={{ id: 3, origins: [{ is_organic: false, certification: '', certification_name: '' }], mixed_origin: { movement_id: 41 } }} />)
     expect(screen.getByTestId('stock-qualification-3')).toBeInTheDocument()
     expect(screen.getAllByTestId('stock-qualification-origin')).toHaveLength(1)
     expect(screen.getByTestId('stock-qualification-mixed')).toBeInTheDocument()
-    rerender(
-      <EuiProvider colorMode="light">
-        <TankQualificationBadge tank={{ id: 3, origins: [{ is_organic: true, certification: '', certification_name: '' }], mixed_origin: null }} />
-      </EuiProvider>,
-    )
+    rerender(<TankQualificationBadge tank={{ id: 3, origins: [{ is_organic: true, certification: '', certification_name: '' }], mixed_origin: null }} />)
     expect(screen.queryByTestId('stock-qualification-mixed')).toBeNull()
   })
 })
 
-describe('the SIAN term and the real date of the deposit operations (B3, B4)', { timeout: 20_000 }, () => {
+describe('the SIAN term and the real date of the deposit operations', () => {
   const STAFF_S1 = { id: 3, code: 'T001', name: 'Botte Nord', sian_code: 'S1', free_liters: '1158.75', origins: [], capacity_liters: '1200.00',
     current_liters: '41.25', current_kg: '37.79', retired_at: null, owners: [{ customer_id: 7, customer_number: 'C0007', kg: '500.00', liters: '545.85' }], warnings: [] }
   const STAFF_S2 = { id: 4, code: 'T002', name: 'Botte Sud', sian_code: '', free_liters: '900.00', origins: [], capacity_liters: '900.00',

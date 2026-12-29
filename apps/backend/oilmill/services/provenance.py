@@ -1,21 +1,9 @@
-"""Provenance of a delivery (F2, docs/specs/fase-2-funzioni-competitor.md §4): cultivar,
-harvest date and method, organic farming, DOP/IGP and the cadastral parcels.
+"""Provenance of a delivery: cultivar, harvest date and method, organic farming, DOP/IGP and the parcels.
 
-Who edits it:
-- intake (forklift included) while the weighing is not validated;
-- then the office, while its partita has not entered milling;
-- afterwards only the administrators.
-The refusals come before the If-Match (412), so the client learns why: 403
-``weighing_validated`` for a role, 409 ``partita_milling`` once milling started.
-
-Organic farming and certification are the partita's group key (services.partita): a
-delivery already in a partita may change them only if it still matches the other deliveries
-of that partita, checked under the ticket lock (409 ``partita_mixed``). Lock order: the
-weighing, then its ticket, as in services.partita and services.weighings.
-
-Every change writes ``weighing.provenance_changed`` with before/after, parcels included
-(traceability data: never on a public endpoint, the portal or a socket).
-"""
+The forklift edits it until the validation, the office until the milling, then the administrators (403
+``weighing_validated``, 409 ``partita_milling``, before the If-Match). A delivery in a partita keeps the group of
+the others (409 ``partita_mixed``, under the ticket lock). Parcels are traceability data: never on a public
+endpoint, the portal or a socket."""
 
 from datetime import date
 
@@ -27,7 +15,7 @@ from ..models import Cultivar, QueueTicket, Weighing, WeighingParcel
 from ..permissions import ADMINS, STAFF, user_role
 from ..preconditions import check_version
 from .audit import record as audit
-from .partita import partita_group_key
+from .partita import group_identity
 from .weighings import LifecycleError, check_own_intake, lock_own_intake, own_intake_edited, provenance_snapshot
 
 MAX_PARCELS = 20
@@ -157,7 +145,7 @@ def _parcel_key(parcel):
 
 
 def _own(call, *args, **kwargs):
-    """A wave H hook of the own account's intake (services.weighings), its refusals as ProvenanceError."""
+    """A hook of the own account's intake (services.weighings), its refusals as ProvenanceError."""
     try:
         return call(*args, **kwargs)
     except ProvenanceError:
@@ -172,7 +160,7 @@ def update(pk, data, *, actor, expected_version=None):
     values = clean(data)
     with transaction.atomic():
         weighing = _locked(pk)
-        # wave H (WH-P): the intake of a validated own weighing, after the weighing and before the partita
+        # the intake of a validated own weighing, after the weighing and before the partita
         intake = lock_own_intake(weighing)
         ticket = QueueTicket.objects.select_for_update().get(pk=weighing.queue_ticket_id) if weighing.queue_ticket_id else None
         _check_role(weighing, ticket, user_role(actor))
@@ -191,14 +179,14 @@ def update(pk, data, *, actor, expected_version=None):
             return weighing, False
         changed = [*fields, *(["parcels"] if current_parcels != new_parcels else [])]
         _own(check_own_intake, intake, changed)  # 409 weighing_has_intake: approved, paid or invoiced
-        old_key = partita_group_key(weighing)
+        old_key = group_identity(weighing)
         for field in fields:
             setattr(weighing, field, values[field])
         # a queued partita never mixes groups; a milled one (administrators only) was milled as
         # it was: its deliveries are corrected one by one, they can no longer leave it
-        if ticket is not None and ticket.status not in MILLED_STATUSES and partita_group_key(weighing) != old_key:
+        if ticket is not None and ticket.status not in MILLED_STATUSES and group_identity(weighing) != old_key:
             others = Weighing.objects.filter(queue_ticket=ticket).exclude(pk=weighing.pk)
-            if any(partita_group_key(other) != partita_group_key(weighing) for other in others):
+            if any(group_identity(other) != group_identity(weighing) for other in others):
                 raise ProvenanceError(
                     "La pesata è in una partita con olive di provenienza diversa (BIO o DOP/IGP): "
                     "toglila dalla partita prima di cambiarla.", 409, code="partita_mixed", queue_ticket_id=ticket.id,

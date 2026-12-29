@@ -527,7 +527,7 @@ def test_c3_a_document_of_subtype_other_waits_for_an_administrator(office):
     assert listed[0]["actions"] == []  # the office closes nothing (policy admins) and confirms nothing
     admin = _admin()
     assert admin.get("/api/v1/reconciliation/items/").json()["results"][0]["actions"] == [
-        "confirm_document", "void_payment", "close"]
+        "confirm_document", "void_payment"]
     assert office.get("/api/v1/credits/cash-summary/").json()["undocumented"] == "27.00"
     assert office.get("/api/v1/fiscal-documents/", {"to_confirm": "true"}).json()["count"] == 1
 

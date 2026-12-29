@@ -1,11 +1,8 @@
-// API module of the counter (WH-R, docs/specs/parere-ondata-h.md §5): its paths and calls, always
-// through lib/api.js (apiFetch checks res.ok, turns a DRF refusal into an ApiError with its `code`,
-// takes the caller's AbortSignal; fetchAll follows `next` on a paginated list). The policy section
-// `retail` (H0-7: GET for the STAFF, PATCH for the ADMINS, 400 `invalid_policy` with the errors per
-// field); the catalogue of the day, the sales in two phases (the draft books the stock, the
-// confirmation records the document of the cash register), the document recorded later, the voids
-// and returns (the policy `retail_void_roles`), the invoice on request, the quarantine and its
-// restock, the daily closes, the day and the S0 lines.
+// The API of the counter: the policy section `retail` (GET for the STAFF, PATCH for the ADMINS),
+// the catalogue of the day, the sales in two phases (the draft books the stock, the confirmation
+// records the document of the cash register), the document recorded later, the voids and
+// returns, the invoice on request, the quarantine and its restock, the daily closes, the day and
+// the S0 lines.
 import { apiFetch, fetchAll } from '../../lib/api'
 
 export const POLICY_SECTION = 'retail'
@@ -33,7 +30,8 @@ const query = (params) => {
   return text ? `?${text}` : ''
 }
 
-export const loadCatalogue = (options) => apiFetch(PATHS.catalogue, options)
+// priced for `customerId` (a member pays the member's price), else at the non-member's
+export const loadCatalogue = (customerId, options) => apiFetch(`${PATHS.catalogue}${query({ customer_id: customerId })}`, options)
 export const loadRtStatus = (serial, options) => apiFetch(`${PATHS.rtStatus}${query({ rt_serial: serial })}`, options)
 export const loadSales = (params, options) => fetchAll(`${PATHS.sales}${query(params)}`, options)
 export const loadSale = (id, options) => apiFetch(`${PATHS.sales}${id}/`, options)

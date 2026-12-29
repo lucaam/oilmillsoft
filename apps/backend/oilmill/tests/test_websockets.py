@@ -44,11 +44,18 @@ def test_role_without_access_is_closed_with_4403():
     cookie = _session_header(viewer)
 
     async def scenario():
-        communicator = WebsocketCommunicator(_application(), "/ws/customers/", headers=[ORIGIN, cookie])
+        communicator = WebsocketCommunicator(_application(), "/ws/staff/", headers=[ORIGIN, cookie])
         await communicator.connect()
         assert (await communicator.receive_output()) == {"type": "websocket.close", "code": 4403}
 
     _run(scenario)
+
+
+def test_the_customers_socket_is_gone():
+    """The customer events travel on /ws/operations/ only."""
+    from oilmill.routing import websocket_urlpatterns
+
+    assert sorted(str(route.pattern) for route in websocket_urlpatterns) == ["ws/operations/$", "ws/staff/$"]
 
 
 def test_foreign_origin_is_rejected():

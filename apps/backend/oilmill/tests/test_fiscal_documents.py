@@ -212,6 +212,45 @@ def test_the_list_filters_and_the_detail(office):
     assert detail["credits"][0]["credit_status"] == "open"
 
 
+def test_the_commercial_document_of_a_counter_sale_is_paid_by_the_sale(office):
+    from oilmill.tests import whr_helpers
+
+    run, _fmt, article, _item = whr_helpers.counter(units=5)
+    sale = whr_helpers.sold(run, article, 2, amount_cash="10.00", amount_electronic="14.00")
+    rows = {row["id"]: row for row in office.get("/api/v1/fiscal-documents/").json()["results"]}
+    row = rows[sale.fiscal_document_id]
+    assert (row["paid_amount"], row["retail_sales_amount"], row["retail_sales_count"]) == ("24.00", "24.00", 1)
+    unlinked = [row["id"] for row in office.get("/api/v1/fiscal-documents/?unlinked=1").json()["results"]]
+    assert sale.fiscal_document_id not in unlinked
+    detail = office.get(f"/api/v1/fiscal-documents/{sale.fiscal_document_id}/").json()
+    assert detail["retail_sales"] == [{"id": sale.id, "sold_on": sale.sold_on.isoformat(), "amount": "24.00",
+                                       "status": "confirmed"}]
+
+
+@pytest.mark.parametrize("role, sees", [(R.ROLE_OFFICE, False), (R.ROLE_ADMIN, True), (R.ROLE_SUPERUSER, True)])
+def test_the_document_of_an_invoice_for_a_member_is_for_the_admins_only(client, role, sees):
+    from oilmill.models import EInvoiceSeries
+    from oilmill.tests.factories import EInvoiceFactory
+
+    member = EInvoiceFactory(generated=True, series=EInvoiceSeries.objects.get(code="AS")).fiscal_document
+    other = EInvoiceFactory(generated=True).fiscal_document
+    user = login(client, role)
+    listed = {row["id"] for row in user.get("/api/v1/fiscal-documents/").json()["results"]}
+    assert listed == ({member.id, other.id} if sees else {other.id})
+    detail = user.get(f"/api/v1/fiscal-documents/{member.id}/")
+    assert (detail.status_code, detail.json().get("code")) == ((200, None) if sees else (404, "not_found"))
+
+
+def test_the_documents_list_has_the_standard_pagination(office):
+    customer = CustomerFactory()
+    for _ in range(3):
+        FiscalDocumentFactory(customer=customer)
+    body = office.get("/api/v1/fiscal-documents/", {"customer_id": customer.id, "page_size": 2}).json()
+    assert sorted(body) == ["count", "next", "previous", "results"]
+    assert (body["count"], len(body["results"]), body["previous"]) == (3, 2, None)
+    assert body["next"] == f"http://testserver/api/v1/fiscal-documents/?customer_id={customer.id}&page=2&page_size=2"
+
+
 def test_the_list_costs_the_same_queries_with_1_and_20_documents(office):
     def queries():
         with CaptureQueriesContext(connection) as captured:

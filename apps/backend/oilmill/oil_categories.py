@@ -1,19 +1,7 @@
-"""The categories of the oil: one vocabulary for bottling (ADM-3), the SIAN registry (ADM-4) and
-whatever else names them (domain review of wave F, M1; docs/specs/amministrazione-parere-ondata-f.md).
-
-A mill produces only virgin oils, by mechanical means (guida SIAN v6 p. 68): extra virgin, virgin,
-lampante, or still awaiting the classification (p. 77, the default of a milling). The olive oil
-(a blend of refined and virgin oils) and the olive-pomace oil come from a refinery (M3/T26, M4/T27,
-TR2: pp. 69, 78, 81): they never come out of a conto-terzi milling, so they are not here; a future
-own-account trade would add them.
-
-The labels are the guide's wording (pp. 55, 79). The SIAN numeric codes of the categories (p. 97)
-are the official adapter's business, not this module's.
-
-    normalize("extra_virgin")  -> "evo"      (old names of the packages, kept readable)
-    label("evo")               -> "Olio extra vergine di oliva"
-    is_known("olive_oil")      -> False
-"""
+"""The categories of the oil, one vocabulary for bottling, the SIAN register and the labels. A mill
+produces only virgin oils (guida SIAN v6 p. 68): extra virgin, virgin, lampante, or "in attesa di
+classificazione" (p. 77); refined oils never come out of a milling. The labels are the guide's
+wording (pp. 55, 79); the old names are read as aliases."""
 
 EVO = "evo"
 VIRGIN = "virgin"
@@ -36,7 +24,7 @@ PACKAGEABLE = frozenset({EVO, VIRGIN})
 # the categories that carry an origin in the register (guida v6 §7.6 p. 55): not the lampante
 WITH_ORIGIN = frozenset({EVO, VIRGIN, PENDING})
 
-# names used before this module (ADM-3's BottlingRun.category, ADM-4's aliases): read, never written
+# older names of the categories (BottlingRun.category, the register's aliases): read, never written
 ALIASES = {
     "extra_virgin": EVO, "extravergine": EVO, "extra-virgin": EVO, "ev": EVO,
     "vergine": VIRGIN, "lampante_oil": LAMPANTE,

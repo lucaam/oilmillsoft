@@ -1,14 +1,11 @@
-import { act, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { EuiProvider } from '@elastic/eui'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { renderUi } from '../../test/renderUi'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import undoStore from '../../lib/undoStore'
 import { ConnectivityProvider } from '../../offline/ConnectivityProvider'
 import { objectStore } from '../../offline/db'
 import { resetNetworkForTests } from '../../offline/network'
 import { bindReadCacheUser, loadSnapshot } from '../../offline/readCache'
-
-// the whole page renders (table, flyout, form): slow in jsdom when the suite runs in parallel
-configure({ asyncUtilTimeout: 10_000 })
 
 const { addToast } = vi.hoisted(() => ({ addToast: vi.fn() }))
 vi.mock('../../notifications/NotificationProvider', () => ({
@@ -85,9 +82,9 @@ function installApi(overrides = {}) {
 }
 const writes = () => calls.filter((call) => call.method !== 'GET')
 
-function renderPage(width = 1024) {
+function renderPage(width = 1024, user = OFFICE) {
   window.innerWidth = width
-  return render(<EuiProvider colorMode="light"><CustomersPage user={OFFICE} /></EuiProvider>)
+  return renderUi(<CustomersPage user={user} />)
 }
 
 const flyout = () => document.querySelector('[data-test-subj="customer-form"]')
@@ -121,7 +118,7 @@ afterEach(() => {
   undoStore.setLastAction(null)
 })
 
-describe('customer edit flyout and the Phase 2 tabs', { timeout: 60_000 }, () => {
+describe('customer edit flyout and the Phase 2 tabs', () => {
   it('is the form alone while no feature has a tab', async () => {
     renderPage()
     const panel = await openEdit()
@@ -138,7 +135,7 @@ describe('customer edit flyout and the Phase 2 tabs', { timeout: 60_000 }, () =>
 
     fireEvent.click(within(panel).getByTestId('credits-account-tab'))
     expect(within(panel).getByTestId('account-panel')).toHaveTextContent('conto di C0007')
-    expect(panel.querySelector('form#customer-form')).not.toBeVisible() // kept, with what was typed
+    expect(field(panel, 'last_name')).not.toBeVisible() // kept, with what was typed
     expect(saveButton(panel)).not.toBeInTheDocument()
 
     fireEvent.click(within(panel).getByTestId('customer-form-tab'))
@@ -177,7 +174,7 @@ describe('customer edit flyout and the Phase 2 tabs', { timeout: 60_000 }, () =>
   })
 })
 
-describe('the list', { timeout: 60_000 }, () => {
+describe('the list', () => {
   it('filters with quality chips that count the customers, without the old button group', async () => {
     renderPage()
     await screen.findByTestId('customer-row-C0007')
@@ -221,7 +218,7 @@ describe('the list', { timeout: 60_000 }, () => {
   })
 })
 
-describe('saving', { timeout: 60_000 }, () => {
+describe('saving', () => {
   it('an edit sends only the changed fields with If-Match and a key; the undo comes after the answer', async () => {
     let release
     routes['PATCH /customers/7/'] = () => new Promise((resolve) => { release = () => resolve(json({ ...CUSTOMER, mobile: '+393339990000', version: 4 }, 200, { ETag: '"4"' })) })
@@ -254,14 +251,65 @@ describe('saving', { timeout: 60_000 }, () => {
     renderPage()
     const panel = await openEdit()
     const trader = field(panel, 'is_olive_trader')
-    expect(trader).toHaveAttribute('aria-checked', 'false')
+    expect(trader).not.toBeChecked()
     fireEvent.click(trader)
-    expect(trader).toHaveAttribute('aria-checked', 'true')
+    expect(trader).toBeChecked()
     fireEvent.click(saveButton(panel))
     await waitFor(() => expect(writes()).toHaveLength(1))
     expect(writes()[0]).toMatchObject({ method: 'PATCH', path: '/customers/7/', body: { is_olive_trader: true } })
     expect(Object.keys(writes()[0].body)).toEqual(['is_olive_trader'])
     await waitFor(() => expect(undoStore.getLastAction()).toMatchObject({ undo: { body: { is_olive_trader: false } } }))
+  })
+
+  it('says what the record misses, apart from what is wrong, and nothing for a complete one', async () => {
+    renderPage()
+    const panel = await openEdit()
+    // codes only (today's backend): a missing mobile and e-mail are to be completed, not corrected
+    expect(within(panel).getByTestId('customer-form-quality-warnings')).toHaveTextContent('Da completare')
+    expect(within(panel).getByTestId('customer-form-quality-warnings')).toHaveTextContent('cellulare, email')
+    expect(within(panel).queryByTestId('customer-form-quality-corrections')).toBeNull()
+    fireEvent.click(within(panel).getByTestId('customer-form-cancel'))
+    await waitFor(() => expect(flyout()).toBeNull())
+    const company = await openEdit('C0008')
+    expect(within(company).queryByTestId('customer-form-quality')).toBeNull()
+  })
+
+  it('reads the issues as objects with their severity, never "[object Object]"', async () => {
+    const issues = [{ code: 'invalid_tax_code', severity: 'correction' }, { code: 'missing_email', severity: 'warning' }]
+    routes['GET /customers/'] = () => json({ results: [{ ...CUSTOMER, data_quality: { needs_correction: true, issues } }, COMPANY], next: null })
+    renderPage()
+    const panel = await openEdit()
+    expect(within(panel).getByTestId('customer-form-quality-corrections')).toHaveTextContent('Da correggerecodice fiscale non valido')
+    expect(within(panel).getByTestId('customer-form-quality-warnings')).toHaveTextContent('Da completareemail')
+    expect(within(panel).getByTestId('customer-form-quality')).not.toHaveTextContent('[object Object]')
+  })
+
+  it('with the cooperative on, membership is the members\' book\'s: the switch is locked and says why', async () => {
+    routes['GET /cooperative/overview/'] = () => json({ cooperative_mode: 'on', enabled: true })
+    renderPage()
+    const panel = await openEdit()
+    const member = field(panel, 'is_member')
+    await waitFor(() => expect(member).toBeDisabled())
+    expect(panel).toHaveTextContent('Con la cooperativa attiva lo stato di socio si cambia dal libro soci.')
+  })
+
+  it('with the cooperative off the switch stays free', async () => {
+    routes['GET /cooperative/overview/'] = () => json({ cooperative_mode: 'off', enabled: false })
+    renderPage()
+    const panel = await openEdit()
+    await waitFor(() => expect(calls.some((call) => call.path === '/cooperative/overview/')).toBe(true))
+    expect(field(panel, 'is_member')).toBeEnabled()
+  })
+
+  it('offers the merge of a duplicate to the administrators only', async () => {
+    const { unmount } = renderPage()
+    const office = await openEdit()
+    expect(within(office).queryByTestId('customer-form-merge-open')).toBeNull()
+    unmount()
+    renderPage(1024, { id: 2, role: 'admin', username: 'e2e.admin' })
+    const admin = await openEdit()
+    fireEvent.click(within(admin).getByTestId('customer-form-merge-open'))
+    expect(await screen.findByTestId('customer-merge-modal')).toHaveTextContent('Unisci un doppione a C0007')
   })
 
   it('hides the olive trader switch from a customer the server sends without the field', async () => {
@@ -291,7 +339,7 @@ describe('saving', { timeout: 60_000 }, () => {
       return flyout()
     })
     expect(await within(panel).findByText(/il prossimo è C0009/)).toBeInTheDocument()
-    expect(field(panel, 'is_olive_trader')).toHaveAttribute('aria-checked', 'false') // a new customer: the staff may set it
+    expect(field(panel, 'is_olive_trader')).not.toBeChecked() // a new customer: the staff may set it
     type(field(panel, 'last_name'), 'Bianchi')
     type(field(panel, 'first_name'), 'Luca')
     type(field(panel, 'tax_code'), 'BNCLCU80A01H501X')
@@ -339,9 +387,9 @@ describe('saving', { timeout: 60_000 }, () => {
   })
 })
 
-describe('offline', { timeout: 60_000 }, () => {
+describe('offline', () => {
   it('an edit waits on the device with the changed field only, shown in the row; deleting is disabled', async () => {
-    render(<EuiProvider colorMode="light"><ConnectivityProvider user={OFFICE}><CustomersPage user={OFFICE} /></ConnectivityProvider></EuiProvider>)
+    renderUi(<ConnectivityProvider user={OFFICE}><CustomersPage user={OFFICE} /></ConnectivityProvider>)
     await screen.findByTestId('customer-row-C0007')
     act(() => resetNetworkForTests({ browserOnline: false }))
 
@@ -351,7 +399,9 @@ describe('offline', { timeout: 60_000 }, () => {
     fireEvent.click(saveButton(panel))
     await waitFor(() => expect(flyout()).toBeNull())
     expect(writes()).toEqual([])
-    expect(addToast).toHaveBeenCalledWith(expect.objectContaining({ color: 'warning', title: 'Modifica del cliente C0007 salvata su questo dispositivo' }))
+    const toast = await screen.findByTestId('toast')
+    expect(toast).toHaveAttribute('data-toast-color', 'yellow')
+    expect(toast).toHaveTextContent('Modifica del cliente C0007 salvata su questo dispositivo')
     expect(undoStore.getLastAction()).toBeNull()
 
     const [item] = await objectStore('outbox').getAll()
@@ -365,7 +415,86 @@ describe('offline', { timeout: 60_000 }, () => {
   })
 })
 
-describe('deleting', { timeout: 60_000 }, () => {
+describe('a delete the server refuses', () => {
+  it('says which records keep the customer', async () => {
+    routes['DELETE /customers/7/'] = () => json({ detail: 'Il cliente ha pesate', code: 'customer_in_use', related: ['credits', 'weighings'] }, 400)
+    renderPage()
+    const row = await screen.findByTestId('customer-row-C0007')
+    fireEvent.click(within(row).getByTestId('customer-delete'))
+    fireEvent.click(await screen.findByTestId('confirmModalConfirmButton'))
+    expect(await screen.findByTestId('customers-action-error'))
+      .toHaveTextContent('Il cliente ha registrazioni collegate e non si può eliminare: crediti, pesate.')
+  })
+})
+
+describe('the address search', () => {
+  const openNew = async () => {
+    renderPage()
+    await screen.findByTestId('customer-row-C0007')
+    fireEvent.click(screen.getByTestId('customers-new'))
+    return waitFor(() => {
+      expect(flyout()).not.toBeNull()
+      return flyout()
+    })
+  }
+  const suggestion = { display: 'Via Roma 1, 70121 Bari BA', street_type: 'Via', street_name: 'Roma', street_number: '1', city: 'Bari', postal_code: '70121', province: 'BA', comune_code: '072006' }
+
+  it('waits for the typing to pause, and after a busy answer tries once more without saying anything', async () => {
+    const answered = []
+    routes['GET /address/suggestions/'] = () => {
+      answered.push(Date.now())
+      return answered.length === 1
+        ? json({ detail: 'Troppe ricerche', code: 'address_lookup_busy' }, 429, { 'Retry-After': '1' })
+        : json([suggestion])
+    }
+    const panel = await openNew()
+    const typedAt = Date.now()
+    type(field(panel, 'address_search'), 'Via Roma 1 Bari')
+    expect(await within(panel).findByText('Via Roma 1, 70121 Bari BA')).toBeInTheDocument()
+    expect(answered).toHaveLength(2)
+    expect(answered[0] - typedAt).toBeGreaterThanOrEqual(950) // a second after the last keystroke
+    expect(answered[1] - answered[0]).toBeGreaterThanOrEqual(950) // and the Retry-After between the two
+    expect(panel).not.toHaveTextContent('Troppe ricerche')
+  })
+
+  it('says when the address service does not answer', async () => {
+    routes['GET /address/suggestions/'] = () => json({ detail: 'Il servizio non risponde', code: 'address_lookup_failed' }, 502)
+    const panel = await openNew()
+    type(field(panel, 'address_search'), 'Via Roma 1 Bari')
+    expect(await within(panel).findByText("Il servizio degli indirizzi non risponde: scrivi l'indirizzo a mano.")).toBeInTheDocument()
+  })
+})
+
+describe('a new customer offline', () => {
+  it('waits on the device as a provisional row at the top of the list, before the numbered ones', async () => {
+    const many = Array.from({ length: 40 }, (_, index) => ({ ...CUSTOMER, id: 100 + index, customer_number: `C${String(100 + index).padStart(4, '0')}` }))
+    installApi({ 'GET /customers/': () => json({ results: many, next: null }) })
+    renderUi(<ConnectivityProvider user={OFFICE}><CustomersPage user={OFFICE} /></ConnectivityProvider>)
+    await screen.findByTestId('customer-row-C0100')
+    fireEvent.click(screen.getByTestId('customers-new'))
+    const panel = await waitFor(() => {
+      expect(flyout()).not.toBeNull()
+      return flyout()
+    })
+    // offline once the form has read the next number (an answer would say the network is back)
+    await within(panel).findByText(/il prossimo è C0009/)
+    act(() => resetNetworkForTests({ browserOnline: false }))
+    expect(await within(panel).findByTestId('customer-form-offline')).toBeInTheDocument()
+    type(field(panel, 'last_name'), 'Rete')
+    type(field(panel, 'first_name'), 'Offline')
+    type(field(panel, 'tax_code'), 'BNCLCU80A01H501X')
+    type(field(panel, 'phone'), '021234567')
+    type(field(panel, 'street_name'), 'Garibaldi')
+    type(field(panel, 'street_number'), '7')
+    fireEvent.click(saveButton(panel))
+    await waitFor(() => expect(flyout()).toBeNull())
+    const provisional = await screen.findByTestId('customer-row-provisional')
+    expect(provisional).toHaveTextContent('Offline')
+    expect(writes()).toEqual([])
+  })
+})
+
+describe('deleting', () => {
   it('asks with the focus on "Annulla", deletes online, and registers no undo (UX-4)', async () => {
     routes['DELETE /customers/7/'] = () => ({ ok: true, status: 204, headers: headers(), json: async () => null })
     undoStore.setLastAction({ type: 'customer_create', customerId: 7, undo: { endpoint: '/customers/7/', method: 'DELETE' } })
@@ -373,12 +502,13 @@ describe('deleting', { timeout: 60_000 }, () => {
     const row = await screen.findByTestId('customer-row-C0007')
     fireEvent.click(within(row).getByTestId('customer-delete'))
 
-    const modal = await screen.findByRole('alertdialog')
-    expect(modal).toHaveTextContent('Eliminare il cliente C0007?')
-    await waitFor(() => expect(document.activeElement).toHaveTextContent('Annulla'))
+    const cancel = await screen.findByTestId('confirmModalCancelButton')
+    expect(screen.getByText('Eliminare il cliente C0007?')).toBeInTheDocument()
+    await waitFor(() => expect(document.activeElement).toBe(cancel))
+    expect(cancel).toHaveTextContent('Annulla')
     expect(writes()).toEqual([])
 
-    fireEvent.click(within(modal).getByText('Elimina'))
+    fireEvent.click(screen.getByTestId('confirmModalConfirmButton'))
     await waitFor(() => expect(writes()).toEqual([expect.objectContaining({ method: 'DELETE', path: '/customers/7/' })]))
     // the undo of the creation of a customer that is gone is gone too; no "recreate"
     await waitFor(() => expect(undoStore.getLastAction()).toBeNull())

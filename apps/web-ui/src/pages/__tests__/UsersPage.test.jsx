@@ -1,15 +1,7 @@
-import { configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { EuiProvider } from '@elastic/eui'
-import { MemoryRouter } from 'react-router-dom'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { renderUi } from '../../test/renderUi'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import undoStore from '../../lib/undoStore'
-
-configure({ asyncUtilTimeout: 10_000 })
-
-const toasts = []
-vi.mock('../../notifications/NotificationProvider', () => ({
-  useNotificationContext: () => ({ addToast: (toast) => toasts.push(toast) }),
-}))
 
 import UsersPage from '../UsersPage'
 
@@ -24,7 +16,6 @@ let patchResponse
 let fetchMock
 
 beforeEach(() => {
-  toasts.length = 0
   undoStore.setLastAction(null)
   patchResponse = { ok: true, status: 200, json: async () => ({ id: 2, role: 'tablet' }) }
   fetchMock = vi.fn(async (url, options = {}) => {
@@ -39,17 +30,13 @@ afterEach(() => {
   window.localStorage.clear()
 })
 
-const renderPage = (user = { role: 'admin', username: 'e2e.admin' }) => render(
-  <EuiProvider colorMode="light">
-    <MemoryRouter initialEntries={['/users']}>
-      <UsersPage user={user} />
-    </MemoryRouter>
-  </EuiProvider>,
-)
+const renderPage = (user = { role: 'admin', username: 'e2e.admin' }) => renderUi(<UsersPage user={user} />, { route: '/users' })
 
 const row = (username) => screen.findByTestId(`users-row-${username}`)
+// the ⋯ of a row
+const openRowMenu = (target) => fireEvent.click(within(target).getAllByTestId('data-table-row-menu')[0])
 
-describe('UsersPage', { timeout: 20_000 }, () => {
+describe('UsersPage', () => {
   it('changes a role only from the modal, after naming the change, and registers the undo after the answer', async () => {
     renderPage()
     fireEvent.click(within(await row('mario.office')).getByTestId('users-change-role'))
@@ -104,14 +91,13 @@ describe('UsersPage', { timeout: 20_000 }, () => {
     const flyout = await screen.findByTestId('users-create-flyout')
     fireEvent.change(within(flyout).getByTestId('users-create-username'), { target: { value: 'nuovo' } })
     fireEvent.change(within(flyout).getByTestId('users-create-password'), { target: { value: 'Password123!' } })
-    fireEvent.submit(document.getElementById('create-user-form'))
+    fireEvent.submit(within(flyout).getByTestId('users-create-username').closest('form'))
     expect(fetchMock.mock.calls.some(([, options]) => options?.method === 'POST')).toBe(false)
     const submit = within(flyout).getByTestId('users-create-submit')
     release()
     await waitFor(() => expect(screen.queryByTestId('users-role-modal')).toBeNull())
     // before the fix `saving` stayed true: the button spun and stayed disabled for good
     await waitFor(() => expect(submit).toBeEnabled())
-    expect(submit.querySelector('.euiLoadingSpinner')).toBeNull()
   })
 
   it('does not offer to change or delete oneself, nor a superuser to an administrator', async () => {
@@ -140,6 +126,132 @@ describe('UsersPage', { timeout: 20_000 }, () => {
     fireEvent.click(screen.getByTestId('data-table-chip-active'))
     await waitFor(() => expect(screen.queryByTestId('users-row-old.viewer')).toBeNull())
     expect(screen.getByTestId('users-row-mario.office')).toBeInTheDocument()
+  })
+
+  it('creates an account with the form, then registers its undo after the answer', async () => {
+    fetchMock.mockImplementation(async (url, options = {}) => {
+      if (options.method === 'POST') return { ok: true, status: 201, json: async () => ({ id: 9, username: 'nuovo.utente', role: 'tablet' }) }
+      return { ok: true, status: 200, json: async () => USERS }
+    })
+    renderPage()
+    await row('mario.office')
+    fireEvent.click(screen.getByTestId('users-new'))
+    const flyout = await screen.findByTestId('users-create-flyout')
+    fireEvent.change(within(flyout).getByTestId('users-create-username'), { target: { value: ' nuovo.utente ' } })
+    fireEvent.change(within(flyout).getByTestId('users-create-password'), { target: { value: 'Password123!' } })
+    fireEvent.change(within(flyout).getByTestId('users-create-role'), { target: { value: 'tablet' } })
+    fireEvent.change(within(flyout).getByTestId('users-create-first-name'), { target: { value: 'Nadia' } })
+    fireEvent.change(within(flyout).getByTestId('users-create-email'), { target: { value: 'nadia@example.org' } })
+    expect(undoStore.getLastAction()).toBeNull()
+    fireEvent.click(within(flyout).getByTestId('users-create-submit'))
+
+    await waitFor(() => expect(screen.queryByTestId('users-create-flyout')).toBeNull())
+    const [url, options] = fetchMock.mock.calls.find(([, call]) => call?.method === 'POST')
+    expect(url).toBe('/api/v1/users/')
+    expect(JSON.parse(options.body)).toEqual({ username: 'nuovo.utente', password: 'Password123!', first_name: 'Nadia', last_name: '', email: 'nadia@example.org', role: 'tablet' })
+    expect(undoStore.getLastAction()).toMatchObject({ type: 'user_create', page: 'users', undo: { endpoint: '/users/9/delete/', method: 'DELETE' } })
+  })
+
+  it('keeps the form open with the refusal when the account cannot be created', async () => {
+    fetchMock.mockImplementation(async (url, options = {}) => {
+      if (options.method === 'POST') return { ok: false, status: 400, json: async () => ({ username: ['Esiste già un utente con questo username.'] }) }
+      return { ok: true, status: 200, json: async () => USERS }
+    })
+    renderPage()
+    await row('mario.office')
+    fireEvent.click(screen.getByTestId('users-new'))
+    const flyout = await screen.findByTestId('users-create-flyout')
+    fireEvent.change(within(flyout).getByTestId('users-create-username'), { target: { value: 'mario.office' } })
+    fireEvent.change(within(flyout).getByTestId('users-create-password'), { target: { value: 'Password123!' } })
+    fireEvent.click(within(flyout).getByTestId('users-create-submit'))
+    expect(await within(flyout).findByText(/Esiste già un utente con questo username/)).toBeInTheDocument()
+    expect(undoStore.getLastAction()).toBeNull()
+  })
+
+  it('resets a password from the row menu with the new password only', async () => {
+    fetchMock.mockImplementation(async (url, options = {}) => {
+      if (options.method === 'POST') return { ok: true, status: 200, json: async () => ({ detail: 'ok' }) }
+      return { ok: true, status: 200, json: async () => USERS }
+    })
+    renderPage()
+    await row('mario.office')
+    openRowMenu(await row('mario.office'))
+    fireEvent.click(await screen.findByTestId('users-reset-password'))
+    const modal = await screen.findByTestId('users-reset-modal')
+    expect(modal).toHaveTextContent('Reimposta la password di mario.office')
+    fireEvent.change(within(modal).getByTestId('users-reset-new-password'), { target: { value: 'Password456!' } })
+    fireEvent.click(within(modal).getByTestId('users-reset-submit'))
+    await waitFor(() => expect(screen.queryByTestId('users-reset-modal')).toBeNull())
+    const [url, options] = fetchMock.mock.calls.find(([, call]) => call?.method === 'POST')
+    expect(url).toBe('/api/v1/users/2/reset-password/')
+    expect(JSON.parse(options.body)).toEqual({ password: 'Password456!' })
+    // a password is never undone
+    expect(undoStore.getLastAction()).toBeNull()
+  })
+
+  it('deletes an account only after the confirmation, with no undo', async () => {
+    fetchMock.mockImplementation(async (url, options = {}) => {
+      if (options.method === 'DELETE') return { ok: true, status: 204, json: async () => ({}) }
+      return { ok: true, status: 200, json: async () => USERS }
+    })
+    renderPage()
+    openRowMenu(await row('mario.office'))
+    fireEvent.click(await screen.findByTestId('users-delete'))
+    expect(await screen.findByText("Eliminare l'utente mario.office?")).toBeInTheDocument()
+    expect(fetchMock.mock.calls.some(([, options]) => options?.method === 'DELETE')).toBe(false)
+    fireEvent.click(screen.getByTestId('confirmModalConfirmButton'))
+    await waitFor(() => expect(fetchMock.mock.calls.some(([, options]) => options?.method === 'DELETE')).toBe(true))
+    expect(fetchMock.mock.calls.find(([, options]) => options?.method === 'DELETE')[0]).toBe('/api/v1/users/2/delete/')
+    expect(undoStore.getLastAction()).toBeNull()
+  })
+
+  it('offers to disable an account the server keeps for its regulatory history, instead of deleting it', async () => {
+    fetchMock.mockImplementation(async (url, options = {}) => {
+      if (options.method === 'DELETE') return { ok: false, status: 409, json: async () => ({ detail: "L'utente ha operazioni da conservare: disattivalo invece di eliminarlo.", code: 'user_has_regulatory_history', suggested_action: 'deactivate' }) }
+      if (options.method === 'PATCH') return { ok: true, status: 200, json: async () => ({ id: 2, is_active: false }) }
+      return { ok: true, status: 200, json: async () => USERS }
+    })
+    renderPage()
+    openRowMenu(await row('mario.office'))
+    fireEvent.click(await screen.findByTestId('users-delete'))
+    fireEvent.click(await screen.findByTestId('confirmModalConfirmButton'))
+    // the refusal becomes the offer to disable
+    expect(await screen.findByText('mario.office ha operazioni da conservare e non si può eliminare: disattivarlo? Le sue sessioni vengono chiuse.')).toBeInTheDocument()
+    expect(fetchMock.mock.calls.some(([, options]) => options?.method === 'PATCH')).toBe(false)
+    fireEvent.click(screen.getByTestId('confirmModalConfirmButton'))
+    await waitFor(() => expect(fetchMock.mock.calls.some(([, options]) => options?.method === 'PATCH')).toBe(true))
+    const [url, options] = fetchMock.mock.calls.find(([, call]) => call?.method === 'PATCH')
+    expect(url).toBe('/api/v1/users/2/update-role/')
+    expect(JSON.parse(options.body)).toEqual({ is_active: false })
+  })
+
+  it('lists the accounts of a bulk delete that are kept for their history as to disable', async () => {
+    fetchMock.mockImplementation(async (url, options = {}) => {
+      if (options.method === 'DELETE' && url.includes('/users/2/')) return { ok: false, status: 409, json: async () => ({ detail: "L'utente ha operazioni da conservare: disattivalo invece di eliminarlo.", code: 'user_has_regulatory_history', suggested_action: 'deactivate' }) }
+      if (options.method === 'DELETE') return { ok: true, status: 204, json: async () => ({}) }
+      return { ok: true, status: 200, json: async () => USERS }
+    })
+    renderPage()
+    for (const username of ['mario.office', 'old.viewer']) fireEvent.click(within(await row(username)).getByRole('checkbox'))
+    fireEvent.click(screen.getByTestId('users-bulk-delete'))
+    fireEvent.click(await screen.findByTestId('confirmModalConfirmButton'))
+    const toast = await screen.findByTestId('toast')
+    expect(toast).toHaveAttribute('data-toast-color', 'yellow')
+    expect(toast).toHaveTextContent('Da disattivare, con operazioni da conservare: mario.office')
+    expect(screen.queryAllByTestId('toast').some((item) => item.getAttribute('data-toast-color') === 'red')).toBe(false)
+  })
+
+  it('disables an account after the confirmation and registers the undo that activates it again', async () => {
+    renderPage()
+    openRowMenu(await row('mario.office'))
+    fireEvent.click(await screen.findByTestId('users-deactivate'))
+    expect(await screen.findByText("Disattivare l'utente mario.office? Le sue sessioni vengono chiuse.")).toBeInTheDocument()
+    fireEvent.click(screen.getByTestId('confirmModalConfirmButton'))
+    await waitFor(() => expect(fetchMock.mock.calls.some(([, options]) => options?.method === 'PATCH')).toBe(true))
+    const [url, options] = fetchMock.mock.calls.find(([, call]) => call?.method === 'PATCH')
+    expect(url).toBe('/api/v1/users/2/update-role/')
+    expect(JSON.parse(options.body)).toEqual({ is_active: false })
+    expect(undoStore.getLastAction()).toMatchObject({ type: 'user_toggle_active', undo: { endpoint: '/users/2/update-role/', method: 'PATCH', body: { is_active: true } } })
   })
 
   it('shows a failed load as an error with a retry, never as "no users"', async () => {

@@ -180,3 +180,50 @@ def test_the_portal_permission_refuses_a_revoked_or_expired_link_whatever_the_ke
     pins.issue_pin(stale)
     assert _call(stale.token, pins.portal_key(stale)).status_code == 410
     assert _call(stale.token).status_code == 410  # no key needed to learn it is gone, as the public pages say
+
+
+# --- a new customer of the weighing -------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("path", ["assign-customer", "patch"])
+def test_a_new_customer_of_the_weighing_ends_the_printed_qr_and_pin(client, path):
+    import json
+
+    from oilmill.models import UserProfile
+    from oilmill.services import receipts
+    from oilmill.tests.factories import CustomerFactory, UserFactory
+
+    office = UserFactory(role=UserProfile.ROLE_OFFICE)
+    client.force_login(office)
+    weighing = WeighingFactory(is_validated=False, customer=CustomerFactory())
+    printed = receipts.print_receipt(weighing.pk, actor=office)
+    other = CustomerFactory()
+    if path == "assign-customer":
+        response = client.post(f"/api/v1/weighings/{weighing.pk}/assign-customer/", json.dumps({"customer_id": other.id}),
+                               content_type="application/json")
+    else:
+        response = client.patch(f"/api/v1/weighings/{weighing.pk}/", json.dumps({"customer_id": other.id}),
+                                content_type="application/json")
+    assert response.status_code == 200, response.content
+    assert response.json()["public_link_reissued"] is True  # the UI asks to print the copy again
+
+    link = PublicLink.objects.get(weighing=weighing)
+    assert link.token != printed.token and (link.pin_hash, link.pin_issued_at) == ("", None)
+    client.logout()
+    old = client.post(f"/api/v1/public/links/{printed.token}/pin/", json.dumps({"pin": printed.pin}),
+                      content_type="application/json")
+    assert (old.status_code, old.json()["code"]) == (404, "not_found")
+    event = AuditEvent.objects.get(event_type="public_link.reissued")
+    assert (event.actor, event.payload) == (office, {"weighing_id": weighing.pk, "cause": "customer_changed"})
+
+
+def test_the_first_customer_of_a_weighing_keeps_its_link():
+    from oilmill.services import weighings
+    from oilmill.tests.factories import CustomerFactory, UserFactory
+
+    weighing = WeighingFactory(is_validated=False, customer=None)
+    link = PublicLink.for_weighing(weighing)
+    assigned, _warnings = weighings.assign_customer(weighing.pk, CustomerFactory(), actor=UserFactory())
+    assert assigned.public_link_reissued is False
+    assert PublicLink.objects.get(pk=link.pk).token == link.token
+    assert not AuditEvent.objects.filter(event_type="public_link.reissued").exists()

@@ -1,4 +1,3 @@
-import os
 from datetime import date, timedelta
 from io import BytesIO
 
@@ -15,7 +14,6 @@ from rest_framework.response import Response
 from ..models import (
     AppConfiguration,
     PublicLink,
-    PushSubscription,
     QueueTicket,
 )
 from ..notification_prefs import types_for
@@ -33,7 +31,7 @@ from ..serializers import (
 )
 from ..services import portal as portal_service
 from ..services.insights import build_operations_insights
-from ..services.partita import first_weighing, is_third_party
+from ..services.partita import is_third_party
 from ..throttling import PublicUnlockRateThrottle
 from .common import (
     _get_default_preferences_for_role,
@@ -42,6 +40,7 @@ from .common import (
     _record_audit_event,
 )
 from .notices import CustomerNotificationSendView
+from .portal import display_url
 
 User = get_user_model()
 
@@ -98,16 +97,13 @@ def public_queue(request):
     # include completed (ready for pickup) in public view until collected
     tickets = (
         QueueTicket.objects.select_related("customer", "batch")
-        .prefetch_related("weighings")
         .filter(status__in=[QueueTicket.STATUS_QUEUED, QueueTicket.STATUS_MILLING, QueueTicket.STATUS_COMPLETED])
         .order_by("position")
     )
     app_config = AppConfiguration.get_current()
-    # Unguessable per-weighing links (QR codes): ids are sequential and must not be exposed.
-    # A partita shows the link of its first delivery. Wave H (H0-1): an own partita (conto proprio)
-    # has no customer to give a link to: no link, no QR, ``customer`` null (the TV says "Conto proprio")
-    first_deliveries = {t.id: first_weighing(t) for t in tickets if is_third_party(t)}
-    links = {ticket_id: PublicLink.for_weighing(weighing).token for ticket_id, weighing in first_deliveries.items() if weighing}
+    # The QR of a partita is its own, never a receipt's (services.portal.display_tokens); an own
+    # partita (conto proprio) has none: no QR, ``customer`` null (the TV says "Conto proprio")
+    links = portal_service.display_tokens(t for t in tickets if is_third_party(t))
     out = []
     for t in tickets:
         pred = preds_by_ticket.get(t.id)
@@ -131,8 +127,8 @@ def public_queue(request):
                 "oil_liters": decimal_text(batch.oil_liters if batch else None, HUNDREDTHS),
                 "public_token": links.get(t.id),
                 "completed_at": batch.completed_at.isoformat() if batch and batch.completed_at else None,
-                "public_weighing_url": public_absolute_url(request, f"/public/weighing?t={links[t.id]}") if t.id in links else None,
-                "public_qr_url": f"/api/v1/public/links/{links[t.id]}/qr/" if t.id in links else None,
+                "public_weighing_url": display_url(request, links[t.id]) if t.id in links else None,
+                "public_qr_url": f"/api/v1/public/partite/{links[t.id]}/qr/" if t.id in links else None,
                 "estimated_start_at": pred.get("estimated_start_at") if pred else None,
                 "estimated_end_at": pred.get("estimated_end_at") if pred else None,
             }
@@ -150,30 +146,6 @@ def public_queue(request):
             "carousel_seconds": int(getattr(app_config, "public_queue_carousel_seconds", 15) or 15),
         },
     })
-
-
-@api_view(["GET", "POST", "DELETE"])
-@permission_classes([permissions.IsAuthenticated])
-def push_subscription(request):
-    if request.method == "GET":
-        return Response({"public_key": os.getenv("OILMILL_VAPID_PUBLIC_KEY", "")})
-
-    if request.method == "DELETE":
-        endpoint = request.data.get("endpoint")
-        if endpoint:
-            PushSubscription.objects.filter(user=request.user, endpoint=endpoint).delete()
-        return Response(status=status.HTTP_204_NO_CONTENT)
-
-    subscription = request.data.get("subscription") or request.data
-    endpoint = subscription.get("endpoint")
-    keys = subscription.get("keys") or {}
-    if not endpoint or not keys.get("p256dh") or not keys.get("auth"):
-        return Response({"detail": "Subscription push non valida."}, status=status.HTTP_400_BAD_REQUEST)
-    PushSubscription.objects.update_or_create(
-        endpoint=endpoint,
-        defaults={"user": request.user, "p256dh": keys["p256dh"], "auth": keys["auth"]},
-    )
-    return Response({"subscribed": True})
 
 
 # "Oil ready" email and SMS to the customer of a completed partita (F8): from the templates,

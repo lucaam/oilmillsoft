@@ -2,7 +2,7 @@ from decimal import Decimal
 
 import pytest
 
-from oilmill import signals
+from oilmill import realtime, signals
 from oilmill.models import AuditEvent
 from oilmill.services import customers as customers_service
 from oilmill.tests.factories import CustomerFactory, WeighingFactory
@@ -19,7 +19,32 @@ def test_broadcast_happens_only_after_commit(monkeypatch, django_capture_on_comm
     assert published == []  # nothing sent while the transaction is open
     for callback in callbacks:
         callback()
-    assert set(published) == {"customers", "operations"}
+    assert published == ["operations"]  # the customers socket is gone
+
+
+def test_the_broadcast_goes_through_the_short_timeout_layer(monkeypatch, settings, django_capture_on_commit_callbacks):
+    asked, sent = [], []
+
+    class Layer:
+        async def group_send(self, group, message):
+            sent.append((group, message["payload"]["event"]))
+
+    def get_channel_layer(alias="default"):
+        asked.append(alias)
+        return Layer()
+
+    settings.CHANNEL_LAYERS = {
+        "default": {"BACKEND": "channels.layers.InMemoryChannelLayer"},
+        realtime.PUBLISH_LAYER: {"BACKEND": "channels.layers.InMemoryChannelLayer"},
+    }
+    monkeypatch.setattr(realtime, "get_channel_layer", get_channel_layer)
+    monkeypatch.setattr(signals, "queue_push_event", lambda payload: None)
+
+    with django_capture_on_commit_callbacks(execute=True):
+        CustomerFactory()
+
+    assert asked == [realtime.PUBLISH_LAYER]
+    assert sent == [("operations", "customer.created")]
 
 
 def test_realtime_or_push_outage_never_breaks_the_write(monkeypatch, django_capture_on_commit_callbacks):

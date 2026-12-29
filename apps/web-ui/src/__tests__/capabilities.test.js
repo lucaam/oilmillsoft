@@ -18,6 +18,7 @@ const EXPECTED = {
   'weighings.edit_validated': ADMINS,
   'weighings.invalidate': STAFF,
   'customers.manage': STAFF,
+  'customers.merge': ADMINS,
   'revenue.reprice': ADMINS,
   'users.manage_superusers': ['superuser'],
   'settings.operational': ADMINS,
@@ -58,6 +59,7 @@ const EXPECTED = {
   // §7.4 (WP-NOT)
   'staff_alerts.read': STAFF,
   'notifications.policy': ADMINS, // PATCH /admin-policy/notifications/
+  'notifications.push': [...STAFF, 'tablet', 'forklift'],
   // review of wave E (amministrazione-revisione-ondata-e.md): C3 confirm an "other" document,
   // D1 the customer's objection to the reminders (permissions of views/credits.py and reminders.py)
   'fiscal_documents.confirm': ADMINS,

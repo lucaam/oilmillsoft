@@ -1,33 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import {
-  EuiBadge,
-  EuiBasicTable,
-  EuiButton,
-  EuiButtonEmpty,
-  EuiButtonIcon,
-  EuiCallOut,
-  EuiConfirmModal,
-  EuiFieldSearch,
-  EuiFieldText,
-  EuiFlexGroup,
-  EuiFlexItem,
-  EuiForm,
-  EuiFormRow,
-  EuiPanel,
-  EuiSpacer,
-  EuiStat,
-  EuiSwitch,
-  EuiText,
-  EuiTextArea,
-  EuiTitle,
-} from '@elastic/eui'
-import CustomerComboBox from '../../components/CustomerComboBox'
+import { ActionIcon, Box, Button, Group, List, Paper, SimpleGrid, Stack, Switch, Table, Text, TextInput, Textarea, Title } from '@mantine/core'
+import { IconPlus, IconTrash } from '@tabler/icons-react'
 import { can } from '../../capabilities'
-import useLayoutMode, { TOUCH_TARGET } from '../../hooks/useLayoutMode'
 import { ApiError, onDataChanged } from '../../lib/api'
 import { formatDateTime, formatEuro, millToday } from '../../lib/format'
 import OnlineOnly from '../../offline/OnlineOnly'
+import { ConfirmModal, CustomerPicker, DataTable, DateField, DecimalInput, ErrorAlert, Notice, StatusBadge } from '../../ui'
 import { attemptKeys } from '../stock/stockFormat'
 import { cancelSale, confirmSale, createSale, loadCatalogue, loadRtStatus } from './retailApi'
 import {
@@ -45,55 +24,45 @@ import {
   retailWarningText,
   splitOf,
 } from './retailModel'
+import RetryButton from '../einvoicing/RetryButton'
 
+// the price of a line as the server computes it (lineCents): unit price, rate, VAT included
+const priceOf = (row) => ({ unit_gross: row.unit_gross, unit_price: row.unit_price, vat_rate: row.vat_rate, vat_included: row.vat_included })
+
+// The warnings of an answer of the counter, to read before going on: they stay until the next step.
 export function Warnings({ warnings, testSubj, title }) {
   const { t } = useTranslation()
   if (!warnings?.length) return null
   return (
-    <EuiCallOut size="s" color="warning" iconType="warning" title={title ?? t('retail.warnings_title')} data-test-subj={testSubj}>
-      <ul>{warnings.map((warning, index) => <li key={`${warning.code}-${index}`} data-test-subj={`${testSubj}-${warning.code}`}>{retailWarningText(t, warning)}</li>)}</ul>
-    </EuiCallOut>
+    <Notice tone="warning" title={title ?? t('retail.warnings_title')} data-test-subj={testSubj}>
+      <List size="sm" spacing={2}>
+        {warnings.map((warning, index) => <List.Item key={`${warning.code}-${index}`} data-test-subj={`${testSubj}-${warning.code}`}>{retailWarningText(t, warning)}</List.Item>)}
+      </List>
+    </Notice>
   )
 }
 
-// The document of the till copied by the operator (`<prefix>-rt-serial`, `-rt-number`, `-rt-date`,
-// `-rt-amount`): serial and number "zzzz-nnnn" as printed, the date (today by default), the amount
-// printed (the server refuses another one: `rt_amount_mismatch`).
+// The document of the till copied by the operator: serial and number "zzzz-nnnn" as printed, the
+// date (today by default), the amount printed (the server refuses another: `rt_amount_mismatch`).
 export function RtDocumentFields({ value, onChange, prefix, disabled, withAmount = true }) {
   const { t } = useTranslation()
   const serialInvalid = value.rt_serial !== '' && !RT_SERIAL.test(value.rt_serial)
   const numberInvalid = value.number !== '' && !RT_NUMBER.test(value.number)
   const amountInvalid = withAmount && value.amount !== '' && centsOf(value.amount) === null
   return (
-    <EuiFlexGroup gutterSize="m" wrap>
-      <EuiFlexItem style={{ minWidth: 160 }}>
-        <EuiFormRow label={t('retail.rt.serial')} isInvalid={serialInvalid} error={serialInvalid ? t('retail.rt.serial_invalid') : undefined}>
-          <EuiFieldText value={value.rt_serial} disabled={disabled} onChange={(event) => onChange({ ...value, rt_serial: event.target.value.toUpperCase().trim() })}
-            data-test-subj={`${prefix}-rt-serial`} />
-        </EuiFormRow>
-      </EuiFlexItem>
-      <EuiFlexItem style={{ minWidth: 140 }}>
-        <EuiFormRow label={t('retail.rt.number')} helpText={t('retail.rt.number_help')} isInvalid={numberInvalid}
-          error={numberInvalid ? t('retail.rt.number_invalid') : undefined}>
-          <EuiFieldText value={value.number} placeholder="0001-0001" disabled={disabled} onChange={(event) => onChange({ ...value, number: event.target.value.trim() })}
-            data-test-subj={`${prefix}-rt-number`} />
-        </EuiFormRow>
-      </EuiFlexItem>
-      <EuiFlexItem style={{ minWidth: 140 }}>
-        <EuiFormRow label={t('retail.rt.date')}>
-          <EuiFieldText type="date" max={millToday()} value={value.issued_on} disabled={disabled}
-            onChange={(event) => onChange({ ...value, issued_on: event.target.value })} data-test-subj={`${prefix}-rt-date`} />
-        </EuiFormRow>
-      </EuiFlexItem>
+    <SimpleGrid cols={{ base: 1, xs: 2, md: withAmount ? 4 : 3 }} spacing="sm">
+      <TextInput label={t('retail.rt.serial')} value={value.rt_serial} disabled={disabled} error={serialInvalid ? t('retail.rt.serial_invalid') : null}
+        onChange={(event) => onChange({ ...value, rt_serial: event.currentTarget.value.toUpperCase().trim() })} data-test-subj={`${prefix}-rt-serial`} />
+      <TextInput label={t('retail.rt.number')} description={t('retail.rt.number_help')} placeholder="0001-0001" value={value.number} disabled={disabled}
+        error={numberInvalid ? t('retail.rt.number_invalid') : null} onChange={(event) => onChange({ ...value, number: event.currentTarget.value.trim() })}
+        data-test-subj={`${prefix}-rt-number`} />
+      <DateField label={t('retail.rt.date')} max={millToday()} value={value.issued_on} disabled={disabled} onChange={(issued) => onChange({ ...value, issued_on: issued })}
+        data-test-subj={`${prefix}-rt-date`} />
       {withAmount && (
-        <EuiFlexItem style={{ minWidth: 140 }}>
-          <EuiFormRow label={t('retail.rt.amount')} isInvalid={amountInvalid}>
-            <EuiFieldText inputMode="decimal" append="€" value={value.amount} disabled={disabled} onChange={(event) => onChange({ ...value, amount: event.target.value })}
-              data-test-subj={`${prefix}-rt-amount`} />
-          </EuiFormRow>
-        </EuiFlexItem>
+        <DecimalInput label={t('retail.rt.amount')} unit="€" value={value.amount} disabled={disabled} error={amountInvalid}
+          onChange={(amount) => onChange({ ...value, amount })} data-test-subj={`${prefix}-rt-amount`} />
       )}
-    </EuiFlexGroup>
+    </SimpleGrid>
   )
 }
 
@@ -103,21 +72,16 @@ export const rtBody = (value) => ({
   ...(String(value.amount ?? '').trim() ? { amount: fromCents(centsOf(value.amount) ?? 0n) } : {}),
 })
 
-// The quick sale of the counter (§5.2 points 1-4; `retail-sale-tab`): the articles of the mill's lots
-// in stock and the by-products of the day's price list (`retail-add-<article>-<lot>`,
-// `retail-add-bp-<id>`), the cart with its units, the payment split (cash, POS, not collected), the
-// customer only for an invoice; "Prenota" makes the draft that books the units, then the document the
-// till printed confirms it (`retail-confirm`), or the sale is confirmed with the document still to be
-// issued (`retail-confirm-pending`, the item RETAIL_WITHOUT_RT_DOCUMENT). Usable on a tablet: 48 px
-// targets in touch mode.
+// The quick sale of the counter: the articles of the mill's lots in stock and the by-products of
+// the day's price list, the cart with its units, the payment split (cash, POS, not collected),
+// the customer only for an invoice. "Prenota" makes the draft that books the units, then the
+// document the till printed confirms it, or the sale is confirmed with the document still to be
+// issued (the reconciliation item RETAIL_WITHOUT_RT_DOCUMENT).
 export default function SaleTab({ user }) {
   const { t } = useTranslation()
-  const { touch } = useLayoutMode()
-  const target = touch ? TOUCH_TARGET : undefined
   const canSell = can(user, 'retail.sell')
   const [catalogue, setCatalogue] = useState(null)
   const [loadError, setLoadError] = useState('')
-  const [search, setSearch] = useState('')
   const [cart, setCart] = useState([])
   const [payment, setPayment] = useState({ cash: '', electronic: '', notCollected: '', auto: true })
   const [customerId, setCustomerId] = useState(null)
@@ -136,12 +100,13 @@ export default function SaleTab({ user }) {
   const load = useCallback(async (signal) => {
     setLoadError('')
     try {
-      const data = await loadCatalogue({ signal })
-      setCatalogue(data)
+      const data = await loadCatalogue(customerId ?? undefined, { signal })
+      // the customer it is priced for: a sale is booked only at the prices of its own customer
+      setCatalogue({ ...data, customerId })
     } catch (failure) {
       if (failure.name !== 'AbortError') setLoadError(retailErrorText(t, failure, 'retail.sale.load_failed'))
     }
-  }, [t])
+  }, [customerId, t])
 
   const loadSerial = useCallback(async (signal) => {
     try {
@@ -149,43 +114,49 @@ export default function SaleTab({ user }) {
       const last = status?.last_document
       if (last) setRtDocument((previous) => ({ ...previous, rt_serial: previous.rt_serial || last.rt_serial, number: previous.number || nextNumber(last.number) }))
     } catch {
-      // the suggestion only: the operator types the serial
+      // only a suggestion: without it the operator types the serial and the number
     }
   }, [])
 
   useEffect(() => {
     const request = new AbortController()
-    load(request.signal)
     loadSerial(request.signal)
+    return () => request.abort()
+  }, [loadSerial])
+
+  useEffect(() => {
+    const request = new AbortController()
+    load(request.signal)
     const stop = onDataChanged(['finished_goods.', 'retail.'], () => { if (!draft) load() })
     return () => {
       request.abort()
       stop?.()
     }
-  }, [load, loadSerial, draft])
+  }, [load, draft])
 
-  const totalCents = cartCents(cart)
+  const products = useMemo(() => (catalogue?.products || []).map((row) => ({ ...row, key: `${row.article.id}-${row.run.id}` })), [catalogue])
+  const byproducts = useMemo(() => (catalogue?.byproducts || []).map((row) => ({ ...row, key: `bp-${row.byproduct.id}` })), [catalogue])
+  // the cart at the prices of the catalogue on screen: a new customer reprices its lines
+  const rowsByKey = new Map([...products, ...byproducts].map((row) => [row.key, row]))
+  const lines = cart.map((line) => {
+    const row = rowsByKey.get(line.key)
+    return row ? { ...line, ...priceOf(row) } : line
+  })
+  const pricesReady = catalogue !== null && catalogue.customerId === customerId
+
+  const totalCents = cartCents(lines)
   const total = fromCents(totalCents)
   const cash = payment.auto ? total : payment.cash
   const electronic = payment.auto ? '0.00' : payment.electronic
   const split = splitOf(totalCents, { cash, electronic, notCollected: payment.notCollected })
-  const cartValid = cart.length > 0 && cart.every((line) => {
+  const cartValid = pricesReady && cart.length > 0 && cart.every((line) => {
     const units = parseUnits(line.units)
     return units !== null && units <= line.available
   })
   const needsNote = toConfirm.some((warning) => warning.code === 'cash_split_suspect')
 
-  const products = useMemo(() => {
-    const words = search.trim().toLowerCase()
-    const rows = (catalogue?.products || []).map((row) => ({ ...row, key: `${row.article.id}-${row.run.id}` }))
-    if (!words) return rows
-    return rows.filter((row) => `${row.article.code} ${row.article.name} ${row.article.format?.code ?? ''} ${row.run.lot_code}`.toLowerCase().includes(words))
-  }, [catalogue, search])
-  const byproducts = useMemo(() => (catalogue?.byproducts || []).map((row) => ({ ...row, key: `bp-${row.byproduct.id}` })), [catalogue])
-
   const add = (row) => {
-    // the price of the line as the server computes it (lineCents): unit price, rate, VAT included
-    const price = { unit_gross: row.unit_gross, unit_price: row.unit_price, vat_rate: row.vat_rate, vat_included: row.vat_included }
+    const price = priceOf(row)
     const entry = row.byproduct
       ? { byproduct_id: row.byproduct.id, label: row.byproduct.name, ...price, available: row.available_units }
       : { article_id: row.article.id, run_id: row.run.id, label: `${row.article.name} · ${row.run.lot_code}`, ...price,
@@ -276,223 +247,209 @@ export default function SaleTab({ user }) {
 
   if (!canSell) return null
   if (loadError && !catalogue) {
-    return (
-      <EuiCallOut color="danger" iconType="error" title={loadError} data-test-subj="retail-sale-error">
-        <EuiButton size="s" onClick={() => load()} data-test-subj="retail-sale-retry">{t('retail.retry')}</EuiButton>
-      </EuiCallOut>
-    )
+    return <ErrorAlert error={loadError} data-test-subj="retail-sale-error">
+        <RetryButton onClick={() => load()} testSubj="retail-sale-retry" label={t('retail.retry')} />
+      </ErrorAlert>
   }
 
+  const addButton = (row) => (
+    <ActionIcon variant="light" aria-label={t('retail.sale.add')} onClick={() => add(row)} disabled={Boolean(draft)} data-test-subj={`retail-add-${row.key}`}>
+      <IconPlus size={20} />
+    </ActionIcon>
+  )
   const productColumns = [
     { field: 'article', name: t('retail.sale.article'), render: (article, row) => (
-      <span data-test-subj={`retail-product-${row.key}`}>
-        <strong>{article.name}</strong> <EuiBadge color="hollow">{article.format?.code}</EuiBadge>
-      </span>
+      <Group gap={6} wrap="wrap" data-test-subj={`retail-product-${row.key}`}>
+        <Text size="sm" fw={700}>{article.name}</Text>
+        {article.format?.code && <StatusBadge variant="outline" size="sm">{article.format.code}</StatusBadge>}
+      </Group>
     ) },
     { field: 'run', name: t('retail.sale.lot'), render: (run) => `${run.lot_code}${run.best_before ? ` · ${t('retail.sale.tmc', { date: formatDateTime(run.best_before, { dateStyle: 'short' }) })}` : ''}` },
-    { field: 'available_units', name: t('retail.sale.available'), width: '110px', render: (units, row) => <span data-test-subj={`retail-available-${row.key}`}>{units}</span> },
-    { field: 'unit_gross', name: t('retail.sale.unit_price'), width: '110px', render: (value) => formatEuro(value) },
-    { name: '', width: '70px', render: (row) => (
-      <EuiButtonIcon iconType="plusInCircle" display="base" size="m" aria-label={t('retail.sale.add')} onClick={() => add(row)} isDisabled={Boolean(draft)}
-        css={target} data-test-subj={`retail-add-${row.key}`} />
-    ) },
+    { field: 'available_units', name: t('retail.sale.available'), align: 'right', render: (units, row) => <span data-test-subj={`retail-available-${row.key}`}>{units}</span> },
+    { field: 'unit_gross', name: t('retail.sale.unit_price'), align: 'right', render: (value) => formatEuro(value) },
+    { id: 'add', name: t('retail.sale.add'), hideable: false, render: addButton },
   ]
   const byproductColumns = [
     { field: 'byproduct', name: t('retail.sale.byproduct'), render: (product) => product.name },
-    { field: 'available_units', name: t('retail.sale.available'), width: '110px' },
-    { field: 'unit_gross', name: t('retail.sale.unit_price'), width: '110px', render: (value) => formatEuro(value) },
-    { name: '', width: '70px', render: (row) => (
-      <EuiButtonIcon iconType="plusInCircle" display="base" size="m" aria-label={t('retail.sale.add')} onClick={() => add(row)} isDisabled={Boolean(draft)}
-        css={target} data-test-subj={`retail-add-${row.key}`} />
-    ) },
+    { field: 'available_units', name: t('retail.sale.available'), align: 'right' },
+    { field: 'unit_gross', name: t('retail.sale.unit_price'), align: 'right', render: (value) => formatEuro(value) },
+    { id: 'add', name: t('retail.sale.add'), hideable: false, render: addButton },
   ]
-  const cartColumns = [
-    { field: 'label', name: t('retail.sale.line') },
-    { field: 'units', name: t('retail.sale.units'), width: '130px', render: (units, line) => {
-      const value = parseUnits(units)
-      return (
-        <EuiFieldText compressed={!touch} inputMode="numeric" value={units} disabled={Boolean(draft) || busy} isInvalid={value === null || value > line.available}
-          onChange={(event) => setCart((previous) => previous.map((item) => (item.key === line.key ? { ...item, units: event.target.value } : item)))}
-          aria-label={t('retail.sale.units')} data-test-subj={`retail-cart-units-${line.key}`} />
-      )
-    } },
-    { field: 'unit_gross', name: t('retail.sale.line_total'), width: '120px', render: (_unit, line) => {
-      const units = parseUnits(line.units)
-      const cents = units ? lineCents(line, units) : null
-      return cents !== null ? formatEuro(fromCents(cents)) : '—'
-    } },
-    { name: '', width: '60px', render: (line) => (
-      <EuiButtonIcon iconType="trash" color="danger" aria-label={t('retail.sale.remove')} isDisabled={Boolean(draft) || busy} css={target}
-        onClick={() => setCart((previous) => previous.filter((item) => item.key !== line.key))} data-test-subj={`retail-cart-remove-${line.key}`} />
-    ) },
-  ]
+  const locked = Boolean(draft)
 
   return (
-    <div data-test-subj="retail-sale-tab">
+    <Stack gap="md" data-test-subj="retail-sale-tab">
       {done && (
-        <>
-          <EuiCallOut color="success" iconType="check" data-test-subj="retail-sale-done"
-            title={done.sale.fiscal_document
-              ? t('retail.sale.done', { id: done.sale.id, number: done.sale.fiscal_document.number, amount: formatEuro(done.sale.total_amount) })
-              : t('retail.sale.done_pending', { id: done.sale.id, amount: formatEuro(done.sale.total_amount) })}>
+        <Notice tone="success" data-test-subj="retail-sale-done"
+          title={done.sale.fiscal_document
+            ? t('retail.sale.done', { id: done.sale.id, number: done.sale.fiscal_document.number, amount: formatEuro(done.sale.total_amount) })
+            : t('retail.sale.done_pending', { id: done.sale.id, amount: formatEuro(done.sale.total_amount) })}>
+          <Stack gap="xs">
             <Warnings warnings={done.warnings} testSubj="retail-sale-done-warnings" />
-            <EuiSpacer size="s" />
-            <EuiButtonEmpty size="s" onClick={() => setDone(null)} data-test-subj="retail-sale-done-close">{t('retail.sale.new_sale')}</EuiButtonEmpty>
-          </EuiCallOut>
-          <EuiSpacer size="m" />
-        </>
+            <Group>
+              <Button variant="subtle" size="compact-sm" onClick={() => setDone(null)} data-test-subj="retail-sale-done-close">{t('retail.sale.new_sale')}</Button>
+            </Group>
+          </Stack>
+        </Notice>
       )}
-      <EuiFlexGroup gutterSize="l" wrap>
-        <EuiFlexItem style={{ minWidth: 320 }} grow={3}>
-          <EuiPanel hasBorder paddingSize="m">
-            <EuiTitle size="xs"><h3>{t('retail.sale.catalogue_title')}</h3></EuiTitle>
-            <EuiText size="xs" color="subdued">
-              <p>{catalogue?.price_list ? t('retail.sale.price_list', { name: catalogue.price_list.name }) : t('retail.sale.no_price_list')}</p>
-            </EuiText>
-            <EuiSpacer size="s" />
-            <EuiFieldSearch fullWidth value={search} placeholder={t('retail.sale.search')} onChange={(event) => setSearch(event.target.value)}
-              data-test-subj="retail-search" />
-            <EuiSpacer size="s" />
-            <EuiBasicTable items={products} itemId="key" columns={productColumns} tableLayout="auto" responsiveBreakpoint="s"
-              noItemsMessage={catalogue ? t('retail.sale.no_products') : t('retail.loading')} data-test-subj="retail-products" />
+      <SimpleGrid cols={{ base: 1, lg: 2 }} spacing="lg">
+        <Paper withBorder p="md">
+          <Stack gap="sm">
+            <div>
+              <Title order={3} size="h5">{t('retail.sale.catalogue_title')}</Title>
+              <Text size="xs" c="dimmed">{catalogue?.price_list ? t('retail.sale.price_list', { name: catalogue.price_list.name }) : t('retail.sale.no_price_list')}</Text>
+            </div>
+            <Box data-test-subj="retail-products">
+              <DataTable
+                items={products}
+                itemId="key"
+                columns={productColumns}
+                loading={!catalogue}
+                searchProps={{ placeholder: t('retail.sale.search'), 'data-test-subj': 'retail-search' }}
+                searchFields={['article.code', 'article.name', 'article.format.code', 'run.lot_code']}
+                noItemsMessage={t('retail.sale.no_products')}
+              />
+            </Box>
             {byproducts.length > 0 && (
-              <>
-                <EuiSpacer size="m" />
-                <EuiBasicTable items={byproducts} itemId="key" columns={byproductColumns} tableLayout="auto" responsiveBreakpoint="s"
-                  data-test-subj="retail-byproducts" />
-              </>
+              <Box data-test-subj="retail-byproducts">
+                <DataTable items={byproducts} itemId="key" columns={byproductColumns} searchable={false} />
+              </Box>
             )}
-          </EuiPanel>
-        </EuiFlexItem>
-        <EuiFlexItem style={{ minWidth: 320 }} grow={2}>
-          <EuiPanel hasBorder paddingSize="m" data-test-subj="retail-cart">
-            <EuiTitle size="xs"><h3>{t('retail.sale.cart_title')}</h3></EuiTitle>
-            <EuiSpacer size="s" />
-            <EuiBasicTable items={cart} itemId="key" columns={cartColumns} tableLayout="auto" responsiveBreakpoint="s"
-              noItemsMessage={t('retail.sale.cart_empty')} data-test-subj="retail-cart-lines" />
-            <EuiSpacer size="m" />
-            <EuiStat title={formatEuro(total)} description={t('retail.sale.total')} titleSize="m" data-test-subj="retail-total" />
-            <EuiSpacer size="m" />
-            <EuiForm component="form" onSubmit={(event) => book(event)}>
-              <EuiFlexGroup gutterSize="s" wrap responsive={false}>
-                <EuiFlexItem grow={false}>
-                  <EuiButton size="s" css={target} disabled={Boolean(draft)} onClick={() => setPayment({ cash: total, electronic: '0.00', notCollected: '', auto: false })}
-                    data-test-subj="retail-pay-all-cash">{t('retail.sale.all_cash')}</EuiButton>
-                </EuiFlexItem>
-                <EuiFlexItem grow={false}>
-                  <EuiButton size="s" css={target} disabled={Boolean(draft)} onClick={() => setPayment({ cash: '0.00', electronic: total, notCollected: '', auto: false })}
-                    data-test-subj="retail-pay-all-pos">{t('retail.sale.all_pos')}</EuiButton>
-                </EuiFlexItem>
-              </EuiFlexGroup>
-              <EuiSpacer size="s" />
-              <EuiFlexGroup gutterSize="s" wrap>
-                <EuiFlexItem>
-                  <EuiFormRow label={t('retail.sale.cash')} isInvalid={!split && cart.length > 0}>
-                    <EuiFieldText inputMode="decimal" append="€" value={cash} disabled={Boolean(draft) || busy}
-                      onChange={(event) => setPayment({ ...payment, auto: false, cash: event.target.value, electronic: restOf(totalCents, event.target.value) })}
-                      data-test-subj="retail-pay-cash" />
-                  </EuiFormRow>
-                </EuiFlexItem>
-                <EuiFlexItem>
-                  <EuiFormRow label={t('retail.sale.electronic')} isInvalid={!split && cart.length > 0}>
-                    <EuiFieldText inputMode="decimal" append="€" value={electronic} disabled={Boolean(draft) || busy}
-                      onChange={(event) => setPayment({ ...payment, auto: false, cash: payment.auto ? total : payment.cash, electronic: event.target.value })}
-                      data-test-subj="retail-pay-electronic" />
-                  </EuiFormRow>
-                </EuiFlexItem>
-                <EuiFlexItem>
-                  <EuiFormRow label={t('retail.sale.not_collected')}>
-                    <EuiFieldText inputMode="decimal" append="€" value={payment.notCollected} disabled={Boolean(draft) || busy}
-                      onChange={(event) => setPayment({ ...payment, auto: false, cash: payment.auto ? total : payment.cash, notCollected: event.target.value })}
-                      data-test-subj="retail-pay-not-collected" />
-                  </EuiFormRow>
-                </EuiFlexItem>
-              </EuiFlexGroup>
-              {!split && cart.length > 0 && <EuiText size="xs" color="danger" data-test-subj="retail-pay-mismatch"><p>{t('retail.sale.split_mismatch', { total: formatEuro(total) })}</p></EuiText>}
-              <EuiSpacer size="s" />
-              <EuiFormRow label={t('retail.sale.customer')} helpText={t('retail.sale.customer_help')} fullWidth>
-                <CustomerComboBox value={customerId} isDisabled={Boolean(draft) || busy}
+          </Stack>
+        </Paper>
+        <Paper withBorder p="md" data-test-subj="retail-cart">
+          <Stack gap="sm">
+            <Title order={3} size="h5">{t('retail.sale.cart_title')}</Title>
+            <Table verticalSpacing={6} fz="sm" tabularNums data-test-subj="retail-cart-lines">
+              <Table.Thead>
+                <Table.Tr>
+                  <Table.Th>{t('retail.sale.line')}</Table.Th>
+                  <Table.Th w={110}>{t('retail.sale.units')}</Table.Th>
+                  <Table.Th ta="right">{t('retail.sale.line_total')}</Table.Th>
+                  <Table.Th w={48} />
+                </Table.Tr>
+              </Table.Thead>
+              <Table.Tbody>
+                {lines.length === 0 && (
+                  <Table.Tr><Table.Td colSpan={4}><Text size="sm" c="dimmed">{t('retail.sale.cart_empty')}</Text></Table.Td></Table.Tr>
+                )}
+                {lines.map((line) => {
+                  const units = parseUnits(line.units)
+                  const cents = units ? lineCents(line, units) : null
+                  return (
+                    <Table.Tr key={line.key}>
+                      <Table.Td>{line.label}</Table.Td>
+                      <Table.Td>
+                        <TextInput inputMode="numeric" value={line.units} disabled={locked || busy} error={units === null || units > line.available}
+                          onChange={(event) => {
+                            const { value } = event.currentTarget
+                            setCart((previous) => previous.map((item) => (item.key === line.key ? { ...item, units: value } : item)))
+                          }}
+                          aria-label={t('retail.sale.units')} data-test-subj={`retail-cart-units-${line.key}`} />
+                      </Table.Td>
+                      <Table.Td ta="right">{cents !== null ? formatEuro(fromCents(cents)) : '—'}</Table.Td>
+                      <Table.Td>
+                        <ActionIcon variant="subtle" color="red" aria-label={t('retail.sale.remove')} disabled={locked || busy}
+                          onClick={() => setCart((previous) => previous.filter((item) => item.key !== line.key))} data-test-subj={`retail-cart-remove-${line.key}`}>
+                          <IconTrash size={18} />
+                        </ActionIcon>
+                      </Table.Td>
+                    </Table.Tr>
+                  )
+                })}
+              </Table.Tbody>
+            </Table>
+            <div data-test-subj="retail-total">
+              <Text fz={28} fw={700} lh={1.2}>{formatEuro(total)}</Text>
+              <Text size="sm" c="dimmed">{t('retail.sale.total')}</Text>
+            </div>
+            <form onSubmit={(event) => book(event)} noValidate>
+              <Stack gap="sm">
+                <Group gap="sm">
+                  <Button variant="default" disabled={locked} onClick={() => setPayment({ cash: total, electronic: '0.00', notCollected: '', auto: false })}
+                    data-test-subj="retail-pay-all-cash">{t('retail.sale.all_cash')}</Button>
+                  <Button variant="default" disabled={locked} onClick={() => setPayment({ cash: '0.00', electronic: total, notCollected: '', auto: false })}
+                    data-test-subj="retail-pay-all-pos">{t('retail.sale.all_pos')}</Button>
+                </Group>
+                <SimpleGrid cols={{ base: 1, xs: 3 }} spacing="sm">
+                  <DecimalInput label={t('retail.sale.cash')} unit="€" value={cash} disabled={locked || busy} error={!split && cart.length > 0}
+                    onChange={(value) => setPayment({ ...payment, auto: false, cash: value, electronic: restOf(totalCents, value) })} data-test-subj="retail-pay-cash" />
+                  <DecimalInput label={t('retail.sale.electronic')} unit="€" value={electronic} disabled={locked || busy} error={!split && cart.length > 0}
+                    onChange={(value) => setPayment({ ...payment, auto: false, cash: payment.auto ? total : payment.cash, electronic: value })} data-test-subj="retail-pay-electronic" />
+                  <DecimalInput label={t('retail.sale.not_collected')} unit="€" value={payment.notCollected} disabled={locked || busy}
+                    onChange={(value) => setPayment({ ...payment, auto: false, cash: payment.auto ? total : payment.cash, notCollected: value })}
+                    data-test-subj="retail-pay-not-collected" />
+                </SimpleGrid>
+                {!split && cart.length > 0 && <Text size="xs" c="red" data-test-subj="retail-pay-mismatch">{t('retail.sale.split_mismatch', { total: formatEuro(total) })}</Text>}
+                <CustomerPicker label={t('retail.sale.customer')} description={t('retail.sale.customer_help')} value={customerId ?? ''} disabled={locked || busy}
                   onChange={(value) => {
                     const id = value === '' || value == null ? null : Number(value)
                     setCustomerId(id)
                     if (id === null) setInvoice(false)
+                    // the customer's prices change the total: the payment is proposed again, all in cash
+                    setPayment({ cash: '', electronic: '', notCollected: '', auto: true })
                   }} data-test-subj="retail-customer" />
-              </EuiFormRow>
-              <EuiSwitch label={t('retail.sale.invoice')} checked={invoice} disabled={customerId === null || Boolean(draft)} onChange={(event) => setInvoice(event.target.checked)}
-                data-test-subj="retail-invoice" />
-              {(needsNote || notes) && (
-                <>
-                  <EuiSpacer size="s" />
-                  <EuiFormRow label={t('retail.sale.notes')} helpText={t('retail.no_personal_data')} fullWidth>
-                    <EuiTextArea fullWidth rows={2} value={notes} disabled={Boolean(draft)} onChange={(event) => setNotes(event.target.value)} data-test-subj="retail-notes" />
-                  </EuiFormRow>
-                </>
-              )}
-              {toConfirm.length > 0 && (
-                <>
-                  <EuiSpacer size="s" />
-                  <Warnings warnings={toConfirm} testSubj="retail-to-confirm" title={t('retail.sale.confirm_warnings')} />
-                  <EuiSpacer size="s" />
-                  <EuiButton color="warning" css={target} isDisabled={needsNote && !notes.trim()} onClick={() => book(null, toConfirm.map((warning) => warning.code))}
-                    data-test-subj="retail-acknowledge">{t('retail.sale.acknowledge')}</EuiButton>
-                </>
-              )}
-              {error && <><EuiSpacer size="s" /><EuiCallOut color="danger" iconType="error" size="s" title={error} data-test-subj="retail-sale-failed" /></>}
-              {!draft && (
-                <>
-                  <EuiSpacer size="m" />
+                <Switch label={t('retail.sale.invoice')} checked={invoice} disabled={customerId === null || locked} onChange={(event) => setInvoice(event.currentTarget.checked)}
+                  data-test-subj="retail-invoice" />
+                {(needsNote || notes) && (
+                  <Textarea label={t('retail.sale.notes')} description={t('retail.no_personal_data')} autosize minRows={2} value={notes} disabled={locked}
+                    onChange={(event) => setNotes(event.currentTarget.value)} data-test-subj="retail-notes" />
+                )}
+                {toConfirm.length > 0 && (
+                  <>
+                    <Warnings warnings={toConfirm} testSubj="retail-to-confirm" title={t('retail.sale.confirm_warnings')} />
+                    <Group>
+                      <Button color="yellow" disabled={needsNote && !notes.trim()} onClick={() => book(null, toConfirm.map((warning) => warning.code))}
+                        data-test-subj="retail-acknowledge">{t('retail.sale.acknowledge')}</Button>
+                    </Group>
+                  </>
+                )}
+                <ErrorAlert error={error} data-test-subj="retail-sale-failed" />
+                {!draft && (
                   <OnlineOnly>
-                    <EuiButton type="submit" fill fullWidth css={target} isLoading={busy} isDisabled={!cartValid || !split} data-test-subj="retail-draft">
+                    <Button type="submit" fullWidth loading={busy} disabled={!cartValid || !split} data-test-subj="retail-draft">
                       {t('retail.sale.book')}
-                    </EuiButton>
+                    </Button>
                   </OnlineOnly>
-                </>
-              )}
-            </EuiForm>
+                )}
+              </Stack>
+            </form>
             {draft && (
-              <>
-                <EuiSpacer size="m" />
-                <EuiPanel color="subdued" paddingSize="m" data-test-subj="retail-draft-panel">
-                  <EuiTitle size="xxs"><h4>{t('retail.sale.draft_title', { id: draft.id, amount: formatEuro(draft.total_amount) })}</h4></EuiTitle>
-                  <EuiText size="xs" color="subdued"><p>{t('retail.sale.draft_help', { until: formatDateTime(draft.expires_at) })}</p></EuiText>
+              <Paper bg="var(--mantine-color-default-hover)" p="md" data-test-subj="retail-draft-panel">
+                <Stack gap="sm">
+                  <div>
+                    <Title order={4} size="h6">{t('retail.sale.draft_title', { id: draft.id, amount: formatEuro(draft.total_amount) })}</Title>
+                    <Text size="xs" c="dimmed">{t('retail.sale.draft_help', { until: formatDateTime(draft.expires_at) })}</Text>
+                  </div>
                   <Warnings warnings={warnings.filter((warning) => warning.severity !== 'info')} testSubj="retail-draft-warnings" />
-                  <EuiSpacer size="s" />
                   <RtDocumentFields value={rtDocument} onChange={setRtDocument} prefix="retail" disabled={busy} />
-                  <EuiSpacer size="s" />
-                  <EuiFlexGroup gutterSize="s" wrap responsive={false}>
-                    <EuiFlexItem grow={false}>
-                      <OnlineOnly>
-                        <EuiButton fill css={target} isLoading={busy} isDisabled={!rtValid(rtDocument)} onClick={() => confirm(false)} data-test-subj="retail-confirm">
-                          {t('retail.sale.confirm')}
-                        </EuiButton>
-                      </OnlineOnly>
-                    </EuiFlexItem>
-                    <EuiFlexItem grow={false}>
-                      <OnlineOnly>
-                        <EuiButton color="warning" css={target} isDisabled={busy} onClick={() => setPendingModal(true)} data-test-subj="retail-confirm-pending">
-                          {t('retail.sale.confirm_pending')}
-                        </EuiButton>
-                      </OnlineOnly>
-                    </EuiFlexItem>
-                    <EuiFlexItem grow={false}>
-                      <EuiButtonEmpty color="danger" css={target} isDisabled={busy} onClick={discard} data-test-subj="retail-cancel-draft">
-                        {t('retail.sale.discard')}
-                      </EuiButtonEmpty>
-                    </EuiFlexItem>
-                  </EuiFlexGroup>
-                </EuiPanel>
-              </>
+                  <Group gap="sm" wrap="wrap">
+                    <OnlineOnly>
+                      <Button loading={busy} disabled={!rtValid(rtDocument)} onClick={() => confirm(false)} data-test-subj="retail-confirm">
+                        {t('retail.sale.confirm')}
+                      </Button>
+                    </OnlineOnly>
+                    <OnlineOnly>
+                      <Button color="yellow" variant="light" disabled={busy} onClick={() => setPendingModal(true)} data-test-subj="retail-confirm-pending">
+                        {t('retail.sale.confirm_pending')}
+                      </Button>
+                    </OnlineOnly>
+                    <Button variant="subtle" color="red" disabled={busy} onClick={discard} data-test-subj="retail-cancel-draft">
+                      {t('retail.sale.discard')}
+                    </Button>
+                  </Group>
+                </Stack>
+              </Paper>
             )}
-          </EuiPanel>
-        </EuiFlexItem>
-      </EuiFlexGroup>
+          </Stack>
+        </Paper>
+      </SimpleGrid>
       {pendingModal && (
-        <EuiConfirmModal title={t('retail.sale.pending_title')} onCancel={() => setPendingModal(false)} onConfirm={() => confirm(true)}
-          cancelButtonText={t('retail.cancel')} confirmButtonText={t('retail.sale.pending_confirm')} buttonColor="warning" defaultFocusedButton="cancel"
-          data-test-subj="retail-pending-modal">
-          <EuiText size="s"><p>{t('retail.sale.pending_body')}</p></EuiText>
-        </EuiConfirmModal>
+        <ConfirmModal title={t('retail.sale.pending_title')} confirmLabel={t('retail.sale.pending_confirm')} cancelLabel={t('retail.cancel')} danger
+          onClose={() => setPendingModal(false)} onConfirm={() => confirm(true)} data-test-subj="retail-pending-modal">
+          {t('retail.sale.pending_body')}
+        </ConfirmModal>
       )}
-    </div>
+    </Stack>
   )
 }

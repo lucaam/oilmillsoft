@@ -1,12 +1,12 @@
-import { act, render, screen, waitFor, within } from '@testing-library/react'
-import { EuiProvider } from '@elastic/eui'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-// offline/readCache.js is WP3's (a stub until then): the TV only uses its API
+// the TV only uses the read cache's API
 const readCache = vi.hoisted(() => ({ saveSnapshot: vi.fn(), loadSnapshot: vi.fn() }))
 vi.mock('../../offline/readCache', () => readCache)
 
 import PublicQueueViewPage from '../PublicQueueViewPage'
+import { renderUi } from '../../test/renderUi'
 
 const ticket = (id, status, extra = {}) => ({
   id,
@@ -36,7 +36,7 @@ const unavailable = () => ({ ok: false, status: 503, json: async () => null })
 const setWidth = (width) => Object.defineProperty(window, 'innerWidth', { configurable: true, writable: true, value: width })
 const initialWidth = window.innerWidth
 
-const renderPage = () => render(<EuiProvider colorMode="light"><PublicQueueViewPage /></EuiProvider>)
+const renderPage = () => renderUi(<PublicQueueViewPage />, { router: false })
 
 afterEach(() => {
   vi.useRealTimers()
@@ -107,7 +107,7 @@ describe('PublicQueueViewPage', () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(unavailable()))
     renderPage()
     expect(await screen.findByTestId('public-error')).toHaveTextContent('Coda non disponibile')
-    expect(screen.queryByText('Nessun ticket con QR attivo al momento')).not.toBeInTheDocument()
+    expect(screen.queryByText('Nessuna partita in molitura o pronta')).not.toBeInTheDocument()
     expect(screen.queryByTestId('public-ticket-list')).not.toBeInTheDocument()
     expect(readCache.loadSnapshot).toHaveBeenCalledWith('public:queue')
   })
@@ -186,5 +186,21 @@ describe('PublicQueueViewPage', () => {
     expect(window.getComputedStyle(kiosk).overflow).not.toBe('hidden')
     expect(window.getComputedStyle(screen.getByTestId('public-status-panel')).overflowY).not.toBe('auto')
     expect(within(screen.getByTestId('public-status-panel')).getAllByTestId('public-ready-item')).toHaveLength(1)
+  })
+
+  it('names the mill, lists what is ready to pick up and refreshes on request', async () => {
+    readCache.saveSnapshot.mockResolvedValue(null)
+    const fetchMock = vi.fn().mockResolvedValue(ok(payload))
+    vi.stubGlobal('fetch', fetchMock)
+    renderPage()
+    const ready = await screen.findAllByTestId('public-ready-item')
+    expect(ready).toHaveLength(1)
+    for (const text of ['#2', 'Z*** Ü*** 2', 'C0002', '410,5 kg']) expect(ready[0]).toHaveTextContent(text)
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Terravecchia')
+    expect(screen.getByTestId('public-clock')).toBeInTheDocument()
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1))
+    fireEvent.click(screen.getByTestId('public-refresh'))
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2))
+    expect(String(fetchMock.mock.calls[1][0])).toContain('/public-queue/')
   })
 })

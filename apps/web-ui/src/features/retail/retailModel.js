@@ -2,10 +2,9 @@ import i18n from '../../i18n'
 import { describeError } from '../../lib/api'
 import { formatEuro } from '../../lib/format'
 
-// Pure helpers of the counter (WH-R, docs/specs/parere-ondata-h.md §5). The server prices every line
-// and checks every rule again; here only what the screen needs before sending: the cart's total and
-// the payment split in cents (BigInt: never float maths on amounts), the document's number and serial,
-// the translated codes.
+// Pure helpers of the counter. The server prices every line and checks every rule again; here
+// only what the screen needs before sending: the cart's total and the payment split in cents
+// (BigInt: never float maths on amounts), the document's number and serial, the translated codes.
 
 export const RT_NUMBER = /^\d{4}-\d{4}$/
 export const RT_SERIAL = /^[A-Z0-9]{1,20}$/
@@ -132,7 +131,9 @@ function translated(t, code, namespaces, data) {
 
 // What to tell about a failed request: its code translated, else describeError.
 export function retailErrorText(t, error, fallbackKey) {
-  return translated(t, error?.code, NAMESPACES, error?.data) ?? describeError(error, t(fallbackKey))
+  // a lot still to classify is refused with the category's code, its category "pending"
+  const code = error?.code === 'sale_category_not_retail' && error?.data?.category === 'pending' ? 'sale_category_pending' : error?.code
+  return translated(t, code, NAMESPACES, error?.data) ?? describeError(error, t(fallbackKey))
 }
 
 // The text of a warning ({code, severity, ...}); an unknown one keeps its code.

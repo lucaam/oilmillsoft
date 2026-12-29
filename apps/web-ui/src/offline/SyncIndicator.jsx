@@ -1,25 +1,12 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import {
-  EuiButton,
-  EuiButtonEmpty,
-  EuiFlexGroup,
-  EuiFlexItem,
-  EuiHeaderSectionItem,
-  EuiHeaderSectionItemButton,
-  EuiHealth,
-  EuiHorizontalRule,
-  EuiLoadingSpinner,
-  EuiPopover,
-  EuiSpacer,
-  EuiText,
-  EuiTitle,
-  useIsWithinBreakpoints,
-} from '@elastic/eui'
+import { Box, Button, ColorSwatch, Divider, Group, Indicator, Loader, Popover, Stack, Text, UnstyledButton } from '@mantine/core'
+import { IconList, IconRefresh } from '@tabler/icons-react'
+import useLayoutMode from '../hooks/useLayoutMode'
 import { formatTime } from '../lib/format'
 import { useConnectivity } from './ConnectivityProvider'
 
-const HEALTH = { online: 'success', syncing: 'primary', offline: 'warning', unreachable: 'danger' }
+const DOT = { online: 'green', syncing: 'blue', offline: 'yellow', unreachable: 'red' }
 
 // "Online" · "Offline · 3 in attesa" · "Server non raggiungibile" · "Invio 2/5", plus
 // "2 da risolvere".
@@ -33,57 +20,55 @@ export function connectivityText(t, connectivity) {
   return parts.join(' · ')
 }
 
-// Connection state in the header (docs/specs/fase-2-ux-offline.md §3.7), mounted by AppShell
-// and FullscreenLayout inside their right EuiHeaderSection; on small screens only the dot.
+// The connection state in the header; on a phone only the dot.
 export default function SyncIndicator() {
   const { t } = useTranslation()
   const connectivity = useConnectivity()
-  const compact = useIsWithinBreakpoints(['xs', 's'])
+  const { layout } = useLayoutMode()
   const [open, setOpen] = useState(false)
   const { status, pending, conflicts, failed, otherUsers, realtime, sessionUnverified, lastSuccessAt, online } = connectivity
   const text = connectivityText(t, connectivity)
   const waiting = pending + conflicts + failed
-
-  const button = (
-    <EuiHeaderSectionItemButton
-      data-test-subj="sync-indicator"
-      data-status={status}
-      aria-label={t('offline.indicator.aria', { status: text })}
-      aria-expanded={open}
-      onClick={() => setOpen((value) => !value)}
-      notification={conflicts > 0 ? conflicts : undefined}
-      notificationColor="danger"
-    >
-      <EuiFlexGroup gutterSize="xs" alignItems="center" responsive={false} wrap={false}>
-        {status === 'syncing' && <EuiFlexItem grow={false}><EuiLoadingSpinner size="s" /></EuiFlexItem>}
-        <EuiFlexItem grow={false}>
-          <EuiHealth color={HEALTH[status] || 'subdued'} textSize="s">{compact ? null : text}</EuiHealth>
-        </EuiFlexItem>
-      </EuiFlexGroup>
-    </EuiHeaderSectionItemButton>
-  )
+  const compact = layout === 'phone'
 
   return (
-    <EuiHeaderSectionItem>
-      <EuiPopover button={button} isOpen={open} closePopover={() => setOpen(false)} anchorPosition="downRight" panelPaddingSize="m">
-        <div data-test-subj="sync-indicator-panel" css={{ maxWidth: 320 }}>
-          <EuiTitle size="xxs"><h3>{text}</h3></EuiTitle>
-          <EuiSpacer size="s" />
-          <EuiText size="s">
-            {sessionUnverified && <p>{t('offline.indicator.session_unverified')}</p>}
-            {online && realtime === 'polling' && <p data-test-subj="sync-indicator-realtime-off">{t('offline.indicator.realtime_off')}</p>}
-            {online && realtime === 'live' && <p>{t('offline.indicator.realtime_on')}</p>}
-            <p>{lastSuccessAt ? t('offline.indicator.last_contact', { time: formatTime(lastSuccessAt) }) : t('offline.indicator.no_contact')}</p>
-            {waiting > 0 && <p>{t('offline.indicator.waiting', { count: waiting })}</p>}
-            {otherUsers > 0 && <p data-test-subj="sync-indicator-other-users">{t('offline.indicator.other_users', { count: otherUsers })}</p>}
-            {!online && <p>{t('offline.banner.page_open')}</p>}
-          </EuiText>
-          <EuiHorizontalRule margin="s" />
-          <EuiFlexGroup gutterSize="s" responsive={false} wrap>
-            <EuiFlexItem grow={false}>
-              <EuiButton
-                size="s"
-                iconType="list"
+    <Popover opened={open} onChange={setOpen} position="bottom-end" width={320} shadow="md">
+      <Popover.Target>
+        <UnstyledButton
+          data-test-subj="sync-indicator"
+          data-status={status}
+          aria-label={t('offline.indicator.aria', { status: text })}
+          aria-expanded={open}
+          onClick={() => setOpen((value) => !value)}
+          px="xs"
+          mih={36}
+          style={{ display: 'flex', alignItems: 'center', borderRadius: 'var(--mantine-radius-md)' }}
+        >
+          <Indicator disabled={conflicts === 0} label={conflicts} color="red" size={16} offset={-2}>
+            <Group gap={6} wrap="nowrap">
+              {status === 'syncing' ? <Loader size={10} /> : <ColorSwatch color={`var(--mantine-color-${DOT[status] || 'gray'}-6)`} size={10} withShadow={false} />}
+              {!compact && <Text size="sm" fw={500}>{text}</Text>}
+            </Group>
+          </Indicator>
+        </UnstyledButton>
+      </Popover.Target>
+      <Popover.Dropdown data-test-subj="sync-indicator-panel">
+        <Stack gap="xs">
+          <Text fw={600}>{text}</Text>
+          {sessionUnverified && <Text size="sm">{t('offline.indicator.session_unverified')}</Text>}
+          {online && realtime === 'polling' && <Text size="sm" data-test-subj="sync-indicator-realtime-off">{t('offline.indicator.realtime_off')}</Text>}
+          {online && realtime === 'live' && <Text size="sm">{t('offline.indicator.realtime_on')}</Text>}
+          <Text size="sm">{lastSuccessAt ? t('offline.indicator.last_contact', { time: formatTime(lastSuccessAt) }) : t('offline.indicator.no_contact')}</Text>
+          {waiting > 0 && <Text size="sm">{t('offline.indicator.waiting', { count: waiting })}</Text>}
+          {otherUsers > 0 && <Text size="sm" data-test-subj="sync-indicator-other-users">{t('offline.indicator.other_users', { count: otherUsers })}</Text>}
+          {!online && <Text size="sm">{t('offline.banner.page_open')}</Text>}
+          <Divider />
+          <Box>
+            <Group gap="xs">
+              <Button
+                size="xs"
+                variant="light"
+                leftSection={<IconList size={14} />}
                 data-test-subj="sync-indicator-open-outbox"
                 onClick={() => {
                   setOpen(false)
@@ -91,18 +76,16 @@ export default function SyncIndicator() {
                 }}
               >
                 {t('offline.indicator.open_outbox', { count: waiting })}
-              </EuiButton>
-            </EuiFlexItem>
-            {status !== 'online' && status !== 'syncing' && (
-              <EuiFlexItem grow={false}>
-                <EuiButtonEmpty size="s" iconType="refresh" data-test-subj="sync-indicator-probe" onClick={() => connectivity.probeNow()}>
+              </Button>
+              {status !== 'online' && status !== 'syncing' && (
+                <Button size="xs" variant="subtle" leftSection={<IconRefresh size={14} />} data-test-subj="sync-indicator-probe" onClick={() => connectivity.probeNow()}>
                   {t('offline.indicator.probe')}
-                </EuiButtonEmpty>
-              </EuiFlexItem>
-            )}
-          </EuiFlexGroup>
-        </div>
-      </EuiPopover>
-    </EuiHeaderSectionItem>
+                </Button>
+              )}
+            </Group>
+          </Box>
+        </Stack>
+      </Popover.Dropdown>
+    </Popover>
   )
 }

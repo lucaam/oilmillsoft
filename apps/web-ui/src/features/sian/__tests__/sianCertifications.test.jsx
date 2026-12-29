@@ -1,24 +1,21 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { EuiProvider } from '@elastic/eui'
-import { MemoryRouter } from 'react-router-dom'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-const toasts = []
-vi.mock('../../../notifications/NotificationProvider', () => ({
-  useNotificationContext: () => ({ addToast: (toast) => toasts.push(toast) }),
-}))
+vi.mock('../../../notifications/NotificationProvider', () => import('./toasts'))
 
 import { TABS } from '../../../pages/SianRegistryPage'
+import { renderUi } from '../../../test/renderUi'
 import SianCertificationsTab from '../SianCertificationsTab'
 import { CHECK_CODES, DOCUMENT_TYPES, paths } from '../sianApi'
+import { clearToasts, findToast } from './toasts'
 
-// The domain fix of wave H: the certifications of the mill's DOP/IGP oil (the C9, A-2) in the SIAN
-// registry and the fixed check `operation_in_future` (M-4).
+// The certifications of the mill's DOP/IGP oil (the C9) in the SIAN registry and the fixed check
+// `operation_in_future`.
 const office = { id: 3, role: 'office' }
 const admin = { id: 1, role: 'admin' }
 const response = (body, status = 200) => ({ ok: status < 400, status, headers: new Headers(), json: async () => body })
 const page = (results) => ({ count: results.length, next: null, previous: null, results })
-const wrap = (node) => render(<EuiProvider colorMode="light"><MemoryRouter initialEntries={['/sian_registry?tab=certifications']}>{node}</MemoryRouter></EuiProvider>)
+const wrap = (node) => renderUi(node, { route: '/sian_registry?tab=certifications' })
 
 function server(routes) {
   const writes = []
@@ -45,7 +42,7 @@ const CERTIFICATION = {
 }
 
 afterEach(() => {
-  toasts.length = 0
+  clearToasts()
   vi.unstubAllGlobals()
 })
 
@@ -87,7 +84,7 @@ describe('SianCertificationsTab', () => {
     expect(writes[0]).toMatchObject({ method: 'POST', path: '/sian/certifications/', body: { tank_id: 5, kg: '500.00',
       certificate_number: 'CERT-118', certificate_date: '2026-11-24', certifying_body: 'OdC Prova' } })
     expect(String(writes[0].headers['Idempotency-Key'] ?? '')).toHaveLength(36)
-    await waitFor(() => expect(toasts.some((toast) => toast.color === 'success')).toBe(true))
+    await findToast('Certificazione registrata', 'green')
   })
 
   it('shows the refusal of a tank without DOP oil and lets an administrator void one', async () => {

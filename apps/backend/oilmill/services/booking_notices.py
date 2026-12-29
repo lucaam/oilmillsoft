@@ -1,24 +1,8 @@
-"""The service messages of a booking (WH-B, docs/specs/parere-ondata-h.md §3.2 points 3 and 8): the
-contact's verification code (``booking_verification``), the confirmation (``booking_confirmed``), the
-reminder of the day before (``booking_reminder``) and the cancellation (``booking_cancelled``).
-
-They reuse the notices of F8 (services.notices): the ``NotificationTemplate`` of the event, channel and
-language (seeded by migration 0119, edited by the administrators), the channels configured in
-Administration, ``notices.deliver`` with its timeouts and attempts, the stable outcome codes. They
-differ in what follows:
-
-- a notice is a ``CustomerNotification`` of the **booking** (``booking``, no ``ticket``), sent to the
-  booking's own contact (its phone by SMS, else its e-mail), in the booking's language;
-- they are messages of service of a precontractual measure (Reg. UE 2016/679 art. 6 par. 1 lett. b),
-  never marketing: no consent is asked (the legal basis stays a question for the privacy consultant,
-  §3.6). A cancellation is never sent for a booking nobody confirmed;
-- the verification code is drawn **by the sending task** (``booking.issue_verification_code``): only its
-  hash is stored, the code never leaves the worker but towards the provider. A code superseded by a
-  resend before its task ran is ``skipped`` with ``superseded``;
-- the task re-checks the booking before sending (``booking_changed`` when its state no longer asks for
-  the message) and works only on ``queued`` notices under their row lock, as notices does;
-- the outcome is published on the ``staff`` group only (``booking_notification.updated {id,
-  booking_id, status}``): neither the text nor the recipient is stored, logged, audited or published.
+"""The service messages of a booking (verification code, confirmation, reminder of the day before,
+cancellation) through the notices' templates and channels, to the booking's own contact. They are
+service messages of a precontractual measure (Reg. UE 2016/679 art. 6 par. 1 lett. b), never marketing:
+no consent is asked. The verification code is drawn by the sending task and only its hash is stored;
+neither text nor recipient is stored, logged, audited or published.
 """
 
 import logging
@@ -112,7 +96,8 @@ def publish(notification) -> None:
 def _enqueue_after_commit(notification_id) -> None:
     def _send_later():
         try:
-            send_booking_notification_task.delay(notification_id)
+            # retry=False: a broker down answers at once (config.settings, CELERY_BROKER_*)
+            send_booking_notification_task.apply_async((notification_id,), retry=False)
         except Exception:
             logger.warning("Booking notice %s: broker unavailable, not queued", notification_id)
             _mark(notification_id, CustomerNotification.STATUS_FAILED, notices.BROKER_UNAVAILABLE)
@@ -181,10 +166,12 @@ def _still_wanted(notification) -> bool:
         return False
     if event == EVENT_VERIFICATION:
         return booking.status == Booking.STATUS_PENDING and booking.confirmation_mode == "verify_contact"
+    from .booking import is_held
+
     if event == EVENT_CONFIRMED:
-        return booking.status in Booking.HOLDING_STATUSES
+        return booking.status in Booking.HOLDING_STATUSES or is_held(booking)
     if event == EVENT_REMINDER:
-        return booking.status == Booking.STATUS_CONFIRMED
+        return booking.status == Booking.STATUS_CONFIRMED or is_held(booking)
     return booking.status in (Booking.STATUS_CANCELLED_BY_CUSTOMER, Booking.STATUS_CANCELLED_BY_MILL)
 
 

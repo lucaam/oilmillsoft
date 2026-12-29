@@ -1,27 +1,21 @@
 import { useState } from 'react'
+import { Button } from '@mantine/core'
+import { IconClock, IconPencil } from '@tabler/icons-react'
 import { useTranslation } from 'react-i18next'
-import { EuiBadge, EuiButtonEmpty, EuiFlexItem } from '@elastic/eui'
 import { can } from '../../capabilities'
-import useLayoutMode, { TOUCH_TARGET } from '../../hooks/useLayoutMode'
 import { useOnlineOnly } from '../../offline/OnlineOnly'
 import OilCorrectionFlyout from './OilCorrectionFlyout'
 import usePendingCorrection from './pendingCorrections'
 
-// Correction of the measured oil of a milling, with the four-eyes approval (docs/specs/
-// amministrazione-sian-pacchetti.md §3.3, §3.5): `oilcorr-open` and its flyout `oilcorr-flyout`,
-// or `oilcorr-badge-pending` while a correction waits for the second approval. Owner: ADM-1.
-// Contract: { ticket, user, onChanged }
-//   ticket     the partita of a queue card, mounted only on `completed` and `collected` cards
-//              (ticket.batch: the milling and its oil)
-//   onChanged  after a correction applied, a request, an approval, a rejection or a cancellation
-//              the server accepted: the board reloads
-// It is a cell of the card's actions EuiFlexGroup, like ChargesButton: an EuiFlexItem, or null.
-// Visibility: STAFF (compliance.read) to see a pending correction, can(user, 'oil.correct') to
-// request one (the approval is offered by the server: `can_approve`). The pending corrections
-// come from one shared request for the whole board (pendingCorrections.js). No undo.
+// The correction of the measured oil of a milled partita, with the four-eyes approval:
+// `oilcorr-open` and its flyout, or `oilcorr-badge-pending` while a correction waits for the
+// second approval. A cell of the card's actions: the button, or null.
+//   ticket     a `completed` or `collected` partita (ticket.batch: the milling and its oil)
+//   onChanged  after a correction the server accepted: the board reloads
+// STAFF see a pending correction, can(user, 'oil.correct') may request one; the server says who
+// approves (`can_approve`). One request for the whole board (pendingCorrections.js). No undo.
 export default function OilCorrectionAction({ ticket, user, onChanged }) {
   const { t } = useTranslation()
-  const { touch } = useLayoutMode()
   const { disabled: offline, reason: offlineReason } = useOnlineOnly()
   const [open, setOpen] = useState(false)
   const staff = can(user, 'compliance.read')
@@ -38,33 +32,32 @@ export default function OilCorrectionAction({ ticket, user, onChanged }) {
   }
 
   return (
-    <EuiFlexItem grow={false}>
+    <>
       {pending ? (
-        <EuiBadge
-          color="warning"
-          iconType="clock"
+        <Button
+          variant="light"
+          color="yellow"
+          leftSection={<IconClock size={16} />}
           onClick={() => setOpen(true)}
-          onClickAriaLabel={t('compliance.correction.open_pending')}
-          isDisabled={offline}
-          title={offline ? offlineReason : undefined}
+          disabled={offline}
+          title={offline ? offlineReason : t('compliance.correction.open_pending')}
           data-test-subj="oilcorr-badge-pending"
         >
           {t('compliance.correction.badge_pending')}
-        </EuiBadge>
+        </Button>
       ) : (
-        <EuiButtonEmpty
-          size="s"
-          iconType="pencil"
+        <Button
+          variant="subtle"
+          leftSection={<IconPencil size={16} />}
           onClick={() => setOpen(true)}
-          isDisabled={offline}
+          disabled={offline}
           title={offline ? offlineReason : undefined}
-          css={touch ? TOUCH_TARGET : undefined}
           data-test-subj="oilcorr-open"
         >
           {t('compliance.correction.open')}
-        </EuiButtonEmpty>
+        </Button>
       )}
       {open && <OilCorrectionFlyout ticket={ticket} user={user} onClose={close} />}
-    </EuiFlexItem>
+    </>
   )
 }

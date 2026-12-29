@@ -10,11 +10,12 @@ from django.db import connection
 from django.test.utils import CaptureQueriesContext
 
 from oilmill.models import AdminPolicy, AuditEvent, SianOperationCode, StorageTank
-from oilmill.tests.factories import CustomerFactory, SianOperationFactory, StorageTankFactory
+from oilmill.tests.factories import CustomerFactory, SianOperationFactory, StorageTankFactory, UserFactory
 from oilmill.tests.sian_helpers import (
     REASON,
     ROLES,
     TODAY,
+    D,
     batch_line,
     complete,
     login,
@@ -128,6 +129,60 @@ def test_the_list_costs_the_same_queries_for_1_and_20_lines(client):
     assert len(twenty) == len(one)
 
 
+def _corrected(liters="39.80"):
+    """A T0A of 41.25 L (37.79 kg) whose oil was corrected to ``liters`` (applied, the second user's approval)."""
+    from oilmill.services import compliance
+
+    _ticket, batch = complete(kg=None, liters="41.25")
+    correction, applied, _warnings = compliance.request_correction(
+        batch.id, {"oil_liters": liters, "reason": "Misura rifatta con il contalitri tarato"}, actor=UserFactory(role="admin"))
+    if not applied:
+        compliance.approve_correction(correction.id, actor=UserFactory(role="admin"))
+    return batch_line(batch)
+
+
+def test_a_line_shows_the_oil_measured_next_to_the_registered_one_and_the_badge_beyond_the_tolerance(client):
+    office = login(client, "office")
+    _ticket, batch = complete(kg=None, liters="41.25")
+    plain = batch_line(batch)
+    assert office.get(f"{BASE}operations/{plain.id}/").json()["measured"] is None  # never corrected: measured = registered
+    t0a = _corrected()
+    body = office.get(f"{BASE}operations/{t0a.id}/").json()
+    assert (body["oil_kg"], body["measured"]) == ("36.46", {
+        "oil_kg": "37.79", "deviation_kg": "-1.33", "deviation_percent": "-3.52", "tolerance_percent": "0.00",
+        "beyond_tolerance": True})
+    listed = office.get(f"{BASE}operations/", {"source_key": t0a.source_key}).json()["results"]
+    assert [row["measured"] for row in listed] == [body["measured"]]
+    AdminPolicy.objects.filter(pk=1).update(sian_measured_tolerance_percent=D("3.52"))
+    measured = office.get(f"{BASE}operations/{t0a.id}/").json()["measured"]
+    assert (measured["tolerance_percent"], measured["beyond_tolerance"]) == ("3.52", False)  # at the tolerance: within
+    AdminPolicy.objects.filter(pk=1).update(sian_measured_tolerance_percent=D("3.51"))
+    assert office.get(f"{BASE}operations/{t0a.id}/").json()["measured"]["beyond_tolerance"] is True
+
+
+def test_the_list_with_corrected_lines_costs_the_same_queries_for_1_and_6_lines(client, django_assert_max_num_queries):
+    office = login(client, "office")
+    _corrected()
+    office.get(f"{BASE}operations/")
+    with CaptureQueriesContext(connection) as one:
+        assert office.get(f"{BASE}operations/").json()["results"][0]["measured"]["beyond_tolerance"] is True
+    for liters in ("39.70", "39.60", "39.50", "39.40", "39.30"):
+        _corrected(liters)
+    with django_assert_max_num_queries(len(one)):
+        rows = office.get(f"{BASE}operations/", {"code": "T0A"}).json()["results"]
+    assert len(rows) == 6 and all(row["measured"]["oil_kg"] == "37.79" for row in rows)
+
+
+def test_an_exported_line_not_uploaded_yet_is_due_soon_in_the_filter_and_the_count_as_its_badge_says(client):
+    from oilmill.tests.factories import SianSubmissionFactory
+
+    exported = SianOperationFactory(due_date=TODAY + timedelta(days=1), status="exported", submission=SianSubmissionFactory())
+    office = login(client, "office")
+    rows = office.get(f"{BASE}operations/", {"due_state": "soon"}).json()["results"]
+    assert [(row["id"], row["due_state"]) for row in rows] == [(exported.id, "soon")]
+    assert office.get(f"{BASE}deadlines/").json()["due_soon"] == 1
+
+
 def test_the_heads_filter_and_the_detail_with_revisions_and_history(client):
     admin = login(client, "admin")
     _ticket, batch = complete()
@@ -190,7 +245,16 @@ def test_the_policy_section_and_the_masked_operator_cuaa(client):
     })
     assert response.status_code == 200, response.content
     assert (response.json()["sian_operator_cuaa"], response.json()["sian_registry_start_date"]) == ("01234567890", "2026-11-01")
-    event = AuditEvent.objects.get(event_type="policy.changed", payload__section="sian")
+    assert body["sian_measured_tolerance_percent"] == "0.00"
+    tolerance = patch(admin, "/api/v1/admin-policy/sian/", {"sian_measured_tolerance_percent": "1.50"})
+    assert (tolerance.status_code, tolerance.json()["sian_measured_tolerance_percent"]) == (200, "1.50")
+    for wrong in ("-1", "100.01", "1.234", "tanto", True):
+        refused = patch(admin, "/api/v1/admin-policy/sian/", {"sian_measured_tolerance_percent": wrong}).json()
+        assert (refused["code"], set(refused["errors"])) == ("invalid_policy", {"sian_measured_tolerance_percent"}), wrong
+    assert AdminPolicy.objects.get(pk=1).sian_measured_tolerance_percent == D("1.50")
+    event = AuditEvent.objects.get(event_type="policy.changed", payload__section="sian", payload__fields=["sian_measured_tolerance_percent"])
+    assert (event.before["sian_measured_tolerance_percent"], event.after["sian_measured_tolerance_percent"]) == ("0.00", "1.50")
+    event = AuditEvent.objects.filter(event_type="policy.changed", payload__section="sian").order_by("id").first()
     assert "01234567890" not in str(event.before) + str(event.after) + str(event.payload)
     assert event.after["sian_operator_cuaa"] == "[impostato]"
     errors = patch(admin, "/api/v1/admin-policy/sian/", {
@@ -210,7 +274,7 @@ def test_p14_the_staff_events_carry_ids_only(monkeypatch, django_capture_on_comm
     sent = []
     from oilmill import realtime
 
-    monkeypatch.setattr(realtime, "publish_after_commit", lambda group, payload, push=False: sent.append((group, payload)))
+    monkeypatch.setattr(realtime, "publish_after_commit", lambda group, payload: sent.append((group, payload)))
     with django_capture_on_commit_callbacks(execute=True):
         complete()
     events = [payload for group, payload in sent if group == "staff" and payload.get("event") == "sian.updated"]

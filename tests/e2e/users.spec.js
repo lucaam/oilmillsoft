@@ -121,8 +121,8 @@ test.describe('Users', () => {
 
       await page.locator('[data-test-subj="users-bulk-delete"]').click()
       await page.locator('[data-test-subj="confirmModalConfirmButton"]').click()
-      await expect(page.locator('.euiToast')).toContainText(/Eliminazioni non riuscite: 1|Deletions that failed: 1/)
-      await expect(page.locator('.euiToast')).toContainText('Utente non trovato.')
+      await expect(page.locator('[data-test-subj="toast"]')).toContainText(/Eliminazioni non riuscite: 1|Deletions that failed: 1/)
+      await expect(page.locator('[data-test-subj="toast"]')).toContainText('Utente non trovato.')
       await expect(userRow(page, created[1].username)).toHaveCount(0)
       expect((await usersByName(api))[created[1].username]).toBeUndefined()
     } finally {

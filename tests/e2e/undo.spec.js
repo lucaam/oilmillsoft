@@ -65,7 +65,7 @@ test('UX-4: eliminare un cliente chiede conferma con il focus su "Annulla" e non
     await expect(target).toBeVisible()
     await target.locator('[data-test-subj="customer-delete"]').click()
 
-    const dialog = page.getByRole('alertdialog')
+    const dialog = page.getByRole('dialog')
     await expect(dialog).toContainText(customer.customer_number)
     // Enter or a stray tap keeps the customer: the focus is on "Annulla"
     await expect(dialog.locator('[data-test-subj="confirmModalCancelButton"]')).toBeFocused()
@@ -75,7 +75,7 @@ test('UX-4: eliminare un cliente chiede conferma con il focus su "Annulla" e non
 
     await target.locator('[data-test-subj="customer-delete"]').click()
     const deleted = page.waitForResponse((response) => response.request().method() === 'DELETE' && response.url().endsWith(`/api/v1/customers/${customer.id}/`))
-    await page.getByRole('alertdialog').locator('[data-test-subj="confirmModalConfirmButton"]').click()
+    await page.getByRole('dialog').locator('[data-test-subj="confirmModalConfirmButton"]').click()
     expect((await deleted).status()).toBe(204)
     await expect(target).toHaveCount(0)
     // nothing to undo: a "recreate" would give a different customer

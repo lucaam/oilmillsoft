@@ -1,10 +1,6 @@
-// API module of the finished product and its labels (WH-E, docs/specs/parere-ondata-h.md §4): its
-// paths and calls, always through lib/api.js (apiFetch checks res.ok, turns a DRF refusal into an
-// ApiError with its `code`, takes the caller's AbortSignal; fetchAll follows `next` on a paginated
-// list; apiFetchBlob reads the PDFs). The policy section `labels` (H0-7: GET for the STAFF, PATCH
-// for the ADMINS, 400 `invalid_policy` with the errors per field); the articles (ProductArticle,
-// H0-10), the label texts and templates, the previews and prints, the lots of the mill, their stock
-// and movements (FinishedGoodsMovement, H0-11) and the DDT `product_sale`.
+// The finished product's API, through lib/api.js: the `labels` policy section (GET for the STAFF,
+// PATCH for the ADMINS), the articles, the label texts and templates, the previews and prints, the
+// mill's lots with their stock and movements, the sale with its DDT.
 import { apiFetch, apiFetchBlob, fetchAll } from '../../lib/api'
 import { openPdf } from '../../lib/print'
 
@@ -35,13 +31,13 @@ const save = (base, id, body, options = {}) => apiFetch(id ? `${base}${id}/` : b
 
 export const loadArticles = (options) => fetchAll(PATHS.articles, options)
 export const saveArticle = (id, body, options) => save(PATHS.articles, id, body, options)
-// the EU organic logo of an article (PNG or JPEG, multipart `file`): 201 the article (domain fix A-4)
+// the EU organic logo of an article (PNG or JPEG, multipart `file`): 201 the article
 export function uploadOrganicLogo(id, file) {
   const body = new FormData()
   body.append('file', file)
   return apiFetch(`${PATHS.articles}${id}/organic-logo/`, { method: 'POST', body })
 }
-// the maximum values at the TMC of a lot (Reg. UE 2022/2104 art. 10 lett. d; domain fix A-5)
+// the maximum values at the TMC of a lot (Reg. UE 2022/2104 art. 10 lett. d)
 export const loadLotLabelData = (runId, options) => apiFetch(`/labels/lots/${runId}/label-data/`, options)
 export const saveLotLabelData = (runId, body, options = {}) => apiFetch(`/labels/lots/${runId}/label-data/`, { ...options, method: 'PATCH', body })
 export const loadTexts = (kind, options) => apiFetch(kind === 'category' ? PATHS.categoryTexts : PATHS.originTexts, options)

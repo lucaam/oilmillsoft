@@ -224,7 +224,7 @@ test.describe('Portale cliente dal QR', () => {
       await expect(page.locator('[data-test-subj="portal-error"]')).toHaveAttribute('data-code', 'pin_locked')
       await expect(page.locator('[data-test-subj="portal-view"]')).toHaveCount(0)
 
-      const toast = office.locator('.euiToast', { hasText: /Link di una ricevuta bloccato|Receipt link locked/ })
+      const toast = office.locator('[data-test-subj="toast"]', { hasText: /Link di una ricevuta bloccato|Receipt link locked/ })
       await expect(toast).toBeVisible({ timeout: 15_000 })
       await expect(toast).not.toContainText(locked.customer.customer_number) // ids only, never who
       await toast.click()

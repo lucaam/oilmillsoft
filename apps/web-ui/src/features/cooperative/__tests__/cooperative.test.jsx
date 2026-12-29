@@ -1,12 +1,7 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { EuiProvider } from '@elastic/eui'
-import { MemoryRouter } from 'react-router-dom'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { renderUi } from '../../../test/renderUi'
 
-const toasts = []
-vi.mock('../../../notifications/NotificationProvider', () => ({
-  useNotificationContext: () => ({ addToast: (toast) => toasts.push(toast) }),
-}))
 
 import i18n from '../../../i18n'
 import CooperativePage from '../../../pages/CooperativePage'
@@ -26,15 +21,16 @@ import {
   priceValue,
   reasonValid,
 } from '../cooperativeModel'
+import { findToast } from '../../sian/__tests__/toasts'
 
-// WH-C (parere-ondata-h.md §2): the cooperative page with its "off" state and its tabs by role, the
+// The cooperative page with its "off" state and its tabs by role, the
 // policy panel of the section, the members' book, the settlement (an advance above the ratio asks a
 // confirmation with a reason, the payment of a settlement), the helpers and the API module.
 const office = { id: 3, role: 'office' }
 const admin = { id: 1, role: 'admin' }
 const response = (body, status = 200) => ({ ok: status < 400, status, headers: new Headers(), json: async () => body })
 const page = (results) => ({ count: results.length, next: null, previous: null, results })
-const wrap = (node, path = '/cooperative') => render(<EuiProvider colorMode="light"><MemoryRouter initialEntries={[path]}>{node}</MemoryRouter></EuiProvider>)
+const wrap = (node, path = '/cooperative') => renderUi(node, { route: path })
 
 function server(routes) {
   const writes = []
@@ -71,10 +67,7 @@ members: [{ member: REF, kg: '2000.000', value: '2800.00', advances: '0.00', bal
 const ADVANCE = { id: 15, kind: 'advance', member: REF, campaign: '2026/27', amount: '2000.00', due_on: '2026-11-25', warnings: [], payments: [],
   payable: { kind: 'member_settlement', id: 15, amount: '2000.00', paid: '0.00', residual: '2000.00', state: 'open', warnings: [] } }
 
-afterEach(() => {
-  toasts.length = 0
-  vi.unstubAllGlobals()
-})
+afterEach(() => vi.unstubAllGlobals())
 
 describe('cooperative helpers', () => {
   it('reads the decimals the API takes', () => {
@@ -128,7 +121,7 @@ describe('cooperative slots and API', () => {
   })
 })
 
-describe('the cooperative policy panel', { timeout: 20_000 }, () => {
+describe('the cooperative policy panel', () => {
   it('saves only the changed fields for an administrator', async () => {
     const { writes } = server([['/admin-policy/cooperative/', POLICY], [/^PATCH \/admin-policy\/cooperative\/$/, { ...POLICY, cooperative_mode: 'on', advance_max_ratio: '0.70' }]])
     const onSaved = vi.fn()
@@ -165,7 +158,7 @@ describe('the cooperative policy panel', { timeout: 20_000 }, () => {
   })
 })
 
-describe('the cooperative page', { timeout: 20_000 }, () => {
+describe('the cooperative page', () => {
   it('shows the off state while cooperative_mode is off, with the way to the rules for the administrators', async () => {
     server([['/cooperative/overview/', { ...OVERVIEW, cooperative_mode: 'off', enabled: false }]])
     wrap(<CooperativePage user={admin} />)
@@ -195,7 +188,9 @@ describe('the cooperative page', { timeout: 20_000 }, () => {
     wrap(<CooperativePage user={admin} />)
     fireEvent.click(await screen.findByTestId('cooperative-member-new'))
     const flyout = await screen.findByTestId('cooperative-admit-flyout')
-    const input = within(flyout).getByTestId('comboBoxSearchInput')
+    // the picker's search box: the element with its subject, or the combobox inside it
+    const picker = within(flyout).getByTestId('cooperative-admit-customer')
+    const input = picker.matches('input') ? picker : within(picker).getByRole('combobox')
     fireEvent.change(input, { target: { value: 'C0030' } })
     fireEvent.click(await within(document.body).findByText('C0030 - Socio Uno'))
     fireEvent.change(within(flyout).getByTestId('cooperative-admit-resolution'), { target: { value: 'Delibera del CdA n. 1' } })
@@ -204,11 +199,11 @@ describe('the cooperative page', { timeout: 20_000 }, () => {
     expect(writes[0].body).toMatchObject({ customer_id: 30, category: 'cooperator', admission_resolution: 'Delibera del CdA n. 1' })
     expect(writes[0].body.admission_date).toMatch(/^\d{4}-\d{2}-\d{2}$/)
     expect(await screen.findByTestId('cooperative-member-flyout')).toBeInTheDocument()
-    expect(toasts.at(-1).title).toBe('Socio n. 1 ammesso.')
+    await findToast('Socio n. 1 ammesso.', 'green')
   })
 })
 
-describe('the settlements tab', { timeout: 20_000 }, () => {
+describe('the settlements tab', () => {
   const routes = (extra = []) => [
     ...extra,
     ['/cooperative/plans/', { campaign: CAMPAIGN, results: [PLAN] }],
@@ -248,7 +243,7 @@ describe('the settlements tab', { timeout: 20_000 }, () => {
     fireEvent.click(within(modal).getByTestId('cooperative-pay-save'))
     await waitFor(() => expect(writes).toHaveLength(1))
     expect(writes[0].body).toMatchObject({ method: 'bank_transfer', amount: '2000.00' })
-    await waitFor(() => expect(toasts.at(-1)?.title).toBe('Pagamento registrato: bozza di fattura n. 77 per conto del socio.'))
+    await findToast('Pagamento registrato: bozza di fattura n. 77 per conto del socio.', 'green')
   })
 
   it('approves the plan and shows the members with their balance', async () => {

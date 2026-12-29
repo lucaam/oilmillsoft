@@ -2,19 +2,20 @@
 // FASCICOLO_NO_SALE confirmed with a structured reason (A1, A8), the refusal of the block policy,
 // the real date of a delivery registered later with its reason (B4), the molenda per quintal (B7).
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { EuiProvider } from '@elastic/eui'
+import UiProvider from '../../../ui/UiProvider'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const toasts = []
-vi.mock('../../../notifications/NotificationProvider', () => ({
-  useNotificationContext: () => ({ addToast: (toast) => toasts.push(toast) }),
-}))
+vi.mock('../../../notifications/NotificationProvider', async () => {
+  const { addToast } = await import('../../../pages/queue/__tests__/testToasts')
+  return { useNotificationContext: () => ({ addToast }) }
+})
 
 import DeliveryButton from '../DeliveryButton'
+import { clearToasts } from '../../../pages/queue/__tests__/testToasts'
 import { confirmationBody } from '../DeliveryModal'
 
 const json = (body, status = 200) => ({ ok: status < 400, status, headers: new Headers(), json: async () => body })
-const wrap = (node) => render(<EuiProvider colorMode="light">{node}</EuiProvider>)
+const wrap = (node) => render(<UiProvider env="test">{node}</UiProvider>)
 const ticket = { id: 7, queue_number: 12, status: 'completed', customer: { customer_number: 'C0005' }, batch: { id: 31, sian_mode: 't0a', storage_tank: null }, settlement: null }
 const TANK = { id: 5, code: 'T005', sian_code: '', name: 'Botte del frantoio', free_liters: '400.00', retired_at: null, owners: [] }
 const NO_SALE = { code: 'FASCICOLO_NO_SALE', severity: 'warning', kind: 'molenda', policy: 'confirm', reason_required: true,
@@ -53,7 +54,7 @@ beforeEach(() => {
   previewExtra = {}
   previewError = null
   tankRequired = false
-  toasts.length = 0
+  clearToasts()
   vi.stubGlobal('fetch', vi.fn(async (input, options = {}) => {
     const url = String(input)
     const method = options.method || 'GET'
@@ -95,7 +96,7 @@ describe('confirmationBody with the structured reasons', () => {
   })
 })
 
-describe('DeliveryModal and the domain review of wave E', { timeout: 30_000 }, () => {
+describe('DeliveryModal and the domain review of wave E', () => {
   it('confirms the molenda without a fascicolo with a structured reason', async () => {
     postAnswers = [json({ code: 'confirmation_required', detail: 'Conferma.', warnings: [NO_SALE] }, 409)]
     const modal = await openModal()

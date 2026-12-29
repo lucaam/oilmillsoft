@@ -1,31 +1,5 @@
-"""ADM-6, by-products: the olive pit in bags, its stock and its sales (docs/specs/
-amministrazione-sian-pacchetti.md §10.4, with the domain opinion of wave F §3).
-
-Paths (under /api/v1/, before the router; FEATURE_URL_MODULES):
-- ``byproducts/`` GET (STAFF: the articles with their stock in bags and kg), POST (ADMINS);
-- ``byproducts/{id}/`` GET (STAFF), PATCH (ADMINS: the classification with its note);
-- ``byproducts/{id}/movements/`` GET (STAFF, paginated), POST: a production for the STAFF, an
-  adjustment (``adjustment_in``/``adjustment_out``, with a reason) for the roles of the policy
-  ``stock_adjustment_roles``;
-- ``byproducts/movements/{id}/reverse/`` POST (policy ``stock_adjustment_roles``, ``{reason}``);
-- ``byproducts/price/?product_id=&customer_id=&date=&units=`` GET (STAFF): the price of the sale;
-- ``byproducts/sales/`` GET (STAFF, paginated, filters ``date_from``, ``date_to``,
-  ``customer_id``, ``include_voided``, ``without_document``), POST (STAFF): a sale with its
-  fiscal document;
-- ``byproducts/sales/{id}/`` GET (STAFF); ``.../fiscal-document/`` POST (STAFF): the document
-  issued after the sale; ``.../void/`` POST (ADMINS, ``{reason}``);
-- ``byproducts/report/?date_from=&date_to=&group=month|day&kind=nocciolino|other|all`` GET
-  (STAFF): the kg sold per period;
-- ``admin-policy/byproducts/`` GET (STAFF), PATCH (ADMINS): ``byproduct_unverified_sale`` and,
-  from wave G (G0-3), the pomace fields (``sian_pomace_percent``, ``pomace_ownership_default``,
-  ``pomace_value_per_tonne``, WG-S's), through services.policy_sections, audited ``policy.changed``.
-Movements and sales are never edited or deleted (PUT, PATCH, DELETE: 405): they are reversed or
-voided. Tablet, forklift, viewer and anonymous users get 403. Permissions are declarative
-(oilmill.permissions); the logic is in services.byproducts. Errors ``{detail, code, ...}``: 400
-validation, 404, 409 rules and confirmations (``confirmation_required`` with ``warnings``).
-Amounts and kg are decimal strings (2 decimals; the unit weight 3, the unit price 4); every
-amount of a sale is gross (``vat_included: true``), its lines say their VAT. The writes accept
-``Idempotency-Key``.
+"""The by-products endpoints (the olive pit): articles, movements, prices, sales with their fiscal document,
+the report and the policy section. Movements and sales are reversed or voided, never edited.
 """
 
 from datetime import date
@@ -48,46 +22,17 @@ from ..models import (
     FiscalDocument,
 )
 from ..permissions import ADMINS, STAFF, policy_roles, roles_required
-from ..services import byproducts, credits, pricing
-from ..services.byproducts import ByProductError, text, weight_text
+from ..services import byproducts, pricing
+from ..services.byproducts import ByProductError, weight_text
+from ..services.common import iso, quantize, text, username
+from .common import flag, int_param, paginate_rows, request_body
 from .credits import document_brief
 from .policy_sections import section_view
 
 BM = ByProductMovement
-DEFAULT_PAGE_SIZE = 25
-MAX_PAGE_SIZE = 200
 # what @idempotent keeps of a successful body: ids, kinds, units, kg, amounts and codes
 MOVEMENT_PROJECTION = ("id", "product_id", "kind", "direction", "units", "kg", "reverses_id", "sale_id")
 SALE_PROJECTION = ("id", "customer_id", "amount", "method", "sold_on", "fiscal_document_id", "voided_at", "warnings")
-
-
-def _error(exc):
-    return Response(exc.as_dict(), status=exc.status)
-
-
-def _iso(value):
-    return timezone.localtime(value).isoformat() if value else None
-
-
-def _username(user):
-    return user.get_username() if user is not None else None
-
-
-def _int_param(request, name):
-    value = request.query_params.get(name)
-    if value in (None, ""):
-        return None
-    try:
-        return int(value)
-    except (TypeError, ValueError):
-        raise ByProductError(400, "invalid_parameter", f"Parametro non valido: {name}.", field=name) from None
-
-
-def _bool_param(request, name, default=False):
-    value = request.query_params.get(name)
-    if value in (None, ""):
-        return default
-    return value.strip().lower() in {"1", "true", "yes", "on"}
 
 
 def _date_param(request, name):
@@ -97,24 +42,7 @@ def _date_param(request, name):
     try:
         return date.fromisoformat(value)
     except ValueError:
-        raise ByProductError(400, "invalid_date", f"Data non valida (AAAA-MM-GG): {name}.", field=name) from None
-
-
-def _paging(request):
-    page = max(1, _int_param(request, "page") or 1)
-    size = min(MAX_PAGE_SIZE, max(1, _int_param(request, "page_size") or DEFAULT_PAGE_SIZE))
-    return page, size
-
-
-def _page(request, queryset, serialize):
-    page, size = _paging(request)
-    start = (page - 1) * size
-    return {"count": queryset.count(), "page": page, "page_size": size,
-            "results": [serialize(row) for row in queryset[start:start + size]]}
-
-
-def _body(request):
-    return request.data if isinstance(request.data, dict) else {}
+        raise ByProductError(400, "invalid_date", "Data non valida (AAAA-MM-GG).", field=name) from None
 
 
 # --- payloads -----------------------------------------------------------------------------------
@@ -131,8 +59,8 @@ def product_payload(product):
         "is_active": product.is_active,
         "classification": product.classification,
         "classification_note": product.classification_note,
-        "classified_by": _username(product.classified_by),
-        "classified_at": _iso(product.classified_at),
+        "classified_by": username(product.classified_by),
+        "classified_at": iso(product.classified_at),
         "stock_units": int(getattr(product, "stock_units", 0) or 0),
         "stock_kg": text(getattr(product, "stock_kg", 0) or 0),
         "in_use": bool(getattr(product, "movements_count", 0)),
@@ -157,15 +85,15 @@ def movement_payload(movement):
         "units": movement.units,
         "signed_units": movement.units * movement.direction,
         "kg": text(movement.kg),
-        "occurred_at": _iso(movement.occurred_at),
+        "occurred_at": iso(movement.occurred_at),
         "reason": movement.reason,
         "sale_id": movement.sale_id,
         "reverses_id": movement.reverses_id,
         "reversed_by_id": reversed_by_id,
         # a movement recorded by hand, not reversed yet (a sale's: void the sale)
         "reversible": movement.kind in byproducts.MANUAL_KINDS and reversed_by_id is None,
-        "created_by": _username(movement.created_by),
-        "created_at": _iso(movement.created_at),
+        "created_by": username(movement.created_by),
+        "created_at": iso(movement.created_at),
     }
 
 
@@ -206,9 +134,9 @@ def sale_payload(sale, *, warnings=None):
                      "is_member": customer.is_member} if customer else None,
         "method": sale.method,
         "amount": text(sale.amount),
-        "vat_included": True,  # the amount is gross (review of wave E, C2)
+        "vat_included": True,  # the amount is gross
         "prices_include_vat": all(line["vat_included"] for line in lines) if lines else None,
-        "vat_total": text(sum((byproducts.money(line["vat_amount"]) for line in lines), byproducts.ZERO)),
+        "vat_total": text(sum((quantize(line["vat_amount"]) for line in lines), byproducts.ZERO)),
         "reference": sale.reference,
         "notes": sale.notes,
         "fiscal_document_id": sale.fiscal_document_id,
@@ -216,14 +144,14 @@ def sale_payload(sale, *, warnings=None):
         "has_document": document is not None and document.voided_at is None,
         "document_certifies": document is not None and document.certifies,
         "document_pending_reason": sale.document_pending_reason,
-        "voided_at": _iso(sale.voided_at),
-        "voided_by": _username(sale.voided_by),
+        "voided_at": iso(sale.voided_at),
+        "voided_by": username(sale.voided_by),
         "void_reason": sale.void_reason,
-        "created_by": _username(sale.created_by),
-        "created_at": _iso(sale.created_at),
+        "created_by": username(sale.created_by),
+        "created_at": iso(sale.created_at),
         "lines": lines,
         "units": sum(line["units"] for line in lines),
-        "kg": text(sum((byproducts.money(line["kg"]) for line in lines), byproducts.ZERO)),
+        "kg": text(sum((quantize(line["kg"]) for line in lines), byproducts.ZERO)),
     }
     if warnings is not None:
         data["warnings"] = warnings
@@ -250,16 +178,13 @@ class ByProductsView(APIView):
 
     def get(self, request):
         queryset = byproducts.products_queryset()
-        if not _bool_param(request, "include_inactive", default=True):
+        if not flag(request, "include_inactive", default=True):
             queryset = queryset.filter(is_active=True)
         return Response([product_payload(product) for product in queryset])
 
     def post(self, request):
-        try:
-            product = byproducts.create_product(_body(request), actor=request.user)
-            return Response(product_payload(_product_or_404(product.pk)), status=status.HTTP_201_CREATED)
-        except ByProductError as exc:
-            return _error(exc)
+        product = byproducts.create_product(request_body(request), actor=request.user)
+        return Response(product_payload(_product_or_404(product.pk)), status=status.HTTP_201_CREATED)
 
 
 class ByProductDetailView(APIView):
@@ -268,17 +193,11 @@ class ByProductDetailView(APIView):
     permission_classes = [roles_required(*ADMINS, read=STAFF)]
 
     def get(self, request, pk):
-        try:
-            return Response(product_payload(_product_or_404(pk)))
-        except ByProductError as exc:
-            return _error(exc)
+        return Response(product_payload(_product_or_404(pk)))
 
     def patch(self, request, pk):
-        try:
-            byproducts.update_product(pk, _body(request), actor=request.user)
-            return Response(product_payload(_product_or_404(pk)))
-        except ByProductError as exc:
-            return _error(exc)
+        byproducts.update_product(pk, request_body(request), actor=request.user)
+        return Response(product_payload(_product_or_404(pk)))
 
 
 def _movement_kind(request):
@@ -296,20 +215,14 @@ class ProductMovementsView(APIView):
         return [roles_required(*STAFF)()]
 
     def get(self, request, pk):
-        try:
-            if not ByProduct.objects.filter(pk=pk).exists():
-                raise ByProductError(404, "not_found", "Articolo non trovato.")
-            queryset = _movements_queryset().filter(product_id=pk).order_by("-occurred_at", "-id")
-            return Response(_page(request, queryset, movement_payload))
-        except ByProductError as exc:
-            return _error(exc)
+        if not ByProduct.objects.filter(pk=pk).exists():
+            raise ByProductError(404, "not_found", "Articolo non trovato.")
+        queryset = _movements_queryset().filter(product_id=pk).order_by("-occurred_at", "-id")
+        return paginate_rows(self, request, queryset, movement_payload)
 
     @idempotent(projection=MOVEMENT_PROJECTION)
     def post(self, request, pk):
-        try:
-            movement = byproducts.record_movement(pk, _body(request), actor=request.user)
-        except ByProductError as exc:
-            return _error(exc)
+        movement = byproducts.record_movement(pk, request_body(request), actor=request.user)
         return Response(movement_payload(_movements_queryset().get(pk=movement.pk)), status=status.HTTP_201_CREATED)
 
 
@@ -318,10 +231,7 @@ class MovementReverseView(APIView):
 
     @idempotent(projection=MOVEMENT_PROJECTION)
     def post(self, request, pk):
-        try:
-            reversal = byproducts.reverse_movement(pk, _body(request), actor=request.user)
-        except ByProductError as exc:
-            return _error(exc)
+        reversal = byproducts.reverse_movement(pk, request_body(request), actor=request.user)
         return Response(movement_payload(_movements_queryset().get(pk=reversal.pk)), status=status.HTTP_201_CREATED)
 
 
@@ -334,23 +244,20 @@ class PriceView(APIView):
     permission_classes = [roles_required(*STAFF)]
 
     def get(self, request):
-        try:
-            product_id = _int_param(request, "product_id")
-            product = ByProduct.objects.filter(pk=product_id).first() if product_id else None
-            if product is None:
-                raise ByProductError(400, "invalid_product", "Articolo non trovato.", field="product_id")
-            customer_id = _int_param(request, "customer_id")
-            customer = None
-            if customer_id is not None:
-                customer = Customer.objects.filter(pk=customer_id).first()
-                if customer is None:
-                    raise ByProductError(400, "invalid_customer", "Cliente non trovato.", field="customer_id")
-            day = _date_param(request, "date") or timezone.localdate()
-            units = request.query_params.get("units")
-            units = byproducts.parse_units(units) if units not in (None, "") else None
-            price = byproducts.quote(product, customer, day)
-        except ByProductError as exc:
-            return _error(exc)
+        product_id = int_param(request, "product_id")
+        product = ByProduct.objects.filter(pk=product_id).first() if product_id else None
+        if product is None:
+            raise ByProductError(400, "invalid_product", "Articolo non trovato.", field="product_id")
+        customer_id = int_param(request, "customer_id")
+        customer = None
+        if customer_id is not None:
+            customer = Customer.objects.filter(pk=customer_id).first()
+            if customer is None:
+                raise ByProductError(400, "invalid_customer", "Cliente non trovato.", field="customer_id")
+        day = _date_param(request, "date") or timezone.localdate()
+        units = request.query_params.get("units")
+        units = byproducts.parse_units(units) if units not in (None, "") else None
+        price = byproducts.quote(product, customer, day)
         item, price_list = price["item"], price["price_list"]
         data = {
             "product_id": product.id, "date": day.isoformat(),
@@ -375,31 +282,25 @@ class SalesView(APIView):
     permission_classes = [roles_required(*STAFF)]
 
     def get(self, request):
-        try:
-            queryset = _sales_queryset()
-            date_from, date_to = _date_param(request, "date_from"), _date_param(request, "date_to")
-            if date_from:
-                queryset = queryset.filter(sold_on__gte=date_from)
-            if date_to:
-                queryset = queryset.filter(sold_on__lte=date_to)
-            customer_id = _int_param(request, "customer_id")
-            if customer_id is not None:
-                queryset = queryset.filter(customer_id=customer_id)
-            if not _bool_param(request, "include_voided", default=True):
-                queryset = queryset.filter(voided_at__isnull=True)
-            if _bool_param(request, "without_document"):
-                queryset = queryset.filter(voided_at__isnull=True).filter(
-                    Q(fiscal_document__isnull=True) | ~FiscalDocument.certifying_q("fiscal_document__"))
-            return Response(_page(request, queryset.order_by("-sold_on", "-id"), sale_payload))
-        except ByProductError as exc:
-            return _error(exc)
+        queryset = _sales_queryset()
+        date_from, date_to = _date_param(request, "date_from"), _date_param(request, "date_to")
+        if date_from:
+            queryset = queryset.filter(sold_on__gte=date_from)
+        if date_to:
+            queryset = queryset.filter(sold_on__lte=date_to)
+        customer_id = int_param(request, "customer_id")
+        if customer_id is not None:
+            queryset = queryset.filter(customer_id=customer_id)
+        if not flag(request, "include_voided", default=True):
+            queryset = queryset.filter(voided_at__isnull=True)
+        if flag(request, "without_document"):
+            queryset = queryset.filter(voided_at__isnull=True).filter(
+                Q(fiscal_document__isnull=True) | ~FiscalDocument.certifying_q("fiscal_document__"))
+        return paginate_rows(self, request, queryset.order_by("-sold_on", "-id"), sale_payload)
 
     @idempotent(projection=SALE_PROJECTION)
     def post(self, request):
-        try:
-            sale, warnings = byproducts.record_sale(_body(request), actor=request.user)
-        except (ByProductError, credits.CreditError) as exc:
-            return _error(exc)
+        sale, warnings = byproducts.record_sale(request_body(request), actor=request.user)
         return Response(_sale_body(sale.pk, warnings=warnings), status=status.HTTP_201_CREATED)
 
 
@@ -423,10 +324,7 @@ class SaleDocumentView(APIView):
 
     @idempotent(projection=SALE_PROJECTION)
     def post(self, request, pk):
-        try:
-            byproducts.link_document(pk, _body(request), actor=request.user)
-        except (ByProductError, credits.CreditError) as exc:
-            return _error(exc)
+        byproducts.link_document(pk, request_body(request), actor=request.user)
         return Response(_sale_body(pk))
 
 
@@ -435,10 +333,7 @@ class SaleVoidView(APIView):
 
     @idempotent(projection=SALE_PROJECTION)
     def post(self, request, pk):
-        try:
-            byproducts.void_sale(pk, _body(request), actor=request.user)
-        except ByProductError as exc:
-            return _error(exc)
+        byproducts.void_sale(pk, request_body(request), actor=request.user)
         return Response(_sale_body(pk))
 
 
@@ -449,19 +344,16 @@ class ReportView(APIView):
     permission_classes = [roles_required(*STAFF)]
 
     def get(self, request):
-        try:
-            start, end = byproducts.report_bounds(_date_param(request, "date_from"), _date_param(request, "date_to"))
-            data = byproducts.sales_report(start, end, group=request.query_params.get("group") or "month",
-                                           kind=request.query_params.get("kind") or ByProduct.KIND_NOCCIOLINO)
-        except ByProductError as exc:
-            return _error(exc)
+        start, end = byproducts.report_bounds(_date_param(request, "date_from"), _date_param(request, "date_to"))
+        data = byproducts.sales_report(start, end, group=request.query_params.get("group") or "month",
+                                       kind=request.query_params.get("kind") or ByProduct.KIND_NOCCIOLINO)
         return Response(data)
 
 
-# --- the "byproducts" section of the administrative policies (§1.3) ----------------------------
+# --- the "byproducts" section of the administrative policies ---------------------------------
 
 SECTION = "byproducts"
-# GET (STAFF) and PATCH (ADMINS) of the section, with the pomace fields of wave G (G0-3): the shared
+# GET (STAFF) and PATCH (ADMINS) of the section, with the pomace fields: the shared
 # service validates every field from its column (decimals as text in the answers and the audit)
 ByProductsPolicyView = section_view(SECTION)
 

@@ -73,7 +73,7 @@ def request(customer, lines, actor=None):
 def bottle_run(order, storage, kg, lines, actor=None, **options):
     """A TL of ``order`` from ``storage``: ``lines`` [(format, units)]; ``(run, warnings)``."""
     return bottling.record_run(order.id, tank_id=storage.id, bulk_kg=kg, lines=[{"format_id": fmt.id, "units": units} for fmt, units in lines],
-                               category=options.pop("category", bottling.CATEGORY_EVO), actor=actor or office_user(), **options)
+                               category=options.pop("category", "evo"), actor=actor or office_user(), **options)
 
 
 def criteria_lot(customer=None, *, kg="137.40", cans=29, bottles=5, deposit_kg="500.00", **options):

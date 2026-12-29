@@ -1,13 +1,6 @@
-"""F8, "olio pronto" notices (WP-AVV): /notification-templates/..., /notifications/...,
-/customer-notifications/, /customers/{id}/notification-consent/.
-
-Included by config/urls.py under /api/v1/ before the router: paths here are relative to it.
-Permissions are declarative (oilmill.permissions). ``POST /notifications/customer/`` keeps its
-path in config/urls.py (``profile_public.send_customer_notification`` is this module's
-``CustomerNotificationSendView``). Errors are ``{detail, code}``; logic in services.notices.
-Wave H (H0-1): the notices of an own partita (conto proprio: no customer) answer 409
-``own_partita_not_supported``: the send, the list with its availability, the preview with its
-values; the bulk "notify every ready" leaves them out.
+"""Customer notices ("olio pronto"): templates, sends, the bulk notice of the ready partite and the
+customers' consents. An own partita (conto proprio) has no customer to write to: its notices answer
+409 ``own_partita_not_supported`` and the bulk notice leaves it out.
 """
 
 from django.db import transaction
@@ -23,12 +16,9 @@ from ..permissions import ADMINS, STAFF, roles_required
 from ..services import notices
 from ..services.audit import record as audit
 from ..services.partita import require_third_party
+from .common import error_response
 
 TEMPLATE_TEXT_FIELDS = ("subject", "body", "is_active")
-
-
-def error(detail, code, http_status=status.HTTP_400_BAD_REQUEST, **extra):
-    return Response({"detail": detail, "code": code, **extra}, status=http_status)
 
 
 def _placeholder_detail(errors) -> str:
@@ -87,7 +77,7 @@ def _validated(serializer):
     try:
         serializer.is_valid(raise_exception=False)
     except notices.TemplateTextError as exc:
-        return None, error(_placeholder_detail(exc.errors), "invalid_placeholder", errors=exc.errors)
+        return None, error_response(_placeholder_detail(exc.errors), "invalid_placeholder", errors=exc.errors)
     if serializer.errors:
         errors = serializer.errors
         return None, Response({"detail": "Dati del template non validi.", "code": "invalid", **errors}, status=status.HTTP_400_BAD_REQUEST)
@@ -103,7 +93,7 @@ class NotificationTemplateListView(APIView):
     def post(self, request):
         key = {field: request.data.get(field) for field in ("event", "channel", "language")}
         if all(isinstance(value, str) for value in key.values()) and NotificationTemplate.objects.filter(**key).exists():
-            return error("Esiste già un template per evento, canale e lingua.", "template_exists")
+            return error_response("Esiste già un template per evento, canale e lingua.", "template_exists")
         serializer = NotificationTemplateSerializer(data=request.data)
         data, refused = _validated(serializer)
         if refused:
@@ -126,14 +116,14 @@ class NotificationTemplateDetailView(APIView):
     def get(self, request, pk):
         template = NotificationTemplate.objects.filter(pk=pk).first()
         if template is None:
-            return error("Template non trovato.", "not_found", status.HTTP_404_NOT_FOUND)
+            return error_response("Template non trovato.", "not_found", status.HTTP_404_NOT_FOUND)
         return _template_response(template)
 
     def patch(self, request, pk):
         with transaction.atomic():
             template = NotificationTemplate.objects.select_for_update().filter(pk=pk).first()
             if template is None:
-                return error("Template non trovato.", "not_found", status.HTTP_404_NOT_FOUND)
+                return error_response("Template non trovato.", "not_found", status.HTTP_404_NOT_FOUND)
             before = {field: getattr(template, field) for field in TEMPLATE_TEXT_FIELDS}
             serializer = NotificationTemplateSerializer(template, data=request.data, partial=True)
             _data, refused = _validated(serializer)
@@ -162,21 +152,21 @@ class NotificationTemplatePreviewView(APIView):
     def post(self, request, pk):
         template = NotificationTemplate.objects.filter(pk=pk).first()
         if template is None:
-            return error("Template non trovato.", "not_found", status.HTTP_404_NOT_FOUND)
+            return error_response("Template non trovato.", "not_found", status.HTTP_404_NOT_FOUND)
         if not isinstance(request.data, dict):
-            return error("Corpo della richiesta non valido.", "invalid")
+            return error_response("Corpo della richiesta non valido.", "invalid")
         subject = request.data.get("subject", template.subject)
         body = request.data.get("body", template.body)
         if not isinstance(subject, str) or not isinstance(body, str):
-            return error("Oggetto e testo devono essere testo.", "invalid")
+            return error_response("Oggetto e testo devono essere testo.", "invalid")
         found = notices.text_errors(subject) + notices.text_errors(body)
         if found:
-            return error(_placeholder_detail(found), "invalid_placeholder", errors=found)
+            return error_response(_placeholder_detail(found), "invalid_placeholder", errors=found)
         # the base the worker uses (it has no request): the preview shows the link that leaves
         base_url = notices.public_base_url()
         ticket_id = request.data.get("ticket_id")
         if template.event in notices.BOOKING_EVENTS:
-            # wave H (WH-B): a booking's message has no partita to preview it on: the sample values
+            # a booking's message has no partita to preview it on: the sample values
             ticket_id = None
         if ticket_id not in (None, ""):
             ticket = (
@@ -186,7 +176,7 @@ class NotificationTemplatePreviewView(APIView):
                 .first()
             )
             if ticket is None:
-                return error("Partita non trovata.", "not_found", status.HTTP_404_NOT_FOUND)
+                return error_response("Partita non trovata.", "not_found", status.HTTP_404_NOT_FOUND)
             values = notices.values_for(ticket, template.language, base_url=base_url, create_link=False)
         else:
             values = notices.sample_values(template.language, base_url=base_url)
@@ -209,7 +199,7 @@ DETAILS = {
 }
 
 
-def _parse_channels(data):
+def parse_channels(data):
     channels = data.get("channels")
     if not isinstance(channels, list) or not channels or any(channel not in notices.CHANNELS for channel in channels):
         return None
@@ -229,20 +219,20 @@ class CustomerNotificationSendView(APIView):
     @idempotent()
     def post(self, request):
         if not isinstance(request.data, dict):
-            return error("Corpo della richiesta non valido.", "invalid")
+            return error_response("Corpo della richiesta non valido.", "invalid")
         if "subject" in request.data or "message" in request.data:
-            return error("Oggetto e testo vengono dal template: non si inviano più con la richiesta.", "text_from_template")
-        channels = _parse_channels(request.data)
+            return error_response("Oggetto e testo vengono dal template: non si inviano più con la richiesta.", "text_from_template")
+        channels = parse_channels(request.data)
         if channels is None:
-            return error("Selezionare almeno un canale tra email e sms.", "invalid_channels")
+            return error_response("Selezionare almeno un canale tra email e sms.", "invalid_channels")
         ticket_id = _int_or_none(request.data.get("ticket_id"))
         ticket = QueueTicket.objects.filter(pk=ticket_id).only("id", "status", "account").first() if ticket_id else None
         if ticket is None:
-            return error("Partita non trovata.", "not_found", status.HTTP_404_NOT_FOUND)
-        require_third_party(ticket)  # wave H (H0-1): 409 own_partita_not_supported, whatever its state
+            return error_response("Partita non trovata.", "not_found", status.HTTP_404_NOT_FOUND)
+        require_third_party(ticket)  # 409 own_partita_not_supported, whatever its state
         created = notices.request_notifications(ticket.id, channels, actor=request.user) if ticket.status in notices.READY_STATUSES else None
         if created is None:
-            return error("L'avviso è disponibile solo per moliture completate.", "ticket_not_ready")
+            return error_response("L'avviso è disponibile solo per moliture completate.", "ticket_not_ready")
         results = {
             channel: {
                 "ok": item.status == CustomerNotification.STATUS_QUEUED,
@@ -262,9 +252,9 @@ class OilReadyBulkView(APIView):
     permission_classes = [roles_required(*STAFF)]
 
     def post(self, request):
-        channels = _parse_channels(request.data) if isinstance(request.data, dict) else None
+        channels = parse_channels(request.data) if isinstance(request.data, dict) else None
         if channels is None:
-            return error("Selezionare almeno un canale tra email e sms.", "invalid_channels")
+            return error_response("Selezionare almeno un canale tra email e sms.", "invalid_channels")
         summary = notices.notify_ready(channels, actor=request.user)
         return Response(summary, status=status.HTTP_202_ACCEPTED)
 
@@ -303,10 +293,10 @@ class CustomerNotificationListView(APIView):
     def get(self, request):
         ticket_id = _int_or_none(request.query_params.get("ticket_id"))
         if ticket_id is None:
-            return error("Indicare ticket_id.", "ticket_id_required")
+            return error_response("Indicare ticket_id.", "ticket_id_required")
         ticket = QueueTicket.objects.select_related("customer").filter(pk=ticket_id).first()
         if ticket is None:
-            return error("Partita non trovata.", "not_found", status.HTTP_404_NOT_FOUND)
+            return error_response("Partita non trovata.", "not_found", status.HTTP_404_NOT_FOUND)
         items = CustomerNotification.objects.filter(ticket=ticket).select_related("requested_by")[:50]
         now = timezone.now()
         return Response({
@@ -346,10 +336,10 @@ class CustomerConsentView(APIView):
         if not serializer.is_valid():
             return Response({"detail": "Consenso non valido.", "code": "invalid", **serializer.errors}, status=status.HTTP_400_BAD_REQUEST)
         if not Customer.objects.filter(pk=pk).exists():
-            return error("Cliente non trovato.", "not_found", status.HTTP_404_NOT_FOUND)
+            return error_response("Cliente non trovato.", "not_found", status.HTTP_404_NOT_FOUND)
         customer = notices.set_consent(pk, actor=request.user, **serializer.validated_data)
         if customer is None:
-            return error("Cliente non trovato.", "not_found", status.HTTP_404_NOT_FOUND)
+            return error_response("Cliente non trovato.", "not_found", status.HTTP_404_NOT_FOUND)
         return Response(_consent_data(customer))
 
 

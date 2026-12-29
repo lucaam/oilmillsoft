@@ -1,20 +1,17 @@
-import { configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { EuiProvider } from '@elastic/eui'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import UiProvider from '../../ui/UiProvider'
+import { cleanNotifications, notificationsStore } from '@mantine/notifications'
 import { MemoryRouter, useLocation } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import undoStore from '../../lib/undoStore'
 import { ConnectivityProvider } from '../../offline/ConnectivityProvider'
 
-// the whole page renders (table, flyouts): slow in jsdom when the suite runs in parallel
-configure({ asyncUtilTimeout: 10_000 })
-
-const toasts = []
 vi.mock('../../notifications/NotificationProvider', () => ({
-  useNotificationContext: () => ({ addToast: (toast) => toasts.push(toast), focusTarget: null, clearFocusTarget: vi.fn() }),
+  useNotificationContext: () => ({ addToast: vi.fn(), focusTarget: null, clearFocusTarget: vi.fn() }),
 }))
 
-// The ADM-1 slot of the customer's DDT (amministrazione-sian-pacchetti.md §2 E0): empty as the
-// placeholder unless a test gives it an action, to check where the page mounts it.
+// The customer's document feature: no actions unless a test gives it some, to check where the
+// page mounts it.
 const { customerDocument } = vi.hoisted(() => ({ customerDocument: { current: null } }))
 vi.mock('../../features/compliance/useCustomerDocumentActions', () => ({
   default: () => customerDocument.current ?? { actions: [], element: null, onWeighingCreated: async () => {} },
@@ -56,7 +53,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
-  toasts.length = 0
+  cleanNotifications()
   undoStore.clearLastAction()
   customerDocument.current = null
 })
@@ -68,20 +65,27 @@ function Address() {
 
 function renderPage({ user = OFFICE, url = '/weighings' } = {}) {
   return render(
-    <EuiProvider colorMode="light">
+    <UiProvider env="test">
       <MemoryRouter initialEntries={[url]}>
         <ConnectivityProvider user={user}>
           <WeighingsPage user={user} />
           <Address />
         </ConnectivityProvider>
       </MemoryRouter>
-    </EuiProvider>,
+    </UiProvider>,
   )
 }
 
 const row = (subject) => screen.findByTestId(`weighing-row-${subject}`)
+// the titles of the toasts shown so far
+const toastTitles = () => {
+  const { notifications, queue } = notificationsStore.getState()
+  return [...notifications, ...queue].map((toast) => toast.title)
+}
+// the customer the picker of the manual weighing shows
+const pickedCustomer = (flyout) => within(flyout).getByDisplayValue('C0041 - Cliente E2E 41')
 
-describe('WeighingsPage', { timeout: 30_000 }, () => {
+describe('WeighingsPage', () => {
   it('reads today on the server and counts the chips on what it shows (no header badges)', async () => {
     renderPage()
     await row('e2e-W9')
@@ -145,6 +149,22 @@ describe('WeighingsPage', { timeout: 30_000 }, () => {
     expect(undoStore.getLastAction()).toBeNull()
   })
 
+  it('hides the earlier undo while a validation is on its way, and gives it back when it is refused', async () => {
+    const earlier = { type: 'weighing_enqueue', page: 'weighings', description: 'Annulla', undo: { endpoint: '/queue-tickets/undo/', method: 'POST', body: { event_id: 400 } } }
+    undoStore.setLastAction(earlier)
+    let release
+    routes['POST /weighings/10/validate/'] = () => new Promise((resolve) => {
+      release = () => resolve(answer({ detail: 'Impossibile validare', code: 'customer_required' }, 400))
+    })
+    renderPage()
+    fireEvent.click(within(await row(10)).getByTestId('weighing-validate'))
+    await waitFor(() => expect(release).toBeTypeOf('function'))
+    expect(undoStore.getLastAction()).toBeNull()
+    release()
+    expect(await screen.findByTestId('weighings-error')).toHaveTextContent('Impossibile validare')
+    expect(undoStore.getLastAction()).toMatchObject({ undo: { body: { event_id: 400 } } })
+  })
+
   it('keeps the rows when a reload fails, with the error and a retry: never "no weighings"', async () => {
     renderPage()
     await row('e2e-W9')
@@ -158,7 +178,7 @@ describe('WeighingsPage', { timeout: 30_000 }, () => {
   it('opens the manual weighing for the customer of the link (?new=1&customer_id=)', async () => {
     renderPage({ url: '/weighings?new=1&customer_id=41' })
     const flyout = await screen.findByTestId('manual-weighing-flyout')
-    await waitFor(() => expect(within(flyout).getByTestId('comboBoxSearchInput')).toHaveValue('C0041 - Cliente E2E 41'))
+    await waitFor(() => expect(pickedCustomer(flyout)).toBeInTheDocument())
     // no field has the focus: on a tablet it would open the keyboard
     expect(document.activeElement?.tagName).not.toBe('INPUT')
 
@@ -171,7 +191,7 @@ describe('WeighingsPage', { timeout: 30_000 }, () => {
     routes['POST /weighings/manual/'] = () => answer({ id: 88, version: 1, customer: C41, gross_kg: '400.000', tare_kg: '16.500', net_kg: '383.500' }, 201)
     renderPage({ url: '/weighings?new=1&customer_id=41' })
     const flyout = await screen.findByTestId('manual-weighing-flyout')
-    await waitFor(() => expect(within(flyout).getByTestId('comboBoxSearchInput')).toHaveValue('C0041 - Cliente E2E 41'))
+    await waitFor(() => expect(pickedCustomer(flyout)).toBeInTheDocument())
     fireEvent.change(within(flyout).getByTestId('manual-weighing-gross'), { target: { value: '400' } })
     await waitFor(() => expect(within(flyout).getByTestId('manual-weighing-tare-preview')).toHaveValue('16.500'))
     expect(within(flyout).getByTestId('manual-weighing-net-preview')).toHaveAttribute('data-net-kg', '383.500')
@@ -191,7 +211,7 @@ describe('WeighingsPage', { timeout: 30_000 }, () => {
     routes['POST /weighings/manual/'] = () => answer({ id: 88, version: 1, customer: C41, gross_kg: '400.000', tare_kg: '16.500', net_kg: '383.500' }, 201)
     renderPage({ url: '/weighings?new=1&customer_id=41' })
     const flyout = await screen.findByTestId('manual-weighing-flyout')
-    await waitFor(() => expect(within(flyout).getByTestId('comboBoxSearchInput')).toHaveValue('C0041 - Cliente E2E 41'))
+    await waitFor(() => expect(pickedCustomer(flyout)).toBeInTheDocument())
     fireEvent.change(within(flyout).getByTestId('manual-weighing-gross'), { target: { value: '400' } })
     await waitFor(() => expect(within(flyout).getByTestId('manual-weighing-submit')).toBeEnabled())
     fireEvent.click(within(flyout).getByTestId('manual-weighing-submit'))
@@ -199,7 +219,7 @@ describe('WeighingsPage', { timeout: 30_000 }, () => {
     const provenance = await screen.findByTestId('prov-flyout')
     // the manual flyout is gone: one flyout at a time, and no receipt yet
     expect(screen.queryByTestId('manual-weighing-flyout')).not.toBeInTheDocument()
-    const receiptToasts = () => toasts.filter((toast) => toast.title === 'Pesata registrata: vuoi la ricevuta?')
+    const receiptToasts = () => toastTitles().filter((title) => title === 'Pesata registrata: vuoi la ricevuta?')
     expect(receiptToasts()).toHaveLength(0)
     expect(screen.queryByTestId('receipt-modal')).not.toBeInTheDocument()
 
@@ -223,7 +243,7 @@ describe('WeighingsPage', { timeout: 30_000 }, () => {
     expect(within(detail).queryByTestId('weighing-detail-delete')).not.toBeInTheDocument()
     fireEvent.click(within(detail).getByTestId('weighing-detail-validate'))
     await waitFor(() => expect(requests().some((request) => request.url.endsWith('/weighings/10/validate/'))).toBe(true))
-    await waitFor(() => expect(toasts.some((toast) => toast.color === 'success' || toast.color === 'warning') || requests().filter((request) => request.url.includes('/weighings/?')).length > 1).toBe(true))
+    await waitFor(() => expect(requests().filter((request) => request.url.includes('/weighings/?')).length).toBeGreaterThan(1))
     expect(undoStore.getLastAction()).toBeNull()
   })
 
@@ -290,7 +310,7 @@ describe('WeighingsPage', { timeout: 30_000 }, () => {
     expect(await screen.findByTestId('custdoc-element')).toBeInTheDocument()
 
     const flyout = await screen.findByTestId('manual-weighing-flyout')
-    await waitFor(() => expect(within(flyout).getByTestId('comboBoxSearchInput')).toHaveValue('C0041 - Cliente E2E 41'))
+    await waitFor(() => expect(pickedCustomer(flyout)).toBeInTheDocument())
     fireEvent.change(within(flyout).getByTestId('manual-weighing-gross'), { target: { value: '400' } })
     await waitFor(() => expect(within(flyout).getByTestId('manual-weighing-submit')).toBeEnabled())
     fireEvent.click(within(flyout).getByTestId('manual-weighing-submit'))
@@ -298,7 +318,7 @@ describe('WeighingsPage', { timeout: 30_000 }, () => {
     const provenance = await screen.findByTestId('prov-flyout')
     expect(customerDocument.current.onWeighingCreated).not.toHaveBeenCalled()
     fireEvent.click(within(provenance).getByTestId('prov-cancel'))
-    await waitFor(() => expect(toasts.some((toast) => toast.title === 'Pesata registrata: vuoi la ricevuta?')).toBe(true))
+    await waitFor(() => expect(toastTitles()).toContain('Pesata registrata: vuoi la ricevuta?'))
     expect(order).toEqual([['custdoc', 88]])
 
     fireEvent.click(within(await row(10)).getByTestId('weighing-open-details'))
@@ -306,5 +326,231 @@ describe('WeighingsPage', { timeout: 30_000 }, () => {
     fireEvent.click(within(detail).getByTestId('custdoc-open'))
     expect(onClick).toHaveBeenCalledWith(expect.objectContaining({ id: 10 }))
     expect(screen.queryByTestId('weighing-detail-flyout')).not.toBeInTheDocument() // one at a time
+  })
+
+  it('draws in the detail the icon of a feature action given as a function component', async () => {
+    // the customer document's icon (useCustomerDocumentActions): a component, never called with the row
+    const DocumentIcon = (props) => <svg data-test-subj="custdoc-icon" width={props.size} />
+    customerDocument.current = {
+      actions: [{ name: 'DDT cliente', type: 'button', icon: DocumentIcon, 'data-test-subj': 'custdoc-open', available: (weighing) => Boolean(weighing.customer), onClick: vi.fn() }],
+      element: null,
+      onWeighingCreated: async () => {},
+    }
+    renderPage()
+    fireEvent.click(within(await row(10)).getByTestId('weighing-open-details'))
+    const detail = await screen.findByTestId('weighing-detail-flyout')
+    expect(within(within(detail).getByTestId('custdoc-open')).getByTestId('custdoc-icon')).toHaveAttribute('width', '16')
+  })
+
+  it('says the period is empty, never as an error', async () => {
+    routes['GET /weighings/'] = { count: 0, next: null, results: [] }
+    renderPage()
+    expect(await screen.findByTestId('data-table-empty')).toHaveTextContent('Nessuna pesata nel periodo')
+    expect(screen.queryByTestId('data-table-error')).not.toBeInTheDocument()
+  })
+
+  it('shows a first load that fails as an error with a retry, never as "no weighings"', async () => {
+    routes['GET /weighings/'] = () => answer({ detail: 'Servizio non disponibile.' }, 503)
+    renderPage()
+    expect(await screen.findByTestId('data-table-error')).toHaveTextContent('Servizio non disponibile.')
+    expect(screen.queryByTestId('data-table-empty')).not.toBeInTheDocument()
+    routes['GET /weighings/'] = { count: WEIGHINGS.length, next: null, results: WEIGHINGS }
+    fireEvent.click(screen.getByTestId('data-table-retry'))
+    expect(await row('e2e-W9')).toBeInTheDocument()
+  })
+
+  it('sends one validation for a double tap', async () => {
+    let release
+    routes['POST /weighings/10/validate/'] = () => new Promise((resolve) => {
+      release = () => resolve(answer({ ...WEIGHINGS[1], is_validated: true, version: 3, already_applied: false }))
+    })
+    renderPage()
+    const button = within(await row(10)).getByTestId('weighing-validate')
+    fireEvent.click(button)
+    fireEvent.click(button)
+    await waitFor(() => expect(release).toBeTypeOf('function'))
+    release()
+    await waitFor(() => expect(undoStore.getLastAction()).not.toBeNull())
+    expect(requests().filter((request) => request.url.endsWith('/weighings/10/validate/'))).toHaveLength(1)
+  })
+
+  it('shows the whole weighing in the detail', async () => {
+    renderPage()
+    fireEvent.click(within(await row(10)).getByTestId('weighing-open-details'))
+    const detail = await screen.findByTestId('weighing-detail-flyout')
+    expect(detail).toHaveTextContent('Pesata #10')
+    const list = within(detail).getByTestId('weighing-detail-list')
+    expect(list).toHaveTextContent('400,000 kg')
+    expect(list).toHaveTextContent('16,500 kg')
+    expect(list).toHaveTextContent('383,500 kg')
+    expect(list).toHaveTextContent('Manuale')
+    expect(list).toHaveTextContent('Non in coda')
+    expect(within(detail).getByTestId('weighing-status')).toHaveTextContent('Da validare')
+  })
+
+  it('deletes a weighing only after the confirmation, and registers no undo', async () => {
+    routes['DELETE /weighings/10/'] = () => ({ ok: true, status: 204, headers: new Headers(), json: async () => null })
+    renderPage()
+    fireEvent.click(within(await row(10)).getByTestId('weighing-open-details'))
+    let detail = await screen.findByTestId('weighing-detail-flyout')
+    fireEvent.click(within(detail).getByTestId('weighing-detail-delete'))
+    fireEvent.click(await screen.findByTestId('confirmModalCancelButton'))
+    await waitFor(() => expect(screen.queryByTestId('confirmModalCancelButton')).not.toBeInTheDocument())
+    expect(requests().some((request) => request.method === 'DELETE')).toBe(false)
+
+    detail = screen.getByTestId('weighing-detail-flyout')
+    fireEvent.click(within(detail).getByTestId('weighing-detail-delete'))
+    fireEvent.click(await screen.findByTestId('confirmModalConfirmButton'))
+    await waitFor(() => expect(requests().filter((request) => request.method === 'DELETE').map((request) => request.url)).toEqual(['/api/v1/weighings/10/']))
+    await waitFor(() => expect(screen.queryByTestId('weighing-detail-flyout')).not.toBeInTheDocument())
+    expect(undoStore.getLastAction()).toBeNull()
+  })
+
+  it('reissues the public link only after a confirmation that says the old QR and the PIN stop working', async () => {
+    routes['POST /weighings/10/reissue-public-link/'] = { public_weighing_url: 'http://localhost/public/weighing?t=new' }
+    renderPage()
+    fireEvent.click(within(await row(10)).getByTestId('weighing-open-details'))
+    const detail = await screen.findByTestId('weighing-detail-flyout')
+    fireEvent.click(within(detail).getByTestId('weighing-detail-reissue-public-link'))
+    expect(await screen.findByTestId('confirm-modal')).toHaveTextContent(
+      'Nuovo QR: il vecchio smette di funzionare e il PIN viene cancellato. Ristampa la copia per il cliente per darne uno nuovo.')
+    fireEvent.click(screen.getByTestId('confirmModalCancelButton'))
+    await waitFor(() => expect(screen.queryByTestId('confirm-modal')).not.toBeInTheDocument())
+    expect(requests().some((request) => request.url.endsWith('/reissue-public-link/'))).toBe(false)
+
+    fireEvent.click(within(screen.getByTestId('weighing-detail-flyout')).getByTestId('weighing-detail-reissue-public-link'))
+    fireEvent.click(await screen.findByTestId('confirmModalConfirmButton'))
+    await waitFor(() => expect(requests().filter((request) => request.url.endsWith('/reissue-public-link/')).map((request) => request.method)).toEqual(['POST']))
+    await waitFor(() => expect(toastTitles()).toContain('Link pubblico rigenerato'))
+  })
+
+  it('puts a validated weighing in the queue for its customer, with the undo of the server', async () => {
+    const W12 = { ...WEIGHINGS[1], id: 12, version: 4, source_ref: 'e2e-W12', is_validated: true, validated_by_username: 'e2e.office' }
+    routes['GET /weighings/'] = { count: 1, next: null, results: [W12] }
+    routes['POST /queue-tickets/enqueue-weighings/'] = { id: 70, queue_number: 5, event_id: 'ev-5' }
+    renderPage()
+    fireEvent.click(within(await row('e2e-W12')).getByTestId('weighing-enqueue'))
+    await waitFor(() => expect(undoStore.getLastAction()).toMatchObject({ type: 'weighing_enqueue', undo: { endpoint: '/queue-tickets/undo/', method: 'POST', body: { event_id: 'ev-5' } } }))
+    const call = requests().find((request) => request.url.endsWith('/queue-tickets/enqueue-weighings/'))
+    expect(call.body).toEqual({ customer_id: 41, weighing_ids: [12] })
+    expect(toastTitles()).toContain('Pesata inserita in coda')
+  })
+
+  it('sends a manual tare with its confirmation and no crates', async () => {
+    routes['POST /weighings/manual/'] = () => answer({ id: 89, version: 1, customer: C41, gross_kg: '400.000', tare_kg: '20.000', net_kg: '380.000' }, 201)
+    renderPage({ url: '/weighings?new=1&customer_id=41' })
+    const flyout = await screen.findByTestId('manual-weighing-flyout')
+    await waitFor(() => expect(pickedCustomer(flyout)).toBeInTheDocument())
+    fireEvent.change(within(flyout).getByTestId('manual-weighing-gross'), { target: { value: '400' } })
+    fireEvent.click(within(flyout).getByTestId('manual-weighing-tare-mode-manual'))
+    fireEvent.change(within(flyout).getByTestId('manual-weighing-tare'), { target: { value: '20' } })
+    fireEvent.click(within(flyout).getByTestId('manual-weighing-tare-confirmed'))
+    expect(within(flyout).getByTestId('manual-weighing-net-preview')).toHaveAttribute('data-net-kg', '380.000')
+    await waitFor(() => expect(within(flyout).getByTestId('manual-weighing-submit')).toBeEnabled())
+    fireEvent.click(within(flyout).getByTestId('manual-weighing-submit'))
+    await waitFor(() => expect(requests().some((request) => request.url.endsWith('/weighings/manual/'))).toBe(true))
+    const call = requests().find((request) => request.url.endsWith('/weighings/manual/'))
+    expect(call.body).toMatchObject({ customer_id: 41, gross_kg: '400', tare_kg: '20', tare_confirmed: true, movement_type: 1 })
+    expect(call.body).not.toHaveProperty('box_count')
+  })
+
+  it('refuses a manual weighing without the gross weight before sending it', async () => {
+    renderPage({ url: '/weighings?new=1&customer_id=41' })
+    const flyout = await screen.findByTestId('manual-weighing-flyout')
+    await waitFor(() => expect(pickedCustomer(flyout)).toBeInTheDocument())
+    await waitFor(() => expect(within(flyout).getByTestId('manual-weighing-submit')).toBeEnabled())
+    fireEvent.click(within(flyout).getByTestId('manual-weighing-submit'))
+    expect(await within(flyout).findByText('Il peso lordo deve essere maggiore di 0.')).toBeInTheDocument()
+    expect(requests().some((request) => request.url.endsWith('/weighings/manual/'))).toBe(false)
+  })
+
+  it('offers to set a missing price instead of showing an empty price per kg', async () => {
+    renderPage()
+    const missing = within(await row('e2e-W9')).getByTestId('weighing-price-open')
+    expect(missing).toHaveTextContent('Imposta prezzo')
+    expect(within(await row(10)).getByTestId('weighing-price-open')).toHaveTextContent('0,20 €/kg')
+    fireEvent.click(missing)
+    expect(await screen.findByTestId('weighing-detail-flyout')).toHaveTextContent('Pesata #9')
+  })
+
+  it('keeps the warnings of the customer in the row and the informative codes in the detail', async () => {
+    const compliance = [{ code: 'FASCICOLO_REQUIRED', severity: 'danger' }, { code: 'COMPLIANCE_PROFILE_MISSING', severity: 'info' }]
+    routes['GET /weighings/'] = { count: 1, next: null, results: [{ ...WEIGHINGS[1], compliance }] }
+    renderPage()
+    const line = await row(10)
+    expect(within(line).getByTestId('compliance-badge-FASCICOLO_REQUIRED')).toBeInTheDocument()
+    expect(within(line).queryByTestId('compliance-badge-COMPLIANCE_PROFILE_MISSING')).not.toBeInTheDocument()
+    fireEvent.click(within(line).getByTestId('weighing-open-details'))
+    const detail = await screen.findByTestId('weighing-detail-flyout')
+    expect(within(detail).getByTestId('compliance-badge-COMPLIANCE_PROFILE_MISSING')).toHaveTextContent('Profilo da completare')
+  })
+
+  it('from an empty period shows all the weighings', async () => {
+    routes['GET /weighings/'] = { count: 0, next: null, results: [] }
+    renderPage()
+    fireEvent.click(await screen.findByTestId('weighings-empty-all'))
+    await waitFor(() => expect(screen.getByTestId('address')).toHaveTextContent('period=all'))
+    expect(await screen.findByTestId('data-table-empty')).toHaveTextContent('Nessuna pesata')
+  })
+
+  it('shows the customer code the forklift read when no customer has it', async () => {
+    routes['GET /weighings/'] = { count: 1, next: null, results: [{ ...WEIGHINGS[0], source: 'forklift.log', raw: { unmatched_customer_code: 'C9999' } }] }
+    renderPage()
+    const line = await row('e2e-W9')
+    expect(within(line).getByTestId('weighing-unmatched-code')).toHaveTextContent('Il muletto ha letto il codice C9999')
+    fireEvent.click(within(line).getByTestId('weighing-assign'))
+    expect(await screen.findByTestId('assign-customer-unmatched-code')).toHaveTextContent('C9999')
+  })
+
+  it('corrects the tare of a weighing not validated yet, with If-Match; the net follows', async () => {
+    routes['PATCH /weighings/10/'] = { ...WEIGHINGS[1], tare_kg: '20.000', net_kg: '380.000', version: 3 }
+    renderPage()
+    fireEvent.click(within(await row(10)).getByTestId('weighing-open-details'))
+    const detail = await screen.findByTestId('weighing-detail-flyout')
+    fireEvent.click(within(detail).getByTestId('weighing-weights-edit'))
+    const value = within(detail).getByTestId('weighing-weights-value')
+    expect(value).toHaveDisplayValue('16.500')
+    fireEvent.change(value, { target: { value: '401' } })
+    expect(within(detail).getByText('La tara non può superare il peso lordo.')).toBeInTheDocument()
+    expect(within(detail).getByTestId('weighing-weights-save')).toBeDisabled()
+    fireEvent.change(value, { target: { value: '20' } })
+    expect(within(detail).getByTestId('weighing-weights-net')).toHaveAttribute('data-net-kg', '380.000')
+    fireEvent.click(within(detail).getByTestId('weighing-weights-save'))
+    await waitFor(() => expect(requests().some((request) => request.method === 'PATCH')).toBe(true))
+    const call = requests().find((request) => request.method === 'PATCH')
+    expect(call.url).toBe('/api/v1/weighings/10/')
+    expect(call.body).toEqual({ tare_kg: '20' })
+    expect(call.headers['If-Match']).toBe('"2"')
+    await waitFor(() => expect(toastTitles()).toContain('Pesi corretti'))
+    expect(within(detail).queryByTestId('weighing-weights-editor')).not.toBeInTheDocument()
+  })
+
+  it('corrects the net of an old weighing without a gross, and never a validated one for the office', async () => {
+    renderPage()
+    fireEvent.click(within(await row('e2e-W9')).getByTestId('weighing-open-details'))
+    let detail = await screen.findByTestId('weighing-detail-flyout')
+    fireEvent.click(within(detail).getByTestId('weighing-weights-edit'))
+    expect(within(detail).getByLabelText(/Netto/)).toHaveDisplayValue('180.000')
+    fireEvent.click(within(detail).getByTestId('drawer-close'))
+    await waitFor(() => expect(screen.queryByTestId('weighing-detail-flyout')).not.toBeInTheDocument())
+
+    fireEvent.click(within(await row('S-11')).getByTestId('weighing-open-details'))
+    detail = await screen.findByTestId('weighing-detail-flyout')
+    expect(within(detail).queryByTestId('weighing-weights-edit')).not.toBeInTheDocument()
+  })
+
+  it('says the weighing changed meanwhile (412) and saves the next correction on the new version', async () => {
+    const answers = [answer({ detail: 'cambiata', code: 'version_mismatch', current_version: 5 }, 412), answer({ ...WEIGHINGS[1], tare_kg: '20.000', version: 6 })]
+    routes['PATCH /weighings/10/'] = () => answers.shift()
+    renderPage()
+    fireEvent.click(within(await row(10)).getByTestId('weighing-open-details'))
+    const detail = await screen.findByTestId('weighing-detail-flyout')
+    fireEvent.click(within(detail).getByTestId('weighing-weights-edit'))
+    fireEvent.change(within(detail).getByTestId('weighing-weights-value'), { target: { value: '20' } })
+    fireEvent.click(within(detail).getByTestId('weighing-weights-save'))
+    expect(await within(detail).findByTestId('weighing-weights-error')).toBeInTheDocument()
+    fireEvent.click(within(detail).getByTestId('weighing-weights-save'))
+    await waitFor(() => expect(toastTitles()).toContain('Pesi corretti'))
+    expect(requests().filter((request) => request.method === 'PATCH').map((request) => request.headers['If-Match'])).toEqual(['"2"', '"5"'])
   })
 })

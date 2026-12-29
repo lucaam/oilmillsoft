@@ -1,14 +1,12 @@
-import { configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { EuiProvider } from '@elastic/eui'
-import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { Route, Routes, useLocation } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-
-configure({ asyncUtilTimeout: 10_000 })
 
 vi.mock('../../notifications/NotificationProvider', () => ({
   useNotificationContext: () => ({ addToast: vi.fn(), focusTarget: null, clearFocusTarget: vi.fn() }),
 }))
 
+import { renderUi } from '../../test/renderUi'
 import TabletCustomersViewPage, { rankCustomers } from '../TabletCustomersViewPage'
 
 const customer = (id, number, name, extra = {}) => ({ id, customer_number: number, full_name: name, city: 'Bari', province: 'BA', ...extra })
@@ -31,15 +29,12 @@ function Where() {
   return <p data-test-subj="where">{`${location.pathname}${location.search}`}</p>
 }
 
-const renderPage = (role) => render(
-  <EuiProvider colorMode="light">
-    <MemoryRouter initialEntries={['/tablet_customers']}>
-      <Routes>
-        <Route path="/tablet_customers" element={<TabletCustomersViewPage user={{ role, username: `e2e.${role}` }} />} />
-        <Route path="/weighings" element={<Where />} />
-      </Routes>
-    </MemoryRouter>
-  </EuiProvider>,
+const renderPage = (role) => renderUi(
+  <Routes>
+    <Route path="/tablet_customers" element={<TabletCustomersViewPage user={{ role, username: `e2e.${role}` }} />} />
+    <Route path="/weighings" element={<Where />} />
+  </Routes>,
+  { route: '/tablet_customers' },
 )
 
 describe('rankCustomers', () => {
@@ -47,11 +42,14 @@ describe('rankCustomers', () => {
     expect(rankCustomers(CUSTOMERS, '').map((item) => item.customer_number)).toEqual(['C0002', 'C0010', 'C0051'])
     expect(rankCustomers(CUSTOMERS, 'c0051')[0].customer_number).toBe('C0051')
     expect(rankCustomers(CUSTOMERS, 'de luca').map((item) => item.customer_number)).toEqual(['C0002'])
-    expect(rankCustomers(CUSTOMERS, 'RSSMRA80').map((item) => item.customer_number)).toEqual(['C0051']) // tax code, even hidden
+    // the tablet and the forklift receive no tax code nor phone: they do not find a customer
+    expect(rankCustomers(CUSTOMERS, 'RSSMRA80')).toEqual([])
+    expect(rankCustomers(CUSTOMERS, '3331112222')).toEqual([])
+    expect(rankCustomers(CUSTOMERS, 'lecce').map((item) => item.customer_number)).toEqual(['C0051'])
   })
 })
 
-describe('TabletCustomersViewPage', { timeout: 20_000 }, () => {
+describe('TabletCustomersViewPage', () => {
   it('opens the manual weighing with the customer set from "New weighing" (forklift)', async () => {
     renderPage('forklift')
     const row = await screen.findByTestId('tablet-customers-row-C0051')
@@ -65,7 +63,7 @@ describe('TabletCustomersViewPage', { timeout: 20_000 }, () => {
     expect(screen.queryByTestId('tablet-customers-new-weighing')).toBeNull()
   })
 
-  it('searches by relevance inside the list and hides contacts and tax data by default', async () => {
+  it('searches by relevance inside the list and never shows contacts or tax data', async () => {
     renderPage('forklift')
     await screen.findByTestId('tablet-customers-row-C0010')
     expect(screen.queryByText('+393331112222')).toBeNull()
@@ -80,5 +78,12 @@ describe('TabletCustomersViewPage', { timeout: 20_000 }, () => {
     renderPage('forklift')
     expect(await screen.findByTestId('tablet-customers-error')).toHaveTextContent('Servizio non disponibile.')
     expect(screen.getByTestId('data-table-retry')).toBeInTheDocument()
+  })
+
+  it('says when there are no customers, never as an error', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ results: [], next: null }) })))
+    renderPage('forklift')
+    expect(await screen.findByTestId('data-table-empty')).toHaveTextContent('Nessun cliente trovato.')
+    expect(screen.queryByTestId('tablet-customers-error')).not.toBeInTheDocument()
   })
 })

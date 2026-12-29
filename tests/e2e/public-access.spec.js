@@ -1,4 +1,6 @@
 const { test, expect, devices } = require('@playwright/test')
+const { apiAs } = require('./authHelper')
+const { api } = require('./helpers/fase2')
 
 // defaultBrowserType cannot change inside a file (it needs another worker): Pixel 7 is Chromium anyway
 const { defaultBrowserType: _browser, ...PIXEL_7 } = devices['Pixel 7']
@@ -62,15 +64,28 @@ test.describe('Public Access And Layout', () => {
   })
 
   test('lo sblocco del nome funziona solo dal link con token e con la data di nascita completa', async ({ page }) => {
-    // Seed: ticket #1 is Giuseppe D'Angelo, born 1975-03-15. The TV shows the token as a QR
-    // code to everybody: no unlock link on the TV, and the year alone is not enough.
+    // Seed: ticket #1 is Giuseppe D'Angelo, born 1975-03-15. The TV shows its QR to everybody:
+    // no unlock link on the TV, its token opens no receipt's link, and the year alone is not enough.
     const queue = await (await page.request.get('/api/v1/public-queue/')).json()
     const ticket = queue.queue.find((item) => item.queue_number === 1)
     expect(ticket.public_unlock_url).toBeUndefined()
-    const detail = await (await page.request.get(`/api/v1/public/links/${ticket.public_token}/`)).json()
-    expect(detail.weighing.public_unlock_url).toContain(`t=${ticket.public_token}`)
+    expect((await page.request.get(`/api/v1/public/links/${encodeURIComponent(ticket.public_token)}/`)).status()).toBe(404)
+    // the receipt's link of the partita's weighing, as the office gives it ("Rigenera link pubblico")
+    const office = await apiAs('office')
+    let token
+    try {
+      const client = api(office.request)
+      const weighings = await client.getJson('/weighings/?page_size=200')
+      const weighing = (weighings.results ?? weighings).find((item) => item.queue_ticket_id === ticket.id)
+      expect(weighing, 'the weighing of ticket #1').toBeTruthy()
+      token = await client.reissuePublicToken(weighing)
+    } finally {
+      await office.dispose()
+    }
+    const detail = await (await page.request.get(`/api/v1/public/links/${token}/`)).json()
+    expect(detail.weighing.public_unlock_url).toContain(`t=${token}`)
 
-    await page.goto(`/public/unlock?t=${ticket.public_token}`)
+    await page.goto(`/public/unlock?t=${token}`)
     await page.locator('[data-test-subj="public-unlock-birth-date"]').fill('1975-03-16')
     await page.locator('[data-test-subj="public-unlock-submit"]').click()
     await expect(page.locator('body')).toContainText(/non corrisponde/i)
@@ -87,7 +102,7 @@ test.describe('Public Access And Layout', () => {
     // ?lang= pins the TV language whatever the browser's: the E2E browser is English
     await page.goto('/#/public_queue?lang=it')
     await expect(page.locator('[data-test-subj="public-ticket-card"]').first()).toContainText('Codice cliente')
-    await expect(page.locator('body')).toContainText('Stato lavorazione')
+    await expect(page.locator('body')).toContainText('Stato della molitura')
 
     // not remembered: without the parameter the screen follows the browser again, and
     // <html lang> follows the language (index.html says "it")

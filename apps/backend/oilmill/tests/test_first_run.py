@@ -112,7 +112,7 @@ def test_every_new_account_starts_with_its_roles_notifications(client):
     )
     assert response.status_code == 201, response.content
     assert User.objects.get(username="banco").profile.notification_preferences == [
-        "customer.created", "weighing.created", "weighing.updated",
+        "customer.created", "weighing.created", "weighing.updated", "queue.created", "queue.updated",  # "Partita 12 in coda", "pronta"
     ]
     # an account made from the shell (createsuperuser)
     shell = User.objects.create_superuser("cli", "cli@example.com", "Frantoio-2026!")
@@ -132,3 +132,14 @@ def test_ensure_user_keeps_a_deliberate_all_off_choice():
     UserProfile.objects.filter(user=user).update(notification_preferences=[])
     ensure_user("ufficio1", UserProfile.ROLE_OFFICE, "Frantoio-2026!")
     assert UserProfile.objects.get(user=user).notification_preferences == []
+
+
+def test_every_refused_first_run_has_its_code(client):
+    wrong_code = _bootstrap(client, setup_code="0000-0000-0000")
+    missing = _bootstrap(client, setup_code=first_run_setup_code(), username="")
+    weak = _bootstrap(client, setup_code=first_run_setup_code(), password="12345678")
+    assert [(r.status_code, r.json()["code"]) for r in (wrong_code, missing, weak)] == [
+        (403, "invalid_setup_code"), (400, "credentials_required"), (400, "invalid_password")]
+    assert _bootstrap(client, setup_code=first_run_setup_code()).status_code == 201
+    closed = _bootstrap(client, setup_code=first_run_setup_code(), username="secondo")
+    assert (closed.status_code, closed.json()["code"]) == (403, "bootstrap_closed")

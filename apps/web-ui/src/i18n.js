@@ -1,7 +1,6 @@
 import i18n from 'i18next'
 import { initReactI18next } from 'react-i18next'
-import en from './locales/en/translation.json'
-import it from './locales/it/translation.json'
+import { resources } from './locales'
 
 export const SUPPORTED_LANGUAGES = ['it', 'en']
 export const LANGUAGE_STORAGE_KEY = 'oilmill-language'
@@ -51,10 +50,7 @@ i18n.on('languageChanged', (language) => {
 })
 
 i18n.use(initReactI18next).init({
-  resources: {
-    en: { translation: en },
-    it: { translation: it },
-  },
+  resources,
   lng: initialLanguage(),
   fallbackLng: 'en',
   interpolation: { escapeValue: false },

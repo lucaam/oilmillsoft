@@ -1,0 +1,7 @@
+{
+  "customer_picker": {
+    "offline_placeholder": "Offline: cerca per codice, o tra i clienti già visti",
+    "placeholder": "Cerca per codice o nome",
+    "none": "Nessun cliente trovato"
+  }
+}

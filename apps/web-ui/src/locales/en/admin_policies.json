@@ -1,0 +1,22 @@
+{
+  "admin_policies": {
+    "description": "Caps, policies, roles and terms the office applies; every change goes to the Activity log.",
+    "tabs": {
+      "compliance": "Compliance",
+      "stock": "Stock",
+      "credits": "Credits and payments",
+      "notifications": "Notifications",
+      "bottling": "Bottling",
+      "sian": "SIAN registry",
+      "quality": "Quality",
+      "spreading": "Spreading",
+      "einvoicing": "E-invoicing",
+      "haccp": "HACCP",
+      "own_account": "Own account",
+      "cooperative": "Cooperative",
+      "booking": "Bookings",
+      "labels": "Labels",
+      "retail": "Counter"
+    }
+  }
+}

@@ -1,119 +1,247 @@
 # Messa in produzione
 
-Lo stack di produzione è `docker-compose.prod.yml`; gli strumenti di esercizio sono in `scripts/` (backup, restore, import dei clienti) e gli esempi di nginx in `infra/`. Niente di `dev/` serve qui: è solo per lo sviluppo. All'esterno pubblica solo nginx (servizio `web`), che serve l'interfaccia, inoltra `/api`, `/ws` e `/admin` al backend e serve i file statici e i caricamenti. Postgres, Redis e il backend restano sulla rete interna.
+Lo stack di produzione è `docker-compose.prod.yml`, con l'override HTTPS `infra/https/compose.yml` (Caddy davanti a nginx). Gli strumenti di esercizio sono in `scripts/` (backup, restore, import dei clienti) e gli esempi di nginx in `infra/`. Niente di `dev/` serve qui: è solo per lo sviluppo. All'esterno pubblica solo il fronte web (Caddy, oppure nginx in HTTP semplice), che serve l'interfaccia e i manuali, inoltra `/api`, `/ws` e `/admin` al backend e serve i file statici e i caricamenti. Postgres, Redis e il backend restano sulla rete interna.
+
+**Tutti i comandi si lanciano dalla radice del repository.** Il `.env` contiene `COMPOSE_FILE` (i file di compose) e `COMPOSE_PROFILES` (i dispositivi): così `docker compose …`, un aggiornamento, `scripts/backup.sh` e `scripts/restore.sh` usano sempre gli stessi file e gli stessi servizi. Senza `COMPOSE_FILE`, `docker compose` userebbe `docker-compose.yml`, lo stack di sviluppo; e un comando senza l'override HTTPS ricreerebbe `web` con la porta 80, già occupata da Caddy, e `web` non ripartirebbe.
 
 ## 1. Prima installazione
 1. Prerequisiti:
-   - un server Linux con Docker e il plugin compose;
+   - un server Linux con Docker e il plugin compose (2.24 o successivo);
    - `gpg` per i backup;
    - un nome DNS o un IP fisso nella LAN.
 2. Prepara le impostazioni: `cp .env.example .env`, poi compila tutti i valori marcati REQUIRED:
-   - `OILMILL_SECRET_KEY`, `POSTGRES_PASSWORD`;
-   - gli host;
-   - i token dei dispositivi;
+   - `OILMILL_SECRET_KEY`, `POSTGRES_PASSWORD` (URL safe: finisce nell'indirizzo del database);
+   - `COMPOSE_FILE`: con HTTPS (il default) `docker-compose.prod.yml:infra/https/compose.yml`, in HTTP semplice solo `docker-compose.prod.yml`;
+   - `COMPOSE_PROFILES`: `scale` per la bilancia, `forklift` per il muletto (`scale,forklift` per tutti e due, vuoto per nessuno);
+   - gli host, le origini e l'indirizzo pubblico (§2);
+   - i token dei dispositivi. Una variabile vuota spegne il dispositivo: all'avvio successivo il suo token viene revocato, e una chiave impostata di nuovo lo riattiva;
    - con la bilancia in modalità `tcp_listen`, `OILMILL_SCALE_ALLOWED_IPS` con l'IP dell'indicatore. Con la lista vuota il lettore rifiuta tutte le connessioni.
 
-   Il significato delle variabili è descritto in [ENV_CONFIG.md](../ENV_CONFIG.md). Il file `.env` non va mai versionato.
+   Il significato delle variabili è descritto in [ENV_CONFIG.md](../ENV_CONFIG.md). Il file `.env` non va mai versionato; una copia cifrata entra in ogni backup (§3).
 3. Avvia lo stack:
    ```sh
-   docker compose -f docker-compose.prod.yml --env-file .env up -d --build
-   # con la bilancia e/o il muletto:
-   docker compose -f docker-compose.prod.yml --env-file .env --profile scale --profile forklift up -d
+   docker compose up -d --build
+   docker compose ps    # tutti i servizi "healthy" (bilancia e muletto: "running")
    ```
-   All'avvio il backend applica le migrazioni, raccoglie i file statici e registra i token dei dispositivi. Con debug spento rifiuta le chiavi di sviluppo.
+   All'avvio il backend applica le migrazioni, raccoglie i file statici e registra i token dei dispositivi. Con debug spento rifiuta le chiavi di sviluppo. Worker, beat e dispositivi partono quando il backend è sano, cioè a migrazioni applicate.
 4. Crea il primo superuser. Hai due strade:
    - dalla pagina di login, che al primo avvio propone di crearlo. Chiede il codice di configurazione che il backend stampa all'avvio finché non esiste nessun account:
      ```sh
-     docker compose -f docker-compose.prod.yml --env-file .env logs backend | grep -A 3 "setup code"
+     docker compose logs backend | grep -A 3 "setup code"
      ```
    - dal server:
      ```sh
-     docker compose -f docker-compose.prod.yml --env-file .env exec backend python manage.py createsuperuser
+     docker compose exec backend python manage.py createsuperuser
      ```
-5. Prova di accettazione:
+5. Configurazione iniziale (§1.1).
+6. Prova di accettazione:
    - login con ogni ruolo;
    - una pesata manuale;
    - un frame della bilancia (un carico stabile deve produrre una sola pesata);
    - una partita con due pesate, molitura con i litri, ritiro;
    - sulla TV, il QR deve puntare all'host pubblico (`OILMILL_PUBLIC_BASE_URL`);
    - nella dashboard i dispositivi devono risultare "visto N min fa".
-
-6. **Clienti dal gestionale precedente** (una volta sola, prima di aprire la campagna). Due passi, da un computer che raggiunge l'API:
-   1. `services/ingestion` esporta la tabella clienti di Access in JSONL (serve `mdb-tools` o un driver ODBC):
+7. **Clienti dal gestionale precedente** (una volta sola, prima di aprire la campagna). Due passi, da un computer che raggiunge l'API:
+   1. `services/ingestion` esporta la tabella clienti di Access in JSONL (serve `mdb-tools`, oppure il driver ODBC MDBTools con `pyodbc`):
       ```sh
       cd services/ingestion && pip install .
       python -m ingestion.main once --accdb /percorso/Oleificio.accdb --out-dir ./data/ingestion
       ```
-   2. `scripts/migrate_customers.py` (richiede `requests`) legge `customers.jsonl`, scompone nomi e indirizzi, controlla CF, P.IVA e telefoni, scarta i doppioni e crea i clienti con l'API, entrando con un account di ruolo ufficio o superiore. Prima una prova a vuoto, poi l'import:
+   2. `scripts/migrate_customers.py` (richiede `requests`) legge `customers.jsonl`, scompone nomi e indirizzi, controlla CF, P.IVA e telefoni, scarta i doppioni e crea i clienti con l'API, entrando con un account di ruolo ufficio o superiore. Prima una prova a vuoto, poi l'import. `--backend-url` va sempre indicato: il default `http://localhost:8010/api/v1` è quello dello sviluppo.
       ```sh
       python scripts/migrate_customers.py data/ingestion/customers.jsonl --dry-run
       # la password viene chiesta al prompt e non resta nella cronologia della shell
       python scripts/migrate_customers.py data/ingestion/customers.jsonl \
-        --backend-url http://<host>/api/v1 --username <utente>
+        --backend-url https://<host>/api/v1 --username <utente>
       # dopo aver corretto i dati: solo i clienti rifiutati
-      python scripts/migrate_customers.py data/ingestion/customers.jsonl --username <utente> --retry-errors errors.json
+      python scripts/migrate_customers.py data/ingestion/customers.jsonl \
+        --backend-url https://<host>/api/v1 --username <utente> --retry-errors errors.json
       ```
       I rifiuti finiscono in `errors.json`, gli avvisi in `warnings.json`. Contengono i dati dei clienti: cancellali a import finito. La prova a vuoto stampa i clienti con CF, P.IVA e telefoni mascherati (restano solo gli ultimi due caratteri). Inserisci la password al prompt: non scriverla nella riga di comando (`OILMILL_MIGRATE_PASSWORD='…' python …`), perché finirebbe nella cronologia della shell. `OILMILL_MIGRATE_PASSWORD` serve solo per esecuzioni non presidiate, impostata da un file d'ambiente non leggibile da altri.
 
+### 1.1 Configurazione iniziale
+Da fare dopo l'installazione, prima di aprire la campagna:
+1. **Dati legali del frantoio** (Impostazioni): ragione sociale, partita IVA e codice fiscale, sede, regime fiscale. Senza, l'emissione delle fatture si ferma (`mill_fiscal_data_missing`). Per il SIAN (Regole amministrative): codice di stabilimento, CUAA del frantoio, data d'inizio del registro; poi le giacenze iniziali delle botti.
+2. **Utenti**: uno per persona, con il ruolo giusto (superuser, admin, ufficio, tablet, muletto, sola lettura). Il superuser creato al primo avvio non va usato per il lavoro di tutti i giorni.
+3. **Dispositivi**:
+   - bilancia: modalità, porta e indirizzo nella pagina delle impostazioni della bilancia (§5);
+   - muletto: la cartella del log in `OILMILL_FORKLIFT_LOG_DIR`;
+   - token nel `.env`;
+   - in dashboard ognuno deve risultare "visto N min fa".
+4. **Listino**: prezzi di molitura e dei servizi, modalità IVA (prezzi IVA inclusa di default) e aliquote, da confermare col commercialista.
+5. **Regole amministrative**: i default del §4 di [piano-ripresa.md](piano-ripresa.md) (1-28: blocchi, conferme, cooperativa e prenotazione spente) vanno confermati o cambiati dal titolare.
+6. **Notifiche ai clienti** (facoltative): SMTP e webhook SMS si configurano nell'interfaccia. La password SMTP sta nel database (il backup è cifrato).
+7. **Numerazione**: fatture, DDT e file SdI ripartono da 1. Un frantoio che ha già trasmesso allo SdI con la stessa partita IVA rischia nomi di file duplicati (scarto 00002): va risolto prima della prima fattura, perché oggi non c'è un comando per impostare il numero iniziale.
+8. **Backup pianificato** e una **prova di restore** su una copia isolata (§3), prima di caricare i dati veri.
+
+### 1.2 Dati verso servizi esterni
+L'installazione è on-prem, ma alcune funzioni mandano dati fuori dal server. Chi installa deve saperlo e dirlo al titolare:
+- **Suggerimento degli indirizzi** nella scheda cliente: quello che l'ufficio digita va a Nominatim (`nominatim.openstreetmap.org`, OpenStreetMap Foundation). Con `OILMILL_ADDRESS_LOOKUP_ENABLED=false` non esce niente: l'endpoint risponde 404 con il codice `address_lookup_disabled` e la scheda non propone suggerimenti. Il default è acceso.
+- **Notifiche push** (§2): titolo e testo generici, senza dati dei clienti, verso i servizi push di Google, Mozilla, Apple e Microsoft.
+- **Email e SMS ai clienti**: verso il server SMTP e il fornitore SMS configurati nell'interfaccia, solo con il consenso del cliente. `OILMILL_OUTBOUND_MESSAGES_ENABLED=false` li spegne tutti, push compresi.
+- **Certificato HTTPS** in modalità `acme_dns`: il nome del dominio verso Let's Encrypt e il provider DNS.
+
 ## 2. HTTPS
-Se un router o un reverse proxy termina TLS davanti a nginx, imposta:
-- `OILMILL_SECURE_PROXY_SSL_HEADER=true`;
-- `OILMILL_SECURE_COOKIES=true`;
-- `OILMILL_HSTS_SECONDS`, solo quando HTTPS funziona stabilmente;
-- `OILMILL_CSRF_TRUSTED_ORIGINS` con `https://`.
+HTTPS serve per installare l'app sui dispositivi, per ricevere le notifiche push e per ricaricare la pagina senza rete. Decisione del titolare del 2026-12-28 (docs/specs/pwa-notifiche.md), che supera "offline senza HTTPS" del 2026-11-12.
 
-Il proxy esterno deve:
-- inoltrare l'header `X-Forwarded-Proto`;
-- reindirizzare HTTP su HTTPS. Il backend non lo fa da sé, ed è uno dei tre avvisi attesi di `manage.py check --deploy`, insieme a HSTS preload e HSTS sui sottodomini; il test `test_deploy_check.py` ammette solo questi.
+Caddy si mette davanti a nginx, con `COMPOSE_FILE=docker-compose.prod.yml:infra/https/compose.yml` nel `.env`:
+```sh
+docker compose up -d --build
+```
+Si sceglie una modalità con `OILMILL_TLS_MODE` (i dettagli sono in infra/https/README.md):
+- `acme_dns`: dominio con certificato Let's Encrypt ottenuto via DNS. Sui dispositivi non si installa nulla. Servono un dominio, il token API del provider DNS e un record A verso l'IP LAN.
+- `internal`: CA locale di Caddy, senza dominio. Su ogni dispositivo va installato e reso attendibile il certificato radice, da `http://<dominio>/oilmill-ca.crt`. Il volume `caddy_data` contiene la CA: `scripts/backup.sh` lo include (§3).
 
-### Offline senza HTTPS (scelta del titolare, 2026-11-12)
-L'installazione sulla LAN resta in HTTP. Il browser la considera un contesto non sicuro, quindi mancano service worker, `crypto.randomUUID`, Web Locks e `crypto.subtle`. L'offline funziona lo stesso (`docs/specs/fase-2-ux-offline.md` §3), con questi limiti:
-- **Solo a pagina aperta.** La cache di lettura (IndexedDB, dati minimizzati) e le operazioni in attesa restano sul dispositivo. L'invio parte appena il server risponde, finché la pagina è aperta, oppure al primo caricamento con la rete.
-- **Niente ricaricamento senza rete.** Senza service worker un reload offline mostra la pagina d'errore del browser. Va detto agli operatori: con la rete assente non si ricarica la pagina e non si chiude la scheda.
-- **Avvio con il server giù.** Se nginx risponde ma il backend no (502), l'app parte con la sessione salvata sul dispositivo ("sessione da verificare") e la rilegge appena il server torna.
-- **Conflitti sui clienti.** Senza `crypto.subtle` non si salvano le impronte dei valori di partenza. Una modifica fatta offline su un cliente cambiato nel frattempo va sempre alla finestra di scelta per campo, senza fusione automatica.
-- **Più schede.** Al posto di Web Locks un lease in IndexedDB fa inviare una sola scheda alla volta.
-- **Uscita.** Offline il logout è disabilitato. Al logout le operazioni con dati dei clienti vengono eliminate. Le altre restano, a scelta dell'utente, e le invia solo lui al rientro.
+L'override imposta per il backend `OILMILL_SECURE_PROXY_SSL_HEADER=true`, `OILMILL_SECURE_COOKIES=true` e `OILMILL_NUM_PROXIES=2`. In `.env` aggiorna:
+- `OILMILL_ALLOWED_HOSTS`;
+- `OILMILL_CSRF_TRUSTED_ORIGINS=https://<dominio>`;
+- `OILMILL_PUBLIC_BASE_URL=https://<dominio>`;
+- `OILMILL_HSTS_SECONDS`: `.env.example` parte da un giorno (`86400`), che protegge già dal declassamento a HTTP sulla LAN; portalo a un anno (`31536000`) dopo qualche settimana in cui il certificato si è rinnovato senza problemi. Con HSTS attivo un certificato scaduto, o la CA locale non installata su un dispositivo che ha già visitato il sito, blocca il browser senza la possibilità di ignorare l'avviso. In modalità `internal` un dispositivo nuovo scarica la radice in HTTP prima della sua prima visita in HTTPS, quando non ha ancora lo stato HSTS.
 
-**Opzione futura: HTTPS sulla LAN.** Serve un nome DNS interno con un certificato riconosciuto dai tablet, ad esempio da una CA locale installata sui dispositivi. Con HTTPS si aggiungono:
-- l'app shell nel service worker, cioè il ricaricamento offline;
-- le notifiche push;
-- le impronte per la fusione automatica dei clienti;
-- Web Locks.
+Caddy rimanda l'HTTP su HTTPS da sé. HSTS preload e HSTS sui sottodomini restano gli avvisi attesi di `manage.py check --deploy`.
 
-Il lavoro relativo (service worker, precache, flusso "aggiornamento disponibile") è descritto nella specifica §3.2 e non è implementato.
+**Proxy e `X-Forwarded-*`.** `OILMILL_NUM_PROXIES` conta i proxy davanti al backend, nginx compreso, e vale sia per il backend sia per nginx:
+- `1` (default, nginx esposto direttamente): il backend prende l'IP del client dall'ultimo indirizzo di `X-Forwarded-For`, e nginx manda come `X-Forwarded-Proto` il proprio schema, ignorando quello eventualmente inviato dal browser;
+- `2` (Caddy o un altro proxy TLS davanti a nginx): l'IP del client è il penultimo indirizzo, e nginx inoltra al backend il `X-Forwarded-Proto` ricevuto dal proxy. Vale solo se i browser non raggiungono nginx direttamente: con l'override `web` non pubblica porte. Va impostato in `.env` (o nell'override) in modo che arrivi a tutti e due i servizi: un `2` con nginx esposto permetterebbe a un client di scegliersi IP e schema.
+
+Con un proxy TLS già presente (router, reverse proxy aziendale) al posto di Caddy: stesse variabili, `COMPOSE_FILE=docker-compose.prod.yml`, il proxy inoltra `X-Forwarded-Proto` e reindirizza l'HTTP, `OILMILL_NUM_PROXIES` conta i proxy davanti al backend, e la porta di nginx (`OILMILL_HTTP_PORT`) deve essere raggiungibile solo dal proxy.
+
+**HTTP semplice** (nginx esposto direttamente, `COMPOSE_FILE=docker-compose.prod.yml`): resta possibile, ma non è il default. Indirizzi in `http://` in `OILMILL_CSRF_TRUSTED_ORIGINS` e `OILMILL_PUBLIC_BASE_URL`, `OILMILL_SECURE_*=false`; password e cookie di sessione viaggiano in chiaro sul Wi-Fi.
+
+### Notifiche push
+1. Genera le chiavi una volta, con `docker compose run --rm backend python manage.py generate_vapid_keys`. Copia `OILMILL_VAPID_PUBLIC_KEY` e `OILMILL_VAPID_PRIVATE_KEY` nel `.env`. Servono tutte e due le chiavi: con una sola il push resta spento. Imposta `OILMILL_VAPID_SUBJECT=mailto:<indirizzo reale>`: Apple rifiuta `example.com`. Riavvia backend e worker. `manage.py check` avvisa con `oilmill.W001` se c'è una sola chiave e con `oilmill.W002` se il subject è ancora `example.*`.
+2. Il worker deve raggiungere internet in uscita verso i servizi push: `fcm.googleapis.com`, `*.push.services.mozilla.com`, `*.push.apple.com` e `*.notify.windows.com`. Il server consegna solo a questi host (`OILMILL_PUSH_ALLOWED_HOSTS`).
+3. Ricevono le notifiche superuser, admin, ufficio, tablet e muletto, mai la sola lettura. Ognuno le attiva per dispositivo dal pannello delle notifiche, dove "Invia prova" manda una notifica di prova ai suoi 5 dispositivi più recenti (al massimo 6 al minuto per utente, `OILMILL_THROTTLE_PUSH_TEST`). Ogni utente ha al massimo 10 dispositivi: l'undicesimo sostituisce il meno recente. Le attivazioni sono al massimo 30 all'ora per utente (`OILMILL_THROTTLE_PUSH_SUBSCRIBE`). iPhone e iPad le ricevono solo con l'app aggiunta alla schermata Home (iOS 16.4 o successivo).
+4. Generano un push "Nuova pesata" e "Partita N in coda / in molitura / pronta". Gli avvisi dell'ufficio (correzioni olio, crediti scaduti, deroghe, link bloccati e gli altri) partono solo con l'interruttore **"Notifiche push degli eventi dell'ufficio"** acceso, in Regole amministrative › Notifiche. Di default è spento: finché resta spento, gli avvisi dell'ufficio arrivano solo nell'app aperta.
+5. Se rigeneri le chiavi VAPID, le sottoscrizioni fatte con la chiave vecchia non ricevono più nulla e restano nel database: il servizio push le rifiuta, ma non come dispositivo sparito, quindi il server non le cancella. Cambia le chiavi nel `.env`, cancella tutte le sottoscrizioni con `docker compose run --rm backend python manage.py shell -c "from oilmill.models import PushSubscription; PushSubscription.objects.all().delete()"` (non sono nel Django admin), riavvia backend e worker, poi riapri l'app su ogni dispositivo: si iscrive di nuovo con la chiave nuova.
+
+### Offline con HTTPS
+- Il service worker tiene in cache solo l'app shell (HTML, JS, CSS, icone), mai `/api/`. Senza rete il reload mostra l'app in stato offline, con la cache di lettura e le operazioni in attesa in IndexedDB.
+- Le impronte per la fusione automatica dei clienti modificati offline funzionano anche senza HTTPS: senza `crypto.subtle` lo SHA-256 si calcola in JavaScript (`apps/web-ui/src/offline/fingerprint.js`). Con HTTPS c'è in più Web Locks al posto del lease in IndexedDB, che fa inviare una sola scheda alla volta.
+- Senza HTTPS (installazione diretta su nginx) l'app funziona come prima, ma senza installazione, senza push e senza reload offline: l'offline vale solo a pagina aperta, e con la rete assente non si ricarica la pagina né si chiude la scheda.
+- Dopo un aggiornamento, l'app mostra "Nuova versione disponibile". La nuova versione parte con "Aggiorna", quando non ci sono invii in corso.
 
 ## 3. Backup
-- Il backup notturno è cifrato e contiene database e caricamenti:
-  ```sh
-  # /etc/cron.d/oilmill
-  30 2 * * * root cd /opt/oilmillsoft && OILMILL_BACKUP_PASSPHRASE_FILE=/root/.oilmill-backup-pass scripts/backup.sh /srv/backups
-  ```
-- Conserva la passphrase fuori dal server: senza di essa il backup è inutilizzabile.
+### Cosa contiene
+`scripts/backup.sh` scrive un archivio cifrato (gpg simmetrico, AES256) con:
+- il database (`pg_dump`, formato custom), archivio protetto compreso;
+- i caricamenti (logo del frantoio);
+- il `.env`. La sua `OILMILL_SECRET_KEY` firma l'HMAC dei contatti delle prenotazioni, le chiavi del portale, le sessioni e il codice di primo avvio: dati ripristinati con un'altra chiave li perdono;
+- con l'override HTTPS, il volume `caddy_data`: certificati e, in modalità `internal`, la CA locale. Persa la CA, la nuova radice va reinstallata su ogni dispositivo;
+- data, commit e progetto compose del backup.
+
+Non contiene lo spool della bilancia (`scale_spool`) né lo stato del muletto (`forklift_state`): le pesate in attesa vengono reinviate dai dispositivi, e uno spool vecchio rimanderebbe pesate già registrate.
+
+Prima di cifrare, il dump viene riletto con `pg_restore --list`; dopo la scrittura l'archivio viene decifrato e se ne controlla il contenuto. Un backup che non passa la verifica non viene tenuto e lo script esce con errore. I backup più vecchi di `OILMILL_BACKUP_KEEP_DAYS` giorni (default 30, `0` = tutti) vengono cancellati dalla cartella di destinazione.
+
+### Backup notturno
+```sh
+# /etc/cron.d/oilmill
+30 2 * * * root OILMILL_BACKUP_PASSPHRASE_FILE=/root/.oilmill-backup-pass /opt/oilmillsoft/scripts/backup.sh /srv/backups >> /var/log/oilmill-backup.log 2>&1
+```
+- Lo script si sposta da sé nella radice del repository e usa `.env`; un altro file d'ambiente con `OILMILL_ENV_FILE=/percorso/.env`.
+- Conserva la passphrase **fuori dal server**, insieme a una copia del `.env` (per esempio in un gestore di password): senza la passphrase il backup è inutilizzabile.
 - Copia `/srv/backups` su un secondo supporto, ad esempio un NAS o un disco esterno a rotazione.
-- **Il restore va provato ogni mese** su una copia dello stack:
-  ```sh
-  OILMILL_BACKUP_PASSPHRASE_FILE=/root/.oilmill-backup-pass scripts/restore.sh /srv/backups/oilmill-AAAAMMGG-HHMMSS.tar.gpg --yes
-  ```
-  Il restore sostituisce i dati correnti.
+- Controlla ogni tanto il log: un errore di verifica non lascia un backup a metà, ma va visto.
+
+### Restore
+`scripts/restore.sh` ripristina un backup nello stack del file d'ambiente (default `.env`). È **distruttivo** per database e caricamenti di quello stack:
+```sh
+OILMILL_BACKUP_PASSPHRASE_FILE=/root/.oilmill-backup-pass scripts/restore.sh /srv/backups/oilmill-AAAAMMGG-HHMMSS.tar.gpg --yes
+```
+- Stampa progetto, file di compose e se gli invii in uscita (email, SMS, push) sono accesi.
+- Il dump si carica in un database nuovo, che prende il posto di quello corrente solo a caricamento completo: un restore fallito lascia i dati com'erano. Il database sostituito resta come `<db>_before_restore` fino al restore successivo.
+- Ferma tutto tranne Postgres e Redis e alla fine riavvia i servizi che erano attivi, dispositivi compresi, più quelli di `COMPOSE_PROFILES`.
+- Il `.env` non viene mai sovrascritto. Se la `OILMILL_SECRET_KEY` è diversa da quella del backup, lo script lo segnala.
+- Se il backup viene da un altro commit, lo segnala: all'avvio il backend migra i dati ripristinati. Per tornare a una versione precedente, prima `git checkout` del commit del backup, poi il restore.
+
+**Server nuovo** (disaster recovery): clona il repository, poi estrai dal backup il `.env` ed eventualmente torna al commit del backup:
+```sh
+gpg --decrypt --passphrase-file /root/.oilmill-backup-pass --pinentry-mode loopback oilmill-….tar.gpg | tar -xOf - env > .env
+chmod 600 .env
+gpg --decrypt --passphrase-file /root/.oilmill-backup-pass --pinentry-mode loopback oilmill-….tar.gpg | tar -xOf - meta.txt
+docker compose up -d --build
+OILMILL_BACKUP_PASSPHRASE_FILE=/root/.oilmill-backup-pass scripts/restore.sh oilmill-….tar.gpg --yes
+```
+
+### Prova di restore (ogni mese, senza toccare la produzione)
+La prova gira sullo stesso server in un progetto compose separato, con volumi propri, un'altra porta e **gli invii spenti**: il database ripristinato contiene i contatti veri dei clienti e la configurazione SMTP e SMS vera, e con worker e beat attivi partirebbero email e SMS veri.
+1. Un file d'ambiente per la copia, fuori dal repository:
+   ```sh
+   install -d -m 700 /srv/oilmill-restore-test
+   cp .env /srv/oilmill-restore-test/.env && chmod 600 /srv/oilmill-restore-test/.env
+   ```
+   e in quel file cambia, o aggiungi in fondo:
+   ```sh
+   COMPOSE_PROJECT_NAME=oilmill-restoretest
+   COMPOSE_FILE=docker-compose.prod.yml
+   COMPOSE_PROFILES=
+   OILMILL_HTTP_PORT=8081
+   OILMILL_OUTBOUND_MESSAGES_ENABLED=false
+   OILMILL_ENV_FILE=/srv/oilmill-restore-test/.env
+   ```
+   `COMPOSE_FILE` senza l'override HTTPS (Caddy della copia occuperebbe le porte 80 e 443), nessun dispositivo, un'altra porta. `OILMILL_ENV_FILE` fa caricare ai container della copia questo file e non il `.env` della produzione, anche nei comandi lanciati a mano. La stessa `OILMILL_SECRET_KEY` della produzione, così i dati ripristinati sono leggibili come in produzione.
+2. Il restore nella copia:
+   ```sh
+   OILMILL_ENV_FILE=/srv/oilmill-restore-test/.env OILMILL_BACKUP_PASSPHRASE_FILE=/root/.oilmill-backup-pass \
+     scripts/restore.sh /srv/backups/oilmill-AAAAMMGG-HHMMSS.tar.gpg --yes
+   ```
+   Lo script deve dire `project 'oilmill-restoretest'` e `outgoing e-mails, SMS and pushes of this stack: off`. Da un terminale poi chiede di scrivere il nome del progetto prima di toccare i dati: se ha detto altro, non scriverlo e lo script si ferma senza cambiare nulla.
+3. Controlla da un browser `http://<server>:8081`: login, clienti, partite e documenti dell'ultimo giorno del backup. Aggiungi l'origine `http://<server>:8081` a `OILMILL_CSRF_TRUSTED_ORIGINS` del file della copia, se vuoi provare anche le scritture.
+4. Smonta la copia, con i suoi volumi. **Prima** controlla che i container elencati siano quelli `oilmill-restoretest-…`: `down -v` sul progetto sbagliato cancella la produzione.
+   ```sh
+   docker compose --env-file /srv/oilmill-restore-test/.env ps
+   docker compose --env-file /srv/oilmill-restore-test/.env down -v
+   ```
 
 ## 4. Aggiornamenti
 ```sh
+OILMILL_BACKUP_PASSPHRASE_FILE=/root/.oilmill-backup-pass scripts/backup.sh /srv/backups   # sempre prima di aggiornare, con il codice ancora vecchio
 git pull
-scripts/backup.sh /srv/backups            # sempre prima di aggiornare
-docker compose -f docker-compose.prod.yml --env-file .env up -d --build
+docker compose up -d --build
+docker compose ps
 ```
-Le migrazioni si applicano all'avvio del backend. Per tornare indietro:
-1. torna al commit precedente (`git checkout <tag>`);
-2. ricostruisci;
+Il backup va fatto **prima** del `git pull`: `meta.txt` registra il commit, e deve essere quello dello schema salvato.
+- Con `COMPOSE_FILE` e `COMPOSE_PROFILES` nel `.env` si ricreano tutti i servizi, l'override HTTPS e i dispositivi compresi. Senza, vanno ripetuti a ogni comando tutti i `-f` e i `--profile`: lettore della bilancia e daemon del muletto, altrimenti, restano sul codice vecchio.
+- Le migrazioni si applicano all'avvio del backend; worker, beat e dispositivi ripartono solo dopo, a backend sano.
+- Per tenere le immagini della versione precedente, imposta prima un tag nuovo, per esempio `OILMILL_IMAGE_TAG=2027-01` nel `.env`: quelle col tag vecchio restano disponibili.
+
+Per tornare indietro:
+1. torna al commit precedente (`git checkout <commit di meta.txt>`);
+2. se hai tenuto le immagini col tag vecchio, rimetti quel `OILMILL_IMAGE_TAG` nel `.env` e riavvia **senza** ricostruire (`docker compose up -d`); altrimenti ricostruisci dal commit vecchio (`docker compose up -d --build`);
 3. se una migrazione ha toccato i dati, ripristina il backup fatto prima dell'aggiornamento.
 
 ## 5. Esercizio
-- **Dispositivi.** La dashboard mostra quando ciascuno è stato visto l'ultima volta; i dispositivi inviano un segnale ogni 5 minuti. Un dispositivo in rosso è muto da più di 12 minuti.
-- **Bilancia.** Se il log del lettore dice "SCALE_ALLOWED_IPS not set" o "Rejected connection", l'IP dell'indicatore non è in `OILMILL_SCALE_ALLOWED_IPS`. Le pesate non ancora confermate restano nello spool (volume `scale_spool`) e vengono reinviate da sole. Quelle rifiutate dal backend finiscono in `scale-rejected.jsonl` nello stesso volume.
-- **Duplicati.** `docker compose ... exec backend python manage.py weighing_duplicates` mostra i duplicati; con `--resolve` elimina solo le copie sicure.
-- **Account bloccato da tentativi errati.** `docker compose ... exec backend python manage.py unlock_login <utente>`.
-- **Log.** Si leggono con `docker compose ... logs -f backend worker beat`. Il livello si regola con `OILMILL_LOG_LEVEL`.
-- **Attività periodiche** (servizio `beat`):
-  - pulizia dell'audit secondo la conservazione impostata;
-  - sessioni scadute ogni notte.
+- **Stato dei servizi.** `docker compose ps` mostra lo stato di salute:
+  - backend: `/healthz` risponde, cioè migrazioni applicate e server attivo (risponde anche con Postgres giù);
+  - worker: risponde sul broker (`celery inspect ping`);
+  - beat: ha aggiornato il file della pianificazione negli ultimi 15 minuti;
+  - web: nginx serve la pagina.
+
+  Bilancia e muletto non hanno un healthcheck del container: la loro salute è il "visto N min fa" della dashboard.
+- **Dispositivi.** La dashboard mostra quando ciascuno è stato visto l'ultima volta; i dispositivi inviano un segnale ogni 5 minuti. Un dispositivo in rosso è muto da più di 12 minuti, uno grigio è spento. Per spegnerne uno: svuota la sua variabile nel `.env` e lancia `docker compose up -d`: il backend riparte e revoca il token. Una chiave impostata di nuovo lo riattiva; un dispositivo spento dall'admin di Django resta spento.
+- **Bilancia** (profilo `scale`):
+  - La modalità (`tcp_listen`, `tcp_connect`, `serial`) e i parametri stanno nella pagina delle impostazioni della bilancia.
+  - In `tcp_listen` l'indicatore si collega alla porta `OILMILL_SCALE_PORT` del server, qualunque sia la porta della pagina delle impostazioni: nel container il lettore ascolta sempre sulla 9001, pubblicata su `OILMILL_SCALE_PORT`.
+  - In `tcp_connect` indirizzo e porta della bilancia sono quelli della pagina delle impostazioni.
+  - Seriale: il container gira come utente 1000 e deve vedere il dispositivo. In un `compose.override.yml`, oppure nel servizio `socket-reader`, aggiungi `devices: ["/dev/ttyUSB0:/dev/ttyUSB0"]` e `group_add: ["<gid>"]`, con il gid del gruppo del dispositivo (`stat -c %g /dev/ttyUSB0`, di solito 20, `dialout`), poi includi l'override in `COMPOSE_FILE`.
+  - Se il log del lettore dice "SCALE_ALLOWED_IPS not set" o "Rejected connection", l'IP dell'indicatore non è in `OILMILL_SCALE_ALLOWED_IPS`.
+  - "Unrecognized frame" (al massimo una volta al minuto, con il conteggio): l'indicatore manda un formato diverso da RALL, READ o PID e nessuna pesata viene registrata.
+  - Le letture sotto `OILMILL_SCALE_ZERO_BAND_KG` (default 2 kg) valgono "pedana vuota" e riarmano la cattura.
+  - Le pesate non ancora confermate restano nello spool (volume `scale_spool`) e vengono reinviate da sole. Quelle rifiutate dal backend finiscono in `scale-rejected.jsonl` nello stesso volume: `docker compose exec socket-reader cat /var/lib/oilmill/scale-rejected.jsonl`.
+- **Muletto** (profilo `forklift`): legge `extrim.log` dalla cartella `OILMILL_FORKLIFT_LOG_DIR`, in sola lettura. Posizione di lettura e righe rifiutate dal backend stanno nel volume `forklift_state`: `docker compose exec forklift-daemon cat /data/state/forklift_offset.deadletter.jsonl`.
+- **Duplicati.** `docker compose exec backend python manage.py weighing_duplicates` mostra i duplicati; con `--resolve` elimina solo le copie sicure.
+- **Account bloccato da tentativi errati.** `docker compose exec backend python manage.py unlock_login <utente>`.
+- **Log.** Si leggono con `docker compose logs -f backend worker beat`. Il livello si regola con `OILMILL_LOG_LEVEL`. Docker ruota i log di ogni container (`OILMILL_LOG_MAX_SIZE`, default 10 MB, per `OILMILL_LOG_MAX_FILES` file, default 5).
+- **Redis o broker giù.** Le richieste non danno errori: gli eventi in tempo reale e le notifiche push si perdono (con una riga di log), un avviso al cliente risulta fallito con `broker_unavailable`. Con Redis fermo l'errore è immediato, con l'host irraggiungibile costa pochi secondi per richiesta (circa uno per un avviso, due per ogni gruppo di eventi). Anche un Redis che accetta la connessione ma non risponde costa al più un paio di secondi per gruppo di eventi: la pubblicazione usa un channel layer con un timeout breve, separato da quello dei websocket. I websocket aperti restano appesi finché Redis non torna: si risolve riavviando Redis.
+- **Attività periodiche** (servizio `beat`, ora di Roma):
+  - ogni 30 minuti: le assenze delle prenotazioni (due ore dopo la fascia);
+  - 03:15: pulizia dello storico azioni (audit), secondo la conservazione impostata;
+  - 03:30: conservazione delle prenotazioni mai convertite;
+  - 03:45: sessioni scadute;
+  - 04:00: chiavi di idempotenza scadute;
+  - 06:30: scadenze SIAN;
+  - 06:45: riconciliazione notturna;
+  - 07:30: riepilogo dell'ufficio;
+  - 17:00: promemoria delle prenotazioni del giorno dopo.
+- **Conservazione dello storico azioni (audit).** Di default è di **30 giorni**: ogni notte alle 03:15 si cancellano gli eventi più vecchi. È una scelta del titolare. Si cambia in Impostazioni, "Conservazione dello storico azioni" (`0` = conserva tutto). La stessa pulizia, a mano: `docker compose exec backend python manage.py purge_audit_events`.

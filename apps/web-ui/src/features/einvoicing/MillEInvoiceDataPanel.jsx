@@ -1,36 +1,20 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import {
-  EuiButton,
-  EuiCallOut,
-  EuiDescribedFormGroup,
-  EuiFieldText,
-  EuiFlexGroup,
-  EuiFlexItem,
-  EuiForm,
-  EuiFormRow,
-  EuiPanel,
-  EuiSelect,
-  EuiSkeletonText,
-  EuiSpacer,
-} from '@elastic/eui'
+import { Button, Divider, Fieldset, Group, NativeSelect, Paper, SimpleGrid, Skeleton, Stack, Text, TextInput, Title } from '@mantine/core'
+import { IconAlertTriangle } from '@tabler/icons-react'
 import { can } from '../../capabilities'
-import useLayoutMode, { TOUCH_TARGET } from '../../hooks/useLayoutMode'
 import { apiFetch, describeError } from '../../lib/api'
 import { millToday } from '../../lib/format'
-import { useOnlineOnly } from '../../offline/OnlineOnly'
+import OnlineOnly, { useOnlineOnly } from '../../offline/OnlineOnly'
+import { DecimalInput, ErrorAlert, notify } from '../../ui'
+import NumberingDrawer from './NumberingDrawer'
 import { FISCAL_REGIME_RE, SDI_CODE_RE, decimalText, isEmail, loadCodeTables } from './einvoicingApi'
 
-// The mill's FatturaPA data (CedentePrestatore, docs/specs/parere-ondata-g.md §3.3, G0-6) in the
-// settings, next to its legal data (MillLegalDataPanel: legal name, VAT number, tax code): the
-// fiscal regime (RFxx, required to issue), the seat in the file's own fields (street, number, CAP,
-// comune, province, country: `registered_office` is a free text for the prints), the REA block
-// (office, number, share capital, sole shareholder, liquidation: with the office and the number the
-// liquidation status is required), the IBAN of the payments and the mill's own channel to receive
-// invoices (recipient code, PEC). Read and saved through PATCH /app-settings/ (ADMINS,
-// can(user, 'settings.operational')), only these fields, the server validating them (the IBAN's
-// check digits, RFxx, 7 characters, the e-mail); never in the public settings. Subjects
-// `settings-einvoice-<field>`, `settings-einvoice-save`. Props: { user }
+// The mill's FatturaPA data (CedentePrestatore) in the settings, next to its legal data: the
+// fiscal regime, the seat in the file's own fields, the REA block, the IBAN of the payments and
+// the mill's own channel to receive invoices. Read and saved through PATCH /app-settings/
+// (can(user, 'settings.operational')), only these fields, the server validating them; never in
+// the public settings. Props: { user }
 export const MILL_FIELDS = Object.freeze([
   'fiscal_regime_code', 'seat_address', 'seat_street_number', 'seat_postal_code', 'seat_city', 'seat_province', 'seat_country_code',
   'rea_office', 'rea_number', 'share_capital', 'sole_shareholder', 'liquidation_status', 'iban', 'sdi_recipient_code', 'pec',
@@ -64,9 +48,11 @@ function localError(field, value, t) {
 
 export default function MillEInvoiceDataPanel({ user }) {
   const { t } = useTranslation()
-  const { touch } = useLayoutMode()
   const offline = useOnlineOnly()
   const allowed = can(user, 'settings.operational')
+  // changing where the numbering continues is a rule of the e-invoicing (the ADMINS)
+  const canNumber = can(user, 'einvoicing.policy')
+  const [numbering, setNumbering] = useState(false)
   const [saved, setSaved] = useState(null)
   const [form, setForm] = useState(null)
   const [regimes, setRegimes] = useState([])
@@ -74,9 +60,7 @@ export default function MillEInvoiceDataPanel({ user }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(null)
   const [fieldErrors, setFieldErrors] = useState({})
-  const [done, setDone] = useState(false)
   const busyRef = useRef(false)
-  const target = touch ? TOUCH_TARGET : undefined
 
   const load = useCallback(async (signal) => {
     setLoadError(null)
@@ -95,7 +79,9 @@ export default function MillEInvoiceDataPanel({ user }) {
     const controller = new AbortController()
     load(controller.signal)
     // the regimes in force today name the select's options; without them the code is typed
-    loadCodeTables(millToday(), { signal: controller.signal }).then((tables) => setRegimes(tables?.fiscal_regimes ?? [])).catch(() => setRegimes([]))
+    loadCodeTables(millToday(), { signal: controller.signal }).then((tables) => setRegimes(tables?.fiscal_regimes ?? [])).catch((failure) => {
+      if (failure?.name !== 'AbortError') setRegimes([])
+    })
     return () => controller.abort()
   }, [allowed, load])
 
@@ -109,10 +95,9 @@ export default function MillEInvoiceDataPanel({ user }) {
   const invalid = Object.keys(local).length > 0
   const missing = form ? REQUIRED.filter((field) => !clean(field, form[field])) : []
   const reaWithoutLiquidation = form && clean('rea_office', form.rea_office) && clean('rea_number', form.rea_number) && !form.liquidation_status
-  const set = (field) => (event) => {
-    setForm((previous) => ({ ...previous, [field]: event.target.value }))
+  const set = (field) => (value) => {
+    setForm((previous) => ({ ...previous, [field]: value }))
     setFieldErrors((previous) => ({ ...previous, [field]: null }))
-    setDone(false)
     setError(null)
   }
 
@@ -127,7 +112,7 @@ export default function MillEInvoiceDataPanel({ user }) {
       const data = await apiFetch('/app-settings/', { method: 'PATCH', body: changes })
       setSaved(pick(data))
       setForm(pick(data))
-      setDone(true)
+      notify.success(<span data-test-subj="settings-einvoice-saved">{t('einvoicing.mill.saved')}</span>)
     } catch (failure) {
       const data = failure?.data
       if (data && typeof data === 'object') {
@@ -142,81 +127,105 @@ export default function MillEInvoiceDataPanel({ user }) {
 
   const message = (name) => fieldErrors[name] || local[name] || null
   const text = (name, { help, ...props } = {}) => (
-    <EuiFormRow label={t(`einvoicing.mill.${name}`)} fullWidth isInvalid={Boolean(message(name))} error={message(name) || undefined} helpText={help}>
-      <EuiFieldText fullWidth maxLength={LIMITS[name]} value={form[name]} onChange={set(name)} isInvalid={Boolean(message(name))} disabled={busy}
-        data-test-subj={`settings-einvoice-${name}`} {...props} />
-    </EuiFormRow>
+    <TextInput label={t(`einvoicing.mill.${name}`)} description={help} maxLength={LIMITS[name]} value={form[name]}
+      onChange={(event) => set(name)(event.currentTarget.value)} error={message(name)} disabled={busy} data-test-subj={`settings-einvoice-${name}`} {...props} />
   )
   const choice = (name, options, help) => (
-    <EuiFormRow label={t(`einvoicing.mill.${name}`)} fullWidth isInvalid={Boolean(message(name))} error={message(name) || undefined} helpText={help}>
-      <EuiSelect fullWidth options={options} value={form[name]} onChange={set(name)} isInvalid={Boolean(message(name))} disabled={busy}
-        data-test-subj={`settings-einvoice-${name}`} />
-    </EuiFormRow>
+    <NativeSelect label={t(`einvoicing.mill.${name}`)} description={help} data={options} value={form[name]}
+      onChange={(event) => set(name)(event.currentTarget.value)} error={message(name)} disabled={busy} data-test-subj={`settings-einvoice-${name}`} />
   )
-  const regimeOptions = [{ value: '', text: '—' }, ...regimes.map((row) => ({ value: row.code, text: `${row.code} · ${row.description}` }))]
+  const regimeOptions = [{ value: '', label: '—' }, ...regimes.map((row) => ({ value: row.code, label: `${row.code} · ${row.description}` }))]
   if (form && form.fiscal_regime_code && !regimes.some((row) => row.code === form.fiscal_regime_code)) {
-    regimeOptions.push({ value: form.fiscal_regime_code, text: form.fiscal_regime_code })
+    regimeOptions.push({ value: form.fiscal_regime_code, label: form.fiscal_regime_code })
   }
+  const section = (titleKey, descriptionKey, children) => (
+    <Fieldset legend={t(titleKey)} variant="unstyled">
+      <Stack gap="sm">
+        {descriptionKey && <Text size="sm" c="dimmed">{t(descriptionKey)}</Text>}
+        {children}
+      </Stack>
+    </Fieldset>
+  )
 
   return (
-    <EuiPanel hasBorder paddingSize="l" data-test-subj="settings-einvoice">
-      {loadError && <EuiCallOut color="danger" iconType="error" size="s" title={loadError} data-test-subj="settings-einvoice-error" />}
-      {!form && !loadError && <EuiSkeletonText lines={4} />}
+    <Paper withBorder p="lg" data-test-subj="settings-einvoice">
+      <ErrorAlert error={loadError} data-test-subj="settings-einvoice-error" />
+      {!form && !loadError && <Stack gap="xs">{[0, 1, 2, 3].map((row) => <Skeleton key={row} height={14} />)}</Stack>}
       {form && (
-        <EuiForm component="form" onSubmit={save} noValidate>
-          <EuiDescribedFormGroup fullWidth title={<h2>{t('einvoicing.mill.title')}</h2>} description={t('einvoicing.mill.description')}>
+        <form onSubmit={save} noValidate>
+          <Stack gap="lg">
+            <div>
+              <Title order={2} size="h4">{t('einvoicing.mill.title')}</Title>
+              <Text size="sm" c="dimmed">{t('einvoicing.mill.description')}</Text>
+            </div>
             {missing.length > 0 && (
-              <>
-                <EuiCallOut size="s" color="warning" iconType="warning" data-test-subj="settings-einvoice-missing"
-                  title={t('einvoicing.mill.missing', { fields: missing.map((name) => t(`einvoicing.mill.${name}`)).join(', ') })} />
-                <EuiSpacer size="s" />
-              </>
+              <Group gap={6} wrap="nowrap" c="yellow.9" data-test-subj="settings-einvoice-missing">
+                <IconAlertTriangle size={18} aria-hidden />
+                <Text size="sm">{t('einvoicing.mill.missing', { fields: missing.map((name) => t(`einvoicing.mill.${name}`)).join(', ') })}</Text>
+              </Group>
             )}
             {regimes.length > 0
               ? choice('fiscal_regime_code', regimeOptions, t('einvoicing.mill.fiscal_regime_code_help'))
               : text('fiscal_regime_code', { help: t('einvoicing.mill.fiscal_regime_code_help'), maxLength: 4 })}
-          </EuiDescribedFormGroup>
-          <EuiDescribedFormGroup fullWidth title={<h3>{t('einvoicing.mill.seat_title')}</h3>} description={t('einvoicing.mill.seat_description')}>
-            {text('seat_address')}
-            <EuiFlexGroup gutterSize="m" wrap responsive={false}>
-              <EuiFlexItem style={{ minWidth: 100 }}>{text('seat_street_number')}</EuiFlexItem>
-              <EuiFlexItem style={{ minWidth: 100 }}>{text('seat_postal_code', { inputMode: 'numeric' })}</EuiFlexItem>
-            </EuiFlexGroup>
-            {text('seat_city')}
-            <EuiFlexGroup gutterSize="m" wrap responsive={false}>
-              <EuiFlexItem style={{ minWidth: 100 }}>{text('seat_province')}</EuiFlexItem>
-              <EuiFlexItem style={{ minWidth: 100 }}>{text('seat_country_code')}</EuiFlexItem>
-            </EuiFlexGroup>
-          </EuiDescribedFormGroup>
-          <EuiDescribedFormGroup fullWidth title={<h3>{t('einvoicing.mill.rea_title')}</h3>} description={t('einvoicing.mill.rea_description')}>
-            <EuiFlexGroup gutterSize="m" wrap responsive={false}>
-              <EuiFlexItem style={{ minWidth: 100 }}>{text('rea_office')}</EuiFlexItem>
-              <EuiFlexItem style={{ minWidth: 140 }}>{text('rea_number')}</EuiFlexItem>
-            </EuiFlexGroup>
-            {text('share_capital', { inputMode: 'decimal', append: '€' })}
-            {choice('sole_shareholder', [
-              { value: '', text: '—' }, { value: 'SU', text: t('einvoicing.mill.sole_shareholder_SU') }, { value: 'SM', text: t('einvoicing.mill.sole_shareholder_SM') },
-            ])}
-            {choice('liquidation_status', [
-              { value: '', text: '—' }, { value: 'LN', text: t('einvoicing.mill.liquidation_LN') }, { value: 'LS', text: t('einvoicing.mill.liquidation_LS') },
-            ], reaWithoutLiquidation ? t('einvoicing.mill.liquidation_required') : undefined)}
-          </EuiDescribedFormGroup>
-          <EuiDescribedFormGroup fullWidth title={<h3>{t('einvoicing.mill.channel_title')}</h3>} description={t('einvoicing.mill.channel_description')}>
-            {text('iban', { help: t('einvoicing.mill.iban_help') })}
-            {text('sdi_recipient_code', { help: t('einvoicing.mill.sdi_recipient_code_help') })}
-            {text('pec', { type: 'email', inputMode: 'email' })}
-          </EuiDescribedFormGroup>
-          {error && <><EuiCallOut color="danger" iconType="error" size="s" title={error} data-test-subj="settings-einvoice-save-error" /><EuiSpacer size="s" /></>}
-          {done && <><EuiCallOut color="success" iconType="check" size="s" title={t('einvoicing.mill.saved')} data-test-subj="settings-einvoice-saved" /><EuiSpacer size="s" /></>}
-          <EuiFlexGroup justifyContent="flexEnd">
-            <EuiFlexItem grow={false}>
-              <EuiButton type="submit" fill isLoading={busy} isDisabled={!dirty || invalid || offline.disabled} css={target} data-test-subj="settings-einvoice-save">
+            {section('einvoicing.mill.seat_title', 'einvoicing.mill.seat_description', (
+              <>
+                {text('seat_address')}
+                <SimpleGrid cols={2} spacing="sm">
+                  {text('seat_street_number')}
+                  {text('seat_postal_code', { inputMode: 'numeric' })}
+                </SimpleGrid>
+                {text('seat_city')}
+                <SimpleGrid cols={2} spacing="sm">
+                  {text('seat_province')}
+                  {text('seat_country_code')}
+                </SimpleGrid>
+              </>
+            ))}
+            {section('einvoicing.mill.rea_title', 'einvoicing.mill.rea_description', (
+              <>
+                <SimpleGrid cols={2} spacing="sm">
+                  {text('rea_office')}
+                  {text('rea_number')}
+                </SimpleGrid>
+                <DecimalInput label={t('einvoicing.mill.share_capital')} unit="€" maxLength={LIMITS.share_capital} value={form.share_capital}
+                  onChange={set('share_capital')} error={message('share_capital')} disabled={busy} data-test-subj="settings-einvoice-share_capital" />
+                {choice('sole_shareholder', [
+                  { value: '', label: '—' }, { value: 'SU', label: t('einvoicing.mill.sole_shareholder_SU') }, { value: 'SM', label: t('einvoicing.mill.sole_shareholder_SM') },
+                ])}
+                {choice('liquidation_status', [
+                  { value: '', label: '—' }, { value: 'LN', label: t('einvoicing.mill.liquidation_LN') }, { value: 'LS', label: t('einvoicing.mill.liquidation_LS') },
+                ], reaWithoutLiquidation ? t('einvoicing.mill.liquidation_required') : undefined)}
+              </>
+            ))}
+            {section('einvoicing.mill.channel_title', 'einvoicing.mill.channel_description', (
+              <>
+                {text('iban', { help: t('einvoicing.mill.iban_help') })}
+                {text('sdi_recipient_code', { help: t('einvoicing.mill.sdi_recipient_code_help') })}
+                {text('pec', { type: 'email', inputMode: 'email' })}
+              </>
+            ))}
+            <ErrorAlert error={error} data-test-subj="settings-einvoice-save-error" />
+            <Group justify="flex-end">
+              <Button type="submit" loading={busy} disabled={!dirty || invalid || offline.disabled} data-test-subj="settings-einvoice-save">
                 {t('einvoicing.mill.save')}
-              </EuiButton>
-            </EuiFlexItem>
-          </EuiFlexGroup>
-        </EuiForm>
+              </Button>
+            </Group>
+          </Stack>
+        </form>
       )}
-    </EuiPanel>
+      {canNumber && <Divider my="lg" />}
+      {canNumber && (
+        <Group justify="space-between" align="center" wrap="wrap" data-test-subj="settings-einvoice-numbering">
+          <div>
+            <Title order={3} size="h5">{t('einvoicing.numbering.title')}</Title>
+            <Text size="sm" c="dimmed">{t('einvoicing.numbering.description')}</Text>
+          </div>
+          <OnlineOnly>
+            <Button variant="default" onClick={() => setNumbering(true)} data-test-subj="settings-einvoice-numbering-open">{t('einvoicing.numbering.open')}</Button>
+          </OnlineOnly>
+        </Group>
+      )}
+      {numbering && <NumberingDrawer onClose={() => setNumbering(false)} />}
+    </Paper>
   )
 }

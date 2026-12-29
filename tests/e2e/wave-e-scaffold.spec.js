@@ -70,7 +70,7 @@ test.describe('Ondata E: fondamenta', () => {
   test('il tablet non vede le nuove voci e le pagine gli sono negate', async ({ page }) => {
     await loginAs(page, 'tablet')
     await page.goto('/queue')
-    await expect(page.getByRole('heading', { level: 1 })).toContainText(/Coda Attiva|Active Queue/i)
+    await expect(page.getByRole('heading', { level: 1 })).toContainText(/^(Coda|Queue)$/)
     await expect(page.getByRole('link', { name: SELF_USE })).toHaveCount(0)
     await expect(page.getByRole('link', { name: RECONCILIATION })).toHaveCount(0)
     await expect(page.getByRole('link', { name: ADMIN_POLICIES })).toHaveCount(0)

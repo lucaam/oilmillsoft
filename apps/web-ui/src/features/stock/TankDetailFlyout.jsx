@@ -1,30 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import {
-  EuiBadge,
-  EuiBasicTable,
-  EuiButton,
-  EuiButtonEmpty,
-  EuiCallOut,
-  EuiDescriptionList,
-  EuiFlexGroup,
-  EuiFlexItem,
-  EuiFlyout,
-  EuiFlyoutBody,
-  EuiFlyoutFooter,
-  EuiFlyoutHeader,
-  EuiProgress,
-  EuiSpacer,
-  EuiText,
-  EuiTitle,
-} from '@elastic/eui'
+import { Box, Button, Group, List, Progress, SimpleGrid, Stack, Text, Title } from '@mantine/core'
+import { IconAlertTriangle, IconArrowBackUp, IconRefresh } from '@tabler/icons-react'
 import { can } from '../../capabilities'
-import useDialog from '../../hooks/useDialog'
-import useLayoutMode, { TOUCH_TARGET } from '../../hooks/useLayoutMode'
 import { apiFetch, describeError, nextPagePath } from '../../lib/api'
 import { formatDateTime, formatPercent, toNumber } from '../../lib/format'
-import { useNotificationContext } from '../../notifications/NotificationProvider'
 import { useOnlineOnly } from '../../offline/OnlineOnly'
+import { ConfirmModal, DataTable, ErrorAlert, FormDrawer, StatusBadge, notify } from '../../ui'
 import SianTankClassificationsLink from '../sian/SianTankClassificationsLink'
 import TankQualificationBadge, { originLabel } from './TankQualificationBadge'
 import ReverseMovementModal from './ReverseMovementModal'
@@ -35,33 +17,26 @@ const PAGE_SIZE = 50
 // The fill of a tank in percent, 0 to 100, from `fill_percent` (or the older
 // `fill_percentage`), strings or numbers.
 export const fillOf = (tank) => Math.max(0, Math.min(100, toNumber(tank?.fill_percent ?? tank?.fill_percentage) ?? 0))
-export const fillColor = (fill) => (fill >= 95 ? 'danger' : fill >= 75 ? 'warning' : 'success')
+export const fillColor = (fill) => (fill >= 95 ? 'red' : fill >= 75 ? 'yellow' : 'green')
 
-// One tank (docs/specs/amministrazione-sian-pacchetti.md §4.5): its level, the stock of each
-// owner (`tanks-owner-row-<customerNumber|mill>`), its movements newest first (`tanks-movements`,
-// rows `tanks-movement-row-<id>`, `tanks-movement-reversed`), the reversal of a reversible
-// movement (`tanks-reverse-movement`, can(user, 'stock.adjust')); a movement made by another
-// action says which one to use instead. Retiring the tank (`tanks-retire`, `tanks-unretire`)
-// for can(user, 'stock.admin'). Movements are never edited nor deleted (405 movement_immutable).
-// Props: { tank, user, refreshKey (a change elsewhere: reload the movements), onClose,
-// onChanged() (a reversal or a retirement: the page reloads) }.
+// One tank: its level, the stock of each owner, its movements newest first and the reversal of
+// a reversible one (can(user, 'stock.adjust')); a movement made by another action says which one
+// corrects it. Retiring the tank: can(user, 'stock.admin'). Movements are never edited nor
+// deleted. `refreshKey`: a change elsewhere, the movements reload; onChanged() after a reversal
+// or a retirement.
 export default function TankDetailFlyout({ tank, user, refreshKey = 0, onClose, onChanged }) {
   const { t } = useTranslation()
-  const { addToast } = useNotificationContext()
-  const { confirm, dialog } = useDialog()
-  const { touch } = useLayoutMode()
   const offline = useOnlineOnly()
   const [movements, setMovements] = useState([])
   const [next, setNext] = useState(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
   const [reversing, setReversing] = useState(null)
-  const [retiring, setRetiring] = useState(false)
-  const retiringRef = useRef(false)
+  const [retireAsked, setRetireAsked] = useState(false)
   const controller = useRef(null)
-  const target = touch ? TOUCH_TARGET : undefined
   const label = tankLabel(tank)
   const canReverse = can(user, 'stock.adjust')
+  const retired = Boolean(tank.retired_at)
 
   const load = useCallback(async (more = null) => {
     controller.current?.abort()
@@ -87,27 +62,17 @@ export default function TankDetailFlyout({ tank, user, refreshKey = 0, onClose, 
     return () => controller.current?.abort()
   }, [load, refreshKey])
 
-  const retire = async (retired) => {
-    if (retiringRef.current) return
-    const ok = await confirm(t(retired ? 'tanks.retire_confirm' : 'tanks.unretire_confirm', { tank: label }), {
-      title: t(retired ? 'tanks.retire_title' : 'tanks.unretire_title', { tank: label }),
-      confirmText: t(retired ? 'tanks.retire' : 'tanks.unretire'),
-      cancelText: t('stock.cancel'),
-      danger: retired,
-    })
-    if (!ok) return
-    retiringRef.current = true
-    setRetiring(true)
+  // retiring or putting back in use: the opposite of what the tank is now
+  const retire = async () => {
+    const retiring = !retired
     try {
-      await apiFetch(`/storage-tanks/${tank.id}/`, { method: 'PATCH', body: { retired_at: retired ? new Date().toISOString() : null } })
-      addToast({ title: t(retired ? 'tanks.retired_done' : 'tanks.unretired_done', { tank: label }), color: 'success' })
-      onChanged?.()
+      await apiFetch(`/storage-tanks/${tank.id}/`, { method: 'PATCH', body: { retired_at: retiring ? new Date().toISOString() : null } })
     } catch (failure) {
-      addToast({ title: stockErrorText(t, failure, 'tanks.retire_failed'), color: 'danger' })
-    } finally {
-      retiringRef.current = false
-      setRetiring(false)
+      throw stockErrorText(t, failure, 'tanks.retire_failed')
     }
+    setRetireAsked(false)
+    notify.success(t(retiring ? 'tanks.retired_done' : 'tanks.unretired_done', { tank: label }))
+    onChanged?.()
   }
 
   const owners = useMemo(() => (tank.owners || []).map((owner) => ({ ...owner, key: ownerKey(owner) })), [tank.owners])
@@ -123,19 +88,15 @@ export default function TankDetailFlyout({ tank, user, refreshKey = 0, onClose, 
       field: 'kind',
       name: t('tanks.type'),
       render: (kind, movement) => (
-        <EuiFlexGroup gutterSize="xs" alignItems="center" wrap responsive={false}>
-          <EuiFlexItem grow={false}>{t(`stock.kinds.${kind}`, { defaultValue: kind })}</EuiFlexItem>
-          {movement.reversed_by_id && (
-            <EuiFlexItem grow={false}><EuiBadge color="warning" data-test-subj="tanks-movement-reversed">{t('stock.reversed')}</EuiBadge></EuiFlexItem>
-          )}
+        <Group gap={4} wrap="wrap">
+          <span>{t(`stock.kinds.${kind}`, { defaultValue: kind })}</span>
+          {movement.reversed_by_id && <StatusBadge tone="warning" data-test-subj="tanks-movement-reversed">{t('stock.reversed')}</StatusBadge>}
           {Array.isArray(movement.qualification_after) && movement.qualification_after.length > 0 && (
-            <EuiFlexItem grow={false}>
-              <EuiBadge color="hollow" iconType="merge" data-test-subj="tanks-movement-mixed">
-                {t('stock.qualification.mixed_into', { origin: originLabel(t, movement.qualification_after[0]) })}
-              </EuiBadge>
-            </EuiFlexItem>
+            <StatusBadge variant="outline" data-test-subj="tanks-movement-mixed">
+              {t('stock.qualification.mixed_into', { origin: originLabel(t, movement.qualification_after[0]) })}
+            </StatusBadge>
           )}
-        </EuiFlexGroup>
+        </Group>
       ),
     },
     { field: 'owner', name: t('tanks.owner'), render: (owner) => ownerLabel(owner, t) },
@@ -147,24 +108,24 @@ export default function TankDetailFlyout({ tank, user, refreshKey = 0, onClose, 
       render: (movement) => {
         if (movement.reversible && !movement.reversed_by_id && canReverse) {
           return (
-            <EuiButtonEmpty
+            <Button
+              variant="subtle"
+              color="red"
               size="xs"
-              color="danger"
-              iconType="editorUndo"
+              leftSection={<IconArrowBackUp size={14} />}
               onClick={() => setReversing(movement)}
-              isDisabled={offline.disabled}
-              css={target}
+              disabled={offline.disabled}
               data-test-subj="tanks-reverse-movement"
             >
               {t('tanks.reverse')}
-            </EuiButtonEmpty>
+            </Button>
           )
         }
         if (movement.source_action && !movement.reversed_by_id) {
           return (
-            <EuiText size="xs" color="subdued" data-test-subj="tanks-movement-source-action">
-              <p>{t(`stock.source_action.${movement.source_action}`, { defaultValue: movement.source_action })}</p>
-            </EuiText>
+            <Text size="xs" c="dimmed" data-test-subj="tanks-movement-source-action">
+              {t(`stock.source_action.${movement.source_action}`, { defaultValue: movement.source_action })}
+            </Text>
           )
         }
         return null
@@ -173,116 +134,134 @@ export default function TankDetailFlyout({ tank, user, refreshKey = 0, onClose, 
   ]
 
   const fill = fillOf(tank)
+  const details = [
+    [t('tanks.level'), `${litersText(tank.current_liters)} · ${kgText(tank.current_kg)}`],
+    [t('tanks.capacity'), litersText(tank.capacity_liters)],
+    [t('tanks.free'), litersText(tank.free_liters)],
+    [t('tanks.sian_code'), tank.sian_code || '—'],
+    [t('tanks.material'), tank.material || '—'],
+    [t('tanks.location'), tank.location || '—'],
+    [t('tanks.notes'), tank.notes || '—'],
+  ]
+  const footer = (
+    <Group justify="space-between" gap="sm">
+      <Button variant="default" onClick={onClose} data-test-subj="tanks-detail-close">{t('tanks.close')}</Button>
+      <Group gap="sm">
+        <SianTankClassificationsLink tank={tank} user={user} />
+        {can(user, 'stock.admin') && (
+          <Button
+            variant={retired ? 'default' : 'light'}
+            color={retired ? undefined : 'red'}
+            onClick={() => setRetireAsked(true)}
+            disabled={offline.disabled}
+            data-test-subj={retired ? 'tanks-unretire' : 'tanks-retire'}
+          >
+            {t(retired ? 'tanks.unretire' : 'tanks.retire')}
+          </Button>
+        )}
+      </Group>
+    </Group>
+  )
+
   return (
-    <EuiFlyout onClose={onClose} size="m" ownFocus aria-labelledby="tank-detail-title" data-test-subj={`tanks-detail-${tank.code}`}>
-      {dialog}
-      <EuiFlyoutHeader hasBorder>
-        <EuiTitle size="m"><h2 id="tank-detail-title">{label}{tank.name ? ` · ${tank.name}` : ''}</h2></EuiTitle>
-        {tank.retired_at && (
-          <>
-            <EuiSpacer size="xs" />
-            <EuiBadge color="default" data-test-subj="tanks-detail-retired">{t('tanks.retired_since', { date: formatDateTime(tank.retired_at, { dateStyle: 'short' }) })}</EuiBadge>
-          </>
-        )}
-        <EuiSpacer size="xs" />
-        <TankQualificationBadge tank={tank} />
-      </EuiFlyoutHeader>
-      <EuiFlyoutBody>
-        <EuiProgress value={fill} max={100} size="m" color={fillColor(fill)} label={t('tanks.fill')} valueText={formatPercent(fill)} />
-        <EuiSpacer size="m" />
-        <EuiDescriptionList
-          type="column"
-          compressed
-          listItems={[
-            { title: t('tanks.level'), description: `${litersText(tank.current_liters)} · ${kgText(tank.current_kg)}` },
-            { title: t('tanks.capacity'), description: litersText(tank.capacity_liters) },
-            { title: t('tanks.free'), description: litersText(tank.free_liters) },
-            { title: t('tanks.sian_code'), description: tank.sian_code || '—' },
-            { title: t('tanks.material'), description: tank.material || '—' },
-            { title: t('tanks.location'), description: tank.location || '—' },
-            { title: t('tanks.notes'), description: tank.notes || '—' },
-          ]}
-        />
-        {(tank.warnings || []).length > 0 && (
-          <>
-            <EuiSpacer size="m" />
-            <EuiCallOut size="s" color="warning" iconType="warning" title={t('tanks.warnings')} data-test-subj="tanks-detail-warnings">
-              <ul>
-                {tank.warnings.map((warning, index) => <li key={`${warning.code}-${index}`}>{warningText(t, warning)}</li>)}
-              </ul>
-            </EuiCallOut>
-          </>
-        )}
-        <EuiSpacer size="l" />
-        <EuiTitle size="xs"><h3>{t('tanks.owners')}</h3></EuiTitle>
-        <EuiSpacer size="s" />
-        <EuiBasicTable
-          tableCaption={t('tanks.owners')}
+    <FormDrawer title={tank.name ? `${label} · ${tank.name}` : label} size="lg" onClose={onClose} footer={footer} data-test-subj={`tanks-detail-${tank.code}`}>
+      {(retired || (tank.origins || []).length > 0) && (
+        <Group gap="xs">
+          {retired && (
+            <StatusBadge data-test-subj="tanks-detail-retired">{t('tanks.retired_since', { date: formatDateTime(tank.retired_at, { dateStyle: 'short' }) })}</StatusBadge>
+          )}
+          <TankQualificationBadge tank={tank} />
+        </Group>
+      )}
+      <Stack gap={4}>
+        <Group justify="space-between">
+          <Text size="sm" fw={500}>{t('tanks.fill')}</Text>
+          <Text size="sm">{formatPercent(fill)}</Text>
+        </Group>
+        <Progress.Root size="md">
+          <Progress.Section value={fill} color={fillColor(fill)} aria-label={t('tanks.fill_aria', { tank: label })} />
+        </Progress.Root>
+      </Stack>
+      <SimpleGrid cols={2} spacing="xs" verticalSpacing={4} component="dl" m={0}>
+        {details.map(([title, value]) => (
+          <Box key={title} display="contents">
+            <Text component="dt" size="sm" c="dimmed">{title}</Text>
+            <Text component="dd" size="sm" m={0}>{value}</Text>
+          </Box>
+        ))}
+      </SimpleGrid>
+      {(tank.warnings || []).length > 0 && (
+        <Box data-test-subj="tanks-detail-warnings">
+          <Text size="sm" fw={600}>{t('tanks.warnings')}</Text>
+          <List size="sm" spacing={2} icon={<IconAlertTriangle size={16} color="var(--mantine-color-yellow-6)" />}>
+            {tank.warnings.map((warning, index) => <List.Item key={`${warning.code}-${index}`}>{warningText(t, warning)}</List.Item>)}
+          </List>
+        </Box>
+      )}
+      <Title order={3} size="h5">{t('tanks.owners')}</Title>
+      <Box data-test-subj="tanks-owners">
+        <DataTable
           items={owners}
           itemId="key"
           columns={ownerColumns}
+          searchable={false}
+          stickyHeader={false}
+          caption={t('tanks.owners')}
           rowProps={(owner) => ({ 'data-test-subj': `tanks-owner-row-${owner.key}` })}
           noItemsMessage={t('tanks.no_owners')}
-          data-test-subj="tanks-owners"
         />
-        <EuiSpacer size="l" />
-        <EuiTitle size="xs"><h3>{t('tanks.movements')}</h3></EuiTitle>
-        <EuiSpacer size="s" />
-        {error && (
-          <>
-            <EuiCallOut size="s" color="danger" iconType="error" title={error} data-test-subj="tanks-movements-error">
-              <EuiButton size="s" color="danger" iconType="refresh" onClick={() => load()} css={target} data-test-subj="tanks-movements-retry">{t('tanks.retry')}</EuiButton>
-            </EuiCallOut>
-            <EuiSpacer size="s" />
-          </>
-        )}
-        <EuiBasicTable
-          tableCaption={t('tanks.movements')}
+      </Box>
+      <Title order={3} size="h5">{t('tanks.movements')}</Title>
+      {error && (
+        <ErrorAlert error={error} data-test-subj="tanks-movements-error">
+          <Button mt="xs" size="xs" variant="outline" color="red" leftSection={<IconRefresh size={14} />} onClick={() => load()} data-test-subj="tanks-movements-retry">
+            {t('tanks.retry')}
+          </Button>
+        </ErrorAlert>
+      )}
+      <Box data-test-subj="tanks-movements">
+        <DataTable
           items={movements}
-          itemId="id"
           columns={movementColumns}
+          searchable={false}
+          stickyHeader={false}
           loading={loading}
+          caption={t('tanks.movements')}
           rowProps={(movement) => ({ 'data-test-subj': `tanks-movement-row-${movement.id}` })}
-          noItemsMessage={loading ? t('tanks.loading') : error ? t('tanks.movements_load_failed') : t('tanks.no_movements')}
-          data-test-subj="tanks-movements"
+          noItemsMessage={error ? t('tanks.movements_load_failed') : t('tanks.no_movements')}
         />
-        {next && (
-          <>
-            <EuiSpacer size="s" />
-            <EuiButtonEmpty size="s" onClick={() => load(next)} isLoading={loading} css={target} data-test-subj="tanks-movements-more">{t('tanks.more_movements')}</EuiButtonEmpty>
-          </>
-        )}
-      </EuiFlyoutBody>
-      <EuiFlyoutFooter>
-        <EuiFlexGroup justifyContent="spaceBetween" responsive={false}>
-          <EuiFlexItem grow={false}>
-            <EuiButtonEmpty onClick={onClose} css={target} data-test-subj="tanks-detail-close">{t('tanks.close')}</EuiButtonEmpty>
-          </EuiFlexItem>
-          {/* ADM-4 (fix round A1): the classifications of the tank's oil in the SIAN registry */}
-          <EuiFlexItem grow={false}><SianTankClassificationsLink tank={tank} user={user} /></EuiFlexItem>
-          {can(user, 'stock.admin') && (
-            <EuiFlexItem grow={false}>
-              {tank.retired_at ? (
-                <EuiButton onClick={() => retire(false)} isLoading={retiring} isDisabled={offline.disabled} css={target} data-test-subj="tanks-unretire">{t('tanks.unretire')}</EuiButton>
-              ) : (
-                <EuiButton color="danger" onClick={() => retire(true)} isLoading={retiring} isDisabled={offline.disabled} css={target} data-test-subj="tanks-retire">{t('tanks.retire')}</EuiButton>
-              )}
-            </EuiFlexItem>
-          )}
-        </EuiFlexGroup>
-      </EuiFlyoutFooter>
+      </Box>
+      {next && (
+        <Group>
+          <Button variant="subtle" onClick={() => load(next)} loading={loading} data-test-subj="tanks-movements-more">{t('tanks.more_movements')}</Button>
+        </Group>
+      )}
+      {retireAsked && (
+        <ConfirmModal
+          title={t(retired ? 'tanks.unretire_title' : 'tanks.retire_title', { tank: label })}
+          confirmLabel={t(retired ? 'tanks.unretire' : 'tanks.retire')}
+          cancelLabel={t('stock.cancel')}
+          danger={!retired}
+          onlineOnly
+          onConfirm={retire}
+          onClose={() => setRetireAsked(false)}
+          data-test-subj="tanks-retire-modal"
+        >
+          {t(retired ? 'tanks.unretire_confirm' : 'tanks.retire_confirm', { tank: label })}
+        </ConfirmModal>
+      )}
       {reversing && (
         <ReverseMovementModal
           movement={{ ...reversing, storage_tank: reversing.storage_tank ?? tank }}
           onCancel={() => setReversing(null)}
           onDone={(_answer, info) => {
             setReversing(null)
-            addToast({ title: t('tanks.reversed_done'), text: info || undefined, color: 'success' })
+            notify.success(t('tanks.reversed_done'), info || undefined)
             load()
             onChanged?.()
           }}
         />
       )}
-    </EuiFlyout>
+    </FormDrawer>
   )
 }

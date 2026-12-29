@@ -9,8 +9,8 @@ number, phone or address. Add fields only by extending the allow-lists below.
 from decimal import ROUND_HALF_UP, Decimal
 
 from django.conf import settings
-from django.utils import timezone
 
+from .services.common import iso
 from .services.oil import yield_percent
 
 # Quantities as decimal strings quantized like their columns (CLAUDE.md: never floats):
@@ -92,10 +92,6 @@ DESTINATION_IMMEDIATE = "immediate"  # T0A, or a batch from before wave E (sian_
 DESTINATION_DEPOSIT = "deposit"  # T0B: the customer's oil stays in the mill
 
 
-def _local_iso(moment):
-    return timezone.localtime(moment).isoformat() if moment else None
-
-
 def _optional_text(value, quantum):
     return decimal_text(value, quantum) if value is not None else None
 
@@ -138,7 +134,7 @@ def portal_weighing(weighing) -> dict:
     """A delivery of the partita: weights, crates, the state and the provenance that labels the
     oil (cultivar, organic, DOP/IGP, harvest date); never the parcels."""
     return {
-        "occurred_at": _local_iso(weighing.occurred_at),
+        "occurred_at": iso(weighing.occurred_at),
         "gross_kg": _optional_text(weighing.gross_kg, WEIGHING_KG),
         "tare_kg": decimal_text(weighing.tare_kg, WEIGHING_KG),
         "box_count": weighing.box_count,
@@ -162,7 +158,7 @@ def portal_oil(batch, olives_kg):
         "oil_kg": _optional_text(batch.oil_kg, HUNDREDTHS),
         "oil_liters": decimal_text(batch.oil_liters, HUNDREDTHS),
         "yield_percent": _optional_text(percent, HUNDREDTHS),
-        "completed_at": _local_iso(batch.completed_at),
+        "completed_at": iso(batch.completed_at),
     }
 
 
@@ -196,7 +192,7 @@ def portal_delivery(settlement, batch, amounts=None):
     deposit = batch is not None and batch.sian_mode == batch.SIAN_MODE_T0B
     cash = (amounts or {}).get("cash") if amounts is not None else settlement.amount_due_cash
     delivery = {
-        "delivered_at": _local_iso(settlement.delivered_at),
+        "delivered_at": iso(settlement.delivered_at),
         "molenda_kg": decimal_text(settlement.molenda_kg, HUNDREDTHS),
         "oil_returned_kg": _optional_text(settlement.oil_returned_kg, HUNDREDTHS),
         "amount_due_cash": _optional_text(cash, HUNDREDTHS),
@@ -255,7 +251,7 @@ def booking_availability(line_id, slots) -> dict:
     return {
         "line_id": line_id,
         "slots": [
-            {"starts_at": _local_iso(row["starts_at"]), "ends_at": _local_iso(row["ends_at"]), "availability": row["availability"]}
+            {"starts_at": iso(row["starts_at"]), "ends_at": iso(row["ends_at"]), "availability": row["availability"]}
             for row in slots
         ],
     }
@@ -288,7 +284,7 @@ def booking_public(booking, *, cancel_until, cancellable, ticket=None) -> dict:
     return {
         "code": booking.code,
         "status": public_status(booking),
-        "slot": {"starts_at": _local_iso(slot.starts_at), "ends_at": _local_iso(slot.ends_at), "line_name": slot.line.name},
+        "slot": {"starts_at": iso(slot.starts_at), "ends_at": iso(slot.ends_at), "line_name": slot.line.name},
         "estimated_kg": decimal_text(booking.estimated_kg, WEIGHING_KG),
         "is_organic": booking.is_organic,
         "certification": booking.certification or None,
@@ -297,7 +293,7 @@ def booking_public(booking, *, cancel_until, cancellable, ticket=None) -> dict:
         "contact_masked": masked_contact(booking),
         "awaiting": booking_awaiting(booking),
         "cancellable": cancellable,
-        "cancel_until": _local_iso(cancel_until) if cancel_until else None,
+        "cancel_until": iso(cancel_until) if cancel_until else None,
         "notices": _booking_notices(booking),
         "partita": {"queue_number": ticket.queue_number, "status": ticket.status} if ticket is not None else None,
     }

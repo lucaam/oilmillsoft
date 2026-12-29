@@ -1,28 +1,6 @@
-"""GET and PATCH of an AdminPolicy section from the model's own field definitions (wave G, G0-3;
-docs/specs/parere-ondata-g.md §0): the sections ``quality``, ``spreading``, ``einvoicing``,
-``haccp`` and ``byproducts`` (extended with the pomace) are served by
-oilmill/views/policy_sections.py with this service, as the earlier sections are by their packages.
-Wave H (H0-7, docs/specs/parere-ondata-h.md §1-§6): ``own_account``, ``cooperative``, ``booking``,
-``labels``, ``retail`` and ``plant`` too, with the checks of the cooperative (the share values in
-order) and of the labels (the TMC warning not before the proposed one).
-
-- ``snapshot(section, policy)``: the values as JSON (decimals as text, dates ISO), the audit's
-  before and after;
-- ``payload(section, policy=None)``: the snapshot with ``updated_at`` and ``updated_by_username``;
-- ``validate(section, body, policy) -> (values, errors)``: every field its own message; a field of
-  another section or an unknown one is an error. Booleans are booleans; integers and decimals
-  (string or number, never more decimals than the column) within the field's validators; dates
-  ISO; texts stripped, within ``max_length`` and the choices; the JSON fields of ``LIST_FIELDS`` a
-  list of their codes (``cold_temperature_points``); ``null`` only where the column takes it. Then
-  the section's own rules (``SECTION_CHECKS``): the cold declaration's dates, a region
-  that has a SpreadingRuleSet, the storage room's minimum below its maximum (haccp);
-- ``update(section, body, *, actor)``: under the policy row's lock; 400 ``invalid_policy``
-  (``PolicyError``, with ``errors``) or the new row; audit ``policy.changed`` (section, fields,
-  before, after) when something changed.
-
-A package that needs more (e.g. WG-F checking that the adapter exists) adds its check to
-``SECTION_CHECKS`` or serves its section itself.
-"""
+"""GET and PATCH of an AdminPolicy section from the model's field definitions: each field validated
+by its type and validators, then the section's rules (``SECTION_CHECKS``); the PATCH runs under the
+policy row's lock and audits ``policy.changed``."""
 
 from datetime import date
 from decimal import Decimal, InvalidOperation
@@ -32,10 +10,11 @@ from django.db import models, transaction
 from django.utils import timezone
 from django.utils.dateparse import parse_date
 
+from ..errors import DomainError
 from ..models import AdminPolicy, MillingTemperatureReading, SpreadingRuleSet
 from .audit import record as audit
 
-# the JSON fields edited as a list of codes, with their choices (fix round of wave G, Q-7)
+# the JSON fields edited as a list of codes, with their choices
 LIST_FIELDS = {"cold_temperature_points": MillingTemperatureReading.POINT_CHOICES}
 
 TITLES = {
@@ -44,7 +23,6 @@ TITLES = {
     "quality": "Regole della qualità non valide.",
     "einvoicing": "Regole della fatturazione elettronica non valide.",
     "haccp": "Regole HACCP non valide.",
-    # wave H (H0-7)
     "own_account": "Regole del conto proprio non valide.",
     "cooperative": "Regole della cooperativa non valide.",
     "booking": "Regole della prenotazione non valide.",
@@ -54,17 +32,11 @@ TITLES = {
 }
 
 
-class PolicyError(Exception):
+class PolicyError(DomainError):
     """A refused PATCH of a section: HTTP ``status``, ``code`` and the ``errors`` per field."""
 
     def __init__(self, status, code, detail, errors=None):
-        super().__init__(detail)
-        self.status = status
-        self.code = code
-        self.errors = errors or {}
-
-    def as_dict(self):
-        return {"detail": str(self), "code": self.code, "errors": self.errors}
+        super().__init__(status, code, detail, errors=errors or {})
 
 
 class _Invalid(ValueError):
@@ -208,7 +180,7 @@ def _haccp_checks(merged, errors):
 
 
 def _einvoicing_checks(merged, errors):
-    """WG-F: the adapters exist (services.einvoicing.ADAPTERS, services.einvoicing.rt.RT_ADAPTERS)."""
+    """The adapters exist (services.einvoicing.ADAPTERS, services.einvoicing.rt.RT_ADAPTERS)."""
     from . import einvoicing
     from .einvoicing import rt
 
@@ -219,7 +191,7 @@ def _einvoicing_checks(merged, errors):
 
 
 def _cooperative_checks(merged, errors):
-    """Wave H (WH-C): the statute's share values in order: the least a member holds not above the
+    """The statute's share values in order: the least a member holds not above the
     most, the nominal value within the most."""
     low, high, nominal = merged["share_value_min"], merged["share_value_max"], merged["share_nominal_value"]
     fields = {"share_value_min", "share_value_max", "share_nominal_value"}
@@ -232,14 +204,14 @@ def _cooperative_checks(merged, errors):
 
 
 def _labels_checks(merged, errors):
-    """Wave H (WH-E): the TMC that warns comes at or after the one proposed."""
+    """The TMC that warns comes at or after the one proposed."""
     fields = {"tmc_default_months", "tmc_warning_months"}
     if not fields & set(errors) and merged["tmc_warning_months"] < merged["tmc_default_months"]:
         errors["tmc_warning_months"] = "L'avviso non precede la TMC proposta."
 
 
 def _booking_checks(merged, errors):
-    """Wave H (WH-B, §3.2 point 2): the online booking opens only once its privacy information is
+    """The online booking opens only once its privacy information is
     published (a request names the version its contact read)."""
     from .booking import current_notice
 

@@ -1,45 +1,21 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import {
-  EuiButton,
-  EuiButtonEmpty,
-  EuiCallOut,
-  EuiCheckboxGroup,
-  EuiDescriptionList,
-  EuiFieldNumber,
-  EuiFieldText,
-  EuiFlexGroup,
-  EuiFlexItem,
-  EuiFormRow,
-  EuiModal,
-  EuiModalBody,
-  EuiModalFooter,
-  EuiModalHeader,
-  EuiModalHeaderTitle,
-  EuiRadioGroup,
-  EuiSelect,
-  EuiSkeletonText,
-  EuiSpacer,
-  EuiStat,
-  EuiSwitch,
-  EuiText,
-  EuiTextArea,
-} from '@elastic/eui'
-import useLayoutMode, { TOUCH_TARGET } from '../../hooks/useLayoutMode'
+import { Box, Button, Checkbox, Group, List, Loader, Modal, NativeSelect, Paper, Radio, SimpleGrid, Skeleton, Stack, Switch, Text, TextInput, Textarea } from '@mantine/core'
+import { IconAlertTriangle, IconDatabase, IconLock } from '@tabler/icons-react'
 import { apiFetch, describeError } from '../../lib/api'
 import { formatEuro, formatPercent, formatPricePerKg, millToday, toNumber } from '../../lib/format'
-import { useNotificationContext } from '../../notifications/NotificationProvider'
 import { useOnlineOnly } from '../../offline/OnlineOnly'
+import { DateField, DecimalInput, ErrorAlert, Notice, notify } from '../../ui'
+import DetailList from '../booking/DetailList'
 import { attemptKeys, codeText, kgText, litersText, parseKg, tankLabel } from '../stock/stockFormat'
 import useStockTanks from '../stock/useStockTanks'
 import StructuredReasonFields from '../compliance/StructuredReasonFields'
 import { EMPTY_STRUCTURED_REASON, structuredReasonBody, structuredReasonState } from '../compliance/complianceModel'
 
 const PREVIEW_DELAY_MS = 300
-// a refusal: the delivery's own codes, then the stock's, then ADM-1's (passed through with their
-// status: threshold_missing, ...)
+// a refusal: the delivery's own codes, then the stock's, then the compliance's
 const ERROR_NAMESPACES = ['molenda.errors', 'stock.errors', 'compliance.errors']
-// a warning: the delivery's (also ADM-1's advisories on the molenda), the stock's, ADM-1's codes
+// a warning: the delivery's (also the compliance's advisories on the molenda), the stock's, the compliance's codes
 const WARNING_NAMESPACES = ['molenda.warnings', 'stock.warnings', 'compliance.errors', 'compliance.codes']
 const OVERRIDE_REASON_MAX = 200
 // the reason of a warning with reason_required (services.molenda.MIN_CONFIRMATION_REASON)
@@ -48,6 +24,10 @@ const CONFIRM_REASON = Object.freeze({ min: 10, max: 200 })
 // The text of a refused delivery or preview: its code (molenda, stock, compliance), else
 // describeError.
 export function deliveryErrorText(t, error, fallbackKey) {
+  // a late registration names the SIAN term it passed, when the refusal says it
+  if (error?.code === 'late_reason_required' && Number.isInteger(error.data?.term_days)) {
+    return t('molenda.errors.late_reason_required_term', { term: error.data.term_days })
+  }
   return codeText(t, error?.code, ERROR_NAMESPACES, error?.data) ?? describeError(error, t(fallbackKey))
 }
 
@@ -62,8 +42,8 @@ const reasonOk = (text) => {
   const length = String(text ?? '').trim().length
   return length >= CONFIRM_REASON.min && length <= CONFIRM_REASON.max
 }
-// a warning confirmed with a structured reason (ADM-1's FASCICOLO_NO_SALE under the confirm
-// policy, domain review A1 and A8): its `reason_codes`
+// a warning confirmed with a structured reason (FASCICOLO_NO_SALE under the confirm policy): its
+// `reason_codes`
 const isStructured = (warning) => Array.isArray(warning?.reason_codes) && warning.reason_codes.length > 0
 const confirmReasonOk = (warning, value) => (isStructured(warning)
   ? structuredReasonState(value ?? EMPTY_STRUCTURED_REASON) === 'ok'
@@ -86,31 +66,20 @@ export function confirmationBody(warnings, reasons = {}) {
   }
 }
 
-// The delivery of a partita (docs/specs/fase-2-funzioni-competitor.md F6, amministrazione-sian-
-// pacchetti.md §4.3 and §4.5), driven by the server's preview: every change asks the preview
-// again (debounced), and what the modal shows (molenda, oil returned, kept in deposit, cash due,
-// warnings) is always the server's computation, never the client's. The confirmation sends the
-// same choices with an Idempotency-Key; a 409 confirmation_required shows its warnings in
-// `delivery-warnings` and the next confirmation confirms them: `acknowledge` with their codes,
-// or `confirmations` with a reason (`delivery-confirm-reason-<code>`, 10-200 characters) for a
-// warning with reason_required. Unknown codes are shown with a generic text and confirmed as
-// the others. No undo is registered: a delivery is undone with "Annulla consegna" on the card
-// (§4.5).
-// Domain review of wave E: a warning with `reason_codes` (FASCICOLO_NO_SALE) takes the structured
-// reason (StructuredReasonFields: `delivery-confirm-reason-<code>-code-<reason>`, the date
-// `delivery-confirm-reason-<code>-date`, the text `delivery-confirm-reason-<code>`); the real
-// date of a delivery registered later (`delivery-occurred-on`, B4) goes to the preview and the
-// record, with the reason of a late registration (`delivery-late-reason`) when the preview says
-// `late_registration`.
+// The delivery of a partita, driven by the server's preview: every change asks the preview again
+// (debounced), and the molenda, the oil returned or kept in deposit, the cash due and the warnings
+// shown are always the server's computation. The confirmation sends the same choices with an
+// Idempotency-Key; a 409 confirmation_required shows its warnings and the next confirmation
+// confirms them (`acknowledge`, or `confirmations` with a reason where the server requires one,
+// structured for a warning with `reason_codes`). Unknown codes get a generic text and are confirmed
+// as the others. The real date of a delivery registered later goes to the preview and the record,
+// with the reason of a late registration. No undo is registered: a delivery is undone on the card.
 export default function DeliveryModal({ ticket, onClose, onDelivered }) {
   const { t } = useTranslation()
-  const { addToast } = useNotificationContext()
-  const { touch } = useLayoutMode()
   const offline = useOnlineOnly()
   const tanks = useStockTanks()
   const base = `/queue-tickets/${ticket.id}/delivery/`
   const number = ticket.queue_number ?? ticket.id
-  const target = touch ? TOUCH_TARGET : undefined
 
   // the choices; null: the server's default (payment, coverage, withdrawal)
   const [payment, setPayment] = useState(null)
@@ -121,7 +90,7 @@ export default function DeliveryModal({ ticket, onClose, onDelivered }) {
   const [tankId, setTankId] = useState('')
   const [withdrawKg, setWithdrawKg] = useState(null)
   const [notes, setNotes] = useState('')
-  // B4: the real date (empty: today, now) and the reason of a late registration
+  // the real date (empty: today, now) and the reason of a late registration
   const [occurredOn, setOccurredOn] = useState('')
   const [lateReason, setLateReason] = useState('')
 
@@ -193,9 +162,11 @@ export default function DeliveryModal({ ticket, onClose, onDelivered }) {
   }
 
   const lines = preview?.lines || []
+  // only the molenda at a value per kg lets the office choose the lines: a percent or a quintal
+  // pays the milling lines, whatever is chosen
+  const coverageFixed = preview?.covered_selectable !== true
   const coveredKeys = covered ?? lines.filter((line) => line.covered).map((line) => line.key)
-  const toggleCovered = changed((optionId) => {
-    const key = optionId.replace(/^delivery-covered-/, '')
+  const toggleCovered = changed((key) => {
     setCovered(coveredKeys.includes(key) ? coveredKeys.filter((item) => item !== key) : [...coveredKeys, key])
   })
   const choosePayment = changed((next) => {
@@ -213,7 +184,7 @@ export default function DeliveryModal({ ticket, onClose, onDelivered }) {
   const oilPaymentDisabled = !preview?.molenda_available || !(oilKg > 0)
   const reasonWarnings = (confirmWarnings || []).filter((warning) => warning.severity !== 'info' && warning.reason_required)
   const confirmReasonMissing = reasonWarnings.some((warning) => !confirmReasonOk(warning, confirmReasons[warning.code]))
-  // B4: a date past the SIAN term needs the reason of the late registration (10-200 characters)
+  // a date past the SIAN term needs the reason of the late registration (10-200 characters)
   const late = (preview?.warnings || []).find((warning) => warning.code === 'late_registration') ?? null
   const lateReasonMissing = Boolean(late) && !reasonOk(lateReason)
   const canConfirm = Boolean(preview) && !previewLoading && !previewError && blockers.length === 0
@@ -239,7 +210,7 @@ export default function DeliveryModal({ ticket, onClose, onDelivered }) {
       const answer = await apiFetch(base, { method: 'POST', body, idempotencyKey: keys.current.keyFor(body) })
       keys.current.settle()
       const info = (answer?.warnings || []).map((warning) => deliveryWarningText(t, warning)).join(' · ')
-      addToast({ title: t('molenda.delivered', { number }), text: info || undefined, color: 'success' })
+      notify.success(t('molenda.delivered', { number }), info || undefined)
       onDelivered?.(answer)
       onClose()
     } catch (failure) {
@@ -260,32 +231,33 @@ export default function DeliveryModal({ ticket, onClose, onDelivered }) {
   const molendaRates = {
     percent: () => formatPercent(preview?.molenda_rate, 2),
     value: () => formatPricePerKg(preview?.molenda_rate),
-    // B7: kg of oil per quintal of olives
+    // kg of oil per quintal of olives
     quintal: () => t('molenda.rate_per_quintal', { kg: kgText(preview?.molenda_rate) }),
   }
   const molendaRate = molendaRates[preview?.molenda_mode]?.() ?? null
   const tankOptions = [
-    { value: '', text: t0b ? t('molenda.tank_same', { tank: tankLabel(batchTank) }) : t('molenda.tank_none') },
+    { value: '', label: t0b ? t('molenda.tank_same', { tank: tankLabel(batchTank) }) : t('molenda.tank_none') },
     ...tanks.active.map((tank) => ({
       value: String(tank.id),
-      text: [tankLabel(tank), tank.name, t('molenda.tank_free', { liters: litersText(tank.free_liters) })].filter(Boolean).join(' · '),
+      label: [tankLabel(tank), tank.name, t('molenda.tank_free', { liters: litersText(tank.free_liters) })].filter(Boolean).join(' · '),
     })),
   ]
+  const stat = (subj, value, description, extra = {}) => (
+    <Paper withBorder p="sm" data-test-subj={subj} {...extra}>
+      {previewLoading ? <Skeleton height={22} width="60%" /> : <Text fz="lg" fw={700}>{value}</Text>}
+      <Text size="xs" c="dimmed">{description}</Text>
+    </Paper>
+  )
 
   return (
-    <EuiModal onClose={onClose} data-test-subj="delivery-modal" css={{ maxWidth: 680, width: '100%' }}>
-      <EuiModalHeader>
-        <EuiModalHeaderTitle>{t('molenda.title', { number })}</EuiModalHeaderTitle>
-      </EuiModalHeader>
-      <EuiModalBody>
-        {!preview && previewLoading && <EuiSkeletonText lines={5} />}
+    <Modal opened onClose={onClose} title={t('molenda.title', { number })} size={680} attributes={{ content: { 'data-test-subj': 'delivery-modal' } }}>
+      <Stack gap="md">
+        {!preview && previewLoading && <Stack gap="xs">{[1, 2, 3, 4, 5].map((key) => <Skeleton key={key} height={14} />)}</Stack>}
         {preview && (
           <>
-            <EuiDescriptionList
-              type="column"
-              compressed
+            <DetailList
               data-test-subj="delivery-oil"
-              listItems={[
+              items={[
                 { title: t('molenda.oil_kg'), description: kgText(preview.oil_kg) },
                 { title: t('molenda.oil_liters'), description: litersText(preview.oil_liters) },
                 { title: t('molenda.yield'), description: preview.yield_percent == null ? '—' : formatPercent(preview.yield_percent, 2) },
@@ -293,227 +265,163 @@ export default function DeliveryModal({ ticket, onClose, onDelivered }) {
               ]}
             />
             {t0b && (
-              <>
-                <EuiSpacer size="m" />
-                <EuiCallOut size="s" color="primary" iconType="database" title={t('molenda.deposit_callout', { tank: tankLabel(batchTank) })} data-test-subj="delivery-deposit-callout" />
-              </>
+              <Notice tone="info" icon={<IconDatabase size={18} />} title={t('molenda.deposit_callout', { tank: tankLabel(batchTank) })} data-test-subj="delivery-deposit-callout" />
             )}
-            <EuiSpacer size="m" />
-            <EuiFormRow label={t('molenda.payment')} fullWidth>
-              <EuiRadioGroup
-                name={`delivery-payment-${ticket.id}`}
-                data-test-subj="delivery-payment"
-                idSelected={`delivery-payment-${shownPayment}`}
-                onChange={(id) => choosePayment(id.replace(/^delivery-payment-/, ''))}
-                options={[
-                  { id: 'delivery-payment-cash', label: t('molenda.payment_cash'), 'data-test-subj': 'delivery-payment-cash' },
-                  {
-                    id: 'delivery-payment-oil',
-                    label: t('molenda.payment_oil'),
-                    disabled: oilPaymentDisabled,
-                    'data-test-subj': 'delivery-payment-oil',
-                  },
-                ]}
-                disabled={busy}
-              />
-            </EuiFormRow>
+            <Radio.Group
+              name={`delivery-payment-${ticket.id}`}
+              label={t('molenda.payment')}
+              value={shownPayment}
+              onChange={choosePayment}
+              data-test-subj="delivery-payment"
+            >
+              <Group gap="lg" mt="xs">
+                <Radio value="cash" label={t('molenda.payment_cash')} disabled={busy} wrapperProps={{ 'data-test-subj': 'delivery-payment-cash' }} />
+                <Radio value="oil" label={t('molenda.payment_oil')} disabled={busy || oilPaymentDisabled} wrapperProps={{ 'data-test-subj': 'delivery-payment-oil' }} />
+              </Group>
+            </Radio.Group>
             {oilPaymentDisabled && (
-              <EuiText size="xs" color="subdued" data-test-subj="delivery-payment-help">
-                <p>{!(oilKg > 0) ? t('molenda.oil_needs_oil') : t('molenda.oil_needs_mode')}</p>
-              </EuiText>
+              <Text size="xs" c="dimmed" data-test-subj="delivery-payment-help">{!(oilKg > 0) ? t('molenda.oil_needs_oil') : t('molenda.oil_needs_mode')}</Text>
             )}
             {oilPreview && lines.length > 0 && (
-              <EuiFormRow label={t('molenda.covered')} fullWidth>
-                <EuiCheckboxGroup
-                  data-test-subj="delivery-covered"
-                  options={lines.map((line) => ({
-                    id: `delivery-covered-${line.key}`,
-                    label: `${line.description} · ${formatEuro(line.amount)}`,
-                    'data-test-subj': `delivery-covered-${line.key}`,
-                  }))}
-                  idToSelectedMap={Object.fromEntries(lines.map((line) => [`delivery-covered-${line.key}`, coveredKeys.includes(line.key)]))}
-                  onChange={toggleCovered}
-                  // a toggle starts from the coverage on screen: never from a stale preview
-                  disabled={busy || previewLoading}
-                />
-              </EuiFormRow>
+              <Checkbox.Group label={t('molenda.covered')} description={coverageFixed ? t('molenda.covered_fixed') : undefined}
+                value={coveredKeys} data-test-subj="delivery-covered">
+                <Stack gap="xs" mt="xs">
+                  {lines.map((line) => (
+                    <Checkbox
+                      key={line.key}
+                      value={line.key}
+                      label={`${line.description} · ${formatEuro(line.amount)}`}
+                      // a toggle starts from the coverage on screen: never from a stale preview
+                      disabled={coverageFixed || busy || previewLoading}
+                      onChange={() => toggleCovered(line.key)}
+                      wrapperProps={{ 'data-test-subj': `delivery-covered-${line.key}` }}
+                    />
+                  ))}
+                </Stack>
+              </Checkbox.Group>
             )}
             {oilPreview && (
               <>
-                <EuiFormRow fullWidth>
-                  <EuiSwitch
-                    label={t('molenda.override')}
-                    checked={override}
-                    onChange={toggleOverride}
-                    disabled={busy || (previewLoading && !override)}
-                    data-test-subj="delivery-override"
-                  />
-                </EuiFormRow>
+                <Switch
+                  label={t('molenda.override')}
+                  checked={override}
+                  onChange={toggleOverride}
+                  disabled={busy || (previewLoading && !override)}
+                  data-test-subj="delivery-override"
+                />
                 {override && (
                   <>
-                    <EuiFormRow
+                    <DecimalInput
                       label={t('molenda.override_kg')}
-                      fullWidth
-                      isInvalid={overrideInvalid}
+                      description={t('molenda.override_computed', { kg: kgText(preview.molenda_kg_computed) })}
+                      unit="kg"
+                      value={overrideKg}
                       error={overrideInvalid ? t('molenda.override_kg_invalid', { kg: kgText(preview.oil_kg) }) : undefined}
-                      helpText={t('molenda.override_computed', { kg: kgText(preview.molenda_kg_computed) })}
-                    >
-                      <EuiFieldNumber
-                        fullWidth
-                        min={0}
-                        step={0.01}
-                        inputMode="decimal"
-                        append="kg"
-                        value={overrideKg}
-                        isInvalid={overrideInvalid}
-                        onChange={changed((event) => setOverrideKg(event.target.value))}
-                        disabled={busy}
-                        data-test-subj="delivery-override-kg"
-                      />
-                    </EuiFormRow>
-                    <EuiFormRow
+                      onChange={changed((value) => setOverrideKg(value))}
+                      disabled={busy}
+                      data-test-subj="delivery-override-kg"
+                    />
+                    <Textarea
                       label={t('molenda.override_reason')}
-                      fullWidth
-                      isInvalid={reasonMissing}
+                      description={t('molenda.no_personal_data')}
+                      autosize
+                      minRows={2}
+                      maxLength={OVERRIDE_REASON_MAX}
+                      value={overrideReason}
                       error={reasonMissing ? t('molenda.override_reason_required') : undefined}
-                      helpText={t('molenda.no_personal_data')}
-                    >
-                      <EuiTextArea
-                        fullWidth
-                        rows={2}
-                        maxLength={OVERRIDE_REASON_MAX}
-                        value={overrideReason}
-                        isInvalid={reasonMissing}
-                        onChange={changed((event) => setOverrideReason(event.target.value))}
-                        disabled={busy}
-                        data-test-subj="delivery-override-reason"
-                      />
-                    </EuiFormRow>
+                      onChange={changed((event) => setOverrideReason(event.currentTarget.value))}
+                      disabled={busy}
+                      data-test-subj="delivery-override-reason"
+                    />
                   </>
                 )}
               </>
             )}
             {/* the tank of the molenda as soon as the oil payment is chosen: with the policy that
-                requires one (domain review B1, the default) the preview without it is refused
-                (molenda_tank_required), and the operator picks it here */}
+                requires one the preview without it is refused, and the operator picks it here */}
             {oil && (
-              <EuiFormRow
+              <NativeSelect
                 label={t0b ? t('molenda.tank_t0b') : t('molenda.tank')}
-                fullWidth
-                helpText={tanks.error ? describeError(tanks.error, t('molenda.tanks_failed')) : undefined}
-              >
-                <EuiSelect
-                  fullWidth
-                  options={tankOptions}
-                  value={tankId}
-                  onChange={changed((event) => setTankId(event.target.value))}
-                  isLoading={tanks.loading}
-                  disabled={busy}
-                  data-test-subj="delivery-tank"
-                />
-              </EuiFormRow>
+                description={tanks.error ? describeError(tanks.error, t('molenda.tanks_failed')) : undefined}
+                data={tankOptions}
+                value={tankId}
+                onChange={changed((event) => setTankId(event.currentTarget.value))}
+                rightSection={tanks.loading ? <Loader size="xs" /> : undefined}
+                disabled={busy}
+                data-test-subj="delivery-tank"
+              />
             )}
             {t0b && (
-              <EuiFormRow
+              <DecimalInput
                 label={t('molenda.withdraw_kg')}
-                fullWidth
-                isInvalid={withdrawInvalid}
+                description={t('molenda.withdraw_help')}
+                unit="kg"
+                value={withdrawKg ?? String(preview.withdraw_kg ?? '')}
                 error={withdrawInvalid ? t('molenda.withdraw_invalid') : undefined}
-                helpText={t('molenda.withdraw_help')}
-              >
-                <EuiFieldNumber
-                  fullWidth
-                  min={0}
-                  step={0.01}
-                  inputMode="decimal"
-                  append="kg"
-                  value={withdrawKg ?? String(preview.withdraw_kg ?? '')}
-                  isInvalid={withdrawInvalid}
-                  onChange={changed((event) => setWithdrawKg(event.target.value))}
-                  disabled={busy}
-                  data-test-subj="delivery-withdraw-kg"
-                />
-              </EuiFormRow>
+                onChange={changed((value) => setWithdrawKg(value))}
+                disabled={busy}
+                data-test-subj="delivery-withdraw-kg"
+              />
             )}
-            <EuiFormRow label={t('molenda.notes')} fullWidth helpText={t('molenda.no_personal_data')}>
-              <EuiFieldText fullWidth maxLength={200} value={notes} onChange={(event) => setNotes(event.target.value)} disabled={busy} data-test-subj="delivery-notes" />
-            </EuiFormRow>
-            <EuiFormRow label={t('molenda.occurred_on')} helpText={t('molenda.occurred_on_help')} fullWidth>
-              <EuiFieldText fullWidth type="date" max={millToday()} value={occurredOn}
-                onChange={changed((event) => setOccurredOn(event.target.value || ''))} disabled={busy} data-test-subj="delivery-occurred-on" />
-            </EuiFormRow>
+            <TextInput label={t('molenda.notes')} description={t('molenda.no_personal_data')} maxLength={200} value={notes}
+              onChange={(event) => setNotes(event.currentTarget.value)} disabled={busy} data-test-subj="delivery-notes" />
+            <DateField label={t('molenda.occurred_on')} description={t('molenda.occurred_on_help')} max={millToday()} value={occurredOn}
+              onChange={changed((value) => setOccurredOn(value || ''))} disabled={busy} data-test-subj="delivery-occurred-on" />
             {late && (
-              <EuiFormRow
+              <Textarea
                 label={t('molenda.late_reason', { days: late.days, term: late.term_days })}
-                fullWidth
-                isInvalid={lateReason.trim() !== '' && !reasonOk(lateReason)}
+                description={t('molenda.no_personal_data')}
+                autosize
+                minRows={2}
+                maxLength={CONFIRM_REASON.max}
+                value={lateReason}
                 error={lateReason.trim() !== '' && !reasonOk(lateReason) ? t('molenda.confirm_reason_invalid', CONFIRM_REASON) : undefined}
-                helpText={t('molenda.no_personal_data')}
-              >
-                <EuiTextArea fullWidth rows={2} maxLength={CONFIRM_REASON.max} value={lateReason}
-                  onChange={(event) => setLateReason(event.target.value)} disabled={busy} data-test-subj="delivery-late-reason" />
-              </EuiFormRow>
+                onChange={(event) => setLateReason(event.currentTarget.value)}
+                disabled={busy}
+                data-test-subj="delivery-late-reason"
+              />
             )}
-            <EuiSpacer size="m" />
-            <EuiFlexGroup gutterSize="m" wrap responsive={false}>
-              <EuiFlexItem css={{ minWidth: 140 }}>
-                <EuiStat title={kgText(preview.molenda_kg)} description={t('molenda.molenda_kg')} titleSize="s" isLoading={previewLoading} data-test-subj="delivery-molenda-kg" />
-              </EuiFlexItem>
-              <EuiFlexItem css={{ minWidth: 140 }}>
-                <EuiStat title={kgText(preview.oil_returned_kg)} description={t0b ? t('molenda.withdrawn_kg') : t('molenda.returned_kg')} titleSize="s" isLoading={previewLoading} data-test-subj="delivery-returned-kg" />
-              </EuiFlexItem>
-              {t0b && (
-                <EuiFlexItem css={{ minWidth: 140 }}>
-                  <EuiStat title={kgText(preview.oil_kept_in_stock_kg)} description={t('molenda.kept_kg')} titleSize="s" isLoading={previewLoading} data-test-subj="delivery-kept-kg" />
-                </EuiFlexItem>
+            <SimpleGrid cols={{ base: 2, xs: t0b ? 4 : 3 }} spacing="sm">
+              {stat('delivery-molenda-kg', kgText(preview.molenda_kg), t('molenda.molenda_kg'))}
+              {stat('delivery-returned-kg', kgText(preview.oil_returned_kg), t0b ? t('molenda.withdrawn_kg') : t('molenda.returned_kg'))}
+              {t0b && stat('delivery-kept-kg', kgText(preview.oil_kept_in_stock_kg), t('molenda.kept_kg'))}
+              {/* what the customer pays is gross; without a rate only the net is known */}
+              {stat(
+                'delivery-cash-due',
+                formatEuro(preview.amount_due_cash_gross ?? preview.amount_due_cash),
+                `${t('molenda.cash_due')} · ${t(preview.amount_due_cash_gross != null ? 'molenda.vat_included' : 'molenda.vat_excluded')}`,
+                { 'data-vat-included': preview.amount_due_cash_gross != null ? 'true' : 'false' },
               )}
-              <EuiFlexItem css={{ minWidth: 140 }}>
-                {/* what the customer pays is gross (review C2/D2); without a rate only the net is known */}
-                <EuiStat
-                  title={formatEuro(preview.amount_due_cash_gross ?? preview.amount_due_cash)}
-                  description={`${t('molenda.cash_due')} · ${t(preview.amount_due_cash_gross != null ? 'molenda.vat_included' : 'molenda.vat_excluded')}`}
-                  titleSize="s"
-                  isLoading={previewLoading}
-                  data-test-subj="delivery-cash-due"
-                  data-vat-included={preview.amount_due_cash_gross != null ? 'true' : 'false'}
-                />
-              </EuiFlexItem>
-            </EuiFlexGroup>
+            </SimpleGrid>
           </>
         )}
         {blockers.length > 0 && (
-          <>
-            <EuiSpacer size="m" />
-            <EuiCallOut size="s" color="danger" iconType="lock" title={t('molenda.blocked')} data-test-subj="delivery-blockers">
-              <ul>
-                {blockers.map((blocker) => (
-                  <li key={blocker.id ?? blocker.code}>{codeText(t, blocker.code, ['molenda.blockers', 'compliance.codes'], blocker) ?? blocker.code}</li>
-                ))}
-              </ul>
-            </EuiCallOut>
-          </>
+          <ErrorAlert icon={<IconLock size={18} />} error={t('molenda.blocked')} data-test-subj="delivery-blockers">
+            <List size="sm">
+              {blockers.map((blocker) => (
+                <List.Item key={blocker.id ?? blocker.code}>{codeText(t, blocker.code, ['molenda.blockers', 'compliance.codes'], blocker) ?? blocker.code}</List.Item>
+              ))}
+            </List>
+          </ErrorAlert>
         )}
         {warnings.length > 0 && (
-          <>
-            <EuiSpacer size="m" />
-            <EuiCallOut
-              size="s"
-              color={confirmWarnings || warnings.some((warning) => warning.severity !== 'info') ? 'warning' : 'primary'}
-              iconType="warning"
-              title={confirmWarnings ? t('molenda.confirm_warnings') : t('molenda.warnings_title')}
-              data-test-subj="delivery-warnings"
-            >
-              <ul>
+          <Notice
+            tone={confirmWarnings || warnings.some((warning) => warning.severity !== 'info') ? 'warning' : 'info'}
+            icon={<IconAlertTriangle size={18} />}
+            title={confirmWarnings ? t('molenda.confirm_warnings') : t('molenda.warnings_title')}
+            data-test-subj="delivery-warnings"
+          >
+            <Stack gap="sm">
+              <List size="sm">
                 {warnings.map((warning, index) => (
-                  <li key={`${warning.code}-${index}`} data-test-subj={`delivery-warning-${warning.code}`} data-severity={warning.severity || 'warning'}>
+                  <List.Item key={`${warning.code}-${index}`} data-test-subj={`delivery-warning-${warning.code}`} data-severity={warning.severity || 'warning'}>
                     {deliveryWarningText(t, warning)}
-                  </li>
+                  </List.Item>
                 ))}
-              </ul>
+              </List>
               {reasonWarnings.filter(isStructured).map((warning) => (
-                <div key={warning.code} data-test-subj={`delivery-confirm-structured-${warning.code}`}>
-                  <EuiSpacer size="s" />
-                  <EuiText size="xs"><p>{t('molenda.confirm_structured', { warning: deliveryWarningText(t, warning) })}</p></EuiText>
+                <Box key={warning.code} data-test-subj={`delivery-confirm-structured-${warning.code}`}>
+                  <Text size="xs" mb={4}>{t('molenda.confirm_structured', { warning: deliveryWarningText(t, warning) })}</Text>
                   <StructuredReasonFields
                     value={confirmReasons[warning.code] ?? EMPTY_STRUCTURED_REASON}
                     onChange={(next) => setConfirmReasons((previous) => ({ ...previous, [warning.code]: next }))}
@@ -522,55 +430,46 @@ export default function DeliveryModal({ ticket, onClose, onDelivered }) {
                     idPrefix={`delivery-confirm-${warning.code}`}
                     testSubj={`delivery-confirm-reason-${warning.code}`}
                   />
-                </div>
+                </Box>
               ))}
               {reasonWarnings.filter((warning) => !isStructured(warning)).map((warning) => {
                 const value = confirmReasons[warning.code] ?? ''
                 const invalid = Boolean(warning.reason_invalid) || (value.trim() !== '' && !reasonOk(value))
                 return (
-                  <EuiFormRow
+                  <Textarea
                     key={warning.code}
                     label={t('molenda.confirm_reason', { warning: deliveryWarningText(t, warning) })}
-                    fullWidth
-                    isInvalid={invalid}
+                    description={`${t('molenda.confirm_reason_help', CONFIRM_REASON)} ${t('molenda.no_personal_data')}`}
+                    autosize
+                    minRows={2}
+                    maxLength={CONFIRM_REASON.max}
+                    value={value}
                     error={invalid ? t('molenda.confirm_reason_invalid', CONFIRM_REASON) : undefined}
-                    helpText={`${t('molenda.confirm_reason_help', CONFIRM_REASON)} ${t('molenda.no_personal_data')}`}
-                  >
-                    <EuiTextArea
-                      fullWidth
-                      rows={2}
-                      maxLength={CONFIRM_REASON.max}
-                      value={value}
-                      isInvalid={invalid}
-                      onChange={(event) => setConfirmReasons((previous) => ({ ...previous, [warning.code]: event.target.value }))}
-                      disabled={busy}
-                      data-test-subj={`delivery-confirm-reason-${warning.code}`}
-                    />
-                  </EuiFormRow>
+                    onChange={(event) => {
+                      const text = event.currentTarget.value
+                      setConfirmReasons((previous) => ({ ...previous, [warning.code]: text }))
+                    }}
+                    disabled={busy}
+                    data-test-subj={`delivery-confirm-reason-${warning.code}`}
+                  />
                 )
               })}
-            </EuiCallOut>
-          </>
+            </Stack>
+          </Notice>
         )}
         {shownError && (
-          <>
-            <EuiSpacer size="m" />
-            <EuiCallOut
-              size="s"
-              color="danger"
-              iconType="error"
-              title={deliveryErrorText(t, shownError, submitError ? 'molenda.save_failed' : 'molenda.preview_failed')}
-              data-test-subj={`delivery-error-${shownError.code || 'request'}`}
-            />
-          </>
+          <ErrorAlert
+            error={deliveryErrorText(t, shownError, submitError ? 'molenda.save_failed' : 'molenda.preview_failed')}
+            data-test-subj={`delivery-error-${shownError.code || 'request'}`}
+          />
         )}
-      </EuiModalBody>
-      <EuiModalFooter>
-        <EuiButtonEmpty onClick={onClose} isDisabled={busy} css={target} data-test-subj="delivery-cancel">{t('molenda.cancel')}</EuiButtonEmpty>
-        <EuiButton fill color="success" onClick={confirm} isLoading={busy} isDisabled={!canConfirm} css={target} data-test-subj="delivery-confirm">
-          {confirmWarnings ? t('molenda.confirm_anyway') : t('molenda.confirm')}
-        </EuiButton>
-      </EuiModalFooter>
-    </EuiModal>
+        <Group justify="flex-end" gap="sm">
+          <Button variant="default" onClick={onClose} disabled={busy} data-test-subj="delivery-cancel">{t('molenda.cancel')}</Button>
+          <Button color="green" onClick={confirm} loading={busy} disabled={!canConfirm} data-test-subj="delivery-confirm">
+            {confirmWarnings ? t('molenda.confirm_anyway') : t('molenda.confirm')}
+          </Button>
+        </Group>
+      </Stack>
+    </Modal>
   )
 }

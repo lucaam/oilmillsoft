@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { EuiProvider } from '@elastic/eui'
+import UiProvider from '../../../ui/UiProvider'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
@@ -31,9 +31,9 @@ function Location() {
   return <span data-test-subj="location">{`${location.pathname}${location.search}`}</span>
 }
 const wrap = (node, path = '/') => render(
-  <EuiProvider colorMode="light">
+  <UiProvider env="test">
     <MemoryRouter initialEntries={[path]}><Routes><Route path="*" element={<>{node}<Location /></>} /></Routes></MemoryRouter>
-  </EuiProvider>,
+  </UiProvider>,
 )
 
 function server(routes) {
@@ -115,7 +115,7 @@ describe('the fiscal documents and the e-invoices', () => {
     wrap(<PartitaDocumentFlyout ticket={{ id: 31, queue_number: 12 }} customer={customer} details={{ missing: '104.00' }} onClose={vi.fn()} />)
     const flyout = await screen.findByTestId('recon-partita-document-flyout')
     fireEvent.click(within(flyout).getByLabelText('Documento già registrato'))
-    fireEvent.click(within(flyout).getByTestId('comboBoxToggleListButton'))
+    fireEvent.click(within(flyout).getByTestId('recon-partita-existing'))
     expect(await screen.findByRole('option', { name: /M-7/ })).toBeInTheDocument()
     expect(screen.queryByRole('option', { name: /A\/5/ })).toBeNull()
     expect(screen.queryByRole('option', { name: /0012-0035/ })).toBeNull()

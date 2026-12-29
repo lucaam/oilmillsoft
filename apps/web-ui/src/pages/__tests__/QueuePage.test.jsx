@@ -1,23 +1,23 @@
-import { act, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { EuiProvider } from '@elastic/eui'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import UiProvider from '../../ui/UiProvider'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import undoStore from '../../lib/undoStore'
 import { ConnectivityProvider } from '../../offline/ConnectivityProvider'
 import { resetOilSettingsForTests } from '../../features/oil/oilSettings'
 
-// the whole page renders: slow in jsdom when the suite runs in parallel (this file only)
-configure({ asyncUtilTimeout: 10_000 })
-
 // the focus target a staff notification sets (staffEvents.queueLink): null unless a test sets it;
-// the toasts the page shows, in `toasts`
-const { notification, toasts } = vi.hoisted(() => ({ notification: { focusTarget: null, clearFocusTarget: null }, toasts: [] }))
-vi.mock('../../notifications/NotificationProvider', () => ({
-  useNotificationContext: () => ({
-    addToast: (toast) => toasts.push(toast),
-    focusTarget: notification.focusTarget,
-    clearFocusTarget: notification.clearFocusTarget,
-  }),
-}))
+// the toasts are read on screen
+const { notification } = vi.hoisted(() => ({ notification: { focusTarget: null, clearFocusTarget: null } }))
+vi.mock('../../notifications/NotificationProvider', async () => {
+  const { addToast } = await import('../queue/__tests__/testToasts')
+  return {
+    useNotificationContext: () => ({
+      addToast,
+      focusTarget: notification.focusTarget,
+      clearFocusTarget: notification.clearFocusTarget,
+    }),
+  }
+})
 
 // The guards the queue asks before "collected" and "milling" (fase-2-pagamenti-e-limiti.md
 // §2.8 and R1), replaced here to check what the page does with their answers.
@@ -51,7 +51,14 @@ vi.mock('../../features/stock/MillingDestinationField', () => ({
   ),
 }))
 
+// The customer picker reads the customers from the API: a button that picks customer 22 stands
+// for it.
+vi.mock('../../ui/CustomerPicker', () => ({
+  default: ({ onChange, error, 'data-test-subj': subj }) => <><button type="button" data-test-subj={subj} onClick={() => onChange(22)}>pick</button>{error}</>,
+}))
+
 import QueuePage from '../QueuePage'
+import { clearToasts, toastWith } from '../queue/__tests__/testToasts'
 
 const USER = { id: 4, role: 'office', username: 'e2e.office' }
 const TRANSITIONS = {
@@ -85,9 +92,16 @@ let advanceRequests
 let failInsights
 // answers of set-status before the normal one: [{ status, body }], one per request
 let statusAnswers
+// a promise the enqueue's answer waits for (null: it answers at once)
+let enqueueUntil
 // the same for advance-queue and for the PATCH of a milling's oil ("Modifica litri")
 let advanceAnswers
 let batchAnswers
+// the suggestions of the "Aggiungi partita" flyout, the weighings of a partita by id, the writes
+// of the enqueues and removals
+let suggestions
+let weighingRows
+let writes
 const reply = (body, status = 200) => ({ ok: status < 400, status, headers: new Headers(), json: async () => body })
 
 beforeEach(() => {
@@ -103,9 +117,13 @@ beforeEach(() => {
   advanceRequests = []
   failInsights = false
   statusAnswers = []
+  enqueueUntil = null
   advanceAnswers = []
   batchAnswers = []
-  toasts.length = 0
+  suggestions = []
+  weighingRows = {}
+  writes = []
+  clearToasts()
   notification.focusTarget = null
   // a stable function, as the provider's useCallback
   notification.clearFocusTarget = vi.fn()
@@ -121,6 +139,7 @@ beforeEach(() => {
       statusRequests.push({ id: Number(transition[1]), body: JSON.parse(options.body), key: options.headers?.['Idempotency-Key'] ?? null })
       if (statusAnswers.length > 0) {
         const answer = statusAnswers.shift()
+        if (answer.until) await answer.until
         return reply(answer.body, answer.status)
       }
       if (failStatus) return reply({ detail: 'boom' }, failStatus)
@@ -138,9 +157,17 @@ beforeEach(() => {
       const answer = batchAnswers.shift()
       return reply(answer.body, answer.status)
     }
+    if (/\/queue-tickets\/(\d+)\/remove\/$/.test(url) || /\/enqueue-(weighings|customer)\/$/.test(url)) {
+      writes.push({ path: url.replace(/^.*\/api\/v1/, ''), method: options.method, body: options.body ? JSON.parse(options.body) : null })
+      if (enqueueUntil) await enqueueUntil
+      if (url.endsWith('/remove/')) return reply({ event_id: 601 })
+      return reply({ ticket_id: 50, queue_number: 15, event_id: 701, already_applied: false }, 201)
+    }
+    const weighing = /\/weighings\/(\d+)\/$/.exec(url)
+    if (weighing) return weighingRows[weighing[1]] ? reply(weighingRows[weighing[1]]) : reply({ detail: 'Non trovato.' }, 404)
     if (url.includes('scope=active')) return failQueue ? reply({ detail: 'down' }, 500) : reply(tickets)
     if (url.includes('scope=archived')) return reply(archived)
-    if (url.includes('/suggestions/')) return reply([])
+    if (url.includes('/suggestions/')) return reply(suggestions)
     if (url.includes('/transitions/')) return reply({ transitions: TRANSITIONS, removable: ['registered', 'accepted', 'queued'] })
     if (url.includes('/operations/insights/') && failInsights) return reply({ detail: 'down' }, 500)
     if (url.includes('/operations/insights/')) {
@@ -159,11 +186,11 @@ afterEach(() => {
 
 async function renderQueue(user = USER) {
   render(
-    <EuiProvider colorMode="light">
+    <UiProvider env="test">
       <ConnectivityProvider user={user}>
         <QueuePage user={user} />
       </ConnectivityProvider>
-    </EuiProvider>,
+    </UiProvider>,
   )
   await screen.findAllByTestId('queue-ticket-card')
   const lane = (name) => screen.getByTestId(`queue-lane-${name}`)
@@ -171,7 +198,7 @@ async function renderQueue(user = USER) {
   return { lane, card }
 }
 
-describe('QueuePage board', { timeout: 20_000 }, () => {
+describe('QueuePage board', () => {
   it('puts each partita in its lane with the counts and the capacity, one primary action per card', async () => {
     const { lane, card } = await renderQueue()
     const codes = (name) => within(lane(name)).queryAllByTestId('queue-ticket-card').map((item) => item.textContent.match(/C00\d\d/)[0])
@@ -220,6 +247,30 @@ describe('QueuePage board', { timeout: 20_000 }, () => {
       undo: { endpoint: '/queue-tickets/undo/', method: 'POST', body: { event_id: 501 } },
     }))
     expect(millingStart.beforeStart).toHaveBeenCalledWith(expect.objectContaining({ id: 12, status: 'queued' }))
+  })
+
+  it('drops the undo of an earlier action as soon as a new one starts: "Annulla" never undoes the older one', async () => {
+    let answer
+    const until = new Promise((resolve) => { answer = resolve })
+    statusAnswers = [{ status: 200, until, body: { status: 'milling', ticket_id: 12, event_id: 502, already_applied: false } }]
+    undoStore.setLastAction({ type: 'enqueue', page: 'queue', description: 'Annulla l\'accodamento', undo: { endpoint: '/queue-tickets/undo/', method: 'POST', body: { event_id: 400 } } })
+    const { card } = await renderQueue()
+    fireEvent.click(within(card('C0022')).getByTestId('queue-action-milling'))
+    await waitFor(() => expect(statusRequests).toHaveLength(1))
+    // the start is on its way: the enqueue's undo is gone, and the start's is not there yet
+    expect(undoStore.getLastAction()).toBeNull()
+    answer()
+    await waitFor(() => expect(undoStore.getLastAction()).toMatchObject({ undo: { body: { event_id: 502 } } }))
+  })
+
+  it('gives the earlier undo back when the new action registers none (refused, cancelled)', async () => {
+    statusAnswers = [{ status: 409, body: { detail: 'Stato cambiato', code: 'stale_status', current_status: 'milling' } }]
+    const earlier = { type: 'enqueue', page: 'queue', description: 'Annulla l\'accodamento', undo: { endpoint: '/queue-tickets/undo/', method: 'POST', body: { event_id: 400 } } }
+    undoStore.setLastAction(earlier)
+    const { card } = await renderQueue()
+    fireEvent.click(within(card('C0022')).getByTestId('queue-action-milling'))
+    await waitFor(() => expect(statusRequests).toHaveLength(1))
+    await waitFor(() => expect(undoStore.getLastAction()).toMatchObject({ undo: { body: { event_id: 400 } } }))
   })
 
   it('shows a refused transition on its card and registers no undo', async () => {
@@ -274,7 +325,7 @@ describe('QueuePage board', { timeout: 20_000 }, () => {
 
   it('says the board did not load instead of showing an empty queue', async () => {
     failQueue = true
-    render(<EuiProvider colorMode="light"><ConnectivityProvider user={USER}><QueuePage user={USER} /></ConnectivityProvider></EuiProvider>)
+    render(<UiProvider env="test"><ConnectivityProvider user={USER}><QueuePage user={USER} /></ConnectivityProvider></UiProvider>)
     expect(await screen.findByTestId('queue-error')).toBeInTheDocument()
     expect(screen.queryByTestId('queue-board')).toBeNull()
     failQueue = false
@@ -295,7 +346,7 @@ describe('QueuePage board', { timeout: 20_000 }, () => {
   })
 })
 
-describe('QueuePage transitions and the Phase 2 guards', { timeout: 20_000 }, () => {
+describe('QueuePage transitions and the Phase 2 guards', () => {
   it('asks the pickup guard first, then collects and gives it the response', async () => {
     const { card } = await renderQueue()
     fireEvent.click(within(card('C0021')).getByTestId('queue-action-collected'))
@@ -342,7 +393,7 @@ describe('QueuePage transitions and the Phase 2 guards', { timeout: 20_000 }, ()
 })
 
 // amministrazione-sian-pacchetti.md §2 E0 and §3.3: the new contract of useMillingStartGuard
-describe('QueuePage milling start refused by the server', { timeout: 20_000 }, () => {
+describe('QueuePage milling start refused by the server', () => {
   const refusal = { detail: 'Fascicolo richiesto prima della molitura', code: 'fascicolo_required', reason_required: true, overridable: true, total_kg: '390.00', threshold_kg: '350.00', policy: 'confirm' }
 
   it('asks the guard with the refusal and sends the start again with its body', async () => {
@@ -431,7 +482,7 @@ describe('QueuePage milling start refused by the server', { timeout: 20_000 }, (
   })
 })
 
-describe('QueuePage wave E slots on the cards and in "Completa"', { timeout: 20_000 }, () => {
+describe('QueuePage wave E slots on the cards and in "Completa"', () => {
   it('mounts the oil correction and the destination badge on completed and collected cards only', async () => {
     await renderQueue()
     fireEvent.click(screen.getByTestId('queue-lane-toggle-collected'))
@@ -499,7 +550,9 @@ describe('QueuePage wave E slots on the cards and in "Completa"', { timeout: 20_
     fireEvent.change(within(dialog).getByTestId('queue-batch-liters'), { target: { value: '41.25' } })
     fireEvent.click(within(dialog).getByTestId('queue-complete-submit'))
     await waitFor(() => expect(screen.queryByTestId('queue-complete-dialog')).toBeNull())
-    expect(toasts).toContainEqual({ title: 'Partita #9 completata, con avvisi sulla botte', text: 'La botte contiene olio di più proprietari. · Avviso (NEW_STOCK_RULE)', color: 'primary' })
+    const toast = await toastWith('Partita #9 completata, con avvisi sulla botte')
+    expect(toast).toHaveTextContent('La botte contiene olio di più proprietari. · Avviso (NEW_STOCK_RULE)')
+    expect(toast).toHaveAttribute('data-toast-color', 'blue')
   })
 
   // a refusal of a rule (outbox REFUSAL_CODES), never the ConflictModal of someone else's change
@@ -528,17 +581,17 @@ describe('QueuePage wave E slots on the cards and in "Completa"', { timeout: 20_
     const dialog = await screen.findByTestId('queue-advance-dialog')
     fireEvent.click(within(dialog).getByTestId('queue-advance-confirm'))
     await waitFor(() => expect(screen.queryByTestId('queue-advance-dialog')).toBeNull())
-    expect(toasts.at(-1)).toMatchObject({ text: '#9: La botte contiene olio di più proprietari.', color: 'primary' })
+    expect(await toastWith('#9: La botte contiene olio di più proprietari.')).toHaveAttribute('data-toast-color', 'blue')
   })
 })
 
-describe('QueuePage opened from a staff notification', { timeout: 20_000 }, () => {
+describe('QueuePage opened from a staff notification', () => {
   const tree = () => (
-    <EuiProvider colorMode="light">
+    <UiProvider env="test">
       <ConnectivityProvider user={USER}>
         <QueuePage user={USER} />
       </ConnectivityProvider>
-    </EuiProvider>
+    </UiProvider>
   )
   const cardOf = (id) => screen.getAllByTestId('queue-ticket-card').find((item) => item.getAttribute('data-ticket-id') === String(id))
   const highlighted = () => screen.getAllByTestId('queue-ticket-card').filter((item) => item.getAttribute('data-highlighted') === 'true')
@@ -584,7 +637,7 @@ describe('QueuePage opened from a staff notification', { timeout: 20_000 }, () =
   })
 })
 
-describe('QueuePage transitions map', { timeout: 20_000 }, () => {
+describe('QueuePage transitions map', () => {
   it('reads the transitions map again after every resync (network or websocket back)', async () => {
     await renderQueue()
     const transitionReads = () => fetch.mock.calls.filter(([url]) => String(url).includes('/queue-tickets/transitions/')).length
@@ -594,7 +647,7 @@ describe('QueuePage transitions map', { timeout: 20_000 }, () => {
   })
 })
 
-describe('QueuePage "Avanza…"', { timeout: 20_000 }, () => {
+describe('QueuePage "Avanza…"', () => {
   const advance = async () => {
     fireEvent.click(screen.getByTestId('queue-advance'))
     return screen.findByTestId('queue-advance-dialog')
@@ -643,7 +696,7 @@ describe('QueuePage "Avanza…"', { timeout: 20_000 }, () => {
 // The domain review of wave E (docs/specs/amministrazione-revisione-ondata-e.md): the guard's
 // refusal without the legal threshold (A6), the warnings of a start (A1), a completion that is
 // not undoable and the oil locked after it, corrected through the formal correction (A4).
-describe('QueuePage and the domain review of wave E', { timeout: 20_000 }, () => {
+describe('QueuePage and the domain review of wave E', () => {
   const ADMIN_USER = { id: 5, role: 'admin', username: 'e2e.admin', policy_roles: { oil_correction_roles: 'admins' } }
 
   it('asks the guard on a 409 threshold_missing too', async () => {
@@ -664,8 +717,9 @@ describe('QueuePage and the domain review of wave E', { timeout: 20_000 }, () =>
       warnings: [{ code: 'MOLENDA_WITHOUT_FASCICOLO', severity: 'warning', ticket_id: 12, policy: 'confirm', molenda_mode: 'percent' }] } }]
     const { card } = await renderQueue()
     fireEvent.click(within(card('C0022')).getByTestId('queue-action-milling'))
-    await waitFor(() => expect(toasts.some((toast) => toast.title === 'Partita n. 8 avviata con avvisi')).toBe(true))
-    expect(toasts.find((toast) => toast.title === 'Partita n. 8 avviata con avvisi')).toMatchObject({ text: 'Molenda senza fascicolo', color: 'warning' })
+    const toast = await toastWith('Partita n. 8 avviata con avvisi')
+    expect(toast).toHaveTextContent('Molenda senza fascicolo')
+    expect(toast).toHaveAttribute('data-toast-color', 'yellow')
     await waitFor(() => expect(undoStore.getLastAction()).toMatchObject({ undo: { body: { event_id: 503 } } }))
   })
 
@@ -690,7 +744,7 @@ describe('QueuePage and the domain review of wave E', { timeout: 20_000 }, () =>
     fireEvent.click(within(dialog).getByTestId('queue-batch-save'))
     const flyout = await screen.findByTestId('oilcorr-flyout')
     expect(screen.queryByTestId('queue-edit-oil-dialog')).toBeNull()
-    expect(await within(flyout).findByTestId('oilcorr-value')).toHaveValue(40.65)
+    expect(await within(flyout).findByTestId('oilcorr-value')).toHaveValue('40.65')
     expect(undoStore.getLastAction()).toBeNull()
   })
 
@@ -706,3 +760,156 @@ describe('QueuePage and the domain review of wave E', { timeout: 20_000 }, () =>
     expect(screen.queryByTestId('oilcorr-flyout')).toBeNull()
   })
 })
+
+describe('QueuePage card menu, filters and the "Aggiungi partita" flyout', () => {
+  it('removes a queued partita after a confirmation that starts on "Annulla", then registers its undo', async () => {
+    const { card } = await renderQueue()
+    fireEvent.click(within(card('C0022')).getByTestId('queue-card-menu'))
+    fireEvent.click(await screen.findByTestId('queue-menu-remove'))
+    const cancel = await screen.findByTestId('confirmModalCancelButton')
+    expect(screen.getByText('Togliere questa partita dalla coda?')).toBeInTheDocument()
+    await waitFor(() => expect(cancel).toHaveFocus())
+    fireEvent.click(cancel)
+    await waitFor(() => expect(screen.queryByTestId('confirmModalConfirmButton')).toBeNull())
+    expect(writes).toEqual([])
+
+    fireEvent.click(within(card('C0022')).getByTestId('queue-card-menu'))
+    fireEvent.click(await screen.findByTestId('queue-menu-remove'))
+    fireEvent.click(await screen.findByTestId('confirmModalConfirmButton'))
+    await waitFor(() => expect(writes).toEqual([{ path: '/queue-tickets/12/remove/', method: 'POST', body: null }]))
+    await waitFor(() => expect(undoStore.getLastAction()).toMatchObject({
+      type: 'remove',
+      page: 'queue',
+      description: 'Rimetti in coda la partita #8',
+      undo: { endpoint: '/queue-tickets/undo/', method: 'POST', body: { event_id: 601 } },
+    }))
+  })
+
+  it('lists the weighings of a partita from its menu, and says when they cannot be read', async () => {
+    tickets = [ticket(12, 8, 'queued', 'C0022', { weighings: [101, 102] })]
+    weighingRows = {
+      101: { id: 101, occurred_at: '2026-11-12T08:30:00+01:00', net_kg: '1234.567', is_validated: true },
+      102: { id: 102, occurred_at: '2026-11-12T09:15:00+01:00', net_kg: '80.000', is_validated: false },
+    }
+    const { card } = await renderQueue()
+    fireEvent.click(within(card('C0022')).getByTestId('queue-card-menu'))
+    const item = await screen.findByTestId('queue-menu-weighings')
+    expect(item).toHaveTextContent('Pesate della partita (2)')
+    fireEvent.click(item)
+    const modal = await screen.findByTestId('queue-weighings-modal')
+    expect(modal).toHaveTextContent('Pesate della partita #8')
+    expect(await within(modal).findByText('1234,567 kg')).toBeInTheDocument()
+    expect(within(modal).getByText('80 kg')).toBeInTheDocument()
+    expect(within(modal).getByText('Validata')).toBeInTheDocument()
+    expect(within(modal).getByText('Da validare')).toBeInTheDocument()
+    fireEvent.click(within(modal).getByTestId('queue-weighings-close'))
+    await waitFor(() => expect(screen.queryByTestId('queue-weighings-modal')).toBeNull())
+
+    delete weighingRows[102]
+    fireEvent.click(within(card('C0022')).getByTestId('queue-card-menu'))
+    fireEvent.click(await screen.findByTestId('queue-menu-weighings'))
+    expect(await screen.findByTestId('queue-weighings-error')).toHaveTextContent('Non trovato.')
+  })
+
+  it('filters the board by the overdue chip and by the search, and resets both', async () => {
+    tickets = [...board(), ticket(15, 10, 'queued', 'C0025', { milling_due_date: '2020-01-01T00:00:00+01:00' })]
+    await renderQueue()
+    const shown = () => screen.getAllByTestId('queue-ticket-card').map((item) => item.textContent.match(/C00\d\d/)[0]).sort()
+    expect(shown()).toEqual(['C0021', 'C0022', 'C0023', 'C0025'])
+    expect(screen.getByTestId('queue-filter-overdue')).toHaveTextContent('1')
+    fireEvent.click(screen.getByTestId('queue-filter-overdue'))
+    await waitFor(() => expect(shown()).toEqual(['C0025']))
+    expect(screen.getByTestId('queue-card-due')).toHaveAttribute('data-due', 'overdue')
+    fireEvent.click(screen.getByTestId('queue-filter-reset'))
+    await waitFor(() => expect(shown()).toEqual(['C0021', 'C0022', 'C0023', 'C0025']))
+    fireEvent.change(screen.getByTestId('queue-search'), { target: { value: '#9' } })
+    await waitFor(() => expect(shown()).toEqual(['C0023']))
+    fireEvent.click(screen.getByTestId('queue-filter-reset'))
+    await waitFor(() => expect(shown()).toHaveLength(4))
+    expect(screen.getByTestId('queue-search')).toHaveValue('')
+  })
+
+  it('shows the board without actions to a role that does not manage the queue', async () => {
+    await renderQueue({ id: 9, role: 'viewer', username: 'e2e.viewer' })
+    expect(screen.queryByTestId('queue-add-open')).toBeNull()
+    expect(screen.queryByTestId('queue-advance')).toBeNull()
+    expect(screen.queryAllByTestId(/^queue-action-/)).toEqual([])
+    expect(screen.queryAllByTestId('queue-card-menu')).toEqual([])
+    expect(fetch.mock.calls.some(([url]) => String(url).includes('/suggestions/'))).toBe(false)
+  })
+
+  it('enqueues a suggestion with all its weighings and registers its undo', async () => {
+    suggestions = [{
+      customer_id: 30, customer_number: 'C0030', full_name: 'Cliente C0030', weighing_ids: [201, 202], weighings_count: 2,
+      total_kg: '512.300', group: { is_organic: true, certification: '' }, due_date: '2026-11-20T00:00:00+01:00', is_overdue: false,
+    }]
+    await renderQueue()
+    await waitFor(() => expect(screen.getByTestId('queue-add-open')).toHaveTextContent('Aggiungi partita (1)'))
+    fireEvent.click(screen.getByTestId('queue-add-open'))
+    const flyout = await screen.findByTestId('queue-add-flyout')
+    const suggestion = within(flyout).getByTestId('queue-suggestion-card')
+    expect(suggestion).toHaveTextContent('C0030')
+    expect(suggestion).toHaveTextContent('Cliente C0030')
+    expect(suggestion).toHaveTextContent('2 pesate · 512,3 kg')
+    expect(within(suggestion).getByTestId('queue-suggestion-due')).toHaveTextContent('Scade il 20/11/26')
+    fireEvent.click(within(suggestion).getByTestId('queue-suggestion-enqueue'))
+    await waitFor(() => expect(writes).toHaveLength(1))
+    expect(writes[0]).toMatchObject({ path: '/queue-tickets/enqueue-weighings/', method: 'POST', body: { customer_id: 30, weighing_ids: [201, 202], is_organic: true } })
+    await waitFor(() => expect(undoStore.getLastAction()).toMatchObject({
+      type: 'enqueue', description: "Annulla l'inserimento della partita #15", undo: { body: { event_id: 701 } },
+    }))
+  })
+
+  it('drops the earlier undo while a suggestion is enqueued, then registers the enqueue', async () => {
+    suggestions = [{ customer_id: 30, customer_number: 'C0030', full_name: 'Cliente C0030', weighing_ids: [201], weighings_count: 1,
+      total_kg: '100.000', group: { is_organic: false, certification: '' }, due_date: null, is_overdue: false }]
+    let answer
+    enqueueUntil = new Promise((resolve) => { answer = resolve })
+    undoStore.setLastAction({ type: 'status_change', page: 'queue', description: 'Annulla', undo: { endpoint: '/queue-tickets/undo/', method: 'POST', body: { event_id: 400 } } })
+    await renderQueue()
+    await waitFor(() => expect(screen.getByTestId('queue-add-open')).toHaveTextContent('Aggiungi partita (1)'))
+    fireEvent.click(screen.getByTestId('queue-add-open'))
+    fireEvent.click(within(await screen.findByTestId('queue-suggestion-card')).getByTestId('queue-suggestion-enqueue'))
+    await waitFor(() => expect(writes).toHaveLength(1))
+    expect(undoStore.getLastAction()).toBeNull()
+    answer()
+    await waitFor(() => expect(undoStore.getLastAction()).toMatchObject({ type: 'enqueue', undo: { body: { event_id: 701 } } }))
+  })
+
+  it('enqueues a partita typed by hand with its kilos as a decimal string', async () => {
+    await renderQueue()
+    fireEvent.click(screen.getByTestId('queue-add-open'))
+    const flyout = await screen.findByTestId('queue-add-flyout')
+    fireEvent.click(within(flyout).getByTestId('queue-add-tab-manual'))
+    fireEvent.click(within(flyout).getByTestId('queue-quick-enqueue-customer'))
+    fireEvent.change(within(flyout).getByTestId('queue-quick-enqueue-kg'), { target: { value: '120,5' } })
+    fireEvent.click(within(flyout).getByTestId('queue-quick-enqueue-submit'))
+    await waitFor(() => expect(writes).toEqual([{ path: '/queue-tickets/enqueue-customer/', method: 'POST', body: { customer_id: 22, olives_kg: '120.5' } }]))
+    await waitFor(() => expect(undoStore.getLastAction()).toMatchObject({ type: 'enqueue', undo: { body: { event_id: 701 } } }))
+    // the form is ready for the next one
+    await waitFor(() => expect(within(flyout).getByTestId('queue-quick-enqueue-kg')).toHaveValue(''))
+  })
+
+  it('corrects the oil of a completed partita with If-Match, and its undo restores what was measured', async () => {
+    batchAnswers = [{ status: 200, body: { id: 31, version: 3, oil_liters: '30.00', oil_kg: '27.48', oil_measured_unit: 'l' } }]
+    const { card } = await renderQueue()
+    fireEvent.click(within(card('C0021')).getByTestId('queue-card-menu'))
+    fireEvent.click(await screen.findByTestId('queue-menu-edit-oil'))
+    const dialog = await screen.findByTestId('queue-edit-oil-dialog')
+    expect(dialog).toHaveTextContent('Olio della partita #7')
+    // a correction starts from the recorded quantity
+    expect(within(dialog).getByTestId('queue-batch-liters')).toHaveDisplayValue('41.25')
+    fireEvent.change(within(dialog).getByTestId('queue-batch-liters'), { target: { value: '30' } })
+    fireEvent.click(within(dialog).getByTestId('queue-batch-save'))
+    await waitFor(() => expect(screen.queryByTestId('queue-edit-oil-dialog')).toBeNull())
+    const patch = fetch.mock.calls.find(([url, options]) => String(url).includes('/milling-batches/31/') && options?.method === 'PATCH')
+    expect(JSON.parse(patch[1].body)).toEqual({ oil_liters: '30' })
+    expect(patch[1].headers['If-Match']).toBe('"2"')
+    expect(undoStore.getLastAction()).toMatchObject({
+      type: 'batch_patch',
+      description: "Ripristina l'olio della partita #7",
+      undo: { endpoint: '/milling-batches/31/', method: 'PATCH', body: { oil_liters: '41.25' }, ifMatch: 3 },
+    })
+  })
+})
+

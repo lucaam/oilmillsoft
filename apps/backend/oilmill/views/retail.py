@@ -1,47 +1,6 @@
-"""WH-R, the counter: sales of the mill's finished product with the cash register (RT), returns, voids,
-the daily close and the S0 drafts (docs/specs/parere-ondata-h.md §5; services.retail).
-
-Included by config/urls.py under /api/v1/ before the router (FEATURE_URL_MODULES): the paths are relative
-to it, under ``retail/``. Permissions are declarative (oilmill.permissions): the counter is
-``retail.sell`` (STAFF, the reads too); the void, the return and the restock follow the policy
-``retail_void_roles`` (ADMINS by default); the policy section is ``retail.policy``. Errors ``{detail,
-code, ...}`` (400 validation, 403 role, 404, 409 rules). Amounts are decimal strings (2 decimals; the
-unit prices 4), litres 2. The writes accept ``Idempotency-Key``.
-
-- ``retail/catalogue/`` GET (``?customer_id=``): what the counter sells today: ``products`` (an
-  article × a lot of the mill with units available net of the drafts' bookings, oldest TMC first,
-  its price, VAT rate and unit gross) and ``byproducts``; ``price_list`` (None without one);
-- ``retail/rt-status/`` GET: the RT adapter (``manual``: ``issues`` False) and its last document
-  (``?rt_serial=``), to suggest the next number;
-- ``retail/sales/`` GET (``?status=``, ``?date=``, ``?date_from=&date_to=``, ``?without_document=1``;
-  paginated), POST: a draft ``{lines: [{article_id, run_id, units} | {byproduct_id, units}],
-  customer_id?, invoice_requested?, amount_cash?, amount_electronic?, amount_not_collected?, notes?,
-  acknowledge?}`` → 201 ``{sale, warnings}``;
-- ``retail/sales/{id}/`` GET;
-- ``retail/sales/{id}/confirm/`` POST ``{rt_serial, number, issued_on?, amount?, amount_cash?,
-  amount_electronic?, amount_not_collected?}`` or ``{rt_document_pending: true}`` → 200 ``{sale,
-  warnings}`` (409 ``rt_amount_mismatch``, ``sale_not_draft``, the stock's refusals);
-- ``retail/sales/{id}/document/`` POST (the same body without ``rt_document_pending``): the document of a
-  sale confirmed without it → 200;
-- ``retail/sales/{id}/cancel/`` POST: a draft dropped → 200;
-- ``retail/sales/{id}/void/`` POST ``{reason, rt_serial?, number?, issued_on?}`` (``retail_void_roles``)
-  → 200 ``{sale, warnings}``;
-- ``retail/sales/{id}/return/`` POST ``{lines: [{line_id, units}], reason, rt_serial, number,
-  issued_on?, amount?, amount_cash?, …}`` (``retail_void_roles``) → 201 ``{sale, return, warnings}``;
-- ``retail/sales/{id}/invoice/`` POST ``{customer_id?}`` (``retail.sell`` and ``einvoice.issue``): the
-  TD01 draft of a confirmed sale → 201 ``{einvoice_id, warnings}`` (``invoice_requested_after_sale``);
-- ``retail/quarantine/`` GET: the lots with returns in quarantine; ``retail/restock/`` POST ``{run_id,
-  format_id, units, reason}`` (``retail_void_roles``) → 201 ``{movement_ids}``;
-- ``retail/closes/`` GET (``?date_from=&date_to=``), POST ``{closed_on?, rt_serial, z_number,
-  total_amount, amount_cash, amount_electronic, amount_not_collected?, notes?}`` → 201 ``{close,
-  warnings}`` (``RT_DAILY_TOTAL_MISMATCH``); ``retail/closes/{id}/void/`` POST ``{reason}``
-  (``retail_void_roles``);
-- ``retail/day/`` GET (``?date=``): the day of the counter (sales, registers, closes);
-- ``retail/s0/`` GET (``?date_from=&date_to=``): the SIAN lines of the counter's S0;
-- ``admin-policy/retail/`` GET (STAFF), PATCH (ADMINS, ``retail.policy``):
-  ``retail_require_rt_document`` (``require``), ``retail_s0_period`` (``weekly``),
-  ``retail_return_restock`` (false), ``retail_void_roles``
-  (``admins``).
+"""The endpoints of the counter (services.retail): catalogue, sales and their documents, voids,
+returns, quarantine and restock, daily closes, the day and the S0 lines. Amounts are decimal strings;
+the writes accept an Idempotency-Key.
 """
 
 from datetime import date
@@ -70,9 +29,11 @@ from ..models import (
 from ..pagination import StandardPagination
 from ..permissions import capability, policy_roles
 from ..services import finished_goods, pricing, retail
+from ..services.common import iso, text
 from ..services.einvoicing import rt
-from ..services.retail import RetailError, text
+from ..services.retail import RetailError
 from .bottling import format_ref, without_personal
+from .common import request_body
 from .credits import document_brief
 from .policy_sections import section_view
 
@@ -80,18 +41,6 @@ SELL = capability("retail.sell")
 VOID = policy_roles("retail_void_roles")
 # what @idempotent keeps of an answer: ids, states, amounts and codes (never the customer's name)
 PROJECTION = without_personal
-
-
-def _error(exc):
-    return Response(exc.as_dict(), status=exc.status)
-
-
-def _body(request):
-    return request.data if isinstance(request.data, dict) else {}
-
-
-def _iso(value):
-    return timezone.localtime(value).isoformat() if value else None
 
 
 def _date_param(request, name):
@@ -158,7 +107,7 @@ def return_payload(row):
         "reason": row.reason, "document": document_brief(row.fiscal_document),
         "lines": [{"line_id": line.sale_line_id, "units": line.units, "amount_gross": text(line.amount_gross),
                    "movement_id": line.movement_id} for line in row.lines.all()],
-        "created_by": row.created_by.get_username() if row.created_by else None, "created_at": _iso(row.created_at),
+        "created_by": row.created_by.get_username() if row.created_by else None, "created_at": iso(row.created_at),
     }
 
 
@@ -179,9 +128,9 @@ def sale_payload(sale):
         "id": sale.id,
         "status": sale.status,
         "sold_on": sale.sold_on.isoformat() if sale.sold_on else None,
-        "created_at": _iso(sale.created_at),
-        "expires_at": _iso(sale.expires_at),
-        "confirmed_at": _iso(sale.confirmed_at),
+        "created_at": iso(sale.created_at),
+        "expires_at": iso(sale.expires_at),
+        "confirmed_at": iso(sale.confirmed_at),
         "customer": {"id": customer.id, "customer_number": customer.customer_number, "full_name": customer.full_name}
         if customer else None,
         "invoice_requested": sale.invoice_requested,
@@ -192,7 +141,7 @@ def sale_payload(sale):
         "fiscal_document": _rt_document(sale.fiscal_document),
         "rt_document_pending": sale.rt_document_pending,
         "void_document": _rt_document(sale.void_document),
-        "voided_at": _iso(sale.voided_at),
+        "voided_at": iso(sale.voided_at),
         "void_reason": sale.void_reason,
         "acknowledged": list(sale.acknowledged or []),
         "notes": sale.notes,
@@ -222,7 +171,7 @@ def close_payload(close, difference=None):
         "total_amount": text(close.total_amount), "amount_cash": text(close.amount_cash),
         "amount_electronic": text(close.amount_electronic), "amount_not_collected": text(close.amount_not_collected),
         "notes": close.notes, "voided": close.voided_at is not None, "void_reason": close.void_reason,
-        "created_by": close.created_by.get_username() if close.created_by else None, "created_at": _iso(close.created_at),
+        "created_by": close.created_by.get_username() if close.created_by else None, "created_at": iso(close.created_at),
         "comparison": difference,
     }
 
@@ -236,10 +185,7 @@ class CatalogueView(APIView):
     permission_classes = [SELL]
 
     def get(self, request):
-        try:
-            customer_id = _id_param(request, "customer_id")
-        except RetailError as exc:
-            return _error(exc)
+        customer_id = _id_param(request, "customer_id")
         customer = Customer.objects.filter(pk=customer_id).first() if customer_id else None
         today = timezone.localdate()
         policy = AdminPolicy.get_current()
@@ -263,8 +209,8 @@ class CatalogueView(APIView):
                 if not any(line.format_id == article.format_id for line in run.lines.all()):
                     continue
                 category = retail._lot_category(run)
-                # domain fix of wave H (M-5, guida v6 §7.7 p. 56): a lot "in attesa di classificazione" is not
-                # put on sale, so the counter never offers it
+                # guida SIAN v6 §7.7 p. 56: a lot "in attesa di classificazione" is not put on sale, so the counter
+                # never offers it
                 if category != article.category:
                     continue
                 if not run.labelled and run.labelled_at is None:
@@ -302,6 +248,9 @@ class CatalogueView(APIView):
             "date": today.isoformat(),
             "price_list": {"id": price_list.id, "name": price_list.name, "valid_from": price_list.valid_from.isoformat()}
             if price_list else None,
+            # the prices are the customer's: the sale prices the same (services.retail.article_quote)
+            "customer_id": customer.id if customer else None,
+            "price_basis": "member" if customer is not None and customer.is_member else "non_member",
             "products": products, "byproducts": by_products,
         })
 
@@ -327,35 +276,29 @@ class SalesView(APIView):
 
     def get(self, request):
         queryset = _sales().order_by("-created_at", "-id")
-        try:
-            wanted = request.query_params.get("status")
-            if wanted:
-                statuses = [value for value in wanted.split(",") if value]
-                if any(value not in dict(RetailSale.STATUS_CHOICES) for value in statuses):
-                    raise RetailError(400, "invalid_parameter", "Stato non valido.", field="status")
-                queryset = queryset.filter(status__in=statuses)
-            day = _date_param(request, "date")
-            if day is not None:
-                queryset = queryset.filter(Q(sold_on=day) | Q(sold_on__isnull=True, created_at__date=day))
-            date_from, date_to = _date_param(request, "date_from"), _date_param(request, "date_to")
-            if date_from is not None:
-                queryset = queryset.filter(sold_on__gte=date_from)
-            if date_to is not None:
-                queryset = queryset.filter(sold_on__lte=date_to)
-            if (request.query_params.get("without_document") or "").lower() in {"1", "true"}:
-                queryset = queryset.filter(status=RetailSale.STATUS_CONFIRMED, fiscal_document__isnull=True)
-        except RetailError as exc:
-            return _error(exc)
+        wanted = request.query_params.get("status")
+        if wanted:
+            statuses = [value for value in wanted.split(",") if value]
+            if any(value not in dict(RetailSale.STATUS_CHOICES) for value in statuses):
+                raise RetailError(400, "invalid_parameter", "Stato non valido.", field="status")
+            queryset = queryset.filter(status__in=statuses)
+        day = _date_param(request, "date")
+        if day is not None:
+            queryset = queryset.filter(Q(sold_on=day) | Q(sold_on__isnull=True, created_at__date=day))
+        date_from, date_to = _date_param(request, "date_from"), _date_param(request, "date_to")
+        if date_from is not None:
+            queryset = queryset.filter(sold_on__gte=date_from)
+        if date_to is not None:
+            queryset = queryset.filter(sold_on__lte=date_to)
+        if (request.query_params.get("without_document") or "").lower() in {"1", "true"}:
+            queryset = queryset.filter(status=RetailSale.STATUS_CONFIRMED, fiscal_document__isnull=True)
         paginator = StandardPagination()
         page = paginator.paginate_queryset(queryset, request, view=self)
         return paginator.get_paginated_response([sale_payload(sale) for sale in page])
 
     @idempotent(projection=PROJECTION)
     def post(self, request):
-        try:
-            sale, warnings = retail.create_sale(_body(request), actor=request.user)
-        except RetailError as exc:
-            return _error(exc)
+        sale, warnings = retail.create_sale(request_body(request), actor=request.user)
         return Response({"sale": sale_payload(_sales().get(pk=sale.pk)), "warnings": warnings}, status=status.HTTP_201_CREATED)
 
 
@@ -380,10 +323,7 @@ class _SaleAction(APIView):
 
     @idempotent(projection=PROJECTION)
     def post(self, request, pk):
-        try:
-            sale, warnings = self.call(pk, _body(request), request.user)
-        except RetailError as exc:
-            return _error(exc)
+        sale, warnings = self.call(pk, request_body(request), request.user)
         return Response({"sale": sale_payload(_sales().get(pk=sale.pk)), "warnings": warnings},
                         status=status.HTTP_201_CREATED if self.created else status.HTTP_200_OK)
 
@@ -415,10 +355,7 @@ class ReturnView(APIView):
 
     @idempotent(projection=PROJECTION)
     def post(self, request, pk):
-        try:
-            row, warnings = retail.return_sale(pk, _body(request), actor=request.user)
-        except RetailError as exc:
-            return _error(exc)
+        row, warnings = retail.return_sale(pk, request_body(request), actor=request.user)
         row = RetailReturn.objects.select_related("fiscal_document", "created_by").prefetch_related("lines").get(pk=row.pk)
         return Response({"sale": sale_payload(_sales().get(pk=pk)), "return": return_payload(row), "warnings": warnings},
                         status=status.HTTP_201_CREATED)
@@ -431,10 +368,7 @@ class InvoiceView(APIView):
 
     @idempotent(projection=PROJECTION)
     def post(self, request, pk):
-        try:
-            einvoice, warnings = retail.request_invoice(pk, _body(request), actor=request.user)
-        except RetailError as exc:
-            return _error(exc)
+        einvoice, warnings = retail.request_invoice(pk, request_body(request), actor=request.user)
         return Response({"einvoice_id": einvoice.id, "status": einvoice.status, "warnings": warnings}, status=status.HTTP_201_CREATED)
 
 
@@ -452,10 +386,7 @@ class RestockView(APIView):
 
     @idempotent(projection=PROJECTION)
     def post(self, request):
-        try:
-            movements = retail.restock(_body(request), actor=request.user)
-        except RetailError as exc:
-            return _error(exc)
+        movements = retail.restock(request_body(request), actor=request.user)
         return Response({"movement_ids": [movement.id for movement in movements], "units": movements[-1].units},
                         status=status.HTTP_201_CREATED)
 
@@ -464,10 +395,7 @@ class ClosesView(APIView):
     permission_classes = [SELL]
 
     def get(self, request):
-        try:
-            date_from, date_to = _date_param(request, "date_from"), _date_param(request, "date_to")
-        except RetailError as exc:
-            return _error(exc)
+        date_from, date_to = _date_param(request, "date_from"), _date_param(request, "date_to")
         queryset = RtDailyClose.objects.select_related("created_by").order_by("-closed_on", "-id")
         if date_from is not None:
             queryset = queryset.filter(closed_on__gte=date_from)
@@ -479,10 +407,7 @@ class ClosesView(APIView):
 
     @idempotent(projection=PROJECTION)
     def post(self, request):
-        try:
-            close, warnings = retail.record_close(_body(request), actor=request.user)
-        except RetailError as exc:
-            return _error(exc)
+        close, warnings = retail.record_close(request_body(request), actor=request.user)
         return Response({"close": close_payload(close), "warnings": warnings}, status=status.HTTP_201_CREATED)
 
 
@@ -491,10 +416,7 @@ class CloseVoidView(APIView):
 
     @idempotent(projection=PROJECTION)
     def post(self, request, pk):
-        try:
-            close = retail.void_close(pk, _body(request), actor=request.user)
-        except RetailError as exc:
-            return _error(exc)
+        close = retail.void_close(pk, request_body(request), actor=request.user)
         return Response({"close": close_payload(close)})
 
 
@@ -502,10 +424,7 @@ class DayView(APIView):
     permission_classes = [SELL]
 
     def get(self, request):
-        try:
-            day = _date_param(request, "date") or timezone.localdate()
-        except RetailError as exc:
-            return _error(exc)
+        day = _date_param(request, "date") or timezone.localdate()
         summary = retail.day_summary(day)
         registers = [{**{key: value for key, value in register.items() if key not in ("close", "difference")},
                       "close": close_payload(register["close"], register["difference"]) if register["close"] else None}
@@ -527,10 +446,7 @@ class S0View(APIView):
     permission_classes = [SELL]
 
     def get(self, request):
-        try:
-            date_from, date_to = _date_param(request, "date_from"), _date_param(request, "date_to")
-        except RetailError as exc:
-            return _error(exc)
+        date_from, date_to = _date_param(request, "date_from"), _date_param(request, "date_to")
         queryset = retail.s0_lines(date_from=date_from, date_to=date_to).select_related("code")
         paginator = StandardPagination()
         page = paginator.paginate_queryset(queryset, request, view=self)

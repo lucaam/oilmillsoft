@@ -1,49 +1,34 @@
-import { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
-import {
-  EuiBadge,
-  EuiBasicTable,
-  EuiButtonEmpty,
-  EuiFlexGroup,
-  EuiFlexItem,
-  EuiText,
-  EuiToolTip,
-} from '@elastic/eui'
-import useLayoutMode, { TOUCH_TARGET } from '../../hooks/useLayoutMode'
+import { Button, Group, Stack, Text, Tooltip } from '@mantine/core'
+import { IconEye, IconListSearch } from '@tabler/icons-react'
+import { formatPercent } from '../../lib/format'
+import { StatusBadge } from '../../ui'
 import { ChecksHealth } from './SianChecks'
-import { DUE_COLORS, STATUS_COLORS, codeLabel, documentLabel, kgText, litersText, placeLabel, subjectLabel } from './sianApi'
+import ServerTable from './ServerTable'
+import { DUE_TONES, STATUS_TONES, codeLabel, documentLabel, kgText, litersText, placeLabel, subjectLabel } from './sianApi'
 
 const PAGE_SIZES = [25, 50, 100]
-const placeholderOrValue = (value) => value || '—'
-// the columns the server orders by (?ordering=)
-const SORTABLE = new Set(['due_date', 'operation_date'])
 
 // The badge of a line's state, with what it means for the review (needs_review, a revision, a
 // manual entry, a cancellation by discard or because the fact is gone).
 export function StatusBadges({ line }) {
   const { t } = useTranslation()
   return (
-    <EuiFlexGroup gutterSize="xs" wrap responsive={false} alignItems="center">
-      <EuiFlexItem grow={false}>
-        <EuiBadge color={STATUS_COLORS[line.status] ?? 'default'} data-test-subj={`sian-status-${line.id}`} data-status={line.status}>
-          {t(`sian.statuses.${line.status}`, { defaultValue: line.status })}
-        </EuiBadge>
-      </EuiFlexItem>
+    <Group gap={4} wrap="wrap">
+      <StatusBadge tone={STATUS_TONES[line.status] ?? 'neutral'} data-test-subj={`sian-status-${line.id}`} data-status={line.status}>
+        {t(`sian.statuses.${line.status}`, { defaultValue: line.status })}
+      </StatusBadge>
       {line.needs_review && (
-        <EuiFlexItem grow={false}><EuiBadge color="warning" iconType="eye" data-test-subj={`sian-needs-review-${line.id}`}>{t('sian.needs_review')}</EuiBadge></EuiFlexItem>
+        <StatusBadge tone="warning" leftSection={<IconEye size={12} />} data-test-subj={`sian-needs-review-${line.id}`}>{t('sian.needs_review')}</StatusBadge>
       )}
       {line.revision > 0 && (
-        <EuiFlexItem grow={false}>
-          <EuiBadge color="accent" data-test-subj={`sian-revision-${line.id}`}>
-            {t(line.action === 'cancel' ? 'sian.revision_cancel' : 'sian.revision_badge', { revision: line.revision })}
-          </EuiBadge>
-        </EuiFlexItem>
+        <StatusBadge tone="secondary" data-test-subj={`sian-revision-${line.id}`}>
+          {t(line.action === 'cancel' ? 'sian.revision_cancel' : 'sian.revision_badge', { revision: line.revision })}
+        </StatusBadge>
       )}
-      {line.manual_entry && <EuiFlexItem grow={false}><EuiBadge color="hollow">{t('sian.manual_badge')}</EuiBadge></EuiFlexItem>}
-      {line.cancel_kind && (
-        <EuiFlexItem grow={false}><EuiBadge color="hollow">{t(`sian.cancel_kinds.${line.cancel_kind}`)}</EuiBadge></EuiFlexItem>
-      )}
-    </EuiFlexGroup>
+      {line.manual_entry && <StatusBadge variant="outline">{t('sian.manual_badge')}</StatusBadge>}
+      {line.cancel_kind && <StatusBadge variant="outline">{t(`sian.cancel_kinds.${line.cancel_kind}`)}</StatusBadge>}
+    </Group>
   )
 }
 
@@ -52,50 +37,69 @@ export function StatusBadges({ line }) {
 export function DueBadge({ line }) {
   const { t } = useTranslation()
   if (!line?.due_date || line.due_state === 'none') return <span data-test-subj="sian-due-badge" data-due-state="none">—</span>
+  const badge = (
+    <StatusBadge tone={DUE_TONES[line.due_state] ?? 'neutral'} variant={line.due_state === 'ok' ? 'outline' : 'light'}
+      data-due-state={line.due_state} data-test-subj="sian-due-badge">
+      {line.due_date}
+    </StatusBadge>
+  )
+  // an exported line is due (soon or overdue) until its file is uploaded
+  const state = line.status === 'exported' && ['soon', 'overdue'].includes(line.due_state) ? `${line.due_state}_exported` : line.due_state
+  const help = t(`sian.due_states.${state}`, { defaultValue: '' })
+  // the tooltip needs an element that takes its ref: StatusBadge does not
+  return help ? <Tooltip label={help} multiline maw={280}><span tabIndex={0}>{badge}</span></Tooltip> : badge
+}
+
+// «misurato ≠ registrato» (`sian-measured-<id>`): the oil registered differs from the oil measured
+// at the completion beyond the tolerance of the SIAN rules; the values in its tooltip.
+export function MeasuredBadge({ line }) {
+  const { t } = useTranslation()
+  const measured = line?.measured
+  if (!measured?.beyond_tolerance) return null
+  const help = t('sian.measured.help', {
+    measured: kgText(measured.oil_kg), registered: kgText(line.oil_kg), deviation: kgText(measured.deviation_kg),
+    percent: formatPercent(measured.deviation_percent, 2), tolerance: formatPercent(measured.tolerance_percent, 2),
+  })
   return (
-    <EuiToolTip content={t(`sian.due_states.${line.due_state}`, { defaultValue: '' })}>
-      <EuiBadge tabIndex={0} color={DUE_COLORS[line.due_state] ?? 'hollow'} data-due-state={line.due_state} data-test-subj="sian-due-badge">
-        {line.due_date}
-      </EuiBadge>
-    </EuiToolTip>
+    <Tooltip label={help} multiline maw={280}>
+      <StatusBadge tone="warning" tabIndex={0} data-test-subj={`sian-measured-${line.id}`}>{t('sian.measured.badge')}</StatusBadge>
+    </Tooltip>
   )
 }
 
 // The lines of the registry (`sian-operations-table`, rows `sian-op-row-<id>`), paginated and
-// ordered on the server: controlled page and page size (a reload after an event keeps them),
-// controlled selection by id (`selectedIds`, only the lines `selectable` says) for the bulk
-// actions, "Apri" (`sian-op-open`) opening the line's flyout.
-// Props: { items, total, loading, page, pageSize, onPage(index, size), sort, onSort(field, direction),
-//          selectable?(line), selectedIds?, onSelect?(ids), onOpen(line), showChecks?, showOutcome?,
-//          noItemsMessage }
+// ordered on the server: controlled page, page size and order (a reload after an event keeps
+// them), controlled selection by id (`selectedIds`, only the lines `selectable` says) for the
+// bulk actions, "Apri" (`sian-op-open`) opening the line's flyout.
 export default function SianOperationsTable({
   items, total, loading, page, pageSize, onPage, sort, onSort, selectable, selectedIds, onSelect, onOpen, showChecks = true,
   showOutcome = false, noItemsMessage,
 }) {
   const { t } = useTranslation()
-  const { touch } = useLayoutMode()
-  const target = touch ? TOUCH_TARGET : undefined
-  const selected = useMemo(() => (selectedIds ? items.filter((line) => selectedIds.has(line.id)) : []), [items, selectedIds])
 
   const columns = [
-    {
-      field: 'due_date', name: t('sian.columns.due'), sortable: true, width: '8.5rem',
-      render: (_value, line) => <DueBadge line={line} />,
-    },
+    { field: 'due_date', name: t('sian.columns.due'), sortable: true, width: '8.5rem', render: (_value, line) => <DueBadge line={line} /> },
     { field: 'operation_date', name: t('sian.columns.date'), sortable: true, width: '7.5rem' },
     {
       field: 'code', name: t('sian.columns.code'),
       render: (_code, line) => (
-        <EuiToolTip content={line.code?.description || t('sian.needs_code_hint')}>
-          <strong tabIndex={0} data-test-subj={`sian-code-${line.id}`}>{codeLabel(line)}</strong>
-        </EuiToolTip>
+        <Tooltip label={line.code?.description || t('sian.needs_code_hint')} multiline maw={320}>
+          <Text component="strong" fw={700} size="sm" tabIndex={0} data-test-subj={`sian-code-${line.id}`}>{codeLabel(line)}</Text>
+        </Tooltip>
       ),
     },
     { field: 'customer', name: t('sian.columns.subject'), render: (_customer, line) => subjectLabel(line, t) },
     { field: 'tank', name: t('sian.columns.place'), render: (_tank, line) => placeLabel(line) },
     { field: 'olives_kg', name: t('sian.columns.olives'), align: 'right', render: (value) => kgText(value) },
-    // wave G (WG-S): a pomace line (G*/TG*) has its kg in pomace_kg, never oil
-    { field: 'oil_kg', name: t('sian.columns.oil'), align: 'right', render: (value, line) => <span data-test-subj={`sian-oil-${line.id}`}>{line.is_pomace ? `${kgText(line.pomace_kg)} ${t('sian.columns.pomace')}` : kgText(value)}</span> },
+    // a pomace line has its kg in pomace_kg, never oil
+    {
+      field: 'oil_kg', name: t('sian.columns.oil'), align: 'right',
+      render: (value, line) => {
+        const oil = <span data-test-subj={`sian-oil-${line.id}`}>{line.is_pomace ? `${kgText(line.pomace_kg)} ${t('sian.columns.pomace')}` : kgText(value)}</span>
+        if (!line.measured?.beyond_tolerance) return oil
+        return <Stack gap={2} align="flex-end">{oil}<MeasuredBadge line={line} /></Stack>
+      },
+    },
     { field: 'oil_liters', name: t('sian.columns.liters'), align: 'right', render: (value) => litersText(value) },
     { field: 'document_type', name: t('sian.columns.document'), render: (_value, line) => documentLabel(line, t) },
     { field: 'status', name: t('sian.columns.status'), render: (_status, line) => <StatusBadges line={line} /> },
@@ -103,42 +107,40 @@ export default function SianOperationsTable({
     ...(showOutcome ? [{
       field: 'sian_operation_number', name: t('sian.columns.sian_number'),
       render: (number, line) => (
-        <EuiFlexGroup direction="column" gutterSize="none" responsive={false}>
-          <EuiFlexItem><span data-test-subj={`sian-number-${line.id}`}>{placeholderOrValue(number)}</span></EuiFlexItem>
-          {line.outcome_message && <EuiFlexItem><EuiText size="xs" color="subdued">{line.outcome_message}</EuiText></EuiFlexItem>}
-        </EuiFlexGroup>
+        <Stack gap={0}>
+          <span data-test-subj={`sian-number-${line.id}`}>{number || '—'}</span>
+          {line.outcome_message && <Text size="xs" c="dimmed">{line.outcome_message}</Text>}
+        </Stack>
       ),
     }] : []),
     {
       name: t('sian.columns.actions'), width: '6rem',
       render: (line) => (
-        <EuiButtonEmpty size="xs" iconType="inspect" css={target} onClick={() => onOpen(line)} data-test-subj="sian-op-open">{t('sian.open')}</EuiButtonEmpty>
+        <Button variant="subtle" size="xs" leftSection={<IconListSearch size={14} />} onClick={() => onOpen(line)} data-test-subj="sian-op-open">{t('sian.open')}</Button>
       ),
     },
   ]
 
-  const selection = onSelect ? {
-    selectable: (line) => (selectable ? selectable(line) : true),
-    selectableMessage: (allowed) => (allowed ? '' : t('sian.not_selectable')),
-    selected,
-    onSelectionChange: (rows) => onSelect(new Set(rows.map((line) => line.id))),
-  } : undefined
-
   return (
-    <EuiBasicTable
-      tableCaption={t('sian.table_caption')}
+    <ServerTable
+      caption={t('sian.table_caption')}
       items={items}
-      itemId="id"
+      total={total}
       columns={columns}
       loading={loading}
-      selection={selection}
+      page={page}
+      pageSize={pageSize}
+      pageSizes={PAGE_SIZES}
+      onPage={(index, size) => onPage(size !== pageSize ? 0 : index, size)}
+      sort={sort}
+      onSort={onSort}
+      selection={onSelect ? {
+        selected: selectedIds,
+        onChange: onSelect,
+        selectable: (line) => (selectable ? selectable(line) : true),
+        notSelectable: t('sian.not_selectable'),
+      } : null}
       rowProps={(line) => ({ 'data-test-subj': `sian-op-row-${line.id}` })}
-      pagination={{ pageIndex: page, pageSize, totalItemCount: total, pageSizeOptions: PAGE_SIZES, showPerPageOptions: true }}
-      sorting={sort ? { sort } : undefined}
-      onChange={({ page: next, sort: nextSort }) => {
-        if (next && (next.index !== page || next.size !== pageSize)) onPage(next.size !== pageSize ? 0 : next.index, next.size)
-        if (nextSort && SORTABLE.has(nextSort.field) && (nextSort.field !== sort?.field || nextSort.direction !== sort?.direction)) onSort(nextSort.field, nextSort.direction)
-      }}
       noItemsMessage={noItemsMessage}
       data-test-subj="sian-operations-table"
     />

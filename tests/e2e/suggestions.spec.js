@@ -27,7 +27,7 @@ test.describe('Suggerimenti di accodamento', () => {
       expect(answer.status()).toBe(201)
       ticketId = (await answer.json()).id
       await expect(suggestion).toHaveCount(0)
-      await flyout.locator('[data-test-subj="euiFlyoutCloseButton"]').click()
+      await flyout.locator('[data-test-subj="drawer-close"]').click()
 
       const card = lane(page, 'queued').locator('[data-test-subj="queue-ticket-card"]').filter({ hasText: 'Mario Rossi' })
       await expect(card).toBeVisible()

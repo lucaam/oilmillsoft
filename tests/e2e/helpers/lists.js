@@ -1,6 +1,6 @@
-// Helpers of the WP8 list specs (tanks, revenue, users, tablet customers, audit, dashboard).
-// Data is created through the API for the customers reserved to WP8 (C0051-C0055) and removed
-// in `finally`.
+// Helpers of the list specs (tanks, revenue, users, tablet customers, audit, dashboard). Data is
+// created through the API for the customers reserved to these specs (C0051-C0055) and removed in
+// `finally`.
 const { expect } = require('@playwright/test')
 const { csrfHeaders, customerByNumber } = require('../authHelper')
 
@@ -28,9 +28,9 @@ async function deleteWeighing(request, id) {
   expect([204, 404], `delete weighing ${id}`).toContain(response.status())
 }
 
-// The ⋯ menu of a row (EUI collapses more than two row actions into it).
+// The ⋯ menu of a row of the shared DataTable.
 async function openRowMenu(row) {
-  await row.locator('[data-test-subj="euiCollapsedItemActionsButton"]').click()
+  await row.locator('[data-test-subj="data-table-row-menu"]').first().click()
 }
 
 // The single "Annulla ultima azione" of the header (desktop: one click undoes).
@@ -51,7 +51,7 @@ async function expectNoHorizontalScroll(page) {
 // table (the row actions), and Playwright refuses a click they intercept. A closed toast fades
 // out for a moment (a second click may hit it) and a new one may arrive: retried until none.
 async function dismissToasts(page) {
-  const close = page.locator('.euiGlobalToastList [data-test-subj="toastCloseButton"]')
+  const close = page.locator('[data-test-subj="toast"] [data-test-subj="toast-close"]')
   await expect(async () => {
     if (await close.count() > 0) await close.first().click({ timeout: 2_000 })
     await expect(close).toHaveCount(0, { timeout: 1_000 })

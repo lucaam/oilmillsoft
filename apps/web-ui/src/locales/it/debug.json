@@ -1,0 +1,20 @@
+{
+  "debug": {
+    "reset_complete": "Operazione completata",
+    "description": "Solo i superuser possono accedere a questa sezione.",
+    "confirm_destructive": "Sei sicuro? Questa operazione modifica in modo massivo il database.",
+    "confirm_destructive_title": "Operazione distruttiva",
+    "continue": "Continua",
+    "final_confirm": "Confermi?",
+    "final_confirm_title": "Conferma finale",
+    "run": "Esegui",
+    "failed": "Operazione non riuscita.",
+    "reset_title": "Pulisci il database di produzione",
+    "reset_body": "Cancella tutti i dati operativi: il sistema resta vuoto, pronto per la produzione.",
+    "reset_button": "Pulisci il DB di produzione",
+    "seed_title": "Dati di test estesi",
+    "seed_body": "Ricrea molti clienti, pesate validate su mesi passati, coda, moliture e botti.",
+    "seed_button": "Carica i dati di test estesi",
+    "error": "Errore"
+  }
+}

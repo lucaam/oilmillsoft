@@ -1,0 +1,25 @@
+{
+  "public_partita": {
+    "subtitle": "La tua partita in coda",
+    "number": "Partita della campagna {{campaign}}",
+    "olives": "Olive",
+    "customer": "Cliente",
+    "wait": "Attesa stimata",
+    "estimated_start": "Inizio molitura previsto",
+    "estimated_end": "Fine molitura prevista",
+    "refresh": "Si aggiorna ogni {{seconds}} secondi.",
+    "load_failed": "Impossibile leggere la partita.",
+    "missing_title": "Link non valido",
+    "missing_text": "Inquadra di nuovo il QR sullo schermo del frantoio.",
+    "gone_title": "La partita non è più in coda",
+    "gone_text": "L'olio è stato ritirato o la partita è chiusa. Per i dettagli usa la ricevuta.",
+    "statuses": {
+      "registered": "Registrata",
+      "accepted": "Accettata",
+      "queued": "In coda",
+      "milling": "In molitura",
+      "completed": "Pronta"
+    },
+    "stale": "Dati non aggiornati: ultima lettura alle {{time}}."
+  }
+}

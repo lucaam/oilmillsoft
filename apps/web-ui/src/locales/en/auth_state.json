@@ -1,0 +1,6 @@
+{
+  "auth_state": {
+    "failed": "Could not check the session: the server is not answering.",
+    "timeout": "The server did not answer in time."
+  }
+}

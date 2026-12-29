@@ -1,10 +1,7 @@
-"""F2, provenance of a delivery (WP-PROV): cultivars, GET/PUT /weighings/{id}/provenance/, the customer's parcels.
+"""Provenance endpoints: the cultivars, GET/PUT /weighings/{id}/provenance/, the customer's parcels.
 
-Included by config/urls.py under /api/v1/ before the router: paths here are relative to it
-(e.g. ``path("cultivars/", ...)``). Permissions are declarative (oilmill.permissions); the
-rules on who edits a provenance (validation, milling) are in services.provenance.
-Parcels are traceability data: only here, for authenticated intake roles.
-"""
+Paths are relative to /api/v1/; the rules on who edits are in services.provenance. Parcels are traceability
+data: only here, for the intake roles."""
 
 from django.db.models import Prefetch
 from django.shortcuts import get_object_or_404
@@ -21,10 +18,6 @@ from ..preconditions import expected_version, with_etag
 from ..services import provenance as service
 
 PROVENANCE_PROJECTION = ("weighing_id", "version", "changed")
-
-
-def _error(exc):
-    return Response(exc.as_dict(), status=exc.status)
 
 
 def _cultivar(cultivar):
@@ -75,11 +68,8 @@ class CultivarListView(APIView):
         return Response([_cultivar(c) for c in cultivars])
 
     def post(self, request):
-        try:
-            name, is_active = _cultivar_input(request.data, creating=True)
-            cultivar = service.save_cultivar(None, name=name, is_active=is_active, actor=request.user)
-        except service.ProvenanceError as exc:
-            return _error(exc)
+        name, is_active = _cultivar_input(request.data, creating=True)
+        cultivar = service.save_cultivar(None, name=name, is_active=is_active, actor=request.user)
         return Response(_cultivar(cultivar), status=status.HTTP_201_CREATED)
 
 
@@ -93,19 +83,13 @@ class CultivarDetailView(APIView):
 
     def patch(self, request, pk):
         cultivar = get_object_or_404(Cultivar, pk=pk)
-        try:
-            name, is_active = _cultivar_input(request.data, creating=False)
-            cultivar = service.save_cultivar(cultivar, name=name, is_active=is_active, actor=request.user)
-        except service.ProvenanceError as exc:
-            return _error(exc)
+        name, is_active = _cultivar_input(request.data, creating=False)
+        cultivar = service.save_cultivar(cultivar, name=name, is_active=is_active, actor=request.user)
         return Response(_cultivar(cultivar))
 
     def delete(self, request, pk):
         cultivar = get_object_or_404(Cultivar, pk=pk)
-        try:
-            service.delete_cultivar(cultivar, actor=request.user)
-        except service.ProvenanceError as exc:
-            return _error(exc)
+        service.delete_cultivar(cultivar, actor=request.user)
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
@@ -142,11 +126,7 @@ def _weighing(pk):
 
 
 class WeighingProvenanceView(APIView):
-    """GET and PUT ``{cultivar_id, harvest_date, harvest_method, is_organic, certification,
-    certification_name, parcels: [{comune_code, sezione, foglio, particella}]}``. PUT replaces
-    the whole provenance; optional ``If-Match`` (412) and ``Idempotency-Key``. Refusals: 400
-    ``invalid_provenance`` with ``errors``, 403 ``weighing_validated``, 409 ``partita_milling``
-    and ``partita_mixed`` (services.provenance)."""
+    """GET and PUT (the whole provenance, ``If-Match`` and ``Idempotency-Key``) of a delivery."""
 
     permission_classes = [roles_required(*INTAKE)]
 
@@ -157,10 +137,7 @@ class WeighingProvenanceView(APIView):
     @idempotent(projection=PROVENANCE_PROJECTION)
     def put(self, request, pk):
         _weighing(pk)  # 404 before anything else
-        try:
-            _weighing_row, changed = service.update(pk, request.data, actor=request.user, expected_version=expected_version(request))
-        except service.ProvenanceError as exc:
-            return _error(exc)
+        _weighing_row, changed = service.update(pk, request.data, actor=request.user, expected_version=expected_version(request))
         weighing = _weighing(pk)
         return with_etag(Response({**provenance_body(weighing, request.user), "changed": changed}), weighing)
 
@@ -174,7 +151,8 @@ class CustomerParcelsView(APIView):
         try:
             customer_id = int(request.query_params.get("customer_id", ""))
         except ValueError:
-            return Response({"detail": "customer_id obbligatorio", "code": "customer_required"}, status=status.HTTP_400_BAD_REQUEST)
+            return Response({"detail": "Indica il cliente.", "code": "customer_required", "field": "customer_id"},
+                            status=status.HTTP_400_BAD_REQUEST)
         return Response(service.customer_parcels(customer_id))
 
 

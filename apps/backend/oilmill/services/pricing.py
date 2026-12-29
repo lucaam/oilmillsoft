@@ -1,42 +1,8 @@
-"""Prices of the mill's services and the charges of a partita (F3,
-docs/specs/fase-2-funzioni-competitor.md; owner decision C-1: the price list is the source of
-the milling price). VAT (review of wave E, C2, amministrazione-revisione-ondata-e.md): whether
-the prices include it is the policy ``AdminPolicy.price_list_vat_mode`` (default ``included``:
-the amounts of before), the rate of a line is its item's ``vat_rate`` or the threshold
-``DEFAULT_VAT_RATE`` in force on the partita's day.
-
-Shared contracts (§5.5), used by the molenda (F6) and the portal (F5):
-
-- ``applicable_price_list(day)``: the list with the latest ``valid_from`` not after ``day``;
-- ``default_milling_price(customer, day)``: the active milling item of that list (a price per
-  quintal divided by 100, 4 decimals), member or non-member; AppConfiguration without a list
-  (or without an active milling item);
-- ``summary(ticket) -> {price_list, lines, total, closed, closed_at, closed_by, ...}``;
-- ``close(ticket, actor)`` (idempotent) and ``reopen(ticket, actor)``: both take a QueueTicket
-  or its id, lock it and return the new ``summary``; they raise ``ChargesError``;
-- ``PriceCatalog()``: every list with its items in two queries, for the computations over many
-  partite (``revenue_partita_lines``, the statistics): never a query per partita or weighing.
-
-Lines of a partita while its charges are open: the automatic ones are computed on the fly
-(the milling line, i.e. the sum of the weighing lines; the minimum top-up; the ``auto_apply``
-items on the olives' kilos), the manual ones are stored. Closing stores the automatic ones
-with a snapshot of prices and descriptions; reopening deletes them and keeps the manual ones.
-
-Quantities 3 decimals, unit prices 4, amounts at the cent (HALF_UP) per line; totals are the
-sum of the lines. API values are decimal strings.
-
-Every line of ``summary`` also says its VAT: ``vat_included`` (the prices include it),
-``vat_rate`` (percent, None when unknown), ``amount_gross`` (the amount with VAT, None when the
-prices exclude it and the rate is unknown) and ``vat_amount`` (the VAT in it). The summary adds
-``prices_include_vat``, ``total_gross``, ``vat_total`` and the gross split of a delivery
-(``total_cash_gross``, ``total_oil_gross``: the lines paid in cash and with the molenda). The
-VAT of a line is frozen with the line when the charges close (``PartitaCharge.vat_rate`` and
-``vat_included``), so a later policy, item or threshold never changes a closed partita. What a
-customer owes, pays and is certified is always gross (services.credits).
-
-Wave H (H0-1): an own partita (conto proprio) has no charges, the mill does not charge itself: the
-mutations (``add_line``, ``remove_line``, ``close``, ``reopen``) and the view's reading answer 409
-``own_partita_not_supported``; ``revenue_partita_lines`` leaves the own partite out.
+"""Prices of the mill's services and the charges of a partita: the price list in force on the partita's
+day is the source of the milling price. Open charges are computed (milling line, minimum top-up,
+automatic items) with the manual lines stored; closing stores the automatic lines with a snapshot of
+prices, descriptions and VAT, so a later policy, item or threshold never changes a closed partita. What
+a customer owes is gross (VAT included). An own partita (conto proprio) has no charges.
 """
 
 from bisect import bisect_right
@@ -47,6 +13,7 @@ from django.db import IntegrityError, transaction
 from django.db.models import Min, Prefetch, Q
 from django.utils import timezone
 
+from ..errors import DomainError
 from ..models import (
     AdminPolicy,
     AppConfiguration,
@@ -61,10 +28,10 @@ from ..models import (
 )
 from . import thresholds
 from .audit import record as audit
+from .common import CENT, quantize
 from .partita import require_third_party
 
 PRICE_STEP = Decimal("0.0001")  # €/unit: Weighing.applied_price_per_kg and PriceListItem prices
-CENT = Decimal("0.01")
 GRAM = Decimal("0.001")
 KG_PER_QUINTAL = Decimal("100")
 HUNDRED = Decimal("100")
@@ -85,30 +52,20 @@ KIND_AUTO_LINE = "auto"
 KIND_MANUAL_LINE = "manual"
 
 
-class ChargesError(Exception):
+class ChargesError(DomainError):
     """A refused price list or charges operation: HTTP ``status`` and a stable ``code``
     (``{detail, code}``): not_found, charges_closed, charges_open, charges_not_allowed,
     invalid_item, invalid_quantity, automatic_line, has_delivery, price_list_in_use."""
 
     def __init__(self, message, status=409, code="conflict", **extra):
-        super().__init__(message)
-        self.status = status
-        self.code = code
-        self.extra = extra
-
-    def as_dict(self):
-        return {"detail": str(self), "code": self.code, **self.extra}
-
-
-def money(value) -> Decimal:
-    return Decimal(value).quantize(CENT, rounding=ROUND_HALF_UP)
+        super().__init__(status, code, message, **extra)
 
 
 def _text(value) -> str | None:
     return None if value is None else str(value)
 
 
-# --- VAT (review C2) ----------------------------------------------------------------------------
+# --- VAT ----------------------------------------------------------------------------------------
 
 
 def rate_value(value):
@@ -126,13 +83,13 @@ def vat_of(amount, rate, included):
     VAT the gross is the amount and the VAT the part of it, ``amount × rate / (100 + rate)``;
     otherwise the VAT is ``amount × rate / 100`` on top. At the cent, HALF_UP. Unknown rate:
     ``(amount, None)`` with VAT included, ``(None, None)`` without."""
-    amount = money(amount)
+    amount = quantize(amount)
     if rate is None:
         return (amount, None) if included else (None, None)
     rate = Decimal(rate)
     if included:
-        return amount, money(amount * rate / (HUNDRED + rate))
-    vat = money(amount * rate / HUNDRED)
+        return amount, quantize(amount * rate / (HUNDRED + rate))
+    vat = quantize(amount * rate / HUNDRED)
     return amount + vat, vat
 
 
@@ -211,17 +168,16 @@ def vat_totals(lines, *, included):
 
 
 def delivery_amounts(settlement, partita_summary):
-    """``{"total", "oil", "cash"}``: the gross amounts of a delivery (Decimal, None when the
-    gross is unknown): the delivery's own amounts when its lines' prices include VAT (the
-    numbers of before review C2), else the gross of its lines, split on ``settled_in_oil``."""
+    """``{"total", "oil", "cash"}``: the gross amounts of a delivery (Decimal, None when unknown): its
+    own amounts when the prices include VAT, else the gross of its lines split on ``settled_in_oil``."""
     lines = partita_summary["lines"]
     if not lines or all(line["vat_included"] for line in lines):
         return {
-            "total": money(settlement.amount_total),
-            "oil": money(settlement.amount_settled_in_oil or 0),
-            "cash": money(settlement.amount_due_cash),
+            "total": quantize(settlement.amount_total),
+            "oil": quantize(settlement.amount_settled_in_oil or 0),
+            "cash": quantize(settlement.amount_due_cash),
         }
-    value = lambda key: None if partita_summary[key] is None else money(partita_summary[key])  # noqa: E731
+    value = lambda key: None if partita_summary[key] is None else quantize(partita_summary[key])  # noqa: E731
     return {"total": value("total_gross"), "oil": value("total_oil_gross"), "cash": value("total_cash_gross")}
 
 
@@ -271,78 +227,66 @@ def default_milling_price(customer, day=None, *, config=None) -> Decimal:
     return _config_price(customer, config)
 
 
-def check_by_product_item(attrs, *, price_list, instance=None):
-    """Wave F (ADM-6, domain opinion of wave F §3): the rules of a ``by_product`` item, on the
-    validated fields of a POST or PATCH of an item (``attrs``, over ``instance``). It names its
-    article (400 ``by_product_required``), has its own VAT rate (400 ``vat_rate_required``: the
-    rate of a by-product is never ``DEFAULT_VAT_RATE``, the oil's), is priced per piece (a bag,
-    400 ``by_product_unit``), is never an automatic line of a partita (400
-    ``by_product_not_automatic``) and is the only active one of its article in the list (400
-    ``by_product_item_exists``). Another kind never names an article (400
-    ``by_product_not_allowed``). The caller holds the list's lock."""
+# the items that name an article: the field, and the code and detail of each refusal
+ARTICLE_ITEMS = {
+    PriceListItem.KIND_BY_PRODUCT: ("by_product", {
+        "not_allowed": {"code": "by_product_not_allowed", "detail": "Solo una voce di tipo sottoprodotto indica un articolo."},
+        "required": {"code": "by_product_required", "detail": "Indica l'articolo del sottoprodotto."},
+        "vat": {"code": "vat_rate_required", "detail": "Una voce di sottoprodotto ha la sua aliquota IVA: quella di default è dell'olio."},
+        "unit": {"code": "by_product_unit", "detail": "Un sottoprodotto si prezza a pezzo (sacco)."},
+        "automatic": {"code": "by_product_not_automatic", "detail": "Un sottoprodotto non è una voce automatica della partita."},
+        "exists": {"code": "by_product_item_exists", "detail": "Il listino ha già una voce attiva per questo articolo."},
+    }),
+    PriceListItem.KIND_FINISHED_PRODUCT: ("product_article", {
+        "not_allowed": {"code": "product_article_not_allowed", "detail": "Solo una voce di tipo prodotto finito indica un articolo."},
+        "required": {"code": "product_article_required", "detail": "Indica l'articolo del prodotto finito."},
+        "vat": {"code": "vat_rate_required", "detail": "Una voce di prodotto finito ha la sua aliquota IVA: nessun ripiego su quella di default."},
+        "unit": {"code": "product_article_unit", "detail": "Un prodotto finito si prezza a pezzo (confezione)."},
+        "automatic": {"code": "product_article_not_automatic", "detail": "Un prodotto finito non è una voce automatica della partita."},
+        "exists": {"code": "product_article_item_exists", "detail": "Il listino ha già una voce attiva per questo articolo."},
+    }),
+}
+
+
+def _check_article_item(kind, attrs, *, price_list, instance):
+    """The rules of an item of ``kind`` (``attrs`` over ``instance``): its article, its own VAT rate,
+    per piece, never automatic, one active per article; another kind names no article."""
+    field, refusals = ARTICLE_ITEMS[kind]
+
+    def refuse(rule, refused_field):
+        return ChargesError(refusals[rule]["detail"], 400, code=refusals[rule]["code"], field=refused_field)
+
     value = lambda key: attrs[key] if key in attrs else getattr(instance, key, None)  # noqa: E731
-    product = value("by_product")
-    if value("kind") != PriceListItem.KIND_BY_PRODUCT:
-        if product is not None:
-            raise ChargesError("Solo una voce di tipo sottoprodotto indica un articolo.", 400, code="by_product_not_allowed",
-                               field="by_product")
+    article = value(field)
+    if value("kind") != kind:
+        if article is not None:
+            raise refuse("not_allowed", field)
         return
-    if product is None:
-        raise ChargesError("Indica l'articolo del sottoprodotto.", 400, code="by_product_required", field="by_product")
+    if article is None:
+        raise refuse("required", field)
     if value("vat_rate") is None:
-        raise ChargesError("Una voce di sottoprodotto ha la sua aliquota IVA: quella di default è dell'olio.", 400,
-                           code="vat_rate_required", field="vat_rate")
+        raise refuse("vat", "vat_rate")
     if value("unit") != PriceListItem.UNIT_PIECE:
-        raise ChargesError("Un sottoprodotto si prezza a pezzo (sacco).", 400, code="by_product_unit", field="unit")
+        raise refuse("unit", "unit")
     if value("auto_apply"):
-        raise ChargesError("Un sottoprodotto non è una voce automatica della partita.", 400,
-                           code="by_product_not_automatic", field="auto_apply")
+        raise refuse("automatic", "auto_apply")
     active = value("is_active")
     if active is None or active:
-        others = PriceListItem.objects.filter(price_list=price_list, kind=PriceListItem.KIND_BY_PRODUCT, by_product=product,
-                                              is_active=True)
+        others = PriceListItem.objects.filter(price_list=price_list, kind=kind, is_active=True, **{field: article})
         if instance is not None:
             others = others.exclude(pk=instance.pk)
         if others.exists():
-            raise ChargesError("Il listino ha già una voce attiva per questo articolo.", 400, code="by_product_item_exists",
-                               field="by_product")
+            raise refuse("exists", field)
+
+
+def check_by_product_item(attrs, *, price_list, instance=None):
+    """The rules of a by-product item (the default VAT rate is the oil's); the caller holds the list."""
+    _check_article_item(PriceListItem.KIND_BY_PRODUCT, attrs, price_list=price_list, instance=instance)
 
 
 def check_product_article_item(attrs, *, price_list, instance=None):
-    """Wave H (H0-10; docs/specs/parere-ondata-h.md §5.2 point 2): the rules of a ``finished_product``
-    item, as ``check_by_product_item``'s: it names its article (400 ``product_article_required``), has
-    its own VAT rate (400 ``vat_rate_required``: no fallback on ``DEFAULT_VAT_RATE``), is priced per
-    piece (400 ``product_article_unit``), is never an automatic line of a partita (400
-    ``product_article_not_automatic``) and is the only active one of its article in the list (400
-    ``product_article_item_exists``). Another kind never names an article (400
-    ``product_article_not_allowed``). The caller holds the list's lock. WH-R sells at its price."""
-    value = lambda key: attrs[key] if key in attrs else getattr(instance, key, None)  # noqa: E731
-    article = value("product_article")
-    if value("kind") != PriceListItem.KIND_FINISHED_PRODUCT:
-        if article is not None:
-            raise ChargesError("Solo una voce di tipo prodotto finito indica un articolo.", 400,
-                               code="product_article_not_allowed", field="product_article")
-        return
-    if article is None:
-        raise ChargesError("Indica l'articolo del prodotto finito.", 400, code="product_article_required",
-                           field="product_article")
-    if value("vat_rate") is None:
-        raise ChargesError("Una voce di prodotto finito ha la sua aliquota IVA: nessun ripiego su quella di default.", 400,
-                           code="vat_rate_required", field="vat_rate")
-    if value("unit") != PriceListItem.UNIT_PIECE:
-        raise ChargesError("Un prodotto finito si prezza a pezzo (confezione).", 400, code="product_article_unit", field="unit")
-    if value("auto_apply"):
-        raise ChargesError("Un prodotto finito non è una voce automatica della partita.", 400,
-                           code="product_article_not_automatic", field="auto_apply")
-    active = value("is_active")
-    if active is None or active:
-        others = PriceListItem.objects.filter(price_list=price_list, kind=PriceListItem.KIND_FINISHED_PRODUCT,
-                                              product_article=article, is_active=True)
-        if instance is not None:
-            others = others.exclude(pk=instance.pk)
-        if others.exists():
-            raise ChargesError("Il listino ha già una voce attiva per questo articolo.", 400,
-                               code="product_article_item_exists", field="product_article")
+    """The rules of a finished-product item; the caller holds the list."""
+    _check_article_item(PriceListItem.KIND_FINISHED_PRODUCT, attrs, price_list=price_list, instance=instance)
 
 
 def price_list_in_use(price_list) -> bool:
@@ -353,7 +297,7 @@ def price_list_in_use(price_list) -> bool:
 
 # the kinds that are never a charge of a partita (a by-product is sold with its own sale, a finished
 # product at the counter or wholesale: each sale keeps its own price), so a closed charge never prices
-# with them and they may be added or changed on a list in use (wave H integration)
+# with them and they may be added or changed on a list in use
 OUTSIDE_CHARGES_KINDS = frozenset({PriceListItem.KIND_BY_PRODUCT, PriceListItem.KIND_FINISHED_PRODUCT})
 
 
@@ -395,7 +339,7 @@ def _line(*, kind, item=None, description, unit, quantity, unit_price, amount, l
         "unit": unit,
         "quantity": str(Decimal(quantity).quantize(GRAM, rounding=ROUND_HALF_UP)),
         "unit_price": str(Decimal(unit_price).quantize(PRICE_STEP, rounding=ROUND_HALF_UP)),
-        "amount": str(money(amount)),
+        "amount": str(quantize(amount)),
         "is_automatic": is_automatic,
         "minimum_applied": minimum_applied,
         "settled_in_oil": settled_in_oil,
@@ -485,14 +429,14 @@ def _automatic_lines(ticket, price_list, *, items=None, config=None, catalog=Non
         for weighing in weighings:
             price = _weighing_price(weighing, customer, config=config, catalog=catalog)
             quantity, amount = groups.get(price, (Decimal("0"), Decimal("0")))
-            groups[price] = (quantity + weighing.net_kg, amount + money(weighing.net_kg * price))
+            groups[price] = (quantity + weighing.net_kg, amount + quantize(weighing.net_kg * price))
         for price, (quantity, amount) in groups.items():
             lines.append(_line(kind=KIND_MILLING_LINE, item=mill, description=description, unit=PriceListItem.UNIT_KG,
                                quantity=quantity, unit_price=price, amount=amount))
     else:
         price = price_per_kg(mill, customer) if mill is not None else _config_price(customer, config)
         lines.append(_line(kind=KIND_MILLING_LINE, item=mill, description=description, unit=PriceListItem.UNIT_KG,
-                           quantity=kg, unit_price=price, amount=money(kg * price)))
+                           quantity=kg, unit_price=price, amount=quantize(kg * price)))
     milling_amount = sum((Decimal(line["amount"]) for line in lines), Decimal("0"))
 
     if mill is not None and (mill.minimum_quantity or mill.minimum_amount):
@@ -501,9 +445,9 @@ def _automatic_lines(ticket, price_list, *, items=None, config=None, catalog=Non
         if mill.minimum_quantity:
             minimum_kg = mill.minimum_quantity * (KG_PER_QUINTAL if mill.unit == PriceListItem.UNIT_QUINTAL else 1)
             if kg < minimum_kg:
-                by_quantity = money((minimum_kg - kg) * per_kg)
+                by_quantity = quantize((minimum_kg - kg) * per_kg)
         if mill.minimum_amount and milling_amount < mill.minimum_amount:
-            by_amount = money(mill.minimum_amount - milling_amount)
+            by_amount = quantize(mill.minimum_amount - milling_amount)
         if by_quantity > 0 and by_quantity >= by_amount:
             lines.append(_line(kind=KIND_MINIMUM_LINE, item=mill, description=MINIMUM_DESCRIPTION,
                                unit=PriceListItem.UNIT_KG, quantity=minimum_kg - kg, unit_price=per_kg,
@@ -591,20 +535,18 @@ def gross_total(ticket, *, vat, catalog, config):
     lines = _lines(ticket, catalog.on(day), config=config, catalog=catalog)
     apply_vat(lines, included=vat.included, default_rate=lambda: vat.default_rate(day))
     total = vat_totals(lines, included=vat.included)["total_gross"]
-    return None if total is None else money(total)
+    return None if total is None else quantize(total)
 
 
 def taxable_total(ticket, *, vat, catalog, config):
-    """``gross_total``'s taxable: the gross of the lines less their VAT (Decimal at the cent, None while a
-    line's gross or VAT is unknown), with the same preconditions. WH-C fix round (domain review B-5): a
-    ristorno of the services is split on the taxable of the members' partite."""
+    """``gross_total``'s taxable: the gross of the lines less their VAT (None while one is unknown)."""
     day = partita_day(ticket)
     lines = _lines(ticket, catalog.on(day), config=config, catalog=catalog)
     apply_vat(lines, included=vat.included, default_rate=lambda: vat.default_rate(day))
     totals = vat_totals(lines, included=vat.included)
     if totals["total_gross"] is None or totals["vat_total"] is None:
         return None
-    return money(Decimal(totals["total_gross"]) - Decimal(totals["vat_total"]))
+    return quantize(Decimal(totals["total_gross"]) - Decimal(totals["vat_total"]))
 
 
 def available_items(ticket):
@@ -613,8 +555,8 @@ def available_items(ticket):
     price_list = applicable_price_list(partita_day(ticket))
     if price_list is None:
         return []
-    # a by-product is sold with its own sale and stock (ADM-6), and a finished product at the counter
-    # or wholesale (wave H, H0-10): never as a charge of a partita
+    # a by-product is sold with its own sale and stock, a finished product at the counter or wholesale:
+    # never as a charge of a partita
     items = price_list.items.filter(is_active=True).exclude(
         kind__in=[PriceListItem.KIND_MILLING, PriceListItem.KIND_BY_PRODUCT, PriceListItem.KIND_FINISHED_PRODUCT])
     return [
@@ -669,14 +611,10 @@ def parse_quantity(value) -> Decimal:
 
 
 def add_line(ticket, item_id, quantity, *, actor, note=""):
-    """A manual line: an item of the partita's list and a quantity in the item's unit. Only on a
-    partita in milling, completed or collected, with the charges open.
+    """A manual line of an item of the partita's list, while the charges are open.
 
-    Lock order as ``close``: the weighings, the ticket, then the price list, which every edit
-    or deletion of the list and its items locks first: the item cannot disappear between the
-    check and the insert (a list deleted meanwhile leaves no item: 400 ``invalid_item``). Any
-    integrity error left (the line's item gone at the commit) is a 409 ``price_list_changed``,
-    never a 500."""
+    Lock order as ``close``: the weighings, the ticket, then the price list, which every edit of the
+    list and its items locks first, so the item cannot disappear between the check and the insert."""
     quantity = parse_quantity(quantity)
     note = (note or "").strip() if isinstance(note, str) else ""
     try:
@@ -709,7 +647,7 @@ def _add_line(ticket, item_id, quantity, *, actor, note):
         description = f"{item.name} ({note})" if note else item.name
         charge = PartitaCharge.objects.create(
             ticket=ticket, item=item, description=description[:120], unit=item.unit, quantity=quantity,
-            unit_price=unit_price, amount=money(quantity * unit_price), created_by=actor if getattr(actor, "pk", None) else None,
+            unit_price=unit_price, amount=quantize(quantity * unit_price), created_by=actor if getattr(actor, "pk", None) else None,
         )
         line = _stored_line(charge)
         audit("charges.line_added", {"ticket_id": ticket.id, "queue_number": ticket.queue_number, "line": _audit_line(line)},
@@ -743,8 +681,7 @@ def remove_line(ticket, line_id, *, actor):
 
 
 def _amount_changed(ticket, actor):
-    """Wave E seam (§1.5): the credit of the partita follows its charges, in this transaction
-    and under the ticket lock (credits.on_amount_changed, a no-op until WP-PAG+ADM-5)."""
+    """The credit of the partita follows its charges, in this transaction and under the ticket lock."""
     from . import credits  # at call time: the credits service reads the charges from here
 
     credits.on_amount_changed(ticket, actor=actor)
@@ -772,7 +709,7 @@ def close(ticket, actor):
         before = summary(ticket)
         by_id = {item.id: item for item in price_list.items.all()} if price_list is not None else {}
         user = actor if getattr(actor, "pk", None) else None
-        # the VAT of every line is frozen with it (review C2): a later policy, item or threshold
+        # the VAT of every line is frozen with it: a later policy, item or threshold
         # never changes what a closed partita owes
         PartitaCharge.objects.bulk_create([
             PartitaCharge(
@@ -806,12 +743,9 @@ def close(ticket, actor):
 
 
 def reopen(ticket, actor):
-    """Reopen closed charges (ADMINS): the automatic lines are deleted (computed again from the
-    list), the manual ones stay. Refused once the oil was delivered (F6), and while an e-invoice
-    bills them (wave G, review #2: 409 ``charges_invoiced {einvoice_id, einvoice_status}``, a draft too:
-    delete it, or reverse the invoice with a credit note). The lines of an invoice discarded or
-    reversed by a certifying credit note keep their text and amounts but no longer name the
-    charges deleted here (``charge`` cleared, ids in the audit)."""
+    """Reopen closed charges (ADMINS): the automatic lines are deleted, the manual ones stay. Refused once
+    the oil was delivered and while an e-invoice (a draft too) bills them; the lines of an invoice
+    discarded or credited keep their text and amounts, no longer naming the charges deleted here."""
     from .einvoicing import drafts as einvoice_drafts  # at call time: the e-invoicing reads the charges from here
 
     with transaction.atomic():
@@ -822,9 +756,9 @@ def reopen(ticket, actor):
         # under the ticket's lock: the drafts and generations of its invoices take it too
         invoiced = einvoice_drafts.invoiced_line(ticket.id)
         if invoiced is not None:
-            raise ChargesError("Gli addebiti sono in una fattura elettronica: elimina la bozza, o storna la fattura con una "
-                               "nota di credito, prima di riaprirli.", code="charges_invoiced",
-                               einvoice_id=invoiced.einvoice_id, einvoice_status=invoiced.einvoice.status)
+            raise ChargesError("Gli addebiti sono in una fattura elettronica: elimina la bozza o stornala con una nota di credito.",
+                               code="charges_invoiced", einvoice_id=invoiced.einvoice_id,
+                               einvoice_status=invoiced.einvoice.status)
         if OilSettlement.objects.filter(ticket=ticket).exists():
             raise ChargesError("La partita ha una consegna registrata: annulla la consegna prima.", code="has_delivery")
         before = summary(ticket)
@@ -870,21 +804,14 @@ def _computes_lines(items) -> bool:
 
 
 def revenue_partita_lines(date_from, date_to, *, config=None, catalog=None):
-    """{customer_id: [line, ...]}: the charge lines of the partite dated in the range (local
-    days) other than the base milling line, which the weighings already represent: minimum
-    top-ups, automatic items and manual lines. A manual partita (kilos typed by hand, no
-    weighing) keeps its milling line too: no weighing represents it. Each line also names its
-    partita.
-
-    A fixed number of queries whatever the partite, weighings and lines: the configuration and
-    the ``PriceCatalog`` (both reusable by the caller: ``config``, ``catalog``), then the
-    partite with their weighings and their lines (each with its item). The list of a partita,
-    the default price of a weighing and the lines are computed in memory."""
+    """``{customer_id: [line]}``: the charge lines of the partite dated in the range other than the
+    milling line the weighings already represent (a partita without weighings keeps it), in a fixed
+    number of queries."""
     config = config or AppConfiguration.get_current()
     catalog = catalog or PriceCatalog()
     computes = {price_list.id for price_list in catalog.lists if _computes_lines(catalog.items(price_list))}
     tickets = (
-        QueueTicket.objects.filter(account=QueueTicket.ACCOUNT_THIRD_PARTY)  # H0-1: the mill charges no own partita
+        QueueTicket.objects.filter(account=QueueTicket.ACCOUNT_THIRD_PARTY)  # the mill charges no own partita
         .annotate(first_weighing_at=Min("weighings__occurred_at"))
         .filter(
             Q(first_weighing_at__date__gte=date_from, first_weighing_at__date__lte=date_to)

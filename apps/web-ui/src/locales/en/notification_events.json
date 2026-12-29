@@ -1,0 +1,99 @@
+{
+  "notification_events": {
+    "staff": {
+      "credit_overdue": {
+        "title": "Overdue credits",
+        "message": "New overdue credits: {{count}}"
+      },
+      "payment_recorded": {
+        "title": "Payment recorded",
+        "message": "A new payment was recorded"
+      },
+      "pickup_open_balance": {
+        "title": "Pickup with an open balance",
+        "message": "A batch was picked up with a balance to settle"
+      },
+      "oil_correction_requested": {
+        "title": "Oil correction to confirm",
+        "message": "An oil correction is waiting for the second approval"
+      },
+      "oil_correction_decided": {
+        "title": "Oil correction decided",
+        "message_applied": "The oil correction was applied",
+        "message_rejected": "The oil correction was rejected",
+        "message_cancelled": "The oil correction was cancelled",
+        "message_other": "The oil correction was decided"
+      },
+      "oil_correction_reminder": {
+        "title": "Corrections waiting",
+        "message": "Corrections to confirm for more than 24 hours: {{count}}"
+      },
+      "compliance_override": {
+        "title": "Farm file exception",
+        "message": "A milling or a molenda was confirmed without a farm file, with a reason"
+      },
+      "reconciliation_digest": {
+        "title": "Items to reconcile",
+        "message": "Items open for several days: {{count}}"
+      },
+      "sian_due": {
+        "title": "SIAN deadlines",
+        "message": "SIAN registrations due or overdue: {{count}}"
+      },
+      "portal_locked": {
+        "title": "Receipt link locked",
+        "message_locked": "Too many wrong attempts on the portal of a receipt: locked for an hour. You can reissue the link from the weighing.",
+        "message_disabled": "A receipt link is disabled after too many wrong attempts: reissue it from the weighing."
+      },
+      "oil_correction_threshold_crossed": {
+        "title": "Oil correction across the farm file threshold",
+        "message": "An oil correction crosses the farm file threshold: it needs the second approval"
+      },
+      "haccp_document_expired": {
+        "title": "HACCP documents expired",
+        "message": "Self-control documents expired: {{count}}"
+      },
+      "haccp_document_expiring": {
+        "title": "HACCP documents expiring",
+        "message": "Self-control documents expiring: {{count}}"
+      },
+      "booking_requested": {
+        "title": "Booking to confirm",
+        "message": "A booking is waiting for the office's confirmation"
+      }
+    },
+    "titles": {
+      "portal_locked": "Receipt links locked",
+      "credit_overdue": "Overdue credits",
+      "payment_recorded": "Payments recorded",
+      "pickup_open_balance": "Pickups with an open balance",
+      "oil_correction_requested": "Corrections to confirm",
+      "oil_correction_decided": "Corrections decided",
+      "oil_correction_reminder": "Corrections waiting for more than a day",
+      "compliance_override": "Farm file exceptions (milling or molenda)",
+      "reconciliation_digest": "Items to reconcile",
+      "sian_due": "SIAN deadlines",
+      "customer_created": "New customer",
+      "customer_updated": "Customer updated",
+      "weighing_created": "New weighing",
+      "weighing_updated": "Weighing updated",
+      "queue_created": "New queue ticket",
+      "queue_updated": "Queue updated",
+      "oil_correction_threshold_crossed": "Corrections across the farm file threshold",
+      "haccp_document_expired": "HACCP documents expired",
+      "haccp_document_expiring": "HACCP documents expiring",
+      "booking_requested": "Bookings to confirm"
+    },
+    "messages": {
+      "customer_created_generic": "Customer #{{number}} added",
+      "customer_updated_generic": "Customer #{{number}} updated",
+      "weighing_created_with_number": "New weighing for customer {{number}}: {{kg}}",
+      "weighing_created_generic": "New weighing recorded: {{kg}}",
+      "weighing_updated_with_number": "Weighing updated for customer {{number}} (#{{id}}): {{kg}}",
+      "weighing_updated_generic": "Weighing #{{id}} updated: {{kg}}",
+      "queue_created": "Queue ticket #{{queue_number}} created for customer {{number}}",
+      "queue_updated": "Queue ticket #{{queue_number}} updated: {{status}}",
+      "new_notification": "New notification"
+    }
+  }
+}

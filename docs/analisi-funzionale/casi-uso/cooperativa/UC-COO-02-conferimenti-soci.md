@@ -1,0 +1,136 @@
+---
+id: UC-COO-02
+titolo: Conferimenti dei soci
+area: Cooperativa
+attori: [Ufficio, Pesatore, Amministrazione, Titolare]
+revisori: [Titolare, Ufficio]
+stato: da revisionare
+versione: 3
+aggiornato: 2026-12-29
+codice: b5c45255
+---
+
+# UC-COO-02 · Conferimenti dei soci
+
+## In breve
+Con la cooperativa accesa, quando un socio porta le olive la consegna può essere:
+- un **conferimento**: le olive diventano della cooperativa, che le molisce come sue e paga il socio con la liquidazione ([UC-COO-03](UC-COO-03-liquidazione.md));
+- un **servizio**: molitura conto terzi al prezzo da socio, come per ogni cliente.
+
+Il sistema decide alla validazione della pesata, con la regola della cooperativa o l'impegno del socio. Il conferimento ha la sua riga SIAN A1 con il socio come controparte, e poi il B3 della partita del frantoio.
+
+## Chi lo fa e quando
+- **Pesatore**: pesa come sempre ([UC-CON-01](../conferimento/UC-CON-01-registrare-pesata.md)).
+- **Ufficio**: assegna il socio alla pesata, la valida, forma le partite dei conferimenti, registra un conferimento da una pesata già validata.
+- **Amministrazione, Titolare**: fissano la regola e gli impegni; vedono i valori liquidati.
+- A ogni consegna di un socio, durante la campagna.
+
+## Prima di iniziare
+- La cooperativa è accesa e il socio è nel libro soci, attivo alla data della consegna ([UC-COO-01](UC-COO-01-libro-soci.md)).
+- Il socio ha il fascicolo aziendale valido nella campagna.
+
+## Come si svolge
+1. La pesata del socio si registra e gli si assegna il cliente.
+2. Prima della validazione, nel «Conto della consegna» della pesata, l'ufficio legge che cosa diventerà: per esempio «Socio n. 12: alla convalida sarà un conferimento (A1).» e da dove viene la scelta («Scelta per questa pesata.», «Dall'impegno del socio per la campagna.» oppure «Dalla regola della cooperativa: cambia il codice SIAN.»).
+3. Se il socio chiede il servizio per questa sola consegna, l'ufficio sceglie «Servizio» in «Consegna del socio» prima della convalida (o salva «Conto terzi» in «Le olive sono»); allo stesso modo «Conferimento» ne fa un conferimento.
+4. Alla validazione, se è un conferimento, la pesata diventa conto proprio e nasce l'assunzione «Conferimento del socio» con la bozza A1.
+5. L'ufficio conferma gli avvisi dell'assunzione, se ce ne sono ([UC-PRP-01](../conto-proprio/UC-PRP-01-acquistare-olive.md)).
+6. L'ufficio mette i conferimenti in una partita del frantoio, una per socio ([UC-PRP-02](../conto-proprio/UC-PRP-02-molitura-conto-proprio.md)), che si molisce dalla coda.
+7. In «Soci» › «Conferimenti» si vedono i conferimenti della campagna: consegna, socio, olive, ricevuta, partita («Da molire» se non ancora molita), avvisi e, per gli amministratori, il valore «Liquidato».
+8. Una pesata validata conto proprio di un socio si trasforma in conferimento con «Pesata conto proprio» e «Registra il conferimento».
+
+## Varianti
+| ID | Situazione | Che cosa cambia |
+|---|---|---|
+| V1 | Impegno del socio con consegna «Servizio» | Le sue pesate della campagna restano conto terzi, a prezzo da socio. |
+| V2 | Regola «Consegna del socio di default» su «Servizio» | Tutte le consegne dei soci restano conto terzi, salvo impegno «Conferimento». |
+| V3 | Socio non ancora ammesso o già uscito alla data della pesata | Nessun conferimento automatico: la pesata resta del conto scelto. |
+| V4 | Acquisto di un socio già registrato, non ancora valorizzato | Con «Registra il conferimento» l'acquisto diventa conferimento. |
+| V5 | Socio sovventore | Il conferimento passa, con un avviso. |
+| V6 | Il socio chiede il servizio per una sola consegna | Prima della convalida si sceglie «Servizio» in «Consegna del socio», o si salva «Conto terzi» in «Le olive sono»: quella pesata resta conto terzi, a prezzo da socio (R4, R26). |
+
+## Regole
+| ID | Regola | Tipo |
+|---|---|---|
+| R1 | Con la cooperativa accesa, alla validazione la consegna di un socio attivo diventa un conferimento se l'impegno della campagna o la regola dicono «Conferimento», salvo che sulla pesata sia salvato «Conto terzi» (R4). | Automatico · configurabile · cambiata il 29/12/2026 |
+| R2 | L'impegno del socio per la campagna vale prima della regola della cooperativa. | Automatico |
+| R3 | La scheda della pesata mostra in sola lettura che cosa diventerà la consegna e da dove viene la scelta. Per un socio l'aiuto di «Le olive sono» dice «Per un socio, Conto terzi salvato prima della convalida fa della consegna un servizio.» | Avviso · cambiata il 29/12/2026 |
+| R4 | Per un socio, salvare «Conto terzi» in «Le olive sono» prima della convalida fa di quella sola pesata un servizio: alla validazione resta conto terzi, a prezzo da socio, anche se l'impegno o la regola dicono «Conferimento». La scheda mostra «Scelta per questa pesata.» | Automatico · cambiata il 29/12/2026 |
+| R5 | Una pesata già in una partita prima della validazione non viene trasformata. | Automatico |
+| R6 | Il socio è attivo dal giorno dell'ammissione al giorno prima dell'uscita; fuori da questo periodo niente conferimento automatico. | Calcolo |
+| R7 | Un conferimento chiesto esplicitamente per un non socio è rifiutato: «Non è un socio: la consegna si registra come acquisto.» | Blocco |
+| R8 | Un conferimento chiesto per un socio non attivo è rifiutato: «Il socio non è attivo alla data.» | Blocco |
+| R9 | Il conferimento è un'assunzione «Conferimento del socio»: kg e data della pesata, il socio come controparte. | Automatico |
+| R10 | Riga SIAN: A1 (A2 o A3 per un socio estero) con il socio come controparte; con la regola, una riga per pesata o una al giorno per socio. | Automatico · configurabile |
+| R11 | Per un conferimento non si cerca il contratto e non c'è l'avviso di contratto mancante. | Automatico |
+| R12 | Un socio senza fascicolo valido nella campagna chiede una conferma con motivo: «Fascicolo aziendale del socio da verificare.» Non blocca la liquidazione. | Conferma |
+| R13 | Socio sovventore: «Il socio n. … è sovventore: il conferimento è da verificare.» | Avviso |
+| R14 | Per un socio commerciante di olive vale il controllo delle 6 ore. | Avviso |
+| R15 | Il conferimento non ha prezzo di molitura, consegna, molenda, portale né ricevuta con PIN per il socio. | Blocco |
+| R16 | «Registra il conferimento» vale per una pesata validata conto proprio di un socio attivo; per una pesata senza cliente il sistema mostra «Non è un socio: la consegna si registra come acquisto.» | Blocco |
+| R17 | Un acquisto si trasforma in conferimento solo se non è valorizzato, pagato, fatturato o collegato a un documento: «L'acquisto è già valorizzato, pagato o fatturato.» | Blocco |
+| R18 | Il valore del conferimento lo dà solo il piano di liquidazione: la scheda dell'assunzione non offre «Valorizza», «Approva il prezzo» né «Revoca l'approvazione» e dice «Il conferimento del socio si valorizza e si paga con la liquidazione della Cooperativa.». Il conferimento non compare tra le scadenze dei fornitori e un pagamento al fornitore non si imputa a lui. | Calcolo · cambiata il 29/12/2026 |
+| R19 | Un conferimento in un piano approvato non si storna né si invalida la sua pesata: «Il conferimento è in un piano approvato o il socio ha acconti: correggi con una rettifica.» | Blocco |
+| R20 | Se il socio ha anche un solo acconto non stornato nella campagna, nessun suo conferimento della campagna si storna. | Blocco |
+| R21 | Un amministratore può ancora correggere i kg della pesata di un conferimento già liquidato, se la partita non è in molitura: la differenza si recupera solo con un piano di rettifica. | Automatico |
+| R22 | La scheda «Conferimenti» la vede l'ufficio; il valore «Liquidato», gli impegni e la prevalenza solo gli amministratori. | Permesso |
+| R23 | Con la cooperativa spenta nessuna pesata diventa conferimento: il socio è un cliente con il prezzo da socio. | Automatico |
+| R24 | Un conferimento valorizzato da «Assunzioni» (prezzo «Valorizzata» o «Approvata») non si liquida anche con il piano: il calcolo del piano lo segnala con «Socio n. …: il conferimento #… è già valorizzato come acquisto (Approvata).» e il piano non si approva finché ce n'è uno ([UC-COO-03](UC-COO-03-liquidazione.md) R35). | Blocco · cambiata il 29/12/2026 |
+| R25 | Salvare di nuovo «Conto proprio» sulla pesata di un socio toglie la scelta del servizio: alla validazione decidono di nuovo l'impegno o la regola (R1, R2). | Automatico · cambiata il 29/12/2026 |
+| R26 | Prima della convalida, fuori da una partita, la pesata di un socio ha «Consegna del socio» con «Conferimento» e «Servizio» («Scelta per questa pesata, prima della convalida: il conto segue.»). «Servizio» rende la pesata conto terzi, «Conferimento» conto proprio; la scheda mostra poi «Scelta per questa pesata.», che vale prima dell'impegno e della regola. «Conferimento» chiede un socio attivo alla data (R8). | Automatico · cambiata il 29/12/2026 |
+
+## Esempio
+Cooperativa accesa, regola «Conferimento». Il socio n. 12 consegna 2.000 kg il 5/11; il socio n. 15 ha l'impegno «Servizio».
+- Socio n. 12: alla validazione conferimento, riga A1 di 2.000 kg con il socio n. 12 come controparte.
+- Socio n. 15: resta conto terzi, prezzo da socio, T0A o T0B alla molitura.
+- Socio n. 12, nuova consegna del 9/11 per cui chiede il servizio: l'ufficio salva «Conto terzi» prima della convalida e la pesata resta conto terzi (R4).
+- Socio n. 18 uscito il 1/11, pesata del 5/11: nessun conferimento automatico; un conferimento chiesto esplicitamente è rifiutato.
+
+## Che cosa resta registrato
+- L'assunzione di tipo conferimento, con la ricevuta numerata e la bozza A1.
+- Il conto della pesata e, nel «Registro attività», quando l'ha deciso la regola o l'impegno invece dell'ufficio.
+- Nel «Registro attività»: numero di socio, kg e identificativi, mai il nome.
+
+## Impostazioni che cambiano il comportamento
+| Impostazione (dove si trova) | Valore iniziale | Effetto |
+|---|---|---|
+| «Funzioni della cooperativa» (Regole amministrative › Cooperativa) | «Spente» | R23 |
+| «Consegna del socio di default» (Regole amministrative › Cooperativa) | «Conferimento» | R1, V2 |
+| «Consegna» dell'impegno (Soci › Conferimenti › Impegni di conferimento) | «Come le regole» | R2, V1 |
+| «Righe A1» (Regole amministrative › Conto proprio) | «Un A1 per pesata» | R10 |
+
+## Casi d'uso collegati
+- [UC-COO-01 · Libro soci e quote](UC-COO-01-libro-soci.md): socio attivo e impegni.
+- [UC-COO-03 · Liquidare i soci](UC-COO-03-liquidazione.md): il valore dei conferimenti.
+- [UC-PRP-02 · Molire le olive del frantoio](../conto-proprio/UC-PRP-02-molitura-conto-proprio.md): la partita dei conferimenti e il B3.
+- [UC-CON-02 · Validare, correggere o eliminare una pesata](../conferimento/UC-CON-02-validare-correggere-pesata.md): il momento della scelta.
+
+## Domande per il frantoio
+| ID | Domanda | Per chi | Perché la chiediamo |
+|---|---|---|---|
+| D1 | I vostri soci conferiscono le olive alla cooperativa, o le fanno molire e si riprendono l'olio? | Titolare | Decide la regola di R1. |
+| D2 | Il programma ora fa così: per la pesata di un socio si sceglie «Conferimento» o «Servizio» in «Consegna del socio», consegna per consegna, prima della convalida (R26); anche «Conto terzi» salvato prima della convalida ne fa un servizio, e «Conto proprio» toglie la scelta (R4, R25). Va bene così? | Titolare, Ufficio | Prima la scelta della singola pesata passava solo dal conto. |
+| D3 | Se un conferimento è stato validato per errore al posto di un servizio, come volete correggerlo? | Ufficio, Amministrazione | Rifatta la validazione, la regola lo rende di nuovo conferimento, salvo «Conto terzi» salvato prima (R4); dopo un acconto non si storna (R20). |
+| D4 | Il socio che conferisce vuole seguire la sua consegna dal portale con il PIN? | Titolare | Oggi non è possibile (R15). |
+| D5 | Dopo l'approvazione della liquidazione, i kg di un conferimento si possono ancora correggere? | Amministrazione | Oggi sì, se la partita non è in molitura (R21). |
+| D6 | Il programma ora fa così: un solo conferimento valorizzato da «Assunzioni» ferma l'approvazione di tutto il piano (R24). Va bene, o preferite che resti fuori solo quel conferimento? | Amministrazione, Titolare | Finché resta valorizzato, nessun socio riceve il saldo. |
+
+<!-- tecnico -->
+## Riferimenti tecnici
+- Servizio: `services/cooperative.py` `on_weighing_validating` (chiamato da `services/weighings.validate`), `intake_kind`, `delivery_default`, `delivery_preview` (`source: chosen` quando `member_delivery` è scritto), `set_weighing_delivery` (endpoint `POST cooperative/weighings/{id}/delivery/`), `on_account_set` (chiamato da `services/purchases.set_weighing_account`: `third_party` → `member_delivery=service`, `own` con `service` → `""`; audit `cooperative.weighing_delivery_set` con `source: "account"`), `check_contributor`, `contribution_warnings`, `record_contribution`, `_check_convertible` (409 `intake_not_convertible`), `contributions`.
+- Piano: `services/cooperative_settlement.py` `compute` scarta un conferimento con `price_status != open` (errore `contribution_priced_as_purchase` `{intake_id, price_status, member_number}`); `approve_plan` risponde 409 con il primo errore. UI: `cooperative.errors.contribution_priced_as_purchase`, stato da `purchases.price_statuses`.
+- Assunzione: `services/purchases.py` `record_intake(kind=contribution)`, `_check_voidable` → `cooperative_settlement.check_intake_voidable` (409 `intake_settled`: le pagine delle assunzioni e delle pesate mostrano il testo del server, accorciato in f82615b; `cooperative.errors.intake_settled` non lo usa nessuna pagina); `check_intake_editable` non guarda i piani di liquidazione (R21); `on_weighing_edited` non ricalcola `investor_contribution`.
+- UI: `features/purchases/WeighingAccountPanel.jsx` (anteprima `member_delivery`, chiave `purchases.weighing.member_delivery_*`; da 3ae9ca9 la scelta `weighing-member-delivery-choice` chiama `setWeighingDelivery` di `cooperativeApi.js`, `POST cooperative/weighings/{id}/delivery/ {mode}`, poi rilegge i controlli), `features/cooperative/ContributionsTab.jsx`; `features/purchases/IntakesTab.jsx` (da 5c10e84 e a71fd19 niente valorizzazione, approvazione né revoca per `kind !== 'purchase'`).
+- Viste: `views/cooperative.py` `cooperative/contributions/` (`purchases.write`; `settled_value` solo con `cooperative.settlement`); `views/purchases.py` `purchases/weighings/{id}/checks/` (`member_delivery`).
+- SIAN: `services/sian/sources.py` `_intake_line` (A1/A2/A3 per `kind=contribution`, AP solo per `own_harvest`).
+- Test: `test_cooperative.py` (C-01, C-09), `test_cooperative.py` (anteprima, sovventore), `test_cooperative.py` (`test_the_third_party_account_chosen_for_a_members_weighing_is_its_service`, `test_a_contribution_valued_as_a_purchase_is_never_settled_by_a_plan_too`); E2E `tests/e2e/cooperative.spec.js`.
+- Specifiche: `docs/specs/parere-ondata-h.md` §2.2 punti 1 e 8, C-01, C-09; `revisione-dominio-ondata-h.md` WH-C («la scelta tra conferimento e servizio solo via API, purché la UI mostri prima della validazione … la modalità che risulterà»). Domande esterne: A1 con prezzo da determinare, correzione da A1 a T0A (ICQRF).
+
+## Differenze trovate
+| ID | Dove | Differenza | Proposta |
+|---|---|---|---|
+| X1 | R18 | `price_intake` e `approve_intake` non guardano il tipo (`services/purchases.py:1248`, `:1329`): l'ufficio valorizza un conferimento da «Assunzioni» e un amministratore lo approva. Diventa una scadenza del fornitore (`payables`, `:1727`, nessun filtro sul tipo) che l'ufficio può pagare (`_plan`, `:1852`), oltre alla liquidazione del piano, che lo valorizza comunque (`cooperative_settlement.compute`, `:364`): rischio di doppio pagamento. L'autofattura di un socio esonerato oggi è ferma solo perché mancano le percentuali di compensazione ([UC-PRP-05](../conto-proprio/UC-PRP-05-pagare-fornitori.md) X1). **In parte risolta in afe3caf il 29/12/2026**: il piano non liquida più un conferimento con `price_status` `priced` o `approved` e non si approva finché ce n'è uno (R24, D6); resta il lato acquisti: `price_intake` e `approve_intake` accettano ancora un conferimento e la sua scadenza del fornitore si paga ancora (la correzione degli acquisti non è nel rilascio 0e683540). **Risolta in 02303d5 il 29/12/2026** (la pagina in 5c10e84 e a71fd19): `price_intake` e `approve_intake` rifiutano un conferimento (409 `intake_not_purchase`), `payables` e `_plan` lo escludono, e la scheda dell'assunzione non offre più le azioni (R18). | Rifiutare valorizzazione e approvazione per `kind=contribution` e nasconderle nella pagina. |
+| X2 | R3, R4 | L'aiuto di «Consegna del socio di default» dice «Si cambia sulla singola pesata o nell'impegno di campagna», ma la pagina non offre la scelta per pesata e salvare «Conto terzi» non registra `member_delivery`, quindi `on_weighing_validating` riporta la pesata a `own`. **Risolta in 1cc3aa7 il 29/12/2026.** Scarto: nessuna scelta conferimento/servizio a parte; «Conto terzi» salvato sulla pesata di un socio è la scelta del servizio per quella pesata e «Conto proprio» la toglie (R1, R4, R25). Gli aiuti ora dicono «Conto terzi su una pesata la fa servizio.» e «Per un socio, Conto terzi salvato prima della convalida fa della consegna un servizio.» Da confermare con D2. Con 3ae9ca9 (29/12/2026) c'è anche la scelta a parte proposta, «Consegna del socio» con «Conferimento» e «Servizio» (R26): lo scarto non c'è più. | Aggiungere la scelta conferimento/servizio nella scheda della pesata, o correggere l'aiuto; da decidere con D2. |
+| X3 | R20 | `check_intake_voidable` blocca lo storno di ogni conferimento del socio appena esiste un acconto vivo nella campagna, anche non legato a quel conferimento. | Limitare il blocco ai conferimenti che l'acconto stima; da decidere con D3. |
+| X4 | R21 | Il piano-ripresa (§6) dice che un conferimento in un piano approvato non si corregge più; la correzione dei pesi della pesata invece passa e risincronizza l'assunzione. | Rifiutare la modifica con `intake_settled`, o accettarla e chiederne la rettifica; da decidere con D5. |
+| X5 | R18, R24 | Un conferimento già approvato da «Assunzioni» prima di 02303d5 resta bloccato: la pagina non offre più «Revoca l'approvazione» (`features/purchases/IntakesTab.jsx:178`, `purchase &&` da a71fd19) né «Storna» (`:173`, solo se non approvato), mentre `revoke_approval` (`services/purchases.py:1235`) non guarda il tipo. Finché resta approvato il piano non si approva (R24). Senza dati in produzione riguarda solo installazioni di prova. | Offrire «Revoca l'approvazione» anche per un conferimento approvato, o riportare questi conferimenti a «Da valorizzare» con una migrazione dei dati. |

@@ -1,34 +1,20 @@
-// API module of the own account (WH-P, docs/specs/parere-ondata-h.md §1): its paths and calls,
-// always through lib/api.js (apiFetch checks res.ok, turns a DRF refusal into an ApiError with its
-// `code`, takes the caller's AbortSignal; fetchAll follows `next` on a paginated list). The writes
-// take an Idempotency-Key (`idempotencyKey`): the same key while the same body is sent again after
-// no answer, a new one after any answer (features/stock attemptKeys). Kilos, prices and amounts stay
-// the API's decimal strings (kg 2 decimals, an intake's kg 3, prices 4, amounts 2): never floats.
-//
-// The office (purchases.write, STAFF), the prices and the approval (purchases.prices, ADMINS; the
-// STAFF read the contracts), the payments (supplier_payments.write, STAFF; the void by the policy
-// supplier_payment_void_roles: supplier_payments.void):
-//   /admin-policy/own_account/, /purchases/contracts/ (+ <id>/, prices/, void/, signed-file/),
-//   /purchases/weighings/<id>/account/ and checks/, /purchases/intakes/ (+ <id>/, confirm/, void/,
-//   price/, approve/, revoke-approval/), /purchases/partite/ (+ <ticket>/weighings/),
-//   /purchases/oil-purchases/ (+ <id>/, void/), /purchases/bulk-sales/ (+ <id>/, void/,
-//   delivery-note/), /purchases/documents/ (+ missing/, <id>/, void/, file/), /supplier-payments/
-//   (+ payables/, <id>/, void/).
+// The own account's API, always through lib/api.js. The writes take an Idempotency-Key: the same key
+// while the same body is sent again after no answer, a new one after any answer (useWrite). Kilos,
+// prices and amounts stay the API's decimal strings (kg 2 decimals, an intake's kg 3, prices 4,
+// amounts 2).
 import i18n from '../../i18n'
 import { ApiError, apiFetch, describeError, fetchAll, nextPagePath } from '../../lib/api'
 import { downloadApiFile } from '../../lib/download'
 import { dayText, euroText, kgText, percentText } from './purchasesModel'
 
 export const POLICY_SECTION = 'own_account'
-// the section's path, with a hyphen as every path of the API (`fiscal-documents`,
-// `regulatory-thresholds`): to be matched with the backend of H0 at the integration
 export const POLICY_PATH = '/admin-policy/own_account/'
 
 export const loadPolicy = (options) => apiFetch(POLICY_PATH, options)
 // only the changed fields; a policy is never queued offline (lib/api refuses the write)
 export const savePolicy = (changes, options = {}) => apiFetch(POLICY_PATH, { ...options, method: 'PATCH', body: changes })
 
-// --- closed lists of the backend (models.py) ----------------------------------------------------
+// --- closed lists of the backend ----------------------------------------------------------------
 export const POLICY_FIELDS = Object.freeze([
   'own_milling_pooling', 'own_milling_codes', 'a1_aggregation', 'purchase_contract_required', 'perishable_olives',
   'bulk_sale_unclassified', 'bulk_sale_invoice_mode', 'self_invoice_deferred', 'einvoice_ali_comp',
@@ -39,10 +25,11 @@ export const POLICY_CHOICES = Object.freeze({
   own_milling_codes: ['b3', 'b0_b1_b2'],
   a1_aggregation: ['per_weighing', 'daily_per_supplier'],
   purchase_contract_required: ['warn', 'confirm', 'block'],
-  // the oil "in attesa di classificazione" is never put on sale (guida SIAN v6 p. 56): block only (domain fix M-5)
+  // the oil awaiting classification is never put on sale: block only
   bulk_sale_unclassified: ['block'],
   bulk_sale_invoice_mode: ['ask', 'td01', 'td24'],
-  self_invoice_deferred: ['off', 'on'],
+  // the deferred self-invoice is not taken by the server yet: off only
+  self_invoice_deferred: ['off'],
   einvoice_ali_comp: ['off', 'on'],
   supplier_payment_void_roles: ['admins', 'staff'],
 })
@@ -139,6 +126,9 @@ export function uploadContractFile(id, file) {
 // opened in a tab of the app (lib/download.js: a blob: URL has the app's origin).
 export const downloadContractFile = (id, fallbackName) => downloadApiFile(paths.contractFile(id), fallbackName || `contratto-${id}`)
 
+// the active cultivars a contract or its premium names (a list, not paged)
+export const loadCultivars = (options) => apiFetch('/cultivars/?active=1', options)
+
 // --- weighings --------------------------------------------------------------------------------
 // { account: 'own' | 'third_party', trader_acquired_at? } before the validation
 export const setWeighingAccount = (id, body, options) => post(paths.weighingAccount(id), body, options)
@@ -158,8 +148,8 @@ export const attachToOwnPartita = (ticketId, body, options) => post(paths.partit
 // the active partite of the queue (not paginated): the own ones are filtered by the caller
 export const loadActiveTickets = (options) => apiFetch('/queue-tickets/?scope=active', options)
 export const OWN_TICKETS_PAGE = 200
-// Every own partita, the completed and collected ones too: GET /queue-tickets/?account=own (WH-P),
-// every page. A backend without the `account` filter answers with every partita (django-filter
+// Every own partita, the completed and collected ones too: GET /queue-tickets/?account=own, every
+// page. A backend without the `account` filter answers with every partita (django-filter
 // ignores an unknown parameter): seen in the first row of another account, the read falls back to
 // the active partite of the queue, filtered here. The own ones only, either way:
 // { results, complete } (as a page for useList; complete: false on the fallback, the closed own

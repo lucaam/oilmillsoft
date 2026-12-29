@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import {
+  linkReissued,
   canAssign,
   canDelete,
   canEditPrice,
+  canEditWeights,
   canEnqueue,
   canInvalidate,
   canReissue,
@@ -10,6 +12,8 @@ import {
   canValidate,
   decorateWeighing,
   groupPendingOperations,
+  millLocalOf,
+  millLocalToIso,
   normalizePeriod,
   periodStart,
   permissionsFor,
@@ -143,12 +147,57 @@ describe('rows', () => {
     expect(row).toMatchObject({ id: `op:${OP}`, opId: OP, provisional: true, gross_kg: '333', status_key: 'unvalidated', sync: 'pending', customer_label: 'C0041' })
     const office = permissionsFor({ role: 'office' })
     expect(canValidate(office, row)).toBe(true)
-    // the other actions wait for the number (§3.3)
+    // the other actions wait for the number
     expect(canDelete(office, row)).toBe(false)
     expect(canEditPrice(office, row)).toBe(false)
     expect(canEnqueue(office, row)).toBe(false)
     expect(canAssign(office, row)).toBe(false)
     const validating = provisionalWeighing(creation, { t, items: [{ id: 'v', type: 'weighing.validate', state: 'pending', resource: `weighing:op:${OP}` }] })
     expect(validating).toMatchObject({ pending_validation: true, status_key: 'validated' })
+  })
+})
+
+describe('the date and time of a manual weighing, on the mill\'s clock', () => {
+  it('sends the offset of Europe/Rome on that day, summer time included', () => {
+    expect(millLocalToIso('2026-12-28T10:30')).toBe('2026-12-28T10:30:00+01:00')
+    expect(millLocalToIso('2026-07-01T00:15')).toBe('2026-07-01T00:15:00+02:00')
+    expect(millLocalToIso('2026-03-29T03:30')).toBe('2026-03-29T03:30:00+02:00')
+    expect(millLocalToIso('')).toBeNull()
+  })
+
+  it('shows an instant of the API as the mill reads it', () => {
+    expect(millLocalOf('2026-12-28T09:30:00Z')).toBe('2026-12-28T10:30')
+    expect(millLocalOf('2026-07-01T00:15:00+02:00')).toBe('2026-07-01T00:15')
+  })
+})
+
+describe('who corrects the weights', () => {
+  const forklift = permissionsFor({ role: 'forklift' })
+  const office = permissionsFor({ role: 'office' })
+  const admin = permissionsFor({ role: 'admin' })
+  const open = { id: 1, is_validated: false, queue_ticket_id: null }
+  it('intake roles until the partita mills, administrators once validated', () => {
+    expect(canEditWeights(forklift, open)).toBe(true)
+    expect(canEditWeights(office, { ...open, queue_ticket_id: 4, queue_ticket_status: 'queued' })).toBe(true)
+    expect(canEditWeights(office, { ...open, queue_ticket_id: 4, queue_ticket_status: 'milling' })).toBe(false)
+    expect(canEditWeights(office, { ...open, is_validated: true })).toBe(false)
+    expect(canEditWeights(admin, { ...open, is_validated: true })).toBe(true)
+    expect(canEditWeights(office, { ...open, provisional: true })).toBe(false)
+    expect(canEditWeights(office, { ...open, sync: 'pending' })).toBe(false)
+    expect(canEditWeights(permissionsFor({ role: 'viewer' }), open)).toBe(false)
+  })
+})
+
+describe('a change of customer and the receipt already printed', () => {
+  const printed = { id: 10, receipt_number: 4, customer: { id: 41 } }
+  it('only the server says the link was reissued', () => {
+    expect(linkReissued(printed, { id: 10, customer: { id: 42 }, public_link_reissued: true })).toBe(true)
+    expect(linkReissued(printed, { id: 10, customer: { id: 42 }, public_link_reissued: false })).toBe(false)
+    // a server without the field keeps the link: the printed QR still works
+    expect(linkReissued(printed, { id: 10, customer: { id: 42 } })).toBe(false)
+  })
+  it('without a printed receipt there is nothing to reprint', () => {
+    expect(linkReissued({ ...printed, receipt_number: null }, { id: 10, customer: { id: 42 }, public_link_reissued: true })).toBe(false)
+    expect(linkReissued(printed, undefined)).toBe(false)
   })
 })

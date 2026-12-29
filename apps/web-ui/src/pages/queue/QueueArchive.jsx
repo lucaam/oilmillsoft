@@ -1,15 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { EuiBadge, EuiText } from '@elastic/eui'
-import DataTable from '../../components/DataTable'
+import { DataTable, StatusBadge } from '../../ui'
 import { describeError, fetchAll } from '../../lib/api'
 import { formatDateTime, formatKg } from '../../lib/format'
-// F1 slot: OilSummary { ticket, batch }: kilos, litres and yield of the batch.
 import OilSummary from '../../features/oil/OilSummary'
 
-// The server's archive (`queue-tab-archive`): the partite completed or collected more than two
-// days ago (scope=archived, as many as the settings say), in the standard list with the chips
-// "Completate · Ritirate". It replaces the per-device "Archivia" (localStorage), which is gone.
+// The server's archive: the partite completed or collected more than two days ago
+// (scope=archived), with the chips "Pronte · Ritirate".
 export default function QueueArchive() {
   const { t } = useTranslation()
   const [tickets, setTickets] = useState(null)
@@ -43,7 +40,7 @@ export default function QueueArchive() {
   const items = useMemo(() => (tickets || []).map((ticket) => ({
     ...ticket,
     number_text: `#${ticket.queue_number}`,
-    // an own partita (WH-P) has no customer: the mill's "Conto proprio"
+    // an own partita has no customer: the mill's "Conto proprio"
     customer_number: ticket.account === 'own' ? t('purchases.account.own') : (ticket.customer?.customer_number ?? ''),
     customer_name: ticket.customer?.full_name ?? '',
   })), [tickets, t])
@@ -54,7 +51,7 @@ export default function QueueArchive() {
     {
       field: 'status',
       name: t('queue.status_column'),
-      render: (value) => <EuiBadge color={value === 'collected' ? 'hollow' : 'success'}>{t(`queue.board.lane.${value}`)}</EuiBadge>,
+      render: (value) => <StatusBadge tone={value === 'collected' ? 'neutral' : 'success'}>{t(`queue.board.lane.${value}`)}</StatusBadge>,
     },
     { field: 'olives_kg', name: t('queue.olives'), align: 'right', dataType: 'number', render: (value) => formatKg(value) },
     { id: 'oil', name: t('queue.board.archive_oil'), sortable: false, render: (row) => <OilSummary ticket={row} batch={row.batch} /> },
@@ -68,7 +65,6 @@ export default function QueueArchive() {
 
   return (
     <div data-test-subj="queue-archive-list">
-      <EuiText size="s" color="subdued"><p>{t('queue.archive_hint')}</p></EuiText>
       <DataTable
         tableId="queue-archive"
         items={items}

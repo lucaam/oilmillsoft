@@ -1,9 +1,8 @@
 import { formatNumber, toNumber } from '../../lib/format'
 
-// Oil quantities for people (docs/specs/fase-2-funzioni-competitor.md F1): kilos and litres with
-// two decimals ("52,40 L", "48,00 kg"), the yield % on the partita's olives ("14,39 %") and the
-// litres per kg older clients show ("0,157 L/kg"). Display only: the backend converts and
-// stores its own values (Decimal, quantized); the page sends what the operator typed.
+// Oil quantities for people: kilos and litres with two decimals ("52,40 L", "48,00 kg"), the
+// yield % on the partita's olives ("14,39 %") and the litres per kg ("0,157 L/kg"). Display
+// only: the backend converts and stores its own values; the page sends what was typed.
 
 const two = (value) => formatNumber(value, { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 export const litersText = (value) => `${two(value)} L`
@@ -34,7 +33,7 @@ export function batchYieldPercent(ticket, batch) {
   return toNumber(batch?.yield_percent) ?? yieldPercent(batch?.oil_kg, ticket?.olives_kg)
 }
 
-// "Resa: 0,157 L/kg" (the yield in litres, as before Phase 2), or undefined.
+// "Resa: 0,157 L/kg" (the yield in litres per kg of olives), or undefined.
 export function oilYieldText(t, liters, ticket, batch) {
   const typed = toNumber(liters) ?? 0
   const olives = toNumber(ticket?.olives_kg) ?? 0

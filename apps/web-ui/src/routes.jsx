@@ -1,95 +1,60 @@
-import Dashboard from './pages/Dashboard'
-import CustomersPage from './pages/CustomersPage'
-import WeighingsPage from './pages/WeighingsPage'
-import TanksPage from './pages/TanksPage'
-import QueuePage from './pages/QueuePage'
-import AuditPage from './pages/AuditPage'
-import TabletCustomersViewPage from './pages/TabletCustomersViewPage'
-import PublicQueueViewPage from './pages/PublicQueueViewPage'
-import DebugPage from './pages/DebugPage'
-import UsersPage from './pages/UsersPage'
-import SettingsPage from './pages/SettingsPage'
-import StatsPage from './pages/StatsPage'
-import AdminPage from './pages/AdminPage'
-import RevenueTodayPage from './pages/RevenueTodayPage'
-import PriceListPage from './pages/PriceListPage'
-import NotificationTemplatesPage from './pages/NotificationTemplatesPage'
-import CreditsPage from './pages/CreditsPage'
-import SelfUsePage from './pages/SelfUsePage'
-import ReconciliationPage from './pages/ReconciliationPage'
-import AdminPoliciesPage from './pages/AdminPoliciesPage'
-import BottlingPage from './pages/BottlingPage'
-import SianRegistryPage from './pages/SianRegistryPage'
-import ByProductsPage from './pages/ByProductsPage'
-import QualityPage from './pages/QualityPage'
-import HaccpPage from './pages/HaccpPage'
-import EInvoicesPage from './pages/EInvoicesPage'
-import PurchasesPage from './pages/PurchasesPage'
-import CooperativePage from './pages/CooperativePage'
-import BookingsPage from './pages/BookingsPage'
-import ProductsPage from './pages/ProductsPage'
-import RetailPage from './pages/RetailPage'
+import { lazy } from 'react'
+import {
+  IconAdjustments, IconArrowsDiff, IconBarrel, IconBasket, IconBottle, IconBug, IconBuildingStore,
+  IconCalendarEvent, IconCash, IconChartBar, IconDeviceTablet, IconDeviceTv, IconFileInvoice, IconFlask,
+  IconHistory, IconHome, IconLayoutDashboard, IconListNumbers, IconMail, IconNotebook, IconPackage,
+  IconRecycle, IconReportMoney, IconScale, IconSettings, IconShieldCheck, IconTag, IconTool, IconUserCog,
+  IconUsers, IconUsersGroup,
+} from '@tabler/icons-react'
 import { ADMINS, ALL_ROLES, QUEUE_OPERATORS, STAFF } from './capabilities'
 
-// can(user, capability) and the CAPABILITIES map (src/capabilities.js, the mirror of
-// apps/backend/oilmill/permissions.py), also from here.
 export { CAPABILITIES, can } from './capabilities'
 
-// Single source of truth for paths, navigation entries and role access.
+// a page loaded with its route; `load` resolves to its module
+const page = (load) => Object.assign(lazy(load), { load })
+
+// The navigation groups, in order.
+export const SECTIONS = ['operations', 'sales', 'production', 'office', 'system']
+
+// Paths, navigation entries and role access. `fullscreen` pages open without the shell for the
+// roles that use them on a dedicated screen.
 export const ROUTES = [
-  { id: 'dashboard', path: '/dashboard', icon: 'home', roles: STAFF, redirectIfDenied: true, Component: Dashboard },
-  { id: 'stats', path: '/stats', icon: 'chartGauge', roles: STAFF, Component: StatsPage },
-  { id: 'customers', path: '/customers', icon: 'users', roles: STAFF, Component: CustomersPage },
-  // wave H (parere-ondata-h.md §0, decisions at the top): WH-P fills in the own account
-  // (contracts, olive intakes, bulk oil purchases and sales, supplier documents and payments),
-  // WH-C the cooperative (members, contributions, settlements; its "off" state while
-  // cooperative_mode is off). The members' register inside is the ADMINS' (cooperative.members).
-  { id: 'purchases', path: '/purchases', icon: 'briefcase', roles: STAFF, Component: PurchasesPage },
-  { id: 'cooperative', path: '/cooperative', icon: 'cluster', roles: STAFF, Component: CooperativePage },
-  // wave E (amministrazione-sian-pacchetti.md §2 E0): ADM-1 fills in the self-use view
-  { id: 'self_use', path: '/self_use', icon: 'visGauge', roles: STAFF, Component: SelfUsePage },
-  { id: 'weighings', path: '/weighings', icon: 'scale', roles: [...STAFF, 'forklift'], Component: WeighingsPage },
-  { id: 'tanks', path: '/tanks', icon: 'flask', roles: STAFF, Component: TanksPage },
-  // wave G (parere-ondata-g.md §0, decisions at the top): WG-Q fills in the quality (samples,
-  // analyses, laboratories and panels, cold extraction, the tank sign)
-  { id: 'quality', path: '/quality', icon: 'inspect', roles: STAFF, Component: QualityPage },
-  // wave F (amministrazione-sian-pacchetti.md §2 F0): ADM-3 fills in the bottling (requests,
-  // lots, DDT, formats), ADM-6 the by-products
-  { id: 'bottling', path: '/bottling', icon: 'package', roles: STAFF, Component: BottlingPage },
-  // wave H: WH-E fills in the finished product (articles, labels, the finished-goods stock)
-  { id: 'products', path: '/products', icon: 'archive', roles: STAFF, Component: ProductsPage },
-  { id: 'byproducts', path: '/byproducts', icon: 'layers', roles: STAFF, Component: ByProductsPage },
-  // wave G: WG-H fills in the light HACCP (registers, non-conformities, compliance documents)
-  { id: 'haccp', path: '/haccp', icon: 'checkCircle', roles: STAFF, Component: HaccpPage },
-  { id: 'queue', path: '/queue', icon: 'queue', roles: [...STAFF, 'tablet'], Component: QueuePage },
-  // wave H: WH-B fills in the bookings (calendars, slots, bookings); the tablet reads them and
-  // checks a booking in (booking.read, booking.checkin), the STAFF manages them (booking.manage)
-  { id: 'bookings', path: '/bookings', icon: 'calendar', roles: QUEUE_OPERATORS, Component: BookingsPage },
-  { id: 'audit', path: '/audit', icon: 'listCheck', roles: STAFF, Component: AuditPage },
-  { id: 'tablet_customers', path: '/tablet_customers', icon: 'apps', roles: [...STAFF, 'tablet', 'forklift'], fullscreen: true, Component: TabletCustomersViewPage },
-  { id: 'public_queue', path: '/public_queue', icon: 'presentation', roles: ALL_ROLES, fullscreen: true, Component: PublicQueueViewPage },
-  // personal preferences for everybody; the operational section is admin-only inside the page
-  { id: 'settings', path: '/settings', icon: 'gear', roles: ALL_ROLES, Component: SettingsPage },
-  { id: 'revenue_today', path: '/revenue_today', icon: 'money', roles: STAFF, Component: RevenueTodayPage },
-  // Phase 2 placeholders: F3 and F8 (fase-2-funzioni-competitor.md §5.2) and the open credits
-  // (fase-2-pagamenti-e-limiti.md §2.8) fill them in
-  { id: 'price_list', path: '/price_list', icon: 'tag', roles: STAFF, Component: PriceListPage },
-  { id: 'credits', path: '/credits', icon: 'money', roles: STAFF, Component: CreditsPage },
-  // wave G: WG-F fills in the e-invoices (FatturaPA, SdI receipts, the manual adapter)
-  { id: 'einvoices', path: '/einvoices', icon: 'document', roles: STAFF, Component: EInvoicesPage },
-  // wave H: WH-R fills in the counter (the sales with the cash register, the daily closes)
-  { id: 'retail', path: '/retail', icon: 'payment', roles: STAFF, Component: RetailPage },
-  // wave E (amministrazione-sian-pacchetti.md §2 E0): WP-PAG+ADM-5 fills in the reconciliation;
-  // the administrative rules hold the packages' policy panels
-  { id: 'reconciliation', path: '/reconciliation', icon: 'merge', roles: STAFF, Component: ReconciliationPage },
-  // wave F (§2 F0): ADM-4 fills in the SIAN registry (also the link of the staff notifications)
-  { id: 'sian_registry', path: '/sian_registry', icon: 'documents', roles: STAFF, Component: SianRegistryPage },
-  { id: 'notification_templates', path: '/notification_templates', icon: 'mail', roles: ADMINS, Component: NotificationTemplatesPage },
-  { id: 'admin_policies', path: '/admin_policies', icon: 'controls', roles: ADMINS, Component: AdminPoliciesPage },
-  { id: 'users', path: '/users', icon: 'usersRolesApp', roles: ADMINS, Component: UsersPage },
-  { id: 'admin', path: '/administration', icon: 'advancedSettingsApp', roles: ['superuser'], Component: AdminPage },
-  // Only when the backend exposes the (destructive) debug endpoints: dev and E2E stacks.
-  { id: 'debug', path: '/debug', icon: 'bug', roles: ['superuser'], requires: 'debug_endpoints_enabled', Component: DebugPage },
+  { id: 'dashboard', section: 'operations', path: '/dashboard', icon: IconLayoutDashboard, roles: STAFF, redirectIfDenied: true, Component: page(() => import('./pages/Dashboard')) },
+  { id: 'weighings', section: 'operations', path: '/weighings', icon: IconScale, roles: [...STAFF, 'forklift'], Component: page(() => import('./pages/WeighingsPage')) },
+  { id: 'queue', section: 'operations', path: '/queue', icon: IconListNumbers, roles: [...STAFF, 'tablet'], Component: page(() => import('./pages/QueuePage')) },
+  { id: 'bookings', section: 'operations', path: '/bookings', icon: IconCalendarEvent, roles: QUEUE_OPERATORS, Component: page(() => import('./pages/BookingsPage')) },
+  { id: 'tablet_customers', section: 'operations', path: '/tablet_customers', icon: IconDeviceTablet, roles: [...STAFF, 'tablet', 'forklift'], fullscreen: true, Component: page(() => import('./pages/TabletCustomersViewPage')) },
+  { id: 'public_queue', section: 'operations', path: '/public_queue', icon: IconDeviceTv, roles: ALL_ROLES, fullscreen: true, Component: page(() => import('./pages/PublicQueueViewPage')) },
+
+  { id: 'customers', section: 'sales', path: '/customers', icon: IconUsers, roles: STAFF, Component: page(() => import('./pages/CustomersPage')) },
+  { id: 'credits', section: 'sales', path: '/credits', icon: IconReportMoney, roles: STAFF, Component: page(() => import('./pages/CreditsPage')) },
+  { id: 'einvoices', section: 'sales', path: '/einvoices', icon: IconFileInvoice, roles: STAFF, Component: page(() => import('./pages/EInvoicesPage')) },
+  { id: 'retail', section: 'sales', path: '/retail', icon: IconBuildingStore, roles: STAFF, Component: page(() => import('./pages/RetailPage')) },
+  { id: 'price_list', section: 'sales', path: '/price_list', icon: IconTag, roles: STAFF, Component: page(() => import('./pages/PriceListPage')) },
+  { id: 'revenue_today', section: 'sales', path: '/revenue_today', icon: IconCash, roles: STAFF, Component: page(() => import('./pages/RevenueTodayPage')) },
+
+  { id: 'tanks', section: 'production', path: '/tanks', icon: IconBarrel, roles: STAFF, Component: page(() => import('./pages/TanksPage')) },
+  { id: 'quality', section: 'production', path: '/quality', icon: IconFlask, roles: STAFF, Component: page(() => import('./pages/QualityPage')) },
+  { id: 'bottling', section: 'production', path: '/bottling', icon: IconBottle, roles: STAFF, Component: page(() => import('./pages/BottlingPage')) },
+  { id: 'products', section: 'production', path: '/products', icon: IconPackage, roles: STAFF, Component: page(() => import('./pages/ProductsPage')) },
+  { id: 'byproducts', section: 'production', path: '/byproducts', icon: IconRecycle, roles: STAFF, Component: page(() => import('./pages/ByProductsPage')) },
+  { id: 'haccp', section: 'production', path: '/haccp', icon: IconShieldCheck, roles: STAFF, Component: page(() => import('./pages/HaccpPage')) },
+
+  { id: 'sian_registry', section: 'office', path: '/sian_registry', icon: IconNotebook, roles: STAFF, Component: page(() => import('./pages/SianRegistryPage')) },
+  { id: 'reconciliation', section: 'office', path: '/reconciliation', icon: IconArrowsDiff, roles: STAFF, Component: page(() => import('./pages/ReconciliationPage')) },
+  { id: 'self_use', section: 'office', path: '/self_use', icon: IconHome, roles: STAFF, Component: page(() => import('./pages/SelfUsePage')) },
+  { id: 'purchases', section: 'office', path: '/purchases', icon: IconBasket, roles: STAFF, Component: page(() => import('./pages/PurchasesPage')) },
+  { id: 'cooperative', section: 'office', path: '/cooperative', icon: IconUsersGroup, roles: STAFF, Component: page(() => import('./pages/CooperativePage')) },
+  { id: 'stats', section: 'office', path: '/stats', icon: IconChartBar, roles: STAFF, Component: page(() => import('./pages/StatsPage')) },
+
+  { id: 'users', section: 'system', path: '/users', icon: IconUserCog, roles: ADMINS, Component: page(() => import('./pages/UsersPage')) },
+  { id: 'admin_policies', section: 'system', path: '/admin_policies', icon: IconAdjustments, roles: ADMINS, Component: page(() => import('./pages/AdminPoliciesPage')) },
+  { id: 'notification_templates', section: 'system', path: '/notification_templates', icon: IconMail, roles: ADMINS, Component: page(() => import('./pages/NotificationTemplatesPage')) },
+  { id: 'audit', section: 'system', path: '/audit', icon: IconHistory, roles: STAFF, Component: page(() => import('./pages/AuditPage')) },
+  { id: 'settings', section: 'system', path: '/settings', icon: IconSettings, roles: ALL_ROLES, Component: page(() => import('./pages/SettingsPage')) },
+  { id: 'admin', section: 'system', path: '/administration', icon: IconTool, roles: ['superuser'], Component: page(() => import('./pages/AdminPage')) },
+  // only where the backend exposes its destructive debug endpoints (development and E2E stacks)
+  { id: 'debug', section: 'system', path: '/debug', icon: IconBug, roles: ['superuser'], requires: 'debug_endpoints_enabled', Component: page(() => import('./pages/DebugPage')) },
 ]
 
 const LANDING_PAGE_BY_ROLE = {

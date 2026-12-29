@@ -1,45 +1,8 @@
-"""The life of the lines of a source key (docs/specs/amministrazione-sian-pacchetti.md §9.3, "Il
-fatto cambia"; amministrazione-parere-ondata-f.md §2, decisions 1, 2, 5, 6).
-
-``sync(source_key)`` brings the lines of a key in line with its fact (``sources.spec_for``), under
-the lock of the key's rows (§1.4: the SIAN lines, after everything the caller holds):
-
-- **the fact is there**:
-  - no line: a draft (revision 0, ``insert``), audit ``sian.draft_created``;
-  - a ``draft`` head: its derived fields follow the source (``sian.draft_updated``); a revision
-    whose content is back to what the SIAN already has is cancelled (no longer needed);
-  - an ``awaiting_second`` or ``confirmed`` head that changes: back to ``draft`` with
-    ``needs_review``, the confirmation dropped (``sian.confirmation_invalidated``);
-  - a head sent (``exported``, ``accepted``, ``accepted_with_errors``) that would change: a
-    **revision** ``revision + 1`` (``update``, or ``insert`` after a cancellation at the SIAN)
-    with ``corrects`` on the head and the cause as ``correction_reason``
-    (``sian.rettifica_created``); a ``rejected`` head gets a new revision too;
-  - a head cancelled by the system (the fact had disappeared): it comes back as a draft, with
-    the reason it had; a head discarded by the office stays so (``rebuild`` does not bring it
-    back either), unless a later change of a line already sent needs a revision;
-  - the last line sent is a cancellation (the SIAN holds no live registration): a new revision
-    ``insert``, whatever its payload (a line sent, then cancelled, then back as it was).
-- **the fact is gone** (destination changed, delivery undone, movement reversed, lot reversed,
-  DDT voided):
-  - a line never sent: ``cancelled`` (``sian.draft_cancelled``);
-  - a line already sent: a **cancellation** ``revision + 1`` with ``action=cancel`` and the
-    quantities of the original (an operation of 0 kg does not exist at the SIAN), or the
-    revision still open turned into one.
-
-The derived fields (quantities, subject, tanks, lot, DDT, provenance, the category of an unload,
-the date but for the T0A/T0B) always come from the source; the office's fields (document, notes,
-the category of a load, the date of a T0A/T0B within its bounds, the code of a ``needs_code``
-draft, the DOP/IGP fields the source does not know) are kept; a document the source lost (a DDT
-voided) goes, and that is a change like any other. ``due_date``: the day of the fact +
-``stock.registration_days`` (6 days, 7 with ``sian_no_broadband``) for an ``insert`` (also a new
-revision after a rejection or a cancellation); for an ``update`` or a ``cancel`` of a registered
-line, the local day of its creation + the term (decision 6).
-
-The internal progressive ``registration_seq`` is allocated at the first confirmation (or the
-manual entry) with ``numbering.allocate(SianOperation.REGISTRATION_COUNTER)``, the last lock
-taken, and never changes or comes back. ``staff_alerts.publish("sian.updated", operation_ids)``
-after the changes; audits with the actor, ids, codes, the customer number and kg only.
-"""
+"""The life of the lines of a source key. ``sync`` brings them in line with their fact: a draft
+follows it, a confirmation that changes is dropped, a line sent gets a revision (``update``) or a
+``cancel`` with the original's quantities; the office's fields (document, notes, the category of a
+load, the date of a T0A/T0B) are kept. ``registration_seq`` comes at the first confirmation
+(``numbering.allocate``, the last lock). Locks: every row of the keys by increasing id."""
 
 import logging
 from datetime import datetime, time, timedelta
@@ -63,6 +26,7 @@ from ...models import (
 )
 from .. import numbering, staff_alerts
 from ..audit import record as audit
+from ..common import start_of, text
 from . import (
     AWAITING_SECOND,
     CANCEL,
@@ -79,14 +43,13 @@ from . import (
     ledger,
     normalize_category,
     sources,
-    text,
 )
 
 logger = logging.getLogger(__name__)
 TM = TankMovement
 MISSING = object()
 
-# the values at the end of a transfer or a change (M9) and the fields of the DOP/IGP oil (A3)
+# the values at the end of a transfer or a change and the fields of the DOP/IGP oil
 END_FIELDS = ("is_organic_end", "origin_code_end", "origin_specific_end")
 DOP_FIELDS = sources.DOP_FIELD_NAMES
 # what a revision copies from the line it follows
@@ -96,7 +59,7 @@ COPY_FIELDS = (
     "oil_liters", "pomace_kg", "category", "category_end", "certification", "is_organic", "origin_code", "origin_specific",
     *END_FIELDS, "cold_extraction", "first_cold_pressing", *DOP_FIELDS, "document_type", "document_number", "document_date",
     "notes", "needs_code",
-    # WH-P: the "committente" of a triangulation of the own account (guida v6 p. 83)
+    # the "committente" of a triangulation of the own account (guida v6 p. 83)
     "principal_customer_id",
 )
 # what the SIAN receives of a line: two lines with the same payload register the same thing
@@ -140,7 +103,7 @@ def registration_term(day) -> int:
 
 
 def due_for(line, *, today=None):
-    """§9.3 and decision 6: a registration of a fact the SIAN does not hold (``insert``, also a new
+    """A registration of a fact the SIAN does not hold (``insert``, also a new
     revision after a rejection or a cancellation) is due on the day of the fact + the term; an
     update or a cancellation of a registered line on its creation day + the term."""
     if line.action == INSERT:
@@ -264,7 +227,7 @@ def publish(operation_ids, *, actor=None):
 
 
 def allocate_seq(line):
-    """The internal progressive of the register, once (§9.2): under the counter's lock, the last."""
+    """The internal progressive of the register, once: under the counter's lock, the last."""
     if line.registration_seq is None:
         floor = SianOperation.objects.aggregate(top=Max("registration_seq"))["top"] or 0
         line.registration_seq = numbering.allocate(SianOperation.REGISTRATION_COUNTER, floor=floor)
@@ -355,7 +318,7 @@ def apply_spec(line, spec, *, creating=False) -> set:
 
 
 def _apply_cold(line, spec, *, creating):
-    """Wave G (WG-Q, services.quality_cold): the "a freddo" flags of a T0A/T0B. A new line takes the
+    """The "a freddo" flags of a T0A/T0B (services.quality_cold). A new line takes the
     suggestion of its milling; a ``draft`` takes it again when the eligibility was recomputed
     (``refresh``); otherwise the office's flags stay, but a flag the milling no longer allows goes
     (a confirmation is invalidated, a line sent gets a revision)."""
@@ -522,7 +485,7 @@ def _present(head, last_sent, spec, *, actor, reason):
     registered = last_sent is not None and last_sent.action != CANCEL
     if last_sent is not None and not registered and not is_discarded(head) and (
             head.status in SENT_STATUSES or head.status == CANCELLED):
-        # ALTO 2: the SIAN holds the cancellation and no live registration of the fact, which is
+        # the SIAN holds the cancellation and no live registration of the fact, which is
         # back: it is registered again (a new insert), whatever the payload of the line cancelled
         line = _revision(head, spec, actor=actor, reason=reason or REASON_REINSERT, action=INSERT, base=head)
         return [line] if line is not None else []
@@ -579,7 +542,7 @@ def sync_keys(keys, *, actor, reason="", policy=None):
 
 def batch_keys(batch_id, *, own=False) -> list:
     """The keys of a milling: T0A and T0B of a third-party partita, B3, B0, B1, B2 of an own one
-    (wave H, H0-5: ``sources.own_batch_spec``, WH-P)."""
+    (``sources.own_batch_spec``)."""
     modes = sources.OWN_BATCH_CODES if own else ("T0A", "T0B")
     return [sources.batch_key(batch_id, mode) for mode in modes]
 
@@ -615,7 +578,6 @@ def _fact_keys(*, since=None, ticket_id=None, policy):
     """``[(moment, source key)]`` of every fact that may register, in time order."""
     start = policy.sian_registry_start_date
     floor = max(day for day in (since, start) if day is not None) if (since or start) else None
-    from ..stock import start_of
 
     moment_floor = start_of(floor) if floor is not None else None
     keys = []
@@ -625,11 +587,11 @@ def _fact_keys(*, since=None, ticket_id=None, policy):
     if moment_floor is not None:
         batches = batches.filter(completed_at__gte=moment_floor)
     for batch_id, mode, completed in batches.values_list("id", "sian_mode", "completed_at"):
-        if mode == MillingBatch.SIAN_MODE_OWN:  # WH-P: B3, or B0 and B2 (their specs say which)
+        if mode == MillingBatch.SIAN_MODE_OWN:  # B3, or B0 and B2 (their specs say which)
             keys.extend((completed, key) for key in batch_keys(batch_id, own=True))
             continue
         keys.append((completed, sources.batch_key(batch_id, "T0B" if mode == MillingBatch.SIAN_MODE_T0B else "T0A")))
-    # WH-P: the olives that became the mill's (A1/A2/A3, AP), per intake or per supplier and day
+    # the olives that became the mill's (A1/A2/A3, AP), per intake or per supplier and day
     from ...models import BulkOilSaleLine, OliveIntake
 
     intakes = OliveIntake.objects.filter(voided_at__isnull=True).exclude(sian_key="")
@@ -683,7 +645,7 @@ def _fact_keys(*, since=None, ticket_id=None, policy):
             classifications = classifications.filter(classified_on__gte=floor)
         for classification_id, day in classifications.values_list("id", "classified_on"):
             keys.append((timezone.make_aware(datetime.combine(day, time.max)), sources.classification_key(classification_id)))
-        # the domain fix of wave H (A-2): the C9 of the certifications of the mill's DOP/IGP oil
+        # the C9 of the certifications of the mill's DOP/IGP oil
         from ...models import DopCertification
 
         certifications = DopCertification.objects.filter(voided_at__isnull=True)
@@ -691,7 +653,7 @@ def _fact_keys(*, since=None, ticket_id=None, policy):
             certifications = certifications.filter(certified_at__gte=moment_floor)
         for certification_id, certified in certifications.values_list("id", "certified_at"):
             keys.append((certified, sources.dop_cert_key(certification_id)))
-        # wave G (WG-S): the pomace exits and returns not reversed, the inventories with a difference
+        # the pomace exits and returns not reversed, the inventories with a difference
         from ...models import PomaceInventory, PomaceMovement
 
         pomace = PomaceMovement.objects.filter(kind__in=[PomaceMovement.KIND_EXIT, PomaceMovement.KIND_CUSTOMER_RETURN],
@@ -705,13 +667,13 @@ def _fact_keys(*, since=None, ticket_id=None, policy):
             inventories = inventories.filter(counted_on__gte=floor)
         for inventory_id, day in inventories.values_list("id", "counted_on"):
             keys.append((timezone.make_aware(datetime.combine(day, time.max)), sources.pomace_inventory_key(inventory_id)))
-        # WH-P: the tanks of the bulk oil sales not voided (S1/S2/S3, S4, S5)
+        # the tanks of the bulk oil sales not voided (S1/S2/S3, S4, S5)
         lines = BulkOilSaleLine.objects.filter(sale__voided_at__isnull=True, tank_movement__isnull=False)
         if moment_floor is not None:
             lines = lines.filter(sale__delivered_at__gte=moment_floor)
         for line_id, delivered in lines.values_list("id", "sale__delivered_at"):
             keys.append((delivered, sources.sale_key(line_id)))
-        # wave H (WH-R): the S0 of the lots and periods of the counter's confirmed sales
+        # the S0 of the lots and periods of the counter's confirmed sales
         from ...models import RetailSaleLine
 
         retail = RetailSaleLine.objects.filter(kind=RetailSaleLine.KIND_FINISHED_PRODUCT, sale__status="confirmed").exclude(s0_period="")
@@ -719,7 +681,7 @@ def _fact_keys(*, since=None, ticket_id=None, policy):
             retail = retail.filter(sale__sold_on__gte=floor)
         for run_id, period, day in retail.order_by().values_list("run_id", "s0_period", "sale__sold_on").distinct():
             keys.append((timezone.make_aware(datetime.combine(day, time.max)), sources.retail_key(run_id, period)))
-        # wave H (WH-E): the movements of the finished product of the mill's lots that register (S6, S9,
+        # the movements of the finished product of the mill's lots that register (S6, S9,
         # C8, X and the breakage's line to code), not reversed (sources.fg_movement_spec)
         from ...models import FinishedGoodsMovement as FGM
 
@@ -736,7 +698,7 @@ def _fact_keys(*, since=None, ticket_id=None, policy):
 
 
 def rebuild(*, actor, since=None, ticket_id=None):
-    """Create the drafts missing for the facts (§9.3, ADMINS): idempotent, a key with any line
+    """Create the drafts missing for the facts (ADMINS): idempotent, a key with any line
     (a discarded one included) is left alone, and nothing before ``sian_registry_start_date``.
     Returns ``{created, existing, skipped, operation_ids, ticket_ids}``."""
     policy = policy_now()

@@ -1,8 +1,7 @@
-// Exact decimal arithmetic for the weighings page (docs/specs/fase-2-ux-offline.md §5.3 WP6):
-// the API sends kilos (3 decimals), euros (2) and prices per kg (4) as decimal strings, and the
-// previews must say what the backend will compute (Decimal, ROUND_HALF_UP). Floats and toFixed
-// gave 5.5 × 3 = 16.499999 and 55.35 / 410 = 0.13499999. Here every value is an integer of
-// 10^-digits units (BigInt), and goes back to a decimal string.
+// Exact decimal arithmetic for the weighings page: the API sends kilos (3 decimals), euros (2)
+// and prices per kg (4) as decimal strings, and the previews must say what the backend will
+// compute (Decimal, ROUND_HALF_UP): floats give 5.5 × 3 = 16.499999. Every value here is an
+// integer of 10^-digits units (BigInt), and goes back to a decimal string.
 
 const DECIMAL = /^\s*(-?)(\d*)(?:[.,](\d*))?\s*$/
 

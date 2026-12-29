@@ -1,24 +1,18 @@
 import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import { apiUrl, apiFetch, describeError } from '../lib/api'
-import {
-  EuiPageTemplate,
-  EuiForm,
-  EuiFormRow,
-  EuiFieldText,
-  EuiFieldPassword,
-  EuiButton,
-  EuiButtonEmpty,
-  EuiCallOut,
-  EuiSpacer,
-} from '@elastic/eui'
+import { Anchor, Box, Button, Center, Divider, Paper, PasswordInput, Stack, Text, TextInput, Title } from '@mantine/core'
+import { IconKey } from '@tabler/icons-react'
+import { apiUrl, apiFetch } from '../lib/api'
+import BrandMark from '../components/BrandMark'
+import ErrorAlert from '../ui/ErrorAlert'
+import patternUrl from '../ui/assets/olive-pattern.svg'
 
 // The backend's SSO callback sends the browser back with ?sso_error=<code> (services/sso.py):
 // only the code travels, the text is ours (login.sso_errors.*).
 const SSO_ERROR_CODE = /^[a-z_]{1,40}$/
 
-export default function LoginPage({ hasUsers, onAuthSuccess, oidcEnabled = false, oidcAllowLocalLogin = true }) {
+export default function LoginPage({ branding, hasUsers, onAuthSuccess, oidcEnabled = false, oidcAllowLocalLogin = true }) {
   const { t } = useTranslation()
   const [searchParams, setSearchParams] = useSearchParams()
   const [ssoError] = useState(() => {
@@ -38,17 +32,17 @@ export default function LoginPage({ hasUsers, onAuthSuccess, oidcEnabled = false
   const [lastName, setLastName] = useState('')
   const [setupCode, setSetupCode] = useState('')
   const [submitting, setSubmitting] = useState(false)
-  const [error, setError] = useState('')
-  // When SSO is active and local login is disabled, allow users to reveal the form manually.
+  const [error, setError] = useState(null)
+  // with SSO and no local login, the form is still one click away
   const [showLocalForm, setShowLocalForm] = useState(!oidcEnabled || oidcAllowLocalLogin)
 
-  // During first-user bootstrap always show the local form
+  // the first user is always created with the form
   const localFormVisible = !hasUsers || showLocalForm
 
   const handleSubmit = async (event) => {
     event.preventDefault()
     setSubmitting(true)
-    setError('')
+    setError(null)
 
     const endpoint = hasUsers ? '/auth/login/' : '/auth/bootstrap-first-user/'
     const payload = hasUsers
@@ -59,134 +53,105 @@ export default function LoginPage({ hasUsers, onAuthSuccess, oidcEnabled = false
       const data = await apiFetch(endpoint, { method: 'POST', body: payload })
       onAuthSuccess?.(data?.user || null)
     } catch (err) {
-      setError(describeError(err, t('login.failed')))
+      setError(err)
     } finally {
       setSubmitting(false)
     }
   }
 
   return (
-    <EuiPageTemplate panelled={false} minHeight="100vh">
-      <EuiPageTemplate.EmptyPrompt
-        color="plain"
-        hasBorder
-        iconType="logoElastic"
-        title={<h1>{t('login.title')}</h1>}
-        body={(
-          <>
-            <p>
-              {!hasUsers ? t('login.first_run') : t('login.prompt')}
-            </p>
+    <Box mih="100vh" style={{ display: 'flex', background: 'var(--app-page)' }}>
+      <Box
+        visibleFrom="md"
+        w="42%"
+        p="xl"
+        style={{
+          background: `var(--app-chrome) url("${patternUrl}") center bottom / 120% auto no-repeat`,
+          borderRight: '1px solid var(--app-chrome-border)',
+        }}
+      >
+        <BrandMark branding={branding ?? {}} label={branding?.mill_name} />
+      </Box>
+      <Center style={{ flex: 1 }} p="md">
+        <Paper withBorder shadow="sm" radius="lg" p="xl" w="100%" maw={420}>
+          <Stack gap="md">
+            <Box hiddenFrom="md"><BrandMark branding={branding ?? {}} label={branding?.mill_name} /></Box>
+            <div>
+              <Title order={1} size="h2">{hasUsers ? t('login.title') : t('login.create_first')}</Title>
+              <Text size="sm" c="dimmed" mt={4}>{!hasUsers ? t('login.first_run') : t('login.prompt')}</Text>
+            </div>
 
             {ssoError && (
-              <>
-                <EuiCallOut color="danger" iconType="error" size="s" data-test-subj="login-sso-error" title={t('login.sso_error_title')}>
-                  <p>{t(`login.sso_errors.${ssoError}`, { defaultValue: t('login.sso_errors.unknown') })}</p>
-                </EuiCallOut>
-                <EuiSpacer size="m" />
-              </>
+              <ErrorAlert title={t('login.sso_error_title')} error={t(`login.sso_errors.${ssoError}`, { defaultValue: t('login.sso_errors.unknown') })} data-test-subj="login-sso-error" />
             )}
 
             {oidcEnabled && (
-              <>
-                <EuiButton
-                  fill
-                  fullWidth
-                  iconType="user"
-                  data-test-subj="login-sso"
-                  onClick={() => { window.location.href = apiUrl('/auth/oidc/login/') }}
-                >
-                  {t('login.sso')}
-                </EuiButton>
-                <EuiSpacer size="m" />
-              </>
+              <Button fullWidth size="md" leftSection={<IconKey size={18} />} data-test-subj="login-sso" onClick={() => { window.location.href = apiUrl('/auth/oidc/login/') }}>
+                {t('login.sso')}
+              </Button>
             )}
+            {oidcEnabled && localFormVisible && <Divider />}
 
             {localFormVisible ? (
-              <EuiForm component="form" onSubmit={handleSubmit}>
-                {!hasUsers && (
-                  <>
-                    {/* printed by the backend at startup: only whoever runs the server can create
-                        the first superuser, not the first person reaching the page */}
-                    <EuiFormRow label={t('login.setup_code')} helpText={t('login.setup_code_help')} fullWidth>
-                      <EuiFieldText
-                        fullWidth
+              <form onSubmit={handleSubmit}>
+                <Stack gap="sm">
+                  {!hasUsers && (
+                    <>
+                      {/* printed by the backend at startup: only whoever runs the server can create the first superuser */}
+                      <TextInput
+                        label={t('login.setup_code')}
+                        description={t('login.setup_code_help')}
                         required
                         name="setup_code"
                         autoComplete="off"
                         data-test-subj="login-setup-code"
                         value={setupCode}
-                        onChange={(e) => setSetupCode(e.target.value)}
+                        onChange={(event) => setSetupCode(event.currentTarget.value)}
                         placeholder="XXXX-XXXX-XXXX"
                       />
-                    </EuiFormRow>
-                    <EuiFormRow label={t('users.first_name')} fullWidth>
-                      <EuiFieldText fullWidth data-test-subj="login-first-name" value={firstName} onChange={(e) => setFirstName(e.target.value)} />
-                    </EuiFormRow>
-                    <EuiFormRow label={t('users.last_name')} fullWidth>
-                      <EuiFieldText fullWidth data-test-subj="login-last-name" value={lastName} onChange={(e) => setLastName(e.target.value)} />
-                    </EuiFormRow>
-                  </>
-                )}
-
-                <EuiFormRow label={t('users.username')} fullWidth>
-                  <EuiFieldText
-                    fullWidth
+                      <TextInput label={t('users.first_name')} data-test-subj="login-first-name" value={firstName} onChange={(event) => setFirstName(event.currentTarget.value)} />
+                      <TextInput label={t('users.last_name')} data-test-subj="login-last-name" value={lastName} onChange={(event) => setLastName(event.currentTarget.value)} />
+                    </>
+                  )}
+                  <TextInput
+                    label={t('users.username')}
                     data-test-subj="login-username"
                     name="username"
                     autoComplete="username"
                     required
                     value={username}
-                    onChange={(e) => setUsername(e.target.value)}
+                    onChange={(event) => setUsername(event.currentTarget.value)}
                   />
-                </EuiFormRow>
-
-                <EuiFormRow label={hasUsers ? t('users.password') : t('login.password_new')} fullWidth>
-                  <EuiFieldPassword
-                    fullWidth
+                  <PasswordInput
+                    label={hasUsers ? t('users.password') : t('login.password_new')}
                     data-test-subj="login-password"
                     name="password"
-                    type="dual"
                     autoComplete={hasUsers ? 'current-password' : 'new-password'}
                     required
                     value={password}
-                    onChange={(e) => setPassword(e.target.value)}
+                    onChange={(event) => setPassword(event.currentTarget.value)}
                   />
-                </EuiFormRow>
-
-                {error && (
-                  <>
-                    <EuiSpacer size="s" />
-                    <EuiCallOut color="danger" size="s" title={error} data-test-subj="login-error" />
-                  </>
-                )}
-
-                <EuiSpacer size="m" />
-
-                <EuiButton type="submit" fill fullWidth isLoading={submitting} data-test-subj="login-submit">
-                  {submitting ? t('login.wait') : hasUsers ? t('login.submit') : t('login.create_first')}
-                </EuiButton>
-
-                {oidcEnabled && !oidcAllowLocalLogin && (
-                  <>
-                    <EuiSpacer size="s" />
-                    <EuiButtonEmpty size="xs" data-test-subj="login-back-to-sso" onClick={() => setShowLocalForm(false)}>
+                  <ErrorAlert error={error} fallback={t('login.failed')} data-test-subj="login-error" />
+                  <Button type="submit" fullWidth size="md" mt="xs" loading={submitting} data-test-subj="login-submit">
+                    {hasUsers ? t('login.submit') : t('login.create_first')}
+                  </Button>
+                  {oidcEnabled && !oidcAllowLocalLogin && (
+                    <Anchor component="button" type="button" size="sm" data-test-subj="login-back-to-sso" onClick={() => setShowLocalForm(false)}>
                       {t('login.back_to_sso')}
-                    </EuiButtonEmpty>
-                  </>
-                )}
-              </EuiForm>
+                    </Anchor>
+                  )}
+                </Stack>
+              </form>
             ) : (
               oidcEnabled && !oidcAllowLocalLogin && (
-                <EuiButtonEmpty size="xs" data-test-subj="login-local" onClick={() => setShowLocalForm(true)}>
+                <Anchor component="button" type="button" size="sm" data-test-subj="login-local" onClick={() => setShowLocalForm(true)}>
                   {t('login.local')}
-                </EuiButtonEmpty>
+                </Anchor>
               )
             )}
-          </>
-        )}
-      />
-    </EuiPageTemplate>
+          </Stack>
+        </Paper>
+      </Center>
+    </Box>
   )
 }
-

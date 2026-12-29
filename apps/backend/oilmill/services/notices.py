@@ -1,62 +1,8 @@
-"""Customer notices: "olio pronto" from templates, with consent (F8,
-docs/specs/fase-2-funzioni-competitor.md); later the payment reminders reuse it.
-
-- **Templates**: ``NotificationTemplate`` per event, channel and language. Only the
-  placeholders of ``PLACEHOLDERS`` are accepted, without attribute or index access and without
-  format specs or conversions (``validate_text``): ``str.format`` on a validated text cannot
-  reach anything but the values given to it. The values arrive already formatted in the
-  customer's language ("37,79" in Italian, "37.79" in English).
-- **Checks before sending**, per channel and in this order: an active template in the
-  customer's language (fallback: Italian), the consent, the contact, the channel enabled in
-  Administration. A failed check makes the notice ``skipped`` with ``no_template``,
-  ``no_consent``, ``no_contact`` or ``channel_disabled``.
-- **Sending**: a ``queued`` notice is sent by the Celery task ``send_notification_task``,
-  enqueued in ``transaction.on_commit`` behind a try/except: a broker that cannot be reached
-  makes it ``failed`` with ``broker_unavailable``, never an error for the caller.
-- **The task** works only on ``queued`` notices, under their row lock (a second run, or a
-  concurrent one, sends nothing). 10 s timeout and 3 attempts with backoff on network errors;
-  the outcome is ``sent`` or ``failed`` with a stable code (``smtp_error``, ``sms_http_<code>``,
-  ``sms_network_error``), never the provider's error text (it may echo the recipient).
-- **Privacy**: neither the text nor the recipient is stored, logged, audited or published;
-  the websocket event ``customer_notification.updated`` carries the id, the ticket id and the
-  status, without push.
-
-**Payment reminders** (wave E, WP-NOT, docs/specs/amministrazione-sian-pacchetti.md §7.3 and
-payments §2.6), the event ``payment_reminder``: always requested by hand by the office, never
-automatic. Same templates, task and outcomes as above, with these differences:
-
-- a reminder is a ``CustomerNotification`` of the credit's partita, requested per credit
-  (``request_reminders``). Before the channels, the credit must be ``open`` with a residual
-  (``no_open_credit``), its customer must have had no reminder ``sent`` or ``queued`` in the
-  last ``AdminPolicy.reminder_min_interval_days`` (``reminder_too_soon``) and no payment
-  recorded in the last 24 hours (``recent_payment``, exactness: payments are recorded late).
-  The checks run under the row locks of the customer's open credits (ids ascending), so two
-  requests at once never remind twice. Credits are handled from the most overdue one: a second
-  credit of the same customer in the same request is ``reminder_too_soon``, the first message
-  already carries the customer's open total;
-- the consent is checked only with ``AdminPolicy.reminder_requires_consent`` (off: the
-  reminders rest on the contract, to be confirmed with the privacy consultant);
-- the values are the credit's (``reminder_values``): ``{amount_due}`` (the partita's residual),
-  ``{due_date}``, ``{open_total}`` and ``{partita_count}`` (the customer's open credits), in
-  the customer's language; the subject is neutral (never "sollecito");
-- privacy: the customer's own contact only (no CC, no BCC), the audit
-  ``credit.reminder_requested {credit_id, channel, status}`` without contact or text, the
-  outcome published on the ``staff`` group only (``credit.reminder_updated``): the tablet, the
-  forklift and the viewer never learn that a partita is owed.
-
-Review of wave E, D1 (amministrazione-revisione-ondata-e.md; the legal basis stays a question
-for the privacy consultant):
-- a customer who objected (``Customer.reminders_opt_out``, ``set_reminders_opt_out``, audited)
-  gets no reminder: refused ``reminders_opt_out`` at the request, skipped with that code when it
-  was objected to in the meantime;
-- ``{payment_methods}`` lists the ways to pay, without cash when the customer's open total is at
-  or above ``CASH_LIMIT`` (D.Lgs. 231/2007 art. 49; a missing threshold leaves cash out too); a
-  text that names cash anyway (an edited template) is skipped with ``cash_not_allowed``, and
-  the preview warns about it. The amounts are gross: the seeded texts say "IVA inclusa" (C2).
-
-Wave H (H0-1): an own partita (conto proprio) has no customer to notify: ``availability``,
-``values_for`` and ``request_notifications`` answer 409 ``own_partita_not_supported``
-(``partita.require_third_party``) and ``bulk_candidates`` leaves it out.
+"""Customer notices from templates: "olio pronto" and the payment reminders, always asked by hand. A
+template accepts only the known placeholders, without attribute or index access, so ``str.format``
+reaches only the values given; before sending, per channel: template, consent, contact, channel. The task
+sends only ``queued`` notices under their row lock. Neither text nor recipient is stored, logged, audited
+or published; a reminder never proposes cash at or above ``CASH_LIMIT`` (D.Lgs. 231/2007 art. 49).
 """
 
 import logging
@@ -77,6 +23,7 @@ from django.db.models import F, Q
 from django.utils import timezone
 
 from .. import realtime
+from ..errors import DomainError
 from ..models import (
     AdminPolicy,
     AppConfiguration,
@@ -89,13 +36,14 @@ from ..models import (
 )
 from . import oil
 from .audit import record as audit
+from .common import CENT
 from .partita import require_third_party
 
 logger = logging.getLogger(__name__)
 
 EVENT_OIL_READY = NotificationTemplate.EVENT_OIL_READY
 EVENT_PAYMENT_REMINDER = "payment_reminder"
-# wave H (WH-B): the service messages of a booking, sent by services.booking_notices to the booking's
+# the service messages of a booking, sent by services.booking_notices to the booking's
 # contact (CustomerNotification.booking); their templates are edited here like the others
 BOOKING_EVENTS = ("booking_verification", "booking_confirmed", "booking_reminder", "booking_cancelled")
 BOOKING_PLACEHOLDERS = ("mill_name", "booking_code", "slot_date", "slot_time", "line_name", "estimated_kg")
@@ -119,7 +67,7 @@ PLACEHOLDERS_BY_EVENT = {
 # without its event): a placeholder another event fills is rendered empty.
 PLACEHOLDERS = tuple(dict.fromkeys(name for names in PLACEHOLDERS_BY_EVENT.values() for name in names))
 SMS_WARNING_LENGTH = 480
-# partite whose customer may be told the oil is ready (as before F8)
+# partite whose customer may be told the oil is ready
 READY_STATUSES = frozenset({QueueTicket.STATUS_COMPLETED, QueueTicket.STATUS_COLLECTED})
 
 # refusals of a payment reminder, before the channels
@@ -128,8 +76,9 @@ REMINDER_TOO_SOON = "reminder_too_soon"
 RECENT_PAYMENT = "recent_payment"
 RECENT_PAYMENT_WINDOW = timedelta(hours=24)
 REMINDERS_OPT_OUT = "reminders_opt_out"
+ADVANCES_COVER_THE_DEBT = "advances_cover_the_debt"
 CASH_NOT_ALLOWED = "cash_not_allowed"
-# the ways to pay a reminder proposes (``{payment_methods}``), with and without cash (D1)
+# the ways to pay a reminder proposes (``{payment_methods}``), with and without cash
 PAYMENT_METHODS_TEXT = {
     "it": ("in contanti, con carta (POS) o con bonifico", "con carta (POS) o con bonifico"),
     "en": ("in cash, by card or by bank transfer", "by card or by bank transfer"),
@@ -157,7 +106,6 @@ SEND_TIMEOUT_SECONDS = 10
 SEND_ATTEMPTS = 3
 BACKOFF_SECONDS = 1  # 1 s, then 2 s between the attempts
 
-CENT = Decimal("0.01")
 EN_MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
 
 # Sample values of a preview without a partita (no real customer).
@@ -173,7 +121,7 @@ SAMPLE_VALUES = {
     "open_total": Decimal("283.52"),
     "partita_count": 2,
     "cash_allowed": True,
-    # wave H (WH-B): a booking's
+    # a booking's message
     "booking_code": "PR-7K3Q",
     "slot_time": "09:00",
     "line_name": "Linea 1",
@@ -296,14 +244,20 @@ def public_base_url() -> str:
 
 
 def portal_url(ticket, *, base_url=None, create=True) -> str:
-    """The public page of the partita's first delivery (its QR link), "" without one."""
+    """The public page of the partita's last customer copy (the link whose PIN the customer holds),
+    else of its first delivery; "" without one."""
     from ..models import PublicLink
     from .partita import first_weighing
 
-    weighing = first_weighing(ticket)
-    if weighing is None:
-        return ""
-    link = PublicLink.for_weighing(weighing) if create else PublicLink.objects.filter(weighing=weighing).first()
+    weighings = list(ticket.weighings.all())
+    printed = (PublicLink.objects.filter(weighing__in=weighings, pin_issued_at__isnull=False)
+               .select_related("weighing__queue_ticket").order_by("-pin_issued_at", "-id"))
+    link = next((item for item in printed if item.is_valid()), None)
+    if link is None:
+        weighing = first_weighing(ticket)
+        if weighing is None:
+            return ""
+        link = PublicLink.for_weighing(weighing) if create else PublicLink.objects.filter(weighing=weighing).first()
     if link is None or not link.is_valid():
         return ""
     base = public_base_url() if base_url is None else base_url.rstrip("/")
@@ -344,7 +298,7 @@ def format_values(raw: dict, language: str, *, mill_name: str, portal: str) -> d
         "open_total": format_decimal(raw.get("open_total"), language),
         "partita_count": raw.get("partita_count") if raw.get("partita_count") is not None else "",
         "payment_methods": payment_methods_text(raw["cash_allowed"], language) if "cash_allowed" in raw else "",
-        # wave H (WH-B): the sample of a booking's message (services.booking_notices.values renders the real ones)
+        # the sample of a booking's message (services.booking_notices.values renders the real ones)
         "booking_code": raw.get("booking_code") or "",
         "slot_date": format_date(raw.get("slot_date"), language),
         "slot_time": raw.get("slot_time") or "",
@@ -356,7 +310,7 @@ def format_values(raw: dict, language: str, *, mill_name: str, portal: str) -> d
 
 
 def payment_methods_text(cash_allowed: bool, language: str) -> str:
-    """The ways to pay in ``language``, without cash unless ``cash_allowed`` (D1)."""
+    """The ways to pay in ``language``, without cash unless ``cash_allowed``."""
     with_cash, without_cash = PAYMENT_METHODS_TEXT.get(language, PAYMENT_METHODS_TEXT[FALLBACK_LANGUAGE])
     return with_cash if cash_allowed else without_cash
 
@@ -378,7 +332,7 @@ def proposes_cash(*texts) -> bool:
 
 
 def values_for(ticket, language: str, *, config=None, base_url=None, create_link=True) -> dict:
-    require_third_party(ticket)  # H0-1: an own partita has no customer to write to
+    require_third_party(ticket)  # an own partita has no customer to write to
     config = config or AppConfiguration.get_current()
     return format_values(
         raw_values(ticket),
@@ -448,7 +402,7 @@ def check(ticket, channel: str, *, event=EVENT_OIL_READY, config=None) -> Check:
 
 def availability(ticket, *, event=EVENT_OIL_READY) -> dict:
     """``{channel: {ok, reason}}`` for the buttons of a partita (also "not ready"); 409
-    ``own_partita_not_supported`` for an own partita (H0-1)."""
+    ``own_partita_not_supported`` for an own partita."""
     require_third_party(ticket)
     config = AppConfiguration.get_current()
     result = {}
@@ -465,7 +419,7 @@ def availability(ticket, *, event=EVENT_OIL_READY) -> dict:
 
 
 def _publish(notification) -> None:
-    if notification.booking_id is not None:  # wave H (WH-B): a booking's notice, on the staff group only
+    if notification.booking_id is not None:  # a booking's notice, on the staff group only
         from . import booking_notices
 
         booking_notices.publish(notification)
@@ -500,7 +454,8 @@ def _mark_broker_unavailable(notification_id) -> None:
 def _enqueue_after_commit(notification_id) -> None:
     def _send():
         try:
-            send_notification_task.delay(notification_id)
+            # retry=False: a broker down answers at once (config.settings, CELERY_BROKER_*)
+            send_notification_task.apply_async((notification_id,), retry=False)
         except Exception:
             logger.warning("Notice %s: broker unavailable, not queued", notification_id)
             _mark_broker_unavailable(notification_id)
@@ -534,7 +489,7 @@ def request_notifications(ticket_id, channels, *, actor, event=EVENT_OIL_READY, 
         raise ValueError(f"unknown event {event!r}")
     with transaction.atomic():
         ticket = _locked_ticket(ticket_id)
-        require_third_party(ticket)  # H0-1: 409 own_partita_not_supported
+        require_third_party(ticket)  # 409 own_partita_not_supported
         if ticket is None or ticket.status not in READY_STATUSES:
             return None
         if skip_if_notified and CustomerNotification.objects.filter(ticket=ticket, event=event).filter(_notified_q()).exists():
@@ -577,7 +532,7 @@ def request_notifications(ticket_id, channels, *, actor, event=EVENT_OIL_READY, 
 
 def bulk_candidates(event=EVENT_OIL_READY):
     """Completed partite without a ``sent`` notice, or a ``queued`` one not expired, for
-    ``event``; the third-party ones only (H0-1: an own partita has no customer to notify)."""
+    ``event``; the third-party ones only (an own partita has no customer to notify)."""
     notified = CustomerNotification.objects.filter(event=event).filter(_notified_q()).values("ticket_id")
     return (QueueTicket.objects.filter(status=QueueTicket.STATUS_COMPLETED, account=QueueTicket.ACCOUNT_THIRD_PARTY)
             .exclude(pk__in=notified).order_by("pk"))
@@ -623,17 +578,11 @@ def notify_ready(channels, *, actor, event=EVENT_OIL_READY) -> dict:
     return summary
 
 
-# --- payment reminders (WP-NOT) --------------------------------------------------------------
+# --- payment reminders --------------------------------------------------------------
 
 
-class ReminderError(Exception):
+class ReminderError(DomainError):
     """A preview that cannot be made: ``status`` (404, 409), stable ``code``."""
-
-    def __init__(self, status, code, detail=""):
-        super().__init__(code)
-        self.status = status
-        self.code = code
-        self.detail = detail
 
 
 def open_residuals(customer_id) -> list:
@@ -650,13 +599,21 @@ def open_residuals(customer_id) -> list:
     return [(credit_id, Decimal(residual).quantize(CENT, rounding=ROUND_HALF_UP)) for credit_id, residual in rows]
 
 
+def open_total(customer_id, residuals: dict) -> Decimal:
+    """What the customer still has to pay: its open residuals less the advances not allocated yet,
+    as the pickup warns (``credits.pickup_warnings``)."""
+    from .credits import customer_advances
+
+    return max(sum(residuals.values(), Decimal("0.00")) - customer_advances(customer_id), Decimal("0.00"))
+
+
 def reminder_values(credit, language: str, *, config=None, residuals=None) -> dict:
     """The values of a reminder of ``credit``, formatted in ``language``: the partita's residual
     and due date, the customer's open total and number of open partite."""
     config = config or AppConfiguration.get_current()
     rows = residuals if residuals is not None else dict(open_residuals(credit.customer_id))
     customer = credit.customer
-    open_total = sum(rows.values(), Decimal("0.00"))
+    total = open_total(credit.customer_id, rows)
     raw = {
         "customer_number": customer.customer_number,
         "first_name": customer.first_name or "",
@@ -664,9 +621,9 @@ def reminder_values(credit, language: str, *, config=None, residuals=None) -> di
         "campaign": credit.campaign.label if credit.campaign_id else "",
         "amount_due": rows.get(credit.id, Decimal("0.00")),
         "due_date": credit.due_date,
-        "open_total": open_total,
+        "open_total": total,
         "partita_count": len(rows),
-        "cash_allowed": cash_allowed(open_total),
+        "cash_allowed": cash_allowed(total),
     }
     return format_values(raw, language, mill_name=config.mill_name, portal="")
 
@@ -725,8 +682,10 @@ def reminder_refusal(credit, residuals: dict, *, policy, now=None) -> tuple:
     now = now or timezone.now()
     if credit.status != PartitaCredit.STATUS_OPEN or residuals.get(credit.id, Decimal("0.00")) <= 0:
         return NO_OPEN_CREDIT, {}
-    if credit.customer.reminders_opt_out:  # D1: the customer objected to the reminders
+    if credit.customer.reminders_opt_out:  # the customer objected to the reminders
         return REMINDERS_OPT_OUT, {}
+    if open_total(credit.customer_id, residuals) <= 0:  # its advances pay everything: allocate them instead
+        return ADVANCES_COVER_THE_DEBT, {}
     previous = last_reminder(credit.customer_id, days=policy.reminder_min_interval_days, now=now)
     if previous is not None:
         return REMINDER_TOO_SOON, {"last_reminder_at": previous.created_at}
@@ -822,8 +781,8 @@ def _remind_one(credit_id, customer_id, channels, *, actor, policy, config) -> d
 
 
 def _cash_violation(template, credit, residuals, *, config=None) -> bool:
-    """The template's text names cash while the customer's open total does not allow it (D1)."""
-    if template is None or cash_allowed(sum(residuals.values(), Decimal("0.00"))):
+    """The template's text names cash while the customer's open total does not allow it."""
+    if template is None or cash_allowed(open_total(credit.customer_id, residuals)):
         return False
     try:
         subject, body = render(template, reminder_values(credit, template.language, config=config, residuals=residuals))
@@ -882,8 +841,8 @@ def preview_reminder(credit_id, channel) -> dict:
     outcome = reminder_check(customer, channel, config=config, policy=policy)
     if not outcome.ok:
         warnings.append({"code": outcome.reason})
-    open_total = sum(residuals.values(), Decimal("0.00"))
-    if not cash_allowed(open_total) and proposes_cash(subject, body):
+    total = open_total(credit.customer_id, residuals)
+    if not cash_allowed(total) and proposes_cash(subject, body):
         warnings.append({"code": CASH_NOT_ALLOWED})
     if channel == SMS and len(body) > SMS_WARNING_LENGTH:
         warnings.append({"code": "sms_too_long", "length": len(body)})
@@ -902,8 +861,8 @@ def preview_reminder(credit_id, channel) -> dict:
             "amount": f"{payment.amount.quantize(CENT, rounding=ROUND_HALF_UP)}",
             "method": payment.method,
         },
-        "cash_allowed": cash_allowed(open_total),
-        "vat_included": True,  # the amounts are gross (review C2)
+        "cash_allowed": cash_allowed(total),
+        "vat_included": True,  # the amounts are gross
         "warnings": warnings,
     }
 
@@ -948,7 +907,7 @@ def set_consent(customer_id, *, consent_email: bool, consent_sms: bool, preferre
 
 
 def set_reminders_opt_out(customer_id, *, opt_out: bool, actor):
-    """The customer's objection to the payment reminders (D1), under the row lock, audited as
+    """The customer's objection to the payment reminders, under the row lock, audited as
     ``customer.reminders_opt_out_changed`` (before/after of the flag only). None for an unknown
     customer."""
     with transaction.atomic():
@@ -1028,6 +987,8 @@ def _send_sms(config, recipient, body):
 def deliver(channel, config, recipient, subject, body) -> str:
     """Send with up to SEND_ATTEMPTS attempts on network errors: "" when sent, otherwise the
     error code."""
+    if not settings.OUTBOUND_MESSAGES_ENABLED:
+        return CHANNEL_DISABLED  # a restored copy or a test stack: nothing leaves (config.settings)
     for attempt in range(SEND_ATTEMPTS):
         try:
             if channel == EMAIL:
@@ -1074,7 +1035,7 @@ def send_notification_task(notification_id: int) -> str | None:
 
 def _send(notification_id):
     if CustomerNotification.objects.filter(pk=notification_id, booking__isnull=False).exists():
-        # wave H (WH-B): a booking's notice has its own sender (its contact, its values)
+        # a booking's notice has its own sender (its contact, its values)
         from . import booking_notices
 
         return booking_notices.send(notification_id)
@@ -1122,7 +1083,7 @@ def _send(notification_id):
                 code = TEMPLATE_INVALID
             else:
                 if reminder and not cash_allowed(sum(residuals.values(), Decimal("0.00"))) and proposes_cash(subject, body):
-                    code = CASH_NOT_ALLOWED  # D1: never a reminder that proposes cash above the limit
+                    code = CASH_NOT_ALLOWED  # never a reminder that proposes cash above the limit
                 else:
                     code = deliver(notification.channel, config, contact_of(ticket.customer, notification.channel), subject, body)
             notification.template = template
@@ -1151,7 +1112,7 @@ def _reminder_state(ticket) -> tuple:
     residuals = dict(open_residuals(credit.customer_id))
     if credit.status != PartitaCredit.STATUS_OPEN or residuals.get(credit.id, Decimal("0.00")) <= 0:
         return credit, residuals, NO_OPEN_CREDIT
-    if credit.customer.reminders_opt_out:  # objected to after the request (D1)
+    if credit.customer.reminders_opt_out:  # objected to after the request
         return credit, residuals, REMINDERS_OPT_OUT
     if has_recent_payment(credit.customer_id):
         return credit, residuals, RECENT_PAYMENT

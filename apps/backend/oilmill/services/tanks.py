@@ -1,17 +1,6 @@
-"""Storage tanks: create, update and delete, audited (Phase 2, wave C fix; ADM-2, wave E).
-
-Every write runs in one transaction with the row locked (updates and deletes) and writes an
-AuditEvent with the actor passed explicitly and a before/after snapshot:
-``tank.created|updated|deleted``. The snapshots hold codes, ids, quantities (decimal strings),
-states and the retirement time only. The free texts (a tank's ``name`` and ``notes``) may name a
-customer, so the payload lists which fields changed (``fields``) but never their text
-(CLAUDE.md, personal data). A tank with movements (or a T0B milling) is never deleted: it is
-retired (``retired_at``, ADMINS), and a retired tank takes no loads (services.stock).
-
-Movements (ADM-2): ``services.stock`` is their only writer and they are immutable. The generic
-create, edit and delete of wave C (``tank_movement.created|updated|deleted``) are gone; only
-``to_stock_form`` stays, for the seed's ``legacy`` rows in the form of migration 0064.
-"""
+"""Storage tanks: create, update and delete, each in one transaction and audited with a before/after
+snapshot. A tank with movements or a T0B milling is never deleted: it is retired (``retired_at``).
+Movements are written only by services.stock."""
 
 from decimal import ROUND_HALF_UP, Decimal
 
@@ -27,17 +16,16 @@ LEGACY_DENSITY = Decimal("0.9160")  # migration 0064's default for a movement wi
 
 TANK_FIELDS = (
     "code", "name", "capacity_liters", "capacity_kg", "material", "location", "status", "notes", "sian_code", "retired_at",
-    # wave H (H0-4): the oil the tank is meant for (any, the mill's, the customers'): a warning only (tank_reserved_mismatch)
     "reserved_for",
 )
 
 
 def tank_snapshot(tank):
+    # name and notes are free texts that may name a customer: only whether they are set (privacy)
     return {
         "id": tank.id,
         "code": tank.code,
         "capacity_liters": decimal_text(tank.capacity_liters, LITERS),
-        # ADM-4 (wave F): the capacity in kg of the SIAN container registry (ANAGSILO)
         "capacity_kg": decimal_text(tank.capacity_kg, LITERS) if tank.capacity_kg is not None else None,
         "material": tank.material,
         "location": tank.location,
@@ -51,7 +39,6 @@ def tank_snapshot(tank):
 
 
 def _changed(instance, data, fields):
-    """Names of the fields of ``data`` (validated) that differ from ``instance``."""
     return sorted(key for key, value in data.items() if key in fields and getattr(instance, key) != value)
 
 
@@ -62,14 +49,13 @@ def _apply(instance, data):
 
 
 def _payload(changed):
-    return {"fields": changed}  # the names only, never the values of the free texts
+    return {"fields": changed}
 
 
 # --- tanks -----------------------------------------------------------------------------------
 
 
 def create_tank(data, *, actor):
-    """A new tank from serializer ``validated_data``, audited as ``tank.created``."""
     with transaction.atomic():
         tank = StorageTank.objects.create(**data)
         audit("tank.created", {"tank_id": tank.id, "code": tank.code}, actor=actor, target=tank, after=tank_snapshot(tank))
@@ -77,7 +63,6 @@ def create_tank(data, *, actor):
 
 
 def update_tank(pk, data, *, actor):
-    """Apply ``validated_data`` to tank ``pk`` under its row lock; no audit when nothing changed."""
     with transaction.atomic():
         tank = StorageTank.objects.select_for_update().filter(pk=pk).first()
         if tank is None:
@@ -93,12 +78,11 @@ def update_tank(pk, data, *, actor):
 
 
 def delete_tank(pk, *, actor):
-    """Delete tank ``pk``; ProtectedError (rolled back, audit included) when it has movements."""
+    """ProtectedError, audit rolled back with it, when the tank has movements."""
     with transaction.atomic():
         tank = StorageTank.objects.select_for_update().filter(pk=pk).first()
         if tank is None:
             raise NotFound("Botte non trovata.")
-        # audited first: a ProtectedError below rolls the event back with the transaction
         audit("tank.deleted", {"tank_id": tank.id, "code": tank.code}, actor=actor, target=tank, before=tank_snapshot(tank))
         tank.delete()
 
@@ -107,7 +91,7 @@ def delete_tank(pk, *, actor):
 
 
 def to_stock_form(movement):
-    """In memory, a legacy movement in the form of migration 0064 (from the API form)."""
+    """In memory, a movement of the seed in the form migration 0064 gave the legacy rows."""
     liters = movement.liters
     if movement.movement_type == TankMovement.TYPE_ADJUSTMENT and liters < 0:
         movement.direction, movement.liters = TankMovement.DIRECTION_OUT, -liters

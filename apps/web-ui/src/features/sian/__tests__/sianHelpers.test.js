@@ -10,11 +10,10 @@ import { policyChanges } from '../SianPolicyPanel'
 import { parseCapacityKg } from '../TankCapacityKg'
 import { registryLink, sianKg } from '../reconciliationSian'
 import {
-  documentLabel, failedChecks, millDayPlus, millYesterday, operationsQuery, placeLabel, reasonState, sianErrorText, subjectLabel,
+  analysisBlockedCategories, documentLabel, failedChecks, millDayPlus, millYesterday, operationsQuery, placeLabel, reasonState, sianErrorText, subjectLabel,
 } from '../sianApi'
 
-// ADM-4 (amministrazione-sian-pacchetti.md §9.5): the pure parts of the registry, the review of a
-// confirmation, the bodies of the writes.
+// The pure parts of the SIAN registry: the review of a confirmation, the bodies of the writes.
 const t = i18n.t.bind(i18n)
 const line = (fields = {}) => ({
   id: 11, status: 'draft', confirmed_by: null, customer: { id: 7, customer_number: 'F2ADM401', name: 'Fase Collaudo A' }, code: { code: 'T0A' },
@@ -74,6 +73,15 @@ describe('the registry helpers', () => {
     const derived = new ApiError('x', 400, { detail: 'oil_kg: campo derivato.', code: 'field_derived', field: 'oil_kg', hint: 'quantity' })
     expect(sianErrorText(derived, 'sian.flyout.save_failed')).toBe('The field oil_kg comes from the source. Correct the measured oil (oil correction).')
     expect(sianErrorText(new ApiError('x', 500, null), 'sian.flyout.save_failed')).toBe('Saving failed. (HTTP 500)')
+    const unanalysed = new ApiError('x', 409, { detail: 'Senza analisi l\'olio molito resta in attesa: registra la classificazione con l\'analisi.',
+      code: 'category_requires_classification', field: 'category', category: 'evo' })
+    expect(sianErrorText(unanalysed, 'sian.flyout.save_failed')).toBe('Without an analysis the milled oil stays awaiting classification: record the classification with its analysis.')
+  })
+
+  it('leave to a milling\'s draft the categories the quality policy does not block without the analysis', () => {
+    expect(analysisBlockedCategories(null)).toEqual([])
+    expect(analysisBlockedCategories({ classification_analysis_required: 'block', classification_analysis_required_lampante: 'confirm' })).toEqual(['evo', 'virgin'])
+    expect(analysisBlockedCategories({ classification_analysis_required: 'confirm', classification_analysis_required_lampante: 'block' })).toEqual(['lampante'])
   })
 
   it('turn the address of "all" into the server filters, the deadline as the dashboard\'s ?due_state=', () => {
@@ -141,12 +149,13 @@ describe('the bodies of the writes', () => {
     const policy = {
       sian_confirm_roles: 'admins', sian_four_eyes: false, sian_rettifica_four_eyes: true, sian_due_warning_days: 2,
       sian_check_policies: { chronological_order: 'block' }, sian_export_adapter: 'provisional_csv_v0', sian_establishment_code: '',
-      sian_operator_cuaa: '', sian_registry_start_date: '2026-11-01', sian_default_origin_code: '1',
+      sian_operator_cuaa: '', sian_registry_start_date: '2026-11-01', sian_default_origin_code: '1', sian_measured_tolerance_percent: '0.00',
     }
     const form = {
       sian_confirm_roles: 'staff', sian_four_eyes: true, sian_rettifica_four_eyes: true, sian_due_warning_days: '4',
       sian_check_policies: { chronological_order: 'block', deadline: 'block' }, sian_export_adapter: 'provisional_csv_v0',
       sian_establishment_code: '', sian_operator_cuaa: '', sian_registry_start_date: '', sian_default_origin_code: '1',
+      sian_measured_tolerance_percent: '0.00',
     }
     expect(policyChanges(policy, form)).toEqual({
       sian_confirm_roles: 'staff', sian_four_eyes: true, sian_due_warning_days: 4,

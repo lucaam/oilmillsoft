@@ -1,0 +1,69 @@
+{
+  "revenue_today": {
+    "weighing_time": "Weighing time",
+    "weighing_kg": "Net",
+    "no_weighings": "No weighings",
+    "mixed_prices": "Several prices",
+    "edit_price": "Edit price",
+    "price_offline": "Editing the price is not available offline",
+    "hide_details": "Hide details",
+    "period": "Period",
+    "periods": {
+      "today": "Today",
+      "yesterday": "Yesterday",
+      "week": "Week"
+    },
+    "range_invalid": "The start date must come before the end, for at most {{days}} days.",
+    "none_in_period": "No revenue in this period",
+    "edit_price_for": "Price per kg of {{customer}}",
+    "edit_price_scope": "Applies to the validated weighings of {{period}}: {{count}} weighings, {{kg}}.",
+    "price_hint": "Up to 4 decimals (€13.50 per quintal = €0.135/kg).",
+    "price_invalid": "Enter a valid price with at most 4 decimals.",
+    "price_preview": "New amount of the weighings: {{amount}}",
+    "apply_price": "Apply the price",
+    "title": "Estimated revenue — {{date}}",
+    "group_weighings": "Group weighings",
+    "export_csv": "Export CSV",
+    "customer": "Customer",
+    "total_kg": "Total kg",
+    "price_per_kg": "Price/kg",
+    "amount": "Amount",
+    "cancel": "Cancel",
+    "details": "Details",
+    "weighings": "Weighings",
+    "quick_filters": {
+      "missing_price": "Missing price/kg",
+      "has_weighings": "Has weighings"
+    },
+    "date_from": "From",
+    "date_to": "To",
+    "load_error": "Could not load the revenue",
+    "stats": {
+      "total": "Estimated total",
+      "olives": "Olives weighed (validated)",
+      "with_price": "Customers with a price",
+      "avg_price": "Average price"
+    },
+    "csv": {
+      "customer_number": "customer code",
+      "customer": "customer",
+      "total_kg": "kg",
+      "price_per_kg": "price €/kg",
+      "amount": "amount €"
+    },
+    "price_updated": "Price updated",
+    "price_update_failed": "The price could not be updated.",
+    "unnamed_customer": "Unnamed customer",
+    "customer_code": "Code {{code}}",
+    "no_customer_code": "No code",
+    "caption": "Revenue per customer",
+    "search": "Search customers",
+    "reprice_blocked_title": "Price not changed: some partite have closed charges",
+    "reprice_blocked_text": "The price applies to all the weighings of the period or to none: reopen the charges of these partite from the queue first.",
+    "reprice_blocked_partite": "Partite: {{list}}",
+    "reprice_blocked_weighings": "Weighings: {{list}}",
+    "reprice_blocked_partita": "no. {{number}}",
+    "reprice_blocked_partita_id": "id {{id}}",
+    "description": "Estimated revenue — {{date}} · {{customers}} customers, {{kg}}"
+  }
+}

@@ -69,7 +69,7 @@ def test_superuser_cannot_lock_themselves_out(client):
 @pytest.mark.parametrize(
     "role,method,url,expected",
     [
-        (UserProfile.ROLE_ADMIN, "get", "/api/v1/revenue/today-customers/", 200),
+        (UserProfile.ROLE_ADMIN, "get", "/api/v1/revenue/customers/", 200),
         (UserProfile.ROLE_OFFICE, "get", "/api/v1/queue-tickets/", 200),
         (UserProfile.ROLE_FORKLIFT, "get", "/api/v1/queue-tickets/", 403),
         (UserProfile.ROLE_TABLET, "get", "/api/v1/customers/", 200),

@@ -1,31 +1,20 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import {
-  EuiBadge,
-  EuiButton,
-  EuiCallOut,
-  EuiEmptyPrompt,
-  EuiFlexGroup,
-  EuiFlexItem,
-  EuiFormRow,
-  EuiSelect,
-  EuiSpacer,
-  EuiSwitch,
-  EuiText,
-} from '@elastic/eui'
+import { useNavigate } from 'react-router-dom'
+import { Badge, Box, Button, CloseButton, Group, List, NativeSelect, Stack, Switch, Text } from '@mantine/core'
+import { IconCheck, IconCircleCheckFilled, IconFileExport, IconFiles, IconListSearch } from '@tabler/icons-react'
 import { can } from '../../capabilities'
-import CustomerComboBox from '../../components/CustomerComboBox'
-import useDialog from '../../hooks/useDialog'
-import useLayoutMode, { TOUCH_TARGET } from '../../hooks/useLayoutMode'
 import { ApiError, apiFetch, onDataChanged } from '../../lib/api'
-import { useNotificationContext } from '../../notifications/NotificationProvider'
 import OnlineOnly from '../../offline/OnlineOnly'
-import { checkLabel } from './SianChecks'
+import { ConfirmModal, CustomerPicker, EmptyState, ErrorAlert, notify } from '../../ui'
+import { OpenQueueButton, QUEUE_PATH, checkDetail, checkLabel } from './SianChecks'
 import SianConfirmModal from './SianConfirmModal'
 import SianOperationsTable from './SianOperationsTable'
-import { DUE_STATES, PAGE_SIZE, SIAN_EVENTS, STATUSES, operationsQuery, paths, sianErrorText, useIdempotentSend } from './sianApi'
+import {
+  DUE_STATES, PAGE_SIZE, SIAN_EVENTS, STATUSES, failedChecks, lineName, operationsQuery, paths, sianErrorText, useIdempotentSend,
+} from './sianApi'
 
-// What each tab lists (§9.5): the lines to review (drafts, waiting for the second confirmation,
+// What each tab lists: the lines to review (drafts, waiting for the second confirmation,
 // ordered by deadline), the confirmed ones (the export), the ones sent with their outcome, and all
 // of them with the filters of the address.
 export const TAB_QUERIES = Object.freeze({
@@ -48,8 +37,8 @@ export function scopeFilters(params) {
 // The server filters of the "all" tab from the address (?status=&code=&campaign=&customer_id=
 // &ticket_id=&submission_id=&due=&heads=): only ids, codes and states, never personal data. The
 // deadline (?due=overdue|soon, the dashboard's links) is the server's ?due_state=, the same rule
-// as the dashboard's counts (the open lines due in the warning days; the overdue ones still open,
-// or exported in a file not yet uploaded).
+// as the dashboard's counts and the line's badge (the lines still open or exported in a file not
+// uploaded yet, due in the warning days or overdue).
 export function allFilters(params) {
   const filters = {}
   for (const key of ['status', 'code', 'campaign', 'customer_id', 'ticket_id', 'submission_id']) {
@@ -62,19 +51,47 @@ export function allFilters(params) {
   return filters
 }
 
-// A tab of lines of the registry: the table (SianOperationsTable) with its server page, order and
-// filters; the selection with "Verifica" (`sian-check`, STAFF) and "Conferma" (`sian-confirm`,
+// A line the export refused (`sian-export-failure-<id>`): its name, "Apri" (`sian-export-open-line`)
+// and each failed check (`sian-export-check-<code>`) with what the server and the check say;
+// a pending oil correction with the way to the queue, where it is approved.
+function ExportFailure({ failure, line, onOpen, onOpenQueue }) {
+  const { t, i18n } = useTranslation()
+  const italian = i18n.language?.startsWith('it')
+  return (
+    <div data-test-subj={`sian-export-failure-${failure.id}`}>
+      <Group gap="xs" wrap="wrap">
+        <Text size="sm" fw={600}>
+          {line ? lineName(t, line) : `#${failure.id}`}
+          {line?.ticket?.queue_number ? ` · ${t('sian.export.partita', { number: line.ticket.queue_number })}` : ''}
+        </Text>
+        <Button variant="subtle" size="xs" leftSection={<IconListSearch size={14} />} onClick={onOpen} data-test-subj="sian-export-open-line">{t('sian.open')}</Button>
+      </Group>
+      <List size="sm">
+        {failedChecks(failure.checks).map((result) => {
+          const detail = checkDetail(t, result)
+          return (
+            <List.Item key={result.code} data-test-subj={`sian-export-check-${result.code}`}>
+              <Text size="sm" fw={600} span>{checkLabel(t, result.code)}</Text>
+              {italian && result.message && <Text size="xs">{result.message}</Text>}
+              {detail && <Text size="xs">{detail}</Text>}
+              {result.code === 'pending_correction' && <OpenQueueButton onClick={onOpenQueue} />}
+            </List.Item>
+          )
+        })}
+      </List>
+    </div>
+  )
+}
+
+// A tab of lines of the registry: the table with its server page, order and filters; the
+// selection with "Verifica" (`sian-check`, STAFF) and "Conferma" (`sian-confirm`,
 // can(user, 'sian.confirm')) on "Da rivedere", "Genera file" (`sian-export`, the same policy) on
 // "Confermate", all three on "Tutte" (each for the selected lines whose actions allow it).
-// Reloaded on the SIAN, stock, queue and bottling events, on the same page.
-// Props: { tab, user, policy, codes, campaigns, params, setParam(key, value), onOpen(id),
-//          onExported(submission), refreshKey (a change made on the page: reload) }
+// Reloaded on the SIAN, stock, queue and bottling events, on the same page; `refreshKey` changes
+// after a change made on the page.
 export default function SianOperationsTab({ tab, user, policy, codes, campaigns, params, setParam, onOpen, onExported, refreshKey = 0 }) {
   const { t } = useTranslation()
-  const { addToast } = useNotificationContext()
-  const { confirm, dialog } = useDialog()
-  const { touch } = useLayoutMode()
-  const target = touch ? TOUCH_TARGET : undefined
+  const navigate = useNavigate()
   const [page, setPage] = useState(0)
   const [pageSize, setPageSize] = useState(PAGE_SIZE)
   const [sort, setSort] = useState({ field: DEFAULT_SORT[tab], direction: DEFAULT_DIRECTION[tab] ?? 'asc' })
@@ -86,6 +103,7 @@ export default function SianOperationsTab({ tab, user, policy, codes, campaigns,
   const [checking, setChecking] = useState(false)
   const [exporting, setExporting] = useState(false)
   const [exportProblem, setExportProblem] = useState(null)
+  const [askExport, setAskExport] = useState(false)
   const sender = useIdempotentSend()
   const busyRef = useRef(false)
   const canConfirm = can(user, 'sian.confirm')
@@ -163,17 +181,16 @@ export default function SianOperationsTab({ tab, user, policy, codes, campaigns,
     try {
       const answer = await apiFetch(paths.check, { method: 'POST', body: { ids: checkable.map((line) => line.id) } })
       const states = (answer?.results ?? []).map((row) => row.summary?.state)
-      addToast({
-        title: t('sian.check_done', {
-          ok: states.filter((state) => state === 'ok').length,
-          warn: states.filter((state) => state === 'warn').length,
-          block: states.filter((state) => state === 'block').length,
-        }),
-        color: states.includes('block') ? 'warning' : 'success',
+      const title = t('sian.check_done', {
+        ok: states.filter((state) => state === 'ok').length,
+        warn: states.filter((state) => state === 'warn').length,
+        block: states.filter((state) => state === 'block').length,
       })
+      if (states.includes('block')) notify.warning(title)
+      else notify.success(title)
       load()
     } catch (err) {
-      addToast({ title: sianErrorText(err, 'sian.check_failed'), color: 'danger' })
+      notify.error(sianErrorText(err, 'sian.check_failed'))
     } finally {
       busyRef.current = false
       setChecking(false)
@@ -182,10 +199,6 @@ export default function SianOperationsTab({ tab, user, policy, codes, campaigns,
 
   const runExport = async () => {
     if (busyRef.current || exportable.length === 0) return
-    const ok = await confirm(t('sian.export.confirm_text', { count: exportable.length }), {
-      title: t('sian.export.confirm_title'), confirmText: t('sian.actions.export'),
-    })
-    if (!ok) return
     busyRef.current = true
     setExporting(true)
     setExportProblem(null)
@@ -195,13 +208,15 @@ export default function SianOperationsTab({ tab, user, policy, codes, campaigns,
         method: 'POST', body: { ids }, idempotencyKey,
       }))
       setSelectedIds(new Set())
-      addToast({ title: t('sian.export.done', { id: submission?.id, count: submission?.line_count ?? ids.length }), color: 'success' })
+      notify.success(t('sian.export.done', { id: submission?.id, count: submission?.line_count ?? ids.length }))
       onExported?.(submission)
     } catch (err) {
       if (err instanceof ApiError && (err.code === 'export_check_failed' || err.code === 'not_confirmed')) {
-        setExportProblem({ code: err.code, failures: err.data?.failures ?? [], ids: err.data?.operation_ids ?? [], message: sianErrorText(err, 'sian.export.failed') })
+        setExportProblem({
+          code: err.code, failures: err.data?.failures ?? [], ids: err.data?.operation_ids ?? [], lines: exportable, message: sianErrorText(err, 'sian.export.failed'),
+        })
       } else {
-        addToast({ title: sianErrorText(err, 'sian.export.failed'), color: 'danger' })
+        notify.error(sianErrorText(err, 'sian.export.failed'))
       }
       load()
     } finally {
@@ -210,150 +225,96 @@ export default function SianOperationsTab({ tab, user, policy, codes, campaigns,
     }
   }
 
-
-  const codeOptions = useMemo(() => [...new Set((codes ?? []).map((code) => code.code))].map((code) => ({ value: code, text: code })), [codes])
+  const codeOptions = useMemo(() => [...new Set((codes ?? []).map((code) => code.code))].map((code) => ({ value: code, label: code })), [codes])
   const ticket = params.get('ticket_id')
   const customer = params.get('customer_id')
   const submission = params.get('submission_id')
 
+  const scopeBadge = (testSubj, label, key) => (
+    <Badge size="lg" variant="light" data-test-subj={testSubj}
+      rightSection={<CloseButton size="xs" aria-label={t('sian.filters.clear')} onClick={() => setParam(key, '')} />}>
+      {label}
+    </Badge>
+  )
+
   return (
-    <>
+    <Stack gap="sm">
       {tab === 'all' && (
-        <>
-          <EuiFlexGroup gutterSize="s" wrap alignItems="flexEnd" responsive={false}>
-            <EuiFlexItem grow={false}>
-              <EuiFormRow label={t('sian.filters.status')} display="rowCompressed">
-                <EuiSelect compressed value={params.get('status') ?? ''} onChange={(event) => setParam('status', event.target.value)}
-                  options={[{ value: '', text: t('sian.filters.all_statuses') }, ...STATUSES.map((value) => ({ value, text: t(`sian.statuses.${value}`) }))]}
-                  data-test-subj="sian-filter-status" />
-              </EuiFormRow>
-            </EuiFlexItem>
-            <EuiFlexItem grow={false}>
-              <EuiFormRow label={t('sian.filters.code')} display="rowCompressed">
-                <EuiSelect compressed value={params.get('code') ?? ''} onChange={(event) => setParam('code', event.target.value)}
-                  options={[{ value: '', text: t('sian.filters.all_codes') }, ...codeOptions]} data-test-subj="sian-filter-code" />
-              </EuiFormRow>
-            </EuiFlexItem>
-            <EuiFlexItem grow={false}>
-              <EuiFormRow label={t('sian.filters.campaign')} display="rowCompressed">
-                <EuiSelect compressed value={params.get('campaign') ?? ''} onChange={(event) => setParam('campaign', event.target.value)}
-                  options={[{ value: '', text: t('sian.filters.all_campaigns') }, ...(campaigns ?? []).map((item) => ({ value: String(item.id), text: item.label }))]}
-                  data-test-subj="sian-filter-campaign" />
-              </EuiFormRow>
-            </EuiFlexItem>
-            <EuiFlexItem grow={false}>
-              <EuiFormRow label={t('sian.filters.due')} display="rowCompressed">
-                <EuiSelect compressed value={params.get('due') ?? ''} onChange={(event) => setParam('due', event.target.value)}
-                  options={DUE_FILTERS.map((value) => ({ value, text: t(`sian.filters.due_${value || 'any'}`) }))} data-test-subj="sian-filter-due" />
-              </EuiFormRow>
-            </EuiFlexItem>
-            <EuiFlexItem css={{ minWidth: 220 }}>
-              <EuiFormRow label={t('sian.filters.customer')} display="rowCompressed" fullWidth>
-                <CustomerComboBox compressed value={params.get('customer_id') ?? ''} onChange={(value) => setParam('customer_id', value ? String(value) : '')}
-                  data-test-subj="sian-filter-customer" />
-              </EuiFormRow>
-            </EuiFlexItem>
-            <EuiFlexItem grow={false}>
-              <EuiSwitch compressed label={t('sian.filters.heads')} checked={params.get('heads') === 'true'}
-                onChange={(event) => setParam('heads', event.target.checked ? 'true' : '')} data-test-subj="sian-filter-heads" />
-            </EuiFlexItem>
-          </EuiFlexGroup>
-          <EuiSpacer size="m" />
-        </>
+        <Group gap="sm" wrap="wrap" align="flex-end">
+          <NativeSelect label={t('sian.filters.status')} value={params.get('status') ?? ''} onChange={(event) => setParam('status', event.currentTarget.value)}
+            data={[{ value: '', label: t('sian.filters.all_statuses') }, ...STATUSES.map((value) => ({ value, label: t(`sian.statuses.${value}`) }))]}
+            data-test-subj="sian-filter-status" />
+          <NativeSelect label={t('sian.filters.code')} value={params.get('code') ?? ''} onChange={(event) => setParam('code', event.currentTarget.value)}
+            data={[{ value: '', label: t('sian.filters.all_codes') }, ...codeOptions]} data-test-subj="sian-filter-code" />
+          <NativeSelect label={t('sian.filters.campaign')} value={params.get('campaign') ?? ''} onChange={(event) => setParam('campaign', event.currentTarget.value)}
+            data={[{ value: '', label: t('sian.filters.all_campaigns') }, ...(campaigns ?? []).map((item) => ({ value: String(item.id), label: item.label }))]}
+            data-test-subj="sian-filter-campaign" />
+          <NativeSelect label={t('sian.filters.due')} value={params.get('due') ?? ''} onChange={(event) => setParam('due', event.currentTarget.value)}
+            data={DUE_FILTERS.map((value) => ({ value, label: t(`sian.filters.due_${value || 'any'}`) }))} data-test-subj="sian-filter-due" />
+          <Box miw={220} flex={1}>
+            <CustomerPicker label={t('sian.filters.customer')} value={params.get('customer_id') ?? ''}
+              onChange={(value) => setParam('customer_id', value ? String(value) : '')} data-test-subj="sian-filter-customer" />
+          </Box>
+          <Switch label={t('sian.filters.heads')} checked={params.get('heads') === 'true'} mb={8}
+            onChange={(event) => setParam('heads', event.currentTarget.checked ? 'true' : '')} data-test-subj="sian-filter-heads" />
+        </Group>
       )}
 
       {(ticket || submission || (customer && tab !== 'all')) && (
-        <>
-          <EuiFlexGroup gutterSize="xs" responsive={false} wrap>
-            {ticket && (
-              <EuiFlexItem grow={false}>
-                <EuiBadge color="primary" iconType="cross" iconSide="right" iconOnClick={() => setParam('ticket_id', '')}
-                  iconOnClickAriaLabel={t('sian.filters.clear')} data-test-subj="sian-filter-ticket">{t('sian.filters.ticket', { id: ticket })}</EuiBadge>
-              </EuiFlexItem>
-            )}
-            {customer && tab !== 'all' && (
-              <EuiFlexItem grow={false}>
-                <EuiBadge color="primary" iconType="cross" iconSide="right" iconOnClick={() => setParam('customer_id', '')}
-                  iconOnClickAriaLabel={t('sian.filters.clear')} data-test-subj="sian-filter-customer-badge">{t('sian.filters.customer_id', { id: customer })}</EuiBadge>
-              </EuiFlexItem>
-            )}
-            {submission && tab === 'all' && (
-              <EuiFlexItem grow={false}>
-                <EuiBadge color="primary" iconType="cross" iconSide="right" iconOnClick={() => setParam('submission_id', '')}
-                  iconOnClickAriaLabel={t('sian.filters.clear')} data-test-subj="sian-filter-submission">{t('sian.filters.submission', { id: submission })}</EuiBadge>
-              </EuiFlexItem>
-            )}
-          </EuiFlexGroup>
-          <EuiSpacer size="s" />
-        </>
+        <Group gap="xs" wrap="wrap">
+          {ticket && scopeBadge('sian-filter-ticket', t('sian.filters.ticket', { id: ticket }), 'ticket_id')}
+          {customer && tab !== 'all' && scopeBadge('sian-filter-customer-badge', t('sian.filters.customer_id', { id: customer }), 'customer_id')}
+          {submission && tab === 'all' && scopeBadge('sian-filter-submission', t('sian.filters.submission', { id: submission }), 'submission_id')}
+        </Group>
       )}
 
       {bulk.length > 0 && (
-        <>
-          <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false} wrap>
-            <EuiFlexItem grow={false}>
-              <EuiText size="s" data-test-subj="sian-selected-count"><p>{t('sian.selected', { count: selected.length })}</p></EuiText>
-            </EuiFlexItem>
-            {bulk.includes('check') && (
-              <EuiFlexItem grow={false}>
-                <OnlineOnly showReason={false}>
-                  <EuiButton size="s" iconType="check" css={target} isLoading={checking} isDisabled={checkable.length === 0 || checking} onClick={runCheck} data-test-subj="sian-check">
-                    {t('sian.actions.check')}
-                  </EuiButton>
-                </OnlineOnly>
-              </EuiFlexItem>
-            )}
-            {bulk.includes('confirm') && canConfirm && (
-              <EuiFlexItem grow={false}>
-                <OnlineOnly showReason={false}>
-                  <EuiButton size="s" fill iconType="checkInCircleFilled" css={target} isDisabled={confirmable.length === 0} onClick={() => setConfirming(confirmable)} data-test-subj="sian-confirm">
-                    {t('sian.actions.confirm_selected', { count: confirmable.length })}
-                  </EuiButton>
-                </OnlineOnly>
-              </EuiFlexItem>
-            )}
-            {bulk.includes('export') && canConfirm && (
-              <EuiFlexItem grow={false}>
-                <OnlineOnly showReason={false}>
-                  <EuiButton size="s" fill={tab === 'confirmed'} iconType="exportAction" css={target} isLoading={exporting} isDisabled={exportable.length === 0 || exporting} onClick={runExport} data-test-subj="sian-export">
-                    {t('sian.actions.export_selected', { count: exportable.length })}
-                  </EuiButton>
-                </OnlineOnly>
-              </EuiFlexItem>
-            )}
-            {!canConfirm && (
-              <EuiFlexItem grow={false}>
-                <EuiText size="xs" color="subdued" data-test-subj="sian-confirm-not-allowed"><p>{t('sian.confirm_not_allowed')}</p></EuiText>
-              </EuiFlexItem>
-            )}
-          </EuiFlexGroup>
-          <EuiSpacer size="s" />
-        </>
+        <Group gap="sm" wrap="wrap">
+          <Text size="sm" data-test-subj="sian-selected-count">{t('sian.selected', { count: selected.length })}</Text>
+          {bulk.includes('check') && (
+            <OnlineOnly showReason={false}>
+              <Button variant="default" leftSection={<IconCheck size={16} />} loading={checking} disabled={checkable.length === 0 || checking} onClick={runCheck} data-test-subj="sian-check">
+                {t('sian.actions.check')}
+              </Button>
+            </OnlineOnly>
+          )}
+          {bulk.includes('confirm') && canConfirm && (
+            <OnlineOnly showReason={false}>
+              <Button leftSection={<IconCircleCheckFilled size={16} />} disabled={confirmable.length === 0} onClick={() => setConfirming(confirmable)} data-test-subj="sian-confirm">
+                {t('sian.actions.confirm_selected', { count: confirmable.length })}
+              </Button>
+            </OnlineOnly>
+          )}
+          {bulk.includes('export') && canConfirm && (
+            <OnlineOnly showReason={false}>
+              <Button variant={tab === 'confirmed' ? 'filled' : 'default'} leftSection={<IconFileExport size={16} />} loading={exporting}
+                disabled={exportable.length === 0 || exporting} onClick={() => setAskExport(true)} data-test-subj="sian-export">
+                {t('sian.actions.export_selected', { count: exportable.length })}
+              </Button>
+            </OnlineOnly>
+          )}
+          {!canConfirm && <Text size="xs" c="dimmed" data-test-subj="sian-confirm-not-allowed">{t('sian.confirm_not_allowed')}</Text>}
+        </Group>
       )}
 
       {exportProblem && (
-        <>
-          <EuiCallOut color="danger" iconType="error" title={exportProblem.message} data-test-subj="sian-export-failures">
-            {exportProblem.failures.length > 0 && (
-              <ul>
-                {exportProblem.failures.map((failure) => (
-                  <li key={failure.id}>#{failure.id}: {(failure.checks ?? []).filter((result) => !result.passed).map((result) => checkLabel(t, result.code)).join(', ')}</li>
-                ))}
-              </ul>
-            )}
-            {exportProblem.ids.length > 0 && <p>{exportProblem.ids.map((id) => `#${id}`).join(', ')}</p>}
-          </EuiCallOut>
-          <EuiSpacer size="s" />
-        </>
+        <ErrorAlert error={exportProblem.message} data-test-subj="sian-export-failures">
+          {exportProblem.failures.length > 0 && (
+            <Stack gap="xs" mt={4}>
+              {exportProblem.failures.map((failure) => (
+                <ExportFailure key={failure.id} failure={failure} line={exportProblem.lines.find((item) => item.id === failure.id)}
+                  onOpen={() => onOpen(failure.id)} onOpenQueue={() => navigate(QUEUE_PATH)} />
+              ))}
+            </Stack>
+          )}
+          {exportProblem.ids.length > 0 && <Text size="sm">{exportProblem.ids.map((id) => `#${id}`).join(', ')}</Text>}
+        </ErrorAlert>
       )}
 
       {error && (
-        <>
-          <EuiCallOut color="danger" iconType="error" title={error} data-test-subj="sian-load-error">
-            <EuiButton size="s" color="danger" onClick={() => load()} data-test-subj="sian-retry">{t('sian.retry')}</EuiButton>
-          </EuiCallOut>
-          <EuiSpacer size="s" />
-        </>
+        <ErrorAlert error={error} data-test-subj="sian-load-error">
+          <Button size="xs" variant="outline" color="red" mt="xs" onClick={() => load()} data-test-subj="sian-retry">{t('sian.retry')}</Button>
+        </ErrorAlert>
       )}
 
       <SianOperationsTable
@@ -374,10 +335,23 @@ export default function SianOperationsTab({ tab, user, policy, codes, campaigns,
         noItemsMessage={error
           ? t('sian.load_failed')
           : loading && !data ? t('sian.loading') : (
-            <EuiEmptyPrompt iconType="documents" titleSize="xs" title={<h3>{t(`sian.empty.${tab}`)}</h3>} data-test-subj="sian-empty" />
+            <EmptyState compact icon={<IconFiles size={28} stroke={1.5} aria-hidden />} title={t(`sian.empty.${tab}`)} data-test-subj="sian-empty" />
           )}
       />
 
+      {askExport && (
+        <ConfirmModal
+          title={t('sian.export.confirm_title')}
+          confirmLabel={t('sian.actions.export')}
+          onClose={() => setAskExport(false)}
+          onConfirm={() => {
+            setAskExport(false)
+            runExport()
+          }}
+        >
+          {t('sian.export.confirm_text', { count: exportable.length })}
+        </ConfirmModal>
+      )}
       {confirming && (
         <SianConfirmModal
           lines={confirming}
@@ -393,12 +367,11 @@ export default function SianOperationsTab({ tab, user, policy, codes, campaigns,
           onDone={(counts) => {
             setConfirming(null)
             setSelectedIds(new Set())
-            addToast({ title: t('sian.confirm.done', { confirmed: counts.confirmed, awaiting: counts.awaiting_second }), color: 'success' })
+            notify.success(t('sian.confirm.done', { confirmed: counts.confirmed, awaiting: counts.awaiting_second }))
             load()
           }}
         />
       )}
-      {dialog}
-    </>
+    </Stack>
   )
 }

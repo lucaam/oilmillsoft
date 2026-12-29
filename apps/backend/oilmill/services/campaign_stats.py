@@ -1,28 +1,8 @@
-"""Campaign statistics (F7, docs/specs/fase-2-funzioni-competitor.md §4): KPIs of the SIAN
-campaigns (1 July - 30 June, Europe/Rome) and their comparison, also "at the same date", the
-daily series and the tables per customer, zone and cultivar. Read-only.
+"""Statistics of the SIAN campaigns (1 July - 30 June, Europe/Rome): KPIs and their comparison, also at the same
+date, the daily series, the tables per customer, zone and cultivar. Read-only, a few SQL queries per endpoint.
 
-Counting rules
-- **Olives delivered** (kg, deliveries, customers, members' share): validated weighings by
-  ``Weighing.occurred_at``, in the datetime range [first day 00:00, last day + 1 00:00) of
-  Europe/Rome (never ``__date``: the ``occurred_at`` index stays usable).
-- **Milling, oil, yield, molenda**: partite counted in the campaign of their *milling date*,
-  ``MillingBatch.completed_at`` in local time (the operation date the operator sends when the
-  partita is completed), not ``QueueTicket.campaign``: a ticket takes the current campaign
-  when it is created, while the oil belongs to the campaign it was milled in
-  (docs/specs/amministrazione-sian.md §6). A partita not completed yet is not milled.
-- **Yield %**: Σ oil kg / Σ olive kg of the partite with oil recorded (weighted, 2 decimals).
-  Per cultivar and per origin comune only the partite of one cultivar (one comune) count; the
-  others are "blend" (cultivar) or left out of the yield (origin).
-- **Revenue**: ``analytics.revenue_by_customer`` over the campaign's days, the same figures as
-  the revenue page (with the partita lines of F3 when present).
-- **"At the same date"** (``as_of`` = month and day): each campaign stops at that day of its
-  own year. Without it a campaign runs to its end (the current one has no data after today).
-- **Delta %**: (value - previous) / previous x 100, null when the previous value is 0 or none.
-
-Every aggregate is computed in SQL with conditional sums (a few queries per endpoint, never
-one per row). Decimals leave as strings; customer rows carry number and name only (STAFF).
-"""
+Olives count by the validated weighing's time, milling and oil by the completion of the milling (not by the
+ticket's campaign); the yield is Σ oil kg / Σ olive kg of the partite with oil; revenue is services.analytics'."""
 
 import re
 from dataclasses import dataclass
@@ -36,10 +16,10 @@ from django.utils import timezone
 from ..istat_data import ISTAT_COMMUNES, ITALIAN_PROVINCES
 from ..models import AppConfiguration, Campaign, MillingBatch, Weighing, WeighingParcel
 from .analytics import revenue_by_customer
+from .common import CENT
 from .pricing import PriceCatalog
 
 GRAM = Decimal("0.001")
-CENT = Decimal("0.01")
 ZERO = Decimal("0")
 
 ZONE_KINDS = ("customer_comune", "customer_province", "origin_comune")
@@ -56,9 +36,10 @@ _AS_OF = re.compile(r"^(\d{2})-(\d{2})$")
 class StatsError(ValueError):
     """A bad query (400): ``code`` is stable for the client."""
 
-    def __init__(self, message, code="invalid"):
+    def __init__(self, message, code="invalid", field=None):
         super().__init__(message)
         self.code = code
+        self.field = field
 
 
 def _q(value, quantum) -> str:
@@ -96,12 +77,12 @@ def parse_as_of(text):
         return today.month, today.day
     match = _AS_OF.match(text)
     if not match:
-        raise StatsError("as_of deve essere nel formato MM-GG.", "invalid_as_of")
+        raise StatsError("La data di confronto è nel formato MM-GG.", "invalid_as_of", "as_of")
     month, day = int(match.group(1)), int(match.group(2))
     try:
         date(2024, month, day)  # a leap year: 02-29 is a valid day of some years
     except ValueError:
-        raise StatsError("as_of non è una data valida.", "invalid_as_of") from None
+        raise StatsError("La data di confronto non è una data valida.", "invalid_as_of", "as_of") from None
     return month, day
 
 
@@ -342,7 +323,7 @@ def _sort_key(order):
     descending = order.startswith("-")
     field = order.lstrip("-")
     if field not in CUSTOMER_ORDERS:
-        raise StatsError(f"order deve essere uno di: {', '.join(CUSTOMER_ORDERS)} (con - per decrescente).", "invalid_order")
+        raise StatsError(f"L'ordinamento è uno di: {', '.join(CUSTOMER_ORDERS)} (con - per decrescente).", "invalid_order", "order")
     return field, descending
 
 
@@ -524,7 +505,7 @@ def zones(campaign, by="customer_comune", *, as_of=None):
     that zone. Zones: the customer's comune or province, or the origin comune of the delivery
     (its first parcel). No value: the row with ``code`` null ("not indicated")."""
     if by not in ZONE_KINDS:
-        raise StatsError(f"by deve essere uno di: {', '.join(ZONE_KINDS)}.", "invalid_zone")
+        raise StatsError(f"Il raggruppamento è uno di: {', '.join(ZONE_KINDS)}.", "invalid_zone", "by")
     item = window(campaign, as_of)
     if by == "origin_comune":
         key_expression = _first_parcel_comune()

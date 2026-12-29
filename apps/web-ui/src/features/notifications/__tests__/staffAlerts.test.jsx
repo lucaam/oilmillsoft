@@ -1,11 +1,6 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { EuiProvider } from '@elastic/eui'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-
-const toasts = []
-vi.mock('../../../notifications/NotificationProvider', () => ({
-  useNotificationContext: () => ({ addToast: (toast) => toasts.push(toast) }),
-}))
+import { renderUi } from '../../../test/renderUi'
 
 import PaymentReminderAction from '../PaymentReminderAction'
 import StaffAlertsPolicyPanel from '../StaffAlertsPolicyPanel'
@@ -17,11 +12,12 @@ import { can } from '../../../capabilities'
 import { ConnectivityProvider } from '../../../offline/ConnectivityProvider'
 import { resetNetworkForTests } from '../../../offline/network'
 
-// WP-NOT (amministrazione-sian-pacchetti.md §7.3, §7.5): the manual payment reminder, the
-// `notifications` policy panel and the office's toast texts.
+// The manual payment reminder, the `notifications` policy panel and the office's toast texts.
 const office = { id: 3, role: 'office' }
 const admin = { id: 1, role: 'admin' }
-const wrap = (node) => render(<EuiProvider colorMode="light">{node}</EuiProvider>)
+const wrap = (node) => renderUi(node)
+// a channel of the reminder modal, by its label (a checkbox of any library)
+const channel = (label) => within(screen.getByTestId('reminder-modal')).getByLabelText(label)
 const json = (data, status = 200) => ({ ok: status < 400, status, headers: new Headers(), json: async () => data })
 const credit = { id: 4, customer_id: 7, residual: '228.52' }
 
@@ -56,7 +52,6 @@ const ACCEPTED = {
 }
 
 afterEach(() => {
-  toasts.length = 0
   vi.unstubAllGlobals()
 })
 
@@ -65,15 +60,32 @@ describe('PaymentReminderAction', () => {
     vi.stubGlobal('fetch', vi.fn())
     const { container, rerender } = wrap(<PaymentReminderAction credits={[credit]} user={{ role: 'tablet' }} />)
     expect(container).toBeEmptyDOMElement()
-    rerender(<EuiProvider colorMode="light"><PaymentReminderAction credits={[]} user={office} /></EuiProvider>)
+    rerender(<PaymentReminderAction credits={[]} user={office} />)
     expect(container).toBeEmptyDOMElement()
-    rerender(<EuiProvider colorMode="light"><PaymentReminderAction credits={[credit]} user={office} /></EuiProvider>)
+    rerender(<PaymentReminderAction credits={[credit]} user={office} />)
     expect(screen.getByTestId('reminder-open')).toBeInTheDocument()
-    rerender(<EuiProvider colorMode="light"><PaymentReminderAction credits={[credit, { id: 5 }]} user={office} /></EuiProvider>)
+    // the open credits of one customer (its row, its account): one summary, not the bulk send
+    rerender(<PaymentReminderAction credits={[credit, { id: 5, customer_id: 7 }]} user={office} />)
+    expect(screen.getByTestId('reminder-open')).toHaveTextContent(/^Invia riepilogo$/)
+    expect(screen.queryByTestId('reminder-bulk')).toBeNull()
+    // credits of several customers are a selection
+    rerender(<PaymentReminderAction credits={[credit, { id: 5, customer_id: 8 }]} user={office} />)
     expect(screen.getByTestId('reminder-bulk')).toHaveTextContent('(2)')
-    rerender(<EuiProvider colorMode="light"><PaymentReminderAction credits={[]} bulk user={office} /></EuiProvider>)
+    rerender(<PaymentReminderAction credits={[]} bulk user={office} />)
     expect(screen.getByTestId('reminder-bulk')).toBeDisabled()
     expect(fetch).not.toHaveBeenCalled()
+  })
+
+  it("reminds the customer of all of its open credits from its row, in one summary", async () => {
+    const calls = routes({ 'POST /credits/remind/preview/': PREVIEW, 'POST /credits/remind/': () => json(ACCEPTED, 202) })
+    wrap(<PaymentReminderAction credits={[credit, { id: 5, customer_id: 7, residual: '30.00' }]} user={office} />)
+    fireEvent.click(screen.getByTestId('reminder-open'))
+    const modal = await screen.findByTestId('reminder-modal')
+    expect(modal).toHaveTextContent('Riepilogo di pagamento al cliente')
+    await screen.findByTestId('reminder-preview-body')
+    fireEvent.click(screen.getByTestId('reminder-send'))
+    await screen.findByTestId('reminder-results')
+    expect(calls.find((call) => call.path === '/credits/remind/').body).toEqual({ credit_ids: [4, 5], channels: ['email'] })
   })
 
   it('previews the neutral subject with the last payment, then sends with an Idempotency-Key', async () => {
@@ -114,7 +126,7 @@ describe('PaymentReminderAction', () => {
     const results = await screen.findByTestId('reminder-results')
     expect(results).toHaveAttribute('data-state', 'none')
     expect(results).toHaveTextContent('Nessun riepilogo inviato')
-    expect(screen.getByTestId('reminder-result-channel_disabled')).toHaveTextContent('Canale non abilitato in Amministrazione: 1')
+    expect(screen.getByTestId('reminder-result-channel_disabled')).toHaveTextContent('Canale non abilitato in Configurazione: 1')
   })
 
   it('reads a 409 refusal as the outcome (sent too recently), not as a broken request', async () => {
@@ -133,6 +145,43 @@ describe('PaymentReminderAction', () => {
     expect(await screen.findByTestId('reminder-preview-warning-reminder_too_soon')).toHaveTextContent('di recente')
     fireEvent.click(screen.getByTestId('reminder-send'))
     expect(await screen.findByTestId('reminder-result-reminder_too_soon')).toHaveTextContent(': 1')
+    expect(screen.queryByTestId('reminder-error')).toBeNull()
+    expect(onSent).toHaveBeenCalledTimes(1)
+  })
+
+  it("reads the customer's objection (409 reminders_opt_out) as the outcome, with its reason", async () => {
+    routes({
+      'POST /credits/remind/preview/': PREVIEW,
+      'POST /credits/remind/': () => json({ detail: 'Il cliente si è opposto ai riepiloghi di pagamento.', code: 'reminders_opt_out' }, 409),
+    })
+    const onSent = vi.fn()
+    wrap(<PaymentReminderAction credits={[credit]} user={office} onSent={onSent} />)
+    fireEvent.click(screen.getByTestId('reminder-open'))
+    await screen.findByTestId('reminder-preview-body')
+    fireEvent.click(screen.getByTestId('reminder-send'))
+    expect(await screen.findByTestId('reminder-results')).toHaveAttribute('data-state', 'none')
+    expect(screen.getByTestId('reminder-result-reminders_opt_out')).toHaveTextContent('Il cliente si è opposto ai riepiloghi di pagamento: 1')
+    expect(screen.queryByTestId('reminder-error')).toBeNull()
+    expect(onSent).toHaveBeenCalledTimes(1)
+  })
+
+  it('says in words that the advances already cover the debt, in the preview and as the outcome (409 advances_cover_the_debt)', async () => {
+    const refused = { credit_id: 4, ticket_id: 12, ok: false, code: 'advances_cover_the_debt', channels: {} }
+    routes({
+      'POST /credits/remind/preview/': { ...PREVIEW, warnings: [{ code: 'advances_cover_the_debt' }] },
+      'POST /credits/remind/': () => json({
+        detail: 'Gli acconti del cliente coprono il debito: imputali invece di inviare il riepilogo.', code: 'advances_cover_the_debt',
+        results: [refused], summary: { credits: 1, reminded: 0, refused: 1, queued: 0, skipped: 0, by_reason: { advances_cover_the_debt: 1 } },
+      }, 409),
+    })
+    const onSent = vi.fn()
+    wrap(<PaymentReminderAction credits={[credit]} user={office} onSent={onSent} />)
+    fireEvent.click(screen.getByTestId('reminder-open'))
+    expect(await screen.findByTestId('reminder-preview-warning-advances_cover_the_debt'))
+      .toHaveTextContent('Gli acconti del cliente coprono il debito: imputali alle partite invece di inviare il riepilogo')
+    fireEvent.click(screen.getByTestId('reminder-send'))
+    expect(await screen.findByTestId('reminder-results')).toHaveAttribute('data-state', 'none')
+    expect(screen.getByTestId('reminder-result-advances_cover_the_debt')).toHaveTextContent('coprono il debito: imputali alle partite invece di inviare il riepilogo: 1')
     expect(screen.queryByTestId('reminder-error')).toBeNull()
     expect(onSent).toHaveBeenCalledTimes(1)
   })
@@ -159,10 +208,10 @@ describe('PaymentReminderAction', () => {
     expect(preview).toHaveAttribute('data-code', 'no_template')
     expect(preview).toHaveTextContent('Nessun template attivo')
 
-    fireEvent.click(screen.getByTestId('reminder-channel-email')) // no channel left
+    fireEvent.click(channel('Email')) // no channel left
     expect(screen.getByTestId('reminder-send')).toBeDisabled()
     expect(screen.queryByTestId('reminder-preview')).toBeNull()
-    fireEvent.click(screen.getByTestId('reminder-channel-sms'))
+    fireEvent.click(channel('SMS'))
     await waitFor(() => expect(calls.at(-1).body).toEqual({ credit_id: 4, channel: 'sms' }))
   })
 
@@ -171,7 +220,7 @@ describe('PaymentReminderAction', () => {
     wrap(<PaymentReminderAction credits={[credit, { id: 5, customer_id: 8 }]} user={office} />)
     fireEvent.click(screen.getByTestId('reminder-bulk'))
     await screen.findByTestId('reminder-preview-body')
-    fireEvent.click(screen.getByTestId('reminder-channel-sms'))
+    fireEvent.click(channel('SMS'))
     expect(screen.getByTestId('reminder-preview-channel')).toBeInTheDocument()
     fireEvent.click(screen.getByTestId('reminder-send'))
     const results = await screen.findByTestId('reminder-results')
@@ -217,7 +266,7 @@ describe('StaffAlertsPolicyPanel', () => {
     const interval = await screen.findByTestId('policy-notify-interval')
     expect(screen.getByTestId('policy-notify-save')).toBeDisabled()
     fireEvent.change(interval, { target: { value: '10' } })
-    fireEvent.click(screen.getByTestId('policy-notify-push'))
+    fireEvent.click(screen.getByLabelText("Notifiche push degli eventi dell'ufficio"))
     fireEvent.click(screen.getByTestId('policy-notify-save'))
     await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1))
     expect(calls.find((call) => call.method === 'PATCH').body).toEqual({ reminder_min_interval_days: 10, push_staff_events: true })
@@ -238,7 +287,7 @@ describe('StaffAlertsPolicyPanel', () => {
     expect(screen.getByTestId('policy-notify-save')).toBeDisabled()
     expect(screen.getByText('Un numero intero di giorni tra 1 e 365.')).toBeInTheDocument()
     fireEvent.change(interval, { target: { value: '7' } })
-    fireEvent.click(screen.getByTestId('policy-notify-digest'))
+    fireEvent.click(screen.getByLabelText('Riepilogo del mattino (7:30)'))
     fireEvent.click(screen.getByTestId('policy-notify-save'))
     expect(await screen.findByText('Vero o falso.')).toBeInTheDocument()
     expect(screen.getByTestId('policy-notify-save-error')).toBeInTheDocument()
@@ -253,7 +302,7 @@ describe('StaffAlertsPolicyPanel', () => {
     const calls = routes({ 'GET /admin-policy/notifications/': POLICY })
     vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
     resetNetworkForTests()
-    render(<EuiProvider colorMode="light"><ConnectivityProvider user={admin}><StaffAlertsPolicyPanel user={admin} onSaved={vi.fn()} /></ConnectivityProvider></EuiProvider>)
+    renderUi(<ConnectivityProvider user={admin}><StaffAlertsPolicyPanel user={admin} onSaved={vi.fn()} /></ConnectivityProvider>)
     const interval = await screen.findByTestId('policy-notify-interval')
     fireEvent.change(interval, { target: { value: '10' } })
     expect(screen.getByTestId('policy-notify-save')).toBeDisabled()
@@ -269,7 +318,7 @@ describe('StaffAlertsPolicyPanel', () => {
     const { container, rerender } = wrap(<StaffAlertsPolicyPanel user={admin} onSaved={vi.fn()} />)
     expect(await screen.findByTestId('policy-notify-error')).toBeInTheDocument()
     expect(screen.getByTestId('policy-notify-retry')).toBeInTheDocument()
-    rerender(<EuiProvider colorMode="light"><StaffAlertsPolicyPanel user={{ role: 'tablet' }} onSaved={vi.fn()} /></EuiProvider>)
+    rerender(<StaffAlertsPolicyPanel user={{ role: 'tablet' }} onSaved={vi.fn()} />)
     expect(container).toBeEmptyDOMElement()
   })
 })
@@ -314,8 +363,7 @@ describe('staffEvents', () => {
       .toEqual({ event: 'portal.locked', weighing_id: 59, status: 'locked' })
   })
 
-  // the SIAN registry is ADM-4's page: its route `sian_registry` comes with the wave F
-  // foundations (amministrazione-sian-pacchetti.md §2 F0), and the SIAN deadlines lead there
+  // the SIAN deadlines lead to the route of the SIAN registry
   it('links the SIAN deadlines to the route of the SIAN registry', () => {
     const registry = ROUTES.find((route) => route.id === 'sian_registry')
     expect(registry?.path).toBe('/sian_registry')
@@ -337,7 +385,7 @@ describe('staffEvents', () => {
     const { unmount } = wrap(<StaffAlertSummary user={office} onOpenLink={onOpenLink} />)
     const badge = await screen.findByTestId('staff-alert-count-sian_due')
     await waitFor(() => expect(badge).toHaveAttribute('data-count', '2'))
-    // EuiBadge with onClick is a button itself (or holds one)
+    // the badge is a button itself, or holds one
     fireEvent.click(badge.tagName === 'BUTTON' ? badge : within(badge).getByRole('button'))
     expect(onOpenLink).toHaveBeenCalledWith({ path: '/sian_registry' })
     unmount()

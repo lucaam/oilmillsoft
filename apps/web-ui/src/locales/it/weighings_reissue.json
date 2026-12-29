@@ -1,0 +1,8 @@
+{
+  "weighings_reissue": {
+    "action": "Rigenera link pubblico",
+    "description": "Nuovo QR: il vecchio smette di funzionare e il PIN viene cancellato. Ristampa la copia per il cliente per darne uno nuovo.",
+    "done": "Link pubblico rigenerato",
+    "error": "Impossibile rigenerare il link pubblico"
+  }
+}

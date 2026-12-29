@@ -1,4 +1,4 @@
-// Pure helpers of the "oil ready" notices (docs/specs/fase-2-funzioni-competitor.md F8).
+// Pure helpers of the customer notices.
 
 // The placeholders of the "oil ready" notices (services.notices.PLACEHOLDERS_BY_EVENT
 // ["oil_ready"]), in the badge order.
@@ -7,10 +7,10 @@ export const PLACEHOLDERS = Object.freeze([
   'oil_kg', 'oil_liters', 'yield_percent', 'completed_at', 'portal_url',
 ])
 // The placeholders each event fills in (services.notices.PLACEHOLDERS_BY_EVENT): the payment
-// reminders (WP-NOT) have the partita's residual and due date and the customer's open total,
-// and the ways to pay (review D1: without cash when the open total reaches the cash limit).
-// The booking's service messages (WH-B, services.booking_notices) have the booking's code, slot,
-// line and kilos, and the verification code for its own message: never a name or a link.
+// reminders have the partita's residual and due date, the customer's open total net of its
+// advances and the ways to pay (without cash when the open total reaches the cash limit). The
+// booking's messages have the booking's code, slot, line and kilos, and the verification code
+// for its own message: never a name or a link.
 const BOOKING_PLACEHOLDERS = Object.freeze(['mill_name', 'booking_code', 'slot_date', 'slot_time', 'line_name', 'estimated_kg'])
 export const PLACEHOLDERS_BY_EVENT = Object.freeze({
   oil_ready: PLACEHOLDERS,
@@ -60,9 +60,9 @@ export function latestNotice(notifications) {
   return (notifications || [])[0] ?? null
 }
 
-// EuiBadge color of a notice status.
+// The StatusBadge tone of a notice status.
 export function statusColor(status) {
-  return { queued: 'primary', sent: 'success', failed: 'danger', skipped: 'warning' }[status] ?? 'hollow'
+  return { queued: 'info', sent: 'success', failed: 'danger', skipped: 'warning' }[status] ?? 'neutral'
 }
 
 // The i18n key of a reason or error code (`notices.reason.<code>`), with the generic one when

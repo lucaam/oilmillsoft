@@ -1,12 +1,22 @@
-import { act, fireEvent, render, screen, within } from '@testing-library/react'
-import { EuiProvider } from '@elastic/eui'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import UiProvider from '../../ui/UiProvider'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import undoStore from '../../lib/undoStore'
 import { writeTouchMode } from '../../hooks/useLayoutMode'
+import { PUSH_PROMPT_DELAY_MS } from '../../features/pwa/PushPrompt'
+import { ENABLED, pushBrowser, server } from '../../features/pwa/__tests__/pushBrowser'
+import { registerPwa, resetUpdateForTests } from '../../pwa/register'
 
 vi.mock('../../notifications/NotificationProvider', () => ({
   useNotificationContext: () => ({ addToast: vi.fn() }),
+}))
+const serviceWorker = vi.hoisted(() => ({ options: null }))
+vi.mock('virtual:pwa-register', () => ({
+  registerSW: (options) => {
+    serviceWorker.options = options
+    return async () => {}
+  },
 }))
 
 import FullscreenLayout from '../FullscreenLayout'
@@ -18,7 +28,7 @@ const initialWidth = window.innerWidth
 // home, a key pad with the role's other pages, and the logout.
 function renderAt(path, user, onLogout = vi.fn()) {
   render(
-    <EuiProvider colorMode="light">
+    <UiProvider env="test">
       <MemoryRouter initialEntries={[path]}>
         <Routes>
           <Route element={<FullscreenLayout branding={{ mill_name: 'Frantoio', mill_logo_url: '' }} landingPath="/tablet_customers" user={user} onLogout={onLogout} />}>
@@ -27,7 +37,7 @@ function renderAt(path, user, onLogout = vi.fn()) {
           </Route>
         </Routes>
       </MemoryRouter>
-    </EuiProvider>,
+    </UiProvider>,
   )
   return onLogout
 }
@@ -43,11 +53,11 @@ describe('FullscreenLayout', () => {
     setWidth(1280)
     renderAt('/tablet_customers', { role: 'forklift' })
     expect(screen.getByText('vista tablet')).toBeInTheDocument()
-    expect(screen.getByText('Vista Tablet')).toBeInTheDocument() // nav.tablet_customers in the header
+    expect(screen.getByText('Vista tablet')).toBeInTheDocument() // nav.tablet_customers in the header
 
     fireEvent.click(screen.getByTestId('fullscreen-nav-menu'))
     const keypad = screen.getByTestId('fullscreen-nav-keypad')
-    expect(within(keypad).getByTestId('fullscreen-nav-weighings')).toHaveClass('euiKeyPadMenuItem')
+    expect(within(keypad).getByTestId('fullscreen-nav-weighings')).toHaveAttribute('href', '/weighings')
     expect(screen.queryByTestId('fullscreen-nav-tablet_customers')).not.toBeInTheDocument()
     expect(screen.queryByTestId('fullscreen-nav-queue')).not.toBeInTheDocument() // not the forklift's
     expect(screen.queryByTestId('fullscreen-nav-price_list')).not.toBeInTheDocument()
@@ -55,6 +65,15 @@ describe('FullscreenLayout', () => {
 
     fireEvent.click(screen.getByTestId('fullscreen-nav-weighings'))
     expect(screen.getByText('pesate')).toBeInTheDocument()
+  })
+
+  it('renders the page in its one main landmark, which carries the header height', () => {
+    setWidth(1280)
+    renderAt('/tablet_customers', { role: 'forklift' })
+    const main = screen.getByRole('main')
+    expect(screen.getAllByRole('main')).toHaveLength(1)
+    expect(within(main).getByText('vista tablet')).toBeInTheDocument()
+    expect(main.style.getPropertyValue('--app-header-height')).toBe('56px')
   })
 
   it('logs out from the header', () => {
@@ -86,12 +105,41 @@ describe('FullscreenLayout', () => {
     expect(onLogout).toHaveBeenCalledTimes(1)
   })
 
-  it('in touch mode makes the header buttons 48 px', () => {
+  it('in touch mode gives the header buttons the touch size of the theme (50 px; measured by the E2E)', () => {
     setWidth(1280)
     act(() => writeTouchMode('on'))
     renderAt('/tablet_customers', { role: 'forklift' })
     for (const subj of ['fullscreen-back', 'fullscreen-home', 'fullscreen-nav-menu', 'fullscreen-logout', 'undo-button']) {
-      expect(window.getComputedStyle(screen.getByTestId(subj)).minHeight).toBe('48px')
+      expect(screen.getByTestId(subj).style.getPropertyValue('--button-height'), subj).toBe('var(--button-height-lg)')
+    }
+  })
+
+  // the forklift lands on this view: no shell, so the update and the push prompt live here too
+  it('shows the forklift a waiting version and the push prompt, once', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      setWidth(1280)
+      pushBrowser()
+      server(ENABLED)
+      registerPwa()
+      act(() => serviceWorker.options.onNeedRefresh())
+      const forklift = { id: 7, username: 'e2e.forklift', role: 'forklift' }
+      renderAt('/tablet_customers', forklift)
+      expect(screen.getByTestId('pwa-update-banner')).toHaveTextContent('Nuova versione disponibile')
+      expect(screen.getByTestId('pwa-update-apply')).toBeEnabled()
+
+      await act(() => vi.advanceTimersByTimeAsync(PUSH_PROMPT_DELAY_MS))
+      fireEvent.click(await screen.findByTestId('pwa-push-prompt-dismiss'))
+      expect(screen.queryByTestId('pwa-push-prompt-dismiss')).not.toBeInTheDocument()
+      cleanup()
+
+      renderAt('/tablet_customers', forklift)
+      await act(() => vi.advanceTimersByTimeAsync(PUSH_PROMPT_DELAY_MS))
+      expect(screen.queryByTestId('pwa-push-prompt-enable')).not.toBeInTheDocument()
+      expect(screen.getByTestId('pwa-update-banner')).toBeInTheDocument()
+    } finally {
+      vi.useRealTimers()
+      resetUpdateForTests()
     }
   })
 })

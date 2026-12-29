@@ -1,0 +1,66 @@
+{
+  "dashboard": {
+    "updated_at": "updated at {{time}}",
+    "stale": "Data from {{time}}, not up to date.",
+    "per_hour": "{{value}}/h",
+    "chart_kg": "kg",
+    "statuses": {
+      "registered": "Registered",
+      "accepted": "Accepted",
+      "queued": "Queued",
+      "milling": "Milling",
+      "completed": "Ready",
+      "collected": "Collected"
+    },
+    "welcome": "Welcome, {{name}}",
+    "period_day": "Day",
+    "period_week": "Week",
+    "period_month": "Month",
+    "weights_heading_day": "Today's weighings",
+    "weights_heading_week": "This week's weighings",
+    "weights_heading_month": "This month's weighings",
+    "stats_total": "Total",
+    "stats_max": "Max",
+    "stats_min": "Min",
+    "stats_count": "Count",
+    "queue_by_status": "Queue by status",
+    "tanks_fill": "Tank fill levels",
+    "storage_tanks": "{{count}} tanks",
+    "prediction_title": "Operational predictions",
+    "prediction_desc": "Estimates computed from the expected times of the Settings.",
+    "next_start": "Next milling start expected in {{minutes}} minutes",
+    "metrics": {
+      "customers": "Customers",
+      "weighings": "Weighings",
+      "queued": "Queued",
+      "olive_today": "Olives today",
+      "oil_produced": "Oil produced",
+      "oil_in_tanks": "Oil in tanks",
+      "active_tanks": "{{count}} active tanks"
+    },
+    "prediction_metrics": {
+      "weighing_to_queue": "Weighing → Queue",
+      "queue_to_milling": "Queue → Milling start",
+      "milling_duration": "Milling duration",
+      "total_cycle": "Average full cycle",
+      "avg_throughput": "Average throughput"
+    },
+    "table": {
+      "queue": "Queue",
+      "customer": "Customer",
+      "estimated_wait": "Estimated wait",
+      "estimated_start": "Estimated start",
+      "estimated_end": "Estimated end",
+      "tank": "Tank",
+      "liters": "Liters"
+    },
+    "devices": {
+      "title": "Devices",
+      "last_seen": "seen {{minutes}} min ago",
+      "never_seen": "never seen",
+      "disabled": "disabled"
+    },
+    "load_failed": "The dashboard could not be loaded.",
+    "period": "Period"
+  }
+}

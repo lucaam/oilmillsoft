@@ -1,4 +1,4 @@
-// Data of the queue board (docs/specs/fase-2-ux-offline.md §2.2, §3.2, §3.8):
+// Data of the queue board:
 //   const data = useQueueData({ user })
 //   data.tickets      the active partite (scope=active) with this device's operations still
 //                     waiting applied (queueModel.applyPending), plus provisional cards for the

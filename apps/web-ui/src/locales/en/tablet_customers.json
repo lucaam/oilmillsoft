@@ -1,0 +1,19 @@
+{
+  "tablet_customers": {
+    "new_weighing": "New weighing",
+    "province": "Province",
+    "subtitle": "Search by code, name or town",
+    "last_updated": "Last updated: {{time}}",
+    "initial_loading": "Loading…",
+    "search_label": "Search customers",
+    "search_placeholder": "Code, name, town",
+    "headers": {
+      "code": "Code",
+      "customer": "Customer",
+      "city_province": "City/Province"
+    },
+    "load_failed": "The customers could not be loaded.",
+    "caption": "Customer list",
+    "none": "No customers found."
+  }
+}

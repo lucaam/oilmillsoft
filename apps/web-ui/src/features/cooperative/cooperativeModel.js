@@ -1,10 +1,9 @@
 import i18n from '../../i18n'
 import { describeError } from '../../lib/api'
-import { formatEuro, formatKg } from '../../lib/format'
+import { formatEuro, formatKg, formatPercent } from '../../lib/format'
 
-// Pure helpers of the cooperative (WH-C, docs/specs/parere-ondata-h.md §2). The server checks every
-// rule again (the ratio of an advance, the statute's share values, the pools, the resolution of a
-// ristorno): here only what the forms need to say before sending.
+// Pure helpers of the cooperative. The server checks every rule again: here only what the forms need
+// to say before sending.
 
 export const EXIT_STATUSES = Object.freeze(['withdrawn', 'excluded', 'deceased'])
 export const MEMBER_STATUSES = Object.freeze(['active', ...EXIT_STATUSES])
@@ -52,8 +51,12 @@ export function codeValues(data) {
     'shortfall_kg', 'expected_kg', 'delivered_kg', 'due_on', 'limit_date', 'terms_days', 'since', 'paid_on', 'subscribed',
     'share_value_min', 'share_value_max', 'free_acidity', 'category', 'intake_id', 'expected', 'share_nominal_value',
     'exit_date', 'day', 'einvoice_id', 'rate', 'resolution_date', 'series', 'vat_rate', 'capital', 'kg_ratio_percent',
-    'value_ratio_percent', 'supplier_payment_id', 'vat_mode', 'proposal', 'reason']) {
+    'value_ratio_percent', 'supplier_payment_id', 'vat_mode', 'proposal', 'reason', 'source_title']) {
     if (data[key] !== undefined && data[key] !== null) values[key] = data[key]
+  }
+  // the days a warning names, as people read them
+  for (const key of ['due_on', 'paid_on', 'since', 'limit_date', 'exit_date', 'resolution_date', 'day']) {
+    if (typeof values[key] === 'string' && /^\d{4}-\d{2}-\d{2}/.test(values[key])) values[key] = dayText(values[key])
   }
   for (const key of ['member_numbers', 'plan_ids', 'settlement_ids', 'customer_ids']) {
     if (Array.isArray(data[key])) values[key] = data[key].join(', ')
@@ -66,6 +69,8 @@ export function codeValues(data) {
   } else if (typeof data.reason === 'string') {
     values.reason_text = data.reason
   }
+  // the state of an intake a refusal names (contribution_priced_as_purchase): its text
+  if (typeof data.price_status === 'string') values.state = i18n.t(`purchases.price_statuses.${data.price_status}`, { defaultValue: data.price_status })
   if (Array.isArray(data.errors) && data.errors.length) {
     values.count = data.errors.length
     values.first = data.errors[0]?.code ?? ''
@@ -80,8 +85,41 @@ function translated(t, code, namespace, data) {
 }
 
 // What to tell about a failed request: its code translated, else describeError.
+// The choices a refused value admits (400 invalid_value with `allowed`), as the form names them
+const CHOICE_KEYS = Object.freeze({
+  category: (value) => `cooperative.oil_categories.${value || 'any'}`,
+  certification: (value) => `cooperative.certifications.${value || 'none'}`,
+  method: (value) => `cooperative.methods.${value}`,
+  obligation: (value) => `cooperative.obligations.${value}`,
+  delivery_mode: (value) => `cooperative.delivery_modes.${value || 'default'}`,
+})
+export function allowedText(t, data) {
+  if (!Array.isArray(data?.allowed) || data.allowed.length === 0) return null
+  const key = CHOICE_KEYS[String(data.field ?? '').split('.').pop()]
+  const name = (value) => (key && i18n.exists(key(value)) ? t(key(value)) : String(value || '—'))
+  return t('cooperative.errors.allowed', { values: data.allowed.map(name).join(', ') })
+}
+
 export function cooperativeErrorText(t, error, fallbackKey) {
-  return translated(t, error?.code, 'cooperative.errors', error?.data) ?? describeError(error, t(fallbackKey))
+  const text = translated(t, error?.code, 'cooperative.errors', error?.data) ?? describeError(error, t(fallbackKey))
+  const allowed = error?.code === 'invalid_value' ? allowedText(t, error.data) : null
+  return allowed ? `${text} ${allowed}` : text
+}
+
+// A refusal about one field of a form ({ [field]: text }, the field as the server names it), else null
+export function fieldRefusal(t, error, fallbackKey) {
+  const field = error?.data?.field
+  return typeof field === 'string' && field ? { [field]: cooperativeErrorText(t, error, fallbackKey) } : null
+}
+
+// The source of the withholding's rate in force ({source_title, source_url, rate, valid_from, valid_to}) in a line
+export const withholdingReferenceText = (t, reference) => t('cooperative.ristorni.reference', {
+  rate: reference.rate ? formatPercent(reference.rate, 2) : '—', from: dayText(reference.valid_from), source: reference.source_title,
+})
+
+// The text of a contribution the plan cannot settle ({code, member_number, intake_id, ...}); an unknown one keeps its code.
+export function planErrorText(t, item) {
+  return translated(t, item?.code, 'cooperative.errors', item) ?? t('cooperative.warning_generic', { code: String(item?.code ?? '') })
 }
 
 // The text of a warning ({code, severity, ...}); an unknown one keeps its code.

@@ -1,35 +1,7 @@
-"""The quality of the oil in the tanks (WG-Q, wave G; docs/specs/parere-ondata-g.md §1.2 "Cartello del
-recipiente" and "Scadenzario della classificazione", §1.5 Q-16, Q-17).
-
-**The view of a tank** (``tank_view``): per owner with oil there, the register's category
-(services.sian.ledger, drafts included: a classification just recorded counts), the provenance,
-the harvest campaign when all the oil present comes from one, the "a freddo" of the tank
-(services.quality_cold; the mentions only on extra vergine and vergine, art. 10), the oil still
-"in attesa di classificazione" and its deadline, the stage of its classification (``no_sample``,
-``sampled``, ``sample_sent``, ``report_received``, ``classified``), the sign.
-
-**Deadlines** (circolare ICQRF 0316321/2025, "tutti gli operatori"): the pending loads still
-present (``lots_by_owner``: first in, first out; a classification from "in attesa" classifies its
-kg, the oldest pending first, at the end of its day; a transfer and the molenda taken from a T0B
-tank carry the production day and the state of the lots they took from the source, an opening
-balance its registered category) and the oldest of them: produced by 31/12, classified by 10/1;
-produced in January, by 10/2; from 1/2, within D+6. ``classification_overdue`` after the day,
-``classification_due_soon`` within ``DUE_SOON_DAYS``. The registration of the classification within 6
-days is the SIAN line's own ``due_date``; the T0A oil given back at once never enters a tank, so
-never here.
-
-**The sign** (art. 5-bis c. 1 DM 23/12/2013, circolare p. 4): code, SIAN code and total capacity, per
-owner (the customer number, never a name) category, origin, organic, the optional mentions used
-("a freddo", harvest campaign: both only on extra vergine and vergine, Reg. UE 2022/2104 artt. 10
-and 11 par. 1). ``sign_content(tank)`` is what it would show now; ``print_sign``
-records it in ``StorageTank.sign_snapshot`` with ``sign_printed_at`` and returns the PDF. A change of
-what it shows (a classification, a load that changes the qualification, a transfer, the tank
-emptied) makes it ``tank_sign_outdated`` until it is printed again. Audit ``quality.sign_printed``
-(ids, codes and the categories only).
-
-A pending oil loaded onto oil of the same owner already classified is ``classified_tank_mixed``: it
-needs a new analysis.
-"""
+"""The quality of the oil in the tanks: per owner the register's category, provenance and "a freddo",
+the oil still "in attesa" with its classification deadline (circolare ICQRF 0316321/2025) and the
+tank's sign (art. 5-bis c. 1 DM 23/12/2013), which is outdated after any change of what it shows
+until it is printed again. The sign names an owner by number, never by name."""
 
 from datetime import date, timedelta
 from decimal import Decimal
@@ -40,7 +12,8 @@ from django.utils import timezone
 from .. import oil_categories
 from ..models import OilAnalysis, OilClassification, OilSample, StorageTank, TankMovement
 from .audit import record as audit
-from .quality_common import QualityError, customer_ref, day_iso, iso, local_day, publish, quantize, text, user_of
+from .common import day_iso, iso, start_of, user_or_none
+from .quality_common import QualityError, customer_ref, local_day, publish, quantize, text
 
 TM = TankMovement
 PENDING = oil_categories.PENDING
@@ -51,7 +24,7 @@ SIGN_NOTE = ("Cartello del recipiente (art. 5-bis, comma 1, DM 23/12/2013): si a
 
 
 def due_date(produced: date) -> date:
-    """The day by which the oil produced on ``produced`` is classified (module doc)."""
+    # circolare ICQRF 0316321/2025: produced by 31/12, classified by 10/1; in January, by 10/2; then within 6 days
     if produced.month >= 7:
         return date(produced.year + 1, 1, 10)
     if produced.month == 1:
@@ -118,7 +91,7 @@ def _classify(queue, kg):
 
 def lots_by_owner(tank_ids) -> dict:
     """``{(tank_id, owner_id): [lot]}``: the loads still in each of ``tank_ids``, per owner (None: the
-    mill), oldest first, ``{"moment", "day", "kg", "campaign", "pending"}`` (module doc; Q-4):
+    mill), oldest first, ``{"moment", "day", "kg", "campaign", "pending"}``:
 
     - first in, first out; reversed movements count as never made; a classification from "in attesa"
       classifies its kg, oldest pending first, when it was recorded (at the end of its day when it was
@@ -133,7 +106,6 @@ def lots_by_owner(tank_ids) -> dict:
     from collections import defaultdict
 
     from .sian import sources
-    from .stock import start_of
 
     tanks = feeding_tanks(tank_ids)
     movements = (TM.objects.filter(storage_tank_id__in=tanks).exclude(kind=TM.KIND_REVERSAL).filter(reversed_by__isnull=True)
@@ -149,7 +121,7 @@ def lots_by_owner(tank_ids) -> dict:
         moment = min(created, start_of(day + timedelta(days=1)) - timedelta(microseconds=1))
         events.append((moment, 1, classification_id, ("classify", (tank_id, owner_id, kg))))
     # the register's category of every partita whose oil is loaded here, in two queries (never one
-    # per partita: the final review of wave G)
+    # per partita)
     categories = sources.load_categories_of_tickets({row[7] for row in movements})
 
     def pending_of(ticket_id):
@@ -247,7 +219,7 @@ def _owner_view(tank, owner_id, kg, *, simulation, cold, policy, customers, toda
     campaigns = {lot["campaign"] for lot in lots}
     mention = category in MENTION_CATEGORIES
     # the harvest campaign only when all the oil comes from it, and only on extra vergine and vergine
-    # (Reg. UE 2022/2104 art. 11 par. 1, Q-9)
+    # (Reg. UE 2022/2104 art. 11 par. 1)
     harvest = next(iter(campaigns)) if mention and len(campaigns) == 1 and None not in campaigns else ""
     warnings = []
     oldest = pending[0] if pending else None
@@ -292,6 +264,8 @@ def _sign_owner(view) -> dict:
         "is_organic": provenance["is_organic"], "certification": provenance["certification"],
         "cold_extraction": view["cold_extraction"], "first_cold_pressing": view["first_cold_pressing"],
         "harvest_campaign": view["harvest_campaign"],
+        # every category of the owner's oil, the "in attesa" too: the sign states the content (art. 5-bis)
+        "categories": [{"category": name, "kg": kg} for name, kg in view["categories"].items()],
     }
 
 
@@ -347,7 +321,7 @@ def tanks(params):
     value = (params.get("tank_id") or "").strip()
     if value:
         if not value.isdigit():
-            raise QualityError(400, "invalid_filters", "tank_id: un id.", field="tank_id")
+            raise QualityError(400, "invalid_filters", "Botte non valida.", field="tank_id")
         queryset = queryset.filter(pk=int(value))
     return queryset
 
@@ -386,7 +360,7 @@ def tank_views(items, *, params=None) -> list:
     wanted = (params.get("due_state") or "").strip()
     if wanted:
         if wanted not in ("overdue", "soon"):
-            raise QualityError(400, "invalid_filters", "due_state: overdue o soon.", field="due_state")
+            raise QualityError(400, "invalid_filters", "Valori ammessi: overdue, soon.", field="due_state")
         views = [view for view in views if any(owner["due_state"] == wanted for owner in view["owners"])]
     if (params.get("outdated") or "").strip() == "true":
         views = [view for view in views if view["sign"]["outdated"]]
@@ -405,6 +379,18 @@ def _mentions(owner) -> str:
     if owner["harvest_campaign"]:
         mentions.append(f"Campagna di raccolta {owner['harvest_campaign']}")
     return ", ".join(mentions) or "-"
+
+
+def _categories(owner) -> list:
+    """The rows "Categoria" of an owner: its category, or each category with its kg when it has more."""
+    rows = owner.get("categories") or []
+    if len(rows) < 2:
+        return [("Categoria", oil_categories.label(owner["category"]) or "Da determinare")]
+    from .delivery_notes import format_number
+
+    return [("Categoria" if index == 0 else "",
+             f"{oil_categories.label(row['category']) or 'Da determinare'}: {format_number(row['kg'])} kg")
+            for index, row in enumerate(rows)]
 
 
 def sign_pdf(tank, content, *, printed_at) -> bytes:
@@ -435,7 +421,7 @@ def sign_pdf(tank, content, *, printed_at) -> bytes:
     for owner in content["owners"]:
         block = [
             ("Proprietario", "Frantoio" if owner["is_mill"] else f"Cliente n. {owner['customer_number']}"),
-            ("Categoria", oil_categories.label(owner["category"]) or "Da determinare"),
+            *_categories(owner),
             ("Origine", origin_label(owner["origin_code"], owner["origin_specific"])),
             ("Biologico", "Sì" if owner["is_organic"] else "No"),
             ("Indicazioni facoltative", _mentions(owner)),
@@ -463,7 +449,7 @@ def print_sign(tank_id, *, actor):
         content = view["sign"]["content"]
         now = timezone.now()
         tank.sign_printed_at = now
-        tank.sign_snapshot = {"content": content, "printed_by_id": getattr(user_of(actor), "id", None)}
+        tank.sign_snapshot = {"content": content, "printed_by_id": getattr(user_or_none(actor), "id", None)}
         tank.save(update_fields=["sign_printed_at", "sign_snapshot"])
         audit("quality.sign_printed", {"tank_id": tank.id, "tank_code": tank.code, "owners": len(content["owners"]),
                                        "categories": sorted({owner["category"] for owner in content["owners"]})},

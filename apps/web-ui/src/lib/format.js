@@ -11,6 +11,12 @@ export function toNumber(value) {
   return Number.isFinite(number) ? number : null
 }
 
+// A decimal typed by a person ("12,5") as the API takes it ("12.5"); '' stays ''.
+export const apiDecimal = (text) => String(text ?? '').trim().replace(',', '.')
+
+// Weights with the three decimals of the scale: "210,000"; '—' without a value.
+export const formatWeight = (value) => formatNumber(value, { minimumFractionDigits: 3, maximumFractionDigits: 3 })
+
 export function formatNumber(value, { minimumFractionDigits = 0, maximumFractionDigits = 2 } = {}) {
   const number = toNumber(value)
   if (number === null) return '—'

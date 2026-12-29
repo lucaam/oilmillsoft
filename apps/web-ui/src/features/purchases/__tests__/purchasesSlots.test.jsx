@@ -1,12 +1,12 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { EuiProvider } from '@elastic/eui'
+import UiProvider from '../../../ui/UiProvider'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('../../../notifications/NotificationProvider', () => ({
   useNotificationContext: () => ({ addToast: vi.fn() }),
 }))
-vi.mock('../../../components/CustomerComboBox', () => ({
+vi.mock('../../../ui/CustomerPicker', () => ({
   default: ({ onChange, 'data-test-subj': subj }) => <button type="button" data-test-subj={subj} onClick={() => onChange(7)}>pick</button>,
 }))
 
@@ -17,7 +17,7 @@ import { matchesSearch } from '../../../pages/queue/queueModel'
 import NewEInvoiceFlyout from '../../einvoicing/NewEInvoiceFlyout'
 import { checkDetail, checkLabel } from '../../sian/SianChecks'
 
-// WH-P in the shared pages (parere-ondata-h.md §1): the completion of an own partita into a tank of
+// The own account in the shared pages: the completion of an own partita into a tank of
 // the mill, its name in the dialogs and the board's search, the new e-invoice sources (bulk sale,
 // purchase self-invoice), the SIAN olive stock check.
 const office = { id: 3, role: 'office' }
@@ -40,7 +40,7 @@ function server(routes) {
   }))
   return { writes }
 }
-const wrap = (node) => render(<EuiProvider colorMode="light"><MemoryRouter>{node}</MemoryRouter></EuiProvider>)
+const wrap = (node) => render(<UiProvider env="test"><MemoryRouter>{node}</MemoryRouter></UiProvider>)
 
 const OWN = {
   id: 40, queue_number: 21, status: 'milling', account: 'own', customer: null, olives_kg: '2000.00', provenance: null,
@@ -53,7 +53,7 @@ const TANKS = page([
 
 afterEach(() => vi.unstubAllGlobals())
 
-describe('the completion of an own partita', { timeout: 20_000 }, () => {
+describe('the completion of an own partita', () => {
   it('names the partita "Conto proprio" and sends the oil with destination own and the tank of the mill', async () => {
     server([['/storage-tanks/', TANKS]])
     const onSubmit = vi.fn()
@@ -127,7 +127,7 @@ describe('the completion of an own partita', { timeout: 20_000 }, () => {
   })
 })
 
-describe('the new e-invoice sources of the own account', { timeout: 20_000 }, () => {
+describe('the new e-invoice sources of the own account', () => {
   const SERIES = [
     { code: 'A', description: 'Fatture', self_invoice: false, document_types: ['TD01', 'TD24'], is_active: true, default_for: ['TD01'] },
     { code: 'AF', description: 'Autofatture', self_invoice: true, document_types: ['TD01'], is_active: true, default_for: ['TD01'] },

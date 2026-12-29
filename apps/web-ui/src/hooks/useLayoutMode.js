@@ -1,8 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
-import { useCurrentEuiBreakpoint } from '@elastic/eui'
 
-// Layout of this device (docs/specs/fase-2-ux-offline.md §2.4), from EUI's breakpoints (the
-// same ones EUI's own responsive components switch on) and from the pointer:
+// Layout of this device, from the window width and the pointer:
 //   layout  'phone' below 768 px (xs, s); 'tablet' from 768 to 1199 px, or in touch mode from
 //           768 px up; 'desktop' otherwise
 //   touch   a coarse pointer, or the device preference "Modalità touch" (auto | on | off)
@@ -36,7 +34,26 @@ export function writeTouchMode(mode) {
   window.dispatchEvent(new CustomEvent(TOUCH_MODE_EVENT, { detail: next }))
 }
 
-// breakpoint: EUI's 'xs' | 's' | 'm' | 'l' | 'xl' (undefined outside EuiProvider: desktop)
+// Lower bounds in px of 's', 'm', 'l', 'xl'; below 575 is 'xs'.
+const BREAKPOINTS = [['xl', 1200], ['l', 992], ['m', 768], ['s', 575]]
+
+export const breakpointFor = (width) => BREAKPOINTS.find(([, min]) => width >= min)?.[0] ?? 'xs'
+
+export function useBreakpoint() {
+  const [breakpoint, setBreakpoint] = useState(() => breakpointFor(window.innerWidth))
+  useEffect(() => {
+    const onResize = () => setBreakpoint(breakpointFor(window.innerWidth))
+    window.addEventListener('resize', onResize)
+    onResize()
+    return () => window.removeEventListener('resize', onResize)
+  }, [])
+  return breakpoint
+}
+
+// Below 992 px the shell's navigation opens over the page from the header.
+export const isCompact = (breakpoint) => ['xs', 's', 'm'].includes(breakpoint)
+
+// breakpoint: 'xs' | 's' | 'm' | 'l' | 'xl'
 export function layoutModeFor({ breakpoint, coarsePointer = false, touchMode = 'auto' }) {
   const touch = touchMode === 'on' || (touchMode !== 'off' && Boolean(coarsePointer))
   const phone = breakpoint === 'xs' || breakpoint === 's'
@@ -61,10 +78,6 @@ function listen(query, handler) {
   query.addListener?.(handler) // Safari before 14
   return () => query.removeListener?.(handler)
 }
-
-// Minimum size of a touch target (§2.4 "Regole touch": 48×48 px), for the `css` prop of a
-// button in touch mode: <EuiButton size="m" css={touch ? TOUCH_TARGET : undefined}>.
-export const TOUCH_TARGET = Object.freeze({ minHeight: 48, minWidth: 48 })
 
 // The stored preference ('auto' | 'on' | 'off'), kept in step with writeTouchMode() on this
 // page and with the other tabs (`storage` event).
@@ -95,7 +108,7 @@ export function useTouchModePreference() {
 }
 
 export default function useLayoutMode() {
-  const breakpoint = useCurrentEuiBreakpoint()
+  const breakpoint = useBreakpoint()
   const [coarsePointer, setCoarsePointer] = useState(() => Boolean(coarsePointerQuery()?.matches))
   const touchMode = useStoredTouchMode()
 

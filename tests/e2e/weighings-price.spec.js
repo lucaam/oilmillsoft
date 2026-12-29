@@ -3,6 +3,7 @@
 // weighing e2e-W5: Giuseppe D'Angelo, validated, 410 kg; its price is restored in `finally`.
 const { test, expect } = require('@playwright/test')
 const { apiAs } = require('./authHelper')
+const { openRowMenu } = require('./helpers/lists')
 const { WEIGHINGS_PAGE, patch, row, weighingByRef } = require('./helpers/weighings')
 
 const pricePatch = (page) => page.waitForResponse((resp) => /\/api\/v1\/weighings\/\d+\/$/.test(resp.url()) && resp.request().method() === 'PATCH')
@@ -119,14 +120,18 @@ test.describe('Prezzo delle pesate', () => {
   test('C4: l\'ufficio rigenera il link pubblico (QR) di una pesata', async ({ page }) => {
     // Security review: anyone can read the TV's QR tokens and burn a link's unlock attempts;
     // the office gives the customer a fresh link from here.
-    const tokenOf = async () => (await (await page.request.get('/api/v1/public-queue/')).json()).queue.find((item) => item.queue_number === 1).public_token
+    // the weighing's own link (the TV's QR is the partita's, and does not change)
+    const tokenOf = async () => (await weighingByRef(page.request, 'e2e-W5')).public_token
     const before = await tokenOf()
 
     await page.goto(WEIGHINGS_PAGE)
     await showW5(page)
     const line = row(page, 'e2e-W5')
-    await line.locator('[data-test-subj="euiCollapsedItemActionsButton"]').click()
+    await openRowMenu(line)
     await page.getByRole('menuitem', { name: /Rigenera link pubblico|Reissue public link/ }).click()
+    const confirm = page.locator('[data-test-subj="confirm-modal"]')
+    await expect(confirm).toContainText(/il PIN viene cancellato|the PIN is deleted/)
+    await confirm.locator('[data-test-subj="confirmModalConfirmButton"]').click()
     await expect(page.locator('body')).toContainText(/Link pubblico rigenerato|Public link reissued/)
 
     const after = await tokenOf()

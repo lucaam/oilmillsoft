@@ -3,6 +3,7 @@
 // actions. Customers C0042 and C0043 are reserved to WP6; what is created is deleted in `finally`.
 const { test, expect } = require('@playwright/test')
 const { SEED_PERSONAL_DATA, dumpIndexedDb, goOffline, goOnline } = require('./helpers/offline')
+const { openRowMenu } = require('./helpers/lists')
 const { WEIGHINGS_PAGE, deleteWeighings, openManualWeighing, pickCustomer, row, weighingsOf } = require('./helpers/weighings')
 
 const MANUAL = '**/api/v1/weighings/manual/'
@@ -100,7 +101,7 @@ test.describe('Pesate offline', () => {
       page.on('request', (request) => {
         if (request.url().includes('/api/v1/') && request.method() !== 'GET') writes.push(request.url())
       })
-      await line.locator('[data-test-subj="euiCollapsedItemActionsButton"]').click()
+      await openRowMenu(line)
       for (const name of [/^(Elimina|Delete)/, /^(Rigenera link pubblico|Reissue public link)/, /^(Modifica prezzo|Edit price)/]) {
         const item = page.getByRole('menuitem', { name })
         await expect(item).toBeDisabled()

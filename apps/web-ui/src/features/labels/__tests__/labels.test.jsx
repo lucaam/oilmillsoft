@@ -1,12 +1,5 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { EuiProvider } from '@elastic/eui'
-import { MemoryRouter } from 'react-router-dom'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-
-const toasts = []
-vi.mock('../../../notifications/NotificationProvider', () => ({
-  useNotificationContext: () => ({ addToast: (toast) => toasts.push(toast) }),
-}))
 
 import i18n from '../../../i18n'
 import ProductsPage from '../../../pages/ProductsPage'
@@ -19,15 +12,18 @@ import StockTab from '../StockTab'
 import TextsTab from '../TextsTab'
 import { eanValid, labelsErrorText, labelsWarningText, parseCount, sizeValue } from '../labelsModel'
 import { ApiError } from '../../../lib/api'
+import { renderUi } from '../../../test/renderUi'
 
-// WH-E (parere-ondata-h.md §4): the products page and its tabs, the policy panel of the labels,
+// The products page and its tabs, the policy panel of the labels,
 // the article form, the texts not seeded with their verification, the stock of the mill's lots,
 // the print with its preview and its warnings, the helpers.
 const office = { id: 3, role: 'office' }
 const admin = { id: 1, role: 'admin' }
 const response = (body, status = 200) => ({ ok: status < 400, status, headers: new Headers(), json: async () => body })
 const page = (results) => ({ count: results.length, next: null, previous: null, results })
-const wrap = (node, path = '/products') => render(<EuiProvider colorMode="light"><MemoryRouter initialEntries={[path]}>{node}</MemoryRouter></EuiProvider>)
+const wrap = (node, path = '/products') => renderUi(node, { route: path })
+// the toasts on screen (notify)
+const shownToasts = () => [...document.querySelectorAll('[data-toast-color]')].map((node) => ({ color: node.getAttribute('data-toast-color'), text: node.textContent }))
 
 function server(routes) {
   const writes = []
@@ -73,7 +69,6 @@ const PREVIEW = {
 }
 
 afterEach(() => {
-  toasts.length = 0
   vi.unstubAllGlobals()
 })
 
@@ -96,6 +91,10 @@ describe('labels helpers', () => {
     expect(labelsErrorText(t, refused, 'labels.prints.failed')).toBe("Mancano dati obbligatori dell'etichetta: Testo della categoria, Testo dell'origine.")
     expect(labelsWarningText(t, { code: 'tmc_long', months: 30, warning_months: 24 })).toBe('TMC a 30 mesi, oltre i 24 delle regole.')
     expect(labelsWarningText(t, { code: 'something_new' })).toBe('Avviso (something_new)')
+    expect(labelsErrorText(t, new ApiError('x', 409, { code: 'lot_has_prints', run_id: 11, lot_code: 'L26-0012' }), 'labels.prints.tmc_failed'))
+      .toBe('Il lotto L26-0012 ha già etichette stampate: la TMC non cambia più.')
+    expect(labelsErrorText(i18n.getFixedT('en'), new ApiError('x', 409, { code: 'category_unclassified_sale', lot_code: 'L26-0012' }), 'labels.stock.movement_failed'))
+      .toBe('Lot L26-0012 is awaiting classification: it is neither sold nor given away until it is classified.')
   })
 })
 
@@ -179,7 +178,6 @@ describe('ProductsPage', () => {
     expect(screen.getByTestId('products-tab-articles')).toHaveAttribute('aria-selected', 'true')
     expect(await screen.findByTestId('article-row-EVO075')).toHaveTextContent('Olio del Frantoio')
     expect(screen.getByTestId('article-warnings-EVO075')).toHaveTextContent('Dichiarazione nutrizionale assente.')
-    expect(screen.queryByTestId('products-placeholder')).toBeNull()
   })
 })
 
@@ -203,7 +201,7 @@ describe('ArticlesTab', () => {
     await waitFor(() => expect(writes).toHaveLength(1))
     expect(writes[0].body).toMatchObject({ code: 'EVO100', name: 'Olio 1 L', format_id: 7, ean: '8001234567897', claim_cold: true, claim_dop: false,
       nutrition_basis: 'generally_accepted', nutrition: { energy_kj: '3404' }, template_id: null })
-    await waitFor(() => expect(toasts.some((toast) => toast.color === 'success')).toBe(true))
+    await waitFor(() => expect(shownToasts()).toContainEqual({ color: 'green', text: 'Articolo EVO100 salvato.' }))
   })
 
   it('shows the articles read only to whom may not write', async () => {

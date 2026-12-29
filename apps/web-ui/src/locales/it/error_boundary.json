@@ -1,0 +1,11 @@
+{
+  "error_boundary": {
+    "root_title": "L'interfaccia non è riuscita ad avviarsi",
+    "root_body": "Si è verificato un errore prima che la pagina potesse essere mostrata. Ricarica la pagina; se l'errore si ripete, ripristina le impostazioni locali (tema, lingua, preferenze delle tabelle): le operazioni in attesa di invio non vengono toccate.",
+    "root_reset": "Ripristina le impostazioni locali e ricarica",
+    "title": "Si è verificato un errore imprevisto",
+    "body": "La schermata non può essere visualizzata. Ricarica la pagina; se il problema persiste contatta l'assistenza.",
+    "reload": "Ricarica la pagina",
+    "auto_reload": "Ricarico automaticamente tra {{seconds}} secondi…"
+  }
+}

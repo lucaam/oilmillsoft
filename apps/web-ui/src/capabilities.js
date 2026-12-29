@@ -35,6 +35,7 @@ export const CAPABILITIES = Object.freeze({
   'weighings.edit_validated': ADMINS, // edit or delete a validated (billed) weighing
   'weighings.invalidate': STAFF, // after 15 minutes the server asks for ADMINS
   'customers.manage': STAFF, // registry (also the F8 consent)
+  'customers.merge': ADMINS, // POST /customers/{id}/merge/ (OPS-B)
   'revenue.reprice': ADMINS,
   'users.manage_superusers': Object.freeze(['superuser']),
   'settings.operational': ADMINS, // the mill section of SettingsPage (app-settings)
@@ -84,6 +85,7 @@ export const CAPABILITIES = Object.freeze({
   // WP-NOT §7.4 (also the `staff` websocket of the NotificationProvider)
   'staff_alerts.read': STAFF,
   'notifications.policy': ADMINS, // PATCH /admin-policy/notifications/
+  'notifications.push': Object.freeze([...STAFF, 'tablet', 'forklift']), // web push on this device: never the viewer
   // review of wave E, D1: PUT /customers/{id}/reminders-opt-out/
   'reminders.opt_out': STAFF,
   // docs/specs/amministrazione-sian-pacchetti.md (F0). Reversing a TL, the by-product adjustments
