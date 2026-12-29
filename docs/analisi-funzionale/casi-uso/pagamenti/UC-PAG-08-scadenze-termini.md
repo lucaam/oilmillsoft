@@ -5,9 +5,9 @@ area: Prezzi, addebiti e pagamenti
 attori: [Ufficio, Amministrazione, Titolare]
 revisori: [Ufficio, Amministrazione, Titolare]
 stato: da revisionare
-versione: 1
+versione: 2
 aggiornato: 2026-12-29
-codice: 0e683540
+codice: b5c45255
 ---
 
 # UC-PAG-08 · Gestire scadenze e termini di pagamento
@@ -66,6 +66,7 @@ Questo caso d'uso completa [UC-PAG-03](UC-PAG-03-incassi-crediti.md), dove nasco
 | R21 | Ogni mattina alle 7:30, con il «Riepilogo del mattino» attivo, l'ufficio riceve il numero dei crediti diventati scaduti, una volta sola per credito; una scadenza concordata dopo lo rende di nuovo segnalabile. | Automatico · configurabile |
 | R22 | Nelle pagine «Pesate» e «Coda» e nella scheda del cliente, l'ufficio vede accanto a un cliente con un residuo «Scaduto da N gg» oppure «Aperto»; passandoci sopra, «Residuo da incassare: …». Tablet, mulettista e sola lettura no. | Permesso |
 | R23 | Nel registro attività restano il cambio dei termini del cliente (giorni, presenza dell'accordo, regime IVA), ogni scadenza concordata con il prima e il dopo, e ogni cambio delle regole. | Registro |
+| R24 | «Concorda scadenza» senza data non si conferma: sotto la data compare «Indica la nuova scadenza.» | Blocco · cambiata il 29/12/2026 |
 
 ## Esempio
 | Cliente | Consegna | Regola | Scadenza | Scaduto da |
@@ -111,7 +112,7 @@ Questo caso d'uso completa [UC-PAG-03](UC-PAG-03-incassi-crediti.md), dove nasco
 - Viste: `views/credits.py` (`CreditDetailView` PATCH ADMINS con `idempotent`, `CustomerPaymentTermsView` STAFF, `CreditsPolicyView` con `_validate_policy`: `payment_terms_b2b_days` 0…60, `payment_terms_private_days` 0…365, `member_payment_terms_days` 0…365).
 - Politica `AdminPolicy` sezione `credits`: `payment_terms_b2b_days` 30, `payment_terms_private_days` 0, `member_due_rule` `campaign_end`, `member_payment_terms_days` null. `PartitaCredit.terms_basis`, `agreement_note`, `overdue_notified_at`.
 - Riepilogo del mattino: `services/staff_alerts.daily_digest` (07:30, `credit.overdue`), `AdminPolicy.staff_digest_enabled`.
-- UI: `apps/web-ui/src/features/credits/CustomerAccountPanel.jsx` (termini e «Concorda scadenza», `VOID_REASON_MIN`), `CreditsPolicyPanel.jsx`, `CreditBadge.jsx`; capability `credits.agree_due` e `credits.policy` (ADMINS).
+- UI: `apps/web-ui/src/features/credits/CustomerAccountPanel.jsx` (termini e «Concorda scadenza» in `AgreeDueModal` su `ui/ReasonModal`, `minLength` `VOID_REASON_MIN`, `maxLength` 200, `canConfirm` con la data e `credits.account.due_date_required`, a1a9bede e ffd45e96), `CreditsPolicyPanel.jsx`, `CreditBadge.jsx`; capability `credits.agree_due` e `credits.policy` (ADMINS).
 - Test: `apps/backend/oilmill/tests/test_credits.py` (AC-27 scadenze), `test_credit_serializers.py`.
 - Specifiche: `docs/specs/fase-2-pagamenti-e-limiti.md` §2.4 e R11; `docs/specs/amministrazione-sian-pacchetti.md` §5.3 (base B2B dalla prima fattura). D.Lgs. 231/2002 da verificare col commercialista (piano-ripresa §7).
 

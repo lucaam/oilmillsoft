@@ -5,9 +5,9 @@ area: Sottoprodotti
 attori: [Ufficio, Amministrazione, Titolare]
 revisori: [Titolare]
 stato: da revisionare
-versione: 3
+versione: 4
 aggiornato: 2026-12-29
-codice: 0e683540
+codice: b5c45255
 ---
 
 # UC-SOT-03 · Gestire le acque di vegetazione
@@ -52,7 +52,7 @@ Le moliture producono acque di vegetazione, che si stoccano in vasche o cisterne
 | R4 | Al completamento della molitura la stima = kg di olive / 1.000 × m³ per tonnellata, al millesimo di m³, nel contenitore predefinito, con la data del completamento. | Calcolo |
 | R5 | I m³ per tonnellata sono quelli della linea; altrimenti la stima per sistema di estrazione: pressa 0,65, centrifuga a due fasi 0,15, a tre fasi 1,00, a due fasi e mezzo 0,65. Percolamento o sistema non indicato: nessuna stima. | Calcolo · configurabile |
 | R6 | Senza stima possibile o senza contenitore predefinito attivo, la molitura non carica acque e non le recupera da sola dopo: le sue acque si registrano con «Nuovo movimento» › «Misura di una molitura» (R29). | Automatico · cambiata il 29/12/2026 |
-| R7 | La linea della molitura è l'unica linea attiva del frantoio. Con più linee attive la molitura non ha una linea e le sue acque non si stimano. | Automatico |
+| R7 | La linea della molitura è quella della prenotazione da cui viene la partita; senza prenotazione è l'unica linea attiva del frantoio. Con più linee attive una partita senza prenotazione non ha una linea e le sue acque non si stimano: nessuna pagina fa scegliere la linea. | Automatico · cambiata il 29/12/2026 |
 | R8 | La «Misura» si registra per una molitura completata, ha di default la data del completamento e prevale: storna la stima. | Calcolo |
 | R9 | La misura non può essere più bassa dell'acqua di quella molitura già uscita dopo. | Blocco |
 | R10 | Stornare una misura non rimette la stima: la molitura resta senza acque finché non si registra una nuova misura. | Calcolo |
@@ -116,7 +116,7 @@ Linea a tre fasi, stima 1,000 m³ per tonnellata.
 | D1 | Quante vasche o cisterne avete, di che volume? Avete comunicato lo stoccaggio al sindaco? | Titolare | Servono i contenitori e il riferimento della comunicazione (R1, R16). |
 | D2 | Misurate le acque di ogni molitura (contalitri, livello della vasca) o basta la stima? | Titolare, Molitura | La misura prevale sulla stima (R8). |
 | D3 | Che sistema di estrazione ha ogni linea? | Titolare | Senza, le acque non si stimano (R5). |
-| D4 | Lavorate con più di una linea attiva? | Titolare | Oggi con più linee le acque non si stimano (R7). |
+| D4 | Lavorate con più di una linea attiva? Le partite arrivano sempre da una prenotazione? | Titolare | Con più linee le acque si stimano solo per le partite prenotate, che hanno la linea della prenotazione (R7). |
 | D5 | 25 giorni vanno bene per l'avviso, prima del limite dei 30? | Titolare | È il valore iniziale (R20). |
 | D6 | Dove vanno le acque: spandimento sui vostri terreni, su terreni di terzi, impianto di smaltimento? | Titolare | Per capire quali uscite servono davvero (V3). |
 | D7 | Il programma ora fa così (R26): la giacenza iniziale delle acque la registra solo chi può rettificare, come quella della sansa; il calo invece anche l'ufficio. Va bene? | Titolare | La modifica ha allineato la giacenza iniziale alla sansa; per il calo la scelta resta da confermare. |
@@ -124,7 +124,7 @@ Linea a tre fasi, stima 1,000 m³ per tonnellata.
 
 <!-- tecnico -->
 ## Riferimenti tecnici
-- Servizio: `apps/backend/oilmill/services/vegetation_water.py` (`create_container`, `update_container`, `on_milling_completed`, `on_milling_reopened`, `ratio_for`, `estimate_m3`, `record_movement`, `transfer`, `reverse_movement`, `check_timeline`, `ages`, `age_state`, `storage_limits`). Stime in `services/pomace.ESTIMATES`; linea da `ProcessingLine.for_batch` (`models.py:5559`).
+- Servizio: `apps/backend/oilmill/services/vegetation_water.py` (`create_container`, `update_container`, `on_milling_completed`, `on_milling_reopened`, `ratio_for`, `estimate_m3`, `record_movement`, `transfer`, `reverse_movement`, `check_timeline`, `ages`, `age_state`, `storage_limits`). Stime in `services/pomace.ESTIMATES`; linea da `ProcessingLine.for_batch` (`models.py:5323`): `MillingBatch.line` se c'è, altrimenti l'unica linea attiva. `MillingBatch.line` la scrive `services/queue._line` (riga 215, 7a072371 e dbfa16ff): il `line_id` di `set-status` all'avvio o al completamento (400 `invalid_line`), altrimenti la linea dello slot della prenotazione.
 - Punto `AV_STORAGE_OVER_30_DAYS`: `services/spreading.detect_items`; soglia `AV_STORAGE_MAX_DAYS` 30 (migrazione `0091_g0_seed_pomace_codes_spreading.py`); `SpreadingRuleSet.storage_max_days` 30 nei due set seminati.
 - Viste: `apps/backend/oilmill/views/pomace.py` (`vegetation-water/containers/`, `vegetation-water/movements/` con `[POMACE, WaterOpeningBalance]` alla riga 538 (la giacenza iniziale chiede `stock_adjustment_roles`, riga 41; acbc65d), `vegetation-water/transfers/`, `.../reverse/` con `[POMACE, ADJUST]`, `.../fir/`).
 - Codici: 400 `fir_required`, `invalid_eer_code`, `invalid_comune_code`, `duplicate_code`, `invalid_container`; 409 `stock_negative` (`at`, `day`, `shortfall_m3`), `container_inactive`, `container_in_use`, `milling_not_completed`, `use_source_action`, `already_reversed`; avvisi `container_over_volume`, `storage_notice_missing`, `water_estimate_missing`, `water_container_missing` (questi due solo nel log del completamento).
@@ -136,7 +136,7 @@ Linea a tre fasi, stima 1,000 m³ per tonnellata.
 ## Differenze trovate
 | ID | Dove | Differenza | Proposta |
 |---|---|---|---|
-| X1 | R7 | `MillingBatch.line` non viene mai assegnata (nessuna vista, nessun servizio, l'admin è in sola lettura): con più linee attive `for_batch` restituisce None e nessuna molitura stima le acque. | Far scegliere la linea alla molitura (vedi UC-QUA-03 X1); da decidere con D4. |
+| X1 | R7 | `MillingBatch.line` non viene mai assegnata (nessuna vista, nessun servizio, l'admin è in sola lettura): con più linee attive `for_batch` restituisce None e nessuna molitura stima le acque. **In parte risolta in 7a072371 e dbfa16ff il 29/12/2026**: la molitura prende la linea della prenotazione della partita, o quella indicata con `line_id` nel cambio di stato (R7). Resta che nessuna pagina invia `line_id`: con più linee attive le partite senza prenotazione non stimano le acque. Da decidere con D4. | Far scegliere la linea alla molitura (vedi UC-QUA-03 X1); da decidere con D4. |
 | X2 | R6 | Gli avvisi `water_estimate_missing` e `water_container_missing` finiscono solo nel log del server: l'ufficio non sa che una molitura non ha caricato acque. **In parte risolta in 2cd1dbf0 il 29/12/2026**: le acque di una molitura senza stima si registrano con «Misura di una molitura» (R6, R29). Resta che gli avvisi finiscono ancora solo nel log (`services/pomace.py:377-381`) e l'elenco delle moliture non dice quali non hanno acque; si sceglie tra le ultime 50 avviate (R30). Da confermare con D8. | Mostrarli nella scheda (moliture senza acque) o alla chiusura della molitura. |
 | X3 | R10 | Lo storno di una misura lascia stornata anche la stima: la molitura resta a zero. | Ripristinare la stima o avvisare di registrare una nuova misura. |
 | X4 | R26 | Giacenza iniziale e calo delle acque richiedono solo STAFF; la giacenza iniziale della sansa richiede `stock_adjustment_roles` (`views/pomace.py:299` contro `:625`). **In parte risolta in acbc65d il 29/12/2026** (interfaccia 9db3df19): la giacenza iniziale delle acque chiede `stock_adjustment_roles` come quella della sansa (`views/pomace.py:41`, `:538`; R26). Resta il calo, che registra anche l'ufficio; da confermare con D7. La domanda D10 di UC-SOT-02 resta aperta. | Allineare; da decidere con D7. |

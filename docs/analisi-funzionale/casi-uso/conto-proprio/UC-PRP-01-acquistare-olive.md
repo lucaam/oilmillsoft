@@ -5,9 +5,9 @@ area: Conto proprio
 attori: [Ufficio, Amministrazione, Titolare, Pesatore]
 revisori: [Titolare, Amministrazione]
 stato: da revisionare
-versione: 2
+versione: 3
 aggiornato: 2026-12-29
-codice: 0e683540
+codice: b5c45255
 ---
 
 # UC-PRP-01 · Comprare olive (contratti e assunzioni)
@@ -53,7 +53,7 @@ Poi l'ufficio conferma gli avvisi e **valorizza** l'assunzione (calcola quanto s
 | V3 | Socio della cooperativa, con la cooperativa accesa | La consegna diventa un conferimento, non un acquisto ([UC-COO-02](../cooperativa/UC-COO-02-conferimenti-soci.md)). |
 | V4 | Assunzione sbagliata | Si storna con un motivo, oppure si invalida la pesata: la riga A1 si annulla. |
 | V5 | Pesata corretta dopo la validazione | L'assunzione riprende kg, data e provenienza; la valorizzazione torna «Da valorizzare». |
-| V6 | Contratto più breve di 12 mesi | Si salva con il motivo della deroga, oppure con la conferma che vale comunque 12 mesi. |
+| V6 | Contratto più breve di 12 mesi | Si salva con il motivo della deroga, oppure con la conferma che vale comunque 12 mesi: in questo caso copre le consegne fino a 12 mesi dall'inizio (R5). |
 | V7 | Regola «Un A1 al giorno per fornitore» | Le pesate dello stesso fornitore nello stesso giorno vanno in una sola riga A1. |
 
 ## Regole
@@ -63,7 +63,7 @@ Poi l'ufficio conferma gli avvisi e **valorizza** l'assunzione (calcola quanto s
 | R2 | Scelgono il conto, confermano, valorizzano e stornano l'ufficio e gli amministratori; mulettista, tablet e sola lettura no. | Permesso |
 | R3 | Una pesata conto proprio **senza cliente** si valida e diventa «Olive proprie» (AP). Il sistema non chiede conferma. | Automatico |
 | R4 | Alla validazione nasce l'assunzione: kg = netto della pesata, consegna = data e ora della pesata. La ricevuta di pesata prende il suo numero in quel momento. | Automatico |
-| R5 | Il contratto si trova da solo: quello di olive del fornitore, non annullato, la cui durata scritta comprende il giorno della consegna (se più d'uno, l'ultimo iniziato). | Automatico |
+| R5 | Il contratto si trova da solo: quello di olive del fornitore, non annullato, iniziato entro il giorno della consegna e non ancora finito quel giorno (se più d'uno, l'ultimo iniziato). Un contratto sotto i 12 mesi senza motivo della deroga finisce 12 mesi dopo l'inizio, anche se la fine scritta è prima (R31). Lo stesso vale quando si corregge la data di una pesata. | Automatico · cambiata il 29/12/2026 |
 | R6 | Senza contratto compare «Nessun contratto scritto con il fornitore per questa consegna (D.Lgs. 198/2021 art. 3).» e va confermato con un motivo prima di valorizzare. | Conferma · configurabile · scelta provvisoria |
 | R7 | Con la regola «Blocco» la pesata senza contratto non si valida. | Blocco · configurabile |
 | R8 | Con la regola «Avviso» il contratto mancante si segnala soltanto. | Avviso · configurabile |
@@ -87,7 +87,7 @@ Poi l'ufficio conferma gli avvisi e **valorizza** l'assunzione (calcola quanto s
 | R26 | Una resa a più di 5 punti dalla «Resa attesa» delle impostazioni lo segnala. | Avviso |
 | R27 | «Importo stabilito il»: la consegna per il prezzo a kg di olive con contratto; la molitura (o la data dell'analisi, se successiva) per resa, olio e qualità; il giorno della valorizzazione senza contratto; la data di fissazione per «Da determinare». | Calcolo |
 | R28 | Approvano e revocano il prezzo solo amministratori e titolare. L'ufficio valorizza. | Permesso |
-| R29 | Un prezzo approvato non cambia: «Il prezzo è approvato: revoca l'approvazione prima.» La revoca chiede un motivo ed è rifiutata se l'assunzione è pagata o autofatturata. | Blocco |
+| R29 | Un prezzo approvato non cambia: «Il prezzo è approvato: revoca l'approvazione prima.» La revoca chiede un motivo ed è rifiutata se l'assunzione è pagata, autofatturata o in un documento del fornitore non annullato (R38). | Blocco · cambiata il 29/12/2026 |
 | R30 | Contratti e prezzi li scrivono amministratori e titolare; l'ufficio li legge. | Permesso |
 | R31 | Un contratto sotto i 12 mesi senza motivo della deroga chiede una conferma: per legge dura 12 mesi. Con il motivo resta l'avviso «Sotto i 12 mesi». | Conferma |
 | R32 | Un contratto si annulla, con motivo, solo se nessuna assunzione, acquisto o vendita lo usa. | Blocco |
@@ -96,9 +96,10 @@ Poi l'ufficio conferma gli avvisi e **valorizza** l'assunzione (calcola quanto s
 | R35 | Riga SIAN: A1 per un fornitore italiano, A2 dell'Unione Europea, A3 extra UE; AP per le olive proprie. Una riga per pesata. | Automatico · configurabile · scelta provvisoria |
 | R36 | Documento della riga A1: il DDT del fornitore se è sulla pesata, altrimenti il numero della ricevuta di pesata («da 12 a 14» nella riga giornaliera). | Automatico |
 | R37 | Olive DOP/IGP: l'ora di presa in carico va nelle note della riga A1. | Automatico |
-| R38 | La revoca dell'approvazione non controlla la fattura del fornitore registrata: si revoca anche un'assunzione già collegata a un documento del fornitore. | Blocco |
+| R38 | Un'assunzione collegata a un documento del fornitore non annullato non si revoca: «L'assunzione è in una fattura, un'autofattura o un documento del fornitore: annullali prima.» Prima si annulla il documento. | Blocco · cambiata il 29/12/2026 |
 | R39 | «Storna» non compare per un'assunzione approvata: prima si revoca l'approvazione. | Blocco |
 | R40 | Nella pagina del contratto si indica la «Cultivar» del contratto, che resta scritta e non cambia il prezzo. Tra i prezzi, la maggiorazione «Cultivar» chiede la cultivar che paga e si aggiunge solo alle pesate di quella cultivar; senza la cultivar: «Scegli la cultivar della maggiorazione.» | Calcolo · cambiata il 29/12/2026 |
+| R41 | «Valorizza», «Approva il prezzo» e «Revoca l'approvazione» ci sono solo per le olive acquistate. Un conferimento del socio mostra «Il conferimento del socio si valorizza e si paga con la liquidazione della Cooperativa.», le olive proprie «Le olive proprie non si valorizzano né si pagano.». Anche chiesta in altro modo, la valorizzazione è rifiutata: «Si valorizzano e si pagano solo le olive acquistate.» | Blocco · cambiata il 29/12/2026 |
 
 ## Esempio
 Assunzione di 1.000 kg, partita molita con 180 kg di olio: resa 18,00 %.
@@ -140,17 +141,17 @@ Commerciante che compra alle 08:10: il limite parte dalle 09:00. Consegna alle 1
 | D4 | Preferite una riga A1 per pesata o una al giorno per fornitore? | Amministrazione | Oggi una per pesata (R35). |
 | D5 | Per il prezzo a resa usate la resa della partita, del laboratorio o una resa pattuita? | Titolare | R24. |
 | D6 | Senza contratto il termine di pagamento parte dal giorno in cui l'ufficio valorizza, non dalla consegna. È giusto? | Amministrazione | R27: se si valorizza tardi, la scadenza si sposta. |
-| D7 | Un contratto di 4 mesi senza deroga «vale 12 mesi», ma dopo la sua fine scritta le consegne risultano senza contratto. Come volete che funzioni? | Titolare, Amministrazione | R5 e R31 non sono coerenti. |
+| D7 | Il programma ora fa così: un contratto di 4 mesi senza motivo della deroga copre le consegne fino a 12 mesi dal suo inizio, anche dopo la fine scritta (R5, R31). Va bene? | Titolare, Amministrazione | Prima, dopo la fine scritta, le consegne risultavano senza contratto. |
 | D8 | L'ufficio riesce a registrare l'ora d'acquisto dei commercianti a ogni consegna? | Ufficio | Senza, ogni consegna del commerciante ha un avviso (R13). |
 
 <!-- tecnico -->
 ## Riferimenti tecnici
-- Servizio: `apps/backend/oilmill/services/purchases.py`: `set_weighing_account`, `trader_warnings` (`ceil_hour`), `on_weighing_validated` → `record_intake`, `contract_warnings`, `fascicolo_warnings`, `confirm_intake`, `update_intake`, `price_intake` (`_yield_for`, `_analysis_for`, `_premiums`, `_expected_yield_warning`, `YIELD_TOLERANCE_POINTS=5.00`), `approve_intake`, `revoke_approval`, `void_intake`, `on_weighing_edited`/`check_intake_editable` (409 `weighing_has_intake`), contratti `create_contract`, `duration_warning`, `conventional_end`, `active_contract`, `void_contract`. Motivi `REASON_MIN, REASON_MAX = 10, 200`.
+- Servizio: `apps/backend/oilmill/services/purchases.py`: `set_weighing_account`, `trader_warnings` (`ceil_hour`), `on_weighing_validated` → `record_intake`, `contract_warnings`, `fascicolo_warnings`, `confirm_intake`, `update_intake`, `price_intake` (`_yield_for`, `_analysis_for`, `_premiums`, `_expected_yield_warning`, `YIELD_TOLERANCE_POINTS=5.00`), `approve_intake` (da 02303d5 `price_intake` e `approve_intake` passano da `_purchase`: 409 `intake_not_purchase` `{intake_id, kind}` per `contribution` e `own_harvest`), `revoke_approval` (da d952cab 409 `intake_invoiced` anche con un `PurchaseDocumentLink` vivo), `void_intake`, `on_weighing_edited`/`check_intake_editable` (409 `weighing_has_intake`), contratti `create_contract`, `duration_warning`, `conventional_end`, `legal_end` (d952cab: la fine scritta o, per un contratto breve senza deroga, la fine convenzionale), `active_contract` (filtra su `legal_end`, anche in `on_weighing_edited`), `void_contract`. Motivi `REASON_MIN, REASON_MAX = 10, 200`.
 - Validazione: `services/weighings.validate` (una pesata `own` senza cliente passa: `customer_required` solo per il conto terzi), `cooperative.on_weighing_validating`.
 - Viste: `apps/backend/oilmill/views/purchases.py` (`purchases/contracts/…`, `purchases/weighings/{id}/account/`, `…/checks/`, `purchases/intakes/…`); capability `purchases.write` (STAFF), `purchases.prices` (ADMINS, lettura STAFF).
 - Politiche: `AdminPolicy.purchase_contract_required` (`confirm`), `a1_aggregation` (`per_weighing`); `AppConfiguration.expected_yield_percent` (null). Soglie `AGRI_CONTRACT_MIN_MONTHS=12`, `OLIVE_TRADER_DELIVERY_HOURS=6` (migrazione `0112`).
 - SIAN: `services/sian/sources.py` `intake_spec`, `intake_day_spec`, `_intake_line`, `receipt_numbers`, `INTAKE_CODES`.
-- UI: `apps/web-ui/src/pages/PurchasesPage.jsx`, `features/purchases/WeighingAccountPanel.jsx`, `IntakesTab.jsx`, `ContractsTab.jsx` (da b0d919d il campo `cultivar_id` del contratto e la maggiorazione `cultivar` con la sua cultivar, da `GET /cultivars/?active=1`), `OwnAccountPolicyPanel.jsx`; etichette `purchases.*` in `locales/it/purchases.json`.
+- UI: `apps/web-ui/src/pages/PurchasesPage.jsx`, `features/purchases/WeighingAccountPanel.jsx`, `IntakesTab.jsx` (da 5c10e84 e a71fd19 valorizzazione, «Approva il prezzo» e «Revoca l'approvazione» solo con `kind === 'purchase'`; testo `purchases.intakes.not_valued_<kind>`; `purchases.errors.intake_not_purchase`), `ContractsTab.jsx` (da b0d919d il campo `cultivar_id` del contratto e la maggiorazione `cultivar` con la sua cultivar, da `GET /cultivars/?active=1`), `OwnAccountPolicyPanel.jsx`; etichette `purchases.*` in `locales/it/purchases.json`.
 - Test: `apps/backend/oilmill/tests/test_purchases.py` (P-01…P-17), `test_hfd_own_account.py`, `test_wave_h_fix_round.py`, `test_purchases.py`; E2E `tests/e2e/purchases.spec.js`.
 - Specifiche: `docs/specs/parere-ondata-h.md` §1.2 punti 2-4, §1.4, §1.5; `docs/specs/revisione-dominio-ondata-h.md` (B-6, deviazioni WH-P). Scelta provvisoria 21 di `docs/piano-ripresa.md` §4.
 - Domande esterne collegate (piano-ripresa §7): Q-H-ICQRF-1/2 (A1 da privati, ricevuta come documento), forma scritta al cancello (consulente D.Lgs. 198/2021).
@@ -158,10 +159,10 @@ Commerciante che compra alle 08:10: il limite parte dalle 09:00. Consegna alle 1
 ## Differenze trovate
 | ID | Dove | Differenza | Proposta |
 |---|---|---|---|
-| X1 | R5, R31 | `conventional_end` si mostra soltanto: `active_contract` filtra su `end_date`, quindi dopo la fine scritta di un contratto breve senza deroga compare `contract_missing`, anche se per legge il contratto dura 12 mesi. | Usare la fine convenzionale in `active_contract` (e in `on_weighing_edited`); da decidere con D7. |
+| X1 | R5, R31 | `conventional_end` si mostra soltanto: `active_contract` filtra su `end_date`, quindi dopo la fine scritta di un contratto breve senza deroga compare `contract_missing`, anche se per legge il contratto dura 12 mesi. **Risolta in d952cab il 29/12/2026**: `active_contract` e `on_weighing_edited` usano `legal_end` (R5); da confermare con D7. | Usare la fine convenzionale in `active_contract` (e in `on_weighing_edited`); da decidere con D7. |
 | X2 | R3 | Una pesata `own` senza cliente diventa `own_harvest` (AP) senza conferma. La guida riserva AP agli oliveti condotti dal frantoio. | Chiedere una conferma esplicita «olive proprie» in validazione; da decidere con D3. |
 | X3 | R27 | Senza contratto `amount_fixed_on = timezone.localdate()` del giorno di `price_intake`: la scadenza di legge dipende da quando l'ufficio valorizza. | Usare la consegna quando il prezzo è noto alla consegna; da decidere con D6. |
 | X4 | R25 | L'aiuto di «Partite conto proprio» dice «Cumulative: niente prezzi a resa o a qualità», e il parere (§1.2 punto 3) vuole 409 `yield_not_individual`; il codice rifiuta solo la resa industriale: con resa di laboratorio o convenzionale una partita cumulativa si valorizza. | Allineare codice o testo. |
-| X5 | R17 | «Valorizza» e «Approva il prezzo» sono offerti anche per «Olive proprie» e per i conferimenti (`price_intake` non guarda `kind`): un'assunzione AP approvata compare tra le scadenze senza fornitore. Vedi anche [UC-COO-02](../cooperativa/UC-COO-02-conferimenti-soci.md) X1. | Rifiutare la valorizzazione per `own_harvest` e `contribution`. |
-| X6 | R29, R38 | `revoke_approval` controlla solo le righe di autofattura (`live_self_invoice_lines`), non i `PurchaseDocumentLink` del fornitore, che invece `_check_voidable` e `check_intake_editable` considerano «fatturata». Dopo la revoca l'importo si può cambiare sotto una fattura del fornitore già registrata. | Rifiutare la revoca con un documento del fornitore vivo (`intake_invoiced`). |
+| X5 | R17 | «Valorizza» e «Approva il prezzo» sono offerti anche per «Olive proprie» e per i conferimenti (`price_intake` non guarda `kind`): un'assunzione AP approvata compare tra le scadenze senza fornitore. Vedi anche [UC-COO-02](../cooperativa/UC-COO-02-conferimenti-soci.md) X1. **Risolta in 02303d5 il 29/12/2026** (la pagina in 5c10e84 e a71fd19): valorizzazione e approvazione rifiutate per `own_harvest` e `contribution`, che non entrano nelle scadenze né nei pagamenti dei fornitori (R41). | Rifiutare la valorizzazione per `own_harvest` e `contribution`. |
+| X6 | R29, R38 | `revoke_approval` controlla solo le righe di autofattura (`live_self_invoice_lines`), non i `PurchaseDocumentLink` del fornitore, che invece `_check_voidable` e `check_intake_editable` considerano «fatturata». Dopo la revoca l'importo si può cambiare sotto una fattura del fornitore già registrata. **Risolta in d952cab il 29/12/2026**: con un documento del fornitore vivo la revoca è rifiutata con `intake_invoiced` (R38). | Rifiutare la revoca con un documento del fornitore vivo (`intake_invoiced`). |
 | X7 | R40 | Il servizio accetta `cultivar_id` del contratto e la maggiorazione `cultivar`, ma `ContractsTab.jsx` non ha il campo e filtra la scelta «Cultivar» (`PREMIUMS.filter(value => value !== 'cultivar')`). **Risolta in b0d919d il 29/12/2026**: il contratto ha la «Cultivar» e la maggiorazione «Cultivar» si offre con la cultivar che paga (R40). | Aggiungere i due campi o togliere la maggiorazione dal servizio. |

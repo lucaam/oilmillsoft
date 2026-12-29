@@ -5,9 +5,9 @@ area: Fatture elettroniche e registratore telematico
 attori: [Banco, Ufficio, Amministrazione]
 revisori: [Amministrazione, Banco]
 stato: da revisionare
-versione: 1
+versione: 2
 aggiornato: 2026-12-29
-codice: 0e683540
+codice: b5c45255
 ---
 
 # UC-FIS-02 · Registrare i documenti commerciali del registratore telematico
@@ -36,7 +36,7 @@ Così il gestionale sa quali partite, incassi e vendite al banco sono certificat
 **Fuori dal banco**
 1. L'ufficio apre «Fatture elettroniche» › «Documento commerciale RT».
 2. Sceglie il «Tipo»: «Vendita», «Annullo» o «Reso». Per annullo e reso sceglie il «Documento originale».
-3. Scrive «Matricola dell'RT», «Numero» e data, poi gli importi divisi in «Contanti», «Pagamento elettronico» e «Non riscosso».
+3. Scrive «Matricola dell'RT», «Numero» e «Data del documento», poi gli importi divisi in «Contanti», «Pagamento elettronico» e «Non riscosso».
 4. Se vuole indica la «Ripartizione IVA (facoltativa)» e il «Cliente (facoltativo)». Per una vendita sceglie le «Partite certificate» e gli «Incassi documentati» del cliente.
 5. Conferma con «Registra il documento».
 
@@ -70,7 +70,7 @@ Così il gestionale sa quali partite, incassi e vendite al banco sono certificat
 | R16 | Annullo e reso non certificano partite né incassi. | Blocco |
 | R17 | L'annullo, o il reso che esaurisce l'originale, annulla il documento originale con il numero e la data del nuovo documento: le partite e gli incassi che certificava non sono più certificati. | Automatico |
 | R18 | Un annullo vuole l'importo intero anche quando l'originale ha già un reso parziale. | Blocco |
-| R19 | Da «Documento commerciale RT» si possono annullare o rendere anche i documenti delle vendite al banco: la vendita al banco, la giacenza e la S0 non cambiano. | Automatico |
+| R19 | Da «Documento commerciale RT» non si annullano né si rendono i documenti delle vendite al banco: «Il documento è di una vendita al banco: annullo e reso si registrano dal banco.» Dal banco l'annullo e il reso riportano anche merce, sottoprodotti e S0. | Blocco · cambiata il 29/12/2026 |
 | R20 | Al banco l'importo del documento deve essere quello della vendita: «Il documento del registratore (…) non ha l'importo della vendita (…).» | Blocco |
 | R21 | Al banco il documento non può avere una data precedente alla vendita. | Blocco |
 | R22 | Al banco la ripartizione IVA si calcola dalle righe della vendita; manca se una riga ha aliquota zero. | Calcolo |
@@ -117,18 +117,18 @@ Reso parziale 0043-0002 del 13/12 di 20,00 €: resta valido per 30,00 €. Un s
 | D1 | Quale registratore telematico usate (marca e modello) e come si collega (rete, USB)? | Titolare | Oggi i dati si copiano a mano (R1): con il modello si può valutare il collegamento diretto. |
 | D2 | Alla molitura dei privati date lo scontrino o la fattura? | Ufficio, Amministrazione | Il gestionale permette entrambi (V5). |
 | D3 | Vi capita di annullare uno scontrino dopo averne reso una parte? | Banco, Amministrazione | Oggi l'annullo vuole comunque l'importo intero (R18). |
-| D4 | Annulli e resi degli scontrini del banco li fate solo dal banco? | Banco, Amministrazione | Dall'altra pagina non si aggiornano merce e vendita (R19). |
+| D4 | Il programma ora fa così (R19): annulli e resi degli scontrini del banco si registrano solo dal banco. Va bene? | Banco, Amministrazione | Prima si potevano registrare anche da «Documento commerciale RT», senza aggiornare merce e vendita. |
 | D5 | Registrate scontrini anche da Crediti › documenti fiscali? | Ufficio | Esistono due modi con controlli diversi (R31). |
 | D6 | Quando il cliente chiede la fattura dopo lo scontrino, come la gestite oggi nei corrispettivi? | Amministrazione | Il doppio conteggio è da verificare (R32), anche con il commercialista. |
 
 <!-- tecnico -->
 ## Riferimenti tecnici
-- Adattatore: `apps/backend/oilmill/services/einvoicing/rt.py` (`RtAdapter`, `ManualRtAdapter.record`, `last_document`, `RT_ADAPTERS`, `rt_adapter`); `NUMBER_RE = ^[0-9]{4}-[0-9]{4}$`, `SERIAL_RE = ^[A-Z0-9]{1,20}$`; `_split`, `_breakdown`; `void_amount_mismatch`, `return_exceeds_original`, `date_before_original`, `rt_customer_mismatch`, `links_not_allowed`, `rt_original_invalid`, `document_voided`; `credits.void_document(void_kind="fiscal_cancellation")`; `retail_branch` → `services/retail.attach_document`.
+- Adattatore: `apps/backend/oilmill/services/einvoicing/rt.py` (`RtAdapter`, `ManualRtAdapter.record`, `last_document`, `RT_ADAPTERS`, `rt_adapter`); `NUMBER_RE = ^[0-9]{4}-[0-9]{4}$`, `SERIAL_RE = ^[A-Z0-9]{1,20}$`; `_split`, `_breakdown`; `void_amount_mismatch`, `return_exceeds_original`, `date_before_original`, `rt_customer_mismatch`, `links_not_allowed`, `rt_original_invalid`, `document_voided`; `credits.void_document(void_kind="fiscal_cancellation")`; `retail_branch` → `services/retail.attach_document`. `_refuse_counter_document` (riga 70, chiamata alla riga 248; 5136255): 409 `use_source_action {document_id, retail_sale_id, action: void_retail_sale | retail_return}` se l'originale certifica una `RetailSale` e `record` non riceve quella vendita come `retail_sale` (lo passa solo `services/retail`).
 - Vista: `POST /api/v1/rt-documents/` (`RtDocumentsView`, `capability("einvoice.issue")` + `fields_require(ADMINS, "rt_original_id")`); il banco chiama `rt.record` dal servizio (`retail.confirm`, `record_document`, `void`, `return_sale`) con i permessi `retail.sell` e `retail_void_roles`.
 - Banco: `services/retail.py` (`_document_body`, `vat_breakdown`, `rt_day_totals`, `close_difference`, `invoice_note`, `INVOICE_DOUBLE_COUNT`, `rt_document_missing`, `sale_invoiced`); UI `features/retail/SaleTab.jsx` (`nextNumber` in `retailModel.js`).
 - Documenti manuali: `services/credits._document_fields`, `create_document` (UI `features/credits/FiscalDocumentsTab.jsx`), `rt_document_kind=""`: contano come vendite in `rt_day_totals` e come originali in `rt.record`, ma non in `last_document`.
 - Riconciliazione: `services/reconciliation.detect_documents` (`RT_POS_MISMATCH` alta in `severity_for`, `DOCUMENT_UNMATCHED` dopo `document_unmatched_grace_days`, annulli e resi esclusi).
-- UI: `apps/web-ui/src/features/einvoicing/RtDocumentFlyout.jsx` (annullo e reso con `einvoice.override`), `pages/EInvoicesPage.jsx`; etichette `einvoicing.rt.*`, `retail.rt.*`.
+- UI: `apps/web-ui/src/features/einvoicing/RtDocumentFlyout.jsx` (annullo e reso con `einvoice.override`; la data si chiama `einvoicing.rt.date` «Data del documento», f7361764), `pages/EInvoicesPage.jsx`; etichette `einvoicing.rt.*`, `retail.rt.*`.
 - Test: `apps/backend/oilmill/tests/test_rt_documents.py` (F-17, annullo, resi parziali, validazione), `test_retail.py`, `test_fiscal_documents.py`; E2E `tests/e2e/einvoices.spec.js` (documento RT con POS che non torna), `tests/e2e/retail.spec.js`.
 - Specifiche: `docs/specs/parere-ondata-g.md` §3.6; `docs/specs/parere-ondata-h.md` §5.2 (banco); scelte provvisorie 12 e 27 in `docs/piano-ripresa.md` §4. Domande per il commercialista: molitura dei privati con il documento commerciale (§3.11 n. 1), fattura chiesta dopo il documento commerciale (piano §7).
 
@@ -136,5 +136,5 @@ Reso parziale 0043-0002 del 13/12 di 20,00 €: resta valido per 30,00 €. Un s
 | ID | Dove | Differenza | Proposta |
 |---|---|---|---|
 | X1 | R18 | `ManualRtAdapter.record` confronta l'annullo con `original.amount`, non con quanto resta dopo i resi: annullo e resi parziali insieme superano l'originale e `rt_day_totals` sottrae troppo. Il banco invece rifiuta l'annullo dopo un reso (`sale_has_returns`). | Rifiutare l'annullo di un originale con resi, o pretendere l'importo residuo; da decidere con D3. |
-| X2 | R19 | `rt.record` non controlla se l'originale certifica una `RetailSale`: un annullo o reso dal form generico annulla il documento del banco senza stornare merce, sottoprodotti e S0; dopo, la vendita confermata accetta un nuovo documento (`attach_document`). | Rifiutare annullo e reso di un documento del banco fuori dal banco; da decidere con D4. |
+| X2 | R19 | `rt.record` non controlla se l'originale certifica una `RetailSale`: un annullo o reso dal form generico annulla il documento del banco senza stornare merce, sottoprodotti e S0; dopo, la vendita confermata accetta un nuovo documento (`attach_document`). **In parte risolta in 5136255 il 29/12/2026**: R19, da confermare con D4. Resta un'altra strada fuori dal banco: da Crediti › documenti fiscali un amministratore annulla il documento della vendita (`credits.void_document`, `services/credits.py:1491`, che non guarda la `RetailSale`) e merce, sottoprodotti e S0 restano; la vendita torna «senza documento» (UC-PRO-05 R24). | Rifiutare annullo e reso di un documento del banco fuori dal banco; da decidere con D4. |
 | X3 | R31 | Due vie per lo stesso documento: `credits.create_document` (numero libero, senza matricola obbligatoria, senza ripartizione) e `rt.record` (`zzzz-nnnn`, matricola, ripartizione). Il controllo dei doppioni confronta il numero esatto: lo stesso scontrino scritto in due formati entra due volte. | Far passare i documenti commerciali solo da `rt.record`; da decidere con D5. |

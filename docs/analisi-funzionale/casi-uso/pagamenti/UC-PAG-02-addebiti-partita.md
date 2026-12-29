@@ -5,9 +5,9 @@ area: Prezzi, addebiti e pagamenti
 attori: [Ufficio, Amministrazione, Titolare]
 revisori: [Ufficio, Amministrazione, Titolare]
 stato: da revisionare
-versione: 3
+versione: 4
 aggiornato: 2026-12-29
-codice: 0e683540
+codice: b5c45255
 ---
 
 # UC-PAG-02 · Calcolare gli addebiti della partita
@@ -113,7 +113,7 @@ Cliente non socio, listino dell'esempio di [UC-PAG-01](UC-PAG-01-listino.md): mo
 | D1 | Chiudete gli addebiti prima della consegna, o basta che si chiudano alla consegna dell'olio? | Ufficio | Decide quando i prezzi diventano definitivi (R15, R16). |
 | D2 | Il programma ora fa così: l'ufficio che annulla una consegna riapre solo gli addebiti che la consegna aveva chiuso; quelli chiusi prima restano chiusi e li riapre un amministratore (R19, R23). Va bene? | Titolare | Prima annullare la consegna riapriva sempre gli addebiti, anche all'ufficio. |
 | D3 | Il programma ora fa così: annullando una consegna, gli addebiti chiusi a mano prima della consegna restano chiusi (R23). Va bene? | Amministrazione | Prima si riaprivano comunque. Per le consegne registrate prima di questa modifica il sistema non sa chi li aveva chiusi e non li riapre. |
-| D4 | L'integrazione al minimo deve usare il prezzo delle pesate della partita o quello del listino? | Titolare | Oggi usa il listino (R7): per un socio pesato dalla bilancia i due prezzi possono essere diversi. |
+| D4 | L'integrazione al minimo deve usare il prezzo delle pesate della partita o quello del listino? | Titolare | Oggi usa il listino (R7): i due prezzi sono diversi quando la pesata ha un prezzo scritto a mano o, con la cooperativa attiva, quando il cliente è entrato o uscito dal libro soci dopo la pesata. |
 | D5 | Il sistema deve impedire di aggiungere a mano una voce che è già automatica? | Ufficio | Oggi la stessa voce può comparire due volte (R13). |
 | D6 | Se si corregge il prezzo di una pesata di una partita già ritirata, deve cambiare anche quanto deve il cliente? | Amministrazione | Oggi il debito provvisorio non si aggiorna (R27). |
 | D7 | Quali servizi fate pagare a parte, e quali vanno su ogni partita (lavaggio, defogliazione, latte, stoccaggio, ore)? | Ufficio, Titolare | Per impostare le voci automatiche e quelle a mano (R8, R9). |
@@ -137,5 +137,5 @@ Cliente non socio, listino dell'esempio di [UC-PAG-01](UC-PAG-01-listino.md): mo
 | X2 | R23 | L'annullamento della consegna riapre anche addebiti chiusi a mano prima della consegna, e quel momento non è tracciato (piano-ripresa §6). **Risolta in 8fa3114 il 29/12/2026** (`charges_closed_by_delivery`). | Memorizzare se la chiusura è venuta dalla consegna e riaprire solo in quel caso; D3. |
 | X3 | R15 | La conferma della chiusura dice «Le righe automatiche si salvano con i prezzi di oggi», ma i prezzi sono quelli delle pesate e del listino in vigore alla prima pesata, non quelli del listino di oggi. | Cambiare il testo in «con i prezzi attuali della partita». |
 | X4 | R27 | `pricing._amount_changed` è chiamato da righe, chiusura e riapertura, non dalle modifiche di prezzo delle pesate (`weighings.edit`, `analytics.reprice`): il credito provvisorio di una partita ritirata resta quello vecchio. | Chiamare `credits.on_amount_changed` dopo una modifica di prezzo di una pesata in partita; D6. |
-| X5 | R7 | Il minimo usa `price_per_kg(mill, customer)` mentre la molitura usa il prezzo di ogni pesata: con le pesate da bilancia di un socio (UC-CON-01 R20) i due prezzi differiscono. | Allineare dopo la decisione su D4 e su UC-CON-01 D8. |
+| X5 | R7 | Il minimo usa `price_per_kg(mill, customer)` mentre la molitura usa il prezzo di ogni pesata: con le pesate da bilancia di un socio (UC-CON-01 R20) i due prezzi differiscono. **In parte risolta in dd708f7d il 29/12/2026**: la pesata da bilancia prende, all'assegnazione del cliente e alla validazione, il prezzo del listino per quel cliente, quindi un socio ha il prezzo da socio anche nelle pesate. Restano un prezzo scritto a mano (`price_source = manual`) e, con la cooperativa attiva, il libro soci del giorno della pesata (`weighings._priced_as`) contro lo stato di socio di oggi usato dal minimo (`price_per_kg(mill, customer)`). | Allineare dopo la decisione su D4 e su UC-CON-01 D8. |
 | X6 | R13 | `available_items` offre anche le voci `auto_apply`: la stessa voce può essere addebitata due volte. | Escludere le voci automatiche dalle righe a mano, se D5 lo conferma. |

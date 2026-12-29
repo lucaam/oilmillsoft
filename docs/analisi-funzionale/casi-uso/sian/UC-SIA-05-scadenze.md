@@ -5,9 +5,9 @@ area: Registro SIAN
 attori: [Amministrazione, Titolare, Ufficio]
 revisori: [Amministrazione, Titolare]
 stato: da revisionare
-versione: 3
+versione: 4
 aggiornato: 2026-12-29
-codice: 0e683540
+codice: b5c45255
 ---
 
 # UC-SIA-05 · Tenere sotto controllo le scadenze SIAN
@@ -67,6 +67,7 @@ Ogni operazione va registrata sul SIAN entro 6 giorni dalla data in cui avviene.
 | R24 | «Origine predefinita»: la macro-area dell'olio senza provenienza indicata, all'inizio 1 (Italia). | Calcolo · configurabile |
 | R25 | Le regole del registro le cambiano solo amministratori e titolare; l'ufficio le legge. Ogni cambio resta nel registro attività. | Permesso |
 | R26 | La «Riconciliazione» segnala le moliture senza registrazione SIAN e quelle con olio diverso da quello inviato, senza tolleranza ([UC-PAG-06](../pagamenti/UC-PAG-06-riconciliazione.md)). | Avviso |
+| R27 | Su una riga esportata in un file non ancora «Caricato sul portale», la spiegazione della scadenza dice «In scadenza: il file è esportato ma non ancora caricato sul portale.» oppure «Scaduta: il file è esportato ma non ancora caricato sul portale.». | Avviso |
 
 ## Esempio
 Molitura completata lunedì 10/11/2026 (T0A), «Giorni di preavviso» 2.
@@ -76,8 +77,8 @@ Molitura completata lunedì 10/11/2026 (T0A), «Giorni di preavviso» 2.
 | 12/11 | nei termini |
 | 14/11, 15/11, 16/11 | «In scadenza» (la scadenza è il 16/11) |
 | 17/11 | «Scaduta»; il controllo dice «In ritardo di 1 giorni»; la conferma chiede il motivo |
-| esportata il 15/11, non ancora caricata, il 15/11 | «In scadenza», anche nel riquadro della dashboard |
-| esportata il 15/11, mai caricata, il 17/11 | «Scaduta» |
+| esportata il 15/11, non ancora caricata, il 15/11 | «In scadenza», anche nel riquadro della dashboard; la scadenza spiega che il file non è ancora caricato sul portale (R27) |
+| esportata il 15/11, mai caricata, il 17/11 | «Scaduta»; anche qui la scadenza spiega che il file non è ancora caricato |
 | esportata il 15/11, caricata il 17/11 | «Caricata dopo il termine», prima e dopo l'esito |
 
 In zona senza banda larga la scadenza sarebbe il 17/11.
@@ -117,7 +118,7 @@ In zona senza banda larga la scadenza sarebbe il 17/11.
 - Scadenze: `services/sian/register.due_for`, `registration_term` → `services/stock.registration_days` (soglie `SIAN_REG_DAYS` 6 e `SIAN_REG_DAYS_NO_BROADBAND` 7, migrazioni `0061` e `0072`; senza soglia `LATE_DAYS=6` con log di errore). Stati: `services/sian/bodies.due_state` (`overdue`, `soon`, `ok`, `late`, `none`), filtro e conteggi `services/sian/review.due_filter`, `due_counts` (commit 339f48b: `soon`, come `overdue`, prende le righe aperte e le `exported` con `submission__uploaded_at` nullo, come `bodies.due_state`); ricalcolo `review.deadline_refresh` (task `sian-deadline-refresh` 6:30, solo righe con `check_results` non vuoti). Riepilogo: `services/staff_alerts.run_digest` (7:30, `staff_digest_enabled=True`, `push_staff_events=False`), `summary()["sian_due"]`.
 - Politica: `AdminPolicy` sezione `sian` (`sian_due_warning_days=2`, `sian_registry_start_date=None`, `sian_establishment_code=""`, `sian_operator_cuaa=""`, `sian_default_origin_code="1"`), validazione `review._policy_errors` (`ESTABLISHMENT`, `OPERATOR_CUAA`), audit con CUAA mascherato `review._masked`. Base della giacenza: `services/sian/ledger.base_stock`.
 - Viste: `GET /api/v1/sian/deadlines/` (STAFF), `GET/PATCH /api/v1/admin-policy/sian/` (STAFF lettura, ADMINS scrittura).
-- UI: `apps/web-ui/src/features/sian/SianDeadlinesPanel.jsx` (montato da `pages/Dashboard.jsx` con `can(user, 'sian.read')`), `SianPolicyPanel.jsx`, `features/compliance/ThresholdsPanel.jsx`.
+- UI: `apps/web-ui/src/features/sian/SianDeadlinesPanel.jsx` (montato da `pages/Dashboard.jsx` con `can(user, 'sian.read')`), `SianPolicyPanel.jsx`, `features/compliance/ThresholdsPanel.jsx`. Spiegazione della scadenza (commit f9c0027): `SianOperationsTable.DueBadge` usa `sian.due_states.soon_exported` e `overdue_exported` per una riga `exported` con `due_state` `soon` o `overdue`.
 - Test: `apps/backend/oilmill/tests/test_sian_drafts.py` (P10, P23), `test_sian_reconciliation.py` (P11, P12); E2E `tests/e2e/sian.spec.js` ADM4-5.
 - Specifiche: `docs/specs/amministrazione-parere-ondata-f.md` §2 «Scadenze»; punti aperti `docs/piano-ripresa.md` §6 «Ondata F, registro SIAN».
 
