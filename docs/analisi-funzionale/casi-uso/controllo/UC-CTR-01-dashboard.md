@@ -19,7 +19,7 @@ Si aggiorna da sola: serve a capire a colpo d'occhio come va il lavoro e se un d
 
 ## Chi lo fa e quando
 - **Ufficio, Amministrazione, Titolare**: la tengono aperta durante la giornata.
-- Gli altri ruoli non la vedono: il tablet della molitura apre la «Coda Attiva», il mulettista la «Vista Tablet», chi è in sola lettura le «Impostazioni».
+- Gli altri ruoli non la vedono: il tablet della molitura apre la «Coda», il mulettista la «Vista tablet», chi è in sola lettura le «Impostazioni».
 
 ## Prima di iniziare
 - Per lo stato dei dispositivi: bilancia e muletto devono essere registrati come dispositivi (vedi [UC-ACC-05](../accesso/UC-ACC-05-dispositivi.md)).

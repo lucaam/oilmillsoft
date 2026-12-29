@@ -86,7 +86,7 @@ Olive consegnate il 3/11, prezzo a resa, molitura del 5/11: «Importo stabilito 
 ## Che cosa resta registrato
 - Documenti del fornitore con file nell'archivio protetto, collegamenti e annullamenti.
 - Pagamenti con imputazioni, metodo, riferimento e storni con tipo e motivo.
-- Nel registro attività (pagina «Movimenti»): documenti, pagamenti e storni, con importi e senza il nome del fornitore.
+- Nel «Registro attività»: documenti, pagamenti e storni, con importi e senza il nome del fornitore.
 
 ## Impostazioni che cambiano il comportamento
 | Impostazione (dove si trova) | Valore iniziale | Effetto |
@@ -123,7 +123,7 @@ Olive consegnate il 3/11, prezzo a resa, molitura del 5/11: «Importo stabilito 
 - Viste: `views/purchases.py` `purchases/documents/…`, `supplier-payments/…` (`supplier_payments.write`, storno `policy_roles("supplier_payment_void_roles")`); pagamenti ai soci filtrati da `_payments(user)` e `payables(include_members=…)`; `cooperative_settlement.on_payment_voided` chiede sempre `cooperative.settlement`.
 - Politiche: `perishable_olives` (true), `supplier_payment_due_warning_days` (5), `supplier_payment_void_roles` (`admins`), `self_invoice_deferred` (`off`, letta da nessun servizio), `document_unmatched_grace_days` (7). Soglie `CASH_LIMIT`=5000 (`0061`), `AGRI_PAYMENT_DAYS_*` 30/60, `AGRI_LATE_PAYMENT_EXTRA_POINTS`=4, `INVOICE_ISSUE_DAYS`=12.
 - UI: `features/purchases/DocumentsTab.jsx`, `PaymentsTab.jsx`; regime IVA in `features/credits/CustomerAccountPanel.jsx` (aiuto `credits.terms.vat_regime_help`). La pagina «Regole amministrative» è solo ADMINS (`routes.jsx`), mentre `GET /admin-policy/own_account/` è STAFF.
-- Test: `test_wave_h_purchases.py` (P-10, P-11, P-12, `test_a_purchase_document_links_the_intakes_and_the_missing_one_opens_after_the_16th`, `test_a_supplier_payment_is_voided_by_the_policys_roles`), `test_wave_h_fix_round.py`; E2E `tests/e2e/purchases.spec.js`.
+- Test: `test_purchases.py` (P-10, P-11, P-12, `test_a_purchase_document_links_the_intakes_and_the_missing_one_opens_after_the_16th`, `test_a_supplier_payment_is_voided_by_the_policys_roles`), `test_wave_h_fix_round.py`; E2E `tests/e2e/purchases.spec.js`.
 - Specifiche: `docs/specs/parere-ondata-h.md` §1.2 punti 8 e 10, P-10…P-12; `revisione-dominio-ondata-h.md` M-6. Domande esterne (piano-ripresa §7): percentuali di compensazione, autofattura per consegna o mensile, prezzo fissato dopo la consegna, deperibilità delle olive.
 
 ## Differenze trovate

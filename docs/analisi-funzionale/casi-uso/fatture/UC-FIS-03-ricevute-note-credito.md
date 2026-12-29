@@ -98,7 +98,7 @@ Se invece l'importo era sbagliato, un amministratore sceglie «Annulla dopo lo s
 - Ogni ricevuta, con il tipo, la data, l'identificativo SdI, gli errori dello scarto e il file originale.
 - Ogni file generato della fattura, con quale è quello attuale.
 - La consegna della copia di cortesia, con chi e quando.
-- Nel registro attività (pagina «Movimenti»): ricevute importate, rigenerazioni, annullamenti dopo lo scarto con il motivo, note di credito, copie stampate e consegnate.
+- Nel «Registro attività»: ricevute importate, rigenerazioni, annullamenti dopo lo scarto con il motivo, note di credito, copie stampate e consegnate.
 
 ## Impostazioni che cambiano il comportamento
 | Impostazione (dove si trova) | Valore iniziale | Effetto |

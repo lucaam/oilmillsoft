@@ -84,7 +84,7 @@ L'olio appena molito è «in attesa di classificazione». Per dichiararlo extra 
 | R38 | Un laboratorio non accreditato, scaduto o mancante chiede una conferma; con «Solo avviso» lo segnala. Lo stesso per il panel non riconosciuto, solo per extra vergine e vergine. | Conferma · configurabile |
 | R39 | Un'analisi più vecchia di «Età massima dell'analisi» (60 giorni dal prelievo) dà solo un avviso; vuoto: mai. | Avviso · configurabile |
 | R40 | Classificare più in basso della proposta dà l'avviso «Categoria inferiore a quella dell'analisi». | Avviso |
-| R41 | Ogni conferma va spuntata; quando serve un motivo è da 10 a 300 caratteri, senza dati personali, e resta nel registro attività (pagina «Movimenti»). | Conferma |
+| R41 | Ogni conferma va spuntata; quando serve un motivo è da 10 a 300 caratteri, senza dati personali, e resta nel «Registro attività». | Conferma |
 | R42 | Campioni, analisi, laboratori e panel li gestisce l'ufficio; le regole della qualità solo gli amministratori; tablet, mulettista e sola lettura no. | Permesso |
 
 ## Esempio
@@ -102,7 +102,7 @@ Analisi con tutti i valori al limite dell'extra vergine: acidità 0,80, perossid
 ## Che cosa resta registrato
 - Laboratori e panel con le modifiche; campioni con codice, soggetto, kg, spedizione, storno; analisi con valori, proposta e motivi, rapporto allegato, storno.
 - Sulla classificazione: l'analisi usata e il riferimento del rapporto nella riga SIAN.
-- Nel registro attività (pagina «Movimenti»): ogni scrittura e ogni conferma data, con codici e motivo, mai nomi di persone o di file.
+- Nel «Registro attività»: ogni scrittura e ogni conferma data, con codici e motivo, mai nomi di persone o di file.
 
 ## Impostazioni che cambiano il comportamento
 | Impostazione (Regole amministrative › Qualità) | Valore iniziale | Effetto |

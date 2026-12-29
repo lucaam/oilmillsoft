@@ -82,7 +82,7 @@ In ogni botte l'olio di ciascun proprietario è una fila di carichi («lotti»),
 ## Che cosa resta registrato
 - Per ogni botte: il contenuto dell'ultimo cartello stampato, l'ora e chi l'ha stampato.
 - Le linee con le modifiche e la data dell'ultimo cambio d'impianto.
-- Nel registro attività (pagina «Movimenti»): stampe dei cartelli (botte, numero di proprietari, categorie), linee create e modificate.
+- Nel «Registro attività»: stampe dei cartelli (botte, numero di proprietari, categorie), linee create e modificate.
 
 ## Impostazioni che cambiano il comportamento
 | Impostazione (dove si trova) | Valore iniziale | Effetto |

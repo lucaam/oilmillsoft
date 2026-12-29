@@ -17,7 +17,7 @@ Descrive il comportamento **del codice**, non quello delle specifiche: dove le d
 1. **Italiano semplice**, frasi brevi, una informazione per frase. Si scrive per chi lavora in frantoio, non per un programmatore.
 2. **Nessun termine tecnico** nella parte per gli utenti: niente nomi di campi, tabelle, endpoint, codici di errore, file, classi, "API", "backend", "serializer", "lock", "409". Si dice "il sistema non lo permette e mostra il messaggio …".
 3. **Parole del frantoio**, quelle del [glossario](glossario.md): pesata, partita, molitura, botte, ritiro, molenda, campagna, conto terzi, SIAN.
-4. **Etichette dell'interfaccia** tra virgolette basse, come compaiono oggi in italiano: «Valida», «Annulla validazione». L'interfaccia è in rifacimento: si nominano pagine e azioni, **non** la disposizione dello schermo (colonne, colori, posizione dei pulsanti).
+4. **Etichette dell'interfaccia** tra virgolette basse, come compaiono oggi in italiano (file `apps/web-ui/src/locales/it/<area>.json`): «Valida», «Annulla validazione». L'interfaccia è in rifacimento: si nominano pagine e azioni, **non** la disposizione dello schermo (colonne, colori, posizione dei pulsanti).
 5. **Numeri veri**: valori di default, limiti, finestre di tempo, con un esempio calcolato quando c'è un calcolo.
 6. **Ogni regola è verificabile**: una persona del frantoio deve poter rispondere "sì, è così" oppure "no, da noi funziona così".
 7. **Una regola, un comportamento.** Se una regola contiene "e inoltre", sono due regole.
@@ -40,6 +40,16 @@ La colonna "Tipo" della tabella delle regole usa solo queste parole:
 | Registro | che cosa resta scritto e consultabile dopo |
 
 Si può aggiungere `· configurabile` quando un'impostazione cambia il comportamento, e `· scelta provvisoria` quando il titolare deve ancora confermarlo.
+
+Quando il programma cambia una regola già scritta, si aggiunge `· cambiata il gg/mm/aaaa`. Nei fascicoli la regola compare evidenziata, così chi l'aveva già confermata la rilegge.
+
+## Aggiornare un caso d'uso dopo una modifica del programma
+
+1. Si riscrive la regola **nello stesso ID**, descrivendo il comportamento nuovo, e si aggiunge `· cambiata il gg/mm/aaaa` nella colonna «Tipo». Una regola nuova prende il numero successivo.
+2. Nella riga X corrispondente la «Differenza» resta com'era e si aggiunge «**Risolta in <commit> il gg/mm/aaaa.**». Se la correzione è parziale, si scrive «**In parte risolta in <commit>**: resta …».
+3. Se la correzione si discosta dalla «Proposta» (uno *scarto*), lo si scrive nella riga X e si aggiunge una domanda per chi deve rileggerla: «Il programma ora fa così (R…): va bene?».
+4. Una domanda a cui la modifica ha già risposto non si cancella: si riscrive come domanda di conferma.
+5. Nell'intestazione: `versione` +1, `aggiornato` con la data, `codice` con il commit descritto.
 
 ## Struttura del file
 

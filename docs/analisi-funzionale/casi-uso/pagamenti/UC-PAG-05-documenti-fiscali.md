@@ -83,7 +83,7 @@ Partita n. 20, consegna con totale 60,00 € IVA inclusa: 40,00 € pagati con l
 
 ## Che cosa resta registrato
 - Ogni documento con tipo, numero, matricola, data, importo, cliente, incassi e partite collegati, chi l'ha registrato; se stornato, quando, da chi, perché e il documento rettificativo; se confermato, da chi.
-- Nel registro attività («Movimenti») le operazioni di R28.
+- Nel «Registro attività» le operazioni di R28.
 
 ## Impostazioni che cambiano il comportamento
 | Impostazione (dove si trova) | Valore iniziale | Effetto |

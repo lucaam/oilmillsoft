@@ -87,7 +87,7 @@ Prevalenza: soci 450.000 kg, olive comprate da non soci 550.000 kg, nessun piano
 ## Che cosa resta registrato
 - Il ristorno con delibera, base, percentuale a capitale, riparto per socio (base, importo, capitale, denaro, ritenuta), approvazione.
 - I movimenti «Ristorno a capitale» nelle quote e gli importi in denaro da pagare.
-- Nel registro attività (pagina «Movimenti»): numero di socio e importi, mai il nome.
+- Nel «Registro attività»: numero di socio e importi, mai il nome.
 
 ## Impostazioni che cambiano il comportamento
 | Impostazione (dove si trova) | Valore iniziale | Effetto |
@@ -118,7 +118,7 @@ Prevalenza: soci 450.000 kg, olive comprate da non soci 550.000 kg, nessun piano
 - Ritenuta: `RistornoAllocation.withholding_amount` letto solo dalla vista e da `RistorniTab.jsx`; soglia `COOP_RISTORNO_WITHHOLDING_PERCENT` 12,50 dal 2021-01-01 al 2026-12-31 (migrazione `0124`, DL 63/2002 art. 6 c. 2) e dal 2027-01-01 (`0122`, art. 266 c. 2); proposta `services/cooperative.py` `withholding_proposal` (`NATURAL_PERSON_CODE`, regime IVA; nessun controllo delle partecipazioni qualificate).
 - Prevalenza: `services/cooperative.py` `prevalence`, `social_year`, `_services_exchange` (`member_customers` = tutti i `Member`, partite per `created_at`); endpoint `cooperative/prevalence/` (`cooperative.settlement`), mostrato in `ContributionsTab.jsx` con `can(user, 'cooperative.members')`: oggi entrambe ADMINS, nessun effetto.
 - UI: `features/cooperative/RistorniTab.jsx`, `MembersTab.jsx` (scelta sulla ritenuta); etichetta `cooperative.policy.ristorno_withholding_help`.
-- Test: `test_wave_h_cooperative.py` (C-05, C-06, C-10), `test_wave_h_cooperative_fix.py` (A-2, A-3, M-4, M-7, B-1, B-5); E2E `tests/e2e/cooperative.spec.js`.
+- Test: `test_cooperative.py` (C-05, C-06, C-10), `test_cooperative.py` (A-2, A-3, M-4, M-7, B-1, B-5); E2E `tests/e2e/cooperative.spec.js`.
 - Specifiche: `docs/specs/parere-ondata-h.md` §2.2 punti 6-7, §2.3; `revisione-dominio-ondata-h.md` WH-C A-2, A-3, M-4, M-7, B-1, B-5. Domande al commercialista: IVA e TD04 dei ristorni, ritenuta per gli olivicoltori persone fisiche, richiamo per esercizio con il TU del 2027, prevalenza (artt. 2512-2513 c.c. non riletti).
 
 ## Differenze trovate

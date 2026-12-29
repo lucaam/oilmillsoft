@@ -112,7 +112,7 @@ Il cliente n. 123 chiede 30 latte da 5 L: litri attesi 30 × 5 = 150,00 L. Dalla
 - La richiesta con formati, confezioni, botte preferita, stato, chi l'ha chiusa o annullata e il motivo.
 - Il lotto con botte, kg, litri, densità, categoria, biologico, DOP/IGP, origine, termine, campagna, «estratto a freddo», data ed eventuale etichettatura.
 - Nel registro SIAN la bozza del TL o del TL1, poi del TL2 ([UC-SIA-01](../sian/UC-SIA-01-bozze-dagli-eventi.md)).
-- Nel registro attività (pagina «Movimenti»): richieste, confezionamenti con l'eventuale ritardo e motivo, etichettature, storni, chiusure, annullamenti, modifiche dei formati e delle regole.
+- Nel «Registro attività»: richieste, confezionamenti con l'eventuale ritardo e motivo, etichettature, storni, chiusure, annullamenti, modifiche dei formati e delle regole.
 
 ## Impostazioni che cambiano il comportamento
 | Impostazione (dove si trova) | Valore iniziale | Effetto |

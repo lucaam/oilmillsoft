@@ -114,7 +114,7 @@ Le diciture facoltative si stampano solo se il lotto le giustifica: altrimenti l
 ## Che cosa resta registrato
 - Ogni stampa: lotto, formato, articolo, versione del modello, confezioni, scorta, avvisi, chi l'ha fatta e quante volte è stato prodotto il PDF.
 - Il contenuto esatto dell'etichetta stampata.
-- Nel registro attività (pagina «Movimenti»): articoli, testi (con la conferma), modelli, valori massimi alla TMC e stampe, senza nomi di clienti.
+- Nel «Registro attività»: articoli, testi (con la conferma), modelli, valori massimi alla TMC e stampe, senza nomi di clienti.
 
 ## Impostazioni che cambiano il comportamento
 | Impostazione (dove si trova) | Valore iniziale | Effetto |
@@ -157,7 +157,7 @@ Le diciture facoltative si stampano solo se il lotto le giustifica: altrimenti l
 - DOP: `dop_certified` → `services/sian/certifications.run_certification`; origine 12 o 13 fissata al confezionamento (`bottling.lot_origin`).
 - UI: `apps/web-ui/src/pages/ProductsPage.jsx`, `features/labels/` (`ArticlesTab`, `TextsTab`, `PrintsTab` con `TmcMaximaPanel`, `LabelsPolicyPanel`). Il PrintFlyout carica i lotti da `/bottling/lots/?open=1`; in modalità `lot_only` non manda `format_id` (formato della prima riga del lotto). Il RunFlyout del confezionamento per i clienti (`features/bottling/RunFlyout.jsx`) non usa `labels/tmc-proposal/`.
 - Permessi: `labels.write`, `labels.print` (STAFF), `labels.policy` (ADMINS); `verified` solo ADMINS (`fields_require`).
-- Test: `apps/backend/oilmill/tests/test_labels.py`, `test_hfd_labels.py`; E2E `tests/e2e/products.spec.js` (WH-E-1, 2, 4, 5).
+- Test: `apps/backend/oilmill/tests/test_labels.py`, `test_labels.py`; E2E `tests/e2e/products.spec.js` (WH-E-1, 2, 4, 5).
 - Specifiche: `docs/specs/parere-ondata-h.md` §4 (E-01…E-11), `docs/specs/revisione-dominio-ondata-h.md` (A-2…A-5, M-7, B-9). Scelta provvisoria 26 in `docs/piano-ripresa.md` §4. Domande esterne (ICQRF, consulente etichettatura) in `parere-ondata-h.md` §4.6; punti aperti in `piano-ripresa.md` §6 «Ondata H, etichette e SIAN».
 
 ## Differenze trovate

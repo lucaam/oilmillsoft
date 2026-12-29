@@ -89,7 +89,7 @@ Partita n. 20 consegnata il 10/11 con 40,00 € di molenda e 20,00 € in contan
 
 ## Che cosa resta registrato
 - Ogni punto con tipo, oggetto, gravità, quando è nato, quando si è risolto o chi l'ha chiuso e perché.
-- Nel registro attività («Movimenti») le operazioni di R28.
+- Nel «Registro attività» le operazioni di R28.
 
 ## Impostazioni che cambiano il comportamento
 | Impostazione (dove si trova) | Valore iniziale | Effetto |

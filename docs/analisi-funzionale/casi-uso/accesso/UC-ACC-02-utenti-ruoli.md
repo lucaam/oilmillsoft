@@ -45,13 +45,13 @@ Le pagine come compaiono nel menu. «Sì» vuol dire che il ruolo apre la pagina
 
 | Pagina | Superuser | Amministratore | Ufficio | Tablet | Mulettista | Visualizzatore |
 |---|---|---|---|---|---|---|
-| «Dashboard», «Statistiche», «Clienti», «Botti», «Movimenti», «Ricavi Odierni» | Sì | Sì | Sì | — | — | — |
+| «Dashboard», «Statistiche», «Clienti», «Botti», «Registro attività», «Ricavi di oggi» | Sì | Sì | Sì | — | — | — |
 | «Acquisti», «Soci», «Autoconsumo», «Qualità», «Confezionamento», «Prodotto finito», «Sottoprodotti», «HACCP» | Sì | Sì | Sì | — | — | — |
 | «Listino», «Crediti aperti», «Fatture elettroniche», «Banco», «Riconciliazione», «Registro SIAN» | Sì | Sì | Sì | — | — | — |
 | «Pesate» | Sì | Sì | Sì | — | Sì | — |
-| «Coda Attiva», «Prenotazioni» | Sì | Sì | Sì | Sì | — | — |
-| «Vista Tablet» | Sì | Sì | Sì | Sì | Sì | — |
-| «Vista Pubblica», «Impostazioni» | Sì | Sì | Sì | Sì | Sì | Sì |
+| «Coda», «Prenotazioni» | Sì | Sì | Sì | Sì | — | — |
+| «Vista tablet» | Sì | Sì | Sì | Sì | Sì | — |
+| «Vista pubblica», «Impostazioni» | Sì | Sì | Sì | Sì | Sì | Sì |
 | «Utenti», «Regole amministrative», «Modelli di notifica» | Sì | Sì | — | — | — | — |
 | «Configurazione» | Sì | — | — | — | — | — |
 
@@ -84,17 +84,17 @@ Le pagine come compaiono nel menu. «Sì» vuol dire che il ruolo apre la pagina
 | R24 | Il «Superuser» apre tutte le pagine, compresa «Configurazione». | Permesso |
 | R25 | L'«Amministratore» apre tutte le pagine tranne «Configurazione». | Permesso |
 | R26 | L'«Ufficio» apre tutte le pagine di lavoro, ma non «Utenti», «Regole amministrative», «Modelli di notifica» e «Configurazione». | Permesso |
-| R27 | Il «Tablet» apre solo «Coda Attiva», «Prenotazioni», «Vista Tablet», «Vista Pubblica» e «Impostazioni», e parte da «Coda Attiva». Non vede prezzi né importi. | Permesso |
-| R28 | Il «Mulettista» apre solo «Pesate», «Vista Tablet», «Vista Pubblica» e «Impostazioni», e parte da «Vista Tablet». Scrive pesate senza prezzi (vedi [UC-CON-01](../conferimento/UC-CON-01-registrare-pesata.md)). | Permesso |
+| R27 | Il «Tablet» apre solo «Coda», «Prenotazioni», «Vista tablet», «Vista pubblica» e «Impostazioni», e parte da «Coda». Non vede prezzi né importi. | Permesso |
+| R28 | Il «Mulettista» apre solo «Pesate», «Vista tablet», «Vista pubblica» e «Impostazioni», e parte da «Vista tablet». Scrive pesate senza prezzi (vedi [UC-CON-01](../conferimento/UC-CON-01-registrare-pesata.md)). | Permesso |
 | R29 | Il «Mulettista» può creare un cliente nuovo mentre assegna una pesata, ma solo con il nome: senza codice fiscale, senza cellulare e mai come socio (vedi [UC-CLI-01](../clienti/UC-CLI-01-registrare-cliente.md)). | Permesso |
-| R30 | Il «Visualizzatore» apre solo «Impostazioni» e «Vista Pubblica», e parte da «Impostazioni»: non vede nessun dato del frantoio. | Permesso |
+| R30 | Il «Visualizzatore» apre solo «Impostazioni» e «Vista pubblica», e parte da «Impostazioni»: non vede nessun dato del frantoio. | Permesso |
 | R31 | Una pagina non permessa mostra «Accesso non autorizzato»; chi non può aprire la «Dashboard» viene portato alla pagina iniziale del suo ruolo. | Blocco |
 | R32 | Sei operazioni sono degli amministratori, ma nelle «Regole amministrative» si possono estendere a tutto l'ufficio (vedi la tabella delle impostazioni). | Permesso · configurabile |
 | R33 | Nella pagina di amministrazione tecnica, usata dall'installatore, un superuser può modificare gli account direttamente: lì non valgono i controlli di questa pagina (R7, R9) e non resta niente nel registro attività. | Permesso |
-| R34 | Creazione, cambio di ruolo, attivazione o disattivazione, eliminazione e cambio di password restano nel registro attività («Movimenti»), con chi li ha fatti. | Registro |
+| R34 | Creazione, cambio di ruolo, attivazione o disattivazione, eliminazione e cambio di password restano nel «Registro attività», con chi li ha fatti. | Registro |
 
 ## Che cosa resta registrato
-- Nel registro attività («Movimenti»): «Utente creato» (con il ruolo), «Ruolo cambiato» (da quale a quale ruolo), «Utente attivato o disattivato», «Password reimpostata», «Utente eliminato». Ogni riga dice chi l'ha fatta.
+- Nel «Registro attività»: «Utente creato» (con il ruolo), «Ruolo cambiato» (da quale a quale ruolo), «Utente attivato o disattivato», «Password reimpostata», «Utente eliminato». Ogni riga dice chi l'ha fatta.
 - La password non compare mai, né nel registro né altrove.
 
 ## Impostazioni che cambiano il comportamento
@@ -119,13 +119,13 @@ Tutte nelle «Regole amministrative», con due scelte: solo gli amministratori, 
 ## Domande per il frantoio
 | ID | Domanda | Per chi | Perché la chiediamo |
 |---|---|---|---|
-| D1 | Chi dovrebbe usare il ruolo «Visualizzatore», e che cosa dovrebbe poter guardare (per esempio statistiche, coda, giacenze, senza poter cambiare nulla)? | Titolare | Oggi il visualizzatore non vede nessun dato (R30): la «Vista Pubblica» si apre anche senza account. |
+| D1 | Chi dovrebbe usare il ruolo «Visualizzatore», e che cosa dovrebbe poter guardare (per esempio statistiche, coda, giacenze, senza poter cambiare nulla)? | Titolare | Oggi il visualizzatore non vede nessun dato (R30): la «Vista pubblica» si apre anche senza account. |
 | D2 | Un amministratore deve poter creare altri amministratori, cambiare la loro password ed eliminarli? | Titolare | Oggi può (R6): reimpostando la password di un altro amministratore può entrare al suo posto. |
 | D3 | Preferite che gli account di chi va via si possano solo disattivare, senza eliminarli? | Titolare | Eliminando un account si perde, nei dati, il nome di chi ha fatto le operazioni (R20). |
 | D4 | Al banco e alla pesa lavorano persone che dovrebbero vedere meno dell'ufficio (per esempio niente crediti, SIAN, listino)? | Titolare | Oggi chi vende al banco o assegna i clienti alle pesate deve avere il ruolo «Ufficio», che apre quasi tutto (R26). |
 | D5 | Vi serve poter correggere nome, cognome o email di un account dopo averlo creato? | Titolare | Oggi non si può (R13): bisogna eliminarlo e ricrearlo. |
 | D6 | Quando una persona cambia ruolo, le sue notifiche devono diventare quelle del nuovo ruolo? | Titolare | Oggi restano quelle di prima (R22). |
-| D7 | Va bene che tutto l'ufficio, e non solo gli amministratori, apra «Botti», «Listino», «Crediti aperti», «Registro SIAN» e «Movimenti»? | Titolare | Oggi l'ufficio vede tutte le pagine di lavoro (R26); le pagine non hanno un'impostazione per restringerle. |
+| D7 | Va bene che tutto l'ufficio, e non solo gli amministratori, apra «Botti», «Listino», «Crediti aperti», «Registro SIAN» e «Registro attività»? | Titolare | Oggi l'ufficio vede tutte le pagine di lavoro (R26); le pagine non hanno un'impostazione per restringerle. |
 
 <!-- tecnico -->
 ## Riferimenti tecnici

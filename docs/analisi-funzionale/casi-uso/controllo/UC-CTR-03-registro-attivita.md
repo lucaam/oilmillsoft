@@ -15,18 +15,18 @@ codice: 3d385a0
 ## In breve
 Il gestionale scrive in un **registro attività** quasi ogni cosa che cambia: una pesata creata, validata o eliminata, una partita messa in coda, un incasso, una conferma SIAN, una correzione, un cambio delle regole. Ogni riga dice **che cosa** è successo, **chi** l'ha fatto e **quando**.
 
-Il registro si legge nella pagina **«Movimenti»**. Da lì si possono anche **annullare** alcune operazioni della coda. Il registro **non è per sempre**: con l'impostazione iniziale, ogni notte si cancellano le righe più vecchie di 30 giorni.
+Il registro si legge nella pagina **«Registro attività»**. Da lì si possono anche **annullare** alcune operazioni della coda. Il registro **non è per sempre**: con l'impostazione iniziale, ogni notte si cancellano le righe più vecchie di 30 giorni.
 
 ## Chi lo fa e quando
 - **Il sistema** scrive da solo, a ogni operazione.
-- **Ufficio, Amministrazione, Titolare** leggono la pagina «Movimenti», per esempio per capire chi ha cambiato una pesata o perché manca un numero di ricevuta.
+- **Ufficio, Amministrazione, Titolare** leggono la pagina «Registro attività», per esempio per capire chi ha cambiato una pesata o perché manca un numero di ricevuta.
 - **Amministrazione e Titolare** decidono per quanti giorni si conserva il registro.
 
 ## Prima di iniziare
 - Niente: il registro si riempie da solo.
 
 ## Come si svolge
-1. Si apre «Movimenti» («Cronologia globale delle azioni registrate dall'applicazione.»).
+1. Si apre «Registro attività» («Cronologia globale delle azioni registrate dall'applicazione.»).
 2. La pagina mostra gli ultimi 120 eventi: «Evento» (descrizione), «Tipo», «Operatore», «Data».
 3. Si può filtrare per «Tipo evento» (la pagina chiede allora gli ultimi 120 di quel tipo: «Ultimi 120 eventi di tipo «…»»), per «Operatore», oppure cercare con «Cerca eventi» tra le righe caricate.
 4. Il filtro «Annullabili» mostra le operazioni della coda che si possono ancora annullare.
@@ -49,11 +49,11 @@ Il registro si legge nella pagina **«Movimenti»**. Da lì si possono anche **a
 | R5 | Il registro non contiene mai nomi, codici fiscali, partite IVA, telefoni, email o indirizzi dei clienti, né i nomi dei file caricati, né PIN, password o testi dei messaggi. Il cliente si riconosce dal codice cliente. | Registro |
 | R6 | Le righe scritte dalle versioni precedenti con dati personali sono state ripulite. | Registro |
 | R7 | Per molte operazioni il registro conserva anche i valori di prima e di dopo (per esempio consenso del cliente, testi dei modelli, regole amministrative, modifiche delle pesate e delle bozze SIAN). | Registro |
-| R8 | I valori di prima e di dopo non si vedono nella pagina «Movimenti»: si leggono solo nella pagina tecnica dell'installatore. Lo storico di una riga SIAN mostra chi, quando e il motivo, non i valori. | Permesso |
+| R8 | I valori di prima e di dopo non si vedono nella pagina «Registro attività»: si leggono solo nella pagina tecnica dell'installatore. Lo storico di una riga SIAN mostra chi, quando e il motivo, non i valori. | Permesso |
 | R9 | Per le «Impostazioni modificate» resta solo quali impostazioni sono cambiate, non i valori. | Registro |
 | R10 | Le righe non si modificano né si cancellano a mano, neanche dalla pagina tecnica. | Blocco |
 | R11 | Se la scrittura nel registro non riesce, l'operazione va avanti lo stesso. | Automatico |
-| R12 | La pagina «Movimenti» la vedono solo titolare, amministratori e ufficio. | Permesso |
+| R12 | La pagina «Registro attività» la vedono solo titolare, amministratori e ufficio. | Permesso |
 | R13 | La pagina mostra al massimo 120 righe per volta, le più recenti; non si filtra per data, cliente o partita. | Calcolo |
 | R14 | Dalla pagina si annullano solo tre operazioni della coda: «Inserimento in coda», «Cambio di stato» e «Partita rimossa dalla coda». | Permesso |
 | R15 | Un'operazione si annulla una volta sola, e solo se la partita è ancora nello stato in cui l'operazione l'ha lasciata. | Blocco |
@@ -69,7 +69,7 @@ Il registro si legge nella pagina **«Movimenti»**. Da lì si possono anche **a
 ## Esempio
 Con «Conservazione dello storico azioni» a 30 giorni:
 - il 10 ottobre l'ufficio elimina la pesata 512, che aveva la ricevuta n. 40;
-- per 30 giorni «Movimenti» mostra «Pesata eliminata» con chi l'ha eliminata (il dettaglio con i pesi e la ricevuta n. 40 resta nella pagina tecnica);
+- per 30 giorni il «Registro attività» mostra «Pesata eliminata» con chi l'ha eliminata (il dettaglio con i pesi e la ricevuta n. 40 resta nella pagina tecnica);
 - il 9 novembre, alla stessa ora dell'eliminazione, la riga sparisce dalla pagina; alle 3:15 della notte dopo viene cancellata;
 - da quel momento nessuno può più spiegare perché nella numerazione manca la ricevuta n. 40.
 

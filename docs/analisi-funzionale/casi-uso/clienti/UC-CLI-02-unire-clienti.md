@@ -47,7 +47,7 @@ Capita che la stessa persona sia registrata due volte: per esempio una volta al 
 | R3 | Il sistema accetta due clienti con lo stesso nome e cognome, senza avvisare. La creazione al volo dalla pesata (solo nome e cognome) non cerca clienti simili. | Avviso |
 | R4 | Il sistema non segnala i possibili doppioni: «Da correggere» non li comprende e non c'è un elenco dei clienti simili. | Avviso |
 | R5 | Due clienti non possono avere lo stesso numero cliente. | Blocco |
-| R6 | Una pesata «Da validare» e non in coda si può passare a un altro cliente. Resta nel registro attività (pagina «Movimenti») («Movimenti») chi l'ha fatto. | Permesso |
+| R6 | Una pesata «Da validare» e non in coda si può passare a un altro cliente. Resta nel «Registro attività» chi l'ha fatto. | Permesso |
 | R7 | Una pesata validata non cambia più cliente: «Non puoi modificare il cliente di una pesata validata.» | Blocco |
 | R8 | Una pesata in una partita in coda non cambia cliente: «La pesata è in coda in una partita: toglila dalla coda prima di cambiare cliente.» | Blocco |
 | R9 | Il limite dell'autoconsumo somma i clienti con lo stesso CUAA; senza CUAA, quelli con lo stesso codice fiscale o, senza codice fiscale, la stessa partita IVA. Un doppione creato al volo, senza questi dati, conta a parte. | Calcolo |
@@ -58,10 +58,10 @@ Capita che la stessa persona sia registrata due volte: per esempio una volta al 
 | R14 | Eliminando un cliente si cancellano anche i suoi dati di conformità della campagna (fascicolo e destinazione dell'olio), senza un avviso. | Automatico |
 | R15 | L'eliminazione chiede conferma («Eliminare il cliente …?»), si fa solo con la rete e non si annulla. | Conferma |
 | R16 | Il numero del cliente eliminato non viene più riassegnato. | Automatico |
-| R17 | Dell'eliminazione resta nel registro attività (pagina «Movimenti») solo il numero cliente e chi l'ha fatta. | Registro |
+| R17 | Dell'eliminazione resta nel «Registro attività» solo il numero cliente e chi l'ha fatta. | Registro |
 
 ## Che cosa resta registrato
-- Nel registro attività (pagina «Movimenti»): ogni cambio di cliente delle pesate (R6) e ogni eliminazione (R17).
+- Nel «Registro attività»: ogni cambio di cliente delle pesate (R6) e ogni eliminazione (R17).
 - Le due schede, se il doppione non si può eliminare.
 
 ## Casi d'uso collegati

@@ -83,7 +83,7 @@ Statuto: valore nominale 25,00 €, capitale minimo 250,00 €, massimo 5.000,00
 - Il socio con numero, categoria, stato, date, delibere e i tre documenti.
 - I movimenti delle quote con avvisi, conferme e storni; i totali sottoscritto, versato, da versare.
 - Gli impegni per campagna con i kg conferiti.
-- Nel registro attività (pagina «Movimenti»): ammissioni, uscite, documenti, movimenti, impegni.
+- Nel «Registro attività»: ammissioni, uscite, documenti, movimenti, impegni.
 
 ## Impostazioni che cambiano il comportamento
 | Impostazione (dove si trova) | Valore iniziale | Effetto |
@@ -116,7 +116,7 @@ Statuto: valore nominale 25,00 €, capitale minimo 250,00 €, massimo 5.000,00
 - Politiche: sezione `cooperative` di `AdminPolicy` (`cooperative_mode=off`, `share_nominal_value`, `share_value_min`, `share_value_max` null).
 - UI: `apps/web-ui/src/pages/CooperativePage.jsx`, `features/cooperative/MembersTab.jsx` (solo `withholding_eligible` con `updateMember`), `SharesTab.jsx`, `ContributionsTab.jsx` (impegni: `saveCommitment`; `updateCommitment` mai chiamato), `CooperativePolicyPanel.jsx`.
 - Anagrafica: `Customer.is_member` scritto da `admit_member`/`exit_member`, ma non in `read_only_fields` di `CustomerSerializer`: `pages/customers/CustomerForm.jsx` ha lo switch «Socio».
-- Test: `apps/backend/oilmill/tests/test_wave_h_cooperative.py` (C-01, C-08), `test_wave_h_cooperative_fix.py`, `test_wave_h_cooperative_races.py`; E2E `tests/e2e/cooperative.spec.js`.
+- Test: `apps/backend/oilmill/tests/test_cooperative.py` (C-01, C-08), `test_cooperative.py`, `test_cooperative.py`; E2E `tests/e2e/cooperative.spec.js`.
 - Specifiche: `docs/specs/parere-ondata-h.md` §2.2 punti 2-3, C-08; `revisione-dominio-ondata-h.md` (WH-C, «nessuna riammissione del socio uscito», B-6). Scelta provvisoria 24. Artt. 2421, 2525, 2528, 2532-2533 c.c. non riletti.
 
 ## Differenze trovate

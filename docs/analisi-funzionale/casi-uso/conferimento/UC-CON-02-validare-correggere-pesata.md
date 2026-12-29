@@ -97,7 +97,7 @@ Accodamento automatico acceso, cliente n. 123 con tre pesate validate alle 9:10,
 
 ## Che cosa resta registrato
 - Sulla pesata: chi l'ha validata e quando («da …»), la partita, il numero della ricevuta.
-- Nel registro attività (pagina «Movimenti»): assegnazione del cliente, validazione, annullamento della validazione, ogni modifica con i valori prima e dopo, il DDT del cliente, il conto scelto, il link rigenerato, l'eliminazione con la copia della pesata, la partita tolta dalla coda.
+- Nel «Registro attività»: assegnazione del cliente, validazione, annullamento della validazione, ogni modifica con i valori prima e dopo, il DDT del cliente, il conto scelto, il link rigenerato, l'eliminazione con la copia della pesata, la partita tolta dalla coda.
 
 ## Impostazioni che cambiano il comportamento
 | Impostazione (dove si trova) | Valore iniziale | Effetto |

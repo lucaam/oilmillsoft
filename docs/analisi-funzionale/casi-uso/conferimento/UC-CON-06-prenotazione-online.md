@@ -85,7 +85,7 @@ La persona prenota martedì 10/11 alle 15:00: può annullare dal link fino alle 
 ## Che cosa resta registrato
 - La prenotazione con la versione dell'informativa letta e il momento della presa visione.
 - I messaggi inviati (tipo, canale, esito), mai il testo o il recapito; i codici solo come impronta non leggibile.
-- Nel registro attività (pagina «Movimenti»): richiesta, codici sbagliati, conferme, annullamenti, anonimizzazioni, con codice, stato e kg.
+- Nel «Registro attività»: richiesta, codici sbagliati, conferme, annullamenti, anonimizzazioni, con codice, stato e kg.
 
 ## Impostazioni che cambiano il comportamento
 | Impostazione (dove si trova) | Valore iniziale | Effetto |
@@ -123,7 +123,7 @@ La persona prenota martedì 10/11 alle 15:00: può annullare dal link fino alle 
 - Limiti: `config/settings.py` (`public_booking` 10/hour per IP del client, `PublicBookingRateThrottle(ClientIPRateThrottle)` in `oilmill/throttling.py:54`; `public_booking_read` 120/min, `public_unlock` 10/min, `BOOKING_VERIFICATIONS_PER_DAY=300`, `BOOKING_VERIFICATIONS_PER_CONTACT_PER_DAY=6`); controllo dell'informativa in `services/policy_sections._booking_checks`.
 - Politica: sezione `booking` di `AdminPolicy` (default in `models.py`), vincolo `admin_policy_booking_limits`.
 - UI: `apps/web-ui/src/features/booking/PublicBookingPage.jsx`, `PublicBookingManagePage.jsx`, `PrivacyNoticesTab.jsx`, `BookingPolicyPanel.jsx`.
-- Test: `apps/backend/oilmill/tests/test_booking.py`, `test_booking_fix_round.py`; E2E `tests/e2e/bookings.spec.js`.
+- Test: `apps/backend/oilmill/tests/test_booking.py`, `test_booking.py`; E2E `tests/e2e/bookings.spec.js`.
 - Specifica: `docs/specs/parere-ondata-h.md` §3; decisione 25 in `docs/piano-ripresa.md` §4. Domande per il consulente privacy (base giuridica dei messaggi, testo dell'informativa, 90 giorni, conteggio delle assenze via HMAC) in `parere-ondata-h.md` §3.6 e `piano-ripresa.md` §7.
 
 ## Differenze trovate

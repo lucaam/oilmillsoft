@@ -89,7 +89,7 @@ Linea a tre fasi, stima 1,000 m³ per tonnellata.
 ## Che cosa resta registrato
 - I contenitori con le modifiche e gli estremi della comunicazione di stoccaggio.
 - Ogni movimento: tipo, m³, misurato o stimato, data, molitura, EER e FIR, motivo, utente; gli storni collegati.
-- Nel registro attività (pagina «Movimenti»): contenitori, movimenti, storni e acque tolte dalle moliture riaperte (solo identificativi, m³ e codici).
+- Nel «Registro attività»: contenitori, movimenti, storni e acque tolte dalle moliture riaperte (solo identificativi, m³ e codici).
 - In «Riconciliazione»: i contenitori con acque oltre il limite di stoccaggio.
 
 ## Impostazioni che cambiano il comportamento

@@ -31,7 +31,7 @@ L'olio lasciato in deposito si ritira dopo, anche a più riprese, con il **ritir
 ## Come si svolge
 
 **Consegna della partita**
-1. In «Coda Attiva», sulla scheda della partita, l'ufficio preme «Consegna».
+1. In «Coda», sulla scheda della partita, l'ufficio preme «Consegna».
 2. La finestra «Consegna della partita #N» mostra «Olio prodotto (kg)», «Olio prodotto (L)», «Resa» e la «Molenda del listino». Per l'olio in deposito compare «Olio in deposito nella botte S1».
 3. L'ufficio sceglie il «Pagamento della molitura»: «In denaro» oppure «In olio (molenda)».
 4. Per l'olio in deposito indica l'«Olio ritirato ora»: il resto rimane in deposito («0 se il cliente non ritira nulla»).
@@ -80,7 +80,7 @@ L'olio lasciato in deposito si ritira dopo, anche a più riprese, con il **ritir
 | R17 | Alla restituzione immediata il sistema non prepara un DDT. | Automatico · scelta provvisoria |
 | R18 | Una partita con consegna non torna «Pronta» con «Annulla ritiro»: «La partita ha una consegna registrata: annulla la consegna per riportarla a pronta.» | Blocco |
 | R19 | «Annulla consegna» è rifiutato se il credito della consegna ha già incassi («Il credito della consegna ha già degli incassi: annullali prima.»), se il frantoio ha già usato l'olio della molenda (giacenza insufficiente) o se una fattura elettronica comprende gli addebiti. | Blocco |
-| R20 | «Annulla consegna» non cancella i movimenti delle botti: aggiunge movimenti opposti con il motivo «Annullamento consegna», riapre gli addebiti e riporta la partita «Pronta». La registrazione della consegna invece si elimina: i suoi dati restano solo nel registro attività (pagina «Movimenti»). | Automatico |
+| R20 | «Annulla consegna» non cancella i movimenti delle botti: aggiunge movimenti opposti con il motivo «Annullamento consegna», riapre gli addebiti e riporta la partita «Pronta». La registrazione della consegna invece si elimina: i suoi dati restano solo nel «Registro attività». | Automatico |
 | R21 | Se la partita era stata segnata «Ritirata» prima della consegna, dopo l'annullamento resta «Ritirato» e torna il credito provvisorio del ritiro. | Automatico |
 | R22 | L'annullamento riapre gli addebiti anche se l'ufficio li aveva chiusi a mano prima della consegna. | Automatico |
 | R23 | «Segna ritirata» (dal tablet o dall'ufficio) cambia solo lo stato: non muove olio. Con l'olio in deposito l'olio resta nella botte a nome del cliente. | Automatico |
@@ -109,9 +109,9 @@ Olio prodotto 37,79 kg in deposito nella botte S1, molenda al 10 %.
 | Ritiro di 40 kg | 3,78 + 40 > 37,79 | rifiutato (R9) |
 
 ## Che cosa resta registrato
-- La consegna: modo di pagamento, olio prodotto, molenda calcolata e applicata, olio restituito, olio in deposito, importi, data, chi l'ha registrata, motivo di un ritardo. Se la consegna si annulla, questi dati restano solo nel registro attività (pagina «Movimenti») (R20).
+- La consegna: modo di pagamento, olio prodotto, molenda calcolata e applicata, olio restituito, olio in deposito, importi, data, chi l'ha registrata, motivo di un ritardo. Se la consegna si annulla, questi dati restano solo nel «Registro attività» (R20).
 - I movimenti delle botti (ritiro, molenda), mai cancellati: un annullamento aggiunge i movimenti opposti.
-- Nel registro attività (pagina «Movimenti»): «consegna registrata» e «consegna annullata», con avvisi confermati e motivi.
+- Nel «Registro attività»: «consegna registrata» e «consegna annullata», con avvisi confermati e motivi.
 - L'estratto del «Conto deposito» del cliente.
 
 ## Impostazioni che cambiano il comportamento

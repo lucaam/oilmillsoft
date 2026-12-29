@@ -94,7 +94,7 @@ Comparto extra vergine «Per qualità» a 8,0000 €/kg di olio; griglia: acidit
 - Piano con comparti, righe per conferimento (kg, resa, olio, categoria, coefficiente, prezzo, valore), conferme e approvazione.
 - Acconti, saldi e ristorni da pagare, con aliquota, imponibile e dovuto fissati al primo pagamento.
 - Pagamenti con le bozze o fatture per conto del socio; il prospetto PDF del socio.
-- Nel registro attività (pagina «Movimenti»): numero di socio e importi, mai il nome.
+- Nel «Registro attività»: numero di socio e importi, mai il nome.
 
 ## Impostazioni che cambiano il comportamento
 | Impostazione (dove si trova) | Valore iniziale | Effetto |
@@ -128,7 +128,7 @@ Comparto extra vergine «Per qualità» a 8,0000 €/kg di olio; griglia: acidit
 - Viste: `views/cooperative.py` `cooperative/plans/…`, `advances/`, `settlements/…`, `payments/{id}/member-invoice/`, `members/{id}/statement/` (`cooperative.settlement`, `no-store`). Fatture: `views/einvoicing.py` `EInvoicesView` (lettura STAFF, nessun filtro su `source=member_settlement`).
 - Politiche: `advance_max_ratio=0.80`, `member_price_vat_mode=net`, `cooperative_vat_regime=unknown`, `member_invoice_mode=cooperative_issues`.
 - UI: `features/cooperative/SettlementsTab.jsx`; `linkMemberInvoice` di `cooperativeApi.js` mai chiamato; `payable_states.due_soon` tradotto ma mai restituito per i soci.
-- Test: `test_wave_h_cooperative.py` (C-02, C-03, C-04, C-07), `test_wave_h_cooperative_fix.py` (B-1 uguaglianza fatture e versamenti, A-1, M-2, M-3, M-5), `test_wave_h_cooperative_fix_races.py`; E2E `tests/e2e/cooperative.spec.js`.
+- Test: `test_cooperative.py` (C-02, C-03, C-04, C-07), `test_cooperative.py` (B-1 uguaglianza fatture e versamenti, A-1, M-2, M-3, M-5), `test_cooperative.py`; E2E `tests/e2e/cooperative.spec.js`.
 - Specifiche: `docs/specs/parere-ondata-h.md` §2.2 punti 4-5, C-02…C-07; `revisione-dominio-ondata-h.md` WH-C B-1, A-1, M-1…M-6, B-2…B-4. Scelta provvisoria 24. Domande al commercialista (piano-ripresa §7): regime IVA della cooperativa, prezzo netto o lordo, serie AS unica o per socio, effettuazione per il socio ordinario, soci forfettari, saldo negativo; consulente D.Lgs. 198/2021 sui termini.
 
 ## Differenze trovate

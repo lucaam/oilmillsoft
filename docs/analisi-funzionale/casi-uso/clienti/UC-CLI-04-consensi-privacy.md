@@ -49,35 +49,35 @@ Il frantoio conserva dati personali dei clienti: nome, codice fiscale, partita I
 | R7 | Un riepilogo chiesto prima dell'opposizione, ma non ancora partito, non parte più. | Automatico |
 | R8 | Il riepilogo va solo al recapito del cliente, mai in copia ad altri, con un oggetto neutro: mai la parola «sollecito». | Automatico |
 | R9 | Di ogni avviso o riepilogo restano esito, canale e lingua: il testo inviato e il recapito non si conservano. | Registro |
-| R10 | Ogni cambio di consenso, lingua o opposizione resta nel registro attività (pagina «Movimenti») («Movimenti») con chi l'ha fatto e quando. | Registro |
+| R10 | Ogni cambio di consenso, lingua o opposizione resta nel «Registro attività» con chi l'ha fatto e quando. | Registro |
 | R11 | Ufficio, amministratori e titolare vedono tutta l'anagrafica. | Permesso |
 | R12 | Tablet della molitura e mulettista ricevono anche codice fiscale, partita IVA, telefoni, email, indirizzo e data di nascita dei clienti. | Permesso |
-| R13 | Nella «Vista Tablet» contatti e dati fiscali sono colonne nascoste all'inizio, ma si possono mostrare; la ricerca trova i clienti anche per codice fiscale, partita IVA e telefono. | Permesso |
+| R13 | Nella «Vista tablet» contatti e dati fiscali sono colonne nascoste all'inizio, ma si possono mostrare; la ricerca trova i clienti anche per codice fiscale, partita IVA e telefono. | Permesso |
 | R14 | Tablet e mulettista non ricevono codice SIAN, dati per la fattura elettronica, regime IVA, crediti e importi dovuti, avvisi di conformità. | Permesso |
 | R15 | Il visualizzatore non vede nessun dato dei clienti (vedi [UC-ACC-02](../accesso/UC-ACC-02-utenti-ruoli.md) R30). | Permesso |
 | R16 | Sul televisore della coda, sulla pagina del QR e nel portale del cliente il cliente compare solo con il numero e le iniziali, per esempio «M*** R***». Mai codice fiscale, partita IVA, telefono, email o indirizzo. | Automatico |
 | R17 | Sulla pagina del QR, chi scrive la data di nascita completa del cliente vede il nome completo. Dopo 5 date sbagliate la pagina si blocca per 1 ora; dopo 15 resta bloccata finché l'ufficio non rigenera il link o ristampa la ricevuta. | Blocco |
 | R18 | Un cliente senza data di nascita in anagrafica non può essere riconosciuto così: compare «Dati cliente non disponibili». | Blocco |
-| R19 | Ogni nome completo mostrato sulla pagina del QR resta nel registro attività (pagina «Movimenti»). | Registro |
+| R19 | Ogni nome completo mostrato sulla pagina del QR resta nel «Registro attività». | Registro |
 | R20 | Gli aggiornamenti in tempo reale tra le postazioni portano solo numero e codice del cliente, mai il nome o altri dati. | Automatico |
-| R21 | Nel registro attività (pagina «Movimenti»), di una modifica del cliente restano i nomi dei campi cambiati, mai i valori. | Registro |
+| R21 | Nel «Registro attività», di una modifica del cliente restano i nomi dei campi cambiati, mai i valori. | Registro |
 | R22 | La ricerca «Cerca indirizzo» manda il testo scritto a un servizio esterno su Internet (OpenStreetMap). Senza Internet non propone nulla e non mostra un messaggio. | Automatico |
 | R23 | Un cliente con pesate, partite o documenti non si può eliminare, e non c'è un modo per cancellare o rendere anonimi i suoi dati personali. | Blocco |
 | R24 | L'anagrafica non ha un termine di conservazione: i clienti restano finché qualcuno non li elimina. Le prenotazioni mai diventate partita invece si rendono anonime da sole (vedi [UC-CON-05](../conferimento/UC-CON-05-prenotare-molitura.md)). | Automatico |
 | R25 | Non c'è un'esportazione di tutti i dati di un cliente. | Blocco |
-| R26 | Il registro attività (pagina «Movimenti») si cancella da solo dopo il periodo di «Conservazione dello storico azioni» (vedi [UC-ACC-04](../accesso/UC-ACC-04-dati-frantoio.md)). | Automatico · configurabile |
+| R26 | Il «Registro attività» si cancella da solo dopo il periodo di «Conservazione dello storico azioni» (vedi [UC-ACC-04](../accesso/UC-ACC-04-dati-frantoio.md)). | Automatico · configurabile |
 | R27 | Dal pannello tecnico il superuser può cambiare consenso e opposizione senza passare dai riquadri della scheda: la data «Aggiornato il …» non cambia. | Permesso |
 
 ## Che cosa resta registrato
 - Nella scheda: lo stato del consenso per canale, la lingua, la data dell'ultima modifica; l'opposizione con la sua data («Ultima modifica …»).
-- Nel registro attività (pagina «Movimenti»): chi ha cambiato consenso, lingua o opposizione; i nomi completi mostrati sulla pagina del QR; gli avvisi e i riepiloghi chiesti, senza testo né recapito.
+- Nel «Registro attività»: chi ha cambiato consenso, lingua o opposizione; i nomi completi mostrati sulla pagina del QR; gli avvisi e i riepiloghi chiesti, senza testo né recapito.
 
 ## Impostazioni che cambiano il comportamento
 | Impostazione (dove si trova) | Valore iniziale | Effetto |
 |---|---|---|
 | «Richiedi il consenso del cliente per i riepiloghi di pagamento» (Regole amministrative › Notifiche) | spento | Acceso, i riepiloghi partono solo sui canali con il consenso (R5). |
 | «Intervallo minimo tra due riepiloghi allo stesso cliente» (Regole amministrative › Notifiche) | 7 giorni | Vedi [UC-PAG-04](../pagamenti/UC-PAG-04-solleciti.md). |
-| «Conservazione dello storico azioni» (Impostazioni › Coda, archivio e storico) | 30 giorni | Dopo, le voci del registro attività (pagina «Movimenti») si cancellano (R26). |
+| «Conservazione dello storico azioni» (Impostazioni › Coda, archivio e storico) | 30 giorni | Dopo, le voci del «Registro attività» si cancellano (R26). |
 
 ## Casi d'uso collegati
 - [UC-CLI-01 · Registrare un cliente](UC-CLI-01-registrare-cliente.md): i dati raccolti.
@@ -115,7 +115,7 @@ Il frantoio conserva dati personali dei clienti: nome, codice fiscale, partita I
 ## Differenze trovate
 | ID | Dove | Differenza | Proposta |
 |---|---|---|---|
-| X1 | R12, R13 | `GET /customers/` (e il cliente annidato in pesate e partite) manda a tablet e mulettista codice fiscale, partita IVA, telefoni, email, indirizzo e data di nascita; la «Vista Tablet» li nasconde solo come colonne iniziali e li usa nella ricerca. Contrasta con la minimizzazione che `CLAUDE.md` chiede per i dati personali. | Proiezione ridotta per i non STAFF (numero, nome, comune), ricerca per CF solo sul server con corrispondenza esatta; da decidere con D3. Vedi [UC-ACC-02](../accesso/UC-ACC-02-utenti-ruoli.md) X8. |
+| X1 | R12, R13 | `GET /customers/` (e il cliente annidato in pesate e partite) manda a tablet e mulettista codice fiscale, partita IVA, telefoni, email, indirizzo e data di nascita; la «Vista tablet» li nasconde solo come colonne iniziali e li usa nella ricerca. Contrasta con la minimizzazione che `CLAUDE.md` chiede per i dati personali. | Proiezione ridotta per i non STAFF (numero, nome, comune), ricerca per CF solo sul server con corrispondenza esatta; da decidere con D3. Vedi [UC-ACC-02](../accesso/UC-ACC-02-utenti-ruoli.md) X8. |
 | X2 | R23, R24 | Nessuna cancellazione o anonimizzazione dei clienti con storico, né un termine di conservazione: esiste solo per le prenotazioni. | Un'anonimizzazione del cliente che conservi i dati richiesti da fisco e SIAN, con un termine configurabile; da decidere con D5 e il consulente privacy. |
 | X3 | R25 | Nessuna esportazione dei dati di un cliente per una richiesta di accesso. | Un'esportazione (PDF o JSON) della scheda e dei movimenti del cliente, per gli ADMINS, con audit. |
 | X4 | R27 | Il modello dice che consenso e opposizione si scrivono solo dai loro endpoint, che li registrano con data; `CustomerAdmin` li rende modificabili come ogni altro campo, senza aggiornare `consent_updated_at` né `reminders_opt_out_at`. | `readonly_fields` per consenso, opposizione, lingua e date in `CustomerAdmin`. |

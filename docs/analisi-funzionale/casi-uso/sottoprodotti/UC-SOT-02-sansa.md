@@ -99,7 +99,7 @@ Percentuale dichiarata 40,00 %.
 - Ogni movimento con tipo, kg, data, proprietario, destinazione, controparte, EER e FIR, DDT, motivo, utente; gli storni collegati.
 - Gli inventari con la giacenza teorica e fisica, il verbale nell'archivio protetto e l'eventuale annullamento.
 - I DDT della sansa, con la loro numerazione e la copia congelata del documento.
-- Nel registro attività (pagina «Movimenti»): produzioni, uscite, ritiri, inventari, cambi di proprietà, storni (senza i nomi di controparti e trasportatori).
+- Nel «Registro attività»: produzioni, uscite, ritiri, inventari, cambi di proprietà, storni (senza i nomi di controparti e trasportatori).
 - Nel registro SIAN: le bozze di uscite, ritiri e inventari.
 
 ## Impostazioni che cambiano il comportamento

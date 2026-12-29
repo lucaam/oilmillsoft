@@ -75,7 +75,7 @@ Il trasferimento passa da due programmi che l'installatore lancia da un computer
 | R27 | Due righe con lo stesso codice fiscale ma il nome scritto in modo diverso si importano entrambe, senza avviso. | Avviso |
 | R28 | Valgono poi i controlli del gestionale (vedi [UC-CLI-01](UC-CLI-01-registrare-cliente.md)): per esempio un cliente senza indirizzo, o una persona senza nome, viene rifiutato e finisce tra gli scartati. | Blocco |
 | R29 | Nella prova a vuoto codice fiscale, partita IVA e telefoni compaiono nascosti, con visibili solo gli ultimi 2 caratteri. | Automatico |
-| R30 | Ogni cliente importato resta nel registro attività (pagina «Movimenti») («Movimenti») come creato dall'account usato per l'import. | Registro |
+| R30 | Ogni cliente importato resta nel «Registro attività» come creato dall'account usato per l'import. | Registro |
 | R31 | I clienti importati risultano tutti «Da correggere», perché manca l'email (R12). | Calcolo |
 
 ## Esempio
@@ -89,7 +89,7 @@ Il trasferimento passa da due programmi che l'installatore lancia da un computer
 
 ## Che cosa resta registrato
 - Le schede dei clienti importati, con i dati del vecchio gestionale (tipo e indicatori) conservati a parte.
-- Nel registro attività (pagina «Movimenti»): un «cliente creato» per ogni cliente, con l'account dell'import.
+- Nel «Registro attività»: un «cliente creato» per ogni cliente, con l'account dell'import.
 - Sul computer dell'installatore: i file degli scartati e degli avvisi, da cancellare.
 
 ## Casi d'uso collegati

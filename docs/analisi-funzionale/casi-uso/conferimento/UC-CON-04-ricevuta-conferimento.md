@@ -76,7 +76,7 @@ Campagna 2026/27. La prima ricevuta stampata è la n. 1. Il 12/11 il mulettista 
 
 ## Che cosa resta registrato
 - Sulla pesata: numero della ricevuta, quante volte è stata stampata e quando, quando è stato creato l'ultimo PIN.
-- Nel registro attività (pagina «Movimenti»): ogni stampa, ogni QR rigenerato, ogni sblocco del nome con la data di nascita, ogni accesso al portale e ogni blocco per tentativi sbagliati.
+- Nel «Registro attività»: ogni stampa, ogni QR rigenerato, ogni sblocco del nome con la data di nascita, ogni accesso al portale e ogni blocco per tentativi sbagliati.
 
 ## Impostazioni che cambiano il comportamento
 | Impostazione (dove si trova) | Valore iniziale | Effetto |

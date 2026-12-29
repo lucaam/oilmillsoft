@@ -103,15 +103,15 @@ Questi dati finiscono su ricevute, DDT, fatture elettroniche, etichette e sul te
 | R42 | «Prezzo socio» e «Prezzo non socio» si usano solo quando nel giorno della pesata non c'è un listino in vigore con una voce di molitura attiva. Se c'è, vale il listino. | Calcolo |
 | R43 | Con «Accoda automaticamente le pesate validate» acceso, ogni pesata validata entra in coda da sola. | Automatico · configurabile |
 | R44 | Una partita molita o ritirata, non più modificata da 2 giorni, passa nell'archivio della coda. L'archivio mostra le partite degli ultimi N giorni, oppure le ultime N partite («Archivio: criterio»). | Calcolo · configurabile |
-| R45 | Ogni notte alle 3:15 il sistema cancella dal registro attività (pagina «Movimenti») le voci più vecchie della «Conservazione dello storico azioni». 0 = conserva tutto. | Automatico · configurabile |
+| R45 | Ogni notte alle 3:15 il sistema cancella dal «Registro attività» le voci più vecchie della «Conservazione dello storico azioni». 0 = conserva tutto. | Automatico · configurabile |
 | R46 | Sul televisore i clienti pronti al ritiro ruotano a pagine di «Massimo di clienti pronti per schermata», una ogni «Intervallo di rotazione». | Calcolo · configurabile |
 | R47 | Un numero lasciato vuoto nelle impostazioni operative non si salva (non diventa 0). Fa eccezione la «Resa attesa». | Blocco |
 | R48 | «Salva impostazioni operative» salva tutte le sezioni insieme: se due amministratori salvano quasi insieme, l'ultimo sovrascrive anche i campi che non ha toccato. | Calcolo |
 | R49 | I canali «Email (SMTP)» e «SMS» li cambia solo il superuser. All'inizio sono spenti. | Permesso |
 | R50 | Password SMTP e token SMS non si rileggono mai: la pagina mostra «•••••••• (impostato)», e un campo lasciato vuoto conserva il valore salvato. | Automatico |
 | R51 | Nelle «Preferenze personali», lo «Schermo intero automatico sulle viste tablet e pubblica» parte acceso per molitura, mulettista e sola lettura, spento per ufficio e amministratori. Ognuno lo cambia per sé. | Automatico |
-| R52 | Ogni modifica di nome, logo, dati del frantoio e impostazioni operative scrive nel registro attività (pagina «Movimenti») chi l'ha fatta e quali campi ha cambiato, mai i valori. | Registro |
-| R53 | La modifica della «Tara per cassone» e del «Peso massimo per un cassone» non viene scritta nel registro attività (pagina «Movimenti»). | Registro |
+| R52 | Ogni modifica di nome, logo, dati del frantoio e impostazioni operative scrive nel «Registro attività» chi l'ha fatta e quali campi ha cambiato, mai i valori. | Registro |
+| R53 | La modifica della «Tara per cassone» e del «Peso massimo per un cassone» non viene scritta nel «Registro attività». | Registro |
 | R54 | Una nuova «Densità dell'olio» vale per le moliture registrate dopo: quelle già registrate tengono la loro. | Calcolo |
 
 ## Esempio
@@ -127,7 +127,7 @@ Quali dati del frantoio usa ogni documento:
 Scadenza (R38): prima pesata validata il 10/11 alle 9:30, «Giorni di scadenza della molitura» 4 → scadenza il 14/11 alle 9:30.
 
 ## Che cosa resta registrato
-- Nel registro attività (pagina «Movimenti»): la creazione del primo utente e ogni modifica di nome, logo, dati del frantoio, impostazioni operative e canali, con l'elenco dei campi cambiati (R52), finché la conservazione non la cancella (R45).
+- Nel «Registro attività»: la creazione del primo utente e ogni modifica di nome, logo, dati del frantoio, impostazioni operative e canali, con l'elenco dei campi cambiati (R52), finché la conservazione non la cancella (R45).
 - Nei DDT emessi: i dati del frantoio del momento (R31).
 - Nelle moliture: la densità usata (R54).
 
@@ -165,7 +165,7 @@ Scadenza (R38): prima pesata validata il 10/11 alle 9:30, «Giorni di scadenza d
 ## Domande per il frantoio
 | ID | Domanda | Per chi | Perché la chiediamo |
 |---|---|---|---|
-| D1 | Per quanto tempo volete conservare il registro attività (pagina «Movimenti»)? Oggi, se nessuno cambia l'impostazione, dopo 30 giorni si cancella. | Titolare | Con il registro sparisce anche la storia delle registrazioni SIAN (chi le ha confermate e perché) (R45). |
+| D1 | Per quanto tempo volete conservare il «Registro attività»? Oggi, se nessuno cambia l'impostazione, dopo 30 giorni si cancella. | Titolare | Con il registro sparisce anche la storia delle registrazioni SIAN (chi le ha confermate e perché) (R45). |
 | D2 | Nel registro basta sapere quali impostazioni sono cambiate, o volete anche il valore di prima e di dopo (per esempio la densità)? E la modifica della tara va registrata? | Titolare, Amministrazione | Oggi si scrive solo il nome del campo (R52) e la tara non si scrive affatto (R53). |
 | D3 | Volete che il sistema controlli la cifra di controllo della partita IVA e del codice fiscale del frantoio, come fa per i clienti? | Amministrazione | Un errore di battitura finirebbe su tutti i DDT e le fatture (R21, R22). |
 | D4 | Nome e logo li cambia solo il superuser, i dati legali anche l'Amministrazione. Anche l'Amministrazione deve poter cambiare nome e logo? | Titolare | Le due cose stanno in pagine diverse con permessi diversi (R17, R20). |

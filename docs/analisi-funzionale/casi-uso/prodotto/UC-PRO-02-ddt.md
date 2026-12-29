@@ -97,7 +97,7 @@ Il DDT 11/2026 è del 20/11. Il 21/11 l'ufficio restituisce al cliente n. 123 20
 - Il DDT con numero, anno, data, tipo, cliente, causale, trasporto, colli, note, righe, stato e numero di stampe.
 - La fotografia delle parti e delle righe al momento dell'emissione, e l'eventuale motivo della data passata.
 - Nel registro SIAN la bozza del T9 di ogni lotto restituito e il documento del ritiro di sfuso (T6).
-- Nel registro attività (pagina «Movimenti»): emissione, ogni stampa, annullamento con il motivo e le richieste riaperte.
+- Nel «Registro attività»: emissione, ogni stampa, annullamento con il motivo e le richieste riaperte.
 
 ## Impostazioni che cambiano il comportamento
 | Impostazione (dove si trova) | Valore iniziale | Effetto |

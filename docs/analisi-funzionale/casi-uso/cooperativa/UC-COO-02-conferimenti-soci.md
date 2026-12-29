@@ -82,8 +82,8 @@ Cooperativa accesa, regola «Conferimento». Il socio n. 12 consegna 2.000 kg il
 
 ## Che cosa resta registrato
 - L'assunzione di tipo conferimento, con la ricevuta numerata e la bozza A1.
-- Il conto della pesata e, nel registro attività (pagina «Movimenti»), quando l'ha deciso la regola o l'impegno invece dell'ufficio.
-- Nel registro attività (pagina «Movimenti»): numero di socio, kg e identificativi, mai il nome.
+- Il conto della pesata e, nel «Registro attività», quando l'ha deciso la regola o l'impegno invece dell'ufficio.
+- Nel «Registro attività»: numero di socio, kg e identificativi, mai il nome.
 
 ## Impostazioni che cambiano il comportamento
 | Impostazione (dove si trova) | Valore iniziale | Effetto |
@@ -115,7 +115,7 @@ Cooperativa accesa, regola «Conferimento». Il socio n. 12 consegna 2.000 kg il
 - UI: `features/purchases/WeighingAccountPanel.jsx` (anteprima `member_delivery`, chiave `purchases.weighing.member_delivery_*`), `features/cooperative/ContributionsTab.jsx`; `setWeighingDelivery` di `cooperativeApi.js` non è usato da nessuna pagina.
 - Viste: `views/cooperative.py` `cooperative/contributions/` (`purchases.write`; `settled_value` solo con `cooperative.settlement`); `views/purchases.py` `purchases/weighings/{id}/checks/` (`member_delivery`).
 - SIAN: `services/sian/sources.py` `_intake_line` (A1/A2/A3 per `kind=contribution`, AP solo per `own_harvest`).
-- Test: `test_wave_h_cooperative.py` (C-01, C-09), `test_wave_h_cooperative_fix.py` (anteprima, sovventore), `test_wave_h_cooperative_races.py`; E2E `tests/e2e/cooperative.spec.js`.
+- Test: `test_cooperative.py` (C-01, C-09), `test_cooperative.py` (anteprima, sovventore), `test_cooperative.py`; E2E `tests/e2e/cooperative.spec.js`.
 - Specifiche: `docs/specs/parere-ondata-h.md` §2.2 punti 1 e 8, C-01, C-09; `revisione-dominio-ondata-h.md` WH-C («la scelta tra conferimento e servizio solo via API, purché la UI mostri prima della validazione … la modalità che risulterà»). Domande esterne: A1 con prezzo da determinare, correzione da A1 a T0A (ICQRF).
 
 ## Differenze trovate

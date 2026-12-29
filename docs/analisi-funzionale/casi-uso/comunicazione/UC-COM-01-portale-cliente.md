@@ -82,7 +82,7 @@ Con il **PIN di 6 cifre** stampato sulla copia cliente della ricevuta, il client
 | R31 | «Rigenera link pubblico» lo usano ufficio, amministratori e titolare, dalla pagina «Pesate». | Permesso |
 | R32 | Rigenerare il link cancella anche il PIN: finché non si ristampa la copia cliente, l'area dice «Questa pesata non ha ancora un PIN: chiedi la ricevuta all'ufficio.» | Automatico |
 | R33 | Se si cambia il cliente di una pesata dopo aver stampato la copia cliente, il PIN già stampato continua ad aprire l'area cliente, che ora mostra la partita del nuovo cliente. | Automatico |
-| R34 | Restano nel registro attività («Movimenti») ogni apertura riuscita dell'area cliente, ogni sblocco del nome e ogni blocco, con il numero della pesata e il codice cliente; mai il PIN. | Registro |
+| R34 | Restano nel «Registro attività» ogni apertura riuscita dell'area cliente, ogni sblocco del nome e ogni blocco, con il numero della pesata e il codice cliente; mai il PIN. | Registro |
 
 ## Esempio
 Tentativi su una ricevuta, con un PIN nuovo appena stampato:
@@ -96,7 +96,7 @@ Tentativi su una ricevuta, con un PIN nuovo appena stampato:
 | Mercoledì | L'ufficio ristampa la copia cliente: nuovo PIN, errori azzerati | 0 |
 
 ## Che cosa resta registrato
-- Nel registro attività («Movimenti»): le aperture dell'area cliente e gli sblocchi del nome (fatti da un «anonimo»), i blocchi con il numero di errori, le ricevute stampate, i link rigenerati con chi li ha rigenerati.
+- Nel «Registro attività»: le aperture dell'area cliente e gli sblocchi del nome (fatti da un «anonimo»), i blocchi con il numero di errori, le ricevute stampate, i link rigenerati con chi li ha rigenerati.
 - Il PIN non si conserva mai in chiaro: neanche l'ufficio può rileggerlo, solo ristamparne uno nuovo.
 
 ## Casi d'uso collegati

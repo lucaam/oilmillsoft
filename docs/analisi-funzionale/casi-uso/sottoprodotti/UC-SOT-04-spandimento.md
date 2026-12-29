@@ -79,7 +79,7 @@ Acque di vegetazione e sanse umide si possono spandere sui terreni agricoli (L. 
 | R32 | Un'ordinanza ha comune, numero, data, inizio e fine (o «fino alla revoca»); sospende lo spandimento o riduce il limite di acque o sanse umide, almeno una delle due cose. | Blocco |
 | R33 | Con una sospensione in vigore ogni spandimento nel comune è rifiutato; un limite ridotto più basso di quello delle regole prevale. Vale per tutti i terreni del comune. | Blocco |
 | R34 | L'ordinanza la registra l'ufficio; la revoca, con motivo, e l'annullamento di uno spandimento li fa solo chi può rettificare. | Permesso · configurabile |
-| R35 | Catasto e titolare dei terreni si vedono solo in ufficio, mai nel registro attività (pagina «Movimenti»). | Registro |
+| R35 | Catasto e titolare dei terreni si vedono solo in ufficio, mai nel «Registro attività». | Registro |
 | R36 | Regione e giorni dell'avviso li cambiano solo gli amministratori; tablet, mulettista e sola lettura non vedono la scheda. | Permesso |
 
 ## Esempio
@@ -97,7 +97,7 @@ Impianto continuo (centrifughe), regole nazionali: 80 m³/ha/anno. Terreno di 2,
 ## Che cosa resta registrato
 - Terreni, comunicazioni (stato, invio, protocollo, relazione tecnica, ritiro), spandimenti con le dichiarazioni del giorno, ordinanze e revoche.
 - Il movimento di uscita delle acque dal contenitore e, all'annullamento, il suo storno.
-- Nel registro attività (pagina «Movimenti»): identificativi, m³, codici e date, mai catasto o titolare.
+- Nel «Registro attività»: identificativi, m³, codici e date, mai catasto o titolare.
 - Il CSV del registro con data, catasto, materiale, m³, comunicazione, protocollo, contenitore, trasporto, esecutore, annullamento e dichiarazioni.
 
 ## Impostazioni che cambiano il comportamento

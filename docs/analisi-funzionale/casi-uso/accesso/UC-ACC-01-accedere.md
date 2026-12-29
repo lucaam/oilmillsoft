@@ -29,7 +29,7 @@ Si può anche entrare con un account aziendale esterno (accesso «SSO»): è **s
 ## Come si svolge
 1. Si apre l'indirizzo del gestionale nel browser: compare la pagina «Accesso a OilMill».
 2. Si scrivono «Username» e «Password» e si preme «Accedi».
-3. Se sono giusti, si apre la pagina iniziale del proprio ruolo: «Dashboard» per ufficio e amministratori, «Coda Attiva» per il tablet, «Vista Tablet» per il mulettista, «Impostazioni» per il visualizzatore.
+3. Se sono giusti, si apre la pagina iniziale del proprio ruolo: «Dashboard» per ufficio e amministratori, «Coda» per il tablet, «Vista tablet» per il mulettista, «Impostazioni» per il visualizzatore.
 4. Si resta collegati su quel dispositivo anche chiudendo il browser.
 5. Per uscire si preme «Esci»: si esce solo da quel dispositivo.
 
@@ -81,7 +81,7 @@ Si può anche entrare con un account aziendale esterno (accesso «SSO»): è **s
 | R27 | I gruppi dell'SSO non tolgono mai il ruolo di superuser all'ultimo superuser attivo. | Automatico |
 | R28 | Un account disattivato non entra con l'SSO e non viene riattivato: compare «Il tuo account è disattivato: chiedi all'amministratore.» | Blocco |
 | R29 | «Esci» non chiude la sessione presso il fornitore dell'account aziendale: premendo di nuovo «Accedi con SSO» sullo stesso dispositivo si può rientrare senza scrivere la password. | Automatico |
-| R30 | Gli accessi con l'SSO, i collegamenti e i rifiuti restano nel registro attività («Movimenti»). Gli accessi con password, le uscite e i tentativi sbagliati **non** restano registrati. | Registro |
+| R30 | Gli accessi con l'SSO, i collegamenti e i rifiuti restano nel «Registro attività». Gli accessi con password, le uscite e i tentativi sbagliati **non** restano registrati. | Registro |
 | R31 | La pagina di amministrazione tecnica conta gli errori insieme alla pagina di accesso e segue le stesse regole R4, R5, R9 e R26. | Blocco |
 
 ## Esempio
@@ -95,7 +95,7 @@ Limiti iniziali: 10 errori per dispositivo, 50 errori in tutto, finestra di 15 m
 | 8:15 | Scadono i 15 minuti del tablet | 0 | 0 | Il tablet può riprovare |
 
 ## Che cosa resta registrato
-- Nel registro attività («Movimenti»): «Utente creato» per il primo utente, «Accesso SSO» (con il ruolo assegnato e quello di prima), «Account collegato all'SSO», «Accesso SSO rifiutato» con il motivo, «Collegamento SSO rimosso» (fatto dalla pagina tecnica).
+- Nel «Registro attività»: «Utente creato» per il primo utente, «Accesso SSO» (con il ruolo assegnato e quello di prima), «Account collegato all'SSO», «Accesso SSO rifiutato» con il motivo, «Collegamento SSO rimosso» (fatto dalla pagina tecnica).
 - Gli accessi con password non compaiono da nessuna parte nel gestionale (R30).
 
 ## Impostazioni che cambiano il comportamento

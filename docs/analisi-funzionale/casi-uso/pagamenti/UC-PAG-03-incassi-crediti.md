@@ -29,7 +29,7 @@ Scadenze e termini di pagamento sono in [UC-PAG-08](UC-PAG-08-scadenze-termini.m
 
 ## Come si svolge
 1. L'ufficio apre «Crediti aperti»: una riga per cliente, con residuo, scaduto, acconti e avvisi. Si può filtrare per «Stato», soci, tipo, «Ritardo ≥ giorni», «Residuo minimo», «Senza documento fiscale».
-2. Preme «Registra incasso» (anche dalla scheda della partita ritirata in «Coda Attiva», o dalla scheda «Contabilità» del cliente).
+2. Preme «Registra incasso» (anche dalla scheda della partita ritirata in «Coda», o dalla scheda «Contabilità» del cliente).
 3. Sceglie «Metodo» (Contanti, POS, Bonifico, Assegno, Altro), «Data dell'incasso», «Importo» e, per bonifici, POS e assegni, il «Riferimento».
 4. Sceglie l'«Imputazione»: «Automatica, dai crediti più vecchi» oppure «Per partita».
 5. Indica il «Documento fiscale»: «Documento commerciale», «Fattura», «Collega documento esistente» oppure «Documento da emettere» con il motivo.
@@ -95,7 +95,7 @@ Cliente privato «Rossi Mario» (cliente n. 123), limite del contante 5.000 €.
 ## Che cosa resta registrato
 - Ogni incasso con chi l'ha registrato, metodo, riferimento, documento o motivo, imputazioni, ed eventuale storno con motivo.
 - Ogni credito con importo, stato («Aperto», «Saldato», «Annullato»), se provvisorio, e storia degli importi.
-- Nel registro attività («Movimenti») tutte le operazioni di R30, senza nomi di clienti.
+- Nel «Registro attività» tutte le operazioni di R30, senza nomi di clienti.
 
 ## Impostazioni che cambiano il comportamento
 | Impostazione (dove si trova) | Valore iniziale | Effetto |
@@ -141,4 +141,4 @@ Cliente privato «Rossi Mario» (cliente n. 123), limite del contante 5.000 €.
 | X4 | R27 | `CreditsPage.jsx` parte sempre da «Con residuo» e ignora i parametri dell'indirizzo: il collegamento «Crediti scaduti» delle notifiche (`/credits?status=overdue`) non filtra gli scaduti. | Leggere `status` (e gli altri filtri) dall'indirizzo. |
 | X5 | R16 | L'avviso dice «Contanti dello stesso cliente negli ultimi 7 giorni», ma il conteggio comprende anche i 7 giorni dopo la data dell'incasso. | Allineare il testo o la regola dopo D4. |
 | X6 | R20 | Il documento «Altro documento» non è tra le scelte di «Registra incasso» (`DOCUMENT_MODES` senza `other`; la chiave `credits.payment.document_modes_other` non è usata): un incasso con autofattura o operazione esonerata si registra solo come «Documento da emettere» e poi si collega. | Aggiungere la scelta «Altro documento» con sottotipo e nota. |
-| X7 | R16, D4 | L'avviso `credits.warnings.cash_split_suspect` (`translation.json:1309`) dice «negli ultimi {{days}} giorni», ma `cash_in_window` (`services/credits.py:721`) somma i contanti dei {{days}} giorni prima e dopo il giorno dell'incasso. Segnalato dalla verifica del 28/12/2026. | Correggere il testo: «nei {{days}} giorni prima e dopo». |
+| X7 | R16, D4 | L'avviso `credits.warnings.cash_split_suspect` (`locales/it`) dice «negli ultimi {{days}} giorni», ma `cash_in_window` (`services/credits.py:721`) somma i contanti dei {{days}} giorni prima e dopo il giorno dell'incasso. Segnalato dalla verifica del 28/12/2026. | Correggere il testo: «nei {{days}} giorni prima e dopo». |

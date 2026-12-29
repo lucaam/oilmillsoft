@@ -52,8 +52,8 @@ Accanto ci sono le **soglie di legge** (350 kg dell'autoconsumo, 5.000 € dei c
 | R2 | Ogni scheda salva solo le proprie regole: un valore di un'altra scheda è rifiutato con «Campo della sezione «…»: si modifica nella sua scheda.» | Blocco |
 | R3 | Ogni valore è controllato prima di salvare (scelte ammesse, minimi e massimi, numero di decimali); un errore blocca tutto il salvataggio della scheda. | Blocco |
 | R4 | Il «Tetto del frantoio» non può superare la soglia di legge: «Il tetto non può superare la soglia di legge (350.00 kg).» | Blocco |
-| R5 | Ogni salvataggio che cambia qualcosa scrive nel registro attività (pagina «Movimenti») la scheda, le regole cambiate, i valori prima e dopo e chi li ha cambiati. Un salvataggio senza cambiamenti non scrive nulla. | Registro |
-| R6 | Il registro attività (pagina «Movimenti») si svuota ogni notte delle voci più vecchie di «Conservazione dello storico azioni» (30 giorni): anche la storia delle regole e delle soglie cambiate si perde. | Automatico · configurabile |
+| R5 | Ogni salvataggio che cambia qualcosa scrive nel «Registro attività» la scheda, le regole cambiate, i valori prima e dopo e chi li ha cambiati. Un salvataggio senza cambiamenti non scrive nulla. | Registro |
+| R6 | Il «Registro attività» si svuota ogni notte delle voci più vecchie di «Conservazione dello storico azioni» (30 giorni): anche la storia delle regole e delle soglie cambiate si perde. | Automatico · configurabile |
 | R7 | «Ultima modifica … di …» mostrato in ogni scheda è l'ultimo salvataggio di qualunque scheda (per molte schede anche senza cambiamenti), non di quella che si guarda. | Calcolo |
 | R8 | Sei regole dicono chi può fare un'operazione: «Chi corregge» (olio), «Possono rettificare» (giacenze), «Chi chiude i punti» (riconciliazione), «Chi conferma» (SIAN), «Chi storna un pagamento a un fornitore», «Chi annulla e registra i resi» (banco). Ognuna sceglie solo tra gli amministratori e gli amministratori più l'ufficio. | Permesso · configurabile |
 | R9 | Una regola cambiata vale dal salvataggio per le operazioni nuove. Quello che è già registrato non cambia: addebiti chiusi con la loro IVA, consegne con la loro molenda, pesate con il loro prezzo. | Automatico |
@@ -102,7 +102,7 @@ Accanto ci sono le **soglie di legge** (350 kg dell'autoconsumo, 5.000 € dei c
 La legge porta il termine SIAN da 6 a 3 giorni dal 1/3/2027. Il 10/2/2027 l'amministrazione aggiunge «Termine di registrazione SIAN» = 3, «In vigore dal» 1/3/2027: nessun motivo, la data è futura. Fino al 28/2 la versione è «Futura» e vale 6; un ritiro del 27/2 registrato il 5/3 ha ancora il termine di 6 giorni del suo giorno (R15). Se la versione si scrive il 10/3 con data 1/3, serve il motivo (R26).
 
 ## Che cosa resta registrato
-- Nel registro attività (pagina «Movimenti»): «regole cambiate» (scheda, campi, prima e dopo) e «soglia cambiata» (codice, valore, data, retroattiva con il motivo), per 30 giorni (R6).
+- Nel «Registro attività»: «regole cambiate» (scheda, campi, prima e dopo) e «soglia cambiata» (codice, valore, data, retroattiva con il motivo), per 30 giorni (R6).
 - Le versioni delle soglie, tutte, con fonte e validità.
 
 ## Impostazioni che cambiano il comportamento

@@ -28,7 +28,7 @@ Finché gli addebiti sono **aperti** il sistema li ricalcola. Quando si **chiudo
 - Serve la rete: gli addebiti non si cambiano senza collegamento.
 
 ## Come si svolge
-1. Nella «Coda Attiva», sulla scheda della partita, l'ufficio preme «Addebiti» (o «Addebiti (chiusi)»).
+1. Nella «Coda», sulla scheda della partita, l'ufficio preme «Addebiti» (o «Addebiti (chiusi)»).
 2. Vede il listino della partita, le righe con i segni «auto», «minimo» e «olio», il totale e l'IVA compresa.
 3. Per aggiungere una riga sceglie la «Voce», scrive la «Quantità» e, se vuole, una «Nota (facoltativa)», poi preme «Aggiungi». L'ultima aggiunta si può annullare.
 4. Una riga aggiunta per errore si toglie con «Elimina riga».
@@ -91,7 +91,7 @@ Cliente non socio, listino dell'esempio di [UC-PAG-01](UC-PAG-01-listino.md): mo
 
 ## Che cosa resta registrato
 - Le righe di ogni partita, con chi le ha aggiunte; dopo la chiusura, la copia fissa di righe, prezzi e IVA, con data e autore della chiusura («Chiusi il … da …»).
-- Nel registro attività («Movimenti»): aggiunte, eliminazioni, chiusure e riaperture con il prima e il dopo.
+- Nel «Registro attività»: aggiunte, eliminazioni, chiusure e riaperture con il prima e il dopo.
 
 ## Impostazioni che cambiano il comportamento
 | Impostazione (dove si trova) | Valore iniziale | Effetto |

@@ -92,7 +92,7 @@ Lo slot delle 9:00 ha 500 kg confermati: una prenotazione di 300 kg entra (800 k
 
 ## Che cosa resta registrato
 - Sulla prenotazione: codice (per esempio «PR-7K3Q»), stato, chi l'ha confermata, annullata o registrata all'arrivo e quando, il motivo di annullamento o di superamento, la partita collegata, i messaggi inviati (tipo, canale, esito).
-- Nel registro attività (pagina «Movimenti»): ogni operazione con codice, stato e kg, mai nome o recapito.
+- Nel «Registro attività»: ogni operazione con codice, stato e kg, mai nome o recapito.
 - Le statistiche per stato con il totale dei kg, anche delle prenotazioni anonimizzate.
 
 ## Impostazioni che cambiano il comportamento
@@ -128,7 +128,7 @@ Lo slot delle 9:00 ha 500 kg confermati: una prenotazione di 300 kg entra (800 k
 - Viste: `views/booking.py` (`booking.manage` STAFF con lettura del tablet, `booking.checkin` QUEUE_OPERATORS, `fields_require(STAFF, "new_customer", "consent")`). Codici: `calendar_exists`, `line_capacity_missing`, `invalid_calendar`, `slot_full` (con `overbookable`), `slot_closed`, `slot_in_past`, `kg_out_of_range`, `booking_not_cancellable`, `booking_invalid_status`.
 - Politica: sezione `booking` di `AdminPolicy` (`booking_capacity_ratio` 0.80, `booking_overbooking_ratio` 1.00, `booking_queue_priority` `none`); `BookingCalendar.slot_minutes` 60. Beat in `config/settings.py`: `booking-no-shows` ogni 30 min, `booking-reminders` alle 17:00, `booking-retention` alle 3:30.
 - UI: `apps/web-ui/src/pages/BookingsPage.jsx`, `features/booking/` (`BookingDayTab`, `BookingListTab`, `CalendarsTab`, `NewBookingFlyout`, `BookingFlyout`, `CheckInModal`, `BookingPolicyPanel`).
-- Test: `apps/backend/oilmill/tests/test_booking.py`, `test_booking_fix_round.py`; E2E `tests/e2e/bookings.spec.js`.
+- Test: `apps/backend/oilmill/tests/test_booking.py`, `test_booking.py`; E2E `tests/e2e/bookings.spec.js`.
 - Specifica: `docs/specs/parere-ondata-h.md` §3 (B-01..B-10); decisione 25 in `docs/piano-ripresa.md` §4 e il punto aperto «Ondata H, prenotazione» del §6.
 
 ## Differenze trovate

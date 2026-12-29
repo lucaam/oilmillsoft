@@ -122,7 +122,7 @@ Il gestionale **non invia nulla** allo SdI: l'ufficio scarica il file e lo caric
 - La fattura con tipo, serie, numero, data, cliente, righe, riepilogo IVA, bollo, stato e chi l'ha creata e generata.
 - Il file XML di ogni generazione, con la sua impronta, conservato nel gestionale.
 - Il documento fiscale della fattura, visibile tra i documenti fiscali ([UC-PAG-05](../pagamenti/UC-PAG-05-documenti-fiscali.md)), con le partite e gli incassi collegati.
-- Nel registro attività (pagina «Movimenti»): creazione, modifiche ed eliminazione della bozza, generazione, invio, archivi ZIP scaricati, il motivo di chi emette comunque una fattura già certificata.
+- Nel «Registro attività»: creazione, modifiche ed eliminazione della bozza, generazione, invio, archivi ZIP scaricati, il motivo di chi emette comunque una fattura già certificata.
 
 ## Impostazioni che cambiano il comportamento
 | Impostazione (dove si trova) | Valore iniziale | Effetto |
@@ -167,7 +167,7 @@ Il gestionale **non invia nulla** allo SdI: l'ufficio scarica il file e lo caric
 - Soglie: `INVOICE_ISSUE_DAYS` 12, `DEFERRED_INVOICE_DAY` 15, `BOLLO_THRESHOLD` 77.47, `BOLLO_AMOUNT` 2.00 (migrazione 0093), `DEFAULT_VAT_RATE` 4; nature con bollo N1, N2.1, N2.2, N4 (0101) e N3.5 (0109), `verified=False`.
 - Policy: `einvoice_adapter`, `bollo_charged_to_customer` (sezione `einvoicing`); `bulk_sale_invoice_mode`, `einvoice_ali_comp`, `self_invoice_deferred` (sezione `own_account`); `price_list_vat_mode` (sezione `credits`).
 - UI: `apps/web-ui/src/pages/EInvoicesPage.jsx`, `features/einvoicing/NewEInvoiceFlyout.jsx`, `EInvoiceFlyout.jsx`, `EInvoicesList.jsx`, `FreeLinesEditor.jsx`, `EInvoicingPolicyPanel.jsx`, `MillEInvoiceDataPanel.jsx`, `CustomerEInvoicePanel.jsx`; etichette `einvoicing.*`.
-- Test: `apps/backend/oilmill/tests/test_einvoicing.py`, `test_einvoicing_fix_round.py` (F-2, F-3), `test_einvoicing_final_review.py`, `test_einvoicing_ui_gaps.py`; E2E `tests/e2e/einvoices.spec.js`.
+- Test: `apps/backend/oilmill/tests/test_einvoicing.py`, `test_einvoicing_fix_round.py` (F-2, F-3), `test_einvoicing.py`, `test_einvoicing_ui_gaps.py`; E2E `tests/e2e/einvoices.spec.js`.
 - Specifiche: `docs/specs/parere-ondata-g.md` §3 (WG-F); scelte provvisorie 1, 18, 19 in `docs/piano-ripresa.md` §4; punto aperto «data di default» in §6. Domande per il commercialista (piano §7): data della TD01 (Circ. 14/E/2019), serie D, acconti TD02, bollo N3.5, aliquote dei servizi.
 
 ## Differenze trovate

@@ -78,7 +78,7 @@ Pesata del 12/11 alle 9:30, cliente n. 123. Il mulettista indica Coratina, racco
 
 ## Che cosa resta registrato
 - Sulla pesata: cultivar, data e metodo di raccolta, BIO, DOP/IGP con la denominazione, particelle.
-- Nel registro attività (pagina «Movimenti»): ogni modifica con prima e dopo; creazione, modifica e disattivazione delle cultivar.
+- Nel «Registro attività»: ogni modifica con prima e dopo; creazione, modifica e disattivazione delle cultivar.
 - La provenienza va poi nei badge della coda, nelle registrazioni SIAN, nelle etichette e nelle statistiche per cultivar e zona.
 
 ## Casi d'uso collegati

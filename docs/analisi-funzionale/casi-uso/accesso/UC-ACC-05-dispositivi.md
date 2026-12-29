@@ -57,9 +57,9 @@ Nella «Dashboard» l'ufficio vede quando ogni apparecchio si è fatto sentire l
 | R6 | Le sonde possono inviare solo letture di temperatura. Nessun apparecchio può inviare dati di un altro. | Permesso |
 | R7 | Un utente dell'ufficio non può inviare pesate facendole passare per la bilancia o il muletto. | Blocco |
 | R8 | La chiave di un apparecchio non serve per entrare nelle pagine del gestionale. | Blocco |
-| R9 | Ogni apparecchio compare nel registro attività (pagina «Movimenti») come autore dei dati che invia (per esempio «device-scale» per la bilancia). Questi autori non compaiono in «Utenti». | Registro |
+| R9 | Ogni apparecchio compare nel «Registro attività» come autore dei dati che invia (per esempio «device-scale» per la bilancia). Questi autori non compaiono in «Utenti». | Registro |
 | R10 | Una chiave non si cancella: si disattiva, e si riattiva dallo stesso pannello tecnico. Una chiave disattivata resta disattivata anche dopo un riavvio. | Blocco |
-| R11 | Solo il superuser può disattivare o riattivare una chiave. Il registro attività (pagina «Movimenti») riporta chi l'ha fatto. | Permesso |
+| R11 | Solo il superuser può disattivare o riattivare una chiave. Il «Registro attività» riporta chi l'ha fatto. | Permesso |
 | R12 | Solo il superuser vede e modifica la «Configurazione bilancia». | Permesso |
 | R13 | La «Configurazione bilancia» vale dal successivo avvio del lettore della bilancia, non subito. | Automatico |
 | R14 | All'avvio il lettore della bilancia chiede la configurazione al gestionale per circa un minuto (15 tentativi ogni 4 secondi). Se non la ottiene, usa le impostazioni di installazione fino al riavvio successivo. | Automatico |
@@ -82,7 +82,7 @@ Nella «Dashboard» l'ufficio vede quando ogni apparecchio si è fatto sentire l
 
 ## Che cosa resta registrato
 - Per ogni apparecchio: nome, stato (attivo o disattivato), ultima volta che si è fatto sentire.
-- Nel registro attività (pagina «Movimenti»): le pesate e le letture inviate, con l'apparecchio come autore; le disattivazioni e riattivazioni delle chiavi, con chi le ha fatte; i carichi della bilancia o del muletto arrivati due volte con pesi diversi.
+- Nel «Registro attività»: le pesate e le letture inviate, con l'apparecchio come autore; le disattivazioni e riattivazioni delle chiavi, con chi le ha fatte; i carichi della bilancia o del muletto arrivati due volte con pesi diversi.
 - Sul computer del gestionale (non nelle pagine): i dati rifiutati, le righe del K54 saltate, i collegamenti della bilancia rifiutati.
 
 ## Impostazioni che cambiano il comportamento

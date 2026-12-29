@@ -78,7 +78,7 @@ Le operazioni che toccano soldi, prezzi, cancellazioni, impostazioni e avvisi ai
 | R25 | «Applica la mia» su un passaggio di stato è possibile solo se dallo stato attuale della partita quel passaggio è ancora consentito. | Blocco |
 | R26 | «Scarta» elimina l'operazione e quelle che dipendono da lei (per esempio la validazione di una pesata mai creata). | Conferma |
 | R27 | Nell'elenco, «Annulla» compare solo per le operazioni sulla coda, solo dopo che il server le ha accettate e solo per i 10 minuti in cui restano nell'elenco. Le altre operazioni non hanno «Annulla» nell'elenco. | Automatico |
-| R28 | Nel registro attività (pagina «Movimenti») le operazioni arrivate dopo un periodo senza rete hanno l'autore vero e l'ora in cui erano state fatte sul dispositivo. | Registro |
+| R28 | Nel «Registro attività» le operazioni arrivate dopo un periodo senza rete hanno l'autore vero e l'ora in cui erano state fatte sul dispositivo. | Registro |
 
 ## Esempio
 Il tablet della molitura perde la rete alle 10:00. Alle 10:05 l'operatore completa la partita #11 con 52,4 litri. Alle 10:06 l'ufficio, che ha la rete, completa la stessa partita con 50,0 litri. Alle 10:20 la rete torna:
@@ -88,7 +88,7 @@ Il tablet della molitura perde la rete alle 10:00. Alle 10:05 l'operatore comple
 
 ## Che cosa resta registrato
 - Sul dispositivo: l'elenco «Operazioni in attesa» con stato («In attesa di invio», «In invio», «Bloccata da un'operazione precedente», «In pausa: accedi di nuovo», «Da risolvere», «Non riuscita», «Scaduta», «Inviata», «Già applicata»).
-- Nel registro attività (pagina «Movimenti»): ogni operazione accettata, con l'autore e l'ora in cui era stata fatta sul dispositivo.
+- Nel «Registro attività»: ogni operazione accettata, con l'autore e l'ora in cui era stata fatta sul dispositivo.
 
 ## Impostazioni che cambiano il comportamento
 | Impostazione (dove si trova) | Valore iniziale | Effetto |

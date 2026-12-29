@@ -85,7 +85,7 @@ Il cliente può pagare la molitura lasciando al frantoio una parte dell'olio: la
 ## Che cosa resta registrato
 - Nella consegna: modo e valore della molenda, kg calcolati e applicati, motivo della modifica, importo pagato in olio e in denaro.
 - I movimenti di botte della molenda, collegati alla consegna e alla partita.
-- Nel registro attività (pagina «Movimenti»): la consegna con gli avvisi confermati; per un cliente senza fascicolo la «Deroga sul fascicolo confermata con motivo», con la notifica all'ufficio.
+- Nel «Registro attività»: la consegna con gli avvisi confermati; per un cliente senza fascicolo la «Deroga sul fascicolo confermata con motivo», con la notifica all'ufficio.
 - Le bozze SIAN T6 e C4.
 
 ## Impostazioni che cambiano il comportamento

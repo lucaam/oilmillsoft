@@ -99,7 +99,7 @@ Listino «Campagna 2026/27», valido dal 01/10/2026, prezzi IVA inclusa.
 
 ## Che cosa resta registrato
 - Ogni listino con le sue voci, chi l'ha creato e quando.
-- Nel registro attività («Movimenti»): creazione, modifica ed eliminazione di listini e voci, con i valori prima e dopo.
+- Nel «Registro attività»: creazione, modifica ed eliminazione di listini e voci, con i valori prima e dopo.
 - Gli addebiti chiusi conservano una copia di descrizione e prezzo di ogni riga: un listino eliminato o cambiato dopo non li tocca.
 
 ## Impostazioni che cambiano il comportamento

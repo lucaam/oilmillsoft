@@ -78,7 +78,7 @@ Niente: la prima campagna nasce con la prima operazione che ne ha bisogno.
 
 ## Che cosa resta registrato
 - Sulla partita: campagna e numero; sulla ricevuta: campagna, numero e stampe.
-- Nel registro attività (pagina «Movimenti»): la rimozione di una partita con il suo numero e la campagna, l'eliminazione di una pesata con il numero della sua ricevuta. I buchi nei numeri si spiegano da lì.
+- Nel «Registro attività»: la rimozione di una partita con il suo numero e la campagna, l'eliminazione di una pesata con il numero della sua ricevuta. I buchi nei numeri si spiegano da lì.
 
 ## Impostazioni che cambiano il comportamento
 | Impostazione (dove si trova) | Valore iniziale | Effetto |

@@ -86,7 +86,7 @@ Tre assunzioni dello stesso fornitore: 400 kg, 350 kg e 500 kg. Partita del fran
 ## Che cosa resta registrato
 - La partita senza cliente, con le sue pesate, la botte e i codici scelti (B3, oppure B0 e B2).
 - Il movimento di carico dell'olio del frantoio nella botte e la bozza SIAN.
-- Nel registro attività (pagina «Movimenti»): creazione e annullamento della partita, aggiunta di pesate, completamento con la botte e gli avvisi.
+- Nel «Registro attività»: creazione e annullamento della partita, aggiunta di pesate, completamento con la botte e gli avvisi.
 
 ## Impostazioni che cambiano il comportamento
 | Impostazione (dove si trova) | Valore iniziale | Effetto |
@@ -117,7 +117,7 @@ Tre assunzioni dello stesso fornitore: 400 kg, 350 kg e 500 kg. Partita del fran
 - Prezzo: `services/weighings.validate` non fissa `applied_price_per_kg` per `own`; ricavi `services/analytics.py` filtrano `ACCOUNT_THIRD_PARTY`.
 - SIAN: `services/sian/sources.py` `own_batch_spec` (B3, B0+B2; `batch:<id>:B1` mai), `own_ticket_origin`, `taking_over_note`; controllo `olive_stock_non_negative` (B3 senza A1, P-04).
 - UI: `features/purchases/OwnPartiteTab.jsx`, `OwnDestinationField.jsx` (montato da `features/stock/MillingDestinationField.jsx`, capability `milling.destination`).
-- Test: `test_wave_h_own_partita.py`, `test_wave_h_purchases.py` (P-03, P-04, P-05, `test_the_milling_of_an_own_partita_needs_a_tank_of_the_mill`), `test_wave_h_fix_round.py`; E2E `tests/e2e/purchases.spec.js`.
+- Test: `test_wave_h_own_partita.py`, `test_purchases.py` (P-03, P-04, P-05, `test_the_milling_of_an_own_partita_needs_a_tank_of_the_mill`), `test_wave_h_fix_round.py`; E2E `tests/e2e/purchases.spec.js`.
 - Specifiche: `docs/specs/parere-ondata-h.md` H0-1, H0-4, §1.2 punto 5; deviazioni accettate in `revisione-dominio-ondata-h.md` («B2 più O0 al posto di B1», `tank_reserved_mismatch` solo avviso). Scelta provvisoria 21. Domanda esterna Q-H-ICQRF-3 (B3 per partita o B0 giornaliero).
 
 ## Differenze trovate

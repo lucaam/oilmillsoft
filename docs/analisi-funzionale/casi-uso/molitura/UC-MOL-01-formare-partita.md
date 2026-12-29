@@ -18,7 +18,7 @@ La partita è l'insieme delle pesate di **un solo cliente** che si moliscono ins
 Una partita si può anche scrivere a mano, con i soli kg, per olive pesate altrove. Finché non è in molitura, la partita si può togliere dalla coda.
 
 ## Chi lo fa e quando
-- **Ufficio** (anche amministratori e titolare) e **Molitura** (tablet della coda): dalla pagina «Coda Attiva», con «Aggiungi partita».
+- **Ufficio** (anche amministratori e titolare) e **Molitura** (tablet della coda): dalla pagina «Coda», con «Aggiungi partita».
 - **Ufficio** e **Mulettista**: dalla pagina «Pesate», una pesata alla volta, con «Inserisci in coda».
 - **Il sistema da solo**, se è acceso «Accoda automaticamente le pesate validate».
 - Durante tutta la campagna, dopo la validazione delle pesate del cliente.
@@ -30,7 +30,7 @@ Una partita si può anche scrivere a mano, con i soli kg, per olive pesate altro
 
 ## Come si svolge
 **Dai suggerimenti (percorso normale)**
-1. In «Coda Attiva» si apre «Aggiungi partita (N)»: N è il numero di suggerimenti.
+1. In «Coda» si apre «Aggiungi partita (N)»: N è il numero di suggerimenti.
 2. La scheda «Suggerimenti» elenca, dal più vecchio, un suggerimento per cliente e provenienza: codice e nome del cliente, numero di pesate, kg e scadenza.
 3. Si preme «Accoda» sul suggerimento.
 4. Il sistema crea la partita con tutte le pesate del suggerimento, le dà il numero e la mette in fondo alla corsia «In coda».
@@ -96,7 +96,7 @@ Una partita si può anche scrivere a mano, con i soli kg, per olive pesate altro
 
 ## Che cosa resta registrato
 - La partita: numero, campagna, posizione in coda, cliente, pesate, kg, scadenza, prenotazione collegata.
-- Nel registro attività (pagina «Movimenti»): l'inserimento in coda (con le pesate e se era automatico), la rimozione (numero, posizione, pesate, kg, scadenza) e i loro annullamenti.
+- Nel «Registro attività»: l'inserimento in coda (con le pesate e se era automatico), la rimozione (numero, posizione, pesate, kg, scadenza) e i loro annullamenti.
 
 ## Impostazioni che cambiano il comportamento
 | Impostazione (dove si trova) | Valore iniziale | Effetto |

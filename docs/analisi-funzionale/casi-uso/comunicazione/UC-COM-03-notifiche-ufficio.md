@@ -37,10 +37,10 @@ Ogni mattina alle 7:30 il sistema manda un **riepilogo** con i conteggi delle co
 |---|---|---|
 | «Crediti scaduti» | nel riepilogo del mattino | «Crediti aperti» |
 | «Incassi registrati» | a ogni incasso | «Crediti aperti» |
-| «Ritiri con saldo aperto» | a un ritiro con saldo da regolare | la partita in «Coda Attiva» |
-| «Correzioni da confermare», «Correzioni decise», «Correzioni sulla soglia del fascicolo» | a ogni richiesta o decisione di correzione dell'olio | la partita in «Coda Attiva» |
-| «Correzioni in attesa da più di un giorno» | nel riepilogo del mattino | «Coda Attiva» |
-| «Deroghe sul fascicolo (molitura o molenda)» | a una molitura o molenda confermata senza fascicolo | la partita in «Coda Attiva» |
+| «Ritiri con saldo aperto» | a un ritiro con saldo da regolare | la partita in «Coda» |
+| «Correzioni da confermare», «Correzioni decise», «Correzioni sulla soglia del fascicolo» | a ogni richiesta o decisione di correzione dell'olio | la partita in «Coda» |
+| «Correzioni in attesa da più di un giorno» | nel riepilogo del mattino | «Coda» |
+| «Deroghe sul fascicolo (molitura o molenda)» | a una molitura o molenda confermata senza fascicolo | la partita in «Coda» |
 | «Punti da riconciliare» | nel riepilogo del mattino | «Riconciliazione», punti aperti |
 | «Scadenze SIAN» | nel riepilogo del mattino | «Registro SIAN» |
 | «Link delle ricevute bloccati» | quando un link si blocca per troppi errori | la pesata in «Pesate» |
@@ -83,7 +83,7 @@ Alle 7:30 di martedì: 2 crediti sono scaduti lunedì, 1 correzione dell'olio as
 Arrivano tre notifiche: «Nuovi crediti scaduti: 2», «Correzioni da confermare da più di 24 ore: 1», «Punti aperti da più giorni: 4». Mercoledì gli stessi 2 crediti non si segnalano più; la correzione e i punti, se ancora aperti, sì.
 
 ## Che cosa resta registrato
-- Nel registro attività («Movimenti»): ogni riepilogo inviato con i conteggi, ogni cambio delle regole.
+- Nel «Registro attività»: ogni riepilogo inviato con i conteggi, ogni cambio delle regole.
 - Nel «Centro notifiche» di ogni browser: le ultime 100 notifiche ricevute lì.
 
 ## Impostazioni che cambiano il comportamento

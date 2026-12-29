@@ -20,7 +20,7 @@ Il cliente si registra in due modi: dalla pagina «Clienti» con la scheda compl
 ## Chi lo fa e quando
 - **Ufficio** (anche amministratori e titolare): crea e corregge i clienti dalla pagina «Clienti», di solito al primo conferimento.
 - **Mulettista** e **Ufficio**: creano un cliente al volo dalla pagina «Pesate», quando il cliente non è ancora in anagrafica.
-- **Tablet della molitura** e **Mulettista**: cercano i clienti nella «Vista Tablet», senza modificarli.
+- **Tablet della molitura** e **Mulettista**: cercano i clienti nella «Vista tablet», senza modificarli.
 
 ## Prima di iniziare
 - Per la ricerca dell'indirizzo serve il collegamento a Internet (vedi [UC-CLI-04](UC-CLI-04-consensi-privacy.md)).
@@ -85,7 +85,7 @@ Il cliente si registra in due modi: dalla pagina «Clienti» con la scheda compl
 | R28 | Consenso agli avvisi, opposizione ai riepiloghi di pagamento e codice SIAN del cliente non si cambiano con «Salva cliente», ma con i loro pulsanti (vedi [UC-CLI-04](UC-CLI-04-consensi-privacy.md)). | Permesso |
 | R29 | Subito dopo il salvataggio si può annullare la creazione di un cliente (il cliente viene eliminato) o una modifica. L'eliminazione invece non si annulla. | Permesso |
 | R30 | Un cliente con pesate, partite o documenti collegati non si può eliminare. | Blocco |
-| R31 | Creazione, modifica ed eliminazione restano nel registro attività (pagina «Movimenti») («Movimenti») con chi le ha fatte; della modifica restano i nomi dei campi cambiati, mai i valori. | Registro |
+| R31 | Creazione, modifica ed eliminazione restano nel «Registro attività» con chi le ha fatte; della modifica restano i nomi dei campi cambiati, mai i valori. | Registro |
 
 ## Esempio
 Numerazione automatica (R6). In anagrafica ci sono i clienti da 1 a 250, più uno a cui l'ufficio ha dato a mano il numero «C-2026-7».
@@ -99,7 +99,7 @@ Da quel momento i numeri automatici ripartono da 2027 e non tornano più a 251.
 
 ## Che cosa resta registrato
 - La scheda del cliente con la data di creazione («Creato il»).
-- Nel registro attività (pagina «Movimenti»): chi ha creato, modificato (con i nomi dei campi) o eliminato il cliente; dell'eliminazione resta solo il numero cliente.
+- Nel «Registro attività»: chi ha creato, modificato (con i nomi dei campi) o eliminato il cliente; dell'eliminazione resta solo il numero cliente.
 
 ## Casi d'uso collegati
 - [UC-CLI-02 · Unire due clienti doppi](UC-CLI-02-unire-clienti.md): i doppioni e l'eliminazione.

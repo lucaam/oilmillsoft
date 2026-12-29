@@ -78,7 +78,7 @@ Se il cliente avesse un acconto non imputato di 50,00 €, il totale resterebbe 
 
 ## Che cosa resta registrato
 - Lo storico dei riepiloghi di ogni partita: canale, lingua, esito, data, chi l'ha chiesto.
-- Nel registro attività («Movimenti»): ogni richiesta con credito, canale ed esito; i cambi dell'opposizione e delle regole.
+- Nel «Registro attività»: ogni richiesta con credito, canale ed esito; i cambi dell'opposizione e delle regole.
 
 ## Impostazioni che cambiano il comportamento
 | Impostazione (dove si trova) | Valore iniziale | Effetto |
