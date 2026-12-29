@@ -7,8 +7,7 @@ import { onDataChanged } from '../../lib/api'
 import { downloadApiFile } from '../../lib/download'
 import { millToday } from '../../lib/format'
 import OnlineOnly from '../../offline/OnlineOnly'
-import { CustomerPicker, DataTable, DateField, ErrorAlert, FormDrawer, StatusBadge, notify } from '../../ui'
-import FieldList from '../sian/FieldList'
+import { CustomerPicker, DataTable, DateField, DetailList, ErrorAlert, FormDrawer, StatusBadge, notify } from '../../ui'
 import { admitMember, exitMember, loadMember, loadMembers, memberDocumentPath, updateMember, uploadMemberDocument } from './cooperativeApi'
 import { CATEGORIES, EXIT_STATUSES, cooperativeErrorText, dayText, euro } from './cooperativeModel'
 
@@ -236,7 +235,7 @@ function MemberFlyout({ memberId, editable, onClose, onChanged }) {
       <ErrorAlert error={error} data-test-subj="cooperative-member-error" />
       {member && (
         <>
-          <FieldList data-test-subj="cooperative-member-details" items={[
+          <DetailList data-test-subj="cooperative-member-details" items={[
             { title: t('cooperative.members.name'), description: `${member.customer.full_name} (${member.customer.customer_number})` },
             { title: t('cooperative.members.status'), description: t(`cooperative.statuses.${member.status}`) },
             { title: t('cooperative.members.category'), description: t(`cooperative.categories.${member.category}`) },

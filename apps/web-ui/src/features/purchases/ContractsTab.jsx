@@ -5,8 +5,7 @@ import { IconDownload, IconEye, IconLock, IconPlus, IconUpload } from '@tabler/i
 import { can } from '../../capabilities'
 import { millToday } from '../../lib/format'
 import OnlineOnly from '../../offline/OnlineOnly'
-import { CustomerPicker, DataTable, DateField, DecimalInput, ErrorAlert, FormDrawer, Notice, ReasonModal, StatusBadge, notify } from '../../ui'
-import FieldList from '../sian/FieldList'
+import { CustomerPicker, DataTable, DateField, DecimalInput, DetailList, ErrorAlert, FormDrawer, Notice, ReasonModal, StatusBadge, notify } from '../../ui'
 import { WarningsCallout } from './Warnings'
 import {
   CERTIFICATIONS, HARVEST_METHODS, MODES_OF, PREMIUMS, PRICED_CATEGORIES, PRICE_KINDS, REASON_MAX, REASON_MIN, SUBJECTS, YIELD_BASES,
@@ -404,7 +403,7 @@ function ContractFlyout({ contract, user, onClose, onSaved }) {
             </Group>
           )}
           <ErrorAlert error={fileError} data-test-subj="contract-file-error" />
-          {contract.voided_at && <FieldList items={[{ title: t('purchases.common.void_reason'), description: contract.void_reason || '—' }]} />}
+          {contract.voided_at && <DetailList items={[{ title: t('purchases.common.void_reason'), description: contract.void_reason || '—' }]} />}
         </>
       )}
       {voiding && (
