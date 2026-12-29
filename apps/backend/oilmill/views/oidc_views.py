@@ -1,10 +1,6 @@
-"""OIDC endpoints; the flow is in services.sso.
-
-With the installation's kill switch off (OILMILL_OIDC_ENABLED) every endpoint answers 404,
-and the login steps also while SSO is not enabled in the settings. The browser steps (start
-and callback) always end with a redirect to the UI: ``/?sso_error=<code>`` on a refusal, the
-link page when an existing account must be proved first. Clients only ever get an error
-code and its message, never an exception's text.
+"""OIDC endpoints (the flow is in services.sso): 404 with the kill switch off (OILMILL_OIDC_ENABLED), the
+login steps also while SSO is not enabled. Start and callback end with a redirect to the UI
+(``/?sso_error=<code>``, or the link page); clients get an error code and its message, never an exception's text.
 """
 
 import functools

@@ -116,7 +116,7 @@ def payment_payload(payment, *, warnings=None):
         "fiscal_document": document_brief(document),
         "has_document": document is not None and document.voided_at is None,
         "document_certifies": document is not None and document.certifies,
-        # review C5: the days the document came after the payment (None without a document)
+        # the days the document came after the payment (None without a document)
         "certification_delay_days": credits.certification_delay(payment.received_on, document.issued_on)
         if document is not None and document.voided_at is None else None,
         "document_pending_reason": payment.document_pending_reason,
@@ -729,7 +729,7 @@ class FiscalDocumentDetailView(APIView):
 
 
 class FiscalDocumentVoidView(APIView):
-    """``{void_kind, reason, corrective_number?, corrective_date?}`` (ADMINS, review C4)."""
+    """``{void_kind, reason, corrective_number?, corrective_date?}`` (ADMINS)."""
 
     permission_classes = [roles_required(*ADMINS)]
 

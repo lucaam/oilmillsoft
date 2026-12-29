@@ -75,11 +75,10 @@ def public_insights(insights) -> dict:
     }
 
 
-# --- Customer portal (F5: docs/specs/fase-2-funzioni-competitor.md, amministrazione-sian-
-# pacchetti.md §6) -------------------------------------------------------------------------------
+# --- Customer portal (docs/specs/fase-2-funzioni-competitor.md, amministrazione-sian-pacchetti.md §6) ---
 # What the receipt's PIN opens (services.portal): the partita of one customer. The rule above
 # holds with the PIN too: never full name, tax code, VAT number, phone, e-mail, address or
-# parcels. Wave E excludes, explicitly: credit, residual, payments, fiscal documents,
+# parcels. Excluded, explicitly: credit, residual, payments, fiscal documents,
 # reconciliation; compliance (fascicolo, CUAA, warnings); oil corrections (the portal shows the
 # oil in force on the batch, no history); tanks and their owners. Decimals are strings
 # quantized like their columns.
@@ -88,7 +87,7 @@ PORTAL_ETA_FIELDS = ("estimated_wait_minutes", "estimated_start_at", "estimated_
 PORTAL_CHARGE_LINE_FIELDS = (
     "description", "unit", "quantity", "unit_price", "amount", "settled_in_oil", "vat_rate", "amount_gross",
 )
-DESTINATION_IMMEDIATE = "immediate"  # T0A, or a batch from before wave E (sian_mode "")
+DESTINATION_IMMEDIATE = "immediate"  # T0A, or a batch without a mode (sian_mode "")
 DESTINATION_DEPOSIT = "deposit"  # T0B: the customer's oil stays in the mill
 
 
@@ -182,8 +181,8 @@ def portal_charges(summary):
 
 
 def portal_delivery(settlement, batch, amounts=None):
-    """The delivery (F6): molenda, oil given back, the cash amount of the delivery (gross, VAT
-    included: ``amounts`` of ``services.pricing.delivery_amounts``, review D2) and its date;
+    """The delivery: molenda, oil given back, the cash amount of the delivery (gross, VAT
+    included: ``amounts`` of ``services.pricing.delivery_amounts``) and its date;
     ``destination`` ``immediate`` (T0A, or no mode) or ``deposit`` (T0B), and for T0B the kilos
     left in deposit. Nothing about tanks, credits or what has been paid since. None before the
     delivery."""
@@ -204,7 +203,7 @@ def portal_delivery(settlement, batch, amounts=None):
     return delivery
 
 
-# --- Online booking (wave H, WH-B: docs/specs/parere-ondata-h.md §3.2 point 7) ---------------------
+# --- Online booking (docs/specs/parere-ondata-h.md §3.2 point 7) -------------------------------------
 # What the public booking pages show to anybody. The availability is a state per slot, never a count,
 # kilos or anybody's data (B-03). A booking's own page (behind its management token) shows its state,
 # slot, line and kilos with the name and the contact masked, and once it became a partita the

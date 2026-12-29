@@ -144,7 +144,7 @@ def public_queue(request):
     })
 
 
-# "Oil ready" email and SMS to the customer of a completed partita (F8): from the templates,
+# "Oil ready" email and SMS to the customer of a completed partita: from the templates,
 # with the consent, queued to Celery and idempotent (views.notices). Only when someone presses
 # the button, never automatic.
 send_customer_notification = CustomerNotificationSendView.as_view()

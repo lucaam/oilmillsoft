@@ -762,7 +762,7 @@ def rows_queryset(queryset):
 def partite_rows(tickets):
     """The rows of §5.3 for ``tickets`` (of ``rows_queryset``), in a constant number of queries:
     olives, oil (corrected or not), the SIAN (or ``{"available": false}``), the amount due (the
-    credit, or the charges as an estimate), paid, certified and the open items. Review C1, C2, C5:
+    credit, or the charges as an estimate), paid, certified and the open items:
     ``amount_to_certify`` (the delivery's gross total, cash plus ``oil_value``),
     ``prices_include_vat`` and the certification delay (``certification_delay_days``); all the
     amounts are gross."""

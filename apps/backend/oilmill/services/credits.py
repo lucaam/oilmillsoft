@@ -739,7 +739,7 @@ def _document_fields(raw):
     notes = raw.get("notes").strip() if isinstance(raw.get("notes"), str) else ""
     other_kind = ""
     if kind == FiscalDocument.KIND_OTHER:
-        # review C3: what the "other" document is, and a note that explains it
+        # what the "other" document is, and a note that explains it
         other_kind = raw.get("other_kind")
         if not is_choice(other_kind, FiscalDocument.OTHER_KIND_CHOICES):
             raise CreditError(400, "document_subtype_required",
@@ -921,7 +921,7 @@ def record_payment(data, *, actor):
     if not is_choice(method, Payment.METHOD_CHOICES):
         raise CreditError(400, "invalid_method", "Metodo di pagamento non valido.", field="method")
     if method == Payment.METHOD_OIL:
-        # review B2: the oil would enter the mill outside its stock and its register; the payment
+        # the oil would enter the mill outside its stock and its register; the payment
         # in oil is the molenda, recorded with the delivery (T6/C4)
         raise CreditError(409, "payment_method_disabled",
                           "Il pagamento in olio si registra con la molenda alla consegna, non come incasso.",
