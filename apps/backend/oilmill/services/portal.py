@@ -270,8 +270,7 @@ def display_ticket(token):
 
 
 def display_data(ticket, *, request) -> dict:
-    """The page of the TV's QR: the partita as the TV shows it (number, state, kilos, ETA, customer
-    number and masked name)."""
+    """The TV's QR page: the partita as the TV shows it (number, state, kilos, ETA, customer number, masked name)."""
     return {
         "branding": portal_branding(request, AppConfiguration.get_current()),
         "partita": portal_partita(ticket, _prediction(ticket)),

@@ -727,8 +727,7 @@ def on_account_set(weighing, *, actor):
 
 
 def on_customer_changed(weighing) -> list:
-    """Inside services.weighings, before the save: the delivery chosen for the previous customer cleared (its
-    contribution's own account back to third party), so the new customer's default applies; the fields changed."""
+    """The delivery chosen for the previous customer cleared (a contribution back to third party): the fields."""
     if not weighing.member_delivery:
         return []
     fields = ["member_delivery"]

@@ -191,8 +191,7 @@ def home(request):
 
 
 def form_body(request, json_fields=frozenset()) -> dict:
-    """The request's fields: a JSON object, or the single values of a multipart form without its ``file`` (the
-    upload is in ``request.FILES``) and with ``json_fields`` decoded; {} for anything else."""
+    """A JSON object, or a multipart form's values without its ``file`` and with ``json_fields`` decoded; else {}."""
     data = request.data
     if not hasattr(data, "getlist"):
         return data if isinstance(data, dict) else {}

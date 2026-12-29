@@ -66,11 +66,10 @@ def key(year) -> str:
 
 
 def allocate_number(day) -> int:
-    """The next number of the DDT of ``day``'s year (the counter is the last lock), never dated before the previous one,
-    the last DDT of the previous program declared for the year included."""
+    """The next DDT number of ``day``'s year, never dated before the previous DDT or the declared start of the year."""
     year = day.year
     floor = DeliveryNote.objects.filter(year=year).aggregate(top=Max("number"))["top"] or 0
-    number = numbering.allocate(key(year), floor=floor)
+    number = numbering.allocate(key(year), floor=floor)  # the counter: the last lock
     previous = (DeliveryNote.objects.filter(year=year, number__lt=number).order_by("-number").values_list("number", "issued_on")
                 .first() or numbering.declared_start(key(year)))
     if previous is not None and previous[1] is not None and previous[1] > day:
