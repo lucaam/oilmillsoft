@@ -167,6 +167,7 @@ def test_the_draft_takes_only_the_category_its_analysis_proves_and_names_that_an
     refused = patch(office, url, {"category": "evo", "reason": REASON})
     assert (refused.status_code, refused.json()["code"], refused.json()["category"], refused.json()["analysis_ids"]) == (
         409, "analysis_does_not_support_category", "evo", [analysis.id])
+    assert "missing" not in refused.json()  # a value out of the limits, not a parameter missing
     assert SianOperation.objects.get(pk=t0b.pk).category == "pending"
     assert not AuditEvent.objects.filter(event_type="sian.draft_edited").exists()
     accepted = patch(office, url, {"category": "virgin", "reason": REASON})
@@ -178,6 +179,25 @@ def test_the_draft_takes_only_the_category_its_analysis_proves_and_names_that_an
                                                         {"category": "virgin", "category_analysis_id": analysis.id})
     # back "in attesa": no analysis behind it
     assert patch(office, url, {"category": "pending", "reason": REASON}).json()["category_analysis_id"] is None
+
+
+def test_an_analysis_without_the_panel_proves_no_category_of_the_draft_and_names_what_it_misses(client):
+    from oilmill.tests import quality_helpers as qh
+
+    qh.seed()
+    customer = producer()
+    storage = tank()
+    _ticket, batch = deposit(storage, customer=customer)
+    t0b = batch_line(batch, "T0B")
+    _sample, analysis = qh.sample_and_analysis(storage, customer, body=qh.values(median_defect=None, median_fruity=None))
+    office = login(client, "office")
+    url = f"{URL}{t0b.id}/"
+    # stricter than the classification, which lets a missing parameter be confirmed: the oil stays "in attesa"
+    assert office.get(url).json()["category_choices"] == ["lampante", "pending"]
+    refused = patch(office, url, {"category": "evo", "reason": REASON})
+    assert (refused.status_code, refused.json()["code"], refused.json()["analysis_ids"], refused.json().get("missing")) == (
+        409, "analysis_does_not_support_category", [analysis.id], ["median_defect", "median_fruity"])
+    assert SianOperation.objects.get(pk=t0b.pk).category == "pending"
 
 
 def test_the_milling_s_category_follows_the_analysis_policy_of_the_classification(client):
