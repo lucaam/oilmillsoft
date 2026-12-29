@@ -44,9 +44,12 @@ L'ufficio vede degli attestati di formazione solo i conteggi: gli attestati nomi
 
 ## I registri
 
-La scheda **Registri** elenca i registri con le colonne **Registro**, **Stato**, **Frequenza
-attesa**, **Attività**, **Avvisi** e **Azioni**. Ogni registro è un **Obbligo** o una **Buona
-prassi** ed è **Da verificare** sulla normativa.
+La scheda **Registri** elenca i registri con le colonne **Registro**, **Stato** (**Attivo** o
+**Non attivo**), **Frequenza attesa**, **Attività** e **Avvisi**. Accanto al nome, ogni registro è
+un **Obbligo** o una **Buona prassi**. Un registro non ancora verificato sulla normativa ha sulla
+riga l'icona **Da verificare**, con la spiegazione "Da verificare con il consulente HACCP". La
+scheda lo ricorda per tutti i registri con la riga "Registri e frequenze da verificare con il
+consulente HACCP."
 
 | Registro | Obbligo o buona prassi | Attivo di default | Come si tiene |
 |---|---|---|---|
@@ -61,9 +64,13 @@ prassi** ed è **Da verificare** sulla normativa.
 | MOCA e fornitori | Buona prassi (Reg. CE 1935/2004 e 2023/2006: le dichiarazioni sono obbligo del fornitore) | No | Con i documenti |
 | Taratura degli strumenti (termometri, sonde) | Buona prassi; la bilancia ha la sua verificazione (DM 93/2017) | No | Registrazioni e certificati |
 
-**Apri** mostra il registro: i **Dati minimi** che chiede, il **Riferimento** normativo e le sue
-registrazioni. Per i registri tenuti con i documenti o con le non conformità, **Vai ai documenti**
-e **Vai alle non conformità** aprono la scheda giusta.
+La colonna **Attività** conta le registrazioni, i documenti o le non conformità aperte del
+registro, con la data dell'ultima attività.
+
+**Apri** mostra il registro sotto la tabella: i dati minimi che chiede ("Dati minimi: ..."), il
+riferimento normativo ("Riferimento: ...") e le sue registrazioni. Per i registri tenuti con i
+documenti o con le non conformità, **Vai ai documenti** e **Vai alle non conformità** aprono la
+scheda giusta. **Chiudi** chiude il registro.
 
 Gli avvisi della colonna **Avvisi** sono:
 
@@ -94,7 +101,7 @@ obbligatorio?": disattivalo solo se il piano di autocontrollo lo tiene in altro 
 ## Registrare un controllo
 
 1. Nella scheda **Registri** premi **Apri** sul registro, poi **Nuova registrazione**. Il
-   registro deve essere attivo.
+   registro deve essere attivo. Si apre **Nuova registrazione: ...** con il nome del registro.
 2. Indica la **Data** e l'**Ora**: mai nel futuro.
 3. Indica l'area o l'attrezzatura. Il campo cambia nome con il registro: **Punto di prelievo** per
    l'acqua, **Zona** per gli infestanti, **Ambito** per le simulazioni, **Locale** per le
@@ -105,7 +112,7 @@ obbligatorio?": disattivalo solo se il piano di autocontrollo lo tiene in altro 
 7. Indica l'**Operatore**, se l'attività l'ha svolta un altro o una ditta esterna.
 8. Scrivi le **Note** e allega, se c'è, il rapporto, il certificato o una foto in **Allegato** (PDF
    o immagine, al massimo 10 MB). Il file resta nell'archivio protetto.
-9. Premi **Registra**.
+9. Premi **Registra**. La registrazione compare nell'elenco del registro.
 
 | Registro | Dati da compilare |
 |---|---|
@@ -119,17 +126,29 @@ obbligatorio?": disattivalo solo se il piano di autocontrollo lo tiene in altro 
 Per la sala di stoccaggio, se lasci vuoto l'**Esito** e le soglie della sala sono impostate,
 l'esito si calcola dalle soglie.
 
-Una registrazione salvata non si modifica: si annulla. Premi **Annulla** sulla registrazione,
-scrivi il **Motivo** (da 3 a 300 caratteri) e conferma. La registrazione resta nel registro,
-segnata **Annullata**. **Mostra anche gli annullati** le fa vedere nell'elenco, che mostra le
-ultime 50 registrazioni.
+Una registrazione con un allegato ha l'icona **Scarica l'allegato**, che salva il file sul
+computer. L'elenco mostra le ultime 50 registrazioni; con più registrazioni compare "Mostrate le
+ultime ... di ...".
+
+Una registrazione salvata non si modifica: si annulla.
+
+1. Sulla registrazione premi **Annulla**. Si apre **Annulla la registrazione**.
+2. Scrivi il **Motivo**, da 3 a 300 caratteri.
+3. Premi **Conferma l'annullamento**. Compare "Registrazione annullata".
+
+La registrazione resta nel registro, segnata **Annullata**. **Mostra anche gli annullati** le fa
+vedere nell'elenco.
 
 ### Dopo un esito non conforme
 
-Se registri **Non conforme** senza una non conformità, il programma avvisa "Apri una non
-conformità con l'azione correttiva: i dati della registrazione sono già compilati." Premi **Apri
-la non conformità**: si apre una non conformità con descrizione, data, botte, lotto e la
-registrazione collegata già compilati.
+Se registri **Non conforme** senza una non conformità, il programma avvisa **Esito non conforme
+senza non conformità** con "Apri la non conformità: i dati sono già compilati." Premi **Apri la non
+conformità**: si apre **Nuova non conformità** con descrizione, data, botte, lotto e la
+registrazione collegata già compilati. Completa i campi e premi **Apri la non conformità**.
+Compare "Non conformità ... aperta".
+
+Finché la registrazione non è collegata, la riga mostra **Esito non conforme senza non
+conformità**; dopo, mostra il numero della non conformità ("NC ...").
 
 ## Le non conformità
 
@@ -137,28 +156,35 @@ registrazione collegata già compilati.
 
 1. Nella scheda **Non conformità** premi **Nuova non conformità**, oppure apri quella proposta da
    una registrazione non conforme.
-2. Indica la **Data dell'apertura**.
+2. Indica la **Data dell'apertura** e l'**Ora**: mai nel futuro.
 3. Scrivi la **Descrizione** (obbligatoria), l'**Azione immediata** e la **Causa**.
 4. Scrivi l'**Azione correttiva**: senza, la non conformità non si chiude.
-5. Collega le **Botti coinvolte**, i **Lotti coinvolti** e le **Partite coinvolte**, queste con il
-   numero della partita nella campagna dell'apertura.
-6. Premi **Salva**. Compare "Non conformità ... aperta".
+5. Collega le **Botti coinvolte**, i **Lotti coinvolti** e le **Partite coinvolte**. Per una
+   partita scrivi il suo numero nella campagna dell'apertura e premi Invio.
+6. Premi **Apri la non conformità**. La scheda resta aperta, con il titolo che porta il numero.
 
-Le non conformità sono numerate per anno (per esempio 3/2026). Si filtrano per **Aperte**,
-**Chiuse** o **Tutte**.
+Le non conformità sono numerate per anno (per esempio 3/2026). La tabella mostra **Numero**,
+**Aperta il**, **Descrizione**, **Coinvolge** e **Stato** (**Aperta**, **Chiusa**, con
+**Verificata** dopo la verifica). Si filtrano per **Aperte** (default), **Chiuse** o **Tutte**;
+**Apri** mostra la non conformità.
 
 ### Chiudere e verificare
 
-1. Apri la non conformità. Finché è aperta, i testi si modificano e si salvano con **Salva**.
-2. Quando l'azione correttiva è fatta premi **Chiudi la non conformità**.
+1. Apri la non conformità. Finché è aperta, i testi e i collegamenti si modificano e si salvano
+   con **Salva**.
+2. Quando l'azione correttiva è fatta, controlla l'**Azione correttiva** e premi **Chiudi la non
+   conformità**. L'azione correttiva scritta nel modulo si salva con la chiusura.
 3. Dopo un tempo adeguato scrivi la **Verifica dell'efficacia**: l'azione correttiva ha
    funzionato?
-4. Premi **Registra la verifica**.
+4. Premi **Registra la verifica**. Il pulsante è attivo quando la verifica è scritta.
 
-Ogni modifica dei testi crea una versione nello **Storico delle versioni**, con i campi cambiati e
-mai il nome di chi li ha scritti. La sezione **Rintracciabilità in avanti** elenca, per ogni lotto
-coinvolto, i DDT che lo hanno restituito con destinatario, confezioni, litri e stato: servono a un
-eventuale ritiro o richiamo (Reg. CE 178/2002 artt. 18 e 19).
+Una non conformità chiusa non si modifica più e si verifica una sola volta. La scheda mostra chi
+l'ha aperta, chiusa e verificata, e quando, e le **Registrazioni collegate**.
+
+Ogni modifica dei testi crea una versione nello storico ("Storico delle versioni (...)"), con i
+campi cambiati e mai il nome di chi li ha scritti. La sezione **Rintracciabilità in avanti** elenca,
+per ogni lotto coinvolto, i DDT che lo hanno restituito con destinatario, confezioni, litri e
+stato: servono a un eventuale ritiro o richiamo (Reg. CE 178/2002 artt. 18 e 19).
 
 <!-- screenshot: haccp-non-conformita | /haccp?tab=non_conformities | office | Una non conformità con l'azione correttiva e la rintracciabilità dei lotti -->
 
@@ -186,20 +212,34 @@ nelle notifiche dell'ufficio.
 Il documento sostituito resta in archivio come **Sostituito**, con il riferimento al nuovo: non è
 annullato, perché era valido. Un documento salvato non si modifica: si sostituisce o si annulla.
 
-Per annullare un documento registrato per errore premi **Annulla**, scrivi il **Motivo** e
-conferma: resta in archivio, segnato **Annullato**. Se il documento annullato ne aveva sostituito
-un altro, quello torna in vigore. **Mostra anche gli annullati e i sostituiti** li fa vedere
-nell'elenco.
+La colonna **Validità** riporta le date di inizio e di scadenza, o "senza scadenza". Un documento
+con il file ha l'icona **Scarica l'allegato**.
+
+Per annullare un documento registrato per errore:
+
+1. Sul documento premi **Annulla**. Si apre **Annulla il documento**.
+2. Scrivi il **Motivo**, da 3 a 300 caratteri.
+3. Premi **Conferma l'annullamento**. Compare "Documento annullato".
+
+Il documento resta in archivio, segnato **Annullato**. Se il documento annullato ne aveva
+sostituito un altro, quello torna in vigore. **Mostra anche gli annullati e i sostituiti** li fa
+vedere nell'elenco.
 
 ### Gli attestati di formazione
 
 Gli attestati nominano le persone: sono dati personali e li vedono solo gli amministratori.
-L'ufficio vede la riga "... attestati in vigore: ... scaduti, ... in scadenza."
+L'ufficio vede l'avviso "Gli attestati nominano le persone: li vedono solo gli amministratori." con
+la riga "... attestati in vigore: ... scaduti, ... in scadenza."
 
-1. Nella sezione **Formazione del personale** premi **Nuovo attestato**.
-2. Indica la **Persona**, il **Corso**, le **Ore**, la **Data del corso** e la **Scadenza**.
-3. Allega il **File** dell'attestato.
-4. Premi **Salva il documento**.
+1. Nella sezione **Formazione del personale** premi **Nuovo attestato**. Si apre **Nuovo attestato
+   di formazione**.
+2. Indica la **Persona** e il **Corso**, obbligatori, e le **Ore**.
+3. Indica l'**Emittente**, se c'è.
+4. Indica la **Data del corso**, obbligatoria e mai nel futuro, e la **Scadenza**.
+5. Se l'attestato ne sostituisce uno in vigore, sceglilo in **Sostituisce**.
+6. Allega il **File** dell'attestato e premi **Salva il documento**.
+
+Gli attestati si annullano come gli altri documenti.
 
 ## Le temperature
 
@@ -208,9 +248,9 @@ La scheda **Temperature** ha due parti:
 - **Pasta in gramola e linea**: le letture delle moliture, registrate in coda o dalle sonde, con
   **Linea**, **Molitura**, **Punto** (**Pasta in gramola**, **Ingresso decanter**, **Pressa**,
   **Acqua di processo**), **Temperatura** e **Fonte** (**A mano**, **Sonda**, **Importazione**).
-  Qui si consultano soltanto: si registrano dalla molitura (vedi
+  Qui si consultano soltanto, filtrando per **Dal** e **Al**: si registrano dalla molitura (vedi
   [Qualità](/manuale/funzioni/molitura/qualita/)). La scheda mostra il limite dell'estrazione "a
-  freddo": una lettura al limite non è "a freddo";
+  freddo": una lettura al limite non è "a freddo" ed è segnalata;
 - **Sala di stoccaggio**: le registrazioni del registro delle temperature, con le soglie del
   frantoio. Se il registro non è attivo la scheda lo dice.
 
@@ -223,7 +263,9 @@ amministrative; vuote, nessun controllo.
 - Il programma rifiuta una registrazione con data futura e la chiusura di una non conformità
   senza azione correttiva.
 - Il programma avvisa soltanto per un esito non conforme senza non conformità, per un
-  documento scaduto e per un registro attivo senza registrazioni entro la sua frequenza.
+  documento scaduto, per un registro attivo senza registrazioni entro la sua frequenza, per una
+  temperatura della sala fuori dalle soglie del frantoio e per un registro obbligatorio
+  disattivato.
 - **Nulla si cancella.** Registrazioni e documenti non si modificano né si cancellano: si
   annullano con un motivo, che resta sulla riga.
 - **Conservazione.** Il Reg. CE 852/2004 art. 5 par. 4 chiede di conservare le registrazioni per
@@ -247,8 +289,8 @@ amministrative; vuote, nessun controllo.
 **Il pulsante Nuova registrazione non c'è: "Il registro non è attivo".** Un amministratore attiva
 il registro nelle Regole amministrative, scheda **HACCP**.
 
-**"Per chiudere la non conformità serve l'azione correttiva."** Scrivi l'**Azione correttiva** e
-salva, poi chiudi.
+**"Per chiudere la non conformità serve l'azione correttiva."** Scrivi l'**Azione correttiva**,
+poi premi di nuovo **Chiudi la non conformità**.
 
 **"La data non può essere futura."** Data e ora della registrazione sono dopo adesso. Correggile.
 
