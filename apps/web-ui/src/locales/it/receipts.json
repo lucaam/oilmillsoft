@@ -24,6 +24,8 @@
     "pin_help": "Serve al cliente per vedere la partita dal QR.",
     "pin_unchanged": "Copia frantoio: il PIN del cliente non cambia.",
     "toast_title": "Pesata registrata: vuoi la ricevuta?",
-    "toast_print": "Stampa ricevuta"
+    "toast_print": "Stampa ricevuta",
+    "reprint_title": "Cliente cambiato: il QR della ricevuta già stampata non funziona più.",
+    "reprint_customer": "Ristampa la copia per il cliente"
   }
 }

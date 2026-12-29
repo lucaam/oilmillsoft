@@ -164,4 +164,19 @@ describe('useReceiptActions', () => {
     act(() => viewer.receipt().onWeighingCreated(weighing))
     expect(toasts()).toHaveLength(1)
   })
+
+  it('after a change of customer a toast that stays offers the new customer\'s copy, even with auto-open', async () => {
+    writeReceiptPrefs({ autoOpen: true })
+    const view = mount()
+    act(() => view.receipt().onCustomerChanged(weighing))
+    expect(toasts()).toHaveLength(1)
+    expect(toasts()[0].title).toBe('Cliente cambiato: il QR della ricevuta già stampata non funziona più.')
+    expect(toasts()[0].autoClose).toBe(false)
+    expect(screen.queryByTestId('receipt-modal')).not.toBeInTheDocument()
+
+    const viewer = mount({ user: { role: 'viewer' } })
+    act(() => viewer.receipt().onCustomerChanged(weighing))
+    act(() => view.receipt().onCustomerChanged({ ...weighing, customer: null }))
+    expect(toasts()).toHaveLength(1)
+  })
 })

@@ -90,6 +90,14 @@ export const canUnqueue = (perms, weighing) => perms.queue && !weighing.provisio
 export const canInvalidate = (perms, weighing) => perms.invalidate && !weighing.provisional && weighing.is_validated && !isLocked(weighing)
 export const canReissue = (perms, weighing) => perms.price && !weighing.provisional
 // tare and net: whoever records weighings, until the partita mills; a validated one, administrators
+// A change of customer reissues the weighing's public link, so a receipt already printed carries a
+// QR that no longer works: the server says so (public_link_reissued), or else the customer differs.
+export function linkReissued(before, after) {
+  if (!before?.receipt_number || !after) return false
+  if (typeof after.public_link_reissued === 'boolean') return after.public_link_reissued
+  return Boolean(before.customer) && String(before.customer.id) !== String(after.customer?.id)
+}
+
 export const canEditWeights = (perms, weighing) => perms.manage && !weighing.provisional && !weighing.sync && !isLocked(weighing)
   && (!weighing.is_validated || perms.editValidated)
 

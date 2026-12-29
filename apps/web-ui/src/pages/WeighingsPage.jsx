@@ -51,6 +51,7 @@ import {
   canValidate,
   decorateWeighing,
   groupPendingOperations,
+  linkReissued,
   normalizePeriod,
   permissionsFor,
   provisionalWeighing,
@@ -434,9 +435,12 @@ export default function WeighingsPage({ user }) {
   }
 
   const onAssigned = async (result) => {
+    const before = assignFor
     setAssignFor(null)
-    if (result?.ok) notify.success(t('weighings_lifecycle.assigned', { customer: result.customerNumber ?? result.data?.customer?.customer_number ?? '—' }))
-    else if (result?.queued) notify.warning(t('weighings_lifecycle.queued_toast'))
+    if (result?.ok) {
+      notify.success(t('weighings_lifecycle.assigned', { customer: result.customerNumber ?? result.data?.customer?.customer_number ?? '—' }))
+      if (linkReissued(before, result.data)) receiptActions.onCustomerChanged(result.data)
+    } else if (result?.queued) notify.warning(t('weighings_lifecycle.queued_toast'))
     await reload({ quiet: true })
   }
 

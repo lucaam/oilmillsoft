@@ -24,6 +24,8 @@
     "pin_help": "The customer uses it to see the batch behind the QR code.",
     "pin_unchanged": "Mill copy: the customer's PIN does not change.",
     "toast_title": "Weighing recorded: print the receipt?",
-    "toast_print": "Print receipt"
+    "toast_print": "Print receipt",
+    "reprint_title": "Customer changed: the QR of the receipt already printed no longer works.",
+    "reprint_customer": "Reprint the customer copy"
   }
 }

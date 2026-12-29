@@ -1,9 +1,11 @@
 // The delivery receipt with QR and PIN: the row action `receipt-open`, its modal, and the offer
 // after a manual weighing (a toast, or the modal straight away with `receipt-auto` on).
-//   ({ user, onChanged }) -> { actions, element, onWeighingCreated(weighing) }
+//   ({ user, onChanged }) -> { actions, element, onWeighingCreated(weighing), onCustomerChanged(weighing) }
 // - intake roles only (`receipt.print`), online only: the PDF and the PIN come from the server;
 // - a weighing created offline gets no onWeighingCreated: its receipt comes from the row action
 //   once the outbox has sent it and it has a customer;
+// - after a change of customer the copy already printed has a link that no longer works: a toast,
+//   until closed, offers the new customer's copy;
 // - every customer copy, a reprint too, issues a new PIN and the previous one stops working; the
 //   mill copy keeps it. The PIN lives in this modal's state until it closes: never in
 //   localStorage, logs or the undo history (printing has no undo);
@@ -103,17 +105,11 @@ export default function useReceiptActions({ user, onChanged } = {}) {
     }]
   }, [allowed, offline, offlineReason, open, t])
 
-  // after a manual weighing: the modal (auto-open) or a toast that opens it
   const prefsRef = useRef(prefs)
   prefsRef.current = prefs
-  const onWeighingCreated = useCallback((weighing) => {
-    if (!allowed || !canPrintReceipt(weighing)) return
-    if (prefsRef.current.autoOpen) {
-      open(weighing)
-      return
-    }
+  const offer = useCallback((weighing, { title, label, testSubj, autoClose }) => {
     const id = notify.info(
-      t('receipts.toast_title'),
+      title,
       (
         <Button
           mt={4}
@@ -123,14 +119,24 @@ export default function useReceiptActions({ user, onChanged } = {}) {
             notify.hide(id)
             open(weighing)
           }}
-          data-test-subj="receipt-toast-print"
+          data-test-subj={testSubj}
         >
-          {t('receipts.toast_print')}
+          {label}
         </Button>
       ),
-      { autoClose: TOAST_MS },
+      { autoClose },
     )
-  }, [allowed, open, t])
+  }, [open])
+  // after a manual weighing: the modal (auto-open) or a toast that opens it
+  const onWeighingCreated = useCallback((weighing) => {
+    if (!allowed || !canPrintReceipt(weighing)) return
+    if (prefsRef.current.autoOpen) open(weighing)
+    else offer(weighing, { title: t('receipts.toast_title'), label: t('receipts.toast_print'), testSubj: 'receipt-toast-print', autoClose: TOAST_MS })
+  }, [allowed, offer, open, t])
+  const onCustomerChanged = useCallback((weighing) => {
+    if (!allowed || !canPrintReceipt(weighing)) return
+    offer(weighing, { title: t('receipts.reprint_title'), label: t('receipts.reprint_customer'), testSubj: 'receipt-reprint', autoClose: false })
+  }, [allowed, offer, t])
 
   const element = target ? (
     <Modal opened onClose={close} title={t('receipts.title')} attributes={{ content: { 'data-test-subj': 'receipt-modal' } }}>
@@ -208,6 +214,6 @@ export default function useReceiptActions({ user, onChanged } = {}) {
   ) : null
 
   // stable while the modal is closed: the page's table does not re-render for it
-  const closed = useMemo(() => ({ actions, element: null, onWeighingCreated }), [actions, onWeighingCreated])
-  return element ? { actions, element, onWeighingCreated } : closed
+  const closed = useMemo(() => ({ actions, element: null, onWeighingCreated, onCustomerChanged }), [actions, onWeighingCreated, onCustomerChanged])
+  return element ? { actions, element, onWeighingCreated, onCustomerChanged } : closed
 }

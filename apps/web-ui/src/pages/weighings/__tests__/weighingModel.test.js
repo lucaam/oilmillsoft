@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  linkReissued,
   canAssign,
   canDelete,
   canEditPrice,
@@ -184,5 +185,22 @@ describe('who corrects the weights', () => {
     expect(canEditWeights(office, { ...open, provisional: true })).toBe(false)
     expect(canEditWeights(office, { ...open, sync: 'pending' })).toBe(false)
     expect(canEditWeights(permissionsFor({ role: 'viewer' }), open)).toBe(false)
+  })
+})
+
+describe('a change of customer and the receipt already printed', () => {
+  const printed = { id: 10, receipt_number: 4, customer: { id: 41 } }
+  it('the server\'s answer decides when it says so', () => {
+    expect(linkReissued(printed, { id: 10, customer: { id: 41 }, public_link_reissued: true })).toBe(true)
+    expect(linkReissued(printed, { id: 10, customer: { id: 42 }, public_link_reissued: false })).toBe(false)
+  })
+  it('otherwise a different customer means a new link', () => {
+    expect(linkReissued(printed, { id: 10, customer: { id: 42 } })).toBe(true)
+    expect(linkReissued(printed, { id: 10, customer: { id: 41 } })).toBe(false)
+    expect(linkReissued({ ...printed, customer: null }, { id: 10, customer: { id: 42 } })).toBe(false)
+  })
+  it('without a printed receipt there is nothing to reprint', () => {
+    expect(linkReissued({ ...printed, receipt_number: null }, { id: 10, customer: { id: 42 }, public_link_reissued: true })).toBe(false)
+    expect(linkReissued(printed, undefined)).toBe(false)
   })
 })
