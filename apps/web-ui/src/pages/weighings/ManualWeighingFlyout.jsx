@@ -188,7 +188,7 @@ export default function ManualWeighingFlyout({ settings, initialCustomerId = '',
                 <Button
                   key={mode.id}
                   flex={1}
-                  variant={form.tare_mode === mode.id ? 'filled' : 'default'}
+                  variant={form.tare_mode === mode.id ? 'light' : 'default'}
                   aria-pressed={form.tare_mode === mode.id}
                   onClick={() => set({ tare_mode: mode.id, tare_confirmed: false })}
                   data-test-subj={`manual-weighing-tare-mode-${mode.id}`}

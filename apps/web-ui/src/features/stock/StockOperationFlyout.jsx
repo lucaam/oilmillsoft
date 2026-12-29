@@ -233,7 +233,7 @@ export default function StockOperationFlyout({ kind, tanks: givenTanks, customer
                 <Button
                   key={value}
                   flex={1}
-                  variant={form.ownerKind === value ? 'filled' : 'default'}
+                  variant={form.ownerKind === value ? 'light' : 'default'}
                   aria-pressed={form.ownerKind === value}
                   onClick={() => set('ownerKind')(value)}
                   disabled={busy}

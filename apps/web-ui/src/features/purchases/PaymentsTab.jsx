@@ -144,7 +144,7 @@ function PaymentFlyout({ onClose, onSaved }) {
           <Input.Wrapper label={t('purchases.payments.allocation')} description={t(`purchases.payments.${mode}_help`)} inputWrapperOrder={['label', 'input', 'description']}>
             <Group role="group" gap="xs" aria-label={t('purchases.payments.allocation')} my={4}>
               {[['auto', t('purchases.payments.auto'), 'payment-auto'], ['manual', t('purchases.payments.manual'), 'payment-manual']].map(([id, label, subject]) => (
-                <Button key={id} variant={mode === id ? 'filled' : 'default'} aria-pressed={mode === id} onClick={() => setMode(id)}
+                <Button key={id} variant={mode === id ? 'light' : 'default'} aria-pressed={mode === id} onClick={() => setMode(id)}
                   data-test-subj={subject}>
                   {label}
                 </Button>

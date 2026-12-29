@@ -633,10 +633,10 @@ export default function QueuePage({ user }) {
     return (
       <Button
         radius="xl"
-        variant={active ? 'filled' : 'default'}
+        variant={active ? 'light' : 'default'}
         aria-pressed={active}
         onClick={() => setChip((current) => (current === id ? null : id))}
-        rightSection={<Badge component="span" size="sm" circle={count < 10} variant={active ? 'white' : 'light'}>{count}</Badge>}
+        rightSection={<Badge component="span" size="sm" circle={count < 10} variant={active ? 'filled' : 'light'}>{count}</Badge>}
         data-test-subj={`queue-filter-${id}`}
       >
         {label}

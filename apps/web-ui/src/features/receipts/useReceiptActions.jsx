@@ -150,7 +150,7 @@ export default function useReceiptActions({ user, onChanged } = {}) {
             {RECEIPT_FORMATS.map((id) => (
               <Button
                 key={id}
-                variant={prefs.format === id ? 'filled' : 'default'}
+                variant={prefs.format === id ? 'light' : 'default'}
                 aria-pressed={prefs.format === id}
                 onClick={() => updatePrefs({ format: id })}
                 data-test-subj={`receipt-format-${id}`}

@@ -133,7 +133,7 @@ function BulkSaleFlyout({ onClose, onSaved }) {
           <Input.Wrapper label={t('purchases.sales.destination')}>
             <Group role="group" gap="xs" aria-label={t('purchases.sales.destination')} mt={4} data-test-subj="bulk-sale-destination">
               {SALE_DESTINATIONS.map((id) => (
-                <Button key={id} variant={form.destination === id ? 'filled' : 'default'} aria-pressed={form.destination === id}
+                <Button key={id} variant={form.destination === id ? 'light' : 'default'} aria-pressed={form.destination === id}
                   onClick={() => set('destination')(id)} data-test-subj={`bulk-sale-destination-${id}`}>
                   {t(`purchases.sale_destinations.${id}`)}
                 </Button>

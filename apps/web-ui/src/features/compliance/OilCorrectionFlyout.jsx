@@ -257,7 +257,7 @@ export default function OilCorrectionFlyout({ ticket, user, onClose, initial = n
             <Text component="div" size="sm" fw={500} mb={4}>{t('compliance.correction.unit')}</Text>
             <Button.Group data-test-subj="oilcorr-unit">
               {[['l', 'L'], ['kg', 'kg']].map(([id, label]) => (
-                <Button key={id} variant={unit === id ? 'filled' : 'default'} aria-pressed={unit === id} onClick={() => setUnit(id)} data-test-subj={`oilcorr-unit-${id}`}>
+                <Button key={id} variant={unit === id ? 'light' : 'default'} aria-pressed={unit === id} onClick={() => setUnit(id)} data-test-subj={`oilcorr-unit-${id}`}>
                   {label}
                 </Button>
               ))}

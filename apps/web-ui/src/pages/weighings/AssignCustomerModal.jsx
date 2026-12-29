@@ -88,7 +88,7 @@ export default function AssignCustomerModal({ weighing, onClose, onDone }) {
               <Button
                 key={id}
                 flex={1}
-                variant={mode === id ? 'filled' : 'default'}
+                variant={mode === id ? 'light' : 'default'}
                 aria-pressed={mode === id}
                 onClick={() => changeMode(id)}
                 data-test-subj={id === 'existing' ? 'assign-customer-mode-existing' : 'weighing-quick-customer'}

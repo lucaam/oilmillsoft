@@ -155,7 +155,7 @@ function OilPurchaseFlyout({ onClose, onSaved }) {
           <Input.Wrapper label={t('purchases.oil.source')} description={t(`purchases.oil.source_help.${form.source}`)} inputWrapperOrder={['label', 'input', 'description']}>
             <Group role="group" gap="xs" aria-label={t('purchases.oil.source')} my={4} data-test-subj="oil-purchase-source">
               {OIL_SOURCES.map((id) => (
-                <Button key={id} variant={form.source === id ? 'filled' : 'default'} aria-pressed={form.source === id}
+                <Button key={id} variant={form.source === id ? 'light' : 'default'} aria-pressed={form.source === id}
                   onClick={() => setForm({ ...EMPTY, source: id, supplier_id: form.supplier_id, purchased_at: form.purchased_at })} data-test-subj={`oil-purchase-source-${id}`}>
                   {t(`purchases.oil_sources.${id}`)}
                 </Button>

@@ -324,7 +324,7 @@ export default function RevenueTodayPage({ user }) {
         {PERIODS.map((period) => (
           <Button
             key={period}
-            variant={activePeriod === period ? 'filled' : 'default'}
+            variant={activePeriod === period ? 'light' : 'default'}
             aria-pressed={activePeriod === period}
             onClick={() => setRange(...periodRange(period, today))}
             data-test-subj={`revenue-period-${period}`}

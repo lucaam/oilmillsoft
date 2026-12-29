@@ -785,7 +785,7 @@ export default function WeighingsPage({ user }) {
         {PERIODS.map((id) => (
           <Button
             key={id}
-            variant={period === id ? 'filled' : 'default'}
+            variant={period === id ? 'light' : 'default'}
             aria-pressed={period === id}
             onClick={() => setPeriod(id)}
             data-test-subj={`weighings-period-${id}`}

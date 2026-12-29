@@ -76,7 +76,7 @@ export default function NonConformitiesTab({ user }) {
       <Group justify="space-between" align="center" wrap="wrap">
         <Button.Group role="group" aria-label={t('haccp.ncs.filter')} data-test-subj="haccp-nc-filter">
           {NC_STATUSES.map((id) => (
-            <Button key={id} variant={state === id ? 'filled' : 'default'} aria-pressed={state === id} onClick={() => setState(id)} data-test-subj={`haccp-nc-filter-${id}`}>
+            <Button key={id} variant={state === id ? 'light' : 'default'} aria-pressed={state === id} onClick={() => setState(id)} data-test-subj={`haccp-nc-filter-${id}`}>
               {t(`haccp.ncs.filter_${id}`)}
             </Button>
           ))}
