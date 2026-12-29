@@ -1273,6 +1273,21 @@ describe('a new version of the spreading rules', { timeout: 20_000 }, () => {
     source_url: 'https://www.normattiva.it/l574', verified: false, notes: 'Scelta prudente' }
   const rules = { spreading_region: 'national', av_storage_warning_days: 25, updated_at: null, updated_by_username: null }
 
+  it('the region field names the region, and its list shows names, not codes', async () => {
+    server({ 'GET /admin-policy/spreading/': rules, 'GET /spreading/rule-sets/': [national] })
+    wrap(<SpreadingPolicyPanel user={admin} />)
+    fireEvent.click(await screen.findByTestId('policy-spreading-version-new'))
+    const flyout = await screen.findByTestId('policy-spreading-version-flyout')
+    const region = within(flyout).getByTestId('policy-spreading-version-region')
+    expect(region).toHaveValue('national')
+    expect(region).toHaveAccessibleDescription('Nazionale (L. 574/1996)')
+    fireEvent.change(region, { target: { value: '' } })
+    fireEvent.focus(region)
+    const list = await screen.findByRole('listbox')
+    expect(within(list).getByRole('option', { name: 'Nazionale (L. 574/1996)' })).toBeInTheDocument()
+    expect(within(list).queryByRole('option', { name: 'national' })).toBeNull()
+  })
+
   it('the administrator adds one from the region\'s latest, and the list reloads', async () => {
     let reads = 0
     const calls = server({

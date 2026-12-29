@@ -7,7 +7,7 @@ import { ApiError, apiFetch, describeError } from '../../lib/api'
 import { formatDateTime } from '../../lib/format'
 import OnlineOnly, { useOnlineOnly } from '../../offline/OnlineOnly'
 import { DataTable, ErrorAlert, notify } from '../../ui'
-import { SPREADING, errorText, m3Text } from './pomaceApi'
+import { SPREADING, errorText, m3Text, regionName } from './pomaceApi'
 import RuleSetFlyout from './RuleSetFlyout'
 
 // The `spreading` section of the administrative rules: the region whose rule set applies (none:
@@ -116,7 +116,7 @@ function Policy({ canWrite, onSaved }) {
           )}
           <NativeSelect label={t('pomace.policy.region')} description={t('pomace.policy.region_help')} value={region} disabled={!canWrite}
             error={fieldErrors.spreading_region || undefined} onChange={(event) => setRegion(event.currentTarget.value)}
-            data={[{ value: '', label: t('pomace.policy.region_off') }, ...regions.map((value) => ({ value, label: t(`pomace.policy.regions.${value}`, { defaultValue: value }) }))]}
+            data={[{ value: '', label: t('pomace.policy.region_off') }, ...regions.map((value) => ({ value, label: regionName(t, value) }))]}
             data-test-subj="policy-spreading-spreading_region" />
           <TextInput type="number" min={1} max={365} step={1} label={t('pomace.policy.warning_days')} description={t('pomace.policy.warning_days_help')}
             value={days} disabled={!canWrite} error={fieldErrors.av_storage_warning_days || daysValue === null || undefined}

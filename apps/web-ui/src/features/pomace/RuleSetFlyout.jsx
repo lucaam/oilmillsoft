@@ -6,7 +6,7 @@ import { apiDecimal, millToday } from '../../lib/format'
 import { DateField, DecimalInput } from '../../ui'
 import FormPanel from '../byproducts/FormPanel'
 import { newIdempotencyKey } from '../credits/creditsApi'
-import { REASON_MIN, SPREADING, errorText } from './pomaceApi'
+import { REASON_MIN, SPREADING, errorText, regionName } from './pomaceApi'
 
 const LIMITS = Object.freeze(['av_traditional_m3_ha', 'av_continuous_m3_ha', 'av_mixed_m3_ha', 'wet_pomace_traditional_m3_ha', 'wet_pomace_continuous_m3_ha'])
 const YEAR_MODES = Object.freeze(['rolling_365', 'fixed'])
@@ -97,7 +97,8 @@ export default function RuleSetFlyout({ ruleSets, region, onClose, onSaved }) {
         <Text size="sm" c="dimmed">{t('pomace.policy.version.help')}</Text>
         <Group grow align="flex-start" gap="sm">
           <Autocomplete label={t('pomace.policy.version.region')} required data={regions} value={form.region} error={errorOf('region')} maxLength={32}
-            onChange={changeRegion} data-test-subj={subject('region')} />
+            description={regions.includes(form.region) ? regionName(t, form.region) : undefined}
+            renderOption={({ option }) => regionName(t, option.value)} onChange={changeRegion} data-test-subj={subject('region')} />
           <DateField label={t('pomace.policy.version.valid_from')} required value={form.valid_from} error={errorOf('valid_from')} onChange={set('valid_from')}
             data-test-subj={subject('valid_from')} />
         </Group>

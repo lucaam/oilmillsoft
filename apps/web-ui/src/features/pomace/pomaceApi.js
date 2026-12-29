@@ -66,6 +66,8 @@ export const TENURES = Object.freeze(['', 'owned', 'rented', 'loan', 'other'])
 export const PROFESSIONALS = Object.freeze(['', 'agronomist', 'agricultural_expert', 'agrotechnician', 'geologist'])
 export const TRANSPORTS = Object.freeze(['recipient', 'sender', 'carrier'])
 export const REASON_MIN = 10
+// the name of a spreading region; a region added by an administrator shows its code
+export const regionName = (t, code) => t(`pomace.policy.regions.${code}`, { defaultValue: code })
 export const PAGE_SIZE = 25
 
 // The text of a refusal: pomace.errors.<code>_<reason> when the server says why (e.g.
