@@ -827,6 +827,21 @@ describe('a new draft', { timeout: 30_000 }, () => {
     expect(writes[0].body).toEqual({ source: 'self_invoice', ticket_id: 41 })
   })
 
+  it('lists the details of a refused draft under its error', async () => {
+    server(routes([[/^POST \/einvoices\/$/, [{ code: 'schema_invalid', detail: 'XML non valido.', schema_version: '1.2.2', errors: [
+      { path: 'DatiGenerali', message: 'Manca Numero.' }, { path: 'DatiPagamento', message: 'Manca Importo.' },
+    ] }, 400]]]))
+    wrap(<EInvoicesPage user={admin} />)
+    fireEvent.click(screen.getByTestId('einvoice-new-open'))
+    const flyout = await screen.findByTestId('einvoice-new')
+    fireEvent.click(within(flyout).getByTestId('einvoice-new-customer'))
+    fireEvent.click(await within(flyout).findByTestId('einvoice-new-ticket-31'))
+    fireEvent.click(within(flyout).getByTestId('einvoice-new-save'))
+    const error = await within(flyout).findByTestId('einvoice-new-error')
+    expect(error).toHaveTextContent('Il file della fattura non supera la validazione dello schema 1.2.2.')
+    expect(within(error).getAllByRole('listitem').map((item) => item.textContent)).toEqual(['DatiGenerali: Manca Numero.', 'DatiPagamento: Manca Importo.'])
+  })
+
   it('bills the closed partite of a customer, and asks an administrator a reason for one already certified', async () => {
     let attempts = 0
     const { writes } = server(routes([
