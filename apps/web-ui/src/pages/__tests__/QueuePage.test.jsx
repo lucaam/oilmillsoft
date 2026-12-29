@@ -350,7 +350,7 @@ describe('QueuePage board', () => {
     expect(await screen.findByTestId('queue-board')).toBeInTheDocument()
   })
 
-  it('shows the server archive in its own tab and drops the per-device archive', async () => {
+  it('shows the server archive of the collected partite in its own tab and drops the per-device archive', async () => {
     window.localStorage.setItem('oilmill.archivedQueueTickets', '[11]')
     archived = [ticket(20, 5, 'collected', 'C0001', { updated_at: '2026-11-10T10:00:00+01:00', batch: { id: 40, oil_liters: '13.75', oil_kg: '12.60' } })]
     await renderQueue()
@@ -360,6 +360,9 @@ describe('QueuePage board', () => {
     expect(row).toHaveTextContent('#5')
     expect(row).toHaveTextContent('C0001')
     expect(screen.queryByTestId('queue-board')).toBeNull()
+    // the archive holds the collected partite only: no "Pronte" or "Ritirate" filter that would always find all or none
+    expect(screen.queryByTestId('data-table-chip-completed')).toBeNull()
+    expect(screen.queryByTestId('data-table-chip-collected')).toBeNull()
   })
 })
 
