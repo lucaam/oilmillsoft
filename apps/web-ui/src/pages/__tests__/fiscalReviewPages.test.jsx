@@ -178,7 +178,7 @@ describe('FiscalDocumentsTab (C3, C4)', () => {
       </UiProvider>,
     )
     const row = await screen.findByTestId('fiscal-row-11')
-    // the entry error only: the printed receipt is right, the sale goes back to "document to record"
+    // the entry error only: the printed receipt is right, the sale goes back to "To be issued"
     fireEvent.click(within(row).getByTestId('fiscal-void'))
     const modal = await screen.findByTestId('fiscal-void-modal')
     expect(within(modal).getByTestId('fiscal-void-kind-entry_error')).toBeInTheDocument()

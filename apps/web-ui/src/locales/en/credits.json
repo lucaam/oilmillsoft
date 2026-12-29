@@ -308,7 +308,7 @@
       "load_more": "Show more ({{shown}} of {{total}})",
       "counter_void": "Void at the counter",
       "counter_void_help": "The document belongs to a counter sale: its void and return are recorded at the Counter, which also takes the goods back.",
-      "void_counter_help": "Only for a document recorded wrong: the printed receipt stays valid and the sale goes back to \"document to record\". To cancel the sale use \"Void at the counter\"."
+      "void_counter_help": "Only for a document recorded wrong: the printed receipt stays valid and the sale goes back to \"To be issued\". To cancel the sale use \"Void at the counter\"."
     },
     "page": {
       "description": "Credits of the partite, payments and fiscal documents.",

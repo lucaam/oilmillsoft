@@ -597,7 +597,8 @@ describe('the sale of a customer', () => {
       [/^POST \/byproducts\/sales\/$/, () => {
         calls += 1
         return calls === 1
-          ? [{ detail: 'Conferma', code: 'confirmation_required', warnings: [{ code: 'cash_split_suspect', total: '4500.00', limit: '5000.00', window_days: 7 }] }, 409]
+          ? [{ detail: 'Conferma', code: 'confirmation_required', warnings: [{ code: 'cash_split_suspect', total: '4500.00', limit: '5000.00', window_days: 7,
+            window_from: '2026-11-13', window_to: '2026-11-27' }] }, 409]
           : [sale({ warnings: [] }), 201]
       }],
     ])
@@ -607,7 +608,7 @@ describe('the sale of a customer', () => {
     await waitFor(() => expect(fetchCount(/\/admin-policy\/credits\//)).toBe(1))
     fireEvent.click(screen.getByTestId('byprod-sale-save')) // the policy warn: no document needed
     const callout = await screen.findByTestId('byprod-sale-confirm-callout')
-    expect(callout).toHaveTextContent('I contanti dello stesso cliente nei 7 giorni prima e dopo questa vendita raggiungono la soglia (4500,00')
+    expect(callout).toHaveTextContent('I contanti dello stesso cliente dal 13/11/26 al 27/11/26 raggiungono la soglia (4500,00')
     fireEvent.click(within(callout).getByTestId('byprod-sale-confirm'))
     expect(await screen.findByTestId('byprod-sale-error')).toHaveTextContent('Per confermare scrivi una nota.')
     expect(writes).toHaveLength(1)

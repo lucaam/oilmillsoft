@@ -87,7 +87,7 @@
       "line_total": "Amount",
       "remove": "Remove",
       "done": "Sale no. {{id}} confirmed with document {{number}} ({{amount}}).",
-      "done_pending": "Sale no. {{id}} confirmed ({{amount}}): the commercial document is still to be recorded.",
+      "done_pending": "Sale no. {{id}} confirmed ({{amount}}): the commercial document is still to be issued.",
       "new_sale": "New sale",
       "catalogue_title": "Products on sale",
       "price_list": "Prices of the list “{{name}}”, the VAT of the price item.",
@@ -277,7 +277,7 @@
       "partial_return": "Partial return: the original document stays valid for {{available}}.",
       "invoice_requested_after_sale": "Invoice asked after the sale (art. 22 DPR 633/72): check with the accountant.",
       "invoice_double_count_unverified": "Invoice and commercial document of the same sale: how not to count the fees twice is to be verified.",
-      "cash_split_suspect": "The cash of the same customer within {{window_days}} days before and after today reaches the limit ({{total}} of {{limit}}): confirm with a note.",
+      "cash_split_suspect": "The cash of the same customer from {{window_from}} to {{window_to}} reaches the limit ({{total}} of {{limit}}): confirm with a note.",
       "byproduct_unverified": "The by-product is not verified as such (art. 184-bis)."
     }
   }

@@ -99,12 +99,13 @@ describe('retail helpers', () => {
     expect(retailWarningText(t, { code: 'RETAIL_WITHOUT_RT_DOCUMENT' })).toMatch(/senza documento commerciale/)
     expect(retailWarningText(t, { code: 'unknown_code' })).toBe('Avviso: unknown_code')
     // the server asks it once the cash of the window reaches the threshold (total >= limit)
-    const split = { code: 'cash_split_suspect', severity: 'warning', total: '5000.00', limit: '5000.00', window_days: 7 }
-    expect(retailWarningText(t, split)).toMatch(/^I contanti dello stesso cliente nei 7 giorni prima e dopo oggi raggiungono la soglia \(5000,00\s€ su 5000,00\s€\): conferma con una nota\.$/)
+    const split = { code: 'cash_split_suspect', severity: 'warning', total: '5000.00', limit: '5000.00', window_days: 7,
+      window_from: '2026-11-13', window_to: '2026-11-27' }
+    expect(retailWarningText(t, split)).toMatch(/^I contanti dello stesso cliente dal 13\/11\/26 al 27\/11\/26 raggiungono la soglia \(5000,00\s€ su 5000,00\s€\): conferma con una nota\.$/)
     await i18n.changeLanguage('en')
     try {
       expect(retailWarningText(t, { code: 'return_in_quarantine' })).toMatch(/quarantine/)
-      expect(retailWarningText(t, split)).toMatch(/^The cash of the same customer within 7 days before and after today reaches the limit \(.*5[.,]?000[.,]00.* of .*5[.,]?000[.,]00.*\): confirm with a note\.$/)
+      expect(retailWarningText(t, split)).toMatch(/^The cash of the same customer from \S+ to \S+ reaches the limit \(.*5[.,]?000[.,]00.* of .*5[.,]?000[.,]00.*\): confirm with a note\.$/)
     } finally {
       await i18n.changeLanguage('it')
     }

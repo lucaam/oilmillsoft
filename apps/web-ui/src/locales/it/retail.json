@@ -87,7 +87,7 @@
       "line_total": "Importo",
       "remove": "Togli",
       "done": "Vendita n. {{id}} confermata con il documento {{number}} ({{amount}}).",
-      "done_pending": "Vendita n. {{id}} confermata ({{amount}}): il documento commerciale è da registrare.",
+      "done_pending": "Vendita n. {{id}} confermata ({{amount}}): il documento commerciale è da emettere.",
       "new_sale": "Nuova vendita",
       "catalogue_title": "Prodotti in vendita",
       "price_list": "Prezzi del listino «{{name}}», IVA della voce di listino.",
@@ -277,7 +277,7 @@
       "partial_return": "Reso parziale: il documento originale resta valido per {{available}}.",
       "invoice_requested_after_sale": "Fattura chiesta dopo la vendita (art. 22 DPR 633/72): verifica con il commercialista.",
       "invoice_double_count_unverified": "Fattura e documento commerciale della stessa vendita: come non contare due volte i corrispettivi è da verificare.",
-      "cash_split_suspect": "I contanti dello stesso cliente nei {{window_days}} giorni prima e dopo oggi raggiungono la soglia ({{total}} su {{limit}}): conferma con una nota.",
+      "cash_split_suspect": "I contanti dello stesso cliente dal {{window_from}} al {{window_to}} raggiungono la soglia ({{total}} su {{limit}}): conferma con una nota.",
       "byproduct_unverified": "Il sottoprodotto non è verificato come tale (art. 184-bis)."
     }
   }

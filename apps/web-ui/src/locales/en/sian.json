@@ -155,7 +155,8 @@
       "state": "The state changes only with the register's actions.",
       "category": "The category of an unload comes from the tank's stock.",
       "date": "Correct the date of the fact.",
-      "code": "The code is chosen only for lines without one."
+      "code": "The code is chosen only for lines without one.",
+      "category_end": "The final category changes only with a transfer (T12, M1, M2) or a change of category."
     },
     "categories": {
       "evo": "Extra virgin olive oil",

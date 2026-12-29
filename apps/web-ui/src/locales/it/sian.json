@@ -155,7 +155,8 @@
       "state": "Lo stato cambia solo con le azioni del registro.",
       "category": "La categoria di uno scarico deriva dalla giacenza della botte.",
       "date": "Correggi la data del fatto.",
-      "code": "Il codice si sceglie solo per le righe senza codice."
+      "code": "Il codice si sceglie solo per le righe senza codice.",
+      "category_end": "La categoria finale cambia solo con un travaso (T12, M1, M2) o un cambio di categoria."
     },
     "categories": {
       "evo": "Olio extra vergine di oliva",
