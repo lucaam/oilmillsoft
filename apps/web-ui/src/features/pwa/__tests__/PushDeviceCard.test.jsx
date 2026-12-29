@@ -56,6 +56,20 @@ describe('PushDeviceCard', () => {
     expect(await status()).toHaveAttribute('data-state', 'off')
   })
 
+  it.each([
+    ['push_subscription_conflict', 409, { detail: "L'endpoint è di un altro utente.", code: 'push_subscription_conflict' }, 'Questo dispositivo è registrato da un altro utente: attiva di nuovo le notifiche.'],
+    ['throttled', 429, { detail: 'Request was throttled.' }, 'Troppe richieste ravvicinate. Riprova tra un minuto.'],
+  ])('stays off and explains a refused subscription (%s), the browser subscription undone', async (_reason, httpStatus, body, text) => {
+    const registration = pushBrowser()
+    server({ ...ENABLED, 'POST /notifications/push/': () => json(body, httpStatus) })
+    renderUi(<PushDeviceCard />)
+    fireEvent.click(await screen.findByTestId('pwa-push-enable'))
+    expect(await screen.findByTestId('pwa-push-error')).toHaveTextContent(text)
+    expect(await status()).toHaveAttribute('data-state', 'off')
+    expect(registration.pushManager.subscribe).toHaveBeenCalledTimes(1)
+    expect(registration.current).toBeNull()
+  })
+
   it('sends a test and turns push off', async () => {
     const registration = pushBrowser({ permission: 'granted', subscribed: true })
     const fetchMock = server({
@@ -79,7 +93,7 @@ describe('PushDeviceCard', () => {
     server({ ...ENABLED, 'POST /notifications/push/test/': () => json({ detail: 'Request was throttled.' }, 429) })
     renderUi(<PushDeviceCard />)
     fireEvent.click(await screen.findByTestId('pwa-push-test'))
-    const toast = await screen.findByText('Troppe prove ravvicinate. Riprova tra un minuto.')
+    const toast = await screen.findByText('Troppe richieste ravvicinate. Riprova tra un minuto.')
     expect(toast.closest('[data-test-subj="toast"]')).toHaveAttribute('data-toast-color', 'red')
   })
 

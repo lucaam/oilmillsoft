@@ -8,7 +8,9 @@ export const PUSH_TEST_PATH = '/notifications/push/test/'
 export const LOGOUT_TIMEOUT_MS = 2000
 const READY_TIMEOUT_MS = 5000
 
-const ERROR_CODES = new Set(['push_endpoint_not_allowed', 'push_subscription_invalid', 'push_no_subscription', 'push_not_configured'])
+const ERROR_CODES = new Set([
+  'push_endpoint_not_allowed', 'push_subscription_invalid', 'push_subscription_conflict', 'push_no_subscription', 'push_not_configured',
+])
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
@@ -39,10 +41,14 @@ export function pushSupport({ enabled = true } = {}) {
   return { supported: true, reason: null }
 }
 
+// { publicKey, enabled, pushEvents }: pushEvents are the events the server can push to this user
+// (none while push is off; an older server that does not send them pushes nothing we know of).
 export async function getPushConfig() {
   const data = await apiFetch(PUSH_PATH)
   const publicKey = typeof data?.public_key === 'string' ? data.public_key : ''
-  return { publicKey, enabled: Boolean(data?.enabled) && Boolean(publicKey) }
+  const enabled = Boolean(data?.enabled) && Boolean(publicKey)
+  const pushEvents = enabled && Array.isArray(data?.push_events) ? data.push_events.filter((event) => typeof event === 'string') : []
+  return { publicKey, enabled, pushEvents }
 }
 
 // The registration of the active service worker, or null when none becomes active in time.

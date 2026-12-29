@@ -12,6 +12,11 @@ export function captureLaunchNotification(location = window.location, history = 
   history.replaceState(history.state, '', `${location.pathname}${search}${location.hash}`)
 }
 
+// A click that reached the login page: opened once somebody signs in.
+export function keepNotificationClick(click) {
+  pending = click
+}
+
 export function takeLaunchNotification() {
   const click = pending
   pending = null

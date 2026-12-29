@@ -77,8 +77,21 @@ function renderProvider(user, { route = '/dashboard', fetchMock = vi.fn(async ()
   const operations = FakeSocket.instances.find((socket) => socket.url.endsWith('/ws/operations/'))
   act(() => operations.emit('open'))
   const send = (payload) => act(() => operations.emit('message', { data: JSON.stringify(payload) }))
-  return { ...view, send, fetchMock }
+  const sendStaff = (payload) => {
+    const staff = FakeSocket.instances.find((socket) => socket.url.endsWith('/ws/staff/'))
+    act(() => staff.emit('message', { data: JSON.stringify(payload) }))
+  }
+  return { ...view, send, sendStaff, fetchMock }
 }
+
+// GET /notifications/push/ with `config`; the resync's POST is accepted
+const pushServer = (config) => vi.fn(async (_url, init = {}) => (init.method === 'POST' ? json({ subscribed: true }) : json(config)))
+// the session has read the push configuration (one GET, at the login)
+async function configLoaded(fetchMock) {
+  await waitFor(() => expect(fetchMock.mock.calls.some(([url, init]) => /\/notifications\/push\/$/.test(url) && (init?.method ?? 'GET') === 'GET')).toBe(true))
+  await act(() => new Promise((resolve) => setTimeout(resolve, 0)))
+}
+const settled = () => act(() => new Promise((resolve) => setTimeout(resolve, 20)))
 
 const OFFICE = { id: 3, username: 'e2e.office', role: 'office', notification_preferences: ['weighing.created'] }
 const WEIGHING = { event: 'weighing.created', id: 7, customer_number: '123', net_kg: '412.500', actor_id: 2 }
@@ -93,14 +106,52 @@ afterEach(() => {
 })
 
 describe('NotificationProvider and push', () => {
-  it('leaves the system notification to the push when this device is subscribed; the toast stays', async () => {
+  it('leaves the system notification to the push for an event the server pushes here; the toast stays', async () => {
     const { registration } = device({ subscribed: true })
-    const { send } = renderProvider(OFFICE)
+    const fetchMock = pushServer({ public_key: 'BKey', enabled: true, push_events: ['weighing.created', 'queue.updated'] })
+    const { send } = renderProvider(OFFICE, { fetchMock })
+    await configLoaded(fetchMock)
     send(WEIGHING)
     expect(await screen.findByText('Nuova pesata per cliente 123: 412,5 kg')).toBeInTheDocument()
     await waitFor(() => expect(registration.pushManager.getSubscription).toHaveBeenCalled())
-    await act(() => Promise.resolve())
+    await settled()
     expect(registration.showNotification).not.toHaveBeenCalled()
+    // read once for the session, never per event
+    send({ ...WEIGHING, id: 8 })
+    await settled()
+    expect(fetchMock.mock.calls.filter(([, init]) => (init?.method ?? 'GET') === 'GET')).toHaveLength(1)
+  })
+
+  describe('an office event on a subscribed device', () => {
+    const CORRECTION = { event: 'oil_correction.requested', id: 5, batch_id: 31, ticket_id: 11 }
+    const office = { ...OFFICE, notification_preferences: ['oil_correction.requested'] }
+    const systemNotifications = async (config) => {
+      const { registration } = device({ subscribed: true })
+      const fetchMock = pushServer(config)
+      const { sendStaff } = renderProvider(office, { fetchMock })
+      await configLoaded(fetchMock)
+      sendStaff(CORRECTION)
+      expect(await screen.findByText('Correzione olio da confermare')).toBeInTheDocument()
+      await waitFor(() => expect(registration.pushManager.getSubscription).toHaveBeenCalled())
+      await settled()
+      return registration.showNotification.mock.calls.map(([title]) => title)
+    }
+
+    it('shows its system notification while the server does not push it (office pushes off)', async () => {
+      expect(await systemNotifications({ public_key: 'BKey', enabled: true, push_events: ['weighing.created'] })).toEqual(['Correzione olio da confermare'])
+    })
+
+    it('leaves it to the push once the server pushes it', async () => {
+      expect(await systemNotifications({ public_key: 'BKey', enabled: true, push_events: ['weighing.created', 'oil_correction.requested'] })).toEqual([])
+    })
+
+    it('shows it with push off on the server, the old subscription still in the browser', async () => {
+      expect(await systemNotifications({ public_key: '', enabled: false, push_events: [] })).toEqual(['Correzione olio da confermare'])
+    })
+
+    it('shows it when the server does not say which events it pushes', async () => {
+      expect(await systemNotifications({ public_key: 'BKey', enabled: true })).toEqual(['Correzione olio da confermare'])
+    })
   })
 
   it('shows the system notification itself on a device without a push subscription', async () => {
@@ -210,5 +261,32 @@ describe('NotificationProvider and push', () => {
     fireEvent.click(screen.getByTestId('open-panel'))
     fireEvent.click(await screen.findByTestId('notification-item'))
     await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent('/tablet_customers'))
+  })
+
+  it('keeps a click that reaches the login page, and opens it after the login', async () => {
+    const { container } = device({ subscribed: true })
+    FakeSocket.instances = []
+    vi.stubGlobal('WebSocket', FakeSocket)
+    vi.stubGlobal('fetch', vi.fn(async () => json({ public_key: '', enabled: false })))
+    // as main.jsx: the provider is there before the login, disabled
+    const app = (user) => (
+      <EuiProvider colorMode="light">
+        <MemoryRouter initialEntries={['/dashboard']}>
+          <NotificationProvider user={user} enabled={Boolean(user)}>
+            <Routes><Route path="*" element={<Where />} /></Routes>
+          </NotificationProvider>
+        </MemoryRouter>
+      </EuiProvider>
+    )
+    const { rerender } = render(app(null))
+    act(() => {
+      container.dispatchEvent(new MessageEvent('message', { data: { type: 'oilmill:notification-click', event: 'queue.updated', data: { event: 'queue.updated', id: 12 } } }))
+    })
+    await settled()
+    expect(screen.getByTestId('where')).toHaveTextContent('/dashboard')
+
+    rerender(app({ id: 5, username: 'e2e.tablet', role: 'tablet' }))
+    await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent('/queue'))
+    expect(screen.getByTestId('where')).toHaveAttribute('data-focus', 'queue:12')
   })
 })
