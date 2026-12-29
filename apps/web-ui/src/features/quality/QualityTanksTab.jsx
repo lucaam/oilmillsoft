@@ -4,7 +4,7 @@ import { Box, Button, Group, NativeSelect, Stack, Switch, Text, Tooltip } from '
 import { IconPrinter, IconRefresh } from '@tabler/icons-react'
 import { can } from '../../capabilities'
 import { apiFetch, apiFetchBlob, onDataChanged } from '../../lib/api'
-import { formatDateTime, formatKg } from '../../lib/format'
+import { formatDate, formatDateTime, formatKg } from '../../lib/format'
 import { openPdf } from '../../lib/print'
 import OnlineOnly from '../../offline/OnlineOnly'
 import { DataTable, EmptyState, ErrorAlert, StatusBadge, notify } from '../../ui'
@@ -106,10 +106,10 @@ export default function QualityTanksTab({ user }) {
                 </StatusBadge>
               )}
               {owner.due_on && (
-                <Tooltip label={t('quality.tanks.due_help', { day: owner.oldest_pending_on, kg: formatKg(owner.pending_kg) })}>
+                <Tooltip label={t('quality.tanks.due_help', { day: formatDate(owner.oldest_pending_on), kg: formatKg(owner.pending_kg) })}>
                   <Box component="span" display="inline-flex">
                     <StatusBadge tone={DUE_TONES[owner.due_state]} variant={DUE_TONES[owner.due_state] ? 'light' : 'outline'} data-test-subj={`quality-tank-due-${view.tank.id}-${index}`}>
-                      {t(`quality.tanks.due_${owner.due_state}`, { day: owner.due_on })}
+                      {t(`quality.tanks.due_${owner.due_state}`, { day: formatDate(owner.due_on) })}
                     </StatusBadge>
                   </Box>
                 </Tooltip>

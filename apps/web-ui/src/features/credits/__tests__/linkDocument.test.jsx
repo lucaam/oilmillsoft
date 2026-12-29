@@ -39,7 +39,7 @@ describe('LinkDocumentFlyout', () => {
   it('says which payment it is for, and sends nothing while the document is incomplete', async () => {
     server()
     open()
-    expect(screen.getByTestId('recon-link-document-flyout')).toHaveTextContent('Incasso di 50,00 € del 2026-12-18')
+    expect(screen.getByTestId('recon-link-document-flyout')).toHaveTextContent('Incasso di 50,00 € del 18/12/26')
     expect(screen.getByTestId('recon-link-document-flyout')).toHaveTextContent('F2PAG01')
     fireEvent.click(screen.getByTestId('recon-link-save'))
     expect(await screen.findByTestId('recon-link-error')).toHaveTextContent('Completa i dati del documento.')

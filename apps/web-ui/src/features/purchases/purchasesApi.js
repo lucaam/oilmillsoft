@@ -6,6 +6,7 @@ import i18n from '../../i18n'
 import { ApiError, apiFetch, describeError, fetchAll, nextPagePath } from '../../lib/api'
 import { downloadApiFile } from '../../lib/download'
 import { dayText, euroText, kgText, percentText } from './purchasesModel'
+import { readableDates } from '../../lib/format'
 
 export const POLICY_SECTION = 'own_account'
 export const POLICY_PATH = '/admin-policy/own_account/'
@@ -228,7 +229,7 @@ export function codeValues(data) {
   if (Array.isArray(data.supplier_ids)) values.count = data.supplier_ids.length
   if (Array.isArray(data.fields)) values.fields = data.fields.join(', ')
   if (data.document_type === null && 'document_type' in data) values.document_type = '—'
-  return values
+  return readableDates(values)
 }
 
 // The codes with a text per case: purchases.errors.<code>_<variant> first.

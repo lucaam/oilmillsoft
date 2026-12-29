@@ -2,7 +2,7 @@
 // accepts and the arithmetic on decimal strings (never floats).
 import i18n from '../../i18n'
 import { ApiError, apiFetch, describeError } from '../../lib/api'
-import { apiDecimal, formatEuro } from '../../lib/format'
+import { apiDecimal, formatEuro, readableDates } from '../../lib/format'
 
 export const PRODUCTS_PATH = '/byproducts/'
 export const SALES_PATH = '/byproducts/sales/'
@@ -33,7 +33,7 @@ export const loadProducts = (options) => apiFetch(PRODUCTS_PATH, options)
 export function errorText(error, fallbackKey) {
   if (error instanceof ApiError && error.code) {
     const values = {
-      ...(error.data || {}),
+      ...readableDates(error.data),
       limit: error.data?.limit ? formatEuro(error.data.limit) : '',
       amount: error.data?.amount ? formatEuro(error.data.amount) : '',
     }

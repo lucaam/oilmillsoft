@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import i18n from '../../i18n'
-import { averageDecimal, csvSafeText, formatDateTime, formatEuro, formatKg, formatPricePerKg, formatTime, lineAmount, millToday, priceText, sumDecimals, toCsv, toNumber } from '../format'
+import { averageDecimal, csvSafeText, formatDate, formatDateTime, readableDates, formatEuro, formatKg, formatPricePerKg, formatTime, lineAmount, millToday, priceText, sumDecimals, toCsv, toNumber } from '../format'
 
 describe('format', () => {
   it('parses the API decimal strings', () => {
@@ -115,6 +115,24 @@ describe('dates', () => {
     expect(formatDateTime('2026-11-12T08:05:00Z')).toBe('12/11/2026, 09:05')
     expect(formatDateTime(null)).toBe('—')
     expect(formatDateTime('not a date')).toBe('—')
+  })
+
+  it('shows a day of the API as that day, and a moment on its day in the mill', async () => {
+    expect(formatDate('2026-12-29')).toBe('29/12/26')
+    expect(formatDate('2027-01-01')).toBe('01/01/27')
+    expect(formatDate('2026-03-29', { dateStyle: 'medium' })).toBe('29 mar 2026')
+    // 23:30 UTC on New Year's Eve is already the first of January in Rome
+    expect(formatDate('2026-12-31T23:30:00Z')).toBe('01/01/27')
+    await i18n.changeLanguage('en')
+    expect(formatDate('2026-12-29')).toBe('29/12/2026')
+    expect(formatDate(null)).toBe('—')
+    expect(formatDate('')).toBe('—')
+  })
+
+  it('reads the days and moments of a refusal or a warning as dates, the other values as they are', () => {
+    expect(readableDates({ allowed_from: '2026-12-01', at: '2026-11-12T08:05:00Z', kg: '12.500', count: 3, campaign: '2026/27', tank: null }))
+      .toEqual({ allowed_from: '01/12/26', at: '12/11/26, 09:05', kg: '12.500', count: 3, campaign: '2026/27', tank: null })
+    expect(readableDates(undefined)).toEqual({})
   })
 })
 

@@ -1,6 +1,6 @@
 import i18n from '../../i18n'
 import { describeError } from '../../lib/api'
-import { formatEuro, formatKg, formatPercent } from '../../lib/format'
+import { formatEuro, formatKg, formatPercent, readableDates } from '../../lib/format'
 
 // Pure helpers of the cooperative. The server checks every rule again: here only what the forms need
 // to say before sending.
@@ -75,7 +75,7 @@ export function codeValues(data) {
     values.count = data.errors.length
     values.first = data.errors[0]?.code ?? ''
   }
-  return values
+  return readableDates(values)
 }
 
 function translated(t, code, namespace, data) {

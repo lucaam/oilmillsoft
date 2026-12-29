@@ -5,7 +5,7 @@ import { useMemo, useRef } from 'react'
 import i18n from '../../i18n'
 import { ApiError, apiFetch, describeError } from '../../lib/api'
 import { downloadApiFile } from '../../lib/download'
-import { formatEuro, lineAmount } from '../../lib/format'
+import { formatDate, formatEuro, lineAmount, readableDates } from '../../lib/format'
 import { uuidv4 } from '../../offline/ids'
 
 // every method a payment may have (the labels of the payments of before), and those a new
@@ -61,7 +61,7 @@ export function useSubmissionKeys() {
 export function errorText(error, fallbackKey, namespace = 'credits') {
   if (error instanceof ApiError && error.code) {
     const key = `${namespace}.errors.${error.code}`
-    if (i18n.exists(key)) return i18n.t(key, { ...(error.data || {}), limit: error.data?.limit ? formatEuro(error.data.limit) : '' })
+    if (i18n.exists(key)) return i18n.t(key, { ...readableDates(error.data), limit: error.data?.limit ? formatEuro(error.data.limit) : '' })
   }
   return describeError(error, i18n.t(fallbackKey))
 }
@@ -143,5 +143,5 @@ export function documentLabel(t, document) {
   if (!document) return '—'
   const kind = t(`credits.document_kinds.${document.kind}`)
   const serial = document.rt_serial ? ` (${document.rt_serial})` : ''
-  return `${kind} ${document.number}${serial} · ${document.issued_on}`
+  return `${kind} ${document.number}${serial} · ${formatDate(document.issued_on)}`
 }

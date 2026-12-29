@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { ActionIcon, Button, Checkbox, FileInput, Group, NativeSelect, Stack, Text, TextInput, Title } from '@mantine/core'
 import { IconPlus, IconTrash } from '@tabler/icons-react'
 import { ApiError, apiFetch } from '../../lib/api'
-import { formatDateTime, formatKg, millToday } from '../../lib/format'
+import { formatDate, formatDateTime, formatKg, millToday } from '../../lib/format'
 import { CustomerPicker, DateField, DecimalInput, Notice } from '../../ui'
 import FormPanel from '../byproducts/FormPanel'
 import { newIdempotencyKey } from '../credits/creditsApi'
@@ -299,7 +299,7 @@ export function EventModal({ parcels, notices, containers, onClose, onSaved }) {
         <NativeSelect label={t('pomace.spreading.notice')} description={t('pomace.spreading.notice_auto')} value={chosenNotice}
           onChange={(event) => changed(setNoticeId)(event.currentTarget.value)}
           data={[{ value: '', label: t('pomace.spreading.notice_any') },
-            ...covering.map((notice) => ({ value: String(notice.id), label: `#${notice.id} · ${notice.sent_on}${notice.protocol_number ? ` · ${notice.protocol_number}` : ''}` }))]}
+            ...covering.map((notice) => ({ value: String(notice.id), label: `#${notice.id} · ${formatDate(notice.sent_on)}${notice.protocol_number ? ` · ${notice.protocol_number}` : ''}` }))]}
           data-test-subj="spreading-event-notice" />
         {water && (
           <NativeSelect label={t('pomace.water.container')} description={t('pomace.spreading.container_help')} value={containerId}

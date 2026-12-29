@@ -8,6 +8,7 @@ import OnlineOnly from '../../offline/OnlineOnly'
 import { DataTable, DateField, ErrorAlert, FormDrawer, StatusBadge, notify } from '../../ui'
 import { useIdempotentSend } from '../sian/sianApi'
 import { paths, qualityErrorText } from './qualityApi'
+import { formatDate } from '../../lib/format'
 
 // The fields of each registry: [name, kind, max length]
 const KINDS = Object.freeze({
@@ -109,9 +110,9 @@ function Registry({ kind, items, user, onChanged }) {
     { field: 'name', name: t(`quality.registries.${kind}.fields.name`), render: (name, item) => <strong data-test-subj={`quality-${kind}-name-${item.id}`}>{name}</strong> },
     ...(kind === 'laboratory'
       ? [{ field: 'accreditation_number', name: t('quality.registries.laboratory.fields.accreditation_number'), render: (value, item) => [item.accreditation_body, value].filter(Boolean).join(' ') || '—' },
-        { field: 'accreditation_expires_on', name: t('quality.registries.laboratory.fields.accreditation_expires_on'), render: (value) => value ?? '—' }]
+        { field: 'accreditation_expires_on', name: t('quality.registries.laboratory.fields.accreditation_expires_on'), render: (value) => formatDate(value) }]
       : [{ field: 'recognition_ref', name: t('quality.registries.panel.fields.recognition_ref'), render: (value) => value || '—' },
-        { field: 'review_due_on', name: t('quality.registries.panel.fields.review_due_on'), render: (value) => value ?? '—' }]),
+        { field: 'review_due_on', name: t('quality.registries.panel.fields.review_due_on'), render: (value) => formatDate(value) }]),
     {
       field: 'state', name: t('quality.registries.state'),
       render: (state, item) => (

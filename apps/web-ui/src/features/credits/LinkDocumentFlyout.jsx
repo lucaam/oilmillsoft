@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Button, Group, Radio, Select, Stack, TextInput } from '@mantine/core'
 import { useTranslation } from 'react-i18next'
 import { ApiError, apiFetch } from '../../lib/api'
-import { formatEuro, millToday } from '../../lib/format'
+import { formatDate, formatEuro, millToday } from '../../lib/format'
 import OnlineOnly from '../../offline/OnlineOnly'
 import { DateField, DecimalInput, ErrorAlert, FormDrawer, notify } from '../../ui'
 import { documentLabel, errorText, loadUsableDocuments, newIdempotencyKey, parseAmount } from './creditsApi'
@@ -77,7 +77,7 @@ export default function LinkDocumentFlyout({ payment, customerLabel, onClose, on
     }
   }
 
-  const subtitle = `${t('credits.link.payment', { amount: formatEuro(payment.amount), date: payment.received_on, method: t(`credits.methods.${payment.method}`) })}${customerLabel ? ` · ${customerLabel}` : ''}`
+  const subtitle = `${t('credits.link.payment', { amount: formatEuro(payment.amount), date: formatDate(payment.received_on), method: t(`credits.methods.${payment.method}`) })}${customerLabel ? ` · ${customerLabel}` : ''}`
   return (
     <FormDrawer
       title={t('credits.link.title')}

@@ -4,7 +4,7 @@ import { Box, Button, Checkbox, Group, Pagination, Stack, Text } from '@mantine/
 import { IconPlus, IconRefresh } from '@tabler/icons-react'
 import { can } from '../../capabilities'
 import { apiFetch, fetchPage, onDataChanged } from '../../lib/api'
-import { formatEuro, formatKg } from '../../lib/format'
+import { formatDate, formatEuro, formatKg } from '../../lib/format'
 import OnlineOnly from '../../offline/OnlineOnly'
 import { DataTable, ErrorAlert, ReasonModal, StatusBadge, notify } from '../../ui'
 import { documentLabel, useSubmissionKeys } from '../credits/creditsApi'
@@ -77,7 +77,7 @@ export default function SalesTab({ user, products, onChanged }) {
   }
 
   const columns = [
-    { field: 'sold_on', name: t('byproducts.columns.date') },
+    { field: 'sold_on', name: t('byproducts.columns.date'), render: (day) => formatDate(day) },
     { name: t('byproducts.columns.customer'), render: (sale) => customerText(sale) },
     {
       name: t('byproducts.columns.lines'),
@@ -165,7 +165,7 @@ export default function SalesTab({ user, products, onChanged }) {
       {voiding && (
         <ReasonModal
           title={t('byproducts.sales.void_title')}
-          description={t('byproducts.sales.void_text', { date: voiding.sold_on, amount: formatEuro(voiding.amount) })}
+          description={t('byproducts.sales.void_text', { date: formatDate(voiding.sold_on), amount: formatEuro(voiding.amount) })}
           label={t('byproducts.sales.void_reason')}
           minLength={VOID_REASON_MIN}
           confirmLabel={t('byproducts.sales.void')}

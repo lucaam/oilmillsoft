@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next'
 import { can } from '../../capabilities'
 import i18n from '../../i18n'
 import { apiFetch } from '../../lib/api'
-import { formatDateTime, formatKg, formatPercent, millToday } from '../../lib/format'
+import { formatDate, formatDateTime, formatKg, formatPercent, millToday } from '../../lib/format'
 import undoStore from '../../lib/undoStore'
 import OnlineOnly from '../../offline/OnlineOnly'
 import { DataTable, DateField, DecimalInput, ErrorAlert, Notice, StatusBadge, notify } from '../../ui'
@@ -161,7 +161,7 @@ export default function CustomerCompliancePanel({ customer, user, onChanged, cam
       title: t('compliance.panel.source', { code: t(`compliance.thresholds.codes.${source.code}`, { defaultValue: source.code }) }),
       description: (
         <>
-          {`${source.value} ${source.unit} · ${t('compliance.thresholds.valid_from', { date: source.valid_from })}`}
+          {`${source.value} ${source.unit} · ${t('compliance.thresholds.valid_from', { date: formatDate(source.valid_from) })}`}
           {source.source_title ? ` · ${source.source_title}` : ''}
           {source.source_url ? (
             <> · <Anchor href={source.source_url} target="_blank" rel="noopener noreferrer" size="sm" data-test-subj={`compliance-source-link-${source.code}`}>{t('compliance.thresholds.source')}</Anchor></>

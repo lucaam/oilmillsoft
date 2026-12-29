@@ -4,7 +4,7 @@
 import i18n from '../../i18n'
 import { ApiError, describeError } from '../../lib/api'
 import { downloadApiFile } from '../../lib/download'
-import { apiDecimal, formatNumber } from '../../lib/format'
+import { apiDecimal, formatNumber, readableDates } from '../../lib/format'
 
 export const POMACE = Object.freeze({
   summary: '/pomace/summary/',
@@ -75,7 +75,7 @@ export const PAGE_SIZE = 25
 // credits.errors.<code>, else describeError with the fallback key.
 export function errorText(error, fallbackKey) {
   if (error instanceof ApiError && error.code) {
-    const values = { ...(error.data || {}), missing: (error.data?.missing || []).join(', '), exclusions: (error.data?.exclusions || []).join(', ') }
+    const values = { ...readableDates(error.data), missing: (error.data?.missing || []).join(', '), exclusions: (error.data?.exclusions || []).join(', ') }
     const reason = typeof error.data?.reason === 'string' ? error.data.reason : ''
     if (reason && i18n.exists(`pomace.errors.${error.code}_${reason}`)) return i18n.t(`pomace.errors.${error.code}_${reason}`, values)
     for (const namespace of ['pomace', 'byproducts', 'credits']) {
@@ -92,7 +92,7 @@ export const downloadFile = (path, fallbackName) => downloadApiFile(path, fallba
 
 // The warnings of an answer, one sentence each (`pomace.warnings.<code>`)
 export const warningsText = (warnings = []) => warnings
-  .map((warning) => i18n.t(`pomace.warnings.${warning.code}`, { ...warning, defaultValue: warning.code })).join(' ')
+  .map((warning) => i18n.t(`pomace.warnings.${warning.code}`, { ...readableDates(warning), defaultValue: warning.code })).join(' ')
 
 // A non-negative decimal with at most `places` decimals ("12,5" → "12.5"), as the API string, or
 // null; `allowZero` for a count of nothing.

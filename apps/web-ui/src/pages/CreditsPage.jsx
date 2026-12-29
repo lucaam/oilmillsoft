@@ -11,7 +11,7 @@ import { downloadCsv, errorText, warningText } from '../features/credits/credits
 import { SEVERITY_TONE } from '../features/compliance/complianceModel'
 import PaymentReminderAction from '../features/notifications/PaymentReminderAction'
 import { apiFetch, onDataChanged } from '../lib/api'
-import { formatEuro, millToday } from '../lib/format'
+import { formatDate, formatEuro, millToday } from '../lib/format'
 import { useConnectivity } from '../offline/ConnectivityProvider'
 import { DataTable, DecimalInput, EmptyState, Page, StatusBadge, notify, useTabParam } from '../ui'
 
@@ -202,11 +202,11 @@ function CreditsTab({ user }) {
     { field: 'advances', name: t('credits.columns.advances'), align: 'right', defaultHidden: true, render: (value) => formatEuro(value) },
     { field: 'oldest_due_date', name: t('credits.columns.oldest_due'), render: (value, row) => (
       <Group gap={6} wrap="nowrap">
-        {value || '—'}
+        {formatDate(value)}
         {row.overdue_days > 0 && <StatusBadge tone="danger">{t('credits.badge.overdue', { count: row.overdue_days })}</StatusBadge>}
       </Group>
     ) },
-    { field: 'last_payment_on', name: t('credits.columns.last_payment'), defaultHidden: true, render: (value) => value || '—' },
+    { field: 'last_payment_on', name: t('credits.columns.last_payment'), defaultHidden: true, render: (value) => formatDate(value) },
     { field: 'warnings', name: t('credits.columns.warnings'), render: (warnings) => (
       <Group gap={4} wrap="wrap">
         {warnings.map((warning) => <WarningBadge key={warning.code} warning={warning} />)}

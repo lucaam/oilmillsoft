@@ -347,7 +347,7 @@ describe('ReconciliationPage: the standard pagination and the items closed only 
     const itemRow = await screen.findByTestId('recon-item-row-21')
     expect(within(itemRow).getByTestId('recon-severity-21')).toHaveTextContent('Vendita al banco non riscossa')
     // the amount not collected, never the sale's total
-    expect(itemRow).toHaveTextContent('Vendita al banco n. 31 del 2026-11-18, non riscossi 5,00 €')
+    expect(itemRow).toHaveTextContent('Vendita al banco n. 31 del 18/11/26, non riscossi 5,00 €')
     expect(itemRow).not.toHaveTextContent('24,00')
     expect(within(screen.getByTestId('recon-filter-code')).getByRole('option', { name: 'Vendita al banco non riscossa' })).toBeInTheDocument()
     fireEvent.click(within(itemRow).getByTestId('recon-close'))
@@ -375,7 +375,7 @@ describe('ReconciliationPage: the standard pagination and the items closed only 
     const flyout = await screen.findByTestId('recon-document-flyout')
     const counter = await within(flyout).findByTestId('recon-document-retail-sales')
     expect([...counter.querySelectorAll('li')].map((node) => node.textContent.replace(/\s+/g, ' ')))
-      .toEqual(['Vendita n. 31 · 2026-11-18 · 24,40 €', 'Vendita n. 32 · 2026-11-17 · 5,00 € (Annullata)'])
+      .toEqual(['Vendita n. 31 · 18/11/26 · 24,40 €', 'Vendita n. 32 · 17/11/26 · 5,00 € (Annullata)'])
     expect(within(flyout).getByTestId('recon-document-sales')).toHaveTextContent('10,00')
     expect(within(flyout).getByTestId('recon-document-sales')).not.toHaveTextContent('24,40')
   })

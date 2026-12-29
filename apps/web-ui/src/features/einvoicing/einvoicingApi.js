@@ -3,7 +3,7 @@
 import i18n from '../../i18n'
 import { ApiError, apiFetch, describeError, fetchAll } from '../../lib/api'
 import { downloadApiFile } from '../../lib/download'
-import { apiDecimal, formatDateTime, formatEuro } from '../../lib/format'
+import { apiDecimal, formatDateTime, formatEuro, readableDates } from '../../lib/format'
 
 export const EINVOICES_PATH = '/einvoices/'
 export const SERIES_PATH = '/einvoices/series/'
@@ -185,7 +185,7 @@ export function einvoiceLabel(einvoice) {
 function codeValues(data = {}) {
   const join = (values) => (Array.isArray(values) ? values.join(', ') : '')
   return {
-    ...data,
+    ...readableDates(data),
     fields: Array.isArray(data.fields) ? data.fields.map(fieldText).join(', ') : '',
     error_codes: join(data.error_codes),
     allowed: join(data.allowed),

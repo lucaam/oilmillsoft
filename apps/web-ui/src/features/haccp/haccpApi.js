@@ -4,7 +4,7 @@
 import i18n from '../../i18n'
 import { ApiError, apiFetch, describeError, fetchAll } from '../../lib/api'
 import { downloadApiFile } from '../../lib/download'
-import { apiDecimal, formatDateTime, millTimeNow, millToday } from '../../lib/format'
+import { apiDecimal, formatDateTime, millTimeNow, millToday, readableDates } from '../../lib/format'
 
 export const REGISTERS_PATH = '/haccp/registers/'
 export const ENTRIES_PATH = '/haccp/entries/'
@@ -53,7 +53,7 @@ export function errorText(error, fallbackKey) {
     if (i18n.exists(key)) {
       const data = error.data || {}
       return i18n.t(key, {
-        ...data,
+        ...readableDates(data),
         codes: (data.codes || []).join(', '),
         numbers: (data.numbers || []).join(', '),
       })

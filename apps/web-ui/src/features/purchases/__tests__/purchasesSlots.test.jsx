@@ -272,6 +272,6 @@ describe('the SIAN olive stock check', () => {
   it('has its label and says the olives available and required', () => {
     expect(checkLabel(t, 'olive_stock_non_negative')).toBe('Giacenza di olive non negativa')
     expect(checkDetail(t, { code: 'olive_stock_non_negative', available_kg: '0.00', required_kg: '2000.00', day: '2026-11-26' }))
-      .toMatch(/^Olive disponibili 0 kg, richieste 2\.?000 kg \(il 2026-11-26\)\.$/)
+      .toMatch(/^Olive disponibili 0 kg, richieste 2\.?000 kg \(il 26\/11\/26\)\.$/)
   })
 })

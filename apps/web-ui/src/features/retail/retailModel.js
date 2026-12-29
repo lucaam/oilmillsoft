@@ -1,6 +1,6 @@
 import i18n from '../../i18n'
 import { describeError } from '../../lib/api'
-import { formatEuro } from '../../lib/format'
+import { formatEuro, readableDates } from '../../lib/format'
 
 // Pure helpers of the counter. The server prices every line and checks every rule again; here
 // only what the screen needs before sending: the cart's total and the payment split in cents
@@ -111,6 +111,7 @@ export function retailValues(data) {
   for (const [key, value] of Object.entries(data)) {
     if (typeof value === 'string' || typeof value === 'number') values[key] = value
   }
+  Object.assign(values, readableDates(values))
   for (const key of ['limit', 'amount_cash', 'sale_amount', 'rt_amount', 'total', 'original_amount', 'difference', 'available']) {
     if (data[key] != null) values[key] = formatEuro(data[key])
   }

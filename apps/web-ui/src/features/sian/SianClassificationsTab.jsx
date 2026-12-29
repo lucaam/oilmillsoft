@@ -4,7 +4,7 @@ import { Box, Button, Group, NativeSelect, Stack, Text, Tooltip } from '@mantine
 import { IconArrowBackUp, IconTag } from '@tabler/icons-react'
 import { can } from '../../capabilities'
 import { apiFetch, onDataChanged } from '../../lib/api'
-import { formatDateTime } from '../../lib/format'
+import { formatDate, formatDateTime } from '../../lib/format'
 import OnlineOnly from '../../offline/OnlineOnly'
 import { CustomerPicker, EmptyState, ErrorAlert, ReasonModal, StatusBadge, notify } from '../../ui'
 import useStockTanks from '../stock/useStockTanks'
@@ -106,7 +106,7 @@ export default function SianClassificationsTab({ user, policy, params, setParams
   }
 
   const columns = [
-    { field: 'classified_on', name: t('sian.classifications.columns.date'), width: '110px' },
+    { field: 'classified_on', name: t('sian.classifications.columns.date'), width: '110px', render: (day) => formatDate(day) },
     { field: 'tank', name: t('sian.fields.tank'), render: (tank) => tankText(tank) || '—' },
     { field: 'owner', name: t('sian.fields.subject'), render: (_owner, item) => <span data-test-subj={`sian-classification-owner-${item.id}`}>{ownerText(t, item)}</span> },
     {

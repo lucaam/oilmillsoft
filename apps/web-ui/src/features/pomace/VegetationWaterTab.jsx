@@ -4,7 +4,7 @@ import { ActionIcon, Box, Button, Checkbox, FileInput, Group, NativeSelect, Pagi
 import { IconDownload, IconRefresh } from '@tabler/icons-react'
 import { can } from '../../capabilities'
 import { ApiError, apiFetch, fetchPage, onDataChanged } from '../../lib/api'
-import { formatDateTime, millToday } from '../../lib/format'
+import { formatDate, formatDateTime, millToday } from '../../lib/format'
 import OnlineOnly from '../../offline/OnlineOnly'
 import { CustomerPicker, DataTable, DateField, DecimalInput, ErrorAlert, Notice, ReasonModal, StatusBadge, notify } from '../../ui'
 import FormPanel from '../byproducts/FormPanel'
@@ -110,7 +110,7 @@ export default function VegetationWaterTab({ user }) {
       field: 'age_days', name: t('pomace.water.age'),
       render: (age, row) => (age === null ? '—' : (
         <StatusBadge tone={AGE_TONES[row.age_state]} data-test-subj={`vegwater-age-${row.code}`} data-state={row.age_state}>
-          {t('pomace.water.age_days', { days: age, since: row.oldest_on })}
+          {t('pomace.water.age_days', { days: age, since: formatDate(row.oldest_on) })}
         </StatusBadge>
       )),
     },

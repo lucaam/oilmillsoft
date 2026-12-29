@@ -15,7 +15,7 @@ import {
   RECON_CODES, REASON_MIN, documentLabel, downloadCsv, errorText, fetchCounted, loadAccount, parseAmount, useSubmissionKeys,
 } from '../features/credits/creditsApi'
 import { apiFetch, fetchPage, onDataChanged } from '../lib/api'
-import { formatEuro, formatKg } from '../lib/format'
+import { formatDate, formatEuro, formatKg } from '../lib/format'
 import OnlineOnly from '../offline/OnlineOnly'
 import { ConfirmModal, DecimalInput, EmptyState, ErrorAlert, FormDrawer, Page, ReasonModal, StatusBadge, notify, useTabParam } from '../ui'
 
@@ -84,7 +84,7 @@ function PartiteTab({ user }) {
   const columns = [
     { field: 'queue_number', name: t('reconciliation.columns.partita'), render: (number, row) => `${number} · ${row.campaign.label}` },
     { field: 'customer', name: t('reconciliation.columns.customer'), render: (customer) => `${customer.customer_number} · ${customer.full_name}` },
-    { field: 'milling_date', name: t('reconciliation.columns.milling_date') },
+    { field: 'milling_date', name: t('reconciliation.columns.milling_date'), render: (day) => formatDate(day) },
     { field: 'olives_kg', name: t('reconciliation.columns.olives'), render: (value) => formatKg(value) },
     { field: 'oil_kg', name: t('reconciliation.columns.oil'), render: (value, row) => (
       <>{value ? formatKg(value) : '—'}{row.oil_corrected && <> <StatusBadge tone="secondary" data-test-subj="recon-badge-corrected">{t('reconciliation.corrected')}</StatusBadge></>}</>
@@ -194,12 +194,12 @@ function DocumentFlyout({ documentId, onClose }) {
             <Text size="sm"><EInvoiceLink id={document.einvoice_id} onNavigate={onClose} data-test-subj="recon-document-einvoice">{t('credits.fiscal.open_einvoice')}</EInvoiceLink></Text>
           )}
           <Title order={4} size="h6">{t('reconciliation.document.payments')}</Title>
-          <List size="sm">{document.payments.map((payment) => <List.Item key={payment.id}>{payment.received_on} · {t(`credits.methods.${payment.method}`)} · {formatEuro(payment.amount)}{payment.voided ? ` (${t('credits.voided')})` : ''}</List.Item>)}</List>
+          <List size="sm">{document.payments.map((payment) => <List.Item key={payment.id}>{formatDate(payment.received_on)} · {t(`credits.methods.${payment.method}`)} · {formatEuro(payment.amount)}{payment.voided ? ` (${t('credits.voided')})` : ''}</List.Item>)}</List>
           {/* the by-product and the counter sales it pays count in its paid amount */}
           {document.sales?.length > 0 && (
             <>
               <Title order={4} size="h6">{t('reconciliation.document.sales')}</Title>
-              <List size="sm" data-test-subj="recon-document-sales">{document.sales.map((sale) => <List.Item key={sale.id}>{sale.sold_on} · {t(`credits.methods.${sale.method}`)} · {formatEuro(sale.amount)}{sale.voided ? ` (${t('credits.voided')})` : ''}</List.Item>)}</List>
+              <List size="sm" data-test-subj="recon-document-sales">{document.sales.map((sale) => <List.Item key={sale.id}>{formatDate(sale.sold_on)} · {t(`credits.methods.${sale.method}`)} · {formatEuro(sale.amount)}{sale.voided ? ` (${t('credits.voided')})` : ''}</List.Item>)}</List>
             </>
           )}
           {document.retail_sales?.length > 0 && (
@@ -208,7 +208,7 @@ function DocumentFlyout({ documentId, onClose }) {
               <List size="sm" data-test-subj="recon-document-retail-sales">
                 {document.retail_sales.map((sale) => (
                   <List.Item key={sale.id}>
-                    {t('reconciliation.document.retail_sale', { id: sale.id, date: sale.sold_on ?? '—', amount: formatEuro(sale.amount) })}
+                    {t('reconciliation.document.retail_sale', { id: sale.id, date: formatDate(sale.sold_on), amount: formatEuro(sale.amount) })}
                     {sale.status !== 'confirmed' ? ` (${t(`retail.statuses.${sale.status}`)})` : ''}
                   </List.Item>
                 ))}
@@ -246,7 +246,7 @@ function LinkTargetModal({ item, kind, onClose, onDone }) {
       })))
       // every page: the payments are paginated in the database (count = the real total)
       : fetchCounted(`/payments/?customer_id=${customerId}&without_document=1`).then((rows) => rows.filter((payment) => !payment.voided_at).map((payment) => ({
-        value: String(payment.id), label: t('reconciliation.link.payment_option', { date: payment.received_on, amount: formatEuro(payment.amount) }),
+        value: String(payment.id), label: t('reconciliation.link.payment_option', { date: formatDate(payment.received_on), amount: formatEuro(payment.amount) }),
       })))
     setLoadError('')
     request.then((list) => {
@@ -410,18 +410,18 @@ function ItemsTab({ user }) {
 
   const subject = (item) => {
     const cause = item.details?.cause && i18n.exists(`reconciliation.causes.${item.details.cause}`) ? ` · ${t(`reconciliation.causes.${item.details.cause}`)}` : ''
-    if (item.payment) return `${t('reconciliation.subject.payment', { date: item.payment.received_on, amount: formatEuro(item.payment.amount), method: t(`credits.methods.${item.payment.method}`) })}${cause}`
+    if (item.payment) return `${t('reconciliation.subject.payment', { date: formatDate(item.payment.received_on), amount: formatEuro(item.payment.amount), method: t(`credits.methods.${item.payment.method}`) })}${cause}`
     // a counter sale with the amount it did not collect (details.amount), a sale without its commercial document
     if (item.code === 'RETAIL_NOT_COLLECTED' && item.retail_sale) {
-      return t('reconciliation.subject.retail_sale_not_collected', { id: item.retail_sale.id, date: item.retail_sale.sold_on, amount: formatEuro(item.details?.amount) })
+      return t('reconciliation.subject.retail_sale_not_collected', { id: item.retail_sale.id, date: formatDate(item.retail_sale.sold_on), amount: formatEuro(item.details?.amount) })
     }
-    if (item.retail_sale) return `${t('reconciliation.subject.retail_sale', { id: item.retail_sale.id, date: item.retail_sale.sold_on, amount: formatEuro(item.retail_sale.total_amount) })}${cause}`
+    if (item.retail_sale) return `${t('reconciliation.subject.retail_sale', { id: item.retail_sale.id, date: formatDate(item.retail_sale.sold_on), amount: formatEuro(item.retail_sale.total_amount) })}${cause}`
     // a daily close of the register
     if (item.rt_daily_close) {
-      return `${t('reconciliation.subject.rt_daily_close', { z: item.rt_daily_close.z_number, serial: item.rt_daily_close.rt_serial, date: item.rt_daily_close.closed_on })} · ${formatEuro(item.details?.difference_total)}`
+      return `${t('reconciliation.subject.rt_daily_close', { z: item.rt_daily_close.z_number, serial: item.rt_daily_close.rt_serial, date: formatDate(item.rt_daily_close.closed_on) })} · ${formatEuro(item.details?.difference_total)}`
     }
     // a by-product sale without its document
-    if (item.sale) return `${t('byproducts.recon_subject', { date: item.sale.sold_on, amount: formatEuro(item.sale.amount), method: t(`credits.methods.${item.sale.method}`) })}${cause}`
+    if (item.sale) return `${t('byproducts.recon_subject', { date: formatDate(item.sale.sold_on), amount: formatEuro(item.sale.amount), method: t(`credits.methods.${item.sale.method}`) })}${cause}`
     if (item.code === 'MILLING_NOT_CERTIFIED' && item.ticket) {
       return `${t('reconciliation.subject.ticket', { number: item.ticket.queue_number })} · ${t('reconciliation.missing', { amount: formatEuro(item.details?.missing) })}`
     }
