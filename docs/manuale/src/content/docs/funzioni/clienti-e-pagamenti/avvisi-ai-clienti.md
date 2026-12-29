@@ -114,7 +114,7 @@ passo 4 conta i crediti della selezione di quel momento.
 
 Anche qui parte un solo messaggio per cliente, sul suo credito più scaduto.
 
-<!-- screenshot: credits-riepilogo-multiplo | /credits | office | Righe selezionate in Crediti aperti con il pulsante Invia riepilogo ai selezionati -->
+<!-- screenshot: credits-riepilogo-multiplo | /credits | office | Una riga selezionata in Crediti aperti con il pulsante Invia riepilogo ai selezionati -->
 
 ## Vedere i riepiloghi inviati di una partita
 

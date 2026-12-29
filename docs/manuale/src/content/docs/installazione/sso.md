@@ -85,6 +85,8 @@ Con `OILMILL_OIDC_ISSUER` impostato le variabili descrivono tutta la configurazi
 riscrivono le impostazioni, e le modifiche fatte nella scheda **Impostazioni SSO** durano solo
 fino al riavvio successivo. La scheda lo dice con **Impostazioni gestite dall'ambiente**.
 
+<!-- screenshot: admin-sso | /administration | superuser | La scheda Impostazioni SSO con le impostazioni gestite dall'ambiente -->
+
 :::caution
 Una variabile sbagliata (per esempio un JSON malformato in `OILMILL_OIDC_ROLE_MAP`) non ferma il
 backend, anche in piena campagna: il log mostra `!!! SSO CONFIGURATION ERROR` e le impostazioni
@@ -100,8 +102,6 @@ salvate restano quelle di prima. Controlla il log dopo ogni modifica.
 5. Compila **Client ID**, **Client secret**, **URL di callback**, **Mappa gruppi → ruoli (JSON)** e **Ruolo di chi non è in nessun gruppo mappato**.
 6. Scegli le regole: **Consenti l'accesso locale (utente e password) quando l'SSO è attivo** e **Crea automaticamente i nuovi utenti SSO (con il ruolo dei loro gruppi)**.
 7. Premi **Salva impostazioni SSO**.
-
-<!-- screenshot: admin-sso | /administration | superuser | Scheda Impostazioni SSO con issuer e mappa dei ruoli -->
 
 Con `OILMILL_OIDC_ENABLED=false` la scheda mostra **SSO disattivato per questa installazione**:
 la configurazione resta salvata ma non viene usata.

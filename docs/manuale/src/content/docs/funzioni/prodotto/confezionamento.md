@@ -23,7 +23,7 @@ Il percorso di una richiesta:
 La pagina ha tre schede: **Richieste**, **DDT** e **Formati**. Le operazioni che scrivono dati
 richiedono la connessione al server (vedi [Lavorare senza rete](/manuale/per-iniziare/senza-rete/)).
 
-<!-- screenshot: bottling-richieste | /bottling | office | Elenco delle richieste di confezionamento con i litri restituiti -->
+<!-- screenshot: bottling-richieste | /bottling | office | Elenco delle richieste di confezionamento con i litri attesi e restituiti -->
 
 ## Chi può fare cosa
 

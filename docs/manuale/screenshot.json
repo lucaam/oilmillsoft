@@ -1,0 +1,1670 @@
+{
+  "admin-configurazione": {
+    "attendi": "branding-section"
+  },
+  "dashboard-dispositivi": {
+    "attendi": "dashboard-devices",
+    "azioni": [
+      {
+        "attendi": "sian-deadlines-due-soon"
+      }
+    ]
+  },
+  "settings-operative": {
+    "attendi": "branding-section",
+    "azioni": [
+      {
+        "attendi": "settings-legal-save"
+      },
+      {
+        "attendi": "settings-einvoice-save"
+      },
+      {
+        "hover": "settings-milling_capacity"
+      }
+    ]
+  },
+  "notification-templates-elenco": {
+    "attendi": "notice-template-row-oil_ready-email-it"
+  },
+  "notification-template-modifica": {
+    "attendi": "notice-template-row-oil_ready-email-it",
+    "azioni": [
+      {
+        "click": "notice-template-edit-oil_ready-email-it"
+      },
+      {
+        "attendi": "notice-template-flyout"
+      },
+      {
+        "click": "notice-preview-run"
+      },
+      {
+        "attendi": "notice-preview-body"
+      },
+      {
+        "hover": "notice-preview-body"
+      }
+    ]
+  },
+  "admin-policies-conformita": {
+    "attendi": "policy-compliance-panel",
+    "azioni": [
+      {
+        "click": "shell-sidebar-toggle"
+      },
+      {
+        "attendi": "thresholds-table"
+      }
+    ],
+    "pagina_intera": true
+  },
+  "admin-policies-qualita-conservazione": {
+    "attendi": "policy-quality-retention-cutoff",
+    "azioni": [
+      {
+        "attendi": "policy-quality-save"
+      },
+      {
+        "hover": "policy-quality-retention"
+      }
+    ]
+  },
+  "thresholds-tabella": {
+    "attendi": "thresholds-table",
+    "azioni": [
+      {
+        "attendi": "policy-compliance-panel"
+      },
+      {
+        "hover": "thresholds-to-set-AGRI_COMPENSATION_OLIVES"
+      }
+    ]
+  },
+  "admin-policies-correggi-soglia": {
+    "attendi": "thresholds-table",
+    "azioni": [
+      {
+        "attendi": "policy-compliance-panel"
+      },
+      {
+        "click": "data-table-page-2"
+      },
+      {
+        "attendi": "thresholds-row-COOP_RISTORNO_WITHHOLDING_PERCENT-25"
+      },
+      {
+        "click": "thresholds-edit-25"
+      },
+      {
+        "attendi": "thresholds-edit-flyout"
+      },
+      {
+        "attendi": "thresholds-edit-value"
+      },
+      {
+        "hover": "thresholds-edit-value"
+      }
+    ]
+  },
+  "users-elenco": {
+    "attendi": "users-row-e2e.admin"
+  },
+  "dashboard": {
+    "attendi": "dashboard-campaign-label",
+    "azioni": [
+      {
+        "attendi": "sian-deadlines-due-soon"
+      },
+      {
+        "attendi": "dashboard-devices"
+      }
+    ]
+  },
+  "audit-elenco": {
+    "attendi": "data-table-pagination"
+  },
+  "revenue-periodo": {
+    "attendi": "revenue-row-C0001",
+    "azioni": [
+      {
+        "click": "revenue-period-week"
+      },
+      {
+        "attendi": "revenue-row-C0001"
+      }
+    ]
+  },
+  "revenue-modifica-prezzo": {
+    "attendi": "revenue-row-C0001",
+    "azioni": [
+      {
+        "fill": [
+          "data-table-search",
+          "C0001"
+        ]
+      },
+      {
+        "attendi": "data-table-search-clear"
+      },
+      {
+        "click": "revenue-edit-price"
+      },
+      {
+        "attendi": "revenue-price-modal"
+      },
+      {
+        "fill": [
+          "revenue-price-input",
+          "0,135"
+        ]
+      },
+      {
+        "attendi": "revenue-price-preview"
+      },
+      {
+        "hover": "revenue-price-input"
+      }
+    ]
+  },
+  "admin-bilancia": {
+    "attendi": "branding-section",
+    "azioni": [
+      {
+        "click": "admin-tab-scale"
+      },
+      {
+        "attendi": "admin-scale-listen-host"
+      }
+    ]
+  },
+  "tv-coda": {
+    "attendi": "public-ready-item"
+  },
+  "admin-sso": {
+    "attendi": "branding-section",
+    "azioni": [
+      {
+        "click": "shell-sidebar-toggle"
+      },
+      {
+        "click": "admin-tab-sso"
+      },
+      {
+        "attendi": "admin-sso-role-map"
+      }
+    ],
+    "pagina_intera": true
+  },
+  "login": {
+    "attendi": "login-username"
+  },
+  "interfaccia-dashboard": {
+    "attendi": "dashboard-campaign-label",
+    "azioni": [
+      {
+        "attendi": "sian-deadlines-due-soon"
+      },
+      {
+        "attendi": "dashboard-devices"
+      }
+    ]
+  },
+  "ruolo-mulettista-vista-tablet": {
+    "viewport": "tablet",
+    "attendi": "tablet-customers-row-C0001"
+  },
+  "ruolo-tablet-coda": {
+    "viewport": "tablet",
+    "attendi": "queue-updated"
+  },
+  "charges-flyout": {
+    "attendi": "queue-board",
+    "azioni": [
+      {
+        "fill": [
+          "queue-search",
+          "C0005"
+        ]
+      },
+      {
+        "click": "charges-open"
+      },
+      {
+        "attendi": "charges-total"
+      }
+    ]
+  },
+  "delivery-modal": {
+    "attendi": "queue-board",
+    "azioni": [
+      {
+        "fill": [
+          "queue-search",
+          "C0005"
+        ]
+      },
+      {
+        "click": "delivery-open"
+      },
+      {
+        "attendi": "delivery-oil"
+      },
+      {
+        "click": "delivery-payment-oil"
+      },
+      {
+        "click": "delivery-notes"
+      },
+      {
+        "press": "Shift+Tab"
+      },
+      {
+        "press": "ArrowDown"
+      },
+      {
+        "press": "ArrowDown"
+      },
+      {
+        "attendi": "delivery-covered"
+      },
+      {
+        "hover": "delivery-molenda-kg"
+      }
+    ]
+  },
+  "notice-queue-card": {
+    "attendi": "queue-board",
+    "azioni": [
+      {
+        "click": "notice-bulk"
+      },
+      {
+        "attendi": "notice-bulk-modal"
+      },
+      {
+        "click": "confirmModalConfirmButton"
+      },
+      {
+        "attendi": "notice-bulk-summary"
+      },
+      {
+        "attendi": "notice-status"
+      }
+    ]
+  },
+  "credits-riepilogo-multiplo": {
+    "attendi": "data-table-count",
+    "azioni": [
+      {
+        "click": "shell-nav-item-queue"
+      },
+      {
+        "fill": [
+          "queue-search",
+          "C0002"
+        ]
+      },
+      {
+        "click": "queue-lane-toggle-collected"
+      },
+      {
+        "click": "queue-card-menu"
+      },
+      {
+        "click": "queue-menu-completed"
+      },
+      {
+        "click": "queue-action-collected"
+      },
+      {
+        "attendi": "pickup-open-balance-modal"
+      },
+      {
+        "click": "confirmModalConfirmButton"
+      },
+      {
+        "attendi": "credits-record-payment"
+      },
+      {
+        "click": "shell-nav-item-credits"
+      },
+      {
+        "attendi": "data-table-count"
+      },
+      {
+        "click": "checkboxSelectAll"
+      },
+      {
+        "click": "credits-bulk-remind"
+      },
+      {
+        "attendi": "reminder-bulk"
+      }
+    ]
+  },
+  "customers-elenco": {
+    "attendi": "customer-row-C0001"
+  },
+  "customers-da-correggere": {
+    "attendi": "customer-row-C0001",
+    "azioni": [
+      {
+        "fill": [
+          "data-table-search",
+          "C0061"
+        ]
+      },
+      {
+        "click": "customer-edit"
+      },
+      {
+        "attendi": "customer-form-quality-corrections"
+      }
+    ]
+  },
+  "customers-unisci-doppione": {
+    "attendi": "customer-row-C0001",
+    "azioni": [
+      {
+        "fill": [
+          "data-table-search",
+          "C0003"
+        ]
+      },
+      {
+        "click": "customer-edit"
+      },
+      {
+        "attendi": "customer-form"
+      },
+      {
+        "click": "customer-form-merge-open"
+      },
+      {
+        "attendi": "customer-merge-modal"
+      }
+    ]
+  },
+  "price-list-voci": {
+    "attendi": "price-item-row-MOL",
+    "azioni": [
+      {
+        "attendi": "price-molenda-panel"
+      }
+    ],
+    "pagina_intera": true
+  },
+  "credits-elenco": {
+    "attendi": "data-table-count",
+    "azioni": [
+      {
+        "click": "shell-nav-item-queue"
+      },
+      {
+        "fill": [
+          "queue-search",
+          "C0002"
+        ]
+      },
+      {
+        "click": "queue-lane-toggle-collected"
+      },
+      {
+        "click": "delivery-open"
+      },
+      {
+        "attendi": "delivery-oil"
+      },
+      {
+        "click": "delivery-confirm"
+      },
+      {
+        "attendi": "delivery-badge"
+      },
+      {
+        "click": "toast-close"
+      },
+      {
+        "click": "shell-nav-item-credits"
+      },
+      {
+        "attendi": "data-table-count"
+      }
+    ]
+  },
+  "payment-flyout": {
+    "attendi": "data-table-count",
+    "azioni": [
+      {
+        "click": "shell-nav-item-customers"
+      },
+      {
+        "fill": [
+          "data-table-search",
+          "C0001"
+        ]
+      },
+      {
+        "click": "customer-edit"
+      },
+      {
+        "attendi": "customer-form"
+      },
+      {
+        "click": "credits-account-tab"
+      },
+      {
+        "click": "credits-account-record-payment"
+      },
+      {
+        "attendi": "payment-residual"
+      },
+      {
+        "fill": [
+          "payment-amount",
+          "50,00"
+        ]
+      },
+      {
+        "click": "payment-reference"
+      },
+      {
+        "press": "Tab"
+      },
+      {
+        "press": "Tab"
+      },
+      {
+        "press": "Space"
+      },
+      {
+        "attendi": "payment-document-rt"
+      },
+      {
+        "fill": [
+          "payment-document-number",
+          "0012-0034"
+        ]
+      },
+      {
+        "fill": [
+          "payment-document-rt",
+          "99MEX012345"
+        ]
+      }
+    ]
+  },
+  "reconciliation-partite": {
+    "attendi": "recon-partita-row-3"
+  },
+  "reconciliation-items": {
+    "attendi": "recon-tab-items",
+    "azioni": [
+      {
+        "click": "shell-nav-item-customers"
+      },
+      {
+        "fill": [
+          "data-table-search",
+          "C0003"
+        ]
+      },
+      {
+        "click": "customer-edit"
+      },
+      {
+        "attendi": "customer-form"
+      },
+      {
+        "click": "credits-account-tab"
+      },
+      {
+        "click": "credits-account-record-payment"
+      },
+      {
+        "attendi": "payment-residual"
+      },
+      {
+        "fill": [
+          "payment-amount",
+          "50,00"
+        ]
+      },
+      {
+        "click": "payment-reference"
+      },
+      {
+        "press": "Tab"
+      },
+      {
+        "press": "Tab"
+      },
+      {
+        "press": "ArrowUp"
+      },
+      {
+        "attendi": "payment-document-pending-reason"
+      },
+      {
+        "fill": [
+          "payment-document-pending-reason",
+          "Scontrino da emettere a fine giornata"
+        ]
+      },
+      {
+        "click": "payment-save"
+      },
+      {
+        "attendi": "toast"
+      },
+      {
+        "click": "toast-close"
+      },
+      {
+        "click": "customer-form-cancel"
+      },
+      {
+        "click": "shell-nav-item-reconciliation"
+      },
+      {
+        "click": "recon-tab-items"
+      },
+      {
+        "attendi": "recon-action-link_document"
+      }
+    ]
+  },
+  "queue-bacheca": {
+    "viewport": "tablet",
+    "attendi": "queue-board"
+  },
+  "weighings-elenco": {
+    "attendi": "weighing-row-e2e-W12"
+  },
+  "weighings-scelta-partita": {
+    "attendi": "weighing-row-e2e-W12",
+    "azioni": [
+      {
+        "click": "weighing-enqueue"
+      },
+      {
+        "click": "toast-close"
+      },
+      {
+        "click": "data-table-page-2"
+      },
+      {
+        "click": "weighing-enqueue"
+      },
+      {
+        "attendi": "weighing-enqueue-modal"
+      }
+    ]
+  },
+  "weighings-ricevuta": {
+    "attendi": "weighing-row-e2e-W12",
+    "azioni": [
+      {
+        "click": "data-table-page-2"
+      },
+      {
+        "click": "data-table-row-menu"
+      },
+      {
+        "click": "receipt-open"
+      },
+      {
+        "attendi": "receipt-modal"
+      },
+      {
+        "click": "receipt-print"
+      },
+      {
+        "attendi": "receipt-pin"
+      }
+    ]
+  },
+  "public-queue-tv": {
+    "attendi": "public-milling-item"
+  },
+  "tablet-customers": {
+    "viewport": "tablet",
+    "attendi": "tablet-customers-row-C0001"
+  },
+  "weighing-conto-proprio": {
+    "attendi": "weighing-row-e2e-W3",
+    "azioni": [
+      {
+        "click": "data-table-chip-validated"
+      },
+      {
+        "fill": [
+          "data-table-search",
+          "e2e-W3"
+        ]
+      },
+      {
+        "attendi": "data-table-no-results"
+      },
+      {
+        "click": "data-table-chip-validated"
+      },
+      {
+        "click": "weighing-open-details"
+      },
+      {
+        "attendi": "weighing-account-panel"
+      },
+      {
+        "click": "weighing-account-own"
+      },
+      {
+        "hover": "weighing-account-panel"
+      }
+    ]
+  },
+  "purchases-assunzioni": {
+    "attendi": "data-table-count",
+    "azioni": [
+      {
+        "click": "shell-nav-item-weighings"
+      },
+      {
+        "attendi": "weighing-row-e2e-W3"
+      },
+      {
+        "click": "data-table-chip-validated"
+      },
+      {
+        "fill": [
+          "data-table-search",
+          "e2e-W3"
+        ]
+      },
+      {
+        "attendi": "data-table-no-results"
+      },
+      {
+        "click": "data-table-chip-validated"
+      },
+      {
+        "click": "weighing-open-details"
+      },
+      {
+        "click": "weighing-account-own"
+      },
+      {
+        "click": "weighing-account-save"
+      },
+      {
+        "attendi": "weighing-own-badge"
+      },
+      {
+        "click": "toast-close"
+      },
+      {
+        "click": "weighing-detail-validate"
+      },
+      {
+        "attendi": "weighing-account-locked"
+      },
+      {
+        "click": "weighing-detail-close"
+      },
+      {
+        "click": "shell-nav-item-purchases"
+      },
+      {
+        "attendi": "intake-price-status"
+      }
+    ]
+  },
+  "purchases-schede": {
+    "attendi": "data-table-count"
+  },
+  "purchases-acquisto-olio": {
+    "attendi": "data-table-count",
+    "azioni": [
+      {
+        "click": "oil-purchase-new"
+      },
+      {
+        "attendi": "oil-purchase-flyout"
+      },
+      {
+        "fill": [
+          "oil-purchase-kg",
+          "500"
+        ]
+      },
+      {
+        "fill": [
+          "oil-purchase-unit-price",
+          "6,5000"
+        ]
+      }
+    ]
+  },
+  "cooperative-spenta": {
+    "attendi": "cooperative-off"
+  },
+  "tanks-elenco": {
+    "attendi": "tanks-row-T001"
+  },
+  "tanks-dettaglio": {
+    "attendi": "tanks-row-T001",
+    "azioni": [
+      {
+        "click": "tanks-capacity-kg-T001"
+      },
+      {
+        "press": "Tab"
+      },
+      {
+        "press": "Tab"
+      },
+      {
+        "press": "Enter"
+      },
+      {
+        "attendi": "tanks-detail-T001"
+      },
+      {
+        "attendi": "tanks-owner-row-C0005"
+      }
+    ]
+  },
+  "queue-completa": {
+    "viewport": "tablet",
+    "attendi": "queue-action-completed",
+    "azioni": [
+      {
+        "click": "queue-action-completed"
+      },
+      {
+        "attendi": "queue-complete-dialog"
+      },
+      {
+        "click": "oil-unit-l"
+      },
+      {
+        "fill": [
+          "queue-batch-liters",
+          "75"
+        ]
+      },
+      {
+        "click": "stock-destination-t0b"
+      },
+      {
+        "click": "stock-destination-tank"
+      },
+      {
+        "click": "stock-destination-tank-option-T002"
+      },
+      {
+        "attendi": "stock-destination-tank"
+      }
+    ]
+  },
+  "queue-correzione-olio": {
+    "attendi": "oilcorr-open",
+    "azioni": [
+      {
+        "click": "oilcorr-open"
+      },
+      {
+        "attendi": "oilcorr-value"
+      },
+      {
+        "fill": [
+          "oilcorr-value",
+          "40"
+        ]
+      },
+      {
+        "fill": [
+          "oilcorr-reason",
+          "Rilettura del contalitri a fine turno"
+        ]
+      },
+      {
+        "click": "oilcorr-submit"
+      },
+      {
+        "attendi": "oilcorr-pending"
+      },
+      {
+        "click": "toast-close"
+      }
+    ]
+  },
+  "quality-botti": {
+    "attendi": "quality-tank-row-T001"
+  },
+  "quality-analisi": {
+    "attendi": "quality-analysis-new",
+    "azioni": [
+      {
+        "click": "quality-analysis-new"
+      },
+      {
+        "attendi": "quality-analysis-flyout"
+      },
+      {
+        "fill": [
+          "quality-analysis-number",
+          "RdP 123/2026"
+        ]
+      },
+      {
+        "fill": [
+          "quality-analysis-free-acidity",
+          "0,95"
+        ]
+      },
+      {
+        "fill": [
+          "quality-analysis-peroxide-value",
+          "12,0"
+        ]
+      },
+      {
+        "fill": [
+          "quality-analysis-k-ext",
+          "0,18"
+        ]
+      },
+      {
+        "fill": [
+          "quality-analysis-delta-k",
+          "0,005"
+        ]
+      },
+      {
+        "fill": [
+          "quality-analysis-median-defect",
+          "1,5"
+        ]
+      },
+      {
+        "fill": [
+          "quality-analysis-median-fruity",
+          "2,5"
+        ]
+      },
+      {
+        "fill": [
+          "quality-analysis-ethyl-esters",
+          "20"
+        ]
+      },
+      {
+        "fill": [
+          "quality-analysis-k232",
+          "2,60"
+        ]
+      },
+      {
+        "attendi": "quality-analysis-out-k232-evo"
+      },
+      {
+        "hover": "quality-analysis-proposal"
+      }
+    ]
+  },
+  "quality-moliture": {
+    "attendi": "quality-milling-open-1",
+    "azioni": [
+      {
+        "click": "quality-milling-open-1"
+      },
+      {
+        "attendi": "quality-reading-celsius"
+      },
+      {
+        "fill": [
+          "quality-reading-celsius",
+          "24,5"
+        ]
+      },
+      {
+        "click": "quality-reading-save"
+      },
+      {
+        "attendi": "quality-reading-celsius-1"
+      },
+      {
+        "click": "toast-close"
+      }
+    ]
+  },
+  "bottling-richieste": {
+    "attendi": "bottling-order-new",
+    "azioni": [
+      {
+        "click": "shell-nav-item-customers"
+      },
+      {
+        "attendi": "customer-row-C0005"
+      },
+      {
+        "fill": [
+          "data-table-search",
+          "C0005"
+        ]
+      },
+      {
+        "click": "customer-edit"
+      },
+      {
+        "click": "stock-tab"
+      },
+      {
+        "attendi": "stock-balance-T001"
+      },
+      {
+        "click": "bottling-request-from-stock"
+      },
+      {
+        "fill": [
+          "bottling-order-qty-LAT5",
+          "6"
+        ]
+      },
+      {
+        "fill": [
+          "bottling-order-notes",
+          "Ritiro entro fine mese"
+        ]
+      },
+      {
+        "click": "bottling-order-save"
+      },
+      {
+        "click": "toast-close"
+      },
+      {
+        "click": "drawer-close"
+      },
+      {
+        "click": "shell-nav-item-bottling"
+      },
+      {
+        "attendi": "bottling-orders-table"
+      },
+      {
+        "attendi": "data-table-count"
+      }
+    ]
+  },
+  "bottling-confezionamento": {
+    "attendi": "bottling-order-new",
+    "azioni": [
+      {
+        "click": "shell-nav-item-customers"
+      },
+      {
+        "attendi": "customer-row-C0005"
+      },
+      {
+        "fill": [
+          "data-table-search",
+          "C0005"
+        ]
+      },
+      {
+        "click": "customer-edit"
+      },
+      {
+        "click": "stock-tab"
+      },
+      {
+        "attendi": "stock-balance-T001"
+      },
+      {
+        "click": "bottling-request-from-stock"
+      },
+      {
+        "fill": [
+          "bottling-order-qty-LAT5",
+          "6"
+        ]
+      },
+      {
+        "fill": [
+          "bottling-order-notes",
+          "Latte per la vendita al mercato"
+        ]
+      },
+      {
+        "click": "bottling-order-save"
+      },
+      {
+        "click": "toast-close"
+      },
+      {
+        "click": "drawer-close"
+      },
+      {
+        "click": "shell-nav-item-bottling"
+      },
+      {
+        "attendi": "bottling-orders-table"
+      },
+      {
+        "fill": [
+          "data-table-search",
+          "mercato"
+        ]
+      },
+      {
+        "click": "bottling-order-open"
+      },
+      {
+        "click": "bottling-run-new"
+      },
+      {
+        "fill": [
+          "bottling-run-kg",
+          "27,48"
+        ]
+      },
+      {
+        "attendi": "bottling-run-density"
+      }
+    ]
+  },
+  "bottling-ddt": {
+    "attendi": "bottling-order-new",
+    "azioni": [
+      {
+        "click": "shell-nav-item-customers"
+      },
+      {
+        "attendi": "customer-row-C0005"
+      },
+      {
+        "fill": [
+          "data-table-search",
+          "C0005"
+        ]
+      },
+      {
+        "click": "customer-edit"
+      },
+      {
+        "click": "stock-tab"
+      },
+      {
+        "attendi": "stock-balance-T001"
+      },
+      {
+        "click": "bottling-request-from-stock"
+      },
+      {
+        "fill": [
+          "bottling-order-qty-LAT5",
+          "3"
+        ]
+      },
+      {
+        "fill": [
+          "bottling-order-notes",
+          "Restituzione con DDT"
+        ]
+      },
+      {
+        "click": "bottling-order-save"
+      },
+      {
+        "click": "toast-close"
+      },
+      {
+        "click": "drawer-close"
+      },
+      {
+        "click": "shell-nav-item-bottling"
+      },
+      {
+        "attendi": "bottling-orders-table"
+      },
+      {
+        "fill": [
+          "data-table-search",
+          "ddt"
+        ]
+      },
+      {
+        "click": "bottling-order-open"
+      },
+      {
+        "click": "bottling-run-new"
+      },
+      {
+        "fill": [
+          "bottling-run-kg",
+          "13,74"
+        ]
+      },
+      {
+        "click": "bottling-run-save"
+      },
+      {
+        "attendi": "bottling-run-lot"
+      },
+      {
+        "click": "bottling-run-done"
+      },
+      {
+        "click": "ddt-new"
+      },
+      {
+        "attendi": "ddt-flyout"
+      },
+      {
+        "fill": [
+          "ddt-packages",
+          "1"
+        ]
+      },
+      {
+        "attendi": "ddt-total"
+      }
+    ]
+  },
+  "products-testi": {
+    "attendi": "label-text-new-category",
+    "azioni": [
+      {
+        "click": "label-text-new-category"
+      },
+      {
+        "attendi": "label-text-flyout"
+      },
+      {
+        "fill": [
+          "label-text-text",
+          "Olio extra vergine di oliva: olio d'oliva di categoria superiore ottenuto direttamente dalle olive e unicamente mediante procedimenti meccanici"
+        ]
+      },
+      {
+        "click": "label-text-save"
+      },
+      {
+        "click": "toast-close"
+      },
+      {
+        "click": "label-text-new-origin"
+      },
+      {
+        "attendi": "label-text-flyout"
+      },
+      {
+        "fill": [
+          "label-text-text",
+          "Prodotto in Italia da olive raccolte in Italia"
+        ]
+      },
+      {
+        "click": "label-text-save"
+      },
+      {
+        "attendi": "label-text-row-origin-1"
+      },
+      {
+        "click": "toast-close"
+      },
+      {
+        "attendi": "label-text-verified-origin-1"
+      }
+    ]
+  },
+  "products-articolo": {
+    "attendi": "article-new",
+    "azioni": [
+      {
+        "click": "article-new"
+      },
+      {
+        "attendi": "article-flyout"
+      },
+      {
+        "fill": [
+          "article-code",
+          "EVO01"
+        ]
+      },
+      {
+        "fill": [
+          "article-name",
+          "Olio extra vergine di oliva"
+        ]
+      },
+      {
+        "fill": [
+          "article-brand",
+          "Olio del Frantoio"
+        ]
+      },
+      {
+        "fill": [
+          "article-storage_text",
+          "Conservare al riparo dalla luce e da fonti di calore"
+        ]
+      },
+      {
+        "click": "article-claim_cold"
+      },
+      {
+        "click": "article-claim_vintage"
+      },
+      {
+        "fill": [
+          "article-organoleptic_terms",
+          "Fruttato medio, amaro e piccante equilibrati"
+        ]
+      }
+    ]
+  },
+  "autoconsumo-elenco": {
+    "attendi": "data-table-stale"
+  },
+  "sian-classifica": {
+    "attendi": "sian-classify-open",
+    "azioni": [
+      {
+        "click": "sian-classify-open"
+      },
+      {
+        "attendi": "sian-classify-form"
+      }
+    ]
+  },
+  "sian-codici": {
+    "attendi": "data-table-pagination"
+  },
+  "sian-da-rivedere": {
+    "attendi": "sian-rebuild",
+    "azioni": [
+      {
+        "click": "sian-rebuild"
+      },
+      {
+        "click": "sian-rebuild-confirm"
+      },
+      {
+        "click": "toast-close"
+      }
+    ]
+  },
+  "haccp-registri": {
+    "attendi": "haccp-register-row-drinking_water",
+    "azioni": [
+      {
+        "click": "haccp-register-open-drinking_water"
+      },
+      {
+        "click": "haccp-entry-new"
+      },
+      {
+        "fill": [
+          "haccp-entry-area",
+          "Rubinetto della sala di lavorazione"
+        ]
+      },
+      {
+        "fill": [
+          "haccp-entry-field-laboratory",
+          "Laboratorio analisi acque"
+        ]
+      },
+      {
+        "fill": [
+          "haccp-entry-operator",
+          "Responsabile HACCP"
+        ]
+      },
+      {
+        "press": "Shift+Tab"
+      },
+      {
+        "press": "ArrowDown"
+      },
+      {
+        "press": "ArrowDown"
+      },
+      {
+        "click": "haccp-entry-save"
+      },
+      {
+        "attendi": "haccp-register-warning-ko_without_nc"
+      },
+      {
+        "click": "haccp-register-close"
+      },
+      {
+        "attendi": "haccp-register-warning-ko_without_nc"
+      }
+    ]
+  },
+  "haccp-non-conformita": {
+    "attendi": "haccp-nc-table",
+    "azioni": [
+      {
+        "click": "haccp-nc-new"
+      },
+      {
+        "attendi": "haccp-nc-flyout"
+      },
+      {
+        "fill": [
+          "haccp-nc-description",
+          "Odore anomalo nella botte T001 al controllo del mattino"
+        ]
+      },
+      {
+        "fill": [
+          "haccp-nc-immediate",
+          "Botte isolata, nessun prelievo fino alla verifica"
+        ]
+      },
+      {
+        "fill": [
+          "haccp-nc-cause",
+          "Guarnizione del coperchio usurata"
+        ]
+      },
+      {
+        "fill": [
+          "haccp-nc-corrective",
+          "Guarnizione sostituita e botte sanificata; controllo settimanale delle guarnizioni"
+        ]
+      },
+      {
+        "click": "haccp-nc-tanks-search"
+      },
+      {
+        "press": "ArrowDown"
+      },
+      {
+        "press": "Enter"
+      },
+      {
+        "fill": [
+          "haccp-nc-tickets-search",
+          "3"
+        ]
+      },
+      {
+        "press": "Enter"
+      },
+      {
+        "attendi": "haccp-nc-flyout"
+      }
+    ]
+  },
+  "retail-chiusura": {
+    "attendi": "retail-day-confirmed",
+    "azioni": [
+      {
+        "click": "shell-nav-item-einvoices"
+      },
+      {
+        "click": "einvoice-rt-open"
+      },
+      {
+        "fill": [
+          "einvoice-rt-serial",
+          "99MEX012345"
+        ]
+      },
+      {
+        "fill": [
+          "einvoice-rt-number",
+          "0012-0034"
+        ]
+      },
+      {
+        "fill": [
+          "einvoice-rt-cash",
+          "25,00"
+        ]
+      },
+      {
+        "click": "einvoice-rt-save"
+      },
+      {
+        "click": "toast-close"
+      },
+      {
+        "click": "shell-nav-item-retail"
+      },
+      {
+        "click": "retail-tab-close"
+      },
+      {
+        "attendi": "retail-register-99MEX012345"
+      },
+      {
+        "fill": [
+          "retail-close-rt_serial",
+          "99MEX012345"
+        ]
+      },
+      {
+        "fill": [
+          "retail-close-z_number",
+          "0012"
+        ]
+      },
+      {
+        "fill": [
+          "retail-close-total_amount",
+          "25,00"
+        ]
+      },
+      {
+        "fill": [
+          "retail-close-amount_cash",
+          "25,00"
+        ]
+      },
+      {
+        "click": "retail-close-save"
+      },
+      {
+        "attendi": "retail-close-saved"
+      },
+      {
+        "attendi": "retail-close-match-1"
+      }
+    ]
+  },
+  "credits-documenti-fiscali": {
+    "attendi": "fiscal-new-open",
+    "azioni": [
+      {
+        "click": "fiscal-new-open"
+      },
+      {
+        "fill": [
+          "fiscal-number",
+          "A/14"
+        ]
+      },
+      {
+        "fill": [
+          "fiscal-amount",
+          "122,00"
+        ]
+      },
+      {
+        "click": "fiscal-save"
+      },
+      {
+        "click": "toast-close"
+      },
+      {
+        "click": "fiscal-new-open"
+      },
+      {
+        "fill": [
+          "fiscal-number",
+          "A/15"
+        ]
+      },
+      {
+        "fill": [
+          "fiscal-amount",
+          "61,00"
+        ]
+      },
+      {
+        "click": "fiscal-save"
+      },
+      {
+        "click": "toast-close"
+      }
+    ]
+  },
+  "credits-storno-documento": {
+    "attendi": "fiscal-new-open",
+    "azioni": [
+      {
+        "fill": [
+          "fiscal-filter-search",
+          "A/90"
+        ]
+      },
+      {
+        "attendi": "data-table-no-results"
+      },
+      {
+        "click": "fiscal-new-open"
+      },
+      {
+        "fill": [
+          "fiscal-number",
+          "A/90"
+        ]
+      },
+      {
+        "fill": [
+          "fiscal-amount",
+          "50,00"
+        ]
+      },
+      {
+        "click": "fiscal-save"
+      },
+      {
+        "click": "toast-close"
+      },
+      {
+        "click": "fiscal-void"
+      },
+      {
+        "attendi": "fiscal-void-modal"
+      },
+      {
+        "fill": [
+          "fiscal-void-reason",
+          "Fattura annullata con nota di variazione"
+        ]
+      },
+      {
+        "press": "Shift+Tab"
+      },
+      {
+        "press": "Space"
+      },
+      {
+        "attendi": "fiscal-void-corrective-number"
+      },
+      {
+        "fill": [
+          "fiscal-void-corrective-number",
+          "NC 3"
+        ]
+      }
+    ]
+  },
+  "settings-numerazione": {
+    "attendi": "settings-einvoice-numbering-open",
+    "azioni": [
+      {
+        "click": "settings-einvoice-numbering-open"
+      },
+      {
+        "attendi": "numbering-drawer"
+      },
+      {
+        "attendi": "numbering-progressive-next"
+      },
+      {
+        "attendi": "numbering-start-last"
+      }
+    ]
+  },
+  "einvoices-rt-documento": {
+    "attendi": "einvoice-rt-open",
+    "azioni": [
+      {
+        "click": "einvoice-rt-open"
+      },
+      {
+        "attendi": "einvoice-rt"
+      },
+      {
+        "fill": [
+          "einvoice-rt-serial",
+          "99MEX012345"
+        ]
+      },
+      {
+        "fill": [
+          "einvoice-rt-number",
+          "0012-0035"
+        ]
+      },
+      {
+        "fill": [
+          "einvoice-rt-cash",
+          "18,50"
+        ]
+      },
+      {
+        "fill": [
+          "einvoice-rt-electronic",
+          "12,00"
+        ]
+      },
+      {
+        "click": "einvoice-rt-vat-add"
+      },
+      {
+        "fill": [
+          "einvoice-rt-vat-0-rate",
+          "4"
+        ]
+      },
+      {
+        "fill": [
+          "einvoice-rt-vat-0-taxable",
+          "29,33"
+        ]
+      },
+      {
+        "fill": [
+          "einvoice-rt-vat-0-vat",
+          "1,17"
+        ]
+      },
+      {
+        "attendi": "einvoice-rt-total"
+      }
+    ]
+  }
+}

@@ -41,7 +41,7 @@ con la fonte e lo stato **Da verificare**: vanno riscontrati sulla specifica in 
 confermare righe reali. Finché un codice è **Da verificare**, ogni sua riga porta alla conferma
 l'avviso **Codice non verificato**.
 
-<!-- screenshot: sian-codici | /sian_registry?tab=codes | superuser | La scheda Codici con lo stato Verificato -->
+<!-- screenshot: sian-codici | /sian_registry?tab=codes | superuser | La scheda Codici con la colonna Verificato -->
 
 ### Segnare un codice come verificato
 
