@@ -5,9 +5,9 @@ area: Olio (ritiro, molenda, botti, autoconsumo)
 attori: [Ufficio, Molitura, Amministrazione]
 revisori: [Ufficio, Titolare]
 stato: da revisionare
-versione: 1
-aggiornato: 2026-12-28
-codice: 3d385a0
+versione: 2
+aggiornato: 2026-12-29
+codice: 0e683540
 ---
 
 # UC-OLI-01 · Consegnare l'olio al cliente
@@ -47,7 +47,7 @@ L'olio lasciato in deposito si ritira dopo, anche a più riprese, con il **ritir
 
 **Annullare una consegna**
 1. Sulla scheda della partita «Ritirato» l'ufficio preme «Annulla consegna» e conferma.
-2. I movimenti delle botti della consegna vengono stornati, gli addebiti riaperti.
+2. I movimenti delle botti della consegna vengono stornati; gli addebiti si riaprono se li aveva chiusi la consegna.
 
 ## Varianti
 | ID | Situazione | Che cosa cambia |
@@ -80,9 +80,9 @@ L'olio lasciato in deposito si ritira dopo, anche a più riprese, con il **ritir
 | R17 | Alla restituzione immediata il sistema non prepara un DDT. | Automatico · scelta provvisoria |
 | R18 | Una partita con consegna non torna «Pronta» con «Annulla ritiro»: «La partita ha una consegna registrata: annulla la consegna per riportarla a pronta.» | Blocco |
 | R19 | «Annulla consegna» è rifiutato se il credito della consegna ha già incassi («Il credito della consegna ha già degli incassi: annullali prima.»), se il frantoio ha già usato l'olio della molenda (giacenza insufficiente) o se una fattura elettronica comprende gli addebiti. | Blocco |
-| R20 | «Annulla consegna» non cancella i movimenti delle botti: aggiunge movimenti opposti con il motivo «Annullamento consegna», riapre gli addebiti e riporta la partita «Pronta». La registrazione della consegna invece si elimina: i suoi dati restano solo nel «Registro attività». | Automatico |
+| R20 | «Annulla consegna» non cancella i movimenti delle botti: aggiunge movimenti opposti con il motivo «Annullamento consegna», riapre gli addebiti se li aveva chiusi la consegna (R22) e riporta la partita «Pronta». La registrazione della consegna invece si elimina: i suoi dati restano solo nel «Registro attività». | Automatico · cambiata il 29/12/2026 |
 | R21 | Se la partita era stata segnata «Ritirata» prima della consegna, dopo l'annullamento resta «Ritirato» e torna il credito provvisorio del ritiro. | Automatico |
-| R22 | L'annullamento riapre gli addebiti anche se l'ufficio li aveva chiusi a mano prima della consegna. | Automatico |
+| R22 | L'annullamento riapre gli addebiti solo se li aveva chiusi la consegna. Se erano già chiusi prima, con «Chiudi addebiti», restano chiusi e li riapre solo un amministratore con «Riapri addebiti». | Automatico · cambiata il 29/12/2026 |
 | R23 | «Segna ritirata» (dal tablet o dall'ufficio) cambia solo lo stato: non muove olio. Con l'olio in deposito l'olio resta nella botte a nome del cliente. | Automatico |
 | R24 | «Segna ritirata» crea un credito provvisorio pari al totale degli addebiti della partita. | Automatico |
 | R25 | Ritiro con saldo aperto, ufficio: prima di «Segna ritirata» vede quanto resta da incassare (questa partita, altre partite, acconti) e conferma con «Ritira comunque». Non è mai bloccato. | Conferma |
@@ -96,7 +96,8 @@ L'olio lasciato in deposito si ritira dopo, anche a più riprese, con il **ritir
 | R33 | Un ritiro sbagliato si storna con un motivo (vedi [UC-OLI-03](UC-OLI-03-botti-giacenze.md)); il ritiro fatto con la consegna si corregge solo annullando la consegna. | Blocco |
 | R34 | Un ritiro citato in un DDT emesso non si storna: «Il ritiro è in un DDT emesso: annulla prima il DDT.» | Blocco |
 | R35 | Si può ritirare olio anche da una botte ritirata (fuori uso). | Automatico |
-| R36 | «Annulla consegna» non controlla i DDT: se il ritiro fatto con la consegna è in un DDT emesso, la consegna si annulla lo stesso, l'olio torna in deposito e il DDT resta emesso. | Automatico |
+| R36 | Se il ritiro fatto con la consegna è in un DDT emesso, «Annulla consegna» è rifiutato: «Il ritiro è in un DDT emesso: annulla prima il DDT.» | Blocco · cambiata il 29/12/2026 |
+| R37 | Alla consegna gli acconti del cliente si imputano da soli al credito della partita (vedi [UC-PAG-03](../pagamenti/UC-PAG-03-incassi-crediti.md) R12). Per annullare quella consegna l'ufficio prima toglie l'imputazione con «Togli l'imputazione» nella scheda «Contabilità» del cliente; l'acconto torna disponibile. | Blocco · cambiata il 29/12/2026 |
 
 ## Esempio
 Olio prodotto 37,79 kg in deposito nella botte S1, molenda al 10 %.
@@ -134,19 +135,21 @@ Olio prodotto 37,79 kg in deposito nella botte S1, molenda al 10 %.
 |---|---|---|---|
 | D1 | Quando il cliente porta via l'olio, l'ufficio registra sempre la «Consegna», o capita che si usi solo «Segna ritirata»? | Ufficio, Molitura | Con «Segna ritirata» l'olio in deposito resta nella botte a nome del cliente e la partita risulta ritirata (R23). |
 | D2 | Un punto di riconciliazione aperto deve bloccare tutte le consegne del cliente o solo quella della partita a cui si riferisce? | Titolare, Amministrazione | Oggi blocca tutte le partite del cliente (R6), mentre il messaggio parla di «questa partita». |
-| D3 | Annullando una consegna, gli addebiti chiusi a mano prima della consegna devono riaprirsi? | Amministrazione | Oggi si riaprono sempre e non resta traccia di quando erano stati chiusi (R22). |
+| D3 | Il programma ora fa così: annullando una consegna, gli addebiti chiusi a mano prima della consegna restano chiusi e li riapre solo un amministratore (R22). Va bene? | Amministrazione | Prima si riaprivano sempre. Per le consegne registrate prima di questa modifica il sistema non sa chi aveva chiuso gli addebiti e non li riapre. |
 | D4 | Una consegna o un ritiro registrati fino a un anno dopo, con un motivo, vanno bene, o volete un limite più stretto? | Titolare, Amministrazione | Oggi il limite è un anno (R14, R15). |
 | D5 | Per le restituzioni immediate vi serve un DDT? | Titolare, Ufficio | Oggi non si prepara (R17): è una scelta provvisoria. |
 | D6 | I ritiri dal deposito li pesate in kg o li misurate in litri? | Ufficio | I litri si convertono con 0,916 kg/L (R29): i kg sono l'unità del SIAN. |
 | D7 | «Annulla consegna» deve poterlo fare tutto l'ufficio, o solo l'Amministrazione? | Titolare | Oggi lo fa tutto l'ufficio (R4). |
+| D8 | Va bene che, per annullare una consegna con un acconto imputato, si debba prima togliere l'imputazione? | Ufficio, Amministrazione | Gli acconti ora si imputano da soli alla consegna (R37), e il messaggio di rifiuto dice di annullare gli incassi. |
 
 <!-- tecnico -->
 ## Riferimenti tecnici
-- Consegna e annullamento: `services/molenda.py` (`plan`, `preview`, `record`, `undo`, `delivery_moment`, `_check_deliverable`, `_movements`); viste `views/molenda.py` (`GET queue-tickets/{id}/delivery/preview/`, `POST queue-tickets/{id}/delivery/`, `POST .../delivery/undo/`), solo STAFF. Codici: `delivery_not_allowed`, `already_delivered`, `own_partita_not_supported`, `correction_pending`, `reconciliation_open`, `invalid_withdrawal`, `stock_negative`, `late_reason_required`, `invalid_date`, `credit_has_payments`, `charges_invoiced`.
+- Consegna e annullamento: `services/molenda.py` (`plan`, `preview`, `record`, `undo`, `delivery_moment`, `_check_deliverable`, `_movements`; `undo` chiama `stock.refuse_in_ddt` su ogni `return_bulk` prima di `stock.reverse_all`, e `pricing.reopen` solo con `OilSettlement.charges_closed_by_delivery`, migrazione `0140_delivery_closed_the_charges`, `db_default=False`); viste `views/molenda.py` (`GET queue-tickets/{id}/delivery/preview/`, `POST queue-tickets/{id}/delivery/`, `POST .../delivery/undo/`), solo STAFF. Codici: `delivery_not_allowed`, `already_delivered`, `own_partita_not_supported`, `correction_pending`, `reconciliation_open`, `invalid_withdrawal`, `stock_negative`, `late_reason_required`, `invalid_date`, `credit_has_payments`, `charges_invoiced`.
 - Blocchi di riconciliazione: `services/reconciliation.delivery_blockers` filtra per `customer_id`, non per partita; politica `AdminPolicy.reconciliation_item_policies` (default `{}`).
 - Date: `services/stock.registration_moment` (`MAX_BACK_DAYS = 365`, `LATE_DAYS = 6` come ripiego), termine da `registration_days` (soglie `SIAN_REG_DAYS`, `SIAN_REG_DAYS_NO_BROADBAND`, politica `sian_no_broadband`).
 - Ritiro con saldo aperto: `services/credits.pickup_check`, `pickup_warnings` (politica `pickup_open_balance_policy`, `block_tablet` → 409 `open_balance` per i non STAFF), chiamato da `views/queue.py` set-status; UI `features/credits/usePickupGuard.jsx`. Credito provvisorio: `credits.on_collected`; definitivo: `credits.on_delivered`.
-- Ritiro dal deposito: `services/stock.withdraw` (`return_bulk`), vista `POST /api/v1/stock/withdrawals/` (STAFF); DDT: `_refuse_in_ddt` (409 `movement_in_ddt`).
+- Ritiro dal deposito: `services/stock.withdraw` (`return_bulk`), vista `POST /api/v1/stock/withdrawals/` (STAFF); DDT: `refuse_in_ddt` (409 `movement_in_ddt` con `movement_id`, `note_id`), anche su `delivery/undo`.
+- Acconti alla consegna (R37): `services/credits.on_delivered` → `_allocate_advances`; l'annullamento passa da `credits.on_delivery_undone` (409 `credit_has_payments`, testo UI `molenda.errors.credit_has_payments`); imputazione tolta da `CustomerAccountPanel.jsx` (`DELETE /payments/{id}/allocations/{id}/`).
 - Guardia `collected → completed` con consegna: `services/queue.transition` e `allowed_transitions`.
 - SIAN: `sian_hooks.on_delivery`, `on_delivery_undone`; codici in `services/sian/sources.py` (`return_bulk` e `molenda_unload` → T6, `molenda_load` → C4, molenda senza botte → C4 con `settlement_key`).
 - UI: `features/molenda/DeliveryButton.jsx`, `DeliveryModal.jsx` (namespace `molenda`); `features/stock/StockOperationFlyout.jsx`, `CustomerStockPanel.jsx`.
@@ -158,7 +161,8 @@ Olio prodotto 37,79 kg in deposito nella botte S1, molenda al 10 %.
 |---|---|---|---|
 | X1 | R14, R15, R31 | La specifica §4.3 ammette un ritiro al massimo 6 giorni indietro (400 `invalid_date`); il codice arriva a un anno con un motivo (decisione del 19/11/2026). Il messaggio `stock.errors.late_reason_required` dice sempre «oltre 6 giorni», anche quando il termine è 7 (`sian_no_broadband`). | Aggiornare la specifica; usare `{{days}}` nel messaggio, come già fa `stock.form.late_help`. D4. |
 | X2 | R6 | `delivery_blockers` blocca per cliente; il messaggio `molenda.errors.reconciliation_open` dice «su questa partita». | Filtrare per partita oppure correggere il messaggio, secondo D2. |
-| X3 | R22 | Punto aperto di `piano-ripresa.md` §6: `undo` chiama `pricing.reopen` se `charges_closed_at` è valorizzato, anche se gli addebiti erano chiusi prima della consegna; quel momento non è tracciato. | Salvare nella consegna se gli addebiti erano già chiusi e riaprirli solo se li ha chiusi la consegna. D3. |
+| X3 | R22 | Punto aperto di `piano-ripresa.md` §6: `undo` chiama `pricing.reopen` se `charges_closed_at` è valorizzato, anche se gli addebiti erano chiusi prima della consegna; quel momento non è tracciato. **Risolta in 8fa3114 il 29/12/2026** (`charges_closed_by_delivery`). Le consegne registrate prima della migrazione 0140 hanno il campo a `false`: il loro annullamento non riapre gli addebiti. | Salvare nella consegna se gli addebiti erano già chiusi e riaprirli solo se li ha chiusi la consegna. D3. |
 | X4 | R21 | La conferma `molenda.undo_confirm` dice sempre che la partita «torna "pronta"», anche quando resta «Ritirato» (`collected_before`). La specifica F6 prevede sempre il ritorno a `completed`. | Testo della conferma condizionato a `collected_before`. |
 | X5 | R23 | `Segna ritirata` su una partita T0B non avvisa che l'olio resta in deposito e non propone la consegna. | Avviso o proposta della consegna per le partite T0B, secondo D1. |
-| X6 | R36, R34 | Trovata nella verifica del 28/12/2026. `molenda.undo` storna i movimenti con `stock.reverse_all` (`services/molenda.py:642`), che non chiama `_refuse_in_ddt` (lo fa solo `stock.reverse`, `services/stock.py:751-752`); `delivery_notes.bulk_candidates` (`services/delivery_notes.py:656-663`) offre al DDT anche il `return_bulk` di una consegna. Un DDT emesso resta così valido per olio tornato in deposito. | Rifiutare l'annullamento con 409 `movement_in_ddt` se un `return_bulk` della consegna è in un DDT emesso, come per lo storno di un ritiro. |
+| X6 | R36, R34 | Trovata nella verifica del 28/12/2026. `molenda.undo` storna i movimenti con `stock.reverse_all` (`services/molenda.py:642`), che non chiama `_refuse_in_ddt` (lo fa solo `stock.reverse`, `services/stock.py:751-752`); `delivery_notes.bulk_candidates` (`services/delivery_notes.py:656-663`) offre al DDT anche il `return_bulk` di una consegna. Un DDT emesso resta così valido per olio tornato in deposito. **Risolta in cc653df il 29/12/2026.** | Rifiutare l'annullamento con 409 `movement_in_ddt` se un `return_bulk` della consegna è in un DDT emesso, come per lo storno di un ritiro. |
+| X7 | R37, R19 | Trovata nell'aggiornamento del 29/12/2026. Con un acconto imputato da solo alla consegna (cee83a4) l'annullamento risponde 409 `credit_has_payments` e la pagina mostra `molenda.errors.credit_has_payments` («… annullali prima»): l'ufficio legge di stornare gli incassi, mentre basta togliere l'imputazione. | Un testo che proponga «Togli l'imputazione» quando le imputazioni sono acconti, secondo D8. |

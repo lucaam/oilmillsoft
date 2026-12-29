@@ -5,9 +5,9 @@ area: Conto proprio
 attori: [Amministrazione, Ufficio, Titolare]
 revisori: [Amministrazione]
 stato: da revisionare
-versione: 1
-aggiornato: 2026-12-28
-codice: 3d385a0
+versione: 2
+aggiornato: 2026-12-29
+codice: 0e683540
 ---
 
 # UC-PRP-05 · Pagare i fornitori e le autofatture
@@ -71,10 +71,12 @@ Il sistema calcola le scadenze, segnala quelle vicine e scadute, controlla il li
 | R20 | Nessun documento si aspetta da esonerati, privati, fornitori con «Regime IVA» «Non indicato», olive proprie e conferimenti dei soci. | Automatico |
 | R21 | L'autofattura vale solo per un produttore esonerato: «L'autofattura vale solo per un produttore agricolo esonerato (art. 34 c. 6).» | Blocco |
 | R22 | Un'autofattura è di un solo produttore: TD01 nella serie AF, con le percentuali di compensazione di olive e olio. | Calcolo |
-| R23 | Senza la percentuale di compensazione l'autofattura è rifiutata: «Percentuale di compensazione … non definita: si chiede al commercialista.» Oggi le percentuali non ci sono e non si possono inserire dall'interfaccia. | Blocco |
+| R23 | Senza la percentuale di compensazione l'autofattura è rifiutata: «Percentuale di compensazione … non definita: si chiede al commercialista.» Oggi le percentuali non ci sono e la pagina «Soglie di legge» non le propone ancora in «Nuova versione»: la prima versione la può inserire solo un tecnico con un account di amministratore, con le regole R27 e R28. | Blocco · cambiata il 29/12/2026 |
 | R24 | Un'autofattura oltre 12 giorni dalla consegna (o dal pagamento, se prima) dà l'avviso «Autofattura in ritardo». | Avviso |
 | R25 | Un'assunzione o un acquisto già in un'autofattura viva non entra in un'altra. | Blocco |
 | R26 | «Autofattura differita mensile» si salva ma non cambia nulla: l'autofattura è sempre una TD01 per consegna. | Automatico · configurabile |
+| R27 | Una percentuale di compensazione si registra solo con la fonte: «Titolo della fonte» e «Indirizzo della fonte» sono obbligatori. | Blocco · cambiata il 29/12/2026 |
+| R28 | Una percentuale di compensazione deve essere maggiore di 0 e al massimo 100: altrimenti «Una percentuale maggiore di 0 e al massimo 100.» | Blocco · cambiata il 29/12/2026 |
 
 ## Esempio
 Olive consegnate il 3/11, prezzo a resa, molitura del 5/11: «Importo stabilito il» 5/11.
@@ -97,6 +99,7 @@ Olive consegnate il 3/11, prezzo a resa, molitura del 5/11: «Importo stabilito 
 | «Giorni prima di «documento senza riscontro»» (Regole amministrative › Crediti e incassi) | 7 | R19 |
 | «Autofattura differita mensile» (Regole amministrative › Conto proprio) | «No» | nessuno (R26) |
 | Limite del contante, termini di pagamento e d'autofattura (soglie di legge) | 5.000 €; 30/60 giorni; 12 giorni | R2, R7, R24 |
+| Percentuali di compensazione di olive e olio (soglie di legge) | nessun valore | R22, R23, R27, R28 |
 
 ## Casi d'uso collegati
 - [UC-PRP-01 · Comprare olive (contratti e assunzioni)](UC-PRP-01-acquistare-olive.md): valorizzazione e «Importo stabilito il».
@@ -119,18 +122,18 @@ Olive consegnate il 3/11, prezzo a resa, molitura del 5/11: «Importo stabilito 
 ## Riferimenti tecnici
 - Servizio: `services/purchases.py` `record_purchase_document` (400 `amounts_mismatch`, `invalid_intake`, `invalid_oil_purchase`; 409 `document_exists`), `void_purchase_document` (motivo minimo 3), `document_due_day`, `needs_purchase_document` (solo `ordinary`, `agri_special`, `flat_rate`), `missing_documents`, `legal_terms_days`, `payable_of`, `payables`, `_plan`, `record_supplier_payment` (409 `cash_limit`, `intake_not_approved`, `threshold_missing`; 400 `invalid_method`, `allocation_exceeds_residual`, `allocation_exceeds_payment`), `void_supplier_payment` (`void_kind_required`).
 - Autofattura: `services/einvoicing/drafts.py` `_purchase_lines`, `compensation_rate` (409 `compensation_rate_missing`), `SELF_INVOICE_SERIES = "AF"`; avviso `self_invoice_late` in `services/einvoicing/issue.py` (`purchase_term_start`).
-- Percentuali: `AGRI_COMPENSATION_OLIVE_OIL` e `AGRI_COMPENSATION_OLIVES` non seminate (migrazioni `0093`, `0101`, `0112`); `services/compliance.create_threshold` rifiuta un codice senza versioni («Nessuna versione di questa soglia da cui ricavare unità e periodo.») e `RegulatoryThreshold` non è nell'admin Django. Bloccano anche l'autofattura della molenda ([UC-OLI-02](../olio/UC-OLI-02-molenda.md)) e le fatture per conto dei soci esonerati o in regime speciale.
+- Percentuali: `AGRI_COMPENSATION_OLIVE_OIL` e `AGRI_COMPENSATION_OLIVES` non seminate (migrazioni `0093`, `0101`, `0112`); da ac19302 `services/thresholds.UNSEEDED` dà loro unità `PERCENT` e periodo `operation`, e `services/compliance.create_threshold` (`POST /regulatory-thresholds/`, ADMINS) ne accetta la prima versione con `source_title` e `source_url` obbligatori e valore in (0, 100]; `thresholds_to_set` le elenca in `to_set` del `GET` finché non hanno versioni. La UI non legge `to_set`: `features/compliance/ThresholdsPanel.jsx` prende solo `results` e ricava i codici di «Nuova versione» dalle righe esistenti. `compensation_rate` ora risponde «…: inseriscila in Soglie di legge.», ma la UI mostra la traduzione `einvoicing` di `compensation_rate_missing` («…: si chiede al commercialista.»). Bloccano anche l'autofattura della molenda ([UC-OLI-02](../olio/UC-OLI-02-molenda.md)) e le fatture per conto dei soci esonerati o in regime speciale.
 - Viste: `views/purchases.py` `purchases/documents/…`, `supplier-payments/…` (`supplier_payments.write`, storno `policy_roles("supplier_payment_void_roles")`); pagamenti ai soci filtrati da `_payments(user)` e `payables(include_members=…)`; `cooperative_settlement.on_payment_voided` chiede sempre `cooperative.settlement`.
 - Politiche: `perishable_olives` (true), `supplier_payment_due_warning_days` (5), `supplier_payment_void_roles` (`admins`), `self_invoice_deferred` (`off`, letta da nessun servizio), `document_unmatched_grace_days` (7). Soglie `CASH_LIMIT`=5000 (`0061`), `AGRI_PAYMENT_DAYS_*` 30/60, `AGRI_LATE_PAYMENT_EXTRA_POINTS`=4, `INVOICE_ISSUE_DAYS`=12.
 - UI: `features/purchases/DocumentsTab.jsx`, `PaymentsTab.jsx`; regime IVA in `features/credits/CustomerAccountPanel.jsx` (aiuto `credits.terms.vat_regime_help`). La pagina «Regole amministrative» è solo ADMINS (`routes.jsx`), mentre `GET /admin-policy/own_account/` è STAFF.
-- Test: `test_purchases.py` (P-10, P-11, P-12, `test_a_purchase_document_links_the_intakes_and_the_missing_one_opens_after_the_16th`, `test_a_supplier_payment_is_voided_by_the_policys_roles`), `test_wave_h_fix_round.py`; E2E `tests/e2e/purchases.spec.js`.
+- Test: `test_purchases.py` (P-10, P-11, P-12, `test_a_purchase_document_links_the_intakes_and_the_missing_one_opens_after_the_16th`, `test_a_supplier_payment_is_voided_by_the_policys_roles`), `test_wave_h_fix_round.py`, `test_self_use_api.py` (`test_the_admins_set_a_compensation_rate_without_a_seed_only_with_its_source`), `test_cooperative.py` (`test_with_the_void_open_to_the_staff_the_office_still_never_voids_a_members_payment`); E2E `tests/e2e/purchases.spec.js`.
 - Specifiche: `docs/specs/parere-ondata-h.md` §1.2 punti 8 e 10, P-10…P-12; `revisione-dominio-ondata-h.md` M-6. Domande esterne (piano-ripresa §7): percentuali di compensazione, autofattura per consegna o mensile, prezzo fissato dopo la consegna, deperibilità delle olive.
 
 ## Differenze trovate
 | ID | Dove | Differenza | Proposta |
 |---|---|---|---|
-| X1 | R23 | Le percentuali di compensazione non hanno versioni, l'endpoint delle soglie non le crea e l'admin non le mostra: ogni autofattura (acquisti e molenda) resta bloccata finché uno sviluppatore non carica i valori nel database. | Seminare una versione vuota da completare, o permettere la prima versione da «Soglie di legge»; da decidere con D1. |
+| X1 | R23 | Le percentuali di compensazione non hanno versioni, l'endpoint delle soglie non le crea e l'admin non le mostra: ogni autofattura (acquisti e molenda) resta bloccata finché uno sviluppatore non carica i valori nel database. **In parte risolta in ac19302 il 29/12/2026**: il servizio delle soglie accetta la prima versione delle due percentuali (ADMINS, fonte obbligatoria, valore maggiore di 0 e al massimo 100: R27, R28) e le elenca in `to_set`; resta la pagina «Soglie di legge», che non le propone in «Nuova versione» (`features/compliance/ThresholdsPanel.jsx:165-166` legge solo `results`, `:176` ricava i codici dalle righe esistenti), quindi dall'interfaccia non si inseriscono ancora (R23). | Seminare una versione vuota da completare, o permettere la prima versione da «Soglie di legge»; da decidere con D1. |
 | X2 | R26 | `self_invoice_deferred` si salva ma nessun servizio la legge (rinvio accettato nella revisione di dominio). L'impostazione fa credere a un comportamento che non c'è. | Nasconderla finché non c'è il percorso, o implementarlo; da decidere con D6. |
 | X3 | R20, R21 | Con il «Regime IVA» predefinito «Non indicato» un fornitore non ha né autofattura né avviso di documento mancante; l'aiuto del campo dice «Solo un attributo: nessun calcolo dell'IVA», ma ormai decide autofattura, documenti attesi e IVA dei soci. | Avvisare quando si valorizza un'assunzione di un fornitore con regime «Non indicato» e aggiornare l'aiuto. |
-| X4 | R14 | `supplier_payment_void_roles=staff` non vale per i pagamenti ai soci: `on_payment_voided` chiede sempre `cooperative.settlement` (ADMINS). È coerente con la riservatezza, ma la regola non lo dice. | Scriverlo nell'aiuto della regola. |
+| X4 | R14 | `supplier_payment_void_roles=staff` non vale per i pagamenti ai soci: `on_payment_voided` chiede sempre `cooperative.settlement` (ADMINS). È coerente con la riservatezza, ma la regola non lo dice. Il 29/12/2026 e63fd37 ha aggiunto solo un test di caratterizzazione (con `staff` l'ufficio riceve ancora 403 sullo storno di un pagamento a un socio): R14 non cambia, e l'aiuto della regola dice ancora «Amministratori di default.», quindi la proposta resta aperta. | Scriverlo nell'aiuto della regola. |
 | X5 | Impostazioni | L'ufficio legge le regole via API (`GET` STAFF), ma la pagina «Regole amministrative» è solo degli amministratori: il messaggio «Solo gli amministratori modificano queste regole» non si vede mai. | Mostrare le regole in sola lettura all'ufficio, o togliere la lettura STAFF. |

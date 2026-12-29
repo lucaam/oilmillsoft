@@ -1,8 +1,8 @@
 ---
 titolo: Regole configurabili
-versione: 1
-aggiornato: 2026-12-28
-codice: 3d385a0
+versione: 2
+aggiornato: 2026-12-29
+codice: 0e683540
 ---
 
 # Regole configurabili
@@ -139,6 +139,7 @@ Regole amministrative › «Registro SIAN». Nessuna registrazione parte senza l
 | SIA8 | «Inizio del registro» | vuoto: tutti i fatti | una data | Per i fatti precedenti a questa data non nasce nessuna bozza SIAN | UC-SIA-01, UC-PAG-06, UC-SOT-02 |
 | SIA9 | «Origine predefinita» | «Macro-area 1» (Italia) | macro-aree da 1 a 14 | La provenienza dell'olio nelle bozze quando nessuno l'ha indicata | UC-SIA-01, UC-PRO-01, UC-PRP-04 |
 | SIA10 | «Quattro occhi sulle rettifiche di righe già inviate» | Sì | Sì, No | Acceso: la rettifica di una riga già inviata va confermata da un secondo utente | UC-SIA-04 |
+| SIA11 | Tolleranza tra olio misurato e registrato (senza un campo nella scheda) | 0,00 % | da 0 a 100 %, al massimo 2 decimali | Oltre questo scostamento tra l'olio misurato al completamento e quello registrato dopo una correzione, la riga SIAN sarebbe segnata «misurato ≠ registrato». Con 0 ogni correzione è oltre. Oggi nessuna pagina mostra il segnale né permette di cambiare il valore (vedi N18) | UC-SIA-02 |
 
 **Controlli del registro SIAN (dettaglio di SIA4).** Nove controlli sono fissi e non si configurano: «Codice dell'operazione valido», «Campagna della data», «Data non futura», «Unità coerenti», «Quantità maggiori di zero», «Lotto e DDT collegati», «Sorgente invariata», «Riga originale acquisita» (tutti blocchi) e «Da rivedere dopo una modifica» (avviso). Gli altri:
 
@@ -340,7 +341,7 @@ Impostazioni › «Coda, archivio e storico».
 | ARC1 | «Accoda automaticamente le pesate validate» | No | Sì, No | Acceso: una pesata validata entra in coda da sola, nell'ordine di validazione | UC-CON-02, UC-MOL-01 |
 | ARC2 | «Archivio: criterio» | «Ultimi N giorni» | «Ultimi N giorni», «Ultime N partite» | Quali partite chiuse mostra l'archivio della coda | UC-MOL-02 |
 | ARC3 | «Giorni di archivio da mostrare» (o «Partite archiviate da mostrare») | 30 | da 0 in su | Quanti giorni, o quante partite, mostra l'archivio | UC-MOL-02 |
-| ARC4 | «Conservazione dello storico azioni» | 30 giorni | 0 (conserva tutto) o un numero di giorni | Ogni notte alle 3:15 il sistema **cancella** le voci del «Registro attività» più vecchie di questi giorni (vedi N1) | UC-CTR-03 |
+| ARC4 | «Conservazione dello storico azioni» | 400 giorni (un'installazione che aveva 30 giorni passa a 400) | 0 (conserva tutto) o un numero di giorni | Ogni notte alle 3:15 il sistema **cancella** le sole voci **tecniche** del «Registro attività» più vecchie di questi giorni: i movimenti della coda, i link pubblici e il portale del cliente, le singole prenotazioni online, le richieste dell'avviso «olio pronto», il riepilogo giornaliero all'ufficio. Tutte le altre voci non si cancellano mai (vedi N1) | UC-CTR-03 |
 
 ## Vista pubblica della coda (CDA)
 Impostazioni › «Vista pubblica».
@@ -428,7 +429,7 @@ Comportamenti trovati leggendo il programma che il titolare deve conoscere prima
 
 | ID | Che cosa | Perché conta |
 |---|---|---|
-| N1 | Con «Conservazione dello storico azioni» a 30 giorni (ARC4), ogni notte il sistema cancella **tutte** le voci del «Registro attività» più vecchie di 30 giorni: anche le modifiche a queste regole, le correzioni dell'olio, le conferme SIAN, gli annullamenti. Solo con 0 si conserva tutto. | Il registro attività serve a dimostrare chi ha fatto che cosa per tutta la campagna e oltre; 30 giorni sono molto meno della campagna. |
+| N1 | «Conservazione dello storico azioni» (ARC4) vale solo per le voci tecniche, un elenco fisso (vedi [UC-CTR-03](casi-uso/controllo/UC-CTR-03-registro-attivita.md) R18). Le modifiche a queste regole, le correzioni dell'olio, le conferme SIAN, le pesate eliminate e gli annullamenti non si cancellano mai, qualunque sia il valore. Un utente che compare in queste voci non si elimina: si disattiva. | Prima si cancellava tutto dopo 30 giorni. Ora il registro dimostra chi ha fatto che cosa anche anni dopo; un tipo di voce nuovo si conserva finché qualcuno non lo mette tra quelli tecnici. |
 | N2 | «Autofattura differita mensile» (PRP8) si può accendere, ma nessuna funzione la legge: oggi non cambia nulla. | Chi la accende crede di avere l'autofattura mensile, che invece non viene preparata. |
 | N3 | Le impostazioni dell'integrazione con gli impianti (IMP1-IMP4) non hanno una scheda e nessuna funzione le usa. | Non vanno confermate ora: servono solo se si farà il collegamento con gli impianti. |
 | N4 | «Kg moliti all'ora» e «Kg moliti al giorno» (MOL6, MOL7) si salvano ma nessuna pagina li mostra né li usa nelle stime. | Si possono lasciare a 0; se volete una stima basata sui kg l'informazione va chiesta. |
@@ -445,6 +446,7 @@ Comportamenti trovati leggendo il programma che il titolare deve conoscere prima
 | N15 | Le scelte provvisorie n. 4, 5, 8, 9, 10, 11, 13, 17, 18, 19, 20, 23 e 28 non sono impostazioni: si confermano nei casi d'uso che le descrivono. | Qui sono marcate solo le scelte che hanno un'impostazione. |
 | N16 | «Possono rettificare» (GIA3) vale per la giacenza iniziale e lo storno della sansa e per lo storno delle acque di vegetazione, ma **non** per la giacenza iniziale e le perdite delle acque di vegetazione: quelle le registra chiunque lavori in ufficio. | Con «Solo gli amministratori» ci si aspetta che anche le rettifiche delle acque siano riservate. |
 | N17 | La pagina «Regole amministrative» la vedono solo il Titolare e l'Amministrazione. L'ufficio non può consultare le regole che applica ogni giorno (per esempio il ritiro con saldo aperto o le regole del banco), anche se il programma gliele lascerebbe leggere. | Chi lavora al banco o alla consegna non sa quale regola lo sta fermando. |
+| N18 | La tolleranza tra olio misurato e registrato (SIA11) esiste e il programma calcola il segnale «misurato ≠ registrato», ma la scheda «Registro SIAN» non ha il campo e nessuna pagina mostra il segnale. | Finché la scheda non avrà il campo, il valore resta 0,00 % e si cambia solo con un intervento tecnico. |
 
 <!-- tecnico -->
 ## Riferimenti tecnici
@@ -453,7 +455,7 @@ Comportamenti trovati leggendo il programma che il titolare deve conoscere prima
 - Sezioni servite dai pacchetti: `compliance` (`services/compliance.update_policy`, `clean_policy`), `stock` (`views/stock.StockPolicyView`), `credits` (`views/credits._validate_policy`), `notifications` (`views/reminders.NotificationsPolicyView`, lettura anche `OFFICE`), `bottling` (`services/bottling.validate_policy`), `sian` (`services/sian/review.update_policy`, CUAA mascherato nell'audit). Le altre con `views/policy_sections.section_view` e `services/policy_sections` (`validate`, `SECTION_CHECKS`, audit `policy.changed`).
 - Endpoint: `GET` (STAFF) e `PATCH` (ADMINS) `/api/v1/admin-policy/<section>/`; `/api/v1/app-settings/` (`views/settings_dashboard.AppSettingsView`: GET pubblico ridotto, PATCH ADMINS, campi `oidc_*` e `notification_*` solo superuser, audit `settings.changed` con i soli nomi dei campi); `/api/v1/weighing-settings/` (`WeighingSettingsView`: lettura INTAKE, PATCH ADMINS, **senza audit**, nessun validatore di positività in `WeighingConfigurationSerializer`).
 - UI: `apps/web-ui/src/pages/AdminPoliciesPage.jsx` (16 schede; `plant` senza pannello), `SettingsPage.jsx` (sezioni del frantoio solo `superuser`/`admin`), `features/bottling/MillLegalDataPanel.jsx`, `features/einvoicing/MillEInvoiceDataPanel.jsx`, `AdminPage.jsx` («Configurazione», route solo `superuser`).
-- N1: `oilmill/audit_retention.purge_expired_audit_events`, task `purge-audit-events` (`config/settings.py`, crontab 03:15), default `audit_history_days=30`. N2: `self_invoice_deferred` non letto da nessun modulo fuori da `models.py`. N5: `services/insights.py` righe 73-75 (`config or actual`). N6: `services/sian/checks.DENSITY_MIN/DENSITY_MAX` costanti contro `bottling_density_min/max`. N8: `services/pricing._config_price`, `services/analytics.default_price`. N9: `services/queue.py` `capacity_full`. N12: `BOOKING_VERIFICATIONS_PER_DAY`, `BOOKING_VERIFICATIONS_PER_CONTACT_PER_DAY` (variabili d'ambiente `OILMILL_BOOKING_*`), `services/booking.ACTIVE_PER_CONTACT = 3`. N13: `AppConfigurationSerializer.sso_managed_by_env`, `manage.py configure_sso`.
+- N1: `oilmill/audit_retention.py` (`TECHNICAL_EVENT_TYPES`, `retention_class`, `within_retention`, `purge_expired_audit_events` solo sugli eventi `technical`), `AuditEvent.retention_class` (`db_default` `regulatory`), task `purge-audit-events` (`config/settings.py`, crontab 03:15), default `audit_history_days=400` (migrazioni `0137`-`0138`: il 30 diventa 400); utenti con storico: `services/audit.refuse_deleting_history` (409 `user_has_regulatory_history`). Commit ce8cc93. N18: `AdminPolicy.sian_measured_tolerance_percent` (commit 7ffc18f, migrazione `0139`), assente da `features/sian/SianPolicyPanel.jsx` (`FIELDS`, righe 19-20); `measured` di `services/sian/bodies.line_body` non letto dalla UI. N2: `self_invoice_deferred` non letto da nessun modulo fuori da `models.py`. N5: `services/insights.py` righe 73-75 (`config or actual`). N6: `services/sian/checks.DENSITY_MIN/DENSITY_MAX` costanti contro `bottling_density_min/max`. N8: `services/pricing._config_price`, `services/analytics.default_price`. N9: `services/queue.py` `capacity_full`. N12: `BOOKING_VERIFICATIONS_PER_DAY`, `BOOKING_VERIFICATIONS_PER_CONTACT_PER_DAY` (variabili d'ambiente `OILMILL_BOOKING_*`), `services/booking.ACTIVE_PER_CONTACT = 3`. N13: `AppConfigurationSerializer.sso_managed_by_env`, `manage.py configure_sso`.
 - Controlli SIAN: `services/sian/checks.CHECKS` (9 fissi, 17 configurabili, `establishment_code` blocco con adattatore ufficiale).
 - Soglie di legge citate: `FASCICOLO_SELF_USE_MAX` 350 kg, `CASH_LIMIT` 5000 €, `SIAN_REG_DAYS` 6, `SIAN_REG_DAYS_NO_BROADBAND` 7, `B2B_TERMS_AGREEMENT_OVER` 60, `DEFAULT_VAT_RATE` 4 % (migrazioni `0061`, `0072`, `0077`).
 
@@ -509,6 +511,7 @@ Comportamenti trovati leggendo il programma che il titolare deve conoscere prima
 | SIA8 | `AdminPolicy.sian_registry_start_date` | sian | `services/sian/sources.py`, `reconciliation_sian.py`, `pomace.py` |
 | SIA9 | `AdminPolicy.sian_default_origin_code` | sian | `services/sian/sources.py`, `bulk_oil.py`, `bottling.py` |
 | SIA10 | `AdminPolicy.sian_rettifica_four_eyes` | sian | `services/sian/review.py` |
+| SIA11 | `AdminPolicy.sian_measured_tolerance_percent` | sian (nessun campo in `SianPolicyPanel.jsx`) | `services/sian/bodies.measured_body`, `views/sian._context`; validazione `services/sian/review._percent` |
 | SIC1-SIC17 | chiavi di `sian_check_policies`: `stock_non_negative`, `olive_stock_non_negative`, `category_consistent`, `origin_required`, `tl_t9_balance`, `subject_code`, `tank_code`, `pending_correction`, `document_required`, `dop_fields_required`, `older_drafts_pending`, `chronological_order`, `deadline`, `density_range`, `code_unverified`, `fascicolo`, `establishment_code` | sian | `services/sian/checks.CHECKS` |
 | SOT1 | `AdminPolicy.byproduct_unverified_sale` | byproducts | `services/byproducts.py`, `retail.py` |
 | SOT2 | `AdminPolicy.sian_pomace_percent` | byproducts | `services/pomace.py` |
@@ -599,7 +602,7 @@ Comportamenti trovati leggendo il programma che il titolare deve conoscere prima
 | ARC1 | `AppConfiguration.auto_enqueue_validated_weighings` | app-settings | `views/weighings.py` (validate) |
 | ARC2 | `AppConfiguration.archived_view_mode` | app-settings | `views/queue.py` |
 | ARC3 | `AppConfiguration.archived_view_limit` | app-settings | `views/queue.py` |
-| ARC4 | `AppConfiguration.audit_history_days` | app-settings | `oilmill/audit_retention.py`, task `purge_audit_events` |
+| ARC4 | `AppConfiguration.audit_history_days` (`default=400`, solo `AuditEvent.retention_class=technical`) | app-settings | `oilmill/audit_retention.py` (`TECHNICAL_EVENT_TYPES`, `within_retention`), task `purge_audit_events`, `views/weighings.AuditEventsView`, `views/queue.py` (cronologia) |
 | CDA1 | `AppConfiguration.public_queue_carousel_enabled` | app-settings | UI vista pubblica |
 | CDA2 | `AppConfiguration.public_queue_max_cards_per_page` | app-settings | UI vista pubblica (1-100 solo lato UI) |
 | CDA3 | `AppConfiguration.public_queue_carousel_seconds` | app-settings | UI vista pubblica (1-300 solo lato UI) |

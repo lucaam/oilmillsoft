@@ -5,9 +5,9 @@ area: Sottoprodotti
 attori: [Ufficio, Amministrazione, Titolare]
 revisori: [Titolare]
 stato: da revisionare
-versione: 1
-aggiornato: 2026-12-28
-codice: 3d385a0
+versione: 2
+aggiornato: 2026-12-29
+codice: 0e683540
 ---
 
 # UC-SOT-03 · Gestire le acque di vegetazione
@@ -18,7 +18,7 @@ Le moliture producono acque di vegetazione, che si stoccano in vasche o cisterne
 ## Chi lo fa e quando
 - **Sistema**: al completamento di ogni molitura carica la stima delle acque nel contenitore predefinito.
 - **Ufficio** (anche amministratori e titolare): crea i contenitori, registra misure, travasi, cali, uscite come rifiuto, dalla pagina «Sottoprodotti», scheda «Acque di vegetazione».
-- **Chi può rettificare** (all'inizio solo gli amministratori): storna i movimenti sbagliati.
+- **Chi può rettificare** (all'inizio solo gli amministratori): registra la giacenza iniziale e storna i movimenti sbagliati.
 - Ogni giorno di campagna; dopo la campagna finché i contenitori non sono vuoti.
 
 ## Prima di iniziare
@@ -37,7 +37,7 @@ Le moliture producono acque di vegetazione, che si stoccano in vasche o cisterne
 ## Varianti
 | ID | Situazione | Che cosa cambia |
 |---|---|---|
-| V1 | Prima campagna con il gestionale | Si registra la «Giacenza iniziale» del contenitore con il motivo. |
+| V1 | Prima campagna con il gestionale | Chi può rettificare registra la «Giacenza iniziale» del contenitore con il motivo. |
 | V2 | Acque evaporate o perse | Si registra un «Calo» con il motivo. |
 | V3 | Acque mandate a un impianto come rifiuto | «Uscita come rifiuto» con codice EER, numero del FIR e il FIR; facoltativi controparte, trasportatore e documento di trasporto. |
 | V4 | Movimento sbagliato | Chi può rettificare lo storna; un travaso si storna tutto insieme. |
@@ -71,7 +71,7 @@ Le moliture producono acque di vegetazione, che si stoccano in vasche o cisterne
 | R23 | Si storna una volta, con un motivo da 10 a 200 caratteri, solo da chi può rettificare. Uno storno non si storna; la stima si toglie riaprendo la molitura, lo spandimento annullandolo; un travaso si storna tutto. | Blocco |
 | R24 | Uno storno non può togliere acque già uscite dopo. | Blocco |
 | R25 | Riaprire una molitura toglie le sue acque, a meno che siano già uscite: in quel caso restano e decide l'ufficio. | Automatico |
-| R26 | Giacenza iniziale, calo, misura, travaso e uscita li registra anche l'ufficio. | Permesso |
+| R26 | Calo, misura, travaso e uscita come rifiuto li registra anche l'ufficio. La «Giacenza iniziale» la registra solo chi può rettificare, come quella della sansa: per gli altri non compare tra i tipi di movimento. | Permesso · configurabile · cambiata il 29/12/2026 |
 | R27 | Le acque di vegetazione non hanno righe nel registro SIAN. | Automatico |
 | R28 | Tablet della molitura, mulettista e sola lettura non vedono questa scheda. | Permesso |
 
@@ -98,7 +98,7 @@ Linea a tre fasi, stima 1,000 m³ per tonnellata.
 | «Avviso sulle acque stoccate dopo (giorni)» (Regole amministrative › Spandimento) | 25 | Inizio dell'avviso (R20) |
 | Limite di stoccaggio (regole della regione e soglia di legge) | 30 giorni | Punto in Riconciliazione (R21) |
 | «Acque di vegetazione (m³/t)» e «Sistema di estrazione» della linea (Qualità › «Linee») | nessuno | Stima della molitura (R5) |
-| «Possono rettificare» (Regole amministrative › Giacenze) | «Solo gli amministratori» | Storni (R23) |
+| «Possono rettificare» (Regole amministrative › Giacenze) | «Solo gli amministratori» | Storni e giacenza iniziale (R23, R26) |
 | «Chi chiude i punti» (Regole amministrative › Crediti e incassi) | «Amministratori» | Chiusura del punto con un motivo (R22) |
 
 ## Casi d'uso collegati
@@ -116,16 +116,16 @@ Linea a tre fasi, stima 1,000 m³ per tonnellata.
 | D4 | Lavorate con più di una linea attiva? | Titolare | Oggi con più linee le acque non si stimano (R7). |
 | D5 | 25 giorni vanno bene per l'avviso, prima del limite dei 30? | Titolare | È il valore iniziale (R20). |
 | D6 | Dove vanno le acque: spandimento sui vostri terreni, su terreni di terzi, impianto di smaltimento? | Titolare | Per capire quali uscite servono davvero (V3). |
-| D7 | Giacenza iniziale e cali delle acque li può registrare l'ufficio, o solo chi può rettificare come per la sansa? | Titolare | Oggi le due regole sono diverse (R26). |
+| D7 | Il programma ora fa così (R26): la giacenza iniziale delle acque la registra solo chi può rettificare, come quella della sansa; il calo invece anche l'ufficio. Va bene? | Titolare | La modifica ha allineato la giacenza iniziale alla sansa; per il calo la scelta resta da confermare. |
 
 <!-- tecnico -->
 ## Riferimenti tecnici
 - Servizio: `apps/backend/oilmill/services/vegetation_water.py` (`create_container`, `update_container`, `on_milling_completed`, `on_milling_reopened`, `ratio_for`, `estimate_m3`, `record_movement`, `transfer`, `reverse_movement`, `check_timeline`, `ages`, `age_state`, `storage_limits`). Stime in `services/pomace.ESTIMATES`; linea da `ProcessingLine.for_batch` (`models.py:5559`).
 - Punto `AV_STORAGE_OVER_30_DAYS`: `services/spreading.detect_items`; soglia `AV_STORAGE_MAX_DAYS` 30 (migrazione `0091_g0_seed_pomace_codes_spreading.py`); `SpreadingRuleSet.storage_max_days` 30 nei due set seminati.
-- Viste: `apps/backend/oilmill/views/pomace.py` (`vegetation-water/containers/`, `vegetation-water/movements/` con solo `[POMACE]` alla riga 625, `vegetation-water/transfers/`, `.../reverse/` con `[POMACE, ADJUST]`, `.../fir/`).
+- Viste: `apps/backend/oilmill/views/pomace.py` (`vegetation-water/containers/`, `vegetation-water/movements/` con `[POMACE, WaterOpeningBalance]` alla riga 538 (la giacenza iniziale chiede `stock_adjustment_roles`, riga 41; acbc65d), `vegetation-water/transfers/`, `.../reverse/` con `[POMACE, ADJUST]`, `.../fir/`).
 - Codici: 400 `fir_required`, `invalid_eer_code`, `invalid_comune_code`, `duplicate_code`, `invalid_container`; 409 `stock_negative` (`at`, `day`, `shortfall_m3`), `container_inactive`, `container_in_use`, `milling_not_completed`, `use_source_action`, `already_reversed`; avvisi `container_over_volume`, `storage_notice_missing`, `water_estimate_missing`, `water_container_missing` (questi due solo nel log del completamento).
 - Impostazioni: `AdminPolicy.av_storage_warning_days` (25, 1-365); `ProcessingLine.vegetation_water_m3_per_t`, `extraction_system`.
-- UI: `apps/web-ui/src/features/pomace/VegetationWaterTab.jsx`, `PomaceForms.jsx`.
+- UI: `apps/web-ui/src/features/pomace/VegetationWaterTab.jsx` (`WaterMovementModal` offre `opening_balance` solo con `stock.adjust`, 9db3df19), `PomaceForms.jsx`.
 - Test: `apps/backend/oilmill/tests/test_vegetation_water.py`; E2E `tests/e2e/pomace.spec.js` (WGS-4).
 - Specifiche: `docs/specs/parere-ondata-g.md` §2.3 punti 1-3, §2.5, §2.6 (S-07, S-11, S-14). Domande esterne: documenti dello stoccaggio e codici EER (consulente ambientale).
 
@@ -135,5 +135,5 @@ Linea a tre fasi, stima 1,000 m³ per tonnellata.
 | X1 | R7 | `MillingBatch.line` non viene mai assegnata (nessuna vista, nessun servizio, l'admin è in sola lettura): con più linee attive `for_batch` restituisce None e nessuna molitura stima le acque. | Far scegliere la linea alla molitura (vedi UC-QUA-03 X1); da decidere con D4. |
 | X2 | R6 | Gli avvisi `water_estimate_missing` e `water_container_missing` finiscono solo nel log del server: l'ufficio non sa che una molitura non ha caricato acque. | Mostrarli nella scheda (moliture senza acque) o alla chiusura della molitura. |
 | X3 | R10 | Lo storno di una misura lascia stornata anche la stima: la molitura resta a zero. | Ripristinare la stima o avvisare di registrare una nuova misura. |
-| X4 | R26 | Giacenza iniziale e calo delle acque richiedono solo STAFF; la giacenza iniziale della sansa richiede `stock_adjustment_roles` (`views/pomace.py:299` contro `:625`). | Allineare; da decidere con D7. |
+| X4 | R26 | Giacenza iniziale e calo delle acque richiedono solo STAFF; la giacenza iniziale della sansa richiede `stock_adjustment_roles` (`views/pomace.py:299` contro `:625`). **In parte risolta in acbc65d il 29/12/2026** (interfaccia 9db3df19): la giacenza iniziale delle acque chiede `stock_adjustment_roles` come quella della sansa (`views/pomace.py:41`, `:538`; R26). Resta il calo, che registra anche l'ufficio; da confermare con D7. La domanda D10 di UC-SOT-02 resta aperta. | Allineare; da decidere con D7. |
 | X5 | R16 | L'avviso controlla solo il riferimento della comunicazione, non la data. | Valutare se basta. |

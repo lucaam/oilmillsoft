@@ -5,9 +5,9 @@ area: Accesso, ruoli e funzionamento senza rete
 attori: [Titolare, Amministrazione]
 revisori: [Titolare, Amministrazione]
 stato: da revisionare
-versione: 1
-aggiornato: 2026-12-28
-codice: 3d385a0
+versione: 2
+aggiornato: 2026-12-29
+codice: 0e683540
 ---
 
 # UC-ACC-04 · Impostare i dati del frantoio
@@ -103,7 +103,7 @@ Questi dati finiscono su ricevute, DDT, fatture elettroniche, etichette e sul te
 | R42 | «Prezzo socio» e «Prezzo non socio» si usano solo quando nel giorno della pesata non c'è un listino in vigore con una voce di molitura attiva. Se c'è, vale il listino. | Calcolo |
 | R43 | Con «Accoda automaticamente le pesate validate» acceso, ogni pesata validata entra in coda da sola. | Automatico · configurabile |
 | R44 | Una partita molita o ritirata, non più modificata da 2 giorni, passa nell'archivio della coda. L'archivio mostra le partite degli ultimi N giorni, oppure le ultime N partite («Archivio: criterio»). | Calcolo · configurabile |
-| R45 | Ogni notte alle 3:15 il sistema cancella dal «Registro attività» le voci più vecchie della «Conservazione dello storico azioni». 0 = conserva tutto. | Automatico · configurabile |
+| R45 | Ogni notte alle 3:15 il sistema cancella dal «Registro attività» le sole voci tecniche (movimenti della coda, link pubblici e portale, prenotazioni online, richieste dell'avviso «olio pronto», riepilogo del mattino) più vecchie della «Conservazione dello storico azioni» (400 giorni). 0 = le conserva tutte. Le altre voci, comprese le modifiche di queste impostazioni e lo storico SIAN, non si cancellano mai ([UC-CTR-03](../controllo/UC-CTR-03-registro-attivita.md) R17, R18). | Automatico · configurabile · cambiata il 29/12/2026 |
 | R46 | Sul televisore i clienti pronti al ritiro ruotano a pagine di «Massimo di clienti pronti per schermata», una ogni «Intervallo di rotazione». | Calcolo · configurabile |
 | R47 | Un numero lasciato vuoto nelle impostazioni operative non si salva (non diventa 0). Fa eccezione la «Resa attesa». | Blocco |
 | R48 | «Salva impostazioni operative» salva tutte le sezioni insieme: se due amministratori salvano quasi insieme, l'ultimo sovrascrive anche i campi che non ha toccato. | Calcolo |
@@ -127,7 +127,7 @@ Quali dati del frantoio usa ogni documento:
 Scadenza (R38): prima pesata validata il 10/11 alle 9:30, «Giorni di scadenza della molitura» 4 → scadenza il 14/11 alle 9:30.
 
 ## Che cosa resta registrato
-- Nel «Registro attività»: la creazione del primo utente e ogni modifica di nome, logo, dati del frantoio, impostazioni operative e canali, con l'elenco dei campi cambiati (R52), finché la conservazione non la cancella (R45).
+- Nel «Registro attività», senza scadenza: la creazione del primo utente e ogni modifica di nome, logo, dati del frantoio, impostazioni operative e canali, con l'elenco dei campi cambiati (R52, R45).
 - Nei DDT emessi: i dati del frantoio del momento (R31).
 - Nelle moliture: la densità usata (R54).
 
@@ -144,7 +144,7 @@ Scadenza (R38): prima pesata validata il 10/11 alle 9:30, «Giorni di scadenza d
 | «Prezzo socio», «Prezzo non socio» (Impostazioni › Prezzi) | 0,00 €/kg | R42 |
 | «Accoda automaticamente le pesate validate» (Impostazioni › Coda, archivio e storico) | spento | R43 |
 | «Archivio: criterio» e numero (idem) | «Ultimi N giorni», 30 | R44 |
-| «Conservazione dello storico azioni» (idem) | 30 giorni | R45 |
+| «Conservazione dello storico azioni» (idem) | 400 giorni (un'installazione che aveva 30 giorni passa a 400) | R45 |
 | «Rotazione automatica degli ordini pronti» (Impostazioni › Vista pubblica) | acceso | R46 |
 | «Massimo di clienti pronti per schermata», «Intervallo di rotazione» (idem) | 12; 15 s | R46 |
 | «Nome del frantoio» (Configurazione › Branding) | «OilMill» | R12, R13 |
@@ -165,7 +165,7 @@ Scadenza (R38): prima pesata validata il 10/11 alle 9:30, «Giorni di scadenza d
 ## Domande per il frantoio
 | ID | Domanda | Per chi | Perché la chiediamo |
 |---|---|---|---|
-| D1 | Per quanto tempo volete conservare il «Registro attività»? Oggi, se nessuno cambia l'impostazione, dopo 30 giorni si cancella. | Titolare | Con il registro sparisce anche la storia delle registrazioni SIAN (chi le ha confermate e perché) (R45). |
+| D1 | Il programma ora conserva per sempre il «Registro attività», tranne le voci tecniche, che si cancellano dopo 400 giorni (R45): va bene? | Titolare | Prima si cancellava tutto dopo 30 giorni, compresa la storia delle registrazioni SIAN (chi le ha confermate e perché). |
 | D2 | Nel registro basta sapere quali impostazioni sono cambiate, o volete anche il valore di prima e di dopo (per esempio la densità)? E la modifica della tara va registrata? | Titolare, Amministrazione | Oggi si scrive solo il nome del campo (R52) e la tara non si scrive affatto (R53). |
 | D3 | Volete che il sistema controlli la cifra di controllo della partita IVA e del codice fiscale del frantoio, come fa per i clienti? | Amministrazione | Un errore di battitura finirebbe su tutti i DDT e le fatture (R21, R22). |
 | D4 | Nome e logo li cambia solo il superuser, i dati legali anche l'Amministrazione. Anche l'Amministrazione deve poter cambiare nome e logo? | Titolare | Le due cose stanno in pagine diverse con permessi diversi (R17, R20). |
@@ -180,7 +180,7 @@ Scadenza (R38): prima pesata validata il 10/11 alle 9:30, «Giorni di scadenza d
 - Impostazioni: `AppSettingsView` in `views/settings_dashboard.py` (`GET` pubblico ridotto: nome, logo, `oidc_enabled`, carosello; densità e resa ai `QUEUE_OPERATORS`; ADMINS e anche `office` ricevono l'intero `AppConfigurationSerializer`, segreti esclusi, `settings_dashboard.py:314-318`; `PATCH` ADMINS, campi `oidc_*`/`notification_*` solo superuser; audit `settings.changed` con i soli nomi). `WeighingSettingsView` (`roles_required(*ADMINS, read=INTAKE)`, nessun audit, nessun minimo lato server).
 - Modelli: `AppConfiguration` e `WeighingConfiguration` in `models.py` (default citati sopra; validatori `validate_iban`, `fiscal_regime_code_validator`, `sdi_recipient_code_validator`, `rea_office_validator`, `country_validator`; densità 0,85-0,95). Serializer `AppConfigurationSerializer` (`validate_vat_number`, `validate_tax_code`, `validate_mill_logo` con `LOGO_MAX_BYTES` e firme dei file, `APP_SECRET_FIELDS` in sola scrittura, `MILL_EINVOICE_FIELDS`).
 - Uso dei dati: `services/delivery_notes.py` (`REQUIRED_MILL_FIELDS`, 409 `mill_data_missing`, `plant_address_missing`, snapshot); `services/einvoicing/parties.mill_party` e `issue.py` (409 `mill_fiscal_data_missing`); `services/labels._fbo_lines` (`fbo`, `fbo_plant_address_missing`); `services/pdf.mill_header`/`logo_data`; `services/receipts.py`; `public_payloads.portal_branding`.
-- Operative: `services/queue.lock_capacity` (`capacity_full`), `due_date_after`; `views/queue.ARCHIVE_AFTER_DAYS = 2`; `services/insights.build_operations_insights`; `services/pricing.default_milling_price`/`_config_price`; `services/analytics.default_price`; `audit_retention.py` e `CELERY_BEAT_SCHEDULE["purge-audit-events"]` (03:15).
+- Operative: `services/queue.lock_capacity` (`capacity_full`), `due_date_after`; `views/queue.ARCHIVE_AFTER_DAYS = 2`; `services/insights.build_operations_insights`; `services/pricing.default_milling_price`/`_config_price`; `services/analytics.default_price`; `audit_retention.py` (solo gli eventi di `TECHNICAL_EVENT_TYPES` scadono; `settings.changed` è `regulatory`) e `CELERY_BEAT_SCHEDULE["purge-audit-events"]` (03:15); `audit_history_days` `default=400` (`models.py:1274`, migrazioni `0137`-`0138`, commit ce8cc93).
 - UI: `pages/SettingsPage.jsx`, `features/bottling/MillLegalDataPanel.jsx`, `features/einvoicing/MillEInvoiceDataPanel.jsx`, `pages/AdminPage.jsx` (schede `branding`, `scale`, `sso`, `notifications`); `routes.jsx` (`settings` per tutti, `admin` solo `superuser`); capability `settings.operational` (ADMINS); palette fissa in `theme/oilmillEuiTheme.js`; tema scuro in `lib/uiPreferences.js` (localStorage).
 - Test: `apps/backend/oilmill/tests/test_first_run.py`, `test_settings_audit.py`, `test_roles_devices.py`, `test_permissions.py`, `test_audit_retention.py`, `test_delivery_notes.py`, `test_pdf.py`; E2E `tests/e2e/first-run.spec.js`, `first-run-real.spec.js`, `settings.spec.js`, `admin-page.spec.js`, `branding-qr.spec.js`.
 - Specifiche: `docs/specs/amministrazione-parere-ondata-f.md` (F0-1, dati legali), `docs/specs/parere-ondata-g.md` §3.3 (G0-6, dati FatturaPA), `docs/specs/fase-2-funzioni-competitor.md` (F1, densità e resa). La conservazione del registro riguarda anche il consulente privacy (`docs/piano-ripresa.md` §7); `docs/audit/2026-11-stato-progetto.md` S11 l'aveva già segnalata.
@@ -188,7 +188,7 @@ Scadenza (R38): prima pesata validata il 10/11 alle 9:30, «Giorni di scadenza d
 ## Differenze trovate
 | ID | Dove | Differenza | Proposta |
 |---|---|---|---|
-| X1 | R45 | `audit_history_days` vale 30 di default: ogni notte si cancellano tutti gli `AuditEvent` più vecchi, anche quelli che `services/sian/bodies.py` usa per la storia delle righe SIAN e gli stessi `settings.changed`. L'invariante "ogni mutazione scrive un AuditEvent" vale così solo per 30 giorni. | Default 0 (conserva tutto), oppure escludere dalla cancellazione gli eventi SIAN, fiscali e di permessi. Da decidere con D1. |
+| X1 | R45 | `audit_history_days` vale 30 di default: ogni notte si cancellano tutti gli `AuditEvent` più vecchi, anche quelli che `services/sian/bodies.py` usa per la storia delle righe SIAN e gli stessi `settings.changed`. L'invariante "ogni mutazione scrive un AuditEvent" vale così solo per 30 giorni. **Risolta in ce8cc93 il 29/12/2026**: la pulizia cancella solo gli eventi tecnici (coda, link pubblici e portale, prenotazioni, richiesta dell'avviso «olio pronto», riepilogo del mattino), dopo 400 giorni; `settings.changed`, gli eventi SIAN, fiscali e dei permessi non scadono mai. | Default 0 (conserva tutto), oppure escludere dalla cancellazione gli eventi SIAN, fiscali e di permessi. Da decidere con D1. |
 | X2 | R53 | `WeighingSettingsView.patch` non scrive nessun audit, anche se la tara cambia il netto di tutte le pesate successive. Il server accetta anche una tara negativa o un peso massimo 0: li ferma solo il browser. | Audit `weighing_settings.changed` con valori prima e dopo; validatori `box_tare_kg >= 0` e `single_box_weight_limit_kg > 0`. D2. |
 | X3 | R21, R22 | Partita IVA e codice fiscale del frantoio: si controlla solo il formato. `customer_quality.is_valid_vat_number` e `is_valid_tax_code` esistono già. | Usarli in `AppConfigurationSerializer` come blocco, o almeno come avviso. D3. |
 | X4 | R17 | La scheda «Branding» sta nella pagina solo superuser (`routes.jsx` `admin`), mentre il server accetta `mill_name` e `mill_logo` anche dagli ADMINS. | Allineare: spostare il branding in «Impostazioni» (ADMINS) o restringere il server. D4. |

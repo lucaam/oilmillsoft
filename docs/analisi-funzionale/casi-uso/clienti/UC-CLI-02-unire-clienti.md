@@ -27,7 +27,7 @@ Capita che la stessa persona sia registrata due volte: per esempio una volta al 
 ## Come si svolge (oggi, a mano)
 1. L'ufficio cerca il cliente nella pagina «Clienti» per nome, codice fiscale o telefono, e trova due schede della stessa persona.
 2. Sceglie quale scheda tenere e la completa con i dati mancanti presi dall'altra.
-3. Nella pagina «Pesate», le pesate del doppione ancora «Da validare» e non in coda si passano al cliente giusto con «Aggiorna cliente».
+3. Nella pagina «Pesate», le pesate del doppione ancora «Da validare» e non in coda si passano al cliente giusto con «Cambia cliente».
 4. Se al doppione non resta niente collegato, lo elimina dalla pagina «Clienti» con «Elimina».
 5. Se al doppione restano pesate validate, partite, crediti o documenti, il doppione **resta** in anagrafica.
 

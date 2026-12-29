@@ -5,9 +5,9 @@ area: Prezzi, addebiti e pagamenti
 attori: [Ufficio, Amministrazione, Titolare]
 revisori: [Ufficio, Amministrazione, Titolare]
 stato: da revisionare
-versione: 1
-aggiornato: 2026-12-28
-codice: 3d385a0
+versione: 2
+aggiornato: 2026-12-29
+codice: 0e683540
 ---
 
 # UC-PAG-03 · Registrare incassi e crediti
@@ -34,14 +34,14 @@ Scadenze e termini di pagamento sono in [UC-PAG-08](UC-PAG-08-scadenze-termini.m
 4. Sceglie l'«Imputazione»: «Automatica, dai crediti più vecchi» oppure «Per partita».
 5. Indica il «Documento fiscale»: «Documento commerciale», «Fattura», «Collega documento esistente» oppure «Documento da emettere» con il motivo.
 6. Preme «Registra». Se il sistema chiede una conferma per il contante, scrive una nota e preme «Confermo e salvo».
-7. Un acconto si imputa più tardi dalla scheda del cliente con «Imputa acconto».
+7. Alla consegna dell'olio gli acconti si imputano da soli al credito della partita. Prima, o per un'altra partita, si imputano dalla scheda «Contabilità» del cliente con «Imputa acconto»; un'imputazione sbagliata si toglie con «Togli l'imputazione».
 
 ## Varianti
 | ID | Situazione | Che cosa cambia |
 |---|---|---|
-| V1 | Acconto alla consegna delle olive | Senza crediti aperti l'incasso resta acconto; dopo la consegna si preme «Imputa acconto». |
+| V1 | Acconto alla consegna delle olive | Senza crediti aperti l'incasso resta acconto; alla consegna dell'olio si imputa da solo al credito della partita (R12). |
 | V2 | Olio ritirato senza consegna registrata | Nasce un credito «provvisorio» dagli addebiti ancora aperti; la consegna lo rende definitivo. |
-| V3 | Consegna o ritiro annullati | Il credito si annulla; se ha incassi imputati il sistema non permette l'annullamento finché non si stornano. |
+| V3 | Consegna o ritiro annullati | Il credito si annulla; se ha incassi imputati, anche solo un acconto, il sistema non permette l'annullamento finché non si stornano gli incassi o non si toglie l'imputazione. |
 | V4 | Il cliente paga in olio | Non è un incasso: è la molenda, alla consegna ([UC-OLI-02](../olio/UC-OLI-02-molenda.md)). |
 | V5 | Vendita di olio sfuso a un cliente | Il pagamento va imputato alla vendita ([UC-PRP-04](../conto-proprio/UC-PRP-04-vendere-olio-sfuso.md)); oggi la pagina non lo permette (vedi differenze). |
 | V6 | Incasso registrato per errore | Un amministratore lo storna; non si cancella mai. |
@@ -60,8 +60,8 @@ Scadenze e termini di pagamento sono in [UC-PAG-08](UC-PAG-08-scadenze-termini.m
 | R9 | Il metodo proposto quando si apre «Registra incasso» è «Contanti». | Automatico |
 | R10 | Con l'imputazione automatica l'incasso copre i crediti aperti del cliente, di tutte le campagne, dalla scadenza più vecchia; il resto è acconto. | Calcolo |
 | R11 | Con l'imputazione per partita ogni importo non supera il residuo di quel credito e la somma non supera l'incasso: «Le imputazioni superano l'importo dell'incasso.» | Blocco |
-| R12 | Un acconto non si imputa da solo ai crediti che nascono dopo: resta acconto finché qualcuno preme «Imputa acconto». | Automatico |
-| R13 | «Imputa acconto» distribuisce la parte non imputata sui crediti aperti del cliente, dalla scadenza più vecchia. Non si può scegliere la partita né annullare l'imputazione. | Calcolo |
+| R12 | Alla consegna dell'olio gli acconti del cliente (la parte non imputata dei suoi incassi non stornati, di qualunque campagna) si imputano da soli al credito della partita, dal più vecchio, fino a coprirlo; quello che avanza resta acconto. | Automatico · cambiata il 29/12/2026 |
+| R13 | «Imputa acconto», nella scheda «Contabilità» del cliente, imputa la parte non imputata di un incasso alla partita scelta (è proposta quella con la scadenza più vecchia), per un importo che non supera né l'acconto né il residuo della partita. | Calcolo · cambiata il 29/12/2026 |
 | R14 | Un incasso in contanti da 5.000,00 € in su è rifiutato: «Contanti non ammessi da 5.000,00 € in su (D.Lgs. 231/2007 art. 49): usa POS o bonifico.» | Blocco |
 | R15 | È rifiutato anche se i contanti imputati alla stessa partita arriverebbero a 5.000,00 €. | Blocco |
 | R16 | Se i contanti dello stesso cliente nei 7 giorni prima e nei 7 giorni dopo la data dell'incasso (incassi, vendite di sottoprodotti, banco) arrivano a 5.000,00 €, il sistema chiede una conferma con una nota. | Conferma · configurabile |
@@ -79,6 +79,9 @@ Scadenze e termini di pagamento sono in [UC-PAG-08](UC-PAG-08-scadenze-termini.m
 | R28 | «Incassi di oggi» somma gli incassi del giorno non stornati, con numero e importo per metodo, e l'importo «senza documento». | Calcolo |
 | R29 | Registrano e imputano ufficio e amministratori; tablet, mulettista e sola lettura no, e senza rete non si registra. | Permesso |
 | R30 | Nel registro attività restano ogni incasso, imputazione, rilascio, storno con il tipo e il documento rettificativo, la nascita e i cambi di ogni credito, e ogni esportazione. | Registro |
+| R31 | Al ritiro senza consegna gli acconti non si imputano da soli al credito provvisorio: si imputano alla consegna, oppure a mano con «Imputa acconto». | Automatico · cambiata il 29/12/2026 |
+| R32 | Alla consegna un acconto in contanti non si imputa da solo se porterebbe i contanti della partita a 5.000,00 € o più: resta acconto. | Automatico · cambiata il 29/12/2026 |
+| R33 | «Togli l'imputazione», sulla riga dell'incasso, chiede la conferma «Togliere … dalla partita …?»; l'importo torna all'incasso come acconto, da imputare di nuovo. | Conferma · cambiata il 29/12/2026 |
 
 ## Esempio
 Cliente privato «Rossi Mario» (cliente n. 123), limite del contante 5.000 €.
@@ -86,8 +89,7 @@ Cliente privato «Rossi Mario» (cliente n. 123), limite del contante 5.000 €.
 | Data | Operazione | Esito |
 |---|---|---|
 | 03/11 | Acconto 50,00 € con POS, nessun credito aperto | Resta acconto di 50,00 € |
-| 07/11 | Consegna della partita n. 12: credito 228,52 € | Residuo 228,52 € (l'acconto non si imputa da solo, R12) |
-| 07/11 | «Imputa acconto» | Residuo 178,52 € |
+| 07/11 | Consegna della partita n. 12: credito 228,52 €; l'acconto si imputa da solo (R12) | Residuo 178,52 € |
 | 08/11 | Contanti 3.000,00 € sulla partita n. 15 (credito 5.200,00 €) | Registrato |
 | 12/11 | Contanti 2.400,00 € sulla partita n. 18 | 3.000 + 2.400 = 5.400 € in 7 giorni: conferma con nota (R16) |
 | 12/11 | Contanti 2.100,00 € sulla partita n. 15 | 3.000 + 2.100 = 5.100 € sulla stessa partita: rifiutato (R15) |
@@ -115,15 +117,16 @@ Cliente privato «Rossi Mario» (cliente n. 123), limite del contante 5.000 €.
 ## Domande per il frantoio
 | ID | Domanda | Per chi | Perché la chiediamo |
 |---|---|---|---|
-| D1 | Quando un cliente ha versato un acconto, deve imputarsi da solo al credito che nasce alla consegna? | Ufficio, Amministrazione | Oggi resta acconto finché qualcuno non preme «Imputa acconto» (R12): nel frattempo il credito risulta aperto, anche scaduto. |
+| D1 | Il programma ora fa così: alla consegna l'acconto si imputa da solo al credito della partita (R12), ma non al credito provvisorio di un ritiro senza consegna (R31), né se porterebbe i contanti della partita alla soglia (R32). Va bene? | Ufficio, Amministrazione | Prima restava acconto finché qualcuno non premeva «Imputa acconto», e intanto il credito risultava aperto, anche scaduto. |
 | D2 | Il metodo proposto deve restare «Contanti»? | Ufficio | È il valore che compare aprendo il modulo (R9). |
 | D3 | Va bene che un incasso si possa registrare con una data passata qualsiasi? | Amministrazione | Oggi non c'è un limite all'indietro (R7). |
 | D4 | La finestra di 7 giorni per i contanti frazionati va bene? Deve guardare anche i giorni dopo l'incasso? | Titolare | Oggi guarda 7 giorni prima e 7 dopo (R16). |
 | D5 | Il tablet deve poter ritirare una partita con saldo aperto? | Titolare | Oggi sì, con solo un avviso all'ufficio (R22). |
-| D6 | Vi serve imputare un acconto a una partita precisa, o togliere un'imputazione sbagliata senza stornare l'incasso? | Ufficio | Oggi «Imputa acconto» sceglie da solo i crediti più vecchi e non si annulla (R13). |
+| D6 | Il programma ora fa così: con «Imputa acconto» si sceglie la partita e l'importo (R13), e con «Togli l'imputazione» si toglie un'imputazione sbagliata senza stornare l'incasso (R33). Vi basta? | Ufficio | Prima «Imputa acconto» sceglieva da solo i crediti più vecchi e non si annullava. |
 
 <!-- tecnico -->
 ## Riferimenti tecnici
+- Acconti alla consegna (R12, R31, R32): `credits.on_delivered` → `_allocate_advances` (incassi non stornati del cliente con una parte non imputata, `select_for_update(skip_locked=True)`, ordine `received_on`, `id`; contanti saltati se `_cash_on_credit + share >= _cash_limit`; audit `payment.allocated` con `cause: advance`); `on_collected` non imputa. Imputazione per partita e sua rimozione: `features/credits/AllocateModal.jsx` (2fa82edd), `CustomerAccountPanel.jsx` (`DELETE /payments/{id}/allocations/{id}/`, 99066265).
 - Servizio: `apps/backend/oilmill/services/credits.py` (`on_delivered`, `on_collected`, `on_amount_changed`, `on_delivery_undone`, `on_pickup_undone`, `_upsert_credit`, `_release_excess`, `record_payment`, `_plan_allocations`, `_check_cash`, `cash_in_window`, `allocate`, `unallocate`, `void_payment`, `void_fields`, `pickup_check`, `pickup_warnings`, `cash_summary`, `unallocated_by_customer`).
 - Viste: `apps/backend/oilmill/views/credits.py` (`CreditsView`, `CreditsExportView`, `CashSummaryView`, `PickupCheckView`, `CustomerAccountView`, `PaymentsView`, `PaymentVoidView` ADMINS, `PaymentAllocationsView`, `PaymentAllocationDetailView`, `CreditsPolicyView`); errori `cash_limit`, `confirmation_required` (`cash_split_suspect`), `note_required`, `fiscal_document_required`, `payment_method_disabled`, `credit_has_payments`, `open_balance`.
 - Politica sezione `credits` di `AdminPolicy`: `payment_document_policy` (`require`), `cash_split_window_days` (7, 1-60), `pickup_open_balance_policy` (`warn`). Soglia `CASH_LIMIT` 5000 dal 2023-01-01 (`migrations/0061_e0_seed_thresholds.py`).
@@ -135,10 +138,10 @@ Cliente privato «Rossi Mario» (cliente n. 123), limite del contante 5.000 €.
 ## Differenze trovate
 | ID | Dove | Differenza | Proposta |
 |---|---|---|---|
-| X1 | R12, D1 | Un acconto versato prima della consegna non si imputa al credito che nasce dopo (`_upsert_credit` non chiama `allocate`): il credito appare aperto e può diventare scaduto e sollecitabile anche se l'acconto lo copre. Il test AC-24 imputa a mano. | Imputare gli acconti del cliente alla nascita del credito, se D1 lo conferma. |
-| X2 | R13, D6 | La specifica (pagamenti §2.8) prevede l'imputazione manuale di un incasso con il suo annullamento (DELETE dell'imputazione); la UI offre solo «Imputa acconto» automatico e non usa mai il DELETE. | Aggiungere l'imputazione per partita e il suo annullamento nella scheda del cliente. |
+| X1 | R12, D1 | Un acconto versato prima della consegna non si imputa al credito che nasce dopo (`_upsert_credit` non chiama `allocate`): il credito appare aperto e può diventare scaduto e sollecitabile anche se l'acconto lo copre. Il test AC-24 imputa a mano. **Risolta in cee83a4 il 29/12/2026.** Scarto dalla Proposta: gli acconti si imputano solo al credito della consegna, mai a quello provvisorio del ritiro (altrimenti il tablet non annullerebbe più un ritiro sbagliato), e i contanti si fermano sotto la soglia della partita (R31, R32). Effetto: «Annulla consegna» con un acconto imputato risponde 409 `credit_has_payments` finché non si toglie l'imputazione ([UC-OLI-01](../olio/UC-OLI-01-consegnare-olio.md) R37, X7). Da confermare con D1. | Imputare gli acconti del cliente alla nascita del credito, se D1 lo conferma. |
+| X2 | R13, D6 | La specifica (pagamenti §2.8) prevede l'imputazione manuale di un incasso con il suo annullamento (DELETE dell'imputazione); la UI offre solo «Imputa acconto» automatico e non usa mai il DELETE. **Risolta in 99066265 e 2fa82edd il 29/12/2026** (R13, R33). | Aggiungere l'imputazione per partita e il suo annullamento nella scheda del cliente. |
 | X3 | V5 | L'imputazione a una vendita di olio sfuso (`bulk_sale_id`) esiste solo nel server: nessuna pagina la offre. | Aggiungerla alla scheda del cliente o alle vendite di sfuso. |
 | X4 | R27 | `CreditsPage.jsx` parte sempre da «Con residuo» e ignora i parametri dell'indirizzo: il collegamento «Crediti scaduti» delle notifiche (`/credits?status=overdue`) non filtra gli scaduti. | Leggere `status` (e gli altri filtri) dall'indirizzo. |
-| X5 | R16 | L'avviso dice «Contanti dello stesso cliente negli ultimi 7 giorni», ma il conteggio comprende anche i 7 giorni dopo la data dell'incasso. | Allineare il testo o la regola dopo D4. |
+| X5 | R16 | L'avviso dice «Contanti dello stesso cliente negli ultimi 7 giorni», ma il conteggio comprende anche i 7 giorni dopo la data dell'incasso. **In parte risolta in bc1a8ff il 29/12/2026**: resta il testo della pagina (X7). | Allineare il testo o la regola dopo D4. |
 | X6 | R20 | Il documento «Altro documento» non è tra le scelte di «Registra incasso» (`DOCUMENT_MODES` senza `other`; la chiave `credits.payment.document_modes_other` non è usata): un incasso con autofattura o operazione esonerata si registra solo come «Documento da emettere» e poi si collega. | Aggiungere la scelta «Altro documento» con sottotipo e nota. |
-| X7 | R16, D4 | L'avviso `credits.warnings.cash_split_suspect` (`locales/it`) dice «negli ultimi {{days}} giorni», ma `cash_in_window` (`services/credits.py:721`) somma i contanti dei {{days}} giorni prima e dopo il giorno dell'incasso. Segnalato dalla verifica del 28/12/2026. | Correggere il testo: «nei {{days}} giorni prima e dopo». |
+| X7 | R16, D4 | L'avviso `credits.warnings.cash_split_suspect` (`locales/it`) dice «negli ultimi {{days}} giorni», ma `cash_in_window` (`services/credits.py:721`) somma i contanti dei {{days}} giorni prima e dopo il giorno dell'incasso. Segnalato dalla verifica del 28/12/2026. **In parte risolta in bc1a8ff il 29/12/2026**: l'avviso del server ha `window_from` e `window_to` e il suo messaggio dice «nei N giorni prima e dopo». Resta il testo della pagina: `PaymentFlyout.jsx:330` usa `credits.warnings.cash_split_suspect` (`locales/it/credits.json:51`), che dice ancora «negli ultimi {{days}} giorni». | Correggere il testo: «nei {{days}} giorni prima e dopo». |

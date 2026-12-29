@@ -5,9 +5,9 @@ area: Qualità e HACCP
 attori: [Ufficio, Amministrazione, Molitura]
 revisori: [Ufficio, Molitura]
 stato: da revisionare
-versione: 1
-aggiornato: 2026-12-28
-codice: 3d385a0
+versione: 2
+aggiornato: 2026-12-29
+codice: 0e683540
 ---
 
 # UC-QUA-03 · Lotti e cartello della botte
@@ -61,12 +61,13 @@ In ogni botte l'olio di ciascun proprietario è una fila di carichi («lotti»),
 | R15 | Lo stato della classificazione guarda i campioni di quella botte e proprietario prelevati dopo il carico in attesa più vecchio: «Nessun campione», «Campione prelevato», «Campione inviato», «Rapporto ricevuto»; senza olio in attesa, «Classificato». | Calcolo |
 | R16 | Il cartello mostra codice della botte, codice SIAN, capacità totale in litri (e kg) e la data; per ogni proprietario «Frantoio» o «Cliente n. …», mai il nome, con categoria, origine, biologico e indicazioni facoltative. | Calcolo |
 | R17 | La categoria è quella del registro SIAN, bozze comprese: una classificazione appena registrata conta subito. | Calcolo |
-| R18 | Per ogni proprietario il cartello mostra una sola categoria: quella con più kg, anche se una parte del suo olio è di un'altra categoria o ancora in attesa. | Calcolo |
+| R18 | Per ogni proprietario il cartello mostra la categoria del suo olio. Se nella botte ha olio di più categorie, le mostra tutte, ciascuna con i suoi kg, compreso l'olio in attesa: per esempio «Olio extra vergine di oliva: 600,00 kg» e «Olio in attesa di classificazione: 400,00 kg». | Calcolo · cambiata il 29/12/2026 |
 | R19 | Le indicazioni facoltative compaiono solo su extra vergine e vergine: la dicitura «a freddo» se la botte la ha, «Campagna di raccolta …» solo se tutto l'olio di quel proprietario viene da una sola campagna. | Calcolo |
 | R20 | Una botte senza olio stampa «Botte vuota»; una categoria non nota stampa «Da determinare». | Calcolo |
 | R21 | «Stampa cartello» registra il contenuto, chi l'ha stampato e quando. Il cartello è «Da aggiornare» appena cambia ciò che mostrerebbe (classificazione, carico, travaso, botte svuotata), finché non si ristampa. | Automatico |
 | R22 | Una botte con olio e senza cartello mai stampato è «Da aggiornare». | Automatico |
 | R23 | Vedere la scheda e stampare il cartello: ufficio e amministratori. Tablet della molitura, mulettista e sola lettura no. | Permesso |
+| R24 | Con più categorie, le «Indicazioni facoltative» del proprietario (R19) seguono la categoria con più kg e si stampano una volta per tutto il suo riquadro, anche accanto all'olio in attesa. | Calcolo |
 
 ## Esempio
 **Scadenze** (stessa botte e stesso proprietario)
@@ -77,7 +78,7 @@ In ogni botte l'olio di ciascun proprietario è una fila di carichi («lotti»),
 | solo 5/1 | 5/1 | 10/2 | nessun avviso | nessun avviso |
 | solo 3/2 | 3/2 | 9/2 | — | — |
 
-**Cartello**: nella botte S1 il cliente n. 123 ha 600 kg classificati extra vergine e 400 kg ancora in attesa. Il cartello mostra per lui solo «Olio extra vergine di oliva» (R18) e la scheda segnala «Olio in attesa su olio già classificato».
+**Cartello**: nella botte S1 il cliente n. 123 ha 600 kg classificati extra vergine e 400 kg ancora in attesa. Il cartello mostra per lui due righe di categoria, «Olio extra vergine di oliva: 600,00 kg» e «Olio in attesa di classificazione: 400,00 kg» (R18), e la scheda segnala «Olio in attesa su olio già classificato». Se la botte è «a freddo», l'indicazione segue l'extra vergine, la categoria con più kg (R24).
 
 ## Che cosa resta registrato
 - Per ogni botte: il contenuto dell'ultimo cartello stampato, l'ora e chi l'ha stampato.
@@ -101,14 +102,14 @@ In ogni botte l'olio di ciascun proprietario è una fila di carichi («lotti»),
 |---|---|---|---|
 | D1 | Quante linee avete, con che sistema di estrazione e che potenzialità? | Titolare | Decidono diciture «a freddo», acque e spandimento (R3). |
 | D2 | Se lavorano due linee, chi indica su quale linea è stata molita ogni partita, e quando? | Molitura, Ufficio | Oggi non si può indicare (R6). |
-| D3 | Se un cliente ha in botte olio classificato e olio in attesa, il cartello deve mostrare tutte e due le categorie? | Titolare | Oggi mostra solo quella con più kg (R18). |
+| D3 | Il programma ora fa così (R18): se un cliente ha in botte olio classificato e olio in attesa, il cartello mostra tutte e due le categorie con i kg. Va bene? E le indicazioni facoltative, che seguono la categoria con più kg (R24), vanno stampate anche quando una parte è in attesa? | Titolare | La modifica ha risposto alla domanda precedente; le indicazioni valgono solo per extra vergine e vergine (R19). |
 | D4 | Chi stampa e appende i cartelli? Li stampate a ogni classificazione o travaso? | Molitura, Ufficio | Il cartello è «Da aggiornare» a ogni cambio (R21). |
 | D5 | Bastano 3 giorni di preavviso sulla scadenza della classificazione? | Amministrazione | Il preavviso è fisso (R13). |
 | D6 | Sul cartello basta il numero del cliente? | Titolare | Oggi il nome non compare mai (R16). |
 
 <!-- tecnico -->
 ## Riferimenti tecnici
-- Servizio: `apps/backend/oilmill/services/quality_tanks.py` (`due_date`, `due_state` con `DUE_SOON_DAYS=3`, `feeding_tanks`, `lots_by_owner`, `_classify`, `owner_lots`, `_stage`, `_owner_view` con `category = sorted(present.items(), key=-kg)[0]`, `sign_content`, `tank_view`, `tank_views`, `visible`, `sign_pdf`, `print_sign`). Categorie da `services/sian/ledger.Simulation`; etichette in `apps/backend/oilmill/oil_categories.py`.
+- Servizio: `apps/backend/oilmill/services/quality_tanks.py` (`due_date`, `due_state` con `DUE_SOON_DAYS=3`, `feeding_tanks`, `lots_by_owner`, `_classify`, `owner_lots`, `_stage`, `_owner_view` (riga 214) con `category = sorted(present.items(), key=-kg)[0]` e `categories` per categoria, `_sign_owner` (riga 258) con `categories` (daab4d3), `_categories` (riga 384: una riga «Categoria» con i kg per ciascuna quando sono più di una), `sign_content`, `tank_view`, `tank_views`, `visible`, `sign_pdf`, `print_sign`). Categorie da `services/sian/ledger.Simulation`; etichette in `apps/backend/oilmill/oil_categories.py`.
 - Linee: `services/quality_cold.py` (`save_line`, `LINE_FIELDS`, `PLANT_FIELDS`, `line_warnings`); `ProcessingLine.for_batch` (`models.py:5559`); linea `L1` seminata da `migrations/0089_g0_seed_line_cold_quality_limits.py`. `wet_pomace_kg_per_kg` non è letto da nessun servizio; `pomace.ESTIMATES` ha la sansa umida ma non è usata.
 - Viste: `apps/backend/oilmill/views/quality.py` (`quality/tanks/` con `due_state` e `outdated`, `quality/tanks/{id}/`, `quality/tanks/{id}/sign/` POST, `processing-lines/` con `capability("quality.policy", read=STAFF)`).
 - UI: `apps/web-ui/src/features/quality/QualityTanksTab.jsx`, `LinesTab.jsx`.
@@ -119,6 +120,7 @@ In ogni botte l'olio di ciascun proprietario è una fila di carichi («lotti»),
 | ID | Dove | Differenza | Proposta |
 |---|---|---|---|
 | X1 | R6 | `MillingBatch.line` non è mai assegnata (nessun servizio, vista o admin): con più linee attive le moliture non hanno linea, quindi niente «a freddo» né stima delle acque. | Far scegliere la linea all'avvio o al completamento della molitura; da decidere con D2. |
-| X2 | R18 | Il cartello mostra per proprietario solo la categoria prevalente: l'olio in attesa o di altra categoria della stessa persona non compare, mentre l'art. 5-bis vuole la categoria del contenuto. | Mostrare tutte le categorie con i kg (`categories` è già nella vista); da decidere con D3. |
+| X2 | R18 | Il cartello mostra per proprietario solo la categoria prevalente: l'olio in attesa o di altra categoria della stessa persona non compare, mentre l'art. 5-bis vuole la categoria del contenuto. **Risolta in daab4d3 il 29/12/2026**: R18. I cartelli stampati prima risultano «Da aggiornare» una volta, perché il contenuto registrato ha in più le categorie. Da confermare con D3. | Mostrare tutte le categorie con i kg (`categories` è già nella vista); da decidere con D3. |
 | X3 | R5 | `ProcessingLine.wet_pomace_kg_per_kg` si salva e si mostra ma non è usato: la sansa si calcola solo con la percentuale SIAN. | Usarlo per una stima della sansa umida o togliere il campo dalla UI. |
 | X4 | R13 | Il preavviso di 3 giorni è una costante, non un'impostazione. | Renderlo configurabile se D5 lo chiede. |
+| X5 | R24 | Con le categorie per riga (daab4d3), «Indicazioni facoltative» resta una riga per proprietario calcolata sulla categoria prevalente (`_owner_view`, `mention = category in MENTION_CATEGORIES`): «Estratto a freddo» o «Campagna di raccolta …» si stampano anche accanto a «Olio in attesa di classificazione», mentre valgono solo per extra vergine e vergine (Reg. UE 2022/2104 art. 11). | Stampare le indicazioni solo accanto alle righe extra vergine e vergine, o non stamparle con olio in attesa; da decidere con D3. |

@@ -5,9 +5,9 @@ area: Cooperativa
 attori: [Amministrazione, Titolare]
 revisori: [Titolare, Amministrazione]
 stato: da revisionare
-versione: 1
-aggiornato: 2026-12-28
-codice: 3d385a0
+versione: 2
+aggiornato: 2026-12-29
+codice: 0e683540
 ---
 
 # UC-COO-03 · Liquidare i soci
@@ -82,6 +82,7 @@ Ogni versamento al socio è un'operazione fiscale: la cooperativa emette la fatt
 | R32 | Lo storno di un pagamento cancella la bozza; con la fattura già generata è rifiutato: «emetti prima la nota di credito». | Blocco |
 | R33 | Piani, acconti, pagamenti e prospetti sono solo di amministratori e titolare; le scadenze dei soci non compaiono nei pagamenti dell'ufficio. | Permesso |
 | R34 | Le fatture per conto dei soci si vedono in «Fatture elettroniche», dove le vede anche l'ufficio. | Permesso |
+| R35 | Un conferimento già valorizzato da «Assunzioni» non si liquida con il piano e ne impedisce l'approvazione: «Socio n. …: il conferimento #… è già valorizzato come acquisto (Valorizzata).» ([UC-COO-02](UC-COO-02-conferimenti-soci.md) R24). | Blocco · cambiata il 29/12/2026 |
 
 ## Esempio
 Comparto extra vergine «Per qualità» a 8,0000 €/kg di olio; griglia: acidità fino a 0,50 → 1,00; fino a 0,80 → 0,95. Il socio n. 12 conferisce 2.000 kg, resa della sua partita 17,50 %: 350 kg di olio.
@@ -124,11 +125,11 @@ Comparto extra vergine «Per qualità» a 8,0000 €/kg di olio; griglia: acidit
 
 <!-- tecnico -->
 ## Riferimenti tecnici
-- Servizio: `services/cooperative_settlement.py` `parse_pools` (`MAX_POOLS=30`, `grid_required`, `duplicate_pool`), `_pool_for` (`pool_mismatch`, `pool_category_mismatch`, `pool_missing`), `_line`, `compute`, `create_plan` (409 `plan_exists`), `update_plan`, `compute_plan`, `approve_plan` (409 `plan_empty`, `plan_members_changed`; saldi `due_on=today`), `create_adjustment` (`adjustment_open`, `plan_not_approved`), `delete_plan` (`plan_in_use`), `create_advance` (`advance_exceeds_estimate`, `advance_without_estimate`, `estimate_partial`, `no_contributions`), `void_settlement`, `member_rate`, `vat_terms`, `freeze_vat`, `member_payable` (stati `debit`, `settled`, `overdue`, `open`: mai `due_soon`), `invoices_missing`, `_terms_warning`, `pay_settlement`, `on_member_payment` (`member_invoice_not_created`), `create_payment_invoice`, `member_invoice_lines` (ALI-COMP per `agri_special`), `link_member_invoice`, `on_payment_voided` (409 `payment_invoiced`, 403 senza `cooperative.settlement`), `statement`, `statement_pdf`. Serie `MEMBER_SERIES="AS"` (migrazione `0122`).
+- Servizio: `services/cooperative_settlement.py` `parse_pools` (`MAX_POOLS=30`, `grid_required`, `duplicate_pool`), `_pool_for` (`pool_mismatch`, `pool_category_mismatch`, `pool_missing`), `_line`, `compute` (`contribution_priced_as_purchase` per un conferimento con `price_status` diverso da `open`), `create_plan` (409 `plan_exists`), `update_plan`, `compute_plan`, `approve_plan` (409 `plan_empty`, `plan_members_changed`; saldi `due_on=today`), `create_adjustment` (`adjustment_open`, `plan_not_approved`), `delete_plan` (`plan_in_use`), `create_advance` (`advance_exceeds_estimate`, `advance_without_estimate`, `estimate_partial`, `no_contributions`), `void_settlement`, `member_rate`, `vat_terms`, `freeze_vat`, `member_payable` (stati `debit`, `settled`, `overdue`, `open`: mai `due_soon`), `invoices_missing`, `_terms_warning`, `pay_settlement`, `on_member_payment` (`member_invoice_not_created`), `create_payment_invoice`, `member_invoice_lines` (ALI-COMP per `agri_special`), `link_member_invoice`, `on_payment_voided` (409 `payment_invoiced`, 403 senza `cooperative.settlement`), `statement`, `statement_pdf`. Serie `MEMBER_SERIES="AS"` (migrazione `0122`).
 - Viste: `views/cooperative.py` `cooperative/plans/…`, `advances/`, `settlements/…`, `payments/{id}/member-invoice/`, `members/{id}/statement/` (`cooperative.settlement`, `no-store`). Fatture: `views/einvoicing.py` `EInvoicesView` (lettura STAFF, nessun filtro su `source=member_settlement`).
 - Politiche: `advance_max_ratio=0.80`, `member_price_vat_mode=net`, `cooperative_vat_regime=unknown`, `member_invoice_mode=cooperative_issues`.
 - UI: `features/cooperative/SettlementsTab.jsx`; `linkMemberInvoice` di `cooperativeApi.js` mai chiamato; `payable_states.due_soon` tradotto ma mai restituito per i soci.
-- Test: `test_cooperative.py` (C-02, C-03, C-04, C-07), `test_cooperative.py` (B-1 uguaglianza fatture e versamenti, A-1, M-2, M-3, M-5), `test_cooperative.py`; E2E `tests/e2e/cooperative.spec.js`.
+- Test: `test_cooperative.py` (C-02, C-03, C-04, C-07), `test_cooperative.py` (B-1 uguaglianza fatture e versamenti, A-1, M-2, M-3, M-5), `test_cooperative.py` (`test_a_contribution_valued_as_a_purchase_is_never_settled_by_a_plan_too`; caratterizzazione di R33 in e63fd37: `test_with_the_void_open_to_the_staff_the_office_still_never_voids_a_members_payment`, l'ufficio riceve 403 anche con `supplier_payment_void_roles=staff`); E2E `tests/e2e/cooperative.spec.js`.
 - Specifiche: `docs/specs/parere-ondata-h.md` §2.2 punti 4-5, C-02…C-07; `revisione-dominio-ondata-h.md` WH-C B-1, A-1, M-1…M-6, B-2…B-4. Scelta provvisoria 24. Domande al commercialista (piano-ripresa §7): regime IVA della cooperativa, prezzo netto o lordo, serie AS unica o per socio, effettuazione per il socio ordinario, soci forfettari, saldo negativo; consulente D.Lgs. 198/2021 sui termini.
 
 ## Differenze trovate
@@ -136,6 +137,6 @@ Comparto extra vergine «Per qualità» a 8,0000 €/kg di olio; griglia: acidit
 |---|---|---|---|
 | X1 | R14 | `approve_plan` crea i saldi con `due_on=today`: il giorno dopo `member_payable` li mostra `overdue`. | Una scadenza del saldo configurabile; da decidere con D5. |
 | X2 | R29 | Con `member_issues` la fattura del socio si collega solo con `POST settlements/{id}/member-invoice/`, che la pagina non chiama: `MEMBER_INVOICE_MISSING` non si chiude mai dall'interfaccia. | Aggiungere il collegamento al documento del socio nella pagina. |
-| X3 | R27 | Senza percentuali di compensazione (non seminate né inseribili, [UC-PRP-05](../conto-proprio/UC-PRP-05-pagare-fornitori.md) X1) nessuna fattura per conto di soci esonerati si crea, e nemmeno per i soci in regime speciale finché il «Regime IVA della cooperativa» non è «Regime ordinario» (`member_rate`, `services/cooperative_settlement.py:800-834`): con il valore iniziale «Non indicato» restano tutte in attesa. | Risolvere con UC-PRP-05 X1. |
+| X3 | R27 | Senza percentuali di compensazione (non seminate né inseribili, [UC-PRP-05](../conto-proprio/UC-PRP-05-pagare-fornitori.md) X1) nessuna fattura per conto di soci esonerati si crea, e nemmeno per i soci in regime speciale finché il «Regime IVA della cooperativa» non è «Regime ordinario» (`member_rate`, `services/cooperative_settlement.py:800-834`): con il valore iniziale «Non indicato» restano tutte in attesa. **In parte risolta in ac19302 il 29/12/2026**: il servizio delle soglie accetta ora la prima versione di `AGRI_COMPENSATION_OLIVES` e `AGRI_COMPENSATION_OLIVE_OIL` (ADMINS, titolo e indirizzo della fonte obbligatori, valore maggiore di 0 e al massimo 100); resta che la pagina «Soglie di legge» non le propone in «Nuova versione» ([UC-PRP-05](../conto-proprio/UC-PRP-05-pagare-fornitori.md) X1), quindi per chi usa l'interfaccia R27 non cambia. | Risolvere con UC-PRP-05 X1. |
 | X4 | R34 | Libro soci e liquidazioni sono ADMINS, ma le fatture `member_settlement` (nome, importi, aliquota del socio) si leggono da STAFF in «Fatture elettroniche» (`views/einvoicing.py:331-334`, nessun filtro su `source`), e l'ufficio può anche crearle e generarle (`einvoice.issue` STAFF; `member_settlement` è tra le `DRAFT_SOURCES` di `services/einvoicing/drafts.py:118-124`). | Limitare lettura e generazione delle fatture AS a `cooperative.settlement`; da decidere con D6. |
 | X5 | Stati | Lo stato «In scadenza» esiste nelle traduzioni ma `member_payable` non lo restituisce mai, a differenza delle scadenze dei fornitori. | Usare `supplier_payment_due_warning_days` anche per i soci. |

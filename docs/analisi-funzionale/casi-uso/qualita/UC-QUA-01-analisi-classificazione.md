@@ -5,9 +5,9 @@ area: Qualità e HACCP
 attori: [Ufficio, Amministrazione, Titolare]
 revisori: [Titolare, Amministrazione]
 stato: da revisionare
-versione: 1
-aggiornato: 2026-12-28
-codice: 3d385a0
+versione: 2
+aggiornato: 2026-12-29
+codice: 0e683540
 ---
 
 # UC-QUA-01 · Campioni, analisi e classificazione dell'olio
@@ -80,12 +80,13 @@ L'olio appena molito è «in attesa di classificazione». Per dichiararlo extra 
 | R34 | Un parametro chimico della categoria non riportato chiede una conferma con un motivo; con «Blocca» è rifiutato. | Conferma · configurabile · scelta provvisoria |
 | R35 | Un campione della botte prelevato prima di un carico successivo nella stessa botte, di qualsiasi proprietario, è rifiutato; con «Chiedi una conferma» serve un motivo. | Blocco · configurabile |
 | R36 | Un campione di partita, se nella botte c'era altro olio o sono arrivati altri carichi, chiede una conferma con un motivo; con «Blocca» è rifiutato. | Conferma · configurabile · scelta provvisoria |
-| R37 | «Classifica olio» propone solo le analisi dei campioni di quella botte e proprietario: le analisi dei campioni di partita non si possono scegliere. | Blocco |
+| R37 | «Classifica olio» propone le analisi dei campioni di quella botte e proprietario. Per l'olio di un cliente propone anche le analisi dei campioni delle sue partite molite in quella botte, con la conferma di R36. Per l'olio del frantoio i campioni di partita non si possono scegliere. | Blocco · cambiata il 29/12/2026 |
 | R38 | Un laboratorio non accreditato, scaduto o mancante chiede una conferma; con «Solo avviso» lo segnala. Lo stesso per il panel non riconosciuto, solo per extra vergine e vergine. | Conferma · configurabile |
 | R39 | Un'analisi più vecchia di «Età massima dell'analisi» (60 giorni dal prelievo) dà solo un avviso; vuoto: mai. | Avviso · configurabile |
 | R40 | Classificare più in basso della proposta dà l'avviso «Categoria inferiore a quella dell'analisi». | Avviso |
 | R41 | Ogni conferma va spuntata; quando serve un motivo è da 10 a 300 caratteri, senza dati personali, e resta nel «Registro attività». | Conferma |
 | R42 | Campioni, analisi, laboratori e panel li gestisce l'ufficio; le regole della qualità solo gli amministratori; tablet, mulettista e sola lettura no. | Permesso |
+| R43 | Il sistema conta i campioni, le analisi e i rapporti allegati delle campagne finite da più degli «Anni di conservazione»: con 5 anni, al 29/12/2026 quelli delle campagne finite prima del 29/12/2021, cioè fino alla campagna 2020/2021. Non cancella nulla. Il conteggio è per gli amministratori, ma oggi nessuna pagina lo mostra. | Calcolo · configurabile |
 
 ## Esempio
 Analisi con tutti i valori al limite dell'extra vergine: acidità 0,80, perossidi 20,0, K232 2,50, K270 0,22, ΔK 0,010, Md 0,0, Mf 1,5, esteri etilici 35.
@@ -114,7 +115,7 @@ Analisi con tutti i valori al limite dell'extra vergine: acidità 0,80, perossid
 | «Parametro chimico mancante nell'analisi» | «Chiedi una conferma» | R34 |
 | «Età massima dell'analisi (giorni)» | 60 | R39 |
 | «Laboratorio non accreditato» e «Panel non riconosciuto» | «Chiedi una conferma» | R38 |
-| «Anni di conservazione» | 5 | Nessun effetto oggi |
+| «Anni di conservazione» | 5 | Il conteggio di R43; nulla si cancella |
 
 ## Casi d'uso collegati
 - [UC-SIA-03 · Classificare l'olio per il SIAN](../sian/UC-SIA-03-classificare-olio.md): la classificazione che usa l'analisi.
@@ -128,26 +129,28 @@ Analisi con tutti i valori al limite dell'extra vergine: acidità 0,80, perossid
 | D2 | Chi classifica l'olio, e quanto tempo dopo la molitura? | Titolare, Amministrazione | La classificazione usa queste analisi (R30). |
 | D3 | Se il rapporto non riporta un parametro chimico, basta una conferma con il motivo o va bloccato? | Titolare | È la scelta provvisoria 14 (R34). |
 | D4 | Un campione di partita mescolata in botte con altro olio deve chiedere una conferma o essere rifiutato? | Titolare | È la scelta provvisoria 15 (R36). |
-| D5 | Fate analisi sulla singola partita, prima che vada in botte? Devono servire a classificare la botte? | Titolare | Oggi non si possono scegliere in «Classifica olio» (R37). |
+| D5 | Il programma ora fa così (R37): in «Classifica olio» si scelgono anche le analisi dei campioni delle partite del cliente molite in quella botte, con la conferma di R36. Va bene? Fate analisi sulla singola partita anche per l'olio del frantoio? | Titolare | Per l'olio del frantoio le analisi di partita non si possono scegliere (R37). |
 | D6 | Un'analisi di oltre 60 giorni va bene per classificare? | Titolare | Oggi è solo un avviso (R39). |
 | D7 | Usate laboratori non accreditati per l'autocontrollo? Basta un avviso? | Titolare | Oggi serve una conferma (R38). |
-| D8 | Per quanto tempo conservate oggi i rapporti di prova? | Amministrazione | L'impostazione esiste ma non fa nulla. |
+| D8 | Per quanto tempo conservate i rapporti di prova? Vi basta che il gestionale conti quelli oltre il periodo, senza cancellarli? | Amministrazione | Oggi il conteggio c'è ma nessuna pagina lo mostra, e nulla si cancella (R43). |
 
 <!-- tecnico -->
 ## Riferimenti tecnici
-- Servizio: `apps/backend/oilmill/services/quality.py` (`limits_on`, `meets`, `_assess`, `_proposal`, `evaluate`, `evaluate_stricter`, `laboratory_state`, `panel_state`, `save_laboratory`, `save_panel`, `create_sample`, `update_sample`, `void_sample`, `create_analysis`, `attach_certificate`, `void_analysis`, `analyses`, `_subject_matches`, `loads_after`, `partita_mixing`, `_category_refusal`, `classification_check`, `on_classified`); comuni in `services/quality_common.py` (`REASON_MIN=10`, `REASON_MAX=300`, `MAX_BACK_DAYS=366`).
+- Servizio: `apps/backend/oilmill/services/quality.py` (`limits_on`, `meets`, `_assess`, `_proposal`, `evaluate`, `evaluate_stricter`, `laboratory_state`, `panel_state`, `save_laboratory`, `save_panel`, `create_sample`, `update_sample`, `void_sample`, `create_analysis`, `attach_certificate`, `void_analysis`, `analyses`, `_subject_matches`, `loads_after`, `partita_mixing`, `_category_refusal`, `classification_check`, `on_classified`, `retention_report`); comuni in `services/quality_common.py` (`REASON_MIN=10`, `REASON_MAX=300`, `MAX_BACK_DAYS=366`).
 - Limiti: `OilQualityLimit` seminati da `migrations/0089_g0_seed_line_cold_quality_limits.py` (2022/2104 dal 24/11/2022 al 23/10/2026; 2026/2358 dal 24/10/2026 con le cere), `0104_wg_fix_quality_haccp.py` (`waxes_c40_c46`).
 - Classificazione: `services/sian/classifications.record` chiama `quality.classification_check` sotto il lock della botte.
+- Analisi di partita (e916455): `quality.analyses` (`services/quality.py:887`) con `tank_id` anche su `sample__ticket__batch__storage_tank_id` e `customer_id` anche su `sample__ticket__customer_id`; `owner=mill` resta `sample__owner__isnull=True, sample__tank__isnull=False`, come `_subject_matches` (riga 987) che vuole un proprietario per i campioni di partita.
+- Conservazione (92c0335): `quality.retention_report` (`services/quality.py:1193`, `campaign__end_date` prima di `years_before(oggi, quality_document_retention_years)`, anche i campioni stornati; `automatic_purge: false`), `GET /api/v1/quality/retention/` (`views/quality.py:381`, `quality.policy` ADMINS). Nessuna UI a 0e683540: `QualityPolicyPanel.jsx` mostra solo l'impostazione.
 - Viste: `apps/backend/oilmill/views/quality.py` (`quality/limits/`, `quality/laboratories/`, `quality/panels/`, `quality/samples/`, `.../void/`, `quality/analyses/`, `.../preview/`, `.../void/`, `.../certificate/`, `admin-policy/quality/`). Permessi `quality.read`, `quality.write` (STAFF), `quality.policy` (ADMINS).
 - Codici: 409 `no_stock`, `lot_reversed`, `sample_voided`, `sample_has_analyses`, `certificate_present`, `analysis_in_use`, `analysis_required`, `analysis_voided`, `analysis_subject_mismatch`, `analysis_after_classification`, `analysis_does_not_support`, `organoleptic_missing`, `analysis_predates_load`, `analysis_not_representative`, `parameter_missing`, `confirmation_required`; 400 `aliquot_location_required`, `field_not_editable`, `invalid_subject`. Avvisi `lab_not_accredited`, `panel_not_recognized`, `analysis_stale`, `classification_below_analysis`, `purity_out_of_range`, `lab_category_differs`, `limits_missing`.
 - UI: `apps/web-ui/src/pages/QualityPage.jsx`, `apps/web-ui/src/features/quality/` (`SampleFlyout.jsx`, `AnalysisFlyout.jsx`, `RegistriesTab.jsx`, `ClassificationQualitySection.jsx` con `analysesQuery` su `tank_id` e `customer_id`/`owner=mill`, `QualityPolicyPanel.jsx`).
-- Test: `apps/backend/oilmill/tests/test_quality_analyses.py`, `test_quality_classification.py`; E2E `tests/e2e/quality.spec.js` (Q-08/Q-16/Q-18, Q-2/Q-3/Q-7).
+- Test: `apps/backend/oilmill/tests/test_quality_analyses.py` (`test_the_analysis_of_a_partita_sample_is_offered_for_its_tank_and_customer`, `test_the_retention_report_counts_the_quality_documents_past_their_years`), `test_quality_classification.py`; E2E `tests/e2e/quality.spec.js` (Q-08/Q-16/Q-18, Q-2/Q-3/Q-7).
 - Specifiche: `docs/specs/parere-ondata-g.md` §1.1-§1.6 (Q-01…Q-09, Q-17…Q-19). Domande esterne: Q-ICQRF-1, 2, 4, 5 (O0 o T10, citazione del rapporto, laboratorio e panel, età dell'analisi).
 
 ## Differenze trovate
 | ID | Dove | Differenza | Proposta |
 |---|---|---|---|
-| X1 | R37 | `_subject_matches` accetta i campioni di partita (botte della molitura T0B, cliente), ma `analysesQuery` filtra per `sample__tank_id` e `sample__owner_id`, che un campione di partita non ha: la regola R36 (scelta provvisoria 15) si raggiunge solo dall'API. | Includere nel filtro i campioni delle partite caricate nella botte; da decidere con D5. |
-| X2 | Impostazioni | `quality_document_retention_years` (5) non è letto da nessun servizio: nessun conteggio né avviso, a differenza dell'HACCP. | Un rapporto di conservazione come `haccp.retention_report`, o togliere l'impostazione; da decidere con D8. |
+| X1 | R37 | `_subject_matches` accetta i campioni di partita (botte della molitura T0B, cliente), ma `analysesQuery` filtra per `sample__tank_id` e `sample__owner_id`, che un campione di partita non ha: la regola R36 (scelta provvisoria 15) si raggiunge solo dall'API. **Risolta in e916455 il 29/12/2026**: R37. Per l'olio del frantoio i campioni di partita restano esclusi, come in `_subject_matches`; da confermare con D5. | Includere nel filtro i campioni delle partite caricate nella botte; da decidere con D5. |
+| X2 | Impostazioni | `quality_document_retention_years` (5) non è letto da nessun servizio: nessun conteggio né avviso, a differenza dell'HACCP. **In parte risolta in 92c0335 il 29/12/2026**: il rapporto di conservazione, non la rimozione dell'impostazione (R43). Resta che nessuna pagina lo mostra (l'HACCP lo mostra in Regole amministrative › HACCP › «Conservazione»). Da confermare con D8. | Un rapporto di conservazione come `haccp.retention_report`, o togliere l'impostazione; da decidere con D8. |
 | X3 | R35 | La specifica §1.4 parla del carico "di quel proprietario"; il codice considera i carichi di qualsiasi proprietario (correzione Q-3, la botte è un'unica massa). | Nessuna: aggiornare la specifica. |
 | X4 | R17, R31 | La specifica §1.2 propone la categoria con i limiti della data del rapporto; il codice usa il giorno del prelievo e, alla classificazione, il più severo tra prelievo e classificazione (Q-5). | Nessuna: aggiornare la specifica. |

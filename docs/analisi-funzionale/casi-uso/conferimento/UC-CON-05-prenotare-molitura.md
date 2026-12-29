@@ -5,9 +5,9 @@ area: Conferimento e pesate
 attori: [Ufficio, Molitura, Amministrazione, Titolare]
 revisori: [Titolare, Ufficio]
 stato: da revisionare
-versione: 1
-aggiornato: 2026-12-28
-codice: 3d385a0
+versione: 2
+aggiornato: 2026-12-29
+codice: 0e683540
 ---
 
 # UC-CON-05 · Prenotare la molitura
@@ -39,7 +39,7 @@ Questo caso d'uso descrive il lavoro dell'ufficio. La prenotazione fatta dal cli
 ## Varianti
 | ID | Situazione | Che cosa cambia |
 |---|---|---|
-| V1 | Prenotazione online spenta (all'inizio) | La pagina dice «La prenotazione online è spenta.»: l'ufficio prenota lo stesso, la pagina pubblica no. |
+| V1 | Prenotazione online spenta (all'inizio) | La pagina dice «Prenotazione online spenta»: l'ufficio prenota lo stesso, la pagina pubblica no. |
 | V2 | Slot pieno | L'ufficio conferma oltre la capienza solo scrivendo un motivo. |
 | V3 | Il cliente arriva prima di avere pesate validate | La prenotazione resta «Arrivata»; si collega alla prima partita del cliente creata quel giorno. |
 | V4 | Il cliente non si presenta | Due ore dopo la fine dello slot la prenotazione diventa «Assente». Se arriva più tardi si registra l'arrivo lo stesso. |
@@ -80,7 +80,7 @@ Questo caso d'uso descrive il lavoro dell'ufficio. La prenotazione fatta dal cli
 | R30 | Con «Priorità in coda» su «Ordine di arrivo» (all'inizio) la partita prenotata entra in fondo, come le altre. | Calcolo · configurabile |
 | R31 | Con «Ordine degli slot» la partita prenotata passa davanti alla prima partita in attesa arrivata dopo l'inizio del suo slot, o prenotata per uno slot più tardi. | Calcolo · configurabile |
 | R32 | Se la partita viene tolta dalla coda la prenotazione torna «Arrivata»; annullando la rimozione si ricollega. | Automatico |
-| R33 | Una prenotazione confermata senza arrivo diventa «Assente» 2 ore dopo la fine dello slot (controllo ogni 30 minuti). | Automatico |
+| R33 | Una prenotazione confermata senza arrivo, oppure trattenuta per l'ufficio, diventa «Assente» 2 ore dopo la fine dello slot (controllo ogni 30 minuti). | Automatico · cambiata il 29/12/2026 |
 | R34 | Le assenze si contano per contatto (stesso telefono o stessa email) nella campagna in corso e l'ufficio le vede: «Questo contatto è risultato assente N volte in questa campagna.» | Avviso |
 | R35 | Destinazione «Vendita»: «Olio destinato alla vendita: può servire il fascicolo aziendale prima della molitura.» | Avviso |
 | R36 | Una prenotazione dell'ufficio per un cliente, senza telefono o email scritti nella prenotazione, non riceve messaggi e non conta assenze. | Automatico |
@@ -139,3 +139,5 @@ Lo slot delle 9:00 ha 500 kg confermati: una prenotazione di 300 kg entra (800 k
 | X3 | R36 | `create_by_office` calcola gli HMAC dal recapito scritto nella prenotazione: con il solo `customer_id` HMAC vuoti, quindi niente messaggi (`booking_notices.channel_for`) e niente conteggio delle assenze. | Usare il recapito del cliente (con il suo consenso) oppure dirlo nel modulo; D6. |
 | X4 | R4, R9 | Cambiare `slot_minutes` di un calendario con slot già materializzati: `_materialize_and_lock` riusa la riga `(line, starts_at)` esistente con la vecchia `ends_at`, mentre `refresh_slot` ricalcola la capienza con la nuova durata. | Rifiutare il cambio di durata con prenotazioni future, o ricreare gli slot. |
 | X5 | R37 | `check_in` e `_attach_partita` non confrontano `is_organic`/`certification` della prenotazione con le pesate (la specifica §3.2 punto 2: «l'ufficio ne tiene conto»). | Un avviso quando la partita collegata ha un gruppo di provenienza diverso. |
+
+Nota del 29/12/2026: R33 segue 6a0e8de (UC-CON-06 X1), che segna «Assente» anche le prenotazioni trattenute.
