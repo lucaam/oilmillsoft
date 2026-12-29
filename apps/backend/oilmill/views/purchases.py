@@ -6,7 +6,7 @@ counterparty; the audit and the events never do.
 from datetime import timedelta
 from decimal import Decimal
 
-from django.db.models import DecimalField, OuterRef, Q, Subquery, Sum, Value
+from django.db.models import DecimalField, OuterRef, Prefetch, Q, Subquery, Sum, Value
 from django.db.models.functions import Coalesce
 from django.urls import path
 from django.utils import timezone
@@ -25,6 +25,7 @@ from ..models import (
     PurchaseContract,
     PurchaseDocument,
     SupplierPayment,
+    SupplierPaymentAllocation,
     Weighing,
 )
 from ..permissions import STAFF, capability, has_capability, policy_roles
@@ -206,6 +207,8 @@ def document_payload(document, *, warnings=None):
         "total_amount": text(document.total_amount), "file": file_ref(document.file), "notes": document.notes,
         "intake_ids": sorted(link.intake_id for link in document.links.all() if link.intake_id),
         "oil_purchase_ids": sorted(link.oil_purchase_id for link in document.links.all() if link.oil_purchase_id),
+        # the live payments of a member's settlement whose member's invoice it is
+        "member_payment_ids": sorted({row.payment_id for row in document.live_member_allocations}),
         "voided_at": iso(document.voided_at), "void_reason": document.void_reason,
     }
     if warnings is not None:
@@ -213,8 +216,14 @@ def document_payload(document, *, warnings=None):
     return data
 
 
-def _documents():
-    return PurchaseDocument.objects.select_related("supplier", "file").prefetch_related("links")
+def _documents(user):
+    """The documents; the payments of a member's settlement they are linked to only for the holders of
+    ``cooperative.settlement``, as in ``_payments``."""
+    allocations = SupplierPaymentAllocation.objects.filter(payment__voided_at__isnull=True).only("payment_id", "member_document_id")
+    if not has_capability(user, "cooperative.settlement"):
+        allocations = allocations.none()
+    return PurchaseDocument.objects.select_related("supplier", "file").prefetch_related(
+        "links", Prefetch("member_allocations", queryset=allocations, to_attr="live_member_allocations"))
 
 
 def payment_payload(payment, *, warnings=None):
@@ -562,7 +571,7 @@ class DocumentsView(APIView):
     permission_classes = [WRITE]
 
     def get(self, request):
-        queryset = _documents()
+        queryset = _documents(request.user)
         supplier = int_param(request, "supplier_id")
         if supplier:
             queryset = queryset.filter(supplier_id=supplier)
@@ -573,14 +582,14 @@ class DocumentsView(APIView):
     @idempotent(projection=("id",))
     def post(self, request):
         document, warnings = purchases.record_purchase_document(form_body(request, JSON_FIELDS), actor=request.user, upload=_upload(request))
-        return Response(document_payload(_documents().get(pk=document.pk), warnings=warnings), status=status.HTTP_201_CREATED)
+        return Response(document_payload(_documents(request.user).get(pk=document.pk), warnings=warnings), status=status.HTTP_201_CREATED)
 
 
 class DocumentDetailView(APIView):
     permission_classes = [WRITE]
 
     def get(self, request, pk):
-        return Response(document_payload(row_or_404(_documents(), pk, "Documento non trovato.")))
+        return Response(document_payload(row_or_404(_documents(request.user), pk, "Documento non trovato.")))
 
 
 class DocumentVoidView(APIView):
@@ -589,7 +598,7 @@ class DocumentVoidView(APIView):
     @idempotent(projection=("id", "voided_at"))
     def post(self, request, pk):
         purchases.void_purchase_document(pk, form_body(request, JSON_FIELDS), actor=request.user)
-        return Response(document_payload(_documents().get(pk=pk)))
+        return Response(document_payload(_documents(request.user).get(pk=pk)))
 
 
 class DocumentFileView(ProtectedFileView):
