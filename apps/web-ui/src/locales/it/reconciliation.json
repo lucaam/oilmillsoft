@@ -129,7 +129,7 @@
       "invalid_campaign": "Campagna non trovata.",
       "reason_too_long": "Il motivo supera i 200 caratteri.",
       "not_found": "Punto non trovato.",
-      "item_not_closable": "Questo punto si chiude solo risolvendolo: collega o registra il documento dell'incasso, oppure annulla l'incasso."
+      "item_not_closable": "Questo punto si chiude solo risolvendolo: collega o registra il documento dell'incasso, oppure storna l'incasso."
     },
     "severities": {
       "warning": "Avviso",

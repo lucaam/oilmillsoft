@@ -129,7 +129,7 @@
       "invalid_campaign": "Campaign not found.",
       "reason_too_long": "The reason exceeds 200 characters.",
       "not_found": "Item not found.",
-      "item_not_closable": "This item is closed only by resolving it: link or record the payment's document, or void the payment."
+      "item_not_closable": "This item is closed only by resolving it: link or record the payment's document, or reverse the payment."
     },
     "severities": {
       "warning": "Warning",

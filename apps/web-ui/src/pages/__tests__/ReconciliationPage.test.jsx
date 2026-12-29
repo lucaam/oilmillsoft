@@ -321,7 +321,7 @@ describe('ReconciliationPage: the standard pagination and the items closed only 
     fireEvent.change(screen.getByTestId('recon-close-reason'), { target: { value: 'Scontrino emesso a mano, verificato' } })
     fireEvent.click(screen.getByTestId('recon-close-confirm'))
     expect(await screen.findByTestId('recon-close-error'))
-      .toHaveTextContent("Questo punto si chiude solo risolvendolo: collega o registra il documento dell'incasso, oppure annulla l'incasso.")
+      .toHaveTextContent("Questo punto si chiude solo risolvendolo: collega o registra il documento dell'incasso, oppure storna l'incasso.")
     expect(writes.map((write) => write.path)).toEqual(['/reconciliation/items/21/close/'])
     await waitFor(() => expect(within(screen.getByTestId('recon-item-row-21')).queryByTestId('recon-close')).toBeNull())
     expect(within(screen.getByTestId('recon-item-row-21')).getByTestId('recon-action-link_document')).toBeInTheDocument()

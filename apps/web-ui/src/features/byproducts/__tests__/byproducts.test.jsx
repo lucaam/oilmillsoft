@@ -607,7 +607,7 @@ describe('the sale of a customer', () => {
     await waitFor(() => expect(fetchCount(/\/admin-policy\/credits\//)).toBe(1))
     fireEvent.click(screen.getByTestId('byprod-sale-save')) // the policy warn: no document needed
     const callout = await screen.findByTestId('byprod-sale-confirm-callout')
-    expect(callout).toHaveTextContent('Contanti dello stesso cliente in 7 giorni: 4500,00')
+    expect(callout).toHaveTextContent('Contanti dello stesso cliente nei 7 giorni prima e dopo questa vendita: 4500,00')
     fireEvent.click(within(callout).getByTestId('byprod-sale-confirm'))
     expect(await screen.findByTestId('byprod-sale-error')).toHaveTextContent('Per confermare scrivi una nota.')
     expect(writes).toHaveLength(1)
