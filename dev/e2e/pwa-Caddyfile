@@ -1,0 +1,17 @@
+# Caddyfile for the PWA E2E stack.  Caddy's local CA issues the certificate;
+# the Playwright browser skips cert verification (--ignore-certificate-errors).
+# Proxies to web-ui-prod (nginx prod build) on the same Docker network.
+{
+	skip_install_trust
+}
+
+import mode-internal.caddy
+
+pwa.e2e {
+	import oilmill_tls
+	reverse_proxy web-ui-prod:80
+}
+
+http://pwa.e2e {
+	import oilmill_http
+}
