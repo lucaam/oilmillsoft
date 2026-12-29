@@ -265,6 +265,9 @@ describe('a throttled request (429)', () => {
   it('keeps the other texts without a wait', async () => {
     expect(describeError(await throttled({}), 'x')).toBe('Troppe richieste: riprova tra 42 secondi.')
     expect(describeError(await throttled({}, null), 'Prenotazione non riuscita.')).toBe('Prenotazione non riuscita. (HTTP 429)')
+    // a 429 with its own code keeps its text (the portal's PIN locked for an hour)
+    expect(describeError(await throttled({ 'Retry-After': '3540' }, { detail: 'Troppi tentativi: riprova più tardi.', code: 'pin_locked', retry_after: 3540 }), 'x'))
+      .toBe('Troppi tentativi: riprova più tardi.')
     // Retry-After on another refusal is not a throttle (a 503 idempotency_in_progress)
     expect(describeError(new ApiError('Richiesta in corso.', 503, { detail: 'Richiesta in corso.', code: 'idempotency_in_progress' }, new Headers({ 'Retry-After': '2' })), 'x'))
       .toBe('Richiesta in corso.')

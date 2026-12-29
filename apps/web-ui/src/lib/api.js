@@ -124,10 +124,11 @@ export function retryAfterSeconds(error) {
   return Number.isFinite(seconds) && seconds > 0 ? Math.ceil(seconds) : null
 }
 
-// A 429 with its wait: "riprova tra N secondi", in minutes beyond a minute and a half; null for any
-// other answer, or a 429 without Retry-After.
+// A throttled request (429 `throttled`, or a proxy's 429 without a code) with its wait: "riprova
+// tra N secondi", in minutes beyond a minute and a half; null for any other answer (a PIN locked
+// has its own text), or without Retry-After.
 export function throttledMessage(error) {
-  if (!(error instanceof ApiError) || error.status !== 429) return null
+  if (!(error instanceof ApiError) || error.status !== 429 || (error.code && error.code !== 'throttled')) return null
   const seconds = retryAfterSeconds(error)
   if (!seconds) return null
   return seconds > 90
