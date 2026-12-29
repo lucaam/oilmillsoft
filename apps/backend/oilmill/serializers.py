@@ -741,6 +741,15 @@ class AppConfigurationSerializer(serializers.ModelSerializer):
     def get_notification_sms_auth_token_is_set(self, obj):
         return bool(obj.notification_sms_auth_token)
 
+    def validate(self, attrs):
+        # the usual range of the yield: a PATCH may send one bound, the other is the stored one
+        minimum = attrs.get("yield_warning_min_percent", getattr(self.instance, "yield_warning_min_percent", None))
+        maximum = attrs.get("yield_warning_max_percent", getattr(self.instance, "yield_warning_max_percent", None))
+        if minimum is not None and maximum is not None and minimum > maximum:
+            field = "yield_warning_min_percent" if "yield_warning_min_percent" in attrs else "yield_warning_max_percent"
+            raise serializers.ValidationError({field: "Il minimo della resa non può superare il massimo."})
+        return attrs
+
     def validate_mill_logo(self, value):
         """Raster images only: an uploaded SVG/HTML is served from the backend origin and
         could run script in the browser of whoever opens it (privilege escalation)."""
