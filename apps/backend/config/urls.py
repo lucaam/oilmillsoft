@@ -9,6 +9,7 @@ from oilmill.admin_login import throttled_admin_login
 from oilmill.views import (
     AppSettingsView,
     AuditEventsView,
+    AuditEventTypesView,
     CustomerViewSet,
     DeviceHeartbeatView,
     ISTATCommuneListView,
@@ -97,6 +98,7 @@ urlpatterns = [
     path("api/v1/public/links/<str:token>/", public_link_detail, name="public-link"),
     path("api/v1/public/links/<str:token>/qr/", public_link_qr, name="public-link-qr"),
     path("api/v1/public/links/<str:token>/unlock/", public_link_unlock, name="public-link-unlock"),
+    path("api/v1/audit-events/types/", AuditEventTypesView.as_view(), name="audit-event-types"),
     path("api/v1/audit-events/", AuditEventsView.as_view()),
     path("api/v1/istat/provinces/", ISTATProvinceListView.as_view(), name="istat-provinces"),
     path("api/v1/istat/provinces/<str:code>/", ISTATProvinceDetailView.as_view(), name="istat-province-detail"),

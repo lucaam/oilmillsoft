@@ -12,6 +12,7 @@ import pytest
 from django.apps import apps as django_apps
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import connection
+from django.db.models import Q
 from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 
@@ -1176,6 +1177,40 @@ def test_c08_the_members_book_is_the_admins_and_the_audit_never_names_the_member
     assert events.filter(event_type="cooperative.member_admitted").get().payload["member_number"] == joined.number
     text = json.dumps([event.payload for event in events] + [event.after for event in events])
     assert "Lucia" not in text and "VRDLCU70A41A662Y" not in text and "Verdi" not in text
+
+
+def test_c08_the_office_never_reads_the_audit_of_the_members_settlements(client):
+    from oilmill.tests import einvoice_helpers
+
+    compensation(OLIVES_RATE, "6.40")
+    einvoice_helpers.configure_mill()
+    customer = supplier(customer_type=1, vat_number=einvoice_helpers.PRODUCER_VAT, fiscal_regime_code="RF01",
+                        address="Via degli Ulivi 3", postal_code="70100", city="Bari", province="BA")
+    joined = member(customer)
+    contribution(joined, "1000.000")
+    plan()
+    payment, warnings = _pay(advance(joined, "500.00"))
+    invoice = EInvoice.objects.get(pk=warnings[0]["einvoice_id"])
+    issue.generate(invoice.id, actor=admin())
+    invoice.refresh_from_db()
+    members = AuditEvent.objects.filter(
+        Q(event_type__startswith="cooperative.") | Q(target_type="einvoice", target_id=str(invoice.id))
+        | Q(target_type="fiscaldocument", target_id=str(invoice.fiscal_document_id))
+        | Q(target_type="supplierpayment", target_id=str(payment.id)))
+    hidden = {"cooperative.member_admitted", "cooperative.advance_recorded", "supplier_payment.recorded",
+              "einvoice.draft_created", "einvoice.generated", "fiscal_document.created"}
+    assert hidden <= set(members.values_list("event_type", flat=True))
+    _login(client, "office")
+    office_rows = client.get("/api/v1/audit-events/", {"limit": 200}).json()
+    assert office_rows and not {row["id"] for row in office_rows} & set(members.values_list("id", flat=True))
+    assert "weighing.validated" in {row["event_type"] for row in office_rows}  # the rest of the audit stays
+    for event_type in hidden:
+        assert client.get("/api/v1/audit-events/", {"event_type": event_type}).json() == [], event_type
+    assert not hidden & set(client.get("/api/v1/audit-events/types/").json())  # no other event of these types
+    _login(client, "admin")
+    admin_ids = {row["id"] for row in client.get("/api/v1/audit-events/", {"limit": 200}).json()}
+    assert set(members.values_list("id", flat=True)) <= admin_ids
+    assert hidden <= set(client.get("/api/v1/audit-events/types/").json())
 
 
 def test_the_admission_and_the_shares_through_the_api(client):

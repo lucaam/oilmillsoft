@@ -15,7 +15,6 @@ from ..device_auth import DeviceTokenAuthentication, device_scope, device_source
 from ..idempotency import idempotent, weighing_projection
 from ..models import (
     AppConfiguration,
-    AuditEvent,
     Customer,
     DeviceToken,
     PublicLink,
@@ -32,6 +31,7 @@ from ..serializers import (
     WeighingManualCreateSerializer,
     WeighingSerializer,
 )
+from ..services import audit as audit_service
 from ..services import customers as customers_service
 from ..services import queue as queue_service
 from ..services import weighings as lifecycle
@@ -241,12 +241,14 @@ def _price_of(data):
 
 
 class AuditEventsView(APIView):
+    """The latest audit events the user reads (``services.audit.visible_events``), ``?event_type=``."""
+
     permission_classes = [roles_required(*STAFF)]
 
     def get(self, request):
         limit = max(1, min(int_param(request, "limit") or 100, 200))
         event_type = request.query_params.get("event_type")
-        qs = AuditEvent.objects.all()
+        qs = audit_service.visible_events(request.user)
         if event_type:
             qs = qs.filter(event_type=event_type)
         events = within_retention(qs).order_by("-created_at")[:limit]
@@ -255,6 +257,16 @@ class AuditEventsView(APIView):
              "actor_username": event.actor_username, "undoable": event.undoable and event.undone_at is None}
             for event in events
         ])
+
+
+class AuditEventTypesView(APIView):
+    """The event types the user reads, for the filter of the page (the same rule as the list)."""
+
+    permission_classes = [roles_required(*STAFF)]
+
+    def get(self, request):
+        types = within_retention(audit_service.visible_events(request.user)).order_by().values_list("event_type", flat=True)
+        return Response(sorted(set(types.distinct())))
 
 
 class WeighingIngestView(APIView):
