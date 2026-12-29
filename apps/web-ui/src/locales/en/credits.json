@@ -180,7 +180,7 @@
       "vat_title": "VAT of the price list",
       "vat_help": "With price list prices excluding VAT, credits and payments use the gross amount with the rate of each item.",
       "default_vat_rate": "Default rate {{rate}} % since {{date}} ({{source}}), to be confirmed by the accountant.",
-      "no_default_vat_rate": "No default rate in force: prices without VAT need the threshold DEFAULT_VAT_RATE."
+      "no_default_vat_rate": "No default rate in force: prices without VAT need the threshold «Default VAT rate»."
     },
     "terms": {
       "title": "Payment terms and VAT regime",
@@ -487,6 +487,7 @@
       "too_much": "At most {{available}}: what is left to link of the document.",
       "load_failed": "The customer's documents could not be read.",
       "failed": "The document could not be linked."
-    }
+    },
+    "warning_other": "Warning to check"
   }
 }

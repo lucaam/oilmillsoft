@@ -145,11 +145,11 @@ export default function useReceiptActions({ user, onChanged } = {}) {
           {t('receipts.weighing', { customer: target.customer?.customer_number ?? '—', net: formatKg(target.net_kg, 3) })}
         </Text>
         <Input.Wrapper label={t('receipts.format')}>
-          <Button.Group role="group" aria-label={t('receipts.format')} data-test-subj="receipt-format">
+          {/* each choice as wide as its name, on a new line when they do not fit: never cut */}
+          <Group role="group" aria-label={t('receipts.format')} gap="xs" data-test-subj="receipt-format">
             {RECEIPT_FORMATS.map((id) => (
               <Button
                 key={id}
-                flex={1}
                 variant={prefs.format === id ? 'filled' : 'default'}
                 aria-pressed={prefs.format === id}
                 onClick={() => updatePrefs({ format: id })}
@@ -158,7 +158,7 @@ export default function useReceiptActions({ user, onChanged } = {}) {
                 {t(`receipts.format_${id}`)}
               </Button>
             ))}
-          </Button.Group>
+          </Group>
         </Input.Wrapper>
         <Radio.Group
           label={t('receipts.copy')}

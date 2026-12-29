@@ -5,7 +5,7 @@ import { ActionIcon, Anchor, Box, Button, Checkbox, Group, SegmentedControl, Sel
 import { IconPlus, IconTrash } from '@tabler/icons-react'
 import { can } from '../../capabilities'
 import { ApiError, apiFetch } from '../../lib/api'
-import { formatEuro, millToday } from '../../lib/format'
+import { formatDate, formatEuro, millToday } from '../../lib/format'
 import OnlineOnly from '../../offline/OnlineOnly'
 import { CustomerPicker, DateField, DecimalInput, ErrorAlert, FormDrawer, notify } from '../../ui'
 import { fetchCounted, loadAccount, newIdempotencyKey, parseAmount, sumAmounts } from '../credits/creditsApi'
@@ -333,7 +333,7 @@ export default function RtDocumentFlyout({ user, onClose, onSaved }) {
           <Title order={4} size="h6">{t('einvoicing.rt.payments')}</Title>
           {payments.map((payment) => (
             <Checkbox key={payment.id} checked={paymentIds.includes(payment.id)}
-              label={t('reconciliation.link.payment_option', { date: payment.received_on, amount: formatEuro(payment.amount) })}
+              label={t('reconciliation.link.payment_option', { date: formatDate(payment.received_on), amount: formatEuro(payment.amount) })}
               onChange={() => setPaymentIds((previous) => (previous.includes(payment.id) ? previous.filter((id) => id !== payment.id) : [...previous, payment.id]))}
               data-test-subj={`einvoice-rt-payment-${payment.id}`} />
           ))}

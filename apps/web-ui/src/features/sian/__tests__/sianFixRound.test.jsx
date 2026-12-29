@@ -578,7 +578,7 @@ describe('the new checks, refusals and labels', () => {
       expect(sianErrorText(new ApiError('x', 409, { detail: 'Italiano', code }), 'sian.flyout.save_failed')).toContain(text)
     }
     expect(sianErrorText(new ApiError('x', 400, { detail: 'x', code: 'before_registry_start', registry_start: '2026-07-01' }), 'sian.load_failed'))
-      .toBe('The date is before the start of the SIAN register (2026-07-01).')
+      .toBe('The date is before the start of the SIAN register (01/07/2026).')
     // the queue removal of a partita with a line sent (409 sian_line_sent): offline.codes
     expect(describeError(new ApiError('x', 409, { detail: 'La partita ha righe già inviate', code: 'sian_line_sent' }), 'Removal failed'))
       .toBe('The partita has lines already sent to the SIAN register: it cannot be removed from the queue.')

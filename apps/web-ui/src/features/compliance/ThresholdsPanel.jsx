@@ -7,7 +7,7 @@ import { apiFetch } from '../../lib/api'
 import { apiDecimal, millToday } from '../../lib/format'
 import OnlineOnly from '../../offline/OnlineOnly'
 import { DataTable, DateField, DecimalInput, ErrorAlert, FormDrawer, StatusBadge, notify } from '../../ui'
-import { complianceErrorText } from './complianceModel'
+import { complianceErrorText, thresholdUnit, thresholdValue } from './complianceModel'
 
 const formatDay = (day) => (day ? day.split('-').reverse().join('/') : '—')
 // a start date in the past (a law already in force, recorded late) needs a reason for the audit
@@ -134,7 +134,7 @@ function EditVersionFlyout({ row, onClose }) {
       data-test-subj="thresholds-edit-flyout"
     >
       <ErrorAlert error={error} data-test-subj="thresholds-edit-error" />
-      <DecimalInput label={t('compliance.thresholds.value')} value={form.value} unit={row.unit} disabled={!row.editable_value}
+      <DecimalInput label={t('compliance.thresholds.value')} value={form.value} unit={thresholdUnit(t, row.unit)} disabled={!row.editable_value}
         description={row.editable_value ? undefined : t('compliance.thresholds.value_locked')} error={errors.value}
         onChange={(value) => set('value', value)} data-test-subj="thresholds-edit-value" />
       <TextInput label={t('compliance.thresholds.source_title')} value={form.source_title} maxLength={200} error={errors.source_title}
@@ -208,7 +208,7 @@ export default function ThresholdsPanel({ user, onSaved }) {
   ]
   const columns = [
     { field: 'code', name: t('compliance.thresholds.code'), render: (code) => t(`compliance.thresholds.codes.${code}`, { defaultValue: code }) },
-    { field: 'value', name: t('compliance.thresholds.value'), align: 'right', render: (value, row) => (row.toSet ? '—' : `${value} ${row.unit}`) },
+    { field: 'value', name: t('compliance.thresholds.value'), align: 'right', render: (value, row) => (row.toSet ? '—' : thresholdValue(t, value, row.unit)) },
     {
       field: 'valid_from',
       name: t('compliance.thresholds.validity'),

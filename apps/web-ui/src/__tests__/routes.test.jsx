@@ -418,7 +418,7 @@ describe('AdminPoliciesPage (amministrazione-sian-pacchetti.md §1.3)', () => {
     expect(await within(compliance).findByTestId('policy-compliance-panel')).toBeInTheDocument()
     expect(within(compliance).getByTestId('policy-selfuse-cap')).not.toBeDisabled()
     expect(within(compliance).getByTestId('policy-compliance-save')).toBeInTheDocument()
-    expect(await within(compliance).findByTestId('thresholds-row-FASCICOLO_SELF_USE_MAX')).toHaveTextContent('350 KG')
+    expect(await within(compliance).findByTestId('thresholds-row-FASCICOLO_SELF_USE_MAX')).toHaveTextContent('350 kg')
     // a new version of a legal threshold: the ADMINS (domain review A12)
     expect(within(compliance).queryByTestId('thresholds-new') !== null).toBe(['superuser', 'admin'].includes(role))
 

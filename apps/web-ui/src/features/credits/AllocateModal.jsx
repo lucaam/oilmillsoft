@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Button, Group, Modal, NativeSelect, Stack, Text } from '@mantine/core'
 import { useTranslation } from 'react-i18next'
 import { apiFetch } from '../../lib/api'
-import { formatEuro } from '../../lib/format'
+import { formatDate, formatEuro } from '../../lib/format'
 import OnlineOnly from '../../offline/OnlineOnly'
 import { DecimalInput, ErrorAlert, Notice } from '../../ui'
 import { loadBulkSales } from '../purchases/purchasesApi'
@@ -99,7 +99,7 @@ export default function AllocateModal({ payment, credits, submissions, onClose, 
   const creditOptions = sorted.map((item) => ({
     value: String(item.id),
     label: t('credits.allocate.credit_option', {
-      number: item.queue_number, campaign: item.campaign?.label ?? '', residual: formatEuro(item.residual), due: item.due_date || '—',
+      number: item.queue_number, campaign: item.campaign?.label ?? '', residual: formatEuro(item.residual), due: formatDate(item.due_date),
     }),
   }))
   const saleOptions = sales.map((item) => ({

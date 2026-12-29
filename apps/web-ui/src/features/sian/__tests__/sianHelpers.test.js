@@ -36,7 +36,7 @@ describe('the registry helpers', () => {
     expect(subjectLabel(line({ customer: null }), t)).toBe('Frantoio (conto proprio)')
     expect(placeLabel({ tank: { code: 'S1', sian_code: 'SIL1' }, tank_to: { code: 'S2', sian_code: '' }, lot: { lot_code: 'L2611-03' } })).toBe('S1 (SIL1) → S2 · L2611-03')
     expect(placeLabel({})).toBe('—')
-    expect(documentLabel(line({ document_type: 'customer_ddt', document_number: 'DDT-7', document_date: '2026-11-24' }), t)).toBe('DDT del cliente · DDT-7 · 2026-11-24')
+    expect(documentLabel(line({ document_type: 'customer_ddt', document_number: 'DDT-7', document_date: '2026-11-24' }), t)).toBe('DDT del cliente · DDT-7 · 24/11/26')
     expect(documentLabel(line(), t)).toBe('—')
   })
 

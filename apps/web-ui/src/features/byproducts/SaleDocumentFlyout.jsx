@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ApiError, apiFetch } from '../../lib/api'
-import { formatEuro } from '../../lib/format'
+import { formatDate, formatEuro } from '../../lib/format'
 import { notify } from '../../ui'
 import { newIdempotencyKey } from '../credits/creditsApi'
 import { errorText, salePath } from './byproductsApi'
@@ -46,7 +46,7 @@ export default function SaleDocumentFlyout({ sale, customerLabel = '', onClose, 
   return (
     <FormPanel
       title={t('byproducts.document.title')}
-      subtitle={`${t('byproducts.document.sale', { date: sale.sold_on, amount: formatEuro(sale.amount) })}${customerLabel ? ` · ${customerLabel}` : ''}`}
+      subtitle={`${t('byproducts.document.sale', { date: formatDate(sale.sold_on), amount: formatEuro(sale.amount) })}${customerLabel ? ` · ${customerLabel}` : ''}`}
       testSubj="byprod-sale-document"
       panelTestSubj="byprod-sale-document-flyout"
       busy={busy}

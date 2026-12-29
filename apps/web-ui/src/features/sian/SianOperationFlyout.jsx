@@ -5,7 +5,7 @@ import { Badge, Button, Divider, Group, List, Modal, NativeSelect, Radio, Skelet
 import { IconArrowBackUp, IconCheck, IconEye, IconExternalLink, IconFileImport, IconLock, IconTag, IconTrash, IconUsers } from '@tabler/icons-react'
 import { can } from '../../capabilities'
 import { apiFetch, onDataChanged } from '../../lib/api'
-import { formatDateTime, formatPercent, millToday } from '../../lib/format'
+import { formatDate, formatDateTime, formatPercent, millToday } from '../../lib/format'
 import OnlineOnly from '../../offline/OnlineOnly'
 import { DateField, ErrorAlert, FormDrawer, Notice, ReasonModal } from '../../ui'
 import { paths as qualityPaths } from '../quality/qualityApi'
@@ -277,7 +277,7 @@ export default function SianOperationFlyout({ operationId, user, policy, codes =
   }
 
   const derived = line ? [
-    { title: t('sian.fields.operation_date'), description: line.operation_date ?? '—' },
+    { title: t('sian.fields.operation_date'), description: formatDate(line.operation_date) },
     { title: t('sian.fields.due_date'), description: <DueBadge line={line} /> },
     { title: t('sian.fields.campaign'), description: line.campaign?.label ?? '—' },
     { title: t('sian.fields.subject'), description: <span data-test-subj="sian-op-subject">{subjectLabel(line, t)}{line.is_third_party ? ` · ${t('sian.third_party')}` : ''}</span> },
@@ -295,7 +295,7 @@ export default function SianOperationFlyout({ operationId, user, policy, codes =
     }] : []),
     { title: t('sian.fields.tank'), description: [tankText(line.tank), tankText(line.tank_to)].filter(Boolean).join(' → ') || '—' },
     { title: t('sian.fields.lot'), description: line.lot?.lot_code ?? '—' },
-    { title: t('sian.fields.delivery_note'), description: line.delivery_note ? `${line.delivery_note.number}/${line.delivery_note.year} · ${line.delivery_note.issued_on ?? ''}` : '—' },
+    { title: t('sian.fields.delivery_note'), description: line.delivery_note ? `${line.delivery_note.number}/${line.delivery_note.year}${line.delivery_note.issued_on ? ` · ${formatDate(line.delivery_note.issued_on)}` : ''}` : '—' },
     { title: t('sian.fields.olives_kg'), description: kgText(line.olives_kg) },
     { title: t('sian.fields.oil_kg'), description: <span data-test-subj="sian-op-oil-kg">{kgText(line.oil_kg)}</span> },
     ...(line.measured ? [{

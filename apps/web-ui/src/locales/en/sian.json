@@ -799,6 +799,10 @@
       "badge": "measured ≠ registered",
       "value": "{{kg}} · deviation {{deviation}} ({{percent}})",
       "help": "Measured {{measured}}, registered {{registered}}: deviation {{deviation}} ({{percent}}). Tolerance: {{tolerance}}."
+    },
+    "adapters": {
+      "provisional_csv_v0": "CSV for the review and the manual entry",
+      "other": "Unknown format"
     }
   }
 }

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { ActionIcon, Box, Button, Group, NativeSelect, Paper, SimpleGrid, Stack, Switch, Text } from '@mantine/core'
+import { ActionIcon, Box, Button, Group, NativeSelect, Paper, SimpleGrid, Stack, Switch, Text, Tooltip } from '@mantine/core'
 import { IconChevronDown, IconChevronRight, IconDownload, IconMail } from '@tabler/icons-react'
 import { useTranslation } from 'react-i18next'
 import { useSearchParams } from 'react-router-dom'
@@ -7,10 +7,11 @@ import { can } from '../capabilities'
 import CustomerAccountPanel from '../features/credits/CustomerAccountPanel'
 import FiscalDocumentsTab from '../features/credits/FiscalDocumentsTab'
 import PaymentFlyout from '../features/credits/PaymentFlyout'
-import { downloadCsv, errorText } from '../features/credits/creditsApi'
+import { downloadCsv, errorText, warningText } from '../features/credits/creditsApi'
+import { SEVERITY_TONE } from '../features/compliance/complianceModel'
 import PaymentReminderAction from '../features/notifications/PaymentReminderAction'
 import { apiFetch, onDataChanged } from '../lib/api'
-import { formatEuro, millToday } from '../lib/format'
+import { formatDate, formatEuro, millToday } from '../lib/format'
 import { useConnectivity } from '../offline/ConnectivityProvider'
 import { DataTable, DecimalInput, EmptyState, Page, StatusBadge, notify, useTabParam } from '../ui'
 
@@ -49,6 +50,19 @@ function writeFilters(params, filters) {
     else next.set(key, current === true ? '1' : String(current))
   }
   return next
+}
+
+// A warning of the row (`credits-warning-<code>`); one the UI does not know reads as a generic
+// warning, its code in the tooltip.
+function WarningBadge({ warning }) {
+  const { t } = useTranslation()
+  const text = warningText(t, warning)
+  const badge = (
+    <StatusBadge tone={SEVERITY_TONE[warning.severity] ?? 'warning'} tabIndex={text ? undefined : 0} data-test-subj={`credits-warning-${warning.code}`}>
+      {text ?? t('credits.warning_other')}
+    </StatusBadge>
+  )
+  return text ? badge : <Tooltip label={warning.code}>{badge}</Tooltip>
 }
 
 function Stat({ label, value, color, children, ...rest }) {
@@ -188,16 +202,14 @@ function CreditsTab({ user }) {
     { field: 'advances', name: t('credits.columns.advances'), align: 'right', defaultHidden: true, render: (value) => formatEuro(value) },
     { field: 'oldest_due_date', name: t('credits.columns.oldest_due'), render: (value, row) => (
       <Group gap={6} wrap="nowrap">
-        {value || '—'}
+        {formatDate(value)}
         {row.overdue_days > 0 && <StatusBadge tone="danger">{t('credits.badge.overdue', { count: row.overdue_days })}</StatusBadge>}
       </Group>
     ) },
-    { field: 'last_payment_on', name: t('credits.columns.last_payment'), defaultHidden: true, render: (value) => value || '—' },
+    { field: 'last_payment_on', name: t('credits.columns.last_payment'), defaultHidden: true, render: (value) => formatDate(value) },
     { field: 'warnings', name: t('credits.columns.warnings'), render: (warnings) => (
       <Group gap={4} wrap="wrap">
-        {warnings.map((warning) => (
-          <StatusBadge key={warning.code} tone="warning">{t(`credits.warnings.${warning.code}`, { count: warning.count ?? 1, defaultValue: warning.code })}</StatusBadge>
-        ))}
+        {warnings.map((warning) => <WarningBadge key={warning.code} warning={warning} />)}
       </Group>
     ) },
   ]

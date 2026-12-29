@@ -315,7 +315,36 @@
       "edited": "Soglia corretta",
       "edit_failed": "Impossibile correggere la soglia.",
       "to_set": "Da impostare",
-      "set": "Imposta il valore"
+      "set": "Imposta il valore",
+      "units": {
+        "EUR": "{{value}} €",
+        "KG": "{{value}} kg",
+        "DAYS_one": "{{value}} giorno",
+        "DAYS_other": "{{value}} giorni",
+        "KG_L": "{{value}} kg/L",
+        "RATIO": "{{value}}",
+        "PERCENT": "{{value}} %",
+        "CELSIUS": "{{value}} °C",
+        "M3_HA": "{{value}} m³/ha",
+        "HOURS_one": "{{value}} ora",
+        "HOURS_other": "{{value}} ore",
+        "MONTHS_one": "{{value}} mese",
+        "MONTHS_other": "{{value}} mesi",
+        "MM": "{{value}} mm"
+      },
+      "unit_symbols": {
+        "EUR": "€",
+        "KG": "kg",
+        "DAYS": "giorni",
+        "KG_L": "kg/L",
+        "RATIO": "",
+        "PERCENT": "%",
+        "CELSIUS": "°C",
+        "M3_HA": "m³/ha",
+        "HOURS": "ore",
+        "MONTHS": "mesi",
+        "MM": "mm"
+      }
     },
     "selfuse": {
       "description": "Olio per produttore e campagna verso la soglia del fascicolo ({{threshold}}): caricato presso questo frantoio, molito altrove e previsto.",
@@ -362,6 +391,7 @@
       "version_mismatch": "La pesata è cambiata nel frattempo: ricarica e riprova.",
       "invalid_filters": "Filtri non validi.",
       "fascicolo_no_sale": "Molenda non consentita: il produttore non ha il fascicolo aziendale. Registra la consegna in denaro o aggiorna il profilo."
-    }
+    },
+    "code_other": "Avviso di conformità"
   }
 }

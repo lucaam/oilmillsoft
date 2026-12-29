@@ -128,7 +128,9 @@ export function buildTheme({ colors: given, touch = false } = {}) {
       Drawer: { defaultProps: { position: 'right', size: 'lg', padding: 'lg' } },
       Modal: { defaultProps: { centered: true, padding: 'lg' } },
       Paper: { defaultProps: { radius: 'md' } },
-      Badge: { defaultProps: { variant: 'light', radius: 'sm' } },
+      // a state is read whole: a crowded table or header row gives the room to the other columns
+      // (Mantine's badge shrinks to an ellipsis, «B…» for Bozza)
+      Badge: { defaultProps: { variant: 'light', radius: 'sm' }, styles: { root: { minWidth: 'max-content' } } },
     },
     other: { brand: colors, touch },
   })

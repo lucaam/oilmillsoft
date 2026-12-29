@@ -6,6 +6,7 @@ import { apiFetch } from '../../lib/api'
 import OnlineOnly from '../../offline/OnlineOnly'
 import { DecimalInput, ErrorAlert, notify } from '../../ui'
 import { errorText } from './creditsApi'
+import { formatDate } from '../../lib/format'
 
 // The `credits` section of the administrative rules: payment terms and due rules, the pickup with
 // an open balance, the cash split window, the fiscal document policy, whether the price list's
@@ -133,7 +134,7 @@ export default function CreditsPolicyPanel({ user, onSaved }) {
           <Text size="xs" c={form.default_vat_rate ? 'dimmed' : 'red'} data-test-subj="policy-credits-default-vat-rate">
             {form.default_vat_rate
               ? t('credits.policy.default_vat_rate', {
-                rate: form.default_vat_rate.value, date: form.default_vat_rate.valid_from, source: form.default_vat_rate.source_title,
+                rate: form.default_vat_rate.value, date: formatDate(form.default_vat_rate.valid_from), source: form.default_vat_rate.source_title,
               })
               : t('credits.policy.no_default_vat_rate')}
           </Text>

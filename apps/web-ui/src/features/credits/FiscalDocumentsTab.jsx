@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router-dom'
 import { can } from '../../capabilities'
 import { ApiError, apiFetch, onDataChanged } from '../../lib/api'
-import { formatEuro, millToday } from '../../lib/format'
+import { formatDate, formatEuro, millToday } from '../../lib/format'
 import OnlineOnly from '../../offline/OnlineOnly'
 import { ConfirmModal, CustomerPicker, DataTable, DateField, DecimalInput, ErrorAlert, FormDrawer, StatusBadge, notify } from '../../ui'
 import EInvoiceLink from '../einvoicing/EInvoiceLink'
@@ -253,7 +253,7 @@ export default function FiscalDocumentsTab({ user }) {
       </Stack>
     ) },
     { field: 'number', name: t('credits.payment.document_number'), render: (value, row) => `${value}${row.rt_serial ? ` (${row.rt_serial})` : ''}` },
-    { field: 'issued_on', name: t('credits.payment.document_date') },
+    { field: 'issued_on', name: t('credits.payment.document_date'), render: (day) => formatDate(day) },
     { field: 'amount', name: t('credits.columns.amount'), align: 'right', render: (value, row) => {
       // the cash register's split by payment (decimal strings, or null when not recorded)
       const split = SPLIT_FIELDS.filter(([field]) => row[field] !== null && row[field] !== undefined)
@@ -275,7 +275,7 @@ export default function FiscalDocumentsTab({ user }) {
       if (voided) {
         // why it was voided, with the corrective document of a fiscal cancellation
         const why = row.void_kind === 'fiscal_cancellation'
-          ? t('credits.void.badge_fiscal', { number: row.corrective_number, date: row.corrective_date })
+          ? t('credits.void.badge_fiscal', { number: row.corrective_number, date: formatDate(row.corrective_date) })
           : row.void_kind ? t('credits.void.badge_entry') : ''
         return (
           <StatusBadge tone="neutral" title={[why, row.void_reason].filter(Boolean).join(' · ')} data-test-subj="fiscal-badge-voided">

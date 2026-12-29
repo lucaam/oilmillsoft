@@ -278,7 +278,7 @@ describe('SpreadingTab', () => {
     expect(within(modal).getByTestId('spreading-event-save')).toBeDisabled()
     fireEvent.click(within(modal).getByTestId('spreading-event-declared_soil_suitable'))
     fireEvent.click(within(modal).getByTestId('spreading-event-save'))
-    expect(await within(modal).findByTestId('spreading-event-error')).toHaveTextContent('almeno 30 giorni prima: si può spandere dal 2026-12-01')
+    expect(await within(modal).findByTestId('spreading-event-error')).toHaveTextContent('almeno 30 giorni prima: si può spandere dal 01/12/26')
     expect(calls.find((call) => call.method === 'POST').body).toMatchObject({ parcel_id: 5, material: 'vegetation_water', m3: '10', container_id: 2,
       declared_no_vegetable_crops: true, declared_soil_suitable: true })
     expect(screen.getByTestId('spreading-wet-pomace-note')).toHaveTextContent('art. 1 c. 2')
@@ -298,7 +298,7 @@ describe('SpreadingTab', () => {
     wrap(<SpreadingTab user={office} />)
     fireEvent.click(await screen.findByTestId('spreading-subtab-notices'))
     expect(screen.getByTestId('spreading-notice-report-missing-9')).toHaveTextContent('Manca') // an AVS too (art. 3)
-    expect(screen.getByTestId('spreading-notice-period-9')).toHaveTextContent('2026-12-01 → 2027-11-30')
+    expect(screen.getByTestId('spreading-notice-period-9')).toHaveTextContent('01/12/26 → 30/11/27')
     fireEvent.click(screen.getByTestId('spreading-notice-send-9'))
     const modal = await screen.findByTestId('spreading-send-modal')
     expect(within(modal).getByTestId('spreading-send-report-missing')).toHaveTextContent('art. 3')
@@ -314,7 +314,7 @@ describe('SpreadingTab', () => {
     fireEvent.click(within(event).getByTestId('spreading-event-declared_no_vegetable_crops'))
     fireEvent.click(within(event).getByTestId('spreading-event-declared_soil_suitable'))
     fireEvent.click(within(event).getByTestId('spreading-event-save'))
-    expect(await within(event).findByTestId('spreading-event-error')).toHaveTextContent("vale per l'anno di spandimento dal 2025-01-10 al 2026-01-09")
+    expect(await within(event).findByTestId('spreading-event-error')).toHaveTextContent("vale per l'anno di spandimento dal 10/01/25 al 09/01/26")
   })
 
   it('records a mayor\'s ordinance, names those in force and lets the administrator revoke one', async () => {
@@ -329,7 +329,7 @@ describe('SpreadingTab', () => {
     wrap(<SpreadingTab user={admin} />)
     expect(await screen.findByTestId('spreading-ordinances-in-force')).toHaveTextContent('072006: Ord. 12/2026 (sospende lo spandimento)')
     fireEvent.click(screen.getByTestId('spreading-subtab-ordinances'))
-    expect(screen.getByTestId('spreading-ordinance-3')).toHaveTextContent('2026-11-21 → fino alla revoca')
+    expect(screen.getByTestId('spreading-ordinance-3')).toHaveTextContent('21/11/26 → fino alla revoca')
     fireEvent.click(screen.getByTestId('spreading-ordinance-new'))
     const modal = await screen.findByTestId('spreading-ordinance-modal')
     fireEvent.change(within(modal).getByTestId('spreading-ordinance-reference'), { target: { value: 'Ord. 13/2026' } })
@@ -1376,8 +1376,8 @@ describe('a new version of the spreading rules', () => {
       av_traditional_m3_ha: '50.000', av_continuous_m3_ha: '60', av_mixed_m3_ha: '50.000', wet_pomace_traditional_m3_ha: null,
       wet_pomace_continuous_m3_ha: null, year_mode: 'rolling_365', source_title: 'L. 574/1996', source_url: 'https://www.normattiva.it/l574', notes: '',
     })
-    expect(await toastWith('Regole «Nazionale L. 574/1996» in vigore dal 2027-07-01')).toHaveAttribute('data-toast-color', 'green')
-    await waitFor(() => expect(screen.getByTestId('policy-spreading-rule-sets')).toHaveTextContent('2027-07-01'))
+    expect(await toastWith('Regole «Nazionale L. 574/1996» in vigore dal 01/07/27')).toHaveAttribute('data-toast-color', 'green')
+    await waitFor(() => expect(screen.getByTestId('policy-spreading-rule-sets')).toHaveTextContent('01/07/27'))
     expect(reads).toBe(2)
   })
 
@@ -1393,7 +1393,7 @@ describe('a new version of the spreading rules', () => {
     expect(within(flyout).getByTestId('policy-spreading-version-save')).toBeDisabled()
     fireEvent.change(within(flyout).getByTestId('policy-spreading-version-reason'), { target: { value: 'Delibera ritrovata in archivio' } })
     fireEvent.click(within(flyout).getByTestId('policy-spreading-version-save'))
-    expect(await within(flyout).findByText('La nuova versione deve iniziare dopo l\'ultima della regione (dal 1996-11-27).')).toBeInTheDocument()
+    expect(await within(flyout).findByText('La nuova versione deve iniziare dopo l\'ultima della regione (dal 27/11/96).')).toBeInTheDocument()
     expect(within(flyout).queryByTestId('policy-spreading-version-error')).toBeNull()
     expect(posts(calls)[0].body).toMatchObject({ valid_from: '1990-01-01', reason: 'Delibera ritrovata in archivio' })
     unmount()

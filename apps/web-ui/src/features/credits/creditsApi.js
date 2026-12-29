@@ -5,7 +5,7 @@ import { useMemo, useRef } from 'react'
 import i18n from '../../i18n'
 import { ApiError, apiFetch, describeError } from '../../lib/api'
 import { downloadApiFile } from '../../lib/download'
-import { formatEuro, lineAmount } from '../../lib/format'
+import { formatDate, formatEuro, lineAmount, readableDates } from '../../lib/format'
 import { uuidv4 } from '../../offline/ids'
 
 // every method a payment may have (the labels of the payments of before), and those a new
@@ -23,6 +23,14 @@ export const RECON_CODES = Object.freeze([
   'MILLING_WITHOUT_SIAN', 'SIAN_OIL_MISMATCH', 'SALE_WITHOUT_DOCUMENT', 'AV_STORAGE_OVER_30_DAYS', 'RT_POS_MISMATCH',
   'RETAIL_WITHOUT_RT_DOCUMENT', 'RETAIL_NOT_COLLECTED', 'RT_DAILY_TOTAL_MISMATCH',
 ])
+// The text of a warning of a customer's credits or of a payment ({code, count?, ...}): its own,
+// else the compliance code's; null for a code the UI does not know, which the caller shows as a
+// generic text with the code in a tooltip.
+export function warningText(t, warning, values = {}) {
+  const key = [`credits.warnings.${warning?.code}`, `compliance.codes.${warning?.code}`].find((candidate) => i18n.exists(candidate))
+  return key ? t(key, { count: warning.count ?? 1, ...values }) : null
+}
+
 export const REASON_MIN = 10 // a document to be issued, closing an item
 export const VOID_REASON_MIN = 3 // voids and agreed due dates
 
@@ -53,7 +61,7 @@ export function useSubmissionKeys() {
 export function errorText(error, fallbackKey, namespace = 'credits') {
   if (error instanceof ApiError && error.code) {
     const key = `${namespace}.errors.${error.code}`
-    if (i18n.exists(key)) return i18n.t(key, { ...(error.data || {}), limit: error.data?.limit ? formatEuro(error.data.limit) : '' })
+    if (i18n.exists(key)) return i18n.t(key, { ...readableDates(error.data), limit: error.data?.limit ? formatEuro(error.data.limit) : '' })
   }
   return describeError(error, i18n.t(fallbackKey))
 }
@@ -135,5 +143,5 @@ export function documentLabel(t, document) {
   if (!document) return '—'
   const kind = t(`credits.document_kinds.${document.kind}`)
   const serial = document.rt_serial ? ` (${document.rt_serial})` : ''
-  return `${kind} ${document.number}${serial} · ${document.issued_on}`
+  return `${kind} ${document.number}${serial} · ${formatDate(document.issued_on)}`
 }

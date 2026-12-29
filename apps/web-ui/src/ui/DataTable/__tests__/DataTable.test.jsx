@@ -428,6 +428,20 @@ describe('DataTable on a phone', () => {
     expect(within(card).getByTestId('row-validate')).toHaveAttribute('data-block', 'true') // full width
   })
 
+  it('cuts a text value of a card to its line, never a badge: a state is read whole', () => {
+    const columns = [
+      { field: 'name', name: 'Cliente' },
+      { field: 'note', name: 'Nota' },
+      { field: 'status', name: 'Stato', render: (value) => <span data-test-subj="status-badge">{value}</span> },
+    ]
+    renderTable({ items: rows, columns, cards: true })
+    const card = screen.getByTestId('row-1')
+    const valueOf = (label) => within(card).getByText(label).nextElementSibling
+    expect(valueOf('Nota')).toHaveAttribute('data-truncate', 'end')
+    expect(valueOf('Stato')).not.toHaveAttribute('data-truncate')
+    expect(within(valueOf('Stato')).getByTestId('status-badge')).toHaveTextContent('Da validare')
+  })
+
   it('is a table on a desktop, with the card-only columns left out', () => {
     renderTable({ items: rows, columns: cardColumns })
     expect(screen.getByRole('table')).toBeInTheDocument()

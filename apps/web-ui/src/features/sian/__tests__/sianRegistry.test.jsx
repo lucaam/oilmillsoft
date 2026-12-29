@@ -410,7 +410,7 @@ describe('SianRegistryPage: the export', () => {
     fireEvent.click(screen.getByTestId('sian-export'))
     fireEvent.click(await screen.findByTestId('confirmModalConfirmButton'))
     const failure = within(await screen.findByTestId('sian-export-failures')).getByTestId('sian-export-failure-11')
-    expect(failure).toHaveTextContent('T0A · F2ADM401 · Fase Collaudo A · 2026-11-24 · partita 12')
+    expect(failure).toHaveTextContent('T0A · F2ADM401 · Fase Collaudo A · 24/11/26 · partita 12')
     expect(within(failure).getByTestId('sian-export-check-source_unchanged')).toHaveTextContent('Sorgente invariata')
     expect(screen.getByTestId('where')).toHaveTextContent('tab=confirmed')
     fireEvent.click(within(failure).getByTestId('sian-export-open-line'))
@@ -763,7 +763,7 @@ describe('SianRegistryPage: the documents a line can have', () => {
     renderPage(office, '/sian_registry?operation=11')
     expect(await screen.findByTestId('sian-op-row-11')).toHaveTextContent('Formulario di identificazione dei rifiuti (FIR) · FIR-7')
     const flyout = await screen.findByTestId('sian-op-flyout')
-    expect(await within(flyout).findByTestId('sian-op-derived')).toHaveTextContent('Rapporto di prova · RdP-118 · 2026-11-24')
+    expect(await within(flyout).findByTestId('sian-op-derived')).toHaveTextContent('Rapporto di prova · RdP-118 · 24/11/26')
     const options = [...within(flyout).getByTestId('sian-op-document-type').querySelectorAll('option')].map((option) => [option.value, option.textContent])
     expect(options).toEqual(expect.arrayContaining([
       ['lab_report', 'Rapporto di prova'], ['fir', 'Formulario di identificazione dei rifiuti (FIR)'], ['receipt', 'Ricevuta del frantoio (pesata o acquisto)'],

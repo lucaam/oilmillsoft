@@ -2,7 +2,7 @@ import { useTranslation } from 'react-i18next'
 import { ActionIcon, Button, Group, List, Paper, Stack, Text, Tooltip } from '@mantine/core'
 import { IconCheck, IconFlask, IconInfoCircle, IconListNumbers, IconPencil } from '@tabler/icons-react'
 import { StatusBadge } from '../../ui'
-import { formatDateTime, formatNumber } from '../../lib/format'
+import { formatDate, formatDateTime, formatNumber } from '../../lib/format'
 import { HEALTH_TONES, failedChecks, kgText, litersText } from './sianApi'
 
 // The checks of a SIAN line: a block keeps the line from the confirmation, a warning is confirmed
@@ -16,15 +16,15 @@ export function checkDetail(t, result) {
       return result.available_kg != null ? t('sian.check_details.stock', { available: kgText(result.available_kg), required: kgText(result.required_kg) }) : ''
     case 'olive_stock_non_negative':
       return result.available_kg != null
-        ? t('sian.check_details.olive_stock', { available: kgText(result.available_kg), required: kgText(result.required_kg), day: result.day ?? '—' })
+        ? t('sian.check_details.olive_stock', { available: kgText(result.available_kg), required: kgText(result.required_kg), day: formatDate(result.day) })
         : ''
     case 'deadline':
-      return result.days_late ? t('sian.check_details.deadline', { count: result.days_late, date: result.due_date }) : ''
+      return result.days_late ? t('sian.check_details.deadline', { count: result.days_late, date: formatDate(result.due_date) }) : ''
     case 'code_valid':
       if (result.needs_code) return result.suggested_code ? t('sian.check_details.suggested_code', { code: result.suggested_code }) : t('sian.check_details.needs_code')
       // a code the DOP/IGP oil cannot use (guida SIAN v6 §11.2)
       if (result.dop_forbidden) return t('sian.check_details.dop_forbidden', { code: result.operation_code ?? '' })
-      return result.operation_code ? t('sian.check_details.code_validity', { code: result.operation_code, from: result.valid_from, to: result.valid_to || '—' }) : ''
+      return result.operation_code ? t('sian.check_details.code_validity', { code: result.operation_code, from: formatDate(result.valid_from), to: formatDate(result.valid_to) }) : ''
     case 'tank_code':
       return (result.missing || []).map((item) => t(`sian.check_details.tank_missing.${item}`, { defaultValue: item })).join(' · ')
     case 'subject_code':

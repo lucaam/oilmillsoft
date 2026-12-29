@@ -55,12 +55,16 @@ function Card({ row, id, layout, selection, primaryAction, actions, rowProps, ex
       </Group>
       {pairs.length > 0 && (
         <SimpleGrid cols={2} spacing="xs" verticalSpacing={2} mt={4} mb={0} renderRoot={renderList}>
-          {pairs.map(({ column, content }, index) => (
-            <Group key={`${index}-${columnKey(column)}`} gap={4} wrap="nowrap" align="baseline" miw={0}>
-              <Text component="dt" size="xs" c="dimmed" flex="none">{column.name}</Text>
-              <Text component="dd" size="xs" m={0} miw={0} truncate="end">{content}</Text>
-            </Group>
-          ))}
+          {pairs.map(({ column, content }, index) => {
+            // a text is cut to its line; a badge or another element is read whole, under its label if need be
+            const text = typeof content === 'string' || typeof content === 'number'
+            return (
+              <Group key={`${index}-${columnKey(column)}`} gap={4} wrap={text ? 'nowrap' : 'wrap'} align="baseline" miw={0}>
+                <Text component="dt" size="xs" c="dimmed" flex="none">{column.name}</Text>
+                <Text component="dd" size="xs" m={0} miw={0} truncate={text ? 'end' : undefined}>{content}</Text>
+              </Group>
+            )
+          })}
         </SimpleGrid>
       )}
       {primary && (

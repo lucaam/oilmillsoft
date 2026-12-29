@@ -642,7 +642,7 @@ describe('the summary tab', () => {
     const row = await screen.findByTestId('byprod-report-row-2026-11-25-NOC20')
     expect(row).toHaveTextContent('240 kg')
     expect(row).toHaveTextContent('48,00')
-    expect(screen.getByTestId('byprod-report-total')).toHaveTextContent('Dal 2026-07-01 al 2026-11-25: 12 sacchi, 240 kg, 48,00')
+    expect(screen.getByTestId('byprod-report-total')).toHaveTextContent('Dal 01/07/26 al 25/11/26: 12 sacchi, 240 kg, 48,00')
   })
 
   it('a failed summary is an error with a retry', async () => {

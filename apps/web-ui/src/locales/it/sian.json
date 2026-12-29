@@ -799,6 +799,10 @@
       "badge": "misurato ≠ registrato",
       "value": "{{kg}} · scostamento {{deviation}} ({{percent}})",
       "help": "Misurato {{measured}}, registrato {{registered}}: scostamento {{deviation}} ({{percent}}). Tolleranza: {{tolerance}}."
+    },
+    "adapters": {
+      "provisional_csv_v0": "CSV per la revisione e l'inserimento a mano",
+      "other": "Formato non riconosciuto"
     }
   }
 }

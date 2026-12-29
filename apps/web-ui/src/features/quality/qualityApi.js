@@ -3,7 +3,7 @@
 // (useIdempotentSend).
 import i18n from '../../i18n'
 import { ApiError, describeError } from '../../lib/api'
-import { formatNumber } from '../../lib/format'
+import { formatNumber, readableDates } from '../../lib/format'
 
 export const paths = Object.freeze({
   policy: '/admin-policy/quality/',
@@ -117,7 +117,7 @@ export const celsiusLabel = (value) => (value === null || value === undefined ||
 export const ownerLabel = (owner, isMill, t = i18n.t.bind(i18n)) => (isMill || !owner ? t('quality.mill') : [owner.customer_number, owner.name].filter(Boolean).join(' · '))
 
 // The text of a warning or a reason code (quality.codes.<code>), the code itself when unknown
-export const codeText = (code, data = {}) => (i18n.exists(`quality.codes.${code}`) ? i18n.t(`quality.codes.${code}`, data) : code)
+export const codeText = (code, data = {}) => (i18n.exists(`quality.codes.${code}`) ? i18n.t(`quality.codes.${code}`, readableDates(data)) : code)
 
 // The text of a refusal: the backend writes its detail in Italian, so an Italian user reads it
 // as it is; anyone else the translation of its stable code (quality.errors.<code>), else
@@ -128,7 +128,7 @@ export function qualityErrorText(error, fallbackKey) {
     if (i18n.exists(key)) {
       const detail = typeof error.data?.detail === 'string' ? error.data.detail.trim() : ''
       if (detail && i18n.language?.startsWith('it')) return detail
-      return i18n.t(key, { ...(error.data || {}), field: error.data?.field ?? '' })
+      return i18n.t(key, { ...readableDates(error.data), field: error.data?.field ?? '' })
     }
   }
   return describeError(error, i18n.t(fallbackKey))

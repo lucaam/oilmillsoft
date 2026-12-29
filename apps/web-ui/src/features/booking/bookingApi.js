@@ -9,7 +9,7 @@
 //   /public/booking/, /public/booking/availability/, /public/booking/<token>/ (+ verify|resend|cancel/)
 import i18n from '../../i18n'
 import { ApiError, apiFetch, describeError, throttledMessage } from '../../lib/api'
-import { MILL_TIME_ZONE } from '../../lib/format'
+import { MILL_TIME_ZONE, readableDates } from '../../lib/format'
 
 export const POLICY_SECTION = 'booking'
 export const POLICY_PATH = '/admin-policy/booking/'
@@ -110,7 +110,7 @@ export function errorText(error, fallbackKey) {
   if (throttled) return throttled
   if (error instanceof ApiError && error.code) {
     const key = `booking.errors.${error.code}`
-    if (i18n.exists(key)) return i18n.t(key, { ...(error.data || {}) })
+    if (i18n.exists(key)) return i18n.t(key, readableDates(error.data))
   }
   return describeError(error, i18n.t(fallbackKey))
 }

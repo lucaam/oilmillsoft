@@ -4,7 +4,7 @@ import { Box, Button, Group, NativeSelect, Paper, Skeleton, Stack, Text, TextInp
 import { IconLock, IconPlus, IconRefresh } from '@tabler/icons-react'
 import { can } from '../../capabilities'
 import { ApiError, apiFetch, describeError } from '../../lib/api'
-import { formatDateTime } from '../../lib/format'
+import { formatDate, formatDateTime } from '../../lib/format'
 import OnlineOnly, { useOnlineOnly } from '../../offline/OnlineOnly'
 import { DataTable, ErrorAlert, notify } from '../../ui'
 import { SPREADING, errorText, m3Text, regionName } from './pomaceApi'
@@ -90,7 +90,7 @@ function Policy({ canWrite, onSaved }) {
 
   const columns = [
     { field: 'name', name: t('pomace.spreading.rule_set') },
-    { field: 'valid_from', name: t('pomace.policy.valid_from') },
+    { field: 'valid_from', name: t('pomace.policy.valid_from'), render: (day) => formatDate(day) },
     { name: t('pomace.spreading.limit_water'), render: (row) => [row.av_traditional_m3_ha, row.av_continuous_m3_ha, row.av_mixed_m3_ha].map(m3Text).join(' / ') },
     { name: t('pomace.spreading.limit_pomace'), render: (row) => [row.wet_pomace_traditional_m3_ha, row.wet_pomace_continuous_m3_ha].map(m3Text).join(' / ') },
     { field: 'notice_lead_days', name: t('pomace.spreading.lead'), align: 'right' },
@@ -158,7 +158,7 @@ function Policy({ canWrite, onSaved }) {
           onClose={() => setAdding(false)}
           onSaved={async (ruleSet) => {
             setAdding(false)
-            notify.success(t('pomace.policy.version.saved', { name: ruleSet.name, date: ruleSet.valid_from }))
+            notify.success(t('pomace.policy.version.saved', { name: ruleSet.name, date: formatDate(ruleSet.valid_from) }))
             try {
               const sets = await apiFetch(SPREADING.ruleSets)
               if (mounted.current) setRuleSets(sets)

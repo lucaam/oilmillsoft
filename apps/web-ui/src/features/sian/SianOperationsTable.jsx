@@ -1,7 +1,7 @@
 import { useTranslation } from 'react-i18next'
 import { Button, Group, Stack, Text, Tooltip } from '@mantine/core'
 import { IconEye, IconListSearch } from '@tabler/icons-react'
-import { formatPercent } from '../../lib/format'
+import { formatDate, formatPercent } from '../../lib/format'
 import { StatusBadge } from '../../ui'
 import { ChecksHealth } from './SianChecks'
 import ServerTable from './ServerTable'
@@ -40,7 +40,7 @@ export function DueBadge({ line }) {
   const badge = (
     <StatusBadge tone={DUE_TONES[line.due_state] ?? 'neutral'} variant={line.due_state === 'ok' ? 'outline' : 'light'}
       data-due-state={line.due_state} data-test-subj="sian-due-badge">
-      {line.due_date}
+      {formatDate(line.due_date)}
     </StatusBadge>
   )
   // an exported line is due (soon or overdue) until its file is uploaded
@@ -78,8 +78,8 @@ export default function SianOperationsTable({
   const { t } = useTranslation()
 
   const columns = [
-    { field: 'due_date', name: t('sian.columns.due'), sortable: true, width: '8.5rem', render: (_value, line) => <DueBadge line={line} /> },
-    { field: 'operation_date', name: t('sian.columns.date'), sortable: true, width: '7.5rem' },
+    { field: 'due_date', name: t('sian.columns.due'), sortable: true, width: '6.5rem', render: (_value, line) => <DueBadge line={line} /> },
+    { field: 'operation_date', name: t('sian.columns.date'), sortable: true, width: '6rem', render: (day) => formatDate(day) },
     {
       field: 'code', name: t('sian.columns.code'),
       render: (_code, line) => (

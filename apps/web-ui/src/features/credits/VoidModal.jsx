@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Group, Radio, Stack, Text, TextInput } from '@mantine/core'
 import { useTranslation } from 'react-i18next'
-import { millToday } from '../../lib/format'
+import { formatDate, millToday } from '../../lib/format'
 import { DateField, ErrorAlert, ReasonModal } from '../../ui'
 import { VOID_KINDS, VOID_REASON_MIN } from './creditsApi'
 
@@ -24,7 +24,7 @@ export default function VoidModal({ title, description, confirmText, minDate = '
   const invalid = () => {
     if (!kind) return t('credits.void.kind_required')
     if (fiscal && (!number.trim() || !date)) return t('credits.void.corrective_required')
-    if (fiscal && minDate && date < minDate) return t('credits.void.corrective_too_early', { date: minDate })
+    if (fiscal && minDate && date < minDate) return t('credits.void.corrective_too_early', { date: formatDate(minDate) })
     return ''
   }
 
