@@ -4,7 +4,6 @@ commercial documents of the RT and the policy section. The invoices on a member'
 are only for ``cooperative.settlement``.
 """
 
-from datetime import date
 
 from django.db.models import CharField, F, OuterRef, Q, Subquery, Value
 from django.db.models.functions import Cast, Concat
@@ -42,7 +41,7 @@ from ..services.einvoicing.common import (
     sees_member_invoices,
 )
 from .archive import ProtectedFileView, no_store
-from .common import int_param, paginate_rows, request_body
+from .common import date_param, int_param, paginate_rows, request_body
 from .credits import document_brief
 from .policy_sections import section_view
 
@@ -56,16 +55,6 @@ LIST_STATUSES = {code for code, _label in EInvoice.STATUS_CHOICES}
 
 def _error(exc):
     return Response(exc.as_dict(), status=exc.status)
-
-
-def _date_param(request, name):
-    value = request.query_params.get(name)
-    if value in (None, ""):
-        return None
-    try:
-        return date.fromisoformat(value)
-    except ValueError:
-        raise EInvoiceError(400, "invalid_date", "Data non valida (AAAA-MM-GG).", field=name) from None
 
 
 # --- payloads -----------------------------------------------------------------------------------
@@ -337,7 +326,7 @@ class EInvoicesView(APIView):
                 search_number=Concat(F("series__code"), Value("/"), Cast("number", CharField()), output_field=CharField()),
             ).filter(Q(search_number__icontains=term) | Q(customer__customer_number__icontains=term)
                      | Q(customer__full_name__icontains=term))
-        date_from, date_to = _date_param(request, "date_from"), _date_param(request, "date_to")
+        date_from, date_to = date_param(request, "date_from"), date_param(request, "date_to")
         if date_from:
             queryset = queryset.filter(issued_on__gte=date_from)
         if date_to:
@@ -587,7 +576,7 @@ class CodeTablesView(APIView):
     permission_classes = [roles_required(*STAFF)]
 
     def get(self, request):
-        day = _date_param(request, "date") or timezone.localdate()
+        day = date_param(request, "date") or timezone.localdate()
         schema, spec = tables.schema_for(day)
         regimes = []
         for code in sorted(set(FiscalRegimeCode.objects.values_list("code", flat=True))):

@@ -1,5 +1,6 @@
 import json
 import logging
+from datetime import date
 
 from django.contrib.auth import get_user_model
 from django.db import DatabaseError, connection
@@ -64,6 +65,17 @@ def id_param(request, name):
     if value is None:
         raise DomainError(400, "invalid_parameter", f"{name}: un id.", field=name)
     return value
+
+
+def date_param(request, name):
+    """An ISO date query parameter; None when missing or empty, else 400 ``invalid_date``."""
+    value = request.query_params.get(name)
+    if value in (None, ""):
+        return None
+    try:
+        return date.fromisoformat(value)
+    except ValueError:
+        raise DomainError(400, "invalid_date", "Data non valida (AAAA-MM-GG).", field=name) from None
 
 
 def paginate(view, request, queryset, serialize):
@@ -190,14 +202,15 @@ def home(request):
     )
 
 
-def form_body(request, json_fields=frozenset()) -> dict:
-    """A JSON object, or a multipart form's values without its ``file`` and with ``json_fields`` decoded; else {}."""
+def form_body(request, json_fields=frozenset(), skip=frozenset({"file"})) -> dict:
+    """A JSON object, or a multipart form's values without the ``skip`` ones (the files) and with ``json_fields``
+    decoded; else {}."""
     data = request.data
     if not hasattr(data, "getlist"):
         return data if isinstance(data, dict) else {}
     body = {}
     for key in data.keys():
-        if key == "file":
+        if key in skip:
             continue
         value = data.get(key)
         if key in json_fields and isinstance(value, str):

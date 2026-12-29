@@ -2,7 +2,6 @@
 the report and the policy section. Movements and sales are reversed or voided, never edited.
 """
 
-from datetime import date
 
 from django.db.models import Prefetch, Q
 from django.urls import path
@@ -25,7 +24,7 @@ from ..permissions import ADMINS, STAFF, policy_roles, roles_required
 from ..services import byproducts, pricing
 from ..services.byproducts import ByProductError, weight_text
 from ..services.common import iso, quantize, text, username
-from .common import flag, int_param, paginate_rows, request_body
+from .common import date_param, flag, int_param, paginate_rows, request_body
 from .credits import document_brief
 from .policy_sections import section_view
 
@@ -33,16 +32,6 @@ BM = ByProductMovement
 # what @idempotent keeps of a successful body: ids, kinds, units, kg, amounts and codes
 MOVEMENT_PROJECTION = ("id", "product_id", "kind", "direction", "units", "kg", "reverses_id", "sale_id")
 SALE_PROJECTION = ("id", "customer_id", "amount", "method", "sold_on", "fiscal_document_id", "voided_at", "warnings")
-
-
-def _date_param(request, name):
-    value = request.query_params.get(name)
-    if value in (None, ""):
-        return None
-    try:
-        return date.fromisoformat(value)
-    except ValueError:
-        raise ByProductError(400, "invalid_date", "Data non valida (AAAA-MM-GG).", field=name) from None
 
 
 # --- payloads -----------------------------------------------------------------------------------
@@ -254,7 +243,7 @@ class PriceView(APIView):
             customer = Customer.objects.filter(pk=customer_id).first()
             if customer is None:
                 raise ByProductError(400, "invalid_customer", "Cliente non trovato.", field="customer_id")
-        day = _date_param(request, "date") or timezone.localdate()
+        day = date_param(request, "date") or timezone.localdate()
         units = request.query_params.get("units")
         units = byproducts.parse_units(units) if units not in (None, "") else None
         price = byproducts.quote(product, customer, day)
@@ -283,7 +272,7 @@ class SalesView(APIView):
 
     def get(self, request):
         queryset = _sales_queryset()
-        date_from, date_to = _date_param(request, "date_from"), _date_param(request, "date_to")
+        date_from, date_to = date_param(request, "date_from"), date_param(request, "date_to")
         if date_from:
             queryset = queryset.filter(sold_on__gte=date_from)
         if date_to:
@@ -344,7 +333,7 @@ class ReportView(APIView):
     permission_classes = [roles_required(*STAFF)]
 
     def get(self, request):
-        start, end = byproducts.report_bounds(_date_param(request, "date_from"), _date_param(request, "date_to"))
+        start, end = byproducts.report_bounds(date_param(request, "date_from"), date_param(request, "date_to"))
         data = byproducts.sales_report(start, end, group=request.query_params.get("group") or "month",
                                        kind=request.query_params.get("kind") or ByProduct.KIND_NOCCIOLINO)
         return Response(data)
