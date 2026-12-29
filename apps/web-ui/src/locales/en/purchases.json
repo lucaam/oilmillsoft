@@ -266,7 +266,9 @@
       "void_failed": "Intake not voided",
       "record": "Record intake",
       "recorded": "Intake #{{id}} recorded",
-      "record_failed": "Intake not recorded"
+      "record_failed": "Intake not recorded",
+      "not_valued_contribution": "A member's contribution is valued and paid by the Cooperative's settlement.",
+      "not_valued_own_harvest": "The mill's own olives are neither valued nor paid."
     },
     "partite": {
       "own_title": "Active own partite",
@@ -621,7 +623,7 @@
       "intake_in_partita": "The olives are in a queued partita: take them out of the partita first.",
       "intake_in_use": "The olives are already milled (B3): the intake cannot be voided.",
       "intake_paid": "The intake has payments: void the payments first.",
-      "intake_invoiced": "The intake is in an invoice or self-invoice.",
+      "intake_invoiced": "The intake is in an invoice, a self-invoice or a supplier's document: void them first.",
       "intake_voided": "The intake is voided.",
       "intake_not_priced": "Value the intake first.",
       "intake_not_approved": "Only an intake with an approved price is paid or self-invoiced.",
@@ -684,7 +686,8 @@
       "invalid_date": "Invalid date.",
       "permission_denied": "The members' settlements are paid from the Cooperative (administrators).",
       "sale_paid": "The sale has payments allocated to it: remove the allocations first.",
-      "member_settlement_admins_only": "The members' settlements are paid from the Cooperative (administrators)."
+      "member_settlement_admins_only": "The members' settlements are paid from the Cooperative (administrators).",
+      "intake_not_purchase": "Only the olives bought are valued and paid."
     },
     "warnings": {
       "generic": "Warning ({{code}})",

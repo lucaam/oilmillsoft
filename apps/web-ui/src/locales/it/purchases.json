@@ -266,7 +266,9 @@
       "void_failed": "Assunzione non stornata",
       "record": "Registra assunzione",
       "recorded": "Assunzione #{{id}} registrata",
-      "record_failed": "Assunzione non registrata"
+      "record_failed": "Assunzione non registrata",
+      "not_valued_contribution": "Il conferimento del socio si valorizza e si paga con la liquidazione della Cooperativa.",
+      "not_valued_own_harvest": "Le olive proprie non si valorizzano né si pagano."
     },
     "partite": {
       "own_title": "Partite conto proprio attive",
@@ -621,7 +623,7 @@
       "intake_in_partita": "Le olive sono in una partita in coda: toglile dalla partita prima.",
       "intake_in_use": "Le olive sono già state molite (B3): l'assunzione non si storna.",
       "intake_paid": "L'assunzione ha pagamenti: storna prima i pagamenti.",
-      "intake_invoiced": "L'assunzione è in una fattura o autofattura.",
+      "intake_invoiced": "L'assunzione è in una fattura, un'autofattura o un documento del fornitore: annullali prima.",
       "intake_voided": "L'assunzione è stornata.",
       "intake_not_priced": "Valorizza prima l'assunzione.",
       "intake_not_approved": "Si paga o si autofattura un'assunzione con il prezzo approvato.",
@@ -684,7 +686,8 @@
       "invalid_date": "Data non valida.",
       "permission_denied": "Le liquidazioni dei soci si pagano dalla Cooperativa (amministratori).",
       "sale_paid": "La vendita ha incassi imputati: togli prima le imputazioni.",
-      "member_settlement_admins_only": "Le liquidazioni dei soci si pagano dalla Cooperativa (amministratori)."
+      "member_settlement_admins_only": "Le liquidazioni dei soci si pagano dalla Cooperativa (amministratori).",
+      "intake_not_purchase": "Si valorizzano e si pagano solo le olive acquistate."
     },
     "warnings": {
       "generic": "Avviso ({{code}})",

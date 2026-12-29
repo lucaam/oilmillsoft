@@ -166,6 +166,38 @@ describe('IntakesTab', () => {
   })
 })
 
+describe('the intakes that are not purchases', () => {
+  it.each([
+    ['contribution', 'Il conferimento del socio si valorizza e si paga con la liquidazione della Cooperativa.'],
+    ['own_harvest', 'Le olive proprie non si valorizzano né si pagano.'],
+  ])('offers neither the valuation nor the approval of an intake %s, never paid twice', async (kind, note) => {
+    server([['/purchases/contracts/', page([])],
+      ['/purchases/intakes/', page([intake({ kind, supplier: kind === 'own_harvest' ? null : SUPPLIER, price_status: 'priced', unit_price: '0.8000', amount: '1000.00' })])]])
+    wrap(<IntakesTab user={admin} />)
+    fireEvent.click(await screen.findByTestId('intake-open-11'))
+    const flyout = await screen.findByTestId('intake-flyout')
+    expect(within(flyout).getByTestId('intake-not-valued')).toHaveTextContent(note)
+    expect(within(flyout).queryByTestId('intake-price')).toBeNull()
+    expect(within(flyout).queryByTestId('intake-unit-price')).toBeNull()
+    expect(within(flyout).queryByTestId('intake-approve')).toBeNull()
+    expect(within(flyout).getByTestId('intake-void')).toBeInTheDocument()
+  })
+
+  it('values and approves the olives bought, and names the refusal of any other', async () => {
+    server([['/purchases/contracts/', page([])], ['/purchases/intakes/', page([intake({ price_status: 'priced', unit_price: '0.8000', amount: '1000.00' })])]])
+    wrap(<IntakesTab user={admin} />)
+    fireEvent.click(await screen.findByTestId('intake-open-11'))
+    const flyout = await screen.findByTestId('intake-flyout')
+    expect(within(flyout).getByTestId('intake-price')).toBeInTheDocument()
+    expect(within(flyout).getByTestId('intake-approve')).toBeInTheDocument()
+    expect(within(flyout).queryByTestId('intake-not-valued')).toBeNull()
+    const { ApiError } = await import('../../../lib/api')
+    const { errorText } = await import('../purchasesApi')
+    expect(errorText(new ApiError('x', 409, { code: 'intake_not_purchase', intake_id: 11, kind: 'contribution', detail: 'x' }), 'purchases.intakes.price_failed'))
+      .toBe('Si valorizzano e si pagano solo le olive acquistate.')
+  })
+})
+
 describe('ContractsTab', () => {
   it('sends only the changed fields of a contract, and reads the voided ones on request', async () => {
     const { writes, reads } = server([
