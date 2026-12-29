@@ -113,6 +113,7 @@ dispositivo ──https──► caddy :443 ──http──► web (nginx :80) 
   - l'app mostra "Nuova versione disponibile" con il pulsante "Aggiorna";
   - `SKIP_WAITING` parte solo su conferma e **con l'outbox ferma** (nessun invio in corso; le operazioni in attesa restano in IndexedDB e ripartono dopo il reload);
   - controllo degli aggiornamenti al `visibilitychange` e ogni 60 minuti, perché i tablet restano aperti tutto il giorno.
+- **Ripristino**: reload automatico al primo chunk che non carica, poi "Ripara l'app" nel `RootErrorBoundary` (§10, decisioni del 2026-12-29).
 - **Sviluppo**: `devOptions.enabled` per provare manifest e push su `localhost`, ma senza fallback di navigazione (§3, TREK). La vecchia `serviceWorkerRegistration.js`, che cancellava i worker in sviluppo, si toglie.
 
 ### 4.4 Installazione (`src/pwa/install.js`, `src/features/pwa/`)
@@ -287,10 +288,17 @@ Percorsi della build: il service worker è `/sw.js`, il manifest `/manifest.webm
 ### Decisioni prese il 2026-12-29 (best practice, da confermare a fine lavoro)
 - **Nessun interruttore generale per i push operativi.** I push sono già opt-in per dispositivo ("Attiva") e per preferenza, e si spengono tutti insieme togliendo le chiavi VAPID o con `OILMILL_OUTBOUND_MESSAGES_ENABLED=false`. Un interruttore in più vorrebbe una migrazione senza un caso d'uso. Quello degli eventi d'ufficio esiste perché quei push sono nati spenti.
 - **Invece dell'invito automatico nella vista tablet, "Installa app" nel tastierino delle viste a schermo intero.** Il muletto atterra su `/tablet_customers`, che non ha il menu utente: l'azione ora è raggiungibile lì, con la stessa logica del menu utente (istruzioni su iOS). Resta valida la regola "nessun banner automatico".
-- **Niente "Ripara l'app".** Il guasto visto in TREK (la precache che salva l'HTML della SPA al posto di un file di build) qui non può nascere: nginx risponde 404 su `/assets/`, `/icons/` e `/sw.js` mancanti, senza fallback alla SPA, e con un 404 Workbox annulla l'installazione del nuovo worker invece di salvarlo. Se un proxy davanti a nginx cambiasse questo comportamento, va rivista.
+- **"Ripara l'app": fatto il 2026-12-29** (`src/pwa/repair.js`, sul modello di TREK, `client/src/utils/serviceWorkerShell.ts`, e di Vite, "Load Error Handling"). La decisione precedente ("non serve") guardava solo al guasto di TREK, la precache che salva l'HTML della SPA al posto di un file di build, che con il nostro nginx non nasce. Resta però il chunk che non carica: una pagina aperta prima di un deploy, o una copia rovinata nella precache del dispositivo.
+  - Al primo `vite:preloadError` della sessione la pagina si ricarica da sola. Una guardia in `sessionStorage` (`oilmill-pwa-chunk-reload`, solo l'ora) ferma i cicli: un secondo errore entro 10 s arriva ai boundary.
+  - Il boundary della pagina passa al `RootErrorBoundary` solo questi errori, cioè i chunk che non caricano nemmeno dopo il reload automatico. Gli errori di una pagina restano nel suo boundary.
+  - Il `RootErrorBoundary` mostra "Ripara l'app" (`root-error-repair`), azione secondaria accanto a "Ricarica la pagina", solo se il dispositivo ha un service worker o una cache `workbox-precache-*` e se `/healthz` risponde entro 3 s. Offline il pulsante non c'è: la precache è l'unico modo di avviare l'app.
+  - Il clic cancella solo le cache `workbox-precache-*` (la cache del branding resta), annulla le registrazioni del service worker dell'origine e ricarica. La navigazione va al server, e l'app registra un worker nuovo. IndexedDB resta: outbox con le operazioni in attesa e cache di lettura.
+  - Con la registrazione se ne va anche la sottoscrizione push del dispositivo. Il server cancella la riga al primo 404/410, e l'utente riattiva le notifiche dalla scheda, come in TREK.
+  - Un bundle principale rovinato non arriva a nessun boundary: senza il JavaScript dell'app la pagina resta bianca. Lì resta l'aggiornamento del worker al deploy successivo: il browser lo cerca alle navigazioni, e il worker nuovo si attiva quando tutte le finestre dell'app sono chiuse.
 
 ## 11. Fonti
-- TREK: <https://github.com/mauriceboe/TREK>: `client/vite.config.js`, `client/public/sw-push.js`, `client/src/push/webPush.ts`, `client/src/mobile/components/MPushPrompt.tsx`.
+- TREK: <https://github.com/mauriceboe/TREK>: `client/vite.config.js`, `client/public/sw-push.js`, `client/src/push/webPush.ts`, `client/src/mobile/components/MPushPrompt.tsx`, `client/src/utils/serviceWorkerShell.ts`.
+- Vite, Load Error Handling (`vite:preloadError`): <https://vite.dev/guide/build#load-error-handling>.
 - vite-plugin-pwa: <https://vite-pwa-org.netlify.app/guide/inject-manifest>, <https://vite-pwa-org.netlify.app/guide/prompt-for-update>.
 - Workbox: <https://developer.chrome.com/docs/workbox/>.
 - Web Push, RFC 8030 (TTL, Urgency, Topic) e RFC 8292 (VAPID): <https://www.rfc-editor.org/rfc/rfc8030>, <https://www.rfc-editor.org/rfc/rfc8292>.

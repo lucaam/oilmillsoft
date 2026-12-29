@@ -3,6 +3,7 @@ import { Button, Center, Stack, Text, Title } from '@mantine/core'
 import { IconRefresh } from '@tabler/icons-react'
 import Leaf from '../ui/Leaf'
 import i18n from '../i18n'
+import { isChunkLoadFailure } from '../pwa/repair'
 
 // Unattended screens (public TV queue, kiosk pages) reload themselves after a
 // render crash so they recover without someone touching the device.
@@ -48,6 +49,9 @@ export default class ErrorBoundary extends React.Component {
   render() {
     const { error, secondsLeft } = this.state
     if (!error) return this.props.children
+    // a page that does not load even after the automatic reload: the app shell is what failed,
+    // and the root boundary can download it again (pwa/repair)
+    if (isChunkLoadFailure(error)) throw error
 
     return (
       <Center mih="100vh" p="md">
