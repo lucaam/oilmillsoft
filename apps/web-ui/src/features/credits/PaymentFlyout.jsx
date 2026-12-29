@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Button, Divider, Group, NativeSelect, Radio, Select, Skeleton, Stack, Text, TextInput, Textarea, Title } from '@mantine/core'
+import { Button, Divider, Group, NativeSelect, Radio, Select, Skeleton, Stack, Text, TextInput, Textarea, Title, Tooltip } from '@mantine/core'
 import { useTranslation } from 'react-i18next'
 import { ApiError, apiFetch } from '../../lib/api'
 import { formatDateTime, formatEuro, millToday } from '../../lib/format'
@@ -16,6 +16,7 @@ import {
   newIdempotencyKey,
   parseAmount,
   sumAmounts,
+  warningText,
 } from './creditsApi'
 
 // Record a payment: amount, method, date, reference, the allocation (automatic or per partita) and
@@ -325,14 +326,14 @@ export default function PaymentFlyout({ customer, presetCreditId = null, presetT
           {confirmation && (
             <Notice tone="warning" title={t('credits.payment.confirm_title')} data-test-subj="payment-confirm-callout">
               <Stack gap="xs">
-                {confirmation.map((warning) => (
-                  <Text key={warning.code} size="sm">
-                    {t(`credits.warnings.${warning.code}`, {
-                      total: formatEuro(warning.total), limit: formatEuro(warning.limit), from: dayText(warning.window_from), to: dayText(warning.window_to),
-                      defaultValue: warning.code,
-                    })}
-                  </Text>
-                ))}
+                {confirmation.map((warning) => {
+                  const text = warningText(t, warning, {
+                    total: formatEuro(warning.total), limit: formatEuro(warning.limit), from: dayText(warning.window_from), to: dayText(warning.window_to),
+                  })
+                  return text
+                    ? <Text key={warning.code} size="sm">{text}</Text>
+                    : <Tooltip key={warning.code} label={warning.code}><Text size="sm" tabIndex={0}>{t('credits.warning_other')}</Text></Tooltip>
+                })}
                 <Text size="sm">{t('credits.payment.confirm_note')}</Text>
                 <Group>
                   <OnlineOnly>

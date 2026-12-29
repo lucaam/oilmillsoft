@@ -72,6 +72,16 @@ describe('ComplianceBadges', () => {
     rerender(wrap(<ComplianceBadges compliance={[]} user={OFFICE} context="weighing" />))
     expect(container.querySelector('[data-test-subj^="compliance-badge-"]')).toBeNull()
   })
+
+  it('reads a code it does not know as a generic warning, the code only in the tooltip', async () => {
+    renderUi(wrap(<ComplianceBadges compliance={[{ code: 'NEW_SERVER_CODE', severity: 'warning' }]} user={OFFICE} context="queue" />))
+    const badge = screen.getByTestId('compliance-badge-NEW_SERVER_CODE')
+    expect(badge).toHaveTextContent('Avviso di conformità')
+    expect(badge).not.toHaveTextContent('NEW_SERVER_CODE')
+    // the tooltip's target is the focusable span around the badge
+    fireEvent.mouseEnter(badge.parentElement)
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('NEW_SERVER_CODE')
+  })
 })
 
 describe('useMillingStartGuard', () => {

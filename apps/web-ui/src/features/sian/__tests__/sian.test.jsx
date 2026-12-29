@@ -106,7 +106,9 @@ describe('SianPolicyPanel', () => {
     expect(screen.queryByTestId('policy-sian-check-code_valid')).toBeNull()
     expect(screen.getByTestId('policy-sian-check-chronological_order')).toHaveValue('block')
     expect(screen.getByTestId('policy-sian-check-document_required')).toHaveTextContent('Predefinito: Secondo il codice')
-    expect(screen.getByTestId('policy-sian-adapter')).toHaveTextContent('Provvisorio')
+    // the export format by its name, never its code
+    expect(screen.getByTestId('policy-sian-adapter')).toHaveTextContent('CSV per la revisione e l\'inserimento a mano · Provvisorio')
+    expect(screen.getByTestId('policy-sian-adapter')).not.toHaveTextContent('provisional_csv_v0')
     expect(screen.getByTestId('policy-sian-save')).toBeDisabled()
     fireEvent.change(screen.getByTestId('policy-sian-roles'), { target: { value: 'staff' } })
     fireEvent.click(screen.getByTestId('policy-sian-four-eyes'))

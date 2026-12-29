@@ -362,6 +362,7 @@
       "version_mismatch": "La pesata è cambiata nel frattempo: ricarica e riprova.",
       "invalid_filters": "Filtri non validi.",
       "fascicolo_no_sale": "Molenda non consentita: il produttore non ha il fascicolo aziendale. Registra la consegna in denaro o aggiorna il profilo."
-    }
+    },
+    "code_other": "Avviso di conformità"
   }
 }

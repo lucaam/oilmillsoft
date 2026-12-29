@@ -362,6 +362,7 @@
       "version_mismatch": "The weighing changed meanwhile: reload and try again.",
       "invalid_filters": "Invalid filters.",
       "fascicolo_no_sale": "Molenda not allowed: the producer has no farm file. Record the delivery in cash or update the profile."
-    }
+    },
+    "code_other": "Compliance warning"
   }
 }

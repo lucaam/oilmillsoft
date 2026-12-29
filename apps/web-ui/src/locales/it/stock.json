@@ -31,7 +31,13 @@
       "own_milling_load": "Carico da molitura conto proprio",
       "purchase_load": "Carico da acquisto di olio",
       "sold_to_mill_unload": "Scarico per olio ceduto al frantoio",
-      "sale_unload": "Scarico per vendita di sfuso"
+      "sale_unload": "Scarico per vendita di sfuso",
+      "customer_return_load": "Carico per reso di un acquirente",
+      "other_use_unload": "Scarico per altri usi interni",
+      "self_use_unload": "Scarico per autoconsumo",
+      "site_transfer_out": "Trasferimento ad altro stabilimento",
+      "supplier_return_unload": "Scarico per reso al fornitore",
+      "surplus": "Eccedenza di inventario"
     },
     "source_action": {
       "change_destination": "Si corregge cambiando la destinazione dalla card della partita",

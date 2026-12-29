@@ -180,7 +180,7 @@
       "vat_title": "IVA del listino",
       "vat_help": "Con i prezzi del listino IVA esclusa, crediti e incassi usano il lordo con l'aliquota di ogni voce.",
       "default_vat_rate": "Aliquota di default {{rate}} % dal {{date}} ({{source}}), da confermare col commercialista.",
-      "no_default_vat_rate": "Nessuna aliquota di default in vigore: i prezzi IVA esclusa richiedono la soglia DEFAULT_VAT_RATE."
+      "no_default_vat_rate": "Nessuna aliquota di default in vigore: i prezzi IVA esclusa richiedono la soglia «Aliquota IVA di default»."
     },
     "terms": {
       "title": "Termini di pagamento e regime IVA",
@@ -487,6 +487,7 @@
       "too_much": "Al massimo {{available}}: quanto resta da collegare del documento.",
       "load_failed": "Impossibile leggere i documenti del cliente.",
       "failed": "Impossibile collegare il documento."
-    }
+    },
+    "warning_other": "Avviso da verificare"
   }
 }

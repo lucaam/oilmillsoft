@@ -81,6 +81,26 @@ describe('CreditsPage', () => {
     expect(creditReads()[0].query.get('status')).toBe('with_residual')
   })
 
+  it('says every warning of a row in words, a code it does not know as a generic warning with the code in its tooltip', async () => {
+    const warnings = [
+      { code: 'PAYMENT_WITHOUT_DOCUMENT', count: 2 },
+      { code: 'COMPLIANCE_PROFILE_MISSING', severity: 'info' },
+      { code: 'FASCICOLO_TO_RECONFIRM', severity: 'warning' },
+      { code: 'NEW_SERVER_CODE', severity: 'warning' },
+    ]
+    server({ rows: [{ ...rossi, warnings }, bianchi] })
+    renderPage()
+    const row = await screen.findByTestId('credits-row-7')
+    expect(within(row).getByTestId('credits-warning-PAYMENT_WITHOUT_DOCUMENT')).toHaveTextContent('Senza documento (2)')
+    expect(within(row).getByTestId('credits-warning-COMPLIANCE_PROFILE_MISSING')).toHaveTextContent('Profilo da completare')
+    expect(within(row).getByTestId('credits-warning-FASCICOLO_TO_RECONFIRM')).toHaveTextContent('Fascicolo da riconfermare')
+    const unknown = within(row).getByTestId('credits-warning-NEW_SERVER_CODE')
+    expect(unknown).toHaveTextContent('Avviso da verificare')
+    expect(row).not.toHaveTextContent(/[A-Z]{2,}_[A-Z_]+/)
+    fireEvent.mouseEnter(unknown)
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('NEW_SERVER_CODE')
+  })
+
   it('asks the server for the chosen status and shows only what it returns', async () => {
     server()
     renderPage()

@@ -3,6 +3,7 @@ import { Anchor, Box, Button, Group, Loader, NativeSelect, Progress, SimpleGrid,
 import { IconRefresh } from '@tabler/icons-react'
 import { useTranslation } from 'react-i18next'
 import { can } from '../../capabilities'
+import i18n from '../../i18n'
 import { apiFetch } from '../../lib/api'
 import { formatDateTime, formatKg, formatPercent, millToday } from '../../lib/format'
 import undoStore from '../../lib/undoStore'
@@ -21,6 +22,7 @@ import {
   complianceErrorText,
   decimalOrNull,
   progressOf,
+  warningHelp,
 } from './complianceModel'
 
 const FIELDS = ['oil_destination', 'fascicolo_status', 'fascicolo_checked_on', 'external_oil_kg', 'forecast_yield_percent', 'cuaa', 'notes']
@@ -129,9 +131,7 @@ export default function CustomerCompliancePanel({ customer, user, onChanged, cam
       const warnings = body.warnings || []
       const options = { 'data-test-subj': 'compliance-saved' }
       if (warnings.length) {
-        notify.warning(t('compliance.panel.saved_with_warnings'), warnings.map((warning) => t(`compliance.warnings.${warning.code}_help`, {
-          yield: formatPercent(warning.yield_percent, 2), history: formatPercent(warning.history_yield_percent, 2), defaultValue: warning.code,
-        })).join(' '), options)
+        notify.warning(t('compliance.panel.saved_with_warnings'), warnings.map((warning) => warningHelp(t, warning)).join(' '), options)
       } else {
         notify.success(t('compliance.panel.saved'), null, options)
       }
@@ -154,12 +154,9 @@ export default function CustomerCompliancePanel({ customer, user, onChanged, cam
       title: codeLabel(t, code),
       description: codeHelp(t, code, formatKg) || codeLabel(t, code),
     })),
-    ...(evaluation.warnings || []).map((warning) => ({
-      title: t(`compliance.warnings.${warning.code}`, { defaultValue: warning.code }),
-      description: t(`compliance.warnings.${warning.code}_help`, {
-        yield: formatPercent(warning.yield_percent, 2), history: formatPercent(warning.history_yield_percent, 2), defaultValue: '',
-      }),
-    })),
+    ...(evaluation.warnings || []).map((warning) => (i18n.exists(`compliance.warnings.${warning.code}`)
+      ? { title: t(`compliance.warnings.${warning.code}`), description: warningHelp(t, warning) }
+      : { title: t('compliance.code_other'), description: warning.code })),
     ...(data.sources || []).map((source) => ({
       title: t('compliance.panel.source', { code: t(`compliance.thresholds.codes.${source.code}`, { defaultValue: source.code }) }),
       description: (
