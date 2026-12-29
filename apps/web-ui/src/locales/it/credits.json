@@ -305,7 +305,9 @@
         "electronic": "elettronico {{amount}}",
         "not_collected": "non riscosso {{amount}}"
       },
-      "load_more": "Mostra altri ({{shown}} di {{total}})"
+      "load_more": "Mostra altri ({{shown}} di {{total}})",
+      "counter_void": "Annulla dal banco",
+      "counter_void_help": "Il documento è di una vendita al banco: annullo e reso si registrano dal Banco, che riprende anche la merce."
     },
     "page": {
       "description": "Crediti delle partite, incassi e documenti fiscali.",

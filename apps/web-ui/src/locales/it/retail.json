@@ -12,7 +12,6 @@
       "confirmed": "Vendite confermate",
       "without_document": "Senza documento",
       "total": "Totale",
-      "register": "Registratore {{serial}}: {{documents}} documenti, netto {{total}}",
       "form_title": "Chiusura giornaliera (Z)",
       "form_help": "I totali stampati dalla chiusura del registratore.",
       "z_number": "Numero della chiusura",
@@ -39,7 +38,11 @@
       "restock_body": "Le confezioni escono dalla quarantena e tornano in vendita.",
       "quarantine_title": "Resi in quarantena",
       "quarantine_help": "Le confezioni rese dai consumatori, fuori dalla giacenza vendibile.",
-      "quarantine_empty": "Nessun reso in quarantena."
+      "quarantine_empty": "Nessun reso in quarantena.",
+      "register_one": "Registratore {{serial}}: {{count}} documento, netto {{total}}",
+      "register_other": "Registratore {{serial}}: {{count}} documenti, netto {{total}}",
+      "unsplit": "{{amount}} da documenti senza ripartizione: nella chiusura possono stare in contanti, elettronico o non riscosso.",
+      "unsplit_short": "{{amount}} senza ripartizione"
     },
     "reason": "Motivo",
     "reason_invalid": "Da 10 a 200 caratteri.",

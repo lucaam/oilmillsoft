@@ -217,6 +217,87 @@ test('WH-R-5: bulk oil is never sold to a consumer and the rules of the counter 
 
 // measured until it holds (as responsive.spec.js): a layout switch can replace the element; the cart's
 // buttons sit below the catalogue on a tablet, scrolled to first
+test('WH-R-6: the document of a counter sale is voided and returned at the counter, never from the fiscal documents', async ({ page }) => {
+  const office = await apiAs('office')
+  let sale
+  try {
+    sale = await sold(office, lot, 1)
+  } finally {
+    await office.dispose()
+  }
+  const admin = await apiAs('admin')
+  try {
+    const refused = await admin.post('/api/v1/rt-documents/', { rt_document_kind: 'void', rt_serial: SERIAL, number: nextNumber(), issued_on: millDay(),
+      amount_cash: sale.total_amount, rt_original_id: sale.fiscal_document.id })
+    expect(refused.status(), await refused.text()).toBe(409)
+    expect(await refused.json()).toMatchObject({ code: 'use_source_action', retail_sale_id: sale.id, action: 'void_retail_sale' })
+  } finally {
+    await admin.dispose()
+  }
+  await loginAs(page, 'admin')
+  await page.goto('/einvoices')
+  await page.locator('[data-test-subj="einvoice-rt-open"]').click()
+  const rt = page.locator('[data-test-subj="einvoice-rt"]')
+  await rt.locator('[data-test-subj="einvoice-rt-kind-void"]').click()
+  await rt.locator('[data-test-subj="einvoice-rt-original"]').fill(sale.fiscal_document.number)
+  const option = page.getByRole('listbox').getByRole('option', { name: new RegExp(`${sale.fiscal_document.number}.*${SERIAL}`) })
+  await expect(option).toContainText(/vendita al banco|counter sale/)
+  await expect(option).toHaveAttribute('data-combobox-disabled', 'true')
+  await rt.locator('[data-test-subj="einvoice-rt-counter-open"]').click()
+  await expect(page).toHaveURL(/\/retail\?tab=sales/)
+  await expect(page.locator(`[data-test-subj="retail-sale-row-${sale.id}"]`)).toBeVisible()
+
+  // the fiscal documents send its void to the counter too
+  await page.goto('/credits')
+  await page.locator('[data-test-subj="credits-tab-documents"]').click()
+  await page.locator('[data-test-subj="fiscal-filter-search"]').fill(sale.fiscal_document.number)
+  const row = page.locator(`[data-test-subj="fiscal-row-${sale.fiscal_document.id}"]`)
+  await expect(row.locator('[data-test-subj="fiscal-void"]')).toHaveCount(0)
+  await row.locator('[data-test-subj="fiscal-counter-void"]').click()
+  await expect(page).toHaveURL(new RegExp(`/retail\\?tab=sales&date=${sale.fiscal_document.issued_on}`))
+  await expect(page.locator(`[data-test-subj="retail-sale-row-${sale.id}"]`)).toBeVisible()
+})
+
+test('WH-R-7: a document of the register recorded without its payment split is shown on the day of the close', async ({ page }) => {
+  const office = await apiAs('office')
+  try {
+    // a commercial document of the register entered among the fiscal documents, without cash, electronic and not collected
+    await ok(await office.post('/api/v1/fiscal-documents/', { kind: 'commercial', number: nextNumber(), rt_serial: SERIAL, issued_on: millDay(), amount: '10.00' }),
+      'a document without its split')
+    const day = await ok(await office.get('/api/v1/retail/day/'), 'the counter day')
+    expect(day.registers.find((row) => row.rt_serial === SERIAL)).toMatchObject({ unsplit: '10.00' })
+  } finally {
+    await office.dispose()
+  }
+  await loginAs(page, 'office')
+  await page.goto('/retail?tab=close')
+  await expect(page.locator(`[data-test-subj="retail-register-unsplit-${SERIAL}"]`)).toContainText(/10[,.]00/)
+})
+
+test('WH-R-8: the amount of a sale not collected is an open item of the reconciliation, which opens the sales of its day', async ({ page }) => {
+  const office = await apiAs('office')
+  let sale
+  try {
+    const { sale: draft } = await ok(await office.post('/api/v1/retail/sales/', {
+      lines: [{ article_id: lot.article.id, run_id: lot.run.id, units: 1 }], amount_cash: '7.00', amount_not_collected: '5.00',
+    }), 'draft with an amount not collected')
+    sale = (await ok(await office.post(`/api/v1/retail/sales/${draft.id}/confirm/`, { rt_serial: SERIAL, number: nextNumber() }), 'confirm')).sale
+    expect(sale.amount_not_collected).toBe('5.00')
+  } finally {
+    await office.dispose()
+  }
+  await loginAs(page, 'office')
+  await page.goto('/reconciliation?tab=items')
+  await page.locator('[data-test-subj="recon-filter-code"]').selectOption('RETAIL_NOT_COLLECTED')
+  const item = page.locator('[data-test-subj^="recon-item-row-"]', { hasText: new RegExp(`no?\\. ${sale.id} (del|of)`) })
+  await expect(item).toContainText(/(Vendita al banco non riscossa|Counter sale not collected)/)
+  await expect(item).toContainText(/(non riscossi 5[,.]00|€5[,.]00 not collected)/)
+  await expect(item).not.toContainText(/12[,.]00/)
+  await item.locator('[data-test-subj="recon-action-open_retail_sale"]').click()
+  await expect(page).toHaveURL(new RegExp(`/retail\\?tab=sales&date=${sale.sold_on}`))
+  await expect(page.locator(`[data-test-subj="retail-sale-row-${sale.id}"]`)).toBeVisible()
+})
+
 async function expectTouchTarget(locator, what) {
   await locator.scrollIntoViewIfNeeded()
   await expect(locator, what).toBeInViewport()

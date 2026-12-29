@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const printed = vi.hoisted(() => [])
@@ -37,7 +37,10 @@ const LOT = {
   cold_extraction: false, first_cold_pressing: false, reversed_at: null, lines: [{ format: FORMAT, units: 120, available_units: 110 }],
   stock: [{ format: FORMAT, produced_units: 120, available_units: 110, quarantine_units: 0 }],
 }
+const ORIGINS = { default_origin_code: '2', origin_codes: ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12', '13', '14'] }
 const MILL_TANK = { id: 5, code: 'T005', sian_code: 'S5', name: 'Botte del frantoio', retired_at: null, owners: [{ customer_id: null, customer_number: null, kg: '200.00', liters: '218.34' }] }
+const LABEL_DATA = { run_id: 11, lot_code: 'L26-0012', best_before: '2028-05-20', tmc_max_acidity: null, tmc_max_peroxides: null, tmc_max_waxes: null,
+  tmc_max_k232: null, tmc_max_k270: null, analysis: null }
 const PRINT = { id: 21, printed_at: '2026-11-25T10:00:00+01:00', lot_code: 'L26-0012', article: { id: 4, code: 'EVO075' }, mode: 'full',
   template: { id: 2, code: 'STD', version: 1 }, labels: 20, units: 20, spare: 0, print_count: 1, warnings: [] }
 let requests
@@ -193,6 +196,7 @@ describe('StockTab: the lots of the mill', () => {
       'GET /finished-goods/lots/': () => page(lots),
       'GET /storage-tanks/': page([MILL_TANK]),
       'GET /packaging-formats/': page([FORMAT]),
+      'GET /admin-policy/bottling/': [200, ORIGINS],
       'GET /labels/tmc-proposal/': [200, { best_before: '2028-05-20', months: 18 }],
       'POST /finished-goods/lots/': () => {
         lots = [{ ...LOT, lot_code: 'L26-0013', id: 12 }]
@@ -219,6 +223,58 @@ describe('StockTab: the lots of the mill', () => {
     await expectToast('Lotto L26-0013 registrato.')
     expect(await screen.findByTestId('fg-lot-row-L26-0013')).toBeInTheDocument()
     expect(screen.queryByTestId('mill-lot-flyout')).toBeNull()
+  })
+
+  // the origin of a lot from a tank without a DOP/IGP certification: never one of the DOP/IGP
+  // origins, which the server gives to the lots of a DOP/IGP tank
+  const millLot = async (tank, policy, answer) => {
+    serve({
+      'GET /finished-goods/lots/': page([]), 'GET /storage-tanks/': page([tank]), 'GET /packaging-formats/': page([FORMAT]),
+      'GET /admin-policy/bottling/': [200, policy], 'GET /labels/tmc-proposal/': [200, { best_before: '2028-05-20', months: 18 }],
+      'POST /finished-goods/lots/': answer,
+    })
+    wrap(<StockTab user={office} />)
+    fireEvent.click(await screen.findByTestId('fg-lot-new'))
+    const flyout = await screen.findByTestId('mill-lot-flyout')
+    await waitFor(() => expect(within(flyout).getByTestId('mill-lot-tank').querySelectorAll('option').length).toBeGreaterThan(0))
+    fireEvent.change(within(flyout).getByTestId('mill-lot-tank'), { target: { value: '5' } })
+    fireEvent.change(within(flyout).getByTestId('mill-lot-kg'), { target: { value: '82,44' } })
+    fireEvent.change(await within(flyout).findByTestId('mill-lot-units-BOT075'), { target: { value: '120' } })
+    return flyout
+  }
+
+  it('never offers a DOP/IGP default of the rules for a tank without certification: it proposes and sends another', async () => {
+    const flyout = await millLot(MILL_TANK, { ...ORIGINS, default_origin_code: '13' }, [201, { lot_code: 'L26-0013', run: { ...LOT, id: 12 }, warnings: [] }])
+    const origin = await within(flyout).findByTestId('mill-lot-origin')
+    await waitFor(() => expect(origin).toHaveValue('1'))
+    expect(within(origin).getAllByRole('option').map((option) => option.value)).toEqual(['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11'])
+    fireEvent.click(within(flyout).getByTestId('mill-lot-save'))
+    await waitFor(() => expect(writes('POST', '/finished-goods/lots/')).toHaveLength(1))
+    // sent: without it the server would give the lot its DOP/IGP default
+    expect(writes('POST', '/finished-goods/lots/')[0].body).toMatchObject({ origin_code: '1' })
+  })
+
+  it('leaves a non-DOP default of the rules to the server, and a DOP/IGP tank its own origin', async () => {
+    const flyout = await millLot(MILL_TANK, ORIGINS, [201, { lot_code: 'L26-0013', run: { ...LOT, id: 12 }, warnings: [] }])
+    await waitFor(() => expect(within(flyout).getByTestId('mill-lot-origin')).toHaveValue('2'))
+    fireEvent.click(within(flyout).getByTestId('mill-lot-save'))
+    await waitFor(() => expect(writes('POST', '/finished-goods/lots/')).toHaveLength(1))
+    expect(writes('POST', '/finished-goods/lots/')[0].body).not.toHaveProperty('origin_code')
+  })
+
+  it('shows under the origin the refusal of a default the tank does not justify', async () => {
+    const dop = { ...MILL_TANK, origins: [{ is_organic: false, certification: 'dop', certification_name: 'Terra di Bari' }], mixed_origin: null }
+    const flyout = await millLot(dop, ORIGINS, [409, { code: 'origin_required', detail: 'Origine del lotto richiesta.' }])
+    // a DOP/IGP tank: the server gives the lot its origin
+    expect(within(flyout).queryByTestId('mill-lot-origin')).toBeNull()
+    expect(within(flyout).getByTestId('mill-lot-save')).toBeEnabled()
+    cleanup()
+    const plain = await millLot(MILL_TANK, ORIGINS, [409, { code: 'origin_required', detail: 'Origine del lotto richiesta.' }])
+    await waitFor(() => expect(within(plain).getByTestId('mill-lot-origin')).toHaveValue('2'))
+    fireEvent.click(within(plain).getByTestId('mill-lot-save'))
+    expect(await within(plain).findByText("Scegli l'origine del lotto: quella di default delle regole (DOP/IGP) non vale per questa botte.")).toBeInTheDocument()
+    expect(within(plain).getByTestId('mill-lot-origin')).toHaveAttribute('aria-invalid', 'true')
+    expect(within(plain).queryByTestId('mill-lot-error')).toBeNull()
   })
 
   it('sells a lot with a DDT to the customer chosen', async () => {
@@ -379,7 +435,7 @@ describe('PrintsTab: a print and its reprint', () => {
     let prints = []
     serve({
       'GET /labels/prints/': () => page(prints), 'GET /bottling/lots/': page([LOT]), 'GET /labels/articles/': page([ARTICLE]), 'GET /labels/templates/': [200, [TEMPLATE]],
-      'POST /labels/preview/': [200, PREVIEW],
+      'GET /labels/lots/11/label-data/': [200, LABEL_DATA], 'POST /labels/preview/': [200, PREVIEW],
       'POST /labels/prints/': () => {
         prints = [PRINT]
         return [201, { print: PRINT, warnings: [] }]
@@ -413,7 +469,7 @@ describe('PrintsTab: a print and its reprint', () => {
     serve({
       'GET /labels/prints/': page([]), 'GET /bottling/lots/': page([LOT]), 'GET /labels/templates/': [200, [TEMPLATE, { ...TEMPLATE, id: 3, code: 'ROT' }]],
       'GET /labels/articles/': page([{ ...ARTICLE, template: { id: 3, code: 'ROT', version: 1 } }]),
-      'POST /labels/preview/': [200, PREVIEW],
+      'GET /labels/lots/11/label-data/': [200, LABEL_DATA], 'POST /labels/preview/': [200, PREVIEW],
     })
     wrap(<PrintsTab user={office} />)
     fireEvent.click(await screen.findByTestId('label-print-new'))
@@ -436,7 +492,7 @@ describe('PrintsTab: a print and its reprint', () => {
   it('never prints on Enter before the preview', async () => {
     serve({
       'GET /labels/prints/': page([]), 'GET /bottling/lots/': page([LOT]), 'GET /labels/articles/': page([ARTICLE]), 'GET /labels/templates/': [200, [TEMPLATE]],
-      'POST /labels/preview/': [200, PREVIEW],
+      'GET /labels/lots/11/label-data/': [200, LABEL_DATA], 'POST /labels/preview/': [200, PREVIEW],
     })
     wrap(<PrintsTab user={office} />)
     fireEvent.click(await screen.findByTestId('label-print-new'))

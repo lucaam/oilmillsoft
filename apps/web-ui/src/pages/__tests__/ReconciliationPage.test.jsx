@@ -1,4 +1,5 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { Route, Routes, useLocation } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('../../notifications/NotificationProvider', () => import('../../features/sian/__tests__/toasts'))
@@ -128,6 +129,10 @@ function routes(table) {
   return { reads, writes }
 }
 const queryOf = (path) => Object.fromEntries(new URLSearchParams(path.split('?')[1]))
+function Where() {
+  const location = useLocation()
+  return <span data-test-subj="where">{`${location.pathname}${location.search}`}</span>
+}
 const partite = (results = [row]) => ({ count: results.length, page: 1, page_size: 25, results, sian_available: false, campaign: { id: 1, label: '2026/27' },
   campaigns: [{ id: 1, label: '2026/27' }, { id: 2, label: '2025/26' }] })
 const items = (results) => ({ count: results.length, page: 1, page_size: 25, results, sian_available: false })
@@ -325,6 +330,31 @@ describe('ReconciliationPage: the standard pagination and the items closed only 
     expect(writes.map((write) => write.path)).toEqual(['/reconciliation/items/21/close/'])
     await waitFor(() => expect(within(screen.getByTestId('recon-item-row-21')).queryByTestId('recon-close')).toBeNull())
     expect(within(screen.getByTestId('recon-item-row-21')).getByTestId('recon-action-link_document')).toBeInTheDocument()
+  })
+
+  it('names a counter sale not collected, opens the sales of its day and says when to close it', async () => {
+    const notCollected = { ...item(['open_retail_sale', 'close']), code: 'RETAIL_NOT_COLLECTED', subject_key: 'retail_sale:31', payment: null,
+      retail_sale: { id: 31, status: 'confirmed', sold_on: '2026-11-18', total_amount: '24.00' },
+      details: { retail_sale_id: 31, amount: '5.00', sold_on: '2026-11-18' } }
+    routes([[/^GET \/reconciliation\/items\//, items([notCollected])]])
+    renderUi(
+      <Routes>
+        <Route path="/reconciliation" element={<ReconciliationPage user={{ role: 'admin' }} />} />
+        <Route path="/retail" element={<Where />} />
+      </Routes>,
+      { route: '/reconciliation?tab=items' },
+    )
+    const itemRow = await screen.findByTestId('recon-item-row-21')
+    expect(within(itemRow).getByTestId('recon-severity-21')).toHaveTextContent('Vendita al banco non riscossa')
+    // the amount not collected, never the sale's total
+    expect(itemRow).toHaveTextContent('Vendita al banco n. 31 del 2026-11-18, non riscossi 5,00 €')
+    expect(itemRow).not.toHaveTextContent('24,00')
+    expect(within(screen.getByTestId('recon-filter-code')).getByRole('option', { name: 'Vendita al banco non riscossa' })).toBeInTheDocument()
+    fireEvent.click(within(itemRow).getByTestId('recon-close'))
+    expect(await screen.findByText('Chiudilo quando l\'importo è incassato: non si chiude da solo e resta chiuso anche alle scansioni successive.')).toBeInTheDocument()
+    fireEvent.click(screen.getByTestId('recon-close-cancel'))
+    fireEvent.click(within(itemRow).getByTestId('recon-action-open_retail_sale'))
+    expect(await screen.findByTestId('where')).toHaveTextContent('/retail?tab=sales&date=2026-11-18')
   })
 
   it('lists the counter sales a document pays apart from the by-product ones', async () => {

@@ -47,6 +47,8 @@ describe('CustomerMergeModal', () => {
     server()
     const onMerged = vi.fn()
     renderUi(<CustomerMergeModal customer={kept} onClose={vi.fn()} onMerged={onMerged} />)
+    // every credit of the duplicate moves, the closed ones too: the duplicate is deleted
+    expect(screen.getByTestId('customer-merge-modal')).toHaveTextContent('Le pesate, le partite, tutti i crediti, i profili di conformità e le prenotazioni del doppione passano a C0007')
     expect(screen.getByTestId('customer-merge-confirm')).toBeDisabled()
     await chooseDuplicate()
     const preview = await screen.findByTestId('customer-merge-preview')

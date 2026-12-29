@@ -7,7 +7,7 @@ import { ApiError, apiFetch, onDataChanged } from '../../lib/api'
 import { apiDecimal, formatDateTime, millToday } from '../../lib/format'
 import OnlineOnly, { useOnlineOnly } from '../../offline/OnlineOnly'
 import { CustomerPicker, DataTable, DateField, DecimalInput, ErrorAlert, FormDrawer, Notice, ReasonModal, StatusBadge, notify } from '../../ui'
-import { bottlingErrorText, capacityText, lineLiters, litersText, parseUnits, sumLiters } from '../bottling/bottlingModel'
+import { DOP_ORIGINS, bottlingErrorText, capacityText, lineLiters, litersText, parseUnits, sumLiters, tankCertification } from '../bottling/bottlingModel'
 import { printSign } from '../bottling/ddtPrint'
 import LabelledModal from '../bottling/LabelledModal'
 import { attemptKeys, kgText, tankLabel } from '../stock/stockFormat'
@@ -30,15 +30,19 @@ function Warnings({ warnings, testSubj }) {
 }
 
 // A lot of the mill's own oil: an L (or an L1 to label later) from the mill's oil in a tank, the
-// TMC proposed by the policy (a practice), the harvest campaign when all of one harvest.
+// TMC proposed by the policy (a practice), the harvest campaign when all of one harvest, the
+// origin of the oil for a tank without a DOP/IGP certification.
 function MillLotFlyout({ onClose, onSaved }) {
   const { t } = useTranslation()
   const { active: tanks } = useStockTanks()
   const [formats, setFormats] = useState([])
   const [formatsError, setFormatsError] = useState(null)
-  const [form, setForm] = useState({ tank_id: '', bulk_kg: '', category: 'evo', labelled: true, best_before: '', harvest_campaign: '', units: {} })
+  const [policy, setPolicy] = useState(null)
+  const [policyError, setPolicyError] = useState(null)
+  const [form, setForm] = useState({ tank_id: '', bulk_kg: '', category: 'evo', labelled: true, best_before: '', harvest_campaign: '', origin: null, units: {} })
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(null)
+  const [originError, setOriginError] = useState(null)
   const [warnings, setWarnings] = useState([])
   const [pending, setPending] = useState(null)
   const keys = useRef(attemptKeys())
@@ -48,6 +52,9 @@ function MillLotFlyout({ onClose, onSaved }) {
     loadFormats({ signal: request.signal }).then(setFormats).catch((failure) => {
       if (failure?.name !== 'AbortError') setFormatsError(labelsErrorText(t, failure, 'labels.stock.lot_failed'))
     })
+    apiFetch('/admin-policy/bottling/', { signal: request.signal }).then(setPolicy).catch((failure) => {
+      if (failure?.name !== 'AbortError') setPolicyError(labelsErrorText(t, failure, 'labels.stock.origins_failed'))
+    })
     loadTmcProposal(millToday(), { signal: request.signal })
       .then((proposal) => setForm((previous) => (previous.best_before ? previous : { ...previous, best_before: proposal.best_before })))
       // only a proposal: without it the TMC is typed
@@ -55,8 +62,17 @@ function MillLotFlyout({ onClose, onSaved }) {
     return () => request.abort()
   }, [t])
 
-  const set = (key) => (value) => setForm((previous) => ({ ...previous, [key]: value }))
+  const set = (key) => (value) => {
+    setForm((previous) => ({ ...previous, [key]: value }))
+    if (key === 'origin' || key === 'tank_id') setOriginError(null)
+  }
   const millTanks = tanks.filter((tank) => (tank.owners || []).some((owner) => owner.customer_id == null && Number(owner.kg) > 0))
+  const certified = tankCertification(tanks.find((tank) => String(tank.id) === form.tank_id))
+  // the DOP/IGP origins are of the lots of a DOP/IGP tank only: a DOP/IGP default of the rules is
+  // not offered here, the first other origin is, and it is sent (the server would apply its default)
+  const origins = (Array.isArray(policy?.origin_codes) ? policy.origin_codes : []).filter((code) => !DOP_ORIGINS.includes(code))
+  const rulesDefault = policy?.default_origin_code ?? null
+  const origin = form.origin ?? (origins.includes(rulesDefault) ? rulesDefault : (origins[0] ?? null))
   const lines = formats.map((format) => ({ format, units: parseUnits(form.units[format.id]) })).filter((line) => line.units)
   const liters = sumLiters(lines.map((line) => lineLiters(line.format.capacity_liters, line.units)))
   const valid = form.tank_id !== '' && KG.test(form.bulk_kg.trim()) && lines.length > 0 && (!form.harvest_campaign || /^\d{4}\/\d{4}$/.test(form.harvest_campaign))
@@ -69,6 +85,7 @@ function MillLotFlyout({ onClose, onSaved }) {
     const body = {
       tank_id: Number(form.tank_id), bulk_kg: apiDecimal(form.bulk_kg), category: form.category, labelled: form.labelled,
       best_before: form.best_before || null, harvest_campaign: form.harvest_campaign.trim(),
+      ...(!certified && origin && origin !== rulesDefault ? { origin_code: origin } : {}),
       lines: lines.map((line) => ({ format_id: line.format.id, units: line.units })), acknowledge,
     }
     try {
@@ -81,7 +98,9 @@ function MillLotFlyout({ onClose, onSaved }) {
     } catch (failure) {
       keys.current.settle(failure)
       if (failure instanceof ApiError && failure.code === 'confirmation_required') setWarnings(failure.data?.warnings || [])
-      setError(labelsErrorText(t, failure, 'labels.stock.lot_failed'))
+      // the rules' DOP/IGP default the tank does not justify: the server asks for the origin
+      if (failure instanceof ApiError && failure.code === 'origin_required') setOriginError(labelsErrorText(t, failure, 'labels.stock.lot_failed'))
+      else setError(labelsErrorText(t, failure, 'labels.stock.lot_failed'))
     } finally {
       setBusy(false)
     }
@@ -157,6 +176,19 @@ function MillLotFlyout({ onClose, onSaved }) {
               data-test-subj="mill-lot-category"
             />
           </SimpleGrid>
+          <ErrorAlert error={policyError} data-test-subj="mill-lot-origins-error" />
+          {!certified && origins.length > 0 && (
+            <NativeSelect
+              label={t('labels.stock.origin')}
+              description={t('labels.stock.origin_help')}
+              value={origin ?? ''}
+              onChange={(event) => set('origin')(event.currentTarget.value)}
+              data={origins.map((code) => ({ value: code, label: `${code} - ${t(`labels.origins.${code}`, { defaultValue: code })}` }))}
+              error={originError}
+              disabled={busy}
+              data-test-subj="mill-lot-origin"
+            />
+          )}
           <Stack gap="xs">
             <Title order={4}>{t('labels.stock.formats')}</Title>
             <ErrorAlert error={formatsError} data-test-subj="mill-lot-formats-error" />

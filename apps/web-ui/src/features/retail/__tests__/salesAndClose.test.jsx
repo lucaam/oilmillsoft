@@ -90,6 +90,18 @@ describe('a sale of the day', () => {
     expect(screen.queryByTestId('retail-sales-done')).toBeNull()
   })
 
+  it('lists the sales of the day named in the address, and keeps the day chosen there', async () => {
+    const { fetchMock } = server([['/retail/sales/', page([SALE])]])
+    renderUi(<SalesTab user={office} />, { route: '/retail?tab=sales&date=2026-11-18' })
+    expect(await screen.findByTestId('retail-sale-row-21')).toBeInTheDocument()
+    expect(screen.getByTestId('retail-sales-date')).toHaveValue('2026-11-18')
+    const salesRead = () => fetchMock.mock.calls.map(([url]) => String(url)).filter((url) => url.includes('/retail/sales/'))
+    expect(salesRead()[0]).toContain('date=2026-11-18')
+    fireEvent.change(screen.getByTestId('retail-sales-date'), { target: { value: '2026-11-19' } })
+    await waitFor(() => expect(salesRead().at(-1)).toContain('date=2026-11-19'))
+    expect(screen.getByTestId('retail-sales-date')).toHaveValue('2026-11-19')
+  })
+
   it('asks the invoice of the sale for its customer', async () => {
     const { writes } = server([
       ['/retail/sales/', page([SALE])],
@@ -203,6 +215,23 @@ describe('the daily close', () => {
     expect(await screen.findByTestId('retail-close-match-3')).toBeInTheDocument()
     expect(screen.queryByTestId('retail-close-void-3')).toBeNull()
     expect(screen.queryByTestId('retail-restock-11-7')).toBeNull()
+  })
+
+  it('shows the documents without a payment split, on the register of the day and on the close compared with them', async () => {
+    const day = { ...DAY, registers: [{ rt_serial: '99MEY000001', documents: 3, total: '34.00', cash: '10.00', electronic: '14.00', not_collected: '0.00',
+      unsplit: '10.00', close: null }] }
+    const close = { ...CLOSE, total_amount: '34.00', comparison: { matches: true, documents: 3, expected_unsplit: '10.00', difference_total: '0.00',
+      expected_cash: '10.00', difference_cash: '10.00', expected_electronic: '14.00', difference_electronic: '0.00' } }
+    server([['/retail/day/', day], ['/retail/closes/', page([close, { ...close, id: 4, z_number: '0013', comparison: { ...close.comparison, expected_unsplit: '0.00' } }])],
+      ['/retail/s0/', page([])], ['/retail/quarantine/', { results: [] }]])
+    renderUi(<CloseTab user={office} />)
+    const register = await screen.findByTestId('retail-register-99MEY000001')
+    expect(register).toHaveTextContent('Registratore 99MEY000001: 3 documenti, netto 34,00 €')
+    expect(within(register).getByTestId('retail-register-unsplit-99MEY000001'))
+      .toHaveTextContent('10,00 € da documenti senza ripartizione: nella chiusura possono stare in contanti, elettronico o non riscosso.')
+    expect(await screen.findByTestId('retail-close-unsplit-3')).toHaveTextContent('10,00 € senza ripartizione')
+    expect(screen.getByTestId('retail-close-match-4')).toBeInTheDocument()
+    expect(screen.queryByTestId('retail-close-unsplit-4')).toBeNull()
   })
 
   it('says when the day cannot be read', async () => {

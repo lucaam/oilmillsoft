@@ -188,6 +188,29 @@ describe('the intakes that are not purchases', () => {
     expect(within(flyout).getByTestId('intake-void')).toBeInTheDocument()
   })
 
+  it('revokes the approval of a purchase, saying which intakes keep it', async () => {
+    const { writes } = server([['/purchases/contracts/', page([])],
+      ['/purchases/intakes/', page([intake({ price_status: 'approved', unit_price: '0.8000', amount: '1000.00' })])],
+      [/^POST \/purchases\/intakes\/11\/revoke-approval\/$/, [{ detail: 'x', code: 'intake_invoiced', intake_id: 11 }, 409]]])
+    wrap(<IntakesTab user={admin} />)
+    fireEvent.click(await screen.findByTestId('intake-open-11'))
+    fireEvent.click(within(await screen.findByTestId('intake-flyout')).getByTestId('intake-revoke'))
+    const modal = await screen.findByTestId('intake-revoke-modal')
+    expect(modal).toHaveTextContent("Non si revoca un'assunzione pagata, autofatturata o in un documento del fornitore.")
+    fireEvent.change(within(modal).getByTestId('intake-revoke-reason'), { target: { value: REASON } })
+    fireEvent.click(within(modal).getByTestId('intake-revoke-confirm'))
+    await waitFor(() => expect(writes).toHaveLength(1))
+    expect(await within(modal).findByText(/elimina la bozza o storna l'autofattura con una nota di credito/)).toBeInTheDocument()
+  })
+
+  it('names the case of a contribution that cannot be voided (409 intake_settled)', async () => {
+    const { ApiError } = await import('../../../lib/api')
+    const { errorText } = await import('../purchasesApi')
+    const settled = (data) => errorText(new ApiError('x', 409, { code: 'intake_settled', intake_id: 11, detail: 'x', ...data }), 'purchases.intakes.void_failed')
+    expect(settled({ plan_ids: [4], settlement_ids: [] })).toBe('Il conferimento è in un piano di liquidazione approvato: non si storna più.')
+    expect(settled({ plan_ids: [], settlement_ids: [9] })).toBe('Il socio ha acconti nella campagna: storna prima quelli non pagati in Soci › Liquidazioni.')
+  })
+
   it('offers no revocation of an approval on an intake that is not a purchase (old data)', async () => {
     server([['/purchases/contracts/', page([])],
       ['/purchases/intakes/', page([intake({ kind: 'contribution', supplier: SUPPLIER, price_status: 'approved', unit_price: '0.8000', amount: '1000.00' })])]])
@@ -210,6 +233,9 @@ describe('the intakes that are not purchases', () => {
     const { errorText } = await import('../purchasesApi')
     expect(errorText(new ApiError('x', 409, { code: 'intake_not_purchase', intake_id: 11, kind: 'contribution', detail: 'x' }), 'purchases.intakes.price_failed'))
       .toBe('Si valorizzano e si pagano solo le olive acquistate.')
+    // a self-invoice sent to the SdI is reversed by its credit note, never voided
+    expect(errorText(new ApiError('x', 409, { code: 'intake_invoiced', intake_id: 11, einvoice_id: 4, detail: 'x' }), 'purchases.intakes.void_failed'))
+      .toBe("L'assunzione è in un'autofattura o in un documento del fornitore: elimina la bozza o storna l'autofattura con una nota di credito, oppure annulla il documento.")
   })
 })
 

@@ -13,6 +13,8 @@ const { bottlingApi } = require('./helpers/bottling')
 test.describe.configure({ timeout: 120_000 })
 
 const unique = () => `${Date.now().toString().slice(-6)}${Math.floor(Math.random() * 10)}`
+// a day in the mill's time zone, `days` from today (the TMC of a lot follows its bottling)
+const millDayAfter = (days) => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Rome' }).format(new Date(Date.now() + days * 86_400_000))
 
 async function ok(response, what) {
   expect(response.ok(), `${what}: HTTP ${response.status()} ${await response.text()}`).toBeTruthy()
@@ -129,6 +131,22 @@ test('WH-E-2: the label of a classified lot shows its statements, and the unveri
     expect(document.headers()['content-type']).toBe('application/pdf')
     await (await popup)?.close()
     await expect(page.locator(`[data-test-subj="label-print-row-${print.id}"]`)).toContainText(lot)
+
+    // printed: the lot's TMC no longer changes, and the refusal is told under it
+    await page.locator('[data-test-subj="label-print-new"]').click()
+    const again = page.locator('[data-test-subj="label-print-flyout"]')
+    await expect(again.locator(`[data-test-subj="label-print-lot"] option[value="${run.id}"]`)).toBeAttached()
+    await again.locator('[data-test-subj="label-print-lot"]').selectOption(String(run.id))
+    const tmcField = again.locator('[data-test-subj="label-lot-tmc"] [data-test-subj="label-lot-best_before"]')
+    await expect(tmcField).toHaveValue(proposal.best_before)
+    await tmcField.fill(millDayAfter(700))
+    const refused = page.waitForResponse((response) => response.request().method() === 'PATCH' && response.url().endsWith(`/api/v1/labels/lots/${run.id}/label-data/`))
+    await again.locator('[data-test-subj="label-lot-tmc-save"]').click()
+    const refusal = await refused
+    expect(refusal.status(), await refusal.text()).toBe(409)
+    expect((await refusal.json()).code).toBe('lot_has_prints')
+    await expect(again.locator('[data-test-subj="label-lot-tmc"]')).toContainText(/ha già etichette stampate|already has printed labels/)
+    await expect(tmcField).toHaveAttribute('aria-invalid', 'true')
   }))
 })
 
@@ -146,10 +164,17 @@ test('WH-E-3: a lot of the mill produces its stock, and a movement out lowers it
     await flyout.locator('[data-test-subj="mill-lot-units-BOT075"]').fill('120')
     await expect(flyout.locator('[data-test-subj="mill-lot-liters"]')).toContainText(/90[.,]00 L/)
     await expect(flyout.locator('[data-test-subj="mill-lot-best-before"]')).not.toHaveValue('')  // the TMC proposed by the rules
+    // a tank without a DOP/IGP certification: its lot never gets a DOP/IGP origin (12, 13, 14)
+    const origin = flyout.locator('[data-test-subj="mill-lot-origin"]')
+    await expect(origin.locator('option[value="1"]')).toBeAttached()
+    await expect(origin.locator('option[value="13"]')).toHaveCount(0)
+    const chosen = (await origin.inputValue()) === '3' ? '4' : '3'
+    await origin.selectOption(chosen)
     const sent = page.waitForResponse((response) => response.request().method() === 'POST' && response.url().endsWith('/api/v1/finished-goods/lots/'))
     await flyout.locator('[data-test-subj="mill-lot-save"]').click()
     const answer = await sent
-    expect(answer.status()).toBe(201)
+    expect(answer.status(), await answer.text()).toBe(201)
+    expect(answer.request().postDataJSON()).toMatchObject({ origin_code: chosen })
     const { lot_code: lot, run } = await answer.json()
     expect([run.mill_lot, run.customer, run.operation, run.liters_obtained]).toEqual([true, null, 'L', '90.00'])
     await expect(flyout).toHaveCount(0)
@@ -227,10 +252,14 @@ test('WH-E-5: the print of an article that declares the acidity edits the maximu
   await expect(panel).toBeVisible()
   await panel.locator('[data-test-subj="label-lot-tmc-tmc_max_acidity"]').fill('0.40')
   await panel.locator('[data-test-subj="label-lot-tmc-tmc_max_peroxides"]').fill('12')
+  // the TMC changes until the lot's first print
+  const tmc = millDayAfter(600)
+  await panel.locator('[data-test-subj="label-lot-best_before"]').fill(tmc)
   const saved = page.waitForResponse((response) => response.request().method() === 'PATCH' && response.url().endsWith(`/api/v1/labels/lots/${run.id}/label-data/`))
   await panel.locator('[data-test-subj="label-lot-tmc-save"]').click()
   const answer = await saved
   expect(answer.status(), await answer.text()).toBe(200)
-  expect(await answer.json()).toMatchObject({ tmc_max_acidity: '0.40', tmc_max_peroxides: '12.0', tmc_max_waxes: null })
+  expect(answer.request().postDataJSON()).toMatchObject({ best_before: tmc, tmc_max_acidity: '0.40', tmc_max_peroxides: '12' })
+  expect(await answer.json()).toMatchObject({ best_before: tmc, tmc_max_acidity: '0.40', tmc_max_peroxides: '12.0', tmc_max_waxes: null })
   await expect(panel.locator('[data-test-subj="label-lot-tmc-save"]')).toBeDisabled()
 })

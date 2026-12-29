@@ -12,7 +12,6 @@
       "confirmed": "Confirmed sales",
       "without_document": "Without document",
       "total": "Total",
-      "register": "Register {{serial}}: {{documents}} documents, net {{total}}",
       "form_title": "Daily close (Z)",
       "form_help": "The totals printed by the cash register's close.",
       "z_number": "Close number",
@@ -39,7 +38,11 @@
       "restock_body": "The packages leave quarantine and are on sale again.",
       "quarantine_title": "Returns in quarantine",
       "quarantine_help": "The packages returned by consumers, out of the stock on sale.",
-      "quarantine_empty": "No return in quarantine."
+      "quarantine_empty": "No return in quarantine.",
+      "register_one": "Register {{serial}}: {{count}} document, net {{total}}",
+      "register_other": "Register {{serial}}: {{count}} documents, net {{total}}",
+      "unsplit": "{{amount}} from documents without a split: the close may have it as cash, electronic or not collected.",
+      "unsplit_short": "{{amount}} without a split"
     },
     "reason": "Reason",
     "reason_invalid": "From 10 to 200 characters.",

@@ -20,6 +20,9 @@ const {
   weighingsOf,
 } = require('./helpers/weighings')
 
+const { millDay } = require('./helpers/credits')
+const { api } = require('./helpers/fase2')
+
 const manualPosts = (page) => page.waitForResponse((response) => response.url().includes('/api/v1/weighings/manual/') && response.request().method() === 'POST')
 
 test.describe('Pesate: tara, cliente, validazione', () => {
@@ -278,5 +281,30 @@ test.describe('Pesate: tara, cliente, validazione', () => {
         await admin.dispose()
       }
     }
+  })
+
+  test('OPS-B: il DDT del cliente di una pesata validata resta visibile al mulettista, in sola lettura', async ({ page }) => {
+    // the data through the API of the superuser's session; a customer of this test
+    const client = api(page)
+    const customer = await client.createCustomer('F2DDT')
+    const weighing = await (await client.post('/weighings/manual/', {
+      customer_id: customer.id, occurred_at: new Date(Date.now() - 86_400_000).toISOString(), gross_kg: '300', movement_type: 1,
+    })).json()
+    const documented = await client.put(`/weighings/${weighing.id}/customer-document/`, { number: 'DDT 7/2026', date: millDay(-1) },
+      { headers: { 'If-Match': `"${weighing.version}"` } })
+    expect(documented.status(), await documented.text()).toBe(200)
+    expect((await client.post(`/weighings/${weighing.id}/validate/`)).ok()).toBeTruthy()
+
+    await loginAs(page, 'forklift')
+    await page.goto(WEIGHINGS_PAGE)
+    await page.locator('[data-test-subj="data-table-search"]').first().fill(customer.customer_number)
+    const line = page.locator(`[data-weighing-id="${weighing.id}"]`)
+    await expect(line).toBeVisible()
+    await line.locator('[data-test-subj="weighing-open-details"]').click()
+    const detail = page.locator('[data-test-subj="weighing-detail-flyout"]')
+    // validated: the forklift no longer changes it, so no action names it; the detail shows it
+    expect((await weighingById(page.request, weighing.id)).customer_document_editable).toBe(false)
+    await expect(detail.locator('[data-test-subj="weighing-detail-customer-document"]')).toContainText('DDT 7/2026')
+    await expect(detail.locator('[data-test-subj="custdoc-open"]')).toHaveCount(0)
   })
 })

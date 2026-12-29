@@ -213,6 +213,8 @@ function codeValues(data = {}) {
 const VARIANTS = Object.freeze({
   receipt_invalid: (data) => (typeof data.reason === 'string' && /^[a-z_]+$/.test(data.reason) ? data.reason : null),
   invoice_late: (data) => (data.queue_number ? 'partita' : null),
+  // the original of a void or a return is a counter sale's: the counter's own action, in words
+  use_source_action: (data) => (['void_retail_sale', 'retail_return'].includes(data.action) ? data.action : null),
 })
 
 // The text of a stable code (a refusal of the API, an error or a warning of the checks):

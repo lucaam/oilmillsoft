@@ -281,7 +281,10 @@
       "mix_help": "L'olio svuotato si mescola con olio di altra provenienza: la botte perde il biologico o la DOP/IGP.",
       "mix_confirm": "Conferma lo svuotamento",
       "reverse_lot": "Storna il lotto",
-      "reverse_lot_text": "L'olio torna sfuso nella botte del frantoio; il numero del lotto non si riusa."
+      "reverse_lot_text": "L'olio torna sfuso nella botte del frantoio; il numero del lotto non si riusa.",
+      "origin": "Origine dell'olio",
+      "origin_help": "Proposta dalle regole del registro SIAN.",
+      "origins_failed": "Origini del lotto non caricate: il lotto avrà quella di default delle regole."
     },
     "prints": {
       "new": "Nuova stampa",
@@ -318,7 +321,7 @@
       "preview_failed": "Anteprima non riuscita.",
       "load_failed": "Impossibile caricare le stampe.",
       "organic_logo": "Logo biologico UE",
-      "tmc_title": "Valori massimi alla TMC del lotto",
+      "tmc_title": "Valori massimi alla TMC",
       "tmc_help": "Si stampano insieme all'acidità, mai sotto i valori dell'analisi del lotto.",
       "tmc_max_acidity": "Acidità (%)",
       "tmc_max_peroxides": "Perossidi (meq O2/kg)",
@@ -326,9 +329,12 @@
       "tmc_max_k232": "K232",
       "tmc_max_k270": "K270",
       "tmc_analysis": "Analisi: {{value}}",
-      "tmc_save": "Salva i valori",
-      "tmc_failed": "Valori non salvati.",
-      "tmc_load_failed": "Valori del lotto non caricati."
+      "tmc_save": "Salva i dati del lotto",
+      "tmc_failed": "Dati del lotto non salvati.",
+      "tmc_load_failed": "Dati del lotto non caricati.",
+      "lot_data_title": "Dati del lotto {{lot}}",
+      "best_before": "TMC",
+      "best_before_help": "Si cambia fino alla prima stampa del lotto."
     },
     "policy": {
       "title": "Etichette e prodotto finito",

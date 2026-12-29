@@ -11,7 +11,7 @@ import { customerErrorText } from './customerErrors'
 const MOVED = ['weighings', 'partite', 'credits', 'campaign_profiles', 'bookings']
 
 // A duplicate merged into this customer (ADMINS): POST /customers/{id}/merge/ { duplicate_id }.
-// Its weighings, partite, open credits, compliance profiles and bookings move here, then the
+// Its weighings, partite, all its credits, compliance profiles and bookings move here, then the
 // duplicate is deleted. The dry run (`dry_run: true`) says first what moves, what blocks the
 // merge (SIAN rows, documents, payments, tanks, the members' book) and which registry data only
 // the duplicate has.

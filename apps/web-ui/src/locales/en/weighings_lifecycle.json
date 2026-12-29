@@ -79,6 +79,8 @@
     "enqueue_new_help": "A batch of its own, milled separately.",
     "enqueue_choose": "Choose where to queue the weighing.",
     "manual_price_kept_title": "Price typed by hand kept",
-    "manual_price_kept": "Weighing {{id}} stays at {{manual}}, the customer's price list says {{list}}: correct the price from the detail if needed."
+    "manual_price_kept": "Weighing {{id}} stays at {{manual}}, the customer's price list says {{list}}: correct the price from the detail if needed.",
+    "customer_document_title": "Customer's DDT",
+    "customer_document": "{{number}} of {{date}}"
   }
 }

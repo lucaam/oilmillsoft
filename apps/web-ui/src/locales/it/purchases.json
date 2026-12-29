@@ -257,7 +257,7 @@
       "approve_failed": "Prezzo non approvato",
       "revoke": "Revoca l'approvazione",
       "revoke_title": "Revoca l'approvazione dell'assunzione #{{id}}",
-      "revoke_help": "La valorizzazione torna modificabile. Non si revoca un'assunzione pagata o autofatturata.",
+      "revoke_help": "La valorizzazione torna modificabile. Non si revoca un'assunzione pagata, autofatturata o in un documento del fornitore.",
       "revoked": "Approvazione dell'assunzione #{{id}} revocata",
       "revoke_approval_failed": "Approvazione non revocata",
       "void_title": "Storna l'assunzione #{{id}}",
@@ -635,7 +635,7 @@
       "intake_in_partita": "Le olive sono in una partita in coda: toglile dalla partita prima.",
       "intake_in_use": "Le olive sono già state molite (B3): l'assunzione non si storna.",
       "intake_paid": "L'assunzione ha pagamenti: storna prima i pagamenti.",
-      "intake_invoiced": "L'assunzione è in una fattura, un'autofattura o un documento del fornitore: annullali prima.",
+      "intake_invoiced": "L'assunzione è in un'autofattura o in un documento del fornitore: elimina la bozza o storna l'autofattura con una nota di credito, oppure annulla il documento.",
       "intake_voided": "L'assunzione è stornata.",
       "intake_not_priced": "Valorizza prima l'assunzione.",
       "intake_not_approved": "Si paga o si autofattura un'assunzione con il prezzo approvato.",
@@ -696,11 +696,12 @@
       "invalid_value": "Valore non valido.",
       "invalid_decimal": "Numero non valido.",
       "invalid_date": "Data non valida.",
-      "permission_denied": "Le liquidazioni dei soci si pagano dalla Cooperativa (amministratori).",
       "sale_paid": "La vendita ha incassi imputati: togli prima le imputazioni.",
       "member_settlement_admins_only": "Le liquidazioni dei soci si pagano dalla Cooperativa (amministratori).",
       "intake_not_purchase": "Si valorizzano e si pagano solo le olive acquistate.",
-      "bulk_to_consumer_forbidden": "È un consumatore finale: l'olio sfuso non gli si vende."
+      "bulk_to_consumer_forbidden": "È un consumatore finale: l'olio sfuso non gli si vende.",
+      "intake_settled_plan": "Il conferimento è in un piano di liquidazione approvato: non si storna più.",
+      "intake_settled_advances": "Il socio ha acconti nella campagna: storna prima quelli non pagati in Soci › Liquidazioni."
     },
     "warnings": {
       "generic": "Avviso ({{code}})",

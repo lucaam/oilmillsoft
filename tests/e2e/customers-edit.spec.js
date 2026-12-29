@@ -2,6 +2,9 @@ const { test, expect } = require('@playwright/test')
 const { apiAs, login } = require('./authHelper')
 const { dumpIndexedDb, goOffline, goOnline } = require('./helpers/offline')
 const { TEST_TAX_CODE, customerApi, form, formField, openEdit, recordWrites, reloadShowing, row, showRow, withCustomer } = require('./helpers/customers')
+const { creditsApi } = require('./helpers/credits')
+const { api } = require('./helpers/fase2')
+const { pickCustomer, weighingById } = require('./helpers/weighings')
 
 // Editing a customer (fase-2-ux-offline.md §4.2): F2 from the flyout and from a cell, with the
 // rules checked before any request; E6 the undo of both; F4 a change made meanwhile by another
@@ -218,5 +221,89 @@ test.describe('Modifica dei clienti', () => {
         await office.dispose()
       }
     }, ['email'])
+  })
+
+  test('TRADE: la casella «Operatore dell\'olio» si salva da sola, come campo cambiato', async ({ page }) => {
+    // a customer of its own: the seed's are the other tests'
+    const customer = await api(page).createCustomer('F2OPR', VALID)
+    expect(customer.is_oil_operator).toBe(false)
+    await openEdit(page, customer.customer_number)
+    const box = formField(page, 'is_oil_operator')
+    await expect(box).not.toBeChecked()
+    await box.check()
+    const saved = page.waitForResponse(customerPatch(customer.id))
+    await page.locator('[data-test-subj="customer-form-save"]').click()
+    const response = await saved
+    expect(response.status(), await response.text()).toBe(200)
+    expect(response.request().postDataJSON()).toEqual({ is_oil_operator: true })
+    await expect(form(page)).toHaveCount(0)
+    expect(await customerApi(page.request).get(customer.id)).toMatchObject({ is_oil_operator: true })
+    await openEdit(page, customer.customer_number)
+    await expect(formField(page, 'is_oil_operator')).toBeChecked()
+  })
+
+  test('OPS-B: un amministratore unisce un doppione; un incasso registrato intanto blocca l\'unione e la UI dice cosa la blocca', async ({ page }) => {
+    // the customers of this test, made through the API (the session is the seeded superuser's)
+    const f2 = api(page)
+    const kept = await f2.createCustomer('F2MRG', VALID)
+    const duplicate = await f2.createCustomer('F2MRG', VALID)
+    const weighing = await f2.createValidatedWeighing({ customer: duplicate, grossKg: 180 })
+    const merge = (id) => (response) => response.request().method() === 'POST' && response.url().endsWith(`/api/v1/customers/${id}/merge/`)
+    const modal = page.locator('[data-test-subj="customer-merge-modal"]')
+    const confirm = modal.locator('[data-test-subj="customer-merge-confirm"]')
+
+    // the merge is offered in the form of the customer kept, and picks the duplicate there
+    async function openMerge(number) {
+      await openEdit(page, kept.customer_number)
+      await page.locator('[data-test-subj="customer-form-merge-open"]').click()
+      await expect(modal).toBeVisible()
+      const preview = page.waitForResponse((response) => merge(kept.id)(response) && response.request().postDataJSON()?.dry_run === true)
+      await pickCustomer(page, modal, number, { picker: 'customer-merge-duplicate' })
+      expect((await preview).status()).toBe(200)
+      await expect(modal.locator('[data-test-subj="customer-merge-preview"]')).toBeVisible()
+    }
+
+    await test.step('The duplicate\'s weighing moves to the customer kept, and the duplicate is gone', async () => {
+      await openMerge(duplicate.customer_number)
+      // every credit of the duplicate moves, the closed ones too
+      await expect(modal).toContainText(/tutti i crediti|all its credits/)
+      await expect(modal.locator('[data-test-subj="customer-merge-preview"]')).toContainText(/1 pesata|1 weighing/)
+      await expect(modal.locator('[data-test-subj="customer-merge-blockers"]')).toHaveCount(0)
+      const merged = page.waitForResponse((response) => merge(kept.id)(response) && !response.request().postDataJSON()?.dry_run)
+      await confirm.click()
+      const answer = await merged
+      expect(answer.status(), await answer.text()).toBe(200)
+      expect(answer.request().postDataJSON()).toEqual({ duplicate_id: duplicate.id })
+      expect(await answer.json()).toMatchObject({ merged_customer_id: duplicate.id, moved: { weighings: 1 }, blockers: [] })
+      await expect(page.locator('[data-test-subj="toast"]').filter({ hasText: duplicate.customer_number })).toBeVisible()
+      await expect(modal).toHaveCount(0)
+      await expect(form(page)).toHaveCount(0)
+      expect((await page.request.get(`/api/v1/customers/${duplicate.id}/`)).status()).toBe(404)
+      expect((await weighingById(page.request, weighing.id)).customer).toMatchObject({ id: kept.id })
+      await page.locator('[data-test-subj="data-table-search"]').fill(duplicate.customer_number)
+      await expect(row(page, duplicate.customer_number)).toHaveCount(0)
+    })
+
+    await test.step('409 merge_blocked: a payment recorded after the check blocks the merge, and the blockers are named', async () => {
+      const late = await f2.createCustomer('F2MRG', VALID)
+      await openMerge(late.customer_number)
+      await expect(modal.locator('[data-test-subj="customer-merge-blockers"]')).toHaveCount(0)
+      await expect(confirm).toBeEnabled()
+      // meanwhile another office records a payment of the duplicate, with its commercial document
+      await creditsApi(page).pay(late, '10.00', { method: 'cash' })
+      const refused = page.waitForResponse((response) => merge(kept.id)(response) && !response.request().postDataJSON()?.dry_run)
+      await confirm.click()
+      const answer = await refused
+      expect(answer.status(), await answer.text()).toBe(409)
+      const body = await answer.json()
+      expect(body.code).toBe('merge_blocked')
+      expect(body.blockers).toEqual(expect.arrayContaining(['payments', 'fiscal_documents']))
+      const blockers = modal.locator('[data-test-subj="customer-merge-blockers"]')
+      await expect(blockers).toContainText(/incassi|payments/)
+      await expect(blockers).toContainText(/documenti fiscali|fiscal documents/)
+      await expect(modal.locator('[data-test-subj="customer-merge-error"]')).toBeVisible()
+      await expect(confirm).toBeDisabled()
+      expect((await page.request.get(`/api/v1/customers/${late.id}/`)).status()).toBe(200)
+    })
   })
 })

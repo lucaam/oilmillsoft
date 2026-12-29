@@ -305,7 +305,9 @@
         "electronic": "electronic {{amount}}",
         "not_collected": "not collected {{amount}}"
       },
-      "load_more": "Show more ({{shown}} of {{total}})"
+      "load_more": "Show more ({{shown}} of {{total}})",
+      "counter_void": "Void at the counter",
+      "counter_void_help": "The document belongs to a counter sale: its void and return are recorded at the Counter, which also takes the goods back."
     },
     "page": {
       "description": "Credits of the partite, payments and fiscal documents.",

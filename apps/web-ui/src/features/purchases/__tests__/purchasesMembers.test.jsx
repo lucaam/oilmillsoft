@@ -95,14 +95,14 @@ describe('the payables of the members', () => {
 })
 
 describe('the refusal of a member settlement to the office', () => {
-  it('has its own text, before and after the backend names it member_settlement_admins_only', async () => {
+  it('has its own text (member_settlement_admins_only), and any other 403 the server\'s', async () => {
     const { ApiError } = await import('../../../lib/api')
     const { errorText } = await import('../purchasesApi')
     const { cooperativeErrorText } = await import('../../cooperative/cooperativeModel')
-    const expected = 'Le liquidazioni dei soci si pagano dalla Cooperativa (amministratori).'
-    for (const code of ['permission_denied', 'member_settlement_admins_only']) {
-      expect(errorText(new ApiError('x', 403, { code, detail: 'Non consentito.' }), 'purchases.payments.failed')).toBe(expected)
-    }
+    expect(errorText(new ApiError('x', 403, { code: 'member_settlement_admins_only', detail: 'Non consentito.' }), 'purchases.payments.failed'))
+      .toBe('Le liquidazioni dei soci si pagano dalla Cooperativa (amministratori).')
+    expect(errorText(new ApiError('Permessi insufficienti.', 403, { code: 'permission_denied', detail: 'Permessi insufficienti.' }), 'purchases.payments.failed'))
+      .toBe('Permessi insufficienti.')
     expect(cooperativeErrorText(t, new ApiError('x', 403, { code: 'member_settlement_admins_only', detail: 'Non consentito.' }), 'cooperative.request_failed'))
       .toBe('Le liquidazioni dei soci sono degli amministratori.')
     // in the cooperative the refusal has its own code: a role refusal is any other one
