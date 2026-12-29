@@ -84,11 +84,11 @@ proprietario.
 
 La classificazione segue le regole della scheda **Qualità** delle Regole amministrative:
 
-- di default una classificazione in extravergine o vergine richiede un'analisi: senza, il
+- con le regole predefinite una classificazione in extravergine o vergine richiede un'analisi: senza, il
   programma la rifiuta;
-- di default una classificazione in lampante senza analisi chiede una conferma con un motivo;
-- il programma rifiuta la classificazione se l'analisi non dimostra la categoria scelta e, di
-  default, se il campione è precedente all'ultimo carico della botte;
+- con le regole predefinite una classificazione in lampante senza analisi chiede una conferma con un motivo;
+- il programma rifiuta la classificazione se l'analisi non dimostra la categoria scelta e, con
+  le regole predefinite, se il campione è precedente all'ultimo carico della botte;
 - se mancano parametri chimici chiede una conferma con un motivo.
 
 Le prime due regole valgono anche per la categoria di una bozza T0A, T0B o C4: una categoria che la

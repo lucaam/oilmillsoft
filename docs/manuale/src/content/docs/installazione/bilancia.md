@@ -23,7 +23,7 @@ Gira con l'immagine del backend e invia le pesate all'API con la chiave della bi
 
 | Modalità (in **Modalità di collegamento**) | Chi si collega | Cosa configurare sull'indicatore | Campi da compilare |
 |---|---|---|---|
-| **Server TCP (push)** | L'indicatore apre la connessione verso il server. È la modalità più comune. | IP del server e porta `OILMILL_SCALE_PORT` (default 9001) | **Interfaccia di ascolto**: lascia `0.0.0.0` (tutte) |
+| **Server TCP (push)** | L'indicatore apre la connessione verso il server. È la modalità più comune. | IP del server e porta `OILMILL_SCALE_PORT` (valore predefinito 9001) | **Interfaccia di ascolto**: lascia `0.0.0.0` (tutte) |
 | **Client TCP (pull)** | Il server si collega all'indicatore. | Che accetti connessioni in entrata sulla sua porta | **Indirizzo IP della bilancia**, **Porta TCP** (quella dell'indicatore) |
 | **Porta seriale (RS-232)** | Cavo seriale o adattatore USB-seriale sul server. | Velocità e formato della linea | **Porta seriale**, **Baud rate**, **Parità**, **Bit di dati**, **Bit di stop** |
 
@@ -125,7 +125,7 @@ poterlo aprire. Il compose ha solo un commento con le due righe che servono, `de
 
 - **Una pesata per carico.** Il lettore prende il primo peso stabile sopra la banda di zero
   (2 kg) e si riarma solo dopo un peso sotto la banda, cioè con la piattaforma vuota. La banda si
-  cambia con `OILMILL_SCALE_ZERO_BAND_KG` nel `.env` (in kg, default `2.0`); all'avvio il log la
+  cambia con `OILMILL_SCALE_ZERO_BAND_KG` nel `.env` (in kg, valore predefinito `2.0`); all'avvio il log la
   mostra in `zero_band=...kg`.
 - **Frame non riconosciuti.** Se l'indicatore manda un formato diverso da RALL, READ o PID, nessuna
   pesata viene registrata e il log scrive `Unrecognized frame`, al massimo una volta al minuto, con

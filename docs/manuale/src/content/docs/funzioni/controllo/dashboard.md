@@ -98,8 +98,8 @@ proseguire con le pesate a mano. Come si attivano e disattivano i dispositivi è
 Il riquadro **Registro SIAN** conta le registrazioni non ancora inviate e quelle esportate in un
 file non ancora segnato **Caricato sul portale**:
 
-- **In scadenza (entro N giorni)**: registrazioni il cui termine scade entro i prossimi giorni (2
-  per default, regola del registro SIAN);
+- **In scadenza (entro N giorni)**: registrazioni il cui termine scade entro i prossimi giorni (il
+  valore predefinito è 2, regola del registro SIAN);
 - **Scadute**: registrazioni oltre il termine.
 
 Vedi [Le scadenze](/manuale/funzioni/sian/registro/#le-scadenze).
@@ -154,8 +154,8 @@ il titolo una riga dice da dove vengono:
 | **Produttività media** | i litri all'ora reali delle moliture concluse |
 
 Con meno di 3 misure valgono i tempi delle
-[impostazioni](/manuale/amministrazione/impostazioni/#molitura-e-tempi-attesi) del frantoio (per
-default 15, 25 e 50 minuti).
+[impostazioni](/manuale/amministrazione/impostazioni/#molitura-e-tempi-attesi) del frantoio (i
+valori predefiniti sono 15, 25 e 50 minuti).
 
 Sotto, "Prossimo avvio molitura previsto tra N minuti" e la tabella delle prime 8 partite in
 molitura e in coda, con **Attesa stimata**, **Inizio stimato** e **Fine stimata**:
@@ -200,7 +200,7 @@ apre **Crediti aperti** già filtrata su **Solo scaduti**.
 di un giorno, punti aperti e scadenze SIAN e documenti HACCP, e manda un avviso per ogni conteggio
 sopra zero, una volta al giorno. Un amministratore lo spegne con **Riepilogo del mattino (7:30)**.
 
-**Notifiche push.** Spente per default. Un amministratore le accende con **Notifiche push degli
+**Notifiche push.** Sono spente per impostazione predefinita. Un amministratore le accende con **Notifiche push degli
 eventi dell'ufficio**: arrivano solo agli utenti dell'ufficio che hanno scelto l'evento, con un testo
 generico. Ognuno sceglie i propri eventi in **Preferenze notifiche**, nel centro notifiche.
 

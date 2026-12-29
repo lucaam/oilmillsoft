@@ -39,7 +39,7 @@ molitura; il mulettista può indicare il DDT del cliente sulle pesate.
 | Creare una nuova versione di una soglia di legge | Sì | Sì | No | No | No |
 
 Il **Visualizzatore** non ha accesso. La correzione dell'olio misurato segue la regola **Chi
-corregge** (di default gli amministratori): vedi [Molitura](/manuale/funzioni/molitura/molitura/).
+corregge** (per impostazione predefinita gli amministratori): vedi [Molitura](/manuale/funzioni/molitura/molitura/).
 
 ## La vista Autoconsumo
 
@@ -73,7 +73,7 @@ Il programma valuta lo stato in quest'ordine:
    lo stesso CUAA;
 2. **Fascicolo richiesto**: la destinazione non è solo autoconsumo (**Vendita del produttore**,
    **Venduto al frantoio**, **Mista**), oppure il totale supera la soglia;
-3. **Vicino alla soglia**: il totale ha raggiunto il preavviso, di default l'80 % della soglia;
+3. **Vicino alla soglia**: il totale ha raggiunto il preavviso, per impostazione predefinita l'80 % della soglia;
 4. **In regola**: negli altri casi.
 
 ### Gli altri avvisi
@@ -98,7 +98,7 @@ Fallo alla prima pesata del cliente nella campagna.
 1. Nella vista **Autoconsumo** premi **Apri la conformità** sul cliente. In alternativa apri il
    cliente in [Clienti](/manuale/funzioni/clienti-e-pagamenti/clienti/) e scegli la scheda
    **Conformità**.
-2. Controlla la **Campagna**: di default è quella in corso.
+2. Controlla la **Campagna**: il programma propone quella in corso.
 3. Scegli la **Destinazione dell'olio**: **Autoconsumo**, **Vendita del produttore**, **Venduto
    al frantoio** o **Mista**.
 4. Scegli lo stato del **Fascicolo aziendale**: **Non verificato**, **Assente**, **Presente**,
@@ -141,7 +141,7 @@ Riconfermalo scegliendo **Presente** o **Verificato** e salva il profilo.
 La previsione vale solo per la campagna in corso. È data dalle olive delle partite non ancora
 molite (registrate, accettate, in coda, in molitura) e delle pesate validate non ancora in una
 partita, moltiplicate per la resa prudente. Contano anche le pesate validate degli ultimi giorni
-della campagna precedente, di default 30, non ancora in partita.
+della campagna precedente (il valore predefinito è 30) non ancora in partita.
 
 La resa prudente è la prima disponibile in quest'ordine:
 
@@ -151,7 +151,7 @@ La resa prudente è la prima disponibile in quest'ordine:
    ultime due campagne, se ha almeno 2 moliture; altrimenti il 90° percentile delle rese del
    frantoio, se ci sono almeno 20 moliture;
 4. il valore manuale delle regole;
-5. la **Resa di ripiego**, di default il 20 %.
+5. la **Resa di ripiego**, per impostazione predefinita il 20 %.
 
 La previsione serve solo all'avviso: non va mai al SIAN. Una resa indicata più bassa di quella
 storica si salva con l'avviso **Resa sotto lo storico**: la previsione deve essere prudente,
@@ -167,7 +167,7 @@ all'avvio della molitura**:
 | Regola | Cosa succede |
 |---|---|
 | **Avvisa e lascia partire** | La molitura parte con l'avviso |
-| **Chiedi un motivo, che va nell'audit** (default) | Si apre **Fascicolo richiesto prima della molitura**. Senza motivo la molitura non parte |
+| **Chiedi un motivo, che va nell'audit** (predefinita) | Si apre **Fascicolo richiesto prima della molitura**. Senza motivo la molitura non parte |
 | **Blocca** | Compare **Molitura bloccata**: la molitura non parte, nemmeno con un motivo |
 
 Con **Chiedi un motivo, che va nell'audit** scegli il **Motivo** e premi **Avvia con il motivo**:

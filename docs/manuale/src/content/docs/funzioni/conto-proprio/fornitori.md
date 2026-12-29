@@ -22,7 +22,7 @@ Dal menu, in **Amministrazione**, apri **Acquisti** e scegli la scheda **Contrat
 | Stornare un pagamento a un fornitore | sì | sì | solo con **Ufficio e amministratori** nella regola |
 | Vedere, pagare e stornare le liquidazioni dei soci | sì | sì | no |
 
-**Tablet**, **Mulettista** e **Visualizzatore** non vedono la pagina. Lo storno dei pagamenti segue la regola **Chi storna un pagamento a un fornitore** in **Regole amministrative**, scheda **Conto proprio** (default **Amministratori**).
+**Tablet**, **Mulettista** e **Visualizzatore** non vedono la pagina. Lo storno dei pagamenti segue la regola **Chi storna un pagamento a un fornitore** in **Regole amministrative**, scheda **Conto proprio** (valore predefinito **Amministratori**).
 
 ## Contratti
 
@@ -101,7 +101,7 @@ Il programma rifiuta un documento dello stesso fornitore con lo stesso numero e 
 
 ### Consegne senza documento
 
-L'elenco **Consegne senza documento** mostra le assunzioni e gli acquisti di olio ancora senza fattura del fornitore. Una consegna entra nell'elenco dal 16 del mese successivo, più i giorni della regola **Giorni prima di «documento senza riscontro»** (in **Regole amministrative**, scheda **Crediti e incassi**; default 7).
+L'elenco **Consegne senza documento** mostra le assunzioni e gli acquisti di olio ancora senza fattura del fornitore. Una consegna entra nell'elenco dal 16 del mese successivo, più i giorni della regola **Giorni prima di «documento senza riscontro»** (in **Regole amministrative**, scheda **Crediti e incassi**; il valore predefinito è 7).
 
 Vale solo per i fornitori in **Regime ordinario**, **Produttore agricolo in regime speciale** o **Regime forfettario**. Non vale per un esonerato (l'autofattura è del frantoio), per un **Privato**, per un regime **Non indicato** e per le olive proprie. Il regime IVA si imposta nella scheda del cliente, sezione **Termini di pagamento e regime IVA** (vedi [Pagamenti e crediti](/manuale/funzioni/clienti-e-pagamenti/pagamenti-e-crediti/)).
 
@@ -142,7 +142,7 @@ Un **Conferimento del socio** e le **Olive proprie** non hanno mai una scadenza 
 
 La data di scadenza parte dal più tardo tra il giorno della consegna e il giorno in cui l'importo è stabilito (molitura, analisi o fissazione del prezzo). Si aggiungono 30 giorni per le olive (con **Olive deperibili** su **Sì**) oppure 60 per l'olio, o i **Giorni di pagamento** del contratto se sono meno.
 
-Lo **Stato** è uno di questi: "Da pagare entro il …", "In scadenza il …" (dai giorni della regola **Avviso di scadenza (giorni prima)**, default 5), "Scaduto il …", **Pagato**. Una scadenza superata dice anche gli interessi di mora maggiorati di 4 punti. Il programma li indica soltanto, non li calcola.
+Lo **Stato** è uno di questi: "Da pagare entro il …", "In scadenza il …" (dai giorni della regola **Avviso di scadenza (giorni prima)**, il valore predefinito è 5), "Scaduto il …", **Pagato**. Una scadenza superata dice anche gli interessi di mora maggiorati di 4 punti. Il programma li indica soltanto, non li calcola.
 
 ### Registrare un pagamento
 

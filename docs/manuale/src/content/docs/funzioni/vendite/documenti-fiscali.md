@@ -327,7 +327,7 @@ Uno scontrino dimenticato si sistema emettendolo e collegandolo all'incasso.
 
 La regola **Documento fiscale dell'incasso** nelle [Regole amministrative](/manuale/amministrazione/regole-amministrative/),
 scheda **Crediti e incassi**, decide cosa succede se l'ufficio non indica nulla:
-- **Obbligatorio** (default): l'incasso non si salva senza documento o senza il motivo;
+- **Obbligatorio** (valore predefinito): l'incasso non si salva senza documento o senza il motivo;
 - **Avviso**: l'incasso si salva lo stesso e il punto si apre comunque.
 
 Un incasso con il POS senza documento ha una gravità più alta degli altri: dal 2026 il POS è
@@ -411,7 +411,7 @@ documento. Documenti e SIAN si confrontano solo nella riconciliazione.
 |---|---|---|
 | **Incasso senza documento** | Un incasso non stornato non ha documento, ha un documento stornato o un altro documento non ancora confermato | **Collega documento**, **Conferma documento**, oppure lo storno dell'incasso |
 | **Documento con importo diverso dagli incassi** | Gli incassi e le vendite collegati a un documento superano il suo importo | Storno dell'incasso o del documento sbagliato |
-| **Documento senza riscontro** | Un documento non ha incassi, vendite né partite collegati dopo i giorni della regola (default 7), oppure è collegato solo a crediti annullati | **Collega a una partita**, **Collega a un incasso**, oppure lo storno |
+| **Documento senza riscontro** | Un documento non ha incassi, vendite né partite collegati dopo i giorni della regola (il valore predefinito è 7), oppure è collegato solo a crediti annullati | **Collega a una partita**, **Collega a un incasso**, oppure lo storno |
 | **Molitura non certificata** | Il certificato di una partita consegnata è inferiore a quanto già pagato (molenda più contanti con documento), dal giorno dopo la consegna | **Documento della partita** |
 | **Vendita senza documento** | Una vendita di sottoprodotti non ha documento | **Collega documento** |
 
@@ -422,8 +422,8 @@ il resto in [Riconciliazione](/manuale/funzioni/clienti-e-pagamenti/riconciliazi
 
 Nella scheda **Crediti e incassi** delle [Regole amministrative](/manuale/amministrazione/regole-amministrative/)
 gli amministratori decidono anche:
-- **Giorni prima di «documento senza riscontro»**: default 7;
-- **Giorni dopo la consegna prima di segnalare una molitura non certificata**: default 1, cioè dal
+- **Giorni prima di «documento senza riscontro»**: il valore predefinito è 7;
+- **Giorni dopo la consegna prima di segnalare una molitura non certificata**: il valore predefinito è 1, cioè dal
   giorno dopo; 0 apre il punto subito;
 - per ogni punto, se è solo un avviso o se blocca la consegna dell'olio al cliente. È l'unico
   blocco che la riconciliazione può dare.
@@ -432,7 +432,7 @@ gli amministratori decidono anche:
 
 Restano aperte queste domande, che il titolare deve girare al commercialista:
 - molitura per i privati: fattura elettronica o documento commerciale (art. 22);
-- aliquota IVA della molitura: il programma usa il 4 % come default, l'aliquota dell'olio;
+- aliquota IVA della molitura: il programma usa il 4 % come aliquota predefinita, quella dell'olio;
 - molenda come permuta: valore normale, documenti, autofattura dell'esonerato;
 - acconti: fattura di acconto (TD02) o fattura ordinaria;
 - gli storni e i riferimenti del TU IVA dal 1/1/2027.

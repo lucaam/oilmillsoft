@@ -251,7 +251,12 @@ Alla validazione:
   partita che decide **Pesate successive dello stesso cliente**, altrimenti in una partita nuova
   (vedi [Regole e controlli](#regole-e-controlli)). Dopo **Valida** compare **Pesata … validata e
   accodata nella partita n. …** oppure, se è entrata in una partita che c'era già, **Pesata … validata e aggiunta
-  alla partita n. …**;
+  alla partita n. …**. Dopo **Valida selezionate** compare un solo messaggio con i numeri delle
+  partite: **Partite in coda: n. …**, oppure **Partita in coda: n. …** se la partita è una sola.
+  Al personale d'ufficio il messaggio dice anche **Ogni inserimento in coda si annulla dal Registro
+  attività.**: dopo **Valida selezionate** il pulsante **Annulla** della barra in alto non toglie
+  le pesate dalla coda (vedi [Annullare un evento della
+  coda](/manuale/funzioni/controllo/registro-attivita/#annullare-un-evento-della-coda));
 - per un socio della cooperativa, o per una pesata segnata conto proprio nel riquadro **Conto
   della consegna** della scheda, la validazione fa nascere anche il conferimento o l'acquisto:
   vedi [Cooperativa](/manuale/funzioni/conto-proprio/cooperativa/) e
@@ -326,10 +331,19 @@ L'**Ufficio** può annullare una validazione entro 15 minuti da quando è stata 
 un amministratore. Una pesata la cui partita è già in molitura non si annulla.
 
 Per una pesata del conto proprio l'annullamento storna anche l'assunzione di olive, con i suoi
-limiti: con il prezzo approvato compare "Revoca prima l'approvazione del prezzo.", con dei
-pagamenti "L'assunzione ha pagamenti: storna prima i pagamenti.", e per un conferimento in un piano
-approvato o con acconti "Il conferimento è in un piano approvato o il socio ha acconti: non si storna
-più." (vedi [Acquisti di olive](/manuale/funzioni/conto-proprio/acquisti-di-olive/#stornare-unassunzione)).
+limiti, con gli stessi messaggi della pagina **Acquisti**:
+
+- con il prezzo approvato, "Il prezzo dell'assunzione è approvato: revoca prima l'approvazione, poi
+  stornala.";
+- con dei pagamenti, "L'assunzione ha pagamenti: storna prima i pagamenti.";
+- per un conferimento in un piano di liquidazione approvato, "Il conferimento è in un piano di
+  liquidazione approvato: non si storna più.";
+- per un conferimento di un socio con acconti nella campagna, "Il socio ha acconti nella campagna:
+  chiedi a un amministratore di stornare quelli non pagati (Soci › Liquidazioni)."; gli
+  amministratori leggono "Il socio ha acconti nella campagna: storna prima quelli non pagati (Soci ›
+  Liquidazioni).".
+
+Vedi [Acquisti di olive](/manuale/funzioni/conto-proprio/acquisti-di-olive/#stornare-unassunzione).
 
 ## Modificare il prezzo
 
@@ -515,7 +529,7 @@ modifica resta nel [Registro attività](/manuale/funzioni/controllo/registro-att
 **Il motivo di una correzione.** Il **Motivo** di **Correggi i pesi** e del prezzo è facoltativo, al
 massimo 300 caratteri: il campo non ne accetta di più. Il motivo resta nell'evento della modifica,
 nel registro delle attività, insieme ai valori prima e dopo. La pagina **Registro attività** mostra
-la modifica con i campi cambiati, senza il motivo.
+la modifica con i campi cambiati e, sotto, "Motivo: …".
 
 **Le partite che ricevono una pesata.** Una pesata validata entra solo in una partita del suo
 cliente che rispetta tutte queste condizioni:

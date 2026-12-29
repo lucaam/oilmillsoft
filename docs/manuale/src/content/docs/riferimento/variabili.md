@@ -1,15 +1,15 @@
 ---
 title: Variabili d'ambiente
-description: Tutte le variabili d'ambiente dello stack di produzione, per gruppo, con obbligo, default reale del codice ed effetto.
+description: Tutte le variabili d'ambiente dello stack di produzione, per gruppo, con obbligo, valore predefinito reale del codice ed effetto.
 sidebar:
   order: 2
 ---
 
 Le variabili dello stack di produzione (`docker-compose.prod.yml`, con l'override HTTPS
 `infra/https/compose.yml`) si scrivono nel `.env`, che nasce da `.env.example`
-([Configurazione](/manuale/installazione/configurazione/)). Il **default** è quello del codice
-(`apps/backend/config/settings.py`, file di compose, comandi di gestione, servizi dei
-dispositivi), cioè il valore usato se la variabile manca; dove `.env.example` propone un valore
+([Configurazione](/manuale/installazione/configurazione/)). Il valore predefinito, nella colonna
+«Predefinito», è quello del codice (`apps/backend/config/settings.py`, file di compose, comandi
+di gestione, servizi dei dispositivi), cioè il valore usato se la variabile manca; dove `.env.example` propone un valore
 diverso, è indicato nell'effetto.
 
 I valori booleani accettano `true`, `1`, `yes`, `on` (vero) e qualsiasi altra cosa come falso;
@@ -20,7 +20,7 @@ I valori booleani accettano `true`, `1`, `yes`, `on` (vero) e qualsiasi altra co
 Le legge compose, dal `.env` della cartella da cui lo lanci (la radice del repository), e le
 leggono anche `scripts/backup.sh` e `scripts/restore.sh`.
 
-| Variabile | Obbligatoria | Default | Effetto |
+| Variabile | Obbligatoria | Predefinito | Effetto |
 |---|---|---|---|
 | `COMPOSE_FILE` | sì | `docker-compose.prod.yml:infra/https/compose.yml` in `.env.example` | File di compose, separati da `:`. In HTTP semplice `docker-compose.prod.yml`. Senza, compose usa `docker-compose.yml`, lo stack di sviluppo; gli script la leggono come `docker-compose.prod.yml` e si fermano se nomina `docker-compose.yml`. |
 | `COMPOSE_PROFILES` | no | vuota | Profili dei dispositivi, separati da virgole: `scale` (lettore della bilancia), `forklift` (daemon del muletto). |
@@ -32,7 +32,7 @@ leggono anche `scripts/backup.sh` e `scripts/restore.sh`.
 
 ## Segreti e database
 
-| Variabile | Obbligatoria | Default | Effetto |
+| Variabile | Obbligatoria | Predefinito | Effetto |
 |---|---|---|---|
 | `OILMILL_SECRET_KEY` | sì | nessuno | Chiave di Django: firma sessioni e token, ricava il codice del primo avvio e l'impronta dei contatti della prenotazione. Vuota o uguale a `unsafe-dev-key` / `dev-secret-key`: il backend non parte. |
 | `OILMILL_SECRET_KEY_FALLBACKS` | no | vuota | Chiavi precedenti, separate da virgole, ancora accettate durante un cambio di chiave. |
@@ -42,18 +42,18 @@ leggono anche `scripts/backup.sh` e `scripts/restore.sh`.
 
 ## Indirizzi e proxy
 
-| Variabile | Obbligatoria | Default | Effetto |
+| Variabile | Obbligatoria | Predefinito | Effetto |
 |---|---|---|---|
 | `OILMILL_ALLOWED_HOSTS` | sì | `localhost,127.0.0.1,[::1],backend` | Nomi accettati nell'header Host, separati da virgole: quelli usati dai browser. `localhost`, `127.0.0.1`, `[::1]` e `backend` (controllo di salute del container, lettore della bilancia, daemon del muletto) vengono sempre aggiunti, tranne con `*`. Anche questi nomi possono aprire i websocket. |
 | `OILMILL_CSRF_TRUSTED_ORIGINS` | sì | `http://localhost:5173,http://127.0.0.1:5173,http://localhost:5176,http://127.0.0.1:5176` (origini di sviluppo) | Origini (schema, nome, porta) ammesse per scritture e websocket. Serve con una porta diversa da 80 o con un proxy HTTPS. È anche la base dei link nei messaggi se manca `OILMILL_PUBLIC_BASE_URL`. |
 | `OILMILL_PUBLIC_BASE_URL` | consigliata | vuota | Base assoluta dei QR della TV e delle ricevute e dei link nei messaggi. Vuota: l'indirizzo della richiesta (per il worker, la prima origine CSRF). |
 | `OILMILL_HTTP_PORT` | no | `80` | Porta pubblicata sull'host: da nginx in HTTP semplice, da Caddy per il rimando su HTTPS con l'override. |
-| `OILMILL_NUM_PROXIES` | no | `0` nel codice; `1` nel compose | Proxy davanti al backend che aggiungono l'IP del client a `X-Forwarded-For`, nginx compreso. Il compose la passa al backend e a nginx con default `1`; l'override HTTPS la fissa a `2` per tutti e due. Con `1` nginx manda il proprio schema in `X-Forwarded-Proto`; con `2` o più inoltra quello del proxy davanti. Sopra `1` solo se i browser non raggiungono nginx direttamente. |
+| `OILMILL_NUM_PROXIES` | no | `0` nel codice; `1` nel compose | Proxy davanti al backend che aggiungono l'IP del client a `X-Forwarded-For`, nginx compreso. Il compose la passa al backend e a nginx con valore predefinito `1`; l'override HTTPS la fissa a `2` per tutti e due. Con `1` nginx manda il proprio schema in `X-Forwarded-Proto`; con `2` o più inoltra quello del proxy davanti. Sopra `1` solo se i browser non raggiungono nginx direttamente. |
 | `OILMILL_CORS_ALLOWED_ORIGINS` | no | vuota | Solo se l'interfaccia è servita da un'altra origine. |
 
 ## HTTPS
 
-| Variabile | Obbligatoria | Default | Effetto |
+| Variabile | Obbligatoria | Predefinito | Effetto |
 |---|---|---|---|
 | `OILMILL_SECURE_PROXY_SSL_HEADER` | no | `false` | Considera HTTPS le richieste con `X-Forwarded-Proto: https`. Con Caddy lo imposta l'override `infra/https/compose.yml` ([HTTPS](/manuale/installazione/https/)). |
 | `OILMILL_SECURE_COOKIES` | no | `false` | Cookie di sessione e CSRF solo su HTTPS. Con Caddy lo imposta l'override. |
@@ -62,7 +62,7 @@ leggono anche `scripts/backup.sh` e `scripts/restore.sh`.
 Con Caddy (override `infra/https/compose.yml`, blocco "HTTPS e notifiche push" di
 `.env.example`); le legge il servizio `caddy`:
 
-| Variabile | Obbligatoria | Default | Effetto |
+| Variabile | Obbligatoria | Predefinito | Effetto |
 |---|---|---|---|
 | `OILMILL_TLS_MODE` | sì, con l'override | `acme_dns` in `.env.example` | `acme_dns` (dominio e Let's Encrypt via DNS) oppure `internal` (CA locale). Senza, il compose si ferma con un errore. |
 | `OILMILL_DOMAIN` | sì, con l'override | `frantoio.example.it` in `.env.example` | Il nome che i dispositivi aprono. In `internal` anche un nome della LAN o un IP. |
@@ -77,7 +77,7 @@ Vedi [HTTPS](/manuale/installazione/https/).
 
 ## Sessioni e login
 
-| Variabile | Obbligatoria | Default | Effetto |
+| Variabile | Obbligatoria | Predefinito | Effetto |
 |---|---|---|---|
 | `OILMILL_SESSION_DAYS` | no | `30` | Giorni di validità di una sessione con password, rinnovati a ogni richiesta. |
 | `OILMILL_THROTTLE_LOGIN` | no | `10/min` | Tentativi di login per IP (API e admin di Django), anche con una sessione aperta. |
@@ -89,7 +89,7 @@ Vedi [HTTPS](/manuale/installazione/https/).
 
 ## Prenotazione online
 
-| Variabile | Obbligatoria | Default | Effetto |
+| Variabile | Obbligatoria | Predefinito | Effetto |
 |---|---|---|---|
 | `OILMILL_THROTTLE_PUBLIC_BOOKING` | no | `10/hour` | Richieste e reinvii del codice per IP. |
 | `OILMILL_THROTTLE_PUBLIC_BOOKING_READ` | no | `120/min` | Letture pubbliche della prenotazione per IP. |
@@ -98,14 +98,14 @@ Vedi [HTTPS](/manuale/installazione/https/).
 
 ## Dati verso terzi e messaggi in uscita
 
-| Variabile | Obbligatoria | Default | Effetto |
+| Variabile | Obbligatoria | Predefinito | Effetto |
 |---|---|---|---|
 | `OILMILL_ADDRESS_LOOKUP_ENABLED` | no | `true` | Suggerimento degli indirizzi della scheda cliente, con i dati digitati inviati a `nominatim.openstreetmap.org`. `false`: `GET /api/v1/address/suggestions/` risponde 404 con il codice `address_lookup_disabled`, non esce niente e nella scheda cliente il campo **Cerca indirizzo** sparisce: l'indirizzo si scrive nei suoi campi. La ricerca è solo del personale d'ufficio: per Tablet, Mulettista e Visualizzatore risponde 403 (`permission_denied`), con la variabile accesa o spenta. |
 | `OILMILL_OUTBOUND_MESSAGES_ENABLED` | no | `true` | Email e SMS degli avvisi (partite e prenotazioni) e notifiche push. `false`: un avviso finisce non inviato con il codice `channel_disabled`, la chiave privata VAPID viene ignorata, non parte niente. Per le copie ripristinate e gli stack di prova. |
 
 ## Dispositivi
 
-| Variabile | Obbligatoria | Default | Effetto |
+| Variabile | Obbligatoria | Predefinito | Effetto |
 |---|---|---|---|
 | `OILMILL_SCALE_DEVICE_TOKEN` | con la bilancia | vuota | Chiave del lettore della bilancia (almeno 24 caratteri). Registrata a ogni avvio da `ensure_device_tokens`. Vuota o assente: il token già emesso viene revocato e il dispositivo risulta disattivato. |
 | `OILMILL_FORKLIFT_DEVICE_TOKEN` | con il muletto | vuota | Chiave del daemon del muletto. Vuota o assente: come sopra. |
@@ -120,7 +120,7 @@ gateway dell'impianto e revoca quello emesso da una versione precedente.
 
 ## Notifiche push
 
-| Variabile | Obbligatoria | Default | Effetto |
+| Variabile | Obbligatoria | Predefinito | Effetto |
 |---|---|---|---|
 | `OILMILL_VAPID_PUBLIC_KEY` | no | vuota | Chiave pubblica VAPID, data al browser. |
 | `OILMILL_VAPID_PRIVATE_KEY` | no | vuota | Chiave privata VAPID. Vuota: nessuna notifica push. |
@@ -131,7 +131,7 @@ gateway dell'impianto e revoca quello emesso da una versione precedente.
 
 ## SSO
 
-| Variabile | Obbligatoria | Default | Effetto |
+| Variabile | Obbligatoria | Predefinito | Effetto |
 |---|---|---|---|
 | `OILMILL_OIDC_ENABLED` | no | `false` | Interruttore dell'installazione. Diverso da `true`: endpoint OIDC a 404 e pulsante SSO nascosto. |
 | `OILMILL_OIDC_ISSUER` | no | vuota | Se impostata, `configure_sso` scrive a ogni avvio le impostazioni SSO da queste variabili. Vuota: SSO configurato dalla scheda **Impostazioni SSO**. |
@@ -152,10 +152,10 @@ gateway dell'impianto e revoca quello emesso da una versione precedente.
 
 ## Archivio, offline e log
 
-| Variabile | Obbligatoria | Default | Effetto |
+| Variabile | Obbligatoria | Predefinito | Effetto |
 |---|---|---|---|
 | `OILMILL_PROTECTED_FILE_MAX_BYTES` | no | `10485760` (10 MiB) | File più grande dell'archivio protetto (certificati, XML e ricevute SdI, FIR, documenti HACCP). nginx rifiuta prima le richieste oltre 11 MB (`client_max_body_size 11m` in `apps/web-ui/nginx/default.conf`, nell'immagine): per alzarlo va cambiato anche quello. |
-| `OILMILL_OFFLINE_MAX_AGE_HOURS` | no | `48` | Quanto indietro può andare l'ora di un'operazione della coda fatta offline. L'interfaccia conserva le operazioni 48 ore in ogni caso: lascia il default. |
+| `OILMILL_OFFLINE_MAX_AGE_HOURS` | no | `48` | Quanto indietro può andare l'ora di un'operazione della coda fatta offline. L'interfaccia conserva le operazioni 48 ore in ogni caso: lascia il valore predefinito. |
 | `OILMILL_IDEMPOTENCY_TTL_HOURS` | no | `72` | Ore di conservazione delle chiavi delle operazioni offline. Deve superare `OILMILL_OFFLINE_MAX_AGE_HOURS`, altrimenti il backend non parte. |
 | `OILMILL_LOG_LEVEL` | no | `INFO` | Livello dei log del programma (logger `oilmill`). Django resta a `WARNING`, Celery a `INFO`. |
 
@@ -168,11 +168,11 @@ sul `.env`: impostarle nel `.env` non ha effetto.
 |---|---|---|---|
 | `OILMILL_DEBUG` | `false` | backend, worker, beat, socket-reader | Debug spento. Con debug spento il backend rifiuta chiavi e segreti di sviluppo, l'API risponde solo in JSON (niente pagine HTML dell'API navigabile) e `/media/` lo serve solo nginx, dal volume. |
 | `OILMILL_ENABLE_DEBUG_ENDPOINTS` | `false` | idem | Strumenti di sviluppo (`oilmill_dev`, pagina **Debug**). Con `true` e debug spento il backend non parte; l'immagine non contiene comunque l'app. |
-| `OILMILL_USE_X_FORWARDED_HOST` | `true` | idem | Usa l'host inoltrato da nginx per i link assoluti. Default del codice: `false`. |
-| `OILMILL_DATABASE_URL` | `postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}` | idem | Database. Default del codice: `postgresql://oilmill:oilmill@localhost:5432/oilmill`. |
-| `OILMILL_REDIS_URL` | `redis://redis:6379/0` | idem | Redis per Celery, websocket e cache. Default del codice: `redis://localhost:6379/0`. |
+| `OILMILL_USE_X_FORWARDED_HOST` | `true` | idem | Usa l'host inoltrato da nginx per i link assoluti. Valore predefinito del codice: `false`. |
+| `OILMILL_DATABASE_URL` | `postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}` | idem | Database. Valore predefinito del codice: `postgresql://oilmill:oilmill@localhost:5432/oilmill`. |
+| `OILMILL_REDIS_URL` | `redis://redis:6379/0` | idem | Redis per Celery, websocket e cache. Valore predefinito del codice: `redis://localhost:6379/0`. |
 | `OILMILL_SECURE_PROXY_SSL_HEADER`, `OILMILL_SECURE_COOKIES` | `true` | backend, solo con l'override HTTPS | Vedi [HTTPS](/manuale/riferimento/variabili/#https). |
-| `OILMILL_NUM_PROXIES` | `2` | backend e web, solo con l'override HTTPS | Senza l'override vale quella del `.env`, default `1`. |
+| `OILMILL_NUM_PROXIES` | `2` | backend e web, solo con l'override HTTPS | Senza l'override vale quella del `.env`, valore predefinito `1`. |
 | `SCALE_LISTEN_PORT` | `9001` | socket-reader | Porta su cui il lettore ascolta nel container in modalità server TCP, pubblicata su `OILMILL_SCALE_PORT`. Prevale sulla **Porta TCP** della pagina. |
 | `SCALE_ALLOWED_IPS` | `${OILMILL_SCALE_ALLOWED_IPS}` | socket-reader | Vedi `OILMILL_SCALE_ALLOWED_IPS`. |
 | `SCALE_DEVICE_TOKEN` | `${OILMILL_SCALE_DEVICE_TOKEN}` | socket-reader | Chiave con cui il lettore chiama il backend. |
@@ -186,9 +186,9 @@ sul `.env`: impostarle nel `.env` non ha effetto.
 ## Variabili dei servizi non esposte
 
 Il codice dei dispositivi legge anche queste variabili, che il compose non imposta: valgono i
-default. Per cambiarle va aggiunto il blocco `environment` del servizio in un override.
+valori predefiniti. Per cambiarle va aggiunto il blocco `environment` del servizio in un override.
 
-| Variabile | Default | Servizio | Effetto |
+| Variabile | Predefinito | Servizio | Effetto |
 |---|---|---|---|
 | `SCALE_TRANSPORT`, `SCALE_HOST`, `SCALE_PORT`, `SCALE_LISTEN_HOST`, `SCALE_SERIAL_PORT`, `SCALE_BAUDRATE`, `SCALE_PARITY`, `SCALE_DATA_BITS`, `SCALE_STOP_BITS` | `tcp_listen`, vuota, `9001`, `0.0.0.0`, vuota, `9600`, `N`, `8`, `1` | socket-reader | Usate solo per un campo vuoto della pagina **Configurazione bilancia**, o se il backend non fornisce la configurazione all'avvio (15 tentativi ogni 4 secondi). |
 | `SCALE_DEAD_LETTER_PATH` | `scale-rejected.jsonl` nella cartella dello spool | socket-reader | File delle pesate rifiutate. |
@@ -202,8 +202,8 @@ Non vanno nel `.env`: si impostano sulla riga di comando o nel cron.
 | Variabile | Strumento | Effetto |
 |---|---|---|
 | `OILMILL_BACKUP_PASSPHRASE_FILE` | `scripts/backup.sh`, `scripts/restore.sh` | Obbligatoria: file con la passphrase di gpg. |
-| `OILMILL_BACKUP_KEEP_DAYS` | `scripts/backup.sh` | Giorni dopo i quali i backup `oilmill-*.tar.gpg` della cartella di destinazione vengono cancellati. Default `30`; `0` li tiene tutti. |
-| `OILMILL_ENV_FILE` | `scripts/backup.sh`, `scripts/restore.sh` | File d'ambiente dello stack su cui lavorare. Default `.env` nella radice del repository. |
+| `OILMILL_BACKUP_KEEP_DAYS` | `scripts/backup.sh` | Giorni dopo i quali i backup `oilmill-*.tar.gpg` della cartella di destinazione vengono cancellati. Valore predefinito `30`; `0` li tiene tutti. |
+| `OILMILL_ENV_FILE` | `scripts/backup.sh`, `scripts/restore.sh` | File d'ambiente dello stack su cui lavorare. Valore predefinito: `.env` nella radice del repository. |
 | `OILMILL_MIGRATE_PASSWORD` | `scripts/migrate_customers.py` | Password dell'account, solo per esecuzioni non presidiate; senza, viene chiesta al prompt. |
 | `OILMILL_SUPERUSER_USERNAME`, `OILMILL_SUPERUSER_PASSWORD` | `manage.py ensure_superuser` | Credenziali se mancano `--username` e `--password`. Le usano gli stack di sviluppo ed E2E: in produzione non metterle nel `.env`. |
 

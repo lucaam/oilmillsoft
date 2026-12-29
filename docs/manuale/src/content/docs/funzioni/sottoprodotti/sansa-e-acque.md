@@ -39,7 +39,7 @@ I ruoli **Tablet**, **Mulettista** e **Visualizzatore** non hanno accesso.
 
 "Secondo la regola", dove non è indicata: la regola **Possono rettificare** delle
 [Regole amministrative](/manuale/amministrazione/regole-amministrative/), scheda **Giacenze**
-(default **Solo gli amministratori**).
+(valore predefinito **Solo gli amministratori**).
 
 ## La sansa
 
@@ -60,7 +60,7 @@ percentuale, registra la loro sansa dalla scheda **Sansa** (vedi
 
 Nella stessa scheda si impostano anche:
 
-- **A chi resta la sansa del conto terzi**: al **frantoio** (default) o al **cliente**. Una
+- **A chi resta la sansa del conto terzi**: al **frantoio** (valore predefinito) o al **cliente**. Una
   singola partita può dire altrimenti (vedi
   [Scegliere chi tiene la sansa di una partita](#scegliere-chi-tiene-la-sansa-di-una-partita));
 - **Valore della sansa**, in euro per tonnellata: facoltativo. Con il valore impostato, le partite
@@ -71,8 +71,9 @@ Nella stessa scheda si impostano anche:
 
 La scheda **Sansa** mostra la **Giacenza teorica SIAN del frantoio**, la sansa **Prodotta nella
 campagna**, la **Percentuale dichiarata** e l'**Ultimo inventario**. Sotto, una riga dice a chi
-resta per default la sansa del conto terzi e, se ce n'è, la riga "Sansa dei clienti: ..." riporta
-i kg di ogni cliente.
+resta la sansa del conto terzi quando non si indica altro, per esempio "Se non si indica altro, la
+sansa del conto terzi resta al frantoio."; se ce n'è, la riga "Sansa dei clienti: ..." riporta i kg
+di ogni cliente.
 
 Se nella campagna ci sono moliture completate senza la loro sansa, sotto il riepilogo compare
 l'elenco **N moliture senza la loro sansa** (vedi
@@ -383,7 +384,7 @@ L'**Età** è quella delle acque più vecchie ancora nel contenitore, con il gio
 stoccate: le prime entrate sono le prime uscite. Sotto la tabella la riga "Età delle acque più
 vecchie: avviso da ... giorni, limite di ... giorni." riporta i due valori in vigore.
 
-Dai giorni dell'avviso (25 di default, **Avviso sulle acque stoccate dopo (giorni)** nelle Regole
+Dai giorni dell'avviso (il valore predefinito è 25, **Avviso sulle acque stoccate dopo (giorni)** nelle Regole
 amministrative, scheda **Spandimento**) l'età del contenitore è segnalata. Oltre il limite di
 stoccaggio, 30 giorni con le regole in vigore, compare **Acque stoccate oltre il limite** con i
 codici dei contenitori e si apre un punto in
@@ -414,7 +415,7 @@ Lo storno di un'entrata è rifiutato se quelle acque sono già uscite dopo.
   calcolata e quella effettivamente uscita (guida SIAN v6 §8.12.3, p. 75). La giacenza di sansa
   è in kg (guida SIAN v6 §9.5.3, p. 99).
 - **Sansa del conto terzi.** La prassi lascia la sansa al frantoio, secondo le condizioni del
-  servizio: è il default, da confermare con il titolare. Se resta al cliente i codici sarebbero
+  servizio: è il valore predefinito, da confermare con il titolare. Se resta al cliente i codici sarebbero
   quelli per terzisti (TG3, TG9: guida SIAN v6 §8.13.12): domanda aperta all'ICQRF. Anche se la
   sansa delle partite T0A e T0B vada registrata con i codici G o TG è una domanda all'ICQRF.
 - **Il 5 % della sansa lasciata al frantoio.** La sansa lasciata al frantoio non si tassa a parte

@@ -44,9 +44,9 @@ Una regola del frantoio può essere più prudente della legge, mai meno. Per ese
 
 ## I ruoli configurabili
 
-Sei operazioni sono degli amministratori di default. Il titolare può allargarle al personale d'ufficio: è sempre una scelta tra due gruppi, mai un singolo utente.
+Per impostazione predefinita sei operazioni sono degli amministratori. Il titolare può allargarle al personale d'ufficio: è sempre una scelta tra due gruppi, mai un singolo utente.
 
-| Scheda | Campo | Operazioni | Default | Alternativa |
+| Scheda | Campo | Operazioni | Predefinito | Alternativa |
 |---|---|---|---|---|
 | **Conformità** | **Chi corregge** | Chiedere, approvare e rifiutare una correzione dell'olio misurato | **Amministratori** | **Ufficio** |
 | **Giacenze** | **Possono rettificare** | Perdite, giacenze iniziali e storni dei movimenti: botti, lotti di confezionamento, sottoprodotti, sansa, acque di vegetazione, ordinanze ed eventi di spandimento, magazzino del prodotto finito | **Solo gli amministratori** | **Anche l'ufficio** |
@@ -61,7 +61,7 @@ Dopo il salvataggio il server applica subito il nuovo gruppo, a ogni richiesta. 
 
 Tetto di autoconsumo, avvio della molitura senza fascicolo, resa prudente della previsione e correzione dell'olio. Funzione: [Autoconsumo](/manuale/funzioni/sian/autoconsumo/) e [Molitura](/manuale/funzioni/molitura/molitura/).
 
-| Campo | Default | Cosa decide |
+| Campo | Predefinito | Cosa decide |
 |---|---|---|
 | **Tetto del frantoio** | vuoto | Il fascicolo aziendale serve oltre 350 kg di olio per produttore e campagna (L. 9/2013). Il tetto del frantoio può solo abbassare questa soglia. Vuoto = soglia di legge. |
 | **Preavviso** | 0,80 | Frazione della soglia da cui avvisare, da 0,50 a 0,99. |
@@ -81,7 +81,7 @@ Nella stessa scheda c'è il riquadro **Soglie di legge**, descritto in [Soglie n
 
 Le regole del deposito: la destinazione proposta a fine molitura, le botti con più proprietari, chi rettifica le giacenze. Funzione: [Botti](/manuale/funzioni/molitura/botti/) e [Addebiti e molenda](/manuale/funzioni/clienti-e-pagamenti/addebiti-e-molenda/).
 
-| Campo | Default | Cosa decide |
+| Campo | Predefinito | Cosa decide |
 |---|---|---|
 | **Destinazione predefinita** | **Restituzione immediata (T0A)** | La scelta proposta in "Completa" e in "Avanza"; l'operatore può cambiarla. Oppure **In deposito (T0B)**. |
 | **Botti con più proprietari** | **Avvisa** | Oppure **Blocca**: una botte non riceve olio di un secondo proprietario. |
@@ -94,7 +94,7 @@ Le regole del deposito: la destinazione proposta a fine molitura, le botti con p
 
 Termini di pagamento, documento di ogni incasso, ritiro con saldo aperto, IVA del listino e riconciliazione. Funzione: [Pagamenti e crediti](/manuale/funzioni/clienti-e-pagamenti/pagamenti-e-crediti/) e [Riconciliazione](/manuale/funzioni/clienti-e-pagamenti/riconciliazione/).
 
-| Campo | Default | Cosa decide |
+| Campo | Predefinito | Cosa decide |
 |---|---|---|
 | **Giorni per le imprese** | 30 | Termine di pagamento delle imprese, dalla prima fattura collegata (D.Lgs. 231/2002). |
 | **Giorni per i privati** | 0 | Termine dei privati, dalla consegna o dal ritiro. |
@@ -110,13 +110,13 @@ Termini di pagamento, documento di ogni incasso, ritiro con saldo aperto, IVA de
 | **Giorni prima di «documento senza riscontro»** | 7 | |
 | **Giorni dopo la consegna prima di segnalare una molitura non certificata** | 1 | 0: subito. |
 
-La scheda mostra anche l'aliquota IVA di default in vigore, una soglia di legge: 4 %, da confermare col commercialista.
+La scheda mostra anche l'aliquota IVA predefinita in vigore, una soglia di legge: 4 %, da confermare col commercialista.
 
 ## Notifiche
 
 Riepiloghi di pagamento ai clienti, notifiche push dell'ufficio e riepilogo del mattino. Funzione: [Avvisi ai clienti](/manuale/funzioni/clienti-e-pagamenti/avvisi-ai-clienti/).
 
-| Campo | Default | Cosa decide |
+| Campo | Predefinito | Cosa decide |
 |---|---|---|
 | **Intervallo minimo tra due riepiloghi allo stesso cliente** | 7 giorni | Un secondo riepilogo prima di questo intervallo viene rifiutato. |
 | **Richiedi il consenso del cliente per i riepiloghi di pagamento** | spento | Spento: i riepiloghi si basano sul contratto (da confermare con il consulente privacy). Acceso: si inviano solo sui canali con il consenso. |
@@ -127,20 +127,20 @@ Riepiloghi di pagamento ai clienti, notifiche push dell'ufficio e riepilogo del 
 
 Formato del lotto, limiti del confezionato, densità del TL e chiusura delle richieste. Funzione: [Confezionamento](/manuale/funzioni/prodotto/confezionamento/).
 
-| Campo | Default | Cosa decide |
+| Campo | Predefinito | Cosa decide |
 |---|---|---|
 | **Formato del lotto** | `L{yy}-{nnnn}` | Il lotto inizia con la L e contiene l'anno (`{yy}` o `{yyyy}`) e il progressivo dell'anno (`{n}` o `{nnnn}`). Senza l'anno i lotti si ripeterebbero l'anno dopo. La scheda mostra l'anteprima del prossimo lotto. |
 | **Limite ordinario** | 5,00 L | Una confezione è confezionato fino a questi litri (guida SIAN §7.5). |
 | **Limite per la ristorazione** | 25,00 L | Lo stesso per i formati destinati alla ristorazione. |
 | **Densità minima** e **Densità massima** | 0,9000 e 0,9300 | Kg scaricati diviso litri ottenuti: fuori intervallo è solo un avviso. |
 | **Chiudi la richiesta al DDT che azzera l'ultimo lotto** | acceso | |
-| **Confezioni etichettate per default (TL)** | acceso | Spento: confezionato senza etichetta (TL1), con il cartello del lotto. |
+| **Proponi le confezioni etichettate (TL)** | acceso | Spento: confezionato senza etichetta (TL1), con il cartello del lotto. |
 
 ## Registro SIAN
 
-Chi conferma le registrazioni, i quattro occhi, le scadenze, la tolleranza dell'olio misurato, i controlli e l'esportazione. Nessuna registrazione parte senza la conferma di chi ha il permesso della regola **Chi conferma** (per default gli amministratori). Funzione: [Registro SIAN](/manuale/funzioni/sian/registro/).
+Chi conferma le registrazioni, i quattro occhi, le scadenze, la tolleranza dell'olio misurato, i controlli e l'esportazione. Nessuna registrazione parte senza la conferma di chi ha il permesso della regola **Chi conferma** (per impostazione predefinita gli amministratori). Funzione: [Registro SIAN](/manuale/funzioni/sian/registro/).
 
-| Campo | Default | Cosa decide |
+| Campo | Predefinito | Cosa decide |
 |---|---|---|
 | **Chi conferma** | **Amministratori** | Vedi [I ruoli configurabili](#i-ruoli-configurabili). |
 | **Quattro occhi su ogni riga: un secondo utente conferma** | spento | Acceso, una riga confermata attende la conferma di un secondo utente diverso. |
@@ -162,7 +162,7 @@ I codici delle operazioni SIAN non sono in questa scheda: li modifica solo il su
 
 Due riquadri, **Sottoprodotti** e **Sansa**. Funzione: [Sottoprodotti](/manuale/funzioni/sottoprodotti/sottoprodotti/) e [Sansa e acque](/manuale/funzioni/sottoprodotti/sansa-e-acque/).
 
-| Campo | Default | Cosa decide |
+| Campo | Predefinito | Cosa decide |
 |---|---|---|
 | **Vendita di un articolo da verificare** | **Conferma dell'ufficio** | La vendita di un articolo non ancora verificato come sottoprodotto (art. 184-bis D.Lgs. 152/2006). Oppure **Avviso** o **Blocco**: con il blocco l'articolo si vende solo dopo la classificazione. |
 | **Percentuale di sansa dichiarata al SIAN** | vuoto | Dall'anagrafica SIAN dello stabilimento (guida SIAN v6 §6.2.6). Nessun valore predefinito: senza, le bozze della sansa non sono coerenti. |
@@ -173,7 +173,7 @@ Due riquadri, **Sottoprodotti** e **Sansa**. Funzione: [Sottoprodotti](/manuale/
 
 Le analisi su cui si basa una classificazione, i controlli su laboratorio e panel, il suggerimento «a freddo» sulle bozze T0A/T0B, la dichiarazione del frantoio e la conservazione dei rapporti di prova. Funzione: [Qualità](/manuale/funzioni/molitura/qualita/).
 
-| Campo | Default | Cosa decide |
+| Campo | Predefinito | Cosa decide |
 |---|---|---|
 | **Extra vergine e vergine senza analisi** | **Blocca** | Oppure **Chiedi una conferma** con un motivo. |
 | **Lampante senza analisi** | **Chiedi una conferma** | Declassare non è un rischio di frode: di norma è sufficiente una conferma. |
@@ -211,7 +211,7 @@ conservazione.**: premi **Riprova**.
 
 La regione le cui regole valgono per lo spandimento delle acque di vegetazione e delle sanse umide (L. 574/1996) e l'avviso sullo stoccaggio. Funzione: [Spandimento](/manuale/funzioni/sottoprodotti/spandimento/) e [Sansa e acque](/manuale/funzioni/sottoprodotti/sansa-e-acque/).
 
-| Campo | Default | Cosa decide |
+| Campo | Predefinito | Cosa decide |
 |---|---|---|
 | **Regione** | **Nessuna (spandimento disattivato)** | Oppure **Nazionale (L. 574/1996)** o una regione con le sue regole. Senza regione lo spandimento è disattivato. |
 | **Avviso sulle acque stoccate dopo (giorni)** | 25 | Oltre il limite di stoccaggio delle regole della regione, mai più di 30 giorni, si apre il punto di riconciliazione **Acque stoccate oltre il limite**. |
@@ -248,7 +248,7 @@ Il programma rifiuta la versione quando:
 
 Come si inviano fatture e corrispettivi, quanto si conservano i file e chi paga il bollo. Funzione: [Fatture elettroniche](/manuale/funzioni/vendite/fatture-elettroniche/) e [Banco](/manuale/funzioni/vendite/banco/).
 
-| Campo | Default | Cosa decide |
+| Campo | Predefinito | Cosa decide |
 |---|---|---|
 | **Adattatore della fattura elettronica** | `manual_xml_v1` | Il file XML si scarica e si carica a mano sullo SdI. |
 | **Adattatore del registratore telematico** | `manual` | L'operatore riporta i dati del documento stampato dal registratore. |
@@ -259,7 +259,7 @@ Come si inviano fatture e corrispettivi, quanto si conservano i file e chi paga 
 
 Conservazione dei registri, promemoria delle scadenze e soglie della sala di stoccaggio. Funzione: [HACCP](/manuale/funzioni/sottoprodotti/haccp/).
 
-| Campo | Default | Cosa decide |
+| Campo | Predefinito | Cosa decide |
 |---|---|---|
 | **Conservazione dei registri (anni)** | 5 | Un minimo (Reg. CE 852/2004 art. 5): nulla si cancella da solo. Da verificare con il consulente o con l'ASL. |
 | **Promemoria prima della scadenza (giorni)** | 30 | I documenti che scadono entro questi giorni arrivano nelle notifiche dell'ufficio. |
@@ -272,7 +272,7 @@ Il riquadro **Conservazione** conta cosa è oltre il periodo: è solo un contegg
 
 Le regole per le olive e l'olio che il frantoio acquista e vende. Funzione: [Acquisti](/manuale/funzioni/conto-proprio/acquisti/).
 
-| Campo | Default | Cosa decide |
+| Campo | Predefinito | Cosa decide |
 |---|---|---|
 | **Partite conto proprio** | **Un solo fornitore per partita** | La resa è del singolo fornitore. Oppure **Cumulative**: niente prezzi a resa o a qualità. |
 | **Codici della molitura conto proprio** | **B3 (olive e olio insieme)** | Oppure **B0 poi B1 o B2**. Per l'olio DOP/IGP sempre B3 (guida SIAN v6 p. 64). |
@@ -288,12 +288,12 @@ Le regole per le olive e l'olio che il frantoio acquista e vende. Funzione: [Acq
 
 ## Cooperativa
 
-Le funzioni della cooperativa sono spente di default. Accese, la pagina **Soci** mostra libro soci, conferimenti, liquidazioni e ristorni. Funzione: [Cooperativa](/manuale/funzioni/conto-proprio/cooperativa/).
+Le funzioni della cooperativa sono spente per impostazione predefinita. Accese, la pagina **Soci** mostra libro soci, conferimenti, liquidazioni e ristorni. Funzione: [Cooperativa](/manuale/funzioni/conto-proprio/cooperativa/).
 
-| Campo | Default | Cosa decide |
+| Campo | Predefinito | Cosa decide |
 |---|---|---|
 | **Funzioni della cooperativa** | **Spente** | |
-| **Consegna del socio di default** | **Conferimento** | Le olive diventano della cooperativa. Oppure **Servizio (conto terzi)**: molitura al prezzo socio. Si cambia sulla singola pesata. |
+| **Consegna predefinita del socio** | **Conferimento** | Le olive diventano della cooperativa. Oppure **Servizio (conto terzi)**: molitura al prezzo socio. Si cambia sulla singola pesata. |
 | **Valore nominale della quota**, **Capitale minimo del socio**, **Capitale massimo del socio** | vuoti | Dallo statuto; nessun valore di legge precaricato. Fuori dai limiti serve una conferma. |
 | **Rapporto massimo degli acconti** | 0,80 | Quota del valore stimato oltre la quale un acconto chiede una conferma. |
 | **Fattura del conferimento** | **La cooperativa per conto del socio** | Art. 34 c. 7 DPR 633/72 (dal 2027 art. 133 c. 6 TU IVA). Oppure **La emette il socio**. |
@@ -305,9 +305,9 @@ Le funzioni della cooperativa sono spente di default. Accese, la pagina **Soci**
 
 ## Prenotazioni
 
-La prenotazione online è spenta di default. Funzione: [Prenotazioni](/manuale/funzioni/conferimento/prenotazioni/).
+La prenotazione online è spenta per impostazione predefinita. Funzione: [Prenotazioni](/manuale/funzioni/conferimento/prenotazioni/).
 
-| Campo | Default | Cosa decide |
+| Campo | Predefinito | Cosa decide |
 |---|---|---|
 | **Prenotazione online** | **Spenta** | Si accende dopo aver pubblicato l'informativa sulla privacy. Spenta, le pagine pubbliche della prenotazione non rispondono. |
 | **Conferma** | **Codice al contatto** | Con il codice serve un canale SMS o email attivo; senza, conferma l'ufficio. Oppure **Ufficio** o **Automatica**. |
@@ -324,7 +324,7 @@ La prenotazione online è spenta di default. Funzione: [Prenotazioni](/manuale/f
 
 TMC proposta, suo avviso, etichetta dei lotti conto terzi. Nessun testo di legge è precaricato. Funzione: [Prodotto finito](/manuale/funzioni/prodotto/prodotto-finito/).
 
-| Campo | Default | Cosa decide |
+| Campo | Predefinito | Cosa decide |
 |---|---|---|
 | **TMC proposta** | 18 mesi | Mesi dalla data di confezionamento: prassi, non un limite di legge. |
 | **Avviso oltre** | 24 mesi | Una TMC più lunga dà un avviso, mai un blocco (la L. 9/2013 non fissa un massimo). |
@@ -335,7 +335,7 @@ TMC proposta, suo avviso, etichetta dei lotti conto terzi. Nessun testo di legge
 
 Il documento del registratore, il periodo della S0, i resi e chi annulla una vendita. Funzione: [Banco](/manuale/funzioni/vendite/banco/).
 
-| Campo | Default | Cosa decide |
+| Campo | Predefinito | Cosa decide |
 |---|---|---|
 | **Vendita senza documento del registratore** | **Punto di riconciliazione di severità alta** | Una vendita confermata con il documento ancora da emettere apre un punto di riconciliazione. Oppure **Solo un avviso**. |
 | **Periodo della S0** | **Settimanale per lotto** | Guida SIAN v6 p. 53. Oppure **Giornaliera per lotto** o **Per singola vendita**. |

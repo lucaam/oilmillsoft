@@ -42,7 +42,7 @@ I ruoli **Tablet**, **Mulettista** e **Visualizzatore** non hanno accesso.
 
 "Secondo la regola": la regola **Possono rettificare** delle
 [Regole amministrative](/manuale/amministrazione/regole-amministrative/), scheda **Giacenze**.
-Di default vale **Solo gli amministratori**; con **Anche l'ufficio** rettifica anche il ruolo
+Il valore predefinito è **Solo gli amministratori**; con **Anche l'ufficio** rettifica anche il ruolo
 Ufficio.
 
 ## Prima di iniziare: articolo e prezzo
@@ -194,7 +194,7 @@ resta: se non ha altro, apre un punto in riconciliazione. Per annullarlo segui
 La scheda **Riepilogo** mostra i sacchi e i kg di nocciolino venduti per periodo, contando solo
 le vendite non stornate. Serve per un'eventuale registrazione manuale, se l'ICQRF la richiederà.
 
-1. Indica **Dal** e **Al**. Di default è la campagna in corso fino a oggi.
+1. Indica **Dal** e **Al**. Il programma propone la campagna in corso fino a oggi.
 2. In **Raggruppa** scegli **Per mese** o **Per giorno**.
 3. In **Tipo** lascia **Nocciolino**, oppure scegli **Altro sottoprodotto solido** o **Tutti**.
 
@@ -211,11 +211,11 @@ La riga del totale riporta "Dal ... al ...: ... sacchi, ... kg, ...".
   152/2006 (parte II, sezione 4). La voce va verificata con il consulente ambientale.
 - La vendita di un articolo da verificare segue la regola **Vendita di un articolo da
   verificare** delle Regole amministrative, scheda **Sottoprodotti**: **Avviso**, **Conferma
-  dell'ufficio** (default) o **Blocco**. Un articolo classificato **Rifiuto** non si vende mai.
+  dell'ufficio** (predefinita) o **Blocco**. Un articolo classificato **Rifiuto** non si vende mai.
 - **Il documento fiscale.** Fattura alle imprese, documento commerciale del registratore
   telematico ai privati (D.Lgs. 127/2015 art. 2). Una fattura richiede il cliente: per un cliente
   di passaggio usa il documento commerciale. Con la regola **Documento fiscale dell'incasso** su
-  **Obbligatorio** (default, scheda **Crediti e incassi** delle Regole amministrative) una vendita
+  **Obbligatorio** (valore predefinito, scheda **Crediti e incassi** delle Regole amministrative) una vendita
   senza documento richiede il motivo per cui è da emettere.
 - **L'IVA.** L'aliquota del nocciolino non è verificata: non si presume il 10 % per analogia con
   la legna né il 22 % per analogia con il pellet. Ogni voce di listino ha la sua aliquota, decisa
@@ -224,7 +224,7 @@ La riga del totale riporta "Dal ... al ...: ... sacchi, ... kg, ...".
 - **Il contante.** Un pagamento in contanti da 5.000 € in su è rifiutato (D.Lgs. 231/2007 art.
   49), controllato sull'importo lordo. Per un cliente noto il programma somma anche i suoi
   incassi, le sue vendite di sottoprodotti e le sue vendite al banco in contanti nei giorni prima e
-  dopo la data della vendita (7 di default, regola **Finestra dei contanti frazionati (giorni)**):
+  dopo la data della vendita (il valore predefinito è 7, regola **Finestra dei contanti frazionati (giorni)**):
   se insieme raggiungono il limite chiede una conferma con nota, perché il limite vale "anche
   frazionato".
 - **Il prezzo.** Viene dal listino in vigore alla data della vendita. Senza una voce per

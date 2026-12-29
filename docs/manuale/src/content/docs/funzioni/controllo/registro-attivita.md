@@ -32,7 +32,7 @@ Ogni riga è un evento. All'apertura la tabella mostra tre colonne:
 
 | Colonna | Contenuto |
 |---|---|
-| **Evento** | La descrizione: per esempio "Cliente modificato 345" o "Partita n. 12: In coda → In molitura". Sotto la descrizione, in piccolo, il tipo di evento, per esempio **Cambio di stato**, quando la descrizione non comincia già con il tipo. Per gli eventi senza una descrizione propria, il nome del tipo. |
+| **Evento** | La descrizione: per esempio "Cliente modificato 345" o "Partita n. 12: In coda → In molitura". Sotto la descrizione, in piccolo, il tipo di evento, per esempio **Cambio di stato**, quando la descrizione non comincia già con il tipo. Se l'evento ha un motivo scritto da una persona, per esempio quello di una correzione o di uno storno, sotto compare anche "Motivo: …". Per gli eventi senza una descrizione propria, il nome del tipo. |
 | **Operatore** | Lo username di chi ha agito, o del dispositivo (`device-scale`, `device-forklift`). "—" per le operazioni del programma stesso (attività notturne, avvio) e per quelle anonime delle pagine pubbliche. |
 | **Data** | Giorno e ora, all'ora italiana. |
 
@@ -93,7 +93,7 @@ Il programma divide gli eventi in due classi. La classe dipende dal tipo di even
 
 | Classe | Quali eventi | Per quanto tempo |
 |---|---|---|
-| Tecnici | gli spostamenti della coda (inserimento, cambio di stato, avanzamento, rimozione e i loro annullamenti), tranne quelli che registrano l'olio della molitura; i link pubblici delle ricevute (rigenerazione, revoca, sblocco del nome, accesso all'area cliente con il PIN, blocco dopo i tentativi errati); le prenotazioni online; le richieste di invio degli avvisi ai clienti; il riepilogo giornaliero al personale | i giorni di **Conservazione degli eventi tecnici**, in [Impostazioni del frantoio](/manuale/amministrazione/impostazioni/#coda-archivio-e-storico): 400 per default, 0 = sempre |
+| Tecnici | gli spostamenti della coda (inserimento, cambio di stato, avanzamento, rimozione e i loro annullamenti), tranne quelli che registrano l'olio della molitura; i link pubblici delle ricevute (rigenerazione, revoca, sblocco del nome, accesso all'area cliente con il PIN, blocco dopo i tentativi errati); le prenotazioni online; le richieste di invio degli avvisi ai clienti; il riepilogo giornaliero al personale | i giorni di **Conservazione degli eventi tecnici**, in [Impostazioni del frantoio](/manuale/amministrazione/impostazioni/#coda-archivio-e-storico): il valore predefinito è 400, 0 = sempre |
 | Normativi | tutti gli altri, compresi la modifica di una partita in coda (cliente e kg), le pesate aggiunte a una partita e il loro annullamento, le consegne, e i cambi di stato e gli avanzamenti della coda che registrano i chili o i litri dell'olio | il programma non li cancella mai in automatico; il tecnico può cancellare a mano quelli di almeno 10 anni solari interi prima |
 
 - Ogni notte alle 3:15 il programma cancella gli eventi tecnici più vecchi del limite.
@@ -133,7 +133,7 @@ Il registro è letto da tutto l'ufficio, per questo non contiene dati personali 
 - degli avvisi ai clienti resta la richiesta con canale ed esito, mai il testo né il recapito;
 - dei file archiviati restano tipo, dimensione e impronta, mai il nome del file.
 
-Restano invece i motivi scritti dagli operatori, per esempio quello di una conferma o di una correzione. Per questo sotto ogni campo motivo il programma ricorda di non inserire dati personali: scrivi "Cliente 345 ha portato il documento in ritardo", non il nome del cliente.
+Restano invece i motivi scritti dagli operatori, per esempio quello di una conferma o di una correzione: la colonna **Evento** li mostra sotto la descrizione. Per questo sotto ogni campo motivo il programma ricorda di non inserire dati personali: scrivi "Cliente 345 ha portato il documento in ritardo", non il nome del cliente.
 
 ## Problemi frequenti
 

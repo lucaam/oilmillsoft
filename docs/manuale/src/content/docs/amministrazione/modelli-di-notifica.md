@@ -49,7 +49,7 @@ L'elenco parte dai modelli di **Olio pronto**, poi segue l'ordine degli eventi, 
 5. Prova il testo: in **Anteprima su** scegli **Valori di esempio** o una partita completata (per esempio "Partita n. 12 · 345"), poi seleziona **Anteprima**. Il riquadro mostra oggetto e testo come li riceverebbe il cliente.
 6. Seleziona **Salva**. Compare "Template salvato".
 
-L'anteprima usa il testo che stai scrivendo, non quello salvato. Per gli eventi delle prenotazioni usa sempre i valori di esempio.
+L'anteprima usa il testo che stai scrivendo, non quello salvato. Per gli eventi delle prenotazioni usa sempre i valori di esempio. Con i valori di esempio il link `{portal_url}` compare come `https://[indirizzo pubblico]/public/weighing?t=esempio`: non è un indirizzo vero, e l'avviso al cliente porta il link della sua partita.
 
 <!-- screenshot: notification-template-modifica | /notification_templates | admin | Pannello di modifica con segnaposto e anteprima -->
 

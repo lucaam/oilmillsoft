@@ -14,7 +14,7 @@ Il `.env` nella radice del repository configura lo stack di produzione. Il model
   (`env_file: ${OILMILL_ENV_FILE:-.env}`).
 
 Compose legge il `.env` della cartella da cui lo lanci: lancia ogni comando dalla radice del
-repository. Questa pagina spiega cosa mettere in ogni gruppo. L'elenco completo, con i default
+repository. Questa pagina spiega cosa mettere in ogni gruppo. L'elenco completo, con i valori predefiniti
 veri del codice, è in [Variabili d'ambiente](/manuale/riferimento/variabili/).
 
 :::danger
@@ -28,7 +28,7 @@ copia cifrata in ogni backup; tienine una anche fuori dal server, con la passphr
 
 | Variabile | Cosa mettere |
 |---|---|
-| `COMPOSE_FILE` | I file di compose, separati da `:`. Con HTTPS (default di `.env.example`) `docker-compose.prod.yml:infra/https/compose.yml`; in HTTP semplice `docker-compose.prod.yml`. Con un override tuo, per esempio per la [bilancia seriale](/manuale/installazione/bilancia/#collegamento-seriale), aggiungilo in fondo. |
+| `COMPOSE_FILE` | I file di compose, separati da `:`. Con HTTPS (il valore di `.env.example`) `docker-compose.prod.yml:infra/https/compose.yml`; in HTTP semplice `docker-compose.prod.yml`. Con un override tuo, per esempio per la [bilancia seriale](/manuale/installazione/bilancia/#collegamento-seriale), aggiungilo in fondo. |
 | `COMPOSE_PROFILES` | I dispositivi: `scale` (lettore della bilancia), `forklift` (daemon del muletto), separati da virgole. Vuota: nessun dispositivo. |
 | `COMPOSE_PROJECT_NAME` | Lasciala commentata: il progetto si chiama `oilmill`. Serve solo per una copia di prova sullo stesso server. |
 | `OILMILL_IMAGE_TAG` | Commentata: le immagini hanno il tag `prod`. Un tag nuovo a ogni aggiornamento tiene le immagini precedenti per tornare indietro ([Aggiornamenti](/manuale/installazione/aggiornamenti/)). |
@@ -69,7 +69,7 @@ nel database e poi nel `.env`: vedi [Cambiare la password del database](#cambiar
 | `OILMILL_ALLOWED_HOSTS` | I nomi e gli IP con cui i browser aprono il programma, separati da virgole. Esempio: `frantoio.example.it`, oppure in HTTP `frantoio.lan,192.168.1.10`. `localhost`, `127.0.0.1`, `[::1]` e `backend` sono sempre accettati e non vanno aggiunti. |
 | `OILMILL_CSRF_TRUSTED_ORIGINS` | Gli stessi indirizzi con lo schema, e con la porta se non è 80 o 443: `https://frantoio.example.it`, oppure `http://frantoio.lan,http://192.168.1.10`. |
 | `OILMILL_PUBLIC_BASE_URL` | L'indirizzo che finisce nei QR della TV, nelle ricevute e nei link dei messaggi ai clienti: `https://frantoio.example.it`. Senza barra finale. |
-| `OILMILL_HTTP_PORT` | La porta pubblicata sull'host: da nginx in HTTP semplice, da Caddy per il rimando su HTTPS. Default `80`. |
+| `OILMILL_HTTP_PORT` | La porta pubblicata sull'host: da nginx in HTTP semplice, da Caddy per il rimando su HTTPS. Valore predefinito `80`. |
 | `OILMILL_NUM_PROXIES` | Lasciala commentata: vale `1` con nginx esposto direttamente, e con Caddy l'override la porta a `2`. Impostala a `2` solo con un tuo proxy HTTPS davanti a nginx ([HTTPS](/manuale/installazione/https/#con-un-proxy-https-che-hai-già)). |
 
 Cosa succede se sbagli:
@@ -105,9 +105,9 @@ OILMILL_HSTS_SECONDS=0
 
 ## Protezione del login
 
-I default vanno bene per un frantoio: cambiali solo se un caso concreto lo richiede.
+I valori predefiniti vanno bene per un frantoio: cambiali solo se un caso concreto lo richiede.
 
-| Variabile | Default | Effetto |
+| Variabile | Predefinito | Effetto |
 |---|---|---|
 | `OILMILL_THROTTLE_LOGIN` | `10/min` | Tentativi di login per IP, anche con una sessione già aperta. |
 | `OILMILL_LOGIN_MAX_FAILURES` | `10` | Password sbagliate per utente e IP in 15 minuti, poi quell'IP non può più provare quell'utente. |
@@ -116,10 +116,10 @@ I default vanno bene per un frantoio: cambiali solo se un caso concreto lo richi
 
 ## Prenotazione online
 
-La prenotazione online è spenta per default nelle [regole amministrative](/manuale/amministrazione/regole-amministrative/).
+La prenotazione online è spenta per impostazione predefinita nelle [regole amministrative](/manuale/amministrazione/regole-amministrative/).
 Queste variabili limitano gli abusi quando è accesa:
 
-| Variabile | Default | Effetto |
+| Variabile | Predefinito | Effetto |
 |---|---|---|
 | `OILMILL_THROTTLE_PUBLIC_BOOKING` | `10/hour` | Richieste di prenotazione e reinvii del codice per IP. |
 | `OILMILL_THROTTLE_PUBLIC_BOOKING_READ` | `120/min` | Letture delle pagine pubbliche della prenotazione per IP. |
@@ -128,7 +128,7 @@ Queste variabili limitano gli abusi quando è accesa:
 
 ## Dati verso terzi e messaggi in uscita
 
-| Variabile | Default | Effetto |
+| Variabile | Predefinito | Effetto |
 |---|---|---|
 | `OILMILL_ADDRESS_LOOKUP_ENABLED` | `true` | Il suggerimento degli indirizzi della scheda cliente manda quello che l'ufficio digita a `nominatim.openstreetmap.org`. Con `false` non esce niente: al primo indirizzo cercato il campo **Cerca indirizzo** sparisce dalla scheda cliente e l'indirizzo si scrive nei suoi campi. |
 | `OILMILL_OUTBOUND_MESSAGES_ENABLED` | `true` | Email e SMS degli avvisi ai clienti e delle prenotazioni, e notifiche push. Con `false` non parte niente: ogni avviso risulta non inviato con il motivo **Canale non abilitato in Configurazione**. Va a `false` su una copia ripristinata o su uno stack di prova, il cui database contiene i contatti veri dei clienti. |
@@ -143,10 +143,10 @@ Decidi `OILMILL_ADDRESS_LOOKUP_ENABLED` con il titolare: è un dato che lascia i
 | `OILMILL_SCALE_DEVICE_TOKEN` | La chiave del lettore della bilancia: almeno 24 caratteri, generata come sopra. Vuota: bilancia spenta. |
 | `OILMILL_FORKLIFT_DEVICE_TOKEN` | La chiave del daemon del muletto. Vuota: muletto spento. |
 | `OILMILL_TEMPERATURE_DEVICE_TOKEN` | La chiave delle sonde di temperatura della molitura, solo se ci sono. Vuota: nessuna sonda. |
-| `OILMILL_SCALE_PORT` | La porta del server a cui si collega l'indicatore in modalità server TCP. Default `9001`. Nel container il lettore ascolta sempre sulla 9001, qualunque sia la **Porta TCP** di **Configurazione bilancia**. |
+| `OILMILL_SCALE_PORT` | La porta del server a cui si collega l'indicatore in modalità server TCP. Valore predefinito `9001`. Nel container il lettore ascolta sempre sulla 9001, qualunque sia la **Porta TCP** di **Configurazione bilancia**. |
 | `OILMILL_SCALE_ALLOWED_IPS` | Obbligatoria con la bilancia in modalità server TCP: l'IP dell'indicatore (più IP separati da virgole; `*` = qualsiasi host). Vuota: il lettore rifiuta ogni connessione. |
 | `OILMILL_SCALE_ZERO_BAND_KG` | Commentata: vale `2.0`. Sotto questo peso, in kg, la piattaforma è vuota e il lettore si riarma. |
-| `OILMILL_FORKLIFT_LOG_DIR` | La cartella dell'host che contiene `extrim.log`. Default `./data/forklift`, relativo alla radice del repository. |
+| `OILMILL_FORKLIFT_LOG_DIR` | La cartella dell'host che contiene `extrim.log`. Valore predefinito `./data/forklift`, relativo alla radice del repository. |
 
 Una variabile vuota o assente spegne il dispositivo: al successivo avvio del backend la sua
 chiave viene revocata e nella **Dashboard** il dispositivo risulta **Revocato**. Imposta una
@@ -191,16 +191,16 @@ come serve nelle prove di ripristino.
 
 ## SSO
 
-Spento per default (`OILMILL_OIDC_ENABLED=false`): ogni endpoint OIDC risponde 404 e la pagina
+Spento per impostazione predefinita (`OILMILL_OIDC_ENABLED=false`): ogni endpoint OIDC risponde 404 e la pagina
 di accesso non mostra **Accedi con SSO**. Le variabili `OILMILL_OIDC_*` sono spiegate in
 [SSO](/manuale/installazione/sso/).
 
 ## Log
 
-`OILMILL_LOG_LEVEL` (default `INFO`) regola il livello dei log del programma (logger `oilmill`).
+`OILMILL_LOG_LEVEL` (valore predefinito `INFO`) regola il livello dei log del programma (logger `oilmill`).
 Django e le altre librerie restano a `WARNING`, Celery a `INFO`.
 
-`OILMILL_LOG_MAX_SIZE` (default `10m`) e `OILMILL_LOG_MAX_FILES` (default `5`) regolano la
+`OILMILL_LOG_MAX_SIZE` (valore predefinito `10m`) e `OILMILL_LOG_MAX_FILES` (valore predefinito `5`) regolano la
 rotazione dei log che Docker tiene per ogni container dello stack.
 
 ## Cosa il `.env` non cambia

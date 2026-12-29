@@ -6,8 +6,8 @@ sidebar:
 ---
 
 OilMillSoft può far entrare le persone con un provider OpenID Connect: authorization code con
-PKCE S256, `state` e `nonce` usati una volta sola, ID token verificato. L'SSO è **spento per
-default**, per scelta del titolare: si accende solo se il frantoio ha già un provider.
+PKCE S256, `state` e `nonce` usati una volta sola, ID token verificato. L'SSO è spento per
+impostazione predefinita, per scelta del titolare: si accende solo se il frantoio ha già un provider.
 
 Due interruttori:
 
@@ -32,7 +32,7 @@ Due interruttori:
   (HS256) vengono rifiutate.
 
 Se il provider è sulla LAN senza TLS e il titolare accetta il rischio (rete fidata, nessun
-dispositivo estraneo), `OILMILL_OIDC_ALLOW_INSECURE_ISSUER=true` lo ammette. È spento per default.
+dispositivo estraneo), `OILMILL_OIDC_ALLOW_INSECURE_ISSUER=true` lo ammette. È spento per impostazione predefinita.
 
 :::caution
 Con l'installazione in HTTP la callback è un indirizzo `http://`. Google ed Entra ID lo rifiutano:
@@ -64,7 +64,7 @@ Le regole dei due provider, dalla loro documentazione:
    ```
    Le altre variabili (scope, claim dei gruppi, ruolo predefinito, solo SSO) sono in
    [Variabili d'ambiente](/manuale/riferimento/variabili/#sso); quelle non impostate prendono il
-   default.
+   valore predefinito.
 3. Prova la configurazione prima di riavviare:
    ```sh
    docker compose run --rm --no-deps backend python manage.py configure_sso --strict
@@ -122,7 +122,7 @@ la configurazione resta salvata ma non viene usata.
 ## Collegare gli account esistenti
 
 - Una persona è riconosciuta dalla coppia issuer e `sub` del provider, mai dall'email.
-- Con `OILMILL_OIDC_AUTO_CREATE_USERS=true` (default), al primo accesso SSO nasce un account
+- Con `OILMILL_OIDC_AUTO_CREATE_USERS=true` (valore predefinito), al primo accesso SSO nasce un account
   nuovo, senza password locale, con lo username del claim `preferred_username`. Con `false` chi
   non ha già un account collegato viene respinto con
   **Il tuo account SSO non è abilitato in OilMill: chiedi all'amministratore.**
@@ -144,7 +144,7 @@ posto sicuro.
 
 ## Sessioni e uscita
 
-- Una sessione aperta con l'SSO dura `OILMILL_SSO_SESSION_HOURS` ore dall'accesso (default 12),
+- Una sessione aperta con l'SSO dura `OILMILL_SSO_SESSION_HOURS` ore dall'accesso (valore predefinito 12),
   anche se il dispositivo resta in uso. Poi si ripassa dal provider: chi è stato disattivato lì
   non rientra. Le sessioni aperte con la password scadono dopo 30 giorni senza uso
   (`OILMILL_SESSION_DAYS`).
