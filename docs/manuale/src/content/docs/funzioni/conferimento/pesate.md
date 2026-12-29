@@ -171,7 +171,7 @@ dopo, annulla prima la validazione o togli la partita dalla coda.
 Se la pesata aveva già una ricevuta stampata e passa a un altro cliente, la copia stampata va
 sostituita: il suo QR e il suo PIN aprirebbero l'area del nuovo cliente.
 
-**Se compare il messaggio** **Cliente cambiato: il QR della ricevuta già stampata non funziona più.**,
+Se compare il messaggio **Cliente cambiato: il QR della ricevuta già stampata non funziona più.**,
 il programma ha già riemesso il link: QR e PIN della copia stampata non funzionano più. Il messaggio
 resta finché non lo chiudi.
 
@@ -181,7 +181,7 @@ resta finché non lo chiudi.
 
 Lo può fare anche il **Mulettista**: la ristampa porta già il link nuovo.
 
-**Se il messaggio non compare**, il link non è stato riemesso e la copia stampata funziona ancora.
+Se il messaggio non compare, il link non è stato riemesso e la copia stampata funziona ancora.
 
 1. Nel menu della pesata scegli **Rigenera link pubblico**. Compare **Link pubblico rigenerato**.
    Lo fa il personale d'ufficio: il **Mulettista** chiede all'ufficio.
