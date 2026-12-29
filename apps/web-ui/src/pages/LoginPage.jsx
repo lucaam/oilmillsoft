@@ -66,7 +66,7 @@ export default function LoginPage({ branding, hasUsers, onAuthSuccess, oidcEnabl
         w="42%"
         p="xl"
         style={{
-          background: `var(--app-chrome) url("${patternUrl}") center bottom / 120% auto no-repeat`,
+          background: `var(--app-brand-surface) url("${patternUrl}") center bottom / 120% auto no-repeat`,
           borderRight: '1px solid var(--app-chrome-border)',
         }}
       >

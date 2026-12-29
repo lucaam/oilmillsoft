@@ -21,7 +21,7 @@ thead[data-sticky] .end {
 }
 
 tr[data-selected] > .end {
-  --row-bg: var(--mantine-primary-color-light);
+  --row-bg: var(--app-selection);
 }
 
 @media (hover: hover) {

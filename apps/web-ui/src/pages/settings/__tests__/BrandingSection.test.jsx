@@ -57,15 +57,18 @@ describe('BrandingSection, the colours', () => {
     }
   })
 
-  it('previews the draft and warns when the label of a primary button would be hard to read', () => {
+  it('previews the draft on neutral surfaces, the buttons in the primary darkened while it does not read', () => {
     renderUi(<BrandingSection settings={SETTINGS} />)
-    // the default terracotta reads in white (about 5:1)
-    expect(screen.queryByTestId('branding-contrast-warning')).toBeNull()
+    // the default terracotta: no note, the buttons in it darkened to 6.5:1
+    expect(screen.queryByTestId('branding-primary-adjusted')).toBeNull()
+    expect(screen.getByTestId('branding-preview-primary')).toHaveStyle({ backgroundColor: '#8e4c14', color: '#ffffff' })
     fireEvent.change(color('primary'), { target: { value: '#888888' } })
-    expect(screen.getByTestId('branding-preview-primary')).toHaveStyle({ backgroundColor: '#888888', color: '#ffffff' })
-    expect(screen.getByTestId('branding-contrast-warning')).toHaveTextContent('contrasto 3,5:1, serve almeno 4,5:1')
+    expect(screen.getByTestId('branding-preview-primary')).toHaveStyle({ backgroundColor: '#5c5c5c', color: '#ffffff' })
+    expect(screen.getByTestId('branding-primary-adjusted')).toHaveTextContent('i pulsanti usano il primario scurito, #5c5c5c')
+    // a primary that reads already is used as it is
     fireEvent.change(color('primary'), { target: { value: '#5c3010' } })
-    expect(screen.queryByTestId('branding-contrast-warning')).toBeNull()
+    expect(screen.queryByTestId('branding-primary-adjusted')).toBeNull()
+    expect(screen.getByTestId('branding-preview-primary')).toHaveStyle({ backgroundColor: '#5c3010' })
   })
 
   it('shows a refused colour under its field', async () => {

@@ -3,9 +3,8 @@ import { useTranslation } from 'react-i18next'
 import { Box, Button, Center, ColorInput, FileInput, Group, Image, Loader, Paper, SimpleGrid, Stack, Text, TextInput, Title, isLightColor } from '@mantine/core'
 import { IconTrash, IconUpload } from '@tabler/icons-react'
 import { ApiError, apiFetch, describeError } from '../../lib/api'
-import { formatNumber } from '../../lib/format'
 import { BRANDING_REFRESH_EVENT } from '../../hooks/useBranding'
-import { DEFAULT_BRAND_COLORS, ErrorAlert, Notice, brandColors, buildTheme, contrastRatio, notify } from '../../ui'
+import { DEFAULT_BRAND_COLORS, ErrorAlert, brandColors, buildTheme, mix, notify, readableShade, scale } from '../../ui'
 
 // The backend accepts these logo formats only (no SVG: it could carry script).
 const LOGO_TYPES = 'image/png,image/jpeg,image/webp,image/gif'
@@ -13,7 +12,6 @@ const LOGO_TYPES = 'image/png,image/jpeg,image/webp,image/gif'
 // the five colours of the palette, in the order of the fields; `brand_color_<key>` in the API
 const COLOR_KEYS = ['primary', 'secondary', 'background', 'highlight', 'text']
 const colorField = (key) => `brand_color_${key}`
-const READABLE = 4.5 // WCAG 2.2 AA for normal text
 
 const formOf = (settings) => ({
   mill_name: settings?.mill_name || 'OilMill',
@@ -24,12 +22,12 @@ const formOf = (settings) => ({
   colors: Object.fromEntries(COLOR_KEYS.map((key) => [key, settings?.[colorField(key)] ?? ''])),
 })
 
-// The label on a filled primary element, as the theme picks it (autoContrast), and its contrast.
-function primaryLabel(draft) {
+// The colours the theme makes of a draft: the primary of the buttons (darkened while it does not
+// read 6.5:1 on white), the text, the tint of a selection.
+function draftTheme(draft) {
   const theme = buildTheme({ colors: draft })
-  const { primary, text } = theme.other.brand
-  const label = isLightColor(primary, theme.luminanceThreshold) ? text : theme.white
-  return { primary, label, ratio: contrastRatio(label, primary) }
+  const { action, text, selection } = theme.other
+  return { action, text, selection, label: isLightColor(action, theme.luminanceThreshold) ? text : theme.white }
 }
 
 // The mill's name and logo (PATCH /app-settings/, ADMINS), in the settings and in the superuser's
@@ -127,13 +125,13 @@ function BrandingForm({ settings, onSaved }) {
   )
 }
 
-// The five colours, their preview with the theme they make, and a warning when the label of a
-// primary button would be hard to read.
+// The five colours and their preview with the theme they make: neutral surfaces, the colours as
+// accents. When the primary does not read on white the buttons use it darkened, and it says so.
 function Colors({ colors, errors, onChange }) {
   const { t } = useTranslation()
   const shown = brandColors(colors)
-  const { primary, label, ratio } = primaryLabel(colors)
-  const secondaryLabel = isLightColor(shown.secondary, 0.3) ? shown.text : '#ffffff'
+  const { action, text, selection, label } = draftTheme(colors)
+  const secondaryText = scale(shown.secondary)[readableShade(scale(shown.secondary), '#ffffff')]
   return (
     <Stack gap="sm">
       <div>
@@ -155,24 +153,22 @@ function Colors({ colors, errors, onChange }) {
           />
         ))}
       </SimpleGrid>
-      {ratio < READABLE && (
-        <Notice tone="warning" data-test-subj="branding-contrast-warning">
-          {t('admin.branding.contrast_low', { ratio: formatNumber(ratio, { maximumFractionDigits: 1 }), min: formatNumber(READABLE, { minimumFractionDigits: 1 }) })}
-        </Notice>
+      {colors.primary && action !== shown.primary && (
+        <Text size="sm" data-test-subj="branding-primary-adjusted">{t('admin.branding.primary_adjusted', { color: action })}</Text>
       )}
       {/* the colours are values computed from the draft: inline styles, not the theme's */}
-      <Paper withBorder p="md" data-test-subj="branding-preview" style={{ background: shown.background, color: shown.text }}>
+      <Paper withBorder p="md" data-test-subj="branding-preview" style={{ background: 'var(--app-page)', color: text }}>
         <Stack gap="xs">
-          <Text size="xs" fw={600} tt="uppercase" style={{ color: shown.text }}>{t('admin.branding.preview')}</Text>
-          <Text size="sm" style={{ color: shown.text }}>{t('admin.branding.preview_text')}</Text>
+          <Text size="xs" fw={600} tt="uppercase" style={{ color: text }}>{t('admin.branding.preview')}</Text>
+          <Text size="sm" px="xs" py={4} bdrs="sm" style={{ color: text, background: selection }}>{t('admin.branding.preview_text')}</Text>
           <Group gap="sm">
-            <Box px="md" py={6} style={{ background: primary, color: label }} bdrs="md" data-test-subj="branding-preview-primary">
+            <Box px="md" py={6} style={{ background: action, color: label }} bdrs="md" data-test-subj="branding-preview-primary">
               <Text size="sm" fw={600} span>{t('admin.branding.preview_button')}</Text>
             </Box>
-            <Box px="sm" py={2} style={{ background: shown.secondary, color: secondaryLabel }} bdrs="sm">
+            <Box px="sm" py={2} style={{ background: mix(shown.secondary, '#ffffff', 0.86), color: secondaryText }} bdrs="sm">
               <Text size="xs" fw={600} span>{t('admin.branding.preview_badge')}</Text>
             </Box>
-            <Box w={28} h={28} style={{ background: shown.highlight }} bdrs="sm" aria-hidden />
+            <Box w={28} h={28} style={{ background: shown.background, border: '1px solid var(--mantine-color-default-border)' }} bdrs="sm" aria-hidden />
           </Group>
         </Stack>
       </Paper>

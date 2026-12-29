@@ -1,5 +1,6 @@
 import { createTheme, defaultVariantColorsResolver, parseThemeColor } from '@mantine/core'
 import { contrastRatio, isHexColor, mix, readableShade, scale } from './color'
+import classes from './theme.module.css'
 
 // The product's palette. A mill may replace any of the five colours in its settings
 // (`brand_colors` of /app-settings/); an empty or invalid value keeps the default.
@@ -21,35 +22,67 @@ export function brandColors(overrides) {
   return colors
 }
 
-// Status colours, each with shade 6 readable on white.
+// Status colours, each with shade 6 readable on white. They never come from the mill's palette;
+// the warning's amber (43°) stays apart from a terracotta primary (24°).
 const STATUS_BASES = {
   red: '#b3261e',
   green: '#3f7d3a',
-  yellow: '#9a6212',
+  yellow: '#8a6400',
   blue: '#2f6690',
 }
 
-// Mantine's dark scale (dark[7] is the page, dark[0] the text) in the warm tones of `text`.
-function darkScale(text, background) {
-  const ink = mix(text, '#000000', 0.55)
-  return [
-    mix(background, '#ffffff', 0.2),
-    mix(background, text, 0.25),
-    mix(background, text, 0.45),
-    mix(text, background, 0.35),
-    mix(text, background, 0.12),
-    mix(text, ink, 0.25),
-    mix(text, ink, 0.5),
-    mix(text, ink, 0.72),
-    mix(text, ink, 0.86),
-    ink,
-  ]
+// The surfaces are neutral and the same for every mill: the mill's colours are accents (60-30-10).
+// Mantine's gray scale in warm tones: 0 the page, 1 hovers and disabled fields, 2 the decorative
+// borders, 4 the borders of the controls (inputs, checkboxes, radios: 3:1, WCAG 1.4.11), 5 the
+// placeholders, 6 the muted text.
+export const NEUTRAL = Object.freeze(['#f6f5f2', '#eeece8', '#e2ddd6', '#cdc7bf', '#8c847b', '#7a726a', '#655c54', '#4f4740', '#3d3630', '#2b2521'])
+// Mantine's dark scale: 0 the text, 2 the muted text, 4 the borders of the controls, 5 the
+// decorative ones, 7 the cards, 8 the page.
+export const DARK = Object.freeze(['#ece8e3', '#d6d0c8', '#b3aba2', '#948c83', '#7a726a', '#3a3631', '#2e2a26', '#24211e', '#1c1a18', '#141210'])
+const CHROME = '#fcfbf9'
+const DISABLED_TEXT = '#9a938b'
+
+// The primary of the actions: the mill's colour darkened until it reads 6.5:1 on white, so any
+// colour a mill picks gives readable links, active items and white text on its buttons.
+const ACTION_CONTRAST = 6.5
+export function actionColor(base) {
+  for (let step = 0; step <= 100; step += 1) {
+    const color = mix(base, '#000000', step / 100)
+    if (contrastRatio(color, '#ffffff') >= ACTION_CONTRAST) return color
+  }
+  return '#000000'
+}
+
+// The lighter shade (from 5 down) that reads on the dark cards, for the primary in dark mode.
+function darkShade(shades) {
+  for (let index = 5; index >= 0; index -= 1) {
+    if (contrastRatio(shades[index], DARK[7]) >= 4.5) return index
+  }
+  return 0
+}
+
+// The text in the mill's colour while it reads 7:1 on the page, else the darkest neutral.
+const readableText = (text) => (contrastRatio(text, NEUTRAL[0]) >= 7 ? text : NEUTRAL[9])
+
+// The tint of a selected row: the mill's highlight, light enough for the muted text and the primary.
+function selectionTint(highlight, primary) {
+  for (let step = 78; step <= 100; step += 1) {
+    const tint = mix(highlight, '#ffffff', step / 100)
+    if (contrastRatio(primary, tint) >= 4.5 && contrastRatio(NEUTRAL[6], tint) >= 4.5) return tint
+  }
+  return '#ffffff'
 }
 
 // Light and subtle variants write in shade 6 of the colour: where shade 6 is too light to read
 // on white (the olive, a pale colour a mill picked), they write in its first readable shade.
-function readableVariants(input) {
+// A button left at the default variant with a colour of its own (a danger or a warning action) is
+// light in that colour: the default variant is neutral and would hide the meaning.
+// (Mantine passes the primary as the colour of a button that names none.)
+function readableVariants(given) {
+  const colored = given.variant === 'default' && Boolean(given.color) && ![given.theme.primaryColor, 'gray', 'dark'].includes(given.color)
+  const input = colored ? { ...given, variant: 'light' } : given
   const resolved = defaultVariantColorsResolver(input)
+  if (input.variant === 'default') return { ...resolved, border: '1px solid var(--app-button-border)' }
   if (!['light', 'subtle', 'outline', 'transparent'].includes(input.variant)) return resolved
   const parsed = parseThemeColor({ color: input.color || input.theme.primaryColor, theme: input.theme })
   const shades = parsed.isThemeColor ? input.theme.colors[parsed.color] : null
@@ -67,7 +100,8 @@ const TOUCH_SIZE = 'lg' // inputs and buttons 50 px: above the 48 px touch targe
 function sizeDefaults(size, iconSize) {
   const withSize = { defaultProps: { size } }
   return {
-    Button: withSize,
+    // neutral unless a view marks its one primary action filled
+    Button: { defaultProps: { size, variant: 'default' } },
     TextInput: withSize,
     PasswordInput: withSize,
     Textarea: withSize,
@@ -89,27 +123,30 @@ function sizeDefaults(size, iconSize) {
     DatePickerInput: withSize,
     DateTimePicker: withSize,
     TimeInput: withSize,
-    NavLink: { styles: { root: { minHeight: size === TOUCH_SIZE ? 48 : 36, borderRadius: 'var(--mantine-radius-md)' } } },
+    NavLink: { classNames: { root: classes.navLink }, styles: { root: { minHeight: size === TOUCH_SIZE ? 48 : 36, borderRadius: 'var(--mantine-radius-md)' } } },
     ...(size === TOUCH_SIZE ? { Tabs: { styles: { tab: { minHeight: 48 } } } } : {}),
   }
 }
 
 export function buildTheme({ colors: given, touch = false } = {}) {
   const colors = brandColors(given)
-  const primary = scale(colors.primary)
+  const action = actionColor(colors.primary)
+  const primary = scale(action)
   const secondary = scale(colors.secondary)
+  const text = readableText(colors.text)
   return createTheme({
     primaryColor: 'brand',
-    primaryShade: { light: 6, dark: 5 },
+    primaryShade: { light: 6, dark: darkShade(primary) },
     autoContrast: true,
     luminanceThreshold: 0.3,
-    black: colors.text,
+    black: text,
     white: '#ffffff',
     colors: {
       brand: primary,
       secondary,
       highlight: scale(colors.highlight),
-      dark: darkScale(colors.text, colors.background),
+      gray: [...NEUTRAL],
+      dark: [...DARK],
       ...Object.fromEntries(Object.entries(STATUS_BASES).map(([name, base]) => [name, scale(base)])),
     },
     variantColorResolver: readableVariants,
@@ -132,30 +169,40 @@ export function buildTheme({ colors: given, touch = false } = {}) {
       // (Mantine's badge shrinks to an ellipsis, «B…» for Bozza)
       Badge: { defaultProps: { variant: 'light', radius: 'sm' }, styles: { root: { minWidth: 'max-content' } } },
     },
-    other: { brand: colors, touch },
+    other: { brand: colors, text, action, selection: selectionTint(colors.highlight, action), touch },
   })
 }
 
-// The page, surfaces, borders and muted text of the app in the brand's tones.
+// The page, surfaces, borders and muted text: neutral. The mill's background tints only the
+// panel of the login page.
 export function surfaceVariables(theme) {
-  const { background, text, highlight } = theme.other.brand
-  const page = mix(background, '#ffffff', 0.55)
-  const dimmed = mix(text, background, 0.32)
+  const { background } = theme.other.brand
   return {
     variables: {},
     light: {
       '--mantine-color-body': '#ffffff',
-      '--mantine-color-text': text,
-      '--mantine-color-dimmed': contrastRatio(dimmed, page) >= 4.5 ? dimmed : mix(text, background, 0.25),
-      '--mantine-color-default-border': mix(highlight, '#ffffff', 0.45),
-      '--app-page': page,
-      '--app-chrome': background,
-      '--app-chrome-border': mix(highlight, background, 0.45),
+      '--mantine-color-text': theme.other.text,
+      '--mantine-color-dimmed': NEUTRAL[6],
+      '--mantine-color-placeholder': NEUTRAL[5],
+      '--mantine-color-default-border': NEUTRAL[2],
+      '--mantine-color-disabled': NEUTRAL[1],
+      '--mantine-color-disabled-color': DISABLED_TEXT,
+      '--mantine-color-disabled-border': NEUTRAL[2],
+      '--app-page': NEUTRAL[0],
+      '--app-chrome': CHROME,
+      '--app-chrome-border': NEUTRAL[2],
+      '--app-button-border': NEUTRAL[3],
+      '--app-selection': theme.other.selection,
+      '--app-brand-surface': background,
     },
     dark: {
-      '--app-page': theme.colors.dark[8],
-      '--app-chrome': theme.colors.dark[7],
-      '--app-chrome-border': theme.colors.dark[5],
+      '--mantine-color-default-border': DARK[5],
+      '--app-page': DARK[8],
+      '--app-chrome': DARK[7],
+      '--app-chrome-border': DARK[5],
+      '--app-button-border': DARK[4],
+      '--app-selection': mix(theme.colors.brand[darkShade(theme.colors.brand)], DARK[7], 0.82),
+      '--app-brand-surface': DARK[7],
     },
   }
 }

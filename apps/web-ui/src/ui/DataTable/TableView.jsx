@@ -7,7 +7,7 @@ import { RowCheckbox, canSelectRow, cellContent, columnAlign, keepsWhole, rowAtt
 import RowActions, { PrimaryActionButton } from './RowActions'
 import classes from './TableView.module.css'
 
-const SELECTED_BG = 'var(--mantine-primary-color-light)'
+const SELECTED_BG = 'var(--app-selection)'
 // the app's header height, which the shell's main sets
 const HEADER_HEIGHT = 'var(--app-header-height, 0px)'
 const stop = (event) => event.stopPropagation()

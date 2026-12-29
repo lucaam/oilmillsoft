@@ -38,7 +38,7 @@ export default function FormDrawer({
   }
 
   const submitButton = onSubmit ? (
-    <Button type="submit" form={formId} loading={busy} disabled={submitDisabled} data-test-subj={testSubj ? `${testSubj}-submit` : undefined}>
+    <Button variant="filled" type="submit" form={formId} loading={busy} disabled={submitDisabled} data-test-subj={testSubj ? `${testSubj}-submit` : undefined}>
       {submitLabel ?? t('ui.save')}
     </Button>
   ) : null
