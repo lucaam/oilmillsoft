@@ -407,6 +407,18 @@ describe('offline', { timeout: 60_000 }, () => {
   })
 })
 
+describe('a delete the server refuses', { timeout: 60_000 }, () => {
+  it('says which records keep the customer', async () => {
+    routes['DELETE /customers/7/'] = () => json({ detail: 'Il cliente ha pesate', code: 'customer_in_use', related: ['credits', 'weighings'] }, 400)
+    renderPage()
+    const row = await screen.findByTestId('customer-row-C0007')
+    fireEvent.click(within(row).getByTestId('customer-delete'))
+    fireEvent.click(await screen.findByTestId('confirmModalConfirmButton'))
+    expect(await screen.findByTestId('customers-action-error'))
+      .toHaveTextContent('Il cliente ha registrazioni collegate e non si può eliminare: crediti, pesate.')
+  })
+})
+
 describe('the address search', { timeout: 60_000 }, () => {
   const openNew = async () => {
     renderPage()

@@ -17,6 +17,7 @@ import CustomerForm from './customers/CustomerForm'
 import { fieldChange, outboxCustomers, withPendingChanges } from './customers/customerConflictFields'
 import { INLINE_FIELDS, customerToForm, normalizeField, validateField } from './customers/customerValidation'
 import useCustomerSave from './customers/useCustomerSave'
+import { customerErrorText } from './customers/customerErrors'
 
 // The customer registry: quality chips with their counts, search, Member / Supplier / Province,
 // chips, filters, sort and page in the address (never the free text: names, CF, phones),
@@ -323,7 +324,7 @@ export default function CustomersPage({ user }) {
       const last = undoStore.getLastAction()
       if (last?.customerId && deleted.includes(last.customerId)) undoStore.clearLastAction()
       if (failed.length) {
-        const reason = describeError(failed[0].reason, t('customers.delete_failed'))
+        const reason = customerErrorText(failed[0].reason, 'customers.delete_failed')
         setActionError(single ? reason : t('customers.bulk_delete_failed', { count: failed.length, reason }))
       } else {
         notify.success(single ? t('customers.deleted', { number: targets[0].customer_number }) : t('customers.bulk_deleted', { count: deleted.length }))
