@@ -1,8 +1,13 @@
 """GET/PATCH /weighing-settings/: the crate tare and the weight limit of a crate."""
 
-import pytest
+import threading
+import time
 
-from oilmill.models import AuditEvent, UserProfile, WeighingConfiguration
+import pytest
+from django.db import close_old_connections, connection, transaction
+
+from oilmill.models import AppConfiguration, AuditEvent, ScaleConfiguration, UserProfile, WeighingConfiguration
+from oilmill.tests import lock_helpers
 from oilmill.tests.adm2_helpers import login, patch
 
 pytestmark = pytest.mark.django_db
@@ -37,3 +42,50 @@ def test_only_the_administrators_change_the_tare(client, role):
 
     assert WeighingConfiguration.get_current().box_tare_kg == pytest.approx(5.5)
     assert not AuditEvent.objects.filter(event_type="settings.weighing_changed").exists()
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("model", [WeighingConfiguration, AppConfiguration, ScaleConfiguration])
+def test_two_first_reads_of_a_configuration_on_an_empty_database_make_one_row(model):
+    """The leader creates the row and holds its transaction open until the follower has read too, or waits for the
+    leader's row: then it commits. One row, the same for both."""
+    model.objects.all().delete()
+    ready, created, pks, errors, state = threading.Event(), threading.Event(), {}, [], {}
+
+    def leader():
+        close_old_connections()
+        try:
+            assert ready.wait(lock_helpers.TIMEOUT)
+            with transaction.atomic():
+                pks["leader"] = model.get_current().pk
+                created.set()
+                deadline = time.monotonic() + lock_helpers.TIMEOUT
+                while "follower" not in pks and not lock_helpers.is_blocked(state["follower_pid"]):
+                    assert time.monotonic() < deadline, "the follower neither read nor waited"
+                    time.sleep(0.005)
+        except Exception as exc:
+            errors.append(exc)
+        finally:
+            connection.close()
+
+    def follower():
+        close_old_connections()
+        try:
+            state["follower_pid"] = lock_helpers.backend_pid()
+            ready.set()
+            assert created.wait(lock_helpers.TIMEOUT)
+            with transaction.atomic():
+                pks["follower"] = model.get_current().pk
+        except Exception as exc:
+            errors.append(exc)
+        finally:
+            connection.close()
+
+    threads = [threading.Thread(target=leader), threading.Thread(target=follower)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(lock_helpers.TIMEOUT * 2)
+    assert errors == []
+    assert model.objects.count() == 1
+    assert pks["leader"] == pks["follower"] == model.objects.get().pk

@@ -906,7 +906,8 @@ class WeighingConfiguration(models.Model):
     def get_current(cls):
         config = cls.objects.first()
         if config is None:
-            config = cls.objects.create()
+            # pk=1: of two first reads on an empty table the second waits for the first's row and takes it
+            config, _ = cls.objects.get_or_create(pk=1)
         return config
 
     def box_count_for(self, gross_kg) -> int:
@@ -1257,7 +1258,8 @@ class AppConfiguration(models.Model):
     def get_current(cls):
         config = cls.objects.first()
         if config is None:
-            config = cls.objects.create()
+            # pk=1: of two first reads on an empty table the second waits for the first's row and takes it
+            config, _ = cls.objects.get_or_create(pk=1)
         return config
 
     def brand_colors(self):
@@ -2156,7 +2158,8 @@ class ScaleConfiguration(models.Model):
     def get_current(cls):
         config = cls.objects.first()
         if config is None:
-            config = cls.objects.create()
+            # pk=1: of two first reads on an empty table the second waits for the first's row and takes it
+            config, _ = cls.objects.get_or_create(pk=1)
         return config
 
 
