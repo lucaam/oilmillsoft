@@ -1094,3 +1094,68 @@ describe('the opening balance of the water', { timeout: 20_000 }, () => {
     expect(kinds()).toEqual(['waste_exit', 'loss', 'opening_balance'])
   })
 })
+
+describe('the millings completed without their pomace', { timeout: 20_000 }, () => {
+  const batch = { milling_batch_id: 31, ticket_id: 11, queue_number: 12, completed_at: '2026-11-20T10:00:00+01:00', olives_kg: '1000.00', theoretical_kg: '400.00' }
+  const base = (extra = {}) => ({ 'GET /pomace/summary/': summary(), 'GET /pomace/movements/': { results: [], count: 0 },
+    'GET /pomace/missing-productions/': { count: 1, next: null, previous: null, results: [batch] }, ...extra })
+
+  it('the administrator records the pomace of one, with a reason', async () => {
+    let reads = 0
+    const calls = server(base({
+      'GET /pomace/missing-productions/': () => {
+        reads += 1
+        return { count: reads === 1 ? 1 : 0, results: reads === 1 ? [batch] : [] }
+      },
+      'POST /pomace/missing-productions/': [movement({ id: 40, kind: 'theoretical_production' }), 201],
+    }))
+    wrap(<PomaceTab user={admin} />)
+    const section = await screen.findByTestId('pomace-missing')
+    expect(section).toHaveTextContent('1 molitura senza la sua sansa')
+    const row = within(section).getByTestId('pomace-missing-row-31')
+    expect(row).toHaveTextContent('Partita 12')
+    expect(row).toHaveTextContent('1000 kg')
+    expect(row).toHaveTextContent('400 kg')
+    fireEvent.click(within(row).getByTestId('pomace-missing-record-31'))
+    const modal = await screen.findByTestId('pomace-missing-record-modal')
+    fireEvent.change(within(modal).getByTestId('pomace-missing-record-reason'), { target: { value: 'Percentuale indicata oggi' } })
+    fireEvent.click(within(modal).getByTestId('pomace-missing-record-confirm'))
+    await waitFor(() => expect(posts(calls)).toHaveLength(1))
+    expect(posts(calls)[0]).toMatchObject({ path: '/pomace/missing-productions/', body: { milling_batch_id: 31, reason: 'Percentuale indicata oggi' } })
+    expect(posts(calls)[0].headers['Idempotency-Key']).toMatch(/^[0-9a-f-]{36}$/)
+    expect(await toastWith('Sansa della partita 12 registrata')).toHaveAttribute('data-toast-color', 'green')
+    await waitFor(() => expect(screen.queryByTestId('pomace-missing')).toBeNull())
+  })
+
+  it('a refusal stays in the dialog; without the percentage nothing is recorded; the office only reads', async () => {
+    const calls = server(base({ 'POST /pomace/missing-productions/': [{ detail: 'x', code: 'production_exists', milling_batch_id: 31 }, 409] }))
+    const { unmount } = wrap(<PomaceTab user={admin} />)
+    fireEvent.click(await screen.findByTestId('pomace-missing-record-31'))
+    const modal = await screen.findByTestId('pomace-missing-record-modal')
+    fireEvent.change(within(modal).getByTestId('pomace-missing-record-reason'), { target: { value: 'Percentuale indicata oggi' } })
+    fireEvent.click(within(modal).getByTestId('pomace-missing-record-confirm'))
+    expect(await within(modal).findByTestId('pomace-missing-record-error')).toHaveTextContent('La molitura ha già la sua sansa.')
+    unmount()
+    server(base({ 'GET /pomace/summary/': summary({ percent_configured: false, sian_pomace_percent: null }) }))
+    const second = wrap(<PomaceTab user={admin} />)
+    expect(await screen.findByTestId('pomace-missing-record-31')).toBeDisabled()
+    second.unmount()
+    server(base())
+    wrap(<PomaceTab user={office} />)
+    const section = await screen.findByTestId('pomace-missing')
+    expect(section).toHaveTextContent('la loro sansa la registra un amministratore')
+    expect(within(section).queryByTestId('pomace-missing-record-31')).toBeNull()
+    expect(posts(calls)).toHaveLength(1)
+  })
+
+  it('shows nothing when every milling has its pomace, and an error when the list cannot be read', async () => {
+    server(base({ 'GET /pomace/missing-productions/': { count: 0, results: [] } }))
+    const { unmount } = wrap(<PomaceTab user={admin} />)
+    expect(await screen.findByTestId('pomace-summary')).toBeInTheDocument()
+    expect(screen.queryByTestId('pomace-missing')).toBeNull()
+    unmount()
+    server(base({ 'GET /pomace/missing-productions/': [{ detail: 'boom' }, 500] }))
+    wrap(<PomaceTab user={admin} />)
+    expect(await screen.findByTestId('pomace-missing-error')).toHaveTextContent('boom')
+  })
+})

@@ -251,7 +251,9 @@
       "ordinance_empty": "The ordinance suspends the spreading or reduces at least one limit.",
       "already_revoked": "The ordinance is already revoked.",
       "invalid_reference": "Enter the number of the ordinance.",
-      "own_partita_not_supported": "The pomace of an own-account partita stays with the mill."
+      "own_partita_not_supported": "The pomace of an own-account partita stays with the mill.",
+      "production_exists": "The milling already has its pomace.",
+      "production_empty": "The partita has no olives to compute the pomace from."
     },
     "water": {
       "load_failed": "Could not load the vegetation water.",
@@ -545,6 +547,21 @@
       "save_failed": "Who keeps the pomace could not be changed.",
       "load_failed": "The partite could not be loaded.",
       "empty": "No partita with pomace produced this campaign."
+    },
+    "missing": {
+      "title_one": "{{count}} milling without its pomace",
+      "title_other": "{{count}} millings without their pomace",
+      "help": "Completed while the percentage was missing: record their pomace, at the date of the milling.",
+      "help_read_only": "Completed while the percentage was missing: an administrator records their pomace.",
+      "completed_at": "Completed on",
+      "olives": "Olives",
+      "theoretical": "Theoretical pomace",
+      "record": "Record the pomace",
+      "record_title": "Pomace of partita {{number}}",
+      "record_help": "Recorded at the date of the milling with today's percentage.",
+      "recorded": "Pomace of partita {{number}} recorded",
+      "record_failed": "The pomace of the milling could not be recorded.",
+      "load_failed": "The millings without pomace could not be read."
     }
   }
 }

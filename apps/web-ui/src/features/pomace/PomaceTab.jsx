@@ -10,6 +10,7 @@ import { DataTable, ErrorAlert, Notice, ReasonModal, StatusBadge, notify } from 
 import { printDdt } from '../bottling/ddtPrint'
 import { useSubmissionKeys } from '../credits/creditsApi'
 import PomaceExitFlyout from './PomaceExitFlyout'
+import PomaceMissing from './PomaceMissing'
 import PomacePartite from './PomacePartite'
 import { DdtModal, InventoryModal, OpeningModal, ReturnModal } from './PomaceForms'
 import { PAGE_SIZE, POMACE, REASON_MIN, downloadFile, errorText, movementPath, warningsText } from './pomaceApi'
@@ -312,6 +313,7 @@ export default function PomaceTab({ user }) {
           )}
         </Group>
       </Paper>
+      <PomaceMissing user={user} percentConfigured={summary.percent_configured} onChanged={load} />
       <Stack gap="sm">
         <Title order={3} size="h4">{t('pomace.movements')}</Title>
         <Box data-test-subj="pomace-movements">

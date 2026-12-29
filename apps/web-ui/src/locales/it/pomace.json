@@ -251,7 +251,9 @@
       "ordinance_empty": "L'ordinanza sospende lo spandimento o riduce almeno un limite.",
       "already_revoked": "L'ordinanza è già revocata.",
       "invalid_reference": "Indica il numero dell'ordinanza.",
-      "own_partita_not_supported": "La sansa di una partita conto proprio resta al frantoio."
+      "own_partita_not_supported": "La sansa di una partita conto proprio resta al frantoio.",
+      "production_exists": "La molitura ha già la sua sansa.",
+      "production_empty": "La partita non ha olive da cui calcolare la sansa."
     },
     "water": {
       "load_failed": "Impossibile caricare le acque di vegetazione.",
@@ -545,6 +547,21 @@
       "save_failed": "Impossibile cambiare chi tiene la sansa.",
       "load_failed": "Impossibile caricare le partite.",
       "empty": "Nessuna partita con la sansa prodotta in questa campagna."
+    },
+    "missing": {
+      "title_one": "{{count}} molitura senza la sua sansa",
+      "title_other": "{{count}} moliture senza la loro sansa",
+      "help": "Completate mentre mancava la percentuale: registra la loro sansa, alla data della molitura.",
+      "help_read_only": "Completate mentre mancava la percentuale: la loro sansa la registra un amministratore.",
+      "completed_at": "Completata il",
+      "olives": "Olive",
+      "theoretical": "Sansa teorica",
+      "record": "Registra la sansa",
+      "record_title": "Sansa della partita {{number}}",
+      "record_help": "Si registra alla data della molitura con la percentuale di oggi.",
+      "recorded": "Sansa della partita {{number}} registrata",
+      "record_failed": "Impossibile registrare la sansa della molitura.",
+      "load_failed": "Impossibile leggere le moliture senza sansa."
     }
   }
 }

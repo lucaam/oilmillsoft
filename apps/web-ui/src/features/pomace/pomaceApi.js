@@ -15,6 +15,7 @@ export const POMACE = Object.freeze({
   inventories: '/pomace/inventories/',
   preview: '/pomace/inventories/preview/',
   partite: '/pomace/partite/',
+  missing: '/pomace/missing-productions/',
   policy: '/admin-policy/byproducts/',
 })
 export const movementPath = (id) => `${POMACE.movements}${id}/`
