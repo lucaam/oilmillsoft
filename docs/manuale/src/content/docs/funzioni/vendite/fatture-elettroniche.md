@@ -157,8 +157,7 @@ pulsante, il pannello dice **La serie … ha già documenti nel …: il punto di
 più.**
 
 Ogni modifica compare nel [Registro attività](/manuale/funzioni/controllo/registro-attivita/) come
-**Progressivo d'invio allo SdI impostato** o **Punto di partenza della numerazione delle fatture
-impostato**, anche per i DDT.
+**Progressivo d'invio allo SdI impostato** o **Punto di partenza della numerazione impostato**, anche per i DDT.
 
 ## Le schede della pagina
 
@@ -317,8 +316,7 @@ programma: vedi [Riprendere la numerazione da un altro programma](#riprendere-la
 Con il punto di partenza la prima fattura della serie riceve il numero successivo a quello
 dichiarato, e la sua data non può precedere la data dichiarata. Il punto di partenza di una serie si
 imposta solo finché la serie non ha documenti in quell'anno; il progressivo dei file può solo
-aumentare. Il [Registro attività](/manuale/funzioni/controllo/registro-attivita/) riporta **Punto di
-partenza della numerazione delle fatture impostato** e **Progressivo d'invio allo SdI impostato**.
+aumentare. Il [Registro attività](/manuale/funzioni/controllo/registro-attivita/) riporta **Punto di partenza della numerazione impostato** e **Progressivo d'invio allo SdI impostato**.
 
 Il file segue lo schema FatturaPA in vigore alla data della fattura: 1.2.3 fino al 10/1/2027, 1.2.4
 dall'11/1/2027.

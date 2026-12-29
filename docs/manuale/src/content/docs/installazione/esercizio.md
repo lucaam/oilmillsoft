@@ -82,7 +82,7 @@ dipende dal tipo di evento e si scrive con l'evento:
   `apps/backend/oilmill/audit_retention.py` (coda, link pubblici delle ricevute, prenotazioni,
   richieste di invio degli avvisi, riepilogo giornaliero). Ogni notte si cancellano quelli oltre la
   conservazione impostata dal frantoio: dal menu **Impostazioni**, sezione **Coda, archivio e
-  storico**, campo **Conservazione dello storico azioni** (in giorni; default 400; `0` = conserva
+  storico**, campo **Conservazione degli eventi tecnici** (in giorni; default 400; `0` = conserva
   tutto). Lo modificano Superuser e Amministratore
   ([Impostazioni](/manuale/amministrazione/impostazioni/));
 - eventi normativi: tutti gli altri tipi, compreso un tipo nuovo che non è nell'elenco. Non si

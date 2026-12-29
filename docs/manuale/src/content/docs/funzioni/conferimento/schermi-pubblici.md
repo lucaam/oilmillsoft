@@ -185,7 +185,7 @@ Il nome compare solo sul telefono di chi lo ha chiesto, mai sulla TV. Se la sche
 ha la data di nascita, la risposta è «Dati cliente non disponibili»: l'ufficio la aggiunge in
 [Clienti](/manuale/funzioni/clienti-e-pagamenti/clienti/). Ogni sblocco riuscito resta registrato
 nel [Registro attività](/manuale/funzioni/controllo/registro-attivita/#conservazione) per i giorni
-di **Conservazione dello storico azioni** (400 di default).
+di **Conservazione degli eventi tecnici** (400 di default).
 
 ## L'Area cliente con il PIN
 
