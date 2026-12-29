@@ -62,10 +62,8 @@ Se un token è stato copiato da chi non doveva, o un dispositivo va dismesso, ci
 
 Per sostituire una chiave compromessa il tecnico ne scrive una nuova nella variabile e riavvia il programma: la vecchia smette di funzionare. Se il superuser aveva disattivato il token da Django, va poi riattivato da lì. I token dei dispositivi non si eliminano: il registro delle attività li cita.
 
-<!-- DA VERIFICARE: la capability plant.devices (WH-I) non ha ancora endpoint (apps/backend/oilmill/views/plant.py). -->
-
 :::note
-Non ancora disponibile: la gestione dei dispositivi dell'impianto (letture dai PLC dell'integrazione impianti) dalla pagina del programma.
+Non ancora disponibile: la gestione dei dispositivi dell'impianto (letture dai PLC dell'integrazione impianti). Il server prevede il permesso per gli amministratori, ma non c'è ancora né la pagina né il servizio che la gestisce.
 :::
 
 ## Vedi anche

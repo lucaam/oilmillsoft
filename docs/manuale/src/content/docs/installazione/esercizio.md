@@ -109,9 +109,12 @@ backend rifiuta le sue chiamate.
 
 - Bilancia e muletto inviano un segnale ogni 5 minuti anche senza pesate. Un dispositivo senza
   segnali da più di 12 minuti, o mai visto, è fermo.
-- Le sonde di temperatura chiamano il server solo quando inviano letture: con
-  `OILMILL_TEMPERATURE_DEVICE_TOKEN` impostato possono risultare fermi nei periodi senza molitura.
-  <!-- DA VERIFICARE: se le sonde vere inviano un segnale periodico; il repository descrive solo l'endpoint delle letture. -->
+- Le sonde di temperatura aggiornano l'ultimo contatto a ogni invio di letture. Il repository non
+  contiene il programma che le collega: se quel programma non manda anche un segnale periodico, con
+  `OILMILL_TEMPERATURE_DEVICE_TOKEN` impostato le sonde risultano ferme nei periodi senza molitura.
+  Per tenerle verdi, fai chiamare al programma delle sonde `POST /api/v1/devices/heartbeat/` con
+  `Authorization: Device <chiave delle sonde>` ogni 5 minuti, come fanno bilancia e muletto: il
+  backend accetta il segnale da ogni dispositivo con un token attivo e risponde `204`.
 - Un dispositivo fermo: segui [Risoluzione dei problemi](/manuale/installazione/risoluzione-problemi/#dispositivo-fermo-nella-dashboard).
 
 Per spegnere un dispositivo svuota la sua variabile nel `.env` e lancia `docker compose up -d`:

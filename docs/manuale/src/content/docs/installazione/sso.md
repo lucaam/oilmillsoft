@@ -31,14 +31,24 @@ Due interruttori:
 - **Firma.** ID token firmati con una chiave asimmetrica (RS256, ES256, ...). Le firme HMAC
   (HS256) vengono rifiutate.
 
-:::caution
-Con l'installazione in HTTP la callback è un indirizzo `http://`. Alcuni provider accettano
-redirect URI in chiaro solo per `localhost`.
-<!-- DA VERIFICARE: Google ed Entra ID rifiutano redirect URI http:// diversi da localhost? Regola dei provider, non del repository. -->
-:::
-
 Se il provider è sulla LAN senza TLS e il titolare accetta il rischio (rete fidata, nessun
 dispositivo estraneo), `OILMILL_OIDC_ALLOW_INSECURE_ISSUER=true` lo ammette. È spento per default.
+
+:::caution
+Con l'installazione in HTTP la callback è un indirizzo `http://`. Google ed Entra ID lo rifiutano:
+accettano `http://` solo per `localhost`. Con questi due provider serve l'[HTTPS](/manuale/installazione/https/).
+:::
+
+Le regole dei due provider, dalla loro documentazione:
+
+- Google (`developers.google.com/identity/protocols/oauth2/web-server`, "Redirect URI
+  validation rules"): la callback deve essere `https://`, non può essere un indirizzo IP e il
+  dominio deve finire con un suffisso pubblico (`.it`, `.com`, ...). `frantoio.lan` o
+  `192.168.1.10` non vanno bene: usa un nome di un dominio del frantoio, per esempio
+  `frantoio.example.it`. Google non contatta la callback: il nome può risolversi anche solo nella
+  rete del frantoio.
+- Microsoft Entra ID (`learn.microsoft.com/entra/identity-platform/reply-url`, "Supported
+  schemes"): la callback deve essere `https://`; `http://` vale solo per `localhost`.
 
 ## Configurare con le variabili d'ambiente
 

@@ -121,8 +121,9 @@ diversa, correzione di una pesata eliminata.
    - **Inserisci la tara a mano**: scrivi la **Tara manuale** e, se è diversa da quella che il
      programma calcolerebbe dai cassoni, spunta **Confermo la tara manuale**.
 6. Controlla il **Peso netto stimato**.
-7. Lascia **Tipo di movimento** su **Entrata**, salvo indicazione diversa dell'ufficio.
-   <!-- DA VERIFICARE: il significato operativo di "Uscita" (movement_type 2). Nel codice il valore si registra e si filtra, ma nessun calcolo lo tratta diversamente (grep di movement_type in apps/backend/oilmill/services/): una pesata in uscita entra in partita e nei kg come le altre. -->
+7. Lascia **Tipo di movimento** su **Entrata**. **Uscita** resta scritto sulla pesata e si può
+   usare come filtro dell'elenco, ma il programma tratta la pesata come le altre: entra in partita
+   e nei kg allo stesso modo.
 8. Premi **Registra pesata**. Compare **Pesata N registrata** con il numero assegnato.
 
 Subito dopo, se il tuo ruolo può farlo, si apre la scheda **Provenienza della pesata** e poi la

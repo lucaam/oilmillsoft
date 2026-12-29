@@ -71,31 +71,89 @@ interne rispondono 404.
 
 ### Passi
 
+Questi passi mettono il TLS sul proxy pubblico stesso, con un certificato di Let's Encrypt (sfida
+HTTP-01, quindi la porta 80 pubblica deve arrivare al proxy). Non mettere un altro proxy davanti:
+il backend vedrebbe il suo IP al posto di quello dei clienti.
+
 1. Scegli il nome pubblico (per esempio `coda.example.it`) e fai puntare il DNS all'IP pubblico
    del frantoio.
-2. Copia l'esempio in una cartella fuori dal repository:
+2. Sul router inoltra la porta pubblica 80 verso la porta 8080 del server e la 443 verso la 8443.
+   Non inoltrare mai le porte dello stack (`OILMILL_HTTP_PORT` e, con HTTPS, la 443 di Caddy) né
+   quella della bilancia.
+3. Prepara le cartelle e copia l'esempio fuori dal repository:
    ```sh
-   mkdir -p /opt/oilmill-public
+   mkdir -p /opt/oilmill-public/letsencrypt /opt/oilmill-public/acme
    cp /opt/oilmillsoft/infra/reverse-proxy/nginx.public-queue.conf.example /opt/oilmill-public/default.conf
    ```
-3. Avvia nginx sulla rete dello stack (`oilmill_default`), su una porta diversa da quella di `web`:
+4. Chiedi il primo certificato. Il comando risponde da solo alla sfida sulla porta 8080:
+   ```sh
+   docker run --rm -p 8080:80 \
+     -v /opt/oilmill-public/letsencrypt:/etc/letsencrypt \
+     certbot/certbot certonly --standalone -d coda.example.it \
+     -m <email del frantoio> --agree-tos --no-eff-email
+   ```
+   Alla fine compare `Successfully received certificate`.
+5. In `/opt/oilmill-public/default.conf`, nel blocco `server`, sostituisci `listen 80;` con:
+   ```nginx
+   listen 443 ssl;
+   ssl_certificate     /etc/letsencrypt/live/coda.example.it/fullchain.pem;
+   ssl_certificate_key /etc/letsencrypt/live/coda.example.it/privkey.pem;
+   ```
+   In fondo al file aggiungi il server della porta 80, che serve i rinnovi e rimanda il resto su
+   HTTPS:
+   ```nginx
+   server {
+       listen 80;
+       server_name _;
+
+       location /.well-known/acme-challenge/ {
+           root /var/www/certbot;
+       }
+
+       location / {
+           return 301 https://$host$request_uri;
+       }
+   }
+   ```
+6. Avvia nginx sulla rete dello stack (`oilmill_default`):
    ```sh
    docker run -d --name oilmill-public --restart unless-stopped \
-     --network oilmill_default -p 8080:80 \
+     --network oilmill_default -p 8080:80 -p 8443:443 \
      -v /opt/oilmill-public/default.conf:/etc/nginx/conf.d/default.conf:ro \
+     -v /opt/oilmill-public/letsencrypt:/etc/letsencrypt:ro \
+     -v /opt/oilmill-public/acme:/var/www/certbot:ro \
      nginx:1.27-alpine
    ```
-   <!-- DA VERIFICARE: il repository fornisce solo il file di configurazione; il comando docker run sopra (rete, porta, montaggio) non è nel repository e non è stato provato. -->
-4. Sul router inoltra la porta pubblica verso la porta 8080 del server. Non inoltrare mai la porta
-   di `web` (`OILMILL_HTTP_PORT`) né quella della bilancia.
-5. Aggiungi TLS per il nome pubblico. L'esempio ascolta solo in HTTP sulla porta 80.
-   <!-- DA VERIFICARE: come terminare TLS per il nome pubblico (certificato sul proxy pubblico o su un proxy davanti); l'esempio non lo include. -->
-6. Nel `.env`:
+   `docker logs oilmill-public` non deve contenere `emerg`.
+7. Affida i rinnovi a nginx, una volta sola: il comando prova un rinnovo sul server di prova di
+   Let's Encrypt e, se riesce, salva la cartella della sfida per i rinnovi futuri.
+   ```sh
+   docker run --rm \
+     -v /opt/oilmill-public/letsencrypt:/etc/letsencrypt \
+     -v /opt/oilmill-public/acme:/var/www/certbot \
+     certbot/certbot reconfigure --cert-name coda.example.it --webroot --webroot-path /var/www/certbot
+   ```
+8. Pianifica il rinnovo, per esempio ogni notte con cron. certbot rinnova solo quando il
+   certificato è vicino alla scadenza:
+   ```sh
+   docker run --rm \
+     -v /opt/oilmill-public/letsencrypt:/etc/letsencrypt \
+     -v /opt/oilmill-public/acme:/var/www/certbot \
+     certbot/certbot renew --quiet \
+     && docker exec oilmill-public nginx -s reload
+   ```
+9. Nel `.env`:
    - aggiungi il nome pubblico a `OILMILL_ALLOWED_HOSTS`;
    - metti in `OILMILL_PUBLIC_BASE_URL` l'indirizzo pubblico (`https://coda.example.it`): i QR
      della TV e delle ricevute puntano lì.
 
-   Poi applica con `docker compose up -d`.
+   Poi applica con `docker compose up -d` e riavvia il proxy: `docker restart oilmill-public`.
+
+nginx cerca l'indirizzo di `web` e `backend` solo all'avvio. Dopo ogni `docker compose up -d` che
+ricrea quei servizi, per esempio un aggiornamento, riavvia il proxy: `docker restart oilmill-public`.
+Altrimenti può rispondere `502 Bad Gateway`.
+
+<!-- PROVVISORIO: esempio non provato su un'installazione (il repository contiene solo infra/reverse-proxy/nginx.public-queue.conf.example). Da provare su un server di prova prima di aprire la coda su internet: docker run di certbot e di nginx, certbot reconfigure, rinnovo con cron, riavvio del proxy dopo un aggiornamento. Fonte di reconfigure: eff-certbot.readthedocs.io/en/stable/using.html, "Modifying the Renewal Configuration of Existing Certificates". -->
 
 ### Verificare
 
@@ -108,8 +166,8 @@ Da una rete esterna (per esempio un telefono senza WiFi del frantoio):
 
 ## Tornare indietro
 
-1. Togli l'inoltro della porta sul router.
-2. Ferma il proxy: `docker rm -f oilmill-public`.
+1. Togli l'inoltro delle porte 80 e 443 sul router.
+2. Ferma il proxy: `docker rm -f oilmill-public`, e togli il rinnovo pianificato.
 3. Rimetti in `OILMILL_PUBLIC_BASE_URL` l'indirizzo della LAN, togli il nome pubblico da
    `OILMILL_ALLOWED_HOSTS` e applica con `docker compose up -d`.
 

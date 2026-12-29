@@ -104,8 +104,16 @@ Segui il log del lettore: `docker compose logs -f socket-reader`.
 3. **`Rejected connection from <ip> (not in SCALE_ALLOWED_IPS)`.** L'indicatore si collega da un
    IP diverso da quello in lista: correggi la lista o l'IP dell'indicatore. Se l'IP rifiutato è
    della rete di Docker (`172.x.x.x`) e non dell'indicatore, Docker non sta passando l'IP
-   sorgente al container.
-   <!-- DA VERIFICARE: in quali configurazioni di Docker (rootless, userland-proxy, IPv6) il container vede l'IP del proxy di Docker invece di quello dell'indicatore. -->
+   sorgente al container. La documentazione di Docker descrive due casi:
+   - **Docker rootless** (`docker info` mostra `rootless` tra le Security Options): con il port
+     driver `builtin` l'IP sorgente passa solo con RootlessKit 3.0 o successivo e con
+     `"userland-proxy": false` in `~/.config/docker/daemon.json`; con versioni precedenti serve il
+     port driver `slirp4netns` (`docs.docker.com/engine/security/rootless/troubleshoot/`). Su un
+     server dedicato al frantoio è più semplice usare Docker installato come root.
+   - **Indicatore collegato all'indirizzo IPv6 del server**: con la rete di Docker solo IPv4 e
+     `userland-proxy` attivo, il default, la connessione passa dal proxy di Docker
+     (`docs.docker.com/engine/network/port-publishing/`). Configura sull'indicatore l'indirizzo
+     IPv4 del server.
 4. **Nessuna riga `Scale connected from`.** L'indicatore non arriva al server: controlla che IP
    e porta configurati sull'indicatore siano quelli del server e di `OILMILL_SCALE_PORT` (la
    **Porta TCP** di **Configurazione bilancia** non conta in modalità server TCP), e che la rete

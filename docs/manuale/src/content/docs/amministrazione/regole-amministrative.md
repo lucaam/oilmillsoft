@@ -53,9 +53,7 @@ Sei operazioni sono degli amministratori di default. Il titolare può allargarle
 | **Conto proprio** | **Chi storna un pagamento a un fornitore** | Stornare un pagamento a un fornitore | **Amministratori** | **Ufficio e amministratori** |
 | **Banco** | **Chi annulla e registra i resi** | Annullare una vendita al banco, registrare un reso, rimettere in vendita, annullare una chiusura giornaliera | **Amministratori** | **Ufficio e amministratori** |
 
-Dopo il salvataggio il server applica subito il nuovo gruppo. Nella tua scheda i pulsanti si aggiornano da soli; chi aveva già il programma aperto li vede aggiornati quando ricarica la pagina, ma il server applica comunque la regola nuova.
-
-<!-- DA VERIFICARE: dopo il salvataggio AdminPoliciesPage ricarica solo l'utente corrente (refreshUser); per gli altri utenti policy_roles si rilegge da /auth/state/ al successivo caricamento. Non ho trovato un evento websocket che lo aggiorni. -->
+Dopo il salvataggio il server applica subito il nuovo gruppo, a ogni richiesta. Nella tua scheda i pulsanti si aggiornano da soli. Gli altri utenti non ricevono nessun avviso: chi aveva già il programma aperto vede i pulsanti di prima finché non ricarica la pagina del browser o non rientra. Nel frattempo, se prova un'operazione che non gli è più permessa, il server la rifiuta con l'errore dei permessi insufficienti.
 
 ## Conformità
 

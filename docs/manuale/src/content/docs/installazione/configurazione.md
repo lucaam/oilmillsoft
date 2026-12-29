@@ -59,8 +59,7 @@ evita i caratteri `@`, `:`, `/`, `#`, `?` e `%`. `token_urlsafe` usa solo letter
 :::caution
 Postgres legge `POSTGRES_PASSWORD` solo quando crea il database, al primo avvio sul volume vuoto.
 Se la cambi dopo nel `.env`, il backend non si collega più. Per cambiarla davvero, cambiala prima
-nel database e poi nel `.env`.
-<!-- DA VERIFICARE: procedura di cambio della password di Postgres (ALTER USER) non descritta nel repository. -->
+nel database e poi nel `.env`: vedi [Cambiare la password del database](#cambiare-la-password-del-database).
 :::
 
 ## Indirizzi (obbligatori)
@@ -246,6 +245,40 @@ disconnettere nessuno:
 La chiave serve anche a riconoscere i contatti della prenotazione online: con la chiave nuova i
 limiti per contatto ripartono da zero. Un backup fatto con la chiave vecchia, ripristinato con la
 nuova, perde le chiavi del portale e l'impronta dei contatti delle prenotazioni.
+
+### Cambiare la password del database
+
+Fallo fuori dall'orario di lavoro: dal passo 3 al passo 5 il backend non riesce ad aprire nuove
+connessioni al database e le richieste falliscono.
+
+1. Fai un backup ([Backup e ripristino](/manuale/installazione/backup-e-ripristino/#fare-un-backup)).
+2. Genera la password nuova:
+   ```sh
+   python3 -c "import secrets; print(secrets.token_urlsafe(32))"
+   ```
+3. Cambiala nel database. Apri `psql` nel container `postgres`, con l'utente e il database del
+   `.env`:
+   ```sh
+   docker compose exec postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"'
+   ```
+   Al prompt scrivi `\password` (cambia la password dell'utente con cui sei entrato, quello di
+   `POSTGRES_USER`), incolla due volte la password nuova, poi esci con `\q`. `\password` manda
+   al server la password già cifrata: non resta né nella cronologia della shell né nel log di
+   Postgres.
+4. Nel `.env` scrivi la password nuova in `POSTGRES_PASSWORD`.
+5. Applica la modifica:
+   ```sh
+   docker compose up -d
+   ```
+   Compose ricrea i servizi che leggono la password: `postgres` (il volume del database resta, e
+   Postgres ignora la variabile su un database che esiste già), `backend`, `worker`, `beat` e,
+   con la bilancia, `socket-reader`.
+6. Controlla che il backend si colleghi: `docker compose ps` mostra `backend` "healthy", e
+   `docker compose logs --tail 50 backend` non contiene `password authentication failed`.
+7. Fai un backup nuovo: quelli vecchi contengono una copia del `.env` con la password di prima.
+
+Se il backend non si collega, il database e il `.env` hanno password diverse: ripeti il passo 3
+con la password scritta nel `.env`.
 
 ### Cambiare o revocare la chiave di un dispositivo
 
