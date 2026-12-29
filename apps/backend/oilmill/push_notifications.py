@@ -461,7 +461,7 @@ def send_push_event(payload) -> int:
         return 0
     event = payload["event"]
     subscriptions = recipients(event, exclude_user_id=_actor_id(payload))
-    sent, failed = _deliver(subscriptions.iterator(), message, push_topic=topic(event, payload.get("id")))
+    sent, failed = _deliver(subscriptions, message, push_topic=topic(event, payload.get("id")))
     logger.info("Push %s: %s sent, %s failed", event, sent, failed)
     return sent
 
@@ -486,7 +486,7 @@ def send_staff_push(payload) -> int:
     data = {key: payload[key] for key in STAFF_PUSH_DATA_KEYS if key in payload}
     subscriptions = recipients(event, exclude_user_id=_actor_id(payload))
     sent, failed = _deliver(
-        subscriptions.iterator(), {"title": title, "body": body, "tag": event, "data": data},
+        subscriptions, {"title": title, "body": body, "tag": event, "data": data},
         urgency="high" if event in URGENT_EVENTS else "normal", push_topic=topic(event, payload.get("id")),
     )
     logger.info("Staff push %s: %s sent, %s failed", event, sent, failed)
