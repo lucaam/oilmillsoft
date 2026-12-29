@@ -14,15 +14,15 @@ def redact(text: str) -> str:
     return TOKEN_PARAMETER.sub(rf"\g<1>{MASK}", TOKEN_SEGMENT.sub(rf"\g<1>{MASK}", text))
 
 
-def _redacted(value):
-    return redact(value) if isinstance(value, str) else value
-
-
 class RedactPublicTokens(logging.Filter):
     def filter(self, record):
-        record.msg = _redacted(record.msg)
-        if isinstance(record.args, tuple):
-            record.args = tuple(_redacted(arg) for arg in record.args)
-        elif isinstance(record.args, dict):
-            record.args = {key: _redacted(value) for key, value in record.args.items()}
+        # the message as it will be written, whatever its arguments are (an exception, an object with a path in its
+        # repr): masked, then frozen without arguments
+        try:
+            message = record.getMessage()
+        except Exception:  # a broken record is the logging module's to report
+            return True
+        record.msg, record.args = redact(message), ()
+        if record.exc_info and not record.exc_text:
+            record.exc_text = redact(logging.Formatter().formatException(record.exc_info))
         return True

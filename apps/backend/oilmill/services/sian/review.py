@@ -726,15 +726,21 @@ def _line_analyses(line) -> list:
                 .select_related("sample").order_by("-sample__sampled_at", "-id"))
 
 
+def _assessment(line, analysis) -> dict:
+    """``analysis`` read with the limits of its sampling and of the line's day, the stricter (as the classification)."""
+    from .. import quality
+
+    days = [quality.sampling_day(analysis.sample), *([line.operation_date] if line.operation_date else [])]
+    return quality.evaluate_stricter(quality.analysis_values(analysis), days)
+
+
 def _proving(line, analyses) -> dict:
-    """``{category: analysis}``: the latest of ``analyses`` that proves each category, with the limits of its
-    sampling and of the line's day, the stricter (as the classification reads them)."""
+    """``{category: analysis}``: the latest of ``analyses`` that proves each category."""
     from .. import quality
 
     proved = {}
     for analysis in analyses:
-        days = [quality.sampling_day(analysis.sample), *([line.operation_date] if line.operation_date else [])]
-        status = quality.evaluate_stricter(quality.analysis_values(analysis), days)["status"]
+        status = _assessment(line, analysis)["status"]
         for category in quality.DECIDING:
             if status.get(category) == "met":
                 proved.setdefault(category, analysis)
@@ -764,10 +770,15 @@ def _category_analysis(category, policy, line):
     analysis = _proving(line, analyses).get(category)
     if analysis is None and requires_analysis(category, policy):
         # guida v6 p. 77: the oil of a milling stays "in attesa di classificazione" until an analysis proves its
-        # category; the draft follows the policy and the limits of the classification (quality.classification_check)
+        # category, by the limits of the classification (quality.classification_check); stricter than it on the
+        # parameters missing, which the classification lets confirm with a reason: here the oil stays "in attesa"
         if analyses:
+            latest = _assessment(line, analyses[0])
+            missing = ([item["parameter"] for item in latest["missing"] if item["category"] == category]
+                       if latest["status"].get(category) == "unknown" else [])
             raise SianError(409, "analysis_does_not_support_category", "Le analisi dell'olio non dimostrano questa categoria.",
-                            field="category", category=category, analysis_ids=[item.id for item in analyses])
+                            field="category", category=category, analysis_ids=[item.id for item in analyses],
+                            **({"missing": missing} if missing else {}))
         raise SianError(409, "category_requires_classification",
                         "Senza analisi l'olio molito resta in attesa: registra la classificazione con l'analisi.",
                         field="category", category=category)

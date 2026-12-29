@@ -41,3 +41,23 @@ def test_the_query_tokens_and_the_fixed_paths_of_the_log():
     # what is not a token stays readable
     assert redact("Bad Request: /api/v1/public/booking/availability/") == "Bad Request: /api/v1/public/booking/availability/"
     assert redact("Not Found: /api/v1/weighings/12/") == "Not Found: /api/v1/weighings/12/"
+
+
+def test_the_arguments_that_are_not_text_and_the_traceback_are_masked_too():
+    from oilmill.log_redaction import RedactPublicTokens
+
+    class Request:
+        def __repr__(self):
+            return "<Request GET /api/v1/public/partite/12:a-signed-token/>"
+
+    try:
+        raise ValueError("/api/v1/public/booking/a-management-token/ refused")
+    except ValueError as exc:
+        error = exc
+        record = logging.LogRecord("django.request", logging.ERROR, __file__, 1, "Failed %r: %s", (Request(), error),
+                                   exc_info=(type(exc), exc, exc.__traceback__))
+    assert RedactPublicTokens().filter(record) is True
+    written = logging.Formatter("%(message)s").format(record)
+    assert "Failed <Request GET /api/v1/public/partite/***/>: /api/v1/public/booking/***/ refused" in written
+    assert "a-signed-token" not in written and "a-management-token" not in written and record.args == ()
+    assert error.args == ("/api/v1/public/booking/a-management-token/ refused",)  # the exception itself is untouched

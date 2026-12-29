@@ -82,11 +82,9 @@ def test_a_classification_without_oil_names_every_lot_left_in_attesa_also_the_on
     assert dict(BottlingRun.objects.values_list("id", "category")) == {before_load.id: "pending", after_load.id: "pending"}
 
 
-def test_the_migration_gives_the_lots_reclassified_before_the_field_their_classification():
-    import importlib
-
-    from django.apps import apps as django_apps
-
+def _reclassified_before_the_field():
+    """A lot "in attesa" reclassified evo as before 0150 (no link, no classification in its audit), another lot evo
+    from its bottling: ``(admin, lot, bottled_evo, classification, event)``."""
     from oilmill.tests.label_helpers import mill_lot, mill_oil
 
     admin = UserFactory(role="admin")
@@ -94,12 +92,43 @@ def test_the_migration_gives_the_lots_reclassified_before_the_field_their_classi
     lot, fmt = _pending_mill_lot(storage, days_ago=1)
     bottled_evo, _warnings, _fmt = mill_lot(mill_oil(category="evo", days=30), kg="6.87", units=10, fmt=fmt)
     item = classifications.record({"tank_id": storage.id, "category_to": "evo", "reason": REASON, **NO_ANALYSIS}, actor=admin)
-    # as written before the field: no link on the lot, no classification in its audit
     BottlingRun.objects.update(reclassified_by=None)
     event = AuditEvent.objects.get(event_type="bottling.lot_reclassified", payload__run_id=lot.id)
     event.payload = {key: value for key, value in event.payload.items() if key != "classification_id"}
     event.save(update_fields=["payload"])
+    return admin, lot, bottled_evo, item, event
+
+
+def _migrate_0154():
+    import importlib
+
+    from django.apps import apps as django_apps
+
     importlib.import_module("oilmill.migrations.0154_bottling_run_reclassified_by_data").forward(django_apps, None)
+
+
+def test_the_migration_gives_the_lots_reclassified_before_the_field_their_classification():
+    admin, lot, bottled_evo, item, _event = _reclassified_before_the_field()
+    _migrate_0154()
     assert dict(BottlingRun.objects.values_list("id", "reclassified_by_id")) == {lot.id: item.id, bottled_evo.id: None}
     classifications.reverse(item.id, reason="Classificazione registrata per errore", actor=admin)
     assert dict(BottlingRun.objects.values_list("id", "category")) == {lot.id: "pending", bottled_evo.id: "evo"}
+
+
+@pytest.mark.parametrize("case", ["two_live_twins", "reversed", "recorded_after_the_lot"])
+def test_the_migration_leaves_a_lot_unlinked_where_its_classification_is_not_certain(case):
+    from oilmill.models import OilClassification
+
+    admin, lot, _bottled_evo, item, event = _reclassified_before_the_field()
+    if case == "two_live_twins":
+        twin = OilClassification.objects.create(tank=item.tank, owner=item.owner, classified_on=item.classified_on,
+                                                category_from="pending", category_to="evo", kg=item.kg, reason=REASON)
+        OilClassification.objects.filter(pk=twin.pk).update(created_at=item.created_at)
+    elif case == "reversed":
+        # reversed before the field: its lot stayed evo
+        classifications.reverse(item.id, reason="Classificazione registrata per errore", actor=admin)
+        assert BottlingRun.objects.get(pk=lot.pk).category == "evo"
+    else:
+        OilClassification.objects.filter(pk=item.pk).update(created_at=event.created_at + timedelta(seconds=1))
+    _migrate_0154()
+    assert BottlingRun.objects.get(pk=lot.pk).reclassified_by_id is None

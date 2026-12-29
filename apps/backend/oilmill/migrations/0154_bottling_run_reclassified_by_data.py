@@ -16,8 +16,8 @@ def forward(apps, schema_editor):
         event = (AuditEvent.objects.filter(event_type="bottling.lot_reclassified", payload__run_id=run.id)
                  .order_by("-id").only("id", "created_at", "payload").first())
         payload = (event.payload or {}) if event is not None else {}
-        # the lot's latest reclassification is the one that gave it its category
-        if payload.get("reversal") or payload.get("category_from") != PENDING or payload.get("category_to") != run.category:
+        # the lot's latest reclassification gave it its category (a reversal's goes from it back to pending)
+        if payload.get("category_from") != PENDING or payload.get("category_to") != run.category:
             continue
         if not payload.get("tank_id") or not payload.get("classified_on"):
             continue
