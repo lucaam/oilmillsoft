@@ -77,7 +77,8 @@ printf '| `moment` (import e chiamate) | %s | F7 |\n' "$(count "from 'moment'|\b
 printf '| `useEffect(` | %s | F7 |\n' "$(count 'useEffect\(')"
 printf '| `catch` che ingoia (`catch {}`, `.catch(() => {})`, `.catch(() => null)`) | %s | F7 |\n' "$(count 'catch\s*(\(\w*\))?\s*\{\s*\}|\.catch\(\(\)\s*=>\s*(\{\s*\}|null|undefined|\(\{\}\))\)')"
 printf '| `console.log` / `console.debug` | %s | F7 |\n' "$(count 'console\.(log|debug)\(')"
-printf '| File che importano `@elastic/eui` | %s | F10 |\n' "$eui_files"
+printf '| File che importano `@elastic/eui` (dopo P10: 0) | %s | F10 |\n' "$eui_files"
+printf '| File che importano `@emotion/*` (dopo P10: 0) | %s | F10 |\n' "$(files_with "from '@emotion/")"
 printf '| File che importano `@mantine/*` | %s | F10 |\n' "$mantine_files"
 printf '| File che importano entrambe | %s | F10 |\n' "$mixed"
 # guarded: with no test files in scope grep would wait on stdin

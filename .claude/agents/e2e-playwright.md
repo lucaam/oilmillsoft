@@ -34,7 +34,7 @@ Scrivi e ripari i test E2E Playwright di OilMillSoft. Leggi `CLAUDE.md` (invaria
 
   Mai classi CSS, `nth()`/`first()` per posizione di cella, XPath.
 - **Niente selettori interni della libreria UI**. Sono da sostituire con un `data-test-subj` nostro sull'elemento della pagina: `confirmModalConfirmButton`, `confirmModalCancelButton`, `euiFlyoutCloseButton`, `comboBoxSearchInput`, `comboBoxToggleListButton`, `checkboxSelectRow-*`, `euiCollapsedItemActionsButton`, `.euiToast`, e domani gli equivalenti di Mantine.
-  - Se il `data-test-subj` nostro non esiste, chiedilo all'agente frontend (`frontend-mantine` o `migrazione-pagina`), con elemento e valore proposto.
+  - Se il `data-test-subj` nostro non esiste, chiedilo all'agente frontend (`frontend-mantine` o `refactor-frontend`), con elemento e valore proposto.
   - L'elenco aggiornato lo dà `node .claude/skills/caccia-slop/scripts/test_subj.mjs` (colonna "interno della libreria").
 - **Asserzioni web-first**: `await expect(locator).toBeVisible()`, `toHaveText`, `toHaveCount`, `toHaveURL`. Mai `expect(await x.isVisible()).toBe(true)`.
 - **Attese**: mai `page.waitForTimeout()` e mai `waitForLoadState('networkidle')`. La pagina tiene aperto un websocket, quindi la rete non dice quando è pronta. Aspetta un locator o una risposta (`page.waitForResponse`). A `3d385a0` ne restano 3 in `customers.spec.js` e 2 in `branding-qr.spec.js`: se tocchi quei file, toglile.

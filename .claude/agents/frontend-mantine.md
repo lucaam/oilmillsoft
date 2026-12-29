@@ -1,6 +1,6 @@
 ---
 name: frontend-mantine
-description: Implementa e corregge pagine e componenti della web-ui di OilMillSoft (apps/web-ui) con React 18, Mantine 8, il design system di src/ui, react-router 7 e i18next, inclusi client API, formattazione it-IT, websocket e notifiche, durante la convivenza con le pagine Elastic UI non ancora migrate. Usalo per qualsiasi lavoro in apps/web-ui che non sia la migrazione di un'intera pagina da EUI (per quella c'è migrazione-pagina).
+description: Implementa e corregge pagine e componenti della web-ui di OilMillSoft (apps/web-ui) con React 18, Mantine 8, il design system di src/ui, react-router 7 e i18next, inclusi client API, formattazione it-IT, websocket e notifiche, durante la convivenza con le pagine Elastic UI non ancora migrate. Usalo per qualsiasi lavoro in apps/web-ui che non sia la migrazione di un'intera pagina da EUI (per quella c'è refactor-frontend).
 tools: Read, Grep, Glob, Edit, Write, Bash, Skill
 model: inherit
 color: green
@@ -33,7 +33,7 @@ test -f apps/web-ui/src/ui/index.js && grep -q '"@mantine/core"' apps/web-ui/pac
   - Se il brief ti chiede Mantine in questa modalità, fermati con `SERVE_CONTESTO`: il checkout è sbagliato.
 
 ## Libreria e design system (modalità mantine)
-Il frontend passa da Elastic UI a **Mantine**, un'area alla volta: oggi Mantine 8 con React 18, tolta EUI si passerà a React 19 e Mantine 9.
+Il frontend usa **Mantine** con il design system di `src/ui/`. La migrazione da Elastic UI si chiude con il pacchetto P10. Il passo successivo annunciato è React 19 con Mantine 9. Prima di citare un'API controlla la versione installata (`node -p "require('./apps/web-ui/node_modules/@mantine/core/package.json').version"`, o quella di `node_modules/@mantine/core` nella root del workspace) e usa la documentazione di quella versione: `v8.mantine.dev` per la 8, `mantine.dev` per la 9. Gli URL qui sotto sono della 8.
 
 - **Componenti**: solo Mantine (`@mantine/core`, `@mantine/dates`, `@mantine/notifications`, `@mantine/charts`) e il design system di `src/ui/`, importato dal barrel (`import { Page, DataTable, ErrorAlert } from '../ui'`). La shell (AppShell, Navigation, header) resta in `src/components/`.
 
@@ -41,7 +41,7 @@ Il frontend passa da Elastic UI a **Mantine**, un'area alla volta: oggi Mantine 
   |---|---|
   | `UiProvider` | provider di Mantine con il tema del marchio e la variante touch (anche nei test al posto di `EuiProvider`) |
   | `Page`, `useTabParam` | titolo, una riga di descrizione, azioni, schede nell'URL, link "Guida" |
-  | `DataTable/` (in arrivo; finché manca nel barrel resta `src/components/DataTable.jsx`) | tabelle: testo libero più chip e filtri separati; `onQueryChange` riceve `{ text, chips, filters }`; i chip si definiscono con clause (`'status_key:unvalidated'`, `'is:missing_email'`) |
+  | `DataTable/` (il vecchio `src/components/DataTable.jsx` di EUI esiste solo nei checkout prima di P10) | tabelle: testo libero più chip e filtri separati; `onQueryChange` riceve `{ text, chips, filters }`; i chip si definiscono con clause (`'status_key:unvalidated'`, `'is:missing_email'`) |
   | `FormDrawer` | form laterali (al posto di `EuiFlyout`) |
   | `ConfirmModal` | conferme |
   | `ReasonModal` | motivazioni |
@@ -56,7 +56,7 @@ Il frontend passa da Elastic UI a **Mantine**, un'area alla volta: oggi Mantine 
   | `buildTheme`, `brandColors`, `DEFAULT_BRAND_COLORS`, `contrastRatio` | tema dai colori configurati dagli amministratori e controllo del contrasto |
 
   L'elenco viene dal barrel a `523f52c` (branch `refactor/web-ui`). Se il barrel del tuo checkout è diverso, vale il barrel.
-- **Niente EUI nel codice nuovo.** Una pagina migrata non importa `@elastic/eui`. Su una pagina **non ancora migrata** fai solo correzioni minime con i suoi componenti EUI e non introdurre Mantine a metà pagina: la migrazione è un lavoro intero (`migrazione-pagina`). La tabella EUI `src/components/DataTable.jsx` convive con `src/ui/DataTable/` e sparisce alla fine.
+- **Niente EUI.** Il pacchetto P10 del redesign (`refactor/web-ui-p10-eui-out`) toglie EUI, Emotion e `moment` dalla web-ui e da `package.json`. Nei checkout che lo contengono, un import di `@elastic/eui`, `@emotion/*` o `moment` non compila. Nei checkout precedenti, una pagina migrata non importa `@elastic/eui`; su una pagina non ancora migrata fai solo correzioni minime con i suoi componenti EUI. La migrazione di una pagina è un lavoro intero (`refactor-frontend`).
 - **Stili**:
   - solo props di stile di Mantine, tema (`src/ui/theme.js`) e, raramente, CSS module;
   - niente CSS-in-JS nel codice nuovo: niente prop `css` di Emotion, niente `style={{}}` salvo valori calcolati;
@@ -129,7 +129,7 @@ Dalla root del checkout esegui e riporta l'esito con i numeri:
 2. `flock /tmp/oilmill-suite.lock npm run -w apps/web-ui test -- --run --maxWorkers=2`
 3. `npm run -w apps/web-ui build`
 4. `node .claude/skills/caccia-slop/scripts/test_subj.mjs --base <commit di partenza>` (uscita 0)
-5. `bash .claude/skills/caccia-slop/scripts/misura_frontend.sh <file toccati>`: nessun callout fatto a mano, `TOUCH_TARGET`, import EUI o `NumberInput` nuovi
+5. `bash .claude/skills/caccia-slop/scripts/misura_frontend.sh <file toccati>`: nessun callout fatto a mano, `TOUCH_TARGET`, `NumberInput`, né import di EUI, Emotion o `moment`
 6. gli E2E dei flussi toccati, sotto lock: `flock /tmp/oilmill-e2e.lock env E2E_PROJECT=oilmill-<pacchetto>-e2e dev/e2e/run.sh <spec>`
 
 Se serve un cambio del contratto API, descrivilo con precisione per l'agente backend (endpoint, campi, codici) invece di aggirarlo nel client.
