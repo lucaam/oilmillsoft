@@ -31,7 +31,9 @@
       "overdue": "Scaduta: il termine di registrazione è passato.",
       "soon": "In scadenza entro i giorni di preavviso.",
       "ok": "Nei termini.",
-      "late": "Caricata dopo il termine."
+      "late": "Caricata dopo il termine.",
+      "soon_exported": "In scadenza: il file è esportato ma non ancora caricato sul portale.",
+      "overdue_exported": "Scaduta: il file è esportato ma non ancora caricato sul portale."
     },
     "checks_state": {
       "block": "Blocchi: {{count}}",
@@ -58,7 +60,7 @@
       "tl_t9_balance": "Quadratura TL/T9",
       "subject_code": "CUAA del soggetto",
       "tank_code": "Codice SIAN della botte",
-      "pending_correction": "Nessuna correzione dell'olio in attesa",
+      "pending_correction": "Correzioni dell'olio della partita",
       "document_required": "Documento giustificativo",
       "older_drafts_pending": "Bozze più vecchie non inviate",
       "chronological_order": "Ordine cronologico",
@@ -142,7 +144,8 @@
       "original_missing": "Manca la riga originale acquisita: importa prima il suo esito.",
       "invoice_reference_missing": "Nelle note manca il riferimento alla fattura d'acquisto dell'olio ceduto (molenda).",
       "olive_stock": "Olive disponibili {{available}}, richieste {{required}} (il {{day}}).",
-      "operation_in_future": "Operazione del {{date}}, dopo oggi."
+      "operation_in_future": "Operazione del {{date}}, dopo oggi.",
+      "pending_correction": "Si conferma o si annulla dalla partita nella coda."
     },
     "derived_hints": {
       "quantity": "Correggi l'olio misurato (correzione dell'olio).",
@@ -270,7 +273,8 @@
         "certificate_number": "Numero del certificato"
       },
       "pomace_kg": "Sansa (kg)",
-      "principal_customer": "Committente"
+      "principal_customer": "Committente",
+      "measured": "Olio misurato"
     },
     "filters": {
       "status": "Stato",
@@ -311,7 +315,8 @@
       "outcome": "Importa esito",
       "set_subject_code": "Imposta il codice soggetto",
       "use_suggested_code": "Usa il codice {{code}}",
-      "open_tanks": "Apri le botti"
+      "open_tanks": "Apri le botti",
+      "open_queue": "Apri la coda"
     },
     "confirm": {
       "title": "Conferma delle registrazioni SIAN",
@@ -337,7 +342,8 @@
       "confirm_title": "Genera il file per il SIAN",
       "confirm_text": "Generare il file con le righe selezionate ({{count}})? Dopo l'esportazione si correggono solo con una rettifica.",
       "done": "Invio #{{id}} generato con {{count}} righe: scaricalo, caricalo sul portale e segnalo come caricato.",
-      "failed": "Generazione del file non riuscita."
+      "failed": "Generazione del file non riuscita.",
+      "partita": "partita {{number}}"
     },
     "submissions": {
       "caption": "Invii al SIAN",
@@ -440,7 +446,9 @@
       "dop_liters_help": "Litri, al massimo 3 decimali (per esempio 0,750).",
       "dop_invalid": "Valore non valido: {{field}}.",
       "rettifica_source_present": "Il fatto c'è ancora: la riga si rettifica con i valori attuali. Per annullarla, storna il fatto alla sorgente.",
-      "rettifica_source_gone": "Il fatto non c'è più nel gestionale: la registrazione inviata si annulla."
+      "rettifica_source_gone": "Il fatto non c'è più nel gestionale: la registrazione inviata si annulla.",
+      "category_milled_help": "Senza analisi l'olio molito resta in attesa di classificazione.",
+      "category_classify": "Classifica l'olio della botte"
     },
     "manual": {
       "title": "Registrata a mano sul portale",
@@ -571,7 +579,11 @@
       "saved": "Regole SIAN salvate.",
       "updated": "Ultima modifica il {{date}} da {{user}}",
       "load_failed": "Caricamento delle regole SIAN non riuscito.",
-      "save_failed": "Salvataggio delle regole SIAN non riuscito."
+      "save_failed": "Salvataggio delle regole SIAN non riuscito.",
+      "measured_title": "Olio misurato",
+      "measured_help": "Dopo una correzione dell'olio la riga mostra «misurato ≠ registrato» se lo scostamento supera la tolleranza.",
+      "measured_tolerance": "Tolleranza",
+      "measured_tolerance_help": "Da 0 a 100, al massimo 2 decimali. Con 0 ogni correzione mostra il segnale."
     },
     "subject": {
       "title": "Codice soggetto SIAN",
@@ -694,7 +706,8 @@
       "tank_mixed_origin": "L'olio del frantoio nella botte è di provenienze diverse: non si certifica.",
       "certification_exceeds_stock": "I kg superano l'olio del frantoio nella botte ({{available_kg}} kg).",
       "certification_in_use": "Un lotto è stato confezionato come certificato: storna prima il lotto.",
-      "already_voided": "La certificazione è già annullata."
+      "already_voided": "La certificazione è già annullata.",
+      "category_requires_classification": "Senza analisi l'olio molito resta in attesa: registra la classificazione con l'analisi."
     },
     "conventional": "Convenzionale",
     "tanks_load_failed": "Caricamento delle botti non riuscito.",
@@ -781,6 +794,11 @@
       "void_done": "Certificazione n. {{id}} annullata.",
       "void_failed": "Certificazione non annullata."
     },
-    "check_info": "Cosa verifica il controllo"
+    "check_info": "Cosa verifica il controllo",
+    "measured": {
+      "badge": "misurato ≠ registrato",
+      "value": "{{kg}} · scostamento {{deviation}} ({{percent}})",
+      "help": "Misurato {{measured}}, registrato {{registered}}: scostamento {{deviation}} ({{percent}}). Tolleranza: {{tolerance}}."
+    }
   }
 }

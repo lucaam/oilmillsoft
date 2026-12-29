@@ -1,15 +1,18 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useNavigate } from 'react-router-dom'
 import { Badge, Box, Button, CloseButton, Group, List, NativeSelect, Stack, Switch, Text } from '@mantine/core'
-import { IconCheck, IconCircleCheckFilled, IconFileExport, IconFiles } from '@tabler/icons-react'
+import { IconCheck, IconCircleCheckFilled, IconFileExport, IconFiles, IconListSearch } from '@tabler/icons-react'
 import { can } from '../../capabilities'
 import { ApiError, apiFetch, onDataChanged } from '../../lib/api'
 import OnlineOnly from '../../offline/OnlineOnly'
 import { ConfirmModal, CustomerPicker, EmptyState, ErrorAlert, notify } from '../../ui'
-import { checkLabel } from './SianChecks'
+import { OpenQueueButton, QUEUE_PATH, checkDetail, checkLabel } from './SianChecks'
 import SianConfirmModal from './SianConfirmModal'
 import SianOperationsTable from './SianOperationsTable'
-import { DUE_STATES, PAGE_SIZE, SIAN_EVENTS, STATUSES, operationsQuery, paths, sianErrorText, useIdempotentSend } from './sianApi'
+import {
+  DUE_STATES, PAGE_SIZE, SIAN_EVENTS, STATUSES, failedChecks, lineName, operationsQuery, paths, sianErrorText, useIdempotentSend,
+} from './sianApi'
 
 // What each tab lists: the lines to review (drafts, waiting for the second confirmation,
 // ordered by deadline), the confirmed ones (the export), the ones sent with their outcome, and all
@@ -34,8 +37,8 @@ export function scopeFilters(params) {
 // The server filters of the "all" tab from the address (?status=&code=&campaign=&customer_id=
 // &ticket_id=&submission_id=&due=&heads=): only ids, codes and states, never personal data. The
 // deadline (?due=overdue|soon, the dashboard's links) is the server's ?due_state=, the same rule
-// as the dashboard's counts (the open lines due in the warning days; the overdue ones still open,
-// or exported in a file not yet uploaded).
+// as the dashboard's counts and the line's badge (the lines still open or exported in a file not
+// uploaded yet, due in the warning days or overdue).
 export function allFilters(params) {
   const filters = {}
   for (const key of ['status', 'code', 'campaign', 'customer_id', 'ticket_id', 'submission_id']) {
@@ -48,6 +51,38 @@ export function allFilters(params) {
   return filters
 }
 
+// A line the export refused (`sian-export-failure-<id>`): its name, "Apri" (`sian-export-open-line`)
+// and each failed check (`sian-export-check-<code>`) with what the server and the check say;
+// a pending oil correction with the way to the queue, where it is approved.
+function ExportFailure({ failure, line, onOpen, onOpenQueue }) {
+  const { t, i18n } = useTranslation()
+  const italian = i18n.language?.startsWith('it')
+  return (
+    <div data-test-subj={`sian-export-failure-${failure.id}`}>
+      <Group gap="xs" wrap="wrap">
+        <Text size="sm" fw={600}>
+          {line ? lineName(t, line) : `#${failure.id}`}
+          {line?.ticket?.queue_number ? ` · ${t('sian.export.partita', { number: line.ticket.queue_number })}` : ''}
+        </Text>
+        <Button variant="subtle" size="xs" leftSection={<IconListSearch size={14} />} onClick={onOpen} data-test-subj="sian-export-open-line">{t('sian.open')}</Button>
+      </Group>
+      <List size="sm">
+        {failedChecks(failure.checks).map((result) => {
+          const detail = checkDetail(t, result)
+          return (
+            <List.Item key={result.code} data-test-subj={`sian-export-check-${result.code}`}>
+              <Text size="sm" fw={600} span>{checkLabel(t, result.code)}</Text>
+              {italian && result.message && <Text size="xs">{result.message}</Text>}
+              {detail && <Text size="xs">{detail}</Text>}
+              {result.code === 'pending_correction' && <OpenQueueButton onClick={onOpenQueue} />}
+            </List.Item>
+          )
+        })}
+      </List>
+    </div>
+  )
+}
+
 // A tab of lines of the registry: the table with its server page, order and filters; the
 // selection with "Verifica" (`sian-check`, STAFF) and "Conferma" (`sian-confirm`,
 // can(user, 'sian.confirm')) on "Da rivedere", "Genera file" (`sian-export`, the same policy) on
@@ -56,6 +91,7 @@ export function allFilters(params) {
 // after a change made on the page.
 export default function SianOperationsTab({ tab, user, policy, codes, campaigns, params, setParam, onOpen, onExported, refreshKey = 0 }) {
   const { t } = useTranslation()
+  const navigate = useNavigate()
   const [page, setPage] = useState(0)
   const [pageSize, setPageSize] = useState(PAGE_SIZE)
   const [sort, setSort] = useState({ field: DEFAULT_SORT[tab], direction: DEFAULT_DIRECTION[tab] ?? 'asc' })
@@ -176,7 +212,9 @@ export default function SianOperationsTab({ tab, user, policy, codes, campaigns,
       onExported?.(submission)
     } catch (err) {
       if (err instanceof ApiError && (err.code === 'export_check_failed' || err.code === 'not_confirmed')) {
-        setExportProblem({ code: err.code, failures: err.data?.failures ?? [], ids: err.data?.operation_ids ?? [], message: sianErrorText(err, 'sian.export.failed') })
+        setExportProblem({
+          code: err.code, failures: err.data?.failures ?? [], ids: err.data?.operation_ids ?? [], lines: exportable, message: sianErrorText(err, 'sian.export.failed'),
+        })
       } else {
         notify.error(sianErrorText(err, 'sian.export.failed'))
       }
@@ -262,11 +300,12 @@ export default function SianOperationsTab({ tab, user, policy, codes, campaigns,
       {exportProblem && (
         <ErrorAlert error={exportProblem.message} data-test-subj="sian-export-failures">
           {exportProblem.failures.length > 0 && (
-            <List size="sm">
+            <Stack gap="xs" mt={4}>
               {exportProblem.failures.map((failure) => (
-                <List.Item key={failure.id}>#{failure.id}: {(failure.checks ?? []).filter((result) => !result.passed).map((result) => checkLabel(t, result.code)).join(', ')}</List.Item>
+                <ExportFailure key={failure.id} failure={failure} line={exportProblem.lines.find((item) => item.id === failure.id)}
+                  onOpen={() => onOpen(failure.id)} onOpenQueue={() => navigate(QUEUE_PATH)} />
               ))}
-            </List>
+            </Stack>
           )}
           {exportProblem.ids.length > 0 && <Text size="sm">{exportProblem.ids.map((id) => `#${id}`).join(', ')}</Text>}
         </ErrorAlert>

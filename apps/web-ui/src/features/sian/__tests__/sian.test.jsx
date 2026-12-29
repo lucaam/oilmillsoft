@@ -141,7 +141,36 @@ describe('SianPolicyPanel', () => {
     wrap(<SianPolicyPanel user={office} />)
     expect(await screen.findByTestId('policy-sian-readonly')).toBeInTheDocument()
     expect(screen.getByTestId('policy-sian-roles')).toBeDisabled()
+    expect(screen.getByTestId('policy-sian-measured-tolerance')).toBeDisabled()
     expect(screen.queryByTestId('policy-sian-save')).toBeNull()
+  })
+
+  it('saves the tolerance of the oil measured as the decimal text the server takes', async () => {
+    const { writes } = server([
+      [/^GET \/admin-policy\/sian\//, { ...POLICY, sian_measured_tolerance_percent: '0.00' }],
+      [/^PATCH \/admin-policy\/sian\//, ({ init }) => ({ ...POLICY, ...JSON.parse(init.body) })],
+    ])
+    wrap(<SianPolicyPanel user={admin} />)
+    const input = await screen.findByTestId('policy-sian-measured-tolerance')
+    expect(input).toHaveValue('0.00')
+    fireEvent.change(input, { target: { value: '1,5' } })
+    fireEvent.click(screen.getByTestId('policy-sian-save'))
+    expect(await screen.findByTestId('policy-sian-saved')).toBeInTheDocument()
+    expect(writes[0].body).toEqual({ sian_measured_tolerance_percent: '1.5' })
+  })
+
+  it('shows the refusal of the tolerance under it', async () => {
+    server([
+      [/^GET \/admin-policy\/sian\//, { ...POLICY, sian_measured_tolerance_percent: '0.00' }],
+      [/^PATCH \/admin-policy\/sian\//, [{ detail: 'Regole SIAN non valide.', code: 'invalid_policy',
+        errors: { sian_measured_tolerance_percent: 'Una percentuale da 0 a 100, al massimo 2 decimali.' } }, 400]],
+    ])
+    wrap(<SianPolicyPanel user={admin} />)
+    fireEvent.change(await screen.findByTestId('policy-sian-measured-tolerance'), { target: { value: '100.5' } })
+    fireEvent.click(screen.getByTestId('policy-sian-save'))
+    const input = await screen.findByTestId('policy-sian-measured-tolerance')
+    await waitFor(() => expect(input).toHaveAttribute('aria-invalid', 'true'))
+    expect(screen.getByText('Una percentuale da 0 a 100, al massimo 2 decimali.')).toBeInTheDocument()
   })
 })
 

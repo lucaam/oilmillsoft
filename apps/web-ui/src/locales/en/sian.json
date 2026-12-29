@@ -31,7 +31,9 @@
       "overdue": "Overdue: the registration deadline has passed.",
       "soon": "Due within the warning days.",
       "ok": "Within the deadline.",
-      "late": "Uploaded after the deadline."
+      "late": "Uploaded after the deadline.",
+      "soon_exported": "Due soon: the file is exported but not uploaded to the portal yet.",
+      "overdue_exported": "Overdue: the file is exported but not uploaded to the portal yet."
     },
     "checks_state": {
       "block": "Blocks: {{count}}",
@@ -58,7 +60,7 @@
       "tl_t9_balance": "TL/T9 balance",
       "subject_code": "Subject's CUAA",
       "tank_code": "SIAN code of the tank",
-      "pending_correction": "No oil correction pending",
+      "pending_correction": "Oil corrections of the partita",
       "document_required": "Supporting document",
       "older_drafts_pending": "Older drafts not sent",
       "chronological_order": "Chronological order",
@@ -142,7 +144,8 @@
       "original_missing": "The accepted original line is missing: import its outcome first.",
       "invoice_reference_missing": "The notes lack the reference of the purchase invoice of the oil sold (molenda).",
       "olive_stock": "Olives available {{available}}, required {{required}} (on {{day}}).",
-      "operation_in_future": "Operation of {{date}}, after today."
+      "operation_in_future": "Operation of {{date}}, after today.",
+      "pending_correction": "It is approved or cancelled from the partita in the queue."
     },
     "derived_hints": {
       "quantity": "Correct the measured oil (oil correction).",
@@ -270,7 +273,8 @@
         "certificate_number": "Certificate number"
       },
       "pomace_kg": "Pomace (kg)",
-      "principal_customer": "Principal"
+      "principal_customer": "Principal",
+      "measured": "Oil measured"
     },
     "filters": {
       "status": "Status",
@@ -311,7 +315,8 @@
       "outcome": "Import outcome",
       "set_subject_code": "Set the subject code",
       "use_suggested_code": "Use code {{code}}",
-      "open_tanks": "Open the tanks"
+      "open_tanks": "Open the tanks",
+      "open_queue": "Open the queue"
     },
     "confirm": {
       "title": "Confirmation of the SIAN registrations",
@@ -337,7 +342,8 @@
       "confirm_title": "Generate the file for the SIAN",
       "confirm_text": "Generate the file of the selected lines ({{count}})? Once exported they are corrected only with a revision.",
       "done": "Submission #{{id}} generated with {{count}} lines: download it, upload it to the portal and mark it as uploaded.",
-      "failed": "Generating the file failed."
+      "failed": "Generating the file failed.",
+      "partita": "partita {{number}}"
     },
     "submissions": {
       "caption": "Submissions to the SIAN",
@@ -440,7 +446,9 @@
       "dop_liters_help": "Litres, at most 3 decimals (for example 0.750).",
       "dop_invalid": "Invalid value: {{field}}.",
       "rettifica_source_present": "The fact is still there: the line is corrected with the current values. To cancel it, reverse the fact at its source.",
-      "rettifica_source_gone": "The fact is no longer in the system: the registration sent is cancelled."
+      "rettifica_source_gone": "The fact is no longer in the system: the registration sent is cancelled.",
+      "category_milled_help": "Without an analysis the milled oil stays awaiting classification.",
+      "category_classify": "Classify the tank's oil"
     },
     "manual": {
       "title": "Recorded by hand on the portal",
@@ -571,7 +579,11 @@
       "saved": "SIAN rules saved.",
       "updated": "Last changed on {{date}} by {{user}}",
       "load_failed": "Loading the SIAN rules failed.",
-      "save_failed": "Saving the SIAN rules failed."
+      "save_failed": "Saving the SIAN rules failed.",
+      "measured_title": "Oil measured",
+      "measured_help": "After an oil correction the line shows \"measured ≠ registered\" when the deviation is beyond the tolerance.",
+      "measured_tolerance": "Tolerance",
+      "measured_tolerance_help": "From 0 to 100, at most 2 decimals. With 0 every correction shows the mark."
     },
     "subject": {
       "title": "SIAN subject code",
@@ -694,7 +706,8 @@
       "tank_mixed_origin": "The mill's oil in the tank is of different provenances: it is not certified.",
       "certification_exceeds_stock": "The kg exceed the mill's oil in the tank ({{available_kg}} kg).",
       "certification_in_use": "A lot was bottled as certified: reverse the lot first.",
-      "already_voided": "The certification is already voided."
+      "already_voided": "The certification is already voided.",
+      "category_requires_classification": "Without an analysis the milled oil stays awaiting classification: record the classification with its analysis."
     },
     "conventional": "Conventional",
     "tanks_load_failed": "Loading the tanks failed.",
@@ -781,6 +794,11 @@
       "void_done": "Certification no. {{id}} voided.",
       "void_failed": "Certification not voided."
     },
-    "check_info": "What the check verifies"
+    "check_info": "What the check verifies",
+    "measured": {
+      "badge": "measured ≠ registered",
+      "value": "{{kg}} · deviation {{deviation}} ({{percent}})",
+      "help": "Measured {{measured}}, registered {{registered}}: deviation {{deviation}} ({{percent}}). Tolerance: {{tolerance}}."
+    }
   }
 }
