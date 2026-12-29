@@ -68,6 +68,7 @@ const REFUSAL_CODES = new Set([
   // which set-status and the batch PATCH cannot confirm)
   'tank_retired', 'tank_capacity_exceeded', 'stock_negative', 'tank_multiple_owners', 'tank_mixed_origin',
   'open_balance', // WP-PAG+ADM-5 (pickup refused to the tablet)
+  'member_book_managed', // with the cooperative on, the membership changes in the member book
 ])
 
 // Retry-After in seconds or as an HTTP date, in ms (null without the header)
