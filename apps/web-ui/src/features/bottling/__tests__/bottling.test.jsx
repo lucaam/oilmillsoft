@@ -2,6 +2,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import undoStore from '../../../lib/undoStore'
+import { earlierUndoIsBack, heldAnswer, registerEarlierUndo } from '../../../test/undo'
 import { renderUi } from '../../../test/renderUi'
 import BottlingPolicyPanel from '../BottlingPolicyPanel'
 import MillLegalDataPanel from '../MillLegalDataPanel'
@@ -100,6 +101,26 @@ describe('StockBottlingAction (the request from the deposit)', () => {
 })
 
 describe('OrderFormFlyout (edit of the lines)', () => {
+  it('hides the undo before while the lines are on their way, and gives it back when they are refused', async () => {
+    const order = {
+      id: 41, customer, preferred_tank: null, notes: '', status: 'open', can_edit_lines: true,
+      lines: [{ id: 1, format: FORMATS[0], quantity: 30, liters: '150.00' }],
+    }
+    stub({ 'GET /packaging-formats/': [200, { count: 2, next: null, results: FORMATS.slice(0, 2) }] })
+    const reads = fetch.getMockImplementation()
+    const answer = heldAnswer()
+    fetch.mockImplementation((url, options = {}) => (options.method === 'PATCH' ? answer.promise : reads(url, options)))
+    registerEarlierUndo()
+    wrap(<OrderFormFlyout order={order} onClose={vi.fn()} onSaved={vi.fn()} />)
+    fireEvent.change(await screen.findByTestId('bottling-order-qty-BOT100'), { target: { value: '4' } })
+    fireEvent.click(screen.getByTestId('bottling-order-save'))
+    await waitFor(() => expect(undoStore.getLastAction()).toBeNull())
+    answer.send(json({ detail: 'La richiesta ha già un confezionamento.', code: 'order_has_runs' }, 409))
+    expect(await screen.findByTestId('bottling-order-error')).toHaveTextContent(/confezionamento/)
+    expect(earlierUndoIsBack()).toBe(true)
+  })
+
+
   it('saves the lines of a request without TL and registers the undo only after the ok', async () => {
     const order = {
       id: 41, customer, preferred_tank: null, notes: '', status: 'open', can_edit_lines: true,
