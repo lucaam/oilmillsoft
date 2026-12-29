@@ -268,8 +268,11 @@ def test_a_completion_into_a_tank_with_another_owner_answers_its_warning(tablet)
     advanced = _milling()
     body = post(tablet, "/api/v1/queue-tickets/advance-queue/", {"expected_completed_id": advanced.id, "oil_kg": "10.00",
                                                                  "destination": "t0b", "tank_id": storage.id}).json()
+    # 10 kg from 275 kg of olives (3.64 %) is also below the usual yield
     assert body["warnings"] == [{"ticket_id": advanced.id, "code": "tank_multiple_owners", "severity": "info",
-                                 "tank_id": storage.id, "count": 3}]
+                                 "tank_id": storage.id, "count": 3},
+                                {"ticket_id": advanced.id, "code": "yield_out_of_range", "yield_percent": "3.64",
+                                 "min_percent": "8.00", "max_percent": "30.00"}]
 
 
 def test_a_stale_tank_is_brought_back_by_saving_the_same_destination(tablet):
