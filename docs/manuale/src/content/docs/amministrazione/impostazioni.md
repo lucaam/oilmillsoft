@@ -135,7 +135,7 @@ Salva con **Salva i dati per la fattura elettronica**. Le regole della fatturazi
 
 In fondo al riquadro, **Numerazione da un altro programma** decide da dove continuano i numeri delle fatture e dei DDT e il progressivo dei file per lo SdI. Serve quando nell'anno hai già emesso documenti con un altro programma: senza, la prima fattura di una serie nell'anno ha il numero 1.
 
-1. Premi **Riprendi la numerazione**. Si apre il pannello **Numerazione da un altro programma**.
+1. Premi **Riprendi la numerazione** (serve la rete: senza, il pulsante è disattivato). Si apre il pannello **Numerazione da un altro programma**.
 2. In **Progressivo dei file per lo SdI** premi **Imposta l'ultimo progressivo** e scrivi quello dell'ultimo file inviato con l'altro programma. Il progressivo va solo avanti.
 3. In **Ultimo documento di una serie** scegli **Serie** e **Anno**, premi **Indica l'ultimo documento** e scrivi numero e data dell'ultimo documento dell'altro programma. Si indica solo prima del primo documento della serie in quell'anno.
 

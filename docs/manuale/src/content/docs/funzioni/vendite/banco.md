@@ -300,8 +300,9 @@ vendite già confermate. I sottoprodotti non vanno nella S0.
   l'olio per il consumatore in confezioni fino a 5 litri con una chiusura che si perde alla prima
   apertura. Il banco non propone le botti e il programma rifiuta ogni riga di sfuso.
 - L'olio in attesa di classificazione non si vende, nemmeno con una conferma: il lotto non
-  compare e il programma lo rifiuta (guida SIAN v6 §7.7 p. 56; Reg. 2022/2104 art. 6). Il lampante
-  non si vende al consumatore. La categoria di un lotto non cambia dopo il confezionamento: un lotto
+  compare e il programma lo rifiuta con «Il lotto è in attesa di classificazione: non si vende finché
+  non è classificato.» (guida SIAN v6 §7.7 p. 56; Reg. 2022/2104 art. 6). Il lampante non si vende
+  al consumatore: «Questa categoria di olio non si vende al consumatore.». La categoria di un lotto non cambia dopo il confezionamento: un lotto
   confezionato in attesa resta invendibile al banco anche dopo la classificazione della botte (vedi
   [Confezionamento](/manuale/funzioni/prodotto/confezionamento/#categoria-dellolio)).
 - Il prezzo è quello della voce del listino in vigore oggi, con la sua aliquota: senza prezzo o

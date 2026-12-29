@@ -113,7 +113,7 @@ resta disattivato.
 
 Il nome di ogni file per lo SdI termina, prima dell'estensione, con un progressivo di 5 caratteri,
 cifre o lettere maiuscole.
-Il pannello mostra **Ultimo progressivo usato: …**, oppure **Nessun file inviato finora.**, e il nome
+Il pannello mostra **Ultimo progressivo usato: …**, oppure **Nessun progressivo usato finora.**, e il nome
 del prossimo file in **Il prossimo file si chiamerà ….**
 
 1. Premi **Imposta l'ultimo progressivo**.
