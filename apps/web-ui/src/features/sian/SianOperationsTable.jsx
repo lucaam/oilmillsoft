@@ -67,18 +67,20 @@ export function MeasuredBadge({ line }) {
 // The lines of the registry (`sian-operations-table`, rows `sian-op-row-<id>`), paginated and
 // ordered on the server: controlled page, page size and order (a reload after an event keeps
 // them), controlled selection by id (`selectedIds`, only the lines `selectable` says) for the
-// bulk actions, "Apri" (`sian-op-open`) opening the line's flyout. The columns read least (litres,
-// document; the SIAN number with `outcomeHidden`) start hidden: the column chooser of `tableId`
-// shows them.
+// bulk actions, "Apri" (`sian-op-open`) opening the line's flyout. The columns read least start
+// hidden, the column chooser of `tableId` shows them: olives (only on a milling's lines), litres,
+// document and, outside the outcome view (`outcomeView`, ordered by date), the date of the fact
+// (the deadline orders the other tabs) and the SIAN number. Subject, place, state and SIAN number
+// wrap at their width rather than widen the table.
 export default function SianOperationsTable({
   tableId, items, total, loading, page, pageSize, onPage, sort, onSort, selectable, selectedIds, onSelect, onOpen, showChecks = true,
-  showOutcome = false, outcomeHidden = false, noItemsMessage,
+  showOutcome = false, outcomeView = false, noItemsMessage,
 }) {
   const { t } = useTranslation()
 
   const columns = [
     { field: 'due_date', name: t('sian.columns.due'), sortable: true, width: '6.5rem', render: (_value, line) => <DueBadge line={line} /> },
-    { field: 'operation_date', name: t('sian.columns.date'), sortable: true, width: '6rem', render: (day) => formatDate(day) },
+    { field: 'operation_date', name: t('sian.columns.date'), sortable: true, width: '6rem', defaultHidden: !outcomeView, render: (day) => formatDate(day) },
     {
       field: 'code', name: t('sian.columns.code'), hideable: false, mobileOptions: { enlarge: true },
       render: (_code, line) => (
@@ -87,9 +89,9 @@ export default function SianOperationsTable({
         </Tooltip>
       ),
     },
-    { field: 'customer', name: t('sian.columns.subject'), render: (_customer, line) => subjectLabel(line, t) },
-    { field: 'tank', name: t('sian.columns.place'), render: (_tank, line) => placeLabel(line) },
-    { field: 'olives_kg', name: t('sian.columns.olives'), align: 'right', render: (value) => kgText(value) },
+    { field: 'customer', name: t('sian.columns.subject'), width: '10rem', render: (_customer, line) => subjectLabel(line, t) },
+    { field: 'tank', name: t('sian.columns.place'), width: '9rem', render: (_tank, line) => placeLabel(line) },
+    { field: 'olives_kg', name: t('sian.columns.olives'), align: 'right', defaultHidden: true, render: (value) => kgText(value) },
     // a pomace line has its kg in pomace_kg, never oil
     {
       field: 'oil_kg', name: t('sian.columns.oil'), align: 'right',
@@ -102,14 +104,14 @@ export default function SianOperationsTable({
     { field: 'oil_liters', name: t('sian.columns.liters'), align: 'right', defaultHidden: true, render: (value) => litersText(value) },
     { field: 'document_type', name: t('sian.columns.document'), defaultHidden: true, render: (_value, line) => documentLabel(line, t) },
     {
-      field: 'status', name: t('sian.columns.status'), hideable: false, mobileOptions: { header: false },
+      field: 'status', name: t('sian.columns.status'), width: '9rem', hideable: false, mobileOptions: { header: false },
       render: (_status, line) => <StatusBadges line={line} />,
     },
     ...(showChecks ? [{
       field: 'checks_summary', name: t('sian.columns.checks'), mobileOptions: { header: false }, render: (_summary, line) => <ChecksHealth line={line} />,
     }] : []),
     ...(showOutcome ? [{
-      field: 'sian_operation_number', name: t('sian.columns.sian_number'), defaultHidden: outcomeHidden,
+      field: 'sian_operation_number', name: t('sian.columns.sian_number'), width: '12rem', defaultHidden: !outcomeView,
       render: (number, line) => (
         <Stack gap={0}>
           <span data-test-subj={`sian-number-${line.id}`}>{number || '—'}</span>

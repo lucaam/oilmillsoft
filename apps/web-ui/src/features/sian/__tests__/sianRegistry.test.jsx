@@ -90,6 +90,7 @@ const selectRow = (id) => fireEvent.click(screen.getByTestId(`checkboxSelectRow-
 afterEach(() => {
   clearToasts()
   vi.unstubAllGlobals()
+  window.localStorage.clear() // the columns chosen in one test never show in the next
 })
 
 describe('SianRegistryPage: the lines to review', () => {
@@ -715,6 +716,9 @@ describe('SianRegistryPage: the server\'s order, the classifications\' filters',
     const table = await screen.findByTestId('sian-operations-table')
     await within(table).findByTestId('sian-op-row-11')
     expect(readsOf(reads, '/sian/operations/?').at(-1)).toMatchObject({ ordering: 'due_date,operation_date', page: '1' })
+    // the date of the fact starts hidden outside «Inviate»: shown from the column chooser
+    fireEvent.click(within(table).getByTestId('data-table-columns'))
+    fireEvent.click(screen.getByTestId('data-table-column-operation_date'))
     fireEvent.click(within(table).getByRole('button', { name: /^Data/ }))
     await waitFor(() => expect(readsOf(reads, '/sian/operations/?').at(-1)).toMatchObject({ ordering: 'operation_date,due_date', page: '1' }))
     fireEvent.click(within(table).getByRole('button', { name: /^Data/ }))
@@ -815,24 +819,25 @@ describe('SianRegistryPage: the table of lines', () => {
     expect(await screen.findByTestId('sian-op-row-100')).toBeInTheDocument()
   })
 
-  it('starts without the columns read least, which the column chooser shows, and the SIAN number only where the outcome is', async () => {
+  it('starts without the columns read least, which the column chooser shows, and the date and SIAN number only where the outcome is', async () => {
     server([[/^GET \/sian\/operations\/\?/, page([line({ oil_liters: '52.17', sian_operation_number: '2026/123', document_type: 'fir', document_number: 'FIR-7' })])],
       ...COMMON])
     renderPage(admin, '/sian_registry?tab=all')
     const table = await screen.findByTestId('sian-operations-table')
     await within(table).findByTestId('sian-op-row-11')
     const headers = () => within(table).getAllByRole('columnheader').map((cell) => cell.textContent).filter(Boolean)
-    expect(headers()).toEqual(['Scadenza', 'Data', 'Codice', 'Soggetto', 'Botte / lotto', 'Olive', 'Olio', 'Stato', 'Controlli', 'Azione principale'])
+    expect(headers()).toEqual(['Scadenza', 'Codice', 'Soggetto', 'Botte / lotto', 'Olio', 'Stato', 'Controlli', 'Azione principale'])
     expect(within(table).queryByTestId('sian-number-11')).toBeNull()
     fireEvent.click(within(table).getByTestId('data-table-columns'))
     fireEvent.click(screen.getByTestId('data-table-column-oil_liters'))
     fireEvent.click(screen.getByTestId('data-table-column-sian_operation_number'))
-    expect(headers()).toEqual(['Scadenza', 'Data', 'Codice', 'Soggetto', 'Botte / lotto', 'Olive', 'Olio', 'Litri', 'Stato', 'Controlli', 'Numero SIAN', 'Azione principale'])
+    expect(headers()).toEqual(['Scadenza', 'Codice', 'Soggetto', 'Botte / lotto', 'Olio', 'Litri', 'Stato', 'Controlli', 'Numero SIAN', 'Azione principale'])
     expect(within(table).getByTestId('sian-number-11')).toHaveTextContent('2026/123')
     cleanup()
     server([[/^GET \/sian\/operations\/\?/, page([line({ status: 'accepted', sian_operation_number: '2026/123' })])], ...COMMON])
     renderPage(admin, '/sian_registry?tab=sent')
     expect(await screen.findByTestId('sian-number-11')).toHaveTextContent('2026/123')
+    expect(within(screen.getByTestId('sian-operations-table')).getByRole('columnheader', { name: /^Data/ })).toBeInTheDocument()
   })
 
   it('says a tab without lines is empty, and opens a line with «Apri»', async () => {

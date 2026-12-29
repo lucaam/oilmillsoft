@@ -333,7 +333,7 @@ export default function SianOperationsTab({ tab, user, policy, codes, campaigns,
         onOpen={(line) => onOpen(line.id)}
         showChecks={tab !== 'sent'}
         showOutcome={tab === 'sent' || tab === 'all'}
-        outcomeHidden={tab !== 'sent'}
+        outcomeView={tab === 'sent'}
         noItemsMessage={error
           ? t('sian.load_failed')
           : <EmptyState compact icon={<IconFiles size={28} stroke={1.5} aria-hidden />} title={t(`sian.empty.${tab}`)} data-test-subj="sian-empty" />}
