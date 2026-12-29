@@ -300,7 +300,7 @@
       "units": "Confezioni",
       "units_help": "Vuoto: tutte quelle del formato nel lotto.",
       "spare": "Di scorta",
-      "best_before_style": "TMC",
+      "best_before_style": "Formato della TMC",
       "style_day": "entro il gg/mm/aaaa",
       "style_month": "entro fine mm/aaaa",
       "preview": "Anteprima",
@@ -333,7 +333,7 @@
       "tmc_failed": "Dati del lotto non salvati.",
       "tmc_load_failed": "Dati del lotto non caricati.",
       "lot_data_title": "Dati del lotto {{lot}}",
-      "best_before": "TMC",
+      "best_before": "TMC del lotto",
       "best_before_help": "Si cambia fino alla prima stampa del lotto."
     },
     "policy": {
