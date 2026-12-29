@@ -85,6 +85,9 @@
     "enqueue_offline": "Without a network the server picks the batch by the settings.",
     "enqueue_rule": "As the settings say",
     "price_source_auto": "From the customer's price list",
-    "price_source_manual": "Typed by hand"
+    "price_source_manual": "Typed by hand",
+    "reason": "Reason",
+    "reason_help": "Optional: it stays in the activity log.",
+    "reason_too_long": "The reason is at most {{max}} characters."
   }
 }

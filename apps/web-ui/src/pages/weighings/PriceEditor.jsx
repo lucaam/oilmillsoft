@@ -6,6 +6,7 @@ import { apiFetch, describeError, errorCodeMessage } from '../../lib/api'
 import { lineAmount, priceText } from '../../lib/format'
 import OnlineOnly, { useOnlineOnly } from '../../offline/OnlineOnly'
 import { DecimalInput, ErrorAlert, notify } from '../../ui'
+import ReasonField, { reasonBody, reasonRefusal } from './ReasonField'
 import { decimalInput, isDecimal, pricePerKgFromTotal } from './weighingMath'
 import { priceSourceOf } from './weighingModel'
 
@@ -29,6 +30,8 @@ export default function PriceEditor({ weighing, onSaved, onConflict }) {
   const [total, setTotal] = useState(initialPrice !== '' && hasNet ? lineAmount(initialPrice, netKg) : '')
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
+  const [reason, setReason] = useState('')
+  const [reasonError, setReasonError] = useState(null)
   // what the edit started from: the server's price and version when the editor last synced
   const [base, setBase] = useState({ price: initialPrice, version: weighing.version ?? null })
   const dirty = price !== base.price
@@ -69,27 +72,29 @@ export default function PriceEditor({ weighing, onSaved, onConflict }) {
     else if (value === '') setPrice('')
   }
 
-  const save = async () => {
-    if (saving || !priceValid) return
+  // the PATCH of the price with the reason typed, If-Match on the version the edit started
+  // from; `onOk(saved)` with the answer
+  const send = async (value, fallbackKey, onOk) => {
     setSaving(true)
     setError('')
+    setReasonError(null)
     try {
       const saved = await apiFetch(`/weighings/${weighing.id}/`, {
         method: 'PATCH',
-        body: { applied_price_per_kg: decimalInput(price) },
+        body: { applied_price_per_kg: value, ...reasonBody(reason) },
         ifMatch: base.version,
       })
-      // the saved price is the new base: the reload that follows starts the editor from it. Without
-      // a version in the answer, the last one known: at worst a 412, never a save without If-Match
-      setBase({ price, version: saved?.version ?? latest.current.version ?? base.version })
-      notify.success(t('weighings.price_saved'))
+      onOk(saved)
+      setReason('')
       onConflict?.(null)
       onSaved?.()
     } catch (saveError) {
       // 412: someone else changed the weighing; the page reloads it, the operator decides again
       const changed = saveError?.code === 'version_mismatch'
-      if (changed && onConflict) onConflict(errorCodeMessage('version_mismatch') ?? describeError(saveError, t('weighings.price_save_failed')))
-      else setError(changed ? errorCodeMessage('version_mismatch') : describeError(saveError, t('weighings.price_save_failed')))
+      const onReason = reasonRefusal(t, saveError)
+      if (onReason) setReasonError(onReason)
+      else if (changed && onConflict) onConflict(errorCodeMessage('version_mismatch') ?? describeError(saveError, t(fallbackKey)))
+      else setError(changed ? errorCodeMessage('version_mismatch') : describeError(saveError, t(fallbackKey)))
       if (changed) {
         startFromServer(latest.current) // the edit was on an old version: the server's again
         onSaved?.({ conflict: true })
@@ -97,6 +102,16 @@ export default function PriceEditor({ weighing, onSaved, onConflict }) {
     } finally {
       setSaving(false)
     }
+  }
+
+  const save = () => {
+    if (saving || !priceValid) return undefined
+    return send(decimalInput(price), 'weighings.price_save_failed', (saved) => {
+      // the saved price is the new base: the reload that follows starts the editor from it. Without
+      // a version in the answer, the last one known: at worst a 412, never a save without If-Match
+      setBase({ price, version: saved?.version ?? latest.current.version ?? base.version })
+      notify.success(t('weighings.price_saved'))
+    })
   }
 
   return (
@@ -129,8 +144,10 @@ export default function PriceEditor({ weighing, onSaved, onConflict }) {
           data-test-subj="weighing-total"
         />
       </Group>
+      <ReasonField value={reason} error={reasonError} disabled={offline || saving} onChange={(value) => { setReason(value); setReasonError(null) }}
+        data-test-subj="weighing-price-reason" />
       <ErrorAlert error={error} data-test-subj="weighing-price-error" />
-      <div>
+      <Group gap="sm">
         <OnlineOnly>
           <Button
             leftSection={<IconDeviceFloppy size={16} />}
@@ -142,7 +159,7 @@ export default function PriceEditor({ weighing, onSaved, onConflict }) {
             {t('weighings_lifecycle.price_save')}
           </Button>
         </OnlineOnly>
-      </div>
+      </Group>
     </Stack>
   )
 }

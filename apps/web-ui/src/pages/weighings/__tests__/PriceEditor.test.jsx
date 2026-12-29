@@ -61,6 +61,28 @@ describe('PriceEditor', () => {
     expect(toasts().at(-1)).toMatchObject({ color: 'green', title: 'Prezzo salvato' })
   })
 
+  it('sends the reason typed with the price, and empties it once saved', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(answer({ id: 5, version: 5 }))
+    vi.stubGlobal('fetch', fetchMock)
+    renderEditor('0.15')
+    fireEvent.change(screen.getByTestId('weighing-price'), { target: { value: '0.25' } })
+    fireEvent.change(screen.getByTestId('weighing-price-reason'), { target: { value: 'Accordo col cliente' } })
+    fireEvent.click(screen.getByTestId('weighing-price-save'))
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled())
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ applied_price_per_kg: '0.25', reason: 'Accordo col cliente' })
+    await waitFor(() => expect(screen.getByTestId('weighing-price-reason')).toHaveDisplayValue(''))
+  })
+
+  it('shows the refusal of the reason under its field', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(answer({ detail: 'Il motivo è un testo di al massimo 300 caratteri.', code: 'invalid_reason', field: 'reason' }, 400)))
+    renderEditor('0.15')
+    fireEvent.change(screen.getByTestId('weighing-price'), { target: { value: '0.25' } })
+    fireEvent.change(screen.getByTestId('weighing-price-reason'), { target: { value: 'x' } })
+    fireEvent.click(screen.getByTestId('weighing-price-save'))
+    expect(await screen.findByText('Il motivo è al massimo di 300 caratteri.')).toBeInTheDocument()
+    expect(screen.queryByTestId('weighing-price-error')).not.toBeInTheDocument()
+  })
+
   it('says the weighing changed meanwhile (412) and has the page read it again', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(answer({ detail: 'cambiata', code: 'version_mismatch', current_version: 6 }, 412)))
     const onSaved = vi.fn()

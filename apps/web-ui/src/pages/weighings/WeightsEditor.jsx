@@ -6,6 +6,7 @@ import { apiFetch, describeError, errorCodeMessage } from '../../lib/api'
 import { formatWeight } from '../../lib/format'
 import OnlineOnly from '../../offline/OnlineOnly'
 import { DecimalInput, ErrorAlert, notify } from '../../ui'
+import ReasonField, { reasonBody, reasonRefusal } from './ReasonField'
 import { decimalInput, isDecimal, toUnits, unitsText } from './weighingMath'
 
 const KG = 3
@@ -20,6 +21,8 @@ export default function WeightsEditor({ weighing, onSaved, onCancel }) {
   const [value, setValue] = useState(String(weighing[field] ?? ''))
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState(null)
+  const [reason, setReason] = useState('')
+  const [reasonError, setReasonError] = useState(null)
   // the version the correction was typed on: a refresh meanwhile makes the save a 412
   const [version, setVersion] = useState(weighing.version ?? null)
   const latest = useRef(weighing)
@@ -42,11 +45,17 @@ export default function WeightsEditor({ weighing, onSaved, onCancel }) {
     if (!valid || saving) return
     setSaving(true)
     setError(null)
+    setReasonError(null)
     try {
-      await apiFetch(`/weighings/${weighing.id}/`, { method: 'PATCH', body: { [field]: decimalInput(value) }, ifMatch: version })
+      await apiFetch(`/weighings/${weighing.id}/`, { method: 'PATCH', body: { [field]: decimalInput(value), ...reasonBody(reason) }, ifMatch: version })
       notify.success(t('weighings_lifecycle.weights_saved'))
       onSaved?.()
     } catch (saveError) {
+      const onReason = reasonRefusal(t, saveError)
+      if (onReason) {
+        setReasonError(onReason)
+        return
+      }
       setError(saveError?.code === 'version_mismatch'
         ? errorCodeMessage('version_mismatch') ?? describeError(saveError, t('weighings_lifecycle.weights_save_failed'))
         : describeError(saveError, t('weighings_lifecycle.weights_save_failed')))
@@ -85,6 +94,8 @@ export default function WeightsEditor({ weighing, onSaved, onCancel }) {
               </Stack>
             )}
           </Group>
+          <ReasonField value={reason} error={reasonError} disabled={saving} onChange={(text) => { setReason(text); setReasonError(null) }}
+            data-test-subj="weighing-weights-reason" />
           <ErrorAlert error={error} data-test-subj="weighing-weights-error" />
           <Group gap="sm">
             <Button variant="default" onClick={onCancel} disabled={saving} data-test-subj="weighing-weights-cancel">{t('common.cancel')}</Button>

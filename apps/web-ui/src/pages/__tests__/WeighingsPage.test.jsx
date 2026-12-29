@@ -728,6 +728,23 @@ describe('WeighingsPage', () => {
     expect(within(detail).queryByTestId('weighing-weights-editor')).not.toBeInTheDocument()
   })
 
+  it('sends the reason of a correction of the weights, and says under it when the server refuses it', async () => {
+    routes['PATCH /weighings/10/'] = () => answer({ detail: 'Il motivo è un testo di al massimo 300 caratteri.', code: 'invalid_reason', field: 'reason' }, 400)
+    renderPage()
+    fireEvent.click(within(await row(10)).getByTestId('weighing-open-details'))
+    const detail = await screen.findByTestId('weighing-detail-flyout')
+    fireEvent.click(within(detail).getByTestId('weighing-weights-edit'))
+    fireEvent.change(within(detail).getByTestId('weighing-weights-value'), { target: { value: '20' } })
+    const reason = within(detail).getByTestId('weighing-weights-reason')
+    expect(reason).toHaveAttribute('maxlength', '300')
+    fireEvent.change(reason, { target: { value: '  Cassoni pesati due volte  ' } })
+    fireEvent.click(within(detail).getByTestId('weighing-weights-save'))
+    await waitFor(() => expect(requests().some((request) => request.method === 'PATCH')).toBe(true))
+    expect(requests().find((request) => request.method === 'PATCH').body).toEqual({ tare_kg: '20', reason: 'Cassoni pesati due volte' })
+    expect(await within(detail).findByText('Il motivo è al massimo di 300 caratteri.')).toBeInTheDocument()
+    expect(within(detail).queryByTestId('weighing-weights-error')).not.toBeInTheDocument()
+  })
+
   it('corrects the net of an old weighing without a gross, and never a validated one for the office', async () => {
     renderPage()
     fireEvent.click(within(await row('e2e-W9')).getByTestId('weighing-open-details'))

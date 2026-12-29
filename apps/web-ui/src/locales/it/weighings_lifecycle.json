@@ -85,6 +85,9 @@
     "enqueue_offline": "Senza rete la partita la decide il server secondo le Impostazioni.",
     "enqueue_rule": "Secondo le Impostazioni",
     "price_source_auto": "Dal listino del cliente",
-    "price_source_manual": "Scritto a mano"
+    "price_source_manual": "Scritto a mano",
+    "reason": "Motivo",
+    "reason_help": "Facoltativo: resta nel registro attività.",
+    "reason_too_long": "Il motivo è al massimo di {{max}} caratteri."
   }
 }
