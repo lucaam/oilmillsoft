@@ -137,6 +137,37 @@ describe('the payment of a settlement', () => {
     await findToast('Fattura del socio collegata al pagamento.', 'green')
   })
 
+  const VOIDED_DOCUMENT = { id: 4, supplier: { id: 30 }, document_type: 'TD01', number: 'F-6', issued_on: '2026-11-21', total_amount: '500.00',
+    voided_at: '2026-11-21T10:00:00+01:00' }
+  const linkRoutes = (documents) => [
+    [/^POST \/cooperative\/settlements\/16\/member-invoice\/$/, { ...PAID, member_document_id: 5 }],
+    ['/purchases/documents/', page(documents)],
+    ['/cooperative/plans/', { campaign: CAMPAIGN, results: [PLAN] }],
+    ['/cooperative/settlements/', page([PAID])], ['/cooperative/members/', page([])],
+  ]
+
+  it('preselects the first live document of the member, skipping a voided one listed first', async () => {
+    const { writes } = server(linkRoutes([VOIDED_DOCUMENT,
+      { id: 5, supplier: { id: 30 }, document_type: 'TD01', number: 'F-7', issued_on: '2026-11-22', total_amount: '500.00', voided_at: null }]))
+    wrap(<SettlementsTab user={admin} campaign={CAMPAIGN} overview={{ ...OVERVIEW, member_invoice_mode: 'member_issues' }} />)
+    fireEvent.click(await screen.findByTestId('cooperative-payment-link-31'))
+    const modal = await screen.findByTestId('cooperative-link-invoice-modal')
+    await waitFor(() => expect(within(modal).getByTestId('cooperative-link-invoice-document')).toHaveValue('5'))
+    fireEvent.click(within(modal).getByTestId('cooperative-link-invoice-save'))
+    await waitFor(() => expect(writes).toHaveLength(1))
+    expect(writes[0].body).toEqual({ document_id: 5, supplier_payment_id: 31 })
+  })
+
+  it('says the member has no document to link when every one is voided, and keeps the link disabled', async () => {
+    server(linkRoutes([VOIDED_DOCUMENT]))
+    wrap(<SettlementsTab user={admin} campaign={CAMPAIGN} overview={{ ...OVERVIEW, member_invoice_mode: 'member_issues' }} />)
+    fireEvent.click(await screen.findByTestId('cooperative-payment-link-31'))
+    const modal = await screen.findByTestId('cooperative-link-invoice-modal')
+    expect(await within(modal).findByTestId('cooperative-link-invoice-none')).toHaveTextContent(t('cooperative.settlements.link_none'))
+    expect(within(modal).queryByTestId('cooperative-link-invoice-document')).toBeNull()
+    expect(within(modal).getByTestId('cooperative-link-invoice-save')).toBeDisabled()
+  })
+
   it('downloads the statement through lib/download.js, never opening it', async () => {
     server(routes())
     wrap(<SettlementsTab user={admin} campaign={CAMPAIGN} overview={OVERVIEW} />)
