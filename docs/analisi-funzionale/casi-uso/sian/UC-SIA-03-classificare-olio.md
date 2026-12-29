@@ -5,9 +5,9 @@ area: Registro SIAN
 attori: [Ufficio, Amministrazione, Titolare]
 revisori: [Amministrazione, Titolare]
 stato: da revisionare
-versione: 1
-aggiornato: 2026-12-28
-codice: 3d385a0
+versione: 2
+aggiornato: 2026-12-29
+codice: 0e683540
 ---
 
 # UC-SIA-03 · Classificare l'olio per il SIAN
@@ -110,7 +110,7 @@ Il T6 si conferma solo dopo il T10. Alla fine il registro mostra 600,00 kg extra
 
 <!-- tecnico -->
 ## Riferimenti tecnici
-- Servizi: `apps/backend/oilmill/services/sian/classifications.py` (`record`, `reverse`, `_sync` delle chiavi dipendenti in stato `draft`, `awaiting_second`, `confirmed`; kg da `stock.balance(tank, owner, on=day)`), `sources.classification_spec` (T10/O0/T11/O1, `category_mode="fixed"`, documento `lab_report`), `ledger.derived_category` (righe con `operation_date <= on`, categoria con più kg), `services/quality.classification_check`. Vocabolario: `apps/backend/oilmill/oil_categories.py` (`PENDING` default, `PACKAGEABLE`, `WITH_ORIGIN`). Certificazioni: `services/sian/certifications.py`, `sources.dop_cert_spec`.
+- Servizi: `apps/backend/oilmill/services/sian/classifications.py` (`record`, `reverse`, `_sync` delle chiavi dipendenti in stato `draft`, `awaiting_second`, `confirmed`; kg da `stock.balance(tank, owner, on=day)`), `sources.classification_spec` (T10/O0/T11/O1, `category_mode="fixed"`, documento `lab_report`), `ledger.derived_category` (righe con `operation_date <= on`, categoria con più kg), `services/quality.classification_check`. Lotti confezionati in attesa (commit 9620730): `record`, per una classificazione da `pending`, chiama `bottling.reclassify_pending_lots(tank, category_to, actor=, classified_at=)` sotto il lock della botte e prima delle righe SIAN; a 0e683540 la funzione è ancora vuota (`services/bottling.py:1392`, `return []`), quindi i lotti confezionati «in attesa» non prendono la categoria (UC-PRO-01 X2). Vocabolario: `apps/backend/oilmill/oil_categories.py` (`PENDING` default, `PACKAGEABLE`, `WITH_ORIGIN`). Certificazioni: `services/sian/certifications.py`, `sources.dop_cert_spec`.
 - Viste: `GET/POST /api/v1/sian/classifications/` (STAFF), `POST …/{id}/reverse/` (ADMINS); `GET/POST /api/v1/sian/certifications/` (STAFF), `POST …/{id}/void/` (ADMINS). Errori: `category_unchanged`, `no_stock`, `before_registry_start`, `invalid_date`, `already_reversed`, `analysis_required`, `certification_not_dop`, `tank_mixed_origin`, `certification_exceeds_stock`, `certification_in_use`, `already_voided`. Capability `sian.edit`, `sian.classify_reverse`.
 - UI: `apps/web-ui/src/features/sian/SianClassificationsTab.jsx`, `SianClassifyFlyout.jsx`, `SianCertificationsTab.jsx`, `SianTankClassificationsLink.jsx`.
 - Politica: `AdminPolicy.classification_analysis_required="block"`, `classification_analysis_required_lampante="confirm"`. Vendite: `services/bulk_oil.py` (`category_unclassified_sale`), `services/retail.py` (`sale_category_pending`); confezionamento `services/bottling.py` (`tl_unclassified`).
@@ -123,4 +123,4 @@ Il T6 si conferma solo dopo il T10. Alla fine il registro mostra 600,00 kg extra
 | X1 | R16 | `ledger.derived_category` considera tutte le righe del giorno (`until=on`) senza l'ora: un T6 avvenuto prima della classificazione prende la nuova categoria se ha più kg, e il registro finisce con kg «in attesa» che in botte non ci sono più (esempio). Punto aperto noto (piano-ripresa §6); il consiglio di confermare prima T10 e poi T6 evita il blocco ma non l'errore. | Ordinare per momento del fatto (`moment` dello spec) dentro il giorno, o calcolare i kg del T10 al momento della classificazione. Da decidere con D2. |
 | X2 | R22 | `classifications._sync` risincronizza solo le righe aperte: stornando una classificazione, le uscite già inviate con la categoria nuova restano, e il registro diventa incoerente senza nessun avviso. | Segnalare all'amministratore le righe inviate che vanno rettificate. |
 | X3 | R18 | La scelta provvisoria 22 («l'olio in attesa non si vende mai») è applicata a sfuso (`bulk_oil`) e banco (`retail`), ma non alla vendita con DDT del confezionato del frantoio (`delivery_notes.issue_product_sale`, riga 391) né a omaggi e passaggi ai punti vendita (`finished_goods.record_movement`, riga 308). | Applicare lo stesso controllo, da confermare con D4. |
-| X4 | R10 | La classificazione richiede l'analisi, ma la categoria di T0A/T0B si cambia anche dalla bozza senza analisi ([UC-SIA-02](UC-SIA-02-rivedere-confermare.md) X4). | Vedi UC-SIA-02 D6. |
+| X4 | R10 | La classificazione richiede l'analisi, ma la categoria di T0A/T0B si cambia anche dalla bozza senza analisi ([UC-SIA-02](UC-SIA-02-rivedere-confermare.md) X4). **Risolta in 5fb430a il 29/12/2026**: su T0A, T0B e C4 la bozza segue la politica della classificazione ([UC-SIA-02](UC-SIA-02-rivedere-confermare.md) R39, R40); lo scarto è descritto in UC-SIA-02 X4 e si conferma con UC-SIA-02 D6. | Vedi UC-SIA-02 D6. |

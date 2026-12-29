@@ -82,6 +82,7 @@ function typeCell(cell, ctx) {
   return parts.map((p, i) => {
     if (i === 0 && TYPES.includes(p)) return `<span class="tipo tipo-${p.toLowerCase()}">${esc(p)}</span>`
     if (/provvisoria/.test(p)) return `<span class="tag tag-provvisoria">${esc(p)}</span>`
+    if (/^cambiata/.test(p)) return `<span class="tag tag-cambiata">${esc(p)}</span>`
     if (/configurabile/.test(p)) return `<span class="tag">${esc(p)}</span>`
     return inline(p, ctx)
   }).join(' ')
@@ -519,6 +520,7 @@ tr.da-cambiare td.risposta{background:#fde8d8}
 .tipo-registro{background:#dfeccd;color:#2f4a12}
 .tag{display:inline-block;font-size:.75rem;border:1px solid var(--oliva);color:#5c5a2c;border-radius:1rem;padding:0 .4rem}
 .tag-provvisoria{border-color:var(--primario);color:var(--primario);font-weight:600}
+.tag-cambiata{border-color:#2f4a12;background:#dfeccd;color:#2f4a12;font-weight:600}
 code{background:var(--beige);padding:0 .25rem;border-radius:.2rem}
 p.domanda{margin:0 0 .3rem;font-weight:600}
 p.perche{margin:0 0 .3rem;color:#5a4632;font-size:.92rem}

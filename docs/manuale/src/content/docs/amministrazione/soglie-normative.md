@@ -50,7 +50,7 @@ L'unità e il periodo vengono dalle versioni precedenti della stessa soglia: non
 L'elenco **Soglia** propone solo le soglie che hanno già almeno una versione.
 
 :::caution
-Una versione con una data passata cambia i controlli da quel giorno in poi, anche per le operazioni già registrate che il programma ricontrolla (per esempio la posizione di autoconsumo di un cliente). Per questo chiede il motivo, che resta nel [Registro attività](/manuale/funzioni/controllo/registro-attivita/#conservazione) insieme al segno «retroattiva», solo per i giorni della loro conservazione (30 di default): la versione resta, chi l'ha creata e perché no.
+Una versione con una data passata cambia i controlli da quel giorno in poi, anche per le operazioni già registrate che il programma ricontrolla (per esempio la posizione di autoconsumo di un cliente). Per questo chiede il motivo, che resta nel [Registro attività](/manuale/funzioni/controllo/registro-attivita/#conservazione) insieme al segno «retroattiva» e a chi ha creato la versione. Il registro non cancella mai questi eventi in automatico.
 :::
 
 Il programma rifiuta la versione quando:
@@ -112,7 +112,7 @@ Valori caricati all'installazione. Dove la fonte dice "da verificare", il valore
 <!-- DA VERIFICARE: AGRI_EXEMPT_TURNOVER e B2B_TERMS_DAYS non risultano usati da nessun controllo in apps/backend/oilmill/services/ (grep dei codici); la colonna "Cosa controlla" li descrive come riferimento. -->
 
 :::note
-Le percentuali di compensazione dell'olio (`AGRI_COMPENSATION_OLIVE_OIL`) e delle olive (`AGRI_COMPENSATION_OLIVES`), che servono alle autofatture verso i produttori agricoli esonerati (DPR 633/72 art. 34 c. 6), non sono caricate: il commercialista deve ancora indicarle. Finché mancano, l'autofattura si ferma con "Percentuale di compensazione dell'olio non definita: si chiede al commercialista." (o "delle olive"). Dalla pagina non si aggiungono: l'elenco **Soglia** non le propone, perché non hanno ancora nessuna versione, e il server rifiuta una soglia senza versioni con "Nessuna versione di questa soglia da cui ricavare unità e periodo.". Chiedi al tecnico di caricarle.
+Le percentuali di compensazione dell'olio (`AGRI_COMPENSATION_OLIVE_OIL`) e delle olive (`AGRI_COMPENSATION_OLIVES`), che servono alle autofatture verso i produttori agricoli esonerati (DPR 633/72 art. 34 c. 6), non hanno un valore caricato: le indica il commercialista. Finché mancano, l'autofattura si ferma con "Percentuale di compensazione dell'olio non definita: si chiede al commercialista." e la cooperativa con "Manca la percentuale di compensazione delle olive: la indica il commercialista.". Dalla pagina non si aggiungono ancora: l'elenco **Soglia** propone solo le soglie che hanno già una versione. Il server accetta la loro prima versione da un amministratore, con un valore maggiore di 0 e al massimo 100 e con **Titolo della fonte** e **Indirizzo della fonte** obbligatori: chiedi al tecnico di caricarla con i valori del commercialista.
 :::
 
 Senza una soglia in vigore il programma non usa mai un valore di riserva: il controllo si ferma con l'errore "Soglia normativa ... non definita al ...". Per il contante vale la scelta prudente: senza soglia i riepiloghi di pagamento non propongono il contante.

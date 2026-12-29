@@ -7,6 +7,7 @@ from datetime import timedelta
 import pytest
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
+from django.urls import resolve
 from django.utils import timezone
 
 from oilmill.models import AdminPolicy, AuditEvent, StorageTank, TankMovement
@@ -247,3 +248,13 @@ def test_the_staff_read_tanks_and_movements(client, role):
     _opening(tank(), CustomerFactory(), "1.00")
     login(client, role)
     assert client.get(TANKS).status_code == 200 and client.get(MOVEMENTS).status_code == 200
+
+
+def test_a_tank_is_edited_with_patch_only_and_movements_have_only_their_reads_and_the_reversal(office):
+    storage = tank(name="Botte grande")
+    replaced = put(office, f"{TANKS}{storage.id}/", {"code": storage.code, "name": "Rinominata", "capacity_liters": "1000.00"})
+    assert replaced.status_code == 405
+    assert StorageTank.objects.get(pk=storage.id).name == "Botte grande"
+    assert set(resolve(f"{TANKS}{storage.id}/").func.actions) == {"get", "head", "patch", "delete"}
+    assert set(resolve(MOVEMENTS).func.actions) == {"get", "head"}
+    assert set(resolve(f"{MOVEMENTS}1/").func.actions) == {"get", "head"}

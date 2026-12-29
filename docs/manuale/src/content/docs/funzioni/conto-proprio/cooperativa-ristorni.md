@@ -68,7 +68,9 @@ Esempio: parte a capitale di 400,00 €, ritenuta del 12,50 % = 50,00 €. Il mo
 - Se manca l'aliquota in vigore alla data della delibera la ritenuta non si applica: "Manca l'aliquota della ritenuta alla data della delibera."
 - Con la ritenuta l'approvazione avvisa "Ritenuta di … € da versare entro il … (…)", con la fonte dell'aliquota. La scadenza è il 16 del mese dopo il trimestre della delibera.
 
-Sul ristorno approvato restano "Ritenuta da versare: … entro il …." e la riga dell'aliquota usata, "Aliquota … dal …: …", con il collegamento **Fonte** al testo della norma, se le soglie normative lo indicano. Il versamento all'erario è fuori dal programma.
+Sul ristorno approvato restano "Ritenuta da versare: … entro il …." e la riga dell'aliquota usata, "Aliquota … dal …: …", con il collegamento **Fonte** al testo della norma, se le soglie normative lo indicano. La norma è quella della soglia in vigore alla data della delibera: con le soglie iniziali, il DL 63/2002 art. 6 c. 2 per una delibera fino al 31/12/2026, l'art. 266 c. 2 del D.Lgs. 117/2026 dal 1/1/2027.
+
+Il programma mostra il debito della cooperativa verso l'Erario, ma non lo registra e non tiene traccia del versamento: la ritenuta si versa fuori dal programma, entro la scadenza indicata.
 
 ## Regole e controlli
 
@@ -80,7 +82,7 @@ Sul ristorno approvato restano "Ritenuta da versare: … entro il …." e la rig
   - la parte in denaro di un ristorno sui servizi è una riduzione del prezzo dei servizi: nessuna fattura per conto del socio, e il programma propone di preparare a mano la nota di variazione TD04 ("Ristorno dei servizi: nessuna fattura per conto del socio; prepara a mano la nota di variazione TD04 (da verificare).");
   - la parte a capitale non ha fattura: "Parte a capitale (… €): trattamento IVA e ritenuta da verificare."
 - **Deduzione.** La nota "Deduzione: …" riporta la norma sulla deduzione dei ristorni per la cooperativa: l'art. 12 del DPR 601/1973 fino al 31/12/2026, l'art. 266 del TU imposte sui redditi (D.Lgs. 117/2026) dal 1/1/2027. Il programma la sceglie in base all'esercizio sociale della campagna, non alla data della delibera; da quale esercizio valga il TU (norme transitorie non lette) è da verificare.
-- **Ritenuta.** È facoltativa, si applica su delibera assembleare ai soci persone fisiche, esclusi gli imprenditori dell'art. 65 c. 1 TUIR: DL 63/2002 art. 6 c. 2 fino al 31/12/2026, art. 266 c. 2 del D.Lgs. 117/2026 dal 1/1/2027 (versamento entro il 16 del mese dopo il trimestre della delibera). L'aliquota del 12,50 % è tra le [soglie normative](/manuale/amministrazione/soglie-normative/), dal 2021. Se l'olivicoltore persona fisica con reddito agrario rientri tra i soci a cui si applica è da verificare con il commercialista. L'art. 266 c. 2 esclude anche i titolari di partecipazioni qualificate: la proposta del libro soci li segnala, ma all'approvazione conta solo la scelta confermata.
+- **Ritenuta.** È facoltativa, si applica su delibera assembleare ai soci persone fisiche, esclusi gli imprenditori dell'art. 65 c. 1 TUIR: DL 63/2002 art. 6 c. 2 fino al 31/12/2026, art. 266 c. 2 del D.Lgs. 117/2026 dal 1/1/2027 (versamento entro il 16 del mese dopo il trimestre della delibera). L'aliquota del 12,50 % è tra le [soglie normative](/manuale/amministrazione/soglie-normative/), dal 2021. Se l'olivicoltore persona fisica con reddito agrario rientri tra i soci a cui si applica è da verificare con il commercialista. Sono esclusi anche i titolari di partecipazioni qualificate: lo dice l'art. 266 c. 2, e le note della soglia in vigore fino al 31/12/2026 lo riportano con l'art. 67 c. 1 lett. c TUIR. La proposta del libro soci li segnala quando il socio ha sottoscritto più del 25 % del capitale, ma all'approvazione conta solo la scelta confermata.
 
 ## Problemi frequenti
 

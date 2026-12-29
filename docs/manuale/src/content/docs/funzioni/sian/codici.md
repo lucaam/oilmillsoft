@@ -107,11 +107,12 @@ Ogni modifica resta nel Registro attività.
 | **Quattro occhi sulle rettifiche di righe già inviate** | Attiva | Le rettifiche di righe già inviate chiedono due utenti |
 | **Giorni di preavviso** | 2 | Da 0 a 30: le righe che scadono entro questi giorni sono "in scadenza" |
 | **Inizio del registro** | Vuota | Nessuna bozza per i fatti precedenti. Vuota: tutti i fatti |
+| **Tolleranza** (riquadro **Olio misurato**) | 0 % | Da 0 a 100, al massimo 2 decimali. Dopo una correzione dell'olio la riga mostra **misurato ≠ registrato** se lo scostamento dall'olio misurato la supera. Con 0 ogni correzione mostra il badge (vedi [Olio misurato e olio registrato](/manuale/funzioni/sian/registro/#olio-misurato-e-olio-registrato)) |
 | **Controlli** | Come in [Controlli del registro](/manuale/funzioni/sian/controlli/) | La gravità dei controlli configurabili: **Blocco** o **Avviso**. I controlli fissi non cambiano |
 | **Formato del file** | `provisional_csv_v0` | Il formato del file per il portale. Oggi c'è solo quello provvisorio |
 | **Codice dello stabilimento** | Vuoto | Lettere, cifre, `-`, `/`, `_`, al massimo 20. Va nel nome del file e nel file |
 | **CUAA del frantoio** | Vuoto | 16 caratteri (codice fiscale) o 11 cifre (partita IVA). Nel Registro attività resta solo "impostato" |
-| **Origine predefinita** | Macro-area 1 | La macro-area SIAN dell'olio senza una provenienza indicata |
+| **Origine predefinita** | Macro-area 1 | La macro-area SIAN dell'olio senza una provenienza indicata. Nel confezionamento è l'origine proposta per il lotto di una botte senza certificazione DOP/IGP, anche quando è 12, 13 o 14 (vedi [Confezionamento](/manuale/funzioni/prodotto/confezionamento/#biologico-e-dopigp)) |
 
 Il termine di registrazione non è una regola di questa scheda: viene dalla soglia normativa
 **Termine di registrazione SIAN** (6 giorni, DM 23/12/2013 art. 5 c. 4) e dalla regola della zona

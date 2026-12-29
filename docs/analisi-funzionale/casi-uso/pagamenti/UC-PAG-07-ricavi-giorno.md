@@ -5,15 +5,15 @@ area: Prezzi, addebiti e pagamenti
 attori: [Titolare, Ufficio, Amministrazione]
 revisori: [Titolare, Ufficio, Amministrazione]
 stato: da revisionare
-versione: 1
-aggiornato: 2026-12-28
-codice: 3d385a0
+versione: 2
+aggiornato: 2026-12-29
+codice: 0e683540
 ---
 
 # UC-PAG-07 · Controllare i ricavi del giorno
 
 ## In breve
-La pagina «Ricavi Odierni» mostra, per ogni cliente, i **ricavi stimati** di un periodo: le pesate validate (netto × prezzo al kg) più le altre righe delle sue partite (integrazione al minimo, servizi, righe a mano). Non sono incassi né fatture: per quelli ci sono [UC-PAG-03](UC-PAG-03-incassi-crediti.md) e [UC-PAG-05](UC-PAG-05-documenti-fiscali.md).
+La pagina «Ricavi di oggi» mostra, per ogni cliente, i **ricavi stimati** di un periodo: le pesate validate (netto × prezzo al kg) più le altre righe delle sue partite (integrazione al minimo, servizi, righe a mano). Non sono incassi né fatture: per quelli ci sono [UC-PAG-03](UC-PAG-03-incassi-crediti.md) e [UC-PAG-05](UC-PAG-05-documenti-fiscali.md).
 
 Un amministratore può cambiare da qui il prezzo al kg di tutte le pesate di un cliente nel periodo.
 
@@ -27,7 +27,7 @@ Un amministratore può cambiare da qui il prezzo al kg di tutte le pesate di un 
 - Il listino, per le righe di partita ([UC-PAG-01](UC-PAG-01-listino.md)).
 
 ## Come si svolge
-1. Si apre «Ricavi Odierni»: il titolo è «Ricavi stimati — data».
+1. Si apre «Ricavi di oggi»: sotto il titolo compare «Ricavi stimati — data», con il numero dei clienti e i kg del periodo.
 2. Si sceglie il «Periodo»: «Oggi», «Ieri», «Settimana», oppure «Dal» e «Al».
 3. In alto: «Totale stimato», «Olive pesate (validate)», «Clienti con prezzo», «Prezzo medio».
 4. La tabella ha una riga per cliente: «Totale kg», «Prezzo/kg» (o «Prezzi diversi»), «Importo». «Dettagli» mostra le pesate e le «Righe di partita».
@@ -62,7 +62,7 @@ Un amministratore può cambiare da qui il prezzo al kg di tutte le pesate di un 
 | R15 | È tutto o niente: se una pesata è in una partita con addebiti chiusi, nessuna cambia prezzo: «Prezzo non cambiato: alcune partite hanno gli addebiti chiusi». | Blocco |
 | R16 | Il nuovo prezzo cambia subito la riga di molitura delle partite con addebiti aperti, ma non il debito provvisorio di una partita già ritirata ([UC-PAG-02](UC-PAG-02-addebiti-partita.md) R27). | Calcolo |
 | R17 | «Modifica prezzo» non funziona senza rete: «Modifica del prezzo non disponibile offline». | Blocco |
-| R18 | Il CSV ha codice cliente, cliente, kg, prezzo €/kg e importo €, con la virgola decimale. | Calcolo |
+| R18 | Il CSV ha codice cliente, cliente, kg, prezzo €/kg e importo €, con la virgola decimale e tutti i decimali, senza separatore delle migliaia (1200,000 kg; 150,00 €). Con «Prezzi diversi» la colonna del prezzo è vuota. | Calcolo · cambiata il 29/12/2026 |
 | R19 | Vedono la pagina ufficio e amministratori; tablet, mulettista e sola lettura no. | Permesso |
 | R20 | Ogni cambio di prezzo resta nel registro attività, pesata per pesata con il prima e il dopo, più un riepilogo con cliente, prezzo, periodo e pesate. | Registro |
 
@@ -79,7 +79,7 @@ Cliente «Rossi Mario», non socio a 0,15 €/kg, due pesate validate oggi.
 
 ## Che cosa resta registrato
 - La pagina non salva nulla: legge pesate e addebiti.
-- «Modifica prezzo» cambia il prezzo delle pesate e lo scrive nel registro attività («Movimenti»), R20.
+- «Modifica prezzo» cambia il prezzo delle pesate e lo scrive nel «Registro attività», R20.
 
 ## Impostazioni che cambiano il comportamento
 | Impostazione (dove si trova) | Valore iniziale | Effetto |
@@ -105,7 +105,7 @@ Cliente «Rossi Mario», non socio a 0,15 €/kg, due pesate validate oggi.
 ## Riferimenti tecnici
 - Servizio: `apps/backend/oilmill/services/analytics.py` (`validated_weighings`, `default_price` da `AppConfiguration`, `revenue_by_customer`, `totals`, `reprice`); righe di partita da `services/pricing.revenue_partita_lines` e `PriceCatalog`.
 - Viste: `apps/backend/oilmill/views/settings_dashboard.py` (`todays_customer_charges` STAFF, `TodaysCustomerChargeDetailView` PATCH ADMINS, `_revenue_range` con `MAX_RANGE_DAYS = 366`, prezzo `PRICE_STEP` 4 decimali, 0…999999,9999).
-- UI: `apps/web-ui/src/pages/RevenueTodayPage.jsx` (`revenueRow`, `averageDecimal` non pesata, `exportCsv` con `toNumber`), `features/pricing/RevenuePartitaLines.jsx`; capability `revenue.reprice` (ADMINS).
+- UI: `apps/web-ui/src/pages/RevenueTodayPage.jsx` (titolo `nav.revenue_today` e descrizione `revenue_today.description`, c3fae6ec; `revenueRow`, `averageDecimal` non pesata, `exportCsv` con `decimalCell` sulle stringhe dell'API, 509b5bf6), `features/pricing/RevenuePartitaLines.jsx`; capability `revenue.reprice` (ADMINS).
 - Test: `apps/backend/oilmill/tests/test_revenue_range.py`, `test_revenue_local_date.py`, `test_charges.py`; E2E `tests/e2e/revenue-today.spec.js`.
 - Specifiche: `docs/specs/fase-2-funzioni-competitor.md` F3 («Ricavi», AC LIST-4); `docs/specs/fase-2-pagamenti-e-limiti.md` AC-21.
 
@@ -116,5 +116,5 @@ Cliente «Rossi Mario», non socio a 0,15 €/kg, due pesate validate oggi.
 | X2 | R7, D3 | Con prezzi IVA esclusa i ricavi sono netti senza dirlo, mentre crediti, incassi e portale sono lordi. | Indicare IVA inclusa o esclusa nella pagina, o mostrare il lordo; D3. |
 | X3 | R9 | «Prezzo medio» è una media semplice tra clienti: pochi kg pesano quanto molti. | Media pesata sui kg, se D2 la conferma. |
 | X4 | R16 | La riprezzatura non aggiorna il credito provvisorio delle partite ritirate con addebiti aperti (vedi UC-PAG-02/X4). | Come UC-PAG-02/X4. |
-| X5 | R18 | Il CSV converte gli importi in numeri del browser (`toNumber`) invece di usare le stringhe decimali dell'API, contro l'invariante dei decimali; oggi gli importi escono senza zeri finali («150» invece di «150,00»). | Scrivere nel CSV le stringhe dell'API con la virgola. |
+| X5 | R18 | Il CSV converte gli importi in numeri del browser (`toNumber`) invece di usare le stringhe decimali dell'API, contro l'invariante dei decimali; oggi gli importi escono senza zeri finali («150» invece di «150,00»). **Risolta in 509b5bf6 il 29/12/2026** (R18). | Scrivere nel CSV le stringhe dell'API con la virgola. |
 | X6 | R14 | `analytics.reprice` filtra le pesate per cliente senza escludere il conto proprio: un fornitore che è anche cliente conto terzi vede riprezzate anche le pesate delle olive vendute al frantoio, che la pagina non mostra. Da verificare con un test. | Filtrare `account=third_party` come `revenue_by_customer`. |

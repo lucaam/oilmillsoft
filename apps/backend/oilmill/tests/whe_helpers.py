@@ -48,7 +48,7 @@ def mill_lot(storage=None, *, kg="82.44", units=120, fmt=None, actor=None, **opt
     oil by default): ``(run, warnings, fmt)``."""
     storage = storage or mill_oil()
     fmt = fmt or three_quarter()
-    options.setdefault("category", bottling.CATEGORY_EVO)
+    options.setdefault("category", "evo")
     run, warnings = bottling.record_mill_run(tank_id=storage.id, bulk_kg=kg, lines=[{"format_id": fmt.id, "units": units}],
                                              actor=actor or office_user(), **options)
     return run, warnings, fmt

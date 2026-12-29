@@ -5,9 +5,9 @@ area: Comunicazione con clienti e ufficio
 attori: [Ufficio, Amministrazione, Titolare]
 revisori: [Ufficio, Titolare]
 stato: da revisionare
-versione: 1
-aggiornato: 2026-12-28
-codice: 3d385a0
+versione: 2
+aggiornato: 2026-12-29
+codice: 0e683540
 ---
 
 # UC-COM-02 · Avvisare il cliente
@@ -35,12 +35,12 @@ I testi vengono da **modelli** che amministratori e titolare scrivono una volta,
 2. Accende «Avvisi via email» e/o «Avvisi via SMS», sceglie la «Lingua dei messaggi» (italiano o inglese) e preme «Salva consenso».
 
 **Avvisare una partita**
-1. Nella «Coda Attiva», sulla scheda di una partita «Pronta» o «Ritirata», l'ufficio preme «Avvisa il cliente via email» o «Avvisa il cliente via SMS».
+1. Nella «Coda», sulla scheda di una partita «Pronta» o «Ritirata», l'ufficio preme «Avvisa il cliente via email» o «Avvisa il cliente via SMS».
 2. Conferma: «Inviare a Rossi Mario l'SMS «olio pronto per il ritiro»?».
 3. L'avviso appare «in invio», poi «inviato» oppure «non inviato» o «saltato» con il motivo.
 
 **Avvisare tutti i pronti**
-1. Nella «Coda Attiva» l'ufficio preme «Avvisa i pronti».
+1. Nella «Coda» l'ufficio preme «Avvisa i pronti».
 2. La finestra dice quante partite pronte non hanno ancora un avviso, e lascia scegliere email, SMS o tutti e due.
 3. Alla conferma compare il riepilogo: «12 partite: 9 avvisi in invio, 3 saltati», con i motivi.
 
@@ -48,6 +48,7 @@ I testi vengono da **modelli** che amministratori e titolare scrivono una volta,
 1. Amministrazione o titolare aprono «Modelli di notifica» e scelgono un modello (evento, canale, lingua).
 2. Modificano l'oggetto (solo email) e il testo, inserendo i segnaposto con un clic, e accendono o spengono «Attivo».
 3. Con «Anteprima» vedono il messaggio su valori di esempio o su una partita pronta vera, poi salvano.
+4. Per un evento, canale e lingua che non hanno ancora un modello preme «Nuovo modello», sceglie «Evento, canale e lingua» tra quelli che mancano e scrive oggetto e testo.
 
 ## Varianti
 | ID | Situazione | Che cosa cambia |
@@ -80,18 +81,19 @@ I testi vengono da **modelli** che amministratori e titolare scrivono una volta,
 | R17 | Per «Avvisa i pronti» una partita è già avvisata se ha un avviso inviato su almeno un canale: l'altro canale non le viene mandato. | Calcolo |
 | R18 | Le partite del conto proprio non ricevono avvisi. | Blocco |
 | R19 | I modelli li modificano solo amministratori e titolare, nella pagina «Modelli di notifica». | Permesso |
-| R20 | C'è un modello per evento, canale (email, SMS) e lingua (italiano, inglese). Nella pagina si cambiano oggetto, testo e «Attivo»; non se ne aggiungono di nuovi. | Permesso |
+| R20 | C'è al massimo un modello per evento, canale (email, SMS) e lingua (italiano, inglese). Nella pagina si cambiano oggetto, testo e «Attivo»; con «Nuovo modello» si aggiunge un modello solo per una combinazione che non ce l'ha. Un modello non si elimina: si spegne. | Permesso · cambiata il 29/12/2026 |
 | R21 | Nel testo vanno solo i segnaposto ammessi: per «Olio pronto» nome del frantoio, codice cliente, nome di battesimo, numero della partita, campagna, kg di olio, litri, resa, data e ora di fine molitura, link alla pagina della partita. Un segnaposto inventato blocca il salvataggio: «Segnaposto non ammessi: …». | Blocco |
 | R22 | Un segnaposto di un altro evento (per esempio l'importo da pagare in un avviso «olio pronto») si salva, ma nel messaggio esce vuoto. | Calcolo |
 | R23 | Un SMS oltre 480 caratteri dà solo un avviso: «SMS oltre 480 caratteri: verrà diviso in più messaggi». | Avviso |
 | R24 | I valori escono nella lingua del cliente: «37,79» e «28/12/2026 14:30» in italiano, «37.79» e «28 Dec 2026, 14:30» in inglese. | Calcolo |
-| R25 | Il link del messaggio porta alla scheda pubblica della prima pesata della partita (vedi [UC-COM-01](UC-COM-01-portale-cliente.md)). | Calcolo |
+| R25 | Il link del messaggio porta alla scheda pubblica della ricevuta della partita stampata per ultima come copia cliente, quella con il PIN che il cliente ha in mano; se nessuna copia cliente è stata stampata, a quella della prima pesata (vedi [UC-COM-01](UC-COM-01-portale-cliente.md) R37). | Calcolo · cambiata il 29/12/2026 |
 | R26 | Se l'indirizzo pubblico del frantoio non è impostato, modello e anteprima avvisano che il link potrebbe non aprirsi dal telefono del cliente. | Avviso |
 | R27 | Un modello spento non si usa: se non c'è un altro modello attivo (per esempio quello italiano), l'avviso viene saltato con «Nessun template attivo per questo canale». | Blocco |
 | R28 | Il messaggio va solo al recapito del cliente, senza copie ad altri. | Automatico |
 | R29 | Abilitare e configurare email («Email (SMTP)») e SMS («SMS») spetta solo al superuser, nella pagina «Configurazione». All'inizio i due canali sono spenti. | Permesso · configurabile |
 | R30 | Il sistema non conserva né il testo inviato né il recapito: restano chi ha chiesto l'avviso, quando, canale, lingua, esito e motivo. | Registro |
 | R31 | I messaggi delle prenotazioni (codice, conferma, promemoria, annullamento) si scrivono nella stessa pagina e usano gli stessi canali, ma vanno al recapito della prenotazione senza chiedere il consenso (vedi [UC-CON-05](../conferimento/UC-CON-05-prenotare-molitura.md)). | Automatico |
+| R32 | Con i messaggi in uscita spenti dall'installazione (per esempio su una copia di prova del gestionale), nessun email né SMS parte: il pulsante resta attivo, ma ogni avviso finisce «non inviato» con «Canale non abilitato in Amministrazione». | Blocco · configurabile |
 
 ## Esempio
 Il testo iniziale dell'SMS italiano, con i valori di esempio dell'anteprima:
@@ -102,7 +104,7 @@ L'email italiana iniziale ha oggetto «Olio pronto per il ritiro - Frantoio» e 
 
 ## Che cosa resta registrato
 - Sulla partita: l'elenco degli avvisi con canale, lingua, chi l'ha chiesto, quando, esito e motivo; l'ultimo esito si vede sulla scheda della partita.
-- Nel registro attività («Movimenti»): l'avviso richiesto con la partita, i canali e gli esiti; le modifiche dei modelli con il testo di prima e di dopo; le modifiche del consenso. Il registro però si svuota dopo 30 giorni (vedi [UC-CTR-03](../controllo/UC-CTR-03-registro-attivita.md)).
+- Nel «Registro attività»: l'avviso richiesto con la partita, i canali e gli esiti, per 400 giorni; le modifiche dei modelli con il testo di prima e di dopo e le modifiche del consenso, senza scadenza (vedi [UC-CTR-03](../controllo/UC-CTR-03-registro-attivita.md)).
 
 ## Impostazioni che cambiano il comportamento
 | Impostazione (dove si trova) | Valore iniziale | Effetto |
@@ -110,6 +112,7 @@ L'email italiana iniziale ha oggetto «Olio pronto per il ritiro - Frantoio» e 
 | «Abilita email» con server, porta, utente, password, «Usa TLS», «Email del mittente» (Configurazione › Email (SMTP)) | spento; porta 587, TLS acceso | Senza canale abilitato e server indicato gli email si saltano (R5). |
 | «Abilita SMS» con «URL del webhook», «Token di autenticazione», «Mittente» (Configurazione › SMS) | spento | Come sopra, per gli SMS. |
 | «Attivo» di ogni modello (Modelli di notifica) | acceso | Un modello spento non si usa (R27). |
+| Messaggi in uscita (impostazione dell'installazione, la cambia il tecnico) | accesi | Spenti, nessun avviso parte (R32). |
 
 ## Casi d'uso collegati
 - [UC-COM-01 · Il portale del cliente dal QR](UC-COM-01-portale-cliente.md): la pagina che il link apre.
@@ -135,8 +138,9 @@ L'email italiana iniziale ha oggetto «Olio pronto per il ritiro - Frantoio» e 
 - Viste: `views/notices.py` (`/notification-templates/` GET e POST, `/{id}/` GET e PATCH, `/{id}/preview/`: ADMINS; `POST /notifications/customer/` con `Idempotency-Key`, `/notifications/oil-ready/bulk/`, `/notifications/oil-ready/candidates/`, `/customer-notifications/`, `PUT /customers/{id}/notification-consent/`: STAFF).
 - Modelli iniziali: migrazione `0056_seed_notification_templates` (oil_ready it/en × email/sms); riepiloghi `0067`, `0078`; prenotazioni `0119`. Segnaposto per evento: `PLACEHOLDERS_BY_EVENT`; `oil_ready`: `mill_name`, `customer_number`, `first_name`, `queue_number`, `campaign`, `oil_kg`, `oil_liters`, `yield_percent`, `completed_at`, `portal_url`.
 - Canali: `AppConfiguration.notification_*` (`models.py`), PATCH di `/app-settings/` solo superuser per i campi `notification_*` (`views/settings_dashboard.AppSettingsView.patch`), UI `pages/AdminPage.jsx`. SMS: POST JSON `{to, message, sender}` al webhook.
-- Indirizzo del link: `PUBLIC_BASE_URL` (`OILMILL_PUBLIC_BASE_URL`), altrimenti il primo `CSRF_TRUSTED_ORIGINS` (`notices.public_base_url`).
-- UI: `pages/NotificationTemplatesPage.jsx` (route `notification_templates`, ADMINS, solo PATCH), `features/notifications/NotifyActions.jsx`, `QueueNoticeToolbar.jsx`, `ConsentPanel.jsx`, `noticeText.js`; capability `queue.notify_customer` (STAFF), `notice_templates.write` (ADMINS).
+- Indirizzo del link: `PUBLIC_BASE_URL` (`OILMILL_PUBLIC_BASE_URL`), altrimenti il primo `CSRF_TRUSTED_ORIGINS` (`notices.public_base_url`). Link della partita (R25): `notices.portal_url`, il link valido con il `pin_issued_at` più recente tra le pesate della partita, altrimenti `first_weighing` (commit 3b6760c3).
+- Messaggi in uscita (R32): `OUTBOUND_MESSAGES_ENABLED` (`OILMILL_OUTBOUND_MESSAGES_ENABLED`, default true, `config/settings.py`); spento, `notices.deliver` restituisce `channel_disabled` senza inviare (commit 9c52ba98); `check` e `availability` non lo leggono, quindi i pulsanti restano attivi. Con Redis giù l'avviso diventa `failed/broker_unavailable` in circa un secondo (`apply_async(..., retry=False)`, 6c6adde6).
+- UI: `pages/NotificationTemplatesPage.jsx` (route `notification_templates`, ADMINS; PATCH, e POST con «Nuovo modello» per le sole combinazioni mancanti, `missingTemplates`, commit a7096048; elenco ordinato per evento, canale e lingua, 6bc3e370), `features/notifications/NotifyActions.jsx`, `QueueNoticeToolbar.jsx`, `ConsentPanel.jsx`, `noticeText.js`; capability `queue.notify_customer` (STAFF), `notice_templates.write` (ADMINS).
 - Prenotazioni: `services/booking_notices.py` (nessun consenso, base giuridica art. 6.1.b da confermare). Riepiloghi di pagamento: `notices.request_reminders` (UC-PAG-04).
 - La base giuridica degli avvisi di servizio (consenso o contratto) è una domanda per il consulente privacy (piano-ripresa §7).
 - Test: `apps/backend/oilmill/tests/test_notices.py`; E2E `tests/e2e/notices.spec.js`.
@@ -148,4 +152,4 @@ L'email italiana iniziale ha oggetto «Olio pronto per il ritiro - Frantoio» e 
 | X1 | R22 | `NotificationTemplateSerializer.validate` chiama `text_errors(text)` senza evento: accetta i segnaposto di tutti gli eventi, che poi `format_values` rende vuoti. La specifica F8 ammette solo i segnaposto dell'evento. | Validare con `text_errors(text, template.event)`. |
 | X2 | R13, D3 | `CustomerNotificationSendView` non controlla gli avvisi già `sent` o `queued` (l'idempotenza copre solo lo stesso tentativo), mentre `notify_ready` li salta. | Un avviso o una conferma esplicita «già avvisato il …», secondo D3. |
 | X3 | Pagina dei modelli | L'elenco delle partite per l'anteprima (`/queue-tickets/?status=completed`) nasconde un errore di caricamento come lista vuota (piano-ripresa §6) e può proporre partite del conto proprio, la cui anteprima risponde 409 `own_partita_not_supported`. | Mostrare l'errore e filtrare le partite conto terzi. |
-| X4 | R29 | La pagina dei modelli avvisa «canale non configurato», ma amministratori e titolare non possono configurarlo: serve il superuser. | Dirlo nel messaggio, o aprire la configurazione dei canali agli ADMINS. |
+| X4 | R29 | La pagina dei modelli avvisa «canale non configurato», ma amministratori e titolare non possono configurarlo: serve il superuser. **Ancora aperta il 29/12/2026**; in più i testi dicono «in Amministrazione» (`locales/it/notices.json:57` e `:125`), mentre dal commit 24b01e21 la pagina si intitola «Configurazione» e «Amministrazione» è un gruppo del menu. | Dirlo nel messaggio, o aprire la configurazione dei canali agli ADMINS. |

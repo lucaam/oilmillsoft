@@ -46,8 +46,8 @@ Il cliente, senza account:
   avvio**, cioè fra quanti minuti si stima che parta la prossima molitura.
 - **Molitura e ritiro**: una scheda per ogni partita in molitura e per ogni partita pronta, con il
   numero (**#12**), lo stato (**In molitura** o **Pronte**), il **Cliente** con il nome mascherato,
-  il **Codice cliente**, i kg di **Olive**, la **Fine prevista** per quelle in molitura, l'ora
-  **Pronta alle** per quelle pronte, e il QR della partita. Se le schede non stanno in una
+  il **Codice cliente**, i kg di **Olive**, l'ora **Pronta alle** per quelle pronte, e il QR della
+  partita. Se le schede non stanno in una
   schermata, le pagine ruotano da sole (**Pagina N/M**, **cambio tra N s**); si va avanti e
   indietro anche con **Pagina precedente** e **Pagina successiva** o con le frecce della tastiera.
 - **Stato della molitura**: le partite **In molitura** con i kg e **Avviata alle**, e le partite
@@ -67,6 +67,10 @@ I tempi vengono dalla **Durata di una molitura** e dalle **Moliture contemporane
 partita in coda prende la prima linea che si libera e la tiene per una durata. Una molitura che
 dura più o meno del previsto sposta le stime di tutte quelle dopo: sono indicazioni, non
 appuntamenti.
+
+Il programma stima i tempi solo delle partite in coda. Una partita già in molitura non ha una
+fine prevista, né sulla TV né nelle pagine aperte dai QR: la TV mostra **Avviata alle** in
+**Stato della molitura**.
 
 ### Accendere la TV
 
@@ -110,10 +114,6 @@ così riparte anche se il server non risponde. Non mostra mai come attuali dati 
 
 ## La pagina della partita dal QR della TV
 
-<!-- DA VERIFICARE: la pagina è in 071f48d (PublicPartitaPage.jsx), ma il backend che la serve
-(GET /api/v1/public/partite/<token>/ e il QR della TV che vi punta) è in integ/batch2 (refactor/be-money
-908b05c), non in 071f48d: il testo vale con i due rami uniti. -->
-
 Il cliente inquadra con il telefono il QR di una scheda della TV e apre la pagina della sua partita.
 La pagina non chiede né PIN né data di nascita. Mostra:
 
@@ -122,11 +122,15 @@ La pagina non chiede né PIN né data di nascita. Mostra:
 - lo stato: **In molitura** o **Pronta**, oppure **In coda** se la partita torna in coda;
 - i kg di **Olive**;
 - il **Cliente**: codice cliente e nome mascherato, come sulla TV;
-- solo mentre la partita è in coda, **Attesa stimata**, **Inizio molitura previsto** e **Fine
+- mentre la partita è in coda, **Attesa stimata**, **Inizio molitura previsto** e **Fine
   molitura prevista**.
 
-La pagina si aggiorna da sola ogni 30 secondi. Per una partita in molitura non mostra la fine
-prevista: quella resta sulla scheda della TV.
+Per una partita in molitura la pagina non mostra attesa né inizio: mostra solo **Fine molitura
+prevista**, quando il programma ne ha una stima. Oggi il programma stima solo le partite in coda
+(vedi [I tempi stimati](#i-tempi-stimati)), quindi per una partita in molitura la pagina non mostra
+orari.
+
+La pagina si aggiorna da sola ogni 30 secondi.
 
 Dal QR della TV non si aprono lo sblocco del nome né l'**Area cliente**: per quelli serve il QR
 della ricevuta.
@@ -136,7 +140,10 @@ della ricevuta.
 - **Link non valido**: l'indirizzo non è quello di un QR della TV. Il cliente inquadri di nuovo il
   QR sullo schermo.
 - **Impossibile leggere la partita.** con **Riprova**: il server non ha risposto alla prima
-  lettura. Se non risponde a una lettura successiva, la pagina resta con gli ultimi dati letti.
+  lettura. Il cliente prema **Riprova**.
+- **Dati non aggiornati: ultima lettura alle …**: una lettura successiva non è riuscita. La pagina
+  resta con i dati dell'ultima lettura riuscita, fatta all'ora indicata. L'avviso sparisce alla
+  prima lettura che riesce: la pagina riprova da sola ogni 30 secondi.
 
 <!-- screenshot: public-partita-qr-tv | /public/partita | anonimo | La pagina della partita aperta dal QR della TV: numero, stato, kg e cliente mascherato -->
 
@@ -144,7 +151,8 @@ della ricevuta.
 
 Il cliente inquadra con il telefono il QR della ricevuta e apre la **Scheda pubblica della pesata**
 di quella pesata. La stessa pagina si apre dal link del messaggio «olio pronto», che porta alla
-prima pesata della partita.
+pesata dell'ultima copia cliente stampata per la partita, o alla prima pesata se non ne è stata
+stampata nessuna.
 
 La pagina mostra:
 
@@ -159,8 +167,9 @@ La pagina mostra:
 - l'**Area cliente**, con il campo del PIN.
 
 Il link vale finché l'olio non è ritirato, poi altri 30 giorni. Per una pesata che non entra in
-nessuna partita vale 60 giorni. Un link scaduto o rigenerato dall'ufficio dà «Link scaduto o
-revocato».
+nessuna partita vale 60 giorni. Un link scaduto dà «Link scaduto o revocato». Il QR di una copia
+superata, perché l'ufficio ha rigenerato il link o la pesata è passata a un altro cliente, dà «Link
+non trovato.».
 
 ## Mostrare il nome del cliente
 
@@ -175,7 +184,8 @@ nascita.
 Il nome compare solo sul telefono di chi lo ha chiesto, mai sulla TV. Se la scheda del cliente non
 ha la data di nascita, la risposta è «Dati cliente non disponibili»: l'ufficio la aggiunge in
 [Clienti](/manuale/funzioni/clienti-e-pagamenti/clienti/). Ogni sblocco riuscito resta registrato
-nel [Registro attività](/manuale/funzioni/controllo/registro-attivita/).
+nel [Registro attività](/manuale/funzioni/controllo/registro-attivita/#conservazione) per i giorni
+di **Conservazione degli eventi tecnici** (400 di default).
 
 ## L'Area cliente con il PIN
 
@@ -188,10 +198,10 @@ L'**Area cliente** mostra al cliente tutta la sua partita.
 L'area mostra:
 
 - **Partita n. N – campagna AAAA/AA** e i passaggi **Conferito**, **In coda**, **In molitura**,
-  **Pronto**, **Ritirato**, con **Inizio previsto** e **Fine prevista** mentre la partita aspetta
-  o è in molitura;
+  **Pronto**, **Ritirato**, con **Inizio previsto** e **Fine prevista** mentre la partita è in
+  coda;
 - l'**Olio**: **Olio in kg**, **Olio in litri**, **Resa** e la data di fine molitura;
-- le **Pesate** della partita: data e ora, lordo, cassette, tara, netto, provenienza (cultivar,
+- le **Pesate** della partita: data e ora, lordo, cassoni, tara, netto, provenienza (cultivar,
   BIO, DOP/IGP, data di raccolta) e stato;
 - gli **Addebiti**, **Provvisori** o **Definitivi**, con il totale e l'IVA;
 - la **Consegna**: data, **Molenda (olio trattenuto)**, **Olio restituito**, **Importo in
@@ -268,8 +278,11 @@ funzionare. La copia frantoio non cambia il PIN.
 **Il cliente non vede la sua partita sulla TV.** La partita è ancora in coda: la TV mostra solo le
 partite in molitura e pronte. Il cliente vede posizione e tempi dal QR della sua ricevuta.
 
-**«Link scaduto o revocato».** L'olio è stato ritirato da più di 30 giorni, oppure l'ufficio ha
-rigenerato il link. Stampa una nuova copia cliente.
+**«Link scaduto o revocato».** L'olio è stato ritirato da più di 30 giorni, oppure la pesata non è
+entrata in nessuna partita entro 60 giorni. Stampa una nuova copia cliente.
+
+**«Link non trovato.»** Il cliente usa una copia superata: l'ufficio ha rigenerato il link, oppure
+la pesata è passata a un altro cliente. Stampa una nuova copia cliente.
 
 **«Questa pesata non ha ancora un PIN: chiedi la ricevuta all'ufficio.»** Non è mai stata stampata
 una copia cliente, oppure il link è stato rigenerato dopo. Stampa la copia cliente.
@@ -278,10 +291,10 @@ una copia cliente, oppure il link è stato rigenerato dopo. Stampa la copia clie
 l'ultima copia cliente.
 
 **Il PIN giusto non funziona dal link del messaggio «olio pronto».** Ogni PIN vale solo sul link
-della sua pesata. Il messaggio «olio pronto» apre la prima pesata della partita: il PIN stampato
-sulla ricevuta di una pesata successiva lì è sbagliato, e i tentativi falliti contano sulla
-ricevuta della prima pesata. Il cliente inquadri il QR della ricevuta che porta quel PIN: l'area
-cliente mostra comunque tutta la partita.
+della sua pesata. Il messaggio «olio pronto» apre la pesata dell'ultima copia cliente stampata al
+momento dell'invio: il PIN di una ricevuta stampata prima, per un'altra pesata della partita, lì è
+sbagliato, e i tentativi falliti contano su quella pesata. Il cliente inquadri il QR della
+ricevuta che porta il suo PIN: l'area cliente mostra comunque tutta la partita.
 
 **Dal QR della TV il cliente non trova il campo del PIN.** Il QR della TV apre solo la pagina della
 partita. Per l'area cliente il cliente inquadri il QR della sua ricevuta.

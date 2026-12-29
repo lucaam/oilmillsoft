@@ -5,9 +5,9 @@ area: Fatture elettroniche e registratore telematico
 attori: [Ufficio, Amministrazione]
 revisori: [Amministrazione]
 stato: da revisionare
-versione: 1
-aggiornato: 2026-12-28
-codice: 3d385a0
+versione: 3
+aggiornato: 2026-12-29
+codice: 0e683540
 ---
 
 # UC-FIS-01 · Emettere una fattura elettronica
@@ -15,11 +15,11 @@ codice: 3d385a0
 ## In breve
 Il gestionale prepara la fattura elettronica di ciò che il frantoio fattura: partite molite, vendite di sottoprodotti, olio sfuso, righe scritte a mano, autofatture. La fattura nasce come **bozza senza numero**; quando è giusta si genera: prende il numero della serie e il file XML.
 
-Il gestionale **non invia nulla** allo SdI: l'ufficio scarica il file e lo carica a mano sul portale «Fatture e Corrispettivi» o su quello dell'intermediario. Ricevute, scarti, note di credito e copia di cortesia sono in [UC-FIS-03](UC-FIS-03-ricevute-note-credito.md).
+Il gestionale **non invia nulla** allo SdI: l'ufficio scarica il file e lo carica a mano sul portale Fatture e Corrispettivi dell'Agenzia delle Entrate o su quello dell'intermediario. Ricevute, scarti, note di credito e copia di cortesia sono in [UC-FIS-03](UC-FIS-03-ricevute-note-credito.md).
 
 ## Chi lo fa e quando
-- **Ufficio** (anche amministratori e titolare): prepara le bozze, genera, scarica e segna come inviate le fatture.
-- **Amministratori**: fatturano una partita già certificata da un altro documento; cambiano le regole della fatturazione.
+- **Ufficio** (anche amministratori e titolare): prepara le bozze, genera, scarica e segna come inviate le fatture, tranne quelle per conto dei soci.
+- **Amministratori**: fatturano una partita già certificata da un altro documento; cambiano le regole della fatturazione; seguono le fatture per conto dei soci (serie AS); dichiarano da quale numero continua la numerazione del programma usato prima.
 - Tablet della molitura, mulettista e utenti in sola lettura non vedono la pagina «Fatture elettroniche».
 - Fattura immediata entro 12 giorni dall'incasso; fattura differita entro il 15 del mese dopo.
 
@@ -49,10 +49,12 @@ Il gestionale **non invia nulla** allo SdI: l'ufficio scarica il file e lo caric
 | V4 | Una fattura che non viene da un'altra pagina | Origine «Libera»: l'ufficio scrive le righe, con aliquota per riga e, per una differita di beni, il DDT di ogni riga. |
 | V5 | Olio della molenda ceduto da un produttore agricolo esonerato | «Autofattura molenda»: il frantoio emette la fattura al posto del produttore, sempre immediata, nella serie AF ([UC-OLI-02](../olio/UC-OLI-02-molenda.md)). |
 | V6 | Olive o olio comprati da un produttore esonerato | «Autofattura acquisti», nella serie AF ([UC-PRP-05](../conto-proprio/UC-PRP-05-pagare-fornitori.md)). |
-| V7 | Pagamento a un socio della cooperativa | La fattura per conto del socio nasce dal pagamento, nella serie AS ([UC-COO-03](../cooperativa/UC-COO-03-liquidazione.md)). |
-| V8 | Il cliente del banco chiede la fattura | La bozza nasce dal banco e rimanda al documento commerciale ([UC-FIS-02](UC-FIS-02-documento-commerciale-rt.md), [UC-PRO-05](../prodotto/UC-PRO-05-vendita-banco.md)). |
+| V7 | Pagamento a un socio della cooperativa | La fattura per conto del socio nasce dal pagamento, nella serie AS ([UC-COO-03](../cooperativa/UC-COO-03-liquidazione.md)). La vedono solo gli amministratori (R46). |
+| V8 | Il cliente del banco chiede la fattura | La bozza nasce dal banco e rimanda al documento commerciale ([UC-FIS-02](UC-FIS-02-documento-commerciale-rt.md), [UC-PRO-05](../prodotto/UC-PRO-05-vendita-banco.md)). Nell'elenco ha l'origine «Vendita al banco» (R52). |
 | V9 | La partita è già certificata da un altro documento (per esempio importato dal gestionale precedente) | Solo un amministratore può emettere comunque la fattura, scrivendo il «Motivo per emettere comunque la fattura». |
 | V10 | Cliente privato senza codice destinatario né PEC | La fattura va al codice 0000000 e bisogna consegnargli la copia di cortesia ([UC-FIS-03](UC-FIS-03-ricevute-note-credito.md)). |
+| V11 | Nell'anno il frantoio ha già emesso fatture con un altro programma | Prima della prima fattura della serie, un amministratore dichiara l'ultimo numero e la sua data (R48). Oggi nessuna pagina lo offre. |
+| V12 | Cliente estero | La fattura non si genera: si fa con il programma del commercialista o dell'intermediario e si registra in «Documenti fiscali» (R34). |
 
 ## Regole
 | ID | Regola | Tipo |
@@ -63,9 +65,9 @@ Il gestionale **non invia nulla** allo SdI: l'ufficio scarica il file e lo caric
 | R4 | Cambiando il tipo, la serie predefinita segue il nuovo tipo; una serie scelta a mano resta. | Calcolo |
 | R5 | Dal gestionale non si creano né si modificano le serie: si sceglie solo tra quelle attive che numerano quel tipo di documento. | Blocco |
 | R6 | La data della fattura non può essere futura. | Blocco |
-| R7 | In una serie la data non può precedere quella dell'ultima fattura già numerata nello stesso anno: «La data precede quella dell'ultima fattura della serie (…): scegli una data da quel giorno in poi, o un'altra serie.» | Blocco |
+| R7 | In una serie la data non può precedere quella dell'ultima fattura dello stesso anno: l'ultima numerata nel gestionale o, se non ce ne sono ancora, l'ultima dichiarata del programma usato prima (R48). Il messaggio è «La data precede quella dell'ultima fattura della serie (…): scegli una data da quel giorno in poi, o un'altra serie.» | Blocco · cambiata il 29/12/2026 |
 | R8 | La data predefinita della fattura immediata delle partite è il giorno dell'ultimo incasso delle partite; anche la consegna dell'olio della molenda conta come incasso. Senza incassi è il giorno della consegna dell'olio, altrimenti quello della fine della molitura. | Calcolo · scelta provvisoria |
-| R9 | Se l'ultima fattura numerata della serie ha una data più tarda, la data predefinita diventa quella, con l'avviso «Datata come l'ultima fattura della serie…». La causale riporta allora le date degli incassi. | Avviso · scelta provvisoria |
+| R9 | Se l'ultima fattura della serie ha una data più tarda, la data predefinita diventa quella, con l'avviso «Datata come l'ultima fattura della serie…». Vale anche per l'ultima fattura dichiarata del programma usato prima (R48). La causale riporta allora le date degli incassi. | Avviso · scelta provvisoria · cambiata il 29/12/2026 |
 | R10 | La data predefinita si calcola quando si crea la bozza e non si aggiorna da sola: se intanto si genera una fattura della serie con una data più tarda, la bozza si blocca per R7 e la data va corretta a mano. | Blocco |
 | R11 | La data predefinita della fattura differita è il giorno dell'ultima operazione fatturata (partita o DDT), mai dopo oggi. | Calcolo |
 | R12 | Una fattura differita riguarda solo operazioni del mese della sua data: un'operazione di un altro mese blocca la generazione. | Blocco |
@@ -90,7 +92,7 @@ Il gestionale **non invia nulla** allo SdI: l'ufficio scarica il file e lo caric
 | R31 | Se mancano dati del cliente la fattura non si genera: «Dati del cliente incompleti: mancano …». Il CAP ha 5 cifre, la provincia 2 lettere. | Blocco |
 | R32 | Il codice destinatario ha 7 caratteri, lettere maiuscole e cifre. Senza codice si usa la PEC; senza entrambi la fattura va al codice 0000000. | Blocco |
 | R33 | Una partita IVA o un codice fiscale con la cifra di controllo sbagliata dà solo un avviso. | Avviso |
-| R34 | Le fatture a clienti esteri e alla pubblica amministrazione non sono gestite. | Blocco |
+| R34 | Le fatture a clienti esteri e alla pubblica amministrazione non si generano. Per un cliente estero il messaggio indica l'altra strada: «I clienti esteri non sono gestiti qui: registra la fattura come documento esterno in Documenti fiscali.» Per la pubblica amministrazione: «Le fatture alla pubblica amministrazione non sono gestite.» | Blocco · cambiata il 29/12/2026 |
 | R35 | Se mancano dati fiscali del frantoio nessuna fattura si genera: «Mancano dati fiscali del frantoio nelle impostazioni: …». | Blocco |
 | R36 | Sulla bozza righe e cliente si cambiano solo nelle fatture libere; nelle altre le righe vengono dall'origine e si rifanno con «Aggiorna dall'origine». | Blocco |
 | R37 | Una fattura generata non si modifica più: si annulla con una nota di credito, o si corregge e si reinvia dopo uno scarto. | Blocco |
@@ -102,8 +104,13 @@ Il gestionale **non invia nulla** allo SdI: l'ufficio scarica il file e lo caric
 | R43 | Un archivio ZIP contiene al massimo 500 fatture, già generate. | Blocco |
 | R44 | Si emettono solo fatture immediate, fatture differite e note di credito: non le fatture d'acconto. | Blocco |
 | R45 | Per una vendita di sottoprodotti si può scegliere «Fattura differita», ma la generazione si blocca sempre per R13: le righe della vendita non portano il DDT. | Blocco |
-| R46 | Le fatture per conto dei soci (serie AS) le vede tutto l'ufficio nell'elenco delle fatture, anche se libro soci e liquidazioni sono riservati agli amministratori. | Permesso |
-| R47 | Ogni serie riparte da 1 a ogni anno e il gestionale non permette di indicare l'ultimo numero già emesso con un altro programma: la prima fattura della serie nel gestionale è sempre la numero 1 dell'anno. | Calcolo |
+| R46 | Le fatture per conto dei soci (serie AS) le vedono e le gestiscono solo gli amministratori, come libro soci e liquidazioni. Per l'ufficio non esistono: non compaiono nell'elenco, neppure scegliendo nei filtri la serie AS o l'origine «Per conto del socio», che i filtri gli propongono comunque; non sono negli archivi ZIP né tra i «Documenti fiscali», e la loro ricevuta dello SdI non si importa («Nessuna fattura generata con il file …»). Non è un'impostazione. | Permesso · cambiata il 29/12/2026 |
+| R47 | Ogni serie riparte da 1 a ogni anno: senza un numero di partenza (R48) la prima fattura della serie nel gestionale è la numero 1 dell'anno. | Calcolo · cambiata il 29/12/2026 |
+| R48 | Per ogni serie e anno un amministratore può dichiarare l'ultimo numero e la data della fattura emessa con il programma usato prima, con un motivo da 10 a 300 caratteri. La data è di quell'anno e non è futura. Oggi nessuna pagina lo offre. | Permesso |
+| R49 | Con il numero di partenza la prima fattura del gestionale prende il numero successivo: dichiarata la 57, la prima è la 58. | Calcolo |
+| R50 | Il numero di partenza si cambia solo finché la serie non ha fatture numerate in quell'anno; dopo: «La serie ha già fatture emesse nell'anno: il suo punto di partenza non si cambia più.» | Blocco |
+| R51 | Il progressivo del nome dei file per lo SdI un amministratore lo può portare avanti, con un motivo, per proseguire quello del programma usato prima. Non torna mai indietro: «Il progressivo di invio non torna indietro: indicane uno più alto dell'ultimo usato.» Oggi nessuna pagina lo offre. | Blocco |
+| R52 | Nell'elenco e nella scheda la fattura chiesta da una vendita al banco ha l'origine «Vendita al banco», e il filtro «Origine» permette di cercarle. | Registro |
 
 ## Esempio
 **Scorporo** (R24). Partita n. 57 con addebiti chiusi: molitura 312,00 € al 4 %, lavaggio 24,40 € al 22 %.
@@ -118,11 +125,14 @@ Il gestionale **non invia nulla** allo SdI: l'ufficio scarica il file e lo caric
 
 **Bollo** (R28, R29). Una riga libera con natura N2.2 di 77,47 €: nessun bollo. Di 77,48 €: bollo virtuale 2,00 €. Con «Addebita il bollo al cliente» acceso il totale diventa 79,48 €.
 
+**Numero di partenza** (R48, R49, R7). Il frantoio passa al gestionale ad aprile 2027. Con il programma di prima l'ultima fattura immediata è la 57 del 28/3/2027. Prima di generare la prima fattura, un amministratore dichiara per la serie A del 2027 il numero 57 del 28/3/2027. La prima fattura generata è la A/58 e non può avere una data prima del 28/3/2027.
+
 ## Che cosa resta registrato
 - La fattura con tipo, serie, numero, data, cliente, righe, riepilogo IVA, bollo, stato e chi l'ha creata e generata.
 - Il file XML di ogni generazione, con la sua impronta, conservato nel gestionale.
 - Il documento fiscale della fattura, visibile tra i documenti fiscali ([UC-PAG-05](../pagamenti/UC-PAG-05-documenti-fiscali.md)), con le partite e gli incassi collegati.
-- Nel registro attività (pagina «Movimenti»): creazione, modifiche ed eliminazione della bozza, generazione, invio, archivi ZIP scaricati, il motivo di chi emette comunque una fattura già certificata.
+- Nel «Registro attività»: creazione, modifiche ed eliminazione della bozza, generazione, invio, archivi ZIP scaricati, il motivo di chi emette comunque una fattura già certificata.
+- Nel «Registro attività», con il motivo: «Punto di partenza della numerazione delle fatture impostato» (R48) e «Progressivo d'invio allo SdI impostato» (R51).
 
 ## Impostazioni che cambiano il comportamento
 | Impostazione (dove si trova) | Valore iniziale | Effetto |
@@ -153,10 +163,11 @@ Il gestionale **non invia nulla** allo SdI: l'ufficio scarica il file e lo caric
 | D5 | Volete l'avviso di ritardo anche per le fatture di sottoprodotti, sfuso, banco e righe libere? | Amministrazione | Oggi l'avviso c'è solo per le partite (R15, R16). |
 | D6 | Fatturate acconti prima della molitura o del ritiro? | Amministrazione, Titolare | Le fatture d'acconto non si emettono (R44). |
 | D7 | Il bollo di 2 € lo addebitate al cliente o lo paga il frantoio? | Amministrazione | Oggi lo paga il frantoio (R29 spento). |
-| D8 | Avete clienti esteri o enti pubblici a cui fatturare? | Ufficio, Amministrazione | Non sono gestiti (R34). |
+| D8 | Avete clienti esteri o enti pubblici a cui fatturare? Per un cliente estero va bene fare la fattura con il programma del commercialista o dell'intermediario e registrarla poi in «Documenti fiscali»? | Ufficio, Amministrazione | Il gestionale non le genera e per i clienti esteri il messaggio indica questa strada (R34). |
 | D9 | Vi serve l'autofattura mensile (differita) per i produttori esonerati? | Amministrazione | L'impostazione «Autofattura differita mensile» esiste ma non fa nulla. |
-| D10 | L'ufficio deve vedere le fatture emesse per conto dei soci, con nomi e importi delle liquidazioni? | Titolare | Oggi le vede (R46), mentre le liquidazioni dei soci sono solo degli amministratori. |
-| D11 | Quando inizierete a fatturare dal gestionale, avrete già emesso fatture nello stesso anno con un altro programma (per esempio Fatture in Cloud)? Volete continuare la numerazione o usare una serie nuova? | Titolare, Amministrazione | Oggi la numerazione parte sempre da 1 (R47): se l'altro programma ha già emesso fatture nello stesso anno, i numeri si ripeterebbero. |
+| D10 | Il programma ora fa così (R46): le fatture per conto dei soci le vedono solo gli amministratori, e l'ufficio non le trova né tra le fatture né tra i documenti fiscali. Va bene? | Titolare | La modifica ha scelto la soluzione più riservata, la stessa delle liquidazioni dei soci. |
+| D11 | Il programma ora fa così (R48-R51): prima della prima fattura dell'anno, un amministratore dichiara per ogni serie l'ultimo numero e la data del programma usato prima, e può portare avanti il progressivo dei file. Va bene? Avrete già emesso fatture nello stesso anno con un altro programma, per esempio Fatture in Cloud? | Titolare, Amministrazione | Senza il numero di partenza i numeri si ripeterebbero (R47); oggi però nessuna pagina permette di dichiararlo. |
+| D12 | Vi basta che le fatture dei soci seguano chi vede le liquidazioni, o vi serve poterle affidare a qualcuno dell'ufficio senza fargli vedere le liquidazioni? | Titolare | Non c'è un'impostazione separata per queste fatture (R46). |
 
 <!-- tecnico -->
 ## Riferimenti tecnici
@@ -164,10 +175,13 @@ Il gestionale **non invia nulla** allo SdI: l'ufficio scarica il file e lo caric
 - Generazione e invio: `services/einvoicing/issue.py` (`checks`, `generate`, `mark_sent`, `export_zip`, `_term_start`, `deferred_deadline`, `date_before_previous`, `_create_fiscal_document`, `_link`); importi `amounts.py` (`scorporo`, `reprice`, `allocate`, `stamp_duty_base`); parti `parties.py` (`customer_party`, `mill_party`, `channel`, `is_public_administration`: codice di 6 caratteri); schema `tables.schema_for` (`SCHEMA_124_FROM = 2027-01-11`), validazione `schema.py`; adattatore `manual.py` (`manual_xml_v1`), file `IT<IdCodice>_<progressivo base 36>.xml` (`fatturapa.file_name`).
 - Viste: `apps/backend/oilmill/views/einvoicing.py` (`/api/v1/einvoices/…`, `_actions`, `fields_require(ADMINS, "override_reason")`); capability `einvoice.issue` (STAFF), `einvoice.void` (ADMINS), `einvoicing.policy` (ADMINS); UI `einvoice.override` (ADMINS).
 - Serie: `EInvoiceSeries` (migrazioni 0093 A e AF, 0108 D, 0122 AS); solo `GET /einvoices/series/`.
+- Numero di partenza (f86b32a): `services/einvoicing/starts.py` (`series_start`, `set_series_start` riga 67, `last_declared`, `progressive`, `set_progressive`; `REASON_MAX_LENGTH = 300`, `MAX_START_NUMBER`; serie `DDT` per i DDT), `Counter.start_number`, `start_date`, `start_reason`, `start_set_by`, `start_set_at` (migrazione 0148); `numbering.allocate` non scende sotto `start_number` (`services/numbering.py:32`), `drafts.last_of_series` (`drafts.py:1074`) per `date_before_previous` e `default_immediate_date`. Viste `NumberingStartView`, `ProgressiveView` (`views/einvoicing.py:669-702`, `GET/PUT /api/v1/numbering/start/` e `/numbering/progressive/`, `einvoicing.policy` ADMINS, lettura STAFF). Codici 400 `invalid_series`, `invalid_year`, `invalid_number`, `start_date_outside_year`, `invalid_progressive`, `progressive_not_increasing`; 409 `series_in_use`. Audit `einvoice.series_start_set`, `einvoice.progressive_set`. Nessuna UI a 0e683540 (solo i testi degli errori, f998860e).
+- Serie AS (e72d7a4, 9f05bcd): `views/einvoicing.visible(user)` (riga 237) esclude `SOURCE_MEMBER_SETTLEMENT` senza `cooperative.settlement` (ADMINS, `permissions.py:99`) in elenco, dettaglio, azioni, XML, ZIP e ricevute (404 `not_found`, 404 `receipt_einvoice_not_found`, 400 `invalid_id`); `supplier_payment_id` con `fields_require(CAPABILITIES["cooperative.settlement"])`; `drafts.publish` manda `einvoice.updated` solo ai gruppi per utente dei titolari. Documenti fiscali: `views/credits.visible_documents` (riga 594, 5b2488e).
+- Cliente estero (603bf0b): `issue.FOREIGN_CUSTOMER` (`issue.py:47`), errore `foreign_customer_not_supported` in `_parties`, prima dei contatori; UI `einvoicing.codes.foreign_customer_not_supported`.
 - Soglie: `INVOICE_ISSUE_DAYS` 12, `DEFERRED_INVOICE_DAY` 15, `BOLLO_THRESHOLD` 77.47, `BOLLO_AMOUNT` 2.00 (migrazione 0093), `DEFAULT_VAT_RATE` 4; nature con bollo N1, N2.1, N2.2, N4 (0101) e N3.5 (0109), `verified=False`.
 - Policy: `einvoice_adapter`, `bollo_charged_to_customer` (sezione `einvoicing`); `bulk_sale_invoice_mode`, `einvoice_ali_comp`, `self_invoice_deferred` (sezione `own_account`); `price_list_vat_mode` (sezione `credits`).
-- UI: `apps/web-ui/src/pages/EInvoicesPage.jsx`, `features/einvoicing/NewEInvoiceFlyout.jsx`, `EInvoiceFlyout.jsx`, `EInvoicesList.jsx`, `FreeLinesEditor.jsx`, `EInvoicingPolicyPanel.jsx`, `MillEInvoiceDataPanel.jsx`, `CustomerEInvoicePanel.jsx`; etichette `einvoicing.*`.
-- Test: `apps/backend/oilmill/tests/test_einvoicing.py`, `test_einvoicing_fix_round.py` (F-2, F-3), `test_einvoicing_final_review.py`, `test_einvoicing_ui_gaps.py`; E2E `tests/e2e/einvoices.spec.js`.
+- UI: `apps/web-ui/src/pages/EInvoicesPage.jsx`, `features/einvoicing/NewEInvoiceFlyout.jsx`, `EInvoiceFlyout.jsx` (badge dell'origine, riga 399), `EInvoicesList.jsx` (filtro «Origine» da `LIST_SOURCES`, riga 153; pagine con `fetchPage`, 5d26db0c), `FreeLinesEditor.jsx`, `EInvoicingPolicyPanel.jsx`, `MillEInvoiceDataPanel.jsx`, `CustomerEInvoicePanel.jsx`; `einvoicingApi.js` (`MEMBER_SOURCES`, `RETAIL_SOURCES`, `LIST_SOURCES` righe 57-60, 48dab3de); etichette `einvoicing.*` (`einvoicing.sources.retail_sale` «Vendita al banco»).
+- Test: `apps/backend/oilmill/tests/test_einvoicing.py`, `test_einvoicing_fix_round.py` (F-2, F-3), `test_einvoicing.py`, `test_einvoicing_ui_gaps.py`, `test_numbering_start.py`; E2E `tests/e2e/einvoices.spec.js`.
 - Specifiche: `docs/specs/parere-ondata-g.md` §3 (WG-F); scelte provvisorie 1, 18, 19 in `docs/piano-ripresa.md` §4; punto aperto «data di default» in §6. Domande per il commercialista (piano §7): data della TD01 (Circ. 14/E/2019), serie D, acconti TD02, bollo N3.5, aliquote dei servizi.
 
 ## Differenze trovate
@@ -178,7 +192,8 @@ Il gestionale **non invia nulla** allo SdI: l'ufficio scarica il file e lo caric
 | X3 | R16 | `_term_start` usa la data della fattura quando non ci sono partite (e per ogni `self_invoice`): `invoice_late` non scatta per sottoprodotti, sfuso, banco, libere e autofattura molenda datate al giorno della generazione, anche se la vendita è di mesi prima. | Usare la data della vendita o della consegna come effettuazione; da decidere con D5. |
 | X4 | Impostazioni | `self_invoice_deferred` è nella sezione `own_account` e nella UI, ma nessun servizio lo legge; `create` rifiuta una autofattura che non sia TD01. | Toglierlo dalla UI o implementarlo; da decidere con D9. |
 | X5 | R10 | La data predefinita non si ricalcola (né con `refresh` né alla generazione): punto aperto di `piano-ripresa` §6. | Ricalcolarla alla generazione se è ancora quella predefinita. |
-| X6 | V8 | La fonte `retail_sale` non ha l'etichetta in `einvoicing.sources` (il badge mostra «retail_sale») e manca dal filtro «Origine» (`LIST_SOURCES`). | Aggiungere chiave it/en e la fonte al filtro. |
-| X7 | R46 | `EInvoicesView` e il dettaglio (`views/einvoicing.py`, `capability("einvoice.issue", read=STAFF)`, `_queryset` senza filtri) servono anche le fatture `member_settlement` della serie AS all'ufficio, mentre `cooperative.members` e `cooperative.settlement` sono ADMINS (WH-C ha già ristretto i pagamenti dei soci con `has_capability`). | Filtrare la fonte `member_settlement` per chi non ha `cooperative.settlement`; da decidere con D10. |
-| X8 | R38 | `services/einvoicing/schema.py` valida a mano la parte dello schema FPR12 che il pacchetto scrive: gli XSD ufficiali non sono inclusi (diritti del sito) e il test che li usa (`test_the_generated_file_passes_the_official_xsd` in `tests/test_einvoice_migrations.py`, non `tests/test_einvoice_xsd.py` come dice la docstring) si salta senza `OILMILL_FATTURAPA_XSD_DIR`, e prova solo la 1.2.3. | Eseguire quel test con gli XSD ufficiali, anche 1.2.4, prima del rilascio e a ogni cambio di versione. |
-| X9 | R47, D11 | `numbering.allocate(series_key(...), floor=...)` (`services/einvoicing/issue.py:690`) prende il minimo solo dalle fatture del gestionale; `CounterAdmin` (`admin.py:78`) è in sola lettura e non c'è un'API per il numero di partenza. Al passaggio a metà anno da un altro programma i numeri si ripetono. Lo stesso vale per il progressivo dei file (`issue.py:521`). | Numero di partenza per serie e anno, solo ADMINS, con motivo, audit e solo prima del primo documento (parere di rilascio §7), oppure una serie nuova: da decidere con D11. |
+| X6 | V8 | La fonte `retail_sale` non ha l'etichetta in `einvoicing.sources` (il badge mostra «retail_sale») e manca dal filtro «Origine» (`LIST_SOURCES`). **Risolta in 48dab3de il 29/12/2026**: chiave it/en «Vendita al banco» e `RETAIL_SOURCES` nel filtro (`einvoicingApi.js:58-60`; R52). | Aggiungere chiave it/en e la fonte al filtro. |
+| X7 | R46 | `EInvoicesView` e il dettaglio (`views/einvoicing.py`, `capability("einvoice.issue", read=STAFF)`, `_queryset` senza filtri) servono anche le fatture `member_settlement` della serie AS all'ufficio, mentre `cooperative.members` e `cooperative.settlement` sono ADMINS (WH-C ha già ristretto i pagamenti dei soci con `has_capability`). **Risolta in e72d7a4 e 9f05bcd il 29/12/2026** (i documenti fiscali in 5b2488e): R46. Scarto rispetto al parere di rilascio (PR 9): non c'è la politica `member_invoice_roles`, vale `cooperative.settlement`; da confermare con D10 e D12. | Filtrare la fonte `member_settlement` per chi non ha `cooperative.settlement`; da decidere con D10. |
+| X8 | R38 | `services/einvoicing/schema.py` valida a mano la parte dello schema FPR12 che il pacchetto scrive: gli XSD ufficiali non sono inclusi (diritti del sito) e il test che li usa (`test_the_generated_file_passes_the_official_xsd` in `tests/test_einvoice_migrations.py`, non `tests/test_einvoice_xsd.py` come dice la docstring) si salta senza `OILMILL_FATTURAPA_XSD_DIR`, e prova solo la 1.2.3. A 0e683540 la docstring con il nome sbagliato non c'è più (ce4aa596); il resto è invariato. | Eseguire quel test con gli XSD ufficiali, anche 1.2.4, prima del rilascio e a ogni cambio di versione. |
+| X9 | R47, D11 | `numbering.allocate(series_key(...), floor=...)` (`services/einvoicing/issue.py:690`) prende il minimo solo dalle fatture del gestionale; `CounterAdmin` (`admin.py:78`) è in sola lettura e non c'è un'API per il numero di partenza. Al passaggio a metà anno da un altro programma i numeri si ripetono. Lo stesso vale per il progressivo dei file (`issue.py:521`). **In parte risolta in f86b32a il 29/12/2026**: numero e data di partenza per serie e anno, solo ADMINS, con motivo e audit, solo prima del primo documento (R48-R50, `services/einvoicing/starts.py:67`, `services/numbering.py:32`); il progressivo dei file solo in avanti (R51). Resta che nessuna pagina li offre: esistono solo `PUT /api/v1/numbering/start/` e `/numbering/progressive/`. Da confermare con D11. | Numero di partenza per serie e anno, solo ADMINS, con motivo, audit e solo prima del primo documento (parere di rilascio §7), oppure una serie nuova: da decidere con D11. |
+| X10 | R46 | Dopo e72d7a44 il filtro «Origine» offre a tutti «Per conto del socio» (`MEMBER_SOURCES` in `LIST_SOURCES`, `apps/web-ui/src/features/einvoicing/einvoicingApi.js:60`, usato in `EInvoicesList.jsx:153`) e il filtro della serie offre la AS (`SeriesView`, `views/einvoicing.py:539-550`, non filtra per `cooperative.settlement`): per l'ufficio danno sempre un elenco vuoto. | Togliere origine e serie dei soci dai filtri di chi non ha `cooperative.settlement`. |

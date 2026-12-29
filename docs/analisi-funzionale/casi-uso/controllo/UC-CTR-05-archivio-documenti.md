@@ -5,9 +5,9 @@ area: Controllo e regole
 attori: [Amministrazione, Ufficio, Titolare]
 revisori: [Amministrazione]
 stato: da revisionare
-versione: 1
-aggiornato: 2026-12-28
-codice: 3d385a0
+versione: 2
+aggiornato: 2026-12-29
+codice: 0e683540
 ---
 
 # UC-CTR-05 · Archivio dei documenti
@@ -34,7 +34,7 @@ Tutti questi file finiscono in un **archivio protetto** unico: accetta solo alcu
 |---|---|---|
 | «Qualità», analisi | Rapporto di prova del laboratorio | PDF, firmato (P7M), PNG, JPEG, XML |
 | «Fatture elettroniche» | Ricevute del Sistema di Interscambio; l'XML delle fatture lo crea il gestionale | XML, firmato (P7M) |
-| «Sottoprodotti», sansa e acque di vegetazione | Formulario dei rifiuti, verbale d'inventario | PDF, PNG, JPEG, XML |
+| «Sottoprodotti», sansa e acque di vegetazione | Formulario dei rifiuti, verbale d'inventario | PDF, PNG, JPEG, XML (formulario); PDF, PNG, JPEG (verbale) |
 | «Sottoprodotti», spandimento | Relazione tecnica | PDF, firmato (P7M) |
 | «HACCP» | Allegati delle registrazioni, documenti di conformità, attestati di formazione | tutti i tipi di R2 |
 | «Acquisti» | Contratti firmati; fatture e documenti dei fornitori | PDF, PNG, JPEG (contratti); PDF, XML, PNG, JPEG (documenti) |
@@ -60,24 +60,25 @@ Tutti questi file finiscono in un **archivio protetto** unico: accetta solo alcu
 | R7 | Per il logo biologico si accettano solo PNG e JPEG: «Il logo è un'immagine PNG o JPEG.» | Blocco |
 | R8 | Il tipo con cui il file viene conservato e riscaricato è quello della sua estensione, non quello dichiarato dal computer che lo carica. | Calcolo |
 | R9 | Un file conservato non si modifica e non si cancella: per correggerlo se ne carica un altro. Neanche annullando un documento il file sparisce. | Blocco |
-| R10 | Nessun file si cancella da solo. Gli anni di conservazione delle impostazioni (rapporti di prova, fatture, HACCP) sono indicativi: allo scadere non succede nulla. | Automatico · configurabile |
+| R10 | Nessun file si cancella da solo. Gli anni di conservazione delle impostazioni (rapporti di prova, fatture, HACCP) sono un minimo: allo scadere non si cancella nulla. Per l'HACCP la pagina delle regole conta quanto è oltre il periodo; per i rapporti di prova il sistema fa lo stesso conteggio, ma oggi nessuna pagina lo mostra. | Automatico · configurabile · cambiata il 29/12/2026 |
 | R11 | Scaricano i file ufficio, amministratori e titolare; gli attestati di formazione HACCP e i documenti dei soci solo amministratori e titolare. Tablet, mulettista e sola lettura mai. | Permesso |
 | R12 | Un file caricato si scarica sempre sul computer: non si apre mai in una scheda del gestionale, perché un file confezionato male potrebbe agire dentro il gestionale con l'utente collegato. | Blocco |
 | R13 | Il browser non tiene copie del file scaricato nella sua memoria temporanea. | Automatico |
 | R14 | Ogni caricamento e ogni download restano nel registro attività («File archiviato (archivio protetto)», «File scaricato (archivio protetto)») con chi, quando e il tipo di documento, senza il nome del file, che può contenere il nome di una persona. | Registro |
 | R15 | Per ogni file il sistema calcola un'impronta digitale che ne prova l'integrità: due file con la stessa impronta sono identici. | Calcolo |
 | R16 | La conservazione a norma delle fatture elettroniche non la fa il gestionale: la fanno l'intermediario o l'Agenzia delle Entrate. | Permesso |
+| R17 | Le voci «File archiviato (archivio protetto)» e «File scaricato (archivio protetto)» non si cancellano mai: la cancellazione notturna del registro tocca solo le voci tecniche ([UC-CTR-03](UC-CTR-03-registro-attivita.md) R17, R18). | Registro · cambiata il 29/12/2026 |
 
 ## Che cosa resta registrato
 - Ogni file con tipo di documento, nome ripulito, dimensione, impronta, data e chi l'ha caricato.
-- Nel registro attività: caricamenti e download, che però si cancellano dopo 30 giorni come tutto il registro (vedi [UC-CTR-03](UC-CTR-03-registro-attivita.md)); i file restano.
+- Nel registro attività: caricamenti e download, per sempre, come i file (R17).
 
 ## Impostazioni che cambiano il comportamento
 | Impostazione (dove si trova) | Valore iniziale | Effetto |
 |---|---|---|
-| «Anni di conservazione» dei rapporti di prova (Regole amministrative › Qualità) | 5 anni dalla fine della campagna | Solo indicativo (R10). |
+| «Anni di conservazione» dei rapporti di prova (Regole amministrative › Qualità) | 5 anni dalla fine della campagna | Un minimo: il sistema conta i documenti oltre il periodo, nulla si cancella (R10). |
 | «Anni di conservazione dei file» delle fatture elettroniche (Regole amministrative › Fatturazione elettronica) | 10 anni | Mostrato nella fattura («File conservati per 10 anni, fino al …»); nulla si cancella (R10). |
-| «Conservazione dei registri (anni)» (Regole amministrative › HACCP) | 5 anni | Solo indicativo: «nulla si cancella da solo» (R10). |
+| «Conservazione dei registri (anni)» (Regole amministrative › HACCP) | 5 anni | «Un minimo: nulla si cancella da solo.»; il riquadro «Conservazione» conta quanto è oltre il periodo (R10). |
 
 ## Casi d'uso collegati
 - [UC-QUA-01 · Campioni, analisi e classificazione dell'olio](../qualita/UC-QUA-01-analisi-classificazione.md): i rapporti di prova.
@@ -100,8 +101,9 @@ Tutti questi file finiscono in un **archivio protetto** unico: accetta solo alcu
 - Modello: `ProtectedFile` (`content` binario nel database, mai sotto `MEDIA_ROOT`; `KIND_CHOICES`: `quality_certificate`, `einvoice_xml`, `sdi_receipt`, `technical_report`, `fir`, `inventory_report`, `haccp_attachment`, `compliance_document`, `contract`, `member_document`, `purchase_document`, `label_asset`, `other`; `sha256`, `size_bytes`; `PROTECT` dalle righe che lo citano).
 - Download: `views/archive.py` (`file_response`: `Content-Disposition: attachment`, `Cache-Control: no-store`, `Pragma: no-cache`, `X-Content-Type-Options: nosniff`; `ProtectedFileView` STAFF). Sottoclassi: `views/quality.AnalysisCertificateView`, `views/einvoicing.EInvoiceXmlView`, `TransmissionXmlView`, `ReceiptFileView`, `views/spreading.NoticeReportView`, `views/pomace.MovementFirView`, `InventoryReportView`, `WaterFirView`, `views/haccp.EntryAttachmentView`, `DocumentFileView`, `TrainingFileView` (`haccp.training`, ADMINS), `views/purchases.ContractFileView`, `DocumentFileView`, `views/cooperative.MemberDocumentView` (`cooperative.members`, ADMINS), `views/labels.ArticleLogoView`.
 - Chiamate a `archive.store`: `services/quality.py`, `services/einvoicing/issue.py`, `services/pomace.store_file`, `services/haccp.py`, `services/purchases.py`, `services/cooperative.py`, `services/labels.py` (`LOGO_EXTENSIONS`).
-- UI: `apps/web-ui/src/lib/download.js` (`downloadApiFile`, `saveBlob` con `application/octet-stream`), `lib/print.js` (`openPdf` solo per `application/pdf` generati dal servizio); filtri `accept` degli `EuiFilePicker` nelle feature.
-- Conservazione: `AdminPolicy.quality_document_retention_years=5`, `einvoice_retention_years=10`, `haccp_retention_years=5` (vincolo ≥ 1), nessun codice li usa per cancellare.
+- UI: `apps/web-ui/src/lib/download.js` (`downloadApiFile`, `saveBlob` con `application/octet-stream`), `lib/print.js` (`openPdf` solo per `application/pdf` generati dal servizio); filtri `accept` dei `FileInput` e `FileButton` di Mantine nelle feature.
+- Conservazione: `AdminPolicy.quality_document_retention_years=5`, `einvoice_retention_years=10`, `haccp_retention_years=5` (vincolo ≥ 1), nessun codice li usa per cancellare. Conteggi senza cancellazione: `haccp.retention_report` (UI in `HaccpPolicyPanel.jsx`), `quality.retention_report` (92c0335, `GET /api/v1/quality/retention/`, ADMINS, senza UI); data mostrata nella fattura: `einvoicing.issue.retention_until`.
+- Registro: `archive.stored` e `archive.downloaded` non sono in `audit_retention.TECHNICAL_EVENT_TYPES` (`audit_retention.py:15-28`, commit ce8cc93): `retention_class=regulatory`, mai cancellati da `purge_expired_audit_events`.
 - Test: `apps/backend/oilmill/tests/test_archive.py`.
 - Specifica: `docs/specs/parere-ondata-g.md` G0-8 (§0), §3.5 (conservazione delle fatture), §4 (HACCP). I termini di conservazione sono domande per commercialista e consulente HACCP (piano-ripresa §7).
 
@@ -109,5 +111,5 @@ Tutti questi file finiscono in un **archivio protetto** unico: accetta solo alcu
 | ID | Dove | Differenza | Proposta |
 |---|---|---|---|
 | X1 | R6 | Il servizio accetta le 9 estensioni in ogni punto (`archive.store` non riceve i tipi ammessi del chiamante); solo i loghi hanno un controllo proprio. I filtri `accept` della UI sono più stretti ma si aggirano. | Passare a `store` l'elenco dei tipi ammessi per ogni tipo di documento. |
-| X2 | R10, D3 | Le politiche `*_retention_years` si impostano ma nessun codice le usa: il testo «Anni di conservazione» fa pensare a una cancellazione che non avviene. | Chiarire nei testi che sono un minimo, o realizzare una proposta di scarto, secondo D3. |
-| X3 | R14 | Gli eventi `archive.stored` e `archive.downloaded` cadono con la pulizia del registro dopo 30 giorni (UC-CTR-03 X1): chi ha scaricato un documento con dati personali non si sa più. | Vedi UC-CTR-03 X1. |
+| X2 | R10, D3 | Le politiche `*_retention_years` si impostano ma nessun codice le usa: il testo «Anni di conservazione» fa pensare a una cancellazione che non avviene. **In parte risolta in 92c0335 il 29/12/2026**: i rapporti di prova hanno il loro rapporto di conservazione, solo conteggi, come l'HACCP; l'impostazione resta (R10). Resta che nessuna pagina mostra il conteggio della qualità, e che l'etichetta «Anni di conservazione» della qualità non dice che è un minimo. | Chiarire nei testi che sono un minimo, o realizzare una proposta di scarto, secondo D3. |
+| X3 | R14 | Gli eventi `archive.stored` e `archive.downloaded` cadono con la pulizia del registro dopo 30 giorni (UC-CTR-03 X1): chi ha scaricato un documento con dati personali non si sa più. **Risolta in ce8cc93 il 29/12/2026**: i due eventi non sono tecnici (`audit_retention.py:15-28`), quindi sono da conservare e la pulizia notturna non li tocca (R17). | Vedi UC-CTR-03 X1. |

@@ -479,7 +479,7 @@ def test_the_stored_enqueue_has_ids_numbers_and_kg_only(tablet):
     key = _key()
     assert _send(tablet, "post", "/api/v1/queue-tickets/enqueue-weighings/", {"customer_id": customer.id}, key=key).status_code == 201
     stored = IdempotencyKey.objects.get(key=key).response_body
-    assert set(stored) == {"id", "queue_ticket_id", "queue_number", "status", "olives_kg", "weighing_ids", "event_id"}
+    assert set(stored) == {"id", "queue_ticket_id", "queue_number", "status", "olives_kg", "weighing_ids", "event_id", "attached"}
 
 
 # --- concurrency ------------------------------------------------------------------------------------

@@ -46,7 +46,7 @@ La pagina è del personale d'ufficio. **Tablet**, **Mulettista** e **Visualizzat
 |---|---|---|---|
 | Vedere tutte le schede | sì | sì | sì |
 | Scegliere il conto di una pesata, gestire assunzioni e partite conto proprio | sì | sì | sì |
-| Valorizzare un'assunzione | sì | sì | sì |
+| Valorizzare un'assunzione (solo un **Acquisto**) | sì | sì | sì |
 | Approvare il prezzo di un'assunzione, revocare l'approvazione | sì | sì | no |
 | Creare e modificare contratti e prezzi, allegare la copia firmata, annullare un contratto | sì | sì | no (solo lettura) |
 | Registrare acquisti e vendite di sfuso, emettere il DDT di una vendita | sì | sì | sì |
@@ -84,7 +84,7 @@ Le regole stanno in **Regole amministrative**, scheda **Conto proprio**: la pagi
 | **Olive deperibili** | **Sì** | **Sì**: le olive si pagano entro 30 giorni; **No**: entro 60. Da verificare con il consulente |
 | **Vendita di olio in attesa di classificazione** | **Blocco** | Unico valore: l'olio in attesa di classificazione non si pone in commercio (guida SIAN v6 p. 56) |
 | **Fattura della vendita di sfuso** | **Chiedi** | Il tipo di fattura suggerito dopo una vendita: **Chiedi** ogni volta, **Fattura immediata (TD01)** entro 12 giorni, **Fattura differita (TD24)** con i DDT del mese |
-| **Autofattura differita mensile** | **No** | Da verificare con il commercialista. Oggi non cambia nulla: l'autofattura differita non è ancora disponibile |
+| **Autofattura differita mensile** | **No** | Fisso su **No**: il campo non si cambia e dice «Non ancora disponibile.». Da verificare con il commercialista quando arriverà |
 | **ALI-COMP nelle fatture** | **No** | Per il frantoio in regime speciale agricolo: le righe della fattura riportano "ALI-COMP" con la percentuale di compensazione (Guida alla fattura elettronica dell'Agenzia delle Entrate, pp. 41-42). Da verificare |
 | **Avviso di scadenza (giorni prima)** | 5 | Da 1 a 60 giorni: quanto prima della scadenza un pagamento al fornitore diventa "in scadenza" |
 | **Chi storna un pagamento a un fornitore** | **Amministratori** | Oppure **Ufficio e amministratori** |

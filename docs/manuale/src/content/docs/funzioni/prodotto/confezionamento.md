@@ -14,11 +14,11 @@ restituisci le confezioni. La usa il personale d'ufficio. Dal menu, in **Cantina
 
 Il percorso di una richiesta:
 
-1. La **richiesta**: formati e quantità che il cliente vuole. Non muove olio.
-2. Il **confezionamento** (TL): scarichi i kg di sfuso dalla botte del cliente e registri le
+1. La richiesta: formati e quantità che il cliente vuole. Non muove olio.
+2. Il confezionamento (TL): scarichi i kg di sfuso dalla botte del cliente e registri le
    confezioni ottenute. Il programma assegna un lotto unico.
-3. Il **DDT**: restituisci al cliente le confezioni del lotto, tutte o in più volte.
-4. La **chiusura**: quando ogni lotto è stato restituito per intero, la richiesta si chiude.
+3. Il DDT: restituisci al cliente le confezioni del lotto, tutte o in più volte.
+4. La chiusura: quando ogni lotto è stato restituito per intero, la richiesta si chiude.
 
 La pagina ha tre schede: **Richieste**, **DDT** e **Formati**. Le operazioni che scrivono dati
 richiedono la connessione al server (vedi [Lavorare senza rete](/manuale/per-iniziare/senza-rete/)).
@@ -106,11 +106,14 @@ confezioni davvero ottenute.
    registro SIAN ha per l'olio del cliente in quella botte e la scrive sotto il campo, per esempio
    "Nel registro SIAN: Olio di oliva vergine". Se il cliente ha più categorie nella botte propone
    quella con più kg. Se il registro non risponde, o se l'olio è lampante, propone **Olio extra
-   vergine di oliva**. Cambiala se l'olio confezionato è un altro.
+   vergine di oliva**: **Olio di oliva lampante (non confezionabile)** compare nell'elenco ma non si
+   sceglie. Cambiala se l'olio confezionato è un altro: la categoria che scegli tu resta anche se
+   poi cambi botte, e il lotto nasce con quella.
 8. Controlla **Origine dell'olio**: il programma propone l'origine predefinita delle regole del
-   registro SIAN, di solito 1 - Italia. Scegline un'altra se l'olio ha un'origine diversa. Per una
-   botte di olio DOP/IGP il campo non c'è: l'origine la assegna il programma (vedi
-   [Biologico e DOP/IGP](#biologico-e-dopigp)).
+   registro SIAN, di solito 1 - Italia, e la mostra così com'è anche quando è un'origine DOP/IGP,
+   per esempio "13 - atto a divenire DOP/IGP (Italia)". Scegline un'altra se l'olio ha un'origine
+   diversa. Per una botte di olio DOP/IGP il campo non c'è: l'origine la assegna il programma
+   (vedi [Biologico e DOP/IGP](#biologico-e-dopigp)).
 9. Lascia acceso **Confezioni etichettate (TL)** se hai messo l'etichetta con il lotto su ogni
    confezione. Spegnilo se le confezioni restano senza etichetta (TL1).
 10. Compila **Da consumarsi preferibilmente entro**: il modulo lo lascia vuoto, ma senza il lotto non
@@ -124,7 +127,7 @@ anche "Stampa il cartello del lotto dalla richiesta.". Il programma:
 - scarica i kg dalla giacenza del cliente in quella botte (nel conto deposito il movimento è
   **Scarico per confezionamento**, con il lotto come riferimento);
 - prepara la bozza del TL (o del TL1) nel [Registro SIAN](/manuale/funzioni/sian/registro/);
-- mostra il lotto nella richiesta, con le confezioni **da restituire** per formato.
+- mostra il lotto nella richiesta, con le confezioni da restituire per formato.
 
 Esempio: 137,40 kg scaricati, 30 latte da 5 L. Litri ottenuti 150,00 L, densità 0,9160.
 
@@ -138,7 +141,8 @@ giorno.
 Un lotto registrato senza etichetta (TL1) ha il pulsante **Etichettato il…** finché ci sono
 confezioni del lotto ancora in frantoio.
 
-1. Apri la richiesta e, sul lotto, premi **Etichettato il…**.
+1. Apri la richiesta e, sul lotto, premi **Etichettato il…**. Si apre **Etichettatura del lotto
+   … (TL2)**.
 2. In **Data dell'etichettatura** lascia oggi o indica il giorno. Non può essere futura né
    precedere il confezionamento. Oltre il termine di registrazione SIAN scrivi anche il **Motivo del
    ritardo**.
@@ -225,7 +229,7 @@ salvato: per una copia rifai la stampa.
 La ristampa è identica all'originale: mittente, destinatario e righe sono quelli del giorno di
 emissione, anche se nel frattempo è cambiato l'indirizzo del cliente.
 
-La scheda **DDT** elenca tutti i DDT del frantoio, con una sola numerazione per anno: le
+La scheda **DDT** elenca tutti i DDT del frantoio, con una sola numerazione per anno (se arrivi da un altro programma, la numerazione riprende dall'ultimo DDT che indichi: vedi [L'ultimo documento di una serie](/manuale/funzioni/vendite/fatture-elettroniche/#lultimo-documento-di-una-serie)): le
 restituzioni di olio di questa pagina, le uscite di sansa della pagina
 [Sansa e acque di vegetazione](/manuale/funzioni/sottoprodotti/sansa-e-acque/) e le vendite di
 olio confezionato del frantoio della pagina
@@ -390,8 +394,9 @@ partita IVA nessun DDT si emette.
 - L'origine di un lotto DOP/IGP è 13, "atto a divenire DOP/IGP", con la denominazione; diventa
   12, "DOP/IGP", se l'olio della botte è già certificato. Gli altri lotti hanno l'origine scelta in
   **Origine dell'olio**, che parte dall'origine di default delle regole del registro SIAN (1,
-  Italia). Le origini 12, 13 e 14 sono solo dei lotti DOP/IGP: il modulo non le offre per gli altri
-  lotti.
+  Italia). Le origini 12, 13 e 14 sono dei lotti DOP/IGP: per gli altri lotti il modulo non le offre,
+  tranne quella che è il default delle regole. Se lasci il default, il lotto nasce con
+  quell'origine.
 - Si può confezionare olio DOP "atto a divenire", mentre la guida SIAN (p. 107) ammette solo
   l'olio certificato: è una decisione del titolare, ancora aperta. L'olio certificato travasato
   in un'altra botte perde la certificazione.
@@ -442,6 +447,12 @@ partita IVA nessun DDT si emette.
 - La numerazione è per anno, sulla data del DDT. Date e numeri restano in ordine: un DDT non
   può avere una data precedente al DDT precedente dello stesso anno ("Il DDT n. 11 è del
   20/11/2026: la data non può precederlo.").
+- Se nell'anno hai già emesso DDT con un altro programma, la numerazione può riprendere dal suo
+  ultimo numero, che un amministratore indica prima del primo DDT dell'anno (vedi
+  [L'ultimo documento di una serie](/manuale/funzioni/vendite/fatture-elettroniche/#lultimo-documento-di-una-serie));
+  poi non si cambia più. Il primo DDT riceve il numero successivo. Del DDT
+  dell'altro programma conta solo il numero: la data del primo DDT non si confronta con la sua,
+  quindi controllala tu.
 - La data non è futura, non precede il confezionamento dei lotti né il ritiro dello sfuso.
   Una data passata chiede un motivo e dà l'avviso "DDT con data passata".
 - Tutte le righe sono del cliente del DDT. Le confezioni non superano quelle ancora da

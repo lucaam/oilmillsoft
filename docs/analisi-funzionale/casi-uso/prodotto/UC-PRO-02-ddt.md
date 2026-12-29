@@ -5,9 +5,9 @@ area: Confezionamento, etichette e vendita
 attori: [Ufficio, Amministrazione]
 revisori: [Amministrazione, Ufficio, Titolare]
 stato: da revisionare
-versione: 1
-aggiornato: 2026-12-28
-codice: 3d385a0
+versione: 3
+aggiornato: 2026-12-29
+codice: 0e683540
 ---
 
 # UC-PRO-02 · Emettere un DDT
@@ -19,7 +19,7 @@ Un DDT emesso non si modifica: se è sbagliato si annulla e se ne emette un altr
 
 ## Chi lo fa e quando
 - **Ufficio** (anche amministratori e titolare): emette e stampa i DDT, quando il cliente ritira o quando la merce parte.
-- **Amministrazione**: annulla un DDT sbagliato.
+- **Amministrazione**: annulla un DDT sbagliato; dichiara da quale numero continuano i DDT dell'anno emessi prima del gestionale.
 
 ## Prima di iniziare
 - Nelle Impostazioni ci sono ragione sociale, sede legale e partita IVA del frantoio ([UC-ACC-04](../accesso/UC-ACC-04-dati-frantoio.md)).
@@ -65,7 +65,7 @@ Un DDT emesso non si modifica: se è sbagliato si annulla e se ne emette un altr
 | R15 | Il trasporto è a cura del «Destinatario (ritira il cliente)» se non si cambia; con «Vettore» il nome del vettore è obbligatorio, al massimo 120 caratteri. | Blocco |
 | R16 | Il «Numero di colli» è facoltativo; se c'è è un intero maggiore di zero. | Blocco |
 | R17 | Le note oltre 1000 caratteri vengono tagliate senza avviso. | Automatico |
-| R18 | Senza ragione sociale, sede legale o partita IVA del frantoio il DDT non si emette: «Mancano i dati del frantoio (…): completali nelle Impostazioni.» | Blocco |
+| R18 | Senza ragione sociale, sede legale o partita IVA del frantoio il DDT non si emette: «Mancano i dati del frantoio (…): li completa un amministratore nelle Impostazioni.» | Blocco · cambiata il 29/12/2026 |
 | R19 | I dati del frantoio nelle Impostazioni li vedono e li cambiano solo gli amministratori. | Permesso |
 | R20 | Un cliente senza nominativo non riceve DDT: «Il cliente non ha un nominativo.» | Blocco |
 | R21 | Un cliente senza indirizzo riceve il DDT con l'indirizzo vuoto, e l'avviso «Il cliente non ha un indirizzo: il DDT lo riporta vuoto.» | Avviso |
@@ -88,7 +88,9 @@ Un DDT emesso non si modifica: se è sbagliato si annulla e se ne emette un altr
 | R38 | Il DDT di vendita del confezionato contiene solo lotti del frantoio, etichettati, entro la giacenza del magazzino; causale «Vendita olio confezionato», destinatario «Destinatario (acquirente)». | Blocco |
 | R39 | Nel DDT di vendita il sistema non controlla la categoria: un lotto del frantoio «in attesa di classificazione» si vende. | Automatico |
 | R40 | Emettono e stampano i DDT ufficio e amministratori; tablet della molitura, mulettista e sola lettura no. | Permesso |
-| R41 | Non si può indicare l'ultimo numero di DDT già emesso con un altro programma: il primo DDT dell'anno nel gestionale è sempre il numero 1. | Calcolo |
+| R41 | Senza un numero di partenza (R42) il primo DDT dell'anno nel gestionale è il numero 1. Con il numero di partenza prende il successivo: dichiarato l'11, il primo è il 12/2027. | Calcolo · cambiata il 29/12/2026 |
+| R42 | Il numero di partenza dei DDT di un anno, cioè l'ultimo numero e la sua data emessi con un altro programma o a mano, lo dichiara solo un amministratore, con un motivo da 10 a 300 caratteri. Si cambia solo finché quell'anno non ha DDT nel gestionale. Oggi nessuna pagina lo offre. | Permesso |
+| R43 | La data dichiarata con il numero di partenza non entra nel controllo di R12: il primo DDT del gestionale può avere una data precedente a quella dell'ultimo DDT emesso prima. | Automatico |
 
 ## Esempio
 Il DDT 11/2026 è del 20/11. Il 21/11 l'ufficio restituisce al cliente n. 123 20 latte da 5 L del lotto L26-0007: litri 20 × 5 = 100,00, numero 12/2026. Restano 10 latte (50,00 L) da restituire. Se l'ufficio provasse a datare il DDT 12 al 19/11, il sistema rifiuterebbe: «Il DDT n. 11 è del 20/11/2026: la data non può precederlo.»
@@ -97,7 +99,8 @@ Il DDT 11/2026 è del 20/11. Il 21/11 l'ufficio restituisce al cliente n. 123 20
 - Il DDT con numero, anno, data, tipo, cliente, causale, trasporto, colli, note, righe, stato e numero di stampe.
 - La fotografia delle parti e delle righe al momento dell'emissione, e l'eventuale motivo della data passata.
 - Nel registro SIAN la bozza del T9 di ogni lotto restituito e il documento del ritiro di sfuso (T6).
-- Nel registro attività (pagina «Movimenti»): emissione, ogni stampa, annullamento con il motivo e le richieste riaperte.
+- Nel «Registro attività»: emissione, ogni stampa, annullamento con il motivo e le richieste riaperte.
+- Nel «Registro attività» la dichiarazione del numero di partenza (R42), con il motivo, compare come «Punto di partenza della numerazione delle fatture impostato», anche per i DDT.
 
 ## Impostazioni che cambiano il comportamento
 | Impostazione (dove si trova) | Valore iniziale | Effetto |
@@ -120,14 +123,16 @@ Il DDT 11/2026 è del 20/11. Il 21/11 l'ufficio restituisce al cliente n. 123 20
 | D3 | Volete un DDT anche quando l'olio torna al cliente subito, senza deposito? | Titolare | Oggi non si può (R37), è una scelta provvisoria. |
 | D4 | L'olio sfuso restituito va descritto con la categoria (extra vergine, biologico…), come nelle vendite di sfuso? | Ufficio, Amministrazione | Oggi c'è solo la botte (R25). |
 | D5 | Un DDT già citato in una fattura differita deve poter essere annullato? | Amministrazione | Oggi sì, senza avviso (R35). |
-| D6 | Chi compila i dati del frantoio? L'ufficio deve almeno vederli? | Titolare | Il messaggio rimanda alle Impostazioni, ma l'ufficio non vede quella parte (R18, R19). |
+| D6 | Il programma ora fa così (R18, R19): il messaggio dice all'ufficio che i dati del frantoio li completa un amministratore, e l'ufficio non li vede. Va bene, o l'ufficio deve almeno vederli? | Titolare | Prima il messaggio diceva all'ufficio di completarli lui, in una parte delle Impostazioni che non vede. |
 | D7 | Vendete con DDT olio confezionato in attesa di classificazione? | Titolare | Avete deciso che non si vende mai, ma il DDT di vendita oggi lo permette (R39). |
 | D8 | L'annullamento di un DDT deve restare solo agli amministratori? | Titolare | Oggi non è configurabile (R33). |
-| D9 | Quando inizierete a emettere DDT dal gestionale, ne avrete già emessi nello stesso anno con un altro programma o a mano? | Amministrazione | Oggi la numerazione parte sempre da 1 (R41): i numeri si ripeterebbero. |
+| D9 | Il programma ora fa così (R41, R42): un amministratore dichiara l'ultimo numero di DDT dell'anno emesso prima del gestionale, e il primo DDT prende il successivo. Va bene? Ne avrete già emessi nello stesso anno con un altro programma o a mano? | Amministrazione | Senza il numero di partenza i numeri si ripeterebbero; oggi però nessuna pagina permette di dichiararlo. |
+| D10 | Il programma ora fa così (R43): la data del primo DDT del gestionale non si confronta con quella dell'ultimo DDT emesso prima. Va bene, o deve valere anche lì R12? | Amministrazione | Per le fatture invece la data dichiarata si controlla (vedi UC-FIS-01). |
 
 <!-- tecnico -->
 ## Riferimenti tecnici
 - Servizio: `apps/backend/oilmill/services/delivery_notes.py` (`issue`, `issue_product_sale`, `issue_pomace`, `void`, `print_note`, `render_pdf`, `issue_day`, `_transport`, `_packages`, `_raw_lines`, `_snapshot`, `describe_run`, `recipient`, `sender`, `missing_mill_fields`, `REQUIRED_MILL_FIELDS`, `COPIES`, `CATERING_NOTE`, `NOTES_MAX=1000` con troncamento, `MAX_BACK_DAYS=365`); numerazione `numbering.allocate("ddt:<year>")` con `floor` e controllo `ddt_date_before_previous` su tutti i DDT dell'anno (anche `voided`). DDT di vendita di sfuso: `services/bulk_oil.py` (stessa serie, descrizione con la categoria della riga); sansa: `services/pomace.py` → `issue_pomace`.
+- Numero di partenza (f86b32a): `services/einvoicing/starts.py` con la serie `DDT` (chiave `delivery_notes.key(year)`), `Counter.start_number` (migrazione 0148); `numbering.allocate` non scende sotto `start_number` (`services/numbering.py:32`). `PUT /api/v1/numbering/start/` `{series: "DDT", year, last_number, last_date, reason}` (`einvoicing.policy` ADMINS); `last_date` è obbligatoria con un numero ma non è letta da `ddt_date_before_previous` (`services/delivery_notes.py:347-354`, e così alle righe 450 e 611). Nessuna UI a 0e683540. Audit `einvoice.series_start_set`.
 - Viste: `apps/backend/oilmill/views/bottling.py` (`/delivery-notes/` STAFF, `/delivery-notes/{id}/pdf/` STAFF, `/delivery-notes/{id}/void/` `roles_required(*ADMINS)`, `/delivery-notes/bulk-candidates/`); vendita del confezionato `POST /finished-goods/sales/` in `views/labels.py` (`capability("labels.write")`).
 - Modello: `DeliveryNote` (`KIND_OIL_RETURN`, `KIND_PRODUCT_SALE`, `KIND_OIL_SALE`, `KIND_POMACE`; `DEFAULT_REASON`, `PRODUCT_SALE_REASON`), `DeliveryNoteLine`.
 - UI: `apps/web-ui/src/features/bottling/DdtFlyout.jsx`, `DdtTab.jsx`, `ddtPrint.js`, `MillLegalDataPanel.jsx` (montato in `pages/SettingsPage.jsx` solo con `isMillSettingsAdmin`); capability `ddt.issue` (STAFF), `ddt.void` (ADMINS). Etichette `bottling.ddt.*`, `bottling.errors.*`, `bottling.legal.*`.
@@ -142,6 +147,6 @@ Il DDT 11/2026 è del 20/11. Il 21/11 l'ufficio restituisce al cliente n. 123 20
 | X2 | R35 | `delivery_notes.void` non controlla le `EInvoiceLine.delivery_note` di fatture vive; `drafts` controlla lo stato del DDT solo alla creazione della bozza e `issue` non lo ricontrolla. Una TD24 può citare un DDT annullato. | Rifiutare l'annullamento con una fattura viva che lo cita (come `bulk_oil.void_bulk_sale` con `sale_invoiced`) e ricontrollare il DDT alla generazione; da decidere con D5. |
 | X3 | R25 | Le righe `bulk` della restituzione dicono «Olio sfuso, botte …»; il DDT di vendita di sfuso (`bulk_oil`) descrive categoria, biologico e DOP. La colonna stampata è «Descrizione dei beni (natura e qualità)». | Descrivere lo sfuso con la categoria della giacenza del cliente; da decidere con D4. |
 | X4 | R36 | Punto aperto del piano §6: un `return_bulk` nato da una consegna si storna con l'annullamento della consegna e non è coperto da `movement_in_ddt`; il DDT resta emesso con un ritiro stornato. | Rifiutare l'annullamento della consegna finché il ritiro è in un DDT emesso. |
-| X5 | R18, R19 | `bottling.errors.mill_data_missing` dice «completali nelle Impostazioni», ma `MillLegalDataPanel` è visibile solo agli ADMINS. | Dire all'ufficio di rivolgersi a un amministratore, o mostrargli i dati in sola lettura; da decidere con D6. |
+| X5 | R18, R19 | `bottling.errors.mill_data_missing` dice «completali nelle Impostazioni», ma `MillLegalDataPanel` è visibile solo agli ADMINS. **Risolta in 5732bae8 il 29/12/2026**: il testo dice «li completa un amministratore nelle Impostazioni» (R18); il pannello resta dei soli ADMINS, da confermare con D6. | Dire all'ufficio di rivolgersi a un amministratore, o mostrargli i dati in sola lettura; da decidere con D6. |
 | X6 | R28 | La ristampa prende dalla fotografia nome e dati del frantoio, ma il logo da `AppConfiguration` attuale. | Fissare anche il logo all'emissione, o accettarlo come voluto. |
-| X7 | R41, D9 | Il numero è `numbering.allocate("ddt:<anno>")` (`services/delivery_notes.py`), senza un numero di partenza; il contatore nell'admin è in sola lettura. Vedi UC-FIS-01, stessa differenza per le fatture. | Numero di partenza per anno, come per le serie delle fatture. |
+| X7 | R41, D9 | Il numero è `numbering.allocate("ddt:<anno>")` (`services/delivery_notes.py`), senza un numero di partenza; il contatore nell'admin è in sola lettura. Vedi UC-FIS-01, stessa differenza per le fatture. **In parte risolta in f86b32a il 29/12/2026**: R41, R42. Scarto: per i DDT conta solo il numero; la data dichiarata non entra in `ddt_date_before_previous` (`services/delivery_notes.py:347-354`), il controllo della data contro l'ultimo DDT di prima non c'è ancora (R43, D10). Resta che nessuna pagina offre il numero di partenza; i testi dicono «fatture» anche per i DDT (`einvoicing.codes.series_in_use`, `audit.types.einvoice_series_start_set`). Da confermare con D9. | Numero di partenza per anno, come per le serie delle fatture. |

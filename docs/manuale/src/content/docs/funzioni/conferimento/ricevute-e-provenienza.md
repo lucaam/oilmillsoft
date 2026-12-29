@@ -56,7 +56,7 @@ La ricevuta è nella lingua del cliente indicata nella sua scheda (italiano o in
 - il titolo «Ricevuta di conferimento olive n. N – campagna AAAA/AA» e la copia («Copia cliente» o
   «Copia frantoio»);
 - data e ora della pesata, numero e nome del cliente;
-- lordo, cassette, tara, netto, fonte (bilancia, muletto, manuale) e stato (validata o da
+- lordo, cassoni, tara, netto, fonte (bilancia, muletto, manuale) e stato (validata o da
   validare);
 - per le pesate della bilancia, l'«ID alibi» della pesa;
 - il numero della partita, se la pesata è già in coda;
@@ -84,19 +84,23 @@ averla consegnata, il PIN sulla carta del cliente non vale più.
 
 Il QR della ricevuta apre la pagina pubblica della pesata. Se chi ha la ricevuta, o il link del
 messaggio «olio pronto», sbaglia più volte la data di nascita o il PIN, il link si blocca e il
-cliente non entra più. L'ufficio riceve la notifica **Link di una ricevuta bloccato**. Rigenera il
-link anche dopo aver cambiato il cliente di una pesata con la ricevuta già stampata.
+cliente non entra più. L'ufficio riceve la notifica **Link di una ricevuta bloccato**. Dopo un
+cambio di cliente non serve rigenerare: il programma riemette il link da solo (vedi
+[Pesate](/manuale/funzioni/conferimento/pesate/#dopo-un-cambio-di-cliente-con-la-ricevuta-già-stampata)).
 
 Il QR della TV è un altro link: apre solo la pagina della partita, senza PIN né data di nascita, e
 non blocca mai la ricevuta. La rigenerazione non lo cambia.
 
-1. Nel menu della pesata scegli **Rigenera link pubblico**.
-2. Compare **Link pubblico rigenerato**.
+1. Nel menu della pesata scegli **Rigenera link pubblico**. Si apre la conferma **Rigenera link
+   pubblico**: "Nuovo QR: il vecchio smette di funzionare e il PIN viene cancellato. Ristampa la
+   copia per il cliente per darne uno nuovo."
+2. Premi **Rigenera link pubblico** per confermare, oppure **Annulla** per lasciare il link com'è.
+   Dopo la conferma compare **Link pubblico rigenerato**.
 3. Stampa una nuova **Copia cliente (con PIN)** e dalla al cliente.
 
-Dopo la rigenerazione il vecchio QR non funziona più, lo sblocco del nome riparte da zero e il PIN
-precedente è annullato: la nuova copia cliente porta il nuovo QR e un nuovo PIN. Cosa vede il
-cliente dal QR è spiegato in
+Dopo la rigenerazione il vecchio QR non funziona più, lo sblocco del nome riparte da zero e la
+pesata resta senza PIN: il cliente non entra nella sua area finché non stampi la nuova copia
+cliente, che porta il nuovo QR e un nuovo PIN. Cosa vede il cliente dal QR è spiegato in
 [Schermi pubblici](/manuale/funzioni/conferimento/schermi-pubblici/).
 
 ## Registrare la provenienza
@@ -140,16 +144,25 @@ Gli amministratori correggono l'elenco delle cultivar dalla finestra della prove
 
 1. Nella finestra **Provenienza della pesata** premi **Gestisci le cultivar**. Si apre
    **Cultivar** con tutte le cultivar del frantoio.
-2. Per rinominare una cultivar correggi il **Nome** e premi **Salva il nome**. Compare **Cultivar
-   rinominata: …**. Il nuovo nome vale anche sulle pesate che l'hanno già.
-3. Per toglierla dalle scelte togli la spunta da **Attiva: si può scegliere sulle pesate**. La
+2. Per cambiare il nome di una cultivar correggi il **Nome** e premi **Salva il nome**. Sotto la
+   riga compare la domanda: "Il nome cambia anche sulle pesate che hanno già «nome», comprese
+   quelle delle campagne passate. Per una cultivar diversa creane una nuova e disattiva questa."
+3. Scegli una delle tre risposte:
+   - **Rinomina anche sulle pesate**, per correggere un errore di scrittura. Compare **Cultivar
+     rinominata: …** e il nuovo nome vale su tutte le pesate che hanno la cultivar;
+   - **Crea nuova e disattiva questa**, per una cultivar diversa. Il programma aggiunge una
+     cultivar con il nuovo nome e toglie la spunta da quella di prima. Compare **Cultivar creata:
+     …. La precedente è disattivata.** Le pesate già registrate tengono la cultivar di prima;
+   - **Annulla**, per lasciare tutto com'è. Il programma non salva niente.
+4. Per toglierla dalle scelte togli la spunta da **Attiva: si può scegliere sulle pesate**. La
    cultivar resta sulle pesate che l'hanno; nella loro provenienza compare come **…
    (disattivata)**.
-4. Per eliminarla premi **Elimina** e conferma **Eliminare «nome»?** con **Elimina**. Si eliminano
+5. Per eliminarla premi **Elimina** e conferma **Eliminare «nome»?** con **Elimina**. Si eliminano
    solo le cultivar che nessuna pesata usa.
-5. Premi **Chiudi**.
+6. Premi **Chiudi**.
 
-Ogni modifica aggiorna subito il campo **Cultivar** della provenienza che hai aperto.
+Finché la domanda è aperta il **Nome** non si modifica. Ogni modifica aggiorna subito il campo
+**Cultivar** della provenienza che hai aperto.
 
 Due cultivar non possono avere lo stesso nome, nemmeno con maiuscole diverse. Le modifiche
 richiedono la rete e restano nel [Registro attività](/manuale/funzioni/controllo/registro-attivita/).
@@ -186,9 +199,8 @@ assegnato e il PIN è già sulla carta.
   1° luglio ha la ricevuta della campagna precedente e la partita della nuova (vedi
   [Campagna](/manuale/amministrazione/campagna/)).
 - I numeri possono avere buchi: se una pesata viene eliminata, la sua ricevuta sparisce con lei e
-  il numero resta solo nel [Registro attività](/manuale/funzioni/controllo/registro-attivita/), per i giorni della
-  loro conservazione (30 di default). Dopo, nulla dice più a quale pesata apparteneva il numero
-  mancante.
+  il numero resta nel [Registro attività](/manuale/funzioni/controllo/registro-attivita/), con i
+  dati della pesata eliminata. Il registro non cancella mai l'eliminazione di una pesata.
 - Se la stampa non riesce, il numero non si consuma e il PIN non cambia.
 - Per una pesata conto proprio (olive del frantoio) si stampa solo la copia frantoio: il PIN apre
   l'area cliente, che quelle olive non hanno.
@@ -196,10 +208,9 @@ assegnato e il PIN è già sulla carta.
 **PIN.** È di sei cifre e generato a caso. Il programma ne conserva solo un'impronta, mai il PIN
 in chiaro: chi lo perde riceve una nuova copia cliente, con un nuovo PIN.
 
-**Cambio di cliente.** Se la ricevuta era già stampata, la copia va sostituita. Quando il
-programma riemette il link compare **Cliente cambiato: il QR della ricevuta già stampata non funziona
-più.**, con **Ristampa la copia per il cliente**. Se il messaggio non compare, il link non è stato
-riemesso: rigeneralo e poi ristampa la copia cliente (vedi
+**Cambio di cliente.** Quando una pesata passa a un altro cliente il programma riemette il suo
+link: il QR e il PIN della copia già stampata non funzionano più, così il vecchio cliente non vede
+la partita del nuovo. Il programma non lo segnala: stampa una nuova copia cliente (vedi
 [Pesate](/manuale/funzioni/conferimento/pesate/#dopo-un-cambio-di-cliente-con-la-ricevuta-già-stampata)).
 
 **Durata del link.** Il link del QR vale finché l'olio non è ritirato e poi altri 30 giorni. Una
@@ -245,7 +256,8 @@ giustificativo, se esiste.
 dispositivo. Associa il cliente e attendi che la pesata sia inviata.
 
 **Il cliente dice che il PIN non funziona.** Probabilmente la copia cliente è stata ristampata
-dopo. Stampa una nuova copia cliente e consegnagliela.
+dopo, oppure la pesata è passata a un altro cliente. Stampa una nuova copia cliente e
+consegnagliela.
 
 **«Accesso bloccato per questa ricevuta» sul telefono del cliente.** Troppi tentativi errati sul
 link. **Rigenera link pubblico** e stampa una nuova copia cliente.
@@ -253,7 +265,7 @@ link. **Rigenera link pubblico** e stampa una nuova copia cliente.
 **La provenienza si apre in sola lettura.** La pesata è validata o la sua partita è in molitura:
 la modifica passa all'ufficio o a un amministratore.
 
-**«Cultivar già usata in alcune pesate: disattivala invece di eliminarla.»** La cultivar è sulla
+**"«…» è già usata in alcune pesate: disattivala invece di eliminarla."** La cultivar è sulla
 provenienza di almeno una pesata. Togli la spunta da **Attiva: si può scegliere sulle pesate**
 invece di eliminarla.
 

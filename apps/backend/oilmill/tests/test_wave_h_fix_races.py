@@ -27,6 +27,7 @@ from oilmill.services.purchases import PurchaseError
 from oilmill.tests.factories import CustomerFactory, UserFactory, WeighingFactory
 from oilmill.tests.lock_helpers import interleave
 from oilmill.tests.test_booking import ANON, _body, _calendar, _enable, _held, _start
+from oilmill.tests.whp_helpers import buyer as whp_buyer
 from oilmill.tests.whp_helpers import intake_of, office, own_partita, own_weighing, setup, supplier, tank
 
 D = Decimal
@@ -175,7 +176,7 @@ def _sold_and_paid():
     p1 = tank()
     bulk_oil.record_oil_purchase({"supplier_id": supplier().id, "tank_id": p1.id, "kg": "1000.00", "category": "evo"},
                                  actor=office())
-    buyer = supplier(regime="ordinary")
+    buyer = whp_buyer()
     sale, _warnings = bulk_oil.record_bulk_sale({"buyer_id": buyer.id, "lines": [
         {"tank_id": p1.id, "kg": "100.00", "unit_price": "8.0000", "vat_rate": "4.00"}]}, actor=office())
     payment, _warnings = credits.record_payment({"customer_id": buyer.id, "amount": "832.00", "method": "bank_transfer",

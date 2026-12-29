@@ -64,10 +64,12 @@ La vendita ha due fasi: la bozza impegna la merce, il documento del registratore
 2. In **Prodotti in vendita** cerca l'articolo per nome, formato o lotto e premi **Aggiungi**. Ogni
    pressione aggiunge una confezione; puoi anche scrivere il numero in **Pezzi**.
 3. Togli una riga sbagliata con **Togli**. Il totale appare in **Totale da incassare (IVA inclusa)**.
-4. Indica il pagamento: **Tutto in contanti**, **Tutto con il POS**, oppure dividi l'importo tra
+4. Se il cliente chiede la fattura, sceglilo in **Cliente** e attiva **Il cliente chiede la fattura**.
+   Altrimenti lascia il campo vuoto: la vendita resta anonima. Scelto il cliente, il programma
+   rilegge i prezzi: per un socio **Prodotti in vendita**, le righe e il totale passano al prezzo da
+   socio. Il pagamento torna tutto in contanti.
+5. Indica il pagamento: **Tutto in contanti**, **Tutto con il POS**, oppure dividi l'importo tra
    **Contanti**, **Elettronico (POS)** e **Non riscosso**. Le tre parti devono fare il totale.
-5. Se il cliente chiede la fattura, sceglilo in **Cliente** e attiva **Il cliente chiede la fattura**.
-   Altrimenti lascia il campo vuoto: la vendita resta anonima.
 6. Premi **Prenota la giacenza**. Il programma crea la bozza e impegna le confezioni per 2 ore.
 7. Sul registratore emetti il documento commerciale dell'importo della bozza, con lo stesso
    pagamento (contanti o carta sul POS collegato al registratore).
@@ -138,7 +140,7 @@ programma. Leggili e premi **Chiudi**.
 
 Una fattura si chiede in due modi:
 
-- **durante la vendita**: con **Cliente** e **Il cliente chiede la fattura** (passo 5). Alla
+- **durante la vendita**: con **Cliente** e **Il cliente chiede la fattura** (passo 4). Alla
   conferma il programma prepara una bozza di fattura TD01 intestata al cliente, che nella Causale
   richiama il documento commerciale;
 - **dopo la vendita**: nella scheda **Vendite** premi **Fattura** sulla riga, scegli il **Cliente**
@@ -298,14 +300,16 @@ vendite già confermate. I sottoprodotti non vanno nella S0.
   l'olio per il consumatore in confezioni fino a 5 litri con una chiusura che si perde alla prima
   apertura. Il banco non propone le botti e il programma rifiuta ogni riga di sfuso.
 - L'olio in attesa di classificazione non si vende, nemmeno con una conferma: il lotto non
-  compare e il programma lo rifiuta (guida SIAN v6 §7.7 p. 56; Reg. 2022/2104 art. 6). Il lampante
-  non si vende al consumatore. La categoria di un lotto non cambia dopo il confezionamento: un lotto
+  compare e il programma lo rifiuta con «Il lotto è in attesa di classificazione: non si vende finché
+  non è classificato.» (guida SIAN v6 §7.7 p. 56; Reg. 2022/2104 art. 6). Il lampante non si vende
+  al consumatore: «Questa categoria di olio non si vende al consumatore.». La categoria di un lotto non cambia dopo il confezionamento: un lotto
   confezionato in attesa resta invendibile al banco anche dopo la classificazione della botte (vedi
   [Confezionamento](/manuale/funzioni/prodotto/confezionamento/#categoria-dellolio)).
 - Il prezzo è quello della voce del listino in vigore oggi, con la sua aliquota: senza prezzo o
-  senza aliquota la vendita è rifiutata. Con un cliente socio la bozza usa il prezzo dei soci, ma la
-  scheda **Vendita** mostra e somma i prezzi dei non soci: vedi
-  [Problemi frequenti](#problemi-frequenti).
+  senza aliquota la vendita è rifiutata. Vale il **Prezzo socio** se la vendita ha un cliente socio,
+  il **Prezzo non socio** per gli altri clienti e per la vendita anonima. La scheda **Vendita** mostra
+  e somma gli stessi prezzi con cui il programma calcola la bozza: finché non li ha riletti per il
+  cliente scelto, **Prenota la giacenza** resta disattivato.
 - Un sottoprodotto classificato come rifiuto non si vende; uno non verificato (art. 184-bis D.Lgs.
   152/2006) segue la regola dei sottoprodotti: blocco, conferma o avviso.
 - Due cassieri che vendono l'ultima confezione nello stesso momento: uno solo riesce, l'altro riceve
@@ -384,12 +388,6 @@ importo diverso dalla bozza. Annulla lo scontrino sul registratore ed emettine u
 
 **"Contanti non ammessi da 5.000,00 € in su."** Dividi il pagamento: la parte oltre la soglia con il
 POS.
-
-**"Contanti, POS e non riscosso devono fare il totale." con un cliente socio.** La scheda **Vendita**
-carica i prezzi senza il cliente, cioè quelli dei non soci, e il pagamento li somma. Il programma
-calcola la bozza con il prezzo dei soci: se nella voce del listino i due prezzi sono diversi, la
-prenotazione è rifiutata. Oggi la vendita al banco a un cliente socio riesce solo con una voce che ha
-lo stesso **Prezzo socio** e **Prezzo non socio**.
 
 **"Esiste già un documento con questa matricola, numero e data."** Il numero è già stato registrato,
 di solito per una vendita precedente. Ricontrolla il numero stampato.

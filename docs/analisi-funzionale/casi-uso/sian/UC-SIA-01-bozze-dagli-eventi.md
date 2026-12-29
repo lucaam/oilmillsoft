@@ -6,8 +6,8 @@ attori: [Sistema, Amministrazione, Ufficio]
 revisori: [Amministrazione]
 stato: da revisionare
 versione: 1
-aggiornato: 2026-12-28
-codice: 3d385a0
+aggiornato: 2026-12-29
+codice: 0e683540
 ---
 
 # UC-SIA-01 · Preparare le registrazioni SIAN dagli eventi
@@ -99,7 +99,7 @@ La T0A porta tutti i 37,79 kg, molenda compresa (R3): il C4 registra poi che 3,8
 
 ## Che cosa resta registrato
 - Nel «Registro SIAN» ogni bozza con la «Sorgente» (la molitura, il movimento di botte, il lotto, il DDT…) e il link per aprirla.
-- Nel registro attività («Movimenti»): la creazione, l'aggiornamento, l'annullamento e la cancellazione di ogni bozza, con chi ha causato il fatto e il motivo; ogni «Ricrea bozze» con i conteggi.
+- Nel «Registro attività»: la creazione, l'aggiornamento, l'annullamento e la cancellazione di ogni bozza, con chi ha causato il fatto e il motivo; ogni «Ricrea bozze» con i conteggi.
 
 ## Impostazioni che cambiano il comportamento
 | Impostazione (dove si trova) | Valore iniziale | Effetto |

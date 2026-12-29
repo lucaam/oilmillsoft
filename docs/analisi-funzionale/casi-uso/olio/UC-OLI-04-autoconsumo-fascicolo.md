@@ -5,9 +5,9 @@ area: Olio (ritiro, molenda, botti, autoconsumo)
 attori: [Ufficio, Amministrazione, Titolare, Molitura]
 revisori: [Amministrazione, Titolare]
 stato: da revisionare
-versione: 1
-aggiornato: 2026-12-28
-codice: 3d385a0
+versione: 2
+aggiornato: 2026-12-29
+codice: 0e683540
 ---
 
 # UC-OLI-04 · Controllare l'autoconsumo e il fascicolo
@@ -27,7 +27,7 @@ Per legge un produttore senza **fascicolo aziendale** può far molire olive solo
 
 ## Come si svolge
 1. Nella scheda «Conformità» del cliente, l'ufficio compila il «Profilo della campagna»: «Destinazione dell'olio», «Fascicolo aziendale», «Data del fascicolo o della verifica», «CUAA», «Olio molito altrove», «Resa prudente del cliente», «Note», e preme «Salva il profilo».
-2. La pagina «Autoconsumo» mostra per ogni produttore «Caricato presso questo frantoio», «Altrove», «Previsto», «Totale», la soglia, «Residuo» e lo stato: «In regola», «Vicino alla soglia», «Fascicolo richiesto». Si filtra per stato, fascicolo, destinazione e campagna; «Esporta CSV».
+2. La pagina «Autoconsumo» mostra per ogni produttore «Caricato presso questo frantoio», «Molito altrove», «Previsione», «Totale», la soglia, «Residuo» e lo stato: «In regola», «Vicino alla soglia», «Fascicolo richiesto». Si filtra per stato, fascicolo, destinazione e campagna; «Esporta CSV».
 3. Pesate, coda e schede mostrano gli stessi stati come segnali.
 4. Quando la Molitura avvia una partita di un produttore con «Fascicolo richiesto», il sistema avvisa, chiede un motivo oppure blocca.
 
@@ -60,7 +60,7 @@ Per legge un produttore senza **fascicolo aziendale** può far molire olive solo
 | R15 | All'avvio con «Fascicolo richiesto»: «Avvisa e lascia partire»; «Chiedi un motivo, che va nell'audit» (iniziale); «Blocca»: «Molitura bloccata», «Le regole del frantoio non consentono la molitura senza fascicolo: l'ufficio deve aggiornare il profilo del cliente.» | Conferma · configurabile |
 | R16 | Il motivo si sceglie tra «Fascicolo in costituzione presso il CAA» (con la data della richiesta, non futura né più vecchia di un anno), «Fascicolo verificato sul SIAN», «Altro motivo» (da 10 a 200 caratteri). | Conferma |
 | R17 | Se manca la soglia di legge: un produttore con fascicolo parte; per gli altri vale la stessa regola di R15, con il messaggio sulla soglia non configurata. | Conferma · configurabile |
-| R18 | Un avvio confermato con un motivo resta nel registro attività (pagina «Movimenti») come deroga e l'ufficio riceve la notifica «Deroga sul fascicolo». | Registro |
+| R18 | Un avvio confermato con un motivo resta nel «Registro attività» come deroga e l'ufficio riceve la notifica «Deroga sul fascicolo». | Registro |
 | R19 | La molenda di un produttore senza fascicolo segue la stessa regola, per qualsiasi quantità (vedi [UC-OLI-02](UC-OLI-02-molenda.md) R17). | Conferma · configurabile |
 | R20 | «Profilo da completare» se destinazione o fascicolo non sono indicati e il cliente ha pesate validate nella campagna. | Avviso |
 | R21 | «Registro del cliente» se la destinazione del gruppo è «Vendita del produttore» o «Mista»: il cliente tiene il proprio registro SIAN. | Avviso |
@@ -70,7 +70,7 @@ Per legge un produttore senza **fascicolo aziendale** può far molire olive solo
 | R25 | Profilo e pagina «Autoconsumo»: ufficio, Amministrazione e Titolare. Regole e resa della campagna: solo Amministrazione e Titolare. Molitura, Mulettista e sola lettura non vedono la pagina «Autoconsumo» né i profili. | Permesso |
 | R26 | Una correzione dell'olio che fa passare la soglia a un produttore senza fascicolo, in su o in giù, chiede la seconda conferma (vedi [UC-MOL-05](../molitura/UC-MOL-05-correggere-olio.md)). Senza la soglia di legge la chiede sempre. | Conferma |
 | R27 | Gli stati si ricalcolano ogni volta con le regole di oggi: cambiando tetto o preavviso cambiano subito anche gli stati delle campagne passate. | Calcolo |
-| R28 | Ogni modifica del profilo e ogni esportazione restano nel registro attività (pagina «Movimenti») (senza i dati personali). | Registro |
+| R28 | Ogni modifica del profilo e ogni esportazione restano nel «Registro attività» (senza i dati personali). | Registro |
 
 ## Esempio
 Soglia 350 kg, preavviso 0,80, resa di ripiego 20 %, cliente senza fascicolo, destinazione «Autoconsumo».
@@ -83,7 +83,7 @@ Soglia 350 kg, preavviso 0,80, resa di ripiego 20 %, cliente senza fascicolo, de
 
 ## Che cosa resta registrato
 - Il profilo del cliente per ogni campagna, con chi l'ha compilato e quando.
-- Nel registro attività (pagina «Movimenti»): avvii con avviso, deroghe con il motivo scelto, profili cambiati, esportazioni, regole cambiate.
+- Nel «Registro attività»: avvii con avviso, deroghe con il motivo scelto, profili cambiati, esportazioni, regole cambiate.
 
 ## Impostazioni che cambiano il comportamento
 | Impostazione (dove si trova) | Valore iniziale | Effetto |
@@ -118,13 +118,13 @@ Soglia 350 kg, preavviso 0,80, resa di ripiego 20 %, cliente senza fascicolo, de
 - Profilo: `clean_profile`, `update_profile` (`_carried_fascicolo`; «Da riconfermare» rifiutato se scritto dall'ufficio); regole: `clean_policy`, `update_policy` (`cap_above_legal`); `update_campaign_yield` (ADMINS).
 - Viste: `views/compliance.py` (`compliance/self-use/`, `export.csv`, `customers/{id}/compliance/` STAFF; `admin-policy/compliance/` GET STAFF, PATCH ADMINS; `compliance/campaigns/{id}/` ADMINS).
 - Soglie: `FASCICOLO_SELF_USE_MAX` 350 kg dal 25/08/2016, `MONTHLY_REG_MAX` 700 kg (migrazione `0061_e0_seed_thresholds.py`).
-- UI: `pages/SelfUsePage.jsx`, `features/compliance/CustomerCompliancePanel.jsx`, `CompliancePolicyPanel.jsx`, `ComplianceBadges.jsx`, `useMillingStartGuard.jsx`, `StructuredReasonFields.jsx`; testi `compliance.*` in `locales/it/translation.json`.
+- UI: `pages/SelfUsePage.jsx`, `features/compliance/CustomerCompliancePanel.jsx`, `CompliancePolicyPanel.jsx`, `ComplianceBadges.jsx`, `useMillingStartGuard.jsx`, `StructuredReasonFields.jsx`; testi `compliance.*` in `locales/it/compliance.json`.
 - Test: `apps/backend/oilmill/tests/test_compliance.py`, `test_review_compliance.py`, `test_self_use_api.py`; E2E `tests/e2e/compliance.spec.js`.
 - Specifiche: `docs/specs/fase-2-pagamenti-e-limiti.md` R1, R3; `docs/specs/amministrazione-sian.md` §1.2; `docs/specs/amministrazione-sian-pacchetti.md` §3 (ADM-1); revisione A1-A12 in `docs/specs/amministrazione-revisione-ondata-e.md`. La soglia mensile (500 o 700 kg) è una domanda all'ICQRF in `docs/piano-ripresa.md` §7.
 
 ## Differenze trovate
 | ID | Dove | Differenza | Proposta |
 |---|---|---|---|
-| X1 | R22 | `compliance.code_help.MONTHLY_REGISTRATION_EXCEEDED` dice «Oltre {{limit}} di olio: il cliente registra mensilmente», ma la regola R3 della specifica è il contrario: l'annotazione mensile vale **fino a** 700 kg, oltre si torna ai 6 giorni. Il codice è giusto, il testo no. | Testo: «Oltre {{limit}} di olio il cliente non può più annotare mensilmente: registra entro i termini ordinari.» |
+| X1 | R22 | `compliance.code_help.MONTHLY_REGISTRATION_EXCEEDED` dice «Oltre {{limit}} di olio: il cliente registra mensilmente», ma la regola R3 della specifica è il contrario: l'annotazione mensile vale **fino a** 700 kg, oltre si torna ai 6 giorni. Il codice è giusto, il testo no. **Risolta in a84b53a il 29/12/2026** («Oltre {{limit}} di olio il cliente non registra più mensilmente: registra ogni operazione nei termini ordinari.»). | Testo: «Oltre {{limit}} di olio il cliente non può più annotare mensilmente: registra entro i termini ordinari.» |
 | X2 | R15, R19 | L'etichetta «Oltre la soglia, all'avvio della molitura» descrive solo un caso: la stessa regola vale anche per la destinazione non di autoconsumo (R9), per la soglia mancante (R17) e per la molenda alla consegna (R19). | Rinominare in «Produttore senza fascicolo (avvio della molitura e molenda)». |
 | X3 | R27 | `Context` usa la politica attuale anche per le campagne passate: la vista di una campagna chiusa cambia con le regole di oggi. | Da decidere con D6; eventualmente fotografare tetto e preavviso a fine campagna. |

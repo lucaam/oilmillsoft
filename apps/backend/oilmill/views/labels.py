@@ -1,50 +1,5 @@
-"""WH-E, the finished product and its labels: articles, category and origin texts, templates, prints,
-the lots of the mill and their stock (docs/specs/parere-ondata-h.md §4).
-
-Included by config/urls.py under /api/v1/ before the router (FEATURE_URL_MODULES): the paths are
-relative to it, under ``labels/`` and ``finished-goods/``. Permissions are declarative
-(oilmill.permissions); the rules are in services.labels, services.finished_goods,
-services.bottling (``record_mill_run``) and services.delivery_notes (``issue_product_sale``); errors
-``{detail, code, ...}`` (400 validation, 403 role, 404, 409 rules).
-
-Labels (``labels.write`` STAFF; the prints ``labels.print`` STAFF):
-
-- ``labels/articles/`` GET (``?active=1``), POST; ``labels/articles/{id}/`` GET, PATCH: the articles with
-  their format, template, the warnings of their label and their ``finished_product`` price items;
-- ``labels/category-texts/`` and ``labels/origin-texts/`` GET, POST; ``…/{id}/`` PATCH (``verified``:
-  ADMINS);
-- ``labels/templates/`` GET (``?active=1``), POST; ``labels/templates/{id}/`` GET, PATCH (a template
-  printed changes into a new version: the answer is the new one);
-- ``labels/articles/{id}/organic-logo/`` GET (STAFF, ``no-store``), POST (multipart ``file``, PNG or JPEG):
-  the EU organic logo of the article (domain fix of wave H, A-4);
-- ``labels/lots/{run_id}/label-data/`` GET, PATCH: the maximum values at the TMC of a lot (A-5);
-- ``labels/legibility/`` GET: the font's x-height, the threshold and the least body of the origin;
-- ``labels/tmc-proposal/`` GET (``?performed_on=``): the TMC proposed by the policy;
-- ``labels/preview/`` POST ``{run_id, article_id?, template_id?, format_id?, units?, spare?,
-  best_before_style?}``: ``{content, warnings, counts}``, nothing saved;
-- ``labels/prints/`` GET (``?run_id=``), POST (same body): 201 ``{print, warnings}``;
-  ``labels/prints/{id}/`` GET; ``labels/prints/{id}/pdf/`` POST: ``application/pdf`` from the frozen
-  snapshot (a reprint is identical), ``Cache-Control: no-store``, ``nosniff``.
-
-Finished goods (the reads STAFF, the writes ``labels.write``, the reversal policy
-``stock_adjustment_roles``):
-
-- ``finished-goods/lots/`` GET (``?open=1``: with units in stock; ``?run_id=``): the lots of the mill
-  with their stock per format; POST: a lot of the mill, the body of a TL (``tank_id``, ``bulk_kg``,
-  ``lines``, ``category``, ``labelled``, ``best_before``, ``harvest_campaign``, ``origin_code``,
-  ``performed_at``, ``reason``, ``acknowledge``) → 201 ``{run, lot_code, warnings}``;
-- ``finished-goods/stock/`` GET (``?article_id=&format_id=``): the stock per lot and format with
-  units, the units in quarantine and the litres (what WH-R sells from);
-- ``finished-goods/movements/`` GET (``?run_id=&kind=``), POST ``{run_id, format_id, kind, units,
-  occurred_at?, reason?, tank_id?, kg?, category_end?}`` (``gift``, ``shop_transfer``, ``emptying``,
-  ``breakage``, ``return``) → 201 ``{movement, warnings}``;
-  ``finished-goods/movements/{id}/reverse/`` POST ``{reason}``;
-- ``finished-goods/sales/`` POST ``{customer_id, lines: [{run_id, format_id, units}], issued_on?,
-  backdate_reason?, reason?, transport_by?, carrier_name?, packages_count?, notes?}``: the DDT
-  ``product_sale`` → 201 ``{note, warnings}`` (then the DDT's own endpoints: PDF, void).
-
-- ``admin-policy/labels/`` GET (STAFF), PATCH (ADMINS, ``labels.policy``): ``tmc_default_months``,
-  ``tmc_warning_months``, ``third_party_label_mode``.
+"""The endpoints of the labels (articles, texts, templates, previews and prints) and of the mill's
+finished goods (lots, stock, movements, sales with a DDT): services.labels, services.finished_goods.
 """
 
 from django.http import HttpResponse
@@ -56,6 +11,7 @@ from rest_framework import status
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from .. import oil_categories as oc
 from ..idempotency import idempotent
 from ..models import (
     AdminPolicy,
@@ -81,8 +37,7 @@ FGM = FinishedGoodsMovement
 
 
 def without_snapshot(data):
-    """What ``@idempotent`` keeps of an answer: no snapshot nor content (they may name the food
-    business operator), no free text (the client reads the record again)."""
+    """What ``@idempotent`` keeps of an answer: no snapshot nor content (they may name the operator), no free text."""
     return bottling_views.without_personal({key: value for key, value in data.items() if key not in ("content",)}) if isinstance(
         data, dict) else data
 
@@ -125,7 +80,7 @@ def article_payload(article, prices):
         "code": article.code,
         "name": article.name,
         "category": article.category,
-        "category_label": bottling.CATEGORIES.get(article.category, ""),
+        "category_label": oc.LABELS.get(article.category, ""),
         "format": bottling_views.format_ref(article.format),
         "is_active": article.is_active,
         "brand": article.brand,
@@ -138,7 +93,7 @@ def article_payload(article, prices):
         "organoleptic_terms": article.organoleptic_terms,
         "claim_organic": article.claim_organic,
         "organic_control_code": article.organic_control_code,
-        # domain fix A-4: the EU organic logo's file (downloaded from ``labels/articles/{id}/organic-logo/``)
+        # the EU organic logo's file (downloaded from ``labels/articles/{id}/organic-logo/``)
         "organic_logo": ({"id": article.organic_logo.id, "content_type": article.organic_logo.content_type,
                           "size_bytes": article.organic_logo.size_bytes} if article.organic_logo_id else None),
         "claim_dop": article.claim_dop,
@@ -149,7 +104,7 @@ def article_payload(article, prices):
         "created_at": iso(article.created_at),
         "updated_at": iso(article.updated_at),
         "warnings": labels.article_warnings(article),
-        # the finished_product items of the price lists in force (WH-R sells at these prices)
+        # the finished_product items of the price lists in force (the counter sells at these prices)
         "prices": prices.get(article.id, []),
     }
 
@@ -196,8 +151,7 @@ class ArticleDetailView(APIView):
 
 
 class ArticleLogoView(ProtectedFileView):
-    """GET (STAFF, ``no-store``): the EU organic logo of an article; POST (``labels.write``, multipart
-    ``file``, PNG or JPEG): 201 the article (domain fix A-4)."""
+    """The EU organic logo of an article: GET (STAFF, ``no-store``), POST (``labels.write``, PNG or JPEG)."""
 
     def get_permissions(self):
         if self.request.method == "POST":
@@ -215,9 +169,7 @@ class ArticleLogoView(ProtectedFileView):
 
 
 class LotLabelDataView(APIView):
-    """GET, PATCH (``labels.write``) ``{tmc_max_acidity, tmc_max_peroxides, tmc_max_waxes, tmc_max_k232,
-    tmc_max_k270}``: the maximum values at the TMC of a lot that a label with the acidity prints (domain fix
-    A-5), with the lot's analysis for comparison."""
+    """The label data of a lot (its TMC, the maximum values at the TMC) with the lot's analysis to compare."""
 
     permission_classes = [capability("labels.write")]
 
@@ -256,7 +208,7 @@ def text_payload(kind, row):
         "updated_at": iso(row.updated_at),
     }
     if kind == "category":
-        data["category_label"] = bottling.CATEGORIES.get(row.category, "")
+        data["category_label"] = oc.LABELS.get(row.category, "")
     else:
         data["origin_label"] = bottling.ORIGIN_LABELS.get(row.origin_code, row.origin_code)
     return data
@@ -512,8 +464,7 @@ class MillLotsView(APIView):
 
 
 class StockView(APIView):
-    """GET (STAFF, ``?article_id=&format_id=``): the stock of the mill's packaged oil per lot and
-    format, the lots with units (available or in quarantine) only, oldest TMC first."""
+    """The stock of the mill's packaged oil per lot and format, oldest TMC first."""
 
     permission_classes = [roles_required(*STAFF)]
 
@@ -572,9 +523,9 @@ def movement_payload(movement):
         "category_end": movement.category_end,
         "reason": movement.reason,
         "created_by": username(movement.created_by),
-        # wave H (WH-R): a return at the counter is reversed by its sale, never from here
+        # a return at the counter is reversed by its sale, never from here
         "retail_sale_id": movement.retail_sale_id,
-        # domain fix M-2: the wholesale customer of a return (number only) and its transport document
+        # the wholesale customer of a return (number only) and its transport document
         "counterparty": ({"id": movement.counterparty_id, "customer_number": movement.counterparty.customer_number}
                          if movement.counterparty_id else None),
         "document_number": movement.document_number,

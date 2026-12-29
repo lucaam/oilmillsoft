@@ -139,7 +139,7 @@ I canali con cui l'ufficio manda gli avvisi ai clienti (olio pronto, riepiloghi 
 | **Token di autenticazione** | vuoto; non viene mai mostrato, vuoto lo lascia com'è |
 | **Mittente** | vuoto |
 
-Salva con **Salva notifiche cliente**. Un canale è attivo solo se è abilitato e ha l'host (email) o l'URL del webhook (SMS). Finché non lo è, gli avvisi di quel canale vengono saltati con "Canale non abilitato in Amministrazione", e la prenotazione online con il codice al contatto è confermata dall'ufficio.
+Salva con **Salva notifiche cliente**. Un canale è attivo solo se è abilitato e ha l'host (email) o l'URL del webhook (SMS). Finché non lo è, gli avvisi di quel canale vengono saltati con "Canale non abilitato in Configurazione", e la prenotazione online con il codice al contatto è confermata dall'ufficio.
 
 ## Regole e controlli
 

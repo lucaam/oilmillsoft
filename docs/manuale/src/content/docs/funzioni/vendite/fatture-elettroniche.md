@@ -41,14 +41,22 @@ La pagina è del personale d'ufficio: **Tablet**, **Mulettista** e **Visualizzat
 | Fatturare una partita o una vendita già certificata da un altro documento, con un motivo | sì | sì | no |
 | Creare la nota di credito (TD04) di una fattura emessa | sì | sì | no |
 | Annullare una fattura scartata dallo SdI | sì | sì | no |
+| Emettere la fattura che sostituisce una fattura annullata dopo lo scarto | sì | sì | sì |
 | Registrare un documento commerciale di vendita del registratore telematico | sì | sì | sì |
 | Registrare un annullo o un reso del registratore telematico | sì | sì | no |
 | Compilare i dati del cliente per la fattura elettronica | sì | sì | sì |
 | Modificare i dati del frantoio per la fattura elettronica (**Impostazioni**) | sì | sì | no |
+| Riprendere la numerazione da un altro programma (**Impostazioni**) | sì | sì | no |
 | Modificare la regola **Fatturazione elettronica** (l'ufficio la legge soltanto) | sì | sì | no |
+| Vedere e gestire le fatture per conto dei soci della cooperativa (serie AS) | sì | sì | no |
 
 La nota di credito creata da un amministratore è una bozza: la genera, la invia e ne importa le
 ricevute anche l'**Ufficio**.
+
+Le fatture per conto dei soci riportano i dati economici dei soci, quindi l'**Ufficio** non le
+vede: non compaiono nell'elenco, il filtro **Origine** non offre **Per conto del socio** e il
+filtro **Serie** non offre la serie AS. Una loro ricevuta dello SdI importata dall'ufficio è
+rifiutata come se la fattura non esistesse («Nessuna fattura generata con il file …»).
 
 ## Prima di iniziare: i dati per la fattura
 
@@ -91,6 +99,67 @@ Ragione sociale e partita IVA vengono dai dati legali del frantoio, nella stessa
 Se un collega ha modificato il cliente nel frattempo, il programma non sovrascrive i suoi dati:
 premi **Ricarica** e ripeti la modifica.
 
+## Riprendere la numerazione da un altro programma
+
+Se quest'anno hai già emesso fatture o DDT con un altro programma, indica da dove continuano i numeri
+prima di generare il primo documento. Senza questa indicazione la prima fattura di una serie
+nell'anno ha il numero 1. Lo fa un amministratore, dalle
+[Impostazioni](/manuale/amministrazione/impostazioni/#numerazione-da-un-altro-programma).
+
+1. Dal menu, in **Sistema**, apri **Impostazioni**.
+2. In fondo al riquadro **Dati del frantoio per la fattura elettronica**, in **Numerazione da un altro
+   programma**, premi **Riprendi la numerazione**. Si apre un pannello con due parti:
+   **Progressivo dei file per lo SdI** e **Ultimo documento di una serie**.
+
+<!-- screenshot: settings-numerazione | /settings | admin | Il pannello Numerazione da un altro programma, con il progressivo dei file e l'ultimo documento della serie -->
+
+Ogni modifica chiede un **Motivo**, da 10 a 300 caratteri, senza dati personali. Senza rete **Salva**
+resta disattivato.
+
+### Il progressivo dei file per lo SdI
+
+Il nome di ogni file per lo SdI termina, prima dell'estensione, con un progressivo di 5 caratteri,
+cifre o lettere maiuscole.
+Il pannello mostra **Ultimo progressivo usato: …**, oppure **Nessun progressivo usato finora.**, e il nome
+del prossimo file in **Il prossimo file si chiamerà ….**
+
+1. Premi **Imposta l'ultimo progressivo**.
+2. In **Ultimo progressivo usato** scrivi il progressivo dell'ultimo file inviato con l'altro
+   programma, 5 caratteri. Le lettere diventano maiuscole da sole.
+3. Scrivi il **Motivo**.
+4. Premi **Salva**. Compare **Progressivo dei file aggiornato.** e il pannello mostra il nome del
+   prossimo file.
+
+Il progressivo va solo avanti: il programma rifiuta un valore uguale o precedente all'ultimo usato,
+compresi i file generati da questo programma. Nell'ordine le cifre vengono prima delle lettere:
+dopo 00009 viene 0000A, dopo 0000Z viene 00010.
+
+### L'ultimo documento di una serie
+
+1. In **Serie** scegli la serie delle fatture, tra quelle attive, oppure **DDT · Documenti di trasporto**.
+2. In **Anno** scegli l'anno: quello scorso, quello in corso o il prossimo. Il pannello mostra
+   **Ultimo documento dell'altro programma: n. … del …**, oppure **Nessun documento dichiarato: la
+   serie parte da 1.**
+3. Premi **Indica l'ultimo documento**.
+4. In **Ultimo numero emesso** scrivi il numero dell'ultimo documento dell'altro programma in quella
+   serie e in quell'anno, fino a 7 cifre. Con 0 togli l'indicazione e la serie riparte da 1.
+5. In **Data dell'ultimo documento** scrivi la data di quel documento: deve cadere nell'anno scelto.
+   Con il numero 0 il campo non compare.
+6. Scrivi il **Motivo**.
+7. Premi **Salva**. Compare **Numerazione della serie … nel … salvata.**
+
+Il primo documento della serie in quell'anno riceve il numero successivo: dopo il 40 dell'altro
+programma viene il 41. Per una serie delle fatture la data indicata vale come quella dell'ultima
+fattura della serie: una fattura dello stesso anno con una data precedente non si genera. Per i DDT
+continua solo il numero: il programma confronta la data di un DDT solo con i DDT emessi da lui.
+
+Puoi correggere l'indicazione finché la serie non ha un documento in quell'anno. Dopo, al posto del
+pulsante, il pannello dice **La serie … ha già documenti nel …: il punto di partenza non si cambia
+più.**
+
+Ogni modifica compare nel [Registro attività](/manuale/funzioni/controllo/registro-attivita/) come
+**Progressivo d'invio allo SdI impostato** o **Punto di partenza della numerazione impostato**, anche per i DDT.
+
 ## Le schede della pagina
 
 | Scheda | Stati che contiene |
@@ -103,7 +172,8 @@ premi **Ricarica** e ripeti la modifica.
 In ogni scheda filtri per **Cerca** (il numero come stampato, per esempio A/12, oppure il numero o il
 nome del cliente), **Tipo**, **Origine**, **Serie**, **Cliente**, **Dal** e **Al**. **Origine**
 comprende anche le fatture che non nascono da **Nuova fattura**: **Vendita al banco**, **Per conto
-del socio** e **Nota di credito**. Nelle schede **Emesse e inviate** e **Tutte** il filtro **Copie di
+del socio** e **Nota di credito**. **Per conto del socio** in **Origine** e la serie AS in **Serie**
+compaiono solo agli amministratori. Nelle schede **Emesse e inviate** e **Tutte** il filtro **Copie di
 cortesia da consegnare** mostra solo le fatture la cui copia è ancora da dare al cliente.
 
 L'elenco mostra 25 fatture per pagina. Insieme allo stato, una fattura annullata da una nota di
@@ -120,7 +190,8 @@ consegnare**, un'autofattura **Autofattura**.
    - **Non consegnata (emessa)** (mancata consegna, MC): la fattura è emessa, il cliente la trova nella sua area riservata;
    - **Scartata dallo SdI** (notifica di scarto, NS): la fattura non è emessa.
 5. Una fattura scartata si corregge e si reinvia con lo stesso numero, oppure un amministratore la
-   porta in **Annullata dopo lo scarto**.
+   porta in **Annullata dopo lo scarto**. Le sue operazioni si fatturano poi con una nuova fattura,
+   che la sostituisce.
 
 Solo una fattura **Consegnata** o **Non consegnata (emessa)** certifica le partite, gli incassi e le
 vendite che fattura. Una fattura generata e non ancora consegnata non chiude il punto di
@@ -133,12 +204,14 @@ riconciliazione **Molitura non certificata** ([Riconciliazione](/manuale/funzion
 3. In **Che cosa fatturi** scegli l'origine (tabella sotto).
 4. Scegli il **Cliente**. Il programma elenca cosa puoi fatturargli.
 5. Seleziona le partite, la vendita o gli acquisti da fatturare, oppure scrivi le righe se la fattura è libera.
-6. Scegli il **Tipo di documento**: **Fattura** (TD01, immediata) o **Fattura differita** (TD24).
+6. Se compare **Sostituisce la fattura annullata**, lascia **Nessuna** oppure scegli la fattura
+   annullata che questa sostituisce: vedi [Emettere la fattura sostitutiva](#emettere-la-fattura-sostitutiva).
+7. Scegli il **Tipo di documento**: **Fattura** (TD01, immediata) o **Fattura differita** (TD24).
    Le autofatture sono sempre TD01.
-7. Lascia vuote **Data della fattura** e **Serie** per usare quelle predefinite, oppure scegline una.
-8. Se vuoi, indica **Modalità di pagamento**, **Scadenza del pagamento** (richiede la modalità) e
+8. Lascia vuote **Data della fattura** e **Serie** per usare quelle predefinite, oppure scegline una.
+9. Se vuoi, indica **Modalità di pagamento**, **Scadenza del pagamento** (richiede la modalità) e
    **Causale**. La causale si stampa nella fattura: non scriverci dati personali di altri.
-9. Premi **Crea la bozza**. La bozza si apre con i suoi avvisi.
+10. Premi **Crea la bozza**. La bozza si apre con i suoi avvisi.
 
 | Origine | Che cosa fattura | Note |
 |---|---|---|
@@ -153,7 +226,8 @@ Due origini non si scelgono qui: la fattura che il cliente chiede al banco (**Ve
 nasce dalla pagina [Banco](/manuale/funzioni/vendite/banco/#chiedere-la-fattura), quella per conto
 del socio (**Per conto del socio**) dal pagamento della liquidazione in
 [Cooperativa](/manuale/funzioni/conto-proprio/cooperativa/). Entrambe compaiono poi in questa
-pagina come le altre, e il filtro **Origine** le distingue.
+pagina come le altre, e il filtro **Origine** le distingue. Quelle per conto del socio le vedono
+solo gli amministratori.
 
 ### Quali partite si possono fatturare
 
@@ -241,14 +315,13 @@ Il programma assegna il prossimo numero della serie nell'anno della fattura, cre
 documento fiscale. Da quel momento la fattura non si modifica più: si annulla solo con una nota di
 credito. Se la generazione fallisce, il numero non è consumato.
 
-:::note
-Non ancora disponibile: indicare da quale numero riprende una serie già usata nell'anno con un altro
-programma, e da quale progressivo riprendono i nomi dei file inviati allo SdI. Nessuna pagina li
-chiede, quindi la prima fattura di una serie nell'anno ha il numero 1. Se hai già emesso fatture
-quest'anno, chiedi all'assistenza prima di generare la prima. Quando sono impostati, il
-[Registro attività](/manuale/funzioni/controllo/registro-attivita/) riporta **Punto di partenza della
-numerazione delle fatture impostato** e **Progressivo d'invio allo SdI impostato**.
-:::
+Il numero continua dall'ultimo documento della serie nell'anno, anche quello indicato per un altro
+programma: vedi [Riprendere la numerazione da un altro programma](#riprendere-la-numerazione-da-un-altro-programma).
+
+Con il punto di partenza la prima fattura della serie riceve il numero successivo a quello
+dichiarato, e la sua data non può precedere la data dichiarata. Il punto di partenza di una serie si
+imposta solo finché la serie non ha documenti in quell'anno; il progressivo dei file può solo
+aumentare. Il [Registro attività](/manuale/funzioni/controllo/registro-attivita/) riporta **Punto di partenza della numerazione impostato** e **Progressivo d'invio allo SdI impostato**.
 
 Il file segue lo schema FatturaPA in vigore alla data della fattura: 1.2.3 fino al 10/1/2027, 1.2.4
 dall'11/1/2027.
@@ -270,8 +343,10 @@ Con l'adattatore manuale l'invio è un'operazione che fai fuori dal programma.
    dopo il caricamento.
 4. Premi **Segna come inviata**. La fattura passa a **Inviata**.
 
-Il file scaricato si chiama come lo vuole lo SdI (`IT` seguito dalla partita IVA o dal codice
-fiscale e da un progressivo).
+Il file scaricato si chiama come lo vuole lo SdI: `IT`, il codice fiscale del frantoio (o la partita
+IVA, se il codice fiscale manca), `_` e un progressivo di 5 caratteri. Ogni file generato, anche
+con una rigenerazione, e ogni ZIP hanno un progressivo nuovo (vedi
+[Il progressivo dei file per lo SdI](#il-progressivo-dei-file-per-lo-sdi)).
 
 Si selezionano solo le fatture con il file, una pagina dell'elenco per volta: cambiando pagina la
 selezione si azzera. Nella scheda **Bozze** lo ZIP non c'è.
@@ -334,13 +409,49 @@ Se la fattura non va reinviata, un amministratore la annulla:
 2. Scrivi il motivo, almeno 10 caratteri, e conferma.
 
 La fattura passa ad **Annullata dopo lo scarto**, il suo documento fiscale è stornato, le partite e
-la vendita tornano fatturabili. Le fatturi con una nuova bozza, che riceverà un nuovo numero.
+la vendita tornano fatturabili. Le fatturi con una nuova fattura, che riceverà un nuovo numero: vedi
+[Emettere la fattura sostitutiva](#emettere-la-fattura-sostitutiva).
 
-La nuova bozza dello stesso cliente che fattura le stesse partite o la stessa vendita sostituisce la
-fattura annullata. In **Documenti collegati** la nuova fattura riporta **Sostituisce:** e quella
-annullata **Sostituita da:**, ognuna con il link all'altra. Nel file la causale aggiunge «Emessa in
-sostituzione della fattura n. … del … scartata dallo SdI». Il collegamento non si fa per una fattura
-libera, né quando più fatture annullate dello stesso cliente fatturavano le stesse operazioni.
+## Emettere la fattura sostitutiva
+
+La fattura che sostituisce una fattura **Annullata dopo lo scarto** la emette anche l'**Ufficio**.
+
+1. Apri la fattura annullata dalla scheda **Esiti e scarti**.
+2. Premi **Emetti la fattura sostitutiva**. Si apre **Nuova fattura elettronica** con l'origine e il
+   cliente della fattura annullata, e la fattura annullata già scelta in **Sostituisce la fattura annullata**.
+3. Seleziona le partite, la vendita o gli acquisti da fatturare, oppure scrivi le righe se la fattura è libera.
+4. Completa gli altri campi come in [Creare una bozza](#creare-una-bozza).
+5. Premi **Crea la bozza**. La bozza si apre e in **Documenti collegati** riporta **Sostituisce:**
+   con il link alla fattura annullata.
+
+La fattura annullata riporta **Sostituita da:** con il link alla nuova. Alla generazione la causale
+del file aggiunge «Emessa in sostituzione della fattura n. … del … scartata dallo SdI».
+
+<!-- screenshot: einvoices-sostitutiva | /einvoices?tab=rejected | office | La nuova fattura aperta da una fattura annullata, con il campo Sostituisce la fattura annullata già compilato -->
+
+Il pulsante **Emetti la fattura sostitutiva** c'è finché nessuna fattura sostituisce quella annullata:
+lo toglie anche una bozza che la sostituisce. Non c'è sulle note di credito né sulle fatture
+**Vendita al banco** e **Per conto del socio**, che nascono da altre pagine.
+
+### Scegliere la fattura da sostituire
+
+Puoi indicare la fattura annullata anche partendo da **Nuova fattura**. Dopo che hai scelto il
+cliente compare il campo **Sostituisce la fattura annullata**, se il cliente ha fatture annullate
+dopo lo scarto che nessuna fattura sostituisce ancora. Il campo elenca solo quelle dello stesso
+tipo: per una fattura le fatture, per un'autofattura (**Autofattura molenda**, **Autofattura
+acquisti**) le autofatture. Le note di credito e le fatture **Per conto del socio** non compaiono. Ogni voce riporta il tipo di
+documento, il numero con la data e l'importo.
+
+- Con **Nessuna** il programma collega da solo la fattura annullata dello stesso cliente che
+  fatturava le stesse partite, le stesse vendite o gli stessi acquisti, se è una sola. Una fattura
+  libera non si collega da sola: scegli tu la fattura in **Sostituisce la fattura annullata**.
+- Con una fattura scelta il programma controlla che sia dello stesso cliente, annullata dopo lo
+  scarto e non già sostituita. Non controlla che fatturi le stesse operazioni: verificalo tu prima
+  di creare la bozza.
+
+Il collegamento si decide quando crei la bozza e dopo non cambia. Per cambiarlo elimina la bozza e
+creane una nuova. Se anche la fattura sostitutiva viene annullata dopo lo scarto, la fattura
+originale torna tra quelle da sostituire.
 
 ## Annullare una fattura emessa con la nota di credito
 
@@ -387,7 +498,7 @@ invece da [Banco](/manuale/funzioni/vendite/banco/).
 3. Per un annullo o un reso scegli il **Documento originale**, il documento di vendita che annulli o
    rendi.
 4. Compila **Matricola dell'RT** (lettere e cifre, fino a 20), **Numero** nella forma zzzz-nnnn
-   (chiusura e documento) e la data, mai futura.
+   (chiusura e documento) e **Data del documento**, mai futura.
 5. Riporta gli importi lordi: **Contanti**, **Pagamento elettronico**, **Non riscosso**. Il totale è
    la loro somma.
 6. Se vuoi, compila la **Ripartizione IVA (facoltativa)**: deve sommare al totale.
@@ -428,15 +539,19 @@ elettronico RT diverso dal POS**).
 | Una voce non ha un'aliquota IVA propria | Solo la molitura usa l'aliquota di default: dai un'aliquota alla voce del listino o della vendita |
 | Una voce ad aliquota zero richiede la natura IVA | Indica la natura (N1, N2.x, ...) |
 | La data non può essere futura | Correggi la data |
-| La data precede quella dell'ultima fattura della serie | Scegli una data da quel giorno in poi, o un'altra serie |
+| La data precede quella dell'ultima fattura della serie | Scegli una data da quel giorno in poi, o un'altra serie. Conta anche l'ultimo documento indicato per un altro programma |
 | Una fattura differita riguarda le operazioni del mese della sua data | Togli l'operazione dell'altro mese o cambia la data |
 | Una fattura differita di beni indica il DDT di ogni riga | Collega il DDT o emetti una fattura immediata |
 | L'autofattura vale solo per un produttore agricolo esonerato | Controlla il regime IVA del cliente |
 | Percentuale di compensazione dell'olio non definita | Vedi [Problemi frequenti](#problemi-frequenti) |
 | La partita è già certificata da un altro documento fiscale | Vedi [Fatturare una partita già certificata](#fatturare-una-partita-già-certificata) |
 | Le fatture alla pubblica amministrazione non sono gestite | Emetti la fattura fuori dal programma |
-| I clienti esteri non sono gestiti qui: registra la fattura come documento esterno in Documenti fiscali | Emetti la fattura fuori dal programma e registrala come **Fattura** in [Documenti fiscali](/manuale/funzioni/vendite/documenti-fiscali/#registrare-un-documento) |
+| I clienti esteri non sono gestiti qui: registra la fattura come documento esterno in Documenti fiscali | Emetti la fattura con il programma del commercialista o dell'intermediario, poi registrala in [Documenti fiscali](/manuale/funzioni/vendite/documenti-fiscali/#registrare-un-documento) con **Nuovo documento**, collegata alla vendita |
 | Il file della fattura non supera la validazione dello schema | Segnala l'errore all'assistenza |
+
+Il rifiuto per un cliente estero arriva prima della numerazione: non consuma né il numero della
+serie né il progressivo dei file. La scheda **Fattura elettronica** del cliente estero mostra lo
+stesso messaggio.
 
 Il programma controlla il file con le regole dello schema FatturaPA e con i controlli delle
 specifiche tecniche dell'Agenzia delle Entrate che si possono ripetere senza lo SdI. Non usa i file
@@ -533,16 +648,39 @@ caricato sullo SdI un file diverso da quello generato, oppure la ricevuta è di 
 Scarica di nuovo la ricevuta dal portale. Per un file firmato `.p7m` la ricevuta si accetta senza
 confronto, con un avviso.
 
-**La nuova fattura non dice che sostituisce quella annullata.** Il collegamento nasce solo quando la
-nuova bozza fattura le stesse partite o la stessa vendita dello stesso cliente, e una sola fattura
-annullata le fatturava. Una fattura libera non si collega. Vedi
-[Correggere una fattura scartata](#correggere-una-fattura-scartata).
+**La nuova fattura non dice che sostituisce quella annullata.** La bozza è stata creata con
+**Nessuna** in **Sostituisce la fattura annullata**, e il collegamento automatico non si è fatto: la
+bozza è libera, oppure fattura operazioni diverse, oppure più fatture annullate e non ancora
+sostituite fatturavano le stesse operazioni. Il collegamento non si aggiunge dopo: elimina la bozza
+e creala di nuovo con **Emetti la fattura sostitutiva** dalla fattura annullata. Da **Nuova fattura**
+scegli la fattura nel campo **Sostituisce la fattura annullata**. Vedi
+[Emettere la fattura sostitutiva](#emettere-la-fattura-sostitutiva).
+
+**Il campo Sostituisce la fattura annullata non compare.** Il cliente non ha fatture annullate dopo
+lo scarto dello stesso tipo, oppure ognuna è già sostituita da un'altra fattura, anche in bozza.
+Controlla il cliente scelto e, nella fattura annullata, **Sostituita da:** in **Documenti collegati**.
+Se al posto del campo compare **Impossibile caricare le fatture annullate del cliente.**, premi
+**Riprova**.
+
+**«La fattura scartata è già sostituita da un'altra.»** Un'altra fattura, anche una bozza, ha già
+sostituito quella che hai scelto, per esempio un collega nel frattempo. Sotto il campo premi **Apri
+la fattura** per vederla. Se è una bozza creata per sbaglio, eliminala e riprova.
 
 **Il pulsante Nota di credito non c'è.** La nota di credito si crea solo da una fattura consegnata o
 emessa senza consegna, non da un'autofattura, e non se ne esiste già una. Serve un amministratore.
 
 **Gli addebiti della partita non si riaprono, o la consegna non si annulla.** Gli addebiti sono in una
 fattura elettronica: elimina la bozza, oppure annulla la fattura con una nota di credito, poi riprova.
+
+**«Il progressivo di invio non torna indietro: indicane uno dopo ….»** Il progressivo che hai scritto
+non viene dopo l'ultimo usato, contando anche i file generati da questo programma. Se l'ultimo file
+dell'altro programma viene prima di quello indicato, non serve cambiare nulla. Vedi
+[Il progressivo dei file per lo SdI](#il-progressivo-dei-file-per-lo-sdi).
+
+**Il pulsante Indica l'ultimo documento non c'è.** La serie ha già un documento nell'anno scelto, e il
+pannello lo dice con **La serie … ha già documenti nel …: il punto di partenza non si cambia più.**
+Se i numeri si sovrappongono a quelli dell'altro programma, segnalalo all'assistenza prima di
+generare altri documenti della serie.
 
 ## Vedi anche
 

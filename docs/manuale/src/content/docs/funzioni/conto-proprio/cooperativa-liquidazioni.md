@@ -33,7 +33,7 @@ Il percorso di una campagna:
 | Scaricare il prospetto del socio | sì | sì | no |
 | Stornare un pagamento a un socio (in **Acquisti**, scheda **Pagamenti**) | sì | sì | no |
 
-**Tablet**, **Mulettista** e **Visualizzatore** non vedono la pagina. L'ufficio non vede le liquidazioni dei soci nemmeno nei pagamenti della pagina **Acquisti**.
+**Tablet**, **Mulettista** e **Visualizzatore** non vedono la pagina. L'ufficio non vede le liquidazioni dei soci nemmeno nei pagamenti della pagina **Acquisti**, né le fatture per conto dei soci (serie AS) nella pagina **Fatture elettroniche**.
 
 ## Creare il piano di liquidazione
 
@@ -73,7 +73,7 @@ Due comparti non possono avere la stessa categoria, certificazione e biologico.
 
 Il calcolo di una bozza è un'anteprima: i valori si fissano solo all'approvazione.
 
-Il piano conta tutti i conferimenti della campagna ancora **Da valorizzare**. Un conferimento valorizzato o approvato in **Acquisti**, scheda **Assunzioni**, compare tra i conferimenti non liquidabili: "Socio n. …: il conferimento #… è già valorizzato come acquisto (…)". Finché c'è, il piano non si approva: vedi [Conferimenti dei soci](/manuale/funzioni/conto-proprio/cooperativa-conferimenti/#regole-e-controlli) per toglierlo.
+Il piano conta tutti i conferimenti della campagna. Il loro valore lo calcola solo il piano: in **Acquisti**, scheda **Assunzioni**, un conferimento non si valorizza e non si approva.
 
 ## Registrare un acconto
 
@@ -167,7 +167,7 @@ Con la regola **Fattura del conferimento** su **La cooperativa per conto del soc
 - una riga per voce pagata; il totale è il pagamento, IVA compresa;
 - per un socio in regime speciale, il riferimento ALI-COMP su ogni riga.
 
-La bozza si genera e si invia allo SdI dalla pagina **Fatture elettroniche** (origine **Per conto del socio**): vedi [Fatture elettroniche](/manuale/funzioni/vendite/fatture-elettroniche/).
+La bozza si genera e si invia allo SdI dalla pagina **Fatture elettroniche** (origine **Per conto del socio**): vedi [Fatture elettroniche](/manuale/funzioni/vendite/fatture-elettroniche/). Lì la generano, la inviano e ne importano le ricevute solo gli amministratori: per l'ufficio le fatture per conto dei soci non compaiono.
 
 Nessuna fattura nasce per un socio **Privato** ("Socio privato: nessuna fattura per suo conto."), per un saldo negativo, né per un ristorno dei servizi (vedi [Ristorni](/manuale/funzioni/conto-proprio/cooperativa-ristorni/)).
 
@@ -190,10 +190,10 @@ Per collegare la fattura del socio al suo pagamento:
 
 1. Registra la fattura ricevuta dal socio in **Acquisti**, scheda **Documenti**, con il socio come **Fornitore** (vedi [Registrare un documento ricevuto](/manuale/funzioni/conto-proprio/fornitori/#registrare-un-documento-ricevuto)).
 2. In **Da pagare ai soci**, colonna **Fatture**, premi **Collega la fattura del socio (…)** sul pagamento.
-3. In **Documento del socio** scegli la fattura. Se il socio non ha documenti compare "Nessun documento del socio: registralo in Acquisti, scheda Documenti.".
+3. In **Documento del socio** scegli la fattura. L'elenco propone solo i documenti non annullati del socio, e il primo è già scelto. Se il socio non ha documenti, o li ha tutti annullati, compare "Nessun documento del socio: registralo in Acquisti, scheda Documenti." e **Collega la fattura** resta disattivato.
 4. Premi **Collega la fattura**. Compare **Fattura del socio collegata al pagamento.**
 
-La colonna **Fatture** mostra **Fattura del socio collegata** e l'avviso della fattura mancante sparisce. L'elenco offre solo i documenti non annullati del socio.
+La colonna **Fatture** mostra **Fattura del socio collegata** e l'avviso della fattura mancante sparisce.
 
 ## IVA della fattura per conto del socio
 

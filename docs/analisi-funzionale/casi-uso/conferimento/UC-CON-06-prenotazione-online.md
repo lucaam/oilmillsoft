@@ -5,9 +5,9 @@ area: Conferimento e pesate
 attori: [Cliente, Ufficio, Titolare]
 revisori: [Titolare, Ufficio]
 stato: da revisionare
-versione: 1
-aggiornato: 2026-12-28
-codice: 3d385a0
+versione: 3
+aggiornato: 2026-12-29
+codice: 0e683540
 ---
 
 # UC-CON-06 · Prenotare la molitura dalla pagina pubblica
@@ -72,11 +72,13 @@ Calendari, capienza, arrivo e collegamento alla partita sono in [UC-CON-05](UC-C
 | R23 | Dal link si vedono stato, slot, linea, kg, nome e recapito mascherati («M*** R***», «+39 *** *** 12») e, dopo l'arrivo, numero e stato della partita. | Automatico |
 | R24 | Dal link si annulla fino a 6 ore prima dello slot; dopo: «Troppo tardi per annullare dal link: contatta il frantoio.» Dopo l'arrivo o un'assenza non si annulla più. | Blocco · configurabile |
 | R25 | Il link funziona anche con la prenotazione online spenta: si vede e si annulla, non si conferma con il codice. | Automatico |
-| R26 | Messaggi al recapito: codice, conferma, promemoria del giorno prima (alle 17:00) e annullamento, quest'ultimo solo se la prenotazione era confermata. | Automatico |
+| R26 | Messaggi al recapito: codice, conferma, promemoria del giorno prima (alle 17:00) e annullamento, quest'ultimo solo se la prenotazione era confermata. Una prenotazione trattenuta (R22) riceve gli stessi messaggi di una confermata. | Automatico · cambiata il 29/12/2026 |
 | R27 | Sono messaggi di servizio: non si chiede il consenso; partono nella lingua scelta. | Automatico |
 | R28 | 90 giorni dopo lo slot, le prenotazioni mai diventate partita perdono nome, recapito e link; restano stato e kg per le statistiche (controllo ogni notte). | Automatico · configurabile |
 | R29 | Con la cancellazione del recapito si perdono anche le sue assenze: un'assenza più vecchia di 90 giorni non conta più, anche nella stessa campagna. | Calcolo |
 | R30 | Nel registro e nelle notifiche dell'ufficio non compaiono mai nome o recapito di chi prenota: solo codice, stato e kg. | Registro |
+| R31 | Per una prenotazione trattenuta il messaggio di conferma parte subito, con la risposta alla richiesta; quando poi l'ufficio la conferma non parte un secondo messaggio. | Automatico · cambiata il 29/12/2026 |
+| R32 | Una prenotazione trattenuta senza arrivo diventa «Assente» come una confermata, 2 ore dopo la fine dello slot, e conta come assenza del recapito. | Automatico · cambiata il 29/12/2026 |
 
 ## Esempio
 Oggi è lunedì 9/11 alle 18:00; preavviso 12 ore, finestra 14 giorni; il calendario apre alle 8:00. Gli slot prima delle 6:00 di martedì sono troppo vicini: il primo prenotabile è martedì 10/11 alle 8:00. L'ultimo giorno prenotabile è lunedì 23/11.
@@ -85,7 +87,7 @@ La persona prenota martedì 10/11 alle 15:00: può annullare dal link fino alle 
 ## Che cosa resta registrato
 - La prenotazione con la versione dell'informativa letta e il momento della presa visione.
 - I messaggi inviati (tipo, canale, esito), mai il testo o il recapito; i codici solo come impronta non leggibile.
-- Nel registro attività (pagina «Movimenti»): richiesta, codici sbagliati, conferme, annullamenti, anonimizzazioni, con codice, stato e kg.
+- Nel «Registro attività»: richiesta, codici sbagliati, conferme, annullamenti, anonimizzazioni, con codice, stato e kg. Queste voci si cancellano da sole dopo «Conservazione dello storico azioni» (Impostazioni › Coda, archivio e storico; 400 giorni all'inizio; con 0 non si cancellano mai).
 
 ## Impostazioni che cambiano il comportamento
 | Impostazione (dove si trova) | Valore iniziale | Effetto |
@@ -118,18 +120,19 @@ La persona prenota martedì 10/11 alle 15:00: può annullare dal link fino alle 
 <!-- tecnico -->
 ## Riferimenti tecnici
 - Servizio: `apps/backend/oilmill/services/booking.py` (`request_public`, `public_availability`, `availability_of` con `LIMITED_SHARE=0.25`, `check_time`, `_contact`, `normalize_phone` con `PHONE_RE`, `effective_mode`, `is_held`, `public_status`, `verify` con `VERIFICATION_TTL=10 min` e `VERIFICATION_ATTEMPTS=5`, `resend_code` con `VERIFICATION_CODES_PER_BOOKING=3`, `verification_cap`, `ACTIVE_PER_CONTACT=3`, `cancel_by_customer`, `publish_notice`, `purge_retention`, `send_reminders`, `_history`).
-- Messaggi: `services/booking_notices.py` (`EVENT_VERIFICATION`, `EVENT_CONFIRMED`, `EVENT_REMINDER`, `EVENT_CANCELLED`, `channel_for`); invio della conferma solo in `_confirm_locked`.
+- Messaggi: `services/booking_notices.py` (`EVENT_VERIFICATION`, `EVENT_CONFIRMED`, `EVENT_REMINDER`, `EVENT_CANCELLED`, `channel_for`; `_still_wanted` accetta una trattenuta per conferma e promemoria). Conferma da `_confirm_locked` e, per una trattenuta, da `request_public`; `confirm` di una trattenuta chiama `_confirm_locked(notify=False)`. `send_reminders` e `mark_no_shows` filtrano `Q(status=confirmed) | HELD` e ricontrollano con `_answered_confirmed`.
 - Viste e payload: `views/booking.py` (`PublicBookingView`, `PublicAvailabilityView`, `PublicBookingDetailView`, `PublicBookingVerifyView`, `PublicBookingResendView`, `PublicBookingCancelView`; `BookingEnabled`, `BookingTokenRequired`); `public_payloads.booking_info`, `booking_created`, `booking_public`, `booking_awaiting`.
 - Limiti: `config/settings.py` (`public_booking` 10/hour per IP del client, `PublicBookingRateThrottle(ClientIPRateThrottle)` in `oilmill/throttling.py:54`; `public_booking_read` 120/min, `public_unlock` 10/min, `BOOKING_VERIFICATIONS_PER_DAY=300`, `BOOKING_VERIFICATIONS_PER_CONTACT_PER_DAY=6`); controllo dell'informativa in `services/policy_sections._booking_checks`.
 - Politica: sezione `booking` di `AdminPolicy` (default in `models.py`), vincolo `admin_policy_booking_limits`.
+- Conservazione del registro (ce8cc93b): gli eventi `booking.*` sono tra i `TECHNICAL_EVENT_TYPES` di `oilmill/audit_retention.py` (`audit_history_days`, default 400); `booking_calendar.*`, `booking_closure.*` e `privacy_notice.published` sono regolatori, mai cancellati.
 - UI: `apps/web-ui/src/features/booking/PublicBookingPage.jsx`, `PublicBookingManagePage.jsx`, `PrivacyNoticesTab.jsx`, `BookingPolicyPanel.jsx`.
-- Test: `apps/backend/oilmill/tests/test_booking.py`, `test_booking_fix_round.py`; E2E `tests/e2e/bookings.spec.js`.
+- Test: `apps/backend/oilmill/tests/test_booking.py` (`test_a_held_booking_gets_the_confirmation_and_the_reminder_of_any_other_contact_once`, `test_a_held_booking_nobody_arrives_for_becomes_absent`), `test_booking.py`; E2E `tests/e2e/bookings.spec.js`.
 - Specifica: `docs/specs/parere-ondata-h.md` §3; decisione 25 in `docs/piano-ripresa.md` §4. Domande per il consulente privacy (base giuridica dei messaggi, testo dell'informativa, 90 giorni, conteggio delle assenze via HMAC) in `parere-ondata-h.md` §3.6 e `piano-ripresa.md` §7.
 
 ## Differenze trovate
 | ID | Dove | Differenza | Proposta |
 |---|---|---|---|
-| X1 | R22, R26 | Una prenotazione trattenuta (`is_held`) è mostrata «Confermata», ma non riceve né il messaggio di conferma (inviato solo da `_confirm_locked`) né il promemoria (`send_reminders` filtra `status=confirmed`), e non diventa mai «Assente» (`mark_no_shows` guarda solo `confirmed`). La persona si accorge della differenza, contro la decisione 25 («riceve la stessa risposta degli altri»). | Inviare conferma e promemoria anche alle trattenute, e segnarle assenti; D3. |
+| X1 | R22, R26 | Una prenotazione trattenuta (`is_held`) è mostrata «Confermata», ma non riceve né il messaggio di conferma (inviato solo da `_confirm_locked`) né il promemoria (`send_reminders` filtra `status=confirmed`), e non diventa mai «Assente» (`mark_no_shows` guarda solo `confirmed`). La persona si accorge della differenza, contro la decisione 25 («riceve la stessa risposta degli altri»). **Risolta in 6a0e8de il 29/12/2026**: la trattenuta riceve la conferma con la risposta e il promemoria, diventa «Assente» come le altre, e la conferma successiva dell'ufficio non manda un secondo messaggio (R26, R31, R32). | Inviare conferma e promemoria anche alle trattenute, e segnarle assenti; D3. |
 | X2 | R19 | In «Codice al contatto», dopo il codice giusto un recapito con assenze resta `pending_verification` con `awaiting = office`, mentre gli altri diventano `confirmed`: la risposta rivela lo storico. La decisione 25 copre solo la modalità automatica; B-04 parla della sola richiesta. | Decidere con D3: trattenere come in automatica, oppure accettare la differenza. |
 | X3 | R19, R22 | La specifica §3.2 punto 4 dice «oltre `booking_no_show_limit` (2) assenze»; il codice usa `>=` (bastano 2). L'etichetta «Assenze dopo cui conferma l'ufficio» va con il codice. | Allineare specifica o codice; D3. |
 | X4 | R12 | `booking_info` non manda la modalità di conferma: la pagina promette il codice ogni volta che un canale è attivo, anche con «Ufficio» o «Automatica», o con un recapito che quel canale non raggiunge (solo email con il solo SMS attivo). | Mandare la modalità effettiva e scegliere il testo da quella. |

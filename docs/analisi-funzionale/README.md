@@ -82,7 +82,7 @@ Basta Node, senza installare nulla. I fascicoli sono generati e non si committan
 
 ## Come è stata fatta e quanto è affidabile
 
-**Fonte.** I casi d'uso descrivono il **codice** del programma alla versione indicata nel campo `codice:` (3d385a0, 28/12/2026), non le specifiche né le intenzioni. Dove il codice fa una cosa diversa da una specifica, da una decisione del titolare o da quello che la pagina promette, la differenza è scritta nella sezione tecnica, nella tabella «Differenze trovate».
+**Fonte.** I casi d'uso descrivono il **codice** del programma alla versione indicata nel campo `codice:`, non le specifiche né le intenzioni. Dal 29/12/2026 è il rilascio `release/produzione` al commit 0e683540, con la nuova interfaccia; la prima stesura del 28/12 descriveva 3d385a0. Dove il codice fa una cosa diversa da una specifica, da una decisione del titolare o da quello che la pagina promette, la differenza è scritta nella sezione tecnica, nella tabella «Differenze trovate».
 
 **Scrittura.** Ogni area è stata scritta leggendo servizi, viste, permessi, impostazioni e pagine, partendo da un caso d'uso pilota ([UC-CON-01](casi-uso/conferimento/UC-CON-01-registrare-pesata.md)) e dal [modello](modello-caso-uso.md).
 
@@ -101,7 +101,14 @@ Basta Node, senza installare nulla. I fascicoli sono generati e non si committan
 | Errori di sostanza (una regola che diceva una cosa diversa dal codice) | meno dell'1 % |
 | Differenze smentite (il problema non esisteva) | 0 |
 
-La verifica ha anche corretto un errore ripetuto in tutti i file: la pagina del registro attività si chiama «Movimenti». Ha aggiunto inoltre tre punti nuovi: la [sintesi](sintesi-differenze.md), punti 38 e 39, e una regola sull'eliminazione dei listini.
+La verifica ha anche corretto un errore ripetuto in tutti i file sul nome della pagina del registro attività (a 3d385a0 «Movimenti»; nel rilascio di nuovo «Registro attività»). Ha aggiunto inoltre tre punti nuovi: la [sintesi](sintesi-differenze.md), punti 38 e 39, e una regola sull'eliminazione dei listini.
+
+**Allineamento al rilascio (29/12/2026).** Dopo le correzioni del backend e il rifacimento dell'interfaccia, ogni caso d'uso è stato riletto sul rilascio:
+- prima le correzioni elencate dall'integratore;
+- poi i 189 commit di correzione e di funzione delle altre sessioni, area per area;
+- infine, nel codice del rilascio, ogni differenza ancora aperta.
+
+Le regole cambiate sono marcate «cambiata il 29/12/2026» e sono evidenziate nei fascicoli. Le correzioni diverse dalla proposta hanno una domanda di conferma.
 
 **Limiti.**
 - Nessuna regola è stata provata sul programma in funzione: sono tutte lette nel codice. Prima di correggere un errore serve un test che lo dimostri.

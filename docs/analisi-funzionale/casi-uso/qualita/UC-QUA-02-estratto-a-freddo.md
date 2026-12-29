@@ -5,9 +5,9 @@ area: Qualità e HACCP
 attori: [Ufficio, Amministrazione, Titolare, Molitura]
 revisori: [Titolare, Molitura]
 stato: da revisionare
-versione: 1
-aggiornato: 2026-12-28
-codice: 3d385a0
+versione: 2
+aggiornato: 2026-12-29
+codice: 0e683540
 ---
 
 # UC-QUA-02 · Dichiarare l'olio «estratto a freddo»
@@ -82,7 +82,7 @@ Le diciture «estratto a freddo» e «prima spremitura a freddo» si possono usa
 ## Che cosa resta registrato
 - Ogni lettura con linea, molitura, punto, istante, gradi, origine («A mano», «Sonda», «Importazione»), riferimento della sonda, storno.
 - Sulla molitura: stato, temperatura massima, motivi.
-- Nel registro attività (pagina «Movimenti»): ogni valutazione (completamento, lettura, ricalcolo, riapertura), letture e storni, cambi delle linee.
+- Nel «Registro attività»: ogni valutazione (completamento, lettura, ricalcolo, riapertura), letture e storni, cambi delle linee.
 
 ## Impostazioni che cambiano il comportamento
 | Impostazione (dove si trova) | Valore iniziale | Effetto |
@@ -124,5 +124,5 @@ Le diciture «estratto a freddo» e «prima spremitura a freddo» si possono usa
 |---|---|---|---|
 | X1 | R6, R9 | `MillingBatch.line` non viene mai assegnata: con più linee attive `for_batch` è None, ogni molitura è `line_missing` e la lettura a mano dalla UI è rifiutata con `line_required`. | Far indicare la linea all'avvio della molitura (coda o tablet) e nel modulo della lettura; da decidere con D5. |
 | X2 | R16 | Cambiare dichiarazione, `cold_temperature_points` o una linea non chiama `recompute` (piano-ripresa §6). | Ricalcolare le moliture della campagna non ancora inviate al salvataggio delle regole; da decidere con D6. |
-| X3 | R8 | Il testo `haccp.temperatures.paste_help` dice «registrate in coda o dalle sonde», ma coda e tablet non registrano letture: `quality.write` è STAFF. | Correggere il testo, o dare la lettura al tablet se D3 lo chiede. |
+| X3 | R8 | Il testo `haccp.temperatures.paste_help` dice «registrate in coda o dalle sonde», ma coda e tablet non registrano letture: `quality.write` è STAFF. **Risolta in 39ab7d5 il 29/12/2026**: il testo dice ora «Le letture delle moliture, in sola lettura.». Se il tablet della molitura debba registrare le letture resta da decidere con D3. | Correggere il testo, o dare la lettura al tablet se D3 lo chiede. |
 | X4 | R24 | Il ricalcolo aggiorna solo la botte T0B della molitura (piano-ripresa §6). | Propagare ai travasi successivi, se serve. |

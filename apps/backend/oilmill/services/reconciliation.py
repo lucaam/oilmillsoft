@@ -56,6 +56,8 @@ RT_POS_MISMATCH = "RT_POS_MISMATCH"
 # ("Z") whose totals are not the documents of its register and day (a warning)
 RETAIL_WITHOUT_RT_DOCUMENT = "RETAIL_WITHOUT_RT_DOCUMENT"
 RT_DAILY_TOTAL_MISMATCH = "RT_DAILY_TOTAL_MISMATCH"
+# the amount of a counter sale not collected, followed until it is collected and the item closed by hand
+RETAIL_NOT_COLLECTED = "RETAIL_NOT_COLLECTED"
 
 PAYMENT_CODES = (PAYMENT_WITHOUT_DOCUMENT,)
 DOCUMENT_CODES = (DOCUMENT_AMOUNT_MISMATCH, DOCUMENT_UNMATCHED, RT_POS_MISMATCH)
@@ -63,7 +65,7 @@ TICKET_CODES = (MILLING_WITHOUT_SIAN, SIAN_OIL_MISMATCH)
 CERTIFICATION_CODES = (MILLING_NOT_CERTIFIED,)  # also on the partita, never from the SIAN
 SALE_CODES = (SALE_WITHOUT_DOCUMENT,)
 CONTAINER_CODES = (AV_STORAGE_OVER_30_DAYS,)
-RETAIL_CODES = (RETAIL_WITHOUT_RT_DOCUMENT,)
+RETAIL_CODES = (RETAIL_WITHOUT_RT_DOCUMENT, RETAIL_NOT_COLLECTED)
 CLOSE_CODES = (RT_DAILY_TOTAL_MISMATCH,)
 CODES = (PAYMENT_CODES + DOCUMENT_CODES + CERTIFICATION_CODES + TICKET_CODES + SALE_CODES + CONTAINER_CODES + RETAIL_CODES
          + CLOSE_CODES)
@@ -87,6 +89,7 @@ ACTIONS = {
     # record the document of the sale, or check the close (the counter page)
     RETAIL_WITHOUT_RT_DOCUMENT: ("open_retail_sale", "close"),
     RT_DAILY_TOTAL_MISMATCH: ("open_retail_close", "close"),
+    RETAIL_NOT_COLLECTED: ("open_retail_sale", "close"),
 }
 ADMIN_ACTIONS = frozenset({"void_payment", "void_document", "confirm_document"})
 SIAN_ACTIONS = frozenset({"create_sian_draft", "open_sian_line", "record_manual_sian"})

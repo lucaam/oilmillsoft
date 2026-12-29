@@ -5,9 +5,9 @@ area: Clienti
 attori: [Ufficio, Amministrazione]
 revisori: [Ufficio, Titolare]
 stato: da revisionare
-versione: 1
-aggiornato: 2026-12-28
-codice: 3d385a0
+versione: 2
+aggiornato: 2026-12-29
+codice: 0e683540
 ---
 
 # UC-CLI-02 · Unire due clienti doppi
@@ -27,7 +27,7 @@ Capita che la stessa persona sia registrata due volte: per esempio una volta al 
 ## Come si svolge (oggi, a mano)
 1. L'ufficio cerca il cliente nella pagina «Clienti» per nome, codice fiscale o telefono, e trova due schede della stessa persona.
 2. Sceglie quale scheda tenere e la completa con i dati mancanti presi dall'altra.
-3. Nella pagina «Pesate», le pesate del doppione ancora «Da validare» e non in coda si passano al cliente giusto con «Aggiorna cliente».
+3. Nella pagina «Pesate», le pesate del doppione ancora «Da validare» e non in coda si passano al cliente giusto con «Cambia cliente».
 4. Se al doppione non resta niente collegato, lo elimina dalla pagina «Clienti» con «Elimina».
 5. Se al doppione restano pesate validate, partite, crediti o documenti, il doppione **resta** in anagrafica.
 
@@ -47,7 +47,7 @@ Capita che la stessa persona sia registrata due volte: per esempio una volta al 
 | R3 | Il sistema accetta due clienti con lo stesso nome e cognome, senza avvisare. La creazione al volo dalla pesata (solo nome e cognome) non cerca clienti simili. | Avviso |
 | R4 | Il sistema non segnala i possibili doppioni: «Da correggere» non li comprende e non c'è un elenco dei clienti simili. | Avviso |
 | R5 | Due clienti non possono avere lo stesso numero cliente. | Blocco |
-| R6 | Una pesata «Da validare» e non in coda si può passare a un altro cliente. Resta nel registro attività (pagina «Movimenti») («Movimenti») chi l'ha fatto. | Permesso |
+| R6 | Una pesata «Da validare» e non in coda si può passare a un altro cliente. Resta nel «Registro attività» chi l'ha fatto. Se la ricevuta del doppione era già stampata, il suo QR e il suo PIN smettono di funzionare: al cliente giusto serve una nuova copia cliente (vedi [UC-COM-01](../comunicazione/UC-COM-01-portale-cliente.md) R33). | Permesso · cambiata il 29/12/2026 |
 | R7 | Una pesata validata non cambia più cliente: «Non puoi modificare il cliente di una pesata validata.» | Blocco |
 | R8 | Una pesata in una partita in coda non cambia cliente: «La pesata è in coda in una partita: toglila dalla coda prima di cambiare cliente.» | Blocco |
 | R9 | Il limite dell'autoconsumo somma i clienti con lo stesso CUAA; senza CUAA, quelli con lo stesso codice fiscale o, senza codice fiscale, la stessa partita IVA. Un doppione creato al volo, senza questi dati, conta a parte. | Calcolo |
@@ -58,10 +58,10 @@ Capita che la stessa persona sia registrata due volte: per esempio una volta al 
 | R14 | Eliminando un cliente si cancellano anche i suoi dati di conformità della campagna (fascicolo e destinazione dell'olio), senza un avviso. | Automatico |
 | R15 | L'eliminazione chiede conferma («Eliminare il cliente …?»), si fa solo con la rete e non si annulla. | Conferma |
 | R16 | Il numero del cliente eliminato non viene più riassegnato. | Automatico |
-| R17 | Dell'eliminazione resta nel registro attività (pagina «Movimenti») solo il numero cliente e chi l'ha fatta. | Registro |
+| R17 | Dell'eliminazione resta nel «Registro attività» solo il numero cliente e chi l'ha fatta. | Registro |
 
 ## Che cosa resta registrato
-- Nel registro attività (pagina «Movimenti»): ogni cambio di cliente delle pesate (R6) e ogni eliminazione (R17).
+- Nel «Registro attività»: ogni cambio di cliente delle pesate (R6) e ogni eliminazione (R17).
 - Le due schede, se il doppione non si può eliminare.
 
 ## Casi d'uso collegati
@@ -85,7 +85,7 @@ Capita che la stessa persona sia registrata due volte: per esempio una volta al 
 <!-- tecnico -->
 ## Riferimenti tecnici
 - Nessun servizio o endpoint di merge. `Customer.tax_code` e `vat_number` non sono unici (`serializers.CustomerSerializer.Meta.extra_kwargs` toglie i validatori); `customer_number` è `unique=True`.
-- Cambio cliente: `services/weighings.assign_customer` (409 `weighing_validated`, `weighing_in_partita`; audit `weighing.customer_assigned` con before/after); partita: `QueueTicketSerializer.validate` («La partita contiene pesate di questo cliente…»).
+- Cambio cliente: `services/weighings.assign_customer` (409 `weighing_validated`, `weighing_in_partita`; audit `weighing.customer_assigned` con before/after; dal commit 22cca4a `services/pins.customer_changed` rigenera il link pubblico e cancella il PIN quando il cliente precedente non è nullo); partita: `QueueTicketSerializer.validate` («La partita contiene pesate di questo cliente…»).
 - Riferimenti al cliente: tutti `on_delete=PROTECT` in `models.py` (QueueTicket, Weighing, TankMovement, PartitaCredit, FiscalDocument, Payment, OliveIntake, SupplierPayment, PurchaseContract, OilSaleToMill, BulkOilSale, PurchaseDocument, Member, ReconciliationItem, BottlingOrder, BottlingRun, FinishedGoodsReturn, DeliveryNote, SianOperation, OilClassification, ByproductSale, RetailSale, OilSample, PomaceMovement, SpreadingParcel, EInvoice, Booking…), tranne `CustomerCampaignProfile` (`CASCADE`, R14).
 - Eliminazione: `services/customers.delete` (audit `customer.deleted {customer_number}`), `CustomerViewSet.destroy` (400 con l'elenco dei `verbose_name`); UI `CustomersPage.jsx` (solo online, nessun undo per decisione UX-4).
 - Autoconsumo per produttore: `services/compliance.py` (`effective_cuaa`, `_cuaa_groups`, `_effective_cuaa_expression`).

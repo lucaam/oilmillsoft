@@ -71,7 +71,10 @@ ai ruoli delle regole SIAN."
 ## Come nascono le bozze
 
 Ogni fatto del programma che va nel registro crea una bozza con il suo codice. Il fatto è la
-**Sorgente** della riga: dalla riga puoi aprirlo con **Apri**.
+**Sorgente** della riga: dalla riga puoi aprirlo con **Apri**. Per un lotto del frantoio (righe
+L, L1, L2) e le vendite con DDT del suo olio (S1-S3) **Apri** porta a **Prodotto finito**, scheda
+**Magazzino**; per il lotto di un cliente (TL, TL1, TL2) all'elenco di **Confezionamento**, non
+alla singola richiesta.
 
 | Fatto | Codice della bozza |
 |---|---|
@@ -145,7 +148,7 @@ apre già filtrato su una partita: il filtro compare come **Partita #...** e si 
    - **Codice dell'operazione**, solo per le righe con **Codice da scegliere**;
    - **Data dell'operazione**, solo per T0A e T0B, tra la prima pesata e la fine della molitura;
    - **Categoria**, solo per i carichi (T0A, T0B, C4, SS): di default è **Olio in attesa di
-     classificazione**;
+     classificazione**. Per T0A, T0B e C4 vedi [La categoria dell'olio molito](#la-categoria-dellolio-molito);
    - **Categoria finale**, per i travasi e i cambi di categoria;
    - **Estratto a freddo** e **Prima spremitura a freddo**, solo per T0A e T0B (vedi
      [Qualità](/manuale/funzioni/molitura/qualita/));
@@ -154,17 +157,9 @@ apre già filtrato su una partita: il filtro compare come **Partita #...** e si 
 4. Scrivi il **Motivo**, da 10 a 300 caratteri.
 5. Premi **Salva le modifiche**. Compare "Modifiche salvate."
 
-:::caution
-La **Categoria** di una T0A o di una T0B si salva senza i controlli dell'analisi che valgono per la
-classificazione. Una T0B portata a extravergine fa risultare extravergine, nel registro e nelle
-operazioni che seguono (confezionamento compreso), un olio mai analizzato. Lascia **Olio in attesa
-di classificazione** e dai la categoria con la
-[classificazione](/manuale/funzioni/sian/classificazione/) (T10), che chiede l'analisi.
-:::
-
-La modifica, con chi l'ha fatta e il motivo, resta solo nel registro delle attività: lo **Storico**
-della riga e il [Registro attività](/manuale/funzioni/controllo/registro-attivita/#conservazione) la conservano per i
-giorni impostati (30 di default), poi si perde.
+La modifica, con chi l'ha fatta e il motivo, resta nel registro delle attività: la vedi nello
+**Storico** della riga e nel [Registro attività](/manuale/funzioni/controllo/registro-attivita/#conservazione),
+che non la cancella mai in automatico.
 
 I tipi di documento sono:
 
@@ -185,6 +180,31 @@ Due punti sono domande aperte all'ICQRF, riportate nelle specifiche: come si cit
 prova sulla riga di una classificazione, e se la ricevuta di pesata del frantoio basta come
 giustificativo di un A1.
 
+### La categoria dell'olio molito
+
+La **Categoria** di una T0A, T0B o C4 segue le regole dell'analisi della classificazione, nella
+scheda **Qualità** delle Regole amministrative (vedi [Qualità](/manuale/funzioni/molitura/qualita/)).
+Sotto il campo leggi "Senza analisi l'olio molito resta in attesa di classificazione.".
+
+L'elenco offre solo le categorie che quelle regole ammettono senza analisi, più la categoria attuale
+e quella salvata. Con i valori di default scegli tra **Olio in attesa di classificazione** e **Olio
+di oliva lampante**: l'extravergine e il vergine chiedono l'analisi, il lampante si salva con il
+**Motivo** della modifica.
+
+L'extravergine e il vergine all'olio di una botte li dà la
+[classificazione](/manuale/funzioni/sian/classificazione/) (T10 o O0), con l'analisi. Da una bozza
+T0B o C4, che hanno la botte:
+
+1. Sotto la **Categoria** premi **Classifica l'olio della botte**. Si apre la scheda
+   **Classificazioni** del registro, filtrata su quella botte.
+2. Registra la classificazione (vedi [Classificare l'olio](/manuale/funzioni/sian/classificazione/#classificare-lolio)).
+
+La T0A non ha la botte, quindi non ha il pulsante.
+
+Se il programma non riesce a leggere le regole della qualità, l'elenco offre tutte le categorie. Una
+categoria che le regole bloccano viene rifiutata al salvataggio, e sotto il campo compare "Senza
+analisi l'olio molito resta in attesa: registra la classificazione con l'analisi.".
+
 ### Correggere un valore che viene dal fatto
 
 Quantità, soggetto, botti e lotto non si modificano nella riga: si correggono alla sorgente, e la
@@ -199,10 +219,31 @@ bozza li riprende da sola.
 | La data di un'operazione diversa da T0A e T0B | Nella data del fatto |
 | La categoria di uno scarico | Deriva dalla giacenza della botte: classifica l'olio o correggi il carico |
 
-Dopo una correzione la riga T0A o T0B mostra solo l'olio corretto: l'olio misurato al completamento
-e lo scostamento non compaiono sulla riga. Li trovi nello **Storico delle correzioni** della
-molitura (vedi [Molitura](/manuale/funzioni/molitura/molitura/#lo-storico)). La
-[riconciliazione](/manuale/funzioni/clienti-e-pagamenti/riconciliazione/) apre il punto **SIAN
+### Olio misurato e olio registrato
+
+Dopo una correzione applicata dell'olio della molitura, le righe con l'olio della molitura (T0A,
+T0B; B3 o B2 per il conto proprio) mostrano anche l'olio misurato al completamento. Una bozza prende
+l'olio corretto; una riga già inviata tiene il suo olio, e la rettifica porta quello corretto (vedi
+[Quando il fatto cambia](#quando-il-fatto-cambia)). L'olio misurato compare anche se le correzioni
+hanno poi riportato l'olio al valore misurato: in quel caso lo scostamento è 0. Compare in due
+punti:
+
+- nel dettaglio della riga, **Olio misurato** dice i kg misurati e lo scostamento dell'olio della
+  riga, in kg e in percentuale;
+- nell'elenco, sotto l'**Olio**, compare il badge **misurato ≠ registrato** quando lo scostamento
+  supera la **Tolleranza** delle regole. Passa con il mouse sopra il badge per leggere l'olio
+  misurato, quello registrato, lo scostamento e la tolleranza. Il badge compare anche nel dettaglio,
+  accanto a **Olio misurato**.
+
+La **Tolleranza** è una percentuale, da 0 a 100 con al massimo 2 decimali. Di default è 0: ogni
+scostamento mostra il badge. La impostano gli amministratori nelle
+[Regole amministrative](/manuale/amministrazione/regole-amministrative/#registro-sian), scheda
+**Registro SIAN**, riquadro **Olio misurato**. Il ruolo Ufficio non apre quella pagina: legge la
+tolleranza nel suggerimento del badge.
+
+Ogni correzione, con l'olio prima e dopo, è nello **Storico delle correzioni** della molitura (vedi
+[Molitura](/manuale/funzioni/molitura/molitura/#lo-storico)). La tolleranza vale solo per il badge:
+la [riconciliazione](/manuale/funzioni/clienti-e-pagamenti/riconciliazione/) apre il punto **SIAN
 diverso dall'olio misurato** a ogni differenza tra l'olio inviato e quello della molitura, senza
 tolleranza.
 
@@ -222,8 +263,7 @@ tolleranza.
    - **Escluse da un blocco**: righe che non si confermano finché non le correggi;
    - **Serve un altro utente**: righe di cui hai già dato la prima conferma;
    - **Avvisi da accettare**: spunta ogni avviso. L'icona **Cosa verifica il controllo** accanto
-     all'avviso spiega cosa controlla. L'accettazione resta nello storico con il tuo nome, per i
-     giorni di conservazione del Registro attività.
+     all'avviso spiega cosa controlla. L'accettazione resta nello storico con il tuo nome.
 5. Se una riga è oltre il termine, scegli il **Motivo della registrazione tardiva** e scrivi la
    **Spiegazione**, da 10 a 300 caratteri.
 6. Premi **Conferma**. Compare "Confermate: ...; in attesa della seconda conferma: ...".
@@ -257,9 +297,9 @@ bozza.
    "Conferma ritirata."
 
 La riga torna **Bozza** e si modifica di nuovo. Il numero di registrazione interno resta nello
-storico. Chi aveva confermato, chi ha ritirato la conferma e il motivo restano solo nel
-[Registro attività](/manuale/funzioni/controllo/registro-attivita/#conservazione), per i giorni della loro
-conservazione. Una riga già esportata non si ritira: si corregge con una rettifica.
+storico. Chi aveva confermato, chi ha ritirato la conferma e il motivo restano nel
+[Registro attività](/manuale/funzioni/controllo/registro-attivita/#conservazione), che non li
+cancella mai in automatico. Una riga già esportata non si ritira: si corregge con una rettifica.
 
 ## Scartare una bozza
 
@@ -284,14 +324,31 @@ gli amministratori la ricreano.
 Compare "Bozze create: ...; già presenti: ...; saltate: ...". Le bozze che esistono già non
 cambiano; quelle scartate non tornano.
 
-## Le scadenze in dashboard
+## Le scadenze
+
+Nell'elenco del registro la colonna **Scadenza** mostra il termine di ogni riga. Passa con il mouse
+sopra la data per leggere lo stato:
+
+| Riga | Testo |
+|---|---|
+| Non ancora inviata, termine passato | "Scaduta: il termine di registrazione è passato." |
+| Non ancora inviata, termine entro i giorni di preavviso | "In scadenza entro i giorni di preavviso." |
+| Esportata in un file non ancora segnato **Caricato sul portale**, termine entro i giorni di preavviso | "In scadenza: il file è esportato ma non ancora caricato sul portale." |
+| Esportata in un file non ancora segnato **Caricato sul portale**, termine passato | "Scaduta: il file è esportato ma non ancora caricato sul portale." |
+| Termine oltre i giorni di preavviso, oppure file caricato nei termini e in attesa d'esito | "Nei termini." |
+| File caricato dopo il termine | "Caricata dopo il termine." |
+
+Una riga acquisita nei termini, respinta o annullata non ha più un termine: la colonna mostra "—".
+Una riga esportata conta nelle scadenze come una riga non inviata finché il suo file non è segnato
+**Caricato sul portale** (vedi [Invio ed esiti](/manuale/funzioni/sian/invio/#caricare-il-file-sul-portale)).
 
 La [dashboard](/manuale/funzioni/controllo/dashboard/) mostra al personale d'ufficio il riquadro
 **Registro SIAN** con due numeri:
 
-- **In scadenza (entro ... giorni)**: righe non ancora inviate che scadono entro i **Giorni di
-  preavviso** delle regole (2 di default);
-- **Scadute**: righe con il termine passato, non ancora inviate, oppure esportate in un file non
+- **In scadenza (entro ... giorni)**: righe che scadono entro i **Giorni di preavviso** delle
+  regole (2 di default), non ancora inviate oppure esportate in un file non ancora segnato
+  **Caricato sul portale**;
+- **Scadute**: righe con il termine passato, non ancora inviate oppure esportate in un file non
   ancora segnato **Caricato sul portale**.
 
 **Mostra** apre la scheda **Tutte** filtrata su quelle righe; **Apri il registro** apre il
@@ -333,8 +390,8 @@ verificate.
   riga inviata si rettifica.
 
 Le regole del registro (chi conferma, quattro occhi, giorni di preavviso, inizio del registro,
-gravità dei controlli, formato del file, codice dello stabilimento, CUAA del frantoio, origine
-predefinita) si impostano nelle
+tolleranza dell'olio misurato, gravità dei controlli, formato del file, codice dello stabilimento,
+CUAA del frantoio, origine predefinita) si impostano nelle
 [Regole amministrative](/manuale/amministrazione/regole-amministrative/), scheda **Registro SIAN**.
 
 :::tip
@@ -360,6 +417,11 @@ entrambe le conferme. Chiedi a un collega abilitato.
 
 **Una riga ha il badge "Da rivedere".** Il fatto è cambiato dopo la conferma. Controlla i valori
 nuovi, accetta l'avviso **Da rivedere dopo una modifica** e conferma di nuovo.
+
+**Una riga ha il badge "misurato ≠ registrato".** L'olio della molitura è stato corretto, e lo
+scostamento dall'olio misurato supera la **Tolleranza**. Il badge non blocca la conferma né il file.
+Controlla la correzione nello **Storico delle correzioni** della molitura: se è giusta, conferma la
+riga come le altre (vedi [Olio misurato e olio registrato](#olio-misurato-e-olio-registrato)).
 
 **La coda non rimuove una partita: "La partita ha righe già inviate al registro SIAN".** Una
 partita con righe nel registro resta. Le righe inviate si correggono con una rettifica o un

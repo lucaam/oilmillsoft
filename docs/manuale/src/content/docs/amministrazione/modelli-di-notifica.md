@@ -77,7 +77,7 @@ Solo questi segnaposto sono ammessi, e ognuno solo negli eventi indicati. I valo
 | `{oil_kg}`, `{oil_liters}` | L'olio prodotto in kg e in litri | olio pronto |
 | `{yield_percent}` | La resa in percentuale | olio pronto |
 | `{completed_at}` | Data e ora del completamento della molitura | olio pronto |
-| `{portal_url}` | Il link alla pagina della partita: quello del QR della ricevuta della prima pesata, che si apre con il PIN di quella ricevuta | olio pronto |
+| `{portal_url}` | Il link alla pagina della partita: quello del QR dell'ultima copia cliente stampata, che si apre con il PIN di quella copia; senza copie stampate, quello della prima pesata | olio pronto |
 | `{amount_due}` | L'importo da saldare della partita | riepilogo |
 | `{due_date}` | La scadenza | riepilogo |
 | `{open_total}` | Il totale aperto del cliente su tutte le partite | riepilogo |
@@ -95,7 +95,7 @@ I messaggi delle prenotazioni non hanno mai il nome del cliente né un link.
 
 - Segnaposto sbagliati: un segnaposto non ammesso, o scritto con altro dentro le graffe, blocca il salvataggio e l'anteprima con l'elenco dei segnaposto non validi. Un avviso con un modello non valido viene saltato con "Il template contiene segnaposto non validi".
 - SMS lunghi: il contatore sotto il testo mostra i caratteri. Oltre 480 compare "SMS oltre 480 caratteri: verrà diviso in più messaggi". Non è un blocco.
-- Canale non configurato: se il canale non è attivo in [Configurazione](/manuale/amministrazione/configurazione/#notifiche-cliente), il pannello avvisa "Il canale non è configurato in Amministrazione: gli avvisi verranno saltati.".
+- Canale non configurato: se il canale non è attivo in [Configurazione](/manuale/amministrazione/configurazione/#notifiche-cliente), il pannello avvisa "Il canale non è abilitato in Configurazione: gli avvisi verranno saltati."
 - Link della partita: se il testo contiene `{portal_url}` e il tecnico non ha impostato l'indirizzo pubblico del frantoio (`OILMILL_PUBLIC_BASE_URL`), compare l'avviso che il link potrebbe non aprirsi dal telefono del cliente. Vedi [Variabili](/manuale/riferimento/variabili/).
 - Contante nei riepiloghi: per legge (D.Lgs. 231/2007 art. 49) non si propone il pagamento in contanti di un importo pari o superiore al limite. Usa `{payment_methods}` invece di scrivere i modi di pagare: il programma toglie il contante quando serve. Se il testo nomina comunque il contante ("contanti", "cash") e il totale aperto raggiunge il limite, il riepilogo viene saltato con "Il testo propone il contante oltre la soglia di legge".
 - Tono dei riepiloghi: l'oggetto e il testo sono neutri, un riepilogo e non un sollecito. Gli importi sono IVA inclusa.
@@ -107,7 +107,7 @@ Non scrivere nei modelli dati personali fissi, come il numero di cellulare di un
 
 ## Problemi frequenti
 
-**Gli avvisi vengono saltati con "Canale non abilitato in Amministrazione".** Il canale è spento o incompleto in [Configurazione](/manuale/amministrazione/configurazione/#notifiche-cliente). Lo sistema il superuser.
+**Gli avvisi vengono saltati con "Canale non abilitato in Configurazione".** Il canale è spento o incompleto in [Configurazione](/manuale/amministrazione/configurazione/#notifiche-cliente). Lo sistema il superuser.
 
 **I clienti inglesi ricevono il testo in italiano.** Il modello in inglese è spento: accendilo.
 

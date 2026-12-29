@@ -5,9 +5,9 @@ area: Accesso, ruoli e funzionamento senza rete
 attori: [Titolare, Amministrazione]
 revisori: [Titolare]
 stato: da revisionare
-versione: 1
-aggiornato: 2026-12-28
-codice: 3d385a0
+versione: 2
+aggiornato: 2026-12-29
+codice: 0e683540
 ---
 
 # UC-ACC-02 · Gestire utenti e ruoli
@@ -39,19 +39,20 @@ I ruoli sono sei: «Superuser» (il titolare), «Amministratore», «Ufficio», 
 | V2 | L'account entra con l'SSO | Il suo ruolo viene dai gruppi dell'account aziendale e si riscrive a ogni accesso: un cambio fatto qui dura fino al suo prossimo accesso (vedi [UC-ACC-01](UC-ACC-01-accedere.md) R22). |
 | V3 | L'account è stato creato dall'SSO | Non ha una password: entra con la password solo dopo che un amministratore gliene ha data una con «Reimposta password». |
 | V4 | Manca la rete | Tutte le azioni sono spente con il motivo «Gestione utenti non disponibile offline». |
+| V5 | Si elimina un account che ha fatto operazioni da conservare | Il sistema non lo elimina e propone di disattivarlo: «Utente da disattivare», «Mario ha operazioni da conservare e non si può eliminare: disattivarlo? Le sue sessioni vengono chiuse.» (R35). Con «Elimina selezionati» questi account sono elencati a parte: «Da disattivare, con operazioni da conservare: …». |
 
 ## Le pagine di ogni ruolo
 Le pagine come compaiono nel menu. «Sì» vuol dire che il ruolo apre la pagina; dentro la pagina alcune azioni possono essere riservate agli amministratori.
 
 | Pagina | Superuser | Amministratore | Ufficio | Tablet | Mulettista | Visualizzatore |
 |---|---|---|---|---|---|---|
-| «Dashboard», «Statistiche», «Clienti», «Botti», «Movimenti», «Ricavi Odierni» | Sì | Sì | Sì | — | — | — |
+| «Dashboard», «Statistiche», «Clienti», «Botti», «Registro attività», «Ricavi di oggi» | Sì | Sì | Sì | — | — | — |
 | «Acquisti», «Soci», «Autoconsumo», «Qualità», «Confezionamento», «Prodotto finito», «Sottoprodotti», «HACCP» | Sì | Sì | Sì | — | — | — |
 | «Listino», «Crediti aperti», «Fatture elettroniche», «Banco», «Riconciliazione», «Registro SIAN» | Sì | Sì | Sì | — | — | — |
 | «Pesate» | Sì | Sì | Sì | — | Sì | — |
-| «Coda Attiva», «Prenotazioni» | Sì | Sì | Sì | Sì | — | — |
-| «Vista Tablet» | Sì | Sì | Sì | Sì | Sì | — |
-| «Vista Pubblica», «Impostazioni» | Sì | Sì | Sì | Sì | Sì | Sì |
+| «Coda», «Prenotazioni» | Sì | Sì | Sì | Sì | — | — |
+| «Vista tablet» | Sì | Sì | Sì | Sì | Sì | — |
+| «Vista pubblica», «Impostazioni» | Sì | Sì | Sì | Sì | Sì | Sì |
 | «Utenti», «Regole amministrative», «Modelli di notifica» | Sì | Sì | — | — | — | — |
 | «Configurazione» | Sì | — | — | — | — | — |
 
@@ -76,25 +77,26 @@ Le pagine come compaiono nel menu. «Sì» vuol dire che il ruolo apre la pagina
 | R16 | «Disattiva» chiede «Disattivare l'utente Mario? Le sue sessioni vengono chiuse.»; dopo la conferma la persona esce subito da tutti i dispositivi e non può più entrare. | Conferma |
 | R17 | Un account disattivato resta nell'elenco, filtro «Disattivati», e si riattiva con «Attiva». | Permesso |
 | R18 | «Reimposta password» chiede la nuova password con le stesse regole di un account nuovo; la persona esce da tutti i dispositivi e rientra con la nuova. Un amministratore può reimpostare anche la propria. | Automatico |
-| R19 | «Elimina» chiede «Eliminare l'utente Mario?» e non si può annullare. | Conferma |
-| R20 | Dopo l'eliminazione, nei dati il nome di chi ha fatto un'operazione (per esempio chi ha validato una pesata) resta vuoto; il registro attività conserva il nome utente. | Registro |
+| R19 | «Elimina» chiede «Eliminare l'utente Mario?» e non si può annullare. Vale solo per un account senza operazioni da conservare (R35). | Conferma · cambiata il 29/12/2026 |
+| R20 | Si eliminano solo gli account che non hanno fatto nulla, o soltanto movimenti della coda, prenotazioni, link pubblici e invii di avvisi (R35). Dopo l'eliminazione, in quei dati il nome di chi li ha fatti resta vuoto; il registro attività conserva il nome utente. | Registro · cambiata il 29/12/2026 |
 | R21 | Dopo una creazione, un cambio di ruolo, una disattivazione o una riattivazione il sistema offre di annullarla; annullare una creazione elimina l'account. | Automatico |
 | R22 | Un account nuovo riceve le notifiche previste per il suo ruolo. Un cambio di ruolo **non** cambia le notifiche scelte: chi passa da «Tablet» a «Ufficio» non riceve gli avvisi dell'ufficio finché non li accende in «Impostazioni». | Automatico |
 | R23 | Gli account della bilancia e del muletto non compaiono in «Utenti»: li gestisce il tecnico (vedi [UC-ACC-05](UC-ACC-05-dispositivi.md)). | Automatico |
 | R24 | Il «Superuser» apre tutte le pagine, compresa «Configurazione». | Permesso |
 | R25 | L'«Amministratore» apre tutte le pagine tranne «Configurazione». | Permesso |
 | R26 | L'«Ufficio» apre tutte le pagine di lavoro, ma non «Utenti», «Regole amministrative», «Modelli di notifica» e «Configurazione». | Permesso |
-| R27 | Il «Tablet» apre solo «Coda Attiva», «Prenotazioni», «Vista Tablet», «Vista Pubblica» e «Impostazioni», e parte da «Coda Attiva». Non vede prezzi né importi. | Permesso |
-| R28 | Il «Mulettista» apre solo «Pesate», «Vista Tablet», «Vista Pubblica» e «Impostazioni», e parte da «Vista Tablet». Scrive pesate senza prezzi (vedi [UC-CON-01](../conferimento/UC-CON-01-registrare-pesata.md)). | Permesso |
+| R27 | Il «Tablet» apre solo «Coda», «Prenotazioni», «Vista tablet», «Vista pubblica» e «Impostazioni», e parte da «Coda». Non vede prezzi né importi. | Permesso |
+| R28 | Il «Mulettista» apre solo «Pesate», «Vista tablet», «Vista pubblica» e «Impostazioni», e parte da «Vista tablet». Scrive pesate senza prezzi (vedi [UC-CON-01](../conferimento/UC-CON-01-registrare-pesata.md)). | Permesso |
 | R29 | Il «Mulettista» può creare un cliente nuovo mentre assegna una pesata, ma solo con il nome: senza codice fiscale, senza cellulare e mai come socio (vedi [UC-CLI-01](../clienti/UC-CLI-01-registrare-cliente.md)). | Permesso |
-| R30 | Il «Visualizzatore» apre solo «Impostazioni» e «Vista Pubblica», e parte da «Impostazioni»: non vede nessun dato del frantoio. | Permesso |
+| R30 | Il «Visualizzatore» apre solo «Impostazioni» e «Vista pubblica», e parte da «Impostazioni»: non vede nessun dato del frantoio. | Permesso |
 | R31 | Una pagina non permessa mostra «Accesso non autorizzato»; chi non può aprire la «Dashboard» viene portato alla pagina iniziale del suo ruolo. | Blocco |
 | R32 | Sei operazioni sono degli amministratori, ma nelle «Regole amministrative» si possono estendere a tutto l'ufficio (vedi la tabella delle impostazioni). | Permesso · configurabile |
-| R33 | Nella pagina di amministrazione tecnica, usata dall'installatore, un superuser può modificare gli account direttamente: lì non valgono i controlli di questa pagina (R7, R9) e non resta niente nel registro attività. | Permesso |
-| R34 | Creazione, cambio di ruolo, attivazione o disattivazione, eliminazione e cambio di password restano nel registro attività («Movimenti»), con chi li ha fatti. | Registro |
+| R33 | Nella pagina di amministrazione tecnica, usata dall'installatore, un superuser può modificare gli account direttamente: lì non valgono i controlli di questa pagina (R7, R9) e non resta niente nel registro attività. Anche lì però un account con operazioni da conservare non si elimina, e non c'è l'eliminazione di più account insieme. | Permesso · cambiata il 29/12/2026 |
+| R34 | Creazione, cambio di ruolo, attivazione o disattivazione, eliminazione e cambio di password restano nel «Registro attività», con chi li ha fatti. | Registro |
+| R35 | Un account che compare come autore di operazioni da conservare (pesate, clienti, olio, incassi, documenti, registrazioni SIAN e tutto ciò che non è un movimento della coda, una prenotazione, un link pubblico o un invio di avvisi), o che ha confermato registrazioni SIAN, non si elimina: «L'utente ha operazioni da conservare: si disattiva, non si elimina.». Se è attivo, il sistema propone subito di disattivarlo (V5). | Blocco |
 
 ## Che cosa resta registrato
-- Nel registro attività («Movimenti»): «Utente creato» (con il ruolo), «Ruolo cambiato» (da quale a quale ruolo), «Utente attivato o disattivato», «Password reimpostata», «Utente eliminato». Ogni riga dice chi l'ha fatta.
+- Nel «Registro attività»: «Utente creato» (con il ruolo), «Ruolo cambiato» (da quale a quale ruolo), «Utente attivato o disattivato», «Password reimpostata», «Utente eliminato». Ogni riga dice chi l'ha fatta.
 - La password non compare mai, né nel registro né altrove.
 
 ## Impostazioni che cambiano il comportamento
@@ -119,13 +121,13 @@ Tutte nelle «Regole amministrative», con due scelte: solo gli amministratori, 
 ## Domande per il frantoio
 | ID | Domanda | Per chi | Perché la chiediamo |
 |---|---|---|---|
-| D1 | Chi dovrebbe usare il ruolo «Visualizzatore», e che cosa dovrebbe poter guardare (per esempio statistiche, coda, giacenze, senza poter cambiare nulla)? | Titolare | Oggi il visualizzatore non vede nessun dato (R30): la «Vista Pubblica» si apre anche senza account. |
+| D1 | Chi dovrebbe usare il ruolo «Visualizzatore», e che cosa dovrebbe poter guardare (per esempio statistiche, coda, giacenze, senza poter cambiare nulla)? | Titolare | Oggi il visualizzatore non vede nessun dato (R30): la «Vista pubblica» si apre anche senza account. |
 | D2 | Un amministratore deve poter creare altri amministratori, cambiare la loro password ed eliminarli? | Titolare | Oggi può (R6): reimpostando la password di un altro amministratore può entrare al suo posto. |
-| D3 | Preferite che gli account di chi va via si possano solo disattivare, senza eliminarli? | Titolare | Eliminando un account si perde, nei dati, il nome di chi ha fatto le operazioni (R20). |
+| D3 | Il programma ora fa così: un account che ha fatto operazioni da conservare non si elimina e il sistema propone di disattivarlo; si eliminano solo gli account che non hanno fatto nulla, o hanno toccato soltanto la coda, le prenotazioni, i link pubblici o gli avvisi (R20, R35). Va bene? | Titolare | Prima si poteva eliminare qualsiasi account, e nei dati si perdeva il nome di chi aveva fatto le operazioni. |
 | D4 | Al banco e alla pesa lavorano persone che dovrebbero vedere meno dell'ufficio (per esempio niente crediti, SIAN, listino)? | Titolare | Oggi chi vende al banco o assegna i clienti alle pesate deve avere il ruolo «Ufficio», che apre quasi tutto (R26). |
 | D5 | Vi serve poter correggere nome, cognome o email di un account dopo averlo creato? | Titolare | Oggi non si può (R13): bisogna eliminarlo e ricrearlo. |
 | D6 | Quando una persona cambia ruolo, le sue notifiche devono diventare quelle del nuovo ruolo? | Titolare | Oggi restano quelle di prima (R22). |
-| D7 | Va bene che tutto l'ufficio, e non solo gli amministratori, apra «Botti», «Listino», «Crediti aperti», «Registro SIAN» e «Movimenti»? | Titolare | Oggi l'ufficio vede tutte le pagine di lavoro (R26); le pagine non hanno un'impostazione per restringerle. |
+| D7 | Va bene che tutto l'ufficio, e non solo gli amministratori, apra «Botti», «Listino», «Crediti aperti», «Registro SIAN» e «Registro attività»? | Titolare | Oggi l'ufficio vede tutte le pagine di lavoro (R26); le pagine non hanno un'impostazione per restringerle. |
 
 <!-- tecnico -->
 ## Riferimenti tecnici
@@ -134,7 +136,8 @@ Tutte nelle «Regole amministrative», con due scelte: solo gli amministratori, 
 - Matrice: `apps/backend/oilmill/permissions.py` (`ADMINS`, `STAFF`, `QUEUE_OPERATORS`, `INTAKE`, `CUSTOMER_READERS`, `CAPABILITIES`, `policy_roles`) e `apps/web-ui/src/capabilities.js` (`users.manage_superusers`, `POLICY_DEFAULTS`); pagine e pagina iniziale in `apps/web-ui/src/routes.jsx` (`ROUTES`, `LANDING_PAGE_BY_ROLE`, `canAccess`). Campi configurabili: `AdminPolicy.ROLE_FIELDS` (`oil_correction_roles`, `stock_adjustment_roles`, `reconciliation_close_roles`, `sian_confirm_roles`, `retail_void_roles`, `supplier_payment_void_roles`, tutti `db_default="admins"`), sezioni `compliance`, `stock`, `credits`, `sian`, `own_account`, `retail`.
 - Mulettista che crea un cliente: `POST /api/v1/weighings/{id}/assign-customer/` con `create_customer` (test `test_forklift_creates_customers_with_a_name_only`).
 - Notifiche: `notification_prefs.default_preferences_for` alla creazione (`users.create`, `signals.create_user_profile`); `services/accounts.ensure_user` le riallinea al cambio di ruolo, `update_role` e `sso._apply_role` no.
-- Admin Django: `apps/backend/oilmill/admin.py` registra modelli di dominio; `User` e `Group` restano registrati da `django.contrib.auth.admin` (nessun `unregister`).
+- Admin Django: `apps/backend/oilmill/admin.py` registra modelli di dominio; `Group` resta registrato da `django.contrib.auth.admin`; `User` dal commit ce8cc93 è `HistoryAwareUserAdmin` (sottoclasse di `UserAdmin`: niente eliminazione con `has_regulatory_history`, niente azione `delete_selected`), per il resto modificabile come prima.
+- Account con storico (R19, R20, R35; commit ce8cc93, 613fb39): `services/audit.has_regulatory_history` (eventi con `retention_class=regulatory` e attore l'utente, o `SianOperation.confirmed_by`/`second_confirmed_by`) e `refuse_deleting_history` (409 `user_has_regulatory_history`, `suggested_action: deactivate`), chiamato in `UserManagementViewSet.delete`; elenco degli eventi tecnici in `audit_retention.TECHNICAL_EVENT_TYPES`. UI `UsersPage.jsx` (`KEPT_FOR_HISTORY`, conferma `keep`, `bulk_keep`), chiavi `users.codes.*`, `users.keep_*`, `users.bulk_keep_*`.
 - UI: `apps/web-ui/src/pages/UsersPage.jsx` (`ROLES`, `grantableRoles`, `canManageUser`, `isSelf`, undo con `undoStore`, `OnlineOnly`); chiavi `users.*`, `role_*`, `nav.*`.
 - Test: `apps/backend/oilmill/tests/test_permissions.py` (`test_role_matrix`, `test_superuser_cannot_lock_themselves_out`, `test_deactivated_user_loses_access_immediately_even_with_an_open_session`), `test_roles_devices.py`, `test_policy_roles.py`, `test_first_run.py`; E2E `tests/e2e/users.spec.js`, `roles-and-shell.spec.js`.
 - Specifiche: `docs/specs/fase-2-ux-offline.md` §2.3 (WP8) e §3.1 (gestione utenti mai offline); `docs/specs/amministrazione-sian-pacchetti.md` §1.3 (campi `*_roles`).
@@ -143,10 +146,10 @@ Tutte nelle «Regole amministrative», con due scelte: solo gli amministratori, 
 | ID | Dove | Differenza | Proposta |
 |---|---|---|---|
 | X1 | R30 | `CLAUDE.md` e `attori.md` descrivono il viewer come «sola lettura» («guarda senza modificare»), ma in `routes.jsx` apre solo `settings` e `public_queue` (che è anche anonima) e il backend gli rifiuta ogni lettura di dominio (`test_role_matrix`: pesate e audit 403). Di fatto il ruolo non serve a nulla. | Definire con D1 un insieme di pagine in sola lettura (con capability `*.read` che includano `viewer`), oppure togliere il ruolo dalla scelta in «Utenti». |
-| X2 | R33 | Nell'admin Django `User` e `Group` sono modificabili: si cambiano `is_superuser`, `is_active`, password ed eliminazioni senza audit, senza il controllo dell'ultimo superuser e senza aggiornare `UserProfile.role`. Togliendo `is_superuser` il ruolo resta `superuser` (i permessi pure); mettendolo, `_get_or_create_profile` forza il ruolo a `superuser`. | `admin.site.unregister(User, Group)`, oppure un `UserAdmin` in sola lettura; ogni modifica passa da `views/users.py`. |
+| X2 | R33 | Nell'admin Django `User` e `Group` sono modificabili: si cambiano `is_superuser`, `is_active`, password ed eliminazioni senza audit, senza il controllo dell'ultimo superuser e senza aggiornare `UserProfile.role`. Togliendo `is_superuser` il ruolo resta `superuser` (i permessi pure); mettendolo, `_get_or_create_profile` forza il ruolo a `superuser`. **In parte risolta in ce8cc93 il 29/12/2026**: `HistoryAwareUserAdmin` non elimina gli account con operazioni da conservare e toglie l'eliminazione multipla; restano modificabili `is_superuser`, `is_active` e password, senza audit e senza il controllo dell'ultimo superuser, e si elimina ancora un account senza storico. | `admin.site.unregister(User, Group)`, oppure un `UserAdmin` in sola lettura; ogni modifica passa da `views/users.py`. |
 | X3 | R12 | L'unicità del nome utente è controllata con `filter(username=...)` esatto, e `create_user` non applica `UnicodeUsernameValidator` (il serializer ha solo `CharField(max_length=150)`): si possono creare «Mario» e «mario», o nomi con spazi. Il contatore degli errori li tratta come lo stesso nome (casefold), l'SSO usa `iexact`. | Unicità `iexact` e validatore del nome utente in `CreateUserSerializer`; vedi [UC-ACC-01](UC-ACC-01-accedere.md) X4. |
 | X4 | R22 | `update_role` e `sso._apply_role` non toccano `notification_preferences`, mentre `ensure_user` le riallinea al ruolo nuovo: un tablet promosso a ufficio non riceve `STAFF_TYPES` (crediti scaduti, scadenze SIAN, prenotazioni). | Riallineare ai default del nuovo ruolo, o aggiungere i tipi nuovi conservando le scelte; da decidere con D6. |
-| X5 | R20 | 122 riferimenti a `User` sono `SET_NULL` (per esempio `Weighing.validated_by`): eliminare un account cancella l'attribuzione nei dati; resta solo `AuditEvent.actor_username`. Da verificare l'effetto sui controlli a quattro occhi del SIAN quando chi ha preparato una bozza viene eliminato. | Rifiutare l'eliminazione di chi ha eventi di audit come attore (proponendo la disattivazione), da decidere con D3. |
+| X5 | R20 | 122 riferimenti a `User` sono `SET_NULL` (per esempio `Weighing.validated_by`): eliminare un account cancella l'attribuzione nei dati; resta solo `AuditEvent.actor_username`. Da verificare l'effetto sui controlli a quattro occhi del SIAN quando chi ha preparato una bozza viene eliminato. **Risolta in ce8cc93 e 613fb39 il 29/12/2026**, come nella proposta: il server rifiuta l'eliminazione di chi è attore di eventi regolatori o ha confermato registrazioni SIAN, e la pagina propone la disattivazione (R35). Restano eliminabili gli account con soli eventi tecnici, e i loro riferimenti `SET_NULL` si svuotano come prima. Da confermare con D3. | Rifiutare l'eliminazione di chi ha eventi di audit come attore (proponendo la disattivazione), da decidere con D3. |
 | X6 | R6 | Un admin può reimpostare la password di un altro admin ed entrare al suo posto; l'evento `user.password_reset` resta, ma nessun avviso arriva alla persona. | Da decidere con D2: riservare ai superuser la gestione degli admin, come già per i superuser. |
 | X7 | R28 | Il prezzo delle pesate arriva anche al mulettista: `WeighingSerializer` (`serializers.py`) ha `applied_price_per_kg` tra i campi e `StaffReaderMixin` toglie ai non STAFF solo `compliance` e `customer_credit`. Il mulettista non può scrivere il prezzo (`_forbid_forklift_pricing`), ma lo legge in ogni risposta di `GET /weighings/` e delle azioni; lo nasconde solo la colonna di `WeighingsPage.jsx`. | Togliere `applied_price_per_kg` (e gli importi collegati) dalla risposta per chi non è STAFF, come già per `compliance`; test di matrice sul corpo della risposta. |
 | X8 | R27, R28 | Tablet e mulettista ricevono l'anagrafica completa dei clienti (codice fiscale, partita IVA, telefoni, email, indirizzo, data di nascita): da `GET /customers/` e annidata in pesate e partite (`CustomerSerializer` toglie ai non STAFF solo codice SIAN, dati FatturaPA, commerciante e regime IVA). Dettagli in [UC-CLI-04](../clienti/UC-CLI-04-consensi-privacy.md). | Una proiezione ridotta del cliente per i ruoli non STAFF (numero, nome, comune); da decidere con le domande di UC-CLI-04. |

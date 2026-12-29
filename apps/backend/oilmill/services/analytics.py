@@ -1,10 +1,6 @@
-"""Revenue and volumes from validated weighings: one source for the revenue page, the
-dashboard and the statistics (they used to compute the same numbers in different ways).
-
-- Days are local days (Europe/Rome): ``occurred_at__date`` uses the current time zone.
-- Decimal end to end; the API returns decimal strings (``src/lib/format.js`` formats them).
-- Amounts are rounded per weighing line, as on an invoice; totals are the sum of the lines.
-"""
+"""Revenue and volumes from validated weighings: one source for the revenue page, the dashboard and the
+statistics. Days are local (Europe/Rome); Decimal end to end, rounded per weighing line as on an invoice, the
+totals being the sum of the lines."""
 
 from collections import defaultdict
 from decimal import Decimal
@@ -12,7 +8,7 @@ from decimal import Decimal
 from django.db import transaction
 from django.db.models import Sum
 
-from ..models import AppConfiguration, Customer, QueueTicket, Weighing
+from ..models import AppConfiguration, Customer, PriceListItem, QueueTicket, Weighing
 from .audit import record as audit
 from .common import quantize
 
@@ -29,22 +25,13 @@ def default_price(customer, config=None):
 
 
 def revenue_by_customer(date_from, date_to, *, config=None, catalog=None):
-    """Rows per customer with their weighing lines, highest amount first. A row's
-    ``price_per_kg`` is the price applied to all its lines, or None with ``mixed_prices``.
-    ``partita_lines`` (F3): the charge lines of the customer's partite dated in the range other
-    than the base milling line (minimum top-up, automatic and manual services), included in
-    ``amount_due``; a customer with partita lines and no weighing in the range has a row too.
-
-    The queries are a fixed set, never one per customer, weighing or partita: the
-    configuration, the weighings, the price lists (``pricing.PriceCatalog``) and the partite
-    with their weighings and lines, plus the customers with partita lines only. ``config`` and
-    ``catalog``: already read by a caller that computes several ranges (statistics)."""
+    """Rows per customer with their weighing lines and partita lines, highest amount first, in a fixed set of queries."""
     from .pricing import PriceCatalog, revenue_partita_lines
 
     config = config or AppConfiguration.get_current()
     catalog = catalog or PriceCatalog()
     lines_by_customer = defaultdict(list)
-    # wave H (H0-2): the olives the mill buys are no milling revenue
+    # the olives the mill buys are no milling revenue
     for weighing in (validated_weighings(date_from, date_to).filter(account=Weighing.ACCOUNT_THIRD_PARTY)
                      .select_related("customer").order_by("occurred_at", "id")):
         lines_by_customer[weighing.customer_id].append(weighing)
@@ -61,7 +48,9 @@ def revenue_by_customer(date_from, date_to, *, config=None, catalog=None):
         lines = []
         prices = []
         for weighing in weighings:
-            price = weighing.applied_price_per_kg if weighing.applied_price_per_kg is not None else fallback
+            price = weighing.applied_price_per_kg
+            if price is None:  # as the charges value it: the list of its day, else the configuration
+                price = _listed_price(weighing, customer, catalog) or fallback
             prices.append(price)
             amount = quantize(weighing.net_kg * price)
             lines.append({
@@ -91,6 +80,16 @@ def revenue_by_customer(date_from, date_to, *, config=None, catalog=None):
     return rows
 
 
+def _listed_price(weighing, customer, catalog):
+    """The milling price per kg of the list in force on the day of ``weighing`` (None without one)."""
+    from .pricing import price_per_kg
+    from .weighings import price_day
+
+    price_list = catalog.on(price_day(weighing))
+    item = next((item for item in catalog.items(price_list) if item.kind == PriceListItem.KIND_MILLING and item.is_active), None)
+    return price_per_kg(item, customer) if item is not None else None
+
+
 def totals(rows):
     return {
         "customers": len(rows),
@@ -113,16 +112,7 @@ def kg_by_day(date_from, date_to):
 
 
 def reprice(customer_id, price, date_from, date_to, *, actor):
-    """Apply ``price`` (€/kg) to the customer's validated weighings in the range. Validated
-    weighings are billed: services.weighings.edit lets administrators only, and audits each
-    line before/after; one summary event records the repricing.
-
-    All or nothing: a weighing of a partita with closed charges (F3, a snapshot of its prices)
-    is never repriced, so the whole repricing is refused with 409 ``charges_closed`` and the
-    ``weighing_ids`` and ``queue_ticket_ids`` concerned; an administrator reopens the charges
-    first. The weighings are locked first, then each edit locks its partita (the lock order
-    of pricing.close): a closing that slips in between still refuses the edit, and the
-    transaction rolls back."""
+    """``price`` on the customer's validated weighings of the range, all or nothing (409 ``charges_closed``)."""
     from .weighings import LifecycleError, edit
 
     customer = Customer.objects.get(pk=customer_id)

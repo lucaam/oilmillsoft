@@ -7,7 +7,7 @@ sidebar:
 <!-- uc: UC-PRP-01, UC-PRP-02 -->
 
 
-Quando il frantoio compra olive, o lavora quelle dei suoi oliveti, le olive diventano sue alla convalida della pesata. Il programma registra un'**assunzione** di olive con la sua riga del registro SIAN. Poi le olive vanno in una partita del frantoio, si moliscono in una botte del frantoio e si pagano al prezzo approvato.
+Quando il frantoio compra olive, o lavora quelle dei suoi oliveti, le olive diventano sue alla convalida della pesata. Il programma registra un'**assunzione** di olive con la sua riga del registro SIAN. Poi le olive vanno in una partita del frantoio e si moliscono in una botte del frantoio. Le olive comprate si pagano al prezzo approvato.
 
 Dal menu, in **Amministrazione**, apri **Acquisti** e scegli la scheda **Assunzioni** o **Partite conto proprio**. Il conto della pesata si sceglie invece nella pagina **Pesate**.
 
@@ -18,8 +18,8 @@ Dal menu, in **Amministrazione**, apri **Acquisti** e scegli la scheda **Assunzi
 | Scegliere il conto di una pesata e l'ora del commerciante | sì | sì | sì |
 | Confermare gli avvisi, cambiare il contratto, registrare o stornare un'assunzione | sì | sì | sì |
 | Creare una partita conto proprio o aggiungere olive a una partita in coda | sì | sì | sì |
-| Valorizzare un'assunzione | sì | sì | sì |
-| Approvare il prezzo, revocare l'approvazione | sì | sì | no |
+| Valorizzare un'assunzione di tipo **Acquisto** | sì | sì | sì |
+| Approvare il prezzo di un **Acquisto**, revocare l'approvazione | sì | sì | no |
 
 **Tablet**, **Mulettista** e **Visualizzatore** non vedono la pagina. Il mulettista registra la pesata, ma il conto lo sceglie l'ufficio, prima della convalida.
 
@@ -33,6 +33,8 @@ Dal menu, in **Amministrazione**, apri **Acquisti** e scegli la scheda **Assunzi
 6. Un amministratore approva il prezzo.
 7. Registra la fattura del fornitore, oppure emetti l'autofattura se il fornitore è un produttore agricolo esonerato.
 8. Paga il fornitore entro la scadenza di legge.
+
+I passi da 5 a 8 valgono solo per un **Acquisto**. Le **Olive proprie** non si pagano; il **Conferimento del socio** si paga con la [liquidazione](/manuale/funzioni/conto-proprio/cooperativa-liquidazioni/) della cooperativa.
 
 I passi 7 e 8 sono in [Contratti, documenti e pagamenti dei fornitori](/manuale/funzioni/conto-proprio/fornitori/).
 
@@ -48,7 +50,7 @@ Alla convalida nasce l'assunzione:
 
 - con un cliente sulla pesata, è un **Acquisto** da quel fornitore;
 - senza cliente, sono **Olive proprie** del frantoio (codice AP);
-- con la cooperativa accesa e un socio attivo, può diventare un **Conferimento del socio**: la sezione dice prima della convalida che cosa diventerà (vedi [Cooperativa](/manuale/funzioni/conto-proprio/cooperativa/)).
+- con la cooperativa accesa e un socio attivo, può diventare un **Conferimento del socio**: prima della convalida la sezione dice che cosa diventerà, e in **Consegna del socio** scegli **Conferimento** o **Servizio** (vedi [Cooperativa](/manuale/funzioni/conto-proprio/cooperativa/#scegliere-conferimento-o-servizio-per-una-pesata)).
 
 Il programma numera subito la ricevuta di pesata: è il documento della riga A1 quando il fornitore non ha consegnato un DDT. Si stampa la copia del frantoio; la copia del cliente con il PIN non esiste per le olive del frantoio (vedi [Ricevute e provenienza](/manuale/funzioni/conferimento/ricevute-e-provenienza/)).
 
@@ -67,6 +69,8 @@ Lo stato della valorizzazione è uno di questi:
 - **Da valorizzare**: le olive non hanno ancora un prezzo;
 - **Valorizzata**: c'è un importo, ma non è ancora approvato;
 - **Approvata**: l'importo è congelato; si può pagare e autofatturare.
+
+Un **Conferimento del socio** e le **Olive proprie** restano **Da valorizzare**: non si valorizzano qui (vedi [Valorizzare un'assunzione](#valorizzare-unassunzione)).
 
 Il filtro **Valorizzazione** mostra un solo stato. **Mostra anche gli stornati** aggiunge le assunzioni stornate. Accanto allo stato possono comparire **Da confermare** (avvisi in attesa) e **Documento mancante** (manca la fattura del fornitore).
 
@@ -149,7 +153,12 @@ Una botte riservata all'olio dei clienti accetta l'olio del frantoio con l'avvis
 
 La valorizzazione calcola quanto il frantoio deve al fornitore. Il modo del prezzo viene dal contratto; senza contratto il prezzo è a chilo di olive e lo scrivi tu.
 
-Non valorizzare né approvare le assunzioni di tipo **Conferimento del socio**: si pagano con la liquidazione della cooperativa. La pagina offre **Valorizza** e **Approva il prezzo** anche per loro. Un conferimento valorizzato qui blocca l'approvazione del piano di liquidazione; dopo l'approvazione del piano, un conferimento approvato qui si pagherebbe due volte (vedi [Conferimenti dei soci](/manuale/funzioni/conto-proprio/cooperativa-conferimenti/#regole-e-controlli)).
+Si valorizzano solo le assunzioni di tipo **Acquisto**. Per le altre il dettaglio non ha **Valorizza** né **Approva il prezzo**, e dice come si pagano:
+
+- **Conferimento del socio**: "Il conferimento del socio si valorizza e si paga con la liquidazione della Cooperativa." Il valore lo calcola il piano di [liquidazione](/manuale/funzioni/conto-proprio/cooperativa-liquidazioni/);
+- **Olive proprie**: "Le olive proprie non si valorizzano né si pagano."
+
+Su queste assunzioni restano la conferma degli avvisi e **Storna**.
 
 | Modo del prezzo | Come si calcola | Esempio: 1.000,00 kg di olive, 180,00 kg di olio, resa 18,00 % |
 |---|---|---|
@@ -169,7 +178,7 @@ La **Resa** del prezzo può essere:
 
 Passi:
 
-1. Apri l'assunzione dalla scheda **Assunzioni**.
+1. Apri un'assunzione di tipo **Acquisto** dalla scheda **Assunzioni**.
 2. In **Resa** lascia **Quella del contratto**, oppure scegli un'altra resa. Con la resa di laboratorio compila **Resa di laboratorio**.
 3. Compila **Prezzo** solo senza contratto o con un prezzo da determinare.
 4. Con il prezzo a qualità puoi indicare **Analisi n.**; senza, il programma usa l'ultima analisi dei campioni della partita.
@@ -207,7 +216,8 @@ La riga A1 si annulla: se era già stata inviata al SIAN, il registro prepara la
 
 - le olive sono in una partita ancora in coda: "Le olive sono in una partita in coda: toglile dalla partita prima.";
 - le olive sono già state molite: "Le olive sono già state molite (B3): l'assunzione non si storna.";
-- l'assunzione ha pagamenti, oppure è in una fattura o in un'autofattura;
+- l'assunzione ha pagamenti: "L'assunzione ha pagamenti: storna prima i pagamenti.";
+- l'assunzione è in una fattura, in un'autofattura o in un documento del fornitore: "L'assunzione è in una fattura, un'autofattura o un documento del fornitore: annullali prima.";
 - per un **Conferimento del socio**, il conferimento è in un piano di liquidazione approvato o il socio ha acconti nella campagna (vedi [Stornare un conferimento](/manuale/funzioni/conto-proprio/cooperativa-conferimenti/#stornare-un-conferimento)).
 
 Invalidare la pesata storna anche la sua assunzione, con gli stessi limiti.

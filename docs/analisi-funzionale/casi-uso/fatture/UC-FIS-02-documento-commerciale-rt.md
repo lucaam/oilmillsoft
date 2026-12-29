@@ -6,8 +6,8 @@ attori: [Banco, Ufficio, Amministrazione]
 revisori: [Amministrazione, Banco]
 stato: da revisionare
 versione: 1
-aggiornato: 2026-12-28
-codice: 3d385a0
+aggiornato: 2026-12-29
+codice: 0e683540
 ---
 
 # UC-FIS-02 · Registrare i documenti commerciali del registratore telematico
@@ -95,7 +95,7 @@ Reso parziale 0043-0002 del 13/12 di 20,00 €: resta valido per 30,00 €. Un s
 - Il documento con tipo, matricola, numero, data, importi per pagamento, ripartizione IVA, cliente e documento originale.
 - Il collegamento alle partite, agli incassi e alla vendita al banco.
 - Sull'originale annullato: numero e data del documento di annullo o di reso.
-- Nel registro attività (pagina «Movimenti»): ogni documento registrato con i suoi importi, l'annullamento dell'originale, i collegamenti.
+- Nel «Registro attività»: ogni documento registrato con i suoi importi, l'annullamento dell'originale, i collegamenti.
 
 ## Impostazioni che cambiano il comportamento
 | Impostazione (dove si trova) | Valore iniziale | Effetto |

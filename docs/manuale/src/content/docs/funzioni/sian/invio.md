@@ -57,11 +57,30 @@ Compare "Invio #... generato con ... righe: scaricalo, caricalo sul portale e se
 caricato." e si apre la scheda **Invii ed esiti** sul nuovo file. Le righe passano allo stato
 **Esportata** e si spostano nella scheda **Inviate**.
 
-Al momento dell'esportazione il programma ripete due controlli: il fatto non deve essere cambiato
-dopo la conferma (**Sorgente invariata**) e la giacenza del registro, con le righe già inviate
-più quelle del file, non deve scendere sotto zero. Se una riga non li supera compare "Alcune righe
-non superano i controlli dell'esportazione." con l'elenco: nessun file nasce. Correggi o conferma
-di nuovo quelle righe e riprova.
+Al momento dell'esportazione il programma ripete i controlli:
+
+- il fatto non è cambiato dopo la conferma (**Sorgente invariata**);
+- una rettifica o un annullamento entra solo con la riga originale acquisita (**Riga originale
+  acquisita**);
+- l'olio della partita non ha una correzione in attesa della seconda conferma (**Correzioni
+  dell'olio della partita**);
+- la giacenza del registro, con le righe già inviate più quelle del file, non scende sotto zero.
+
+### Se l'esportazione è rifiutata
+
+Se una riga non supera i controlli compare "Alcune righe non superano i controlli
+dell'esportazione." e nessun file nasce. Sotto il messaggio c'è una voce per ogni riga rifiutata:
+codice, soggetto, data dell'operazione e, se c'è, la partita, con il pulsante **Apri**. Sotto la
+voce, ogni controllo non superato ha il suo nome, il messaggio del programma e i dettagli.
+
+1. Per **Correzioni dell'olio della partita** leggi "Si conferma o si annulla dalla partita nella
+   coda." e premi **Apri la coda**. Sulla card della partita un secondo utente conferma o respinge la
+   correzione, oppure chi l'ha chiesta la annulla (vedi
+   [Molitura](/manuale/funzioni/molitura/molitura/#confermare-o-respingere-una-correzione)).
+2. Per gli altri controlli premi **Apri** sulla riga: si apre il dettaglio della riga. Correggila
+   come dice il controllo (vedi [Controlli del registro](/manuale/funzioni/sian/controlli/)).
+3. Conferma di nuovo le righe tornate in bozza nella scheda **Da rivedere**.
+4. Nella scheda **Confermate** seleziona le righe e premi di nuovo **Genera file**.
 
 <!-- screenshot: sian-invii | /sian_registry?tab=submissions | admin | La scheda Invii ed esiti con un file generato -->
 
@@ -72,7 +91,7 @@ di nuovo quelle righe e riprova.
 2. Premi **Scarica**. Scarichi uno ZIP che contiene:
    - `LEGGIMI.txt`: il formato, lo stabilimento, la data di generazione e le impronte dei file;
    - `operazioni.csv`: una riga per registrazione, in ordine di data e di numero interno;
-   - `soggetti.csv`: i clienti delle righe conto terzi (anagrafica provvisoria);
+   - `soggetti.csv`: l'anagrafica provvisoria dei soggetti del file (vedi sotto);
    - `recipienti.csv`: le botti, con la capacità in kg.
 3. Inserisci le registrazioni sul portale SIAN.
 4. Torna nella scheda e premi **Caricato sul portale**. Conferma: "Confermi di aver caricato il
@@ -82,17 +101,23 @@ Lo stato del file passa da **Generato** a **Caricato sul portale**, con la data 
 segnato. Il nome dello ZIP contiene il codice dello stabilimento e la data, mai i dati di un
 cliente. Il pulsante **Righe** apre la scheda **Tutte** filtrata sulle righe del file.
 
-:::caution
-Nel file solo le righe conto terzi hanno il soggetto (CUAA, codice soggetto SIAN, denominazione).
-Le righe del conto proprio con una controparte (acquisti di olive e di olio, conferimenti dei soci,
-vendite di sfuso: A1, A2, A3, C0, C1, C2, S1, S2, S3, S5) escono senza soggetto e senza
-committente, e `soggetti.csv` non contiene quelle controparti. Quando le inserisci sul portale,
-prendi il soggetto dalla riga nel registro.
-:::
+In `operazioni.csv` queste righe hanno il soggetto (CUAA, codice soggetto SIAN, denominazione), che
+compare anche in `soggetti.csv`:
+
+- le righe conto terzi, con il cliente;
+- le righe del conto proprio con una controparte (acquisti di olive e di olio, conferimenti dei
+  soci, vendite di sfuso: A1, A2, A3, C0, C1, C2, S1, S2, S3, S5), con la controparte;
+- le uscite di sansa verso un'altra ditta (G3, G4), con la ditta.
+
+Una vendita di sfuso consegnata a un destinatario diverso dall'acquirente è una triangolazione: il
+soggetto della riga è il destinatario, il committente è l'acquirente, con il suo codice
+soggetto SIAN o, se manca, il CUAA. Anche il committente è in `soggetti.csv`.
 
 :::note
 Segna il file come caricato lo stesso giorno in cui lo carichi. Finché non lo segni, le righe
-esportate con il termine passato contano tra le **Scadute** della dashboard.
+esportate contano nella dashboard tra quelle in scadenza o tra le **Scadute**, e la loro
+**Scadenza** dice "In scadenza: il file è esportato ma non ancora caricato sul portale." o
+"Scaduta: il file è esportato ma non ancora caricato sul portale."
 :::
 
 ## Importare l'esito
@@ -206,18 +231,21 @@ salvata." e la riga si apre.
 
 - **Una riga esportata non torna in bozza.** Dopo **Genera file** la conferma non si ritira più:
   si corregge solo con una rettifica.
-- **Le correzioni dell'olio in attesa non fermano il file.** La conferma di una riga è bloccata
-  finché una correzione dell'olio aspetta la seconda conferma, ma l'esportazione no: una riga
-  confermata prima della correzione esce con l'olio non ancora corretto. Prima di
-  **Genera file** controlla che non ci siano correzioni in attesa (in **Dashboard**,
-  "Correzioni da confermare"), e decidile prima.
+- **Le correzioni dell'olio in attesa fermano il file.** Finché una correzione dell'olio della
+  partita aspetta la seconda conferma, la riga non si conferma e non entra nel file, anche se era
+  confermata prima della correzione: **Genera file** risponde "Alcune righe non superano i controlli
+  dell'esportazione." con **Correzioni dell'olio della partita** sulla riga. **Apri la coda** porta
+  alla partita, dove un secondo utente conferma o respinge la correzione; poi genera il file (vedi
+  [Se l'esportazione è rifiutata](#se-lesportazione-è-rifiutata)). Il controllo è un blocco di
+  default (vedi [Controlli del registro](/manuale/funzioni/sian/controlli/#controlli-configurabili)).
 - **Un file generato non si ritira.** Non c'è un modo per annullare un file generato per errore e
-  mai caricato: le sue righe restano **Esportata** e, passato il termine, contano tra le
+  mai caricato: le sue righe restano **Esportata** e contano tra quelle in scadenza o tra le
   **Scadute** finché il file non è segnato **Caricato sul portale**. Genera il file solo quando
   stai per caricarlo.
-- **Gli scaricamenti del file** (che contiene CUAA e nomi dei clienti) restano nel
-  [Registro attività](/manuale/funzioni/controllo/registro-attivita/#conservazione) solo per i giorni della loro
-  conservazione. Invii, esiti e rettifiche con il loro motivo restano invece nel registro.
+- **Gli scaricamenti del file** (che contiene CUAA e nomi dei soggetti) restano nel
+  [Registro attività](/manuale/funzioni/controllo/registro-attivita/#conservazione), con chi ha
+  scaricato e quando, e non si cancellano mai in automatico. Lo stesso vale per invii, esiti e
+  rettifiche con il loro motivo.
 - **Prima caricato, poi esito.** L'esito si importa solo su un file segnato **Caricato sul
   portale** ("Segna prima l'invio come caricato sul portale.").
 - **Numero SIAN obbligatorio.** Una riga acquisita ha sempre il numero dell'operazione SIAN,

@@ -5,9 +5,9 @@ area: Confezionamento, etichette e vendita
 attori: [Ufficio, Amministrazione, Titolare]
 revisori: [Titolare, Amministrazione]
 stato: da revisionare
-versione: 1
-aggiornato: 2026-12-28
-codice: 3d385a0
+versione: 2
+aggiornato: 2026-12-29
+codice: 0e683540
 ---
 
 # UC-PRO-03 · Preparare e stampare le etichette
@@ -26,7 +26,7 @@ Le diciture facoltative si stampano solo se il lotto le giustifica: altrimenti l
 - Il lotto esiste: confezionato per un cliente ([UC-PRO-01](UC-PRO-01-confezionamento.md)) o del frantoio ([UC-PRO-04](UC-PRO-04-magazzino-confezionato.md)).
 - Il lotto ha il termine minimo di conservazione (TMC): si indica solo al confezionamento.
 - I dati del frantoio (ragione sociale, indirizzo dello stabilimento) sono compilati ([UC-ACC-04](../accesso/UC-ACC-04-dati-frantoio.md)).
-- Etichetta ambientale e chiusura antirabbocco del formato sono previste dal sistema, ma oggi la scheda «Formati» non permette di indicarle (R50).
+- Il formato ha la sua «Etichetta ambientale» e, se è per la ristorazione, la «Chiusura antirabbocco» (pagina «Confezionamento», scheda «Formati», R50).
 
 ## Come si svolge
 **Preparare (una volta)**
@@ -36,10 +36,10 @@ Le diciture facoltative si stampano solo se il lotto le giustifica: altrimenti l
 4. In «Articoli» si crea un articolo per ogni prodotto: codice, nome, marchio, categoria, formato, conservazione, responsabile, diciture facoltative, dichiarazione nutrizionale, modello predefinito.
 
 **Stampare**
-1. In «Stampe» si sceglie «Nuova stampa», poi il lotto, l'articolo e il modello.
+1. In «Stampe» si sceglie «Nuova stampa», poi il lotto e l'articolo: il sistema propone il modello dell'articolo, che si può cambiare.
 2. Si indicano le confezioni (vuoto: tutte quelle del formato nel lotto) e quelle «Di scorta».
 3. Si sceglie come scrivere la TMC: «entro il gg/mm/aaaa» o «entro fine mm/aaaa».
-4. «Anteprima» mostra il fronte, il retro e gli avvisi. «Stampa» congela l'etichetta e apre il PDF.
+4. «Anteprima» mostra il fronte, il retro e gli avvisi. «Stampa», possibile solo dopo l'anteprima, congela l'etichetta e apre il PDF.
 5. Dall'elenco delle stampe, «Ristampa» riproduce la stessa etichetta.
 
 ## Varianti
@@ -101,8 +101,10 @@ Le diciture facoltative si stampano solo se il lotto le giustifica: altrimenti l
 | R46 | La TMC deve venire dopo il giorno del confezionamento: né prima, né lo stesso giorno. | Blocco |
 | R47 | La TMC di un lotto non si aggiunge né si cambia dopo il confezionamento. | Blocco |
 | R48 | Articoli, testi, modelli e stampe: ufficio e amministratori. Le regole delle etichette le cambiano solo gli amministratori. | Permesso |
-| R49 | In «Nuova stampa» il modello va sempre scelto a mano: il modello predefinito dell'articolo non viene proposto. | Calcolo |
-| R50 | La scheda «Formati» non ha i campi dell'etichetta ambientale e della chiusura antirabbocco: l'avviso sull'etichetta ambientale compare a ogni stampa, quello sulla chiusura antirabbocco a ogni stampa di un formato per la ristorazione. | Avviso |
+| R49 | In «Nuova stampa», scelto l'articolo, il sistema propone il suo modello predefinito, se è ancora attivo. Un modello scelto a mano resta anche se poi si cambia articolo. | Calcolo · cambiata il 29/12/2026 |
+| R50 | Nella scheda «Formati» un amministratore indica l'«Etichetta ambientale» (fino a 20 componenti, ognuno con «Componente» e «Codice del materiale» obbligatori e «Raccolta» facoltativa: si stampano in etichetta) e, per un formato per la ristorazione, la «Chiusura antirabbocco». Si cambiano anche su un formato già usato. Un componente senza nome o codice non si salva: «Ogni componente ha il nome e il codice del materiale.» Senza questi dati restano gli avvisi di R37. | Blocco · cambiata il 29/12/2026 |
+| R51 | «Stampa» si usa solo dopo l'«Anteprima», anche premendo Invio in un campo. Cambiando lotto, articolo, modello, confezioni, scorta, forma della TMC o i valori massimi alla TMC, l'anteprima va rifatta. | Blocco |
+| R52 | Nell'elenco dei formati, un formato per la ristorazione senza chiusura antirabbocco è segnato «Senza antirabbocco». | Avviso |
 
 ## Esempio
 **TMC** (regola iniziale 18 mesi): confezionato il 20/11/2026 → proposta 20/05/2028. Con la campagna 2026/2027 l'etichetta riporta «Campagna di raccolta 2026/2027» e «Da consumarsi preferibilmente entro il 20/05/2028», oppure «… entro fine 05/2028». Confezionato il 31/08/2026 → 29/02/2028 (il mese non ha il 31). Una TMC al 20/05/2029 (30 mesi) dà l'avviso.
@@ -114,7 +116,7 @@ Le diciture facoltative si stampano solo se il lotto le giustifica: altrimenti l
 ## Che cosa resta registrato
 - Ogni stampa: lotto, formato, articolo, versione del modello, confezioni, scorta, avvisi, chi l'ha fatta e quante volte è stato prodotto il PDF.
 - Il contenuto esatto dell'etichetta stampata.
-- Nel registro attività (pagina «Movimenti»): articoli, testi (con la conferma), modelli, valori massimi alla TMC e stampe, senza nomi di clienti.
+- Nel «Registro attività»: articoli, testi (con la conferma), modelli, valori massimi alla TMC e stampe, senza nomi di clienti.
 
 ## Impostazioni che cambiano il comportamento
 | Impostazione (dove si trova) | Valore iniziale | Effetto |
@@ -146,7 +148,8 @@ Le diciture facoltative si stampano solo se il lotto le giustifica: altrimenti l
 | D9 | Usate fogli A4 o rotoli? Fronte e retro sono due etichette separate o una sola etichetta piegata? | Ufficio | Oggi il PDF li stampa come due etichette separate (R41). |
 | D10 | Quando stampate le etichette di un lotto L1, volete che il sistema registri anche l'etichettatura? | Ufficio, Amministrazione | Oggi sono due operazioni distinte (R44). |
 | D11 | La ristampa di un lotto stornato va impedita? | Amministrazione | Oggi è possibile (R43). |
-| D12 | Le vostre confezioni hanno l'etichetta ambientale (materiali e smaltimento)? I formati per la ristorazione hanno il tappo antirabbocco? | Ufficio, Titolare | Oggi questi dati non si possono indicare e gli avvisi restano sempre accesi (R50). |
+| D12 | Il programma ora fa così (R50): nella scheda «Formati» si indicano i componenti dell'etichetta ambientale e la chiusura antirabbocco dei formati per la ristorazione. Va bene? Le vostre confezioni li hanno? | Ufficio, Titolare | Prima questi dati non si potevano indicare e gli avvisi restavano sempre accesi. |
+| D13 | Il programma ora fa così (R49): la stampa propone il modello dell'articolo. Va bene? | Ufficio | Prima il modello si sceglieva sempre a mano. |
 
 <!-- tecnico -->
 ## Riferimenti tecnici
@@ -155,9 +158,9 @@ Le diciture facoltative si stampano solo se il lotto le giustifica: altrimenti l
 - Codici di errore: `label_data_missing {fields}`, `article_format_mismatch`, `article_category_mismatch`, `article_inactive`, `category_not_packageable`, `cold_claim_not_supported`, `vintage_claim_not_supported`, `organic_claim_not_supported`, `dop_claim_not_certified`, `acidity_claim_incomplete`, `tmc_max_below_analysis`, `organoleptic_claim_not_supported`, `origin_not_front`, `origin_text_too_small`, `threshold_missing`, `template_superseded`, `tmc_before_bottling`; avvisi `label_text_unverified`, `text_below_1169_minimum`, `quantity_digits_below_minimum`, `fbo_plant_address_missing`, `fbo_is_customer`, `tmc_long`, `label_overflow`, `nutrition_missing`, `environmental_label_missing`, `catering_closure_missing`.
 - Leggibilità: soglia `LABEL_ORIGIN_MIN_X_HEIGHT_MM` 1,20 mm (migrazione `0112`), x-height di DejaVu Sans 0,5469 em → 6,22 pt (`test_e02_the_least_body_comes_from_the_font_x_height`). Corpi iniziali in `FIELDS` (origine 8,0 pt). `MAX_LABELS = 5000`; `ORGANIC_LOGO_HEIGHT_MM = 9.0`; `ORGANIC_PLACES` senza le origini 11 e 14.
 - DOP: `dop_certified` → `services/sian/certifications.run_certification`; origine 12 o 13 fissata al confezionamento (`bottling.lot_origin`).
-- UI: `apps/web-ui/src/pages/ProductsPage.jsx`, `features/labels/` (`ArticlesTab`, `TextsTab`, `PrintsTab` con `TmcMaximaPanel`, `LabelsPolicyPanel`). Il PrintFlyout carica i lotti da `/bottling/lots/?open=1`; in modalità `lot_only` non manda `format_id` (formato della prima riga del lotto). Il RunFlyout del confezionamento per i clienti (`features/bottling/RunFlyout.jsx`) non usa `labels/tmc-proposal/`.
+- UI: `apps/web-ui/src/pages/ProductsPage.jsx`, `features/labels/` (`ArticlesTab`, `TextsTab`, `PrintsTab` con `TmcMaximaPanel`, `LabelsPolicyPanel`). Il PrintFlyout (`PrintsTab.jsx`) carica i lotti da `/bottling/lots/?open=1`; in modalità `lot_only` non manda `format_id` (formato della prima riga del lotto); propone `article.template` se è tra i modelli attivi (`PrintsTab.jsx:165`, af5068cb); la stampa richiede l'anteprima, che ogni modifica azzera (`PrintsTab.jsx:198`, d70957fb). Campi `anti_refill_closure` ed `environmental_label` in `features/bottling/FormatsTab.jsx` (4b597d62; `bottling._environmental_label`, 120 caratteri per testo). Il RunFlyout del confezionamento per i clienti (`features/bottling/RunFlyout.jsx`) non usa `labels/tmc-proposal/`.
 - Permessi: `labels.write`, `labels.print` (STAFF), `labels.policy` (ADMINS); `verified` solo ADMINS (`fields_require`).
-- Test: `apps/backend/oilmill/tests/test_labels.py`, `test_hfd_labels.py`; E2E `tests/e2e/products.spec.js` (WH-E-1, 2, 4, 5).
+- Test: `apps/backend/oilmill/tests/test_labels.py`, `test_labels.py`; E2E `tests/e2e/products.spec.js` (WH-E-1, 2, 4, 5).
 - Specifiche: `docs/specs/parere-ondata-h.md` §4 (E-01…E-11), `docs/specs/revisione-dominio-ondata-h.md` (A-2…A-5, M-7, B-9). Scelta provvisoria 26 in `docs/piano-ripresa.md` §4. Domande esterne (ICQRF, consulente etichettatura) in `parere-ondata-h.md` §4.6; punti aperti in `piano-ripresa.md` §6 «Ondata H, etichette e SIAN».
 
 ## Differenze trovate
@@ -168,5 +171,5 @@ Le diciture facoltative si stampano solo se il lotto le giustifica: altrimenti l
 | X3 | R43 | `print_pdf` rende lo snapshot senza guardare `reversed_at`: un lotto stornato si ristampa. | Rifiutare (409 `lot_reversed`) o avvisare alla ristampa; D11. |
 | X4 | R44 | La stampa di un lotto TL1/L1 non registra il TL2/L2 (`record_labelling`): l'utente può credere di aver etichettato. | Proporre l'etichettatura dopo la stampa di un lotto non etichettato; D10. |
 | X5 | R40 | Con `lot_only` il PrintFlyout non sceglie il formato: un lotto con più formati prende confezioni e formato dalla prima riga. | Mostrare il formato o sommare le confezioni di tutte le righe. |
-| X6 | R49 | `labels._print_inputs` usa `article.template_id` se manca `template_id`, ma `PrintsTab.jsx` parte da `template_id: ''` (`hasNoInitialSelection`) e lo richiede per abilitare la stampa: il «modello predefinito» dell'articolo non serve a nulla. | Preselezionare il modello dell'articolo scelto. |
-| X7 | R50 | `PackagingFormat.anti_refill_closure` ed `environmental_label` sono accettati da `bottling._format_values`, ma nessun componente della UI li invia (`FormatsTab.jsx` non ha i campi): `environmental_label_missing` esce a ogni stampa e `catering_closure_missing` a ogni stampa di un formato `for_catering`. | Aggiungere i due campi alla scheda dei formati; da decidere con D12. |
+| X6 | R49 | `labels._print_inputs` usa `article.template_id` se manca `template_id`, ma `PrintsTab.jsx` parte da `template_id: ''` (`hasNoInitialSelection`) e lo richiede per abilitare la stampa: il «modello predefinito» dell'articolo non serve a nulla. **Risolta in af5068cb il 29/12/2026**: R49, da confermare con D13. | Preselezionare il modello dell'articolo scelto. |
+| X7 | R50 | `PackagingFormat.anti_refill_closure` ed `environmental_label` sono accettati da `bottling._format_values`, ma nessun componente della UI li invia (`FormatsTab.jsx` non ha i campi): `environmental_label_missing` esce a ogni stampa e `catering_closure_missing` a ogni stampa di un formato `for_catering`. **Risolta in 4b597d62 il 29/12/2026**: R50, R52; da confermare con D12. | Aggiungere i due campi alla scheda dei formati; da decidere con D12. |

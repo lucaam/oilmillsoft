@@ -5,9 +5,9 @@ area: Confezionamento, etichette e vendita
 attori: [Ufficio, Amministrazione]
 revisori: [Ufficio, Amministrazione, Titolare]
 stato: da revisionare
-versione: 1
-aggiornato: 2026-12-28
-codice: 3d385a0
+versione: 2
+aggiornato: 2026-12-29
+codice: 0e683540
 ---
 
 # UC-PRO-01 · Confezionare l'olio su richiesta del cliente
@@ -33,7 +33,7 @@ Nel registro SIAN il confezionamento è un TL (con etichetta) o un TL1 (senza et
 2. Si indicano formati e confezioni; il sistema mostra i «Litri attesi». Si può indicare una «Botte preferita». Con «Registra la richiesta» la richiesta è «Aperta».
 3. A confezionamento fatto si apre la richiesta e si sceglie «Registra confezionamento».
 4. Si sceglie la botte tra quelle con olio del cliente, si scrivono i «Kg di sfuso scaricati» e le «Confezioni ottenute» per formato (proposte dalla richiesta).
-5. Si controllano data, «Categoria dell'olio» e «Confezioni etichettate (TL)». Se servono, si scrivono «Da consumarsi preferibilmente entro» e «Campagna di raccolta».
+5. Si controllano data, «Categoria dell'olio» (proposta dal registro SIAN), «Origine dell'olio» e «Confezioni etichettate (TL)». Se servono, si scrivono «Da consumarsi preferibilmente entro» e «Campagna di raccolta».
 6. Il sistema mostra «Litri ottenuti» e «Densità implicita». Con «Registra il confezionamento» assegna il lotto, per esempio «Lotto assegnato: L26-0007».
 7. Se le confezioni sono senza etichetta si stampa il «Cartello del lotto»; quando vengono etichettate si registra «Etichettato il…».
 8. Si restituiscono le confezioni con «Emetti DDT» ([UC-PRO-02](UC-PRO-02-ddt.md)). Quando l'ultimo lotto è a zero la richiesta si chiude da sola.
@@ -72,14 +72,14 @@ Nel registro SIAN il confezionamento è un TL (con etichetta) o un TL1 (senza et
 | R16 | Densità implicita = kg scaricati ÷ litri ottenuti, a 4 decimali. Fuori da 0,9000-0,9300 è solo un avviso: si registra lo stesso. | Avviso · configurabile |
 | R17 | Se kg e confezioni danno una densità di 10 o più il sistema rifiuta: «Quantità non valida.» | Blocco |
 | R18 | La categoria è obbligatoria: extra vergine, vergine o in attesa di classificazione. L'olio lampante è rifiutato: «L'olio lampante non si confeziona per la vendita al dettaglio.» | Blocco |
-| R19 | Il modulo propone sempre «Olio extra vergine di oliva». Il sistema non confronta la categoria scelta con la classificazione dell'olio della botte: la differenza emerge solo nei controlli del registro SIAN («Lo scarico non ha la categoria della giacenza che scarica.»). | Calcolo |
+| R19 | Scelta la botte, il modulo propone la categoria che il registro SIAN ha per l'olio del cliente in quella botte (la più presente, se sono più d'una) e la scrive sotto il campo: «Nel registro SIAN: …». Se il registro non la dice, o dice lampante, propone «Olio extra vergine di oliva». L'ufficio la può cambiare: il sistema non confronta la categoria scelta con quella del registro, e la differenza emerge solo nei controlli del registro SIAN («Lo scarico non ha la categoria della giacenza che scarica.»). | Calcolo · cambiata il 29/12/2026 |
 | R20 | L'olio in attesa di classificazione si confeziona solo dopo la conferma «Confermo il confezionamento dell'olio in attesa di classificazione». | Conferma · scelta provvisoria |
 | R21 | La categoria del lotto resta quella del confezionamento: una classificazione successiva dell'olio non la cambia. | Calcolo |
 | R22 | La data è oggi se non si cambia; non può essere futura né più vecchia di un anno. Oltre 6 giorni dal fatto serve un motivo da 10 a 200 caratteri e resta l'avviso di registrazione tardiva. | Blocco |
 | R23 | Le confezioni sono etichettate (TL) se non si dice altrimenti; spento, sono senza etichetta (TL1). Vale per i lotti dei clienti: il modulo dei lotti del frantoio parte sempre da etichettato. | Calcolo · configurabile · scelta provvisoria |
 | R24 | Un olio DOP/IGP non si confeziona senza etichetta: «Un olio … non si confeziona senza etichetta (TL1)». | Blocco |
 | R25 | Un lotto DOP/IGP prende l'origine 13 «atto a divenire DOP/IGP» con la denominazione; prende la 12 «DOP/IGP» se l'olio della botte è stato certificato dopo il suo ultimo carico. | Calcolo |
-| R26 | Ogni altro lotto prende l'origine predefinita, all'inizio «Italia»: il modulo non permette di sceglierne un'altra. | Calcolo · configurabile |
+| R26 | Ogni altro lotto prende l'«Origine dell'olio» scelta nel modulo: è proposta quella predefinita delle regole, all'inizio «1 - Italia», e si sceglie tra le origini da 1 a 11. Le origini DOP/IGP (12, 13, 14) non si scelgono mai: per una botte DOP/IGP il campo non c'è. | Calcolo · configurabile · cambiata il 29/12/2026 |
 | R27 | Da una botte con olio di provenienze diverse il lotto non è mai biologico né DOP/IGP, con l'avviso «Botte con olio di provenienza mista…». | Avviso |
 | R28 | Il lotto è biologico, o DOP/IGP, quando tutto l'olio della botte lo è. | Calcolo |
 | R29 | Il lotto conserva lo stato «estratto a freddo» che l'olio della botte aveva subito prima dello scarico ([UC-QUA-02](../qualita/UC-QUA-02-estratto-a-freddo.md)). | Automatico |
@@ -112,7 +112,7 @@ Il cliente n. 123 chiede 30 latte da 5 L: litri attesi 30 × 5 = 150,00 L. Dalla
 - La richiesta con formati, confezioni, botte preferita, stato, chi l'ha chiusa o annullata e il motivo.
 - Il lotto con botte, kg, litri, densità, categoria, biologico, DOP/IGP, origine, termine, campagna, «estratto a freddo», data ed eventuale etichettatura.
 - Nel registro SIAN la bozza del TL o del TL1, poi del TL2 ([UC-SIA-01](../sian/UC-SIA-01-bozze-dagli-eventi.md)).
-- Nel registro attività (pagina «Movimenti»): richieste, confezionamenti con l'eventuale ritardo e motivo, etichettature, storni, chiusure, annullamenti, modifiche dei formati e delle regole.
+- Nel «Registro attività»: richieste, confezionamenti con l'eventuale ritardo e motivo, etichettature, storni, chiusure, annullamenti, modifiche dei formati e delle regole.
 
 ## Impostazioni che cambiano il comportamento
 | Impostazione (dove si trova) | Valore iniziale | Effetto |
@@ -139,30 +139,31 @@ Il cliente n. 123 chiede 30 latte da 5 L: litri attesi 30 × 5 = 150,00 L. Dalla
 | D2 | Etichettate voi le confezioni al momento del confezionamento, o a volte restano senza etichetta con il cartello? | Titolare, Ufficio | Oggi si propone sempre l'etichettato (R23), è una scelta provvisoria. |
 | D3 | Confezionate olio ancora in attesa di classificazione? Quando arriva la classificazione, il lotto deve prendere la nuova categoria? | Titolare | Oggi basta una conferma (R20) e la categoria del lotto non cambia più (R21). |
 | D4 | Confezionate olio DOP o IGP? Anche quello non ancora certificato («atto a divenire»)? Usate i collarini? | Titolare | Oggi l'olio «atto a divenire» si confeziona (R25); i dati DOP mancanti sono solo un avviso. |
-| D5 | La categoria del confezionamento deve essere proposta dalla classificazione dell'olio della botte, e una diversa va impedita? | Ufficio, Titolare | Oggi il modulo propone sempre extra vergine e nessuno controlla (R19): l'errore emerge solo nel registro SIAN, a confezioni già fatte. |
+| D5 | Il programma ora fa così (R19): il modulo propone la categoria che il registro SIAN ha per l'olio del cliente nella botte. Va bene? Una categoria diversa da quella del registro va impedita, o almeno fatta confermare? | Ufficio, Titolare | Oggi la si può cambiare senza nessun controllo: l'errore emerge solo nel registro SIAN, a confezioni già fatte. |
 | D6 | Se si confezionano più o meno confezioni di quelle richieste, il sistema deve avvisare? | Ufficio | Oggi non confronta (R46). |
 | D7 | Il confezionamento si fa pagare al cliente? Con quale prezzo per formato? | Titolare | Oggi non si addebita da solo (R47). |
 | D8 | Il termine «Da consumarsi preferibilmente entro» va proposto anche per i clienti, per esempio a 18 mesi? | Ufficio, Titolare | Oggi resta vuoto (R30), e senza termine l'etichetta non si stampa ([UC-PRO-03](UC-PRO-03-etichette.md)). |
 | D9 | Dopo lo storno di un confezionamento sbagliato, volete poter correggere i formati della richiesta invece di annullarla e rifarla? | Ufficio | Oggi uno storno blocca le modifiche (R4), ma permette di annullare (R5). |
 | D10 | Il cartello di un lotto già restituito per intero va impedito? | Ufficio | Oggi si stampa lo stesso, con zero confezioni in giacenza (R38). |
+| D11 | Il programma ora fa così (R26): nel confezionamento si sceglie l'«Origine dell'olio», proposta dalle regole (all'inizio «1 - Italia»). Va bene? Confezionate per i clienti olio che non è tutto italiano? | Ufficio, Titolare | Prima ogni lotto prendeva l'origine delle regole, senza scelta. |
 
 <!-- tecnico -->
 ## Riferimenti tecnici
-- Servizio: `apps/backend/oilmill/services/bottling.py` (`create_order`, `update_order` con `order_has_runs` su `order.runs.exists()`, `cancel_order` su `reversed_at__isnull=True`, `record_run` → `_record_lot`, `parse_category`, `unclassified_confirmation`, `lot_provenance`, `lot_origin`, `CERTIFIED_DOP_ORIGIN`, `_best_before`, `tmc_warnings`, `lot_format_problem`, `render_lot_code`, `numbering.allocate("lot:<yy>")`, `reverse_run`, `record_labelling`, `_nothing_to_label`, `sign_pdf`, `lot_balance`, `close_order`, `autoclose`, `reopen`). Formati: `_format_values` (regex `^[A-Z0-9_\-]+$`), `update_format`, `check_packaged`.
+- Servizio: `apps/backend/oilmill/services/bottling.py` (`create_order`, `update_order` con `order_has_runs` su `order.runs.exists()`, `cancel_order` su `reversed_at__isnull=True`, `record_run` → `_record_lot`, `parse_category`, `unclassified_confirmation`, `lot_provenance`, `lot_origin`, `CERTIFIED_DOP_ORIGIN`, `_best_before`, `tmc_warnings`, `lot_format_problem`, `render_lot_code`, `numbering.allocate("lot:<yy>")`, `reverse_run`, `record_labelling`, `_nothing_to_label`, `sign_pdf`, `lot_balance`, `close_order`, `autoclose`, `reopen`; `reclassify_pending_lots` riga 1392, vuota: vedi X2). Formati: `_format_values` (regex `^[A-Z0-9_\-]+$`), `update_format`, `check_packaged`.
 - Viste: `apps/backend/oilmill/views/bottling.py` (`/packaging-formats/` ADMINS con lettura STAFF; `/bottling/orders/…` STAFF; `/bottling/runs/{id}/reverse/` `policy_roles("stock_adjustment_roles")`; `run_payload.sign_available = live and unlabelled`; `can_edit_lines = open and not own`; `/admin-policy/bottling/` ADMINS con lettura STAFF).
 - Politica: sezione `bottling` di `AdminPolicy` (`lot_format`, `packaged_max_liters` 5.00, `packaged_max_liters_catering` 25.00, `bottling_density_min` 0.9000, `bottling_density_max` 0.9300, `bottling_autoclose` true, `bottling_default_labelled` true); `stock_adjustment_roles` admins; `sian_default_origin_code` "1"; `tmc_warning_months` 24. Termine SIAN: `stock.registration_moment` (`SIAN_REG_DAYS` 6, un anno al massimo, motivo 10-200).
 - Controlli SIAN collegati: `services/sian/checks.py` `category_consistent` (blocco, «not_in_stock»), `tl_t9_balance` (blocco: il parere F §2, `docs/specs/amministrazione-parere-ondata-f.md:182`, lo cambia da avviso a blocco e prevale su §9.3 della specifica), `dop_fields_required` (avviso, scelta provvisoria 11), `density_range`.
-- UI: `apps/web-ui/src/pages/BottlingPage.jsx`, `features/bottling/` (`OrderFormFlyout`, `OrderFlyout`, `RunFlyout` con `category: 'evo'` di default, nessun `origin_code`, nessuna proposta del TMC; `LabelledModal`, `FormatsTab` con `code_help` «Lettere maiuscole e cifre», `BottlingPolicyPanel`, `StockBottlingAction`). Etichette `bottling.*`.
+- UI: `apps/web-ui/src/pages/BottlingPage.jsx`, `features/bottling/` (`OrderFormFlyout`, `OrderFlyout`, `RunFlyout` con la categoria proposta da `GET /quality/tanks/{id}/` (la `category` del proprietario, `RunFlyout.jsx:307`, 529b231a), `origin_code` scelto tra le `origin_codes` della politica senza 12-14 e inviato solo se diverso dal predefinito (`RunFlyout.jsx:131-151`, 358e51cf), nessuna proposta del TMC; `LabelledModal`, `FormatsTab` con `code_help` «Lettere maiuscole, cifre, - e _, al massimo 16.» (5732bae8), `BottlingPolicyPanel`, `StockBottlingAction`). Etichette `bottling.*`.
 - Test: `apps/backend/oilmill/tests/test_bottling.py`, `test_bottling_lock_order.py`, `test_bottling_migrations.py`; E2E `tests/e2e/bottling.spec.js`. La creazione di un lotto DOP non ha un E2E proprio (piano §6).
 - Specifiche: `docs/specs/amministrazione-sian-pacchetti.md` §8 (ADM-3), `docs/specs/amministrazione-parere-ondata-f.md` §1 e §5; scelte provvisorie 6, 7, 10, 11 in `docs/piano-ripresa.md` §4. Domande esterne collegate (piano §7): TL di olio in attesa (ICQRF), campi DOP per TL e T9, TL o TL1 per l'olio di terzi.
 
 ## Differenze trovate
 | ID | Dove | Differenza | Proposta |
 |---|---|---|---|
-| X1 | R19 | `parse_category` accetta la categoria dichiarata senza guardare la classificazione della botte; il modulo parte da `evo`. Un TL extra vergine di olio in attesa passa e viene bloccato solo da `category_consistent` alla conferma SIAN, quando confezioni ed etichette esistono già. | Proporre la categoria della giacenza del cliente nella botte e rifiutare, o far confermare, una categoria diversa; da decidere con D5. |
-| X2 | R21 | `BottlingRun.category` non viene mai aggiornata: un lotto confezionato «in attesa» resta tale anche dopo il T10, e i DDT lo descrivono «Olio in attesa di classificazione» (per i lotti del frantoio vedi UC-PRO-04 X2). | Aggiornare la categoria del lotto alla classificazione dell'olio confezionato, o permetterne la correzione; da decidere con D3. |
+| X1 | R19 | `parse_category` accetta la categoria dichiarata senza guardare la classificazione della botte; il modulo parte da `evo`. Un TL extra vergine di olio in attesa passa e viene bloccato solo da `category_consistent` alla conferma SIAN, quando confezioni ed etichette esistono già. **In parte risolta in 529b231a il 29/12/2026**: il modulo propone la categoria del registro (R19). Resta che una categoria diversa non si rifiuta né si fa confermare; da decidere con D5. | Proporre la categoria della giacenza del cliente nella botte e rifiutare, o far confermare, una categoria diversa; da decidere con D5. |
+| X2 | R21 | `BottlingRun.category` non viene mai aggiornata: un lotto confezionato «in attesa» resta tale anche dopo il T10, e i DDT lo descrivono «Olio in attesa di classificazione» (per i lotti del frantoio vedi UC-PRO-04 X2). Nel rilascio c'è solo il punto di aggancio (9620730a): `classifications.record` chiama `bottling.reclassify_pending_lots` (`services/sian/classifications.py:124`), che non fa nulla (`services/bottling.py:1392-1394`, `return []`). Il problema resta. | Aggiornare la categoria del lotto alla classificazione dell'olio confezionato, o permetterne la correzione; da decidere con D3. |
 | X3 | R4, R5 | `update_order` rifiuta le righe con `order.runs.exists()` (anche stornati), `cancel_order` guarda solo i lotti vivi: dopo lo storno dell'unico lotto la richiesta si annulla ma non si corregge. | Contare solo i lotti non stornati anche in `update_order` e in `can_edit_lines`; da decidere con D9. |
 | X4 | R38 | `sign_available` e `sign_pdf` non guardano il saldo: il cartello si stampa con zero confezioni in giacenza, mentre la docstring della vista dice «while it is in stock». | Rifiutare il cartello di un lotto a saldo zero; da decidere con D10. |
-| X5 | R9 | La guida del modulo dice «Lettere maiuscole e cifre, al massimo 16», il server accetta anche «-» e «_». | Allineare il testo `bottling.formats.code_help`. |
-| X6 | R25, R26 | `RunFlyout` non invia mai `origin_code` (i lotti non DOP prendono sempre l'origine predefinita) e il titolo DOP dice sempre «origine 13», anche quando il server assegna la 12 per un olio già certificato. | Mostrare l'origine che il server assegnerà; valutare la scelta dell'origine nel modulo con D4. |
+| X5 | R9 | La guida del modulo dice «Lettere maiuscole e cifre, al massimo 16», il server accetta anche «-» e «_». **Risolta in 5732bae8 il 29/12/2026**: la guida dice «Lettere maiuscole, cifre, - e _, al massimo 16.». | Allineare il testo `bottling.formats.code_help`. |
+| X6 | R25, R26 | `RunFlyout` non invia mai `origin_code` (i lotti non DOP prendono sempre l'origine predefinita) e il titolo DOP dice sempre «origine 13», anche quando il server assegna la 12 per un olio già certificato. **In parte risolta in 358e51cf il 29/12/2026**: il modulo offre l'«Origine dell'olio» dei lotti non DOP/IGP (R26), da confermare con D11. Resta che il titolo DOP dice sempre «origine 13» (`bottling.run.dop_title`). | Mostrare l'origine che il server assegnerà; valutare la scelta dell'origine nel modulo con D4. |
 | X7 | R23 | `bottling_default_labelled` è letto solo da `RunFlyout`; il modulo dei lotti del frantoio (`features/labels/StockTab.jsx`) parte sempre da `labelled: true`. | Leggere la politica anche lì; da decidere con D2. |

@@ -33,8 +33,9 @@ I sorgenti sono in `apps/backend/oilmill/management/commands/`.
 | `configure_sso` | `configure_sso [--strict]` | Scrive le impostazioni SSO dalle variabili `OILMILL_OIDC_*`. Gira a ogni avvio del backend. |
 | `ensure_device_tokens` | `ensure_device_tokens` | Crea, aggiorna o revoca le chiavi dei dispositivi secondo le variabili del `.env`. Gira a ogni avvio. |
 | `ensure_superuser` | `ensure_superuser [--username U] [--password P] [--email E] [--reset-password]` | Crea un superuser, o rende superuser un account esistente. |
+| `generate_vapid_keys` | `generate_vapid_keys` | Stampa una coppia nuova di chiavi VAPID per le notifiche push, come le due righe del `.env`. |
 | `first_run_setup` | `first_run_setup` | Finché non esiste un account di persona, stampa il codice per creare il primo superuser. Gira a ogni avvio. |
-| `purge_audit_events` | `purge_audit_events` | Cancella gli eventi di audit oltre la conservazione impostata. |
+| `purge_audit_events` | `purge_audit_events` | Cancella gli eventi di audit tecnici oltre la conservazione impostata. |
 | `unlock_login` | `unlock_login <username>` | Azzera il contatore generale delle password sbagliate di un utente. |
 | `weighing_duplicates` | `weighing_duplicates [--resolve] [--scale-window SECONDI]` | Elenca le pesate doppie; con `--resolve` cancella le copie sicure. |
 
@@ -112,14 +113,25 @@ utenti di servizio dei dispositivi non contano come account. Per leggerlo:
 docker compose logs backend | grep -A 3 "setup code"
 ```
 
+### generate_vapid_keys
+
+```sh
+docker compose run --rm backend python manage.py generate_vapid_keys
+```
+
+Stampa `OILMILL_VAPID_PUBLIC_KEY=…` e `OILMILL_VAPID_PRIVATE_KEY=…`, da copiare nel `.env`, e
+avvisa che la chiave privata è segreta. Chiavi nuove annullano tutte le iscrizioni dei
+dispositivi: gli utenti riattivano le notifiche. Vedi
+[Notifiche push](/manuale/installazione/configurazione/#notifiche-push).
+
 ### purge_audit_events
 
-Usa il valore di **Conservazione dello storico azioni** (**Impostazioni**) e cancella tutti gli
-eventi più vecchi, anche quelli che servono per i controlli
-([cosa si perde](/manuale/funzioni/controllo/registro-attivita/#conservazione)). Con `0`:
+Usa il valore di **Conservazione degli eventi tecnici** (**Impostazioni**) e cancella gli eventi
+tecnici più vecchi ([quali sono](/manuale/funzioni/controllo/registro-attivita/#conservazione)).
+Gli eventi normativi non li tocca. Con `0`:
 `Retention unlimited (audit_history_days=0): nothing purged.`; altrimenti
-`Purged <n> audit events older than <data>`. Lo stesso lavoro lo fa ogni notte alle 3:15 il
-servizio `beat`.
+`Purged <n> technical audit events older than <data>`. Lo stesso lavoro lo fa ogni notte alle 3:15
+il servizio `beat`.
 
 ### unlock_login
 

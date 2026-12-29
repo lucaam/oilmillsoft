@@ -19,7 +19,7 @@ Dal menu, in **Sistema**, apri **Registro attività**.
 |---|---|---|---|---|
 | Vedere i movimenti | sì | sì | sì | no |
 | Annullare un evento della coda | sì | sì | sì | no |
-| Cambiare per quanto tempo si conservano | sì | sì | no | no |
+| Cambiare per quanto tempo si conservano gli eventi tecnici | sì | sì | no | no |
 
 ## Cosa registra
 
@@ -39,11 +39,11 @@ Il registro copre tutte le aree. Tra gli eventi più utili:
 - olio e giacenze: olio registrato, correzioni dell'olio, movimenti di botte, storni;
 - denaro: addebiti, incassi, imputazioni, storni, documenti fiscali, riepiloghi di pagamento richiesti, riprezzature;
 - registri: SIAN (bozze, conferme, rettifiche, esportazioni, esiti), sansa, acque, spandimento con le versioni delle regole regionali (**Nuova versione delle regole di spandimento**), HACCP, qualità;
-- fatture elettroniche: bozze, generazione, invio, ricevute dello SdI, e le due impostazioni della numerazione, **Punto di partenza della numerazione delle fatture impostato** e **Progressivo d'invio allo SdI impostato**. Oggi nessuna pagina del programma imposta questi due valori;
+- fatture elettroniche: bozze, generazione, invio, ricevute dello SdI, e le due impostazioni della numerazione, **Punto di partenza della numerazione impostato** (anche per i DDT) e **Progressivo d'invio allo SdI impostato**. Le imposta un amministratore dalle **Impostazioni**: vedi [Riprendere la numerazione da un altro programma](/manuale/funzioni/vendite/fatture-elettroniche/#riprendere-la-numerazione-da-un-altro-programma);
 - amministrazione: utenti (creazione, ruolo, attivazione, password reimpostata, eliminazione), accessi SSO, regole amministrative, soglie normative, impostazioni, modelli di notifica, dispositivi attivati o disattivati;
 - file: archiviazione e scaricamento di documenti protetti.
 
-Sulla pagina compaiono gli ultimi 120 eventi. Il registro completo resta nel database fino alla scadenza della conservazione.
+Sulla pagina compaiono gli ultimi 120 eventi. Gli altri restano nel database: quelli normativi sempre, quelli tecnici fino alla scadenza della conservazione (vedi [Conservazione](#conservazione)).
 
 ## Cercare un evento
 
@@ -70,32 +70,29 @@ Le altre operazioni si correggono dalla pagina della loro funzione (storno, nuov
 
 ## Conservazione
 
-Gli eventi si conservano per il numero di giorni di **Conservazione dello storico azioni**, in [Impostazioni del frantoio](/manuale/amministrazione/impostazioni/#coda-archivio-e-storico). Il valore iniziale è 30 giorni; 0 vuol dire conservare tutto. Il limite vale per tutti gli eventi allo stesso modo: il programma non tiene più a lungo quelli che servono a dimostrare un obbligo di legge.
+Il programma divide gli eventi in due classi. La classe dipende dal tipo di evento e si decide quando l'evento nasce.
 
-- Ogni notte alle 3:15 il programma cancella gli eventi più vecchi del limite.
-- La pagina mostra solo gli eventi dentro il limite, anche prima della cancellazione notturna.
+| Classe | Quali eventi | Per quanto tempo |
+|---|---|---|
+| Tecnici | gli spostamenti della coda (inserimento, cambio di stato, avanzamento, rimozione e i loro annullamenti); i link pubblici delle ricevute (rigenerazione, revoca, sblocco del nome, accesso all'area cliente con il PIN, blocco dopo i tentativi errati); le prenotazioni online; le richieste di invio degli avvisi ai clienti; il riepilogo giornaliero al personale | i giorni di **Conservazione degli eventi tecnici**, in [Impostazioni del frantoio](/manuale/amministrazione/impostazioni/#coda-archivio-e-storico): 400 per default, 0 = sempre |
+| Normativi | tutti gli altri, compresi la modifica di una partita in coda (cliente e kg) e le consegne | sempre: il programma non li cancella mai in automatico |
+
+- Ogni notte alle 3:15 il programma cancella gli eventi tecnici più vecchi del limite.
+- La pagina non mostra gli eventi tecnici oltre il limite, anche prima della cancellazione notturna.
 - Il tecnico può lanciare la stessa pulizia a mano con il comando `purge_audit_events`: vedi [Comandi](/manuale/riferimento/comandi/).
 - Aprire la pagina non cancella mai nulla.
 
-Alcune informazioni hanno una tabella propria e restano anche dopo la cancellazione degli eventi:
-
-- le correzioni dell'olio, con chi le ha chieste e decise, quando e il motivo (lo **Storico delle correzioni** della molitura);
-- gli incassi stornati, con chi li ha stornati, quando e il motivo;
-- le registrazioni SIAN con la conferma attuale (chi l'ha data, quando, il numero di registrazione interno), le rettifiche con il loro motivo, gli invii e gli esiti;
-- le versioni delle soglie normative, con valore, fonte e data.
-
-Altre esistono solo in questo registro e si perdono dopo i giorni di conservazione:
+Restano quindi sempre, tra gli altri:
 
 - le modifiche delle bozze SIAN, con il motivo;
 - gli avvisi accettati alla conferma SIAN e il motivo del ritardo, compreso il malfunzionamento attestato da AGEA;
 - le conferme SIAN ritirate o invalidate e chi le aveva date, e gli scaricamenti del file SIAN;
 - le pesate eliminate, con il numero della loro ricevuta;
 - la storia delle regole amministrative e delle soglie normative: chi le ha cambiate, quando e, per le versioni retroattive, il motivo;
-- i cambi di ruolo e di stato degli utenti, e ogni altro evento di questa pagina.
+- i cambi di ruolo e di stato degli utenti;
+- incassi, storni, documenti fiscali, correzioni dell'olio e movimenti di botte.
 
-:::danger
-Oggi la cancellazione notturna elimina anche gli eventi normativi dell'elenco qui sopra. Con il valore iniziale di 30 giorni il frantoio non può più dimostrare, per esempio, perché una registrazione SIAN è stata fatta in ritardo o chi ha ritirato una conferma. Decidi con il consulente per quanto tempo devi poterlo dimostrare e imposta il numero di giorni, oppure 0. Gli eventi cancellati non si recuperano, se non da un backup.
-:::
+Dopo i giorni impostati si perdono solo gli eventi tecnici: per esempio chi ha spostato una partita in coda e quando, chi ha rigenerato il link di una ricevuta, gli sblocchi del nome dalla pagina pubblica, la storia di una prenotazione e le richieste di invio degli avvisi. Gli eventi cancellati non si recuperano, se non da un backup.
 
 ## Cosa non contiene
 
@@ -111,7 +108,7 @@ Restano invece i motivi scritti dagli operatori, per esempio quello di una confe
 
 ## Problemi frequenti
 
-**Non trovo un evento di due mesi fa.** È oltre la conservazione ed è stato cancellato. Controlla il valore in [Impostazioni del frantoio](/manuale/amministrazione/impostazioni/#coda-archivio-e-storico). Cosa resta comunque nelle pagine delle funzioni è in [Conservazione](#conservazione).
+**Non trovo un evento di due mesi fa.** La pagina carica solo gli ultimi 120 eventi. Scegli il **Tipo evento**, poi cerca nel testo. Un evento tecnico più vecchio dei giorni di **Conservazione degli eventi tecnici** è stato cancellato: vedi [Conservazione](#conservazione).
 
 **Il filtro Operatore non elenca un collega.** L'elenco contiene solo gli operatori degli eventi caricati. Scegli prima un **Tipo evento**.
 

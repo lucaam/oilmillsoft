@@ -5,9 +5,9 @@ area: Conto proprio
 attori: [Ufficio, Amministrazione, Titolare, Pesatore]
 revisori: [Titolare, Amministrazione]
 stato: da revisionare
-versione: 1
-aggiornato: 2026-12-28
-codice: 3d385a0
+versione: 2
+aggiornato: 2026-12-29
+codice: 0e683540
 ---
 
 # UC-PRP-01 · Comprare olive (contratti e assunzioni)
@@ -98,7 +98,7 @@ Poi l'ufficio conferma gli avvisi e **valorizza** l'assunzione (calcola quanto s
 | R37 | Olive DOP/IGP: l'ora di presa in carico va nelle note della riga A1. | Automatico |
 | R38 | La revoca dell'approvazione non controlla la fattura del fornitore registrata: si revoca anche un'assunzione già collegata a un documento del fornitore. | Blocco |
 | R39 | «Storna» non compare per un'assunzione approvata: prima si revoca l'approvazione. | Blocco |
-| R40 | Nella pagina del contratto non si indicano la cultivar né la maggiorazione «Cultivar»: si scelgono solo «Biologico» e «DOP/IGP». | Calcolo |
+| R40 | Nella pagina del contratto si indica la «Cultivar» del contratto, che resta scritta e non cambia il prezzo. Tra i prezzi, la maggiorazione «Cultivar» chiede la cultivar che paga e si aggiunge solo alle pesate di quella cultivar; senza la cultivar: «Scegli la cultivar della maggiorazione.» | Calcolo · cambiata il 29/12/2026 |
 
 ## Esempio
 Assunzione di 1.000 kg, partita molita con 180 kg di olio: resa 18,00 %.
@@ -114,7 +114,7 @@ Commerciante che compra alle 08:10: il limite parte dalle 09:00. Consegna alle 1
 ## Che cosa resta registrato
 - L'assunzione con fornitore, contratto, kg, consegna, avvisi e motivo della conferma, righe del prezzo, importo, chi ha approvato e quando.
 - La bozza SIAN A1 o AP ([UC-SIA-01](../sian/UC-SIA-01-bozze-dagli-eventi.md)); uno storno ne prepara l'annullamento.
-- Nel registro attività (pagina «Movimenti»): contratti, prezzi, conto della pesata, assunzioni, conferme, valorizzazioni, approvazioni e storni, senza il nome del fornitore.
+- Nel «Registro attività»: contratti, prezzi, conto della pesata, assunzioni, conferme, valorizzazioni, approvazioni e storni, senza il nome del fornitore.
 - La copia firmata del contratto nell'archivio protetto.
 
 ## Impostazioni che cambiano il comportamento
@@ -150,8 +150,8 @@ Commerciante che compra alle 08:10: il limite parte dalle 09:00. Consegna alle 1
 - Viste: `apps/backend/oilmill/views/purchases.py` (`purchases/contracts/…`, `purchases/weighings/{id}/account/`, `…/checks/`, `purchases/intakes/…`); capability `purchases.write` (STAFF), `purchases.prices` (ADMINS, lettura STAFF).
 - Politiche: `AdminPolicy.purchase_contract_required` (`confirm`), `a1_aggregation` (`per_weighing`); `AppConfiguration.expected_yield_percent` (null). Soglie `AGRI_CONTRACT_MIN_MONTHS=12`, `OLIVE_TRADER_DELIVERY_HOURS=6` (migrazione `0112`).
 - SIAN: `services/sian/sources.py` `intake_spec`, `intake_day_spec`, `_intake_line`, `receipt_numbers`, `INTAKE_CODES`.
-- UI: `apps/web-ui/src/pages/PurchasesPage.jsx`, `features/purchases/WeighingAccountPanel.jsx`, `IntakesTab.jsx`, `ContractsTab.jsx`, `OwnAccountPolicyPanel.jsx`; etichette `purchases.*` in `locales/it/translation.json`.
-- Test: `apps/backend/oilmill/tests/test_wave_h_purchases.py` (P-01…P-17), `test_hfd_own_account.py`, `test_wave_h_fix_round.py`, `test_wave_h_purchases_races.py`; E2E `tests/e2e/purchases.spec.js`.
+- UI: `apps/web-ui/src/pages/PurchasesPage.jsx`, `features/purchases/WeighingAccountPanel.jsx`, `IntakesTab.jsx`, `ContractsTab.jsx` (da b0d919d il campo `cultivar_id` del contratto e la maggiorazione `cultivar` con la sua cultivar, da `GET /cultivars/?active=1`), `OwnAccountPolicyPanel.jsx`; etichette `purchases.*` in `locales/it/purchases.json`.
+- Test: `apps/backend/oilmill/tests/test_purchases.py` (P-01…P-17), `test_hfd_own_account.py`, `test_wave_h_fix_round.py`, `test_purchases.py`; E2E `tests/e2e/purchases.spec.js`.
 - Specifiche: `docs/specs/parere-ondata-h.md` §1.2 punti 2-4, §1.4, §1.5; `docs/specs/revisione-dominio-ondata-h.md` (B-6, deviazioni WH-P). Scelta provvisoria 21 di `docs/piano-ripresa.md` §4.
 - Domande esterne collegate (piano-ripresa §7): Q-H-ICQRF-1/2 (A1 da privati, ricevuta come documento), forma scritta al cancello (consulente D.Lgs. 198/2021).
 
@@ -164,4 +164,4 @@ Commerciante che compra alle 08:10: il limite parte dalle 09:00. Consegna alle 1
 | X4 | R25 | L'aiuto di «Partite conto proprio» dice «Cumulative: niente prezzi a resa o a qualità», e il parere (§1.2 punto 3) vuole 409 `yield_not_individual`; il codice rifiuta solo la resa industriale: con resa di laboratorio o convenzionale una partita cumulativa si valorizza. | Allineare codice o testo. |
 | X5 | R17 | «Valorizza» e «Approva il prezzo» sono offerti anche per «Olive proprie» e per i conferimenti (`price_intake` non guarda `kind`): un'assunzione AP approvata compare tra le scadenze senza fornitore. Vedi anche [UC-COO-02](../cooperativa/UC-COO-02-conferimenti-soci.md) X1. | Rifiutare la valorizzazione per `own_harvest` e `contribution`. |
 | X6 | R29, R38 | `revoke_approval` controlla solo le righe di autofattura (`live_self_invoice_lines`), non i `PurchaseDocumentLink` del fornitore, che invece `_check_voidable` e `check_intake_editable` considerano «fatturata». Dopo la revoca l'importo si può cambiare sotto una fattura del fornitore già registrata. | Rifiutare la revoca con un documento del fornitore vivo (`intake_invoiced`). |
-| X7 | R40 | Il servizio accetta `cultivar_id` del contratto e la maggiorazione `cultivar`, ma `ContractsTab.jsx` non ha il campo e filtra la scelta «Cultivar» (`PREMIUMS.filter(value => value !== 'cultivar')`). | Aggiungere i due campi o togliere la maggiorazione dal servizio. |
+| X7 | R40 | Il servizio accetta `cultivar_id` del contratto e la maggiorazione `cultivar`, ma `ContractsTab.jsx` non ha il campo e filtra la scelta «Cultivar» (`PREMIUMS.filter(value => value !== 'cultivar')`). **Risolta in b0d919d il 29/12/2026**: il contratto ha la «Cultivar» e la maggiorazione «Cultivar» si offre con la cultivar che paga (R40). | Aggiungere i due campi o togliere la maggiorazione dal servizio. |

@@ -172,7 +172,7 @@ dispositivo ──https──► caddy :443 ──http──► web (nginx :80) 
   | `queue.updated` | stato → `milling` | "Partita {n} in molitura" / idem | `queue.updated` |
   | `queue.updated` | stato → `completed` | "Partita {n} pronta" / idem | `queue.updated` |
 
-  Il cambio di stato si rileva dallo stato caricato dal database, non da ogni `post_save`. Le preferenze predefinite di tablet e muletto includono `queue.created` e `queue.updated`. Su dati esistenti non serve una data migration: l'ambiente di produzione non esiste ancora.
+  Il cambio di stato si rileva dallo stato caricato dal database, non da ogni `post_save`. Le preferenze predefinite di tablet e muletto includono `queue.created` e `queue.updated`. Gli account già esistenti li ricevono con la data migration `0146_push_prefs_existing_accounts`, che completa solo le preferenze ancora uguali al vecchio default del ruolo: una lista cambiata a mano resta com'è.
 - Eventi staff: come oggi (`STAFF_PUSH_TEXTS`). Il payload `data` contiene solo l'evento, gli id, lo stato e il conteggio (`STAFF_PUSH_DATA_KEYS`).
 - Testi: generici, mai nomi, CF, P.IVA, telefoni o importi. Il numero cliente e il numero partita sono codici e sono ammessi, come nel socket. I testi del server sono in italiano.
 - Consegna:

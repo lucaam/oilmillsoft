@@ -30,7 +30,8 @@ Il libro soci e le liquidazioni contengono dati personali ed economici dei soci:
 |---|---|---|---|
 | Aprire la pagina **Soci** e vedere se la cooperativa è accesa | sì | sì | sì |
 | Vedere e registrare i conferimenti della campagna (scheda **Conferimenti**) | sì | sì | sì |
-| Vedere il valore liquidato dei conferimenti, la prevalenza e gli impegni | sì | sì | no |
+| Scegliere conferimento o servizio sulla pesata di un socio (pagina **Pesate**) | sì | sì | sì |
+| Vedere il valore liquidato dei conferimenti e la prevalenza; registrare e modificare gli impegni | sì | sì | no |
 | Libro soci: leggere, ammettere, registrare l'uscita, archiviare i documenti (schede **Libro soci** e **Quote**) | sì | sì | no |
 | Liquidazioni: piani, acconti, approvazione, pagamenti ai soci, fattura per conto del socio, prospetto | sì | sì | no |
 | Ristorni: registrare, ripartire, approvare | sì | sì | no |
@@ -70,27 +71,28 @@ Un socio può consegnare le olive in due modi:
 
 Alla convalida della pesata il programma decide quale dei due, per un socio attivo nel giorno della pesata:
 
-1. vale la scelta fatta su quella pesata: **Conto terzi** in **Le olive sono**, salvato con **Salva il conto** prima della convalida, fa della consegna un servizio;
+1. vale la scelta fatta su quella pesata prima della convalida: **Conferimento** o **Servizio** in **Consegna del socio**. Anche **Conto terzi** in **Le olive sono**, salvato con **Salva il conto**, fa della consegna un servizio;
 2. altrimenti vale la **Consegna** dell'impegno del socio per la campagna (vedi [impegni](/manuale/funzioni/conto-proprio/cooperativa-conferimenti/#impegni-di-conferimento)), se non è **Come le regole**;
 3. altrimenti vale la regola **Consegna del socio di default** (di default **Conferimento**).
 
-Quando l'impegno o la regola dicono **Servizio**, una pesata salvata come **Conto proprio** diventa un acquisto del frantoio, non un conferimento. Una pesata già messa in una partita, o di un socio non attivo nel giorno della pesata, non segue il default.
+Senza una scelta sulla pesata, quando l'impegno o la regola dicono **Servizio**, una pesata salvata come **Conto proprio** diventa un acquisto del frantoio, non un conferimento. Una pesata già messa in una partita, o di un socio non attivo nel giorno della pesata, non segue il default.
 
 Un cliente che non è socio non conferisce mai: le sue olive comprate dal frantoio sono un acquisto, vedi [Acquisti](/manuale/funzioni/conto-proprio/acquisti/).
 
 ### Controllare prima della convalida
 
-Prima di convalidare, nella scheda della pesata la sezione **Conto della consegna** dice in sola lettura cosa diventerà, per esempio "Socio n. 12: alla convalida sarà un conferimento (A1).", e da dove viene la scelta: **Scelta per questa pesata.**, **Dall'impegno del socio per la campagna.** oppure **Dalla regola della cooperativa: cambia il codice SIAN.** Per un socio non attivo nel giorno della pesata aggiunge **Il socio non è attivo alla data della pesata.** Controllalo prima di convalidare: la convalida fissa il codice SIAN della consegna.
+Prima di convalidare, nella scheda della pesata la sezione **Conto della consegna** dice cosa diventerà, per esempio "Socio n. 12: alla convalida sarà un conferimento (A1).", e da dove viene la scelta: **Scelta per questa pesata.**, **Dall'impegno del socio per la campagna.** oppure **Dalla regola della cooperativa: cambia il codice SIAN.** Per un socio non attivo nel giorno della pesata aggiunge **Il socio non è attivo alla data della pesata.** Controllalo prima di convalidare: la convalida fissa il codice SIAN della consegna.
 
-### Scegliere il servizio per una pesata
+### Scegliere conferimento o servizio per una pesata
 
 1. Dal menu, in **Lavorazione**, apri **Pesate** e apri la pesata del socio, non ancora convalidata e fuori da una partita.
-2. Nella sezione **Conto della consegna**, in **Le olive sono**, scegli **Conto terzi**.
-3. Premi **Salva il conto**, anche se **Conto terzi** era già scelto. Compare "Pesata n. …: conto terzi".
+2. Nella sezione **Conto della consegna**, in **Consegna del socio**, premi **Conferimento** oppure **Servizio**.
 
-La sezione dice ora "Socio n. …: alla convalida sarà un servizio conto terzi (T0A/T0B)." con **Scelta per questa pesata.** Per tornare alla scelta dell'impegno o della regola, scegli **Conto proprio** e premi **Salva il conto**.
+La scelta si salva subito. Compare "Pesata #…: conferimento alla cooperativa" oppure "Pesata #…: servizio conto terzi", e il conto segue: **Conto proprio** per il conferimento, **Conto terzi** per il servizio. La sezione dice ora, per esempio, "Socio n. …: alla convalida sarà un servizio conto terzi (T0A/T0B)." con **Scelta per questa pesata.** Il pulsante della scelta salvata resta spento. Serve la rete.
 
-Su una singola pesata si sceglie solo il servizio: il conferimento viene dall'impegno o dalla regola.
+**Conferimento** vale solo per un socio attivo nel giorno della pesata: per un socio non attivo il programma risponde "Il socio non è attivo alla data.".
+
+Dopo **Servizio**, per tornare a quello che dicono l'impegno o la regola, in **Le olive sono** scegli **Conto proprio** e premi **Salva il conto**.
 
 <!-- screenshot: cooperative-controlli-pesata | /weighings | office | Conto della consegna di un socio prima della convalida -->
 
@@ -127,8 +129,10 @@ Il programma controlla che il minimo non superi il massimo e che il valore nomin
 
 **Vedo solo la scheda Conferimenti.** Entri con il ruolo **Ufficio**: libro soci, quote, liquidazioni e ristorni sono degli amministratori.
 
-**La pesata di un socio è diventata un conferimento ma doveva essere un servizio.** Sulla pesata non è stato salvato **Conto terzi**, il socio non aveva un impegno con **Consegna** **Servizio** e la regola di default è **Conferimento**. Prima della convalida salva **Conto terzi** sulla pesata (vedi [Scegliere il servizio per una pesata](#scegliere-il-servizio-per-una-pesata)). Dopo la convalida il codice SIAN è fissato: chiedi a un amministratore come correggere.
+**La pesata di un socio è diventata un conferimento ma doveva essere un servizio.** Sulla pesata non è stato scelto **Servizio**, il socio non aveva un impegno con **Consegna** **Servizio** e la regola di default è **Conferimento**. Prima della convalida, in **Consegna del socio**, scegli **Servizio** (vedi [Scegliere conferimento o servizio per una pesata](#scegliere-conferimento-o-servizio-per-una-pesata)). Dopo la convalida il codice SIAN è fissato: chiedi a un amministratore come correggere.
 <!-- DA VERIFICARE: come si corregge un conferimento convalidato al posto di un servizio (da A1 a T0A) è una domanda aperta all'ICQRF (docs/specs/revisione-dominio-ondata-h.md, "Domande"); non c'è una funzione dedicata. -->
+
+**"Il socio non è attivo alla data."** Hai scelto **Conferimento** sulla pesata di un socio uscito, o non ancora ammesso, nel giorno della pesata. Conferisce solo un socio attivo: scegli **Servizio**, oppure lascia **Conto proprio** perché la consegna diventi un acquisto.
 
 **"Non è un socio: la consegna si registra come acquisto."** Il cliente non è nel libro soci, oppure non è attivo alla data. Ammettilo prima, oppure registra la consegna come acquisto in [Acquisti](/manuale/funzioni/conto-proprio/acquisti/).
 

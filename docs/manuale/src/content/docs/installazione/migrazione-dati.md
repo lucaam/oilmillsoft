@@ -61,7 +61,8 @@ python -m ingestion.main once --accdb /percorso/Oleificio.accdb --out-dir ./data
 
 Della tabella `TB1` contano le colonne `CODICE` (diventa il numero cliente), `COGNOME` (il nome
 completo), `RESIDENZA`, `CITTA`, `SIGLA`, `CODFISCALE`, `PARTITAIVA`, `TELEFONO`, `CELLULARE`,
-`DATANASCITA`, `COMUNE`, `STATO`, `SOCIO`, `CONFERITORE`, `BADGE`, `TIPOLOGIA` e `FLAG`.
+`DATANASCITA`, `COMUNE`, `STATO`, `SOCIO`, `CONFERITORE`, `BADGE`, `TIPOLOGIA` e `FLAG`, più
+l'email se c'è una colonna `EMAIL`, `E_MAIL`, `E-MAIL` o `MAIL`.
 
 ## 2. Prova a vuoto
 
@@ -95,21 +96,26 @@ Lo script stampa `[OK] <numero cliente>` per ogni cliente creato e alla fine
 
 ## Cosa controlla lo script
 
-- **Nome.** Il campo `COGNOME` («Cognome Nome») viene girato in «Nome Cognome» e poi diviso
-  dall'ultima parola: l'ultima parola diventa il cognome, la prima il nome, quelle in mezzo il
-  secondo nome. Cognomi doppi e cognomi con particelle staccate (De, Di, La) possono finire nei
-  campi sbagliati, e così le ditte senza una forma societaria in fondo. Se l'ultima parola è in
-  maiuscolo e ha al massimo 4 lettere (SRL, SNC, ma anche ANNA o LUCA in un nome tutto maiuscolo)
-  il nome intero va nel cognome, come per una ditta. Controlla i nomi nella prova a vuoto e
-  correggi dopo i clienti sbagliati in **Clienti**.
+- **Nome.** Il campo `COGNOME` è scritto «Cognome Nome». Il cognome è la prima parola, con le
+  particelle che la precedono attaccate (De Luca, Lo Russo, D'Angelo); il resto è il nome, e dalla
+  seconda parola in poi il secondo nome. Il nome completo diventa «Nome Cognome». Quando un nome di
+  tre o più parole può avere un secondo cognome o un secondo nome, sceglie il codice fiscale: le
+  sue lettere del cognome e del nome indicano la divisione giusta. Senza un codice fiscale che
+  decida, il cognome resta la sola prima parola, con le sue particelle, e il cliente ha un avviso in
+  `warnings.json`: `Nome da verificare: cognome '…', nome '…'`.
+- **Ditte.** Un nome con una forma societaria tra le sue parole (SRL, SRLS, SNC, SAS, SPA, SAPA, SS,
+  SCARL, SCRL, SCA, COOP, SOC), un codice fiscale numerico di 11 cifre, o una partita IVA con un
+  codice fiscale che non è di una persona fanno una ditta: il nome resta com'è scritto, tutto nel
+  cognome. Una ditta individuale (partita IVA e codice fiscale della persona) tiene il nome com'è
+  scritto e ha anche nome e cognome divisi.
+- Controlla nella prova a vuoto i nomi con l'avviso e correggi dopo i clienti sbagliati in
+  **Clienti**.
 - **Indirizzo.** La residenza viene scomposta in tipo di via, nome e numero civico.
-- **Codice fiscale e partita IVA.** Controllati con il carattere di controllo. Un valore non
-  valido manda il cliente in `errors.json`; con `--force-invalid-fiscal` il valore viene omesso e
-  il cliente creato, con un avviso in `warnings.json`. Il controllo dello script è più stretto di
-  quello del programma: rifiuta i codici fiscali con omocodia (lettere al posto di alcune cifre) e
-  quelli di 11 cifre delle società, che il programma accetta. Con `--force-invalid-fiscal` anche
-  questi codici validi vengono omessi: leggi `errors.json` prima di usarlo e reinserisci a mano i
-  codici giusti.
+- **Codice fiscale e partita IVA.** Controllati con il carattere di controllo. Il codice fiscale
+  può essere quello di una persona, anche con omocodia (lettere al posto di alcune cifre), o quello
+  di 11 cifre di una società. Un valore non valido manda il cliente in `errors.json`; con
+  `--force-invalid-fiscal` il valore viene omesso e il cliente creato, con un avviso in
+  `warnings.json`.
 - **Telefoni.** Un numero non valido manda il cliente in `errors.json`; con
   `--force-invalid-phone` viene omesso, con un avviso.
 - **Provincia e paese.** Una provincia non valida viene omessa; un codice paese non valido
@@ -119,8 +125,9 @@ Lo script stampa `[OK] <numero cliente>` per ogni cliente creato e alla fine
   ha i dati fiscali il secondo viene creato, con un avviso.
 - **Doppioni sul server.** Il numero cliente è unico: un cliente già importato viene rifiutato
   dall'API e finisce in `errors.json`. Rilanciare l'import non crea doppioni.
-- **Email.** Non viene importata. Per questo ogni cliente importato risulta **Da correggere**
-  finché l'ufficio non aggiunge email e cellulare.
+- **Email.** Viene dalla colonna `EMAIL`, `E_MAIL`, `E-MAIL` o `MAIL`, se la tabella ne ha una. Un
+  indirizzo non valido, o più lungo di 254 caratteri, viene omesso con un avviso. Un cliente senza
+  email o senza cellulare risulta **Da correggere** finché l'ufficio non li aggiunge.
 
 ## 4. Correggere e riprovare i rifiutati
 

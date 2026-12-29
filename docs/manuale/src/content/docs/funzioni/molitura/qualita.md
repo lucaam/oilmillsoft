@@ -34,6 +34,7 @@ l'analisi registrata qui.
 | Classificare l'olio (Registro SIAN) | Sì | Sì | Sì | No | No | No |
 | Stornare una classificazione (Registro SIAN) | Sì | Sì | No | No | No | No |
 | Cambiare le regole della qualità | Sì | Sì | No | No | No | No |
+| Vedere i conteggi dei documenti oltre la conservazione | Sì | Sì | No | No | No | No |
 
 Le letture di una sonda di temperatura arrivano dal dispositivo, con la sua chiave: vedi
 [Dispositivi](/manuale/amministrazione/dispositivi/).
@@ -83,17 +84,13 @@ Il cartello riporta il codice della botte, il codice SIAN e la capacità totale 
 proprietario, numero cliente o **Frantoio**, categoria, origine, biologico e indicazioni facoltative
 («a freddo», campagna di raccolta). Non riporta nomi.
 
-:::caution
-Per ogni proprietario il cartello riporta una sola categoria: quella con più kg. Se lo stesso
-proprietario ha nella botte olio di due categorie, per esempio extravergine e olio in attesa di
-classificazione, l'altra categoria non compare, mentre il cartello deve indicare la categoria del
-contenuto (art. 5-bis DM 23/12/2013). Classifica presto l'olio in attesa; finché la botte contiene
-più categorie dello stesso proprietario, completa a mano il cartello stampato.
-:::
+Se lo stesso proprietario ha nella botte olio di più categorie, per esempio extravergine e olio in
+attesa di classificazione, il cartello riporta ogni categoria su una riga, con i suoi kg. Con una
+sola categoria i kg non si stampano.
 
 Il programma registra cosa è stato stampato: se dopo cambia qualcosa (una classificazione, un
-carico che cambia la qualifica, un travaso, la botte svuotata) il cartello torna **Da aggiornare**
-finché non lo ristampi.
+carico o un ritiro che cambia i kg di una categoria, un carico che cambia la qualifica, un travaso,
+la botte svuotata) il cartello torna **Da aggiornare** finché non lo ristampi.
 
 ## Registrare un campione
 
@@ -174,7 +171,8 @@ una botte. Si registra dal **Registro SIAN**, scheda **Classificazioni**, con **
 
 1. Compila botte, proprietario, data e **Categoria dopo l'analisi**.
 2. In **Analisi** scegli il rapporto di prova: l'elenco mostra le analisi valide dei campioni di quella
-   botte e di quel proprietario, con la categoria proposta («RdP … del … · campione · proposta …»).
+   botte e di quel proprietario e, per un cliente, quelle dei campioni delle sue partite molite in
+   quella botte. Ogni voce riporta la categoria proposta («RdP … del … · campione · proposta …»).
    Il riferimento dell'analisi diventa il documento della riga T10 o O0.
 3. Se compare **Conferma richiesta**, leggi gli avvisi, spuntali e, quando serve, scrivi il **Motivo
    della conferma** (da 10 a 300 caratteri, senza dati personali: resta nel registro delle attività).
@@ -399,7 +397,7 @@ classificazione, e usa il risultato più severo.
 | Analisi o campione stornati | Rifiutata: **L'analisi o il suo campione sono stornati.** |
 | Nessuna analisi | Regola: **Blocca** (default per extra vergine e vergine) o conferma con motivo (default per il lampante: declassare non è un rischio di frode). |
 | Campione della botte prelevato prima di un carico successivo, di qualsiasi proprietario | Regola: **Blocca** (default) o conferma con motivo. |
-| Campione di una partita, mentre la botte contiene anche altri carichi | Il campione non è rappresentativo (Reg. UE 2022/2105 art. 5 par. 2). Regola: conferma con motivo (default) o **Blocca**. Oggi il campo **Analisi** non elenca i campioni di partita. |
+| Campione di una partita, mentre la botte contiene anche altri carichi | Il campione non è rappresentativo (Reg. UE 2022/2105 art. 5 par. 2). Regola: conferma con motivo (default) o **Blocca**. |
 | Manca un parametro chimico della categoria scelta | Regola: conferma con motivo (default) o **Blocca**. |
 | Laboratorio non accreditato, panel non riconosciuto | Regola: conferma (default) o solo avviso. Il panel conta solo per extra vergine e vergine. |
 | Analisi più vecchia dell'età massima dal prelievo | Avviso **Analisi vecchia di N giorni** (default 60 giorni). |
@@ -416,8 +414,8 @@ gli amministratori impostano:
 
 | Campo | Valori | Default |
 |---|---|---|
-| **Extra vergine e vergine senza analisi** | **Blocca**, **Chiedi una conferma** | **Blocca** |
-| **Lampante senza analisi** | **Blocca**, **Chiedi una conferma** | **Chiedi una conferma** |
+| **Extra vergine e vergine senza analisi** | **Blocca**, **Chiedi una conferma** | **Blocca**. Vale per la classificazione e anche per la categoria di una bozza SIAN di T0A, T0B o C4: con **Blocca** la bozza non offre l'extravergine e il vergine, e l'olio resta in attesa di classificazione (vedi [Registro SIAN](/manuale/funzioni/sian/registro/#la-categoria-dellolio-molito)) |
+| **Lampante senza analisi** | **Blocca**, **Chiedi una conferma** | **Chiedi una conferma**. Con **Blocca** anche la bozza SIAN di T0A, T0B o C4 non offre il lampante |
 | **Campione della botte precedente a un carico** | **Blocca**, **Chiedi una conferma** | **Blocca** |
 | **Campione della partita in una botte con altri carichi** | **Blocca**, **Chiedi una conferma** | **Chiedi una conferma** |
 | **Parametro chimico mancante nell'analisi** | **Blocca**, **Chiedi una conferma** | **Chiedi una conferma** |
@@ -426,12 +424,20 @@ gli amministratori impostano:
 | **Panel non riconosciuto** | **Solo avviso**, **Chiedi una conferma** | **Chiedi una conferma** |
 | **Menzione «a freddo» sulle bozze** | **Suggerita**, **Mai dal sistema** | **Suggerita** |
 | **Punti di misura che contano** | i punti; nessuno = tutte le letture | nessuno |
-| **Anni di conservazione** | da 1 a 30, dalla fine della campagna; oggi solo un promemoria: il programma non lo usa per conteggi o avvisi e non cancella nulla | 5 (da verificare) |
+| **Anni di conservazione** | da 1 a 30, dalla fine della campagna: è un minimo, il programma non cancella nulla | 5 (da verificare) |
 | **Dichiarazione a freddo presentata il** | una data | vuoto |
 | **Riferimento della dichiarazione** | il numero o il protocollo del Portale dell'olio | vuoto |
 | **Dichiarazione ritirata il** | una data, non prima della presentazione | vuoto |
 
 Dal giorno del ritiro della dichiarazione nessuna molitura è idonea.
+
+### Documenti oltre la conservazione
+
+Nella stessa scheda, sotto le regole, gli amministratori vedono il riquadro **Documenti oltre la
+conservazione**. Conta i campioni delle campagne finite prima della data limite, le loro analisi e i
+rapporti di prova allegati. La data limite è oggi meno gli **Anni di conservazione**. Il riquadro
+mostra solo i numeri: non elenca i documenti e non li cancella. Vedi
+[Regole amministrative](/manuale/amministrazione/regole-amministrative/#qualità).
 
 ## Problemi frequenti
 
@@ -458,8 +464,10 @@ Un amministratore storna la classificazione dal Registro SIAN, poi puoi stornare
 
 **Nel campo Analisi della classificazione non c'è il rapporto.**
 Il campo elenca solo le analisi valide dei campioni prelevati da quella botte per quel proprietario
-(soggetto **Botte e proprietario**). Le analisi di un campione di partita o di lotto non compaiono:
-per classificare l'olio di una botte, preleva il campione dalla botte.
+(soggetto **Botte e proprietario**) e dei campioni delle partite del cliente che la molitura ha messo
+in quella botte (soggetto **Partita**). Le analisi di un campione di lotto non compaiono, e nemmeno
+quelle di un campione di partita per l'olio del **Frantoio**: in questi casi preleva il campione
+dalla botte.
 
 **«Il rapporto di prova è già allegato.»**
 Il rapporto si allega una sola volta. Se il file è sbagliato, storna l'analisi e registrala di nuovo.

@@ -205,6 +205,7 @@ def test_a_new_customer_of_the_weighing_ends_the_printed_qr_and_pin(client, path
         response = client.patch(f"/api/v1/weighings/{weighing.pk}/", json.dumps({"customer_id": other.id}),
                                 content_type="application/json")
     assert response.status_code == 200, response.content
+    assert response.json()["public_link_reissued"] is True  # the UI asks to print the copy again
 
     link = PublicLink.objects.get(weighing=weighing)
     assert link.token != printed.token and (link.pin_hash, link.pin_issued_at) == ("", None)
@@ -222,6 +223,7 @@ def test_the_first_customer_of_a_weighing_keeps_its_link():
 
     weighing = WeighingFactory(is_validated=False, customer=None)
     link = PublicLink.for_weighing(weighing)
-    weighings.assign_customer(weighing.pk, CustomerFactory(), actor=UserFactory())
+    assigned, _warnings = weighings.assign_customer(weighing.pk, CustomerFactory(), actor=UserFactory())
+    assert assigned.public_link_reissued is False
     assert PublicLink.objects.get(pk=link.pk).token == link.token
     assert not AuditEvent.objects.filter(event_type="public_link.reissued").exists()

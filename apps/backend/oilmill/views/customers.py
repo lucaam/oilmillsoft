@@ -1,38 +1,34 @@
-
-from django.contrib.auth import get_user_model
-from django.db.models.deletion import ProtectedError
-from rest_framework import status, viewsets
+from rest_framework import mixins, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.response import Response
 
 from ..idempotency import CUSTOMER_PROJECTION, idempotent
-from ..models import (
-    Customer,
-    UserProfile,
-)
-from ..permissions import FORKLIFT, STAFF, TABLET, roles_required
+from ..models import Customer
+from ..permissions import ADMINS, FORKLIFT, STAFF, TABLET, has_role, roles_required
 from ..preconditions import expected_version, with_etag
-from ..serializers import (
-    CustomerSerializer,
-)
+from ..serializers import STAFF_READER, CustomerSerializer
 from ..services import customers as customers_service
+from ..services.common import as_id
 from ..services.numbering import peek_customer_number
-
-User = get_user_model()
 from .common import (
     _filter_customers_by_quality,
-    _has_any_role,
     _parse_bool,
-    _role_forbidden,
+    request_body,
 )
 
+# The tablet and the forklift look customers up by number, name, place and badge only: never by tax
+# code, VAT number, phones or the data quality (GDPR art. 5 c. 1 lett. c); a query on those finds nobody.
+OPERATOR_FILTERS = ["customer_number", "city", "province"]
+OPERATOR_SEARCH = ["customer_number", "full_name", "first_name", "middle_name", "last_name", "city", "badge"]
+OPERATOR_ORDERING = ["customer_number", "full_name", "first_name", "last_name", "city", "province"]
+QUALITY_PARAMS = ("quick_filter", "needs_correction", "correction_code")
 
-class CustomerViewSet(viewsets.ModelViewSet):
+
+class CustomerViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
     queryset = Customer.objects.all()
     serializer_class = CustomerSerializer
-    # Desk staff manage customers; tablet/forklift only look them up.
     permission_classes = [roles_required(*STAFF, read=(TABLET, FORKLIFT))]
-    filterset_fields = [
+    staff_filterset_fields = [
         "customer_number",
         "legacy_id",
         "legacy_code",
@@ -46,7 +42,7 @@ class CustomerViewSet(viewsets.ModelViewSet):
         "province",
         "country_code",
     ]
-    search_fields = [
+    staff_search_fields = [
         "customer_number",
         "full_name",
         "first_name",
@@ -64,7 +60,7 @@ class CustomerViewSet(viewsets.ModelViewSet):
         "city",
         "badge",
     ]
-    ordering_fields = [
+    staff_ordering_fields = [
         "customer_number",
         "full_name",
         "first_name",
@@ -77,21 +73,35 @@ class CustomerViewSet(viewsets.ModelViewSet):
     ]
     ordering = ["customer_number"]
 
-    def _require_customer_read(self, request):
-        if not _has_any_role(request.user, UserProfile.ROLE_SUPERUSER, UserProfile.ROLE_ADMIN, UserProfile.ROLE_OFFICE, UserProfile.ROLE_TABLET, UserProfile.ROLE_FORKLIFT):
-            return _role_forbidden("Permessi insufficienti per visualizzare i clienti.")
-        return None
+    def _reader_is_staff(self):
+        if not hasattr(self, "_staff"):
+            request = getattr(self, "request", None)
+            self._staff = request is not None and has_role(request.user, *STAFF)
+        return self._staff
 
-    def _require_customer_manage(self, request):
-        if not _has_any_role(request.user, UserProfile.ROLE_SUPERUSER, UserProfile.ROLE_ADMIN, UserProfile.ROLE_OFFICE):
-            return _role_forbidden("Solo superuser, amministratori e ufficio possono modificare i clienti.")
-        return None
+    def get_serializer_context(self):
+        return {**super().get_serializer_context(), STAFF_READER: self._reader_is_staff()}
+
+    @property
+    def filterset_fields(self):
+        return self.staff_filterset_fields if self._reader_is_staff() else OPERATOR_FILTERS
+
+    @property
+    def search_fields(self):
+        return self.staff_search_fields if self._reader_is_staff() else OPERATOR_SEARCH
+
+    @property
+    def ordering_fields(self):
+        return self.staff_ordering_fields if self._reader_is_staff() else OPERATOR_ORDERING
 
     def get_queryset(self):
         queryset = Customer.objects.all()
         request = getattr(self, "request", None)
         if request is None:
             return queryset
+        if not self._reader_is_staff():
+            personal = (set(self.staff_filterset_fields) - set(OPERATOR_FILTERS)).union(QUALITY_PARAMS)
+            return queryset.none() if personal & set(request.query_params) else queryset
 
         quick_filter = (request.query_params.get("quick_filter") or "").strip().lower()
         if quick_filter == "missing_fiscal":
@@ -117,16 +127,7 @@ class CustomerViewSet(viewsets.ModelViewSet):
 
         return queryset
 
-    def list(self, request, *args, **kwargs):
-        err = self._require_customer_read(request)
-        if err:
-            return err
-        return super().list(request, *args, **kwargs)
-
     def retrieve(self, request, *args, **kwargs):
-        err = self._require_customer_read(request)
-        if err:
-            return err
         customer = self.get_object()
         return with_etag(Response(self.get_serializer(customer).data), customer)
 
@@ -136,67 +137,35 @@ class CustomerViewSet(viewsets.ModelViewSet):
 
     @idempotent(projection=CUSTOMER_PROJECTION)
     def create(self, request, *args, **kwargs):
-        err = self._require_customer_manage(request)
-        if err:
-            return err
         customer = customers_service.create(request.data, actor=request.user, context=self.get_serializer_context())
         return with_etag(Response(self.get_serializer(customer).data, status=status.HTTP_201_CREATED), customer)
 
     @idempotent(projection=CUSTOMER_PROJECTION)
-    def update(self, request, *args, **kwargs):
-        err = self._require_customer_manage(request)
-        if err:
-            return err
-        partial = kwargs.pop("partial", False)
-        version = expected_version(request)
+    def partial_update(self, request, *args, **kwargs):
         customer = customers_service.update(
-            self.get_object().pk, request.data, actor=request.user, expected_version=version, partial=partial,
+            self.get_object().pk, request.data, actor=request.user, expected_version=expected_version(request),
             context=self.get_serializer_context(),
         )
         return with_etag(Response(self.get_serializer(customer).data), customer)
 
-    @idempotent(projection=CUSTOMER_PROJECTION)
-    def partial_update(self, request, *args, **kwargs):
-        err = self._require_customer_manage(request)
-        if err:
-            return err
-        kwargs["partial"] = True
-        return self.update(request, *args, **kwargs)
-
     def destroy(self, request, *args, **kwargs):
-        err = self._require_customer_manage(request)
-        if err:
-            return err
-        instance = self.get_object()
-        try:
-            customers_service.delete(instance.pk, actor=request.user)
-        except ProtectedError as e:
-            # Build a user-friendly message without exposing Python exception reprs
-            protected = getattr(e, 'protected_objects', None)
-            related_names = set()
-            try:
-                if protected:
-                    for obj in protected:
-                        model = getattr(obj, '_meta', None)
-                        if model is not None:
-                            related_names.add(str(model.verbose_name).title())
-            except Exception:
-                related_names = set()
-
-            if related_names:
-                names_str = ', '.join(sorted(related_names))
-                msg = f"Impossibile cancellare il cliente perché è referenziato da altri record: {names_str}. Rimuovere o dissociare questi riferimenti e riprovare."
-            else:
-                msg = "Impossibile cancellare il cliente perché è referenziato da altri record. Rimuovere o dissociare i riferimenti e riprovare."
-
-            return Response({"detail": msg}, status=status.HTTP_400_BAD_REQUEST)
+        customers_service.delete(self.get_object().pk, actor=request.user)
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+    @action(detail=True, methods=["post"], url_path="merge", permission_classes=[roles_required(*ADMINS)])
+    def merge(self, request, pk=None):
+        """``{duplicate_id, dry_run}``: the duplicate's deliveries to this customer, the duplicate deleted."""
+        body = request_body(request)
+        duplicate_id = as_id(body.get("duplicate_id"))
+        if duplicate_id is None:
+            raise customers_service.CustomerError(400, "invalid_parameter", "Indica il cliente da unire.",
+                                                  field="duplicate_id")
+        dry_run = body.get("dry_run") is True
+        kept, summary = customers_service.merge(self.get_object().pk, duplicate_id, actor=request.user, dry_run=dry_run)
+        return with_etag(Response({"customer": self.get_serializer(kept).data, **summary, "dry_run": dry_run}), kept)
 
     @action(detail=False, methods=["get"], url_path="next-number")
     def next_number(self, request):
-        err = self._require_customer_read(request)
-        if err:
-            return err
         return Response({"next_customer_number": peek_customer_number()})
 
 

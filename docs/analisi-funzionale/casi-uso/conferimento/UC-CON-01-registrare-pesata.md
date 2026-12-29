@@ -5,9 +5,9 @@ area: Conferimento e pesate
 attori: [Pesatore, Mulettista, Ufficio]
 revisori: [Pesatore, Mulettista, Ufficio, Titolare]
 stato: da revisionare
-versione: 1
-aggiornato: 2026-12-28
-codice: 3d385a0
+versione: 2
+aggiornato: 2026-12-29
+codice: 0e683540
 ---
 
 # UC-CON-01 · Registrare la pesata delle olive
@@ -39,10 +39,10 @@ La pesata può arrivare in tre modi: dalla **bilancia** collegata, dal **muletto
 **Dal muletto K54**
 1. Il mulettista pesa il carico e sul muletto indica il codice del cliente.
 2. Il sistema legge il registro del muletto e crea la pesata con lordo, tara e codice cliente.
-3. Se il codice corrisponde al numero di un cliente in anagrafica, la pesata è già di quel cliente; altrimenti resta senza cliente e il codice letto viene conservato per l'ufficio.
+3. Se il codice corrisponde al numero di un cliente in anagrafica, la pesata è già di quel cliente; altrimenti resta senza cliente e la pagina «Pesate» mostra all'ufficio il codice letto (R22).
 
 **A mano**
-1. L'ufficio o il mulettista apre «Pesate» e sceglie di aggiungere una pesata.
+1. L'ufficio o il mulettista apre «Pesate» e preme «Nuova pesata».
 2. Sceglie il cliente, la data e l'ora della pesata, e scrive il peso lordo.
 3. Sceglie come calcolare la tara: «Calcola la tara dai cassoni» (indicando il numero di cassoni, oppure lasciandolo calcolare) o «Inserisci la tara a mano».
 4. Il sistema mostra la tara e il netto, poi salva la pesata «Da validare».
@@ -53,7 +53,7 @@ La pesata può arrivare in tre modi: dalla **bilancia** collegata, dal **muletto
 | V1 | La rete o il gestionale non rispondono mentre la bilancia pesa | Il peso viene salvato sul computer della bilancia e inviato appena il gestionale risponde (un nuovo tentativo ogni 30 secondi). Nessun peso va perso. |
 | V2 | Il muletto non riesce a inviare | Il sistema ritenta più tardi dallo stesso punto del registro. Un carico rifiutato perché sbagliato finisce in un elenco a parte, senza bloccare gli altri. |
 | V3 | Lo stesso carico arriva due volte (nuovo tentativo, registro di riserva del muletto, reimportazione) | Il sistema lo riconosce e non crea una seconda pesata. |
-| V4 | Arriva dallo stesso dispositivo un carico con lo stesso riferimento ma pesi diversi | La pesata già registrata **non** cambia; nel registro attività (pagina «Movimenti») resta una segnalazione per l'ufficio. |
+| V4 | Arriva dallo stesso dispositivo un carico con lo stesso riferimento ma pesi diversi | La pesata già registrata **non** cambia; nel «Registro attività» resta una segnalazione per l'ufficio. |
 | V5 | Si conosce solo il peso netto (pesata a mano) | Si può scrivere solo il netto: in quel caso lordo e cassoni non vengono calcolati. |
 | V6 | Pesate vecchie da un foglio Excel o da un file CSV del gestionale precedente | Si importano con pesi già netti, senza tara. Lo stesso file si riconosce e non si importa due volte. |
 | V7 | Ufficio senza rete, pesata a mano | La pesata resta in attesa sul dispositivo e si invia al ritorno della rete (vedi [UC-ACC-03](../accesso/UC-ACC-03-lavorare-senza-rete.md)). |
@@ -82,7 +82,8 @@ La pesata può arrivare in tre modi: dalla **bilancia** collegata, dal **muletto
 | R18 | Lordo, tara e netto si registrano al grammo. | Calcolo |
 | R19 | Una pesata appena registrata è sempre «Da validare»: non entra nei conteggi finché non viene validata. | Automatico |
 | R20 | Una pesata arrivata senza cliente prende il prezzo da non socio. Se poi le si assegna un cliente socio, il prezzo **non** viene ricalcolato: resta quello da non socio, anche dopo la validazione, a meno che l'ufficio non lo corregga a mano. | Calcolo |
-| R21 | Chi cambia «Tara per cassone» o «Peso massimo per un cassone» non resta scritto nel registro attività (pagina «Movimenti»): il nuovo valore vale subito per le pesate successive, senza traccia di chi l'ha cambiato e quando. | Registro |
+| R21 | Chi cambia «Tara per cassone» o «Peso massimo per un cassone» non resta scritto nel «Registro attività»: il nuovo valore vale subito per le pesate successive, senza traccia di chi l'ha cambiato e quando. | Registro |
+| R22 | Finché una pesata del muletto resta senza cliente, il codice letto che non corrisponde a nessun cliente compare sulla sua riga («Il muletto ha letto il codice N, che non è in anagrafica»), nella sua scheda («Codice letto dal muletto») e nella finestra «Associa cliente». | Automatico |
 
 ## Esempio
 Valori iniziali: «Tara per cassone» 5,5 kg, «Peso massimo per un cassone» 150 kg.
@@ -97,8 +98,8 @@ Valori iniziali: «Tara per cassone» 5,5 kg, «Peso massimo per un cassone» 15
 ## Che cosa resta registrato
 - La pesata con data e ora, origine (bilancia, muletto, a mano, file), lordo, cassoni, tara, netto e prezzo.
 - Per le pesate dai dispositivi, il riferimento del carico (numero della bilancia e ora di cattura, oppure l'evento del muletto) e la riga originale ricevuta.
-- Un codice cliente del muletto che non corrisponde a nessun cliente.
-- Nel registro attività (pagina «Movimenti»): i carichi arrivati due volte con pesi diversi (V4).
+- Un codice cliente del muletto che non corrisponde a nessun cliente, mostrato nella pagina «Pesate» finché la pesata non ha un cliente (R22).
+- Nel «Registro attività»: i carichi arrivati due volte con pesi diversi (V4).
 
 ## Impostazioni che cambiano il comportamento
 | Impostazione (dove si trova) | Valore iniziale | Effetto |
@@ -121,7 +122,7 @@ Le cambiano solo gli amministratori; ufficio e mulettista le vedono.
 | D1 | Quando il muletto registra tara 0, è giusto che il netto sia uguale al lordo? I cassoni pesati col muletto hanno una tara da togliere? | Mulettista, Titolare | Oggi, se il registro del muletto riporta tara 0, non si toglie la tara dei cassoni (R11); si calcolano i cassoni solo se nella riga manca del tutto la tara. Dalla bilancia e a mano, senza tara, si tolgono sempre i cassoni (R2, R12). |
 | D2 | 5,5 kg per cassone e 150 kg come peso massimo sono i valori giusti? Usate cassoni o cassette di pesi diversi? | Pesatore, Ufficio | Oggi esiste un solo valore di tara per tutti i contenitori. |
 | D3 | Chi assegna il cliente alle pesate della bilancia, e quando? | Ufficio | La bilancia non conosce il cliente (R9): finché nessuno lo assegna la pesata resta senza cliente e non si può validare. |
-| D4 | Il codice che il mulettista indica sul muletto è sempre il numero del cliente in anagrafica? | Mulettista | È l'unico modo con cui il sistema riconosce il cliente (R10). |
+| D4 | Il codice che il mulettista indica sul muletto è sempre il numero del cliente in anagrafica? | Mulettista | È l'unico modo con cui il sistema riconosce il cliente (R10); un codice non riconosciuto si vede in pagina (R22). |
 | D5 | Il mulettista deve poter scrivere pesate a mano? | Titolare | Oggi può (R16); non può mettere il prezzo (R15). |
 | D6 | Per una tara scritta a mano basta la conferma, o volete che si scriva anche il motivo? | Titolare | Oggi basta la spunta (R4). |
 | D7 | Importate ancora pesate da fogli Excel o file CSV? | Ufficio | Un file salvato di nuovo, anche con una sola correzione, viene importato come nuovo e crea pesate doppie (V6). |
@@ -134,6 +135,7 @@ Le cambiano solo gli amministratori; ufficio e mulettista le vedono.
 - Dispositivi: contratto `docs/ingest-contract.md`; `IngestView` (`POST /api/v1/weighings/ingest/`), `WeighingIngestItemSerializer`, `services/ingest.py` (esiti `created/duplicate/conflict/invalid`, audit `weighing.ingest_conflict`, `raw.unmatched_customer_code`). Limite 100 t: `max_value=Decimal("100000")`.
 - Bilancia: `apps/backend/oilmill/socket_reader_service.py` (`WeightCapture`, `zero_band_kg=2.0`, spool `scale_spool`, invio ogni 30 s a blocchi di 50).
 - Muletto: `services/ingestion/ingestion/sources/forklift.py` (riferimento `k54:` dall'evento); il campo `netto` del log è il lordo. Tara 0 → netto = lordo; campo tara assente (`parse_kg` → `None`) → tara dei cassoni calcolata da `services/ingest.tare_and_net` (righe 25-35).
+- Codice non riconosciuto in pagina (R22, d6991397): `raw.unmatched_customer_code` letto da `CustomerCell` in `pages/WeighingsPage.jsx`, `WeighingDetailFlyout.jsx` e `AssignCustomerModal.jsx` (`weighings_lifecycle.unmatched_code`, `unmatched_code_title`).
 - Import: `services/ingestion/ingestion/sources/excel.py` (`tare_kg=0`, riferimento con l'hash del file).
 - Permessi: `INTAKE` (`permissions.py`), capability `weighings.manage` e `weighings.price` (`apps/web-ui/src/capabilities.js`).
 - Test: `apps/backend/oilmill/tests/test_ingest_v2.py`, `test_weighing_lifecycle.py`, `test_weighing_price.py`; E2E `tests/e2e/weighings-manual.spec.js`, `weighings-flow.spec.js`, `offline-weighings.spec.js`.

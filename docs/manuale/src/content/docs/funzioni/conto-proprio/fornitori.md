@@ -134,7 +134,7 @@ L'elenco **Scadenze dei fornitori** mostra quanto il frantoio deve: per ogni sca
 
 Una scadenza nasce:
 
-- da un'assunzione con il prezzo **Approvata**, compreso un **Conferimento del socio** approvato in **Assunzioni**: non farlo, il socio lo riceve con la liquidazione (vedi [Conferimenti dei soci](/manuale/funzioni/conto-proprio/cooperativa-conferimenti/#regole-e-controlli));
+- da un'assunzione di tipo **Acquisto** con il prezzo **Approvata**;
 - da un acquisto di olio con un importo;
 - per gli amministratori, anche da una liquidazione di un socio (vedi [Cooperativa](/manuale/funzioni/conto-proprio/cooperativa/)).
 

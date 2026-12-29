@@ -60,7 +60,7 @@ Il programma:
 - carica in magazzino le confezioni di ogni formato;
 - prepara nel [registro SIAN](/manuale/funzioni/sian/registro/) la bozza L (lotto etichettato) o L1 (lotto senza etichetta).
 
-Il lotto compare nell'elenco con l'operazione (L o L1), la data di confezionamento, la categoria, la TMC e la giacenza per formato. Il segno **A freddo** indica che l'olio aveva la qualifica "a freddo" nella botte al momento del confezionamento (vedi [Qualità](/manuale/funzioni/molitura/qualita/)).
+Il lotto compare nell'elenco con l'operazione (L o L1), la data di confezionamento, la categoria, la TMC e la giacenza per formato. Il segno **A freddo** indica che l'olio aveva la qualifica "a freddo" nella botte al momento del confezionamento (vedi [Qualità](/manuale/funzioni/molitura/qualita/)). Il segno **In attesa di classificazione** indica un lotto registrato con quella categoria: non si regala e non si vende (vedi [Regole e controlli](#regole-e-controlli)).
 
 Se il lotto viene registrato con degli avvisi (densità fuori intervallo, provenienza mista, TMC lunga), la scheda li mostra sotto **Lotto ... registrato.** Leggili prima di chiudere.
 
@@ -81,7 +81,7 @@ La voce c'è finché il lotto non è etichettato. Il contenuto del cartello è q
 
 Registra l'etichettatura quando hai messo l'etichetta sulle confezioni di un lotto L1.
 
-1. Nel menu della riga del lotto scegli **Etichettato il…**.
+1. Nel menu della riga del lotto scegli **Etichettato il…**. Si apre **Etichettatura del lotto … (L2)**.
 2. In **Data dell'etichettatura** lascia oggi o indica il giorno. Non può essere futura né precedere il confezionamento. Oltre il termine di registrazione SIAN scrivi anche il **Motivo del ritardo**.
 3. Scegli **Registra l'etichettatura**.
 
@@ -107,6 +107,8 @@ Il lotto mostra "Etichettato il 03/12/2026" e il programma prepara nel [registro
 | **Rottura** | confezioni rotte | nessuno | bozza senza codice |
 | **Reso** | confezioni restituite | **Cliente che restituisce (facoltativo)**, **DDT del cliente**, **Data del DDT** | C8 |
 | **Vendita con DDT** | vendita all'ingrosso | **Acquirente** | S1, S2 o S3, dal DDT |
+
+Per un lotto in attesa di classificazione **Tipo** non offre **Omaggio** né **Vendita con DDT**, e propone **Punto vendita aziendale**.
 
 La vendita è descritta nella sezione successiva.
 
@@ -188,7 +190,7 @@ Il programma rifiuta lo storno se:
 - **Lotto L1.** Le confezioni non etichettate (L1) non escono dal frantoio finché non sono etichettate (guida SIAN v6, p. 81). Omaggio, punto vendita, vendita e banco sono rifiutati: "Le confezioni del lotto non sono etichettate: registra prima l'etichettatura." Rottura e svuotamento restano possibili. Dopo **Etichettato il…** le confezioni escono come quelle di un lotto L.
 - **DOP/IGP sempre etichettato.** Un olio DOP/IGP non si confeziona come L1 (guida SIAN v6, p. 105): spegnere **Etichettato (L); spento: L1, da etichettare dopo** è rifiutato.
 - **Olio lampante.** Non si confeziona.
-- **In attesa di classificazione.** Si confeziona solo con una conferma, perché la regola è una domanda aperta all'ICQRF. Il lotto resta in attesa per sempre: la sua categoria non segue la classificazione della botte fatta dopo. Quindi la stampa dell'etichetta completa di un articolo resta rifiutata, il banco non lo vende e i DDT lo descrivono «Olio in attesa di classificazione». Per cambiare la categoria storna il lotto, finché non ha altri movimenti (vedi [Stornare un lotto del frantoio](#stornare-un-lotto-del-frantoio)), e registralo di nuovo. Conviene classificare l'olio prima di confezionarlo.
+- **In attesa di classificazione.** Si confeziona solo con una conferma, perché la regola è una domanda aperta all'ICQRF. Il lotto resta in attesa per sempre: la sua categoria non segue la classificazione della botte fatta dopo. L'olio in attesa di classificazione è olio non ancora messo in commercio (guida SIAN v6, §7.7, p. 56), quindi il lotto non si regala e non si vende: nella scheda **Magazzino** ha il segno **In attesa di classificazione** e il movimento non offre **Omaggio** né **Vendita con DDT**, il banco non lo vende e la stampa dell'etichetta completa di un articolo è rifiutata. Restano possibili punto vendita aziendale, svuotamento, rottura e reso. Per cambiare la categoria storna il lotto, finché non ha altri movimenti (vedi [Stornare un lotto del frantoio](#stornare-un-lotto-del-frantoio)), e registralo di nuovo. Conviene classificare l'olio prima di confezionarlo.
 - **TMC.** Non può precedere la data di confezionamento. Una TMC oltre i mesi di avviso delle regole (24 di default) dà solo un avviso: la L. 9/2013 art. 7 non fissa un massimo. I 18 mesi proposti sono una prassi, non un limite di legge.
 - **Campagna di raccolta.** Si scrive `AAAA/AAAA` con due anni consecutivi. È una tua dichiarazione: indicala solo se il lotto viene al 100 % da quella raccolta (L. 9/2013 art. 7 c. 3). È distinta dalla campagna SIAN, che va dal 1/7 al 30/6.
 - **Movimenti datati.** Un movimento non precede il confezionamento del lotto e non è nel futuro.
@@ -199,8 +201,6 @@ Il programma rifiuta lo storno se:
 Lo storno dello svuotamento riprende l'olio dalla botte. Se quell'olio è già uscito, lo storno è rifiutato per giacenza insufficiente.
 :::
 
-<!-- DA VERIFICARE: decisione 22 di docs/piano-ripresa.md ("l'olio in attesa di classificazione non si vende mai"). Banco e sfuso lo rifiutano; la vendita con DDT di un lotto del frantoio in attesa (services/delivery_notes.py issue_product_sale) e omaggio/punto vendita (services/finished_goods.py record_movement) non lo controllano. -->
-
 ## Problemi frequenti
 
 **Il lotto non compare in Botte.** La botte non contiene olio del frantoio. Controlla le giacenze per proprietario in [Botti](/manuale/funzioni/molitura/botti/).
@@ -210,6 +210,8 @@ Lo storno dello svuotamento riprende l'olio dalla botte. Se quell'olio è già u
 **"Un olio ... non si confeziona senza etichetta (TL1)".** La botte contiene olio DOP/IGP. Accendi **Etichettato (L); spento: L1, da etichettare dopo**.
 
 **"Le confezioni del lotto non sono etichettate".** Il lotto è un L1. Le confezioni escono solo dopo l'etichettatura: registrala con **Etichettato il…** (vedi [Etichettare un lotto L1](#etichettare-un-lotto-l1)).
+
+**In Tipo non compaiono Omaggio e Vendita con DDT.** Il lotto ha il segno **In attesa di classificazione**. Per venderlo storna il lotto (vedi [Stornare un lotto del frantoio](#stornare-un-lotto-del-frantoio)), classifica l'olio della botte in [Qualità](/manuale/funzioni/molitura/qualita/) e registra di nuovo il lotto con la categoria giusta.
 
 **"Il lotto ha movimenti del magazzino: stornali prima."** Stornando un lotto, restano movimenti del lotto oltre alla produzione. Stornali da **Movimenti**, poi storna il lotto.
 

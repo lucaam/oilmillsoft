@@ -5,9 +5,9 @@ area: Accesso, ruoli e funzionamento senza rete
 attori: [Ufficio, Pesatore, Mulettista, Molitura]
 revisori: [Ufficio, Pesatore, Molitura]
 stato: da revisionare
-versione: 1
-aggiornato: 2026-12-28
-codice: 3d385a0
+versione: 2
+aggiornato: 2026-12-29
+codice: 0e683540
 ---
 
 # UC-ACC-03 · Lavorare senza rete
@@ -24,7 +24,7 @@ Le operazioni che toccano soldi, prezzi, cancellazioni, impostazioni e avvisi ai
 - In qualsiasi momento della campagna in cui la rete o il server sono giù.
 
 ## Prima di iniziare
-- La pagina del gestionale deve essere **già aperta** sul dispositivo: senza rete non si può aprirla né ricaricarla.
+- Con il collegamento sicuro (HTTPS, la scelta iniziale dell'installazione) la pagina del gestionale si apre e si ricarica anche senza rete, se il dispositivo l'ha già aperta una volta con la rete (R30). Senza HTTPS la pagina deve essere **già aperta**: senza rete non si può aprirla né ricaricarla.
 - Bisogna aver fatto l'accesso prima che la rete cadesse. Senza rete non si entra e non si esce.
 
 ## Come si svolge
@@ -78,7 +78,9 @@ Le operazioni che toccano soldi, prezzi, cancellazioni, impostazioni e avvisi ai
 | R25 | «Applica la mia» su un passaggio di stato è possibile solo se dallo stato attuale della partita quel passaggio è ancora consentito. | Blocco |
 | R26 | «Scarta» elimina l'operazione e quelle che dipendono da lei (per esempio la validazione di una pesata mai creata). | Conferma |
 | R27 | Nell'elenco, «Annulla» compare solo per le operazioni sulla coda, solo dopo che il server le ha accettate e solo per i 10 minuti in cui restano nell'elenco. Le altre operazioni non hanno «Annulla» nell'elenco. | Automatico |
-| R28 | Nel registro attività (pagina «Movimenti») le operazioni arrivate dopo un periodo senza rete hanno l'autore vero e l'ora in cui erano state fatte sul dispositivo. | Registro |
+| R28 | Nel «Registro attività» le operazioni arrivate dopo un periodo senza rete hanno l'autore vero e l'ora in cui erano state fatte sul dispositivo. | Registro |
+| R29 | Quando c'è una versione nuova del gestionale compare «Nuova versione disponibile» con «Aggiorna». La pagina si ricarica con la versione nuova solo quando si preme; mentre un'operazione è in invio il pulsante è spento e dice «Invio in corso…». Le operazioni ancora in attesa restano sul dispositivo e ripartono dopo. | Avviso |
+| R30 | Con HTTPS, se manca la rete o il server non risponde entro 3 secondi, la pagina si apre dalla copia salvata sul dispositivo; i dati sono quelli di R20-R22 e l'accesso quello dell'ultima persona entrata nelle ultime 24 ore (vedi [UC-ACC-01](UC-ACC-01-accedere.md) V5). Senza HTTPS non c'è copia della pagina. | Automatico |
 
 ## Esempio
 Il tablet della molitura perde la rete alle 10:00. Alle 10:05 l'operatore completa la partita #11 con 52,4 litri. Alle 10:06 l'ufficio, che ha la rete, completa la stessa partita con 50,0 litri. Alle 10:20 la rete torna:
@@ -88,7 +90,7 @@ Il tablet della molitura perde la rete alle 10:00. Alle 10:05 l'operatore comple
 
 ## Che cosa resta registrato
 - Sul dispositivo: l'elenco «Operazioni in attesa» con stato («In attesa di invio», «In invio», «Bloccata da un'operazione precedente», «In pausa: accedi di nuovo», «Da risolvere», «Non riuscita», «Scaduta», «Inviata», «Già applicata»).
-- Nel registro attività (pagina «Movimenti»): ogni operazione accettata, con l'autore e l'ora in cui era stata fatta sul dispositivo.
+- Nel «Registro attività»: ogni operazione accettata, con l'autore e l'ora in cui era stata fatta sul dispositivo.
 
 ## Impostazioni che cambiano il comportamento
 | Impostazione (dove si trova) | Valore iniziale | Effetto |
@@ -111,7 +113,7 @@ Il tablet della molitura perde la rete alle 10:00. Alle 10:05 l'operatore comple
 | D2 | Va bene che i dati dei clienti scritti senza rete restino sul tablet o sul PC al massimo 24 ore? Oppure i clienti si creano solo con la rete? | Titolare | È la scelta fatta in attesa della vostra conferma (R15, R16). |
 | D3 | Quanto dura di solito un guasto della rete o del server? Più di un quarto d'ora? | Ufficio, Molitura | Dopo circa un quarto d'ora di server che non risponde, le operazioni diventano «Non riuscita» e vanno riprovate a mano una per una (R13). |
 | D4 | Quando due dispositivi registrano un olio diverso per la stessa partita, chi deve decidere quale vale? | Titolare, Molitura | Oggi il tablet offre «Applica la mia», ma con l'impostazione iniziale il server la rifiuta (Esempio). |
-| D5 | I tablet restano sempre con la pagina del gestionale aperta? | Molitura | Le operazioni partono solo a pagina aperta (R4); senza rete la pagina non si può ricaricare. |
+| D5 | I tablet restano sempre con la pagina del gestionale aperta? | Molitura | Le operazioni partono solo a pagina aperta (R4); senza HTTPS, senza rete la pagina non si può ricaricare (R30). |
 
 <!-- tecnico -->
 ## Riferimenti tecnici
@@ -121,7 +123,7 @@ Il tablet della molitura perde la rete alle 10:00. Alle 10:05 l'operatore comple
 - Conflitti: `offline/ConflictModal.jsx`, `applyMine`, `mergeFields`, `autoResolve` (412 sui clienti, fusione a tre vie con le impronte di `offline/fingerprint.js`).
 - Uscita: `offline/logoutGuard.js`, `offline/LogoutDialog.jsx` (`clearUser(..., { personalOnly: true })`). Cache: `offline/readCache.js` (`SNAPSHOT_TTL_MS=24 h`), `offline/projections.js`, `offline/sessionCache.js`; avvio con sessione da verificare in `hooks/useCurrentUser.js`.
 - Backend: `apps/backend/oilmill/idempotency.py` (`@idempotent`, `STORED`, `X-Outbox-User` → 409 `outbox_user_mismatch`, 422 `idempotency_key_reused`, 503 `idempotency_in_progress`), `preconditions.py` (412 `version_mismatch`, 400 `invalid_precondition`), finestra `occurred_at` in `views/queue.py:_occurred_at` (`OFFLINE_MAX_AGE_HOURS=48`, `OCCURRED_AT_MAX_AHEAD=2 min`), chiavi conservate `IDEMPOTENCY_TTL_HOURS=72` (`config/settings.py`). Audit `payload.client = {queued_at, op}`: `services/audit.py`.
-- Il service worker (`apps/web-ui/public/service-worker.js`) gestisce solo le notifiche push: nessuna cache dell'applicazione (decisione: niente HTTPS sulla LAN, `docs/specs/fase-2-ux-offline.md`, "Decisioni del titolare").
+- Service worker (al commit 0e683540; commit cd447986, 79a30bcb): `apps/web-ui/src/sw/sw.js` (precache della app, navigazioni `NetworkFirst` con `networkTimeoutSeconds: 3` e `index.html` di riserva, pagine mai salvate; `NAVIGATION_DENYLIST` in `sw/navigation.js`; branding `StaleWhileRevalidate`), registrato da `pwa/register.js` (nessun `skipWaiting` automatico; `applyUpdate` aspetta `waitForIdleOutbox`; controllo degli aggiornamenti al ritorno sulla scheda e ogni ora). UI `features/pwa/UpdateBanner.jsx` (chiavi `pwa.update.*`). Il browser registra il service worker solo con HTTPS: decisione del titolare del 28/12/2026 (`docs/go-live.md` §2, «Offline con HTTPS»), che supera «niente HTTPS sulla LAN» di `docs/specs/fase-2-ux-offline.md`. Non c'è Background Sync: l'outbox parte solo a pagina aperta (R4).
 - Test: `apps/web-ui/src/offline/__tests__/` (`outbox*.test.js`, `operations.test.js`, `connectivity.test.jsx`, `projections.test.js`), `apps/backend/oilmill/tests/test_idempotency.py`, `test_preconditions.py`; E2E `tests/e2e/offline-core.spec.js`, `offline-queue.spec.js`, `offline-weighings.spec.js`, `offline-customers.spec.js`.
 - Specifica: `docs/specs/fase-2-ux-offline.md` §3.
 

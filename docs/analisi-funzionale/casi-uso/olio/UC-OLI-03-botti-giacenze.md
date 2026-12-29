@@ -5,9 +5,9 @@ area: Olio (ritiro, molenda, botti, autoconsumo)
 attori: [Ufficio, Molitura, Amministrazione]
 revisori: [Ufficio, Molitura, Titolare]
 stato: da revisionare
-versione: 1
-aggiornato: 2026-12-28
-codice: 3d385a0
+versione: 2
+aggiornato: 2026-12-29
+codice: 0e683540
 ---
 
 # UC-OLI-03 · Gestire botti e giacenze
@@ -28,7 +28,7 @@ Ogni botte del frantoio contiene olio di uno o più proprietari: i clienti (olio
 ## Come si svolge
 1. **Nuova botte**: in «Botti e serbatoi» si preme «Nuova botte», si scrivono «Codice botte», «Codice SIAN del recipiente», «Nome», «Capacità» (litri), la capacità in kg per il SIAN, «Materiale», «Posizione», «Stato» e si preme «Salva botte».
 2. **Olio in deposito**: al completamento della molitura si sceglie «In deposito» e la botte; l'olio entra a nome del cliente.
-3. **Ritiro, travaso, perdita, giacenza iniziale**: dai pulsanti «Ritiro», «Travaso», «Perdita», «Giacenza iniziale» della pagina; si scelgono botte, proprietario, kg e motivo.
+3. **Ritiro, travaso, perdita, giacenza iniziale**: dai pulsanti «Ritiro», «Travaso», «Perdita», «Giacenza iniziale» della pagina; si scelgono botte, proprietario, kg e motivo. Per la giacenza iniziale si indica anche la «Categoria nel registro».
 4. **Dettagli della botte**: giacenza per proprietario, movimenti con il saldo, avvisi; da qui «Storna» un movimento e «Ritira la botte» / «Rimetti in uso».
 5. **Conto deposito del cliente**: nella scheda del cliente, l'estratto della campagna con saldo per botte e totali.
 
@@ -67,13 +67,15 @@ Ogni botte del frantoio contiene olio di uno o più proprietari: i clienti (olio
 | R22 | Una correzione dell'olio di una partita in deposito aggiunge un movimento di correzione della differenza. Se il cliente ha già ritirato troppo, la correzione è rifiutata. | Automatico |
 | R23 | Perdita: «Motivo» obbligatorio da 10 a 200 caratteri, data reale facoltativa. La registrano le persone di «Possono rettificare». Nel SIAN è TP1 per l'olio di un cliente, SP per quello del frantoio. | Permesso · configurabile |
 | R24 | Giacenza iniziale: proprietario (frantoio o cliente), kg, litri facoltativi, «Motivo» obbligatorio. La registrano le persone di «Possono rettificare». Non entra nelle registrazioni SIAN. | Permesso · configurabile |
-| R25 | La giacenza iniziale prende la data e l'ora in cui si registra: non si può indicare una data. La categoria dell'olio non si chiede e resta «in attesa di classificazione». | Calcolo |
+| R25 | La giacenza iniziale prende la data e l'ora in cui si registra: non si può indicare una data. La «Categoria nel registro» si sceglie tra «Extra vergine», «Vergine» e «Lampante», quella che il registro SIAN aveva per quell'olio; se non la si indica resta «In attesa di classificazione». | Calcolo · cambiata il 29/12/2026 |
 | R26 | «Ritira la botte» (fuori uso) e «Rimetti in uso» li fanno solo Amministrazione e Titolare. Una botte ritirata non riceve olio; quello che contiene si può ritirare o travasare. Il tablet non la vede. | Permesso |
 | R27 | Una botte con movimenti non si elimina: «La botte ha movimenti registrati (tracciabilità dell'olio): non si può eliminare, si ritira.» | Blocco |
 | R28 | Estratto del «Conto deposito»: per campagna, i movimenti con il saldo della botte dopo ciascuno e i totali «Giacenza iniziale», «Caricato», «Travasi (netto)», «Molenda», «Ritirato», «Confezionato», «Perdite», «Rettifiche», «Saldo». Uno storno conta nel totale del movimento che storna. | Calcolo |
-| R29 | I movimenti del conto proprio, degli acquisti e delle vendite di olio sfuso compaiono con il codice interno in inglese invece di un nome in italiano, e nella pagina «Botti e serbatoi» finiscono sotto il filtro «Rettifiche». | Avviso |
+| R29 | I movimenti del conto proprio hanno un nome in italiano: «Carico da molitura conto proprio», «Carico da acquisto di olio», «Scarico per olio ceduto al frantoio», «Scarico per vendita di sfuso». Nei «Movimenti recenti» la molitura conto proprio sta sotto il filtro «Moliture», lo «Svuotamento di confezionato» sotto «Confezionamento», acquisti e vendite sotto «Conto proprio». | Calcolo · cambiata il 29/12/2026 |
 | R30 | Una botte si può dedicare all'olio dei clienti, del frantoio o di tutti, ma solo fuori dall'interfaccia. L'unico controllo riguarda l'olio del frantoio che entra in una botte dei clienti: all'acquisto di olio sfuso serve una conferma; alla molitura conto proprio resta solo l'avviso «La botte scelta è riservata all'olio dei clienti.» | Avviso |
-| R31 | Ogni movimento entra nel registro attività (pagina «Movimenti») e, quando serve, prepara la bozza SIAN (ritiro T6, travaso T12 o T16 per i clienti, M1 o M2 per il frantoio, perdita, molenda). | Registro |
+| R31 | Ogni movimento entra nel «Registro attività» e, quando serve, prepara la bozza SIAN (ritiro T6, travaso T12 o T16 per i clienti, M1 o M2 per il frantoio, perdita, molenda). | Registro |
+| R32 | Nella «Nuova botte» «Codice botte», «Nome» e «Capacità» sono obbligatori: senza, «Salva botte» non registra nulla e sotto il campo vuoto compare «Campo obbligatorio.». Un campo che il sistema rifiuta mostra il motivo sotto quel campo. | Blocco · cambiata il 29/12/2026 |
+| R33 | Nei dettagli della botte un movimento nato da un'altra operazione non ha «Storna»: dice come si corregge, per esempio «Si corregge riaprendo la molitura», «Si corregge annullando l'acquisto di olio», «Si corregge annullando la vendita di sfuso» (vedi R12). | Avviso · cambiata il 29/12/2026 |
 
 ## Esempio
 Botte S1 da 1.000 L. Il cliente n. 123 ha 500,00 kg; il frantoio 0.
@@ -88,7 +90,7 @@ Botte S1 da 1.000 L. Il cliente n. 123 ha 500,00 kg; il frantoio 0.
 
 ## Che cosa resta registrato
 - Ogni movimento: botte, proprietario (numero del cliente), kg, litri, densità, partita, motivo, riferimento del documento, data reale, chi l'ha registrato; lo storno collegato.
-- Nel registro attività (pagina «Movimenti»): botte creata o modificata, movimento registrato, cambio di destinazione, regole cambiate.
+- Nel «Registro attività»: botte creata o modificata, movimento registrato, cambio di destinazione, regole cambiate.
 - La qualifica della botte dopo una miscela (biologico, DOP/IGP).
 
 ## Impostazioni che cambiano il comportamento
@@ -112,7 +114,7 @@ Botte S1 da 1.000 L. Il cliente n. 123 ha 500,00 kg; il frantoio 0.
 |---|---|---|---|
 | D1 | Vi serve cambiare capacità in litri, nome o stato di una botte già creata? | Ufficio, Titolare | Oggi dall'interfaccia si cambia solo la capacità in kg per il SIAN (R2). |
 | D2 | Una botte «Manutenzione» o «Piena» deve rifiutare i carichi? | Molitura, Titolare | Oggi lo stato è solo un'etichetta (R3). |
-| D3 | La giacenza iniziale va datata all'avvio del registro (per esempio il 1/7)? Va indicata la categoria dell'olio? | Amministrazione | Oggi prende la data in cui si scrive e la categoria «in attesa» (R25). |
+| D3 | La giacenza iniziale va datata all'avvio del registro (per esempio il 1/7)? Il programma ora chiede la «Categoria nel registro», che resta «In attesa di classificazione» se non la si indica (R25): va bene? | Amministrazione | Oggi prende la data in cui si scrive (R25); prima la categoria non si chiedeva. |
 | D4 | Mettete nella stessa botte l'olio di più clienti? | Titolare, Molitura | Oggi è solo un avviso (R16). |
 | D5 | Avete botti riservate all'olio del frantoio o dei clienti? | Titolare | La scelta non è nell'interfaccia e controlla un solo caso (R30). |
 | D6 | Chi deve poter stornare movimenti e registrare perdite: solo l'Amministrazione o anche l'ufficio? | Titolare | Oggi solo gli amministratori (R10). |
@@ -124,17 +126,17 @@ Botte S1 da 1.000 L. Il cliente n. 123 ha 500,00 kg; il frantoio 0.
 - Botti: `services/tanks.py` (`create_tank`, `update_tank`, `delete_tank`; audit `tank.created|updated|deleted`); `views/tanks.py` (`StorageTankViewSet` STAFF, tablet in lettura con `TabletTankSerializer`; `retired_at` solo ADMINS con `fields_require`; `TankMovementViewSet` 405 `movement_immutable`, `reverse` con `policy_roles("stock_adjustment_roles")`).
 - Viste del deposito: `views/stock.py` (`stock/withdrawals/` e `stock/transfers/` STAFF; `stock/losses/` e `stock/opening-balances/` con `stock_adjustment_roles`; `customers/{id}/stock-statement/`; `milling-batches/{id}/destination/` QUEUE_OPERATORS; `admin-policy/stock/`).
 - `StorageTank.status` non è letto da `services/stock.py`; `capacity_kg` solo da `services/quality_tanks.py` e dal registro SIAN; `reserved_for` solo in `services/purchases.py` e `services/bulk_oil.py` (`tank_reserved_mismatch`, solo `RESERVED_THIRD_PARTY`).
-- UI: `pages/TanksPage.jsx` (solo creazione, `emptyTankForm` senza `reserved_for`), `features/stock/TankDetailFlyout.jsx` (storno con `stock.adjust`, ritiro della botte con `stock.admin`), `StockOperationFlyout.jsx` (giacenza iniziale senza `category`), `CustomerStockPanel.jsx`, `stockFormat.js` (`KIND_GROUPS`, `kindGroup` → `adjustments` per i tipi non elencati).
-- Etichette mancanti in `locales/*/translation.json`: `stock.kinds.own_milling_load`, `purchase_load`, `sold_to_mill_unload`, `sale_unload`; `stock.source_action.reopen_milling`, `void_oil_purchase`, `void_bulk_sale`.
+- UI: `pages/TanksPage.jsx` (solo creazione, `emptyTankForm` senza `reserved_for`; campi obbligatori e rifiuti per campo, d9048dd), `features/stock/TankDetailFlyout.jsx` (storno con `stock.adjust`, ritiro della botte con `stock.admin`), `StockOperationFlyout.jsx` (giacenza iniziale con `category` tra `OPENING_CATEGORIES`, 8ca60cb), `CustomerStockPanel.jsx`, `stockFormat.js` (`KIND_GROUPS` con `own_account`, `own_milling_load` tra `milling`, `emptying_load` tra `bottling`; `kindGroup` → `adjustments` per i tipi non elencati, e266c0a).
+- Etichette `stock.kinds.own_milling_load`, `purchase_load`, `sold_to_mill_unload`, `sale_unload` e `stock.source_action.reopen_milling`, `void_oil_purchase`, `void_bulk_sale` in `locales/it/stock.json` (e266c0a); filtro `tanks.chip_own_account`.
 - Test: `apps/backend/oilmill/tests/test_stock.py`, `test_tanks_api.py`, `test_destination.py`, `test_review_stock.py`; E2E `tests/e2e/stock.spec.js`, `tanks.spec.js`.
 - Specifica: `docs/specs/amministrazione-sian-pacchetti.md` §4 (F6+ADM-2).
 
 ## Differenze trovate
 | ID | Dove | Differenza | Proposta |
 |---|---|---|---|
-| X1 | R29 | Mancano le etichette italiane e inglesi di quattro tipi di movimento e di tre azioni di correzione; `KIND_GROUPS` li mette tra le «Rettifiche». | Aggiungere le chiavi e un gruppo «Conto proprio» in `KIND_GROUPS`. |
+| X1 | R29 | Mancano le etichette italiane e inglesi di quattro tipi di movimento e di tre azioni di correzione; `KIND_GROUPS` li mette tra le «Rettifiche». **Risolta in e266c0a il 29/12/2026** (R29, R33). | Aggiungere le chiavi e un gruppo «Conto proprio» in `KIND_GROUPS`. |
 | X2 | R2, R30 | Il server accetta il PATCH di una botte (nome, capacità, stato, `reserved_for`), ma la UI non ha un modulo di modifica: cambia solo `capacity_kg` (`features/sian/TankCapacityKg.jsx`, `sian.edit`). La capacità in litri si potrebbe abbassare sotto il contenuto: `services/tanks.update_tank` non controlla nulla. | Modulo di modifica con controllo della capacità sul contenuto, secondo D1 e D5. |
 | X3 | R3 | Gli stati «Manutenzione» e «Piena» non hanno effetto; la specifica non li cita. | Rifiutare o confermare i carichi su queste botti, secondo D2. |
-| X4 | R25 | La giacenza iniziale non ha data né categoria nella UI (il servizio accetta `category`). | Data e categoria nel modulo, secondo D3. |
+| X4 | R25 | La giacenza iniziale non ha data né categoria nella UI (il servizio accetta `category`). **In parte risolta in 8ca60cb il 29/12/2026**: il modulo chiede la categoria; resta la data (`opening_balance` senza `occurred_on`). | Data e categoria nel modulo, secondo D3. |
 | X5 | R30 | `reserved_for = own` non è mai controllato: l'olio dei clienti entra senza avviso in una botte riservata al frantoio. | Avviso simmetrico in `services/stock._move`. |
 | X6 | R18 | Al completamento `_load_batch` passa `acknowledge=None`, quindi con la politica `confirm` il completamento in una botte di provenienza diversa è sempre rifiutato e richiede il giro T0A → cambio di destinazione. | Accettare la conferma nel dialogo «Completa». |

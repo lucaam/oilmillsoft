@@ -6,8 +6,8 @@ attori: [Ufficio, Amministrazione, Titolare]
 revisori: [Ufficio, Amministrazione, Titolare]
 stato: da revisionare
 versione: 1
-aggiornato: 2026-12-28
-codice: 3d385a0
+aggiornato: 2026-12-29
+codice: 0e683540
 ---
 
 # UC-PAG-08 · Gestire scadenze e termini di pagamento
@@ -64,7 +64,7 @@ Questo caso d'uso completa [UC-PAG-03](UC-PAG-03-incassi-crediti.md), dove nasco
 | R19 | Una scadenza concordata non si ricalcola più, anche se cambiano importo, fatture o regole. | Automatico |
 | R20 | I giorni del singolo cliente li imposta anche l'ufficio; le regole generali solo gli amministratori («Solo gli amministratori modificano queste regole.»). | Permesso |
 | R21 | Ogni mattina alle 7:30, con il «Riepilogo del mattino» attivo, l'ufficio riceve il numero dei crediti diventati scaduti, una volta sola per credito; una scadenza concordata dopo lo rende di nuovo segnalabile. | Automatico · configurabile |
-| R22 | Nelle pagine «Pesate» e «Coda Attiva» e nella scheda del cliente, l'ufficio vede accanto a un cliente con un residuo «Scaduto da N gg» oppure «Aperto»; passandoci sopra, «Residuo da incassare: …». Tablet, mulettista e sola lettura no. | Permesso |
+| R22 | Nelle pagine «Pesate» e «Coda» e nella scheda del cliente, l'ufficio vede accanto a un cliente con un residuo «Scaduto da N gg» oppure «Aperto»; passandoci sopra, «Residuo da incassare: …». Tablet, mulettista e sola lettura no. | Permesso |
 | R23 | Nel registro attività restano il cambio dei termini del cliente (giorni, presenza dell'accordo, regime IVA), ogni scadenza concordata con il prima e il dopo, e ogni cambio delle regole. | Registro |
 
 ## Esempio
@@ -77,7 +77,7 @@ Questo caso d'uso completa [UC-PAG-03](UC-PAG-03-incassi-crediti.md), dove nasco
 
 ## Che cosa resta registrato
 - Per ogni credito: scadenza, giorni usati e da quale regola vengono (cliente, socio, impresa, privato, accordo), nota dell'accordo.
-- Nel registro attività («Movimenti») le operazioni di R23.
+- Nel «Registro attività» le operazioni di R23.
 
 ## Impostazioni che cambiano il comportamento
 | Impostazione (dove si trova) | Valore iniziale | Effetto |

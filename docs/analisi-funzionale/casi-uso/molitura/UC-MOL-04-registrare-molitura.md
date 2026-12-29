@@ -5,9 +5,9 @@ area: Coda e molitura
 attori: [Molitura, Ufficio]
 revisori: [Molitura, Ufficio, Titolare]
 stato: da revisionare
-versione: 1
-aggiornato: 2026-12-28
-codice: 3d385a0
+versione: 2
+aggiornato: 2026-12-29
+codice: 0e683540
 ---
 
 # UC-MOL-04 · Registrare la molitura e l'olio prodotto
@@ -87,7 +87,8 @@ Con «Resa attesa» = 12 % la card mostra «Resa sotto l'attesa». Se la densit�
 ## Che cosa resta registrato
 - Sulla molitura: inizio, fine, olio in kg e litri, densità usata, unità misurata, destinazione e botte.
 - Nella botte: il carico del cliente, e lo storno se la molitura viene riaperta o la destinazione cambiata.
-- Nel registro attività (pagina «Movimenti»): l'olio scritto (prima e dopo, con unità e densità), i cambi di destinazione, i movimenti di botte.
+- Nel «Registro attività»: l'olio scritto (prima e dopo, con unità e densità), i cambi di destinazione, i movimenti di botte.
+- L'olio cambiato con «Modifica litri», i cambi di destinazione e i movimenti di botte restano sempre nel registro. L'olio scritto con «Completa…» o «Avanza…» sta invece nella voce del cambio di stato, che si cancella da sola dopo «Conservazione dello storico azioni» (400 giorni all'inizio): il valore e l'ora di fine restano sulla molitura, ma non più chi l'ha scritto.
 
 ## Impostazioni che cambiano il comportamento
 | Impostazione (dove si trova) | Valore iniziale | Effetto |
@@ -126,6 +127,7 @@ Con «Resa attesa» = 12 % la card mostra «Resa sotto l'attesa». Se la densit�
 - Ganci del completamento: `services/milling_hooks.py` (qualità, sansa), `services/sian_hooks.on_milling_completed` (nessuna bozza senza olio), `on_milling_reopened` (`register.drop_unsent_for_ticket`).
 - Linea: `ProcessingLine.for_batch` in `models.py`; `services/quality_cold.evaluate` (motivo `line_missing`), `services/vegetation_water.ratio_for(None)` → None.
 - UI: `pages/queue/CompleteDialog.jsx`, `features/oil/OilQuantityField.jsx`, `OilSummary.jsx`, `oilSettings.js` (`oilmill-oil-unit`), `features/stock/MillingDestinationField.jsx`, `DestinationBadge.jsx`.
+- Conservazione (ce8cc93b): l'olio del completamento è solo nel payload di `queue.status_changed` o `queue.advanced` (`_oil_payload`), che sono `TECHNICAL_EVENT_TYPES` (`oilmill/audit_retention.py`, `audit_history_days` default 400); `milling.oil_recorded` (`record_oil`), `milling.destination_changed` e `stock.movement_recorded` sono regolatori.
 - Test: `apps/backend/oilmill/tests/test_oil_kg.py`, `test_destination.py`, `test_stock.py`, `test_review_stock.py`, `test_queue_service.py`; E2E `tests/e2e/oil-kg.spec.js`, `stock.spec.js`, `tanks.spec.js`, `queues.spec.js`.
 - Specifiche: `docs/specs/fase-2-funzioni-competitor.md` F1; `docs/specs/amministrazione-sian-pacchetti.md` §3 (ADM-1) e §4 (ADM-2); `docs/specs/amministrazione-revisione-ondata-e.md` A4; scelta provvisoria n. 2 in `docs/piano-ripresa.md` §4.
 
@@ -138,3 +140,4 @@ Con «Resa attesa» = 12 % la card mostra «Resa sotto l'attesa». Se la densit�
 | X4 | R24 | `record_oil` usa `oil.record(..., density=None)`, cioè la densità configurata oggi; la correzione formale usa quella della molitura. La specifica F1 dice «la densità resta salvata sul batch». | Usare la densità del batch anche nella modifica libera. |
 | X5 | R22 | La specifica ADM-1 (§3, tabella AdminPolicy) dà `oil_edit_lock` db_default `delivery`; il codice ha `completion` (revisione A4, scelta provvisoria n. 2). | Confermare con D4 e aggiornare la specifica. |
 | X6 | R18 | Al completamento `_load_batch` passa `acknowledge=None`: con `mixed_origin_tank_policy=confirm` il completamento non può essere confermato, si passa per forza dal cambio di destinazione. | Ammettere la conferma nel dialogo «Completa…». |
+| X7 | Che cosa resta registrato | Problema nuovo del rilascio: ce8cc93b classifica tecnici `queue.status_changed` e `queue.advanced`, che sono l'unica traccia di chi ha scritto l'olio al completamento e del valore scritto (`services/queue.py:401` e `:582`, `_oil_payload`). Dopo `audit_history_days` (400) si cancellano, mentre la stessa misura scritta con «Modifica litri» (`milling.oil_recorded`) resta per sempre: l'olio che apre il registro SIAN della molitura perde il suo autore. | Scrivere `milling.oil_recorded` anche al completamento con olio, oppure tenere regolatorio un cambio di stato che porta olio. |

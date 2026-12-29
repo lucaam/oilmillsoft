@@ -5,9 +5,9 @@ area: Qualità e HACCP
 attori: [Ufficio, Amministrazione, Titolare]
 revisori: [Titolare]
 stato: da revisionare
-versione: 1
-aggiornato: 2026-12-28
-codice: 3d385a0
+versione: 2
+aggiornato: 2026-12-29
+codice: 0e683540
 ---
 
 # UC-QUA-04 · Tenere i registri HACCP
@@ -86,7 +86,7 @@ Il piano di autocontrollo del frantoio prevede registri (acqua, infestanti, puli
 - Registrazioni con valori, esito, operatore o ditta esterna, allegato, annullamento e motivo.
 - Non conformità con numero, collegamenti, versioni dei testi, chiusura e verifica (chi e quando).
 - Documenti con validità, file, sostituzioni e annullamenti.
-- Nel registro attività (pagina «Movimenti»): identificativi, codici, date ed esiti, mai nomi di persone, titoli, note o nomi di file.
+- Nel «Registro attività»: identificativi, codici, date ed esiti, mai nomi di persone, titoli, note o nomi di file.
 
 ## Impostazioni che cambiano il comportamento
 | Impostazione (Regole amministrative › HACCP) | Valore iniziale | Effetto |
@@ -117,7 +117,7 @@ Il piano di autocontrollo del frantoio prevede registri (acqua, infestanti, puli
 ## Riferimenti tecnici
 - Servizio: `apps/backend/oilmill/services/haccp.py` (`REGISTERS`, `spec_for`, `clean_values`, `registers_overview`, `update_register`, `record_entry`, `_storage_outcome`, `nc_proposal`, `void_entry`, `open_non_conformity`, `update_non_conformity`, `close_non_conformity`, `verify_non_conformity`, `forward_traceability`, `record_document` con `KIND_REQUIRED`, `void_document`, `document_status`, `document_alerts`, `retention_report`, `temperature_readings`). `VOID_REASON_MIN=3`, `REASON_MAX=300`, `MAX_FREQUENCY_DAYS=3650`, `FUTURE_TOLERANCE` 5 minuti.
 - Registri seminati da `migrations/0095_g0_seed_haccp_registers.py` (`verified=False`); soglie della sala `0102_wgh_haccp_storage_thresholds.py`; versioni e sostituzioni `0104_wg_fix_quality_haccp.py`. Digest: `services/staff_alerts.py` (`haccp.document_expired`, `haccp.document_expiring`). Archivio: `services/archive.py` (`DEFAULT_MAX_BYTES` 10 MB).
-- Viste: `apps/backend/oilmill/views/haccp.py` (`haccp/registers/`, `haccp/entries/`, `.../void/`, `.../attachment/`, `haccp/non-conformities/`, `.../close/`, `.../verify/`, `haccp/documents/`, `haccp/training/`, `haccp/temperatures/`, `haccp/retention/`, `admin-policy/haccp/`). Capability `haccp.write` (STAFF), `haccp.policy`, `haccp.training` (ADMINS).
+- Viste: `apps/backend/oilmill/views/haccp.py` (`haccp/registers/`, `haccp/entries/`, `.../void/`, `.../attachment/`, `haccp/non-conformities/`, `.../close/`, `.../verify/`, `haccp/documents/`, `haccp/training/` (paginati come le altre liste, con `warning_days` e `training` nella pagina; la UI li legge 25 alla volta e propone di sostituire tutti i documenti in vigore del tipo: commit b49cdf9 e cb082c4), `haccp/temperatures/`, `haccp/retention/`, `admin-policy/haccp/`). Capability `haccp.write` (STAFF), `haccp.policy`, `haccp.training` (ADMINS).
 - Codici: 400 `future_date`, `area_required`, `invalid_values`, `outcome_required`, `register_uses_documents`, `register_uses_non_conformities`, `corrective_action_required`, `invalid_validity`, `personal_document`, `person_name_required`; 409 `register_inactive`, `non_conformity_closed`, `entry_already_linked`, `already_closed`, `not_closed`, `already_verified`, `already_superseded`, `confirmation_required` (`obligation_deactivated`). Avvisi `ko_without_nc`, `temperature_out_of_range`, `register_stale`.
 - Impostazioni: `AdminPolicy.haccp_retention_years` (5), `haccp_expiry_warning_days` (30), `haccp_storage_min_celsius`/`max` (null).
 - UI: `apps/web-ui/src/pages/HaccpPage.jsx`, `apps/web-ui/src/features/haccp/` (`RegistersTab.jsx`, `NonConformitiesTab.jsx`, `DocumentsTab.jsx`, `TemperaturesTab.jsx`, `HaccpPolicyPanel.jsx`).
@@ -130,4 +130,4 @@ Il piano di autocontrollo del frantoio prevede registri (acqua, infestanti, puli
 | X1 | R16, R26 | Il motivo di annullamento HACCP è di almeno 3 caratteri, contro i 10 di qualità, sottoprodotti e spandimento; e l'ufficio annulla senza limiti di ruolo. | Uniformare a 10 caratteri ed eventualmente riservare gli annullamenti; da decidere con D4. |
 | X2 | R5 | Per i registri tenuti con documenti l'ultima attività è la data di registrazione del documento, non la sua validità: un piano valido registrato da più tempo della frequenza risulta «Nessuna attività recente». | Usare `valid_from` o la presenza di un documento in vigore. |
 | X3 | R29 | Un attestato richiede sempre il nome della persona, anche quando si sceglie un utente del gestionale (`KIND_REQUIRED` con `person_name`). | Ricavare il nome dall'utente scelto. |
-| X4 | R30 | `haccp.temperatures.paste_help` dice che le letture sono «registrate in coda», ma la coda non registra temperature (vedi UC-QUA-02 X3). | Correggere il testo. |
+| X4 | R30 | `haccp.temperatures.paste_help` dice che le letture sono «registrate in coda», ma la coda non registra temperature (vedi UC-QUA-02 X3). **Risolta in 39ab7d5 il 29/12/2026**: il testo dice ora «Le letture delle moliture, in sola lettura.». | Correggere il testo. |

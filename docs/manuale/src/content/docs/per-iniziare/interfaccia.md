@@ -80,11 +80,8 @@ Quali eventi ricevere si sceglie in **Impostazioni**, sezione **Preferenze perso
 Le regole generali delle notifiche all'ufficio le decide un amministratore: vedi
 [Regole amministrative](/manuale/amministrazione/regole-amministrative/).
 
-:::note
-Le notifiche del desktop (fuori dal browser) e le notifiche push richiedono che il programma
-sia raggiungibile in HTTPS. Nell'installazione in HTTP sulla rete del frantoio le notifiche
-compaiono solo dentro il programma. Vedi [HTTPS](/manuale/installazione/https/).
-:::
+Le notifiche possono arrivare anche sul dispositivo, con il programma chiuso: come si
+attivano, quali eventi arrivano e a chi è in [Notifiche](/manuale/per-iniziare/notifiche/).
 
 ## Gli elenchi
 

@@ -1,7 +1,6 @@
 import logging
 
 from asgiref.sync import async_to_sync
-from channels.layers import get_channel_layer
 from django.contrib.auth import get_user_model
 from django.contrib.auth.signals import user_logged_in, user_logged_out
 from django.db import transaction
@@ -14,13 +13,15 @@ from .models import Customer, QueueTicket, UserProfile, Weighing
 from .notification_prefs import default_preferences_for
 from .public_payloads import WEIGHING_KG, decimal_text
 from .push_notifications import queue_push_event
+from .realtime import publish_layer
 
 User = get_user_model()
 logger = logging.getLogger(__name__)
 
 
 def _publish(group: str, payload: dict) -> None:
-    layer = get_channel_layer()
+    # the short-timeout layer: a Redis that accepts and never answers costs seconds, not minutes
+    layer = publish_layer()
     if layer is None:
         return
     async_to_sync(layer.group_send)(

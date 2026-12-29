@@ -26,7 +26,7 @@ differenze, e l'ufficio le sistema. Dal menu, in **Amministrazione**, apri **Ric
 | Stornare un incasso o un documento, confermare un documento "altro" | sì | sì | — | — | — | — |
 | Creare la bozza SIAN di una partita | sì | sì | — | — | — | — |
 | Segnare una partita come registrata a mano nel SIAN | sì | sì | regola | — | — | — |
-| Chiudere un punto con un motivo | sì | sì | regola | — | — | — |
+| Chiudere un punto con un motivo (non un **Incasso senza documento**) | sì | sì | regola | — | — | — |
 | Ricalcolare subito i punti (**Ricalcola ora**) | sì | sì | — | — | — | — |
 | Decidere chi chiude i punti e cosa blocca la consegna | sì | sì | — | — | — | — |
 
@@ -74,7 +74,7 @@ il commercialista.
 
 | Punto | Quando si apre | Azioni proposte |
 |---|---|---|
-| **Incasso senza documento** | un incasso non stornato senza documento fiscale, con il documento stornato, o con un documento "altro" ancora da confermare | **Collega documento**, **Registra documento**, **Storna incasso**, **Conferma documento** (per un documento "altro"), **Chiudi** |
+| **Incasso senza documento** | un incasso non stornato senza documento fiscale, con il documento stornato, o con un documento "altro" ancora da confermare | **Collega documento**, **Registra documento**, **Storna incasso**, **Conferma documento** (per un documento "altro"). Non si chiude con un motivo |
 | **Documento con importo diverso dagli incassi** | gli incassi collegati a un documento superano il suo importo | **Apri documento**, **Storna documento**, **Chiudi** |
 | **Documento senza riscontro** | un documento senza incassi né crediti collegati dopo 7 giorni dalla sua data, oppure collegato solo a crediti annullati o a vendite stornate | **Collega a una partita**, **Collega a un incasso**, **Storna documento**, **Chiudi** |
 | **Molitura non certificata** | dal giorno dopo la consegna, i documenti collegati alla partita coprono meno del valore della molenda più gli incassi | **Documento della partita**, **Chiudi** |
@@ -110,7 +110,8 @@ I documenti fiscali, i collegamenti e gli storni sono spiegati in
 ## Chiudere un punto
 
 Chiudi solo un punto che non richiede azioni: per esempio un documento senza riscontro che è
-giusto così.
+giusto così. Un **Incasso senza documento** non ha **Chiudi**: si risolve solo con il documento o
+con lo storno dell'incasso (vedi [Regole e controlli](#regole-e-controlli)).
 
 1. In **Punti aperti** premi **Chiudi** sulla riga. Si apre **Chiudi il punto «…»**.
 2. Scrivi il **Motivo**, da 10 a 200 caratteri, senza dati personali.
@@ -121,9 +122,8 @@ che il punto si era risolto da solo, si apre un punto nuovo. Chi chiude, quando 
 resta nel [Registro attività](/manuale/funzioni/controllo/registro-attivita/).
 
 :::caution
-Un punto chiuso a mano non si riapre più per lo stesso oggetto. Se chiudi un **Incasso senza
-documento** e poi colleghi un documento che viene stornato, l'incasso resta senza documento e nessun
-punto lo segnala. Chiudi un incasso senza documento solo quando sai che non avrà mai un documento.
+Un punto chiuso a mano non si riapre più per lo stesso oggetto: se la differenza ricompare, nessun
+punto la segnala. Chiudi un punto solo quando sai che la differenza è giusta così.
 :::
 
 ## Ricalcolare i punti
@@ -140,8 +140,10 @@ riconciliano, ma nessuna regola li lega: i controlli fiscali non leggono il SIAN
 leggono incassi e documenti. Uno scontrino dimenticato si sistema con lo scontrino; la
 registrazione SIAN si sistema dal registro.
 
-**Incassi senza documento.** Non sono mai una categoria normale: restano punti aperti finché non si
-collega il documento o qualcuno chiude il punto con il motivo. Un incasso POS senza documento ha
+**Incassi senza documento.** Non sono mai una categoria normale. Per decisione del titolare restano
+punti aperti finché non si collega o si registra il documento, o non si storna l'incasso: nessuno li
+chiude con un motivo. Se il documento collegato viene stornato, il punto si apre di nuovo. Un
+incasso POS senza documento ha
 gravità **Alta**: dal 2026 il POS è collegato al registratore telematico, quindi l'Agenzia delle
 Entrate lo vede subito.
 
@@ -177,7 +179,8 @@ sezione **Crediti e incassi**.
 copra l'incasso e che il documento non sia stornato. Un documento "altro" con sottotipo "Altro"
 certifica solo dopo la conferma di un amministratore (**Conferma documento**).
 
-**Non vedo il pulsante Chiudi.** Per regola chiudono i punti solo gli amministratori.
+**Non vedo il pulsante Chiudi.** Per regola chiudono i punti solo gli amministratori. Un **Incasso
+senza documento** non lo ha per nessuno: collega o registra il documento, oppure storna l'incasso.
 
 **"Impossibile caricare il documento."** Con **Apri documento** il programma non è riuscito a leggere
 il documento, di solito per la rete. Premi **Riprova** nel riquadro dell'errore.

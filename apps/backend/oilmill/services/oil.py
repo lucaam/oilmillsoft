@@ -1,25 +1,13 @@
-"""Oil of a milling in kilograms and litres (F1, docs/specs/fase-2-funzioni-competitor.md).
+"""Oil of a milling in kilograms and litres: the kilos are the legal unit of the SIAN registry.
 
-Kilograms are the legal unit (SIAN registry). The operator measures one unit; the other comes
-from the density configured *at the time of the recording*, which the batch keeps
-(``oil_density_kg_per_l``): changing the configuration never recomputes a recorded batch.
-
-- One measured quantity per recording: ``oil_kg`` or ``oil_liters``; both is an error. The
-  legacy ``oil_yield_l_per_kg`` alone still gives the litres (yield x olives).
-- kg = L x density and L = kg / density, quantized to 0.01 HALF_UP.
-- Yield % = oil kg / olives kg x 100 (2 decimals, computed, not stored); ``oil_yield_l_per_kg``
-  (litres per kg of olives, 3 decimals) stays updated for older clients.
-- 0 means "no oil": litres 0, and kilos, density, unit and yield cleared (the undo of a first
-  entry sends the previous 0.00).
-
-Used by the queue service (``record_oil``, ``transition`` to completed, ``advance``): the
-views only parse the request with ``parse_inputs``.
-"""
+The operator measures one unit; the other comes from the density configured when the oil is recorded, which the
+batch keeps (kg = L × density, quantized to 0.01 half up). Yield % = oil kg / olive kg × 100, computed; 0 means
+no oil. The views only parse the request (``parse_inputs``)."""
 
 from dataclasses import dataclass
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 
-from .common import CENT
+from .common import CENT, text
 
 L_PER_KG = Decimal("0.001")
 DENSITY_STEP = Decimal("0.0001")
@@ -36,7 +24,16 @@ FIELDS = ("oil_kg", "oil_liters", "oil_density_kg_per_l", "oil_measured_unit", "
 
 
 class OilError(ValueError):
-    """Invalid oil input (a 400 for the API); the message is user-facing."""
+    """Invalid oil input (a 400 for the API): a user-facing message and the ``field`` it is about."""
+
+    def __init__(self, message, field=None):
+        super().__init__(message)
+        self.field = field
+
+
+# the quantities by name, for messages a client may show without the field
+LABELS = {"oil_kg": "L'olio in kg", "oil_liters": "L'olio in litri", "oil_yield_l_per_kg": "La resa in litri per kg",
+          "olives_kg": "Il peso delle olive"}
 
 
 @dataclass(frozen=True)
@@ -66,20 +63,21 @@ def parse_decimal(value, field_name, quantum=CENT, max_value=MAX_QUANTITY):
     and within it (OilError otherwise)."""
     if value in (None, ""):
         return None
+    label = LABELS.get(field_name, "Il valore")
     if isinstance(value, bool):
-        raise OilError(f"{field_name} deve essere un numero.")
+        raise OilError(f"{label} deve essere un numero.", field_name)
     try:
         number = Decimal(str(value).strip())
     except (InvalidOperation, ValueError):
-        raise OilError(f"{field_name} deve essere un numero.") from None
+        raise OilError(f"{label} deve essere un numero.", field_name) from None
     if not number.is_finite() or number < 0:
-        raise OilError(f"{field_name} deve essere un numero maggiore o uguale a zero.")
+        raise OilError(f"{label} deve essere un numero maggiore o uguale a zero.", field_name)
     try:
         number = _quantize(number, quantum)
     except InvalidOperation:  # more digits than the decimal context (e.g. 1e30): far too big
-        raise OilError(f"{field_name} supera il valore massimo consentito ({max_value}).") from None
+        raise OilError(f"{label} supera il valore massimo consentito ({max_value}).", field_name) from None
     if number > max_value:
-        raise OilError(f"{field_name} supera il valore massimo consentito ({max_value}).")
+        raise OilError(f"{label} supera il valore massimo consentito ({max_value}).", field_name)
     return number
 
 
@@ -146,6 +144,21 @@ def yield_percent(oil_kg, olives_kg):
     return _quantize(oil_kg / olives_kg * 100, CENT)
 
 
+def yield_warnings(oil_kg, olives_kg, config=None) -> list:
+    """``[yield_out_of_range]`` when the yield % is outside the configured bounds, else []."""
+    percent = yield_percent(oil_kg, olives_kg)
+    if percent is None:
+        return []
+    if config is None:
+        from ..models import AppConfiguration
+
+        config = AppConfiguration.get_current()
+    low, high = config.yield_warning_min_percent, config.yield_warning_max_percent
+    if (low is None or percent >= low) and (high is None or percent <= high):
+        return []
+    return [{"code": "yield_out_of_range", "yield_percent": str(percent), "min_percent": text(low), "max_percent": text(high)}]
+
+
 def liters_per_kg(oil_liters, olives_kg):
     """Litres per kg of olives (3 decimals), the yield older clients show; None without oil."""
     if not oil_liters or not olives_kg or Decimal(olives_kg) <= 0:
@@ -167,15 +180,13 @@ def apply(batch, quantity, olives_kg):
 
 
 def record(batch, *, olives_kg, oil_kg=None, oil_liters=None, oil_yield=None, density=None):
-    """Apply one recording to ``batch`` (unsaved) and return the fields to save ([] when
-    nothing was given). A measured quantity wins over the legacy yield; a yield alone gives
-    the litres from the partita's olives, measured as litres."""
+    """Apply one recording to ``batch`` (unsaved): the fields to save, [] when nothing was given."""
     if oil_kg is not None or oil_liters is not None:
         return apply(batch, normalize(oil_kg=oil_kg, oil_liters=oil_liters, density=density), olives_kg)
     if oil_yield is None:
         return []
     if not olives_kg or Decimal(olives_kg) <= 0:
-        # no olives to apply the yield to: the yield alone is kept, as before Phase 2
+        # no olives to apply the yield to: the yield alone is kept
         batch.oil_yield_l_per_kg = oil_yield
         return ["oil_yield_l_per_kg"]
     liters = _quantize(Decimal(oil_yield) * Decimal(olives_kg), CENT)

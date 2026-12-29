@@ -230,6 +230,24 @@ def test_r05_a_return_of_one_bottle_goes_to_quarantine_with_its_c8(admin):
     assert refused.extra["action"] == "retail_return"
 
 
+def test_the_document_of_a_counter_sale_is_voided_or_returned_only_from_the_counter(office):
+    from oilmill.services.einvoicing.common import EInvoiceError
+
+    run, fmt, article, _item = h.counter(units=20)
+    sale = h.sold(run, article, 2)
+    original = sale.fiscal_document
+    for kind, amount, action in (("void", "24.00", "void_retail_sale"), ("return", "12.00", "retail_return")):
+        refused = _refused(lambda kind=kind, amount=amount: rt.record(
+            {"rt_document_kind": kind, **h.document(), "rt_original_id": original.id, "amount_cash": amount}, actor=office_user()),
+            409, "use_source_action", error=EInvoiceError)
+        assert refused.extra == {"document_id": original.id, "retail_sale_id": sale.id, "action": action}
+    assert FiscalDocument.objects.get(pk=original.id).voided_at is None
+    assert not FiscalDocument.objects.filter(rt_original=original).exists()
+    assert (RetailSale.objects.get(pk=sale.id).status, _stock(run, fmt)) == ("confirmed", 18)
+    voided = retail.void(sale.id, {**h.document(), "reason": "Scontrino annullato al banco"}, actor=office_user())
+    assert voided.status == "voided" and voided.void_document.rt_original_id == original.id and _stock(run, fmt) == 20
+
+
 def test_a_return_with_restock_on_goes_back_on_sale_and_the_last_unit_takes_the_rest():
     _policy(retail_return_restock=True)
     run, fmt, article, _item = h.counter(units=20, non_member="10.0000")
@@ -347,6 +365,27 @@ def test_with_the_policy_warn_the_item_is_a_warning():
     assert warnings[0]["severity"] == "warning" and _items("RETAIL_WITHOUT_RT_DOCUMENT").get().severity == "warning"
 
 
+def test_the_amount_not_collected_of_a_sale_stays_an_open_item_until_closed_by_hand(office, admin):
+    run, _fmt, article, _item = h.counter(units=20)
+    customer = CustomerFactory()
+    sale = h.sold(run, article, 2, customer_id=customer.id, amount_cash="19.00", amount_not_collected="5.00")
+    item = _items("RETAIL_NOT_COLLECTED").get()
+    assert (item.retail_sale_id, item.customer_id, item.severity, item.details) == (
+        sale.id, customer.id, "warning", {"retail_sale_id": sale.id, "amount": "5.00", "sold_on": timezone.localdate().isoformat()})
+    listed = office.get("/api/v1/reconciliation/items/", {"code": "RETAIL_NOT_COLLECTED"}).json()["results"]
+    assert [row["id"] for row in listed] == [item.id] and "open_retail_sale" in listed[0]["actions"]
+    assert not _items("RETAIL_NOT_COLLECTED", retail_sale_id=h.sold(run, article, 1).id).exists()  # all collected
+    # collected later: closed with a reason, never opened again by the scan
+    reconciliation.close_item(item.id, "Incassato il giorno dopo in contanti", actor=admin.user)
+    reconciliation.refresh(retail_sale=sale)
+    assert ReconciliationItem.objects.get(pk=item.pk).status == "closed" and not _items("RETAIL_NOT_COLLECTED").exists()
+    # the void of a sale takes its item away
+    other = h.sold(run, article, 1, amount_cash="7.00", amount_not_collected="5.00")
+    other_item = _items("RETAIL_NOT_COLLECTED", retail_sale_id=other.id).get()
+    retail.void(other.id, {**h.document(), "reason": "Scontrino annullato al banco"}, actor=office_user())
+    assert ReconciliationItem.objects.get(pk=other_item.pk).status == "resolved"
+
+
 # --- R-08: two cashiers, the last unit ------------------------------------------------------------
 
 
@@ -434,6 +473,22 @@ def test_the_price_comes_from_the_list_with_its_own_rate():
     _policy(price_list_vat_mode="excluded")
     sale, _warnings = h.draft([line(run, article, 1)])
     assert (sale.total_amount, sale.lines.get().amount) == (D("12.48"), D("12.00"))
+
+
+def test_the_catalogue_says_whose_prices_it_shows_and_a_members_sale_takes_them(office):
+    run, _fmt, article, item = h.counter(units=20)
+    item.price_member = D("10.0000")
+    item.save(update_fields=["price_member"])
+    member = CustomerFactory(is_member=True)
+    anonymous = office.get(h.CATALOGUE).json()
+    assert (anonymous["customer_id"], anonymous["price_basis"], anonymous["products"][0]["unit_gross"]) == (
+        None, "non_member", "12.00")
+    priced = office.get(h.CATALOGUE, {"customer_id": member.id}).json()
+    assert (priced["customer_id"], priced["price_basis"], priced["products"][0]["unit_gross"]) == (member.id, "member", "10.00")
+    # the split on the catalogue of the customer adds up to the sale's total
+    made = h.post(office, h.SALES, {"lines": [line(run, article, 2)], "customer_id": member.id, "amount_cash": "20.00"})
+    assert made.status_code == 201, made.content
+    assert made.json()["sale"]["total_amount"] == "20.00"
 
 
 def test_the_lot_must_be_the_mills_labelled_of_the_articles_format_and_category():
@@ -594,6 +649,30 @@ def test_the_daily_close_matches_its_documents_or_opens_the_mismatch(office, adm
     day = office.get(h.DAY).json()
     assert day["sales"]["confirmed"] == 2 and day["registers"][0]["rt_serial"] == h.SERIAL
     assert day["registers"][0]["close"]["comparison"]["matches"] is True
+
+
+def test_a_document_without_its_payment_split_counts_on_either_payment_of_the_close(office, admin):
+    run, _fmt, article, _item = h.counter(units=20)
+    h.sold(run, article, 2, amount_cash="10.00", amount_electronic="14.00")
+    # a commercial document of the register recorded among the fiscal documents, without its split
+    credits.create_document({"kind": "commercial", "number": "0001-0099", "rt_serial": h.SERIAL,
+                             "issued_on": timezone.localdate().isoformat(), "amount": "10.00"}, actor=office_user())
+    body = {"rt_serial": h.SERIAL, "z_number": "0013", "total_amount": "34.00", "amount_cash": "20.00",
+            "amount_electronic": "14.00"}
+    made = h.post(office, h.CLOSES, body)
+    assert made.status_code == 201, made.content
+    comparison = made.json()["close"]["comparison"]
+    assert (comparison["matches"], comparison["expected_unsplit"], comparison["difference_cash"],
+            comparison["difference_electronic"], made.json()["warnings"]) == (True, "10.00", "10.00", "0.00", [])
+    assert not _items("RT_DAILY_TOTAL_MISMATCH").exists()
+    # the unsplit amount goes to the payments once: more than it on one payment is a mismatch
+    close_id = made.json()["close"]["id"]
+    assert h.post(admin, f"{h.CLOSES}{close_id}/void/", {"reason": "Totale copiato male dalla chiusura"}).status_code == 200
+    wrong = h.post(office, h.CLOSES, {**body, "amount_cash": "30.00", "amount_electronic": "4.00"})
+    assert wrong.status_code == 201 and wrong.json()["close"]["comparison"]["matches"] is False
+    assert [w["code"] for w in wrong.json()["warnings"]] == ["RT_DAILY_TOTAL_MISMATCH"]
+    day = office.get(h.DAY).json()
+    assert (day["registers"][0]["total"], day["registers"][0]["cash"], day["registers"][0]["unsplit"]) == ("34.00", "10.00", "10.00")
 
 
 # --- roles ----------------------------------------------------------------------------------------

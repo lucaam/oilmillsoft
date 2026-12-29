@@ -1,6 +1,6 @@
 ---
 title: Impostazioni del frantoio
-description: Nome, logo e colori, tara delle cassette, capienza e tempi della molitura, prezzi di riserva, coda e archivio, conservazione dei movimenti, vista pubblica, dati legali e fiscali del frantoio.
+description: Nome, logo e colori, tara delle cassette, capienza e tempi della molitura, prezzi di riserva, coda e archivio, conservazione dei movimenti, vista pubblica, dati legali e fiscali del frantoio, numerazione da un altro programma.
 sidebar:
   order: 3
 ---
@@ -88,11 +88,9 @@ Le partite pronte o ritirate da oltre 2 giorni finiscono nell'archivio della cod
 | **Accoda automaticamente le pesate validate** | spento | Le pesate validate entrano in coda da sole, nell'ordine di validazione. Spento: le mette in coda l'operatore. |
 | **Archivio: criterio** | **Ultimi N giorni** | Come limitare l'archivio della coda: **Ultimi N giorni** o **Ultime N partite**. |
 | **Giorni di archivio da mostrare** o **Partite archiviate da mostrare** | 30 | Il valore N del criterio. 0: l'archivio è vuoto. |
-| **Conservazione dello storico azioni** | 30 giorni | Dopo quanti giorni gli eventi del [Registro attività](/manuale/funzioni/controllo/registro-attivita/) vengono cancellati, tutti. 0 = conserva tutto. |
+| **Conservazione degli eventi tecnici** | 400 giorni | Dopo quanti giorni si cancellano gli eventi tecnici del [Registro attività](/manuale/funzioni/controllo/registro-attivita/): spostamenti della coda, link pubblici delle ricevute, prenotazioni online, richieste di invio degli avvisi. Gli altri eventi non si cancellano mai. 0 = conserva tutto. |
 
-:::danger
-La conservazione cancella tutti gli eventi più vecchi del numero di giorni indicato, compresi quelli che servono a dimostrare un obbligo di legge: il programma non li distingue. Ogni notte alle 3:15 li elimina. Restano, perché hanno una tabella propria, le correzioni dell'olio, gli incassi stornati, le conferme SIAN attuali con chi le ha date, rettifiche, invii ed esiti. Si perdono invece le modifiche delle bozze SIAN con il motivo, gli avvisi accettati alla conferma e il motivo del ritardo con l'attestazione AGEA, le conferme ritirate, gli scaricamenti del file SIAN, le pesate eliminate con il numero della ricevuta, la storia di regole e soglie e i cambi di ruolo. Prima di lasciare il valore di 30 giorni decidi con il consulente per quanto tempo devi poter dire chi ha fatto cosa, oppure scrivi 0. Vedi [Registro attività](/manuale/funzioni/controllo/registro-attivita/#conservazione).
-:::
+Ogni notte alle 3:15 il programma cancella gli eventi tecnici più vecchi del numero di giorni indicato. Gli eventi che servono a dimostrare un obbligo di legge sono normativi e restano, qualunque sia il valore: registro SIAN, pesate eliminate, incassi e documenti, regole e soglie, utenti. L'elenco delle due classi è in [Registro attività](/manuale/funzioni/controllo/registro-attivita/#conservazione).
 
 ## Vista pubblica
 
@@ -131,9 +129,20 @@ Il frantoio come cedente della FatturaPA. Oltre a ragione sociale e partita IVA 
 
 Salva con **Salva i dati per la fattura elettronica**. Le regole della fatturazione sono in [Fatture elettroniche](/manuale/funzioni/vendite/fatture-elettroniche/).
 
+### Numerazione da un altro programma
+
+In fondo al riquadro, **Numerazione da un altro programma** decide da dove continuano i numeri delle fatture e dei DDT e il progressivo dei file per lo SdI. Serve quando nell'anno hai già emesso documenti con un altro programma: senza, la prima fattura di una serie nell'anno ha il numero 1.
+
+1. Premi **Riprendi la numerazione** (serve la rete: senza, il pulsante è disattivato). Si apre il pannello **Numerazione da un altro programma**.
+2. In **Progressivo dei file per lo SdI** premi **Imposta l'ultimo progressivo** e scrivi quello dell'ultimo file inviato con l'altro programma. Il progressivo va solo avanti.
+3. In **Ultimo documento di una serie** scegli **Serie** e **Anno**, premi **Indica l'ultimo documento** e scrivi numero e data dell'ultimo documento dell'altro programma. Si indica solo prima del primo documento della serie in quell'anno.
+
+Ogni modifica chiede un **Motivo**, da 10 a 300 caratteri, e si conferma con **Salva**. I passi completi e le regole sono in [Fatture elettroniche](/manuale/funzioni/vendite/fatture-elettroniche/#riprendere-la-numerazione-da-un-altro-programma).
+
 ## Regole e controlli
 
 - Ogni salvataggio del branding, delle impostazioni operative e dei dati del frantoio scrive nel [Registro attività](/manuale/funzioni/controllo/registro-attivita/) l'evento delle impostazioni modificate con i soli nomi dei campi cambiati, mai i valori.
+- La numerazione da un altro programma scrive eventi propri: **Progressivo d'invio allo SdI impostato** e **Punto di partenza della numerazione impostato**, anche per i DDT.
 - Le impostazioni non si modificano senza rete.
 - Le regole che decidono avvisi, conferme e blocchi delle singole funzioni non sono qui: sono nelle [Regole amministrative](/manuale/amministrazione/regole-amministrative/).
 

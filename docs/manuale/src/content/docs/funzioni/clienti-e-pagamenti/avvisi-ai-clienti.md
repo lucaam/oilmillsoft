@@ -94,7 +94,8 @@ recente". Il riepilogo funziona solo con la rete e non si annulla: un messaggio 
 indietro.
 
 Il messaggio contiene il nome del frantoio, numero di partita e campagna, l'importo da saldare,
-la scadenza, il totale aperto del cliente, il numero di partite aperte e i modi di pagamento.
+la scadenza, il totale aperto del cliente al netto degli acconti non ancora imputati, il numero di
+partite aperte e i modi di pagamento.
 L'oggetto è neutro: non dice mai "sollecito".
 
 ## Inviare il riepilogo a più clienti
@@ -148,6 +149,12 @@ Un riepilogo può anche essere rifiutato prima dei canali:
 | Il cliente si è opposto ai riepiloghi di pagamento | l'opposizione è registrata nella sua scheda |
 | Il testo propone il contante oltre la soglia di legge | il modello nomina il contante e il totale aperto è pari o sopra il limite |
 
+Se gli acconti non ancora imputati coprono tutto quello che il cliente deve, il riepilogo non parte:
+compare "Gli acconti del cliente coprono il debito: imputali invece di inviare il riepilogo.".
+Nell'anteprima e nei risultati di un invio a più clienti lo stesso motivo compare come "Invio non
+riuscito (advances_cover_the_debt)". Imputa gli acconti (vedi
+[Pagamenti e crediti](/manuale/funzioni/clienti-e-pagamenti/pagamenti-e-crediti/#imputare-un-acconto)).
+
 **"Esito incerto: controlla lo storico prima di riprovare"** o **"Esito non noto: controlla lo
 stato dell'avviso prima di ripremere"**: la rete si è interrotta durante l'invio. Premere di nuovo
 ripete la stessa richiesta, quindi il cliente non riceve due messaggi. Lo storico di un riepilogo è
@@ -197,9 +204,10 @@ stesso fa saltare il riepilogo. Gli importi sono IVA inclusa.
 **Lunghezza degli SMS.** Un SMS oltre 480 caratteri non è un errore: parte diviso in più messaggi, e
 anteprima e modello lo segnalano.
 
-**Link nei messaggi.** L'avviso «olio pronto» contiene il link della ricevuta della prima pesata
-della partita. Con più pesate, quel link si apre solo con il PIN della prima ricevuta: il PIN di una
-ricevuta successiva vale solo dal QR della sua ricevuta (vedi
+**Link nei messaggi.** L'avviso «olio pronto» contiene il link della ricevuta dell'ultima copia
+cliente stampata per la partita, quella con il PIN che il cliente ha in mano; se non ne è stata
+stampata nessuna, il link della prima pesata. Il link si apre con il PIN di quella copia: il PIN di
+una ricevuta stampata prima, per un'altra pesata, vale solo dal QR della sua ricevuta (vedi
 [Schermi pubblici](/manuale/funzioni/conferimento/schermi-pubblici/#problemi-frequenti)). Se
 l'indirizzo pubblico del frantoio (`OILMILL_PUBLIC_BASE_URL`) non è configurato, il modello avvisa
 che il link potrebbe non aprirsi dal telefono del cliente (vedi
@@ -213,8 +221,8 @@ sezione **Notifiche**.
 **Il pulsante SMS è disattivato.** Il suggerimento dice il motivo. Di solito manca il consenso agli
 avvisi via SMS o il cellulare: registrali nella scheda del cliente.
 
-**"Canale non abilitato in Amministrazione".** Il canale è spento o senza server di posta o
-servizio SMS. Lo abilita un superuser in [Configurazione](/manuale/amministrazione/configurazione/).
+**"Canale non abilitato in Configurazione".** Il canale è spento o senza server di posta o
+servizio SMS. Lo abilita un superuser in [Configurazione](/manuale/amministrazione/configurazione/#notifiche-cliente).
 
 **"Nessun template attivo per questo canale".** Manca il modello attivo in italiano per quel
 messaggio e canale. Lo attiva un amministratore in [Modelli di notifica](/manuale/amministrazione/modelli-di-notifica/).
