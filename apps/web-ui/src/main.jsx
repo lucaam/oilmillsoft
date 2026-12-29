@@ -1,11 +1,8 @@
 import { useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { BrowserRouter, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
-import { EuiProvider } from '@elastic/eui'
 import { Box, Center, Loader } from '@mantine/core'
-import '@elastic/charts/dist/theme_only_light.css'
 import '@fontsource-variable/inter'
-import { oilmillEuiThemeOverrides } from './theme/oilmillEuiTheme'
 import UiProvider from './ui/UiProvider'
 import EmptyState from './ui/EmptyState'
 import useBranding from './hooks/useBranding'
@@ -181,7 +178,6 @@ function App({ user, hasUsers, loading, error, refreshUser, oidcEnabled, oidcAll
 function AppRoot() {
   const { user, hasUsers, loading, error, refreshUser, oidcEnabled, oidcAllowLocalLogin } = useCurrentUser()
   const branding = useBranding()
-  // only 'light' or 'dark': an unknown saved value made EuiProvider throw and the page stayed white
   const [colorMode, setColorMode] = useState(() => readColorMode())
 
   useEffect(() => {
@@ -207,7 +203,6 @@ function AppRoot() {
     // the root boundary catches what the providers throw (never a white page)
     <RootErrorBoundary>
     <UiProvider brandColors={branding.brand_colors} colorScheme={colorMode}>
-    <EuiProvider colorMode={colorMode} modify={oilmillEuiThemeOverrides}>
       <ErrorBoundary>
       <BrowserRouter>
         <LegacyHashRedirect />
@@ -244,7 +239,6 @@ function AppRoot() {
         </ConnectivityProvider>
       </BrowserRouter>
       </ErrorBoundary>
-    </EuiProvider>
     </UiProvider>
     </RootErrorBoundary>
   )

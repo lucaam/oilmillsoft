@@ -8,6 +8,7 @@ import {
   Checkbox,
   Grid,
   Group,
+  List,
   Loader,
   NativeSelect,
   Paper,
@@ -448,9 +449,9 @@ export default function ProvenanceFlyout({ weighing, user, onClose, onSaved }) {
           )}
           {warnings.length > 0 && (
             <Alert color="yellow" variant="light" icon={<IconAlertTriangle size={18} />} title={t('provenance.warnings_title')} data-test-subj="prov-warnings">
-              <Stack component="ul" gap={2} m={0} pl="md">
-                {warnings.map((key) => <li key={key}>{t(key)}</li>)}
-              </Stack>
+              <List size="sm" spacing={2} listStyleType="none" pl="md">
+                {warnings.map((key) => <List.Item key={key}>{t(key)}</List.Item>)}
+              </List>
             </Alert>
           )}
           <ErrorAlert error={saveError} data-test-subj="prov-save-error" />

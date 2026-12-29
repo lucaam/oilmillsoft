@@ -1,6 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Anchor, Box, Button, Checkbox, Group, NativeSelect, Radio, Skeleton, Stack, Switch, Text, Textarea } from '@mantine/core'
+import { Anchor, Box, Button, Checkbox, Group, List, NativeSelect, Radio, Skeleton, Stack, Switch, Text, Textarea } from '@mantine/core'
 import { can } from '../../capabilities'
 import { ApiError, apiFetch } from '../../lib/api'
 import { formatEuro, formatKg, millToday } from '../../lib/format'
@@ -442,7 +442,7 @@ export default function NewEInvoiceFlyout({ user, onClose, onCreated, onOpen }) 
       )}
       {failure && (
         <ErrorAlert error={failure.text} data-test-subj="einvoice-new-error">
-          {failure.details?.length > 0 && <ul>{failure.details.map((text, index) => <li key={index}>{text}</li>)}</ul>}
+          {failure.details?.length > 0 && <List size="sm" listStyleType="none">{failure.details.map((text, index) => <List.Item key={index}>{text}</List.Item>)}</List>}
           {failure.code === 'already_certified' && !canOverride && <Text size="sm">{t('einvoicing.new.override_admins')}</Text>}
           {failure.einvoiceId && onOpen && (
             <Button variant="subtle" size="compact-sm" mt={4} onClick={() => onOpen(failure.einvoiceId)} data-test-subj="einvoice-new-open-other">

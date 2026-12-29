@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Button, CloseButton, Group, NativeSelect, SimpleGrid, Skeleton, Stack, Switch, Text, TextInput, Textarea, Title } from '@mantine/core'
+import { Button, CloseButton, Group, List, NativeSelect, SimpleGrid, Skeleton, Stack, Switch, Text, TextInput, Textarea, Title } from '@mantine/core'
 import { IconCircleCheck, IconDownload, IconFileImport, IconFileText, IconRefresh } from '@tabler/icons-react'
 import { can } from '../../capabilities'
 import { ApiError, apiFetch, onDataChanged } from '../../lib/api'
@@ -473,7 +473,7 @@ export default function EInvoiceFlyout({ id, user, initialWarnings = [], onClose
         {badges()}
         {failure && (
           <ErrorAlert error={failure.text} data-test-subj="einvoice-action-error">
-            {failure.details?.length > 0 && <ul>{failure.details.map((text, index) => <li key={index}>{text}</li>)}</ul>}
+            {failure.details?.length > 0 && <List size="sm" listStyleType="none">{failure.details.map((text, index) => <List.Item key={index}>{text}</List.Item>)}</List>}
             {failure.data?.einvoice_id && failure.data.einvoice_id !== id && (
               <Button variant="subtle" size="compact-sm" mt={4} onClick={() => onOpen?.(failure.data.einvoice_id)} data-test-subj="einvoice-open-other">
                 {t('einvoicing.detail.open_other')}

@@ -1,8 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/react'
-import { EuiProvider } from '@elastic/eui'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import RootErrorBoundary from '../RootErrorBoundary'
-import { oilmillEuiThemeOverrides } from '../../theme/oilmillEuiTheme'
 
 function Broken() {
   throw new Error('theme exploded')
@@ -21,17 +19,6 @@ describe('RootErrorBoundary', () => {
     expect(screen.getByTestId('root-error-message')).toHaveTextContent('theme exploded')
     expect(screen.getByTestId('root-error-reload')).toBeInTheDocument()
     expect(screen.getByTestId('root-error-reset')).toHaveTextContent(/impostazioni locali|local settings/i)
-  })
-
-  it('catches EuiProvider itself throwing on an unknown colour mode (the white page)', () => {
-    vi.spyOn(console, 'error').mockImplementation(() => {})
-    render(
-      <RootErrorBoundary>
-        <EuiProvider colorMode="system" modify={oilmillEuiThemeOverrides}><p>page</p></EuiProvider>
-      </RootErrorBoundary>,
-    )
-    expect(screen.getByTestId('root-error-boundary')).toBeInTheDocument()
-    expect(screen.queryByText('page')).toBeNull()
   })
 
   it('the reset removes the interface preferences, then reloads', () => {
