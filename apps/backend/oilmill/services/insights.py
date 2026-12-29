@@ -29,10 +29,15 @@ def _minutes_between(start_dt, end_dt):
     return round(minutes, 1)
 
 
+def _recent(values):
+    """The latest ``MEASURED_RECENT`` measures (``values`` latest first): the window of the average and the estimate."""
+    return [value for value in values if value is not None][:MEASURED_RECENT]
+
+
 def _avg_or_none(values):
-    """The average of the measures, None without one (the configured minutes are the estimates' only)."""
-    cleaned = [v for v in values if v is not None]
-    return round(sum(cleaned) / len(cleaned), 1) if cleaned else None
+    """The average of the latest measures, None without one (the configured minutes are the estimates' only)."""
+    recent = _recent(values)
+    return round(sum(recent) / len(recent), 1) if recent else None
 
 
 def _avg_or_default(values, default_value):
@@ -45,10 +50,10 @@ def _avg_or_default(values, default_value):
 def _estimate(values, configured, default):
     """``(minutes, source)``: the average of the latest measures once there are ``MEASURED_MIN`` of them,
     else the configured minutes."""
-    recent = [value for value in values if value is not None][:MEASURED_RECENT]
+    recent = _recent(values)
     if len(recent) >= MEASURED_MIN:
         return round(sum(recent) / len(recent), 1), "measured"
-    return float(configured or default), "configured"
+    return float(configured if configured is not None else default), "configured"
 
 
 def _rate(quantity, hours):
@@ -104,9 +109,8 @@ def build_operations_insights(now=None):
     avg_weighing_to_queue_actual = _avg_or_none(weighing_to_queue)
     avg_queue_to_milling_actual = _avg_or_none(queue_to_milling)
     avg_milling_minutes_actual = _avg_or_none(milling_duration)
-    measured_counts = {"weighing_to_queue": sum(1 for v in weighing_to_queue if v is not None),
-                       "queue_to_milling": sum(1 for v in queue_to_milling if v is not None),
-                       "milling": sum(1 for v in milling_duration if v is not None)}
+    measured_counts = {"weighing_to_queue": len(_recent(weighing_to_queue)), "queue_to_milling": len(_recent(queue_to_milling)),
+                       "milling": len(_recent(milling_duration)), "window": MEASURED_RECENT}
 
     avg_weighing_to_queue, weighing_to_queue_source = _estimate(weighing_to_queue, config.expected_weighing_to_queue_minutes, 15)
     avg_queue_to_milling, queue_to_milling_source = _estimate(queue_to_milling, config.expected_queue_to_milling_minutes, 25)

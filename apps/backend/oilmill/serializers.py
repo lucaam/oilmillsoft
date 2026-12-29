@@ -841,6 +841,9 @@ class AppConfigurationSerializer(serializers.ModelSerializer):
         ]
         extra_kwargs = {
             "mill_logo": {"required": False, "allow_null": True},
+            # a duration of 0 would be the estimates' configured minutes as they are
+            **{field: {"min_value": 1} for field in ("expected_weighing_to_queue_minutes", "expected_queue_to_milling_minutes",
+                                                      "expected_milling_minutes")},
             **{field: {"write_only": True, "required": False, "allow_blank": True} for field in APP_SECRET_FIELDS},
         }
 
