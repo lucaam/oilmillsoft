@@ -242,7 +242,7 @@
       "invalid_quantity": "Quantità non valida.",
       "reason_required": "Indica un motivo di almeno 10 caratteri.",
       "invalid_pomace_movement": "L'uscita di sansa non è uno spandimento.",
-      "movement_in_event": "L'uscita di sansa è in uno spandimento registrato: per stornarla annulla prima lo spandimento.",
+      "movement_in_event": "L'uscita di sansa è in uno spandimento registrato: va annullato prima.",
       "file_type_not_allowed": "Tipo di file non ammesso: PDF, PNG, JPEG, ZIP, P7M, XML, CSV o TXT.",
       "file_content_mismatch": "Il contenuto del file non corrisponde alla sua estensione.",
       "declaration_required": "Dichiara le condizioni del giorno: nessuna coltura orticola in atto e terreno non gelato, innevato, saturo d'acqua né inondato (art. 5 lett. c ed e).",
@@ -254,7 +254,8 @@
       "invalid_reference": "Indica il numero dell'ordinanza.",
       "own_partita_not_supported": "La sansa di una partita conto proprio resta al frantoio.",
       "production_exists": "La molitura ha già la sua sansa.",
-      "production_empty": "La partita non ha olive da cui calcolare la sansa."
+      "production_empty": "La partita non ha olive da cui calcolare la sansa.",
+      "movement_reversed": "L'uscita di sansa è stata stornata."
     },
     "water": {
       "load_failed": "Impossibile caricare le acque di vegetazione.",
@@ -451,8 +452,8 @@
       "report_failed": "Impossibile allegare la relazione.",
       "notice_auto": "Senza scelta: la comunicazione inviata del terreno per quel materiale.",
       "notice_any": "Automatica",
-      "container_help": "Le acque escono dal contenitore: la sua giacenza non scende mai sotto zero.",
-      "no_container": "Nessun contenitore",
+      "container_help": "Lo spandimento scarica le acque dal contenitore scelto; la sua giacenza non scende sotto zero.",
+      "no_container": "Nessun contenitore: non scarica le acque da una vasca",
       "plate": "Targa",
       "performer": "Eseguito da",
       "event_failed": "Impossibile registrare lo spandimento.",
@@ -490,7 +491,11 @@
       "revoke_title": "Revoca l'ordinanza",
       "revoke_failed": "Impossibile revocare l'ordinanza.",
       "revoked_toast": "Ordinanza revocata",
-      "download_report": "Scarica la relazione tecnica"
+      "download_report": "Scarica la relazione tecnica",
+      "pomace_exit": "Uscita di sansa",
+      "pomace_exit_help": "L'uscita del registro della sansa da cui vengono le sanse sparse.",
+      "pomace_exit_none": "Nessuna: non collegata al registro della sansa",
+      "pomace_exits_failed": "Impossibile leggere le uscite di sansa."
     },
     "policy": {
       "load_failed": "Impossibile caricare le regole.",

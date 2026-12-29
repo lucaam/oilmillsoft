@@ -1174,3 +1174,66 @@ describe('the value of the pomace left to the mill', { timeout: 20_000 }, () => 
     expect(screen.queryByTestId('pomace-partita-value-13')).toBeNull()
   })
 })
+
+describe('a spreading of wet pomace and its exit', { timeout: 20_000 }, () => {
+  const sent = { id: 8, comune_code: '072006', status: 'sent', sent_on: '2026-11-01', protocol_number: 'PG 1', form: 'AVS', period_from: '2026-12-01',
+    period_to: '2027-03-31', year_from: null, year_to: null, planned_m3: { vegetation_water: '0.000', wet_pomace: '50.000' }, has_report: true,
+    plots: [{ id: 1, parcel_id: 5, material: 'wet_pomace', planned_m3: '50.000' }] }
+  const routes = (extra = {}) => ({
+    'GET /spreading/status/': status({ limits: { vegetation_water: '80.000', wet_pomace: '50.000' } }), 'GET /spreading/parcels/': [parcel],
+    'GET /spreading/notices/': { results: [sent], count: 1 }, 'GET /spreading/events/': { results: [], count: 0 },
+    'GET /vegetation-water/containers/': [container()], 'GET /spreading/ordinances/': [],
+    'GET /pomace/movements/': { count: 4, results: [
+      movement({ id: 21, destination: 'own_reuse', code: 'G9', counterparty: null, kg: '300.00', occurred_at: '2026-11-24T10:00:00+01:00' }),
+      movement({ id: 22, destination: 'pomace_plant' }),
+      movement({ id: 23, destination: 'spreading_third_party', reversed_by_id: 30 }),
+      movement({ id: 24, destination: 'spreading_third_party', spreading_event_id: 41 }),
+    ] },
+    'POST /spreading/events/': [{ id: 50, warnings: [] }, 201], ...extra,
+  })
+  const declare = (modal) => {
+    fireEvent.click(within(modal).getByTestId('spreading-event-declared_no_vegetable_crops'))
+    fireEvent.click(within(modal).getByTestId('spreading-event-declared_soil_suitable'))
+  }
+
+  it('links the spreading to an exit of the pomace register still free', async () => {
+    const calls = server(routes())
+    wrap(<SpreadingTab user={office} />)
+    fireEvent.click(await screen.findByTestId('spreading-subtab-events'))
+    fireEvent.click(screen.getByTestId('spreading-event-new'))
+    const modal = await screen.findByTestId('spreading-event-modal')
+    expect(within(modal).queryByTestId('spreading-event-pomace-exit')).toBeNull() // the water's form
+    fireEvent.change(within(modal).getByTestId('spreading-event-material'), { target: { value: 'wet_pomace' } })
+    const exit = await within(modal).findByTestId('spreading-event-pomace-exit')
+    await waitFor(() => expect([...exit.querySelectorAll('option')].map((option) => option.value)).toEqual(['', '21']))
+    expect(exit).toHaveTextContent('300 kg · Reimpiego nell\'impresa')
+    expect(calls.some((call) => call.url.endsWith('/pomace/movements/?kind=exit&page_size=100'))).toBe(true)
+    expect(within(modal).queryByTestId('spreading-event-container')).toBeNull()
+    fireEvent.change(exit, { target: { value: '21' } })
+    fireEvent.change(within(modal).getByTestId('spreading-event-m3'), { target: { value: '5' } })
+    declare(modal)
+    fireEvent.click(within(modal).getByTestId('spreading-event-save'))
+    await waitFor(() => expect(posts(calls)).toHaveLength(1))
+    expect(posts(calls)[0].body).toMatchObject({ material: 'wet_pomace', m3: '5', pomace_movement_id: 21 })
+    expect(posts(calls)[0].body.container_id).toBeUndefined()
+  })
+
+  it('a water spreading says what no container means and sends no exit', async () => {
+    const calls = server(routes())
+    wrap(<SpreadingTab user={office} />)
+    fireEvent.click(await screen.findByTestId('spreading-subtab-events'))
+    fireEvent.click(screen.getByTestId('spreading-event-new'))
+    const modal = await screen.findByTestId('spreading-event-modal')
+    const choice = within(modal).getByTestId('spreading-event-container')
+    expect(choice.querySelector('option[value=""]')).toHaveTextContent('Nessun contenitore: non scarica le acque da una vasca')
+    fireEvent.change(choice, { target: { value: '' } })
+    fireEvent.change(within(modal).getByTestId('spreading-event-m3'), { target: { value: '5' } })
+    declare(modal)
+    fireEvent.click(within(modal).getByTestId('spreading-event-save'))
+    await waitFor(() => expect(posts(calls)).toHaveLength(1))
+    expect(posts(calls)[0].body).toMatchObject({ material: 'vegetation_water', m3: '5' })
+    expect(posts(calls)[0].body.container_id).toBeUndefined()
+    expect(posts(calls)[0].body.pomace_movement_id).toBeUndefined()
+    expect(calls.some((call) => call.path === '/pomace/movements/')).toBe(false)
+  })
+})

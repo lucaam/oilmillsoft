@@ -54,6 +54,8 @@ export const EXCLUSIONS = Object.freeze([
 ])
 // L. 574/1996 art. 5 c) and e): conditions of the day, declared at every spreading
 export const DECLARATIONS = Object.freeze(['declared_no_vegetable_crops', 'declared_soil_suitable'])
+// the exits a spreading of wet pomace may come from: to the mill's own plots, to a third party's
+export const SPREADING_EXIT_DESTINATIONS = Object.freeze(['own_reuse', 'spreading_third_party'])
 // the G5 and G9 exits whose DDT, without a counterparty, goes to the mill's own site
 export const OWN_SITE_DESTINATIONS = Object.freeze(['own_establishment', 'own_reuse'])
 // the warning a notice without its technical report is sent with, once confirmed (`acknowledge`)

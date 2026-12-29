@@ -242,7 +242,7 @@
       "invalid_quantity": "Invalid quantity.",
       "reason_required": "Give a reason of at least 10 characters.",
       "invalid_pomace_movement": "The pomace exit is not a spreading.",
-      "movement_in_event": "The pomace exit is in a recorded spreading: void the spreading before reversing it.",
+      "movement_in_event": "The pomace exit is in a recorded spreading: void that first.",
       "file_type_not_allowed": "File type not allowed: PDF, PNG, JPEG, ZIP, P7M, XML, CSV or TXT.",
       "file_content_mismatch": "The content of the file does not match its extension.",
       "declaration_required": "Declare the conditions of the day: no vegetable crop in place and the land not frozen, snow-covered, saturated or flooded (art. 5 c and e).",
@@ -254,7 +254,8 @@
       "invalid_reference": "Enter the number of the ordinance.",
       "own_partita_not_supported": "The pomace of an own-account partita stays with the mill.",
       "production_exists": "The milling already has its pomace.",
-      "production_empty": "The partita has no olives to compute the pomace from."
+      "production_empty": "The partita has no olives to compute the pomace from.",
+      "movement_reversed": "The pomace exit was reversed."
     },
     "water": {
       "load_failed": "Could not load the vegetation water.",
@@ -451,8 +452,8 @@
       "report_failed": "Could not attach the report.",
       "notice_auto": "Without a choice: the plot's sent notice for that material.",
       "notice_any": "Automatic",
-      "container_help": "The water leaves the container: its stock never goes below zero.",
-      "no_container": "No container",
+      "container_help": "The spreading draws the water from the chosen container; its stock never goes below zero.",
+      "no_container": "No container: no water is drawn from a tank",
       "plate": "Plate",
       "performer": "Performed by",
       "event_failed": "Could not record the spreading.",
@@ -490,7 +491,11 @@
       "revoke_title": "Revoke the ordinance",
       "revoke_failed": "Could not revoke the ordinance.",
       "revoked_toast": "Ordinance revoked",
-      "download_report": "Download the technical report"
+      "download_report": "Download the technical report",
+      "pomace_exit": "Pomace exit",
+      "pomace_exit_help": "The exit of the pomace register the spread pomace comes from.",
+      "pomace_exit_none": "None: not linked to the pomace register",
+      "pomace_exits_failed": "The pomace exits could not be read."
     },
     "policy": {
       "load_failed": "Could not load the rules.",

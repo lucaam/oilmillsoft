@@ -1,15 +1,15 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ActionIcon, Button, Checkbox, FileInput, Group, NativeSelect, Stack, Text, TextInput, Title } from '@mantine/core'
 import { IconPlus, IconTrash } from '@tabler/icons-react'
 import { ApiError, apiFetch } from '../../lib/api'
-import { millToday } from '../../lib/format'
+import { formatDateTime, formatKg, millToday } from '../../lib/format'
 import { CustomerPicker, DateField, DecimalInput, Notice } from '../../ui'
 import FormPanel from '../byproducts/FormPanel'
 import { newIdempotencyKey } from '../credits/creditsApi'
 import {
-  DECLARATIONS, EXCLUSIONS, MATERIALS, PROFESSIONALS, REPORT_MISSING, SPREADING, TENURES, cadastre, errorText, m3Text, parseHa, parseM3,
-  writeBody,
+  DECLARATIONS, EXCLUSIONS, MATERIALS, POMACE, PROFESSIONALS, REPORT_MISSING, SPREADING, SPREADING_EXIT_DESTINATIONS, TENURES, cadastre, errorText,
+  m3Text, parseHa, parseM3, writeBody,
 } from './pomaceApi'
 
 // The forms of the spreading tab: a plot (cadastre, hectares, holder, the exclusions of L. 574/1996
@@ -245,6 +245,9 @@ export function EventModal({ parcels, notices, containers, onClose, onSaved }) {
   const [transport, setTransport] = useState('')
   const [plate, setPlate] = useState('')
   const [performer, setPerformer] = useState('')
+  const [pomaceExits, setPomaceExits] = useState(null)
+  const [pomaceExitsError, setPomaceExitsError] = useState('')
+  const [pomaceExitId, setPomaceExitId] = useState('')
   // the conditions of the day (art. 5 c, e): never ticked in advance, asked again for each spreading
   const [declared, setDeclared] = useState(() => Object.fromEntries(DECLARATIONS.map((field) => [field, false])))
   const { busy, error, save, reset } = useSave(onSaved)
@@ -261,9 +264,23 @@ export function EventModal({ parcels, notices, containers, onClose, onSaved }) {
     reset()
     setDeclared((previous) => ({ ...previous, [field]: checked }))
   }
+  // wet pomace: the exits of the pomace register to its own plots or to a third party's, not
+  // reversed and in no other spreading, read when the material is chosen
+  useEffect(() => {
+    if (water || pomaceExits) return undefined
+    let alive = true
+    apiFetch(`${POMACE.movements}?kind=exit&page_size=100`)
+      .then((data) => {
+        if (!alive) return
+        setPomaceExits((data.results ?? []).filter((row) => SPREADING_EXIT_DESTINATIONS.includes(row.destination) && !row.reversed_by_id && !row.spreading_event_id))
+      })
+      .catch((err) => { if (alive) setPomaceExitsError(errorText(err, 'pomace.spreading.pomace_exits_failed')) })
+    return () => { alive = false }
+  }, [water, pomaceExits])
   const submit = () => save(SPREADING.events, 'POST', {
     parcel_id: Number(parcelId), material, m3: amount, spread_on: day, ...(chosenNotice ? { notice_id: Number(chosenNotice) } : {}),
-    ...(water && containerId ? { container_id: Number(containerId) } : {}), transport_document: transport.trim(), vehicle_plate: plate.trim(),
+    ...(water && containerId ? { container_id: Number(containerId) } : {}),
+    ...(!water && pomaceExitId ? { pomace_movement_id: Number(pomaceExitId) } : {}), transport_document: transport.trim(), vehicle_plate: plate.trim(),
     performed_by_text: performer.trim(), ...declared,
   }, 'pomace.spreading.event_failed')
   return (
@@ -289,6 +306,13 @@ export function EventModal({ parcels, notices, containers, onClose, onSaved }) {
             onChange={(event) => changed(setContainerId)(event.currentTarget.value)}
             data={[{ value: '', label: t('pomace.spreading.no_container') }, ...containers.map((row) => ({ value: String(row.id), label: `${row.code} · ${m3Text(row.stock_m3)}` }))]}
             data-test-subj="spreading-event-container" />
+        )}
+        {!water && (
+          <NativeSelect label={t('pomace.spreading.pomace_exit')} description={t('pomace.spreading.pomace_exit_help')} value={pomaceExitId}
+            error={pomaceExitsError || undefined} onChange={(event) => changed(setPomaceExitId)(event.currentTarget.value)}
+            data={[{ value: '', label: t('pomace.spreading.pomace_exit_none') }, ...(pomaceExits ?? []).map((row) => ({ value: String(row.id),
+              label: `${formatDateTime(row.occurred_at, { dateStyle: 'short' })} · ${formatKg(row.kg)} · ${t(`pomace.destinations.${row.destination}`)}` }))]}
+            data-test-subj="spreading-event-pomace-exit" />
         )}
         <Group grow align="flex-start" gap="sm">
           <TextInput label={t('pomace.water.transport_document')} maxLength={60} value={transport} onChange={(event) => changed(setTransport)(event.currentTarget.value)}
