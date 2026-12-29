@@ -773,6 +773,19 @@ def test_an_invoice_the_user_does_not_see_answers_as_one_that_does_not_exist(cli
     assert post(client, URL, {**body, "replaces_id": hidden.id}).status_code == 201
 
 
+def test_a_replacement_draft_keeps_the_customer_of_the_invoice_it_replaces(client, mill):
+    customer = h.company_customer()
+    first = _discarded(customer)
+    login(client, R.ROLE_OFFICE)
+    lines = [{"description": "Molitura corretta", "unit_price": "10.40", "vat_rate": "4.00"}]
+    created = post(client, URL, {"source": "free", "customer_id": customer.id, "lines": lines, "replaces_id": first.id}).json()
+    other = h.company_customer(vat_number="02468135799", full_name="Altro Cliente S.r.l.")
+    refused = patch(client, f"{URL}{created['id']}/", {"customer_id": other.id})
+    assert (refused.status_code, refused.json().get("code"), refused.json().get("field")) == (
+        400, "replaces_customer_mismatch", "customer_id")
+    assert EInvoice.objects.get(pk=created["id"]).customer_id == customer.id
+
+
 @pytest.mark.django_db(transaction=True)
 def test_two_drafts_made_together_never_replace_the_same_invoice(monkeypatch):
     from oilmill.services.einvoicing.common import EInvoiceError

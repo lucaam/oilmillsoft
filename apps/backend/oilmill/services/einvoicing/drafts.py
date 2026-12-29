@@ -1228,6 +1228,10 @@ def update(einvoice_id, data, *, actor):
                 customer = Customer.objects.filter(pk=parse_id(data.get("customer_id"), "customer_id")).first()
                 if customer is None:
                     raise EInvoiceError(400, "invalid_customer", "Cliente non trovato.", field="customer_id")
+                # the invoice it replaces stays the customer's: a draft for another customer is another draft
+                if einvoice.replaces_id and customer.id != einvoice.replaces.customer_id:
+                    raise EInvoiceError(400, "replaces_customer_mismatch", "La fattura da sostituire è di un altro cliente.",
+                                        field="customer_id")
                 einvoice.customer = customer
             if "prices_include_vat" in data:
                 if not isinstance(data.get("prices_include_vat"), bool):
