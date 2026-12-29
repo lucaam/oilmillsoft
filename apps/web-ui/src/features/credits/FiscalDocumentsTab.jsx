@@ -304,6 +304,15 @@ export default function FiscalDocumentsTab({ user }) {
       name: t('credits.fiscal.void'),
       available: (row) => !row.voided,
       render: (row) => {
+        // a counter sale's document is voided and returned at the counter, which takes its goods back
+        if (row.retail_sales_count > 0) {
+          return (
+            <Button variant="subtle" leftSection={<IconExternalLink size={16} />} title={t('credits.fiscal.counter_void_help')}
+              onClick={() => navigate(`/retail?tab=sales&date=${row.issued_on}`)} data-test-subj="fiscal-counter-void">
+              {t('credits.fiscal.counter_void')}
+            </Button>
+          )
+        }
         // an e-invoice is voided by its credit note (TD04), issued from the e-invoices
         if (row.source === 'sdi') {
           return (
