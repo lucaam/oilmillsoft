@@ -299,7 +299,7 @@ describe('RistorniTab', () => {
     ])
     wrap(<RistorniTab campaign={CAMPAIGN} />)
     fireEvent.click(await screen.findByTestId('cooperative-ristorno-approve-3'))
-    expect(await screen.findByText('Ritenuta di 12.50 € da versare entro il 16/04/2027 (TUIR art. 266).')).toBeInTheDocument()
+    expect(await screen.findByText('Ritenuta di 12,50 € da versare entro il 16/04/2027 (TUIR art. 266).')).toBeInTheDocument()
     expect(await screen.findByTestId('cooperative-ristorno-withholding-3')).toHaveTextContent(/^Ritenuta da versare: 12,50\s€ entro il 16\/04\/2027\.$/)
     const source = screen.getByTestId('cooperative-ristorno-reference-3')
     expect(source).toHaveTextContent('Aliquota 12,50% dal 01/01/2027: TUIR art. 266')
