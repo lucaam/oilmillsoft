@@ -291,7 +291,7 @@ export default function TicketCard({
     // the partita a notification points to, for a few seconds
     'data-highlighted': highlighted ? 'true' : undefined,
     withBorder: true,
-    bg: highlighted ? 'var(--mantine-primary-color-light)' : (sync?.state === 'pending' ? 'var(--mantine-color-default-hover)' : undefined),
+    bg: highlighted ? 'var(--app-selection)' : (sync?.state === 'pending' ? 'var(--mantine-color-default-hover)' : undefined),
   }
   const footer = (slots || menu) && (
     <>

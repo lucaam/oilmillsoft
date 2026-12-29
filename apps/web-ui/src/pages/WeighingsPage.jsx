@@ -62,7 +62,7 @@ import {
 const kg = (value) => (value === null || value === undefined || value === '' ? '—' : formatWeight(value))
 const SOURCES = ['manual', 'scale', 'forklift', 'import']
 // the row a notification points at
-const HIGHLIGHT = { background: 'var(--mantine-primary-color-light)' }
+const HIGHLIGHT = { background: 'var(--app-selection)' }
 
 // The customer of a row: number and name (masked when the data come from the device's cache),
 // the weighing's number, and the customer's credit and compliance badges.

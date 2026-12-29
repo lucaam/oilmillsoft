@@ -193,7 +193,7 @@ export default function SianSubmissionsTab({ user, focusId, onShowLines, refresh
         pagination={{ total: data?.count ?? 0, pageIndex: page, pageSize, onChange: (next) => { setPage(next.pageIndex); setPageSize(next.pageSize) } }}
         rowProps={(submission) => ({
           'data-test-subj': `sian-submission-row-${submission.id}`,
-          ...(focusId === submission.id ? { bg: 'var(--mantine-primary-color-light)' } : {}),
+          ...(focusId === submission.id ? { bg: 'var(--app-selection)' } : {}),
         })}
         noItemsMessage={error ? t('sian.submissions.load_failed') : t('sian.submissions.none')}
         data-test-subj="sian-submissions-table"
