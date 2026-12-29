@@ -130,7 +130,12 @@
       "capacity_full_hint": "Queued batches can start when a milling ends.",
       "attached_one": "Weighing added to batch #{{number}}",
       "attached_other": "{{count}} weighings added to batch #{{number}}",
-      "oil_warnings": "Oil of batch #{{number}} saved, with warnings"
+      "oil_warnings": "Oil of batch #{{number}} saved, with warnings",
+      "line_title": "Which line does batch #{{number}} go on?",
+      "line_label": "Line",
+      "line_booking": "The one of the booking",
+      "line_none": "Not stated",
+      "on_line": "line {{line}}"
     },
     "advance": "Advance milling",
     "advance_none": "No next queued ticket found.",

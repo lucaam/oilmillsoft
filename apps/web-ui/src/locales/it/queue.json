@@ -130,7 +130,12 @@
       "capacity_full_hint": "Le partite in coda possono partire quando finisce una molitura.",
       "attached_one": "Pesata aggiunta alla partita #{{number}}",
       "attached_other": "{{count}} pesate aggiunte alla partita #{{number}}",
-      "oil_warnings": "Olio della partita #{{number}} salvato, con avvisi"
+      "oil_warnings": "Olio della partita #{{number}} salvato, con avvisi",
+      "line_title": "Su quale linea va la partita #{{number}}?",
+      "line_label": "Linea",
+      "line_booking": "Quella della prenotazione",
+      "line_none": "Non indicata",
+      "on_line": "linea {{line}}"
     },
     "advance": "Avanza molitura",
     "advance_none": "Nessun ticket successivo in coda.",

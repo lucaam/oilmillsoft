@@ -103,6 +103,11 @@ describe('TicketCard of a partita on the board', () => {
     expect(screen.getByTestId('queue-action-completed')).toHaveTextContent('Completa…')
   })
 
+  it('names the line that mills the partita, when the batch has one', () => {
+    renderCard({ ticket: base('milling', { batch: { id: 33, started_at: '2026-11-13T09:00:00+01:00', line: { id: 2, code: 'L2', name: 'Linea 2' } } }), avgMillingMinutes: '50.00', now: NOW })
+    expect(screen.getByTestId('queue-card-details')).toHaveTextContent('333,5 kg · linea L2 · da 30 min')
+  })
+
   it('asks to resolve a conflict instead of moving the partita', () => {
     const onAction = vi.fn()
     const ticket = base('queued', { sync: { state: 'conflict', opId: 'op-2', item: { id: 'op-2', type: 'queue.set_status' } } })

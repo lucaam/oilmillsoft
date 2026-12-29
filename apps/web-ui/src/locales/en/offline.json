@@ -192,7 +192,8 @@
       "partita_other_campaign": "The weighings belong to another campaign: queue them in a new batch.",
       "no_weighings": "No validated weighing of the customer in the chosen period.",
       "source_not_allowed": "This weighing source is not allowed for the device or the user.",
-      "source_ref_required": "Every weighing of a device needs its own reference."
+      "source_ref_required": "Every weighing of a device needs its own reference.",
+      "invalid_line": "The chosen line does not exist or is no longer active: choose another one."
     },
     "errors": {
       "uncertain": "no answer in time: the operation may have been applied, check before trying again",

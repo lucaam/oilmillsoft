@@ -103,6 +103,8 @@ let batchAnswers
 let suggestions
 let weighingRows
 let writes
+// the active processing lines (GET /processing-lines/?active=true)
+let lines
 const reply = (body, status = 200) => ({ ok: status < 400, status, headers: new Headers(), json: async () => body })
 
 beforeEach(() => {
@@ -125,6 +127,7 @@ beforeEach(() => {
   suggestions = []
   weighingRows = {}
   writes = []
+  lines = []
   clearToasts()
   notification.focusTarget = null
   // a stable function, as the provider's useCallback
@@ -171,6 +174,7 @@ beforeEach(() => {
     if (url.includes('scope=active')) return failQueue ? reply({ detail: 'down' }, 500) : reply(tickets)
     if (url.includes('scope=archived')) return reply(archived)
     if (url.includes('/suggestions/')) return reply(suggestions)
+    if (url.includes('/processing-lines/?active=true')) return reply(lines)
     if (url.includes('/transitions/')) return reply({ transitions: TRANSITIONS, removable: ['registered', 'accepted', 'queued'] })
     if (url.includes('/operations/insights/') && failInsights) return reply({ detail: 'down' }, 500)
     if (url.includes('/operations/insights/')) {
@@ -346,6 +350,100 @@ describe('QueuePage board', () => {
     expect(row).toHaveTextContent('#5')
     expect(row).toHaveTextContent('C0001')
     expect(screen.queryByTestId('queue-board')).toBeNull()
+  })
+})
+
+describe('QueuePage and the milling lines', () => {
+  const TWO_LINES = [
+    { id: 1, code: 'L1', name: 'Linea 1', is_active: true },
+    { id: 2, code: 'L2', name: 'Linea sinistra', is_active: true },
+  ]
+  const linesRead = () => waitFor(() => expect(fetch.mock.calls.some(([url]) => String(url).includes('/processing-lines/?active=true'))).toBe(true))
+
+  it('with more than one active line asks the line of a start and sends it with the start', async () => {
+    lines = TWO_LINES
+    const { card } = await renderQueue()
+    await linesRead()
+    fireEvent.click(within(card('C0022')).getByTestId('queue-action-milling'))
+    const dialog = await screen.findByTestId('queue-line-dialog')
+    expect(dialog).toHaveTextContent('Su quale linea va la partita #8?')
+    expect(within(dialog).getByTestId('queue-line-option-2')).toHaveTextContent('L2 · Linea sinistra')
+    expect(within(dialog).getByTestId('queue-line-confirm')).toBeDisabled()
+    expect(statusRequests).toHaveLength(0)
+
+    fireEvent.click(within(within(dialog).getByTestId('queue-line-option-2')).getByRole('radio'))
+    fireEvent.click(within(dialog).getByTestId('queue-line-confirm'))
+    await waitFor(() => expect(statusRequests).toHaveLength(1))
+    expect(statusRequests[0].body).toMatchObject({ status: 'milling', expect_status: 'queued', line_id: 2 })
+    expect(millingStart.beforeStart).toHaveBeenCalled()
+  })
+
+  it('starts without a line when the operator leaves it unstated', async () => {
+    lines = TWO_LINES
+    const { card } = await renderQueue()
+    await linesRead()
+    fireEvent.click(within(card('C0022')).getByTestId('queue-action-milling'))
+    const dialog = await screen.findByTestId('queue-line-dialog')
+    fireEvent.click(within(within(dialog).getByTestId('queue-line-option-default')).getByRole('radio'))
+    fireEvent.click(within(dialog).getByTestId('queue-line-confirm'))
+    await waitFor(() => expect(statusRequests).toHaveLength(1))
+    expect(statusRequests[0].body).not.toHaveProperty('line_id')
+  })
+
+  it('proposes the line of the booking for a partita that comes from one', async () => {
+    lines = TWO_LINES
+    tickets = tickets.map((item) => (item.id === 12 ? { ...item, booking: { id: 5, code: 'PR-5', slot_starts_at: '2026-11-13T10:00:00+01:00' } } : item))
+    const { card } = await renderQueue()
+    await linesRead()
+    fireEvent.click(within(card('C0022')).getByTestId('queue-action-milling'))
+    const dialog = await screen.findByTestId('queue-line-dialog')
+    expect(within(within(dialog).getByTestId('queue-line-option-default')).getByRole('radio')).toBeChecked()
+    expect(within(dialog).getByTestId('queue-line-option-default')).toHaveTextContent('Quella della prenotazione')
+  })
+
+  it('keeps the chosen line when the start goes again after a refusal of the guard', async () => {
+    lines = TWO_LINES
+    statusAnswers = [{ status: 409, body: { detail: 'Fascicolo richiesto.', code: 'fascicolo_required', overridable: true } }]
+    millingStart.onStartRefused.mockResolvedValue({ retry: true, body: { override_reason: 'fascicolo in consegna domani' } })
+    const { card } = await renderQueue()
+    await linesRead()
+    fireEvent.click(within(card('C0022')).getByTestId('queue-action-milling'))
+    const dialog = await screen.findByTestId('queue-line-dialog')
+    fireEvent.click(within(within(dialog).getByTestId('queue-line-option-1')).getByRole('radio'))
+    fireEvent.click(within(dialog).getByTestId('queue-line-confirm'))
+    await waitFor(() => expect(statusRequests).toHaveLength(2))
+    expect(statusRequests[0].body).toMatchObject({ line_id: 1 })
+    expect(statusRequests[1].body).toMatchObject({ line_id: 1, override_reason: 'fascicolo in consegna domani' })
+  })
+
+  it('keeps the partita queued when the operator closes the question', async () => {
+    lines = TWO_LINES
+    const { card } = await renderQueue()
+    await linesRead()
+    fireEvent.click(within(card('C0022')).getByTestId('queue-action-milling'))
+    fireEvent.click(within(await screen.findByTestId('queue-line-dialog')).getByTestId('queue-line-cancel'))
+    await waitFor(() => expect(screen.queryByTestId('queue-line-dialog')).toBeNull())
+    expect(statusRequests).toHaveLength(0)
+    expect(millingStart.beforeStart).not.toHaveBeenCalled()
+    await waitFor(() => expect(within(card('C0022')).getByTestId('queue-action-milling')).toBeEnabled())
+  })
+
+  it('asks nothing with a single active line', async () => {
+    lines = TWO_LINES.slice(0, 1)
+    const { card } = await renderQueue()
+    await linesRead()
+    fireEvent.click(within(card('C0022')).getByTestId('queue-action-milling'))
+    await waitFor(() => expect(statusRequests).toHaveLength(1))
+    expect(statusRequests[0].body).not.toHaveProperty('line_id')
+    expect(screen.queryByTestId('queue-line-dialog')).toBeNull()
+  })
+
+  it('reads no lines for the tablet', async () => {
+    lines = TWO_LINES
+    const { card } = await renderQueue({ id: 7, role: 'tablet', username: 'e2e.tablet' })
+    fireEvent.click(within(card('C0022')).getByTestId('queue-action-milling'))
+    await waitFor(() => expect(statusRequests).toHaveLength(1))
+    expect(fetch.mock.calls.some(([url]) => String(url).includes('/processing-lines/'))).toBe(false)
   })
 })
 

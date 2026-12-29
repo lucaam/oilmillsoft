@@ -182,3 +182,21 @@ export default function useQueueData({ user }) {
     reload,
   }
 }
+
+// The active processing lines a milling start may name, for who reads them (the office); [] for
+// the others or when they cannot be read: the start then names no line, as with a single one.
+export function useMillingLines(user) {
+  const allowed = can(user, 'quality.read')
+  const [lines, setLines] = useState(NO_ITEMS)
+  useEffect(() => {
+    if (!allowed) return undefined
+    const controller = new AbortController()
+    apiFetch('/processing-lines/?active=true', { signal: controller.signal })
+      .then((data) => setLines(listOf(data)))
+      .catch((error) => {
+        if (error?.name !== 'AbortError') console.warn('processing lines not read', error)
+      })
+    return () => controller.abort()
+  }, [allowed])
+  return lines
+}

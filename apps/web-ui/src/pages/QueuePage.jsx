@@ -25,7 +25,8 @@ import CompleteDialog from './queue/CompleteDialog'
 import PartitaWeighingsModal from './queue/PartitaWeighingsModal'
 import QueueArchive from './queue/QueueArchive'
 import QueueBoard from './queue/QueueBoard'
-import useQueueData from './queue/useQueueData'
+import LineDialog from './queue/LineDialog'
+import useQueueData, { useMillingLines } from './queue/useQueueData'
 import { LANES, advancePreview, capacityOf, dueState, groupByLane, isDecimalText, matchesSearch, suggestionKey } from './queue/queueModel'
 
 // Device keys of the old page: the per-device archive (the server's archive replaced it) and the
@@ -142,6 +143,8 @@ export default function QueuePage({ user }) {
   // does not show the outbox's failed operation behind the guard's question (TicketCard
   // handledRefusal), until the outbox list no longer has it (submit removed it already)
   const [startRefusal, setStartRefusal] = useState(null)
+  const millingLines = useMillingLines(user)
+  const [lineChoice, setLineChoice] = useState(null) // { ticket, resolve }
 
   useEffect(() => {
     try {
@@ -266,14 +269,24 @@ export default function QueuePage({ user }) {
     return result
   }
 
+  // with more than one active line the start names its line (never required): null when the
+  // operator gives up, else { line_id } or {} for the default
+  const askLine = (ticket) => new Promise((resolve) => setLineChoice({ ticket, resolve }))
+  const closeLineChoice = (answer) => {
+    lineChoice?.resolve(answer)
+    setLineChoice(null)
+  }
+
   const move = (ticket, status) => runOnCard(ticket, async () => {
     try {
       if (status === 'milling') {
+        const line = ticket.status === 'queued' && millingLines.length > 1 ? await askLine(ticket) : {}
+        if (!line) return null
         // a customer without a fascicolo may need a reason: the guard asks before, and again when
         // the server refuses; the partita stays queued when the operator gives up
         const { proceed, body } = await askGuard(millingStartGuard.beforeStart, ticket)
         if (!proceed) return null
-        let extra = body
+        let extra = { ...line, ...(body || {}) }
         // the page handles the refusals: the card does not show them as the outbox's
         setStartRefusal({ id: ticket.id, active: true })
         try {
@@ -295,7 +308,7 @@ export default function QueuePage({ user }) {
               const answer = await askAfterRefusal(millingStartGuard.onStartRefused, ticket, err.data)
               if (!answer) throw err
               if (!answer.retry) return null
-              extra = { ...(body || {}), ...(answer.body || {}) }
+              extra = { ...line, ...(body || {}), ...(answer.body || {}) }
             }
           }
         } finally {
@@ -746,6 +759,14 @@ export default function QueuePage({ user }) {
         />
       )}
       {weighingsOf && <PartitaWeighingsModal ticket={weighingsOf} onClose={() => setWeighingsOf(null)} />}
+      {lineChoice && (
+        <LineDialog
+          ticket={lineChoice.ticket}
+          lines={millingLines}
+          onConfirm={(lineId) => closeLineChoice(lineId ? { line_id: lineId } : {})}
+          onClose={() => closeLineChoice(null)}
+        />
+      )}
       {correction && data.tickets.some((item) => item.id === correction.ticketId) && (
         <OilCorrectionFlyout
           ticket={data.tickets.find((item) => item.id === correction.ticketId)}
