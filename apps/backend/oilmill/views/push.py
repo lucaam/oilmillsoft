@@ -6,17 +6,20 @@ Paths relative to /api/v1/ (included by config/urls.py before the router). Permi
 
 - ``GET notifications/push/`` (every role) -> ``{public_key, enabled, push_events}``: ``enabled``
   false, ``public_key`` empty and ``push_events`` empty without both VAPID keys, with the outbound
-  switch off or for a role that receives no push (viewer); ``push_events`` lists the events the
-  server may push to this user (``push_notifications.push_state``).
+  switch or the administrator's general switch (``AdminPolicy.push_enabled``) off, or for a role
+  that receives no push (viewer); ``push_events`` lists the events the server may push to this
+  user (``push_notifications.push_state``).
 - ``POST notifications/push/`` (``notifications.push``) ``{subscription: {endpoint, keys: {p256dh, auth}}}``
   -> ``{subscribed: true}``: upsert by the endpoint normalized, the row passes to the current user;
   another user's row only with the same keys, else 409 ``push_subscription_conflict``; at most 10
-  per user, the least recent replaced. 400 ``push_subscription_invalid`` or
+  per user, the least recent replaced. Accepted also while the server does not push (no keys, a
+  switch off): the row waits for the push to be on again. 400 ``push_subscription_invalid`` or
   ``push_endpoint_not_allowed``, 429 ``throttled`` (scope ``push_subscribe``).
 - ``DELETE notifications/push/`` (every role) ``{endpoint}`` -> 204: the user's row of that endpoint.
 - ``POST notifications/push/test/`` (``notifications.push``) ``{endpoint?}`` -> ``{sent, failed}``: the
   test push to the user's 5 most recent devices (only ``endpoint``'s when given), sent from the request. 409
-  ``push_not_configured``, 404 ``push_no_subscription``, 429 ``throttled`` (scope ``push_test``).
+  ``push_not_configured`` while the server does not push (``push_notifications.push_active``), 404
+  ``push_no_subscription``, 429 ``throttled`` (scope ``push_test``).
 """
 
 from django.urls import path

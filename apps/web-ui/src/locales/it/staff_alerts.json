@@ -8,6 +8,8 @@
     "interval_invalid": "Un numero intero di giorni tra {{min}} e {{max}}.",
     "consent_label": "Richiedi il consenso del cliente per i riepiloghi di pagamento",
     "consent_help": "Acceso: i riepiloghi partono solo sui canali con il consenso del cliente.",
+    "push_enabled_label": "Notifiche push",
+    "push_enabled_help": "Spente: nessun dispositivo riceve notifiche push.",
     "push_label": "Notifiche push degli eventi dell'ufficio",
     "push_help": "Solo a chi ha scelto l'evento, con un testo generico senza nomi né importi.",
     "digest_label": "Riepilogo del mattino (7:30)",
