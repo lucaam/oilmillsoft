@@ -222,7 +222,8 @@ sezione **Notifiche**.
 avvisi via SMS o il cellulare: registrali nella scheda del cliente.
 
 **"Canale non abilitato in Amministrazione".** Il canale è spento o senza server di posta o
-servizio SMS. Lo abilita un superuser in [Configurazione](/manuale/amministrazione/configurazione/).
+servizio SMS. Lo abilita un superuser in [Configurazione](/manuale/amministrazione/configurazione/):
+il messaggio dice «Amministrazione», ma la voce di menu è **Configurazione**.
 
 **"Nessun template attivo per questo canale".** Manca il modello attivo in italiano per quel
 messaggio e canale. Lo attiva un amministratore in [Modelli di notifica](/manuale/amministrazione/modelli-di-notifica/).
