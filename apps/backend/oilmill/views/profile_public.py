@@ -34,7 +34,6 @@ from ..services.insights import build_operations_insights
 from ..services.partita import is_third_party
 from ..throttling import PublicUnlockRateThrottle
 from .common import (
-    _get_default_preferences_for_role,
     _get_or_create_profile,
     _parse_bool,
     _record_audit_event,
@@ -76,11 +75,8 @@ def current_user(request):
         serializer = UserProfileSerializer(profile)
         return Response(serializer.data)
 
-    # Ensure notification preferences exist for older profiles
-    if not profile.notification_preferences:
-        profile.notification_preferences = _get_default_preferences_for_role(profile.role)
-        profile.save(update_fields=["notification_preferences", "updated_at"])
-
+    # a read never writes: an empty list is the user's "every notification off", and a new profile
+    # already got its role's defaults where it was created
     serializer = UserProfileSerializer(profile)
     return Response(serializer.data)
 
