@@ -521,7 +521,14 @@
       "member_delivery_source_commitment": "From the member's commitment of the campaign.",
       "member_delivery_source_policy": "From the cooperative's rule: it changes the SIAN code.",
       "member_delivery_inactive": "The member is not active on the weighing's day.",
-      "member_account_help": "For a member, third party saved before the validation makes the delivery a service."
+      "member_account_help": "For a member, third party saved before the validation makes the delivery a service.",
+      "member_delivery": "Member's delivery",
+      "member_delivery_help": "Chosen for this weighing, before the validation: the account follows.",
+      "member_delivery_mode_contribution": "Contribution",
+      "member_delivery_mode_service": "Service",
+      "delivery_saved_contribution": "Weighing #{{id}}: a contribution to the cooperative",
+      "delivery_saved_service": "Weighing #{{id}}: a third-party service",
+      "delivery_failed": "The member's delivery was not saved."
     },
     "policy": {
       "title": "Own account",
