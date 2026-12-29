@@ -3935,15 +3935,14 @@ class ReconciliationItem(models.Model):
         return f"{self.code} {self.subject_key} ({self.status})"
 
 
-# --- wave F, ADM-3: bottling on request, lots and delivery notes (§8.2, migration 0079) ---------
+# --- Bottling on request, lots, labels and delivery notes -----------------------------------------
 
 
 class PackagingFormat(models.Model):
-    """A packaging format of the catalogue (ADM-3): a can, a bottle... of ``capacity_liters``.
-    It is "packaged" (guida v6 §7.5) up to ``AdminPolicy.packaged_max_liters``, or up to
-    ``packaged_max_liters_catering`` with ``for_catering`` (services.bottling). A format in use is
-    deactivated, never deleted (PROTECT from the lines). ``price_list_item_code`` only suggests
-    the F3 item of a manual charge. Seeded by migration 0080."""
+    """A packaging format of the catalogue (a can, a bottle...) of ``capacity_liters``. It is
+    "packaged" (guida v6 §7.5) up to ``AdminPolicy.packaged_max_liters``, or up to
+    ``packaged_max_liters_catering`` with ``for_catering``. A format in use is deactivated, never
+    deleted (PROTECT). ``price_list_item_code`` only suggests the item of a manual charge."""
 
     KIND_CAN = "can"
     KIND_BOTTLE = "bottle"
@@ -3959,13 +3958,12 @@ class PackagingFormat(models.Model):
     is_active = models.BooleanField(default=True, db_default=True)
     price_list_item_code = models.CharField(max_length=32, blank=True, default="", db_default="")
     position = models.PositiveSmallIntegerField(default=0, db_default=0)
-    # wave H (WH-E, docs/specs/parere-ondata-h.md §4.2 point 9): a catering format at the table needs a
-    # closure that shows its opening and prevents the refill (L. 9/2013 art. 7 c. 2): without it the
-    # labels warn ``catering_closure_missing``
+    # L. 9/2013 art. 7 c. 2: a catering format at the table needs a closure that shows its opening
+    # and prevents the refill (without it the labels warn)
     anti_refill_closure = models.BooleanField(default=False, db_default=False)
     # the environmental label of the package per component (D.Lgs. 152/2006 art. 219 c. 5), entered by
     # the user: ``[{"component": "bottle", "material_code": "GL 70", "disposal": "Raccolta vetro"}]``
-    # (the codes of decision 97/129/CE, never seeded); empty: the warning ``environmental_label_missing``
+    # (the codes of decision 97/129/CE, never seeded); empty: a warning
     environmental_label = models.JSONField(default=list, db_default=[], blank=True)
 
     class Meta:
@@ -3979,12 +3977,9 @@ class PackagingFormat(models.Model):
 
 
 class ProductArticle(models.Model):
-    """A finished product of the mill (wave H, H0-10; docs/specs/parere-ondata-h.md §4.2 point 1): a
-    sales name in a packaging format, of one category. The base schema only: WH-E adds the fields of
-    the label (sales denomination, brand, EAN, texts, the food business operator, the nutrition
-    declaration, the environmental label), WH-R and WH-E sell it (``PriceListItem.product_article``).
-    ``category`` is a packageable code of ``oilmill.oil_categories`` (``evo`` or ``virgin``: never
-    the lampante, ``category_not_packageable``). Deactivated, never deleted once used (PROTECT)."""
+    """A finished product of the mill: a sales name in a packaging format, of one packageable
+    category (``evo`` or ``virgin``, never the lampante), with the data of its label (services.labels).
+    Deactivated, never deleted once used (PROTECT)."""
 
     code = models.CharField(max_length=32, unique=True)
     name = models.CharField(max_length=120)
@@ -3994,7 +3989,7 @@ class ProductArticle(models.Model):
     is_active = models.BooleanField(default=True, db_default=True)
     created_at = models.DateTimeField(default=timezone.now, db_default=Now())
 
-    # --- wave H, WH-E (§4.2 point 1): the label of the article (services.labels) ---
+    # --- the label of the article ---
     # who answers for the food (Reg. UE 1169/2011 art. 8, not reread): the mill, the customer whose
     # lot it is, or "Confezionato da <mill> per <customer>" (to be verified)
     FBO_MILL = "mill"
@@ -4013,15 +4008,15 @@ class ProductArticle(models.Model):
     ean = models.CharField(max_length=14, blank=True, default="", db_default="")  # GTIN-8/12/13/14, optional
     storage_text = models.CharField(max_length=300, blank=True, default="", db_default="")  # conditions of storage
     fbo_mode = models.CharField(max_length=12, choices=FBO_CHOICES, default=FBO_MILL, db_default=FBO_MILL)
-    # the optional statements: each one blocks a print whose lot does not support it (§4.2 point 4)
+    # the optional statements: each one blocks a print whose lot does not support it
     claim_cold = models.BooleanField(default=False, db_default=False)  # "estratto"/"prima spremitura a freddo"
     claim_vintage = models.BooleanField(default=False, db_default=False)  # the harvest campaign as a claim
     claim_acidity = models.BooleanField(default=False, db_default=False)  # acidity with peroxides, waxes, UV
     organoleptic_terms = models.CharField(max_length=300, blank=True, default="", db_default="")
     claim_organic = models.BooleanField(default=False, db_default=False)  # the EU organic logo
     organic_control_code = models.CharField(max_length=40, blank=True, default="", db_default="")  # e.g. IT-BIO-009
-    # domain fix of wave H (A-4): the file of the EU organic logo the label prints (Reg. UE 2018/848 art. 32
-    # par. 1 lett. b, art. 33), in the protected archive (``label_asset``): required with ``claim_organic``
+    # the file of the EU organic logo the label prints (Reg. UE 2018/848 art. 32 par. 1 lett. b, art.
+    # 33), in the protected archive: required with ``claim_organic``
     organic_logo = models.ForeignKey("ProtectedFile", on_delete=models.PROTECT, null=True, blank=True, related_name="+")
     claim_dop = models.BooleanField(default=False, db_default=False)  # the DOP/IGP denomination of a certified lot
     nutrition_basis = models.CharField(max_length=20, choices=NUTRITION_CHOICES, blank=True, default="", db_default="")
@@ -4049,9 +4044,9 @@ class ProductArticle(models.Model):
 
 
 class BottlingOrder(models.Model):
-    """A customer's request to bottle oil of their stock (ADM-3, §8.3): formats × quantities. It
-    closes when every lot not reversed has a zero balance (services.bottling); ``campaign`` is the
-    campaign of the request's local date."""
+    """A customer's request to bottle oil of their stock: formats × quantities. It closes when
+    every lot not reversed has a zero balance (services.bottling); ``campaign`` is the campaign of
+    the request's local date."""
 
     STATUS_OPEN = "open"
     STATUS_CLOSED = "closed"
@@ -4094,19 +4089,13 @@ class BottlingOrderLine(models.Model):
 
 
 class BottlingRun(models.Model):
-    """A bottling run (ADM-3, §8.3): one lot, one TL at the SIAN. One owner, one tank, one day:
-    a lot is never shared (D.Lgs. 231/2017 art. 17). ``bulk_kg`` is the bulk oil measured out of
-    the tank (its ``bottling_unload`` movement, ``tank_movement``); ``liters_obtained`` is Σ units ×
-    capacity of the lines, never kg / density; ``density_implied`` = bulk_kg / liters_obtained.
-    The lot number comes from ``numbering.allocate("lot:<yy>")`` and is never reused, also after
-    a reversal. Provenance (``is_organic``, ``certification``, ``certification_name``) from the
-    tank; ``category`` is a code of ``oilmill.oil_categories`` (``evo`` or ``virgin``, ``pending``
-    with a confirmation). A TL1 lot (``labelled`` False) is labelled later (``labelled_at``: the
-    TL2); a DOP/IGP lot is never a TL1 (guida v6 p. 105)."""
+    """A bottling run: one lot, one TL at the SIAN. One owner, one tank, one day: a lot is never
+    shared (D.Lgs. 231/2017 art. 17). ``liters_obtained`` is Σ units × capacity of the lines, never
+    kg / density. The lot number is never reused, also after a reversal. A TL1 lot (``labelled``
+    False) is labelled later (the TL2); a DOP/IGP lot is never a TL1 (guida v6 p. 105)."""
 
-    # wave H (H0-11): a lot of the mill (its own oil, conto proprio) has no owner and no request
-    # (``bottling_run_owner_order``): its SIAN line is L or L1 under the same key ``run:<id>``, and L2
-    # for ``run:<id>:TL2`` (guida v6 §8.11.6); a customer's lot has both, as before
+    # a lot of the mill (its own oil) has no owner and no request: SIAN L or L1, then L2 (guida v6
+    # §8.11.6)
     order = models.ForeignKey(BottlingOrder, on_delete=models.PROTECT, null=True, blank=True, related_name="runs")
     owner = models.ForeignKey(Customer, on_delete=models.PROTECT, null=True, blank=True, related_name="bottling_runs")
     tank = models.ForeignKey(StorageTank, on_delete=models.PROTECT, related_name="bottling_runs")
@@ -4134,13 +4123,12 @@ class BottlingRun(models.Model):
     best_before = models.DateField(null=True, blank=True)  # the minimum durability date (TMC)
     harvest_campaign = models.CharField(max_length=9, blank=True, default="", db_default="")  # e.g. "2026/2027"
     origin_code = models.CharField(max_length=2, blank=True, default="", db_default="")  # SIAN origin macro-area
-    # wave H (WH-E, §4.2 point 2): the "a freddo" of the oil bottled, the tank's before the unload
-    # (services.quality_cold.run_cold), frozen with the lot: the only ground of the label's statements
-    # "estratto a freddo" and "prima spremitura a freddo" (Reg. UE 2022/2104 art. 10 lett. a, b)
+    # the "a freddo" of the oil bottled, frozen with the lot: the only ground of the label's
+    # statements "estratto a freddo" and "prima spremitura a freddo" (Reg. UE 2022/2104 art. 10 lett. a, b)
     cold_extraction = models.BooleanField(default=False, db_default=False)
     first_cold_pressing = models.BooleanField(default=False, db_default=False)
-    # domain fix of wave H (A-5): the maximum values foreseen at the TMC that a label declaring the acidity
-    # prints, entered by the user (Reg. UE 2022/2104 art. 10 lett. d): never below the analysis of the lot
+    # the maximum values foreseen at the TMC that a label declaring the acidity prints (Reg. UE
+    # 2022/2104 art. 10 lett. d), entered by the user: never below the analysis of the lot
     tmc_max_acidity = models.DecimalField(max_digits=5, decimal_places=2, null=True, blank=True)  # % oleic acid
     tmc_max_peroxides = models.DecimalField(max_digits=5, decimal_places=1, null=True, blank=True)  # meq O2/kg
     tmc_max_waxes = models.DecimalField(max_digits=6, decimal_places=0, null=True, blank=True)  # mg/kg
@@ -4162,7 +4150,7 @@ class BottlingRun(models.Model):
             # the TL2 labels a TL1 lot only
             models.CheckConstraint(condition=models.Q(labelled_at__isnull=True) | models.Q(labelled=False),
                                    name="bottling_run_tl2_of_tl1"),
-            # wave H (H0-11): owner null ⇔ a lot of the mill, which comes from no customer's request
+            # owner null ⇔ a lot of the mill, which comes from no customer's request
             models.CheckConstraint(
                 condition=models.Q(owner__isnull=True, order__isnull=True) | models.Q(owner__isnull=False, order__isnull=False),
                 name="bottling_run_owner_order",
@@ -4174,7 +4162,7 @@ class BottlingRun(models.Model):
 
     @property
     def is_mill_lot(self) -> bool:
-        """A lot of the mill's own oil (H0-11): no owner."""
+        """A lot of the mill's own oil: no owner."""
         return self.owner_id is None
 
 
@@ -4195,33 +4183,22 @@ class BottlingRunLine(models.Model):
 
 
 class FinishedGoodsMovement(models.Model):
-    """A movement of the finished product of a lot, per format and in units (wave H, H0-11;
-    docs/specs/parere-ondata-h.md §4.2 point 8): the stock of the packaged oil of the mill, read and
-    written by ``services.finished_goods`` (WH-E; WH-R sells from it). The schema only. Immutable:
-    a mistake is reversed (``reversal`` with ``reverses``), never edited or deleted.
+    """A movement of the finished product of a lot, per format and in units: the stock of the
+    packaged oil, written by ``services.finished_goods``. Immutable: a mistake is reversed
+    (``reversal`` with ``reverses``). ``liters`` = units × the format's capacity. The stock of a
+    (lot, format) never goes below zero under the lot's lock. No personal data."""
 
-    - ``production`` (in): the units of a lot of the mill (L or L1);
-    - out: ``wholesale`` (S1/S2/S3 in litres with the lot, with a DDT ``product_sale``), ``gift``
-      (S6), ``shop_transfer`` (S9), ``retail_sale`` (WH-R), ``emptying`` (X: the litres back to a tank
-      as bulk), ``breakage`` (no code yet: ``needs_code``, F-ICQRF-3);
-    - ``return`` (in): packaged oil given back (C8), in ``quarantine`` until restocked;
-    - ``reversal``: the opposite of the movement it ``reverses``.
-
-    ``liters`` = units × the format's capacity (2 decimals). The stock of a (lot, format) never goes
-    below zero under the lot's lock (``lot_stock_negative``). WH-R adds the link to its counter sale
-    (``retail_sale``, a nullable FK of migration 0129+). No personal data."""
-
-    KIND_PRODUCTION = "production"
-    KIND_WHOLESALE = "wholesale"
-    KIND_GIFT = "gift"
-    KIND_SHOP_TRANSFER = "shop_transfer"
+    KIND_PRODUCTION = "production"  # SIAN L or L1
+    KIND_WHOLESALE = "wholesale"  # S1/S2/S3, with a DDT
+    KIND_GIFT = "gift"  # S6
+    KIND_SHOP_TRANSFER = "shop_transfer"  # S9
     KIND_RETAIL_SALE = "retail_sale"
-    KIND_RETURN = "return"
-    KIND_EMPTYING = "emptying"
-    KIND_BREAKAGE = "breakage"
+    KIND_RETURN = "return"  # C8, in quarantine until restocked
+    KIND_EMPTYING = "emptying"  # X: the litres back to a tank as bulk
+    KIND_BREAKAGE = "breakage"  # no SIAN code yet
     KIND_REVERSAL = "reversal"
-    # wave H (WH-R, §5.2 point 6): a return put back on sale, as a pair of the same units out of the
-    # quarantine (direction -1, ``quarantine``) and into the stock (+1): only services.retail writes it
+    # a return put back on sale: a pair of the same units out of the quarantine (direction -1) and
+    # into the stock (+1), written only by services.retail
     KIND_RESTOCK = "restock"
     KIND_CHOICES = [
         (KIND_PRODUCTION, "Production of a lot"),
@@ -4251,8 +4228,7 @@ class FinishedGoodsMovement(models.Model):
     kind = models.CharField(max_length=16, choices=KIND_CHOICES)
     direction = models.SmallIntegerField(choices=DIRECTION_CHOICES)
     occurred_at = models.DateTimeField()
-    # a return waits in quarantine until it is put back on sale (``retail_return_restock``, WH-R):
-    # not available stock
+    # a return waits in quarantine until it is put back on sale: not available stock
     quarantine = models.BooleanField(default=False, db_default=False)
     delivery_note = models.ForeignKey(
         "DeliveryNote", on_delete=models.PROTECT, null=True, blank=True, related_name="finished_goods_movements"
@@ -4261,19 +4237,18 @@ class FinishedGoodsMovement(models.Model):
     reason = models.CharField(max_length=200, blank=True, default="", db_default="")
     created_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
     created_at = models.DateTimeField(default=timezone.now, db_default=Now())
-    # wave H (WH-E): an ``emptying`` names the load of the bulk into its tank (``emptying_load``, its kg)
-    # and the category of the bulk at the end (X, guida v6 §8.11.6: category at the start and at the end)
+    # an ``emptying`` names the load of the bulk into its tank and the category of the bulk at the
+    # end (X, guida v6 §8.11.6)
     tank_movement = models.OneToOneField(
         TankMovement, on_delete=models.PROTECT, null=True, blank=True, related_name="finished_goods_movement"
     )
     category_end = models.CharField(max_length=16, blank=True, default="", db_default="")
-    # wave H (WH-R, migration 0129): the counter sale of a ``retail_sale``, of the ``return`` of one and
-    # of a ``restock`` of that return (services.retail)
+    # the counter sale of a ``retail_sale``, of the ``return`` of one and of its ``restock``
     retail_sale = models.ForeignKey(
         "RetailSale", on_delete=models.PROTECT, null=True, blank=True, related_name="finished_goods_movements"
     )
-    # domain fix of wave H (M-2): the return of a wholesale customer names it and its transport document
-    # (the C8's subject and document, guida v6 p. 68: "vedi note" only without a document)
+    # the return of a wholesale customer names it and its transport document (the C8's subject and
+    # document, guida v6 p. 68: "vedi note" only without a document)
     counterparty = models.ForeignKey(
         "Customer", on_delete=models.PROTECT, null=True, blank=True, related_name="finished_goods_returns"
     )
@@ -4299,14 +4274,14 @@ class FinishedGoodsMovement(models.Model):
                 | models.Q(kind__in=["wholesale", "gift", "shop_transfer", "retail_sale", "emptying", "breakage"], direction=-1),
                 name="finished_goods_movement_kind_direction",
             ),
-            # a return in quarantine, the reversal of one (it cancels inside the quarantine) or the side of
-            # a restock that takes it out of the quarantine (wave H, WH-R)
+            # a return in quarantine, the reversal of one (it cancels inside the quarantine) or the side
+            # of a restock that takes it out of the quarantine
             models.CheckConstraint(
                 condition=models.Q(quarantine=False) | models.Q(kind__in=["return", "reversal"])
                 | models.Q(kind="restock", direction=-1),
                 name="finished_goods_movement_quarantine_return",
             ),
-            # wave H (WH-R): the restock takes out of the quarantine (-1) and puts into the stock (+1)
+            # the restock takes out of the quarantine (-1) and puts into the stock (+1)
             models.CheckConstraint(
                 condition=~models.Q(kind="restock") | models.Q(direction=-1, quarantine=True) | models.Q(direction=1, quarantine=False),
                 name="finished_goods_movement_restock_sides",
@@ -4319,11 +4294,9 @@ class FinishedGoodsMovement(models.Model):
 
 
 class LabelText(models.Model):
-    """The base of a mandatory wording of the labels (wave H, WH-E; docs/specs/parere-ondata-h.md §4.2
-    point 1): **none is seeded** (Reg. UE 2022/2104 not reread in the opinion). The owner enters them
-    with the consultant; ``verified`` False until confirmed (the warning ``label_text_unverified``):
-    a change of the text takes the verification away. One active text per code; the old ones stay
-    (a print froze its text in its snapshot)."""
+    """The base of a mandatory wording of the labels: none is seeded, the owner enters them with
+    the consultant; ``verified`` False until confirmed, and a change of the text takes it away. One
+    active text per code; the old ones stay (a print froze its text in its snapshot)."""
 
     text = models.TextField()
     verified = models.BooleanField(default=False, db_default=False)
@@ -4377,13 +4350,9 @@ class OriginLabelText(LabelText):
 
 
 class LabelTemplate(models.Model):
-    """A label layout (wave H, WH-E, §4.2 points 5-6): the size of one label, the page (an A4 sheet of
-    labels side by side, or a roll of one label per page) and, per field, its panel (``front`` or
-    ``back``) and its body in points (``fields``, services.labels.FIELDS). Versioned: a change of a
-    template already printed makes a new version (``version`` + 1, ``supersedes``) and leaves the old
-    one inactive, so a print always names the layout it used. The sales denomination and the quantity
-    are on the front; the origin's legibility is checked at the print (``origin_text_too_small``,
-    ``origin_not_front``)."""
+    """A label layout: the size of one label, the page (an A4 sheet or a roll) and, per field, its
+    panel and size (``fields``, services.labels.FIELDS). Versioned: a change of a template already
+    printed makes a new version (``supersedes``), so a print always names the layout it used."""
 
     PAGE_A4 = "a4"
     PAGE_ROLL = "roll"
@@ -4418,12 +4387,9 @@ class LabelTemplate(models.Model):
 
 
 class LabelPrint(models.Model):
-    """A print of labels from a lot (wave H, WH-E, §4.2 point 6): ``units`` of the lot's format plus
-    ``spare``, with an article (a third party's lot with ``third_party_label_mode=lot_only`` has none:
-    lot, TMC and campaign only), a template version, and the **snapshot** of what was printed, frozen:
-    a reprint renders the snapshot again and is identical, whatever changed since in the article, its
-    texts, the template or the lot. The snapshot may hold the name of the food business operator (a
-    customer for ``fbo_mode`` customer/packed_for): printed on the label, never in the audit."""
+    """A print of labels from a lot, with a template version and the **snapshot** of what was
+    printed, frozen: a reprint renders the snapshot again, identical. The snapshot may hold the name
+    of the food business operator: printed on the label, never in the audit."""
 
     MODE_FULL = "full"
     MODE_LOT_ONLY = "lot_only"
@@ -4457,10 +4423,9 @@ class LabelPrint(models.Model):
 
 
 class DeliveryNote(models.Model):
-    """A delivery note (DDT, DPR 472/1996 art. 1 c. 3) giving a customer's oil back (ADM-3,
-    services.delivery_notes): numbered per year of ``issued_on`` (``numbering.allocate("ddt:<year>")``),
-    immutable once issued. A mistake is voided (ADMINS, with a reason; the number is never
-    reused) and a new one issued. It justifies the T9 of each lot and the T6 of the bulk."""
+    """A delivery note (DDT, DPR 472/1996 art. 1 c. 3), numbered per year of ``issued_on`` and
+    immutable once issued: a mistake is voided with a reason (the number is never reused) and a new
+    one issued."""
 
     TRANSPORT_SENDER = "sender"
     TRANSPORT_RECIPIENT = "recipient"
@@ -4471,15 +4436,13 @@ class DeliveryNote(models.Model):
     STATUS_CHOICES = [(STATUS_ISSUED, "Issued"), (STATUS_VOIDED, "Voided")]
     # the causale of the oil of a deposit (T0B), as services.delivery_notes gives it by default
     DEFAULT_REASON = "Restituzione olio ottenuto da lavorazione conto terzi in conto deposito"
-    # wave G (WG-S, §2.4): the DDT of the oil given back (every note before wave G) or of the pomace
-    # sent away (its lines of kind ``pomace``; the default causale "Vendita sansa vergine di oliva"
-    # or "Cessione…" is to be confirmed by the commercialista, the series too)
+    # the DDT of the oil given back, or of the pomace sent away (its default causale is to be
+    # confirmed by the commercialista)
     KIND_OIL_RETURN = "oil_return"
     KIND_POMACE = "pomace"
-    # wave H (WH-E, §4.2 point 8): the sale of packages of the mill's own lots to a buyer (its lines of
-    # lots without owner; the S1/S2/S3 of ``ddt:<id>:run:<run id>``, the ``wholesale`` movements)
+    # the sale of packages of the mill's own lots to a buyer
     KIND_PRODUCT_SALE = "product_sale"
-    # WH-P (§1.2 point 9): the mill's bulk oil sold (or sent to a deposit, or to another site: no customer)
+    # the mill's bulk oil sold (or sent to a deposit, or to another site: no customer)
     KIND_OIL_SALE = "oil_sale"
     KIND_CHOICES = [(KIND_OIL_RETURN, "Oil given back"), (KIND_POMACE, "Pomace"), (KIND_PRODUCT_SALE, "Sale of packaged oil"),
                     (KIND_OIL_SALE, "Bulk oil sold")]
@@ -4491,8 +4454,8 @@ class DeliveryNote(models.Model):
     year = models.PositiveSmallIntegerField()
     number = models.PositiveIntegerField()
     issued_on = models.DateField()
-    # null only for a DDT of the pomace to the mill's own site (WG-S fix round, S-8: a G5 transfer
-    # between the mill's sites or a G9 reuse in its company: the recipient is the mill itself)
+    # null only for a DDT of the pomace to the mill's own site (a G5 transfer or a G9 reuse: the
+    # recipient is the mill itself)
     customer = models.ForeignKey(Customer, on_delete=models.PROTECT, null=True, blank=True, related_name="delivery_notes")
     reason = models.CharField(max_length=120, default=DEFAULT_REASON, db_default=DEFAULT_REASON)
     transport_by = models.CharField(
@@ -4516,7 +4479,7 @@ class DeliveryNote(models.Model):
         ordering = ["-year", "-number"]
         constraints = [
             models.UniqueConstraint(fields=["year", "number"], name="uq_delivery_note_number_per_year"),
-            # WH-P: an oil sale to another site of the company has no customer either (S4)
+            # an oil sale to another site of the company has no customer either (S4)
             models.CheckConstraint(condition=models.Q(customer__isnull=False) | models.Q(kind__in=["pomace", "oil_sale"]),
                                    name="delivery_note_customer_unless_pomace"),
         ]
@@ -4526,10 +4489,9 @@ class DeliveryNote(models.Model):
 
 
 class DeliveryNoteLine(models.Model):
-    """A line of a delivery note: packaged oil of a lot (``run``, ``format``, ``units``,
-    ``liters`` computed from the format) or bulk oil (the customer's ``return_bulk``
-    ``tank_movement`` and its ``kg``). Wave G (WG-S): pomace, its ``kg`` and the exit ``weighing``
-    (the PomaceMovement names the note)."""
+    """A line of a delivery note: packaged oil of a lot (``liters`` computed from the format), bulk
+    oil (the customer's ``return_bulk`` ``tank_movement`` and its ``kg``) or pomace (its ``kg`` and
+    the exit ``weighing``)."""
 
     KIND_PACKAGED = "packaged"
     KIND_BULK = "bulk"
