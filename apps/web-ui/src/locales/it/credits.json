@@ -307,7 +307,8 @@
       },
       "load_more": "Mostra altri ({{shown}} di {{total}})",
       "counter_void": "Annulla dal banco",
-      "counter_void_help": "Il documento è di una vendita al banco: annullo e reso si registrano dal Banco, che riprende anche la merce."
+      "counter_void_help": "Il documento è di una vendita al banco: annullo e reso si registrano dal Banco, che riprende anche la merce.",
+      "void_counter_help": "Solo per un documento registrato male: lo scontrino stampato resta valido e la vendita torna «documento da registrare». Per annullare la vendita usa «Annulla dal banco»."
     },
     "page": {
       "description": "Crediti delle partite, incassi e documenti fiscali.",

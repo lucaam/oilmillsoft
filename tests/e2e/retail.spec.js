@@ -252,7 +252,11 @@ test('WH-R-6: the document of a counter sale is voided and returned at the count
   await page.locator('[data-test-subj="credits-tab-documents"]').click()
   await page.locator('[data-test-subj="fiscal-filter-search"]').fill(sale.fiscal_document.number)
   const row = page.locator(`[data-test-subj="fiscal-row-${sale.fiscal_document.id}"]`)
-  await expect(row.locator('[data-test-subj="fiscal-void"]')).toHaveCount(0)
+  // here only the void of a document recorded wrong; the fiscal cancellation is the counter's
+  await row.locator('[data-test-subj="fiscal-void"]').click()
+  await expect(page.locator('[data-test-subj="fiscal-void-kind-fiscal_cancellation"]')).toHaveCount(0)
+  await expect(page.locator('[data-test-subj="fiscal-void-kind-entry_error"]')).toBeVisible()
+  await page.locator('[data-test-subj="fiscal-void-cancel"]').click()
   await row.locator('[data-test-subj="fiscal-counter-void"]').click()
   await expect(page).toHaveURL(new RegExp(`/retail\\?tab=sales&date=${sale.fiscal_document.issued_on}`))
   await expect(page.locator(`[data-test-subj="retail-sale-row-${sale.id}"]`)).toBeVisible()

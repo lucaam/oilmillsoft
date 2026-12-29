@@ -162,7 +162,7 @@ describe('FiscalDocumentsTab (C3, C4)', () => {
     expect(writes[0]).toMatchObject({ method: 'POST', path: '/fiscal-documents/9/confirm/' })
   })
 
-  it('sends the void of a counter sale\'s document to the counter, which takes its goods back', async () => {
+  it('voids a counter sale\'s document here only as an entry error; its fiscal cancellation goes to the counter', async () => {
     const counter = { ...other, id: 11, kind: 'commercial', other_kind: '', number: '0012-0040', rt_serial: 'RT1', needs_confirmation: false,
       certifies: true, retail_sales_count: 1, retail_sales_amount: '18.00' }
     server([[/^GET \/fiscal-documents\/\?/, { count: 2, results: [counter, { ...counter, id: 12, number: '0012-0041', retail_sales_count: 0 }] }]])
@@ -177,8 +177,17 @@ describe('FiscalDocumentsTab (C3, C4)', () => {
       </UiProvider>,
     )
     const row = await screen.findByTestId('fiscal-row-11')
-    expect(within(row).queryByTestId('fiscal-void')).toBeNull()
-    expect(within(screen.getByTestId('fiscal-row-12')).getByTestId('fiscal-void')).toBeInTheDocument()
+    // the entry error only: the printed receipt is right, the sale goes back to "document to record"
+    fireEvent.click(within(row).getByTestId('fiscal-void'))
+    const modal = await screen.findByTestId('fiscal-void-modal')
+    expect(within(modal).getByTestId('fiscal-void-kind-entry_error')).toBeInTheDocument()
+    expect(within(modal).queryByTestId('fiscal-void-kind-fiscal_cancellation')).toBeNull()
+    expect(modal).toHaveTextContent('lo scontrino stampato resta valido')
+    fireEvent.click(within(modal).getByTestId('fiscal-void-cancel'))
+    // another document offers both voids
+    fireEvent.click(within(screen.getByTestId('fiscal-row-12')).getByTestId('fiscal-void'))
+    expect(await screen.findByTestId('fiscal-void-kind-fiscal_cancellation')).toBeInTheDocument()
+    fireEvent.click(screen.getByTestId('fiscal-void-cancel'))
     fireEvent.click(within(row).getByTestId('fiscal-counter-void'))
     expect(await screen.findByTestId('where')).toHaveTextContent('/retail?tab=sales&date=2026-11-18')
   })
