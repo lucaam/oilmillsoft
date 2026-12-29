@@ -390,6 +390,24 @@ describe('WeighingsPage', () => {
     expect(undoStore.getLastAction()).toBeNull()
   })
 
+  it('reissues the public link only after a confirmation that says the old QR and the PIN stop working', async () => {
+    routes['POST /weighings/10/reissue-public-link/'] = { public_weighing_url: 'http://localhost/public/weighing?t=new' }
+    renderPage()
+    fireEvent.click(within(await row(10)).getByTestId('weighing-open-details'))
+    const detail = await screen.findByTestId('weighing-detail-flyout')
+    fireEvent.click(within(detail).getByTestId('weighing-detail-reissue-public-link'))
+    expect(await screen.findByTestId('confirm-modal')).toHaveTextContent(
+      'Nuovo QR: il vecchio smette di funzionare e il PIN viene cancellato. Ristampa la copia per il cliente per darne uno nuovo.')
+    fireEvent.click(screen.getByTestId('confirmModalCancelButton'))
+    await waitFor(() => expect(screen.queryByTestId('confirm-modal')).not.toBeInTheDocument())
+    expect(requests().some((request) => request.url.endsWith('/reissue-public-link/'))).toBe(false)
+
+    fireEvent.click(within(screen.getByTestId('weighing-detail-flyout')).getByTestId('weighing-detail-reissue-public-link'))
+    fireEvent.click(await screen.findByTestId('confirmModalConfirmButton'))
+    await waitFor(() => expect(requests().filter((request) => request.url.endsWith('/reissue-public-link/')).map((request) => request.method)).toEqual(['POST']))
+    await waitFor(() => expect(toastTitles()).toContain('Link pubblico rigenerato'))
+  })
+
   it('puts a validated weighing in the queue for its customer, with the undo of the server', async () => {
     const W12 = { ...WEIGHINGS[1], id: 12, version: 4, source_ref: 'e2e-W12', is_validated: true, validated_by_username: 'e2e.office' }
     routes['GET /weighings/'] = { count: 1, next: null, results: [W12] }
