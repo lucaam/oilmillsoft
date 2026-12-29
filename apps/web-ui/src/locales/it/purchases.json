@@ -1,7 +1,7 @@
 {
   "purchases": {
     "page": {
-      "description": "Il conto proprio del frantoio: olive e olio acquistati, partite e moliture proprie, vendite di sfuso, documenti e pagamenti dei fornitori.",
+      "description": "Olive e olio comprati e venduti dal frantoio, con i documenti e i pagamenti dei fornitori.",
       "tab_intakes": "Assunzioni",
       "tab_partite": "Partite conto proprio",
       "tab_contracts": "Contratti",
@@ -20,7 +20,6 @@
       "void_reason": "Motivo dello storno",
       "open": "Apri",
       "download": "Scarica",
-      "actions": "Azioni",
       "all": "Tutti",
       "none": "Nessuno",
       "notes": "Note",
@@ -31,7 +30,6 @@
       "warnings": "Avvisi",
       "reason": "Motivo",
       "reason_help": "Da {{min}} a {{max}} caratteri, senza dati personali.",
-      "reason_short": "Indica un motivo da {{min}} a {{max}} caratteri.",
       "confirm_title": "Conferma questi avvisi per proseguire",
       "confirm_reason": "Motivo della conferma",
       "confirm_and_save": "Conferma e salva",
@@ -124,7 +122,6 @@
       "fiscal_cancellation": "Annullamento fiscale"
     },
     "contracts": {
-      "description": "I contratti scritti con i fornitori (D.Lgs. 198/2021 art. 3): durata, quantità, caratteristiche, prezzi per data, pagamento e consegna. Li scrivono gli amministratori.",
       "new": "Nuovo contratto",
       "new_title": "Nuovo contratto",
       "edit_title": "Contratto {{number}}",
@@ -142,7 +139,7 @@
       "conventional_help": "Una resa pattuita, salvata a parte: non cambia mai la resa del registro.",
       "terms_help": "Giorni di pagamento del contratto, se più brevi di quelli di legge.",
       "signed_help": "Il contratto va firmato prima della consegna.",
-      "derogation_help": "Il motivo di una deroga alla durata minima (per esempio la stagionalità); senza, la legge considera il contratto di 12 mesi.",
+      "derogation_help": "Per esempio la stagionalità; senza, il contratto vale 12 mesi.",
       "first_price": "Primo prezzo",
       "first_price_help": "Facoltativo: il prezzo base dalla data di inizio.",
       "prices": "Prezzi per data",
@@ -189,14 +186,17 @@
         "signed_on": "Firmato il",
         "derogation_reason": "Motivo della deroga alla durata",
         "notes": "Note",
-        "first_category": "Categoria del primo prezzo"
+        "first_category": "Categoria del primo prezzo",
+        "cultivar_id": "Cultivar"
       },
       "confirm_duration_title": "Contratto sotto la durata minima",
-      "confirm_duration_help": "Senza il motivo di una deroga la legge lo considera di {{months}} mesi, fino al {{date}} (D.Lgs. 198/2021 art. 3 c. 4). Per una deroga motivata indica il motivo.",
-      "confirm_duration": "Conferma la durata di legge"
+      "confirm_duration_help": "Senza il motivo di una deroga vale {{months}} mesi, fino al {{date}}. Per una deroga indica il motivo.",
+      "confirm_duration": "Conferma la durata di legge",
+      "choose_cultivar": "Scegli la cultivar",
+      "cultivar_required": "Scegli la cultivar della maggiorazione.",
+      "cultivars_failed": "Impossibile caricare le cultivar."
     },
     "intakes": {
-      "description": "Le olive delle pesate conto proprio: nascono alla convalida della pesata, con il loro A1 (AP per le olive proprie). Si confermano gli avvisi, si valorizzano e gli amministratori approvano il prezzo.",
       "caption": "Assunzioni di olive",
       "search": "Cerca un'assunzione",
       "empty": "Nessuna assunzione",
@@ -269,7 +269,6 @@
       "record_failed": "Assunzione non registrata"
     },
     "partite": {
-      "description": "Le partite del frantoio non hanno un cliente: raccolgono le assunzioni (di un solo fornitore, se la regola è per fornitore) e si moliscono dalla coda in una botte del frantoio, con la riga B3.",
       "own_title": "Partite conto proprio attive",
       "free_title": "Assunzioni non in partita",
       "number": "Partita",
@@ -300,7 +299,6 @@
       "active_only": "Sono elencate solo le partite attive della coda, non quelle già chiuse."
     },
     "oil": {
-      "description": "L'olio sfuso comprato dal frantoio: da un fornitore (C0, C1, C2), o dall'olio di un cliente (T6 con C0, o il T0A con il C0 della parte comprata).",
       "new": "Nuovo acquisto",
       "new_title": "Acquisto di olio sfuso",
       "caption": "Acquisti di olio sfuso",
@@ -349,7 +347,6 @@
       "tanks_failed": "Impossibile caricare le botti."
     },
     "sales": {
-      "description": "L'olio sfuso del frantoio venduto (S1, S2, S3), in deposito presso terzi (S5) o verso un'altra sede (S4), con il DDT e la fattura suggerita. L'olio in attesa di classificazione non si vende.",
       "new": "Nuova vendita",
       "new_title": "Vendita di olio sfuso",
       "caption": "Vendite di olio sfuso",
@@ -407,7 +404,6 @@
       "voided": "Vendita #{{id}} stornata"
     },
     "documents": {
-      "description": "Le fatture ricevute dai fornitori, collegate alle assunzioni e agli acquisti che fatturano. Per un produttore esonerato l'autofattura la emette il frantoio (Fatture elettroniche).",
       "new": "Nuovo documento",
       "new_title": "Documento del fornitore",
       "caption": "Documenti dei fornitori",
@@ -429,7 +425,7 @@
       "file_prompt": "Scegli il file del documento",
       "download_failed": "Impossibile scaricare il file",
       "missing_title": "Consegne senza documento",
-      "missing_help": "Dal 16 del mese dopo la consegna, più i giorni di tolleranza delle regole: mai per un esonerato, un privato o le olive proprie.",
+      "missing_help": "Dal 16 del mese dopo la consegna, più la tolleranza delle regole.",
       "missing_since": "Mancante dal",
       "delivered_on": "Consegna",
       "missing_target": "Per",
@@ -452,7 +448,6 @@
       "member_settlement_short": "liquidazione socio #{{id}}"
     },
     "payments": {
-      "description": "I pagamenti ai fornitori, imputati alle assunzioni approvate e agli acquisti di olio, con il limite del contante e le scadenze di legge (D.Lgs. 198/2021 art. 4).",
       "new": "Nuovo pagamento",
       "new_title": "Pagamento a un fornitore",
       "title": "Pagamenti",
@@ -504,7 +499,7 @@
     "weighing": {
       "title": "Conto della consegna",
       "account": "Le olive sono",
-      "account_help": "Conto proprio: il frantoio compra le olive; alla convalida nasce la loro assunzione. Si sceglie prima della convalida.",
+      "account_help": "Conto proprio: il frantoio compra le olive. Si sceglie prima della convalida.",
       "trader_time": "Acquisto del commerciante dagli olivicoltori",
       "trader_help": "La prima acquisizione: la consegna al frantoio va fatta entro 6 ore dall'ora successiva (DM 18/9/2024).",
       "save": "Salva il conto",
@@ -523,11 +518,12 @@
       "member_delivery_source_chosen": "Scelta per questa pesata.",
       "member_delivery_source_commitment": "Dall'impegno del socio per la campagna.",
       "member_delivery_source_policy": "Dalla regola della cooperativa: cambia il codice SIAN.",
-      "member_delivery_inactive": "Il socio non è attivo alla data della pesata."
+      "member_delivery_inactive": "Il socio non è attivo alla data della pesata.",
+      "member_account_help": "Per un socio, Conto terzi salvato prima della convalida fa della consegna un servizio."
     },
     "policy": {
       "title": "Conto proprio",
-      "description": "Le regole del frantoio per le olive e l'olio che acquista e vende: partite, codici del registro, contratti, fatture e pagamenti dei fornitori.",
+      "description": "Partite, codici del registro, contratti, fatture e pagamenti dei fornitori.",
       "read_only": "Solo gli amministratori modificano queste regole.",
       "load_failed": "Impossibile caricare le regole del conto proprio",
       "save_failed": "Regole non salvate",
@@ -686,7 +682,9 @@
       "invalid_value": "Valore non valido.",
       "invalid_decimal": "Numero non valido.",
       "invalid_date": "Data non valida.",
-      "permission_denied": "Le liquidazioni dei soci si pagano dalla Cooperativa (amministratori)."
+      "permission_denied": "Le liquidazioni dei soci si pagano dalla Cooperativa (amministratori).",
+      "sale_paid": "La vendita ha incassi imputati: togli prima le imputazioni.",
+      "member_settlement_admins_only": "Le liquidazioni dei soci si pagano dalla Cooperativa (amministratori)."
     },
     "warnings": {
       "generic": "Avviso ({{code}})",
@@ -731,8 +729,8 @@
     "tanks": {
       "reserved_third_party": "riservata all'olio dei clienti",
       "reserved_warning": "La botte {{tank}} è riservata all'olio dei clienti",
-      "reserved_own_help": "L'olio conto proprio può andarci comunque: la molitura lo registra con l'avviso. Scegli un'altra botte se non è voluto.",
-      "reserved_purchase_help": "L'acquisto in questa botte chiede la conferma con un motivo. Scegli un'altra botte se non è voluto."
+      "reserved_own_help": "L'olio conto proprio può andarci comunque: la molitura lo registra con un avviso.",
+      "reserved_purchase_help": "L'acquisto in questa botte chiede una conferma con il motivo."
     },
     "settlement_kinds": {
       "advance": "acconto",

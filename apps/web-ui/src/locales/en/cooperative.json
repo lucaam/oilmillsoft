@@ -5,7 +5,6 @@
     "cancel": "Cancel",
     "save": "Save",
     "open": "Open",
-    "actions": "Actions",
     "loading": "Loading…",
     "void": "Void",
     "voided": "Voided",
@@ -14,7 +13,7 @@
     "request_failed": "The operation failed.",
     "warning_generic": "Warning: {{code}}",
     "page": {
-      "description": "The cooperative's members' book, shares, contributions, settlements with advances and balance, ristorni and mutual prevalence.",
+      "description": "The cooperative's members, shares, contributions, settlements and ristorni.",
       "tab_members": "Members' book",
       "tab_shares": "Shares",
       "tab_contributions": "Contributions",
@@ -22,13 +21,13 @@
       "tab_ristorni": "Ristorni",
       "load_failed": "Could not load the cooperative.",
       "off": "Cooperative functions off",
-      "off_help": "The mill works as a company: the cooperative functions (members' book, contributions, settlements, ristorni) are switched on in the Administrative rules, Cooperative tab.",
+      "off_help": "They are switched on in the Administrative rules, Cooperative tab.",
       "off_policy": "Open the Administrative rules",
       "campaign": "Campaign"
     },
     "policy": {
       "title": "Cooperative",
-      "description": "The cooperative's rules: the mode, contribution or service by default, the statute's share values, the most an advance may reach, who issues the contribution invoice, the withholding on the ristorni, the prevalence threshold.",
+      "description": "Mode, members' deliveries, statute, advances, invoices, withholding and prevalence.",
       "read_only": "Only an administrator changes these rules.",
       "load_failed": "Could not load the cooperative rules.",
       "save_failed": "Could not save the cooperative rules.",
@@ -44,11 +43,11 @@
       "cooperative_mode_off": "Off",
       "cooperative_mode_on": "On",
       "member_delivery_default": "A member's delivery by default",
-      "member_delivery_default_help": "Contribution: the olives become the cooperative's (A1, then B3). Service: third-party milling at the member's price. It changes on a single weighing or in the campaign's commitment.",
+      "member_delivery_default_help": "When weighing and commitment do not choose: contribution (A1, then B3) or third-party service. Third party on a weighing makes it a service.",
       "member_delivery_default_contribution": "Contribution",
       "member_delivery_default_service": "Service (third party)",
       "member_invoice_mode": "Contribution invoice",
-      "member_invoice_mode_help": "Under art. 34 c. 7 DPR 633/72 (from 2027 art. 133 c. 6 of the VAT consolidated text) the cooperative may issue the invoice on the member's behalf at each payment of the price.",
+      "member_invoice_mode_help": "The cooperative may issue the invoice on the member's behalf at each payment of the price.",
       "member_invoice_mode_cooperative_issues": "The cooperative on the member's behalf",
       "member_invoice_mode_member_issues": "The member issues it",
       "share_nominal_value": "Nominal value of a share",
@@ -60,7 +59,6 @@
       "advance_max_ratio": "Most ratio of the advances",
       "advance_max_ratio_help": "Share of the estimated value above which an advance asks a confirmation (0.80 = 80%).",
       "ristorno_withholding": "Withholding on the ristorni to capital",
-      "ristorno_withholding_help": "Optional 12.50% withholding on the capital part of the members who are natural persons (art. 266 c. 2 of the income tax consolidated text, from 2027).",
       "ristorno_withholding_off": "No",
       "ristorno_withholding_on": "Yes",
       "prevalence_warning_ratio": "Prevalence threshold",
@@ -70,7 +68,7 @@
       "member_price_vat_mode_net": "Taxable, VAT on top",
       "member_price_vat_mode_gross": "VAT included",
       "cooperative_vat_regime": "The cooperative's VAT regime",
-      "cooperative_vat_regime_help": "The compensation rate holds for a member in the special regime only towards a cooperative in the special regime (art. 34 c. 1); for an exempt member always.",
+      "cooperative_vat_regime_help": "The compensation rate holds for a member in the special regime only towards a cooperative in the special regime.",
       "cooperative_vat_regime_unknown": "Not stated",
       "cooperative_vat_regime_special": "Special regime (art. 34)",
       "cooperative_vat_regime_ordinary": "Ordinary regime",
@@ -79,10 +77,11 @@
       "social_year_start_month_help": "1 to 12, on day 1: the period of the prevalence and of the ristorni's deduction note (7 as the campaign).",
       "invalid_month": "A month from 1 to 12.",
       "vat_title": "VAT of the contributions",
-      "vat_note": "Choices to be verified with the accountant: the invoices total the payments, their taxables the settled value."
+      "vat_note": "Choices to be verified with the accountant: the invoices total the payments, their taxables the settled value.",
+      "withholding_reference_missing": "The withholding rate is not among the regulatory thresholds.",
+      "withholding_reference_failed": "The withholding rate in force could not be read."
     },
     "members": {
-      "description": "The members' book: the admission with its resolution, the exit with its date and cause, the documents in the protected archive. Personal data: administrators only.",
       "new": "Admit a member",
       "caption": "Members' book",
       "empty": "No member in the book.",
@@ -98,7 +97,6 @@
       "admitted": "Member no. {{number}} admitted.",
       "admit_failed": "Admission failed.",
       "customer": "Customer",
-      "customer_placeholder": "Search by number or name",
       "application_date": "Application date",
       "resolution": "Admission resolution",
       "resolution_help": "For instance \"Board resolution no. 12\".",
@@ -134,7 +132,8 @@
       "withholding_proposal_vat_regime_unknown": "VAT regime not stated: no proposal.",
       "withholding_unset": "Not confirmed",
       "withholding_true": "Applies (a natural person, not an entrepreneur)",
-      "withholding_false": "Does not apply"
+      "withholding_false": "Does not apply",
+      "withholding_proposal_qualified_participation": "From the data: a qualified participation in the capital, excluded."
     },
     "categories": {
       "cooperator": "Cooperator",
@@ -147,7 +146,6 @@
       "deceased": "Deceased"
     },
     "shares": {
-      "description": "Each member's shares: subscribed, paid and outstanding. The movements never change: they are voided with a reason.",
       "statute": "Statute: nominal value {{nominal}}, least {{min}}, most {{max}}.",
       "caption": "Members' shares",
       "count": "Shares",
@@ -184,7 +182,6 @@
       "save": "Confirm"
     },
     "contributions": {
-      "description": "The campaign's contributions: the members' olives become the cooperative's (A1 with the member's CUAA, then the partita's B3).",
       "weighing": "Own-account weighing",
       "weighing_help": "The number of a validated weighing of the member.",
       "record": "Record the contribution",
@@ -204,7 +201,7 @@
     },
     "prevalence": {
       "title": "Mutual prevalence",
-      "description": "The members' contributions over all the products acquired (art. 2513 c.c. not read again: informative only).",
+      "description": "The members' contributions over all the products acquired: informative only.",
       "load_failed": "Could not compute the prevalence.",
       "by_kg": "By quantity",
       "by_value": "By value",
@@ -237,7 +234,6 @@
       "default": "As the rules"
     },
     "settlements": {
-      "description": "The campaign's settlement: the plan with the prices deliberated, the advances (above {{ratio}} of the estimated value a confirmation is needed), the approval with the balances, the payments to the members.",
       "load_failed": "Could not load the settlements.",
       "statement_failed": "Could not download the statement.",
       "kind": "Item",
@@ -276,7 +272,16 @@
       "invoice_title": "Invoice on behalf of member no. {{number}}, payment of {{date}}",
       "invoice_note": "The invoice totals the payment ({{amount}}) and takes its VAT out.",
       "invoice_save": "Create the draft",
-      "invoice_failed": "Invoice not created"
+      "invoice_failed": "Invoice not created",
+      "link_invoice": "Link the member's invoice ({{date}})",
+      "link_title": "Invoice of member no. {{number}} for the payment of {{date}}",
+      "link_document": "Member's document",
+      "link_none": "No document of the member: record it in Purchases, Documents tab.",
+      "link_save": "Link the invoice",
+      "linked": "Member's invoice linked to the payment.",
+      "link_failed": "The member's invoice was not linked.",
+      "documents_failed": "The member's documents could not be read.",
+      "member_invoice_linked": "Member's invoice linked"
     },
     "settlement_kinds": {
       "advance": "Advance",
@@ -331,7 +336,8 @@
       "compute": "Compute",
       "edit_prices": "Edit the prices",
       "approve": "Approve",
-      "adjust": "Adjust"
+      "adjust": "Adjust",
+      "approve_excluded": "The plan is not approved: these contributions cannot be settled."
     },
     "plan_statuses": {
       "draft": "Draft",
@@ -366,7 +372,6 @@
       "save_failed": "Advance not recorded."
     },
     "ristorni": {
-      "description": "The ristorni the members' meeting deliberated: split by the value or the kg of the contributions, a part to capital and in cash, never above the resolution.",
       "load_failed": "Could not load the ristorni.",
       "title": "{{ref}} of {{date}}",
       "summary": "Deliberated {{total}}, allocated {{allocated}}; split by {{basis}}, {{capital}}% to capital.",
@@ -393,7 +398,11 @@
       "basis_services": "value of the services",
       "capital_percent": "Part to capital",
       "create": "Record",
-      "save_failed": "Ristorno not recorded."
+      "save_failed": "Ristorno not recorded.",
+      "capital_credited": "To capital, net",
+      "withholding_due": "Withholding to pay: {{amount}} by {{date}}.",
+      "reference": "Rate {{rate}} from {{from}}: {{source}}",
+      "source": "Source"
     },
     "errors": {
       "cooperative_mode_off": "The cooperative functions are off (Administrative rules, Cooperative).",
@@ -458,7 +467,10 @@
       "permission_denied": "The members' settlements are the administrators'.",
       "invalid_plan": "The plan is not the campaign's.",
       "lines_required": "The payment pays no settlement of contributions.",
-      "member_invoice_not_due": "Private member: no invoice on its behalf."
+      "member_invoice_not_due": "Private member: no invoice on its behalf.",
+      "contribution_priced_as_purchase": "Member no. {{member_number}}: contribution #{{intake_id}} is already priced as a purchase ({{state}}).",
+      "allowed": "Allowed: {{values}}.",
+      "member_settlement_admins_only": "The members' settlements are the administrators'."
     },
     "warnings": {
       "share_value_out_of_statute": "The member's capital {{subscribed}} € is outside the statute's values.",
@@ -477,7 +489,7 @@
       "member_invoice_not_due": "Private member: no invoice.",
       "vat_rate_unverified": "The member's rate is to be verified.",
       "ristorno_withholding_rate_missing": "The withholding rate on the resolution date is missing.",
-      "ristorno_withholding_due": "Withholding to pay by {{due_on}}.",
+      "ristorno_withholding_due": "Withholding of €{{amount}} to pay by {{due_on}} ({{source_title}}).",
       "ristorno_not_fully_allocated": "Allocated {{allocated}} € of {{total_amount}} €.",
       "olive_trader_delivery_late": "The trader's delivery is beyond the six hours.",
       "trader_time_missing": "The trader's purchase time is missing.",

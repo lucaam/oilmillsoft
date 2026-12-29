@@ -1,41 +1,22 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import {
-  EuiBadge,
-  EuiBasicTable,
-  EuiButton,
-  EuiCallOut,
-  EuiDatePicker,
-  EuiFieldText,
-  EuiFlexGroup,
-  EuiFlexItem,
-  EuiForm,
-  EuiFormRow,
-  EuiPanel,
-  EuiSelect,
-  EuiSpacer,
-  EuiText,
-  EuiTitle,
-} from '@elastic/eui'
-import moment from 'moment'
+import { Anchor, Button, Group, NativeSelect, Paper, Stack, Text, TextInput, Title } from '@mantine/core'
 import { onDataChanged } from '../../lib/api'
 import { millToday } from '../../lib/format'
-import { useNotificationContext } from '../../notifications/NotificationProvider'
 import OnlineOnly from '../../offline/OnlineOnly'
+import { DataTable, DateField, DecimalInput, ErrorAlert, StatusBadge, notify } from '../../ui'
 import { allocateRistorno, approveRistorno, createRistorno, deleteRistorno, loadRistorni } from './cooperativeApi'
-import { RISTORNO_BASES, amountValue, cooperativeErrorText, cooperativeWarningText, dayText, euro, percentValue } from './cooperativeModel'
+import { RISTORNO_BASES, amountValue, cooperativeErrorText, cooperativeWarningText, dayText, euro, percentValue, withholdingReferenceText } from './cooperativeModel'
 
-// The ristorni (WH-C §2.2 point 6, cooperative.settlement): the meeting's resolution with its total,
-// basis and part to capital (`cooperative-ristorno-form`), its allocation by the basis (never above
-// the resolution: `ristorno_exceeds_resolution`), its approval (the shares to capital and the cash to
-// pay, the withholding when the policy says so) and the deduction's reference of its date
-// (`legal_note`). Contract: { campaign }.
+// The ristorni (cooperative.settlement): the meeting's resolution with its total, basis and part to
+// capital, its allocation by the basis (never above the resolution), its approval (the shares to
+// capital and the cash to pay, the withholding when the policy says so) and the deduction's reference.
 export default function RistorniTab({ campaign }) {
   const { t } = useTranslation()
-  const { addToast } = useNotificationContext()
   const [rows, setRows] = useState([])
   const [error, setError] = useState('')
   const [notes, setNotes] = useState({})
+  const [busy, setBusy] = useState(null)
   const campaignId = campaign?.id
 
   const load = useCallback(async () => {
@@ -52,98 +33,104 @@ export default function RistorniTab({ campaign }) {
     return onDataChanged(['cooperative.'], () => load())
   }, [load])
 
-  const act = async (ristorno, call, successKey) => {
+  const act = async (ristorno, name, call, successKey) => {
+    if (busy) return
+    setBusy(`${name}-${ristorno.id}`)
     setError('')
     try {
       const result = await call()
       setNotes((previous) => ({ ...previous, [ristorno.id]: result?.result_warnings ?? [] }))
-      addToast({ title: t(successKey), color: 'success' })
+      notify.success(t(successKey))
     } catch (failure) {
       setError(cooperativeErrorText(t, failure, 'cooperative.request_failed'))
     } finally {
+      setBusy(null)
       load()
     }
   }
 
+  const allocationColumns = [
+    { field: 'member', name: t('cooperative.contributions.member'), render: (member) => `${member.number} - ${member.full_name}` },
+    { field: 'amount', name: t('cooperative.ristorni.amount'), align: 'right', render: euro },
+    { field: 'capital_amount', name: t('cooperative.ristorni.capital'), align: 'right', render: euro },
+    { field: 'cash_amount', name: t('cooperative.ristorni.cash'), align: 'right', render: euro },
+    { field: 'withholding_amount', name: t('cooperative.ristorni.withholding'), align: 'right', render: euro },
+    // the capital the member gets, net of the withholding: what the share movement records
+    { field: 'capital_credited', name: t('cooperative.ristorni.capital_credited'), align: 'right', render: euro },
+  ]
+
   return (
-    <>
-      <EuiText size="s" color="subdued"><p>{t('cooperative.ristorni.description')}</p></EuiText>
-      <EuiSpacer size="m" />
+    <Stack gap="md">
       <RistornoForm campaignId={campaignId} onSaved={load} />
-      {error && <><EuiSpacer size="m" /><EuiCallOut color="danger" iconType="error" title={error} data-test-subj="cooperative-ristorni-error" /></>}
+      <ErrorAlert error={error} data-test-subj="cooperative-ristorni-error" />
       {rows.map((ristorno) => (
-        <div key={ristorno.id}>
-          <EuiSpacer size="m" />
-          <EuiPanel hasBorder data-test-subj={`cooperative-ristorno-${ristorno.id}`}>
-            <EuiFlexGroup justifyContent="spaceBetween" alignItems="center" responsive={false} wrap>
-              <EuiFlexItem grow={false}>
-                <EuiTitle size="xs"><h3>{t('cooperative.ristorni.title', { ref: ristorno.resolution_ref, date: dayText(ristorno.resolution_date) })}</h3></EuiTitle>
-              </EuiFlexItem>
-              <EuiFlexItem grow={false}><EuiBadge color={ristorno.status === 'approved' ? 'success' : 'warning'}>{t(`cooperative.plan_statuses.${ristorno.status}`)}</EuiBadge></EuiFlexItem>
-            </EuiFlexGroup>
-            <EuiText size="s">
-              <p>{t('cooperative.ristorni.summary', { total: euro(ristorno.total_amount), allocated: euro(ristorno.allocated),
-                basis: t(`cooperative.ristorni.basis_${ristorno.basis}`), capital: ristorno.capital_percent })}</p>
-              {ristorno.legal_note && <p data-test-subj={`cooperative-ristorno-note-${ristorno.id}`}>{t('cooperative.ristorni.legal_note', { reference: ristorno.legal_note })}</p>}
-            </EuiText>
-            <EuiBasicTable
-              tableCaption={t('cooperative.ristorni.allocations')}
-              items={ristorno.allocations}
-              noItemsMessage={t('cooperative.ristorni.no_allocations')}
-              columns={[
-                { field: 'member', name: t('cooperative.contributions.member'), render: (member) => `${member.number} - ${member.full_name}` },
-                { field: 'amount', name: t('cooperative.ristorni.amount'), render: euro },
-                { field: 'capital_amount', name: t('cooperative.ristorni.capital'), render: euro },
-                { field: 'cash_amount', name: t('cooperative.ristorni.cash'), render: euro },
-                { field: 'withholding_amount', name: t('cooperative.ristorni.withholding'), render: euro },
-              ]}
-            />
-            {(notes[ristorno.id] ?? []).map((warning) => (
-              <EuiText key={warning.code} size="xs" color="subdued"><p>{cooperativeWarningText(t, warning)}</p></EuiText>
-            ))}
-            {ristorno.status === 'draft' && (
-              <>
-                <EuiSpacer size="s" />
-                <EuiFlexGroup gutterSize="s" responsive={false} wrap>
-                  <EuiFlexItem grow={false}>
-                    <OnlineOnly><EuiButton size="s" onClick={() => act(ristorno, () => allocateRistorno(ristorno.id, {}), 'cooperative.ristorni.allocated_ok')}
-                      data-test-subj={`cooperative-ristorno-allocate-${ristorno.id}`}>{t('cooperative.ristorni.allocate')}</EuiButton></OnlineOnly>
-                  </EuiFlexItem>
-                  <EuiFlexItem grow={false}>
-                    <OnlineOnly><EuiButton size="s" fill color="success" isDisabled={!ristorno.allocations.length}
-                      onClick={() => act(ristorno, () => approveRistorno(ristorno.id, {}), 'cooperative.ristorni.approved_ok')}
-                      data-test-subj={`cooperative-ristorno-approve-${ristorno.id}`}>{t('cooperative.ristorni.approve')}</EuiButton></OnlineOnly>
-                  </EuiFlexItem>
-                  <EuiFlexItem grow={false}>
-                    <OnlineOnly><EuiButton size="s" color="danger" onClick={() => act(ristorno, () => deleteRistorno(ristorno.id), 'cooperative.ristorni.deleted_ok')}
-                      data-test-subj={`cooperative-ristorno-delete-${ristorno.id}`}>{t('cooperative.ristorni.delete')}</EuiButton></OnlineOnly>
-                  </EuiFlexItem>
-                </EuiFlexGroup>
-              </>
+        <Paper key={ristorno.id} withBorder p="md" data-test-subj={`cooperative-ristorno-${ristorno.id}`}>
+          <Stack gap="sm">
+            <Group justify="space-between" align="center" wrap="wrap">
+              <Title order={3} size="h5">{t('cooperative.ristorni.title', { ref: ristorno.resolution_ref, date: dayText(ristorno.resolution_date) })}</Title>
+              <StatusBadge tone={ristorno.status === 'approved' ? 'success' : 'warning'}>{t(`cooperative.plan_statuses.${ristorno.status}`)}</StatusBadge>
+            </Group>
+            <Text size="sm">{t('cooperative.ristorni.summary', { total: euro(ristorno.total_amount), allocated: euro(ristorno.allocated),
+              basis: t(`cooperative.ristorni.basis_${ristorno.basis}`), capital: ristorno.capital_percent })}</Text>
+            {ristorno.legal_note && <Text size="sm" data-test-subj={`cooperative-ristorno-note-${ristorno.id}`}>{t('cooperative.ristorni.legal_note', { reference: ristorno.legal_note })}</Text>}
+            {ristorno.withholding_total && (
+              <Text size="sm" data-test-subj={`cooperative-ristorno-withholding-${ristorno.id}`}>
+                {t('cooperative.ristorni.withholding_due', { amount: euro(ristorno.withholding_total), date: dayText(ristorno.withholding_due_on) })}
+              </Text>
             )}
-          </EuiPanel>
-        </div>
+            {(ristorno.withholding || ristorno.withholding_total) && ristorno.withholding_reference && (
+              <Text size="xs" c="dimmed" data-test-subj={`cooperative-ristorno-reference-${ristorno.id}`}>
+                {withholdingReferenceText(t, ristorno.withholding_reference)}
+                {ristorno.withholding_reference.source_url && (
+                  <> · <Anchor href={ristorno.withholding_reference.source_url} target="_blank" rel="noopener noreferrer" size="xs">{t('cooperative.ristorni.source')}</Anchor></>
+                )}
+              </Text>
+            )}
+            <DataTable items={ristorno.allocations} columns={allocationColumns} searchable={false} caption={t('cooperative.ristorni.allocations')}
+              noItemsMessage={t('cooperative.ristorni.no_allocations')} />
+            {(notes[ristorno.id] ?? []).map((warning) => <Text key={warning.code} size="xs" c="dimmed">{cooperativeWarningText(t, warning)}</Text>)}
+            {ristorno.status === 'draft' && (
+              <Group gap="sm" wrap="wrap">
+                <OnlineOnly>
+                  <Button variant="default" size="xs" loading={busy === `allocate-${ristorno.id}`}
+                    onClick={() => act(ristorno, 'allocate', () => allocateRistorno(ristorno.id, {}), 'cooperative.ristorni.allocated_ok')}
+                    data-test-subj={`cooperative-ristorno-allocate-${ristorno.id}`}>{t('cooperative.ristorni.allocate')}</Button>
+                </OnlineOnly>
+                <OnlineOnly>
+                  <Button color="green" size="xs" disabled={!ristorno.allocations.length} loading={busy === `approve-${ristorno.id}`}
+                    onClick={() => act(ristorno, 'approve', () => approveRistorno(ristorno.id, {}), 'cooperative.ristorni.approved_ok')}
+                    data-test-subj={`cooperative-ristorno-approve-${ristorno.id}`}>{t('cooperative.ristorni.approve')}</Button>
+                </OnlineOnly>
+                <OnlineOnly>
+                  <Button variant="light" color="red" size="xs" loading={busy === `delete-${ristorno.id}`}
+                    onClick={() => act(ristorno, 'delete', () => deleteRistorno(ristorno.id), 'cooperative.ristorni.deleted_ok')}
+                    data-test-subj={`cooperative-ristorno-delete-${ristorno.id}`}>{t('cooperative.ristorni.delete')}</Button>
+                </OnlineOnly>
+              </Group>
+            )}
+          </Stack>
+        </Paper>
       ))}
-    </>
+    </Stack>
   )
 }
 
 function RistornoForm({ campaignId, onSaved }) {
   const { t } = useTranslation()
-  const [form, setForm] = useState({ resolution_date: moment(millToday()), resolution_ref: '', total_amount: '', basis: 'value', capital_percent: '0' })
+  const [form, setForm] = useState({ resolution_date: millToday(), resolution_ref: '', total_amount: '', basis: 'value', capital_percent: '0' })
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
-  const set = (key) => (event) => setForm((previous) => ({ ...previous, [key]: event.target.value }))
+  const set = (key) => (value) => setForm((previous) => ({ ...previous, [key]: value }))
   const total = amountValue(form.total_amount)
   const capital = percentValue(form.capital_percent)
   const valid = form.resolution_date && form.resolution_ref.trim() && total && capital !== null
   const save = async (event) => {
     event?.preventDefault?.()
-    if (!valid) return
+    if (!valid || saving) return
     setSaving(true)
     setError('')
     try {
-      await createRistorno({ campaign_id: campaignId, resolution_date: form.resolution_date.format('YYYY-MM-DD'), resolution_ref: form.resolution_ref.trim(),
+      await createRistorno({ campaign_id: campaignId, resolution_date: form.resolution_date, resolution_ref: form.resolution_ref.trim(),
         total_amount: total, basis: form.basis, capital_percent: capital })
       setForm((previous) => ({ ...previous, resolution_ref: '', total_amount: '' }))
       onSaved()
@@ -154,46 +141,28 @@ function RistornoForm({ campaignId, onSaved }) {
     }
   }
   return (
-    <EuiPanel hasBorder data-test-subj="cooperative-ristorno-form">
-      <EuiTitle size="xs"><h3>{t('cooperative.ristorni.new')}</h3></EuiTitle>
-      <EuiSpacer size="s" />
-      <EuiForm component="form" onSubmit={save}>
-        <EuiFlexGroup gutterSize="s" alignItems="flexEnd" responsive={false} wrap>
-          <EuiFlexItem grow={false}>
-            <EuiFormRow label={t('cooperative.ristorni.resolution_date')}>
-              <EuiDatePicker selected={form.resolution_date} onChange={(value) => setForm((previous) => ({ ...previous, resolution_date: value }))}
-                maxDate={moment(millToday())} dateFormat="DD/MM/YYYY" data-test-subj="cooperative-ristorno-date" />
-            </EuiFormRow>
-          </EuiFlexItem>
-          <EuiFlexItem grow={false}>
-            <EuiFormRow label={t('cooperative.ristorni.resolution_ref')}>
-              <EuiFieldText value={form.resolution_ref} maxLength={120} onChange={set('resolution_ref')} data-test-subj="cooperative-ristorno-ref" />
-            </EuiFormRow>
-          </EuiFlexItem>
-          <EuiFlexItem grow={false}>
-            <EuiFormRow label={t('cooperative.ristorni.total')} isInvalid={form.total_amount !== '' && !total}>
-              <EuiFieldText value={form.total_amount} inputMode="decimal" append="€" onChange={set('total_amount')} data-test-subj="cooperative-ristorno-total" />
-            </EuiFormRow>
-          </EuiFlexItem>
-          <EuiFlexItem grow={false}>
-            <EuiFormRow label={t('cooperative.ristorni.basis')}>
-              <EuiSelect options={RISTORNO_BASES.map((value) => ({ value, text: t(`cooperative.ristorni.basis_${value}`) }))} value={form.basis}
-                onChange={set('basis')} data-test-subj="cooperative-ristorno-basis" />
-            </EuiFormRow>
-          </EuiFlexItem>
-          <EuiFlexItem grow={false}>
-            <EuiFormRow label={t('cooperative.ristorni.capital_percent')} isInvalid={capital === null}>
-              <EuiFieldText value={form.capital_percent} inputMode="decimal" append="%" onChange={set('capital_percent')} data-test-subj="cooperative-ristorno-capital" />
-            </EuiFormRow>
-          </EuiFlexItem>
-          <EuiFlexItem grow={false}>
-            <EuiFormRow hasEmptyLabelSpace>
-              <OnlineOnly><EuiButton fill type="submit" isLoading={saving} isDisabled={!valid} data-test-subj="cooperative-ristorno-save">{t('cooperative.ristorni.create')}</EuiButton></OnlineOnly>
-            </EuiFormRow>
-          </EuiFlexItem>
-        </EuiFlexGroup>
-        {error && <><EuiSpacer size="m" /><EuiCallOut color="danger" iconType="error" title={error} data-test-subj="cooperative-ristorno-form-error" /></>}
-      </EuiForm>
-    </EuiPanel>
+    <Paper withBorder p="md" data-test-subj="cooperative-ristorno-form">
+      <form onSubmit={save} noValidate>
+        <Stack gap="sm">
+          <Title order={3} size="h5">{t('cooperative.ristorni.new')}</Title>
+          <Group gap="sm" align="flex-end" wrap="wrap">
+            <DateField label={t('cooperative.ristorni.resolution_date')} max={millToday()} value={form.resolution_date} onChange={set('resolution_date')}
+              data-test-subj="cooperative-ristorno-date" />
+            <TextInput label={t('cooperative.ristorni.resolution_ref')} maxLength={120} value={form.resolution_ref}
+              onChange={(event) => set('resolution_ref')(event.currentTarget.value)} data-test-subj="cooperative-ristorno-ref" />
+            <DecimalInput w={150} label={t('cooperative.ristorni.total')} unit="€" error={form.total_amount !== '' && !total}
+              value={form.total_amount} onChange={set('total_amount')} data-test-subj="cooperative-ristorno-total" />
+            <NativeSelect label={t('cooperative.ristorni.basis')} data={RISTORNO_BASES.map((value) => ({ value, label: t(`cooperative.ristorni.basis_${value}`) }))}
+              value={form.basis} onChange={(event) => set('basis')(event.currentTarget.value)} data-test-subj="cooperative-ristorno-basis" />
+            <DecimalInput w={130} label={t('cooperative.ristorni.capital_percent')} unit="%" error={capital === null}
+              value={form.capital_percent} onChange={set('capital_percent')} data-test-subj="cooperative-ristorno-capital" />
+            <OnlineOnly>
+              <Button type="submit" loading={saving} disabled={!valid} data-test-subj="cooperative-ristorno-save">{t('cooperative.ristorni.create')}</Button>
+            </OnlineOnly>
+          </Group>
+          <ErrorAlert error={error} data-test-subj="cooperative-ristorno-form-error" />
+        </Stack>
+      </form>
+    </Paper>
   )
 }

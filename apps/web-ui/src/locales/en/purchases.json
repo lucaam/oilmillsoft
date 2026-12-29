@@ -1,7 +1,7 @@
 {
   "purchases": {
     "page": {
-      "description": "The mill's own account: olives and oil bought, own partite and millings, bulk sales, suppliers' documents and payments.",
+      "description": "Olives and oil the mill buys and sells, with the suppliers' documents and payments.",
       "tab_intakes": "Intakes",
       "tab_partite": "Own partite",
       "tab_contracts": "Contracts",
@@ -20,7 +20,6 @@
       "void_reason": "Reason of the void",
       "open": "Open",
       "download": "Download",
-      "actions": "Actions",
       "all": "All",
       "none": "None",
       "notes": "Notes",
@@ -31,7 +30,6 @@
       "warnings": "Warnings",
       "reason": "Reason",
       "reason_help": "{{min}} to {{max}} characters, no personal data.",
-      "reason_short": "Give a reason of {{min}} to {{max}} characters.",
       "confirm_title": "Confirm these warnings to go on",
       "confirm_reason": "Reason of the confirmation",
       "confirm_and_save": "Confirm and save",
@@ -124,7 +122,6 @@
       "fiscal_cancellation": "Fiscal cancellation"
     },
     "contracts": {
-      "description": "The written contracts with the suppliers (Legislative Decree 198/2021 art. 3): duration, quantity, characteristics, prices by date, payment and delivery. Written by the administrators.",
       "new": "New contract",
       "new_title": "New contract",
       "edit_title": "Contract {{number}}",
@@ -142,7 +139,7 @@
       "conventional_help": "An agreed yield, kept apart: it never changes the register's yield.",
       "terms_help": "The contract's payment days, when shorter than the legal ones.",
       "signed_help": "The contract is signed before the delivery.",
-      "derogation_help": "The reason of a derogation from the minimum length (for instance seasonality); without it the law counts the contract 12 months.",
+      "derogation_help": "For instance seasonality; without it the contract lasts 12 months.",
       "first_price": "First price",
       "first_price_help": "Optional: the base price from the start date.",
       "prices": "Prices by date",
@@ -189,14 +186,17 @@
         "signed_on": "Signed on",
         "derogation_reason": "Reason of the duration's derogation",
         "notes": "Notes",
-        "first_category": "Category of the first price"
+        "first_category": "Category of the first price",
+        "cultivar_id": "Cultivar"
       },
       "confirm_duration_title": "Contract below the minimum length",
-      "confirm_duration_help": "Without the reason of a derogation the law counts it {{months}} months, until {{date}} (D.Lgs. 198/2021 art. 3 c. 4). For a motivated derogation give the reason.",
-      "confirm_duration": "Confirm the legal length"
+      "confirm_duration_help": "Without the reason of a derogation it lasts {{months}} months, until {{date}}. For a derogation give the reason.",
+      "confirm_duration": "Confirm the legal length",
+      "choose_cultivar": "Choose the cultivar",
+      "cultivar_required": "Choose the cultivar of the premium.",
+      "cultivars_failed": "The cultivars could not be read."
     },
     "intakes": {
-      "description": "The olives of the own-account weighings: they arise at the weighing's validation, with their A1 (AP for the own olives). Their warnings are confirmed, they are valued and the administrators approve the price.",
       "caption": "Olive intakes",
       "search": "Search an intake",
       "empty": "No intakes",
@@ -269,7 +269,6 @@
       "record_failed": "Intake not recorded"
     },
     "partite": {
-      "description": "The mill's partite have no customer: they gather the intakes (of one supplier, when the rule is per supplier) and are milled from the queue into a tank of the mill, with the B3 line.",
       "own_title": "Active own partite",
       "free_title": "Intakes not in a partita",
       "number": "Partita",
@@ -300,7 +299,6 @@
       "active_only": "Only the active partite of the queue are listed, not the closed ones."
     },
     "oil": {
-      "description": "The bulk oil the mill buys: from a supplier (C0, C1, C2), or a customer's oil (T6 with C0, or the T0A with the C0 of the part bought).",
       "new": "New purchase",
       "new_title": "Bulk oil purchase",
       "caption": "Bulk oil purchases",
@@ -349,7 +347,6 @@
       "tanks_failed": "Could not load the tanks."
     },
     "sales": {
-      "description": "The mill's bulk oil sold (S1, S2, S3), in deposit at a third party (S5) or to another site (S4), with its DDT and the suggested invoice. Oil awaiting classification is not sold.",
       "new": "New sale",
       "new_title": "Bulk oil sale",
       "caption": "Bulk oil sales",
@@ -407,7 +404,6 @@
       "voided": "Sale #{{id}} voided"
     },
     "documents": {
-      "description": "The invoices received from the suppliers, linked to the intakes and purchases they bill. For an exempt producer the mill issues the self-invoice (E-invoices).",
       "new": "New document",
       "new_title": "Supplier's document",
       "caption": "Suppliers' documents",
@@ -429,7 +425,7 @@
       "file_prompt": "Choose the document's file",
       "download_failed": "Could not download the file",
       "missing_title": "Deliveries without a document",
-      "missing_help": "From the 16th of the month after the delivery, plus the rules' grace days: never for an exempt producer, a private person or the own olives.",
+      "missing_help": "From the 16th of the month after the delivery, plus the rules' grace days.",
       "missing_since": "Missing since",
       "delivered_on": "Delivery",
       "missing_target": "For",
@@ -452,7 +448,6 @@
       "member_settlement_short": "member settlement #{{id}}"
     },
     "payments": {
-      "description": "The payments to the suppliers, allocated to the approved intakes and the oil purchases, with the cash limit and the legal due dates (Legislative Decree 198/2021 art. 4).",
       "new": "New payment",
       "new_title": "Payment to a supplier",
       "title": "Payments",
@@ -504,7 +499,7 @@
     "weighing": {
       "title": "Account of the delivery",
       "account": "The olives are",
-      "account_help": "Own account: the mill buys the olives; their intake arises at the validation. Chosen before the validation.",
+      "account_help": "Own account: the mill buys the olives. Chosen before the validation.",
       "trader_time": "Trader's acquisition from the growers",
       "trader_help": "The first acquisition: the delivery to the mill is due within 6 hours from the following hour (Ministerial Decree 18/9/2024).",
       "save": "Save the account",
@@ -523,11 +518,12 @@
       "member_delivery_source_chosen": "Chosen for this weighing.",
       "member_delivery_source_commitment": "From the member's commitment of the campaign.",
       "member_delivery_source_policy": "From the cooperative's rule: it changes the SIAN code.",
-      "member_delivery_inactive": "The member is not active on the weighing's day."
+      "member_delivery_inactive": "The member is not active on the weighing's day.",
+      "member_account_help": "For a member, third party saved before the validation makes the delivery a service."
     },
     "policy": {
       "title": "Own account",
-      "description": "The mill's rules for the olives and the oil it buys and sells: partite, register codes, contracts, suppliers' invoices and payments.",
+      "description": "Partite, register codes, contracts, suppliers' invoices and payments.",
       "read_only": "Only the administrators change these rules.",
       "load_failed": "Could not load the own account rules",
       "save_failed": "Rules not saved",
@@ -686,7 +682,9 @@
       "invalid_value": "Invalid value.",
       "invalid_decimal": "Invalid number.",
       "invalid_date": "Invalid date.",
-      "permission_denied": "The members' settlements are paid from the Cooperative (administrators)."
+      "permission_denied": "The members' settlements are paid from the Cooperative (administrators).",
+      "sale_paid": "The sale has payments allocated to it: remove the allocations first.",
+      "member_settlement_admins_only": "The members' settlements are paid from the Cooperative (administrators)."
     },
     "warnings": {
       "generic": "Warning ({{code}})",
@@ -731,8 +729,8 @@
     "tanks": {
       "reserved_third_party": "reserved for customers' oil",
       "reserved_warning": "Tank {{tank}} is reserved for customers' oil",
-      "reserved_own_help": "The mill's own oil can still go there: the milling records it with the warning. Choose another tank if this is not intended.",
-      "reserved_purchase_help": "A purchase into this tank asks for a confirmation with a reason. Choose another tank if this is not intended."
+      "reserved_own_help": "The mill's own oil can still go there: the milling records it with a warning.",
+      "reserved_purchase_help": "A purchase into this tank asks for a confirmation with its reason."
     },
     "settlement_kinds": {
       "advance": "advance",

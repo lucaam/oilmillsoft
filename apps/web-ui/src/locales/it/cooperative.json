@@ -5,7 +5,6 @@
     "cancel": "Annulla",
     "save": "Salva",
     "open": "Apri",
-    "actions": "Azioni",
     "loading": "Caricamento…",
     "void": "Storna",
     "voided": "Stornato",
@@ -14,7 +13,7 @@
     "request_failed": "Operazione non riuscita.",
     "warning_generic": "Avviso: {{code}}",
     "page": {
-      "description": "Libro soci, quote, conferimenti, liquidazioni con acconti e saldo, ristorni e prevalenza mutualistica della cooperativa.",
+      "description": "Soci, quote, conferimenti, liquidazioni e ristorni della cooperativa.",
       "tab_members": "Libro soci",
       "tab_shares": "Quote",
       "tab_contributions": "Conferimenti",
@@ -22,13 +21,13 @@
       "tab_ristorni": "Ristorni",
       "load_failed": "Impossibile caricare la cooperativa.",
       "off": "Funzioni della cooperativa spente",
-      "off_help": "Il frantoio lavora come impresa: le funzioni della cooperativa (libro soci, conferimenti, liquidazioni, ristorni) si accendono nelle Regole amministrative, scheda Cooperativa.",
+      "off_help": "Si accendono nelle Regole amministrative, scheda Cooperativa.",
       "off_policy": "Apri le Regole amministrative",
       "campaign": "Campagna"
     },
     "policy": {
       "title": "Cooperativa",
-      "description": "Le regole della cooperativa: modalità, conferimento o servizio di default, valori dello statuto per le quote, rapporto massimo degli acconti, chi emette la fattura del conferimento, ritenuta sui ristorni, soglia di prevalenza.",
+      "description": "Modalità, consegna dei soci, statuto, acconti, fatture, ritenuta e prevalenza.",
       "read_only": "Solo un amministratore modifica queste regole.",
       "load_failed": "Impossibile caricare le regole della cooperativa.",
       "save_failed": "Impossibile salvare le regole della cooperativa.",
@@ -44,11 +43,11 @@
       "cooperative_mode_off": "Spente",
       "cooperative_mode_on": "Accese",
       "member_delivery_default": "Consegna del socio di default",
-      "member_delivery_default_help": "Conferimento: le olive diventano della cooperativa (A1, poi B3). Servizio: molitura conto terzi al prezzo socio. Si cambia sulla singola pesata o nell'impegno di campagna.",
+      "member_delivery_default_help": "Se pesata e impegno non scelgono: conferimento (A1, poi B3) o servizio conto terzi. Conto terzi su una pesata la fa servizio.",
       "member_delivery_default_contribution": "Conferimento",
       "member_delivery_default_service": "Servizio (conto terzi)",
       "member_invoice_mode": "Fattura del conferimento",
-      "member_invoice_mode_help": "Per l'art. 34 c. 7 DPR 633/72 (dal 2027 art. 133 c. 6 TU IVA) la cooperativa può emettere la fattura per conto del socio a ogni versamento del prezzo.",
+      "member_invoice_mode_help": "La cooperativa può emettere la fattura per conto del socio a ogni versamento del prezzo.",
       "member_invoice_mode_cooperative_issues": "La cooperativa per conto del socio",
       "member_invoice_mode_member_issues": "La emette il socio",
       "share_nominal_value": "Valore nominale della quota",
@@ -60,7 +59,6 @@
       "advance_max_ratio": "Rapporto massimo degli acconti",
       "advance_max_ratio_help": "Quota del valore stimato oltre la quale un acconto chiede una conferma (0,80 = 80 %).",
       "ristorno_withholding": "Ritenuta sui ristorni a capitale",
-      "ristorno_withholding_help": "Ritenuta facoltativa del 12,50 % sulla parte a capitale dei soci persone fisiche (art. 266 c. 2 TU imposte sui redditi, dal 2027).",
       "ristorno_withholding_off": "No",
       "ristorno_withholding_on": "Sì",
       "prevalence_warning_ratio": "Soglia di prevalenza",
@@ -70,7 +68,7 @@
       "member_price_vat_mode_net": "Imponibile, IVA in aggiunta",
       "member_price_vat_mode_gross": "IVA compresa",
       "cooperative_vat_regime": "Regime IVA della cooperativa",
-      "cooperative_vat_regime_help": "La compensazione vale per il socio in regime speciale solo verso una cooperativa in regime speciale (art. 34 c. 1); l'esonerato sempre.",
+      "cooperative_vat_regime_help": "La compensazione vale per il socio in regime speciale solo verso una cooperativa in regime speciale.",
       "cooperative_vat_regime_unknown": "Non indicato",
       "cooperative_vat_regime_special": "Regime speciale (art. 34)",
       "cooperative_vat_regime_ordinary": "Regime ordinario",
@@ -79,10 +77,11 @@
       "social_year_start_month_help": "Da 1 a 12, il giorno 1: il periodo della prevalenza e della nota sulla deduzione dei ristorni (7 come la campagna).",
       "invalid_month": "Un mese da 1 a 12.",
       "vat_title": "IVA dei conferimenti",
-      "vat_note": "Scelte da verificare con il commercialista: le fatture totalizzano i pagamenti, gli imponibili il valore liquidato."
+      "vat_note": "Scelte da verificare con il commercialista: le fatture totalizzano i pagamenti, gli imponibili il valore liquidato.",
+      "withholding_reference_missing": "L'aliquota della ritenuta non è nelle soglie normative.",
+      "withholding_reference_failed": "Impossibile leggere l'aliquota della ritenuta in vigore."
     },
     "members": {
-      "description": "Il libro soci: ammissione con la delibera, uscita con data e causa, documenti nell'archivio protetto. Dati personali: solo per gli amministratori.",
       "new": "Ammetti un socio",
       "caption": "Libro soci",
       "empty": "Nessun socio nel libro.",
@@ -98,7 +97,6 @@
       "admitted": "Socio n. {{number}} ammesso.",
       "admit_failed": "Ammissione non riuscita.",
       "customer": "Cliente",
-      "customer_placeholder": "Cerca per numero o nome",
       "application_date": "Data della domanda",
       "resolution": "Delibera di ammissione",
       "resolution_help": "Per esempio «Delibera del CdA n. 12».",
@@ -134,7 +132,8 @@
       "withholding_proposal_vat_regime_unknown": "Regime IVA non indicato: nessuna proposta.",
       "withholding_unset": "Non confermata",
       "withholding_true": "Si applica (persona fisica non imprenditore)",
-      "withholding_false": "Non si applica"
+      "withholding_false": "Non si applica",
+      "withholding_proposal_qualified_participation": "Dai dati: partecipazione qualificata al capitale, escluso."
     },
     "categories": {
       "cooperator": "Cooperatore",
@@ -147,7 +146,6 @@
       "deceased": "Deceduto"
     },
     "shares": {
-      "description": "Le quote di ogni socio: sottoscritte, versate e da versare. I movimenti non si modificano: si stornano con un motivo.",
       "statute": "Statuto: valore nominale {{nominal}}, minimo {{min}}, massimo {{max}}.",
       "caption": "Quote dei soci",
       "count": "Quote",
@@ -184,7 +182,6 @@
       "save": "Conferma"
     },
     "contributions": {
-      "description": "I conferimenti della campagna: le olive dei soci diventano della cooperativa (A1 con il CUAA del socio, poi B3 della partita).",
       "weighing": "Pesata conto proprio",
       "weighing_help": "Il numero di una pesata validata del socio.",
       "record": "Registra il conferimento",
@@ -204,7 +201,7 @@
     },
     "prevalence": {
       "title": "Prevalenza mutualistica",
-      "description": "Conferimenti dei soci sul totale dei prodotti acquisiti (art. 2513 c.c. non riletto: solo informativa).",
+      "description": "Conferimenti dei soci sul totale dei prodotti acquisiti: solo informativa.",
       "load_failed": "Impossibile calcolare la prevalenza.",
       "by_kg": "Per quantità",
       "by_value": "Per valore",
@@ -237,7 +234,6 @@
       "default": "Come le regole"
     },
     "settlements": {
-      "description": "La liquidazione della campagna: il piano con i prezzi deliberati, gli acconti (oltre {{ratio}} del valore stimato serve una conferma), l'approvazione con i saldi, i pagamenti ai soci.",
       "load_failed": "Impossibile caricare le liquidazioni.",
       "statement_failed": "Impossibile scaricare il prospetto.",
       "kind": "Voce",
@@ -276,7 +272,16 @@
       "invoice_title": "Fattura per conto del socio n. {{number}}, pagamento del {{date}}",
       "invoice_note": "La fattura totalizza il pagamento ({{amount}}) e ne scorpora l'IVA.",
       "invoice_save": "Crea la bozza",
-      "invoice_failed": "Fattura non creata"
+      "invoice_failed": "Fattura non creata",
+      "link_invoice": "Collega la fattura del socio ({{date}})",
+      "link_title": "Fattura del socio n. {{number}} per il pagamento del {{date}}",
+      "link_document": "Documento del socio",
+      "link_none": "Nessun documento del socio: registralo in Acquisti, scheda Documenti.",
+      "link_save": "Collega la fattura",
+      "linked": "Fattura del socio collegata al pagamento.",
+      "link_failed": "Fattura del socio non collegata.",
+      "documents_failed": "Impossibile caricare i documenti del socio.",
+      "member_invoice_linked": "Fattura del socio collegata"
     },
     "settlement_kinds": {
       "advance": "Acconto",
@@ -331,7 +336,8 @@
       "compute": "Calcola",
       "edit_prices": "Modifica i prezzi",
       "approve": "Approva",
-      "adjust": "Rettifica"
+      "adjust": "Rettifica",
+      "approve_excluded": "Il piano non si approva: questi conferimenti non si possono liquidare."
     },
     "plan_statuses": {
       "draft": "Bozza",
@@ -366,7 +372,6 @@
       "save_failed": "Acconto non registrato."
     },
     "ristorni": {
-      "description": "I ristorni deliberati dall'assemblea: riparto per valore o kg dei conferimenti, parte a capitale e in denaro, mai oltre la delibera.",
       "load_failed": "Impossibile caricare i ristorni.",
       "title": "{{ref}} del {{date}}",
       "summary": "Deliberati {{total}}, assegnati {{allocated}}; riparto per {{basis}}, {{capital}} % a capitale.",
@@ -393,7 +398,11 @@
       "basis_services": "valore dei servizi",
       "capital_percent": "Parte a capitale",
       "create": "Registra",
-      "save_failed": "Ristorno non registrato."
+      "save_failed": "Ristorno non registrato.",
+      "capital_credited": "A capitale, netto",
+      "withholding_due": "Ritenuta da versare: {{amount}} entro il {{date}}.",
+      "reference": "Aliquota {{rate}} dal {{from}}: {{source}}",
+      "source": "Fonte"
     },
     "errors": {
       "cooperative_mode_off": "Le funzioni della cooperativa sono spente (Regole amministrative, Cooperativa).",
@@ -458,7 +467,10 @@
       "permission_denied": "Le liquidazioni dei soci sono degli amministratori.",
       "invalid_plan": "Il piano non è quello della campagna.",
       "lines_required": "Il pagamento non paga liquidazioni di conferimenti.",
-      "member_invoice_not_due": "Socio privato: nessuna fattura per suo conto."
+      "member_invoice_not_due": "Socio privato: nessuna fattura per suo conto.",
+      "contribution_priced_as_purchase": "Socio n. {{member_number}}: il conferimento #{{intake_id}} è già valorizzato come acquisto ({{state}}).",
+      "allowed": "Ammessi: {{values}}.",
+      "member_settlement_admins_only": "Le liquidazioni dei soci sono degli amministratori."
     },
     "warnings": {
       "share_value_out_of_statute": "Capitale del socio {{subscribed}} € fuori dai valori dello statuto.",
@@ -477,7 +489,7 @@
       "member_invoice_not_due": "Socio privato: nessuna fattura.",
       "vat_rate_unverified": "Aliquota del socio da verificare.",
       "ristorno_withholding_rate_missing": "Manca l'aliquota della ritenuta alla data della delibera.",
-      "ristorno_withholding_due": "Ritenuta da versare entro il {{due_on}}.",
+      "ristorno_withholding_due": "Ritenuta di {{amount}} € da versare entro il {{due_on}} ({{source_title}}).",
       "ristorno_not_fully_allocated": "Assegnati {{allocated}} € su {{total_amount}} €.",
       "olive_trader_delivery_late": "Consegna del commerciante oltre le sei ore.",
       "trader_time_missing": "Manca l'ora di acquisto del commerciante.",

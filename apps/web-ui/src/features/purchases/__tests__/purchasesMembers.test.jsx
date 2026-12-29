@@ -1,13 +1,8 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { EuiProvider } from '@elastic/eui'
-import { MemoryRouter } from 'react-router-dom'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { renderUi } from '../../../test/renderUi'
 
-const toasts = []
-vi.mock('../../../notifications/NotificationProvider', () => ({
-  useNotificationContext: () => ({ addToast: (toast) => toasts.push(toast) }),
-}))
-vi.mock('../../../components/CustomerComboBox', () => ({
+vi.mock('../../../ui/CustomerPicker', () => ({
   default: ({ onChange, 'data-test-subj': subj }) => <button type="button" data-test-subj={subj} onClick={() => onChange(7)}>pick</button>,
 }))
 
@@ -15,15 +10,14 @@ import i18n from '../../../i18n'
 import PaymentsTab, { ALLOCATION_FIELDS, allocationBody, allocationText, needsMemberRate, targetText, termsText } from '../PaymentsTab'
 import WeighingAccountPanel from '../WeighingAccountPanel'
 
-// WH-C fix round on WH-P's pages (code review A2): a member's settlement among the payables is sent as a
-// member's settlement (never as an oil purchase), with its texts, its terms (none: its due date), the
+// A member's settlement among the payables is sent as a member's settlement (never as an oil purchase), with its texts, its terms (none: its due date), the
 // payment's allocations named by their kind and the rate of an ordinary member's product; the weighing's
 // panel says, read only, what the validation makes of a member's delivery.
 const admin = { id: 1, role: 'admin', policy_roles: { supplier_payment_void_roles: 'admins' } }
 const t = i18n.getFixedT('it')
 const response = (body, status = 200) => ({ ok: status < 400, status, headers: new Headers(), json: async () => body })
 const page = (results) => ({ count: results.length, next: null, previous: null, results })
-const wrap = (node) => render(<EuiProvider colorMode="light"><MemoryRouter initialEntries={['/purchases']}>{node}</MemoryRouter></EuiProvider>)
+const wrap = (node) => renderUi(node, { route: '/purchases' })
 
 function server(routes) {
   const writes = []
@@ -48,10 +42,7 @@ const SETTLEMENT = { kind: 'member_settlement', id: 15, supplier_id: 7, settleme
 const ORDINARY = { ...SETTLEMENT, id: 16, amount: '500.00', residual: '500.00', vat_rate: null, vat_pending: true, vat_regime: 'ordinary',
   warnings: [{ code: 'member_vat_rate_pending', severity: 'warning', reason: 'vat_rate_required' }] }
 
-afterEach(() => {
-  toasts.length = 0
-  vi.unstubAllGlobals()
-})
+afterEach(() => vi.unstubAllGlobals())
 
 describe('the payables of the members', () => {
   it('maps every kind to its own field and text', () => {
@@ -103,7 +94,45 @@ describe('the payables of the members', () => {
   })
 })
 
+describe('the refusal of a member settlement to the office', () => {
+  it('has its own text, before and after the backend names it member_settlement_admins_only', async () => {
+    const { ApiError } = await import('../../../lib/api')
+    const { errorText } = await import('../purchasesApi')
+    const { cooperativeErrorText } = await import('../../cooperative/cooperativeModel')
+    const expected = 'Le liquidazioni dei soci si pagano dalla Cooperativa (amministratori).'
+    for (const code of ['permission_denied', 'member_settlement_admins_only']) {
+      expect(errorText(new ApiError('x', 403, { code, detail: 'Non consentito.' }), 'purchases.payments.failed')).toBe(expected)
+      expect(cooperativeErrorText(t, new ApiError('x', 403, { code, detail: 'Non consentito.' }), 'cooperative.request_failed'))
+        .toBe('Le liquidazioni dei soci sono degli amministratori.')
+    }
+  })
+})
+
 describe('the delivery of a member weighing, before its validation', () => {
+  it('saves third party on a member weighing as the service, though its account stays the same', async () => {
+    let saved = false
+    const preview = (mode, source, sian) => ({ member_number: 4, member_active: true, mode, source, sian })
+    const { writes } = server([
+      [/^POST \/purchases\/weighings\/101\/account\/$/, () => {
+        saved = true
+        return { id: 101, account: 'third_party', version: 2, trader_acquired_at: null, warnings: [] }
+      }],
+      ['/purchases/weighings/101/checks/', () => ({ weighing_id: 101, warnings: [],
+        member_delivery: saved ? preview('service', 'chosen', 'T0A/T0B') : preview('contribution', 'policy', 'A1') })],
+    ])
+    wrap(<WeighingAccountPanel weighing={{ id: 101, account: 'third_party', is_validated: false, queue_ticket_id: null, version: 1 }}
+      user={admin} onChanged={vi.fn()} />)
+    expect(await screen.findByTestId('weighing-member-delivery')).toHaveAttribute('data-mode', 'contribution')
+    const save = screen.getByTestId('weighing-account-save')
+    expect(save).not.toBeDisabled()
+    fireEvent.click(save)
+    await waitFor(() => expect(writes).toHaveLength(1))
+    expect(writes[0]).toMatchObject({ method: 'POST', path: '/purchases/weighings/101/account/', body: { account: 'third_party' } })
+    await waitFor(() => expect(screen.getByTestId('weighing-member-delivery')).toHaveAttribute('data-mode', 'service'))
+    expect(screen.getByTestId('weighing-account-save')).toBeDisabled()
+  })
+
+
   it('says read only that the validation makes it a contribution with its A1', async () => {
     server([['/purchases/weighings/101/checks/', { weighing_id: 101, warnings: [],
       member_delivery: { member_number: 4, member_active: true, mode: 'contribution', source: 'policy', sian: 'A1' } }]])
