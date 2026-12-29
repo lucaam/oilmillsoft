@@ -138,7 +138,7 @@ function PartiteTab({ user }) {
         <Button variant="default" leftSection={<IconFileExport size={16} />} onClick={exportCsv} data-test-subj="recon-export">{t('reconciliation.export')}</Button>
       </Group>
       <Text size="xs" c="dimmed" data-test-subj="recon-vat-note">{t('reconciliation.vat_included')}</Text>
-      <ErrorAlert error={error} data-test-subj="recon-partite-error" />
+      <ErrorAlert error={error} onRetry={load} data-test-subj="recon-partite-error" />
       <ServerTable
         items={data?.results || []}
         total={data?.count ?? 0}
@@ -503,7 +503,7 @@ function ItemsTab({ user }) {
           </OnlineOnly>
         )}
       </Group>
-      <ErrorAlert error={error} data-test-subj="recon-items-error" />
+      <ErrorAlert error={error} onRetry={load} data-test-subj="recon-items-error" />
       {!loading && !error && rows.length === 0 ? (
         <EmptyState icon={<IconCircleCheck size={40} stroke={1.5} aria-hidden />} title={t('reconciliation.empty')} data-test-subj="recon-empty" />
       ) : (

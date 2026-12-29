@@ -195,6 +195,17 @@ describe('ReconciliationPage: the open items', () => {
     expect(writes).toEqual([{ path: '/reconciliation/scan/', body: null, key: null }])
   })
 
+  it('reads the list again from its error', async () => {
+    let fail = true
+    const { reads } = routes([[/^GET \/reconciliation\/partite\//, () => (fail ? [{ detail: 'Errore interno' }, 500] : { count: 0, next: null, previous: null, results: [] })]])
+    page({ role: 'office' })
+    expect(await screen.findByTestId('recon-partite-error')).toHaveTextContent('Errore interno')
+    fail = false
+    fireEvent.click(screen.getByTestId('recon-partite-error-retry'))
+    await waitFor(() => expect(screen.queryByTestId('recon-partite-error')).toBeNull())
+    expect(reads.filter((path) => path.startsWith('/reconciliation/partite/'))).toHaveLength(2)
+  })
+
   it('tells "nothing open" from a failed read', async () => {
     let fail = true
     routes([[/^GET \/reconciliation\/items\//, () => (fail ? [{ detail: 'Errore interno' }, 500] : items([]))]])

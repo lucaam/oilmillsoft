@@ -37,6 +37,10 @@ describe('theme', () => {
     expect(contrastRatio(DEFAULT_BRAND_COLORS.primary, '#ffffff')).toBeGreaterThanOrEqual(4.5)
   })
 
+  it('opens tooltips on keyboard focus and on touch too', () => {
+    expect(buildTheme().components.Tooltip.defaultProps.events).toEqual({ hover: true, focus: true, touch: true })
+  })
+
   it('cancels the 14 px root font size EUI sets, so rem sizes keep their pixels', () => {
     expect(buildTheme().scale * 14).toBe(16)
   })

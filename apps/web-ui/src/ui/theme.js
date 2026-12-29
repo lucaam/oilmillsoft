@@ -126,7 +126,8 @@ export function buildTheme({ colors: given, touch = false } = {}) {
     focusRing: 'auto',
     components: {
       ...sizeDefaults(touch ? TOUCH_SIZE : 'sm', touch ? 'input-lg' : 'md'),
-      Tooltip: { defaultProps: { withArrow: true, openDelay: 300, multiline: true, maw: 320 } },
+      // also on keyboard focus and on touch: a tablet has no hover (WCAG 2.1.1, 1.4.13)
+      Tooltip: { defaultProps: { withArrow: true, openDelay: 300, multiline: true, maw: 320, events: { hover: true, focus: true, touch: true } } },
       Drawer: { defaultProps: { position: 'right', size: 'lg', padding: 'lg' } },
       Modal: { defaultProps: { centered: true, padding: 'lg' } },
       Paper: { defaultProps: { radius: 'md' } },
