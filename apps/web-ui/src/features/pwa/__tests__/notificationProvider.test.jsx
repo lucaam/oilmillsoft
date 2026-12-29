@@ -262,4 +262,31 @@ describe('NotificationProvider and push', () => {
     fireEvent.click(await screen.findByTestId('notification-item'))
     await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent('/tablet_customers'))
   })
+
+  it('keeps a click that reaches the login page, and opens it after the login', async () => {
+    const { container } = device({ subscribed: true })
+    FakeSocket.instances = []
+    vi.stubGlobal('WebSocket', FakeSocket)
+    vi.stubGlobal('fetch', vi.fn(async () => json({ public_key: '', enabled: false })))
+    // as main.jsx: the provider is there before the login, disabled
+    const app = (user) => (
+      <EuiProvider colorMode="light">
+        <MemoryRouter initialEntries={['/dashboard']}>
+          <NotificationProvider user={user} enabled={Boolean(user)}>
+            <Routes><Route path="*" element={<Where />} /></Routes>
+          </NotificationProvider>
+        </MemoryRouter>
+      </EuiProvider>
+    )
+    const { rerender } = render(app(null))
+    act(() => {
+      container.dispatchEvent(new MessageEvent('message', { data: { type: 'oilmill:notification-click', event: 'queue.updated', data: { event: 'queue.updated', id: 12 } } }))
+    })
+    await settled()
+    expect(screen.getByTestId('where')).toHaveTextContent('/dashboard')
+
+    rerender(app({ id: 5, username: 'e2e.tablet', role: 'tablet' }))
+    await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent('/queue'))
+    expect(screen.getByTestId('where')).toHaveAttribute('data-focus', 'queue:12')
+  })
 })

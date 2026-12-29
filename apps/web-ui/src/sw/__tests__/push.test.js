@@ -83,6 +83,11 @@ describe('push', () => {
     const manual = fakeWorker({ windows: [windowClient('/manuale/coda/', { focused: true })] })
     await handlePush(manual, pushEvent({ title: 'Nuova pesata' }))
     expect(manual.registration.showNotification.mock.calls[0][1].silent).toBe(false)
+
+    // the TV of the public queue shows no toasts: the notification is not silent there
+    const tv = fakeWorker({ windows: [windowClient('/public_queue', { focused: true })] })
+    await handlePush(tv, pushEvent({ title: 'Partita 12 pronta' }))
+    expect(tv.registration.showNotification.mock.calls[0][1].silent).toBe(false)
   })
 })
 
@@ -120,6 +125,28 @@ describe('notification click', () => {
     await handleNotificationClick(sw, notificationEvent({ event: 'credit.overdue', count: 3 }))
     expect(manual.postMessage).not.toHaveBeenCalled()
     expect(sw.clients.openWindow).toHaveBeenCalledWith('/?notification=credit.overdue&count=3')
+  })
+
+  it.each(['/public_queue', '/public/booking', '/public/booking/manage?token=x', '/public/weighing', '/public/unlock'])(
+    'never hands the click to a public page (%s), and opens the app instead',
+    async (path) => {
+      const kiosk = windowClient(path, { focused: true })
+      const sw = fakeWorker({ windows: [kiosk] })
+      await handleNotificationClick(sw, notificationEvent({ event: 'queue.updated', id: 12 }))
+      expect(kiosk.postMessage).not.toHaveBeenCalled()
+      expect(kiosk.focus).not.toHaveBeenCalled()
+      expect(sw.clients.openWindow).toHaveBeenCalledWith('/?notification=queue.updated&id=12')
+    },
+  )
+
+  it('prefers a window of the app to a focused public page', async () => {
+    const kiosk = windowClient('/public_queue', { focused: true })
+    const app = windowClient('/queue')
+    const sw = fakeWorker({ windows: [kiosk, app] })
+    await handleNotificationClick(sw, notificationEvent({ event: 'queue.updated', id: 12 }))
+    expect(app.postMessage).toHaveBeenCalledWith({ type: 'oilmill:notification-click', event: 'queue.updated', data: { event: 'queue.updated', id: 12 } })
+    expect(kiosk.postMessage).not.toHaveBeenCalled()
+    expect(sw.clients.openWindow).not.toHaveBeenCalled()
   })
 
   it('opens the app without parameters for a notification with no data', async () => {
