@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ColorSwatch, Grid, Group, Paper, Progress, SegmentedControl, SimpleGrid, Skeleton, Stack, Text, Title } from '@mantine/core'
+import { Button, ColorSwatch, Grid, Group, NativeSelect, Paper, Progress, SegmentedControl, SimpleGrid, Skeleton, Stack, Text, Title } from '@mantine/core'
 import { BarChart } from '@mantine/charts'
 import { apiFetch, describeError, onDataChanged } from '../lib/api'
 import { formatDateTime, formatKg, formatLiters, formatMinutes, formatNumber, formatPercent, formatTime, toNumber } from '../lib/format'
 import { can } from '../capabilities'
-import { DataTable, ErrorAlert, Page } from '../ui'
+import { DataTable, ErrorAlert, Notice, Page } from '../ui'
 import SianDeadlinesPanel from '../features/sian/SianDeadlinesPanel'
 import { Figures, StatTile } from '../features/campaign-stats/figures'
 
@@ -23,6 +23,14 @@ export const REFRESH_DELAY_MS = 1000
 const FALLBACK_REFRESH_MS = 60_000
 
 const deviceColor = (device) => (!device.is_active ? 'gray' : device.stale ? 'red' : 'green')
+// where the queue's estimates come from (insights.kpis.estimates_source): the average of the
+// recent operations once there are enough of them, else the minutes of the settings
+const ESTIMATES = ['weighing_to_queue', 'queue_to_milling', 'milling']
+function estimatesSource(sources) {
+  const values = ESTIMATES.map((key) => sources?.[key]).filter(Boolean)
+  if (values.length === 0) return 'configured'
+  return values.every((value) => value === values[0]) ? values[0] : 'mixed'
+}
 
 // The staff dashboard. It reloads by itself on the realtime events of weighings, partite and
 // customers and after a resync, and every minute as a fallback. A failed reload keeps the numbers
@@ -33,6 +41,9 @@ export default function Dashboard({ user }) {
   const [error, setError] = useState('')
   const [lastUpdated, setLastUpdated] = useState(null)
   const [period, setPeriod] = useState('week')
+  // null: the current campaign, as the server counts by default
+  const [campaignId, setCampaignId] = useState(null)
+  const [campaigns, setCampaigns] = useState(null)
   const { t } = useTranslation()
   const controllerRef = useRef(null)
 
@@ -42,7 +53,8 @@ export default function Dashboard({ user }) {
     controllerRef.current = controller
     setLoading(true)
     try {
-      const data = await apiFetch(`/dashboard/summary/?period=${period}`, { signal: controller.signal })
+      const query = new URLSearchParams({ period, ...(campaignId ? { campaign: String(campaignId) } : {}) })
+      const data = await apiFetch(`/dashboard/summary/?${query}`, { signal: controller.signal })
       setStats(data)
       setLastUpdated(new Date())
       setError('')
@@ -52,7 +64,18 @@ export default function Dashboard({ user }) {
     } finally {
       if (controllerRef.current === controller) setLoading(false)
     }
-  }, [period, t])
+  }, [period, campaignId, t])
+
+  // the campaigns of the selector; without them it offers the ones the summary names
+  useEffect(() => {
+    const controller = new AbortController()
+    apiFetch('/campaigns/', { signal: controller.signal })
+      .then((data) => setCampaigns(data?.results ?? []))
+      .catch((err) => {
+        if (err?.name !== 'AbortError') console.warn('dashboard: campaigns not read', err)
+      })
+    return () => controller.abort()
+  }, [])
 
   useEffect(() => {
     fetchStats()
@@ -71,17 +94,23 @@ export default function Dashboard({ user }) {
     }
   }, [fetchStats])
 
-  // skeletons for the first load and a new period only: a refresh updates the numbers in place
-  const showSkeleton = loading && (!stats || stats.period !== period)
+  // skeletons for the first load, a new period or campaign only: a refresh updates the numbers in place
+  const showSkeleton = loading && (!stats || stats.period !== period || (campaignId !== null && stats.campaign?.id !== campaignId))
   // no weighing in the period: there is no heaviest or lightest one (null)
   const kgOrDash = (value) => (value === null || value === undefined ? '—' : formatKg(value, 0))
   const statusLabel = (item) => (QUEUE_STATUSES.includes(item.status) ? t(`dashboard.statuses.${item.status}`) : item.label)
 
+  // a partita in milling has its real start, past: no wait, "in molitura dalle"
+  const milling = (item) => item.status === 'milling'
   const predictionColumns = [
     { field: 'queue_number', name: t('dashboard.table.queue'), dataType: 'number', render: (value) => `#${value}` },
     { field: 'customer_name', name: t('dashboard.table.customer') },
-    { field: 'estimated_wait_minutes', name: t('dashboard.table.estimated_wait'), render: (value) => formatMinutes(value) },
-    { field: 'estimated_start_at', name: t('dashboard.table.estimated_start'), render: (value) => formatDateTime(value) },
+    { field: 'estimated_wait_minutes', name: t('dashboard.table.estimated_wait'), render: (value, item) => (milling(item) ? '—' : formatMinutes(value)) },
+    {
+      field: 'estimated_start_at',
+      name: t('dashboard.table.estimated_start'),
+      render: (value, item) => (milling(item) ? t('dashboard.table.milling_since', { time: formatTime(value) }) : formatDateTime(value)),
+    },
     { field: 'estimated_end_at', name: t('dashboard.table.estimated_end'), render: (value) => formatDateTime(value) },
   ]
 
@@ -102,7 +131,17 @@ export default function Dashboard({ user }) {
   ]
 
   const kpis = stats?.operations?.kpis || {}
+  const source = estimatesSource(kpis.estimates_source)
+  // in a mixed case each estimate says where it comes from
+  const sourceOf = (key) => (source === 'mixed' && kpis.estimates_source?.[key]
+    ? <Text size="xs" c="dimmed" data-test-subj={`dashboard-estimate-${key}`}>{t(`dashboard.estimate_${kpis.estimates_source[key]}`)}</Text>
+    : null)
   const totals = stats?.totals || {}
+  const campaign = stats?.campaign ?? null
+  const campaignOptions = (campaigns ?? [campaign, stats?.previous_campaign].filter(Boolean))
+    .map((item) => ({ value: String(item.id), label: item.label }))
+  // July to September: the current campaign has nothing yet, the previous one has the numbers
+  const emptyCurrent = campaign?.is_current && totals.weighings === 0 && stats?.previous_campaign
   const periodStats = stats?.period_stats
   const queueByStatus = stats?.charts?.queue_by_status || []
   const maxQueueCount = Math.max(...queueByStatus.map((item) => item.count), 1)
@@ -113,25 +152,34 @@ export default function Dashboard({ user }) {
     <Page
       title={t('nav.dashboard')}
       help="dashboard"
-      description={(
+      description={campaign && (
         <>
-          {t('dashboard.welcome', { name: user?.first_name || user?.username })}
-          {lastUpdated && (
-            <>
-              {' · '}
-              <span data-test-subj="dashboard-updated">{t('dashboard.updated_at', { time: formatTime(lastUpdated, { seconds: true }) })}</span>
-            </>
-          )}
+          <span data-test-subj="dashboard-campaign-label">
+            {t(campaign.is_current ? 'dashboard.campaign_current' : 'dashboard.campaign_past', { label: campaign.label })}
+          </span>
+          {' · '}
+          <span data-test-subj="dashboard-updated">{t('dashboard.updated_at', { time: formatTime(lastUpdated, { seconds: true }) })}</span>
         </>
       )}
       actions={(
-        <SegmentedControl
-          aria-label={t('dashboard.period')}
-          data={PERIODS.map((item) => ({ value: item.key, label: t(item.labelKey) }))}
-          value={period}
-          onChange={setPeriod}
-          data-test-subj="dashboard-period"
-        />
+        <>
+          {campaignOptions.length > 0 && (
+            <NativeSelect
+              aria-label={t('dashboard.campaign')}
+              data={campaignOptions}
+              value={String(campaignId ?? campaign?.id ?? '')}
+              onChange={(event) => setCampaignId(Number(event.currentTarget.value))}
+              data-test-subj="dashboard-campaign"
+            />
+          )}
+          <SegmentedControl
+            aria-label={t('dashboard.period')}
+            data={PERIODS.map((item) => ({ value: item.key, label: t(item.labelKey) }))}
+            value={period}
+            onChange={setPeriod}
+            data-test-subj="dashboard-period"
+          />
+        </>
       )}
     >
       {error && (
@@ -139,12 +187,29 @@ export default function Dashboard({ user }) {
           {stats && lastUpdated && t('dashboard.stale', { time: formatTime(lastUpdated) })}
         </ErrorAlert>
       )}
+      {emptyCurrent && (
+        <Notice tone="info" title={t('dashboard.campaign_empty', { label: campaign.label })} data-test-subj="dashboard-campaign-empty">
+          <Button mt="xs" variant="light" onClick={() => setCampaignId(stats.previous_campaign.id)} data-test-subj="dashboard-previous-campaign">
+            {t('dashboard.show_campaign', { label: stats.previous_campaign.label })}
+          </Button>
+        </Notice>
+      )}
       <SimpleGrid cols={{ base: 1, xs: 2, md: 3 }}>
-        <StatTile testSubj="dashboard-metric-customers" loading={showSkeleton} title={t('dashboard.metrics.customers')} value={formatNumber(totals.customers ?? 0)} />
+        <StatTile testSubj="dashboard-metric-customers" loading={showSkeleton} title={t('dashboard.metrics.customers')} value={formatNumber(totals.customers ?? 0)}>
+          {totals.customers_total != null && <Text size="xs" c="dimmed">{t('dashboard.metrics.customers_total', { count: totals.customers_total })}</Text>}
+        </StatTile>
         <StatTile testSubj="dashboard-metric-weighings" loading={showSkeleton} title={t('dashboard.metrics.weighings')} value={formatNumber(totals.weighings ?? 0)} />
+        <StatTile testSubj="dashboard-metric-oil-produced" loading={showSkeleton} title={t('dashboard.metrics.oil_produced')} value={formatKg(totals.oil_kg_total ?? 0, 2)}>
+          <Text size="xs" c="dimmed" data-test-subj="dashboard-metric-oil-split">
+            {t('dashboard.metrics.oil_split', {
+              liters: formatLiters(totals.oil_liters_total ?? 0, 2),
+              third: formatKg(totals.oil_kg_third_party ?? 0, 2),
+              own: formatKg(totals.oil_kg_own ?? 0, 2),
+            })}
+          </Text>
+        </StatTile>
         <StatTile testSubj="dashboard-metric-queued" loading={showSkeleton} title={t('dashboard.metrics.queued')} value={formatNumber(totals.queued_tickets ?? 0)} />
         <StatTile testSubj="dashboard-metric-olive-today" loading={showSkeleton} title={t('dashboard.metrics.olive_today')} value={formatKg(totals.olive_kg_today ?? 0, 3)} />
-        <StatTile testSubj="dashboard-metric-oil-produced" loading={showSkeleton} title={t('dashboard.metrics.oil_produced')} value={formatLiters(totals.oil_liters_total ?? 0, 2)} />
         <StatTile
           testSubj="dashboard-metric-oil-in-tanks"
           loading={showSkeleton}
@@ -211,7 +276,10 @@ export default function Dashboard({ user }) {
         <Grid.Col span={{ base: 12, md: 4 }}>
           <Paper withBorder p="md" h="100%">
             <Stack gap="md">
-              <Title order={2} size="h4">{t('dashboard.queue_by_status')}</Title>
+              <div>
+                <Title order={2} size="h4">{t('dashboard.queue_by_status')}</Title>
+                {campaign && <Text size="sm" c="dimmed">{t('dashboard.queue_by_status_hint', { label: campaign.label })}</Text>}
+              </div>
               {showSkeleton ? (
                 <Stack gap="sm">{Array.from({ length: 6 }, (_, index) => <Skeleton key={index} h={12} />)}</Stack>
               ) : queueByStatus.map((item) => (
@@ -232,12 +300,18 @@ export default function Dashboard({ user }) {
         <Stack gap="md">
           <div>
             <Title order={2} size="h4">{t('dashboard.prediction_title')}</Title>
-            <Text size="sm" c="dimmed">{t('dashboard.prediction_desc')}</Text>
+            <Text size="sm" c="dimmed" data-test-subj="dashboard-estimates-source">{t(`dashboard.prediction_desc_${source}`)}</Text>
           </div>
           <SimpleGrid cols={{ base: 1, xs: 2, md: 5 }} spacing="sm">
-            <StatTile loading={showSkeleton} title={t('dashboard.prediction_metrics.weighing_to_queue')} value={formatMinutes(kpis.avg_weighing_to_queue_minutes ?? 0)} />
-            <StatTile loading={showSkeleton} title={t('dashboard.prediction_metrics.queue_to_milling')} value={formatMinutes(kpis.avg_queue_to_milling_minutes ?? 0)} />
-            <StatTile loading={showSkeleton} title={t('dashboard.prediction_metrics.milling_duration')} value={formatMinutes(kpis.avg_milling_minutes ?? 0)} />
+            <StatTile loading={showSkeleton} title={t('dashboard.prediction_metrics.weighing_to_queue')} value={formatMinutes(kpis.avg_weighing_to_queue_minutes ?? 0)}>
+              {sourceOf('weighing_to_queue')}
+            </StatTile>
+            <StatTile loading={showSkeleton} title={t('dashboard.prediction_metrics.queue_to_milling')} value={formatMinutes(kpis.avg_queue_to_milling_minutes ?? 0)}>
+              {sourceOf('queue_to_milling')}
+            </StatTile>
+            <StatTile loading={showSkeleton} title={t('dashboard.prediction_metrics.milling_duration')} value={formatMinutes(kpis.avg_milling_minutes ?? 0)}>
+              {sourceOf('milling')}
+            </StatTile>
             <StatTile loading={showSkeleton} title={t('dashboard.prediction_metrics.total_cycle')} value={formatMinutes(kpis.avg_total_cycle_minutes ?? 0)} />
             <StatTile loading={showSkeleton} title={t('dashboard.prediction_metrics.avg_throughput')} value={t('dashboard.per_hour', { value: formatLiters(kpis.throughput_liters_per_hour ?? 0, 2) })} />
           </SimpleGrid>

@@ -12,7 +12,6 @@
       "completed": "Ready",
       "collected": "Collected"
     },
-    "welcome": "Welcome, {{name}}",
     "period_day": "Day",
     "period_week": "Week",
     "period_month": "Month",
@@ -27,16 +26,17 @@
     "tanks_fill": "Tank fill levels",
     "storage_tanks": "{{count}} tanks",
     "prediction_title": "Operational predictions",
-    "prediction_desc": "Estimates computed from the expected times of the Settings.",
     "next_start": "Next milling start expected in {{minutes}} minutes",
     "metrics": {
-      "customers": "Customers",
-      "weighings": "Weighings",
-      "queued": "Queued",
-      "olive_today": "Olives today",
-      "oil_produced": "Oil produced",
-      "oil_in_tanks": "Oil in tanks",
-      "active_tanks": "{{count}} active tanks"
+      "customers": "Customers of the campaign",
+      "weighings": "Weighings of the campaign",
+      "queued": "Queued now",
+      "olive_today": "Olives weighed today",
+      "oil_produced": "Oil produced in the campaign",
+      "oil_in_tanks": "Oil in tanks now",
+      "active_tanks": "{{count}} active tanks",
+      "customers_total": "of {{count}} in the registry",
+      "oil_split": "{{liters}} · third party {{third}} · own {{own}}"
     },
     "prediction_metrics": {
       "weighing_to_queue": "Weighing → Queue",
@@ -52,7 +52,8 @@
       "estimated_start": "Estimated start",
       "estimated_end": "Estimated end",
       "tank": "Tank",
-      "liters": "Liters"
+      "liters": "Liters",
+      "milling_since": "Milling since {{time}}"
     },
     "devices": {
       "title": "Devices",
@@ -61,6 +62,17 @@
       "disabled": "disabled"
     },
     "load_failed": "The dashboard could not be loaded.",
-    "period": "Period"
+    "period": "Period",
+    "campaign": "Campaign",
+    "campaign_current": "Campaign {{label}}, current",
+    "campaign_past": "Campaign {{label}}",
+    "campaign_empty": "No weighing yet in campaign {{label}}.",
+    "show_campaign": "Show campaign {{label}}",
+    "queue_by_status_hint": "The batches in progress now; ready and collected in campaign {{label}}.",
+    "prediction_desc_measured": "Estimates from the average of the latest recorded operations.",
+    "prediction_desc_configured": "Estimates from the expected times in the settings, until at least 3 operations are recorded.",
+    "prediction_desc_mixed": "Estimates from the average of the latest operations where there are at least 3, else from the expected times in the settings.",
+    "estimate_measured": "measured average",
+    "estimate_configured": "from the settings"
   }
 }
