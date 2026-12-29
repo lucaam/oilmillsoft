@@ -297,6 +297,8 @@ valido e la vendita torna «documento da registrare». Per annullare la vendita 
 banco».". Dopo lo storno registra il documento giusto dal Banco con **Registra documento** (vedi
 [Banco](/manuale/funzioni/vendite/banco/)).
 
+<!-- DA VERIFICARE: «Storna» sugli scontrini del banco solo per un errore di inserimento è una scelta provvisoria dell'integratore (refactor/web-ui-int a01a370f), da confermare con il titolare. -->
+
 <!-- screenshot: credits-storno-documento | /credits?tab=documents | admin | La finestra di storno di un documento con il tipo di storno e il documento rettificativo -->
 
 ## Regole e controlli
