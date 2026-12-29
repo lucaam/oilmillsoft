@@ -134,7 +134,8 @@
       "withholding_proposal_vat_regime_unknown": "VAT regime not stated: no proposal.",
       "withholding_unset": "Not confirmed",
       "withholding_true": "Applies (a natural person, not an entrepreneur)",
-      "withholding_false": "Does not apply"
+      "withholding_false": "Does not apply",
+      "withholding_proposal_qualified_participation": "From the data: a qualified participation in the capital, excluded."
     },
     "categories": {
       "cooperator": "Cooperator",

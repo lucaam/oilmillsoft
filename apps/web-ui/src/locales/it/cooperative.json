@@ -134,7 +134,8 @@
       "withholding_proposal_vat_regime_unknown": "Regime IVA non indicato: nessuna proposta.",
       "withholding_unset": "Non confermata",
       "withholding_true": "Si applica (persona fisica non imprenditore)",
-      "withholding_false": "Non si applica"
+      "withholding_false": "Non si applica",
+      "withholding_proposal_qualified_participation": "Dai dati: partecipazione qualificata al capitale, escluso."
     },
     "categories": {
       "cooperator": "Cooperatore",

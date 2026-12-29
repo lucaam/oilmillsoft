@@ -147,6 +147,22 @@ describe('the member flyout', { timeout: 20_000 }, () => {
   })
 })
 
+describe('the withholding proposal of a member', () => {
+  it('names a qualified participation among the exclusions, never the code', async () => {
+    const MEMBER = { id: 9, number: 1, category: 'cooperator', status: 'active', customer: { id: 30, customer_number: 'C0030', full_name: 'Socio Uno' },
+      admission_date: '2026-05-01', exit_date: null, admission_resolution: 'Delibera n. 1', shares: { subscribed: '5000.00', paid: '5000.00' },
+      files: { application: null, admission: null, exit: null }, share_movements: [], commitments: [],
+      withholding_eligible: null, withholding_proposal: { proposed: false, reason: 'qualified_participation' } }
+    server([['/cooperative/members/9/', MEMBER], ['/cooperative/members/', page([MEMBER])]])
+    wrap(<MembersTab user={admin} />)
+    fireEvent.click(await screen.findByTestId('cooperative-member-open-1'))
+    const proposal = await screen.findByTestId('cooperative-member-withholding-proposal')
+    expect(proposal).toHaveAttribute('data-proposed', 'false')
+    expect(proposal).toHaveTextContent('Dai dati: partecipazione qualificata al capitale, escluso.')
+    for (const lang of ['it', 'en']) expect(i18n.exists('cooperative.members.withholding_proposal_qualified_participation', { lng: lang })).toBe(true)
+  })
+})
+
 describe('the policy and the contributions', { timeout: 20_000 }, () => {
   const POLICY = { cooperative_mode: 'on', member_delivery_default: 'contribution', share_nominal_value: null, share_value_min: null, share_value_max: null,
     advance_max_ratio: '0.80', member_invoice_mode: 'cooperative_issues', ristorno_withholding: 'off', prevalence_warning_ratio: '0.50',
