@@ -66,15 +66,18 @@ def key(year) -> str:
 
 
 def allocate_number(day) -> int:
-    """The next number of the DDT of ``day``'s year (the counter is the last lock), never dated before the previous one."""
+    """The next number of the DDT of ``day``'s year (the counter is the last lock), never dated before the previous one,
+    the last DDT of the previous program declared for the year included."""
     year = day.year
     floor = DeliveryNote.objects.filter(year=year).aggregate(top=Max("number"))["top"] or 0
     number = numbering.allocate(key(year), floor=floor)
-    previous = DeliveryNote.objects.filter(year=year, number__lt=number).order_by("-number").first()
-    if previous is not None and previous.issued_on > day:
+    previous = (DeliveryNote.objects.filter(year=year, number__lt=number).order_by("-number").values_list("number", "issued_on")
+                .first() or numbering.declared_start(key(year)))
+    if previous is not None and previous[1] is not None and previous[1] > day:
+        previous_number, previous_day = previous
         raise BottlingError(409, "ddt_date_before_previous",
-                            f"Il DDT {previous.number}/{year} è del {previous.issued_on:%d/%m/%Y}: la data non può precederlo.",
-                            previous_number=previous.number, previous_issued_on=previous.issued_on.isoformat())
+                            f"Il DDT {previous_number}/{year} è del {previous_day:%d/%m/%Y}: la data non può precederlo.",
+                            previous_number=previous_number, previous_issued_on=previous_day.isoformat())
     return number
 
 

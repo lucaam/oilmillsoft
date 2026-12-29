@@ -340,6 +340,28 @@ def test_p16_a_ddt_dated_before_the_previous_one_of_the_year_is_refused(client, 
     assert before_lot.status_code == 400 and before_lot.json()["code"] == "invalid_date" and before_lot.json()["run_id"] == run.id
 
 
+def test_the_first_ddt_of_the_year_is_never_dated_before_the_declared_last_one(client, monkeypatch):
+    from datetime import date
+
+    from oilmill.services.einvoicing import starts
+
+    _fixed(monkeypatch, date(2026, 11, 20))
+    login(client, R.ROLE_OFFICE)
+    customer = CustomerFactory()
+    storage = deposit(customer, days=30)
+    five = can()
+    run, _warnings = bottle_run(request(customer, [(five, 30)]), storage, "137.40", [(five, 30)], performed_at=date(2026, 11, 18))
+    starts.set_series_start({"series": "DDT", "year": 2026, "last_number": 40, "last_date": "2026-11-19",
+                             "reason": "Ultimo DDT del vecchio programma"}, actor=None)
+    refused = post(client, DDT, _body(customer, [(run, five, 1)], issued_on="2026-11-18", backdate_reason="Merce consegnata ieri sera"))
+    assert (refused.status_code, refused.json().get("code"), refused.json().get("previous_number"),
+            refused.json().get("previous_issued_on")) == (409, "ddt_date_before_previous", 40, "2026-11-19")
+    assert not DeliveryNote.objects.exists()
+    same_day = post(client, DDT, _body(customer, [(run, five, 1)], issued_on="2026-11-19", backdate_reason="Merce consegnata ieri sera"))
+    assert same_day.status_code == 201, same_day.content
+    assert (same_day.json()["note"]["number"], same_day.json()["note"]["issued_on"]) == (41, "2026-11-19")
+
+
 def test_a_backdated_ddt_warns_and_keeps_its_reason(office):
     customer, storage, order, run, five, one = criteria_lot(performed_at=timezone.localdate() - timedelta(days=3))
     day = (timezone.localdate() - timedelta(days=2)).isoformat()
