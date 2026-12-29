@@ -73,6 +73,10 @@ Da fare dopo l'installazione, prima di aprire la campagna:
 6. **Notifiche ai clienti** (facoltative): SMTP e webhook SMS si configurano nell'interfaccia. La password SMTP sta nel database (il backup è cifrato).
 7. **Numerazione**: senza indicazioni, fatture, DDT e file SdI ripartono da 1. Un frantoio che ha già trasmesso allo SdI con la stessa partita IVA rischierebbe nomi di file duplicati (scarto 00002). Prima della prima fattura un amministratore apre nelle **Impostazioni** il riquadro **Numerazione da un altro programma** e inserisce l'ultimo documento di ogni serie dell'anno e l'ultimo progressivo dei file inviati allo SdI.
 8. **Backup pianificato** e una **prova di restore** su una copia isolata (§3), prima di caricare i dati veri.
+9. **Fattura elettronica e XSD ufficiali**: gli XSD dell'Agenzia delle Entrate non si possono ridistribuire, quindi la suite salta la loro prova. Prima della prima fattura, da un checkout del sorgente:
+   - scarica da fatturapa.gov.it `Schema_VFPR12_v1.2.3.xsd` e `Schema_VFPR12_v1.2.4.xsd` in una cartella, con `xmldsig-core-schema.xsd` del W3C, e fai puntare lo `schemaLocation` dell'import di xmldsig alla copia locale;
+   - esegui `docker compose -p oilmill-xsd-test --profile test run --rm -v <cartella>:/xsd:ro -e OILMILL_FATTURAPA_XSD_DIR=/xsd backend-test sh -c "pip install -q xmlschema && pytest -q oilmill/tests/test_einvoice_migrations.py -k official_xsd"`;
+   - il test deve passare, non risultare saltato; poi `docker compose -p oilmill-xsd-test down -v`.
 
 ### 1.2 Dati verso servizi esterni
 L'installazione è on-prem, ma alcune funzioni mandano dati fuori dal server. Chi installa deve saperlo e dirlo al titolare:
