@@ -178,7 +178,7 @@ I tipi di documento sono:
 | **Ricevuta del frantoio (pesata o acquisto)** | la ricevuta di pesata o d'acquisto del frantoio, per esempio per un acquisto di olive (A1) senza il DDT del fornitore |
 | **Certificato dell'organismo di controllo** | il certificato della certificazione DOP/IGP (C9) |
 
-Due punti sono domande aperte all'ICQRF, riportate nelle specifiche: come si cita il rapporto di
+Due punti sono domande aperte all'ICQRF: come si cita il rapporto di
 prova sulla riga di una classificazione, e se la ricevuta di pesata del frantoio basta come
 giustificativo di un A1.
 
