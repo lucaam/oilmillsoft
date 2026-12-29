@@ -240,7 +240,8 @@
       "retention_certificates_one": "{{count}} rapporto di prova allegato",
       "retention_certificates_other": "{{count}} rapporti di prova allegati",
       "retention_none": "Nessun campione né analisi oltre il periodo di conservazione.",
-      "retention_no_purge": "Il gestionale non cancella nulla in automatico."
+      "retention_no_purge": "Il gestionale non cancella nulla in automatico.",
+      "updated_no_author": "Ultima modifica {{date}}."
     },
     "tanks": {
       "tank": "Botte",

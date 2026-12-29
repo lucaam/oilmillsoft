@@ -309,7 +309,8 @@
       "saved": "Regole del confezionamento salvate.",
       "updated": "Ultima modifica {{date}} di {{user}}",
       "load_failed": "Impossibile caricare le regole del confezionamento.",
-      "save_failed": "Impossibile salvare le regole del confezionamento."
+      "save_failed": "Impossibile salvare le regole del confezionamento.",
+      "updated_no_author": "Ultima modifica {{date}}"
     },
     "legal": {
       "title": "Dati del frantoio (mittente dei DDT)",

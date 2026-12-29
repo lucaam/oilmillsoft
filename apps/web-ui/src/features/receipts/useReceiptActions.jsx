@@ -183,9 +183,8 @@ export default function useReceiptActions({ user, onChanged } = {}) {
         />
         {printed && (
           <Paper withBorder p="md" data-test-subj="receipt-pin">
-            <Text fw={600}>{t('receipts.printed_title', { number: printed.number ?? '—', campaign: printed.campaign ?? '—' })}</Text>
-            <Text size="sm" data-test-subj="receipt-number" data-number={printed.number ?? ''}>
-              {t('receipts.number_label', { number: printed.number ?? '—' })}
+            <Text fw={600} data-test-subj="receipt-number" data-number={printed.number ?? ''}>
+              {t('receipts.printed_title', { number: printed.number ?? '—', campaign: printed.campaign ?? '—' })}
             </Text>
             {printed.pin ? (
               <>

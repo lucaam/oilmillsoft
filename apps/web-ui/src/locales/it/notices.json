@@ -127,7 +127,7 @@
     "opt_out_label": "Il cliente si oppone ai riepiloghi di pagamento",
     "opt_out_on": "Opposizione ai riepiloghi registrata",
     "opt_out_off": "Opposizione ai riepiloghi revocata",
-    "opt_out_undo": "Opposizione ai riepiloghi del cliente {{number}}",
+    "opt_out_undo": "Ripristina l'opposizione ai riepiloghi del cliente {{number}}",
     "opt_out_failed": "Impossibile salvare l'opposizione",
     "opt_out_updated": "Ultima modifica {{when}}",
     "opt_out_never": "Mai modificata",

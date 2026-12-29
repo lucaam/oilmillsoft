@@ -586,7 +586,8 @@
       "measured_title": "Oil measured",
       "measured_help": "After an oil correction the line shows \"measured ≠ registered\" when the deviation is beyond the tolerance.",
       "measured_tolerance": "Tolerance",
-      "measured_tolerance_help": "From 0 to 100, at most 2 decimals. With 0 every correction shows the mark."
+      "measured_tolerance_help": "From 0 to 100, at most 2 decimals. With 0 every correction shows the mark.",
+      "updated_no_author": "Last changed on {{date}}"
     },
     "subject": {
       "title": "SIAN subject code",

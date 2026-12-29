@@ -11,7 +11,7 @@ describe('outbox labels', () => {
     const completion = labelOf('queue.set_status', { ticketId: 7, status: 'completed', queueNumber: 12, oilKg: '48.1' })
     expect(completion.label.params).toMatchObject({ oil: '48.1', oilUnit: 'kg' })
     const text = operationText(t, completion)
-    expect(text).toMatch(/Partita #12 → Pronta, 48,1\s?kg$/)
+    expect(text).toMatch(/Partita n. 12 → Pronta, 48,1\s?kg$/)
     expect(text).not.toMatch(/\bL\b/)
 
     const correction = operationText(t, labelOf('batch.record_oil', { ticketId: 7, batchId: 4, queueNumber: 12, oilKg: '12345.5' }))
@@ -29,7 +29,7 @@ describe('outbox labels', () => {
 
   it('a transition without oil adds nothing, the object is numbers and codes', () => {
     const item = labelOf('queue.set_status', { ticketId: 7, status: 'milling', queueNumber: 12 })
-    expect(operationText(t, item)).toBe('Partita #12 → In molitura')
+    expect(operationText(t, item)).toBe('Partita n. 12 → In molitura')
     expect(operationObject(item)).toBe('#12')
     expect(operationText(t, labelOf('weighing.create_manual', { fields: { customer_id: 3, gross_kg: '400' }, customerNumber: 'C0003' }))).toMatch(/400\s?kg/)
   })

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useSearchParams } from 'react-router-dom'
-import { Box, Button, Group, Modal, Paper, SimpleGrid, Skeleton, Stack, Switch, Table, Text } from '@mantine/core'
+import { Box, Button, Group, Modal, Paper, SimpleGrid, Skeleton, Stack, Switch, Table, Text, VisuallyHidden } from '@mantine/core'
 import { IconChevronDown, IconChevronUp, IconCoin, IconDownload, IconPencil } from '@tabler/icons-react'
 import { can } from '../capabilities'
 import RevenuePartitaLines from '../features/pricing/RevenuePartitaLines'
@@ -163,6 +163,7 @@ export default function RevenueTodayPage({ user }) {
   const totalAmount = totals?.amount_due ?? sumDecimals(rows.map((row) => row.amount_due), 2)
   const statsLoading = loading && !current
 
+  const oneDay = dateFrom === dateTo
   const isExpanded = (id) => (groupWeighings ? !toggled[id] : Boolean(toggled[id]))
   const toggleDetails = (row) => setToggled((previous) => ({ ...previous, [row.customer_id]: !previous[row.customer_id] }))
   const changeGrouping = (checked) => {
@@ -174,10 +175,10 @@ export default function RevenueTodayPage({ user }) {
     row.customer_id,
     <Box key={row.customer_id} data-test-subj="revenue-details-panel">
       <Table verticalSpacing={4} fz="sm" tabularNums>
-        <Table.Caption>{t('revenue_today.weighings')}</Table.Caption>
+        <caption><VisuallyHidden>{t('revenue_today.weighings')}</VisuallyHidden></caption>
         <Table.Thead>
           <Table.Tr>
-            <Table.Th>{t('revenue_today.weighing_time')}</Table.Th>
+            <Table.Th>{oneDay ? t('revenue_today.weighing_time') : t('revenue_today.weighing_moment')}</Table.Th>
             <Table.Th ta="right">{t('revenue_today.weighing_kg')}</Table.Th>
             <Table.Th ta="right">{t('revenue_today.price_per_kg')}</Table.Th>
             <Table.Th ta="right">{t('revenue_today.amount')}</Table.Th>
@@ -189,7 +190,7 @@ export default function RevenueTodayPage({ user }) {
           )}
           {(row.weighings || []).map((line) => (
             <Table.Tr key={line.id}>
-              <Table.Td>{formatTime(line.occurred_at, { seconds: true })}</Table.Td>
+              <Table.Td>{oneDay ? formatTime(line.occurred_at) : formatDateTime(line.occurred_at)}</Table.Td>
               <Table.Td ta="right">{formatKg(line.net_kg, 3)}</Table.Td>
               <Table.Td ta="right">{formatPricePerKg(line.price_per_kg)}</Table.Td>
               <Table.Td ta="right">{formatEuro(line.amount ?? line.estimated_price)}</Table.Td>

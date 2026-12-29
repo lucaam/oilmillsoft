@@ -250,7 +250,7 @@ export default function SianPolicyPanel({ user, onSaved }) {
             ))}
             <ErrorAlert error={saveError} data-test-subj="policy-sian-save-error" />
             {policy?.updated_at && (
-              <Text size="xs" c="dimmed" data-test-subj="policy-sian-updated">{t('sian.policy.updated', { date: formatDateTime(policy.updated_at), user: policy.updated_by || '—' })}</Text>
+              <Text size="xs" c="dimmed" data-test-subj="policy-sian-updated">{policy.updated_by ? t('sian.policy.updated', { date: formatDateTime(policy.updated_at), user: policy.updated_by }) : t('sian.policy.updated_no_author', { date: formatDateTime(policy.updated_at) })}</Text>
             )}
             {editable && (
               <div>

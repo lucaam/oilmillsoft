@@ -45,8 +45,8 @@
     "badge": {
       "open": "Open",
       "residual": "Residual to collect: {{amount}}",
-      "overdue_one": "Overdue {{count}} day",
-      "overdue_other": "Overdue {{count}} days"
+      "overdue_one": "Overdue {{count}} day",
+      "overdue_other": "Overdue {{count}} days"
     },
     "warnings": {
       "cash_split_suspect": "Cash of the same customer from {{from}} to {{to}}: {{total}}, the limit is {{limit}}. An artificially split payment is still forbidden.",

@@ -135,7 +135,7 @@ describe('ConnectivityProvider', () => {
 
     fireEvent.click(screen.getByTestId('sync-banner-open-outbox'))
     const flyout = await screen.findByTestId('outbox-flyout')
-    expect(flyout).toHaveTextContent('Partita #12 → In molitura')
+    expect(flyout).toHaveTextContent('Partita n. 12 → In molitura')
     expect(flyout).toHaveTextContent('In attesa di invio')
 
     fireEvent.click(screen.getByTestId('outbox-discard'))
@@ -301,7 +301,7 @@ describe('ConflictModal', () => {
     fireEvent.click(await screen.findByTestId('sync-banner-resolve'))
     await waitFor(() => expect(screen.getByTestId('conflict-server')).toHaveTextContent('Ora sul server: Pronta'))
     const modal = screen.getByTestId('conflict-modal')
-    expect(modal).toHaveTextContent('Partita #12 → In molitura')
+    expect(modal).toHaveTextContent('Partita n. 12 → In molitura')
     expect(modal).toHaveTextContent('Lo stato della partita è cambiato nel frattempo.')
     expect(document.getElementById('conflict-choice-server')).toBeChecked()
     expect(document.activeElement).toBe(document.getElementById('conflict-choice-server'))

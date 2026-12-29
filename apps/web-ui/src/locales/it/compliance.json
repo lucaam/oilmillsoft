@@ -111,7 +111,7 @@
     "panel": {
       "load_failed": "Impossibile caricare la conformità del cliente.",
       "save_failed": "Salvataggio del profilo non riuscito.",
-      "undo": "Profilo di {{number}} ({{campaign}})",
+      "undo": "Ripristina il profilo di {{number}} ({{campaign}})",
       "profile": "Profilo della campagna {{campaign}}",
       "saved": "Profilo salvato.",
       "saved_with_warnings": "Salvato, con avvisi.",
@@ -197,7 +197,7 @@
       "cancel": "Annulla",
       "save": "Salva",
       "save_failed": "Salvataggio del documento non riuscito.",
-      "undo": "DDT della pesata n. {{id}}",
+      "undo": "Ripristina il DDT della pesata n. {{id}}",
       "date_early": "Il documento precede la pesata di {{days}} giorni: verificane la data."
     },
     "policy": {

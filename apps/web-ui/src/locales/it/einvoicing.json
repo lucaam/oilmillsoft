@@ -498,7 +498,8 @@
       "load_failed": "Impossibile caricare le regole della fatturazione elettronica.",
       "save_failed": "Impossibile salvare le regole della fatturazione elettronica.",
       "updated": "Ultima modifica {{when}} di {{who}}",
-      "available": "Disponibili: {{names}}."
+      "available": "Disponibili: {{names}}.",
+      "updated_no_author": "Ultima modifica {{when}}"
     },
     "codes": {
       "customer_data_incomplete": "Dati del cliente incompleti: mancano {{fields}}.",

@@ -240,7 +240,8 @@
       "retention_certificates_one": "{{count}} test report attached",
       "retention_certificates_other": "{{count}} test reports attached",
       "retention_none": "No sample or analysis is past the retention period.",
-      "retention_no_purge": "The software deletes nothing automatically."
+      "retention_no_purge": "The software deletes nothing automatically.",
+      "updated_no_author": "Last changed {{date}}."
     },
     "tanks": {
       "tank": "Tank",

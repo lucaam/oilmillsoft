@@ -101,6 +101,20 @@ describe('RevenueTodayPage', () => {
     expect(screen.getByTestId('page-description')).toHaveTextContent('Ricavi stimati — 13/11/2026 · 2 clienti, 697,8 kg')
   })
 
+  it('shows the time of a weighing for one day, the day and the time over more days, never the seconds', async () => {
+    const { unmount } = renderPage()
+    const [panel] = await screen.findAllByTestId('revenue-details-panel')
+    expect(within(panel).getByRole('columnheader', { name: 'Ora pesata' })).toBeInTheDocument()
+    expect(within(panel).getByText('06:00')).toBeInTheDocument()
+    unmount()
+    renderPage('admin', '/revenue_today?date_from=2026-11-07&date_to=2026-11-13')
+    const [week] = await screen.findAllByTestId('revenue-details-panel')
+    expect(within(week).getByRole('columnheader', { name: 'Data e ora' })).toBeInTheDocument()
+    expect(within(week).getByText('13/11/26, 06:00')).toBeInTheDocument()
+    expect(week).not.toHaveTextContent('06:00:00')
+    expect(within(week).getByRole('table', { name: 'Pesate' })).toBeInTheDocument()
+  })
+
   it('a period preset reloads the revenue of that period', async () => {
     renderPage('admin', '/revenue_today?date_from=2026-11-01&date_to=2026-11-02')
     await screen.findByTestId('revenue-row-C0001')

@@ -498,7 +498,8 @@
       "load_failed": "Could not load the e-invoicing rules.",
       "save_failed": "Could not save the e-invoicing rules.",
       "updated": "Last changed {{when}} by {{who}}",
-      "available": "Available: {{names}}."
+      "available": "Available: {{names}}.",
+      "updated_no_author": "Last changed {{when}}"
     },
     "codes": {
       "customer_data_incomplete": "The customer's data are incomplete: {{fields}} missing.",

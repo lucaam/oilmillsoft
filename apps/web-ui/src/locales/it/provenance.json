@@ -61,7 +61,7 @@
     "save_invalid": "Controlla i campi evidenziati",
     "cancel": "Annulla",
     "close": "Chiudi",
-    "undo_description": "Provenienza della pesata {{id}}",
+    "undo_description": "Ripristina la provenienza della pesata {{id}}",
     "cultivars": {
       "manage": "Gestisci le cultivar",
       "title": "Cultivar",

@@ -111,7 +111,7 @@
     "panel": {
       "load_failed": "Could not load the customer's compliance.",
       "save_failed": "Saving the profile failed.",
-      "undo": "Profile of {{number}} ({{campaign}})",
+      "undo": "Restore the profile of {{number}} ({{campaign}})",
       "profile": "Profile of the campaign {{campaign}}",
       "saved": "Profile saved.",
       "saved_with_warnings": "Saved, with warnings.",
@@ -197,7 +197,7 @@
       "cancel": "Cancel",
       "save": "Save",
       "save_failed": "Saving the document failed.",
-      "undo": "DDT of weighing no. {{id}}",
+      "undo": "Restore the DDT of weighing no. {{id}}",
       "date_early": "The document is {{days}} days older than the weighing: check its date."
     },
     "policy": {

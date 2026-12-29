@@ -127,7 +127,7 @@
     "opt_out_label": "The customer objects to the payment summaries",
     "opt_out_on": "Objection to the summaries recorded",
     "opt_out_off": "Objection to the summaries withdrawn",
-    "opt_out_undo": "Objection to the summaries of customer {{number}}",
+    "opt_out_undo": "Restore the objection to the summaries of customer {{number}}",
     "opt_out_failed": "The objection could not be saved",
     "opt_out_updated": "Last changed {{when}}",
     "opt_out_never": "Never changed",

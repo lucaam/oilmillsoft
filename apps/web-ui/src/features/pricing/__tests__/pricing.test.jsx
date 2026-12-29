@@ -120,6 +120,8 @@ describe('ChargesButton', () => {
     const flyout = await screen.findByTestId('charges-flyout')
     await waitFor(() => expect(within(flyout).getByTestId('charges-total')).toHaveTextContent('18,00'))
     expect(fetchMock.mock.calls[0][0]).toBe('/api/v1/queue-tickets/7/charges/')
+    // the table is named for a screen reader, without a stray caption under it
+    expect(within(flyout).getByRole('table', { name: 'Righe di addebito' }).querySelector('caption > .mantine-VisuallyHidden-root')).toHaveTextContent('Righe di addebito')
 
     fireEvent.click(within(flyout).getByTestId('charges-item'))
     fireEvent.click(await screen.findByTestId('charges-item-option-LAT5'))

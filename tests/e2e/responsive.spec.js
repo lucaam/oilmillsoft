@@ -114,7 +114,7 @@ test.describe('Tablet in molitura @tablet', () => {
     const undoButton = page.locator('[data-test-subj="undo-button"]')
     await expect(undoButton).toBeEnabled()
     await expectTouchTarget(undoButton, 'undo')
-    // the tablet header gives the label 16rem: "Undo: Restore the weighing settings" is cut
+    // the tablet header gives the label 16rem: "Restore the weighing settings" is cut
     const cut = await undoButton.locator('[data-test-subj="undo-label"]').evaluate((text) => text.scrollWidth > text.clientWidth + 1)
     expect(cut, 'the label is truncated on this tablet').toBe(true)
 

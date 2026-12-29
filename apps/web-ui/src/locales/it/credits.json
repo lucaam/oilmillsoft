@@ -45,8 +45,8 @@
     "badge": {
       "open": "Aperto",
       "residual": "Residuo da incassare: {{amount}}",
-      "overdue_one": "Scaduto da {{count}} gg",
-      "overdue_other": "Scaduto da {{count}} gg"
+      "overdue_one": "Scaduto da {{count}} gg",
+      "overdue_other": "Scaduto da {{count}} gg"
     },
     "warnings": {
       "cash_split_suspect": "Contanti dello stesso cliente dal {{from}} al {{to}}: {{total}}, la soglia è {{limit}}. Un pagamento frazionato ad arte resta vietato.",

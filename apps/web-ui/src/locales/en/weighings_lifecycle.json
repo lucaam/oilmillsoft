@@ -52,7 +52,7 @@
     "settings_unavailable": "Crate tare not available: the preview uses the defaults.",
     "box_decrement": "One crate less",
     "box_increment": "One crate more",
-    "undo_validation": "Undo validation of weighing {{id}}",
+    "undo_validation": "Undo the validation of weighing {{id}}",
     "delete_error": "Could not delete the weighing",
     "unqueue_error": "Could not take the weighing out of the queue",
     "price_conflict_hint": "The price shown now is the server's: check it and save again if needed.",

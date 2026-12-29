@@ -137,7 +137,7 @@
       "high": "High",
       "block": "Blocks the delivery"
     },
-    "delay_days": "{{days}} d",
+    "delay_days": "{{days}} d",
     "vat_included": "Amounts VAT included.",
     "causes": {
       "voided_sales": "left with voided sales only",
@@ -152,7 +152,7 @@
     "close_helps": {
       "RETAIL_NOT_COLLECTED": "Close it once the amount is collected: it does not close by itself, and stays closed at the next scans."
     },
-    "age_one": "{{count}} day",
-    "age_other": "{{count}} days"
+    "age_one": "{{count}} day",
+    "age_other": "{{count}} days"
   }
 }

@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next'
-import { Box, Button, Group, Paper, SimpleGrid, Skeleton, Stack, Table, Text, ThemeIcon, Title } from '@mantine/core'
+import { Box, Button, Group, Paper, SimpleGrid, Skeleton, Stack, Table, Text, ThemeIcon, Title, VisuallyHidden } from '@mantine/core'
 import { IconCheck, IconDownload, IconLogout } from '@tabler/icons-react'
 import { formatDateTime, formatEuro, formatKg, formatLiters, formatNumber, formatPercent, formatTime } from '../../lib/format'
 import { ErrorAlert, StatusBadge } from '../../ui'
@@ -93,7 +93,7 @@ function Weighings({ weighings }) {
   return (
     <Table.ScrollContainer minWidth={640}>
       <Table data-test-subj="portal-weighings">
-        <Table.Caption>{t('portal.weighings_title')}</Table.Caption>
+        <caption><VisuallyHidden>{t('portal.weighings_title')}</VisuallyHidden></caption>
         <Table.Thead>
           <Table.Tr>
             <Table.Th>{t('portal.col.date')}</Table.Th>
@@ -131,7 +131,7 @@ function Charges({ charges }) {
     <Stack gap="xs">
       <Table.ScrollContainer minWidth={520}>
         <Table data-test-subj="portal-charges-table">
-          <Table.Caption>{t('portal.charges_title')}</Table.Caption>
+          <caption><VisuallyHidden>{t('portal.charges_title')}</VisuallyHidden></caption>
           <Table.Thead>
             <Table.Tr>
               <Table.Th>{t('portal.charges_col.description')}</Table.Th>

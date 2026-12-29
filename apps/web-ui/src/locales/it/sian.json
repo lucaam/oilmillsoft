@@ -586,7 +586,8 @@
       "measured_title": "Olio misurato",
       "measured_help": "Dopo una correzione dell'olio la riga mostra «misurato ≠ registrato» se lo scostamento supera la tolleranza.",
       "measured_tolerance": "Tolleranza",
-      "measured_tolerance_help": "Da 0 a 100, al massimo 2 decimali. Con 0 ogni correzione mostra il segnale."
+      "measured_tolerance_help": "Da 0 a 100, al massimo 2 decimali. Con 0 ogni correzione mostra il segnale.",
+      "updated_no_author": "Ultima modifica il {{date}}"
     },
     "subject": {
       "title": "Codice soggetto SIAN",

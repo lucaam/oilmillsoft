@@ -19,7 +19,6 @@
     "close": "Close",
     "print_failed": "The receipt could not be printed",
     "printed_title": "Receipt no. {{number}} – campaign {{campaign}}",
-    "number_label": "Number {{number}}",
     "pin_label": "PIN:",
     "pin_help": "The customer uses it to see the batch behind the QR code.",
     "pin_unchanged": "Mill copy: the customer's PIN does not change.",

@@ -33,7 +33,7 @@ describe('describeAuditEvent', () => {
   })
 
   it('translates the queue statuses and falls back to the type label', () => {
-    expect(describeAuditEvent({ event_type: 'queue.status_changed', payload: { queue_number: 3, previous_status: 'queued', current_status: 'milling' } }, t)).toBe('Partita #3: In coda → In molitura')
+    expect(describeAuditEvent({ event_type: 'queue.status_changed', payload: { queue_number: 3, previous_status: 'queued', current_status: 'milling' } }, t)).toBe('Partita n. 3: In coda → In molitura')
     expect(describeAuditEvent({ event_type: 'sso.login', payload: {} }, t)).toBe('Accesso SSO')
     // the status an undo restored is the event's current_status
     expect(describeAuditEvent({ event_type: 'queue.undo.status_changed', payload: { ticket_id: 5, current_status: 'queued' } }, t)).toBe('Ripristinato stato ticket #5 a In coda')
@@ -71,7 +71,7 @@ describe('AuditPage', () => {
       : { ok: true, status: 200, json: async () => [attached] }))
     renderPage()
     const row = await screen.findByTestId('audit-row-12')
-    expect(row).toHaveTextContent('2 pesate aggiunte alla partita #7 (C0051)')
+    expect(row).toHaveTextContent('2 pesate aggiunte alla partita n. 7 (C0051)')
     expect(row).toHaveTextContent('Pesate aggiunte a una partita')
     fireEvent.click(within(row).getByTestId('audit-undo'))
     await waitFor(() => expect(fetchMock.mock.calls.some(([, options]) => options?.method === 'POST')).toBe(true))
@@ -94,6 +94,17 @@ describe('AuditPage', () => {
     expect(within(listbox).getAllByRole('option')[0]).toHaveAttribute('aria-setsize', String(AUDIT_EVENT_TYPES.length))
     expect(within(listbox).getByText('Cliente creato')).toBeInTheDocument()
     expect(within(listbox).getByText('Pesata registrata')).toBeInTheDocument()
+  })
+
+  it('writes the type under the event only when it says more, the type column only on request', async () => {
+    const payment = { id: 13, event_type: 'payment.recorded', payload: {}, created_at: '2026-11-13T08:20:00Z', actor_username: 'e2e.office', undoable: false }
+    fetchMock.mockImplementation(async () => ({ ok: true, status: 200, json: async () => [...EVENTS, payment] }))
+    renderPage()
+    const weighing = await screen.findByTestId('audit-row-10')
+    expect(within(weighing).getByTestId('audit-event-type')).toHaveTextContent(/^Pesata registrata$/)
+    expect(within(screen.getByTestId('audit-row-13')).queryByTestId('audit-event-type')).toBeNull()
+    expect(screen.getByTestId('audit-row-13')).toHaveTextContent('Incasso registrato')
+    expect(screen.queryByRole('columnheader', { name: /Tipo/ })).toBeNull()
   })
 
   it('filters the undoable events with the chip', async () => {

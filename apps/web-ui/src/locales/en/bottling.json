@@ -309,7 +309,8 @@
       "saved": "Bottling rules saved.",
       "updated": "Last change {{date}} by {{user}}",
       "load_failed": "Could not load the bottling rules.",
-      "save_failed": "Could not save the bottling rules."
+      "save_failed": "Could not save the bottling rules.",
+      "updated_no_author": "Last change {{date}}"
     },
     "legal": {
       "title": "Mill data (sender of the delivery notes)",

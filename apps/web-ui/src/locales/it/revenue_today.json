@@ -65,6 +65,7 @@
     "reprice_blocked_partita_id": "id {{id}}",
     "description": "Ricavi stimati — {{date}} · {{customers}} clienti, {{kg}}",
     "edit_price_scope_one": "Vale per le pesate validate del periodo {{period}}: {{count}} pesata, {{kg}}.",
-    "edit_price_scope_other": "Vale per le pesate validate del periodo {{period}}: {{count}} pesate, {{kg}}."
+    "edit_price_scope_other": "Vale per le pesate validate del periodo {{period}}: {{count}} pesate, {{kg}}.",
+    "weighing_moment": "Data e ora"
   }
 }

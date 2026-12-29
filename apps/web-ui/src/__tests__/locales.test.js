@@ -37,4 +37,15 @@ describe('translations', () => {
     expect(i18n.t('customers.count', { lng: 'en', count: 1 })).toBe('1 customer')
     expect(i18n.t('customers.count', { lng: 'it', count: 2 })).toBe('2 clienti')
   })
+
+  it('keep a number with its short unit on one line', () => {
+    expect(i18n.t('reconciliation.age', { lng: 'it', count: 0 })).toBe('0\u00a0gg')
+    expect(i18n.t('credits.badge.overdue', { lng: 'it', count: 3 })).toBe('Scaduto da 3\u00a0gg')
+    expect(i18n.t('reconciliation.delay_days', { lng: 'en', days: 2 })).toBe('2\u00a0d')
+  })
+
+  it('write the number of a partita in prose as «partita n. 3», never «#3»', () => {
+    const texts = keysOf(itLocale).map((key) => [key, key.split('.').reduce((node, part) => node[part], itLocale)])
+    expect(texts.filter(([, text]) => /[Pp]artita #\{\{(number|queue)\}\}/.test(text))).toEqual([])
+  })
 })

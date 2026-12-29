@@ -137,7 +137,7 @@
       "high": "Alta",
       "block": "Blocca la consegna"
     },
-    "delay_days": "{{days}} gg",
+    "delay_days": "{{days}} gg",
     "vat_included": "Importi IVA inclusa.",
     "causes": {
       "voided_sales": "resta solo con vendite stornate",
@@ -152,7 +152,7 @@
     "close_helps": {
       "RETAIL_NOT_COLLECTED": "Chiudilo quando l'importo è incassato: non si chiude da solo e resta chiuso anche alle scansioni successive."
     },
-    "age_one": "{{count}} gg",
-    "age_other": "{{count}} gg"
+    "age_one": "{{count}} gg",
+    "age_other": "{{count}} gg"
   }
 }

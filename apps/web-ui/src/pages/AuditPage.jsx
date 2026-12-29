@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Button, Text } from '@mantine/core'
+import { Button, Stack, Text } from '@mantine/core'
 import { IconArrowBackUp, IconRefresh } from '@tabler/icons-react'
 import { apiFetch, describeError, onDataChanged } from '../lib/api'
 import { formatDateTime, formatKg } from '../lib/format'
@@ -323,8 +323,19 @@ export default function AuditPage() {
   const operatorOptions = useMemo(() => seenOperators.map((operator) => ({ value: operator, name: operator })), [seenOperators])
 
   const columns = [
-    { field: 'description', name: t('audit.event'), hideable: false, mobileOptions: { header: false, enlarge: true } },
-    { id: 'type', field: 'type_label', name: t('audit.type') },
+    {
+      field: 'description',
+      name: t('audit.event'),
+      hideable: false,
+      mobileOptions: { header: false, enlarge: true },
+      render: (description, row) => (row.type_label && row.type_label !== description ? (
+        <Stack gap={0}>
+          <span>{description}</span>
+          <Text size="xs" c="dimmed" data-test-subj="audit-event-type">{row.type_label}</Text>
+        </Stack>
+      ) : description),
+    },
+    { id: 'type', field: 'type_label', name: t('audit.type'), defaultHidden: true },
     { field: 'operator', name: t('audit.operator'), render: (value) => value || '—' },
     { field: 'created_at', name: t('audit.date'), dataType: 'date', render: (value) => formatDateTime(value, { dateStyle: 'short', timeStyle: 'medium' }) },
   ]

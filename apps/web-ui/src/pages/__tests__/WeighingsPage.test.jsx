@@ -121,8 +121,8 @@ describe('WeighingsPage', () => {
     expect(within(await row(10)).getByTestId('weighing-validate')).toBeInTheDocument()
     const queued = await row('S-11')
     expect(within(queued).queryByTestId('weighing-validate')).not.toBeInTheDocument()
-    expect(within(queued).queryByTestId('weighing-enqueue')).not.toBeInTheDocument() // already in partita #3
-    expect(queued).toHaveTextContent('#3')
+    expect(within(queued).queryByTestId('weighing-enqueue')).not.toBeInTheDocument() // already in partita n. 3
+    expect(queued).toHaveTextContent('Partita n. 3')
   })
 
   it('validates with If-Match and registers the undo only after the answer', async () => {
@@ -446,9 +446,9 @@ describe('WeighingsPage', () => {
     renderPage()
     fireEvent.click(within(await row('e2e-W12')).getByTestId('weighing-enqueue'))
     await waitFor(() => expect(undoStore.getLastAction()).toMatchObject({
-      type: 'weighing_enqueue', description: 'Togli dalla partita #3', undo: { endpoint: '/queue-tickets/undo/', method: 'POST', body: { event_id: 88 } },
+      type: 'weighing_enqueue', description: 'Togli dalla partita n. 3', undo: { endpoint: '/queue-tickets/undo/', method: 'POST', body: { event_id: 88 } },
     }))
-    expect(toastTitles()).toContain('Pesata aggiunta alla partita #3')
+    expect(toastTitles()).toContain('Pesata aggiunta alla partita n. 3')
     expect(toastTitles()).not.toContain('Pesata inserita in coda')
   })
 
@@ -458,7 +458,7 @@ describe('WeighingsPage', () => {
     routes['POST /weighings/12/enqueue/'] = { queue_ticket_id: 7, queue_number: 3, event_id: 88, attached: true }
     renderPage({ user: FORKLIFT })
     fireEvent.click(within(await row('e2e-W12')).getByTestId('weighing-enqueue'))
-    await waitFor(() => expect(toastTitles()).toContain('Pesata aggiunta alla partita #3'))
+    await waitFor(() => expect(toastTitles()).toContain('Pesata aggiunta alla partita n. 3'))
     expect(undoStore.getLastAction()).toBeNull()
   })
 
@@ -484,7 +484,7 @@ describe('WeighingsPage', () => {
       const modal = await screen.findByTestId('weighing-enqueue-modal')
       expect(optionInput(modal, 7)).toBeChecked()
       expect(within(modal).getByTestId('weighing-enqueue-target-7')).toHaveTextContent('In coda · pesate dello stesso giorno')
-      expect(within(modal).getByTestId('weighing-enqueue-target-8')).toHaveTextContent('Aggiungi alla partita #5')
+      expect(within(modal).getByTestId('weighing-enqueue-target-8')).toHaveTextContent('Aggiungi alla partita n. 5')
       expect(within(modal).getByTestId('weighing-enqueue-target-8')).toHaveTextContent('In coda · pesate di un altro giorno')
       expect(requests().some((request) => request.url.endsWith('/enqueue-weighings/'))).toBe(false) // nothing before the choice
 
@@ -493,7 +493,7 @@ describe('WeighingsPage', () => {
       expect(screen.queryByTestId('weighing-enqueue-modal')).not.toBeInTheDocument()
       const call = requests().find((request) => request.url.endsWith('/queue-tickets/enqueue-weighings/'))
       expect(call.body).toEqual({ customer_id: 41, weighing_ids: [12], target_ticket_id: 7 })
-      await waitFor(() => expect(undoStore.getLastAction()).toMatchObject({ description: 'Togli dalla partita #3', undo: { body: { event_id: 88 } } }))
+      await waitFor(() => expect(undoStore.getLastAction()).toMatchObject({ description: 'Togli dalla partita n. 3', undo: { body: { event_id: 88 } } }))
     })
 
     it('with "ask" chooses nothing in advance, and sends a new partita when asked', async () => {
@@ -511,7 +511,7 @@ describe('WeighingsPage', () => {
       fireEvent.click(optionInput(modal, 'new'))
       expect(within(modal).getByTestId('weighing-enqueue-submit')).toHaveTextContent('Crea una partita nuova')
       fireEvent.click(within(modal).getByTestId('weighing-enqueue-submit'))
-      await waitFor(() => expect(undoStore.getLastAction()).toMatchObject({ description: 'Togli dalla coda la partita #9', undo: { body: { event_id: 89 } } }))
+      await waitFor(() => expect(undoStore.getLastAction()).toMatchObject({ description: 'Togli dalla coda la partita n. 9', undo: { body: { event_id: 89 } } }))
       const call = requests().find((request) => request.url.endsWith('/queue-tickets/enqueue-weighings/'))
       expect(call.body).toEqual({ customer_id: 41, weighing_ids: [12], target: 'new' })
       expect(toastTitles()).toContain('Pesata inserita in coda')
@@ -575,7 +575,7 @@ describe('WeighingsPage', () => {
       const modal = await screen.findByTestId('weighing-enqueue-modal')
       fireEvent.click(optionInput(modal, 8))
       fireEvent.click(within(modal).getByTestId('weighing-enqueue-submit'))
-      await waitFor(() => expect(toastTitles()).toContain('Pesata aggiunta alla partita #5'))
+      await waitFor(() => expect(toastTitles()).toContain('Pesata aggiunta alla partita n. 5'))
       const call = requests().find((request) => request.url.endsWith('/weighings/12/enqueue/'))
       expect(call.body).toEqual({ target_ticket_id: 8 })
       // the office's settings are not the forklift's to read

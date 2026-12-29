@@ -173,7 +173,7 @@ describe('DeliveryButton', () => {
     expect(posts()).toHaveLength(1)
     expect(posts()[0].body).toEqual({ payment_mode: 'oil', tank_id: 5 })
     expect(posts()[0].key).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4/)
-    expect(await toastWith('Consegna della partita #12 registrata')).toHaveAttribute('data-toast-color', 'green')
+    expect(await toastWith('Consegna della partita n. 12 registrata')).toHaveAttribute('data-toast-color', 'green')
     expect(undoStore.getLastAction()).toBeNull() // a delivery is undone on the card, never with the undo
     expect(screen.queryByTestId('delivery-modal')).toBeNull()
   })
@@ -433,7 +433,7 @@ describe('DeliveryButton', () => {
     fireEvent.click(screen.getByTestId('delivery-undo'))
     fireEvent.click(await screen.findByTestId('confirmModalConfirmButton'))
     await waitFor(() => expect(onChanged).toHaveBeenCalledTimes(1))
-    expect(await toastWith('Consegna della partita #12 annullata: la partita era già ritirata e resta ritirata')).toHaveAttribute('data-toast-color', 'green')
+    expect(await toastWith('Consegna della partita n. 12 annullata: la partita era già ritirata e resta ritirata')).toHaveAttribute('data-toast-color', 'green')
   })
 
   it('says how much is allocated to the credit, an advance among it, when the undo is refused (409 credit_has_payments)', async () => {

@@ -228,7 +228,7 @@ export default function QualityPolicyPanel({ user, onSaved }) {
                 <ErrorAlert error={saveError} data-test-subj="policy-quality-save-error" />
                 {policy?.updated_at && (
                   <Text size="xs" c="dimmed" data-test-subj="policy-quality-updated">
-                    {t('quality.policy.updated', { date: formatDateTime(policy.updated_at), user: policy.updated_by_username || '—' })}
+                    {policy.updated_by_username ? t('quality.policy.updated', { date: formatDateTime(policy.updated_at), user: policy.updated_by_username }) : t('quality.policy.updated_no_author', { date: formatDateTime(policy.updated_at) })}
                   </Text>
                 )}
                 {editable && (
