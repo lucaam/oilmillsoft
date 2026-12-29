@@ -60,8 +60,9 @@ export const SELF_BILLED_SOURCES = Object.freeze(['self_invoice', 'purchase'])
 // the invoice the cooperative issues on a member's behalf at a payment: made by the payment,
 // never from the new draft's flyout; the list's filter only, for can(user, 'cooperative.settlement')
 export const MEMBER_SOURCES = Object.freeze(['member_settlement'])
-// their series, by its code as the server knows it (services/cooperative_settlement.MEMBER_SERIES)
-export const MEMBER_SERIES = 'AS'
+// The series a draft of `source` may take: the members' (`member_settlement`, listed only to who
+// settles the members) numbers their invoices only, and those only it (400 member_series_reserved)
+export const seriesForSource = (row, source) => Boolean(row?.member_settlement) === MEMBER_SOURCES.includes(source)
 // the invoice a customer asks for a sale of the counter: made from the sale, never from the new draft's flyout
 export const RETAIL_SOURCES = Object.freeze(['retail_sale'])
 export const LIST_SOURCES = Object.freeze([...SOURCES, ...MEMBER_SOURCES, ...RETAIL_SOURCES, 'credit_note'])
@@ -135,18 +136,11 @@ export async function loadBilledMarks(customerId, source, options) {
   }
 }
 
-// A discarded invoice no live invoice replaces yet: a new draft may name it as `replaces_id` (the
-// server refuses the others: replaces_not_discarded, already_replaced)
-export const isReplaceable = (einvoice) => einvoice?.status === 'discarded'
-  && !(einvoice.replaced_by ?? []).some((row) => row.status !== 'discarded')
-
-// The customer's discarded invoices a new draft may replace, never a credit note (a new draft is
-// not one). The list does not name the replacements, so each invoice is read.
+// The customer's discarded invoices a new draft may replace (`replaceable`: no live invoice replaces
+// them yet), never a credit note (a new draft is not one)
 export async function loadReplaceable(customerId, { signal } = {}) {
   const query = new URLSearchParams({ status: 'discarded', customer_id: String(customerId) })
-  const rows = (await fetchAll(`${EINVOICES_PATH}?${query}`, { signal })).filter((row) => row.document_type !== 'TD04')
-  const details = await Promise.all(rows.map((row) => apiFetch(einvoicePath(row.id), { signal })))
-  return details.filter(isReplaceable)
+  return (await fetchAll(`${EINVOICES_PATH}?${query}`, { signal })).filter((row) => row.replaceable && row.document_type !== 'TD04')
 }
 
 // "0.00" and "" are not positive, "0.01" is: a decimal string compared without floats
