@@ -10,7 +10,7 @@ import { policyChanges } from '../SianPolicyPanel'
 import { parseCapacityKg } from '../TankCapacityKg'
 import { registryLink, sianKg } from '../reconciliationSian'
 import {
-  documentLabel, failedChecks, millDayPlus, millYesterday, operationsQuery, placeLabel, reasonState, sianErrorText, subjectLabel,
+  analysisBlockedCategories, documentLabel, failedChecks, millDayPlus, millYesterday, operationsQuery, placeLabel, reasonState, sianErrorText, subjectLabel,
 } from '../sianApi'
 
 // The pure parts of the SIAN registry: the review of a confirmation, the bodies of the writes.
@@ -73,6 +73,15 @@ describe('the registry helpers', () => {
     const derived = new ApiError('x', 400, { detail: 'oil_kg: campo derivato.', code: 'field_derived', field: 'oil_kg', hint: 'quantity' })
     expect(sianErrorText(derived, 'sian.flyout.save_failed')).toBe('The field oil_kg comes from the source. Correct the measured oil (oil correction).')
     expect(sianErrorText(new ApiError('x', 500, null), 'sian.flyout.save_failed')).toBe('Saving failed. (HTTP 500)')
+    const unanalysed = new ApiError('x', 409, { detail: 'Senza analisi l\'olio molito resta in attesa: registra la classificazione con l\'analisi.',
+      code: 'category_requires_classification', field: 'category', category: 'evo' })
+    expect(sianErrorText(unanalysed, 'sian.flyout.save_failed')).toBe('Without an analysis the milled oil stays awaiting classification: record the classification with its analysis.')
+  })
+
+  it('leave to a milling\'s draft the categories the quality policy does not block without the analysis', () => {
+    expect(analysisBlockedCategories(null)).toEqual([])
+    expect(analysisBlockedCategories({ classification_analysis_required: 'block', classification_analysis_required_lampante: 'confirm' })).toEqual(['evo', 'virgin'])
+    expect(analysisBlockedCategories({ classification_analysis_required: 'confirm', classification_analysis_required_lampante: 'block' })).toEqual(['lampante'])
   })
 
   it('turn the address of "all" into the server filters, the deadline as the dashboard\'s ?due_state=', () => {

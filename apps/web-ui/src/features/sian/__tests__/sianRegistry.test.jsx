@@ -44,6 +44,8 @@ const detail = (fields = {}) => ({
 })
 const page = (results) => ({ count: results.length, next: null, previous: null, results })
 const POLICY = { sian_confirm_roles: 'admins', sian_four_eyes: false, sian_rettifica_four_eyes: true, sian_due_warning_days: 2 }
+// the quality section's defaults: extra vergine and vergine need the analysis, the lampante a reason
+const QUALITY_POLICY = { classification_analysis_required: 'block', classification_analysis_required_lampante: 'confirm' }
 
 // a fetch that answers by "METHOD path" (regex) or path prefix; `writes` collects the writes
 function server(routes) {
@@ -68,6 +70,7 @@ function server(routes) {
 const COMMON = [
   [/^GET \/sian\/codes\//, { results: [T0A, { ...T0A, id: 2, code: 'T0B', description: 'Carico in botte' }] }],
   [/^GET \/admin-policy\/sian\//, POLICY],
+  [/^GET \/admin-policy\/quality\//, QUALITY_POLICY],
   [/^GET \/campaigns\//, { results: [{ id: 3, label: '2026/27' }] }],
 ]
 
@@ -409,6 +412,59 @@ describe('SianRegistryPage: the export', () => {
     const failures = await screen.findByTestId('sian-export-failures')
     expect(failures).toHaveTextContent('#11: Sorgente invariata')
     expect(screen.getByTestId('where')).toHaveTextContent('tab=confirmed')
+  })
+})
+
+describe('SianRegistryPage: the category of a milling\'s oil', () => {
+  const T0B = { ...T0A, id: 2, code: 'T0B', description: 'Carico in botte' }
+  const t0b = (fields = {}) => detail({ source_key: 'batch:5:T0B', code: T0B, tank: { id: 4, code: 'S1', name: 'Botte 1', sian_code: 'B001' },
+    source: { kind: 'batch', batch_id: 5, mode: 'T0B', ticket_id: 40 }, ...fields })
+  const optionValues = (select) => [...select.querySelectorAll('option')].map((option) => option.value)
+
+  it('offers only the categories the quality policy allows without the analysis, and the classifications of the tank', async () => {
+    server([
+      [/^GET \/sian\/operations\/11\//, t0b()],
+      [/^GET \/sian\/operations\/\?/, page([line()])],
+      ...COMMON,
+    ])
+    renderPage(office, '/sian_registry?operation=11')
+    const flyout = await screen.findByTestId('sian-op-flyout')
+    const select = await within(flyout).findByTestId('sian-op-category')
+    await waitFor(() => expect(optionValues(select)).toEqual(['lampante', 'pending']))
+    expect(within(flyout).getByText('Senza analisi l\'olio molito resta in attesa di classificazione.')).toBeInTheDocument()
+    fireEvent.click(within(flyout).getByTestId('sian-op-category-classify'))
+    expect(screen.getByTestId('where')).toHaveTextContent('/sian_registry?tab=classifications&tank_id=4')
+  })
+
+  it('keeps every category of a load that is not a milling\'s', async () => {
+    server([
+      [/^GET \/sian\/operations\/11\//, t0b({ code: { ...T0A, id: 3, code: 'SS', description: 'Saldo iniziale' }, source_key: 'opening:4' })],
+      [/^GET \/admin-policy\/quality\//, { classification_analysis_required: 'block', classification_analysis_required_lampante: 'block' }],
+      [/^GET \/sian\/operations\/\?/, page([line()])],
+      ...COMMON,
+    ])
+    renderPage(office, '/sian_registry?operation=11')
+    const select = await within(await screen.findByTestId('sian-op-flyout')).findByTestId('sian-op-category')
+    expect(optionValues(select)).toEqual(['evo', 'virgin', 'lampante', 'pending'])
+    expect(screen.queryByTestId('sian-op-category-classify')).toBeNull()
+  })
+
+  it('says under the category why the server refuses it without the analysis', async () => {
+    server([
+      [/^GET \/sian\/operations\/11\//, t0b()],
+      [/^PATCH \/sian\/operations\/11\//, [{ code: 'category_requires_classification', field: 'category', category: 'evo' }, 409]],
+      [/^GET \/admin-policy\/quality\//, [{ detail: 'Errore interno' }, 500]],
+      [/^GET \/sian\/operations\/\?/, page([line()])],
+      ...COMMON,
+    ])
+    renderPage(office, '/sian_registry?operation=11')
+    const flyout = await screen.findByTestId('sian-op-flyout')
+    // the quality policy unread: every category offered, the server decides
+    fireEvent.change(await within(flyout).findByTestId('sian-op-category'), { target: { value: 'evo' } })
+    fireEvent.change(within(flyout).getByTestId('sian-op-reason'), { target: { value: 'Olio limpido e profumato' } })
+    fireEvent.click(within(flyout).getByTestId('sian-op-save'))
+    expect(await within(flyout).findByText('Senza analisi l\'olio molito resta in attesa: registra la classificazione con l\'analisi.')).toBeInTheDocument()
+    expect(within(flyout).queryByTestId('sian-op-saved')).toBeNull()
   })
 })
 

@@ -2,12 +2,13 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router-dom'
 import { Alert, Badge, Button, Divider, Group, List, Modal, NativeSelect, Radio, Skeleton, Stack, Switch, Text, Textarea, TextInput, Title } from '@mantine/core'
-import { IconArrowBackUp, IconCheck, IconEye, IconExternalLink, IconFileImport, IconLock, IconTrash, IconUsers } from '@tabler/icons-react'
+import { IconArrowBackUp, IconCheck, IconEye, IconExternalLink, IconFileImport, IconLock, IconTag, IconTrash, IconUsers } from '@tabler/icons-react'
 import { can } from '../../capabilities'
 import { apiFetch, onDataChanged } from '../../lib/api'
 import { formatDateTime, millToday } from '../../lib/format'
 import OnlineOnly from '../../offline/OnlineOnly'
 import { DateField, ErrorAlert, FormDrawer, ReasonModal } from '../../ui'
+import { paths as qualityPaths } from '../quality/qualityApi'
 import FieldList from './FieldList'
 import { ChecksList } from './SianChecks'
 import SianConfirmModal from './SianConfirmModal'
@@ -15,9 +16,10 @@ import SianDopSection, { dopFormOf, dopValue, invalidDopField } from './SianDopS
 import SianManualModal from './SianManualModal'
 import { DueBadge, StatusBadges } from './SianOperationsTable'
 import SianSubjectCodeField from './SianSubjectCodeField'
+import { tankClassificationsLink } from './SianTankClassificationsLink'
 import {
-  DOCUMENT_TYPES, DOP_FIELD_NAMES, NOTES_MAX, REASON_MAX, REASON_MIN, RETTIFICA_ACTIONS, categoryCodes, categoryText, codeLabel, documentLabel,
-  errorField, kgText, litersText, paths, reasonState, sianErrorText, subjectLabel, tankText, useIdempotentSend,
+  DOCUMENT_TYPES, DOP_FIELD_NAMES, MILLED_OIL_CODES, NOTES_MAX, REASON_MAX, REASON_MIN, RETTIFICA_ACTIONS, analysisBlockedCategories, categoryCodes,
+  categoryText, codeLabel, documentLabel, errorField, kgText, litersText, paths, reasonState, sianErrorText, subjectLabel, tankText, useIdempotentSend,
 } from './sianApi'
 
 const NO_FIELDS = new Set()
@@ -147,6 +149,19 @@ export default function SianOperationFlyout({ operationId, user, policy, codes =
   const editable = useMemo(() => new Set(line?.status === 'draft' && line?.actions?.includes('edit') && canEdit ? line.editable_fields ?? [] : []), [line, canEdit])
   const body = line && form ? patchBody({ ...line, editable_fields: [...editable] }, form, reason) : null
   const reasonOk = reasonState(reason) === 'ok'
+
+  // the category of a milling's oil follows the classification's analysis policy (the quality's)
+  const milledCategory = editable.has('category') && MILLED_OIL_CODES.includes(line?.code?.code)
+  const [qualityPolicy, setQualityPolicy] = useState(null)
+  useEffect(() => {
+    if (!milledCategory) return undefined
+    const controller = new AbortController()
+    apiFetch(qualityPaths.policy, { signal: controller.signal }).then(setQualityPolicy).catch((err) => {
+      // without it every category is offered and the server refuses the ones that need the analysis
+      if (err?.name !== 'AbortError') console.warn('[SianOperationFlyout] quality policy not loaded', err)
+    })
+    return () => controller.abort()
+  }, [milledCategory])
 
   const save = async (event) => {
     event?.preventDefault?.()
@@ -305,10 +320,10 @@ export default function SianOperationFlyout({ operationId, user, policy, codes =
   const today = millToday()
   const dateBounds = line?.date_bounds ?? null
 
-  // the categories of the vocabulary (the policy's, with the guide's labels), the current one kept
-  // when it is not among them
-  const categorySelect = (current) => {
-    const codes = categoryCodes(policy)
+  // the categories of the vocabulary (the policy's, with the guide's labels) but `excluded`, the
+  // current and the saved one kept
+  const categorySelect = (current, saved = current, excluded = []) => {
+    const codes = categoryCodes(policy).filter((code) => code === current || code === saved || !excluded.includes(code))
     return [
       ...(current && !codes.includes(current) ? [{ value: current, label: current }] : []),
       ...(current ? [] : [{ value: '', label: '—' }]),
@@ -432,8 +447,18 @@ export default function SianOperationFlyout({ operationId, user, policy, codes =
                       description={dateBounds ? t('sian.flyout.date_bounds', { min: dateBounds[0], max: dateBounds[1] }) : undefined} data-test-subj="sian-op-date" />
                   )}
                   {editable.has('category') && (
-                    <NativeSelect label={t('sian.fields.category')} data={categorySelect(form.category)} value={form.category} onChange={onText('category')}
-                      error={fieldError('category')} data-test-subj="sian-op-category" />
+                    <div>
+                      <NativeSelect label={t('sian.fields.category')} value={form.category} onChange={onText('category')}
+                        data={categorySelect(form.category, line.category, milledCategory ? analysisBlockedCategories(qualityPolicy) : [])}
+                        description={milledCategory ? t('sian.flyout.category_milled_help') : undefined}
+                        error={fieldError('category')} data-test-subj="sian-op-category" />
+                      {milledCategory && line.tank?.id && (
+                        <Button variant="subtle" size="xs" px={0} mt={4} leftSection={<IconTag size={14} />}
+                          onClick={() => navigate(tankClassificationsLink(line.tank.id))} data-test-subj="sian-op-category-classify">
+                          {t('sian.flyout.category_classify')}
+                        </Button>
+                      )}
+                    </div>
                   )}
                   {editable.has('category_end') && (
                     <NativeSelect label={t('sian.fields.category_end')} data={categorySelect(form.category_end)} value={form.category_end} onChange={onText('category_end')}

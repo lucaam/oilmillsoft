@@ -440,7 +440,9 @@
       "dop_liters_help": "Litri, al massimo 3 decimali (per esempio 0,750).",
       "dop_invalid": "Valore non valido: {{field}}.",
       "rettifica_source_present": "Il fatto c'è ancora: la riga si rettifica con i valori attuali. Per annullarla, storna il fatto alla sorgente.",
-      "rettifica_source_gone": "Il fatto non c'è più nel gestionale: la registrazione inviata si annulla."
+      "rettifica_source_gone": "Il fatto non c'è più nel gestionale: la registrazione inviata si annulla.",
+      "category_milled_help": "Senza analisi l'olio molito resta in attesa di classificazione.",
+      "category_classify": "Classifica l'olio della botte"
     },
     "manual": {
       "title": "Registrata a mano sul portale",
@@ -694,7 +696,8 @@
       "tank_mixed_origin": "L'olio del frantoio nella botte è di provenienze diverse: non si certifica.",
       "certification_exceeds_stock": "I kg superano l'olio del frantoio nella botte ({{available_kg}} kg).",
       "certification_in_use": "Un lotto è stato confezionato come certificato: storna prima il lotto.",
-      "already_voided": "La certificazione è già annullata."
+      "already_voided": "La certificazione è già annullata.",
+      "category_requires_classification": "Senza analisi l'olio molito resta in attesa: registra la classificazione con l'analisi."
     },
     "conventional": "Convenzionale",
     "tanks_load_failed": "Caricamento delle botti non riuscito.",

@@ -440,7 +440,9 @@
       "dop_liters_help": "Litres, at most 3 decimals (for example 0.750).",
       "dop_invalid": "Invalid value: {{field}}.",
       "rettifica_source_present": "The fact is still there: the line is corrected with the current values. To cancel it, reverse the fact at its source.",
-      "rettifica_source_gone": "The fact is no longer in the system: the registration sent is cancelled."
+      "rettifica_source_gone": "The fact is no longer in the system: the registration sent is cancelled.",
+      "category_milled_help": "Without an analysis the milled oil stays awaiting classification.",
+      "category_classify": "Classify the tank's oil"
     },
     "manual": {
       "title": "Recorded by hand on the portal",
@@ -694,7 +696,8 @@
       "tank_mixed_origin": "The mill's oil in the tank is of different provenances: it is not certified.",
       "certification_exceeds_stock": "The kg exceed the mill's oil in the tank ({{available_kg}} kg).",
       "certification_in_use": "A lot was bottled as certified: reverse the lot first.",
-      "already_voided": "The certification is already voided."
+      "already_voided": "The certification is already voided.",
+      "category_requires_classification": "Without an analysis the milled oil stays awaiting classification: record the classification with its analysis."
     },
     "conventional": "Conventional",
     "tanks_load_failed": "Loading the tanks failed.",

@@ -417,6 +417,31 @@ test.describe.serial('Registro SIAN', () => {
   })
 })
 
+test('ADM4-7b: the draft of a T0B keeps its oil "in attesa" without the analysis and points at the classifications of its tank', async ({ page }) => {
+  const admin = await apiAs('admin')
+  try {
+    const adm4 = sianApi(admin.request)
+    const { tank, line } = await adm4.pendingT0B()
+    // the default rules of the quality: extra vergine and vergine only with the analysis
+    const refused = await adm4.client.patch(`/sian/operations/${line.id}/`, { category: 'evo', reason: REASON })
+    expect(refused.status()).toBe(409)
+    expect(await refused.json()).toMatchObject({ code: 'category_requires_classification', field: 'category' })
+
+    await loginAs(page, 'office')
+    await page.goto(registry({ tab: 'drafts', operation: line.id }))
+    const flyout = page.locator('[data-test-subj="sian-op-flyout"]')
+    const category = flyout.locator('[data-test-subj="sian-op-category"]')
+    await expect(category).toHaveValue('pending')
+    await expect(category.locator('option[value="evo"]')).toHaveCount(0)
+    await expect(category.locator('option[value="virgin"]')).toHaveCount(0)
+    await flyout.locator('[data-test-subj="sian-op-category-classify"]').click()
+    await expect(page).toHaveURL(new RegExp(`/sian_registry\\?tab=classifications&tank_id=${tank.id}$`))
+    await expect(page.locator('[data-test-subj="sian-classify-open"]')).toBeVisible()
+  } finally {
+    await admin.dispose()
+  }
+})
+
 test('HFD-1: the office records the certification of the mill\'s DOP oil, a C9 of origin 12 in the registry', async ({ page }) => {
   // the domain fix of wave H (A-2; guida SIAN v6 p. 70, §11.2): the C9 is a fact with its certificate, its line a draft
   test.setTimeout(120_000)

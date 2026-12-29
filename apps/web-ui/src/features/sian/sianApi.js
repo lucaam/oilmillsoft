@@ -33,6 +33,8 @@ export const CATEGORIES = Object.freeze(['evo', 'virgin', 'lampante', 'pending']
 export const PENDING = 'pending'
 // what a classification attributes (never "in attesa")
 export const CLASSIFICATION_TARGETS = Object.freeze(['evo', 'virgin', 'lampante'])
+// the loads of a milling's oil: without the analysis their category follows the classification's policy
+export const MILLED_OIL_CODES = Object.freeze(['T0A', 'T0B', 'C4'])
 // the categories that carry an origin when the policy does not say (not the lampante, guida SIAN v6 §7.6)
 const WITH_ORIGIN = Object.freeze(['evo', 'virgin', 'pending'])
 // the codes a manual entry records without a fact of the system (the policy's `manual_codes`)
@@ -237,6 +239,15 @@ export function categoryCodes(policy, only = null) {
 }
 
 export const categoryOptions = (policy, t, only = null) => categoryCodes(policy, only).map((code) => ({ value: code, text: categoryText(code, policy, t) }))
+
+// The categories a draft of a milling's oil cannot take without the analysis: those the quality
+// policy blocks (409 category_requires_classification). None while that policy is unknown.
+export function analysisBlockedCategories(qualityPolicy) {
+  if (!qualityPolicy) return []
+  return CLASSIFICATION_TARGETS.filter((code) => (code === 'lampante'
+    ? qualityPolicy.classification_analysis_required_lampante
+    : qualityPolicy.classification_analysis_required) === 'block')
+}
 
 // Whether the oil of a category carries an origin (the policy's `with_origin`; not the lampante).
 export function withOrigin(code, policy) {
