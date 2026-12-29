@@ -1,58 +1,7 @@
-"""The facts of the system and what each one registers at the SIAN (docs/specs/amministrazione-
-parere-ondata-f.md §2, "Dagli eventi ai codici", with the fix round of the domain review; every
-code ``verified=False`` until checked).
-
-``spec_for(source_key)`` reads the fact behind a stable key and returns what its line holds (a
-``dict``, below), or None when the fact is not there (any more), happened before
-``sian_registry_start_date``, or registers nothing:
-
-| Key | Fact | Code |
-|---|---|---|
-| ``batch:<id>:T0A`` | a milling completed with oil, given back at once (``sian_mode`` t0a or "") | T0A, no tank; all the oil, molenda included; olives of the partita |
-| ``batch:<id>:T0B`` | a milling completed with oil into a tank | T0B with the tank |
-| ``movement:<id>`` of a ``molenda_unload`` | the molenda of a T0B out of the customer's tank | T6, document "see the notes" dated the day of the movement (guida v6 p. 82) |
-| ``movement:<id>`` of a ``return_bulk`` | a withdrawal of bulk oil | T6, document from the bulk DDT when there is one |
-| ``movement:<id>`` of a ``molenda_load`` | the molenda into the mill's tank | C4 of the mill, document "see the notes" dated the day of the movement |
-| ``movement:<id>`` of a ``loss`` | a loss | TP1 (a customer's oil) or SP (the mill's) |
-| ``movement:<out id>`` of a ``transfer_out`` | a transfer (with its ``transfer_in``) | T12 / M1; T16 / M2 only for a change of macro-area (never today: the system records no other one) |
-| ``declass:<out id>:src``, ``declass:<out id>:dst:<customer id or "mill">`` | the DOP/IGP oil a transfer mixes with other oil: the oil moved (``src``, in its tank) or an owner's oil in the destination (``dst``), before the transfer | T11 (a customer's oil) or N (the mill's): the origin out of the DOP/IGP circuit (guida v6 §11.2 pp. 104-105: M2 and T16 are not usable for DOP/IGP) |
-| ``declass:<out id>:bio:<customer id or "mill">`` | an owner's organic oil in the destination of a transfer that brings oil not organic: it is not organic any more (the T12/M1 records the change of the oil moved only, ``biologico_fine``) | none: ``needs_code`` with a suggestion, T11 for a customer, O1 for the mill (the administrator decides) |
-| ``mix:<id>`` of a ``milling_load``/``molenda_load`` with ``qualification_after`` | a mix of provenance confirmed in a tank | none: ``needs_code`` with a suggestion, T11 for a customer, N (origin) or O1 (qualification) for the mill |
-| ``classification:<id>`` | an ``OilClassification`` (services.sian.classifications) | T10 / O0 for oil "in attesa di classificazione", T11 / O1 for a change of category |
-| ``run:<id>`` | a bottling run (ADM-3) | TL (labelled) or TL1: kg unloaded, litres obtained, lot |
-| ``run:<id>:TL2`` | the labelling of a TL1 lot (``labelled_at``, guida v6 §8.13.9 p. 80) | TL2: the litres of the lot still at the mill, lot, tank, the day of the labelling |
-| ``ddt:<id>:run:<run id>`` | a delivery note issued, per lot | T9: litres, lot, DDT number/year and date |
-| ``settlement:<id>:c4`` | a molenda without a tank (policy) | C4 without a tank: the ``tank_code`` check blocks it |
-| ``manual:<hex>`` | a line recorded by hand on the portal with no fact behind it (``review.record_manual``) | T10, O0, T11, O1, Z: never a spec |
-| ``pomace:<id>`` | a pomace exit or the pomace a customer takes away (WG-S, services.pomace; ``PomaceMovement``) | G3 (a pomace plant or another Italian company, a biogas of another company, a spreading on third-party land), G4, G5, G9 (the mill's own reuse); a waste and the customer's pomace ``needs_code`` (G9 / TG<n> suggested: Q-ICQRF-6, Q-ICQRF-8); kg in ``pomace_kg``, the DDT of the pomace or the FIR as document |
-| ``pomace_inventory:<id>`` | the difference of a pomace inventory (``PomaceInventory``) | G6 (physical below the book) or G7 (above), kg in ``pomace_kg`` |
-| ``run:<id>``, ``run:<id>:TL2`` of a lot of the mill (H0-11, no owner) | the mill's own packaging | L or L1, and L2 (guida v6 §8.11.6): the same spec as a customer's lot, the mill's |
-| ``batch:<id>:B3``, ``batch:<id>:B0``, ``batch:<id>:B2`` (wave H, WH-P) | a completed milling of an own partita (``sian_mode`` own) | B3 (olives and oil, tank, category "in attesa" by default), or B0 (olives) + B2 (oil "in attesa", tank) as the batch's ``own_codes`` chose at the completion (``own_milling_codes``; a DOP/IGP provenance is always B3, guida v6 p. 64). ``batch:<id>:B1`` never registers (the oil of a milling waits for its classification, O0). T0A/T0B never for an own partita |
-| ``intake:<id>`` (WH-P) | an ``OliveIntake`` not voided whose ``sian_key`` is its own (``a1_aggregation=per_weighing``, and every own harvest) | A1/A2/A3 by the supplier's area (``countries.counterparty_area``), AP for the own harvest; olives kg; the supplier's DDT (``customer_ddt``) or the mill's weighing receipt (``receipt``, to be verified Q-H-ICQRF-2); the DOP/IGP "ora di presa in carico" in the notes (p. 106) |
-| ``intake_day:<supplier>:<aaaammgg>`` (WH-P) | the intakes of a supplier on a day (``a1_aggregation=daily_per_supplier``, guida v6 p. 63) | one A1/A2/A3 of their kg, the receipts in the document ("da 12 a 14", or "12/13/15") |
-| ``movement:<id>`` of a ``purchase_load`` (WH-P) | bulk oil bought by the mill (``OilPurchase``) | C0/C1/C2 by the seller's area, the mill's tank, the supplier's DDT; "vedasi note" for a customer's oil bought |
-| ``movement:<id>`` of a ``sold_to_mill_unload`` (WH-P) | a customer's oil in deposit bought by the mill | T6 of the customer, "vedasi note" dated the day, the note of guida v6 p. 82 with the placeholder of the purchase invoice (``document_required`` until the office names it) |
-| ``sale:<line id>`` (WH-P) | a tank of a bulk oil sale (``BulkOilSaleLine``) not voided | S1/S2/S3 by the buyer's area, S5 to a third party's deposit, S4 to another site; ``principal_customer`` the buyer of a triangulation (guida v6 p. 83), the recipient the line's subject; the category derived from the register's stock of the mill in the tank; the DDT ``oil_sale`` as document |
-| ``retail:<run id>:<aaaa-Wss>`` (or ``<aaaammgg>``, or ``sale-<sale id>``; H0-5, WH-R) | a lot of the mill sold at the counter in a week (``retail_s0_period=weekly``, the default), a day (``daily``) or one sale (``per_sale``) | S0 in litres with the lot: the litres of the counter's lines of that lot and period not voided, dated the Sunday of the week (the day; the sale's day), the lot's category and provenance |
-| ``fg_movement:<id>`` (H0-5, WH-E) | a movement of the finished product of a lot of the mill (``FinishedGoodsMovement``) | S6 a gift, S9 a transfer to a shop, C8 a return, X an emptying (litres out of the lot, kg into the tank, category at the end), a breakage ``needs_code`` (F-ICQRF-3); nothing for the production, the wholesale and the counter sale |
-| ``ddt:<id>:run:<run id>`` of a lot of the mill (WH-E) | a sale of packaged oil of the mill (DDT ``product_sale``) | S1/S2/S3 in litres by the buyer's area, never a T9 |
-| ``dop_cert:<id>`` (domain fix of wave H, A-2) | a ``DopCertification`` not voided (services.sian.certifications) | C9 of the mill's oil in the tank, origin "12" (DOP/IGP) with the denomination, the certificate as its document (guida v6 p. 70, §11.2 p. 108) |
-
-No line for ``milling_load``, ``correction`` (the T0B's ``batch:*`` follows the oil),
-``opening_balance``, ``legacy`` (the base of the register) and ``bottling_unload`` (the TL).
-
-The spec: the links (``customer_id`` None = the mill; ``tank_id``, ``tank_to_id``,
-``bottling_run_id``, ``delivery_note_id``, ``ticket_id``, ``milling_batch_id``,
-``tank_movement_id``, ``settlement_id``), ``code`` (or ``needs_code`` with ``suggested_code``),
-``operation_date`` (the local day of the fact) and, for T0A/T0B, ``date_bounds`` (first weighing,
-completion); the quantities (kg with 2 decimals; litres only for the packaged oil); the oil
-(``category`` with its ``category_mode``: ``load`` a default the office may change, ``derived``
-from the register's stock of the tank, ``fixed`` from the fact; ``category_follows`` a load's
-category that follows the T0A/T0B of its partita while that is a draft; ``category_end``,
-provenance and origin, and the ones at the end, ``*_end``, for a transfer or a change); the
-fields of the DOP/IGP oil the system knows (``dop``: milling day and time, harvest day, vintage,
-package capacity); the document the source gives (``document_*``) and default ``notes``.
-"""
+"""The facts of the system and what each one registers at the SIAN: ``spec_for(source_key)`` gives
+the line a fact makes now (links, code, date, quantities, category and provenance, the DOP/IGP
+fields, the document and the default notes), None when the fact is gone; a key names one fact
+(``KEY_PATTERN``). The codes follow the guida SIAN v6 (S-AGE-ABAA-C3-11001) §8."""
 
 import re
 from datetime import datetime, time, timedelta
@@ -95,22 +44,22 @@ KEY_PATTERN = re.compile(
     r"|declass:(?P<declass>\d+):(?P<declass_side>src|dst:(?:\d+|mill)|bio:(?:\d+|mill))"
     r"|classification:(?P<classification>\d+)|manual:(?P<manual>[0-9a-f]{32})"
     r"|pomace:(?P<pomace>\d+)|pomace_inventory:(?P<pomace_inventory>\d+)"
-    # wave H (H0-5): the own account (WH-P), the counter (WH-R), the finished product (WH-E)
+    # the own account, the counter, the finished product
     r"|intake:(?P<intake>\d+)|intake_day:(?P<intake_day_supplier>\d+):(?P<intake_day>\d{8})"
     r"|sale:(?P<sale>\d+)|retail:(?P<retail_run>\d+):(?P<retail_period>\d{4}-W\d{2}|\d{8}|sale-\d+)"
     r"|fg_movement:(?P<fg_movement>\d+)"
-    # the domain fix of wave H (A-2): the C9 of a certification of the mill's DOP/IGP oil
+    # the C9 of a certification of the mill's DOP/IGP oil
     r"|dop_cert:(?P<dop_cert>\d+))$"
 )
-# the codes of a milling of the own account (H0-5): B3, or B0 with B1 or B2 (``own_milling_codes``)
+# the codes of a milling of the own account: B3, or B0 with B1 or B2 (``own_milling_codes``)
 OWN_BATCH_CODES = ("B3", "B0", "B1", "B2")
 MOVEMENT_KINDS = (TM.KIND_MOLENDA_UNLOAD, TM.KIND_RETURN_BULK, TM.KIND_MOLENDA_LOAD, TM.KIND_LOSS, TM.KIND_TRANSFER_OUT,
-                  # WH-P: the bulk oil bought (C0/C1/C2) and a customer's oil bought by the mill (T6)
+                  # the bulk oil bought (C0/C1/C2) and a customer's oil bought by the mill (T6)
                   TM.KIND_PURCHASE_LOAD, TM.KIND_SOLD_TO_MILL_UNLOAD)
-# a transfer's mix is its own declassification; WH-P: the oil of an own milling mixed in a tank; the
-# domain fix of wave H (A-1): the packaged oil of a lot emptied (X) into oil of another provenance
+# a transfer's mix is its own declassification; the oil of an own milling mixed in a tank; the
+# packaged oil of a lot emptied (X) into oil of another provenance
 MIX_KINDS = (TM.KIND_MILLING_LOAD, TM.KIND_MOLENDA_LOAD, TM.KIND_OWN_MILLING_LOAD, TM.KIND_EMPTYING_LOAD)
-# WH-P: the codes of the olives bought by area of the supplier, of the bulk oil bought, of the oil sold
+# the codes of the olives bought by area of the supplier, of the bulk oil bought, of the oil sold
 INTAKE_CODES = {countries.AREA_IT: "A1", countries.AREA_EU: "A2", countries.AREA_EXTRA_EU: "A3"}
 PURCHASE_CODES = {countries.AREA_IT: "C0", countries.AREA_EU: "C1", countries.AREA_EXTRA_EU: "C2"}
 SALE_CODES = {countries.AREA_IT: "S1", countries.AREA_EU: "S2", countries.AREA_EXTRA_EU: "S3"}
@@ -199,38 +148,34 @@ def manual_key(token) -> str:
 
 
 def pomace_key(movement_id) -> str:
-    """A pomace exit or return (WG-S)."""
+    """A pomace exit or return."""
     return f"pomace:{movement_id}"
 
 
 def pomace_inventory_key(inventory_id) -> str:
-    """The difference of a pomace inventory (WG-S)."""
+    """The difference of a pomace inventory."""
     return f"pomace_inventory:{inventory_id}"
 
 
-# wave H (H0-5): the keys of the own account, the counter and the finished product, registered by
-# their packages here (as WG-S and WG-Q did); their specs are placeholders until then
-
-
 def intake_key(intake_id) -> str:
-    """The A1/A2/A3 (or AP) of one ``OliveIntake`` (``a1_aggregation=per_weighing``, WH-P)."""
+    """The A1/A2/A3 (or AP) of one ``OliveIntake`` (``a1_aggregation=per_weighing``)."""
     return f"intake:{intake_id}"
 
 
 def intake_day_key(supplier_id, day) -> str:
-    """The daily A1 of a supplier (``a1_aggregation=daily_per_supplier``, guida v6 p. 63; WH-P):
+    """The daily A1 of a supplier (``a1_aggregation=daily_per_supplier``, guida v6 p. 63):
     ``intake_day:<supplier id>:<aaaammgg>``."""
     return f"intake_day:{supplier_id}:{day:%Y%m%d}"
 
 
 def sale_key(line_id) -> str:
-    """The S1/S2/S3 (S4, S5) of one tank of a bulk oil sale (WH-P): the id of its
+    """The S1/S2/S3 (S4, S5) of one tank of a bulk oil sale: the id of its
     ``BulkOilSaleLine`` (a sale from two tanks registers two lines)."""
     return f"sale:{line_id}"
 
 
 def retail_key(run_id, period) -> str:
-    """The S0 of a lot of the mill sold at the counter (WH-R): ``period`` is a date (a day of the
+    """The S0 of a lot of the mill sold at the counter: ``period`` is a date (a day of the
     week: the ISO week ``aaaa-Wss``, the default ``retail_s0_period=weekly``) or the text of the
     period itself (``aaaa-Wss``, ``aaaammgg`` for ``daily``, ``sale-<sale id>`` for ``per_sale``)."""
     if hasattr(period, "isocalendar"):
@@ -240,13 +185,13 @@ def retail_key(run_id, period) -> str:
 
 
 def fg_movement_key(movement_id) -> str:
-    """The line of a movement of the finished product (WH-E, WH-R): C8 of a return, X of an
+    """The line of a movement of the finished product: C8 of a return, X of an
     emptying, S6/S9, a breakage (``needs_code``)."""
     return f"fg_movement:{movement_id}"
 
 
 def dop_cert_key(certification_id) -> str:
-    """The C9 of a ``DopCertification`` (domain fix of wave H, A-2)."""
+    """The C9 of a ``DopCertification``."""
     return f"dop_cert:{certification_id}"
 
 
@@ -289,7 +234,7 @@ def batch_oil_kg(batch):
 
 
 def ticket_origin(ticket_id) -> tuple:
-    """``(is_organic, certification, certification_name)`` of a partita (F2): its deliveries share
+    """``(is_organic, certification, certification_name)`` of a partita: its deliveries share
     one group; a partita typed by hand is conventional."""
     if ticket_id is None:
         return CONVENTIONAL
@@ -421,7 +366,7 @@ def _spec(source_key, **fields) -> dict:
         "is_organic_end": None, "origin_code_end": "", "origin_specific_end": "",
         "document_type": "", "document_number": "", "document_date": None, "documents_removed": frozenset(), "notes": "",
         "dop": {},
-        # wave G (WG-Q): the "a freddo" of a T0A/T0B, ``{"allowed", "suggested"}`` (services.quality_cold.cold_spec)
+        # the "a freddo" of a T0A/T0B, ``{"allowed", "suggested"}`` (services.quality_cold.cold_spec)
         "cold": None,
     }
     spec.update(fields)
@@ -544,7 +489,7 @@ def _run_dop(run, lines=None):
 
 
 def _customer_document(ticket_id):
-    """The customer's transport documents of the olives (ADM-1, ``customer_document_*``): type,
+    """The customer's transport documents of the olives (``customer_document_*``): type,
     numbers (joined, 40 characters at most) and the latest date; empty without any."""
     rows = list(
         Weighing.objects.filter(queue_ticket_id=ticket_id).exclude(customer_document_number="")
@@ -572,7 +517,7 @@ def batch_spec(batch_id, mode, policy):
     if batch is None or batch.completed_at is None:
         return None
     if batch.ticket.account == QueueTicket.ACCOUNT_OWN:
-        return None  # H0-1: T0A/T0B are the third-party millings; an own one registers B3 or B0 + B1/B2
+        return None  # T0A/T0B are the third-party millings; an own one registers B3 or B0 + B1/B2
     if batch.sian_mode == MillingBatch.SIAN_MODE_OWN:
         return None
     current = "T0B" if batch.sian_mode == MillingBatch.SIAN_MODE_T0B else "T0A"
@@ -603,7 +548,7 @@ def batch_spec(batch_id, mode, policy):
 def taking_over_note(moment) -> str:
     """The date and time the mill took over the olives (guida v6 §11.2 p. 106: for B3, T0A and T0B of
     the DOP/IGP oil, when the disciplinare limits the time from the taking over to the milling): the
-    first delivery's moment, "" without one (domain fix of wave H, M-3)."""
+    first delivery's moment, "" without one."""
     if moment is None:
         return ""
     return f"Data e ora di presa in carico delle olive: {timezone.localtime(moment):%d/%m/%Y %H:%M}."
@@ -630,7 +575,7 @@ def _bulk_document(movement):
 
 def _voided_documents(movement) -> frozenset:
     """``{("ddt", "<number>/<year>")}`` of the voided DDTs of a withdrawal: a line that still
-    carries one of them loses it (MEDIO 4: a removed document is a change of the source)."""
+    carries one of them loses it (a removed document is a change of the source)."""
     rows = (
         DeliveryNoteLine.objects.filter(tank_movement_id=movement.id, kind=DeliveryNoteLine.KIND_BULK,
                                         note__status=DeliveryNote.STATUS_VOIDED)
@@ -702,14 +647,14 @@ def movement_spec(movement_id, policy):
     return transfer_spec(movement, policy)
 
 
-# --- WH-P: the own account (olives bought, own millings, bulk oil bought and sold) ----------------
+# --- the own account (olives bought, own millings, bulk oil bought and sold) ---------------------
 
 
 def area_origin(area, country_code, group, policy) -> tuple:
     """``(origin_code, origin_specific)`` of olives or oil from a counterparty of ``area`` (guida v6
     §7.6 p. 55): a DOP/IGP provenance "13" with its denomination; Italy the policy's macro-area
     ("1"); another Member State "2", a third country "4", with the country's Italian name as the origin
-    specific (domain fix B-3: the guide's examples are "Spagna", "Tunisia, Marocco", pp. 55-56; the
+    specific (the guide's examples are "Spagna", "Tunisia, Marocco", pp. 55-56; the
     layout of the official record is to be verified)."""
     if group[1]:
         return "13", (group[2] or "")[:60]
@@ -722,7 +667,7 @@ def area_origin(area, country_code, group, policy) -> tuple:
 
 def merge_origins(origins) -> tuple:
     """The origin of a blend of ``origins`` (``{(code, specific)}``): one origin stays itself; a blend of
-    Italian oil only (Italy, DOP/IGP Italy or atto a divenire: domain fix M-1) is "1", Italy; else a
+    Italian oil only (Italy, DOP/IGP Italy or atto a divenire) is "1", Italy; else a
     blend of the EU ("3"), of third countries ("7"), or of both ("9"), with no origin specific (to be
     verified with the ICQRF: the guide's example of p. 56 is "3")."""
     origins = {tuple(origin) for origin in origins if origin and origin[0]}
@@ -878,7 +823,7 @@ def own_batch_spec(batch_id, code, policy):
                      notes=f"Olio in attesa di classificazione, {label}."[:1000], **fields, **oil, **provenance)
     notes = f"Molitura conto proprio, {label}."
     if group[1]:
-        # M-3 (guida v6 p. 106): a DOP/IGP B3 names the date and time of taking over of its olives, the
+        # guida v6 p. 106: a DOP/IGP B3 names the date and time of taking over of its olives, the
         # first of its intakes (else of its weighings)
         received = (OliveIntake.objects.filter(weighing__queue_ticket_id=ticket.id, voided_at__isnull=True)
                     .order_by("received_at", "id").values_list("received_at", flat=True).first())
@@ -912,8 +857,7 @@ def purchase_load_spec(movement, common, policy):
     else:
         document = ("see_notes", "", day)
         label = _partita_label(purchase.ticket) if purchase.ticket_id else ""
-        notes = (f"Carico di olio acquistato dal conto terzi (acquisto diretto del frantoio){', ' + label if label else ''}; "
-                 f"{INVOICE_PLACEHOLDER}.")
+        notes = f"Olio acquistato dal conto terzi{', ' + label if label else ''}; {INVOICE_PLACEHOLDER}."
     return _spec(movement_key(movement.id), code=code, document_type=document[0], document_number=document[1],
                  document_date=document[2], notes=notes[:1000], category=normalize_category(purchase.category),
                  category_mode="load", dop=_tank_dop(group, purchase.ticket),
@@ -1046,12 +990,12 @@ def declass_spec(out_id, side, policy):
         group = merged(groups)
         owner_id, tank_id = owner_id, into.storage_tank_id
         kg = owners_before(into.storage_tank_id, into).get(owner_id)
-        where = f"per il travaso di olio di altra provenienza dalla botte {movement.storage_tank.code}"
+        where = f"per il travaso dalla botte {movement.storage_tank.code}"
     if not loses_certification(group, result) or kg is None or kg <= 0:
         return None
     third = owner_id is not None
     name = f"{group[1].upper()} {group[2]}".strip()
-    notes = f"Cambio di origine: olio {name} fuori dal circuito DOP/IGP {where} (guida SIAN v6 §11.2)."
+    notes = f"Cambio di origine: olio {name} fuori dal circuito DOP/IGP {where}."
     spec = _spec(declass_key(out_id, owner_id=ANY if side == "src" else owner_id), code="T11" if third else "N",
                  operation_date=day, moment=movement.moved_at, customer_id=owner_id, is_third_party=third, tank_id=tank_id,
                  tank_movement_id=movement.id, ticket_id=movement.ticket_id if side == "src" else None, oil_kg=kg,
@@ -1059,11 +1003,9 @@ def declass_spec(out_id, side, policy):
     return _derived(spec, tank_id, owner_id, policy, with_end=True)
 
 
-BIO_LOST_NOTE = (
-    "Perdita della qualifica biologica: l'olio biologico nella botte {tank} non è più biologico dopo il travaso di olio non "
-    "biologico dalla botte {source}. Codice da scegliere (suggerito {code}, cambio di qualifica dell'olio {whose}); se la "
-    "perdita è già registrata altrimenti, scarta la riga con il motivo."
-)
+BIO_LOST_NOTE = ("Olio della botte {tank} non più biologico dopo il travaso dalla botte {source}: codice da scegliere "
+                 "(suggerito {code}).")
+
 
 
 def bio_spec(out_id, owner_id, policy):
@@ -1097,8 +1039,7 @@ def bio_spec(out_id, owner_id, policy):
     end = (False, start[1], start[2])
     third = owner_id is not None
     suggested = "T11" if third else "O1"
-    notes = BIO_LOST_NOTE.format(tank=into.storage_tank.code, source=movement.storage_tank.code, code=suggested,
-                                 whose="di terzi" if third else "del frantoio")
+    notes = BIO_LOST_NOTE.format(tank=into.storage_tank.code, source=movement.storage_tank.code, code=suggested)
     spec = _spec(bio_key(out_id, owner_id), needs_code=True, suggested_code=suggested, operation_date=day,
                  moment=movement.moved_at, customer_id=owner_id, is_third_party=third, tank_id=into.storage_tank_id,
                  tank_movement_id=movement.id, oil_kg=kg, notes=notes[:1000], **_provenance(start, policy), **_end(end, policy))
@@ -1107,7 +1048,7 @@ def bio_spec(out_id, owner_id, policy):
 
 def _mix_start(movement, after):
     """The provenance a mix changes: the owner's oil before the load, or the oil loaded (its partita's,
-    or the provenance it carries: an X's, A-1), whichever is not already ``after``."""
+    or the provenance it carries: an X's), whichever is not already ``after``."""
     before = groups_before(movement.storage_tank_id, movement, owner_id=movement.owner_id)
     loaded = merged(movement.origin_keys) if movement.origin_keys else ticket_origin(movement.ticket_id)
     candidates = ([merged(before)] if before else []) + [loaded]
@@ -1127,9 +1068,8 @@ def mix_spec(movement_id, policy):
     third = movement.owner_id is not None
     suggested = "T11" if third else ("N" if origin_change else "O1")
     qualification = ("biologico" if after[0] else "non biologico") + (f", {after[1].upper()} {after[2]}".rstrip() if after[1] else "")
-    notes = (f"Miscela di olio di provenienza diversa nella botte {movement.storage_tank.code}: dopo il carico l'olio è "
-             f"{qualification}. Codice da scegliere (olio di terzi: T11; olio del frantoio: N per l'origine, O1 per la "
-             "qualifica).")
+    notes = (f"Miscela nella botte {movement.storage_tank.code}, ora olio {qualification}: codice da scegliere "
+             "(terzi T11; frantoio N per l'origine, O1 per la qualifica).")
     spec = _spec(mix_key(movement.id), needs_code=True, suggested_code=suggested, operation_date=day, moment=movement.moved_at,
                  customer_id=movement.owner_id, is_third_party=third, tank_id=movement.storage_tank_id,
                  tank_movement_id=movement.id, ticket_id=movement.ticket_id, oil_kg=ledger.owner_balance_after(movement),
@@ -1155,8 +1095,8 @@ def classification_spec(classification_id, policy):
     group = merged(groups_until(item.tank_id, cutoff, owner_id=item.owner_id))
     label = oil_categories.label(item.category_to) or item.category_to
     notes = f"Classificazione: {label}" + (f"; analisi {item.analysis_ref}" if item.analysis_ref else "") + "."
-    # wave G (WG-Q, §1.2): the test report the classification rests on, as the document of the line
-    # (how the official adapter maps it is question Q-ICQRF-2)
+    # the test report the classification rests on, as the document of the line (how the official
+    # adapter maps it is to be verified with the ICQRF)
     document = {}
     if item.analysis_id is not None:
         analysis = item.analysis
@@ -1176,7 +1116,7 @@ def classification_spec(classification_id, policy):
 
 def lab_report_note(analysis) -> str:
     """"Rapporto di prova n. X del gg/mm/aaaa (laboratorio L), panel P.": the note of a T10/O0
-    (T11/O1) resting on an analysis (wave G, WG-Q)."""
+    (T11/O1) resting on an analysis."""
     note = f"Rapporto di prova n. {analysis.report_number} del {analysis.report_date:%d/%m/%Y}"
     if analysis.laboratory_id:
         note += f" (laboratorio {analysis.laboratory.name})"
@@ -1187,7 +1127,7 @@ def lab_report_note(analysis) -> str:
 
 def certified_origin(provenance, tank_id, moment) -> dict:
     """``provenance`` with the origin "12" (DOP/IGP) when its DOP/IGP oil is certified in ``tank_id`` at
-    ``moment`` (a C9 after the tank's last load: services.sian.certifications; domain fix A-2)."""
+    ``moment`` (a C9 after the tank's last load: services.sian.certifications)."""
     if not provenance.get("certification") or provenance.get("origin_code") != ORIGIN_DOP_IGP:
         return provenance
     from .certifications import certification_at
@@ -1202,7 +1142,7 @@ def run_provenance(run, policy) -> dict:
     organic, the certification and, for a DOP/IGP lot, the origin "13" (atto a divenire DOP/IGP)
     with its denomination ``certification_name`` as the origin specific (guida v6 §7.6 p. 55,
     §11.2 p. 104), or "12" (DOP/IGP) for a lot bottled under a certification (its C9 after the tank's
-    last load and before the bottling: domain fix A-2), whatever origin the run holds; another lot
+    last load and before the bottling), whatever origin the run holds; another lot
     the run's origin, else the policy's default macro-area."""
     certification = run.certification or ""
     name = (run.certification_name or "").strip() if certification else ""
@@ -1221,7 +1161,7 @@ def run_spec(run_id, policy):
     run = BottlingRun.objects.filter(pk=run_id).first()
     if run is None or run.reversed_at is not None or _before_start(run.performed_on, policy):
         return None
-    # H0-11: a lot of the mill (no owner) is the mill's own packaging, L or L1 (guida v6 §8.11.6)
+    # a lot of the mill (no owner) is the mill's own packaging, L or L1 (guida v6 §8.11.6)
     third = run.owner_id is not None
     code = ("TL" if run.labelled else "TL1") if third else ("L" if run.labelled else "L1")
     spec = _spec(run_key(run.id), code=code, operation_date=run.performed_on, moment=run.performed_at,
@@ -1257,7 +1197,7 @@ def _tl_category(run_id) -> str:
 
 
 def labelling_spec(run_id, policy):
-    """The TL2 of a TL1 lot labelled later (guida v6 §8.13.9 p. 80; domain review of wave F, M4):
+    """The TL2 of a TL1 lot labelled later (guida v6 §8.13.9 p. 80):
     in litres only (the unit of the code), the litres of the lot still at the mill at the
     labelling (``labelling_liters``), the lot, its tank, the local day of ``labelled_at``; the
     category and the provenance of the lot, no document (as the TL). None for a TL (labelled when
@@ -1276,7 +1216,7 @@ def labelling_spec(run_id, policy):
     # the lot's category; a lot recorded without one (before the vocabulary) takes its TL's, else
     # the office chooses it
     category = normalize_category(run.category) or _tl_category(run.id)
-    third = run.owner_id is not None  # H0-11: L2 for a lot of the mill
+    third = run.owner_id is not None  # L2 for a lot of the mill
     return _spec(labelling_key(run.id), code="TL2" if third else "L2", operation_date=day, moment=run.labelled_at,
                  customer_id=run.owner_id, is_third_party=third, tank_id=run.tank_id, bottling_run_id=run.id, oil_liters=liters,
                  category=category, category_mode="fixed" if category else "derived",
@@ -1293,7 +1233,7 @@ def ddt_spec(note_id, run_id, policy):
         return None
     run = BottlingRun.objects.filter(pk=run_id).first()
     if run is None or run.owner_id is None:
-        # H0-11: a lot of the mill leaves with a sale (S1/S2/S3 in litres with the lot, WH-E), not a T9
+        # a lot of the mill leaves with a sale (S1/S2/S3 in litres with the lot), not a T9
         return mill_lot_ddt_spec(note, run, lines, policy)
     liters = sum((line.liters or ZERO for line in lines), ZERO).quantize(CENT)
     provenance = run_provenance(run, policy)
@@ -1325,16 +1265,17 @@ POMACE_DESTINATION_NOTES = {
     "pomace_plant": "Vendita o cessione di sansa a ditta italiana",
     "foreign_company": "Vendita o cessione di sansa a ditta estera",
     "own_establishment": "Trasferimento di sansa verso altro stabilimento proprio",
-    "biogas_third_party": "Cessione di sansa a impianto di biogas o compostaggio di altra impresa (G3, mai G9: guida v6 p. 74)",
+    # to another company's biogas plant: G3, never G9 (guida v6 p. 74)
+    "biogas_third_party": "Cessione di sansa a impianto di biogas o compostaggio di altra impresa",
     "own_reuse": "Sansa reimpiegata nell'impresa (energia, compost o spandimento)",
-    "spreading_third_party": "Cessione di sansa umida per lo spandimento su terreni di terzi (codice da verificare con l'ICQRF)",
-    "waste": "Sansa smaltita come rifiuto: codice da scegliere (domanda Q-ICQRF-8)",
+    "spreading_third_party": "Cessione di sansa umida per lo spandimento su terreni di terzi",
+    "waste": "Sansa smaltita come rifiuto: codice da scegliere",
 }
-CUSTOMER_POMACE_NOTE = "Sansa del conto terzi: codice da scegliere (TG3 o TG9, domanda Q-ICQRF-6)"
+CUSTOMER_POMACE_NOTE = "Sansa del conto terzi: codice da scegliere (TG3 o TG9)"
 
 
 def pomace_spec(movement_id, policy):
-    """A pomace exit or return (WG-S, services.pomace): the mill's pomace by its destination (G3,
+    """A pomace exit or return (services.pomace): the mill's pomace by its destination (G3,
     G4, G5, G9), a waste or the customer's pomace without a code (``needs_code``: G9, TG<n>
     suggested); the subject is the counterparty of a G3/G4 or the customer whose pomace it is; the
     kg in ``pomace_kg``; the document the issued DDT of the pomace, or the FIR of a waste."""
@@ -1383,7 +1324,7 @@ def pomace_spec(movement_id, policy):
 
 
 def pomace_inventory_spec(inventory_id, policy):
-    """The difference of a pomace inventory not voided (WG-S): G6 when the count is below the book
+    """The difference of a pomace inventory not voided: G6 when the count is below the book
     stock, G7 above, in ``pomace_kg``, dated the day of the count."""
     from ...models import PomaceInventory, PomaceMovement
 
@@ -1395,20 +1336,17 @@ def pomace_inventory_spec(inventory_id, policy):
     if movement is None or PomaceMovement.objects.filter(reverses_id=movement.pk).exists():
         return None
     loss = movement.kind == PomaceMovement.KIND_LOSS
-    notes = (f"Inventario della sansa del {inventory.counted_on:%d/%m/%Y} (n. {inventory.pk}): giacenza teorica "
-             f"{quantize(inventory.theoretical_kg)} kg, fisica {quantize(inventory.physical_kg)} kg; "
-             f"{'perdite o cali' if loss else 'superi'} di sansa (guida v6 §8.12.3).")
+    notes = (f"Inventario della sansa del {inventory.counted_on:%d/%m/%Y} n. {inventory.pk}: teorica "
+             f"{quantize(inventory.theoretical_kg)} kg, fisica {quantize(inventory.physical_kg)} kg ({'calo' if loss else 'supero'}).")
     return _spec(pomace_inventory_key(inventory.pk), code="G6" if loss else "G7", operation_date=inventory.counted_on,
                  moment=movement.occurred_at, pomace_kg=quantize(movement.kg), category_mode="fixed", notes=notes[:1000])
 
 
-# --- wave H (H0-5): the seams of the counter and the finished product -----------------------------
-# Placeholders with their final signatures: each returns the spec of its key (module doc) or None;
-# None today, so no draft is born until its package fills it (the own account's are above, WH-P).
+# --- the counter and the finished product -------------------------------------------------------
 
 
 def retail_spec(run_id, period, policy):
-    """``retail:<run id>:<period>`` (WH-R, docs/specs/parere-ondata-h.md §5.2 point 7): the S0 of the
+    """``retail:<run id>:<period>``: the S0 of the
     litres of a lot of the mill sold at the counter in the period (the lines of the confirmed sales,
     not voided, whose ``s0_period`` is it: frozen at the confirmation, a change of the policy never
     moves a sale), dated the Sunday of the ISO week (guida v6 §7.1 p. 53: the total of the week from
@@ -1447,16 +1385,15 @@ def retail_spec(run_id, period, policy):
                  **run_provenance(run, policy))
 
 
-# WH-E (docs/specs/parere-ondata-h.md §4.2 point 8): the codes of the movements of the finished
-# product of a lot of the mill; the production has the lot's L/L1, the wholesale its DDT's
-# S1/S2/S3, the counter sale WH-R's S0
+# the codes of the movements of the finished product of a lot of the mill; the production has the
+# lot's L/L1, the wholesale its DDT's S1/S2/S3, the counter sale its S0
 FG_CODES = {"gift": "S6", "shop_transfer": "S9", "return": "C8", "emptying": "X"}
 FG_NOTES = {
     "gift": "Omaggio di olio confezionato del lotto {lot}",
     "shop_transfer": "Uscita di olio confezionato del lotto {lot} verso un punto vendita aziendale: documento da indicare",
-    "return": "Reso di olio confezionato del lotto {lot}, in quarantena (rimessa in vendita da verificare, Q-H-ICQRF-7)",
+    "return": "Reso di olio confezionato del lotto {lot}, in quarantena",
     "emptying": "Svuotamento di olio confezionato del lotto {lot} in olio sfuso",
-    "breakage": "Rottura di olio confezionato del lotto {lot}: codice da scegliere (domanda F-ICQRF-3)",
+    "breakage": "Rottura di olio confezionato del lotto {lot}: codice da scegliere",
 }
 # the area of the buyer of a DDT of the mill's lot (services.countries): S1 Italy, S2 EU, S3 outside
 SALE_CODES = {"it": "S1", "eu": "S2", "extra_eu": "S3"}
@@ -1464,10 +1401,10 @@ SALE_CODES = {"it": "S1", "eu": "S2", "extra_eu": "S3"}
 
 def fg_movement_spec(movement_id, policy):
     """``fg_movement:<id>``: the line of a movement of the finished product of a lot of the mill, in
-    litres with the lot, the provenance and the category of the lot (WH-E): S6 a gift, S9 a transfer
+    litres with the lot, the provenance and the category of the lot: S6 a gift, S9 a transfer
     to a shop of the company, C8 a return ("vedi note"), X an emptying (the litres of the lot out, the
-    kg of bulk into the tank, the category at the end), a breakage without a code (``needs_code``:
-    F-ICQRF-3). None for the production (L/L1), the wholesale (its DDT's key), the counter sale (WH-R),
+    kg of bulk into the tank, the category at the end), a breakage without a code (``needs_code``).
+    None for the production (L/L1), the wholesale (its DDT's key), the counter sale,
     a reversal, a movement reversed, a customer's lot, a day before the register's start."""
     from ...models import FinishedGoodsMovement
 
@@ -1492,16 +1429,16 @@ def fg_movement_spec(movement_id, policy):
     if movement.kind == FGM.KIND_RETURN:
         fields.update(document_type="see_notes", document_date=day)
         if movement.retail_sale_id is not None:
-            # wave H (WH-R, §5.2 point 6; guida v6 §8.11.1 p. 68): the consumer's return at the counter
-            fields["notes"] = (f"Reso di olio confezionato da consumatore finale, lotto {run.lot_code}, vendita al banco "
-                               f"n. {movement.retail_sale_id} (rimessa in vendita da verificare, Q-H-ICQRF-7)")[:1000]
-            # domain fix M-2 (p. 68: "vedi note" only when the commercial document of the return is
+            # the consumer's return at the counter (guida v6 §8.11.1 p. 68)
+            fields["notes"] = (f"Reso del consumatore finale, lotto {run.lot_code}, vendita al banco n. {movement.retail_sale_id}, "
+                               "in quarantena")[:1000]
+            # (p. 68: "vedi note" only when the commercial document of the return is
             # missing): the RT's return document, the movement's return line's
             document = _retail_return_document(movement)
             if document is not None:
                 fields.update(document_type="commercial", document_number=document[0], document_date=document[1])
         elif movement.counterparty_id is not None:
-            # M-2: a return of a wholesale customer names it and its transport document (else "vedi note")
+            # a return of a wholesale customer names it and its transport document (else "vedi note")
             fields.update(customer_id=movement.counterparty_id,
                           notes=f"Reso di olio confezionato da cliente, lotto {run.lot_code}"[:1000])
             if movement.document_number:
@@ -1527,8 +1464,8 @@ def _retail_return_document(movement):
 
 
 def dop_cert_spec(certification_id, policy):
-    """``dop_cert:<id>``: the C9 of a ``DopCertification`` not voided (domain fix of wave H, A-2; guida v6
-    §8.11.5 p. 70, §11.2 pp. 104-108): the mill's oil in the tank, its kg certified, the origin "12"
+    """``dop_cert:<id>``: the C9 of a ``DopCertification`` not voided (guida v6 §8.11.5 p. 70, §11.2
+    pp. 104-108): the mill's oil in the tank, its kg certified, the origin "12"
     (DOP/IGP) with the denomination, the certificate of the control body as the document and in the
     DOP fields (``certificate_*``), the category of the register's stock, dated the local day of
     ``certified_at``. None when voided or before the register's start."""
@@ -1539,8 +1476,8 @@ def dop_cert_spec(certification_id, policy):
     if _before_start(day, policy):
         return None
     name = f"{item.certification.upper()} {item.certification_name}".strip()
-    notes = (f"Certificazione olio {name}: certificato n. {item.certificate_number} del {item.certificate_date:%d/%m/%Y}, "
-             f"organismo di controllo {item.certifying_body}; cambio di origine da atto a divenire DOP/IGP (13) a DOP/IGP (12).")
+    notes = (f"Certificato {name} n. {item.certificate_number} del {item.certificate_date:%d/%m/%Y} ({item.certifying_body}): "
+             "origine da 13 (atto a divenire) a 12.")
     spec = _spec(dop_cert_key(item.id), code="C9", operation_date=day, moment=item.certified_at, customer_id=None,
                  is_third_party=False, tank_id=item.tank_id, oil_kg=quantize(item.kg), certification=item.certification,
                  is_organic=bool(merged(groups_until(item.tank_id, Q(moved_at__lte=item.certified_at), owner_id=None))[0]),
@@ -1552,9 +1489,8 @@ def dop_cert_spec(certification_id, policy):
 
 def mill_lot_ddt_spec(note, run, lines, policy):
     """``ddt:<id>:run:<run id>`` of a lot of the mill (no owner): the sale of its packages with the DDT
-    ``product_sale`` (WH-E), never a T9: S1/S2/S3 by the buyer's area, in litres with the lot (§4.2
-    point 8; the codes seeded by H0-5 say kg and a tank: the check ``unit_consistency`` shows it until
-    the code table is verified), the DDT as its document, the lot's category and provenance."""
+    ``product_sale``, never a T9: S1/S2/S3 by the buyer's area, in litres with the lot, the DDT as its
+    document, the lot's category and provenance."""
     if run is None or note.customer_id is None:
         return None
     from ..countries import counterparty_area

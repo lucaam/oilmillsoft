@@ -1519,6 +1519,11 @@ class AdminPolicy(models.Model):
     sian_default_origin_code = models.CharField(max_length=2, default="1", db_default="1")
     # a rettifica of a line already sent needs a second, different user
     sian_rettifica_four_eyes = models.BooleanField(default=True, db_default=True)
+    # the oil registered differing from the oil measured by more than this % shows "misurato ≠ registrato"
+    sian_measured_tolerance_percent = models.DecimalField(
+        max_digits=5, decimal_places=2, default=Decimal("0.00"), db_default=Decimal("0.00"),
+        validators=[MinValueValidator(Decimal("0.00")), MaxValueValidator(Decimal("100.00"))],
+    )
 
     # --- section "byproducts" (ADM-6, §10.3; wave F) ---
     BYPRODUCT_SALE_WARN = "warn"
@@ -1957,7 +1962,7 @@ class AdminPolicy(models.Model):
         "sian": (
             "sian_confirm_roles", "sian_four_eyes", "sian_due_warning_days", "sian_check_policies",
             "sian_export_adapter", "sian_establishment_code", "sian_operator_cuaa", "sian_registry_start_date",
-            "sian_default_origin_code", "sian_rettifica_four_eyes",
+            "sian_default_origin_code", "sian_rettifica_four_eyes", "sian_measured_tolerance_percent",
         ),
         # wave G (G0-3): byproducts with the pomace, then the new sections
         "byproducts": (

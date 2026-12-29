@@ -1,14 +1,8 @@
-"""The office's actions on the SIAN register (docs/specs/amministrazione-sian-pacchetti.md §9.3,
-§9.4; amministrazione-parere-ondata-f.md §2): edit a draft, check, confirm (four eyes by policy),
-withdraw a confirmation, discard, correct a line sent (revision), record a line entered by hand on
-the portal; the codes, the customer's subject code, the ``sian`` policy, the deadlines.
-
-Every write locks the lines (§1.4: the SIAN lines by increasing id, then the counter of the
-progressive; a rettifica and a manual entry, which write a new line, lock the tanks of the key
-before its rows, ``lock_key_tanks``), recomputes the derived fields from the source where the
-rules say so (decision 1), writes an AuditEvent with the actor and publishes ``sian.updated`` after the commit. Refusals are
-``SianError`` with a stable code. The permissions are the views' (``sian_confirm_roles``).
-"""
+"""The office's actions on the SIAN register: edit a draft, check, confirm (four eyes by policy),
+withdraw a confirmation, discard, correct a line sent, record a line entered by hand on the portal;
+the codes, the customer's subject code, the ``sian`` policy, the deadlines. Locks (§1.4): the tanks
+of a key before its rows when a new line is written, the SIAN lines by increasing id, the counter
+of the progressive last. The permissions are the views' (``sian_confirm_roles``)."""
 
 import re
 import uuid
@@ -57,7 +51,7 @@ LINE_RELATED = (
     "submission", "confirmed_by", "second_confirmed_by", "created_by", "principal_customer",
 )
 MAX_IDS = 500
-# the fields of the DOP/IGP oil the office completes (guida v6 §11.2 pp. 105-106; A3)
+# the fields of the DOP/IGP oil the office completes (guida v6 §11.2 pp. 105-106)
 DOP_EDITABLE_FIELDS = frozenset(sources.DOP_FIELD_NAMES)
 EDITABLE_FIELDS = frozenset({
     "document_type", "document_number", "document_date", "notes", "category", "category_end", "code", "operation_date",
@@ -70,9 +64,8 @@ DERIVED_HINTS = {
     "lot": "Lotto e DDT vengono dal confezionamento: storna il lotto o annulla il DDT.",
     "state": "Lo stato cambia solo con le azioni del registro (conferma, ritiro, scarto, rettifica).",
     "category": "La categoria di uno scarico deriva dalla giacenza della botte nel registro.",
-    "category_end": "La categoria a fine operazione cambia solo con un travaso (T12, M1, M2) o un cambio di categoria; "
-                    "per una classificazione registra la classificazione della botte.",
-    "date": "La data deriva dalla sorgente: correggi la data del fatto (occurred_on).",
+    "category_end": "La categoria finale cambia solo con un travaso (T12, M1, M2) o un cambio di categoria.",
+    "date": "La data deriva dalla sorgente: correggi la data del fatto.",
     "code": "Il codice deriva dalla sorgente; si sceglie solo per le righe senza codice.",
 }
 DERIVED_FIELDS = {
@@ -90,6 +83,8 @@ DERIVED_FIELDS = {
     "correction_reason": "state", "needs_review": "state", "needs_code": "state", "content_snapshot": "state",
     "check_results": "state", "campaign": "date", "due_date": "date",
 }
+# the loads of a milling's oil: a category other than "in attesa" is a classification
+MILLED_OIL_CODES = frozenset({"T0A", "T0B", "C4"})
 DOCUMENT_TYPES = tuple(code for code, _label in SianOperation.DOCUMENT_TYPE_CHOICES)
 SUBJECT_CODE = re.compile(r"^[A-Za-z0-9]{0,20}$")
 OPERATOR_CUAA = re.compile(r"^(?:[A-Z0-9]{16}|[0-9]{11})$")
@@ -116,16 +111,16 @@ def parse_ids(value, *, field="ids"):
 def parse_day(value, field, *, required=True, not_future=True):
     if value in (None, ""):
         if required:
-            raise SianError(400, "invalid_date", f"{field}: una data AAAA-MM-GG.", field=field)
+            raise SianError(400, "invalid_date", "Data nel formato AAAA-MM-GG.", field=field)
         return None
     try:
         day = parse_date(str(value)) if not isinstance(value, date) else value
     except ValueError:
         day = None
     if day is None:
-        raise SianError(400, "invalid_date", f"{field}: una data AAAA-MM-GG.", field=field)
+        raise SianError(400, "invalid_date", "Data nel formato AAAA-MM-GG.", field=field)
     if not_future and day > timezone.localdate():
-        raise SianError(400, "invalid_date", f"{field}: la data non può essere futura.", field=field)
+        raise SianError(400, "invalid_date", "La data non può essere futura.", field=field)
     return day
 
 
@@ -260,7 +255,7 @@ def _deadline_reason(value):
 
 def needs_two(line, policy) -> bool:
     """Four eyes: the policy for every line, or ``sian_rettifica_four_eyes`` for a revision of a
-    line already sent (decision 7)."""
+    line already sent."""
     if policy.sian_four_eyes:
         return True
     if policy.sian_rettifica_four_eyes and line.revision > 0:
@@ -273,12 +268,12 @@ def _parse_acknowledge(value):
     if value in (None, ""):
         return set()
     if not isinstance(value, list) or not all(isinstance(item, str) for item in value):
-        raise SianError(400, "invalid_acknowledge", "acknowledge: un elenco di codici di avviso.", field="acknowledge")
+        raise SianError(400, "invalid_acknowledge", "Indica gli avvisi confermati come elenco di codici.", field="acknowledge")
     return set(value)
 
 
 def confirm(ids, *, actor, acknowledge=None, deadline_reason=None):
-    """``POST /sian/operations/confirm/`` (§9.3 "Stati e conferma"): returns ``(results, status)``.
+    """``POST /sian/operations/confirm/``: returns ``(results, status)``.
     For each line: a ``block`` failed → ``check_failed``; a ``warn`` not in ``acknowledge`` (or
     ``deadline`` without a valid ``deadline_reason``) → ``confirmation_required``; else
     ``confirmed``, or ``awaiting_second`` with four eyes, then ``confirmed`` by a second, different
@@ -403,7 +398,7 @@ def unconfirm(pk, *, reason, actor):
 
 def discard(pk, *, reason, actor):
     """A draft ``cancelled`` with the marker of the discard: neither the hooks nor ``rebuild``
-    bring it back (§9.3)."""
+    bring it back."""
     reason = clean_reason(reason)
     with transaction.atomic():
         line = line_for_update(pk)
@@ -428,7 +423,7 @@ def discard(pk, *, reason, actor):
 
 
 def rettifica(pk, *, reason, actor, action=UPDATE):
-    """A revision of a line already sent (§9.3 "Immutabilità"): ``update`` (the derived fields of
+    """A revision of a line already sent: ``update`` (the derived fields of
     the source now; the office then edits document and notes) or ``cancel`` (the original's
     quantities). 409 ``rettifica_requires_sent``, ``rettifica_exists`` (a newer revision is open),
     ``source_missing`` (an update of a fact that is gone: cancel it), ``already_cancelled``,
@@ -481,7 +476,7 @@ def _manual_number(data):
 def _manual_day(data):
     day = parse_day(data.get("operation_date"), "operation_date")
     if day < timezone.localdate() - timedelta(days=366):
-        raise SianError(400, "invalid_date", "operation_date: al massimo un anno fa.", field="operation_date")
+        raise SianError(400, "invalid_date", "La data dell'operazione risale al massimo a un anno fa.", field="operation_date")
     return day
 
 
@@ -505,7 +500,7 @@ def _mark_manual(line, *, actor, day, number, reason):
 
 
 def _save_manual(line, *, creating):
-    """The new line in a savepoint (BASSO 8): a hook writing the same (key, revision) meanwhile is
+    """The new line in a savepoint: a hook writing the same (key, revision) meanwhile is
     a 409 to retry, never a 500."""
     if not creating:
         line.save()
@@ -522,7 +517,7 @@ def _int_or_none(value, field):
     if value in (None, ""):
         return None
     if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
-        raise SianError(400, "invalid_value", f"{field}: un id.", field=field)
+        raise SianError(400, "invalid_value", "Indica un id valido.", field=field)
     return value
 
 
@@ -532,12 +527,12 @@ def _kg(value, field="oil_kg"):
     except InvalidOperation:
         amount = None
     if amount is None or not amount.is_finite() or amount <= 0 or -amount.as_tuple().exponent > 2 or amount >= Decimal("1e8"):
-        raise SianError(400, "invalid_quantity", f"{field}: kg maggiori di zero, al massimo 2 decimali.", field=field)
+        raise SianError(400, "invalid_quantity", "Indica i kg, maggiori di zero e con al massimo 2 decimali.", field=field)
     return quantize(amount)
 
 
 def record_manual_without_fact(data, *, actor):
-    """A line entered by hand on the portal with no fact of the system behind it (fix round A1):
+    """A line entered by hand on the portal with no fact of the system behind it:
     a classification or a change of category (T10/T11 of a customer's oil, O0/O1 of the mill's)
     or the generic Z (notes mandatory). Key ``manual:<hex>``; ``accepted``, ``manual_entry``; it
     counts in the register view of the stock like any line (a TL of extra vergine after a manual
@@ -575,17 +570,17 @@ def record_manual_without_fact(data, *, actor):
         raise SianError(400, "invalid_category", f"Categorie ammesse: {', '.join(oil_categories.CODES)}.", field="category")
     notes = data.get("notes") or ""
     if not isinstance(notes, str) or len(notes) > NOTES_MAX:
-        raise SianError(400, "invalid_value", f"notes: al massimo {NOTES_MAX} caratteri.", field="notes")
+        raise SianError(400, "invalid_value", f"Al massimo {NOTES_MAX} caratteri.", field="notes")
     if code_value == "Z" and not notes.strip():
         raise SianError(400, "notes_required", "Per l'operazione generica Z le note sono obbligatorie.", field="notes")
     is_organic = data.get("is_organic", False)
     if not isinstance(is_organic, bool):
-        raise SianError(400, "invalid_value", "is_organic: vero o falso.", field="is_organic")
+        raise SianError(400, "invalid_value", "Vero o falso.", field="is_organic")
     policy = register.policy_now()
     origin_code = data.get("origin_code") or (policy.sian_default_origin_code or "1")
     origin_specific = data.get("origin_specific") or ""
     if origin_code not in ORIGIN_CODES or not isinstance(origin_specific, str) or len(origin_specific) > 60:
-        raise SianError(400, "invalid_value", "origin_code: una macro-area da 1 a 14 (origin_specific: 60 caratteri).",
+        raise SianError(400, "invalid_value", "Macro-area da 1 a 14; l'origine specifica ha al massimo 60 caratteri.",
                         field="origin_code")
     with_origin = category in oil_categories.WITH_ORIGIN
     end_with_origin = (category_end or category) in oil_categories.WITH_ORIGIN
@@ -664,13 +659,13 @@ def record_manual(data, *, actor):
 
 def _derived_error(field):
     kind = DERIVED_FIELDS.get(field, "state")
-    return SianError(400, "field_derived", f"{field}: campo derivato dalla sorgente. {DERIVED_HINTS[kind]}", field=field,
+    return SianError(400, "field_derived", f"Campo derivato dalla sorgente. {DERIVED_HINTS[kind]}", field=field,
                      hint=kind)
 
 
 def _bool(value, field):
     if not isinstance(value, bool):
-        raise SianError(400, "invalid_value", f"{field}: vero o falso.", field=field)
+        raise SianError(400, "invalid_value", "Vero o falso.", field=field)
     return value
 
 
@@ -690,13 +685,13 @@ def _dop_value(field, value):
             return None
         match = TIME_FORMAT.match(value) if isinstance(value, str) else None
         if match is None:
-            raise SianError(400, "invalid_value", f"{field}: un orario HH:MM.", field=field)
+            raise SianError(400, "invalid_value", "Orario nel formato HH:MM.", field=field)
         return datetime.strptime(f"{match.group(1)}:{match.group(2)}", "%H:%M").time()
     if field == "vintage":
         if value in (None, ""):
             return None
         if isinstance(value, bool) or not isinstance(value, int) or not 2000 <= value <= timezone.localdate().year + 1:
-            raise SianError(400, "invalid_value", "vintage: il primo anno della campagna (per esempio 2026).", field=field)
+            raise SianError(400, "invalid_value", "Indica il primo anno della campagna (per esempio 2026).", field=field)
         return value
     if field == "package_capacity_liters":
         if value in (None, ""):
@@ -706,18 +701,29 @@ def _dop_value(field, value):
         except InvalidOperation:
             amount = None
         if amount is None or not amount.is_finite() or amount <= 0 or amount > CAPACITY_MAX or -amount.as_tuple().exponent > 3:
-            raise SianError(400, "invalid_value", "package_capacity_liters: litri maggiori di zero, al massimo 3 decimali.",
+            raise SianError(400, "invalid_value", "Litri maggiori di zero, con al massimo 3 decimali.",
                             field=field)
         return amount.quantize(Decimal("0.001"))
     limit = TEXT_LIMITS[field]
     if value is None:
         return ""
     if not isinstance(value, str) or len(value.strip()) > limit:
-        raise SianError(400, "invalid_value", f"{field}: al massimo {limit} caratteri.", field=field)
+        raise SianError(400, "invalid_value", f"Al massimo {limit} caratteri.", field=field)
     return value.strip()
 
 
-def _edits(line, data):
+def _refuse_unanalysed_category(category, policy):
+    # guida v6 p. 77: the oil of a milling stays "in attesa di classificazione" until its analysis;
+    # the draft follows the same policy as the classification (services.quality.classification_check)
+    lampante = category == oil_categories.LAMPANTE
+    setting = policy.classification_analysis_required_lampante if lampante else policy.classification_analysis_required
+    if setting == AdminPolicy.QUALITY_BLOCK:
+        raise SianError(409, "category_requires_classification",
+                        "Senza analisi l'olio molito resta in attesa: registra la classificazione con l'analisi.",
+                        field="category", category=category)
+
+
+def _edits(line, data, policy):
     """The validated changes of a PATCH body (``{field: value}``)."""
     code = ledger.code_of(line)
     changes = {}
@@ -734,7 +740,7 @@ def _edits(line, data):
         if field in DERIVED_FIELDS:
             raise _derived_error(field)
         if field not in EDITABLE_FIELDS:
-            raise SianError(400, "unknown_field", f"{field}: campo sconosciuto.", field=field)
+            raise SianError(400, "unknown_field", "Campo sconosciuto.", field=field)
         if field == "document_type":
             if value not in DOCUMENT_TYPES:
                 raise SianError(400, "invalid_document_type", f"Tipi ammessi: {', '.join(item for item in DOCUMENT_TYPES if item)}.",
@@ -742,21 +748,21 @@ def _edits(line, data):
             changes[field] = value
         elif field == "document_number":
             if not isinstance(value, str) or len(value.strip()) > 40:
-                raise SianError(400, "invalid_value", "document_number: al massimo 40 caratteri.", field=field)
+                raise SianError(400, "invalid_value", "Al massimo 40 caratteri.", field=field)
             changes[field] = value.strip()
         elif field == "document_date":
             changes[field] = parse_day(value, field, required=False)
         elif field == "notes":
             if not isinstance(value, str) or len(value) > NOTES_MAX:
-                raise SianError(400, "invalid_value", f"notes: al massimo {NOTES_MAX} caratteri.", field=field)
+                raise SianError(400, "invalid_value", f"Al massimo {NOTES_MAX} caratteri.", field=field)
             changes[field] = value.strip()
         elif field in ("cold_extraction", "first_cold_pressing"):
             if code not in ("T0A", "T0B"):
-                raise SianError(400, "field_derived", f"{field}: si indica solo sulla produzione (T0A, T0B).", field=field,
+                raise SianError(400, "field_derived", "Si indica solo sulla produzione (T0A, T0B).", field=field,
                                 hint="state")
             changes[field] = _bool(value, field)
             if changes[field]:
-                # wave G (WG-Q): only on a milling eligible to the mention, with the line's system
+                # only on a milling eligible to the mention, with the line's system
                 from ..quality_cold import cold_flag_refusal
 
                 refusal = cold_flag_refusal(line.milling_batch_id, field, category=changes.get("category", line.category))
@@ -770,7 +776,9 @@ def _edits(line, data):
             # register knows none (only the base of the opening balances)
             unknown_stock = spec() is not None and spec()["category_mode"] == "derived" and not spec()["category"]
             if code not in CATEGORY_EDITABLE_CODES and not unknown_stock:
-                raise SianError(400, "field_derived", f"category: {DERIVED_HINTS['category']}", field=field, hint="category")
+                raise SianError(400, "field_derived", DERIVED_HINTS["category"], field=field, hint="category")
+            if code in MILLED_OIL_CODES and category not in (oil_categories.PENDING, line.category):
+                _refuse_unanalysed_category(category, policy)
             changes[field] = category
         elif field == "category_end":
             # the category at the end: a transfer (T12, M1/M2) or a change chosen by hand may change
@@ -781,7 +789,7 @@ def _edits(line, data):
             chosen = changes.get("code").code if changes.get("code") is not None else code
             fact_end = spec() is not None and spec()["category_mode"] == "fixed"
             if chosen not in CATEGORY_CHANGE_CODES or fact_end:
-                raise SianError(400, "field_derived", f"category_end: {DERIVED_HINTS['category_end']}", field=field,
+                raise SianError(400, "field_derived", DERIVED_HINTS["category_end"], field=field,
                                 hint="category")
             changes[field] = category
         elif field in DOP_EDITABLE_FIELDS:
@@ -789,18 +797,18 @@ def _edits(line, data):
         elif field == "code":
             # chosen by hand only where the source does not say it (a mix: needs_code)
             if not line.needs_code and not (spec() is not None and spec()["needs_code"]):
-                raise SianError(400, "field_derived", f"code: {DERIVED_HINTS['code']}", field=field, hint="code")
+                raise SianError(400, "field_derived", DERIVED_HINTS["code"], field=field, hint="code")
             row = register.code_row(value.strip(), line.operation_date) if isinstance(value, str) and value.strip() else None
             if row is None:
                 raise SianError(400, "invalid_code", "Codice dell'operazione sconosciuto.", field=field)
-            # wave G (WG-S): a line of the pomace takes a G/TG code, a line of the oil never one
+            # a line of the pomace takes a G/TG code, a line of the oil never one
             if (row.code in POMACE_CODES) != sources.is_pomace_key(line.source_key):
                 raise SianError(400, "invalid_code", "La sansa si registra con i codici G e TG, l'olio con gli altri.",
                                 field=field)
             changes["code"] = row
         elif field == "operation_date":
             if code not in DATE_EDITABLE_CODES:
-                raise SianError(400, "field_derived", f"operation_date: {DERIVED_HINTS['date']}", field=field, hint="date")
+                raise SianError(400, "field_derived", DERIVED_HINTS["date"], field=field, hint="date")
             day = parse_day(value, field)
             bounds = spec()["date_bounds"] if spec() is not None else None
             if bounds is None or not bounds[0] <= day <= bounds[1]:
@@ -831,7 +839,7 @@ def _edit_view(line, fields):
 
 
 def patch(pk, data, *, actor):
-    """``PATCH /sian/operations/{id}/`` of a draft (§9.3 "Campi modificabili"), with a reason: the
+    """``PATCH /sian/operations/{id}/`` of a draft, with a reason: the
     document, the notes, the category of a load (of an unload whose stock has none), the code of a
     line without one, the date of a T0A/T0B within its bounds, the cold flags of a production. 400
     ``reason_required``, ``field_derived`` (with ``hint``), ``unknown_field``, ``invalid_*``; 409
@@ -852,7 +860,7 @@ def patch(pk, data, *, actor):
         if line.status != DRAFT:
             raise SianError(409, "draft_not_editable", "Si modifica solo una bozza (ritira prima la conferma).", operation_id=line.id,
                             current_status=line.status)
-        changes = _edits(line, data)
+        changes = _edits(line, data, policy)
         if not changes:
             raise SianError(400, "nothing_to_change", "Nessun campo da modificare.")
         fields = sorted(changes)
@@ -891,7 +899,7 @@ def dependent_keys(line) -> list:
 
 def _resync_dependents(keys, *, actor):
     """``keys`` (``dependent_keys``, locked with the line by the caller) synced one at a time:
-    BASSO 7, every row of every key is locked by increasing id before the first sync."""
+    every row of every key is locked by increasing id before the first sync."""
     register.lock_keys(keys)
     changed = []
     for key in keys:
@@ -922,13 +930,13 @@ def patch_code(pk, data, *, actor):
         if "valid_to" in data:
             day = parse_day(data["valid_to"], "valid_to", required=False, not_future=False)
             if day is not None and day < code.valid_from:
-                raise SianError(400, "invalid_date", "valid_to: non prima di valid_from.", field="valid_to")
+                raise SianError(400, "invalid_date", "La fine della validità non precede l'inizio.", field="valid_to")
             code.valid_to = day
         for field in ("source", "description"):
             if field in data:
                 value = data[field]
                 if not isinstance(value, str) or len(value.strip()) > 200 or (field == "description" and not value.strip()):
-                    raise SianError(400, "invalid_value", f"{field}: testo di al massimo 200 caratteri.", field=field)
+                    raise SianError(400, "invalid_value", "Testo di al massimo 200 caratteri.", field=field)
                 setattr(code, field, value.strip())
         code.save()
         after = code_view(code)
@@ -975,6 +983,7 @@ def policy_body(policy=None) -> dict:
     policy = policy or AdminPolicy.get_current()
     data = {field: getattr(policy, field) for field in AdminPolicy.SECTIONS[SECTION]}
     data["sian_registry_start_date"] = policy.sian_registry_start_date.isoformat() if policy.sian_registry_start_date else None
+    data["sian_measured_tolerance_percent"] = str(policy.sian_measured_tolerance_percent)
     data["updated_at"] = policy.updated_at.isoformat() if policy.updated_at else None
     data["updated_by"] = policy.updated_by.username if policy.updated_by_id else None
     data["checks"] = checks.catalogue(policy, official=_official(policy))
@@ -1027,7 +1036,22 @@ def _policy_errors(body):
                 errors[key] = "Una data AAAA-MM-GG, o null."
         elif key == "sian_default_origin_code" and value not in ORIGIN_CODES:
             errors[key] = "Una macro-area da 1 a 14."
+        elif key == "sian_measured_tolerance_percent" and _percent(value) is None:
+            errors[key] = "Una percentuale da 0 a 100, al massimo 2 decimali."
     return errors
+
+
+def _percent(value):
+    """A percentage from 0 to 100 with at most 2 decimals, else None."""
+    if isinstance(value, (bool, float)) or not isinstance(value, (str, int)):
+        return None
+    try:
+        number = Decimal(str(value).strip())
+    except InvalidOperation:
+        return None
+    if not number.is_finite() or not Decimal("0") <= number <= Decimal("100") or -number.as_tuple().exponent > 2:
+        return None
+    return number.quantize(Decimal("0.01"))
 
 
 def _masked(values):
@@ -1037,6 +1061,8 @@ def _masked(values):
         masked["sian_operator_cuaa"] = "[impostato]" if masked["sian_operator_cuaa"] else ""
     if masked.get("sian_registry_start_date") is not None and not isinstance(masked["sian_registry_start_date"], str):
         masked["sian_registry_start_date"] = masked["sian_registry_start_date"].isoformat()
+    if isinstance(masked.get("sian_measured_tolerance_percent"), Decimal):
+        masked["sian_measured_tolerance_percent"] = str(masked["sian_measured_tolerance_percent"])
     return masked
 
 
@@ -1060,6 +1086,8 @@ def update_policy(body, *, actor):
                 value = value.strip()
             elif key == "sian_operator_cuaa":
                 value = value.strip().upper()
+            elif key == "sian_measured_tolerance_percent":
+                value = _percent(value)
             setattr(policy, key, value)
         policy.updated_by = user_or_none(actor)
         policy.save()
@@ -1078,21 +1106,21 @@ DUE_STATES = ("overdue", "soon")
 
 
 def due_filter(state, day, policy=None) -> Q:
-    """The lines of a deadline state, the same rule as ``due_counts`` (the list's
-    ``?due_state=`` and the dashboard count the same lines): ``soon`` the open lines due from
-    ``day`` to ``day`` + ``sian_due_warning_days``; ``overdue`` those due before ``day`` that are
-    still open, or exported in a file not yet uploaded."""
+    """The lines of a deadline state (the list's ``?due_state=`` and the dashboard count the same
+    lines): ``soon`` due within ``sian_due_warning_days``, ``overdue`` before ``day``; open, or in a
+    file not uploaded yet, as their badge says (``bodies.due_state``)."""
     policy = policy or AdminPolicy.objects.filter(pk=1).first() or AdminPolicy()
     if state == "soon":
         horizon = day + timedelta(days=policy.sian_due_warning_days or 0)
-        return Q(status__in=OPEN_STATUSES, due_date__gte=day, due_date__lte=horizon)
+        return Q(due_date__gte=day, due_date__lte=horizon) & (
+            Q(status__in=OPEN_STATUSES) | Q(status=EXPORTED, submission__uploaded_at__isnull=True))
     if state == "overdue":
         return Q(due_date__lt=day) & (Q(status__in=OPEN_STATUSES) | Q(status=EXPORTED, submission__uploaded_at__isnull=True))
-    raise SianError(400, "invalid_filters", f"due_state: uno di {', '.join(DUE_STATES)}.", field="due_state")
+    raise SianError(400, "invalid_filters", f"Valori ammessi: {', '.join(DUE_STATES)}.", field="due_state")
 
 
 def due_counts(day, policy=None) -> dict:
-    """§9.3 "Scadenzario": ``{due_soon, overdue}`` (``due_filter``; a line uploaded and waiting
+    """``{due_soon, overdue}`` (``due_filter``; a line uploaded and waiting
     for its outcome is not late)."""
     policy = policy or AdminPolicy.objects.filter(pk=1).first() or AdminPolicy()
     return {"due_soon": SianOperation.objects.filter(due_filter("soon", day, policy)).count(),

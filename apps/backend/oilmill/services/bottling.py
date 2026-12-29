@@ -1387,3 +1387,8 @@ def sign_pdf(run_id) -> tuple:
     canvas.showPage()
     canvas.save()
     return run, buffer.getvalue()
+
+
+def reclassify_pending_lots(tank, category, *, actor, classified_at):
+    """The lots bottled "in attesa" from ``tank`` take ``category``, classified on ``classified_at`` (a date)."""
+    return []

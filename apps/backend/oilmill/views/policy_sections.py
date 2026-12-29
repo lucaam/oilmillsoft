@@ -1,15 +1,6 @@
-"""The views of the AdminPolicy sections served by services.policy_sections (wave G, G0-3): not a
-URL module. ``section_view(section)`` is the APIView of ``GET`` (STAFF) and ``PATCH`` (ADMINS)
-``/api/v1/admin-policy/<section>/``, as the sections of waves E and F: the URL modules of the
-packages mount it (views/quality.py ``quality``, views/pomace.py ``spreading``, views/einvoicing.py
-``einvoicing``, views/haccp.py ``haccp``; views/byproducts.py keeps ``byproducts``). Wave H (H0-7):
-views/purchases.py ``own_account``, views/cooperative.py ``cooperative``, views/booking.py
-``booking``, views/labels.py ``labels``, views/retail.py ``retail``, views/plant.py ``plant``.
-
-PATCH: only the section's fields, 400 ``invalid_policy`` with ``errors`` per field, audit
-``policy.changed``; the answer is the section as GET gives it (decimals as text, dates ISO,
-``updated_at``, ``updated_by_username``).
-"""
+"""``section_view(section)``: the APIView of GET (STAFF) and PATCH (ADMINS) of
+``/api/v1/admin-policy/<section>/`` on services.policy_sections, mounted by the URL modules of the
+packages. Not a URL module."""
 
 from rest_framework.response import Response
 from rest_framework.views import APIView

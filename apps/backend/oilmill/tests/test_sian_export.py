@@ -11,8 +11,9 @@ import pytest
 
 from oilmill.models import AdminPolicy, AuditEvent, SianOperation, SianSubmission
 from oilmill.services import stock
-from oilmill.services.sian import adapters
-from oilmill.services.sian.adapters.provisional_csv_v0 import OPERATION_COLUMNS, ProvisionalCsvV0
+from oilmill.services.sian import adapters, submissions
+from oilmill.services.sian.adapters.provisional_csv_v0 import OPERATION_COLUMNS, ProvisionalCsvV0, operation_row
+from oilmill.tests.factories import CustomerFactory, OilCorrectionFactory, SianOperationFactory
 from oilmill.tests.sian_helpers import (
     TODAY,
     D,
@@ -135,6 +136,21 @@ def test_a_source_changed_after_the_confirmation_blocks_the_export(client):
     assert confirmed.status == "confirmed"
 
 
+def test_a_correction_waiting_for_its_second_approval_blocks_the_export_of_a_confirmed_line(client):
+    admin = login(client, "admin")
+    (confirmed,) = _confirmed(1, admin.user)
+    OilCorrectionFactory(batch=confirmed.milling_batch)
+    response = post(admin, URL, {"ids": [confirmed.id]})
+    assert (response.status_code, response.json()["code"]) == (409, "export_check_failed")
+    (failure,) = response.json()["failures"]
+    assert failure["id"] == confirmed.id
+    (check,) = failure["checks"]
+    assert (check["code"], check["severity"], check["ticket_id"]) == ("pending_correction", "block", confirmed.ticket_id)
+    confirmed.refresh_from_db()
+    assert confirmed.status == "confirmed"
+    assert not SianSubmission.objects.exists()
+
+
 def test_the_export_checks_the_register_of_the_lines_sent_plus_those_of_the_file(client):
     admin = login(client, "admin")
     storage = tank()
@@ -148,6 +164,48 @@ def test_the_export_checks_the_register_of_the_lines_sent_plus_those_of_the_file
     response = post(admin, URL, {"ids": [t6.id]})  # the T6 without its T0B in the file nor sent
     assert response.status_code == 409 and response.json()["failures"][0]["checks"][0]["code"] == "stock_non_negative"
     assert post(admin, URL, {"ids": [t0b.id, t6.id]}).status_code == 201
+
+
+def _code(code):
+    from oilmill.models import SianOperationCode
+
+    return SianOperationCode.objects.filter(code=code).order_by("-valid_from").first()
+
+
+def test_an_own_account_line_names_its_counterparty_and_the_principal_of_a_triangulation():
+    buyer = CustomerFactory(full_name="Oleificio Committente", vat_number="01234567890", sian_subject_code="SOG0002")
+    recipient = CustomerFactory(full_name="Bottega degli Ulivi", tax_code="RSSMRA80A01H501U", sian_subject_code="SOG0001")
+    s1 = SianOperationFactory(code=_code("S1"), source_key="sale:1", is_third_party=False, customer=recipient,
+                              principal_customer=buyer, olives_kg=None, oil_kg=D("10.00"))
+    row = operation_row(s1)
+    assert (row["conto_terzi"], row["cuaa_soggetto"], row["codice_soggetto_sian"], row["denominazione_soggetto"]) == (
+        "N", "RSSMRA80A01H501U", "SOG0001", "Bottega degli Ulivi")
+    assert row["committente"] == "SOG0002"
+
+
+def test_a_pomace_exit_of_the_mill_names_the_company_that_receives_it():
+    plant = CustomerFactory(full_name="Sansificio Rossi", vat_number="09876543210", sian_subject_code="SOG0009")
+    g3 = SianOperationFactory(code=_code("G3"), source_key="pomace:1", is_third_party=False, customer=plant, olives_kg=None,
+                              oil_kg=None, pomace_kg=D("321.00"))
+    row = operation_row(g3)
+    assert (row["cuaa_soggetto"], row["codice_soggetto_sian"], row["denominazione_soggetto"], row["committente"]) == (
+        "09876543210", "SOG0009", "Sansificio Rossi", "")
+
+
+def test_the_subjects_file_lists_the_counterparties_and_principals_not_the_mills_own_lines():
+    buyer = CustomerFactory(customer_number="F2ADM4B", vat_number="01234567890", sian_subject_code="SOG0002")
+    recipient = CustomerFactory(customer_number="F2ADM4R", tax_code="RSSMRA80A01H501U", sian_subject_code="SOG0001")
+    plant = CustomerFactory(customer_number="F2ADM4P", vat_number="09876543210", sian_subject_code="SOG0009")
+    producer_ = CustomerFactory(customer_number="F2ADM4T", tax_code="VRDLGI70A01H501X")
+    nobody = CustomerFactory(customer_number="F2ADM4N")
+    lines = [
+        SianOperationFactory(code=_code("S1"), source_key="sale:1", is_third_party=False, customer=recipient, principal_customer=buyer),
+        SianOperationFactory(code=_code("G3"), source_key="pomace:1", is_third_party=False, customer=plant, pomace_kg=D("321.00")),
+        SianOperationFactory(code=_code("T0A"), source_key="batch:1:T0A", customer=producer_),
+        SianOperationFactory(code=_code("SP"), source_key="movement:1", is_third_party=False, customer=nobody),
+    ]
+    assert [customer.customer_number for customer in submissions.subjects_of(lines)] == [
+        "F2ADM4B", "F2ADM4P", "F2ADM4R", "F2ADM4T"]
 
 
 def test_p24_a_cancellation_has_c_and_the_original_sian_number(client):

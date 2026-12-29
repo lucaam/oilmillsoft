@@ -1,46 +1,7 @@
-"""Stock of oil per tank and owner, immutable movements, T0A/T0B (F6+ADM-2,
-docs/specs/amministrazione-sian-pacchetti.md §4.3).
-
-Every litre and kilo in a tank has an owner: a customer, or the mill (``owner`` None). The
-stock of (tank, owner) is Σ kg × direction of its movements, reversals included, and never
-goes below zero. ``move`` (here ``_move``) is the only writer of ``TankMovement``: the API never
-edits or deletes one (405 ``movement_immutable``), a mistake is reversed with a reason.
-
-Contract (signatures of §1.5, final)
-- ``on_milling_completed(batch, *, destination=None, tank_id=None, actor)``: ``queue.transition``
-  (milling → completed) and ``queue.advance``, after the batch is saved. The destination is the
-  body's, else the batch's previous one (a reopened milling completed again, e.g. the undo of
-  the reopening), else the policy's ``default_milling_destination``. T0B loads the oil into the
-  tank (``milling_load`` of the customer); a milling without oil records the destination only.
-  400 ``invalid_destination``, ``tank_required``, ``invalid_tank``; 409 ``tank_retired``,
-  ``tank_capacity_exceeded``, ``tank_multiple_owners`` (block policy), ``tank_mixed_origin``.
-- ``on_milling_reopened(batch, *, actor)``: reverses the live T0B movements of the milling
-  ("Molitura riaperta"); the batch keeps its destination for the next completion.
-- ``on_oil_corrected(batch, correction, *, actor)``: with a live T0B load, a ``correction``
-  movement of the delta (direction from its sign); 409 ``stock_negative``.
-- ``move(...) -> (movement, warnings)``; ``reverse(movement, *, reason, actor) -> (reversal,
-  warnings)`` (a transfer's other half is reversed too: ``reversal.companions``);
-  ``balance(tank=None, *, owner=ANY_OWNER, on=None) -> Decimal``.
-- For ADM-3 and the views: ``lock_tanks``, ``owners_with_stock``, ``tank_summaries``,
-  ``tank_origins``, ``withdraw``, ``transfer``, ``record_loss``, ``opening_balance``,
-  ``change_destination``, ``destination_info``, ``statement``, ``source_action``.
-
-Checks of a movement, under the lock of its tank, in this order: retired tank (no load), kilos
-> 0, stock of (tank, owner) ≥ 0 after an outflow, capacity after an inflow, several owners after
-a load (warn or block, ``multi_owner_tank_policy``), mixed origin after a load of a partita
-(BIO or DOP/IGP with other oil: a confirmation, or a warning only, by the policy
-``mixed_origin_tank_policy``). Litres are kg / the
-density given, else the batch's, else the configured one: they only measure the tank's volume.
-
-Wave G (WG-Q): every load also records the "a freddo" of the tank after it (``cold_after``,
-services.quality_cold.cold_after_load; ``cold_lost_mixing`` an information), and
-``refresh_cold_after`` recomputes it after a load reversed or a movement dated before others.
-
-Lock order (§1.4): capacity, weighings, tickets, batches, corrections, charges and delivery,
-then the tanks by increasing id (``lock_tanks``). Audit ``stock.movement_recorded`` with the
-actor (ids, customer number, kg, litres, codes and the reason only), the SIAN hooks, and
-``stock.updated`` on the staff group once committed.
-"""
+"""The stock of oil per tank and owner (None: the mill) from immutable movements: ``_move`` is the
+only writer, a mistake is reversed with a reason, a stock never goes below zero; the SIAN drafts
+follow through services.sian_hooks. Locks (§1.4): capacity, weighings, tickets, batches,
+corrections, charges and delivery, then the tanks by increasing id (``lock_tanks``)."""
 
 import logging
 from collections import defaultdict
@@ -95,8 +56,8 @@ DIRECTIONS = {
     TM.KIND_TRANSFER_OUT: TM.DIRECTION_OUT,
     TM.KIND_LOSS: TM.DIRECTION_OUT,
     TM.KIND_BOTTLING_UNLOAD: TM.DIRECTION_OUT,
-    TM.KIND_EMPTYING_LOAD: TM.DIRECTION_IN,  # wave H (WH-E): packaged oil of the mill back to bulk (X)
-    # wave H, WH-P (services.purchases, services.bulk_oil): the mill's own oil
+    TM.KIND_EMPTYING_LOAD: TM.DIRECTION_IN,  # packaged oil of the mill back to bulk (X)
+    # the mill's own oil (services.purchases, services.bulk_oil)
     TM.KIND_OWN_MILLING_LOAD: TM.DIRECTION_IN,
     TM.KIND_PURCHASE_LOAD: TM.DIRECTION_IN,
     TM.KIND_SOLD_TO_MILL_UNLOAD: TM.DIRECTION_OUT,
@@ -104,29 +65,29 @@ DIRECTIONS = {
 }
 # the real loads: refused by a retired tank, checked for several owners and mixed origin
 LOAD_KINDS = frozenset(kind for kind, direction in DIRECTIONS.items() if direction == TM.DIRECTION_IN)
-# the loads whose oil comes from a partita (its provenance is the oil's origin); WH-P: an own milling's,
-# and the bulk oil bought (its provenance in ``origin_keys``); the domain fix of wave H (A-1): the
+# the loads whose oil comes from a partita (its provenance is the oil's origin), an own milling's,
+# and the bulk oil bought (its provenance in ``origin_keys``); the
 # packaged oil of a lot emptied back to bulk (X), with the lot's provenance
 ORIGIN_KINDS = (TM.KIND_MILLING_LOAD, TM.KIND_MOLENDA_LOAD, TM.KIND_TRANSFER_IN, TM.KIND_OWN_MILLING_LOAD,
                 TM.KIND_PURCHASE_LOAD, TM.KIND_EMPTYING_LOAD)
 # the loads without a partita that carry the provenance of their oil (``origin_keys``)
 KEYED_KINDS = (TM.KIND_TRANSFER_IN, TM.KIND_PURCHASE_LOAD, TM.KIND_EMPTYING_LOAD)
 DELIVERY_KINDS = (TM.KIND_MOLENDA_UNLOAD, TM.KIND_MOLENDA_LOAD, TM.KIND_RETURN_BULK)
-# movements generated by another action: reversed through that action (§4.3)
+# movements generated by another action: reversed through that action
 SOURCE_ACTIONS = {
     TM.KIND_MILLING_LOAD: "change_destination",
     TM.KIND_CORRECTION: "new_correction",
     TM.KIND_BOTTLING_UNLOAD: "reverse_bottling",
-    TM.KIND_EMPTYING_LOAD: "reverse_finished_goods",  # wave H (WH-E): through its emptying
-    # WH-P: the own milling is reopened, a purchase or a sale voided
+    TM.KIND_EMPTYING_LOAD: "reverse_finished_goods",  # through its emptying
+    # the own milling is reopened, a purchase or a sale voided
     TM.KIND_OWN_MILLING_LOAD: "reopen_milling",
     TM.KIND_PURCHASE_LOAD: "void_oil_purchase",
     TM.KIND_SOLD_TO_MILL_UNLOAD: "void_oil_purchase",
     TM.KIND_SALE_UNLOAD: "void_bulk_sale",
 }
-# the movements of a milling's own oil (WH-P: an own milling's load)
+# the movements of a milling's own oil (an own milling's load too)
 BATCH_KINDS = (TM.KIND_MILLING_LOAD, TM.KIND_CORRECTION, TM.KIND_OWN_MILLING_LOAD)
-# the destinations whose tank holds the milling's oil: T0B, and the own milling (WH-P)
+# the destinations whose tank holds the milling's oil: T0B, and the own milling
 TANK_MODES = (MillingBatch.SIAN_MODE_T0B, MillingBatch.SIAN_MODE_OWN)
 
 REASON_MIN, REASON_MAX = 10, 200
@@ -134,9 +95,9 @@ REASON_REOPENED = "Molitura riaperta"
 REASON_DESTINATION = "Destinazione cambiata"
 REASON_DELIVERY_UNDONE = "Annullamento consegna"
 # a withdrawal (T6), a delivery, a transfer or a loss dated more than the SIAN term back is a late
-# registration: accepted with a reason and the ``late_registration`` warning (coordinator decision
-# of 19/11/2026; the term is the threshold SIAN_REG_DAYS since the domain review, B3, and this
-# value only its fallback); never in the future, never more than a year back
+# registration: accepted with a reason and the ``late_registration`` warning (the term is the
+# threshold SIAN_REG_DAYS, this value only its fallback); never in the future, never more than a
+# year back
 LATE_DAYS = 6
 MAX_BACK_DAYS = 365
 
@@ -185,17 +146,17 @@ def parse_quantity(value, field="kg"):
     """A positive quantity from the API (string or number, at most 2 decimals), else 400
     ``invalid_quantity`` (``invalid_decimal`` with more decimals than the column)."""
     if value is None or value == "" or isinstance(value, bool):
-        raise StockError(400, "invalid_quantity", f"{field}: indica una quantità maggiore di zero.", field=field)
+        raise StockError(400, "invalid_quantity", "Indica una quantità maggiore di zero.", field=field)
     try:
         number = Decimal(str(value).strip().replace(",", "."))
     except (InvalidOperation, TypeError, ValueError):
-        raise StockError(400, "invalid_quantity", f"{field}: quantità non valida.", field=field) from None
+        raise StockError(400, "invalid_quantity", "Quantità non valida.", field=field) from None
     if not number.is_finite():
-        raise StockError(400, "invalid_quantity", f"{field}: quantità non valida.", field=field)
+        raise StockError(400, "invalid_quantity", "Quantità non valida.", field=field)
     if number != number.quantize(CENT):
-        raise StockError(400, "invalid_decimal", f"{field}: al massimo due decimali.", field=field)
+        raise StockError(400, "invalid_decimal", "Al massimo due decimali.", field=field)
     if number <= 0 or number > Decimal("99999999.99"):
-        raise StockError(400, "invalid_quantity", f"{field}: indica una quantità maggiore di zero.", field=field)
+        raise StockError(400, "invalid_quantity", "Indica una quantità maggiore di zero.", field=field)
     return number.quantize(CENT)
 
 
@@ -296,7 +257,7 @@ def tank_summaries(tank_ids) -> dict:
     """``{tank_id: {current_kg, current_liters, owners, warnings}}`` of many tanks in one query:
     ``owners`` ``[{customer_id, customer_number, kg, liters}]`` (None = the mill, non-zero
     only, the mill first), ``warnings`` ``tank_multiple_owners {count}`` and, for the negative
-    stock of the old data (not corrected, §4.2), ``stock_negative_legacy``."""
+    stock of the old data (never corrected), ``stock_negative_legacy``."""
     ids = list(tank_ids)
     summaries = {tank_id: {"current_kg": ZERO, "current_liters": ZERO, "owners": [], "warnings": []} for tank_id in ids}
     rows = (
@@ -326,7 +287,7 @@ def tank_summaries(tank_ids) -> dict:
 
 def _origin_keys(ticket_ids) -> dict:
     """``{ticket_id: (is_organic, certification, certification_name)}``, the provenance group
-    of each partita (F2; a partita typed by hand is conventional), in one query."""
+    of each partita (a partita typed by hand is conventional), in one query."""
     ids = {ticket_id for ticket_id in ticket_ids if ticket_id is not None}
     keys = {ticket_id: (False, "", "") for ticket_id in ids}
     seen = set()
@@ -350,8 +311,8 @@ def stored_keys(keys):
 
 def _origin_state(tank_ids, *, owners=None, exclude_ticket=None):
     """``(present, mixed)``: ``present`` ``{tank_id: {(is_organic, certification,
-    certification_name)}}``, the provenance (F2) of the oil still in each tank, and ``mixed``
-    ``{tank_id: movement_id}``, the tanks whose oil is the qualification of a mix (B5).
+    certification_name)}}``, the provenance of the oil still in each tank, and ``mixed``
+    ``{tank_id: movement_id}``, the tanks whose oil is the qualification of a mix.
 
     For each owner with a positive stock there (only those of ``owners[tank_id]`` when given),
     the origins of its live loads since its stock there last went down to zero: the partita of
@@ -404,9 +365,9 @@ def _present_origins(tank_ids, *, owners=None, exclude_ticket=None) -> dict:
 
 def tank_provenance(tank_ids) -> tuple:
     """``(origins, mixes)`` of many tanks: ``origins`` ``{tank_id: [{is_organic, certification,
-    certification_name}]}``, the provenance of the oil in each tank (F2), from the partite and the
+    certification_name}]}``, the provenance of the oil in each tank, from the partite and the
     transfers still in it; ``mixes`` ``{tank_id: {movement_id} | None}``, the load whose mix gave
-    the whole tank its present qualification (B5). Two queries whatever the tanks."""
+    the whole tank its present qualification. Two queries whatever the tanks."""
     ids = list(tank_ids)
     present, mixed = _origin_state(ids)
     origins = {
@@ -423,7 +384,7 @@ def tank_origins(tank_ids) -> dict:
 
 
 def merged_qualification(keys) -> tuple:
-    """The provenance a mix of oil of ``keys`` keeps (B5): organic only when every oil is, a
+    """The provenance a mix of oil of ``keys`` keeps: organic only when every oil is, a
     certification (DOP/IGP and its name) only when every oil has the same one."""
     keys = [tuple(key) for key in keys]
     certifications = {(key[1], key[2]) for key in keys}
@@ -441,12 +402,6 @@ def origin_mix(tank, incoming_keys, *, exclude_ticket=None):
     if not present or len(present | incoming) <= 1:
         return None
     return merged_qualification(present | incoming)
-
-
-def _origin_conflict(tank, incoming_keys, *, exclude_ticket=None) -> bool:
-    """Whether oil of ``incoming_keys`` (provenance groups) would mix with oil of another
-    origin already in ``tank``."""
-    return origin_mix(tank, incoming_keys, exclude_ticket=exclude_ticket) is not None
 
 
 def owner_origin_keys(tank, owner) -> set:
@@ -484,7 +439,7 @@ def _snapshot(movement, owner):
 
 def move(*, kind, tank, owner, kg, liters=None, density=None, actor, ticket=None, settlement=None, correction=None,
          reason="", document_ref="", occurred_at=None, reverses=None):
-    """The only writer of tank movements (§4.3): returns ``(movement, warnings)``. ``owner``
+    """The only writer of tank movements: returns ``(movement, warnings)``. ``owner``
     None is the mill; ``kg`` > 0 (signed only for a ``correction``); ``liters`` default to kg /
     density. Raises ``StockError`` (the transaction of the caller rolls back)."""
     return _move(kind=kind, tank=tank, owner=owner, kg=kg, liters=liters, density=density, actor=actor, ticket=ticket,
@@ -534,7 +489,8 @@ def _move(*, kind, tank, owner, kg, liters=None, density=None, actor, ticket=Non
 
         warnings = []
         is_load = direction == TM.DIRECTION_IN and kind in LOAD_KINDS
-        # 1. a retired tank takes no loads (reversals and corrections fix the record)
+        # 1. a retired tank takes no loads (reversals and corrections fix the record); the status
+        # (maintenance, full) is informative only and never refuses a movement
         if is_load and tank.retired_at is not None:
             raise StockError(409, "tank_retired", f"La botte {tank.code} è ritirata: non riceve carichi.", tank_id=tank.id)
         if direction == TM.DIRECTION_OUT:
@@ -560,7 +516,7 @@ def _move(*, kind, tank, owner, kg, liters=None, density=None, actor, ticket=Non
                     raise StockError(409, "tank_multiple_owners", f"La botte {tank.code} contiene olio di un altro proprietario.",
                                      tank_id=tank.id, count=len(others) + 1)
                 warnings.append({"code": "tank_multiple_owners", "severity": "info", "tank_id": tank.id, "count": len(others) + 1})
-            # 6. mixed origin (F2: BIO, DOP/IGP): the oil would lose its status
+            # 6. mixed origin (organic, DOP/IGP): the oil would lose its status
             if origin_keys is None and ticket_id is not None and kind in ORIGIN_KINDS:
                 origin_keys = set(_origin_keys([ticket_id]).values())
             qualification = origin_mix(tank, origin_keys, exclude_ticket=ticket_id) if kind in ORIGIN_KINDS else None
@@ -580,7 +536,7 @@ def _move(*, kind, tank, owner, kg, liters=None, density=None, actor, ticket=Non
         else:
             qualification = None
         moment = occurred_at or timezone.now()
-        # 7. wave G (WG-Q): the "a freddo" of the tank after a load (services.quality_cold)
+        # 7. the "a freddo" of the tank after a load (services.quality_cold)
         cold_after = None
         if is_load:
             cold_after, cold_warnings = _cold_after(kind, tank.id, batch, pair, moment)
@@ -607,10 +563,10 @@ def _move(*, kind, tank, owner, kg, liters=None, density=None, actor, ticket=Non
                     pair_id=_pk(pair),
                     reason=(reason or "")[:REASON_MAX],
                     document_ref=(document_ref or "")[:60],
-                    # a transfer has no partita: it carries the provenance of the oil it moves (WH-P: the
-                    # bulk oil bought too)
+                    # a transfer has no partita: it carries the provenance of the oil it moves (the bulk
+                    # oil bought too)
                     origin_keys=stored_keys(origin_keys) if kind in KEYED_KINDS and ticket_id is None and origin_keys else None,
-                    # B5: the mix confirmed (or only warned) leaves the tank its new qualification
+                    # the mix confirmed (or only warned) leaves the tank its new qualification
                     qualification_after=stored_keys([qualification]) if qualification is not None else None,
                     cold_after=cold_after,
                     opening_category=opening_category if kind == TM.KIND_OPENING_BALANCE else "",
@@ -643,10 +599,8 @@ def _cold_after(kind, tank_id, batch, pair, moment):
 
 
 def refresh_cold_after(tank_id) -> list:
-    """The ``cold_after`` of the tank's loads recomputed in order (wave G, WG-Q: a load reversed, a
-    movement dated before others, a milling whose "a freddo" changed after its load), under the
-    tank's lock taken by the caller. Only the derived ``cold_after`` is written, never the oil of a
-    movement; the rows written before wave G (null) stay as they are. Returns the ids changed."""
+    """The ``cold_after`` of the tank's loads recomputed in order, under the tank's lock taken by the
+    caller: only the derived ``cold_after`` is written (a null one stays). Returns the ids changed."""
     from . import quality_cold
 
     values = quality_cold.cold_after_values(tank_id)
@@ -695,7 +649,7 @@ def _pair_of(movement):
 
 
 def _refuse_in_ddt(movement):
-    """409 ``movement_in_ddt`` for a withdrawal an issued DDT carries (ADM-3): the DDT is voided
+    """409 ``movement_in_ddt`` for a withdrawal an issued DDT carries: the DDT is voided
     first. The movement's row is locked as the DDT's issue locks it (services.delivery_notes),
     so an issue and a reversal of the same withdrawal never both succeed."""
     TM.objects.select_for_update().filter(pk=movement.id).values_list("id", flat=True).first()
@@ -707,7 +661,7 @@ def _refuse_in_ddt(movement):
 
 
 def reverse(movement, *, reason, actor):
-    """A reversal of ``movement`` with a reason (§4.3): returns ``(reversal, warnings)``; the
+    """A reversal of ``movement`` with a reason: returns ``(reversal, warnings)``; the
     other half of a transfer is reversed with it (``reversal.companions``). The role (policy
     ``stock_adjustment_roles``) is the view's. 400 ``reason_required``; 409 ``not_reversible``
     (a reversal, or a row without kilos), ``already_reversed``, ``use_source_action`` (with
@@ -794,7 +748,7 @@ def _batch_movements(batch):
 
 def _load_batch(batch, tank, *, actor, acknowledge=None):
     """The load of a milling's oil into its tank: the customer's ``milling_load`` (T0B), or the mill's
-    ``own_milling_load`` for an own partita (WH-P, ``owner`` null)."""
+    ``own_milling_load`` for an own partita (``owner`` null)."""
     kg, liters = _batch_oil(batch)
     if kg <= 0:
         return [], []  # a milling without oil records the destination only
@@ -806,17 +760,17 @@ def _load_batch(batch, tank, *, actor, acknowledge=None):
 
 
 def load_milling(batch, tank, *, actor, acknowledge=None):
-    """``_load_batch`` for services.purchases (the own milling's load, WH-P)."""
+    """``_load_batch`` for services.purchases (the own milling's load)."""
     return _load_batch(batch, tank, actor=actor, acknowledge=acknowledge)
 
 
 def on_milling_completed(batch, *, destination=None, tank_id=None, actor):
-    """The destination of a completed milling (§4.3): the body's, else the batch's previous
+    """The destination of a completed milling: the body's, else the batch's previous
     one (reopened and completed again, the undo of a reopening included), else the policy's.
-    T0B loads the oil into the tank. Returns ``(movements, warnings)``. Wave H (H0-1): the milling
-    of an own partita is the own account's (``purchases.on_own_milling_completed``, WH-P)."""
+    T0B loads the oil into the tank. Returns ``(movements, warnings)``. An own partita's milling is
+    the own account's (``purchases.on_own_milling_completed``)."""
     if not is_third_party(batch.ticket):
-        from . import purchases  # at call time: WH-P's services move the oil through this module
+        from . import purchases  # at call time: services.purchases moves the oil through this module
 
         return purchases.on_own_milling_completed(batch, destination=destination, tank_id=tank_id, actor=actor)
     if destination is None:
@@ -841,7 +795,7 @@ def on_milling_completed(batch, *, destination=None, tank_id=None, actor):
 def on_milling_reopened(batch, *, actor):
     """Reverse the live T0B movements of the milling ("Molitura riaperta"). The batch keeps
     ``sian_mode`` and ``storage_tank``: the next completion without a destination reuses them.
-    Wave H (H0-1): an own milling's load is the own account's (``purchases.on_own_milling_reopened``)."""
+    An own milling's load is the own account's (``purchases.on_own_milling_reopened``)."""
     if not is_third_party(batch.ticket):
         from . import purchases
 
@@ -854,7 +808,7 @@ def on_milling_reopened(batch, *, actor):
 
 
 def on_oil_corrected(batch, correction, *, actor):
-    """With a live T0B load (or an own milling's, WH-P), a ``correction`` movement of the delta in kg
+    """With a live T0B load (or an own milling's), a ``correction`` movement of the delta in kg
     and litres, linked to the correction (409 ``stock_negative`` rolls the correction back). Returns
     it or None."""
     if batch.sian_mode not in TANK_MODES or batch.storage_tank_id is None:
@@ -890,7 +844,7 @@ def on_oil_recorded(batch, *, actor, acknowledge=None):
     (recorded after a completion without oil, or edited before the lock): the missing load, or
     a ``correction`` of the delta (409 ``stock_negative``). Returns the new movements.
     Called by ``queue.record_oil`` (the PATCH of a completed milling's oil) and by the PUT of
-    the same destination. WH-P: an own milling's tank as well (its ``own_milling_load``)."""
+    the same destination. An own milling's tank as well (its ``own_milling_load``)."""
     if batch.sian_mode not in TANK_MODES or batch.storage_tank_id is None:
         return []
     lock_tanks(batch.storage_tank_id)
@@ -936,7 +890,7 @@ def destination_info(batch, *, ticket=None):
 
 
 def change_destination(batch_id, *, sian_mode, tank_id=None, actor, acknowledge=()):
-    """PUT /milling-batches/{id}/destination/ (§4.3): only for a ``completed`` partita without a
+    """PUT /milling-batches/{id}/destination/: only for a ``completed`` partita without a
     delivery and without a pending correction (409 ``destination_locked``). T0A → T0B loads,
     T0B → T0A reverses ("Destinazione cambiata"), another tank reverses and loads again; the
     same destination only loads what is missing (a T0B completed before its oil was recorded).
@@ -948,7 +902,7 @@ def change_destination(batch_id, *, sian_mode, tank_id=None, actor, acknowledge=
         if ticket_id is None:
             raise StockError(404, "not_found", "Molitura non trovata.")
         ticket = QueueTicket.objects.select_for_update(of=("self",)).select_related("customer").get(pk=ticket_id)
-        # wave H (H0-1): T0A/T0B are the third-party destinations; an own milling's tank is WH-P's
+        # T0A/T0B are the third-party destinations; an own milling's tank is services.purchases'
         require_third_party(ticket)
         batch = MillingBatch.objects.select_for_update(of=("self",)).filter(pk=batch_id).first()
         if batch is None:
@@ -1002,7 +956,7 @@ def _amounts(kg, liters):
 
 
 def registration_days(on=None) -> int:
-    """The SIAN term of registration in days (B3): the threshold ``SIAN_REG_DAYS`` in force on
+    """The SIAN term of registration in days: the threshold ``SIAN_REG_DAYS`` in force on
     ``on`` (the day of the fact), or ``SIAN_REG_DAYS_NO_BROADBAND`` while the stock policy says
     the mill is in an area without broadband (``sian_no_broadband``, guida v6 §7.3). A new law
     (the 3 days announced on 9/10/2026) is a new version of the threshold. Without the
@@ -1034,7 +988,7 @@ def registration_moment(when, reason, *, operation="withdrawal", not_before=None
     {days, term_days}``. A past day without a time is dated at the end of that local day
     (23:59:59, Europe/Rome): the stock check also looks at the later movements, so the oil
     loaded that day counts; today without a time is now. ``operation``: ``withdrawal``,
-    ``transfer``, ``loss``, ``delivery`` (B4). Without ``check_reason`` (a preview) the
+    ``transfer``, ``loss``, ``delivery``. Without ``check_reason`` (a preview) the
     reason is not checked (the client asks it on ``late_registration``)."""
     subject = MOMENT_SUBJECTS.get(operation, "L'operazione")
     now = timezone.now()
@@ -1048,7 +1002,7 @@ def registration_moment(when, reason, *, operation="withdrawal", not_before=None
     else:
         moment, day = timezone.make_aware(datetime.combine(when, time(23, 59, 59))), when
     if day > today or day < today - timedelta(days=MAX_BACK_DAYS):
-        raise StockError(400, "invalid_date", f"{subject}: la data non può essere futura né più vecchia di un anno.",
+        raise StockError(400, "invalid_date", "La data non può essere futura né più vecchia di un anno.",
                          field="occurred_on")
     if not_before is not None and moment < not_before:
         if timezone.localtime(not_before).date() > day:
@@ -1066,11 +1020,6 @@ def registration_moment(when, reason, *, operation="withdrawal", not_before=None
     return moment, reason, warnings
 
 
-def withdrawal_moment(when, reason):
-    """``registration_moment`` of a withdrawal (the name before B4)."""
-    return registration_moment(when, reason, operation="withdrawal")
-
-
 def withdraw(*, customer, tank, kg=None, liters=None, occurred_on=None, document_ref="", notes="", reason="", actor):
     """A withdrawal (T6) of ``customer``'s oil from ``tank``: ``(movement, warnings)``.
     ``occurred_on``: None (now), a local day or an aware datetime (``registration_moment``)."""
@@ -1085,7 +1034,7 @@ def withdraw(*, customer, tank, kg=None, liters=None, occurred_on=None, document
 
 def transfer(*, from_tank, to_tank, owner, kg=None, liters=None, reason, actor, acknowledge=(), occurred_on=None):
     """A transfer of ``owner``'s oil (None: the mill's) between two tanks: ``transfer_out`` and
-    ``transfer_in`` linked by ``pair``, both dated ``occurred_on`` (B4, ``registration_moment``).
+    ``transfer_in`` linked by ``pair``, both dated ``occurred_on`` (``registration_moment``).
     Returns ``([out, in], warnings)``."""
     reason = clean_reason(reason)
     if _pk(from_tank) == _pk(to_tank):
@@ -1105,8 +1054,7 @@ def transfer(*, from_tank, to_tank, owner, kg=None, liters=None, reason, actor, 
 
 
 def record_loss(*, tank, owner, kg, reason, actor, occurred_on=None):
-    """A real loss (TP1 for third-party oil; the SIAN code of the mill's own oil is ADM-4's
-    mapping, an open question), dated ``occurred_on`` (B4): ``(movement, warnings)``."""
+    """A real loss (TP1 of third-party oil, SP of the mill's), dated ``occurred_on``: ``(movement, warnings)``."""
     reason = clean_reason(reason)
     moment, reason, late = registration_moment(occurred_on, reason, operation="loss")
     movement, warnings = _move(kind=TM.KIND_LOSS, tank=tank, owner=_customer(owner), kg=quantize(kg), actor=actor,
@@ -1115,9 +1063,8 @@ def record_loss(*, tank, owner, kg, reason, actor, occurred_on=None):
 
 
 def opening_balance(*, tank, owner, kg, liters=None, reason, actor, category=""):
-    """The stock at the start of the register (excluded from the SIAN drafts, §9.3); ``category``
-    the one the register had for it (oil_categories; "" not said: "in attesa", fix round of wave G,
-    Q-4), 400 ``invalid_category``."""
+    """The stock at the start of the register (excluded from the SIAN drafts); ``category``
+    the one the register had for it (oil_categories; "" not said: "in attesa"), 400 ``invalid_category``."""
     from .. import oil_categories
 
     reason = clean_reason(reason)

@@ -1,24 +1,6 @@
-"""The register view of the stock (docs/specs/amministrazione-parere-ondata-f.md §2, check
-``stock_non_negative``): what the SIAN would see of each (tank, owner, category).
-
-- **Base**: the stock of each (tank, owner) at ``sian_registry_start_date`` from the tank
-  movements, opening balances (``opening_balance``) and ``legacy`` rows included at any date
-  (they have no draft: they are the base of the register). It has no category: an unload draws
-  from its own category first, then from the base.
-- **Lines**: the effective revision of each source key (the highest among the candidate rows,
-  nothing when it is a ``cancel``), applied in the order (operation date, ``registration_seq``,
-  id); a line without a progressive yet (a draft of the request) comes after the numbered ones
-  of its day.
-
-A line moves the stock by its code: a load (T0B, C4, SS) adds its kg to (tank, owner, category);
-an unload (T6, TP1, SP, TL...) takes them; a transfer (T12, T16, M1, M2) takes them from ``tank``
-and adds them to ``tank_to`` with ``category_end``; a change (T10/O0 a classification, T11/O1 a
-change of category, T11/N a change of origin) moves them from ``category`` to ``category_end``
-in the same tank, so the unloads after a classification draw from the new category. T0A (given
-back at once), T9 (packaged oil) and the generic Z move nothing here; an X (wave H, WH-E: packaged oil
-of the mill emptied back to bulk) loads its kg into the tank with ``category_end``. ``owner`` is the customer,
-None the mill.
-"""
+"""The register view of the stock per (tank, owner, category), what the SIAN would see: the base at
+``sian_registry_start_date`` (no category), then the effective revision of each key in the order
+(operation date, ``registration_seq``, id), each line moving the kg by its code."""
 
 from collections import defaultdict
 from decimal import Decimal
@@ -39,7 +21,7 @@ def code_of(line) -> str:
 
 
 def line_owner(line):
-    """Whose oil a line moves: the customer of a third-party line, the mill (None) for the others. WH-P:
+    """Whose oil a line moves: the customer of a third-party line, the mill (None) for the others:
     a line of the own account names its counterparty (the supplier of a C0, the buyer of an S1) as
     ``customer``, never the oil's owner."""
     return line.customer_id if line.is_third_party else None
@@ -57,7 +39,7 @@ def effects(line) -> list:
     category = line.category or ""
     end = line.category_end or category
     if code == "X" and line.tank_id:
-        # wave H (WH-E): the packaged oil emptied back to bulk loads the tank with its category at the end
+        # the packaged oil emptied back to bulk loads the tank with its category at the end
         return [(line.tank_id, owner, end, kg)]
     if code in LOAD_CODES and line.tank_id:
         return [(line.tank_id, owner, category, kg)]

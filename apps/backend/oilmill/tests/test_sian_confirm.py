@@ -19,12 +19,14 @@ from oilmill.tests.sian_helpers import (
     TODAY,
     batch_line,
     complete,
+    deposit,
     login,
     mark_sent,
     patch,
     post,
     producer,
     setup_time,
+    tank,
 )
 
 pytestmark = pytest.mark.django_db
@@ -81,9 +83,39 @@ def test_p04_the_date_of_a_t0a_moves_within_its_bounds_only(client):
 def test_p04_the_category_of_a_load_is_editable_the_code_is_derived(client):
     operation, _batch = _draft()
     office = login(client, "office")
-    assert patch(office, f"{URL}{operation.id}/", {"category": "evo", "reason": REASON}).json()["category"] == "evo"
+    assert patch(office, f"{URL}{operation.id}/", {"category": "lampante", "reason": REASON}).json()["category"] == "lampante"
     assert patch(office, f"{URL}{operation.id}/", {"category": "olio buono", "reason": REASON}).json()["code"] == "invalid_category"
     assert patch(office, f"{URL}{operation.id}/", {"code": "T0B", "reason": REASON}).json()["code"] == "field_derived"
+
+
+def test_the_office_does_not_classify_the_oil_of_a_milling_in_its_draft_without_the_analysis(client):
+    storage = tank()
+    _ticket, batch = deposit(storage)
+    t0b = batch_line(batch, "T0B")
+    office = login(client, "office")
+    for category in ("evo", "virgin"):
+        response = patch(office, f"{URL}{t0b.id}/", {"category": category, "reason": REASON})
+        body = response.json()
+        assert (response.status_code, body["code"], body["field"], body["category"]) == (
+            409, "category_requires_classification", "category", category)
+    t0b.refresh_from_db()
+    assert t0b.category == "pending"
+    assert not AuditEvent.objects.filter(event_type="sian.draft_edited").exists()
+
+
+def test_the_milling_s_category_follows_the_analysis_policy_of_the_classification(client):
+    _ticket, batch = complete()
+    t0a = batch_line(batch)
+    office = login(client, "office")
+    # the lampante asks a confirmation with a reason by default: the reason of the edit is that one
+    assert patch(office, f"{URL}{t0a.id}/", {"category": "lampante", "reason": REASON}).status_code == 200
+    AdminPolicy.objects.filter(pk=1).update(classification_analysis_required_lampante="block")
+    response = patch(office, f"{URL}{t0a.id}/", {"category": "pending", "reason": REASON})
+    assert (response.status_code, response.json()["category"]) == (200, "pending")  # back to "in attesa": always
+    assert patch(office, f"{URL}{t0a.id}/", {"category": "lampante", "reason": REASON}).json()["code"] == (
+        "category_requires_classification")
+    AdminPolicy.objects.filter(pk=1).update(classification_analysis_required="confirm")
+    assert patch(office, f"{URL}{t0a.id}/", {"category": "evo", "reason": REASON}).json()["category"] == "evo"
 
 
 def test_p04_a_confirmed_line_is_not_editable_a_sent_one_is_immutable(client):
