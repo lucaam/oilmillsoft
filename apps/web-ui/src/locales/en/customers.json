@@ -281,7 +281,7 @@
     "merge": {
       "open": "Merge a duplicate…",
       "title": "Merge a duplicate into {{number}}",
-      "help": "The duplicate's weighings, partite, open credits, compliance profiles and bookings move to {{number}}; then the duplicate is deleted.",
+      "help": "The duplicate's weighings, partite, all its credits, compliance profiles and bookings move to {{number}}; then the duplicate is deleted.",
       "duplicate": "Duplicate to merge",
       "moves": "From {{duplicate}} to {{number}}:",
       "moved": {

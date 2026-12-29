@@ -281,7 +281,7 @@
     "merge": {
       "open": "Unisci un doppione…",
       "title": "Unisci un doppione a {{number}}",
-      "help": "Le pesate, le partite, i crediti aperti, i profili di conformità e le prenotazioni del doppione passano a {{number}}; poi il doppione viene eliminato.",
+      "help": "Le pesate, le partite, tutti i crediti, i profili di conformità e le prenotazioni del doppione passano a {{number}}; poi il doppione viene eliminato.",
       "duplicate": "Doppione da unire",
       "moves": "Da {{duplicate}} passano a {{number}}:",
       "moved": {
