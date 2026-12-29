@@ -69,6 +69,14 @@
     "net_positive": "Il netto deve essere maggiore di 0.",
     "net_after": "Netto dopo la correzione",
     "attached": "Pesata aggiunta alla partita #{{number}}",
-    "undo_attach": "Togli dalla partita #{{number}}"
+    "undo_attach": "Togli dalla partita #{{number}}",
+    "enqueue_choice_title": "In quale partita va la pesata {{id}}?",
+    "enqueue_choice_label": "Partita",
+    "enqueue_join": "Aggiungi alla partita #{{number}}",
+    "enqueue_same_day": "{{status}} · pesate dello stesso giorno",
+    "enqueue_other_day": "{{status}} · pesate di un altro giorno",
+    "enqueue_new": "Crea una partita nuova",
+    "enqueue_new_help": "Una partita a sé, molita separatamente.",
+    "enqueue_choose": "Scegli dove accodare la pesata."
   }
 }

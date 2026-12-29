@@ -186,7 +186,13 @@
       "bootstrap_failed": "The first account could not be created: try again.",
       "credit_has_payments": "The partita has payments allocated: the office removes the allocations first.",
       "link_gone": "Link expired or revoked: ask the office for a new receipt.",
-      "idempotency_in_progress": "The same request is still being processed: try again in a few seconds."
+      "idempotency_in_progress": "The same request is still being processed: try again in a few seconds.",
+      "invalid_target": "The chosen batch is not valid: choose again where to queue the weighings.",
+      "partita_without_weighings": "A batch typed by hand takes no weighings: queue them in a new batch.",
+      "partita_other_campaign": "The weighings belong to another campaign: queue them in a new batch.",
+      "no_weighings": "No validated weighing of the customer in the chosen period.",
+      "source_not_allowed": "This weighing source is not allowed for the device or the user.",
+      "source_ref_required": "Every weighing of a device needs its own reference."
     },
     "errors": {
       "uncertain": "no answer in time: the operation may have been applied, check before trying again",

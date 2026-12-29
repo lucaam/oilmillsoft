@@ -22,7 +22,7 @@ import undoStore from '../lib/undoStore'
 import { useNotificationContext } from '../notifications/NotificationProvider'
 import { useConnectivity } from '../offline/ConnectivityProvider'
 import { useOnlineOnly } from '../offline/OnlineOnly'
-import { registerOutboxEditor } from '../offline/operations'
+import { enqueueTarget, registerOutboxEditor } from '../offline/operations'
 import { getOutbox } from '../offline/runtime'
 import { recall } from '../offline/sessionCache'
 import { useOfflineOperation } from '../offline/useOfflineOperation'
@@ -33,11 +33,12 @@ import useCustomerDocumentActions from '../features/compliance/useCustomerDocume
 import CreditBadge from '../features/credits/CreditBadge'
 import ComplianceBadges from '../features/compliance/ComplianceBadges'
 import AssignCustomerModal from './weighings/AssignCustomerModal'
+import EnqueueTargetModal from './weighings/EnqueueTargetModal'
 import ManualWeighingFlyout, { formFromBody } from './weighings/ManualWeighingFlyout'
 import { SyncBadge, WeighingStatusBadge } from './weighings/WeighingBadges'
 import WeighingDetailFlyout from './weighings/WeighingDetailFlyout'
 import WeighingAccountPanel from '../features/purchases/WeighingAccountPanel'
-import useWeighingsData, { MAX_ROWS, useWeighingSettings } from './weighings/useWeighingsData'
+import useWeighingsData, { MAX_ROWS, usePartitaJoinMode, useWeighingSettings } from './weighings/useWeighingsData'
 import {
   DEFAULT_PERIOD,
   PERIODS,
@@ -154,6 +155,8 @@ export default function WeighingsPage({ user }) {
   const settings = useWeighingSettings()
   const [manual, setManual] = useState(null) // { customerId, initialForm, replaceOpId }
   const [assignFor, setAssignFor] = useState(null)
+  const [enqueueFor, setEnqueueFor] = useState(null)
+  const joinMode = usePartitaJoinMode(perms.price)
   const [detailId, setDetailId] = useState(null)
   const [busyId, setBusyId] = useState(null)
   const [actionError, setActionError] = useState('')
@@ -323,12 +326,11 @@ export default function WeighingsPage({ user }) {
     ? t('weighings_lifecycle.attached', { number: answer.queue_number ?? '—' })
     : t('weighings_lifecycle.enqueued'))
 
-  const enqueue = (weighing) => runAction(weighing, 'weighings.enqueue_failed', async () => {
-    // a customer change still waiting: the partita would go to the server's customer
-    if (weighing.pending_customer) return
+  // `target`: 'new' or the id of a partita the operator chose; null leaves it to the server's rule
+  const sendEnqueue = (weighing, target) => runAction(weighing, 'weighings.enqueue_failed', async () => {
     if (!perms.queue) {
       // the forklift: the weighing's own action, online only (the queue is not its)
-      announceEnqueued(await apiFetch(`/weighings/${weighing.id}/enqueue/`, { method: 'POST' }))
+      announceEnqueued(await apiFetch(`/weighings/${weighing.id}/enqueue/`, { method: 'POST', body: enqueueTarget(target) }))
       await reload({ quiet: true })
       return
     }
@@ -338,6 +340,7 @@ export default function WeighingsPage({ user }) {
       customerId: weighing.customer.id,
       customerNumber: weighing.customer.customer_number ?? null,
       weighingIds: [weighing.id],
+      target,
     }, { dependsOn })
     await afterSubmit(result, ({ data: answer }) => {
       announceEnqueued(answer)
@@ -353,6 +356,18 @@ export default function WeighingsPage({ user }) {
       }
     })
   })
+
+  const enqueue = (weighing) => {
+    // a customer change still waiting: the partita would go to the server's customer
+    if (weighing.pending_customer) return
+    if (!weighing.joinable_partite?.length) {
+      sendEnqueue(weighing, null)
+      return
+    }
+    // the customer has partite that can take it: the operator chooses (the modal replaces the detail)
+    setDetailId(null)
+    setEnqueueFor(weighing)
+  }
 
   const unqueue = async (weighing) => {
     const number = weighing.queue_ticket_number ?? weighing.queue_ticket_id
@@ -827,6 +842,17 @@ export default function WeighingsPage({ user }) {
       )}
       {assignFor && (
         <AssignCustomerModal weighing={assignFor} onClose={() => setAssignFor(null)} onDone={onAssigned} />
+      )}
+      {enqueueFor && (
+        <EnqueueTargetModal
+          weighing={enqueueFor}
+          joinMode={joinMode}
+          onClose={() => setEnqueueFor(null)}
+          onConfirm={(target) => {
+            setEnqueueFor(null)
+            sendEnqueue(enqueueFor, target)
+          }}
+        />
       )}
       {detail && (
         <WeighingDetailFlyout

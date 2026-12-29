@@ -69,6 +69,14 @@
     "net_positive": "The net must be greater than 0.",
     "net_after": "Net after the correction",
     "attached": "Weighing added to batch #{{number}}",
-    "undo_attach": "Take it out of batch #{{number}}"
+    "undo_attach": "Take it out of batch #{{number}}",
+    "enqueue_choice_title": "Which batch does weighing {{id}} go into?",
+    "enqueue_choice_label": "Batch",
+    "enqueue_join": "Add to batch #{{number}}",
+    "enqueue_same_day": "{{status}} · weighings of the same day",
+    "enqueue_other_day": "{{status}} · weighings of another day",
+    "enqueue_new": "Create a new batch",
+    "enqueue_new_help": "A batch of its own, milled separately.",
+    "enqueue_choose": "Choose where to queue the weighing."
   }
 }

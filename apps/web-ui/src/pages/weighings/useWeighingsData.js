@@ -10,6 +10,7 @@
 //   replaces the data), after a resync, and every 30 s while the page is visible;
 // - an error never empties the list: the rows stay, with the error next to them.
 //   const settings = useWeighingSettings() -> { boxTareKg, limitKg, loading, failed }
+//   const joinMode = usePartitaJoinMode(isOffice) -> 'same_day' | 'ask' | 'never' | null
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { apiFetch, nextPagePath, onDataChanged, onResync } from '../../lib/api'
 import { readThrough } from '../../offline/readCache'
@@ -170,4 +171,22 @@ export function useWeighingSettings() {
   }, [])
 
   return settings
+}
+
+// The mill's `partita_join_mode` ('same_day', 'ask', 'never'), which only the office reads in the
+// settings; null for the other roles, before the answer, or when it cannot be read (the choice of
+// the partita then proposes the server's rule).
+export function usePartitaJoinMode(enabled) {
+  const [mode, setMode] = useState(null)
+  useEffect(() => {
+    if (!enabled) return undefined
+    const controller = new AbortController()
+    apiFetch('/app-settings/', { signal: controller.signal })
+      .then((data) => setMode(data?.partita_join_mode ?? null))
+      .catch((error) => {
+        if (error?.name !== 'AbortError') console.warn('partita_join_mode not read', error)
+      })
+    return () => controller.abort()
+  }, [enabled])
+  return mode
 }
