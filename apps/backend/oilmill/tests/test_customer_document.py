@@ -22,7 +22,7 @@ R = UserProfile
 Q = QueueTicket
 NOW = datetime(2026, 11, 18, 10, 0, tzinfo=ROME)
 DOCUMENT = {"number": "DDT 45/2026", "date": "2026-11-17"}
-QUERIES = 18  # GET /weighings/ of the office, whatever the rows
+QUERIES = 26  # GET /weighings/ of the office, whatever the rows (with the seeded thresholds)
 
 
 @pytest.fixture(autouse=True)
