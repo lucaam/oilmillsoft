@@ -492,6 +492,8 @@ class QueueTicketSerializer(StaffReaderMixin, serializers.ModelSerializer):
             "oil_returned_kg": _decimal_text(settlement.oil_returned_kg),
             "amount_due_cash": _decimal_text(settlement.amount_due_cash),
             "delivered_at": serializers.DateTimeField().to_representation(settlement.delivered_at),
+            # the undo of the delivery reopens the charges it closed
+            "charges_closed_by_delivery": settlement.charges_closed_by_delivery,
         }
 
     def validate(self, attrs):
