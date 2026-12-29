@@ -7,6 +7,8 @@ from datetime import timedelta
 from decimal import Decimal
 
 import pytest
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 
 from oilmill.models import AuditEvent, Cultivar, PublicLink, QueueTicket, UserProfile, Weighing, WeighingParcel
@@ -380,7 +382,8 @@ def test_a_cultivar_in_use_keeps_its_name(client):
     used = CultivarFactory(name="Coratina")
     WeighingFactory(cultivar=used)
     refused = _send(client, "patch", f"/api/v1/cultivars/{used.id}/", {"name": "Coratina di Andria"})
-    assert (refused.status_code, refused.json().get("code")) == (409, "cultivar_in_use")
+    assert (refused.status_code, refused.json().get("code"), refused.json().get("detail")) == (
+        409, "cultivar_in_use", "La cultivar è già usata da pesate registrate: creane una nuova e disattiva questa.")
     assert Cultivar.objects.get(pk=used.pk).name == "Coratina"
     assert not AuditEvent.objects.filter(event_type="cultivar.updated").exists()
     # it is deactivated, and a new one is made
@@ -389,6 +392,22 @@ def test_a_cultivar_in_use_keeps_its_name(client):
     assert _send(client, "post", "/api/v1/cultivars/", {"name": "Coratina di Andria"}).status_code == 201
     free = CultivarFactory(name="Libera")
     assert _send(client, "patch", f"/api/v1/cultivars/{free.id}/", {"name": "Libera rinominata"}).json()["name"] == "Libera rinominata"
+
+
+def test_the_cultivars_say_whether_a_delivery_uses_them(client, django_assert_max_num_queries):
+    _as(client, R.ROLE_OFFICE)
+    used = CultivarFactory(name="Coratina")
+    WeighingFactory(cultivar=used)
+    free = CultivarFactory(name="Libera")
+    rows = {row["id"]: row for row in client.get("/api/v1/cultivars/").json()}
+    assert (rows[used.id].get("in_use"), rows[free.id].get("in_use")) == (True, False)
+    assert client.get(f"/api/v1/cultivars/{used.id}/").json().get("in_use") is True
+    with CaptureQueriesContext(connection) as one:
+        client.get("/api/v1/cultivars/")
+    for index in range(5):
+        WeighingFactory(cultivar=CultivarFactory(name=f"Altra {index}"))
+    with django_assert_max_num_queries(len(one)):
+        assert len(client.get("/api/v1/cultivars/").json()) >= 7
 
 
 def test_cultivars_are_created_deactivated_and_deleted_with_audit(client):
