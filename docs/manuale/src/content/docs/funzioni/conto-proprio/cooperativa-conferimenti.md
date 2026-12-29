@@ -38,7 +38,7 @@ Il conferimento compare nella scheda **Conferimenti** con **Consegna**, **Socio*
 
 ## Registrare un conferimento da una pesata convalidata
 
-Serve quando la pesata di un socio attivo è stata convalidata in conto proprio ma come acquisto, per esempio perché la regola di default era il servizio.
+Serve quando la pesata di un socio attivo è stata convalidata in conto proprio ma come acquisto, per esempio perché la consegna predefinita era il servizio.
 
 1. Nella scheda **Conferimenti**, in **Pesata conto proprio**, scrivi il numero della pesata (quello di "Pesata n. …").
 2. Premi **Registra il conferimento**. Compare "Conferimento di … registrato."
@@ -56,7 +56,7 @@ Gli avvisi si confermano con un motivo sull'assunzione, in **Acquisti**, scheda 
 Un conferimento si storna come assunzione, in **Acquisti**, scheda **Assunzioni**: la sua riga A1 si annulla. Valgono i blocchi di ogni assunzione: non si storna se la pesata è in una partita in coda (toglila prima dalla partita), se le olive sono già state molite, se ha pagamenti o se è in una fattura. Per un conferimento il programma lo rifiuta anche in due casi:
 
 - il conferimento è in un piano di liquidazione approvato: "Il conferimento è in un piano di liquidazione approvato: non si storna più.";
-- il socio ha acconti non stornati nella campagna: "Il socio ha acconti nella campagna: chiedi a un amministratore di stornare quelli non pagati (Soci › Liquidazioni).".
+- il socio ha acconti non stornati nella campagna: "Il socio ha acconti nella campagna: chiedi a un amministratore di stornare quelli non pagati (Soci › Liquidazioni).". Gli amministratori leggono "Il socio ha acconti nella campagna: storna prima quelli non pagati (Soci › Liquidazioni).".
 
 Nel secondo caso un amministratore storna prima gli acconti non pagati in [Liquidazioni](/manuale/funzioni/conto-proprio/cooperativa-liquidazioni/), poi storni il conferimento.
 
@@ -74,12 +74,12 @@ Un impegno dice, per un socio e una campagna, quanto il socio prevede di conferi
 2. Scegli il **Socio** tra quelli attivi.
 3. Se vuoi, indica gli **Ettari** e i **Kg attesi**.
 4. Scegli l'**Obbligo** dello statuto: **Tutta la produzione** oppure **Una quota**.
-5. Scegli la **Consegna**: **Come le regole** (vale la regola **Consegna del socio di default**), **Conferimento** o **Servizio**.
+5. Scegli la **Consegna**: **Come le regole** (vale la regola **Consegna predefinita del socio**), **Conferimento** o **Servizio**.
 6. Premi **Salva**.
 
 L'elenco mostra per ogni impegno **Kg conferiti** e, se mancano kg rispetto ai **Kg attesi**, l'avviso "Mancano … kg rispetto all'impegno."
 
-La **Consegna** dell'impegno decide cosa diventano le pesate del socio nella campagna, quando sulla pesata non c'è una scelta (**Consegna del socio**, oppure **Conto terzi** salvato): è il modo di far molire in servizio un socio per tutta la campagna quando la regola di default è il conferimento, o il contrario.
+La **Consegna** dell'impegno decide cosa diventano le pesate del socio nella campagna, quando sulla pesata non c'è una scelta (**Consegna del socio**, oppure **Conto terzi** salvato): è il modo di far molire in servizio un socio per tutta la campagna quando la consegna predefinita è il conferimento, o il contrario.
 
 Un secondo impegno per lo stesso socio e la stessa campagna è rifiutato con "Il socio ha già un impegno per la campagna.": modifica quello che c'è.
 
@@ -130,7 +130,7 @@ Il valore dei conferimenti c'è solo dopo l'approvazione del piano di liquidazio
 
 **La prevalenza per valore è vuota.** Il piano di liquidazione della campagna non è ancora approvato.
 
-**La pesata di un socio sta per diventare un servizio, ma doveva essere un conferimento.** Sulla pesata è stato scelto **Servizio** o salvato **Conto terzi**, oppure l'impegno del socio o la regola di default dice **Servizio**. Prima della convalida, nella sezione **Conto della consegna**, in **Consegna del socio** scegli **Conferimento**. Se il socio conferisce per tutta la campagna, un amministratore registra o modifica il suo impegno con la **Consegna** su **Conferimento** (vedi [Modificare un impegno](#modificare-un-impegno)). Per una pesata già convalidata chiedi all'amministratore.
+**La pesata di un socio sta per diventare un servizio, ma doveva essere un conferimento.** Sulla pesata è stato scelto **Servizio** o salvato **Conto terzi**, oppure l'impegno del socio o la regola **Consegna predefinita del socio** dice **Servizio**. Prima della convalida, nella sezione **Conto della consegna**, in **Consegna del socio** scegli **Conferimento**. Se il socio conferisce per tutta la campagna, un amministratore registra o modifica il suo impegno con la **Consegna** su **Conferimento** (vedi [Modificare un impegno](#modificare-un-impegno)). Per una pesata già convalidata chiedi all'amministratore.
 
 ## Vedi anche
 

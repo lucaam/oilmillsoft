@@ -81,9 +81,9 @@ entrambi con il controllo degli hash.
 
 | Direzione | Porta o destinazione | Quando |
 |---|---|---|
-| Entrata | 443 TCP e UDP, più `OILMILL_HTTP_PORT` (default 80), TCP | con HTTPS (Caddy): browser della LAN |
-| Entrata | `OILMILL_HTTP_PORT` (default 80), TCP | in HTTP semplice: browser della LAN |
-| Entrata | `OILMILL_SCALE_PORT` (default 9001), TCP | bilancia in modalità server TCP: solo dall'indicatore |
+| Entrata | 443 TCP e UDP, più `OILMILL_HTTP_PORT` (valore predefinito 80), TCP | con HTTPS (Caddy): browser della LAN |
+| Entrata | `OILMILL_HTTP_PORT` (valore predefinito 80), TCP | in HTTP semplice: browser della LAN |
+| Entrata | `OILMILL_SCALE_PORT` (valore predefinito 9001), TCP | bilancia in modalità server TCP: solo dall'indicatore |
 | Uscita | porta TCP dell'indicatore | bilancia in modalità client TCP |
 | Uscita | Docker Hub, `ghcr.io`, `pypi.org`, registro npm, moduli Go di `xcaddy` | prima installazione e aggiornamenti (build) |
 | Uscita | Let's Encrypt e l'API del provider DNS | HTTPS in modalità `acme_dns`: certificato e rinnovi |

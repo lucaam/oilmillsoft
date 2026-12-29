@@ -118,7 +118,7 @@ Creazione, cambio di ruolo, disattivazione e riattivazione si possono annullare 
 
 ## Accesso con SSO
 
-L'accesso con un provider esterno (Single Sign-On, OpenID Connect) è spento di default. Lo accende e lo configura il superuser nella pagina [Configurazione](/manuale/amministrazione/configurazione/#impostazioni-sso); la parte tecnica è in [SSO](/manuale/installazione/sso/).
+L'accesso con un provider esterno (Single Sign-On, OpenID Connect) è spento per impostazione predefinita. Lo accende e lo configura il superuser nella pagina [Configurazione](/manuale/amministrazione/configurazione/#impostazioni-sso); la parte tecnica è in [SSO](/manuale/installazione/sso/).
 
 Con l'SSO attivo:
 - la pagina di accesso mostra **Accedi con SSO**;

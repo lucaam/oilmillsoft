@@ -67,7 +67,7 @@ I ruoli **Tablet**, **Mulettista** e **Visualizzatore** non vedono il registro.
 
 "Secondo la regola": decide la regola **Chi conferma** delle
 [Regole amministrative](/manuale/amministrazione/regole-amministrative/), scheda **Registro SIAN**.
-Di default vale **Amministratori**; con **Amministratori e ufficio** anche il ruolo Ufficio
+Il valore predefinito è **Amministratori**; con **Amministratori e ufficio** anche il ruolo Ufficio
 conferma e invia. Chi non può confermare vede la scritta "La conferma e l'esportazione spettano
 ai ruoli delle regole SIAN."
 
@@ -185,8 +185,11 @@ apre già filtrato su una partita: il filtro compare come **Partita #...** e si 
      dell'operazione. Con **Vedasi note** scrivi il riferimento nelle **Note**;
    - **Note**, senza dati personali;
    - **Codice dell'operazione**, solo per le righe con **Codice da scegliere**;
-   - **Data dell'operazione**, solo per T0A e T0B, tra la prima pesata e la fine della molitura;
-   - **Categoria**, solo per i carichi (T0A, T0B, C4, SS): di default è **Olio in attesa di
+   - **Data dell'operazione**, solo per T0A e T0B, tra la prima pesata e la fine della molitura.
+     Sotto il campo compare "Dal … al … (dalla prima pesata alla fine della molitura)."; se la
+     prima pesata e la fine della molitura sono nello stesso giorno, "Solo il … (dalla prima
+     pesata alla fine della molitura).";
+   - **Categoria**, solo per i carichi (T0A, T0B, C4, SS): il programma propone **Olio in attesa di
      classificazione**. Per T0A, T0B e C4 vedi [La categoria dell'olio molito](#la-categoria-dellolio-molito);
    - **Categoria finale**, per i travasi e i cambi di categoria;
    - **Estratto a freddo** e **Prima spremitura a freddo**, solo per T0A e T0B (vedi
@@ -229,7 +232,7 @@ L'elenco offre le categorie che il programma accetta per quella riga: **Olio in 
 classificazione**, la categoria salvata e quelle che le regole ammettono senza analisi. Se c'è
 un'analisi valida di un campione della partita, della molitura, oppure della botte e del
 proprietario della riga prelevato dal giorno dell'operazione in poi, l'elenco offre tutte le
-categorie. Con i valori di default e senza analisi scegli tra **Olio in attesa di classificazione**
+categorie. Con i valori predefiniti e senza analisi scegli tra **Olio in attesa di classificazione**
 e **Olio di oliva lampante**: l'extravergine e il vergine chiedono l'analisi, il lampante si salva
 con il **Motivo** della modifica.
 
@@ -277,8 +280,8 @@ punti:
   misurato, quello registrato, lo scostamento e la tolleranza. Il badge compare anche nel dettaglio,
   accanto a **Olio misurato**.
 
-La **Tolleranza** è una percentuale, da 0 a 100 con al massimo 2 decimali. Di default è 0: ogni
-scostamento mostra il badge. La impostano gli amministratori nelle
+La **Tolleranza** è una percentuale, da 0 a 100 con al massimo 2 decimali. Il valore predefinito è 0:
+ogni scostamento mostra il badge. La impostano gli amministratori nelle
 [Regole amministrative](/manuale/amministrazione/regole-amministrative/#registro-sian), scheda
 **Registro SIAN**, riquadro **Olio misurato**. Il ruolo Ufficio non apre quella pagina: legge la
 tolleranza nel suggerimento del badge.
@@ -323,10 +326,10 @@ in [Controlli del registro](/manuale/funzioni/sian/controlli/).
 Con la regola **Quattro occhi su ogni riga: un secondo utente conferma**, la prima conferma
 porta la riga a **Attende la seconda conferma**. Un secondo utente, diverso dal primo, la
 conferma di nuovo dalla scheda **Da rivedere**. Chi ha dato la prima conferma legge "Hai dato la
-prima conferma (...): la seconda la dà un altro utente." Di default la regola è spenta.
+prima conferma (...): la seconda la dà un altro utente." Per impostazione predefinita la regola è spenta.
 
 Le rettifiche di righe già inviate chiedono sempre due utenti, finché è attiva la regola
-**Quattro occhi sulle rettifiche di righe già inviate** (attiva di default).
+**Quattro occhi sulle rettifiche di righe già inviate** (attiva per impostazione predefinita).
 
 ## Ritirare una conferma
 
@@ -388,7 +391,7 @@ La [dashboard](/manuale/funzioni/controllo/dashboard/) mostra al personale d'uff
 **Registro SIAN** con due numeri:
 
 - **In scadenza (entro ... giorni)**: righe che scadono entro i **Giorni di preavviso** delle
-  regole (2 di default), non ancora inviate oppure esportate in un file non ancora segnato
+  regole (il valore predefinito è 2), non ancora inviate oppure esportate in un file non ancora segnato
   **Caricato sul portale**;
 - **Scadute**: righe con il termine passato, non ancora inviate oppure esportate in un file non
   ancora segnato **Caricato sul portale**.

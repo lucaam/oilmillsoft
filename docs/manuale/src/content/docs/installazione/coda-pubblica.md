@@ -20,7 +20,7 @@ Non richiedono un account:
 | `/public/partita?t=<token>` | La partita aperta dal QR della TV: stato, olive, cliente mascherato; per una partita in coda attesa, inizio e fine previsti, per una in molitura la fine prevista. Senza PIN. Dopo una lettura non riuscita mostra «Dati non aggiornati: ultima lettura alle HH:MM.». | `GET /api/v1/public/partite/<token>/` (e `.../qr/`) |
 | `/public/weighing?t=<token>` | La pesata e la partita di un cliente, aperta dal QR della ricevuta o dal link dell'avviso «olio pronto»; con il PIN, l'area cliente. | `/api/v1/public/links/<token>/...` |
 | `/public/unlock` | Lo sblocco del nome completo con la data di nascita. | `POST /api/v1/public/links/<token>/unlock/` |
-| `/public/booking`, `/public/booking/manage` | La prenotazione online, se accesa nelle [regole amministrative](/manuale/amministrazione/regole-amministrative/) (spenta per default). | `/api/v1/public/booking/...` |
+| `/public/booking`, `/public/booking/manage` | La prenotazione online, se accesa nelle [regole amministrative](/manuale/amministrazione/regole-amministrative/) (spenta per impostazione predefinita). | `/api/v1/public/booking/...` |
 
 Le pagine pubbliche usano anche `GET /api/v1/app-settings/` per il nome e il logo del frantoio.
 I nomi dei clienti sono mascherati; il nome completo si vede solo con la data di nascita completa,

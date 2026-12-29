@@ -40,11 +40,11 @@ docker compose logs -f socket-reader forklift-daemon
 docker compose logs --tail 200 backend
 ```
 
-`OILMILL_LOG_LEVEL` (default `INFO`) regola il livello dei messaggi del programma; Django resta a
+`OILMILL_LOG_LEVEL` (valore predefinito `INFO`) regola il livello dei messaggi del programma; Django resta a
 `WARNING`. Dopo un cambio applica con `docker compose up -d`.
 
 Docker ruota i log di ogni container di `docker-compose.prod.yml`: al massimo
-`OILMILL_LOG_MAX_FILES` file (default 5) da `OILMILL_LOG_MAX_SIZE` (default `10m`). I messaggi
+`OILMILL_LOG_MAX_FILES` file (valore predefinito 5) da `OILMILL_LOG_MAX_SIZE` (valore predefinito `10m`). I messaggi
 più vecchi si perdono: se ti serve un'indagine, salva il log prima con
 `docker compose logs backend > backend.log`.
 
@@ -104,7 +104,7 @@ dipende dal tipo di evento e si scrive con l'evento:
   richieste di invio degli avvisi, riepilogo giornaliero). Un evento della coda che registra i chili
   o i litri dell'olio di una molitura è normativo. Ogni notte si cancellano quelli oltre la
   conservazione impostata dal frantoio: dal menu **Impostazioni**, sezione **Coda, archivio e
-  storico**, campo **Conservazione degli eventi tecnici** (in giorni; default 400; `0` = conserva
+  storico**, campo **Conservazione degli eventi tecnici** (in giorni; valore predefinito 400; `0` = conserva
   tutto). Lo modificano Superuser e Amministratore
   ([Impostazioni](/manuale/amministrazione/impostazioni/));
 - eventi normativi: tutti gli altri tipi, compreso un tipo nuovo che non è nell'elenco. Non si
@@ -191,9 +191,9 @@ Le copie `MANUAL` passale all'ufficio, che le corregge dalla pagina **Pesate**.
 Il login conta le password sbagliate in finestre di 15 minuti, che partono dal primo errore e non
 si allungano:
 
-- per utente e IP (`OILMILL_LOGIN_MAX_FAILURES`, default 10): blocca solo quell'IP per
+- per utente e IP (`OILMILL_LOGIN_MAX_FAILURES`, valore predefinito 10): blocca solo quell'IP per
   quell'utente e scade da solo entro 15 minuti;
-- per utente da qualsiasi IP (`OILMILL_LOGIN_MAX_FAILURES_TOTAL`, default 50): blocca l'utente
+- per utente da qualsiasi IP (`OILMILL_LOGIN_MAX_FAILURES_TOTAL`, valore predefinito 50): blocca l'utente
   ovunque. Chiunque può tenerlo bloccato apposta con password sbagliate.
 
 Il messaggio per l'utente è "Troppi tentativi di accesso: riprova tra qualche minuto.". Per

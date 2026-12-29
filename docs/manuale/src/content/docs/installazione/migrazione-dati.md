@@ -49,7 +49,7 @@ pip install .
 python -m ingestion.main once --accdb /percorso/Oleificio.accdb --out-dir ./data/ingestion
 ```
 
-- La tabella letta per default è `TB1`; se nel tuo file ha un altro nome aggiungi `--accdb-table <nome>`.
+- Se non indichi altro, il comando legge la tabella `TB1`; se nel tuo file ha un altro nome aggiungi `--accdb-table <nome>`.
 - All'avvio il comando stampa `[ingestion-once] accdb support: ready: mdb-export available`. Con
   `partial: mdb-export missing, fallback pyodbc required` manca `mdb-export` e il programma usa
   `pyodbc`. Se in `issues.jsonl` compare `pyodbc_not_installed`, installa `mdb-export` oppure
@@ -151,7 +151,7 @@ Lo script stampa `[OK] <numero cliente>` per ogni cliente creato e alla fine
    python3 scripts/migrate_customers.py services/ingestion/data/ingestion/customers.jsonl \
      --backend-url https://frantoio.example.it/api/v1 --username <utente> --retry-errors errors.json
    ```
-   Indica sempre `--backend-url`: il default (`http://localhost:8010/api/v1`) è l'indirizzo dello
+   Indica sempre `--backend-url`: il valore predefinito (`http://localhost:8010/api/v1`) è l'indirizzo dello
    stack di sviluppo e in produzione non risponde. Il nuovo `errors.json` sostituisce il precedente.
 
 ## Verificare

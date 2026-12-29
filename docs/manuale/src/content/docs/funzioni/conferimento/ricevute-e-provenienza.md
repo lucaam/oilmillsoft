@@ -147,16 +147,15 @@ Gli amministratori correggono l'elenco delle cultivar dalla finestra della prove
 1. Nella finestra **Provenienza della pesata** premi **Gestisci le cultivar**. Si apre
    **Cultivar** con tutte le cultivar del frantoio.
 2. Per cambiare il nome di una cultivar correggi il **Nome** e premi **Salva il nome**. Sotto la
-   riga compare una domanda, diversa secondo che la cultivar sia già usata o no.
-3. Per una cultivar che nessuna pesata e nessun contratto d'acquisto usano, la domanda è "Il nome
-   cambia anche sulle pesate che hanno già «…», comprese quelle delle campagne passate. Per una
-   cultivar diversa creane una nuova e disattiva questa." Scegli una delle tre risposte:
-   - **Rinomina anche sulle pesate**, per correggere un errore di scrittura. Compare **Cultivar
-     rinominata: …**;
+   riga compare un messaggio con i pulsanti per rispondere, diverso secondo che la cultivar sia già
+   usata o no.
+3. Per una cultivar che nessuna pesata e nessun contratto d'acquisto usano, compare "«…» non è
+   usata da pesate o contratti: rinominarla non cambia nient'altro." Scegli una delle tre risposte:
+   - **Rinomina**, per correggere il nome. Compare **Cultivar rinominata: …**;
    - **Crea nuova e disattiva questa**, per una cultivar diversa (vedi sotto);
    - **Annulla**, per lasciare tutto com'è. Il programma non salva niente.
 4. Per una cultivar già usata da una pesata o da un contratto d'acquisto il nome non si cambia, e
-   la domanda è "«…» è già usata in alcune pesate: il nome non si cambia. Crea una cultivar nuova
+   compare "«…» è già usata da pesate o contratti: il nome non si cambia. Crea una cultivar nuova
    e disattiva questa." Scegli una delle due risposte:
    - **Crea nuova e disattiva questa**: il programma aggiunge una cultivar con il nuovo nome e
      toglie la spunta da quella di prima. Compare **Cultivar creata: …. La precedente è
@@ -171,7 +170,7 @@ Gli amministratori correggono l'elenco delle cultivar dalla finestra della prove
    solo sulle cultivar che nessuna pesata e nessun contratto d'acquisto usano.
 7. Premi **Chiudi**.
 
-Finché la domanda è aperta il **Nome** non si modifica. Ogni modifica aggiorna subito il campo
+Finché il messaggio è aperto il **Nome** non si modifica. Ogni modifica aggiorna subito il campo
 **Cultivar** della provenienza che hai aperto.
 
 Il nome di una cultivar già usata da una pesata o da un contratto d'acquisto non cambia più: lo
@@ -285,14 +284,15 @@ link. **Rigenera link pubblico** e stampa una nuova copia cliente.
 **La provenienza si apre in sola lettura.** La pesata è validata o la sua partita è in molitura:
 la modifica passa all'ufficio o a un amministratore.
 
-**"«…» è già usata in alcune pesate: disattivala invece di eliminarla."** La cultivar è sulla
-provenienza di almeno una pesata, oppure in un contratto d'acquisto. Togli la spunta da **Attiva:
-si può scegliere sulle pesate** invece di eliminarla.
+**"«…» è già usata da pesate o contratti: disattivala invece di eliminarla."** Mentre l'elenco era
+aperto, la cultivar è finita sulla provenienza di una pesata o in un contratto d'acquisto. Togli la
+spunta da **Attiva: si può scegliere sulle pesate** invece di eliminarla.
 
-**"«…» è già usata in alcune pesate: il nome non si cambia. Crea una cultivar nuova e disattiva
-questa."** Hai scelto **Rinomina anche sulle pesate** su una cultivar già usata da una pesata o da
-un contratto d'acquisto. Scegli **Crea nuova e disattiva questa**: le pesate già registrate tengono
-il nome di prima.
+**"«…» è già usata da pesate o contratti: il nome non si cambia. Crea una cultivar nuova e disattiva
+questa."** La cultivar è sulla provenienza di una pesata o in un contratto d'acquisto, e il suo nome
+non cambia più. Se il messaggio compare dopo **Rinomina**, la cultivar è stata usata mentre l'elenco
+era aperto. Scegli **Crea nuova e disattiva questa**: le pesate già registrate tengono il nome di
+prima.
 
 **«Esiste già una cultivar con questo nome.»** Il nome è già nell'elenco, forse con maiuscole
 diverse. Usa la cultivar che c'è, oppure scegli un altro nome.

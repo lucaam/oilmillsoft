@@ -30,7 +30,7 @@ Un passo del comando di avvio è fallito. Leggi la causa con `docker compose log
 | Messaggio nel log | Rimedio |
 |---|---|
 | `OILMILL_SECRET_KEY must be set to a strong value when OILMILL_DEBUG is off.` | Metti una chiave generata in `OILMILL_SECRET_KEY`. |
-| `OILMILL_IDEMPOTENCY_TTL_HOURS must be longer than OILMILL_OFFLINE_MAX_AGE_HOURS.` | Togli le due variabili dal `.env` (default 72 e 48). |
+| `OILMILL_IDEMPOTENCY_TTL_HOURS must be longer than OILMILL_OFFLINE_MAX_AGE_HOURS.` | Togli le due variabili dal `.env` (valori predefiniti 72 e 48). |
 | `OILMILL_SCALE_DEVICE_TOKEN: Device keys must be at least 24 characters long.` (o un'altra chiave) | Genera una chiave più lunga. |
 | `... is the public development key: set a real key when OILMILL_DEBUG is off.` | Hai copiato una chiave di sviluppo: generane una nuova. |
 | `password authentication failed for user "oilmill"` | `POSTGRES_PASSWORD` è cambiata dopo la creazione del database: rimetti quella di prima ([Configurazione](/manuale/installazione/configurazione/#segreti-e-database-obbligatori)). |
@@ -123,7 +123,7 @@ Segui il log del lettore: `docker compose logs -f socket-reader`.
      port driver `slirp4netns` (`docs.docker.com/engine/security/rootless/troubleshoot/`). Su un
      server dedicato al frantoio è più semplice usare Docker installato come root.
    - **Indicatore collegato all'indirizzo IPv6 del server**: con la rete di Docker solo IPv4 e
-     `userland-proxy` attivo, il default, la connessione passa dal proxy di Docker
+     `userland-proxy` attivo, il valore predefinito di Docker, la connessione passa dal proxy di Docker
      (`docs.docker.com/engine/network/port-publishing/`). Configura sull'indicatore l'indirizzo
      IPv4 del server.
 4. **Nessuna riga `Scale connected from`.** L'indicatore non arriva al server: controlla che IP

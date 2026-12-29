@@ -37,7 +37,7 @@ I ruoli **Tablet**, **Mulettista** e **Visualizzatore** non hanno accesso.
 | Aggiungere una versione delle regole regionali | Sì | Sì | No |
 
 "Secondo la regola": la regola **Possono rettificare** delle Regole amministrative, scheda
-**Giacenze** (default **Solo gli amministratori**).
+**Giacenze** (valore predefinito **Solo gli amministratori**).
 
 ## Prima di iniziare: la regione
 
@@ -89,7 +89,7 @@ altre linee. Quale ciclo assegnargli è una domanda per il consulente ambientale
    - c) colture orticole in atto;
    - d) falda a contatto con le acque di percolazione o a meno di 10 m;
    - e) terreno gelato, innevato, saturo d'acqua o inondato.
-6. Indica la data in **Esclusioni verificate il**. Di default è oggi.
+6. Indica la data in **Esclusioni verificate il**. Il programma propone oggi.
 7. Lascia spuntato **Attivo**.
 8. Premi **Salva**. Compare "Terreno salvato".
 
@@ -160,8 +160,8 @@ spandimenti registrati non si ritira: annulla prima gli spandimenti.
 4. Lascia la **Comunicazione** su **Automatica**: il programma usa la comunicazione inviata del
    terreno per quel materiale e per l'anno di spandimento della data. Scegline una solo se ce n'è
    più di una.
-5. Per le acque scegli il **Contenitore** da cui escono: di default è il contenitore predefinito
-   delle moliture. Per le sanse umide scegli invece l'**Uscita di sansa** da cui vengono (vedi
+5. Per le acque scegli il **Contenitore** da cui escono: il programma propone il contenitore
+   predefinito delle moliture. Per le sanse umide scegli invece l'**Uscita di sansa** da cui vengono (vedi
    sotto).
 6. Indica, se ci sono, il **Documento di trasporto**, la **Targa** e chi lo ha **Eseguito da**.
 7. In **Condizioni del giorno (art. 5 lett. c ed e)** spunta le due dichiarazioni:

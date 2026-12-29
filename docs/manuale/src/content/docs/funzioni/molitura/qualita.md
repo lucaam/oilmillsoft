@@ -112,7 +112,7 @@ cambia il cartello: resta **Aggiornato**.
 5. Se lo sai già, indica il **Laboratorio** e **Inviato il**.
 6. Controlla **Aliquote** (da 1 a 20) e, se serve, **Kg rappresentati**: vuoto vale la giacenza al
    momento del prelievo.
-7. Compila **Metodo** (di default EN ISO 5555), **Sigilli**, **Punto di prelievo**, **Prelevato da (se
+7. Compila **Metodo** (il programma propone EN ISO 5555), **Sigilli**, **Punto di prelievo**, **Prelevato da (se
    esterno)** e **Note**.
 8. Scegli **Registra il campione**.
 
@@ -371,8 +371,8 @@ spostano.
   nelle regole della qualità.
 - La conformità si prova anche con le registrazioni automatiche delle temperature (Reg. UE 2022/2105
   art. 5 par. 2).
-- Quali punti di misura devono stare sotto i 27 °C è una domanda aperta all'ICQRF. Di default
-  contano tutte le letture della molitura; la regola **Punti di misura che contano** può limitarli.
+- Quali punti di misura devono stare sotto i 27 °C è una domanda aperta all'ICQRF. Per
+  impostazione predefinita contano tutte le letture della molitura; la regola **Punti di misura che contano** può limitarli.
 - Le menzioni valgono solo per extra vergine e vergine: il cartello e la scheda **Botti** non le
   riportano su altre categorie.
 
@@ -406,12 +406,12 @@ classificazione, e usa il risultato più severo.
 | Campione di un'altra botte o proprietario | Rifiutata: **Il campione è di un'altra botte o di un altro proprietario.** |
 | Campione successivo alla data della classificazione | Rifiutata: **Il campione è successivo alla classificazione.** |
 | Analisi o campione stornati | Rifiutata: **L'analisi o il suo campione sono stornati.** |
-| Nessuna analisi | Regola: **Blocca** (default per extra vergine e vergine) o conferma con motivo (default per il lampante: declassare non è un rischio di frode). |
-| Campione della botte prelevato prima di un carico successivo, di qualsiasi proprietario | Regola: **Blocca** (default) o conferma con motivo. |
-| Campione di una partita, mentre la botte contiene anche altri carichi | Il campione non è rappresentativo (Reg. UE 2022/2105 art. 5 par. 2). Regola: conferma con motivo (default) o **Blocca**. |
-| Manca un parametro chimico della categoria scelta | Regola: conferma con motivo (default) o **Blocca**. |
-| Laboratorio non accreditato, panel non riconosciuto | Regola: conferma (default) o solo avviso. Il panel conta solo per extra vergine e vergine. |
-| Analisi più vecchia dell'età massima dal prelievo | Avviso **Analisi vecchia di N giorni** (default 60 giorni). |
+| Nessuna analisi | Regola: **Blocca** (predefinita per extra vergine e vergine) o conferma con motivo (predefinita per il lampante: declassare non è un rischio di frode). |
+| Campione della botte prelevato prima di un carico successivo, di qualsiasi proprietario | Regola: **Blocca** (predefinita) o conferma con motivo. |
+| Campione di una partita, mentre la botte contiene anche altri carichi | Il campione non è rappresentativo (Reg. UE 2022/2105 art. 5 par. 2). Regola: conferma con motivo (predefinita) o **Blocca**. |
+| Manca un parametro chimico della categoria scelta | Regola: conferma con motivo (predefinita) o **Blocca**. |
+| Laboratorio non accreditato, panel non riconosciuto | Regola: conferma (predefinita) o solo avviso. Il panel conta solo per extra vergine e vergine. |
+| Analisi più vecchia dell'età massima dal prelievo | Avviso **Analisi vecchia di N giorni** (il valore predefinito è 60 giorni). |
 | Categoria più bassa della proposta | Avviso **Categoria inferiore a quella dell'analisi**. |
 
 Quello che è stato confermato, con il motivo, resta nel registro delle attività. Per l'autocontrollo
@@ -423,7 +423,7 @@ all'ICQRF, e per questo il programma chiede solo una conferma.
 Nella scheda **Qualità** delle [Regole amministrative](/manuale/amministrazione/regole-amministrative/)
 gli amministratori impostano:
 
-| Campo | Valori | Default |
+| Campo | Valori | Predefinito |
 |---|---|---|
 | **Extra vergine e vergine senza analisi** | **Blocca**, **Chiedi una conferma** | **Blocca**. Vale per la classificazione e anche per la categoria di una bozza SIAN di T0A, T0B o C4: con **Blocca** la bozza non offre l'extravergine e il vergine, e l'olio resta in attesa di classificazione (vedi [Registro SIAN](/manuale/funzioni/sian/registro/#la-categoria-dellolio-molito)) |
 | **Lampante senza analisi** | **Blocca**, **Chiedi una conferma** | **Chiedi una conferma**. Con **Blocca** anche la bozza SIAN di T0A, T0B o C4 non offre il lampante |

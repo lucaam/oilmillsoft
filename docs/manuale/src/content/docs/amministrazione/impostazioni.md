@@ -45,7 +45,7 @@ Nome, logo e colori del frantoio. Nome e logo compaiono nella barra in alto, nel
 
 Tara delle pesate che arrivano con il solo lordo, per esempio dalla bilancia o a mano. Il muletto di norma manda la propria tara (0 se non l'ha misurata) e allora la tara dei cassoni non si applica; si applica solo se nella sua riga manca del tutto il campo della tara. Ogni cassone pesa la tara indicata. Se il numero di cassoni non è dato, fino al limite si conta un cassone; oltre, il lordo diviso il limite, arrotondato per eccesso.
 
-| Campo | Default | Effetto |
+| Campo | Predefinito | Effetto |
 |---|---|---|
 | **Tara per cassone** | 5,500 kg | La tara di un cassone. Tara della pesata = tara per cassone × numero di cassoni. |
 | **Peso massimo per un cassone** | 150,000 kg | Il limite che decide quanti cassoni contare quando il numero non è indicato. |
@@ -61,7 +61,7 @@ tempi attesi valgono finché il programma non ha almeno 3 misure: dopo, le stime
 delle ultime 20 (vedi [Dashboard](/manuale/funzioni/controllo/dashboard/#previsioni-operative)).
 Ognuno dei tre tempi è di almeno 1 minuto: un valore più basso è rifiutato sotto il campo.
 
-| Campo | Default | Effetto |
+| Campo | Predefinito | Effetto |
 |---|---|---|
 | **Giorni di scadenza della molitura** | 4 | Scadenza della partita, contata dalla prima pesata validata. Nei suggerimenti della coda la partita oltre la scadenza è segnata. 0 = nessuna scadenza. |
 | **Moliture contemporanee** | 1 | Quante partite possono essere **In molitura** insieme. Oltre, l'avvio è rifiutato con "Capacità di molitura raggiunta". Minimo 1. |
@@ -89,19 +89,19 @@ validi: correggi i campi segnati.".
 
 ## Prezzi
 
-| Campo | Default | Effetto |
+| Campo | Predefinito | Effetto |
 |---|---|---|
 | **Prezzo socio** | 0,00 €/kg | Prezzo di molitura di riserva per i clienti soci. |
 | **Prezzo non socio** | 0,00 €/kg | Prezzo di molitura di riserva per gli altri clienti. |
 
-Il prezzo della molitura viene dal [Listino](/manuale/funzioni/clienti-e-pagamenti/listino/): questi due valori si usano solo quando nel giorno della pesata non c'è un listino in vigore con una voce di molitura attiva. Con i valori di default quelle pesate hanno la molitura a 0,00 € e il programma non lo segnala. Il prezzo si propone quando la pesata viene registrata, anche quelle della bilancia e del muletto, e si ricalcola quando cambia il cliente e alla validazione, finché nessuno lo scrive a mano (vedi [Pesate](/manuale/funzioni/conferimento/pesate/#regole-e-controlli)).
+Il prezzo della molitura viene dal [Listino](/manuale/funzioni/clienti-e-pagamenti/listino/): questi due valori si usano solo quando nel giorno della pesata non c'è un listino in vigore con una voce di molitura attiva. Con i valori predefiniti quelle pesate hanno la molitura a 0,00 € e il programma non lo segnala. Il prezzo si propone quando la pesata viene registrata, anche quelle della bilancia e del muletto, e si ricalcola quando cambia il cliente e alla validazione, finché nessuno lo scrive a mano (vedi [Pesate](/manuale/funzioni/conferimento/pesate/#regole-e-controlli)).
 
 ## Coda, archivio e storico
 
 Le partite ritirate da oltre 2 giorni, contati dalla loro ultima modifica, finiscono nell'archivio
 della coda. Le partite pronte restano sulla bacheca finché non sono ritirate.
 
-| Campo | Default | Effetto |
+| Campo | Predefinito | Effetto |
 |---|---|---|
 | **Accoda automaticamente le pesate validate** | spento | Le pesate validate entrano in coda da sole, nell'ordine di validazione, nella partita che decide il campo seguente. Spento: le mette in coda l'operatore. |
 | **Pesate successive dello stesso cliente** | **Nella partita dello stesso giorno, da sole** | Cosa succede a una pesata quando il cliente ha già una partita in coda. Le tre scelte sono spiegate sotto la tabella. |
@@ -131,7 +131,7 @@ Ogni notte alle 3:15 il programma cancella gli eventi tecnici più vecchi del nu
 
 Comportamento della schermata pubblica mostrata sulle TV. La schermata è descritta in [Schermi pubblici](/manuale/funzioni/conferimento/schermi-pubblici/).
 
-| Campo | Default | Effetto |
+| Campo | Predefinito | Effetto |
 |---|---|---|
 | **Rotazione automatica degli ordini pronti** | acceso | La schermata pubblica passa da sola tra le pagine dei clienti pronti al ritiro. |
 | **Massimo di clienti pronti per schermata** | 12 | Da 1 a 100. È un massimo: la griglia si adatta per tenere i QR leggibili dalla TV. |
@@ -158,7 +158,7 @@ Il frantoio come cedente della FatturaPA. Oltre a ragione sociale e partita IVA 
 | Gruppo | Campi |
 |---|---|
 | Regime | **Regime fiscale**: il codice RF della tabella in vigore, `RF` seguito da due cifre (RF01 ordinario). |
-| **Sede** | **Indirizzo**, **Numero civico**, **CAP** (cinque cifre), **Comune**, **Provincia** (due lettere), **Nazione** (codice ISO di due lettere, default IT). È la sede nei campi del tracciato; la sede legale scritta per esteso resta per le stampe. |
+| **Sede** | **Indirizzo**, **Numero civico**, **CAP** (cinque cifre), **Comune**, **Provincia** (due lettere), **Nazione** (codice ISO di due lettere; il valore predefinito è IT). È la sede nei campi del tracciato; la sede legale scritta per esteso resta per le stampe. |
 | **Iscrizione al REA** | Per le società iscritte: **Ufficio (provincia)**, **Numero REA**, **Capitale sociale**, **Socio** (**Socio unico** o **Più soci**), **Stato di liquidazione**. Con ufficio e numero lo stato di liquidazione è obbligatorio. |
 | **Pagamenti e recapito** | **IBAN**, stampato nelle fatture pagate con bonifico; **Codice destinatario del frantoio** (7 caratteri, serve anche per le autofatture) e **PEC del frantoio**, con cui il frantoio riceve le fatture. |
 
