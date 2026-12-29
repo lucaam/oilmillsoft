@@ -516,7 +516,8 @@
       "member_delivery_source_chosen": "Scelta per questa pesata.",
       "member_delivery_source_commitment": "Dall'impegno del socio per la campagna.",
       "member_delivery_source_policy": "Dalla regola della cooperativa: cambia il codice SIAN.",
-      "member_delivery_inactive": "Il socio non è attivo alla data della pesata."
+      "member_delivery_inactive": "Il socio non è attivo alla data della pesata.",
+      "member_account_help": "Per un socio, Conto terzi salvato prima della convalida fa della consegna un servizio."
     },
     "policy": {
       "title": "Conto proprio",

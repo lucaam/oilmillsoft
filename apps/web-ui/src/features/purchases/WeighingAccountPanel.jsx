@@ -15,7 +15,8 @@ const ACCOUNTS = Object.freeze(['third_party', 'own'])
 // The account of a delivery in the weighing's detail, before its validation and outside a partita:
 // third party (the customer's olives) or own (the mill buys them, the validation records the intake).
 // An olive trader's time of first acquisition is asked (the six hours of DM MASAF 18/9/2024). For a
-// member of the cooperative the checks say, read only, what the validation will make of it.
+// member of the cooperative the checks say, read only, what the validation will make of it; third party
+// saved on a member's weighing records the service, even when the account does not change.
 // { weighing, user, onChanged }; nothing for who cannot write the account or a weighing still on
 // this device.
 export default function WeighingAccountPanel({ weighing, user, onChanged }) {
@@ -65,7 +66,9 @@ export default function WeighingAccountPanel({ weighing, user, onChanged }) {
   const warnings = Array.isArray(checks) ? checks : []
   const oliveTrader = weighing.customer?.is_olive_trader === true
   const trader = oliveTrader || Boolean(weighing.trader_acquired_at) || warnings.some((warning) => TRADER_CODES.has(warning.code))
-  const changed = account !== current || (trader && traderTime !== original)
+  // a member's delivery that would become a contribution (or a purchase): third party makes it a service
+  const asService = Boolean(delivery) && delivery.mode !== 'service' && account === 'third_party'
+  const changed = account !== current || (trader && traderTime !== original) || asService
 
   const save = async () => {
     if (!changed) return
@@ -78,6 +81,7 @@ export default function WeighingAccountPanel({ weighing, user, onChanged }) {
       return
     }
     setChecks(result.data?.warnings ?? [])
+    if (delivery) loadChecks()
     notify.success(t(result.data?.account === 'own' ? 'purchases.weighing.saved_own' : 'purchases.weighing.saved_third_party', { id: weighing.id }))
     onChanged?.(result.data)
   }
@@ -97,7 +101,8 @@ export default function WeighingAccountPanel({ weighing, user, onChanged }) {
       </Group>
       {editable ? (
         <>
-          <Input.Wrapper label={t('purchases.weighing.account')} description={t('purchases.weighing.account_help')}>
+          <Input.Wrapper label={t('purchases.weighing.account')}
+            description={delivery ? t('purchases.weighing.member_account_help') : t('purchases.weighing.account_help')}>
             <Button.Group role="group" aria-label={t('purchases.weighing.account')} mt={4} data-test-subj="weighing-account">
               {ACCOUNTS.map((id) => (
                 <Button key={id} flex={1} variant={account === id ? 'filled' : 'default'} aria-pressed={account === id}

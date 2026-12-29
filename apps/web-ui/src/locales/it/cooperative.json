@@ -44,7 +44,7 @@
       "cooperative_mode_off": "Spente",
       "cooperative_mode_on": "Accese",
       "member_delivery_default": "Consegna del socio di default",
-      "member_delivery_default_help": "Conferimento: le olive diventano della cooperativa (A1, poi B3). Servizio: molitura conto terzi al prezzo socio. Si cambia sulla singola pesata o nell'impegno di campagna.",
+      "member_delivery_default_help": "Se pesata e impegno non scelgono: conferimento (A1, poi B3) o servizio conto terzi. Conto terzi su una pesata la fa servizio.",
       "member_delivery_default_contribution": "Conferimento",
       "member_delivery_default_service": "Servizio (conto terzi)",
       "member_invoice_mode": "Fattura del conferimento",

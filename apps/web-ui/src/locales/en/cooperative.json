@@ -44,7 +44,7 @@
       "cooperative_mode_off": "Off",
       "cooperative_mode_on": "On",
       "member_delivery_default": "A member's delivery by default",
-      "member_delivery_default_help": "Contribution: the olives become the cooperative's (A1, then B3). Service: third-party milling at the member's price. It changes on a single weighing or in the campaign's commitment.",
+      "member_delivery_default_help": "When weighing and commitment do not choose: contribution (A1, then B3) or third-party service. Third party on a weighing makes it a service.",
       "member_delivery_default_contribution": "Contribution",
       "member_delivery_default_service": "Service (third party)",
       "member_invoice_mode": "Contribution invoice",

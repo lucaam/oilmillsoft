@@ -95,6 +95,30 @@ describe('the payables of the members', () => {
 })
 
 describe('the delivery of a member weighing, before its validation', () => {
+  it('saves third party on a member weighing as the service, though its account stays the same', async () => {
+    let saved = false
+    const preview = (mode, source, sian) => ({ member_number: 4, member_active: true, mode, source, sian })
+    const { writes } = server([
+      [/^POST \/purchases\/weighings\/101\/account\/$/, () => {
+        saved = true
+        return { id: 101, account: 'third_party', version: 2, trader_acquired_at: null, warnings: [] }
+      }],
+      ['/purchases/weighings/101/checks/', () => ({ weighing_id: 101, warnings: [],
+        member_delivery: saved ? preview('service', 'chosen', 'T0A/T0B') : preview('contribution', 'policy', 'A1') })],
+    ])
+    wrap(<WeighingAccountPanel weighing={{ id: 101, account: 'third_party', is_validated: false, queue_ticket_id: null, version: 1 }}
+      user={admin} onChanged={vi.fn()} />)
+    expect(await screen.findByTestId('weighing-member-delivery')).toHaveAttribute('data-mode', 'contribution')
+    const save = screen.getByTestId('weighing-account-save')
+    expect(save).not.toBeDisabled()
+    fireEvent.click(save)
+    await waitFor(() => expect(writes).toHaveLength(1))
+    expect(writes[0]).toMatchObject({ method: 'POST', path: '/purchases/weighings/101/account/', body: { account: 'third_party' } })
+    await waitFor(() => expect(screen.getByTestId('weighing-member-delivery')).toHaveAttribute('data-mode', 'service'))
+    expect(screen.getByTestId('weighing-account-save')).toBeDisabled()
+  })
+
+
   it('says read only that the validation makes it a contribution with its A1', async () => {
     server([['/purchases/weighings/101/checks/', { weighing_id: 101, warnings: [],
       member_delivery: { member_number: 4, member_active: true, mode: 'contribution', source: 'policy', sian: 'A1' } }]])
