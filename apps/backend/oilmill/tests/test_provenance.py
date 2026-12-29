@@ -11,7 +11,17 @@ from django.db import connection
 from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 
-from oilmill.models import AuditEvent, Cultivar, PublicLink, QueueTicket, UserProfile, Weighing, WeighingParcel
+from oilmill.models import (
+    AuditEvent,
+    Campaign,
+    Cultivar,
+    PublicLink,
+    PurchaseContract,
+    QueueTicket,
+    UserProfile,
+    Weighing,
+    WeighingParcel,
+)
 from oilmill.services import provenance as service
 from oilmill.services import weighings as lifecycle
 from oilmill.services.partita import PartitaError, attach_weighings, create_partita
@@ -377,14 +387,25 @@ def test_the_cultivar_role_matrix(client, role):
     assert Cultivar.objects.filter(pk=used.pk).exists()
 
 
+IN_USE = "La cultivar è già usata da pesate o contratti registrati: creane una nuova e disattiva questa."
+
+
 def test_a_cultivar_in_use_keeps_its_name(client):
     _as(client, R.ROLE_ADMIN)
     used = CultivarFactory(name="Coratina")
     WeighingFactory(cultivar=used)
     refused = _send(client, "patch", f"/api/v1/cultivars/{used.id}/", {"name": "Coratina di Andria"})
-    assert (refused.status_code, refused.json().get("code"), refused.json().get("detail")) == (
-        409, "cultivar_in_use", "La cultivar è già usata da pesate registrate: creane una nuova e disattiva questa.")
+    assert (refused.status_code, refused.json().get("code"), refused.json().get("detail")) == (409, "cultivar_in_use", IN_USE)
     assert Cultivar.objects.get(pk=used.pk).name == "Coratina"
+    # a purchase contract uses it too
+    contracted = CultivarFactory(name="Peranzana")
+    today = timezone.localdate()
+    PurchaseContract.objects.create(counterparty=CustomerFactory(), campaign=Campaign.for_date(today), year=today.year, number=1,
+                                    subject=PurchaseContract.SUBJECT_OLIVES, start_date=today, end_date=today,
+                                    price_mode=PurchaseContract.PRICE_PER_KG_OLIVES, cultivar=contracted)
+    refused = _send(client, "patch", f"/api/v1/cultivars/{contracted.id}/", {"name": "Peranzana di Torremaggiore"})
+    assert (refused.status_code, refused.json().get("code"), refused.json().get("detail")) == (409, "cultivar_in_use", IN_USE)
+    assert Cultivar.objects.get(pk=contracted.pk).name == "Peranzana"
     assert not AuditEvent.objects.filter(event_type="cultivar.updated").exists()
     # it is deactivated, and a new one is made
     assert _send(client, "patch", f"/api/v1/cultivars/{used.id}/", {"is_active": False}).status_code == 200
