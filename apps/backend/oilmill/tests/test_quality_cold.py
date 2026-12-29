@@ -372,6 +372,14 @@ def _completed(water=None):
     return batch
 
 
+def test_the_queue_operators_read_the_active_lines_by_id_code_and_name(client):
+    line = qh.cold_line()
+    tablet = sh.login(client, "tablet")
+    assert tablet.get(LINES, {"active": "true"}).json() == [{"id": line.id, "code": line.code, "name": line.name}]
+    assert sh.post(tablet, LINES, {"code": "L9", "name": "Nuova"}).status_code == 403
+    assert sh.login(client, "forklift").get(LINES).status_code == 403
+
+
 def test_the_millings_completed_without_their_vegetation_water(client, django_assert_max_num_queries):
     milling()  # running: its water comes at the completion
     _completed("live")

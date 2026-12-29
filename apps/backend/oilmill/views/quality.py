@@ -14,7 +14,7 @@ from ..device_auth import DeviceTokenAuthentication
 from ..idempotency import idempotent
 from ..models import MillingBatch, OilAnalysis, OilSample, ProcessingLine, StorageTank
 from ..pagination import StandardPagination
-from ..permissions import STAFF, capability, device_required
+from ..permissions import QUEUE_OPERATORS, STAFF, capability, device_required, has_role
 from ..services import quality, quality_cold, quality_tanks, vegetation_water
 from ..services.quality_common import QualityError, parse_day
 from .archive import ProtectedFileView, no_store
@@ -47,12 +47,15 @@ def _projection(*keys):
 
 
 class ProcessingLineListView(APIView):
-    """GET (STAFF): the processing lines (``?active=``); POST (ADMINS): a new line."""
+    """GET (STAFF; the queue operators: id, code and name of the lines): the processing lines (``?active=``); POST
+    (ADMINS): a new line."""
 
-    permission_classes = [LINES]
+    permission_classes = [capability("quality.policy", read=QUEUE_OPERATORS)]
 
     def get(self, request):
         items = list(quality_cold.lines(request.query_params))
+        if not has_role(request.user, *STAFF):
+            return Response([{"id": item.id, "code": item.code, "name": item.name} for item in items])
         return Response([quality_cold.line_body(item) for item in items])
 
     @idempotent(projection=("id", "code", "extraction_system", "is_active"))
