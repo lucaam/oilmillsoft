@@ -809,6 +809,22 @@ def test_the_advance_names_the_line_of_the_tablet_on_the_milling_it_starts_and_o
         second.id, second.id)
 
 
+def test_the_partita_the_advance_starts_mills_on_the_line_the_completed_one_frees(tablet, lines):
+    first, second = lines(2)
+    _capacity(1)
+    running = QueueTicketFactory(status=QueueTicket.STATUS_QUEUED)
+    assert _post(tablet, f"/api/v1/queue-tickets/{running.id}/set-status/", {"status": "milling", "line_id": first.id}).status_code == 200
+    queued = QueueTicketFactory(status=QueueTicket.STATUS_QUEUED)
+
+    advanced = _post(tablet, "/api/v1/queue-tickets/advance-queue/",
+                     {"expected_completed_id": running.id, "oil_kg": "40.00", "line_id": second.id})
+
+    assert advanced.status_code == 200, advanced.content
+    # the completed milling keeps the line named at its start, the next one takes it
+    assert (MillingBatch.objects.get(ticket=running).line_id, MillingBatch.objects.get(ticket=queued).line_id) == (
+        first.id, first.id)
+
+
 @pytest.mark.parametrize("line_id", ["x", 999999, "inactive"])
 def test_an_advance_with_a_line_that_is_not_an_active_one_is_a_400_and_changes_nothing(tablet, lines, line_id):
     inactive = ProcessingLineFactory(is_active=False)

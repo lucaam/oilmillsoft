@@ -415,7 +415,7 @@ def record_oil(batch_id, *, actor, oil_liters=None, oil_yield=None, oil_kg=None,
 ADVANCE_UNCHECKED = object()  # the client sent no ``expected_completed_id`` at all
 
 
-def _start_queued(free_slots, *, actor, now, line=None):
+def _start_queued(free_slots, *, actor, now, line=None, freed=None):
     """Start up to ``free_slots`` queued partite in order, skipping those the compliance guard refuses."""
     started, skipped, warnings = [], [], []
     tried = []
@@ -438,8 +438,10 @@ def _start_queued(free_slots, *, actor, now, line=None):
             before_started = _snapshot(ticket)
             ticket.status = Q.STATUS_MILLING
             ticket.save(update_fields=["status", "updated_at"])
+            # one partita mills where the completed one did: the line it frees
+            chosen = freed if freed is not None and not started else line
             batch, created = MillingBatch.objects.get_or_create(ticket=ticket, defaults={"started_at": now,
-                                                                                     "line": line or _line(ticket)})
+                                                                                     "line": chosen or _line(ticket)})
             if not created and batch.started_at is None:
                 batch.started_at = now
                 batch.save(update_fields=["started_at"])
@@ -453,10 +455,12 @@ def _start_queued(free_slots, *, actor, now, line=None):
 def advance(*, actor, oil_liters=None, oil_yield=None, oil_kg=None, expected_completed_id=ADVANCE_UNCHECKED,
             destination=None, tank_id=None, line_id=None):
     """Complete the longest milling and start the queued partite the free capacity allows: (result, event).
-    ``line_id``: the tablet's line, on the millings it starts and on the completed one without a line."""
+    ``line_id``: the tablet's line, on the completed milling without a line; the first partita started takes the
+    line the completed milling frees, the others (and that one, when it frees none) the tablet's."""
     with transaction.atomic():
         capacity = lock_capacity()
         line = _line(None, line_id) if line_id is not None else None
+        freed = None
         now = timezone.now()
         milling = list(
             Q.objects.select_for_update(of=("self",))
@@ -485,6 +489,7 @@ def advance(*, actor, oil_liters=None, oil_yield=None, oil_kg=None, expected_com
             batch.completed_at = now
             if line is not None and batch.line_id is None:  # before the hooks: the "a freddo" reads the line
                 batch.line = line
+            freed = batch.line if batch.line_id else None
             _record_on(batch, completed, oil_kg=oil_kg, oil_liters=oil_liters, oil_yield=oil_yield)
             batch.save()
             completion = stock.on_milling_completed(batch, destination=destination, tank_id=tank_id, actor=actor)
@@ -499,7 +504,8 @@ def advance(*, actor, oil_liters=None, oil_yield=None, oil_kg=None, expected_com
 
         running = len(milling) - (1 if completed is not None else 0)
         free_slots = max(capacity - running, 0)
-        started, skipped, warnings = _start_queued(free_slots, actor=actor, now=now, line=line) if free_slots else ([], [], [])
+        started, skipped, warnings = (_start_queued(free_slots, actor=actor, now=now, line=line, freed=freed)
+                                      if free_slots else ([], [], []))
         if completed is not None:
             warnings = completion_warnings + warnings  # the completed milling's first
 
