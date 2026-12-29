@@ -896,7 +896,7 @@ describe('QueuePage and the domain review of wave E', () => {
     fireEvent.click(within(dialog).getByTestId('queue-batch-save'))
     const flyout = await screen.findByTestId('oilcorr-flyout')
     expect(screen.queryByTestId('queue-edit-oil-dialog')).toBeNull()
-    expect(await within(flyout).findByTestId('oilcorr-value')).toHaveValue('40.65')
+    expect(await within(flyout).findByTestId('oilcorr-value')).toHaveValue('40,65')
     expect(undoStore.getLastAction()).toBeNull()
   })
 
@@ -1066,7 +1066,7 @@ describe('QueuePage card menu, filters and the "Aggiungi partita" flyout', () =>
     const dialog = await screen.findByTestId('queue-edit-oil-dialog')
     expect(dialog).toHaveTextContent('Olio della partita #7')
     // a correction starts from the recorded quantity
-    expect(within(dialog).getByTestId('queue-batch-liters')).toHaveDisplayValue('41.25')
+    expect(within(dialog).getByTestId('queue-batch-liters')).toHaveDisplayValue('41,25')
     fireEvent.change(within(dialog).getByTestId('queue-batch-liters'), { target: { value: '30' } })
     fireEvent.click(within(dialog).getByTestId('queue-batch-save'))
     await waitFor(() => expect(screen.queryByTestId('queue-edit-oil-dialog')).toBeNull())

@@ -121,7 +121,7 @@ describe('PrintsTab: the maximum values at the TMC', () => {
     expect(within(panel).queryByTestId('label-lot-tmc-tmc_max_acidity')).toBeNull()  // only for an article that declares the acidity
     fireEvent.change(within(flyout).getByTestId('label-print-article'), { target: { value: '4' } })
     expect(await within(panel).findByText('Analisi: 0.25')).toBeInTheDocument()
-    expect(within(panel).getByTestId('label-lot-tmc-tmc_max_peroxides')).toHaveValue('12.0')
+    expect(within(panel).getByTestId('label-lot-tmc-tmc_max_peroxides')).toHaveValue('12,0')
     expect(within(panel).getByTestId('label-lot-tmc-save')).toBeDisabled()  // nothing changed
     fireEvent.change(within(panel).getByTestId('label-lot-tmc-tmc_max_acidity'), { target: { value: '0.40' } })
     fireEvent.click(within(panel).getByTestId('label-lot-tmc-save'))

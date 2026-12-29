@@ -116,7 +116,7 @@ describe('PartitaDocumentFlyout', () => {
     const onLinked = vi.fn()
     wrap(<PartitaDocumentFlyout ticket={ticket} customer={customer} details={details} onClose={vi.fn()} onLinked={onLinked} />)
     expect(screen.getByTestId('recon-partita-summary')).toHaveTextContent('Da certificare 63,00')
-    expect(screen.getByTestId('recon-partita-amount')).toHaveValue('55.00')
+    expect(screen.getByTestId('recon-partita-amount')).toHaveValue('55,00')
     fireEvent.click(screen.getByTestId('recon-partita-save'))
     expect(await screen.findByTestId('recon-partita-error')).toBeInTheDocument()
     expect(writes).toHaveLength(0)

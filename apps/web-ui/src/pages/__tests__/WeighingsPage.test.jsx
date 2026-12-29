@@ -194,7 +194,7 @@ describe('WeighingsPage', () => {
     const flyout = await screen.findByTestId('manual-weighing-flyout')
     await waitFor(() => expect(pickedCustomer(flyout)).toBeInTheDocument())
     fireEvent.change(within(flyout).getByTestId('manual-weighing-gross'), { target: { value: '400' } })
-    await waitFor(() => expect(within(flyout).getByTestId('manual-weighing-tare-preview')).toHaveValue('16.500'))
+    await waitFor(() => expect(within(flyout).getByTestId('manual-weighing-tare-preview')).toHaveValue('16,500'))
     expect(within(flyout).getByTestId('manual-weighing-net-preview')).toHaveAttribute('data-net-kg', '383.500')
 
     await waitFor(() => expect(within(flyout).getByTestId('manual-weighing-submit')).toBeEnabled()) // the crate settings are in
@@ -289,7 +289,7 @@ describe('WeighingsPage', () => {
     expect(within(open).queryByTestId('weighing-price')).not.toBeInTheDocument()
     fireEvent.click(within(open).getByTestId('weighing-price-open'))
     const detail = await screen.findByTestId('weighing-detail-flyout')
-    expect(within(detail).getByTestId('weighing-total')).toHaveDisplayValue('76.70') // 0.20 × 383.5
+    expect(within(detail).getByTestId('weighing-total')).toHaveDisplayValue('76,70') // 0.20 × 383.5
     fireEvent.change(within(detail).getByTestId('weighing-price'), { target: { value: '0.25' } })
     fireEvent.click(within(detail).getByTestId('weighing-price-save'))
     await waitFor(() => expect(requests().some((request) => request.method === 'PATCH')).toBe(true))
@@ -693,7 +693,7 @@ describe('WeighingsPage', () => {
     const detail = await screen.findByTestId('weighing-detail-flyout')
     fireEvent.click(within(detail).getByTestId('weighing-weights-edit'))
     const value = within(detail).getByTestId('weighing-weights-value')
-    expect(value).toHaveDisplayValue('16.500')
+    expect(value).toHaveDisplayValue('16,500')
     fireEvent.change(value, { target: { value: '401' } })
     expect(within(detail).getByText('La tara non può superare il peso lordo.')).toBeInTheDocument()
     expect(within(detail).getByTestId('weighing-weights-save')).toBeDisabled()
@@ -714,7 +714,7 @@ describe('WeighingsPage', () => {
     fireEvent.click(within(await row('e2e-W9')).getByTestId('weighing-open-details'))
     let detail = await screen.findByTestId('weighing-detail-flyout')
     fireEvent.click(within(detail).getByTestId('weighing-weights-edit'))
-    expect(within(detail).getByLabelText(/Netto/)).toHaveDisplayValue('180.000')
+    expect(within(detail).getByLabelText(/Netto/)).toHaveDisplayValue('180,000')
     fireEvent.click(within(detail).getByTestId('drawer-close'))
     await waitFor(() => expect(screen.queryByTestId('weighing-detail-flyout')).not.toBeInTheDocument())
 

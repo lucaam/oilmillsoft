@@ -256,7 +256,7 @@ describe('ReconciliationPage (C1, C3, C5, C6)', () => {
 
     fireEvent.click(within(millingRow).getByTestId('recon-action-link_partita_document'))
     const flyout = await screen.findByTestId('recon-partita-document-flyout')
-    expect(within(flyout).getByTestId('recon-partita-link-amount')).toHaveValue('55.00')
+    expect(within(flyout).getByTestId('recon-partita-link-amount')).toHaveValue('55,00')
     fireEvent.click(within(flyout).getByTestId('recon-partita-cancel'))
 
     fireEvent.click(within(posRow).getByTestId('recon-action-confirm_document'))

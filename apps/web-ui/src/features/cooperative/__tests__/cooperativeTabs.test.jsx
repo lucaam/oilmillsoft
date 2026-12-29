@@ -224,7 +224,7 @@ describe('the change of a commitment', () => {
     fireEvent.click(await screen.findByTestId('cooperative-commitment-edit-1'))
     const modal = await screen.findByTestId('cooperative-commitment-modal')
     expect(within(modal).getByTestId('cooperative-commitment-member')).toHaveTextContent('1 - Socio Uno')
-    expect(within(modal).getByTestId('cooperative-commitment-hectares')).toHaveValue('2.50')
+    expect(within(modal).getByTestId('cooperative-commitment-hectares')).toHaveValue('2,50')
     expect(within(modal).getByTestId('cooperative-commitment-save')).toBeDisabled()
     fireEvent.change(within(modal).getByTestId('cooperative-commitment-expected'), { target: { value: '9000' } })
     fireEvent.change(within(modal).getByTestId('cooperative-commitment-mode'), { target: { value: 'service' } })

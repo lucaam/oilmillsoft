@@ -234,7 +234,7 @@ export default function ManualWeighingFlyout({ settings, initialCustomerId = '',
                 </Group>
                 {!userBoxes && <Text size="xs" c="dimmed">{t('weighings.box_count_auto', { count: shownBoxes })}</Text>}
               </Stack>
-              <TextInput label={t('weighings.computed_tare')} rightSection="kg" value={preview.tare} readOnly data-test-subj="manual-weighing-tare-preview" />
+              <DecimalInput label={t('weighings.computed_tare')} unit="kg" value={preview.tare} readOnly onChange={() => {}} data-test-subj="manual-weighing-tare-preview" />
             </SimpleGrid>
           ) : (
             <SimpleGrid cols={big ? 1 : 2} spacing="md">

@@ -115,7 +115,7 @@ describe('RevenueTodayPage', () => {
     fireEvent.click(within(row).getByTestId('revenue-edit-price'))
     const modal = await screen.findByTestId('revenue-price-modal')
     const input = within(modal).getByTestId('revenue-price-input')
-    expect(input).toHaveValue('0.15')
+    expect(input).toHaveValue('0,15')
     fireEvent.change(input, { target: { value: '0,135' } })
     // 312.5 x 0.135 = 42.1875 -> 42.19; 187.25 x 0.135 = 25.27875 -> 25.28
     expect(within(modal).getByTestId('revenue-price-preview')).toHaveTextContent('67,47 €')

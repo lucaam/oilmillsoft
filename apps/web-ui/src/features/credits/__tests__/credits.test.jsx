@@ -229,9 +229,9 @@ describe('the allocation of an advance to a partita the user chooses', () => {
     fireEvent.click(await screen.findByTestId('credits-account-allocate-5'))
     expect(await screen.findByTestId('credits-allocate-modal')).toHaveTextContent("Imputa l'acconto di 50,00 €")
     expect(screen.getByTestId('credits-allocate-credit')).toHaveValue('11') // due 2026-11-10, before 12's 2026-12-20
-    expect(screen.getByTestId('credits-allocate-amount')).toHaveValue('50.00')
+    expect(screen.getByTestId('credits-allocate-amount')).toHaveValue('50,00')
     fireEvent.change(screen.getByTestId('credits-allocate-credit'), { target: { value: '12' } })
-    expect(screen.getByTestId('credits-allocate-amount')).toHaveValue('30.00') // the residual of 52 is smaller
+    expect(screen.getByTestId('credits-allocate-amount')).toHaveValue('30,00') // the residual of 52 is smaller
     fireEvent.change(screen.getByTestId('credits-allocate-amount'), { target: { value: '20' } })
     expect(writes).toEqual([])
     fireEvent.click(screen.getByTestId('credits-allocate-confirm'))
@@ -288,7 +288,7 @@ describe('a recorded document linked from the credit', () => {
     const select = await screen.findByTestId('credits-link-existing-document')
     expect([...select.querySelectorAll('option')].map((option) => option.value)).toEqual(['22'])
     expect(select).toHaveTextContent('da collegare 100,00 €')
-    expect(screen.getByTestId('credits-link-existing-amount')).toHaveValue('100.00')
+    expect(screen.getByTestId('credits-link-existing-amount')).toHaveValue('100,00')
     fireEvent.change(screen.getByTestId('credits-link-existing-amount'), { target: { value: '101' } })
     fireEvent.click(screen.getByTestId('credits-link-existing-confirm'))
     expect(await screen.findByTestId('credits-link-existing-error')).toHaveTextContent('Al massimo 100,00 €')

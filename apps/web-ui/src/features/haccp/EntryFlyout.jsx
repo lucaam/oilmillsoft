@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { FileInput, Group, NativeSelect, Stack, Text, TextInput, Textarea } from '@mantine/core'
 import { apiFetch } from '../../lib/api'
 import { apiDecimal, millTimeNow, millToday } from '../../lib/format'
-import { DateField } from '../../ui'
+import { DateField, DecimalInput } from '../../ui'
 import FormPanel from '../byproducts/FormPanel'
 import { ENTRIES_PATH, OUTCOMES, errorText, fieldErrors, formBody, instantOf, isFuture, loadTanks, parseCelsius } from './haccpApi'
 
@@ -113,10 +113,14 @@ export default function EntryFlyout({ register, onClose, onSaved }) {
     }
     if (field.type === 'integer') return <TextInput key={field.name} {...common} type="number" min={field.min} max={field.max} step={1} />
     if (field.type === 'date') return <TextInput key={field.name} {...common} type="date" />
-    return (
-      <TextInput key={field.name} {...common} maxLength={field.max_length} inputMode={field.type === 'decimal' ? 'decimal' : undefined}
-        rightSection={field.name === 'celsius' ? '°C' : undefined} />
-    )
+    if (field.type === 'decimal') {
+      const celsius = field.name === 'celsius'
+      return (
+        <DecimalInput key={field.name} {...common} onChange={setValue(field.name)} maxLength={field.max_length}
+          allowNegative={celsius} unit={celsius ? '°C' : undefined} />
+      )
+    }
+    return <TextInput key={field.name} {...common} maxLength={field.max_length} />
   }
 
   return (

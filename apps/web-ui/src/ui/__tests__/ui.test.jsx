@@ -4,11 +4,12 @@ import { DEFAULT_THEME, mergeMantineTheme } from '@mantine/core'
 import { describe, expect, it, vi } from 'vitest'
 import { renderUi } from '../../test/renderUi'
 import { ApiError } from '../../lib/api'
+import i18n from '../../i18n'
 import { contrastRatio, readableShade, scale } from '../color'
 import { brandColors, buildTheme, DEFAULT_BRAND_COLORS } from '../theme'
 import { helpUrlFor, manualUrl } from '../../helpLinks'
 import ConfirmModal from '../ConfirmModal'
-import DecimalInput from '../DecimalInput'
+import DecimalInput, { pastedDecimal } from '../DecimalInput'
 import ErrorAlert from '../ErrorAlert'
 import FormDrawer from '../FormDrawer'
 import Notice from '../Notice'
@@ -177,19 +178,97 @@ describe('helpLinks', () => {
 })
 
 describe('DecimalInput', () => {
-  function Probe() {
-    const [value, setValue] = useState('')
-    return <DecimalInput label="Netto" unit="kg" value={value} onChange={setValue} data-test-subj="net" />
+  function Probe({ initial = '', allowNegative = false, onValue = () => {} }) {
+    const [value, setValue] = useState(initial)
+    const change = (next) => {
+      onValue(next)
+      setValue(next)
+    }
+    return <DecimalInput label="Netto" unit="kg" value={value} onChange={change} allowNegative={allowNegative} data-test-subj="net" />
   }
 
-  it('keeps the text as typed and ignores what is not a decimal', () => {
-    renderUi(<Probe />)
+  it('shows the API value with the decimal comma, without thousands separators', () => {
+    renderUi(<Probe initial="5500.000" />)
+    expect(screen.getByTestId('net')).toHaveValue('5500,000')
+  })
+
+  it('takes a comma or a dot and gives the page the API form with a dot', () => {
+    const onValue = vi.fn()
+    renderUi(<Probe onValue={onValue} />)
     const input = screen.getByTestId('net')
     fireEvent.change(input, { target: { value: '12,5' } })
+    expect(onValue).toHaveBeenLastCalledWith('12.5')
     expect(input).toHaveValue('12,5')
+    fireEvent.change(input, { target: { value: '0.9160' } })
+    expect(onValue).toHaveBeenLastCalledWith('0.9160')
+    expect(input).toHaveValue('0,9160')
+  })
+
+  it('keeps a trailing separator while typing and an empty field empty', () => {
+    const onValue = vi.fn()
+    renderUi(<Probe onValue={onValue} />)
+    const input = screen.getByTestId('net')
+    fireEvent.change(input, { target: { value: '5,' } })
+    expect(onValue).toHaveBeenLastCalledWith('5.')
+    expect(input).toHaveValue('5,')
+    fireEvent.change(input, { target: { value: '' } })
+    expect(onValue).toHaveBeenLastCalledWith('')
+    expect(input).toHaveValue('')
+  })
+
+  it('ignores what is not a decimal, and a minus unless the field allows one', () => {
+    const onValue = vi.fn()
+    renderUi(<Probe initial="12.5" onValue={onValue} />)
+    const input = screen.getByTestId('net')
     fireEvent.change(input, { target: { value: '12,5a' } })
-    expect(input).toHaveValue('12,5')
     fireEvent.change(input, { target: { value: '-3' } })
+    fireEvent.change(input, { target: { value: '1,2,3' } })
+    expect(onValue).not.toHaveBeenCalled()
     expect(input).toHaveValue('12,5')
+  })
+
+  it('takes a negative value where the field allows one', () => {
+    const onValue = vi.fn()
+    renderUi(<Probe allowNegative onValue={onValue} />)
+    const input = screen.getByTestId('net')
+    fireEvent.change(input, { target: { value: '-' } })
+    expect(onValue).toHaveBeenLastCalledWith('-')
+    fireEvent.change(input, { target: { value: '-2,5' } })
+    expect(onValue).toHaveBeenLastCalledWith('-2.5')
+    expect(input).toHaveValue('-2,5')
+  })
+
+  it('reads a pasted number with thousands separators', () => {
+    const onValue = vi.fn()
+    renderUi(<Probe onValue={onValue} />)
+    const input = screen.getByTestId('net')
+    fireEvent.paste(input, { clipboardData: { getData: () => '1.234,56' } })
+    expect(onValue).toHaveBeenLastCalledWith('1234.56')
+    expect(input).toHaveValue('1234,56')
+    fireEvent.paste(input, { clipboardData: { getData: () => 'dodici' } })
+    expect(onValue).toHaveBeenCalledTimes(1)
+  })
+
+  it('shows the dot in English', async () => {
+    await i18n.changeLanguage('en')
+    try {
+      renderUi(<Probe initial="0.9160" />)
+      expect(screen.getByTestId('net')).toHaveValue('0.9160')
+    } finally {
+      await i18n.changeLanguage('it')
+    }
+  })
+})
+
+describe('pastedDecimal', () => {
+  it.each([
+    ['12,5', '12,5'],
+    [' 12.5 ', '12.5'],
+    ['1.234,56', '1234.56'],
+    ['1,234.56', '1234.56'],
+    ['1 234,56', '1234,56'],
+    ['1.234.567', '1234567'],
+  ])('%s -> %s', (text, expected) => {
+    expect(pastedDecimal(text)).toBe(expected)
   })
 })

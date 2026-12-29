@@ -84,8 +84,8 @@ describe('SettingsPage, the mill settings', () => {
     expect(save).toBeDisabled()
     await waitFor(() => expect(save).toBeEnabled())
     // the value as the API sent it
-    expect(screen.getByTestId('settings-member_price_per_kg').value).toBe('0.30')
-    expect(screen.getByTestId('settings-oil-density').value).toBe('0.9160')
+    expect(screen.getByTestId('settings-member_price_per_kg').value).toBe('0,30')
+    expect(screen.getByTestId('settings-oil-density').value).toBe('0,9160')
     expect(screen.getByTestId('settings-expected-yield').value).toBe('')
 
     fireEvent.change(screen.getByTestId('settings-member_price_per_kg'), { target: { value: '0.42' } })
@@ -130,8 +130,8 @@ describe('SettingsPage, the mill settings', () => {
     const mode = screen.getByTestId('settings-partita-join-mode')
     expect(mode).toHaveValue('same_day')
     expect([...mode.options].map((option) => option.value)).toEqual(['same_day', 'ask', 'never'])
-    expect(screen.getByTestId('settings-yield-warning-min')).toHaveValue('8.00')
-    expect(screen.getByTestId('settings-yield-warning-max')).toHaveValue('30.00')
+    expect(screen.getByTestId('settings-yield-warning-min')).toHaveValue('8,00')
+    expect(screen.getByTestId('settings-yield-warning-max')).toHaveValue('30,00')
 
     fireEvent.change(mode, { target: { value: 'ask' } })
     fireEvent.change(screen.getByTestId('settings-yield-warning-min'), { target: { value: '9,5' } })
@@ -192,7 +192,7 @@ describe('SettingsPage, the mill settings', () => {
     renderPage()
     const save = screen.getByTestId('settings-weighing-save')
     await waitFor(() => expect(save).toBeEnabled())
-    expect(screen.getByTestId('settings-box-tare').value).toBe('5.500')
+    expect(screen.getByTestId('settings-box-tare').value).toBe('5,500')
     fireEvent.change(screen.getByTestId('settings-box-tare'), { target: { value: '6.000' } })
     fireEvent.click(save)
     await waitFor(() => expect(writes('PATCH', '/weighing-settings/')).toHaveLength(1))

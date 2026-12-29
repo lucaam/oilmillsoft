@@ -154,7 +154,7 @@ describe('SianPolicyPanel', () => {
     ])
     wrap(<SianPolicyPanel user={admin} />)
     const input = await screen.findByTestId('policy-sian-measured-tolerance')
-    expect(input).toHaveValue('0.00')
+    expect(input).toHaveValue('0,00')
     fireEvent.change(input, { target: { value: '1,5' } })
     fireEvent.click(screen.getByTestId('policy-sian-save'))
     expect(await screen.findByTestId('policy-sian-saved')).toBeInTheDocument()
