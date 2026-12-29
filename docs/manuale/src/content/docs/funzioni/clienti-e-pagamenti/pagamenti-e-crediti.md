@@ -212,7 +212,8 @@ Solo gli amministratori, per una dilazione accordata al cliente.
 
 1. Apri la scheda **Contabilità** del cliente e premi **Concorda scadenza** sul credito.
 2. Scrivi la nuova data in **Scadenza** e la **Nota dell'accordo** (almeno 3 caratteri), poi premi
-   **Concorda scadenza**. Compare "Scadenza concordata".
+   **Concorda scadenza**. Compare "Scadenza concordata". Senza la data la finestra dice
+   «Indica la nuova scadenza.».
 
 Una scadenza concordata non si ricalcola più da sola. Se era scaduta, il credito torna non scaduto
 fino alla nuova data.
