@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { Badge, Button, Group, Paper, SimpleGrid, Skeleton, Stack, Text, TextInput } from '@mantine/core'
 import { IconCirclePlus, IconPlayerPlay, IconRefresh, IconSearch } from '@tabler/icons-react'
 import { can } from '../capabilities'
-import undoStore from '../lib/undoStore'
+import undoStore, { withUndo } from '../lib/undoStore'
 import { apiFetch, describeError, errorCodeMessage } from '../lib/api'
 import { formatTime } from '../lib/format'
 import { ConfirmModal, ErrorAlert, Page, StatusBadge, notify } from '../ui'
@@ -224,10 +224,8 @@ export default function QueuePage({ user }) {
     return next
   })
 
-  // The undo of the header, only after the server accepted (and applied) the operation. A new
-  // operation drops the undo of the one before as it starts: while it is on its way "Annulla"
-  // would undo the older action, not this one.
-  const startUndoable = () => undoStore.suspend()
+  // The undo of the header, only after the server accepted (and applied) the operation; each
+  // operation runs withUndo, so "Annulla" never undoes the one before while it is on its way.
   const registerUndo = (type, eventId, description) => {
     if (!eventId) return
     undoStore.setLastAction({ type, page: 'queue', description, undo: { endpoint: '/queue-tickets/undo/', method: 'POST', body: { event_id: Number(eventId) } } })
@@ -237,13 +235,11 @@ export default function QueuePage({ user }) {
   const runOnCard = async (ticket, operation) => {
     if (inFlight.current) return null
     inFlight.current = true
-    const restoreUndo = startUndoable()
     setBusyId(ticket.id)
     setError(ticket.id, null)
     try {
-      return await operation()
+      return await withUndo(operation)
     } finally {
-      restoreUndo()
       inFlight.current = false
       setBusyId(null)
     }
@@ -501,26 +497,26 @@ export default function QueuePage({ user }) {
     if (suggestionBusy) return
     setSuggestionBusy(key)
     setSuggestionErrors((previous) => ({ ...previous, [key]: null }))
-    const restoreUndo = startUndoable()
     try {
-      const result = await submit('queue.enqueue_weighings', {
-        customerId: Number(suggestion.customer_id),
-        weighingIds: suggestion.weighing_ids,
-        group: suggestion.group,
-        customerNumber: suggestion.customer_number,
-      }, { user })
-      if (!result) return
-      if (result.ok && result.alreadyApplied && result.data?.queue_number) {
-        notify.info(t('queue.board.already_enqueued', { number: result.data.queue_number }))
-      } else if (result.ok) {
-        afterEnqueue(result.data, suggestion.weighings_count)
-      }
-      setDismissed((previous) => new Set([...previous, key]))
-      data.reload()
+      await withUndo(async () => {
+        const result = await submit('queue.enqueue_weighings', {
+          customerId: Number(suggestion.customer_id),
+          weighingIds: suggestion.weighing_ids,
+          group: suggestion.group,
+          customerNumber: suggestion.customer_number,
+        }, { user })
+        if (!result) return
+        if (result.ok && result.alreadyApplied && result.data?.queue_number) {
+          notify.info(t('queue.board.already_enqueued', { number: result.data.queue_number }))
+        } else if (result.ok) {
+          afterEnqueue(result.data, suggestion.weighings_count)
+        }
+        setDismissed((previous) => new Set([...previous, key]))
+        data.reload()
+      })
     } catch (err) {
       setSuggestionErrors((previous) => ({ ...previous, [key]: errorText(err, 'queue.enqueue_failed') }))
     } finally {
-      restoreUndo()
       setSuggestionBusy(null)
     }
   }
@@ -533,22 +529,22 @@ export default function QueuePage({ user }) {
     }
     setManualBusy(true)
     setManualError(null)
-    const restoreUndo = startUndoable()
     try {
-      const result = await submit('queue.enqueue_manual', {
-        customerId,
-        olivesKg: kg,
-        customerNumber: recall('customers', customerId)?.customer_number,
-      }, { user })
-      if (!result) return false
-      if (result.ok) afterEnqueue(result.data)
-      data.reload()
-      return true
+      return await withUndo(async () => {
+        const result = await submit('queue.enqueue_manual', {
+          customerId,
+          olivesKg: kg,
+          customerNumber: recall('customers', customerId)?.customer_number,
+        }, { user })
+        if (!result) return false
+        if (result.ok) afterEnqueue(result.data)
+        data.reload()
+        return true
+      })
     } catch (err) {
       setManualError(errorText(err, 'queue.enqueue_failed'))
       return false
     } finally {
-      restoreUndo()
       setManualBusy(false)
     }
   }
