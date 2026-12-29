@@ -592,6 +592,19 @@ def test_the_missing_pomace_needs_the_percentage_and_a_completed_milling(admin):
     assert not PM.objects.filter(milling_batch=batch).exists()
 
 
+def test_the_missing_pomace_of_a_milling_of_another_campaign_is_refused(admin):
+    AdminPolicy.objects.filter(pk=1).update(sian_pomace_percent=None)
+    ticket, batch = h.complete(olives="1000.00")
+    previous = Campaign.for_date(date(2026, 3, 1))  # 2025/2026: its register is closed
+    QueueTicket.objects.filter(pk=ticket.pk).update(campaign=previous)
+    AdminPolicy.objects.filter(pk=1).update(sian_pomace_percent=D("40.00"))
+    assert admin.get(MISSING).json()["count"] == 0
+    refused = h.post(admin, MISSING, {"milling_batch_id": batch.id, "reason": h.REASON})
+    assert (refused.status_code, refused.json().get("code"), refused.json().get("campaign")) == (
+        409, "milling_other_campaign", previous.label)
+    assert not PM.objects.filter(milling_batch=batch).exists()
+
+
 @pytest.mark.parametrize(("path", "add"), [
     ("/api/v1/pomace/movements/", PomaceMovementFactory),
     (INVENTORIES, PomaceInventoryFactory),

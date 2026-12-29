@@ -444,6 +444,11 @@ def record_missing_production(data, *, actor):
         if batch is None:
             raise PomaceError(400, "invalid_milling", "Molitura completata non trovata.", field="milling_batch_id")
         ticket = _lock_partita(batch.ticket_id)
+        # the list offers the current campaign only: a production dated in a closed campaign would change its register
+        current = Campaign.current()
+        if ticket.campaign_id != current.id:
+            raise PomaceError(409, "milling_other_campaign", "La molitura è di un'altra campagna.", milling_batch_id=batch.pk,
+                              campaign=ticket.campaign.label, current_campaign=current.label)
         if _live_production(batch.pk).exists():
             raise PomaceError(409, "production_exists", "La molitura ha già la sua sansa.", milling_batch_id=batch.pk)
         movement = _record_production(batch, ticket, owner=owner_of(ticket, policy), actor=actor,
