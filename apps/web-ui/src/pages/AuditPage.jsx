@@ -328,7 +328,8 @@ export default function AuditPage() {
       name: t('audit.event'),
       hideable: false,
       mobileOptions: { header: false, enlarge: true },
-      render: (description, row) => (row.type_label && row.type_label !== description ? (
+      // «Pesata aggiornata C0001» needs no «Pesata aggiornata» under it, «Partita n. 7 in coda» its type
+      render: (description, row) => (row.type_label && !String(description).startsWith(row.type_label) ? (
         <Stack gap={0}>
           <span>{description}</span>
           <Text size="xs" c="dimmed" data-test-subj="audit-event-type">{row.type_label}</Text>

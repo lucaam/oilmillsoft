@@ -100,8 +100,11 @@ describe('AuditPage', () => {
     const payment = { id: 13, event_type: 'payment.recorded', payload: {}, created_at: '2026-11-13T08:20:00Z', actor_username: 'e2e.office', undoable: false }
     fetchMock.mockImplementation(async () => ({ ok: true, status: 200, json: async () => [...EVENTS, payment] }))
     renderPage()
-    const weighing = await screen.findByTestId('audit-row-10')
-    expect(within(weighing).getByTestId('audit-event-type')).toHaveTextContent(/^Pesata registrata$/)
+    const queued = await screen.findByTestId('audit-row-11')
+    expect(queued).toHaveTextContent('Partita n. 7 in coda (C0051)')
+    expect(within(queued).getByTestId('audit-event-type')).toHaveTextContent(/^Inserimento in coda$/)
+    expect(screen.getByTestId('audit-row-10')).toHaveTextContent('Pesata registrata C0051')
+    expect(within(screen.getByTestId('audit-row-10')).queryByTestId('audit-event-type')).toBeNull()
     expect(within(screen.getByTestId('audit-row-13')).queryByTestId('audit-event-type')).toBeNull()
     expect(screen.getByTestId('audit-row-13')).toHaveTextContent('Incasso registrato')
     expect(screen.queryByRole('columnheader', { name: /Tipo/ })).toBeNull()
