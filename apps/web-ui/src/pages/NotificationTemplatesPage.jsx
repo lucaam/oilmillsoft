@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Badge, Box, Button, Checkbox, Group, Input, NativeSelect, Text, TextInput, Textarea } from '@mantine/core'
 import { IconEye, IconPencil, IconPlus } from '@tabler/icons-react'
@@ -10,6 +10,15 @@ import { CHANNELS, LANGUAGES, PLACEHOLDERS_BY_EVENT, SMS_WARNING_LENGTH, insertP
 
 const keyOf = (template) => `${template.event}-${template.channel}-${template.language}`
 const EVENTS = Object.keys(PLACEHOLDERS_BY_EVENT)
+
+// The templates in the order of the events (oil ready first), then channel and language: the
+// table pages them, and the ones used every day come first.
+const rank = (template) => [EVENTS.indexOf(template.event), CHANNELS.indexOf(template.channel), LANGUAGES.indexOf(template.language)]
+  .map((index) => (index < 0 ? 99 : index))
+function byKind(a, b) {
+  const [x, y] = [rank(a), rank(b)]
+  return x[0] - y[0] || x[1] - y[1] || x[2] - y[2]
+}
 
 // The event, channel and language combinations without a template yet, in the lists' order.
 function missingTemplates(templates) {
@@ -46,6 +55,7 @@ export default function NotificationTemplatesPage({ user }) {
   useEffect(() => { load() }, [load])
 
   const missing = missingTemplates(templates)
+  const ordered = useMemo(() => [...templates].sort(byKind), [templates])
   const canCreate = can(user, 'notice_templates.write')
   const titleOf = (template) => [
     t(`notices.event.${template.event}`, { defaultValue: template.event }),
@@ -91,7 +101,7 @@ export default function NotificationTemplatesPage({ user }) {
       {!(error && templates.length === 0) && (
         <Box data-test-subj="notice-templates-table">
           <DataTable
-            items={templates}
+            items={ordered}
             columns={columns}
             loading={loading}
             searchable={false}

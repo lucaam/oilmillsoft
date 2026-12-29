@@ -43,6 +43,20 @@ describe('NotificationTemplatesPage', () => {
     expect(email).toHaveTextContent('Spento')
   })
 
+  it('lists the templates by event (oil ready first), then channel and language, whatever the order of the API', async () => {
+    const booking = { ...EMAIL, id: 7, event: 'booking_cancelled', channel: 'email', language: 'it', subject: 'Annullata', body: 'Prenotazione annullata' }
+    const reminder = { ...SMS, id: 8, event: 'payment_reminder', channel: 'sms', language: 'it', body: 'Da saldare' }
+    answers['GET /notification-templates/'] = () => json([booking, reminder, SMS, EMAIL])
+    renderPage()
+    await screen.findByTestId('notice-template-row-oil_ready-sms-it')
+    expect(screen.getAllByTestId(/^notice-template-row-/).map((row) => row.getAttribute('data-test-subj'))).toEqual([
+      'notice-template-row-oil_ready-email-en',
+      'notice-template-row-oil_ready-sms-it',
+      'notice-template-row-payment_reminder-sms-it',
+      'notice-template-row-booking_cancelled-email-it',
+    ])
+  })
+
   it('saves the subject, the text and the state, then shows the saved text in its row', async () => {
     answers['PATCH /notification-templates/3/'] = (body) => json({ ...EMAIL, ...body, updated_at: '2026-11-14T10:00:00Z' })
     renderPage()
