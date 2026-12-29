@@ -5,8 +5,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import undoStore from '../../lib/undoStore'
 import { writeTouchMode } from '../../hooks/useLayoutMode'
 import { PUSH_PROMPT_DELAY_MS } from '../../features/pwa/PushPrompt'
-import { ENABLED, pushBrowser, server } from '../../features/pwa/__tests__/pushBrowser'
+import { ENABLED, IPHONE, pushBrowser, server } from '../../features/pwa/__tests__/pushBrowser'
 import { registerPwa, resetUpdateForTests } from '../../pwa/register'
+import { resetInstallForTests } from '../../pwa/install'
 
 vi.mock('../../notifications/NotificationProvider', () => ({
   useNotificationContext: () => ({ addToast: vi.fn() }),
@@ -43,6 +44,7 @@ function renderAt(path, user, onLogout = vi.fn()) {
 }
 
 afterEach(() => {
+  resetInstallForTests()
   window.localStorage.clear()
   setWidth(initialWidth)
   act(() => undoStore.clearLastAction())
@@ -89,6 +91,26 @@ describe('FullscreenLayout', () => {
     renderAt('/tablet_customers', { role: 'tablet' })
     expect(screen.getByTestId('undo-button')).toBeEnabled()
     expect(screen.getByTestId('undo-button')).toHaveTextContent('Annulla: Riporta la partita #3 a «In coda»')
+  })
+
+  it('offers "Installa app" in the key pad on an iPhone, with the Home Screen instructions', () => {
+    setWidth(1440)
+    vi.stubGlobal('navigator', { userAgent: IPHONE, platform: 'iPhone', maxTouchPoints: 5, language: 'it' })
+    renderAt('/tablet_customers', { role: 'forklift' })
+    fireEvent.click(screen.getByTestId('fullscreen-nav-menu'))
+    const install = within(screen.getByTestId('fullscreen-nav-keypad')).getByTestId('fullscreen-install')
+    expect(install).toHaveTextContent('Installa app')
+    fireEvent.click(install)
+    expect(screen.queryByTestId('fullscreen-nav-keypad')).not.toBeInTheDocument() // the menu closed
+    expect(screen.getByTestId('pwa-install-ios')).toHaveTextContent('Aggiungi alla schermata Home')
+  })
+
+  it('has no "Installa app" in the key pad where the browser cannot install', () => {
+    setWidth(1440)
+    renderAt('/tablet_customers', { role: 'forklift' })
+    fireEvent.click(screen.getByTestId('fullscreen-nav-menu'))
+    expect(within(screen.getByTestId('fullscreen-nav-keypad')).getByTestId('fullscreen-nav-weighings')).toBeInTheDocument()
+    expect(screen.queryByTestId('fullscreen-install')).not.toBeInTheDocument()
   })
 
   it('below 992 px moves back, home and logout into the key pad', () => {

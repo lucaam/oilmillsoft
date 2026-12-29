@@ -4,19 +4,28 @@ import { Anchor, Group, List, Modal } from '@mantine/core'
 import { IconDownload } from '@tabler/icons-react'
 import { getInstallState, promptInstall, setIosHelpOpen, subscribeInstall } from '../../pwa/install'
 
-// "Installa app" in the user menu: the browser's dialog, or on iOS the Home Screen instructions.
-// Hidden once installed and where the browser cannot install. `onSelect` closes the menu.
-export default function InstallMenuItem({ onSelect }) {
-  const { t } = useTranslation()
+// Installing on this device: the browser's dialog, or on iOS the Home Screen instructions
+// (InstallHelpModal). null once installed and where the browser cannot install.
+export function useInstallAction() {
   const { mode } = useSyncExternalStore(subscribeInstall, getInstallState)
   if (!mode) return null
-  const install = () => {
-    onSelect?.()
+  return () => {
     if (mode === 'ios') setIosHelpOpen(true)
     else promptInstall().catch((error) => console.warn('[pwa] install prompt failed', error))
   }
+}
+
+// "Installa app" in the user menu. `onSelect` closes the menu.
+export default function InstallMenuItem({ onSelect }) {
+  const { t } = useTranslation()
+  const install = useInstallAction()
+  if (!install) return null
+  const select = () => {
+    onSelect?.()
+    install()
+  }
   return (
-    <Anchor component="button" type="button" size="sm" ta="left" onClick={install} data-test-subj="pwa-install">
+    <Anchor component="button" type="button" size="sm" ta="left" onClick={select} data-test-subj="pwa-install">
       <Group gap={6} wrap="nowrap"><IconDownload size={16} />{t('pwa.install.action')}</Group>
     </Anchor>
   )
