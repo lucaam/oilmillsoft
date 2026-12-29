@@ -132,7 +132,7 @@ test.describe('Shell and Admin Flows', () => {
       const refused = page.waitForResponse((response) => response.url().includes('/api/v1/weighing-settings/') && response.request().method() === 'PATCH')
       await save.click()
       expect((await refused).status()).toBe(500)
-      await expect(page.locator('.euiCallOut--danger')).toContainText('HTTP 500')
+      await expect(page.locator('[data-test-subj="settings-weighing-error"]')).toContainText('HTTP 500')
       await expect(undoButton).toBeDisabled()
       await page.unroute('**/api/v1/weighing-settings/')
     })
