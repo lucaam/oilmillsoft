@@ -278,7 +278,7 @@
       "invoice_requested_after_sale": "Fattura chiesta dopo la vendita (art. 22 DPR 633/72): verifica con il commercialista.",
       "invoice_double_count_unverified": "Fattura e documento commerciale della stessa vendita: come non contare due volte i corrispettivi è da verificare.",
       "sale_category_pending": "Il lotto {{lot_code}} è in attesa di classificazione.",
-      "cash_split_suspect": "Contanti dello stesso cliente nei {{window_days}} giorni prima e dopo oggi vicini alla soglia ({{total}}): conferma con una nota.",
+      "cash_split_suspect": "I contanti dello stesso cliente nei {{window_days}} giorni prima e dopo oggi raggiungono la soglia ({{total}} su {{limit}}): conferma con una nota.",
       "byproduct_unverified": "Il sottoprodotto non è verificato come tale (art. 184-bis)."
     }
   }

@@ -22,7 +22,11 @@ const FIELD_ERRORS = Object.freeze(['issued_on', 'customer_id'])
 const isSale = (row) => !row?.rt_document_kind || row.rt_document_kind === 'sale'
 // the document of a counter sale: its void and its return are the counter's (409 use_source_action)
 const isCounterSale = (row) => row?.retail_sales_count > 0
-const COUNTER_SALES_PATH = '/retail?tab=sales'
+// the counter's sales of a document's day: the sale's own, else the document's
+const counterSalesPath = (row) => {
+  const day = row?.sold_on ?? row?.issued_on
+  return day ? `/retail?tab=sales&date=${day}` : '/retail?tab=sales'
+}
 
 // the server already searched: Select must not filter the options again on their label
 const KEEP_ALL = ({ options }) => options
@@ -204,6 +208,10 @@ export default function RtDocumentFlyout({ user, onClose, onSaved }) {
   }
   const setRow = (key, field, value) => setRows((previous) => previous.map((row) => (row.key === key ? { ...row, [field]: value } : row)))
   const kinds = canVoid ? RT_KINDS : ['sale']
+  // the counter sales among the originals offered: their day when they share one
+  const counterRows = originalOptions.filter((option) => option.disabled).map((option) => originalRows[option.value])
+  const counterDays = new Set(counterRows.map((row) => row?.sold_on ?? row?.issued_on))
+  const counterHintPath = counterSalesPath(counterDays.size === 1 ? counterRows[0] : null)
 
   return (
     <FormDrawer
@@ -257,7 +265,7 @@ export default function RtDocumentFlyout({ user, onClose, onSaved }) {
       {!sale && originalOptions.some((option) => option.disabled) && (
         <Text size="xs" c="dimmed" data-test-subj="einvoice-rt-counter-hint">
           {t('einvoicing.rt.counter_hint')}{' '}
-          <Anchor component={Link} to={COUNTER_SALES_PATH} size="xs" data-test-subj="einvoice-rt-counter-open">{t('einvoicing.rt.counter_open')}</Anchor>
+          <Anchor component={Link} to={counterHintPath} size="xs" data-test-subj="einvoice-rt-counter-open">{t('einvoicing.rt.counter_open')}</Anchor>
         </Text>
       )}
       <Group gap="md" align="flex-start" wrap="wrap">
@@ -335,7 +343,7 @@ export default function RtDocumentFlyout({ user, onClose, onSaved }) {
         data-test-subj="einvoice-rt-notes" />
       <ErrorAlert error={error} data-test-subj="einvoice-rt-error">
         {counterRefusal && (
-          <Anchor component={Link} to={COUNTER_SALES_PATH} size="sm" data-test-subj="einvoice-rt-error-counter-open">{t('einvoicing.rt.counter_open')}</Anchor>
+          <Anchor component={Link} to={counterSalesPath(originalRow)} size="sm" data-test-subj="einvoice-rt-error-counter-open">{t('einvoicing.rt.counter_open')}</Anchor>
         )}
       </ErrorAlert>
     </FormDrawer>

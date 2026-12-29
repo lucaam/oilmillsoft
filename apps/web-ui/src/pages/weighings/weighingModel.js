@@ -78,6 +78,11 @@ export function permissionsFor(user) {
   }
 }
 
+// where the saved price comes from: 'manual' (typed) or 'auto' (the customer's list); null without one
+export const priceSourceOf = (weighing) => (weighing.applied_price_per_kg == null || !['manual', 'auto'].includes(weighing.price_source)
+  ? null
+  : weighing.price_source)
+
 // prices and deletions: the office; on a validated (billed) weighing, administrators only
 export const canEditPrice = (perms, weighing) => perms.price && !weighing.provisional && (!weighing.is_validated || perms.editValidated)
 export const canDelete = (perms, weighing) => perms.price && !weighing.provisional && !isLocked(weighing) && (!weighing.is_validated || perms.editValidated)

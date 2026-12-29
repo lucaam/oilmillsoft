@@ -81,6 +81,10 @@
     "manual_price_kept_title": "Prezzo scritto a mano mantenuto",
     "manual_price_kept": "La pesata {{id}} resta a {{manual}}, il listino del cliente dice {{list}}: correggi il prezzo dal dettaglio se serve.",
     "customer_document_title": "DDT del cliente",
-    "customer_document": "{{number}} del {{date}}"
+    "customer_document": "{{number}} del {{date}}",
+    "enqueue_offline": "Senza rete la partita la decide il server secondo le Impostazioni.",
+    "enqueue_rule": "Secondo le Impostazioni",
+    "price_source_auto": "Dal listino del cliente",
+    "price_source_manual": "Scritto a mano"
   }
 }

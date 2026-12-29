@@ -1295,8 +1295,8 @@ describe('the commercial document of the RT', () => {
     expect(await within(rt).findByText('Il documento originale è di un altro cliente: scegli il suo cliente o lascia vuoto il campo.')).toBeInTheDocument()
   })
 
-  it('never offers a counter sale\'s document as an original, and points to the counter', async () => {
-    const counter = { ...SALE_DOCUMENT, id: 72, number: '0012-0036', retail_sales_count: 1 }
+  it('never offers a counter sale\'s document as an original, and points to the counter on the sale\'s day', async () => {
+    const counter = { ...SALE_DOCUMENT, id: 72, number: '0012-0036', retail_sales_count: 1, issued_on: '2026-11-19', sold_on: '2026-11-18' }
     server([[/^GET \/fiscal-documents\/\?/, { count: 2, results: [SALE_DOCUMENT, counter] }]])
     wrap(<RtDocumentFlyout user={admin} onClose={vi.fn()} />)
     const rt = await screen.findByTestId('einvoice-rt')
@@ -1308,7 +1308,7 @@ describe('the commercial document of the RT', () => {
     expect(screen.getByRole('option', { name: /0012-0034/ })).not.toHaveAttribute('data-combobox-disabled')
     expect(within(rt).getByTestId('einvoice-rt-counter-hint')).toHaveTextContent('Le vendite al banco si annullano e si rendono dal Banco.')
     fireEvent.click(within(rt).getByTestId('einvoice-rt-counter-open'))
-    expect(screen.getByTestId('location')).toHaveTextContent('/retail?tab=sales')
+    expect(screen.getByTestId('location')).toHaveTextContent(/^\/retail\?tab=sales&date=2026-11-18$/)
   })
 
   it('tells the counter\'s action when the server refuses the original of a counter sale', async () => {
@@ -1326,8 +1326,9 @@ describe('the commercial document of the RT', () => {
     await waitFor(() => expect(writes).toHaveLength(1))
     const error = await within(rt).findByTestId('einvoice-rt-error')
     expect(error).toHaveTextContent('Il documento è della vendita al banco n. 21: annulla la vendita dal Banco, che registra anche il documento di annullo.')
+    // a document row without the sale's day: the document's own
     fireEvent.click(within(error).getByTestId('einvoice-rt-error-counter-open'))
-    expect(screen.getByTestId('location')).toHaveTextContent('/retail?tab=sales')
+    expect(screen.getByTestId('location')).toHaveTextContent(/^\/retail\?tab=sales&date=2026-11-20$/)
   })
 })
 

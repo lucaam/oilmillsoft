@@ -300,7 +300,7 @@
       "units": "Packages",
       "units_help": "Empty: all those of the format in the lot.",
       "spare": "Spare",
-      "best_before_style": "Best before",
+      "best_before_style": "Best-before format",
       "style_day": "by dd/mm/yyyy",
       "style_month": "by end mm/yyyy",
       "preview": "Preview",
@@ -333,7 +333,7 @@
       "tmc_failed": "The lot's data was not saved.",
       "tmc_load_failed": "The lot's data was not loaded.",
       "lot_data_title": "Data of lot {{lot}}",
-      "best_before": "Best before",
+      "best_before": "Lot best-before date",
       "best_before_help": "Changes until the lot's first print."
     },
     "policy": {

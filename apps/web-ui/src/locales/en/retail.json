@@ -278,7 +278,7 @@
       "invoice_requested_after_sale": "Invoice asked after the sale (art. 22 DPR 633/72): check with the accountant.",
       "invoice_double_count_unverified": "Invoice and commercial document of the same sale: how not to count the fees twice is to be verified.",
       "sale_category_pending": "Lot {{lot_code}} is awaiting classification.",
-      "cash_split_suspect": "Cash of the same customer within {{window_days}} days before and after today close to the limit ({{total}}): confirm with a note.",
+      "cash_split_suspect": "The cash of the same customer within {{window_days}} days before and after today reaches the limit ({{total}} of {{limit}}): confirm with a note.",
       "byproduct_unverified": "The by-product is not verified as such (art. 184-bis)."
     }
   }

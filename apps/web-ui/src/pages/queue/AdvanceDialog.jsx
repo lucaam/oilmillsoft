@@ -6,6 +6,7 @@ import { ErrorAlert, Notice } from '../../ui'
 import { errorCodeMessage } from '../../lib/api'
 import { warningText } from '../../features/stock/stockFormat'
 import OilQuantityField from '../../features/oil/OilQuantityField'
+import { yieldWarningText } from '../../features/oil/oilYield'
 import { readOilUnit } from '../../features/oil/oilSettings'
 import MillingDestinationField from '../../features/stock/MillingDestinationField'
 import { partitaOwnerText } from '../../features/purchases/purchasesModel'
@@ -95,7 +96,7 @@ export default function AdvanceDialog({
               <List size="sm">
                 {result.warnings.map((item, index) => (
                   <List.Item key={`${item.ticket_id}-${item.code}-${index}`} data-test-subj={`queue-advance-warning-${item.ticket_id}-${item.code}`}>
-                    {t('stock.advance.skipped_row', { ticket: label(item.ticket_id), reason: warningText(t, item) })}
+                    {t('stock.advance.skipped_row', { ticket: label(item.ticket_id), reason: yieldWarningText(t, item) ?? warningText(t, item) })}
                   </List.Item>
                 ))}
               </List>

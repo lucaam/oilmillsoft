@@ -153,6 +153,17 @@ describe('PrintsTab: the maximum values at the TMC', () => {
     await waitFor(() => expect(within(panel).getByTestId('label-lot-tmc-save')).toBeDisabled())
   })
 
+  it("names the lot's TMC and the way the label prints it apart", async () => {
+    server([['/labels/lots/11/label-data/', LABEL_DATA], ['/labels/prints/', page([])], ['/bottling/lots/', page([LOT])],
+      ['/labels/articles/', page([ARTICLE])], ['/labels/templates/', [TEMPLATE]]])
+    wrap(<PrintsTab user={office} />)
+    await openLot()
+    const flyout = screen.getByTestId('label-print-flyout')
+    expect(await within(flyout).findByLabelText('TMC del lotto')).toBe(within(flyout).getByTestId('label-lot-best_before'))
+    expect(within(flyout).getByLabelText('Formato della TMC')).toBe(within(flyout).getByTestId('label-print-style'))
+    expect(within(flyout).queryByLabelText('TMC')).toBeNull()
+  })
+
   it('shows under the TMC the refusal of a lot already printed', async () => {
     server([[/^PATCH \/labels\/lots\/11\/label-data\/$/, [{ code: 'lot_has_prints', detail: 'x', run_id: 11, lot_code: 'L26-0012' }, 409]],
       ['/labels/lots/11/label-data/', LABEL_DATA], ['/labels/prints/', page([])], ['/bottling/lots/', page([LOT])],

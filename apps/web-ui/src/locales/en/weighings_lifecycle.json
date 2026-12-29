@@ -81,6 +81,10 @@
     "manual_price_kept_title": "Price typed by hand kept",
     "manual_price_kept": "Weighing {{id}} stays at {{manual}}, the customer's price list says {{list}}: correct the price from the detail if needed.",
     "customer_document_title": "Customer's DDT",
-    "customer_document": "{{number}} of {{date}}"
+    "customer_document": "{{number}} of {{date}}",
+    "enqueue_offline": "Without a network the server picks the batch by the settings.",
+    "enqueue_rule": "As the settings say",
+    "price_source_auto": "From the customer's price list",
+    "price_source_manual": "Typed by hand"
   }
 }

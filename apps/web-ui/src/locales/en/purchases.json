@@ -635,7 +635,7 @@
       "intake_in_partita": "The olives are in a queued partita: take them out of the partita first.",
       "intake_in_use": "The olives are already milled (B3): the intake cannot be voided.",
       "intake_paid": "The intake has payments: void the payments first.",
-      "intake_invoiced": "The intake is in a self-invoice or a supplier's document: delete the draft or reverse the self-invoice with a credit note, or void the document.",
+      "intake_invoiced": "The intake is in a self-invoice or a supplier's document: delete the draft, void the self-invoice rejected by the SdI or void the supplier's document. An issued self-invoice cannot be corrected in the program.",
       "intake_voided": "The intake is voided.",
       "intake_not_priced": "Value the intake first.",
       "intake_not_approved": "Only an intake with an approved price is paid or self-invoiced.",
