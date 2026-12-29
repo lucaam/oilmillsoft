@@ -675,6 +675,43 @@ def test_the_migration_of_the_live_event_per_exit_goes_back_and_forward():
     assert constraints() == (True, 1)
 
 
+def test_the_wet_pomace_exits_a_spreading_may_take(office, admin, django_assert_max_num_queries):
+    from oilmill.models import PomaceMovement
+
+    region("campania")
+    parcel = SpreadingParcelFactory(exclusions_checked_on=date(2026, 10, 1))
+    sent_notice(parcel, material=POMACE)
+    PomaceMovement.objects.create(kind=PomaceMovement.KIND_OPENING_BALANCE, direction=PomaceMovement.DIRECTION_IN,
+                                  kg=D("50000.00"), occurred_at=h.at(2026, 11, 1), campaign=Campaign.for_date(h.TODAY),
+                                  reason="Giacenza iniziale verificata")
+
+    def exit_(destination="own_reuse", **fields):
+        made = h.post(office, "/api/v1/pomace/exits/", {"destination": destination, "kg": "100.00", **fields})
+        assert made.status_code == 201, made.content
+        return made.json()["id"]
+
+    reuse = exit_()
+    third = exit_("spreading_third_party", counterparty_id=h.company().id)
+    exit_("pomace_plant", counterparty_id=h.company().id)
+    reversed_ = exit_()
+    assert h.post(admin, f"/api/v1/pomace/movements/{reversed_}/reverse/", {"reason": h.REASON}).status_code == 201
+    spread = exit_()
+    assert event(office, parcel, "1.000", material=POMACE, pomace_movement_id=spread).status_code == 201
+    freed = exit_()
+    voided = event(office, parcel, "1.000", material=POMACE, pomace_movement_id=freed).json()
+    assert h.post(admin, f"{EVENTS}{voided['id']}/void/", {"reason": h.REASON}).status_code == 200
+    with CaptureQueriesContext(connection) as one:
+        listed = office.get("/api/v1/pomace/movements/", {"spreadable": "1"}).json()
+    budget = len(one)  # now: the next requests reset the log the context reads
+    assert (listed["count"], [row["id"] for row in listed["results"]]) == (3, [freed, third, reuse])
+    assert office.get("/api/v1/pomace/movements/", {"spreadable": "0"}).json()["count"] == 8  # with the opening and the reversal
+    for _ in range(4):
+        exit_()
+    with django_assert_max_num_queries(budget):
+        page = office.get("/api/v1/pomace/movements/", {"spreadable": "1", "page_size": 5}).json()
+    assert (page["count"], len(page["results"]), page["next"] is not None) == (7, 5, True)
+
+
 @pytest.mark.parametrize(("path", "add"), [
     (NOTICES, lambda: SpreadingNoticeFactory(rule_set=SpreadingRuleSet.objects.get(region="national"))),
     (EVENTS, SpreadingEventFactory),

@@ -24,12 +24,12 @@ from ..models import (
     VegetationWaterMovement,
 )
 from ..permissions import STAFF, capability, policy_roles
-from ..services import pomace, vegetation_water
+from ..services import pomace, spreading, vegetation_water
 from ..services.common import iso, start_of, text, username
 from ..services.pomace import PomaceError, m3_text
 from .archive import ProtectedFileView
 from .bottling import _note_queryset, note_payload
-from .common import form_body, int_param, paginate, paginate_rows
+from .common import flag, form_body, int_param, paginate, paginate_rows
 from .spreading import urlpatterns as spreading_urlpatterns
 
 PM = PomaceMovement
@@ -151,7 +151,7 @@ class SummaryView(APIView):
 
 
 class MovementsView(APIView):
-    """GET the pomace movements, newest first."""
+    """GET the pomace movements, newest first; ``spreadable``: the exits a spreading may take."""
 
     permission_classes = [POMACE]
 
@@ -174,6 +174,8 @@ class MovementsView(APIView):
             queryset = queryset.filter(occurred_at__gte=start_of(date_from))
         if date_to:
             queryset = queryset.filter(occurred_at__lte=pomace.end_of(date_to))
+        if flag(request, "spreadable"):
+            queryset = spreading.spreadable_exits(queryset)
         return paginate(self, request, queryset, movement_payloads)
 
 

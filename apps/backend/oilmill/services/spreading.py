@@ -14,7 +14,7 @@ from decimal import ROUND_HALF_UP, Decimal
 from io import BytesIO
 
 from django.db import transaction
-from django.db.models import Q, Sum
+from django.db.models import Exists, OuterRef, Q, Sum
 from django.utils import timezone
 
 from ..models import (
@@ -898,13 +898,22 @@ def _find_notice(notice_id, parcel, material, day):
     return SpreadingNotice.objects.select_for_update().get(pk=candidate.pk)
 
 
+SPREADABLE_DESTINATIONS = (PomaceMovement.DESTINATION_OWN_REUSE, PomaceMovement.DESTINATION_SPREADING_THIRD_PARTY)
+
+
+def spreadable_exits(movements):
+    """The wet pomace exits of ``movements`` a spreading may take: to the land, not reversed, in no live event."""
+    live = SpreadingEvent.objects.filter(pomace_movement_id=OuterRef("pk"), voided_at__isnull=True)
+    return (movements.filter(kind=PomaceMovement.KIND_EXIT, destination__in=SPREADABLE_DESTINATIONS, reversed_by__isnull=True)
+            .exclude(Exists(live)))
+
+
 def _wet_pomace_exit(value):
     if value in (None, ""):
         return None
     pk = as_id(value)
     movement = PomaceMovement.objects.select_for_update().filter(pk=pk).first() if pk else None
-    if movement is None or movement.kind != PomaceMovement.KIND_EXIT or movement.destination not in (
-            PomaceMovement.DESTINATION_OWN_REUSE, PomaceMovement.DESTINATION_SPREADING_THIRD_PARTY):
+    if movement is None or movement.kind != PomaceMovement.KIND_EXIT or movement.destination not in SPREADABLE_DESTINATIONS:
         raise PomaceError(400, "invalid_pomace_movement", "L'uscita di sansa non è uno spandimento.", field="pomace_movement_id")
     if PomaceMovement.objects.filter(reverses_id=movement.pk).exists():
         raise PomaceError(409, "movement_reversed", "L'uscita di sansa è stata stornata.", movement_id=movement.pk)

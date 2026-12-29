@@ -11,7 +11,7 @@ from collections import defaultdict, deque
 from decimal import Decimal
 
 from django.db import IntegrityError, transaction
-from django.db.models import Case, DecimalField, F, Sum, Value, When
+from django.db.models import Case, DecimalField, Exists, F, OuterRef, Sum, Value, When
 from django.db.models.functions import Coalesce
 from django.utils import timezone
 
@@ -219,6 +219,11 @@ def default_container():
 
 def _live_productions(batch_id):
     return VWM.objects.filter(milling_batch_id=batch_id, kind=VWM.KIND_PRODUCTION, reversed_by__isnull=True)
+
+
+def without_production(batches):
+    """The completed millings of ``batches`` without a live production of vegetation water."""
+    return batches.filter(completed_at__isnull=False).exclude(Exists(_live_productions(OuterRef("pk"))))
 
 
 def on_milling_completed(batch, *, ticket, actor) -> list:

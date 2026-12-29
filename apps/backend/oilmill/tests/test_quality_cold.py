@@ -11,6 +11,7 @@ from datetime import timedelta
 
 import pytest
 from django.db import connection
+from django.test.utils import CaptureQueriesContext
 
 from oilmill.device_auth import issue_device_token
 from oilmill.models import (
@@ -20,13 +21,20 @@ from oilmill.models import (
     ProcessingLine,
     QueueTicket,
     TankMovement,
+    VegetationWaterMovement,
 )
 from oilmill.services import quality_cold, stock
 from oilmill.services import queue as queue_service
 from oilmill.services.quality_common import QualityError
 from oilmill.tests import quality_helpers as qh
 from oilmill.tests import sian_helpers as sh
-from oilmill.tests.factories import BottlingRunFactory, QueueTicketFactory, UserFactory, WeighingFactory
+from oilmill.tests.factories import (
+    BottlingRunFactory,
+    QueueTicketFactory,
+    UserFactory,
+    VegetationWaterMovementFactory,
+    WeighingFactory,
+)
 
 D = qh.D
 R = MillingTemperatureReading
@@ -349,6 +357,36 @@ def test_the_milling_api_explains_the_eligibility(client):
     evaluated = sh.post(office, f"/api/v1/quality/millings/{batch.id}/evaluate/")
     assert (evaluated.json()["cold_status"], evaluated.json()["cold_reasons"]) == ("not_eligible", ["declaration_missing"])
     assert sh.login(client, "viewer").get(f"/api/v1/quality/millings/{batch.id}/").status_code == 403
+
+
+def _completed(water=None):
+    """A milling completed an hour ago; ``water``: ``"live"`` with its production of vegetation water,
+    ``"reversed"`` with its production reversed."""
+    _ticket, batch = milling()
+    MillingBatch.objects.filter(pk=batch.pk).update(completed_at=sh.NOW - timedelta(hours=1))
+    if water is not None:
+        production = VegetationWaterMovementFactory(milling_batch=batch, ticket=batch.ticket)
+        if water == "reversed":
+            VegetationWaterMovementFactory(kind=VegetationWaterMovement.KIND_REVERSAL, direction=VegetationWaterMovement.DIRECTION_OUT,
+                                           container=production.container, reverses=production)
+    return batch
+
+
+def test_the_millings_completed_without_their_vegetation_water(client, django_assert_max_num_queries):
+    milling()  # running: its water comes at the completion
+    _completed("live")
+    reversed_ = _completed("reversed")
+    missing = _completed()
+    office = sh.login(client, "office")
+    listed = office.get("/api/v1/quality/millings/", {"without_water_production": "1"}).json()
+    assert (listed["count"], [item["batch_id"] for item in listed["results"]]) == (2, [missing.id, reversed_.id])
+    with CaptureQueriesContext(connection) as unfiltered:
+        everything = office.get("/api/v1/quality/millings/", {"without_water_production": "0", "page_size": 2}).json()
+    assert (everything["count"], [item["batch_id"] for item in everything["results"]]) == (4, [missing.id, reversed_.id])
+    # the same two millings: the filter is one more condition of the same query
+    with django_assert_max_num_queries(len(unfiltered)):
+        page = office.get("/api/v1/quality/millings/", {"without_water_production": "1", "page_size": 2}).json()
+    assert (page["count"], len(page["results"]), page["next"]) == (2, 2, None)
 
 
 # --- propagation in the tanks (Q-15) ------------------------------------------------------------

@@ -15,10 +15,10 @@ from ..idempotency import idempotent
 from ..models import MillingBatch, OilAnalysis, OilSample, ProcessingLine, StorageTank
 from ..pagination import StandardPagination
 from ..permissions import STAFF, capability, device_required
-from ..services import quality, quality_cold, quality_tanks
+from ..services import quality, quality_cold, quality_tanks, vegetation_water
 from ..services.quality_common import QualityError, parse_day
 from .archive import ProtectedFileView, no_store
-from .common import paginate, request_body
+from .common import flag, paginate, request_body
 from .policy_sections import section_view
 
 READ = capability("quality.read")
@@ -257,12 +257,15 @@ def _batch(pk):
 
 
 class MillingListView(APIView):
-    """GET (STAFF, paginated): the millings with their "a freddo" eligibility."""
+    """GET (STAFF, paginated): the millings with their "a freddo" eligibility; ``without_water_production``:
+    the completed ones without their vegetation water."""
 
     permission_classes = [READ]
 
     def get(self, request):
         queryset = quality_cold.millings(request.query_params)
+        if flag(request, "without_water_production"):
+            queryset = vegetation_water.without_production(queryset)
         policy = quality_cold.AdminPolicy.get_current()
         return paginate(self, request, queryset, lambda page: [quality_cold.batch_body(batch, policy=policy) for batch in page])
 
