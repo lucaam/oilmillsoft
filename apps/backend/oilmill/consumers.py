@@ -1,4 +1,4 @@
-"""Realtime channels (/ws/customers/, /ws/operations/, /ws/staff/).
+"""Realtime channels (/ws/operations/, /ws/staff/).
 
 Events carry ids and non-personal fields only: clients refetch the details through the
 API, which applies the usual role checks. Connections are accepted and then immediately
@@ -16,7 +16,7 @@ import json
 from channels.db import database_sync_to_async
 from channels.generic.websocket import AsyncWebsocketConsumer
 
-from .permissions import ALL_ROLES, CUSTOMER_READERS, STAFF, user_role
+from .permissions import ALL_ROLES, STAFF, user_role
 
 CLOSE_RECONNECT = 4000
 CLOSE_UNAUTHENTICATED = 4401
@@ -79,11 +79,6 @@ class RealtimeConsumer(AsyncWebsocketConsumer):
         await self.close(code=event.get("code", CLOSE_UNAUTHENTICATED))
 
 
-class CustomerEventsConsumer(RealtimeConsumer):
-    group_name = "customers"
-    allowed_roles = CUSTOMER_READERS
-
-
 class OperationsEventsConsumer(RealtimeConsumer):
     group_name = "operations"
     allowed_roles = ALL_ROLES
@@ -91,7 +86,7 @@ class OperationsEventsConsumer(RealtimeConsumer):
 
 class StaffEventsConsumer(RealtimeConsumer):
     """The office's own events (``services.staff_alerts.publish``): only superuser, admin and office
-    join the group ``staff``. Ids, states and counts only, never names or amounts."""
+    join the group ``staff`` (4403 for the others). Ids, states and counts only, never names or amounts."""
 
     group_name = "staff"
     allowed_roles = STAFF

@@ -43,7 +43,6 @@ from oilmill.views import (
     public_link_qr,
     public_link_unlock,
     public_queue,
-    push_subscription,
     send_customer_notification,
     todays_customer_charges,
 )
@@ -83,7 +82,7 @@ urlpatterns = [
     path("api/v1/auth/oidc/pending-link/", oidc_pending_link, name="oidc-pending-link"),
     path("api/v1/auth/oidc/confirm-link/", oidc_confirm_link, name="oidc-confirm-link"),
     path("api/v1/auth/oidc/reject-link/", oidc_reject_link, name="oidc-reject-link"),
-    path("api/v1/notifications/push/", push_subscription, name="push-subscription"),
+    path("api/v1/", include("oilmill.views.push")),
     path("api/v1/notifications/customer/", send_customer_notification, name="send-customer-notification"),
     path("api/v1/me/", current_user, name="current-user"),
     path("api/v1/dashboard/summary/", dashboard_summary, name="dashboard-summary"),

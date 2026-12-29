@@ -82,10 +82,10 @@ def slim_event(payload) -> dict:
     return slim
 
 
-def publish_after_commit(groups, payload, push=False) -> None:
-    """Send ``payload`` to the socket ``groups`` ("operations", "customers", "staff") once the current
-    transaction commits; with ``push`` also as a web push. Only ids and states (``slim_event``);
-    a Redis or push outage is logged, never an error for the caller."""
+def publish_after_commit(groups, payload) -> None:
+    """Send ``payload`` to the socket ``groups`` ("operations", "staff") once the current
+    transaction commits. Only ids and states (``slim_event``); a Redis outage is logged, never an
+    error for the caller. Never a web push: those leave from ``signals`` and ``services.staff_alerts``."""
     groups = (groups,) if isinstance(groups, str) else tuple(groups)
     event = slim_event(payload)
 
@@ -100,12 +100,5 @@ def publish_after_commit(groups, payload, push=False) -> None:
                 async_to_sync(layer.group_send)(group, {"type": "event_message", "payload": event})
             except Exception:
                 logger.exception("Realtime publish to '%s' failed for %s", group, event.get("event"))
-        if push:
-            try:
-                from .push_notifications import queue_push_event
-
-                queue_push_event(event)  # a Celery task: a slow push service never holds the request
-            except Exception:
-                logger.exception("Web push failed for %s", event.get("event"))
 
     transaction.on_commit(_send)

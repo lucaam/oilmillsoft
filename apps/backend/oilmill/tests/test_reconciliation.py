@@ -321,7 +321,7 @@ def _personal(customer):
 
 def test_p12_audit_events_and_items_hold_ids_amounts_and_codes_only(client, monkeypatch):
     published = []
-    monkeypatch.setattr(realtime, "publish_after_commit", lambda groups, payload, push=False: published.append((groups, payload)))
+    monkeypatch.setattr(realtime, "publish_after_commit", lambda groups, payload: published.append((groups, payload)))
     office = login(client, R.ROLE_OFFICE)
     office_user = office.user  # the same client logs in as an admin below
     customer = _personal(CustomerFactory())

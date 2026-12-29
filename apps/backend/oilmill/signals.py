@@ -5,7 +5,7 @@ from channels.layers import get_channel_layer
 from django.contrib.auth import get_user_model
 from django.contrib.auth.signals import user_logged_in, user_logged_out
 from django.db import transaction
-from django.db.models.signals import post_save
+from django.db.models.signals import post_save, pre_save
 from django.dispatch import receiver
 
 from config.current_user import get_current_user
@@ -36,9 +36,10 @@ def _record_audit(payload: dict, target=None) -> None:
     record(payload["event"], payload, target=target)
 
 
-def _broadcast_after_commit(groups, payload: dict) -> None:
-    """Realtime + web push only once the data is committed. Redis/push outages are logged,
-    never turned into an API error after the row has already been saved."""
+def _broadcast_after_commit(groups, payload: dict, push_payload=None) -> None:
+    """``payload`` to the socket ``groups`` and ``push_payload`` to the web push
+    (``push_notifications`` decides whether it is pushed), once the data is committed. A Redis or
+    broker outage is logged, never an API error after the row was saved."""
 
     def _send():
         for group in groups:
@@ -46,20 +47,20 @@ def _broadcast_after_commit(groups, payload: dict) -> None:
                 _publish(group, payload)
             except Exception:
                 logger.exception("Realtime publish to '%s' failed for %s", group, payload.get("event"))
-        try:
-            queue_push_event(payload)  # a Celery task: never in the request
-        except Exception:
-            logger.exception("Web push failed for %s", payload.get("event"))
+        if push_payload is not None:
+            try:
+                queue_push_event(push_payload)  # a Celery task: never in the request
+            except Exception:
+                logger.exception("Web push failed for %s", payload.get("event"))
 
     transaction.on_commit(_send)
 
 
 @receiver(post_save, sender=Customer)
 def broadcast_customer_created(sender, instance: Customer, created: bool, **kwargs):
-    # No personal data: this payload goes to every connected client and to push services.
-    # Clients refetch the customer through the API (role-checked). Broadcast only: the audit
-    # is written where the customer is created or edited, with the actor passed explicitly
-    # (services.customers, the admin), once per change.
+    """``customer.created``/``customer.updated`` on the socket, never as a push. No personal
+    data: the clients refetch the customer through the API. The audit is written where the
+    customer is changed, with its actor (services.customers, the admin)."""
     payload = {
         "event": "customer.created" if created else "customer.updated",
         "id": instance.id,
@@ -71,7 +72,7 @@ def broadcast_customer_created(sender, instance: Customer, created: bool, **kwar
     if user and getattr(user, "is_authenticated", False):
         payload["actor_id"] = user.id
 
-    _broadcast_after_commit(("customers", "operations"), payload)
+    _broadcast_after_commit(("operations",), payload)
 
 
 @receiver(post_save, sender=Weighing)
@@ -90,15 +91,31 @@ def broadcast_weighing_event(sender, instance: Weighing, created: bool, **kwargs
         payload["actor_id"] = user.id
 
     _record_audit(payload, target=instance)
-    _broadcast_after_commit(("operations",), payload)
+    _broadcast_after_commit(("operations",), payload, push_payload=payload)
+
+
+@receiver(pre_save, sender=QueueTicket)
+def remember_the_stored_status(sender, instance: QueueTicket, update_fields=None, **kwargs):
+    """The status of the row in the database right before this save, for ``broadcast_queue_event``:
+    None for a new partita or a save that leaves the status out. Read here, not kept from the
+    load, so a refreshed, stale or hand-built instance compares with what the row really had."""
+    instance._stored_status = None
+    if instance._state.adding:
+        return
+    if update_fields is not None and "status" not in update_fields:
+        return
+    instance._stored_status = QueueTicket.objects.filter(pk=instance.pk).values_list("status", flat=True).first()
 
 
 @receiver(post_save, sender=QueueTicket)
 def broadcast_queue_event(sender, instance: QueueTicket, created: bool, **kwargs):
+    """``queue.created``/``queue.updated`` on the socket at every save; the push gets the status
+    stored before the save too (``previous_status``), so only a partita born queued or a real
+    change of state is pushed."""
     payload = {
         "event": "queue.created" if created else "queue.updated",
         "id": instance.id,
-        # wave H (H0-1): an own partita has no customer
+        # an own partita has no customer
         "customer_number": instance.customer.customer_number if instance.customer_id is not None else None,
         "queue_number": instance.queue_number,
         "status": instance.status,
@@ -109,7 +126,8 @@ def broadcast_queue_event(sender, instance: QueueTicket, created: bool, **kwargs
         payload["actor_id"] = user.id
 
     _record_audit(payload, target=instance)
-    _broadcast_after_commit(("operations",), payload)
+    previous_status = getattr(instance, "_stored_status", None)
+    _broadcast_after_commit(("operations",), payload, push_payload={**payload, "previous_status": previous_status})
 
 
 @receiver(post_save, sender=User)

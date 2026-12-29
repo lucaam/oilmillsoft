@@ -1,4 +1,3 @@
-import os
 from datetime import date, timedelta
 from io import BytesIO
 
@@ -15,7 +14,6 @@ from rest_framework.response import Response
 from ..models import (
     AppConfiguration,
     PublicLink,
-    PushSubscription,
     QueueTicket,
 )
 from ..notification_prefs import types_for
@@ -148,30 +146,6 @@ def public_queue(request):
             "carousel_seconds": int(getattr(app_config, "public_queue_carousel_seconds", 15) or 15),
         },
     })
-
-
-@api_view(["GET", "POST", "DELETE"])
-@permission_classes([permissions.IsAuthenticated])
-def push_subscription(request):
-    if request.method == "GET":
-        return Response({"public_key": os.getenv("OILMILL_VAPID_PUBLIC_KEY", "")})
-
-    if request.method == "DELETE":
-        endpoint = request.data.get("endpoint")
-        if endpoint:
-            PushSubscription.objects.filter(user=request.user, endpoint=endpoint).delete()
-        return Response(status=status.HTTP_204_NO_CONTENT)
-
-    subscription = request.data.get("subscription") or request.data
-    endpoint = subscription.get("endpoint")
-    keys = subscription.get("keys") or {}
-    if not endpoint or not keys.get("p256dh") or not keys.get("auth"):
-        return Response({"detail": "Subscription push non valida."}, status=status.HTTP_400_BAD_REQUEST)
-    PushSubscription.objects.update_or_create(
-        endpoint=endpoint,
-        defaults={"user": request.user, "p256dh": keys["p256dh"], "auth": keys["auth"]},
-    )
-    return Response({"subscribed": True})
 
 
 # "Oil ready" email and SMS to the customer of a completed partita (F8): from the templates,

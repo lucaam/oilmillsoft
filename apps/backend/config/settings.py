@@ -173,6 +173,14 @@ if env_bool("OILMILL_SECURE_PROXY_SSL_HEADER", False):
 # Empty = derive it from the request.
 PUBLIC_BASE_URL = os.getenv("OILMILL_PUBLIC_BASE_URL", "").rstrip("/")
 
+# Web push: the push services the server may contact (oilmill.push_notifications.check_subscription).
+# An entry is a host, or "*.domain" for its subdomains.
+PUSH_ALLOWED_HOSTS = env_list(
+    "OILMILL_PUSH_ALLOWED_HOSTS",
+    "fcm.googleapis.com,updates.push.services.mozilla.com,*.push.services.mozilla.com,"
+    "web.push.apple.com,*.push.apple.com,*.notify.windows.com",
+)
+
 SESSION_COOKIE_SECURE = env_bool("OILMILL_SECURE_COOKIES", False)
 CSRF_COOKIE_SECURE = SESSION_COOKIE_SECURE
 SECURE_HSTS_SECONDS = int(os.getenv("OILMILL_HSTS_SECONDS", "0"))
@@ -337,6 +345,9 @@ REST_FRAMEWORK = {
         # wave H (WH-B): the public booking per client IP, requests and resends, and reads
         "public_booking": os.getenv("OILMILL_THROTTLE_PUBLIC_BOOKING", "10/hour"),
         "public_booking_read": os.getenv("OILMILL_THROTTLE_PUBLIC_BOOKING_READ", "120/min"),
+        # the push subscriptions and the test push per user (oilmill.throttling)
+        "push_subscribe": os.getenv("OILMILL_THROTTLE_PUSH_SUBSCRIBE", "30/hour"),
+        "push_test": os.getenv("OILMILL_THROTTLE_PUSH_TEST", "6/min"),
     },
     # Trusted reverse proxies in front of Django (nginx, Vite) that append to X-Forwarded-For.
     # 0 = use REMOTE_ADDR only: a client-supplied X-Forwarded-For must never pick its own

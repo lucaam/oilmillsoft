@@ -116,6 +116,9 @@ CAPABILITIES = {
     "labels.policy": ADMINS,
     "retail.policy": ADMINS,
     "plant.policy": ADMINS,
+    # web push on this device (subscription, test push), and the roles push_notifications sends to:
+    # never the viewer
+    "notifications.push": STAFF + (TABLET, FORKLIFT),
 }
 # The roles that may also use the safe methods of a capability (``read`` of ``capability``): part of
 # its definition, so the views and capabilities.js agree.
@@ -137,6 +140,20 @@ def capability(name, *, read=()):
     permission.__name__ = f"Capability_{name.replace('.', '_')}"
     permission.capability = name
     return permission
+
+
+class PushRoles(RolePermission):
+    """Web push: subscribing and the test push need ``notifications.push``. Every role may read
+    whether push is on (GET) and remove its own subscriptions (DELETE): a viewer learns that it
+    receives none and can drop a row it subscribed before."""
+
+    roles = CAPABILITIES["notifications.push"]
+    read_roles = (VIEWER,)
+
+    def has_permission(self, request, view):
+        if request.method == "DELETE":
+            return user_role(request.user) is not None
+        return super().has_permission(request, view)
 
 
 def has_capability(user, name) -> bool:

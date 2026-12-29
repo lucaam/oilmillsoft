@@ -12,7 +12,7 @@ import unicodedata
 from django.conf import settings
 from django.core.cache import cache
 from rest_framework.permissions import SAFE_METHODS
-from rest_framework.throttling import SimpleRateThrottle
+from rest_framework.throttling import SimpleRateThrottle, UserRateThrottle
 
 logger = logging.getLogger(__name__)
 LOGIN_FAILURE_WINDOW_SECONDS = 15 * 60
@@ -65,6 +65,20 @@ class SSORateThrottle(ClientIPRateThrottle):
     writes the audit, so it must not be callable in a loop."""
 
     scope = "sso"
+
+
+class PushSubscribeRateThrottle(UserRateThrottle):
+    """The push subscriptions per user (``OILMILL_THROTTLE_PUSH_SUBSCRIBE``, 30 an hour): each one
+    is a row and, beyond the cap, replaces another device of the user."""
+
+    scope = "push_subscribe"
+
+
+class PushTestRateThrottle(UserRateThrottle):
+    """The test push per user (``OILMILL_THROTTLE_PUSH_TEST``, 6 a minute): it contacts the push
+    services from the request."""
+
+    scope = "push_test"
 
 
 def normalize_username(username: str) -> str:

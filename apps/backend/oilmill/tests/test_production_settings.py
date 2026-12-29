@@ -135,17 +135,13 @@ def test_forwarded_host_is_used_behind_the_proxy(settings):
 
 
 def test_push_payload_contains_no_personal_data(monkeypatch):
-    sent = []
-    monkeypatch.setenv("OILMILL_VAPID_PRIVATE_KEY", "test-key")
-    import pywebpush
-
-    monkeypatch.setattr(pywebpush, "webpush", lambda **kwargs: sent.append(kwargs["data"]))
-    from oilmill.models import PushSubscription
     from oilmill.push_notifications import send_push_event
+    from oilmill.tests import push_helpers
 
-    PushSubscription.objects.create(user=UserFactory(), endpoint="https://push.example.com/x", p256dh="k", auth="a")
-    send_push_event({"event": "customer.created", "id": 7, "full_name": "Mario Rossi", "tax_code": "RSSMRA80A01H501U", "customer_number": "C0001"})
+    service = push_helpers.install(monkeypatch)
+    push_helpers.subscribed("tablet", UserProfile.ROLE_TABLET, ["weighing.created"])
+    send_push_event({"event": "weighing.created", "id": 7, "full_name": "Mario Rossi", "tax_code": "RSSMRA80A01H501U", "customer_number": "C0001"})
 
-    assert len(sent) == 1
-    assert "Mario Rossi" not in sent[0] and "RSSMRA80A01H501U" not in sent[0]
-    assert json.loads(sent[0])["data"] == {"event": "customer.created", "id": 7}
+    [(_endpoint, message)] = service.sent
+    assert "Mario Rossi" not in json.dumps(message) and "RSSMRA80A01H501U" not in json.dumps(message)
+    assert message["data"] == {"event": "weighing.created", "id": 7, "weighing_id": 7}

@@ -274,7 +274,7 @@ def test_p14_the_staff_events_carry_ids_only(monkeypatch, django_capture_on_comm
     sent = []
     from oilmill import realtime
 
-    monkeypatch.setattr(realtime, "publish_after_commit", lambda group, payload, push=False: sent.append((group, payload)))
+    monkeypatch.setattr(realtime, "publish_after_commit", lambda group, payload: sent.append((group, payload)))
     with django_capture_on_commit_callbacks(execute=True):
         complete()
     events = [payload for group, payload in sent if group == "staff" and payload.get("event") == "sian.updated"]
