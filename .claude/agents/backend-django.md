@@ -37,7 +37,7 @@ Prima di scrivere il test, nomina il cambio di produzione che lo farebbe fallire
   - **Ordine dei lock** di `docs/specs/amministrazione-sian-pacchetti.md` §1.4: cliente `FOR NO KEY UPDATE` per primo (`credits.lock_customer`), poi registro della sansa, capienza, pesate, ticket (`of=("self",)`), batch, correzioni, addebiti, botti per id, incasso e crediti, documenti fiscali, riconciliazione, confezionamento e DDT, righe SIAN, contatori (`numbering.allocate`) per ultimi.
   - Le FK sono verificate al COMMIT: chi scrive una riga che cita una botte, una partita o un cliente blocca prima quella riga.
   - `select_for_update()` con `select_related` su una FK nullable fallisce su Postgres: usa `of=("self",)`.
-  - Un lock nuovo o un ordine cambiato richiede un test con `oilmill/tests/lock_helpers.interleave()`, marcato `@pytest.mark.django_db(transaction=True)`. Modello: `test_wave_g_lock_order.py`.
+  - Un lock nuovo o un ordine cambiato richiede un test con `oilmill/tests/lock_helpers.interleave()`, marcato `@pytest.mark.django_db(transaction=True)`. Modello: `test_lock_order_payments.py`.
 - **Quantità**: `Decimal` per kg ed euro, `quantize` esplicito (kg 3 decimali, € 2 decimali), mai float. In uscita i decimali sono stringhe.
 - **Date**: `timezone.localdate()` per "oggi" e per la campagna. Mai `timezone.now().date()`.
 - **Side effect**: broadcast su Channels e push con `realtime.publish_after_commit` (o `transaction.on_commit`) con try/except e log. I task Celery si accodano dopo il commit e ricevono id, non istanze. L'audit si scrive in un savepoint e non ingoia gli errori senza loggarli.
@@ -61,7 +61,7 @@ Prima di scrivere il test, nomina il cambio di produzione che lo farebbe fallire
 
 ## Test (obbligatori)
 - pytest-django con factory_boy, **solo su Postgres**. Helper esistenti:
-  - `adm2_helpers.login(client, role)`, `post`, `patch`, `put`;
+  - `stock_helpers.login(client, role)`, `post`, `patch`, `put`;
   - `sian_helpers.setup_time(monkeypatch)` per l'orologio;
   - gli `*_helpers.py` dell'area.
 - Le race si testano con `transaction=True` e `interleave()`, gli `on_commit` con `django_capture_on_commit_callbacks(execute=True)`.
