@@ -17,7 +17,7 @@ import MembersTab from '../MembersTab'
 import SettlementsTab from '../SettlementsTab'
 import { cooperativeWarningText } from '../cooperativeModel'
 import { LIST_SOURCES, SOURCES } from '../../einvoicing/einvoicingApi'
-import { findToast } from '../../sian/__tests__/toasts'
+import { findToast } from '../../../test/toasts'
 
 // The payment of a settlement with its Idempotency-Key and the VAT owed on the member's behalf, the invoice
 // of a payment recorded without it, the statement and the member's documents downloaded, the member's

@@ -2,7 +2,7 @@ import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { Route, Routes, useLocation } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-vi.mock('../../../notifications/NotificationProvider', () => import('./toasts'))
+vi.mock('../../../notifications/NotificationProvider', () => import('../../../test/toasts'))
 
 import i18n from '../../../i18n'
 import { ApiError, DATA_CHANGED_EVENT, describeError } from '../../../lib/api'
@@ -15,7 +15,7 @@ import { patchBody } from '../SianOperationFlyout'
 import SianSubjectCodeField from '../SianSubjectCodeField'
 import SianTankClassificationsLink from '../SianTankClassificationsLink'
 import { categoryText, parseDecimalInput, sianErrorText } from '../sianApi'
-import { clearToasts, findToast } from './toasts'
+import { clearToasts, findToast } from '../../../test/toasts'
 
 // The SIAN registry: a confirmation that must not re-run its checks on every reload of its line,
 // the classification of the oil (T10/O0, T11/O1), the

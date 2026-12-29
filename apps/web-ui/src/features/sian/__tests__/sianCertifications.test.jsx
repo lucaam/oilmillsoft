@@ -1,13 +1,13 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-vi.mock('../../../notifications/NotificationProvider', () => import('./toasts'))
+vi.mock('../../../notifications/NotificationProvider', () => import('../../../test/toasts'))
 
 import { TABS } from '../../../pages/SianRegistryPage'
 import { renderUi } from '../../../test/renderUi'
 import SianCertificationsTab from '../SianCertificationsTab'
 import { CHECK_CODES, DOCUMENT_TYPES, paths } from '../sianApi'
-import { clearToasts, findToast } from './toasts'
+import { clearToasts, findToast } from '../../../test/toasts'
 
 // The certifications of the mill's DOP/IGP oil (the C9) in the SIAN registry and the fixed check
 // `operation_in_future`.

@@ -2,7 +2,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { Route, Routes, useLocation } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-vi.mock('../../../notifications/NotificationProvider', () => import('./toasts'))
+vi.mock('../../../notifications/NotificationProvider', () => import('../../../test/toasts'))
 
 import ReconciliationPage from '../../../pages/ReconciliationPage'
 import SianCodesTab from '../SianCodesTab'
@@ -12,7 +12,7 @@ import SianSubjectCodeField from '../SianSubjectCodeField'
 import SianSubmissionsTab from '../SianSubmissionsTab'
 import { TankCapacityKgCell } from '../TankCapacityKg'
 import { renderUi } from '../../../test/renderUi'
-import { clearToasts, findToast } from './toasts'
+import { clearToasts, findToast } from '../../../test/toasts'
 
 // The SIAN deadlines of the dashboard, the `sian`
 // section of the administrative rules, the submissions with the download, the upload and the

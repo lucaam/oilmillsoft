@@ -23,7 +23,7 @@ import OwnPartiteTab from '../OwnPartiteTab'
 import PaymentsTab from '../PaymentsTab'
 import WeighingAccountPanel from '../WeighingAccountPanel'
 import { centsOf, decimalInput, isOwnPartita, partitaOwnerText } from '../purchasesModel'
-import { expectNoToast, findToast } from '../../sian/__tests__/toasts'
+import { expectNoToast, findToast } from '../../../test/toasts'
 
 // The purchases page and its tabs (contracts, intakes, own partite, oil
 // purchases, bulk sales, suppliers' documents, payments and payables), the own-account policy, the

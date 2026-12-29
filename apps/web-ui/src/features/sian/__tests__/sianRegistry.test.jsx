@@ -2,13 +2,13 @@ import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/re
 import { Route, Routes, useLocation } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-vi.mock('../../../notifications/NotificationProvider', () => import('./toasts'))
+vi.mock('../../../notifications/NotificationProvider', () => import('../../../test/toasts'))
 
 import SianRegistryPage from '../../../pages/SianRegistryPage'
 import SianPolicyPanel from '../SianPolicyPanel'
 import { DATA_CHANGED_EVENT } from '../../../lib/api'
 import { renderUi } from '../../../test/renderUi'
-import { clearToasts, findToast } from './toasts'
+import { clearToasts, findToast } from '../../../test/toasts'
 
 // The SIAN registry: the lines by tab, the
 // confirmation with the checks, the warnings to acknowledge, the deadline's reason and the four

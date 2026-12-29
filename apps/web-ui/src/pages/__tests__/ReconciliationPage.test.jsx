@@ -2,11 +2,11 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { Route, Routes, useLocation } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-vi.mock('../../notifications/NotificationProvider', () => import('../../features/sian/__tests__/toasts'))
+vi.mock('../../notifications/NotificationProvider', () => import('../../test/toasts'))
 
 import ReconciliationPage from '../ReconciliationPage'
 import { renderUi } from '../../test/renderUi'
-import { clearToasts, findToast } from '../../features/sian/__tests__/toasts'
+import { clearToasts, findToast } from '../../test/toasts'
 
 // The reconciliation: the partite with olives, oil, the SIAN column (unavailable without the
 // registry), due, paid and certified; the open items with the actions
