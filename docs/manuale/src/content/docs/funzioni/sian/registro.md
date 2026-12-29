@@ -224,7 +224,9 @@ bozza li riprende da sola.
 Dopo una correzione applicata dell'olio della molitura, le righe con l'olio della molitura (T0A,
 T0B; B3 o B2 per il conto proprio) mostrano anche l'olio misurato al completamento. Una bozza prende
 l'olio corretto; una riga già inviata tiene il suo olio, e la rettifica porta quello corretto (vedi
-[Quando il fatto cambia](#quando-il-fatto-cambia)). L'olio misurato compare in due punti:
+[Quando il fatto cambia](#quando-il-fatto-cambia)). L'olio misurato compare anche se le correzioni
+hanno poi riportato l'olio al valore misurato: in quel caso lo scostamento è 0. Compare in due
+punti:
 
 - nel dettaglio della riga, **Olio misurato** dice i kg misurati e lo scostamento dell'olio della
   riga, in kg e in percentuale;
@@ -234,7 +236,7 @@ l'olio corretto; una riga già inviata tiene il suo olio, e la rettifica porta q
   accanto a **Olio misurato**.
 
 La **Tolleranza** è una percentuale, da 0 a 100 con al massimo 2 decimali. Di default è 0: ogni
-correzione mostra il badge. La impostano gli amministratori nelle
+scostamento mostra il badge. La impostano gli amministratori nelle
 [Regole amministrative](/manuale/amministrazione/regole-amministrative/#registro-sian), scheda
 **Registro SIAN**, riquadro **Olio misurato**. Il ruolo Ufficio non apre quella pagina: legge la
 tolleranza nel suggerimento del badge.
