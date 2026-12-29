@@ -10,10 +10,8 @@ import LinkDocumentFlyout from '../features/credits/LinkDocumentFlyout'
 import PartitaDocumentFlyout from '../features/credits/PartitaDocumentFlyout'
 import VoidModal from '../features/credits/VoidModal'
 import EInvoiceLink from '../features/einvoicing/EInvoiceLink'
-import {
-  RECON_CODES, REASON_MIN, documentLabel, downloadCsv, errorText, fetchCounted, loadAccount, parseAmount, useSubmissionKeys,
-} from '../features/credits/creditsApi'
-import { apiFetch, fetchPage, onDataChanged } from '../lib/api'
+import { REASON_MIN, RECON_CODES, documentLabel, downloadCsv, errorText, loadAccount, parseAmount, useSubmissionKeys } from '../features/credits/creditsApi'
+import { apiFetch, fetchAll, fetchPage, onDataChanged } from '../lib/api'
 import { formatDate, formatEuro, formatKg } from '../lib/format'
 import OnlineOnly from '../offline/OnlineOnly'
 import { ConfirmModal, DataTable, DecimalInput, EmptyState, ErrorAlert, FormDrawer, Page, ReasonModal, StatusBadge, notify, useTabParam } from '../ui'
@@ -242,8 +240,8 @@ function LinkTargetModal({ item, kind, onClose, onDone }) {
       ? loadAccount(customerId).then((account) => account.credits.filter((credit) => credit.status !== 'cancelled').map((credit) => ({
         value: String(credit.id), label: t('reconciliation.link.credit_option', { number: credit.queue_number, amount: formatEuro(credit.amount_due) }),
       })))
-      // every page: the payments are paginated in the database (count = the real total)
-      : fetchCounted(`/payments/?customer_id=${customerId}&without_document=1`).then((rows) => rows.filter((payment) => !payment.voided_at).map((payment) => ({
+      // every page of the customer's payments
+      : fetchAll(`/payments/?customer_id=${customerId}&without_document=1`).then((rows) => rows.filter((payment) => !payment.voided_at).map((payment) => ({
         value: String(payment.id), label: t('reconciliation.link.payment_option', { date: formatDate(payment.received_on), amount: formatEuro(payment.amount) }),
       })))
     setLoadError('')

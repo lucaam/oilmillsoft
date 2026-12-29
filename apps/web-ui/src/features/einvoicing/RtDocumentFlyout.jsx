@@ -4,11 +4,11 @@ import { Link } from 'react-router-dom'
 import { ActionIcon, Anchor, Box, Button, Checkbox, Group, SegmentedControl, Select, Stack, Text, TextInput, Textarea, Title } from '@mantine/core'
 import { IconPlus, IconTrash } from '@tabler/icons-react'
 import { can } from '../../capabilities'
-import { ApiError, apiFetch } from '../../lib/api'
+import { ApiError, apiFetch, fetchAll } from '../../lib/api'
 import { formatDate, formatEuro, millToday } from '../../lib/format'
 import OnlineOnly from '../../offline/OnlineOnly'
 import { CustomerPicker, DateField, DecimalInput, ErrorAlert, FormDrawer, notify } from '../../ui'
-import { fetchCounted, loadAccount, newIdempotencyKey, parseAmount, sumAmounts } from '../credits/creditsApi'
+import { loadAccount, newIdempotencyKey, parseAmount, sumAmounts } from '../credits/creditsApi'
 import { RT_DOCUMENTS_PATH, RT_KINDS, RT_NUMBER_RE, RT_SERIAL_RE, codeText, errorText, isZeroRate, itemText, parseMoney, parseRate } from './einvoicingApi'
 
 let rowKey = 1
@@ -81,7 +81,7 @@ export default function RtDocumentFlyout({ user, onClose, onSaved }) {
     let cancelled = false
     Promise.all([
       loadAccount(customerId),
-      fetchCounted(`/payments/?customer_id=${customerId}&without_document=1`),
+      fetchAll(`/payments/?customer_id=${customerId}&without_document=1`),
     ]).then(([account, rowsPaid]) => {
       if (cancelled) return
       setCredits((account?.credits ?? []).filter((credit) => credit.status !== 'cancelled'))
