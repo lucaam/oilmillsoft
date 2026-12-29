@@ -2,6 +2,7 @@ import { act, fireEvent, renderHook, screen, waitFor, within } from '@testing-li
 import { renderUi } from '../../../test/renderUi'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import undoStore from '../../../lib/undoStore'
+import { earlierUndoIsBack, heldAnswer, registerEarlierUndo } from '../../../test/undo'
 import ComplianceBadges from '../ComplianceBadges'
 import CompliancePolicyPanel from '../CompliancePolicyPanel'
 import CustomerCompliancePanel, { customerComplianceTab } from '../CustomerCompliancePanel'
@@ -183,6 +184,22 @@ describe('CustomerCompliancePanel', () => {
     expect(screen.queryByTestId('compliance-callout-required')).toBeNull()
   })
 
+  it('hides the undo before while the profile is on its way, and gives it back when it is refused', async () => {
+    const answer = heldAnswer()
+    stubApi([
+      [(path, method) => method === 'PATCH', () => answer.promise],
+      [(path) => path.includes('/customers/9/compliance/'), compliance()],
+    ])
+    registerEarlierUndo()
+    renderUi(wrap(<CustomerCompliancePanel customer={{ id: 9 }} user={OFFICE} onChanged={vi.fn()} />))
+    fireEvent.change(await screen.findByTestId('compliance-fascicolo'), { target: { value: 'present' } })
+    fireEvent.click(screen.getByTestId('compliance-save'))
+    await waitFor(() => expect(undoStore.getLastAction()).toBeNull())
+    answer.send(new Response(JSON.stringify({ detail: 'Dati del profilo non validi.', code: 'invalid_profile' }), { status: 400, headers: { 'Content-Type': 'application/json' } }))
+    expect(await screen.findByTestId('compliance-save-error')).toBeInTheDocument()
+    expect(earlierUndoIsBack()).toBe(true)
+  })
+
   it('shows the field errors of a refused save and registers no undo', async () => {
     stubApi([
       [(path, method) => method === 'PATCH', () => respond({ detail: 'Dati del profilo non validi.', code: 'invalid_profile', errors: { cuaa: 'Il CUAA ha da 11 a 16 lettere o cifre.' } }, 400)],
@@ -267,6 +284,21 @@ describe('OilCorrectionAction', () => {
 })
 
 describe('useCustomerDocumentActions', () => {
+  it('hides the undo before while the document is on its way, and gives it back when it is refused', async () => {
+    const answer = heldAnswer()
+    stubApi([[(path, method) => path.includes('/weighings/5/customer-document/') && method === 'PUT', () => answer.promise]])
+    registerEarlierUndo()
+    const { result } = renderHook(() => useCustomerDocumentActions({ user: { role: 'forklift' }, onChanged: vi.fn() }))
+    act(() => result.current.actions[0].onClick({ id: 5, version: 3, customer_document: { number: '', date: null } }))
+    renderUi(wrap(result.current.element))
+    fireEvent.change(screen.getByTestId('custdoc-number'), { target: { value: 'DDT 45/2026' } })
+    fireEvent.click(screen.getByTestId('custdoc-save'))
+    await waitFor(() => expect(undoStore.getLastAction()).toBeNull())
+    answer.send(new Response(JSON.stringify({ detail: 'Documento non valido.', code: 'invalid_document' }), { status: 400, headers: { 'Content-Type': 'application/json' } }))
+    await waitFor(() => expect(earlierUndoIsBack()).toBe(true))
+  })
+
+
   it('offers the row action to intake and saves with If-Match, the undo after ok', async () => {
     stubApi([[(path, method) => path.includes('/weighings/5/customer-document/') && method === 'PUT', (_path, init) => respond({
       weighing_id: 5, version: 4, customer_document: JSON.parse(init.body), changed: true,

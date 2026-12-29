@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { Button, Checkbox, Group, NativeSelect, Paper, Stack, Text, Title } from '@mantine/core'
 import { apiFetch } from '../../lib/api'
 import { formatDateTime } from '../../lib/format'
-import undoStore from '../../lib/undoStore'
+import undoStore, { withUndo } from '../../lib/undoStore'
 import { can } from '../../capabilities'
 import { notify } from '../../ui'
 import { LANGUAGES } from './noticeText'
@@ -56,15 +56,17 @@ function Consent({ customer, onChanged }) {
     const previous = fromCustomer(saved)
     setSaving(true)
     try {
-      const data = await apiFetch(`/customers/${customer.id}/notification-consent/`, { method: 'PUT', body: form })
-      setSaved({ ...fromCustomer(data), consent_updated_at: data?.consent_updated_at ?? null })
-      setForm(fromCustomer(data))
-      notify.success(t('notices.consent_saved'))
-      undoStore.setLastAction({
-        type: 'notice_consent',
-        page: 'customers',
-        description: t('notices.consent_undo', { number: customer.customer_number }),
-        undo: { endpoint: `/customers/${customer.id}/notification-consent/`, method: 'PUT', body: previous },
+      await withUndo(async () => {
+        const data = await apiFetch(`/customers/${customer.id}/notification-consent/`, { method: 'PUT', body: form })
+        setSaved({ ...fromCustomer(data), consent_updated_at: data?.consent_updated_at ?? null })
+        setForm(fromCustomer(data))
+        notify.success(t('notices.consent_saved'))
+        undoStore.setLastAction({
+          type: 'notice_consent',
+          page: 'customers',
+          description: t('notices.consent_undo', { number: customer.customer_number }),
+          undo: { endpoint: `/customers/${customer.id}/notification-consent/`, method: 'PUT', body: previous },
+        })
       })
       onChanged?.()
     } catch (err) {

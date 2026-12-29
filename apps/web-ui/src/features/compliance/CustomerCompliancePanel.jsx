@@ -6,7 +6,7 @@ import { can } from '../../capabilities'
 import i18n from '../../i18n'
 import { apiFetch } from '../../lib/api'
 import { formatDate, formatDateTime, formatKg, formatPercent, millToday } from '../../lib/format'
-import undoStore from '../../lib/undoStore'
+import undoStore, { withUndo } from '../../lib/undoStore'
 import OnlineOnly from '../../offline/OnlineOnly'
 import { DataTable, DateField, DecimalInput, ErrorAlert, Notice, StatusBadge, notify } from '../../ui'
 import ComplianceBadges from './ComplianceBadges'
@@ -119,13 +119,16 @@ export default function CustomerCompliancePanel({ customer, user, onChanged, cam
     const campaign = data.campaign.id
     const previous = payloadOf(original, changed)
     try {
-      const body = await apiFetch(path(campaign), { method: 'PATCH', body: payloadOf(form, changed) })
-      // only after the server said ok: the header's undo puts the previous values back
-      undoStore.setLastAction({
-        type: 'compliance_profile_patch',
-        page: 'customers',
-        description: t('compliance.panel.undo', { number: data.customer_number, campaign: data.campaign.label }),
-        undo: { endpoint: `/customers/${customer.id}/compliance/?campaign=${campaign}`, method: 'PATCH', body: previous },
+      const body = await withUndo(async () => {
+        const answer = await apiFetch(path(campaign), { method: 'PATCH', body: payloadOf(form, changed) })
+        // only after the server said ok: the header's undo puts the previous values back
+        undoStore.setLastAction({
+          type: 'compliance_profile_patch',
+          page: 'customers',
+          description: t('compliance.panel.undo', { number: data.customer_number, campaign: data.campaign.label }),
+          undo: { endpoint: `/customers/${customer.id}/compliance/?campaign=${campaign}`, method: 'PATCH', body: previous },
+        })
+        return answer
       })
       setData(body)
       setForm(formFrom(body))
