@@ -355,6 +355,8 @@ describe('the administrative panels', () => {
     const onSaved = vi.fn()
     renderUi(wrap(<CompliancePolicyPanel user={ADMIN} onSaved={onSaved} />))
     fireEvent.click(within(await screen.findByTestId('policy-selfuse-mode-block')).getByRole('radio'))
+    // the legal threshold as the language writes it, never the API's «350.00»
+    expect(screen.getByTestId('policy-selfuse-cap')).toHaveAttribute('placeholder', '350')
     fireEvent.change(screen.getByTestId('policy-selfuse-cap'), { target: { value: '250' } })
     fireEvent.click(screen.getByTestId('policy-compliance-save'))
     await waitFor(() => expect(onSaved).toHaveBeenCalled())

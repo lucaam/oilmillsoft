@@ -809,6 +809,8 @@ describe('WeighingsPage', () => {
     await waitFor(() => expect(pickedCustomer(flyout)).toBeInTheDocument())
     fireEvent.change(within(flyout).getByTestId('manual-weighing-gross'), { target: { value: '400' } })
     fireEvent.click(within(flyout).getByTestId('manual-weighing-tare-mode-manual'))
+    // the crates' tare the server would take (3 × 5,5 kg), with the comma
+    expect(within(flyout).getByTestId('manual-weighing-tare')).toHaveAttribute('placeholder', '16,5')
     fireEvent.change(within(flyout).getByTestId('manual-weighing-tare'), { target: { value: '20' } })
     fireEvent.click(within(flyout).getByTestId('manual-weighing-tare-confirmed'))
     expect(within(flyout).getByTestId('manual-weighing-net-preview')).toHaveAttribute('data-net-kg', '380.000')
