@@ -160,14 +160,14 @@ def parse_quantity(value, field="kg"):
     return number.quantize(CENT)
 
 
-def clean_reason(reason, *, required=True, code="reason_required"):
-    """A reason of 10 to 200 characters after the trim (``""`` when optional and empty)."""
+def clean_reason(reason, *, required=True, code="reason_required", **extra):
+    """A reason of 10 to 200 characters after the trim (``""`` when optional and empty); ``extra`` goes in the refusal."""
     value = reason.strip() if isinstance(reason, str) else ""
     if not value and not required:
         return ""
     if len(value) < REASON_MIN or len(value) > REASON_MAX:
         raise StockError(400, code, f"Indica un motivo da {REASON_MIN} a {REASON_MAX} caratteri.",
-                         min_length=REASON_MIN, max_length=REASON_MAX)
+                         min_length=REASON_MIN, max_length=REASON_MAX, **extra)
     return value
 
 
@@ -1016,7 +1016,10 @@ def registration_moment(when, reason, *, operation="withdrawal", not_before=None
         warnings.append({"code": "late_registration", "severity": "info", "days": (today - day).days, "term_days": term})
     if not check_reason:
         return moment, reason.strip() if isinstance(reason, str) else "", warnings
-    reason = clean_reason(reason, code="late_reason_required") if late else clean_reason(reason, required=False)
+    if late:
+        reason = clean_reason(reason, code="late_reason_required", days=(today - day).days, term_days=term)
+    else:
+        reason = clean_reason(reason, required=False)
     return moment, reason, warnings
 
 
