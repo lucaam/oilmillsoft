@@ -56,7 +56,6 @@
     "no_partite": "Nessuna partita molita in questo periodo",
     "empty": "Nessun punto aperto",
     "older_than": "Aperti da più di giorni",
-    "age": "{{count}} gg",
     "statuses": {
       "open": "Aperti",
       "resolved": "Risolti",
@@ -97,7 +96,7 @@
     "voided": "Storno registrato",
     "linked": "Collegamento registrato",
     "scan": "Ricalcola ora",
-    "scanned": "Ricalcolo: {{opened}} nuovi, {{resolved}} risolti, {{open}} aperti",
+    "scanned": "Ricalcolo: nuovi {{opened}}, risolti {{resolved}}, aperti {{open}}",
     "document": {
       "sales": "Vendite di sottoprodotti",
       "amount": "Importo {{amount}}, incassi collegati {{paid}}, collegato ai crediti {{linked}}",
@@ -152,6 +151,8 @@
     "rt_pos_mismatch": "elettronico {{electronic}}, POS {{pos}} (differenza {{difference}})",
     "close_helps": {
       "RETAIL_NOT_COLLECTED": "Chiudilo quando l'importo è incassato: non si chiude da solo e resta chiuso anche alle scansioni successive."
-    }
+    },
+    "age_one": "{{count}} gg",
+    "age_other": "{{count}} gg"
   }
 }

@@ -6,6 +6,7 @@
     "title": "Si è verificato un errore imprevisto",
     "body": "La schermata non può essere visualizzata. Ricarica la pagina; se il problema persiste contatta l'assistenza.",
     "reload": "Ricarica la pagina",
-    "auto_reload": "Ricarico automaticamente tra {{seconds}} secondi…"
+    "auto_reload_one": "Ricarico automaticamente tra {{count}} secondo…",
+    "auto_reload_other": "Ricarico automaticamente tra {{count}} secondi…"
   }
 }

@@ -152,7 +152,6 @@
       "reversed": "Stornato",
       "returned": "Restituito",
       "summary": "{{date}} · botte {{tank}} · {{kg}} → {{liters}} · densità {{density}} · {{category}}",
-      "line": "{{format}}: {{units}} confezioni ({{liters}}), da restituire {{available}}",
       "residual": "Litri da restituire: {{liters}}",
       "sign": "Cartello del lotto",
       "sign_failed": "Impossibile stampare il cartello.",
@@ -171,7 +170,9 @@
       "label_before_run": "L'etichettatura non può precedere il confezionamento del {{date}}.",
       "label_save": "Registra l'etichettatura",
       "labelled_ok": "Etichettatura del lotto {{lot}} registrata.",
-      "label_failed": "Impossibile registrare l'etichettatura."
+      "label_failed": "Impossibile registrare l'etichettatura.",
+      "line_one": "{{format}}: {{count}} confezione ({{liters}}), da restituire {{available}}",
+      "line_other": "{{format}}: {{count}} confezioni ({{liters}}), da restituire {{available}}"
     },
     "ddt": {
       "new": "Emetti DDT",
@@ -183,9 +184,7 @@
       "bulk_line": "{{kg}} dalla botte {{tank}} ({{date}})",
       "no_lots": "Nessun lotto da restituire.",
       "available": "Disponibili: {{units}}",
-      "units_invalid": "Al massimo {{units}} confezioni.",
       "lines_required": "Indica almeno una riga.",
-      "total": "Totale: {{liters}} in {{lines}} righe.",
       "date": "Data",
       "date_help": "Oggi, mai futura.",
       "backdated_help": "Una data passata richiede un motivo.",
@@ -204,7 +203,6 @@
       "issued_text": "{{liters}} confezionati, {{kg}} di sfuso.",
       "closed_orders": "Richieste chiuse: {{count}}.",
       "print": "Stampa",
-      "print_copies": "Stampa ({{count}} copie)",
       "print_failed": "Impossibile stampare il DDT.",
       "failed": "Impossibile emettere il DDT.",
       "load_failed": "Impossibile caricare i lotti del cliente.",
@@ -220,8 +218,15 @@
       "void": "Annulla il DDT",
       "void_title": "Annulla il DDT {{label}}",
       "void_text": "Il numero non si riusa: i lotti tornano da restituire e le richieste chiuse si riaprono. Poi emetti un nuovo DDT.",
-      "voided_ok": "DDT {{label}} annullato ({{count}} richieste riaperte).",
-      "void_failed": "Impossibile annullare il DDT."
+      "void_failed": "Impossibile annullare il DDT.",
+      "print_copies_one": "Stampa ({{count}} copia)",
+      "print_copies_other": "Stampa ({{count}} copie)",
+      "voided_ok_one": "DDT {{label}} annullato ({{count}} richiesta riaperta).",
+      "voided_ok_other": "DDT {{label}} annullato ({{count}} richieste riaperte).",
+      "total_one": "Totale: {{liters}} in {{count}} riga.",
+      "total_other": "Totale: {{liters}} in {{count}} righe.",
+      "units_invalid_one": "Al massimo {{count}} confezione.",
+      "units_invalid_other": "Al massimo {{count}} confezioni."
     },
     "formats": {
       "caption": "Formati di confezionamento",

@@ -104,7 +104,6 @@
     },
     "check_details": {
       "stock": "Available {{available}}, required {{required}}.",
-      "deadline": "{{count}} days late (deadline {{date}}).",
       "suggested_code": "Suggested code: {{code}}.",
       "needs_code": "Choose the operation code.",
       "code_validity": "Code {{code}} valid from {{from}} to {{to}}.",
@@ -145,7 +144,9 @@
       "invoice_reference_missing": "The notes lack the reference of the purchase invoice of the oil sold (molenda).",
       "olive_stock": "Olives available {{available}}, required {{required}} (on {{day}}).",
       "operation_in_future": "Operation of {{date}}, after today.",
-      "pending_correction": "It is approved or cancelled from the partita in the queue."
+      "pending_correction": "It is approved or cancelled from the partita in the queue.",
+      "deadline_one": "{{count}} day late (deadline {{date}}).",
+      "deadline_other": "{{count}} days late (deadline {{date}})."
     },
     "derived_hints": {
       "quantity": "Correct the measured oil (oil correction).",
@@ -341,9 +342,10 @@
     "export": {
       "confirm_title": "Generate the file for the SIAN",
       "confirm_text": "Generate the file of the selected lines ({{count}})? Once exported they are corrected only with a revision.",
-      "done": "Submission #{{id}} generated with {{count}} lines: download it, upload it to the portal and mark it as uploaded.",
       "failed": "Generating the file failed.",
-      "partita": "partita {{number}}"
+      "partita": "partita {{number}}",
+      "done_one": "Submission #{{id}} generated with {{count}} line: download it, upload it to the portal and mark it as uploaded.",
+      "done_other": "Submission #{{id}} generated with {{count}} lines: download it, upload it to the portal and mark it as uploaded."
     },
     "submissions": {
       "caption": "Submissions to the SIAN",
@@ -364,9 +366,10 @@
       "load_failed": "Loading the submissions failed.",
       "download_failed": "Downloading the file failed.",
       "uploaded_title": "Submission #{{id}} uploaded to the portal",
-      "uploaded_confirm": "Do you confirm you uploaded the file ({{count}} lines) to the SIAN portal? The lateness of the lines is measured from now.",
       "uploaded_done": "Submission #{{id}} marked as uploaded.",
-      "uploaded_failed": "The submission could not be marked as uploaded."
+      "uploaded_failed": "The submission could not be marked as uploaded.",
+      "uploaded_confirm_one": "Do you confirm you uploaded the file ({{count}} line) to the SIAN portal? The lateness of the line is measured from now.",
+      "uploaded_confirm_other": "Do you confirm you uploaded the file ({{count}} lines) to the SIAN portal? The lateness of the lines is measured from now."
     },
     "outcome": {
       "title": "Outcome of submission #{{id}}",

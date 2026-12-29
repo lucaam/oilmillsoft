@@ -44,8 +44,9 @@
     },
     "badge": {
       "open": "Aperto",
-      "overdue": "Scaduto da {{count}} gg",
-      "residual": "Residuo da incassare: {{amount}}"
+      "residual": "Residuo da incassare: {{amount}}",
+      "overdue_one": "Scaduto da {{count}} gg",
+      "overdue_other": "Scaduto da {{count}} gg"
     },
     "warnings": {
       "cash_split_suspect": "Contanti dello stesso cliente dal {{from}} al {{to}}: {{total}}, la soglia è {{limit}}. Un pagamento frazionato ad arte resta vietato.",
@@ -445,7 +446,8 @@
       "title": "Certificazione",
       "summary": "Da certificare {{total}}, di cui molenda {{oil}}; certificato {{certified}}",
       "missing": "Manca da certificare {{amount}}",
-      "delay": "Certificato con {{days}} giorni di ritardo"
+      "delay_one": "Certificato con {{count}} giorno di ritardo",
+      "delay_other": "Certificato con {{count}} giorni di ritardo"
     },
     "reminders": {
       "open": "Riepiloghi inviati",

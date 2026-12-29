@@ -1,6 +1,5 @@
 {
   "weighings_lifecycle": {
-    "summary": "{{count}} pesate · aggiornato alle {{time}}",
     "summary_loading": "Caricamento delle pesate…",
     "period": "Periodo",
     "period_today": "Oggi",
@@ -85,6 +84,8 @@
     "enqueue_offline": "Senza rete la partita la decide il server secondo le Impostazioni.",
     "enqueue_rule": "Secondo le Impostazioni",
     "price_source_auto": "Dal listino del cliente",
-    "price_source_manual": "Scritto a mano"
+    "price_source_manual": "Scritto a mano",
+    "summary_one": "{{count}} pesata · aggiornato alle {{time}}",
+    "summary_other": "{{count}} pesate · aggiornato alle {{time}}"
   }
 }

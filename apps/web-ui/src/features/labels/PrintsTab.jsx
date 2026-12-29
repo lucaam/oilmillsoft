@@ -306,7 +306,7 @@ function PrintFlyout({ onClose, onPrinted }) {
       </SimpleGrid>
       {preview && (
         <Stack gap="sm">
-          <Text size="sm" data-test-subj="label-print-counts">{t('labels.prints.counts', { labels: preview.counts.labels, columns: preview.counts.grid[0], rows: preview.counts.grid[1] })}</Text>
+          <Text size="sm" data-test-subj="label-print-counts">{t('labels.prints.counts', { count: preview.counts.labels, columns: preview.counts.grid[0], rows: preview.counts.grid[1] })}</Text>
           <WarningList warnings={preview.warnings} testSubj="label-print-warnings" />
           <LabelPreview content={preview.content} />
         </Stack>

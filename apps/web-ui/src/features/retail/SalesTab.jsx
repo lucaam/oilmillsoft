@@ -189,7 +189,7 @@ export default function SalesTab({ user }) {
         <Text size="xs" c="dimmed">{formatTime(sale.confirmed_at || sale.created_at)}</Text>
       </div>
     ) },
-    { field: 'lines', name: t('retail.sales.lines'), render: (lines) => lines.map((line) => `${line.units}× ${lineLabel(line)}${line.returned_units ? ` (${t('retail.sales.returned', { units: line.returned_units })})` : ''}`).join('; ') },
+    { field: 'lines', name: t('retail.sales.lines'), render: (lines) => lines.map((line) => `${line.units}× ${lineLabel(line)}${line.returned_units ? ` (${t('retail.sales.returned', { count: line.returned_units })})` : ''}`).join('; ') },
     { field: 'total_amount', name: t('retail.sales.total'), align: 'right', render: (value) => formatEuro(value) },
     { field: 'amount_cash', name: t('retail.sales.payment'), render: (_value, sale) => t('retail.sales.split', {
       cash: formatEuro(sale.amount_cash), electronic: formatEuro(sale.amount_electronic) }) },

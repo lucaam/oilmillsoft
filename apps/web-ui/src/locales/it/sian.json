@@ -104,7 +104,6 @@
     },
     "check_details": {
       "stock": "Disponibili {{available}}, richiesti {{required}}.",
-      "deadline": "In ritardo di {{count}} giorni (termine {{date}}).",
       "suggested_code": "Codice suggerito: {{code}}.",
       "needs_code": "Scegli il codice dell'operazione.",
       "code_validity": "Codice {{code}} valido dal {{from}} al {{to}}.",
@@ -145,7 +144,9 @@
       "invoice_reference_missing": "Nelle note manca il riferimento alla fattura d'acquisto dell'olio ceduto (molenda).",
       "olive_stock": "Olive disponibili {{available}}, richieste {{required}} (il {{day}}).",
       "operation_in_future": "Operazione del {{date}}, dopo oggi.",
-      "pending_correction": "Si conferma o si annulla dalla partita nella coda."
+      "pending_correction": "Si conferma o si annulla dalla partita nella coda.",
+      "deadline_one": "In ritardo di {{count}} giorno (termine {{date}}).",
+      "deadline_other": "In ritardo di {{count}} giorni (termine {{date}})."
     },
     "derived_hints": {
       "quantity": "Correggi l'olio misurato (correzione dell'olio).",
@@ -341,9 +342,10 @@
     "export": {
       "confirm_title": "Genera il file per il SIAN",
       "confirm_text": "Generare il file con le righe selezionate ({{count}})? Dopo l'esportazione si correggono solo con una rettifica.",
-      "done": "Invio #{{id}} generato con {{count}} righe: scaricalo, caricalo sul portale e segnalo come caricato.",
       "failed": "Generazione del file non riuscita.",
-      "partita": "partita {{number}}"
+      "partita": "partita {{number}}",
+      "done_one": "Invio #{{id}} generato con {{count}} riga: scaricalo, caricalo sul portale e segnalo come caricato.",
+      "done_other": "Invio #{{id}} generato con {{count}} righe: scaricalo, caricalo sul portale e segnalo come caricato."
     },
     "submissions": {
       "caption": "Invii al SIAN",
@@ -364,9 +366,10 @@
       "load_failed": "Caricamento degli invii non riuscito.",
       "download_failed": "Download del file non riuscito.",
       "uploaded_title": "Invio #{{id}} caricato sul portale",
-      "uploaded_confirm": "Confermi di aver caricato il file ({{count}} righe) sul portale SIAN? Il ritardo delle righe si misura da questo momento.",
       "uploaded_done": "Invio #{{id}} segnato come caricato.",
-      "uploaded_failed": "Non è stato possibile segnare l'invio come caricato."
+      "uploaded_failed": "Non è stato possibile segnare l'invio come caricato.",
+      "uploaded_confirm_one": "Confermi di aver caricato il file ({{count}} riga) sul portale SIAN? Il ritardo della riga si misura da questo momento.",
+      "uploaded_confirm_other": "Confermi di aver caricato il file ({{count}} righe) sul portale SIAN? Il ritardo delle righe si misura da questo momento."
     },
     "outcome": {
       "title": "Esito dell'invio #{{id}}",

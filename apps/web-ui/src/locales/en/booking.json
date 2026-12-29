@@ -110,10 +110,12 @@
     },
     "warnings": {
       "slot_overbooked": "Confirmed beyond the slot's capacity, with a reason.",
-      "booking_no_show_history": "This contact did not show up {{count}} times in this campaign.",
       "fascicolo_may_be_required": "Oil for sale: the farm file (fascicolo aziendale) may be needed before the milling.",
       "booking_unmatched_customer": "Arrival without a customer: link one as soon as possible.",
-      "closure_has_bookings": "There are {{count}} active bookings in the closed period: cancel them with a reason if needed."
+      "booking_no_show_history_one": "This contact did not show up {{count}} time in this campaign.",
+      "booking_no_show_history_other": "This contact did not show up {{count}} times in this campaign.",
+      "closure_has_bookings_one": "There is {{count}} active booking in the closed period: cancel it with a reason if needed.",
+      "closure_has_bookings_other": "There are {{count}} active bookings in the closed period: cancel them with a reason if needed."
     },
     "errors": {
       "slot_full": "The slot has no more room for this quantity.",

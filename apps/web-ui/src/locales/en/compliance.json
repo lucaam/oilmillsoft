@@ -220,7 +220,6 @@
         "block": "Block"
       },
       "forecast_title": "Prudent yield",
-      "forecast_description": "Used only for the forecast, never sent to the SIAN. Mill history: {{history}} over {{count}} millings.",
       "no_history": "not available",
       "forecast_mode": "Mode",
       "forecast_modes": {
@@ -250,7 +249,9 @@
       "previous_weighings": "Weighings at the end of the previous campaign",
       "previous_weighings_help": "The validated weighings not yet in a batch of the last days of the previous campaign count in the forecast (0: none).",
       "days": "days",
-      "oil_lock_help": "\"At the completion\": after the completion the oil changes only through the formal correction (reason, history, four eyes)."
+      "oil_lock_help": "\"At the completion\": after the completion the oil changes only through the formal correction (reason, history, four eyes).",
+      "forecast_description_one": "Used only for the forecast, never sent to the SIAN. Mill history: {{history}} over {{count}} milling.",
+      "forecast_description_other": "Used only for the forecast, never sent to the SIAN. Mill history: {{history}} over {{count}} millings."
     },
     "thresholds": {
       "title": "Legal thresholds",

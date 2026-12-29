@@ -230,7 +230,6 @@
     "undo_create": "Delete customer {{number}}",
     "inline_saved": "Customer updated",
     "inline_failed": "The change was not saved",
-    "count": "{{count}} customers",
     "caption": "Customer registry",
     "search": "Search customers",
     "none": "No customers",
@@ -312,6 +311,8 @@
       "done": "{{duplicate}} merged into {{number}}",
       "check_failed": "The duplicate could not be checked.",
       "failed": "The merge did not succeed."
-    }
+    },
+    "count_one": "{{count}} customer",
+    "count_other": "{{count}} customers"
   }
 }

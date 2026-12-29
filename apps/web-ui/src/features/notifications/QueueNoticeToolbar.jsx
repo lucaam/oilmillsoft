@@ -65,7 +65,7 @@ function BulkNotice({ onChanged }) {
       {summary && (
         <Notice
           tone={summary.queued > 0 ? 'success' : 'warning'}
-          title={t('notices.bulk_summary', { tickets: summary.tickets, queued: summary.queued, skipped: summary.skipped })}
+          title={t('notices.bulk_summary', { count: summary.tickets, queued: summary.queued, skipped: summary.skipped })}
           withCloseButton
           onClose={() => setSummary(null)}
           closeButtonProps={{ 'aria-label': t('notices.bulk_dismiss'), 'data-test-subj': 'notice-bulk-dismiss' }}

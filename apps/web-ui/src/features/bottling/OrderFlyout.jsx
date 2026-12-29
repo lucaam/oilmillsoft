@@ -59,7 +59,7 @@ function Lot({ run, user, onSign, onLabel, onReverse }) {
         <List size="sm">
           {run.lines.map((line) => (
             <List.Item key={line.format.id} data-test-subj={`bottling-lot-line-${run.lot_code}-${line.format.code}`}>
-              {t('bottling.lots.line', { format: line.format.name, units: line.units, available: line.available_units, liters: litersText(line.liters) })}
+              {t('bottling.lots.line', { format: line.format.name, count: line.units, available: line.available_units, liters: litersText(line.liters) })}
             </List.Item>
           ))}
         </List>

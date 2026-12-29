@@ -16,7 +16,6 @@
     "range_invalid": "The start date must come before the end, for at most {{days}} days.",
     "none_in_period": "No revenue in this period",
     "edit_price_for": "Price per kg of {{customer}}",
-    "edit_price_scope": "Applies to the validated weighings of {{period}}: {{count}} weighings, {{kg}}.",
     "price_hint": "Up to 4 decimals (€13.50 per quintal = €0.135/kg).",
     "price_invalid": "Enter a valid price with at most 4 decimals.",
     "price_preview": "New amount of the weighings: {{amount}}",
@@ -64,6 +63,8 @@
     "reprice_blocked_weighings": "Weighings: {{list}}",
     "reprice_blocked_partita": "no. {{number}}",
     "reprice_blocked_partita_id": "id {{id}}",
-    "description": "Estimated revenue — {{date}} · {{customers}} customers, {{kg}}"
+    "description": "Estimated revenue — {{date}} · {{customers}} customers, {{kg}}",
+    "edit_price_scope_one": "Applies to the validated weighings of {{period}}: {{count}} weighing, {{kg}}.",
+    "edit_price_scope_other": "Applies to the validated weighings of {{period}}: {{count}} weighings, {{kg}}."
   }
 }

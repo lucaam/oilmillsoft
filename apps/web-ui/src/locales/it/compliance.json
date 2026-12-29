@@ -220,7 +220,6 @@
         "block": "Blocca"
       },
       "forecast_title": "Resa prudente",
-      "forecast_description": "Serve solo alla previsione e non va mai al SIAN. Storico del frantoio: {{history}} su {{count}} moliture.",
       "no_history": "non disponibile",
       "forecast_mode": "Modalità",
       "forecast_modes": {
@@ -250,7 +249,9 @@
       "previous_weighings": "Pesate di fine campagna precedente",
       "previous_weighings_help": "Le pesate validate non ancora in partita degli ultimi giorni della campagna precedente entrano nella previsione (0: nessuna).",
       "days": "giorni",
-      "oil_lock_help": "«Al completamento»: dopo il completamento l'olio cambia solo con la correzione formale (motivo, storico, quattro occhi)."
+      "oil_lock_help": "«Al completamento»: dopo il completamento l'olio cambia solo con la correzione formale (motivo, storico, quattro occhi).",
+      "forecast_description_one": "Serve solo alla previsione e non va mai al SIAN. Storico del frantoio: {{history}} su {{count}} molitura.",
+      "forecast_description_other": "Serve solo alla previsione e non va mai al SIAN. Storico del frantoio: {{history}} su {{count}} moliture."
     },
     "thresholds": {
       "title": "Soglie di legge",

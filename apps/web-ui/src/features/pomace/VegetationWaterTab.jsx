@@ -110,7 +110,7 @@ export default function VegetationWaterTab({ user }) {
       field: 'age_days', name: t('pomace.water.age'),
       render: (age, row) => (age === null ? '—' : (
         <StatusBadge tone={AGE_TONES[row.age_state]} data-test-subj={`vegwater-age-${row.code}`} data-state={row.age_state}>
-          {t('pomace.water.age_days', { days: age, since: formatDate(row.oldest_on) })}
+          {t('pomace.water.age_days', { count: age, since: formatDate(row.oldest_on) })}
         </StatusBadge>
       )),
     },

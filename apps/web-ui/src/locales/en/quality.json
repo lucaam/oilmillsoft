@@ -351,8 +351,6 @@
       "sample_laboratory": "The sample's",
       "panel_help": "Without a panel (Md and Mf) the oil is classified neither extra virgin nor virgin.",
       "parameters": "Parameters",
-      "decimals": "{{count}} decimals",
-      "invalid_value": "A number with at most {{count}} decimals.",
       "proposal": "Proposed category: {{category}}",
       "out_of_range": "{{parameter}} {{value}}: {{category}} needs {{comparison}} {{limit}}",
       "lab_category_help": "The category the laboratory declares, if it does.",
@@ -370,7 +368,6 @@
       "attached": "Report {{number}} attached.",
       "attach_failed": "Uploading the report failed.",
       "download_failed": "Download failed.",
-      "in_use": "Used by {{count}} classifications",
       "void_title": "Void analysis {{number}}",
       "void_help": "The analysis stays in the history as voided. If a classification rests on it, reverse that first.",
       "void_done": "Analysis {{number}} voided.",
@@ -400,7 +397,13 @@
         "any": "All"
       },
       "parameters_help": "Rounded as in the test report.",
-      "void_confirm": "Void the analysis"
+      "void_confirm": "Void the analysis",
+      "decimals_one": "{{count}} decimal",
+      "decimals_other": "{{count}} decimals",
+      "invalid_value_one": "A number with at most {{count}} decimal.",
+      "invalid_value_other": "A number with at most {{count}} decimals.",
+      "in_use_one": "Used by {{count}} classification",
+      "in_use_other": "Used by {{count}} classifications"
     },
     "millings": {
       "load_failed": "Loading the millings failed.",

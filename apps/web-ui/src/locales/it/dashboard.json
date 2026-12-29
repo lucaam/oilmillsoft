@@ -24,7 +24,6 @@
     "stats_count": "Conteggio",
     "queue_by_status": "Coda per stato",
     "tanks_fill": "Riempimento botti",
-    "storage_tanks": "{{count}} botti",
     "prediction_title": "Previsioni operative",
     "next_start": "Prossimo avvio molitura previsto tra {{minutes}} minuti",
     "metrics": {
@@ -34,9 +33,10 @@
       "olive_today": "Olive pesate oggi",
       "oil_produced": "Olio prodotto nella campagna",
       "oil_in_tanks": "Olio in botte ora",
-      "active_tanks": "{{count}} botti attive",
       "customers_total": "su {{count}} in anagrafica",
-      "oil_split": "{{liters}} · conto terzi {{third}} · conto proprio {{own}}"
+      "oil_split": "{{liters}} · conto terzi {{third}} · conto proprio {{own}}",
+      "active_tanks_one": "{{count}} botte attiva",
+      "active_tanks_other": "{{count}} botti attive"
     },
     "prediction_metrics": {
       "weighing_to_queue": "Pesata → Coda",
@@ -73,6 +73,8 @@
     "prediction_desc_configured": "Stime dai tempi attesi delle Impostazioni, finché non ci sono almeno 3 operazioni registrate.",
     "prediction_desc_mixed": "Stime dalla media delle ultime operazioni dove ce ne sono almeno 3, altrimenti dai tempi attesi delle Impostazioni.",
     "estimate_measured": "media misurata",
-    "estimate_configured": "dalle Impostazioni"
+    "estimate_configured": "dalle Impostazioni",
+    "storage_tanks_one": "{{count}} botte",
+    "storage_tanks_other": "{{count}} botti"
   }
 }
