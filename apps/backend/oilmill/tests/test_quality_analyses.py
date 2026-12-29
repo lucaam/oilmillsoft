@@ -473,6 +473,27 @@ def test_the_analysis_of_a_partita_sample_is_offered_for_its_tank_and_customer(c
     assert client.get(ANALYSES, {"tank_id": tank.id, "customer_id": other_customer.id}).json()["count"] == 0
 
 
+def test_the_analysis_of_an_own_partita_sample_is_offered_and_used_for_the_mills_oil(client):
+    from oilmill.models import QueueTicket, TankMovement
+
+    _customer, tank, ticket, _batch = qh.stocked_tank()
+    # the same partita as an own one: no customer, its oil in the tank the mill's
+    QueueTicket.objects.filter(pk=ticket.pk).update(account=QueueTicket.ACCOUNT_OWN, customer=None)
+    TankMovement.objects.filter(ticket_id=ticket.pk).update(owner=None)
+    sample = quality.create_sample({"ticket_id": ticket.id, "purpose": "classification",
+                                    "laboratory_id": LaboratoryFactory().id, "sent_to_lab_on": sh.TODAY.isoformat()},
+                                   actor=None)
+    analysis, _warnings = quality.create_analysis({"sample_id": sample.id, "report_number": "RdP-P1", "report_date": sh.TODAY.isoformat(),
+                                                   "panel_id": TastingPanelFactory().id, **qh.EVO_AT_LIMIT}, actor=None)
+    sh.login(client, "office")
+    offered = client.get(ANALYSES, {"tank_id": tank.id, "owner": "mill", "usable": "true"}).json()
+    assert [row["id"] for row in offered["results"]] == [analysis.id]
+    classified = sh.post(client, "/api/v1/sian/classifications/", {"tank_id": tank.id, "category_to": "evo", "analysis_id": analysis.id,
+                                                                    "reason": "Classificazione dal rapporto della partita"})
+    assert classified.status_code == 201, classified.content
+    assert classified.json()["analysis"]["id"] == analysis.id
+
+
 def test_the_retention_report_counts_the_quality_documents_past_their_years(client):
     from oilmill.models import AdminPolicy
     from oilmill.tests.factories import OilAnalysisFactory, OilSampleFactory, ProtectedFileFactory
