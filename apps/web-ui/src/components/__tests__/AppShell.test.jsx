@@ -128,6 +128,15 @@ describe('AppShell', () => {
     expect(screen.getByTestId('pwa-install-ios')).toHaveTextContent('Aggiungi alla schermata Home')
   })
 
+  it('renders the page in its one main landmark, which carries the header height', () => {
+    setWidth(1440)
+    renderShell(OFFICE)
+    const main = screen.getByRole('main')
+    expect(screen.getAllByRole('main')).toHaveLength(1)
+    expect(within(main).getByText('pagina')).toBeInTheDocument()
+    expect(main.style.getPropertyValue('--app-header-height')).toBe('56px')
+  })
+
   it('has no "Installa app" where the browser cannot install', () => {
     setWidth(1440)
     renderShell(OFFICE)

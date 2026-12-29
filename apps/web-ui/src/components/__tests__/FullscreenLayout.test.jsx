@@ -67,6 +67,15 @@ describe('FullscreenLayout', () => {
     expect(screen.getByText('pesate')).toBeInTheDocument()
   })
 
+  it('renders the page in its one main landmark, which carries the header height', () => {
+    setWidth(1280)
+    renderAt('/tablet_customers', { role: 'forklift' })
+    const main = screen.getByRole('main')
+    expect(screen.getAllByRole('main')).toHaveLength(1)
+    expect(within(main).getByText('vista tablet')).toBeInTheDocument()
+    expect(main.style.getPropertyValue('--app-header-height')).toBe('56px')
+  })
+
   it('logs out from the header', () => {
     setWidth(1280)
     const onLogout = renderAt('/tablet_customers', { role: 'tablet' })
