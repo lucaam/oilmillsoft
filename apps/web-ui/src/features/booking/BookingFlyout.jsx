@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Alert, Button, Center, CopyButton, Group, Loader, Paper, Stack, Text, TextInput, Title } from '@mantine/core'
-import { IconAlertTriangle, IconCopy, IconLink } from '@tabler/icons-react'
+import { Button, Center, CopyButton, Group, Loader, Paper, Stack, Text, TextInput, Title } from '@mantine/core'
+import { IconCopy, IconLink } from '@tabler/icons-react'
 import { can } from '../../capabilities'
 import { ApiError } from '../../lib/api'
 import { formatDateTime, formatKg } from '../../lib/format'
 import OnlineOnly from '../../offline/OnlineOnly'
-import { DataTable, ErrorAlert, FormDrawer, ReasonModal, StatusBadge } from '../../ui'
+import { DataTable, ErrorAlert, FormDrawer, Notice, ReasonModal, StatusBadge } from '../../ui'
 import CheckInModal from './CheckInModal'
 import DetailList from './DetailList'
 import {
@@ -162,17 +162,17 @@ export default function BookingFlyout({ bookingId, user, onClose, onChanged }) {
       {booking && (
         <Stack gap="md">
           {(booking.warnings || []).map((warning) => (
-            <Alert key={warning.code} color="yellow" icon={<IconAlertTriangle size={18} />} data-test-subj={`booking-warning-${warning.code}`}
+            <Notice key={warning.code} tone="warning" data-test-subj={`booking-warning-${warning.code}`}
               title={t(`booking.warnings.${warning.code}`, { count: warning.count ?? 0 })} />
           ))}
           <DetailList items={details} data-test-subj="booking-flyout-details" />
           {link && (
-            <Alert color="green" icon={<IconLink size={18} />} title={t('booking.flyout.link_ready')} data-test-subj="booking-flyout-link">
+            <Notice tone="success" icon={<IconLink size={18} />} title={t('booking.flyout.link_ready')} data-test-subj="booking-flyout-link">
               <Text size="xs" style={{ overflowWrap: 'anywhere' }}>{link}</Text>
               <CopyButton value={link}>
                 {({ copy }) => <Button mt="xs" variant="subtle" leftSection={<IconCopy size={14} />} onClick={copy} data-test-subj="booking-flyout-link-copy">{t('booking.copy')}</Button>}
               </CopyButton>
-            </Alert>
+            </Notice>
           )}
           {overbook && (
             <Paper withBorder p="sm" bg="var(--mantine-color-yellow-light)" data-test-subj="booking-flyout-overbook">

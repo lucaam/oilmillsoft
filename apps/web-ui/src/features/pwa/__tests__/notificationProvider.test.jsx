@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { EuiProvider } from '@elastic/eui'
+import UiProvider from '../../../ui/UiProvider'
 import { notifications as toasts } from '@mantine/notifications'
 import { MemoryRouter, Route, Routes, useLocation, useNavigationType } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -66,13 +66,13 @@ function renderProvider(user, { route = '/dashboard', fetchMock = vi.fn(async ()
   vi.stubGlobal('WebSocket', FakeSocket)
   vi.stubGlobal('fetch', fetchMock)
   const view = render(
-    <EuiProvider colorMode="light">
+    <UiProvider env="test">
       <MemoryRouter initialEntries={[route]}>
         <NotificationProvider user={user} enabled>
           <Routes><Route path="*" element={<Where />} /></Routes>
         </NotificationProvider>
       </MemoryRouter>
-    </EuiProvider>,
+    </UiProvider>,
   )
   const operations = FakeSocket.instances.find((socket) => socket.url.endsWith('/ws/operations/'))
   act(() => operations.emit('open'))
@@ -171,9 +171,9 @@ describe('NotificationProvider and push', () => {
     await waitFor(() => expect(navigator.setAppBadge).toHaveBeenLastCalledWith(2))
     navigator.clearAppBadge.mockClear()
     rerender(
-      <EuiProvider colorMode="light">
+      <UiProvider env="test">
         <MemoryRouter><NotificationProvider user={null} enabled={false}><span /></NotificationProvider></MemoryRouter>
-      </EuiProvider>,
+      </UiProvider>,
     )
     expect(navigator.clearAppBadge).toHaveBeenCalled()
   })
@@ -270,13 +270,13 @@ describe('NotificationProvider and push', () => {
     vi.stubGlobal('fetch', vi.fn(async () => json({ public_key: '', enabled: false })))
     // as main.jsx: the provider is there before the login, disabled
     const app = (user) => (
-      <EuiProvider colorMode="light">
+      <UiProvider env="test">
         <MemoryRouter initialEntries={['/dashboard']}>
           <NotificationProvider user={user} enabled={Boolean(user)}>
             <Routes><Route path="*" element={<Where />} /></Routes>
           </NotificationProvider>
         </MemoryRouter>
-      </EuiProvider>
+      </UiProvider>
     )
     const { rerender } = render(app(null))
     act(() => {

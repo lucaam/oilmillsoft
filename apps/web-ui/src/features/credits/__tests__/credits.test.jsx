@@ -12,7 +12,7 @@ import CreditBadge from '../CreditBadge'
 import CreditsPolicyPanel from '../CreditsPolicyPanel'
 import CustomerAccountPanel, { customerAccountTab } from '../CustomerAccountPanel'
 import PaymentFlyout from '../PaymentFlyout'
-import ReasonModal from '../ReasonModal'
+import { ReasonModal } from '../../../ui'
 import RecordPaymentButton from '../RecordPaymentButton'
 import usePickupGuard from '../usePickupGuard'
 import { oilAmount, parseAmount, sumAmounts } from '../creditsApi'
@@ -149,6 +149,66 @@ describe('the money writes of the account panel carry an Idempotency-Key', () =>
     await waitFor(() => expect(writes.map((write) => `${write.method} ${write.path}`)).toContain('PATCH /customers/7/payment-terms/'))
     for (const write of writes) expect(write.headers?.['Idempotency-Key'], write.path).toMatch(/^[0-9a-f-]{36}$/)
     expect(writes.find((write) => write.path === '/credits/11/').body).toEqual({ due_date: '2026-12-15', agreement_note: 'Accordo telefonico con il cliente' })
+  })
+})
+
+describe('the agreed due date of a credit', () => {
+  const openDueModal = async () => {
+    wrap(<CustomerAccountPanel customer={customer} user={admin} onChanged={vi.fn()} />)
+    fireEvent.click(await screen.findByTestId('credits-agree-due-11'))
+    return screen.findByTestId('credits-due-modal')
+  }
+  const patches = (writes) => writes.filter((write) => write.method === 'PATCH').map((write) => write.body)
+
+  it("starts from the credit's due date, sends nothing with a reason too short or without a date, then saves", async () => {
+    const { writes } = server([['/customers/7/account/', account()], [/^PATCH \/credits\/11\/$/, { ...credit, due_date: '2026-12-15' }]])
+    await openDueModal()
+    expect(screen.getByTestId('credits-due-date')).toHaveValue('2026-11-10')
+    fireEvent.change(screen.getByTestId('credits-due-reason'), { target: { value: 'ok' } })
+    fireEvent.click(screen.getByTestId('credits-due-confirm'))
+    fireEvent.change(screen.getByTestId('credits-due-reason'), { target: { value: 'Accordo telefonico' } })
+    fireEvent.change(screen.getByTestId('credits-due-date'), { target: { value: '' } })
+    fireEvent.click(screen.getByTestId('credits-due-confirm'))
+    expect(screen.getByTestId('credits-due-modal')).toBeInTheDocument()
+    // without a date the field says so: never a confirm that does nothing
+    expect(screen.getByTestId('credits-due-date')).toHaveAttribute('aria-invalid', 'true')
+    expect(screen.getByTestId('credits-due-modal')).toHaveTextContent('Indica la nuova scadenza.')
+    fireEvent.change(screen.getByTestId('credits-due-date'), { target: { value: '2026-12-15' } })
+    fireEvent.click(screen.getByTestId('credits-due-confirm'))
+    expect(await screen.findByText('Scadenza concordata')).toBeInTheDocument()
+    await waitFor(() => expect(screen.queryByTestId('credits-due-modal')).toBeNull())
+    expect(patches(writes)).toEqual([{ due_date: '2026-12-15', agreement_note: 'Accordo telefonico' }])
+  })
+
+  it("shows the server's refusal in the modal, which stays open", async () => {
+    server([
+      ['/customers/7/account/', account()],
+      [/^PATCH \/credits\/11\/$/, [{ code: 'due_before_ticket', detail: 'La scadenza non può precedere la partita.' }, 400]],
+    ])
+    await openDueModal()
+    fireEvent.change(screen.getByTestId('credits-due-reason'), { target: { value: 'Accordo telefonico' } })
+    fireEvent.click(screen.getByTestId('credits-due-confirm'))
+    expect(await screen.findByTestId('credits-due-error')).toHaveTextContent('La scadenza non può precedere la partita.')
+    expect(screen.getByTestId('credits-due-modal')).toBeInTheDocument()
+  })
+
+  it('sends one PATCH when the confirmation is clicked again while it is saving', async () => {
+    let answer
+    const writes = []
+    vi.stubGlobal('fetch', vi.fn((url, init = {}) => {
+      const path = String(url).replace(/^.*\/api\/v1/, '')
+      if ((init.method || 'GET') === 'GET') return Promise.resolve(response(account()))
+      writes.push(`${init.method} ${path}`)
+      return new Promise((resolve) => { answer = () => resolve(response({ ...credit, due_date: '2026-11-10' })) })
+    }))
+    await openDueModal()
+    fireEvent.change(screen.getByTestId('credits-due-reason'), { target: { value: 'Accordo telefonico' } })
+    fireEvent.click(screen.getByTestId('credits-due-confirm'))
+    await waitFor(() => expect(writes).toEqual(['PATCH /credits/11/']))
+    fireEvent.click(screen.getByTestId('credits-due-confirm'))
+    await act(async () => answer())
+    await waitFor(() => expect(screen.queryByTestId('credits-due-modal')).toBeNull())
+    expect(writes).toEqual(['PATCH /credits/11/'])
   })
 })
 
@@ -526,7 +586,7 @@ describe('the money actions offline', () => {
     record.unmount()
     // the voids, the agreed due dates and the closings of the reconciliation
     const onConfirm = vi.fn()
-    offline(<ReasonModal title="Annulla" label="Motivo" minLength={5} confirmText="Annulla l'incasso" danger testSubj="credits-void" onConfirm={onConfirm} onCancel={vi.fn()} />)
+    offline(<ReasonModal title="Annulla" label="Motivo" minLength={5} confirmLabel="Annulla l'incasso" danger testSubj="credits-void" onConfirm={onConfirm} onClose={vi.fn()} />)
     fireEvent.change(screen.getByTestId('credits-void-reason'), { target: { value: 'Registrato due volte' } })
     expect(screen.getByTestId('credits-void-confirm')).toBeDisabled()
     expect(screen.getByTestId('credits-void-confirm-offline-reason')).toHaveTextContent('Non disponibile offline')

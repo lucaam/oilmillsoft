@@ -621,7 +621,7 @@
       "invalid_progressive": "Invalid sending progressive.",
       "progressive_not_increasing": "The sending progressive never goes back: give one after {{last_progressive}}.",
       "replaces_customer_mismatch": "The invoice to replace is of another customer.",
-      "series_in_use": "The series already has invoices issued in the year: its starting point can no longer change.",
+      "series_in_use": "The series already has documents in the year: its starting point can no longer change.",
       "replaces_not_discarded": "Only an invoice voided after the SdI's rejection can be replaced.",
       "already_replaced": "The rejected invoice is already replaced by another."
     },

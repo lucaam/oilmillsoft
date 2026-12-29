@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Alert, Button, Checkbox, Group, List, Modal, NativeSelect, Paper, Skeleton, Stack, Text, Textarea } from '@mantine/core'
+import { Button, Checkbox, Group, List, Modal, NativeSelect, Paper, Skeleton, Stack, Text, Textarea } from '@mantine/core'
 import { IconCheck, IconCircleX, IconUsers } from '@tabler/icons-react'
 import { ApiError, apiFetch } from '../../lib/api'
 import OnlineOnly from '../../offline/OnlineOnly'
-import { ErrorAlert } from '../../ui'
+import { ErrorAlert, Notice } from '../../ui'
 import { CheckInfo, checkDetail, checkLabel } from './SianChecks'
 import {
   DEADLINE_REASON_CODES, REASON_MAX, REASON_MIN, failedChecks, lineName, paths, reasonState, sianErrorText, useIdempotentSend,
@@ -202,7 +202,7 @@ export default function SianConfirmModal({ lines, user, policy, onClose, onDone 
         {phase === 'review' && (
           <>
             {doneCount > 0 && (
-              <Alert color="green" icon={<IconCheck size={18} />} data-test-subj="sian-confirm-result"
+              <Notice tone="success" icon={<IconCheck size={18} />} data-test-subj="sian-confirm-result"
                 title={t('sian.confirm.partial', { confirmed: totals.confirmed, awaiting: totals.awaiting_second })} />
             )}
             <Stack gap={4} data-test-subj="sian-confirm-summary">
@@ -210,7 +210,7 @@ export default function SianConfirmModal({ lines, user, policy, onClose, onDone 
               {policy?.sian_four_eyes && <Text size="sm">{t('sian.confirm.four_eyes_policy')}</Text>}
             </Stack>
             {review.blocked.length > 0 && (
-              <Alert color="red" icon={<IconCircleX size={18} />} title={t('sian.confirm.blocked', { count: review.blocked.length })} data-test-subj="sian-confirm-blocked">
+              <ErrorAlert icon={<IconCircleX size={18} />} error={t('sian.confirm.blocked', { count: review.blocked.length })} data-test-subj="sian-confirm-blocked">
                 <List size="sm">
                   {review.blocked.map(({ line, checks }) => (
                     <List.Item key={line.id} data-test-subj={`sian-confirm-blocked-${line.id}`}>
@@ -218,13 +218,13 @@ export default function SianConfirmModal({ lines, user, policy, onClose, onDone 
                     </List.Item>
                   ))}
                 </List>
-              </Alert>
+              </ErrorAlert>
             )}
             {(review.fourEyes.length > 0 || serverFourEyes) && (
-              <Alert color="yellow" icon={<IconUsers size={18} />} title={t('sian.confirm.four_eyes_title')} data-test-subj="sian-confirm-four-eyes">
+              <Notice tone="warning" icon={<IconUsers size={18} />} title={t('sian.confirm.four_eyes_title')} data-test-subj="sian-confirm-four-eyes">
                 <Text size="sm">{t('sian.confirm.four_eyes', { count: Math.max(review.fourEyes.length, 1) })}</Text>
                 {review.fourEyes.length > 0 && <List size="sm">{review.fourEyes.map((line) => <List.Item key={line.id}>{lineName(t, line)}</List.Item>)}</List>}
-              </Alert>
+              </Notice>
             )}
             {review.warnings.length > 0 && (
               <Paper withBorder p="sm" bg="var(--mantine-color-yellow-light)" data-test-subj="sian-confirm-warnings">
@@ -242,7 +242,7 @@ export default function SianConfirmModal({ lines, user, policy, onClose, onDone 
                             checked={acknowledged.has(warning.code)}
                             onChange={toggle(warning.code)}
                             label={<><strong>{checkLabel(t, warning.code)}</strong> · {t('sian.confirm.lines', { count: warning.lines.length })}</>}
-                            // on the input, as EuiCheckbox put it (tests read it checked)
+                            // on the input: the tests read it checked
                             data-test-subj={`sian-confirm-ack-${warning.code}`}
                           />
                           <CheckInfo code={warning.code} />

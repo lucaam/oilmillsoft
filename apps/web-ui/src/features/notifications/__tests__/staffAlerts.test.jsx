@@ -364,7 +364,7 @@ describe('staffEvents', () => {
     const { unmount } = wrap(<StaffAlertSummary user={office} onOpenLink={onOpenLink} />)
     const badge = await screen.findByTestId('staff-alert-count-sian_due')
     await waitFor(() => expect(badge).toHaveAttribute('data-count', '2'))
-    // EuiBadge with onClick is a button itself (or holds one)
+    // the badge is a button itself, or holds one
     fireEvent.click(badge.tagName === 'BUTTON' ? badge : within(badge).getByRole('button'))
     expect(onOpenLink).toHaveBeenCalledWith({ path: '/sian_registry' })
     unmount()

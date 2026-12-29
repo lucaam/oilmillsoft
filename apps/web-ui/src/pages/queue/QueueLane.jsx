@@ -1,7 +1,7 @@
 import { useTranslation } from 'react-i18next'
-import { Alert, Button, Group, Paper, Progress, Stack, Text, Title } from '@mantine/core'
+import { Button, Group, Paper, Progress, Stack, Text, Title } from '@mantine/core'
 import { IconChevronDown, IconChevronUp, IconHourglass } from '@tabler/icons-react'
-import { StatusBadge } from '../../ui'
+import { Notice, StatusBadge } from '../../ui'
 import TicketCard from './TicketCard'
 
 // One lane of the board: its name and count, the capacity on the milling lane, its cards in
@@ -44,9 +44,9 @@ export default function QueueLane({ lane, tickets, capacity, header = true, open
           </Stack>
         )}
         {lane === 'queued' && capacity?.full && tickets.length > 0 && (
-          <Alert color="yellow" p="xs" icon={<IconHourglass size={18} />} title={t('queue.board.capacity_full', { used: capacity.used, total: capacity.total })} data-test-subj="queue-lane-capacity-full">
+          <Notice tone="warning" p="xs" icon={<IconHourglass size={18} />} title={t('queue.board.capacity_full', { used: capacity.used, total: capacity.total })} data-test-subj="queue-lane-capacity-full">
             {t('queue.board.capacity_full_hint')}
-          </Alert>
+          </Notice>
         )}
         {showCards && (tickets.length === 0 ? (
           <Text size="sm" c="dimmed" data-test-subj="queue-lane-empty">{t('queue.board.lane_empty')}</Text>

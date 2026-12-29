@@ -621,7 +621,7 @@
       "invalid_progressive": "Progressivo di invio non valido.",
       "progressive_not_increasing": "Il progressivo di invio non torna indietro: indicane uno dopo {{last_progressive}}.",
       "replaces_customer_mismatch": "La fattura da sostituire è di un altro cliente.",
-      "series_in_use": "La serie ha già fatture emesse nell'anno: il suo punto di partenza non si cambia più.",
+      "series_in_use": "La serie ha già documenti nell'anno: il suo punto di partenza non si cambia più.",
       "replaces_not_discarded": "Si sostituisce solo una fattura annullata dopo lo scarto dello SdI.",
       "already_replaced": "La fattura scartata è già sostituita da un'altra."
     },

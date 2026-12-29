@@ -53,7 +53,7 @@ function server(items = [item]) {
 
 afterEach(() => vi.unstubAllGlobals())
 
-describe('ReconciliationPage, a by-product sale without its document', { timeout: 20_000 }, () => {
+describe('ReconciliationPage, a by-product sale without its document', () => {
   it('shows the sale and links its document to the sale', async () => {
     const writes = server()
     renderUi(<ReconciliationPage user={{ role: 'office' }} />, { route: '/reconciliation?tab=items' })
@@ -73,7 +73,7 @@ describe('ReconciliationPage, a by-product sale without its document', { timeout
   })
 })
 
-describe('ReconciliationPage, the document of a by-product sale', { timeout: 20_000 }, () => {
+describe('ReconciliationPage, the document of a by-product sale', () => {
   const open = () => renderUi(<ReconciliationPage user={{ role: 'office' }} />, { route: '/reconciliation?tab=items' })
 
   it('says why a document is unmatched: left with voided sales only', async () => {
@@ -98,7 +98,7 @@ describe('ReconciliationPage, the document of a by-product sale', { timeout: 20_
   })
 })
 
-describe('ReconciliationPage, the vegetation water stored too long', { timeout: 20_000 }, () => {
+describe('ReconciliationPage, the vegetation water stored too long', () => {
   it('names the item by the limit of the rules, never a fixed number of days', async () => {
     server([{
       ...item, id: 33, code: 'AV_STORAGE_OVER_30_DAYS', severity: 'high', subject_key: 'container:2', sale: null, vegetation_water_container: { id: 2, code: 'V1' },

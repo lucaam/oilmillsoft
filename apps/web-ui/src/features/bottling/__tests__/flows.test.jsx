@@ -62,7 +62,7 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-describe('RunFlyout (the TL)', { timeout: 30_000 }, () => {
+describe('RunFlyout (the TL)', () => {
   const routes = (answer) => ({
     'GET /admin-policy/bottling/': [200, POLICY],
     'GET /packaging-formats/': page([LAT5, BOT1]),
@@ -128,7 +128,7 @@ describe('RunFlyout (the TL)', { timeout: 30_000 }, () => {
   })
 })
 
-describe('DdtFlyout', { timeout: 30_000 }, () => {
+describe('DdtFlyout', () => {
   const ISSUED = {
     note: { id: 3, year: 2026, number: 12, label: '12/2026', total_liters: '150.00', total_kg: '0.00', copies: ['mill', 'customer'], lines: [] },
     warnings: [], closed_order_ids: [41],
@@ -191,7 +191,7 @@ describe('DdtFlyout', { timeout: 30_000 }, () => {
   })
 })
 
-describe('OrderFlyout', { timeout: 30_000 }, () => {
+describe('OrderFlyout', () => {
   const withRun = { ...ORDER, can_edit_lines: false, bottled_liters: '150.00', runs: [RUN] }
 
   it('shows the lines, the lot with its balance and the actions of the role', async () => {
@@ -236,7 +236,7 @@ describe('OrderFlyout', { timeout: 30_000 }, () => {
 })
 
 // The categories of a milling, the oil awaiting classification confirmed, the DOP/IGP lot always labelled.
-describe('RunFlyout: category and labelling', { timeout: 30_000 }, () => {
+describe('RunFlyout: category and labelling', () => {
   const DOP_TANK = { ...TANK, origins: [{ is_organic: false, certification: 'dop', certification_name: 'Terra di Bari' }], mixed_origin: null }
   const routes = (tank, answer, policy = POLICY) => ({
     'GET /admin-policy/bottling/': [200, policy],
@@ -299,7 +299,7 @@ describe('RunFlyout: category and labelling', { timeout: 30_000 }, () => {
   })
 })
 
-describe('OrderFlyout, the TL2 of a TL1 lot', { timeout: 30_000 }, () => {
+describe('OrderFlyout, the TL2 of a TL1 lot', () => {
   const TL1 = { ...RUN, operation: 'TL1', labelled: false, sign_available: true, labellable: true, labelled_at: null, performed_on: '2026-11-20' }
 
   it('records "etichettato il" with its key; the lot then shows the date and no sign', async () => {
@@ -370,7 +370,7 @@ describe('OrderFlyout, the TL2 of a TL1 lot', { timeout: 30_000 }, () => {
   })
 })
 
-describe('RunFlyout: the origin of the lot', { timeout: 30_000 }, () => {
+describe('RunFlyout: the origin of the lot', () => {
   const ORIGINS = { ...POLICY, default_origin_code: '1', origin_codes: ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12', '13', '14'] }
   const DOP_TANK = { ...TANK, origins: [{ is_organic: false, certification: 'dop', certification_name: 'Terra di Bari' }], mixed_origin: null }
   const routes = (tank, answer) => ({
@@ -422,7 +422,7 @@ describe('RunFlyout: the origin of the lot', { timeout: 30_000 }, () => {
   })
 })
 
-describe('RunFlyout: the category of the register', { timeout: 30_000 }, () => {
+describe('RunFlyout: the category of the register', () => {
   const view = (category) => [200, { tank: { id: 3, code: 'T001' }, owners: [
     { customer: { id: 8, customer_number: 'C0008' }, category: 'evo' },
     { customer: { id: 7, customer_number: 'C0007' }, category },
@@ -475,7 +475,7 @@ describe('RunFlyout: the category of the register', { timeout: 30_000 }, () => {
   })
 })
 
-describe('LabelledModal: the SIAN code of the labelling', { timeout: 30_000 }, () => {
+describe('LabelledModal: the SIAN code of the labelling', () => {
   it("is TL2 for a customer's lot and L2 for a lot of the mill", async () => {
     stub({ 'GET /admin-policy/bottling/': [200, POLICY] })
     const { unmount } = wrap(<LabelledModal run={{ ...RUN, operation: 'TL1', mill_lot: false }} onClose={vi.fn()} onDone={vi.fn()} />)

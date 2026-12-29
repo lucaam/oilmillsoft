@@ -1,5 +1,5 @@
 import { act, fireEvent, render, waitFor } from '@testing-library/react'
-import { EuiProvider } from '@elastic/eui'
+import UiProvider from '../../ui/UiProvider'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { describe, expect, it, vi } from 'vitest'
 import { DATA_CHANGED_EVENT, RESYNC_EVENT } from '../../lib/api'
@@ -39,11 +39,11 @@ describe('NotificationProvider realtime (fase-2-ux-offline.md §3.2)', () => {
     const resync = vi.fn()
     window.addEventListener(RESYNC_EVENT, resync)
     const { unmount } = render(
-      <EuiProvider colorMode="light">
+      <UiProvider env="test">
         <NotificationProvider user={{ id: 1, username: 'e2e.tablet', role: 'tablet' }} enabled>
           <span />
         </NotificationProvider>
-      </EuiProvider>,
+      </UiProvider>,
     )
     const [first] = FakeSocket.instances
     expect(first.url).toMatch(/^ws:\/\/.+\/ws\/operations\/$/) // absolute: old tablet browsers
@@ -72,11 +72,11 @@ describe('NotificationProvider realtime (fase-2-ux-offline.md §3.2)', () => {
     vi.stubGlobal('WebSocket', FakeSocket)
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(answer({})))
     const { findByText, unmount } = render(
-      <EuiProvider colorMode="light">
+      <UiProvider env="test">
         <NotificationProvider user={{ id: 1, username: 'e2e.office', role: 'office', notification_preferences: ['weighing.created'] }} enabled>
           <span />
         </NotificationProvider>
-      </EuiProvider>,
+      </UiProvider>,
     )
     const [socket] = FakeSocket.instances
     act(() => socket.emit('open'))
@@ -94,11 +94,11 @@ describe('NotificationProvider staff channel (/ws/staff/)', () => {
     vi.stubGlobal('WebSocket', FakeSocket)
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(answer({})))
     const view = render(
-      <EuiProvider colorMode="light">
+      <UiProvider env="test">
         <NotificationProvider user={{ id: 3, username: `e2e.${role}`, role, notification_preferences: ['queue.updated'], ...extra }} enabled>
           <span data-test-subj="child" />
         </NotificationProvider>
-      </EuiProvider>,
+      </UiProvider>,
     )
     const channel = (path) => FakeSocket.instances.filter((socket) => socket.url.endsWith(path))
     return { ...view, channel }
@@ -137,7 +137,7 @@ describe('NotificationProvider staff channel (/ws/staff/)', () => {
       { event: 'oil_correction.requested', channel: 'staff', id: 5, batch_id: 31, ticket_id: 11, status: 'pending', actor_id: 9 },
       { event: 'credit.overdue', channel: 'staff', count: 3 },
     ])
-    expect(document.querySelector('.euiToast')).toBeNull()
+    expect(document.querySelector('[data-test-subj="toast"]')).toBeNull()
     expect(container.querySelector('[data-test-subj="child"]')).toBeInTheDocument()
     changed.stop()
     unmount()
@@ -212,7 +212,7 @@ describe('NotificationProvider office toasts (WP-NOT)', () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(answer({})))
     const user = { id: 3, username: 'e2e.office', role: 'office', notification_preferences: preferences }
     const view = render(
-      <EuiProvider colorMode="light">
+      <UiProvider env="test">
         <MemoryRouter initialEntries={['/dashboard']}>
           <NotificationProvider user={user} enabled>
             <Routes>
@@ -220,7 +220,7 @@ describe('NotificationProvider office toasts (WP-NOT)', () => {
             </Routes>
           </NotificationProvider>
         </MemoryRouter>
-      </EuiProvider>,
+      </UiProvider>,
     )
     const staff = FakeSocket.instances.find((socket) => socket.url.endsWith('/ws/staff/'))
     act(() => staff.emit('open'))
@@ -271,7 +271,7 @@ describe('NotificationProvider office toasts (WP-NOT)', () => {
     send({ event: 'oil_correction.requested', id: 5, batch_id: 31, ticket_id: 11 })
     send({ event: 'credit.updated', id: 4 })
     send({ event: 'credit.overdue', count: 2, actor_id: 3 })
-    expect(document.querySelector('.euiToast')).toBeNull()
+    expect(document.querySelector('[data-test-subj="toast"]')).toBeNull()
     expect(changed).toEqual(['oil_correction.requested', 'credit.updated', 'credit.overdue']) // the pages still refresh
     window.removeEventListener(DATA_CHANGED_EVENT, listener)
     unmount()

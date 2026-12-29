@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Alert, Button, Checkbox, CopyButton, Group, NativeSelect, SimpleGrid, Stack, Switch, Text, TextInput } from '@mantine/core'
-import { IconAlertTriangle, IconCalendar, IconCheck, IconCopy, IconInfoCircle } from '@tabler/icons-react'
+import { Button, Checkbox, CopyButton, Group, NativeSelect, SimpleGrid, Stack, Switch, Text, TextInput } from '@mantine/core'
+import { IconCalendar, IconCheck, IconCopy } from '@tabler/icons-react'
 import { ApiError } from '../../lib/api'
 import { apiDecimal, formatKg, millToday } from '../../lib/format'
 import OnlineOnly from '../../offline/OnlineOnly'
-import { CustomerPicker, DateField, DecimalInput, ErrorAlert, FormDrawer } from '../../ui'
+import { CustomerPicker, DateField, DecimalInput, ErrorAlert, FormDrawer, Notice } from '../../ui'
 import { CERTIFICATIONS, DESTINATIONS, REASON_MAX, createBooking, errorText, loadSlots, slotLabel } from './bookingApi'
 
 const FORM_ID = 'booking-new-form'
@@ -99,18 +99,18 @@ export default function NewBookingFlyout({ lines, initial = {}, onClose, onCreat
   return (
     <FormDrawer title={t('booking.new.title')} onClose={onClose} footer={footer} data-test-subj="booking-new-flyout">
       {created ? (
-        <Alert color="green" icon={<IconCheck size={18} />} title={t('booking.new.created', { code: created.code })} data-test-subj="booking-new-created">
+        <Notice tone="success" icon={<IconCheck size={18} />} title={t('booking.new.created', { code: created.code })} data-test-subj="booking-new-created">
           <Text size="sm">{t('booking.new.link_help')}</Text>
           <Text size="sm" style={{ overflowWrap: 'anywhere' }} data-test-subj="booking-new-link">{created.manage_url}</Text>
           <CopyButton value={created.manage_url}>
             {({ copy }) => <Button mt="xs" variant="subtle" leftSection={<IconCopy size={14} />} onClick={copy} data-test-subj="booking-new-link-copy">{t('booking.copy')}</Button>}
           </CopyButton>
-        </Alert>
+        </Notice>
       ) : (
         <form id={FORM_ID} onSubmit={submit} noValidate>
           <Stack gap="md">
             {bookable.length === 0 && (
-              <Alert color="yellow" icon={<IconCalendar size={18} />} title={t('booking.new.no_lines')} data-test-subj="booking-new-no-lines" />
+              <Notice tone="warning" icon={<IconCalendar size={18} />} title={t('booking.new.no_lines')} data-test-subj="booking-new-no-lines" />
             )}
             <SimpleGrid cols={{ base: 1, xs: 2 }} spacing="md">
               <NativeSelect
@@ -155,7 +155,7 @@ export default function NewBookingFlyout({ lines, initial = {}, onClose, onCreat
                 data-test-subj="booking-new-destination"
               />
             </SimpleGrid>
-            {destination === 'sale' && <Alert color="blue" icon={<IconInfoCircle size={18} />} title={t('booking.warnings.fascicolo_may_be_required')} data-test-subj="booking-new-fascicolo" />}
+            {destination === 'sale' && <Notice tone="info" title={t('booking.warnings.fascicolo_may_be_required')} data-test-subj="booking-new-fascicolo" />}
             <CustomerPicker
               label={t('booking.fields.customer')}
               description={t('booking.new.customer_help')}
@@ -178,11 +178,11 @@ export default function NewBookingFlyout({ lines, initial = {}, onClose, onCreat
             <Checkbox label={t('booking.new.confirm_now')} checked={confirm} onChange={(event) => { setConfirm(event.currentTarget.checked); setOverbook(null) }}
               wrapperProps={{ 'data-test-subj': 'booking-new-confirm-now' }} />
             {overbook && (
-              <Alert color="yellow" icon={<IconAlertTriangle size={18} />} data-test-subj="booking-new-overbook"
+              <Notice tone="warning" data-test-subj="booking-new-overbook"
                 title={t('booking.flyout.overbook_title', { limit: formatKg(overbook.capacity_kg, 0), confirmed: formatKg(overbook.confirmed_kg, 0) })}>
                 <TextInput label={t('booking.flyout.overbook_reason')} maxLength={REASON_MAX} value={overbookReason} onChange={(event) => setOverbookReason(event.currentTarget.value)}
                   data-test-subj="booking-new-overbook-reason" />
-              </Alert>
+              </Notice>
             )}
             <ErrorAlert error={error} data-test-subj="booking-new-error" />
           </Stack>

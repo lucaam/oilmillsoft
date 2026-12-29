@@ -28,7 +28,7 @@ beforeEach(() => {
 })
 afterEach(() => vi.unstubAllGlobals())
 
-describe('PriceListPage, the molenda per quintal', { timeout: 20_000 }, () => {
+describe('PriceListPage, the molenda per quintal', () => {
   it('saves the mode and the kg of oil per quintal', async () => {
     render(
       <UiProvider env="test">

@@ -330,7 +330,7 @@
       "labels_lot_data_updated": "Valori massimi alla TMC del lotto modificati",
       "booking_verification_capped": "Codici della prenotazione oltre il limite del giorno",
       "purchase_intake_resynced": "Assunzione allineata alla pesata modificata",
-      "einvoice_series_start_set": "Punto di partenza della numerazione delle fatture impostato",
+      "einvoice_series_start_set": "Punto di partenza della numerazione impostato",
       "einvoice_progressive_set": "Progressivo d'invio allo SdI impostato",
       "spreading_rule_set_created": "Nuova versione delle regole di spandimento"
     },

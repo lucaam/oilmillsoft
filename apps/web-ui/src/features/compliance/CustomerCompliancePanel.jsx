@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Alert, Anchor, Box, Button, Group, Loader, NativeSelect, Progress, SimpleGrid, Stack, Text, TextInput, Textarea, Title } from '@mantine/core'
-import { IconAlertTriangle, IconRefresh } from '@tabler/icons-react'
+import { Anchor, Box, Button, Group, Loader, NativeSelect, Progress, SimpleGrid, Stack, Text, TextInput, Textarea, Title } from '@mantine/core'
+import { IconRefresh } from '@tabler/icons-react'
 import { useTranslation } from 'react-i18next'
 import { can } from '../../capabilities'
 import { apiFetch } from '../../lib/api'
 import { formatDateTime, formatKg, formatPercent, millToday } from '../../lib/format'
 import undoStore from '../../lib/undoStore'
 import OnlineOnly from '../../offline/OnlineOnly'
-import { DataTable, DateField, DecimalInput, ErrorAlert, StatusBadge, notify } from '../../ui'
+import { DataTable, DateField, DecimalInput, ErrorAlert, Notice, StatusBadge, notify } from '../../ui'
 import ComplianceBadges from './ComplianceBadges'
 import {
   DESTINATIONS,
@@ -218,19 +218,19 @@ export default function CustomerCompliancePanel({ customer, user, onChanged, cam
       </Group>
 
       {evaluation.required_reason && (
-        <Alert color="red" variant="light" icon={<IconAlertTriangle size={18} />} title={t('compliance.required_title')} data-test-subj="compliance-callout-required">
+        <ErrorAlert error={t('compliance.required_title')} data-test-subj="compliance-callout-required">
           {evaluation.required_reason === 'destination' ? t('compliance.required_destination') : t('compliance.required_threshold', {
             total: formatKg(evaluation.total_kg), threshold: formatKg(evaluation.threshold_kg),
           })}
-        </Alert>
+        </ErrorAlert>
       )}
       {evaluation.fascicolo_ok && (
         <Group><StatusBadge tone="success" size="lg" data-test-subj="compliance-fascicolo-ok">{t('compliance.fascicolo_ok')}</StatusBadge></Group>
       )}
       {data.profile.fascicolo_status === FASCICOLO_CARRIED && (
-        <Alert color="yellow" variant="light" icon={<IconRefresh size={18} />} title={t('compliance.reconfirm.title')} data-test-subj="compliance-reconfirm-callout">
+        <Notice tone="warning" icon={<IconRefresh size={18} />} title={t('compliance.reconfirm.title')} data-test-subj="compliance-reconfirm-callout">
           {t('compliance.reconfirm.body', { date: data.profile.fascicolo_checked_on ? formatDateTime(data.profile.fascicolo_checked_on, { dateStyle: 'short' }) : '—' })}
-        </Alert>
+        </Notice>
       )}
 
       <SimpleGrid component="dl" cols={{ base: 2, sm: 5 }} spacing="sm" m={0} data-test-subj="compliance-total">

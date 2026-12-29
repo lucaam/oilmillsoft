@@ -1,6 +1,5 @@
 // The preferences of the interface the browser keeps (localStorage): what they may hold, and how
-// to reset them. A saved value the app does not know must never break the start: an unknown
-// colour mode made EuiProvider throw outside every error boundary and the page stayed white.
+// to reset them. A saved value the app does not know must never break the start.
 //   readColorMode()           'light' | 'dark' (anything else, or no storage: 'light')
 //   resetUiPreferences()      removes only the interface preferences: never the offline outbox
 //                             (IndexedDB), its lease signals, nor a customer's portal session

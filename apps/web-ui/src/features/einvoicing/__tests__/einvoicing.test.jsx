@@ -3,9 +3,6 @@ import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 // the pickers search the customers on the server: a button that picks C0007 is enough here
-vi.mock('../../../components/CustomerComboBox', () => ({
-  default: ({ onChange, 'data-test-subj': subj }) => <button type="button" data-test-subj={subj} onClick={() => onChange(7)}>pick</button>,
-}))
 vi.mock('../../../ui/CustomerPicker', () => ({
   default: ({ onChange, error, 'data-test-subj': subj }) => (
     <><button type="button" data-test-subj={subj} onClick={() => onChange(7)}>pick</button>{error && <span>{error}</span>}</>
@@ -219,7 +216,7 @@ describe('e-invoicing helpers', () => {
   })
 })
 
-describe('EInvoicesPage', { timeout: 30_000 }, () => {
+describe('EInvoicesPage', () => {
   it('is the route of the staff, with its tabs, the manual notice and the drafts first', async () => {
     const route = ROUTES.find((item) => item.id === 'einvoices')
     expect((await route.Component.load()).default).toBe(EInvoicesPage)
@@ -315,7 +312,7 @@ describe('EInvoicesPage', { timeout: 30_000 }, () => {
   })
 })
 
-describe('the draft flyout', { timeout: 30_000 }, () => {
+describe('the draft flyout', () => {
   it('shows the checks that block the generation, saves the header and generates after a confirmation', async () => {
     let current = detail({ checks: { errors: [{ status: 400, code: 'customer_data_incomplete', detail: 'Dati del cliente incompleti.', fields: ['postal_code'], customer_id: 7 }],
       warnings: [{ code: 'courtesy_copy_required', severity: 'warning' }], schema_version: '1.2.3' } })
@@ -573,7 +570,7 @@ describe('the draft flyout', { timeout: 30_000 }, () => {
   })
 })
 
-describe('a generated e-invoice', { timeout: 30_000 }, () => {
+describe('a generated e-invoice', () => {
   it('downloads its XML, is marked sent with the SdI id and takes its receipt', async () => {
     const createObjectURL = vi.fn(() => 'blob:xml')
     vi.stubGlobal('URL', Object.assign(URL, { createObjectURL, revokeObjectURL: vi.fn() }))
@@ -691,7 +688,7 @@ describe('a generated e-invoice', { timeout: 30_000 }, () => {
   })
 })
 
-describe('a new draft', { timeout: 30_000 }, () => {
+describe('a new draft', () => {
   // GET /einvoices/candidates/: what the server says the customer can be billed for
   // each with its olives' kg and the gross of its charges (computed so far while open)
   const candidate = (fields) => ({
@@ -830,6 +827,21 @@ describe('a new draft', { timeout: 30_000 }, () => {
     expect(writes[0].body).toEqual({ source: 'self_invoice', ticket_id: 41 })
   })
 
+  it('lists the details of a refused draft under its error', async () => {
+    server(routes([[/^POST \/einvoices\/$/, [{ code: 'schema_invalid', detail: 'XML non valido.', schema_version: '1.2.2', errors: [
+      { path: 'DatiGenerali', message: 'Manca Numero.' }, { path: 'DatiPagamento', message: 'Manca Importo.' },
+    ] }, 400]]]))
+    wrap(<EInvoicesPage user={admin} />)
+    fireEvent.click(screen.getByTestId('einvoice-new-open'))
+    const flyout = await screen.findByTestId('einvoice-new')
+    fireEvent.click(within(flyout).getByTestId('einvoice-new-customer'))
+    fireEvent.click(await within(flyout).findByTestId('einvoice-new-ticket-31'))
+    fireEvent.click(within(flyout).getByTestId('einvoice-new-save'))
+    const error = await within(flyout).findByTestId('einvoice-new-error')
+    expect(error).toHaveTextContent('Il file della fattura non supera la validazione dello schema 1.2.2.')
+    expect(within(error).getAllByRole('listitem').map((item) => item.textContent)).toEqual(['DatiGenerali: Manca Numero.', 'DatiPagamento: Manca Importo.'])
+  })
+
   it('bills the closed partite of a customer, and asks an administrator a reason for one already certified', async () => {
     let attempts = 0
     const { writes } = server(routes([
@@ -904,7 +916,7 @@ describe('a new draft', { timeout: 30_000 }, () => {
     fireEvent.click(source)
     expect(source).toHaveAttribute('aria-pressed', 'true')
     fireEvent.click(within(flyout).getByTestId('einvoice-new-customer'))
-    // the radio's subject on its root, as EUI's: the input and the label inside it
+    // the radio's subject on its root: the input and the label inside it
     const sale = await within(flyout).findByTestId('einvoice-new-sale-61')
     expect(sale.tagName).toBe('DIV')
     fireEvent.click(within(sale).getByRole('radio'))
@@ -941,7 +953,7 @@ describe('a new draft', { timeout: 30_000 }, () => {
   })
 })
 
-describe('the lists that only fill a select', { timeout: 30_000 }, () => {
+describe('the lists that only fill a select', () => {
   // the answers without a detail: the text is the page's, with the HTTP status for support
   it('say when they cannot be read: the DDT, the VAT natures, the RT originals', async () => {
     server([
@@ -969,7 +981,7 @@ describe('the lists that only fill a select', { timeout: 30_000 }, () => {
   })
 })
 
-describe('the SdI receipts from the page', { timeout: 30_000 }, () => {
+describe('the SdI receipts from the page', () => {
   it('shows the refusal of each file when none is imported', async () => {
     const { writes } = server([
       [/^GET \/einvoices\/series\//, SERIES],
@@ -1030,7 +1042,7 @@ describe('the SdI receipts from the page', { timeout: 30_000 }, () => {
   })
 })
 
-describe('the commercial document of the RT', { timeout: 30_000 }, () => {
+describe('the commercial document of the RT', () => {
   it('records a sale with its payments split, and the void only for the administrators', async () => {
     const { writes } = server([
       [/^POST \/rt-documents\//, [{ id: 90, kind: 'commercial', number: '0012-0034', rt_document_kind: 'sale', warnings: [] }, 201]],
@@ -1139,7 +1151,7 @@ describe('the commercial document of the RT', { timeout: 30_000 }, () => {
   })
 })
 
-describe('the customer\'s FatturaPA data', { timeout: 30_000 }, () => {
+describe('the customer\'s FatturaPA data', () => {
   const CUSTOMER = { id: 7, version: 3, customer_number: 'C0007', sdi_recipient_code: '', pec: '', fiscal_regime_code: '' }
   const CHECK = {
     customer_id: 7, customer_number: 'C0007', buyer: { missing: ['postal_code'], warnings: [{ code: 'tax_code_checksum', severity: 'warning', field: 'tax_code' }] },
@@ -1203,7 +1215,7 @@ describe('the customer\'s FatturaPA data', { timeout: 30_000 }, () => {
   })
 })
 
-describe('the mill\'s FatturaPA data and the e-invoicing policy', { timeout: 30_000 }, () => {
+describe('the mill\'s FatturaPA data and the e-invoicing policy', () => {
   it('saves only the mill fields that changed, checked as the server does', async () => {
     const SETTINGS = {
       legal_name: 'Frantoio', vat_number: '01234567897', fiscal_regime_code: '', seat_address: '', seat_street_number: '', seat_postal_code: '', seat_city: '',

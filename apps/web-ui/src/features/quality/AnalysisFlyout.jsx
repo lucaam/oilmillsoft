@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Alert, Button, Group, List, NativeSelect, SimpleGrid, Text, Textarea, TextInput, Title } from '@mantine/core'
+import { Button, Group, List, NativeSelect, SimpleGrid, Text, Textarea, TextInput, Title } from '@mantine/core'
 import { IconFlask } from '@tabler/icons-react'
 import { apiFetch } from '../../lib/api'
 import { millToday } from '../../lib/format'
 import OnlineOnly from '../../offline/OnlineOnly'
-import { DateField, DecimalInput, ErrorAlert, FormDrawer, StatusBadge } from '../../ui'
+import { DateField, DecimalInput, ErrorAlert, FormDrawer, Notice, StatusBadge } from '../../ui'
 import { useIdempotentSend } from '../sian/sianApi'
 import { CATEGORIES, PARAMETERS, categoryLabel, codeText, parameterBody, paths, qualityErrorText } from './qualityApi'
 import { subjectText } from './SamplesTab'
@@ -143,7 +143,7 @@ export default function AnalysisFlyout({ samples = [], laboratories = [], panels
           data={[{ value: '270', label: 'K270' }, { value: '268', label: 'K268' }]} data-test-subj="quality-analysis-k-wavelength" />
       </SimpleGrid>
       {preview && (
-        <Alert color={preview.category ? 'blue' : 'yellow'} icon={<IconFlask size={18} />} data-test-subj="quality-analysis-proposal"
+        <Notice tone={preview.category ? 'info' : 'warning'} icon={<IconFlask size={18} />} data-test-subj="quality-analysis-proposal"
           title={t('quality.analyses.proposal', { category: categoryLabel(preview.category, t) })}>
           {preview.out_of_range.length > 0 && (
             <List size="sm">
@@ -162,7 +162,7 @@ export default function AnalysisFlyout({ samples = [], laboratories = [], panels
               {preview.reasons.map((code) => <StatusBadge key={code} tone="warning" data-test-subj={`quality-analysis-reason-${code}`}>{codeText(code)}</StatusBadge>)}
             </Group>
           )}
-        </Alert>
+        </Notice>
       )}
       <NativeSelect label={t('quality.analyses.fields.lab_category')} description={t('quality.analyses.lab_category_help')} value={form.lab_category}
         onChange={fromEvent('lab_category')} data={[{ value: '', label: '—' }, ...CATEGORIES.map((value) => ({ value, label: categoryLabel(value, t) }))]}

@@ -524,8 +524,9 @@ function RoutedDataTable({ urlText, ...props }) {
 // The shared list of the app: quick filters (chips), search, filters and columns in one row;
 // "n of m" with the active filters as removable pills; sorting, pagination that survives
 // polling, selection only with bulk actions; compact cards on a phone; loading, error, empty
-// and "no results" states that never look alike. Columns, actions and rowProps take EUI's
-// shapes; onQueryChange gets { text, chips, filters }.
+// and "no results" states that never look alike. Columns are { field, name, render, align,
+// width }, actions { name, icon, color, onClick, available, enabled }; onQueryChange gets
+// { text, chips, filters }.
 // A list the server pages: pagination={{ total, pageIndex, pageSize, onChange({ pageIndex,
 // pageSize }) }} with `items` the current page, and `sort` with onSortChange(sort) when the
 // server sorts (only the columns with `sortable` then sort).

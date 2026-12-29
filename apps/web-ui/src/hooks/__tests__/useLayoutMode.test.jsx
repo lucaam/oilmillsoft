@@ -1,10 +1,9 @@
 import { act, render, screen } from '@testing-library/react'
-import { EuiProvider } from '@elastic/eui'
+import UiProvider from '../../ui/UiProvider'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import useLayoutMode, {
   breakpointFor,
   TOUCH_MODE_STORAGE_KEY,
-  TOUCH_TARGET,
   layoutModeFor,
   readTouchMode,
   useTouchModePreference,
@@ -55,7 +54,7 @@ function Probe() {
   return <output data-test-subj="mode">{`${mode.layout} ${mode.touch} ${mode.cards} ${mode.lanes}`}</output>
 }
 
-// only the pointer query is simulated; EUI's own queries keep the jsdom stub of test/setup.js
+// only the pointer query is simulated; Mantine's own queries keep the jsdom stub of test/setup.js
 function coarsePointer(matches) {
   const listeners = new Set()
   const query = {
@@ -74,7 +73,7 @@ function coarsePointer(matches) {
   }
 }
 
-const renderProbe = () => render(<EuiProvider colorMode="light"><Probe /></EuiProvider>)
+const renderProbe = () => render(<UiProvider env="test"><Probe /></UiProvider>)
 const mode = () => screen.getByTestId('mode').textContent
 const setWidth = (width) => Object.defineProperty(window, 'innerWidth', { configurable: true, writable: true, value: width })
 
@@ -133,7 +132,7 @@ describe('useTouchModePreference', () => {
 
   it('is the stored choice; choosing saves it and switches every layout of the page', () => {
     coarsePointer(true) // a touch screen
-    render(<EuiProvider colorMode="light"><PreferenceProbe /></EuiProvider>)
+    render(<UiProvider env="test"><PreferenceProbe /></UiProvider>)
     expect(preference()).toBe('auto true')
     act(() => screen.getByTestId('choose-off').click())
     expect(preference()).toBe('off false')
@@ -142,16 +141,12 @@ describe('useTouchModePreference', () => {
 
   it('follows a choice made in another tab', () => {
     coarsePointer(false)
-    render(<EuiProvider colorMode="light"><PreferenceProbe /></EuiProvider>)
+    render(<UiProvider env="test"><PreferenceProbe /></UiProvider>)
     expect(preference()).toBe('auto false')
     act(() => {
       window.localStorage.setItem(TOUCH_MODE_STORAGE_KEY, 'on')
       window.dispatchEvent(new StorageEvent('storage', { key: TOUCH_MODE_STORAGE_KEY }))
     })
     expect(preference()).toBe('on true')
-  })
-
-  it('names the 48 px minimum of a touch target', () => {
-    expect(TOUCH_TARGET).toEqual({ minHeight: 48, minWidth: 48 })
   })
 })

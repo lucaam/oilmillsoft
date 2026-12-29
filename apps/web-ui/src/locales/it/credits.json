@@ -234,7 +234,8 @@
       "unlink_text": "Il documento resta registrato; la partita non ne è più certificata.",
       "unlinked": "Documento scollegato",
       "unlink_failed": "Impossibile scollegare il documento.",
-      "unallocate_sale_title": "Togliere {{amount}} dalla vendita di sfuso n. {{id}}?"
+      "unallocate_sale_title": "Togliere {{amount}} dalla vendita di sfuso n. {{id}}?",
+      "due_date_required": "Indica la nuova scadenza."
     },
     "columns": {
       "partita": "Partita",

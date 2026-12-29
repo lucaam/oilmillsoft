@@ -1,9 +1,7 @@
-import { configure, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { renderUi } from '../../test/renderUi'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import i18n from '../../i18n'
-
-configure({ asyncUtilTimeout: 10_000 })
 
 import AuditPage, { AUDIT_EVENT_TYPES, describeAuditEvent } from '../AuditPage'
 
@@ -51,7 +49,7 @@ describe('describeAuditEvent', () => {
   })
 })
 
-describe('AuditPage', { timeout: 20_000 }, () => {
+describe('AuditPage', () => {
   it('undoes an undoable event as its primary action, and nothing else has one', async () => {
     renderPage()
     const row = await screen.findByTestId('audit-row-11')
