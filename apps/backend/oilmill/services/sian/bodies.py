@@ -273,6 +273,7 @@ def source_body(line) -> dict:
         # ``labelling``: the TL2 of the lot (``run:<id>:TL2``), else its TL/TL1
         return {"kind": "run", "bottling_run_id": int(groups["run"]),
                 "lot_code": line.bottling_run.lot_code if line.bottling_run_id else None,
+                "order_id": line.bottling_run.order_id if line.bottling_run_id else None,
                 "labelling": bool(groups.get("run_step"))}
     if groups.get("ddt"):
         return {"kind": "ddt", "delivery_note_id": int(groups["ddt"]), "bottling_run_id": int(groups["ddt_run"])}
