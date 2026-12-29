@@ -341,7 +341,7 @@ aperta al commercialista.
 
 ### Fattura, documento commerciale, esonero
 
-Le specifiche del programma riportano queste regole:
+Il programma segue queste regole:
 - **Fattura**: va emessa entro 12 giorni dall'effettuazione. Per i servizi resi nello stesso mese
   allo stesso cliente si può emettere una sola fattura differita entro il 15 del mese successivo (DPR 633/72
   art. 21 c. 4; dal 1/1/2027 TU IVA art. 72). Tra soggetti stabiliti in Italia la fattura è
@@ -353,8 +353,8 @@ Le specifiche del programma riportano queste regole:
   entrate con il registratore telematico (D.Lgs. 127/2015 art. 2; dal 1/1/2027 TU IVA art. 82). Il
   programma non trasmette nulla: lo fa il registratore. Se la molitura per i privati rientri in
   questo caso, o richieda la fattura, è una domanda aperta al commercialista.
-- **Operazione esonerata**: le specifiche citano gli esoneri dall'obbligo di certificazione del
-  DPR 696/1996 art. 2 come domanda al commercialista. Usa il sottotipo solo per i casi che il
+- **Operazione esonerata**: gli esoneri dall'obbligo di certificazione del DPR 696/1996 art. 2
+  sono una domanda al commercialista. Usa il sottotipo solo per i casi che il
   commercialista ti ha indicato.
   <!-- DA VERIFICARE: nessuna specifica dice quali operazioni vanno registrate con il sottotipo "Operazione esonerata" (amministrazione-revisione-ondata-e.md C3 lo introduce senza esempi; amministrazione-parere-ondata-f.md cita il DPR 696/1996 art. 2 solo per il nocciolino). -->
 - **Produttori agricoli esonerati**: un produttore agricolo con un volume d'affari dell'anno
@@ -426,7 +426,7 @@ gli amministratori decidono anche:
 
 ### Da confermare col commercialista
 
-Le specifiche lasciano aperte queste domande, che il titolare deve girare al commercialista:
+Restano aperte queste domande, che il titolare deve girare al commercialista:
 - molitura per i privati: fattura elettronica o documento commerciale (art. 22);
 - aliquota IVA della molitura: il programma usa il 4 % come default, l'aliquota dell'olio;
 - molenda come permuta: valore normale, documenti, autofattura dell'esonerato;

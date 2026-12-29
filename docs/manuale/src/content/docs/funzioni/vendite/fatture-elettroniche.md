@@ -587,8 +587,6 @@ Gli avvisi non bloccano la generazione:
 
 ### Termini e riferimenti normativi
 
-Le regole vengono dal parere di dominio dell'ondata G (`docs/specs/parere-ondata-g.md` §3).
-
 - **Effettuazione**: la molitura è una prestazione di servizi, effettuata al pagamento; ogni incasso,
   acconti compresi, va documentato (DPR 633/72 art. 6 c. 3; dal 2027 TU IVA art. 24).
 - **Fattura immediata (TD01)**: entro 12 giorni dall'effettuazione (DPR 633/72 art. 21 c. 4; guida

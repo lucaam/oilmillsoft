@@ -217,7 +217,7 @@ registra i resi**.
 
 :::caution
 Se il confezionato reso da un consumatore si possa rimettere in vendita è ancora una domanda
-all'ICQRF (Q-H-ICQRF-7). Finché non risponde, decidi caso per caso con il titolare.
+all'ICQRF. Finché non risponde, decidi caso per caso con il titolare.
 :::
 
 ## Registrare la chiusura giornaliera
@@ -377,18 +377,18 @@ vendite già confermate. I sottoprodotti non vanno nella S0.
   confezioni rese tornano subito vendibili.
 - Il reso genera la C8 (carico per reso di confezionato dal consumatore) con il documento commerciale
   del reso (guida SIAN v6 §8.11.1 p. 68). Se il tipo di documento della C8 sia "documento
-  commerciale" è una domanda all'ICQRF (Q-H-ICQRF-14).
+  commerciale" è una domanda all'ICQRF.
 - Motivi da 10 a 200 caratteri, senza dati personali: restano nel registro delle attività.
 
 ### S0 nel registro SIAN
 
 - Le vendite al consumatore si registrano con la S0 per totale settimanale per lotto (dal lunedì
   alla domenica), con la data della domenica e la registrazione entro il sabato successivo; in
-  alternativa per giorno e lotto o per singola vendita (guida SIAN v6 §7.1 p. 53). Il default
-  settimanale è una scelta dell'ondata H.
+  alternativa per giorno e lotto o per singola vendita (guida SIAN v6 §7.1 p. 53). Il programma usa
+  il totale settimanale di default.
 - Categoria, origine e biologico della S0 vengono dal lotto.
 - Una settimana a cavallo del 30/6, fine della campagna SIAN, forse va divisa al 30/6: è una domanda
-  all'ICQRF (Q-H-ICQRF-15).
+  all'ICQRF.
 
 ### Dati personali
 
