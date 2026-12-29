@@ -1,38 +1,6 @@
-"""ADM-3, bottling on request, lots and delivery notes (docs/specs/amministrazione-sian-pacchetti.md
-§8.4, with the domain opinion docs/specs/amministrazione-parere-ondata-f.md §1).
-
-Included by config/urls.py under /api/v1/ before the router (FEATURE_URL_MODULES): the paths are
-relative to it. Permissions are declarative (oilmill.permissions); the rules are in
-services.bottling and services.delivery_notes; errors ``{detail, code, ...}`` (400 validation,
-403 role, 404, 405 on an issued DDT, 409 rules).
-
-- ``packaging-formats/`` GET (STAFF, ``?active=1``), POST (ADMINS); ``packaging-formats/{id}/``
-  GET (STAFF), PATCH and DELETE (ADMINS; 409 ``format_in_use``).
-- ``bottling/orders/`` GET (STAFF, ``?customer_id=&status=``), POST ``{customer_id, lines:
-  [{format_id, quantity}], preferred_tank_id?, notes?}`` (201 ``{order, warnings}``).
-- ``bottling/orders/{id}/`` GET, PATCH ``{lines?, preferred_tank_id?, notes?}`` (STAFF);
-  ``cancel/`` ``{reason}``, ``runs/`` (the TL: ``{tank_id, bulk_kg, lines: [{format_id, units}],
-  performed_at?, category, labelled?, best_before?, harvest_campaign?, origin_code?, notes?,
-  reason?, acknowledge?}`` → 201 ``{run, lot_code, warnings, order}``; ``category`` ``evo``,
-  ``virgin``, or ``pending`` with ``acknowledge: ["tl_unclassified"]``, else 409
-  ``confirmation_required``), ``close/`` (STAFF).
-- ``bottling/runs/{id}/reverse/`` ``{reason}`` (policy ``stock_adjustment_roles``);
-  ``bottling/runs/{id}/labelled/`` POST ``{labelled_on?, reason?}`` (STAFF): the TL2 of a TL1
-  lot → ``{run, warnings, order}``; ``bottling/runs/{id}/sign/`` GET (STAFF): the PDF sign of an
-  unlabelled lot (TL1) until its TL2.
-- ``bottling/lots/`` GET (STAFF, ``?customer_id=&order_id=&open=1``): the balance per lot and format.
-- ``delivery-notes/`` GET (STAFF, ``?customer_id=&year=&status=``), POST (STAFF): 201 ``{note,
-  warnings, closed_order_ids}``; ``delivery-notes/{id}/`` GET only (PUT, PATCH, DELETE 405);
-  ``delivery-notes/{id}/pdf/`` POST (STAFF): ``application/pdf``, ``Cache-Control: no-store``,
-  ``X-DDT-Number``; ``delivery-notes/{id}/void/`` POST ``{reason}`` (ADMINS); the DDT's answers (list,
-  detail, issue, void) are ``Cache-Control: no-store``;
-  ``delivery-notes/bulk-candidates/`` GET (STAFF, ``?customer_id=``): the withdrawals a DDT may carry.
-- ``admin-policy/bottling/`` GET (STAFF), PATCH (ADMINS; 400 ``invalid_lot_format``,
-  ``invalid_policy``).
-
-The writes of TL, DDT, requests and their reversals accept an ``Idempotency-Key``; what is stored
-of an answer leaves out names and free texts (``without_personal``). The PDFs are not idempotent:
-every print is a print.
+"""The endpoints of the packaging formats, the bottling requests and lots, the delivery notes and the
+bottling policy (services.bottling, services.delivery_notes). The writes accept an Idempotency-Key and
+store their answer without names nor free texts (``without_personal``); the PDFs are not idempotent.
 """
 
 from django.db.models import F, IntegerField, OuterRef, Subquery, Sum
@@ -46,6 +14,7 @@ from rest_framework import status
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from .. import oil_categories as oc
 from ..idempotency import idempotent
 from ..models import (
     AdminPolicy,
@@ -73,8 +42,7 @@ PERSONAL_OR_FREE = frozenset({
 
 
 def without_personal(data):
-    """What ``@idempotent`` keeps of an answer: everything but names and free texts (the client
-    reads the record again after every write)."""
+    """What ``@idempotent`` keeps of an answer: everything but names and free texts."""
     if isinstance(data, dict):
         return {key: without_personal(value) for key, value in data.items() if key not in PERSONAL_OR_FREE}
     if isinstance(data, list):
@@ -83,8 +51,7 @@ def without_personal(data):
 
 
 class NoStoreMixin:
-    """``Cache-Control: no-store`` on every answer of the view, the replays of ``@idempotent``
-    and the refusals included: a DDT carries the names and addresses of recipient and sender."""
+    """``Cache-Control: no-store`` on every answer, replays and refusals included: a DDT names its parties."""
 
     def finalize_response(self, request, response, *args, **kwargs):
         response = super().finalize_response(request, response, *args, **kwargs)
@@ -93,8 +60,7 @@ class NoStoreMixin:
 
 
 def parse_moment(value, field="performed_at"):
-    """A day (``YYYY-MM-DD``) or a moment (``YYYY-MM-DDTHH:MM[:SS]``, local time without an
-    offset); None when absent; 400 ``invalid_date`` otherwise."""
+    """A day or a local moment without an offset; None when absent, 400 ``invalid_date`` otherwise."""
     if value in (None, ""):
         return None
     raw = value.strip() if isinstance(value, str) else ""
@@ -103,7 +69,7 @@ def parse_moment(value, field="performed_at"):
     except ValueError:
         parsed = None
     if parsed is None:
-        raise BottlingError(400, "invalid_date", f"{field}: una data AAAA-MM-GG, con l'ora facoltativa (AAAA-MM-GGTHH:MM).",
+        raise BottlingError(400, "invalid_date", "Indica una data AAAA-MM-GG, con l'ora facoltativa (AAAA-MM-GGTHH:MM).",
                             field=field)
     if hasattr(parsed, "tzinfo") and hasattr(parsed, "hour") and timezone.is_naive(parsed):
         parsed = timezone.make_aware(parsed)
@@ -132,7 +98,7 @@ def format_payload(fmt, *, policy, used):
         "packaged": bottling.is_packaged(fmt, policy),
         "max_liters": text(bottling.packaged_limit(fmt, policy)),
         "in_use": fmt.id in used,
-        # wave H (WH-E, §4.2 point 9): the label data of the format
+        # the label data of the format
         "anti_refill_closure": fmt.anti_refill_closure,
         "environmental_label": fmt.environmental_label or [],
         "warnings": ([{"code": "catering_closure_missing", "severity": "warning"}]
@@ -196,7 +162,7 @@ def run_payload(run, balance):
     return {
         "id": run.id,
         "order_id": run.order_id,
-        # wave H (H0-11, WH-E): a lot of the mill has no owner (L/L1 instead of TL/TL1)
+        # a lot of the mill has no owner (L/L1 instead of TL/TL1)
         "customer": {"id": run.owner_id, "customer_number": run.owner.customer_number} if run.owner_id else None,
         "mill_lot": run.owner_id is None,
         "tank": tank_ref(run.tank),
@@ -235,7 +201,7 @@ def run_payload(run, balance):
         "open": live and not balance["zero"],
         "has_ddt": has_ddt,
         "reversible": live and not has_ddt,
-        "sign_available": live and unlabelled,
+        "sign_available": live and unlabelled and not balance["zero"],
         # the TL2 may be recorded: a live TL1 not labelled yet, with units still at the mill
         "labellable": live and unlabelled and not balance["zero"],
     }
@@ -315,7 +281,7 @@ class BottlingOrdersView(APIView):
         wanted = request.query_params.get("status")
         if wanted:
             if wanted not in ORDER_STATUSES:
-                raise BottlingError(400, "invalid_parameter", f"status: {', '.join(ORDER_STATUSES)}.", field="status")
+                raise BottlingError(400, "invalid_parameter", f"Stato non valido: {', '.join(ORDER_STATUSES)}.", field="status")
             queryset = queryset.filter(status=wanted)
         return paginate(self, request, queryset, orders_payload)
 
@@ -329,8 +295,6 @@ class BottlingOrdersView(APIView):
 
 
 class BottlingOrderDetailView(APIView):
-    """GET, PATCH ``{lines?, preferred_tank_id?, notes?}`` (lines only without TL: 409
-    ``order_has_runs``)."""
 
     permission_classes = [roles_required(*STAFF)]
 
@@ -394,8 +358,6 @@ class BottlingRunReverseView(APIView):
 
 
 class BottlingRunLabelledView(APIView):
-    """POST ``{labelled_on?, reason?}``: the TL2 of a TL1 lot, "etichettato il <data>" (STAFF):
-    ``{run, warnings, order}``; after it the sign of the lot is no longer due."""
 
     permission_classes = [roles_required(*STAFF)]
 
@@ -432,8 +394,7 @@ def _lot_queryset():
 
 
 class BottlingLotsView(APIView):
-    """GET (``?customer_id=&order_id=&open=1``): the lots with their balance per format (``open``:
-    not reversed and with units still to give back)."""
+    """The lots with their balance per format (``open``: live and with units still to give back)."""
 
     permission_classes = [roles_required(*STAFF)]
 
@@ -462,7 +423,7 @@ def note_payload(note, *, detail=False):
         described[identity] = line.get("description", "")
     lines = []
     for line in note.lines.all():
-        if line.kind == DeliveryNoteLine.KIND_POMACE:  # wave G (WG-S): the DDT of the pomace
+        if line.kind == DeliveryNoteLine.KIND_POMACE:  # the DDT of the pomace
             pomace = next((item for item in snapshot.get("lines", []) if item.get("kind") == "pomace"), {})
             lines.append({"id": line.id, "kind": line.kind, "movement_id": pomace.get("movement_id"),
                           "weighing_id": line.weighing_id, "kg": text(line.kg), "description": pomace.get("description", "")})
@@ -482,7 +443,7 @@ def note_payload(note, *, detail=False):
         "number": note.number,
         "label": f"{note.number}/{note.year}",
         "issued_on": note.issued_on.isoformat(),
-        # null for a DDT of the pomace to the mill's own site (WG-S, S-8)
+        # null for a DDT of the pomace to the mill's own site
         "customer": {"id": note.customer_id, "customer_number": note.customer.customer_number} if note.customer_id else None,
         "recipient_name": (snapshot.get("recipient") or {}).get("name", ""),
         "reason": note.reason,
@@ -524,8 +485,6 @@ NOTE_STATUSES = tuple(value for value, _label in DeliveryNote.STATUS_CHOICES)
 
 
 class DeliveryNotesView(NoStoreMixin, APIView):
-    """GET (``?customer_id=&year=&status=``), POST a DDT: 201 ``{note, warnings,
-    closed_order_ids}``."""
 
     permission_classes = [roles_required(*STAFF)]
 
@@ -540,7 +499,7 @@ class DeliveryNotesView(NoStoreMixin, APIView):
         wanted = request.query_params.get("status")
         if wanted:
             if wanted not in NOTE_STATUSES:
-                raise BottlingError(400, "invalid_parameter", f"status: {', '.join(NOTE_STATUSES)}.", field="status")
+                raise BottlingError(400, "invalid_parameter", f"Stato non valido: {', '.join(NOTE_STATUSES)}.", field="status")
             queryset = queryset.filter(status=wanted)
         return paginate(self, request, queryset, notes_payload)
 
@@ -594,8 +553,7 @@ class DeliveryNoteVoidView(NoStoreMixin, APIView):
 
 
 class BulkCandidatesView(APIView):
-    """GET ``?customer_id=``: the withdrawals (``return_bulk``) of the customer not reversed and in
-    no issued DDT."""
+    """The withdrawals of a customer a DDT may still carry."""
 
     permission_classes = [roles_required(*STAFF)]
 
@@ -611,7 +569,7 @@ class BulkCandidatesView(APIView):
         ]})
 
 
-# --- the "bottling" section of the administrative policies (§1.3) --------------------------------
+# --- the "bottling" section of the administrative policies ---------------------------------------
 
 
 def policy_payload(policy):
@@ -619,9 +577,9 @@ def policy_payload(policy):
     data["updated_at"] = iso(policy.updated_at)
     data["updated_by"] = username(policy.updated_by) if policy.updated_by_id else None
     data["next_lot"] = bottling.peek_lot(policy)
-    data["categories"] = list(bottling.CATEGORIES)
+    data["categories"] = list(oc.LABELS)
     data["not_packageable_categories"] = sorted(bottling.NOT_PACKAGEABLE)
-    data["confirm_categories"] = [bottling.CATEGORY_PENDING]  # packaged with acknowledge ["tl_unclassified"]
+    data["confirm_categories"] = [oc.PENDING]  # packaged with acknowledge ["tl_unclassified"]
     data["default_origin_code"] = policy.sian_default_origin_code or "1"
     data["origin_codes"] = list(bottling.ORIGIN_CODES)
     # the SIAN term of the late registrations of a TL (stock.registration_days, B3)
@@ -630,8 +588,7 @@ def policy_payload(policy):
 
 
 class BottlingPolicyView(APIView):
-    """GET (STAFF: the TL form reads its density range, its default and the next lot) and PATCH
-    (ADMINS) of the ``bottling`` section."""
+    """GET (STAFF: the TL form reads its density range, its default and the next lot), PATCH (ADMINS)."""
 
     permission_classes = [roles_required(*ADMINS, read=STAFF)]
 

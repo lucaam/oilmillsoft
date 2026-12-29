@@ -160,6 +160,34 @@ def test_p07_lines_beyond_the_balance_or_of_another_customer_are_refused(office)
     assert not DeliveryNote.objects.exists() and not Counter.objects.filter(key__startswith="ddt:").exists()
 
 
+def test_a_ddt_cited_by_a_live_e_invoice_is_not_voided(monkeypatch, admin):
+    from oilmill.models import AdminPolicy
+    from oilmill.services import bulk_oil
+    from oilmill.services.einvoicing import drafts
+    from oilmill.tests import whp_helpers
+
+    whp_helpers.setup(monkeypatch)
+    storage = whp_helpers.tank()
+    bulk_oil.record_oil_purchase({"supplier_id": whp_helpers.supplier().id, "tank_id": storage.id, "kg": "500.00",
+                                  "category": "evo"}, actor=admin.user)
+    buyer = whp_helpers.buyer(sdi_recipient_code="ABC1234")
+    sale, _warnings = bulk_oil.record_bulk_sale({"buyer_id": buyer.id, "lines": [
+        {"tank_id": storage.id, "kg": "100.00", "unit_price": "8.0000", "vat_rate": "4.00"}]}, actor=admin.user)
+    note, _warnings = bulk_oil.issue_sale_note(sale.id, {}, actor=admin.user)
+    AdminPolicy.objects.filter(pk=AdminPolicy.get_current().pk).update(bulk_sale_invoice_mode="td24")
+    einvoice, _warnings = drafts.create({"source": "bulk_sale", "sale_ids": [sale.id]}, actor=admin.user)
+    assert einvoice.lines.get().delivery_note_id == note.id
+    refused = post(admin, f"{DDT}{note.id}/void/", {"reason": "DDT emesso per errore"})
+    assert refused.status_code == 409, refused.content
+    assert (refused.json()["code"], refused.json()["note_id"], refused.json()["einvoice_id"]) == ("ddt_invoiced", note.id, einvoice.id)
+    assert DeliveryNote.objects.get(pk=note.id).status == "issued"
+    assert not AuditEvent.objects.filter(event_type="ddt.voided").exists()
+    # the draft deleted, the DDT is voided
+    einvoice.lines.all().delete()
+    einvoice.delete()
+    assert post(admin, f"{DDT}{note.id}/void/", {"reason": "DDT emesso per errore"}).status_code == 200
+
+
 def test_p07_a_voided_ddt_keeps_its_number_gives_the_balance_back_and_reopens_the_request(admin):
     customer, storage, order, run, five, one = criteria_lot()
     first = post(admin, DDT, _body(customer, [(run, five, 29), (run, one, 5)])).json()["note"]

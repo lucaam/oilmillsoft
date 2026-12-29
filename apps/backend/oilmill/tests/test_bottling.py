@@ -165,6 +165,18 @@ def test_the_bottling_policy_validates_its_fields_audits_and_previews_the_next_l
     assert event.before["packaged_max_liters"] == "5.00" and event.after["packaged_max_liters"] == "3.00"
 
 
+def test_the_decimals_of_the_bottling_policy_stop_at_their_bounds(admin):
+    for field, value in (("packaged_max_liters", "0.00"), ("packaged_max_liters_catering", "1000.00"),
+                         ("bottling_density_min", "0.0000"), ("bottling_density_max", "10.0000")):
+        refused = patch(admin, POLICY, {field: value})
+        assert refused.status_code == 400 and list(refused.json()["errors"]) == [field], (field, value)
+    saved = patch(admin, POLICY, {"packaged_max_liters": "0.01", "packaged_max_liters_catering": "999.99",
+                                  "bottling_density_max": "9.9999"})
+    assert saved.status_code == 200, saved.content
+    assert (saved.json()["packaged_max_liters"], saved.json()["packaged_max_liters_catering"], saved.json()["bottling_density_max"]) == (
+        "0.01", "999.99", "9.9999")
+
+
 @pytest.mark.parametrize("role", ROLES + (None,))
 def test_the_bottling_policy_by_role(client, role):
     login(client, role)
@@ -917,6 +929,17 @@ def test_m4_only_a_live_tl1_with_units_at_the_mill_is_labelled(admin):
     assert not AuditEvent.objects.filter(event_type="bottling.run_labelled").exists()
 
 
+def test_the_sign_of_a_tl1_given_back_in_full_is_no_longer_available(admin):
+    mill_data()
+    customer, _s, _o, returned, five, one = _tl1()
+    lots = f"/api/v1/bottling/lots/?order_id={returned.order_id}"
+    assert admin.get(lots).json()["results"][0]["sign_available"] is True
+    ddt(customer, [(returned, five, 28), (returned, one, 5)])
+    assert admin.get(lots).json()["results"][0]["sign_available"] is True  # one can still at the mill
+    ddt(customer, [(returned, five, 1)])
+    assert admin.get(lots).json()["results"][0]["sign_available"] is False
+
+
 def test_m4_an_idempotent_labelling_is_recorded_once(office, monkeypatch):
     calls = []
     monkeypatch.setattr(sian_hooks, "on_bottling_labelled", lambda run, *, actor: calls.append(run.id))
@@ -937,3 +960,50 @@ def test_m4_the_labelling_by_role(client, role):
     assert answer.status_code == (200 if role in STAFF else 403)
     run.refresh_from_db()
     assert (run.labelled_at is not None) == (role in STAFF)
+
+
+# --- the classification of the oil of the lots "in attesa" ----------------------------------------
+
+
+def _pending_mill_lot(storage, fmt=None, *, days_ago, actor=None):
+    from oilmill.tests.whe_helpers import mill_lot
+
+    run, _warnings, fmt = mill_lot(storage, kg="6.87", units=10, fmt=fmt, category="pending", acknowledge=["tl_unclassified"],
+                                   performed_at=timezone.now() - timedelta(days=days_ago), actor=actor)
+    return run, fmt
+
+
+def test_the_classification_of_a_tank_gives_its_category_to_the_lots_bottled_from_its_oil(django_capture_on_commit_callbacks,
+                                                                                       monkeypatch):
+    from oilmill.services import finished_goods
+    from oilmill.tests.whe_helpers import mill_oil
+
+    published = []
+    monkeypatch.setattr("oilmill.services.staff_alerts.realtime.publish_after_commit",
+                        lambda group, payload, **kwargs: published.append(payload))
+    storage = mill_oil(category="pending", days=30)
+    before_load, fmt = _pending_mill_lot(storage, days_ago=3)
+    mill_oil("200.00", storage, days=2, category="pending")  # other oil: the analysis is of the blend after it
+    after_load, _fmt = _pending_mill_lot(storage, fmt, days_ago=1)
+    reversed_lot, _fmt = _pending_mill_lot(storage, fmt, days_ago=1)
+    bottling.reverse_run(reversed_lot.id, reason="Lotto registrato due volte", actor=UserFactory(role=R.ROLE_ADMIN))
+    elsewhere, _fmt = _pending_mill_lot(mill_oil(category="pending", days=30), fmt, days_ago=1)
+    admin = UserFactory(role=R.ROLE_ADMIN)
+    today = timezone.localdate()
+    assert bottling.reclassify_pending_lots(storage, "evo", actor=admin, classified_at=today, owner=CustomerFactory()) == []
+    assert bottling.reclassify_pending_lots(storage, "pending", actor=admin, classified_at=today) == []
+    with django_capture_on_commit_callbacks(execute=True):
+        assert bottling.reclassify_pending_lots(storage, "evo", actor=admin, classified_at=timezone.now()) == [after_load.id]
+    categories = dict(BottlingRun.objects.values_list("id", "category"))
+    assert (categories[before_load.id], categories[after_load.id], categories[reversed_lot.id], categories[elsewhere.id]) == (
+        "pending", "evo", "pending", "pending")
+    event = AuditEvent.objects.get(event_type="bottling.lot_reclassified")
+    assert (event.actor_id, event.payload) == (admin.id, {
+        "run_id": after_load.id, "lot_code": after_load.lot_code, "tank_id": storage.id, "category_from": "pending",
+        "category_to": "evo", "classified_on": today.isoformat()})
+    assert [payload for payload in published if payload.get("run_ids")] == [
+        {"event": "bottling.updated", "run_ids": [after_load.id], "actor_id": admin.id}]
+    # the lot classified is sold again
+    gift, _warnings = finished_goods.record_movement(after_load, fmt, kind="gift", units=1, occurred_at=None, actor=admin)
+    assert gift.kind == "gift"
+    assert bottling.reclassify_pending_lots(storage, "virgin", actor=admin, classified_at=today) == []

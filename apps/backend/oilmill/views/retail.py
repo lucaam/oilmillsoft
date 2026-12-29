@@ -1,47 +1,6 @@
-"""WH-R, the counter: sales of the mill's finished product with the cash register (RT), returns, voids,
-the daily close and the S0 drafts (docs/specs/parere-ondata-h.md §5; services.retail).
-
-Included by config/urls.py under /api/v1/ before the router (FEATURE_URL_MODULES): the paths are relative
-to it, under ``retail/``. Permissions are declarative (oilmill.permissions): the counter is
-``retail.sell`` (STAFF, the reads too); the void, the return and the restock follow the policy
-``retail_void_roles`` (ADMINS by default); the policy section is ``retail.policy``. Errors ``{detail,
-code, ...}`` (400 validation, 403 role, 404, 409 rules). Amounts are decimal strings (2 decimals; the
-unit prices 4), litres 2. The writes accept ``Idempotency-Key``.
-
-- ``retail/catalogue/`` GET (``?customer_id=``): what the counter sells today: ``products`` (an
-  article × a lot of the mill with units available net of the drafts' bookings, oldest TMC first,
-  its price, VAT rate and unit gross) and ``byproducts``; ``price_list`` (None without one);
-- ``retail/rt-status/`` GET: the RT adapter (``manual``: ``issues`` False) and its last document
-  (``?rt_serial=``), to suggest the next number;
-- ``retail/sales/`` GET (``?status=``, ``?date=``, ``?date_from=&date_to=``, ``?without_document=1``;
-  paginated), POST: a draft ``{lines: [{article_id, run_id, units} | {byproduct_id, units}],
-  customer_id?, invoice_requested?, amount_cash?, amount_electronic?, amount_not_collected?, notes?,
-  acknowledge?}`` → 201 ``{sale, warnings}``;
-- ``retail/sales/{id}/`` GET;
-- ``retail/sales/{id}/confirm/`` POST ``{rt_serial, number, issued_on?, amount?, amount_cash?,
-  amount_electronic?, amount_not_collected?}`` or ``{rt_document_pending: true}`` → 200 ``{sale,
-  warnings}`` (409 ``rt_amount_mismatch``, ``sale_not_draft``, the stock's refusals);
-- ``retail/sales/{id}/document/`` POST (the same body without ``rt_document_pending``): the document of a
-  sale confirmed without it → 200;
-- ``retail/sales/{id}/cancel/`` POST: a draft dropped → 200;
-- ``retail/sales/{id}/void/`` POST ``{reason, rt_serial?, number?, issued_on?}`` (``retail_void_roles``)
-  → 200 ``{sale, warnings}``;
-- ``retail/sales/{id}/return/`` POST ``{lines: [{line_id, units}], reason, rt_serial, number,
-  issued_on?, amount?, amount_cash?, …}`` (``retail_void_roles``) → 201 ``{sale, return, warnings}``;
-- ``retail/sales/{id}/invoice/`` POST ``{customer_id?}`` (``retail.sell`` and ``einvoice.issue``): the
-  TD01 draft of a confirmed sale → 201 ``{einvoice_id, warnings}`` (``invoice_requested_after_sale``);
-- ``retail/quarantine/`` GET: the lots with returns in quarantine; ``retail/restock/`` POST ``{run_id,
-  format_id, units, reason}`` (``retail_void_roles``) → 201 ``{movement_ids}``;
-- ``retail/closes/`` GET (``?date_from=&date_to=``), POST ``{closed_on?, rt_serial, z_number,
-  total_amount, amount_cash, amount_electronic, amount_not_collected?, notes?}`` → 201 ``{close,
-  warnings}`` (``RT_DAILY_TOTAL_MISMATCH``); ``retail/closes/{id}/void/`` POST ``{reason}``
-  (``retail_void_roles``);
-- ``retail/day/`` GET (``?date=``): the day of the counter (sales, registers, closes);
-- ``retail/s0/`` GET (``?date_from=&date_to=``): the SIAN lines of the counter's S0;
-- ``admin-policy/retail/`` GET (STAFF), PATCH (ADMINS, ``retail.policy``):
-  ``retail_require_rt_document`` (``require``), ``retail_s0_period`` (``weekly``),
-  ``retail_return_restock`` (false), ``retail_void_roles``
-  (``admins``).
+"""The endpoints of the counter (services.retail): catalogue, sales and their documents, voids,
+returns, quarantine and restock, daily closes, the day and the S0 lines. Amounts are decimal strings;
+the writes accept an Idempotency-Key.
 """
 
 from datetime import date
@@ -250,8 +209,8 @@ class CatalogueView(APIView):
                 if not any(line.format_id == article.format_id for line in run.lines.all()):
                     continue
                 category = retail._lot_category(run)
-                # domain fix of wave H (M-5, guida v6 §7.7 p. 56): a lot "in attesa di classificazione" is not
-                # put on sale, so the counter never offers it
+                # guida SIAN v6 §7.7 p. 56: a lot "in attesa di classificazione" is not put on sale, so the counter
+                # never offers it
                 if category != article.category:
                     continue
                 if not run.labelled and run.labelled_at is None:
@@ -289,6 +248,9 @@ class CatalogueView(APIView):
             "date": today.isoformat(),
             "price_list": {"id": price_list.id, "name": price_list.name, "valid_from": price_list.valid_from.isoformat()}
             if price_list else None,
+            # the prices are the customer's: the sale prices the same (services.retail.article_quote)
+            "customer_id": customer.id if customer else None,
+            "price_basis": "member" if customer is not None and customer.is_member else "non_member",
             "products": products, "byproducts": by_products,
         })
 

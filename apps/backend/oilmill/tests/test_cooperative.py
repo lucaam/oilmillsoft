@@ -724,7 +724,8 @@ def test_the_supplier_payments_api_takes_a_members_settlement_with_exactly_one_t
             "allocations": [{"member_settlement_id": settlement.id, "amount": "100.00"}]}
     _login(client, "office")
     denied = _json(client, "post", "/api/v1/supplier-payments/", body)
-    assert denied.status_code == 403 and denied.json()["code"] == "permission_denied"
+    assert (denied.status_code, denied.json()["code"], denied.json()["member_settlement_id"]) == (
+        403, "member_settlement_admins_only", settlement.id)
     rows = client.get(f"/api/v1/supplier-payments/payables/?supplier_id={joined.customer_id}").json()
     assert [row for row in rows["results"] if row["kind"] == "member_settlement"] == []
     # the office's automatic allocation leaves the member's settlement out

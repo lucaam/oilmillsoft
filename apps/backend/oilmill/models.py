@@ -210,6 +210,9 @@ class Customer(VersionedModel):
     # are checked against the six hours from its own purchase (``Weighing.trader_acquired_at``), a
     # warning only (the duty is the trader's). Written by WH-P's services
     is_olive_trader = models.BooleanField(default=False, db_default=False)
+    # an operator of the oil trade without a SIAN code (a packer, a wholesaler): its purchase of bulk oil
+    # needs no confirmation
+    is_oil_operator = models.BooleanField(default=False, db_default=False)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -1722,8 +1725,9 @@ class AdminPolicy(models.Model):
     )
     # the invoice a bulk sale suggests: ask, TD01 within 12 days, or TD24 with the month's DDTs
     bulk_sale_invoice_mode = models.CharField(max_length=4, choices=BULK_INVOICE_CHOICES, default=INVOICE_ASK, db_default=INVOICE_ASK)
-    # a monthly deferred self-invoice (TD24 with CC) for the exempt suppliers: off (to be verified)
-    self_invoice_deferred = models.CharField(max_length=3, choices=OFF_ON_CHOICES, default=OFF, db_default=OFF)
+    # a monthly deferred self-invoice (TD24 with CC) for the exempt suppliers: off only, no service issues it
+    # yet (to be verified with the accountant)
+    self_invoice_deferred = models.CharField(max_length=3, choices=[(OFF, "Off")], default=OFF, db_default=OFF)
     # "ALI-COMP" on the lines when the mill is in the special regime (AdE guide v1.10 pp. 41-42; to be verified)
     einvoice_ali_comp = models.CharField(max_length=3, choices=OFF_ON_CHOICES, default=OFF, db_default=OFF)
     # a supplier payment due within this many days is "due soon" (``supplier_payment_due_soon``)

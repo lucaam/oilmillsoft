@@ -1,4 +1,4 @@
-"""WH-P under concurrency and across its migration (docs/specs/parere-ondata-h.md §1.5 P-02,
+"""The own account under concurrency and across its migration (the lock order of
 docs/specs/amministrazione-sian-pacchetti.md §1.4): the first two intakes of a supplier's day recorded
 at once give one daily A1; an intake recorded while its supplier is paid, a customer's oil bought while
 the customer pays, a bulk sale while an own milling loads the same tank never deadlock
@@ -49,6 +49,7 @@ from oilmill.tests.whp_helpers import (
     supplier,
     tank,
 )
+from oilmill.tests.whp_helpers import buyer as whp_buyer
 
 D = Decimal
 REFUSALS = (PurchaseError, StockError, credits.CreditError, queue_service.QueueError)
@@ -142,7 +143,7 @@ def test_a_bulk_sale_while_an_own_milling_loads_its_tank_never_deadlocks(monkeyp
                                  actor=office())
     ticket = own_partita([own_weighing(supplier(), "2000.000")])
     queue_service.transition(ticket.id, QueueTicket.STATUS_MILLING, actor=office())
-    buyer = supplier(regime="ordinary")
+    buyer = whp_buyer()
     user = office()
     milling = ("milling", lambda: queue_service.transition(ticket.id, QueueTicket.STATUS_COMPLETED, actor=user, destination="own",
                                                            tank_id=p1.id, oil_kg=D("300.00")),
