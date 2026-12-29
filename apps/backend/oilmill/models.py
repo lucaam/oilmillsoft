@@ -4325,6 +4325,9 @@ class BottlingRun(models.Model):
     liters_obtained = models.DecimalField(max_digits=10, decimal_places=2)
     density_implied = models.DecimalField(max_digits=5, decimal_places=4)
     category = models.CharField(max_length=16, blank=True, default="", db_default="")
+    # the classification of the tank's oil that took the lot out of "in attesa": its reversal puts it back
+    reclassified_by = models.ForeignKey("OilClassification", on_delete=models.SET_NULL, null=True, blank=True,
+                                        related_name="reclassified_lots")
     is_organic = models.BooleanField(default=False, db_default=False)
     certification = models.CharField(
         max_length=3, choices=Weighing.CERTIFICATION_CHOICES, blank=True, default="", db_default=""
