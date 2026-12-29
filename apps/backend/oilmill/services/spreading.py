@@ -908,7 +908,7 @@ def _wet_pomace_exit(value):
         raise PomaceError(400, "invalid_pomace_movement", "L'uscita di sansa non è uno spandimento.", field="pomace_movement_id")
     if PomaceMovement.objects.filter(reverses_id=movement.pk).exists():
         raise PomaceError(409, "movement_reversed", "L'uscita di sansa è stata stornata.", movement_id=movement.pk)
-    if SpreadingEvent.objects.filter(pomace_movement_id=movement.pk).exists():
+    if SpreadingEvent.objects.filter(pomace_movement_id=movement.pk, voided_at__isnull=True).exists():
         raise PomaceError(409, "movement_in_event", "L'uscita di sansa è già in uno spandimento.", movement_id=movement.pk)
     return movement
 

@@ -6589,8 +6589,9 @@ class SpreadingEvent(models.Model):
     water_movement = models.OneToOneField(
         VegetationWaterMovement, on_delete=models.PROTECT, null=True, blank=True, related_name="spreading_event"
     )
-    pomace_movement = models.OneToOneField(
-        PomaceMovement, on_delete=models.PROTECT, null=True, blank=True, related_name="spreading_event"
+    # one live event per exit: a voided event keeps its exit, which a new event may take
+    pomace_movement = models.ForeignKey(
+        PomaceMovement, on_delete=models.PROTECT, null=True, blank=True, related_name="spreading_events"
     )
     transport_document = models.CharField(max_length=60, blank=True, default="", db_default="")
     vehicle_plate = models.CharField(max_length=16, blank=True, default="", db_default="")
@@ -6624,6 +6625,9 @@ class SpreadingEvent(models.Model):
             ),
             models.CheckConstraint(condition=models.Q(voided_at__isnull=True) | ~models.Q(void_reason=""),
                                    name="spreading_event_void_reason"),
+            models.UniqueConstraint(fields=["pomace_movement"],
+                                    condition=models.Q(pomace_movement__isnull=False, voided_at__isnull=True),
+                                    name="uq_spreading_event_live_pomace_movement"),
         ]
         indexes = [models.Index(fields=["parcel", "spread_on"], name="spreading_event_parcel_day")]
 

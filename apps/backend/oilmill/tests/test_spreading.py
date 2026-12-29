@@ -633,6 +633,48 @@ def test_12_a_wet_pomace_exit_spread_on_a_plot_is_reversed_only_after_voiding_it
     assert h.post(admin, f"{movement}reverse/", {"reason": h.REASON}).status_code == 201
 
 
+def test_the_void_of_a_spreading_frees_its_wet_pomace_exit_for_a_new_one(office, admin):
+    from oilmill.models import PomaceMovement
+
+    region("campania")
+    parcel = SpreadingParcelFactory(exclusions_checked_on=date(2026, 10, 1))
+    sent_notice(parcel, material=POMACE)
+    PomaceMovement.objects.create(kind=PomaceMovement.KIND_OPENING_BALANCE, direction=PomaceMovement.DIRECTION_IN,
+                                  kg=D("5000.00"), occurred_at=h.at(2026, 11, 1), campaign=Campaign.for_date(h.TODAY),
+                                  reason="Giacenza iniziale verificata")
+    exit_ = h.post(office, "/api/v1/pomace/exits/", {"destination": "own_reuse", "kg": "1000.00"}).json()
+    first = event(office, parcel, "5.000", material=POMACE, pomace_movement_id=exit_["id"]).json()
+    assert h.post(admin, f"{EVENTS}{first['id']}/void/", {"reason": h.REASON}).status_code == 200
+    again = event(office, parcel, "4.000", material=POMACE, pomace_movement_id=exit_["id"])
+    assert again.status_code == 201, again.content
+    # the voided event keeps its exit in the register; only one live event holds it
+    assert sorted((pk, voided is None) for pk, voided in SpreadingEvent.objects.filter(pomace_movement_id=exit_["id"])
+                  .values_list("id", "voided_at")) == [(first["id"], False), (again.json()["id"], True)]
+    refused = event(office, parcel, "1.000", material=POMACE, pomace_movement_id=exit_["id"])
+    assert (refused.status_code, refused.json()["code"], refused.json()["movement_id"]) == (409, "movement_in_event", exit_["id"])
+    assert office.get(f"/api/v1/pomace/movements/{exit_['id']}/").json()["spreading_event_id"] == again.json()["id"]
+
+
+@pytest.mark.django_db(transaction=True)
+def test_the_migration_of_the_live_event_per_exit_goes_back_and_forward():
+    from django.db.migrations.executor import MigrationExecutor
+
+    def constraints():
+        with connection.cursor() as cursor:
+            found = connection.introspection.get_constraints(cursor, SpreadingEvent._meta.db_table)
+        unique = {name for name, spec in found.items() if spec["unique"] and spec["columns"] == ["pomace_movement_id"]}
+        return "uq_spreading_event_live_pomace_movement" in unique, len(unique)
+
+    leaf = MigrationExecutor(connection).loader.graph.leaf_nodes("oilmill")[0][1]
+    assert constraints() == (True, 1)
+    try:
+        MigrationExecutor(connection).migrate([("oilmill", "0145_app_yield_warning_bounds")])
+        assert constraints() == (False, 1)  # the one-to-one's own unique index
+    finally:
+        MigrationExecutor(connection).migrate([("oilmill", leaf)])
+    assert constraints() == (True, 1)
+
+
 @pytest.mark.parametrize(("path", "add"), [
     (NOTICES, lambda: SpreadingNoticeFactory(rule_set=SpreadingRuleSet.objects.get(region="national"))),
     (EVENTS, SpreadingEventFactory),
