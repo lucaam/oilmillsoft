@@ -27,7 +27,7 @@ const OPERATIONAL_FIELDS = {
   expected_kg_per_day: '0.00',
   member_price_per_kg: '0.00',
   non_member_price_per_kg: '0.00',
-  audit_history_days: '400', // the server's default: technical events only
+  audit_history_days: '30',
   archived_view_mode: 'days',
   archived_view_limit: '30',
   auto_enqueue_validated_weighings: false,
