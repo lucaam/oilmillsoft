@@ -3,10 +3,11 @@ import { Button, Group, Loader, Paper, SimpleGrid, Stack, Text, Textarea, Title 
 import { useTranslation } from 'react-i18next'
 import { can } from '../../capabilities'
 import { apiFetch } from '../../lib/api'
-import { apiDecimal, formatDateTime, formatKg, formatLiters, formatNumber, formatPercent, toNumber } from '../../lib/format'
+import { apiDecimal, formatDateTime, formatNumber, formatPercent, toNumber } from '../../lib/format'
 import OnlineOnly from '../../offline/OnlineOnly'
 import { DataTable, DecimalInput, ErrorAlert, FormDrawer, StatusBadge, notify } from '../../ui'
 import { partitaOwnerText } from '../purchases/purchasesModel'
+import { kgText, litersText } from '../stock/stockFormat'
 import { CORRECTION_REASON, batchKg, complianceErrorText, correctionPreview, reasonState } from './complianceModel'
 import { reloadPendingCorrections } from './pendingCorrections'
 
@@ -122,12 +123,20 @@ export default function OilCorrectionFlyout({ ticket, user, onClose, initial = n
     }
   }
 
-  const amount = (kg, liters) => `${formatLiters(liters)} · ${formatKg(kg)}`
+  // two decimals, as the queue card and the tanks write the oil
+  const amount = (kg, liters) => `${litersText(liters)} · ${kgText(kg)}`
+  // in the history the kg go under the litres, each on one line: the table fits the drawer
+  const amountCell = (kg, liters) => (
+    <Stack gap={0} align="flex-end">
+      <span>{litersText(liters)}</span>
+      <Text component="span" size="xs" c="dimmed">{kgText(kg)}</Text>
+    </Stack>
+  )
   const rejectCheck = reasonState(rejectReason, CORRECTION_REASON)
   const columns = [
-    { field: 'requested_at', name: t('compliance.correction.when'), render: (when) => formatDateTime(when) },
-    { field: 'before_liters', name: t('compliance.correction.before'), render: (_v, item) => amount(item.before_kg, item.before_liters) },
-    { field: 'after_liters', name: t('compliance.correction.after'), render: (_v, item) => amount(item.after_kg, item.after_liters) },
+    { field: 'requested_at', name: t('compliance.correction.when'), dataType: 'date', render: (when) => formatDateTime(when) },
+    { field: 'before_liters', name: t('compliance.correction.before'), align: 'right', render: (_v, item) => amountCell(item.before_kg, item.before_liters) },
+    { field: 'after_liters', name: t('compliance.correction.after'), align: 'right', render: (_v, item) => amountCell(item.after_kg, item.after_liters) },
     { field: 'deviation_percent', name: t('compliance.correction.deviation'), align: 'right', render: (deviation) => formatPercent(deviation, 2) },
     {
       field: 'cumulative_deviation_percent',
@@ -151,7 +160,7 @@ export default function OilCorrectionFlyout({ ticket, user, onClose, initial = n
       name: t('compliance.correction.by'),
       render: (requester, item) => (item.decided_by_username && item.decided_by_username !== requester ? `${requester} → ${item.decided_by_username}` : requester),
     },
-    { field: 'reason', name: t('compliance.correction.reason'), truncateText: true },
+    { field: 'reason', name: t('compliance.correction.reason') }, // wraps: read whole, up to 300 characters
   ]
   const current = [
     [t('compliance.correction.current'), amount(beforeKg, batch.oil_liters)],
