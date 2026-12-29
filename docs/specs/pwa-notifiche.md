@@ -153,7 +153,7 @@ dispositivo ──https──► caddy :443 ──http──► web (nginx :80) 
 - `pushsubscriptionchange`: si risottoscrive con la stessa chiave, `POST` della nuova sottoscrizione, poi `DELETE` della vecchia. Le fetch usano `credentials: 'same-origin'`. Se fallisce, rimedia `resyncPush` al prossimo avvio.
 
 **Doppioni con l'app aperta**
-`NotificationProvider` crea la notifica di sistema per un evento del socket solo se questo dispositivo **non** ha una sottoscrizione push attiva: altrimenti la fornisce il push. Il toast in-app c'è sempre.
+`NotificationProvider` non crea la notifica di sistema per un evento del socket solo se questo dispositivo ha una sottoscrizione push attiva **e** l'evento è tra i `push_events` del server: in quel caso la fornisce il push. Per tutti gli altri eventi, per esempio quelli d'ufficio con la politica spenta, la notifica di sistema resta. Il toast in-app c'è sempre.
 
 **Badge**
 - L'app imposta `navigator.setAppBadge(nonLetti)` quando cambia il numero dei non letti, e `clearAppBadge()` a zero.
@@ -199,10 +199,10 @@ dispositivo ──https──► caddy :443 ──http──► web (nginx :80) 
 ## 5. Contratto API (solo aggiunte)
 | Metodo e URL | Ruoli | Richiesta | Risposta |
 |---|---|---|---|
-| `GET /api/v1/notifications/push/` | autenticati | — | `{ "public_key": "…", "enabled": true }`: `enabled` vale false senza VAPID o per `viewer` |
-| `POST /api/v1/notifications/push/` | ruoli push | `{ "subscription": { endpoint, keys: { p256dh, auth } } }` | `{ "subscribed": true }`; 400 `push_endpoint_not_allowed` o `push_subscription_invalid`; 403 per `viewer` |
+| `GET /api/v1/notifications/push/` | autenticati | — | `{ "public_key": "…", "enabled": true, "push_events": ["weighing.created", …] }`. `enabled` vale false, `public_key` "" e `push_events` vuoto senza VAPID, con `OILMILL_OUTBOUND_MESSAGES_ENABLED=false` o per `viewer`. `push_events` elenca gli eventi che il server può spingere a questo utente: quelli operativi del suo ruolo, più gli eventi d'ufficio solo con `AdminPolicy.push_staff_events` acceso |
+| `POST /api/v1/notifications/push/` | ruoli push | `{ "subscription": { endpoint, keys: { p256dh, auth } } }` | `{ "subscribed": true }`; 400 `push_endpoint_not_allowed` o `push_subscription_invalid`; 409 `push_subscription_conflict` se l'endpoint è di un altro utente con chiavi diverse; 403 per `viewer`; 429 (throttle `push_subscribe`). L'endpoint si salva normalizzato (host minuscolo, senza `:443` né fragment); al massimo 10 sottoscrizioni per utente, oltre si sostituisce la più vecchia |
 | `DELETE /api/v1/notifications/push/` | autenticati | `{ "endpoint": "…" }` | 204 |
-| `POST /api/v1/notifications/push/test/` | ruoli push | `{ "endpoint"?: "…" }` | `{ "sent": 1, "failed": 0 }`; 409 `push_not_configured`; 404 `push_no_subscription`; 429 |
+| `POST /api/v1/notifications/push/test/` | ruoli push | `{ "endpoint"?: "…" }` | `{ "sent": 1, "failed": 0 }`, al più ai 5 dispositivi più recenti del chiamante; 409 `push_not_configured`; 404 `push_no_subscription`; 429 |
 
 Errori nel formato del progetto: `{ "detail": "<frase breve>", "code": "<codice>" }`.
 
@@ -214,7 +214,7 @@ Errori nel formato del progetto: `{ "detail": "<frase breve>", "code": "<codice>
 5. Ogni push mostra una notifica. Il clic apre solo percorsi dello stesso dominio.
 6. Il permesso si chiede solo su gesto dell'utente, e la richiesta è la prima cosa del gestore.
 7. Gli endpoint push sono validati sull'allowlist prima di essere salvati. Il server non contatta mai un URL arbitrario.
-8. Il push parte solo da Celery, dopo il commit. Un servizio push lento o assente non causa mai un errore per l'utente.
+8. Il push degli eventi parte solo da Celery, dopo il commit, con un tempo massimo per task. Un servizio push lento o assente non causa mai un errore per l'utente. L'unica eccezione è l'invio di prova: è sincrono, perché l'utente vede l'esito, ma limitato ai 5 dispositivi più recenti del chiamante e al timeout per invio.
 9. La sottoscrizione del browser è l'unica fonte. Il server la riceve con upsert per endpoint, e non esiste una copia locale.
 10. Ogni nuovo evento push si aggiunge in un solo posto per parte: `push_notifications.py` (testo e destinatari) e la mappa dei link del frontend. Ha test sui destinatari per ruolo.
 
