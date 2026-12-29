@@ -583,6 +583,32 @@ def test_the_queue_priority_of_a_booked_partita(office, priority):
     assert order == expected
 
 
+@pytest.mark.django_db(transaction=True)
+def test_two_check_ins_with_the_slot_order_place_their_partite_one_after_the_other(monkeypatch):
+    _enable(booking_queue_priority="slot_order")
+    AppConfiguration.get_current()  # the row of the capacity lock, as in production
+    office = UserFactory(role=R.ROLE_OFFICE)
+    early_slot = timezone.now().replace(minute=0, second=0, microsecond=0) - timedelta(hours=3)
+    walk_in = QueueTicketFactory()  # arrived after both slots began
+    later, earlier = CustomerFactory(), CustomerFactory()
+    later_ticket, earlier_ticket = QueueTicketFactory(customer=later), QueueTicketFactory(customer=earlier)
+    for ticket, position in ((walk_in, 10), (later_ticket, 20), (earlier_ticket, 30)):
+        QueueTicket.objects.filter(pk=ticket.pk).update(position=position)
+    QueueTicket.objects.filter(pk=walk_in.pk).update(created_at=early_slot + timedelta(minutes=90))
+    # two lines: the check-ins share no slot, calendar or line row, only the queue
+    later_booking = _row(_calendar(), early_slot + timedelta(hours=1), B.STATUS_CONFIRMED, customer=later)
+    earlier_booking = _row(_calendar(), early_slot, B.STATUS_CONFIRMED, customer=earlier)
+    # the positions are read under the queue's capacity lock: the second check-in sees the first partita moved
+    points = [(service, "_open_partita")]
+    result = interleave(monkeypatch, ("later", lambda: service.check_in(later_booking.id, actor=office), points),
+                        ("earlier", lambda: service.check_in(earlier_booking.id, actor=office), points),
+                        refusals=(service.BookingError,))
+    assert result["errors"] == [] and result["outcomes"] == {"later": "ok", "earlier": "ok"}, result
+    assert result["overlap"] == "follower_waiting", result
+    order = list(QueueTicket.objects.filter(status=QueueTicket.STATUS_QUEUED).order_by("position", "id").values_list("id", flat=True))
+    assert order == [earlier_ticket.id, later_ticket.id, walk_in.id]
+
+
 # --- B-08: retention --------------------------------------------------------------------------
 
 

@@ -1370,6 +1370,9 @@ def _attach_partita(booking, *, actor):
     is read again."""
     from . import queue
 
+    # the queue's lock order (capacity, then the partita): the slot order reads the positions of the waiting
+    # partite, which every queue operation changes under the capacity
+    queue.lock_capacity()
     customer = booking.customer
     open_ticket = _open_partita(customer)
     if open_ticket is not None:
