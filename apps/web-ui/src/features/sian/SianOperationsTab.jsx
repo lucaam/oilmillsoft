@@ -325,7 +325,7 @@ export default function SianOperationsTab({ tab, user, policy, codes, campaigns,
         pageSize={pageSize}
         onPage={(index, size) => { setPage(index); setPageSize(size) }}
         sort={sort}
-        onSort={(field, direction) => setSort({ field, direction })}
+        onSort={setSort}
         selectable={selectable}
         selectedIds={selectable ? selectedIds : null}
         onSelect={selectable ? setSelectedIds : null}
@@ -334,9 +334,7 @@ export default function SianOperationsTab({ tab, user, policy, codes, campaigns,
         showOutcome={tab === 'sent' || tab === 'all'}
         noItemsMessage={error
           ? t('sian.load_failed')
-          : loading && !data ? t('sian.loading') : (
-            <EmptyState compact icon={<IconFiles size={28} stroke={1.5} aria-hidden />} title={t(`sian.empty.${tab}`)} data-test-subj="sian-empty" />
-          )}
+          : <EmptyState compact icon={<IconFiles size={28} stroke={1.5} aria-hidden />} title={t(`sian.empty.${tab}`)} data-test-subj="sian-empty" />}
       />
 
       {askExport && (

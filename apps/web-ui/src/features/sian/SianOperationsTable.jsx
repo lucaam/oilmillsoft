@@ -1,13 +1,10 @@
 import { useTranslation } from 'react-i18next'
-import { Button, Group, Stack, Text, Tooltip } from '@mantine/core'
+import { Group, Stack, Text, Tooltip } from '@mantine/core'
 import { IconEye, IconListSearch } from '@tabler/icons-react'
 import { formatDate, formatPercent } from '../../lib/format'
-import { StatusBadge } from '../../ui'
+import { DataTable, StatusBadge } from '../../ui'
 import { ChecksHealth } from './SianChecks'
-import ServerTable from './ServerTable'
 import { DUE_TONES, STATUS_TONES, codeLabel, documentLabel, kgText, litersText, placeLabel, subjectLabel } from './sianApi'
-
-const PAGE_SIZES = [25, 50, 100]
 
 // The badge of a line's state, with what it means for the review (needs_review, a revision, a
 // manual entry, a cancellation by discard or because the fact is gone).
@@ -81,7 +78,7 @@ export default function SianOperationsTable({
     { field: 'due_date', name: t('sian.columns.due'), sortable: true, width: '6.5rem', render: (_value, line) => <DueBadge line={line} /> },
     { field: 'operation_date', name: t('sian.columns.date'), sortable: true, width: '6rem', render: (day) => formatDate(day) },
     {
-      field: 'code', name: t('sian.columns.code'),
+      field: 'code', name: t('sian.columns.code'), mobileOptions: { enlarge: true },
       render: (_code, line) => (
         <Tooltip label={line.code?.description || t('sian.needs_code_hint')} multiline maw={320}>
           <Text component="strong" fw={700} size="sm" tabIndex={0} data-test-subj={`sian-code-${line.id}`}>{codeLabel(line)}</Text>
@@ -102,8 +99,10 @@ export default function SianOperationsTable({
     },
     { field: 'oil_liters', name: t('sian.columns.liters'), align: 'right', render: (value) => litersText(value) },
     { field: 'document_type', name: t('sian.columns.document'), render: (_value, line) => documentLabel(line, t) },
-    { field: 'status', name: t('sian.columns.status'), render: (_status, line) => <StatusBadges line={line} /> },
-    ...(showChecks ? [{ field: 'checks_summary', name: t('sian.columns.checks'), render: (_summary, line) => <ChecksHealth line={line} /> }] : []),
+    { field: 'status', name: t('sian.columns.status'), mobileOptions: { header: false }, render: (_status, line) => <StatusBadges line={line} /> },
+    ...(showChecks ? [{
+      field: 'checks_summary', name: t('sian.columns.checks'), mobileOptions: { header: false }, render: (_summary, line) => <ChecksHealth line={line} />,
+    }] : []),
     ...(showOutcome ? [{
       field: 'sian_operation_number', name: t('sian.columns.sian_number'),
       render: (number, line) => (
@@ -113,33 +112,25 @@ export default function SianOperationsTable({
         </Stack>
       ),
     }] : []),
-    {
-      name: t('sian.columns.actions'), width: '6rem',
-      render: (line) => (
-        <Button variant="subtle" size="xs" leftSection={<IconListSearch size={14} />} onClick={() => onOpen(line)} data-test-subj="sian-op-open">{t('sian.open')}</Button>
-      ),
-    },
   ]
 
   return (
-    <ServerTable
+    <DataTable
       caption={t('sian.table_caption')}
       items={items}
-      total={total}
       columns={columns}
       loading={loading}
-      page={page}
-      pageSize={pageSize}
-      pageSizes={PAGE_SIZES}
-      onPage={(index, size) => onPage(size !== pageSize ? 0 : index, size)}
+      searchable={false}
+      pagination={{ total, pageIndex: page, pageSize, onChange: (next) => onPage(next.pageIndex, next.pageSize) }}
       sort={sort}
-      onSort={onSort}
+      onSortChange={onSort}
       selection={onSelect ? {
         selected: selectedIds,
         onChange: onSelect,
-        selectable: (line) => (selectable ? selectable(line) : true),
-        notSelectable: t('sian.not_selectable'),
-      } : null}
+        isSelectable: (line) => (selectable ? selectable(line) : true),
+        notSelectableLabel: t('sian.not_selectable'),
+      } : undefined}
+      primaryAction={(line) => ({ name: t('sian.open'), icon: IconListSearch, onClick: () => onOpen(line), 'data-test-subj': 'sian-op-open' })}
       rowProps={(line) => ({ 'data-test-subj': `sian-op-row-${line.id}` })}
       noItemsMessage={noItemsMessage}
       data-test-subj="sian-operations-table"
