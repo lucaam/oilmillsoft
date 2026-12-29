@@ -74,7 +74,7 @@ describe('the payment of a settlement', () => {
     expect(await screen.findByTestId('cooperative-settlement-payable-15')).toHaveTextContent('IVA 6,40%')
     fireEvent.click(screen.getByTestId('cooperative-settlement-pay-15'))
     const modal = await screen.findByTestId('cooperative-pay-modal')
-    expect(within(modal).getByTestId('cooperative-pay-amount')).toHaveValue('1064.00')
+    expect(within(modal).getByTestId('cooperative-pay-amount')).toHaveValue('1064,00')
     expect(within(modal).getByTestId('cooperative-pay-vat')).toHaveTextContent('Prezzo deliberato imponibile')
     expect(within(modal).queryByTestId('cooperative-pay-vat-rate')).toBeNull() // an exempt member: the compensation rate
     fireEvent.click(within(modal).getByTestId('cooperative-pay-save'))

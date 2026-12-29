@@ -55,7 +55,7 @@ describe('a sale to a member', () => {
     fireEvent.click(screen.getByTestId('retail-pay-all-pos'))
     fireEvent.click(screen.getByTestId('retail-customer'))
     await waitFor(() => expect(screen.getByTestId('retail-total')).toHaveTextContent('20,00'))
-    expect(screen.getByTestId('retail-pay-cash')).toHaveValue('20.00')
+    expect(screen.getByTestId('retail-pay-cash')).toHaveValue('20,00')
     fireEvent.click(screen.getByTestId('retail-draft'))
     await waitFor(() => expect(requests.some((request) => request.method === 'POST')).toBe(true))
     expect(requests.find((request) => request.method === 'POST').body).toMatchObject({

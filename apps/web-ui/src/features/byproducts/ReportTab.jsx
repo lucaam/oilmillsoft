@@ -85,7 +85,7 @@ export default function ReportTab() {
           {report && (
             <Text size="sm" fw={700} data-test-subj="byprod-report-total">
               {t('byproducts.report.total', {
-                from: formatDate(report.date_from), to: formatDate(report.date_to), units: report.totals.units, kg: formatKg(report.totals.kg),
+                from: formatDate(report.date_from), to: formatDate(report.date_to), count: report.totals.units, kg: formatKg(report.totals.kg),
                 amount: formatEuro(report.totals.amount_gross),
               })}
             </Text>

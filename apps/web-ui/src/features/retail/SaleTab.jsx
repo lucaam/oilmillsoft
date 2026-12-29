@@ -50,7 +50,8 @@ export function RtDocumentFields({ value, onChange, prefix, disabled, withAmount
   const numberInvalid = value.number !== '' && !RT_NUMBER.test(value.number)
   const amountInvalid = withAmount && value.amount !== '' && centsOf(value.amount) === null
   return (
-    <SimpleGrid cols={{ base: 1, xs: 2, md: withAmount ? 4 : 3 }} spacing="sm">
+    // columns by the room it has: four across a drawer would cut the date
+    <SimpleGrid type="container" cols={{ base: 1, '28rem': 2, '54rem': withAmount ? 4 : 3 }} spacing="sm">
       <TextInput label={t('retail.rt.serial')} value={value.rt_serial} disabled={disabled} error={serialInvalid ? t('retail.rt.serial_invalid') : null}
         onChange={(event) => onChange({ ...value, rt_serial: event.currentTarget.value.toUpperCase().trim() })} data-test-subj={`${prefix}-rt-serial`} />
       <TextInput label={t('retail.rt.number')} description={t('retail.rt.number_help')} placeholder="0001-0001" value={value.number} disabled={disabled}

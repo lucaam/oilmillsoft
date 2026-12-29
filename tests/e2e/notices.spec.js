@@ -167,7 +167,7 @@ test.describe('Avvisi "olio pronto"', () => {
 
       const summary = page.locator('[data-test-subj="notice-bulk-summary"]')
       await expect(summary).toContainText(`${result.queued}`)
-      await expect(summary).toContainText(new RegExp(`${result.queued} (notices sending|avvisi in invio), ${result.skipped} (skipped|saltati)`))
+      await expect(summary).toContainText(new RegExp(`(notices being sent|avvisi in invio): ${result.queued}, (skipped|saltati): ${result.skipped}`))
       await expect(summary.locator('[data-test-subj="notice-bulk-reason-no_consent"]')).toContainText(`${result.by_reason.no_consent}`)
       await expect(modal).toHaveCount(0)
     })

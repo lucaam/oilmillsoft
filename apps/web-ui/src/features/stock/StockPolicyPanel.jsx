@@ -163,7 +163,7 @@ export default function StockPolicyPanel({ user, onSaved }) {
               <ErrorAlert error={saveError} data-test-subj="policy-stock-save-error" />
               {policy?.updated_at && (
                 <Text size="xs" c="dimmed" data-test-subj="policy-stock-updated">
-                  {t('stock.policy.updated', { date: formatDateTime(policy.updated_at), user: policy.updated_by || '—' })}
+                  {policy.updated_by ? t('stock.policy.updated', { date: formatDateTime(policy.updated_at), user: policy.updated_by }) : t('stock.policy.updated_no_author', { date: formatDateTime(policy.updated_at) })}
                 </Text>
               )}
               {editable && (

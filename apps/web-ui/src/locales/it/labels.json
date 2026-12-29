@@ -305,7 +305,6 @@
       "style_month": "entro fine mm/aaaa",
       "preview": "Anteprima",
       "print": "Stampa",
-      "counts": "{{labels}} etichette, {{columns}} × {{rows}} per foglio.",
       "when": "Stampata il",
       "labels": "Etichette",
       "labels_count": "{{labels}} ({{units}} + {{spare}})",
@@ -335,7 +334,9 @@
       "lot_data_title": "Dati del lotto {{lot}}",
       "best_before": "TMC del lotto",
       "best_before_help": "Si cambia fino alla prima stampa del lotto.",
-      "best_before_locked": "Stampata con le prime etichette del lotto: non cambia più."
+      "best_before_locked": "Stampata con le prime etichette del lotto: non cambia più.",
+      "counts_one": "{{count}} etichetta, {{columns}} × {{rows}} per foglio.",
+      "counts_other": "{{count}} etichette, {{columns}} × {{rows}} per foglio."
     },
     "policy": {
       "title": "Etichette e prodotto finito",

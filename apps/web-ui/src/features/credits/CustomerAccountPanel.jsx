@@ -300,7 +300,7 @@ export default function CustomerAccountPanel({ customer, user, onChanged, compac
             {/* the document issued after the payment */}
             {payment.certification_delay_days > 0 && (
               <StatusBadge tone="neutral" data-test-subj={`credits-account-delay-${payment.id}`}>
-                {t('credits.certification.delay', { days: payment.certification_delay_days })}
+                {t('credits.certification.delay', { count: payment.certification_delay_days })}
               </StatusBadge>
             )}
           </Group>

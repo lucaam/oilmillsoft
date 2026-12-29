@@ -56,7 +56,6 @@
     "no_partite": "No partita milled in this period",
     "empty": "No open items",
     "older_than": "Open for more than days",
-    "age": "{{count}} days",
     "statuses": {
       "open": "Open",
       "resolved": "Resolved",
@@ -97,7 +96,7 @@
     "voided": "Void recorded",
     "linked": "Link recorded",
     "scan": "Recompute now",
-    "scanned": "Recomputed: {{opened}} new, {{resolved}} resolved, {{open}} open",
+    "scanned": "Recomputed: new {{opened}}, resolved {{resolved}}, open {{open}}",
     "document": {
       "sales": "By-product sales",
       "amount": "Amount {{amount}}, linked payments {{paid}}, linked to credits {{linked}}",
@@ -138,7 +137,7 @@
       "high": "High",
       "block": "Blocks the delivery"
     },
-    "delay_days": "{{days}} d",
+    "delay_days": "{{days}} d",
     "vat_included": "Amounts VAT included.",
     "causes": {
       "voided_sales": "left with voided sales only",
@@ -152,6 +151,8 @@
     "rt_pos_mismatch": "electronic {{electronic}}, POS {{pos}} (difference {{difference}})",
     "close_helps": {
       "RETAIL_NOT_COLLECTED": "Close it once the amount is collected: it does not close by itself, and stays closed at the next scans."
-    }
+    },
+    "age_one": "{{count}} day",
+    "age_other": "{{count}} days"
   }
 }

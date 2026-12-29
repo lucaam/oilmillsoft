@@ -1,6 +1,5 @@
 {
   "weighings_lifecycle": {
-    "summary": "{{count}} weighings · updated at {{time}}",
     "summary_loading": "Loading the weighings…",
     "period": "Period",
     "period_today": "Today",
@@ -53,7 +52,7 @@
     "settings_unavailable": "Crate tare not available: the preview uses the defaults.",
     "box_decrement": "One crate less",
     "box_increment": "One crate more",
-    "undo_validation": "Undo validation of weighing {{id}}",
+    "undo_validation": "Undo the validation of weighing {{id}}",
     "delete_error": "Could not delete the weighing",
     "unqueue_error": "Could not take the weighing out of the queue",
     "price_conflict_hint": "The price shown now is the server's: check it and save again if needed.",
@@ -93,11 +92,13 @@
     "list_price_done": "Weighing {{id}}: list price {{price}}",
     "list_price_failed": "Could not go back to the list price.",
     "undo_list_price": "Put the hand-typed price {{price}} back on weighing {{id}}",
-    "validated_attached": "Weighing {{id}} validated and added to partita #{{number}}",
-    "validated_enqueued": "Weighing {{id}} validated and queued in partita #{{number}}",
+    "validated_attached": "Weighing {{id}} validated and added to batch #{{number}}",
+    "validated_enqueued": "Weighing {{id}} validated and queued in batch #{{number}}",
     "manual_price_kept_fix": "From the detail you can go back to the list price.",
     "manual_price_kept_ask": "To go back to the list price ask an administrator.",
     "manual_price_kept_bulk_one": "Weighing {{ids}} keeps its hand-typed price, other than the customer's list.",
-    "manual_price_kept_bulk_other": "Weighings {{ids}} keep their hand-typed prices, other than the customer's list."
+    "manual_price_kept_bulk_other": "Weighings {{ids}} keep their hand-typed prices, other than the customer's list.",
+    "summary_one": "{{count}} weighing · updated at {{time}}",
+    "summary_other": "{{count}} weighings · updated at {{time}}"
   }
 }

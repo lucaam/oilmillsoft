@@ -289,7 +289,7 @@
       "create": "Create own partita",
       "created": "Partita #{{number}} created ({{kg}})",
       "create_failed": "Partita not created",
-      "undo": "Partita #{{number}} created",
+      "undo": "Undo queuing partita #{{number}}",
       "attach": "Add to the partita",
       "attached": "Olives added to partita #{{number}} ({{kg}})",
       "attach_failed": "Olives not added",

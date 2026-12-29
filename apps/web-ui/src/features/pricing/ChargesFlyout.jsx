@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ActionIcon, Button, Group, Select, Skeleton, Stack, Table, Text, TextInput } from '@mantine/core'
+import { ActionIcon, Button, Group, Select, Skeleton, Stack, Table, Text, TextInput, VisuallyHidden } from '@mantine/core'
 import { IconLock, IconLockOpen, IconPlus, IconTrash } from '@tabler/icons-react'
 import { can } from '../../capabilities'
 import { formatDateTime } from '../../lib/format'
@@ -151,7 +151,7 @@ export default function ChargesFlyout({ ticket, user, onClose, onChanged }) {
             )}
             <Table.ScrollContainer minWidth={480} type="native">
               <Table verticalSpacing={6} fz="sm" tabularNums data-test-subj="charges-lines">
-                <Table.Caption>{t('price_list.charges.lines')}</Table.Caption>
+                <caption><VisuallyHidden>{t('price_list.charges.lines')}</VisuallyHidden></caption>
                 <Table.Thead>
                   <Table.Tr>
                     <Table.Th>{t('price_list.charges.col_description')}</Table.Th>

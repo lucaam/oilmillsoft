@@ -123,7 +123,6 @@
       "load_failed": "Impossibile caricare le vendite",
       "number": "Vendita",
       "lines": "Righe",
-      "returned": "{{units}} resi",
       "total": "Totale",
       "payment": "Pagamento",
       "split": "Contanti {{cash}} · POS {{electronic}}",
@@ -165,7 +164,9 @@
       "invoice_customer_help": "Il cliente a cui intestare la fattura.",
       "invoice_save": "Prepara la fattura",
       "invoice_failed": "Impossibile preparare la fattura",
-      "invoice_done": "Bozza di fattura della vendita n. {{id}} pronta tra le fatture elettroniche."
+      "invoice_done": "Bozza di fattura della vendita n. {{id}} pronta tra le fatture elettroniche.",
+      "returned_one": "{{count}} reso",
+      "returned_other": "{{count}} resi"
     },
     "s0": {
       "title": "S0 del registro SIAN",

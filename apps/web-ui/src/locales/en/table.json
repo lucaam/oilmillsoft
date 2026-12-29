@@ -10,7 +10,6 @@
     "load_error": "The list could not be loaded",
     "retry": "Retry",
     "stale": "Data from {{time}}",
-    "primary_action": "Main action",
     "columns": "Columns",
     "choose_columns": "Choose the columns to show",
     "search_clear": "Clear the search",

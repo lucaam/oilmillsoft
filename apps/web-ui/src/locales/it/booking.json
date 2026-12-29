@@ -110,10 +110,12 @@
     },
     "warnings": {
       "slot_overbooked": "Confermata oltre la capienza dello slot, con un motivo.",
-      "booking_no_show_history": "Questo contatto è risultato assente {{count}} volte in questa campagna.",
       "fascicolo_may_be_required": "Olio destinato alla vendita: può servire il fascicolo aziendale prima della molitura.",
       "booking_unmatched_customer": "Arrivo senza un cliente associato: collegalo appena possibile.",
-      "closure_has_bookings": "Nel periodo chiuso ci sono {{count}} prenotazioni attive: annullale con un motivo se serve."
+      "booking_no_show_history_one": "Questo contatto è risultato assente {{count}} volta in questa campagna.",
+      "booking_no_show_history_other": "Questo contatto è risultato assente {{count}} volte in questa campagna.",
+      "closure_has_bookings_one": "Nel periodo chiuso c'è {{count}} prenotazione attiva: annullala con un motivo se serve.",
+      "closure_has_bookings_other": "Nel periodo chiuso ci sono {{count}} prenotazioni attive: annullale con un motivo se serve."
     },
     "errors": {
       "slot_full": "Lo slot non ha più posto per questa quantità.",

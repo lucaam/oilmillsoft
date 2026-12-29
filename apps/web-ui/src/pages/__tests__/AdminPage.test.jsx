@@ -51,6 +51,9 @@ describe('AdminPage SSO tab', () => {
     expect(screen.getByTestId('sso-managed-by-env')).toHaveTextContent('OILMILL_OIDC_*')
     expect(screen.getByTestId('admin-sso-client-secret')).toHaveValue('') // never sent back
     expect(screen.getByTestId('admin-sso-role-map').value).toContain('oilmill-office')
+    // the JSON in monospace, its label in the font of the other labels
+    expect(screen.getByTestId('admin-sso-role-map').getAttribute('style')).toContain('font-family: var(--mantine-font-family-monospace)')
+    expect(screen.getByText('Mappa gruppi → ruoli (JSON)').closest('.mantine-Textarea-root').getAttribute('style') ?? '').not.toMatch(/font-family/)
     // gone with the old flow: the role-sync button and the "link by email" policy
     expect(screen.queryByTestId('admin-sso-sync')).not.toBeInTheDocument()
     expect(screen.queryByTestId('admin-sso-existing-user')).not.toBeInTheDocument()

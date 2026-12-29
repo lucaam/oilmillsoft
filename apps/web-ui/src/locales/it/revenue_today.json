@@ -16,7 +16,6 @@
     "range_invalid": "La data iniziale deve precedere la finale, per al massimo {{days}} giorni.",
     "none_in_period": "Nessun ricavo nel periodo",
     "edit_price_for": "Prezzo al kg di {{customer}}",
-    "edit_price_scope": "Vale per le pesate validate del periodo {{period}}: {{count}} pesate, {{kg}}.",
     "price_hint": "Fino a 4 decimali (13,50 € al quintale = 0,135 €/kg).",
     "price_invalid": "Inserisci un prezzo valido, con al massimo 4 decimali.",
     "price_preview": "Nuovo importo delle pesate: {{amount}}",
@@ -64,6 +63,9 @@
     "reprice_blocked_weighings": "Pesate: {{list}}",
     "reprice_blocked_partita": "n. {{number}}",
     "reprice_blocked_partita_id": "id {{id}}",
-    "description": "Ricavi stimati — {{date}} · {{customers}} clienti, {{kg}}"
+    "description": "Ricavi stimati — {{date}} · {{customers}} clienti, {{kg}}",
+    "edit_price_scope_one": "Vale per le pesate validate del periodo {{period}}: {{count}} pesata, {{kg}}.",
+    "edit_price_scope_other": "Vale per le pesate validate del periodo {{period}}: {{count}} pesate, {{kg}}.",
+    "weighing_moment": "Data e ora"
   }
 }

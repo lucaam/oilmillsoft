@@ -116,10 +116,11 @@ describe('UndoButton', () => {
     expect(button).toHaveTextContent(/^Annulla$/)
     act(() => undoStore.setLastAction(action()))
     expect(button).toBeEnabled()
-    expect(button).toHaveTextContent('Annulla: Ripristina cliente C0001')
+    // the description says the action: no «Annulla:» in front of it
+    expect(button).toHaveTextContent(/^Ripristina cliente C0001$/)
     // with a mouse, the whole text on hover (the label may be cut)
     fireEvent.mouseEnter(button.parentElement)
-    expect(await screen.findByRole('tooltip')).toHaveTextContent('Annulla: Ripristina cliente C0001')
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(/^Ripristina cliente C0001$/)
   })
 
   it('is disabled offline and says so', () => {
@@ -188,7 +189,7 @@ describe('UndoButton', () => {
       await waitFor(() => expect(undoStore.getLastAction()).toBeNull())
       expect(refreshed).not.toHaveBeenCalled() // the queue shows nothing the undo changed
 
-      act(() => undoStore.setLastAction(action('Riporta la partita #3 a «Pronta»', 'queue')))
+      act(() => undoStore.setLastAction(action('Riporta la partita n. 3 a «Pronta»', 'queue')))
       fireEvent.click(screen.getByTestId('undo-button'))
       await waitFor(() => expect(refreshed).toHaveBeenCalledTimes(1))
       expect(refreshed.mock.calls[0][0].detail).toEqual({ page: 'queue', source: 'undo' })
@@ -218,7 +219,7 @@ describe('UndoButton', () => {
     act(() => undoStore.setLastAction(action()))
     renderButton()
     const button = screen.getByTestId('undo-button')
-    expect(button).toHaveTextContent('Annulla: Ripristina cliente C0001')
+    expect(button).toHaveTextContent('Ripristina cliente C0001')
     // no hover on a touch screen: nothing is said only in a tooltip (the 48 px targets are E2E's)
     fireEvent.mouseEnter(button)
     expect(screen.queryByRole('tooltip')).not.toBeInTheDocument()
@@ -240,7 +241,7 @@ describe('UndoButton', () => {
     const fetchMock = vi.fn().mockResolvedValue(okResponse())
     vi.stubGlobal('fetch', fetchMock)
     act(() => writeTouchMode('on'))
-    const long = 'Riporta la partita #12 del cliente C0003 a «In coda», nella posizione precedente'
+    const long = 'Riporta la partita n. 12 del cliente C0003 a «In coda», nella posizione precedente'
     act(() => undoStore.setLastAction(action(long)))
     renderButton()
     const button = screen.getByTestId('undo-button')

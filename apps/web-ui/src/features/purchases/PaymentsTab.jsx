@@ -131,7 +131,7 @@ function PaymentFlyout({ onClose, onSaved }) {
         <Stack gap="md">
           <CustomerPicker label={t('purchases.common.supplier')} withAsterisk value={form.supplier_id}
             onChange={(id) => set('supplier_id')(id ? String(id) : '')} data-test-subj="payment-supplier" />
-          <SimpleGrid cols={{ base: 1, xs: 3 }} spacing="md">
+          <SimpleGrid cols={{ base: 1, xs: 2 }} spacing="md">
             <DecimalInput label={t('purchases.payments.amount')} withAsterisk unit="€" value={form.amount} onChange={set('amount')}
               error={form.amount !== '' && amount === null ? t('purchases.common.invalid_value') : null} data-test-subj="payment-amount" />
             <NativeSelect label={t('purchases.payments.method')} description={form.method === 'cash' ? t('purchases.payments.cash_help') : undefined}

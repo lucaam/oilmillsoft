@@ -241,7 +241,7 @@ function IntakeFlyout({ intake, user, onClose, onChanged }) {
           </Group>
           {intake.supplier?.is_olive_trader && (
             <Group gap="sm" align="flex-end" wrap="wrap">
-              <DateField withTime miw={220} flex={1} label={t('purchases.intakes.trader_time')} description={t('purchases.weighing.trader_help')}
+              <DateField withTime flex={1} label={t('purchases.intakes.trader_time')} description={t('purchases.weighing.trader_help')}
                 value={traderTime} onChange={setTraderTime} data-test-subj="intake-trader-time" />
               <OnlineOnly>
                 <Button variant="default" loading={write.busy} data-test-subj="intake-trader-save"

@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next'
-import { Group, Stack, Table, Title } from '@mantine/core'
+import { Group, Stack, Table, Title, VisuallyHidden } from '@mantine/core'
 import { StatusBadge } from '../../ui'
 import { amountText, lineDescription, quantityText, unitPriceText } from './pricingFormat'
 
@@ -14,7 +14,7 @@ export default function RevenuePartitaLines({ lines }) {
     <Stack gap={4} mt="sm">
       <Title order={4} size="h6">{t('price_list.revenue.title')}</Title>
       <Table verticalSpacing={4} fz="sm" tabularNums data-test-subj="revenue-partita-lines">
-        <Table.Caption>{t('price_list.revenue.title')}</Table.Caption>
+        <caption><VisuallyHidden>{t('price_list.revenue.title')}</VisuallyHidden></caption>
         <Table.Thead>
           <Table.Tr>
             <Table.Th>{t('price_list.revenue.partita')}</Table.Th>

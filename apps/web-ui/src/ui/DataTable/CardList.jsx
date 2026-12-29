@@ -7,18 +7,20 @@ const SELECTED_BG = 'var(--mantine-primary-color-light)'
 const renderList = (props) => <dl {...props} />
 
 // The parts of a card: the title (the row header, else the enlarged or the first column), a
-// line of the columns without a label (badges, states), then label/value pairs.
+// line of the columns without a label (badges, states, the expander's toggle), then
+// label/value pairs.
 export function cardLayout(columns, rowHeader) {
   const shown = columns.filter((column) => column.mobileOptions?.show !== false)
   const title = shown.find((column) => rowHeader && column.field === rowHeader)
     ?? shown.find((column) => column.mobileOptions?.enlarge)
-    ?? shown[0]
+    ?? shown.find((column) => !column.isExpander)
     ?? null
   const rest = shown.filter((column) => column !== title)
+  const unlabelled = (column) => column.isExpander || column.mobileOptions?.header === false
   return {
     title,
-    inline: rest.filter((column) => column.mobileOptions?.header === false),
-    pairs: rest.filter((column) => column.mobileOptions?.header !== false),
+    inline: rest.filter(unlabelled),
+    pairs: rest.filter((column) => !unlabelled(column)),
   }
 }
 

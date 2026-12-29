@@ -1386,7 +1386,7 @@ describe('a new version of the spreading rules', () => {
     fireEvent.click(await screen.findByTestId('policy-spreading-version-new'))
     const flyout = await screen.findByTestId('policy-spreading-version-flyout')
     expect(within(flyout).getByTestId('policy-spreading-version-name')).toHaveValue('Nazionale L. 574/1996')
-    expect(within(flyout).getByTestId('policy-spreading-version-av_continuous_m3_ha')).toHaveValue('80.000')
+    expect(within(flyout).getByTestId('policy-spreading-version-av_continuous_m3_ha')).toHaveValue('80,000')
     expect(within(flyout).getByTestId('policy-spreading-version-save')).toBeDisabled() // the day first
     fireEvent.change(within(flyout).getByTestId('policy-spreading-version-valid_from'), { target: { value: '2027-07-01' } })
     fireEvent.change(within(flyout).getByTestId('policy-spreading-version-av_continuous_m3_ha'), { target: { value: '60' } })

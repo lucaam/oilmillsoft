@@ -1,7 +1,7 @@
 {
   "queue": {
     "board": {
-      "completed_warnings": "Partita #{{number}} completata, con avvisi",
+      "completed_warnings": "Partita n. {{number}} completata, con avvisi",
       "put_in_queue": "Metti in coda",
       "start": "Avvia molitura",
       "complete": "Completa…",
@@ -54,8 +54,8 @@
       "show": "Mostra",
       "capacity_label": "Capienza di molitura {{used}} su {{total}}",
       "lane_empty": "Nessuna partita",
-      "complete_title": "Completa la partita #{{number}}",
-      "edit_oil_title": "Olio della partita #{{number}}",
+      "complete_title": "Completa la partita n. {{number}}",
+      "edit_oil_title": "Olio della partita n. {{number}}",
       "complete_subtitle": "{{customer}} · {{kg}} di olive",
       "oil_required": "Inserisci i litri da salvare.",
       "oil_required_kg": "Inserisci i kg da salvare.",
@@ -96,10 +96,10 @@
       "weighing_state": "Stato",
       "weighing_validated": "Validata",
       "weighing_open": "Da validare",
-      "weighings_title": "Pesate della partita #{{number}}",
+      "weighings_title": "Pesate della partita n. {{number}}",
       "close": "Chiudi",
-      "undo_oil": "Ripristina l'olio della partita #{{number}}",
-      "already_enqueued": "Le pesate sono già nella partita #{{number}}.",
+      "undo_oil": "Ripristina l'olio della partita n. {{number}}",
+      "already_enqueued": "Le pesate sono già nella partita n. {{number}}.",
       "capacity": "Capienza {{used}}/{{total}}",
       "next_start": "Prossimo avvio ~{{time}}",
       "insights_unavailable": "Previsioni non disponibili",
@@ -128,10 +128,10 @@
       "filters": "Filtri della bacheca",
       "lanes": "Corsie della bacheca",
       "capacity_full_hint": "Le partite in coda possono partire quando finisce una molitura.",
-      "attached_one": "Pesata aggiunta alla partita #{{number}}",
-      "attached_other": "{{count}} pesate aggiunte alla partita #{{number}}",
-      "oil_warnings": "Olio della partita #{{number}} salvato, con avvisi",
-      "line_title": "Su quale linea va la partita #{{number}}?",
+      "attached_one": "Pesata aggiunta alla partita n. {{number}}",
+      "attached_other": "{{count}} pesate aggiunte alla partita n. {{number}}",
+      "oil_warnings": "Olio della partita n. {{number}} salvato, con avvisi",
+      "line_title": "Su quale linea va la partita n. {{number}}?",
       "line_label": "Linea",
       "line_booking": "Quella della prenotazione",
       "line_none": "Non indicata",
@@ -155,7 +155,7 @@
       "completed": "Completato",
       "collected": "Ritirato"
     },
-    "advance_completed": "Partita #{{queue}} completata.",
+    "advance_completed": "Partita n. {{queue}} completata.",
     "advance_failed": "Avanzamento della coda non riuscito.",
     "customer": "Cliente",
     "enqueue_failed": "Inserimento in coda non riuscito.",
@@ -168,10 +168,10 @@
     "select_customer": "Seleziona un cliente da inserire in coda.",
     "status_column": "Stato",
     "status_failed": "Cambio di stato non riuscito.",
-    "undo_enqueue": "Annulla l'inserimento della partita #{{number}}",
-    "undo_remove": "Rimetti in coda la partita #{{number}}",
-    "undo_status": "Riporta la partita #{{number}} a «{{status}}»",
+    "undo_enqueue": "Annulla l'inserimento della partita n. {{number}}",
+    "undo_remove": "Rimetti in coda la partita n. {{number}}",
+    "undo_status": "Riporta la partita n. {{number}} a «{{status}}»",
     "yield": "Resa: {{value}} L/kg",
-    "undo_attach": "Togli dalla partita #{{number}}"
+    "undo_attach": "Togli dalla partita n. {{number}}"
   }
 }

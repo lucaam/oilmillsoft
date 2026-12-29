@@ -1,6 +1,7 @@
 const { test, expect } = require('@playwright/test')
 const { loginAs } = require('./authHelper')
 const { amountPattern, creditsApi, millDay, withCreditsPolicy } = require('./helpers/credits')
+const { showColumns } = require('./helpers/lists')
 
 // WP-PAG+ADM-5 (docs/specs/amministrazione-sian-pacchetti.md §5.6, ADM5-1…ADM5-4): a payment
 // recorded with "document to be issued" opens an item that linking the receipt resolves; no
@@ -125,6 +126,7 @@ test.describe.serial('Riconciliazione', () => {
     await expect(sian.locator('[data-test-subj="recon-sian-status"]')).toHaveText(/^(Bozza|Draft)$/)
     await expect(row.locator('[data-test-subj="recon-sian-unavailable"]')).toHaveCount(0)
     // review C1, C2: the amount to certify of a pickup without delivery is its credit, gross
+    await showColumns(page.locator('[data-test-subj="recon-partite-table"]'), ['amount_to_certify'])
     await expect(row.locator('[data-test-subj="recon-cell-to-certify"]')).toContainText(amountPattern(credit.amount_due))
     await expect(page.locator('[data-test-subj="recon-vat-note"]')).toContainText(/IVA inclusa|VAT included/)
   })
@@ -147,6 +149,8 @@ test.describe.serial('Riconciliazione', () => {
       await page.goto('/reconciliation')
       await page.locator('[data-test-subj="recon-filter-search"]').fill(customer.customer_number)
       const partita = page.locator(`[data-test-subj="recon-partita-row-${ticket.id}"]`)
+      await expect(partita).toBeVisible()
+      await showColumns(page.locator('[data-test-subj="recon-partite-table"]'), ['amount_to_certify'])
       await expect(partita.locator('[data-test-subj="recon-cell-to-certify"]')).toContainText(amountPattern(settlement.amount_total))
       await expect(partita.locator('[data-test-subj="recon-cell-oil-value"]')).toContainText(amountPattern(settlement.amount_settled_in_oil))
       await expect(partita.locator('[data-test-subj="recon-item-badge-MILLING_NOT_CERTIFIED"]')).toBeVisible()

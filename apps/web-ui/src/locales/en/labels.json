@@ -305,7 +305,6 @@
       "style_month": "by end mm/yyyy",
       "preview": "Preview",
       "print": "Print",
-      "counts": "{{labels}} labels, {{columns}} × {{rows}} per sheet.",
       "when": "Printed on",
       "labels": "Labels",
       "labels_count": "{{labels}} ({{units}} + {{spare}})",
@@ -335,7 +334,9 @@
       "lot_data_title": "Data of lot {{lot}}",
       "best_before": "Lot best-before date",
       "best_before_help": "Changes until the lot's first print.",
-      "best_before_locked": "Printed by the lot's first labels: it no longer changes."
+      "best_before_locked": "Printed by the lot's first labels: it no longer changes.",
+      "counts_one": "{{count}} label, {{columns}} × {{rows}} per sheet.",
+      "counts_other": "{{count}} labels, {{columns}} × {{rows}} per sheet."
     },
     "policy": {
       "title": "Labels and finished product",

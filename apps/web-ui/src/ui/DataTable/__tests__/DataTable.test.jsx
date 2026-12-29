@@ -577,6 +577,84 @@ describe('DataTable states', () => {
     const details = screen.getByTestId('details-2')
     expect(details.closest('tr').previousElementSibling).toBe(screen.getByTestId('row-2'))
   })
+
+  const expander = { name: 'Mostra i dettagli', isExpander: true, render: (row) => <button type="button" data-test-subj={`toggle-${row.id}`}>›</button> }
+
+  it('reads the name of the expander column out without showing it, and never offers to hide it', () => {
+    renderTable({ tableId: 'expandable', items: customers.slice(0, 1), columns: [expander, ...columns, { field: 'province', name: 'Provincia' }] })
+    const header = screen.getByRole('columnheader', { name: 'Mostra i dettagli' })
+    expect(header.firstElementChild).toHaveClass('mantine-VisuallyHidden-root')
+    fireEvent.click(screen.getByTestId('data-table-columns'))
+    const chooser = screen.getByTestId('data-table-columns-list')
+    expect(within(chooser).getByRole('checkbox', { name: 'Provincia' })).toBeInTheDocument()
+    expect(within(chooser).queryByRole('checkbox', { name: 'Mostra i dettagli' })).toBeNull()
+  })
+
+  it('never makes the expander the title of a card', () => {
+    renderTable({ items: customers.slice(0, 1), columns: [expander, ...columns], cards: true })
+    const card = screen.getByTestId('row-1')
+    expect(card.querySelector('.mantine-Text-root[data-size="sm"]')).toHaveTextContent('Rossi Mario')
+    expect(within(card).getByTestId('toggle-1')).toBeInTheDocument()
+    expect(within(card).queryByText('Mostra i dettagli')).toBeNull()
+  })
+})
+
+describe('DataTable width', () => {
+  const rows = [{ id: 1, name: 'Rossi Mario', net_kg: '210.000', occurred_at: '2026-12-29T14:41:00+01:00' }]
+  const wideColumns = [
+    { field: 'name', name: 'Cliente' },
+    { field: 'net_kg', name: 'Netto', dataType: 'number' },
+    { field: 'occurred_at', name: 'Data', dataType: 'date' },
+  ]
+  const props = {
+    items: rows,
+    columns: wideColumns,
+    primaryAction: () => ({ name: 'Assegna', onClick: () => {}, 'data-test-subj': 'row-assign' }),
+    actions: [{ name: 'Elimina', onClick: () => {}, 'data-test-subj': 'row-delete' }],
+  }
+
+  // jsdom lays nothing out: the table measures `tableWidth` in a box of 600 px
+  function laidOut(tableWidth) {
+    const observers = []
+    vi.stubGlobal('ResizeObserver', class {
+      constructor(callback) { observers.push(callback) }
+      observe() {}
+      disconnect() {}
+    })
+    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(function width() { return this.tagName === 'TABLE' ? tableWidth : 0 })
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(600)
+    return () => act(() => observers.forEach((callback) => callback([])))
+  }
+
+  it('puts the primary action and the ⋯ in one last column, numbers and dates on one line', () => {
+    renderTable(props)
+    expect(screen.getAllByRole('columnheader')).toHaveLength(4)
+    const cells = screen.getByTestId('row-1').children
+    expect(cells).toHaveLength(4)
+    expect(within(cells[3]).getByTestId('row-assign')).toBeInTheDocument()
+    expect(within(cells[3]).getByTestId('data-table-row-menu')).toBeInTheDocument()
+    expect(cells[1].className).toMatch(/whole/)
+    expect(cells[2].className).toMatch(/whole/)
+    expect(cells[0].className).not.toMatch(/whole/)
+  })
+
+  it('keeps the row actions in view only when the table is wider than its box', () => {
+    const measure = laidOut(900)
+    renderTable(props)
+    measure()
+    const last = screen.getByTestId('row-1').lastElementChild
+    expect(last.className).toMatch(/end/)
+    expect(screen.getAllByRole('columnheader').at(-1).className).toMatch(/end/)
+    expect(screen.getByRole('table').parentElement.parentElement).toHaveStyle({ overflowX: 'auto' })
+  })
+
+  it('leaves a table that fits as it is', () => {
+    const measure = laidOut(600)
+    renderTable(props)
+    measure()
+    expect(screen.getByTestId('row-1').lastElementChild.className).not.toMatch(/end/)
+    expect(screen.getByRole('table').parentElement.parentElement).toHaveStyle({ overflowX: 'visible' })
+  })
 })
 
 describe('DataTable columns', () => {

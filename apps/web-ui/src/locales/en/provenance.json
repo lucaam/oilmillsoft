@@ -61,7 +61,7 @@
     "save_invalid": "Check the highlighted fields",
     "cancel": "Cancel",
     "close": "Close",
-    "undo_description": "Provenance of weighing {{id}}",
+    "undo_description": "Restore the provenance of weighing {{id}}",
     "cultivars": {
       "manage": "Manage the cultivars",
       "title": "Cultivars",

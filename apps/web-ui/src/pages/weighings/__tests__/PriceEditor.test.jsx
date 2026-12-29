@@ -25,10 +25,10 @@ afterEach(() => {
 
 describe('PriceEditor', () => {
   it.each([
-    ['0.1500', '0.15', '61.50'], // the trailing zeros go
-    ['0.1350', '0.135', '55.35'],
-    ['0.1235', '0.1235', '50.64'], // half up at the cent, like the backend (float: 50.63)
-    ['0.20', '0.20', '82.00'],
+    ['0.1500', '0,15', '61,50'], // the trailing zeros go
+    ['0.1350', '0,135', '55,35'],
+    ['0.1235', '0,1235', '50,64'], // half up at the cent, like the backend (float: 50.63)
+    ['0.20', '0,20', '82,00'],
     [null, '', ''],
   ])('shows the API price %s as %s with the total %s', (apiPrice, shown, total) => {
     renderEditor(apiPrice)
@@ -39,9 +39,9 @@ describe('PriceEditor', () => {
   it('turns a typed total into the price per kg with 4 decimals, not to the cent', () => {
     renderEditor('0.15')
     fireEvent.change(screen.getByTestId('weighing-total'), { target: { value: '55.35' } })
-    expect(screen.getByTestId('weighing-price')).toHaveDisplayValue('0.135')
+    expect(screen.getByTestId('weighing-price')).toHaveDisplayValue('0,135')
     fireEvent.change(screen.getByTestId('weighing-price'), { target: { value: '0,25' } })
-    expect(screen.getByTestId('weighing-total')).toHaveDisplayValue('102.50')
+    expect(screen.getByTestId('weighing-total')).toHaveDisplayValue('102,50')
   })
 
   it('saves the price as a decimal string with If-Match on the version it shows', async () => {
@@ -111,7 +111,7 @@ describe('PriceEditor', () => {
 
     // the page reloads it: another device's price, a new version, the editor on it
     rerender(flyout(weighing('0.3100', { version: 6 })))
-    expect(screen.getByTestId('weighing-price')).toHaveDisplayValue('0.31')
+    expect(screen.getByTestId('weighing-price')).toHaveDisplayValue('0,31')
     expect(screen.getByTestId('weighing-price-conflict')).toBeInTheDocument()
 
     // another weighing: the message was not about it
@@ -129,14 +129,14 @@ describe('PriceEditor', () => {
       fireEvent.change(screen.getByTestId('weighing-price'), { target: { value: '0.40' } })
 
       rerender(editor(weighing('0.3100', { version: 5 })))
-      expect(screen.getByTestId('weighing-price')).toHaveDisplayValue('0.40')
+      expect(screen.getByTestId('weighing-price')).toHaveDisplayValue('0,40')
 
       fireEvent.click(screen.getByTestId('weighing-price-save'))
       expect(await screen.findByTestId('weighing-price-error')).toHaveTextContent(/modificat|changed/i)
       expect(fetchMock.mock.calls[0][1].headers['If-Match']).toBe('"4"')
       // after the 412 the editor starts again from the server's price
-      expect(screen.getByTestId('weighing-price')).toHaveDisplayValue('0.31')
-      expect(screen.getByTestId('weighing-total')).toHaveDisplayValue('127.10')
+      expect(screen.getByTestId('weighing-price')).toHaveDisplayValue('0,31')
+      expect(screen.getByTestId('weighing-total')).toHaveDisplayValue('127,10')
     })
 
     it('moves an untouched editor to the server\'s price and version', async () => {
@@ -145,8 +145,8 @@ describe('PriceEditor', () => {
       const { rerender } = renderUi(editor(weighing('0.15')), { router: false })
 
       rerender(editor(weighing('0.3100', { version: 5 })))
-      expect(screen.getByTestId('weighing-price')).toHaveDisplayValue('0.31')
-      expect(screen.getByTestId('weighing-total')).toHaveDisplayValue('127.10')
+      expect(screen.getByTestId('weighing-price')).toHaveDisplayValue('0,31')
+      expect(screen.getByTestId('weighing-total')).toHaveDisplayValue('127,10')
 
       fireEvent.change(screen.getByTestId('weighing-price'), { target: { value: '0.32' } })
       fireEvent.click(screen.getByTestId('weighing-price-save'))
@@ -188,7 +188,7 @@ describe('PriceEditor', () => {
       expect(options.method).toBe('PATCH')
       expect(options.headers['If-Match']).toBe('"4"')
       expect(JSON.parse(options.body)).toEqual({ applied_price_per_kg: null, reason: 'Prezzo scritto per errore' })
-      expect(screen.getByTestId('weighing-price')).toHaveDisplayValue('0.12')
+      expect(screen.getByTestId('weighing-price')).toHaveDisplayValue('0,12')
       expect(toasts().at(-1)).toMatchObject({ color: 'green', title: expect.stringMatching(/^Pesata 5: prezzo del listino 0,12\s€\/kg$/) })
       expect(undoStore.getLastAction()).toMatchObject({
         type: 'weighing_list_price',
@@ -207,7 +207,7 @@ describe('PriceEditor', () => {
       fireEvent.click(screen.getByTestId('weighing-price-save'))
       await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1))
       expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ applied_price_per_kg: null })
-      await waitFor(() => expect(screen.getByTestId('weighing-price')).toHaveDisplayValue('0.12'))
+      await waitFor(() => expect(screen.getByTestId('weighing-price')).toHaveDisplayValue('0,12'))
       expect(undoStore.getLastAction()).toBeNull()
       auto.unmount()
 
