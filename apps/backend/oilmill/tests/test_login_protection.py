@@ -187,9 +187,16 @@ def test_the_cache_fails_open_when_redis_is_down():
     broken = FailOpenRedisCache(UNREACHABLE_REDIS["default"]["LOCATION"], UNREACHABLE_REDIS["default"])
     assert broken.get("key", "default") == "default"
     assert broken.set("key", 1, 10) is None
-    assert broken.add("key", 1, 10) is False
+    assert broken.add("key", 1, 10) is True  # taken: whoever waits for the slot goes on
     assert broken.incr("key") == 0
     assert broken.delete("key") is False
+
+
+def test_the_address_lookup_takes_its_slot_when_redis_is_down():
+    from oilmill.views.reference import _nominatim_slot
+
+    with override_settings(CACHES=UNREACHABLE_REDIS):
+        assert _nominatim_slot() is True
 
 
 def test_login_keeps_working_when_redis_is_down(client):
