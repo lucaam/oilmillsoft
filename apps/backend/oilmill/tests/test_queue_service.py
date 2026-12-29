@@ -596,16 +596,31 @@ def test_the_measured_average_and_the_estimate_read_the_same_latest_millings():
         30.0, 30.0, 20)
 
 
-def test_a_configured_duration_is_at_least_a_minute_and_used_as_it_is(client):
+def test_a_configured_duration_is_at_least_a_minute_and_a_stored_zero_is_the_default(client):
     import json
 
     config = AppConfiguration.get_current()
-    config.expected_milling_minutes = 0  # stored before the minimum: shown as it is, never the default 50 in its place
+    config.expected_milling_minutes = 0  # stored before the minimum: no duration, so the default 50, never 0 minutes
     config.save()
-    assert build_operations_insights()["kpis"]["avg_milling_minutes"] == 0.0
+    assert build_operations_insights()["kpis"]["avg_milling_minutes"] == 50.0
     client.force_login(UserFactory(role=UserProfile.ROLE_ADMIN))
     refused = client.patch("/api/v1/app-settings/", json.dumps({"expected_milling_minutes": "0"}), content_type="application/json")
     assert (refused.status_code, list(refused.json())) == (400, ["expected_milling_minutes"])
+
+
+def test_the_migration_gives_the_durations_stored_as_zero_their_defaults():
+    import importlib
+
+    from django.apps import apps as django_apps
+
+    migration = importlib.import_module("oilmill.migrations.0152_expected_durations_zero_default")
+    AppConfiguration.get_current()
+    AppConfiguration.objects.update(expected_weighing_to_queue_minutes=0, expected_queue_to_milling_minutes=Decimal("40.0"),
+                                    expected_milling_minutes=0)
+    migration.forward(django_apps, None)
+    assert AppConfiguration.objects.values_list("expected_weighing_to_queue_minutes", "expected_queue_to_milling_minutes",
+                                                "expected_milling_minutes").get() == (Decimal("15.0"), Decimal("40.0"),
+                                                                                      Decimal("50.0"))
 
 
 def test_with_few_measured_millings_the_estimates_keep_the_configured_minutes():
