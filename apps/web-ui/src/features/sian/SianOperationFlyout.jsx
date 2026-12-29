@@ -5,7 +5,7 @@ import { Alert, Badge, Button, Divider, Group, List, Modal, NativeSelect, Radio,
 import { IconArrowBackUp, IconCheck, IconEye, IconExternalLink, IconFileImport, IconLock, IconTag, IconTrash, IconUsers } from '@tabler/icons-react'
 import { can } from '../../capabilities'
 import { apiFetch, onDataChanged } from '../../lib/api'
-import { formatDateTime, millToday } from '../../lib/format'
+import { formatDateTime, formatPercent, millToday } from '../../lib/format'
 import OnlineOnly from '../../offline/OnlineOnly'
 import { DateField, ErrorAlert, FormDrawer, ReasonModal } from '../../ui'
 import { paths as qualityPaths } from '../quality/qualityApi'
@@ -14,7 +14,7 @@ import { ChecksList, QUEUE_PATH } from './SianChecks'
 import SianConfirmModal from './SianConfirmModal'
 import SianDopSection, { dopFormOf, dopValue, invalidDopField } from './SianDopSection'
 import SianManualModal from './SianManualModal'
-import { DueBadge, StatusBadges } from './SianOperationsTable'
+import { DueBadge, MeasuredBadge, StatusBadges } from './SianOperationsTable'
 import SianSubjectCodeField from './SianSubjectCodeField'
 import { tankClassificationsLink } from './SianTankClassificationsLink'
 import {
@@ -298,6 +298,17 @@ export default function SianOperationFlyout({ operationId, user, policy, codes =
     { title: t('sian.fields.delivery_note'), description: line.delivery_note ? `${line.delivery_note.number}/${line.delivery_note.year} · ${line.delivery_note.issued_on ?? ''}` : '—' },
     { title: t('sian.fields.olives_kg'), description: kgText(line.olives_kg) },
     { title: t('sian.fields.oil_kg'), description: <span data-test-subj="sian-op-oil-kg">{kgText(line.oil_kg)}</span> },
+    ...(line.measured ? [{
+      title: t('sian.fields.measured'),
+      description: (
+        <Group gap="xs" wrap="wrap" data-test-subj="sian-op-measured">
+          <span>
+            {t('sian.measured.value', { kg: kgText(line.measured.oil_kg), deviation: kgText(line.measured.deviation_kg), percent: formatPercent(line.measured.deviation_percent, 2) })}
+          </span>
+          <MeasuredBadge line={line} />
+        </Group>
+      ),
+    }] : []),
     ...(line.is_pomace ? [{ title: t('sian.fields.pomace_kg'), description: <span data-test-subj="sian-op-pomace-kg">{kgText(line.pomace_kg)}</span> }] : []),
     { title: t('sian.fields.oil_liters'), description: litersText(line.oil_liters) },
     { title: t('sian.fields.category'), description: <span data-test-subj="sian-op-category-value">{categoryText(line.category, policy, t)}</span> },

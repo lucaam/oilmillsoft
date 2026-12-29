@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next'
 import { Button, Group, Stack, Text, Tooltip } from '@mantine/core'
 import { IconEye, IconListSearch } from '@tabler/icons-react'
+import { formatPercent } from '../../lib/format'
 import { StatusBadge } from '../../ui'
 import { ChecksHealth } from './SianChecks'
 import ServerTable from './ServerTable'
@@ -47,6 +48,23 @@ export function DueBadge({ line }) {
   return help ? <Tooltip label={help} multiline maw={280}><span tabIndex={0}>{badge}</span></Tooltip> : badge
 }
 
+// «misurato ≠ registrato» (`sian-measured-<id>`): the oil registered differs from the oil measured
+// at the completion beyond the tolerance of the SIAN rules; the values in its tooltip.
+export function MeasuredBadge({ line }) {
+  const { t } = useTranslation()
+  const measured = line?.measured
+  if (!measured?.beyond_tolerance) return null
+  const help = t('sian.measured.help', {
+    measured: kgText(measured.oil_kg), registered: kgText(line.oil_kg), deviation: kgText(measured.deviation_kg),
+    percent: formatPercent(measured.deviation_percent, 2), tolerance: formatPercent(measured.tolerance_percent, 2),
+  })
+  return (
+    <Tooltip label={help} multiline maw={280}>
+      <StatusBadge tone="warning" tabIndex={0} data-test-subj={`sian-measured-${line.id}`}>{t('sian.measured.badge')}</StatusBadge>
+    </Tooltip>
+  )
+}
+
 // The lines of the registry (`sian-operations-table`, rows `sian-op-row-<id>`), paginated and
 // ordered on the server: controlled page, page size and order (a reload after an event keeps
 // them), controlled selection by id (`selectedIds`, only the lines `selectable` says) for the
@@ -74,7 +92,11 @@ export default function SianOperationsTable({
     // a pomace line has its kg in pomace_kg, never oil
     {
       field: 'oil_kg', name: t('sian.columns.oil'), align: 'right',
-      render: (value, line) => <span data-test-subj={`sian-oil-${line.id}`}>{line.is_pomace ? `${kgText(line.pomace_kg)} ${t('sian.columns.pomace')}` : kgText(value)}</span>,
+      render: (value, line) => {
+        const oil = <span data-test-subj={`sian-oil-${line.id}`}>{line.is_pomace ? `${kgText(line.pomace_kg)} ${t('sian.columns.pomace')}` : kgText(value)}</span>
+        if (!line.measured?.beyond_tolerance) return oil
+        return <Stack gap={2} align="flex-end">{oil}<MeasuredBadge line={line} /></Stack>
+      },
     },
     { field: 'oil_liters', name: t('sian.columns.liters'), align: 'right', render: (value) => litersText(value) },
     { field: 'document_type', name: t('sian.columns.document'), render: (_value, line) => documentLabel(line, t) },

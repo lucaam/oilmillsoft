@@ -511,6 +511,45 @@ describe('SianRegistryPage: an oil correction waiting for its second approval', 
   })
 })
 
+describe('SianRegistryPage: the oil measured next to the registered one', () => {
+  const MEASURED = { oil_kg: '37.79', deviation_kg: '-1.33', deviation_percent: '-3.52', tolerance_percent: '0.00', beyond_tolerance: true }
+
+  it('marks the lines whose oil differs from the measured one beyond the tolerance, with the values', async () => {
+    server([
+      [/^GET \/sian\/operations\/11\//, detail({ oil_kg: '36.46', measured: MEASURED })],
+      [/^GET \/sian\/operations\/\?/, page([
+        line({ id: 11, oil_kg: '36.46', measured: MEASURED }),
+        line({ id: 12, measured: { ...MEASURED, oil_kg: '48.00', deviation_kg: '0.00', deviation_percent: '0.00', beyond_tolerance: false } }),
+        line({ id: 13, measured: null }),
+      ])],
+      ...COMMON,
+    ])
+    renderPage(office)
+    const badge = await within(await screen.findByTestId('sian-op-row-11')).findByTestId('sian-measured-11')
+    expect(badge).toHaveTextContent('misurato ≠ registrato')
+    expect(within(screen.getByTestId('sian-op-row-12')).queryByTestId('sian-measured-12')).toBeNull()
+    expect(within(screen.getByTestId('sian-op-row-13')).queryByTestId('sian-measured-13')).toBeNull()
+    fireEvent.mouseEnter(badge)
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('Misurato 37,79 kg, registrato 36,46 kg: scostamento -1,33 kg (-3,52%). Tolleranza: 0,00%.')
+    fireEvent.click(within(screen.getByTestId('sian-op-row-11')).getByTestId('sian-op-open'))
+    const flyout = await screen.findByTestId('sian-op-flyout')
+    expect(await within(flyout).findByTestId('sian-op-measured')).toHaveTextContent('37,79 kg · scostamento -1,33 kg (-3,52%)')
+    expect(within(flyout).getByTestId('sian-measured-11')).toBeInTheDocument()
+  })
+
+  it('shows the oil measured without the badge within the tolerance', async () => {
+    server([
+      [/^GET \/sian\/operations\/11\//, detail({ oil_kg: '36.46', measured: { ...MEASURED, tolerance_percent: '5.00', beyond_tolerance: false } })],
+      [/^GET \/sian\/operations\/\?/, page([line()])],
+      ...COMMON,
+    ])
+    renderPage(office, '/sian_registry?operation=11')
+    const flyout = await screen.findByTestId('sian-op-flyout')
+    expect(await within(flyout).findByTestId('sian-op-measured')).toHaveTextContent('37,79 kg')
+    expect(within(flyout).queryByTestId('sian-measured-11')).toBeNull()
+  })
+})
+
 describe('SianRegistryPage: tabs, filters and the header actions', () => {
   const readsOf = (reads, prefix) => reads.filter((path) => path.startsWith(prefix)).map((path) => Object.fromEntries(new URLSearchParams(path.split('?')[1])))
 

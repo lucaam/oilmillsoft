@@ -271,7 +271,8 @@
         "certificate_number": "Numero del certificato"
       },
       "pomace_kg": "Sansa (kg)",
-      "principal_customer": "Committente"
+      "principal_customer": "Committente",
+      "measured": "Olio misurato"
     },
     "filters": {
       "status": "Stato",
@@ -576,7 +577,11 @@
       "saved": "Regole SIAN salvate.",
       "updated": "Ultima modifica il {{date}} da {{user}}",
       "load_failed": "Caricamento delle regole SIAN non riuscito.",
-      "save_failed": "Salvataggio delle regole SIAN non riuscito."
+      "save_failed": "Salvataggio delle regole SIAN non riuscito.",
+      "measured_title": "Olio misurato",
+      "measured_help": "Dopo una correzione dell'olio la riga mostra «misurato ≠ registrato» se lo scostamento supera la tolleranza.",
+      "measured_tolerance": "Tolleranza",
+      "measured_tolerance_help": "Da 0 a 100, al massimo 2 decimali. Con 0 ogni correzione mostra il segnale."
     },
     "subject": {
       "title": "Codice soggetto SIAN",
@@ -787,6 +792,11 @@
       "void_done": "Certificazione n. {{id}} annullata.",
       "void_failed": "Certificazione non annullata."
     },
-    "check_info": "Cosa verifica il controllo"
+    "check_info": "Cosa verifica il controllo",
+    "measured": {
+      "badge": "misurato ≠ registrato",
+      "value": "{{kg}} · scostamento {{deviation}} ({{percent}})",
+      "help": "Misurato {{measured}}, registrato {{registered}}: scostamento {{deviation}} ({{percent}}). Tolleranza: {{tolerance}}."
+    }
   }
 }

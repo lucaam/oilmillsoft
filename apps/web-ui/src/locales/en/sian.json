@@ -271,7 +271,8 @@
         "certificate_number": "Certificate number"
       },
       "pomace_kg": "Pomace (kg)",
-      "principal_customer": "Principal"
+      "principal_customer": "Principal",
+      "measured": "Oil measured"
     },
     "filters": {
       "status": "Status",
@@ -576,7 +577,11 @@
       "saved": "SIAN rules saved.",
       "updated": "Last changed on {{date}} by {{user}}",
       "load_failed": "Loading the SIAN rules failed.",
-      "save_failed": "Saving the SIAN rules failed."
+      "save_failed": "Saving the SIAN rules failed.",
+      "measured_title": "Oil measured",
+      "measured_help": "After an oil correction the line shows \"measured ≠ registered\" when the deviation is beyond the tolerance.",
+      "measured_tolerance": "Tolerance",
+      "measured_tolerance_help": "From 0 to 100, at most 2 decimals. With 0 every correction shows the mark."
     },
     "subject": {
       "title": "SIAN subject code",
@@ -787,6 +792,11 @@
       "void_done": "Certification no. {{id}} voided.",
       "void_failed": "Certification not voided."
     },
-    "check_info": "What the check verifies"
+    "check_info": "What the check verifies",
+    "measured": {
+      "badge": "measured ≠ registered",
+      "value": "{{kg}} · deviation {{deviation}} ({{percent}})",
+      "help": "Measured {{measured}}, registered {{registered}}: deviation {{deviation}} ({{percent}}). Tolerance: {{tolerance}}."
+    }
   }
 }

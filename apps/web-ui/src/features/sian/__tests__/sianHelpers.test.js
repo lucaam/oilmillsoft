@@ -149,12 +149,13 @@ describe('the bodies of the writes', () => {
     const policy = {
       sian_confirm_roles: 'admins', sian_four_eyes: false, sian_rettifica_four_eyes: true, sian_due_warning_days: 2,
       sian_check_policies: { chronological_order: 'block' }, sian_export_adapter: 'provisional_csv_v0', sian_establishment_code: '',
-      sian_operator_cuaa: '', sian_registry_start_date: '2026-11-01', sian_default_origin_code: '1',
+      sian_operator_cuaa: '', sian_registry_start_date: '2026-11-01', sian_default_origin_code: '1', sian_measured_tolerance_percent: '0.00',
     }
     const form = {
       sian_confirm_roles: 'staff', sian_four_eyes: true, sian_rettifica_four_eyes: true, sian_due_warning_days: '4',
       sian_check_policies: { chronological_order: 'block', deadline: 'block' }, sian_export_adapter: 'provisional_csv_v0',
       sian_establishment_code: '', sian_operator_cuaa: '', sian_registry_start_date: '', sian_default_origin_code: '1',
+      sian_measured_tolerance_percent: '0.00',
     }
     expect(policyChanges(policy, form)).toEqual({
       sian_confirm_roles: 'staff', sian_four_eyes: true, sian_due_warning_days: 4,

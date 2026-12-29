@@ -279,6 +279,38 @@ test.describe.serial('Registro SIAN', () => {
     await expect(flyout.locator('[data-test-subj="sian-op-rettifica"]')).toHaveCount(0) // a revision is already open
   })
 
+  test('ADM4-4c: a corrected milling shows the oil measured on its line, and «misurato ≠ registrato» beyond the tolerance of the SIAN rules', async ({ page }) => {
+    await loginAs(page, 'admin')
+    const adm4 = sianApi(page)
+    await adm4.withPolicy({ sian_measured_tolerance_percent: '5.00' }, async () => {
+      const { ticket } = await adm4.milledT0A({ oilKg: '48.00' })
+      // 1.04 % above the measure: applied at once
+      expect((await adm4.correctOil(ticket, '48.50')).applied).toBe(true)
+      const [line] = await adm4.lines(`ticket_id=${ticket.id}&heads=true`)
+      expect(line).toMatchObject({ status: 'draft', oil_kg: '48.50', measured: { oil_kg: '48.00', deviation_kg: '0.50', deviation_percent: '1.04', beyond_tolerance: false } })
+
+      await page.goto(registry({ tab: 'drafts', ticket_id: ticket.id }))
+      const row = page.locator(`[data-test-subj="sian-op-row-${line.id}"]`)
+      await expect(row.locator(`[data-test-subj="sian-oil-${line.id}"]`)).toContainText(kgPattern('48.50'))
+      await expect(row.locator(`[data-test-subj="sian-measured-${line.id}"]`)).toHaveCount(0)
+
+      // the administrator lowers the tolerance under this correction
+      await page.goto('/admin_policies?tab=sian')
+      await page.locator('[data-test-subj="policy-sian-measured-tolerance"]').fill('0,5')
+      const saved = page.waitForResponse((response) => response.url().endsWith('/api/v1/admin-policy/sian/') && response.request().method() === 'PATCH')
+      await page.locator('[data-test-subj="policy-sian-save"]').click()
+      expect((await saved).status()).toBe(200)
+      expect((await adm4.policy()).sian_measured_tolerance_percent).toBe('0.50')
+
+      await page.goto(registry({ tab: 'drafts', ticket_id: ticket.id }))
+      await expect(row.locator(`[data-test-subj="sian-measured-${line.id}"]`)).toBeVisible()
+      await row.locator('[data-test-subj="sian-op-open"]').click()
+      const flyout = page.locator('[data-test-subj="sian-op-flyout"]')
+      await expect(flyout.locator('[data-test-subj="sian-op-measured"]')).toContainText(kgPattern('48.00'))
+      await expect(flyout.locator(`[data-test-subj="sian-measured-${line.id}"]`)).toBeVisible()
+    })
+  })
+
   test('ADM4-4b: a line sent whose fact is still there takes only an update; once the milling moves to a tank its cancellation is born by itself', async ({ page }) => {
     await loginAs(page, 'admin')
     const adm4 = sianApi(page)
