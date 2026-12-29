@@ -30,7 +30,7 @@ Il valore di una versione già in vigore, o superata, non si corregge: si crea u
 | Colonna | Contenuto |
 |---|---|
 | **Soglia** | Il nome della soglia. |
-| **Valore** | Il valore con l'unità: EUR, KG, DAYS (giorni), PERCENT, CELSIUS, M3_HA, HOURS, MONTHS, MM. Per una soglia **Da impostare**, un trattino. |
+| **Valore** | Il valore con l'unità, per esempio «5000 €», «30 giorni», «4 %», «12 mesi», «8 °C», «170 m³/ha». Per una soglia **Da impostare**, un trattino. |
 | **Validità** | "dal" la data di inizio, oppure l'intervallo quando la versione ha una fine. Per una soglia **Da impostare**, un trattino. |
 | **Stato** | **In vigore**: la versione applicata oggi. **Futura**: inizia dopo oggi. **Superata**: sostituita da una versione più recente. **Da impostare**: una soglia senza nessuna versione, in testa all'elenco (vedi [Impostare una percentuale di compensazione](#impostare-una-percentuale-di-compensazione)). |
 | **Fonte** | Il riferimento normativo, con il link alla fonte ufficiale quando c'è. |
